@@ -11,8 +11,9 @@ local _, FM = ...
 -- completed at its target (FM.PickDone): then it takes no gold and no place of the plan, and leaves at the next new plan
 -- ("Hide completed plans automatically", tablePicksHideDone) or when you hide it (FM.CompletePick).
 -- A frozen pick's own fields: frozen, frozenAt, frozenT (the scan it shows), frozenBought (units bought for it before
--- frozenAt, by item), accepted, doneAt (when it was first seen completed), goalBase (an AH flip's and a vendor flip's
--- units done before what its buys now count), goalStart (when a flip's count began: your number's `at`)
+-- frozenAt, or before boughtAt when that is set, by item; with boughtIn: FM.KeepShares, FM.PauseShare), accepted, doneAt
+-- (when it was first seen completed), goalBase (an AH flip's and a vendor flip's units done before what its buys now
+-- count), goalStart (when a flip's count began: your number's `at`)
 
 local type = type
 local pairs = pairs
@@ -272,7 +273,7 @@ local function SlotsWith(trade, key, need)
 end
 
 -- The fields freezing sets on a pick
-local FROZEN_FIELDS = { "frozen", "frozenAt", "frozenT", "frozenBought", "accepted", "goalBase", "goalStart" }
+local FROZEN_FIELDS = { "frozen", "frozenAt", "frozenT", "frozenBought", "boughtAt", "boughtIn", "accepted", "goalBase", "goalStart", "doneAt" }
 
 -- The saved copy of a pick that is frozen now
 local function FrozenOf(trade, pick, now, accept)
@@ -280,17 +281,17 @@ local function FrozenOf(trade, pick, now, accept)
     -- and the picks before it stay as shown, and the purchases from now on are its own first (FM.FrozenBoughtFor). One
     -- logged this very second counts from now on. Saved: only purchases the server answered (FRV-608)
     local bought, own = {}, 0
-    local left = FM.PickBuysLeft(pick, true)
+    local left = FM.PickBuysLeft(pick, true, now)
     for i, b in ipairs(type(pick.buys) == "table" and pick.buys or EMPTY) do
         if left[i] and left[i].key == b.key then
-            bought[b.key] = math_max(0, (b.ah or 0) - (left[i].ah or 0) - (FM.BoughtSince and FM.BoughtSince(b.key, now) or 0))
+            bought[b.key] = math_max(0, (b.ah or 0) - (left[i].ah or 0))
         end
         if b.key == pick.key then own = own + (b.ah or 0) end
     end
     local copy = FM.FrozenCopy(pick)
     -- when, and from which scan (the status icon reads a newer one's price, like a held plan's)
     copy.frozen, copy.frozenAt, copy.frozenT, copy.frozenBought = true, now, trade.pickT, bought
-    copy.accepted = accept and now or nil
+    copy.accepted, copy.boughtAt, copy.boughtIn, copy.doneAt = accept and now or nil, nil, nil, nil
     if pick.kind == "flip" then
         copy.goalBase = math_max(0, (tonumber(pick.amount) or 0) - own)
         copy.goalStart = pick.goalStart or pick.buysAt or pick.seenAt
@@ -302,6 +303,8 @@ local function FrozenOf(trade, pick, now, accept)
         for _ = 1, type(copy.reasons) == "table" and tonumber(copy.outNotes) or 0 do table_remove(copy.reasons, 1) end
         copy.extra, copy.outNotes, copy.ownNotes = nil, nil, nil
     end
+    -- completed by what made you accept it (its recipe learned, its last unit bought): it takes nothing from now on
+    if FM.PickDone(copy) then copy.doneAt = now end
     return copy
 end
 
@@ -326,7 +329,8 @@ function FM.FreezePick(key, accept)
             if not p.extra then last = last + 1 end
         end
         FM.SaveFrozenPick(key, { pick = copy, pos = last + 1, at = now })
-        local ok, why = ReplanNow(SlotsWith(trade, key, NeedOf(copy)))
+        -- (completed already: no place and no gold, the plan's count stays)
+        local ok, why = ReplanNow(not copy.doneAt and SlotsWith(trade, key, NeedOf(copy)) or nil)
         if not ok then
             FM.SaveFrozenPick(key, nil)
             return false, why
@@ -354,13 +358,14 @@ end
 function FM.UnfreezePick(key)
     if Busy() then return false, BUSY end
     if not (FM.FrozenPickEntry and FM.FrozenPickEntry(key)) then return false, "its plan is not frozen" end
+    FM.KeepShares()
     FM.SaveFrozenPick(key, nil)
     local pick = Shown(key)
     if pick then
         for _, field in ipairs(FROZEN_FIELDS) do
             if field ~= "goalStart" then pick[field] = nil end
         end
-        pick.frozenPos, pick.frozenNeed, pick.frozenShort, pick.done, pick.doneAt = nil, nil, nil, nil, nil
+        pick.frozenPos, pick.frozenNeed, pick.frozenShort, pick.done = nil, nil, nil, nil
     end
     FM.Print(Name(key) .. ": plan unfrozen, it updates with the plan again.")
     if not FM.PicksLocked() then
@@ -371,12 +376,14 @@ function FM.UnfreezePick(key)
     return true
 end
 
--- The first time a pick is seen completed: later purchases of what it bought are other picks' (FM.FrozenBoughtFor)
-local function NoteDone(pick)
-    if pick.doneAt or not FM.PickDone(pick) then return end
-    pick.doneAt = FM.Now()
-    local entry = FM.FrozenPickEntry(pick.key)
-    if entry then entry.pick.doneAt = pick.doneAt end
+-- The first time a pick is seen completed: later purchases of what it bought are other picks' (FM.FrozenBoughtFor). By
+-- its saved copy: one out of scope joins the plan as a new pick
+local function NoteDone(key)
+    local entry = FM.FrozenPickEntry(key)
+    if not entry or entry.pick.doneAt or not FM.PickDone(entry.pick) then return end
+    entry.pick.doneAt = FM.Now()
+    local pick = Shown(key)
+    if pick and pick.frozen then pick.doneAt = entry.pick.doneAt end
 end
 
 -- You acted on a pick of the plan shown (FRV-626): it is accepted, in the plan or out of scope (it joins the plan).
@@ -386,16 +393,14 @@ function FM.AcceptPick(key)
     if not pick or pick.hiddenNow then return false end
     local entry = FM.FrozenPickEntry(key)
     if not entry then
-        local ok = FM.FreezePick(key, true)
-        if ok then NoteDone(pick) end
-        return ok
+        return (FM.FreezePick(key, true))
     end
     if not entry.pick.accepted then
         entry.pick.accepted = FM.Now()
         pick.accepted = entry.pick.accepted
         Refresh()
     end
-    NoteDone(pick)
+    NoteDone(key)
     return true
 end
 
@@ -467,7 +472,7 @@ FM.PickBought = Safe(function(key, mark, auction)
         end
         for _, p in ipairs(hit) do FM.AcceptPick(p.key) end
     end
-    for _, p in ipairs(hit) do NoteDone(p) end
+    for _, p in ipairs(hit) do NoteDone(p.key) end
     if hit[1] then Refresh() end
 end)
 
@@ -511,7 +516,7 @@ function FM.SetFrozenAmount(key, amount)
     end
     local done = pick.kind ~= "learn" and math_floor((FM.PickGoal(pick))) or 0 -- (a recipe's amount is crafts after it)
     local now = FM.Now()
-    local copy
+    local copy, again
     if amount and amount <= done then
         copy = FM.FrozenCopy(entry.pick)
         copy.amount, copy.amountSet, copy.amountWant, copy.amountNote, copy.amountWhy = amount, true, amount, nil, nil
@@ -520,20 +525,38 @@ function FM.SetFrozenAmount(key, amount)
         local ctx, why = FM.PicksNow(trade)
         if not ctx then return false, why end
         ctx.frozen = FM.FrozenPickList()
-        local made, target = FM.RemakeFrozen(trade, ctx, pick, done, amount)
+        local made, target = FM.RemakeFrozen(trade, ctx, pick, done, amount, set)
         if not made then return false, target end
-        copy = FM.FrozenCopy(made)
-        -- its purchases count from now (one of this very second is in `done` already)
-        local bought = FM.BoughtSince and FM.BoughtSince(key, now) or 0
-        copy.frozen, copy.frozenAt, copy.frozenT, copy.frozenBought = true, now, trade.t or trade.pickT, { [key] = -bought }
+        copy, again = FM.FrozenCopy(made), true
+        -- its purchases count from now
+        copy.frozen, copy.frozenAt, copy.frozenT, copy.frozenBought = true, now, trade.t or trade.pickT, {}
         if copy.kind == "flip" then
             copy.goalBase = done
+            -- (one of this very second is in `done` already)
+            if FM.BoughtSince and FM.BoughtSince(key, now) > 0 then copy.boughtAt = now + 1 end
         elseif copy.kind == "vendor" then
             copy.goalBase = done - (FM.VendorBoughtSince and FM.VendorBoughtSince(key, now) or 0)
         end
         copy.accepted, copy.goalStart = entry.pick.accepted, entry.pick.goalStart
     end
-    copy.doneAt, copy.done = nil, nil
+    -- a target it reached already: completed now
+    copy.doneAt, copy.done = not again and (entry.pick.doneAt or now) or nil, nil
+    local spent = trade.pickSpent
+    if again then
+        -- what was bought for it until now is in its new plan's materials (or done): no other pick's
+        FM.KeepShares()
+        local moved = {}
+        if copy.kind ~= "flip" then
+            -- a craft's of this very second are not (its stock is as of now): they count for its new target
+            local all, before = FM.PickBuysLeft(pick, true), FM.PickBuysLeft(pick, true, now)
+            for i, b in ipairs(all) do
+                local n = math_max(0, before[i].ah - b.ah)
+                if n > 0 then moved[b.key], copy.boughtAt = n, now + 1 end
+            end
+            copy.frozenBought = FM.FrozenCopy(moved)
+        end
+        FM.SpendShare(pick, moved)
+    end
     FM.SaveFrozenPick(key, { pick = copy, pos = entry.pos, at = entry.at })
     FM.SaveSetPick(key, amount and { n = amount, from = pick.from, pos = entry.pos, since = copy.since or (set and set.since) or now,
         at = copy.goalStart or (set and set.at) or now, held = set and set.held or pick.heldOwn or 0,
@@ -543,6 +566,7 @@ function FM.SetFrozenAmount(key, amount)
     if not ok then
         FM.SaveFrozenPick(key, entry)
         FM.SaveSetPick(key, set)
+        trade.pickSpent = spent
         return false, why
     end
     return true
@@ -557,12 +581,16 @@ function FM.CompletePick(key)
     if not pick then return false, "it is not in the plan shown" end
     local frozen, set = FM.FrozenPickEntry(key), FM.SetPickEntry(key)
     local alone = pick.extra or FM.PickDone(pick)
+    -- what was bought for it stays its own
+    if frozen then FM.KeepShares() end
+    local spent = FM.SpendShare(pick)
     FM.SaveFrozenPick(key, nil)
     FM.SaveSetPick(key, nil)
     local ok, why = FM.TakeOutPick(key, alone)
     if not ok then
         FM.SaveFrozenPick(key, frozen)
         FM.SaveSetPick(key, set)
+        FM.trade.pickSpent = spent
     end
     return ok, why
 end
@@ -571,7 +599,7 @@ end
 -- "Hide plan from Picks" (the Picks row menu, every kind of pick): the item is no pick until its time is over ("Hide
 -- plan for", tablePicksHideMinutes), its gold goes to the next pick, then the plan is made again with it. A frozen pick
 -- or one with your number waits with its progress. Per realm and faction: R.hiddenPicks[key] = { t = when hidden, till =
--- until when }. Until 1.164 only a flip could be hidden (FRV-193: 24 hours or until its listings changed, { t, top,
+-- until when }. Until 1.165 only a flip could be hidden (FRV-193: 24 hours or until its listings changed, { t, top,
 -- levels }): such an entry counts as hidden for the default time
 
 FM.HIDE_PICK_MINUTES = { 15, 30, 60, 120, 240, 480, 960, 1440 }
@@ -646,6 +674,7 @@ function FM.HidePick(key)
     if not pick then return false, "it is not in the plan shown" end
     local minutes, now = FM.HidePickMinutes(), FM.Now()
     if type(r.hiddenPicks) ~= "table" then r.hiddenPicks = {} end
+    FM.PauseShare(key, now + minutes * 60)
     r.hiddenPicks[key] = { t = now, till = now + minutes * 60 }
     FM.HideTimer()
     pick.hiddenNow = true -- BuildRows leaves it out until the new plan is shown
@@ -665,14 +694,19 @@ function FM.UnhidePick(key)
     if not (r and type(r.hiddenPicks) == "table" and type(key) == "string" and r.hiddenPicks[key] ~= nil) then return false end
     r.hiddenPicks[key] = nil
     if next(r.hiddenPicks) == nil then r.hiddenPicks = nil end
+    FM.PauseShare(key)
     return true
 end
 
 -- Shows every hidden pick again (a click on the Picks footer's "n hidden"): how many still counted
 function FM.ShowHiddenPicks()
     local n = 0
-    for _ in pairs(FM.HiddenPicks()) do n = n + 1 end
+    local shown = FM.HiddenPicks()
     local r = FM.R()
     if r then r.hiddenPicks = nil end
+    for key in pairs(shown) do
+        n = n + 1
+        FM.PauseShare(key)
+    end
     return n
 end

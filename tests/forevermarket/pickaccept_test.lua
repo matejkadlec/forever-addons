@@ -426,3 +426,161 @@ H.test("completed: later purchases of what it bought are other picks' (FRV-626)"
     w.Buy(MAT, 2)
     H.eq(FM.PickBuysLeft(w.Pick("205"))[1].ah, before - 2, "the other pick's: " .. other)
 end)
+
+-- Two crafts of one material, accepted one after the other, and the first one's 4 units bought for it. The first pick
+-- that goes by its purchases is 201; 202 still buys all of its own; 205 (a recipe to learn) buys the same material and is
+-- no accepted pick
+local function TwoOfOneMaterial()
+    local w = World()
+    local FM, env = w.FM, w.env
+    w.rows.crafts[#w.rows.crafts + 1] = Craft("202")
+    w.Plan()
+    H.eq(w.Keys(), "105 201 202 205 301", "a second craft of the material")
+    for _, key in ipairs({ "201", "202" }) do
+        H.same({ FM.SetPickAmount(key, 4) }, { true }, key .. ": 4")
+        env.FlushTimers()
+    end
+    env.clock = env.clock + 60
+    w.Click("201", true)
+    env.clock = env.clock + 60
+    w.Click("202", true)
+    env.clock = env.clock + 300
+    w.Buy(MAT, 4)
+    function w.Left(key) return FM.PickBuysLeft(w.Pick(key))[1].ah end
+    w.other = w.Left("205")
+    H.same({ w.Left("201"), w.Left("202") }, { 0, 4 }, "the first one's, the second still buys its 4")
+    env.clock = env.clock + 60
+    return w
+end
+
+H.test("shared material: an accepted pick that leaves keeps its purchases, the next one still buys its own (FRV-626, review round 1 of PR 233)", function()
+    for _, how in ipairs({ "next plan", "Shift+click", "Mark as completed", "not completed", "hidden", "Unfreeze", "kept" }) do
+        local w = TwoOfOneMaterial()
+        local FM, env = w.FM, w.env
+        if how ~= "not completed" and how ~= "hidden" and how ~= "Unfreeze" then w.Craft("201", 4) end
+        if how == "kept" then FM.GetSettings().tablePicksHideDone = false end
+        env.clock = env.clock + 60
+        if how == "next plan" or how == "kept" then
+            w.Plan()
+        elseif how == "Shift+click" then
+            w.Click("201", true)
+        elseif how == "hidden" then
+            H.same({ FM.HidePick("201") }, { true }, "hidden")
+            env.FlushTimers()
+        elseif how == "Unfreeze" then
+            w.Menu("201")["Unfreeze this plan"].fn()
+        else
+            w.Menu("201")["Mark as completed"].fn()
+        end
+        H.eq(w.Pick("201") == nil, how ~= "kept" and how ~= "Unfreeze" and how ~= "next plan", how .. ": gone or not")
+        H.eq(w.Left("202"), 4, how .. ": the second one still buys its 4")
+        if how ~= "Unfreeze" and how ~= "next plan" and how ~= "kept" then
+            H.eq(w.Left("205") > 0, true, how .. ": and so does the pick that is not accepted")
+        end
+        -- over a new plan and a reload (the saved copy alone) too
+        env.clock = env.clock + 60
+        w.Plan()
+        H.same({ w.Left("202"), w.Pick("202").frozenNeed }, { 4, 4 * 1000 }, how .. ": in the next plan, with its gold")
+        env.clock = env.clock + 60
+        w.Buy(MAT, 3)
+        H.eq(w.Left("202"), 1, how .. ": what is bought from now on is its own")
+        env.clock = env.clock + 60
+        w.Plan()
+        H.eq(w.Left("202"), 1, how .. ": and stays its own")
+    end
+end)
+
+H.test("shared material: the plan shown does not give a gone pick's purchases to its other picks (FRV-626, review round 1 of PR 233)", function()
+    local w = TwoOfOneMaterial()
+    H.eq(w.other > 0, true, "205 buys the material")
+    w.Craft("201", 4)
+    w.Click("201", true) -- completed: it leaves, the plan is not made again
+    H.same({ w.Pick("201"), w.Left("205") }, { nil, w.other }, "205 still buys all of its own")
+    w.Buy(MAT, 4) -- the second accepted pick's first
+    H.same({ w.Left("202"), w.Left("205") }, { 0, w.other }, "then the accepted one's")
+    w.Buy(MAT, 1)
+    H.eq(w.Left("205"), w.other - 1, "then the others'")
+end)
+
+H.test("shared material: Change and Reset amount keep the purchases with the pick (FRV-626, review round 1 of PR 233)", function()
+    for _, n in ipairs({ 6, 0, 3 }) do
+        local w = TwoOfOneMaterial()
+        local FM, env = w.FM, w.env
+        w.Craft("201", 3) -- one unit left of its 4
+        env.clock = env.clock + 60
+        H.same({ FM.SetPickAmount("201", n > 0 and n or nil) }, { true }, "amount " .. n)
+        env.FlushTimers()
+        local p = w.Pick("201")
+        H.eq((FM.PickGoal(p)), 3, "its 3 crafts stay")
+        H.eq(w.Left("202"), 4, "amount " .. n .. ": the second one still buys its 4")
+        H.eq(w.Left("201"), n == 3 and 0 or p.amount - 3 - 1, "amount " .. n .. ": it has one unit of what it still makes")
+        env.clock = env.clock + 60
+        w.Plan()
+        H.eq(w.Left("202"), 4, "amount " .. n .. ": over a new plan")
+    end
+end)
+
+H.test("amount: a pick added with your max prices keeps them when its accepted amount changes (FRV-381, review round 1 of PR 233)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    LADDERS[MAT] = { { 1000, 6 }, { 1500, 100000 } }
+    H.same({ FM.AddSetPick("201", "craft", 5, { [MAT] = 1200 }, 0) }, { true }, "added: at most 12s each")
+    env.FlushTimers()
+    env.clock = env.clock + 60
+    w.Click("201", true)
+    H.same({ w.Pick("201").frozen, w.Pick("201").ownPrices }, { true, true }, "accepted")
+    env.clock = env.clock + 60
+    H.same({ FM.SetPickAmount("201", 20) }, { true }, "20")
+    env.FlushTimers()
+    LADDERS[MAT] = { { 1000, 100000 } }
+    local p = w.Pick("201")
+    H.eq(p.ownPrices, true, "the prices are yours: no threshold on top")
+    for _, b in ipairs(p.buys) do
+        if b.key == MAT then H.eq(b.top <= 1200, true, "at most your price: " .. b.top) end
+    end
+    H.same(FM.SetPickEntry("201").prices, { [MAT] = 1200 }, "still saved")
+end)
+
+H.test("completed: a recipe learned out of scope, a target lowered to what is done take nothing more (FRV-626, review round 1 of PR 233)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    FM.GetSettings().tablePicksHideDone = false
+    FM.GetSettings().tableInvestPicks = 3
+    w.Plan()
+    local learn, plan = w.Pick("205"), {}
+    if not learn.extra then
+        -- the recipe out of scope: two places fewer until it is
+        FM.GetSettings().tableInvestPicks = 2
+        w.Plan()
+        learn = w.Pick("205")
+    end
+    H.eq(learn.extra, true, "the recipe is out of scope: " .. w.Keys())
+    for _, p in ipairs(FM.trade.picks) do if not p.extra then plan[#plan + 1] = p.key end end
+    env.clock = env.clock + 60
+    FM.sources.byKey["205"].learned = true
+    FM.PicksLearned()
+    env.FlushTimers()
+    H.same({ w.Cell("205"), FM.PickDone(w.Pick("205")), w.Pick("205").doneAt ~= nil, FM.FrozenPickEntry("205").pick.doneAt ~= nil },
+        { "1/1", true, true, true }, "completed at once")
+    local now = {}
+    for _, p in ipairs(FM.trade.picks) do
+        if not p.extra and p.key ~= "205" then now[#now + 1] = p.key end
+    end
+    H.same(now, plan, "the plan keeps its picks and their number")
+    w = World()
+    FM, env = w.FM, w.env
+    FM.GetSettings().tablePicksHideDone = false
+    FM.SetPickAmount("201", 6)
+    env.FlushTimers()
+    w.Click("201", true)
+    env.clock = env.clock + 60
+    w.Craft("201", 2)
+    env.clock = env.clock + 60
+    H.same({ FM.SetPickAmount("201", 2) }, { true }, "lowered to what is done")
+    env.FlushTimers()
+    H.same({ w.Cell("201"), w.Pick("201").doneAt ~= nil }, { "2/2", true }, "completed")
+    env.clock = env.clock + 60
+    local before = FM.PickBuysLeft(w.Pick("205"))[1].ah
+    w.Buy(MAT, 2)
+    H.eq(FM.PickBuysLeft(w.Pick("205"))[1].ah, before - 2, "what you buy now is the other pick's")
+end)

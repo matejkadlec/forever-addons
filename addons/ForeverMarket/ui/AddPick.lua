@@ -25,7 +25,7 @@ local string_format = string.format
 
 local NAME = "ForeverMarketAddPick"
 local PAD = 14
-local WIDTH = 660 -- 540 until 1.164: the helper texts are as large as the labels since (FRV-628)
+local WIDTH = 660 -- 540 until 1.165: the helper texts are as large as the labels since (FRV-628)
 local LINE_H = 28
 local LINES_Y = -126 -- where the first material line is
 local BOX_X = 268 -- where a material's price boxes start
