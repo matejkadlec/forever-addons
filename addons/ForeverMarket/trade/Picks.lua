@@ -3501,17 +3501,29 @@ local function Candidates(out, why)
     -- (FM.SortCrafters) crafts or learns it, the others are named with it (crafters)
     for _, base in ipairs(out.crafts or EMPTY) do
         local rows = FM.CrafterRows(base, P.char)
-        local foreign = not rows[1]
         local best, group, byRow, first = nil, {}, {}, nil
-        for _, row in ipairs(foreign and { base } or rows) do
-            if not row.craft.later then
-                local c, notWhy = Judge(row, foreign)
-                if c then
-                    local tier = c.stockOnly and 3 or (c.kind == "craft" and 1 or c.kind == "learn" and 2 or 4)
-                    if not best or tier < best then best, group = tier, {} end
-                    if tier == best then group[#group + 1], byRow[row] = row, c end
-                else
-                    first = first or notWhy
+        local function Take(row, foreign)
+            local c, notWhy = Judge(row, foreign)
+            if c then
+                local tier = c.stockOnly and 3 or (c.kind == "craft" and 1 or c.kind == "learn" and 2 or 4)
+                if not best or tier < best then best, group = tier, {} end
+                if tier == best then group[#group + 1], byRow[row] = row, c end
+            else
+                first = first or notWhy
+            end
+        end
+        for _, row in ipairs(rows) do
+            if not row.craft.later then Take(row, false) end
+        end
+        -- the character chosen has no craft of it and can learn none now, but another one knows the recipe: the units it
+        -- holds stay a Stock pick, whether or not it has the recipe still to learn (review round 1 of PR 231)
+        if not best or best == 4 then
+            local mine, others = {}, not rows[1] and { base } or FM.CrafterRows(base)
+            for _, row in ipairs(rows) do mine[row] = true end
+            for _, row in ipairs(others) do
+                if not mine[row] and (row.learned or not rows[1]) and not row.craft.later then
+                    Take(row, true)
+                    break
                 end
             end
         end
@@ -4479,22 +4491,24 @@ local function SetCandidate(out, e)
     if e.from == "vendor" then return { kind = "vendor", row = found } end
     if e.from == "flip" then return { kind = "flip", row = found } end
     -- a craft or a recipe to learn: the first of the characters that count who can make it, else who can learn it now
-    -- (FRV-622); of all of them when none that counts has it
-    local rows = FM.CrafterRows(found, P.char)
-    if not rows[1] then rows = FM.CrafterRows(found) end
+    -- (FRV-622); of all of them when none that counts can
     local can, learn, ways = {}, {}, {}
-    for _, row in ipairs(rows) do
-        if row.sell and row.cost and row.parts and not row.missing and not row.craft.later then
-            if row.learned then
-                can[#can + 1] = row
-            elseif e.from == "learn" and row.learned == false then
-                -- the cheapest way it can be learned now (Learnable; one only within the filters' caps is information, no
-                -- pick)
-                local l = Learnable(row)
-                if l and l.kind == "learn" then learn[#learn + 1], ways[row] = row, l end
+    local function Read(rows)
+        for _, row in ipairs(rows) do
+            if row.sell and row.cost and row.parts and not row.missing and not row.craft.later then
+                if row.learned then
+                    can[#can + 1] = row
+                elseif e.from == "learn" and row.learned == false then
+                    -- the cheapest way it can be learned now (Learnable; one only within the filters' caps is
+                    -- information, no pick)
+                    local l = Learnable(row)
+                    if l and l.kind == "learn" then learn[#learn + 1], ways[row] = row, l end
+                end
             end
         end
     end
+    Read(FM.CrafterRows(found, P.char))
+    if not can[1] and not learn[1] then Read(FM.CrafterRows(found)) end
     if can[1] then
         local sorted, entries = FM.SortCrafters(can)
         return { kind = "craft", row = sorted[1], crafters = entries }

@@ -3145,6 +3145,39 @@ H.test("picks: a recipe above your skill is Level for within Over skill level's 
     H.eq(out.pickWhy["136"], "needs skill 290, you have 280 (Over skill level is off)", "off")
 end)
 
+-- FRV-622 (review round 1 of PR 231): the units the character chosen holds of an item another character crafts stay a
+-- Stock pick also when the chosen one has the recipe still to learn itself, whatever keeps it from learning it
+H.test("picks: units you hold of another character's craft stay a Stock pick while your own recipe is unlearned", function()
+    local profs = { profs = { { short = "lw", skill = 280 } } }
+    -- yours to learn at skill req next to Bankalt's learned craft, 10 units in your bags (held false: none)
+    local function Run(req, change, held)
+        local FM, env = Setup({ ["136"] = 27 })
+        local mine, theirs = SkillRecipe("136", req), Craft("136", 60)
+        theirs.craft.other, theirs.craft.char, theirs.craft.charName = true, "Bankalt", "Bankalt"
+        mine.variants = { mine, theirs }
+        theirs.variants = mine.variants
+        if change then change(FM, mine) end
+        if held ~= false then Own(FM, { ["136"] = { 10, 10, 10, 10 } }) end
+        local out = { crafts = { theirs } }
+        return Compute(FM, env, out, nil, profs)["136"], out
+    end
+    local function Stock(pick, why)
+        H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.char }, { "stock", 10, nil }, why)
+    end
+    Stock(Run(295, function(_, mine) mine.craft.later = true end), "above your skill: Learn's only")
+    Stock(Run(295), "over Over skill level's cap of 10")
+    Stock(Run(0, function(FM) FM.FilterSet("picks").learn = false end), "Include not learned recipes off")
+    Stock(Run(290), "within the cap: listed, not only a recipe to level for")
+    -- without units nothing changes: the reason is your own recipe's
+    local pick, out = Run(295, nil, false)
+    H.eq(pick, nil, "no units: no pick")
+    H.eq(out.pickWhy["136"], "needs skill 295, you have 280 (Over skill level cap is 10)", "the reason")
+    pick, out = Run(290, nil, false)
+    H.eq(HasLevel(out, "136"), true, "within the cap: Level for")
+    -- one you can learn now is the pick that learns it
+    H.eq(Run(0).kind, "learn", "learned now: learn and make")
+end)
+
 H.test("picks: Include not learned recipes off leaves recipes to learn out", function()
     local FM, env = Setup({ ["134"] = 27 })
     FM.FilterSet("picks").learn = false
