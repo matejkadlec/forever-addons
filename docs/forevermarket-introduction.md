@@ -167,7 +167,7 @@ How a purchase happens (`scan/Sniper.lua:1372-1419`, `:1488-1505`, `:1750-1816`)
 1. While sniping runs, the listed items are searched in turn
 2. An offer at or under your buyout, cut to the budget and the units left: a sound, the banner turns green, the row shows `Buy`
 3. **One mouse wheel step, up or down, anywhere on the screen without Shift**, or a click on the row's `Buy`, buys it. With the default settings there is no second step and no dialog: one wheel step is one purchase ("Confirm every purchase with a second wheel step" in the settings asks for a second one)
-4. The server's price is checked first: never above your buyout, the offers shown or the budget; your own auctions never count
+4. The server's price is checked first: never above your buyout, what the offers shown at your buyout can cost or the budget; your own auctions never count
 
 The wheel, exactly (`scan/Sniper.lua:2002-2120`): override bindings on `MOUSEWHEELUP` and `MOUSEWHEELDOWN`, and above every window the invisible full-screen frame `ForeverMarketSnipeWheelCatcher` (strata `TOOLTIP`, level 10000), both only while sniping runs. **So while the sniper window is open at the Auction House the plain wheel scrolls and zooms nothing anywhere on the screen, also with an empty list: lists and the camera need Shift.** Shift + wheel never buys. No keyboard key buys.
 

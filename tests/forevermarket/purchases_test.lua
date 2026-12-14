@@ -3,8 +3,8 @@
 -- Rules:
 --   * a sniper purchase is logged with the quote the sniper confirmed, also when it rejected a dearer quote just before
 --     (it confirms inside its own handler of the quote event, before the log's handler sees that quote)
---   * FRV-373: a sniper purchase at a quote under the offers shown (the second such quote in a row) is logged with that
---     quote's total
+--   * FRV-373, FRV-612: a sniper purchase at a quote under the offers shown is logged with that quote's total, one at a
+--     quote inside the cap of several offers too
 --   * any other window's purchase (Blizzard's, Auctionator): the quote that came after its start prices its confirm of
 --     the same item and units, also when the confirm comes before the quote; a quote of another purchase never does
 --   * the repair: a line gets the total of its purchase's buyer mail (the same character, item, units, sent within
@@ -102,7 +102,7 @@ H.test("purchases: another window's purchase is logged with the quote of its own
     H.eq(#FM.R().buys, 2, "no line with a price that is not its own")
 end)
 
-H.test("purchases: a sniper purchase at a quote under the offers shown is logged with that quote (FRV-373)", function()
+H.test("purchases: a sniper purchase is logged with its quote, under the offers shown or over their cheapest units (FRV-373, FRV-612)", function()
     local FM, env, ah = Load()
     FM.ahOpen = true
     FM.snipeWindowShown = true
@@ -110,16 +110,21 @@ H.test("purchases: a sniper purchase at a quote under the offers shown is logged
     FM.SnipeSet(tostring(LEATHER), 49, 38)
     Offer(env, ah, LEATHER, 49, 371)
     FM.SnipeBuyClick()
-    env.FireEvent("COMMODITY_PRICE_UPDATED", 39, 1482) -- under 38 x 49c: refused once
-    H.eq(#ah.confirmed, 0, "the first is refused")
-    Offer(env, ah, LEATHER, 49, 371)
-    FM.SnipeBuyClick()
-    env.FireEvent("COMMODITY_PRICE_UPDATED", 39, 1482) -- again: the server's price
-    H.eq(#ah.confirmed, 1, "the second is confirmed")
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 39, 1482) -- under 38 x 49c
+    H.eq(#ah.confirmed, 1, "confirmed")
     env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
     H.eq(#FM.R().buys, 1, "one line")
     H.eq(LastLine(FM), string.format("%d,%d,38,1482,Tester", env.clock, LEATHER), "38 for 14s 82c, the quote's total")
     H.eq(FM.SnipeSaved(tostring(LEATHER)).paid, 1482, "Bought now's gold too")
+    -- 10 at 40c and 10 at 48c shown, 10 asked: the server gives 5 of each
+    FM.SnipeSet(tostring(THICK), 49, 10)
+    ah.results[THICK] = { { unitPrice = 40, quantity = 10, numOwnerItems = 0 }, { unitPrice = 48, quantity = 10, numOwnerItems = 0 } }
+    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", THICK)
+    FM.SnipeBuyClick()
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 44, 440)
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    H.eq(LastLine(FM), string.format("%d,%d,10,440,Tester", env.clock, THICK), "10 for 4s 40c, not the 4s their cheapest cost")
+    H.eq(FM.SnipeSaved(tostring(THICK)).paid, 440, "and Bought now's gold")
 end)
 
 -- FRV-189: a purchase by hand of an item the sniper buys for picks lets those picks follow it at once

@@ -111,7 +111,7 @@ Cheapest is green at or under the most to pay, orange above it, and has a grey "
 `Y`, `/fm snipe`, or `FM: snipe` in the Auction House's title bar. While its window is open at the Auction House, it searches your items over and over, and when someone lists one at or under your price:
 
 - **One step of the mouse wheel, anywhere on the screen, buys it.** Over every window, the marketplace and the chat too, the wheel buys and does not scroll. Hold Shift to scroll instead: Shift + wheel never buys. A row with an offer also has a Buy button
-- It never pays more than the price you set, nor more than the offer it showed you: the server's price is checked before any gold leaves
+- It never pays more than the price you set, on average over the units it buys: the server's price is checked before any gold leaves. When what it found is already gone, it still buys other units at or under your price, and a lower price is taken at once
 - It spends at most its budget, all items together: 50% of your gold by default, taken again every time the window opens, or an amount you set
 - It buys only stackable items (commodities) and never your own auctions. It pauses in combat and during a deep scan
 - The Auction House sometimes shows units that are no longer there. When the server refuses to sell the same units twice while the Auction House still lists them, the sniper ignores them and buys the next ones at your price; the chat says so once and the row's tooltip lists what it ignores
