@@ -283,6 +283,10 @@ Render = function()
         end
     elseif tab.levelUp then
         T.frame.summary:SetText(FM.LevelUpSummary and FM.LevelUpSummary() or "")
+        local width = T.frame.summary.GetUnboundedStringWidth and T.frame.summary:GetUnboundedStringWidth()
+        if width and not FM.IsSecret(width) and type(width) == "number" and width > W - 36 then
+            T.frame.summary:SetText(FM.LevelUpSummary(true)) -- too long for the window: without the sums of its columns
+        end
     elseif view.stale then
         T.frame.summary:SetText(view.stale)
     end
@@ -348,7 +352,7 @@ Render = function()
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(T.frame, (tab.upgrades and not tab.gearView) and true or false) end
     -- Database: its Level boxes right of Rarities (FRV-77, ui/Database.lua)
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(T.frame, tab.database and true or false) end
-    -- Learn: its list dropdown; Level up: Target skill and Vendor only (FRV-539, ui/LevelUp.lua)
+    -- Learn: its list dropdown; Level up: the route's mode, Target skill and Vendor only (FRV-539, FRV-629, ui/LevelUp.lua)
     if FM.LevelUpShow then FM.LevelUpShow(T.frame, tab) end
     -- Sell: the post bar under its list (FRV-50, ui/Sell.lua)
     if FM.SellShowBar then FM.SellShowBar(T.frame, tab.sell) end

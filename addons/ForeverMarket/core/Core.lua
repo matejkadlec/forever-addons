@@ -135,10 +135,13 @@ FM.DEFAULTS = {
     tableTabFont = "medium",
     -- Items (FRV-328): the list it shows, "all" (every item with prices), "watch", "favs" or "ignored"
     tableItemsList = "all",
-    -- Learn (FRV-539): the list it shows, "learn" (its recipes) or "levelup" (the cheapest route to a skill, ui/LevelUp.lua);
+    -- Learn (FRV-539): the list it shows, "learn" (its recipes) or "levelup" (the route to a skill, ui/LevelUp.lua);
     -- Level up's Target skill (levelUpTarget, nil: the profession's cap) and Vendor only (levelUpVendorOnly) are saved
     -- the same way, nil until set
     tableLearnList = "learn",
+    -- Level up's mode (FRV-629), how the route is picked: "profitable", "cheapest", "balanced" or "fastest"
+    -- (trade/Leveling.lua FM.LEVEL_MODES)
+    levelUpMode = "cheapest",
     -- Favorites and Ignored (FRV-207): the view of each, "market" (Marketplace, their market table) or "gear" (Gear, their
     -- gear with the Upgrades tab's columns), the dropdown left of Refresh
     favoritesView = "market",
@@ -379,8 +382,10 @@ FM.SNIPE_THR_SECTIONS = {
     { id = "Flip", global = true },
     { id = "Items", global = true },
 }
--- The settings with a fixed set of choices (FRV-558 to FRV-560): a saved value that is none of them gets the default
+-- The settings with a fixed set of choices (FRV-558 to FRV-560, FRV-629): a saved value that is none of them gets the
+-- default
 FM.SETTING_CHOICES = {
+    levelUpMode = { profitable = true, cheapest = true, balanced = true, fastest = true },
     tableMinCraftLogic = FM.MIN_LOGIC, tableMinFlipLogic = FM.MIN_LOGIC,
     snipeOfferChannel = CHANNEL_SET, snipePurchaseChannel = CHANNEL_SET,
 }
@@ -633,8 +638,9 @@ FM.CHAR_SETTINGS = {
     -- Learn and Items (FRV-278), the Upgrades tab's rarities, slots, "Upgrade" (FRV-244), "BIS", "BCS" (FRV-605) and
     -- "Set" (FRV-289; its Level range and scale are the character's already, R.charInfo)
     tableProf = true, tableChar = true, tableRarities = true,
-    -- Learn's Level up (FRV-539): its Target skill and Vendor only, the list's own filters like the profession
-    levelUpTarget = true, levelUpVendorOnly = true,
+    -- Learn's Level up (FRV-539): its Target skill, Vendor only and mode (FRV-629), the list's own filters like the
+    -- profession
+    levelUpTarget = true, levelUpVendorOnly = true, levelUpMode = true,
     -- Settings > Tabs: which tabs the marketplace shows (FRV-330), their buttons' size and font (FRV-332)
     tableTabs = true, tableTabSize = true, tableTabFont = true,
     upgradeRarities = true, upgradeSlots = true, upgradeBIS = true, upgradeBCS = true, upgradeOnly = true,

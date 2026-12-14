@@ -221,7 +221,7 @@ local function CreateTable()
     f.search = search
     -- Items: All items or one of your lists, right of the search box (FRV-328, ui/Database.lua)
     if FM.ItemsListCreate then FM.ItemsListCreate(f) end
-    if FM.LevelUpCreate then FM.LevelUpCreate(f) end -- Learn's list dropdown, Target skill, Vendor only (FRV-539)
+    if FM.LevelUpCreate then FM.LevelUpCreate(f) end -- Learn's list dropdown, the route's mode, Target skill, Vendor only (FRV-539, FRV-629)
 
     -- the filters of Picks, Craft, Flip (FRV-259) and Learn (FRV-89): each tab its own (FRV-277); the button opens the
     -- one dialog (ui/Filters.lua) on the tab's set, a click again closes it

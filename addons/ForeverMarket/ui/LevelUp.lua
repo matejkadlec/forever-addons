@@ -1,11 +1,12 @@
 local _, FM = ...
 
--- Learn's "Level up" list (FRV-539): the cheapest route from a character's skill in the profession chosen to a target
--- skill (trade/Leveling.lua), one row per stretch of one recipe. Learn's dropdown right of the search box chooses
--- between its recipes and this list, as Items' dropdown chooses its lists (FRV-328); ui/table/Tabs.lua shows its table
--- (TAB_BY_ID.levelup). The profession and the character are Learn's two dropdowns'; Target skill and Vendor
--- only stand right of the dropdown. Loaded before ui/table/Base.lua (its columns are read by ui/table/Tabs.lua); the
--- table's helpers (FM.TableUI) are read when a cell is drawn
+-- Learn's "Level up" list (FRV-539): the route from a character's skill in the profession chosen to a target skill
+-- (trade/Leveling.lua), one row per stretch of one recipe. Learn's dropdown right of the search box chooses between its
+-- recipes and this list, as Items' dropdown chooses its lists (FRV-328); ui/table/Tabs.lua shows its table
+-- (TAB_BY_ID.levelup). The profession and the character are Learn's two dropdowns'; left of them stands the mode the
+-- route is picked by (Profitable, Cheapest, Balanced, Fastest; FRV-629), right of the list's dropdown Target skill and
+-- Vendor only. Loaded before ui/table/Base.lua (its columns are read by ui/table/Tabs.lua); the table's helpers
+-- (FM.TableUI) are read when a cell is drawn
 
 local type = type
 local ipairs = ipairs
@@ -80,7 +81,7 @@ end
 
 local LIST_TIP = {
     learn = { "Recipes to learn", "Every recipe you can learn, one row each with what it costs and earns." },
-    levelup = { "Level up", "The cheapest route from the skill in the profession chosen (the dropdowns in this row) to Target skill: which recipe to craft from which skill to which, how many crafts it takes on average, what the materials cost and what the products bring back. A recipe you know costs nothing to learn; one you would buy counts once." },
+    levelup = { "Level up", "The route from the skill in the profession chosen (the dropdowns in this row) to Target skill: which recipe to craft from which skill to which, how many crafts it takes on average, what the materials cost and what the products bring back. The dropdown left of the profession says how the route is picked: Profitable, Cheapest, Balanced or Fastest. A recipe you know costs nothing to learn; one you would buy counts once." },
 }
 
 local function ListLabel(list)
@@ -128,13 +129,39 @@ function FM.LevelUpVendorOnly()
     return FM.GetSettings().levelUpVendorOnly == true
 end
 
+-- The modes as their dropdown shows them (FRV-629), in the order of FM.LEVEL_MODES (trade/Leveling.lua)
+FM.LEVEL_MODES_UI = {
+    name = { profitable = "Profitable", cheapest = "Cheapest", balanced = "Balanced", fastest = "Fastest" },
+    line = {
+        profitable = "Only stretches that earn gold after the recipe's price, with the most gold in total. Where no recipe does, the list says so.",
+        cheapest = "The most gold left at the end, or the least spent. Equal routes: the one with less crafting time.",
+        balanced = "Between Fastest and Cheapest: it gives up about the same share of Fastest's time as of Cheapest's gold.",
+        fastest = "The least crafting time, whatever it costs. Equal routes: the one that leaves more gold.",
+    },
+    tip = "How the route picks its recipes. Switching back to a mode you looked at before is instant.",
+}
+
+-- The mode the route is picked by (settings.levelUpMode; an unknown saved value reads as Cheapest)
+function FM.LevelUpMode()
+    local mode = FM.GetSettings().levelUpMode
+    return FM.LEVEL_MODES_UI.name[mode] and mode or "cheapest"
+end
+
+-- A mode chosen: saved, the list drawn again from its first row; returns whether anything changed
+function FM.SetLevelUpMode(mode)
+    if not FM.LEVEL_MODES_UI.name[mode] or FM.LevelUpMode() == mode then return false end
+    FM.GetSettings().levelUpMode = mode
+    if FM.TableFiltersChanged then FM.TableFiltersChanged("levelup") end
+    return true
+end
+
 -- The route shown: route, profession entry, why there is none ("prof": no profession chosen, "char": the character
 -- chosen does not have it, "busy": being worked out)
 local function Route()
     local p, none = ChosenProf()
     if not p then return nil, nil, none end
     if not FM.LevelRoute then return nil, p, "busy" end
-    local route, why = FM.LevelRoute(p, FM.LevelUpTarget(), FM.LevelUpVendorOnly())
+    local route, why = FM.LevelRoute(p, FM.LevelUpTarget(), FM.LevelUpVendorOnly(), FM.LevelUpMode())
     return route, p, why
 end
 
@@ -158,7 +185,12 @@ FM.LevelLearnText = LearnText -- for the tests
 
 local function RecipeCell(row)
     local st = row.stretch
-    if st.gap then return GREY .. "no recipe gives a point here|r" end
+    if st.gap then
+        if FM.LevelUpMode() == "profitable" then
+            return GREY .. string_format("No profitable recipe from %d to %d|r", st.from, st.to)
+        end
+        return GREY .. "no recipe gives a point here|r"
+    end
     local T = FM.TableUI
     local icon = T and T.IconText and T.IconText(row.key) or ""
     local color = T and T.QualityColor and T.QualityColor(row.key) or WHITE
@@ -180,13 +212,18 @@ local function BackCell(row)
     return Money(st.back) .. GREY .. " " .. BackWhere(st) .. "|r"
 end
 
-local SKILL_TIP = "Skill: the stretch from this skill to that one. Each stretch crafts one recipe; a stretch with no recipe that gives a point is listed too (train or quest your way past it)."
+-- A stretch's or the route's crafting time, "~" before an estimate (a recipe whose cast time is not known)
+local function TimeText(t)
+    return (t.secondsEst and GREY .. "~|r" or "") .. Duration(t.seconds)
+end
+
+local SKILL_TIP = "Skill: the stretch from this skill to that one. Each stretch crafts one recipe; a stretch with no recipe that gives a point (on Profitable: none that earns gold) is listed too."
 local RECIPE_TIP = "Recipe: what to craft, then where you learn it and what it costs (known: nothing; a recipe bought for an earlier stretch counts there). A trainer you have not opened yet has no price: its skill is estimated."
 local CRAFTS_TIP = "Crafts: how many crafts the stretch takes on average, the sum of 1 / the chance of a point at each skill (a recipe's chance falls from yellow to gray). The Legacy perk Working Overtime raises the chance, an estimate."
 local MATS_TIP = "Materials: what its crafts' materials cost, each at the cheapest of the AH, a vendor and crafting it, as on Craft."
-local BACK_TIP = "Comes back: what the products bring. A stacking product with at least 30 bought a day sells on the AH after the cut, at most half a day's buyers per recipe; the rest and gear go to a vendor. Vendor only: everything to a vendor."
+local BACK_TIP = "Comes back: what the products bring. One that really sells on the AH counts at its price there after the cut: a stacking product from 30 bought a day, gear from 8, at most half a day's buyers per recipe. The rest goes to a vendor. Vendor only: everything to a vendor."
 local RESULT_TIP = "Result: comes back - materials - the recipe's price. Green earns, red costs."
-local TIME_TIP = "Time: the crafts' casting time (plus half a second each), without walking or buying."
+local TIME_TIP = "Time: the crafts' casting time (plus half a second each), without walking or buying. ~: an estimate, the recipe's casting time is not known, so the usual one of the profession counts."
 
 FM.LEVEL_COLUMNS = {
     { title = "Skill", tip = SKILL_TIP, width = 70, align = "LEFT",
@@ -202,7 +239,7 @@ FM.LEVEL_COLUMNS = {
     { title = "Result", tip = RESULT_TIP, width = 100, text = function(r) return r.stretch.gap and "" or Result(r.stretch.result) end,
         sort = function(r) return r.stretch.result end },
     { title = "Time", tip = TIME_TIP, width = 70,
-        text = function(r) return r.stretch.gap and "" or Duration(r.stretch.seconds) end,
+        text = function(r) return r.stretch.gap and "" or TimeText(r.stretch) end,
         sort = function(r) return r.stretch.seconds end },
 }
 
@@ -271,9 +308,10 @@ local function PerkText(route)
     return nil
 end
 
--- The line above the header: "Blacksmithing 1 - 300: materials 12g, comes back 4g, recipes 2g, result -10g, casting time
--- 1.2 h"; while it is worked out, or without a profession, what it waits for
-function FM.LevelUpSummary()
+-- The line above the header: "Blacksmithing 1 - 300 (Cheapest): materials 12g, comes back 4g, recipes 2g, result -10g,
+-- casting time 1.2 h", on Profitable the points no profitable recipe covers too; short: without the three sums behind
+-- the result (a line too long for the window); while it is worked out, or without a profession, what it waits for
+function FM.LevelUpSummary(short)
     local route, p, why = Route()
     if not p then return GREY .. (why == "char" and NO_PROF or "Level up: choose a profession in the dropdown above the list.") .. "|r" end
     local who = p.name
@@ -283,9 +321,15 @@ function FM.LevelUpSummary()
     if not route.stretches[1] then
         return string_format("%s: your skill %d is at Target skill %d already.", who, p.skill or 0, route.to)
     end
-    local text = string_format("%s %d - %d:  materials %s  ·  comes back %s  ·  recipes %s  ·  result %s  ·  casting time %s",
-        who, route.from, route.to, Money(t.materials), Money(t.back), Money(t.recipes), Result(t.result),
-        t.secondsKnown and Duration(t.seconds) or (Duration(t.seconds) .. "+"))
+    local text = string_format("%s %d - %d (%s):  ", who, route.from, route.to, FM.LEVEL_MODES_UI.name[FM.LevelUpMode()])
+    if not short then
+        text = text .. string_format("materials %s  ·  comes back %s  ·  recipes %s  ·  ", Money(t.materials), Money(t.back),
+            Money(t.recipes))
+    end
+    text = text .. string_format("result %s  ·  casting time %s", Result(t.result), TimeText(t))
+    if FM.LevelUpMode() == "profitable" and t.gaps > 0 then
+        text = text .. string_format("  ·  %d point%s without a profitable recipe", t.gaps, t.gaps == 1 and "" or "s")
+    end
     if route.vendorOnly then text = text .. GREY .. "  ·  vendor only|r" end
     return text
 end
@@ -295,7 +339,7 @@ function FM.LevelUpEmptyText(search)
     local route, p, why = Route()
     if not p then
         if why == "char" then return NO_PROF end
-        return "Choose a profession in the dropdown above the list: Level up shows the cheapest way from your skill to Target skill."
+        return "Choose a profession in the dropdown above the list: Level up shows which recipes take you from your skill to Target skill."
     end
     if not route then return why == "busy" and "Working out the route..." or nil end
     if not route.stretches[1] then
@@ -338,6 +382,10 @@ function FM.LevelUpTooltipLines(tip, row)
     end
     if st.gap then
         tip:AddLine(string_format("Skill %d - %d", st.from, st.to))
+        if FM.LevelUpMode() == "profitable" then
+            Note("No recipe you know or can learn earns gold here after its price; one that does may have all its AH buyers used up by other stretches. Cheapest shows what loses the least here.")
+            return
+        end
         Note("No recipe you know or can learn gives a skill point here: a recipe from a trainer you have not opened yet, a pattern not on the AH or a quest may.")
         return
     end
@@ -374,6 +422,9 @@ function FM.LevelUpTooltipLines(tip, row)
     if st.vendorUnits and st.vendorUnits > 0.0001 then
         Line("Vendor", string_format("%s at %s", Count(st.vendorUnits), c.vendorKnown and Money(c.vendor) or (GREY .. "not known|r")))
     end
+    if type(c.buyersDay) == "number" and not c.ahNet and not FM.LevelUpVendorOnly() then
+        Note(string_format("The AH would pay more than a vendor, but only %s are bought there a day: too few to count on.", Count(c.buyersDay)))
+    end
     if units <= 0 then Note("Nothing to sell.") end
     if FM.LevelUpVendorOnly() then Note("Vendor only: nothing goes to the AH.") end
     Header("This stretch")
@@ -381,7 +432,7 @@ function FM.LevelUpTooltipLines(tip, row)
     Line("Comes back", Money(st.back))
     Line("Recipe", st.learnUnknown and (GREY .. "not known yet|r") or Money(st.recipe))
     Line("Result", Result(st.result))
-    Line("Time", Duration(st.seconds))
+    Line("Time", TimeText(st) .. (st.secondsEst and GREY .. "  its casting time is not known: the usual one of the profession|r" or ""))
 end
 
 ---------------------------------------------------------------- the filter row
@@ -398,9 +449,48 @@ local function Tip(frame, title, text, hook)
 end
 
 local TARGET_TIP = "The skill the route ends at: 1 to 300, the profession's cap by default. Enter or click elsewhere to apply, Esc keeps the saved value."
-local VENDOR_TIP = "Every product goes to a vendor: no AH sale is counted. Off: a stacking product with at least 30 bought a day sells on the AH for at most half a day's buyers per recipe."
+local VENDOR_TIP = "Every product goes to a vendor: no AH sale is counted. Off: a product that really sells on the AH (a stacking one from 30 bought a day, gear from 8) counts at its price there after the cut, for at most half a day's buyers per recipe; the rest goes to a vendor."
 
--- Learn's list dropdown, Target skill and Vendor only (ui/table/Frame.lua CreateTable calls it once)
+-- The mode dropdown left of the profession's (FRV-629): the four modes, each with its tooltip; as wide as the longest
+local function ModeDropdown(f)
+    local UI = FM.LEVEL_MODES_UI
+    local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
+    dd:SetWidth(100)
+    local names = {}
+    for _, mode in ipairs(FM.LEVEL_MODES or {}) do names[#names + 1] = UI.name[mode] end
+    local T = FM.TableUI
+    if T and T.FitDropdown then T.FitDropdown(dd, names, 90) end
+    if dd.SetupMenu then
+        dd:SetupMenu(function(_, root)
+            local function IsSelected(mode) return FM.LevelUpMode() == mode end
+            local function SetSelected(mode) FM.SetLevelUpMode(mode) end
+            for _, mode in ipairs(FM.LEVEL_MODES or {}) do
+                local radio = root:CreateRadio(UI.name[mode], IsSelected, SetSelected, mode)
+                if radio and radio.SetTooltip then
+                    radio:SetTooltip(function(tooltip)
+                        tooltip:AddLine(UI.name[mode])
+                        tooltip:AddLine(UI.line[mode], 1, 1, 1, true)
+                    end)
+                end
+            end
+        end)
+        if dd.SetSelectionText then dd:SetSelectionText(function() return UI.name[FM.LevelUpMode()] end) end
+    end
+    FM.TableTipHook(dd, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Route")
+        GameTooltip:AddLine(UI.tip, 1, 1, 1, true)
+        for _, mode in ipairs(FM.LEVEL_MODES or {}) do
+            GameTooltip:AddLine(HEAD .. UI.name[mode] .. ":|r " .. UI.line[mode], 1, 1, 1, true)
+        end
+        GameTooltip:AddLine(FM.SavedForText(), 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end, "shift") -- a dropdown
+    dd:Hide()
+    return dd
+end
+
+-- Learn's list dropdown, the mode dropdown, Target skill and Vendor only (ui/table/Frame.lua CreateTable calls it once)
 function FM.LevelUpCreate(f)
     local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
     dd:SetWidth(110)
@@ -422,9 +512,10 @@ function FM.LevelUpCreate(f)
         end)
         dd:SetSelectionText(function() return ListLabel(FM.TableLearnList()) end)
     end
-    Tip(dd, "List", "What Learn lists: Recipes, every recipe you can learn, or Level up, the cheapest route to a skill. Each keeps its own search text and sort.", true)
+    Tip(dd, "List", "What Learn lists: Recipes, every recipe you can learn, or Level up, a route of recipes to a skill. Each keeps its own search text and sort.", true)
     dd:Hide()
     f.learnList = dd
+    f.levelMode = ModeDropdown(f)
     local w = {}
     w.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     w.label:SetText("Target skill")
@@ -460,8 +551,8 @@ function FM.LevelUpCreate(f)
     return dd
 end
 
--- Shown with the tab: the list dropdown on Learn and on Level up, Target skill and Vendor only on Level up, with the
--- saved values (not in a box you type in)
+-- Shown with the tab: the list dropdown on Learn and on Level up, the mode, Target skill and Vendor only on Level up,
+-- with the saved values (not in a box you type in)
 function FM.LevelUpShow(f, tab)
     local w = f and f.levelUp
     if not w then return end
@@ -469,20 +560,24 @@ function FM.LevelUpShow(f, tab)
     local level = tab ~= nil and tab.levelUp and true or false
     f.learnList:SetShown(learn)
     if learn and f.learnList.GenerateMenu then f.learnList:GenerateMenu() end
+    f.levelMode:SetShown(level)
+    if level and f.levelMode.GenerateMenu then f.levelMode:GenerateMenu() end -- the mode's name
     for _, widget in ipairs({ w.label, w.target, w.vendor, w.vendor.label }) do widget:SetShown(level) end
     if not level then return end
     if not w.target:HasFocus() then w.target:SetText(tostring(FM.LevelUpTarget())) end
     w.vendor:SetChecked(FM.LevelUpVendorOnly())
 end
 
--- Target skill and Vendor only right of the list dropdown (ui/table/FilterRow.lua LayoutFilters)
+-- Target skill and Vendor only right of the list dropdown (ui/table/FilterRow.lua LayoutFilters, which places the mode
+-- with the other dropdowns at the right end); returns the last of them while they show
 function FM.LevelUpLayout(f)
     local w = f and f.levelUp
-    if not w then return end
+    if not w then return nil end
     w.label:ClearAllPoints()
     w.label:SetPoint("LEFT", f.learnList, "RIGHT", 14, 0)
     w.target:ClearAllPoints()
     w.target:SetPoint("LEFT", w.label, "RIGHT", 10, 0)
     w.vendor.label:ClearAllPoints()
     w.vendor.label:SetPoint("LEFT", w.target, "RIGHT", 14, 0)
+    return w.vendor:IsShown() and w.vendor or nil
 end
