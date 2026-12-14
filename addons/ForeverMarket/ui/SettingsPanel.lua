@@ -140,8 +140,13 @@ end
 
 ---------------------------------------------------------------- texts
 
--- The two parts' switches (FRV-253), both on by default. The marketplace's names the feed and Auctionator's prices only
--- where they are installed (FRV-432), read when the tooltip shows
+-- The two parts' switches (FRV-253), both on by default, read when the tooltip shows: the keys as they are bound now
+-- (FRV-585, as the login line names them), and for the marketplace the feed and Auctionator's prices only where they are
+-- installed (FRV-432)
+local function Ways(binding, button, command)
+    local key = FM.BoundKey(binding)
+    return (key and key .. ", " or "") .. button .. " at the AH, " .. FM.SLASH_COMMAND .. command
+end
 local PART_TIPS = {
     market = function()
         local goOn = { "the scans" }
@@ -150,18 +155,21 @@ local PART_TIPS = {
         goOn[#goOn + 1] = "the item tooltips"
         if FM.AuctionatorInstalled and FM.AuctionatorInstalled() then goOn[#goOn + 1] = "Auctionator's prices" end
         local list = table.concat(goOn, ", ", 1, #goOn - 1) .. " and " .. goOn[#goOn]
-        return "Off: the marketplace does not open (U, the AH's FM: table button, " .. FM.SLASH_COMMAND .. ") and plans nothing; its options here are greyed. "
-            .. list:sub(1, 1):upper() .. list:sub(2) .. " go on, so it finds everything current when you turn it on again."
+        return "Off: the marketplace does not open (" .. Ways("FOREVERMARKET_TABLE", "FM: table", "")
+            .. ") and plans nothing, the price watches stop, and its options here are greyed. "
+            .. list:sub(1, 1):upper() .. list:sub(2) .. " go on."
     end,
-    sniper = "Off: the sniper window does not open (Y, the AH's FM: snipe button, " .. FM.SLASH_COMMAND .. " snipe), nothing goes on the mouse wheel at the AH and the marketplace's Shift+click does not snipe. Its items and budgets are kept.",
+    sniper = function()
+        return "Off: the sniper window does not open (" .. Ways("FOREVERMARKET_SNIPE", "FM: snipe", " snipe")
+            .. "), the mouse wheel buys nothing at the AH and the marketplace's Shift+click does not snipe. Its items and budgets are kept."
+    end,
 }
 
 -- The setting that writes our prices into Auctionator's price database (FRV-434: on by default, the maintainer's
 -- decision, so the tooltip says what it does and how to stop it; FRV-432: greyed without Auctionator, and why)
 local function AuctionatorTip()
-    local text = "Writes " .. FM.DISPLAY_NAME .. "'s prices into Auctionator's price database: after every "
-        .. FM.IfFeed("deep scan, feed import and search", "deep scan and search") .. " of an item, its lowest price and the units listed, the way Auctionator's own full scan stores them, so Auctionator's tooltip line, selling tab and price history stay current without a full scan of its own. On by default; untick it (or "
-        .. FM.SLASH_COMMAND .. " auctionator off) to stop it."
+    local text = "After every " .. FM.IfFeed("deep scan, feed import and search", "deep scan and search")
+        .. " of an item its lowest price and the units listed go into Auctionator's price database, so Auctionator stays current without a full scan of its own. On by default; untick it to stop it."
     if not FM.AuctionatorInstalled or FM.AuctionatorInstalled() then return text end
     return FM.AUCTIONATOR_MISSING .. "\n\n" .. text
 end
@@ -181,28 +189,31 @@ local INPUT_TIPS = {
     -- Picks has its own Profit in its row since FRV-126
     tableMinCraftPct = "Craft lists only the crafts that earn at least this % of what one item costs them, per item after the AH cut, while its filter Is profitable is checked (unchecked, it lists every craft). 0 to 999 (default 10, checked).",
     tableMinCraftAmount = "Craft lists only the crafts that earn at least this much per item after the AH cut, while its filter Is profitable is checked. Silver and copper 0 to 99 (default 0, unchecked).",
-    tableMinFlipPct = "Flip lists only the flips that earn at least this % of what one item costs, per item after the AH cut, its Vendor flips too. Every flip the Flip tab finds already earns its own floor: an AH flip at least 1s in all, a Vendor flip 10c per item. 0 to 999 (default 10, checked).",
+    tableMinFlipPct = "Flip lists only the flips that earn at least this % of what one item costs, per item after the AH cut, Vendor flips too. An AH flip always earns at least 1s in all, a Vendor flip 10c per item. 0 to 999 (default 10, checked).",
     tableMinFlipAmount = "Flip lists only the flips that earn at least this much per item after the AH cut, its Vendor flips too. Silver and copper 0 to 99 (default 0, unchecked).",
     -- the sniper's offer and purchase sounds (FRV-560)
     snipeOfferGap = "At most one offer sound per item in this many seconds: an item whose offers come and go does not ping at every search. 0: no limit. Whole numbers 0 to 60 (default 1).",
     snipePurchaseGap = "At most one purchase sound per item in this many seconds: a purchase in several steps sounds once. Counted apart from the offer sound. 0: no limit. Whole numbers 0 to 60 (default 1).",
     -- Picks: a pick plans at most this share of what circulates of the item in 24h (C/24h), your listings included
-    tableCircPct = "The most of an item's C/24h one pick may add to the AH, your listings on all characters included. 1 to 100 (default 25).",
+    tableCircPct = "C/24h: the units of an item that leave the AH in 24 hours. A pick lists at most this share of them, what your characters already list included. 1 to 100 (default 25).",
     -- Picks: a commodity without sales of yours plans a first batch of at most this share of its C/24h (FRV-71)
-    tableFirstPct = "A commodity you have no sales of plans a first batch of at most this share of its C/24h. 1 to 10 (default 2).",
+    tableFirstPct = "A stackable item you have no sales of starts small: its first pick makes at most this share of the units that leave the AH in 24 hours (C/24h). 1 to 10 (default 2).",
     -- Craft materials: one bought on the AH costs at least its average cheapest price of these hours (FRV-196)
-    tableMatRefHours = "A material bought on the AH costs at least the average of its cheapest price over these hours of " .. FM.IfFeed("scans and feed snapshots", "scans") .. ", each counted for the time until the next one, so the cheap listings of one scan no longer make a craft look good: they are often bought within minutes. A price that rose counts at what the AH asks now. With fewer than 3 prices in that time it looks further back, up to 24 hours; still fewer: the latest scan alone. Craft, Learn, Picks and the item tooltips follow it; Picks' buy steps still name what the AH asks now, and the sniper keeps its prices. 0: the latest scan alone. 0 to 24 (default 8).",
+    tableMatRefHours = "A material bought on the AH costs at least the average of its cheapest price over these hours, so the few cheap units of one scan do not make a craft look good. 0: the latest scan alone. 0 to 24 (default 8).",
     -- Craft materials: buying a material you can craft saves its crafting time, so it may cost a little more (FRV-69)
-    tableTimePct = "A material you can craft yourself is bought instead when buying it costs at most this many percent more than crafting it, per second of crafting one unit that buying saves (its cast time plus 0.5 s between crafts): at 2, a 3 s craft allows 6%. Craft, Picks and the item tooltips follow it. 0: always the cheaper route. A material whose cast time is not known yet (its recipe not read in the profession window) takes the cheaper route. 0 to 20 (default 2).",
+    tableTimePct = "How much dearer buying a material you could craft may be, for each second of crafting that buying saves. At 2, a craft of 3 seconds allows 6%. 0: always the cheaper way. 0 to 20 (default 2).",
     -- the Watchlist tab (FRV-145, trade/Watch.lua)
-    watchMinUnits = "A new price watch's Min. units: the price that counts is that of the Nth cheapest unit of others, so a single cheap unit does not trip Drops to. Each watch keeps its own, set in its dialog. Whole numbers 1 to 999 (default 1).",
+    watchMinUnits = "The price that counts is that of the Nth cheapest unit of others, so a single cheap unit does not trip Drops to. For new watches: each keeps its own, set in its dialog. 1 to 999 (default 1).",
     watchChangePct = "A new price watch's Changes by, in percent. Each watch keeps its own, set in its dialog. Whole numbers 1 to 999 (default 10).",
     watchQuietMin = "At most one notification per price watch in this many minutes, also after it was met and re-armed; it holds for every watch. 0: no quiet time. Whole numbers 0 to 999 (default 60).",
 }
 
 -- How the % and the amount of the Picks row's Invest and Profit combine with both boxes checked (FRV-126): one dropdown
--- each, "Either must apply" / "Both must apply"
-local LOGIC_CHOICES = { { value = "either", text = "Either must apply" }, { value = "both", text = "Both must apply" } }
+-- each, its choices named by their outcome (FRV-585; "Either must apply" / "Both must apply" until 1.162)
+local LOGIC_CHOICES = {
+    tableInvestLogic = { { value = "either", text = "The larger budget" }, { value = "both", text = "The smaller budget" } },
+    tableProfitLogic = { { value = "either", text = "One is enough" }, { value = "both", text = "Both are needed" } },
+}
 -- The settings page's own pairs (FRV-558, FRV-559; FM.MIN_LOGIC): "When both are checked:" with the verb of the pair,
 -- "Add higher value" (a price threshold) or "Min. higher value" (a minimum profit)
 local function PairChoices(verb)
@@ -213,7 +224,7 @@ local MIN_TIP = "With both boxes checked: Min. higher value (default) keeps only
 local THR_TIP = "With both boxes checked: Add higher value (default) adds the larger of the two, Add lower value the smaller, Add sum of values both."
 -- Price thresholds (FRV-558): the tooltips of a section's controls
 local THR_GLOBAL_TIP = "Checked: snipes from this tab use the Global section's settings; this section's own are greyed and kept."
-local THR_DYNAMIC_TIP = "Checked (the default): each AH purchase of a pick goes to the sniper at the highest price at which the pick still earns your Profit minimum (the Picks row) when every unit it buys costs that much, never under the plan's \"up to\" and at most 1.5 times it. A craft pick raises all its AH materials by the same share, a flip pick prices on its Expected. A pick you added with your own max prices keeps them. Unchecked: the % and the amount below."
+local THR_DYNAMIC_TIP = "Checked (the default): a pick's AH purchases go to the sniper at the highest price at which the pick still earns your Profit minimum, never under the plan's \"up to\" and at most 1.5 times it. Unchecked: the % and the amount below."
 local THR_PCT_TIP = "Adds this % of the table's price to the price sent to the sniper, rounded up to a whole copper. 0.1 to 999, one decimal."
 local THR_AMOUNT_TIP = "Adds this amount to the price sent to the sniper."
 -- The sections' names, with the lists that use them
@@ -227,27 +238,32 @@ for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do
 end
 
 local LOGIC_TIPS = {
-    tableInvestLogic = "With both boxes of Invest checked in the Picks row (the % of your gold and the amount set). Both must apply (default): the plan stays within both budgets, so the smaller one is the budget. Either must apply: within at least one of them, so the larger one. Allow a budget over your gold still applies to each.",
-    tableProfitLogic = "With both boxes of Profit checked in the Picks row (the % of a unit's cost and the amount). Either must apply (default): a pick passes when it earns the % or the amount per item, so the lower of the two is the minimum. Both must apply: it must earn both, so the higher one.",
+    tableInvestLogic = "With both boxes of Invest checked in the Picks row. The smaller budget (default): the plan stays within the % of your gold and within the amount. The larger budget: within at least one of the two.",
+    tableProfitLogic = "With both boxes of Profit checked in the Picks row. One is enough (default): a pick passes when it earns the % or the amount per item. Both are needed: it must earn both.",
 }
 -- Which layer the Marketplace and the Sniper window show in (FRV-219, ui/Layers.lua): one dropdown each
 local PRIORITY_TIPS = {
-    windowMarket = "Where the Marketplace window sits among the other windows. Its own windows (item history, sticky tooltips, filters) follow it and stay above it.",
+    windowMarket = "Where the Marketplace window sits among the others. Its own windows (item history, sticky tooltips, filters) stay above it.",
     windowSniper = "Where the Sniper window sits among the other windows.",
 }
-local PRIORITY_CHOICES_TIP = "Standard (default): like the game's own windows, the one you click comes to the front, so a click on the Auction House puts this window behind it. Above vanilla: always above the game's windows. Above anything: above everything but menus and tooltips; only a window with the same setting can be above it."
+local PRIORITY_CHOICES_TIP = "Standard (default): like the game's own windows, the one you click comes to the front. Above the game's windows: always above them. Above all windows: above everything but menus and tooltips."
 local PRIORITY_NOTE = "Same priority: the window you clicked last is on top."
 
 -- The sniper's max units (FRV-506): the requirement's tooltip, "After adding an item without a plan to the sniper" with
 -- its choices (the third greyed while the requirement is on, with why) and the footnote under it
-local REQUIRE_UNITS_TIP = "On (the default): every sniped item needs its max units (Buy at most). An item without them is not searched or bought, its row says \"set max units\", and no way of adding an item leaves it without them. Off: an item without max units buys whatever the budget allows."
+local REQUIRE_UNITS_TIP = "On (the default): an item without max units is not searched or bought, its row says \"set max units\". So no item spends the whole budget by mistake. Off: an item without them buys whatever the budget allows."
 local NO_PLAN_CHOICES = {
-    { value = "dialog", text = "Show \"Amount\" dialog" },
-    { value = "focus", text = "Add it and focus \"max units\"" },
-    { value = "none", text = "Add it without \"max units\"*" },
+    { value = "dialog", text = "Ask for its max units" },
+    { value = "focus", text = "Add it and put the cursor in its max units box" },
+    { value = "none", text = "Add it without max units*" },
 }
-local NO_PLAN_TIP = "An item without a plan: one sent to the sniper without units and without max units of its own, from a marketplace row that buys no set number (Craft, Learn, Items), a pick without AH purchases or a price watch's Snipe at.\n\nShow \"Amount\" dialog (default): a small window asks for its max units; Enter adds it, Esc adds nothing.\nAdd it and focus \"max units\": it is added and the sniper window opens with its max units box focused; while max units are required it buys nothing until you type them.\nAdd it without \"max units\": it is added as it is and buys whatever the budget allows; only with Require max units in sniper off."
-local NO_PLAN_LOCKED = "Turn off Require max units in sniper first."
+local NO_PLAN_TIP = "For an item sent to the sniper without a number of units: from a row of Craft, Learn or Items, or a price watch's Snipe at. Ask for its max units (default): a small window asks, Enter adds it, Esc adds nothing."
+local NO_PLAN_LOCKED = "Turn off \"Every sniped item needs max units\" first."
+-- a saved "Add it without max units" while the requirement is on (FRV-586): kept, not used
+local NO_PLAN_KEPT = "Your choice \"Add it without max units\" is kept, but not used while \"Every sniped item needs max units\" is on."
+local function NoPlanKept()
+    return FM.SnipeUnitsRequired() and FM.GetSettings().snipeNoPlan == "none"
+end
 local NO_PLAN_NOTE = "*Highly not recommended. A single item can waste your entire budget unintentionally. Only select if you know what you are doing."
 
 -- The settings of the Watchlist tab (FRV-145, FRV-147, FRV-151): no input of the picks plan
@@ -255,7 +271,7 @@ local WATCH_KEY = { watchChat = true, watchText = true, watchSound = true, watch
     watchMinUnits = true, watchChangePct = true, watchQuietMin = true, watchLiveCheck = true }
 local WATCH_CHANNELS_NOTE = "Once per check; held back in combat and after a loading screen."
 
--- The filters of the Craft and Flip lists set here (Hide outliers, Min. Craft profit and Min. Flip profit, FRV-559): a
+-- The filters of the Craft and Flip lists set here (Hide outlier rows, Min. Craft profit and Min. Flip profit, FRV-559): a
 -- change starts both at their first row (FRV-360, ui/table/Render.lua FM.TableFromTop)
 local LIST_FILTER_KEY = { tableNoOutliers = true }
 for _, prefix in ipairs({ "tableMinCraft", "tableMinFlip" }) do
@@ -273,8 +289,8 @@ local TAB_LAST_NOTE = "One tab outside the Auction House group always stays on, 
 local GROUP_LAST_NOTE = "One tab outside the Auction House group always stays on, and the last ones on are in this group: turn a tab of another group on first."
 local TAB_COL_W = 130 -- the tabs of a group side by side under its checkbox
 -- Tab buttons (FRV-332): the tooltips of Tab size and Font size
-local TAB_SIZE_TIP = "How large the marketplace window's tab buttons are: their height and padding. Medium (the default) is their size until 1.90. A size whose row of tabs would not fit the window with the tabs on above is greyed; turning more tabs on steps a size too wide down to the largest that fits."
-local TAB_FONT_TIP = "How large the labels of the tab buttons are. Medium (the default) is their font until 1.90. A font too large for the tab size is greyed; a smaller tab size steps the font down to the largest it holds, a larger one does not raise it again."
+local TAB_SIZE_TIP = "How large the marketplace's tab buttons are: their height and padding (default Medium). A size whose tabs would not fit the window is greyed; turning more tabs on steps a size too wide down to the largest that fits."
+local TAB_FONT_TIP = "How large the labels of the tab buttons are (default Medium). A font too large for the tab size is greyed; a smaller tab size steps the font down, a larger one does not raise it again."
 local SOUND_MENU_HEIGHT = 400 -- the sound list scrolls (the game has about 900 sounds)
 local HOVER_PREVIEW_DELAY = 0.35 -- resting the mouse on a sound plays it after this long
 
@@ -606,6 +622,7 @@ local function RowLabel(g, text, indent)
     return label
 end
 
+-- x: a row whose sentence runs on after its box starts its control further left (FRV-585)
 local function AtControl(g, control, x)
     control:SetPoint("LEFT", g.box, "TOPLEFT", x or CONTROL_X, g.y - VALUE_ROW / 2)
 end
@@ -746,7 +763,7 @@ local function SliderRow(g, def)
     local range = FM.SETTING_RANGE[def.key]
     local slider = CreateFrame("Frame", nil, g.box, "MinimalSliderWithSteppersTemplate")
     slider:SetSize(SLIDER_W, 20)
-    AtControl(g, slider)
+    AtControl(g, slider, def.x)
     local box = FM.NumberBox(g.box, 3)
     box:SetPoint("LEFT", slider, "RIGHT", 8, 0)
     local suffix = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -795,15 +812,15 @@ local function SliderRow(g, def)
     return input
 end
 
--- Blizzard's dropdown (WowStyle1DropdownTemplate, as the market table's) at CONTROL_X. kind "logic": "Either must
--- apply" / "Both must apply", saved and the picks planned again (FRV-126); kind "priority": a window's layer, applied
+-- Blizzard's dropdown (WowStyle1DropdownTemplate, as the market table's) at CONTROL_X. kind "logic": LOGIC_CHOICES,
+-- saved and the picks planned again (FRV-126); kind "priority": a window's layer, applied
 -- at once (FRV-219, FM.LayersApply); kind "pair": a pair's "When both are checked:" (FRV-558, FRV-559) with def.verb
 -- ("Add", "Min."); kind "channel": a sound's channel (FRV-560, FM.SOUND_CHANNELS). def.tip: the tooltip of a "pair" or
 -- "channel"; def.needs: greyed while it returns false
 local function DropdownRow(g, def)
     local label = RowLabel(g, def.label, def.indent)
     local dd = CreateFrame("DropdownButton", nil, g.box, "WowStyle1DropdownTemplate")
-    dd:SetWidth(150)
+    dd:SetWidth(def.kind == "priority" and 200 or 150) -- "Above the game's windows"
     AtControl(g, dd)
     if dd.SetupMenu then
         dd:SetupMenu(function(_, root)
@@ -816,7 +833,7 @@ local function DropdownRow(g, def)
                     SaveSetting(def.key, value)
                 end
             end
-            local choices = LOGIC_CHOICES
+            local choices = LOGIC_CHOICES[def.key]
             if def.kind == "priority" then
                 choices = FM.WINDOW_PRIORITIES or {}
             elseif def.kind == "pair" then
@@ -885,14 +902,16 @@ end
 
 -- "After adding an item without a plan to the sniper" (FRV-506): Blizzard's dropdown of NO_PLAN_CHOICES, the one in use
 -- selected (FM.SnipeNoPlanMode: "Add it without max units" reads as the dialog while max units are required), that
--- choice greyed then with its reason as its tooltip; a pick saves at once. Its long label takes two lines left of it
+-- choice greyed then with its reason as its tooltip; a pick saves at once. A saved "Add it without max units" is kept
+-- through the requirement (FRV-586, the tooltips say so). Its long label takes two lines left of it
+local NO_PLAN_X = 270 -- its choices are long
 local function NoPlanRow(g, def)
     local label = RowLabel(g, def.label)
-    label:SetWidth(CONTROL_X - 16 - 8)
+    label:SetWidth(NO_PLAN_X - 16 - 8)
     label:SetJustifyH("LEFT")
     local dd = CreateFrame("DropdownButton", nil, g.box, "WowStyle1DropdownTemplate")
-    dd:SetWidth(230)
-    AtControl(g, dd)
+    dd:SetWidth(340)
+    AtControl(g, dd, NO_PLAN_X)
     if dd.SetupMenu then
         dd:SetupMenu(function(_, root)
             local function IsSelected(value) return FM.SnipeNoPlanMode() == value end
@@ -902,13 +921,15 @@ local function NoPlanRow(g, def)
                 if choice.value == "none" and FM.SnipeUnitsRequired() and radio then
                     if radio.SetEnabled then radio:SetEnabled(false) end
                     if radio.SetTooltip then
-                        radio:SetTooltip(function(tooltip) GameTooltip_SetTitle(tooltip, NO_PLAN_LOCKED) end)
+                        radio:SetTooltip(function(tooltip)
+                            GameTooltip_SetTitle(tooltip, NO_PLAN_LOCKED .. (NoPlanKept() and " Your choice of it is kept." or ""))
+                        end)
                     end
                 end
             end
         end)
     end
-    HookTip(dd, def.label, NO_PLAN_TIP)
+    HookTip(dd, def.label, function() return NO_PLAN_TIP .. (NoPlanKept() and ("\n\n" .. NO_PLAN_KEPT) or "") end)
     dd.settingKey = def.key
     dropdowns[#dropdowns + 1] = dd
     dependents[#dependents + 1] = { controls = { dd }, label = label, part = def.part }
@@ -1080,7 +1101,7 @@ local TAB_NAMES = { "General", "Marketplace", "Tabs", "Tooltips", "Picks", "Snip
 local BUILD = {}
 
 function BUILD.General(tab)
-    local g = Group(tab, "Parts")
+    local g = Group(tab, "Marketplace and sniper")
     Check(g, { part = "market", label = "Enable marketplace", tip = PART_TIPS.market })
     Check(g, { part = "sniper", label = "Enable sniper", tip = PART_TIPS.sniper }, 2)
     EndGroup(g)
@@ -1097,8 +1118,8 @@ function BUILD.General(tab)
     -- the labels of FRV-251; the old ones are the tooltips
     Check(g, { key = "feedAuctionator", label = "Feed Auctionator from Forever Marketplace", tip = AuctionatorTip,
         needs = FM.AuctionatorInstalled })
-    Check(g, { key = "chatSummary", label = "Chat line after each saved scan",
-        tip = "One chat line after each " .. FM.IfFeed("deep scan or feed import", "deep scan") .. " is saved: how many items, what changed." })
+    Check(g, { key = "chatSummary", label = "Chat lines for automatic scans",
+        tip = "The chat lines of the scans that run by themselves: that a deep scan started, and how many items it saved and what changed. Off: a scan you start yourself still says that it started (default on)." })
     EndGroup(g)
 
     g = Group(tab, "Windows")
@@ -1114,12 +1135,12 @@ end
 
 function BUILD.Marketplace(tab)
     local g = Group(tab, "Table")
-    Check(g, { key = "tableNoOutliers", part = "market", label = "Hide outliers",
-        tip = "Hides rows whose PPG is far off the rest of their tab, and vendor items listed at 10 times their price or more." })
+    Check(g, { key = "tableNoOutliers", part = "market", label = "Hide outlier rows (Craft, Flip)",
+        tip = "Hides rows whose PPG (profit per 1g invested) is far off the rest of their tab, and vendor items listed at 10 times their price or more (default on)." })
     -- the Items tab (FRV-77, "Database" until 1.88, FRV-328): Ctrl+Alt+click on an item in the bags, the bank, a chat
     -- link, the profession window, ...
     Check(g, { key = "databaseClick", part = "market", label = "Ctrl+Alt+click an item: find it in the Items tab",
-        tip = "On (the default): Ctrl+Alt+click on an item in your bags, the bank, a chat link, the character window, loot, the Auction House's lists or the profession window (the product and its reagents) opens the marketplace on its Items tab (All items) with that item found. Off: those clicks do only what the game and your other AddOns do." })
+        tip = "On (the default): Ctrl+Alt+click on an item (bags, bank, a chat link, loot, the AH, the profession window) opens the marketplace on Items with that item found. Off: those clicks do only what the game and your other AddOns do." })
     EndGroup(g)
 
     -- FRV-559 (one amount for both, Min. profit per item, until 1.154): each tab's minimum profit per item
@@ -1130,15 +1151,16 @@ function BUILD.Marketplace(tab)
 
     -- these two feed the item tooltips' cost too: never greyed
     g = Group(tab, "Materials")
-    SliderRow(g, { key = "tableMatRefHours", label = "Material price: average of the last", suffix = "hours" })
-    SliderRow(g, { key = "tableTimePct", label = "Buy a craftable material up to", suffix = "% / s saved" })
+    SliderRow(g, { key = "tableMatRefHours", label = "Material price: average of the last", suffix = "hours", x = 250 })
+    SliderRow(g, { key = "tableTimePct", label = "Buy a material you could craft: up to", suffix = "% dearer per second saved",
+        x = 250 })
     EndGroup(g)
 
     -- FRV-11: what your other characters hold, in the tooltips ("Also on") and in Picks; FRV-12: their professions on
     -- Craft, Learn and Picks; never greyed (the item tooltip shows it with the marketplace off too)
     g = Group(tab, "Characters")
     Check(g, { key = "stockOtherChars", replan = true, label = "Count my other characters",
-        tip = "On (the default): what your other characters of this realm and faction hold (their bags, bank and mailbox as last seen on them) shows in the item tooltip and the marketplace's row tooltips as \"Also on\", and Picks uses it: their materials after your own and before anything is bought, their units for sale with yours. Their professions count too (read from ForeverArtisan): Craft, Learn and Picks list their recipes with a Character column, and the profession dropdown has their professions. Off: only the character you are logged in with counts." })
+        tip = "On (the default): what your other characters of this realm and faction hold shows as \"Also on\" in the tooltips, and their professions count on Craft, Learn and Picks. Off: only the character you are logged in with." })
     EndGroup(g)
 end
 
@@ -1213,14 +1235,14 @@ function BUILD.Tooltips(tab)
     Check(g, { key = "rowTipMaterialNotes", part = "market", parent = "rowTips", label = "Extended Materials tooltip",
         tip = "On (the default): the grey notes under a material line (its 8h average price, how much dearer the other way is, a vendor's price). Off: only the red notes and the ones that explain why the dearer way is taken." })
     Check(g, { key = "rowTipResultMore", part = "market", parent = "rowTips", label = "Extended Result tooltip",
-        tip = "Off (the default): Result per craft shows the cost, what it brings after the AH's 5% cut and the profit. On: also the PPG, the craft time, the PPH, the most its main material may cost, the minimum price and today's break-even." }, 2)
+        tip = "Off (the default): Result per craft shows the cost, what it brings after the AH's 5% cut and the profit. On: also the PPG, the craft time, the PPH, the Max mat buy, the Min. price and today's break-even." }, 2)
     Check(g, { key = "rowTipHints", part = "market", parent = "rowTips", label = "Click hints",
         tip = "On (the default): the blue lines at the bottom of a row tooltip that name what each click does. Off: none." })
     -- FRV-553: not under the master (with it off, Shift is the only way to a row tooltip); clickable only while a switch
     -- above shortens a row tooltip (FM.RowTipShortened), else greyed with its choice kept
     Check(g, { key = "rowTipShiftFull", part = "market", label = "Show full tooltip while holding Shift",
         needs = function() return FM.RowTipShortened == nil or FM.RowTipShortened() end,
-        tip = "On (the default): while you hold Shift on a row, its tooltip is the full one: every section, also those unticked below, both Extended parts and the click hints. With Enable row tooltips off, a row shows its tooltip only while Shift is held. Greyed while nothing here shortens a row tooltip. Off: Shift changes nothing on a row. Shift+Alt+click opens the full tooltip as a window either way." })
+        tip = "On (the default): while you hold Shift on a row, its tooltip shows every section, both Extended parts and the click hints. Greyed while nothing here shortens a row tooltip. Shift+Alt+click opens the full tooltip as a window either way." })
     local note = Text(g, "A tab with every section unticked shows no tooltip.", "GameFontHighlightSmall", TIP_NAME_X + 6)
     dependents[#dependents + 1] = { controls = {}, texts = { note }, part = "market", parent = "rowTips" }
     EndGroup(g)
@@ -1266,12 +1288,13 @@ function BUILD.Tooltips(tab)
     if box then EndGroup(box) end
 
     g = Group(tab, "Other tooltips")
-    Check(g, { key = "tooltip", label = "Show auction house pricing on item tooltips",
-        tip = "The AH price, your cost and the sell prices on item tooltips." })
+    Check(g, { key = "tooltip", label = "Show Forever Marketplace's lines on item tooltips",
+        tip = "The AH price, what the item cost you, what to sell it for, \"Also on\" and a herb seed's best use on item tooltips (default on)." })
     -- FRV-155, FRV-186: on = the tooltips of the table's inputs, dropdowns and checkboxes only while Shift is held (rows,
-    -- headers, tabs and buttons show theirs on hover either way); off = all of them on plain hover, as until 1.46
+    -- headers, tabs and buttons show theirs on hover either way); off = all of them on plain hover (the default of a
+    -- new install since FRV-604; a saved choice stays)
     Check(g, { key = "tableShiftTips", part = "market", label = "Input tooltips only while Shift is held",
-        tip = "On (the default): the tooltips of the marketplace's inputs, dropdowns and checkboxes show only while Shift is held; rows, headers, tabs and buttons show theirs on hover either way. Off: all of them on hover." })
+        tip = "On: the tooltips of the marketplace's inputs, dropdowns and checkboxes show only while Shift is held; rows, headers, tabs and buttons show theirs on hover either way. Off (the default): all of them on hover." })
     EndGroup(g)
 end
 
@@ -1280,7 +1303,7 @@ function BUILD.Picks(tab)
     -- Picks (FRV-95, FRV-250): the budget row's % up to 999 and any amount set by hand, the plan sized as if you had that
     -- gold; off, the % stays 1 to 100 and an amount over your gold is capped there
     Check(g, { key = "tablePicksOverGold", part = "market", replan = true, label = "Allow a budget over your gold (up to 999%)",
-        tip = "Off (the default): the Picks row's Invest % is 1 to 100 and an amount set by hand is capped at your gold. On: up to 999% and any amount, the plan sized as if you had that gold. Turning it off brings a % over 100 back to 100." })
+        tip = "Off (the default): Invest's % in the Picks row is 1 to 100 and an amount over your gold is capped there. On: up to 999% and any amount, the plan sized as if you had that gold." })
     local caption = Text(g, "When % and amount are both checked in the Picks row:", "GameFontHighlight")
     dependents[#dependents + 1] = { controls = {}, label = caption, part = "market" }
     DropdownRow(g, { key = "tableInvestLogic", kind = "logic", label = "Invest", indent = CHILD_INDENT, part = "market" })
@@ -1304,10 +1327,12 @@ function BUILD.Picks(tab)
 
     g = Group(tab, "Plan size")
     -- Picks (FRV-268): each new plan chooses how many picks it has; off, the Picks row's [N] sets it as before
-    Check(g, { key = "tablePicksDynamic", part = "market", replan = true, label = "Dynamic picks count",
-        tip = "On (the default): each new plan chooses how many picks it has from the budget, the Profit and the candidates on the AH, and gold a pick cannot use goes to the picks that can. The Picks row's input shows that number and is greyed. Off: you set the number in the Picks row, as before; the last number you set is kept." })
-    SliderRow(g, { key = "tableCircPct", label = "Share of an item's C/24h per pick", part = "market" })
-    SliderRow(g, { key = "tableFirstPct", label = "First batch without your sales", suffix = "% of C/24h", part = "market" })
+    Check(g, { key = "tablePicksDynamic", part = "market", replan = true, label = "Let the plan choose the number of picks",
+        tip = "On (the default): each new plan chooses how many picks it has, from the budget, the Profit and what the AH offers; the Picks row shows the number, greyed. Off: you set it in the Picks row; your last number is kept." })
+    SliderRow(g, { key = "tableCircPct", label = "A pick sells at most",
+        suffix = "% of the item's sales in 24 hours (C/24h)", x = 150, part = "market" })
+    SliderRow(g, { key = "tableFirstPct", label = "First pick of an item you never sold:",
+        suffix = "% of its C/24h", x = 250, part = "market" })
     EndGroup(g)
 end
 
@@ -1321,12 +1346,12 @@ function BUILD.Sniper(tab)
     SniperSoundRows(g, "Purchase", "Enable purchase sound",
         "A sound when the sniper bought (default off; a coin).", "LOOT_WINDOW_COIN_SOUND")
     Check(g, { key = "snipeConfirmClick", part = "sniper", label = "Confirm every purchase with a second wheel step",
-        tip = "Off (the default): a wheel step buys at once. On: the first step asks the server for the price, a second step (or Confirm) buys. The game may switch it on by itself when it blocks the automatic confirm; the chat line then names this option." })
+        tip = "Off (the default): a wheel step buys at once. On: the first step asks the server for the price, a second one (or Confirm) buys. The game may switch it on when it blocks the automatic confirm; a chat line then says so." })
     EndGroup(g)
 
     -- FRV-506: no item snipes without its max units unless you allow it, and what an item without a plan does
     g = Group(tab, "Max units")
-    Check(g, { key = "snipeRequireUnits", part = "sniper", label = "Require max units in sniper", tip = REQUIRE_UNITS_TIP })
+    Check(g, { key = "snipeRequireUnits", part = "sniper", label = "Every sniped item needs max units", tip = REQUIRE_UNITS_TIP })
     NoPlanRow(g, { key = "snipeNoPlan", part = "sniper", label = "After adding an item without a plan to the sniper" })
     local note = Text(g, NO_PLAN_NOTE)
     dependents[#dependents + 1] = { controls = {}, texts = { note }, part = "sniper" }
@@ -1345,7 +1370,7 @@ function BUILD.Watchlist(tab)
     -- how a met watch says so (FRV-147): the chat line of FRV-145, the text on the screen, the sound with its list and
     -- play button, the taskbar flash; each applies at once
     Check(g, { key = "watchChat", part = "market", label = "Chat line when a watch is met",
-        tip = "One chat line when a check (" .. FM.IfFeed("a deep scan, a feed import, a search of the item", "a deep scan or a search of the item") .. ") finds price watches met: the items, their prices (a click opens the history), their conditions and where the prices come from. Off: no line, Items > Watchlist still shows them met (default on)." })
+        tip = "One chat line when a check (" .. FM.IfFeed("a deep scan, a feed import, a search of the item", "a deep scan or a search of the item") .. ") finds price watches met: the items, their prices and conditions; a click opens the history. Off: Items > Watchlist still shows them met (default on)." })
     Check(g, { key = "watchText", part = "market", label = "Text on the screen",
         tip = "The chat line's summary in a box in the middle of the screen for about 6 seconds, under Camp Features' alerts; it takes no clicks (default on)." }, 2)
     local soundY = g.y
@@ -1373,7 +1398,7 @@ function BUILD.Watchlist(tab)
     -- FRV-151: watched items join the sniper's search round
     g = Group(tab, "Live checks")
     Check(g, { key = "watchLiveCheck", part = "market", part2 = "sniper", label = "Check watched items while the sniper window is open",
-        tip = "On (the default): while the sniper window is open at the Auction House, the watched items are searched too: one per round after the sniped items (a round takes one search longer), with nothing to snipe one about every 2 seconds. A met watch is reported within about a minute instead of at the next deep scan. About 30 watched items are checked within a minute beside the snipes, more of them more slowly; the deep scan covers all of them every 15 minutes anyway. They wait while a hit waits for the wheel, in combat, during a deep scan and on Blizzard's Buy and Sell pages. Needs the marketplace and the sniper on." })
+        tip = "On (the default): while the sniper window is open at the Auction House, your watched items are searched too, after the sniped ones. A met watch is reported within about a minute instead of at the next deep scan. Needs the marketplace and the sniper on." })
     EndGroup(g)
 end
 

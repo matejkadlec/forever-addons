@@ -311,7 +311,7 @@ local HELP_BEFORE = {
     { "forget <name>", "Forget a deleted, renamed or moved character (its logs stay)" },
     { "item <item link or ID>", "Market summary of one item (and your crafts of it) and its history window" },
     { "held", "What the Profit tab's \"Held from the AH\" is made of, now and in its last readings, and what it leaves out as your own use" },
-    { "tooltip <on|off>", "Show auction house pricing on item tooltips" },
+    { "tooltip <on|off>", "Show Forever Marketplace's lines on item tooltips" },
     { "autoscan <on|off>", "Deep scan when the AH opens" },
     { "rescan <on|off>", "Deep scan again every 15 min while the AH is open" },
     { "auctionator <on|off>", "Feed Auctionator from Forever Marketplace" },

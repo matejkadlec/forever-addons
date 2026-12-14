@@ -78,7 +78,7 @@ FM.DEFAULTS = {
                                  -- FRV-126), both boxes checked: "either" = one of them is met (the lower), "both" =
                                  -- both are met (the higher)
     tablePicksOverGold = false, -- picks: "Allow a budget over your gold" (settings, Picks tab, FRV-95)
-    tablePicksDynamic = true, -- picks: "Dynamic picks count" (settings panel, FRV-268): each new plan chooses how many
+    tablePicksDynamic = true, -- picks: "Let the plan choose the number of picks" (settings panel, FRV-268): each new plan chooses how many
                               -- picks it has; tableInvestPicks stays the last number set by hand and decides while off
     tablePicksFormula = "optimized", -- picks: "Picks formula" (the Picks tab's dropdown, FRV-368, FRV-369): how the plan
                                      -- weighs gold against time, "ppg" (Maximize PPG), "optimized" (Optimized profit)
@@ -100,7 +100,9 @@ FM.DEFAULTS = {
     -- so a saved choice keeps its behaviour
     tablePicksLockManual = true, -- picks: "Keep edits" ("Lock manual plan changes" until 1.58): a new plan keeps the
     -- amounts you set (FRV-188)
-    tableShiftTips = true, -- market table: tooltips of its inputs, dropdowns and checkboxes only while Shift is held (FRV-155, FRV-186; false = all on plain hover)
+    tableShiftTips = false, -- market table: tooltips of its inputs, dropdowns and checkboxes only while Shift is held
+                            -- (FRV-155, FRV-186); false = all on plain hover, the default since FRV-604 (true until 1.162;
+                            -- a saved true stays)
     -- Settings > Tooltips (FRV-546): the marketplace's row tooltips, account-wide (ui/RowTips.lua FM.RowTipView)
     rowTips = true, -- "Enable row tooltips": off, no row tooltip on any tab (Alt+click still opens a sticky window)
     rowTipSections = {}, -- [tabId][sectionId] = true / false: only the switches you changed; a missing one reads the
@@ -174,7 +176,7 @@ FM.DEFAULTS = {
     snipeAutoRefresh = true, -- sniper: "Automatically refresh budget" from your gold every time the window opens (FRV-94)
     snipeManual = false, -- sniper: "Set budget manually": the budget is snipeManualAmount instead of the % (FRV-94)
     snipeManualAmount = 0, -- sniper: the manual budget, in copper
-    snipeRequireUnits = true, -- sniper: "Require max units in sniper" (FRV-506): an item without a number buys nothing
+    snipeRequireUnits = true, -- sniper: "Every sniped item needs max units" (FRV-506): an item without a number buys nothing
     -- sniper: "After adding an item without a plan to the sniper" (FRV-506): "dialog" (the Amount dialog), "focus" (added,
     -- the window opens with its max units focused) or "none" (added without a number, only with snipeRequireUnits off)
     snipeNoPlan = "dialog",
@@ -943,7 +945,15 @@ end
 function FM.MarketEnabled() return FM.PartEnabled("market") end
 function FM.SniperEnabled() return FM.PartEnabled("sniper") end
 
--- "Require max units in sniper" (FRV-506, Settings > Sniper, on by default): an item without a number buys nothing
+-- A key binding's key as it is bound now ("U", "Shift-U"), nil when it has none: the help page, the tour and the
+-- settings' tooltips name it
+function FM.BoundKey(binding)
+    local key = GetBindingKey and GetBindingKey(binding)
+    if type(key) ~= "string" or key == "" then return nil end
+    return (GetBindingText and GetBindingText(key)) or key
+end
+
+-- "Every sniped item needs max units" (FRV-506, Settings > Sniper, on by default): an item without a number buys nothing
 function FM.SnipeUnitsRequired()
     return FM.GetSettings().snipeRequireUnits ~= false
 end

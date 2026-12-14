@@ -1202,7 +1202,7 @@ function FM.UpgradesCreateFilters(f)
     w.rarity = FM.RaritiesDropdown(f, RarityOn, function(q)
         SetRarity(q, not RarityOn(q))
         Changed()
-    end, "Which item qualities are listed (default Uncommon to Legendary). Saved.")
+    end, function() return "Which item qualities are listed (default Uncommon to Legendary). " .. FM.SavedForText() end)
     -- Slots: several at once, every slot checked by default (Thrown not for a Hunter, FRV-358)
     w.slots = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
     w.slots:SetWidth(96)
@@ -1228,9 +1228,9 @@ function FM.UpgradesCreateFilters(f)
     Tip(w.slots, "Slots", function()
         if PlayerIsHunter() then
             return "Which slots are listed (default all but Thrown for a Hunter: " .. THROWN_HUNTER_TIP .. ") The "
-                .. "Cost-Benefit of the rows that stay does not change. Saved."
+                .. "Cost-Benefit of the rows that stay does not change. " .. FM.SavedForText()
         end
-        return "Which slots are listed (default all). The Cost-Benefit of the rows that stay does not change. Saved."
+        return "Which slots are listed (default all). The Cost-Benefit of the rows that stay does not change. " .. FM.SavedForText()
     end)
     -- Spec: one of the scales Pawn shows for this character, by the spec's name (FRV-244: "Marksmanship")
     w.spec = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")

@@ -304,8 +304,8 @@ local function BudgetTooltip(funds, title)
     GameTooltip:AddDoubleLine("Budget", BudgetText(funds), 1, 0.82, 0, 1, 1, 1)
     if funds.mode == "both" then
         -- both boxes checked (FRV-126): the settings' Invest logic (tableInvestLogic) combined them
-        GameTooltip:AddLine(funds.logic == "either" and "Both checked, Either must apply (settings, Picks tab): the plan stays within one of the two budgets, the larger one."
-            or "Both checked, Both must apply (settings, Picks tab): the plan stays within both budgets, the smaller one.", 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine(funds.logic == "either" and "Both checked, the larger budget (settings, Picks tab): the plan stays within one of the two."
+            or "Both checked, the smaller budget (settings, Picks tab): the plan stays within both.", 0.6, 0.6, 0.6, true)
     end
     if funds.capped then
         GameTooltip:AddLine("The amount set is more than your gold: the plan uses your gold. Allow a budget over your gold (settings, Picks tab) lifts the cap.", 1, 0.6, 0.2, true)

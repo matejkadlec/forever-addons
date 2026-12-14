@@ -121,7 +121,7 @@ GUIDE.clicks = {
         hint = "sort by it next (after the columns already sorted); again to flip it",
         text = "Adds the column as the next sort level, after the columns already sorted; again flips it." },
     { id = "tip.shift", section = "market", where = "The marketplace's boxes, dropdowns and checkboxes", keys = "Shift held",
-        text = "Shows their tooltips (Settings > Tooltips: Input tooltips only while Shift is held)." },
+        text = "Shows their tooltips while Settings > Tooltips: Input tooltips only while Shift is held is on (off by default: they show on hover)." },
     { id = "box.enter", section = "market", where = "Number and money boxes", keys = "Enter, Esc",
         text = "Enter or a click elsewhere applies the value, Esc puts the saved one back." },
     { id = "filters.open", section = "market", where = "The filter row of Picks, Craft, Learn and Farm", keys = "Filters",
@@ -258,7 +258,7 @@ GUIDE.commands = {
     { word = "forget", args = "<name>", text = "Forget a deleted, renamed or moved character (its logs stay)", level = "more" },
     { word = "item", args = "<item link or ID>", text = "Market summary of one item (and your crafts of it) and its history window", level = "more" },
     { word = "held", text = "What the Profit tab's \"Held from the AH\" is made of, now and in its last readings, and what it leaves out as your own use", level = "debug" },
-    { word = "tooltip", args = "<on|off>", text = "Show auction house pricing on item tooltips", level = "more" },
+    { word = "tooltip", args = "<on|off>", text = "Show Forever Marketplace's lines on item tooltips", level = "more" },
     { word = "autoscan", args = "<on|off>", text = "Deep scan when the AH opens", level = "more" },
     { word = "rescan", args = "<on|off>", text = "Deep scan again every 15 min while the AH is open", level = "more" },
     { word = "auctionator", args = "<on|off>", text = "Feed Auctionator from Forever Marketplace", level = "more" },
@@ -286,7 +286,7 @@ GUIDE.sniper = {
     "Only stackable items; your own auctions are never bought.",
     "Marketplace: Shift+click a row, or in its right-click menu Snipe materials... (Add plan to sniper on Picks). It goes in a little over the table's price: Settings > Sniper > Price thresholds.",
     "Sounds for a new offer and for a purchase: Settings > Sniper > Purchases (off by default).",
-    "Every item needs its max units (Settings > Sniper: Require max units in sniper): one without them buys nothing and its row says set max units; an item without a plan asks for them in the Amount dialog.",
+    "Every item needs its max units (Settings > Sniper: Every sniped item needs max units): one without them buys nothing and its row says set max units; an item without a plan asks for them in the Amount dialog.",
 }
 
 -- The help page's first line while sniping runs (FRV-459): the sniper's wheel buys over every window, the page too
@@ -360,6 +360,48 @@ GUIDE.words = {
         text = "the whole market is under its usual price: buy one listing's worth now, list once the price is back" },
     { id = "vendorFlip", word = "Vendor flip",
         text = "an item a vendor sells, bought from the vendor and listed now (the vendor is in the row's tooltip); as many units as a Vendor pick would buy: one 8h listing of its buyers less what you list, within your share of C/24h (settings), at most 20% of the units others list, none with over 7 days of stock listed by others" },
+}
+
+---------------------------------------------------------------- settings
+
+-- The help page's Settings (FRV-585): what the short tooltips of the settings page, the Picks row and the filters leave
+-- out. name: the control's label and where it is; text: the details, not what its tooltip says
+GUIDE.settingsNote = "The details behind some of the settings and filters; each control's tooltip says what it does."
+GUIDE.settings = {
+    { name = "Material price (Settings > Marketplace)",
+        text = "Each price counts for the time until the next one, so cheap units that are bought within minutes weigh little; a price that rose counts at what the AH asks now. With fewer than 3 prices in that time it looks further back, up to 24 hours; still fewer: the latest scan alone. Craft, Learn, Picks and the item tooltips follow it; the buy steps of Picks name what the AH asks now, and the sniper keeps its prices." },
+    { name = "Buy a material you could craft (Settings > Marketplace)",
+        text = "The time that counts is the cast time plus 0.5 seconds between crafts, per unit. Craft, Picks and the item tooltips follow it. A material whose cast time is not known yet (its recipe not read in the profession window) takes the cheaper way." },
+    { name = "Count my other characters (Settings > Marketplace)",
+        text = "What they hold is what their bags, bank and mailbox held when you were last on them; their professions are read from ForeverArtisan. The character dropdown of Picks, Craft and Learn chooses whose recipes count, and Stock of all characters (Picks > Filters) whose materials." },
+    { name = "Feed Auctionator (Settings > General)",
+        text = "The prices are stored the way Auctionator's own full scan stores them: its tooltip line, its selling tab and its price history use them. Also /fm auctionator on or off." },
+    { name = "Show full tooltip while holding Shift (Settings > Tooltips)",
+        text = "With Enable row tooltips off, a row shows its tooltip only while Shift is held." },
+    { name = "Budget and Profit (the Picks row)",
+        text = "The deposits of the plan's listings are paid from your gold too, so a plan of 100% never needs more than you have. With Gold of all characters (Filters) your gold is that of all your characters; it has to be mailed to this character first, and the sniper always spends this character's gold. Turning Allow a budget over your gold off brings a % over 100 back to 100." },
+    { name = "Let the plan choose the number of picks (Settings > Picks)",
+        text = "Gold a pick cannot use goes to the picks that can." },
+    { name = "Include not learned crafting stations (Filters)",
+        text = "You have a station when you learned its Blueprint, or when you hold one in your bags, bank or mail and your skill reaches what it needs to be placed. Picks buys a station that is on the AH into the plan whatever the filter says. Checked, it also buys and learns a Blueprint and crafts the station when none is on the AH or that costs the pick less, and the Blueprint pays back within 3 days of its sales; otherwise a recipe with no station on the AH is information only." },
+    { name = "Crafting diversity (Picks > Filters)",
+        text = "Flips, vendor resells and items you bought or gathered do not count, nor does listing crafted units you hold (a Stock pick), nor a craft whose materials you hold (it buys nothing)." },
+    { name = "Skill up (Filters)",
+        text = "A recipe you cannot learn yet (red) and one whose color is not known show only with Gray." },
+    { name = "Exclude stock for crafting (Picks > Filters)",
+        text = "Tools you own still count while it is checked. Unchecked, materials waiting in the mail count too (in the mailbox, or bought on the AH and on their way); the steps say what comes from the bags and what to take from the mailbox. Units of the pick's own item that you hold make the pick that many fewer." },
+    { name = "Over reputation level (Filters)",
+        text = "On Learn the AH's turn-ins buy a standing with Timbermaw Hold, the Cenarion Circle and the Thorium Brotherhood: the row counts what is still to buy." },
+    { name = "Exclude already listed items (Picks > Filters)",
+        text = "Next to a share threshold the count and the value are a minimum: with fewer units, or worth less, the item is never left out. While an item's C/8h or C/24h is not known yet (?), its share leaves nothing out. A C/24h share at or above what a pick sells at most (Settings > Picks, 25% by default) changes nothing: a plan adds no more units there anyway." },
+    { name = "Nodes (Farm > Filters)",
+        text = "The gathers of every character of this realm count. An herb shows while your Herbalism reaches the lowest skill you gathered it at, a vein while your Mining reaches the skill it asks for. Per kill holds every item your gathers gave (herbs, seeds, ore, stone, gems, Scarce materials), a vein with all its hits, an item fewer than 1 in 10 gave at its rate over every zone." },
+    { name = "Dynamic snipe thresholds (Settings > Sniper)",
+        text = "The highest price counts every unit the pick buys at that price. A craft pick raises all its AH materials by the same share, a flip pick prices on its Expected. A pick you added with your own max prices keeps them." },
+    { name = "After adding an item without a plan (Settings > Sniper)",
+        text = "With the cursor in its max units box the item is added and the sniper window opens on it; while every sniped item needs max units it buys nothing until you type them. Added without max units it buys whatever the budget allows. A pick without AH purchases is such an item too." },
+    { name = "Check watched items while the sniper window is open (Settings > Watchlist)",
+        text = "One watched item is searched per round after the sniped items, so a round takes one search longer; with nothing to snipe one about every 2 seconds. About 30 watched items are checked within a minute beside the snipes, more of them more slowly; the deep scan covers all of them every 15 minutes anyway. They wait while a hit waits for the wheel, in combat, during a deep scan and on Blizzard's Buy and Sell pages." },
 }
 
 ---------------------------------------------------------------- lookups

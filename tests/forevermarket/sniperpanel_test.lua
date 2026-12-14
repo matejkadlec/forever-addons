@@ -270,6 +270,24 @@ H.test("sniper window: Set budget manually enables its boxes, greys the % out, a
     H.eq(f.manual.gold:GetText(), "5", "and shows it again")
 end)
 
+-- FRV-586: until 1.161 a % outside 1 to 100 was dropped without a word
+H.test("sniper window: a Budget % outside 1 to 100 is clamped, shown in the box, with one chat line", function()
+    local FM, env = Load()
+    local f = Open(FM, env)
+    local function TypePct(text)
+        local before = #env.printed
+        f.budgetPct:SetFocus()
+        f.budgetPct.text = text
+        f.budgetPct:ClearFocus()
+        return { FM.GetSettings().snipeUniversalPct, f.budgetPct:GetText(), #env.printed - before }
+    end
+    H.same(TypePct("70"), { 70, "70", 0 }, "in range: saved, no line")
+    H.same(TypePct("250"), { 100, "100", 1 }, "over 100: 100, one line")
+    H.eq(env.printed[#env.printed]:find("1 to 100% of your gold: 250% became 100%", 1, true) ~= nil, true, env.printed[#env.printed])
+    H.same(TypePct("0"), { 1, "1", 1 }, "0: 1, one line")
+    H.same(TypePct(""), { 1, "1", 0 }, "nothing typed keeps the saved %")
+end)
+
 H.test("sniper window: a row with an offer has a Buy button, which buys that row's offer", function()
     local FM, env, ah = Load()
     FM.SnipeSet(tostring(HIDE), 500)

@@ -2350,7 +2350,7 @@ function FM.PicksPlanEmpty(trade)
     return true
 end
 
--- "Dynamic picks count" (settings panel, per character, default on, FRV-268): each new plan chooses how many picks it
+-- "Let the plan choose the number of picks" (settings panel, per character, default on, FRV-268): each new plan chooses how many picks it
 -- has (FM.PicksCount in trade/Picks.lua); off, "Picks [Y]" (tableInvestPicks) decides as before
 function FM.PicksDynamic()
     return FM.GetSettings().tablePicksDynamic ~= false

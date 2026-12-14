@@ -447,23 +447,23 @@ local function CreateTable()
         manualCheck:SetScript("OnClick", function() Toggle("manual") end)
         return w
     end
-    local INVEST_BOTH = " Both boxes checked: Invest under \"When % and amount are both checked\" (settings, Picks tab) combines them (default Both must apply: the plan stays within both, the smaller budget; Either must apply: the larger)."
+    local INVEST_BOTH = " With both boxes checked the settings (Picks tab) choose: the smaller budget (default) or the larger."
     f.investPair = Pair({ label = "Invest", after = slots, pair = "invest", pctKey = "tableInvestPct", pctDefault = 90, pctMin = 1,
         PctMax = function() return FM.PicksPctMax and FM.PicksPctMax() or 100 end, amountKey = "tableInvestAmount",
         moneyName = "ForeverMarketPicksInvest", goldDigits = 4, Tip = BudgetTip, snaps = true,
         pctTitle = "Budget: % of your gold",
-        pctTip = "The budget is this share of your gold (checked, the default): 1 to 100 (default 90), 1 to 999 with Allow a budget over your gold (settings, Picks tab). The deposits of the plan's listings are paid from your gold too, so a plan of 100% never needs more than you have. With Gold of all characters (Filters) your gold is that of all your characters." .. INVEST_BOTH .. " Enter or click elsewhere to apply.",
+        pctTip = "The budget is this share of your gold: 1 to 100 (default 90), up to 999 with Allow a budget over your gold (settings, Picks tab)." .. INVEST_BOTH .. " Enter or click elsewhere to apply.",
         manualTitle = "Budget: set manually",
-        manualTip = "The budget is this amount (checked): the plan is sized for it whatever your gold. Without Allow a budget over your gold (settings, Picks tab) an amount over your gold is capped there (orange), and this tooltip says so." .. INVEST_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
-    local PROFIT_WHAT = "Minimum profit per item: a pick must earn at least this much on each unit it sells (after the AH cut). %: of what one unit costs you."
-    local PROFIT_BOTH = " Both boxes checked: Profit under \"When % and amount are both checked\" (settings, Picks tab) combines them (default Either must apply: a pick meeting one of them passes, the lower minimum; Both must apply: the higher)."
+        manualTip = "The budget is this amount. Over your gold it is capped there (orange), unless Allow a budget over your gold is on (settings, Picks tab)." .. INVEST_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
+    local PROFIT_WHAT = "A pick must earn at least this much on each unit it sells (after the AH cut)"
+    local PROFIT_BOTH = " With both boxes checked the settings (Picks tab) choose: one is enough (default) or both are needed."
     f.profitPair = Pair({ label = "Profit", after = f.investPair.manualCheck, pair = "profit", pctKey = "tableProfitPct", pctDefault = 10,
         pctMin = 0, PctMax = function() return 999 end, amountKey = "tableProfitAmount", moneyName = "ForeverMarketPicksProfit",
         goldDigits = 3, Tip = ProfitTip,
         pctTitle = "Profit: % of a unit's cost",
-        pctTip = PROFIT_WHAT .. " This % (checked, the default): 0 to 999, default 10." .. PROFIT_BOTH .. " Enter or click elsewhere to apply.",
+        pctTip = PROFIT_WHAT .. ": this % of what the unit costs you, 0 to 999 (default 10, checked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply.",
         manualTitle = "Profit: amount per item",
-        manualTip = PROFIT_WHAT .. " This amount (checked; default 10c, unchecked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
+        manualTip = PROFIT_WHAT .. " (default 10c, unchecked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
     -- the budget row's inputs, from Picks to Profit's last checkbox: the guided tour's picks-budget step outlines them
     -- (core/Tour.lua, FRV-163); shown and hidden with the row
     local budgetZone = CreateFrame("Frame", nil, budget)

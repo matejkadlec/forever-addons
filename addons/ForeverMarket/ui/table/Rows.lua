@@ -352,7 +352,7 @@ local function BuildRows(tab, lookup)
         if row.kind == "vendor" and tab.id == "flips" then rlo, rhi = vlo, vhi end -- a Vendor flip: its own kind's fences
         if hideOutliers and IsOutlier(row, tab, rlo, rhi) then
             keep = false
-            Drop("Hide outliers")
+            Drop("Hide outlier rows")
             if not lookup then view.outliers = view.outliers + 1 end
         end
         if tab.farm then

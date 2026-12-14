@@ -506,7 +506,7 @@ local function SubmitSnipe(restart)
         end
         units = math_floor(shown)
     elseif required then
-        Message("Max units: a number of units, 1 or more (Settings > Sniper: Require max units in sniper).", RED)
+        Message("Max units: a number of units, 1 or more (Settings > Sniper: Every sniped item needs max units).", RED)
         frame.units:SetFocus()
         return
     end
@@ -567,7 +567,7 @@ local function RowTooltip(self)
         GameTooltip:AddLine("Paused: not searched or bought until you resume it.", 0.6, 0.6, 0.6, true)
     end
     if state.needsUnits then
-        -- FRV-506: Require max units in sniper is on and the item has no number
+        -- FRV-506: Every sniped item needs max units is on and the item has no number
         GameTooltip:AddLine("No max units: not searched or bought until you set them. Click the row, type max units, Update.",
             1, 0.6, 0.2, true)
     end
@@ -875,10 +875,16 @@ end
 
 ---------------------------------------------------------------- budget
 
+-- A % outside 1 to 100 becomes the nearest of them, the box shows it and one chat line says so (FRV-586; until 1.162
+-- it was dropped without a word); an empty box keeps the saved %
 local function SaveBudgetPct()
     local value = tonumber(frame.budgetPct:GetText())
-    if value and value >= 1 and value <= 100 then
-        Settings().snipeUniversalPct = FM.SnipeClampPct(value)
+    if value then
+        local pct = FM.SnipeClampPct(value)
+        Settings().snipeUniversalPct = pct
+        if value < 1 or value > 100 then
+            FM.Print(string_format("The sniper's budget is 1 to 100%% of your gold: %d%% became %d%%.", value, pct))
+        end
     end
     frame.budgetPct:SetText(tostring(FM.SnipeClampPct(Settings().snipeUniversalPct)))
     frame.budgetPct:SetCursorPosition(0)
@@ -956,6 +962,9 @@ local function BudgetTooltip(self)
     end
     GameTooltip:AddDoubleLine("Spent by the sniper today", FM.FormatMoney(info and info.day or 0), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddDoubleLine("Left", info and FM.FormatMoney(info.remaining) or "-", 1, 0.82, 0, 1, 1, 1)
+    if not settings.snipeManual then
+        GameTooltip:AddLine("The % of your gold all items may spend together: 1 to 100 (default 50).", 0.6, 0.6, 0.6, true)
+    end
     GameTooltip:Show()
 end
 
@@ -1145,7 +1154,7 @@ local function CreateAddRow(f)
         -- FRV-506: required by default, an item without it buys nothing
         local required = FM.SnipeUnitsRequired and FM.SnipeUnitsRequired()
         Tooltip(self, "ANCHOR_TOP", "Buy at most", (required
-            and "Required (Settings > Sniper: Require max units in sniper): an item without it buys nothing."
+            and "Required (Settings > Sniper: Every sniped item needs max units): an item without it buys nothing."
             or "Empty: no limit but the budget.")
             .. " Sniping stops once that many units of the item are bought now (across days too). Update keeps what was bought, also with a new number or buyout; Refresh starts the count again at 0 and keeps the number.")
     end)
@@ -1373,6 +1382,10 @@ local function CreateBudget(f)
         Settings().snipeManual = self:GetChecked() and true or false
         FM.RefreshSnipe()
     end)
+    manualCheck:SetScript("OnEnter", function(self)
+        Tooltip(self, "ANCHOR_TOP", "Set budget manually", "On: the budget is the amount right of it instead of the % of your gold (default off).")
+    end)
+    manualCheck:SetScript("OnLeave", HideTooltip)
     f.manualCheck = manualCheck
     local manual = CreateFrame("Frame", MANUAL_NAME, f, "MoneyInputFrameTemplate")
     manual:SetPoint("LEFT", manualCheck, "RIGHT", 16, 0)
@@ -1390,6 +1403,10 @@ local function CreateBudget(f)
             manualRestore = true
             self:ClearFocus()
         end)
+        box:SetScript("OnEnter", function(self)
+            Tooltip(self, "ANCHOR_TOP", "Budget: amount", "What all sniped items may spend together while Set budget manually is checked. Enter or click elsewhere to apply, Esc keeps the saved amount.")
+        end)
+        box:SetScript("OnLeave", HideTooltip)
     end
     f.manual = manual
 end
@@ -1591,7 +1608,7 @@ local function CreateAmount()
     local f = CreateFrame("Frame", AMOUNT_NAME, UIParent, "BasicFrameTemplateWithInset")
     f:SetSize(220, 72)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 160)
-    f:SetFrameStrata("FULLSCREEN_DIALOG") -- above both windows, also at "Above anything" (DIALOG, ui/Layers.lua)
+    f:SetFrameStrata("FULLSCREEN_DIALOG") -- above both windows, also at "Above all windows" (DIALOG, ui/Layers.lua)
     f:SetToplevel(true)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)

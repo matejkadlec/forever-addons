@@ -46,7 +46,7 @@ local _, FM = ...
 --     picks that could still use that gold (1.76, FRV-243); each buys
 --     from what the earlier ones left on the AH, materials are priced craft by craft (the ladder gets
 --     dearer), crafting stops where a craft no longer earns its margin
---   * how many picks (1.76, FRV-268): with "Dynamic picks count" (settings panel, per character, on by default) a new
+--   * how many picks (1.76, FRV-268): with "Let the plan choose the number of picks" (settings panel, per character, on by default) a new
 --     plan reads every candidate on its own with the whole budget your set picks leave and FM.PicksCount chooses the
 --     count (Maximize PPG: the fewest places keeping 95% of the best plan's score; Optimized profit and Maximize PPH,
 --     FRV-368: the count with the highest total score / (240 s + the plan's seconds)^theta; in all three spread up to
@@ -128,7 +128,7 @@ local PROFIT_PCT = 10           -- "Profit [P] %" (FRV-126): a pick earns at lea
 local PROFIT_AMOUNT = 10        -- ...or, its amount checked, 10c (the defaults; 10c and 3% were built in before)
 local MIN_SCORE = 200           -- 2s expected profit, or 1% of one pick's share of the plan's gold when that is more
 local MAX_PICKS = 12
--- "Dynamic picks count" (FRV-268, FM.PicksCount): how many picks a plan has, from the readings of its candidates (one
+-- "Let the plan choose the number of picks" (FRV-268, FM.PicksCount): how many picks a plan has, from the readings of its candidates (one
 -- table: the main chunk is at Lua's limit of 200 locals)
 local COUNT = {
     KEEP = 0.95,        -- the fewest places that keep 95% of the best plan's score: a tail of picks that adds under 5%
@@ -4995,7 +4995,7 @@ local function StartPass(ctx)
     -- had the budget)
     P.goldLeft = funds.over and math.huge or math_max(0, tonumber(funds.gold) or tonumber(gold) or 0)
     P.goldAhead = 0 -- what your set picks still to come need with their deposits (Step sets it, review round 2 of PR 108)
-    -- "Dynamic picks count" (FRV-268): a later pass of the plan and a plan made again after an edit keep the plan's
+    -- "Let the plan choose the number of picks" (FRV-268): a later pass of the plan and a plan made again after an edit keep the plan's
     -- way and count (ctx.dynamic, ctx.slots, ctx.countWhy); a new plan reads the setting, and while it is on Y is
     -- provisional until FM.ComputePicks has chosen the count
     if ctx.dynamic ~= nil then P.dynamic = ctx.dynamic == true else P.dynamic = FM.PicksDynamic and FM.PicksDynamic() or false end
@@ -5570,7 +5570,7 @@ function FM.ComputePicks(out, ctx, done)
         end
     end
 
-    -- "Dynamic picks count" (FRV-268), the first pass of a new plan only: every candidate of the plan's own judged once
+    -- "Let the plan choose the number of picks" (FRV-268), the first pass of a new plan only: every candidate of the plan's own judged once
     -- on its own with the whole budget your set picks leave (nothing committed), then FM.PicksCount chooses the count of
     -- the plan's own picks for it; each set pick in the plan is one place more. A later pass and a plan made again after
     -- an edit keep the count (ctx.slots). Returns whether it read (the first look then waits a frame)

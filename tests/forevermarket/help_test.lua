@@ -59,14 +59,14 @@ local function Texts(lines, kind)
     return list
 end
 
-H.test("help: six sections in their order, each with lines; an unknown one has none", function()
+H.test("help: seven sections in their order, each with lines; an unknown one has none", function()
     local FM = Page()
     local ids = {}
     for _, section in ipairs(FM.HELP_SECTIONS) do
         ids[#ids + 1] = section.id
         H.eq(#FM.HelpLines(section.id) > 0, true, section.id .. " has lines")
     end
-    H.same(ids, { "steps", "tabs", "clicks", "sniper", "commands", "words" }, "the sections")
+    H.same(ids, { "steps", "tabs", "clicks", "sniper", "commands", "words", "settings" }, "the sections")
     H.same(FM.HelpLines("nosuch"), {}, "an unknown section")
 end)
 
@@ -298,7 +298,7 @@ H.test("help: ui/Help.lua names no tab, click or command of its own", function()
     local FM = Page()
     local text = assert(io.open(ADDON .. "/ui/Help.lua", "r")):read("*a")
     -- its own ids: the sections and the levels of Commands
-    local own = { steps = true, tabs = true, clicks = true, sniper = true, commands = true, words = true, first = true,
+    local own = { steps = true, tabs = true, clicks = true, sniper = true, commands = true, words = true, settings = true, first = true,
         more = true, debug = true, table = true, string = true, number = true, -- and Lua's type names
         market = true } -- the Marketplace window's layer (FM.LayerRegister)
     local names = {}

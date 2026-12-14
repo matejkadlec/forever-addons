@@ -141,7 +141,8 @@ H.test("max units: \"Add it without max units\" only with the requirement off, a
     -- switched on again: "none" is no choice, the item waits for its number
     FM.GetSettings().snipeRequireUnits = true
     FM.SnipeUnitsRuleChanged()
-    H.eq(FM.GetSettings().snipeNoPlan, "dialog", "the choice falls back to the dialog")
+    H.same({ FM.GetSettings().snipeNoPlan, FM.SnipeNoPlanMode() }, { "none", "dialog" },
+        "the choice is kept (FRV-586), the dialog in use while the requirement is on")
     H.eq(Hit(FM, LEATHER), 0, "its hit is gone")
 end)
 

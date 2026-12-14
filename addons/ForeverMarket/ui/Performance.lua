@@ -157,7 +157,7 @@ end
 -- The character dropdown (FRV-231): "*" = all your characters together, else a character's key
 local ALL = "*"
 local WHO_W = 190
-local WHO_TIP = "Whose result the tab shows. All characters: all your characters of this realm and faction together, where an item one of them buys and another one sells counts as that sale against that purchase, and a mail between them is no loss. One character: its own result alone, from its own posts, purchases and mails; what it holds is read right now for the character you are logged in with, and is the last saved reading for another one. The choice is saved for the character you are logged in with."
+local WHO_TIP = "Whose result the tab shows. All characters: all your characters of this realm and faction together, where an item one of them buys and another one sells counts as that sale against that purchase, and a mail between them is no loss. One character: its own result alone, from its own posts, purchases and mails; what it holds is read right now for the character you are logged in with, and is the last saved reading for another one."
 
 local function SetWho(who)
     if FM.PerfWho() == who then return end
@@ -168,7 +168,7 @@ end
 -- "Ignore non-profit purchases" (FRV-467): the maintainer's words, then the rule in short
 local OWN_LABEL = "Ignore non-profit purchases"
 local OWN_TIP = "Ignore items that were purchased for a reason other than making a profit. Includes, but is not limited to: consumables, gear, ammo, poisons, mounts, pets, toys."
-local OWN_RULE_TIP = "A purchase counts once any of your characters lists its units again or crafts them into something listed. Consumables, ammo, recipes, mounts and pets not listed within an hour, and other items that leave you without ever being listed, were your own use. Crafting stations always count. Unchecked: every purchase counts. Saved for the character you are logged in with."
+local OWN_RULE_TIP = "A purchase counts once any of your characters lists its units again or crafts them into something listed. Consumables, ammo, recipes, mounts and pets not listed within an hour, and other items that leave you without ever being listed, were your own use. Crafting stations always count. Unchecked: every purchase counts."
 
 -- Realized / Expected (FRV-474): the ticket's words for each
 local VIEW_W, VIEW_GAP = 84, 4
@@ -194,7 +194,7 @@ local function ShowOwnTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:AddLine(OWN_LABEL)
     GameTooltip:AddLine(OWN_TIP, 1, 1, 1, true)
-    GameTooltip:AddLine(OWN_RULE_TIP, GREY_RGB[1], GREY_RGB[2], GREY_RGB[3], true)
+    GameTooltip:AddLine(OWN_RULE_TIP .. " " .. FM.SavedForText(), GREY_RGB[1], GREY_RGB[2], GREY_RGB[3], true)
     GameTooltip:Show()
 end
 
@@ -267,7 +267,7 @@ local function CreatePanel(parent, geo)
     FM.TableTipHook(who, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine("Character", 1, 1, 1)
-        GameTooltip:AddLine(WHO_TIP, 1, 0.82, 0, true)
+        GameTooltip:AddLine(WHO_TIP .. " " .. FM.SavedForText(), 1, 0.82, 0, true)
         GameTooltip:Show()
     end, "shift")
     p.who = who
@@ -285,7 +285,7 @@ local function CreatePanel(parent, geo)
             GameTooltip:AddLine(VIEW_LABEL[view] .. " result")
             GameTooltip:AddLine(VIEW_TIP[view], 1, 1, 1, true)
             GameTooltip:Show()
-        end, "shift")
+        end, "hover") -- a button: on hover (FRV-586; FRV-155's rule)
         p.views[view] = b
     end
 

@@ -114,14 +114,14 @@ FM.TOUR_STEPS = {
     -- with "Enable row tooltips" off a hover shows nothing (FRV-546); Alt+click still opens the row's tooltip as a window
     { id = "rows", chapter = "table", needs = { "table", "idle" }, advance = "next",
         anchor = "table.firstRow", missing = "float", sides = { "bottom", "top" }, align = "start",
-        variants = { { when = "noRowOrShiftTips",
-            text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. {click:row.sticky} it for how its numbers were worked out; boxes and dropdowns show their tips on hover." },
-            { when = "noRowTips",
+        variants = { { when = "noRowTipsShift",
             text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. {click:row.sticky} it for how its numbers were worked out; boxes and dropdowns show their tips while you hold Shift." },
-            { when = "noShiftTips",
-            text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; boxes and dropdowns show their tips on hover." } },
+            { when = "noRowTips",
+            text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. {click:row.sticky} it for how its numbers were worked out; boxes and dropdowns show their tips on hover." },
+            { when = "shiftTips",
+            text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; boxes and dropdowns show their tips while you hold Shift." } },
         title = "Rows are buttons",
-        text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; boxes and dropdowns show their tips while you hold Shift." },
+        text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; boxes and dropdowns show their tips on hover." },
 
     -- Picks (FRV-163): the tour selects the tab when the chapter begins
     { id = "picks-plan", chapter = "picks", needs = { "table", "tab:picks", "idle" }, advance = "next",
@@ -205,11 +205,11 @@ FM.TOUR_WHEN = {
     buyHidden = function(w) return type(w.ahTabs) == "table" and not w.ahTabs.buy end,
     -- the settings a text depends on, each with its default when w does not say
     noAutoScan = function(w) return w.autoScan == false end,         -- "Deep scan when the AH opens" off
-    noShiftTips = function(w) return w.shiftTips == false end,       -- "Input tooltips only while Shift is held" off
+    shiftTips = function(w) return w.shiftTips == true end,          -- "Input tooltips only while Shift is held" on
     noRowTips = function(w) return w.rowTips == false end,           -- "Enable row tooltips" off
-    noRowOrShiftTips = function(w) return w.rowTips == false and w.shiftTips == false end, -- both
-    noDynamicPicks = function(w) return w.dynamicPicks == false end, -- "Dynamic picks count" off
-    noRequireUnits = function(w) return w.requireUnits == false end, -- "Require max units in sniper" off
+    noRowTipsShift = function(w) return w.rowTips == false and w.shiftTips == true end, -- both
+    noDynamicPicks = function(w) return w.dynamicPicks == false end, -- "Let the plan choose the number of picks" off
+    noRequireUnits = function(w) return w.requireUnits == false end, -- "Every sniped item needs max units" off
     groupsHidden = function(w) return w.groupsHidden == true end,    -- a group of tabs hidden in Settings > Tabs
 }
 
