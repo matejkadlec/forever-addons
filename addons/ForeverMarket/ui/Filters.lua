@@ -42,7 +42,7 @@ local DROPDOWN_W = 110 -- a dropdown's width (Skill up)
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
 local CLOSE_W = 24     -- the X (UIPanelCloseButtonNoScripts), 3 px in from the corner
 local RESTORE_GAP = 2  -- Restore defaults right of the title, this far left of the X (FRV-385)
-local RESTORE_TIP = "Every filter of this tab back to its default."
+local RESTORE_TIP = "Every filter in this window and in the tab's filter row back to its default. Rarities, the profession and the character stay."
 
 -- Skill up's choices (FRV-291): at least this color at your skill now (trade/SkillUp.lua), each in its color
 local function SkillUpChoices()
@@ -70,7 +70,7 @@ local OPTIONS = {
     { key = "learn", label = "Include not learned recipes", craftOnly = true,
         tip = "Recipes you have not learned yet: the ones you can learn now, and with the options below also those above your level or skill (default on)." },
     { key = "overLevel", parent = "learn", label = "Over character level", craftOnly = true,
-        tip = "Also recipes that need a higher character level than yours, up to the cap below (a recipe can need a level to learn: Lobster Stew needs 45). Unchecked: only what your level can learn (default off). On Picks they are information only (\"Level for\"): nothing in the plan learns them." },
+        tip = "Also recipes that need a higher character level than yours, up to the cap below (Lobster Stew needs 45). On Picks they are information only (\"Level for\"): nothing in the plan learns them. Unchecked (default): only what your level can learn." },
     { key = "overLevelCap", parent = "overLevel", label = "Over character level cap", box = 2, craftOnly = true,
         tip = "How many levels above yours a recipe may need (default 5)." },
     { key = "overSkill", parent = "learn", label = "Over skill level", craftOnly = true,
@@ -79,26 +79,26 @@ local OPTIONS = {
         tip = "How many skill points above yours a recipe may need (default 10)." },
     -- FRV-325: the same words on Picks and Craft (unchecked by default) and on Learn (its own key, checked by default)
     { key = "overRep", parent = "learn", label = "Over reputation level", craftOnly = true,
-        tip = "Also recipes whose every way to learn them needs a reputation you do not have yet (the pattern of Might of the Timbermaw: Honored with Timbermaw Hold); their requirement is red. Unchecked (default): they are left out, and a recipe that another vendor or a pattern on the AH teaches without it is learned there." },
+        tip = "Also recipes you can learn only with a reputation you do not have yet (Might of the Timbermaw: Honored with Timbermaw Hold); their requirement is red. Unchecked (default): they are left out. A recipe you can learn another way shows either way." },
     { key = "learnOverRep", label = "Over reputation level",
-        tip = "Also recipes whose every way to learn them needs a reputation you do not have yet; their requirement is red (default on), and where the AH sells turn-ins that buy the standing (Timbermaw Hold, Cenarion Circle, Thorium Brotherhood) the row counts them: what is still to buy, its cost in Cost and Pays back. Unchecked: only what your standing lets you learn." },
+        tip = "Also recipes you can learn only with a reputation you do not have yet; their requirement is red. Where the AH sells turn-ins that buy the standing, Cost and Pays back count them (default on)." },
     -- FRV-362: recipes that need a crafting station (Sewing Machine, Tanning Rack, Iron Oven, ...) you do not have
     { key = "stations", label = "Include not learned crafting stations", craftOnly = true,
-        tip = "Also recipes that need a crafting station you do not have (a Sewing Machine, a Tanning Rack, an Iron Oven, ...). You have one when you learned its Blueprint, or when you hold one in your bags, bank or mail and your skill reaches what it needs to be placed. Picks buys a station that is on the AH into the plan whatever this says. Checked, Picks may also buy and learn a station's Blueprint and craft the station, when none is on the AH or that costs the pick less, and the Blueprint pays back within 3 days of its sales; otherwise a recipe with no station on the AH is information only (no gold planned). Unchecked (default): Craft leaves such recipes out, Picks those with no station on the AH, and no Blueprint is planned." },
+        tip = "Also recipes that need a crafting station you do not have (a Sewing Machine, an Iron Oven). On Picks the plan may then also learn and craft the station, when that pays back within 3 days. Unchecked (default): they are left out." },
     { key = "stationOverSkill", parent = "stations", label = "Over skill level", craftOnly = true,
-        tip = "Also a station that needs more skill to be placed than you have (the Sewing Machine: Leatherworking 300), up to the cap below. On Picks such a recipe is information only (\"Level for\"): no gold is planned for it. Unchecked (default): such recipes are left out." },
+        tip = "Also a station that needs more skill to be placed than you have (the Sewing Machine: Leatherworking 300), up to the cap below. On Picks such a recipe is information only (\"Level for\"). Unchecked (default): left out." },
     { key = "stationOverSkillCap", parent = "stationOverSkill", label = "Over skill level cap", box = 3, craftOnly = true,
         tip = "How many skill points above yours a station may need (default 5)." },
     { key = "noCraft", label = "Exclude crafting",
-        tip = "The plan crafts nothing: no Craft and sell, no Craft and wait, no recipe to learn; their gold goes to the other picks (default off). Crafted items you hold can still be a Stock pick: listing them crafts nothing. While it is checked, the options for crafting are off here." },
+        tip = "The plan crafts nothing and learns no recipe; their gold goes to the other picks (default off). Crafted items you hold can still be a Stock pick. While it is checked, the options for crafting are off here." },
     -- FRV-364: under Exclude crafting, above Skill up; off while it is checked like its siblings
     { key = "craftDiversity", under = "noCraft", label = "Crafting diversity", box = 2, craftOnly = true,
-        tip = "The most different items you crafted that you have on the AH at once (all your characters), counting the new crafts of the plan. Items you already list can be crafted again without taking a new place. Flips, vendor resells and items you bought or gathered do not count, nor does listing crafted units you hold (a Stock pick), nor a craft whose materials you hold (it buys nothing). 0 or empty: no limit (default 12)." },
+        tip = "The most different items you crafted that you have on the AH at once (all your characters), the plan's new crafts included. An item you already list takes no new place. 0 or empty: no limit (default 12)." },
     -- FRV-291: last on Craft; on Picks under Exclude crafting with Exclude stock for crafting, both off while it is checked
     { key = "skillUp", under = "noCraft", label = "Skill up", choices = SkillUpChoices, craftOnly = true,
-        tip = "Show only recipes that give at least this skill-up chance at your skill now. Gray: every recipe. Orange: every craft is a skill-up, Yellow: usually, Green: sometimes; a recipe you cannot learn yet (red) and one whose color is not known show only with Gray (default Gray). On Picks it limits the crafting picks (Craft and sell, Craft and wait, Learn, Level for); vendor resells and flips stay." },
+        tip = "Only recipes that give at least this skill-up chance at your skill now. Gray (default): every recipe. Green: sometimes, Yellow: usually, Orange: every craft. On Picks it limits the crafting picks; vendor resells and flips stay." },
     { key = "noStock", under = "noCraft", label = "Exclude stock for crafting", craftOnly = true,
-        tip = "Checked: the plan buys every material, as if your bags, bank and mail were empty (tools you own still count). Unchecked (default): the materials you hold are used first and only the rest is bought, those waiting in your mail too (in the mailbox, or bought on the AH and on their way); the steps say what comes from your bags and what to take from the mailbox. With \"Count my other characters\" on (settings, Marketplace) your other characters' materials are used after yours, and the steps name the character to take them from. Units of the pick's own item that you hold count either way, on your other characters too: the pick makes that many fewer." },
+        tip = "Checked: the plan buys every material, as if your bags, bank and mail were empty. Unchecked (default): the materials you hold are used first and only the rest is bought. Units of the pick's own item that you hold count either way." },
     { key = "noVendor", label = "Exclude vendor flips",
         tip = "The plan buys nothing from vendors to resell on the AH; their gold goes to the other picks (default off)." },
     { key = "noFlip", label = "Exclude AH flips",
@@ -106,35 +106,39 @@ local OPTIONS = {
     -- FRV-259, independent since FRV-261: always clickable, as it also decides the Flip tab (which has no Exclude AH
     -- flips); with Exclude AH flips checked it does not matter for Picks, every AH flip is excluded there already
     { key = "noDip", label = "Exclude dip flips",
-        tip = "Flips that wait for the price: they buy now and list only once the price is back ('wait until the price is ...'). A Buy-out lists now and stays." },
+        tip = "Flips that wait for the price: they buy now and list only once the price is back ('wait until the price is ...'). A Buy-out lists now and stays (default on: no Dip flip)." },
     -- FRV-389: four thresholds, each row there only while Settings > Picks > Thresholds has it in use
     { key = "noListed", label = "Exclude already listed items",
-        tip = "An item you already have on the AH (all your characters) is left out of Picks once your auctions of it reach every threshold below. Which thresholds are used is set in Settings > Picks > Thresholds; with none of them used, any auction of yours leaves the item out (default off)." },
+        tip = "An item you already have on the AH (all your characters) is left out of Picks once your auctions of it reach every threshold below (default off). Settings > Picks > Thresholds chooses which are used; with none, any auction of yours does." },
     { key = "listedCount", parent = "noListed", label = "Listed items count threshold", box = 3,
         tip = "You have at least this many units of the item on the AH. Next to a share threshold this is a minimum: with fewer units the item is never left out. Default 1 (0 or empty becomes 1)." },
     { key = "listedValue", parent = "noListed", label = "Listed items value threshold", money = true,
         tip = "Your auctions of the item are worth at least this much in all, at your listing prices. Next to a share threshold this is a minimum too. Default 1c, which any auction reaches (0g 0s 0c becomes 1c)." },
     { key = "listedShare8", parent = "noListed", label = "Listed share threshold C/8h", box = 3, suffix = "%",
-        tip = "Your auctions of the item are at least this share of its C/8h, the units that leave the AH in about 8 hours (the C/8h column). Example at 15%: of an item with a C/8h of 40, 6 units of yours leave it out and 5 do not. So a food that sells by the thousand stays a pick with 20 units listed, and a rare item with 3 listed does not. While C/8h is not known yet (?), this threshold leaves nothing out. Default 15% (0 or empty becomes 1)." },
+        tip = "Your auctions are at least this share of the item's C/8h, the units that leave the AH in about 8 hours. At 15%, a C/8h of 40 is reached with 6 units. Default 15% (0 or empty becomes 1)." },
     { key = "listedShare24", parent = "noListed", label = "Listed share threshold C/24h", box = 3, suffix = "%",
-        tip = "The same against C/24h, the units that leave the AH in about 24 hours. C/24h is three times C/8h, so 5% here is the same as 15% of C/8h: use one of the two. At or above \"Share of an item's C/24h per pick\" (Settings > Picks, 25% by default) it changes nothing: a plan adds no more units there anyway. Default 5% (0 or empty becomes 1)." },
+        tip = "The same against C/24h, the units that leave the AH in about 24 hours. C/24h is three times C/8h, so 5% here is the same as 15% there: use one of the two. Default 5% (0 or empty becomes 1)." },
+    -- FRV-622: whose stock a craft uses (trade/Picks.lua); off while no stock is used at all
+    { key = "allStock", label = "Stock of all characters", offBy = "noStock",
+        offText = "Off while Exclude stock for crafting is checked: the plan buys every material.",
+        tip = "Checked: a craft may use what any of your characters holds; the pick says who mails what to whom. Unchecked (default): only what the character that crafts it holds, so materials you buy for another character count once you mailed them." },
     { key = "allGold", label = "Gold of all characters",
-        tip = "Checked: your gold for the budget is that of all your characters of this realm and faction, this one's now and the others' as last recorded (/fm chars); the % of the Picks row applies to that sum, the cap at your gold too. Their gold has to be mailed to this character before you can spend it: hover the plan's summary for each character's gold. Unchecked (default): this character's gold only. The sniper always spends this character's gold." },
+        tip = "Checked: the budget counts the gold of all your characters of this realm and faction, as last recorded. Mail it to this character before you spend it; the plan's summary names who has how much. Unchecked (default): this character's gold only." },
     -- Farm (FRV-298)
     { key = "farmMinLevel", to = "farmMaxLevel", label = "Mob level", box = 2,
         auto = function() -- what 0 shows: your level's range (trade/Farm.lua)
             if not FM.FarmLevelRange then return nil end
             return FM.FarmLevelRange(nil, FM.PlayerLevel and FM.PlayerLevel() or 1)
         end,
-        tip = "The levels of the mobs listed: a mob shows when any of its levels is in this range. Grey numbers follow your level, 15 below it to 2 above it (default), so a level 60 still sees the Blasted Lands; type a level to keep it, empty the box to follow your level again." },
+        tip = "A mob shows when any of its levels is in this range. Grey numbers follow your level (default): 15 below it to 2 above it. Type a level to keep it, empty the box to follow your level again." },
     { key = "farmElites", label = "Elites",
-        tip = "Also the elites of the open world, with \"elite\" after their level, at their own kills per hour: 25 until your farm log holds 30 minutes of your elite kills, then your pace. Rare mobs and bosses never show: one kill per long respawn is no rate per hour (default off)." },
+        tip = "Also the elites of the open world, at their own kills per hour: 25 until your farm log holds 30 minutes of your elite kills, then your pace. Rare mobs and bosses never show (default off)." },
     -- FRV-303: dungeon mobs with their value per kill and no rate
     { key = "farmDungeons", label = "Dungeons",
-        tip = "Also the mobs of dungeons (ordinary and elite; never rare mobs or bosses), with the dungeon as their zone and their value per kill, but no Gold/h and no Kills/h: what you can kill alone and how a group shares the loot is yours to judge. Sorted by Gold/h they stay below the rows with a rate, among themselves by Per kill (default off)." },
+        tip = "Also the mobs of dungeons (never rare mobs or bosses), with the dungeon as their zone and their value per kill, but no Gold/h: how fast you kill there is yours to judge. Sorted by Gold/h they come last (default off)." },
     -- FRV-525, FRV-538: herb nodes and ore veins from your own gathers
     { key = "farmNodes", label = "Nodes",
-        tip = "Also the herb nodes you gathered and the ore veins you mined 20 or more times in one zone (any character of this realm): a herb while your Herbalism reaches the lowest skill you gathered it at, a vein while your Mining reaches the skill it asks for. Per kill is the value per node: every item your gathers gave (herbs, seeds, ore, stone, gems, Scarce materials), a vein with all its hits, an item fewer than 1 in 10 gave at its rate over every zone; Kills/h is your nodes per hour in that zone (default on)." },
+        tip = "Also the herb nodes you gathered and the ore veins you mined 20 or more times in one zone, while your skill reaches them. Per kill is the value of one node, Kills/h your nodes per hour in that zone (default on)." },
 }
 
 local OPTION_BY_KEY = {}
@@ -154,7 +158,7 @@ FM.FILTER_ROW = {
 local ROW_TIP = {
     flips = {
         noDip = "Hides the Dip rows: flips that buy in a dip and list only once the price is back. A Buy-out lists now and stays (default on).",
-        noVendor = "Hides the Vendor flip rows: items a vendor sells, bought from it and listed on the AH (default off). Continent and Zone apply to these rows only.",
+        noVendor = "Hides the Vendor flip rows: items a vendor sells, bought from it and listed on the AH (default off).",
         noFlip = "Hides the AH flips: Underpriced, Buy-out and Dip, bought on the AH and listed again (default off).",
     },
 }
@@ -190,7 +194,7 @@ end
 -- capitals there): a row tooltip never opens over the box you are typing in; an input of another window (the chat, the
 -- sniper's item box) does not hold them back. Every tooltip of the window is set with FM.TableTip (or FM.TableTipHook
 -- where a template has its own OnEnter) and its kind, never with its own OnEnter script, so none can forget the rule.
--- With the setting off (tableShiftTips, the settings panel) all of them show on plain hover as until 1.46. Not under
+-- With the setting off (tableShiftTips, the settings panel; the default since FRV-604) all of them show on plain hover. Not under
 -- the rule: the Profit graph's readout (the graph itself), a sticky tooltip (it stays until closed), the item tooltips
 -- elsewhere, the sniper window and the settings panel.
 local tipOwner, tipShow, tipKind -- the element under the mouse that has a tooltip, what shows it, and its kind
@@ -291,6 +295,9 @@ local function Tip(frame, opt, hook)
         if opt.box or opt.money then GameTooltip:AddLine("Enter or click elsewhere to apply.", 0.6, 0.6, 0.6, true) end
         if opt.craftOnly and dialog and dialog.setName == "picks" and FM.FilterSet("picks").noCraft == true then
             GameTooltip:AddLine("Off while Exclude crafting is checked: the plan crafts nothing.", 1, 0.82, 0, true)
+        end
+        if opt.offBy and dialog and FM.FilterSet(dialog.setName)[opt.offBy] == true then
+            GameTooltip:AddLine(opt.offText, 1, 0.82, 0, true)
         end
         GameTooltip:Show()
     end
@@ -506,8 +513,8 @@ local function CreateRow(w, opt)
         row.label = row.check.label
         row.check:SetScript("OnClick", function(self) Apply(opt.key, self:GetChecked() and true or false) end)
         Tip(row.check, opt)
-        -- greyed out by Exclude crafting, its tooltip still says why (FRV-209)
-        if opt.craftOnly and row.check.SetMotionScriptsWhileDisabled then row.check:SetMotionScriptsWhileDisabled(true) end
+        -- greyed out by Exclude crafting (FRV-209) or by the option it names (offBy), its tooltip still says why
+        if (opt.craftOnly or opt.offBy) and row.check.SetMotionScriptsWhileDisabled then row.check:SetMotionScriptsWhileDisabled(true) end
         row.width = 2 + 22
     end
     return row
@@ -728,6 +735,7 @@ local function Refresh(w)
     for _, row in ipairs(w.rows) do
         local key = row.opt.key
         local on = (not row.parent or (enabled[row.parent] and set[row.parent] == true)) and not (craftOff and row.opt.craftOnly)
+            and not (row.opt.offBy and set[row.opt.offBy] == true)
         enabled[key] = on
         if row.check then
             row.check:SetChecked(set[key] == true)

@@ -22,7 +22,7 @@ local H = require("harness")
 
 local SOURCE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "trade/RepRouteData.lua" }
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/RepRouteData.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua",
+    "trade/RepRouteData.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
     H.MARKET_TABLE, "ui/RowTips.lua" }
 
 local START = { -42000, -6000, -3000, 0, 3000, 9000, 21000, 42000 }
@@ -288,7 +288,7 @@ H.test("rep routes: Learn counts the route in Cost and Pays back, names it in or
         "the route, the recipe at Honored (10% off), the recipe's own price for Picks and Craft")
     H.eq(math.ceil(row.payback), 4, "(route + recipe) / 30g: 4 crafts")
     H.eq(row.paybackDays, 4 / (0.375 * 2), "4 crafts at 3 of every 8 of 2 buyers a day")
-    local cost = FM.TableUI.LEARN_COLUMNS[3]
+    local cost = FM.TableUI.LEARN_COLUMNS[4]
     H.eq(cost.title, "Cost", "the Cost column")
     H.eq(Plain(cost.text(row)), Plain(FM.MoneyShort(route + 19800)), "the route and the recipe")
     H.eq(Plain(FM.TablePaybackCell(row)), "4 crafts (6 d)", "the crafts and the days")
@@ -381,7 +381,7 @@ end)
 ---------------------------------------------------------------- Picks (FRV-510: unchanged)
 
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/RepRouteData.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua" }
+    "trade/RepRouteData.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
 
 -- Four 6h deep records of an item, each with perInterval units bought
 local function Records(perInterval)

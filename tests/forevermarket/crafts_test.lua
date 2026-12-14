@@ -20,7 +20,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Sources.lua",
-    "trade/Calc.lua", "trade/Crafts.lua", "trade/Cost.lua" }
+    "trade/Calc.lua", "trade/Crafters.lua", "trade/Crafts.lua", "trade/Cost.lua" }
 local NOW = 1800000000
 
 -- Items: 1 Thick Leather, 2 Turtle Scale, 3 Heavy Silken Thread (a vendor sells it for 30c), 4 a reagent with no

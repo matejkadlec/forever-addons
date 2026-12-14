@@ -474,7 +474,7 @@ local function Paused(key)
 end
 FM.SnipePaused = Paused
 
--- "Require max units in sniper" (FRV-506, Settings > Sniper, on by default; core/Core.lua)
+-- "Every sniped item needs max units" (FRV-506, Settings > Sniper, on by default; core/Core.lua)
 local function UnitsRequired()
     return FM.SnipeUnitsRequired()
 end
@@ -1129,12 +1129,11 @@ function FM.SnipeSetPaused(key, on)
     return true
 end
 
--- "Require max units in sniper" switched (FRV-506, the settings page and its Defaults): an item that now waits for its
+-- "Every sniped item needs max units" switched (FRV-506, the settings page and its Defaults): an item that now waits for its
 -- number loses its hit and a purchase of it that is not confirmed yet; one that no longer waits looks at the results the
--- client holds. Switched on, "Add it without max units" is no longer a choice: the Amount dialog takes its place
+-- client holds. Switched on, a saved "Add it without max units" stays saved (FRV-586; it was rewritten until 1.163):
+-- FM.SnipeNoPlanMode reads it as the Amount dialog while the requirement is on, and switched off it is back
 function FM.SnipeUnitsRuleChanged()
-    local settings = FM.GetSettings()
-    if UnitsRequired() and settings.snipeNoPlan == "none" then settings.snipeNoPlan = "dialog" end
     for _, key in ipairs(FM.SnipeList()) do
         if (Left(key)) == nil then
             if NeedsUnits(key) then
@@ -1310,7 +1309,7 @@ function FM.SnipeFromTable(key, price, units, mode, trace, resume)
         if why == "auction" then
             FM.PrintError("Failed to snipe " .. Name(key) .. ": only stackable items (commodities) can be sniped.")
         elseif why == "units" then
-            FM.PrintError("Failed to snipe " .. Name(key) .. ": it has no max units (Settings > Sniper: Require max units in sniper).")
+            FM.PrintError("Failed to snipe " .. Name(key) .. ": it has no max units (Settings > Sniper: Every sniped item needs max units).")
         else
             FM.PrintError("Failed to snipe: the table has no buy price for it.")
         end
@@ -2776,7 +2775,7 @@ local function NameWaitingForUnits()
     if not names[1] then return end
     local one = #names == 1
     FM.Print(string_format("%d sniped item%s without max units %s nothing until you set %s (click its row in the sniper "
-        .. "window): %s. Settings > Sniper: Require max units in sniper.", #names, one and "" or "s", one and "buys" or "buy",
+        .. "window): %s. Settings > Sniper: Every sniped item needs max units.", #names, one and "" or "s", one and "buys" or "buy",
         one and "it" or "them", table_concat(names, ", ")))
 end
 

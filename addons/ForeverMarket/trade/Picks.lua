@@ -46,7 +46,7 @@ local _, FM = ...
 --     picks that could still use that gold (1.76, FRV-243); each buys
 --     from what the earlier ones left on the AH, materials are priced craft by craft (the ladder gets
 --     dearer), crafting stops where a craft no longer earns its margin
---   * how many picks (1.76, FRV-268): with "Dynamic picks count" (settings panel, per character, on by default) a new
+--   * how many picks (1.76, FRV-268): with "Let the plan choose the number of picks" (settings panel, per character, on by default) a new
 --     plan reads every candidate on its own with the whole budget your set picks leave and FM.PicksCount chooses the
 --     count (Maximize PPG: the fewest places keeping 95% of the best plan's score; Optimized profit and Maximize PPH,
 --     FRV-368: the count with the highest total score / (240 s + the plan's seconds)^theta; in all three spread up to
@@ -128,7 +128,7 @@ local PROFIT_PCT = 10           -- "Profit [P] %" (FRV-126): a pick earns at lea
 local PROFIT_AMOUNT = 10        -- ...or, its amount checked, 10c (the defaults; 10c and 3% were built in before)
 local MIN_SCORE = 200           -- 2s expected profit, or 1% of one pick's share of the plan's gold when that is more
 local MAX_PICKS = 12
--- "Dynamic picks count" (FRV-268, FM.PicksCount): how many picks a plan has, from the readings of its candidates (one
+-- "Let the plan choose the number of picks" (FRV-268, FM.PicksCount): how many picks a plan has, from the readings of its candidates (one
 -- table: the main chunk is at Lua's limit of 200 locals)
 local COUNT = {
     KEEP = 0.95,        -- the fewest places that keep 95% of the best plan's score: a tail of picks that adds under 5%
@@ -693,15 +693,36 @@ end
 -- you bought a pick's materials holds them and does not spend the gold they cost again. What your other characters
 -- hold is yours too while "Count my other characters" is on (FRV-11): their materials are used after your own and
 -- before anything is bought, their units for sale count with yours (their soulbound units never)
+-- Whose stock a pick uses (FRV-622, "Stock of all characters" of Picks' filters): unchecked (P.ownStock) only the stock
+-- of the character that crafts it (P.holder, nil: the logged-in one; set for each candidate and pick by
+-- FM.PicksHolder); another character's units of an item are then an entry of their own in P.owned, P.stockLeft and
+-- P.taken (FM.PicksStockKey). Checked: everyone's are one stock, the crafter's own first
+function FM.PicksHolder(char)
+    P.holder = P.ownStock and char ~= nil and char ~= P.me and char or nil
+end
+
+function FM.PicksStockKey(key)
+    return P.holder and (key .. "@" .. P.holder) or key
+end
+
 local function OwnedOf(key)
-    local o = P.owned[key]
+    local sk = FM.PicksStockKey(key)
+    local o = P.owned[sk]
+    if not o and P.holder then
+        -- another character's units alone (no purchase of yours is in them)
+        for _, c in ipairs(FM.OtherCharsStock and FM.OtherCharsStock(key) or EMPTY) do
+            if c.char == P.holder then o = { c.all or 0, c.free or 0, nil, nil, 0, 0, c.all or 0, c.free or 0, { c } } end
+        end
+        o = o or { 0, 0, nil, nil, 0, 0, 0, 0, EMPTY }
+        P.owned[sk] = o
+    end
     if not o then
         local all, sellable, bagSellable, bagAll = FM.Owned(key)
         local mail, mailSellable = 0, 0
         if FM.InMail then mail, mailSellable = FM.InMail(key) end
         mail, mailSellable = mail or 0, mailSellable or 0
         local chars, charsAll, charsFree = EMPTY, 0, 0
-        if FM.OtherCharsStock then chars, charsAll, charsFree = FM.OtherCharsStock(key) end
+        if FM.OtherCharsStock and not P.ownStock then chars, charsAll, charsFree = FM.OtherCharsStock(key) end
         charsAll, charsFree = tonumber(charsAll) or 0, tonumber(charsFree) or 0
         o = { (all or 0) + mail + charsAll, (sellable or 0) + mailSellable + charsFree, bagSellable, bagAll, mail,
             mailSellable, charsAll, charsFree, chars or EMPTY }
@@ -722,7 +743,7 @@ local function OwnedOf(key)
                 if o[4] then o[4] = math_max(0, o[4] - (bought - fromMail)) end
             end
         end
-        P.owned[key] = o
+        P.owned[sk] = o
     end
     return o
 end
@@ -743,7 +764,7 @@ end
 local function HeldOf(key)
     local held = SellableOf(key)
     if held <= 0 then return 0 end
-    local left = P.stockLeft[key]
+    local left = P.stockLeft[FM.PicksStockKey(key)]
     if left and not P.noStock then held = held - math_max(0, StockOf(key) - left) end
     return math_max(0, held)
 end
@@ -790,7 +811,7 @@ local function StockWhere(n, key, sellable, after, crafter, yours)
     end
     -- the units the picks before take, each in its own order (a crafter's pick its crafter's first)
     if after then
-        for _, t in ipairs(P.taken[key] or EMPTY) do
+        for _, t in ipairs(P.taken[FM.PicksStockKey(key)] or EMPTY) do
             if after == true or t.rank < after then Take(t.n, t.char) end
         end
     end
@@ -879,7 +900,7 @@ end
 
 -- The plan picks that take your units of an item (P.taken, FRV-98): "pick #2", "picks #1, #2"
 local function TakenBy(key)
-    local taken = P.taken[key]
+    local taken = P.taken[FM.PicksStockKey(key)]
     if not taken or not taken[1] then return nil end
     local ranks = {}
     for i, t in ipairs(taken) do ranks[i] = "#" .. t.rank end
@@ -887,30 +908,51 @@ local function TakenBy(key)
 end
 
 -- The use step: "use 9 Heavy Leather from your bags (+1 more)", "use 216 Rugged Leather from your bags, bank and
--- mailbox" (the tooltip's material lines name each). take: the pickup step instead (FRV-309), of the materials whose
--- units wait only in your mail (in the mailbox, or bought on the AH and on their way) or on your other characters
--- (FRV-11): "take 90 Warbear Leather from the mailbox (+1 more)", "take 20 Light Leather from Bankalt", where the
--- plan would otherwise buy them again; a plan pick's units come after those the picks before it use (FRV-337).
+-- mailbox" (the tooltip's material lines name each). mode true: the pickup step instead (FRV-309), of the materials whose
+-- units wait only in your mail (in the mailbox, or bought on the AH and on their way): "take 90 Warbear Leather from the
+-- mailbox (+1 more)", where the plan would otherwise buy them again. mode "mail": the units your other characters hold
+-- (FRV-11, with "Stock of all characters"), who mails them to whom (FRV-622): "mail 30 Thick Leather from Retribae to
+-- Shapri". A plan pick's units come after those the picks before it use (FRV-337).
+-- crafter: another character's recipe, named from its side (FRV-12, StockWhere).
 -- marked: a pick out of scope, judged before the plan took your units (FRV-133): " (used by pick #2)" when the plan's
 -- picks leave fewer of them than it uses
-local function UseStep(trial, marked, take, crafter)
+local function UseStep(trial, marked, mode, crafter)
     local list = {}
     for _, e in ipairs(FromStock(trial)) do
-        -- crafter: another character's recipe, named from its side (FRV-12, StockWhere)
-        local where, _, pickupOnly, _, _, pickup = StockWhere(e.n, e.key, nil, not marked, crafter)
-        if (not pickupOnly) == (not take) then
-            e.where = take and pickup or where
-            list[#list + 1] = e
+        local _, _, _, away, names = StockWhere(e.n, e.key, nil, not marked, crafter)
+        if mode == "mail" then
+            if away > 0 then list[#list + 1] = { key = e.key, n = away, where = names } end
+        elseif e.n > away then
+            -- the crafter's own units, which StockWhere takes first
+            local where, _, pickupOnly, _, _, pickup = StockWhere(e.n - away, e.key, nil, not marked, crafter)
+            if (not pickupOnly) == (not mode) then
+                list[#list + 1] = { key = e.key, n = e.n - away, where = mode and pickup or where }
+            end
         end
     end
+    table_sort(list, function(a, b)
+        if a.n ~= b.n then return a.n > b.n end
+        return a.key < b.key
+    end)
     local first = list[1]
     if not first then return nil end
-    local by = marked and (P.stockLeft[first.key] or StockOf(first.key)) < first.n and TakenBy(first.key)
-    local text = string_format(take and "take %s %s from %s" or "use %s %s from %s", Count(first.n), Name(first.key),
-        first.where)
+    local by = marked and (P.stockLeft[FM.PicksStockKey(first.key)] or StockOf(first.key)) < first.n and TakenBy(first.key)
+    local text = string_format(mode == "mail" and "mail %s %s from %s" or mode and "take %s %s from %s" or "use %s %s from %s",
+        Count(first.n), Name(first.key), first.where)
+    if mode == "mail" then text = text .. " to " .. tostring(crafter or FM.PlayerName()) end
     return text
         .. (by and (" (used by " .. by .. ")") or "")
         .. (#list > 1 and string_format(" (+%d more)", #list - 1) or "")
+end
+
+-- The steps that name your units, written again for a pick out of scope (marked, UseStep); a function of FM, as the main
+-- chunk is at Lua 5.1's 200 locals
+function FM.PickRemark(p)
+    if not (p.trial and p.steps) then return end
+    FM.PicksHolder(p.char)
+    if p.useStep then p.steps[p.useStep] = UseStep(p.trial, true, nil, p.char) or p.steps[p.useStep] end
+    if p.takeStep then p.steps[p.takeStep] = UseStep(p.trial, true, true, p.char) or p.steps[p.takeStep] end
+    if p.mailStep then p.steps[p.mailStep] = UseStep(p.trial, true, "mail", p.char) or p.steps[p.mailStep] end
 end
 
 ---------------------------------------------------------------- material supply (shared by all picks)
@@ -1087,7 +1129,7 @@ end
 local function Take(key, n, part, trial, depth)
     local value, capital = 0, 0
     local spare = Sum(trial, "made", key) - Sum(trial, "fromMade", key)
-    local have = (P.stockLeft[key] or StockOf(key)) - Sum(trial, "stock", key) + Sum(trial, "made", key)
+    local have = (P.stockLeft[FM.PicksStockKey(key)] or StockOf(key)) - Sum(trial, "stock", key) + Sum(trial, "made", key)
     if have > 0 then
         local take = math_min(have, n)
         trial.stock[key] = (trial.stock[key] or 0) + take
@@ -1456,7 +1498,7 @@ local function MaterialPlan(row, trial, crafter)
             if mail > 0 then e.mail = mail end
             if onChars > 0 then e.chars, e.charNames = onChars, chars end
         end
-        local taken = P.taken[key]
+        local taken = P.taken[FM.PicksStockKey(key)]
         if taken and taken[1] then
             e.taken = {}
             for i, t in ipairs(taken) do e.taken[i] = { rank = t.rank, n = t.n } end
@@ -2202,7 +2244,7 @@ local function EvaluateCraft(c)
     -- it, Crafting diversity does not keep it out (HeldCraft in FM.ComputePicks)
     pick.fromHeld = c.kind == "craft" and not P.noStock and plan.capital <= 0 and toolCost <= 0 and stationCost <= 0
         and not st.ride or nil
-    -- what to do, in order (Evaluate adds the listing): learn > use > take > buy > make > wait
+    -- what to do, in order (Evaluate adds the listing): learn > use > take > mail > buy > make > wait
     local steps = {}
     if c.kind == "learn" then steps[#steps + 1] = LearnStep(c) end
     -- the station from its Blueprint (FRV-454): "buy Blueprint: Sewing Machine on the AH (43g), learn it, buy its
@@ -2222,11 +2264,17 @@ local function EvaluateCraft(c)
         steps[#steps + 1] = use
         pick.useStep = #steps -- marked later when the pick is out of scope and plan picks use those units (FRV-133)
     end
-    -- the materials that wait only in your mail: a pickup, not a purchase (FRV-309)
+    -- the materials that wait only in your mail: a pickup, not a purchase (FRV-309); those another character holds are
+    -- mailed to the one that crafts (FRV-622)
     local take = c.kind ~= "level" and UseStep(plan.trial, false, true, pick.char) or nil
     if take then
         steps[#steps + 1] = take
         pick.takeStep = #steps
+    end
+    local mailed = c.kind ~= "level" and UseStep(plan.trial, false, "mail", pick.char) or nil
+    if mailed then
+        steps[#steps + 1] = mailed
+        pick.mailStep = #steps
     end
     local beforeBuy = #steps
     steps[#steps + 1] = BuyStep(plan.trial, toolsToBuy)
@@ -2407,7 +2455,6 @@ local function EvaluateVendor(c)
     local held = math_min(heldAll, math_max(0, units))
     local n = math_floor(math_min(units - held, row.offer.limited or math.huge, cap / unit))
     if want then n = math_floor(math_min(want, row.offer.limited or math.huge)) end
-    if c.noBuy then n = 0 end -- no vendor of it in the place (FRV-99): only what you hold, as a Stock pick
     if n < 1 then
         if held <= 0 then return nil, NoGold() end
         local notes = {}
@@ -2433,10 +2480,10 @@ local function EvaluateVendor(c)
     local score = expected * conf
     if score < P.minScore and not want then return nil, TooSmall(score, conf) end
     local where = row.offer.where
-    -- offer: the vendor the pick buys at; Track goes there, or with a place to trackOffer, the vendor there (FRV-99)
+    -- offer: the vendor the pick buys at; Track goes there
     local pick = { key = row.key, kind = "vendor", score = score, conf = conf, listAt = row.sell, invest = n * unit,
         unitProfit = m, unitCost = unit, sellShare = q, cand = c, trial = NewTrial(), held = held, listUnits = items,
-        batch = items, offer = row.offer, trackOffer = row.trackOffer, placeOf = row.placeOf, expected = expected * conf }
+        batch = items, offer = row.offer, expected = expected * conf }
     if want and n < want then
         pick.amountNote = "the vendor has no more"
         pick.amountWhy = string_format("Only %s can be bought now: the vendor sells %s at a time", Count(n), Count(row.offer.limited or n))
@@ -3147,7 +3194,8 @@ local function Learnable(row)
                 repNeed = FM.RouteRepLocked and FM.RouteRepLocked(row.craft, route) or nil,
                 barter = route.kind == "vendor" and route.barter or nil, -- your Bartering on its price (FRV-477)
                 -- the items it is paid in (FRV-533)
-                costs = route.costs, paidIn = route.costs and FM.RouteCostsText(route) or nil }
+                costs = route.costs, paidIn = route.costs and FM.RouteCostsText(route) or nil,
+                route = route } -- where its character goes for it (FRV-622, FM.SortCrafters)
             if e.req <= skill and (not level or e.level <= level) then
                 if e.repNeed then
                     if not lockedNow or price < lockedNow.price then lockedNow = e end
@@ -3202,9 +3250,9 @@ end
 -- station's Blueprint as the plan does. A function of FM, not a local: the main chunk is at Lua 5.1's 200 locals
 function FM.PicksCampRows(out)
     P.campRows = {}
-    for _, row in ipairs(type(out) == "table" and out.crafts or EMPTY) do
+    FM.EachCrafterRow(type(out) == "table" and out.crafts or EMPTY, function(row)
         if row.craft.camping and not row.learned then P.campRows[tostring(row.craft.char) .. "|" .. row.key] = row end
-    end
+    end)
 end
 
 -- "Exclude already listed items" (FRV-89; four thresholds since 1.107, FRV-389): your listings of the item (all your
@@ -3272,6 +3320,7 @@ end
 
 local function Candidates(out, why)
     local list = {}
+    local OUT_OF_SCOPE = "a recipe of another of your characters (Character)"
     -- Picks' Rarities (FRV-278): an item of an unchecked quality is no candidate (the crafted, resold or listed item;
     -- materials of any quality are still bought). A pick you set stays (SetCandidate, whatever the filters say)
     local function RarityOut(key)
@@ -3323,8 +3372,24 @@ local function Candidates(out, why)
         end
         return any
     end
-    for _, row in ipairs(out.crafts or EMPTY) do
+    -- Who lists units of a craft's item that nothing is crafted of (a Stock pick): the character judged, else with "All
+    -- characters" the logged-in one; nil when neither holds any (FRV-622)
+    local function Holder(row, foreign)
+        local own = foreign and P.char or (row.craft.other and row.craft.char) or P.me
+        for k = 1, 2 do
+            if k == 2 and P.char ~= FM.CHAR_ALL then break end
+            local who = k == 1 and own or P.me
+            FM.PicksHolder(who)
+            if HeldOf(row.key) > 0 then return who end
+        end
+        return nil
+    end
+    -- One character's craft or recipe judged by Picks' filters at its own skill, level and reputation: its candidate, or
+    -- nil and why. foreign: none of the characters that count has the recipe (the character dropdown, FRV-622): only
+    -- units of its item the character chosen holds, a Stock pick
+    local function Judge(row, foreign)
         local listedWhy = ListedOut(row)
+        local holder = Holder(row, foreign)
         -- its crafting stations (FRV-362): whether the Picks filters let them count (else why not), the first one over
         -- your skill that they let count, and (FRV-407) the first you lack with none on the AH that they let count; one
         -- on the AH counts whatever they say
@@ -3337,104 +3402,150 @@ local function Candidates(out, why)
         if viaBlueprint then stationNone = nil end
         -- units you hold of a recipe whose station is over your skill (or, FRV-407, not on the AH) stay a Stock pick, as
         -- with the options off (review round 1): listing them needs no station; the reason names what the station lacks
-        local overStock = HeldOf(row.key) > 0 and (stationOver and string_format("needs %s %d for %s (you have %d)",
+        local overStock = holder and (stationOver and string_format("needs %s %d for %s (you have %d)",
             stationOver.prof or "?", stationOver.req or 0, FM.StationName(stationOver.name), stationOver.skill or 0)
             or stationNone and string_format("needs %s: none on the AH now", FM.StationName(stationNone.name))) or nil
         if FM.IsExcluded(row.key) then
-            why[row.key] = "excluded"
+            return nil, "excluded"
         elseif RarityOut(row.key) then
-            -- the reason is set
-        elseif P.filters.noCraft and (HeldOf(row.key) <= 0 or (P.filters.noVendor and P.filters.noFlip)) then
+            return nil, why[row.key]
+        elseif P.filters.noCraft and (not holder or (P.filters.noVendor and P.filters.noFlip)) then
             -- Exclude crafting (FRV-209): no craft, wait or recipe to learn; units you hold stay a Stock pick (below),
             -- unless every kind is excluded: then the plan is empty (review round 5)
-            why[row.key] = "crafting is off (Exclude crafting)"
+            return nil, "crafting is off (Exclude crafting)"
         elseif row.craft.specNeed then
             -- a recipe of a specialization you have not chosen can't be learned yet (FRV-110, FRV-536)
-            why[row.key] = string_format("needs the %s specialization", FM.SpecFullName(row.craft.specNeed))
+            return nil, string_format("needs the %s specialization", FM.SpecFullName(row.craft.specNeed))
         elseif listedWhy then
-            why[row.key] = listedWhy
+            return nil, listedWhy
         elseif not row.sell then
-            why[row.key] = "no price to sell at"
+            return nil, "no price to sell at"
         elseif row.missing or not row.cost or not row.parts then
-            why[row.key] = "a material has no price"
+            return nil, "a material has no price"
         elseif TooLittle(row) and not (row.learned and MayWait(row)) then
-            why[row.key] = UnderProfit(row.cost / FM.CraftYield(row.craft))
+            return nil, UnderProfit(row.cost / FM.CraftYield(row.craft))
         elseif not FM.CraftInProf(row.craft, P.prof) then
-            -- the profession dropdown limits crafts and recipes only, vendor resells and flips stay; it names the
-            -- character too (FRV-12: "Tailoring (Bankalt)")
-            why[row.key] = "another profession is chosen in the table"
+            -- the profession dropdown limits crafts and recipes only, vendor resells and flips stay
+            return nil, "another profession is chosen in the table"
+        elseif foreign then
+            -- the character dropdown (FRV-622)
+            if holder then return { kind = "craft", row = row, stockOnly = true, stockOf = holder, stockWhy = OUT_OF_SCOPE } end
+            return nil, OUT_OF_SCOPE
         elseif P.filters.noCraft then
             -- Exclude crafting keeps what you hold of it (review round 3): a Stock pick lists it, nothing is made or learned
-            list[#list + 1] = { kind = "craft", row = row, stockOnly = true }
+            return { kind = "craft", row = row, stockOnly = true, stockOf = holder }
         elseif (P.filters.skillUp or 0) > 0 and not FM.SkillUpPasses(row.craft, P.filters.skillUp) then
             -- Skill up (FRV-291): a recipe under the color chosen makes no craft, wait, learn or level pick; units of it
             -- you hold can still be a Stock pick, as with Exclude crafting (listing them crafts nothing)
             local skillWhy = SkillUpWhy(row.craft)
-            if HeldOf(row.key) > 0 then
-                list[#list + 1] = { kind = "craft", row = row, stockOnly = true, stockWhy = skillWhy }
+            if holder then
+                return { kind = "craft", row = row, stockOnly = true, stockOf = holder, stockWhy = skillWhy }
             else
-                why[row.key] = skillWhy
+                return nil, skillWhy
             end
         elseif not stationsOk then
             -- a crafting station you do not have that the filters do not let count (FRV-362): no craft, wait, learn or
             -- level pick; units of it you hold can still be a Stock pick (listing them needs no station)
-            if HeldOf(row.key) > 0 then
-                list[#list + 1] = { kind = "craft", row = row, stockOnly = true, stockWhy = stationWhy }
+            if holder then
+                return { kind = "craft", row = row, stockOnly = true, stockOf = holder, stockWhy = stationWhy }
             else
-                why[row.key] = stationWhy
+                return nil, stationWhy
             end
         elseif row.learned and (stationOver or stationNone) then
             -- a station that asks for more skill than yours, within the cap (FRV-362), or one you lack with none on the
             -- AH while Include not learned crafting stations is checked (FRV-407): information only, as a recipe to level
             -- for; no gold of the plan (units of it you hold: their Stock pick)
             if overStock then
-                list[#list + 1] = { kind = "craft", row = row, stockOnly = true, stockWhy = overStock }
+                return { kind = "craft", row = row, stockOnly = true, stockOf = holder, stockWhy = overStock }
             else
-                list[#list + 1] = { kind = "level", row = row, learnCost = 0, station = stationOver, none = stationNone }
+                return { kind = "level", row = row, learnCost = 0, station = stationOver, none = stationNone }
             end
         elseif row.learned then
             -- too little now, but listed later at 95% of its usual price it would earn: only a wait can make it a pick.
             -- buyStation: the station the plan buys for it (FRV-407: picks that need the same one share it)
             -- blueprintNone (FRV-454): a station it lacks with none on the AH comes from its Blueprint
-            list[#list + 1] = { kind = "craft", row = row, dipOnly = TooLittle(row) or nil, buyStation = BuyStation(row.craft),
+            return { kind = "craft", row = row, dipOnly = TooLittle(row) or nil, buyStation = BuyStation(row.craft),
                 blueprintNone = viaBlueprint }
         elseif not P.filters.learn then
-            why[row.key] = "recipes to learn are off (Include not learned recipes)"
+            return nil, "recipes to learn are off (Include not learned recipes)"
         elseif row.craft.camping and not P.filters.stations then
             -- a Camping recipe (a crafting station's Blueprint, FRV-454) is learned only with its filter checked
-            why[row.key] = "a crafting station's Blueprint (Include not learned crafting stations)"
+            return nil, "a crafting station's Blueprint (Include not learned crafting stations)"
         else
             local l, notWhy = Learnable(row)
             -- a recipe to level for keeps the station as information (FRV-407): no Blueprint for it
             if l and l.kind == "level" and viaBlueprint then
                 stationNone, viaBlueprint = viaBlueprint, nil
-                overStock = overStock or (HeldOf(row.key) > 0 and string_format("needs %s: none on the AH now",
+                overStock = overStock or (holder and string_format("needs %s: none on the AH now",
                     FM.StationName(stationNone.name))) or nil
             end
             if l and overStock then
-                list[#list + 1] = { kind = "craft", row = row, stockOnly = true, stockWhy = overStock }
+                return { kind = "craft", row = row, stockOnly = true, stockOf = holder, stockWhy = overStock }
             elseif l then
                 -- a station over your skill (FRV-362), or one with none on the AH (FRV-407), makes a recipe you could learn
                 -- now information only too
                 local info = stationOver or stationNone
-                list[#list + 1] = { kind = info and "level" or l.kind, row = row, learnCost = l.price, req = l.req,
+                return { kind = info and "level" or l.kind, row = row, learnCost = l.price, req = l.req,
                     skill = l.skill, level = l.level, charLevel = l.charLevel,
                     where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter,
                     costs = l.costs, paidIn = l.paidIn, station = stationOver,
                     none = stationNone, buyStation = not info and l.kind ~= "level" and BuyStation(row.craft) or nil,
-                    blueprintNone = viaBlueprint }
+                    blueprintNone = viaBlueprint, route = l.route }
             else
-                why[row.key] = notWhy
+                return nil, notWhy
             end
         end
     end
+    -- One candidate per product (FRV-622): of the characters that count those whose own numbers pass, a craft one of them
+    -- knows before a recipe to learn, then units to list, then a recipe to level for; the first in their order
+    -- (FM.SortCrafters) crafts or learns it, the others are named with it (crafters)
+    for _, base in ipairs(out.crafts or EMPTY) do
+        local rows = FM.CrafterRows(base, P.char)
+        local best, group, byRow, first, stock = nil, {}, {}, nil, nil
+        local function Take(row, foreign)
+            local c, notWhy = Judge(row, foreign)
+            if c then
+                local tier = c.stockOnly and 3 or (c.kind == "craft" and 1 or c.kind == "learn" and 2 or 4)
+                if tier == 3 then stock = stock or c end
+                if not best or tier < best then best, group = tier, {} end
+                if tier == best then group[#group + 1], byRow[row] = row, c end
+            else
+                first = first or notWhy
+            end
+        end
+        for _, row in ipairs(rows) do
+            if not row.craft.later then Take(row, false) end
+        end
+        -- the character chosen has no craft of it, but another one knows the recipe: the units it holds stay a Stock
+        -- pick, whether or not it has the recipe still to learn (review round 1 of PR 231)
+        if best ~= 1 and best ~= 3 then
+            local mine, others = {}, not rows[1] and { base } or FM.CrafterRows(base)
+            for _, row in ipairs(rows) do mine[row] = true end
+            for _, row in ipairs(others) do
+                if not mine[row] and (row.learned or not rows[1]) and not row.craft.later then
+                    Take(row, true)
+                    break
+                end
+            end
+        end
+        local c = byRow[group[1]]
+        if group[2] then
+            local sorted, entries = FM.SortCrafters(group, function(row) return byRow[row].route end)
+            c = byRow[sorted[1]]
+            if best ~= 3 then c.crafters = entries end
+        end
+        -- a recipe to learn one of them knows already: when learning it gives no pick (it does not pay back), the units
+        -- held are the pick (EvaluateKind; review round 2 of PR 231)
+        if best == 2 then c.orStock = stock end
+        if c then
+            list[#list + 1] = c
+        else
+            why[base.key] = first or OUT_OF_SCOPE
+        end
+    end
+    FM.PicksHolder(nil) -- vendor resells and flips: the logged-in character's stock
     for _, row in ipairs(out.vendor or EMPTY) do
         local listedWhy = ListedOut(row)
-        -- the place filter (FRV-99): the row as it is at the cheapest of its vendors in the place, or none there. It
-        -- limits only what a pick buys: units of it you hold stay a Stock pick wherever its vendors are (noBuy)
-        local placed = P.filters.noVendor and row or FM.VendorRowIn(row, P.place)
-        local noBuy = not placed and HeldOf(row.key) > 0 or nil
-        local use = placed or row
         if FM.IsExcluded(row.key) then
             why[row.key] = "excluded"
         elseif RarityOut(row.key) then
@@ -3443,12 +3554,10 @@ local function Candidates(out, why)
             why[row.key] = "vendor resells are off (Exclude vendor flips)"
         elseif listedWhy then
             why[row.key] = listedWhy
-        elseif not placed and not noBuy then
-            why[row.key] = string_format("no vendor %s sells it with a profit (Continent, Zone)", FM.PlaceText(P.place) or "there")
-        elseif not use.sell or use.sell > 10 * use.vendorUnit then
+        elseif not row.sell or row.sell > 10 * row.vendorUnit then
             why[row.key] = "AH price over 10x the vendor price looks like an outlier"
         else
-            list[#list + 1] = { kind = "vendor", row = use, noBuy = noBuy }
+            list[#list + 1] = { kind = "vendor", row = row }
         end
     end
     for _, row in ipairs(out.flips or EMPTY) do
@@ -3512,6 +3621,9 @@ local function Candidates(out, why)
 end
 
 local function EvaluateKind(c)
+    -- the character whose stock it uses (FRV-622): the one that crafts it, or the one whose units a Stock pick lists
+    local craft = c.row and c.row.craft
+    FM.PicksHolder(c.stockOf or (craft and craft.other and craft.char or nil))
     if c.kind == "vendor" then return EvaluateVendor(c) end
     if c.kind == "flip" then return EvaluateFlip(c) end
     -- (FRV-454, review rounds 1 and 2 of PR 180) a station's Blueprint taken over one on the AH (Tools: its charge was
@@ -3537,6 +3649,13 @@ local function EvaluateKind(c)
         c.kind, c.stockOnly, c.stockWhy = kind, nil, nil
         if not ok then error(held, 0) end
         pick, why = held, heldWhy
+    end
+    -- a recipe to learn that gives no pick while another of your characters knows it (FRV-622): its units you hold are
+    -- the pick, as without your own recipe (Candidates); the reason stays the recipe's when they are none either
+    if not pick and c.orStock then
+        c.orStock.of = c -- whose step its note out of scope names
+        FM.PicksHolder(c.orStock.stockOf)
+        pick = EvaluateCraft(c.orStock)
     end
     return pick, why
 end
@@ -3604,6 +3723,7 @@ local function Evaluate(c)
     P.tried = nil
     -- your max prices of a pick you added (FRV-381): Buy and EvaluateFlip read them for this candidate only
     P.caps = c.set and type(c.set.prices) == "table" and c.set.prices or nil
+    local craft = c.row and c.row.craft
     local pick, reason = EvaluateKind(c)
     if not pick then return pick, reason end
     -- the deposit of its listing (FRV-250): without "Allow a budget over your gold" what a pick buys and its
@@ -3629,6 +3749,16 @@ local function Evaluate(c)
         pick, dep = again, ListingDeposit(again)
     end
     pick.deposit = dep
+    if craft then
+        -- who crafts or learns it (the Character column, FRV-622), in their order; a Stock pick of another character's
+        -- units is that character's to list
+        pick.crafters = c.crafters or { FM.CrafterEntry(c.row) }
+        if pick.kind == "stock" then
+            local who = FM.CrafterPlain(P.holder or P.me)
+            pick.crafters = { who }
+            if P.holder then pick.char, pick.charClass = P.holder, who.class end
+        end
+    end
     -- its time (FRV-368): the seconds it takes whatever its size and those that grow with it, for the Picks formula
     pick.commodity = Demand(pick.key).commodity
     pick.secsFixed, pick.secsGrow = FM.PickSeconds(pick, c)
@@ -3660,12 +3790,13 @@ local function Evaluate(c)
     pick.steps = pick.steps or {}
     if pick.listAt then
         local held = pick.held or 0
-        -- units of it on your other characters (FRV-11) are fetched before they are listed: "take 20 Hillman's Cloak
-        -- from Bankalt"; another character's recipe (FRV-12) fetches those not on it, yours too ("from Elfiehu")
+        -- units of it on your other characters (FRV-11) are mailed before they are listed: "mail 20 Hillman's Cloak from
+        -- Bankalt to Elfiehu"; another character's recipe (FRV-12) gets those not on it, yours too
         if held > 0 then
             local _, _, _, onChars, chars = StockWhere(held, pick.key, true, nil, pick.char)
             if onChars > 0 then
-                pick.steps[#pick.steps + 1] = string_format("take %s %s from %s", Count(onChars), Name(pick.key), chars)
+                pick.steps[#pick.steps + 1] = string_format("mail %s %s from %s to %s", Count(onChars), Name(pick.key),
+                    chars, tostring(pick.char or FM.PlayerName()))
             end
         end
         if pick.kind == "stock" then
@@ -3757,17 +3888,19 @@ end
 -- rank: the pick's place in the plan (what it takes of your units is named in later picks' material lines); char: the
 -- character whose recipe it is (FRV-12), whose own units it takes first (StockWhere, FRV-354)
 local function Apply(took, key, rank, char)
+    FM.PicksHolder(char) -- whose stock it takes (FRV-622)
+    local SK = FM.PicksStockKey
     local before = {}
     local function Left(k)
-        local left = P.stockLeft[k] or StockOf(k)
-        if before[k] == nil then before[k] = left end
+        local left = P.stockLeft[SK(k)] or StockOf(k)
+        if before[SK(k)] == nil then before[SK(k)] = left end
         return left
     end
     for k, n in pairs(took.used) do P.used[k] = (P.used[k] or 0) + n end
-    for k, n in pairs(took.stock) do P.stockLeft[k] = Left(k) - n end
-    for k, n in pairs(took.made) do P.stockLeft[k] = Left(k) + n end
+    for k, n in pairs(took.stock) do P.stockLeft[SK(k)] = Left(k) - n end
+    for k, n in pairs(took.made) do P.stockLeft[SK(k)] = Left(k) + n end
     -- what you hold of its item goes to the AH with it: no later pick uses it as material
-    if took.held > 0 then P.stockLeft[key] = math_max(0, Left(key) - took.held) end
+    if took.held > 0 then P.stockLeft[SK(key)] = math_max(0, Left(key) - took.held) end
     for k, was in pairs(before) do
         local n = was - (P.stockLeft[k] or was)
         if n > 0 then
@@ -4349,7 +4482,7 @@ function FM.SetPicksStock()
 end
 
 -- The candidate of a set pick from the rows of the pass (the tab's filters do not drop it): a learned craft, a vendor
--- resell (at its vendor in the place filter's place when there is one), a flip, a recipe to learn you can learn now
+-- resell, a flip, a recipe to learn you can learn now
 -- (FRV-381: its craft once you learned it); nil while the pass has none
 local function SetCandidate(out, e)
     local rows = e.from == "vendor" and out.vendor or (e.from == "flip" and out.flips or out.crafts)
@@ -4368,18 +4501,38 @@ local function SetCandidate(out, e)
         end
     end
     if not found then return nil end
-    if e.from == "vendor" then return { kind = "vendor", row = FM.VendorRowIn(found, P.place) or found } end
+    if e.from == "vendor" then return { kind = "vendor", row = found } end
     if e.from == "flip" then return { kind = "flip", row = found } end
-    if not (found.sell and found.cost and found.parts and not found.missing) then return nil end
-    if found.learned then return { kind = "craft", row = found } end
-    if e.from == "learn" and found.learned == false then
-        -- the cheapest way you can learn it now (Learnable; one only within the filters' caps is information, no pick)
-        local l = Learnable(found)
-        if l and l.kind == "learn" then
-            return { kind = "learn", row = found, learnCost = l.price, req = l.req, skill = l.skill, level = l.level,
-                charLevel = l.charLevel, where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter,
-                costs = l.costs, paidIn = l.paidIn }
+    -- a craft or a recipe to learn: the first of the characters that count who can make it, else who can learn it now
+    -- (FRV-622); of all of them when none that counts can
+    local can, learn, ways = {}, {}, {}
+    local function Read(rows)
+        for _, row in ipairs(rows) do
+            if row.sell and row.cost and row.parts and not row.missing and not row.craft.later then
+                if row.learned then
+                    can[#can + 1] = row
+                elseif e.from == "learn" and row.learned == false then
+                    -- the cheapest way it can be learned now (Learnable; one only within the filters' caps is
+                    -- information, no pick)
+                    local l = Learnable(row)
+                    if l and l.kind == "learn" then learn[#learn + 1], ways[row] = row, l end
+                end
+            end
         end
+    end
+    Read(FM.CrafterRows(found, P.char))
+    if not can[1] and not learn[1] then Read(FM.CrafterRows(found)) end
+    if can[1] then
+        local sorted, entries = FM.SortCrafters(can)
+        return { kind = "craft", row = sorted[1], crafters = entries }
+    end
+    if learn[1] then
+        local sorted, entries = FM.SortCrafters(learn, function(row) return ways[row].route end)
+        local row = sorted[1]
+        local l = ways[row]
+        return { kind = "learn", row = row, crafters = entries, learnCost = l.price, req = l.req, skill = l.skill, level = l.level,
+            charLevel = l.charLevel, where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter,
+            costs = l.costs, paidIn = l.paidIn }
     end
     return nil
 end
@@ -4740,8 +4893,9 @@ function FM.FrozenTake(p)
         if left > 0 then apply.used[b.key] = (apply.used[b.key] or 0) + left end
     end
     for k, n in pairs(p.frozenKeep or EMPTY) do apply.stock[k] = (apply.stock[k] or 0) + n end
+    FM.PicksHolder(p.char)
     for k, n in pairs(apply.stock) do
-        apply.stock[k] = math_max(0, math_min(math_floor(n), P.stockLeft[k] or StockOf(k)))
+        apply.stock[k] = math_max(0, math_min(math_floor(n), P.stockLeft[FM.PicksStockKey(k)] or StockOf(k)))
     end
     p.frozenShort, p.frozenLeft, p.frozenKeep = short, nil, nil
     local before = {}
@@ -4943,7 +5097,11 @@ local function StartPass(ctx)
         listInfo = listInfo, yours = listed and type(listed.yours) == "table" and listed.yours or {},
         book = FM.ListingsRecord(ctx.nowMinutes), usual = {}, deposits = DepositShares(),
         filters = filters, noStock = filters.noStock and true or false, level = FM.PlayerLevel(), prof = FM.TableProf(s),
-        place = FM.PlaceResolve(FM.PlaceOf("picks")), -- where its vendor flips buy (FRV-99): "Any" / "Any" = anywhere
+        -- the character whose recipes count (FRV-622): FM.CHAR_ALL or a character's key; me: the logged-in one
+        char = FM.TableChar(s), me = FM.PlayerName(),
+        -- a pick uses only its crafter's stock (FM.PicksHolder) unless "Stock of all characters" is checked; that box is
+        -- off while "Exclude stock for crafting" is checked
+        ownStock = filters.allStock ~= true or filters.noStock == true,
         profit = FM.PicksProfit(s), -- the minimum profit per item: the Picks row's Profit (FRV-126)
         paid = {}, -- what your units of an item cost you, by key and units (HeldUnit, FRV-134)
         hidden = FM.HiddenFlips(ctx.now), -- the flip picks you hid (FlipHidden, FRV-193)
@@ -4995,7 +5153,7 @@ local function StartPass(ctx)
     -- had the budget)
     P.goldLeft = funds.over and math.huge or math_max(0, tonumber(funds.gold) or tonumber(gold) or 0)
     P.goldAhead = 0 -- what your set picks still to come need with their deposits (Step sets it, review round 2 of PR 108)
-    -- "Dynamic picks count" (FRV-268): a later pass of the plan and a plan made again after an edit keep the plan's
+    -- "Let the plan choose the number of picks" (FRV-268): a later pass of the plan and a plan made again after an edit keep the plan's
     -- way and count (ctx.dynamic, ctx.slots, ctx.countWhy); a new plan reads the setting, and while it is on Y is
     -- provisional until FM.ComputePicks has chosen the count
     if ctx.dynamic ~= nil then P.dynamic = ctx.dynamic == true else P.dynamic = FM.PicksDynamic and FM.PicksDynamic() or false end
@@ -5570,7 +5728,7 @@ function FM.ComputePicks(out, ctx, done)
         end
     end
 
-    -- "Dynamic picks count" (FRV-268), the first pass of a new plan only: every candidate of the plan's own judged once
+    -- "Let the plan choose the number of picks" (FRV-268), the first pass of a new plan only: every candidate of the plan's own judged once
     -- on its own with the whole budget your set picks leave (nothing committed), then FM.PicksCount chooses the count of
     -- the plan's own picks for it; each set pick in the plan is one place more. A later pass and a plan made again after
     -- an edit keep the count (ctx.slots). Returns whether it read (the first look then waits a frame)
@@ -5960,14 +6118,13 @@ function FM.ComputePicks(out, ctx, done)
                 p.extra = true
                 outside[#outside + 1] = p
                 -- why it is not in the plan, and its use step marking your units the plan's picks take (FRV-133)
-                local ok, note = pcall(OutsideNote, p, p.cand and p.cand.drop, chosen)
+                local ok, note = pcall(OutsideNote, p, p.cand and (p.cand.of or p.cand).drop, chosen)
                 if not ok and geterrorhandler then geterrorhandler()(note) end
                 -- (what out of scope means is the tooltip of the heading row "Also good, but out of scope", FRV-547)
                 p.reasons = p.reasons or {}
                 if ok and note then table.insert(p.reasons, 1, { "n", note, ORANGE }) end
                 p.outNotes = ok and note and 1 or 0
-                if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true, nil, p.char) or p.steps[p.useStep] end
-                if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true, p.char) or p.steps[p.takeStep] end
+                FM.PickRemark(p)
             end
         end
         -- your set picks out of scope keep their places there (FRV-188): they take nothing of the plan
@@ -5976,8 +6133,7 @@ function FM.ComputePicks(out, ctx, done)
             p.reasons = p.reasons or {}
             table.insert(p.reasons, 1, { "n", FM.PICK_AMOUNT_OUT, GREY })
             p.outNotes = 1
-            if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true, nil, p.char) or p.steps[p.useStep] end
-            if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true, p.char) or p.steps[p.takeStep] end
+            FM.PickRemark(p)
         end
         local picks = {}
         for _, p in ipairs(plan) do picks[#picks + 1] = p end
@@ -6200,8 +6356,7 @@ function FM.RemakeExtra(out, ctx, key, e)
         if not p then return nil, why end
         if e and not p.amountEdit then return nil, "nothing more of it can be made or bought now" end
         p.rate = Rate(p)
-        if p.useStep and p.trial and p.steps then p.steps[p.useStep] = UseStep(p.trial, true, nil, p.char) or p.steps[p.useStep] end
-        if p.takeStep and p.trial and p.steps then p.steps[p.takeStep] = UseStep(p.trial, true, true, p.char) or p.steps[p.takeStep] end
+        FM.PickRemark(p)
         p.extra = true
         if e then
             ShowSet(p, c)

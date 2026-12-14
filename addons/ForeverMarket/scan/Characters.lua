@@ -7,7 +7,8 @@ local _, FM = ...
 --     what its recipes are read with while another character is logged in. Until 1.161 lwSpec (Leatherworking's alone,
 --     by its short name, "" for none), still read for a character that has not logged in since (FM.SavedSpecs); mining
 --     (its Mining skill, cap and the smelts it knows: { skill, max, known = { spell, ... }, t }) since 1.150 (FRV-537,
---     trade/Mining.lua), nil for a character without Mining
+--     trade/Mining.lua), nil for a character without Mining; map (the zone's map it was last in, at login, logout and
+--     every zone change, FM.PlayerZoneMap) since 1.164 (FRV-622): which of them makes a pick (trade/Crafters.lua)
 --   * R.bags[key] = "t|id:all:free,..." the bags at logout and after bag changes (at most every few minutes)
 --   * R.bank[key], R.mailbox[key] and R.mailboxFull[key] (scan/Worth.lua), R.owned[key] (scan/Ledger.lua), R.goldLast[key]
 --   * R.accountBank = "t|id:all:free,..." the account bank, once per realm bucket, while Blizzard lets you view it, and
@@ -98,7 +99,15 @@ local function Touch()
         local mining = FM.MiningRead()
         if mining ~= nil then info.mining = mining or nil end
     end
+    -- where it is, for the order of the characters a pick names (FRV-622); kept while the client does not answer
+    if FM.PlayerZoneMap then info.map = FM.PlayerZoneMap() or info.map end
     info.seen = FM.Now()
+end
+
+-- The zone changed (trade/Places.lua): where the logged-in character is
+function FM.CharacterMoved(map)
+    local info = type(map) == "number" and Info()
+    if info then info.map = map end
 end
 
 -- A full name belongs to one character of a realm at a time (both names are checked together when a character is

@@ -247,25 +247,28 @@ H.test("scope: on This character its own value, else the account's value, else t
 end)
 
 -- Review round 4 of PR 108: the keys a character's table can lack in practice (the Profit tab's character before any
--- choice, no place on any tab: nil is the character's own state, FM.CHAR_NIL) never read the account's value on This
--- character, which All characters writes since 1.75
-H.test("scope: on This character the Profit tab's character and the places set on All characters do not reach it", function()
+-- choice, no character chosen in the dropdown of Picks, Craft and Learn (FRV-622): nil is the character's own state,
+-- FM.CHAR_NIL) never read the account's value on This character, which All characters writes since 1.75
+H.test("scope: on This character the characters chosen on All characters do not reach it; the old places go", function()
     local db = Before()
     local hunter = Session(db, "Hunter", "G-H")
     hunter.SetSettingsScope("char")
     local own = hunter.CharSettingsOf("Hunter")
-    H.same({ own.perfChar, own.tablePlace }, { nil, nil }, "the hunter has neither of its own")
+    H.same({ own.perfChar, own.tableChar }, { nil, nil }, "the hunter has neither of its own")
+    -- saved by a version before 1.164, whose Picks and Flip had a Continent and a Zone dropdown
+    own.tablePlace, db.settings.tablePlace = { picks = { c = 1415 } }, { vendor = { c = 1414, z = 1457 } }
     do
         local FM = Session(db, "Auctioner", "G-X")
         H.eq(FM.SettingsScope(), "all", "the AH character on All characters")
         FM.GetSettings().perfChar = "Auctioner"
-        FM.SetPlace("picks", 1415, 1429)
-        H.same({ db.settings.perfChar, db.settings.tablePlace.picks.z }, { "Auctioner", 1429 }, "written for every character on All")
+        FM.GetSettings().tableChar = "all"
+        H.same({ db.settings.perfChar, db.settings.tableChar }, { "Auctioner", "all" }, "written for every character on All")
     end
     local FM = Session(db, "Hunter", "G-H")
     H.eq(FM.GetSettings().perfChar, nil, "the hunter's Profit tab: no choice of its own, not the AH character's")
-    H.same(FM.PlaceOf("picks"), {}, "the hunter's Picks: no place, not the AH character's zone")
-    H.eq(FM.CharSettingsOf("Hunter").tablePlace, nil, "and nothing was copied into its table")
+    H.eq(FM.GetSettings().tableChar, nil, "the hunter's dropdown: itself, not the AH character's All characters")
+    H.eq(FM.CharSettingsOf("Hunter").tableChar, nil, "and nothing was copied into its table")
+    H.same({ FM.CharSettingsOf("Hunter").tablePlace, db.settings.tablePlace }, { nil, nil }, "the places of both are gone")
 end)
 
 H.test("scope: a broken value of a character's own goes, its filter sets are filled in", function()

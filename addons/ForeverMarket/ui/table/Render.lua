@@ -33,7 +33,7 @@ local function RenderGraph(tab)
     for _, w in ipairs({ T.frame.filtersButton, T.frame.rarities, T.frame.prof,
         T.frame.budget, T.frame.summaryZone, T.frame.empty, T.frame.summary, T.frame.autoRefresh, T.frame.autoRefresh.label, T.frame.keepEdits,
         T.frame.keepEdits.label, T.frame.searchAll,
-        T.frame.continent, T.frame.zone, T.frame.hiddenPicks }) do
+        T.frame.char, T.frame.hiddenPicks }) do
         w:Hide()
     end
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(T.frame, false) end
@@ -296,18 +296,13 @@ Render = function()
     if FM.FiltersDialogSync then FM.FiltersDialogSync(filterTab and tab.id or nil) end
     -- Rarities of Picks, Craft, Flip, Learn and Items (FRV-278, FRV-290): each tab its own selection
     T.frame.rarities:SetShown(FM.RARITY_TABS[tab.id] and true or false)
-    T.frame.prof:SetShown((tab.crafts or tab.picks or tab.learn or tab.levelUp) and true or false) -- the profession: recipes only
-    T.frame.formula:SetShown(tab.picks and true or false) -- the Picks formula (FRV-369): Picks only
-    -- the place filter (FRV-99): on Flip (the Vendor tab's until 1.88, FRV-327) and Picks, only while their vendor flips
-    -- are on (greyed out, not hidden)
-    local placeTab = FM.PLACE_TABS[tab.id] and true or false
-    local placeOff = placeTab and FM.TableFilters(tab.id).noVendor and true or false
-    for _, dd in ipairs({ T.frame.continent, T.frame.zone }) do
-        dd:SetShown(placeTab)
-        dd:SetEnabled(placeTab and not placeOff)
-        dd:SetAlpha(placeOff and 0.5 or 1)
-        if placeTab and dd.GenerateMenu then dd:GenerateMenu() end -- the saved place's names
+    -- the profession and the character (FRV-622): recipes only
+    local recipes = (tab.crafts or tab.picks or tab.learn or tab.levelUp) and true or false
+    for _, dd in ipairs({ T.frame.prof, T.frame.char }) do
+        dd:SetShown(recipes)
+        if recipes and dd.GenerateMenu then dd:GenerateMenu() end -- the saved choice's name
     end
+    T.frame.formula:SetShown(tab.picks and true or false) -- the Picks formula (FRV-369): Picks only
     T.frame.searchAll:SetShown((tab.favs and not tab.ignored) and true or false)
     -- Items: its list's dropdown (FRV-328), with every list's count now
     if T.frame.itemsList then

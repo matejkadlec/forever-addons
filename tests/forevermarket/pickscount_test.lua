@@ -1,4 +1,4 @@
--- ForeverMarket trade/Picks.lua: "Dynamic picks count" (FRV-268), FM.PicksCount(budget, readings, most).
+-- ForeverMarket trade/Picks.lua: "Let the plan choose the number of picks" (FRV-268), FM.PicksCount(budget, readings, most).
 -- Rule: each candidate is read on its own with the whole budget (gold = what it invests, score, min = the least gold
 -- it is a pick with); the plan with n places is estimated for n = 1 to most (the share is the gold left over the places
 -- still open, the best score per gold with a quarter-share floor, then the gold left flows to the picks that can use
@@ -10,7 +10,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Picks.lua" }
 local G = 10000 -- copper per gold
 

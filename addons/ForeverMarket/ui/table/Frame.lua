@@ -18,10 +18,10 @@ local FRAME_NAME, W, ROW_H, ROWS, TOP, FILTER_Y = T.FRAME_NAME, T.W, T.ROW_H, T.
 local LINE_Y, SUMMARY_Y, MAX_COLUMNS, H, GREY, view = T.LINE_Y, T.SUMMARY_Y, T.MAX_COLUMNS, T.H, T.GREY, T.view
 local Money, P1g, Count, Name = T.Money, T.P1g, T.Count, T.Name
 local TABS, TAB_STRIP, TAB_BY_ID = T.TABS, T.TAB_STRIP, T.TAB_BY_ID
-local Settings, CurrentTab, ProfFilter = T.Settings, T.CurrentTab, T.ProfFilter
+local Settings, CurrentTab = T.Settings, T.CurrentTab
 local HINT_R, HINT_G, HINT_B, TabTip = T.HINT_R, T.HINT_G, T.HINT_B, T.TabTip
 local SearchFavorites = T.SearchFavorites
-local Text, Button, PlaceDropdowns, FormulaDropdown = T.Text, T.Button, T.PlaceDropdowns, T.FormulaDropdown
+local Text, Button, FormulaDropdown = T.Text, T.Button, T.FormulaDropdown
 local FlipStaleText, StatusText = T.FlipStaleText, T.StatusText
 local SHORT_TEXT, SHORT_TIP, ProfitTooltip, BudgetTooltip = T.SHORT_TEXT, T.SHORT_TIP, T.ProfitTooltip, T.BudgetTooltip
 local SincePlan = T.SincePlan
@@ -247,8 +247,6 @@ local function CreateTable()
     end)
     -- the tab's main filters in this row (FRV-326, ui/Filters.lua), right of Rarities
     if FM.FilterRowCreate then FM.FilterRowCreate(f) end
-    -- Flip and Picks: where the vendors are (FRV-99, trade/Places.lua): Continent and Zone, each tab its own, saved
-    f.continent, f.zone = PlaceDropdowns(f)
     -- Favorites: "Search all at the AH" (FRV-47), every favorite in one search (Auctionator's shopping list, else
     -- Blizzard's Buy list)
     f.searchAll = Button(f, "Search all at the AH", 150, SearchFavorites)
@@ -447,61 +445,31 @@ local function CreateTable()
         manualCheck:SetScript("OnClick", function() Toggle("manual") end)
         return w
     end
-    local INVEST_BOTH = " Both boxes checked: Invest under \"When % and amount are both checked\" (settings, Picks tab) combines them (default Both must apply: the plan stays within both, the smaller budget; Either must apply: the larger)."
+    local INVEST_BOTH = " With both boxes checked the settings (Picks tab) choose: the smaller budget (default) or the larger."
     f.investPair = Pair({ label = "Invest", after = slots, pair = "invest", pctKey = "tableInvestPct", pctDefault = 90, pctMin = 1,
         PctMax = function() return FM.PicksPctMax and FM.PicksPctMax() or 100 end, amountKey = "tableInvestAmount",
         moneyName = "ForeverMarketPicksInvest", goldDigits = 4, Tip = BudgetTip, snaps = true,
         pctTitle = "Budget: % of your gold",
-        pctTip = "The budget is this share of your gold (checked, the default): 1 to 100 (default 90), 1 to 999 with Allow a budget over your gold (settings, Picks tab). The deposits of the plan's listings are paid from your gold too, so a plan of 100% never needs more than you have. With Gold of all characters (Filters) your gold is that of all your characters." .. INVEST_BOTH .. " Enter or click elsewhere to apply.",
+        pctTip = "The budget is this share of your gold: 1 to 100 (default 90), up to 999 with Allow a budget over your gold (settings, Picks tab)." .. INVEST_BOTH .. " Enter or click elsewhere to apply.",
         manualTitle = "Budget: set manually",
-        manualTip = "The budget is this amount (checked): the plan is sized for it whatever your gold. Without Allow a budget over your gold (settings, Picks tab) an amount over your gold is capped there (orange), and this tooltip says so." .. INVEST_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
-    local PROFIT_WHAT = "Minimum profit per item: a pick must earn at least this much on each unit it sells (after the AH cut). %: of what one unit costs you."
-    local PROFIT_BOTH = " Both boxes checked: Profit under \"When % and amount are both checked\" (settings, Picks tab) combines them (default Either must apply: a pick meeting one of them passes, the lower minimum; Both must apply: the higher)."
+        manualTip = "The budget is this amount. Over your gold it is capped there (orange), unless Allow a budget over your gold is on (settings, Picks tab)." .. INVEST_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
+    local PROFIT_WHAT = "A pick must earn at least this much on each unit it sells (after the AH cut)"
+    local PROFIT_BOTH = " With both boxes checked the settings (Picks tab) choose: one is enough (default) or both are needed."
     f.profitPair = Pair({ label = "Profit", after = f.investPair.manualCheck, pair = "profit", pctKey = "tableProfitPct", pctDefault = 10,
         pctMin = 0, PctMax = function() return 999 end, amountKey = "tableProfitAmount", moneyName = "ForeverMarketPicksProfit",
         goldDigits = 3, Tip = ProfitTip,
         pctTitle = "Profit: % of a unit's cost",
-        pctTip = PROFIT_WHAT .. " This % (checked, the default): 0 to 999, default 10." .. PROFIT_BOTH .. " Enter or click elsewhere to apply.",
+        pctTip = PROFIT_WHAT .. ": this % of what the unit costs you, 0 to 999 (default 10, checked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply.",
         manualTitle = "Profit: amount per item",
-        manualTip = PROFIT_WHAT .. " This amount (checked; default 10c, unchecked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
+        manualTip = PROFIT_WHAT .. " (default 10c, unchecked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
     -- the budget row's inputs, from Picks to Profit's last checkbox: the guided tour's picks-budget step outlines them
     -- (core/Tour.lua, FRV-163); shown and hidden with the row
     local budgetZone = CreateFrame("Frame", nil, budget)
     budgetZone:SetPoint("TOPLEFT", budget, "TOPLEFT")
     budgetZone:SetPoint("BOTTOMRIGHT", f.profitPair.manualCheck, "BOTTOMRIGHT")
     FM.TourAnchor("table.budget", budgetZone)
-    -- profession filter: Blizzard's dropdown with every profession of this character, and of your other characters
-    -- (FRV-12: "Tailoring (Bankalt)", once per character that has it; the value "LW@Bankalt", FM.CraftInProf). Under
-    -- them the professions whose recipes ForeverArtisan never read (no window opened on that character yet)
-    local prof = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
-    prof:SetWidth(130)
-    if prof.SetupMenu then
-        prof:SetupMenu(function(_, root)
-            local function IsSelected(value) return (ProfFilter() or false) == value end
-            local function SetSelected(value)
-                if (ProfFilter() or false) == (value or false) then return end
-                Settings().tableProf = value or nil
-                -- the tabs it filters from their first row (FRV-360)
-                FM.TableFromTop("latest", "learn", "levelup", "picks")
-                FM.PlanPicks() -- the picks plan again: crafts and recipes of that profession only
-                FM.RefreshTable()
-            end
-            root:CreateRadio("All professions", IsSelected, SetSelected, false)
-            local sources = FM.Sources()
-            for _, p in ipairs(sources.profs or {}) do
-                root:CreateRadio(p.label or p.name or p.short, IsSelected, SetSelected, p.value or p.short)
-            end
-            local unread = sources.unread or {}
-            if unread[1] and root.CreateTitle then
-                root:CreateTitle("Recipes not read yet: open the window once on")
-                for _, u in ipairs(unread) do
-                    local who = u.current and "this character" or FM.CharacterLabel({ name = u.char, class = u.class })
-                    root:CreateTitle(u.prof .. ": " .. who)
-                end
-            end
-        end)
-    end
-    f.prof = prof
+    -- the profession and the character of the recipe tabs (FRV-622, ui/table/FilterRow.lua)
+    f.prof, f.char = T.ProfDropdown(f), T.CharDropdown(f)
     -- Picks: the Picks formula left of the profession (FRV-369, ui/table/FilterRow.lua)
     f.formula = FormulaDropdown(f)
     -- recompute: Blizzard's round arrow button (the AH has the same one)

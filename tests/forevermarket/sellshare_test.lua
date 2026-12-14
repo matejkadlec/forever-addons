@@ -19,7 +19,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua" }
 
 local function Load()
     local FM = H.LoadAddon("addons/ForeverMarket", FILES)
@@ -93,7 +93,7 @@ end)
 ---------------------------------------------------------------- the item's own listings (FRV-444)
 
 local OWN_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-    "trade/Calc.lua", "trade/Listings.lua" }
+    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua" }
 local NOW_MINUTES = 400000 -- minutes since FM.EPOCH
 
 -- The AddOn with a realm bucket whose R.batches["900"] holds `batches` = { { units, sold, counted share in percent or

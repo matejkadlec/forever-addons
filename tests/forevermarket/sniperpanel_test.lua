@@ -31,7 +31,7 @@
 --     with nothing to remove is disabled and its tooltip says how many items it removes
 --   * FRV-482: a row's tooltip names the ghost listings the sniper ignores, Cheapest now shows the next real units
 --   * FRV-374: while sniping the list and its bar take the wheel only while Shift is held
---   * FRV-506 (Require max units in sniper on): the Amount dialog has the item's name as its title, a focused box, no
+--   * FRV-506 (Every sniped item needs max units on): the Amount dialog has the item's name as its title, a focused box, no
 --     close button, Esc closes it; Enter 2 adds the item at the path's price as 0/2; Esc, an empty box or 0 add nothing
 --     (an empty box or 0 says so in the chat); a second item takes the first one's place. Update with an empty max units
 --     box adds nothing, says why and focuses the box; an item saved without a number reads "set max units" and has no
@@ -268,6 +268,24 @@ H.test("sniper window: Set budget manually enables its boxes, greys the % out, a
     Fire(f.manual.gold, "OnEscapePressed")
     H.eq(FM.GetSettings().snipeManualAmount, 50000, "Esc keeps the saved amount")
     H.eq(f.manual.gold:GetText(), "5", "and shows it again")
+end)
+
+-- FRV-586: until 1.161 a % outside 1 to 100 was dropped without a word
+H.test("sniper window: a Budget % outside 1 to 100 is clamped, shown in the box, with one chat line", function()
+    local FM, env = Load()
+    local f = Open(FM, env)
+    local function TypePct(text)
+        local before = #env.printed
+        f.budgetPct:SetFocus()
+        f.budgetPct.text = text
+        f.budgetPct:ClearFocus()
+        return { FM.GetSettings().snipeUniversalPct, f.budgetPct:GetText(), #env.printed - before }
+    end
+    H.same(TypePct("70"), { 70, "70", 0 }, "in range: saved, no line")
+    H.same(TypePct("250"), { 100, "100", 1 }, "over 100: 100, one line")
+    H.eq(env.printed[#env.printed]:find("1 to 100% of your gold: 250% became 100%", 1, true) ~= nil, true, env.printed[#env.printed])
+    H.same(TypePct("0"), { 1, "1", 1 }, "0: 1, one line")
+    H.same(TypePct(""), { 1, "1", 0 }, "nothing typed keeps the saved %")
 end)
 
 H.test("sniper window: a row with an offer has a Buy button, which buys that row's offer", function()
@@ -699,7 +717,7 @@ H.test("sniper window: while sniping the list takes the wheel only with Shift he
     H.same({ f.scrollBox.mouseWheel, f.scrollBar.mouseWheel }, { false, false }, "released: the wheel buys again")
 end)
 
--- FRV-506: Require max units in sniper (on by default), the Amount dialog, an item that waits for its number
+-- FRV-506: Every sniped item needs max units (on by default), the Amount dialog, an item that waits for its number
 local function Required(FM)
     FM.GetSettings().snipeRequireUnits = true
 end

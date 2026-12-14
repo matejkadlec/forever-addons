@@ -16,8 +16,8 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Sources.lua",
-    "trade/QuestieVendors.lua", "trade/Calc.lua" }
-local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+    "trade/QuestieVendors.lua", "trade/Calc.lua", "trade/Crafters.lua" }
+local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Picks.lua" }
 
 -- 3 cheap units at 12s under a market of 40 at 25s: a flip of 3, listed at 24s 99c (usual price 25s)

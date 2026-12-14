@@ -164,27 +164,30 @@ local function NoCoords(where)
     return ((where or "?"):gsub("%s*%([%d%.]+, [%d%.]+%)$", ""))
 end
 
--- The character whose recipe a Craft or Learn row is (FRV-12), its name in its class color; shown only while more than
--- one of your characters has professions and no profession is chosen (Layout's ShownCount: the choice names the
--- character), last in the tab, so the other columns and a saved sort keep their places
-local CHAR_COLUMN = { title = "Character", tip = "Character: whose recipe it is. Your character's when it knows it, else another of your characters that knows it, else the one that can learn it cheapest (Count my other characters, settings).",
-    width = 84, align = "LEFT", charColumn = true, hideWithProf = true,
-    text = function(r) return (r.craft and FM.CraftCharLabel(r.craft, true)) or (GREY .. "-|r") end,
-    sort = function(r) return r.craft and (r.craft.charName or r.craft.char) or "" end }
+-- The characters that make or learn a row (FRV-622, trade/Crafters.lua), by name in their class colors: "Shapri",
+-- "Shapri, Elfiehu", "Shapri and 2 more"; right after the name (Picks: after Type)
+local CHAR_TIP = "Character: who makes it, or learns it. With several the first one is the one it is planned with: the character you play, then one in a capital city (for a recipe to learn: near its vendor or trainer), then the higher skill. The tooltip lists them all."
+local function CharColumn(tabId, width)
+    return { title = "Character", tip = CHAR_TIP, width = width, align = "LEFT",
+        text = function(r) return FM.CraftersText(FM.RowCrafters(r, tabId)) or (GREY .. "-|r") end,
+        sort = function(r)
+            local list = FM.RowCrafters(r, tabId)
+            return list and list[1] and list[1].name or ""
+        end }
+end
 
--- Item takes the Character column's width while it is hidden (fill)
 local CRAFT_COLUMNS = {
-    { title = "Item", width = 242, align = "LEFT", text = NameCell, fill = true, sort = function(r) return Name(r.key) end },
+    { title = "Item", width = 218, align = "LEFT", text = NameCell, sort = function(r) return Name(r.key) end },
+    CharColumn("latest", 112),
     { title = "PPH", tip = PPH_TIP, width = 100, text = PPHCell, sort = ProfitPerHour },
     { title = "PPG", tip = PPG_TIP, width = 96, text = function(r) return P1g(r.p1g, r.approx or (r.avg and r.avg.est > 0)) end,
         sort = function(r) return r.p1g end },
     -- a recipe still to learn shows its cost in the name cell (NameCell); sorting by it is on the Learn tab
-    { title = "Max mat buy", tip = FM.GuideWordTip("maxMat"), width = 120, text = MaxMatCell, sort = function(r) return r.maxMat end },
+    { title = "Max mat buy", tip = FM.GuideWordTip("maxMat"), width = 116, text = MaxMatCell, sort = function(r) return r.maxMat end },
     { title = "Min. price", tip = MIN_TIP, width = 96, text = function(r) return Money(r.minSell) end, sort = function(r) return r.minSell end },
     { title = "On AH", tip = ON_AH_TIP, width = 84, text = OnAH, sort = function(r) return r.qty end },
     { title = "C/8h", tip = C8_TIP, width = 55, text = function(r) return Sold(r.sold12, r.soldWide, 8) end, sort = function(r) return r.sold12 end },
-    { title = "C/24h", tip = C24_TIP, width = 55, text = function(r) return Sold(r.sold12, r.soldWide, 24) end, sort = function(r) return r.sold12 end },
-    CHAR_COLUMN
+    { title = "C/24h", tip = C24_TIP, width = 55, text = function(r) return Sold(r.sold12, r.soldWide, 24) end, sort = function(r) return r.sold12 end }
 }
 
 -- Flip (FRV-135, FRV-279): one row per flip the rule finds (FM.FlipRule), the action in plain words. A row whose prices
@@ -353,20 +356,21 @@ end
 
 -- 11 columns in 932 px (FRV-67, FRV-154, FRV-188): the steps line under a pick spans the whole row, so the Pick column gave up
 -- its width to On AH, C/8h and C/24h, the numbers of the pick's item (MarketRow); Conf. last (FRV-100); Type for
--- "Craft and sell" and "Craft and wait" (FRV-103); Amount between Type and Invest (FRV-154: 70 px, 6 of them from
--- Pick, the rest from the number columns, which had room to spare). Its `edit` makes the cell an input on a pick whose
+-- "Craft and sell" and "Craft and wait" (FRV-103); Character right of it (FRV-622: 96 px, half of them from Pick, the
+-- rest from the others); Amount between it and Invest (FRV-154). Its `edit` makes the cell an input on a pick whose
 -- amount can be set (pick.amountEdit: a craft, a vendor resell, a flip); the other picks show their text
 local PICK_COLUMNS = {
     { title = "#", tip = RANK_TIP, width = 34, asc = true, text = function(p) return GREY .. (p.rank or "?") .. "|r" end,
         sort = function(p) return p.rank end },
-    { title = "Pick", width = 242, align = "LEFT", text = PickName, sort = function(p) return Name(p.key) end },
-    { title = "Type", width = 104, align = "LEFT", text = function(p) return KIND_LABEL[PickKind(p)] or p.kind end,
+    { title = "Pick", width = 194, align = "LEFT", text = PickName, sort = function(p) return Name(p.key) end },
+    { title = "Type", width = 96, align = "LEFT", text = function(p) return KIND_LABEL[PickKind(p)] or p.kind end,
         sort = function(p) return KIND_NAME[PickKind(p)] or p.kind end },
+    CharColumn("picks", 96),
     { title = "Amount", tip = AMOUNT_TIP, width = 70, edit = true, text = function(p)
         return type(p.amount) == "number" and Count(p.amount) or (GREY .. "-|r")
     end, sort = function(p) return p.amount end },
-    { title = "Invest", tip = INVEST_TIP, width = 96, text = function(p) return Money(p.invest) end, sort = function(p) return p.invest end },
-    { title = "Expected", tip = EXPECTED_TIP, width = 126, text = ExpectedCell, sort = function(p) return p.expected end },
+    { title = "Invest", tip = INVEST_TIP, width = 90, text = function(p) return Money(p.invest) end, sort = function(p) return p.invest end },
+    { title = "Expected", tip = EXPECTED_TIP, width = 116, text = ExpectedCell, sort = function(p) return p.expected end },
     -- the pick's status (FRV-188): no header label, an icon (b.status, placed by LayoutColumns) right of Expected's
     -- numbers, which stay where they are; its 18 px came from On AH, C/8h and C/24h
     { title = "", tipTitle = "Status", status = true, width = 18, text = function() return "" end,
@@ -375,17 +379,17 @@ local PICK_COLUMNS = {
             local kind = FM.TablePickStatus(p)
             return kind == "loss" and 2 or (kind == "warn" and 1 or 0)
         end },
-    { title = "On AH", tip = PICK_ON_AH_TIP, width = 74, text = function(p) return OnAH(MarketRow(p)) end,
+    { title = "On AH", tip = PICK_ON_AH_TIP, width = 66, text = function(p) return OnAH(MarketRow(p)) end,
         sort = function(p) return MarketRow(p).qty end },
-    { title = "C/8h", tip = C8_TIP, width = 54, text = function(p)
+    { title = "C/8h", tip = C8_TIP, width = 50, text = function(p)
         local r = MarketRow(p)
         return Sold(r.sold12, r.soldWide, 8)
     end, sort = function(p) return MarketRow(p).sold12 end },
-    { title = "C/24h", tip = C24_TIP, width = 54, text = function(p)
+    { title = "C/24h", tip = C24_TIP, width = 50, text = function(p)
         local r = MarketRow(p)
         return Sold(r.sold12, r.soldWide, 24)
     end, sort = function(p) return MarketRow(p).sold12 end },
-    { title = "Conf.", tip = CONF_TIP, width = 60, text = function(p)
+    { title = "Conf.", tip = CONF_TIP, width = 52, text = function(p)
         return type(p.conf) == "number" and string_format("%d%%", math_floor(p.conf * 100 + 0.5)) or (GREY .. "-|r")
     end, sort = function(p) return p.conf end }
 }
@@ -478,7 +482,8 @@ FM.TablePaybackCell = PaybackCell -- for the tests
 -- (FRV-533: 28 px more, from Recipe)
 local LEARN_PPH_TIP = "PPH: profit per hour of crafting, once you know the recipe: the profit of one craft at the prices now, times the crafts that fit in an hour (each takes its cast time + 0.5s, plus the time to craft the materials it makes itself). \"?\": not known yet (no price or no craft time); such rows always sort last."
 local LEARN_COLUMNS = {
-    { title = "Recipe", width = 194, align = "LEFT", text = LearnNameCell, sort = function(r) return Name(r.key) end },
+    { title = "Recipe", width = 186, align = "LEFT", text = LearnNameCell, sort = function(r) return Name(r.key) end },
+    CharColumn("learn", 108),
     { title = "Skill", tip = "Skill: the lowest skill any trainer, vendor or pattern asks for (white: you have it, red: not yet; a grey \"*\": estimated, the pattern's skill is not known yet).", width = 50,
         text = SkillCell, sort = function(r) return r.minSkill end, asc = true },
     { title = "Cost", tip = "Cost: what learning the recipe costs, the cheapest trainer, vendor or pattern on the AH. Grey: a pattern not on the AH now, its last seen price. A recipe behind a reputation whose standing you can buy with turn-ins from the AH (Where to get in orange): the turn-ins and the recipe together. A vendor paid in items: their price on the AH, or the items themselves when they have none (30 Merchant's Favor). \"?\": not known yet, or a pattern that only drops.",
@@ -487,12 +492,11 @@ local LEARN_COLUMNS = {
         width = 116, text = PaybackCell, sort = Payback, asc = true },
     { title = "PPH", tip = LEARN_PPH_TIP, width = 94, text = PPHCell, sort = ProfitPerHour },
     { title = "PPG", tip = PPG_TIP .. " At the prices now.", width = 94, text = function(r) return P1g(r.p1g) end, sort = function(r) return r.p1g end },
-    { title = "Where to get", width = 76, align = "LEFT", text = WhereCell, fill = true,
+    { title = "Where to get", width = 70, align = "LEFT", text = WhereCell, fill = true,
         sort = function(r) return r.route and (r.route.where or r.route.kind) or "" end },
-    { title = "Profession", width = 110, align = "LEFT", hideWithProf = true,
+    { title = "Profession", width = 100, align = "LEFT", hideWithProf = true,
         text = function(r) return r.craft.profName or r.craft.prof or "?" end,
-        sort = function(r) return r.craft.profName or r.craft.prof or "" end },
-    CHAR_COLUMN
+        sort = function(r) return r.craft.profName or r.craft.prof or "" end }
 }
 
 -- Handed on to the files after this one

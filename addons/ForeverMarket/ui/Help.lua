@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- The help page (FRV-449; the analysis FRV-307, docs/forevermarket-introduction.md, section 3): one window with First
--- steps, Tabs, Clicks and keys, Sniper, Commands and Words, every line read from the help source (core/Guide.lua,
+-- steps, Tabs, Clicks and keys, Sniper, Commands, Words and Settings, every line read from the help source (core/Guide.lua,
 -- FM.GUIDE). This file holds only the headings and the button labels: FM.HelpLines builds a section's lines as plain
 -- data (tests/forevermarket/help_test.lua), the window only draws them.
 -- Ways in: the ? left of the gear in the marketplace's title bar (ui/table/Frame.lua), a click on the sniper window's
@@ -39,6 +39,7 @@ local SECTIONS = {
     { id = "sniper", name = "Sniper" },
     { id = "commands", name = "Commands" },
     { id = "words", name = "Words" },
+    { id = "settings", name = "Settings" },
 }
 FM.HELP_SECTIONS = SECTIONS
 
@@ -51,12 +52,7 @@ local LEVELS = {
 
 ---------------------------------------------------------------- the lines
 
--- A key binding's key as it is bound now ("U", "Shift-U"), nil when it has none
-local function BoundKey(binding)
-    local key = GetBindingKey and GetBindingKey(binding)
-    if type(key) ~= "string" or key == "" then return nil end
-    return (GetBindingText and GetBindingText(key)) or key
-end
+local BoundKey = FM.BoundKey
 
 -- "Press U" for a bound key, else the command that does the same (the source's key entry): "Type /fm"
 local function Press(binding)
@@ -203,6 +199,12 @@ end
 
 function BUILD.words(lines)
     for _, entry in ipairs(FM.GUIDE.words) do Line(lines, entry.word, Sentence(FM.GuideWordText(entry))) end
+end
+
+-- What the settings page's and the filters' short tooltips leave out (FRV-585), under the name of the control
+function BUILD.settings(lines)
+    Note(lines, FM.GUIDE.settingsNote)
+    for _, entry in ipairs(FM.GUIDE.settings) do Line(lines, entry.name, entry.text) end
 end
 
 -- A section's lines as plain data (see Head, Line, Note); an unknown section has none
@@ -366,7 +368,7 @@ local function CreateWindow()
     return f
 end
 
--- The page open on a section ("steps", "tabs", "clicks", "sniper", "commands", "words"; the one shown last, or First
+-- The page open on a section ("steps", "tabs", "clicks", "sniper", "commands", "words", "settings"; the one shown last, or First
 -- steps, without one)
 function FM.HelpOpen(section)
     if not window then
@@ -396,8 +398,8 @@ function FM.HelpToggle(section)
 end
 
 -- Open help on the settings page's About tab (FRV-459): Blizzard's settings panel covers the Marketplace's layer under
--- Standard and Above vanilla, so the page opened from there is lifted above it until it closes (FM.LayerLift). A
--- click closes the page only while it shows above the settings: lifted, or under Above anything, whose layer is above
+-- Standard and Above the game's windows, so the page opened from there is lifted above it until it closes (FM.LayerLift). A
+-- click closes the page only while it shows above the settings: lifted, or under Above all windows, whose layer is above
 -- them however the page was opened (FRV-472); a page they cover comes up instead
 function FM.HelpFromSettings()
     local above = window and window:IsShown() and ((FM.LayerLifted and FM.LayerLifted(window))

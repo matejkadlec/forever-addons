@@ -23,7 +23,7 @@ local H = require("harness")
 
 local SKILL_FILES = { "core/Core.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua" }
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua",
-    "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua", H.MARKET_TABLE }
+    "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua", H.MARKET_TABLE }
 
 local function Plain(text) return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 
@@ -363,7 +363,7 @@ end)
 -- The Skill column of Learn takes the lowest skill of every way to learn the recipe, from a full pass
 H.test("learn skill: the Skill column shows the lowest skill, a known one before an estimate of the same, a grey \"*\" on an estimate", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
-        "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua",
+        "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
         "trade/SkillUpData.lua", "trade/SkillUp.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     FM.VendorUnit = function() return nil end
@@ -392,7 +392,7 @@ H.test("learn skill: the Skill column shows the lowest skill, a known one before
     H.eq(FM.trade.err, nil, "the pass ran through")
     local rows = {}
     for _, row in ipairs(FM.trade.learn or {}) do rows[row.key] = row end
-    local skill = FM.TableUI.LEARN_COLUMNS[2]
+    local skill = FM.TableUI.LEARN_COLUMNS[3]
     H.eq(skill.title, "Skill", "the Skill column")
     H.same({ rows["2300"].minSkill, rows["2300"].minSkillEst }, { 295, nil }, "the trainer's 295 beats the estimated 295")
     H.eq(skill.text(rows["2300"]), "|cFFFF5555295|r", "red: over your 290, no \"*\"")
@@ -407,7 +407,7 @@ H.test("learn: PPH right before PPG and no PPG 7d; sorted by PPH, the most first
     local FM, _, Craft = LoadTable()
     local titles = {}
     for i, col in ipairs(FM.TableUI.TAB_BY_ID.learn.columns) do titles[i] = col.title end
-    H.eq(table.concat(titles, ","), "Recipe,Skill,Cost,Pays back,PPH,PPG,Where to get,Profession,Character", "the columns")
+    H.eq(table.concat(titles, ","), "Recipe,Character,Skill,Cost,Pays back,PPH,PPG,Where to get,Profession", "the columns")
     -- seconds a craft takes, by its spell: 10s, 2s, none known
     local secs = { [1] = 10, [2] = 2 }
     FM.CraftSeconds = function(c) return secs[c.spell] end
@@ -424,16 +424,16 @@ H.test("learn: PPH right before PPG and no PPG 7d; sorted by PPH, the most first
         return table.concat(keys, ",")
     end
     H.eq(Order(), "711,710,714,712,713", "the most per hour first (540g, 180g, -72g), the two without PPH last by Skill")
-    local pph = FM.TableUI.TAB_BY_ID.learn.columns[5]
+    local pph = FM.TableUI.TAB_BY_ID.learn.columns[6]
     H.eq(Plain(pph.text(FM.trade.learn[2])), "+54g 00s", "5s every 2s: 54g an hour, in green")
     H.eq(Plain(pph.text(FM.trade.learn[5])):sub(1, 1), "-", "a loss: with its minus")
     H.eq(Plain(pph.text(FM.trade.learn[3])), "?", "no craft time: \"?\"")
     H.eq(Plain(pph.text(FM.trade.learn[4])), "?", "no profit: \"?\"")
     -- a click on PPH: the most first again; a second click: the least first, the rows without PPH still last
     FM.TableUI.view.tab = "learn"
-    FM.TableSortClick(5, false)
+    FM.TableSortClick(6, false)
     H.eq(Order():sub(1, 11), "711,710,714", "PPH, the most first")
-    FM.TableSortClick(5, false)
+    FM.TableSortClick(6, false)
     local order = Order()
     H.eq(order:sub(1, 11), "714,710,711", "the least first")
     H.eq(order:sub(13), "712,713", "the rows without PPH last: " .. order)
@@ -444,8 +444,8 @@ H.test("learn: a sort saved before 1.99.6 is dropped once for PPH, a sort chosen
     local s = FM.GetSettings()
     s.tableSort = { learn = { list = { { col = 6, desc = true } }, sig = "Recipe|Skill|Cost|Pays back|PPG|PPG 7d|Where to get|Profession|Character" } }
     local state = FM.TableSortOf("learn")
-    H.same({ state.list[1].col, state.list[1].desc, state.list[2].col, state.list[2].desc }, { 5, true, 2, false },
+    H.same({ state.list[1].col, state.list[1].desc, state.list[2].col, state.list[2].desc }, { 6, true, 3, false },
         "the old sort dropped: PPH, the most first, then Skill")
-    state.list = { { col = 3, desc = false } } -- Cost chosen after it
-    H.eq(FM.TableSortOf("learn").list[1].col, 3, "kept")
+    state.list = { { col = 4, desc = false } } -- Cost chosen after it
+    H.eq(FM.TableSortOf("learn").list[1].col, 4, "kept")
 end)

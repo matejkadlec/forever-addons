@@ -18,11 +18,13 @@
 local H = require("harness")
 
 -- trade/Picks.lua before the table: the Picks tab exists only with it (FM.PICKS_READY)
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE, "ui/Filters.lua" }
 
-local function Load()
+-- saved: the saved settings (nil: the setting on, off by default since FRV-604)
+local function Load(saved)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    env.ForeverMarketDB = { settings = saved or { tableShiftTips = true } }
     FM.InitializeSavedData()
     env.shift, env.focus = false, nil
     env.IsShiftKeyDown = function() return env.shift end
@@ -73,10 +75,14 @@ local function Shift(env, down, key)
     env.FireEvent("MODIFIER_STATE_CHANGED", key or "LSHIFT", down and 1 or 0)
 end
 
-H.test("shift tooltips: the setting is on by default", function()
-    local FM = Load()
-    H.eq(FM.GetSettings().tableShiftTips, true, "tooltips only while Shift is held")
-    H.eq(FM.TableTipsOnHover(), false, "not on plain hover")
+H.test("shift tooltips: a fresh install has the setting off (FRV-604), a saved choice stays either way", function()
+    local FM = Load({})
+    H.eq(FM.GetSettings().tableShiftTips, false, "off by default")
+    H.eq(FM.TableTipsOnHover(), true, "every tooltip on plain hover")
+    FM = Load({ tableShiftTips = true })
+    H.same({ FM.GetSettings().tableShiftTips, FM.TableTipsOnHover() }, { true, false }, "a saved on stays on")
+    FM = Load({ tableShiftTips = false })
+    H.eq(FM.GetSettings().tableShiftTips, false, "a saved off stays off")
 end)
 
 H.test("shift tooltips: hovering an input shows nothing, Shift over it shows it at once, releasing hides it", function()
@@ -396,7 +402,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "Filters.lua c \"shift\"",                     -- a filter in the row: Is profitable, Exclude ... flips (FRV-326, FRV-327)
         "Performance.lua own \"shift\"",               -- the "Ignore non-profit purchases" checkbox (FRV-467)
         "Performance.lua who \"shift\"",               -- the character dropdown (FRV-231)
-        "Performance.lua b \"shift\"",                 -- Realized / Expected (FRV-474)
+        "Performance.lua b \"hover\"",                 -- Realized / Expected (FRV-474), buttons (FRV-586)
         "Performance.lua p.source \"hover\"",          -- the header's Held from the AH / Gold: where they come from
         "Upgrades.lua widget \"shift\"",               -- Upgrades: the Level boxes, Rarities (also the one of Picks, Craft,
                                                        -- Flip and Learn, FRV-278), Slots, Spec, Upgrade, BIS, BCS, Set (Tip)
@@ -426,13 +432,13 @@ H.test("shift tooltips: every other tab's footer ends with what of it waits for 
     local FM = Load()
     local function Ends(text, tail) return text:sub(-#tail) == tail end
     local CASES = {
-        -- Craft: the search box, Rarities and its filters in the row (FRV-326)
-        { "latest", "  ·  hold Shift over the search box, Rarities, Is profitable and Skill up for their tips" },
+        -- Craft: the search box, Rarities, its filters in the row (FRV-326) and the two dropdowns (FRV-622)
+        { "latest", "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" },
         -- Learn (FRV-290, FRV-326), its list dropdown (FRV-539); Level up: the search box, the dropdowns, Target skill and
         -- Vendor only
-        { "learn", "  ·  hold Shift over the search box, the dropdown, Rarities and Is profitable for their tips" },
+        { "learn", "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" },
         { "levelup", "  ·  hold Shift over inputs, dropdowns and the checkbox for their tips" },
-        -- Flip: the search box, Rarities, its three checkboxes (FRV-326), Continent and Zone (FRV-327)
+        -- Flip: the search box, Rarities, its three checkboxes (FRV-326)
         { "flips", "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" },
         -- Items' lists (FRV-328): the search box and the list's dropdown, Favorites and Ignored also the Marketplace /
         -- Gear dropdown (FRV-207), in both views (the Watchlist's footer: watchlist_test.lua)

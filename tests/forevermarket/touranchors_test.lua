@@ -15,7 +15,7 @@
 --     rows floats on Picks with the plan without a pick; done floats with the marketplace closed; sniper-wheel points
 --     at the banner while the light is hidden
 --   * the texts that depend on a setting follow it as FM.TourWorld reads it: rows (Enable row tooltips), sniper-add
---     (Require max units in sniper)
+--     (Every sniped item needs max units)
 --   * a step without an anchor is one of the steps that have none on purpose (NO_ANCHOR), so a step that lost its
 --     anchor fails; every anchor the built windows register is one a step points at (anchor, fallback or window)
 --   * one walk through the whole tour, the world read by FM.TourWorld from these windows and the player doing what each
@@ -371,7 +371,7 @@ H.test("tour anchors: the texts follow the settings as FM.TourWorld reads them: 
     H.same({ Says("rows", "Alt+click it for how"), Says("rows", "Hover it for how") }, { true, false },
         "Enable row tooltips off: the sticky window instead of a hover")
     H.same({ Says("sniper-add", "if you like, how many at most"), Says("sniper-add", "buys nothing") }, { true, false },
-        "Require max units in sniper off: the number is the player's choice")
+        "Every sniped item needs max units off: the number is the player's choice")
 end)
 
 H.test("tour anchors: the sniper's add step names tabs whose rows Shift+click snipes; Buy's steps fit an empty plan (FRV-495)", function()

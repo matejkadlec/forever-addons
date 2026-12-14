@@ -11,7 +11,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Calc.lua", "ui/StickyTooltip.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Calc.lua", "trade/Crafters.lua", "ui/StickyTooltip.lua" }
 
 local function Lines(text)
     return { { text = text, r = 1, g = 1, b = 1, wrap = false } }

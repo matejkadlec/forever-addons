@@ -10,7 +10,7 @@
 --   * Commands: by level, the first ones first and the diagnosis last; no alias
 --   * the ? in the title bar, the sniper's ?, /fm help and the About tab's button open and close it
 --   * FRV-459: the About tab's Open help lifts the page above the settings until it closes (under every window
---     priority); a click closes the page only while it shows above the settings (lifted, or under Above anything
+--     priority); a click closes the page only while it shows above the settings (lifted, or under Above all windows
 --     however it was opened, FRV-472), a page the settings cover comes up instead
 --   * FRV-459: while sniping runs, every section starts with the help source's note that the wheel buys over the page
 -- The window's layout has no test: that is in-game QA
@@ -21,7 +21,7 @@ local ADDON = "addons/ForeverMarket"
 
 -- The marketplace's tab tables (ui/table/*.lua) with what their files read, and the page
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Sources.lua",
-    "trade/Places.lua", "trade/Calc.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/SkillUpData.lua",
+    "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/SkillUpData.lua",
     "trade/SkillUp.lua", "trade/Watch.lua", "trade/Buy.lua", "ui/Watch.lua", "ui/Database.lua", "ui/Upgrades.lua",
     "ui/Buy.lua", "ui/Sell.lua", "ui/Auctions.lua", H.MARKET_TABLE, "ui/Help.lua" }
 
@@ -59,14 +59,14 @@ local function Texts(lines, kind)
     return list
 end
 
-H.test("help: six sections in their order, each with lines; an unknown one has none", function()
+H.test("help: seven sections in their order, each with lines; an unknown one has none", function()
     local FM = Page()
     local ids = {}
     for _, section in ipairs(FM.HELP_SECTIONS) do
         ids[#ids + 1] = section.id
         H.eq(#FM.HelpLines(section.id) > 0, true, section.id .. " has lines")
     end
-    H.same(ids, { "steps", "tabs", "clicks", "sniper", "commands", "words" }, "the sections")
+    H.same(ids, { "steps", "tabs", "clicks", "sniper", "commands", "words", "settings" }, "the sections")
     H.same(FM.HelpLines("nosuch"), {}, "an unknown section")
 end)
 
@@ -250,7 +250,7 @@ H.test("help: Open help on the About tab lifts the page above the settings until
         H.eq(FM.HelpShown(), false, priority .. ": a second click closes it")
         FM.LayerHidden(f) -- the client runs the window's hooked OnHide
         H.eq(FM.LayerLifted(f), false, priority .. ": closed: the lift ends")
-        -- opened from the marketplace's ?: in its layer, which the settings cover under Standard and Above vanilla
+        -- opened from the marketplace's ?: in its layer, which the settings cover under Standard and Above the game's windows
         FM.HelpToggle()
         H.eq(FM.LayerLifted(f), false, priority .. ": the ? does not lift it")
         H.eq(f:GetFrameStrata(), ({ standard = "MEDIUM", vanilla = "HIGH", anything = "DIALOG" })[priority],
@@ -298,7 +298,7 @@ H.test("help: ui/Help.lua names no tab, click or command of its own", function()
     local FM = Page()
     local text = assert(io.open(ADDON .. "/ui/Help.lua", "r")):read("*a")
     -- its own ids: the sections and the levels of Commands
-    local own = { steps = true, tabs = true, clicks = true, sniper = true, commands = true, words = true, first = true,
+    local own = { steps = true, tabs = true, clicks = true, sniper = true, commands = true, words = true, settings = true, first = true,
         more = true, debug = true, table = true, string = true, number = true, -- and Lua's type names
         market = true } -- the Marketplace window's layer (FM.LayerRegister)
     local names = {}

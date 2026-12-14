@@ -26,7 +26,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE, "ui/RowTips.lua" }
 
 local GREEN = "|cFF33FF66"
@@ -444,20 +444,29 @@ H.test("row tooltips: a pick's Result per craft carries the plan's totals, Craft
     H.eq(seen["PPH"] ~= nil and seen["PPG"] ~= nil, true, "both shown")
 end)
 
--- FRV-547: the recipe under the name only when it says more than the item's name, Also known by only off a pick
-H.test("row tooltips: the recipe line only when it says more than the name; Also known by not on a pick (FRV-547)", function()
+-- FRV-547: the recipe under the name only when it says more than the item's name; FRV-622: who crafts or learns it
+H.test("row tooltips: the recipe line only when it says more than the name, then who crafts it (FRV-547, FRV-622)", function()
     local FM = Load()
-    FM.CharacterLabel = function(c) return c end
-    local function Lines(craft, key, onPick)
+    FM.CharacterLabel = function(e) return e.name or e end
+    local function Lines(craft, key, who)
         local tt = Recorder()
-        FM.TipRecipe(tt, craft, key, onPick)
+        FM.TipRecipe(tt, craft, key, who)
         local out = {}
         for i, line in ipairs(tt.lines) do out[i] = Uncolored(line.text) end
         return out
     end
-    local same = { makes = 1, recipe = "Thick Armor Kit", profName = "Leatherworking", knownBy = { "Bankalt" } }
-    H.same(Lines(same, "800"), { "Also known by Bankalt" }, "named as its item, makes 1: no recipe line")
-    H.same(Lines(same, "800", true), {}, "on a pick: nothing")
+    local same = { makes = 1, recipe = "Thick Armor Kit", profName = "Leatherworking" }
+    H.same(Lines(same, "800"), {}, "named as its item, makes 1: no recipe line")
+    local who = { { name = "Tester", level = 60, class = "HUNTER", prof = "Leatherworking", skill = 300, learned = true } }
+    H.same(Lines(same, "800", who), { "Can be crafted by Tester (level 60 HUNTER, Leatherworking 300)" }, "one character")
+    who[2] = { name = "Bankalt", prof = "Leatherworking", skill = 210, learned = true }
+    H.same(Lines(same, "800", who), { "Can be crafted by", "  Tester · level 60 HUNTER · Leatherworking 300",
+        "  Bankalt · Leatherworking 210" }, "two: a line each")
+    same.other, same.scanned, same.charName = true, 5, "Bankalt"
+    FM.ReadingAge = function() return "2d ago" end
+    FM.CraftCharLabel = function(craft) return craft.charName end
+    H.same(Lines(same, "800", { who[2] }), { "Can be crafted by Bankalt (Leatherworking 210)", "Recipes read 2d ago" },
+        "another character's: how old the reading is")
     local two = { makes = 2, recipe = "Thick Armor Kit", profName = "Leatherworking" }
     H.same(Lines(two, "800"), { "Thick Armor Kit, Leatherworking, makes 2" }, "makes 2: the recipe line")
     local other = { makes = 1, recipe = "Smelt Iron", profName = "Mining" }

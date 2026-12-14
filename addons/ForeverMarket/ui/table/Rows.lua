@@ -138,11 +138,9 @@ end
 
 ---------------------------------------------------------------- rows
 
--- nil = all professions; "LW" the logged-in character's, "LW@Bankalt" another character's (FRV-12, FM.CraftInProf)
+-- nil = all professions, else a profession's short name ("LW", FM.CraftInProf)
 local function ProfFilter()
-    -- another character's profession no longer read: all professions (FRV-12)
-    if FM.TableProf then return FM.TableProf(Settings()) end
-    return Settings().tableProf
+    return FM.TableProf(Settings())
 end
 
 -- Profit of one item (a craft that makes 2 counts per item; a flip per unit bought)
@@ -313,19 +311,36 @@ local function BuildRows(tab, lookup)
         -- your auctions, one row each (FRV-136, ui/Auctions.lua)
         source = FM.AuctionsTabRows and FM.AuctionsTabRows() or {}
     elseif tab.id == "flips" then
-        -- the AH flips and the Vendor flips (FRV-327), each kind left out by its Exclude filter; the place filter (FRV-99,
-        -- the Vendor tab's until 1.88) keeps the Vendor flips one of whose vendors is there, at the cheapest one there
+        -- the AH flips and the Vendor flips (FRV-327), each kind left out by its Exclude filter
         local f = FM.TableFilters("flips")
-        source = FM.FlipTabRows(trade, { noVendor = f.noVendor == true, noFlip = f.noFlip == true,
-            place = f.noVendor ~= true and FM.PlaceResolve(FM.PlaceOf("flips")) or nil })
+        source = FM.FlipTabRows(trade, { noVendor = f.noVendor == true, noFlip = f.noFlip == true })
         -- the kinds they leave out never reach the loop below: named while they are set
         if f.noFlip == true then Drop("Exclude AH flips") end
         if f.noVendor == true then Drop("Exclude vendor flips") end
     else
         source = trade and trade[tab.data] or {}
     end
-    local prof = ProfFilter()
     local out = {}
+    -- Craft and Learn (FRV-622, trade/Crafters.lua): one row per product, of the characters that count (the character
+    -- dropdown) and the profession chosen the first one that passes the tab's filters (FRV-89: how far above its skill
+    -- and character level a recipe may go, at its own ones); when none passes, the filter that left it out
+    -- (crafterWhy). Picks applies its filters in its plan (trade/Picks.lua)
+    local filters, crafterWhy = nil, {}
+    if tab.crafts or tab.learn then
+        filters = FM.TableFilters(tab.id)
+        local prof, char = ProfFilter(), FM.TableChar(s)
+        local rows = {}
+        for _, base in ipairs(FM.CrafterSource(trade, tab.id, char)) do
+            local row, why = FM.CrafterRow(base, tab.id, filters, char, prof)
+            if row then
+                rows[#rows + 1] = row
+                crafterWhy[row] = why
+            elseif why then
+                Drop(why)
+            end
+        end
+        source = rows
+    end
     local hideOutliers = s.tableNoOutliers and not tab.picks and not tab.farm and not tab.favs and not tab.learn
         and not tab.upgrades and not tab.sell and not tab.watch and not tab.auctions -- an upgrade has no profit per 1g, the Sell tab lists all you hold, Auctions all you list
     local lo, hi, vlo, vhi
@@ -336,14 +351,6 @@ local function BuildRows(tab, lookup)
         lo, hi = Fences(source)
     end
     if not lookup then view.outliers = 0 end
-    -- recipes still to learn: the tab's filters (FRV-89) set how far above your skill and your character level they
-    -- may go (FRV-91), another character's recipe at its own level (FRV-12, FM.CraftLevel); Picks applies its filters in
-    -- its plan (trade/Picks.lua)
-    local filters, maxLevel = nil, math.huge
-    if tab.crafts or tab.learn then
-        filters = FM.TableFilters(tab.id)
-        maxLevel = select(2, FM.RecipeLimits(filters, 0, FM.PlayerLevel()))
-    end
     -- Flip: Exclude dip flips of its filters (FRV-259, on by default)
     local noDip = tab.id == "flips" and FM.TableFilters("flips").noDip == true
     for _, row in ipairs(source) do
@@ -352,7 +359,7 @@ local function BuildRows(tab, lookup)
         if row.kind == "vendor" and tab.id == "flips" then rlo, rhi = vlo, vhi end -- a Vendor flip: its own kind's fences
         if hideOutliers and IsOutlier(row, tab, rlo, rhi) then
             keep = false
-            Drop("Hide outliers")
+            Drop("Hide outlier rows")
             if not lookup then view.outliers = view.outliers + 1 end
         end
         if tab.farm then
@@ -361,57 +368,19 @@ local function BuildRows(tab, lookup)
                 dropped.search = dropped.search + 1
             end
         else
-            if tab.learn and prof and not FM.CraftInProf(row.craft, prof) then
+            -- none of its characters passes the filters of Craft or Learn
+            if crafterWhy[row] then
                 keep = false
-                Drop("Profession")
+                Drop(crafterWhy[row])
             end
             if noDip and row.kind == "dip" then
                 keep = false
                 Drop("Exclude dip flips")
             end
-            if tab.crafts then
-                -- Include not learned recipes (Craft only: Learn holds nothing else)
-                if row.learned == false and not filters.learn then
-                    keep = false
-                    Drop("Include not learned recipes (off)")
-                end
-                if keep and prof and not FM.CraftInProf(row.craft, prof) then
-                    keep = false
-                    Drop("Profession")
-                end
-                -- a crafting station you do not have (FRV-362): only with "Include not learned crafting stations", one
-                -- over your skill only within its "Over skill level" cap
-                if keep and FM.StationsPass and not FM.StationsPass(row.craft, filters) then
-                    keep = false
-                    Drop("Include not learned crafting stations")
-                end
-                -- Skill up (FRV-291): at least the color chosen at your skill now (Gray: every recipe)
-                if keep and (filters.skillUp or 0) > 0 and not FM.SkillUpPasses(row.craft, filters.skillUp) then
-                    keep = false
-                    Drop("Skill up")
-                end
-            end
             -- Learn's Is profitable (FRV-290, unchecked by default): only recipes whose craft earns, a PPG of at least 1c
             if keep and tab.learn and filters.learnProfitable and not (type(row.p1g) == "number" and row.p1g >= 0.5) then
                 keep = false
                 Drop("Is profitable")
-            end
-            -- a recipe still to learn: one way to learn it within "Over skill level" and "Over character level"
-            if keep and filters and row.learned == false and row.craft then
-                local maxSkill = FM.RecipeLimits(filters, row.skillNow or row.craft.skillNow, nil)
-                local charMax = row.craft.other and select(2, FM.RecipeLimits(filters, 0, row.craft.charLevel)) or maxLevel
-                if not FM.RecipeFits(row.craft, maxSkill, charMax) then
-                    keep = false
-                    Drop("Over skill level / Over character level")
-                end
-                -- "Over reputation level" (FRV-325): a recipe whose every way asks for a standing you lack; Craft lists it
-                -- only while checked (default off), Learn while its own one is checked (default on)
-                local overRep
-                if tab.learn then overRep = filters.learnOverRep else overRep = filters.overRep end
-                if keep and not overRep and FM.RepLocked and FM.RepLocked(row.craft) then
-                    keep = false
-                    Drop("Over reputation level (off)")
-                end
             end
             -- the settings page's Min. Craft profit and Min. Flip profit (FRV-559, Settings > Marketplace > Rows): a % of
             -- what one item costs and / or an amount per item (FM.SettingRule, FM.PicksMinUnit); neither checked: no

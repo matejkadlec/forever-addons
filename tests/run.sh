@@ -3,7 +3,8 @@
 # test and the parity tests of fm_analyze.py's reader of your listings, of its flip rule and of its
 # share that sells with its batches report (python3) on the shared fixtures in tests/fixtures/, the
 # tests of its reader of the monthly rollups and of merged records, of its waits report, of its holds
-# and levels reports and of its reader of the plan log, the tests of the pattern data generator
+# and levels reports, of its reader of the plan log and of its reader of Auctionator's saved price
+# history, the tests of the pattern data generator
 # (build_patterns.py), the requirements generator (build_requirements.py), the recipe cooldowns generator
 # (build_cooldowns.py) and the Mining recipes generator (build_mining.py), and the tests of the issue
 # labeler and the release script (python3).
@@ -55,6 +56,9 @@ python3 -B tests/tools/test_levels.py || status=1
 
 echo "== Plan log reader tests"
 python3 -B tests/tools/test_plans.py || status=1
+
+echo "== Auctionator history reader tests"
+python3 -B tests/tools/test_auctionator_history.py || status=1
 
 echo "== Pattern data generator tests"
 python3 -B tests/tools/test_build_patterns.py || status=1
