@@ -91,6 +91,7 @@ local function World()
     -- keep: no search answered since, so the results the client holds still show the offer
     function w.Confirm(key, qty, keep)
         local id, before = tonumber(key), #ah.started
+        env.clock = env.clock + 11 -- past the units the purchase before took (FRV-613): these are newly listed
         ah.results[id] = { { unitPrice = 4000, quantity = qty, numOwnerItems = 0 } }
         env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id)
         FM.SnipeBuyClick()
