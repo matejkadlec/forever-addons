@@ -3663,7 +3663,7 @@ local function EvaluateKind(c)
             local ok, again, againWhy = pcall(EvaluateCraft, c)
             P.byPct = nil
             if not ok then error(again, 0) end
-            if again or not pick then pick, why = again, againWhy end
+            if again then pick, why = again, againWhy end -- none again: the first reason says what it earns and why
         end
         return pick, why
     end
@@ -6839,11 +6839,14 @@ end
 
 -- One pick of the plan shown made again alone, the others as they are: one out of scope (FRV-188, review round 1 of PR
 -- 90), and with Auto-refresh off one of the plan too (FRV-646). With your number (e, its set pick entry) or by its own
--- numbers (e nil: your number taken away), as of the plan's own moment, in its place.
+-- numbers (e nil: your number taken away), as of the plan's own moment and with its settings (FM.WithPlanInputs), in its
+-- place.
 --   * out of scope: judged as the plan judged it, on its own with one pick's share of the gold; a number set there takes
 --     nothing and changes nothing, also when the scan or your listings moved since the plan
 --   * in the plan: judged after the picks before it; for more units than it had after all the others, which keep the
---     cheap listings and the materials they were planned with. Your number may go over the budget, as in a plan
+--     cheap listings and the materials they were planned with. Your number may go over the budget, as in a plan. Without
+--     it the pick has the gold the plan gave it (planInvest), also more than one pick's share; where the plan never had a
+--     number of its own for it, one share, or all that is left when a share does not pay for it
 --   * an item that is not shown joins the plan with your number ("Add item to Picks..."): at ctx.place, else its saved place
 -- ctx as FM.ComputePicks takes it for a plan made again (FM.ReplanPicks builds it). Returns the new pick (already in
 -- out.picks), or nil and why
@@ -6867,6 +6870,9 @@ function FM.RemakePick(out, ctx, key, e)
         -- larger when the plan was planned again with the places it filled)
         P.perPick = tonumber(out.pickShare) or P.budget / math_max(1, P.slots)
         local after = 0
+        -- the gold the plan gave it, before your number
+        local own = not extra and old and not old.extra and (old.planInvest or not old.amountSet and old.invest) or nil
+        if own then P.perPick = math_max(P.perPick, own + 0.5) end
         if not extra then
             local more = not ctx.place and (not e or old ~= nil and (tonumber(e.n) or 0) > (tonumber(old.amount) or 0))
             after = FM.ApplyShown(out, ctx, key, not more and at - 1 or nil)
@@ -6893,7 +6899,12 @@ function FM.RemakePick(out, ctx, key, e)
             if not c then return nil, "the numbers now have no such pick of it" end
         end
         local p, why = Evaluate(c)
+        if not p and not (e or extra or own) and ShareRefused(why) then
+            P.perPick = math_max(P.perPick, P.budgetLeft)
+            p, why = Evaluate(c)
+        end
         if not p then return nil, why end
+        if e then p.planInvest = own end
         if e and not p.amountEdit then return nil, "nothing more of it can be made or bought now" end
         p.rate = Rate(p)
         p.rank = at

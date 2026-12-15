@@ -10,7 +10,7 @@
 --     not cover Picks while they compute
 --   * Refresh makes exactly one new plan, with what waited; so does a finished deep scan, also one that ends while a pass runs
 --   * an action on one pick changes its row alone: its amount, freeze, hide, Mark as completed, Add item to Picks...,
---     Ignore; also what came while a pass ran
+--     Ignore; also what came while a pass ran. It is judged with the settings and the gold of the plan, not with what waits
 --   * a /reload shows the plan again whatever changed meanwhile; only another AddOn version makes a new one
 --   * without a plan the first view of Picks makes one
 -- With Auto-refresh on everything is as before: planrows_test.lua, setpicks_test.lua, freezepick_test.lua,
@@ -239,6 +239,69 @@ H.test("held plan: Change amount changes its row alone, more units cost what the
     H.same(Rows(FM, key), others, "and the others still as planned")
     H.same({ w.passes, w.plans, FM.PlanWaits() }, { 0, 0, nil }, "nothing planned, nothing waits")
     M.Settle(FM, env)
+end)
+
+H.test("held plan: Reset amount gives back the plan's pick, also one that had more than one pick's share of the gold", function()
+    local FM = Load()
+    local key = Two(FM).key
+    local row = Rows(FM)
+    FM.trade.pickShare = 5000 -- the share of the first look; the pick got 1g 38s, with the gold the others left
+    H.eq(Pick(FM, key).invest > 5000, true, "more than a share")
+    H.same({ FM.SetPickAmount(key, 2) }, { true }, "your number")
+    H.same({ FM.SetPickAmount(key, 3) }, { true }, "another")
+    H.same({ FM.SetPickAmount(key, nil) }, { true }, "Reset amount")
+    H.same(Rows(FM), row, "every row as planned")
+    -- a number the plan was made with ("Keep edits"): the plan never had one of its own; what is left pays for it
+    H.same({ FM.SetPickAmount(key, 2) }, { true }, "your number again")
+    Pick(FM, key).planInvest = nil
+    FM.trade.pickShare = 100 -- not one craft
+    H.same({ FM.SetPickAmount(key, nil) }, { true }, "Reset amount")
+    H.same(Rows(FM), row, "not one craft for a share: the gold left")
+end)
+
+H.test("held plan: an edit reads the settings the plan was made with, a change that waits is not half applied", function()
+    local CHANGES = {
+        { "another profession", function(FM) FM.GetSettings().tableProf = "Tailor" end },
+        { "Exclude vendor flips", function(FM) FM.FilterSet("picks").noVendor = true end },
+        { "a rarity", function(FM) FM.SetTableRarity("picks", 1, false) end },
+        { "Profit", function(FM) FM.GetSettings().tableProfitPct = 900 end },
+    }
+    for _, change in ipairs(CHANGES) do
+        for _, n in ipairs({ 1, 5 }) do
+            local FM, env, w = Load()
+            local keys, rows = {}, Rows(FM)
+            for _, p in ipairs(FM.trade.picks) do
+                if p.amountEdit and not p.extra then keys[#keys + 1] = p.key end
+            end
+            H.eq(#keys > 1, true, "picks to edit")
+            change[2](FM)
+            FM.PlanPicks()
+            M.Settle(FM, env)
+            for _, key in ipairs(keys) do
+                H.same({ FM.SetPickAmount(key, n) }, { true }, change[1] .. ": your number of " .. key)
+                H.same({ FM.SetPickAmount(key, nil) }, { true }, change[1] .. ": Reset amount of " .. key)
+            end
+            H.same(Rows(FM), rows, change[1] .. ": the rows as planned")
+            H.same({ w.plans, FM.PlanWaits() }, { 0, "settings changed" }, change[1] .. ": it still waits")
+        end
+    end
+end)
+
+H.test("held plan: a flip that is gone and one you ignored in the same pass", function()
+    local FM, env = Load(function(FM) FM.GetSettings().tableInvestPct = 40 end)
+    local flip = Pick(FM, M.CLOTH)
+    H.eq(flip and flip.kind, "flip", "the cloth is a flip of the plan")
+    local errors = {}
+    env.geterrorhandler = function() return function(err) errors[#errors + 1] = err end end
+    FM.FlipLiveState = function() return "gone", nil, 0, 5 end
+    FM.sources = nil
+    FM.ComputeTrade(false, nil, "recipes")
+    H.eq(FM.TradeBusy(), true, "a pass runs")
+    FM.PickGone(M.CLOTH)
+    FM.SetExcluded(M.CLOTH, true)
+    FM.PlanPicks()
+    M.Settle(FM, env)
+    H.same({ Pick(FM, M.CLOTH), errors }, { nil, {} }, "it left once, no error")
 end)
 
 H.test("held plan: hide, completed, ignored: the row leaves, the others stay", function()

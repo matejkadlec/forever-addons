@@ -953,9 +953,32 @@ local settingsView = setmetatable({}, {
     end,
 })
 
+local pinnedView -- while FM.WithSettings runs: the settings with some of them as they were
+
 function FM.GetSettings()
     if not FM.db then return FM.DEFAULTS end
-    return settingsView
+    return pinnedView or settingsView
+end
+
+-- Calls fn with the settings named in keys (key = true) read as values has them, nil included, the others as they are
+-- saved: a pick of the held plan is made again with the settings its plan was made with (FRV-646). Nothing is written to
+-- a pinned one. Returns what fn returns; its error goes on after the settings are back
+function FM.WithSettings(values, keys, fn, ...)
+    local before = pinnedView
+    pinnedView = setmetatable({}, {
+        __index = function(_, key)
+            if keys[key] then return values[key] end
+            return settingsView[key]
+        end,
+        __newindex = function(_, key, value)
+            if not keys[key] then settingsView[key] = value end
+        end })
+    local function Back(ok, ...)
+        pinnedView = before
+        if not ok then error((...), 0) end
+        return ...
+    end
+    return Back(pcall(fn, ...))
 end
 
 ---------------------------------------------------------------- the marketplace and the sniper on or off (FRV-253)

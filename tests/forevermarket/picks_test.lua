@@ -3900,6 +3900,14 @@ H.test("profit amount: a pick the gold trims under it is none, its reason names 
         .. " per pick (the plan's gold, " .. Mo(FM, 3400) .. ", buys no more)", "the reason")
     pick = NinePercent(With(8000)) -- 24 crafts: 7s 18c
     H.eq(pick and pick.listUnits, 24, "24 units earn it")
+    -- the % checked too, one of them enough: the crafts earn 9%, so judged by the % alone there are none, and the reason
+    -- stays the gold's, with which the empty places' gold is tried (ShareRefused)
+    local both = With(3400)
+    both.tableProfitPctOn, both.tableProfitPct, both.tableProfitLogic = true, 10, "either"
+    pick, out, FM = NinePercent(both)
+    H.eq(pick, nil, "neither 10% nor 6s")
+    H.eq(out.pickWhy["150"]:find("it earns " .. Mo(FM, 299) .. " on its 10 units", 1, true), 1, "what it earns: " .. out.pickWhy["150"])
+    H.eq(out.pickWhy["150"]:find(", buys no more)", 1, true) ~= nil, true, "and that the gold stops it")
 end)
 
 -- With one of both enough a craft plan goes on past the % for the amount; when the amount is not reached it is the plan

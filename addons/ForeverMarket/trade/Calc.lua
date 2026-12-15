@@ -2430,7 +2430,7 @@ local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy
     "pickNeed", "pickDeposits", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
     "pickStock", "pickRecipes", "pickEdit", "pickOwned", "pickFrozenNeed", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
     "pickSpent", "pickPlaces", "pickShare", "pickDynamic", "pickCountWhy", "pickWide", "pickMinSlots", "pickLeft", "pickFormula",
-    "pickSettings", "pickWait" }
+    "pickSettings", "pickInputs", "pickWait" }
 FM.PICK_FIELDS = PICK_FIELDS
 
 -- The craft numbers "Past 3 days" averages stay the latest scan's alone (FRV-196): a row a material's reference
@@ -3166,6 +3166,7 @@ function FM.StartTrade(planOnly)
             local carry = hasPlan and (not asked or keep) and FM.PickCarry and FM.PickCarry(held.picks) or nil
             -- (the completed picks leave first, with the number you set on them, FRV-626)
             local settings = FM.PlanSettings and FM.PlanSettings() or nil -- what it is made with (FM.PlanWaits)
+            local inputs = FM.PlanInputs and FM.PlanInputs() or nil
             local frozen, completed
             frozen, completed, out.pickSpent = FM.KeptFrozenPicks()
             for _, key in ipairs(completed or {}) do pass.completed[#pass.completed + 1] = key end
@@ -3179,7 +3180,7 @@ function FM.StartTrade(planOnly)
                 local at = math_max(now, ((held and held.pickAt) or 0) + 1)
                 out.pickAt, out.pickT, out.pickListings, out.pickStock = at, out.t, out.listingsVersion, out.stockVersion
                 out.pickRecipes = out.recipesVersion
-                out.pickSettings, out.pickWait = settings, nil
+                out.pickSettings, out.pickInputs, out.pickWait = settings, inputs, nil
                 FM.DropFailedSetPicks(out)
                 done()
             end)
@@ -3445,7 +3446,7 @@ function FM.ReplanPicks(edited, view, extra, slots, place)
         else
             local entry = FM.SetPickEntry(edited)
             ctx.place = place
-            pick, why = FM.RemakePick(trade, ctx, edited, entry)
+            pick, why = FM.WithPlanInputs(trade, FM.RemakePick, trade, ctx, edited, entry)
             if not pick and entry then return false, why end
             if not pick then
                 -- one of the plan never leaves silently: the summary names it and why (FRV-282)

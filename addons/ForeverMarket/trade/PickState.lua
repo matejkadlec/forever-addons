@@ -213,8 +213,9 @@ local function Settle()
     end
     for _, key in ipairs(outside) do
         -- out of scope, or any with the plan held: that pick alone; a number you set on it ends with its listings
-        local extra = Shown(key).extra
-        if not FM.ReplanPicks(key, nil, extra) and FM.SetPickEntry(key) then
+        local shown = Shown(key) -- nil: it left the plan meanwhile (an item you ignored)
+        local extra = shown and shown.extra
+        if shown and not FM.ReplanPicks(key, nil, extra) and FM.SetPickEntry(key) then
             FM.SaveSetPick(key, nil)
             FM.ReplanPicks(key, nil, extra)
         end
@@ -873,8 +874,8 @@ local function Sum(value, sum)
     return (sum * 33 + 3) % 4294967291
 end
 
--- The settings a plan made now would read
-function FM.PlanSettings()
+-- The settings a plan made now would read, by name
+local function Inputs()
     local s, read = FM.GetSettings(), {}
     for _, list in ipairs({ FM.ROW_SETTINGS or EMPTY, FM.PLAN_SETTINGS }) do
         for _, key in ipairs(list) do read[key] = s[key] end
@@ -882,7 +883,34 @@ function FM.PlanSettings()
     read.tableFilters = FM.TableFilters("picks")
     read.tableRarities = type(s.tableRarities) == "table" and s.tableRarities.picks or nil
     if type(read.excluded) == "table" and next(read.excluded) == nil then read.excluded = nil end
-    return Sum(read, 0)
+    return read
+end
+
+-- The same as one number
+function FM.PlanSettings()
+    return Sum(Inputs(), 0)
+end
+
+-- A copy of them for the plan made with them (trade.pickInputs): one of its picks made again alone reads it
+-- (FM.WithPlanInputs), so a change that waits for the next plan is not half applied. Not the items you ignore: those
+-- count at once
+function FM.PlanInputs()
+    local read = Inputs()
+    read.excluded = nil
+    read.tableFilters, read.tableRarities = { picks = read.tableFilters }, { picks = read.tableRarities }
+    return FM.FrozenCopy(read)
+end
+
+local pinned -- their names
+function FM.WithPlanInputs(trade, fn, ...)
+    if type(trade.pickInputs) ~= "table" then return fn(...) end
+    if not pinned then
+        pinned = { tableFilters = true, tableRarities = true }
+        for _, list in ipairs({ FM.ROW_SETTINGS or EMPTY, FM.PLAN_SETTINGS }) do
+            for _, key in ipairs(list) do pinned[key] = key ~= "excluded" or nil end
+        end
+    end
+    return FM.WithSettings(trade.pickInputs, pinned, fn, ...)
 end
 
 -- What every character of the realm saved of what a plan reads: the last line of each log (purchases, crafts, sales,
