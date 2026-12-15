@@ -7,6 +7,7 @@
 --     shown meanwhile, the scan has one line in the history, every onDone runs once, the plan asked for is made, the
 --     completed picks that left for it are still told to the sniper
 --   * a newer snapshot during the first three steps: the line of the one before is stored first
+--   * the data deleted meanwhile (/fm wipe confirm): the pass ends without numbers, the next scan's computes again
 --   * three starts again at most, then one whole pass follows; several requests are one
 --   * item data that arrives while it runs does not make it start again
 --   * the session's first pass waits for the Questie read and is the only one; an error in the read does not stop it
@@ -62,6 +63,21 @@ local function Passes(FM, n)
         if i > (n or 0) then list[#list + 1] = record end
     end
     return list
+end
+
+-- The files with the Questie read
+local QUESTIE_FILES = {}
+for i, file in ipairs(M.FILES) do QUESTIE_FILES[i] = file end
+table.insert(QUESTIE_FILES, 10, "trade/QuestieVendors.lua")
+
+-- QuestieDB with n items, none of them a recipe; fails: its data breaks the read
+local function Questie(env, n, fails)
+    local ids = {}
+    for i = 1, n do ids[i] = i end
+    env.LibQuestieDB = { RequireContract = function() return true end, Npc = {},
+        Item = { GetAllIds = function() return ids end, class = function() return 9 end, subClass = function() return 1 end,
+            name = function() return "Pattern: Something" end, vendors = function() return {} end } }
+    if fails then env.LibQuestieDB.Item.class = nil end
 end
 
 -- Inputs of the plan; a set pick has a row of its own (step 12)
@@ -222,8 +238,9 @@ H.test("pass and a new snapshot: both scans keep their line of the history, the 
     end
     for step = 1, 14 do
         local FM, env = Load()
-        local old = FM.R().last.t
-        FM.ComputeTrade(true, nil, "feed")
+        local r, old = FM.R(), FM.R().last.t
+        r.scans[#r.scans + 1] = "r" .. FM.Enc(math.floor((old - FM.EPOCH) / 60)) .. ",fm,9,9,0,0,0,Tester,0,0" -- a deep scan
+        FM.ComputeTrade(true, nil, "scan")
         Until(FM, env, step)
         NewSnapshot(FM, env)
         FM.ComputeTrade(true, nil, "scan")
@@ -237,6 +254,34 @@ H.test("pass and a new snapshot: both scans keep their line of the history, the 
         end
         table.sort(lines)
         H.same(lines, { tostring(old), tostring(env.clock) }, "step " .. step .. ": one line each, none of them an estimate")
+    end
+end)
+
+H.test("pass and deleted data: it ends without numbers, the next scan's pass runs", function()
+    -- as /fm wipe confirm leaves the realm (core/SlashCommands.lua)
+    local function Wipe(FM)
+        local old = FM.R()
+        FM.db.realms[FM.realmKey] = { charInfo = old.charInfo }
+        FM.realm = nil
+        FM.R()
+        FM.dataVersion = FM.dataVersion + 1
+        return old.last
+    end
+    for _, case in ipairs({ "while it waits for Questie", "while it runs" }) do
+        local FM, env = Load(case ~= "while it runs" and QUESTIE_FILES or nil)
+        local done = 0
+        if case ~= "while it runs" then Questie(env, 900) end
+        FM.ComputeTrade(false, function() done = done + 1 end, "first")
+        if case == "while it runs" then Until(FM, env, 5) else env.Frame() end
+        local last = Wipe(FM)
+        if case == "while it runs" then FM.PlanPicks(nil, "input") end
+        env.AllFrames()
+        H.same({ FM.TradeBusy(), FM.trade.empty, done }, { false, true, 1 }, case .. ": it ended, the tables have no numbers")
+        H.eq(#Passes(FM), 0, case .. ": no record of it")
+        FM.R().last = last
+        FM.ComputeTrade(true, nil, "scan")
+        End(FM, env)
+        H.eq(FM.trade.t, last.t, case .. ": the next scan's numbers")
     end
 end)
 
@@ -289,22 +334,8 @@ end)
 
 ---------------------------------------------------------------- the session's first pass and Questie
 
-local FILES = {}
-for i, file in ipairs(M.FILES) do FILES[i] = file end
-table.insert(FILES, 10, "trade/QuestieVendors.lua")
-
--- QuestieDB with n items, none of them a recipe; fails: its data breaks the read
-local function Questie(env, n, fails)
-    local ids = {}
-    for i = 1, n do ids[i] = i end
-    env.LibQuestieDB = { RequireContract = function() return true end, Npc = {},
-        Item = { GetAllIds = function() return ids end, class = function() return 9 end, subClass = function() return 1 end,
-            name = function() return "Pattern: Something" end, vendors = function() return {} end } }
-    if fails then env.LibQuestieDB.Item.class = nil end
-end
-
 H.test("the first pass waits for Questie's data: one pass, its requests served, the loader shown meanwhile", function()
-    local FM, env = Load(FILES)
+    local FM, env = Load(QUESTIE_FILES)
     Questie(env, 900)
     local built, done = 0, 0
     local BuildSources = FM.BuildSources
@@ -331,7 +362,7 @@ H.test("the first pass waits for Questie's data: one pass, its requests served, 
 end)
 
 H.test("the first pass and Questie: an error in the read ends it, the pass runs without it", function()
-    local FM, env = Load(FILES)
+    local FM, env = Load(QUESTIE_FILES)
     Questie(env, 900)
     local errors = 0
     env.geterrorhandler = function() return function() errors = errors + 1 end end

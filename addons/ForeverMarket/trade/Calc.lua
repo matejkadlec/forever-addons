@@ -669,8 +669,8 @@ local function PruneHistory(h, nowMinutes)
     end
 end
 
--- The scans whose line the pass that runs has stored, by minutes: one that starts again (FRV-568) stores them anew from
--- its new rows, so every scan keeps its one line
+-- The scans whose line the pass that runs has stored, by minutes, with the line's flag: one that starts again (FRV-568)
+-- stores them anew from its new rows, so every scan keeps its one line
 local storedNow = {}
 
 local function AddHistory(minutes, flag, rows)
@@ -683,7 +683,7 @@ local function AddHistory(minutes, flag, rows)
         end
     end
     h[at] = Enc(minutes) .. "|" .. (flag or "") .. "|" .. EncodeRows(rows)
-    storedNow[minutes] = true
+    storedNow[minutes] = flag or ""
 end
 
 -- Averages of the stored craft numbers over the last 72h: key -> { cost, sell, maxMat, qty, sellMin, sellMax, n, est }
@@ -2031,7 +2031,9 @@ local function Backfill(sources, latestMinutes, nowMinutes, done)
     local have = {}
     for _, entry in ipairs(h) do
         local minutes = EntryMinutes(entry)
-        have[minutes] = not storedNow[minutes]
+        -- an estimate this pass stored itself is made again (FRV-568); a scan's own line stays, also when the pass stored
+        -- it and started again with a newer snapshot: the scan is one of the past then
+        have[minutes] = storedNow[minutes] ~= "~"
     end
     local stamps = {}
     for _, scan in ipairs(r.scans) do
@@ -2676,6 +2678,17 @@ function FM.PlanPicks(keep, why, everything)
     FM.ComputeTrade(false, nil, why or "input", not everything)
 end
 
+-- Whether there is a snapshot to compute from; without one the tables say so (NoNumbers)
+local function HasSnapshot()
+    local last = FM.R().last
+    return (last and last.t and type(last.fp) == "table") and true or false
+end
+
+local function NoNumbers()
+    FM.trade = { empty = true }
+    if FM.RefreshTable then FM.RefreshTable() end
+end
+
 -- record: store this scan's craft numbers in the 3 day history (after a deep scan). why: what asked for it
 -- (FM.TIMING_WHY). planOnly: a new plan is all that is asked for, the rows may stay (FRV-565). waited: it was asked for
 -- while another one ran, whose end it waited for (Join). onDone runs once, after the pass that serves the request
@@ -2687,10 +2700,8 @@ function FM.ComputeTrade(record, onDone, why, planOnly, waited)
         return
     end
     if running then return Join(onDone, why, planOnly) end
-    local r = FM.R()
-    if not (r.last and r.last.t and type(r.last.fp) == "table") then
-        FM.trade = { empty = true }
-        if FM.RefreshTable then FM.RefreshTable() end
+    if not HasSnapshot() then
+        NoNumbers()
         if onDone then onDone() end
         return
     end
@@ -2717,6 +2728,15 @@ end
 -- are made of changed while it ran (StartAgain)
 function FM.StartTrade(planOnly)
     local r = FM.R()
+    -- the data was deleted while it waited or ran (/fm wipe confirm): it ends without numbers, and leaves no record
+    if not HasSnapshot() then
+        running, reader = false, nil
+        PassEnd()
+        local dones = pass.dones
+        NoNumbers()
+        RunDones(dones)
+        return RunQueued()
+    end
     local held, now, timing = FM.trade, FM.Now(), pass.timing
     local kept = planOnly and not pass.everything and planRequested and FM.ComputePicks and FM.RowsStand(held, now) or false
     pass.run, pass.alone = {}, kept
