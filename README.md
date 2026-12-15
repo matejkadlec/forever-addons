@@ -429,7 +429,7 @@ This repository is developed with AI agents (Claude Code): the maintainer plans 
 - **My AddOns** (everything in `addons/`) and the rest of this repository (scripts, tests, tools, services, documentation): All Rights Reserved, Copyright (c) 2026 Matěj Kadlec, see [`LICENSE`](LICENSE)
   - You may download the released AddOns and use them in your own game client
   - Copying, changing, redistributing or republishing the code or the AddOns needs my written permission: ask in an issue or by email ([Feedback](#-feedback))
-  - ForeverCampFeatures and ForeverMarket carry the same notice in their own folders ([`addons/ForeverCampFeatures/LICENSE`](addons/ForeverCampFeatures/LICENSE), [`addons/ForeverMarket/LICENSE`](addons/ForeverMarket/LICENSE)), so it travels with their downloads
+  - ForeverCampFeatures, ForeverCraftQueue and ForeverMarket carry the same notice in their own folders ([`addons/ForeverCampFeatures/LICENSE`](addons/ForeverCampFeatures/LICENSE), [`addons/ForeverCraftQueue/LICENSE`](addons/ForeverCraftQueue/LICENSE), [`addons/ForeverMarket/LICENSE`](addons/ForeverMarket/LICENSE)), so it travels with their downloads
 - **Third-party libraries embedded in my AddOns** keep the licenses of their authors:
   - ForeverRangeIndicator: LibRangeCheck-3.0, MIT ([its `LICENSE`](addons/ForeverRangeIndicator/Libs/LibRangeCheck-3.0/LICENSE)), and LibStub, public domain (its header)
 - **Backported AddOns** keep the license of the original:
