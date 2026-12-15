@@ -170,9 +170,13 @@ local function Import(data)
         end
     end
 
+    local started = false
     local function Step()
-        local budget = PER_FRAME
-        while budget > 0 and index <= #snapshots do
+        -- the first call takes PER_FRAME records (a small import is done within it, in the loading screen), a later one
+        -- what the frame has time for (FRV-567, core/Timing.lua); without the client's clock PER_FRAME every time
+        local budget = (started and FM.FrameTimeLeft() ~= nil) and 1 or PER_FRAME
+        started = true
+        while index <= #snapshots and (budget > 0 or FM.FrameTimeLeft()) do
             local s = snapshots[index]
             local recs = s.recs
             local minutes = MinutesOf(s.t)

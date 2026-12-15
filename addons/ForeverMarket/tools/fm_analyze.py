@@ -2857,6 +2857,7 @@ LST_SLACK = 15             # the clocks of mail stamps and list reads against th
 LST_EXPIRY_SLACK = 25      # an expiry mail of a commodity post goes out this close to the post's end
 LST_PROVEN = 8 * 60        # "proven": what your listings sold within 8 hours of a post of yours
 LST_GAP = 15               # nothing of yours listed for this long inside that time: your units ran out
+LST_PACE_COVER = 120       # your own pace counts at least these listed minutes (FRV-638)
 # commodity posts before it were logged by older versions (no auction ID): the report leaves them out
 LST_COMMODITY_FROM = time.mktime((2026, 11, 19, 12, 0, 0, 0, 0, -1))
 
@@ -2920,19 +2921,26 @@ class ListingsBook:
         for lst in sales.values():
             lst.sort(key=_by_time)
         # the units of each auction in its character's newest list, and the units each auction was posted with
-        in_list, posted, looked = {}, {}, {}
+        # (running: the one unit auctions a list shows as still up, for the AH's word that one sold, FRV-638)
+        in_list, posted, looked, running = {}, {}, {}, {}
         for char, snap in (r.get('owned') or {}).items():
             if isinstance(snap, dict) and isinstance(snap.get('list'), str):
+                read = (snap['t'] - EPOCH) // 60 if isinstance(snap.get('t'), (int, float)) else 0
                 for entry in [x for x in snap['list'].split(',') if x]:
                     f = entry.split(':')
                     if len(f) >= 6:
-                        in_list[f[0]] = in_list.get(f[0], 0) + (b36(f[-4]) or 1)
+                        qty = b36(f[-4]) or 1
+                        in_list[f[0]] = in_list.get(f[0], 0) + qty
+                        if qty == 1 and f[-2] != 's':
+                            running[f[0]] = {'key': ':'.join(f[1:-4]), 'buyout': b36(f[-3]) or 0, 'read': read}
             if isinstance(snap, dict) and isinstance(snap.get('t'), (int, float)):
                 looked[char] = (snap['t'] - EPOCH) / 60
         for L in posts:
             if L['aid']:
                 posted[L['aid']] = L['n']
-        events, by_aid, expiries = {}, {}, {}
+                if L['kind'] == 'i' and L['aid'] not in in_list:
+                    running[L['aid']] = {'key': L['key'], 'buyout': L['unit'], 'read': L['t']}
+        events, by_aid, expiries, notices = {}, {}, {}, []
         for i, line in enumerate(as_list(r.get('events')), start=1):
             f = str(line).split(',')
             t = b36(f[0]) if f else None
@@ -2956,6 +2964,16 @@ class ListingsBook:
                 key = key_of_name(name)
                 if key:
                     expiries.setdefault(key, []).append({'t': t, 'qty': count or 1})
+            elif kind == 'nsold' and len(f) > 4 and f[4]:
+                notices.append({'i': i, 't': t, 'aid': f[4]})
+        # an auction the AH said sold that no line of a list read tells about yet: sold at that minute (FRV-638)
+        for notice in notices:
+            row = running.get(notice['aid'])
+            if row and row['key'] in by_key and notice['aid'] not in by_aid and notice['t'] >= row['read']:
+                e = {'i': notice['i'], 't': notice['t'], 'kind': 'osold', 'key': row['key'], 'qty': 1,
+                     'buyout': row['buyout'], 'aid': notice['aid'], 'prev': notice['t']}
+                events.setdefault(row['key'], []).append(e)
+                by_aid[notice['aid']] = [e]
         for lst in list(events.values()) + list(by_aid.values()):
             lst.sort(key=_by_time)
         self._items(posts, sales, events, now)
@@ -3118,14 +3136,18 @@ class ListingsBook:
         return sum(self.sold_before(L, b) - self.sold_before(L, a) for L in self.by_key.get(key, []))
 
     def proven(self, key, at=None):
-        """{proven, ranOut, at, sold72} at minute `at` (default: now): the most of your units of the key sold within
-        (p.t, min(p.t + 8h, at)] over your posts p of the 72h before it"""
+        """{proven, ranOut, at, sold72, pace} at minute `at` (default: now): the most of your units of the key sold
+        within (p.t, min(p.t + 8h, at)] over your posts p of the 72h before it; pace: the units sold in those 72h a day,
+        over the minutes the item was listed, at least LST_PACE_COVER (None without a sale, FRV-638)"""
         now = self.now if at is None else at
         if at is None and key in self._proven:
             return self._proven[key]
-        got = {'proven': 0, 'ranOut': False, 'at': None, 'sold72': 0}
+        got = {'proven': 0, 'ranOut': False, 'at': None, 'sold72': 0, 'pace': None}
         if key in self.by_key:
             got['sold72'] = self.sold_in(key, now - LST_WINDOW, now)
+            if got['sold72'] > 0:
+                listed = self.listed_minutes(key, now - LST_WINDOW, now)
+                got['pace'] = got['sold72'] / max(LST_PACE_COVER, listed) * 1440
             for L in self.by_key[key]:
                 if now - LST_WINDOW <= L['t'] < now:
                     a, b = L['t'], min(L['t'] + LST_PROVEN, now)

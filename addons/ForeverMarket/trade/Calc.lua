@@ -40,7 +40,7 @@ local CLEAN_GAP = 480    -- only scan intervals up to 8h tell sales apart from e
 local MIN_COVER = 120    -- a sales rate needs at least 2h of such intervals
 local VENDOR_MIN_PROFIT = 10
 local SELL_CAP = 1.25    -- a craft's list price above 125% of its usual price falls back to the usual price
-local FLIP_SLICE = 60    -- items per frame of the flip pass: each parses its records (FM.FlipSignals)
+local FLIP_SLICE = 60    -- items per frame of the flip pass without the client's clock (FRV-567): each parses its records (FM.FlipSignals)
 
 FM.TRADE = { AH_CUT = AH_CUT, MARGIN = MARGIN, BATCH = BATCH }
 
@@ -669,17 +669,21 @@ local function PruneHistory(h, nowMinutes)
     end
 end
 
-local function HasEntry(h, minutes)
-    for _, entry in ipairs(h) do
-        if EntryMinutes(entry) == minutes then return true end
-    end
-    return false
-end
+-- The scans whose line the pass that runs has stored, by minutes: one that starts again (FRV-568) stores them anew from
+-- its new rows, so every scan keeps its one line
+local storedNow = {}
 
 local function AddHistory(minutes, flag, rows)
     local h = Track().h
-    if HasEntry(h, minutes) then return end
-    h[#h + 1] = Enc(minutes) .. "|" .. (flag or "") .. "|" .. EncodeRows(rows)
+    local at = #h + 1
+    for i, entry in ipairs(h) do
+        if EntryMinutes(entry) == minutes then
+            if not storedNow[minutes] then return end
+            at = i
+        end
+    end
+    h[at] = Enc(minutes) .. "|" .. (flag or "") .. "|" .. EncodeRows(rows)
+    storedNow[minutes] = true
 end
 
 -- Averages of the stored craft numbers over the last 72h: key -> { cost, sell, maxMat, qty, sellMin, sellMax, n, est }
@@ -1927,8 +1931,17 @@ end
 -- at the end of the pass before, again = it follows that one in the same frame. Within one pass the share never goes
 -- back (FRV-479): a step's share is held at the highest it reached. plan = the moment of the plan it makes
 -- (FM.PlanMoment); alone = it makes only a plan (FM.TradeBusyDelay, FRV-565); timing = its run of core/Timing.lua
--- (FRV-564)
-local pass = { since = 0, step = 0, steps = 1, part = 0, ended = nil, again = false, plan = nil, alone = false, timing = nil }
+-- (FRV-564).
+-- What a request that comes while it runs goes by (FRV-568, Join): start = begins its work at the first step (nil: a
+-- plan made again after an edit, which no request changes); run = the token of the work that counts: the slices of one
+-- given up find another and end; first = the number of the Chain's first step; rowsOf = what its rows are made of (nil
+-- until it reads anything); planning = its plan step has started, for a request (asked, keep: planRequested and planKeep
+-- then); stale = a request came after its set picks' rows; everything = no row of the pass before stays; restarts = how
+-- often it started again; due = it starts again once this scan's line is stored; completed = the completed picks that
+-- left for its plan; dones = what runs after it
+local pass = { since = 0, step = 0, steps = 1, first = 1, part = 0, ended = nil, again = false, plan = nil, alone = false,
+    timing = nil, start = nil, run = nil, rowsOf = nil, planning = false, asked = false, keep = false, stale = false,
+    everything = false, restarts = 0, due = false, completed = {}, dones = {} }
 
 -- A pass starts. One that follows the pass before in the same frame (queued, or a plan made again right after) keeps
 -- that one's start, so the loader stays up without a gap; its share starts from 0 again, and the loader says so
@@ -1937,7 +1950,10 @@ local function PassStart()
     local now = GetTime and GetTime() or 0
     pass.again = pass.ended == now
     if not pass.again then pass.since = now end
-    pass.step, pass.steps, pass.part, pass.ended, pass.plan, pass.alone, pass.timing = 0, 1, 0, nil, nil, false, nil
+    pass.step, pass.steps, pass.first, pass.part, pass.ended, pass.plan, pass.alone, pass.timing = 0, 1, 1, 0, nil, nil, false, nil
+    pass.start, pass.run, pass.rowsOf, pass.planning, pass.stale, pass.everything = nil, nil, nil, false, false, false
+    pass.restarts, pass.due, pass.completed, pass.dones = 0, false, {}, {}
+    storedNow = {}
 end
 
 -- The pass ended: the table draws its new numbers
@@ -1954,34 +1970,56 @@ end
 -- FM.RunSliced inside the pass: how far it is goes into the step's share (the Chain starts each step at 0); a second
 -- one in the same step (the vendor step's flip sizes) holds the share the first reached until it passes it (FRV-479)
 local function Sliced(list, perFrame, fn, onDone)
-    local total = #list
+    local total, mine = #list, pass.run
     FM.RunSliced(list, perFrame, function(entry, i)
         pass.part = math_max(pass.part, i / total)
         return fn(entry, i)
-    end, onDone, pass.timing)
+    end, onDone, pass.timing, function() return pass.run == mine end)
 end
 
--- Run steps one after another, each step(done) on its own frame. first: the number of the first one among the pass's
--- steps (FM.TIMING_STEPS; a plan on the rows kept starts later)
+local RECORD_STEP = 3 -- the step that stores this scan's line of the craft numbers' history
+local StartAgain      -- below, with the requests that come while a pass runs
+
+-- Run steps one after another, each step(done): the next one in the same frame while it has time left (FRV-567), else in
+-- the next. first: the number of the first one among the pass's steps (FM.TIMING_STEPS; a plan on the rows kept starts
+-- later). onDone runs once, outside the steps: an error of its own is not a step's. A work given up meanwhile (FRV-568)
+-- ends before its next step, without onDone
 local function Chain(steps, onDone, first)
     local i = 0
-    pass.steps = #steps
-    local timing, nextFrame = pass.timing, nil
-    local function run()
-        i = i + 1
-        pass.step, pass.part = i, 0
-        if i > #steps then
-            if onDone then onDone() end
-            return
-        end
-        FM.TimingStep(timing, (first or 1) + i - 1)
-        local ok, err = pcall(steps[i], function() C_Timer.After(0, nextFrame) end)
-        if not ok then
-            if geterrorhandler then geterrorhandler()(err) end
-            if onDone then onDone(err) end
+    pass.steps, pass.first = #steps, first or 1
+    local timing, mine = pass.timing, pass.run
+    local inside, ready = false, false -- a step's call runs now; it said done before it returned
+    local run
+    local function done()
+        if inside then
+            ready = true
+        else
+            FM.NextSlice(run, timing)
         end
     end
-    nextFrame = FM.TimingFrame(timing, run)
+    run = function()
+        repeat
+            if pass.run ~= mine then return end
+            i = i + 1
+            if pass.due and pass.first + i - 1 > RECORD_STEP then return StartAgain() end
+            pass.step, pass.part = i, 0
+            if i > #steps then
+                if onDone then onDone() end
+                return
+            end
+            FM.TimingStep(timing, pass.first + i - 1)
+            inside, ready = true, false
+            local ok, err = pcall(steps[i], done)
+            inside = false
+            if not ok then
+                if geterrorhandler then geterrorhandler()(err) end
+                if pass.run ~= mine then return end
+                if onDone then onDone(err) end
+                return
+            end
+        until not (ready and FM.FrameTimeLeft())
+        if ready then C_Timer.After(0, FM.TimingFrame(timing, run)) end
+    end
     run()
 end
 
@@ -1991,7 +2029,10 @@ local function Backfill(sources, latestMinutes, nowMinutes, done)
     local r = FM.R()
     local h = Track().h
     local have = {}
-    for _, entry in ipairs(h) do have[EntryMinutes(entry)] = true end
+    for _, entry in ipairs(h) do
+        local minutes = EntryMinutes(entry)
+        have[minutes] = not storedNow[minutes]
+    end
     local stamps = {}
     for _, scan in ipairs(r.scans) do
         -- deep scans "r<stamp>,source,...", not the Battle.net feed's: its items only have a record when
@@ -2519,10 +2560,23 @@ function FM.RowsSignature()
         stock = FM.stockVersion or 0, recipes = FM.recipesVersion or 0,
         visits = FM.visitsVersion or 0,     -- vendors and trainers you opened (their prices, what they teach)
         reputation = FM.reputationVersion or 0,
+        spec = FM.specVersion or 0,         -- the character's specializations (what it can learn)
         items = FM.itemsVersion or 0 }      -- what the client did not know of an item when the rows asked
     local settings = FM.GetSettings()
     for _, key in ipairs(FM.ROW_SETTINGS) do sig[key] = settings[key] end
     return sig
+end
+
+-- Whether what rows are made of is now as it was (an FM.RowsSignature); but: a name that does not count
+local function Unchanged(was, but)
+    local is = FM.RowsSignature()
+    for name, value in pairs(is) do
+        if was[name] ~= value and name ~= but then return false end
+    end
+    for name in pairs(was) do
+        if is[name] == nil and name ~= but then return false end
+    end
+    return true
 end
 
 -- Whether the rows of a pass's result (trade) are what a pass at now would make again
@@ -2530,23 +2584,40 @@ function FM.RowsStand(trade, now)
     if type(trade) ~= "table" or trade.empty or trade.err or type(trade.rowsOf) ~= "table" then return false end
     local age = now - (trade.rowsAt or 0)
     if age < 0 or age > ROWS_AGE then return false end
-    local was, is = trade.rowsOf, FM.RowsSignature()
-    for name, value in pairs(is) do
-        if was[name] ~= value then return false end
-    end
-    for name in pairs(was) do
-        if is[name] == nil then return false end
-    end
-    return true
+    return Unchanged(trade.rowsOf)
 end
 
--- A request that came while a pass runs waits for its end; several become one, which computes everything when one of
--- them needs it
-local function Queue(why, everything)
-    queued = queued or { why = "", everything = false }
+---------------------------------------------------------------- a request while a pass runs (FRV-568)
+-- It is handled by what it needs, so no second whole pass follows one whose rows are right:
+--   * what the rows are made of (FM.RowsSignature) is as it was: the rows the pass makes are those the request needs. A
+--     plan asked for before the plan step is made by that step, with the new input; one asked for later runs alone after
+--     the pass, on its rows (Queue)
+--   * something of it changed (the sources dropped, a new snapshot, ...): the rows would be thrown away, so the pass
+--     gives up its work at the next slice and starts again at the first step (StartAgain). The table keeps the numbers
+--     before meanwhile, a plan asked for and what runs after the pass are kept, and the scan's line of the history is
+--     stored once: anew with the same snapshot, before the pass gives up with a newer one
+--   * at most RESTARTS times: the pass then runs to its end, and everything is computed after it (a change every few
+--     seconds never keeps the table from its numbers)
+--   * the pass has read nothing yet (it waits for Questie's data, or starts again in the next frame): it reads it all
+-- Several requests become one: the pass's own plan, its new start or the one that follows
+
+local RESTARTS = 3
+
+-- A request waits for the pass's end; several become one, which computes everything when one of them needs it
+local function Queue(onDone, why, everything)
+    queued = queued or { why = "", everything = false, dones = {} }
     queued.everything = queued.everything or everything
+    if onDone then queued.dones[#queued.dones + 1] = onDone end
     if why and not ("+" .. queued.why .. "+"):find("+" .. why .. "+", 1, true) then
         queued.why = queued.why == "" and why or queued.why .. "+" .. why
+    end
+end
+
+-- What runs after a pass, each of it
+local function RunDones(dones)
+    for _, fn in ipairs(dones) do
+        local ok, err = pcall(fn)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
     end
 end
 
@@ -2555,7 +2626,43 @@ local function RunQueued()
     local q = queued
     if not q then return end
     queued = nil
-    FM.ComputeTrade(false, nil, q.why, not q.everything, true)
+    FM.ComputeTrade(false, q.dones[1] and function() RunDones(q.dones) end or nil, q.why, not q.everything, true)
+end
+
+-- The pass that runs gives up its work and starts again in the next frame
+StartAgain = function()
+    pass.run, pass.rowsOf, pass.due = nil, nil, false
+    pass.step, pass.part, pass.again, pass.stale = 0, 0, true, false
+    if pass.planning then -- the plan it was making is asked for still
+        planRequested, planKeep = planRequested or pass.asked, planKeep or pass.keep
+        pass.planning = false
+    end
+    reader = nil
+    C_Timer.After(0, FM.TimingFrame(pass.timing, pass.start))
+end
+
+local function Join(onDone, why, planOnly)
+    if not pass.start then return Queue(onDone, why, not planOnly) end -- a plan made again after an edit
+    local reads = not pass.rowsOf or pass.due -- it reads everything still
+    -- (items: what the client did not know of one when the pass asked arrives while it runs, in most first passes of a
+    -- session. Its rows have what they have with or without this request; the next pass reads it)
+    local changed = not reads and not Unchanged(pass.rowsOf, "items")
+    if changed and pass.restarts >= RESTARTS then return Queue(onDone, why, true) end
+    if not reads and not changed and pass.planning and planRequested then return Queue(onDone, why, false) end
+    if onDone then pass.dones[#pass.dones + 1] = onDone end
+    FM.TimingNote(pass.timing, changed and "again" or "took", why)
+    if reads then
+        pass.everything = pass.everything or not planOnly
+    elseif changed then
+        pass.everything, pass.restarts = true, pass.restarts + 1
+        if pass.rowsOf.last ~= FM.R().last and pass.first + pass.step - 1 <= RECORD_STEP then
+            pass.due = true
+        else
+            StartAgain()
+        end
+    elseif pass.first + pass.step - 1 >= PLAN_STEP then
+        pass.stale = true
+    end
 end
 
 -- A new Picks plan, asked for by you: the refresh button, a change of a Picks input, the first view of Picks in a
@@ -2571,7 +2678,7 @@ end
 
 -- record: store this scan's craft numbers in the 3 day history (after a deep scan). why: what asked for it
 -- (FM.TIMING_WHY). planOnly: a new plan is all that is asked for, the rows may stay (FRV-565). waited: it was asked for
--- while another one ran
+-- while another one ran, whose end it waited for (Join). onDone runs once, after the pass that serves the request
 function FM.ComputeTrade(record, onDone, why, planOnly, waited)
     -- the marketplace off (FRV-253): nothing of it runs, no plan in the background; the deep scans' records stay, so
     -- the table computes everything once it opens again (FM.EnsureTrade, "Past 3 days" from the stored records)
@@ -2579,10 +2686,7 @@ function FM.ComputeTrade(record, onDone, why, planOnly, waited)
         if onDone then onDone() end
         return
     end
-    if running then
-        Queue(why, not planOnly)
-        return
-    end
+    if running then return Join(onDone, why, planOnly) end
     local r = FM.R()
     if not (r.last and r.last.t and type(r.last.fp) == "table") then
         FM.trade = { empty = true }
@@ -2592,27 +2696,36 @@ function FM.ComputeTrade(record, onDone, why, planOnly, waited)
     end
     running = true
     PassStart() -- the loader over the tables follows it (FRV-406)
-    local kept = planOnly and planRequested and FM.ComputePicks and FM.RowsStand(FM.trade, FM.Now()) or false
-    pass.alone = kept
+    pass.dones[1] = onDone
     local timing = FM.TimingStart("pass", why, (FM.TableShown and FM.TableShown() and "w" or "") .. (pass.again and "b" or "")
-        .. (waited and "q" or "") .. (kept and "k" or ""))
+        .. (waited and "q" or ""))
     pass.timing = timing
-    FM.TimingStep(timing, #FM.TIMING_STEPS) -- the table drawn with the numbers before
+    FM.TimingStep(timing, #FM.TIMING_STEPS)
     FM.TimingIn(timing)
-    -- Picks plans anew when asked, with Auto-refresh on when the AH data is newer than the plan's (FRV-455: a deep scan
-    -- or a newer feed snapshot; a pass for anything else keeps the plan, as a held one), or when there is no plan yet (or
-    -- one without any pick, FRV-418) and the table shows Picks; otherwise this pass keeps the plan shown now (held)
-    local held = FM.trade
+    pass.start = function() FM.StartTrade(planOnly) end
+    -- the session's first pass waits for Questie's data, which its sources are made of (FRV-568): read while the pass ran,
+    -- it made the pass start again, or until 1.169 run a second time
+    if FM.QuestieWhenRead and FM.QuestieWhenRead(FM.TimingFrame(timing, pass.start)) then
+        if FM.RefreshTable then FM.RefreshTable() end -- the loader
+    else
+        pass.start()
+    end
+    FM.TimingOut(timing)
+end
+
+-- The work of the pass that runs, from its first step: FM.ComputeTrade starts it, and starts it again when what its rows
+-- are made of changed while it ran (StartAgain)
+function FM.StartTrade(planOnly)
+    local r = FM.R()
+    local held, now, timing = FM.trade, FM.Now(), pass.timing
+    local kept = planOnly and not pass.everything and planRequested and FM.ComputePicks and FM.RowsStand(held, now) or false
+    pass.run, pass.alone = {}, kept
+    local mine = pass.run
+    FM.TimingStep(timing, #FM.TIMING_STEPS) -- the table drawn with the numbers before
     local hasPlan = held and held.picks and true or false
-    local newData = not (hasPlan and held.pickT) or held.pickT ~= r.last.t
-    local plan = planRequested or (not FM.PicksLocked() and newData)
-        or ((not hasPlan or FM.PicksPlanEmpty(held)) and FM.PicksShown ~= nil and FM.PicksShown())
-    -- an automatic plan (the lock off) carries the craft picks' targets and progress over (FRV-104); one you asked for
-    -- starts them anew
-    local carry = plan and hasPlan and (not planRequested or planKeep) and FM.PickCarry and FM.PickCarry(held.picks) or nil
-    planRequested, planKeep = false, false
-    local now = FM.Now()
-    pass.plan = plan and now or nil
+    local plan -- whether it makes a new plan, decided by the plan step
+    -- the moment of a plan it makes, also of one asked for while it runs: what it counts is read from now on
+    pass.plan = now
     local nowMinutes = Minutes(now)
     local latestMinutes = Minutes(r.last.t)
     local view = FpView(r.last)
@@ -2636,13 +2749,70 @@ function FM.ComputeTrade(record, onDone, why, planOnly, waited)
     else
         out.rowsAt, out.rowsOf = now, FM.RowsSignature() -- (its sources once they are built)
     end
-    local completed -- the items of the completed picks this plan leaves out (FRV-626)
+    pass.rowsOf = out.rowsOf
     reader = { now = now, nowMinutes = nowMinutes, view = view, items = {},
         hours = tonumber(FM.GetSettings().tableMatRefHours) or 0 }
     local function Sold(key, window)
         local e = Reading(key)
         if window == WINDOW_12H then return e.sold12, e.soldWide end
         return e.demand.sold
+    end
+
+    -- The rows of your set picks the vendor resells and the Flip tab left out (FRV-188, review round 2 of PR 90): a vendor
+    -- resell under the tab's 10c profit or without buyers or a usual price, a flip the market's gates leave out
+    -- (FM.FlipRule with lim.any, FRV-135: a usual price under 20c, few buyers, stock, the batch, a Dip's fresh /
+    -- flood / swing), keeps your number (its status says how it does); trade/Picks.lua's SetCandidate reads them
+    -- (setFrom), no tab shows them.
+    -- A flip with no flip left on the AH at all gets none: it ends (nothing could be bought)
+    local function SetRows()
+        local have, rows = {}, {}
+        for _, row in ipairs(out.vendor) do have["vendor:" .. row.key] = true end
+        for _, row in ipairs(out.flips) do have["flip:" .. row.key] = true end
+        for _, e in ipairs(FM.SetPickList and FM.SetPickList() or {}) do
+            local p = (e.from == "vendor" or e.from == "flip") and not have[e.from .. ":" .. e.key] and view.Get(e.key) or nil
+            local row
+            if p and p.ladder[1] and e.from == "vendor" then
+                local v = sources.vendors[e.key]
+                local offer = v and v.best
+                if offer then
+                    local floor = FM.MinListPrice(e.key, p)
+                    row = { key = e.key, offer = offer, offers = v.offers, floor = floor, vendorUnit = offer.unit, qty = p.qty,
+                        own = p.own, sell = math_max(floor, p.ladder[1][1] - 1), sellSrc = "ah", atFloor = p.ladder[1][1] - 1 < floor,
+                        minSell = offer.unit / (1 - AH_CUT) }
+                    row.usual = UsualNow(e.key, now)
+                    if row.usual and row.usual < row.sell then
+                        -- the AH's price it is capped from, for the Sell line (FRV-343)
+                        row.ahSell, row.sell, row.sellSrc = row.sell, math_max(floor, math_floor(row.usual)), "usual"
+                    end
+                    row.profit = row.sell * (1 - AH_CUT) - offer.unit
+                    row.p1g = row.profit / offer.unit * 10000
+                end
+            elseif p and p.ladder[1] then
+                row = FlipRow(e.key, p, now, view.t, true)
+            end
+            if row then
+                row.setFrom = e.from
+                row.sold12, row.soldWide = Sold(e.key, WINDOW_12H)
+                row.sold3d = Sold(e.key, HISTORY_MIN)
+                rows[#rows + 1] = row
+            end
+        end
+        out.setRows = rows
+    end
+
+    -- Min item sell includes one lost deposit for a stack: 8h when 100+ units circulate in 24h, else 24h
+    -- (it may well not sell in 8h); measured or estimated by trade/Cost.lua
+    local function Deposits()
+        local seen = {}
+        for _, list in ipairs({ out.crafts, out.vendor, out.flips, out.learn or {}, out.setRows }) do
+            FM.EachCrafterRow(list, function(row)
+                if not seen[row] then
+                    seen[row] = true
+                    local ok = pcall(AddDeposit, row)
+                    if not ok then row.depUnit = nil end
+                end
+            end)
+        end
     end
 
     local steps = {
@@ -2895,64 +3065,25 @@ function FM.ComputeTrade(record, onDone, why, planOnly, waited)
             end)
         end,
         function(done)
-            -- the rows of your set picks the vendor resells and the Flip tab left out (FRV-188, review round 2 of PR 90): a vendor
-            -- resell under the tab's 10c profit or without buyers or a usual price, a flip the market's gates leave out
-            -- (FM.FlipRule with lim.any, FRV-135: a usual price under 20c, few buyers, stock, the batch, a Dip's fresh /
-            -- flood / swing), keeps your number (its status says how it does); trade/Picks.lua's SetCandidate reads them
-            -- (setFrom), no tab shows them.
-            -- A flip with no flip left on the AH at all gets none: it ends (nothing could be bought)
-            local have, rows = {}, {}
-            for _, row in ipairs(out.vendor) do have["vendor:" .. row.key] = true end
-            for _, row in ipairs(out.flips) do have["flip:" .. row.key] = true end
-            for _, e in ipairs(FM.SetPickList and FM.SetPickList() or {}) do
-                local p = (e.from == "vendor" or e.from == "flip") and not have[e.from .. ":" .. e.key] and view.Get(e.key) or nil
-                local row
-                if p and p.ladder[1] and e.from == "vendor" then
-                    local v = sources.vendors[e.key]
-                    local offer = v and v.best
-                    if offer then
-                        local floor = FM.MinListPrice(e.key, p)
-                        row = { key = e.key, offer = offer, offers = v.offers, floor = floor, vendorUnit = offer.unit, qty = p.qty,
-                            own = p.own, sell = math_max(floor, p.ladder[1][1] - 1), sellSrc = "ah", atFloor = p.ladder[1][1] - 1 < floor,
-                            minSell = offer.unit / (1 - AH_CUT) }
-                        row.usual = UsualNow(e.key, now)
-                        if row.usual and row.usual < row.sell then
-                            -- the AH's price it is capped from, for the Sell line (FRV-343)
-                            row.ahSell, row.sell, row.sellSrc = row.sell, math_max(floor, math_floor(row.usual)), "usual"
-                        end
-                        row.profit = row.sell * (1 - AH_CUT) - offer.unit
-                        row.p1g = row.profit / offer.unit * 10000
-                    end
-                elseif p and p.ladder[1] then
-                    row = FlipRow(e.key, p, now, view.t, true)
-                end
-                if row then
-                    row.setFrom = e.from
-                    row.sold12, row.soldWide = Sold(e.key, WINDOW_12H)
-                    row.sold3d = Sold(e.key, HISTORY_MIN)
-                    rows[#rows + 1] = row
-                end
-            end
-            out.setRows = rows
+            SetRows()
             done()
         end,
         function(done)
-            -- Min item sell includes one lost deposit for a stack: 8h when 100+ units circulate in 24h, else 24h
-            -- (it may well not sell in 8h); measured or estimated by trade/Cost.lua
-            local seen = {}
-            for _, list in ipairs({ out.crafts, out.vendor, out.flips, out.learn or {}, out.setRows }) do
-                FM.EachCrafterRow(list, function(row)
-                    if not seen[row] then
-                        seen[row] = true
-                        local ok = pcall(AddDeposit, row)
-                        if not ok then row.depUnit = nil end
-                    end
-                end)
-            end
+            Deposits()
             done()
         end,
         function(done)
+            -- Picks plans anew when asked, also while this pass ran (FRV-568), with Auto-refresh on when the AH data is newer
+            -- than the plan's (FRV-455: a deep scan or a newer feed snapshot; a pass for anything else keeps the plan, as a
+            -- held one), or when there is no plan yet (or one without any pick, FRV-418) and the table shows Picks; otherwise
+            -- this pass keeps the plan shown now (held)
+            local asked, keep = planRequested, planKeep
+            planRequested, planKeep = false, false
+            pass.planning, pass.asked, pass.keep = true, asked, keep
             if not FM.ComputePicks then return done() end
+            local newData = not (hasPlan and held.pickT) or held.pickT ~= out.t
+            plan = asked or (not FM.PicksLocked() and newData)
+                or ((not hasPlan or FM.PicksPlanEmpty(held)) and FM.PicksShown ~= nil and FM.PicksShown())
             if not plan then
                 -- the locked plan stays as it was made (none yet: Picks plans when it is shown)
                 if hasPlan then
@@ -2960,11 +3091,20 @@ function FM.ComputeTrade(record, onDone, why, planOnly, waited)
                 end
                 return done()
             end
+            if pass.stale then -- asked for since its set picks' rows were made
+                SetRows()
+                Deposits()
+            end
+            -- an automatic plan (the lock off) carries the craft picks' targets and progress over (FRV-104); one you asked
+            -- for starts them anew
+            local carry = hasPlan and (not asked or keep) and FM.PickCarry and FM.PickCarry(held.picks) or nil
             -- (the completed picks leave first, with the number you set on them, FRV-626)
-            local frozen
+            local frozen, completed
             frozen, completed, out.pickSpent = FM.KeptFrozenPicks()
+            for _, key in ipairs(completed or {}) do pass.completed[#pass.completed + 1] = key end
             FM.ComputePicks(out, { view = view, sources = sources, now = now, nowMinutes = nowMinutes, carry = carry,
-                set = FM.KeptSetPicks(), frozen = frozen, onStep = PassPart, timing = timing }, function()
+                set = FM.KeptSetPicks(), frozen = frozen, onStep = PassPart, timing = timing,
+                alive = function() return pass.run == mine end }, function()
                 -- when, and with which snapshot, listings and stock, this plan was made (the summary line, Refresh's
                 -- tooltip); the snapshot of the pass's start, not one a deep scan saved while it ran
                 -- pickAt also tells plans apart (the sniper's trace, FRV-143, review round 6): always later than the plan
@@ -2985,6 +3125,8 @@ function FM.ComputeTrade(record, onDone, why, planOnly, waited)
         FM.TimingStep(timing, #FM.TIMING_STEPS)
         running, reader = false, nil
         PassEnd()
+        local dones, completed = pass.dones, pass.completed -- (a pass the table starts below has its own)
+        if err then planRequested, planKeep = false, false end -- no plan came of it, as for one that failed itself
         out.busy = false
         out.err = err
         out.at = FM.Now()
@@ -2994,7 +3136,7 @@ function FM.ComputeTrade(record, onDone, why, planOnly, waited)
         if plan and not err and out.pickAt and FM.SnipeFollowPlan then
             -- (a completed pick that left buys nothing more, unless the plan chose its item again)
             local list = {}
-            for _, key in ipairs(completed or {}) do
+            for _, key in ipairs(completed) do
                 if not (out.pickRank and out.pickRank[key]) then list[#list + 1] = { key = key, buys = {} } end
             end
             for _, p in ipairs(list[1] and out.picks or {}) do list[#list + 1] = p end
@@ -3002,12 +3144,11 @@ function FM.ComputeTrade(record, onDone, why, planOnly, waited)
             if not ok and geterrorhandler then geterrorhandler()(e) end
         end
         if FM.RefreshTable then FM.RefreshTable() end
-        if onDone then onDone() end
-        FM.TimingDone(timing, err and "e" or nil)
+        RunDones(dones)
+        FM.TimingDone(timing, (kept and "k" or "") .. (err and "e" or ""))
         RunQueued()
         if FM.PicksSettle then FM.PicksSettle(true) end -- what came for the plan while it ran (FRV-625, FRV-626)
     end, kept and PLAN_STEP or 1)
-    FM.TimingOut(timing)
 end
 
 -- After every saved deep scan and feed import: the price watches first (FRV-145, trade/Watch.lua: one chat line for
@@ -3040,8 +3181,9 @@ end
 
 FM.TradeBusy = function() return running end
 
--- The moment of the plan the pass that runs makes: its start (trade.pickNow once it is shown), its picks count the
--- purchases from there (FM.ShareNow, FRV-626); nil without one, and for a plan made again after an edit (it keeps its own)
+-- The moment of the plan the pass that runs makes: the start of its work (trade.pickNow once it is shown), its picks
+-- count the purchases from there (FM.ShareNow, FRV-626). Also while none is asked for yet: a request before its plan step
+-- gets one as of then (FRV-568). nil while none runs, and for a plan made again after an edit (it keeps its own)
 function FM.PlanMoment()
     return running and pass.plan or nil
 end
@@ -3049,7 +3191,7 @@ end
 -- How far the pass that runs (or the plan made again after an edit) is, from 0 to 1, for the loader over the tables
 -- (FRV-406, ui/table/Busy.lua): its steps done and the share of the step it is in, never lower than before within one
 -- pass (FRV-479); nil while none runs. Second: whether this pass follows the one before in the same frame (queued, or a
--- plan made again right after one): it started from 0 again ("Computing again...")
+-- plan made again right after one) or gave up its work and started again (FRV-568): from 0 again ("Computing again...")
 function FM.TradeProgress()
     if not running then return nil end
     local share = (math_max(0, pass.step - 1) + pass.part) / math_max(1, pass.steps)
@@ -3211,7 +3353,14 @@ function FM.ReplanPicks(edited, view, extra, slots)
     end
     if FM.RefreshTable then FM.RefreshTable() end
     FM.TimingStep(timing, #FM.TIMING_STEPS - 1)
-    local ok, err = pcall(FM.ComputePicks, trade, ctx, Done)
+    -- a plan that fits into the frame's time is done within the call (FRV-567): what follows it runs after the pcall,
+    -- whose error would be the plan's
+    local inside, ready = true, false
+    local ok, err = pcall(FM.ComputePicks, trade, ctx, function()
+        if inside then ready = true else Done() end
+    end)
+    inside = false
+    if ok and ready then Done() end
     FM.TimingOut(timing)
     if not ok then
         FM.TimingDone(timing, "e")

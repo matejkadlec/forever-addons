@@ -57,6 +57,8 @@ for _, case in ipairs(Cases()) do
             elseif kind == "expiry" then
                 r.events[#r.events + 1] = table.concat({ Ago(w[3]), "Tester", "mexpired",
                     "item:" .. w[2] .. (w[4] and (" (" .. w[4] .. ")") or "") }, ",")
+            elseif kind == "notice" then
+                r.events[#r.events + 1] = table.concat({ Ago(w[2]), "Tester", "nsold", "the item", w[3], B(0) }, ",")
             elseif kind == "list" then
                 local rows = {}
                 for i = 3, #w do rows[#rows + 1] = w[i] end
@@ -77,6 +79,7 @@ for _, case in ipairs(Cases()) do
                 local p = book.Proven(w[2])
                 H.same({ math.floor(p.proven + 0.5), p.ranOut and 1 or 0, math.floor(p.sold72 + 0.5) },
                     { tonumber(w[3]), tonumber(w[4]), tonumber(w[6]) }, "proven, ranOut, sold72 of " .. w[2])
+                if w[8] then H.eq(math.floor((p.pace or 0) + 0.5), tonumber(w[8]), "the pace of " .. w[2]) end
             else
                 error("unknown line: " .. table.concat(w, " "))
             end

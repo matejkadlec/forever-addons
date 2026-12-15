@@ -719,6 +719,7 @@ FM.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(notification, text, 
     local stamp = FM.Stamp(now)
     local second = Enc(math.max(0, now - (FM.Unstamp(stamp) or now)))
     FM.Log("events", table_concat({ stamp, FM.PlayerName(), kind, name, aid, second }, ","), FM.LIMITS.eventsMax)
+    if kind == "nsold" then FM.listingsVersion = (FM.listingsVersion or 0) + 1 end -- one listed unit less (FRV-638)
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row turns Sold or Expired (FRV-51)
     if FM.ahOpen and not noteRead then
         noteRead = true
@@ -825,8 +826,9 @@ end
 -- Units you have listed right now, per item, all your characters: each character's last list of its auctions
 -- (active ones that have not run out since) plus what it posted after that list and can still be running.
 -- The client hands the list out only when something asks for it (Blizzard's Auctions tab), so a list is as old
--- as the last look at that tab and the posts since must count too. What sold since is not known: it stays
--- counted until its time runs out, unless a newer snapshot of the AH tells: units last seen before cutT (the
+-- as the last look at that tab and the posts since must count too. What sold since stays counted until its time runs
+-- out, unless the AH's word names its auction (nsold, FRV-638: an auction of one unit, or the first auction of an item
+-- posted since the list) or a newer snapshot of the AH tells: units last seen before cutT (the
 -- caller's latest snapshot, less its lag) are summed in `old` with their unit prices in `units`, so the caller
 -- can check them against that snapshot. An auction without a buyout is never `old`: the scans leave those out.
 -- Returns byKey[key] = { n = units, list = units from the lists, posts = units posted since, old = units last
@@ -870,6 +872,14 @@ function FM.OwnListings(cutT)
         -- how the item was posted last: a commodity's list entry holds its unit price, an item's its total
         if f[3] and commodity[f[3]] == nil and (f[7] == "c" or f[7] == "i") then commodity[f[3]] = f[7] == "c" end
     end
+    -- the auctions the AH said sold in that time: [auction ID] = when (an auction's ID is its own)
+    local soldAt = {}
+    for i = #(type(r.events) == "table" and r.events or {}), 1, -1 do
+        local f = FM.Split(r.events[i], ",")
+        local t = FM.Unstamp(f[1])
+        if t and now - t > LONGEST_LISTING then break end
+        if t and f[3] == "nsold" and f[5] and f[5] ~= "" then soldAt[f[5]] = t end
+    end
     local since, inList = {}, {}
     local lookup = PostsLookup(r, now)
     for char, snap in pairs(r.owned) do
@@ -881,8 +891,10 @@ function FM.OwnListings(cutT)
             inList[char] = aids
             for aid, e in pairs(ParseOwned(snap.list)) do
                 aids[aid] = true
-                if e.status ~= "s" and EndsAt(snap.t, e, char, lookup) > now then
-                    local qty = Dec(e.qty) or 1
+                local qty = Dec(e.qty) or 1
+                -- (a notice's stamp has minute precision: one of the list's own minute counts too)
+                local sold = qty == 1 and soldAt[aid] and soldAt[aid] >= snap.t - 60
+                if e.status ~= "s" and not sold and EndsAt(snap.t, e, char, lookup) > now then
                     local buyout = Dec(e.buyout) or 0
                     -- buyout is the unit price for commodities and the auction's total for items
                     local perUnit = math_floor(buyout / qty + 0.5)
@@ -910,7 +922,9 @@ function FM.OwnListings(cutT)
         if after and f[8] and inList[char] and inList[char][f[8]] then after = false end
         if f[3] and after and now < t + (DURATION_HOURS[f[6]] or 24) * 3600 then
             local unit = Dec(f[5]) or 0
-            add(f[3], Dec(f[4]) or 1, "posts", t, f[7] ~= "b" and unit > 0 and { unit } or nil, unit)
+            -- the post knows its first auction's ID: an item's holds one unit
+            local qty = (Dec(f[4]) or 1) - (f[7] == "i" and f[8] and soldAt[f[8]] and 1 or 0)
+            if qty > 0 then add(f[3], qty, "posts", t, f[7] ~= "b" and unit > 0 and { unit } or nil, unit) end
         end
     end
     return byKey, info

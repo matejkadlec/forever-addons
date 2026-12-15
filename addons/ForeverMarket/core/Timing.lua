@@ -1,6 +1,7 @@
 local _, FM = ...
 
--- What the marketplace's own work costs in the game (FRV-564, /fm perf): the pass that computes the tabs and the plan
+-- How much work a frame gets (FRV-567, FM.FrameTimeLeft below) and what the marketplace's own work costs in the game
+-- (FRV-564, /fm perf): the pass that computes the tabs and the plan
 -- (trade/Calc.lua), a plan made again after an edit (FM.ReplanPicks), a deep scan being saved (scan/Snapshot.lua
 -- FM.FinalizeSnapshot), the Items tab's pass (trade/Database.lua) and a scoring run of Upgrades (trade/Upgrades.lua)
 -- each leave one record of what they took.
@@ -10,7 +11,7 @@ local _, FM = ...
 --     reads per slice and no table, so the timing costs far under 1% of what it times
 --   * Within a run the work belongs to the step FM.TimingStep named last (the pass: its steps, the last one the table
 --     drawn and what follows a pass). A slice counts as a frame of the step it ends in, so the steps' frames and work add
---     up to the run's
+--     up to the run's; a short step done in the frame of the ones around it has no frame of its own (FRV-567)
 --   * FM.TimingDone(run) ends it: its record (a line of text, below) joins ForeverMarketDB.timings, which keeps the last
 --     50; /fm perf prints the last pass, the last new plan and the last scoring run from there, also after a /reload.
 --     Nothing else reads them: no row, price, plan or score depends on the timing
@@ -51,6 +52,44 @@ local function Clock()
     return GetTime and GetTime() or 0
 end
 
+---------------------------------------------------------------- the frame's time (FRV-567)
+-- Long work is cut into slices, one a frame, so the game goes on drawing. A frame's slices share one deadline: the first
+-- of them sets it, the budget from then, and every one works until it (FM.RunSliced, the steps of a pass, those of a
+-- plan, the feed's import), so two pieces of work side by side do not add up. The order of the work never depends on it:
+-- only where a frame ends moves, and the results are the same for every budget
+--   * loader: you look at a loader of the marketplace (ui/table/Busy.lua) and wait for this work. 8 ms is decided (the
+--     maintainer, 2026-12-13: the game stays smooth while it shows, also when the work then takes longer)
+--   * quiet: nobody waits for it (the window closed or on a tab that waits for nothing, a deep scan being saved, an
+--     import at login), and always in combat
+-- Milliseconds of work in one frame; a block that cannot be cut (one entry, one step) may take longer
+FM.FRAME_BUDGET = { loader = 8, quiet = 4 }
+
+local frame = { at = nil, from = 0, till = 0 } -- the frame the deadline belongs to (its GetTime()), its first look at the clock
+
+-- Whether this frame's sliced work may go on: before the deadline, which the frame's first call sets. nil without the
+-- client's clock: the caller keeps its fixed count then
+function FM.FrameTimeLeft()
+    if type(debugprofilestop) ~= "function" or type(GetTime) ~= "function" then return nil end
+    local at, now = GetTime(), debugprofilestop()
+    -- (a clock behind the frame's first look: another AddOn started the client's one profiling clock again)
+    if frame.at ~= at or now < frame.from then
+        local waits = FM.TableLoading and FM.TableLoading() and not (InCombatLockdown and InCombatLockdown())
+        frame.at, frame.from = at, now
+        frame.till = now + (waits and FM.FRAME_BUDGET.loader or FM.FRAME_BUDGET.quiet)
+    end
+    return now < frame.till
+end
+
+-- The next slice of a work: now while the frame has time left, else in the next frame, as a slice of its run (below),
+-- unless the work was given up until then (alive, when given, says no). A caller returns it (return FM.NextSlice(fn,
+-- run)), so a long row of slices in one frame does not pile up calls
+function FM.NextSlice(fn, run, alive)
+    if FM.FrameTimeLeft() then return fn() end
+    C_Timer.After(0, FM.TimingFrame(run, alive and function()
+        if alive() then fn() end
+    end or fn))
+end
+
 ---------------------------------------------------------------- a run
 
 -- Starts a run: kind "pass", "plan", "save", "items" or "upgrades", why = what asked for it (a word of FM.TIMING_WHY,
@@ -58,7 +97,18 @@ end
 function FM.TimingStart(kind, why, flags)
     if type(debugprofilestop) ~= "function" then return nil end
     return { kind = kind, why = why or "", flags = flags or "", at = FM.Now(), since = Clock(), frames = 0, work = 0,
-        longest = 0, slice = 0, part = 0, step = 0, stepFrames = {}, stepWork = {}, stepLongest = {}, count = {} }
+        longest = 0, slice = 0, part = 0, step = 0, stepFrames = {}, stepWork = {}, stepLongest = {}, count = {},
+        again = {}, took = {} }
+end
+
+-- A request that came while a pass ran (FRV-568), a word of FM.TIMING_WHY: field "again" = the pass started again for it,
+-- "took" = it took the request along
+function FM.TimingNote(run, field, why)
+    if not run or run.done or not why then return end
+    for _, word in ipairs(run[field]) do
+        if word == why then return end
+    end
+    run[field][#run[field] + 1] = why
 end
 
 -- The work since the last look at the clock goes to the step of now
@@ -145,21 +195,24 @@ local function Line(run)
     local steps = {}
     for s = 1, #FM.TIMING_STEPS do
         local work = run.stepWork[s]
-        -- a step of one frame: its longest frame is its work; one under 0.05 ms is left out
+        -- a step worked on in one frame: its longest frame is its work; one under 0.05 ms is left out
         if work and work >= 0.05 then
-            local frames = run.stepFrames[s] or 0
-            steps[#steps + 1] = s .. ":" .. frames .. ":" .. Ms(work) .. (frames > 1 and ":" .. Ms(run.stepLongest[s] or 0) or "")
+            local took, longest = Ms(work), Ms(run.stepLongest[s] or 0)
+            steps[#steps + 1] = s .. ":" .. (run.stepFrames[s] or 0) .. ":" .. took .. (longest ~= took and ":" .. longest or "")
         end
     end
     return table_concat({ run.kind, tostring(run.at), FM.GetVersion(), run.why, run.flags, tostring(run.frames),
         Ms(run.work), string_format("%.2f", run.wall), Ms(run.longest), table_concat(counts, " "), table_concat(steps, " ") }, ",")
+        .. ((run.again[1] or run.took[1]) and "," .. table_concat(run.again, "+") .. "," .. table_concat(run.took, "+") or "")
 end
 
 -- A line of the saved data as a record, nil for anything else: kind ("pass", "plan", "save", "items", "upgrades"),
 -- at (FM.Now() at its start), version, why (a word of FM.TIMING_WHY or several joined by "+"), flags (w = the window
 -- was shown, b = it started right behind another pass, q = asked for while another ran, k = the rows were kept and only
 -- the plan made, e = it ended with an error), frames, work (ms), wall (seconds), longest (ms), count = { [name] = n },
--- steps = { { step, frames, work, longest }, ... }
+-- steps = { { step, frames, work, longest }, ... }, again and took = the requests that came while it ran (FM.TimingNote;
+-- words as why has them, "" for none): it started again for those of again and took those of took along (FRV-568). The
+-- frames and the work are those of all its starts
 local function Record(line)
     if type(line) ~= "string" then return nil end
     local f = {}
@@ -167,7 +220,7 @@ local function Record(line)
     if #f < 11 then return nil end
     local record = { kind = f[1], at = tonumber(f[2]) or 0, version = f[3], why = f[4], flags = f[5],
         frames = tonumber(f[6]) or 0, work = tonumber(f[7]) or 0, wall = tonumber(f[8]) or 0, longest = tonumber(f[9]) or 0,
-        count = {}, steps = {} }
+        count = {}, steps = {}, again = f[12] or "", took = f[13] or "" }
     for name, n in string_gmatch(f[10], "(%a+)=([%d%.]+)") do record.count[name] = tonumber(n) end
     for step, frames, work, longest in string_gmatch(f[11], "(%d+):(%d+):([%d%.]+):?([%d%.]*)") do
         record.steps[#record.steps + 1] = { tonumber(step), tonumber(frames), tonumber(work), tonumber(longest) or tonumber(work) }
@@ -225,6 +278,13 @@ local function Has(record, flag)
     return record.flags:find(flag, 1, true) ~= nil
 end
 
+-- "started again for Questie's data", "took along a Picks input": the requests that came while a pass ran, added to list
+local function Requests(record, list)
+    if record.again ~= "" then list[#list + 1] = "started again for " .. WhyText(record.again) end
+    if record.took ~= "" then list[#list + 1] = "took along " .. WhyText(record.took) end
+    return list
+end
+
 -- "220 frames, 4458 ms of work in 5.2 s, longest frame 80 ms"
 local function Totals(record)
     return string_format("%s %s, %s ms of work in %.1f s, longest frame %s ms", Count(record.frames),
@@ -238,9 +298,9 @@ function FM.TimingSummary(record)
         return string_format("Upgrades scored %s of %s rows: %s; Pawn %s ms, item data %s ms", Count(c.scored or 0),
             Count(c.rows or 0), Totals(record), Ms(c.pawnms or 0), Ms(c.infoms or 0))
     end
-    local why = WhyText(record.why)
-    return string_format("%s%s: %s", Has(record, "k") and "A new plan on the rows shown" or "Everything computed",
-        why ~= "" and " for " .. why or "", Totals(record))
+    local why, came = WhyText(record.why), Requests(record, {})
+    return string_format("%s%s%s: %s", Has(record, "k") and "A new plan on the rows shown" or "Everything computed",
+        why ~= "" and " for " .. why or "", came[1] and " (" .. table_concat(came, ", ") .. ")" or "", Totals(record))
 end
 
 -- The lines of /fm perf: the last pass that computed everything (one per step that took over 1 ms, then its totals),
@@ -268,14 +328,15 @@ function FM.TimingLines()
         local said = {}
         if Has(whole, "q") then said[#said + 1] = "asked for while another one ran" end
         if Has(whole, "b") then said[#said + 1] = "right behind another one" end
+        Requests(whole, said)
         if not Has(whole, "w") then said[#said + 1] = "the window was closed" end
         if Has(whole, "e") then said[#said + 1] = "stopped by an error" end
         Add("Last pass, %s (version %s): everything computed%s%s", date("%H:%M", whole.at), whole.version,
             whole.why ~= "" and " for " .. WhyText(whole.why) or "", said[1] and " (" .. table_concat(said, ", ") .. ")" or "")
         for _, s in ipairs(whole.steps) do
             if s[3] > 1 then
-                Add("  %s: %s ms in %s %s, longest %s ms", FM.TIMING_STEPS[s[1]] or tostring(s[1]), Ms(s[3]), Count(s[2]),
-                    s[2] == 1 and "frame" or "frames", Ms(s[4]))
+                Add("  %s: %s ms %s, longest %s ms", FM.TIMING_STEPS[s[1]] or tostring(s[1]), Ms(s[3]),
+                    s[2] == 0 and "in the frames of the steps around it" or "in " .. Count(s[2]) .. (s[2] == 1 and " frame" or " frames"), Ms(s[4]))
             end
         end
         local c = whole.count
@@ -285,8 +346,10 @@ function FM.TimingLines()
         Add("No pass timed yet: open the marketplace.")
     end
     if plan then
-        Add("Last new plan, %s (version %s): on the rows shown, for %s: %s; %s candidates judged", date("%H:%M", plan.at),
-            plan.version, WhyText(plan.why), Totals(plan), Count(plan.count.evals or 0))
+        local came = Requests(plan, {})
+        Add("Last new plan, %s (version %s): on the rows shown, for %s%s: %s; %s candidates judged", date("%H:%M", plan.at),
+            plan.version, WhyText(plan.why), came[1] and " (" .. table_concat(came, ", ") .. ")" or "", Totals(plan),
+            Count(plan.count.evals or 0))
     end
     if scoring then
         local c = scoring.count

@@ -18,6 +18,10 @@ local _, FM = ...
 --     total; an osold of more units at the unit price is the list's mark of a running auction, no sale). opart and
 --     purchase entries happened in the middle of (prev, t]
 --   * units sold without a known moment spread evenly over the listing's life
+--   * the AH's word that an auction sold (R.events nsold, FRV-51; FRV-638) is its sale from that moment on, without
+--     waiting for the next look at your auctions: of an auction the newest list still shows running with one unit, or
+--     the first auction of an item posted since that list. A commodity auction with more units tells no amount: the list
+--     or the mail has to
 -- The rules stay as they are after FRV-108 and FRV-109: they cost nothing when the lines are right. As the Profit tab
 -- and Picks' pace before 1.40 (FRV-109): an osold line without "s" (an auction that was merely gone from a list) of an
 -- auction that is in its character's newest list after all, with more units than were posted, is no sale (a list
@@ -40,6 +44,7 @@ local SLACK = 15             -- the clocks of mail stamps and list reads against
 local EXPIRY_SLACK = 25      -- an expiry mail of a commodity post goes out this close to the post's end
 local PROVEN_HOURS = 8 * 60  -- "proven": what your listings sold within 8 hours of a post of yours
 local GAP = 15               -- nothing of yours listed for this long inside that time: your units ran out
+local PACE_COVER = 120       -- your own pace counts at least these listed minutes, as a market's rate (trade/Calc.lua)
 
 FM.LISTINGS_WINDOW = WINDOW
 
@@ -259,19 +264,31 @@ function FM.ListingsRecord(now, fill)
     for _, list in pairs(sales) do table_sort(list, ByTime) end
     -- the units of each auction in its character's newest list, its running and its sold rows
     -- (aid:key:qty:buyout:status:left), and the units each auction was posted with
-    local inList, posted = {}, {}
+    -- (running: the one unit auctions a list shows as still up, for the AH's word that one sold, FRV-638)
+    local inList, posted, running = {}, {}, {}
     for _, snap in pairs(type(r.owned) == "table" and r.owned or {}) do
         if type(snap) == "table" and type(snap.list) == "string" then
+            local read = type(snap.t) == "number" and math_floor((snap.t - FM.EPOCH) / 60) or 0
             for entry in snap.list:gmatch("[^,]+") do
                 local f = FM.Split(entry, ":")
-                if #f >= 6 then inList[f[1]] = (inList[f[1]] or 0) + (Dec(f[#f - 3]) or 1) end
+                if #f >= 6 then
+                    local qty = Dec(f[#f - 3]) or 1
+                    inList[f[1]] = (inList[f[1]] or 0) + qty
+                    if qty == 1 and f[#f - 1] ~= "s" then
+                        running[f[1]] = { key = table.concat(f, ":", 2, #f - 4), buyout = Dec(f[#f - 2]) or 0, read = read }
+                    end
+                end
             end
         end
     end
     for _, L in ipairs(posts) do
-        if L.aid then posted[L.aid] = L.n end
+        if L.aid then
+            posted[L.aid] = L.n
+            if L.kind == "i" and not inList[L.aid] then running[L.aid] = { key = L.key, buyout = L.unit, read = L.t } end
+        end
     end
     local events, byAid, expiries = {}, {}, {}
+    local notices = {} -- the AH's word that an auction sold, by auction (FRV-638)
     for i, line in ipairs(type(r.events) == "table" and r.events or {}) do
         local f = FM.Split(line, ",")
         local t = Dec(f[1])
@@ -298,7 +315,20 @@ function FM.ListingsRecord(now, fill)
                     expiries[key] = expiries[key] or {}
                     table.insert(expiries[key], { t = t, qty = count or 1 })
                 end
+            elseif kind == "nsold" and f[5] and f[5] ~= "" then
+                notices[#notices + 1] = { i = i, t = t, aid = f[5] }
             end
+        end
+    end
+    -- an auction the AH said sold that no line of a list read tells about yet: sold at that minute
+    for _, notice in ipairs(notices) do
+        local row = running[notice.aid]
+        if row and byKey[row.key] and not byAid[notice.aid] and notice.t >= row.read then
+            local e = { i = notice.i, t = notice.t, kind = "osold", key = row.key, qty = 1, buyout = row.buyout,
+                aid = notice.aid, prev = notice.t }
+            events[row.key] = events[row.key] or {}
+            table.insert(events[row.key], e)
+            byAid[notice.aid] = { e }
         end
     end
     for _, list in pairs(events) do table_sort(list, ByTime) end
@@ -363,7 +393,9 @@ function FM.ListingsRecord(now, fill)
     -- proven: the most of your units of the key sold within (p.t, min(p.t + 8h, now)] over your posts p of the last
     -- 72h (the sales of all your listings of the key count); ranOut: in that window your units were gone (nothing of
     -- yours listed at its end, or nothing listed for 15+ minutes inside it); at: the post that window starts with;
-    -- sold72: units sold in the last 72h. Returns { proven, ranOut, at, sold72 }
+    -- sold72: units sold in the last 72h; pace: those a day, over the minutes you had the item listed (at least
+    -- PACE_COVER), nil without a sale: what is known of an item whose scans tell no sales rate yet, a new one above
+    -- all (FRV-638). Returns { proven, ranOut, at, sold72, pace }
     local cache = {}
     function book.Proven(key)
         local got = cache[key]
@@ -373,6 +405,9 @@ function FM.ListingsRecord(now, fill)
         local list = byKey[key]
         if not list then return got end
         got.sold72 = book.SoldIn(key, now - WINDOW, now)
+        if got.sold72 > 0 then
+            got.pace = got.sold72 / math_max(PACE_COVER, book.ListedMinutes(key, now - WINDOW, now)) * 1440
+        end
         for _, L in ipairs(list) do
             if L.t >= now - WINDOW and L.t < now then
                 local a, b = L.t, math_min(L.t + PROVEN_HOURS, now)

@@ -1250,7 +1250,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   bottom), 40% of its width, a blue fill in a dark rounded border with its text above it. It shows only once the
   computing has run 0.2 s (`BUSY_DELAY`: a quick one shows nothing; 0.5 s for a plan alone, made on the rows shown or
   again after an edit, so it does not flash up for one, 1.169, FRV-565, `FM.TradeBusyDelay`) and goes as soon as the
-  table is ready; a pass queued in the same frame keeps it up. What it follows: Picks, Craft, Flip, Learn and Items' Watchlist, Favorites
+  table is ready; a pass behind it in the same frame keeps it up. What it follows: Picks, Craft, Flip, Learn and Items' Watchlist, Favorites
   and Ignored lists the pass of trade/Calc.lua or the plan made again after an edit ("Computing... 43%",
   `FM.TradeProgress`: its steps and the share of the one it is in, `FM.TradeBusySince`); Upgrades and the Gear views
   Pawn's scoring ("Scoring gear with Pawn... 611 / 28,111"); Farm its pass ("Computing farm spots... 43%",
@@ -1453,6 +1453,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       439118 from 217271), and with the tooltip check below alone 1.55.0 kept the maintainer's a Learn pick while his
       window listed it. Someone else's window (a linked profession, a guild's, an NPC crafting for you) is never read
     * you learned it this session (`NEW_RECIPE_LEARNED`: its recipe ID comes with it)
+    * Since 1.170 (FRV-638) the window's word also counts for a recipe ForeverArtisan lists as not learned yet, and a
+      learned recipe in no list at all (Skinning's Camp Chair, Fishing's Fish Bowl, Herbalism's Incense Candle, a
+      recipe newer than the lists) is a craft made from what the window says of it (`windowCrafts`, below): open the
+      profession's window once. It has no skill-up colors, and Learn never had it
     * the live tooltip of one of its pattern items says "Already known". A pattern item whose data the game has not
       loaded yet tells neither (until 1.55 that read as "not known"): it is asked for, and the marketplace computes
       again when it arrives
@@ -2087,6 +2091,13 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     sold within 8h of a post of yours of the last 72h (all your listings of it count); **your units ran out** when
     nothing of yours was listed at the end of that time or nothing for 15+ minutes inside it. The tooltip's "Your
     sales" is what sold in the 72h.
+    * The AH's word counts at once (1.170, FRV-638): an `nsold` notice is its auction's sale from that minute on, for
+      an auction of one unit that the newest list still shows running, or the first auction of an item posted since
+      that list; `FM.OwnListings` leaves that unit out too. Until 1.169 such a sale was known only with the next look
+      at your auctions or its mail, so a craft that sold within minutes stood as listed and unsold for hours. An
+      auction with more units tells no amount: the list or the mail has to.
+    * **Your own pace** (1.170, FRV-638, `pace`): the units sold in the 72h per day of the minutes you had the item
+      listed, at least 2 hours of them (`PACE_COVER`, as for a market's rate).
   * The batch (1.40, FRV-103): what one 8h listing of the pick has, what you hold included. Proven x 1.25 when your
     units ran out, x 0.75 when units were left ("Proven: 25 sold within 8h (21.11. 15:29), your units ran out: one
     listing 31 (x 1.25)"); without a record of yours a first batch: an item half the buyers of 8h, at least 10
@@ -2548,7 +2559,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     of the buyers (18 of 43 Barbaric Bracers a day) and 100 units. What you already list uses up the cap first:
     room = cap - your listings, on all your characters (what you hold of the item is the pick's own and takes its
     room with the new units). A room under one craft (the recipe's "makes") or one unit is no pick, and the row says why ("you list 10
-    already (last seen 1h ago): the cap is 7 (25% of C/24h 28)", "too little circulation: ...", "circulation not known yet"). It holds
+    already (last seen 1h ago): the cap is 7 (25% of C/24h 28)", "too little circulation: ...", "circulation not known yet"). An item
+    whose C/24h no scan tells yet (a new one: under 2 hours of scan intervals) that you sold yourself has your own pace
+    in its place (1.170, FRV-638: "C/24h 72 (your own sales: the AH's are not known yet)"; its buyers of a listing too);
+    until 1.169 a newly learned craft was no pick until several scans had seen buyers, however fast yours sold.
+    Without a sale of yours it still waits for them. It holds
     for crafts, recipes to learn and vendor resells, in the plan and in "Also good, but out of scope" (a flip's size is
     the flip rule's since 1.79, FRV-280: the room no longer cuts or refuses it, see Picks' flip paragraph), and it
     is an input of the plan: the gold a smaller pick leaves goes to the next ones. The pick tooltip's "Room on the AH"
@@ -3037,7 +3052,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     market that no longer fits the two numbers shows. Worst case: nothing sells in time (Underpriced, Buy-out) or
     the price does not come back (Dip).
     The signals come from the item's records (`FM.FlipSignals`), so the first pass of a snapshot parses every item's
-    records (60 items a frame), once (1.169, FRV-566, "One parse per item" below). Never an item with random suffixes
+    records, once (1.169, FRV-566, "One parse per item" below). Never an item with random suffixes
     or gear not checked yet, never your own listings (they are not in the ladder)
   * Columns: Item, **Strategy** (Underpriced / Buy-out / Dip / Vendor flip), **Buy** ("7 up to 1g 20s 07c", a Vendor
     flip "20 at 90c": its units at the vendor's price), **List at** (the price,
@@ -3600,7 +3615,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 ### What a pass computes (1.169, FRV-564 to FRV-566: trade/Calc.lua, core/Timing.lua)
 
 One pass (`FM.ComputeTrade`) makes the rows of Craft, Flip, Learn and "Past 3 days" and the plan of Picks in 14 steps,
-each in frames of its own: 1 the recipes, vendors and materials' prices, 2 the craft rows, 3 the price caps and this
+cut into slices of a few milliseconds a frame (below): 1 the recipes, vendors and materials' prices, 2 the craft rows, 3 the price caps and this
 scan's history, 4 the history of scans no pass saw, 5 the past averages, 6 and 7 the sold rates, 8 Learn, 9 your other
 characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your set picks, 13 the deposits, 14 the plan.
 
@@ -3626,8 +3641,47 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   * `FM.dataVersion` still rises with every change the windows and tooltips read; a change only of the view (a setting the
     rows do not read, an AH search) goes through `FM.ViewChanged()`, which `FM.RowsVersion()` leaves out.
   * Everything is computed, whatever changed, for Refresh, a deep scan, a feed import and what a game event asks for (a
-    recipe, skill, specialization, reputation, Legacy perks, Questie's data). What is asked for while a pass runs waits
-    and becomes one pass, a whole one when any of it needs that.
+    recipe, skill, specialization, reputation, Legacy perks, Questie's data). What is asked for while a pass runs: next.
+* **What is asked for while a pass runs** (1.170, FRV-568; until 1.169 it waited and became a second pass, a whole one for
+  most events: "Computing again..." from 0, several seconds more). What the running pass is made of is compared by the
+  signature above, taken at its start, when the request comes; tests `tradequeue_test.lua`:
+  * Nothing the rows are made of changed (a Picks input above all): the pass takes it along. Whether and how to plan is
+    decided in step 14, with the settings as they are then, so a request in steps 1 to 13 costs nothing more; the rows of
+    your set picks and the deposits (steps 12, 13) are made again there when they were done before it. One that comes
+    in step 14 runs as a plan alone right after the pass.
+  * Something they are made of changed (a recipe learned, a new snapshot, Questie's data, ...): the pass is given up and
+    starts again at step 1 in the next frame, its loader from 0 ("Computing again... 0%"); the rows shown stay until it is
+    done. A newer snapshot that comes in steps 1 to 3 waits for the line those steps store of the one before, so every
+    scan keeps its line in the history; a line the pass had stored itself is written again, never twice. The plan asked
+    for is kept, and the picks that left the list for the plan given up are still told to the sniper.
+  * At most 3 such starts in a row (`RESTARTS`), then the pass runs to its end and one whole pass follows: a stream of
+    events never keeps the marketplace from getting its numbers. Several requests are always one; every `onDone` runs
+    once, when the pass that serves it has ended.
+  * `items` alone does not count while a pass runs: the pass itself asks the client for that data.
+  * A plan made again after an edit (`FM.ReplanPicks`) is no pass: what is asked for while it runs waits for its end.
+* **The session's first pass waits for Questie's data** (1.170, FRV-568): its first step reads QuestieDB's patterns and
+  vendors, which are read once per session in the background (`trade/QuestieVendors.lua`). Until 1.169 the pass ran
+  without them and the end of that read asked for a second whole pass: the "Computing again..." of every first opening
+  after a login or `/reload` with Questie. Now `FM.QuestieWhenRead` starts it when they are there (the loader shows 0%
+  meanwhile; without QuestieDB, or when its read fails, it starts at once). Other late sources (the feed's import,
+  Legacy ranks, the profession window) start a running pass again only when they changed something.
+* **How the work is spread over the frames** (1.170, FRV-567, core/Timing.lua `FM.FrameTimeLeft`): the game draws nothing
+  while an AddOn works, so long work is cut into slices. Until 1.169 a slice was a fixed number of items (a step of the
+  pass at least one frame), so a frame held 1 ms or 60 ms, by the items. Now all sliced work of one frame shares one
+  deadline (`FM.FRAME_BUDGET`): **8 ms** while a loader of the marketplace is on the screen (you wait for it), **4 ms**
+  otherwise (the window closed, a scan being saved, an import at login) and always in combat. `FM.RunSliced(list,
+  perFrame, fn, onDone, timing, alive)` works through a list until the deadline, looking at the clock after every
+  entry; `FM.NextSlice(fn, run, alive)` goes on with the next step at once while the frame has time left. Two works
+  side by side share the frame's time. Where a frame ends changes no result: the same rows, plan and saved records.
+  Without `debugprofilestop` the old fixed counts (`perFrame`) apply.
+  * A block that cannot be cut takes longer than the budget: on the maintainer's data (2026-12-15, outside the game) the
+    recipes and vendors read (step 1, about 0.12 s), the craft rows (0.04 s), the past averages (0.04 to 0.11 s), single
+    Learn and vendor slices (up to 0.09 s) and the plan (0.12 to 0.35 s by the gold).
+  * Saving a deep scan is smooth and takes longer: 7,348 items in 394 frames, 6.6 s at 60 frames a second, instead of
+    30 frames of up to 0.19 s. The scan counts once it is saved, as before; a logout or `/reload` meanwhile finishes it
+    at once (`PLAYER_LOGOUT`).
+  * Own budgets of their own files stay: the deep scan's walk, Level up's route, the Items tab, Upgrades' scoring, the
+    clean-up of old records.
 * **One parse per item** (FRV-566): an item's records are one text (`d`, below). The first step that needs a number of them
   splits them and works out every number a pass may ask for (`Reading`: the reference price, the last price, the usual
   price, the sold rates, the buyers and the units listed, the flip signals); the later steps and the plan find them. The
@@ -3637,9 +3691,10 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   the maintainer's data (3.8 to 2.3 s), the same rows and plan.
 * **`/fm perf`** (FRV-564) prints what the last pass that computed everything took (a line per step over 1 ms, then the
   frames, the work, the wall time, the longest frame, the planning passes and the candidates judged), the last new plan
-  on the rows shown or after an edit, and the last scoring run of Upgrades (its rows, those inside the filters, the item
-  data asked for, loaded per second and left out, the calls and time of `C_Item.GetItemInfo` and of Pawn). **`/fm perf
-  on`** / **`off`** (account-wide `timingChat`, off by default) adds a chat line after each of them. Work is read with
+  on the rows shown or after an edit (each with what it started again for and what it took along, 1.170), and the last
+  scoring run of Upgrades (its rows, those inside the filters, the item data asked for, loaded per second and left out,
+  the calls and time of `C_Item.GetItemInfo` and of Pawn). **`/fm perf on`** / **`off`** (account-wide `timingChat`,
+  off by default) adds a chat line after each of them. Work is read with
   `debugprofilestop()`, wall time with `GetTime()`, twice per frame of work; without `debugprofilestop` nothing is timed.
   Nothing else reads the records (`timings`, below). Not yet verified in game
 
@@ -5766,6 +5821,11 @@ Picks skip).
   `{ [name] = recipeID }`: the recipes the character's profession window listed as learned that ForeverArtisan does
   not list as learned; a recipe built from its pattern (FRV-199) of that name is a learned craft with that recipe ID;
   only added to, `/fm forget` drops a character's
+* `windowCrafts[char]` (1.170, FRV-638, optional, made at the first profession window that lists such a recipe)
+  `{ [name] = { id, item, makes, line, prof, reagents = { "key:n", ... } } }`: of those recipes the ones in no list at
+  all, as the window's schematic has them (`C_TradeSkillUI.GetRecipeSchematic`): the recipe and product IDs, what one
+  craft makes, the profession's skill line and name, its materials; learned crafts like any other (`FM.WindowCrafts`).
+  One that a list has later stays the list's; `/fm forget` drops a character's
 * `facts[key]` (1.58, FRV-216) `"sell:stack"`: what a vendor pays for one unit of the item and how many of it stack,
   as the client last told (either part empty while unknown); a deposit is worked out from it, so it does not change
   with what the client has loaded. One short text per item a deposit was ever asked for
@@ -5857,14 +5917,16 @@ Picks skip).
   character's bank bag slots at the last look with the bank open; `/fm forget` removes it
 * `ForeverMarketDB.timings` (1.169, FRV-564; account-wide, next to `settings`, not in a realm) the last 50 records of
   `/fm perf`, oldest first, about 100 to 230 characters each:
-  `kind,at,version,why,flags,frames,work,wall,longest,counts,steps`. `kind` = `pass`, `plan` (made again after an edit),
+  `kind,at,version,why,flags,frames,work,wall,longest,counts,steps[,again,took]`. `kind` = `pass`, `plan` (made again after an edit),
   `save` (a deep scan saved), `items` (the Items tab's pass), `upgrades` (a scoring run); `at` in seconds; `version` the
   AddOn's; `why` = what asked for it (the words of `FM.TIMING_WHY`, several joined by `+`); `flags` `w` the window was
   shown, `b` right behind another one, `q` asked for while another ran, `k` the rows were kept (a plan alone), `e`
   stopped by an error; `work` and `longest` (one frame) in ms, `wall` in seconds; `counts` `name=value` separated by
   spaces (`plans`, `evals`; a scoring run `rows`, `inside`, `asked`, `loaded`, `nodata`, `scored`, `info`, `infoms`,
-  `pawn`, `pawnms`); `steps` `step:frames:ms:longest` separated by spaces (no `longest` for a step of one frame, no
-  step under 0.05 ms), step 15 = the table drawn and what follows a pass. No migration: a file without it starts one, a line that does not read as a record is left out
+  `pawn`, `pawnms`); `steps` `step:frames:ms:longest` separated by spaces (no `longest` when it is the step's `ms`, no
+  step under 0.05 ms; 0 frames since 1.170: done in the frames of the steps around it), step 15 = the table drawn and what
+  follows a pass; `again`, `took` (1.170, FRV-568, only on a record that has one) = the requests that came while it ran,
+  words as in `why`: it started again for the first and took the second along. No migration: a file without it starts one, a line that does not read as a record is left out
 * `settings[char]` (1.68, FRV-228; since 1.75 made at a character's first switch to This character, FRV-254)
   `{ [key] = value }`: the character's own settings, the keys of `FM.CHAR_SETTINGS` as `ForeverMarketDB.settings`
   holds them for the account (filter sets, the Picks row, the tabs' filters, the settings panel's plan inputs,

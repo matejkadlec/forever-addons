@@ -306,6 +306,61 @@ H.test("picks: without a measured circulation an item is no pick", function()
     H.eq(out.pickWhy["100"], "circulation not known yet (C/24h)", "the reason")
 end)
 
+-- FRV-638: Winter Boots, the first days of the Feast of Winter Veil: no scan knew them before today, the maintainer sold
+-- his first ones within minutes and Picks said "circulation not known yet"
+-- soldOf = { posted, sold }: a post of an hour ago at 2g 50s, his list read right after it, then the AH's word of each sale
+local function Boots(soldOf, settings)
+    local FM, env, r = Setup({}, settings)
+    local f = {}
+    for k = 1, 22 do f[k] = "" end
+    -- one scan has them: 65 units in 65 auctions from 2g 35s, the item new to it, no buy
+    f[1], f[2], f[3], f[9], f[11] = "r" .. B(NOW_MINUTES - 30), B(23500), B(65), B(60), B(0)
+    r.items["34086"] = { d = table.concat(f, ",") }
+    r.names["34086"] = "Winter Boots"
+    if soldOf then
+        r.posts[#r.posts + 1] = table.concat({ B(NOW_MINUTES - 60), "Tester", "34086", B(soldOf[1]), B(25000), "2", "i", "b1" }, ",")
+        local rows = {}
+        for i = 1, soldOf[1] do rows[i] = table.concat({ "b" .. i, "34086", "1", B(25000), "a", B(28700) }, ":") end
+        r.owned.Tester = { t = env.clock - 59 * 60, v = 2, list = table.concat(rows, ",") }
+        for i = 1, soldOf[2] do
+            r.events[#r.events + 1] = table.concat({ B(NOW_MINUTES - 50 + i), "Tester", "nsold", "Winter Boots", "b" .. i, "5" }, ",")
+        end
+    end
+    local row = Craft("34086", 0, 1, 23499)
+    row.sold12, row.usual, row.cost, row.profit, row.qty = nil, nil, 10600, 11724, 65
+    local out = { crafts = { row } }
+    local view = View({ ["34086"] = { ladder = { { 23500, 40 }, { 24000, 15 }, { 25000, 10 } }, qty = 65, own = 0 } },
+        env.clock - 30 * 60)
+    return Compute(FM, env, out, view)["34086"], out.pickWhy["34086"]
+end
+
+H.test("picks: a new product you sold yourself is a pick by your own sales, its circulation not known yet (FRV-638)", function()
+    local pick, why = Boots({ 4, 4 })
+    H.eq(why, nil, "no reason against it")
+    -- 4 sold over the hour listed: at least 2 hours count, so 48 a day: 25% of them is 12, his proven 4 x 1.25 = 5 is less
+    H.eq(HasStep(pick, "make 5"), true, "make 5")
+    H.eq(Reason(pick, "C/24h 48 (your own sales: the AH's are not known yet), cap 12 (25%), you list 0 -> make 5") ~= nil, true,
+        "the room line says whose sales")
+    H.eq(Boots({ 2, 2 }) ~= nil, true, "two sold are enough")
+end)
+
+H.test("picks: a new product: nothing sold yet stays out with its reason, the units still listed count (FRV-638)", function()
+    local pick, why = Boots(nil)
+    H.eq(pick, nil, "never sold")
+    H.eq(why, "circulation not known yet (C/24h)", "the reason")
+    pick, why = Boots({ 4, 0 })
+    H.eq(pick, nil, "listed, none sold")
+    H.eq(why, "circulation not known yet (C/24h)", "the reason")
+    -- 4 of 8 sold: 4 still listed, one listing holds 0.75 x 4 = 3
+    pick, why = Boots({ 8, 4 })
+    H.eq(pick, nil, "what he lists covers it")
+    H.eq(why, "you list 4 already (last seen 59m ago): one listing sells 3 (0.75 x the 4 you sold within 8h)", "the 4 the AH said sold are off")
+    -- a share of it no craft fits in says whose sales it read
+    pick, why = Boots({ 2, 1 }, { tableCircPct = 5 })
+    H.eq(pick, nil, "no room")
+    H.eq(why, "too little circulation: C/24h 12 by your own sales, your share (5%) is <1", "the reason names them")
+end)
+
 -- FRV-280: a flip is sized by the flip rule (its cheap units, whole price levels), not by the room on the AH; its tooltip
 -- says so in a Size section with the rule's numbers
 H.test("picks: vendor resells are capped by the room, flips are sized by the flip rule", function()

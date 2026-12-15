@@ -51,6 +51,17 @@ end
 
 local TAB = function(FM, id) return FM.TableUI.TAB_BY_ID[id] end
 
+-- A pass in the middle of its plan, and a plan asked for then: it runs alone behind the pass (FRV-568)
+local function PassWithOneBehind(FM, env)
+    FM.ComputePicks = function(out, _, done)
+        out.picks = {}
+        env.C_Timer.After(0, done)
+    end
+    FM.PlanPicks()
+    while FM.TradeProgress() < 13 / 14 do env.Step() end
+    FM.PlanPicks()
+end
+
 H.test("loader: the pass's tabs dim after 0.2 s with its progress, Sell, Auctions and Profit never, gone at its end", function()
     local FM, env = Load()
     H.eq(FM.TableBusyOf("latest"), nil, "nothing computes: no loader")
@@ -120,8 +131,7 @@ end)
 H.test("loader: a pass queued behind the one before keeps its start, a later one starts anew", function()
     local FM, env = Load()
     local t0 = env.clock
-    FM.ComputeTrade(false)
-    FM.ComputeTrade(false) -- queued behind it
+    PassWithOneBehind(FM, env)
     local since = {}
     FM.RefreshTable = function()
         if FM.TradeBusy() then since[#since + 1] = FM.TradeBusySince() end
@@ -298,8 +308,7 @@ end)
 
 H.test("loader: a pass queued behind the one before starts from 0 and says so (FRV-479)", function()
     local FM, env = Load()
-    FM.ComputeTrade(false)
-    FM.ComputeTrade(false) -- queued behind it
+    PassWithOneBehind(FM, env)
     local texts, first = {}, true
     while FM.TradeBusy() do
         local share, text = FM.TableBusyOf("latest").Progress()

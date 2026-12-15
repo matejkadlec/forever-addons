@@ -16,6 +16,8 @@ local _, FM = ...
 --   * R.gearBank[key] = "t|key/variant,..." the gear in the character's bank (trade/Sources.lua, FRV-206)
 --   * R.windowRecipes[key] = { [name] = recipeID } the recipes its profession window listed as learned that
 --     ForeverArtisan does not (trade/Sources.lua, FRV-208)
+--   * R.windowCrafts[key] = { [name] = { id, item, makes, line, prof, reagents = { "key:n", ... } } } of them the ones in
+--     no list of recipes at all, as the window's schematic has them (trade/Sources.lua, FRV-638)
 --   * R.sent[key] = { "t|id:count,...", ... } the items of the mails your other characters sent to the key's
 --     character, until it reads its mailbox (1.24, FRV-37)
 --   * R.mailed[key] = { "t|id:count,...", ... } the items of the mails the key's character sent to another of yours,
@@ -625,8 +627,8 @@ end
 function FM.ForgetCharacter(key)
     if key == FM.PlayerName() then return false, "that is the character you are logged in with" end
     local r = FM.R()
-    local fields = { "chars", "charInfo", "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "mailbox",
-        "mailboxFull", "owned", "goldLast", "sent", "pool", "settings", "settingsScope", "legacy", "vendorRep",
+    local fields = { "chars", "charInfo", "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "windowCrafts",
+        "mailbox", "mailboxFull", "owned", "goldLast", "sent", "pool", "settings", "settingsScope", "legacy", "vendorRep",
         "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks", "standings", "cooldowns" }
     for _, field in ipairs(fields) do
         if type(r[field]) == "table" then r[field][key] = nil end
