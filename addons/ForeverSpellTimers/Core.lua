@@ -174,7 +174,8 @@ function ns.NewState()
         timers = {},
         lastCast = {}, -- entry key -> time of the last counted cast
         durations = {}, -- spell ID -> seconds, as last read from the buff
-        firstSeen = {}, -- aura instance ID -> when a list had it first
+        firstSeen = {}, -- aura instance ID -> when a list had it first, -huge when it was there before the first list
+        other = {}, -- aura instance ID -> true: once read as a buff that is not tracked
         hasList = false -- a buff list came in since the last loading screen
     }
 end
@@ -188,9 +189,18 @@ local function RemoveTimers(state, shouldRemove)
     end
 end
 
+-- Forget what is known about the listed buffs: the next list is like the first one
+local function ForgetBuffs(state)
+    state.firstSeen = {}
+    state.other = {}
+    state.hasList = false
+end
+
 -- Set which entries are tracked; bars of the others leave
 function ns.SetEntries(state, entries)
     state.entries = entries
+    -- a buff that was not tracked before can be tracked now
+    ForgetBuffs(state)
     state.byID = {}
     local tracked = {}
     for _, entry in ipairs(entries) do
@@ -361,11 +371,13 @@ end
 local function UpdateFirstSeen(state, ids, now)
     -- the first list says nothing about when its buffs appeared
     local seenAt = state.hasList and now or -math_huge
-    local firstSeen = {}
+    local firstSeen, other = {}, {}
     for id in pairs(ids) do
         firstSeen[id] = state.firstSeen[id] or seenAt
+        other[id] = state.other[id]
     end
     state.firstSeen = firstSeen
+    state.other = other
     state.hasList = true
 end
 
@@ -392,8 +404,28 @@ local function IsWaitingForAura(state, entry, now)
     return waiting and count >= entry.max
 end
 
+-- The hidden buffs that can be the one of a cast, as a set of instance IDs, nil if there is none
+-- readable: [aura instance ID] = true for the buffs that this list shows
+local function FindCastAuras(state, castAt, readable)
+    local likely, possible = {}, {}
+    for id, seenAt in pairs(state.firstSeen) do
+        if not readable[id] and not state.other[id] then
+            possible[id] = true
+            -- it appeared with the cast, or it was there before the first list and the cast may have renewed it
+            if seenAt == -math_huge or (seenAt >= castAt - AURA_BEFORE_CAST and seenAt <= castAt + AURA_AFTER_CAST) then
+                likely[id] = true
+            end
+        end
+    end
+    if next(likely) then
+        return likely
+    end
+    -- nothing new came with the cast: it renewed a buff that appeared earlier
+    return next(possible) and possible or nil
+end
+
 -- True if the buff of a timer that could not be read is still there; keeps the instance IDs that stand for it
--- readable: [aura instance ID] = true for the buffs known to be something else
+-- readable: [aura instance ID] = true for the buffs that this list shows, all of them something else
 local function IsAuraThere(state, timer, list, readable, now)
     -- after a loading screen the IDs can be new ones: only a list without hidden buffs proves that it is gone
     if timer.unlisted then
@@ -411,15 +443,10 @@ local function IsAuraThere(state, timer, list, readable, now)
             ids[id] = true
         end
     end
-    if not next(ids) and castAt and not isWindowOpen then
-        -- the hidden buffs that appeared with the cast: the spell's own, at worst another one of the same moment too
-        for id, seenAt in pairs(state.firstSeen) do
-            if seenAt >= castAt - AURA_BEFORE_CAST and seenAt <= castAt + AURA_AFTER_CAST and not readable[id] then
-                ids[id] = true
-            end
-        end
-    end
     timer.ids = next(ids) and ids or nil
+    if not timer.ids and castAt and not isWindowOpen then
+        timer.ids = FindCastAuras(state, castAt, readable)
+    end
     -- the buff can come in just after its cast
     return timer.ids ~= nil or isWindowOpen
 end
@@ -436,7 +463,7 @@ function ns.OnAuras(state, list, now)
     for id in pairs(list.other) do
         readable[id] = true
         -- known to be something else: it never stands for a cast, also not when the client hides it later
-        state.firstSeen[id] = -math_huge
+        state.other[id] = true
     end
     -- the one that ends last comes last, so it is the one that stays when there are more than the entry's max
     table_sort(list.auras, function(a, b)
@@ -444,6 +471,7 @@ function ns.OnAuras(state, list, now)
     end)
     for _, aura in ipairs(list.auras) do
         readable[aura.id] = true
+        state.other[aura.id] = nil
         local entry = state.byID[aura.spellID]
         if entry and aura.duration > 0 and aura.expires > now then
             state.durations[aura.spellID] = aura.duration
@@ -477,8 +505,7 @@ end
 -- A loading screen: the buffs can get new instance IDs, so the running bars go on by their time alone until their
 -- buff can be read again
 function ns.ForgetAuraIDs(state)
-    state.firstSeen = {}
-    state.hasList = false
+    ForgetBuffs(state)
     for _, timer in ipairs(state.timers) do
         if timer.entry.track == "aura" then
             timer.ids = nil

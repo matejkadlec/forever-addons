@@ -231,6 +231,53 @@ H.test("a loading screen renumbers the buffs: the bar goes on by its time until 
     H.same(state.timers[1].ids, { [61] = true }, "a new cast is followed by its buff again")
 end)
 
+H.test("a cast that renews a buff the AddOn could not name keeps its bar", function()
+    local ns = Load()
+    -- a /reload in the fight: the first list is hidden, and the cast renews the seal under the same number
+    local state, seals = NewState(ns, "PALADIN")
+    ns.OnAuras(state, Buffs({ 1 }, { 7 }), 100)
+    ns.OnCast(state, seals, COMMAND, 105)
+    ns.OnAuras(state, Buffs({ 1 }, { 7 }), 105)
+    ns.OnAuras(state, Buffs({ 1 }, { 7 }, { 8 }), 106.1)
+    H.eq(Timers(state), "20375@135", "the bar stays")
+    ns.OnAuras(state, Buffs({ 1 }, { 7 }), 110)
+    H.eq(Timers(state), "20375@135", "a buff that came with the cast and left is not the seal for sure")
+    ns.OnAuras(state, Buffs(), 111)
+    H.eq(Timers(state), "", "every buff gone")
+
+    -- a loading screen with a seal up, then the same
+    state, seals = NewState(ns, "PALADIN")
+    ns.OnAuras(state, Buffs({ 1, "other" }, { 2, COMMAND, 130 }), 100)
+    ns.ForgetAuraIDs(state)
+    ns.OnAuras(state, Buffs({ 51 }, { 52 }), 105)
+    ns.OnCast(state, seals, COMMAND, 110)
+    ns.OnAuras(state, Buffs({ 51 }, { 52 }), 111.2)
+    H.eq(Timers(state), "20375@140", "after a loading screen")
+
+    -- the bar ran out before the seal (it lasts longer than known), and the seal is cast again
+    state, seals = NewState(ns, "PALADIN")
+    ns.OnAuras(state, Buffs({ 1, "other" }), 90)
+    ns.OnCast(state, seals, COMMAND, 100)
+    ns.OnAuras(state, Buffs({ 1 }, { 7 }), 100)
+    ns.OnAuras(state, Buffs({ 1 }, { 7 }), 101.2)
+    ns.DropFinished(state, 130)
+    ns.OnCast(state, seals, COMMAND, 133)
+    ns.OnAuras(state, Buffs({ 1 }, { 7 }), 134.2)
+    H.eq(Timers(state), "20375@163", "cast again after its bar")
+    ns.OnAuras(state, Buffs({ 1 }), 140)
+    H.eq(Timers(state), "", "only a buff known to be something else is left")
+
+    -- seals switched on in the fight: the running seal was read as not tracked until then
+    state, seals = NewState(ns, "PALADIN")
+    ns.SetEntries(state, {})
+    ns.OnAuras(state, Buffs({ 7, "other" }), 100)
+    ns.SetEntries(state, { seals })
+    ns.OnAuras(state, Buffs({ 7 }), 105)
+    ns.OnCast(state, seals, COMMAND, 106)
+    ns.OnAuras(state, Buffs({ 7 }), 107.2)
+    H.eq(Timers(state), "20375@136", "switched on in the fight")
+end)
+
 H.test("buffs that do not end, spells switched off, test and sample bars", function()
     local ns = Load()
     local state, seals = NewState(ns, "PALADIN")

@@ -48,7 +48,7 @@ From the API documentation of the `forever` branch (1.60.1); not verified in gam
 - `C_UnitAuras.GetAuraDuration(unit, auraInstanceID)` gives a duration object that may hold secret times; `StatusBar:SetTimerDuration(duration)` and `C_DurationUtil.CreateDurationTextBinding()` draw a bar and its text from it without the AddOn reading them. ForeverSpellTimers does not need it: the time of a cast it saw is known, and bars sorted by their end need plain numbers
 - The payload of `UNIT_AURA` is `SecretWhenAurasRestricted`: register it with `RegisterUnitEvent("UNIT_AURA", "player")` and read the list instead of the payload
 - `ADDON_RESTRICTION_STATE_CHANGED` fires before a restriction starts and after it ends: read the auras again on the next frame
-- ForeverSpellTimers' way for a buff: the time from the buff itself while it is readable; a cast in combat (`UNIT_SPELLCAST_SUCCEEDED`) starts the known duration, and the instance IDs that appeared with the cast (0.5 s before to 1 s after) stand for the buff until they are gone or readable again. A buff that was up before a `/reload` in combat stays unknown until the fight ends
+- ForeverSpellTimers' way for a buff: the time from the buff itself while it is readable; a cast in combat (`UNIT_SPELLCAST_SUCCEEDED`) starts the known duration, and the instance IDs that appeared with the cast (0.5 s before to 1 s after) stand for the buff until they are gone or readable again. When none appeared, the cast renewed a buff under its old ID: then every hidden buff that was never read as something else stands for it. A buff that was up before a `/reload` in combat stays unknown until the fight ends
 
 ## No combat log
 
