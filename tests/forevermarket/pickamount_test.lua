@@ -89,6 +89,7 @@ local function Setup(buyers, settings, gold, extraFiles)
     end
     local FM, env = H.LoadAddon("addons/ForeverMarket", files)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
@@ -893,6 +894,7 @@ end)
 
 H.test("amount: a pick added to an item the sniper buys for another pick of the plan: the two need what the plan says", function()
     local FM, env, out, _, state = SnipedPicks()
+    FM.GetSettings().tablePicksLock = true -- Auto-refresh off
     local first, second = out.picks[1], out.picks[2]
     FM.TableRowClick({ row = second }, "LeftButton") -- pick #2 sent first: 11
     Back(FM, second)
@@ -920,6 +922,7 @@ end)
 -- plan's units (Capped); purchases by hand that the plan gives to an earlier pick are not the sniper's
 H.test("amount: a trace kept down by units in the mail gives nothing back: the pick sends what its steps line says", function()
     local FM, env, out, _, state = SnipedPicks()
+    FM.GetSettings().tablePicksLock = true -- Auto-refresh off
     local first, second = out.picks[1], out.picks[2]
     local planA, planB = env.clock, env.clock + 60
     FM.TableRowClick({ row = second }, "LeftButton") -- plan A: pick #2 sends its 11
@@ -953,6 +956,7 @@ end)
 -- the same units back again
 H.test("amount: three picks of one material: the second click gets back nothing the first already got back", function()
     local FM, _, out, _, state = SnipedPicks()
+    FM.GetSettings().tablePicksLock = true -- Auto-refresh off
     local first, second = out.picks[1], out.picks[2]
     local third = { key = "102", buys = { { key = "900", ah = 22, top = 1000 } }, purchases = { { key = "900", ah = 22 } },
         planAt = first.planAt, rank = 3 }
@@ -1014,6 +1018,7 @@ end)
 -- on another pick of the same material gives back (the table's ClickUnits)
 H.test("amount: after a purchase by hand the next pick's click still gets back what the sniper bought for the other", function()
     local FM, _, out, _, state = SnipedPicks()
+    FM.GetSettings().tablePicksLock = true -- Auto-refresh off
     local first, second = out.picks[1], out.picks[2]
     FM.TableRowClick({ row = second }, "LeftButton") -- pick #2 sends its 11
     Back(FM, second)

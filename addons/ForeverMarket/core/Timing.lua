@@ -41,7 +41,8 @@ FM.TIMING_STEPS = { "Recipes, vendors, material prices", "Craft rows", "Price ca
 FM.TIMING_WHY = { open = "the marketplace opened", first = "Picks shown", scan = "a deep scan", feed = "a feed import",
     refresh = "Refresh", input = "a Picks input", dropdown = "the profession or character dropdown",
     auto = "Auto-refresh", edit = "an amount you changed", reputation = "your reputation", skill = "your skill",
-    recipes = "your recipes", legacy = "your Legacy perks", questie = "Questie's data", spec = "your specialization" }
+    recipes = "your recipes", legacy = "your Legacy perks", questie = "Questie's data", spec = "your specialization",
+    forget = "a character you forgot" }
 
 -- The counts of a record in their order: the plan's planning passes and candidate evaluations; the scoring run's rows,
 -- those inside its filter, the items asked for, loaded and left out without data, the rows scored, then the calls and

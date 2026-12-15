@@ -129,7 +129,10 @@ H.test("perf: every trigger's reason is recorded", function()
         H.eq(type(FM.TIMING_WHY[want]), "string", want .. ": in words")
     end
     Why("open", function() FM.EnsureTrade() end)
+    FM.GetSettings().tablePicksLock = true -- (with Auto-refresh on the pass before has the plan)
+    FM.trade.picks = nil
     Why("first", function() FM.TableEnsurePlan("picks") end)
+    FM.GetSettings().tablePicksLock = false
     Why("input", function() FM.TableFiltersChanged("picks") end)
     Why("refresh", function() FM.TableRefresh() end)
     Why("scan", function() FM.OnDeepScanSaved() end)

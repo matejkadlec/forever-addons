@@ -258,7 +258,7 @@ local function CreateTable()
     end, "hover")
     -- Picks' budget row (FRV-95, FRV-126), on the line above the summary: "Picks [Y] Invest [X] % [x] | [g] [s] [c] [ ]
     -- Profit [P] % [x] | [g] [s] [c] [ ]"; Y = the picks the plan has at most, the budget X % of your gold and / or the
-    -- amount set, the minimum profit per item P % of a unit's cost and / or the amount set. The two checkboxes of a pair:
+    -- amount set, the minimum profit P % of a unit's cost and / or the amount of a pick set. The two checkboxes of a pair:
     -- one or both checked (the last checked one stays, FM.PicksToggle; with both, the settings panel's logic combines
     -- them), an unchecked one's boxes greyed out. Every box applies on Enter or a lost focus, Esc shows the saved value
     -- again, a change plans again
@@ -305,7 +305,7 @@ local function CreateTable()
         end)
     end
     local function Replan()
-        FM.PlanPicks() -- the picks plan again
+        FM.PlanPicks() -- the picks plan again (with Auto-refresh off the change waits for Refresh, FRV-646)
         FM.RefreshTable()
     end
     local slotsMax = FM.PICKS_MAX or 12
@@ -453,15 +453,14 @@ local function CreateTable()
         pctTip = "The budget is this share of your gold: 1 to 100 (default 90), up to 999 with Allow a budget over your gold (settings, Picks tab)." .. INVEST_BOTH .. " Enter or click elsewhere to apply.",
         manualTitle = "Budget: set manually",
         manualTip = "The budget is this amount. Over your gold it is capped there (orange), unless Allow a budget over your gold is on (settings, Picks tab)." .. INVEST_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
-    local PROFIT_WHAT = "A pick must earn at least this much on each unit it sells (after the AH cut)"
     local PROFIT_BOTH = " With both boxes checked the settings (Picks tab) choose: one is enough (default) or both are needed."
     f.profitPair = Pair({ label = "Profit", after = f.investPair.manualCheck, pair = "profit", pctKey = "tableProfitPct", pctDefault = 10,
         pctMin = 0, PctMax = function() return 999 end, amountKey = "tableProfitAmount", moneyName = "ForeverMarketPicksProfit",
         goldDigits = 3, Tip = ProfitTip,
         pctTitle = "Profit: % of a unit's cost",
-        pctTip = PROFIT_WHAT .. ": this % of what the unit costs you, 0 to 999 (default 10, checked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply.",
-        manualTitle = "Profit: amount per item",
-        manualTip = PROFIT_WHAT .. " (default 10c, unchecked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
+        pctTip = "A pick must earn at least this much on each unit it sells (after the AH cut): this % of what the unit costs you, 0 to 999 (default 10, checked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply.",
+        manualTitle = "Profit: amount per pick",
+        manualTip = "A pick must earn at least this much in total, all its units together, after the AH cut (default 1g, unchecked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
     -- the budget row's inputs, from Picks to Profit's last checkbox: the guided tour's picks-budget step outlines them
     -- (core/Tour.lua, FRV-163); shown and hidden with the row
     local budgetZone = CreateFrame("Frame", nil, budget)
@@ -478,6 +477,21 @@ local function CreateTable()
     refresh:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, FILTER_Y + 2)
     refresh:SetScript("OnClick", FM.TableRefresh)
     f.refresh = refresh -- the shown buttons line up from it to the left (LayoutFilters)
+    -- Picks with Auto-refresh off: it glows while a change waits for it (FRV-646, FM.PlanWaits; FM.TableRefreshGlow)
+    local glow = refresh:CreateTexture(nil, "OVERLAY")
+    glow:SetTexture("Interface\\Buttons\\CheckButtonGlow")
+    glow:SetBlendMode("ADD")
+    glow:SetPoint("CENTER")
+    glow:SetSize(52, 52) -- the art's ring sits on the edge of a button half its size
+    glow:Hide()
+    refresh.waitGlow = glow
+    local pulse = glow:CreateAnimationGroup()
+    pulse:SetLooping("BOUNCE")
+    local fade = pulse:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(0.35)
+    fade:SetDuration(0.8)
+    refresh.waitPulse = pulse
     FM.TourAnchor("table.refresh", refresh) -- the guided tour's picks-refresh step (core/Tour.lua, FRV-163)
     -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, BCS and Set (FRV-203, FRV-205, FRV-289, FRV-605; ui/Upgrades.lua)
     if FM.UpgradesCreateFilters then FM.UpgradesCreateFilters(f) end
@@ -499,7 +513,11 @@ local function CreateTable()
         GameTooltip:AddLine("Refresh")
         GameTooltip:AddLine("Reads your recipes and vendors again (after learning a recipe) and plans Picks again from the data now.", 1, 1, 1, true)
         if FM.PicksLocked() then
-            GameTooltip:AddLine("The other tabs refresh by themselves after every deep scan; Picks keeps its plan until you refresh it (Auto-refresh is off).", 1, 1, 1, true)
+            GameTooltip:AddLine("The numbers refresh by themselves after every deep scan. Between the scans Picks keeps its plan until you press this (Auto-refresh is off).", 1, 1, 1, true)
+            local waits = FM.PlanWaits()
+            if waits then
+                GameTooltip:AddLine("Waiting: " .. waits .. " since the plan. Refresh plans with it.", 1, 0.82, 0, true)
+            end
         else
             -- FRV-455: Auto-refresh plans again only after new AH data, the rest waits for Refresh as with the plan held
             GameTooltip:AddLine("The numbers, Picks too, refresh by themselves after every deep scan (Auto-refresh is on); your posts, auctions, bags, bank and mail wait for Refresh.", 1, 1, 1, true)
@@ -621,10 +639,7 @@ local function CreateTable()
             end
         end
         if FM.trade.pickAt then
-            -- FRV-455: with Auto-refresh on only new AH data makes a new plan
-            GameTooltip:AddLine(string_format(FM.PicksLocked()
-                and "Planned at %s: with Auto-refresh off the plan keeps this gold and budget until you refresh it."
-                or "Planned at %s: the plan keeps this gold and budget until the next deep scan or until you refresh it.",
+            GameTooltip:AddLine(string_format("Planned at %s: the plan keeps this gold and budget until the next deep scan or until you refresh it.",
                 date("%H:%M", FM.trade.pickAt)), 0.6, 0.6, 0.6, true)
         end
         GameTooltip:Show()
@@ -666,8 +681,8 @@ local function CreateTable()
     FM.TableTip(f.autoRefresh, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Auto-refresh")
-        GameTooltip:AddLine("Unchecked (default): the plan stays as it is while you buy, craft and post it, until you press Refresh or change a Picks setting; Refresh's tooltip says what came since. The other tabs keep refreshing.", 1, 1, 1, true)
-        GameTooltip:AddLine("Checked: Picks makes a new plan by itself after every deep scan (new AH data). Your posts, auctions, bags, bank and mail wait for Refresh.", 1, 1, 1, true)
+        GameTooltip:AddLine("Unchecked (default): only Refresh and a finished deep scan make a new plan. A changed setting is saved and waits (Refresh glows), and what you do to one pick changes only its row. Refresh's tooltip says what came since the plan. The other tabs keep refreshing.", 1, 1, 1, true)
+        GameTooltip:AddLine("Checked: a changed setting, an edited pick and new Data Feed prices make a new plan at once too. Your posts, auctions, bags, bank and mail wait for Refresh.", 1, 1, 1, true)
         GameTooltip:Show()
     end, "shift") -- a checkbox
     f.autoRefresh:Hide()

@@ -2429,7 +2429,8 @@ end
 local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy", "pickRank", "pickExtra", "pickPlan",
     "pickNeed", "pickDeposits", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
     "pickStock", "pickRecipes", "pickEdit", "pickOwned", "pickFrozenNeed", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
-    "pickSpent", "pickPlaces", "pickShare", "pickDynamic", "pickCountWhy", "pickWide", "pickMinSlots", "pickLeft", "pickFormula" }
+    "pickSpent", "pickPlaces", "pickShare", "pickDynamic", "pickCountWhy", "pickWide", "pickMinSlots", "pickLeft", "pickFormula",
+    "pickSettings", "pickInputs", "pickWait" }
 FM.PICK_FIELDS = PICK_FIELDS
 
 -- The craft numbers "Past 3 days" averages stay the latest scan's alone (FRV-196): a row a material's reference
@@ -2466,10 +2467,14 @@ local function ListedMaterials(sources, view)
     return keys
 end
 
--- The plan is held (Picks tab, the default; FRV-63): only you make a new plan. The tab's checkbox is "Auto-refresh"
+-- The plan is held (Picks tab, the default; FRV-63). The tab's checkbox is "Auto-refresh"
 -- since 1.59 (FRV-221), checked while this is false; "Lock plan after refresh" until then. Auto-refresh plans again by
 -- itself only after new AH data (FRV-455: a deep scan or a newer feed snapshot, FM.ComputeTrade); your posts, auctions,
 -- bags, bank, mail, recipes and moves wait for Refresh, as with the plan held
+-- Held means held (FRV-646): once there is a plan, only Refresh (FM.PlanPicks) and a deep scan of yours that finished
+-- (FM.OnDeepScanSaved) make a new one. A changed input is saved
+-- and waits (FM.PlanWaits: Refresh glows, the summary says so), and an action on one pick changes its row alone
+-- (FM.ReplanPicks)
 function FM.PicksLocked()
     return FM.GetSettings().tablePicksLock ~= false
 end
@@ -2668,17 +2673,46 @@ local function Join(onDone, why, planOnly)
     end
 end
 
+-- Whether a setting the other tabs' rows are made with (FM.ROW_SETTINGS) changed since they were made
+local function RowSettingsChanged()
+    local was = type(FM.trade) == "table" and FM.trade.rowsOf
+    if type(was) ~= "table" then return false end
+    local settings = FM.GetSettings()
+    for _, key in ipairs(FM.ROW_SETTINGS) do
+        if was[key] ~= settings[key] then return true end
+    end
+    return false
+end
+
+-- What waits for Refresh with the plan held although no setting says so, by what asked for the plan (FM.PlanWait)
+local PLAN_WAIT = { spec = "your specialization changed", forget = "a character is gone" }
+
 -- A new Picks plan, asked for by you: the refresh button, a change of a Picks input, the first view of Picks in a
 -- session. keep: the craft picks that stay in it keep their target and what you crafted of them (FRV-104; switching the
 -- lock off), else what you crafted is units you hold. why: what asked for it (FM.TIMING_WHY). everything: the other tabs
 -- are computed again in the same pass whatever changed (Refresh), else only when their rows are not what they would be
 -- now (FM.RowsStand, FRV-565). The first view of a session (why "first") shows the plan saved at logout while it still
 -- stands (FM.RestorePlan, FRV-633); anything else asks for a new one
+-- With Auto-refresh off (FRV-646) only Refresh (and a deep scan, FM.OnDeepScanSaved) replaces a plan, the one shown or the one saved at logout (why "refresh",
+-- or "first": there is none to show). Anything else leaves it as it is and waits for Refresh: no pass runs, unless the
+-- other tabs need one (everything, or a setting their rows are made with); that one keeps the plan. Without a plan one is
+-- made once Picks shows. Returns whether a plan was asked for
 function FM.PlanPicks(keep, why, everything)
+    if FM.PicksLocked() and why ~= "refresh" and why ~= "first" then
+        local trade = FM.trade
+        local held = type(trade) == "table" and trade.picks ~= nil or FM.SavedPlanWaits ~= nil and FM.SavedPlanWaits()
+        if held or not (FM.PicksShown and FM.PicksShown()) then
+            if PLAN_WAIT[why] and FM.PlanWait then FM.PlanWait(PLAN_WAIT[why]) end
+            if FM.PicksHeldSync then FM.PicksHeldSync() end -- an item you ignore leaves the list at once
+            if everything or RowSettingsChanged() then FM.ComputeTrade(false, nil, why or "input") end
+            return false
+        end
+    end
     planRequested = true
     planNew = planNew or why ~= "first"
     planKeep = planKeep or (keep and true or false)
     FM.ComputeTrade(false, nil, why or "input", not everything)
+    return true
 end
 
 -- Whether there is a snapshot to compute from; without one the tables say so (NoNumbers)
@@ -3131,6 +3165,8 @@ function FM.StartTrade(planOnly)
             -- for starts them anew
             local carry = hasPlan and (not asked or keep) and FM.PickCarry and FM.PickCarry(held.picks) or nil
             -- (the completed picks leave first, with the number you set on them, FRV-626)
+            local settings = FM.PlanSettings and FM.PlanSettings() or nil -- what it is made with (FM.PlanWaits)
+            local inputs = FM.PlanInputs and FM.PlanInputs() or nil
             local frozen, completed
             frozen, completed, out.pickSpent = FM.KeptFrozenPicks()
             for _, key in ipairs(completed or {}) do pass.completed[#pass.completed + 1] = key end
@@ -3144,6 +3180,7 @@ function FM.StartTrade(planOnly)
                 local at = math_max(now, ((held and held.pickAt) or 0) + 1)
                 out.pickAt, out.pickT, out.pickListings, out.pickStock = at, out.t, out.listingsVersion, out.stockVersion
                 out.pickRecipes = out.recipesVersion
+                out.pickSettings, out.pickInputs, out.pickWait = settings, inputs, nil
                 FM.DropFailedSetPicks(out)
                 done()
             end)
@@ -3192,6 +3229,11 @@ function FM.OnDeepScanSaved(why)
         local ok, err = pcall(FM.WatchCheckSnapshot)
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end
+    -- your own deep scan makes a new Picks plan with Auto-refresh off too (FRV-646), keeping what you crafted of its picks
+    -- as an automatic one does; a feed import leaves the held plan
+    if why ~= "feed" and FM.PicksLocked() and not (FM.MarketEnabled and not FM.MarketEnabled()) then
+        planRequested, planNew, planKeep = true, true, true
+    end
     FM.ComputeTrade(true, nil, why or "scan")
     if FM.DatabaseStartPass then
         local ok, err = pcall(FM.DatabaseStartPass)
@@ -3218,6 +3260,13 @@ FM.TradeBusy = function() return running end
 -- its numbers are half the old ones). The plan is not saved like this (trade/PickState.lua, FRV-633)
 function FM.PlanPending()
     return running and (planRequested or pass.planning and pass.asked or not pass.start) and true or false
+end
+
+-- Whether the pass that runs leaves the Picks plan shown as it is (FRV-646: Auto-refresh off and no plan asked for): the
+-- loader does not cover Picks then, whose rows nothing changes
+function FM.PassKeepsPlan()
+    return running and pass.start ~= nil and FM.PicksLocked() and not planRequested and not (pass.planning and pass.asked)
+        and type(FM.trade) == "table" and FM.trade.picks ~= nil and not FM.PicksPlanEmpty(FM.trade) and true or false
 end
 
 -- The moment of the plan the pass that runs makes: the start of its work (trade.pickNow once it is shown), its picks
@@ -3313,13 +3362,7 @@ local function RemoveShown(trade, key)
     for i = #(trade.picks or {}), 1, -1 do
         if trade.picks[i].key == key then table.remove(trade.picks, i) end
     end
-    trade.pickRank, trade.pickExtra = {}, {}
-    for i, p in ipairs(trade.picks) do
-        p.rank = i
-        trade.pickRank[p.key] = i
-        if p.extra then trade.pickExtra[p.key] = true end
-    end
-    if FM.PlanTotals then FM.PlanTotals(trade) end -- one in the plan (completed, FRV-626) leaves its numbers too
+    FM.NumberPicks(trade) -- one in the plan (completed, FRV-626) leaves the plan's numbers too
 end
 
 -- The picks of the plan shown before those out of scope: their ranks start after it
@@ -3331,34 +3374,100 @@ local function PlanLast(trade)
     return n
 end
 
+-- What came while a pass ran, put right in a plan that is held (FRV-646), no pick of it planned again: a pick you hid or
+-- ignored leaves it, one whose frozen copy ended too, and one you froze or added that it does not have takes its place
+local function SyncHeld(trade, r, view)
+    local hidden = FM.HiddenPicks and FM.HiddenPicks() or {}
+    local changed, shown = false, {}
+    for i = #trade.picks, 1, -1 do
+        local p = trade.picks[i]
+        if hidden[p.key] or FM.IsExcluded(p.key) or p.frozen and not FM.FrozenPickEntry(p.key) then
+            RemoveShown(trade, p.key)
+            changed = true
+        else
+            shown[p.key] = p
+        end
+    end
+    local function Wants(key) return not hidden[key] and not FM.IsExcluded(key) end
+    for _, e in ipairs(FM.FrozenPickList and FM.FrozenPickList() or {}) do
+        local p = shown[e.key]
+        if Wants(e.key) and not (p and p.frozen and not p.extra) then
+            changed = FM.PlaceFrozen(trade, ReplanContext(trade, r, view), e.key) ~= nil or changed
+            shown[e.key] = true
+        end
+    end
+    for _, e in ipairs(FM.SetPickList and FM.SetPickList() or {}) do
+        if Wants(e.key) and not shown[e.key] and not (trade.pickRemoved and trade.pickRemoved[e.key]) then
+            changed = FM.RemakePick(trade, ReplanContext(trade, r, view), e.key, e) ~= nil or changed
+        end
+    end
+    if not changed then return end
+    trade.pickEdit = (trade.pickEdit or 0) + 1
+    if trade.pickAt and FM.SnipeFollowPlan then
+        local ok, e = pcall(FM.SnipeFollowPlan, ShownBuysLeft(trade), trade.pickAt, true)
+        if not ok and geterrorhandler then geterrorhandler()(e) end
+    end
+    if FM.RefreshTable then FM.RefreshTable() end
+end
+
 -- Your amounts in the plan shown (FRV-188): the plan is made again around them (ReplanContext: as of its own moment),
 -- keeping its time (pickAt: the sniper's trace and the sticky tooltips go by it). It runs like a pass (FM.TradeBusy; the
 -- table shows the plan before it meanwhile), counts the edit (pickEdit), lets the sniper follow every pick within the
 -- plan with what each still has to buy (FM.PickBuysLeft) and draws the table. A set pick that gives no pick is dropped
 -- and the chat says why (edited: the key just set, "Failed to set the amount of ..."); a set pick done since the plan
 -- stays until a new plan (FM.PruneSetPicks(true)). extra: the edited pick is out of scope (review round 1 of PR 90):
--- made again alone (FM.RemakeExtra, with your number or, emptied, its own), the plan untouched, and the sniper follows
+-- made again alone (FM.RemakePick, with your number or, emptied, its own), the plan untouched, and the sniper follows
 -- that pick only; a pick out of scope that is no pick now by its own numbers leaves the list. view: the scan's (the
 -- latest, as for every pass; a test gives its own). slots: the picks it has at most, another number than the plan's (a
--- pick you froze from out of scope, FRV-627). Returns true, or false and why it did not start (or, extra, failed)
-function FM.ReplanPicks(edited, view, extra, slots)
+-- pick you froze from out of scope, FRV-627). Returns true, or false and why it did not start (or, extra, failed).
+-- With Auto-refresh off (FRV-646) the plan is never made again around an edit: the edited pick is made again alone also
+-- when it is one of the plan (a frozen one as its saved copy has it, FM.PlaceFrozen), the others stay as they are; without
+-- an edited pick only what came while a pass ran is put right (SyncHeld). place: the number the edited pick gets
+-- ("Add item to Picks...": the first)
+function FM.ReplanPicks(edited, view, extra, slots, place)
     if running then return false, "the table is computing, try again in a moment" end
     local trade = FM.trade
     if not (trade and trade.picks and FM.ComputePicks) then return false, "there is no plan" end
     local r = FM.R()
     if not (r.last and r.last.t and type(r.last.fp) == "table") then return false, "there is no scan" end
     if FM.PruneSetPicks then FM.PruneSetPicks(true) end
+    local held = FM.PicksLocked()
+    if held and not edited then
+        SyncHeld(trade, r, view)
+        return true
+    end
     local ctx = ReplanContext(trade, r, view)
     ctx.slots = slots or ctx.slots
-    if extra then
-        local entry = FM.SetPickEntry(edited)
-        local pick, why = FM.RemakeExtra(trade, ctx, edited, entry)
-        if not pick and entry then return false, why end
-        if not pick then RemoveShown(trade, edited) end
+    if extra or held then
+        local frozen, pick, why = held and FM.FrozenPickEntry and FM.FrozenPickEntry(edited), nil, nil
+        if frozen then
+            pick = FM.PlaceFrozen(trade, ctx, edited)
+            if not pick then return false, "an error stopped it" end
+        else
+            local entry = FM.SetPickEntry(edited)
+            ctx.place = place
+            pick, why = FM.RemakePick(trade, ctx, edited, entry)
+            if not pick and entry then return false, why end
+            if not pick then
+                -- one of the plan never leaves silently: the summary names it and why (FRV-282)
+                if not extra then
+                    for _, p in ipairs(trade.picks) do
+                        if p.key == edited and not p.extra then
+                            trade.pickLeft = trade.pickLeft or {}
+                            table.insert(trade.pickLeft, { key = edited, why = why })
+                        end
+                    end
+                end
+                if trade.pickWhy then trade.pickWhy[edited] = why end
+                RemoveShown(trade, edited)
+            end
+        end
         trade.pickEdit = (trade.pickEdit or 0) + 1
         if trade.pickAt and FM.SnipeFollowPlan then
-            local ok, e = pcall(FM.SnipeFollowPlan, { { key = edited, buys = pick and FM.PickBuysLeft(pick) or {} } },
-                trade.pickAt, edited)
+            -- one of the plan shares its purchases with the others: the sniper follows them all
+            local all = not extra or pick and not pick.extra
+            local ok, e = pcall(FM.SnipeFollowPlan, all and ShownBuysLeft(trade)
+                or { { key = edited, buys = pick and FM.PickBuysLeft(pick) or {} } }, trade.pickAt, all and true or edited)
             if not ok and geterrorhandler then geterrorhandler()(e) end
         end
         if FM.RefreshTable then FM.RefreshTable() end
@@ -3432,7 +3541,7 @@ function FM.SetPickAmount(key, amount)
     if amount == nil then
         if not (old or pick.amountSet) then return false, "it has the plan's number" end
         FM.SaveSetPick(key, nil)
-        local ok, why = FM.ReplanPicks(pick.extra and key or nil, nil, pick.extra)
+        local ok, why = FM.ReplanPicks((pick.extra or FM.PicksLocked()) and key or nil, nil, pick.extra)
         if not ok then FM.SaveSetPick(key, old) end
         return ok, why
     end
@@ -3529,7 +3638,12 @@ function FM.AddSetPick(key, from, n, prices, held)
         held0 = old and old.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = old and old.got or 0,
         gotPlan = old and old.gotPlan or nil })
     if not plan then
-        FM.PlanPicks()
+        if FM.PicksLocked() then
+            FM.PicksSyncLater(key) -- a plan saved at logout does not have it: it joins that one
+            FM.PlanPicks(nil, "first")
+        else
+            FM.PlanPicks()
+        end
         return true
     end
     -- an item you removed from this plan (Remove from Picks) comes back: the plan made again leaves removed items out
@@ -3542,7 +3656,7 @@ function FM.AddSetPick(key, from, n, prices, held)
         end
         trade.pickRemoved = removed
     end
-    local ok, why = FM.ReplanPicks(key)
+    local ok, why = FM.ReplanPicks(key, nil, nil, nil, 1)
     if not ok then
         FM.SaveSetPick(key, old) -- nothing changed
         trade.pickRemoved = before
@@ -3577,7 +3691,7 @@ function FM.TakeOutPick(key, alone)
     for k in pairs(type(before) == "table" and before or {}) do removed[k] = true end
     removed[key] = true
     trade.pickRemoved = removed
-    if not alone then
+    if not alone and not FM.PicksLocked() then -- (Auto-refresh off: its gold waits for Refresh, FRV-646)
         local ok, why = FM.ReplanPicks()
         if not ok then trade.pickRemoved = before end
         return ok, why

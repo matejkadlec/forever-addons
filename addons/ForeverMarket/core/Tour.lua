@@ -133,13 +133,13 @@ FM.TOUR_STEPS = {
     { id = "picks-budget", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
         anchor = "table.budget", sides = { "bottom", "top" }, align = "start",
         variants = { { when = "noDynamicPicks",
-            text = "Invest: how much of your gold the plan may use, as a share or an amount. Profit: the least a pick must earn on each item. Picks: how many picks the plan may have. Change a value and press Enter: the plan is made again." } },
+            text = "Invest: how much of your gold the plan may use, as a share or an amount. Profit: the least a pick must earn, as a share on each item or an amount for the whole pick. Picks: how many picks the plan may have. Change a value and press Enter, then click Refresh for the new plan." } },
         title = "The budget row",
-        text = "Invest: how much of your gold the plan may use, as a share or an amount. Profit: the least a pick must earn on each item. The number of picks is chosen for you. Change a value and press Enter: the plan is made again." },
+        text = "Invest: how much of your gold the plan may use, as a share or an amount. Profit: the least a pick must earn, as a share on each item or an amount for the whole pick. The number of picks is chosen for you. Change a value and press Enter, then click Refresh for the new plan." },
     { id = "picks-refresh", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
         anchor = "table.refresh", sides = { "bottom", "left" }, align = "end",
         title = "The plan waits for you",
-        text = "A plan stays as it is while you buy, craft and post it, even when new scans come in. Click Refresh for a new one from the prices now; Auto-refresh, in the budget row, makes Picks do that by itself." },
+        text = "A plan stays as it is while you buy, craft and post it. A deep scan makes a new one from its prices, and so does Refresh at any time. With Auto-refresh, in the budget row, a changed setting does it by itself too." },
 
     -- Buy (FRV-495): the strip shows the tab only at the Auction House, so away from it the first step waits there with a
     -- Skip, which passes the chapter (at the Auction House that step is passed unseen); its need of the marketplace makes

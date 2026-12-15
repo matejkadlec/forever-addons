@@ -217,11 +217,11 @@ local function BuildRow(b)
                 .. "what is done already counts on.", 0.4, 0.75, 1, true)
         elseif how == "set" or how == "over" or (pick.amountSet and pick.amountNote) then
             -- a set pick (FRV-188): the plan was made around it, new plans keep it while Keep edits is on
-            GameTooltip:AddLine("Set by you: the rest of the plan was made again around it"
-                .. (FM.PicksLockManual() and ", and new plans keep it (Keep edits)." or ".")
+            GameTooltip:AddLine("Set by you"
+                .. (FM.PicksLockManual() and ": new plans keep it (Keep edits)." or ".")
                 .. " Right-click > Reset amount gives the plan's own number back.", 0.4, 0.75, 1, true)
         else
-            GameTooltip:AddLine("The plan's number. Click it to type yours: the pick takes it and the rest of the plan is made again around it.", 1, 1, 1, true)
+            GameTooltip:AddLine("The plan's number. Click it to type yours: the pick takes it, " .. FM.PickEditText() .. ".", 1, 1, 1, true)
         end
         GameTooltip:AddLine("Enter sets it, Escape or a click elsewhere keeps the old number.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()

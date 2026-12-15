@@ -218,19 +218,22 @@ end
 -- budget: "Plan for your 10g 22s"; one before FRV-126 no Profit; a plan that fills its slots: "5 picks"). The line
 -- has the window's width to itself (FRV-221); when a plan was made is in its tooltip, no longer in the line.
 -- short = for a line that is still too long: the budget as "Budget: 12g 40s (75%)"
+-- With Auto-refresh off a change that waits comes first, in grey: "settings changed: Refresh to plan again" (FRV-646)
 local function PickSummary(short)
     local trade = FM.trade
     if not (trade and trade.picks and trade.pickGold) then return "" end
+    local waits = FM.PlanWaits and FM.PlanWaits()
+    waits = waits and (GREY .. waits .. ": Refresh to plan again|r") or ""
     local n = trade.pickPlan or 0
     local sep = GREY .. "  ·  |r"
     local funds = trade.pickFunds
-    local profit = (trade.pickProfit and FM.PicksProfitText) and (sep .. "Profit: " .. FM.PicksProfitText(trade.pickProfit, nil, "short")) or ""
+    local profit = (trade.pickProfit and FM.PicksProfitText) and (sep .. "Profit: " .. FM.PicksProfitText(trade.pickProfit, nil, "pick")) or ""
     -- your set picks together can need more than the budget (FRV-188, your choice): said in orange right after it, where
     -- a line too long for the window does not cut it off
     local over = (trade.pickNeed or 0) > (trade.pickBudget or math.huge) + 0.5 and (ORANGE .. " over budget|r") or ""
     local budget = funds and ((short and funds.mode ~= "manual" and funds.mode ~= "both")
         and string_format("%s (%d%%)", Money(funds.budget), funds.pct or 0) or BudgetText(funds, true))
-    local text = (funds and ("Gold: " .. GoldText(funds) .. sep .. "Budget: " .. budget .. over)
+    local text = (waits ~= "" and (waits .. sep) or "") .. (funds and ("Gold: " .. GoldText(funds) .. sep .. "Budget: " .. budget .. over)
         or ("Plan for your " .. Money(trade.pickGold) .. over)) .. profit .. ":   "
     -- FRV-282: picks the plan before had and this one dropped, never silently (why: the tooltip)
     local nLeft = FM.PICKS_COUNT_UI.Left(trade)
@@ -255,7 +258,7 @@ local function PickSummary(short)
 end
 FM.TablePickSummary = PickSummary -- for the tests
 
--- The minimum profit per item in a tooltip (FRV-126): "Minimum profit: at least 10% or 25c per item, the lower one"
+-- The minimum profit in a tooltip (FRV-126, FRV-635): "Minimum profit: at least 10% per item or 1g per pick, the lower one"
 local function ProfitTooltip(rule)
     if not (rule and FM.PicksProfitText) then return end
     GameTooltip:AddDoubleLine("Minimum profit", FM.PicksProfitText(rule, nil, "line"), 1, 0.82, 0, 1, 1, 1)

@@ -40,6 +40,7 @@ end
 local function World(settings)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     local s = FM.GetSettings()
     s.tablePicksDynamic, s.tablePicksFormula = false, "ppg"
     s.tableInvestManual, s.tableInvestPctOn, s.tableInvestAmount, s.tableInvestPicks = true, false, 100000, 2
@@ -157,7 +158,7 @@ end
 local GONE = { { 10000, 55 } }
 local LESS = { { 4000, 2 }, { 10000, 55 } }
 
-H.test("flip gone: no unit left at its price: it leaves and its gold goes to the others, Auto-refresh on or off (FRV-625)", function()
+H.test("flip gone: no unit left at its price: it leaves; its gold goes to the others with Auto-refresh on (FRV-625, FRV-646)", function()
     for _, lock in ipairs({ true, false }) do
         for _, edits in ipairs({ true, false }) do
             local what = (lock and "Auto-refresh off" or "Auto-refresh on") .. (edits and ", Keep edits" or "")
@@ -165,7 +166,12 @@ H.test("flip gone: no unit left at its price: it leaves and its gold goes to the
             local craft, at = w.Pick("201").invest, w.FM.trade.pickAt
             w.Commodity(GONE)
             H.eq(w.Pick(), nil, what .. ": out of the plan")
-            H.eq(w.Pick("201").invest > craft, true, what .. ": the craft has more gold: " .. w.Pick("201").invest)
+            if lock then
+                H.eq(w.Pick("201").invest, craft, what .. ": the craft stays as planned")
+                H.same({ #w.FM.trade.pickLeft, w.FM.trade.pickLeft[1].key }, { 1, "105" }, what .. ": the summary names the one that left")
+            else
+                H.eq(w.Pick("201").invest > craft, true, what .. ": the craft has more gold: " .. w.Pick("201").invest)
+            end
             H.eq(w.FM.trade.pickAt, at, what .. ": the same plan, made again in place")
             H.eq(tostring(w.FM.trade.pickWhy["105"]):find("its cheap listings are gone", 1, true) ~= nil, true,
                 what .. ": the reason: " .. tostring(w.FM.trade.pickWhy["105"]))

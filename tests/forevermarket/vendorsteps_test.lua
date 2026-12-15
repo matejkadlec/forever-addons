@@ -186,6 +186,7 @@ end)
 
 H.test("vendor steps: a plan made again as of its moment reads your bags without them", function()
     local w, FM = World()
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on
     local out = w.Plan()
     local n = w.Threads(w.Pick("201"))
     w.Leather()

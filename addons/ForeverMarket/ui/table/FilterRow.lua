@@ -243,8 +243,8 @@ local function CharDropdown(f)
 end
 
 -- The Picks formula (FRV-369; the plan's side is FRV-368, FM.PicksFormula and theta in trade/Picks.lua): Blizzard's
--- dropdown left of the profession's, on Picks only, its entries in this order. A change plans again (a Picks input,
--- also when locked); the entry already chosen changes nothing. Per character through the Settings scope
+-- dropdown left of the profession's, on Picks only, its entries in this order. A change plans again (a Picks input;
+-- with Auto-refresh off it waits for Refresh, FRV-646); the entry already chosen changes nothing. Per character through the Settings scope
 FM.PICKS_FORMULA_UI = {
     order = { "optimized", "ppg", "pph" },
     name = { optimized = "Optimized profit", ppg = "Maximize PPG", pph = "Maximize PPH" },

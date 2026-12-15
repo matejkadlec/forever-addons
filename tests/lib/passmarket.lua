@@ -85,6 +85,7 @@ function M.Load(files, before)
     env.C_TooltipInfo = { GetItemByID = function() return nil end }
     env.C_Spell = { GetSpellInfo = function() return { castTime = 3000 } end }
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: a plan asked for is made (off: heldplan_test.lua)
     FM.SuffixUnknown = function() return false end
     local r = FM.R()
     r.charInfo.Tester = { guid = ME }

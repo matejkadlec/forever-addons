@@ -148,8 +148,8 @@ H.test("help: Clicks and keys lists every click under its section, the keys as t
     H.eq(Terms(lines)[1] .. " / " .. Terms(lines)[2], "U / SHIFT-Y", "the keys bound now")
     -- a row click names its tabs by their labels
     for _, line in ipairs(Of(lines, "line")) do
-        if line.term == "Ctrl+click" and line.text:find("profession window", 1, true) then
-            H.eq(line.text:find("On Picks, Craft, Flip, Learn, Level up, Items, Watchlist, Favorites and Ignored.", 1, true) ~= nil,
+        if line.term == "Ctrl+click" and line.text:find("profession window on the recipe", 1, true) then
+            H.eq(line.text:find("On Craft, Flip, Learn, Level up, Items, Watchlist, Favorites and Ignored.", 1, true) ~= nil,
                 true, "Ctrl+click's tabs")
         end
     end

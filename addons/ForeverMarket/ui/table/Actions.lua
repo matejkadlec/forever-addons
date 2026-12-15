@@ -244,7 +244,7 @@ local function AddFavoriteIgnore(add, key)
         FM.SetExcluded(key, not ignored)
         FM.Print(ignored and (Name(key) .. " is back in the marketplace.")
             or (Name(key) .. " ignored: hidden from the other tabs and the picks. Items > Ignored lists it."))
-        FM.PlanPicks() -- picks plan the gold again without it
+        FM.PlanPicks() -- picks plan the gold again without it (Auto-refresh off: it just leaves them, FRV-646)
         FM.RefreshTable()
     end)
 end
@@ -269,9 +269,10 @@ local function ShowPickMenu(button, row)
         Tip(Add(done and (GREEN .. "Mark as completed|r") or "Mark as completed", function()
             Failed("take out", pick, FM.CompletePick(key))
         end), "Mark as completed", done and "Hides this completed pick."
-            or "It leaves the plan now, its gold goes to the next pick. A later plan may choose its item again.")
+            or "It leaves the plan now, " .. FM.PickEditText(true) .. ". A later plan may choose its item again.")
         Tip(Add("Hide plan from Picks", function() Failed("hide the pick of", pick, FM.HidePick(key)) end), "Hide plan from Picks",
-            "No pick of it for " .. FM.HideTimeText(FM.HidePickMinutes()) .. ", its gold goes to the next pick; then it comes back. "
+            "No pick of it for " .. FM.HideTimeText(FM.HidePickMinutes()) .. ", " .. FM.PickEditText(true) .. "; then it comes back"
+            .. (FM.PicksLocked() and " with the next plan. " or ". ")
             .. "Settings > Picks: Hide plan for sets how long.")
         if FM.BuyShowSelection and not (FM.TableTabChecked and not FM.TableTabChecked("buy")) then
             AddShowOnBuy(Add, Name(key), ShoppingList(row), pick)
@@ -321,7 +322,7 @@ local function ShowPickMenu(button, row)
             Disable(reset, "Its amount cannot be set", why)
         else
             Tip(change, "Change amount", pick.frozen and "Your own target for it; what is done already counts on."
-                or "Your own amount for it: the plan is made again around it.")
+                or "Your own amount for it: " .. FM.PickEditText() .. ".")
             if pick.frozen then
                 Tip(reset, "Reset amount", "The number the plan gives it now, on top of what is done already.")
             elseif not pick.amountSet then
@@ -391,7 +392,8 @@ local function ShowRowMenu(button, row)
         if row.hiddenPick and FM.UnhidePick then
             Add("Show this pick again", function()
                 local shown = FM.UnhidePick(key)
-                FM.Print(Name(key) .. (shown and ": shown on Picks again, the plan counts with it." or ": it was not hidden any more."))
+                FM.Print(Name(key) .. (shown and (FM.PicksLocked() and ": no longer hidden, Refresh on Picks plans with it."
+                    or ": shown on Picks again, the plan counts with it.") or ": it was not hidden any more."))
                 FM.PlanPicks()
                 FM.RefreshTable()
             end)
@@ -480,8 +482,12 @@ local function OnRowClick(button, mouseButton)
         return
     end
     -- Ctrl+click: the row's recipe in its profession window, a pick's crafts in the count box (FRV-132, ui/OpenRecipe.lua);
-    -- a row without a craft you know says why
-    if mouseButton ~= "RightButton" and IsControlKeyDown and IsControlKeyDown() then -- guide: row.recipe, upgrade.tryOn
+    -- a row without a craft you know says why; a pick's crafts into the craft queue (FRV-647, ui/CraftQueue.lua)
+    if mouseButton ~= "RightButton" and IsControlKeyDown and IsControlKeyDown() then -- guide: row.recipe, pick.queue, upgrade.tryOn
+        if CurrentTab().picks then
+            if FM.QueuePick then FM.QueuePick(PickNow(row.stepsOf or row)) end
+            return
+        end
         -- Upgrades: the item in the Dressing Room (FRV-205), no chat line
         if CurrentTab().upgrades then
             if FM.UpgradeTryOn then FM.UpgradeTryOn(row) end
@@ -597,6 +603,15 @@ local function OnRowClick(button, mouseButton)
         local link = ItemLink(row.key)
         if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
         return
+    end
+    -- a craft pick away from the Auction House: its recipe in the profession window (FRV-647); one that has none to open
+    -- (a flip, another character's, not learned yet) as any row
+    if CurrentTab().picks and not FM.ahOpen and FM.CraftTarget then -- guide: pick.recipe
+        local target = FM.CraftTarget(RowSource(row.stepsOf or row))
+        if target then
+            FM.OpenRecipe(target)
+            return
+        end
     end
     SearchAtAH(row)
 end

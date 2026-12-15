@@ -87,7 +87,8 @@ FM.DEFAULTS = {
                                -- within one of them (the larger)
     tableProfitPct = 10, -- picks: "Profit [P] %": a pick earns at least P % of what one unit costs you per item (FRV-126)
     tableProfitPctOn = true, -- picks: the Profit % checked
-    tableProfitAmount = 10, -- picks: "Profit ... [g] [s] [c]": a pick earns at least this per item, in copper (FRV-126)
+    tableProfitAmount = 10000, -- picks: "Profit ... [g] [s] [c]": a pick earns at least this in total, all its units, in
+                               -- copper (FRV-126; per item and 10c by default until 1.171, FRV-635: a saved one stays)
     tableProfitManual = false, -- picks: the Profit amount checked
     tableProfitLogic = "either", -- picks: Profit under "When % and amount are both checked" (settings, Picks tab,
                                  -- FRV-126), both boxes checked: "either" = one of them is met (the lower), "both" =
@@ -110,7 +111,7 @@ FM.DEFAULTS = {
     tableTimePct = 2, -- craft materials: buying one you can craft may cost this many % more per second of crafting it saves (FRV-69)
     tableMatRefHours = 8, -- craft materials: one bought on the AH costs at least the average cheapest price of others of
                           -- the last 8 hours (FRV-196, FM.MaterialRef; 0 = the latest scan alone)
-    tablePicksLock = true, -- picks: the plan is held: only Refresh or a Picks input makes a new one. The tab shows it
+    tablePicksLock = true, -- picks: the plan is held: only Refresh or a deep scan makes a new one. The tab shows it
     -- as "Auto-refresh" unchecked (FRV-221; "Lock plan after refresh" checked until 1.58): the key and its values stay,
     -- so a saved choice keeps its behaviour
     tablePicksLockManual = true, -- picks: "Keep edits" ("Lock manual plan changes" until 1.58): a new plan keeps the
@@ -356,8 +357,8 @@ FM.SETTING_RANGE = {
     -- 9999g, since FRV-221; 6 digits until 1.58: a larger saved amount is clamped to the new limit at load)
     tableInvestPct = { 1, 999 },
     tableInvestAmount = { 0, 9999 * 10000 + 9999 },
-    -- the Picks row's Profit (FRV-126): the % of a unit's cost (3 digits) and the amount (999g 99s 99c, as the table's
-    -- minimum profit per item)
+    -- the Picks row's Profit (FRV-126): the % of a unit's cost (3 digits) and the amount of a whole pick (FRV-635; 999g
+    -- 99s 99c, as the table's minimum profit per item)
     tableProfitPct = { 0, 999 },
     tableProfitAmount = { 0, 999 * 10000 + 9999 },
     -- the Watchlist section (FRV-145): a new watch's min. units and change, the quiet time of every watch (0: none)
@@ -952,9 +953,32 @@ local settingsView = setmetatable({}, {
     end,
 })
 
+local pinnedView -- while FM.WithSettings runs: the settings with some of them as they were
+
 function FM.GetSettings()
     if not FM.db then return FM.DEFAULTS end
-    return settingsView
+    return pinnedView or settingsView
+end
+
+-- Calls fn with the settings named in keys (key = true) read as values has them, nil included, the others as they are
+-- saved: a pick of the held plan is made again with the settings its plan was made with (FRV-646). Nothing is written to
+-- a pinned one. Returns what fn returns; its error goes on after the settings are back
+function FM.WithSettings(values, keys, fn, ...)
+    local before = pinnedView
+    pinnedView = setmetatable({}, {
+        __index = function(_, key)
+            if keys[key] then return values[key] end
+            return settingsView[key]
+        end,
+        __newindex = function(_, key, value)
+            if not keys[key] then settingsView[key] = value end
+        end })
+    local function Back(ok, ...)
+        pinnedView = before
+        if not ok then error((...), 0) end
+        return ...
+    end
+    return Back(pcall(fn, ...))
 end
 
 ---------------------------------------------------------------- the marketplace and the sniper on or off (FRV-253)

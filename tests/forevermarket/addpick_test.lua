@@ -73,6 +73,7 @@ end
 local function Setup(owned, mail)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg"
     env.clock = FM.EPOCH + NOW_MINUTES * 60
@@ -425,6 +426,7 @@ H.test("snipe materials: the sniper's budget left today, also before it started"
     local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
         "scan/SearchQueue.lua", "scan/Sniper.lua" })
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     env.clock = 1795100000
     env.money = 100 * G
     env.GetMoney = function() return env.money end
@@ -616,6 +618,7 @@ end)
 
 H.test("menu: Freeze this plan, then Unfreeze this plan on the frozen pick; also one out of scope (FRV-404, FRV-627)", function()
     local FM, env = MenuSetup()
+    FM.GetSettings().tablePicksLock = true -- Auto-refresh off
     FM.TableSelectTab("picks")
     FM.TrackTarget = function() return nil end
     local pick = FM.trade.picks[1]

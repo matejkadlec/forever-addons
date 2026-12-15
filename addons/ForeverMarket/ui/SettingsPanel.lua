@@ -239,7 +239,7 @@ end
 
 local LOGIC_TIPS = {
     tableInvestLogic = "With both boxes of Invest checked in the Picks row. The smaller budget (default): the plan stays within the % of your gold and within the amount. The larger budget: within at least one of the two.",
-    tableProfitLogic = "With both boxes of Profit checked in the Picks row. One is enough (default): a pick passes when it earns the % or the amount per item. Both are needed: it must earn both.",
+    tableProfitLogic = "With both boxes of Profit checked in the Picks row. One is enough (default): a pick passes when it earns the % per item or the amount per pick. Both are needed: it must earn both.",
 }
 -- Which layer the Marketplace and the Sniper window show in (FRV-219, ui/Layers.lua): one dropdown each
 local PRIORITY_TIPS = {
@@ -1341,9 +1341,9 @@ function BUILD.Picks(tab)
     -- what leaves the list: completed picks (FRV-626), and how long "Hide plan from Picks" keeps one away (FRV-627)
     g = Group(tab, "Completed and hidden picks")
     Check(g, { key = "tablePicksHideDone", part = "market", label = "Hide completed plans automatically",
-        tip = "On (the default): a completed pick (green, \"10/10\") leaves at the next new plan (Refresh, or a deep scan's plan with Auto-refresh). Off: it stays until you Shift+click it or choose Mark as completed in its menu; until then the plan has no other pick of its item (a recipe you learned: none of its crafts)." })
+        tip = "On (the default): a completed pick (green, \"10/10\") leaves at the next new plan (Refresh or a deep scan). Off: it stays until you Shift+click it or choose Mark as completed in its menu; until then the plan has no other pick of its item (a recipe you learned: none of its crafts)." })
     DropdownRow(g, { key = "tablePicksHideMinutes", kind = "hide", label = "Hide plan for", part = "market",
-        tip = "How long Hide plan from Picks (a pick's right-click menu) keeps it out of the picks (default 2 hours). Its gold goes to the next pick; then it comes back by itself." })
+        tip = "How long Hide plan from Picks (a pick's right-click menu) keeps it out of the picks (default 2 hours). Its gold goes to the next pick, then it comes back by itself; with Auto-refresh off both wait for the next plan (Refresh or a deep scan)." })
     EndGroup(g)
 end
 

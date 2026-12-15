@@ -40,6 +40,7 @@ end
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     local s = FM.GetSettings()
     s.tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     s.tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)

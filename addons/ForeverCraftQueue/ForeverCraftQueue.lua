@@ -553,6 +553,29 @@ end
 -- The queue
 --------------------------------------------------------------------------------
 
+-- Queue count crafts of a recipe without a chat line (the add buttons and Api.lua); beforeID: its row goes right before
+-- that recipe's. Returns the row and its count before (nil for a new row); nil when the data or the count is not valid
+function ns.PutRecipe(info, count, beforeID)
+    local wasEmpty = #queue == 0
+    local row, _, before = ns.QueueRecipe(queue, info, count)
+    if not row then
+        return nil
+    end
+    if wasEmpty then
+        -- a new run of the queue starts
+        run = ns.NewRun()
+    end
+    if beforeID then
+        ns.PlaceBefore(queue, row.recipeID, beforeID)
+    end
+    note = nil
+    if db.autoOpen and ns.ShowPanel then
+        ns.ShowPanel()
+    end
+    ns.Refresh()
+    return row, before
+end
+
 -- Queue count crafts of a recipe read from the profession window (ProfessionButton.lua); a queued recipe's row is set
 -- to count
 function ns.AddRecipe(info, count)
@@ -560,26 +583,17 @@ function ns.AddRecipe(info, count)
         ns.PrintError(string_format(L.ERROR_ADD_DISABLED, ADDON_DISPLAY_NAME, SLASH_COMMAND))
         return
     end
-    if #queue == 0 then
-        -- a new run of the queue starts
-        run = ns.NewRun()
-    end
-    local row, _, before = ns.QueueRecipe(queue, info, count)
+    local row, before = ns.PutRecipe(info, count)
     if not row then
         ns.PrintError(L.ERROR_ADD)
         return
     end
-    note = nil
     local queued = string_format("%s x%d", row.name, row.count)
     if before then
         ns.Print(L.UPDATED, queued .. string_format(L.UPDATED_BEFORE, before))
     else
         ns.Print(L.ADDED, queued)
     end
-    if db.autoOpen and ns.ShowPanel then
-        ns.ShowPanel()
-    end
-    ns.Refresh()
 end
 
 -- Move a row up (-1) or down (1)

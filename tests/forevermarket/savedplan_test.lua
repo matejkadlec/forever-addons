@@ -201,6 +201,7 @@ H.test("saved plan: a frozen pick is the same after a /reload and after a new pl
     Same(FM, "with a frozen pick")
     H.same(Frozen(FM), was, "after a /reload")
     H.eq(FM.UnfreezePick(key), true, "still yours to unfreeze")
+    M.Settle(FM, env)
     H.eq(FM.FreezePick(key), true, "and to freeze")
     FM, env = Again(FM, env, function(FM2, env2)
         Later(FM2, env2)

@@ -116,7 +116,8 @@ local function Frames(env)
         function f:CreateTexture() return Make("Texture", nil, self) end
         function f:CreateFontString() return Make("FontString", nil, self) end
         function f:CreateAnimationGroup()
-            return { CreateAnimation = function() return Make() end, Play = function() end }
+            return { CreateAnimation = function() return Make() end, Play = function() end, Stop = function() end,
+                SetLooping = function() end }
         end
         if kind == "EditBox" then env.focusable[#env.focusable + 1] = f end
         -- the templates' children the AddOn reads (Blizzard_UIPanelTemplates, Blizzard_SharedXML)

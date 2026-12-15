@@ -2329,7 +2329,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       keeps its target whatever its share of the gold says now, so what was bought and crafted for it stays its own; a
       set pick done since the plan stays at its number ("made 5") until the next new plan, and the sniper buys nothing
       more for it. Units that reached your bags outside the plan are not seen (Refresh makes a new plan with them). It runs like a pass (the table shows the plan before it meanwhile; another
-      edit waits for it), also while "Auto-refresh" is off and the plan is held: that is about scans, an edit is yours.
+      edit waits for it). With "Auto-refresh" off only the pick you edit is made again (1.172, FRV-646, below), the others stay.
     * A number set on a pick **out of scope** keeps it there with your number: that pick alone is made again (on its
       own, as the plan judged it), the plan is not, so it takes none of the plan's gold and does not change the plan,
       also when the scan moved since (its tooltip's first line says so). Emptied, it is out of scope by its own numbers
@@ -2337,8 +2337,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     * Set picks are saved per character (`setPicks` in Data format): an alt's plan neither keeps nor changes them.
       **Keep edits** (1.59, FRV-221: a checkbox right of "Auto-refresh" at the right end of the budget row; "Lock
       manual plan changes" at the end of the summary line in 1.57 and 1.58, where it covered the line's end;
-      `tablePicksLockManual`, on by default): a new plan (Refresh, a change of a Picks setting, or an automatic plan
-      with "Auto-refresh" on) keeps every set pick with its number and in its place, in the plan or out of
+      `tablePicksLockManual`, on by default): a new plan (Refresh, or with "Auto-refresh" on a change of a Picks setting or an
+      automatic plan) keeps every set pick with its number and in its place, in the plan or out of
       scope, even when the scan says it is no longer pick #1, and the tab's filters (the profession, the place, a
       maximum, Exclude crafting) do not drop it, nor do the Vendor and Flip tabs' own cuts (a vendor resell that earns
       under 10c now, a flip whose market has too few buyers or too much stock now: it keeps your number with its status icon; a flip with nothing left
@@ -2434,8 +2434,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       around it `r` (`xr`), which `tools/fm_analyze.py listings` leaves out (Data format). Not yet verified in game
   * **The status** (1.57, FRV-188): a column right after Expected without a header label, empty by default; Expected's
     numbers stay where they are and the icon sits to their right (18 px, from On AH, C/8h and C/24h). A warning sign
-    (the dialogs' alert, `Interface\DialogFrame\UI-Dialog-Icon-AlertNew`): a unit of the pick earns less than your
-    minimum profit (the Profit of the budget row); hover: "Below your min. profit setting." A red cross (the ready
+    (the dialogs' alert, `Interface\DialogFrame\UI-Dialog-Icon-AlertNew`): the pick earns less than your
+    minimum profit (the Profit of the budget row); hover: "Below your min. profit setting." (the % on a unit, the amount
+    on the whole pick, FRV-635). A red cross (the ready
     check's `UI-LFG-DeclineMark` atlas, the loot roll's Pass where the client has none): the pick loses money now, its
     Expected under 0 ("-26s 09c 8h", the minus in red; for a held plan's pick the Expected at the price now shows
     then); hover: "Is not profitable as of now." A set pick can get either;
@@ -2504,14 +2505,24 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     names its "Deposit", the summary's tooltip the plan's "Deposits"; Invest and the budget stay what the picks buy. Both checked,
     the settings' Invest logic decides (Picks tab, `tableInvestLogic`): "The smaller budget" (default) = within
     both budgets, "The larger budget" = within one of them ("12g 40s (75% and 20g, the
-    smaller)" in the summary). **Profit** is the minimum profit per item of a pick, after the AH cut, against what one
-    unit costs you (`FM.PicksProfit`, `FM.PicksMinUnit` in trade/Picks.lua): P % of that cost (`tableProfitPct`,
-    default 10, checked, 0 to 999) and / or the amount (`tableProfitAmount`, default 10c, unchecked, up to 999g 99s
-    99c; gold box 3 digits); both checked, the settings' Profit logic (Picks tab, `tableProfitLogic`): "One is enough"
+    smaller)" in the summary). **Profit** is the minimum profit of a pick, after the AH cut
+    (`FM.PicksProfit`, `FM.PickEarns` in trade/Picks.lua): P % of what one unit costs you, on each unit (`tableProfitPct`,
+    default 10, checked, 0 to 999), and / or an **amount of the whole pick**, all its units together
+    (`tableProfitAmount`, default 1g, unchecked, up to 999g 99s 99c; gold box 3 digits; 1.172, FRV-635: until 1.171 the
+    amount was per unit and 10c by default, so 1g left out a pick of 20 units that earns 8g; a saved amount keeps its
+    value). The pick's units are what it lists (what it makes or buys and what you hold of it, at what those cost you)
+    and, for one with progress, what its plan made already; a recipe's price is not in it (its payback has its own
+    check). Both checked, the settings' Profit logic (Picks tab, `tableProfitLogic`): "One is enough"
     (default) = a pick meeting one of them passes, the lower minimum, "Both are needed" = the higher. It replaces the
-    built-in 10c and 3% and the settings panel's table minimum for picks; it holds for every kind (crafts run by run,
-    Stock picks against what you paid, vendor resells, flips), and the reason names it: "under your minimum profit per
-    item, 10% = 8c", "10% = 33c or 25c, the lower one". A flip pick is checked on its **expected** profit per item
+    built-in 10c and 3% and the settings panel's table minimum for picks; it holds for every kind (crafts run by run for
+    the %, Stock picks against what you paid, vendor resells, flips), and the reason names it: "under your minimum profit
+    per item, 10% = 8c", "it earns 45c on its 10 units, under 1g per pick" (both checked: "... and under 10% = 8c per
+    item"). The amount is checked where each kind of pick is judged, once it has its size, so a pick that the gold, the
+    buyers or the materials left trim under it is none, and one stopped by its share of the gold says "(one pick's share,
+    2g, buys no more)" and is judged again with the gold of empty places like any pick refused for its share. A candidate
+    without a size yet drops out by the amount only when it earns nothing. With an amount a craft pick goes on while a
+    craft earns more than its deposit (the % alone stops it at the %); with one enough, crafts under the % join only while
+    the pick can still reach the amount, and a pick that does not is planned again by the % alone. A flip pick is checked on its **expected** profit per item
     (1.79, FRV-280: Expected before the confidence over the units bought and held; the share of one listing that sells,
     the rest later at 85%, a unit beyond one listing at half the list price, a Dip's chance that the price is back and,
     from 1.95, what its listing brings once it is, FRV-341, see Flip), not
@@ -2526,7 +2537,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     everything into the best pick. When the plan finds fewer picks than Picks with gold left, the shares of the
     empty places go to the picks it found (1.71, FRV-240): it is planned again, a frame later, with the places it
     filled (budget 10g, Picks 5, 3 found: up to 3g 33s each, not 2g). A pick that could not use more than it got (its
-    batch, the room on the AH, the units listed, what you hold, its minimum profit: judged again with all the gold
+    batch, the room on the AH, the units listed, what you hold, its Profit %: judged again with all the gold
     left, `CanUseMore`) keeps its size and the others share the rest wherever it ranks (one held at 1g, two more:
     4g 50s each); this repeats while places stay empty or another pick reaches what it can use, at most 4 passes,
     and the table says "computing" until the last. A plan that fills its places is the plan of before. Your set
@@ -2642,15 +2653,16 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     **unchecked by default**. The saved setting is still `tablePicksLock` (true or not set: the plan is held), so a
     choice made under the old name keeps its behaviour: "Lock plan after refresh" checked is "Auto-refresh"
     unchecked. Unchecked, Picks keeps its plan while you buy, craft and post it: only the
-    Refresh button, a change of a Picks input (below, also Ignore / Stop ignoring an item and `/fm exclude`) and the
-    first view of Picks (or Learn, whose green arrows come from the plan) in a session without a saved plan that still
-    stands (below) make a new plan
-    (`FM.PlanPicks`; since 1.169 a changed input makes it on the rows shown, "A new plan on the rows shown" below). A
+    Refresh button, a deep scan of yours that finished (since 1.172, FRV-646; until 1.171 a held plan stayed over it) and the
+    first view of Picks (or Learn, whose green arrows come from the plan) in a session without a saved plan (below) make
+    a new plan (`FM.PlanPicks`; the held plan's rules are under "A changed setting waits for Refresh" below; until 1.171 a
+    changed Picks input made one too). With Auto-refresh on a change of a Picks input (below, also Ignore / Stop ignoring
+    an item and `/fm exclude`) makes one at once, since 1.169 on the rows shown ("A new plan on the rows shown" below). A
     plan without any pick (none in the plan or out of scope, no amount you set and no frozen pick;
     1.114, FRV-418, `FM.PicksPlanEmpty` in trade/Calc.lua) holds nothing worth keeping and is not held: it counts as no
     plan, so the next pass with Picks or Learn shown plans again, and showing Picks plans once when that plan is of an
     older snapshot than the numbers shown (`EnsurePlan` in ui/table/Render.lua); until 1.113 a new player's first plan,
-    made before any item had a sales rate, stayed empty until Refresh or a `/reload`. Deep scans, feed imports, posts, newly read auction lists, changes of your bags, bank or mail, opening
+    made before any item had a sales rate, stayed empty until Refresh or a `/reload`. Feed imports, posts, newly read auction lists, changes of your bags, bank or mail, opening
     the table and its 15 s tick compute the other tabs again and keep the plan (`FM.ComputeTrade` copies the `pick*`
     fields of the plan shown; `FM.EnsureTrade` no longer computes for a post, an auction list or a change of your
     stock). The summary line keeps the gold and budget the plan was made with and its time, "Gold: 17g 73s  ·  Budget:
@@ -2665,21 +2677,50 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     snapshot (with Auto-refresh unchecked a newer one is named in Refresh's tooltip, as in a session), the same
     Picks settings and filters, the same saved bags, bank, mail, auctions, gold and logs of all your characters, and no
     hidden pick whose time is over. What you did in the session yourself (bought, crafted, posted) waits for Refresh
-    after it as it did before it. Else the first view makes a new plan. A layer swap makes none either (the
+    after it as it did before it. Else the first view makes a new plan. With Auto-refresh unchecked the saved plan stands
+    whatever changed (1.172, FRV-646: a newer snapshot, another setting, what your other characters did wait for Refresh
+    as in a session); only another AddOn version, or a frozen pick whose own copy is gone, makes a new one. A layer swap makes none either (the
     specializations, above). Checked: Picks plans again by itself
     only after new AH data (1.126, FRV-455: a deep scan or a newer Data Feed snapshot, the pass whose snapshot differs
     from the plan's `pickT`), and checking it plans at once (keeping what you crafted of its picks, below). Your posts,
     newly read auctions, bags, bank, mail, recipes and an AH search's answer keep the plan then
     too, as with it unchecked, and Refresh's tooltip lists them; its tooltip reads "Checked: Picks makes a new plan by
-    itself after every deep scan (new AH data). Your posts, auctions, bags, bank and mail wait for Refresh." From 1.20.3
+    itself after every deep scan (new AH data). Your posts, auctions, bags, bank and mail wait for Refresh." (since 1.172
+    "Checked: a changed setting, an edited pick and new Data Feed prices make a new plan at once too.", as the deep scan
+    now plans with it unchecked as well). From 1.20.3
     to 1.124 a checked Auto-refresh planned again after every one of them too. An amount you set makes the
-    plan again whatever this option says (an edit is yours), and "Keep edits" right of it (1.57, FRV-188)
+    plan again with it checked and its own row again with it unchecked, and "Keep edits" right of it (1.57, FRV-188)
     decides whether a new plan keeps your amounts (see Amount). A plan made again that dropped picks of the plan
     shown before says so (1.79, FRV-282, `pickLeft`): the summary line ends in an orange "  ·  2 left the plan" (also
     after "no pick fits these parameters now") and its tooltip says why in one line, "1 pick left the plan: Scroll:
     Sthenic Lunate, its cheap listings are gone: the AH search at 10:19 shows none that earn the margin", "3 picks left
     the plan: <their reason>" or "each for its own reason" with a line per pick (the reason of "Not in the picks", or
     "out of scope now", or "no candidate of the plan now"), so a plan never empties silently.
+  * **A changed setting waits for Refresh** (1.172, FRV-646; `FM.PlanPicks`, `FM.ReplanPicks` in trade/Calc.lua,
+    `FM.PlanWaits` in trade/PickState.lua), with Auto-refresh unchecked:
+    * A changed input of the plan (the budget row, the formula, the profession and character, Rarities, the Filters
+      dialog, the settings page, `/fm exclude`) is saved and plans nothing: no "Computing...", the rows stay. A setting
+      the other tabs' rows are made with (`FM.ROW_SETTINGS`) computes those, with the plan kept and no loader over Picks
+      (`FM.PassKeepsPlan`)
+    * While a change waits the Refresh button glows (`f.refresh.waitGlow`), its tooltip names it and the summary line
+      starts with a grey "settings changed: Refresh to plan again". What waits is read, not counted: the settings a plan
+      made now would read are others than `trade.pickSettings`, so a setting put back waits for nothing. Other reasons
+      (`trade.pickWait`): "an item you ignored left", "a hidden pick is back", "your specialization changed", "a
+      character is gone"
+    * What you do to one pick changes its row alone (`FM.RemakePick`, `FM.PlaceFrozen`): a lower amount frees gold for
+      nobody, a higher one is judged with the gold, materials and stations all the others leave (more than that is your
+      choice, the status icon says so), a hidden, completed, removed or ignored one leaves and the rest is numbered again,
+      a frozen one from out of scope joins at the plan's end and nobody leaves for it, "Add item to Picks..." puts its
+      row first. A flip an AH search shows gone leaves or shrinks alone (below). What you did while a pass ran is done at
+      its end. The pick (also an accepted one's new target and the "Add item to Picks..." dialog) is judged with the settings its plan was made with (`trade.pickInputs`, `FM.WithPlanInputs`),
+      never with a change that waits, and "Reset amount" gives it the gold the plan gave it (`pick.planInvest`), also
+      more than one pick's share
+    * A finished deep scan makes the new plan, with what waited (`FM.OnDeepScanSaved`), keeping what you crafted of its
+      picks as an automatic plan does. A feed import, a normal AH search and an Undercut scan do not; nor does, at the
+      next login, a scan another character made meanwhile (Refresh's tooltip names the newer snapshot)
+    * A hidden pick that is back needs a new plan, except one that is frozen, accepted or has your number: it has its own
+      plan and returns by itself
+    * Exceptions: no plan yet, or a plan without any pick and newer data (above)
   * What you crafted counts toward a pick (1.45, FRV-104; `FM.PickProgress`, `FM.CraftedSince` in trade/Crafts.lua):
     a craft pick's Make is its plan's target, and the units of its item this character crafted since the plan was
     made (the craft log, `R.crafts`: batches started since, written again on every bag update) count toward it. The
@@ -2848,7 +2889,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     at 18:52 no longer shows its cheap listings.") and about a second later, so that a purchase of your own has reached
     the log first, the pick leaves the plan, or shrinks to the units still there at its price when they still make a
     flip, and its gold goes to the next pick: the plan is made again in place (`FM.ReplanPicks`: its time, budget and
-    count stay). The same way every time: with Auto-refresh on or off, Keep edits on or off, from any search (your click,
+    count stay); with Auto-refresh off the other picks stay and the gold waits for Refresh (1.172, FRV-646). The same way
+    every time: Keep edits on or off, from any search (your click,
     Blizzard's Buy page, Auctionator, the sniper, the live check), in the plan and out of scope, a pick whose amount you
     set (what the market still gives toward your number; with nothing left it ends), a frozen or accepted one (cut to
     what you bought of it and what is still listed; with neither it ends, the chat says so). An answer during a pass is
@@ -2872,7 +2914,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     pick, flips only, until 1.166): no pick of the item for the time of Settings > Picks > **Hide plan for**
     (`tablePicksHideMinutes`: 15 or 30 minutes, 1, 2, 4, 8, 16 or 24 hours; 2 hours by default), then it comes back by
     itself: the plan is made again at the end of its time (`FM.HideTimer`). "[FM] Slayer's Skullcap: hidden from Picks for
-    2 hours.", and its gold goes to the next pick (`FM.PlanPicks()`). The item is not ignored: its rows on the other tabs
+    2 hours.", and its gold goes to the next pick (`FM.PlanPicks()`); with Auto-refresh off the other picks stay, and a
+    pick without your number comes back with the next Refresh (1.172, FRV-646). The item is not ignored: its rows on the other tabs
     and the sniper are untouched. A frozen or accepted pick, or one with your number, waits with its progress and comes
     back with it. The Picks footer ends with "  ·  2 hidden" in light blue (`f.hiddenPicks`): its tooltip lists them
     (item, until when), a click shows them all again and plans again (`FM.ShowHiddenPicks`). Every hidden pick is also
@@ -3524,7 +3567,22 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   completed pick it hides it. Linking is Link item to chat in the menu there.
   Right-click: the menu above, with Snipe on every row Shift+click snipes from (also away from the AH). Alt+click: the
   row's tooltip as a sticky window (below). Ctrl+click: the row's recipe in its profession window (below).
-* Ctrl+click on a craft row (1.44, FRV-132, `ui/OpenRecipe.lua`; not the Salt Shaker's, which says why): a craft pick ("Craft and sell", "Craft and wait"), a
+* **A craft pick's clicks** (1.172, FRV-647): with the AH closed a click opens its recipe in the profession window (what
+  Ctrl+click did until 1.171, next entry), with the AH open it searches as on every row. **Ctrl+click** adds it to
+  Forever Craft Queue (`ui/CraftQueue.lua`, its `ForeverCraftQueueAPI`; an optional AddOn, without it the click only says
+  "Forever Craft Queue is not installed"):
+  * The crafts the plan has left of it (`FM.PickRunsLeft`: 3 of 10 made, 7); a recipe queued already gets that count,
+    never more on top. "[FM] Added to the craft queue: Tough Scorpid Breastplate x4 (plan 4)", "Craft queue updated: ...
+    x4 (was x2, plan 4)", "Already in the craft queue: ..."
+  * First the materials its steps craft (bars, cured leather, thread): the units the plan crafts of each
+    (`pick.mats[key].craft`) less what you crafted of it since, shared among the picks in their order; where a number you
+    set made the plan of the crafts left only, what those take beyond your stock. Their rows go before the pick's
+  * The count is always the whole sum over the picks queued, so two picks that need one leather do not overwrite each
+    other ("plan 7, 110 for other picks")
+  * Nothing, with one line why: a completed pick, a flip or Stock pick, another character's pick, a recipe not learned
+    (a Learn pick works once it is), one made with an item (the Salt Shaker; as a material it is named and left out)
+  * No profession window opens for it: the row is made of the recipe's data here, so several clicks in a row work
+* Ctrl+click on a craft row of the other tabs (1.44, FRV-132, `ui/OpenRecipe.lua`; not the Salt Shaker's, which says why), until 1.171 also on Picks: a craft pick ("Craft and sell", "Craft and wait"), a
   Craft row, a favorite or ignored item whose best use is a craft, or a Learn row of a recipe you already know opens
   that recipe's profession window (`C_TradeSkillUI.OpenTradeSkill` with the profession's base skill line, the call
   ForeverCraftQueue opens professions with, verified in game on 2026-11-24; the ticket asked for a secure action
@@ -3592,7 +3650,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Shift, FRV-155, FRV-186), one per line in light blue: "Click: search at the
   AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (at the AH where the row has something to snipe "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick, since 1.167 also away from the AH and "Shift+click: hide it" on a completed one, how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
-  FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`),
+  FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`; on a craft pick, since 1.172, FRV-647, "Click: open in the
+  profession window" away from the AH and "Ctrl+click: add the plan's 7 to the craft queue", `FM.QueueHint`),
   "Alt+click: make this tooltip sticky" ("Shift+Alt+click: make the full tooltip sticky" while Shift is held, 1.152,
   FRV-553, `FM.RowStickyHint` in core/Guide.lua), "Right-click for more options" (until 1.28 one line "Click: search at the AH
   (Auctionator)   Shift-click: link" and "Right-click: " with the menu's entries), and "Shift held: full tooltip" while
@@ -3607,8 +3666,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   while another open window sits there. Long content scrolls (Blizzard's `ScrollFrameTemplate`, from 520 px).
   Closing the marketplace leaves them, Esc closes them all at once (`UISpecialFrames`, which closes the table
   too). Their content follows the table's refreshes (`FM.StickyRefresh` from `FM.RefreshTable`): with "Auto-refresh"
-  off (the default) only a new plan updates them (the refresh button of the table or of a window, a change of a
-  Picks input), deep scans, feed imports, posts and auction lists leave them as they are; on, every pass updates
+  off (the default) only a new plan updates them (the refresh button of the table or of a window) or an edit of
+  a pick, deep scans, feed imports, posts and auction lists leave them as they are; on, every pass updates
   them (a Farm window also every farm pass). A window's refresh button is the table's (`FM.TableRefresh`), so all of them update. A row no longer in its
   tab after a refresh (no longer a pick, or filtered out: the tab's filters, not the name search; ignored, or no longer ignored on Ignored) keeps its last
   content with an orange note at the top. Clicking a window does nothing but raise it.
@@ -5765,7 +5824,8 @@ Picks skip).
   the character's last logout, about 200 KB, written at each logout and dropped once a new plan is shown: `v` the AddOn's
   version, `t` the snapshot it was made of, `was` a digest of the saved data it depends on (`SavedState` in
   trade/PickState.lua), `settings` one of the Picks settings, `hidden` whether a pick was hidden, `stock` and `recipes` how
-  many changes of your stock and recipes it had not taken in, `plan` its `pick*` fields with each row by its key. Anything
+  many changes of your stock and recipes it had not taken in, `elsewhere` (1.172) that other characters changed its data
+  since and only Auto-refresh off keeps it, `plan` its `pick*` fields with each row by its key. Anything
   that does not fit any more only makes a new plan. Older builds ignore it
 * `events` `t,char,kind,...`: owned `osold|opart|ocancel|ogone,key,qty,buyout,auctionID,prev` (prev = the list
   before, 1.15.14 on; buyout is the unit price for commodities; an `osold` line written from a sold row before 1.38

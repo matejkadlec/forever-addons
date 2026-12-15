@@ -163,6 +163,16 @@ function ns.MoveRow(queue, index, delta)
     return true
 end
 
+-- Move a recipe's row right before another recipe's when it comes after it (a material crafted first); true when it moved
+function ns.PlaceBefore(queue, recipeID, otherID)
+    local from, to = ns.FindRow(queue, recipeID), ns.FindRow(queue, otherID)
+    if not (from and to and from > to) then
+        return false
+    end
+    table.insert(queue, to, table_remove(queue, from))
+    return true
+end
+
 -- Remove a row; returns it
 function ns.RemoveRow(queue, index)
     if not queue[index] then
