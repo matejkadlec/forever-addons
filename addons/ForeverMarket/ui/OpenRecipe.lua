@@ -1,6 +1,7 @@
 local _, FM = ...
 
--- Ctrl+click on a craft row of the market table (FRV-132): opens the recipe's profession window and selects the
+-- Ctrl+click on a craft row of the market table (FRV-132), on Picks a click away from the Auction House (FRV-647; there
+-- Ctrl+click adds to the craft queue, ui/CraftQueue.lua): opens the recipe's profession window and selects the
 -- recipe there, scrolled into view; a craft pick also sets the window's count box to the pick's crafts, so Create
 -- crafts the plan. Which rows craft: Picks' craft picks ("Craft and sell", "Craft and wait"), Craft rows, a favorite
 -- or ignored item whose best use is a craft, and Learn rows of a recipe already learned (FM.CraftTarget).
@@ -61,7 +62,7 @@ end
 
 ---------------------------------------------------------------- which row crafts what
 
--- What Ctrl+click on a row opens (tab = the TABS entry the row belongs to, after a favorite's best use is resolved):
+-- What Ctrl+click on a row opens, on Picks a click away from the Auction House (tab = the TABS entry the row belongs to, after a favorite's best use is resolved):
 -- { craft, runs, profName } or nil and why. runs = a craft pick's crafts (its "make" count in crafts), else nil
 function FM.CraftTarget(tab, row)
     if type(tab) ~= "table" or type(row) ~= "table" then return nil, "not a craft" end
@@ -107,6 +108,8 @@ local function SkillLineOf(profName)
     end
     return nil
 end
+
+FM.ProfSkillLine = SkillLineOf -- ui/CraftQueue.lua
 
 -- The base profession open for your own crafting: its skill line ID, or nil (closed, loading, linked, a guild's or
 -- an NPC's crafting)
@@ -226,7 +229,7 @@ function FM.OpenRecipe(target)
     local profName = target.profName or craft.profName or "?"
     local name = craft.recipe or FM.GetName(craft.key)
     if InCombatLockdown() then
-        FM.PrintError("Failed to open " .. profName .. ": not in combat. Ctrl+click the row again after the fight.")
+        FM.PrintError("Failed to open " .. profName .. ": not in combat. Click the row again after the fight.")
         return false
     end
     local skillLine = SkillLineOf(profName)
@@ -256,9 +259,10 @@ function FM.OpenRecipe(target)
 end
 
 -- The row tooltip's hint (FRV-81 order): "Ctrl+click: open in Leatherworking", only where it works; from the help
--- source (FM.GuideHint, FRV-450)
+-- source (FM.GuideHint, FRV-450). On Picks "Click: open in the profession window", away from the Auction House
 function FM.CraftHint(tab, row)
     local target = FM.CraftTarget(tab, row)
+    if type(tab) == "table" and tab.picks then return target and not FM.ahOpen and FM.GuideHint("pick.recipe") or nil end
     return target and FM.GuideHint("row.recipe", "open in " .. tostring(target.profName)) or nil
 end
 

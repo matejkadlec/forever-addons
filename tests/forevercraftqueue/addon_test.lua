@@ -8,7 +8,7 @@ local H = require("harness")
 -- saved queue at load and the slash commands. The client's answers are faked here; whether the live client gives them
 -- like this is the in-game test's job.
 
-local FILES = { "Locale.lua", "Core.lua", "ForeverCraftQueue.lua", "ProfessionButton.lua", "Panel.lua",
+local FILES = { "Locale.lua", "Core.lua", "ForeverCraftQueue.lua", "Api.lua", "ProfessionButton.lua", "Panel.lua",
     "SettingsPanel.lua" }
 
 local LEATHERWORKING, COOKING = 165, 185
@@ -1393,4 +1393,39 @@ H.test("the slash commands: help, unknown, wrong argument count", function()
     H.eq(#Printed(env, "Wrong number of arguments for 'clear' (expected 0)"), 1, "arguments")
     env.SlashCmdList.FCQ("debug")
     H.eq(#Printed(env, "ForeverCraftQueue v0.0.0-test debug:"), 1, "debug")
+end)
+
+H.test("the API for other AddOns: sets a count, places a material first, reads the queue, says nothing (FRV-647)", function()
+    local ns, env, seen = Load()
+    local api = env.ForeverCraftQueueAPI
+    H.same({ api.version, api.IsEnabled() }, { 1, true }, "its version, on")
+    local function Info(id)
+        local r = RECIPES[id]
+        return { recipeID = id, name = r.name, skillLine = r.skillLine, profession = PROFESSION_NAMES[r.skillLine],
+            reagents = { { itemID = r.reagents[1][1], need = r.reagents[1][2] } } }
+    end
+    H.same({ api.SetRecipe(Info(BOOTS), 7) }, { true, 7 }, "a new row")
+    H.same({ api.SetRecipe(Info(BOOTS), 4) }, { true, 4, 7 }, "set, not added on top")
+    H.same({ api.SetRecipe(Info(MEAT), 2) }, { true, 2 }, "another")
+    H.same({ api.SetRecipe(Info(CLOAK), 3, BOOTS) }, { true, 3 }, "a material of the boots")
+    H.same({ api.SetRecipe(Info(MEAT), 2, CLOAK) }, { true, 2, 2 }, "a queued row moves before the recipe that needs it")
+    H.same({ api.SetRecipe(Info(MEAT), 2, BOOTS) }, { true, 2, 2 }, "one that is before it stays")
+    local list = api.GetQueue()
+    H.same({ list[1].recipeID, list[2].recipeID, list[3].recipeID, #list }, { MEAT, CLOAK, BOOTS, 3 }, "the order")
+    H.same({ list[3].name, list[3].count, list[3].skillLine, list[3].profession }, { "Dusky Boots", 4, LEATHERWORKING, "Leatherworking" },
+        "a row")
+    list[3].count = 99
+    H.same({ api.GetCount(BOOTS), api.GetCount(12345) }, { 4, nil }, "a copy: the queue stays")
+    H.same({ api.SetRecipe({ name = "broken" }, 2) }, { false, "invalid" }, "no recipe")
+    H.same({ api.SetRecipe(Info(BOOTS), 0) }, { false, "invalid" }, "no count")
+    H.eq(#env.printed, 0, "no chat line of its own")
+    -- the profession window
+    H.eq(api.OpenProfession("x"), false, "no skill line")
+    H.eq(api.OpenProfession(COOKING), true, "opened")
+    H.eq(api.OpenProfession(COOKING), true, "open already")
+    H.same(seen.opened, { COOKING }, "asked once")
+    -- switched off
+    env.ForeverCraftQueueSettings.enabled = false
+    H.same({ api.IsEnabled(), api.SetRecipe(Info(BOOTS), 9) }, { false, false, "off" }, "off: nothing changes")
+    H.eq(ns.Queue()[3].count, 4, "the queue as it was")
 end)

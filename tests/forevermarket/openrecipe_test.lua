@@ -15,7 +15,7 @@
 --     gets the count too, and the chat says that Create waits (review round 1)
 --   * with Camelot's overview page over the recipes the recipe is selected behind it and the chat says where
 --   * in combat nothing is called and the chat says why; a window that never lists it gives up after 10 seconds
---   * the tooltip hint names the profession, only on rows where Ctrl+click works
+--   * the tooltip hint names the profession, only on rows where Ctrl+click works; a pick's is a click away from the AH
 -- Whether the client accepts OpenTradeSkill here and what the selection does in its window is the in-game test's job.
 
 local H = require("harness")
@@ -117,7 +117,13 @@ H.test("open recipe: which rows craft, and why the others do not", function()
     local noSpell = { key = BELT, profName = "Leatherworking", learned = true }
     H.eq((select(2, FM.CraftTarget(CRAFT, { craft = noSpell }))):find("open Leatherworking once", 1, true) ~= nil, true,
         "no recipe ID yet: open the profession once")
-    H.eq(FM.CraftHint(PICKS, { key = BELT, kind = "craft", runs = 2 }), "Ctrl+click: open in Leatherworking", "the hint")
+    H.eq(FM.CraftHint(PICKS, { key = BELT, kind = "craft", runs = 2 }), "Click: open in the profession window",
+        "a pick's hint: a click away from the AH (FRV-647)")
+    FM.ahOpen = true
+    H.eq(FM.CraftHint(PICKS, { key = BELT, kind = "craft", runs = 2 }), nil, "at the AH a click searches")
+    FM.ahOpen = false
+    H.eq(FM.CraftHint(CRAFT, { craft = { key = BELT, profName = "Leatherworking", learned = true, spell = BELT_SPELL } }),
+        "Ctrl+click: open in Leatherworking", "a Craft row's hint")
     H.eq(FM.CraftHint(VENDOR, { key = BELT }), nil, "no hint where it does not work")
 end)
 

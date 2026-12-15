@@ -950,7 +950,9 @@ local function TabHints(tab, row)
         GameTooltip:AddLine(FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B, true)
         return
     end
-    GameTooltip:AddLine(FM.GuideHint("row.search"), HINT_R, HINT_G, HINT_B, true)
+    -- a craft pick away from the AH: a click opens its recipe instead (FRV-647)
+    local openHint = tab.picks and FM.CraftHint and FM.CraftHint(RowSource(row.stepsOf or row, tab)) or nil
+    GameTooltip:AddLine(openHint or FM.GuideHint("row.search"), HINT_R, HINT_G, HINT_B, true)
     -- at the AH, Shift+click snipes what the row buys there (a pick: every AH purchase of its plan, also away from the
     -- AH, FRV-626)
     local targets, _, trace, status
@@ -992,8 +994,15 @@ local function TabHints(tab, row)
         GameTooltip:AddLine(FM.GuideHint("row.link"), HINT_R, HINT_G, HINT_B, true)
     end
     -- a row whose recipe you know: Ctrl+click opens its profession window on it (FRV-132)
-    local craftHint = FM.CraftHint and FM.CraftHint(RowSource(row.stepsOf or row, tab))
-    if craftHint then GameTooltip:AddLine(craftHint, HINT_R, HINT_G, HINT_B, true) end
+    if tab.picks then
+        -- a craft pick: Ctrl+click adds it to the craft queue (FRV-647), grey without Forever Craft Queue
+        local hint, off
+        if FM.QueueHint then hint, off = FM.QueueHint(row.stepsOf or row) end
+        if hint then GameTooltip:AddLine(hint, off and 0.62 or HINT_R, off and 0.62 or HINT_G, off and 0.62 or HINT_B, true) end
+    else
+        local craftHint = FM.CraftHint and FM.CraftHint(RowSource(row.stepsOf or row, tab))
+        if craftHint then GameTooltip:AddLine(craftHint, HINT_R, HINT_G, HINT_B, true) end
+    end
     GameTooltip:AddLine(FM.RowStickyHint(), HINT_R, HINT_G, HINT_B, true)
     GameTooltip:AddLine(FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B, true)
 end

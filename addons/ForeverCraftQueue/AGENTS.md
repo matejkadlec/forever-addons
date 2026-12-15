@@ -15,6 +15,7 @@ A crafting queue across all professions (FRV-131, label `forever-craft-queue`, s
 | `Locale.lua` | Every shown text (`ns.L`) |
 | `Core.lua` | Pure queue logic, no game calls (tested in `tests/forevercraftqueue/core_test.lua`): rows and their cleanup, adding and merging, moving, counts, what the bags allow, `ns.NextStep`, `ns.OnCrafted`, the summaries, the run's state machine (`ns.Runner...`, `ns.CleanAuto`) |
 | `ForeverCraftQueue.lua` | Messages, saved data and the trace, the profession window's state (`ns.OpenSkillLine`, `ns.IsCrafting`), the run (`ns.Process`, `ns.Tick`, the calls to the game, the mouse wheel catcher, the status line `ns.ProcessState`), counting crafts, events, key binding globals, slash commands |
+| `Api.lua` | What other AddOns may use: the global `ForeverCraftQueueAPI` (below) |
 | `ProfessionButton.lua` | "Add All to Queue", "Open Queue" and "Add to Queue" on `ProfessionsFrame.CraftingPage`, created when `Blizzard_Professions` loads |
 | `Panel.lua` | The queue panel (scroll list, Process queue / Stop / Continue, the status line, Clear queue with its in-panel confirmation), docking to `ProfessionsFrame` |
 | `SettingsPanel.lua` | `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Craft Queue` |
@@ -81,6 +82,14 @@ One press starts a run that crafts the queue (FRV-220, 1.3.0; before it every ro
 - Material counts come from `ItemUtil.GetCraftingReagentCount(itemID, false)`, the count Blizzard's Create buttons use, else `C_Item.GetItemCount(itemID)`
 - The docked panel: Camelot's window hides when a trade skill closes (`ProfessionsMixin:OnTradeSkillClosed`), which would close the docked panel in the middle of a run that switches professions; a window that shows again within 3 s brings the panel it closed back (`SWITCH_TIME` in `Panel.lua`, as the run's `CLOSE_GRACE`)
 
+## The API (FRV-647)
+
+`ForeverCraftQueueAPI` (`Api.lua`, its functions described at its top): `version`, `IsEnabled`, `SetRecipe(info, count, beforeID)` (sets a recipe's count, never adds on top; `beforeID` puts a material's row before the recipe that needs it, `ns.PlaceBefore`), `GetCount`, `GetQueue` (a copy), `OpenProfession`. It prints nothing. ForeverMarket uses it for Ctrl+click on a craft pick (`addons/ForeverMarket/ui/CraftQueue.lua`), only when this AddOn is loaded; both stay standalone.
+
+- A row needs no profession window: the caller gives the recipe ID, the base profession's skill line and the materials per craft
+- A function that is here keeps its name and meaning (the other AddOn may be older or newer); a new or changed one raises `version`
+- It goes through `ns.PutRecipe`, the same path as the add buttons without their chat line
+
 ## Saved data
 
 - `ForeverCraftQueueSettings` (account): `enabled`, `dock`, `autoOpen` (false by default), `confirmClear`, `doneSound` (also the alert sound of a run that stops or waits), `wheel` (booleans), `panelPos` (`{ point, relPoint, x, y }` of the free panel, nil = centered), `auto` (what the game allowed without a key press: `craft`, `open` = true / false / nil, `craftStrikes`, `openStrikes`, `blocked`, `build`; cleaned by `ns.CleanAuto`: on another client build what worked is dropped and a refusal stays)
@@ -91,4 +100,3 @@ One press starts a run that crafts the queue (FRV-220, 1.3.0; before it every ro
 
 - More of ATSW's window: recipe search and filters, sorting by skill-up color, a reagent overview of the whole queue, "what can I craft from my bags"
 - A shopping list of the queue's missing materials
-- A link with ForeverMarket ("Add to craft queue" on a pick), only if both stay standalone

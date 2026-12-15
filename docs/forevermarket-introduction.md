@@ -229,7 +229,9 @@ Every click, modified click and mouse gesture the AddOn reads, with the hint the
 | `row.snipe` | Rows: Picks, Craft, Learn, Flip, Items and its lists | Shift+click at the Auction House | Snipes what the row buys (a pick: its plan's purchases) | Row tooltip, sniper `?`, `FM: table` tooltip |
 | `row.link` | Rows of every tab | Shift+click away from the Auction House, or with nothing to snipe; Sell and Auctions always; Farm: the best drop | The item's link in the chat box | Row tooltip |
 | `row.snipeRestart` | Rows as `row.snipe` | Shift+right-click at the Auction House | Snipes with "Bought now" from 0 | Row tooltip, only while there is something to snipe |
-| `row.recipe` | Rows whose item this character can craft, not on Sell and Auctions (a Ctrl+click there is a plain click) | Ctrl+click | Opens the profession window on the recipe, the count box set to a pick's crafts | Row tooltip where it works; elsewhere the click prints why not |
+| `pick.recipe` | A craft pick on Picks, the Auction House closed | Click | Opens the profession window on the recipe, the count box set to the plan's crafts | Row tooltip |
+| `pick.queue` | A craft pick on Picks | Ctrl+click | Adds the crafts the plan has left to Forever Craft Queue, its crafted materials first | Row tooltip |
+| `row.recipe` | Rows whose item this character can craft, not on Sell and Auctions (a Ctrl+click there is a plain click) and not on Picks | Ctrl+click | Opens the profession window on the recipe | Row tooltip where it works; elsewhere the click prints why not |
 | `row.sticky` | Rows of every tab | Alt+click | The row's tooltip as a window of its own | Row tooltip |
 | `row.menu` | Rows of every tab but Farm | Right-click | The row menu | Row tooltip ("Right-click for more options"; Sell, Auctions: "Right-click: menu") |
 | `farm.waypoint` | Farm rows | Click | A TomTom arrow to the spawns or the dungeon's entrance; without TomTom the place in the chat | Row tooltip |

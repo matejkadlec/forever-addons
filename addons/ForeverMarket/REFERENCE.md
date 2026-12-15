@@ -3560,7 +3560,22 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   completed pick it hides it. Linking is Link item to chat in the menu there.
   Right-click: the menu above, with Snipe on every row Shift+click snipes from (also away from the AH). Alt+click: the
   row's tooltip as a sticky window (below). Ctrl+click: the row's recipe in its profession window (below).
-* Ctrl+click on a craft row (1.44, FRV-132, `ui/OpenRecipe.lua`; not the Salt Shaker's, which says why): a craft pick ("Craft and sell", "Craft and wait"), a
+* **A craft pick's clicks** (1.172, FRV-647): with the AH closed a click opens its recipe in the profession window (what
+  Ctrl+click did until 1.171, next entry), with the AH open it searches as on every row. **Ctrl+click** adds it to
+  Forever Craft Queue (`ui/CraftQueue.lua`, its `ForeverCraftQueueAPI`; an optional AddOn, without it the click only says
+  "Forever Craft Queue is not installed"):
+  * The crafts the plan has left of it (`FM.PickRunsLeft`: 3 of 10 made, 7); a recipe queued already gets that count,
+    never more on top. "[FM] Added to the craft queue: Tough Scorpid Breastplate x4 (plan 4)", "Craft queue updated: ...
+    x4 (was x2, plan 4)", "Already in the craft queue: ..."
+  * First the materials its steps craft (bars, cured leather, thread): the units the plan crafts of each
+    (`pick.mats[key].craft`) less what you crafted of it since, shared among the picks in their order; where a number you
+    set made the plan of the crafts left only, what those take beyond your stock. Their rows go before the pick's
+  * The count is always the whole sum over the picks queued, so two picks that need one leather do not overwrite each
+    other ("plan 7, 110 for other picks")
+  * Nothing, with one line why: a completed pick, a flip or Stock pick, another character's pick, a recipe not learned
+    (a Learn pick works once it is), one made with an item (the Salt Shaker; as a material it is named and left out)
+  * No profession window opens for it: the row is made of the recipe's data here, so several clicks in a row work
+* Ctrl+click on a craft row of the other tabs (1.44, FRV-132, `ui/OpenRecipe.lua`; not the Salt Shaker's, which says why), until 1.171 also on Picks: a craft pick ("Craft and sell", "Craft and wait"), a
   Craft row, a favorite or ignored item whose best use is a craft, or a Learn row of a recipe you already know opens
   that recipe's profession window (`C_TradeSkillUI.OpenTradeSkill` with the profession's base skill line, the call
   ForeverCraftQueue opens professions with, verified in game on 2026-11-24; the ticket asked for a secure action
@@ -3628,7 +3643,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Shift, FRV-155, FRV-186), one per line in light blue: "Click: search at the
   AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (at the AH where the row has something to snipe "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick, since 1.167 also away from the AH and "Shift+click: hide it" on a completed one, how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
-  FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`),
+  FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`; on a craft pick, since 1.172, FRV-647, "Click: open in the
+  profession window" away from the AH and "Ctrl+click: add the plan's 7 to the craft queue", `FM.QueueHint`),
   "Alt+click: make this tooltip sticky" ("Shift+Alt+click: make the full tooltip sticky" while Shift is held, 1.152,
   FRV-553, `FM.RowStickyHint` in core/Guide.lua), "Right-click for more options" (until 1.28 one line "Click: search at the AH
   (Auctionator)   Shift-click: link" and "Right-click: " with the menu's entries), and "Shift held: full tooltip" while

@@ -482,8 +482,12 @@ local function OnRowClick(button, mouseButton)
         return
     end
     -- Ctrl+click: the row's recipe in its profession window, a pick's crafts in the count box (FRV-132, ui/OpenRecipe.lua);
-    -- a row without a craft you know says why
-    if mouseButton ~= "RightButton" and IsControlKeyDown and IsControlKeyDown() then -- guide: row.recipe, upgrade.tryOn
+    -- a row without a craft you know says why; a pick's crafts into the craft queue (FRV-647, ui/CraftQueue.lua)
+    if mouseButton ~= "RightButton" and IsControlKeyDown and IsControlKeyDown() then -- guide: row.recipe, pick.queue, upgrade.tryOn
+        if CurrentTab().picks then
+            if FM.QueuePick then FM.QueuePick(PickNow(row.stepsOf or row)) end
+            return
+        end
         -- Upgrades: the item in the Dressing Room (FRV-205), no chat line
         if CurrentTab().upgrades then
             if FM.UpgradeTryOn then FM.UpgradeTryOn(row) end
@@ -599,6 +603,15 @@ local function OnRowClick(button, mouseButton)
         local link = ItemLink(row.key)
         if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
         return
+    end
+    -- a craft pick away from the Auction House: its recipe in the profession window (FRV-647); one that has none to open
+    -- (a flip, another character's, not learned yet) as any row
+    if CurrentTab().picks and not FM.ahOpen and FM.CraftTarget then -- guide: pick.recipe
+        local target = FM.CraftTarget(RowSource(row.stepsOf or row))
+        if target then
+            FM.OpenRecipe(target)
+            return
+        end
     end
     SearchAtAH(row)
 end
