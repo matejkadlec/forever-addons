@@ -239,6 +239,28 @@ end)
 FM.On("AUCTION_HOUSE_CLOSED", function() ClosePost(true) end)
 FM.On("PLAYER_LOGOUT", function() ClosePost(true) end)
 
+-- Your posts of this session with their second (the log's stamps are minutes)
+local postedNow = {}
+
+-- The units of an item a character listed since `since` (time()): a Stock pick's progress (FRV-626). The log from the
+-- next minute on, this session's posts for the minute of `since` itself
+function FM.PostedSince(key, since, char)
+    local from = math.floor((since - FM.EPOCH) / 60)
+    local n = 0
+    for _, p in ipairs(postedNow) do
+        if p.key == key and p.t >= since and math.floor((p.t - FM.EPOCH) / 60) == from then n = n + p.n end
+    end
+    local posts = FM.R().posts or {}
+    char = char or FM.PlayerName()
+    for i = #posts, 1, -1 do
+        local stamp, who, k, qty = posts[i]:match("^([^,]*),([^,]*),([^,]*),([^,]*)")
+        local t = stamp and Dec(stamp)
+        if t and t <= from then break end
+        if t and k == key and who == char then n = n + (Dec(qty) or 0) end
+    end
+    return n
+end
+
 local function RecordPost(itemLocation, duration, quantity, unit, kind)
     local link = C_Item and C_Item.GetItemLink and itemLocation and C_Item.GetItemLink(itemLocation)
     local key = FM.KeyFromLink(link)
@@ -249,6 +271,7 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
     local base = table_concat({ FM.Stamp(), FM.PlayerName(), key, Enc(quantity), Enc(unit),
         tostring(duration or ""), kind }, ",")
     posts[#posts + 1] = base
+    postedNow[#postedNow + 1] = { t = FM.Now(), key = key, n = quantity }
     pendingPosts[#pendingPosts + 1] = { index = #posts, at = GetTime() }
     moneyLast = Money() or moneyLast
     openPost = { index = #posts, base = base, at = GetTime(), calc = CalculatedDeposit(itemLocation, key, duration, quantity, kind),
@@ -272,6 +295,7 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
     FM.CapList(posts, FM.LIMITS.postsMax)
     FM.KeepDepth(key, "p")
+    if FM.PickPosted then FM.PickPosted(key) end -- its Stock pick is accepted (FRV-626, trade/PickState.lua)
     FM.LearnName(key, link and link:match("%[(.-)%]"))
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the Auctions tab lists the post at once (FRV-136)
 end

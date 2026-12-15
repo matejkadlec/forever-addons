@@ -385,6 +385,7 @@ H.test("tour anchors: the sniper's add step names tabs whose rows Shift+click sn
         "its listings")
     local snipes = {}
     for _, id in ipairs(FM.GuideClick("row.snipe").tabs) do snipes[id] = true end
+    snipes.picks = FM.GuideClick("pick.snipe") ~= nil -- a pick's has its own entry (FRV-626)
     H.eq(snipes.buy, nil, "(Shift+click on a Buy row links it)")
     local step, named = FM.TourStep("sniper-add"), 0
     for _, text in ipairs({ step.text, step.variants[1].text }) do

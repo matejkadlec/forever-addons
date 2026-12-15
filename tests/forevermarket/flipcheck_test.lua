@@ -9,8 +9,8 @@
 --   * units of the item you bought since the snapshot count as the flip's own: your purchase is no "gone"
 --   * the plan shown follows a new answer of a search of a flip pick's item (the same answer again changes nothing):
 --     not locked, a pass plans again (FM.ComputeTrade, which keeps the craft picks' targets); locked, the pick shows
---     the answer in place: gone (its steps line says so, grey), or confirmed (its confidence back, also in its tooltip
---     and in the plan's expected)
+--     the answer in place: gone (its steps line says so, grey; it leaves the plan a second later, FRV-625,
+--     flipgone_test.lua), or confirmed (its confidence back, also in its tooltip and in the plan's expected)
 --   * the list price no longer follows today's price (FRV-214 until 1.72; FRV-135: on the saved data the flips it lifted
 --     over 110% of the usual price lost money): at most 110% of the usual price, the tooltip says so;
 --     FM.UsualPrice's third value is still the median of today's scans' cheapest
@@ -143,7 +143,7 @@ H.test("flip check: a newer search with its cheap units confirms it, one without
     Search(FM, { { 4000, 2 }, { 9000, 3 }, { 10000, 55 } })
     local smaller = PlanOn(FM, env)
     H.eq(smaller and smaller.kind, "flip", "still a flip")
-    H.eq(smaller.flipLevels[#smaller.flipLevels] <= 9000, true, "bought from the listings the search shows")
+    H.eq(smaller.mainTop <= 9000, true, "bought from the listings the search shows")
 end)
 
 H.test("flip check: a search older than the snapshot counts for nothing", function()
@@ -474,8 +474,7 @@ H.test("flip check: a frozen flip shows gone and confirmed, its numbers stay as 
     H.eq(pick.gone, env.clock, "gone")
     local steps = Plain(FM.PickStepsText(pick))
     H.eq(steps:find("Frozen: Gone: an AH search at", 1, true) == 1, true, "the steps line: " .. steps)
-    H.eq(steps:find("Unfreeze its plan to plan without it.", 1, true) ~= nil, true, "unfreeze, not refresh: " .. steps)
-    H.eq(Note(pick, "Unfreeze its plan to plan without it.") ~= nil, true, "the tooltip too")
+    H.eq(Note(pick, "Gone: the AH search at") ~= nil, true, "the tooltip too (a second later it leaves: flipgone_test.lua)")
     -- listed again: confirmed, its confidence and Expected as frozen
     env.clock = env.clock + 10
     Search(FM, LADDER)

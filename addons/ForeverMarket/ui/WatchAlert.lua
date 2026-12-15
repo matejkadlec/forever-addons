@@ -37,7 +37,7 @@ local MAX_TEXT_WIDTH, SCREEN_MARGIN = 900, 80 -- a longer text wraps
 -- top is this far under that place
 local UNDER_CAMP = 150
 local FALLBACK_QUARTER = 192 -- a quarter of the default UI height, while the screen's size is not known yet
-local BACKGROUND = { 0.05, 0.05, 0.08, 0.88 }
+local BACKGROUND = { 0.05, 0.05, 0.08, 1 } -- opaque since 1.167 (FRV-628)
 
 ---------------------------------------------------------------- the sounds
 
@@ -126,6 +126,7 @@ end
 
 local function Create()
     box = CreateFrame("Frame", "ForeverMarketWatchAlert", UIParent, "TooltipBackdropTemplate")
+    if FM.OpaqueBack then FM.OpaqueBack(box) end
     box:SetFrameStrata("HIGH")
     box:EnableMouse(false) -- in the middle of the screen: clicks go to the world under it
     box:SetSize(200, 40)

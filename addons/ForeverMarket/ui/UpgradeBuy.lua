@@ -32,7 +32,7 @@ local BUY_WAIT = 10    -- seconds without the purchase's answer: the window says
 local MORE_MAX = 5     -- result batches asked for at most while no auction matches
 local W, H = 380, 190
 
-local GREY = "|cFF9D9D9D"
+local HINT = FM.COLOR.HINT
 local RED = "|cFFFF5555"
 local ORANGE = "|cFFFF9933"
 local GREEN = "|cFF33FF66"
@@ -82,10 +82,10 @@ local function FoundLines()
     local dearer = type(row.price) == "number" and found.buyout > row.price
     local color = tooDear and RED or (dearer and ORANGE or nil)
     local notes = {}
-    if dearer then notes[#notes + 1] = "was " .. FM.MoneyFull(row.price) .. GREY .. " when scanned" end
+    if dearer then notes[#notes + 1] = "was " .. FM.MoneyFull(row.price) .. HINT .. " when scanned" end
     if tooDear then notes[#notes + 1] = "You have " .. FM.MoneyFull(money) end
     if InCombat() then notes[#notes + 1] = STATE_TEXT.combat end
-    return "Buyout: " .. FM.MoneyFull(found.buyout, color), GREY .. table.concat(notes, GREY .. ". ") .. "|r"
+    return "Buyout: " .. FM.MoneyFull(found.buyout, color), HINT .. table.concat(notes, HINT .. ". ") .. "|r"
 end
 
 -- The window shows the state now: its lines, Buy on or off, the search button after a blocked purchase
@@ -99,7 +99,7 @@ local function Render()
     else
         line1 = STATE_TEXT[B.state] or ""
     end
-    if B.state == "gone" or B.state == "bought" then line2 = GREY .. "The row is grey in the Upgrades tab until the next scan.|r" end
+    if B.state == "gone" or B.state == "bought" then line2 = HINT .. "The row is grey in the Upgrades tab until the next scan.|r" end
     window.line1:SetText(line1)
     window.line2:SetText(line2)
     B.buyEnabled = CanBuy()
@@ -174,7 +174,7 @@ local function Build()
     f.line1:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -80)
     f.line1:SetPoint("RIGHT", f, "RIGHT", -18, 0)
     f.line1:SetJustifyH("LEFT")
-    f.line2 = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.line2 = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     f.line2:SetPoint("TOPLEFT", f.line1, "BOTTOMLEFT", 0, -6)
     f.line2:SetPoint("RIGHT", f, "RIGHT", -18, 0)
     f.line2:SetJustifyH("LEFT")

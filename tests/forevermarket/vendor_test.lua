@@ -175,6 +175,8 @@ H.test("vendor: a purchase counts the units that reach your bags, at the offer's
     m.offers = { { key = SALT, price = 50, stack = 5 }, { key = POTION, price = 100 },
         { key = RING, price = 1000, extended = true }, { key = LEATHER, price = 0, currency = 1792 } }
     env.FireEvent("MERCHANT_SHOW")
+    local told = {} -- the Picks plan hears of each (FRV-626)
+    FM.PickVendorBought = function(key) told[#told + 1] = key end
     -- 15 salt by the split frame (units), one stack by a click
     env.BuyMerchantItem(1, 15)
     m.Deliver()
@@ -188,6 +190,9 @@ H.test("vendor: a purchase counts the units that reach your bags, at the offer's
     m.Deliver()
     Settle(env)
     H.same(Lines(FM, r)[3], { "b", POTION, 1, 100, "Ada" }, "one potion")
+    H.same(told, { SALT, SALT, POTION }, "each purchase told")
+    H.same({ FM.VendorBoughtSince(SALT, NOW - 60), FM.VendorBoughtSince(SALT, env.clock + 1), FM.VendorBoughtSince(POTION, NOW - 60) },
+        { 20, 0, 1 }, "a vendor flip's progress: the units bought since")
     -- an offer for items or a currency: none
     env.BuyMerchantItem(3)
     env.BuyMerchantItem(4, 1)

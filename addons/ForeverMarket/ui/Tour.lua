@@ -155,6 +155,7 @@ local function CreateBubble()
     local ok, frame = pcall(CreateFrame, "Frame", "ForeverMarketTour", UIParent, "GlowBoxTemplate")
     if not ok or not frame then
         frame = CreateFrame("Frame", "ForeverMarketTour", UIParent, "TooltipBackdropTemplate")
+        if FM.OpaqueBack then FM.OpaqueBack(frame) end
     end
     frame:Hide()
     frame:SetSize(W, 120)

@@ -836,7 +836,7 @@ local function RefreshBanner()
     local text, kind = FM.SnipeStatus()
     local style = BANNER[kind] or BANNER.sniping
     local banner = frame.banner
-    banner.bg:SetColorTexture(style.bg[1], style.bg[2], style.bg[3], 0.9)
+    banner.bg:SetColorTexture(style.bg[1], style.bg[2], style.bg[3], 1)
     banner.text:SetFontObject(style.large and "GameFontNormalLarge" or "GameFontHighlight")
     banner.text:SetTextColor(style.text[1], style.text[2], style.text[3])
     banner.text:SetText(text or "")
@@ -1417,7 +1417,7 @@ local function CreateWindow()
         f = CreateFrame("Frame", FRAME_NAME, UIParent)
         local bg = f:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
-        bg:SetColorTexture(0, 0, 0, 0.88)
+        bg:SetColorTexture(0, 0, 0, 1)
         local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
         close:SetPoint("TOPRIGHT", 2, 2)
         f.CloseButton = close

@@ -285,15 +285,15 @@ local function BuildRows(tab, lookup)
         -- the gear among the favorites or ignored items with the Upgrades tab's numbers (FRV-207, ui/Upgrades.lua)
         source = FM.GearViewRows and FM.GearViewRows(tab.ignored and s.excluded or s.favorites) or {}
     elseif tab.ignored then
-        -- the items you ignored and the flip picks you hid that still count (FRV-218: "(hidden)", right-click > Show this
-        -- pick again); an item both is ignored
-        local hidden = FM.HiddenFlips and FM.HiddenFlips() or {}
+        -- the items you ignored and the picks you hid whose time runs (FRV-218, FRV-627: "(hidden)", right-click > Show
+        -- this pick again); an item both is ignored
+        local hidden = FM.HiddenPicks and FM.HiddenPicks() or {}
         local set = {}
         for key in pairs(type(s.excluded) == "table" and s.excluded or {}) do set[key] = true end
         for key in pairs(hidden) do set[key] = true end
         source = KeptRows(trade, set)
         for _, row in ipairs(source) do
-            if hidden[row.key] and not FM.IsExcluded(row.key) then row.hiddenFlip = hidden[row.key] end
+            if hidden[row.key] and not FM.IsExcluded(row.key) then row.hiddenPick = hidden[row.key] end
         end
     elseif tab.favs then
         source = KeptRows(trade, s.favorites)
@@ -417,7 +417,7 @@ local function BuildRows(tab, lookup)
                 keep = false
                 Drop("Rarities")
             end
-            -- a flip pick hidden just now (FRV-193): gone at once, before the plan made again without it is shown
+            -- a pick hidden just now (FRV-193, FRV-627): gone at once, before the plan made again without it is shown
             if keep and tab.picks and row.hiddenNow then keep = false end
             -- Upgrades: the name with its suffix ("... of the Monkey"), not the item ID's base name; a crafting station's
             -- recipe (FRV-454) also by its Blueprint's name ("Blueprint: Sewing Machine")
@@ -485,6 +485,10 @@ local function BuildRows(tab, lookup)
                     lines[#lines + 1] = pick
                     lines[#lines + 1] = { key = pick.key, stepsOf = pick }
                 end
+            end
+            -- the plan's end: frozen and accepted picks that need more than the budget (FRV-627)
+            if section.id == "plan" and section.list[1] and FM.PlanOverGold and FM.PlanOverGold(trade) then
+                lines[#lines + 1] = { section = "short" }
             end
         end
         return lines

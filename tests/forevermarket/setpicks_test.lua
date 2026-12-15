@@ -106,7 +106,9 @@ local function NewPlan(FM, env, out)
     FM.sources = ctx.sources
     if not FM.replanWrapped then
         local replan = FM.ReplanPicks
-        FM.ReplanPicks = function(edited, view, extra) return replan(edited, view or View(), extra) end
+        FM.ReplanPicks = function(edited, view, extra, slots) return replan(edited, view or View(), extra, slots) end
+        local picksNow = FM.PicksNow
+        FM.PicksNow = function(trade, view) return picksNow(trade, view or View()) end
         FM.replanWrapped = true
     end
     return out
@@ -309,16 +311,22 @@ H.test("set picks: Remove from Picks takes it out of the plan at once, a later p
     H.same({ out.picks[1].key, out.picks[1].amountSet }, { "201", nil }, "X back by its own numbers")
 end)
 
-H.test("set picks: Ignore and Hide this pick end a set pick", function()
+H.test("set picks: Ignore ends a set pick, Hide plan from Picks lets it wait (FRV-627)", function()
     local FM, env = Setup()
     local out = NewPlan(FM, env, Rows())
     Set(FM, env, "201", 5)
     FM.IsExcluded = function(key) return key == "201" end
     out = NewPlan(FM, env, Rows())
     H.same({ FM.SetPickEntry("201"), PickOf(out, "201") }, { nil, nil }, "ignored: your number and the pick are gone")
-    FM.SaveSetPick("300", { n = 4, from = "flip", pos = 1, at = env.clock })
-    FM.HideFlipPick({ key = "300", kind = "flip", flipLevels = { 4000 } })
-    H.eq(FM.SetPickEntry("300"), nil, "a flip you hide: your number goes with it")
+    FM.IsExcluded = function() return false end
+    out = NewPlan(FM, env, Rows())
+    Set(FM, env, "201", 5)
+    FM.HidePick("201")
+    env.FlushTimers()
+    H.same({ PickOf(FM.trade, "201"), FM.SetPickEntry("201").n }, { nil, 5 }, "hidden: no pick, your number waits for it")
+    FM.ShowHiddenPicks()
+    out = NewPlan(FM, env, Rows())
+    H.same({ PickOf(out, "201").amount, PickOf(out, "201").amountSet }, { 5, true }, "shown again: your 5")
 end)
 
 H.test("set picks: they belong to the character that set them, an alt's plan neither keeps nor changes them", function()

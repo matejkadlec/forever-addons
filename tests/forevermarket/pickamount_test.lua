@@ -134,7 +134,9 @@ local function Shown(FM, env, out, ladders, carry)
     FM.R().last = { t = env.clock, fp = {} }
     FM.sources = ctx.sources
     local replan = FM.ReplanPicks
-    FM.ReplanPicks = function(edited, view, extra) return replan(edited, view or ctx.view, extra) end
+    FM.ReplanPicks = function(edited, view, extra, slots) return replan(edited, view or ctx.view, extra, slots) end
+    local picksNow = FM.PicksNow -- and so is a frozen pick made again for a new target (FRV-626)
+    FM.PicksNow = function(trade, view) return picksNow(trade, view or ctx.view) end
     return ctx
 end
 
@@ -867,13 +869,33 @@ local function SniperLeft(FM)
     return saved.n - (saved.got or 0)
 end
 
+-- A pick sent to the sniper is accepted (FRV-626) and takes the purchases from then on first. The tests of the sharing
+-- by the plan's order give it back to the plan after the click
+local function Back(FM, pick)
+    H.same({ FM.UnfreezePick(pick.key) }, { true }, "the click accepted it")
+    H.eq(pick.frozen, nil, "back in the plan's hands")
+end
+
 -- Review round 1 of pull request 73: the sniper's own purchases since the plan sit in its count of the item, while
 -- FM.PickBuysLeft hands every purchase since the plan to the picks in plan order; a pick added to an item already
 -- sniped for another pick of the plan must not take them off a second time
+H.test("amount: an accepted pick keeps what the sniper bought for it, another pick of the material adds its own (FRV-626)", function()
+    local FM, env, out, _, state = SnipedPicks()
+    local first, second = out.picks[1], out.picks[2]
+    FM.TableRowClick({ row = second }, "LeftButton") -- pick #2 sent first: 11, accepted
+    H.same({ second.accepted, second.frozen, first.frozen }, { env.clock, true }, "pick #2 is accepted, #1 is not")
+    FM.SnipeSaved("900").got, state.bought = 8, 8 -- the sniper buys 8 for it
+    H.same({ FM.PickBuysLeft(first)[1].ah, FM.PickBuysLeft(second)[1].ah }, { 11, 3 }, "the 8 are pick #2's")
+    H.same({ Targets(FM, first) }, { { { "900", 11 } } }, "pick #1 adds its own 11")
+    FM.TableRowClick({ row = first }, "LeftButton")
+    H.same({ FM.SnipeSaved("900").n, SniperLeft(FM) }, { 22, 14 }, "22 in all, 14 still to buy: what the two need")
+end)
+
 H.test("amount: a pick added to an item the sniper buys for another pick of the plan: the two need what the plan says", function()
     local FM, env, out, _, state = SnipedPicks()
     local first, second = out.picks[1], out.picks[2]
     FM.TableRowClick({ row = second }, "LeftButton") -- pick #2 sent first: 11
+    Back(FM, second)
     H.same({ FM.SnipeSaved("900").n, SniperLeft(FM) }, { 11, 11 }, "pick #2: 11 to buy")
     FM.SnipeSaved("900").got, state.bought = 8, 8 -- the sniper buys 8 for it
     H.same({ FM.PickBuysLeft(first)[1].ah, FM.PickBuysLeft(second)[1].ah }, { 3, 11 }, "the plan gives the 8 to pick #1")
@@ -901,6 +923,7 @@ H.test("amount: a trace kept down by units in the mail gives nothing back: the p
     local first, second = out.picks[1], out.picks[2]
     local planA, planB = env.clock, env.clock + 60
     FM.TableRowClick({ row = second }, "LeftButton") -- plan A: pick #2 sends its 11
+    Back(FM, second)
     FM.SnipeSaved("900").got = 8 -- the sniper buys 8; they stay in the mail, so plan B asks 11 again
     -- plan B (Refresh): the same picks, made again
     out.pickAt, first.planAt, second.planAt = planB, planB, planB
@@ -935,6 +958,7 @@ H.test("amount: three picks of one material: the second click gets back nothing 
         planAt = first.planAt, rank = 3 }
     out.picks[3] = third
     FM.TableRowClick({ row = third }, "LeftButton") -- pick #3 sends its 22
+    Back(FM, third)
     FM.SnipeSaved("900").got = 11 -- the sniper buys 11 for it
     state.bought = 22 -- and 11 more are bought by hand: the plan gives the 22 to picks #1 and #2, pick #3 needs 22
     H.same({ FM.PickBuysLeft(first)[1].ah, FM.PickBuysLeft(second)[1].ah, FM.PickBuysLeft(third)[1].ah }, { 0, 0, 22 },
@@ -992,6 +1016,7 @@ H.test("amount: after a purchase by hand the next pick's click still gets back w
     local FM, _, out, _, state = SnipedPicks()
     local first, second = out.picks[1], out.picks[2]
     FM.TableRowClick({ row = second }, "LeftButton") -- pick #2 sends its 11
+    Back(FM, second)
     FM.SnipeSaved("900").got, state.bought = 8, 8 -- the sniper buys 8 for it, in your mail
     state.bought = 9 -- and you buy 1 on Blizzard's buy page
     FM.SnipeFollowShown("900")
@@ -1027,12 +1052,12 @@ local function MenuOf(FM, env, row)
     return labels, byLabel
 end
 
-H.test("amount: the row menu has Reset amount above Show price history, greyed out with the plan's number (FRV-194)", function()
+H.test("amount: the row menu has Change amount and Reset amount, Reset greyed out with the plan's number (FRV-194, FRV-627)", function()
     local FM, env, out = TwoPicks(0)
     local plan = out.picks[1]
     local labels, entry = MenuOf(FM, env, plan)
-    H.eq(labels[#labels - 1], "Reset amount", "right above the last entry")
-    H.eq(labels[#labels], "Show price history", "Show price history stays last (its name since FRV-383)")
+    H.eq(Has(table.concat(labels, " | "), "Add plan to sniper | Change amount | Reset amount | "), true, table.concat(labels, " | "))
+    H.eq(entry["Change amount"].enabled, true, "Change amount always")
     H.eq(entry["Reset amount"].enabled, false, "the plan's number: greyed out")
     H.eq(type(entry["Reset amount"].tooltip), "function", "with a tooltip that says why")
     H.eq(entry["Remove from Picks"], nil, "a pick you did not set has no Remove from Picks (FRV-188)")
@@ -1040,9 +1065,8 @@ H.test("amount: the row menu has Reset amount above Show price history, greyed o
     local calls = {}
     FM.SetPickAmount = function(key, n) calls[#calls + 1] = { key, n } return true end
     labels, entry = MenuOf(FM, env, set)
-    -- FRV-383: in the last group, after Add to Favorites and Ignore, right above Reset amount
-    H.same({ labels[#labels - 3], labels[#labels - 2], labels[#labels - 1] }, { "Ignore this item", "Remove from Picks", "Reset amount" },
-        "a set pick: Remove from Picks after Ignore (FRV-188): " .. table.concat(labels, " | "))
+    H.eq(Has(table.concat(labels, " | "), "Reset amount | Remove from Picks"), true,
+        "a set pick: Remove from Picks after Reset amount (FRV-188): " .. table.concat(labels, " | "))
     H.eq(entry["Reset amount"].enabled, true, "a number you set: enabled")
     entry["Reset amount"].fn()
     H.same(calls, { { plan.key } }, "it asks for the plan's number back, as an emptied input does")
@@ -1056,9 +1080,9 @@ H.test("amount: the row menu has Reset amount above Show price history, greyed o
     H.eq(env.printed[printed + 1] ~= nil and Has(env.printed[printed + 1], "a pass is running"), true, tostring(env.printed[printed + 1]))
 end)
 
-H.test("amount: a pick without an Amount input has no Reset amount (FRV-194)", function()
+H.test("amount: a pick whose amount cannot be set has both entries greyed out (FRV-194, FRV-627)", function()
     local FM, env, out = TwoPicks(0)
-    local stock = { key = "777", amount = 4, listUnits = 4 } -- a Stock pick: its amount is no input
+    local stock = { key = "777", kind = "stock", amount = 4, listUnits = 4 } -- a Stock pick: what you hold
     local _, entry = MenuOf(FM, env, stock)
-    H.eq(entry["Reset amount"], nil, "no entry")
+    H.same({ entry["Change amount"].enabled, entry["Reset amount"].enabled }, { false, false }, "greyed out")
 end)

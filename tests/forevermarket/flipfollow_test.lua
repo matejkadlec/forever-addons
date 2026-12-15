@@ -152,7 +152,7 @@ H.test("flip tab: a search with fewer cheap units shows the smaller flip, by the
     Pass(FM, env)
     local pick = PickOf(FM)
     H.eq(pick and pick.kind, "flip", "still a Flip pick")
-    H.eq(pick.flipLevels[#pick.flipLevels], 4000, "Picks buys the same 2 at 40s")
+    H.same({ pick.buys[1].ah, pick.mainTop }, { 2, 4000 }, "Picks buys the same 2 at 40s")
     H.eq(RowOf(FM).units, 2, "the pass makes the same row")
 end)
 

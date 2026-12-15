@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- Picks' budget row and plan summary with their tooltips, and the Amount input of a pick (FRV-154)
+-- Picks' budget row and plan summary with their tooltips, a pick's steps line and its Amount (FRV-154, FRV-626)
 local T = FM.TableUI
 
 local type = type
@@ -12,7 +12,7 @@ local math_floor = math.floor
 local string_format = string.format
 
 local GREY, RED, ORANGE, Money, P1g, Name = T.GREY, T.RED, T.ORANGE, T.Money, T.P1g, T.Name
-local BLUE = FM.COLOR.BLUE
+local BLUE, GREEN = FM.COLOR.BLUE, FM.COLOR.GREEN
 local Settings = T.Settings
 
 -- The plan's budget (FRV-95): "75% of your gold = 12g 40s", "20g (set manually)", "16g 53s (20g set manually, capped
@@ -376,14 +376,16 @@ end
 -- A pick's steps in one line: "Buy 144 Heavy Leather up to 2s 75c (+3 more)  >  make 12  >  list at 1g 09s for 24h";
 -- the make step follows your crafts (FRV-104: "make 31 more"), and once the target is made ("made 51") it and the
 -- steps before it are grey: the listing is next. A frozen plan (FRV-404) starts with "Frozen:" in light blue; a pick
--- that shares a crafting station it would not pay for alone (FRV-407) with "Only do with Pick #2." in orange
+-- that shares a crafting station it would not pay for alone (FRV-407) with "Only do with Pick #2." in orange; a
+-- completed one (FRV-626) with "Completed" in green and the click that hides it
 local function StepsText(p)
-    local frozen = (p.frozen and (BLUE .. "Frozen:|r ") or "") .. (p.onlyWith and (ORANGE .. p.onlyWith .. "|r ") or "")
-    -- a flip pick whose cheap listings an AH search found gone (FRV-214, a locked plan keeps it until Refresh; a frozen
-    -- one until you unfreeze it)
-    if p.gone then
-        return frozen .. GREY .. "Gone: an AH search at " .. date("%H:%M", p.gone) .. " no longer shows its cheap listings. "
-            .. (p.frozen and "Unfreeze its plan to plan without it." or "Refresh plans without it.") .. "|r"
+    local completed = FM.PickDone and FM.PickDone(p)
+    local frozen = (completed and (GREEN .. "Completed|r " .. GREY .. "(" .. FM.GuideClick("pick.done").keys .. " hides it):|r ")
+        or p.frozen and (BLUE .. "Frozen:|r ") or "") .. (p.onlyWith and (ORANGE .. p.onlyWith .. "|r ") or "")
+    -- a flip pick whose cheap listings an AH search found gone (FRV-214): it leaves, or shrinks to what is left, a
+    -- second later (FRV-625, FM.PicksSettle)
+    if p.gone and not completed then
+        return frozen .. GREY .. "Gone: an AH search at " .. date("%H:%M", p.gone) .. " no longer shows its cheap listings.|r"
     end
     local steps = p.steps or {}
     local parts = {}
@@ -407,7 +409,9 @@ local function StepsText(p)
         -- a flip's buy: "(not confirmed yet)" until an AH search confirms it, "(confirmed 18:52)" (FRV-214)
         if i == 1 and p.kind == "flip" and FM.FlipBuyNote then step = step .. GREY .. FM.FlipBuyNote(p) .. "|r" end
         step = (i == 1 and not p.char and (not p.frozen or p.onlyWith)) and (string.upper(step:sub(1, 1)) .. step:sub(2)) or step
+        -- (a completed flip's buy is done too)
         local done = (made and i <= p.makeStep) or (bought and i == p.buyStep)
+            or (completed and i == 1 and (p.kind == "flip" or p.kind == "vendor"))
         parts[i] = done and (GREY .. step .. "|r") or step
     end
     -- another character's recipe (FRV-12): the steps are done on it, "On Bankalt: buy ...  >  make ...  >  list ..."
@@ -417,11 +421,19 @@ local function StepsText(p)
 end
 FM.PickStepsText = StepsText -- for the tests
 
-local SECTION_TEXT = { plan = "Plan, fitting parameters", extra = "Also good, but out of scope" }
+-- short: no section, the red line at the end of the plan's (FRV-627): your frozen picks need more than the budget
+local SECTION_TEXT = { plan = "Plan, fitting parameters", extra = "Also good, but out of scope",
+    short = "You don't have enough gold for this plan!" }
 
----------------------------------------------------------------- the Amount input of a pick (FRV-154)
+-- Whether the picks you froze, accepted or pulled into the plan need more gold than its budget
+function FM.PlanOverGold(trade)
+    local need, budget = trade and trade.pickFrozenNeed, trade and trade.pickBudget
+    return type(need) == "number" and type(budget) == "number" and need > budget + 0.5
+end
 
--- What a pick's Amount input shows (FRV-187) and how: the plan's number ("plan", white), a number you set that the
+---------------------------------------------------------------- a pick's Amount (FRV-154, in place since FRV-626)
+
+-- What a pick's Amount shows (FRV-187) and how: the plan's number ("plan", white), a number you set that the
 -- pick makes or buys ("set", light blue), a number you set that the market cannot give ("unmet", red: your number,
 -- while Invest, Expected, the steps, Ctrl+click and the sniper go by what it really makes or buys, pick.amount; a set
 -- pick's amount counts what it did since you set it, FRV-188), or one over what is left of the budget in its place
@@ -435,10 +447,28 @@ function FM.AmountShown(pick)
     return pick.amount, pick.amountSet and "set" or "plan"
 end
 
--- What a text left in a pick's Amount input asks for: "set" and the whole number (1 or more, another than the input
--- shows), "plan" (emptied on a pick whose amount you set: the plan's number back), or nil: the number shown stays
+-- The Amount cell: the target, "10"; on an accepted pick, and on one that did something for it already, its progress,
+-- "3/10" (FRV-626, FM.PickGoal in trade/PickState.lua). In the color of FM.AmountShown; a recipe to learn counts 1
+local AMOUNT_TEXT = { set = BLUE, unmet = RED, over = RED }
+function FM.AmountCell(pick)
+    local target, how = FM.AmountShown(pick)
+    local done, goal
+    if FM.PickGoal then done, goal = FM.PickGoal(pick) end
+    if (not target and pick.kind == "learn") or (pick.accepted and (not target or pick.kind == "learn")) then target = goal end
+    if not target then return GREY .. "-|r" end
+    local text = FM.FormatCount(target)
+    if done and (pick.accepted or done > 0) then
+        text = FM.FormatCount(math.min(math_floor(done), target)) .. "/" .. text
+    end
+    local color = AMOUNT_TEXT[how or "plan"]
+    return color and (color .. text .. "|r") or text
+end
+
+-- What a text left in a pick's Amount input asks for: "set" and the whole number (1 or more, another than the pick
+-- shows), "plan" (emptied on a pick whose amount you set: the plan's number back), or nil: the number shown stays. On a
+-- frozen or accepted pick it is its new target (FRV-626)
 function FM.AmountAsked(pick, text)
-    if type(pick) ~= "table" or not pick.amountEdit or pick.frozen then return nil end -- frozen (FRV-404): unfreeze first
+    if type(pick) ~= "table" or not pick.amountEdit then return nil end
     text = tostring(text or ""):match("^%s*(.-)%s*$")
     if text == "" then return pick.amountSet and "plan" or nil end
     local n = tonumber(text)
@@ -447,52 +477,45 @@ function FM.AmountAsked(pick, text)
     return "set", n
 end
 
--- RED's color for unmet and over
-local AMOUNT_COLOR = { plan = { 1, 1, 1 }, set = { 0.4, 0.75, 1 }, unmet = { 1, 0.33, 0.33 }, over = { 1, 0.33, 0.33 } }
-
--- The input shows its pick's amount (not while you type in it): the plan's number in white, one you set in light blue,
--- one you set that cannot be met or is over the budget in red (FM.AmountShown)
-local function AmountText(box)
-    local n, how = FM.AmountShown(box.pick)
+-- The cell's input (FRV-626): made for every row, shown only while you type in it. AmountOpen: a click on the number or
+-- the row menu's "Change amount" puts it in the cell's place with the number selected. box.editing is its own mark of
+-- being typed in, set and cleared by its focus scripts: the client's HasFocus() is not asked, since the table is drawn
+-- again from inside those scripts, where what it answers depends on the client's order of events
+local function AmountOpen(box, pick)
+    if not (pick and pick.amountEdit) then return false end
+    box.pick, box.key, box.apply = pick, pick.key, nil
+    local n = FM.AmountShown(pick)
     box:SetText(n and tostring(n) or "")
-    box:SetCursorPosition(0)
-    local color = AMOUNT_COLOR[how or "plan"]
-    box:SetTextColor(color[1], color[2], color[3])
+    box:Show()
+    box:SetFocus()
+    return true
 end
 
--- A line's input for the pick it shows now (nil: none on this line). An input you are typing in keeps its text while
--- its pick stays; when another pick moves under it (scrolling, a new plan) what was typed is dropped. box.editing is
--- its own mark of being typed in, set and cleared by its focus scripts: the client's HasFocus() is not asked, since the
--- table is drawn again from inside those scripts (an applied number, a click from one input into the next), where
--- what it answers depends on the client's order of events
+-- A line's input for the pick it shows now (nil: none on this line): one you are typing in keeps its text while its
+-- pick stays; when another pick moves under it (scrolling, a new plan) what was typed is dropped. Whether it is open
 local function AmountShow(box, pick)
-    if box.editing and not (pick and box.key == pick.key) then
-        box.restore = true
-        box:ClearFocus()
-    end
+    if box.editing and not (pick and box.key == pick.key) then box:ClearFocus() end
     box.pick = pick
-    box:SetShown(pick ~= nil)
-    if pick and not box.editing then AmountText(box) end
+    box:SetShown(pick ~= nil and box.editing == true)
+    return pick ~= nil and box.editing == true
 end
 
--- Enter or a click elsewhere: the pick is made again for the number typed (FM.SetPickAmount draws the table again),
--- an emptied input brings the plan's number back, Escape or anything else the number it had
+-- Its focus went: Enter (box.apply) makes the pick again for the number typed (FM.SetPickAmount draws the table again),
+-- an emptied input brings the plan's number back; Escape, a click elsewhere or anything else the number it had
 local function AmountApply(box)
-    local pick, restore = box.pick, box.restore
-    local key = box.key
-    box.restore, box.key = nil, nil
-    if restore or not (pick and key == pick.key) then return AmountText(box) end
+    local pick, key, apply = box.pick, box.key, box.apply
+    box.key, box.apply = nil, nil
+    box:Hide()
+    if not (apply and pick and key == pick.key) then return false end
     local what, n = FM.AmountAsked(pick, box:GetText())
-    if not what then return AmountText(box) end
+    if not what then return false end
     local ok, why = FM.SetPickAmount(key, what == "set" and n or nil)
-    if not ok then
-        FM.PrintError("Failed to set the amount of " .. Name(key) .. ": " .. tostring(why) .. ".")
-        AmountText(box)
-    end
+    if not ok then FM.PrintError("Failed to set the amount of " .. Name(key) .. ": " .. tostring(why) .. ".") end
+    return ok
 end
 
 -- Handed on to the files after this one
 T.SHORT_TEXT, T.SHORT_TIP, T.PickSummary, T.ProfitTooltip = SHORT_TEXT, SHORT_TIP, PickSummary, ProfitTooltip
 T.BudgetTooltip, T.SincePlan, T.StepsText, T.SECTION_TEXT = BudgetTooltip, SincePlan, StepsText, SECTION_TEXT
-T.AmountShow, T.AmountApply = AmountShow, AmountApply
+T.AmountShow, T.AmountApply, T.AmountOpen = AmountShow, AmountApply, AmountOpen
 T.MinutesText = MinutesText -- the Flip tab's empty text (FRV-419)

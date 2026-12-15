@@ -257,6 +257,8 @@ H.test("vendor recipes: a pattern whose item data loads late is known once it ar
     tooltips[8385] = { "Pattern: Turtle Scale Gloves" }
     H.eq(Craft(FM.BuildSources(), "8187").learned, false, "only its name so far: not known either way")
     -- the item arrives: a pass a second later, and the recipe is a learned craft
+    local learnedPicks = 0 -- the Picks plan's pick to learn is judged before that pass (FRV-626)
+    FM.PicksLearned = function() learnedPicks = passes.n == 0 and learnedPicks + 1 or -1 end
     tooltips[8385] = Known()
     env.FireEvent("GET_ITEM_INFO_RECEIVED", 8385, true)
     env.Run()
@@ -264,6 +266,7 @@ H.test("vendor recipes: a pattern whose item data loads late is known once it ar
     env.clock = env.clock + 1
     env.Run()
     H.eq(passes.n, 1, "one pass")
+    H.eq(learnedPicks, 1, "the picks to learn heard of it first")
     H.eq(FM.recipesVersion, 1, "the recipes changed (a locked plan says so)")
     Learned(Craft(FM.BuildSources(), "8187"), "after the item arrived")
     -- an item nobody waits for, and one the client does not have: no pass

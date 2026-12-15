@@ -19,15 +19,15 @@ local Name = T.Name
 
 ---------------------------------------------------------------- columns
 
--- Favorite, price watch (an eye, FRV-145) and ignored marks behind a name; the Ignored list's row of a flip pick you hid
--- "(hidden)" (FRV-218)
+-- Favorite, price watch (an eye, FRV-145) and ignored marks behind a name; the Ignored list's row of a pick you hid
+-- "(hidden)" (FRV-218, FRV-627)
 local function Marks(row)
     local text = ""
     if FM.IsFavorite(row.key) then text = text .. " |A:auctionhouse-icon-favorite:13:13|a" end
     if FM.WatchMark then text = text .. FM.WatchMark(row.key) end
     if FM.IsExcluded and FM.IsExcluded(row.key) then
         text = text .. GREY .. " (ignored)|r"
-    elseif row.hiddenFlip then
+    elseif row.hiddenPick then
         text = text .. GREY .. " (hidden)|r"
     end
     return text
@@ -306,7 +306,7 @@ end
 local RANK_TIP = "#: the pick's place in the plan, by your Picks formula (the dropdown on the Picks tab): its expected profit against the gold it needs (a pick needing less than a quarter of one pick's share counts as needing that quarter) and, with Optimized profit and Maximize PPH, against its time."
 local INVEST_TIP = "Invest: the gold the pick needs now: what you buy on the AH and at vendors, plus a recipe or tool it still needs. The deposit of its listing comes on top (its tooltip)."
 local EXPECTED_TIP = FM.GuideWordTip("expected", "A Craft and wait or Stock, wait pick lists later, once the price is back.")
-local AMOUNT_TIP = "Amount: what the pick makes (a craft's \"make N\") or buys (a vendor resell, a flip). Click the number, type yours and press Enter: the pick takes it by the plan's rules (its steps, Invest and Expected follow) and keeps its place, and the rest of the plan is made again around it with what is left of the budget. It may be more than the room on the AH, the pick's share of the gold or what earns your minimum profit (the icon after Expected says so). Set on a pick out of scope, it stays there and changes nothing. Empty it and press Enter for the plan's own number; with Keep edits on, new plans keep your numbers. A Stock pick shows the units you list, a recipe to learn none."
+local AMOUNT_TIP = "Amount: what the pick makes (a craft's \"make N\"), buys (a flip, a vendor resell), lists (Stock) or learns (1 recipe). Once you act on a pick (add it to the sniper, search or buy what it needs, craft it) it is accepted: its plan freezes and this shows your progress, \"3/10\"; at 10/10 the row turns green and takes no gold of the plan. Click the number, type yours and press Enter: the pick takes it by the plan's rules (its steps, Invest and Expected follow) and keeps its place, and the rest of the plan is made again around it with what is left of the budget. It may be more than the room on the AH, the pick's share of the gold or what earns your minimum profit (the icon after Expected says so). Set on a pick out of scope, it stays there and changes nothing. Reset amount in the row menu brings the plan's own number back; with Keep edits on, new plans keep your numbers."
 local CONF_TIP = FM.GuideWordTip("conf", "The row tooltip says what lowered it.")
 
 -- A pick's icon and name in its quality color; the favorite mark as everywhere
@@ -357,8 +357,8 @@ end
 -- 11 columns in 932 px (FRV-67, FRV-154, FRV-188): the steps line under a pick spans the whole row, so the Pick column gave up
 -- its width to On AH, C/8h and C/24h, the numbers of the pick's item (MarketRow); Conf. last (FRV-100); Type for
 -- "Craft and sell" and "Craft and wait" (FRV-103); Character right of it (FRV-622: 96 px, half of them from Pick, the
--- rest from the others); Amount between it and Invest (FRV-154). Its `edit` makes the cell an input on a pick whose
--- amount can be set (pick.amountEdit: a craft, a vendor resell, a flip); the other picks show their text
+-- rest from the others); Amount between it and Invest (FRV-154). Its `edit`: a click on the number of a pick
+-- whose amount can be set (pick.amountEdit: a craft, a vendor resell, a flip) opens an input in its place (FRV-626)
 local PICK_COLUMNS = {
     { title = "#", tip = RANK_TIP, width = 34, asc = true, text = function(p) return GREY .. (p.rank or "?") .. "|r" end,
         sort = function(p) return p.rank end },
@@ -366,9 +366,8 @@ local PICK_COLUMNS = {
     { title = "Type", width = 96, align = "LEFT", text = function(p) return KIND_LABEL[PickKind(p)] or p.kind end,
         sort = function(p) return KIND_NAME[PickKind(p)] or p.kind end },
     CharColumn("picks", 96),
-    { title = "Amount", tip = AMOUNT_TIP, width = 70, edit = true, text = function(p)
-        return type(p.amount) == "number" and Count(p.amount) or (GREY .. "-|r")
-    end, sort = function(p) return p.amount end },
+    { title = "Amount", tip = AMOUNT_TIP, width = 70, edit = true, text = function(p) return FM.AmountCell(p) end,
+        sort = function(p) return p.amount end },
     { title = "Invest", tip = INVEST_TIP, width = 90, text = function(p) return Money(p.invest) end, sort = function(p) return p.invest end },
     { title = "Expected", tip = EXPECTED_TIP, width = 116, text = ExpectedCell, sort = function(p) return p.expected end },
     -- the pick's status (FRV-188): no header label, an icon (b.status, placed by LayoutColumns) right of Expected's

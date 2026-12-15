@@ -376,7 +376,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "table/FilterRow.lua dd \"shift\"",            -- the place dropdowns
         "table/FilterRow.lua dd \"shift\"",            -- the Picks formula (FRV-369)
         "table/List.lua b \"hover\"",                  -- a row (the scroll list's, FRV-27)
-        "table/List.lua amount \"shift\"",             -- a row's Amount input
+        "table/List.lua hit \"shift\"",                -- a pick's Amount, the number a click opens as an input (FRV-626)
         "table/List.lua status \"hover\"",             -- a pick's status icon after Expected (FRV-188): an icon, no input
         "table/Frame.lua gear \"hover\"",              -- the title bar's gear: the settings (FRV-249)
         "table/Frame.lua help \"hover\"",              -- the title bar's ?: the help page (FRV-449)

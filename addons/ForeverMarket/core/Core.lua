@@ -16,6 +16,7 @@ local COLOR = {
     YELLOW = "|cFFFFFF00",
     RED = "|cFFFF0000",
     GREY = "|cFF9D9D9D",
+    HINT = "|cFFC6C6C6", -- the helper texts of the dialogs: a lighter grey, in the size of their labels (FRV-628)
     BLUE = "|cFF66CCFF",
     GREEN = "|cFF33FF66",
     WHITE = "|cFFFFFFFF"
@@ -100,6 +101,10 @@ FM.DEFAULTS = {
     -- so a saved choice keeps its behaviour
     tablePicksLockManual = true, -- picks: "Keep edits" ("Lock manual plan changes" until 1.58): a new plan keeps the
     -- amounts you set (FRV-188)
+    tablePicksHideMinutes = 120, -- picks: "Hide plan for" (Settings > Picks, FRV-627): how long "Hide plan from Picks"
+                                 -- keeps an item out of the picks, in minutes (FM.HIDE_PICK_MINUTES)
+    tablePicksHideDone = true, -- picks: "Hide completed plans automatically" (Settings > Picks, FRV-626): a completed
+                               -- pick leaves at the next new plan
     tableShiftTips = false, -- market table: tooltips of its inputs, dropdowns and checkboxes only while Shift is held
                             -- (FRV-155, FRV-186); false = all on plain hover, the default since FRV-604 (true until 1.163;
                             -- a saved true stays)
@@ -632,6 +637,8 @@ FM.CHAR_SETTINGS = {
     tableInvestPicks = true, tableInvestPct = true, tableInvestPctOn = true, tableInvestManual = true, tableInvestAmount = true,
     tableProfitPct = true, tableProfitPctOn = true, tableProfitAmount = true, tableProfitManual = true,
     tablePicksLock = true, tablePicksLockManual = true,
+    -- Settings > Picks: how long a hidden pick stays away, completed picks that leave by themselves (FRV-626, FRV-627)
+    tablePicksHideMinutes = true, tablePicksHideDone = true,
     -- the Picks formula, the Picks tab's dropdown (FRV-368, FRV-369)
     tablePicksFormula = true,
     -- the tabs' own filters: the profession and the character dropdown (FRV-622), the Rarities of Picks, Craft, Flip,
@@ -1651,7 +1658,7 @@ function FM.R()
         -- the log repairs (FRV-468, scan/Worth.lua)
         if FM.RepairHeldMarks then FM.RepairHeldMarks(r) end
     end
-    if FM.PruneHiddenFlips then FM.PruneHiddenFlips(r) end -- flip picks hidden 24 hours ago count no more (FRV-193, trade/Picks.lua)
+    if FM.PruneHiddenPicks then FM.PruneHiddenPicks(r) end -- picks whose hide time is over (FRV-193, FRV-627, trade/PickState.lua)
     return r
 end
 

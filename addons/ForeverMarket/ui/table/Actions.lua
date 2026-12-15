@@ -54,7 +54,22 @@ local function SearchAtAH(row)
         FM.Print("Nothing to buy on the AH for " .. (row.bundle and row.name or Name(row.key)) .. ": what it needs comes from a vendor or your bags.")
         return
     end
-    SearchKeys(keys)
+    -- a pick you search at the AH is one you act on: accepted (FRV-626)
+    if SearchKeys(keys) and CurrentTab().picks and FM.AcceptPick then FM.AcceptPick((row.stepsOf or row).key) end
+end
+
+-- "Link item to chat" of every row's menu (FRV-627; an Upgrades row: its own link, with the suffix): into the chat's
+-- open input, else the chat input opened with it. Blizzard's InsertLink alone (what Shift+click uses) puts the name into
+-- the Auction House's search box while no chat input is open, and the click on the menu closes an empty one
+local function LinkToChat(link)
+    if type(link) ~= "string" then return end
+    local chat = _G.ChatFrameUtil
+    if type(chat) ~= "table" then return end
+    if chat.GetActiveWindow and chat.GetActiveWindow() then
+        chat.InsertLink(link)
+    elseif chat.OpenChat then
+        chat.OpenChat(link)
+    end
 end
 
 -- Favorites' "Search all at the AH" (FRV-47): one search for every favorite, the items themselves (ignored ones are
@@ -107,143 +122,283 @@ end
 
 -- An entry of a pick whose plan is frozen (FRV-404): it waits until you unfreeze it
 local function FrozenOff(entry)
-    Disable(entry, "Unfreeze the plan first", "Its plan is frozen: right-click > Unfreeze plan, then this works again.")
+    Disable(entry, "Unfreeze the plan first", "Its plan is frozen: right-click > Unfreeze this plan, then this works again.")
 end
 
--- Right-click menu of a row (FRV-383), in groups with a divider between them (a group without an entry leaves none):
---   * at the top the entries of the row's context: Buy this listing (an Upgrades row at the AH, FRV-204), Show this pick
---     again (the Ignored list's flip pick you hid, FRV-218), Show on Buy tab (every tab but Buy: the row's shopping
---     list as the Buy tab's Selection, FRV-97; greyed with why away from the AH or with the Buy tab hidden)
---   * outside Picks: "Add item to Picks..." in green (Craft, Learn, Flip, an Items row with a craft or flip use; greyed
---     for an item you ignore, FRV-381) and "Snipe materials..." ("Snipe this item..." on a Flip row, FRV-382): their
---     dialogs (ui/AddPick.lua); on Picks first "Freeze plan" or, on a frozen pick, "Unfreeze plan" (FRV-404; greyed
---     on a pick out of scope), then "Add plan to sniper" (every AH purchase of its plan, as Shift+click; always
---     that label in white, FRV-405, greyed with a tooltip that says why when the click would add nothing: the sniper is
---     off, nothing is left to buy, it is sold per auction, the plan buys nothing at the AH, or it is in the sniper
---     already). Then "Snipe at <price>" for an item with a Drops to watch (FRV-149) and the price watch (FRV-145)
+-- The pick of the plan shown now by its item: the sniper may have bought, and a new plan come, while a menu was open
+local function PickNow(pick)
+    for _, p in ipairs(FM.trade and FM.trade.picks or {}) do
+        if p.key == pick.key then return p end
+    end
+    return pick
+end
+
+-- A pick to the sniper (FRV-143; the menu's "Add plan to sniper" and Shift+click, "restart" Shift+right-click): every
+-- AH purchase its plan still has to buy, and the pick is accepted (FRV-626), with the AH open or not
+local function PickToSniper(pick, mode)
+    if FM.SniperEnabled and not FM.SniperEnabled() then
+        FM.PrintPartOff("sniper") -- off (FRV-253): nothing happens
+        return
+    end
+    pick = PickNow(pick)
+    local targets, of, trace, status = SnipeTargets(pick, mode)
+    if targets then
+        SnipeRow(targets, of, mode, trace)
+    elseif status == "bought" then
+        NothingLeft(of) -- everything bought since the plan (FRV-185)
+    elseif status == "auction" then
+        -- all it buys at the AH is sold per auction (FRV-192)
+        FM.Print("Nothing to snipe for " .. Name(pick.key) .. ": what it buys at the AH is sold per auction, only stackable"
+            .. " items (commodities) can be sniped. Nothing added.")
+    else
+        FM.Print("Nothing to snipe for " .. Name(pick.key) .. ": what it needs comes from a vendor or your bags.")
+    end
+    if FM.AcceptPick and FM.AcceptPick(pick.key) then FM.RefreshTable() end
+end
+
+-- Something a pick's menu or click asked for that failed, in the chat
+local function Failed(what, pick, ok, why)
+    if not ok then FM.PrintError("Failed to " .. what .. " " .. Name(pick.key) .. ": " .. tostring(why) .. ".") end
+end
+
+-- A row's menu in groups (a group without an entry leaves no divider): add(text, onClick) an entry, group() the divider
+-- before the next one
+local function Grouped(root)
+    local any = false
+    return function(text, onClick)
+        any = true
+        return root:CreateButton(text, onClick)
+    end, function()
+        if any and root.QueueDivider then root:QueueDivider(true) end
+    end
+end
+
+-- Track <NPC> (its name in light blue, its tooltip whether it teaches the recipe or sells the item; greyed without
+-- TomTom); a recipe only on the AH says so instead
+local function AddTrack(root, add, key, own)
+    local place, why = FM.TrackTarget(key, own)
+    if place then
+        local who = place.npc or (why == "learn" and "the trainer" or "the vendor")
+        local track = add("Track " .. BLUE .. who .. "|r", function() FM.TrackVendor(key, own) end)
+        local tomtom = _G.TomTom
+        local noTomTom = not (tomtom and tomtom.AddWaypoint)
+        if noTomTom and track.SetEnabled then track:SetEnabled(false) end
+        if track.SetTooltip then
+            track:SetTooltip(function(tooltip)
+                GameTooltip_SetTitle(tooltip, "Track " .. who)
+                if GameTooltip_AddNormalLine then
+                    GameTooltip_AddNormalLine(tooltip, why == "learn" and ("Teaches the recipe of " .. Name(key) .. ".")
+                        or why == "drop" and ("Drops the recipe of " .. Name(key) .. ".")
+                        or ("Sells " .. Name(key) .. "."), true)
+                end
+                if noTomTom then
+                    if GameTooltip_AddErrorLine then
+                        GameTooltip_AddErrorLine(tooltip, "Install TomTom to enable NPC tracking", true)
+                    else
+                        tooltip:AddLine("Install TomTom to enable NPC tracking", 1, 0.33, 0.33, true)
+                    end
+                end
+            end)
+        end
+        return true
+    elseif FM.RecipeOnAH and FM.RecipeOnAH(key) then
+        -- a pattern on the AH has no NPC to walk to: say where the recipe comes from instead
+        root:CreateTitle("Recipe on AH", INFO_COLOR)
+        return true
+    end
+    return false
+end
+
+-- Show on Buy tab (FRV-97, ui/Buy.lua): what a click on the row searches at the AH, as the Buy tab's Selection list; a
+-- pick's (pick) with what is still to buy and its max prices, and it accepts the pick (FRV-626)
+local function AddShowOnBuy(add, title, keys, pick)
+    local show = add("Show on Buy tab", function()
+        local ok, why = FM.BuyShowSelection(title, keys, pick)
+        if ok and pick and FM.AcceptPick then
+            FM.AcceptPick(pick.key)
+        elseif not ok and why == "hidden" then
+            FM.TableHiddenLine("buy")
+        end
+    end)
+    if not keys[1] then
+        Disable(show, "Nothing to buy on the AH", "What it needs comes from a vendor or your bags.")
+    elseif FM.TableTabChecked and not FM.TableTabChecked("buy") then
+        Disable(show, "The Buy tab is hidden", "Settings > Tabs shows it again.")
+    elseif not FM.ahOpen then
+        Disable(show, "Open the Auction House", "The Buy tab shows only while the Auction House is open.")
+    else
+        Tip(show, "Show on Buy tab", "Lists what this row buys at the AH on the Buy tab, with live prices.")
+    end
+end
+
+-- Favorites, Ignore: the same two entries in every row's menu
+local function AddFavoriteIgnore(add, key)
+    local favorite = FM.IsFavorite(key)
+    add(favorite and "Remove from Favorites" or "Add to Favorites", function()
+        FM.SetFavorite(key, not favorite)
+        FM.Print(Name(key) .. (favorite and " removed from the favorites." or " added to the favorites."))
+        FM.RefreshTable()
+    end)
+    local ignored = FM.IsExcluded(key)
+    add(ignored and "Stop ignoring this item" or "Ignore this item", function()
+        FM.SetExcluded(key, not ignored)
+        FM.Print(ignored and (Name(key) .. " is back in the marketplace.")
+            or (Name(key) .. " ignored: hidden from the other tabs and the picks. Items > Ignored lists it."))
+        FM.PlanPicks() -- picks plan the gold again without it
+        FM.RefreshTable()
+    end)
+end
+
+-- Right-click menu of a pick (FRV-627), the maintainer's order, two dividers:
+--   * Mark as completed (green while the pick is done; FM.CompletePick: it leaves the plan shown, FRV-626), Hide plan
+--     from Picks (for "Hide plan for", FM.HidePick; every kind of pick), Show on Buy tab (none while that tab is hidden)
+--   * Freeze this plan or Unfreeze this plan (FRV-404; one out of scope joins the plan, FM.FreezePick), Add plan to
+--     sniper (always this label in white, FRV-405, greyed with why when the click would add nothing), Change amount (the
+--     number opens in its row, FRV-626), Reset amount, then what only some picks have: Edit pick... (one you added,
+--     FRV-381), Remove from Picks (one whose amount you set, FRV-188), Track <NPC>, Snipe at <price> (FRV-149); Watch
+--     item price...
+--   * Add to Favorites, Ignore this item, Show price history, Link item to chat
+local function ShowPickMenu(button, row)
+    local pick = row.stepsOf or row
+    local key = pick.key
+    local targets, _, trace, status = SnipeTargets(pick)
+    local done = FM.PickDone(pick)
+    MenuUtil.CreateContextMenu(button, function(_, root)
+        root:CreateTitle(Name(key))
+        local Add, Group = Grouped(root)
+        Tip(Add(done and (GREEN .. "Mark as completed|r") or "Mark as completed", function()
+            Failed("take out", pick, FM.CompletePick(key))
+        end), "Mark as completed", done and "Hides this completed pick."
+            or "It leaves the plan now, its gold goes to the next pick. A later plan may choose its item again.")
+        Tip(Add("Hide plan from Picks", function() Failed("hide the pick of", pick, FM.HidePick(key)) end), "Hide plan from Picks",
+            "No pick of it for " .. FM.HideTimeText(FM.HidePickMinutes()) .. ", its gold goes to the next pick; then it comes back. "
+            .. "Settings > Picks: Hide plan for sets how long.")
+        if FM.BuyShowSelection and not (FM.TableTabChecked and not FM.TableTabChecked("buy")) then
+            AddShowOnBuy(Add, Name(key), ShoppingList(row), pick)
+        end
+        Group()
+        if pick.frozen then
+            Tip(Add("Unfreeze this plan", function() Failed("unfreeze the plan of", pick, FM.UnfreezePick(key)) end),
+                "Unfreeze this plan", "The pick updates with the plan again (Auto-refresh, Refresh); what is done already counts on.")
+        else
+            Tip(Add("Freeze this plan", function() Failed("freeze the plan of", pick, FM.FreezePick(key)) end), "Freeze this plan",
+                pick.extra and ("Takes this pick into the plan and keeps it as shown. When the gold is short, the plan's weakest "
+                    .. "picks leave for it.")
+                or ("Keeps this pick exactly as shown: its amount, Invest, Expected and steps. The other picks keep updating; "
+                    .. "it still counts in the budget."))
+        end
+        local snipe = Add("Add plan to sniper", function() PickToSniper(pick, "add") end)
+        local sniped, repriced
+        if targets then sniped, repriced = SnipedForPlan(targets, trace) end
+        if FM.SniperEnabled and not FM.SniperEnabled() then
+            -- the sniper is off (FRV-253): it would refuse the plan
+            Disable(snipe, "The sniper is disabled", "Turn it on in the settings: /fm options.")
+        elseif status == "bought" then
+            -- every AH purchase bought since the plan (FRV-185): nothing to send
+            Disable(snipe, "Nothing left to buy", "Its plan's AH purchases were all bought since the plan.")
+        elseif status == "auction" then
+            -- all it buys at the AH is sold per auction (FRV-192): the sniper would refuse it
+            Disable(snipe, "Sold per auction", "Only stackable items (commodities) can be sniped. This one is sold per auction.")
+        elseif not targets then
+            -- its plan buys nothing at the AH (vendor materials, your bags): nothing to send
+            Disable(snipe, "Nothing to buy at the AH", "Its plan buys nothing at the AH: what it needs comes from a vendor or your bags.")
+        elseif sniped and not repriced then
+            -- the sniper has all this pick still has to buy (FRV-143, FRV-608): the click adds nothing; with other
+            -- prices the click sets this plan's, so it stays
+            Disable(snipe, "Already added to the sniper",
+                "Every AH purchase of this plan is in the sniper already. Shift+right-click the row to start its counts again.")
+        end
+        -- (the menu closes first: the input would lose its focus with it)
+        local change = Add("Change amount", function()
+            C_Timer.After(0, function()
+                if T.AmountEditKey then T.AmountEditKey(key) end
+            end)
+        end)
+        local reset = Add("Reset amount", function() Failed("reset the amount of", pick, FM.SetPickAmount(key, nil)) end)
+        if not pick.amountEdit then
+            local why = pick.kind == "stock" and "It lists the units you hold." or "It has no amount of its own."
+            Disable(change, "Its amount cannot be set", why)
+            Disable(reset, "Its amount cannot be set", why)
+        else
+            Tip(change, "Change amount", pick.frozen and "Your own target for it; what is done already counts on."
+                or "Your own amount for it: the plan is made again around it.")
+            if pick.frozen then
+                Tip(reset, "Reset amount", "The number the plan gives it now, on top of what is done already.")
+            elseif not pick.amountSet then
+                Disable(reset, "It has the plan's number already")
+            end
+        end
+        -- a pick you added with "Add item to Picks..." (FRV-381): its dialog with its number and max prices
+        local entry = FM.SetPickEntry and FM.SetPickEntry(key) or nil
+        if pick.amountSet and entry and entry.added and FM.AddPickOpen then
+            local edit = Add("Edit pick...", function() FM.AddPickOpen(key, entry.from or pick.from, "pick") end)
+            if pick.frozen then FrozenOff(edit) end
+        end
+        -- a pick whose amount you set (FRV-188): out of the plan shown and the rest planned again; a later plan may
+        -- choose it again by itself (Ignore keeps it out)
+        if pick.amountSet and FM.RemoveSetPick then
+            local remove = Add("Remove from Picks", function() Failed("remove from Picks", pick, FM.RemoveSetPick(key)) end)
+            if pick.frozen then FrozenOff(remove) end
+        end
+        AddTrack(root, Add, key, row.offer)
+        local watchSnipe = FM.WatchSnipePrice and FM.WatchSnipePrice(key)
+        if watchSnipe then
+            Add("Snipe at " .. FM.WatchMoney(watchSnipe), function() FM.WatchSnipe(key, watchSnipe) end)
+        end
+        if FM.WatchOpen then
+            Add(FM.Watched(key) and "Edit price watch..." or "Watch item price...", function() FM.WatchOpen(key) end)
+        end
+        Group()
+        AddFavoriteIgnore(Add, key)
+        if FM.ShowPriceGraph then Add("Show price history", function() FM.ShowPriceGraph(key) end) end
+        Add("Link item to chat", function() LinkToChat(ItemLink(key)) end)
+    end)
+end
+
+-- Right-click menu of a row outside Picks (FRV-383; a pick's: ShowPickMenu), in groups with a divider between them:
+--   * at the top the entries of the row's context: Buy this listing (an Upgrades row at the AH, FRV-204), Show on Buy
+--     tab (every tab but Buy: the row's shopping list as the Buy tab's Selection, FRV-97; greyed with why away from the
+--     AH or with the Buy tab hidden), Show this pick again (the Ignored list's pick you hid, FRV-218, FRV-627)
+--   * "Add item to Picks..." in green (Craft, Learn, Flip, an Items row with a craft or flip use; greyed for an item you
+--     ignore, FRV-381) and "Snipe materials..." ("Snipe this item..." on a Flip row, FRV-382): their dialogs
+--     (ui/AddPick.lua). Then "Snipe at <price>" for an item with a Drops to watch (FRV-149) and the price watch (FRV-145)
 --   * Add to Favorites or Remove from Favorites, Ignore or Stop ignoring
---   * Track <NPC> (the NPC's name in light blue, its tooltip whether it teaches the recipe or sells the item; only where
---     there is one, disabled without TomTom; a recipe only on the AH says so instead), on Picks Edit pick... (a pick you
---     added), Remove from Picks (a pick whose amount you set, FRV-188), Hide this pick (a flip, FRV-193) and Reset amount
---     (FRV-194; these four greyed on a frozen pick until you unfreeze it, FRV-404), last Show price history (FRV-76's
---     price graph, FRV-52's history)
+--   * Track <NPC> (AddTrack), Show price history (FRV-76's price graph, FRV-52's history) and Link item to chat (FRV-627)
 -- A set bundle has its own menu (ShowBundleMenu)
 local function ShowRowMenu(button, row)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
     if row.bundle then return ShowBundleMenu(button, row) end
-    local key = row.key
     local tab = CurrentTab()
-    local targets, of, trace, status = SnipeTargets(row)
+    if tab.picks then return ShowPickMenu(button, row) end
+    local key = row.key
+    local _, _, _, status = SnipeTargets(row)
     local gear = tab.upgrades and true or false -- an Upgrades row: one gear listing (FRV-203)
-    -- a pick, also from its steps line; elsewhere what the row is added to Picks as (an Items row: its best use)
-    local pick = tab.picks and (row.stepsOf or row) or nil
-    local from = not pick and FM.AddPickFrom and FM.AddPickFrom(RowSource(row)) or nil
+    -- what the row is added to Picks as (an Items row: its best use)
+    local from = FM.AddPickFrom and FM.AddPickFrom(RowSource(row)) or nil
     MenuUtil.CreateContextMenu(button, function(_, root)
         root:CreateTitle(gear and (row.name or Name(key)) or Name(key))
-        local any = false -- an entry since the title: only then a divider before the next group
-        local function Add(text, onClick)
-            any = true
-            return root:CreateButton(text, onClick)
-        end
-        local function Group()
-            if any and root.QueueDivider then root:QueueDivider(true) end
-        end
+        local Add, Group = Grouped(root)
         -- the row's context
         -- at the AH: the buy window looks the listing up and buys it on your click (FRV-204); gear you own (FRV-206,
         -- never a row since FRV-605) has none
         if gear and not row.owned and not row.notListed and FM.ahOpen and FM.UpgradeBuyOpen then
             Add("Buy this listing", function() FM.UpgradeBuyOpen(row) end)
         end
-        -- the row's shopping list on the Buy tab (FRV-97, ui/Buy.lua): what a click searches at the AH, as its Selection
-        -- list; a pick's with what is still to buy and its max prices
         if not tab.buy and FM.BuyShowSelection then
-            local keys = ShoppingList(row)
-            local srcTab, src = RowSource(row.stepsOf or row)
-            local title = gear and (row.name or Name(key)) or Name(key)
-            local show = Add("Show on Buy tab", function()
-                local ok, why = FM.BuyShowSelection(title, keys, (srcTab and srcTab.picks) and src or nil)
-                if not ok and why == "hidden" then FM.TableHiddenLine("buy") end
-            end)
-            if not keys[1] then
-                Disable(show, "Nothing to buy on the AH", "What it needs comes from a vendor or your bags.")
-            elseif FM.TableTabChecked and not FM.TableTabChecked("buy") then
-                Disable(show, "The Buy tab is hidden", "Settings > Tabs shows it again.")
-            elseif not FM.ahOpen then
-                Disable(show, "Open the Auction House", "The Buy tab shows only while the Auction House is open.")
-            else
-                Tip(show, "Show on Buy tab", "Lists what this row buys at the AH on the Buy tab, with live prices.")
-            end
+            AddShowOnBuy(Add, gear and (row.name or Name(key)) or Name(key), ShoppingList(row))
         end
-        -- the Ignored list's row of a flip pick you hid (FRV-218): its hidden entry goes and Picks plans again
-        if row.hiddenFlip and FM.UnhideFlipPick then
+        -- the Ignored list's row of a pick you hid (FRV-218, FRV-627): its hidden entry goes and Picks plans again
+        if row.hiddenPick and FM.UnhidePick then
             Add("Show this pick again", function()
-                local shown = FM.UnhideFlipPick(key)
-                FM.Print(Name(key) .. (shown and ": flip pick shown again, Picks plans with it." or ": it was not hidden any more."))
+                local shown = FM.UnhidePick(key)
+                FM.Print(Name(key) .. (shown and ": shown on Picks again, the plan counts with it." or ": it was not hidden any more."))
                 FM.PlanPicks()
                 FM.RefreshTable()
             end)
         end
         Group()
         -- Picks and the sniper
-        -- "Freeze plan" (FRV-404): the pick stays exactly as shown while the others keep updating; on a frozen pick
-        -- "Unfreeze plan" gives it back to the plan
-        if pick and FM.FreezePick then
-            if pick.frozen then
-                Tip(Add("Unfreeze plan", function()
-                    local ok, why = FM.UnfreezePick(pick.key)
-                    if not ok then FM.PrintError("Failed to unfreeze the plan of " .. Name(pick.key) .. ": " .. tostring(why) .. ".") end
-                end), "Unfreeze plan", "The pick updates with the plan again (Auto-refresh, Refresh).")
-            else
-                local freeze = Add("Freeze plan", function()
-                    local ok, why = FM.FreezePick(pick.key)
-                    if not ok then FM.PrintError("Failed to freeze the plan of " .. Name(pick.key) .. ": " .. tostring(why) .. ".") end
-                end)
-                if pick.extra then
-                    Disable(freeze, "Only a pick in the plan can be frozen", "This pick is out of scope: it is not part of the plan.")
-                else
-                    Tip(freeze, "Freeze plan", "Keeps this pick exactly as shown: its amount, Invest, Expected and steps. "
-                        .. "The other picks keep updating; it still counts in the budget.")
-                end
-            end
-        end
-        if pick and FM.SnipeFromTable then
-            -- always this one label, white (FRV-405); greyed with a tooltip that says why whenever the click would add
-            -- nothing
-            local snipe = Add("Add plan to sniper", function()
-                if not targets then return end
-                -- as of the click (FRV-608): the sniper may have bought, and a new plan come, while the menu was open
-                local shown = row
-                for _, p in ipairs(FM.trade and FM.trade.picks or {}) do
-                    if p.key == pick.key then shown = p end
-                end
-                local now, nowOf, nowTrace, nowStatus = SnipeTargets(shown)
-                if now then
-                    SnipeRow(now, nowOf, "add", nowTrace)
-                elseif nowStatus == "bought" then
-                    NothingLeft(nowOf)
-                end
-            end)
-            local sniped, repriced
-            if targets then sniped, repriced = SnipedForPlan(targets, trace) end
-            if FM.SniperEnabled and not FM.SniperEnabled() then
-                -- the sniper is off (FRV-253): it would refuse the plan
-                Disable(snipe, "The sniper is disabled", "Turn it on in the settings: /fm options.")
-            elseif status == "bought" then
-                -- every AH purchase bought since the plan (FRV-185): nothing to send
-                Disable(snipe, "Nothing left to buy", "Its plan's AH purchases were all bought since the plan.")
-            elseif status == "auction" then
-                -- all it buys at the AH is sold per auction (FRV-192): the sniper would refuse it
-                Disable(snipe, "Sold per auction", "Only stackable items (commodities) can be sniped. This one is sold per auction.")
-            elseif not targets then
-                -- its plan buys nothing at the AH (vendor materials, your bags): nothing to send
-                Disable(snipe, "Nothing to buy at the AH", "Its plan buys nothing at the AH: what it needs comes from a vendor or your bags.")
-            elseif sniped and not repriced then
-                -- the sniper has all this pick still has to buy (FRV-143, FRV-608): the click adds nothing; with other
-                -- prices the click sets this plan's, so it stays
-                Disable(snipe, "Already added to the sniper",
-                    "Every AH purchase of this plan is in the sniper already. Shift+right-click the row to start its counts again.")
-            end
-        elseif from then
+        if from then
             local frozen = FM.FrozenPickEntry and FM.FrozenPickEntry(key)
             -- a Level up stretch (FRV-539): its crafts' items as the Amount
             local amount = tab.levelUp and FM.LevelUpAmount and FM.LevelUpAmount(row) or nil
@@ -253,7 +408,7 @@ local function ShowRowMenu(button, row)
                 Disable(addPick, "ignored: Items > Ignored")
             elseif frozen then
                 -- its plan is frozen on Picks (FRV-404): it stays as it is until you unfreeze it
-                Disable(addPick, "Its plan is frozen on Picks", "Unfreeze it there first: right-click its row > Unfreeze plan.")
+                Disable(addPick, "Its plan is frozen on Picks", "Unfreeze it there first: right-click its row > Unfreeze this plan.")
             end
             local flip = from == "flip" or from == "vendor"
             local snipe = Add(flip and "Snipe this item..." or "Snipe materials...", function() FM.AddPickOpen(key, from, "snipe") end)
@@ -275,103 +430,15 @@ local function ShowRowMenu(button, row)
             Add(FM.Watched(key) and "Edit price watch..." or "Watch item price...", function() FM.WatchOpen(key) end)
         end
         Group()
-        local favorite = FM.IsFavorite(key)
-        Add(favorite and "Remove from Favorites" or "Add to Favorites", function()
-            FM.SetFavorite(key, not favorite)
-            FM.Print(Name(key) .. (favorite and " removed from the favorites." or " added to the favorites."))
-            FM.RefreshTable()
-        end)
-        local ignored = FM.IsExcluded(key)
-        Add(ignored and "Stop ignoring this item" or "Ignore this item", function()
-            FM.SetExcluded(key, not ignored)
-            FM.Print(ignored and (Name(key) .. " is back in the marketplace.")
-                or (Name(key) .. " ignored: hidden from the other tabs and the picks. Items > Ignored lists it."))
-            FM.PlanPicks() -- picks plan the gold again without it
-            FM.RefreshTable()
-        end)
+        AddFavoriteIgnore(Add, key)
         Group()
-        -- a Vendor flip or a vendor pick goes to its own vendor
-        local own = row.offer
-        local place, why
-        if gear then
-            -- gear from the AH: no vendor or trainer to walk to
-        else
-            place, why = FM.TrackTarget(key, own)
-        end
-        if place then
-            local who = place.npc or (why == "learn" and "the trainer" or "the vendor")
-            local track = Add("Track " .. BLUE .. who .. "|r", function() FM.TrackVendor(key, own) end)
-            local tomtom = _G.TomTom
-            local noTomTom = not (tomtom and tomtom.AddWaypoint)
-            if noTomTom and track.SetEnabled then track:SetEnabled(false) end
-            if track.SetTooltip then
-                track:SetTooltip(function(tooltip)
-                    GameTooltip_SetTitle(tooltip, "Track " .. who)
-                    if GameTooltip_AddNormalLine then
-                        GameTooltip_AddNormalLine(tooltip, why == "learn" and ("Teaches the recipe of " .. Name(key) .. ".")
-                            or why == "drop" and ("Drops the recipe of " .. Name(key) .. ".")
-                            or ("Sells " .. Name(key) .. "."), true)
-                    end
-                    if noTomTom then
-                        if GameTooltip_AddErrorLine then
-                            GameTooltip_AddErrorLine(tooltip, "Install TomTom to enable NPC tracking", true)
-                        else
-                            tooltip:AddLine("Install TomTom to enable NPC tracking", 1, 0.33, 0.33, true)
-                        end
-                    end
-                end)
-            end
-        elseif not gear and FM.RecipeOnAH and FM.RecipeOnAH(key) then
-            -- a pattern on the AH has no NPC to walk to: say where the recipe comes from instead
-            root:CreateTitle("Recipe on AH", INFO_COLOR)
-            any = true
-        end
-        -- a pick you added with "Add item to Picks..." (FRV-381): its dialog with its number and max prices
-        local entry = pick and FM.SetPickEntry and FM.SetPickEntry(pick.key) or nil
-        if pick and pick.amountSet and entry and entry.added and FM.AddPickOpen then
-            local edit = Add("Edit pick...", function() FM.AddPickOpen(pick.key, entry.from or pick.from, "pick") end)
-            if pick.frozen then FrozenOff(edit) end
-        end
-        -- a pick whose amount you set (FRV-188): out of the plan shown and the rest planned again; a later plan may
-        -- choose it again by itself (Ignore keeps it out)
-        if pick and pick.amountSet and FM.RemoveSetPick then
-            local remove = Add("Remove from Picks", function()
-                local ok, removeWhy = FM.RemoveSetPick(pick.key)
-                if not ok then FM.PrintError("Failed to remove " .. Name(pick.key) .. " from Picks: " .. tostring(removeWhy) .. ".") end
-            end)
-            if pick.frozen then FrozenOff(remove) end
-        end
-        -- an AH flip pick (FRV-193), for a flip someone else bought first; it hides this flip only (trade/Picks.lua
-        -- FM.HideFlipPick), the item is not ignored
-        if pick and pick.kind == "flip" and FM.HideFlipPick then
-            local hide = Add("Hide this pick", function()
-                local ok, hideWhy = FM.HideFlipPick(pick)
-                if not ok then
-                    FM.PrintError("Failed to hide the pick of " .. Name(pick.key) .. ": " .. tostring(hideWhy) .. ".")
-                    return
-                end
-                FM.Print(Name(pick.key) .. ": flip pick hidden until its listings change.")
-                pick.hiddenNow = true -- BuildRows leaves it out until the new plan is shown
-                FM.PlanPicks() -- its gold goes to the next pick, as after Ignore
-                FM.RefreshTable()
-            end)
-            if pick.frozen then FrozenOff(hide) end
-        end
-        -- a pick whose amount can be set (FRV-194): the plan's number back, as emptying the Amount input and pressing
-        -- Enter does
-        if pick and pick.amountEdit and FM.SetPickAmount then
-            local reset = Add("Reset amount", function()
-                local ok, resetWhy = FM.SetPickAmount(pick.key, nil)
-                if not ok then FM.PrintError("Failed to reset the amount of " .. Name(pick.key) .. ": " .. tostring(resetWhy) .. ".") end
-            end)
-            if pick.frozen then
-                FrozenOff(reset)
-            elseif not pick.amountSet then
-                Disable(reset, "It has the plan's number already")
-            end
-        end
+        -- a Vendor flip goes to its own vendor; gear from the AH has no vendor or trainer to walk to
+        if not gear then AddTrack(root, Add, key, row.offer) end
         if FM.ShowPriceGraph then
             Add("Show price history", function() FM.ShowPriceGraph(key) end)
+        end
+        if type(key) == "string" then
+            Add("Link item to chat", function() LinkToChat(gear and row.link or ItemLink(key)) end)
         end
     end)
 end
@@ -481,17 +548,31 @@ local function OnRowClick(button, mouseButton)
         end
         return
     end
-    local shift = IsShiftKeyDown and IsShiftKeyDown() -- guide: row.snipe, row.link
-    -- AH open: Shift+click snipes what the row buys at the AH at the table's prices (a pick: all its AH purchases),
-    -- adding to what each item already snipes; Shift+right-click the same with the counts from 0 (FRV-128)
+    local shift = IsShiftKeyDown and IsShiftKeyDown() -- guide: row.snipe, row.link, pick.snipe, pick.done
+    -- a pick (FRV-626): Shift+click sends its plan to the sniper and accepts it, with the AH open or not; on a completed
+    -- one it hides it. Shift+right-click at the AH the same with the counts from 0 (FRV-128); the link is in the menu
+    if shift and CurrentTab().picks then
+        local pick = row.stepsOf or row
+        if mouseButton ~= "RightButton" then -- guide: pick.snipe, pick.done
+            GameTooltip:Hide()
+            if FM.PickDone(PickNow(pick)) then
+                Failed("hide", pick, FM.CompletePick(pick.key))
+            else
+                PickToSniper(pick, "add")
+            end
+            return
+        elseif FM.ahOpen and not FM.PickDone(PickNow(pick)) then -- guide: row.snipeRestart
+            GameTooltip:Hide()
+            PickToSniper(pick, "restart")
+            return
+        end
+        shift = false -- right-click: the menu
+    end
+    -- AH open: Shift+click snipes what the row buys at the AH at the table's prices, adding to what each item already
+    -- snipes; Shift+right-click the same with the counts from 0 (FRV-128)
     local targets, of, trace, status
     if shift and FM.ahOpen and FM.SnipeFromTable then
         targets, of, trace, status = SnipeTargets(row, mouseButton == "RightButton" and "restart" or "add") -- guide: row.snipeRestart
-    end
-    -- a pick with everything bought since the plan (FRV-185): both clicks add nothing and say so
-    if status == "bought" then
-        NothingLeft(of)
-        return
     end
     -- all it buys at the AH is sold per auction (FRV-192): both clicks add nothing and say why
     if status == "auction" then

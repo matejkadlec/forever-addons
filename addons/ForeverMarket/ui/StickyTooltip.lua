@@ -32,7 +32,7 @@ local TOP = 30                  -- the title row: "as of", refresh and X
 local GAP = 2                   -- between lines, as in GameTooltip
 local BAR_W = 18                -- room for the scroll bar
 local STEP = 24                 -- offset from an open window at the same place
-local GREY = "|cFF9D9D9D"
+local HINT = FM.COLOR.HINT
 local ORANGE = "|cFFFF9933"
 
 local windows = {} -- every window made, open or closed (reused)
@@ -119,7 +119,7 @@ local function Layout(w)
     for i = #lines + 1, #w.fonts do w.fonts[i]:Hide() end
     w.child:SetSize(width, math_max(1, y))
     -- the title row, and the note of a row that is gone under it
-    w.asOf:SetText(GREY .. "as of " .. date("%H:%M", w.at or time()) .. "|r")
+    w.asOf:SetText(HINT .. "as of " .. date("%H:%M", w.at or time()) .. "|r")
     local top = TOP
     if w.goneAt then
         w.gone:SetWidth(width)
@@ -175,8 +175,9 @@ end
 local function CreateWindow()
     local i = #windows + 1
     local name = NAME .. i
-    -- the tooltip's own backdrop, opaque (backdropColorAlpha 1 by default)
+    -- the tooltip's own backdrop, opaque (FRV-628, ui/Layers.lua)
     local w = CreateFrame("Frame", name, UIParent, "TooltipBackdropTemplate")
+    if FM.OpaqueBack then FM.OpaqueBack(w) end
     windows[i] = w
     -- above the market table, like the price graph: it follows the Marketplace window's layer (FM.LayerRegister at
     -- the end, ui/Layers.lua, FRV-219; always DIALOG until 1.59)
@@ -228,9 +229,9 @@ local function CreateWindow()
     end)
     all:HookScript("OnLeave", function() GameTooltip:Hide() end)
     w.all = all
-    w.asOf = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    w.asOf = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     w.asOf:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -10)
-    w.gone = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    w.gone = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     w.gone:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -TOP)
     w.gone:SetJustifyH("LEFT")
     w.gone:SetWordWrap(true)

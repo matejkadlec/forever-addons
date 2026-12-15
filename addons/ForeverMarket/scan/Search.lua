@@ -217,7 +217,35 @@ end
 -- cheapest units and changes nothing there: it goes to FM.livePartial[key], which the Sell and Buy tabs read for their
 -- own searches sorted by price (FRV-50, FRV-97). The plan shown hears of a full one (FM.FlipSearched, trade/Picks.lua).
 -- entry.list: every listing, yours too, cheapest first ({ unit, qty, own, left, link }: an item's auction with its
--- link and its "of the ...", FRV-97), for the Buy tab's listings panel
+-- link and its "of the ...", FRV-97), for the Buy tab's listings panel.
+-- A partial answer sorted by price tells all listings under the dearest one it shows (entry.upTo, UpTo): flips are
+-- judged on those too (FRV-625, FM.FlipPartial in trade/Calc.lua), nothing else is
+
+-- The unit price up to which a partial answer shows every listing: the price of its last row when its rows are in
+-- ascending order of price (an item's, whose list can be sorted by other columns: with two prices at least), else nil
+local function UpTo(rows, kind)
+    local last, prices = nil, 0
+    for _, row in ipairs(rows) do
+        local unit = FM.UnitPrice(row.qty, row.buyout)
+        if last and unit < last then return nil end
+        if unit ~= last then prices = prices + 1 end
+        last = unit
+    end
+    return (prices >= 2 or kind ~= "i") and last or nil
+end
+
+-- The Flip tab's rows and the plan's flip picks of an item (or several, a browse answer) follow an answer; an error
+-- there leaves the rest of the capture going
+local function FlipsFollow(keys)
+    if FM.FlipFollowSearch then
+        local ok, err = pcall(FM.FlipFollowSearch, keys)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
+    if FM.FlipSearched then
+        for _, key in ipairs(type(keys) == "table" and keys or { keys }) do FM.FlipSearched(key) end
+    end
+end
+
 local function Live(key, rows, full, kind)
     local levels, qty = {}, 0
     local own, ownMin = 0, nil -- your own units and your cheapest unit price (the Sell tab never undercuts it, FRV-50)
@@ -262,9 +290,10 @@ local function Live(key, rows, full, kind)
     end
     if not full then
         -- the first batch of a longer answer: sorted by price it holds the cheapest listings, which the Sell tab prices
-        -- from (FRV-50, review round 1 of PR 100); the flip check keeps using full answers only
-        entry.partial = true
+        -- from (FRV-50, review round 1 of PR 100)
+        entry.partial, entry.upTo = true, UpTo(rows, kind)
         FM.livePartial[key] = entry
+        if entry.upTo then FlipsFollow(key) end
         if FM.SellSearched then FM.SellSearched(key) end
         if FM.BuySearched then FM.BuySearched(key) end -- the Buy tab's row and listings (FRV-97, ui/Buy.lua)
         if FM.AuctionsChanged then FM.AuctionsChanged(key) end -- its cheapest listings for your auctions of it (FRV-51)
@@ -279,13 +308,8 @@ local function Live(key, rows, full, kind)
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end
     if FM.FlipCheckAnswered then FM.FlipCheckAnswered(key) end
-    -- the Flip tab's row of the item is judged on it at once, as Picks judges it (FRV-390, trade/Calc.lua); an error
-    -- there leaves the rest of the capture going
-    if FM.FlipFollowSearch then
-        local ok, err = pcall(FM.FlipFollowSearch, key)
-        if not ok and geterrorhandler then geterrorhandler()(err) end
-    end
-    if FM.FlipSearched then FM.FlipSearched(key) end
+    -- the Flip tab's row of the item is judged on it at once, as Picks judges it (FRV-390, trade/Calc.lua)
+    FlipsFollow(key)
     if FM.SellSearched then FM.SellSearched(key) end -- the Sell tab prices the item from it (FRV-50, ui/Sell.lua)
     if FM.BuySearched then FM.BuySearched(key) end -- the Buy tab's row and listings (FRV-97, ui/Buy.lua)
     if FM.AuctionsChanged then FM.AuctionsChanged(key) end -- Undercut and Ahead of your auctions of it (FRV-136)
@@ -323,12 +347,14 @@ local function NoSuffix(itemKey)
     return suffix == nil or (Number(suffix) and suffix == 0)
 end
 
--- An item search answered with nothing listed: an empty live entry when the search is one that finds the item
-local function EmptyItemAnswer(itemKey)
+-- An item search answered with nothing listed: an empty live entry when the search is one that finds the item. found: it
+-- found auctions of it, none with a buyout (FRV-625)
+local function EmptyItemAnswer(itemKey, found)
     local id = itemKey.itemID
     if not Number(id) or not NoSuffix(itemKey) then return end
     local ok, full = pcall(C_AuctionHouse.HasFullItemSearchResults, itemKey)
     if not ok or full ~= true then return end
+    if found then return Live(tostring(id), {}, true, "i") end
     local asked, now = sellAsked[id], GetTime()
     local sig = KeySig(itemKey)
     local search = keyAsked[sig]
@@ -449,13 +475,7 @@ local function OnBrowse(rows)
     end
     if not keys[1] then return end
     -- the Flip tab's rows and the plan's flip picks of these items follow (a cheapest listing above a flip's price)
-    if FM.FlipFollowSearch then
-        local ok, err = pcall(FM.FlipFollowSearch, keys)
-        if not ok and geterrorhandler then geterrorhandler()(err) end
-    end
-    if FM.FlipSearched then
-        for _, key in ipairs(keys) do FM.FlipSearched(key) end
-    end
+    FlipsFollow(keys)
 end
 FM.SearchBrowse = OnBrowse -- for the tests
 
@@ -569,8 +589,11 @@ local function CaptureItem(itemKey)
     local full = ah.HasFullItemSearchResults and ah.HasFullItemSearchResults(itemKey) or false
     local byKey = {}
     local names = {}
+    local unread = false -- a row whose buyout the client did not tell
     for i = 1, n do
         local r = ah.GetItemSearchResultInfo(itemKey, i)
+        local buyout = type(r) == "table" and r.buyoutAmount
+        if type(r) ~= "table" or FM.IsSecret(buyout) then unread = true end
         if type(r) == "table" and type(r.buyoutAmount) == "number" and r.buyoutAmount > 0
             and not FM.IsSecret(r.buyoutAmount) then
             local key = FM.KeyFromLink(r.itemLink) or FM.KeyFromItemKey(itemKey)
@@ -604,6 +627,8 @@ local function CaptureItem(itemKey)
             end
         end
     end
+    -- only auctions without a buyout (FRV-625): nothing to buy, the same news as none listed
+    if next(byKey) == nil and not unread then return EmptyItemAnswer(itemKey, true) end
     for key, rows in pairs(byKey) do
         -- the answer to the flip check's own search is logged once per 10 minutes (review round 5), so is the sniper's
         -- search of a watched item sold per auction (FRV-151)
@@ -776,11 +801,14 @@ local function HookBids()
     bidsHooked = true
     hooksecurefunc(C_AuctionHouse, "PlaceBid", function(auctionID, amount)
         if type(auctionID) ~= "number" or FM.IsSecret(auctionID) then return end
-        for key, e in pairs(FM.live) do
-            if type(e) == "table" and e.aids and e.aids[auctionID] then
-                local known = type(amount) == "number" and not FM.IsSecret(amount)
-                bids[auctionID] = { key = key, qty = 1, unit = known and amount or nil }
-                return
+        -- a full answer's auctions, else those of a longer one's first batch (FRV-625)
+        for _, answers in ipairs({ FM.live, FM.livePartial }) do
+            for key, e in pairs(answers) do
+                if type(e) == "table" and e.aids and e.aids[auctionID] then
+                    local known = type(amount) == "number" and not FM.IsSecret(amount)
+                    bids[auctionID] = { key = key, qty = 1, unit = known and amount or nil }
+                    return
+                end
             end
         end
     end)
@@ -793,6 +821,7 @@ FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
     local list = itemBuys[b.key] or {}
     itemBuys[b.key] = list
     list[#list + 1] = { t = FM.Now(), qty = b.qty, unit = b.unit }
+    if FM.PickBought then FM.PickBought(b.key, nil, b.qty) end -- the pick it was bought for (FRV-626, trade/PickState.lua)
     -- a buyout for a Dip pick (FRV-248, trade/Picks.lua R.dipWaits): marked in its entry, since this count lasts only
     -- the session (review round 1 of PR 109)
     local dips = FM.R().dipWaits
@@ -808,6 +837,15 @@ function FM.ItemBoughtSince(key, since)
         if b.t >= (since or 0) then n = n + b.qty end
     end
     return n
+end
+
+-- The same, each buyout: { { key, t, n }, ... }, the oldest first (a pick that is accepted keeps its own, FRV-626)
+function FM.ItemBuyouts(key, since)
+    local out = {}
+    for _, b in ipairs(itemBuys[key] or {}) do
+        if b.t >= since then out[#out + 1] = { key = key, t = b.t, n = b.qty } end
+    end
+    return out
 end
 
 -- The same from `since` on and before `upTo` as price levels, { price, units } each (FM.BoughtLevels)

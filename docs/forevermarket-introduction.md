@@ -111,13 +111,12 @@ Paths are relative to `addons/ForeverMarket/` unless they start with `tests/` or
 Right-click on a row of every tab but Farm (`ShowRowMenu`, `ui/table/Actions.lua:130`), in this order; an entry shows only where it applies:
 
 - "Buy this listing" (Upgrades at the Auction House), "Show this pick again" (Ignored)
-- "Freeze plan" / "Unfreeze plan", "Add plan to sniper" (Picks)
 - "Add item to Picks...", "Snipe materials..." (a flip: "Snipe this item...") (the other tabs)
 - "Snipe at <price>" (an item with a "Drops to" price watch)
 - "Watch item price..." / "Edit price watch...", "Add to Favorites" / "Remove from Favorites" ("Favorize this item" / "Unfavorize this item" until 1.122, FRV-427), "Ignore this item" / "Stop ignoring this item"
 - "Track <NPC>" (a vendor or trainer; needs TomTom), or the title "Recipe on AH"
-- "Edit pick...", "Remove from Picks", "Hide this pick", "Reset amount" (Picks)
-- "Show price history" (always last)
+- "Show price history", "Link item to chat" (always last)
+- A pick on Picks has its own (1.167, FRV-627): "Mark as completed", "Hide plan from Picks", "Show on Buy tab"; "Freeze this plan" / "Unfreeze this plan", "Add plan to sniper", "Change amount", "Reset amount", "Edit pick...", "Remove from Picks", "Track <NPC>", "Snipe at <price>", "Watch item price..."; "Add to Favorites", "Ignore this item", "Show price history", "Link item to chat"
 - A set bundle on Upgrades has its own: "Buy <piece>" per piece, "Try them on"
 
 ### At the Auction House

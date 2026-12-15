@@ -51,6 +51,20 @@ local front -- the group clicked last, nil after a click on another window
 local pending = false -- a change that waits for the end of combat (a protected frame)
 local lifted = {} -- frame -> true: shown above Blizzard's settings panel until it is hidden (FM.LayerLift)
 
+-- An opaque ground for a window in the game's tooltip look (FRV-628): TooltipBackdropTemplate and GameTooltipTemplate
+-- are see-through at any backdrop color, the texture of their center (Tooltip-NineSlice-Center, file 4185455) has an
+-- alpha of 195 of 255. This solid texture lies under it where the center is (3 px in, under the border's line: the
+-- layout's 7 px corners less its 4 px), in the color the center has at full alpha: its grey times
+-- TOOLTIP_DEFAULT_BACKGROUND_COLOR. The border and the fading of a whole frame stay as they are
+function FM.OpaqueBack(frame)
+    if not frame or frame.opaqueBack then return end
+    local back = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+    back:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -3)
+    back:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 3)
+    back:SetColorTexture(0.05, 0.05, 0.11, 1)
+    frame.opaqueBack = back
+end
+
 -- The saved priority of a group's window
 function FM.WindowPriority(which)
     local value = FM.GetSettings()[KEY[which]]

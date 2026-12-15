@@ -305,7 +305,7 @@ local function CreateWindow()
         f = CreateFrame("Frame", FRAME_NAME, UIParent)
         local bg = f:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
-        bg:SetColorTexture(0, 0, 0, 0.88)
+        bg:SetColorTexture(0, 0, 0, 1)
         local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
         close:SetPoint("TOPRIGHT", 2, 2)
     end

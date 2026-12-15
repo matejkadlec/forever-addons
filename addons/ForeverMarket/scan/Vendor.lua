@@ -80,6 +80,20 @@ function FM.ParseVendorLine(line)
     return { t = tonumber(t), kind = kind, key = key, qty = tonumber(qty), money = tonumber(money), who = who }
 end
 
+-- Units of an item this character bought from a vendor since `since` (time()): a vendor flip's progress (FRV-626)
+function FM.VendorBoughtSince(key, since)
+    local r = FM.R()
+    local list = r and type(r.vendor) == "table" and r.vendor or {}
+    local me = FM.PlayerName()
+    local n = 0
+    for i = #list, 1, -1 do
+        local e = FM.ParseVendorLine(list[i])
+        if e and e.t < since then break end
+        if e and e.kind == "b" and e.key == key and (e.who == me or e.who == "") then n = n + e.qty end
+    end
+    return n
+end
+
 ---------------------------------------------------------------- sales: the buyback list
 
 local last -- the buyback list as last read this session: { { key, qty, price }, ... }; nil before the first read
@@ -263,6 +277,7 @@ function FM.VendorReadPurchases()
         if units > 0 then
             Write("b", p.key, units, units * p.unit)
             reached[p.key] = floor + units
+            if FM.PickVendorBought then FM.PickVendorBought(p.key) end -- its vendor flip is accepted (FRV-626)
             table_remove(purchases, i)
         elseif now - p.at > PURCHASE_WAIT then
             table_remove(purchases, i)

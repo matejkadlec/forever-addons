@@ -104,7 +104,9 @@ local function NewPlan(FM, env, out)
     FM.sources = ctx.sources
     if not FM.replanWrapped then
         local replan = FM.ReplanPicks
-        FM.ReplanPicks = function(edited, view, extra) return replan(edited, view or View(), extra) end
+        FM.ReplanPicks = function(edited, view, extra, slots) return replan(edited, view or View(), extra, slots) end
+        local picksNow = FM.PicksNow
+        FM.PicksNow = function(trade, view) return picksNow(trade, view or View()) end
         FM.replanWrapped = true
     end
     return out
@@ -504,7 +506,7 @@ H.test("menu: a Craft row in groups: Add item to Picks (green) and Snipe materia
     local row = FM.trade.crafts[3]
     local labels, entry, items = MenuOf(FM, env, row)
     H.eq(table.concat(labels, " | "), "title " .. FM.GetName("203") .. " | Add item to Picks... | Snipe materials... | Watch item price... | --- | "
-        .. "Add to Favorites | Ignore this item | --- | Track Drac Roughcut | Show price history", "the groups")
+        .. "Add to Favorites | Ignore this item | --- | Track Drac Roughcut | Show price history | Link item to chat", "the groups")
     H.eq(Has(items[2].label, FM.COLOR.GREEN), true, "Add item to Picks... is green")
     H.eq(Has(entry["Track Drac Roughcut"].label, FM.COLOR.BLUE .. "Drac Roughcut"), true, "the NPC's name light blue")
     H.eq(Has(TooltipOf(env, entry["Track Drac Roughcut"]), "Teaches the recipe"), true, "its tooltip: it teaches the recipe")
@@ -536,16 +538,17 @@ H.test("menu: an ignored item's Add item to Picks is greyed with why; a Vendor f
     H.eq(entry["Snipe this item..."].enabled, true, "an AH flip: Snipe this item...")
 end)
 
-H.test("menu: a pick has Freeze plan, Add plan to sniper, Reset amount and Show price history; empty groups leave no divider", function()
+H.test("menu: a pick's entries in the order of FRV-627; empty groups leave no divider", function()
     local FM, env = MenuSetup()
     FM.TableSelectTab("picks")
     FM.TrackTarget = function() return nil end
     local pick = FM.trade.picks[1]
     local labels, entry, items = MenuOf(FM, env, pick)
-    H.eq(table.concat(labels, " | "), "title " .. FM.GetName(pick.key) .. " | Freeze plan | Add plan to sniper | Watch item price... | --- | "
-        .. "Add to Favorites | Ignore this item | --- | Reset amount | Show price history", "the groups")
+    H.eq(table.concat(labels, " | "), "title " .. FM.GetName(pick.key) .. " | Mark as completed | Hide plan from Picks | --- | "
+        .. "Freeze this plan | Add plan to sniper | Change amount | Reset amount | Watch item price... | --- | "
+        .. "Add to Favorites | Ignore this item | Show price history | Link item to chat", "the groups")
     -- FRV-405: exactly "Add plan to sniper", white (no color code) and clickable
-    H.same({ items[3].label, entry["Add plan to sniper"].enabled }, { "Add plan to sniper", true }, "white, enabled")
+    H.same({ entry["Add plan to sniper"].label, entry["Add plan to sniper"].enabled }, { "Add plan to sniper", true }, "white, enabled")
     H.eq(entry["Add item to Picks..."], nil, "no Add item to Picks on Picks")
     -- a pick you added: Edit pick... reopens its dialog
     FM.AddSetPick(pick.key, "craft", 2, { ["900"] = 10 * G }, 0)
@@ -553,15 +556,15 @@ H.test("menu: a pick has Freeze plan, Add plan to sniper, Reset amount and Show 
     local opened = {}
     FM.AddPickOpen = function(key, from, mode) opened[#opened + 1] = { key, from, mode } end
     labels, entry = MenuOf(FM, env, FM.trade.picks[1])
-    H.eq(table.concat(labels, " | "):find("Ignore this item | --- | Edit pick... | Remove from Picks | Reset amount | Show price history", 1, true)
-        ~= nil, true, "Edit pick... and Remove from Picks in the last group: " .. table.concat(labels, " | "))
+    H.eq(table.concat(labels, " | "):find("Reset amount | Edit pick... | Remove from Picks | Watch item price...", 1, true)
+        ~= nil, true, "Edit pick... and Remove from Picks after Reset amount: " .. table.concat(labels, " | "))
     entry["Edit pick..."].fn()
     H.same(opened, { { pick.key, "craft", "pick" } }, "Edit pick... opens its dialog")
     -- an Items row without a use and no watch: nothing before Add to Favorites, no divider after the title or at the end
     FM.TableSelectTab("database")
     FM.WatchOpen = nil
     labels = MenuOf(FM, env, { key = "999" })
-    H.eq(table.concat(labels, " | "), "title " .. FM.GetName("999") .. " | Add to Favorites | Ignore this item | --- | Show price history",
+    H.eq(table.concat(labels, " | "), "title " .. FM.GetName("999") .. " | Add to Favorites | Ignore this item | --- | Show price history | Link item to chat",
         "no empty group's divider")
 end)
 
@@ -611,27 +614,26 @@ H.test("menu: Add plan to sniper keeps its label, greyed with why: sniper off, n
     H.eq(Entry().enabled, true, "repriced: enabled")
 end)
 
-H.test("menu: Freeze plan, then Unfreeze plan on the frozen pick, its edits greyed until then (FRV-404)", function()
+H.test("menu: Freeze this plan, then Unfreeze this plan on the frozen pick; also one out of scope (FRV-404, FRV-627)", function()
     local FM, env = MenuSetup()
     FM.TableSelectTab("picks")
     FM.TrackTarget = function() return nil end
     local pick = FM.trade.picks[1]
     local _, entry = MenuOf(FM, env, pick)
-    H.eq(Has(TooltipOf(env, entry["Freeze plan"]), "Keeps this pick exactly as shown"), true, "its tooltip")
-    entry["Freeze plan"].fn()
+    H.eq(Has(TooltipOf(env, entry["Freeze this plan"]), "Keeps this pick exactly as shown"), true, "its tooltip")
+    entry["Freeze this plan"].fn()
     H.eq(pick.frozen, true, "frozen")
     local labels, items
     labels, entry, items = MenuOf(FM, env, pick)
-    H.eq(items[2].label, "Unfreeze plan", "the first entry: " .. table.concat(labels, " | "))
-    H.same({ entry["Reset amount"].enabled, Has(TooltipOf(env, entry["Reset amount"]), "Unfreeze the plan first") }, { false, true },
-        "Reset amount greyed: unfreeze first")
-    entry["Unfreeze plan"].fn()
+    H.eq(entry["Freeze this plan"], nil, "Unfreeze in its place: " .. table.concat(labels, " | "))
+    H.same({ entry["Change amount"].enabled, entry["Reset amount"].enabled }, { true, true }, "its amount is its target (FRV-626)")
+    entry["Unfreeze this plan"].fn()
     H.eq(pick.frozen, nil, "unfrozen")
-    -- a pick out of scope cannot be frozen
+    -- a pick out of scope: not greyed, it joins the plan (freezepick_test.lua)
     pick.extra = true
     _, entry = MenuOf(FM, env, pick)
-    H.same({ entry["Freeze plan"].enabled, Has(TooltipOf(env, entry["Freeze plan"]), "Only a pick in the plan") }, { false, true },
-        "out of scope: greyed")
+    H.same({ entry["Freeze this plan"].enabled, Has(TooltipOf(env, entry["Freeze this plan"]), "Takes this pick into the plan") }, { true, true },
+        "out of scope: takes it in")
     pick.extra = nil
     -- another tab: Add item to Picks... of a frozen item is greyed
     FM.FreezePick(pick.key)

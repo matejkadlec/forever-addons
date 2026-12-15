@@ -365,9 +365,9 @@ Render = function()
     LayoutFilters(T.frame, tab)
     T.frame.status:SetText(StatusText())
     T.frame.footer:SetText(FooterText(total)) -- never cut short (FRV-27): the hint is its end
-    -- Picks: the flip picks you hid (FRV-193), "  ·  2 hidden" right after the line; a click shows them again
+    -- Picks: the picks you hid (FRV-193, FRV-627), "  ·  2 hidden" right after the line; a click shows them again
     local hidden = T.frame.hiddenPicks
-    local hiddenN = tab.picks and #FM.TableHiddenFlips() or 0
+    local hiddenN = tab.picks and #FM.TableHiddenPicks() or 0
     local hiddenW = 0
     if hiddenN > 0 then
         hidden.text:SetText(string_format("  ·  %d hidden", hiddenN))

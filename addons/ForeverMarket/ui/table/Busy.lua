@@ -184,7 +184,7 @@ local function Create(f)
     edge:SetHeight(BAR_HEIGHT + 8)
     if edge.SetBackdrop then
         edge:SetBackdrop(BAR_BACKDROP)
-        edge:SetBackdropColor(0, 0, 0, 0.9)
+        edge:SetBackdropColor(0, 0, 0, 1)
         edge:SetBackdropBorderColor(0.25, 0.25, 0.25)
     end
     local bar = CreateFrame("StatusBar", nil, edge)

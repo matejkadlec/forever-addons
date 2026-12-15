@@ -168,29 +168,66 @@ H.test("list: a sort and a filter change start the tab at its first row; another
     H.eq(view.scroll.flips ~= nil, true, "Flip keeps its place")
 end)
 
-H.test("list: a row frame let go ends the Amount input being typed in without applying the number", function()
-    local FM = Load()
-    local applied = 0
-    FM.SetPickAmount = function() applied = applied + 1 return true end
-    FM.AmountShown = function() return 20, "plan" end
-    -- an editable pick: "1" against the shown 20 is a number to set, so only restore keeps it from being applied
-    local pick = { key = "700", amountEdit = true }
-    local amount = { editing = true, key = "700", pick = pick, text = "1", cleared = 0 }
+-- The Amount's input of a row as the row builds it (FRV-626): its focus gone ends the edit, only Enter (apply) sets
+local function AmountBox(FM)
+    local amount = { text = "", cleared = 0, shown = false }
     function amount:GetText() return self.text end
     function amount:SetText(text) self.text = text end
-    function amount:SetCursorPosition() end
-    function amount:SetTextColor() end
-    function amount:HighlightText() end
-    -- the input's focus scripts as the row builds them: focus lost applies unless restore is set
+    function amount:SetShown(on) self.shown = on and true or false end
+    function amount:Show() self.shown = true end
+    function amount:Hide() self.shown = false end
+    function amount:SetFocus() self.editing = true end
     function amount:ClearFocus()
         self.cleared = self.cleared + 1
         self.editing = nil
         FM.TableUI.AmountApply(self)
     end
+    function amount:Enter() self.apply = true self:ClearFocus() end
+    return amount
+end
+
+H.test("list: a click on a pick's Amount opens the input with its number; Enter sets, anything else cancels (FRV-626)", function()
+    local FM = Load()
+    local set = {}
+    FM.SetPickAmount = function(key, n) set[#set + 1] = { key, n } return true end
+    local pick = { key = "700", kind = "craft", amountEdit = true, amount = 20 }
+    local amount = AmountBox(FM)
+    H.eq(FM.TableUI.AmountOpen(amount, { key = "701", kind = "stock", amount = 4 }), false, "a Stock pick's is no input")
+    H.eq(FM.TableUI.AmountOpen(amount, pick), true, "opened")
+    H.same({ amount.shown, amount.editing, amount.text }, { true, true, "20" }, "in its place, the number in it")
+    amount.text = "5"
+    amount:ClearFocus() -- Escape, or a click elsewhere
+    H.same({ #set, amount.shown }, { 0, false }, "cancelled: nothing set, the number is text again")
+    FM.TableUI.AmountOpen(amount, pick)
+    H.eq(amount.text, "20", "its number again, not the one dropped")
+    amount.text = "5"
+    amount:Enter()
+    H.same({ set, amount.shown }, { { { "700", 5 } }, false }, "Enter sets it")
+    FM.TableUI.AmountOpen(amount, pick)
+    amount:Enter()
+    H.eq(#set, 1, "Enter on the number it has: nothing to set")
+    FM.TableUI.AmountOpen(amount, pick)
+    amount.text = "x"
+    amount:Enter()
+    H.eq(#set, 1, "no number: nothing to set")
+    -- emptied on a pick whose amount you set: the plan's number back
+    pick.amountSet, pick.amountWant = true, 20
+    FM.TableUI.AmountOpen(amount, pick)
+    amount.text = ""
+    amount:Enter()
+    H.same(set[2], { "700" }, "emptied: the plan's number back")
+end)
+
+H.test("list: a row frame let go ends the Amount input being typed in without applying the number", function()
+    local FM = Load()
+    local applied = 0
+    FM.SetPickAmount = function() applied = applied + 1 return true end
+    local amount = AmountBox(FM)
+    FM.TableUI.AmountOpen(amount, { key = "700", kind = "craft", amountEdit = true, amount = 20 })
+    amount.text = "1"
     FM.TableListRelease({ amount = amount })
-    H.eq(amount.cleared, 1, "its focus cleared")
+    H.same({ amount.cleared, amount.shown }, { 1, false }, "its focus cleared, the input gone")
     H.eq(applied, 0, "the half-typed number not applied")
-    H.eq(amount.text, "20", "the plan's number back in it")
     FM.TableListRelease({ amount = amount })
     H.eq(amount.cleared, 1, "an input not typed in: nothing to end")
     FM.TableListRelease({})
