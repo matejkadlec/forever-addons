@@ -19,6 +19,7 @@ A crafting queue across all professions (FRV-131, label `forever-craft-queue`, s
 | `Panel.lua` | The queue panel (scroll list, Process queue / Stop / Continue, the status line, Clear queue with its in-panel confirmation), docking to `ProfessionsFrame` |
 | `SettingsPanel.lua` | `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Craft Queue` |
 | `Bindings.xml` | "Forever Craft Queue: process queue" and "show or hide the queue" |
+| `LICENSE` | A copy of the root `LICENSE`, so the notice travels with the AddOn's CurseForge download ([`addons/AGENTS.md`](../AGENTS.md#naming-and-toc-rules)) |
 
 `tests/forevercraftqueue/addon_test.lua` loads the whole AddOn on faked client APIs (the profession window, `C_TradeSkillUI`, bags, casts, a game that takes or ignores a craft or an opening without a press).
 
