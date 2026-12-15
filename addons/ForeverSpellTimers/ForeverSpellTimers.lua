@@ -1,10 +1,15 @@
 local addonName, ns = ...
 
+-- The bars, Edit Mode, the events and the game's answers; what runs is decided in Core.lua, what is tracked is listed
+-- in Spells.lua
+
 -- Cache frequently used functions
 local print = print
 local select = select
 local type = type
 local ipairs = ipairs
+local pairs = pairs
+local pcall = pcall
 local tonumber = tonumber
 local tostring = tostring
 local math_abs = math.abs
@@ -16,9 +21,7 @@ local string_lower = string.lower
 local strsplit = strsplit
 local strtrim = strtrim
 local table_concat = table.concat
-local table_remove = table.remove
 local table_sort = table.sort
-local wipe = wipe
 local CreateFrame = CreateFrame
 local GetTime = GetTime
 local UnitClass = UnitClass
@@ -30,23 +33,11 @@ local COLOR = {
     RED = "|cFFFF0000"
 }
 
-local ADDON_PREFIX = "FHT"
-local ADDON_FULL_NAME = "ForeverHawkTimer"
-local SLASH_COMMAND = "/fht"
-
--- Summon Hawk (Beast Mastery talent, WoW: Forever only): IDs of rank 1 and rank 4,
--- the other ranks are recognized by the spell name
-local SUMMON_HAWK_SPELL_ID = 1293241
-local KNOWN_HAWK_SPELL_IDS = { [1293241] = true, [1293527] = true }
-local SUMMON_HAWK_FALLBACK_NAME = "Summon Hawk"
--- A hawk stays for 18 seconds and only 2 hawks can be active at once
-local HAWK_DURATION = 18
-local MAX_HAWKS = 2
--- A second Summon Hawk event within this many seconds belongs to the same cast (the GCD prevents real ones)
-local DUPLICATE_CAST_WINDOW = 0.5
+local ADDON_PREFIX = "FST"
+local ADDON_FULL_NAME = "ForeverSpellTimers"
+local SLASH_COMMAND = "/fst"
 
 -- Bar look
-local BAR_LABEL = "Hawk"
 local BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
 local SOLID_TEXTURE = "Interface\\Buttons\\WHITE8X8"
 local BAR_FONT = "Fonts\\ARIALN.TTF"
@@ -54,10 +45,9 @@ local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local BAR_SPACING = 2
 -- Bars lower than this are too small for text
 local MIN_TEXT_HEIGHT = 10
--- Remaining seconds of the two sample bars shown in Edit Mode (the hawk that leaves first is on top)
-local PREVIEW_REMAINING = { 5.2, 12.6 }
--- Positions are offsets from the screen center, bigger values are invalid
-local POSITION_LIMIT = 4000
+
+-- The player's own buffs: a tracked buff is always cast by the player
+local AURA_FILTER = "HELPFUL|PLAYER"
 
 -- Edit Mode look: the same nine-slice highlight Blizzard uses for its own frames
 local EDIT_MODE_LAYOUT = {
@@ -79,27 +69,13 @@ local CENTER_SNAP_RANGE = 8
 -- Width of the guide line in pixels (Blizzard's magnetism preview line)
 local CENTER_LINE_PIXEL_WIDTH = 1.5
 
-local DEFAULTS = {
-    enabled = true,
-    width = 200,
-    height = 16,
-    showIcon = true,
-    color = { r = 0, g = 1, b = 1 },
-    x = 0,
-    y = -120
-}
-
--- Value limits of the numeric settings (also used by the settings panel)
-local LIMITS = {
-    width = { min = 60, max = 400, step = 1 },
-    height = { min = 6, max = 40, step = 1 }
-}
+local DEFAULTS = ns.DEFAULTS
+local LIMITS = ns.LIMITS
+local NormalizeNumber = ns.NormalizeNumber
+local NormalizePosition = ns.NormalizePosition
 
 -- Shared with SettingsPanel.lua
 ns.ADDON_PREFIX = ADDON_PREFIX
-ns.DEFAULTS = DEFAULTS
-ns.LIMITS = LIMITS
-ns.HAWK_DURATION = HAWK_DURATION
 
 -- Format general messages with prefix and optional value
 local function FormatMessage(prefix, msg, value)
@@ -138,46 +114,16 @@ ns.GetVersion = GetVersion
 -- Saved settings
 --------------------------------------------------------------------------------
 
--- Round a numeric setting to its step and clamp it, nil if it is not a number
-local function NormalizeNumber(key, value)
-    local limit = LIMITS[key]
-    value = tonumber(value)
-    if not limit or not value or value ~= value then
-        return nil
-    end
-    value = math_floor(value / limit.step + 0.5) * limit.step
-    if value < limit.min then
-        value = limit.min
-    elseif value > limit.max then
-        value = limit.max
-    end
-    return value
-end
-ns.NormalizeNumber = NormalizeNumber
+local settingsReady = false
 
--- Round a position offset, nil if it is not a sensible number
-local function NormalizePosition(value)
-    value = tonumber(value)
-    -- value ~= value catches NaN, the limit also catches infinity
-    if not value or value ~= value or value < -POSITION_LIMIT or value > POSITION_LIMIT then
-        return nil
+-- Return the checked saved settings
+local function GetDB()
+    if not settingsReady or type(ForeverSpellTimersSettings) ~= "table" then
+        ForeverSpellTimersSettings = ns.CleanSettings(ForeverSpellTimersSettings, ns.SPELLS)
     end
-    return math_floor(value + 0.5)
+    return ForeverSpellTimersSettings
 end
-
--- True for a color table with r, g, b numbers between 0 and 1
-local function IsValidColor(color)
-    if type(color) ~= "table" then
-        return false
-    end
-    for _, channel in ipairs({ "r", "g", "b" }) do
-        local value = color[channel]
-        if type(value) ~= "number" or value ~= value or value < 0 or value > 1 then
-            return false
-        end
-    end
-    return true
-end
+ns.GetDB = GetDB
 
 -- Clamp a color channel to 0..1, nil if it is not a number
 local function ClampChannel(value)
@@ -188,93 +134,53 @@ local function ClampChannel(value)
     return value < 0 and 0 or value > 1 and 1 or value
 end
 
--- Copy of the default bar color
-local function DefaultColor()
-    return { r = DEFAULTS.color.r, g = DEFAULTS.color.g, b = DEFAULTS.color.b }
-end
-
--- Create the saved settings table and populate validated defaults
-local function InitializeSavedData()
-    if type(ForeverHawkTimerSettings) ~= "table" then
-        ForeverHawkTimerSettings = {}
-    end
-    local db = ForeverHawkTimerSettings
-
-    if type(db.enabled) ~= "boolean" then
-        db.enabled = DEFAULTS.enabled
-    end
-    if type(db.showIcon) ~= "boolean" then
-        db.showIcon = DEFAULTS.showIcon
-    end
-    for key in pairs(LIMITS) do
-        db[key] = NormalizeNumber(key, db[key]) or DEFAULTS[key]
-    end
-    db.x = NormalizePosition(db.x) or DEFAULTS.x
-    db.y = NormalizePosition(db.y) or DEFAULTS.y
-    if not IsValidColor(db.color) then
-        db.color = DefaultColor()
-    end
-    return db
-end
-
--- Return the validated saved settings
-local function GetDB()
-    if type(ForeverHawkTimerSettings) ~= "table" or type(ForeverHawkTimerSettings.color) ~= "table" then
-        return InitializeSavedData()
-    end
-    return ForeverHawkTimerSettings
-end
-ns.GetDB = GetDB
-
 --------------------------------------------------------------------------------
--- Summon Hawk spell
+-- Spell names and icons
 --------------------------------------------------------------------------------
 
-local hawkSpellName = nil
-local hawkIcon = nil
+local spellNames = {}
+local spellIcons = {}
 
--- Localized name of Summon Hawk (all ranks share it)
-local function GetHawkSpellName()
-    if not hawkSpellName then
-        local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(SUMMON_HAWK_SPELL_ID)
-        if type(name) == "string" and not IsSecret(name) then
-            hawkSpellName = name
+-- Name of a spell in the client's language, nil if the client does not tell
+local function GetSpellName(spellID)
+    if not spellNames[spellID] then
+        local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID)
+        if not IsSecret(name) and type(name) == "string" and name ~= "" then
+            spellNames[spellID] = name
         end
     end
-    return hawkSpellName or SUMMON_HAWK_FALLBACK_NAME
+    return spellNames[spellID]
 end
 
--- Icon of Summon Hawk
-local function GetHawkIcon()
-    if not hawkIcon then
-        local icon = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(SUMMON_HAWK_SPELL_ID)
-        if icon and not IsSecret(icon) then
-            hawkIcon = icon
+-- Icon of a spell, the icon of the entry's first spell if the client does not tell
+local function GetSpellIcon(spellID, entry)
+    for _, id in ipairs({ spellID, entry.spellIDs[1] }) do
+        if not spellIcons[id] then
+            local icon = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id)
+            if not IsSecret(icon) and icon then
+                spellIcons[id] = icon
+            end
+        end
+        if spellIcons[id] then
+            return spellIcons[id]
         end
     end
-    return hawkIcon or FALLBACK_ICON
+    return FALLBACK_ICON
 end
 
--- True if a cast spell is any rank of Summon Hawk
-local function IsHawkSpell(spellID)
-    if type(spellID) ~= "number" then
-        return false
-    end
-    if KNOWN_HAWK_SPELL_IDS[spellID] then
-        return true
-    end
-    local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID)
-    return type(name) == "string" and not IsSecret(name) and name == GetHawkSpellName()
+-- Text on the bar of a spell
+local function GetBarLabel(spellID, entry)
+    return entry.label or GetSpellName(spellID) or entry.name
 end
 
 --------------------------------------------------------------------------------
 -- Bars
 --------------------------------------------------------------------------------
 
-local FHT = CreateFrame("Frame", "ForeverHawkTimerEventFrame")
+local FST = CreateFrame("Frame", "ForeverSpellTimersEventFrame")
 
--- Holder of both bars, moved in Edit Mode
-local container = CreateFrame("Frame", "ForeverHawkTimerFrame", UIParent)
+-- Holder of the bars, moved in Edit Mode
+local container = CreateFrame("Frame", "ForeverSpellTimersFrame", UIParent)
 container:SetFrameStrata("MEDIUM")
 container:SetMovable(true)
 container:SetClampedToScreen(true)
@@ -282,20 +188,24 @@ container:SetDontSavePosition(true)
 container:Hide()
 
 local bars = {}
-local hawks = {} -- active hawks { expires, icon, isTest }, the one expiring first comes first
-local playerClass = nil
+local state = ns.NewState() -- the tracked spells and the running timers (Core.lua)
+local classSpells = {} -- the registry's entries of the player's class
+ns.classSpells = classSpells
 local active = false
 local editModeActive = false -- between the EditMode.Enter and EditMode.Exit callbacks
 local editModeShown = false -- Edit Mode open and not hidden for a moment (Quick Keybind mode, ...)
-local lastCast = nil
+
+-- For /fst debug
+local lastTrackedCast = nil
 local hiddenCastCount = 0
 local duplicateCastCount = 0
-local seenHawkSpells = {} -- spell ID -> number of counted casts (shows the IDs of every rank in debug)
+local seenSpells = {} -- spell ID -> number of counted casts (shows the IDs of every rank)
 local seenDuplicateSpells = {} -- spell IDs of ignored duplicate events
+local lastAuraRead = nil -- { time, problem } or { time, count, hidden, tracked }
 
 -- Create one bar: dark bordered box with the spell icon, a status bar and two texts
 local function CreateBar(index)
-    local bar = CreateFrame("Frame", "ForeverHawkTimerBar" .. index, container, "BackdropTemplate")
+    local bar = CreateFrame("Frame", "ForeverSpellTimersBar" .. index, container, "BackdropTemplate")
     bar:SetBackdrop({ bgFile = SOLID_TEXTURE, edgeFile = SOLID_TEXTURE, edgeSize = 1 })
     bar:SetBackdropColor(0, 0, 0, 0.6)
     bar:SetBackdropBorderColor(0, 0, 0, 1)
@@ -324,18 +234,13 @@ local function CreateBar(index)
     label:SetPoint("RIGHT", timeText, "LEFT", -3, 0)
     label:SetJustifyH("LEFT")
     label:SetWordWrap(false)
-    label:SetText(BAR_LABEL)
     bar.label = label
 
     bar:Hide()
     return bar
 end
 
-for index = 1, MAX_HAWKS do
-    bars[index] = CreateBar(index)
-end
-
--- Apply size, position, color and icon settings to the bars
+-- Apply size, position and icon settings to the bars, as many as the tracked spells can need
 local function ApplyLayout()
     local db = GetDB()
     local width, height = db.width, db.height
@@ -346,7 +251,12 @@ local function ApplyLayout()
     local showTime = height >= MIN_TEXT_HEIGHT and statusWidth >= fontSize * 2 + 6
     local showLabel = showTime and statusWidth >= fontSize * 5 + 6
 
-    container:SetSize(width, height * MAX_HAWKS + BAR_SPACING * (MAX_HAWKS - 1))
+    local count = ns.CountBars(state.entries)
+    for index = #bars + 1, count do
+        bars[index] = CreateBar(index)
+    end
+    local places = math_max(1, count)
+    container:SetSize(width, height * places + BAR_SPACING * (places - 1))
     container:ClearAllPoints()
     container:SetPoint("CENTER", UIParent, "CENTER", db.x, db.y)
 
@@ -363,7 +273,6 @@ local function ApplyLayout()
         bar.status:ClearAllPoints()
         bar.status:SetPoint("TOPLEFT", bar, "TOPLEFT", db.showIcon and (inner + 2) or 1, -1)
         bar.status:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -1, 1)
-        bar.status:SetStatusBarColor(db.color.r, db.color.g, db.color.b)
 
         bar.label:SetFont(BAR_FONT, fontSize, "OUTLINE")
         bar.timeText:SetFont(BAR_FONT, fontSize, "OUTLINE")
@@ -372,19 +281,26 @@ local function ApplyLayout()
     end
 end
 
--- Show one bar with the remaining time of a hawk
-local function ShowBar(bar, remaining, icon)
-    if bar.iconTexture ~= icon then
-        bar.icon:SetTexture(icon)
-        bar.iconTexture = icon
+-- Show one bar: { entry, spellID, remaining, duration }
+local function ShowBar(bar, info)
+    if bar.spellID ~= info.spellID then
+        bar.spellID = info.spellID
+        bar.icon:SetTexture(GetSpellIcon(info.spellID, info.entry))
+        bar.label:SetText(GetBarLabel(info.spellID, info.entry))
+    end
+    local color = GetDB().spells[info.entry.key].color
+    if bar.color ~= color then
+        -- every change of a color saves a new table
+        bar.color = color
+        bar.status:SetStatusBarColor(color.r, color.g, color.b)
     end
     -- the bar drains like a channeled spell
-    bar.status:SetValue(remaining / HAWK_DURATION)
-    bar.timeText:SetFormattedText("%.1f", remaining)
+    bar.status:SetValue(info.remaining / info.duration)
+    bar.timeText:SetFormattedText("%.1f", info.remaining)
     bar:Show()
 end
 
--- Drop finished hawks and refresh the bars (sample bars while in Edit Mode)
+-- Drop finished timers and refresh the bars (sample bars while in Edit Mode)
 local function UpdateBars()
     if not active then
         container:Hide()
@@ -392,30 +308,16 @@ local function UpdateBars()
     end
 
     local now = GetTime()
-    for index = #hawks, 1, -1 do
-        if hawks[index].expires <= now then
-            table_remove(hawks, index)
-        end
-    end
-
-    local anyShown = false
-    local previousRemaining = 0
+    ns.DropFinished(state, now)
+    local list = ns.ListBars(state, now, editModeShown)
     for index, bar in ipairs(bars) do
-        local hawk = hawks[index]
-        if hawk then
-            previousRemaining = hawk.expires - now
-            ShowBar(bar, previousRemaining, hawk.icon)
-            anyShown = true
-        elseif editModeShown then
-            -- sample bars fill the empty slots without breaking the order
-            previousRemaining = math_max(PREVIEW_REMAINING[index], previousRemaining)
-            ShowBar(bar, previousRemaining, GetHawkIcon())
-            anyShown = true
+        if list[index] then
+            ShowBar(bar, list[index])
         else
             bar:Hide()
         end
     end
-    container:SetShown(anyShown)
+    container:SetShown(#list > 0)
 end
 
 -- Smooth countdown while a bar is shown (OnUpdate only runs on shown frames)
@@ -423,39 +325,11 @@ container:SetScript("OnUpdate", function()
     UpdateBars()
 end)
 
--- Order hawks by the time they leave
-local function SortByExpiration(a, b)
-    return a.expires < b.expires
-end
-
--- Start a bar for a new hawk, a third hawk replaces the oldest one
-local function AddHawk(expires, icon, isTest)
-    local now = GetTime()
-    for index = #hawks, 1, -1 do
-        -- a real hawk also ends every test bar
-        if hawks[index].expires <= now or (not isTest and hawks[index].isTest) then
-            table_remove(hawks, index)
-        end
-    end
-    if #hawks >= MAX_HAWKS then
-        table_remove(hawks, 1)
-    end
-    hawks[#hawks + 1] = { expires = expires, icon = icon, isTest = isTest }
-    table_sort(hawks, SortByExpiration)
-    UpdateBars()
-end
-
--- Remove every bar
-local function ClearHawks()
-    wipe(hawks)
-    UpdateBars()
-end
-
 --------------------------------------------------------------------------------
 -- Edit Mode: drag the bars with Blizzard's highlight around them
 --------------------------------------------------------------------------------
 
-local overlay = CreateFrame("Frame", "ForeverHawkTimerEditModeOverlay", container, "NineSliceCodeTemplate")
+local overlay = CreateFrame("Frame", "ForeverSpellTimersEditModeOverlay", container, "NineSliceCodeTemplate")
 overlay:SetAllPoints(container)
 overlay:EnableMouse(true)
 overlay:RegisterForDrag("LeftButton")
@@ -463,7 +337,7 @@ overlay:Hide()
 
 local overlayLabel = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 overlayLabel:SetPoint("BOTTOM", overlay, "TOP", 0, 6)
-overlayLabel:SetText("Hawk Timer")
+overlayLabel:SetText("Spell Timers")
 overlayLabel:Hide()
 
 local hasNineSlice = NineSliceUtil ~= nil and NineSliceUtil.ApplyLayout ~= nil
@@ -679,6 +553,95 @@ local function IsEditModeOpen()
 end
 
 --------------------------------------------------------------------------------
+-- The player's buffs
+--------------------------------------------------------------------------------
+
+-- What a buff is: the spell ID, when it ends and its duration; nil when the client hides it (in combat mostly)
+local function ReadAura(auraInstanceID)
+    local ok, aura = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", auraInstanceID)
+    -- issecrettable is also true for a table whose fields would come back secret
+    if not ok or IsSecret(aura) or type(aura) ~= "table" or (issecrettable and issecrettable(aura)) then
+        return nil
+    end
+    local spellID, expires, duration = aura.spellId, aura.expirationTime, aura.duration
+    if IsSecret(spellID) or IsSecret(expires) or IsSecret(duration)
+        or type(spellID) ~= "number" or type(expires) ~= "number" or type(duration) ~= "number" then
+        return nil
+    end
+    return spellID, expires, duration
+end
+
+-- The player's buffs in the form ns.OnAuras reads, or nil and why not
+local function ReadAuras()
+    if not (C_UnitAuras and C_UnitAuras.GetUnitAuraInstanceIDs and C_UnitAuras.GetAuraDataByAuraInstanceID) then
+        return nil, "the client has no buff list"
+    end
+    local ok, ids = pcall(C_UnitAuras.GetUnitAuraInstanceIDs, "player", AURA_FILTER)
+    if not ok then
+        return nil, "the client refused the buff list"
+    end
+    if IsSecret(ids) or type(ids) ~= "table" or (issecrettable and issecrettable(ids)) then
+        return nil, "the client hides the buff list"
+    end
+    local list = { ids = {}, auras = {}, other = {}, hidden = 0 }
+    for _, id in ipairs(ids) do
+        if IsSecret(id) then
+            return nil, "the client hides the buff list"
+        end
+        list.ids[id] = true
+        local spellID, expires, duration = ReadAura(id)
+        if not spellID then
+            list.hidden = list.hidden + 1
+        elseif state.byID[spellID] then
+            list.auras[#list.auras + 1] = { id = id, spellID = spellID, expires = expires, duration = duration }
+        else
+            list.other[id] = true
+        end
+    end
+    return list, nil, #ids
+end
+
+-- True if a tracked spell is a buff
+local function HasAuraSpells()
+    for _, entry in ipairs(state.entries) do
+        if entry.track == "aura" then
+            return true
+        end
+    end
+    return false
+end
+
+-- Read the buffs and bring the bars in step; a list the client refuses leaves the bars to their time
+local function ScanAuras()
+    if not active or not HasAuraSpells() then
+        return
+    end
+    local now = GetTime()
+    local list, problem, count = ReadAuras()
+    if list then
+        ns.OnAuras(state, list, now)
+        lastAuraRead = { time = now, count = count, hidden = list.hidden, tracked = list.auras }
+    else
+        lastAuraRead = { time = now, problem = problem }
+    end
+    UpdateBars()
+end
+
+local scanQueued = false
+
+-- Scan once on the next frame, however many events ask for it
+local function QueueAuraScan()
+    if scanQueued then
+        return
+    end
+    scanQueued = true
+    C_Timer.After(0, function()
+        scanQueued = false
+        ScanAuras()
+    end)
+end
+
+--------------------------------------------------------------------------------
 -- Tracking
 --------------------------------------------------------------------------------
 
@@ -689,53 +652,68 @@ local function OnSpellcastSucceeded(spellID)
         hiddenCastCount = hiddenCastCount + 1
         return
     end
-    if not IsHawkSpell(spellID) then
+    local entry = ns.FindCastEntry(state, spellID, GetSpellName)
+    if not entry then
         return
     end
     local now = GetTime()
-    -- a second Summon Hawk event right after the first (for example a triggered spell with the same name) is the same hawk
-    if lastCast and now - lastCast.time < DUPLICATE_CAST_WINDOW then
+    if not ns.OnCast(state, entry, spellID, now) then
+        -- a second event right after the first (for example a triggered spell with the same name) is the same cast
         duplicateCastCount = duplicateCastCount + 1
         seenDuplicateSpells[spellID] = true
         return
     end
-    lastCast = { spellID = spellID, time = now }
-    seenHawkSpells[spellID] = (seenHawkSpells[spellID] or 0) + 1
-    local icon = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(spellID)
-    if not icon or IsSecret(icon) then
-        icon = GetHawkIcon()
+    lastTrackedCast = { spellID = spellID, time = now }
+    seenSpells[spellID] = (seenSpells[spellID] or 0) + 1
+    if entry.track == "aura" then
+        QueueAuraScan()
+        -- by then the buff of the cast must be there
+        C_Timer.After(ns.AURA_AFTER_CAST + 0.1, ScanAuras)
     end
-    AddHawk(now + HAWK_DURATION, icon)
+    UpdateBars()
 end
 
--- Start tracking for Hunter characters
-local function Activate()
-    if active then
+local AURA_EVENTS = { "PLAYER_ENTERING_WORLD", "ADDON_RESTRICTION_STATE_CHANGED" }
+
+-- Register the events that the tracked spells need
+local function RefreshEvents()
+    FST:UnregisterEvent("UNIT_SPELLCAST_SUCCEEDED")
+    FST:UnregisterEvent("PLAYER_DEAD")
+    FST:UnregisterEvent("UNIT_AURA")
+    for _, event in ipairs(AURA_EVENTS) do
+        FST:UnregisterEvent(event)
+    end
+    if not active then
         return
     end
-    active = true
-    FHT:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-    FHT:RegisterEvent("PLAYER_DEAD")
-    editModeActive = editModeActive or IsEditModeOpen()
-    RefreshEditMode()
-end
-
--- Stop tracking and hide the bars
-local function Deactivate()
-    active = false
-    FHT:UnregisterEvent("UNIT_SPELLCAST_SUCCEEDED")
-    FHT:UnregisterEvent("PLAYER_DEAD")
-    wipe(hawks)
-    RefreshEditMode()
-end
-
--- Apply activation state based on class and saved settings
-local function RefreshActivation()
-    if playerClass == "HUNTER" and GetDB().enabled then
-        Activate()
-    else
-        Deactivate()
+    FST:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    FST:RegisterEvent("PLAYER_DEAD")
+    if HasAuraSpells() then
+        FST:RegisterUnitEvent("UNIT_AURA", "player")
+        for _, event in ipairs(AURA_EVENTS) do
+            FST:RegisterEvent(event)
+        end
     end
+end
+
+-- Follow the settings: track the class's spells that are on, or nothing while the AddOn is off
+local function RefreshActivation()
+    local db = GetDB()
+    local entries = {}
+    for _, entry in ipairs(classSpells) do
+        if db.enabled and db.spells[entry.key].enabled then
+            entries[#entries + 1] = entry
+        end
+    end
+    ns.SetEntries(state, entries)
+    active = #entries > 0
+    if active then
+        editModeActive = editModeActive or IsEditModeOpen()
+    end
+    RefreshEvents()
+    ApplyLayout()
+    RefreshEditMode()
+    QueueAuraScan()
 end
 
 -- Re-apply the settings to the bars (called by the setters)
@@ -747,15 +725,15 @@ local function ApplySettings()
     end
 end
 
-FHT:RegisterEvent("ADDON_LOADED")
-FHT:RegisterEvent("PLAYER_LOGIN")
+FST:RegisterEvent("ADDON_LOADED")
+FST:RegisterEvent("PLAYER_LOGIN")
 
 -- Main event handler
-FHT:SetScript("OnEvent", function(self, event, ...)
+FST:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         if ... == addonName then
-            InitializeSavedData()
-            ApplyLayout()
+            GetDB()
+            settingsReady = true
             self:UnregisterEvent("ADDON_LOADED")
         end
         return
@@ -763,12 +741,13 @@ FHT:SetScript("OnEvent", function(self, event, ...)
 
     if event == "PLAYER_LOGIN" then
         HookEditModeFrame()
-        playerClass = select(2, UnitClass("player"))
-        if playerClass ~= "HUNTER" then
-            Deactivate()
-            return
+        for _, entry in ipairs(ns.SpellsOfClass(ns.SPELLS, (select(2, UnitClass("player"))))) do
+            classSpells[#classSpells + 1] = entry
         end
         RefreshActivation()
+        if ns.BuildSettingsPanel then
+            ns.BuildSettingsPanel()
+        end
         return
     end
 
@@ -779,8 +758,15 @@ FHT:SetScript("OnEvent", function(self, event, ...)
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         OnSpellcastSucceeded(select(3, ...))
     elseif event == "PLAYER_DEAD" then
-        -- hawks leave when the player dies
-        ClearHawks()
+        -- hawks and buffs leave when the player dies
+        ns.ClearTimers(state)
+        UpdateBars()
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        ns.ForgetAuraIDs(state)
+        QueueAuraScan()
+    else
+        -- UNIT_AURA (its payload can be secret and is not read), or the client hides or shows buffs from now on
+        QueueAuraScan()
     end
 end)
 
@@ -789,16 +775,10 @@ end)
 --------------------------------------------------------------------------------
 
 -- Enable or disable the bars without reloading the UI
--- quietIfUnchanged: no "already enabled" message
-local function SetAddonEnabled(enabled, quietIfUnchanged)
+local function SetAddonEnabled(enabled)
     local db = GetDB()
     if db.enabled == enabled then
-        if not quietIfUnchanged then
-            print(FormatMessage(ADDON_PREFIX, string_format("%s is already %s.", ADDON_FULL_NAME, enabled and "enabled" or "disabled")))
-        end
-        if ns.RefreshSettingsPanel then
-            ns.RefreshSettingsPanel()
-        end
+        print(FormatMessage(ADDON_PREFIX, string_format("%s is already %s.", ADDON_FULL_NAME, enabled and "enabled" or "disabled")))
         return
     end
 
@@ -811,6 +791,25 @@ local function SetAddonEnabled(enabled, quietIfUnchanged)
 end
 ns.SetAddonEnabled = SetAddonEnabled
 
+-- Track one of the spells or not
+function ns.SetSpellEnabled(key, enabled)
+    GetDB().spells[key].enabled = enabled and true or false
+    RefreshActivation()
+    if ns.RefreshSettingsPanel then
+        ns.RefreshSettingsPanel()
+    end
+end
+
+-- Set the bar color of one spell
+function ns.SetSpellColor(key, r, g, b)
+    local color = { r = ClampChannel(r), g = ClampChannel(g), b = ClampChannel(b) }
+    if not ns.IsValidColor(color) then
+        return
+    end
+    GetDB().spells[key].color = color
+    ApplySettings()
+end
+
 -- Set the bar width or height
 function ns.SetNumber(key, value)
     value = NormalizeNumber(key, value)
@@ -818,16 +817,6 @@ function ns.SetNumber(key, value)
         return
     end
     GetDB()[key] = value
-    ApplySettings()
-end
-
--- Set the color of both bars
-function ns.SetColor(r, g, b)
-    local color = { r = ClampChannel(r), g = ClampChannel(g), b = ClampChannel(b) }
-    if not IsValidColor(color) then
-        return
-    end
-    GetDB().color = color
     ApplySettings()
 end
 
@@ -846,49 +835,49 @@ function ns.ResetPosition()
     print(FormatMessage(ADDON_PREFIX, "Position reset."))
 end
 
--- Show two test bars (a fresh hawk and one summoned 6 seconds ago), never over real hawks
-local function StartTest()
-    if playerClass ~= "HUNTER" then
-        print(FormatErrorMessage(ADDON_PREFIX, "show test bars. The hawk timer is only active on Hunter characters"))
-        return
+-- Why nothing is tracked right now, nil when something is
+local function GetInactiveReason()
+    if #classSpells == 0 then
+        return "No spells of your class are tracked yet"
+    end
+    if not GetDB().enabled then
+        return string_format("%s is disabled", ADDON_FULL_NAME)
     end
     if not active then
-        print(FormatErrorMessage(ADDON_PREFIX, string_format("show test bars. %s is disabled", ADDON_FULL_NAME)))
+        return "Every spell of your class is switched off in the settings"
+    end
+    return nil
+end
+
+-- Show sample bars of the tracked spells, never over real ones
+local function StartTest()
+    local reason = GetInactiveReason()
+    if reason then
+        print(FormatErrorMessage(ADDON_PREFIX, "show test bars. " .. reason))
         return
     end
-    -- earlier test bars are replaced, bars of real hawks are kept
     local now = GetTime()
-    for index = #hawks, 1, -1 do
-        if hawks[index].isTest or hawks[index].expires <= now then
-            table_remove(hawks, index)
-        end
-    end
-    if #hawks > 0 then
-        print(FormatErrorMessage(ADDON_PREFIX, "show test bars. Your hawks are active right now"))
-        UpdateBars()
+    ns.DropFinished(state, now)
+    if ns.HasRealTimers(state) then
+        print(FormatErrorMessage(ADDON_PREFIX, "show test bars. Real bars are running right now"))
         return
     end
-    AddHawk(now + HAWK_DURATION - 6, GetHawkIcon(), true)
-    AddHawk(now + HAWK_DURATION, GetHawkIcon(), true)
-    print(FormatMessage(ADDON_PREFIX, "Showing two test bars."))
+    ns.AddTestTimers(state, now)
+    UpdateBars()
+    print(FormatMessage(ADDON_PREFIX, "Test bars shown:", tostring(#state.timers)))
 end
 ns.StartTest = StartTest
 
 -- Restore every setting to its default value
 function ns.ResetToDefaults()
     local db = GetDB()
-    local wasEnabled = db.enabled
-    for key in pairs(LIMITS) do
-        db[key] = DEFAULTS[key]
+    for key, value in pairs(DEFAULTS) do
+        db[key] = value
     end
-    db.showIcon = DEFAULTS.showIcon
-    db.color = DefaultColor()
-    db.x = DEFAULTS.x
-    db.y = DEFAULTS.y
-    db.enabled = DEFAULTS.enabled
-    if wasEnabled ~= db.enabled then
-        RefreshActivation()
+    for _, entry in ipairs(ns.SPELLS) do
+        db.spells[entry.key] = ns.DefaultSpellSettings(entry)
     end
+    RefreshActivation()
     ApplySettings()
     print(FormatMessage(ADDON_PREFIX, "Settings reset to defaults."))
 end
@@ -900,57 +889,109 @@ end
 -- Print help text listing available slash commands
 local function PrintHelp()
     print(FormatMessage(ADDON_PREFIX, "Available commands:"))
-    print("  |cFFFF8000/fht |cFFFFFF00- Show this help|r")
-    print("  |cFFFF8000/fht on |cFFFFFF00- Enable the hawk timer bars|r")
-    print("  |cFFFF8000/fht off |cFFFFFF00- Disable the hawk timer bars|r")
-    print("  |cFFFF8000/fht test |cFFFFFF00- Show two test bars|r")
-    print("  |cFFFF8000/fht debug |cFFFFFF00- Print the tracked spell and the active hawks|r")
-    print("  |cFFFF8000/fht help |cFFFFFF00- Show this help|r")
+    print("  |cFFFF8000/fst |cFFFFFF00- Show this help|r")
+    print("  |cFFFF8000/fst on |cFFFFFF00- Enable the spell timer bars|r")
+    print("  |cFFFF8000/fst off |cFFFFFF00- Disable the spell timer bars|r")
+    print("  |cFFFF8000/fst test |cFFFFFF00- Show sample bars of your class's spells|r")
+    print("  |cFFFF8000/fst debug |cFFFFFF00- Print the tracked spells, the running bars and what the client tells about your buffs|r")
+    print("  |cFFFF8000/fst help |cFFFFFF00- Show this help|r")
+end
+
+-- Sorted "ID (2x)" list of the spell IDs in a table, or "none"
+local function JoinSpellIDs(seen)
+    local ids = {}
+    for spellID in pairs(seen) do
+        ids[#ids + 1] = spellID
+    end
+    table_sort(ids)
+    for index, spellID in ipairs(ids) do
+        local name = GetSpellName(spellID)
+        local count = type(seen[spellID]) == "number" and string_format(" (%dx)", seen[spellID]) or ""
+        ids[index] = (name and (name .. " ") or "") .. spellID .. count
+    end
+    return #ids > 0 and table_concat(ids, ", ") or "none"
+end
+
+-- Whether the client hides buffs, as C_Secrets tells: right now, and for this spell
+local function DescribeAuraSecrecy(spellID)
+    if not (C_Secrets and C_Secrets.ShouldAurasBeSecret and C_Secrets.GetSpellAuraSecrecy) then
+        return "unknown"
+    end
+    local level = C_Secrets.GetSpellAuraSecrecy(spellID)
+    for name, value in pairs(Enum and Enum.SecrecyLevel or {}) do
+        if value == level then
+            level = name
+        end
+    end
+    return string_format("%s (spell %d: %s)", C_Secrets.ShouldAurasBeSecret() and "yes" or "no", spellID, tostring(level))
+end
+
+-- Print what the client told about the player's buffs
+local function PrintAuraDebug(now)
+    for _, entry in ipairs(state.entries) do
+        if entry.track == "aura" then
+            local spellID = lastTrackedCast and state.byID[lastTrackedCast.spellID] == entry and lastTrackedCast.spellID
+                or entry.spellIDs[1]
+            print(FormatMessage(ADDON_PREFIX, "Buffs hidden by the client now:", DescribeAuraSecrecy(spellID)))
+        end
+    end
+    ScanAuras()
+    if not lastAuraRead then
+        return
+    end
+    if lastAuraRead.problem then
+        print(FormatMessage(ADDON_PREFIX, "Your buffs:", lastAuraRead.problem))
+        return
+    end
+    print(FormatMessage(ADDON_PREFIX, "Your buffs:", string_format("%d listed, %d hidden", lastAuraRead.count, lastAuraRead.hidden)))
+    for _, aura in ipairs(lastAuraRead.tracked) do
+        print(FormatMessage(ADDON_PREFIX, "Tracked buff:", string_format("%s %d, %.1f of %.0f s, instance %d",
+            GetSpellName(aura.spellID) or "?", aura.spellID, aura.expires - now, aura.duration, aura.id)))
+    end
 end
 
 -- Print what the bars are based on (for checking the tracking in game)
 local function PrintDebug()
-    if playerClass ~= "HUNTER" then
-        print(FormatMessage(ADDON_PREFIX, "The hawk timer is only active on Hunter characters."))
+    print(FormatMessage(ADDON_PREFIX, "Enabled:", tostring(GetDB().enabled)))
+    local reason = GetInactiveReason()
+    if reason then
+        print(FormatMessage(ADDON_PREFIX, reason .. "."))
         return
     end
     local now = GetTime()
-    local remaining = {}
-    for index, hawk in ipairs(hawks) do
-        remaining[index] = string_format("%.1f s", math_max(0, hawk.expires - now))
+    for _, entry in ipairs(state.entries) do
+        print(FormatMessage(ADDON_PREFIX, "Tracked spell:", string_format("%s (%s, %d s, max %d, %d spell IDs)",
+            entry.name, entry.track == "aura" and "buff" or "cast", entry.duration, entry.max, #entry.spellIDs)))
     end
-    print(FormatMessage(ADDON_PREFIX, "Enabled:", tostring(GetDB().enabled)))
-    print(FormatMessage(ADDON_PREFIX, "Tracked spell:", string_format("%s (%d s, max %d)", GetHawkSpellName(), HAWK_DURATION, MAX_HAWKS)))
-    if #remaining > 0 then
-        print(FormatMessage(ADDON_PREFIX, "Active hawks:", string_format("%d (%s)", #remaining, table_concat(remaining, ", "))))
+    if HasAuraSpells() then
+        PrintAuraDebug(now)
+    end
+
+    ns.DropFinished(state, now)
+    print(FormatMessage(ADDON_PREFIX, "Running bars:", tostring(#state.timers)))
+    for _, timer in ipairs(state.timers) do
+        local source = ""
+        if timer.isTest then
+            source = ", test"
+        elseif timer.entry.track == "aura" then
+            local count = 0
+            for _ in pairs(timer.ids or {}) do
+                count = count + 1
+            end
+            source = string_format(", follows %d buffs", count)
+        end
+        print(FormatMessage(ADDON_PREFIX, "Bar:", string_format("%s %d, %.1f of %.0f s%s",
+            GetBarLabel(timer.spellID, timer.entry), timer.spellID, timer.expires - now, timer.duration, source)))
+    end
+
+    if lastTrackedCast then
+        print(FormatMessage(ADDON_PREFIX, "Last tracked cast:", string_format("%s, spell ID %d, %.1f s ago",
+            GetSpellName(lastTrackedCast.spellID) or "?", lastTrackedCast.spellID, now - lastTrackedCast.time)))
     else
-        print(FormatMessage(ADDON_PREFIX, "Active hawks:", "0"))
+        print(FormatMessage(ADDON_PREFIX, "Last tracked cast:", "none since login"))
     end
-    if lastCast then
-        print(FormatMessage(ADDON_PREFIX, "Last Summon Hawk cast:", string_format("spell ID %d, %.1f s ago", lastCast.spellID, now - lastCast.time)))
-    else
-        print(FormatMessage(ADDON_PREFIX, "Last Summon Hawk cast:", "none since login"))
-    end
-    -- every rank seen since login with the number of counted casts
-    local seen = {}
-    for spellID in pairs(seenHawkSpells) do
-        seen[#seen + 1] = spellID
-    end
-    table_sort(seen)
-    for index, spellID in ipairs(seen) do
-        seen[index] = string_format("%d (%dx)", spellID, seenHawkSpells[spellID])
-    end
-    print(FormatMessage(ADDON_PREFIX, "Summon Hawk spell IDs seen:", #seen > 0 and table_concat(seen, ", ") or "none"))
-    local duplicates = {}
-    for spellID in pairs(seenDuplicateSpells) do
-        duplicates[#duplicates + 1] = spellID
-    end
-    table_sort(duplicates)
-    if #duplicates > 0 then
-        print(FormatMessage(ADDON_PREFIX, "Duplicate events ignored:", string_format("%d (spell IDs %s)", duplicateCastCount, table_concat(duplicates, ", "))))
-    else
-        print(FormatMessage(ADDON_PREFIX, "Duplicate events ignored:", "0"))
-    end
+    print(FormatMessage(ADDON_PREFIX, "Spell IDs seen:", JoinSpellIDs(seenSpells)))
+    print(FormatMessage(ADDON_PREFIX, "Duplicate events ignored:", string_format("%d (%s)", duplicateCastCount, JoinSpellIDs(seenDuplicateSpells))))
     print(FormatMessage(ADDON_PREFIX, "Casts hidden by the client:", tostring(hiddenCastCount)))
 end
 
@@ -971,8 +1012,8 @@ local SUBCOMMANDS = {
 }
 
 -- Register slash command parser following Blizzard pattern
-SLASH_FHT1 = SLASH_COMMAND
-SlashCmdList["FHT"] = function(msg)
+SLASH_FST1 = SLASH_COMMAND
+SlashCmdList["FST"] = function(msg)
     local rawMsg = strtrim(msg or "")
     local normalizedMsg = string_lower(rawMsg)
 

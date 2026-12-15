@@ -1,0 +1,311 @@
+local H = require("harness")
+
+-- ForeverSpellTimers without the client (FRV-644): the spell registry's entries, the checks of the saved settings
+-- with the move of ForeverHawkTimer's color, and the tracking: Summon Hawk from its casts, a seal from lists of the
+-- player's buffs, readable (out of combat) and hidden (in combat).
+
+local HAWK, HAWK_4 = 1293241, 1293527
+local COMMAND, FURY, COMMAND_HIT = 20375, 1311649, 20424
+
+local function Load()
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "Spells.lua", "Core.lua" }))
+end
+
+-- A state that tracks the spells of one class
+local function NewState(ns, class)
+    local state = ns.NewState()
+    ns.SetEntries(state, ns.SpellsOfClass(ns.SPELLS, class))
+    return state, state.entries[1]
+end
+
+-- A list of the player's buffs: each { id }, { id, "other" } or { id, spellID, expires, duration }
+local function Buffs(...)
+    local list = { ids = {}, auras = {}, other = {}, hidden = 0 }
+    for _, buff in ipairs({ ... }) do
+        local id, spellID, expires, duration = unpack(buff)
+        list.ids[id] = true
+        if spellID == "other" then
+            list.other[id] = true
+        elseif spellID then
+            list.auras[#list.auras + 1] = { id = id, spellID = spellID, expires = expires, duration = duration or 30 }
+        else
+            list.hidden = list.hidden + 1
+        end
+    end
+    return list
+end
+
+-- The running timers as "spellID@end" texts
+local function Timers(state)
+    local list = {}
+    for i, timer in ipairs(state.timers) do list[i] = timer.spellID .. "@" .. timer.expires end
+    return table.concat(list, " ")
+end
+
+H.test("the registry: every entry complete, keys and spell IDs unique", function()
+    local ns = Load()
+    local keys, ids = {}, {}
+    for _, entry in ipairs(ns.SPELLS) do
+        local name = tostring(entry.key)
+        H.eq(type(entry.key) == "string" and not keys[entry.key], true, name .. ": key")
+        keys[entry.key] = true
+        H.eq(type(entry.class) == "string" and entry.class == entry.class:upper(), true, name .. ": class")
+        H.eq(type(entry.name) == "string" and type(entry.note) == "string", true, name .. ": texts")
+        H.eq(entry.track == "aura" or entry.track == "cast", true, name .. ": track")
+        H.eq(not (entry.matchName and entry.track == "aura"), true, name .. ": a buff is never matched by name")
+        H.eq(entry.duration > 0 and entry.max >= 1, true, name .. ": duration and max")
+        H.eq(ns.IsValidColor(entry.color), true, name .. ": color")
+        H.eq(type(entry.enabled), "boolean", name .. ": enabled")
+        H.eq(#entry.spellIDs > 0, true, name .. ": spell IDs")
+        for _, id in ipairs(entry.spellIDs) do
+            H.eq(ids[id], nil, name .. ": spell " .. id .. " listed twice")
+            ids[id] = true
+        end
+    end
+    H.eq(#ns.SpellsOfClass(ns.SPELLS, "MAGE"), 0, "a class without tracked spells")
+    H.eq(ns.CountBars(ns.SpellsOfClass(ns.SPELLS, "HUNTER")), 2, "a Hunter's bars")
+    H.eq(ns.CountBars(ns.SpellsOfClass(ns.SPELLS, "PALADIN")), 1, "a Paladin's bars")
+end)
+
+H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved to Summon Hawk once", function()
+    local ns = Load()
+    local fresh = ns.CleanSettings(nil, ns.SPELLS)
+    H.same(fresh, { enabled = true, width = 200, height = 16, showIcon = true, x = 0, y = -120, spells = {
+        summonHawk = { enabled = true, color = { r = 0, g = 1, b = 1 } },
+        paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } } } }, "a new install")
+    fresh.spells.summonHawk.color.r = 1
+    H.eq(ns.SPELLS[1].color.r, 0, "the registry's color is copied, not shared")
+
+    local old = { enabled = false, width = 260, height = 20, showIcon = false, x = 5, y = -200,
+        color = { r = 1, g = 0.5, b = 0 } }
+    local db = ns.CleanSettings(old, ns.SPELLS)
+    H.same(db, { enabled = false, width = 260, height = 20, showIcon = false, x = 5, y = -200, spells = {
+        summonHawk = { enabled = true, color = { r = 1, g = 0.5, b = 0 } },
+        paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } } } }, "ForeverHawkTimer's settings")
+    db.spells.summonHawk.color = { r = 0, g = 0, b = 1 }
+    ns.CleanSettings(db, ns.SPELLS)
+    H.same(db.spells.summonHawk.color, { r = 0, g = 0, b = 1 }, "a color chosen since stays")
+
+    db = ns.CleanSettings({ enabled = "yes", width = 9999, height = 0 / 0, x = math.huge, spells = {
+        summonHawk = { enabled = false, color = { r = 2, g = 0, b = 0 } }, paladinSeals = 7 } }, ns.SPELLS)
+    H.eq(db.enabled, true, "enabled")
+    H.eq(db.width, 400, "width")
+    H.eq(db.height, 16, "height")
+    H.eq(db.x, 0, "x")
+    H.same(db.spells.summonHawk, { enabled = false, color = { r = 0, g = 1, b = 1 } }, "a broken color")
+    H.eq(db.spells.paladinSeals.enabled, true, "a broken spell")
+end)
+
+H.test("which casts count: listed IDs, Summon Hawk also by name, a seal's hit of the same name not", function()
+    local ns = Load()
+    local names = { [HAWK] = "Summon Hawk", [999] = "Summon Hawk", [COMMAND] = "Seal of Command",
+        [COMMAND_HIT] = "Seal of Command", [5] = "Arcane Shot" }
+    local function NameOf(id) return names[id] end
+    local state, hawk = NewState(ns, "HUNTER")
+    H.eq(ns.FindCastEntry(state, HAWK_4, NameOf), hawk, "a listed rank")
+    H.eq(ns.FindCastEntry(state, 999, NameOf), hawk, "an unlisted rank by its name")
+    H.eq(ns.FindCastEntry(state, 5, NameOf), nil, "another spell")
+    H.eq(ns.FindCastEntry(state, 6, NameOf), nil, "a spell without a name")
+    H.eq(ns.FindCastEntry(state, nil, NameOf), nil, "no spell ID")
+    H.eq(ns.FindCastEntry(state, COMMAND, NameOf), nil, "another class's spell")
+
+    local paladin, seals = NewState(ns, "PALADIN")
+    H.eq(ns.FindCastEntry(paladin, COMMAND, NameOf), seals, "a seal")
+    H.eq(ns.FindCastEntry(paladin, COMMAND_HIT, NameOf), nil, "the extra damage of Seal of Command")
+end)
+
+H.test("Summon Hawk: 18 seconds, 2 hawks, a third replaces the oldest, one cast counted once", function()
+    local ns = Load()
+    local state, hawk = NewState(ns, "HUNTER")
+    H.eq(ns.OnCast(state, hawk, HAWK, 100), true, "first cast")
+    H.eq(ns.OnCast(state, hawk, 1312639, 100.2), false, "the same cast's second event")
+    ns.OnCast(state, hawk, HAWK, 106)
+    H.eq(Timers(state), "1293241@118 1293241@124", "two hawks, the first to leave on top")
+    ns.OnCast(state, hawk, HAWK_4, 112)
+    H.eq(Timers(state), "1293241@124 1293527@130", "a third replaces the oldest")
+    ns.DropFinished(state, 124)
+    H.eq(Timers(state), "1293527@130", "a finished one leaves")
+    -- a Hunter's buffs say nothing about hawks
+    ns.OnAuras(state, Buffs({ 1, "other" }), 125)
+    H.eq(Timers(state), "1293527@130", "a buff list changes no hawk")
+    ns.ClearTimers(state)
+    H.eq(#state.timers, 0, "death")
+end)
+
+H.test("a seal out of combat: the time from the buff, gone when the buff is gone, a new one replaces it", function()
+    local ns = Load()
+    local state, seals = NewState(ns, "PALADIN")
+    ns.OnAuras(state, Buffs({ 1, "other" }, { 2, COMMAND, 110 }), 90)
+    H.eq(Timers(state), "20375@110", "a seal that was up at login")
+
+    -- a set bonus makes the seal longer: the buff's own time counts, also for the next cast in combat
+    ns.OnCast(state, seals, COMMAND, 100)
+    ns.OnAuras(state, Buffs({ 1, "other" }, { 2, COMMAND, 134, 34 }), 100)
+    H.eq(Timers(state), "20375@134", "cast again")
+    ns.OnCast(state, seals, FURY, 110)
+    H.eq(Timers(state), "1311649@140", "another seal replaces it at once")
+    ns.OnAuras(state, Buffs({ 1, "other" }, { 2, COMMAND, 134, 34 }), 110)
+    H.eq(Timers(state), "1311649@140", "a list that still holds the old seal does not bring it back")
+    ns.OnAuras(state, Buffs({ 1, "other" }, { 3, FURY, 140.5 }), 110.5)
+    H.eq(Timers(state), "1311649@140.5", "the new seal's buff")
+    ns.OnAuras(state, Buffs({ 1, "other" }), 120)
+    H.eq(Timers(state), "", "the seal was removed")
+
+    ns.OnCast(state, seals, COMMAND, 130)
+    H.eq(Timers(state), "20375@164", "the duration read before is used")
+    ns.OnAuras(state, Buffs({ 1, "other" }), 130.5)
+    H.eq(Timers(state), "20375@164", "the buff may come in a moment later")
+    ns.OnAuras(state, Buffs({ 1, "other" }), 131.1)
+    H.eq(Timers(state), "", "no buff came")
+end)
+
+H.test("a seal in combat: the time from the cast, the hidden buff that came with it tells when it is gone", function()
+    local ns = Load()
+    local state, seals = NewState(ns, "PALADIN")
+    ns.OnAuras(state, Buffs({ 1, "other" }, { 2, "other" }), 90)
+    -- the buff's event comes just before the cast's
+    ns.OnAuras(state, Buffs({ 1 }, { 2 }, { 7 }), 100)
+    ns.OnCast(state, seals, COMMAND, 100.1)
+    ns.OnAuras(state, Buffs({ 1 }, { 2 }, { 7 }), 101.2)
+    H.eq(Timers(state), "20375@130.1", "in combat")
+    H.same(state.timers[1].ids, { [7] = true }, "the buff that stands for it")
+    ns.OnAuras(state, Buffs({ 1 }, { 2 }, { 7 }, { 8 }), 105)
+    H.same(state.timers[1].ids, { [7] = true }, "a later buff does not")
+
+    -- cast again: the same instance stays, the time starts over, a buff of the same moment is not taken for it
+    ns.OnCast(state, seals, COMMAND, 110)
+    ns.OnAuras(state, Buffs({ 1 }, { 2 }, { 7 }, { 9 }), 110.1)
+    ns.OnAuras(state, Buffs({ 1 }, { 2 }, { 7 }, { 9 }), 111.2)
+    H.eq(Timers(state), "20375@140", "cast again")
+    H.same(state.timers[1].ids, { [7] = true }, "the same buff")
+
+    -- another seal: its own buff
+    ns.OnCast(state, seals, FURY, 115)
+    ns.OnAuras(state, Buffs({ 1 }, { 2 }, { 9 }, { 10 }), 115)
+    ns.OnAuras(state, Buffs({ 1 }, { 2 }, { 9 }, { 10 }), 116.2)
+    H.eq(Timers(state), "1311649@145", "another seal")
+    ns.OnAuras(state, Buffs({ 1 }, { 2 }, { 9 }), 120)
+    H.eq(Timers(state), "", "gone early, seen in combat")
+end)
+
+H.test("a seal from before the fight keeps its buff, and the end of the fight corrects the time", function()
+    local ns = Load()
+    local state, seals = NewState(ns, "PALADIN")
+    ns.OnAuras(state, Buffs({ 1, "other" }), 90)
+    ns.OnCast(state, seals, COMMAND, 100)
+    ns.OnAuras(state, Buffs({ 1, "other" }, { 2, COMMAND, 130 }, { 3, "other" }), 100)
+    ns.OnAuras(state, Buffs({ 1 }, { 2 }, { 3 }), 105)
+    H.eq(Timers(state), "20375@130", "hidden now")
+    -- buff 3 came with the cast, but it was read as something else then
+    ns.OnAuras(state, Buffs({ 1 }, { 3 }), 106)
+    H.eq(Timers(state), "", "gone in combat")
+
+    ns.OnCast(state, seals, COMMAND, 110)
+    ns.OnAuras(state, Buffs({ 1 }, { 4 }, { 5 }), 110)
+    ns.OnAuras(state, Buffs({ 1 }, { 4 }, { 5 }), 111.2)
+    H.same(state.timers[1].ids, { [4] = true, [5] = true }, "two buffs of the same moment: either can be the seal")
+    ns.OnAuras(state, Buffs({ 1 }, { 5 }), 112)
+    H.eq(Timers(state), "20375@140", "one of them left: the bar goes on by its time")
+    ns.OnAuras(state, Buffs({ 1, "other" }, { 5, COMMAND, 141, 31 }), 115)
+    H.eq(Timers(state), "20375@141", "read again after the fight")
+    ns.OnAuras(state, Buffs({ 1, "other" }, { 5, "other" }), 116)
+    H.eq(Timers(state), "", "gone after the fight")
+end)
+
+H.test("a loading screen renumbers the buffs: the bar goes on by its time until the buffs can be read", function()
+    local ns = Load()
+    local state, seals = NewState(ns, "PALADIN")
+    ns.OnAuras(state, Buffs({ 2, COMMAND, 130 }), 100)
+    ns.ForgetAuraIDs(state)
+    ns.OnAuras(state, Buffs({ 52 }), 105)
+    H.eq(Timers(state), "20375@130", "hidden under a new number")
+    ns.OnAuras(state, Buffs({ 52, "other" }), 110)
+    H.eq(Timers(state), "", "readable and not there")
+
+    ns.OnAuras(state, Buffs({ 3, COMMAND, 150 }), 120)
+    ns.ForgetAuraIDs(state)
+    ns.OnAuras(state, Buffs({ 60 }), 121)
+    ns.OnCast(state, seals, COMMAND, 125)
+    ns.OnAuras(state, Buffs({ 61 }), 125)
+    ns.OnAuras(state, Buffs({ 61 }), 126.2)
+    H.same(state.timers[1].ids, { [61] = true }, "a new cast is followed by its buff again")
+end)
+
+H.test("a cast that renews a buff the AddOn could not name keeps its bar", function()
+    local ns = Load()
+    -- a /reload in the fight: the first list is hidden, and the cast renews the seal under the same number
+    local state, seals = NewState(ns, "PALADIN")
+    ns.OnAuras(state, Buffs({ 1 }, { 7 }), 100)
+    ns.OnCast(state, seals, COMMAND, 105)
+    ns.OnAuras(state, Buffs({ 1 }, { 7 }), 105)
+    ns.OnAuras(state, Buffs({ 1 }, { 7 }, { 8 }), 106.1)
+    H.eq(Timers(state), "20375@135", "the bar stays")
+    ns.OnAuras(state, Buffs({ 1 }, { 7 }), 110)
+    H.eq(Timers(state), "20375@135", "a buff that came with the cast and left is not the seal for sure")
+    ns.OnAuras(state, Buffs(), 111)
+    H.eq(Timers(state), "", "every buff gone")
+
+    -- a loading screen with a seal up, then the same
+    state, seals = NewState(ns, "PALADIN")
+    ns.OnAuras(state, Buffs({ 1, "other" }, { 2, COMMAND, 130 }), 100)
+    ns.ForgetAuraIDs(state)
+    ns.OnAuras(state, Buffs({ 51 }, { 52 }), 105)
+    ns.OnCast(state, seals, COMMAND, 110)
+    ns.OnAuras(state, Buffs({ 51 }, { 52 }), 111.2)
+    H.eq(Timers(state), "20375@140", "after a loading screen")
+
+    -- the bar ran out before the seal (it lasts longer than known), and the seal is cast again
+    state, seals = NewState(ns, "PALADIN")
+    ns.OnAuras(state, Buffs({ 1, "other" }), 90)
+    ns.OnCast(state, seals, COMMAND, 100)
+    ns.OnAuras(state, Buffs({ 1 }, { 7 }), 100)
+    ns.OnAuras(state, Buffs({ 1 }, { 7 }), 101.2)
+    ns.DropFinished(state, 130)
+    ns.OnCast(state, seals, COMMAND, 133)
+    ns.OnAuras(state, Buffs({ 1 }, { 7 }), 134.2)
+    H.eq(Timers(state), "20375@163", "cast again after its bar")
+    ns.OnAuras(state, Buffs({ 1 }), 140)
+    H.eq(Timers(state), "", "only a buff known to be something else is left")
+
+    -- seals switched on in the fight: the running seal was read as not tracked until then
+    state, seals = NewState(ns, "PALADIN")
+    ns.SetEntries(state, {})
+    ns.OnAuras(state, Buffs({ 7, "other" }), 100)
+    ns.SetEntries(state, { seals })
+    ns.OnAuras(state, Buffs({ 7 }), 105)
+    ns.OnCast(state, seals, COMMAND, 106)
+    ns.OnAuras(state, Buffs({ 7 }), 107.2)
+    H.eq(Timers(state), "20375@136", "switched on in the fight")
+end)
+
+H.test("buffs that do not end, spells switched off, test and sample bars", function()
+    local ns = Load()
+    local state, seals = NewState(ns, "PALADIN")
+    ns.OnAuras(state, Buffs({ 1, COMMAND, 0, 0 }), 100)
+    H.eq(Timers(state), "", "a buff without a duration gets no bar")
+
+    ns.AddTestTimers(state, 100)
+    H.eq(Timers(state), "21084@130", "a seal's test bar")
+    H.eq(ns.HasRealTimers(state), false, "test bars are no real ones")
+    ns.OnAuras(state, Buffs({ 1, "other" }), 101)
+    H.eq(Timers(state), "21084@130", "a buff list leaves the test bar")
+    ns.OnCast(state, seals, COMMAND, 102)
+    H.eq(Timers(state), "20375@132", "a real seal ends it")
+    H.eq(ns.HasRealTimers(state), true, "a real one")
+    ns.SetEntries(state, {})
+    H.eq(Timers(state), "", "switched off")
+
+    local hunter, hawk = NewState(ns, "HUNTER")
+    ns.AddTestTimers(hunter, 100)
+    H.eq(Timers(hunter), "1293241@112 1293241@118", "two test hawks")
+    ns.OnCast(hunter, hawk, HAWK, 101)
+    H.eq(Timers(hunter), "1293241@119", "a real hawk ends both")
+    local shown = {}
+    for i, bar in ipairs(ns.ListBars(hunter, 103, true)) do shown[i] = bar.remaining end
+    H.same(shown, { 16, 16 }, "Edit Mode: a sample fills the free place below the real bar")
+    H.eq(#ns.ListBars(hunter, 103, false), 1, "without Edit Mode only the real bar")
+    ns.ClearTimers(hunter)
+    shown = {}
+    for i, bar in ipairs(ns.ListBars(hunter, 103, true)) do shown[i] = bar.remaining end
+    H.same(shown, { 6, 12 }, "samples alone")
+end)

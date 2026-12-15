@@ -31,7 +31,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - [ForeverTweaks](#forevertweaks)
   - [ForeverTrackingAid](#forevertrackingaid)
   - [ForeverRangeIndicator](#foreverrangeindicator)
-  - [ForeverHawkTimer](#foreverhawktimer)
+  - [ForeverSpellTimers](#foreverspelltimers)
   - [ForeverMarket](#forevermarket)
   - [ForeverCampFeatures](#forevercampfeatures)
   - [ForeverCraftQueue](#forevercraftqueue)
@@ -54,7 +54,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 - **One minimap button "Jim's Forever AddOns"**, an orange J
   - Click: opens the `Jim's Forever AddOns` overview page of the settings
-  - Right-click: a menu of the installed AddOns (Camp Features, Craft Queue, Hawk Timer, Market, ...); pick one to open its settings
+  - Right-click: a menu of the installed AddOns (Camp Features, Craft Queue, Market, Spell Timers, ...); pick one to open its settings
   - Drag it around the minimap's edge, its place is saved; with MinimapButtonButton installed it sits in its panel with the other buttons
   - `Show minimap button` on the overview page hides or shows it (on by default, one setting for all the AddOns)
   - Settings cannot be opened in combat: a chat message says so instead
@@ -126,26 +126,31 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 > ℹ️ This AddOn only activates if logged in as a Hunter. Enemy nameplates must be shown, the marker appears as far as your target's nameplate is visible.
 
-### ForeverHawkTimer
+### ForeverSpellTimers
 
-🦅 Shows a countdown bar for each of your active hawks from the Beast Mastery talent **Summon Hawk**.
+⏳ Shows countdown bars for timed spells of your class, so you see when one runs out without looking for it among your buffs. Only the spells of the class you play are tracked:
 
-- Up to 2 bars (only 2 hawks can be active at once), each counting down the hawk's 18 seconds and draining like a channeled cast bar
-  - The hawk that leaves first is on top, a third cast replaces the bar of the oldest hawk
-  - Summon Hawk is recognized by its spell name, so every rank counts (`/fht debug` lists the spell IDs seen); the bars are cleared when you die
-- Placed below the center of the screen by default; move it in Edit Mode (`Esc -> Edit Mode`): the bars get Blizzard's blue Edit Mode highlight (yellow while dragged) and sample bars, drag them anywhere, the position is saved right away
+- **Paladin: seals.** One bar for your active seal with its icon, its name and the time left
+  - Every seal and every rank counts; the bar leaves when the seal ends, a new seal replaces it, and casting the same seal again starts the time over
+  - In combat the game hides from AddOns how long your buffs last: a seal you cast in a fight is timed from the cast. A seal that is up when you `/reload` in a fight gets its bar after the fight
+- **Hunter: Summon Hawk** (Beast Mastery talent). Up to 2 bars (only 2 hawks can be active at once), 18 seconds each
+  - A third cast replaces the bar of the oldest hawk; the bars are cleared when you die
+  - The bars follow your casts, not the hawks themselves, so a hawk that leaves early keeps its bar until the time runs out
+- The bars drain like a channeled cast bar, the one that ends first is on top
+- Placed below the center of the screen by default; move them in Edit Mode (`Esc -> Edit Mode`): the bars get Blizzard's blue Edit Mode highlight (yellow while dragged) and sample bars, drag them anywhere, the position is saved right away
   - With Edit Mode's `Snap to Elements` on, the bars snap to the horizontal center of the screen when dropped close to it (Blizzard's own snap distance); a red guide line shows when they will snap
-- Adjustable width (60 - 400) and height (6 - 40) with sliders or by typing the number, cyan by default with a color picker for both bars, optional spell icon
-- The bars follow your casts, not the hawks themselves, so a hawk that leaves early keeps its bar until the time runs out
+- Adjustable width (60 - 400) and height (6 - 40) with sliders or by typing the number, optional spell icon; each spell can be switched off and has its own bar color
 - Slash commands:
-  - `/fht` shows help
-  - `/fht on` and `/fht off` enable/disable the bars without reloading the UI
-  - `/fht test` shows two test bars (not while your hawks are active, a real Summon Hawk ends them)
-  - `/fht debug` prints the tracked spell, the active hawks, the last Summon Hawk cast, every Summon Hawk spell ID seen and ignored duplicate events
-  - `/fht help` shows help
-- Settings panel: `Jim's Forever AddOns -> Hawk Timer` with every option above, `Reset Position`, `Test Bars` and a `Defaults` button
+  - `/fst` shows help
+  - `/fst on` and `/fst off` enable/disable the bars without reloading the UI
+  - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them)
+  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events
+  - `/fst help` shows help
+- Settings panel: `Jim's Forever AddOns -> Spell Timers` with every option above, `Reset Position`, `Test Bars` and a `Defaults` button
 
-> ℹ️ This AddOn only activates if logged in as a Hunter.
+> ℹ️ On a class without tracked spells the AddOn does nothing, its settings page says so.
+
+**Adding a spell** (for developers): one new entry in [`Spells.lua`](addons/ForeverSpellTimers/Spells.lua), nothing else. Its fields are explained at the top of the file: the class, the spell IDs of every rank, `track = "aura"` for a buff on yourself or `"cast"` for a spell without one (a fixed time from the cast), the duration, how many can run at once, the default color and the texts of its settings row.
 
 ### ForeverMarket
 

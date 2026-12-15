@@ -1,0 +1,16 @@
+## Interface: 16001
+## Title: |cFFFF8000Forever|r Spell Timers
+## Notes: Countdown bars for your class's timed spells: the active Paladin seal, each Summon Hawk hawk.
+## Category: Jim's Forever AddOns
+## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
+## Author: Matej Kadlec (https://github.com/matejkadlec)
+## Version: 2.0.1
+## X-License: All Rights Reserved
+## X-Repository: https://github.com/matejkadlec/forever-addons
+## SavedVariables: ForeverSpellTimersSettings, JimsForeverAddOnsDB
+
+JimsForeverAddOns.lua
+Spells.lua
+Core.lua
+ForeverSpellTimers.lua
+SettingsPanel.lua
