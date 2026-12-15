@@ -1,0 +1,61 @@
+local _, ns = ...
+
+-- The tracked spells: one entry each. A new spell is one new entry here (its texts included) and nothing else: the
+-- tracking, the bars, the settings row, /fst test and /fst debug all read this table.
+--
+--   key        its name in the saved settings, never changed once released
+--   class      the class token whose characters track it (UnitClass: "HUNTER", "PALADIN", ...)
+--   name       what the settings page and /fst debug call it
+--   note       the line below its settings row
+--   label      the text on its bars (nil: the name of the spell that runs, in the client's language)
+--   track      "aura": a buff on the player, the time left comes from the buff itself where the client shows it
+--              "cast": no buff, every cast starts a bar of `duration` seconds
+--   spellIDs   every rank's spell ID; the first one gives the sample bars their icon and name
+--   matchName  true: a cast of an unlisted spell with the first ID's name counts too ("cast" entries only). Not for
+--              a spell whose hits or other effects share its name: each of them could start the bar again
+--   duration   seconds (of an "aura" spell: what a cast in combat starts with until the buff could be read once)
+--   max        how many can run at once, one more replaces the one that ends first
+--   color      the default bar color
+--   enabled    on by default
+ns.SPELLS = {
+    {
+        key = "summonHawk",
+        class = "HUNTER",
+        name = "Summon Hawk",
+        note = "A bar for each of your hawks: 18 seconds each, up to 2 at once. A third cast replaces the bar of the "
+            .. "oldest hawk. The bars follow your casts and cannot see a hawk that leaves early.",
+        label = "Hawk",
+        track = "cast",
+        -- a Beast Mastery talent of WoW: Forever only, ranks 1 to 4
+        spellIDs = { 1293241, 1293525, 1293526, 1293527 },
+        matchName = true,
+        duration = 18,
+        max = 2,
+        color = { r = 0, g = 1, b = 1 },
+        enabled = true
+    },
+    {
+        key = "paladinSeals",
+        class = "PALADIN",
+        name = "Seals",
+        note = "Your active seal with its icon, name and time left. The bar leaves when the seal ends, and a new seal "
+            .. "replaces it.",
+        track = "aura",
+        -- every seal of the Paladin's skill lines in the client's data (build 1.60.1.71346), 30 seconds each; the
+        -- extra damage of a seal's hits is a spell of the same name with another ID, so only these IDs count
+        spellIDs = {
+            21084, 20154, 20287, 20288, 20289, 20290, 20291, 20292, 20293, -- Seal of Righteousness
+            21082, 20162, 20305, 20306, 20307, 20308, -- Seal of the Crusader
+            1311649, 1311656, 20163, 20419, 20421, 20422, 20423, -- Seal of Fury (ranks 1 and 2 are Forever's own)
+            20164, -- Seal of Justice
+            20165, 20347, 20348, 20349, -- Seal of Light
+            20166, 20356, 20357, -- Seal of Wisdom
+            20375, 20915, 20918, 20919, 20920, -- Seal of Command
+            407798 -- Seal of Martyrdom
+        },
+        duration = 30,
+        max = 1,
+        color = { r = 1, g = 0.8, b = 0.2 },
+        enabled = true
+    }
+}

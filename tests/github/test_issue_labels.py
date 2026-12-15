@@ -132,8 +132,8 @@ class LabelChangesTest(unittest.TestCase):
         self.assertEqual(il.label_changes(bug("ForeverTweaks", steps), None, []), (["bug", "forever-tweaks"], []))
 
     def test_windows_line_endings(self):
-        self.assertEqual(il.label_changes(bug("ForeverHawkTimer").replace("\n", "\r\n"), None, []),
-                         (["bug", "forever-hawk-timer"], []))
+        self.assertEqual(il.label_changes(bug("ForeverSpellTimers").replace("\n", "\r\n"), None, []),
+                         (["bug", "forever-spell-timers"], []))
 
     def test_body_of_no_form_gets_nothing(self):
         self.assertEqual(il.label_changes("The AddOn is broken", None, []), ([], []))

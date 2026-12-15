@@ -159,17 +159,17 @@ end)
 H.test("several AddOns: one line with the count; the link and /jfa list every loaded one with its version", function()
     local env = NewClient({
         { name = "ForeverTweaks", version = "1.8.0" },
-        { name = "ForeverHawkTimer", version = "1.3.0" },
+        { name = "ForeverSpellTimers", version = "1.3.0" },
         { name = "ForeverMarket", version = "1.46.1" }, -- loaded, without the shared file yet
         { name = "ForeverCraftQueue", version = "1.1.0" },
         { name = "ForeverTrackingAid", version = "2.1.0", loaded = false }, -- disabled
         { name = "Skada", version = "2.6.2", category = "Combat" }
     })
-    LoadAll(env, { { name = "ForeverCraftQueue" }, { name = "ForeverHawkTimer" }, { name = "ForeverTweaks" } })
+    LoadAll(env, { { name = "ForeverCraftQueue" }, { name = "ForeverSpellTimers" }, { name = "ForeverTweaks" } })
     H.same(env.printed, { LoginLine(4) }, "login")
 
-    local list = VersionList({ { "ForeverCraftQueue", "1.1.0" }, { "ForeverHawkTimer", "1.3.0" },
-        { "ForeverMarket", "1.46.1" }, { "ForeverTweaks", "1.8.0" } })
+    local list = VersionList({ { "ForeverCraftQueue", "1.1.0" }, { "ForeverMarket", "1.46.1" },
+        { "ForeverSpellTimers", "1.3.0" }, { "ForeverTweaks", "1.8.0" } })
     env.printed = {}
     env.TriggerCallback("SetItemRef", LINK, "[versions]", "LeftButton", nil)
     H.same(env.printed, list, "after a click on the link")
@@ -186,16 +186,16 @@ end)
 H.test("the newest copy runs whichever AddOn loads first; one line and one button", function()
     for _, newerFirst in ipairs({ false, true }) do
         local env, seen = NewClient({
-            { name = "ForeverHawkTimer", version = "1.3.0" },
+            { name = "ForeverSpellTimers", version = "1.3.0" },
             { name = "ForeverTweaks", version = "1.8.0" }
         })
-        local older = { name = "ForeverHawkTimer" }
+        local older = { name = "ForeverSpellTimers" }
         local newer = { name = "ForeverTweaks", source = Newer("JF2") }
         LoadAll(env, newerFirst and { newer, older } or { older, newer })
         H.eq(#env.printed, 1, "lines printed")
         H.eq(env.printed[1]:find("[JF2]", 1, true) ~= nil, true, "the newer copy printed it: " .. env.printed[1])
         H.eq(seen.buttons, 1, "minimap buttons")
-        H.eq(env.JimsForeverAddOns.carriers.ForeverHawkTimer ~= nil and env.JimsForeverAddOns.carriers.ForeverTweaks ~= nil,
+        H.eq(env.JimsForeverAddOns.carriers.ForeverSpellTimers ~= nil and env.JimsForeverAddOns.carriers.ForeverTweaks ~= nil,
             true, "both AddOns registered")
     end
 end)
@@ -210,17 +210,17 @@ end
 H.test("the icon comes from the folder of the AddOn whose copy runs, which ships it, also next to an outdated AddOn", function()
     local cases = {
         { "one AddOn", { { name = "ForeverTweaks" } }, "ForeverTweaks" },
-        { "two of the same version: the first loaded runs", { { name = "ForeverHawkTimer" }, { name = "ForeverTweaks" } },
-            "ForeverHawkTimer" },
-        { "an outdated AddOn without the icon loads first", { { name = "ForeverHawkTimer", source = Older() },
+        { "two of the same version: the first loaded runs", { { name = "ForeverSpellTimers" }, { name = "ForeverTweaks" } },
+            "ForeverSpellTimers" },
+        { "an outdated AddOn without the icon loads first", { { name = "ForeverSpellTimers", source = Older() },
             { name = "ForeverTweaks" } }, "ForeverTweaks" },
         { "an outdated AddOn without the icon loads last", { { name = "ForeverTweaks" },
-            { name = "ForeverHawkTimer", source = Older() } }, "ForeverTweaks" }
+            { name = "ForeverSpellTimers", source = Older() } }, "ForeverTweaks" }
     }
     for _, case in ipairs(cases) do
         local label, order, from = case[1], case[2], case[3]
         local env, seen = NewClient({
-            { name = "ForeverHawkTimer", version = "1.3.4" },
+            { name = "ForeverSpellTimers", version = "1.3.4" },
             { name = "ForeverTweaks", version = "1.8.4" }
         })
         LoadAll(env, order)
@@ -285,14 +285,14 @@ end)
 
 H.test("settings: the copy changed last wins, Show minimap button hides and shows the button", function()
     local installed = {
-        { name = "ForeverHawkTimer", version = "1.3.0" },
+        { name = "ForeverSpellTimers", version = "1.3.0" },
         { name = "ForeverRangeIndicator", version = "1.2.0" },
         { name = "ForeverTweaks", version = "1.8.0" }
     }
     -- ForeverRangeIndicator was disabled for a while: its file holds older settings and it loads after the others
     local env = NewClient(installed)
     LoadAll(env, {
-        { name = "ForeverHawkTimer", saved = { showButton = false, minimapPos = 45, updated = 1795300000 } },
+        { name = "ForeverSpellTimers", saved = { showButton = false, minimapPos = 45, updated = 1795300000 } },
         { name = "ForeverRangeIndicator", saved = { showButton = true, minimapPos = 90, updated = 1795000000 } },
         { name = "ForeverTweaks" } -- a new AddOn: nothing saved yet
     })
@@ -337,7 +337,7 @@ H.test("click opens the overview, right-click lists the AddOns' settings by name
         function button:Click() clicks[#clicks + 1] = name end
         return { name = name, button = button }
     end
-    panel.foreverEntries = { Entry("Tweaks"), Entry("Hawk Timer"), Entry("Market"), Entry("Camp Features") }
+    panel.foreverEntries = { Entry("Tweaks"), Entry("Spell Timers"), Entry("Market"), Entry("Camp Features") }
     LoadAll(env, { { name = "ForeverTweaks" } })
     local button = env.JimsForeverAddOnsMinimapButton
 
@@ -349,8 +349,8 @@ H.test("click opens the overview, right-click lists the AddOns' settings by name
     H.eq(menu.title, NAME, "menu title")
     local names = {}
     for i, entry in ipairs(menu.buttons) do names[i] = entry.text end
-    H.same(names, { "Camp Features", "Hawk Timer", "Market", "Tweaks" }, "menu entries")
-    menu.buttons[3].pick()
+    H.same(names, { "Camp Features", "Market", "Spell Timers", "Tweaks" }, "menu entries")
+    menu.buttons[2].pick()
     H.same(clicks, { "Market" }, "Market's settings opened")
 
     env.combat = true

@@ -18,9 +18,9 @@ body:
         - ForeverCraftQueue
         - ForeverEnhancedMailbox
         - ForeverGamepadRebind
-        - ForeverHawkTimer
         - ForeverMarket
         - ForeverRangeIndicator
+        - ForeverSpellTimers
         - ForeverTrackingAid
         - ForeverTweaks
         - Quartz

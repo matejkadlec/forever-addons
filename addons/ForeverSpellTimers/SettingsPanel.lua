@@ -1,15 +1,18 @@
 local _, ns = ...
 
--- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Hawk Timer
+-- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spell Timers
 
 local CreateFrame = CreateFrame
+local ipairs = ipairs
+local pairs = pairs
 local tonumber = tonumber
+local tostring = tostring
 local string_format = string.format
 
 local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
 local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
-local CHILD_CATEGORY_NAME = "Hawk Timer"
-local CHILD_DESCRIPTION = "Countdown bars of your Summon Hawk hawks (Hunters)"
+local CHILD_CATEGORY_NAME = "Spell Timers"
+local CHILD_DESCRIPTION = "Countdown bars for your class's timed spells (Paladin seals, Summon Hawk)"
 local SLIDER_WIDTH = 170
 
 local panel
@@ -199,12 +202,12 @@ local function CreateNumberSetting(name, labelText, y, key)
     return slider
 end
 
--- Open Blizzard's color picker for the bar color
-local function OpenColorPicker()
+-- Open Blizzard's color picker for the bar color of one spell
+local function OpenColorPicker(key)
     if not (ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow) then
         return
     end
-    local color = ns.GetDB().color
+    local color = ns.GetDB().spells[key].color
     local previous = { r = color.r, g = color.g, b = color.b }
     ColorPickerFrame:SetupColorPickerAndShow({
         r = color.r,
@@ -213,19 +216,19 @@ local function OpenColorPicker()
         hasOpacity = false,
         swatchFunc = function()
             local r, g, b = ColorPickerFrame:GetColorRGB()
-            ns.SetColor(r, g, b)
+            ns.SetSpellColor(key, r, g, b)
         end,
         cancelFunc = function()
-            ns.SetColor(previous.r, previous.g, previous.b)
+            ns.SetSpellColor(key, previous.r, previous.g, previous.b)
         end
     })
 end
 
--- Create the color swatch that previews the bar color
-local function CreateColorSwatch(y)
-    local swatch = CreateFrame("Button", "ForeverHawkTimerSettingsColor", panel)
+-- Create the color swatch that previews the bar color of one spell
+local function CreateColorSwatch(key, x, y)
+    local swatch = CreateFrame("Button", nil, panel)
     swatch:SetSize(22, 22)
-    swatch:SetPoint("TOPLEFT", panel, "TOPLEFT", 36, y)
+    swatch:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y)
 
     local background = swatch:CreateTexture(nil, "BACKGROUND")
     background:SetAllPoints()
@@ -242,11 +245,31 @@ local function CreateColorSwatch(y)
 
     local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     label:SetPoint("LEFT", swatch, "RIGHT", 10, 0)
-    label:SetText("Bar color (both bars)")
+    label:SetText("Bar color")
     swatch.text = label
 
-    swatch:SetScript("OnClick", OpenColorPicker)
+    swatch:SetScript("OnClick", function()
+        OpenColorPicker(key)
+    end)
     return swatch
+end
+
+-- Create the row of one tracked spell: its checkbox, its color and a note; returns the y below it
+local function CreateSpellRow(entry, y)
+    local row = {}
+    row.checkbox = CreateCheckbox(nil, 32, y, entry.name, true, function(checked)
+        ns.SetSpellEnabled(entry.key, checked)
+    end)
+    row.swatch = CreateColorSwatch(entry.key, 200, y)
+
+    local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    note:SetPoint("TOPLEFT", panel, "TOPLEFT", 58, y - 24)
+    note:SetWidth(520)
+    note:SetJustifyH("LEFT")
+    note:SetText(entry.note)
+
+    controls.spells[entry.key] = row
+    return y - 60
 end
 
 -- Enable or disable a control and grey out its texts
@@ -281,7 +304,7 @@ end
 
 -- Sync every control with the saved settings
 local function RefreshSettingsPanel()
-    if not panel then
+    if not controls.enabled then
         return
     end
     refreshing = true
@@ -303,29 +326,34 @@ local function RefreshSettingsPanel()
     controls.showIcon:SetChecked(db.showIcon)
     SetControlEnabled(controls.showIcon, enabled)
 
-    controls.swatch.preview:SetColorTexture(db.color.r, db.color.g, db.color.b, 1)
-    SetControlEnabled(controls.swatch, enabled)
+    local anySpell = false
+    for key, row in pairs(controls.spells) do
+        local saved = db.spells[key]
+        row.checkbox:SetChecked(saved.enabled)
+        SetControlEnabled(row.checkbox, enabled)
+        row.swatch.preview:SetColorTexture(saved.color.r, saved.color.g, saved.color.b, 1)
+        SetControlEnabled(row.swatch, enabled and saved.enabled)
+        anySpell = anySpell or saved.enabled
+    end
 
     SetControlEnabled(controls.resetPosition, enabled)
-    SetControlEnabled(controls.test, enabled)
+    SetControlEnabled(controls.test, enabled and anySpell)
     controls.positionText:SetFontObject(enabled and "GameFontHighlightSmall" or "GameFontDisableSmall")
 
     refreshing = false
 end
 
--- Build the panel and register it under "Jim's Forever AddOns"
-local function RegisterSettingsPanel()
-    if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterCanvasLayoutSubcategory) then
+-- Create the controls; called at login, when the player's class and with it the spell rows are known
+function ns.BuildSettingsPanel()
+    if not panel or controls.enabled then
         return
     end
-
-    panel = CreateFrame("Frame", "ForeverHawkTimerSettingsPanel")
     -- building the controls sets slider values, which must not change settings
     refreshing = true
 
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -16)
-    title:SetText("Forever Hawk Timer")
+    title:SetText("Forever Spell Timers")
 
     local version = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     version:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
@@ -336,49 +364,64 @@ local function RegisterSettingsPanel()
     header:SetText("User Settings")
 
     -- canvas pages get no Blizzard "Defaults" button, so the panel has its own
-    local defaultsButton = CreateFrame("Button", "ForeverHawkTimerSettingsDefaults", panel, "UIPanelButtonTemplate")
+    local defaultsButton = CreateFrame("Button", "ForeverSpellTimersSettingsDefaults", panel, "UIPanelButtonTemplate")
     defaultsButton:SetSize(110, 22)
     defaultsButton:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -16)
     defaultsButton:SetText("Defaults")
     defaultsButton:SetScript("OnClick", ns.ResetToDefaults)
 
-    controls.enabled = CreateCheckbox("ForeverHawkTimerSettingsEnabled", 14, -76,
-        "Enable the hawk timer bars", false, ns.SetAddonEnabled)
+    controls.enabled = CreateCheckbox("ForeverSpellTimersSettingsEnabled", 14, -76,
+        "Enable the spell timer bars", false, ns.SetAddonEnabled)
 
     -- Size
     CreateHeader("Size", -114)
     controls.sliders = {
-        width = CreateNumberSetting("ForeverHawkTimerSettingsWidth", "Width", -140, "width"),
-        height = CreateNumberSetting("ForeverHawkTimerSettingsHeight", "Height", -180, "height")
+        width = CreateNumberSetting("ForeverSpellTimersSettingsWidth", "Width", -140, "width"),
+        height = CreateNumberSetting("ForeverSpellTimersSettingsHeight", "Height", -180, "height")
     }
-    controls.showIcon = CreateCheckbox("ForeverHawkTimerSettingsShowIcon", 32, -212,
-        "Show the Summon Hawk icon", true, ns.SetShowIcon)
+    controls.showIcon = CreateCheckbox("ForeverSpellTimersSettingsShowIcon", 32, -212,
+        "Show the spell's icon", true, ns.SetShowIcon)
 
-    -- Color
-    CreateHeader("Color (click to change)", -250)
-    controls.swatch = CreateColorSwatch(-272)
+    -- One row per tracked spell of the player's class
+    CreateHeader("Spells of your class", -250)
+    controls.spells = {}
+    local y = -272
+    for _, entry in ipairs(ns.classSpells) do
+        y = CreateSpellRow(entry, y)
+    end
+    if #ns.classSpells == 0 then
+        local none = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        none:SetPoint("TOPLEFT", panel, "TOPLEFT", 38, y)
+        none:SetText("No spells of your class are tracked yet.")
+        y = y - 24
+    end
 
     -- Position
-    CreateHeader("Position", -312)
+    y = y - 8
+    CreateHeader("Position", y)
     local positionText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    positionText:SetPoint("TOPLEFT", panel, "TOPLEFT", 38, -334)
+    positionText:SetPoint("TOPLEFT", panel, "TOPLEFT", 38, y - 22)
     positionText:SetWidth(540)
     positionText:SetJustifyH("LEFT")
-    positionText:SetText("Open Edit Mode (Esc -> Edit Mode) and drag the highlighted hawk bars to move them. "
+    positionText:SetText("Open Edit Mode (Esc -> Edit Mode) and drag the highlighted bars to move them. "
         .. "The new position is saved right away.")
     controls.positionText = positionText
-    controls.resetPosition = CreateButton("ForeverHawkTimerSettingsResetPosition", 36, -362, 130,
+    controls.resetPosition = CreateButton("ForeverSpellTimersSettingsResetPosition", 36, y - 50, 130,
         "Reset Position", ns.ResetPosition)
-    controls.test = CreateButton("ForeverHawkTimerSettingsTest", 176, -362, 130,
+    controls.test = CreateButton("ForeverSpellTimersSettingsTest", 176, y - 50, 130,
         "Test Bars", ns.StartTest)
 
-    local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -410)
-    note:SetWidth(560)
-    note:SetJustifyH("LEFT")
-    note:SetText(string_format("Only active on Hunter characters. Every Summon Hawk cast starts a %d second bar. "
-        .. "Only 2 hawks can be active at once, so a third cast replaces the bar of the oldest hawk. The bars "
-        .. "follow your casts and cannot see a hawk that leaves early.", ns.HAWK_DURATION))
+    refreshing = false
+    RefreshSettingsPanel()
+end
+
+-- Create the page and register it under "Jim's Forever AddOns"
+local function RegisterSettingsPanel()
+    if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterCanvasLayoutSubcategory) then
+        return
+    end
+
+    panel = CreateFrame("Frame", "ForeverSpellTimersSettingsPanel")
 
     -- optional Settings callbacks: refresh when shown, "Restore All Defaults"
     panel.OnRefresh = RefreshSettingsPanel
@@ -389,7 +432,6 @@ local function RegisterSettingsPanel()
     local category = Settings.RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, panel, CHILD_CATEGORY_NAME)
     AddOverviewEntry(parentPanel, category)
 
-    refreshing = false
     ns.RefreshSettingsPanel = RefreshSettingsPanel
 end
 
