@@ -2653,7 +2653,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     **unchecked by default**. The saved setting is still `tablePicksLock` (true or not set: the plan is held), so a
     choice made under the old name keeps its behaviour: "Lock plan after refresh" checked is "Auto-refresh"
     unchecked. Unchecked, Picks keeps its plan while you buy, craft and post it: only the
-    Refresh button and the
+    Refresh button, a deep scan of yours that finished (since 1.172, FRV-646; until 1.171 a held plan stayed over it) and the
     first view of Picks (or Learn, whose green arrows come from the plan) in a session without a saved plan (below) make
     a new plan (`FM.PlanPicks`; the held plan's rules are under "A changed setting waits for Refresh" below; until 1.171 a
     changed Picks input made one too). With Auto-refresh on a change of a Picks input (below, also Ignore / Stop ignoring
@@ -2662,7 +2662,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     1.114, FRV-418, `FM.PicksPlanEmpty` in trade/Calc.lua) holds nothing worth keeping and is not held: it counts as no
     plan, so the next pass with Picks or Learn shown plans again, and showing Picks plans once when that plan is of an
     older snapshot than the numbers shown (`EnsurePlan` in ui/table/Render.lua); until 1.113 a new player's first plan,
-    made before any item had a sales rate, stayed empty until Refresh or a `/reload`. Deep scans, feed imports, posts, newly read auction lists, changes of your bags, bank or mail, opening
+    made before any item had a sales rate, stayed empty until Refresh or a `/reload`. Feed imports, posts, newly read auction lists, changes of your bags, bank or mail, opening
     the table and its 15 s tick compute the other tabs again and keep the plan (`FM.ComputeTrade` copies the `pick*`
     fields of the plan shown; `FM.EnsureTrade` no longer computes for a post, an auction list or a change of your
     stock). The summary line keeps the gold and budget the plan was made with and its time, "Gold: 17g 73s  ·  Budget:
@@ -2685,7 +2685,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     from the plan's `pickT`), and checking it plans at once (keeping what you crafted of its picks, below). Your posts,
     newly read auctions, bags, bank, mail, recipes and an AH search's answer keep the plan then
     too, as with it unchecked, and Refresh's tooltip lists them; its tooltip reads "Checked: Picks makes a new plan by
-    itself after every deep scan (new AH data). Your posts, auctions, bags, bank and mail wait for Refresh." From 1.20.3
+    itself after every deep scan (new AH data). Your posts, auctions, bags, bank and mail wait for Refresh." (since 1.172
+    "Checked: a changed setting, an edited pick and new Data Feed prices make a new plan at once too.", as the deep scan
+    now plans with it unchecked as well). From 1.20.3
     to 1.124 a checked Auto-refresh planned again after every one of them too. An amount you set makes the
     plan again with it checked and its own row again with it unchecked, and "Keep edits" right of it (1.57, FRV-188)
     decides whether a new plan keeps your amounts (see Amount). A plan made again that dropped picks of the plan
@@ -2711,7 +2713,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       a frozen one from out of scope joins at the plan's end and nobody leaves for it, "Add item to Picks..." puts its
       row first. A flip an AH search shows gone leaves or shrinks alone (below). What you did while a pass ran is done at
       its end
-    * A hidden pick that is back needs Refresh, except one that is frozen, accepted or has your number: it has its own
+    * A finished deep scan makes the new plan, with what waited (`FM.OnDeepScanSaved`), keeping what you crafted of its
+      picks as an automatic plan does. A feed import, a normal AH search and an Undercut scan do not; nor does, at the
+      next login, a scan another character made meanwhile (Refresh's tooltip names the newer snapshot)
+    * A hidden pick that is back needs a new plan, except one that is frozen, accepted or has your number: it has its own
       plan and returns by itself
     * Exceptions: no plan yet, or a plan without any pick and newer data (above)
   * What you crafted counts toward a pick (1.45, FRV-104; `FM.PickProgress`, `FM.CraftedSince` in trade/Crafts.lua):

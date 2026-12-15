@@ -129,7 +129,7 @@ GUIDE.clicks = {
     { id = "hidden.show", section = "market", where = "\"N hidden\" in Picks' footer", keys = "Click",
         hint = "show them all again", text = "Shows the picks you hid again." },
     { id = "pick.amount", section = "market", where = "A pick's Amount on Picks", keys = "Click, type, Enter",
-        text = "Your own amount for the pick; with Auto-refresh on the plan is made again around it, else the other picks stay until Refresh. On an accepted pick (\"3/10\") it is the new target, the progress stays. A Cooking recipe with Master Chef: what its crafts make for sure, the extra on top. Empty and Enter: the plan's number; Esc or a click elsewhere: the old one." },
+        text = "Your own amount for the pick; with Auto-refresh on the plan is made again around it, else the other picks stay until Refresh or a deep scan. On an accepted pick (\"3/10\") it is the new target, the progress stays. A Cooking recipe with Master Chef: what its crafts make for sure, the extra on top. Empty and Enter: the plan's number; Esc or a click elsewhere: the old one." },
     { id = "chart.dot", section = "market", where = "Profit and the price history", keys = "Hover a dot",
         text = "Shows the period's numbers; on Profit, Shift held lists every entry." },
     { id = "buy.search", section = "market", where = "The search box on Buy", keys = "Enter",

@@ -513,7 +513,7 @@ local function CreateTable()
         GameTooltip:AddLine("Refresh")
         GameTooltip:AddLine("Reads your recipes and vendors again (after learning a recipe) and plans Picks again from the data now.", 1, 1, 1, true)
         if FM.PicksLocked() then
-            GameTooltip:AddLine("The other tabs refresh by themselves after every deep scan; Picks keeps its plan until you press this (Auto-refresh is off).", 1, 1, 1, true)
+            GameTooltip:AddLine("The numbers refresh by themselves after every deep scan. Between the scans Picks keeps its plan until you press this (Auto-refresh is off).", 1, 1, 1, true)
             local waits = FM.PlanWaits()
             if waits then
                 GameTooltip:AddLine("Waiting: " .. waits .. " since the plan. Refresh plans with it.", 1, 0.82, 0, true)
@@ -639,10 +639,7 @@ local function CreateTable()
             end
         end
         if FM.trade.pickAt then
-            -- FRV-455: with Auto-refresh on only new AH data makes a new plan
-            GameTooltip:AddLine(string_format(FM.PicksLocked()
-                and "Planned at %s: with Auto-refresh off the plan keeps this gold and budget until you refresh it."
-                or "Planned at %s: the plan keeps this gold and budget until the next deep scan or until you refresh it.",
+            GameTooltip:AddLine(string_format("Planned at %s: the plan keeps this gold and budget until the next deep scan or until you refresh it.",
                 date("%H:%M", FM.trade.pickAt)), 0.6, 0.6, 0.6, true)
         end
         GameTooltip:Show()
@@ -684,8 +681,8 @@ local function CreateTable()
     FM.TableTip(f.autoRefresh, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Auto-refresh")
-        GameTooltip:AddLine("Unchecked (default): only Refresh makes a new plan. A changed setting is saved and waits (Refresh glows), and what you do to one pick changes only its row. Refresh's tooltip says what came since the plan. The other tabs keep refreshing.", 1, 1, 1, true)
-        GameTooltip:AddLine("Checked: Picks makes a new plan by itself after every deep scan (new AH data). Your posts, auctions, bags, bank and mail wait for Refresh.", 1, 1, 1, true)
+        GameTooltip:AddLine("Unchecked (default): only Refresh and a finished deep scan make a new plan. A changed setting is saved and waits (Refresh glows), and what you do to one pick changes only its row. Refresh's tooltip says what came since the plan. The other tabs keep refreshing.", 1, 1, 1, true)
+        GameTooltip:AddLine("Checked: a changed setting, an edited pick and new Data Feed prices make a new plan at once too. Your posts, auctions, bags, bank and mail wait for Refresh.", 1, 1, 1, true)
         GameTooltip:Show()
     end, "shift") -- a checkbox
     f.autoRefresh:Hide()

@@ -111,7 +111,7 @@ FM.DEFAULTS = {
     tableTimePct = 2, -- craft materials: buying one you can craft may cost this many % more per second of crafting it saves (FRV-69)
     tableMatRefHours = 8, -- craft materials: one bought on the AH costs at least the average cheapest price of others of
                           -- the last 8 hours (FRV-196, FM.MaterialRef; 0 = the latest scan alone)
-    tablePicksLock = true, -- picks: the plan is held: only Refresh or a Picks input makes a new one. The tab shows it
+    tablePicksLock = true, -- picks: the plan is held: only Refresh or a deep scan makes a new one. The tab shows it
     -- as "Auto-refresh" unchecked (FRV-221; "Lock plan after refresh" checked until 1.58): the key and its values stay,
     -- so a saved choice keeps its behaviour
     tablePicksLockManual = true, -- picks: "Keep edits" ("Lock manual plan changes" until 1.58): a new plan keeps the

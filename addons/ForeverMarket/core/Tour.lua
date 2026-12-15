@@ -139,7 +139,7 @@ FM.TOUR_STEPS = {
     { id = "picks-refresh", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
         anchor = "table.refresh", sides = { "bottom", "left" }, align = "end",
         title = "The plan waits for you",
-        text = "A plan stays as it is while you buy, craft and post it, even when new scans come in. Click Refresh for a new one from the prices now; Auto-refresh, in the budget row, makes Picks do that by itself." },
+        text = "A plan stays as it is while you buy, craft and post it. A deep scan makes a new one from its prices, and so does Refresh at any time. With Auto-refresh, in the budget row, a changed setting does it by itself too." },
 
     -- Buy (FRV-495): the strip shows the tab only at the Auction House, so away from it the first step waits there with a
     -- Skip, which passes the chapter (at the Auction House that step is passed unseen); its need of the marketplace makes

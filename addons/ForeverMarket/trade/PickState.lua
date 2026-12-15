@@ -251,7 +251,7 @@ local function ReplanNow(slots)
 end
 
 ---------------------------------------------------------------- a change that waits for Refresh (FRV-646)
--- With Auto-refresh off a changed input of the plan is saved and changes no row: Refresh makes the new plan. What waits
+-- With Auto-refresh off a changed input of the plan is saved and changes no row: Refresh or a deep scan makes the new plan. What waits
 -- is read, not counted: the settings a plan made now would read (FM.PlanSettings) are others than those the plan shown
 -- was made with (trade.pickSettings), so a setting put back waits for nothing. What no setting tells (a hidden pick that
 -- is back, your specialization, a character you forgot) is noted in trade.pickWait. Both are saved with the plan
@@ -285,7 +285,7 @@ end
 -- What a pick of yours does to the rest of the plan, for tooltips and chat: away ("goes"): the gold of one that leaves
 function FM.PickEditText(away)
     if FM.PicksLocked() then
-        return away and "its gold waits for the next plan (Refresh)" or "the other picks stay as planned until you refresh"
+        return away and "its gold waits for the next plan (Refresh, a deep scan)" or "the other picks stay as planned until Refresh or a deep scan"
     end
     return away and "its gold goes to the next pick" or "the plan is made again around it"
 end
@@ -847,7 +847,7 @@ end
 --     this session changes any of it)
 --   * newer AH data, another choice of the settings it reads, another AddOn version (compared by the first pass)
 -- What you do yourself changes no plan before you refresh, in the session it was made in or in the next one.
--- With Auto-refresh off it stands whatever changed (FRV-646: only Refresh makes a new one): another character's doings
+-- With Auto-refresh off it stands whatever changed (FRV-646: only Refresh or the session's own deep scan makes a new one): another character's doings
 -- and newer AH data are named in Refresh's tooltip, a changed setting waits (FM.PlanWaits). Only another AddOn version,
 -- whose picks may have other fields, makes a new one
 

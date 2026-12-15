@@ -2467,11 +2467,12 @@ local function ListedMaterials(sources, view)
     return keys
 end
 
--- The plan is held (Picks tab, the default; FRV-63): only you make a new plan. The tab's checkbox is "Auto-refresh"
+-- The plan is held (Picks tab, the default; FRV-63). The tab's checkbox is "Auto-refresh"
 -- since 1.59 (FRV-221), checked while this is false; "Lock plan after refresh" until then. Auto-refresh plans again by
 -- itself only after new AH data (FRV-455: a deep scan or a newer feed snapshot, FM.ComputeTrade); your posts, auctions,
 -- bags, bank, mail, recipes and moves wait for Refresh, as with the plan held
--- Held means held (FRV-646): once there is a plan, only Refresh makes a new one (FM.PlanPicks). A changed input is saved
+-- Held means held (FRV-646): once there is a plan, only Refresh (FM.PlanPicks) and a deep scan of yours that finished
+-- (FM.OnDeepScanSaved) make a new one. A changed input is saved
 -- and waits (FM.PlanWaits: Refresh glows, the summary says so), and an action on one pick changes its row alone
 -- (FM.ReplanPicks)
 function FM.PicksLocked()
@@ -2692,7 +2693,7 @@ local PLAN_WAIT = { spec = "your specialization changed", forget = "a character 
 -- are computed again in the same pass whatever changed (Refresh), else only when their rows are not what they would be
 -- now (FM.RowsStand, FRV-565). The first view of a session (why "first") shows the plan saved at logout while it still
 -- stands (FM.RestorePlan, FRV-633); anything else asks for a new one
--- With Auto-refresh off (FRV-646) only Refresh replaces a plan, the one shown or the one saved at logout (why "refresh",
+-- With Auto-refresh off (FRV-646) only Refresh (and a deep scan, FM.OnDeepScanSaved) replaces a plan, the one shown or the one saved at logout (why "refresh",
 -- or "first": there is none to show). Anything else leaves it as it is and waits for Refresh: no pass runs, unless the
 -- other tabs need one (everything, or a setting their rows are made with); that one keeps the plan. Without a plan one is
 -- made once Picks shows. Returns whether a plan was asked for
@@ -3226,6 +3227,11 @@ function FM.OnDeepScanSaved(why)
     if FM.WatchCheckSnapshot then
         local ok, err = pcall(FM.WatchCheckSnapshot)
         if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
+    -- your own deep scan makes a new Picks plan with Auto-refresh off too (FRV-646), keeping what you crafted of its picks
+    -- as an automatic one does; a feed import leaves the held plan
+    if why ~= "feed" and FM.PicksLocked() and not (FM.MarketEnabled and not FM.MarketEnabled()) then
+        planRequested, planNew, planKeep = true, true, true
     end
     FM.ComputeTrade(true, nil, why or "scan")
     if FM.DatabaseStartPass then

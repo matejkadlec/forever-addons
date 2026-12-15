@@ -1,14 +1,14 @@
 -- ForeverMarket trade/Calc.lua (FM.PlanPicks, FM.ReplanPicks), trade/PickState.lua, ui/table/*.lua: Auto-refresh off
--- means the Picks plan is made again only by Refresh (FRV-646).
+-- means the Picks plan is made again only by Refresh and a deep scan (FRV-646).
 -- Rules:
 --   * a changed input of the plan (the Picks row, its checkboxes, the count, the formula, the dropdowns, Rarities, the
 --     filters, a setting, an ignored item) is saved and plans nothing: no pass runs and the rows stay. A setting the other
 --     tabs' rows are made with computes those, the plan stays
 --   * while a change waits Refresh glows and the summary starts with "settings changed: Refresh to plan again"; a
 --     setting put back waits for nothing
---   * new data, bags, mail, auctions, recipes, skills, purchases and the other tabs never make a plan; the loader does
+--   * a feed import, bags, mail, auctions, recipes, skills, purchases and the other tabs never make a plan; the loader does
 --     not cover Picks while they compute
---   * Refresh makes exactly one new plan, with what waited
+--   * Refresh makes exactly one new plan, with what waited; so does a finished deep scan, also one that ends while a pass runs
 --   * an action on one pick changes its row alone: its amount, freeze, hide, Mark as completed, Add item to Picks...,
 --     Ignore; also what came while a pass ran
 --   * a /reload shows the plan again whatever changed meanwhile; only another AddOn version makes a new one
@@ -149,11 +149,6 @@ end)
 
 H.test("held plan: what happens in the game plans nothing", function()
     local EVENTS = {
-        { "a deep scan", function(FM, env)
-            env.clock = env.clock + 600
-            FM.R().last = { t = env.clock, fp = FM.R().last.fp }
-            FM.OnDeepScanSaved()
-        end, 1 },
         { "a feed import", function(FM, env)
             env.clock = env.clock + 600
             FM.R().last = { t = env.clock, fp = FM.R().last.fp }
@@ -186,6 +181,42 @@ H.test("held plan: what happens in the game plans nothing", function()
         H.same(Rows(FM), rows, event[1] .. ": its rows")
         H.eq(FM.PlanWaits(), event[4], event[1] .. ": what waits")
     end
+end)
+
+H.test("held plan: a finished deep scan makes exactly one new plan, with what waited", function()
+    local function Scan(FM, env)
+        env.clock = env.clock + 600
+        FM.R().last = { t = env.clock, fp = FM.R().last.fp }
+        FM.OnDeepScanSaved("scan")
+    end
+    local FM, env, w = Load()
+    local picks = FM.trade.picks
+    FM.GetSettings().tableProfitPct = 12
+    FM.PlanPicks()
+    H.eq(FM.PlanWaits(), "settings changed", "a change waits")
+    Scan(FM, env)
+    H.eq(FM.TableBusyOf("picks") ~= nil, true, "the loader covers Picks")
+    M.Settle(FM, env)
+    H.same({ w.passes, w.plans, FM.trade.picks == picks, FM.trade.pickT }, { 1, 1, false, env.clock > 0 and FM.R().last.t }, "one plan of the scan")
+    H.eq(FM.PlanWaits(), nil, "nothing waits")
+    -- a feed import running when it ends, then nothing more
+    env.clock = env.clock + 600
+    FM.R().last = { t = env.clock, fp = FM.R().last.fp }
+    FM.OnDeepScanSaved("feed")
+    Scan(FM, env)
+    w.plans = 0
+    M.Settle(FM, env)
+    H.eq(w.plans, 1, "one plan for both")
+    FM.ComputeTrade(false, nil, "recipes")
+    M.Settle(FM, env)
+    H.eq(w.plans, 1, "the next pass keeps it")
+    -- the marketplace off: nothing is asked for, the plan is not made behind your back later
+    FM.MarketEnabled = function() return false end
+    Scan(FM, env)
+    FM.MarketEnabled = function() return true end
+    FM.ComputeTrade(false, nil, "recipes")
+    M.Settle(FM, env)
+    H.eq(w.plans, 1, "a scan with the marketplace off plans nothing")
 end)
 
 H.test("held plan: Change amount changes its row alone, more units cost what the others leave", function()
