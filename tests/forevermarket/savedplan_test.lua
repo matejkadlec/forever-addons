@@ -259,6 +259,29 @@ H.test("saved plan: a pick hidden for a time comes back once the time is over", 
     H.eq(FM.trade.pickRank[key] ~= nil, true, "with its item")
 end)
 
+H.test("saved plan: a pick still hidden at the /reload comes back when its time ends in the session", function()
+    local FM, env = First()
+    local key = FM.trade.picks[1].key
+    H.eq(FM.HidePick(key), true, "hidden")
+    M.Settle(FM, env)
+    local at, edits, timers = FM.trade.pickAt, 0, {}
+    FM, env = Again(FM, env, function(FM2, env2)
+        env2.clock = env2.clock + 600
+        local after = env2.C_Timer.After
+        env2.C_Timer.After = function(wait, fn)
+            if wait > 3600 then timers[#timers + 1] = { wait, fn } else after(wait, fn) end
+        end
+    end)
+    H.same({ FM.trade.pickAt, #timers }, { at, 1 }, "the plan of before, its end waited for")
+    local replan = FM.ReplanPicks
+    FM.ReplanPicks = function(...) edits = edits + 1 return replan(...) end
+    env.clock = env.clock + timers[1][1]
+    timers[1][2]()
+    M.Settle(FM, env)
+    H.eq(edits, 1, "the plan made again in place")
+    H.eq(FM.trade.pickRank[key] ~= nil, true, "with its item")
+end)
+
 H.test("saved plan: a character's plan is its own, forgotten with it", function()
     local FM, env = First()
     env.FireEvent("PLAYER_LOGOUT")

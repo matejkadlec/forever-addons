@@ -15,7 +15,7 @@
 --   * an item sold per auction (AUCTION, only flips buy it) is in no purchase log: a buyout is the flip's that is shown and
 --     not done yet, else free
 --   * in every second run one material is sold by a vendor (FRV-634): its purchases are shared by the same rules, only
---     they accept no pick
+--     they accept no pick but the vendor flip of the item, which has them before the plan's crafts
 --   * as of the plan's own moment an accepted pick has what it had then (a plan made again in place)
 -- After every step FM.PickBuysLeft of each pick shown (at a vendor: FM.UnitsBought, as its buy step counts) must say what the ledger says. SHARES_RUNS=6000 runs more of them
 -- (after a change of FM.FrozenBoughtFor, FM.FlipBoughtFor, FM.KeepShares, FM.SpendShare, FM.SyncPauses), SHARES_ONE=<seed>
@@ -62,12 +62,14 @@ local function Run(seed, trace)
         return buys, purchases
     end
     local function All(p)
+        if p.kind == "vendor" then return { { key = p.key, ah = p.listUnits } } end -- a vendor flip (FRV-634)
         local all = {}
         for _, b in ipairs(p.buys) do all[#all + 1] = b end
         for _, e in ipairs(p.purchases or {}) do if e.vendor then all[#all + 1] = { key = e.key, ah = e.vendor } end end
         return all
     end
     local function Left(p, logged, upTo)
+        if p.kind == "vendor" then return { { key = p.key, ah = math.max(0, p.listUnits - FM.VendorFlipBought(p, upTo)) } } end
         local left = FM.PickBuysLeft(p, logged, upTo)
         for _, e in ipairs(p.purchases or {}) do
             if e.vendor then
@@ -125,6 +127,11 @@ local function Run(seed, trace)
             buysAt = at, seenAt = at, steps = { "buy " .. n }, reasons = {}, invest = 0 }
         return p -- (the ledger has it once its plan is shown: the plan before can have a flip of the item)
     end
+    local function NewVendorFlip(at)
+        local n = R(1, 9)
+        return { key = VENDOR, kind = "vendor", from = "vendor", amountEdit = true, amount = n, listUnits = n, held = 0, goalFrom = at,
+            steps = { "buy " .. n }, reasons = {}, invest = 0 }
+    end
     local function Rank(list)
         for i, p in ipairs(list) do p.rank = i end
         return list
@@ -159,6 +166,9 @@ local function Run(seed, trace)
             local key = ITEMS[R(3)]
             if key ~= VENDOR and not FM.FrozenPickEntry(key) and not FM.HiddenPicks()[key] then table.insert(picks, R(#picks + 1), NewFlip(key, start)) end
         end
+        if VENDOR and R(2) == 1 and not FM.FrozenPickEntry(VENDOR) and not FM.HiddenPicks()[VENDOR] then
+            table.insert(picks, R(#picks + 1), NewVendorFlip(start))
+        end
         if R(2) == 1 and not FM.FrozenPickEntry(AUCTION) and not FM.HiddenPicks()[AUCTION] then
             picks[#picks + 1] = NewFlip(AUCTION, start)
         end
@@ -183,7 +193,7 @@ local function Run(seed, trace)
         loose = {}
         FM.trade = { picks = Rank(picks), pickAt = env.clock, pickNow = start, t = env.clock, pickSpent = spent }
         for _, p in ipairs(picks) do
-            if p.kind == "flip" and not p.frozen and not FM.FrozenPickEntry(p.key) then Set(p) end
+            if (p.kind == "flip" or p.kind == "vendor") and not p.frozen and not FM.FrozenPickEntry(p.key) then Set(p) end
             if not p.frozen and not FM.FrozenPickEntry(p.key) then snap[p.key] = {} end
         end
         asOf = snap
@@ -203,6 +213,11 @@ local function Run(seed, trace)
     end
     FM.PicksNow = function() return {} end
     FM.RemakeFrozen = function(_, _, old, done, n)
+        if old.kind == "vendor" then
+            local p = NewVendorFlip(env.clock)
+            p.amount = done + p.listUnits
+            return p, n
+        end
         if old.kind == "flip" then
             local more = R(1, 9)
             return { key = old.key, kind = "flip", from = "flip", amountEdit = true, amount = done + more, steps = { "buy " .. more },
@@ -229,7 +244,7 @@ local function Run(seed, trace)
         local plain = {}
         for i, p in ipairs(FM.trade.picks) do
             if not p.frozen then
-                plain[#plain + 1] = { key = p.key, p = p, at = p.planAt or 0, i = i, flip = p.kind == "flip" and 1 or 0, extra = p.extra and 1 or 0 }
+                plain[#plain + 1] = { key = p.key, p = p, at = p.planAt or 0, i = i, flip = p.kind == "flip" and 1 or p.kind == "vendor" and -1 or 0, extra = p.extra and 1 or 0 }
             end
         end
         table.sort(plain, function(a, b)
@@ -292,12 +307,16 @@ local function Run(seed, trace)
         local got, left = Share(k, n)
         if k == VENDOR then
             -- it accepts no pick: what is for one not accepted stays free, the plan's own picks have it for now
+            -- (but the vendor flip of the item: any purchase of it does, the one that went to another pick too)
             for _, p in ipairs(FM.trade.picks) do
-                if not (p.frozen or p.boughtAt) and got[p.key] then got[p.key], left = nil, left + got[p.key] end
+                if p.kind == "vendor" and not p.frozen and not p.hiddenNow then
+                    Keep({ p })
+                    Accepted(p.key)
+                elseif not (p.frozen or p.boughtAt) and got[p.key] then got[p.key], left = nil, left + got[p.key] end
             end
             for key, take in pairs(got) do
                 has[key][k] = has[key][k] + take
-                loose[#loose + 1] = { key, env.clock, take }
+                if key ~= VENDOR then loose[#loose + 1] = { key, env.clock, take } end -- (the flip is accepted by it)
             end
             if left > 0 then free[k][#free[k] + 1] = { env.clock, left } end
             FM.PicksBeforeVendor()

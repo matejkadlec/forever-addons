@@ -93,15 +93,7 @@ function FM.PickGoal(pick)
     local since = tonumber(pick.goalFrom) or tonumber(pick.frozenAt)
     if not since then return 0, target end
     if pick.kind == "vendor" then
-        -- (a number you set counts what you bought before this plan too: more than its buy now)
-        local base = tonumber(pick.goalBase) or math_max(0, target - ((tonumber(pick.listUnits) or 0) - (tonumber(pick.held) or 0)))
-        local bought = FM.VendorBoughtSince and FM.VendorBoughtSince(pick.key, since) or 0
-        -- a frozen one shares them with the crafts that buy the item there (FRV-634)
-        if pick.frozen and bought > 0 then
-            local picks = type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or { pick }
-            bought = FM.FrozenBoughtFor(pick, FM.VendorKey(pick.key), since, bought, picks)
-        end
-        return base + bought, target
+        return FM.VendorFlipBase(pick) + FM.VendorFlipBought(pick), target
     end
     return FM.PostedSince and FM.PostedSince(pick.key, since, pick.char) or 0, target
 end
@@ -317,7 +309,7 @@ local function FrozenOf(trade, pick, now, accept)
             copy.boughtOut = list[1] and list or nil
         end
     elseif pick.kind == "vendor" then
-        copy.goalBase = math_max(0, (tonumber(pick.amount) or 0) - ((tonumber(pick.listUnits) or 0) - (tonumber(pick.held) or 0)))
+        copy.goalBase = FM.VendorFlipBase(pick)
     end
     -- out of scope: why it was not in the plan is over
     if pick.extra then
@@ -578,11 +570,8 @@ function FM.SetFrozenAmount(key, amount)
         copy, again = FM.FrozenCopy(made), true
         -- its purchases count from now
         copy.frozen, copy.frozenAt, copy.frozenT, copy.frozenBought = true, now, trade.t or trade.pickT, {}
-        if copy.kind == "flip" then
-            copy.goalBase = done
-        elseif copy.kind == "vendor" then
-            copy.goalBase = done - (FM.VendorBoughtSince and FM.VendorBoughtSince(key, now) or 0)
-        end
+        if copy.kind == "flip" or copy.kind == "vendor" then copy.goalBase = done end
+        if copy.kind == "vendor" then copy.frozenBought[FM.VendorKey(key)] = 0 end
         -- (one of this very second is in `done` already, or in what it had)
         copy.boughtAt, copy.boughtIn, copy.frozenNo = now, { skip = FM.ShareSkip(copy, now) }, FM.NextFrozenNo()
         copy.accepted, copy.goalStart = entry.pick.accepted, entry.pick.goalStart
@@ -593,7 +582,7 @@ function FM.SetFrozenAmount(key, amount)
     if again then
         -- what was bought for it until now is in its new plan's materials (or done): no other pick's
         local moved = {}
-        if copy.kind ~= "flip" then
+        if copy.kind ~= "flip" and copy.kind ~= "vendor" then
             -- a craft's of this very second are not (its stock is as of now): they count for its new target
             local before = FM.PickBuysLeft(pick, true, now)
             for i, b in ipairs(FM.PickBuysLeft(pick, true)) do
@@ -932,5 +921,6 @@ function FM.RestorePlan(out)
     for key in pairs(saved.hidden) do
         if not hidden[key] then todo.plan = true end
     end
+    FM.HideTimer() -- and of one still hidden when it ends, as after a new plan (FM.ComputePicks)
     return true
 end

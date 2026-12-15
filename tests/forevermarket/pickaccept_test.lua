@@ -920,3 +920,46 @@ H.test("shared material: the pick accepted first goes first, also within one sec
     w.Buy(MAT, first)
     H.same({ w.Left("202"), w.Left("205") }, { 0, second - 1 }, "then 205, all in one second")
 end)
+
+H.test("accept: a vendor flip keeps its units when another pick is accepted, hidden or unfrozen later (FRV-634)", function()
+    local w = World()
+    w.Plan()
+    local FM, env = w.FM, w.env
+    local n = w.Pick("301").amount
+    env.clock = env.clock + 60
+    w.Vendor("301", 2)
+    H.eq(w.Cell("301"), "2/" .. n, "2 bought")
+    for _, step in ipairs({ { "another pick accepted", FM.AcceptPick, "105" }, { "a pick frozen", FM.FreezePick, "201" },
+        { "unfrozen", FM.UnfreezePick, "201" }, { "marked as completed", FM.CompletePick, "105" } }) do
+        env.clock = env.clock + 60
+        step[2](step[3])
+        env.FlushTimers()
+        H.eq(w.Cell("301"), "2/" .. n, step[1])
+    end
+    w.Vendor("301", n - 2)
+    H.eq(FM.PickDone(w.Pick("301")), true, "all bought")
+    env.clock = env.clock + 60
+    FM.FreezePick("201")
+    env.FlushTimers()
+    H.eq(FM.PickDone(w.Pick("301")), true, "still completed")
+    env.clock = env.clock + 60
+    w.Plan()
+    H.eq(FM.FrozenPickEntry("301"), nil, "it leaves at the next new plan")
+end)
+
+H.test("accept: a vendor flip of 1.170, its boughtAt moved without its units, counts from its plan (FRV-634)", function()
+    local w = World()
+    w.Plan()
+    local FM, env = w.FM, w.env
+    env.clock = env.clock + 60
+    w.Vendor("301", 2)
+    local n = w.Pick("301").amount
+    env.clock = env.clock + 60
+    for _, p in ipairs({ w.Pick("301"), FM.FrozenPickEntry("301").pick }) do
+        p.frozenBought, p.boughtAt, p.boughtIn = {}, env.clock, { { at = env.clock - 60, to = env.clock, n = {}, skip = {} } }
+    end
+    H.eq(w.Cell("301"), "2/" .. n, "as it was")
+    env.clock = env.clock + 60
+    FM.FreezePick("201")
+    H.eq(w.Cell("301"), "2/" .. n, "and after another pick is frozen")
+end)
