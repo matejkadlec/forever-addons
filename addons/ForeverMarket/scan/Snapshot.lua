@@ -482,11 +482,15 @@ function FM.FinalizeSnapshot(snap, onDone)
         -- gear: only a scan that read gear variants has it (a feed import brings the feed's own, FRV-201)
         r.last = { t = now, fp = newFp, source = snap.source, gear = snap.gear and newGear or nil }
         local ms = debugprofilestop and (debugprofilestop() - started) or 0
+        local gold = GetMoney and GetMoney() or 0
+        -- at logout GetMoney() answers 0 (FRV-106): the gold last recorded then
+        local known = leaving and gold == 0 and type(r.goldLast) == "table" and r.goldLast[FM.PlayerName()]
+        if type(known) == "table" then gold = tonumber(known.copper) or 0 end
         FM.Log("scans", table_concat({ stamp, snap.source or "?", Enc(snap.nAuctions), Enc(#snap.order),
-            Enc(ms), Enc(totals.own), Enc(GetMoney and GetMoney() or 0), FM.PlayerName(),
+            Enc(ms), Enc(totals.own), Enc(gold), FM.PlayerName(),
             Enc(totals.sold), gapMinutes and Enc(gapMinutes) or "" }, ","), FM.LIMITS.scansMax)
         FM.dataVersion = FM.dataVersion + 1
-        if FM.RecordGold then FM.RecordGold(true) end
+        if FM.RecordGold then FM.RecordGold(true, leaving) end
 
         if FM.GetSettings().chatSummary then
             local sinceText = useDiff

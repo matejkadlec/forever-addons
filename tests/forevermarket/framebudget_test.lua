@@ -262,9 +262,14 @@ H.test("frame budget: a logout in the middle of a save finishes it, and starts n
     env.Frame()
     H.eq(Done(), 0, "(half saved)")
     H.eq(FM.R().last.t < env.clock, true, "(the newest snapshot is still the one before)")
+    FM.RecordGold(true)
+    local gold = FM.R().goldLast.Tester.copper
+    env.GetMoney = function() return 0 end -- what the client says at a logout (FRV-106)
     env.FireEvent("PLAYER_LOGOUT")
     H.same(written, want, "every record")
     H.same({ Done(), FM.R().last.t, FM.followed }, { 1, env.clock, nil }, "the snapshot is the newest, no pass at a logout")
+    H.same({ gold, FM.R().goldLast.Tester.copper }, { 5000000, 5000000 }, "the gold recorded before stays")
+    H.eq(FM.Split(FM.R().scans[#FM.R().scans], ",")[7], F.Base36(5000000), "in the scan's line too")
 end)
 
 ---------------------------------------------------------------- the feed's import
