@@ -504,6 +504,57 @@ H.test("window crafts: a known recipe in no list and no client table is a learne
     table.remove(FILES)
 end)
 
+H.test("window crafts: they leave with the profession you unlearn, never while the client does not say (FRV-638)", function()
+    table.insert(FILES, "trade/Crafts.lua")
+    local opts = {}
+    local FM, env, _, passes = LoadCounting(opts)
+    local lines, broken = {}, false
+    local function Client(to)
+        to.GetProfessions = function()
+            if broken then error("not now") end
+            return unpack(lines, 1, 7)
+        end
+        to.GetProfessionInfo = function(index) return "name", 1, 75, 75, 1, 0, index end -- (the line as its index)
+    end
+    Client(env)
+    ProfWindow(env, 393, "Skinning", { [1229517] = { "Camp Chair", true } }, { [1229517] = { 279979, { 2318, 3 } } })
+    Open(env)
+    local function Known() return Craft(FM.BuildSources(), "279979") ~= nil end
+    -- a login still loading, an error, a line that cannot be read: it stays
+    H.eq(Known(), true, "no profession in the list yet")
+    lines = { 165 }
+    H.eq(Known(), true, "a list that never named Skinning")
+    lines = { nil, 393, nil, nil, 356 }
+    H.eq(Known(), true, "Skinning in the list")
+    broken = true
+    H.eq(Known(), true, "the list cannot be read")
+    broken = false
+    -- unlearned: the skill's event computes again, the craft is gone for every character
+    FM.sources = FM.BuildSources()
+    FM.trade = { crafts = {} }
+    local before = passes.n
+    lines = { nil, nil, nil, nil, 356 }
+    env.FireEvent("SKILL_LINES_CHANGED")
+    env.clock = env.clock + 20
+    env.Run()
+    H.eq(passes.n, before + 1, "a pass for it")
+    H.same({ Known(), next(FM.R().windowCrafts.Tester) }, { false }, "unlearned: no craft of it, nothing saved")
+    -- the next session: the saved craft stays while the list is still empty; its only profession unlearned: gone
+    lines = { 393 }
+    Open(env)
+    H.eq(Known(), true, "learned again")
+    opts.db = env.ForeverMarketDB
+    FM, env = LoadCounting(opts)
+    Client(env)
+    lines = {}
+    H.eq(Known(), true, "a login before the list is there")
+    lines = { 393 }
+    H.eq(Known(), true, "the list is there")
+    lines = {}
+    H.eq(Known(), false, "empty after it named one")
+    table.remove(FILES)
+end)
+
 H.test("window crafts: a recipe ForeverArtisan lists as not learned is learned once your window or the client's event says so (FRV-638)", function()
     local FM, env = LoadCounting({})
     local recipes = env.ForeverArtisanLeatherworkingDB.chars["Tester-TestRealm-1"].recipes

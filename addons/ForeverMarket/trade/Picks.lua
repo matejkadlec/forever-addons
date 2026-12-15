@@ -455,7 +455,7 @@ local function ListingNote(key, listed)
         local bits = {}
         if e.list > 0 then bits[#bits + 1] = string_format("%s in your auction lists", Count(e.list)) end
         if e.posts > 0 then bits[#bits + 1] = string_format("%s posted since", Count(e.posts)) end
-        return string_format("Your listings: %s; last seen %s ago, what sold since still counts.", table_concat(bits, ", "),
+        return string_format("Your listings: %s; last seen %s ago, what sold since counts until the AH says so.", table_concat(bits, ", "),
             FM.FormatAge(P.now - e.t)), GREY
     end
     if info.lists == 0 then

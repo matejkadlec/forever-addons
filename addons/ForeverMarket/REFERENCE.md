@@ -780,8 +780,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 
 * Rows come from the ForeverArtisan AddOns of the logged in character: every recipe of its professions that
   ForeverMarket reads, Alchemy, Blacksmithing, Cooking, Engineering, First Aid, Leatherworking, Mining (its smelts,
-  from the client's own data since 1.150: below) and Tailoring (`PROFESSIONS` in trade/Sources.lua; Enchanting and
-  the other gathering professions have no crafts here),
+  from the client's own data since 1.150: below) and Tailoring (`PROFESSIONS` in trade/Sources.lua; Enchanting
+  makes no items here, and Herbalism, Skinning and Fishing only what their own windows list: `windowCrafts`),
   learned, plus recipes it can learn now from a trainer, a vendor pattern or a pattern on the AH up to the skill cap,
   and every vendor offer in Trade Contacts. A trainer's and a vendor's recipes and prices are known only after the
   trainer or vendor was opened once (Trade Contacts, `R.vendorSeen`): Learn's empty text, Learn's and Craft's tab
@@ -1210,8 +1210,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   ForeverArtisan's profession modules is loaded. Install or enable the ForeverArtisan_<Profession> AddOn of each
   profession you have ..."; until 1.116 it said ForeverArtisan itself had no data, though it is a required
   dependency), "none" while ForeverArtisan's entries of this character and its account record name no skill in any of
-  the eight ("this character has none of the professions Forever Marketplace reads (...). Its other professions have
-  no crafts here."; a miner always has recipes, 1.150), "window" while a profession of the eight has a skill and no recipe read (ForeverArtisan makes the
+  the eight ("this character has none of the professions Forever Marketplace reads (...). Open the window of each
+  other profession it has once: what it can craft there counts too."; a miner always has recipes, 1.150; neither this nor
+  "window" once such a window gave crafts, `windowCrafts`, FRV-638), "window" while a profession of the eight has a skill and no recipe read (ForeverArtisan makes the
   entry at login with an empty recipe list: until 1.116 that case said "Nothing here right now.") or no entry of this
   character exists yet ("No recipes known on this character yet. Forever Marketplace reads Alchemy, Blacksmithing,
   Cooking, Engineering, First Aid, Leatherworking, Mining and Tailoring: open the window of each one you have once,
@@ -1456,7 +1457,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     * Since 1.170 (FRV-638) the window's word also counts for a recipe ForeverArtisan lists as not learned yet, and a
       learned recipe in no list at all (Skinning's Camp Chair, Fishing's Fish Bowl, Herbalism's Incense Candle, a
       recipe newer than the lists) is a craft made from what the window says of it (`windowCrafts`, below): open the
-      profession's window once. It has no skill-up colors, and Learn never had it
+      profession's window once. It has no skill-up colors, and Learn never had it. Unlearn the profession and its crafts
+      leave at the next pass
     * the live tooltip of one of its pattern items says "Already known". A pattern item whose data the game has not
       loaded yet tells neither (until 1.55 that read as "not known"): it is asked for, and the marketplace computes
       again when it arrives
@@ -3652,12 +3654,15 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   * Something they are made of changed (a recipe learned, a new snapshot, Questie's data, ...): the pass is given up and
     starts again at step 1 in the next frame, its loader from 0 ("Computing again... 0%"); the rows shown stay until it is
     done. A newer snapshot that comes in steps 1 to 3 waits for the line those steps store of the one before, so every
-    scan keeps its line in the history; a line the pass had stored itself is written again, never twice. The plan asked
-    for is kept, and the picks that left the list for the plan given up are still told to the sniper.
+    scan keeps its line in the history; a line the pass had stored itself is written again, never twice, and a scan's
+    own line never as an estimate. The plan asked for is kept, and the picks that left the list for the plan given up
+    are still told to the sniper.
   * At most 3 such starts in a row (`RESTARTS`), then the pass runs to its end and one whole pass follows: a stream of
     events never keeps the marketplace from getting its numbers. Several requests are always one; every `onDone` runs
     once, when the pass that serves it has ended.
   * `items` alone does not count while a pass runs: the pass itself asks the client for that data.
+  * The data deleted meanwhile (`/fm wipe confirm`): a pass that would start its work ends without numbers instead, and
+    the next scan's computes again.
   * A plan made again after an edit (`FM.ReplanPicks`) is no pass: what is asked for while it runs waits for its end.
 * **The session's first pass waits for Questie's data** (1.170, FRV-568): its first step reads QuestieDB's patterns and
   vendors, which are read once per session in the background (`trade/QuestieVendors.lua`). Until 1.169 the pass ran
@@ -3679,7 +3684,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
     Learn and vendor slices (up to 0.09 s) and the plan (0.12 to 0.35 s by the gold).
   * Saving a deep scan is smooth and takes longer: 7,348 items in 394 frames, 6.6 s at 60 frames a second, instead of
     30 frames of up to 0.19 s. The scan counts once it is saved, as before; a logout or `/reload` meanwhile finishes it
-    at once (`PLAYER_LOGOUT`).
+    at once (`PLAYER_LOGOUT`, the gold in its record the last one recorded: the client says 0 there).
   * Own budgets of their own files stay: the deep scan's walk, Level up's route, the Items tab, Upgrades' scoring, the
     clean-up of old records.
 * **One parse per item** (FRV-566): an item's records are one text (`d`, below). The first step that needs a number of them
@@ -5822,10 +5827,12 @@ Picks skip).
   not list as learned; a recipe built from its pattern (FRV-199) of that name is a learned craft with that recipe ID;
   only added to, `/fm forget` drops a character's
 * `windowCrafts[char]` (1.170, FRV-638, optional, made at the first profession window that lists such a recipe)
-  `{ [name] = { id, item, makes, line, prof, reagents = { "key:n", ... } } }`: of those recipes the ones in no list at
+  `{ [name] = { id, item, makes, line, prof, reagents = { "key:n", ... }, listed } }`: of those recipes the ones in no list at
   all, as the window's schematic has them (`C_TradeSkillUI.GetRecipeSchematic`): the recipe and product IDs, what one
   craft makes, the profession's skill line and name, its materials; learned crafts like any other (`FM.WindowCrafts`).
-  One that a list has later stays the list's; `/fm forget` drops a character's
+  One that a list has later stays the list's; `listed` = the client's profession list named its skill line; once that
+  list names it no longer (the profession unlearned) the craft is dropped at that character's next pass
+  (`FM.DropWindowCrafts`); `/fm forget` drops a character's
 * `facts[key]` (1.58, FRV-216) `"sell:stack"`: what a vendor pays for one unit of the item and how many of it stack,
   as the client last told (either part empty while unknown); a deposit is worked out from it, so it does not change
   with what the client has loaded. One short text per item a deposit was ever asked for

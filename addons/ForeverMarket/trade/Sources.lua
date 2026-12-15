@@ -2163,6 +2163,44 @@ function FM.WindowCrafts(key)
     return type(list) == "table" and list or nil
 end
 
+-- The crafts of a profession the logged-in character has unlearned leave that list, for every character that reads it: the
+-- client's profession list names the skill lines it has (GetProfessions, every index it returns; GetProfessionInfo: skill
+-- line seventh, as FM.GatherSkill reads them). A craft whose line it once named (listed, saved) and names no longer goes.
+-- Nothing goes while the list cannot be read: an error, a value that cannot be read, no profession in it before one was
+-- seen this session (a login still loading)
+do
+    local seen = false
+    local function Lines(ok, ...)
+        if not ok then return nil end
+        local lines, n = {}, 0
+        for i = 1, select("#", ...) do
+            local index = select(i, ...)
+            if FM.IsSecret(index) then return nil end
+            if type(index) == "number" then
+                local okInfo, _, _, _, _, _, _, line = pcall(GetProfessionInfo, index)
+                if not okInfo or FM.IsSecret(line) or type(line) ~= "number" then return nil end
+                lines[line], n = true, n + 1
+            end
+        end
+        return lines, n
+    end
+
+    function FM.DropWindowCrafts()
+        local mine = FM.WindowCrafts()
+        if not (mine and GetProfessions and GetProfessionInfo) then return end
+        local lines, n = Lines(pcall(GetProfessions))
+        if not lines or (n == 0 and not seen) then return end
+        seen = true
+        for name, w in pairs(mine) do
+            if type(w) == "table" and lines[w.line] then
+                w.listed = true
+            elseif type(w) == "table" and w.listed then
+                mine[name] = nil
+            end
+        end
+    end
+end
+
 -- The professions Forever Marketplace has no recipes of, by their skill line (GetBaseProfessionInfo's professionID):
 -- their names as the crafts of their windows show them (another one: the name the window gave)
 FM.WINDOW_PROFS = { [182] = { "Herbalism", "Herb" }, [393] = { "Skinning", "Skin" }, [356] = { "Fishing", "Fish" } }
@@ -2304,6 +2342,7 @@ function FM.BuildSources()
     local charRecipes, profs, profNames, unread = {}, {}, {}, {}
     for _, c in ipairs(chars) do
         local account = AccountChar(c.who)
+        if c.current then FM.DropWindowCrafts() end
         local window = FM.WindowCraftLists(not c.current and c.key or nil) -- the recipes only its windows list (FRV-638)
         -- another character's level as it last saved it, else ForeverArtisan's
         if not c.current and not c.level and account then c.level = tonumber(account.level) end
@@ -2697,9 +2736,10 @@ end
 -- profession modules of the professions read (PROFESSIONS) is loaded (none of their saved tables exists); nil while one
 -- of them has read recipes of this character, or it has Mining (FRV-537: its recipes come from the client's data);
 -- "none" while this character has none of them (ForeverArtisan's entries of it and its account record name no skill in
--- them: its professions are ones Forever Marketplace does not read); else "window": a profession of them has a skill
+-- them: its professions are ones Forever Marketplace has no recipes of); else "window": a profession of them has a skill
 -- and no recipe read (ForeverArtisan makes the entry at login, with an empty recipe list until the window is opened),
--- or ForeverArtisan holds no entry of this character yet
+-- or ForeverArtisan holds no entry of this character yet. Neither of the two while its windows gave crafts of their own
+-- (FM.WindowCrafts, FRV-638)
 function FM.RecipesMissing()
     local any, entry, known = false, false, false
     local account = AccountChar()
@@ -2715,6 +2755,7 @@ function FM.RecipesMissing()
         if skill > 0 or HasTrade(account, prof.name) then known = true end
     end
     if not any then return "artisan" end
+    if next(FM.WindowCrafts() or {}) ~= nil then return nil end
     if entry and not known then return "none" end
     return "window"
 end
@@ -2732,7 +2773,7 @@ do
         window = "No recipes known on this character yet. Forever Marketplace reads " .. read
             .. ": open the window of each one you have once, so ForeverArtisan reads its recipes.",
         none = "No recipes: this character has none of the professions Forever Marketplace reads (" .. read
-            .. "). Its other professions have no crafts here.",
+            .. "). Open the window of each other profession it has once: what it can craft there counts too.",
     }
 end
 
@@ -2779,7 +2820,8 @@ end
 local SKILL_SETTLE, SKILL_GAP = 1, 10
 local skillPending, skillPassAt = false, nil
 
--- The skill ForeverArtisan holds in each profession, in one text; Mining's as the client tells it (FRV-537)
+-- The skill ForeverArtisan holds in each profession, in one text; Mining's as the client tells it (FRV-537); last how many
+-- crafts only your windows list, fewer once a profession of theirs is unlearned (FRV-638)
 function FM.SkillSignature()
     local parts = {}
     for i, prof in ipairs(PROFESSIONS) do
@@ -2790,6 +2832,10 @@ function FM.SkillSignature()
         end
         parts[i] = tostring(data and tonumber(data.skill) or 0)
     end
+    FM.DropWindowCrafts()
+    local own = 0
+    for _ in pairs(FM.WindowCrafts() or {}) do own = own + 1 end
+    parts[#parts + 1] = tostring(own)
     return table.concat(parts, ",")
 end
 

@@ -148,7 +148,7 @@ H.test("picks: listings posted after the auction list count, the pick gets only 
     H.eq(HasStep(picks["102"], "make 40"), true, "make 40")
     H.eq(Reason(picks["102"], "C/24h 1,000, cap 250 (25%), at most 100 per pick, you list 60 -> make 40") ~= nil, true,
         "the room line")
-    H.eq(Reason(picks["102"], "Your listings: 60 posted since; last seen 1h ago, what sold since still counts.") ~= nil, true,
+    H.eq(Reason(picks["102"], "Your listings: 60 posted since; last seen 1h ago, what sold since counts until the AH says so.") ~= nil, true,
         "where the listings are known from")
 end)
 
