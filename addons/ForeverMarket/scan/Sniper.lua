@@ -5,7 +5,8 @@ local addonName, FM = ...
 -- While the snipe window is open at the AH, the sniped commodities are searched one after another
 -- (C_AuctionHouse.SendSearchQuery, at most ~90 per minute and paced by the AH's own throttle). Units of other
 -- sellers at or under an item's price that fit the budget (and its "buy at most") become a "hit"; a hit lives until
--- its item's next search result replaces or clears it, at most 30 s (FRV-40). Every mouse wheel step anywhere on
+-- its item's next search result replaces or clears it, at most 30 s (FRV-40), one that came without a search (below) at
+-- most 10 s. Every mouse wheel step anywhere on
 -- screen buys the newest hit (FRV-82: an invisible full-screen frame above every window takes the wheel, so no
 -- window scrolls; where the game does not take that as a hardware event, the override bindings that click a hidden
 -- button do it, which only fire where no window takes the wheel); the Buy button of a row buys that row's hit
@@ -24,20 +25,23 @@ local addonName, FM = ...
 -- For SHADOW_KEEP after a purchase the AH's answers may still list the units it took (FRV-613): while a price shows
 -- exactly the units it showed before the purchase, those bought come off that row before a hit is sized (S.shadow).
 -- Only a purchase whose quote was what the hit's rows cost says which rows it took; any other leaves no note.
--- A failure prints its line once per item, reason and offer (FRV-373). Nothing pauses an item by itself (FRV-482, in
--- place of FRV-373's pause after 3 failures): an offer (the units others list at one price, as the search shows them)
--- that the server refuses (a quote that got dearer, the offer gone, no valid price, a purchase that failed), while the
--- sniper's own search sent after that refusal still shows it with the same
--- units, and that the server then refuses again, is a ghost listing (the Forever AH shows listings that no longer
--- exist). It is saved (R.snipe.ghosts) and left out of the item's offers until the AH shows another number of units at
--- its price or none (then it is judged again), at most 48 hours; the item keeps sniping the next units at its price.
--- A refused purchase of several offers cannot tell which of them the server lacks: after a refusal the item's hits
--- take one offer at a time (its cheapest) until a purchase succeeds, and a ghost needs two refused purchases of that
--- one offer alone, so real units next to a ghost are bought. One chat line names each new ghost, the window's row tooltip the
--- ones it ignores.
--- Every failure, every ghost, and the AH's error events while sniping, go into R.snipe.log (the last 100) with the
+-- A quote that got dearer than your price tells how many of the units are really there (FRV-614, scan/SniperQuote.lua):
+-- the AH's search can show units the server no longer sells (just bought, or held by another buyer's purchase), and the
+-- server fills a purchase with dearer units only when the ones at or under your price ran out. The item's note keeps the
+-- rest out of its hits for 20 s, longer each time it is proven again, and a hit of the units that are there is ready for
+-- the next wheel step without a search. After a purchase with units left in the item's last answer a hit of those is
+-- ready the same way (FRV-615); both live READY_KEEP, or until the item's next answer.
+-- A failure prints its line once per item, reason and offer (FRV-373). Nothing pauses an item by itself (FRV-482), and
+-- no offer is left out for longer than its note lasts (FRV-616: the ghost listings of 1.139 to 1.167 are gone).
+-- Every failure, and the AH's error events while sniping, go into R.snipe.log (the last 100) with the
 -- quote's numbers; every purchase attempt, the ones that bought too, into R.snipe.times (the last 400, FRV-611) with the
 -- time of each of its steps
+-- Which item is searched next (FRV-615): the client sends the AH about one message a second, purchases and searches
+-- together. A hot item (a hit, a purchase or a refused quote of it within HOT_KEEP) gets every second search, several of
+-- them in turn, and the one right after its purchase unless a hit of it is ready; the other sniped items share the rest.
+-- Watched items and the Sell tab's search wait while an item is hot, as do the other sniped items while purchases follow
+-- each other without a break, each at most HOT_HOLD at a time. And when a hit appeared less than HIT_YIELD ago while you
+-- scroll, no search goes out, so the purchase is the next message
 -- Only one purchase is in flight at a time and a hit is used once; the next search finds what is left.
 -- While Blizzard shows the Buy page of a sniped commodity, only that item is searched (every search of another
 -- item would empty the page's list), every 2 s; on the Sell page and another item's Buy page sniping pauses.
@@ -47,7 +51,8 @@ local addonName, FM = ...
 -- (the round grows by one search); with nothing to snipe one about every 2 s. Not a paused watch, not an item its snipe
 -- searches anyway; an item sold per auction too (nothing is bought: SendSellSearchQuery, as the Sell tab's). They wait
 -- while a hit waits for the wheel, on any Blizzard Buy or Sell page and on its Auctions tab (a search answer replaces
--- those lists), besides everything that holds the sniper's own searches. scan/Search.lua reads their answers like any
+-- those lists), besides everything that holds the sniper's own searches; once they waited HOT_HOLD for a hot item one of
+-- them goes also while a hit waits (FRV-615). scan/Search.lua reads their answers like any
 -- search's (the watch's check, its notification), logged once per 10 minutes per item like a sniped item's.
 -- The server's quotes and answers carry no item, so nothing new starts while an older one could still arrive:
 -- after a purchase that got no quote, after a confirm that got no answer, and while Blizzard's buy window is open
@@ -137,18 +142,15 @@ local addonName, FM = ...
 --                                                      (the pct of an item from before 1.25 is left unused; pauseWhy,
 --                                                      1.102 to 1.138, goes with the pause it marked: FRV-482)
 --   budget = { [character] = { base, since, reset, total, day, spent = { [key] = copper }, units = { [key] = n } } }
---   ghosts = { [key] = { [unit] = { q = units, t = epoch seconds } } }  the ghost listings it ignores (FRV-482): q units
---            of others at unit copper, found at t; gone when a search shows another number at that price or none,
---            or GHOST_KEEP after t (optional)
---   log    = { line, ... }  the last LOG_MAX failures, ghosts and AH errors while sniping (FRV-373), oldest first:
+--   log    = { line, ... }  the last LOG_MAX failures and AH errors while sniping (FRV-373), oldest first:
 --            "t,f,key,qty,expected,minUnit,unit,total,quoteMs,searchAge,hitRows,searchRows,why" a failed purchase
 --            (t epoch seconds; qty the units asked; expected what the hit's rows cost, minUnit its cheapest unit;
 --            unit and total the server's quote, empty without one; quoteMs from the start to the quote; searchAge
 --            seconds from the search answer the hit came from to the quote or the failure; hitRows and searchRows
 --            "unit:qty/..." the hit's rows and the first 5 rows of others in that answer; why the reason, may hold
---            commas: the rest of the line), "t,g,key,unit,qty" an offer that became a ghost, "t,r,key,unit,qty,shown"
---            a ghost judged again (shown = the units a search shows at its price now, 0 for none; FRV-482),
---            "t,e,browse" AUCTION_HOUSE_BROWSE_FAILURE, "t,e,error,<n>" AUCTION_HOUSE_SHOW_ERROR (Enum.AuctionHouseError)
+--            commas: the rest of the line), "t,e,browse" AUCTION_HOUSE_BROWSE_FAILURE, "t,e,error,<n>"
+--            AUCTION_HOUSE_SHOW_ERROR (Enum.AuctionHouseError); "t,g,..." and "t,r,..." are ghost listings found and
+--            judged again by 1.139 to 1.167 (FRV-482), nothing writes them any more (FRV-616)
 --   times  = { line, ... }  the last TIMES_MAX purchase attempts, successes too, and AH errors while sniping (FRV-611),
 --            oldest first; a field is empty when its step did not happen:
 --            "t,a,key,qty,price,expected,cap,unit,total,result,from,searchMs,hitMs,quoteMs,confirmMs,answerMs,quoteEvents,
@@ -158,9 +160,11 @@ local addonName, FM = ...
 --              result "bought", a key of WHY (below: "dearer", "gone", "noQuote", ...), "noAnswer" (confirmed, no answer
 --              within CONFIRM_TIMEOUT), "blocked" (the game blocked a call), "error" (a call failed) or "stopped" (a
 --              change of yours, sniping stopped)
---              from what it started from: "s" a search answer
---              searchMs the sniper's own search sent to its answer (empty for another caller's search), hitMs that
---              answer to StartCommoditiesPurchase, quoteMs start to quote, confirmMs quote to
+--              from what it started from: "s" a search answer, "q" the units a refused quote left (FRV-614), "p" the
+--              units left after the last purchase (FRV-615)
+--              searchMs the sniper's own search sent to its answer (empty for another caller's search, and for "q" and
+--              "p", which have none), hitMs that answer, for "q" and "p" the moment their hit was made, to
+--              StartCommoditiesPurchase, quoteMs start to quote, confirmMs quote to
 --              ConfirmCommoditiesPurchase (the last one), answerMs confirm to the server's answer
 --              quoteEvents and answerEvents the AH's throttle events from the start to the quote and from the confirm to
 --              the answer (or to the attempt's end), "q0/s310/r880": q queued, s sent, d dropped, r response received,
@@ -206,7 +210,11 @@ local SAVE_GAP = 600           -- the market log keeps one search record per sni
 local PAIR_GAP = 0.25          -- a binding can send down and up for one wheel step: the up is skipped
 local WATCH_IDLE_GAP = 2       -- with nothing to snipe, a watched item about this often (FRV-151)
 local SHADOW_KEEP = 10         -- this long after a purchase the AH's answers may still list its units (FRV-613)
-local GHOST_KEEP = 48 * 3600   -- a ghost listing is ignored at most this long, the longest an auction runs (FRV-482)
+local READY_KEEP = 10          -- a hit made from a refused quote or after a purchase lives this long (FRV-614, FRV-615)
+local HIT_YIELD = 0.3          -- no search this long after a hit appeared while you scroll: the purchase goes first (FRV-615)
+local WHEEL_RECENT = 1         -- you scroll: the last wheel step was at most this long ago
+local HOT_KEEP = 10            -- an item is searched first this long after its last hit, purchase or refusal (FRV-615)
+local HOT_HOLD = 30            -- what waits while an item is searched first gets a turn after this long
 local LOG_MAX = 100            -- R.snipe.log keeps this many lines (FRV-373)
 local LOG_SEARCH_ROWS = 5      -- the rows of the search answer a log line keeps
 local TIMES_MAX = 400          -- R.snipe.times keeps this many lines (FRV-611)
@@ -236,10 +244,9 @@ local WHY = {
 }
 local RESULT = {} -- [a reason's text] = its key
 for result, text in pairs(WHY) do RESULT[text] = result end
--- The reasons that are the server refusing the offers shown: two of them for one offer, with the sniper's own search
--- between that still shows it, make it a ghost (FRV-482). Your own state is not one (a pause, the budget, another
--- window's purchase, a missed wheel step, combat), nor a quote that is not the purchase's or "no price from the server"
--- (which has MAX_NO_QUOTE)
+-- The reasons that are the server refusing the offers shown: the item is searched again first (FRV-615). Your own state is
+-- not one (a pause, the budget, another window's purchase, a missed wheel step, combat), nor a quote that is not the
+-- purchase's or "no price from the server" (which has MAX_NO_QUOTE)
 local REFUSED = { [WHY.noValid] = true, [WHY.dearer] = true, [WHY.gone] = true, [WHY.failed] = true,
     [WHY.faster] = true }
 
@@ -249,19 +256,24 @@ local S = {
     next = 1,        -- round robin position in the list
     waiting = nil,   -- search in flight: { itemID, key, sent }
     lastSent = 0,
-    hits = {},       -- [key] = { key, itemID, qty, total, cap, top, rows = { { unit, qty, listed } }, shown, t, sent }
-                     -- (rows the units it takes, shown every offer at the price, for the cap)
-    seen = {},       -- [key] = { min = cheapest unit of others, units = units at or under the price, short, t },
-                     -- ghost listings left out (FRV-482)
+    hits = {},       -- [key] = { key, itemID, qty, total, cap, top, reach, rows = { { unit, qty, listed } }, shown, t,
+                     -- keep, from, possible, ... } (rows the units it takes, shown every offer at the price, for the cap;
+                     -- reach the dearest price the cap counts; see MakeHit)
+    seen = {},       -- [key] = { min = cheapest unit of others, units = units at or under the price, short, t }
     answer = {},     -- [itemID] = GetTime() the sniper sent the search whose answer the client holds for it, false
-                     -- for an answer to someone else's search (FRV-482: only its own search sent after a refusal counts)
+                     -- for an answer to someone else's search (R.snipe.times)
     answeredAt = {}, -- [itemID] = GetTime() that answer came (R.snipe.times)
+    answerNo = {},   -- [itemID] = how many answers came for it: whether the results the client holds are the picture's
+    picture = {},    -- [key] = the item's last answer (FRV-614): { rows = every row of others, one per price, t, no, itemID,
+                     -- sent, answeredAt, bought = units bought since of which the rows are not known, boughtAt }
     shadow = {},     -- [key] = { [unit] = { n = units bought there, shown = units listed there before, t } }: what the AH's
                      -- answers may still list (FRV-613)
     boughtAt = {},   -- [key] = GetTime() of the sniper's last purchase of it (R.snipe.times)
-    refused = {},    -- [key] = { at = GetTime(), offers = { [unit] = listed units }, one } the offers of its last
-                     -- purchase the server refused, one = it held a single offer (FRV-482); while it is there the
-                     -- item's hits take one offer at a time
+    hot = {},        -- [key] = GetTime() of its last hit, purchase or refusal: searched first for HOT_KEEP (FRV-615)
+    first = nil,     -- the item whose purchase just ended: the next search is its own
+    lastKey = nil,   -- the sniped item searched last: while it is hot one other search goes now
+    searchedAt = {}, -- [key] = GetTime() of its last search (several hot items take turns)
+    held = {},       -- [what] = GetTime() since when "other" snipes, "watch"ed items or a "request" wait for hot ones
     stale = {},      -- [key] = true after a purchase the server refused, until the next answer for the item: the results
                      -- the client holds still show the units it did not have (EvaluateHeld, FRV-608)
     kind = {},       -- [key] = "item" when the AH sells it per auction (not a commodity)
@@ -282,12 +294,13 @@ local S = {
     buttonOff = nil, -- the game blocked a purchase call of a Buy button: only the wheel buys until /reload
     bought = nil,    -- { text, t } of the last purchase, for the banner (FRV-40)
     roundStart = nil, -- GetTime() of the first search of the round running now, and its searches so far
-    roundDone = 0,
+    roundDone = 0,    -- the items searched in it, each counted once (roundSeen)
+    roundSeen = {},
     roundTime = nil,  -- seconds the last full round over the searchable items took (the banner's "a round takes")
     watchNext = 1,    -- round robin position in the watched items (FRV-151)
     watchSent = 0,    -- GetTime() of the last search of a watched item
     watchAsked = {},  -- [itemID] = GetTime() of the sniper's last search of it as a watched item (its log, below)
-    fails = {},       -- [key] = { why, qty, expected } its last failure, whose chat line was said (FRV-373)
+    fails = {},       -- [key] = { qty, expected, said } its last failure, whose chat line was said (FRV-373)
     soundAt = { Offer = {}, Purchase = {} }, -- [kind][key] = GetTime() of its last sound of that kind (FRV-560)
     shift = nil       -- Shift was held at the last look (FRV-374): the sniper window's list follows a change
 }
@@ -324,28 +337,6 @@ end
 
 ---------------------------------------------------------------- stored data
 
--- The ghost listings of one item (FRV-482), those older than GHOST_KEEP and damaged entries dropped: { [unit] = { q, t } },
--- nil without any (its empty table goes too)
-local function Ghosts(s, key)
-    local all = type(s.ghosts) == "table" and s.ghosts or nil
-    local mine = all and all[key]
-    if type(mine) ~= "table" then
-        if all then all[key] = nil end
-        return nil
-    end
-    local now = time()
-    for unit, g in pairs(mine) do
-        if type(g) ~= "table" or not IsNumber(unit) or not IsNumber(g.q) or not IsNumber(g.t) or now - g.t > GHOST_KEEP then
-            mine[unit] = nil
-        end
-    end
-    if next(mine) == nil then
-        all[key] = nil
-        return nil
-    end
-    return mine
-end
-
 local checked = false
 local function Data()
     local r = FM.R()
@@ -371,10 +362,7 @@ local function Data()
             for _, saved in pairs(s.saved) do
                 if type(saved) == "table" and saved.pauseWhy ~= nil then saved.paused, saved.pauseWhy = nil, nil end
             end
-        end
-        -- ghost listings older than GHOST_KEEP go (FRV-482)
-        if type(s.ghosts) == "table" then
-            for key in pairs(s.ghosts) do Ghosts(s, key) end
+            s.ghosts = nil -- the ghost listings of 1.139 to 1.167, dropped the same way (FRV-616)
         end
         checked = true
     end
@@ -401,18 +389,6 @@ end
 local function LogNumber(value, format)
     if not IsNumber(value) then return "" end
     return format and string_format(format, value) or tostring(math_floor(value))
-end
-
--- The ghost listings the sniper ignores for an item (FRV-482), cheapest first: { { unit, qty, t }, ... }, nil without
--- any (the sniper window's row tooltip)
-function FM.SnipeGhosts(key)
-    local s = Data()
-    local mine = s and Ghosts(s, key)
-    if not mine then return nil end
-    local list = {}
-    for unit, g in pairs(mine) do list[#list + 1] = { unit = unit, qty = g.q, t = g.t } end
-    table_sort(list, function(a, b) return a.unit < b.unit end)
-    return list
 end
 
 -- Whole percent between 1 and 100 (anything unreadable falls back to 50)
@@ -984,6 +960,13 @@ local function EvaluateHeld(key)
     if ok and IsNumber(n) and n > 0 then Evaluate(itemID) end
 end
 
+-- What was learned of an item's offers besides its answer goes (a new price, a pause, the item out of the list): the
+-- units just bought (FRV-613), the note of a refused quote (FRV-614) and the picture both belong to
+local function Forget(key)
+    S.shadow[key], S.picture[key] = nil, nil
+    FM.SnipeNoteForget(key)
+end
+
 -- Add or update a snipe. units: nil keeps the item's "buy at most" (a new price only), false or 0 removes it (no
 -- limit but the budget), a number N sets "buy at most N". What it bought stays counted (FRV-128: 190 of 200 bought,
 -- 300 set = 190 of 300), unless reset (the window's Refresh, FRV-153: the count from 0 with the number kept) or the
@@ -996,7 +979,7 @@ local function Set(key, price, units, reset)
     if not s then return false end
     local saved = s.saved[key]
     if type(saved) ~= "table" then saved = {} end
-    if saved.p ~= math_floor(price) then S.shadow[key] = nil end -- another price takes the answers as they are (FRV-613)
+    if saved.p ~= math_floor(price) then Forget(key) end -- another price takes the answers as they are
     saved.p = math_floor(price)
     if units ~= nil then
         units = tonumber(units)
@@ -1012,9 +995,7 @@ local function Set(key, price, units, reset)
         s.list[#s.list + 1] = key
         saved.paused = nil -- an item added to the list snipes; one already in it keeps its pause
     end
-    -- a changed snipe tries again: the item's failures (FRV-373) and its last refusal (FRV-482) are forgotten; its
-    -- ghost listings stay (they are the AH's)
-    S.fails[key], S.refused[key] = nil, nil
+    S.fails[key] = nil -- a changed snipe tries again: its last failure is said again (FRV-373)
     if reset or added then
         saved.got, saved.paid = 0, 0
         S.countSet[key] = (S.countSet[key] or 0) + 1
@@ -1057,7 +1038,7 @@ local function Remove(s, key)
     if i then table_remove(s.list, i) end
     S.hits[key] = nil
     S.seen[key] = nil
-    S.shadow[key] = nil
+    Forget(key)
     if S.buy and S.buy.key == key and S.buy.stage ~= "confirm" then CancelBuy() end
     return i ~= nil
 end
@@ -1115,8 +1096,8 @@ function FM.SnipeSetPaused(key, on)
     local saved = FM.IsSniped(key) and FM.SnipeSaved(key)
     if not saved then return false end
     saved.paused = on and true or nil
-    -- the item's failures (FRV-373), its last refusal (FRV-482) and what it just bought (FRV-613) are forgotten
-    S.fails[key], S.refused[key], S.shadow[key] = nil, nil, nil
+    S.fails[key] = nil -- the item's last failure (FRV-373) is said again
+    Forget(key)
     if on then
         S.hits[key] = nil
         if S.seen[key] then S.seen[key].short = nil end
@@ -1571,7 +1552,8 @@ local function Searchable(key, b)
     return Room(b) > 0
 end
 
-local function NextKey(b)
+-- The next item of the round robin, leaving out the ones in skip (the hot ones, FRV-615)
+local function NextKey(b, skip)
     local list = FM.SnipeList()
     local n = #list
     if n == 0 then return nil end
@@ -1579,7 +1561,7 @@ local function NextKey(b)
     for step = 0, n - 1 do
         local i = ((S.next - 1 + step) % n) + 1
         local key = list[i]
-        if Searchable(key, b) then
+        if not (skip and skip[key]) and Searchable(key, b) then
             S.next = (i % n) + 1
             return key
         end
@@ -1587,9 +1569,62 @@ local function NextKey(b)
     return nil
 end
 
+-- The hot items (FRV-615): searched now and bought, refused or offered within HOT_KEEP, as a set; nil without any
+local function HotItems(b)
+    local now, hot = GetTime(), nil
+    for _, key in ipairs(FM.SnipeList()) do
+        local at = S.hot[key]
+        if at and now - at <= HOT_KEEP and Searchable(key, b) then
+            hot = hot or {}
+            hot[key] = true
+        end
+    end
+    return hot
+end
+
+-- Whether what waits for the hot items may go now: always without one, else once it waited HOT_HOLD in a row
+local function MayGo(what, hot)
+    if not hot then
+        S.held[what] = nil
+        return true
+    end
+    local now = GetTime()
+    S.held[what] = S.held[what] or now
+    return now - S.held[what] >= HOT_HOLD
+end
+
+-- The sniped item to search (FRV-615). Without a hot item the round robin. With one: first the item whose purchase just
+-- ended (the server's list of it changed), unless a hit of it is ready; then a hot item and one of the others in turn,
+-- several hot ones each in its turn. Purchases that follow each other without a break would keep the others out: one
+-- of them goes after HOT_HOLD all the same
+local function NextSniped(b, hot)
+    if not hot then
+        S.first, S.held.other = nil, nil
+        return NextKey(b)
+    end
+    local first = S.first
+    if first and (not hot[first] or S.hits[first]) then first = nil end
+    local waited = MayGo("other", hot)
+    if waited or (hot[S.lastKey or ""] and not first) then
+        local key = NextKey(b, hot)
+        if key then
+            S.held.other = nil
+            return key
+        end
+    end
+    S.first = nil
+    if first then return first end
+    local best
+    for _, key in ipairs(FM.SnipeList()) do
+        if hot[key] and (not best or (S.searchedAt[key] or 0) < (S.searchedAt[best] or 0)) then best = key end
+    end
+    return best
+end
+
 local function SendSearch(key)
     if not FM.ItemIDFromKey(key) then return end
     S.lastSent = GetTime()
+    S.searchedAt[key] = S.lastSent
     local itemID, sent = FM.SearchSend(key, "sniper")
     if itemID then S.waiting = { itemID = itemID, key = key, sent = sent } end
 end
@@ -1604,17 +1639,20 @@ local function CountSearchable(b)
     return n
 end
 
--- One more search of the round robin over n items: the (n+1)th search starts the next round, and the round before
--- took from its first search to this one (the banner's "a round takes about ...", FRV-40)
-local function CountRound(n)
+-- One more search of the round over n items, of the one named id (an item's key, "watch" for the watched item's turn):
+-- the first search after all n were searched starts the next round, and the round before took from its first search to
+-- this one (the banner's "a round takes about ...", FRV-40). An item searched again before its round ended (a hot one,
+-- FRV-615) makes the round longer, it does not count as another item
+local function CountRound(n, id)
     local now = GetTime()
-    if not S.roundStart then
+    if not S.roundStart or S.roundDone >= n then
+        if S.roundStart then S.roundTime = now - S.roundStart end
         S.roundStart, S.roundDone = now, 0
+        wipe(S.roundSeen)
     end
-    S.roundDone = S.roundDone + 1
-    if S.roundDone > n then
-        S.roundTime = now - S.roundStart
-        S.roundStart, S.roundDone = now, 1
+    if not S.roundSeen[id] then
+        S.roundSeen[id] = true
+        S.roundDone = S.roundDone + 1
     end
 end
 
@@ -1653,10 +1691,11 @@ local function WatchPageShown()
 end
 
 -- The next watched item to search (round robin), nil when none may go now: a hit waits for the wheel (a search of
--- another item must never delay or replace it), a Blizzard page is in the way, or none is left. An item the client
--- does not know yet waits for a later turn (Kind asks for its data)
-local function NextWatch(b)
-    if not WatchChecksOn() or next(S.hits) ~= nil or WatchPageShown() then return nil end
+-- another item must never delay or replace it; waited = they waited HOT_HOLD for hot items, FRV-615: one goes), a
+-- Blizzard page is in the way, or none is left. An item the client does not know yet waits for a later turn (Kind asks
+-- for its data)
+local function NextWatch(b, waited)
+    if not WatchChecksOn() or (next(S.hits) ~= nil and not waited) or WatchPageShown() then return nil end
     local keys = FM.WatchKeys()
     local n = #keys
     if n == 0 then return nil end
@@ -1697,16 +1736,31 @@ local function WatchedText(n)
     return string_format("%d watched item%s", n, n == 1 and "" or "s")
 end
 
+-- Whether a hit is still bought: one made from a refused quote or after a purchase lives shorter (keep, MakeHit)
+local function Fresh(hit)
+    return GetTime() - hit.t <= (hit.keep or HIT_MAX_AGE)
+end
+
 local function ExpireHits()
-    local now = GetTime()
     local changed = false
     for key, hit in pairs(S.hits) do
-        if now - hit.t > HIT_MAX_AGE then
+        if not Fresh(hit) then
             S.hits[key] = nil
             changed = true
         end
     end
     if changed then Refresh() end
+end
+
+-- A hit just appeared and you scroll (FRV-615): the search waits HIT_YIELD, so that the wheel step's purchase is the next
+-- message to the AH (the client sends about one a second: behind a search the purchase waits for its turn)
+local function Yields()
+    local now = GetTime()
+    if not S.wheelAt or now - S.wheelAt > WHEEL_RECENT or HoldReason() then return false end
+    for _, hit in pairs(S.hits) do
+        if now - hit.t < HIT_YIELD then return true end
+    end
+    return false
 end
 
 local function Tick()
@@ -1721,6 +1775,7 @@ local function Tick()
     local now = GetTime()
     if S.waiting and now - S.waiting.sent < RESULT_TIMEOUT then return end
     S.waiting = nil
+    if Yields() then return end
     -- the Buy page of a sniped item: only that item (the page keeps it), and less often
     local pageItem = BuyPageItem()
     if now - S.lastSent < (pageItem and PAGE_SEARCH_GAP or SEARCH_GAP) then return end
@@ -1731,8 +1786,14 @@ local function Tick()
     local b = Budget(true)
     if not b then return end
     local n = not pageItem and CountSearchable(b) or 0
+    local hot = n > 0 and HotItems(b) or nil -- a hot item is searched first, what else waits (FRV-615)
     -- the Sell tab's search takes this slot when the sniper has nothing to search, or once it waited its turn (FRV-50)
-    if FM.SearchRequestTurn(not pageItem and n == 0) then return end
+    if not FM.SearchRequestWaiting() then
+        S.held.request = nil
+    elseif MayGo("request", hot) and FM.SearchRequestTurn(not pageItem and n == 0) then
+        S.held.request, S.lastKey = nil, nil
+        return
+    end
     local key, watch
     if pageItem then
         -- the Buy page keeps its item's results: no watched item is searched there (FRV-151)
@@ -1745,11 +1806,15 @@ local function Tick()
         if now - S.watchSent >= WATCH_IDLE_GAP then watch = NextWatch(b) end
     else
         -- one watched item per round, once the round's sniped items are searched: the round grows by one search, the
-        -- snipes keep their pace (FRV-151); a turn no watched item may take goes to the next snipe
-        local size = n + (CountWatches(b) > 0 and 1 or 0)
-        if size > n and S.roundStart and S.roundDone == n then watch = NextWatch(b) end
-        if not watch then key = NextKey(b) end
-        if watch or key then CountRound(size) end
+        -- snipes keep their pace (FRV-151); a turn no watched item may take goes to the next snipe, and so does the one
+        -- of a round that had its watched item already (it went in the middle, held back for a hot item, FRV-615)
+        local watches = CountWatches(b) > 0
+        local may = watches and MayGo("watch", hot)
+        if not watches then S.held.watch = nil end
+        if may and (hot or (S.roundStart and S.roundDone == n and not S.roundSeen.watch)) then watch = NextWatch(b, hot ~= nil) end
+        if watch then S.held.watch = nil else key = NextSniped(b, hot) end
+        S.lastKey = key
+        if watch or key then CountRound(n + ((watch or S.roundSeen.watch) and 1 or 0), watch and "watch" or key) end
     end
     if watch then
         SendWatchSearch(watch)
@@ -1828,40 +1893,43 @@ local function Payable(rows, room)
 end
 
 -- A hit's units: the cheapest of the offers it takes, at most left (nil = no limit), as many as fit the budget's room
--- at their cap, so a quote inside the cap is never over the budget (FRV-612): qty, total, top, taken, cap. An offer of
--- which the room does not pay one unit is out of reach like one above your price: it neither counts in the cap nor
--- keeps the cheaper ones from being bought
+-- at their cap, so a quote inside the cap is never over the budget (FRV-612): qty, total, top, taken, cap and reach, the
+-- dearest price the cap counts. An offer of which the room does not pay one unit is out of reach like one above your
+-- price: it neither counts in the cap nor keeps the cheaper ones from being bought
 local function SizeHit(offers, shown, room, left)
     offers, shown = Payable(offers, room), Payable(shown, room)
     local most = CapUnits(shown, room)
     if left then most = math_min(most, left) end
     local qty, total, top, taken = TakeUnits(offers, most)
-    return qty, total, top, taken, FM.SnipeCap(shown, qty)
+    return qty, total, top, taken, FM.SnipeCap(shown, qty), shown[1] and shown[#shown][1] or 0
 end
 
 -- A purchase went through (FRV-613): the units it took of each row, next to what the AH showed there before it. A price
--- it bought from before, still shown with the same units, adds up
+-- it bought from before, still shown with the same units, adds up, also later when the AH gave no answer since
 local function NoteBought(buy)
-    local now = GetTime()
+    local now, pic = GetTime(), S.picture[buy.key]
     local notes = S.shadow[buy.key] or {}
     S.shadow[buy.key] = notes
     for _, row in ipairs(buy.rows or {}) do
         local unit, n, shown = row[1], row[2], row[3] or row[2]
         local before = notes[unit]
-        if before and before.shown == shown and now - before.t <= SHADOW_KEEP then n = n + before.n end
+        if before and before.shown == shown and (now - before.t <= SHADOW_KEEP or (pic and before.t >= pic.t)) then
+            n = n + before.n
+        end
         notes[unit] = { n = n, shown = shown, t = now }
     end
 end
 
 -- The notes an answer's rows (every row of others, one per price) have not caught up with, nil without any (FRV-613).
 -- A price with another number of units, or none, shows the AH after the purchase: its note goes, as an old one does
-local function StillListed(key, rows)
+-- (at = when the answer came: one that is older than the purchase cannot know of it, however long ago that was)
+local function StillListed(key, rows, at)
     local notes = S.shadow[key]
     if not notes then return nil end
     local now, listed = GetTime(), {}
     for _, row in ipairs(rows) do listed[row[1]] = row[2] end
     for unit, note in pairs(notes) do
-        if now - note.t > SHADOW_KEEP or listed[unit] ~= note.shown then notes[unit] = nil end
+        if (now - note.t > SHADOW_KEEP and note.t < at) or listed[unit] ~= note.shown then notes[unit] = nil end
     end
     if next(notes) == nil then
         S.shadow[key] = nil
@@ -1881,52 +1949,61 @@ local function AtPrice(rows, limit, bought)
     return out
 end
 
--- What a search answer says of the item's ghost listings and refused offers (FRV-482), and its rows of others (cheapest
--- first, one per price, { unit, qty }) without the ghosts: a row with exactly a ghost's units at its price is left out.
--- An offer changed when the answer shows another number of units at its price, or none while it shows a dearer row or
--- no row at all (a first page of results may end under it): a ghost is then judged again (dropped, one log line), and
--- an offer of the last refused purchase no longer counts toward a ghost (someone bought, or listed more, since: a ghost
--- needs two refusals of one unchanged offer), and with none of its offers left the item's hits take every offer again.
--- Returns the rows left and the ghosts' units left out
-local function Unghosted(key, rows)
-    local shown, top = {}, rows[#rows] and rows[#rows][1] or nil
-    for _, row in ipairs(rows) do shown[row[1]] = row[2] end -- one row per price (Evaluate)
-    local function Changed(unit, units)
-        return shown[unit] ~= units and (shown[unit] ~= nil or not top or top > unit)
-    end
-    local last = S.refused[key]
-    if last then
-        for unit, listed in pairs(last.offers) do
-            if Changed(unit, listed) then last.offers[unit] = nil end
-        end
-        if next(last.offers) == nil then S.refused[key] = nil end
-    end
-    local s = Data()
-    local mine = s and Ghosts(s, key)
-    if not mine then return rows, 0 end
-    local left, ignored = {}, 0
-    for unit, g in pairs(mine) do
-        if Changed(unit, g.q) then
-            mine[unit] = nil
-            LogLine(table_concat({ LogNumber(time()), "r", key, LogNumber(unit), LogNumber(g.q), LogNumber(shown[unit] or 0) }, ","))
-        end
-    end
-    if next(mine) == nil then s.ghosts[key] = nil end
+-- The units of rows ({ unit, units }, cheapest first) at or under the price
+local function UnitsAt(rows, limit)
+    local n = 0
     for _, row in ipairs(rows) do
-        local g = mine[row[1]]
-        if g and g.q == row[2] then
-            ignored = ignored + row[2]
-        else
-            left[#left + 1] = row
-        end
+        if row[1] > limit then break end
+        n = n + row[2]
     end
-    return left, ignored
+    return n
 end
 
--- Units of others at or under the price, cheapest first, as many as the budget (at their cap) and the item's units still
--- to buy allow: the hit (none while the item is paused, FRV-101: its cheapest price is still shown). Ghost listings are
--- not there for it (FRV-482): not in the hit, the cheapest price or the units at your price. Units the sniper just bought
--- that the answer still lists are not in the hit either (FRV-613), but the cheapest price stays as the AH shows it
+-- The item's picture at its price (FRV-614): the rows less the units just bought (AtPrice), and how many units that are,
+-- those bought since of which the rows are not known left out too
+local function Offered(key, pic, limit)
+    local rows = AtPrice(pic.rows, limit, StillListed(key, pic.rows, pic.t))
+    return rows, math_max(0, UnitsAt(rows, limit) - pic.bought)
+end
+
+-- The item's hit from its picture: units of others at or under the price, cheapest first, as many as the note of a
+-- refused quote says are there (FRV-614, scan/SniperQuote.lua; every one without a note), the item's units still to buy
+-- and the budget (at their cap) allow. from = what it starts from: "s" a search answer, "q" a refused quote, "p" the
+-- picture after a purchase (FRV-615); the last two need no search in between and live READY_KEEP, or until the next
+-- answer. Returns the hit (nil for none, and for an item that is paused, FRV-101, waits for its max units, FRV-506, or
+-- is being bought right now) and whether only the budget is short for a unit
+local function MakeHit(key, from)
+    local limit, pic = Limit(key), S.picture[key]
+    if not (limit and pic) then return nil, false end
+    local rows, most = Offered(key, pic, limit)
+    local there, possible = FM.SnipeNoteUnits(key, most)
+    local b = Budget(true)
+    local left = Left(key)
+    most = math_min(there or most, left or most)
+    -- the cap goes by every offer shown at the price: the server may give any of them
+    local qty, total, top, taken, cap, reach = SizeHit(rows, rows, b and Room(b) or 0, most)
+    local held = Paused(key) or NeedsUnits(key)
+    if qty <= 0 or held or (S.buy and S.buy.key == key) then return nil, most > 0 and qty <= 0 and not held end
+    local now, answer = GetTime(), from == "s"
+    S.hot[key] = now
+    -- possible = units that only may be there (FRV-614); search = the first rows of others in the answer, foundAt = when it
+    -- came, for the log of a purchase that fails (FRV-373); sent = when the sniper sent that answer's search, nil for
+    -- another's, answeredAt = when it came, or when this hit was made without one (FRV-611)
+    return { key = key, itemID = pic.itemID, qty = qty, total = total, cap = cap, top = top, reach = reach, rows = taken,
+        shown = rows, t = now, keep = not answer and READY_KEEP or nil, from = from, possible = possible or nil,
+        search = RowsText(pic.rows, LOG_SEARCH_ROWS), foundAt = pic.t, sent = answer and pic.sent or nil,
+        answeredAt = answer and pic.answeredAt or now }, false
+end
+
+-- A hit ready for the next wheel step without a search in between, after a refused quote (FRV-614) or a purchase
+-- (FRV-615): "q" while the item has a note, else "p"
+local function ReadyHit(key)
+    local hit = S.active and MakeHit(key, FM.SnipeNoteLives(key) and "q" or "p") or nil
+    S.hits[key] = hit
+    return hit
+end
+
+-- A search answer, or the results the client holds looked at again: the item's picture, and its hit from it (MakeHit)
 Evaluate = function(itemID)
     local key = tostring(itemID)
     if not FM.IsSniped(key) then return end
@@ -1951,46 +2028,31 @@ Evaluate = function(itemID)
         end
     end
     table_sort(rows, function(a, b) return a[1] < b[1] end)
-    -- one row per price: an offer is the units others list at one price (FRV-482)
+    -- one row per price
     local merged = {}
     for _, row in ipairs(rows) do
         local last = merged[#merged]
         if last and last[1] == row[1] then last[2] = last[2] + row[2] else merged[#merged + 1] = row end
     end
     rows = merged
-    local ladder, ghosts = Unghosted(key, rows)
-
-    local seen = { min = ladder[1] and ladder[1][1] or nil, units = 0, t = GetTime(), ghosts = ghosts }
-    for _, row in ipairs(ladder) do
-        if row[1] > limit then break end
-        seen.units = seen.units + row[2]
+    local now, no, old = GetTime(), S.answerNo[itemID], S.picture[key]
+    local pic = { rows = rows, itemID = itemID, no = no, t = now, sent = S.answer[itemID] or nil,
+        answeredAt = S.answeredAt[itemID], bought = 0 }
+    if old and old.no == no then
+        -- the same answer looked at again: what was bought since stays off it
+        pic.t, pic.bought, pic.boughtAt = old.t, old.bought, old.boughtAt
+    elseif old and old.bought > 0 and now - old.boughtAt <= SHADOW_KEEP and FM.SnipeNoteLives(key)
+        and UnitsAt(rows, limit) == UnitsAt(old.rows, limit) then
+        -- units bought while it has a note, the AH still shows as many as before: they are no new ones (FRV-613's lag,
+        -- for a purchase of which the rows are not known)
+        pic.bought, pic.boughtAt = old.bought, old.boughtAt
     end
-    local bought = StillListed(key, rows)
-    local atPrice = AtPrice(ladder, limit, bought)
-    -- the cap goes by every offer the answer shows at the price, a ghost's too: the server may give any of them
-    local shown = AtPrice(rows, limit, bought)
-    local b = Budget(true)
-    local room = b and Room(b) or 0
-    local left = Left(key)
-    local paused = Paused(key) or NeedsUnits(key) -- waiting for its max units (FRV-506): held like a paused item
-    -- after a refusal of the server's one offer at a time, the cheapest, until a purchase succeeds (FRV-482): only a
-    -- refused purchase of one offer tells which units the server lacks
-    local qty, total, top, taken, cap = SizeHit(S.refused[key] and { atPrice[1] } or atPrice, shown, room, left)
-    -- offers at your price, but not enough budget left
-    seen.short = atPrice[1] ~= nil and qty == 0 and not (left and left <= 0) and not paused
-    local hit
-    -- no hit for an item that is being bought right now, its units are on their way
-    if qty > 0 and not paused and not (S.buy and S.buy.key == key) then
-        -- search = the first rows of others in this answer as the AH showed them, ghosts too, for the log of a purchase
-        -- that fails (FRV-373); sent = when the sniper sent the search of this answer, nil for another's (FRV-482);
-        -- answeredAt = when the answer came (FRV-611)
-        hit = { key = key, itemID = itemID, qty = qty, total = total, cap = cap, top = top, rows = taken, shown = shown,
-            t = GetTime(), search = RowsText(rows, LOG_SEARCH_ROWS), sent = S.answer[itemID] or nil,
-            answeredAt = S.answeredAt[itemID] }
-    end
+    S.picture[key] = pic
     local had = S.hits[key] ~= nil
+    local hit, short = MakeHit(key, "s")
     S.hits[key] = hit
-    S.seen[key] = seen
+    -- the cheapest price and the units at your price as the AH shows them; short: the budget left pays for none of them
+    S.seen[key] = { min = rows[1] and rows[1][1] or nil, units = UnitsAt(rows, limit), t = now, short = short }
     if hit and not had and not S.buy then SniperSound("Offer", key) end
     Refresh()
 end
@@ -2012,9 +2074,10 @@ FM.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
     if not IsNumber(itemID) then return end
     local waiting = S.waiting
     -- the answer the client holds for the item now: to the sniper's own search, sent then, or to another's (Blizzard's
-    -- pages, another AddOn; FRV-482: its time of sending is not known, so it never makes a ghost)
+    -- pages, another AddOn: its time of sending is not known)
     S.answer[itemID] = waiting ~= nil and waiting.itemID == itemID and waiting.sent or false
     S.answeredAt[itemID] = GetTime()
+    S.answerNo[itemID] = (S.answerNo[itemID] or 0) + 1
     S.stale[tostring(itemID)] = nil
     if waiting and waiting.itemID == itemID then S.waiting = nil end
     if S.active then Evaluate(itemID) end
@@ -2043,10 +2106,9 @@ end)
 
 -- The newest hit that is still fresh (not of an item that waits for its max units, FRV-506)
 local function NewestHit()
-    local now = GetTime()
     local best
     for _, hit in pairs(S.hits) do
-        if now - hit.t <= HIT_MAX_AGE and not NeedsUnits(hit.key) and (not best or hit.t > best.t) then best = hit end
+        if Fresh(hit) and not NeedsUnits(hit.key) and (not best or hit.t > best.t) then best = hit end
     end
     return best
 end
@@ -2055,7 +2117,7 @@ end
 -- the requirement switched on after its hit was found)
 local function FreshHit(key)
     local hit = S.hits[key]
-    if hit and GetTime() - hit.t <= HIT_MAX_AGE and not NeedsUnits(key) then return hit end
+    if hit and Fresh(hit) and not NeedsUnits(key) then return hit end
     return nil
 end
 
@@ -2104,78 +2166,65 @@ local function Call(which, fn, ...)
     return ok, err
 end
 
--- "20 at 1s 05c": ghost listings for the chat ({ { unit, qty }, ... }; one since a ghost comes from a one-offer purchase)
-local function GhostsText(list)
-    local parts = {}
-    for i, g in ipairs(list) do parts[i] = FM.FormatCount(g[2]) .. " at " .. FM.FormatMoney(g[1]) end
-    return table_concat(parts, " and ")
-end
-
--- The offer of the refused purchase that became a ghost listing (FRV-482): saved, one log line, one chat line; the
--- item's hit goes, and the results the client holds are evaluated again without them, so the next units
--- at its price are offered at once
-local function MarkGhosts(key, found)
-    local s = Data()
-    if not s then return end
-    if type(s.ghosts) ~= "table" then s.ghosts = {} end
-    local mine = Ghosts(s, key) or {}
-    s.ghosts[key] = mine
-    local t = time()
-    for _, g in ipairs(found) do
-        mine[g[1]] = { q = g[2], t = t }
-        LogLine(table_concat({ LogNumber(t), "g", key, LogNumber(g[1]), LogNumber(g[2]) }, ","))
-    end
-    FM.Print(Name(key) .. ": ignoring " .. GhostsText(found) .. ":",
-        "the server refuses them, but the AH still shows them (a ghost listing)")
-    S.hits[key] = nil
-    S.stale[key] = nil -- the results held are good without the ghosts, also after a confirmed purchase that failed
-    EvaluateHeld(key)
-end
-
--- The server refused a purchase (FRV-482). A purchase of one offer (one price, with the units the search showed others
--- list there) is a ghost when the item's last refused purchase was of that offer alone with the same units, and this
--- purchase's hit came from the sniper's own search, sent after that refusal was answered: a search that still shows
--- units the server refused. When someone was faster, that search shows them gone or fewer. A purchase of several
--- offers counts for neither refusal (it cannot tell which of them the server lacks); the next hits take one offer at a
--- time (Evaluate). This refusal becomes the item's last one
-local function Refused(buy)
+-- A quote that got dearer than the offers at your price (FRV-614): its total tells how many of the units asked are there
+-- (FM.SnipeUnitsThere), the item's note keeps it, and a hit of those units is ready for the next wheel step. An answer
+-- that came since the purchase started is the one it is read against; when every unit asked fits its rows, none is
+-- proven gone: no note, the next wheel step asks for that answer's hit. Returns what the chat says of it, nil without
+-- the item's answer
+local function TooDear(buy)
     local key = buy.key
-    local last = S.refused[key]
-    local fresh = last ~= nil and last.one and IsNumber(buy.sent) and buy.sent > last.at
-    local offers, found, n = {}, {}, 0
-    for _, row in ipairs(buy.rows or {}) do
-        local unit, listed = row[1], row[3] or row[2]
-        if IsNumber(unit) and IsNumber(listed) then
-            offers[unit] = listed
-            n = n + 1
-            if fresh and last.offers[unit] == listed then found[#found + 1] = { unit, listed } end
-        end
+    local limit, pic = Limit(key), S.picture[key]
+    if not (limit and pic) then return nil end
+    local rows, shown = Offered(key, pic, limit)
+    -- below: what the purchase could take; a row at your price the budget did not reach is one above, as for its cap
+    -- (the reach is the one of the answer the purchase was made from, a newer one is split at your price)
+    local reach = pic.t == buy.foundAt and buy.reach or limit
+    local below, above = {}, {}
+    for _, row in ipairs(rows) do
+        local list = row[1] <= reach and below or above
+        list[#list + 1] = row
     end
-    -- one: the count when it was refused (Unghosted takes changed offers out of the record later)
-    S.refused[key] = { at = GetTime(), offers = offers, one = n == 1 }
-    if n == 1 and found[1] then MarkGhosts(key, found) end
+    for _, row in ipairs(pic.rows) do
+        if row[1] > limit then above[#above + 1] = row end
+    end
+    local sure, maybe = FM.SnipeUnitsThere(buy.qty, buy.quote, below, above)
+    local changed = sure + maybe >= buy.qty
+    if not changed then FM.SnipeNoteQuote(key, shown, sure, maybe) end
+    local hit = ReadyHit(key)
+    if changed then return "the offers changed meanwhile" .. (hit and ", the next wheel step asks again" or "") end
+    local n = sure > 0 and sure or maybe
+    if n <= 0 then return "the units at your price are gone" end
+    local said
+    if sure > 0 then
+        said = string_format("only %s of the %s units %s%s still there at your price", FM.FormatCount(n),
+            FM.FormatCount(buy.qty), n == 1 and "is" or "are", maybe > 0 and " surely" or "")
+    else
+        said = string_format("at most %s of the %s units may still be there at your price", FM.FormatCount(n), FM.FormatCount(buy.qty))
+    end
+    if not hit then return said end
+    return said .. ", the next wheel step " .. (sure > 0 and "buys " or "tries ")
+        .. (hit.qty < n and (FM.FormatCount(hit.qty) .. " of them") or n == 1 and "it" or "them")
 end
 
 -- A purchase failed (FRV-373). The log gets a line every time; the chat only when the item's reason or offer (the units
 -- and what the search showed for them) changed since its last failure, so a wheel step that meets the same refusal
--- says nothing new; a purchase that succeeds forgets it. A refusal of the server's (REFUSED) goes on to Refused, which
--- finds ghost listings (FRV-482); nothing pauses the item. verb = "cancelled" (default) or "failed"
+-- says nothing new; a purchase that succeeds forgets it. Nothing pauses the item. A quote that got dearer tells what is
+-- really there (TooDear); after a refusal of the server's (REFUSED) the item is searched first (FRV-615).
+-- verb = "cancelled" (default) or "failed"
 local function Failed(buy, why, verb)
     local key = buy.key
     local at = buy.quoteAt or GetTime()
     LogLine(table_concat({ LogNumber(time()), "f", key, LogNumber(buy.qty), LogNumber(buy.expected), LogNumber(buy.minUnit),
         LogNumber(buy.unit), LogNumber(buy.quote), buy.quoteAt and LogNumber((buy.quoteAt - buy.startAt) * 1000) or "",
         buy.foundAt and LogNumber(at - buy.foundAt, "%.1f") or "", RowsText(buy.rows), buy.search or "", why }, ","))
+    local said = why == WHY.dearer and TooDear(buy) or why
     local f = S.fails[key]
-    local same = f ~= nil and f.qty == buy.qty and f.expected == buy.expected
+    local same = f ~= nil and f.qty == buy.qty and f.expected == buy.expected and f.said == said
     if not same then
-        f = { qty = buy.qty, expected = buy.expected }
-        S.fails[key] = f
+        S.fails[key] = { qty = buy.qty, expected = buy.expected, said = said }
+        FM.Print("Snipe of " .. Name(key) .. " " .. (verb or "cancelled") .. ":", said)
     end
-    local new = not same or f.why ~= why
-    f.why = why
-    if new then FM.Print("Snipe of " .. Name(key) .. " " .. (verb or "cancelled") .. ":", why) end
-    if REFUSED[why] then Refused(buy) end
+    if REFUSED[why] then S.hot[key], S.first = GetTime(), key end
 end
 
 -- The milliseconds between two GetTime()s of a timing line, empty when one of them is missing
@@ -2370,24 +2419,24 @@ function FM.SnipeBuyClick(key)
     local left = Left(hit.key)
     if hit.cap > room or (left and hit.qty > left) then
         -- found while more budget or units were left (another purchase came since): buy what still fits
-        local qty, total, top, taken, cap = SizeHit(hit.rows, hit.shown, room, left)
+        local qty, total, top, taken, cap, reach = SizeHit(hit.rows, hit.shown, room, left)
         if qty <= 0 then
             S.hits[hit.key] = nil
             Refresh()
             return
         end
-        hit.qty, hit.total, hit.top, hit.rows, hit.cap = qty, total, top, taken, cap
+        hit.qty, hit.total, hit.top, hit.rows, hit.cap, hit.reach = qty, total, top, taken, cap, reach
     end
     S.hits[hit.key] = nil -- a hit is used once
     S.buyId = S.buyId + 1
     local now = GetTime()
-    -- cap = the most the quote may cost (FRV-612); rows, search, foundAt and startAt are for the log of a purchase that
-    -- fails (FRV-373); rows and sent for finding ghost listings (FRV-482), rows for the units it took (FRV-613); price,
-    -- from, answeredAt, startMark and sinceBought for the timing log (FRV-611)
+    -- cap = the most the quote may cost (FRV-612), reach the dearest price it counts and possible for the note of a
+    -- refused quote (FRV-614); rows, search, foundAt and startAt are for the log of a purchase that fails (FRV-373), rows
+    -- for the units it took (FRV-613); price, from, sent, answeredAt, startMark and sinceBought for the timing log (FRV-611)
     buy = { id = S.buyId, key = hit.key, itemID = hit.itemID, qty = hit.qty, expected = hit.total, cap = hit.cap,
-        stage = "quote", minUnit = hit.rows[1][1], t = now, budget = b, rows = hit.rows, search = hit.search,
-        foundAt = hit.t, startAt = now, sent = hit.sent, price = Limit(hit.key), from = "s", answeredAt = hit.answeredAt,
-        startMark = Mark() }
+        reach = hit.reach, possible = hit.possible, stage = "quote", minUnit = hit.rows[1][1], t = now, budget = b,
+        rows = hit.rows, search = hit.search, foundAt = hit.foundAt, startAt = now, sent = hit.sent, price = Limit(hit.key),
+        from = hit.from, answeredAt = hit.answeredAt, startMark = Mark() }
     local boughtAt = S.boughtAt[hit.key]
     if boughtAt and now - boughtAt <= SINCE_MAX then buy.sinceBought = now - boughtAt end
     S.buy = buy
@@ -2482,13 +2531,22 @@ FM.On("COMMODITY_PURCHASE_SUCCEEDED", function()
     end
     S.unanswered = 0
     Ended(buy, "bought", true)
-    S.boughtAt[buy.key] = GetTime()
+    local now = GetTime()
+    S.boughtAt[buy.key] = now
     S.hits[buy.key] = nil -- found before the purchase, the next search sizes it again
     -- the AH's next answers may still list its units; which rows it took is known when it paid what they cost (FRV-613)
-    if buy.reserved == buy.expected then NoteBought(buy) end
-    -- bought: its failures (FRV-373) and its last refusal (FRV-482) are forgotten
-    S.fails[buy.key], S.refused[buy.key] = nil, nil
+    local placed = buy.reserved == buy.expected
+    if placed then NoteBought(buy) end
+    S.fails[buy.key] = nil -- bought: its last failure is said again (FRV-373)
     S.lastSent = 0 -- look again right away
+    S.hot[buy.key], S.first = now, buy.key
+    if not orphan then
+        -- what its picture still shows at your price is the next wheel step's, with no search in between (FRV-615)
+        local pic = S.picture[buy.key]
+        if pic and not placed then pic.bought, pic.boughtAt = pic.bought + buy.qty, now end
+        FM.SnipeNoteBought(buy.key, buy.qty, buy.possible)
+        ReadyHit(buy.key)
+    end
     -- the purchase log (trade/Cost.lua) gets it with the quote this purchase confirmed (FRV-102: its confirm comes
     -- inside this file's handler of the quote, before the log's own handler has seen that quote)
     if FM.LogPurchase and type(buy.reserved) == "number" then FM.LogPurchase(buy.key, buy.qty, buy.reserved) end
@@ -2532,7 +2590,7 @@ FM.On("COMMODITY_PURCHASE_FAILED", function()
     UncountUnits(buy) -- the server says nothing was bought: give its units and its gold back
     Release(buy.budget, buy.key, buy.reserved, buy.qty)
     S.lastSent = 0
-    Failed(buy, WHY.faster, "failed") -- once per offer (FRV-373); a refusal toward a ghost listing (FRV-482)
+    Failed(buy, WHY.faster, "failed") -- once per offer (FRV-373)
     Refresh()
     WatchFollows(buy.key) -- its units given back: no longer "done" (FRV-306)
     -- a click while it waited counted its units as bought (FRV-608): the item's picks follow the plan shown again
@@ -2791,10 +2849,11 @@ function FM.SnipeStart()
     S.unanswered = 0
     S.noQuote = 0
     wipe(S.fails)
-    -- a refusal before this start is no longer the last one: a ghost needs both in one run (FRV-482); the answers the
-    -- client held are not known to be the sniper's
-    wipe(S.refused)
-    wipe(S.answer)
+    wipe(S.answer) -- the answers the client held are not known to be the sniper's
+    FM.SnipeNoteForget() -- what earlier quotes told is old (FRV-614)
+    wipe(S.hot)
+    wipe(S.held)
+    S.first, S.lastKey = nil, nil
     S.shift = nil -- the sniper window's list follows Shift from the first tick (FRV-374)
     S.waiting = nil
     S.lastSent = 0

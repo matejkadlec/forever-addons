@@ -408,7 +408,7 @@ GUIDE.settings = {
     { name = "After adding an item without a plan (Settings > Sniper)",
         text = "With the cursor in its max units box the item is added and the sniper window opens on it; while every sniped item needs max units it buys nothing until you type them. Added without max units it buys whatever the budget allows. A pick without AH purchases is such an item too." },
     { name = "Check watched items while the sniper window is open (Settings > Watchlist)",
-        text = "One watched item is searched per round after the sniped items, so a round takes one search longer; with nothing to snipe one about every 2 seconds. About 30 watched items are checked within a minute beside the snipes, more of them more slowly; the deep scan covers all of them every 15 minutes anyway. They wait while a hit waits for the wheel, in combat, during a deep scan and on Blizzard's Buy and Sell pages." },
+        text = "One watched item is searched per round after the sniped items, so a round takes one search longer; with nothing to snipe one about every 2 seconds, while a sniped item has offers one about every 30 seconds. About 30 watched items are checked within a minute beside the snipes, more of them more slowly; the deep scan covers all of them every 15 minutes anyway. They wait while a hit waits for the wheel (30 seconds at most), in combat, during a deep scan and on Blizzard's Buy and Sell pages." },
 }
 
 ---------------------------------------------------------------- lookups

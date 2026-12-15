@@ -54,8 +54,10 @@ end
 -- the guided tour's tables (core/Tour.lua, FRV-159) follow it, and the UI files register the tour's anchors with it;
 -- the row tooltips' shared sections and their switches (ui/RowTips.lua, FRV-546) follow the marketplace window's last
 -- file, and its row tooltips read them; the sniper's price thresholds (trade/SnipePrice.lua, FRV-558) follow the Picks
--- plan, and the table's snipe targets read them
+-- plan, and the table's snipe targets read them; what a refused quote tells the sniper (scan/SniperQuote.lua, FRV-614)
+-- follows the search queue, and the sniper reads it
 local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.lua", ["core/Guide.lua"] = "core/Tour.lua",
+    ["scan/SearchQueue.lua"] = "scan/SniperQuote.lua",
     ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/Picks.lua"] = "trade/PickState.lua",
     ["trade/PickState.lua"] = "trade/SnipePrice.lua" } }
 

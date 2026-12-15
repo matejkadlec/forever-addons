@@ -18,11 +18,10 @@ local _, FM = ...
 --   list      the sniped items in Blizzard's ScrollBox (8 rows, a scroll bar with more): item, buyout, cheapest now
 --             (with the units at or under your buyout), bought now (against the limit, "490/600", or since the count
 --             was last reset), bought today, the state in words, a Buy button on a row with an offer (FRV-40), pause /
---             resume (FRV-101: a paused row is greyed with "paused"; only you pause an item, FRV-482: the tooltip names
---             the ghost listings the sniper ignores instead), x = stop sniping it, the two at the row's right
---             end; a click loads the item into the add row, a right-click opens its menu: "Watch price instead"
---             pauses the snipe and watches the item's price at its buyout (FRV-149). Without the scroll bar the rows
---             reach the end of the header line (FRV-101). Each column is as wide as its widest value (FRV-128, Layout:
+--             resume (FRV-101: a paused row is greyed with "paused"; only you pause an item, FRV-482), x = stop
+--             sniping it, the two at the row's right end; a click loads the item into the add row, a right-click opens
+--             its menu: "Watch price instead" pauses the snipe and watches the item's price at its buyout (FRV-149).
+--             Without the scroll bar the rows reach the end of the header line (FRV-101). Each column is as wide as its widest value (FRV-128, Layout:
 --             measured in the row's font when the window is made, the window widened for them), a long name takes a
 --             second line. While sniping the list takes the wheel only with Shift held (FRV-374)
 --   budget    "Automatically refresh budget" with "Clear done", "Clear paused" and "Clear all" at the row's right end
@@ -570,14 +569,6 @@ local function RowTooltip(self)
         -- FRV-506: Every sniped item needs max units is on and the item has no number
         GameTooltip:AddLine("No max units: not searched or bought until you set them. Click the row, type max units, Update.",
             1, 0.6, 0.2, true)
-    end
-    -- the ghost listings it ignores (FRV-482): the AH shows them, the server refused them twice
-    local ghosts = FM.SnipeGhosts and FM.SnipeGhosts(key)
-    if ghosts then
-        GameTooltip:AddLine("Ignored: ghost listings (the server refuses them, but the AH still shows them)", 1, 0.6, 0.2, true)
-        for _, g in ipairs(ghosts) do
-            GameTooltip:AddLine("  " .. FM.FormatCount(g.qty) .. " at " .. FM.FormatMoney(g.unit), 1, 0.6, 0.2)
-        end
     end
     -- what it bought since its count was last reset, against the limit when it has one (FRV-128)
     if state.n or state.got > 0 then

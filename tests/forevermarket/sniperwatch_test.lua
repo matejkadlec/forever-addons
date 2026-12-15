@@ -7,6 +7,9 @@
 --     per auction is searched as the Sell tab does (nothing is bought), its answer is no "cannot be sniped" error
 --   * no watched item is searched while a hit waits for the wheel, on a Blizzard Buy or Sell page or its Auctions tab,
 --     with the setting off or the marketplace off, or once the sniper stops (its window closed)
+--   * FRV-615: while an item is hot (a hit, a purchase or a refused quote of it in the last 10 s) no watched item and no
+--     request of the Sell tab goes out, but one of each after it waited 30 s, also while a hit waits; as before once no
+--     item is hot any more
 --   * the banner names them: "Sniping 2 items · a round takes about 3 s · also checking 3 watched items", with nothing
 --     sniped "Checking 2 watched items"
 --   * the answer to such a search is logged once per 10 minutes per item, as a sniped item's
@@ -113,7 +116,7 @@ H.test("sniper and watches: no watched item while a hit waits; the hit is bought
     FM.SnipeSet(tostring(THICK), 300)
     Watch(FM, env, W1)
     ah.results[LEATHER] = { { unitPrice = 90, quantity = 5, numOwnerItems = 0 } }
-    Ticks(9)
+    Ticks(9) -- at most 30 s (FRV-615, below)
     H.eq(Has(ah.searched, W1), false, "the watched item waits while a hit waits")
     H.eq(#ah.searched, 9, "the snipes keep their pace")
     FM.SnipeBuyClick()
@@ -177,4 +180,86 @@ H.test("sniper and watches: the answer to a watched item's search is logged once
     env.clock = env.clock + 6 * 60
     FM.snipeState.watchAsked[W1] = env.clock
     H.eq(FM.SnipeSkipCapture(key), false, "10 minutes on: logged again")
+end)
+
+H.test("sniper and watches: a watched item and the Sell tab wait for a busy item 30 s at most, then as before (FRV-615)", function()
+    local FM, env, ah, Ticks = Load()
+    FM.SnipeSet(tostring(LEATHER), 100)
+    FM.SnipeSet(tostring(THICK), 300)
+    Watch(FM, env, W1)
+    local n = 0
+    -- when each search went out, in seconds since the first tick
+    local from, at = env.clock, {}
+    local send = ah.SendSearchQuery
+    ah.SendSearchQuery = function(itemKey)
+        local id = itemKey.itemID
+        at[id] = at[id] or {}
+        at[id][#at[id] + 1] = env.clock - from
+        send(itemKey)
+    end
+    local function Busy(seconds) -- every answer of the first one shows other units: a new hit, never bought
+        for _ = 1, seconds do
+            n = n + 1
+            ah.results[LEATHER] = { { unitPrice = 90, quantity = 5 + n, numOwnerItems = 0 } }
+            Ticks(1)
+        end
+    end
+    Busy(2)
+    env.C_Timer.NewTicker = function() return { Cancel = function() end } end -- the request list's own tick: not while sniping
+    FM.SearchRequest(tostring(W2), "c") -- the Sell tab's, 2 s after the start
+    Busy(70)
+    H.eq(#at[W1], 2, "the watched item twice in 72 s")
+    H.eq(at[W1][1] >= 30 and at[W1][1] <= 34 and at[W1][2] - at[W1][1] >= 30 and at[W1][2] - at[W1][1] <= 34, true,
+        "every 30 s: " .. table.concat(at[W1], ", "))
+    H.eq(#at[W2] == 1 and at[W2][1] >= 30 and at[W2][1] <= 36, true, "the Sell tab's price after 30 s: " .. at[W2][1])
+    H.eq(#at[LEATHER] >= 30 and #at[THICK] >= 30, true, "the two snipes take turns meanwhile")
+    -- its units gone: 10 s later one a round again
+    ah.results[LEATHER] = {}
+    Ticks(12)
+    local before = #at[W1]
+    Ticks(6)
+    H.eq(#at[W1], before + 2, "a watched item a round")
+    FM.SearchRequest(tostring(W2), "c")
+    Ticks(4)
+    H.eq(#at[W2], 2, "the Sell tab's price after a few seconds")
+end)
+
+H.test("sniper and watches: a watched item searched in the middle of a busy round takes no turn at its end (FRV-615)", function()
+    local FM, env, ah, Ticks = Load()
+    for _, id in ipairs({ LEATHER, THICK, 2934, 2319 }) do FM.SnipeSet(tostring(id), 100) end
+    Watch(FM, env, W1)
+    -- one item busy for a time that ends at every point of a round: afterwards the snipes keep their pace
+    local n = 0
+    for busy = 16, 30 do
+        for _ = 1, busy do
+            n = n + 1
+            ah.results[LEATHER] = { { unitPrice = 90, quantity = 5 + n % 7, numOwnerItems = 0 } }
+            Ticks(1)
+        end
+        ah.results[LEATHER] = {}
+        Ticks(20) -- no longer busy
+        local from = #ah.searched
+        Ticks(20)
+        local watched = 0
+        for i = from + 1, #ah.searched do
+            if ah.searched[i] == W1 then watched = watched + 1 end
+        end
+        H.eq(watched, 4, "busy for " .. busy .. " s: one of five searches is the watched item's")
+    end
+end)
+
+H.test("sniper and watches: the banner's round stays right while no watched item may go (FRV-615)", function()
+    local FM, env, ah, Ticks = Load()
+    FM.SnipeSet(tostring(LEATHER), 100)
+    FM.SnipeSet(tostring(THICK), 300)
+    Watch(FM, env, W1)
+    Ticks(6)
+    env.AuctionHouseFrame = { AuctionsFrame = { IsShown = function() return true end } }
+    Ticks(300)
+    H.eq((FM.SnipeStatus()):find("a round takes about 2 s", 1, true) ~= nil, true, "the Auctions tab open: " .. FM.SnipeStatus())
+    env.AuctionHouseFrame = nil
+    Ticks(2)
+    H.eq((FM.SnipeStatus()):find("a round takes about [23] s") ~= nil, true, "closed again: " .. FM.SnipeStatus())
+    Ticks(6)
+    H.eq((FM.SnipeStatus()):find("a round takes about 3 s", 1, true) ~= nil, true, "with the watched item: " .. FM.SnipeStatus())
 end)
