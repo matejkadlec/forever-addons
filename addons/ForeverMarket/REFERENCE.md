@@ -2434,8 +2434,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       around it `r` (`xr`), which `tools/fm_analyze.py listings` leaves out (Data format). Not yet verified in game
   * **The status** (1.57, FRV-188): a column right after Expected without a header label, empty by default; Expected's
     numbers stay where they are and the icon sits to their right (18 px, from On AH, C/8h and C/24h). A warning sign
-    (the dialogs' alert, `Interface\DialogFrame\UI-Dialog-Icon-AlertNew`): a unit of the pick earns less than your
-    minimum profit (the Profit of the budget row); hover: "Below your min. profit setting." A red cross (the ready
+    (the dialogs' alert, `Interface\DialogFrame\UI-Dialog-Icon-AlertNew`): the pick earns less than your
+    minimum profit (the Profit of the budget row); hover: "Below your min. profit setting." (the % on a unit, the amount
+    on the whole pick, FRV-635). A red cross (the ready
     check's `UI-LFG-DeclineMark` atlas, the loot roll's Pass where the client has none): the pick loses money now, its
     Expected under 0 ("-26s 09c 8h", the minus in red; for a held plan's pick the Expected at the price now shows
     then); hover: "Is not profitable as of now." A set pick can get either;
@@ -2504,14 +2505,24 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     names its "Deposit", the summary's tooltip the plan's "Deposits"; Invest and the budget stay what the picks buy. Both checked,
     the settings' Invest logic decides (Picks tab, `tableInvestLogic`): "The smaller budget" (default) = within
     both budgets, "The larger budget" = within one of them ("12g 40s (75% and 20g, the
-    smaller)" in the summary). **Profit** is the minimum profit per item of a pick, after the AH cut, against what one
-    unit costs you (`FM.PicksProfit`, `FM.PicksMinUnit` in trade/Picks.lua): P % of that cost (`tableProfitPct`,
-    default 10, checked, 0 to 999) and / or the amount (`tableProfitAmount`, default 10c, unchecked, up to 999g 99s
-    99c; gold box 3 digits); both checked, the settings' Profit logic (Picks tab, `tableProfitLogic`): "One is enough"
+    smaller)" in the summary). **Profit** is the minimum profit of a pick, after the AH cut
+    (`FM.PicksProfit`, `FM.PickEarns` in trade/Picks.lua): P % of what one unit costs you, on each unit (`tableProfitPct`,
+    default 10, checked, 0 to 999), and / or an **amount of the whole pick**, all its units together
+    (`tableProfitAmount`, default 1g, unchecked, up to 999g 99s 99c; gold box 3 digits; 1.172, FRV-635: until 1.171 the
+    amount was per unit and 10c by default, so 1g left out a pick of 20 units that earns 8g; a saved amount keeps its
+    value). The pick's units are what it lists (what it makes or buys and what you hold of it, at what those cost you)
+    and, for one with progress, what its plan made already; a recipe's price is not in it (its payback has its own
+    check). Both checked, the settings' Profit logic (Picks tab, `tableProfitLogic`): "One is enough"
     (default) = a pick meeting one of them passes, the lower minimum, "Both are needed" = the higher. It replaces the
-    built-in 10c and 3% and the settings panel's table minimum for picks; it holds for every kind (crafts run by run,
-    Stock picks against what you paid, vendor resells, flips), and the reason names it: "under your minimum profit per
-    item, 10% = 8c", "10% = 33c or 25c, the lower one". A flip pick is checked on its **expected** profit per item
+    built-in 10c and 3% and the settings panel's table minimum for picks; it holds for every kind (crafts run by run for
+    the %, Stock picks against what you paid, vendor resells, flips), and the reason names it: "under your minimum profit
+    per item, 10% = 8c", "it earns 45c on its 10 units, under 1g per pick" (both checked: "... and under 10% = 8c per
+    item"). The amount is checked where each kind of pick is judged, once it has its size, so a pick that the gold, the
+    buyers or the materials left trim under it is none, and one stopped by its share of the gold says "(one pick's share,
+    2g, buys no more)" and is judged again with the gold of empty places like any pick refused for its share. A candidate
+    without a size yet drops out by the amount only when it earns nothing. With an amount a craft pick goes on while a
+    craft earns more than its deposit (the % alone stops it at the %); with one enough, crafts under the % join only while
+    the pick can still reach the amount, and a pick that does not is planned again by the % alone. A flip pick is checked on its **expected** profit per item
     (1.79, FRV-280: Expected before the confidence over the units bought and held; the share of one listing that sells,
     the rest later at 85%, a unit beyond one listing at half the list price, a Dip's chance that the price is back and,
     from 1.95, what its listing brings once it is, FRV-341, see Flip), not
@@ -2526,7 +2537,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     everything into the best pick. When the plan finds fewer picks than Picks with gold left, the shares of the
     empty places go to the picks it found (1.71, FRV-240): it is planned again, a frame later, with the places it
     filled (budget 10g, Picks 5, 3 found: up to 3g 33s each, not 2g). A pick that could not use more than it got (its
-    batch, the room on the AH, the units listed, what you hold, its minimum profit: judged again with all the gold
+    batch, the room on the AH, the units listed, what you hold, its Profit %: judged again with all the gold
     left, `CanUseMore`) keeps its size and the others share the rest wherever it ranks (one held at 1g, two more:
     4g 50s each); this repeats while places stay empty or another pick reaches what it can use, at most 4 passes,
     and the table says "computing" until the last. A plan that fills its places is the plan of before. Your set

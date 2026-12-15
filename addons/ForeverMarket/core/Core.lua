@@ -87,7 +87,8 @@ FM.DEFAULTS = {
                                -- within one of them (the larger)
     tableProfitPct = 10, -- picks: "Profit [P] %": a pick earns at least P % of what one unit costs you per item (FRV-126)
     tableProfitPctOn = true, -- picks: the Profit % checked
-    tableProfitAmount = 10, -- picks: "Profit ... [g] [s] [c]": a pick earns at least this per item, in copper (FRV-126)
+    tableProfitAmount = 10000, -- picks: "Profit ... [g] [s] [c]": a pick earns at least this in total, all its units, in
+                               -- copper (FRV-126; per item and 10c by default until 1.171, FRV-635: a saved one stays)
     tableProfitManual = false, -- picks: the Profit amount checked
     tableProfitLogic = "either", -- picks: Profit under "When % and amount are both checked" (settings, Picks tab,
                                  -- FRV-126), both boxes checked: "either" = one of them is met (the lower), "both" =
@@ -356,8 +357,8 @@ FM.SETTING_RANGE = {
     -- 9999g, since FRV-221; 6 digits until 1.58: a larger saved amount is clamped to the new limit at load)
     tableInvestPct = { 1, 999 },
     tableInvestAmount = { 0, 9999 * 10000 + 9999 },
-    -- the Picks row's Profit (FRV-126): the % of a unit's cost (3 digits) and the amount (999g 99s 99c, as the table's
-    -- minimum profit per item)
+    -- the Picks row's Profit (FRV-126): the % of a unit's cost (3 digits) and the amount of a whole pick (FRV-635; 999g
+    -- 99s 99c, as the table's minimum profit per item)
     tableProfitPct = { 0, 999 },
     tableProfitAmount = { 0, 999 * 10000 + 9999 },
     -- the Watchlist section (FRV-145): a new watch's min. units and change, the quiet time of every watch (0: none)

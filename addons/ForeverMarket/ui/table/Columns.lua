@@ -373,7 +373,7 @@ local PICK_COLUMNS = {
     -- the pick's status (FRV-188): no header label, an icon (b.status, placed by LayoutColumns) right of Expected's
     -- numbers, which stay where they are; its 18 px came from On AH, C/8h and C/24h
     { title = "", tipTitle = "Status", status = true, width = 18, text = function() return "" end,
-        tip = "A warning sign: a unit of the pick earns less than your minimum profit (the Profit of the budget row). A red cross: the pick loses money as of now (its Expected under 0). Empty: it earns what it should. A number you set in Amount can do either, and so can a plan held with Auto-refresh off or a frozen plan once a scan moved the price. Hover the icon for its words.",
+        tip = "A warning sign: the pick earns less than your minimum profit (the Profit of the budget row: the % per item, the amount per pick). A red cross: the pick loses money as of now (its Expected under 0). Empty: it earns what it should. A number you set in Amount can do either, and so can a plan held with Auto-refresh off or a frozen plan once a scan moved the price. Hover the icon for its words.",
         sort = function(p)
             local kind = FM.TablePickStatus(p)
             return kind == "loss" and 2 or (kind == "warn" and 1 or 0)

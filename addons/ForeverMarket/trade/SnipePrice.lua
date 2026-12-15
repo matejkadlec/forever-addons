@@ -97,12 +97,19 @@ end
 -- (other + spend x (1 + k)) / div stays at most FM.MaxCostFor(rule, v). spend and div are the plan's own units: a set
 -- flip's purchases since its plan come off pick.buys later (ShowSet), never off them (review round 1 of PR 220: the
 -- price rose by its units over the units left). k is at most FM.SNIPE_DYN_MAX_UPLIFT (FRV-607): a lower k only lowers
--- the cost, so the pick still earns its minimum. A price is rounded down to a whole copper and never under its "up to"
+-- the cost, so the pick still earns its minimum (its amount on all its units together, FRV-635). A price is rounded down to a whole copper and never under its "up to"
 function FM.PickSnipePrices(pick, rule)
     local d = type(pick) == "table" and pick.snipeDyn
     if type(d) ~= "table" or type(pick.buys) ~= "table" or type(rule) ~= "table" then return nil end
     local v, other, div, spend = tonumber(d.v), tonumber(d.other) or 0, tonumber(d.div), tonumber(d.spend)
     if not (v and div and div > 0 and spend and spend > 0) then return nil end
+    -- the amount of the plan's Profit is of the whole pick (FRV-635): what its other units do not earn of it, spread
+    -- over the units it is bought for (d.units; a flip's: all it lists)
+    if rule.amount then
+        local units = tonumber(d.units) or tonumber(pick.profitUnits) or tonumber(pick.listUnits) or 1
+        rule = { pct = rule.pct, logic = rule.logic,
+            amount = math_max(0, rule.amount - (tonumber(d.earned) or 0)) / math_max(1, units) }
+    end
     local k = (FM.MaxCostFor(rule, v) * div - other) / spend - 1
     if not (k > 0) or k == math.huge then return nil end
     k = math_min(k, FM.SNIPE_DYN_MAX_UPLIFT)

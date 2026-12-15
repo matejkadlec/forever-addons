@@ -58,9 +58,10 @@ local _, FM = ...
 --     stays as "Stock": list them); your own materials are used first unless "Exclude stock for crafting" (FRV-90;
 --     valued at what they would sell for), nothing is bought that you are selling
 --   * no loss: at the usual low price (or the lowest of the last 3 days) still a profit
---   * the minimum profit per item (1.42, FRV-126): the Profit of the Picks row, P % of what one unit costs you (default
---     10) and / or an amount (default 10c, unchecked), both checked the lower by default (a setting); 10c and 3% of the
---     cost were built in before
+--   * the minimum profit (1.42, FRV-126): the Profit of the Picks row, P % of what one unit costs you (default 10)
+--     and / or an amount of the whole pick, all its units together (1.172, FRV-635; per unit until then; default 1g,
+--     unchecked), both checked the lower by default (a setting); 10c and 3% of the cost were built in before. The amount
+--     is checked once the pick has its size (its batch, its gold, the materials left): FM.PickEarns
 --   * units of the pick's item you hold that cost gold count at what they cost (1.42, FRV-134, FM.PaidBasis: your pool
 --     of the item, the item tooltip's basis), the rest (looted ones cost nothing, FRV-395) at what one more costs now
 --   * recipes to learn need a known price and a known skill requirement; the price is part of the plan. One you
@@ -125,7 +126,7 @@ local PCT_MAX = 100             -- the highest "[X] %": all your gold (FRV-250; 
 local OVER_PCT_MAX = 999        -- ...and with "Allow a budget over your gold" (FRV-95)
 local PICK_SLOTS = 3            -- default "across [Y] picks": the plan has up to this many picks
 local PROFIT_PCT = 10           -- "Profit [P] %" (FRV-126): a pick earns at least 10% of a unit's cost per item...
-local PROFIT_AMOUNT = 10        -- ...or, its amount checked, 10c (the defaults; 10c and 3% were built in before)
+local PROFIT_AMOUNT = 10000 -- the Profit amount of a pick without a saved one: 1g (FRV-635)
 local MIN_SCORE = 200           -- 2s expected profit, or 1% of one pick's share of the plan's gold when that is more
 local MAX_PICKS = 12
 -- "Let the plan choose the number of picks" (FRV-268, FM.PicksCount): how many picks a plan has, from the readings of its candidates (one
@@ -258,11 +259,12 @@ end
 
 local GREY, ORANGE, WHITE = "|cFF9D9D9D", "|cFFFF9933", "|cFFFFFFFF"
 
----------------------------------------------------------------- the minimum profit per item (FRV-126)
+---------------------------------------------------------------- the minimum profit of a pick (FRV-126, FRV-635)
 
--- The Picks row's "Profit [P] % [x] [g] [s] [c] [ ]": the minimum profit per item of a pick, after the AH cut, against
--- what one unit costs you. The % of that cost, the amount, or both checked: tableProfitLogic "either" (the default)
--- passes a pick that meets one of them (the lower minimum), "both" one that meets both (the higher).
+-- The Picks row's "Profit [P] % [x] [g] [s] [c] [ ]": the minimum profit of a pick after the AH cut. The % is of what one
+-- unit costs you (so also of the whole pick's cost), the amount is of the whole pick, all its units together (FRV-635:
+-- per unit until 1.171, so 1g left out a pick of 20 units that earns 8g). tableProfitLogic with both checked: "either"
+-- (the default) passes a pick that meets one of them (the lower minimum), "both" one that meets both (the higher).
 -- Returns { pct, amount (nil = unchecked), logic ("either" | "both", only with both) }
 function FM.PicksProfit(s)
     s = s or FM.GetSettings()
@@ -288,10 +290,50 @@ function FM.PicksMinUnit(rule, unitCost)
     return byPct or rule.amount or 0
 end
 
+-- Whether a pick earns the Picks row's Profit (rule, FM.PicksProfit; FRV-635): unit = the profit of one of its units,
+-- unitCost = what that unit costs you, units = all the pick's units (what it lists, and what its plan made already and
+-- is no longer here), total = what they earn together (nil: unit x units). The % is checked on a unit, which is the same
+-- as on the whole pick; the amount on the total. units nil: the size is not known yet (a candidate before it is sized),
+-- so the amount can only rule out one that earns nothing. Returns whether it does, and whether the % and the amount hold
+function FM.PickEarns(rule, unit, unitCost, units, total)
+    local byPct = not rule.pct or unit >= rule.pct / 100 * math_max(0, unitCost or 0)
+    local byAmount = true
+    if rule.amount then
+        if units then
+            byAmount = (total or unit * units) >= rule.amount - 1e-6
+        else
+            byAmount = unit > 0 or (rule.amount <= 0 and unit >= 0)
+        end
+    end
+    if rule.pct and rule.amount and rule.logic ~= "both" then return byPct or byAmount, byPct, byAmount end
+    if not (rule.pct or rule.amount) then return unit >= 0, true, true end
+    return byPct and byAmount, byPct, byAmount
+end
+
+-- Why a pick does not earn it, in words (the same arguments; verb: "earns", a flip's "is expected to earn"): "under your
+-- minimum profit per item, 10% = 8c" (the % alone), "it earns 45c on its 10 units, under 1g per pick", with both checked
+-- whichever failed
+function FM.PickUnderText(rule, unit, unitCost, units, total, verb)
+    if not rule.amount then return "under your minimum profit per item, " .. FM.PicksProfitText(rule, unitCost) end
+    local _, byPct, byAmount = FM.PickEarns(rule, unit, unitCost, units, total)
+    local pct = rule.pct and string_format("%d%% = %s per item", rule.pct, M(rule.pct / 100 * math_max(0, unitCost or 0)))
+    verb = verb or "earns"
+    if byAmount and not byPct then return string_format("it %s %s per item, under %s", verb, M(math_max(0, unit)), pct) end
+    total = total or (units and unit * units)
+    local text
+    if not units or total < 0.5 then
+        text = string_format("it %s nothing after the AH cut", verb)
+    else
+        text = string_format("it %s %s on its %s unit%s", verb, M(total), FM.FormatCount(units), units == 1 and "" or "s")
+    end
+    return text .. ", under " .. M(rule.amount) .. " per pick" .. (not byPct and (" and under " .. pct) or "")
+end
+
 -- The rule in words. The reasons (with a unit's cost): "10% = 8c", "25c", "10% = 33c or 25c, the lower one" ("... and
--- 25c, the higher one"); style "short" (the summary line): "10%", "10% or 25c, the lower"; style "line" (tooltips):
--- "at least 10% or 25c per item, the lower one". The settings page's pairs (FM.SettingRule): "higher" reads as "both",
--- "lower" as "either", "sum" as "10% + 25c"
+-- 25c, the higher one"); style "short" (a table's own pair, the settings page's): "10%", "10% or 25c, the lower"; the
+-- Picks row's Profit, whose amount is per pick (FRV-635): style "pick" (the summary line): "10%", "1g per pick", "10% per
+-- item or 1g per pick, the lower"; style "line" (tooltips): "at least 10% per item or 1g per pick, the lower one". The
+-- settings page's pairs (FM.SettingRule): "higher" reads as "both", "lower" as "either", "sum" as "10% + 25c"
 function FM.PicksProfitText(rule, unitCost, style)
     local pct
     if rule.pct then
@@ -299,6 +341,10 @@ function FM.PicksProfitText(rule, unitCost, style)
         if unitCost and not style then pct = pct .. " = " .. M(rule.pct / 100 * math_max(0, unitCost)) end
     end
     local amount = rule.amount and M(rule.amount)
+    if style == "line" or style == "pick" then
+        if pct and (amount or style == "line") then pct = pct .. " per item" end
+        if amount then amount = amount .. " per pick" end
+    end
     local main, tail = pct or amount or M(0), nil
     if pct and amount and rule.logic == "sum" then
         main = pct .. " + " .. amount
@@ -307,8 +353,8 @@ function FM.PicksProfitText(rule, unitCost, style)
         main = pct .. (both and " and " or " or ") .. amount
         tail = both and "the higher" or "the lower"
     end
-    if style == "line" then return "at least " .. main .. " per item" .. (tail and (", " .. tail .. " one") or "") end
-    if style == "short" then return main .. (tail and (", " .. tail) or "") end
+    if style == "line" then return "at least " .. main .. (tail and (", " .. tail .. " one") or "") end
+    if style == "short" or style == "pick" then return main .. (tail and (", " .. tail) or "") end
     return main .. (tail and (", " .. tail .. " one") or "")
 end
 
@@ -316,13 +362,22 @@ end
 
 local P -- state of one pass: view, demand cache, own position, plan state
 
--- A pick's minimum profit of a unit that costs unitCost (the Profit of the Picks row, FRV-126), and why one earns less
-local function MinUnit(unitCost)
-    return FM.PicksMinUnit(P.profit, unitCost)
+-- Whether a pick earns the Profit of the Picks row (FRV-126, FRV-635), and why it does not (FM.PickEarns,
+-- FM.PickUnderText)
+local function Earns(unit, unitCost, units, total)
+    return (FM.PickEarns(P.profit, unit, unitCost, units, total))
 end
 
-local function UnderProfit(unitCost)
-    return "under your minimum profit per item, " .. FM.PicksProfitText(P.profit, unitCost)
+local function UnderProfit(unit, unitCost, units, total, verb)
+    return FM.PickUnderText(P.profit, unit, unitCost, units, total, verb)
+end
+
+-- Behind the reason of a pick under the amount whose gold stopped it (FRV-635): a larger share can make it one
+-- (ShareRefused, IsGoldShort). With no amount checked a larger buy does not change the profit per item: nothing
+function FM.PickShareNote(limited)
+    if not (limited and P.profit.amount) then return "" end
+    return P.places > 1 and string_format(" (one pick's share, %s, buys no more)", M(P.perPick))
+        or string_format(" (the plan's gold, %s, buys no more)", M(P.budgetLeft))
 end
 
 -- Units you own (bags, bank and what waits in your mail, FRV-309; not what you wear): usable for crafting
@@ -1211,7 +1266,12 @@ end
 -- unitsCap counts the units its crafts make for sure, so the crafts and their materials are the ones of a sure yield
 -- (FRV-477: an amount of 200 at 1 a craft buys the materials of 200 crafts); each run's profit is at the average, and
 -- plan.bonus is the whole units the extra results add on average (0 for a sure yield)
-local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin)
+-- The Profit of the Picks row: the % holds for each craft. Its amount is of the whole pick (FRV-635), which no craft alone
+-- has to earn: one goes on while a craft earns more than its deposit (dep per unit), and EvaluateCraft checks the total.
+-- With both checked and one enough, a plan whose next craft is under the % goes on for the amount only while the crafts
+-- left can still reach it (extra: the units the pick has besides), P.pastPct then says so; P.byPct: planned by the %
+-- alone, once the amount was not reached (EvaluateKind)
+local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra)
     local makes = FM.CraftYield(row.craft) -- on average
     local sure = row.craft.makes or 1
     local sellNet = (sellAt or row.sell) * (1 - AH_CUT)
@@ -1237,8 +1297,23 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin)
             break
         end
         local runProfit = sellNet * makes - value
-        -- each unit of the run earns at least the Profit of the Picks row (FRV-126)
-        if runProfit < MinUnit(value / makes) * makes and not anyMargin then
+        local stop = false
+        if not anyMargin then
+            local rule, unit = P.profit, runProfit / makes
+            local _, byPct = FM.PickEarns(rule, unit, value / makes)
+            if not rule.amount or (P.byPct and rule.pct) then
+                stop = not byPct
+            elseif rule.logic == "both" then
+                stop = not byPct or unit <= dep
+            elseif not (rule.pct and byPct) then
+                stop = unit <= dep
+                if rule.pct and not stop then
+                    stop = plan.profit + (maxRuns - plan.runs) * runProfit + extra * unit < rule.amount
+                    if not stop then P.pastPct = true end
+                end
+            end
+        end
+        if stop then
             plan.stop = "margin"
             plan.tried = run -- the run that no longer earns it: what its materials would cost (FRV-133)
             break
@@ -1908,7 +1983,8 @@ end
 -- (WaitInfo, waiting pays, FRV-103): "Stock, wait", listed at the target price once the price is back; its gold is
 -- tied up longer, the score counts 8 / (8 + the hours). The units of a Dip (w.dip: bought for a Dip pick, held of a
 -- Dip or of a Buy-out the gold cannot pay for) count their listing as the Dip's own Expected does (FRV-344)
-local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, w)
+-- gone: units its plan crafted that are no longer here (listed or sold): they count in the pick's profit (FRV-635)
+local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, w, gone)
     local commodity = d.commodity
     -- the share of its listing that sells, at the price it lists at (FRV-441; a wait's at its target)
     local q, share = Share(row, d, n, b.listed, (w and not w.dip) and w.T or row.sell)
@@ -1933,8 +2009,9 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         expected = ListingExpected(n, m, b.dep, q)
         listAt = row.sell
     end
-    if m < MinUnit(paidUnit) then
-        return nil, UnderProfit(paidUnit) .. (known > 0 and string_format(" (your %s cost %s each: %s)", Count(n),
+    local units = n + (gone or 0)
+    if not Earns(m, paidUnit, units) then
+        return nil, UnderProfit(m, paidUnit, units) .. (known > 0 and string_format(" (your %s cost %s each: %s)", Count(n),
             M(paidUnit), HeldBasisText(n, known)) or "")
     end
     if expected <= 0 then
@@ -1949,7 +2026,8 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
     if score < P.minScore then return nil, TooSmall(score, conf) end
     -- unitCost and sellShare: what one unit costs and the share of a listing that sells, for its status (FM.PickStatus)
     local pick = { key = row.key, kind = "stock", wait = w, score = score, conf = conf, listAt = listAt, invest = 0,
-        unitProfit = m, unitCost = paidUnit, sellShare = q, held = n, listUnits = n, batch = n, expected = expected * conf,
+        unitProfit = m, unitCost = paidUnit, profitUnits = units, profitAll = m * units,
+        sellShare = q, held = n, listUnits = n, batch = n, expected = expected * conf,
         cand = c, trial = NewTrial(), steps = {}, shopping = {} }
     if w then pick.steps[1] = WaitStep(w) end
     local list = {
@@ -2028,7 +2106,7 @@ local function EvaluateCraft(c)
     local w = c.kind == "craft" and WaitInfo(row, d) or nil
     local waiting = w and w.pays and w or nil
     -- a craft that earns too little at the price now is a pick only as a wait
-    if c.dipOnly and not waiting then return nil, UnderProfit(tableCost) end
+    if c.dipOnly and not waiting then return nil, UnderProfit(sellNet - tableCost, tableCost) end
     -- the batch's margin is the one of the price it lists at (a wait lists at its target)
     local b, noBatch = Batch(row, d, (waiting and waiting.T * (1 - AH_CUT) or sellNet) - tableCost, dep, room, want)
     if not b then return nil, noBatch end
@@ -2053,11 +2131,13 @@ local function EvaluateCraft(c)
     -- a carried pick: the units crafted for it that you still hold go to the AH with it, and of the rest what you held
     -- when its plan was made (heldOwn)
     local crafted, craftedHeld = 0, 0
+    local gone = 0 -- of those the ones listed or sold already: the pick's profit counts its whole target (FRV-635)
     local bonus = 0 -- the extra units of a craft that makes more on average (FRV-477), from its plan below
     if carry then
         -- (done: the progress, at the sure yield for one that makes more on average; units: what its crafts made, FRV-477)
         crafted = carry.done
         craftedHeld = math_min(carry.units or crafted, heldAll)
+        gone = (carry.units or crafted) - craftedHeld
         held = math_min(heldAll - craftedHeld, carry.held) + craftedHeld
     end
     -- its target and progress (FRV-104): a new pick's target is what it makes now, from now on; a carried one keeps its
@@ -2103,7 +2183,7 @@ local function EvaluateCraft(c)
         end
         local notes = {}
         local conf = Confidence(row, d, b, saturation, notes)
-        local pick, reason = StockPick(c, row, held, heldAll, d, room, b, tableCost, conf, notes, waiting)
+        local pick, reason = StockPick(c, row, held, heldAll, d, room, b, tableCost, conf, notes, waiting, gone)
         if pick and carry then
             Track(pick, 0)
             table.insert(pick.steps, 1, "make") -- written by FM.PickMakeStep
@@ -2129,12 +2209,14 @@ local function EvaluateCraft(c)
     local unitsMax = runsMax * makes
     if runsMax < 1 then return OnlyHeld(BatchShort(b, room, makes)) end
     if cap <= 0 then return OnlyHeld(NoGold()) end
-    local plan = PlanCraft(row, cap, unitsMax, waiting and waiting.T or nil, want ~= nil)
+    local plan = PlanCraft(row, cap, unitsMax, waiting and waiting.T or nil, want ~= nil, dep, held + gone)
     P.tried = plan.tried or plan.trial -- what the materials would cost, for the reason of a later drop (FRV-133)
     if plan.runs == 0 then
         if plan.stop == "gold" then return OnlyHeld(NoGold()) end
-        return OnlyHeld(plan.stop == "margin" and string_format("no craft earns your minimum profit per item (%s) with the "
-            .. "materials on the AH now", FM.PicksProfitText(P.profit, nil, "short"))
+        local rule = P.profit
+        return OnlyHeld(plan.stop == "margin" and (rule.pct and (not rule.amount or rule.logic == "both")
+            and string_format("no craft earns your minimum profit per item (%d%%) with the materials on the AH now", rule.pct)
+            or "no craft earns more than its deposit with the materials on the AH now")
             or "no craft earns its margin with the materials on the AH now")
     end
     local made = plan.items
@@ -2163,9 +2245,14 @@ local function EvaluateCraft(c)
         local up = waiting.T * (1 - AH_CUT) - costPerItem
         local down = waiting.p * MISS_PRICE * (1 - AH_CUT) - costPerItem
         evu = waiting.P48 * up + (1 - waiting.P48) * down
-        if not want and (not cheap or evu < MinUnit(costPerItem)
+        local earns = Earns(evu, costPerItem, items + gone, evu * (items + gone) + heldGain)
+        if not want and (not cheap or not earns
             or waiting.P48 * up < UPSIDE * (1 - waiting.P48) * math_max(0, -down)) then
             if held > 0 then return OnlyHeld() end
+            if cheap and not earns and P.profit.amount then
+                return nil, UnderProfit(evu, costPerItem, items + gone, evu * (items + gone) + heldGain)
+                    .. FM.PickShareNote(plan.stop == "gold")
+            end
             return nil, WaitLater(waiting, cheap)
         end
         m = up
@@ -2177,7 +2264,11 @@ local function EvaluateCraft(c)
         pessProfit = pessSell * (1 - AH_CUT) - costPerItem
         if pessProfit <= 0 and not want then return nil, "could lose money at its usual low price" end
         m = sellNet - costPerItem
-        if m < MinUnit(costPerItem) and not want then return nil, UnderProfit(costPerItem) end
+        -- the Profit of the Picks row: its amount on all the units the pick sells, what its plan listed already too
+        if not want and not Earns(m, costPerItem, items + gone, m * (items + gone) + heldGain) then
+            return nil, UnderProfit(m, costPerItem, items + gone, m * (items + gone) + heldGain)
+                .. FM.PickShareNote(plan.stop == "gold")
+        end
         expected = ListingExpected(items, m, dep, q)
         expected = expected + q * heldGain
     end
@@ -2223,11 +2314,15 @@ local function EvaluateCraft(c)
         learned = row.learned, trial = plan.trial, cand = c, tools = row.craft.tools, held = held, listUnits = items,
         batch = items, runs = plan.runs, -- runs: the crafts of "make N", for Ctrl+click's count box (FRV-132)
         unitCost = costPerItem, sellShare = q, -- for its status (FM.PickStatus, FRV-188)
+        -- the whole pick's profit (FRV-635): its units, what they earn together and the part of what it makes now
+        profitUnits = items + gone, profitAll = m * (items + gone) + heldGain, profitNew = m * (made + bonus),
         -- the sniper's dynamic price (FRV-558, trade/SnipePrice.lua): v = the value per item its Profit check compares
         -- the cost per item with (a wait's: the outcome it weighs), other = what the plan counted for all but its AH
         -- units, div = the items its cost is spread over
         snipeDyn = { v = (waiting and evu or m) + costPerItem, other = math_max(0, plan.value - FM.PickAHCounted(plan.trial)),
-            div = made + bonus },
+            div = made + bonus, units = made + bonus,
+            -- what the units it does not buy for earn (FRV-635: the Profit's amount is of the whole pick)
+            earned = (waiting and evu or m) * (held + gone) + heldGain },
         -- another character's recipe (FRV-12): its steps start "on Bankalt:" (FM.PickStepsText)
         char = FM.CraftOtherChar(row.craft), charClass = row.craft.other and row.craft.charClass or nil }
     -- one 8h listing of the crafts and what you hold, at your confidence; a recipe to learn pays its price over 3 days
@@ -2463,9 +2558,13 @@ local function EvaluateVendor(c)
     local pessProfit = pessSell * (1 - AH_CUT) - unit
     if pessProfit <= 0 and not want then return nil, "could lose money at its usual price" end
     local m = row.sell * (1 - AH_CUT) - unit
-    if m < MinUnit(unit) and not want then return nil, UnderProfit(unit) end
     -- the units you hold at what they cost you (FRV-134), else at the vendor's price
     local heldUnit, heldKnown = HeldUnit(row.key, held, unit)
+    local all = m * items + held * (unit - heldUnit) -- what the whole pick earns (FRV-635)
+    if not want and not Earns(m, unit, items, all) then
+        return nil, UnderProfit(m, unit, items, all)
+            .. FM.PickShareNote(n < math_min(units - held, row.offer.limited or math.huge))
+    end
     local q, share = Share(row, d, items, b.listed, row.sell) -- the share that sells (FRV-441)
     local expected = ListingExpected(items, m, b.dep, q)
     local heldPart = q * held * (unit - heldUnit)
@@ -2478,7 +2577,7 @@ local function EvaluateVendor(c)
     local where = row.offer.where
     -- offer: the vendor the pick buys at; Track goes there
     local pick = { key = row.key, kind = "vendor", score = score, conf = conf, listAt = row.sell, invest = n * unit,
-        unitProfit = m, unitCost = unit, sellShare = q, cand = c, trial = NewTrial(), held = held, listUnits = items,
+        unitProfit = m, unitCost = unit, profitUnits = items, profitAll = all, profitNew = m * n, sellShare = q, cand = c, trial = NewTrial(), held = held, listUnits = items,
         batch = items, offer = row.offer, expected = expected * conf }
     if want and n < want then
         pick.amountNote = "the vendor has no more"
@@ -2762,9 +2861,11 @@ local function EvaluateFlip(c)
 
     -- Why a flip's expected profit per item is under your minimum (FRV-280): "expected 8s 95c per item (7.7%) is under your
     -- minimum profit per item, 15% = 17s 53c"
-    local function ExpectedUnderProfit(perItem, unitCost)
+    -- (the amount, FRV-635: "it is expected to earn 45c on its 10 units, under 1g per pick")
+    local function ExpectedUnderProfit(perItem, unitCost, units, total)
+        if P.profit.amount then return UnderProfit(perItem, unitCost, units, total, "is expected to earn") end
         local pct = unitCost > 0 and string_format("%.1f", perItem / unitCost * 100):gsub("%.0$", "") or "0"
-        return string_format("expected %s per item (%s%%) is %s", M(math_floor(perItem + 0.5)), pct, UnderProfit(unitCost))
+        return string_format("expected %s per item (%s%%) is %s", M(math_floor(perItem + 0.5)), pct, UnderProfit(perItem, unitCost))
     end
     -- FRV-248: units bought for a Dip pick of an item no longer on the Flip tab wait at the Dip's target (z) as a Stock,
     -- wait, with the rule's chance, until the price is back there or 48 hours after the plan that had the Dip pick; a
@@ -2982,12 +3083,15 @@ local function EvaluateFlip(c)
     -- confidence (FRV-280: at the list price a Dip that may not come back passed it), but not for your number
     -- (FRV-188: its status warns)
     local perItem = expected / items
-    if perItem < MinUnit(unitCost) and not want then return nil, ExpectedUnderProfit(perItem, unitCost) end
+    if not want and not Earns(perItem, unitCost, items, expected) then
+        return nil, ExpectedUnderProfit(perItem, unitCost, items, expected) .. FM.PickShareNote(market ~= nil)
+    end
     local score = expected * conf * LISTING_HOURS / (LISTING_HOURS + hours)
     if score < P.minScore and not want then return nil, TooSmall(score, conf) end
     -- unitProfit: the expected profit per item, what the status checks against your minimum (FM.PickStatus)
     local pick = { key = row.key, kind = "flip", flipKind = f.kind, score = score, conf = conf, listAt = sell, invest = cost,
-        unitProfit = perItem, unitCost = unitCost, sellShare = q, cand = c, trial = trial, held = held, listUnits = items, batch = items, expected = expected * conf,
+        unitProfit = perItem, unitCost = unitCost, profitUnits = items, profitAll = expected, profitNew = perItem * n,
+        sellShare = q, cand = c, trial = trial, held = held, listUnits = items, batch = items, expected = expected * conf,
         -- the sniper's dynamic price (FRV-558): every unit at the buy price x earns perItem + unitCost - x per item (what
         -- you hold counted at x too, the worst case)
         snipeDyn = { v = perItem + unitCost, other = 0, div = n },
@@ -3225,14 +3329,15 @@ end
 local function MayWait(row)
     if not (row.usual and row.sell and row.cost) or row.sell > DIP * row.usual then return false end
     local unit = row.cost / FM.CraftYield(row.craft) -- per unit at the average yield (FRV-412)
-    return math_floor(TARGET * row.usual) * (1 - AH_CUT) - unit >= MinUnit(unit)
+    return Earns(math_floor(TARGET * row.usual) * (1 - AH_CUT) - unit, unit)
 end
 
--- A craft row of the table earns too little per item for a pick now (no known profit, or under your minimum profit per
--- item of the Picks row, FRV-126)
+-- A craft row of the table earns too little for a pick now: no known profit, or under the Profit of the Picks row
+-- (FRV-126). Its size is not known yet, so the amount per pick (FRV-635) leaves out only one that earns nothing; the
+-- evaluator checks the pick's total once it is sized
 local function TooLittle(row)
     local makes = FM.CraftYield(row.craft) -- per unit at the average yield (FRV-412)
-    return not row.profit or row.profit / makes < MinUnit(row.cost / makes)
+    return not row.profit or not Earns(row.profit / makes, row.cost / makes)
 end
 
 local function Candidates(out, why)
@@ -3340,7 +3445,8 @@ local function Candidates(out, why)
         elseif row.missing or not row.cost or not row.parts then
             return nil, "a material has no price"
         elseif TooLittle(row) and not (row.learned and MayWait(row)) then
-            return nil, UnderProfit(row.cost / FM.CraftYield(row.craft))
+            local makes = FM.CraftYield(row.craft)
+            return nil, UnderProfit((row.profit or 0) / makes, row.cost / makes)
         elseif not FM.CraftInProf(row.craft, P.prof) then
             -- the profession dropdown limits crafts and recipes only, vendor resells and flips stay
             return nil, "another profession is chosen in the table"
@@ -3548,11 +3654,24 @@ local function EvaluateKind(c)
     -- judged again buying the one on the AH, kept when that gives a pick (one that crafts, over a Stock pick); never for
     -- a recipe whose other station only its Blueprint can make (blueprintNone)
     P.blueprintOverAH = nil
-    local pick, why = EvaluateCraft(c)
+    -- (FRV-635) planned past the % for the amount per pick, which its crafts did not reach: judged again by the % alone
+    local function Craft()
+        P.pastPct = nil
+        local pick, why = EvaluateCraft(c)
+        if P.pastPct and (not pick or (pick.kind == "stock" and not c.stockOnly)) then
+            P.byPct = true
+            local ok, again, againWhy = pcall(EvaluateCraft, c)
+            P.byPct = nil
+            if not ok then error(again, 0) end
+            if again or not pick then pick, why = again, againWhy end
+        end
+        return pick, why
+    end
+    local pick, why = Craft()
     if (not pick or (pick.kind == "stock" and not c.stockOnly)) and P.blueprintOverAH and not c.blueprintNone
         and not P.noBlueprint then
         P.noBlueprint = true
-        local ok, again, againWhy = pcall(EvaluateCraft, c)
+        local ok, again, againWhy = pcall(Craft)
         P.noBlueprint = nil
         if not ok then error(again, 0) end
         if not pick or (again and again.kind ~= "stock") then pick, why = again, againWhy end
@@ -3592,7 +3711,8 @@ local function DepositShort(dep)
         M(math_max(0, P.goldLeft - (P.goldAhead or 0))), M(dep))
 end
 local function IsGoldShort(reason)
-    return reason ~= nil and (reason == NoGold() or string_sub(reason, 1, #DEPOSIT_SHORT) == DEPOSIT_SHORT)
+    return reason ~= nil and (reason == NoGold() or string_sub(reason, 1, #DEPOSIT_SHORT) == DEPOSIT_SHORT
+        or string_sub(reason, -#" buys no more)") == " buys no more)")
 end
 
 -- Whether a candidate was refused for its share of the gold (FRV-243): too little gold, or a flip that can buy only part
@@ -3602,6 +3722,7 @@ local function ShareRefused(reason)
     if type(reason) ~= "string" then return false end
     return reason:find("^one pick's share %(") ~= nil or reason:find("^the plan's gold %(") ~= nil
         or string_sub(reason, 1, #DEPOSIT_SHORT) == DEPOSIT_SHORT or reason:find(": this pick can buy ", 1, true) ~= nil
+        or string_sub(reason, -#" buys no more)") == " buys no more)" -- under the amount per pick (FM.PickShareNote)
 end
 
 -- A pick whose gold the plan does not hold to it: your number of a set pick (FRV-188), a recipe to level for (no gold
@@ -3633,8 +3754,8 @@ function FM.PickSeconds(pick, c)
     return fixed, math_max(0, tonumber(pick.runs) or 0) * cast + mails
 end
 
--- One candidate judged in the plan's state now. The minimum profit per item is the Picks row's Profit (FRV-126,
--- MinUnit in each evaluator); the settings panel's "Market table: minimum profit per item" no longer applies here.
+-- One candidate judged in the plan's state now. The minimum profit is the Picks row's Profit (FRV-126,
+-- Earns in each evaluator); the settings panel's "Market table: minimum profit per item" no longer applies here.
 -- P.tried: what a craft or a flip would buy, kept for a candidate that drops out (FRV-133)
 local function Evaluate(c)
     P.tried = nil
@@ -4527,21 +4648,26 @@ local function SetCandidate(out, e)
 end
 
 -- A pick's status as of now (FRV-188, the Picks tab's column after Expected): "loss" when it loses money (Expected
--- under 0), "warn" when a unit earns less than your minimum profit (rule: the plan's Profit), else nil. sellNow: the
+-- under 0), "warn" when it earns less than your minimum profit (rule: the plan's Profit; its amount on all the pick's
+-- units, FRV-635), else nil. sellNow: the
 -- price its item lists at in the pass shown when that pass is newer than the plan (a plan held by "Lock plan after
 -- refresh" after a scan): a craft, a vendor resell or a Stock pick reads its unit profit and Expected at it (a flip has
 -- its own AH check, a wait lists later). Returns the status, the Expected and the unit profit it read
 function FM.PickStatus(pick, sellNow, rule)
     if type(pick) ~= "table" or type(pick.unitProfit) ~= "number" then return nil end
     local unit, expected = pick.unitProfit, tonumber(pick.expected) or 0
+    -- (one frozen before 1.172 has no total: its listing's units)
+    local units = tonumber(pick.profitUnits) or math_max(1, tonumber(pick.listUnits) or 1)
+    local total = tonumber(pick.profitAll) or unit * units
     if type(sellNow) == "number" and type(pick.listAt) == "number" and sellNow ~= pick.listAt and not pick.wait
         and pick.kind ~= "flip" then
         local d = (sellNow - pick.listAt) * (1 - AH_CUT)
-        unit = unit + d
+        unit, total = unit + d, total + units * d
         expected = expected + (pick.conf or 1) * (pick.sellShare or 0) * (pick.listUnits or 0) * d
     end
     if expected < -0.5 then return "loss", expected, unit end
-    if type(pick.unitCost) == "number" and type(rule) == "table" and unit < FM.PicksMinUnit(rule, pick.unitCost) then
+    if type(pick.unitCost) == "number" and type(rule) == "table"
+        and not FM.PickEarns(rule, unit, pick.unitCost, units, total) then
         return "warn", expected, unit
     end
     return nil, expected, unit
@@ -4559,6 +4685,11 @@ local function ShowSet(p, c)
     -- accepted one has them for a new number also when your number itself is gone (FM.SetFrozenAmount)
     p.ownPrices = type(c.set.prices) == "table" and FM.FrozenCopy(c.set.prices) or nil
     p.amount = c.set.n - c.left + (p.amount or 0)
+    -- its profit counts your whole number, what it did of it already too (FRV-635)
+    if p.profitUnits and p.amount > p.profitUnits then
+        p.profitAll = (p.profitAll or 0) + (p.amount - p.profitUnits) * (p.unitProfit or 0)
+        p.profitUnits = p.amount
+    end
     if p.target then p.target = p.amount end
     if c.set.from == "flip" then
         local since = math_max(c.set.at or 0, P.asOf or P.now)
@@ -5364,6 +5495,12 @@ function COUNT.Reading(c, pick)
             least = gold / math_max(1, pick.amount or 1)
         end
     end
+    -- the amount of the Profit is of the whole pick (FRV-635): the gold that earns it, unless the % is enough for it
+    local rule, new = P and P.profit, tonumber(pick.profitNew)
+    if gold > 0 and rule and rule.amount and new and new > 0
+        and not (rule.pct and rule.logic ~= "both" and FM.PickEarns({ pct = rule.pct }, pick.unitProfit, pick.unitCost)) then
+        least = math_max(least, gold * math_max(0, math_min(1, (rule.amount - (pick.profitAll - new)) / new)))
+    end
     local fixed, grow = pick.secsFixed, pick.secsGrow
     if not (fixed and grow) then fixed, grow = FM.PickSeconds(pick, c) end
     return { gold = gold, score = math_max(0, pick.score or 0), min = least, fixed = fixed, grow = grow }
@@ -5417,7 +5554,7 @@ local function StartPass(ctx)
         -- a pick uses only its crafter's stock (FM.PicksHolder) unless "Stock of all characters" is checked; that box is
         -- off while "Exclude stock for crafting" is checked
         ownStock = filters.allStock ~= true or filters.noStock == true,
-        profit = FM.PicksProfit(s), -- the minimum profit per item: the Picks row's Profit (FRV-126)
+        profit = FM.PicksProfit(s), -- the minimum profit: the Picks row's Profit (FRV-126, FRV-635)
         paid = {}, -- what your units of an item cost you, by key and units (HeldUnit, FRV-134)
         hidden = FM.HiddenPicks(ctx.now), -- the picks you hid for a time (FRV-193, FRV-627, trade/PickState.lua)
         least = {}, -- the item tooltip's cost info of an item you hold (SellAtLeastNote, FRV-134)
@@ -5555,7 +5692,7 @@ function FM.ComputePicks(out, ctx, done)
     FM.HideTimer() -- a hidden pick's time ends: the plan is made again with it (FRV-627)
     out.pickGold = gold
     out.pickFunds = funds -- the summary line and its tooltip: which budget, whose gold
-    out.pickProfit = P.profit -- and the minimum profit per item it planned with (FRV-126)
+    out.pickProfit = P.profit -- and the minimum profit it planned with (FRV-126)
     -- what a plan made again after an edit starts from (FRV-188): this plan's moment, what it carried over, what you
     -- removed from it
     out.pickNow, out.pickCarry, out.pickRemoved = P.asOf or P.now, ctx.carry, P.removed

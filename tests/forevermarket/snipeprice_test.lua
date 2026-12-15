@@ -175,6 +175,15 @@ H.test("snipe price: Picks dynamic, a craft's materials by one share, a flip on 
     H.eq(FM.PickSnipePrices({ snipeDyn = { v = 1000, other = 1900, div = 2, spend = 700 }, buys = craft.buys }, { pct = 10 }), nil,
         "earns the minimum only at the plan's prices: none")
     H.eq(FM.PickSnipePrices({ buys = craft.buys }, { pct = 10 }), nil, "a pick without the numbers: none")
+    -- FRV-635: the amount of the Profit is of the whole pick: 2s on the flip's 4 units leaves 50c each (7s - 50c = 6s 50c
+    -- a unit); a craft's held units that earn 1s of it already leave 1s for its 2 new ones
+    local whole = { key = "900", profitUnits = 4, snipeDyn = { v = 700, other = 0, div = 3, spend = 1500 },
+        buys = { { key = "900", ah = 3, top = 500 } } }
+    H.same(FM.PickSnipePrices(whole, { amount = 200 }), { ["900"] = 650 }, "the amount over the pick's units")
+    whole.snipeDyn.units, whole.snipeDyn.earned = 2, 100
+    H.same(FM.PickSnipePrices(whole, { amount = 200 }), { ["900"] = 650 }, "... less what its other units earn")
+    whole.snipeDyn.earned = 500
+    H.same(FM.PickSnipePrices(whole, { amount = 200 }), { ["900"] = 700 }, "... all of it: no loss on the new ones")
     H.eq(FM.PickSnipePrices({ snipeDyn = { v = 1000, other = 200, div = 2 }, buys = craft.buys }, { pct = 10 }), nil,
         "nor without the plan's spend")
     -- through the table: the dynamic prices, never under the plan's "up to"; a pick added with your prices keeps them

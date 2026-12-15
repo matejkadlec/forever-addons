@@ -3791,8 +3791,8 @@ H.test("picks: a recipe of a specialization you have not chosen is no pick, the 
 end)
 
 ---------------------------------------------------------------- Profit and both boxes of a pair (FRV-126)
--- Rule: "Profit [P] % [x] [g] [s] [c] [ ]" is a pick's minimum profit per item (after the cut, against what one unit
--- costs you): the % of that cost, the amount, or with both checked "either" (the default: one of them is met, the lower
+-- Rule: "Profit [P] % [x] [g] [s] [c] [ ]" is a pick's minimum profit after the cut: the % of what one unit costs you,
+-- the amount of the whole pick, all its units together (FRV-635), or with both checked "either" (the default: one of them is met, the lower
 -- minimum) or "both" (both are met, the higher). Invest with both checked: "both" (the default) stays within both
 -- budgets (the smaller), "either" within one of them (the larger). The settings panel's minimum profit per item of the
 -- table no longer applies to picks.
@@ -3819,8 +3819,8 @@ H.test("profit: 10% and 25c both checked, a pick earning 9% but 30c passes with 
     local FM
     pick, out, FM = NinePercent(both)
     H.eq(pick, nil, "Both are needed: 10% = 33c is the minimum, no pick")
-    H.eq(out.pickWhy["150"], "under your minimum profit per item, 10% = " .. Mo(FM, 33) .. " and " .. Mo(FM, 25)
-        .. ", the higher one", "the reason names the Profit value")
+    H.eq(out.pickWhy["150"], "it earns " .. Mo(FM, 30) .. " per item, under 10% = " .. Mo(FM, 33) .. " per item",
+        "the reason names the one that failed")
     -- the % alone (the default 10%) and the amount alone (25c)
     pick, out, FM = NinePercent(nil)
     H.eq(pick, nil, "10% alone: no pick")
@@ -3837,12 +3837,97 @@ H.test("profit: the rule's minimum and its words", function()
     local rule = FM.PicksProfit({ tableProfitPctOn = true, tableProfitPct = 10, tableProfitManual = true, tableProfitAmount = 25 })
     H.eq(FM.PicksMinUnit(rule, 333), 25, "either: the lower of 33.3c and 25c")
     H.eq(FM.PicksProfitText(rule, nil, "short"), "10% or " .. Mo(FM, 25) .. ", the lower", "the summary line")
-    H.eq(FM.PicksProfitText(rule, nil, "line"), "at least 10% or " .. Mo(FM, 25) .. " per item, the lower one", "a tooltip")
+    H.eq(FM.PicksProfitText(rule, nil, "line"), "at least 10% per item or " .. Mo(FM, 25) .. " per pick, the lower one",
+        "a tooltip: the amount is of the pick")
+    H.eq(FM.PicksProfitText(rule, nil, "pick"), "10% per item or " .. Mo(FM, 25) .. " per pick, the lower", "Picks' summary line")
+    H.eq(FM.PicksProfitText({ pct = 10 }, nil, "pick"), "10%", "... with the % alone")
+    H.eq(FM.PicksProfitText({ amount = 10000 }, nil, "pick"), Mo(FM, 10000) .. " per pick", "... with the amount alone")
     rule.logic = "both"
     H.eq(math.floor(FM.PicksMinUnit(rule, 333) * 10 + 0.5), 333, "both: the higher, 33.3c")
     rule = FM.PicksProfit({ tableProfitPctOn = false, tableProfitPct = 10, tableProfitManual = false })
     H.same(rule, { pct = 10 }, "no box checked: the % counts")
     H.eq(FM.PicksMinUnit(FM.PicksProfit({ tableProfitPct = 0 }), 500), 0, "0%: no minimum")
+end)
+
+-- FRV-635: the amount is of the whole pick, so at 1g a pick of 20 units that earns 8g passes and one that earns 80c in
+-- total does not
+H.test("profit amount: a pick passes exactly when all its units together earn it", function()
+    local function Alone(amount) return { tableProfitPctOn = false, tableProfitManual = true, tableProfitAmount = amount } end
+    local pick = NinePercent(Alone(25))
+    local total = pick.unitProfit * pick.listUnits
+    H.eq(pick.listUnits > 1 and total > 1000 and pick.unitProfit < 30, true, "many units of 30c each")
+    H.eq(math.abs(pick.profitAll - total) < 1e-6, true, "the pick carries its total")
+    local again, out, FM = NinePercent(Alone(math.floor(total)))
+    H.eq(again ~= nil, true, "its total: a pick")
+    H.eq(again and again.listUnits, pick.listUnits, "of the same size")
+    again, out, FM = NinePercent(Alone(math.floor(total) + 1))
+    H.eq(again, nil, "1c more than its total: none")
+    H.eq(out.pickWhy["150"], "it earns " .. Mo(FM, total) .. " on its " .. pick.listUnits .. " units, under "
+        .. Mo(FM, math.floor(total) + 1) .. " per pick", "the reason names the total and the units")
+end)
+
+H.test("profit amount and %: either and both are compared on the same pick, of one unit or many", function()
+    local FM = Setup({})
+    local function Passes(logic, unit, cost, units)
+        return (FM.PickEarns({ pct = 10, amount = 10000, logic = logic }, unit, cost, units))
+    end
+    H.eq(Passes("either", 4000, 50000, 20), true, "8% but 40s x 20 = 8g: the amount is enough")
+    H.eq(Passes("both", 4000, 50000, 20), false, "... not with both")
+    H.eq(Passes("either", 4, 20, 20), true, "20% but 80c in total: the % is enough")
+    H.eq(Passes("both", 4, 20, 20), false, "... not with both")
+    H.eq(Passes("both", 12000, 100000, 1), true, "one unit: 12% and 1g 20s")
+    H.eq(Passes("either", 9000, 100000, 1), false, "one unit: 9% and 90s")
+    H.eq(Passes("both", 600, 5000, 20), true, "12% and 1g 20s in total")
+    local alone = { amount = 10000 }
+    H.eq((FM.PickEarns(alone, 4000, 1, 20)), true, "1g alone: 20 units that earn 8g")
+    H.eq((FM.PickEarns(alone, 4, 1, 20)), false, "1g alone: 20 units that earn 80c")
+    H.eq((FM.PickEarns(alone, 500, 1, 20, 9999)), false, "a total given (held units cost more) decides")
+    H.eq((FM.PickEarns(alone, 4, 1)), true, "a candidate without a size yet: a profit is enough")
+    H.eq((FM.PickEarns(alone, 0, 1)), false, "... one that earns nothing is none")
+    H.eq(FM.PickUnderText({ pct = 10, amount = 10000, logic = "either" }, 4, 100, 1), "it earns " .. Mo(FM, 4)
+        .. " on its 1 unit, under " .. Mo(FM, 10000) .. " per pick and under 10% = " .. Mo(FM, 10) .. " per item",
+        "either: the reason names both")
+end)
+
+H.test("profit amount: a pick the gold trims under it is none, its reason names the share; with more gold it is one", function()
+    local function With(budget)
+        return { tableProfitPctOn = false, tableProfitManual = true, tableProfitAmount = 600, tableInvestPicks = 1,
+            tableInvestPctOn = false, tableInvestManual = true, tableInvestAmount = budget }
+    end
+    local pick, out, FM = NinePercent(With(3400)) -- ten crafts of 3s 33c: 2s 99c
+    H.eq(pick, nil, "ten units earn less than 6s: none")
+    H.eq(out.pickWhy["150"], "it earns " .. Mo(FM, 299) .. " on its 10 units, under " .. Mo(FM, 600)
+        .. " per pick (the plan's gold, " .. Mo(FM, 3400) .. ", buys no more)", "the reason")
+    pick = NinePercent(With(8000)) -- 24 crafts: 7s 18c
+    H.eq(pick and pick.listUnits, 24, "24 units earn it")
+end)
+
+-- With one of both enough a craft plan goes on past the % for the amount; when the amount is not reached it is the plan
+-- of the % alone. The material: 20 at 1s, then 1000 at 3s 30c; the craft sells at 3s 82c: 2s 62.9c, then 32.9c (10% = 33c)
+H.test("profit amount or %: crafts under the % join only for the amount", function()
+    local function Plan(amount)
+        local FM, env = Setup({ ["150"] = 100 }, { tableProfitManual = true, tableProfitAmount = amount }, 100000)
+        local craft = Craft("150", 400, 1, 382)
+        craft.cost, craft.parts[1].unit = 100, 100
+        craft.profit = 382 * 0.95 - 100
+        local view = View({ ["150"] = { ladder = { { 382, 50 } }, qty = 50, own = 0 },
+            ["900"] = { ladder = { { 100, 20 }, { 330, 1000 } }, qty = 1020, own = 0 } })
+        local out = { crafts = { craft } }
+        return Compute(FM, env, out, view)["150"], out
+    end
+    H.eq(Plan(100000).runs, 20, "10g is out of reach: the 20 crafts that earn 10%")
+    H.eq(Plan(6000).runs > 20, true, "60s can be reached: the crafts under 10% join")
+end)
+
+H.test("profit amount: the status warns by the whole pick, at the price now too", function()
+    local FM = Setup({})
+    local pick = { key = "150", kind = "craft", unitProfit = 50, unitCost = 1000, listUnits = 20, profitUnits = 20,
+        profitAll = 1000, listAt = 2000, expected = 500, conf = 1, sellShare = 0.5 }
+    H.eq(FM.PickStatus(pick, nil, { amount = 1000 }), nil, "20 units earn 10s: fine")
+    H.eq(FM.PickStatus(pick, nil, { amount = 1001 }), "warn", "under 10s 1c")
+    H.eq(FM.PickStatus(pick, 1990, { amount = 1000 }), "warn", "10c less for each now: 8s 10c in total")
+    pick.profitAll, pick.profitUnits = nil, nil
+    H.eq(FM.PickStatus(pick, nil, { amount = 1000 }), nil, "a pick frozen by an older version: its listing's units")
 end)
 
 H.test("budget: Invest 90% and 10g both checked: the smaller budget by default, the larger with Either", function()

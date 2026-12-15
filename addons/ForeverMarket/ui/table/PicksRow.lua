@@ -224,7 +224,7 @@ local function PickSummary(short)
     local n = trade.pickPlan or 0
     local sep = GREY .. "  ·  |r"
     local funds = trade.pickFunds
-    local profit = (trade.pickProfit and FM.PicksProfitText) and (sep .. "Profit: " .. FM.PicksProfitText(trade.pickProfit, nil, "short")) or ""
+    local profit = (trade.pickProfit and FM.PicksProfitText) and (sep .. "Profit: " .. FM.PicksProfitText(trade.pickProfit, nil, "pick")) or ""
     -- your set picks together can need more than the budget (FRV-188, your choice): said in orange right after it, where
     -- a line too long for the window does not cut it off
     local over = (trade.pickNeed or 0) > (trade.pickBudget or math.huge) + 0.5 and (ORANGE .. " over budget|r") or ""
@@ -255,7 +255,7 @@ local function PickSummary(short)
 end
 FM.TablePickSummary = PickSummary -- for the tests
 
--- The minimum profit per item in a tooltip (FRV-126): "Minimum profit: at least 10% or 25c per item, the lower one"
+-- The minimum profit in a tooltip (FRV-126, FRV-635): "Minimum profit: at least 10% per item or 1g per pick, the lower one"
 local function ProfitTooltip(rule)
     if not (rule and FM.PicksProfitText) then return end
     GameTooltip:AddDoubleLine("Minimum profit", FM.PicksProfitText(rule, nil, "line"), 1, 0.82, 0, 1, 1, 1)

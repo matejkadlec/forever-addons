@@ -258,7 +258,7 @@ local function CreateTable()
     end, "hover")
     -- Picks' budget row (FRV-95, FRV-126), on the line above the summary: "Picks [Y] Invest [X] % [x] | [g] [s] [c] [ ]
     -- Profit [P] % [x] | [g] [s] [c] [ ]"; Y = the picks the plan has at most, the budget X % of your gold and / or the
-    -- amount set, the minimum profit per item P % of a unit's cost and / or the amount set. The two checkboxes of a pair:
+    -- amount set, the minimum profit P % of a unit's cost and / or the amount of a pick set. The two checkboxes of a pair:
     -- one or both checked (the last checked one stays, FM.PicksToggle; with both, the settings panel's logic combines
     -- them), an unchecked one's boxes greyed out. Every box applies on Enter or a lost focus, Esc shows the saved value
     -- again, a change plans again
@@ -453,15 +453,14 @@ local function CreateTable()
         pctTip = "The budget is this share of your gold: 1 to 100 (default 90), up to 999 with Allow a budget over your gold (settings, Picks tab)." .. INVEST_BOTH .. " Enter or click elsewhere to apply.",
         manualTitle = "Budget: set manually",
         manualTip = "The budget is this amount. Over your gold it is capped there (orange), unless Allow a budget over your gold is on (settings, Picks tab)." .. INVEST_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
-    local PROFIT_WHAT = "A pick must earn at least this much on each unit it sells (after the AH cut)"
     local PROFIT_BOTH = " With both boxes checked the settings (Picks tab) choose: one is enough (default) or both are needed."
     f.profitPair = Pair({ label = "Profit", after = f.investPair.manualCheck, pair = "profit", pctKey = "tableProfitPct", pctDefault = 10,
         pctMin = 0, PctMax = function() return 999 end, amountKey = "tableProfitAmount", moneyName = "ForeverMarketPicksProfit",
         goldDigits = 3, Tip = ProfitTip,
         pctTitle = "Profit: % of a unit's cost",
-        pctTip = PROFIT_WHAT .. ": this % of what the unit costs you, 0 to 999 (default 10, checked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply.",
-        manualTitle = "Profit: amount per item",
-        manualTip = PROFIT_WHAT .. " (default 10c, unchecked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
+        pctTip = "A pick must earn at least this much on each unit it sells (after the AH cut): this % of what the unit costs you, 0 to 999 (default 10, checked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply.",
+        manualTitle = "Profit: amount per pick",
+        manualTip = "A pick must earn at least this much in total, all its units together, after the AH cut (default 1g, unchecked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
     -- the budget row's inputs, from Picks to Profit's last checkbox: the guided tour's picks-budget step outlines them
     -- (core/Tour.lua, FRV-163); shown and hidden with the row
     local budgetZone = CreateFrame("Frame", nil, budget)

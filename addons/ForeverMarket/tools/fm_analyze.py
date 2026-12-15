@@ -3455,28 +3455,27 @@ def _cost(e):
 
 
 def _profit_rule(settings):
-    """the Picks row's Profit (trade/Picks.lua FM.PicksProfit, FRV-126): the % of a unit's cost and / or the amount,
-    with both checked 'either' (the lower minimum, the default) or 'both' (the higher); 10% alone by default"""
+    """the Picks row's Profit (trade/Picks.lua FM.PicksProfit, FRV-126): the % of a unit's cost and / or the amount
+    of the whole pick (FRV-635; per unit until 1.171), with both checked 'either' (the lower minimum, the default) or 'both' (the higher); 10% alone by default"""
     settings = settings or {}
     amount_on = settings.get('tableProfitManual') is True
     pct_on = settings.get('tableProfitPctOn') is not False or not amount_on
     pct = min(999, max(0, int(settings.get('tableProfitPct', 10) or 0))) if pct_on else None
-    amount = max(0, int(settings.get('tableProfitAmount', 10) or 0)) if amount_on else None
+    amount = max(0, int(settings.get('tableProfitAmount', 10000) or 0)) if amount_on else None
     logic = ('both' if settings.get('tableProfitLogic') == 'both' else 'either') if pct_on and amount_on else None
     return {'pct': pct, 'amount': amount, 'logic': logic}
 
 
-def _min_unit(profit, cost):
-    """the minimum profit of a unit that costs `cost` (trade/Picks.lua FM.PicksMinUnit)"""
-    by_pct = profit['pct'] / 100 * max(0, cost) if profit['pct'] is not None else None
-    if by_pct is not None and profit['amount'] is not None:
-        return max(by_pct, profit['amount']) if profit['logic'] == 'both' else min(by_pct, profit['amount'])
-    return by_pct if by_pct is not None else (profit['amount'] or 0)
-
-
-def _min_profit(e, profit):
-    # the Profit of the Picks row since 1.42 (FRV-126); 10c and 3% of the cost were built in before
-    return e['margin'] >= _min_unit(profit, _cost(e))
+def _min_profit(e, profit, units=None):
+    """whether `units` of the episode's item earn the Profit of the Picks row (trade/Picks.lua FM.PickEarns, FRV-635):
+    the % per unit, the amount on all of them; units None: not sized yet, the amount then needs a profit only"""
+    by_pct = profit['pct'] is None or e['margin'] >= profit['pct'] / 100 * max(0, _cost(e))
+    by_amount = True
+    if profit['amount'] is not None:
+        by_amount = e['margin'] > 0 if units is None else e['margin'] * units >= profit['amount'] - 1e-6
+    if profit['pct'] is not None and profit['amount'] is not None and profit['logic'] != 'both':
+        return by_pct or by_amount
+    return by_pct and by_amount
 
 
 def _rule(params, room, first_share, profit):
@@ -3504,6 +3503,9 @@ def _rule(params, room, first_share, profit):
                 lim = min(lim, first_share * x['c24'])
         if k.get('units'):
             lim = min(lim, k['units'])
+        # the amount is of the pick's units (FRV-635): the ones it lists next to yours, as _gold counts them
+        if not _min_profit(e, profit, max(0.0, math.floor(lim - e['listed0'] + 1e-9))):
+            return 0.0
         return lim
     return rule
 
