@@ -6,6 +6,7 @@ local T = FM.TableUI
 
 local type = type
 local ipairs = ipairs
+local tostring = tostring
 local math_ceil = math.ceil
 local math_floor = math.floor
 local math_max = math.max
@@ -187,6 +188,34 @@ local function ProfDropdown(f)
     return dd
 end
 
+-- Under the characters of a dropdown (the table's and the Profit tab's): "Forget <name>..." for each but the logged-in
+-- one (FRV-631), a submenu that says what goes and what stays and asks once. after: what the view does then
+function FM.ForgetMenu(root, after)
+    if not root.CreateDivider then return end
+    local divided = false
+    for _, c in ipairs(FM.Characters and FM.Characters() or {}) do
+        if not c.current then
+            if not divided then
+                root:CreateDivider()
+                divided = true
+            end
+            local ask = root:CreateButton("Forget " .. c.name .. "...")
+            if ask and ask.CreateTitle then
+                ask:CreateTitle("Forget " .. c.name .. "?")
+                ask:CreateTitle(FM.COLOR.WHITE .. "Deleted: its saved bags, bank, mailbox, auctions,|r")
+                ask:CreateTitle(FM.COLOR.WHITE .. "gold, recipes, settings, plan and sniper budget.|r")
+                ask:CreateTitle(FM.COLOR.WHITE .. "Kept: its logs and its share of Profit.|r")
+                ask:CreateTitle(FM.COLOR.WHITE .. "It comes back when you log in with it.|r")
+                ask:CreateButton("Yes, forget " .. c.name, function()
+                    local ok, why = FM.ForgetAndSay(c.key, c.name)
+                    if not ok then FM.PrintError("Failed to forget " .. c.name .. ": " .. tostring(why) .. ".") end
+                    if ok and after then after() end
+                end)
+            end
+        end
+    end
+end
+
 -- The character dropdown left of Refresh (FRV-622, trade/Crafters.lua): "All characters", then each of your characters
 -- of this realm and faction by name, in its class color; the logged-in one by default (nothing saved)
 local function CharDropdown(f)
@@ -205,6 +234,7 @@ local function CharDropdown(f)
                 root:CreateRadio(FM.CharacterLabel(c), IsSelected, SetSelected, c.key)
             end
             FitDropdown(dd, names, 110)
+            FM.ForgetMenu(root)
         end)
     end
     DropdownTip(dd, "Character", "Whose recipes count: one character's with its professions, skill, level and reputations, or All characters, where a craft counts when any of them passes the filters. Default: the character you play.")

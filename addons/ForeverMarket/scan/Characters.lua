@@ -9,6 +9,7 @@ local _, FM = ...
 --     (its Mining skill, cap and the smelts it knows: { skill, max, known = { spell, ... }, t }) since 1.150 (FRV-537,
 --     trade/Mining.lua), nil for a character without Mining; map (the zone's map it was last in, at login, logout and
 --     every zone change, FM.PlayerZoneMap) since 1.164 (FRV-622): which of them makes a pick (trade/Crafters.lua)
+--     listed (true) since 1.171 (FRV-631): the client's own list of your characters had it once
 --   * R.bags[key] = "t|id:all:free,..." the bags at logout and after bag changes (at most every few minutes)
 --   * R.bank[key], R.mailbox[key] and R.mailboxFull[key] (scan/Worth.lua), R.owned[key] (scan/Ledger.lua), R.goldLast[key]
 --   * R.accountBank = "t|id:all:free,..." the account bank, once per realm bucket, while Blizzard lets you view it, and
@@ -94,7 +95,7 @@ local function Touch()
     if not FM.IsSecret(class) and type(class) == "string" then info.class = class end
     -- its level and specializations, for its recipes while another character is logged in (FRV-12, FRV-536)
     info.level = FM.PlayerLevel() or info.level
-    if FM.CharacterSpecs then info.specs = select(2, FM.CharacterSpecs()) end
+    if FM.SettledSpecs then info.specs = select(2, FM.SettledSpecs()) end -- (never a reading taken while the spells load, FRV-633)
     -- its Mining skill and smelts, for its smelts while another character is logged in (FRV-537); kept while the
     -- client does not answer
     if FM.MiningRead then
@@ -154,6 +155,97 @@ local function ForgetNamesakes()
     end
 end
 
+---------------------------------------------------------------- characters that are gone (FRV-631)
+-- A character you deleted, renamed or moved stays in the saved data until it is forgotten. Nothing says so outright, and
+-- its age proves nothing (an alt waits for months), so it counts as gone only when the client's own list of your
+-- characters (C_AutoComplete with the flag AccountCharacter, what the mail frame completes a recipient from) lacks it
+-- while that list proves to be there: LOOKS seconds after the login, at both looks, the list has others of yours and not
+-- this one, and it either had it in an earlier session (R.charInfo listed) or has every other one, two at least. Where the
+-- client lists none of your characters nothing is ever forgotten this way ("Forget <name>..." in the character
+-- dropdowns, /fm forget). Its answers are not verified in game yet (docs/forever-api-notes.md)
+local LOOKS = { 30, 90 }
+
+-- Whether the client's list of your characters has this full name; nil where it does not answer
+function FM.ListedCharacter(full)
+    local api, flags = C_AutoComplete, Enum and Enum.AutoCompleteEntryFlag
+    if not (api and api.GetAutoCompleteResults and flags and flags.AccountCharacter) then return nil end
+    local first = full:match("^(%S+)") or full
+    local answered = false
+    for _, name in ipairs({ full, first }) do
+        -- (as Blizzard's chat box asks for one name: the cursor at 0, a full match allowed)
+        local ok, results = pcall(api.GetAutoCompleteResults, name, 20, 0, true, flags.AccountCharacter, 0)
+        if ok and type(results) == "table" then
+            answered = true
+            for _, e in ipairs(results) do
+                local found = type(e) == "table" and e.name
+                if type(found) == "string" and not FM.IsSecret(found) then
+                    found = string_lower(found:match("^(.-)%-[^%-]*$") or found) -- "Name-Realm"
+                    if found == string_lower(full) or found == string_lower(first) then return true end
+                end
+            end
+        end
+    end
+    if answered then return false end
+    return nil
+end
+
+-- The keys of your other characters the list lacks though it is there (the rule above), and notes those it has
+local function MissingNow()
+    local r, me = FM.R(), FM.PlayerName()
+    local has, lacks = 0, {}
+    for key, info in pairs(r.charInfo) do
+        if key ~= me and type(info) == "table" and type(info.full) == "string" and type(info.guid) == "string" then
+            local listed = FM.ListedCharacter(info.full)
+            if listed == nil then return {} end
+            if listed then
+                info.listed = true
+                has = has + 1
+            else
+                lacks[#lacks + 1] = key
+            end
+        end
+    end
+    local gone = {}
+    for _, key in ipairs(lacks) do
+        if has >= 1 and r.charInfo[key].listed or has >= 2 and #lacks == 1 then gone[key] = true end
+    end
+    return gone
+end
+
+-- Forgets a character and says so in the chat: what (who, after "Forgot") and which of it. Returns whether it did, else why
+function FM.ForgetAndSay(key, what)
+    local ok, why = FM.ForgetCharacter(key)
+    if not ok then return false, why end
+    FM.Print("Forgot", what .. ": its saved bags, bank, mailbox, auctions, gold, recipes and settings; its logs stay and count in "
+        .. "Profit's All characters")
+    return true
+end
+
+local function ForgetGone()
+    local first
+    for i, wait in ipairs(LOOKS) do
+        C_Timer.After(wait, function()
+            local ok, gone = pcall(MissingNow)
+            if not ok then
+                if geterrorhandler then geterrorhandler()(gone) end
+                return
+            end
+            if i == 1 then
+                first = gone
+                return
+            end
+            local keys = {}
+            for key in pairs(gone) do
+                if first and first[key] then keys[#keys + 1] = key end
+            end
+            table.sort(keys) -- the chat lines in a fixed order
+            for _, key in ipairs(keys) do
+                FM.ForgetAndSay(key, FM.R().charInfo[key].full .. " (no longer one of your characters: deleted, renamed or moved)")
+            end
+        end)
+    end
+end
+
 local lastBagsAt = 0
 local bagsLoaded = false -- a BAG_UPDATE_DELAYED came this session: the bags are loaded for sure
 
@@ -201,6 +293,7 @@ FM.On("PLAYER_LOGIN", function()
         end)
         if not ok2 and geterrorhandler then geterrorhandler()(err2) end
     end)
+    ForgetGone()
 end)
 FM.On("PLAYER_LOGOUT", function()
     pcall(Touch)
@@ -295,13 +388,43 @@ local function SendItems()
     return table_concat(parts, ","), counts
 end
 
+-- A mail to one of your characters the server refuses because nobody has that name: the character is gone (FRV-631).
+-- Only for its full name, typed without a realm or with this one: a first name alone, or another realm's, may be
+-- refused while the character is there
+local MAIL_ANSWER = 15 -- seconds the server's answer may take
+local mailedTo -- { key, t } of the last such mail
+
+local function NoteRecipient(name, to)
+    local info = FM.R().charInfo[to]
+    local full = type(info) == "table" and type(info.guid) == "string" and info.full
+    if type(full) ~= "string" then return end
+    local realm = name:match("%-([^%-]*)$")
+    if realm then
+        local own = GetNormalizedRealmName and GetNormalizedRealmName()
+        if type(own) ~= "string" or FM.IsSecret(own) or string_lower(realm:gsub("%s", "")) ~= string_lower(own) then return end
+        name = name:match("^(.-)%-[^%-]*$")
+    end
+    if string_lower(name) == string_lower(full) then mailedTo = { key = to, t = FM.Now() } end
+end
+
+FM.On("UI_ERROR_MESSAGE", function(_, message)
+    if not mailedTo or FM.IsSecret(message) or type(message) ~= "string" then return end
+    if type(ERR_MAIL_TARGET_NOT_FOUND) ~= "string" or message ~= ERR_MAIL_TARGET_NOT_FOUND then return end
+    local mail = mailedTo
+    mailedTo = nil
+    local info = FM.R().charInfo[mail.key]
+    if FM.Now() - mail.t > MAIL_ANSWER or type(info) ~= "table" then return end
+    FM.ForgetAndSay(mail.key, info.full .. " (the mailbox knows no character of that name: deleted, renamed or moved)")
+end)
+
 local function OnSendMail(recipient)
-    pendingMail = nil
+    pendingMail, mailedTo = nil, nil
     if FM.IsSecret(recipient) or type(recipient) ~= "string" then return end
     -- "Name", "First Surname" or either with "-Realm"
     local name = recipient:match("^%s*(.-)%s*$")
     local to = FM.FindCharacter(name) or FM.FindCharacter(name:match("^(.-)%-[^%-]*$"))
     if not to or to == FM.PlayerName() then return end
+    NoteRecipient(name, to)
     local items, counts = SendItems()
     if not items then return end
     -- a cash on delivery mail (Blizzard's Send button sets the amount right before SendMail)
@@ -312,7 +435,7 @@ end
 
 FM.On("MAIL_SEND_SUCCESS", function()
     local mail = pendingMail
-    pendingMail = nil
+    pendingMail, mailedTo = nil, nil
     if not mail then return end
     local r = FM.R()
     if type(r.sent) ~= "table" then r.sent = {} end
@@ -623,20 +746,31 @@ end
 -- it too), not its logs (posts, invoices, events, purchases) and not its Profit history (worth, expected, the mails it
 -- sent to your other characters: mailed), by design. Since 1.137 (FRV-435) also its first held reading, its held log,
 -- its last mailbox visit, its set and frozen picks and its sniper budget; since 1.145 (FRV-520) its recipe cooldowns.
--- Returns false and why for the logged-in character
+-- Returns false and why for the logged-in character. Every list and count follows at once, the plan too (FRV-631: the
+-- character dropdowns' "Forget <name>..."); one that logs in again is recorded anew (Touch)
 function FM.ForgetCharacter(key)
     if key == FM.PlayerName() then return false, "that is the character you are logged in with" end
     local r = FM.R()
     local fields = { "chars", "charInfo", "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "windowCrafts",
         "mailbox", "mailboxFull", "owned", "goldLast", "sent", "pool", "settings", "settingsScope", "legacy", "vendorRep",
-        "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks", "standings", "cooldowns" }
+        "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks", "savedPlans", "standings", "cooldowns" }
     for _, field in ipairs(fields) do
         if type(r[field]) == "table" then r[field][key] = nil end
     end
     if type(r.snipe) == "table" and type(r.snipe.budget) == "table" then r.snipe.budget[key] = nil end
-    -- its auction list counted as your listings
+    local s = FM.GetSettings()
+    if s.tableChar == key then s.tableChar = nil end -- whose recipes count: the logged-in character's again
+    if s.perfChar == key then s.perfChar = "*" end
+    -- its auction list counted as your listings, its recipes and units in the rows and the plan
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
     FM.dataVersion = (FM.dataVersion or 0) + 1
+    FM.sources = nil
+    if type(FM.trade) == "table" and FM.trade.picks and FM.PlanPicks and (not FM.MarketEnabled or FM.MarketEnabled()) then
+        FM.PlanPicks(nil, "dropdown", true)
+    elseif FM.trade and not FM.trade.empty and FM.ComputeTrade then
+        FM.ComputeTrade(false, nil, "recipes")
+    end
+    if FM.RefreshTable then FM.RefreshTable() end
     return true
 end
 

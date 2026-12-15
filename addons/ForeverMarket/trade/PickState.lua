@@ -95,7 +95,13 @@ function FM.PickGoal(pick)
     if pick.kind == "vendor" then
         -- (a number you set counts what you bought before this plan too: more than its buy now)
         local base = tonumber(pick.goalBase) or math_max(0, target - ((tonumber(pick.listUnits) or 0) - (tonumber(pick.held) or 0)))
-        return base + (FM.VendorBoughtSince and FM.VendorBoughtSince(pick.key, since) or 0), target
+        local bought = FM.VendorBoughtSince and FM.VendorBoughtSince(pick.key, since) or 0
+        -- a frozen one shares them with the crafts that buy the item there (FRV-634)
+        if pick.frozen and bought > 0 then
+            local picks = type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or { pick }
+            bought = FM.FrozenBoughtFor(pick, FM.VendorKey(pick.key), since, bought, picks)
+        end
+        return base + bought, target
     end
     return FM.PostedSince and FM.PostedSince(pick.key, since, pick.char) or 0, target
 end
@@ -518,7 +524,16 @@ local CRAFTS, VENDOR, STOCK = { craft = true, wait = true, level = true }, { ven
 -- A craft went into the log (trade/Crafts.lua), an item was bought from a vendor (scan/Vendor.lua), an auction was
 -- posted (scan/Ledger.lua: a Stock pick lists what you hold)
 FM.PickCrafted = Safe(function(key) Acted(key, CRAFTS) end)
-FM.PickVendorBought = Safe(function(key) Acted(key, VENDOR) end)
+FM.PicksBeforeVendor = Safe(function() FM.SyncPauses() end) -- (before the purchase goes into the log, as FM.PickMark)
+FM.PickVendorBought = Safe(function(key)
+    Acted(key, VENDOR)
+    -- the steps of the picks that buy it there as a material follow (FRV-634, FM.PickBuyStep)
+    for _, p in ipairs(type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
+        for _, e in ipairs(type(p.purchases) == "table" and p.purchases or EMPTY) do
+            if e.key == key and (e.vendor or 0) > 0 then return Refresh() end
+        end
+    end
+end)
 FM.PickPosted = Safe(function(key) Acted(key, STOCK) end)
 
 -- Your recipes changed (trade/Sources.lua): the picks whose recipe is known now
@@ -615,8 +630,8 @@ function FM.CompletePick(key)
     if not pick then return false, "it is not in the plan shown" end
     local frozen, set = FM.FrozenPickEntry(key), FM.SetPickEntry(key)
     local alone = pick.extra or FM.PickDone(pick)
-    -- what was bought for it stays its own
-    if frozen then FM.KeepShares() end
+    -- what was bought for it stays its own (one you unfroze, too: a vendor's material accepts no pick, FRV-634)
+    if frozen or pick.boughtAt then FM.KeepShares() end
     local spent = FM.SpendShare(pick)
     FM.SaveFrozenPick(key, nil)
     FM.SaveSetPick(key, nil)
@@ -740,4 +755,182 @@ function FM.ShowHiddenPicks()
     if r then r.hiddenPicks = nil end
     FM.SyncPauses()
     return n
+end
+
+---------------------------------------------------------------- the plan over a /reload and a restart (FRV-633)
+-- The plan shown is the one you work on: it is saved at logout (a /reload is one, too) and the first pass of the next
+-- session shows it again as it was, with its time, its amounts, your frozen and accepted picks and the sniper's trace.
+-- Until 1.170 it was in memory only and the first view of every session made a new one. Per character: R.savedPlans
+-- [character] = { v = the AddOn's version, t = the newest snapshot at logout, was = what the plan reads of the realm's
+-- saved data then (SavedState), settings = its settings (FM.PlanSettings), hidden = the picks hidden then, stock,
+-- recipes = whether your bags or recipes had changed since the plan, plan = FM.PICK_FIELDS }.
+-- It stands while nothing it reads changed outside of the session it was shown in, else a new plan is made as before:
+--   * another character bought, crafted, sold or holds something else, or your gold is another (compared at login, before
+--     this session changes any of it)
+--   * newer AH data, another choice of the settings it reads, another AddOn version (compared by the first pass)
+-- What you do yourself changes no plan before you refresh, in the session it was made in or in the next one
+
+-- The settings a plan reads, beside those of its rows (FM.ROW_SETTINGS); Picks' own filters and rarities and the items
+-- you ignore are read by name. One more there needs its name here: a test reads them all (savedplan_test.lua)
+FM.PLAN_SETTINGS = { "excluded", "tableChar", "tableInvestAmount", "tableInvestLogic", "tableInvestManual", "tableInvestPct",
+    "tableInvestPctOn", "tableInvestPicks", "tableListedCountOn", "tableListedShare24On", "tableListedShare8On",
+    "tableListedValueOn", "tablePicksDynamic", "tablePicksFormula", "tablePicksOverGold", "tableProf", "tableProfitAmount",
+    "tableProfitLogic", "tableProfitManual", "tableProfitPct", "tableProfitPctOn" }
+
+-- A value as one number: the same for equal values, tables by their sorted keys
+local function Sum(value, sum)
+    if type(value) == "table" then
+        local keys = {}
+        for k in pairs(value) do keys[#keys + 1] = k end
+        table_sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        sum = (sum * 33 + 1) % 4294967291
+        for _, k in ipairs(keys) do sum = Sum(value[k], Sum(k, sum)) end
+        return (sum * 33 + 2) % 4294967291
+    end
+    local text = tostring(value)
+    for i = 1, #text do sum = (sum * 33 + text:byte(i)) % 4294967291 end
+    return (sum * 33 + 3) % 4294967291
+end
+
+-- The settings a plan made now would read
+function FM.PlanSettings()
+    local s, read = FM.GetSettings(), {}
+    for _, list in ipairs({ FM.ROW_SETTINGS or EMPTY, FM.PLAN_SETTINGS }) do
+        for _, key in ipairs(list) do read[key] = s[key] end
+    end
+    read.tableFilters = FM.TableFilters("picks")
+    read.tableRarities = type(s.tableRarities) == "table" and s.tableRarities.picks or nil
+    if type(read.excluded) == "table" and next(read.excluded) == nil then read.excluded = nil end
+    return Sum(read, 0)
+end
+
+-- What every character of the realm saved of what a plan reads: the last line of each log (purchases, crafts, sales,
+-- posts, vendor, auction events), what they hold and have listed, and this character's gold. Read at login and at logout
+local LOGS = { "buys", "crafts", "invoices", "posts", "vendor", "events" }
+local function SavedState(r)
+    local state = {}
+    for _, log in ipairs(LOGS) do
+        state[log] = type(r[log]) == "table" and r[log][#r[log]] or ""
+    end
+    for _, place in ipairs({ "bags", "bank", "mailbox" }) do
+        -- "<when read>|<units>"
+        for char, text in pairs(type(r[place]) == "table" and r[place] or EMPTY) do
+            state[place .. tostring(char)] = type(text) == "string" and text:match("|(.*)$") or nil
+        end
+    end
+    state.accountBank = type(r.accountBank) == "string" and r.accountBank:match("|(.*)$") or nil
+    for char, own in pairs(type(r.owned) == "table" and r.owned or EMPTY) do
+        local list = {}
+        -- "<auction>:<item>:<units>:..." each, the rest moves with its time
+        for entry in (type(own) == "table" and type(own.list) == "string" and own.list or ""):gmatch("[^,]+") do
+            list[#list + 1] = entry:match("^[^:]*:[^:]*:[^:]*") or entry
+        end
+        table_sort(list)
+        state["owned" .. tostring(char)] = table.concat(list, ",")
+    end
+    local gold = type(r.goldLast) == "table" and r.goldLast[FM.PlayerName()]
+    state.gold = type(gold) == "table" and gold.copper or nil
+    return Sum(state, 0)
+end
+
+-- The saved plan of this character that may still stand: from its login until a pass took it (nil: none)
+local waiting
+
+FM.On("PLAYER_LOGIN", function()
+    local r, me = FM.R(), FM.PlayerName()
+    local saved = type(r) == "table" and type(r.savedPlans) == "table" and r.savedPlans[me]
+    waiting = type(saved) == "table" and type(saved.plan) == "table" and saved.v == FM.GetVersion()
+        and saved.was == SavedState(r) and saved or nil
+end)
+
+-- The plan shown goes into the saved data; one that no pass asked for in this session stays saved while it still stands.
+-- After the other files' logout handlers (they read the bags, the gold and an open post once more: the .toc has them first)
+FM.On("PLAYER_LOGOUT", function()
+    local r, me = FM.R(), FM.PlayerName()
+    if type(r) ~= "table" then return end
+    local trade, saved = FM.trade, nil
+    if FM.PlanPending and FM.PlanPending() then
+        waiting = nil -- a change asked for a new one, the next session makes it
+    elseif type(trade) == "table" and not trade.err and type(trade.picks) == "table" and trade.picks[1] and type(r.last) == "table" then
+        saved = { v = FM.GetVersion(), t = r.last.t, settings = FM.PlanSettings(), hidden = {}, plan = {},
+            stock = trade.pickStock ~= (FM.stockVersion or 0) or nil, recipes = trade.pickRecipes ~= (FM.recipesVersion or 0) or nil }
+        for key in pairs(FM.HiddenPicks()) do saved.hidden[key] = true end
+        for _, field in ipairs(FM.PICK_FIELDS) do
+            if field ~= "picks" then saved.plan[field] = FM.FrozenCopy(trade[field]) end
+        end
+        saved.plan.picks = {}
+        for i, p in ipairs(trade.picks) do saved.plan.picks[i] = FM.FrozenCopy(p) end
+    elseif waiting and type(r.last) == "table" and waiting.t == r.last.t then
+        saved = waiting
+    end
+    if saved then saved.was = SavedState(r) end
+    r.savedPlans = type(r.savedPlans) == "table" and r.savedPlans or {}
+    r.savedPlans[me] = saved
+    if next(r.savedPlans) == nil then r.savedPlans = nil end
+end)
+
+-- The row of this pass a pick's tooltip reads: of its item, from its tab, of its character
+local function RowOf(out, p)
+    local from = p.from or p.kind
+    local lists = from == "vendor" and { out.vendor, out.setRows } or from == "flip" and { out.flips, out.setRows }
+        or { out.crafts, out.learn }
+    local found
+    for i = 1, 2 do
+        for _, row in ipairs(lists[i] or EMPTY) do
+            if row.key == p.key and (not row.setFrom or row.setFrom == from) then
+                if not row.craft then return row end
+                found = found or row
+                local own = FM.CrafterRows and FM.CrafterRows(row, p.char or FM.PlayerName())[1]
+                if own then return own end
+            end
+        end
+    end
+    return found
+end
+
+-- The session shows a plan, the saved one or a new one: the saved copy is over
+function FM.DropSavedPlan()
+    waiting = nil
+    local r = FM.R()
+    if type(r) ~= "table" or type(r.savedPlans) ~= "table" then return end
+    r.savedPlans[FM.PlayerName()] = nil
+    if next(r.savedPlans) == nil then r.savedPlans = nil end
+end
+
+-- The first plan step of a session (trade/Calc.lua; out = the pass's result with its rows): the saved plan goes into out
+-- when it still stands. Returns whether it did. A pass may start again and ask once more
+function FM.RestorePlan(out)
+    local saved = waiting
+    if not saved or saved.t ~= out.t or saved.settings ~= FM.PlanSettings() then return false end
+    if not FM.PicksLocked() and saved.plan.pickT ~= out.t then return false end
+    -- your frozen picks are saved on their own: the plan has the same ones
+    local frozen = {}
+    for _, e in ipairs(FM.FrozenPickList()) do frozen[e.key] = e.pick end
+    local picks = {}
+    for i, p in ipairs(saved.plan.picks) do
+        picks[i] = FM.FrozenCopy(p)
+        if p.frozen then
+            local own = frozen[p.key]
+            if not own then return false end
+            -- what was bought for it since is counted there (FM.SyncPauses)
+            for _, field in ipairs(FROZEN_FIELDS) do picks[i][field] = FM.FrozenCopy(own[field]) end
+            frozen[p.key] = nil
+        end
+    end
+    local hidden = FM.HiddenPicks()
+    for key in pairs(frozen) do
+        if not hidden[key] and not saved.hidden[key] then return false end
+    end
+    for _, field in ipairs(FM.PICK_FIELDS) do out[field] = FM.FrozenCopy(saved.plan[field]) end
+    out.picks = picks
+    for _, p in ipairs(picks) do p.row = RowOf(out, p) end
+    -- the counters start again with each session ("since this plan" in Refresh's tooltip)
+    out.pickListings = 0
+    out.pickStock = saved.stock and -1 or (FM.stockBase or FM.stockVersion or 0)
+    out.pickRecipes = saved.recipes and -1 or 0
+    -- the time of a pick you hid ended meanwhile: the plan is made again in place with its item, as it would have been then
+    for key in pairs(saved.hidden) do
+        if not hidden[key] then todo.plan = true end
+    end
+    return true
 end

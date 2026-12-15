@@ -263,7 +263,7 @@ GUIDE.commands = {
     { word = "include", alias = "exclude" },
     { word = "excluded", text = "List ignored items", level = "more" },
     { word = "chars", text = "Your characters on this realm and faction: gold, last seen, saved bags, bank and mailbox", level = "more" },
-    { word = "forget", args = "<name>", text = "Forget a deleted, renamed or moved character (its logs stay)", level = "more" },
+    { word = "forget", args = "<name>", text = "Forget a deleted, renamed or moved character (its logs stay); also in the character dropdowns", level = "more" },
     { word = "item", args = "<item link or ID>", text = "Market summary of one item (and your crafts of it) and its history window", level = "more" },
     { word = "held", text = "What the Profit tab's \"Held from the AH\" is made of, now and in its last readings, and what it leaves out as your own use", level = "debug" },
     { word = "tooltip", args = "<on|off>", text = "Show Forever Marketplace's lines on item tooltips", level = "more" },

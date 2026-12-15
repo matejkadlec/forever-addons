@@ -535,10 +535,10 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   made it: a deep scan, Auctionator's full scan, another AddOn's full scan or the Battle.net feed), "FM: table"
 * Your characters (1.23, scan/Characters.lua): `/fm chars` lists the characters of this realm and faction (name in
   its class color with the surname, gold as last recorded, last seen, how old their saved bags, bank and mailbox
-  are); `/fm forget <name>` removes a deleted, renamed or moved character: its entry, saved bags, bank, mailbox,
+  are); `/fm forget <name>` (since 1.171 also "Forget <name>..." in the character dropdowns, and by itself, below) removes a deleted, renamed or moved character: its entry, saved bags, bank, mailbox,
   auction list, inventory reading, last gold, its own settings and scope (FRV-228, FRV-254), its reactions to merchants
   and its Legacy perk ranks (1.116), its reputation standings (1.142), its recipe cooldowns (1.145), its first held reading and held log, its last mailbox visit, its set and frozen
-  picks and its sniper budget (1.137, FRV-435), so it counts nowhere any more (its posts, invoices, events,
+  picks, its saved plan (1.171) and its sniper budget (1.137, FRV-435), so it counts nowhere any more (its posts, invoices, events,
   purchases and Profit readings, the worth, expected and mailed history of the Profit tab, stay; the logged-in
   character is refused). Each character's bags are saved at
   logout and a few minutes after bag changes (`bags[char]`); a read at login (before the bags have loaded, read
@@ -555,6 +555,25 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   readings once into an index by item, made again only when one of them changes, and is empty while "Count my other
   characters" (`stockOtherChars`, default on, under the Settings scope) is off. The Profit tab's "All characters"
   (1.24, FRV-37) reads the same saved records for its readings (scan/Worth.lua)
+* A character that is gone (1.171, FRV-631, scan/Characters.lua): a deleted, renamed or moved character stays in the saved
+  data until it is forgotten, and until then its recipes, stock and name count in the dropdowns, the picks, "Also on" and
+  "take from". Three ways forget it, all through `FM.ForgetCharacter`: at once it is in no dropdown, its recipes and units
+  count nowhere, a dropdown that showed it is back on its default and Picks makes a new plan; its logs and its share of
+  Profit's "All characters" stay, and it comes back by itself when you log in with it.
+  * **By hand:** under the characters of the dropdown of Picks, Craft and Learn and of the Profit tab's, "Forget
+    <name>..." for each but the logged-in one (`FM.ForgetMenu`): a submenu says what goes and what stays, and its "Yes,
+    forget <name>" does it. `/fm forget <name>` does the same.
+  * **By itself, from the client's own list of your characters** (`C_AutoComplete.GetAutoCompleteResults` with the flag
+    `AccountCharacter`, what the mail frame completes a recipient from; `FM.ListedCharacter`): 30 and 90 seconds after the
+    login it is asked for each of your other characters. One is forgotten when both looks lack it while the list has
+    another of yours, and the list either had it in an earlier session (`charInfo[key].listed`) or has every other one
+    (two at least). No list, an empty or a short one forgets nobody, and neither does any age: an alt waits for months.
+    The chat says so once: "Forgot Alt Family (no longer one of your characters: deleted, renamed or moved): ...". `/fm chars`
+    adds "(not in the game's list of your characters)" to one the list lacks now. Not yet verified in game: where the
+    client lists none of your characters nothing happens by itself.
+  * **By itself, from a refused mail:** a mail to the full name of one of your characters (alone, or with this realm's
+    name) that the server answers with "Cannot find mail recipient." (`ERR_MAIL_TARGET_NOT_FOUND`) within 15 seconds. A
+    first name alone, another realm's name or another error forgets nobody.
 * Mail between your characters (1.24, FRV-37, scan/Characters.lua): the items of a mail you send to another
   character of yours are logged (`sent[receiver]`) once the server confirms the mail, and count as on their way
   to it until its mailbox shows all its mail (an inbox with more mail than it shows keeps them counted; a mail
@@ -579,7 +598,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   login, once the logged-in character's own key is known, of the keys with one full name under different GUIDs
   only the logged-in character's own stays, else the one seen last; the others are forgotten as `/fm forget`
   does it (their entry, readings and settings; no log line is touched). Each forgotten key says so once in the
-  chat (1.71, FRV-241), in the words of `/fm forget` with the full name it had: "[FM] Forgot Tester (an earlier
+  chat (1.71, FRV-241) with the full name it had: "[FM] Forgot Tester (an earlier
   character named Tester Surname, deleted or renamed since: its saved bags, bank, mailbox, auctions, gold and
   settings; its logs stay)"; the key is gone, so no later login says it again, and a login with nothing to forget
   says nothing. What follows is what follows a
@@ -809,7 +828,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   20222) are in the data and change nothing yet (FRV-549). The character's specializations are the spells it knows
   (10656 / 10658 / 10660, 9788 / 9787, 17039 / 17040 / 17041, `C_SpellBook.IsSpellKnown`, `FM.CharacterSpecs`; a Master
   counts as a Weaponsmith too), read with every build of the sources and on `SPELLS_CHANGED`: learning one makes a new
-  plan and the tabs follow without a `/reload`. ForeverMarket's own item tooltip lists no recipes, so nothing there
+  plan and the tabs follow without a `/reload`. Since 1.171 (FRV-633) a changed answer counts only once three looks, 2 s
+  apart, agree (`FM.SettledSpecs`): the client sends the spells again at a layer swap or a loading screen and knows none of
+  them for a moment, which made a new plan of nothing new until then. ForeverMarket's own item tooltip lists no recipes, so nothing there
   changes
 * Mining (1.150, FRV-537, trade/Mining.lua): the eighth profession. ForeverArtisan's Mining module saves veins, a
   skill log and each character's skill, but no recipes, so a miner's recipes come from the client's own data
@@ -2243,9 +2264,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       candidate of Picks, under the rules above (one a cooldown, "On cooldown: ready in 71 h"). Its tool is the Salt
       Shaker by its ID: one in your bags, bank or mail, no line; none, the plan buys one at the AH's price (Tools by
       their kind). When the cooldown ends is set by your own use at once, and read from the Salt Shaker you hold in
-      your bags or bank (`C_Container.GetItemCooldown`) 5 s after login and 2 s after the use: a running cooldown
-      replaces the saved end, "none" clears it at login only, and an answer that says nothing (a secret one, the global
-      cooldown) keeps it. It gives no skill-up, Ctrl+click says it is in no profession window, and the craft log has
+      your bags or bank (`C_Container.GetItemCooldown`) 5 s after login, 2 s after the use and whenever the client says
+      item cooldowns changed (`BAG_UPDATE_COOLDOWN`) or a plan or tooltip needs it: a running cooldown replaces the saved end, and since 1.171 (FRV-640)
+      nothing else does: "none" says nothing, as the client answers it too while it does not know the item's cooldown yet
+      after a login (until then that cleared the end, and the salt was planned as ready). The saved end runs out by
+      itself. It gives no skill-up, Ctrl+click says it is in no profession window, and the craft log has
       each use as a craft. A Refined Deeprock Salt another recipe needs (Cured Rugged Hide) is always priced at the AH:
       one in 71 hours supplies no batch. Not yet verified in game
     * **Which recipe gets a shared cooldown** (FRV-521). Of the ready recipes of one cooldown (the same character's)
@@ -2374,7 +2397,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       other picks are chosen for what is left; it counts in "Picks N". Its progress counts as before ("make 31 more",
       "buy 1 more ..."): what its plan had given it of your purchases when you froze it stays its own (freezing
       changes no steps line, also not of the picks before it), and what you buy of a material after you froze it is
-      its own first, before the plan's other picks get any; a frozen flip counts what you bought of it since the scan
+      its own first, before the plan's other picks get any (vendor purchases too, since 1.171, FRV-634); a frozen flip counts what you bought of it since the scan
       it came from. A flip an AH search shows gone is cut to the units it has and those still listed for it, and ends
       when nothing is left of either (1.167, FRV-625, see A search shows a flip gone; until then it stayed, with
       "Unfreeze its plan to plan without it"); a confirmation does not change its confidence or Expected.
@@ -2620,7 +2643,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     choice made under the old name keeps its behaviour: "Lock plan after refresh" checked is "Auto-refresh"
     unchecked. Unchecked, Picks keeps its plan while you buy, craft and post it: only the
     Refresh button, a change of a Picks input (below, also Ignore / Stop ignoring an item and `/fm exclude`) and the
-    first view of Picks (or Learn, whose green arrows come from the plan) in a session make a new plan
+    first view of Picks (or Learn, whose green arrows come from the plan) in a session without a saved plan that still
+    stands (below) make a new plan
     (`FM.PlanPicks`; since 1.169 a changed input makes it on the rows shown, "A new plan on the rows shown" below). A
     plan without any pick (none in the plan or out of scope, no amount you set and no frozen pick;
     1.114, FRV-418, `FM.PicksPlanEmpty` in trade/Calc.lua) holds nothing worth keeping and is not held: it counts as no
@@ -2633,8 +2657,16 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     90% of your gold = 15g 95s: ..." (`pickGold`, `pickFunds`, `pickAt`; the time is in the line's tooltip, "Planned at
     14:05: ...", and until 1.58 also in the line as "(locked 14:05)"); Refresh's tooltip says what
     came since ("A newer snapshot, 2 posts and a change in your bags, bank or mail since the plan", `pickT`, `pickListings`,
-    `pickStock`; a recipe you learned, `pickRecipes`). The
-    plan is not saved: after a `/reload` or a login the first view plans once. Checked: Picks plans again by itself
+    `pickStock`; a recipe you learned, `pickRecipes`). **The
+    plan stays over a `/reload`, a logout and a restart** (1.171, FRV-633; until then the first view planned anew each time,
+    and completed picks left or came back as other picks with nothing new on the AH): the logout saves it
+    (`savedPlans`, `FM.RestorePlan` in trade/PickState.lua) and the next first view shows it again, its picks, places,
+    progress and time as they were, when nothing it was made of changed from outside: the same AddOn version, the same
+    snapshot (with Auto-refresh unchecked a newer one is named in Refresh's tooltip, as in a session), the same
+    Picks settings and filters, the same saved bags, bank, mail, auctions, gold and logs of all your characters, and no
+    hidden pick whose time is over. What you did in the session yourself (bought, crafted, posted) waits for Refresh
+    after it as it did before it. Else the first view makes a new plan. A layer swap makes none either (the
+    specializations, above). Checked: Picks plans again by itself
     only after new AH data (1.126, FRV-455: a deep scan or a newer Data Feed snapshot, the pass whose snapshot differs
     from the plan's `pickT`), and checking it plans at once (keeping what you crafted of its picks, below). Your posts,
     newly read auctions, bags, bank, mail, recipes and an AH search's answer keep the plan then
@@ -2658,7 +2690,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     of your bags), and the buy step follows your AH purchases since the plan (review round 1, `FM.PickBuyStep`,
     `FM.BoughtSince` in trade/Cost.lua: the purchase log of this character; picks buying one material share those
     purchases out in their order, pick #1 first, review round 2): "buy 31 more Heavy Leather up to 2s 75c",
-    grey "bought the materials" once nothing is left to buy (the plan used your stock first, so the purchases are what
+    grey "bought the materials" once nothing is left to buy; since 1.171 (FRV-634) the units a pick buys at a **vendor** follow
+    your vendor purchases since the plan the same way, shared among the picks by the same rule under a key of their own
+    (`FM.VendorKey`), also of an accepted or frozen pick and whatever the planned price was (the plan used your stock first, so the purchases are what
     the target needs beyond it; the use step and the tooltip's material lines stay as planned). A purchase waits in
     your mail until you take it out, and a plan made again counts it only then. With Auto-refresh on an automatic plan carries each craft pick that is in it again over
     (`FM.PickCarry`: its target, the time of its plan and what you held then): it makes only the rest, its materials to
@@ -3510,7 +3544,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Cooking 185, First Aid 129, Tailoring 197, Blacksmithing 164, Alchemy 171, Engineering 202, Mining 186 (1.150,
   FRV-537: whether it opens a window that lists the smelts is not verified in game; if not, the chat line after 10 s
   says so), or the one the open
-  window reports for the profession (`GetBaseProfessionInfo`). A craft pick keeps its crafts as `pick.runs`
+  window reports for the profession (`GetBaseProfessionInfo`), or, for a profession not listed here such as Enchanting,
+  the one saved with a recipe read from its window (`windowCrafts`; 1.171, FRV-641, also after a `/reload`). A craft pick keeps its crafts as `pick.runs`
   (trade/Picks.lua). Verified in game on 2026-11-24 (FRV-132's test: opening from every window closed and from another
   profession, the selection, the count, a box greyed out away from a fire, a cleared search, combat, the reasons of a
   Vendor row and a Stock pick; then the window's side tabs, and a reopen from the micro button after a side tab click,
@@ -5726,6 +5761,12 @@ Picks skip).
   you froze it. An entry goes when you unfreeze it, mark it as completed or ignore its item, a completed one before the
   next plan (Hide completed plans automatically), a flip with nothing left to buy and nothing bought (1.167, FRV-625), a
   malformed one at the next plan; the tables go once empty. Older builds ignore it
+* `savedPlans` (1.171, FRV-633) `{ [character] = { v, t, was, settings, hidden, stock, recipes, plan } }`: the Picks plan shown at
+  the character's last logout, about 200 KB, written at each logout and dropped once a new plan is shown: `v` the AddOn's
+  version, `t` the snapshot it was made of, `was` a digest of the saved data it depends on (`SavedState` in
+  trade/PickState.lua), `settings` one of the Picks settings, `hidden` whether a pick was hidden, `stock` and `recipes` how
+  many changes of your stock and recipes it had not taken in, `plan` its `pick*` fields with each row by its key. Anything
+  that does not fit any more only makes a new plan. Older builds ignore it
 * `events` `t,char,kind,...`: owned `osold|opart|ocancel|ogone,key,qty,buyout,auctionID,prev` (prev = the list
   before, 1.15.14 on; buyout is the unit price for commodities; an `osold` line written from a sold row before 1.38
   holds the sale's total there, since 1.38 it ends in `,s`: the list showed the sale; without it the auction was

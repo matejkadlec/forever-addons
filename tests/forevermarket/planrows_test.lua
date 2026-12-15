@@ -159,9 +159,12 @@ local PARTS = {
     visits = function(_, env) env.FireEvent("TRAINER_SHOW") end,
     reputation = function(_, env) env.FireEvent("UPDATE_FACTION") end,
     spec = function(FM, env)
-        env.FireEvent("SPELLS_CHANGED") -- the first reading
-        FM.CharacterSpecs = function() return { Tribal = true }, { "Tribal" } end
+        FM.CharacterSpecs = function() return { [10660] = true }, { 10660 } end
+        local plan = FM.PlanPicks
+        FM.PlanPicks = function() end
         env.FireEvent("SPELLS_CHANGED")
+        for _ = 1, 4 do env.FlushTimers() end -- it counts once it lasts (FRV-633)
+        FM.PlanPicks = plan
     end,
     items = function(FM, env)
         FM.AwaitItem(2001)

@@ -261,6 +261,7 @@ local function CreatePanel(parent, geo)
             for _, c in ipairs(FM.Characters and FM.Characters() or {}) do
                 root:CreateRadio(FM.CharacterLabel(c), IsSelected, SetWho, c.key)
             end
+            if FM.ForgetMenu then FM.ForgetMenu(root, FM.RefreshTable) end
         end)
     end
     -- a dropdown's tooltip: while Shift is held, like the table's other inputs (FM.TableTipHook in ui/Filters.lua)

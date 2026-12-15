@@ -150,6 +150,52 @@ H.test("specializations: a pattern's own line names it, before the client data's
     H.eq(FM.RecipeSpec(23078), nil, "Goblin Jumper Cables XL: Goblin Engineer is no specialization read here")
 end)
 
+-- The looks after a changed reading
+local function Settle(env)
+    for _ = 1, 5 do env.FlushTimers() end
+end
+
+H.test("specializations: spells sent again by a layer swap or a loading screen are no change (FRV-633)", function()
+    local FM, env = Load("Tribal")
+    local sources = FM.BuildSources()
+    local plans = 0
+    FM.PlanPicks = function() plans = plans + 1 end
+    FM.trade = { t = 1 }
+    local version = FM.specVersion or 0
+    local looks = {} -- one timer at a time: the spells come back between two looks
+    env.C_Timer.After = function(_, fn) looks[#looks + 1] = fn end
+    for _, event in ipairs({ "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do
+        env.known[SPELL.Tribal] = nil -- none known for a moment
+        env.FireEvent("SPELLS_CHANGED")
+        env.FireEvent(event)
+        H.eq(FM.SettledSpecs()[SPELL.Tribal], true, event .. ": Tribal counts on")
+        H.same({ select(2, FM.SettledSpecs()) }, { { SPELL.Tribal } }, "and is what a logout now would save")
+        table.remove(looks, 1)() -- the second look still finds none
+        env.known[SPELL.Tribal] = true
+        env.FireEvent("SPELLS_CHANGED")
+        while looks[1] do table.remove(looks, 1)() end
+        H.same({ plans, FM.specVersion or 0 }, { 0, version }, event .. ": no new plan, the rows stay")
+    end
+    H.eq(FM.sources == nil or FM.sources == sources, true, "the recipes are not read again for it")
+end)
+
+H.test("specializations: a session starts with those saved for the character", function()
+    local FM, env = Load(nil)
+    env.UnitGUID = function() return "Player-1-0000000A" end
+    FM.R().charInfo[FM.PlayerName()] = { guid = "Player-1-0000000A", specs = { SPELL.Tribal } }
+    local plans = 0
+    FM.PlanPicks = function() plans = plans + 1 end
+    FM.trade = { t = 1 }
+    H.eq(FM.SettledSpecs()[SPELL.Tribal], true, "the spells are not loaded yet: Tribal as saved")
+    env.known[SPELL.Tribal] = true
+    Settle(env)
+    H.eq(plans, 0, "the spells came: nothing changed")
+    env.known[SPELL.Tribal] = nil
+    env.FireEvent("SPELLS_CHANGED")
+    Settle(env)
+    H.same({ plans, next((FM.SettledSpecs())) }, { 1 }, "unlearned for good: a new plan")
+end)
+
 H.test("specializations: learning one at the trainer plans again, other spell changes do nothing", function()
     local FM, env = Load(nil)
     FM.BuildSources()
@@ -160,8 +206,11 @@ H.test("specializations: learning one at the trainer plans again, other spell ch
     H.eq(plans, 0, "a spell change that is no specialization: nothing")
     env.known[SPELL.Tribal] = true
     env.FireEvent("SPELLS_CHANGED")
+    H.eq(plans, 0, "one reading does not count yet (FRV-633)")
+    Settle(env)
     H.eq(plans, 1, "Tribal learned: a new plan, the tabs follow")
     env.FireEvent("SPELLS_CHANGED")
+    Settle(env)
     H.eq(plans, 1, "once")
     local s = FM.BuildSources()
     H.eq(Craft(s, BLACK_DS), nil, "the next build has Tribal's recipes only")

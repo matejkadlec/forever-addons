@@ -309,7 +309,7 @@ local HELP_BEFORE = {
     { "exclude / include <item links or IDs>", "Ignore items in the marketplace and its picks (or right-click a row > Ignore this item)" },
     { "excluded", "List ignored items" },
     { "chars", "Your characters on this realm and faction: gold, last seen, saved bags, bank and mailbox" },
-    { "forget <name>", "Forget a deleted, renamed or moved character (its logs stay)" },
+    { "forget <name>", "Forget a deleted, renamed or moved character (its logs stay); also in the character dropdowns" },
     { "item <item link or ID>", "Market summary of one item (and your crafts of it) and its history window" },
     { "held", "What the Profit tab's \"Held from the AH\" is made of, now and in its last readings, and what it leaves out as your own use" },
     { "tooltip <on|off>", "Show Forever Marketplace's lines on item tooltips" },

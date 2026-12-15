@@ -387,7 +387,7 @@ H.test("cooldowns: a recipe's tooltip names its cooldown, whether it is ready an
     FM.CooldownCast(ARCANITE, FM.PlayerName(), env.clock - 3600)
     FM.TipRecipe(tt, FM.trade.crafts[1].craft)
     text = table.concat(lines, "\n")
-    H.eq(Has(text, "Ready in 46 h"), true, "on cooldown: when it is ready")
+    H.eq(Has(text, "1 d 22 h left (ready on "), true, "on cooldown: when it is ready")
 end)
 
 ---------------------------------------------------------------- saved data
