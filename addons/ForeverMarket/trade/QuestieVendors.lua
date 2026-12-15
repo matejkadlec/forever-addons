@@ -19,17 +19,19 @@ local _, FM = ...
 --                          for none. A recipe no vendor sells is in the table only with drops
 --   FM.QuestieVendor(id)   { npc, mapID, x, y, zone, where } of a vendor friendly to your faction, nil else
 --   FM.QuestieSells(key)   whether such a vendor sells an item at all (FRV-233: the flip rule), per item on request
--- The read ends with FM.sources dropped and the tables computed again, so the new routes show without a /reload.
+--   FM.QuestieWhenRead(fn) starts the read when it has not run yet; true = it runs, and fn is called once it has ended,
+--                          false = nothing to wait for (read, or no QuestieDB)
+-- The read ends with FM.sources dropped, so the next pass has the new routes without a /reload: the pass that waits for
+-- it (FRV-568, FM.ComputeTrade), else the tables are computed again. An error in it ends it as without QuestieDB.
 
 local type = type
 local pairs = pairs
 local ipairs = ipairs
 local pcall = pcall
-local math_min = math.min
 local string_format = string.format
 
 local CONTRACT = 3     -- the LibQuestieDB contract this reader was written against (ForeverArtisan reads the same one)
-local SLICE = 800      -- items read per frame
+local SLICE = 800      -- items read per frame without the client's clock (else what a frame has time for, FM.RunSliced)
 local RECIPE_CLASS = 9 -- the item class of recipes; its subclass is the profession
 -- Where a pattern comes from (FRV-535): the sources kept by name per recipe, how many of its source IDs are read for
 -- them (a world drop has over 500 mobs: the rest is only counted), and the recipes whose sources are read per frame
@@ -64,6 +66,7 @@ end
 
 local patterns -- the finished read; false: no QuestieDB
 local reading = false
+local waiting = {} -- what runs once the read has ended (FM.QuestieWhenRead)
 
 -- The first ID of a list field, nil for none
 local function First(ids)
@@ -89,11 +92,30 @@ local function DropSpell(spell)
     return type(spell) == "number" and (spell < FM.TRAINER_SPELL_BELOW or spell >= LEFTOVER_SPELL_BELOW)
 end
 
--- After the read: the sources are built again with the new patterns, and the open tables follow
+-- After the read: the sources are built again with the new patterns, by the pass that waited for them or a new one
 local function ReadDone(result)
     patterns, reading = result, false
     FM.sources = nil
-    if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false, nil, "questie") end
+    local list = waiting
+    waiting = {}
+    for _, fn in ipairs(list) do C_Timer.After(0, fn) end
+    if not list[1] and FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false, nil, "questie") end
+end
+
+-- fn as a part of the read: an error in it ends the read, so nobody waits for one that stopped
+local function Part(fn)
+    return function(...)
+        if not reading then return end
+        local ok, err = pcall(fn, ...)
+        if ok then return end
+        if geterrorhandler then geterrorhandler()(err) end
+        ReadDone(false)
+    end
+end
+
+-- The read's lists, in slices of what each frame has time for (FRV-567), until it ends
+local function InSlices(list, perFrame, fn, onDone)
+    FM.RunSliced(list, perFrame, Part(fn), Part(onDone), nil, function() return reading end)
 end
 
 local function StartRead(lib)
@@ -103,23 +125,55 @@ local function StartRead(lib)
         return
     end
     reading = true
-    local out, i = {}, 1
-    local dropped, d = {}, 1 -- the recipes with something that drops their pattern, and the next one to read
+    local out = {}
+    local dropped = {} -- the recipes with something that drops their pattern
 
-    -- The sources of the dropped patterns by name, a few recipes per frame, after the items are read
-    local function SourceSlice()
-        local stop = math_min(#dropped, d + SOURCES_SLICE - 1)
-        for k = d, stop do
-            local e = dropped[k]
-            e.drops = FM.QuestieSources(e.npcs, e.objects, e.quests)
-            e.npcs, e.objects, e.quests = nil, nil, nil
+    local function ReadItem(id)
+        if Field(lib.Item, "class", id) == RECIPE_CLASS then
+            local vendors = Field(lib.Item, "vendors", id)
+            -- the profession by the client's data of the pattern (a Mining Blueprint is a "Book", subclass 0:
+            -- FRV-537), else by its subclass
+            local packed = FM.PATTERN_SKILL and FM.PATTERN_SKILL[id]
+            local prof = (type(packed) == "number" and FM.PATTERN_SKILL_LINES
+                and FM.PATTERN_SKILL_LINES[math.floor(packed / 1000)])
+                or PROFESSION_OF[Field(lib.Item, "subClass", id) or -1]
+            local spell = FM.PatternSpell and FM.PatternSpell(id) or nil
+            local name = Field(lib.Item, "name", id)
+            local english = type(name) == "string" and FM.RecipeNameOf and FM.RecipeNameOf(name) or nil
+            local recipe = spell or english
+            -- what drops or rewards it (FRV-535), for a recipe the client's data knows
+            local npcs, objects, quests
+            if DropSpell(spell) then
+                npcs = Field(lib.Item, "npcDrops", id)
+                objects = Field(lib.Item, "objectDrops", id)
+                quests = Field(lib.Item, "questRewards", id)
+            end
+            local sold = type(vendors) == "table" and vendors[1]
+            local drops = First(npcs) or First(objects) or First(quests)
+            if prof and (sold or drops) and recipe then
+                -- one recipe can have several pattern items (an ID of another game version teaching it); name: the
+                -- English recipe name, for a spell the client does not name
+                local byRecipe = out[prof] or {}
+                out[prof] = byRecipe
+                local e = byRecipe[recipe] or { ids = {}, vendors = {}, spell = spell, name = english }
+                byRecipe[recipe] = e
+                e.ids[#e.ids + 1] = id
+                AddIds(e.vendors, vendors)
+                if drops then
+                    if not e.npcs then
+                        e.npcs, e.objects, e.quests = {}, {}, {}
+                        dropped[#dropped + 1] = e
+                    end
+                    AddIds(e.npcs, npcs)
+                    AddIds(e.objects, objects)
+                    AddIds(e.quests, quests)
+                end
+            end
         end
-        d = stop + 1
-        if d <= #dropped then
-            C_Timer.After(0, SourceSlice)
-            return
-        end
-        -- a recipe no vendor sells and whose sources are none of this game's is no entry
+    end
+
+    -- a recipe no vendor sells and whose sources are none of this game's is no entry
+    local function Finish()
         for _, byRecipe in pairs(out) do
             for recipe, e in pairs(byRecipe) do
                 if not e.vendors[1] and not e.drops then byRecipe[recipe] = nil end
@@ -128,62 +182,15 @@ local function StartRead(lib)
         ReadDone(out)
     end
 
-    local function Slice()
-        local stop = math_min(#ids, i + SLICE - 1)
-        for k = i, stop do
-            local id = ids[k]
-            if Field(lib.Item, "class", id) == RECIPE_CLASS then
-                local vendors = Field(lib.Item, "vendors", id)
-                -- the profession by the client's data of the pattern (a Mining Blueprint is a "Book", subclass 0:
-                -- FRV-537), else by its subclass
-                local packed = FM.PATTERN_SKILL and FM.PATTERN_SKILL[id]
-                local prof = (type(packed) == "number" and FM.PATTERN_SKILL_LINES
-                    and FM.PATTERN_SKILL_LINES[math.floor(packed / 1000)])
-                    or PROFESSION_OF[Field(lib.Item, "subClass", id) or -1]
-                local spell = FM.PatternSpell and FM.PatternSpell(id) or nil
-                local name = Field(lib.Item, "name", id)
-                local english = type(name) == "string" and FM.RecipeNameOf and FM.RecipeNameOf(name) or nil
-                local recipe = spell or english
-                -- what drops or rewards it (FRV-535), for a recipe the client's data knows
-                local npcs, objects, quests
-                if DropSpell(spell) then
-                    npcs = Field(lib.Item, "npcDrops", id)
-                    objects = Field(lib.Item, "objectDrops", id)
-                    quests = Field(lib.Item, "questRewards", id)
-                end
-                local sold = type(vendors) == "table" and vendors[1]
-                local drops = First(npcs) or First(objects) or First(quests)
-                if prof and (sold or drops) and recipe then
-                    -- one recipe can have several pattern items (an ID of another game version teaching it); name: the
-                    -- English recipe name, for a spell the client does not name
-                    local byRecipe = out[prof] or {}
-                    out[prof] = byRecipe
-                    local e = byRecipe[recipe] or { ids = {}, vendors = {}, spell = spell, name = english }
-                    byRecipe[recipe] = e
-                    e.ids[#e.ids + 1] = id
-                    AddIds(e.vendors, vendors)
-                    if drops then
-                        if not e.npcs then
-                            e.npcs, e.objects, e.quests = {}, {}, {}
-                            dropped[#dropped + 1] = e
-                        end
-                        AddIds(e.npcs, npcs)
-                        AddIds(e.objects, objects)
-                        AddIds(e.quests, quests)
-                    end
-                end
-            end
-        end
-        i = stop + 1
-        if i <= #ids then
-            C_Timer.After(0, Slice)
-        else
-            -- the library keeps every row it decoded: let the read's rows go again, as ForeverArtisan does after its own
-            if type(lib.InvalidateCache) == "function" then pcall(lib.InvalidateCache, "Item") end
-            SourceSlice()
-        end
-    end
-    Slice()
+    InSlices(ids, SLICE, ReadItem, function()
+        -- the library keeps every row it decoded: let the read's rows go again, as ForeverArtisan does after its own
+        if type(lib.InvalidateCache) == "function" then pcall(lib.InvalidateCache, "Item") end
+        -- the sources of the dropped patterns by name, after the items are read
+        InSlices(dropped, SOURCES_SLICE, function(e)
+            e.drops = FM.QuestieSources(e.npcs, e.objects, e.quests)
+            e.npcs, e.objects, e.quests = nil, nil, nil
+        end, Finish)
+    end)
 end
 
 function FM.QuestiePatterns()
@@ -197,6 +204,18 @@ function FM.QuestiePatterns()
     end
     StartRead(lib)
     return patterns -- the read may have finished at once (a small database)
+end
+
+function FM.QuestieWhenRead(fn)
+    if patterns ~= nil then return false end
+    local list = waiting
+    local n = #list + 1
+    list[n] = fn
+    FM.QuestiePatterns()
+    -- it runs, or ended within the call (a small database): fn runs in the next frame then
+    if reading or waiting ~= list then return true end
+    list[n] = nil
+    return false
 end
 
 ---------------------------------------------------------------- vendors

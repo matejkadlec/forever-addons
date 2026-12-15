@@ -20,7 +20,7 @@
 --     window (a linked profession, a guild's, an NPC crafting) is never read
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "trade/Sources.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Snapshot.lua", "scan/Characters.lua", "trade/Sources.lua",
     "trade/QuestieVendors.lua" }
 
 -- Turtle Scale Gloves' pattern as ForeverArtisan_Contacts saves it at Pratt McGrubben (from the maintainer's data)
@@ -429,4 +429,155 @@ H.test("vendor recipes: the profession window is read as it shows, and again onc
     env.Run()
     H.eq(passes.n, 1, "one pass")
     Learned(Craft(FM.BuildSources(), "8187"), "listed by the window")
+end)
+
+---------------------------------------------------------------- FRV-638: a known recipe in no list at all
+
+-- The window of a profession: line and name as GetBaseProfessionInfo gives them, schematics = { [recipeID] = { item,
+-- { key, n, key, n, ... } } }
+local function ProfWindow(env, line, name, recipes, schematics)
+    local order = {}
+    for id in pairs(recipes) do order[#order + 1] = id end
+    table.sort(order)
+    Window(env, recipes, order)
+    env.C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionID = line, professionName = name } end
+    env.C_TradeSkillUI.GetRecipeSchematic = function(id)
+        local s = schematics[id]
+        if not s then return nil end
+        local slots = {}
+        for i = 1, #s[2], 2 do
+            slots[#slots + 1] = { reagentType = 1, quantityRequired = s[2][i + 1], reagents = { { itemID = s[2][i] } } }
+        end
+        return { outputItemID = s[1], quantityMin = 1, quantityMax = 1, reagentSlotSchematics = slots }
+    end
+end
+
+-- Opens the window and lets its reads run
+local function Open(env)
+    env.FireEvent("TRADE_SKILL_SHOW")
+    for _, wait in ipairs({ 1, 3, 1 }) do
+        env.clock = env.clock + wait
+        env.Run()
+    end
+end
+
+H.test("window crafts: a known recipe in no list and no client table is a learned craft from its window's schematic (FRV-638)", function()
+    table.insert(FILES, "trade/Crafts.lua") -- FM.RecipeSchematic
+    local opts = {}
+    local FM, env, _, passes = LoadCounting(opts)
+    -- Skinning: Camp Chair (3 Light Leather, 2 Simple Wood), a profession without recipes here until now
+    ProfWindow(env, 393, "Skinning", { [1229517] = { "Camp Chair", true }, [1229518] = { "Field Guide", false } },
+        { [1229517] = { 279979, { 2318, 3, 4470, 2 } }, [1229518] = { 279969, { 2318, 1 } } })
+    H.eq(Craft(FM.BuildSources(), "279979"), nil, "before the window was open: nobody knows it")
+    Open(env)
+    H.eq(passes.n, 1, "one pass for the new craft")
+    local sources = FM.BuildSources()
+    local craft = Craft(sources, "279979")
+    H.same({ craft.learned, craft.recipe, craft.spell, craft.makes, craft.prof, craft.profName, craft.learn, craft.later },
+        { true, "Camp Chair", 1229517, 1, "Skin", "Skinning", nil, nil }, "a learned craft")
+    H.same(Keys(craft), { { "2318", 3 }, { "4470", 2 } }, "its materials")
+    H.eq(Craft(sources, "279969"), nil, "a recipe the window shows as not learned is none")
+    H.eq(sources.byKey["279979"] == craft, true, "a Craft row, not a recipe for later")
+    local names = {}
+    for _, p in ipairs(sources.profs) do names[#names + 1] = p.name end
+    H.same(names, { "Leatherworking" }, "no entry of its own in the profession dropdown")
+    Open(env)
+    H.eq(passes.n, 1, "the same window again: no other pass")
+    -- Leatherworking: a recipe newer than every list (and than the client's tables) among its crafts
+    ProfWindow(env, 165, "Leatherworking", { [1999001] = { "Feast Boots", true } }, { [1999001] = { 399001, { 8170, 4 } } })
+    Open(env)
+    craft = Craft(FM.BuildSources(), "399001")
+    H.same({ craft.learned, craft.prof, craft.skillNow, craft.grayAt }, { true, "LW", 240, nil }, "a Leatherworking craft at your skill")
+    -- Enchanting: what makes an item is a craft, an enchant makes none
+    ProfWindow(env, 333, "Enchanting", { [7421] = { "Runed Copper Rod", true }, [7418] = { "Enchant Bracer", true } },
+        { [7421] = { 6218, { 6217, 1 } }, [7418] = { nil, { 10940, 1 } } })
+    Open(env)
+    craft = Craft(FM.BuildSources(), "6218")
+    H.same({ craft.learned, craft.prof, craft.profName }, { true, "Enchanting", "Enchanting" }, "an Enchanting craft")
+    H.eq(FM.R().windowCrafts.Tester["Enchant Bracer"], nil, "an enchant is none")
+    -- a /reload keeps both, the window closed; "/fm forget" drops another character's
+    opts.db = env.ForeverMarketDB
+    local FM2 = Load(opts)
+    sources = FM2.BuildSources()
+    H.eq(Craft(sources, "279979") ~= nil and Craft(sources, "399001") ~= nil, true, "kept after a /reload")
+    FM2.R().windowCrafts.Other = { ["Camp Chair"] = { id = 1229517 } }
+    FM2.ForgetCharacter("Other")
+    H.eq(FM2.R().windowCrafts.Other, nil, "forgotten with the character")
+    -- ForeverArtisan lists it by now: its own recipe is the craft
+    env.ForeverArtisanLeatherworkingDB.chars["Tester-TestRealm-1"].recipes["Feast Boots"] = { id = 1999001, itemId = 399001,
+        learned = true, color = "orange", reagents = { { id = 8170, name = "Rugged Leather", n = 5 } } }
+    craft = Craft(FM.BuildSources(), "399001")
+    H.same({ craft.color, craft.reagents[1].n }, { "orange", 5 }, "the list's recipe wins")
+    table.remove(FILES)
+end)
+
+H.test("window crafts: they leave with the profession you unlearn, never while the client does not say (FRV-638)", function()
+    table.insert(FILES, "trade/Crafts.lua")
+    local opts = {}
+    local FM, env, _, passes = LoadCounting(opts)
+    local lines, broken = {}, false
+    local function Client(to)
+        to.GetProfessions = function()
+            if broken then error("not now") end
+            return unpack(lines, 1, 7)
+        end
+        to.GetProfessionInfo = function(index) return "name", 1, 75, 75, 1, 0, index end -- (the line as its index)
+    end
+    Client(env)
+    ProfWindow(env, 393, "Skinning", { [1229517] = { "Camp Chair", true } }, { [1229517] = { 279979, { 2318, 3 } } })
+    Open(env)
+    local function Known() return Craft(FM.BuildSources(), "279979") ~= nil end
+    -- a login still loading, an error, a line that cannot be read: it stays
+    H.eq(Known(), true, "no profession in the list yet")
+    lines = { 165 }
+    H.eq(Known(), true, "a list that never named Skinning")
+    lines = { nil, 393, nil, nil, 356 }
+    H.eq(Known(), true, "Skinning in the list")
+    broken = true
+    H.eq(Known(), true, "the list cannot be read")
+    broken = false
+    -- unlearned: the skill's event computes again, the craft is gone for every character
+    FM.sources = FM.BuildSources()
+    FM.trade = { crafts = {} }
+    local before = passes.n
+    lines = { nil, nil, nil, nil, 356 }
+    env.FireEvent("SKILL_LINES_CHANGED")
+    env.clock = env.clock + 20
+    env.Run()
+    H.eq(passes.n, before + 1, "a pass for it")
+    H.same({ Known(), next(FM.R().windowCrafts.Tester) }, { false }, "unlearned: no craft of it, nothing saved")
+    -- the next session: the saved craft stays while the list is still empty; its only profession unlearned: gone
+    lines = { 393 }
+    Open(env)
+    H.eq(Known(), true, "learned again")
+    opts.db = env.ForeverMarketDB
+    FM, env = LoadCounting(opts)
+    Client(env)
+    lines = {}
+    H.eq(Known(), true, "a login before the list is there")
+    lines = { 393 }
+    H.eq(Known(), true, "the list is there")
+    lines = {}
+    H.eq(Known(), false, "empty after it named one")
+    table.remove(FILES)
+end)
+
+H.test("window crafts: a recipe ForeverArtisan lists as not learned is learned once your window or the client's event says so (FRV-638)", function()
+    local FM, env = LoadCounting({})
+    local recipes = env.ForeverArtisanLeatherworkingDB.chars["Tester-TestRealm-1"].recipes
+    recipes["Winter Boots"] = { id = 44953, itemId = 34086, learned = false, reagents = { { id = 8170, name = "Rugged Leather", n = 4 } } }
+    H.eq(Craft(FM.BuildSources(), "34086") == nil or Craft(FM.BuildSources(), "34086").learned == false, true, "not known yet")
+    env.C_Spell = { GetSpellName = function(id) return id == 44953 and "Winter Boots" or nil end }
+    env.FireEvent("NEW_RECIPE_LEARNED", 44953)
+    H.eq(Craft(FM.BuildSources(), "34086").learned, true, "learned this session")
+    -- the window's list alone (another session), by its spell: another recipe of the name is not it
+    local FM2, env2 = LoadCounting({})
+    recipes = env2.ForeverArtisanLeatherworkingDB.chars["Tester-TestRealm-1"].recipes
+    recipes["Winter Boots"] = { id = 44953, itemId = 34086, learned = false, reagents = { { id = 8170, name = "Rugged Leather", n = 4 } } }
+    FM2.R().windowRecipes = { Tester = { ["Winter Boots"] = 99 } }
+    local craft = Craft(FM2.BuildSources(), "34086")
+    H.eq(craft == nil or craft.learned == false, true, "another spell of the same name")
+    FM2.R().windowRecipes.Tester["Winter Boots"] = 44953
+    H.eq(Craft(FM2.BuildSources(), "34086").learned, true, "its own spell")
+    H.eq(recipes["Winter Boots"].learned, false, "ForeverArtisan's record stays as it is")
 end)

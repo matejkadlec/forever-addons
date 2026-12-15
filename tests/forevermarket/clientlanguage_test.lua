@@ -125,7 +125,7 @@ end)
 ---------------------------------------------------------------- patterns by item ID (FRV-458)
 
 local DATA_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua",
-    "trade/PatternData.lua", "trade/Sources.lua", "trade/QuestieVendors.lua" }
+    "trade/PatternData.lua", "trade/Sources.lua", "scan/Snapshot.lua", "trade/QuestieVendors.lua" }
 
 -- the German client's names of the recipe spells the patterns below teach
 local SPELLS = { [9202] = "Grüne Welpenarmschienen", [9195] = "Dunkle Lederhose", [10509] = "Schildkrötenschuppenhandschuhe",

@@ -74,6 +74,8 @@ def realm_of(case):
         elif w[0] == "expiry":
             r["events"].append(",".join([ago(w[2]), "Tester", "mexpired",
                                          "item:" + w[1] + (" (%s)" % w[3] if len(w) > 3 else "")]))
+        elif w[0] == "notice":
+            r["events"].append(",".join([ago(w[1]), "Tester", "nsold", "the item", w[2], "0"]))
         elif w[0] == "list":
             r["owned"]["Tester"] = {"t": fa.EPOCH + (NOW - int(w[1])) * 60, "list": ",".join(w[2:]), "v": 2}
         else:
@@ -142,6 +144,8 @@ class ListingsTest(unittest.TestCase):
                         p = book.proven(w[1])
                         self.assertEqual([round(p["proven"]), 1 if p["ranOut"] else 0, round(p["sold72"])],
                                          [int(w[2]), int(w[3]), int(w[5])], "%s %s" % (case["name"], w[1]))
+                        if len(w) > 7:
+                            self.assertEqual(round(p["pace"] or 0), int(w[7]), "the pace of %s %s" % (case["name"], w[1]))
                     else:
                         raise ValueError("unknown line: " + " ".join(w))
 

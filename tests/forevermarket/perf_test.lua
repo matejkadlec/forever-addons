@@ -234,8 +234,8 @@ H.test("perf: /fm perf prints the last pass, the last plan and the last scoring 
     local whole, plan = FM.TimingRecords()[1], FM.TimingRecords()[2]
     H.eq(lines[2], "  Last pass, " .. os.date("%H:%M", whole.at) .. " (version 0.0.0-test): everything computed for Picks shown (the window was closed)",
         "the pass that computed everything")
-    H.eq(lines[3], string.format("    %s: %d ms in %d frame%s, longest %d ms", FM.TIMING_STEPS[1], whole.steps[1][3], whole.steps[1][2],
-        whole.steps[1][2] == 1 and "" or "s", whole.steps[1][4]), "its first step")
+    H.eq(lines[3], string.format("    %s: %d ms in the frames of the steps around it, longest %d ms", FM.TIMING_STEPS[1], whole.steps[1][3],
+        whole.steps[1][4]), "its first step, which shares its frame (FRV-567)")
     H.eq(lines[18], string.format("    In all: %d frames, %d ms of work in 0.0 s, longest frame %d ms; the plan: %d planning %s, %d candidates judged",
         whole.frames, whole.work, whole.longest, whole.count.plans, whole.count.plans == 1 and "pass" or "passes", whole.count.evals),
         "its totals after the 15 steps")

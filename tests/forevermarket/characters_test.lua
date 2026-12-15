@@ -284,7 +284,7 @@ H.test("characters: /fm forget leaves no key of the character but its Profit his
     FM.PlayerName()
     r.chars.Tester, r.chars.Alt = "HUNTER", "MAGE"
     r.charInfo.Alt = { guid = "Player-1-C", full = "Alt Family" }
-    local perChar = { "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "mailbox", "mailboxFull", "owned",
+    local perChar = { "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "windowCrafts", "mailbox", "mailboxFull", "owned",
         "goldLast", "sent", "pool", "settings", "settingsScope", "legacy", "vendorRep", "standings", "cooldowns", "heldBase", "heldLog",
         "mailVisit", "setPicks", "frozenPicks", "worth", "expected", "mailed" }
     local six = { "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks" }

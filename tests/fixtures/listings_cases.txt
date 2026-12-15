@@ -10,7 +10,8 @@
 #   expiry <key> <ago> [count]                     an expiry mail ("item:<key> (count)")
 #   list <ago> [aid:key:units:buyout:status:secondsLeft ...]   your auction list, read then
 #   expect <key> <n> sold <units> expired <units> cancelled <units> open <0|1>   the n-th post of the key, in log order
-#   proven <key> <units> <ranOut 0|1> sold72 <units>
+#   notice <ago> <auction ID>                      the AH's word that an auction sold (FRV-638)
+#   proven <key> <units> <ranOut 0|1> sold72 <units> [pace <units a day, rounded>]
 
 case commodity-false-sold-lines
 # 155 at 5s: opart 1, 24 and 54, osold 130 at the unit price twice (the list's mark), the expiry mail of 23, ogone 23
@@ -186,3 +187,39 @@ event ocancel 871 1300 5 500 c2 1310
 list 30
 expect 870 1 sold 10 expired 0 cancelled 0 open 0
 expect 871 1 sold 5 expired 0 cancelled 5 open 0
+
+case item-sale-notices-before-the-next-look
+# FRV-638: 5 boots posted an hour ago, the list read right after the post, then away from the AH: its word that two of
+# them sold is their sale at once (2 sold over the 60 minutes listed: the pace counts at least 2 hours, 24 a day)
+post 60 34086 5 25000 8 i b1
+list 59 b1:34086:1:jag:a:m80 b2:34086:1:jag:a:m80 b3:34086:1:jag:a:m80 b4:34086:1:jag:a:m80 b5:34086:1:jag:a:m80
+notice 50 b1
+notice 40 b4
+expect 34086 1 sold 2 expired 0 cancelled 0 open 1
+proven 34086 2 0 sold72 2 pace 24
+
+case item-sale-notice-and-its-own-line
+# the same sale told twice, by the AH's word and by the next list read (osold), and once more by its mail: one sale; a
+# post since the list is known by its first auction alone; a word of an auction nobody posted here is nothing
+post 300 34086 2 25000 8 i b1
+event osold 34086 200 1 25000 b1 299 s
+notice 205 b1
+mail 34086 205 25000
+list 190 b1:34086:1:jag:s:0 b2:34086:1:jag:a:m80
+post 100 34087 3 30000 8 i c1
+notice 90 c1
+notice 80 zz
+expect 34086 1 sold 1 expired 0 cancelled 0 open 1
+expect 34087 1 sold 1 expired 0 cancelled 0 open 1
+proven 34086 1 0 sold72 1 pace 5
+proven 34087 1 0 sold72 1 pace 12
+
+case commodity-sale-notice-tells-no-amount
+# a stack of 20 cloth: the AH's word says somebody bought of it, not how much; one unit left is that unit
+post 60 2997 20 500 8 c d1
+post 60 2998 1 500 8 c d2
+list 59 d1:2997:k:dw:a:m80 d2:2998:1:dw:a:m80
+notice 30 d1
+notice 30 d2
+expect 2997 1 sold 0 expired 0 cancelled 0 open 1
+proven 2998 1 1 sold72 1 pace 12

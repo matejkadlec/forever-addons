@@ -1852,6 +1852,7 @@ end
 -- character can learn is an input of the plan); SPELLS_CHANGED fires often, only a change of the reading counts
 FM.On("SPELLS_CHANGED", function()
     local _, changed = ReadSpecs()
+    if changed then FM.specVersion = (FM.specVersion or 0) + 1 end -- (FM.RowsSignature)
     if changed and FM.trade and not FM.trade.empty and FM.PlanPicks then FM.PlanPicks(nil, "spec", true) end
 end)
 
@@ -2149,6 +2150,79 @@ local function WindowRecipes(create, key)
     return r.windowRecipes[me]
 end
 
+-- The recipes of your profession windows that no list has (FRV-638: ForeverArtisan reads neither Skinning's Camp Chair
+-- nor Fishing's Fish Bowl nor Herbalism's Incense Candle, and a recipe newer than the lists is in none of them either), per
+-- character, saved: R.windowCrafts[char] = { [name] = { id = recipeID, item, makes, line (the profession's skill line),
+-- prof (its name), reagents = { "key:n", ... } } }, from the window's schematic when it listed them as learned (ReadWindow).
+-- They are learned crafts like any other; what only the client's tables know of a recipe (skill-up bands, its pattern)
+-- they go without. key: the character's, nil: the logged-in one's
+function FM.WindowCrafts(key)
+    local r = FM.realm or (FM.R and FM.R())
+    local all = type(r) == "table" and r.windowCrafts
+    local list = type(all) == "table" and all[key or FM.PlayerName()]
+    return type(list) == "table" and list or nil
+end
+
+-- The crafts of a profession the logged-in character has unlearned leave that list, for every character that reads it: the
+-- client's profession list names the skill lines it has (GetProfessions, every index it returns; GetProfessionInfo: skill
+-- line seventh, as FM.GatherSkill reads them). A craft whose line it once named (listed, saved) and names no longer goes.
+-- Nothing goes while the list cannot be read: an error, a value that cannot be read, no profession in it before one was
+-- seen this session (a login still loading)
+do
+    local seen = false
+    local function Lines(ok, ...)
+        if not ok then return nil end
+        local lines, n = {}, 0
+        for i = 1, select("#", ...) do
+            local index = select(i, ...)
+            if FM.IsSecret(index) then return nil end
+            if type(index) == "number" then
+                local okInfo, _, _, _, _, _, _, line = pcall(GetProfessionInfo, index)
+                if not okInfo or FM.IsSecret(line) or type(line) ~= "number" then return nil end
+                lines[line], n = true, n + 1
+            end
+        end
+        return lines, n
+    end
+
+    function FM.DropWindowCrafts()
+        local mine = FM.WindowCrafts()
+        if not (mine and GetProfessions and GetProfessionInfo) then return end
+        local lines, n = Lines(pcall(GetProfessions))
+        if not lines or (n == 0 and not seen) then return end
+        seen = true
+        for name, w in pairs(mine) do
+            if type(w) == "table" and lines[w.line] then
+                w.listed = true
+            elseif type(w) == "table" and w.listed then
+                mine[name] = nil
+            end
+        end
+    end
+end
+
+-- The professions Forever Marketplace has no recipes of, by their skill line (GetBaseProfessionInfo's professionID):
+-- their names as the crafts of their windows show them (another one: the name the window gave)
+FM.WINDOW_PROFS = { [182] = { "Herbalism", "Herb" }, [393] = { "Skinning", "Skin" }, [356] = { "Fishing", "Fish" } }
+
+-- Those crafts by skill line, each recipe shaped like ForeverArtisan's: { [line] = { prof = name, recipes = { [name] = r } } }
+function FM.WindowCraftLists(key)
+    local out = {}
+    for name, w in pairs(FM.WindowCrafts(key) or {}) do
+        if type(w) == "table" and type(w.item) == "string" and type(w.line) == "number" and type(w.reagents) == "table" then
+            local reagents = {}
+            for _, text in ipairs(w.reagents) do
+                local id, n = string_match(tostring(text), "^(%d+):(%d+)$")
+                if id then reagents[#reagents + 1] = { id = id, n = tonumber(n) } end
+            end
+            local list = out[w.line] or { prof = w.prof, recipes = {} }
+            out[w.line] = list
+            list.recipes[name] = { id = w.id, itemId = w.item, name = name, makes = w.makes, reagents = reagents, learned = true }
+        end
+    end
+    return out
+end
+
 -- Where a pattern drops, in one line (FRV-535; drops: { list, more }, trade/QuestieVendors.lua): "drops from Gilnid (The
 -- Deadmines)", "drops from A and B", "drops from A, B and 12 more"; "quest: Costly Menace (Alterac Mountains)" for a
 -- quest's reward, both joined by "; or ". bare: the mobs and objects without "drops from" (Picks' reason)
@@ -2268,6 +2342,8 @@ function FM.BuildSources()
     local charRecipes, profs, profNames, unread = {}, {}, {}, {}
     for _, c in ipairs(chars) do
         local account = AccountChar(c.who)
+        if c.current then FM.DropWindowCrafts() end
+        local window = FM.WindowCraftLists(not c.current and c.key or nil) -- the recipes only its windows list (FRV-638)
         -- another character's level as it last saved it, else ForeverArtisan's
         if not c.current and not c.level and account then c.level = tonumber(account.level) end
         for _, prof in ipairs(PROFESSIONS) do
@@ -2282,12 +2358,21 @@ function FM.BuildSources()
             end
             if data and type(data.recipes) == "table" and (data.skill or 0) > 0 then
                 profNames[prof.name] = true
-                charRecipes[#charRecipes + 1] = { c = c, prof = prof, data = data }
+                charRecipes[#charRecipes + 1] = { c = c, prof = prof, data = data, window = window[prof.line] }
+                window[prof.line] = nil
                 profs[#profs + 1] = { name = prof.name, short = prof.short, skill = data.skill, max = data.skillMax,
                     char = c.key, class = c.class, current = c.current or nil, value = prof.short }
             elseif trade then
                 unread[#unread + 1] = { char = c.key, class = c.class, current = c.current or nil, prof = prof.name }
             end
+        end
+        -- a profession no list has recipes of: its window's alone, under no entry of the profession dropdown (there is
+        -- nothing to learn or to level there)
+        for line, list in pairs(window) do
+            local own = FM.WINDOW_PROFS[line]
+            local name = own and own[1] or (type(list.prof) == "string" and list.prof) or "?"
+            charRecipes[#charRecipes + 1] = { c = c, prof = { name = name, short = own and own[2] or name, line = line },
+                data = { recipes = {} }, window = list }
         end
     end
     -- ForeverArtisan's names of the recipe spells (FRV-458): a pattern's recipe is named by them, so it is found under
@@ -2389,6 +2474,10 @@ function FM.BuildSources()
         -- One recipe of a profession: ForeverArtisan's, or one built from its pattern (FRV-199), shaped alike
         local function Consider(recipeName, r)
             local product = type(r) == "table" and r.itemId and tostring(r.itemId)
+            -- learned: its list says so, or your profession window or this session's NEW_RECIPE_LEARNED names its spell
+            -- (FRV-638: until 1.169 those two counted only for a recipe ForeverArtisan does not list at all)
+            local isLearned = product and (r.learned or (type(r.id) == "number"
+                and (windowKnown[recipeName] == r.id or (c.current and learnedNow[recipeName] == r.id)))) and true or false
             -- its ways to learn of its name that teach its spell (FRV-458), its pattern on the AH
             local mine = {}
             for _, route in ipairs(product and routes[recipeName] or {}) do
@@ -2397,14 +2486,14 @@ function FM.BuildSources()
             local patternKey = product and ByRecipe(patterns, recipeName, r, PatternSpell) or nil
             -- nothing teaches it: the vendors of its pattern QuestieDB names, "not visited yet" (FRV-199), else what
             -- drops its pattern (FRV-535)
-            local unvisited = product and not r.learned and not mine[1] and not patternKey and sold[prof.name]
+            local unvisited = product and not isLearned and not mine[1] and not patternKey and sold[prof.name]
                 and ByRecipe(sold[prof.name], recipeName, r, SoldSpell)
             unvisited = unvisited and UnvisitedRoutes(unvisited, prof.name, r.id, r.grayAt, product) or nil
             -- nor a vendor: a trainer's recipe of a trainer you have not opened yet (FRV-534), a vanilla spell (under
             -- FM.TRAINER_SPELL_BELOW) that no pattern item teaches; its skill estimated, no price until you open one.
             -- Forever's own trainer recipes (spells from 1,200,000) cannot be told from leftovers of another game
             -- version: they show once their trainer was opened
-            if product and not r.learned and not mine[1] and not patternKey and not unvisited and type(r.id) == "number"
+            if product and not isLearned and not mine[1] and not patternKey and not unvisited and type(r.id) == "number"
                 and r.id < FM.TRAINER_SPELL_BELOW and not PatternTeacher(r.id) then
                 local req = FM.EstimateLearnSkill and FM.EstimateLearnSkill(r.id, r.grayAt, product)
                 if req then
@@ -2414,12 +2503,12 @@ function FM.BuildSources()
             end
             -- a recipe of a specialization the character can no longer choose is gone (FRV-110, FRV-536); a learned one
             -- always stays
-            local spec = product and not r.learned and SPECS.profs[prof.name]
+            local spec = product and not isLearned and SPECS.profs[prof.name]
                 and (RecipeSpecOf(r, recipeName, routes, patternKey) or (unvisited and unvisited[1].spec)) or nil
             local specState = spec and SpecState(charSpecs, spec)
             if specState == "lost" then product = nil end
             if product then
-                local learned = r.learned and true or false
+                local learned = isLearned
                 -- every known way to learn it (learnAll), and those open up to the character's skill cap (learn)
                 local learn, learnAll
                 if not learned then
@@ -2567,6 +2656,9 @@ function FM.BuildSources()
             end
             Consider(recipeName, r)
         end
+        -- the learned recipes no list has, as their window showed them (FRV-638); one a list has by now stays the list's
+        -- (Keep: the learned craft already there wins)
+        for recipeName, r in pairs(entry.window and entry.window.recipes or {}) do Consider(recipeName, r) end
         -- the crafts made by using an item (FRV-544), for a character whose skill lets it use the item
         for id, d in pairs(FM.USE_CRAFTS or {}) do
             if d.line == prof.line and (tonumber(data.skill) or 0) >= d.skill then
@@ -2644,9 +2736,10 @@ end
 -- profession modules of the professions read (PROFESSIONS) is loaded (none of their saved tables exists); nil while one
 -- of them has read recipes of this character, or it has Mining (FRV-537: its recipes come from the client's data);
 -- "none" while this character has none of them (ForeverArtisan's entries of it and its account record name no skill in
--- them: its professions are ones Forever Marketplace does not read); else "window": a profession of them has a skill
+-- them: its professions are ones Forever Marketplace has no recipes of); else "window": a profession of them has a skill
 -- and no recipe read (ForeverArtisan makes the entry at login, with an empty recipe list until the window is opened),
--- or ForeverArtisan holds no entry of this character yet
+-- or ForeverArtisan holds no entry of this character yet. Neither of the two while its windows gave crafts of their own
+-- (FM.WindowCrafts, FRV-638)
 function FM.RecipesMissing()
     local any, entry, known = false, false, false
     local account = AccountChar()
@@ -2662,6 +2755,7 @@ function FM.RecipesMissing()
         if skill > 0 or HasTrade(account, prof.name) then known = true end
     end
     if not any then return "artisan" end
+    if next(FM.WindowCrafts() or {}) ~= nil then return nil end
     if entry and not known then return "none" end
     return "window"
 end
@@ -2679,7 +2773,7 @@ do
         window = "No recipes known on this character yet. Forever Marketplace reads " .. read
             .. ": open the window of each one you have once, so ForeverArtisan reads its recipes.",
         none = "No recipes: this character has none of the professions Forever Marketplace reads (" .. read
-            .. "). Its other professions have no crafts here.",
+            .. "). Open the window of each other profession it has once: what it can craft there counts too.",
     }
 end
 
@@ -2726,7 +2820,8 @@ end
 local SKILL_SETTLE, SKILL_GAP = 1, 10
 local skillPending, skillPassAt = false, nil
 
--- The skill ForeverArtisan holds in each profession, in one text; Mining's as the client tells it (FRV-537)
+-- The skill ForeverArtisan holds in each profession, in one text; Mining's as the client tells it (FRV-537); last how many
+-- crafts only your windows list, fewer once a profession of theirs is unlearned (FRV-638)
 function FM.SkillSignature()
     local parts = {}
     for i, prof in ipairs(PROFESSIONS) do
@@ -2737,6 +2832,10 @@ function FM.SkillSignature()
         end
         parts[i] = tostring(data and tonumber(data.skill) or 0)
     end
+    FM.DropWindowCrafts()
+    local own = 0
+    for _ in pairs(FM.WindowCrafts() or {}) do own = own + 1 end
+    parts[#parts + 1] = tostring(own)
     return table.concat(parts, ",")
 end
 
@@ -2806,11 +2905,21 @@ local function ReadWindow()
     local ok, ids = pcall(T.GetFilteredRecipeIDs)
     if not ok or type(ids) ~= "table" then return false end
     local listed = {} -- learned in ForeverArtisan's lists: no second record
+    local entries = {} -- every recipe of those lists, learned or not (FRV-638)
     for _, prof in ipairs(PROFESSIONS) do
         local data = CharData(_G[prof.db])
         for name, r in pairs(data and type(data.recipes) == "table" and data.recipes or {}) do
+            if type(r) == "table" then entries[name] = r end
             if type(r) == "table" and r.learned then listed[name] = true end
         end
+    end
+    -- the profession of the window, for the recipes in none of the lists
+    local line, profName
+    if T.GetBaseProfessionInfo then
+        local okProf, info = pcall(T.GetBaseProfessionInfo)
+        info = okProf and type(info) == "table" and not FM.IsSecret(info.professionID) and info or {}
+        line = type(info.professionID) == "number" and info.professionID > 0 and info.professionID or nil
+        profName = type(info.professionName) == "string" and not FM.IsSecret(info.professionName) and info.professionName or nil
     end
     local kept, added = nil, false
     local cooled = {} -- the learned recipes with a cooldown (FRV-520): their cooldowns read below
@@ -2824,6 +2933,20 @@ local function ReadWindow()
                 kept = kept or WindowRecipes(true)
                 if kept[name] == nil then
                     kept[name] = id
+                    added = true
+                end
+                -- in no list of recipes at all (Mining's are the client's data): what it makes of what, as the window
+                -- has it (FRV-638)
+                local inList = entries[name] and SameRecipe(entries[name], id) or (FM.MINING_RECIPES and FM.MINING_RECIPES[id])
+                local old = FM.WindowCrafts()
+                local s = line and not inList and not (old and old[name]) and FM.RecipeSchematic and FM.RecipeSchematic(id)
+                if s then
+                    local reagents = {}
+                    for i, g in ipairs(s.reagents) do reagents[i] = g.key .. ":" .. g.n end
+                    local r, me = FM.R(), FM.PlayerName()
+                    r.windowCrafts = type(r.windowCrafts) == "table" and r.windowCrafts or {}
+                    r.windowCrafts[me] = type(r.windowCrafts[me]) == "table" and r.windowCrafts[me] or {}
+                    r.windowCrafts[me][name] = { id = id, item = s.key, makes = s.least, line = line, prof = profName, reagents = reagents }
                     added = true
                 end
             end

@@ -121,6 +121,13 @@ function FM.TableBusyLate(since, now)
     return type(since) == "number" and (now or Now()) - since >= BUSY_DELAY or false
 end
 
+-- Whether the window shows a tab that waits for its numbers (the loader is up or about to come): the sliced work of the
+-- frame gets the larger budget then (core/Timing.lua, FRV-567)
+function FM.TableLoading()
+    local f = T.frame
+    return f ~= nil and f:IsShown() and Busy(T.CurrentTab()) ~= nil or false
+end
+
 -- For the tests: what computes a tab now (its id) and whether the overlay is due on it
 function FM.TableBusyOf(tabId)
     return Busy(T.TAB_BY_ID[tabId])

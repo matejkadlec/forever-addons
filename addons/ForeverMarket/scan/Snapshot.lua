@@ -62,28 +62,53 @@ function FM.ResetSignatures()
     lastSignature = {}
 end
 
--- Run fn(entry, index) over a list, perFrame entries per frame, then onDone(). timing: the run its frames after the
--- first belong to (core/Timing.lua, FRV-564; the first runs inside the caller's)
-function FM.RunSliced(list, perFrame, fn, onDone, timing)
+-- Run fn(entry, index) over a list in its order, then onDone(). A list of at most perFrame entries is done within the
+-- call; a longer one works while the frame has time left (FM.FrameTimeLeft, core/Timing.lua, FRV-567), at least one
+-- entry a frame, and may be done within the call too. Without the client's clock: perFrame entries a frame. timing: the
+-- run its frames after the first belong to (FRV-564; the first runs inside the caller's). Returns a function that does
+-- the rest at once (nothing once it is done). alive: asked before each later slice; once it says no, the rest is dropped,
+-- without onDone (a pass given up, FRV-568)
+function FM.RunSliced(list, perFrame, fn, onDone, timing, alive)
     local index = 1
     local total = #list
     local nextFrame
+    local over, rush = total == 0, false
     local function step()
-        local stop = math.min(total, index + perFrame - 1)
-        for i = index, stop do
-            fn(list[i], i)
+        if over then return end -- done at once meanwhile
+        if rush then
+            for i = index, total do
+                index = i + 1
+                fn(list[i], i)
+            end
+        elseif total > perFrame and FM.FrameTimeLeft() ~= nil then
+            repeat
+                fn(list[index], index)
+                index = index + 1
+            until index > total or not FM.FrameTimeLeft()
+        else
+            local stop = math.min(total, index + perFrame - 1)
+            for i = index, stop do
+                fn(list[i], i)
+            end
+            index = stop + 1
         end
-        index = stop + 1
         if index <= total then
             C_Timer.After(0, nextFrame)
-        elseif onDone then
-            onDone()
+            return
         end
+        over = true
+        if onDone then onDone() end
     end
-    nextFrame = FM.TimingFrame(timing, step)
+    nextFrame = FM.TimingFrame(timing, alive and function()
+        if alive() then step() end
+    end or step)
     if total == 0 then
         if onDone then onDone() end
     else
+        step()
+    end
+    return function()
+        rush = true
         step()
     end
 end
@@ -351,6 +376,16 @@ local function LadderStats(sorted, minPrice, qty)
     return q5, q20, median
 end
 
+-- Ends the save that runs at once; nil while none runs. A logout or a /reload in the middle of one finishes it (FRV-567:
+-- a save takes more frames since each has a time budget): its first items had their records already and the snapshot
+-- they were compared with stayed the newest, so the next scan counted their sales a second time
+local finishSave
+local leaving = false
+FM.On("PLAYER_LOGOUT", function()
+    leaving = true
+    if finishSave then finishSave() end
+end)
+
 function FM.FinalizeSnapshot(snap, onDone)
     -- the Battle.net feed import replaces r.last and appends records: diff against what it leaves behind
     if FM.feedImporting then
@@ -381,7 +416,8 @@ function FM.FinalizeSnapshot(snap, onDone)
     local timing = FM.TimingStart("save", "scan") -- /fm perf's record of it (FRV-564)
     FM.TimingIn(timing)
 
-    FM.RunSliced(keys, 250, function(key)
+    local saved = false
+    local finish = FM.RunSliced(keys, 250, function(key)
         local agg = snap.keys[key]
         -- before the diff: it compares the fingerprints with their "@" marks
         if agg and agg.pending then ResolveOwn(snap, key, agg) end
@@ -442,14 +478,19 @@ function FM.FinalizeSnapshot(snap, onDone)
         end
         FM.AppendDetail(key, record or TrimFields(f, 22), nowMinutes)
     end, function()
+        saved, finishSave = true, nil
         -- gear: only a scan that read gear variants has it (a feed import brings the feed's own, FRV-201)
         r.last = { t = now, fp = newFp, source = snap.source, gear = snap.gear and newGear or nil }
         local ms = debugprofilestop and (debugprofilestop() - started) or 0
+        local gold = GetMoney and GetMoney() or 0
+        -- at logout GetMoney() answers 0 (FRV-106): the gold last recorded then
+        local known = leaving and gold == 0 and type(r.goldLast) == "table" and r.goldLast[FM.PlayerName()]
+        if type(known) == "table" then gold = tonumber(known.copper) or 0 end
         FM.Log("scans", table_concat({ stamp, snap.source or "?", Enc(snap.nAuctions), Enc(#snap.order),
-            Enc(ms), Enc(totals.own), Enc(GetMoney and GetMoney() or 0), FM.PlayerName(),
+            Enc(ms), Enc(totals.own), Enc(gold), FM.PlayerName(),
             Enc(totals.sold), gapMinutes and Enc(gapMinutes) or "" }, ","), FM.LIMITS.scansMax)
         FM.dataVersion = FM.dataVersion + 1
-        if FM.RecordGold then FM.RecordGold(true) end
+        if FM.RecordGold then FM.RecordGold(true, leaving) end
 
         if FM.GetSettings().chatSummary then
             local sinceText = useDiff
@@ -462,12 +503,13 @@ function FM.FinalizeSnapshot(snap, onDone)
                 FM.FormatCount(snap.nAuctions), FM.FormatCount(#snap.order), sinceText, auctionatorText))
         end
         FM.TimingDone(timing)
-        if FM.OnDeepScanSaved then
+        if FM.OnDeepScanSaved and not leaving then
             local ok, err = pcall(FM.OnDeepScanSaved, "scan")
             if not ok and geterrorhandler then geterrorhandler()(err) end
         end
         if onDone then onDone(totals) end
     end, timing)
+    if not saved then finishSave = finish end
     FM.TimingOut(timing)
 end
 

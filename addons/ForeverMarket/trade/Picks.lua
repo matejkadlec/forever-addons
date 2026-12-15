@@ -354,7 +354,7 @@ local function NearMin(key)
     return n
 end
 
--- Your own record of an item (trade/Listings.lua, FRV-103): { proven, ranOut, at, sold72 }
+-- Your own record of an item (trade/Listings.lua, FRV-103): { proven, ranOut, at, sold72, pace }
 local function OwnRecord(key)
     return P.book.Proven(key)
 end
@@ -418,22 +418,27 @@ end
 -- sold12 x 2; the share is the settings panel's "share of C/24h"): the upper limit of every batch (Batch, where what
 -- you list already comes off). firstCap: the settings panel's first batch share of C/24h, the upper limit of a
 -- commodity's first batch (FRV-71). need = one craft's units, or 1.
--- Returns { circ, cap, pct, firstCap, firstPct }, or nil and why the item is no pick. any: an amount you set (FRV-188,
--- review round 3 of PR 90): the room as it is, also none (your number does not end because the item circulates little)
+-- An item whose scans tell no circulation yet (a new one, under 2 hours of scan intervals) that you sold yourself has
+-- your own pace instead (FRV-638: Winter Boots sold within minutes and were "not known yet"); own = true then.
+-- Returns { circ, cap, pct, firstCap, firstPct, own }, or nil and why the item is no pick. any: an amount you set
+-- (FRV-188, review round 3 of PR 90): the room as it is, also none (your number does not end because the item
+-- circulates little)
 local function Room(row, need, any)
-    if type(row.sold12) ~= "number" and not any then return nil, "circulation not known yet (C/24h)" end
-    local circ = (tonumber(row.sold12) or 0) * 2
+    local pace = type(row.sold12) ~= "number" and OwnRecord(row.key).pace or nil
+    if type(row.sold12) ~= "number" and not pace and not any then return nil, "circulation not known yet (C/24h)" end
+    local circ = pace or (tonumber(row.sold12) or 0) * 2
     local pct = math_floor(P.circShare * 100 + 0.5)
     local share = circ * P.circShare
     -- the share itself must reach one craft or one unit: half a unit a day is not rounded up to a pick
     if share < need and not any then
         -- not rounded: "is 5, one craft makes 5" would contradict itself
         local shown = share < 1 and "<1" or (string_format("%.1f", math_floor(share * 10) / 10):gsub("%.0$", ""))
-        return nil, string_format("too little circulation: C/24h %s, your share (%d%%) is %s%s", Count(circ), pct, shown,
+        return nil, string_format("too little circulation: C/24h %s%s, your share (%d%%) is %s%s", Count(circ),
+            pace and " by your own sales" or "", pct, shown,
             need > 1 and string_format(", one craft makes %d", need) or "")
     end
     return { circ = circ, cap = math_floor(share + 0.5), pct = pct, firstCap = circ * P.firstShare,
-        firstPct = math_floor(P.firstShare * 100 + 0.5) }
+        firstPct = math_floor(P.firstShare * 100 + 0.5), own = pace and true or nil }
 end
 
 -- How "you list" is known, never a silent 0: the auction lists (as old as the last look at the AH's Auctions
@@ -450,7 +455,7 @@ local function ListingNote(key, listed)
         local bits = {}
         if e.list > 0 then bits[#bits + 1] = string_format("%s in your auction lists", Count(e.list)) end
         if e.posts > 0 then bits[#bits + 1] = string_format("%s posted since", Count(e.posts)) end
-        return string_format("Your listings: %s; last seen %s ago, what sold since still counts.", table_concat(bits, ", "),
+        return string_format("Your listings: %s; last seen %s ago, what sold since counts until the AH says so.", table_concat(bits, ", "),
             FM.FormatAge(P.now - e.t)), GREY
     end
     if info.lists == 0 then
@@ -584,7 +589,8 @@ end
 -- (6% of the 50 buyers of 8h)", "the cap is 11 (25% of C/24h 43)"
 local function CapText(b, room)
     if b.limit == "room" then
-        return string_format("the cap is %s (%d%% of C/24h %s)", Units(b.cap), room.pct, Count(room.circ))
+        return string_format("the cap is %s (%d%% of C/24h %s%s)", Units(b.cap), room.pct, Count(room.circ),
+            room.own and " by your own sales" or "")
     elseif b.limit == "first" then
         return string_format("a first batch is %s (%d%% of C/24h %s)", Units(b.cap), room.firstPct, Count(room.circ))
     elseif b.limit == "most" then
@@ -665,14 +671,15 @@ local function RoomLines(list, row, room, b, verb, n)
         limit = string_format(", at most %d per pick", b.most)
     end
     list[#list + 1] = { "n", string_format("C/24h %s%s, cap %s (%d%%)%s, you list %s -> %s %s", Count(room.circ),
-        row.soldWide and " (3 day rate)" or "", Count(room.cap), room.pct, limit, Count(b.listed), verb, Count(n)), WHITE }
+        room.own and " (your own sales: the AH's are not known yet)" or row.soldWide and " (3 day rate)" or "",
+        Count(room.cap), room.pct, limit, Count(b.listed), verb, Count(n)), WHITE }
     list[#list + 1] = { "n", ListingNote(row.key, b.listed) }
 end
 
--- Buyers per day of an item for the stock check: the market's, or your own pace without them
+-- Buyers per day of an item for the stock check: the market's, or your own pace without them (over the time you had
+-- it listed, FRV-638: until 1.169 over 3 days, so 65 boots of others were 97 days of stock an hour after you sold two)
 local function BuyersPerDay(d, b)
-    if d.perDay then return d.perDay end
-    return b.own.sold72 / 3
+    return d.perDay or b.own.pace or 0
 end
 
 -- What you own of an item, once per pass: { all (bags, bank and mail, your other characters' too), sellable (not
@@ -5437,7 +5444,9 @@ function FM.ComputePicks(out, ctx, done)
     end
     -- the plan's frames belong to the run of the pass that makes it (ctx.timing: core/Timing.lua, /fm perf, FRV-564)
     FM.TimingCount(ctx.timing, "plans")
-    local function NextFrame(fn) C_Timer.After(0, FM.TimingFrame(ctx.timing, fn)) end
+    -- the next step in the same frame while it has time left (FRV-567)
+    -- (ctx.alive: a plan its pass gave up meanwhile ends there, FRV-568)
+    local function NextStep(fn) return FM.NextSlice(fn, ctx.timing, ctx.alive) end
     local funds, gold = StartPass(ctx)
     FM.HideTimer() -- a hidden pick's time ends: the plan is made again with it (FRV-627)
     out.pickGold = gold
@@ -6195,8 +6204,7 @@ function FM.ComputePicks(out, ctx, done)
         local c = setIn[setNext]
         if c and c.set.pos <= #chosen + 1 then
             PlaceSet()
-            NextFrame(Step)
-            return
+            return NextStep(Step)
         end
         -- the next pick's share: the gold left, less what your set picks to come keep, over the places still open for
         -- the plan's own picks (the first pass: one pick's share of all)
@@ -6220,8 +6228,7 @@ function FM.ComputePicks(out, ctx, done)
                 chosenKey[pick.key] = true
             end
             if #chosen < P.places and P.budgetLeft > 0 or setIn[setNext] or frozenIn[frozenNext] then
-                NextFrame(Step)
-                return
+                return NextStep(Step)
             end
             Finished()
             return
@@ -6245,14 +6252,12 @@ function FM.ComputePicks(out, ctx, done)
             chosen[#chosen + 1] = pick
             chosenKey[pick.key] = true
             if #chosen < P.places and P.budgetLeft > 0 or setIn[setNext] or frozenIn[frozenNext] then
-                NextFrame(Step)
-                return
+                return NextStep(Step)
             end
         elseif setIn[setNext] or frozenIn[frozenNext] then
             -- the plan picks no more here: your next set or frozen pick takes the next place
             PlaceNext()
-            NextFrame(Step)
-            return
+            return NextStep(Step)
         end
         Finished()
     end
@@ -6303,8 +6308,7 @@ function FM.ComputePicks(out, ctx, done)
                 dynamic = P.dynamic == true, slots = P.slots, countWhy = P.countWhy, minSlots = P.minSlots, formula = P.formula,
                 again = { pass = P.pass + 1, places = #chosen, keep = P.limited, short = short, wide = wide } }, { __index = ctx })
             P = nil
-            NextFrame(function() FM.ComputePicks(out, again, done) end)
-            return
+            return NextStep(function() return FM.ComputePicks(out, again, done) end)
         end
         -- done: the plan (your set picks in their places), then further good picks outside it (each on its own);
         -- recipes to level for are kept apart (out.pickLevels), they are nothing to do now
@@ -6533,7 +6537,8 @@ function FM.ComputePicks(out, ctx, done)
         Reserve()
         Step()
     end
-    if ChooseCount() then NextFrame(Begin) else Begin() end
+    if ChooseCount() then return NextStep(Begin) end
+    Begin()
 end
 
 -- A pick out of scope made again on its own (FRV-188, review round 1 of PR 90): with your number (e, its set pick entry)

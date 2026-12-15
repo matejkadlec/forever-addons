@@ -10,7 +10,8 @@
 --     whole pass
 --   * the steps before the plan read no other setting than those of FM.ROW_SETTINGS, and each of those
 --   * Refresh, a new snapshot and what a game event asks for compute everything, whatever changed
---   * a request while a pass runs waits; one that needs everything makes the waiting pass a whole one
+--   * a request while a plan made again after an edit runs waits; one that needs everything makes the waiting pass a whole
+--     one (while a pass runs: tradequeue_test.lua)
 --   * a setting the rows do not read and an AH search raise FM.dataVersion (the tooltips' and windows' caches) but not
 --     FM.RowsVersion
 --   * the loader waits 0.5 s for a plan made alone, 0.2 s for a whole pass
@@ -157,6 +158,11 @@ local PARTS = {
     recipes = function(FM) FM.recipesVersion = (FM.recipesVersion or 0) + 1 end,
     visits = function(_, env) env.FireEvent("TRAINER_SHOW") end,
     reputation = function(_, env) env.FireEvent("UPDATE_FACTION") end,
+    spec = function(FM, env)
+        env.FireEvent("SPELLS_CHANGED") -- the first reading
+        FM.CharacterSpecs = function() return { Tribal = true }, { "Tribal" } end
+        env.FireEvent("SPELLS_CHANGED")
+    end,
     items = function(FM, env)
         FM.AwaitItem(2001)
         env.FireEvent("ITEM_DATA_LOAD_RESULT", 2001, true)
@@ -175,7 +181,7 @@ H.test("plan on kept rows: any part of what the rows are made of changed compute
         H.eq(type(PARTS[name]), "function", "a change for the part " .. name)
         n = n + 1
     end
-    H.eq(n, 19, "every part (one that is nil counts as missing)")
+    H.eq(n, 20, "every part (one that is nil counts as missing)")
     for name, change in pairs(PARTS) do
         local FM, env = Load()
         H.eq(FM.RowsStand(FM.trade, env.clock), true, "the rows stand")
@@ -224,39 +230,33 @@ H.test("plan on kept rows: Refresh, a new snapshot and a game event's pass compu
     H.eq(FM.TimingLast("pass").why, "feed", "for it")
 end)
 
-H.test("plan on kept rows: a request while a pass runs waits, one that needs everything makes the waiting pass whole", function()
-    local function Waiting(ask)
+H.test("plan on kept rows: a request behind a plan made again after an edit waits, one that needs everything makes the pass whole", function()
+    local function Behind(ask)
         local FM, env = Load()
-        FM.PlanPicks(nil, "refresh", true)
-        H.eq(FM.TradeBusy(), true, "a pass runs")
+        env.clock = env.clock + 1
+        FM.FRAME_BUDGET.quiet = 0 -- (a plan of several frames)
+        H.eq(FM.ReplanPicks(), true, "an edit plans")
+        H.eq(FM.TradeBusy(), true, "it runs")
         ask(FM)
         H.eq(FM.TradeBusy(), true, "still that one")
         M.Settle(FM, env)
         local records = FM.TimingRecords()
-        H.eq(#records, 3, "the first pass, Refresh and one for all that waited")
-        local last = records[3]
-        H.eq(last.flags:find("q", 1, true) ~= nil, true, "it waited")
-        return FM, last
+        H.same({ #records, records[2].kind, records[3].kind }, { 3, "plan", "pass" }, "the first pass, the edit's plan and one for all that waited")
+        H.eq(records[3].flags:find("q", 1, true) ~= nil, true, "it waited")
+        return FM, records[3]
     end
-    local FM, last = Waiting(function(FM)
+    local FM, last = Behind(function(FM)
         FM.PlanPicks()
         FM.PlanPicks()
     end)
     Kept(FM, "two inputs")
     H.eq(last.why, "input", "one reason for the two")
-    FM, last = Waiting(function(FM)
+    FM, last = Behind(function(FM)
         FM.PlanPicks()
         FM.ComputeTrade(false, nil, "skill")
     end)
     Whole(FM, "an input and an event")
     H.eq(last.why, "input+skill", "both reasons")
-    -- a plan made again after an edit: what waited starts behind it
-    local env
-    FM, env = Load()
-    H.eq(FM.ReplanPicks(), true, "an edit plans")
-    FM.PlanPicks()
-    M.Settle(FM, env)
-    Kept(FM, "an input behind an edit")
 end)
 
 H.test("plan on kept rows: the steps before the plan read the settings of FM.ROW_SETTINGS and no others", function()

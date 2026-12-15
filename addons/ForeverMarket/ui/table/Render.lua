@@ -26,26 +26,82 @@ local ShowBusy, BusyDue = T.ShowBusy, T.BusyDue
 -- Where the Profit graph sits: from under the filter row to above the footer
 local GRAPH_GEO = { x = 14, y = FILTER_Y - 30, w = W - 28, h = H + FILTER_Y - 30 - 34, filterY = FILTER_Y }
 
--- The Profit tab: no table, no filters, the graph panel instead
+-- The window's controls and the tabs that show each of them, one place for every tab (FRV-639): every draw sets every
+-- one, on the Profit graph too, so a tab leaves nothing of itself on the next one. Until 1.169 the Profit tab hid a list
+-- of its own, which had missed the Picks formula (FRV-369) and Items' list (FRV-328): both stayed over the graph, and
+-- could be clicked. A new control of the window is an entry here (its field on the window), or is shown by its file's
+-- function in ShowControls. A check's text (label) goes with it
+local CONTROLS = {
+    search = function(tab) return not tab.graph end,
+    headerLine = function(tab) return not tab.graph end,
+    refresh = function(tab) return not tab.graph end, -- it reads recipes and vendors again: nothing for the graph
+    -- above the header: the plan's summary on Picks, the age of the prices on Flip once they are old, Level up's route
+    -- in sum (FRV-539)
+    summary = function(tab) return tab.picks or view.stale or tab.levelUp end,
+    summaryZone = function(tab) return tab.picks end,
+    budget = function(tab) return tab.picks end, -- the budget row (FRV-95)
+    autoRefresh = function(tab) return tab.picks end,
+    keepEdits = function(tab) return tab.picks end,
+    -- Picks: the picks you hid (FRV-193, FRV-627)
+    hiddenPicks = function(tab) return tab.picks and #FM.TableHiddenPicks() > 0 end,
+    -- the filters dialog of Picks, Craft, Learn (FRV-89) and Farm (FRV-298): each tab its own ("Filters"; FRV-277); Flip
+    -- has its filters in the row only (FRV-326), so no button
+    filtersButton = function(tab) return FM.FiltersInDialog and FM.FiltersInDialog(tab.id) end,
+    -- Rarities of Picks, Craft, Flip, Learn and Items (FRV-278, FRV-290): each tab its own selection
+    rarities = function(tab) return FM.RARITY_TABS[tab.id] end,
+    searchAll = function(tab) return tab.favs and not tab.ignored end, -- "Search all at the AH"
+}
+-- The dropdowns among them, whose text is the saved choice, read again by every draw that shows them
+local CONTROL_MENUS = {
+    -- the profession and the character (FRV-622): recipes only
+    prof = function(tab) return tab.crafts or tab.picks or tab.learn or tab.levelUp end,
+    char = function(tab) return tab.crafts or tab.picks or tab.learn or tab.levelUp end,
+    formula = function(tab) return tab.picks end, -- the Picks formula (FRV-369)
+    itemsList = function(tab) return tab.database or tab.listOf == "database" end, -- Items' list (FRV-328), with every list's count
+}
+
+-- Shows the controls of a tab and hides every other one, then lays the filter row out
+local function ShowControls(tab)
+    local f = T.frame
+    for controls, menu in pairs({ [CONTROLS] = false, [CONTROL_MENUS] = true }) do
+        for name, shows in pairs(controls) do
+            local w = f[name]
+            if w then
+                local on = shows(tab) and true or false
+                w:SetShown(on)
+                if type(w.label) == "table" then w.label:SetShown(on) end
+                if menu and on and w.GenerateMenu then w:GenerateMenu() end
+            end
+        end
+    end
+    -- the filters dialog follows its button
+    if FM.FiltersDialogSync then FM.FiltersDialogSync(CONTROLS.filtersButton(tab) and tab.id or nil) end
+    -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, BCS and Set (ui/Upgrades.lua), only on that tab
+    if FM.UpgradesShowFilters then FM.UpgradesShowFilters(f, (tab.upgrades and not tab.gearView) and true or false) end
+    -- Items: its Level boxes right of Rarities (FRV-77, ui/Database.lua)
+    if FM.DatabaseShowFilters then FM.DatabaseShowFilters(f, tab.database and true or false) end
+    -- Learn: its list dropdown; Level up: the route's mode, Target skill and Vendor only (FRV-539, FRV-629, ui/LevelUp.lua)
+    if FM.LevelUpShow then FM.LevelUpShow(f, tab) end
+    -- Sell: the post bar under its list (FRV-50, ui/Sell.lua)
+    if FM.SellShowBar then FM.SellShowBar(f, tab.sell) end
+    -- Buy: its filter-row controls, the listings panel and the bar (FRV-97, ui/Buy.lua)
+    if FM.BuyShow then FM.BuyShow(f, tab.buy) end
+    -- Auctions: Undercut scan and Cancel undercut above its header (FRV-51, ui/AuctionsCancel.lua)
+    if FM.AuctionsShowBar then FM.AuctionsShowBar(f, tab.auctions) end
+    -- Favorites and Ignored: the Marketplace / Gear dropdown left of Refresh (FRV-207)
+    if FM.TableViewShow then FM.TableViewShow(f, tab) end
+    -- the row: the tab's own row filters (FRV-326, ui/Filters.lua) shown, every other tab's hidden
+    LayoutFilters(f, tab)
+end
+
+-- The Profit tab: no table, the graph panel instead
 local function RenderGraph(tab)
     for _, header in ipairs(T.frame.headers) do header:Hide() end
     ListShow(false) -- the rows (ui/table/List.lua)
-    for _, w in ipairs({ T.frame.filtersButton, T.frame.rarities, T.frame.prof,
-        T.frame.budget, T.frame.summaryZone, T.frame.empty, T.frame.summary, T.frame.autoRefresh, T.frame.autoRefresh.label, T.frame.keepEdits,
-        T.frame.keepEdits.label, T.frame.searchAll,
-        T.frame.char, T.frame.hiddenPicks }) do
-        w:Hide()
-    end
-    if FM.UpgradesShowFilters then FM.UpgradesShowFilters(T.frame, false) end
+    T.frame.empty:Hide()
     ShowBusy(T.frame, nil) -- no loader over the graph (FRV-406)
-    if FM.DatabaseShowFilters then FM.DatabaseShowFilters(T.frame, false) end
-    if FM.LevelUpShow then FM.LevelUpShow(T.frame, nil) end
-    if FM.SellShowBar then FM.SellShowBar(T.frame, false) end
-    if FM.BuyShow then FM.BuyShow(T.frame, false) end
-    if FM.AuctionsShowBar then FM.AuctionsShowBar(T.frame, false) end
-    if FM.TableViewShow then FM.TableViewShow(T.frame, nil) end
-    if FM.FiltersDialogSync then FM.FiltersDialogSync(nil) end
-    if FM.FilterRowLayout then FM.FilterRowLayout(T.frame, nil) end -- the row filters (FRV-326) hidden
+    view.stale = nil
+    ShowControls(tab)
     TAB_STRIP.Select(T.frame)
     FM.PerfShow(T.frame, true, GRAPH_GEO)
     T.frame.status:SetText(StatusText())
@@ -251,13 +307,10 @@ Render = function()
     -- the plan's pass shows "Computing..." and renders itself
     if EnsurePlan(tab) then return end
     local graph = (tab.graph and FM.PerfShow) and true or false
-    T.frame.search:SetShown(not graph)
     -- the tab's own search text (FRV-26); not while you type in it
     if not T.frame.search:HasFocus() and (T.frame.search:GetText() or "") ~= (view.search[tab.gearOf or tab.id] or "") then
         T.frame.search:SetText(view.search[tab.gearOf or tab.id] or "")
     end
-    T.frame.headerLine:SetShown(not graph)
-    T.frame.refresh:SetShown(not graph) -- it reads recipes and vendors again: nothing for the graph
     if graph then return RenderGraph(tab) end
     if FM.PerfShow then FM.PerfShow(T.frame, false) end
     ListShow(true)
@@ -265,14 +318,17 @@ Render = function()
     view.stale = FlipStaleText(tab) -- before the layout: the line moves the header and the list down
     local total = #T.rowsCache
     LayoutColumns()
-    -- above the header: the budget row and the plan's summary on Picks, the age of the prices on Flip once they are old,
-    -- Level up's route in sum (FRV-539)
-    T.frame.summary:SetShown((tab.picks or view.stale or tab.levelUp) and true or false)
+    -- the rows: Blizzard's scroll list, at the tab's place (ui/table/List.lua, FRV-27)
+    ListUpdate(tab)
+    TAB_STRIP.Select(T.frame)
+    -- what the tab shows above and under its table, everything of the other tabs hidden (FRV-639); after the rows: the
+    -- Auctions bar sets their icons
+    ShowControls(tab)
+    -- the line above the header, on the tabs that have one (CONTROLS)
     T.frame.summary:ClearAllPoints()
     T.frame.summary:SetPoint("LEFT", T.frame, "TOPLEFT", 18, tab.picks and SUMMARY_Y or LINE_Y)
     -- never past the edge; Picks' summary has its whole line (FRV-221: both checkboxes sit in the budget row)
     T.frame.summary:SetPoint("RIGHT", T.frame, "TOPRIGHT", -18, tab.picks and SUMMARY_Y or LINE_Y)
-    T.frame.summaryZone:SetShown(tab.picks and true or false)
     if tab.picks then
         T.frame.summary:SetText(PickSummary())
         -- a line too long for the window is cut off at its end ("expected ..."): the budget in its short form then
@@ -290,40 +346,11 @@ Render = function()
     elseif view.stale then
         T.frame.summary:SetText(view.stale)
     end
-    -- the rows: Blizzard's scroll list, at the tab's place (ui/table/List.lua, FRV-27)
-    ListUpdate(tab)
-    TAB_STRIP.Select(T.frame)
-    -- the filters dialog of Picks, Craft, Learn (FRV-89) and Farm (FRV-298): each tab its own ("Filters"; FRV-277); Flip
-    -- has its filters in the row only (FRV-326), so no button
-    local filterTab = FM.FiltersInDialog and FM.FiltersInDialog(tab.id) or false
-    T.frame.filtersButton:SetShown(filterTab)
-    if FM.FiltersDialogSync then FM.FiltersDialogSync(filterTab and tab.id or nil) end
-    -- Rarities of Picks, Craft, Flip, Learn and Items (FRV-278, FRV-290): each tab its own selection
-    T.frame.rarities:SetShown(FM.RARITY_TABS[tab.id] and true or false)
-    -- the profession and the character (FRV-622): recipes only
-    local recipes = (tab.crafts or tab.picks or tab.learn or tab.levelUp) and true or false
-    for _, dd in ipairs({ T.frame.prof, T.frame.char }) do
-        dd:SetShown(recipes)
-        if recipes and dd.GenerateMenu then dd:GenerateMenu() end -- the saved choice's name
-    end
-    T.frame.formula:SetShown(tab.picks and true or false) -- the Picks formula (FRV-369): Picks only
-    T.frame.searchAll:SetShown((tab.favs and not tab.ignored) and true or false)
-    -- Items: its list's dropdown (FRV-328), with every list's count now
-    if T.frame.itemsList then
-        local items = (tab.database or tab.listOf == "database") and true or false
-        T.frame.itemsList:SetShown(items)
-        if items and T.frame.itemsList.GenerateMenu then T.frame.itemsList:GenerateMenu() end
-    end
     -- Auto-refresh is checked while the plan is not held (FM.PicksLocked, FRV-221)
-    T.frame.autoRefresh:SetShown(tab.picks and true or false)
-    T.frame.autoRefresh.label:SetShown(tab.picks and true or false)
     T.frame.autoRefresh:SetChecked(not FM.PicksLocked())
-    T.frame.keepEdits:SetShown(tab.picks and true or false)
-    T.frame.keepEdits.label:SetShown(tab.picks and true or false)
     T.frame.keepEdits:SetChecked(FM.PicksLockManual())
     -- the budget row (FRV-95, FRV-126): the saved values (not in a box you type in), the checked boxes' inputs on, an
     -- unchecked one's greyed out
-    T.frame.budget:SetShown(tab.picks and true or false)
     if tab.picks then
         local s = Settings()
         FM.PICKS_COUNT_UI.Refresh(T.frame, s) -- greyed with the plan's count while it is dynamic (FRV-268)
@@ -346,36 +373,13 @@ Render = function()
             if money then money.Enabled(w.manual, manualOn) end
         end
     end
-    if T.frame.prof.GenerateMenu then T.frame.prof:GenerateMenu() end -- the selected profession's name
-    if tab.picks and T.frame.formula.GenerateMenu then T.frame.formula:GenerateMenu() end -- the formula's name
-    -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, BCS and Set (ui/Upgrades.lua), only on that tab
-    if FM.UpgradesShowFilters then FM.UpgradesShowFilters(T.frame, (tab.upgrades and not tab.gearView) and true or false) end
-    -- Database: its Level boxes right of Rarities (FRV-77, ui/Database.lua)
-    if FM.DatabaseShowFilters then FM.DatabaseShowFilters(T.frame, tab.database and true or false) end
-    -- Learn: its list dropdown; Level up: the route's mode, Target skill and Vendor only (FRV-539, FRV-629, ui/LevelUp.lua)
-    if FM.LevelUpShow then FM.LevelUpShow(T.frame, tab) end
-    -- Sell: the post bar under its list (FRV-50, ui/Sell.lua)
-    if FM.SellShowBar then FM.SellShowBar(T.frame, tab.sell) end
-    -- Buy: its filter-row controls, the listings panel and the bar (FRV-97, ui/Buy.lua)
-    if FM.BuyShow then FM.BuyShow(T.frame, tab.buy) end
-    -- Auctions: Undercut scan and Cancel undercut above its header (FRV-51, ui/AuctionsCancel.lua)
-    if FM.AuctionsShowBar then FM.AuctionsShowBar(T.frame, tab.auctions) end
-    -- Favorites and Ignored: the Marketplace / Gear dropdown left of Refresh (FRV-207)
-    if FM.TableViewShow then FM.TableViewShow(T.frame, tab) end
-    LayoutFilters(T.frame, tab)
     T.frame.status:SetText(StatusText())
     T.frame.footer:SetText(FooterText(total)) -- never cut short (FRV-27): the hint is its end
     -- Picks: the picks you hid (FRV-193, FRV-627), "  ·  2 hidden" right after the line; a click shows them again
     local hidden = T.frame.hiddenPicks
-    local hiddenN = tab.picks and #FM.TableHiddenPicks() or 0
-    local hiddenW = 0
-    if hiddenN > 0 then
-        hidden.text:SetText(string_format("  ·  %d hidden", hiddenN))
-        hiddenW = hidden.text.GetUnboundedStringWidth and hidden.text:GetUnboundedStringWidth() or 60
-        hidden:SetWidth(hiddenW)
-        hidden:Show()
-    else
-        hidden:Hide()
+    if tab.picks and #FM.TableHiddenPicks() > 0 then
+        hidden.text:SetText(string_format("  ·  %d hidden", #FM.TableHiddenPicks()))
+        hidden:SetWidth(hidden.text.GetUnboundedStringWidth and hidden.text:GetUnboundedStringWidth() or 60)
     end
     local empty = EmptyText(tab, total)
     T.frame.empty:SetText(empty and (GREY .. empty .. "|r") or "")
