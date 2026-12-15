@@ -234,6 +234,51 @@ local function Score(FM, env, filter)
     return FM.UpgradeRows(filter or {})
 end
 
+-- FRV-564: what a scoring run took (core/Timing.lua, /fm perf; the other records in perf_test.lua)
+H.test("upgrades: a scoring run leaves its record: rows, item data, what Pawn and the client took", function()
+    local pawn = { scales = Scales({ [MM] = true }), data = {} }
+    local FM, env = Load(pawn)
+    for id in pairs(ITEMS) do pawn.data[id] = Upgrade({ [MM] = 0.2 }, { [MM] = 10 }) end
+    local ms = 0 -- a made-up clock: 3 ms per look at Pawn's item, 2 ms per item asked of the client
+    env.debugprofilestop = function() return ms end
+    local getData, getInfo = env.PawnGetItemData, env.C_Item.GetItemInfo
+    env.PawnGetItemData = function(...) ms = ms + 3 return getData(...) end
+    env.C_Item.GetItemInfo = function(...) ms = ms + 2 return getInfo(...) end
+    env.notLoaded = { [7542] = true, [11118] = true } -- one that loads a little later, one that never does
+    env.C_Item.RequestLoadItemDataByID = function(id)
+        if id == 7542 then env.C_Timer.After(1, function() env.notLoaded[7542] = nil end) end
+    end
+    local fp = {}
+    for _, id in ipairs({ 15638, 7542, 11118, 13128 }) do fp[tostring(id)] = "?:1:" .. FM.Enc(10000 + id) .. ":2" end
+    Snapshot(FM, env, 1, fp, {})
+    H.eq(FM.EnsureUpgrades({ maxLevel = 44 }), true, "the work starts")
+    local start = env.clock
+    for _ = 1, 400 do -- the retries of the item that never loads
+        env.Run()
+        if not FM.UpgradesBusy() then break end
+        env.clock = env.clock + 1
+    end
+    H.eq(FM.UpgradesBusy(), false, "done")
+    H.eq(#FM.TimingRecords(), 1, "one record")
+    local record = FM.TimingLast("upgrades")
+    local c = record.count
+    H.same({ c.rows, c.inside, c.asked, c.loaded, c.nodata, c.scored }, { 4, 2, 2, 3, 1, 2 },
+        "4 rows, the helm's level out of the filter; two asked for, one of them without data; the two inside scored")
+    H.eq(c.infoms, c.info * 2, "the client's calls and their time")
+    H.same({ c.pawn >= 2, c.pawnms }, { true, 6 }, "Pawn's: 3 ms for each of the two rows")
+    H.same({ record.work, record.wall }, { c.infoms + c.pawnms, env.clock - start }, "all of its work, from its start to its end")
+    H.eq(record.frames > 2 and record.longest <= record.work, true, "its frames")
+    local lines = table.concat(FM.TimingLines(), "\n")
+    H.eq(lines:find("Last scoring run of Upgrades, %d%d:%d%d %(version 0.0.0%-test%): 4 rows, 2 inside the filters") ~= nil, true, lines)
+    H.eq(lines:find("  Pawn: 2 rows scored, " .. c.pawn .. " calls in 6 ms, 3 ms a row", 1, true) ~= nil, true, lines)
+    -- a run given up (the rows reset) leaves none
+    FM.ResetUpgrades()
+    FM.EnsureUpgrades({})
+    FM.ResetUpgrades()
+    env.Run()
+    H.eq(#FM.TimingRecords(), 1, "a run given up: no record")
+end)
+
 H.test("upgrades: candidates, wearable rows and the time a listing can still run", function()
     local pawn = { scales = Scales({ [MM] = true }), data = {} }
     local FM, env = Load(pawn)

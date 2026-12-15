@@ -61,7 +61,7 @@ local function EnsurePlan(tab)
     if not ((tab.picks or tab.learn) and trade) or trade.empty or trade.busy or trade.err then return false end
     if trade.picks and not (trade.pickT ~= trade.t and FM.PicksPlanEmpty(trade)) then return false end
     if FM.TradeBusy and FM.TradeBusy() then return false end
-    FM.PlanPicks()
+    FM.PlanPicks(nil, "first")
     return true
 end
 FM.TableEnsurePlan = function(tabId) return EnsurePlan(TAB_BY_ID[tabId]) end -- for the tests
@@ -463,10 +463,11 @@ function FM.FiltersWanted()
     return view.filtersOpen and true or false
 end
 
--- The refresh button of the table and of every sticky window: recipes and vendors read again, a new Picks plan
+-- The refresh button of the table and of every sticky window: recipes and vendors read again, everything computed again
+-- with a new Picks plan
 function FM.TableRefresh()
     FM.sources = nil
-    FM.PlanPicks()
+    FM.PlanPicks(nil, "refresh", true)
     FM.RefreshTable()
 end
 

@@ -93,7 +93,7 @@ end
 local function ReadDone(result)
     patterns, reading = result, false
     FM.sources = nil
-    if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false) end
+    if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false, nil, "questie") end
 end
 
 local function StartRead(lib)

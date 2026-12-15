@@ -257,6 +257,7 @@ GUIDE.commands = {
     { word = "status", text = "What is stored, last scans", level = "debug" },
     { word = "scan", text = "Deep scan now (AH open, once per 15 min)", level = "first" },
     { word = "scanlog", args = "[n]", text = "The last deep scan attempts (10 without n): what the AH was busy with and what came back", level = "debug" },
+    { word = "perf", args = "[on|off]", text = "How long the last computing of the marketplace and the last gear scoring took, step by step; on: a chat line after each one", level = "debug" },
     { word = "exclude", usage = "exclude / include", args = "<item links or IDs>",
         text = "Ignore items in the marketplace and its picks (or right-click a row > Ignore this item)", level = "more" },
     { word = "include", alias = "exclude" },

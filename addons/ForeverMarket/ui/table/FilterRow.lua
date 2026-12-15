@@ -136,7 +136,7 @@ end
 -- planned again (an input of the plan), the table drawn
 local function RecipesChosen()
     FM.TableFromTop("latest", "learn", "levelup", "picks")
-    FM.PlanPicks()
+    FM.PlanPicks(nil, "dropdown")
     FM.RefreshTable()
 end
 

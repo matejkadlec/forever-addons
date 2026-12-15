@@ -90,6 +90,11 @@ end
 
 ---------------------------------------------------------------- Pawn
 
+-- pcall of a Pawn function, its call and its time counted in the scoring run's record (/fm perf, FRV-564)
+local function PawnCall(fn, ...)
+    return FM.TimingCall(worker.timing, "pawn", "pawnms", fn, ...)
+end
+
 -- A Pawn global function, read when it is called (never at file load); nil while Pawn is not loaded
 local function PawnFunction(name)
     local fn = _G[name]
@@ -100,12 +105,12 @@ end
 local function VisibleScales()
     local isReady = PawnFunction("PawnIsReady")
     if not isReady then return nil, "nopawn" end
-    local ok, ready = pcall(isReady)
+    local ok, ready = PawnCall(isReady)
     if not ok or not ready then return nil, "notready" end
     local getScales = PawnFunction("PawnGetAllScalesEx")
     local scales
     if getScales then
-        local okScales, list = pcall(getScales)
+        local okScales, list = PawnCall(getScales)
         scales = okScales and type(list) == "table" and list or nil
     end
     local visible = {}
@@ -162,9 +167,9 @@ local function WornValue(slot, scale)
     if not ok or type(link) ~= "string" or FM.IsSecret(link) then return nil end
     local getData, getValue = PawnFunction("PawnGetItemData"), PawnFunction("PawnGetSingleValueFromItem")
     if not (getData and getValue) then return nil, nil, true end
-    local okData, item = pcall(getData, link)
+    local okData, item = PawnCall(getData, link)
     if not okData or type(item) ~= "table" then return nil, nil, true end
-    local okValue, _, value = pcall(getValue, item, scale)
+    local okValue, _, value = PawnCall(getValue, item, scale)
     value = okValue and tonumber(value) or nil
     if not value then return nil, nil, true end
     U.wornValue[cacheKey] = { value = value, link = link }
@@ -186,7 +191,7 @@ function FM.UpgradeBonusStats(text)
     if type(equip) == "string" then tries[#tries + 1] = equip .. " " .. text end
     for _, line in ipairs(tries) do
         local stats = {}
-        local ok, understood = pcall(look, regexes, stats, line, false)
+        local ok, understood = PawnCall(look, regexes, stats, line, false)
         if ok and understood and next(stats) ~= nil then return stats, true end
     end
     return nil, true
@@ -197,7 +202,7 @@ end
 function FM.UpgradeStatsValue(stats, scale)
     local value = PawnFunction("PawnGetItemValue")
     if not (value and type(stats) == "table" and type(scale) == "string") then return nil end
-    local ok, total = pcall(value, stats, nil, nil, scale, false, false, true)
+    local ok, total = PawnCall(value, stats, nil, nil, scale, false, false, true)
     return ok and tonumber(total) or nil
 end
 
@@ -327,14 +332,14 @@ function FM.UpgradeScore(row, inUse, visible)
     if not inUse then return nil end
     local getData, isUpgrade = PawnFunction("PawnGetItemData"), PawnFunction("PawnIsItemAnUpgrade")
     if not (getData and isUpgrade) then return nil end
-    local ok, item = pcall(getData, row.link)
+    local ok, item = PawnCall(getData, row.link)
     if not ok then return false end
     if type(item) ~= "table" then return nil end
     if item.CanEquip == false then
         row.scores = {}
         return false -- Pawn: this class can never use this type of item (for a hunter wands, maces, plate, shields)
     end
-    local okUpgrade, upgrades = pcall(isUpgrade, item)
+    local okUpgrade, upgrades = PawnCall(isUpgrade, item)
     if not okUpgrade then return false end
     local big = tonumber(_G.PawnBigUpgradeThreshold) or 100
     local getValue = PawnFunction("PawnGetSingleValueFromItem")
@@ -343,7 +348,7 @@ function FM.UpgradeScore(row, inUse, visible)
         local pct = type(e) == "table" and tonumber(e.PercentUpgrade)
         if pct and type(e.ScaleName) == "string" and getValue then
             -- the second return: the unenchanted value, the one Pawn's % is made of
-            local okValue, _, value = pcall(getValue, item, e.ScaleName)
+            local okValue, _, value = PawnCall(getValue, item, e.ScaleName)
             value = okValue and tonumber(value) or nil
             if value then
                 local s = { value = value, replaces = e.ExistingItemLink }
@@ -361,7 +366,7 @@ function FM.UpgradeScore(row, inUse, visible)
     local worse, other, waiting = {}, false, false
     for _, s in ipairs(getValue and (visible or VisibleScales()) or {}) do
         if not scores[s.name] then
-            local okValue, _, value = pcall(getValue, item, s.name)
+            local okValue, _, value = PawnCall(getValue, item, s.name)
             value = okValue and tonumber(value) or nil
             local old, link, wait, link2 = FM.UpgradeReplaced(row.equipLoc, s.name)
             if wait then waiting = true end
@@ -585,7 +590,8 @@ end
 local function LoadRow(row, level)
     local info = C_Item and C_Item.GetItemInfo
     if not info then return false end
-    local ok, name, link, quality, _, minLevel = pcall(info, FM.GearLink(row.key, row.variant, level))
+    local ok, name, link, quality, _, minLevel = FM.TimingCall(worker.timing, "info", "infoms", info,
+        FM.GearLink(row.key, row.variant, level))
     if not ok or type(name) ~= "string" or name == "" or type(link) ~= "string" or FM.IsSecret(name) or FM.IsSecret(link)
         or FM.IsSecret(quality) or FM.IsSecret(minLevel) then
         return false
@@ -645,6 +651,7 @@ local function Process(row, filter, now, level, mayAsk, inUse, visible)
         if (row.retryAt or 0) > now then return "wait" end
         if LoadRow(row, level) then
             row.retryAt = nil
+            FM.TimingCount(worker.timing, "loaded")
             if not Wearable(row, level) then
                 row.dropped = true
                 return "done"
@@ -653,6 +660,7 @@ local function Process(row, filter, now, level, mayAsk, inUse, visible)
             if not row.asked then
                 if not mayAsk then return "wait" end
                 row.asked = true
+                FM.TimingCount(worker.timing, "asked")
                 if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, row.itemID) end
                 row.retryAt, row.loadTries = now + LOAD_RETRY, 1
                 return "wait", true
@@ -660,6 +668,7 @@ local function Process(row, filter, now, level, mayAsk, inUse, visible)
             row.loadTries = (row.loadTries or 0) + 1
             if row.loadTries >= LOAD_TRIES then
                 row.dropped = true
+                FM.TimingCount(worker.timing, "nodata")
                 return "done"
             end
             row.retryAt = now + LOAD_RETRY
@@ -678,6 +687,7 @@ local function Process(row, filter, now, level, mayAsk, inUse, visible)
         result = false
     end
     row.scored, row.upgrade, row.retryAt = true, result, nil
+    FM.TimingCount(worker.timing, "scored")
     -- no upgrade for any visible scale and nothing it would replace (or never wearable): no row; no upgrade but
     -- wearable: a row of the tab's Upgrade unchecked (FRV-244)
     if not result and not other then row.dropped = true end
@@ -720,6 +730,18 @@ local function HasWork(filter)
     return false
 end
 
+-- Ends the run's record (/fm perf, FRV-564) with its rows and those whose level and rarity are inside its filters
+local function Timed(timing, list, filter)
+    if not timing then return end
+    local inside = 0
+    for _, row in ipairs(list) do
+        if row.link and Wanted(row, filter) then inside = inside + 1 end
+    end
+    FM.TimingCount(timing, "rows", #list)
+    FM.TimingCount(timing, "inside", inside)
+    FM.TimingDone(timing)
+end
+
 local function Slice(token)
     if token ~= worker.token then return end
     local list = U.list
@@ -727,11 +749,13 @@ local function Slice(token)
         worker.running = false
         return
     end
+    local timing = worker.timing -- (drawing the table may start the next run)
+    FM.TimingIn(timing)
     -- Pawn's scale in use and its visible scales, once per frame; without one (Pawn gone) nothing is scored
     local inUse = FM.UpgradeScale(worker.filter and worker.filter.scale)
     local visible = VisibleScales()
     if not inUse then
-        worker.running = false
+        worker.running, worker.timing = false, nil
         return
     end
     local clock = debugprofilestop
@@ -755,6 +779,7 @@ local function Slice(token)
         RefreshShownTable()
     end
     if worker.index <= #list then
+        FM.TimingOut(timing)
         C_Timer.After(0, function() Slice(token) end)
         return
     end
@@ -762,12 +787,15 @@ local function Slice(token)
     if worker.nextAt then
         local delay = math_max(0, worker.nextAt - now)
         worker.index, worker.nextAt = 1, nil
+        FM.TimingOut(timing)
         C_Timer.After(delay > 0 and delay or 0, function() Slice(token) end)
         return
     end
+    local filter = worker.filter
     worker.running = false
     Bump()
     RefreshShownTable()
+    Timed(timing, list, filter)
 end
 
 -- Loads and scores the rows inside filter = { minLevel, maxLevel, quality = { [n] = true }, keys = { [key] = true } }
@@ -789,6 +817,7 @@ function FM.EnsureUpgrades(filter)
     worker.running, worker.filter, worker.index, worker.nextAt = true, filter, 1, nil
     worker.since = GetTime() -- the Upgrades tab dims its list only for a run that lasts (FRV-293)
     worker.refreshAt = worker.since + REFRESH_SECONDS
+    worker.timing = FM.TimingStart("upgrades", "")
     local token = worker.token
     C_Timer.After(0, function() Slice(token) end)
     return true
@@ -951,7 +980,7 @@ local function Reset()
     U.twoHander = nil
     if FM.UpgradeSetsReset then FM.UpgradeSetsReset() end -- what you wear and the sets' bonuses read again (FRV-289)
     worker.token = worker.token + 1
-    worker.running = false
+    worker.running, worker.timing = false, nil
     Bump()
     RefreshShownTable()
 end

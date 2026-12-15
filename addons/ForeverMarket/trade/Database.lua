@@ -283,6 +283,8 @@ Slice = function(token, direct)
         return
     end
     local rows = D.rows
+    local timing = worker.timing -- (drawing the table may start the next pass)
+    FM.TimingIn(timing)
     local clock = debugprofilestop
     local started = clock and clock()
     local now, sig = Now(), worker.sig
@@ -305,6 +307,7 @@ Slice = function(token, direct)
         worker.running = false
         Bump()
         RefreshShownTable()
+        FM.TimingDone(timing)
         return
     end
     if t >= worker.refreshAt then
@@ -312,6 +315,7 @@ Slice = function(token, direct)
         Bump()
         RefreshShownTable()
     end
+    FM.TimingOut(timing)
     if direct then return end
     C_Timer.After(0, function() Slice(token) end)
 end
@@ -328,6 +332,7 @@ local function Ensure()
     worker.token = worker.token + 1
     worker.running, worker.sig, worker.index, worker.done = true, sig, 1, #D.rows
     worker.refreshAt = (GetTime and GetTime() or 0) + REFRESH_SECONDS
+    worker.timing = FM.TimingStart("items", "") -- /fm perf's record of the pass (FRV-564); its wall time holds the waits
     local token = worker.token
     if C_Timer and C_Timer.After then
         C_Timer.After(0, function() Slice(token) end)

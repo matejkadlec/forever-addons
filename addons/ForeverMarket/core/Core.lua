@@ -31,6 +31,19 @@ FM.SLASH_COMMAND = "/fm"
 -- All stored timestamps are minutes since this moment (2026-01-01 00:00 UTC), base36 encoded
 FM.EPOCH = 1767225600
 
+-- FM.dataVersion (scan/Snapshot.lua starts it) rises with every change the windows and tooltips read: their caches go by
+-- it. A change no row of the marketplace reads (a setting, an AH search's record) raises it here, so FM.RowsVersion,
+-- what changed of the data behind the rows, stays and they need not be computed again (FRV-565). The settings the rows
+-- do read count by their values (trade/Calc.lua FM.ROW_SETTINGS)
+function FM.ViewChanged()
+    FM.dataVersion = (FM.dataVersion or 0) + 1
+    FM.viewVersion = (FM.viewVersion or 0) + 1
+end
+
+function FM.RowsVersion()
+    return (FM.dataVersion or 0) - (FM.viewVersion or 0)
+end
+
 FM.DEFAULTS = {
     marketEnabled = true, -- "Enable marketplace" (FRV-253): the market table opens and plans; off, it never opens and
                           -- nothing of it runs (the scans, the logs, the tooltips and Auctionator's prices go on)
@@ -40,6 +53,7 @@ FM.DEFAULTS = {
     feedAuctionator = true, -- write our prices into Auctionator's price database on every refresh of our data
     tooltip = true, -- the AH price line (where Auctionator leaves none) and the cost section on item tooltips
     chatSummary = true, -- one chat line after each processed scan
+    timingChat = false, -- /fm perf on: one chat line after each computing with what it took (FRV-564, core/Timing.lua)
     -- price watches (FRV-145, trade/Watch.lua): how a met one says so (FRV-147: ui/WatchAlert.lua), and what a new
     -- watch starts with
     watchChat = true, -- "Chat line when a watch is met"
@@ -868,7 +882,7 @@ function FM.SetSettingsScope(scope)
     if scope == "char" and type(owns[key]) ~= "table" then owns[key] = CopyOfAccount() end
     scopes[key] = { s = scope }
     charScope = scope
-    FM.dataVersion = (FM.dataVersion or 0) + 1
+    FM.ViewChanged()
     return true
 end
 
@@ -999,7 +1013,7 @@ function FM.SetPartEnabled(part, on)
         if part == "market" and FM.CloseTable then FM.CloseTable() end
         if part == "sniper" and FM.HideSnipe then FM.HideSnipe() end
     end
-    FM.dataVersion = (FM.dataVersion or 0) + 1
+    FM.ViewChanged()
     if FM.RefreshSettingsPanel then FM.RefreshSettingsPanel() end
     return true
 end

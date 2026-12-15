@@ -271,6 +271,7 @@ local function CheckSuffix(snap, index, key, name)
         FM.MarkVariants(key)
     elseif linkName then
         FM.Item(key).v = 0
+        FM.itemsVersion = (FM.itemsVersion or 0) + 1 -- an item Flip left out until now (FRV-565)
     end
 end
 

@@ -44,6 +44,44 @@ H.test("codec: split keeps empty fields", function()
     H.same(FM.Split(nil, ","), {}, "nil")
 end)
 
+-- FRV-566: a record goes through the client's strsplit, a list that grows with the data through the loop (the pieces of
+-- strsplit are return values, of which Lua allows some thousands); outside the client (the feed service) the loop alone
+H.test("codec: split gives the same pieces through the client's strsplit and without it", function()
+    local calls = 0
+    local with = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua" }, function(env)
+        local real = env.strsplit
+        env.strsplit = function(...)
+            calls = calls + 1
+            return real(...)
+        end
+    end)
+    local without = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua" }, function(env) env.strsplit = nil end)
+    local function Both(s, sep, want, what)
+        H.same(with.Split(s, sep), want, what .. ", strsplit")
+        H.same(without.Split(s, sep), want, what .. ", the loop")
+    end
+    Both("a,,b", ",", { "a", "", "b" }, "an empty piece")
+    Both("a,", ",", { "a", "" }, "an empty piece at the end")
+    Both(",a", ",", { "", "a" }, "... at the start")
+    Both(",", ",", { "", "" }, "a separator alone")
+    Both("abc", ",", { "abc" }, "one piece")
+    for _, sep in ipairs({ "%", ".", "-", "|", "+", "^", "$", "*", "?", "[", "(" }) do
+        Both("1" .. sep .. "x" .. sep .. sep .. "2", sep, { "1", "x", "", "2" }, "the magic character " .. sep)
+    end
+    calls = 0
+    Both("", ",", {}, "an empty string")
+    Both(nil, ",", {}, "nil")
+    H.eq(calls, 0, "neither asks the client")
+    -- a long list: 20,000 pieces, more than a function can return
+    local list, pieces = {}, 20000
+    for i = 1, pieces do list[i] = tostring(i % 10) end
+    local long = table.concat(list, ";")
+    Both(long, ";", list, "a list of 20,000")
+    H.eq(calls, 0, "the loop's work")
+    Both(long:sub(1, 999), ";", { unpack(list, 1, 500) }, "500 pieces in 999 characters")
+    H.eq(calls, 1, "the client's")
+end)
+
 H.test("codec: item keys are plain item IDs, from links first", function()
     local FM = Load()
     local link = "|cffffffff|Hitem:2589:0:0:0:0:0:0:0|h[Linen Cloth]|h|r"

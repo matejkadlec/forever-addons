@@ -280,6 +280,7 @@ Every click, modified click and mouse gesture the AddOn reads, with the hint the
 | `/fm chars`, `/fm forget <name>` | Your characters on this realm; forget a deleted one | Later |
 | `/fm tooltip`, `/fm autoscan`, `/fm rescan`, `/fm auctionator` `<on\|off>` | Four settings of the General tab | Later (the settings page does the same) |
 | `/fm status`, `/fm scanlog [n]`, `/fm held` | What is stored; the last scan attempts; what "Held from the AH" is made of | Diagnosis |
+| `/fm perf [on\|off]` | How long the last computing took, step by step | Diagnosis |
 | `/fm wipe confirm` | Deletes all market data of this realm and faction | Dangerous; its help line is one of FRV-427's texts |
 
 `/jfa` (the shared file) lists the loaded first-party AddOns with their versions.

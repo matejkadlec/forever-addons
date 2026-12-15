@@ -214,7 +214,6 @@ local FEED_LAG = 7200           -- a feed snapshot: 2h (it carries the newer tim
 local VENDOR_LISTED_SHARE = 0.2 -- vendor goods: at most 20% of what others list
 local DEPOSIT_SHARE = 0.12      -- deposit of a 24h listing as a share of the price when invoices don't tell
 local LIST_HOURS = 24
-local WINDOW = 72 * 60
 local LEARN_DAYS = 3
 local DAY0 = time({ year = 2020, month = 1, day = 1, hour = 0 })
 local EMPTY = {}
@@ -499,28 +498,18 @@ end
 local function Demand(key)
     local d = P.demand[key]
     if d then return d end
-    local records = FM.DetailRecords(FM.R().items[key])
-    local b = FM.Buyers(records, P.nowMinutes)
-    d = { intervals = b.intervals, auctions = b.auctions }
+    local seen = FM.ItemDemand(key, P.nowMinutes) -- one parse of its records per pass (FRV-566)
+    local b = seen.buyers
+    d = { intervals = b.intervals, auctions = b.auctions, day = seen.day }
     P.demand[key] = d
-    local since = P.nowMinutes - WINDOW
-    local qtySum, qtyN, todayMins = 0, 0, {}
-    for _, f in ipairs(records) do
-        local minutes = Dec(string_sub(f[1], 2))
-        if string_sub(f[1], 1, 1) == "r" and minutes and minutes > since and minutes <= P.nowMinutes then
-            qtySum, qtyN = qtySum + (Dec(f[3]) or 0), qtyN + 1
-            local minPrice = Dec(f[2])
-            if minPrice and DayOf(FM.EPOCH + minutes * 60) == P.today then todayMins[#todayMins + 1] = minPrice end
-        end
-    end
     if b.perDay then
         d.perDay = b.perDay
         d.trusted = d.intervals >= 3 and d.auctions >= 5
         d.source = b.oldStyle and "estimated" or "bought"
     end
-    d.avgQty = qtyN > 0 and qtySum / qtyN or nil
-    d.todayMedian = Median(todayMins)
-    d.todayMins = todayMins -- each of today's scans' minimum, for a flip's falling price (FM.FlipFalling, FRV-239)
+    d.avgQty = seen.qty
+    d.todayMedian = Median(seen.mins)
+    d.todayMins = seen.mins -- each of today's scans' minimum, for a flip's falling price (FM.FlipFalling, FRV-239)
     -- a commodity (FRV-71: it stacks) sells from one auction per post; Forever hides sellers, so every cancel and relist
     -- of its cheapest stacks looks like a purchase: its buyers run far above anyone's sales
     d.commodity = (FM.ItemStacks and FM.ItemStacks(key, P.view.Get(key))) and true or false
@@ -1703,7 +1692,7 @@ local function CostUsual(row)
     for _, part in ipairs(row.parts or EMPTY) do
         local usual = P.usual[part.key]
         if usual == nil then
-            usual = FM.UsualPrice and FM.UsualPrice(part.key, P.now) or false
+            usual = FM.UsualNow and FM.UsualNow(part.key, P.now) or false
             P.usual[part.key] = usual
         end
         local unit = usual or nil
@@ -1728,14 +1717,7 @@ local function WaitInfo(row, d)
     local p = ladder[1][1]
     local w = { U = U, p = p, T = math_floor(TARGET * U) }
     if p > DIP * U then return w end
-    local freshAt
-    for _, f in ipairs(FM.DetailRecords(FM.R().items[row.key])) do
-        local minutes, price = Dec(string_sub(f[1], 2)), Dec(f[2])
-        if minutes and price and minutes > P.nowMinutes - FRESH_MINUTES and minutes <= P.nowMinutes
-            and price >= FRESH * U and (not freshAt or minutes > freshAt) then
-            freshAt = minutes
-        end
-    end
+    local freshAt = FM.SeenAt(d.day, FRESH * U)
     if not freshAt then
         w.stale = true
         return w
@@ -3524,7 +3506,7 @@ local function Candidates(out, why)
             local ladder = Ladder(key)
             local row = { key = key, usual = math_floor(e.z / TARGET + 0.5), -- z is 95% of the usual price
                 sell = ladder[1] and math_max(1, ladder[1][1] - 1) or e.z, qty = tonumber(v.qty) or 0,
-                own = tonumber(v.own) or 0, sold12 = FM.SoldPer12h and FM.SoldPer12h(key, P.nowMinutes, 72 * 60) or nil }
+                own = tonumber(v.own) or 0, sold12 = FM.ItemDemand(key, P.nowMinutes).sold }
             list[#list + 1] = { kind = "flip", row = row, dipHeld = e }
         end
     end
@@ -3642,6 +3624,7 @@ end
 -- P.tried: what a craft or a flip would buy, kept for a candidate that drops out (FRV-133)
 local function Evaluate(c)
     P.tried = nil
+    FM.TimingCount(P.timing, "evals")
     -- your max prices of a pick you added (FRV-381): Buy and EvaluateFlip read them for this candidate only
     P.caps = c.set and type(c.set.prices) == "table" and c.set.prices or nil
     local craft = c.row and c.row.craft
@@ -5328,7 +5311,8 @@ local function StartPass(ctx)
         hidden = FM.HiddenPicks(ctx.now), -- the picks you hid for a time (FRV-193, FRV-627, trade/PickState.lua)
         least = {}, -- the item tooltip's cost info of an item you hold (SellAtLeastNote, FRV-134)
         want = {}, -- what each set pick still makes or buys of your number, by key (FRV-188)
-        removed = {} } -- the items you removed from this plan (FRV-188, Remove from Picks)
+        removed = {}, -- the items you removed from this plan (FRV-188, Remove from Picks)
+        timing = ctx.timing } -- the run its evaluations are counted in (/fm perf, FRV-564)
     for key in pairs(type(ctx.removed) == "table" and ctx.removed or EMPTY) do P.removed[key] = true end
     -- a plan made again as of its own moment (FRV-188): its reads of your bags and bank (an item it never read is read
     -- now, less what was bought of it since, OwnedOf)
@@ -5451,6 +5435,9 @@ function FM.ComputePicks(out, ctx, done)
         end
         ctx.beforePicks = shown and list or false
     end
+    -- the plan's frames belong to the run of the pass that makes it (ctx.timing: core/Timing.lua, /fm perf, FRV-564)
+    FM.TimingCount(ctx.timing, "plans")
+    local function NextFrame(fn) C_Timer.After(0, FM.TimingFrame(ctx.timing, fn)) end
     local funds, gold = StartPass(ctx)
     FM.HideTimer() -- a hidden pick's time ends: the plan is made again with it (FRV-627)
     out.pickGold = gold
@@ -6208,7 +6195,7 @@ function FM.ComputePicks(out, ctx, done)
         local c = setIn[setNext]
         if c and c.set.pos <= #chosen + 1 then
             PlaceSet()
-            C_Timer.After(0, Step)
+            NextFrame(Step)
             return
         end
         -- the next pick's share: the gold left, less what your set picks to come keep, over the places still open for
@@ -6233,7 +6220,7 @@ function FM.ComputePicks(out, ctx, done)
                 chosenKey[pick.key] = true
             end
             if #chosen < P.places and P.budgetLeft > 0 or setIn[setNext] or frozenIn[frozenNext] then
-                C_Timer.After(0, Step)
+                NextFrame(Step)
                 return
             end
             Finished()
@@ -6258,13 +6245,13 @@ function FM.ComputePicks(out, ctx, done)
             chosen[#chosen + 1] = pick
             chosenKey[pick.key] = true
             if #chosen < P.places and P.budgetLeft > 0 or setIn[setNext] or frozenIn[frozenNext] then
-                C_Timer.After(0, Step)
+                NextFrame(Step)
                 return
             end
         elseif setIn[setNext] or frozenIn[frozenNext] then
             -- the plan picks no more here: your next set or frozen pick takes the next place
             PlaceNext()
-            C_Timer.After(0, Step)
+            NextFrame(Step)
             return
         end
         Finished()
@@ -6316,7 +6303,7 @@ function FM.ComputePicks(out, ctx, done)
                 dynamic = P.dynamic == true, slots = P.slots, countWhy = P.countWhy, minSlots = P.minSlots, formula = P.formula,
                 again = { pass = P.pass + 1, places = #chosen, keep = P.limited, short = short, wide = wide } }, { __index = ctx })
             P = nil
-            C_Timer.After(0, function() FM.ComputePicks(out, again, done) end)
+            NextFrame(function() FM.ComputePicks(out, again, done) end)
             return
         end
         -- done: the plan (your set picks in their places), then further good picks outside it (each on its own);
@@ -6546,7 +6533,7 @@ function FM.ComputePicks(out, ctx, done)
         Reserve()
         Step()
     end
-    if ChooseCount() then C_Timer.After(0, Begin) else Begin() end
+    if ChooseCount() then NextFrame(Begin) else Begin() end
 end
 
 -- A pick out of scope made again on its own (FRV-188, review round 1 of PR 90): with your number (e, its set pick entry)

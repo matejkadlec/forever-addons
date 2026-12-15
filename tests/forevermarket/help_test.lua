@@ -175,7 +175,7 @@ H.test("help: Sniper, Commands by level, Words with their sentences", function()
         H.eq(at ~= nil and at >= last, true, line.term .. ": ordered by level")
         last = at or last
     end
-    H.eq(count, 26, "every command, no alias")
+    H.eq(count, 27, "every command, no alias")
     H.eq(Terms(commands)[1], "/fm", "the bare command first")
 
     local words = FM.HelpLines("words")
@@ -218,7 +218,7 @@ H.test("help: the window opens and closes from the ?, the sniper's ?, /fm help a
     local printed = #senv.printed
     senv.SlashCmdList.FOREVERMARKET("help")
     H.eq(toggled, 1, "/fm help opens it")
-    H.eq(#senv.printed - printed, 27, "and prints its list")
+    H.eq(#senv.printed - printed, 28, "and prints its list")
 end)
 
 -- The page with the window layers (ui/Layers.lua) and the saved settings, Marketplace window priority as given

@@ -652,7 +652,10 @@ local function MeasureBags()
     FM.RunSliced(ids, 10, function(id)
         if not FM.ahOpen then return end
         local ok, entry = pcall(Measure, id)
-        if ok and entry then deposits[tostring(id)] = entry end
+        if ok and entry then
+            deposits[tostring(id)] = entry
+            FM.itemsVersion = (FM.itemsVersion or 0) + 1 -- the rows' deposits (FRV-565)
+        end
     end)
 end
 
@@ -764,6 +767,7 @@ function FM.Deposit(key, n, duration, kind, t)
         -- asked just now (Facts): the answer comes with an event. Only a post's deposit waits for it (kind): the
         -- table's rows ask for thousands of items and take what is known
         if kind and id and not waiting[id] then waiting[id] = { key = key, at = FM.Now() } end
+        if not kind and FM.AwaitItem then FM.AwaitItem(id) end -- a row without its deposit until then (FRV-565)
         return nil
     end
     if id then waiting[id] = nil end

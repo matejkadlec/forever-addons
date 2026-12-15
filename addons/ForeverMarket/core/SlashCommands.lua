@@ -52,7 +52,7 @@ local function Toggle(settingKey, arg, label, idle)
     elseif arg == "off" then
         settings[settingKey] = false
     end
-    FM.dataVersion = FM.dataVersion + 1
+    FM.ViewChanged()
     FM.Print(label .. ":", settings[settingKey] and "on" .. (idle or "") or "off")
 end
 
@@ -213,6 +213,21 @@ local function Exclude(command, rest)
     FM.PlanPicks() -- the picks plan again without (or with) them
 end
 
+-- /fm perf: what the last computing took (FRV-564, core/Timing.lua); on and off: a chat line after each one
+local function Perf(arg)
+    if arg ~= "" and arg ~= "on" and arg ~= "off" then
+        FM.PrintError("Failed to execute command. Invalid argument '" .. arg .. "' for 'perf' (expected on, off or nothing)")
+        return
+    end
+    if arg ~= "" then
+        FM.GetSettings().timingChat = arg == "on"
+        FM.Print("Chat line after each computing:", arg)
+        return
+    end
+    FM.Print("What the marketplace's own work took:")
+    for _, line in ipairs(FM.TimingLines()) do print("  " .. ORANGE .. line .. "|r") end
+end
+
 -- One handler per word /fm takes (the SUBCOMMANDS rule of addons/AGENTS.md, FRV-448; until then an if / elseif chain).
 -- Every word has its entry in the help source (FM.GUIDE.commands, core/Guide.lua), which builds the help list; each
 -- handler checks its own arguments, as /fm did before the rule. handler(command, arg, rest): the word, the rest of
@@ -248,6 +263,7 @@ local SUBCOMMANDS = {
     status = { handler = function() Status() end },
     scan = { handler = function() FM.StartDeepScan(true) end },
     scanlog = { handler = function(_, arg) FM.PrintScanLog(tonumber(arg)) end },
+    perf = { handler = function(_, arg) Perf(arg) end },
     exclude = { handler = function(command, _, rest) Exclude(command, rest) end },
     include = { handler = function(command, _, rest) Exclude(command, rest) end },
     excluded = { handler = function()
