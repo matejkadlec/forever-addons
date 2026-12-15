@@ -275,6 +275,7 @@ function FM.VendorReadPurchases()
         local floor = math_max(p.before, reached[p.key] or p.before)
         local units = math_min(p.units, BagUnits(p.key, true) - floor)
         if units > 0 then
+            if FM.PicksBeforeVendor then FM.PicksBeforeVendor() end
             Write("b", p.key, units, units * p.unit)
             reached[p.key] = floor + units
             if FM.PickVendorBought then FM.PickVendorBought(p.key) end -- its vendor flip is accepted (FRV-626)

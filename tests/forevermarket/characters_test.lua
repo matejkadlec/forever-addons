@@ -286,7 +286,7 @@ H.test("characters: /fm forget leaves no key of the character but its Profit his
     r.charInfo.Alt = { guid = "Player-1-C", full = "Alt Family" }
     local perChar = { "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "windowCrafts", "mailbox", "mailboxFull", "owned",
         "goldLast", "sent", "pool", "settings", "settingsScope", "legacy", "vendorRep", "standings", "cooldowns", "heldBase", "heldLog",
-        "mailVisit", "setPicks", "frozenPicks", "worth", "expected", "mailed" }
+        "mailVisit", "setPicks", "frozenPicks", "savedPlans", "worth", "expected", "mailed" }
     local six = { "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks" }
     for _, field in ipairs(perChar) do
         r[field] = type(r[field]) == "table" and r[field] or {}
@@ -776,4 +776,183 @@ H.test("characters: a confirmed mail to another character of yours hands its ite
     env.SendMail("Stranger", "subject", "body")
     env.FireEvent("MAIL_SEND_SUCCESS")
     H.eq(#handed, 1, "a stranger's mail hands nothing")
+end)
+
+---------------------------------------------------------------- characters that are gone (FRV-631)
+-- Rules:
+--   * the client's own list of your characters (C_AutoComplete, the flag AccountCharacter) decides at two looks after the
+--     login: a character both lack is forgotten when the list had it once or has every other one (two at least), and some
+--     other character of yours; said once in the chat. No list, an empty or a short one, or an age forget nobody
+--   * a mail to a character's full name that the server refuses for no such recipient forgets it; a first name alone,
+--     another realm's, another error or a late answer does not
+--   * a forgotten character that logs in again is listed and counted again
+
+-- A realm with three alts; listed: the names the client's list holds (nil: the API is not there)
+local function Alts(listed)
+    local FM, env = Load("Player-1-A", "Tester", "Surname")
+    FM.InitializeSavedData()
+    local r = FM.R()
+    for i, name in ipairs({ "Alt", "Banker", "Crafter" }) do
+        r.charInfo[name] = { guid = "Player-1-C" .. i, full = name .. " Family", seen = NOW - 300 * 86400 }
+        r.bags[name] = Reading(60, { { 2589, 5, 3 } })
+    end
+    local state = { listed = listed, asked = {} }
+    if listed then
+        env.Enum = env.Enum or {}
+        env.Enum.AutoCompleteEntryFlag = { AccountCharacter = 128 }
+        env.C_AutoComplete = { GetAutoCompleteResults = function(text, _, cursor, full, include, exclude)
+            state.asked = { cursor, full, include, exclude }
+            local out = {}
+            for _, name in ipairs(state.listed) do
+                if name:lower():sub(1, #text) == text:lower() then out[#out + 1] = { name = name, priority = 6, bnetID = 0 } end
+            end
+            return out
+        end }
+    end
+    -- the looks of a session: login, then every timer; between: runs after the first look
+    function state.Login(between)
+        local timers = {}
+        env.C_Timer.After = function(wait, fn) timers[#timers + 1] = { wait, fn } end
+        env.FireEvent("PLAYER_LOGIN")
+        table.sort(timers, function(a, b) return a[1] < b[1] end)
+        for _, t in ipairs(timers) do
+            if t[1] == 90 and between then between() end
+            t[2]()
+        end
+    end
+    function state.Known()
+        local out = {}
+        for _, c in ipairs(FM.Characters()) do out[#out + 1] = c.key end
+        table.sort(out)
+        return table.concat(out, " ")
+    end
+    return FM, env, state
+end
+local ALL = "Alt Banker Crafter Tester"
+
+H.test("gone characters: one the client's list lacks is forgotten at the second look, said once, its logs kept", function()
+    local FM, env, state = Alts({ "Banker Family", "Crafter Family-TestRealm", "Tester Surname" })
+    FM.R().posts[1] = "1,Alt,2589,1,1,3,i"
+    local at
+    state.Login(function() at = state.Known() end)
+    H.same(state.asked, { 0, true, 128, 0 }, "asked as Blizzard's chat box asks, for your characters alone")
+    H.eq(at, ALL, "one look is not enough")
+    H.eq(state.Known(), "Banker Crafter Tester", "forgotten")
+    H.eq(FM.R().posts[1], "1,Alt,2589,1,1,3,i", "its posts stay")
+    H.same(ForgotLines(env), { "[FM] Forgot Alt Family (no longer one of your characters: deleted, renamed or moved): its saved "
+        .. "bags, bank, mailbox, auctions, gold, recipes and settings; its logs stay and count in Profit's All characters" }, "one line")
+end)
+
+H.test("gone characters: no list, an empty one, a short one or an age forget nobody", function()
+    for _, case in ipairs({
+        { nil, "the API is not there" },
+        { {}, "an empty list" },
+        { { "Tester Surname" }, "only the logged-in character" },
+        { { "Banker Family" }, "two of three missing that it never had" },
+        { { "Alt Family", "Banker Family", "Crafter Family" }, "all there, not seen for 300 days" },
+        { { "Alt", "Banker", "Crafter" }, "all there by their first names" },
+    }) do
+        local _, _, state = Alts(case[1])
+        state.Login()
+        H.eq(state.Known(), ALL, case[2])
+    end
+    local _, _, state = Alts({ "Banker Family", "Crafter Family" })
+    state.Login(function() state.listed = { "Alt Family", "Banker Family", "Crafter Family" } end)
+    H.eq(state.Known(), ALL, "the list was not complete at the first look")
+end)
+
+H.test("gone characters: one the list had in an earlier session needs one other character there", function()
+    local FM, _, state = Alts({ "Alt Family", "Banker Family", "Crafter Family" })
+    state.Login()
+    H.eq(FM.R().charInfo.Alt.listed, true, "noted")
+    state.listed = {}
+    state.Login()
+    H.eq(state.Known(), ALL, "an empty list still says nothing")
+    state.listed = { "Banker Family" }
+    state.Login()
+    H.eq(state.Known(), "Banker Tester", "both that left it")
+end)
+
+H.test("gone characters: a refused mail to the full name forgets it, nothing else does", function()
+    local function Mail(recipient, message, wait)
+        local FM, env, state = Alts()
+        env.ERR_MAIL_TARGET_NOT_FOUND = "Cannot find mail recipient."
+        env.GetNormalizedRealmName = function() return "TestRealm" end
+        env.SendMail = function() end
+        state.Login()
+        env.SendMail(recipient)
+        env.clock = env.clock + (wait or 1)
+        env.FireEvent("MAIL_FAILED")
+        env.FireEvent("UI_ERROR_MESSAGE", 1, message or "Cannot find mail recipient.")
+        return state.Known(), FM
+    end
+    H.eq((Mail("Alt Family")), "Banker Crafter Tester", "its full name")
+    H.eq((Mail("alt family-TestRealm")), "Banker Crafter Tester", "with this realm's name")
+    H.eq((Mail("Alt")), ALL, "a first name alone")
+    H.eq((Mail("Alt Family-Elsewhere")), ALL, "another realm's")
+    H.eq((Mail("Alt Family", "You can't mail soulbound items.")), ALL, "another error")
+    H.eq((Mail("Alt Family", nil, 60)), ALL, "a minute later")
+    H.eq((Mail("Stranger")), ALL, "somebody else")
+end)
+
+H.test("gone characters: a forgotten one that logs in is back", function()
+    local FM, env = Alts()
+    H.eq(FM.ForgetCharacter("Alt"), true, "forgotten")
+    local saved = FM.db
+    FM, env = Load("Player-1-C1", "Alt", "Family")
+    FM.db = saved
+    FM.BagIndex = function() return { [2589] = { all = 5, free = 3 } } end
+    env.FireEvent("PLAYER_LOGIN")
+    env.FlushTimers()
+    H.eq(FM.PlayerName(), "Alt", "its key")
+    H.eq(FM.R().charInfo.Alt.full, "Alt Family", "its record")
+    H.eq(FM.R().bags.Alt ~= nil, true, "its bags")
+end)
+
+-- A menu's entries as the test reads them: { text, kind, entries of its submenu, click }
+local function Menu(generate)
+    local function Level()
+        local level = { entries = {} }
+        local function Add(kind) return function(_, text, click)
+            local sub = Level()
+            level.entries[#level.entries + 1] = { text = text, kind = kind, click = click, sub = sub.entries }
+            return sub
+        end end
+        level.CreateTitle, level.CreateButton, level.CreateDivider = Add("title"), Add("button"), Add("divider")
+        return level
+    end
+    local root = Level()
+    generate(root)
+    return root.entries
+end
+
+H.test("gone characters: the dropdowns' Forget <name>... asks once and forgets, none for the logged-in character", function()
+    local FM, env = Alts()
+    FM.TableUI = {}
+    local chunk = assert(loadfile("addons/ForeverMarket/ui/table/FilterRow.lua"))
+    setfenv(chunk, env)
+    chunk("ForeverMarket", FM)
+    local s = FM.GetSettings()
+    s.tableChar, s.perfChar = "Alt", "Alt"
+    local after, plans = 0, 0
+    FM.trade, FM.PlanPicks = { picks = {} }, function() plans = plans + 1 end
+    local function Entries() return Menu(function(root) FM.ForgetMenu(root, function() after = after + 1 end) end) end
+    local entries = Entries()
+    local texts = {}
+    for i, e in ipairs(entries) do texts[i] = e.text or e.kind end
+    table.sort(texts)
+    H.same(texts, { "Forget Alt Family...", "Forget Banker Family...", "Forget Crafter Family...", "divider" }, "each of the others")
+    local alt
+    for _, e in ipairs(entries) do if e.text == "Forget Alt Family..." then alt = e end end
+    H.eq(alt.click, nil, "a click on it forgets nothing")
+    local said = {}
+    for _, e in ipairs(alt.sub) do if e.kind == "title" then said[#said + 1] = e.text end end
+    said = table.concat(said, " ")
+    H.eq(said:find("Deleted: its saved bags", 1, true) ~= nil and said:find("Kept: its logs", 1, true) ~= nil, true, "what goes, what stays: " .. said)
+    local yes = alt.sub[#alt.sub]
+    H.eq(yes.text, "Yes, forget Alt Family", "the one question")
+    yes.click()
+    H.same({ FM.R().charInfo.Alt, after, plans }, { nil, 1, 1 }, "forgotten, the view drawn, planned without it")
+    H.same({ s.tableChar, s.perfChar }, { nil, "*" }, "a dropdown that showed it is back to its default")
+    H.eq(#Entries(), 3, "no entry of it any more")
 end)

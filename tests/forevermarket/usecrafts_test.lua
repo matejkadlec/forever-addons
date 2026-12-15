@@ -9,7 +9,8 @@
 --   * its tool is the item by its ID: one held, no line; none, the plan buys one at the AH's price once
 --   * one use per cooldown, through the recipes' rules (FRV-520): the pick makes one; while it runs the pick and the
 --     tooltip name the time left. The end is set by the character's own use and read from the item it holds
---     (C_Container.GetItemCooldown), a few seconds after login and after the use
+--     (C_Container.GetItemCooldown): after login, after the use, when the client tells of cooldowns and when a plan asks.
+--     Only a running answer counts: "none" never wipes a saved end (a client just started answers it, FRV-640)
 --   * as a material a Refined Deeprock Salt costs what the AH asks: one use in days supplies no batch
 --   * the craft log has the use as a batch of one, opened by the start of its cast
 -- Whether the game's item cooldown answers like this is the in-game test's.
@@ -250,17 +251,20 @@ H.test("use crafts: the cooldown is set by the use and read from the item held, 
     -- held, 20 h left of it
     env.held[SHAKER] = 1
     env.cooldown = { env.GetTime() - (H71 - 72000), H71, 1 }
-    FM.UseCooldownRead(false)
+    FM.UseCooldownRead()
     H.same(env.asked, { tonumber(SHAKER) }, "asked by its ID")
     H.eq(Left(FM, env), 72000, "saved like a recipe's")
     H.eq(select(3, FM.CraftCooldown(FM.BuildSources().byKey[REFINED], env.clock)), 72000, "the craft's")
-    -- an answer that says nothing keeps it, "none" at a login clears it
+    -- an answer that says nothing keeps it, "none" at a login too (FRV-640)
     env.cooldown = { env.GetTime(), 1.5, 1 }
-    FM.UseCooldownRead(false)
+    FM.UseCooldownRead()
     H.eq(Left(FM, env), 72000, "the global cooldown changes nothing")
     env.cooldown = { 0, 0, 1 }
-    FM.UseCooldownRead(false)
-    H.eq(Left(FM, env), 0, "none: ready")
+    env.FireEvent("PLAYER_LOGIN")
+    env.FlushTimers()
+    H.eq(Left(FM, env), 72000, "none: the client does not know it yet")
+    env.clock = env.clock + 72000
+    H.eq(Left(FM, env), 0, "its time over: ready")
     -- the use: 71 h at once, also while the client still says none; another unit's use is not yours
     env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "party1", "Cast-1", USE)
     H.eq(Left(FM, env), 0, "another's use")
@@ -273,6 +277,39 @@ H.test("use crafts: the cooldown is set by the use and read from the item held, 
     env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3", USE)
     env.FlushTimers()
     H.eq(Left(FM, env), 3600, "the item's own answer")
+end)
+
+H.test("use crafts: a running cooldown is found wherever it was missed, and ends by its time (FRV-640)", function()
+    local FM, env = Load(300)
+    env.held[SHAKER], env.held[SALT] = 1, 1
+    local craft = FM.BuildSources().byKey[REFINED]
+    local function Of() return select(3, FM.CraftCooldown(craft, env.clock)) end
+    H.eq(Of(), 0, "nothing saved, none running: ready")
+    -- the use was not seen: a plan that asks finds it
+    env.cooldown = { env.GetTime() - 3600, H71, 1 }
+    local GetTime = env.GetTime
+    env.GetTime = function() return GetTime() + 10 end
+    H.eq(Of(), H71 - 3610, "read when asked for")
+    -- a profession window's read leaves it alone, also when the window should name the use
+    env.C_TradeSkillUI = { GetRecipeCooldown = function() return 0 end }
+    FM.CooldownWindowRead({ 19047, USE })
+    H.eq(Of(), H71 - 3610, "the window says nothing of an item's use")
+    -- the client tells of cooldowns: one read a burst
+    FM.R().cooldowns = nil
+    env.asked = {}
+    env.FireEvent("BAG_UPDATE_COOLDOWN")
+    env.FireEvent("BAG_UPDATE_COOLDOWN")
+    env.FlushTimers()
+    H.eq(#env.asked, 1, "one read")
+    H.eq(Left(FM, env), H71 - 3610, "read at the event")
+    -- another character's Salt Shaker is not asked of this one's bags
+    env.GetTime = function() return GetTime() + 100 end
+    env.asked = {}
+    H.eq(select(3, FM.CraftCooldown({ spell = USE, char = "Otheralt" }, env.clock)), 0, "nothing saved of it")
+    H.eq(#env.asked, 0, "not asked")
+    H.eq(FM.CooldownEndText(46 * 3600, 0), "1 d 22 h left (ready on " .. os.date("%m/%d %H:%M", 46 * 3600) .. ")", "the tooltip's time left")
+    H.eq(FM.CooldownEndText(1500, 0):match("^25 min left") ~= nil, true, "under an hour")
+    H.eq(FM.CooldownEndText(48 * 3600, 0):match("^2 d left") ~= nil, true, "whole days")
 end)
 
 ---------------------------------------------------------------- the craft log

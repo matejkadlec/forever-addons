@@ -147,6 +147,8 @@ local function ListCharacters()
         -- a read of its bags at login or logout that found nothing and was not saved (FRV-73)
         local empty = c.bagsEmpty and string_format(" (bags read empty at %s %s, not saved)", c.bagsEmpty.when,
             FM.ReadingAge(c.bagsEmpty.t)) or ""
+        -- the game's own list of your characters lacks it (FRV-631): deleted, renamed or moved, or the list is not there
+        if not c.current and FM.ListedCharacter(c.name) == false then empty = empty .. " (not in the game's list of your characters)" end
         print(string_format("  %s%s  %s%s, %s; bags %s, bank %s, mailbox %s%s|r", FM.CharacterLabel(c), YELLOW, gold,
             YELLOW, seen, FM.ReadingAge(c.readings.bags), FM.ReadingAge(c.readings.bank), FM.ReadingAge(c.readings.mailbox),
             empty))
@@ -165,12 +167,8 @@ local function Forget(rest)
         FM.PrintError(string_format("Failed to execute command. Invalid value '%s' for 'forget' (expected a character %s chars lists)", name, CMD))
         return
     end
-    local ok, why = FM.ForgetCharacter(key)
-    if not ok then
-        FM.PrintError(string_format("Failed to forget %s: %s.", key, why))
-        return
-    end
-    FM.Print("Forgot", key .. " (its saved bags, bank, mailbox, auctions and gold; its logs stay)")
+    local ok, why = FM.ForgetAndSay(key, key)
+    if not ok then FM.PrintError(string_format("Failed to forget %s: %s.", key, why)) end
 end
 
 -- What /fm wipe confirm deletes besides the market data, and what it keeps (FRV-427): its help line says it short

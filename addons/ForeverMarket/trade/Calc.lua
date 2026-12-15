@@ -2327,6 +2327,7 @@ local running = false
 local queued
 local planRequested = false
 local planKeep = false -- the plan asked for keeps the craft picks' progress (FRV-104: the lock switched off)
+local planNew = false -- it is more than the first view of a session: the plan saved at logout does not serve it (FRV-633)
 
 ---------------------------------------------------------------- the Flip tab after an AH search (FRV-390, FRV-391)
 -- A search answer (scan/Search.lua: a full or empty one, FM.live, or a browse search's cheapest listings, FM.liveMin)
@@ -2636,7 +2637,7 @@ StartAgain = function()
     pass.run, pass.rowsOf, pass.due = nil, nil, false
     pass.step, pass.part, pass.again, pass.stale = 0, 0, true, false
     if pass.planning then -- the plan it was making is asked for still
-        planRequested, planKeep = planRequested or pass.asked, planKeep or pass.keep
+        planRequested, planKeep, planNew = planRequested or pass.asked, planKeep or pass.keep, planNew or pass.new
         pass.planning = false
     end
     reader = nil
@@ -2671,9 +2672,11 @@ end
 -- session. keep: the craft picks that stay in it keep their target and what you crafted of them (FRV-104; switching the
 -- lock off), else what you crafted is units you hold. why: what asked for it (FM.TIMING_WHY). everything: the other tabs
 -- are computed again in the same pass whatever changed (Refresh), else only when their rows are not what they would be
--- now (FM.RowsStand, FRV-565)
+-- now (FM.RowsStand, FRV-565). The first view of a session (why "first") shows the plan saved at logout while it still
+-- stands (FM.RestorePlan, FRV-633); anything else asks for a new one
 function FM.PlanPicks(keep, why, everything)
     planRequested = true
+    planNew = planNew or why ~= "first"
     planKeep = planKeep or (keep and true or false)
     FM.ComputeTrade(false, nil, why or "input", not everything)
 end
@@ -3097,10 +3100,19 @@ function FM.StartTrade(planOnly)
             -- than the plan's (FRV-455: a deep scan or a newer feed snapshot; a pass for anything else keeps the plan, as a
             -- held one), or when there is no plan yet (or one without any pick, FRV-418) and the table shows Picks; otherwise
             -- this pass keeps the plan shown now (held)
-            local asked, keep = planRequested, planKeep
-            planRequested, planKeep = false, false
-            pass.planning, pass.asked, pass.keep = true, asked, keep
+            local asked, keep, new = planRequested, planKeep, planNew
+            planRequested, planKeep, planNew = false, false, false
+            pass.planning, pass.asked, pass.keep, pass.new = true, asked, keep, new
             if not FM.ComputePicks then return done() end
+            -- the session's first one: the plan saved at logout, when nothing it reads changed since (FRV-633)
+            if not hasPlan and not new and FM.RestorePlan then
+                local ok, restored = pcall(FM.RestorePlan, out)
+                if ok and restored then return done() end
+                if not ok then
+                    for _, field in ipairs(PICK_FIELDS) do out[field] = nil end
+                    if geterrorhandler then geterrorhandler()(restored) end
+                end
+            end
             local newData = not (hasPlan and held.pickT) or held.pickT ~= out.t
             plan = asked or (not FM.PicksLocked() and newData)
                 or ((not hasPlan or FM.PicksPlanEmpty(held)) and FM.PicksShown ~= nil and FM.PicksShown())
@@ -3146,12 +3158,13 @@ function FM.StartTrade(planOnly)
         running, reader = false, nil
         PassEnd()
         local dones, completed = pass.dones, pass.completed -- (a pass the table starts below has its own)
-        if err then planRequested, planKeep = false, false end -- no plan came of it, as for one that failed itself
+        if err then planRequested, planKeep, planNew = false, false, false end -- no plan came of it, as for one that failed itself
         out.busy = false
         out.err = err
         out.at = FM.Now()
         FM.trade = out
         FollowLater(out) -- the AH searches that came while it ran (FRV-390)
+        if out.picks and not err and FM.DropSavedPlan then FM.DropSavedPlan() end -- the session has its plan (FRV-633)
         -- a new plan: the sniped items traced for its picks follow it (FRV-143, scan/Sniper.lua)
         if plan and not err and out.pickAt and FM.SnipeFollowPlan then
             -- (a completed pick that left buys nothing more, unless the plan chose its item again)
@@ -3200,6 +3213,12 @@ function FM.EnsureTrade()
 end
 
 FM.TradeBusy = function() return running end
+
+-- Whether the plan shown is about to be replaced: a new one is asked for, or it is being made again after an edit (then
+-- its numbers are half the old ones). The plan is not saved like this (trade/PickState.lua, FRV-633)
+function FM.PlanPending()
+    return running and (planRequested or pass.planning and pass.asked or not pass.start) and true or false
+end
 
 -- The moment of the plan the pass that runs makes: the start of its work (trade.pickNow once it is shown), its picks
 -- count the purchases from there (FM.ShareNow, FRV-626). Also while none is asked for yet: a request before its plan step

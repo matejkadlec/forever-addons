@@ -134,6 +134,18 @@ H.test("open recipe: a closed window opens on the pick's recipe with its crafts 
     H.eq(#env.printed, 0, "no chat line when all went well")
 end)
 
+H.test("open recipe: a profession without an entry opens by its window recipe's saved skill line, no window opened yet (FRV-641)", function()
+    local FM, env, w = Load()
+    local ROD, ROD_SPELL = "6218", 7421
+    local rod = { key = ROD, recipe = "Runed Copper Rod", profName = "Enchanting", learned = true, spell = ROD_SPELL }
+    FM.sources.byKey[ROD] = rod
+    H.eq(FM.OpenRecipe(FM.CraftTarget(CRAFT, { key = ROD, craft = rod })), false, "nothing known of the profession")
+    H.same(w.opened, {}, "not asked")
+    FM.WindowCrafts = function() return { ["Runed Copper Rod"] = { id = ROD_SPELL, item = ROD, makes = 1, line = 333, prof = "Enchanting" } } end
+    H.eq(FM.OpenRecipe(FM.CraftTarget(CRAFT, { key = ROD, craft = rod })), true, "asked the game")
+    H.same(w.opened, { 333 }, "Enchanting's skill line")
+end)
+
 H.test("open recipe: with its window open already only the recipe is selected; a Cooking row opens Cooking", function()
     local FM, env, w, belt = Load()
     Show(env, w, LW, { 2149, BELT_SPELL })

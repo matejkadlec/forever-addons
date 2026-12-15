@@ -1837,23 +1837,62 @@ function FM.AddCampNotes(picks, left)
     end
 end
 
--- The character's specializations as read last, as text ("" none; nil before the first reading); ReadSpecs returns the
--- set (FM.CharacterSpecs) and whether it changed since the reading before
-local specRead
-local function ReadSpecs()
-    local set, list = FM.CharacterSpecs()
-    local text = table.concat(list, "/")
-    local changed = specRead ~= nil and text ~= specRead
-    specRead = text
-    return set, changed
+-- The character's specializations that count (FRV-633). The client sends the spells again at a loading screen and when the
+-- layer or the zone changes, and for a moment knows none of them: a reading taken then looked like a specialization
+-- unlearned and, a moment later, learned again, and each made a new plan. So a session starts with those saved for the
+-- character (R.charInfo, scan/Characters.lua; never saved: the first reading), and another reading counts once
+-- SPEC_LOOKS looks, SPEC_GAP seconds apart, all read the same
+local SPEC_LOOKS, SPEC_GAP = 3, 2
+local specSet, specText -- those that count and the same as text ("" none); nil before the first use
+local specNew, specSeen -- the other reading looked at again, and how often it was seen
+
+local function SpecText(set)
+    local list = {}
+    for _, spec in ipairs(SPECS) do
+        if set[spec.spell] then list[#list + 1] = spec.spell end
+    end
+    return table.concat(list, "/"), list
 end
 
--- Learning a specialization at its trainer: the tabs follow without a /reload, with a new Picks plan (what the
--- character can learn is an input of the plan); SPELLS_CHANGED fires often, only a change of the reading counts
+-- Whether the reading now is another one than what counts; the look after the next gap decides
+local function SpecLook()
+    local set = FM.CharacterSpecs()
+    local text = SpecText(set)
+    if text == specText then
+        specNew = nil
+        return
+    end
+    specSeen = text == specNew and specSeen + 1 or 1
+    specNew = text
+    if specSeen >= SPEC_LOOKS then
+        specSet, specText, specNew = set, text, nil
+        FM.specVersion = (FM.specVersion or 0) + 1 -- (FM.RowsSignature)
+        FM.sources = nil
+        -- what the character can learn is an input of the plan: a new one
+        if FM.trade and not FM.trade.empty and FM.PlanPicks then FM.PlanPicks(nil, "spec", true) end
+        return
+    end
+    C_Timer.After(SPEC_GAP, SpecLook)
+end
+
+-- The set that counts (FM.CharacterSpecs) and its list in the order of SPECS
+function FM.SettledSpecs()
+    if not specSet then
+        local r, guid = FM.R(), FM.PlayerGUID()
+        local info = type(r) == "table" and type(r.charInfo) == "table" and r.charInfo[FM.PlayerName()]
+        specSet = guid and type(info) == "table" and info.guid == guid and FM.SavedSpecs(info) or (FM.CharacterSpecs())
+        specText = SpecText(specSet)
+        if not specNew then SpecLook() end
+    end
+    local _, list = SpecText(specSet)
+    return specSet, list
+end
+
+-- Learning a specialization at its trainer: the tabs follow without a /reload, with a new Picks plan; SPELLS_CHANGED fires
+-- often, only a change that lasts counts
 FM.On("SPELLS_CHANGED", function()
-    local _, changed = ReadSpecs()
-    if changed then FM.specVersion = (FM.specVersion or 0) + 1 end -- (FM.RowsSignature)
-    if changed and FM.trade and not FM.trade.empty and FM.PlanPicks then FM.PlanPicks(nil, "spec", true) end
+    if not specSet then return end -- nothing read yet this session
+    if not specNew then SpecLook() end
 end)
 
 ---------------------------------------------------------------- vendor prices seen at merchants (FRV-48)
@@ -2338,7 +2377,7 @@ end
 function FM.BuildSources()
     local me = FM.PlayerName()
     local chars = FM.CraftCharacters and FM.CraftCharacters() or { { key = me, name = me, current = true } }
-    local mySpecs = ReadSpecs()
+    local mySpecs = FM.SettledSpecs()
     local charRecipes, profs, profNames, unread = {}, {}, {}, {}
     for _, c in ipairs(chars) do
         local account = AccountChar(c.who)
@@ -3701,7 +3740,8 @@ end
 -- units are compared with the last look, and a change counts once (moving items within your bags does not; a
 -- purchase on its way counts at the next look); in combat the look waits for its end. The plan stores the version
 -- it was made with (trade/Calc.lua): the plan stays, with Auto-refresh on too (FRV-455: it plans again by itself only
--- after new AH data), and Refresh's tooltip says your bags, bank or mail changed.
+-- after new AH data), and Refresh's tooltip says your bags, bank or mail changed. FM.stockBase: the version of the
+-- session's first look (nil before it).
 local STOCK_SETTLE = 2
 FM.stockVersion = 0
 local stockSig    -- the units of the last look
@@ -3734,6 +3774,7 @@ function FM.CheckStock()
     -- your mail (FRV-309): a change of it alone moves the plan, never your pools (they follow your bags and bank)
     local mailOk, mailSig = pcall(MailSignature)
     local mailMoved = mailOk and mailSig ~= stockMailSig
+    local first = stockSig == nil
     if mailOk then stockMailSig = mailSig end
     if sig == stockSig then
         -- no unit came or left: a bag event at the mailbox explains no later rise (trade/Pool.lua)
@@ -3753,6 +3794,11 @@ function FM.CheckStock()
         end
     end
     FM.stockVersion = FM.stockVersion + 1
+    if first then
+        -- the session's first look finds what was there: a plan shown before it saw no change of it (FRV-633)
+        FM.stockBase = FM.stockVersion
+        if FM.trade and FM.trade.pickStock == FM.stockVersion - 1 then FM.trade.pickStock = FM.stockVersion end
+    end
     if FM.trade and not FM.trade.empty and FM.TableShown and FM.TableShown() and FM.RefreshTable then
         -- the plan stays, its craft picks' Make and make step show what you crafted since (FRV-104)
         FM.RefreshTable()

@@ -409,7 +409,7 @@ function FM.TipRecipe(tt, craft, key, who)
         local _, _, left = FM.CraftCooldown(craft)
         Note(tt, cooldown, LABEL)
         if craft.learned then
-            Note(tt, left > 0 and ("Ready in " .. FM.CooldownLeftText(left)) or "Ready", left > 0 and RED or GREEN)
+            Note(tt, left > 0 and FM.CooldownEndText(left) or "Ready", left > 0 and RED or GREEN)
         end
         local lost = FM.CooldownLostLine(craft)
         if lost then Note(tt, lost, ORANGE) end

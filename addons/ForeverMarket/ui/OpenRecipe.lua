@@ -36,7 +36,8 @@ local PENDING = 10  -- seconds a recipe waits for its window to open and list it
 -- ForeverCraftQueue's rows and ForeverFishing use on Forever; the others are vanilla's skill lines. Mining's (FRV-537):
 -- whether OpenTradeSkill(186) opens a window that lists the smelts is not verified in game; when it does not, the
 -- recipe's wait ends with the chat line of a window that did not list it. The last three: recipes kept from those
--- professions' own windows (FRV-638, FM.WindowCrafts)
+-- professions' own windows (FRV-638, FM.WindowCrafts); a profession this table lacks (Enchanting) is opened by the skill
+-- line its window recipe was saved with (FRV-641)
 local SKILL_LINES = {
     Leatherworking = 165, Cooking = 185, ["First Aid"] = 129, Tailoring = 197, Blacksmithing = 164, Alchemy = 171,
     Engineering = 202, Mining = 186, Herbalism = 182, Skinning = 393, Fishing = 356,
@@ -96,8 +97,15 @@ end
 
 ---------------------------------------------------------------- the profession window
 
+-- The skill line of a craft's profession: what its open window reported, the table's, else the one saved with a recipe of
+-- that profession's window (R.windowCrafts, kept over a /reload; FRV-641: Enchanting has no entry above)
 local function SkillLineOf(profName)
-    return seen[profName] or SKILL_LINES[profName]
+    local line = seen[profName] or SKILL_LINES[profName]
+    if line then return line end
+    for _, rec in pairs(FM.WindowCrafts and FM.WindowCrafts() or {}) do
+        if type(rec) == "table" and rec.prof == profName and IsNumber(rec.line) then return rec.line end
+    end
+    return nil
 end
 
 -- The base profession open for your own crafting: its skill line ID, or nil (closed, loading, linked, a guild's or

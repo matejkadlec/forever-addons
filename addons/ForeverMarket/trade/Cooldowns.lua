@@ -15,7 +15,11 @@ local _, FM = ...
 --     end is saved). An end in the past, or none saved, is ready
 --   * a craft made by using an item (FRV-544, FM.USE_CRAFTS: the Salt Shaker, once in 71 hours) has its cooldown by its
 --     use spell like a recipe with one of its own; no profession window answers for it, so its end is read from the
---     item, while the character holds one: C_Container.GetItemCooldown a few seconds after login and after its use
+--     item, while the character holds one: C_Container.GetItemCooldown after login, after its use, when the client
+--     tells of item cooldowns (BAG_UPDATE_COOLDOWN) and whenever a plan or a tooltip asks for it (FM.CraftCooldown).
+--     Only a running answer counts, and it wins over what is saved: right after a login the client can answer "none"
+--     for an item whose cooldown runs (2026-12-15: that answer wiped a right end of two days, and Picks planned the
+--     Salt Shaker as ready; FRV-640). A saved end goes by its time alone
 --   * FM.CraftCooldown(craft, now): a craft's cooldown, group and seconds left for its character (craft.char), the one
 --     function trade/Picks.lua (the cap of one cast, FRV-520) and the tooltips (ui/RowTips.lua) read
 --   * which recipe of a group gets the cooldown (FRV-521, a rule's inside decided by measured gold in FRV-517): the one
@@ -97,6 +101,7 @@ function FM.CraftCooldown(craft, now)
     if type(craft) ~= "table" then return nil end
     local secs, group, key = FM.RecipeCooldownData(craft.spell)
     if not secs then return nil end
+    if FM.IsUseSpell(craft.spell) and (craft.char == nil or craft.char == FM.PlayerName()) then FM.UseCooldownAsk() end
     return secs, group, FM.CooldownLeft(key, craft.char or FM.PlayerName(), now), key
 end
 
@@ -155,7 +160,7 @@ function FM.CooldownWindowRead(ids)
     if not api or type(ids) ~= "table" then return end
     local reads, any = {}, false
     for _, id in ipairs(ids) do
-        if FM.RecipeCooldownData(id) then
+        if FM.RecipeCooldownData(id) and not FM.IsUseSpell(id) then -- (an item's use is the item's to tell, FRV-640)
             local ok, cooldown, _, charges = pcall(api, id)
             if ok then
                 if FM.IsSecret(cooldown) or FM.IsSecret(charges) then
@@ -175,6 +180,8 @@ end
 ---------------------------------------------------------------- a craft made by using an item (FRV-544)
 
 local LOGIN_READ = 5          -- seconds after login until the items' cooldowns are read
+local EVENT_READ = 1          -- seconds after BAG_UPDATE_COOLDOWN until they are (it comes with every global cooldown)
+local ASK_AGAIN = 2           -- seconds between two reads a plan or a tooltip asks for
 local USE_READ = 2            -- seconds after a use until its item's cooldown is read (the cast's global cooldown is over)
 local GLOBAL_COOLDOWN = 2     -- a duration up to this is the global cooldown's, which says nothing
 local CLOCK_WRAP = 4294967.296 -- 2^32 ms: the client's clock starts with the computer, so a cooldown that began before
@@ -198,15 +205,16 @@ function FM.ItemCooldownLeft(id)
     return left > 0 and left or false
 end
 
--- Read the cooldown of each use craft's item the character holds (bags and bank) and save its end like a recipe's.
--- runningOnly: an answer "none" changes nothing (right after the use, the client may not know the cooldown yet)
-function FM.UseCooldownRead(runningOnly)
+-- Read the cooldown of each use craft's item the character holds (bags and bank) and save its end like a recipe's. Only
+-- a running one: an answer "none" changes nothing, the client gives it too while it does not know the cooldown yet
+-- (right after the use, after a login; FRV-640)
+function FM.UseCooldownRead()
     if type(FM.USE_CRAFTS) ~= "table" or not FM.Owned then return end
     local reads, any = {}, false
     for id, d in pairs(FM.USE_CRAFTS) do
         if FM.RecipeCooldownData(d.spell) and (FM.Owned(tostring(id)) or 0) > 0 then
             local left = FM.ItemCooldownLeft(id)
-            if left or (left == false and not runningOnly) then
+            if left then
                 reads[d.spell] = left
                 any = true
             end
@@ -216,21 +224,42 @@ function FM.UseCooldownRead(runningOnly)
 end
 
 -- Whether a spell is a use craft's
-local function IsUse(spell)
+function FM.IsUseSpell(spell)
     for _, d in pairs(type(FM.USE_CRAFTS) == "table" and FM.USE_CRAFTS or {}) do
         if d.spell == spell then return true end
     end
     return false
 end
 
-local function ReadLater(seconds, runningOnly)
-    C_Timer.After(seconds, function()
-        local ok, err = pcall(FM.UseCooldownRead, runningOnly)
-        if not ok and geterrorhandler then geterrorhandler()(err) end
-    end)
+-- An error of a read goes to the error handler: the plan or the tooltip that asked goes on
+local function Read()
+    local ok, err = pcall(FM.UseCooldownRead)
+    if not ok and geterrorhandler then geterrorhandler()(err) end
 end
 
-FM.On("PLAYER_LOGIN", function() ReadLater(LOGIN_READ, false) end)
+-- A plan or a tooltip asks: read now, at most once in ASK_AGAIN seconds
+local askedAt = nil
+function FM.UseCooldownAsk()
+    local t = type(GetTime) == "function" and GetTime() or 0
+    if askedAt and t >= askedAt and t - askedAt < ASK_AGAIN then return end
+    askedAt = t
+    Read()
+end
+
+local function ReadLater(seconds) C_Timer.After(seconds, Read) end
+
+FM.On("PLAYER_LOGIN", function() ReadLater(LOGIN_READ) end)
+
+-- The client has an item cooldown to tell (also the first time after a login): one read a burst
+local reading = false
+FM.On("BAG_UPDATE_COOLDOWN", function()
+    if reading then return end
+    reading = true
+    C_Timer.After(EVENT_READ, function()
+        reading = false
+        Read()
+    end)
+end)
 
 -- The player's own casts (UNIT_SPELLCAST_SUCCEEDED, SecretWhenUnitSpellCastRestricted: the spell ID is checked with
 -- issecretvalue first): a frame of its own with the unit filter, as trade/Crafts.lua does
@@ -241,7 +270,7 @@ if CreateFrame then
         if FM.IsSecret(unit) or unit ~= "player" or not IsNumber(spell) then return end
         local ok, err = pcall(FM.CooldownCast, spell)
         if not ok and geterrorhandler then geterrorhandler()(err) end
-        if IsUse(spell) then ReadLater(USE_READ, true) end
+        if FM.IsUseSpell(spell) then ReadLater(USE_READ) end
     end)
 end
 
@@ -348,6 +377,17 @@ end
 function FM.CooldownLeftText(left)
     if left >= 3600 then return string_format("%d h", math_ceil(left / 3600 - 1e-9)) end
     return string_format("%d min", math_max(1, math_ceil(left / 60 - 1e-9)))
+end
+
+-- A running cooldown in a tooltip (FRV-640): "1 d 22 h left (ready on 12/17 06:31)"; under a day "13 h left (...)"
+function FM.CooldownEndText(left, now)
+    local text = FM.CooldownLeftText(left)
+    local hours = math_ceil(left / 3600 - 1e-9)
+    if hours >= 24 then
+        text = string_format("%d d", math_floor(hours / 24))
+        if hours % 24 > 0 then text = text .. string_format(" %d h", hours % 24) end
+    end
+    return string_format("%s left (ready on %s)", text, date("%m/%d %H:%M", (now or FM.Now()) + left))
 end
 
 -- "Cooldown: 47 h, shared with the other transmutes" ("Cooldown: 95 h" for a recipe's own); nil without one
