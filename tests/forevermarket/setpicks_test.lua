@@ -69,6 +69,7 @@ end
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
@@ -394,6 +395,7 @@ local PASS_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/
 H.test("set picks: a vendor resell the Vendor tab leaves out (no profit now) gets a row of its own in the pass", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", PASS_FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60

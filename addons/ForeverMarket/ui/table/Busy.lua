@@ -10,6 +10,8 @@ local _, FM = ...
 -- flicker; a plan made alone, on the rows kept or after an edit, 0.5 s: FM.TradeBusyDelay, FRV-565) and goes as soon as
 -- the table is ready (the end of every computing draws the table). What computes the
 -- numbers of each tab (Busy):
+--   * Picks with Auto-refresh off (FRV-646): nothing, unless the pass makes its plan (Refresh, the first view): a pass for
+--     the other tabs changes none of its rows (FM.PassKeepsPlan)
 --   * Picks, Craft, Flip, Learn and the Watchlist, Favorites and Ignored lists of Items: the pass of trade/Calc.lua (or
 --     the plan made again after an edit), "Computing... 43%": its steps and the share of the one it is in, which never
 --     goes back within one pass (FRV-479: the plan's planning passes each fill their own slice of its step); a pass that
@@ -99,6 +101,7 @@ local function Busy(tab)
             return share, Percent("Working out the route...", share)
         end }
     end
+    if tab.picks and FM.PassKeepsPlan and FM.PassKeepsPlan() then return nil end
     local delay = FM.TradeBusyDelay and FM.TradeBusyDelay()
     return { since = FM.TradeBusySince and FM.TradeBusySince() or Now(), delay = delay, Progress = function()
         local share, again

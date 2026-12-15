@@ -766,7 +766,7 @@ function FM.ForgetCharacter(key)
     FM.dataVersion = (FM.dataVersion or 0) + 1
     FM.sources = nil
     if type(FM.trade) == "table" and FM.trade.picks and FM.PlanPicks and (not FM.MarketEnabled or FM.MarketEnabled()) then
-        FM.PlanPicks(nil, "dropdown", true)
+        FM.PlanPicks(nil, "forget", true)
     elseif FM.trade and not FM.trade.empty and FM.ComputeTrade then
         FM.ComputeTrade(false, nil, "recipes")
     end

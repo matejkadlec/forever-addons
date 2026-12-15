@@ -956,7 +956,7 @@ H.test("crafting stations: a Blueprint that gives no pick leaves the units you h
     H.same(pick and pick.toolsToBuy, { "Sewing Machine" }, "the one on the AH")
 end)
 
--- FRV-463: an out-of-scope pick with a number you set (FM.RemakeExtra) and the "Add item to Picks..." preview
+-- FRV-463: an out-of-scope pick with a number you set (FM.RemakePick) and the "Add item to Picks..." preview
 -- (FM.PreviewPick) judge a station you lack as the plan does: they build the Camping recipes not learned too
 -- (FM.PicksCampRows), so with Include not learned crafting stations checked the Blueprint route applies; unchecked,
 -- nothing changes
@@ -980,7 +980,7 @@ H.test("crafting stations: Add item to Picks... and an edited pick out of scope 
     -- the plan's pick out of scope, with your number of 2
     plan.extra = true
     local e = { key = "811", n = 2, from = "craft", since = env.clock, at = env.clock, held = 0 }
-    local extra, why2 = FM.RemakeExtra(out, ctx, "811", e)
+    local extra, why2 = FM.RemakePick(out, ctx, "811", e)
     H.same(extra and extra.stationsMade, { "Sewing Machine" }, "the edited pick learns the Blueprint; not " .. tostring(why2))
     H.eq(extra and StationLine(extra), BLUEPRINT_LINE, "its line")
     -- its charge: the Blueprint over 3 days and one station's materials, out of Expected as in the preview
@@ -993,6 +993,6 @@ H.test("crafting stations: Add item to Picks... and an edited pick out of scope 
     local text, color = StationLine(pick)
     H.same({ text, color }, { "Needs a Sewing Machine: you have none, and none is on the AH now.", RED }, "the red line")
     out.picks[#out.picks + 1] = { key = "812", extra = true }
-    extra = FM.RemakeExtra(out, ctx, "811", e)
+    extra = FM.RemakePick(out, ctx, "811", e)
     H.eq(extra and extra.stationsMade, nil, "the edited pick: no Blueprint")
 end)

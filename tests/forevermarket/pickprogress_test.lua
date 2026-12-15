@@ -274,13 +274,13 @@ H.test("pick progress: the pass carries the craft picks over into an automatic p
         env.FlushTimers()
         H.eq(FM.trade.err, nil, "the pass ran through")
     end
-    Pass(function() FM.PlanPicks() end)
+    Pass(function() FM.PlanPicks(nil, "refresh") end)
     H.eq(seen[1], false, "the first plan has nothing to carry")
     H.eq(FM.trade.pickAt, env.clock, "the plan's time")
     -- a second plan in the same second still gets a later time: the sniper's trace tells plans apart by it (review
     -- round 6)
     local first = FM.trade.pickAt
-    Pass(function() FM.PlanPicks() end)
+    Pass(function() FM.PlanPicks(nil, "refresh") end)
     H.eq(FM.trade.pickAt, first + 1, "one second later")
     table.remove(seen)
     FM.GetSettings().tablePicksLock = false
@@ -295,7 +295,7 @@ H.test("pick progress: the pass carries the craft picks over into an automatic p
     H.eq(seen[2]["801"].since, 1234, "the time of its plan")
     H.eq(seen[2]["801"].held, 2, "what you held then")
     H.eq(seen[2]["802"], nil, "a pick without a target is not carried")
-    Pass(function() FM.PlanPicks() end)
+    Pass(function() FM.PlanPicks(nil, "refresh") end)
     H.eq(seen[3], false, "a plan you ask for starts anew")
     Pass(function() FM.PlanPicks(true) end)
     H.eq(type(seen[4]), "table", "the lock switched off keeps them")

@@ -1343,7 +1343,7 @@ function BUILD.Picks(tab)
     Check(g, { key = "tablePicksHideDone", part = "market", label = "Hide completed plans automatically",
         tip = "On (the default): a completed pick (green, \"10/10\") leaves at the next new plan (Refresh, or a deep scan's plan with Auto-refresh). Off: it stays until you Shift+click it or choose Mark as completed in its menu; until then the plan has no other pick of its item (a recipe you learned: none of its crafts)." })
     DropdownRow(g, { key = "tablePicksHideMinutes", kind = "hide", label = "Hide plan for", part = "market",
-        tip = "How long Hide plan from Picks (a pick's right-click menu) keeps it out of the picks (default 2 hours). Its gold goes to the next pick; then it comes back by itself." })
+        tip = "How long Hide plan from Picks (a pick's right-click menu) keeps it out of the picks (default 2 hours). Its gold goes to the next pick, then it comes back by itself; with Auto-refresh off both wait for the next plan (Refresh)." })
     EndGroup(g)
 end
 

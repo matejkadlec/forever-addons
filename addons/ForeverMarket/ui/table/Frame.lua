@@ -305,7 +305,7 @@ local function CreateTable()
         end)
     end
     local function Replan()
-        FM.PlanPicks() -- the picks plan again
+        FM.PlanPicks() -- the picks plan again (with Auto-refresh off the change waits for Refresh, FRV-646)
         FM.RefreshTable()
     end
     local slotsMax = FM.PICKS_MAX or 12
@@ -477,6 +477,21 @@ local function CreateTable()
     refresh:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, FILTER_Y + 2)
     refresh:SetScript("OnClick", FM.TableRefresh)
     f.refresh = refresh -- the shown buttons line up from it to the left (LayoutFilters)
+    -- Picks with Auto-refresh off: it glows while a change waits for it (FRV-646, FM.PlanWaits; FM.TableRefreshGlow)
+    local glow = refresh:CreateTexture(nil, "OVERLAY")
+    glow:SetTexture("Interface\\Buttons\\CheckButtonGlow")
+    glow:SetBlendMode("ADD")
+    glow:SetPoint("CENTER")
+    glow:SetSize(52, 52) -- the art's ring sits on the edge of a button half its size
+    glow:Hide()
+    refresh.waitGlow = glow
+    local pulse = glow:CreateAnimationGroup()
+    pulse:SetLooping("BOUNCE")
+    local fade = pulse:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(0.35)
+    fade:SetDuration(0.8)
+    refresh.waitPulse = pulse
     FM.TourAnchor("table.refresh", refresh) -- the guided tour's picks-refresh step (core/Tour.lua, FRV-163)
     -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, BCS and Set (FRV-203, FRV-205, FRV-289, FRV-605; ui/Upgrades.lua)
     if FM.UpgradesCreateFilters then FM.UpgradesCreateFilters(f) end
@@ -498,7 +513,11 @@ local function CreateTable()
         GameTooltip:AddLine("Refresh")
         GameTooltip:AddLine("Reads your recipes and vendors again (after learning a recipe) and plans Picks again from the data now.", 1, 1, 1, true)
         if FM.PicksLocked() then
-            GameTooltip:AddLine("The other tabs refresh by themselves after every deep scan; Picks keeps its plan until you refresh it (Auto-refresh is off).", 1, 1, 1, true)
+            GameTooltip:AddLine("The other tabs refresh by themselves after every deep scan; Picks keeps its plan until you press this (Auto-refresh is off).", 1, 1, 1, true)
+            local waits = FM.PlanWaits()
+            if waits then
+                GameTooltip:AddLine("Waiting: " .. waits .. " since the plan. Refresh plans with it.", 1, 0.82, 0, true)
+            end
         else
             -- FRV-455: Auto-refresh plans again only after new AH data, the rest waits for Refresh as with the plan held
             GameTooltip:AddLine("The numbers, Picks too, refresh by themselves after every deep scan (Auto-refresh is on); your posts, auctions, bags, bank and mail wait for Refresh.", 1, 1, 1, true)
@@ -665,7 +684,7 @@ local function CreateTable()
     FM.TableTip(f.autoRefresh, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Auto-refresh")
-        GameTooltip:AddLine("Unchecked (default): the plan stays as it is while you buy, craft and post it, until you press Refresh or change a Picks setting; Refresh's tooltip says what came since. The other tabs keep refreshing.", 1, 1, 1, true)
+        GameTooltip:AddLine("Unchecked (default): only Refresh makes a new plan. A changed setting is saved and waits (Refresh glows), and what you do to one pick changes only its row. Refresh's tooltip says what came since the plan. The other tabs keep refreshing.", 1, 1, 1, true)
         GameTooltip:AddLine("Checked: Picks makes a new plan by itself after every deep scan (new AH data). Your posts, auctions, bags, bank and mail wait for Refresh.", 1, 1, 1, true)
         GameTooltip:Show()
     end, "shift") -- a checkbox

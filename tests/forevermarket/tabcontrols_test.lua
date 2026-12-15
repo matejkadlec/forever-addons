@@ -222,3 +222,22 @@ H.test("tab controls: a tab shows the same whatever tab was shown before it, eve
     end
     H.eq(pairsSeen, #TABS * (#TABS - 1), "every pair")
 end)
+
+H.test("tab controls: with Auto-refresh off Refresh glows on Picks while a changed setting waits (FRV-646)", function()
+    local FM, env = Load()
+    FM.OpenTable("picks")
+    env.Settle()
+    local glow = FM.TableUI.frame.refresh.waitGlow
+    H.same({ FM.PlanWaits(), glow:IsShown() }, { nil, false }, "nothing waits")
+    FM.GetSettings().tableProfitPct = 12
+    FM.TableFiltersChanged("picks")
+    env.Settle()
+    H.same({ FM.PlanWaits(), glow:IsShown() }, { "settings changed", true }, "it waits")
+    Select(FM, env, "latest")
+    H.eq(glow:IsShown(), false, "not on another tab")
+    Select(FM, env, "picks")
+    H.eq(glow:IsShown(), true, "back on Picks")
+    FM.TableRefresh()
+    env.Settle()
+    H.same({ FM.PlanWaits(), glow:IsShown() }, { nil, false }, "planned")
+end)

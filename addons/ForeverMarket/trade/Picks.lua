@@ -3267,7 +3267,7 @@ end
 
 -- The Camping recipes you have not learned, by character and station (P.campRows, FM.PicksBlueprintOf's table), from
 -- the pass's crafts (out.crafts). Every pass that judges a craft builds it (FRV-463): Candidates for the plan,
--- FM.RemakeExtra for an edited pick out of scope and FM.PreviewPick for "Add item to Picks...", so these take a
+-- FM.RemakePick for an edited pick out of scope and FM.PreviewPick for "Add item to Picks...", so these take a
 -- station's Blueprint as the plan does. A function of FM, not a local: the main chunk is at Lua 5.1's 200 locals
 function FM.PicksCampRows(out)
     P.campRows = {}
@@ -4013,6 +4013,32 @@ local function Totals(out)
     out.pickPlan, out.pickNeed, out.pickDeposits, out.pickExpected, out.pickFrozenNeed = n, need, deposits, expected, frozen
 end
 FM.PlanTotals = Totals -- a pick taken out of the plan shown (trade/Calc.lua)
+
+-- The picks a pick that shares a crafting station needs (FRV-407): "Only do with Pick #2." by their numbers
+function FM.PicksOnlyWith(picks)
+    local rankOf = {}
+    for _, p in ipairs(picks) do rankOf[p.key] = p.rank end
+    for _, p in ipairs(picks) do
+        local nums = {}
+        for _, key in ipairs(p.stationWith or EMPTY) do nums[#nums + 1] = rankOf[key] end
+        table_sort(nums)
+        p.onlyWith = FM.PickOnlyWithText(nums)
+    end
+end
+
+-- The picks of the plan shown numbered again after one left it, joined it or was made again alone (FRV-646), with what
+-- reads their numbers and the plan's totals; a count set by hand is never less than the picks it has now
+function FM.NumberPicks(out)
+    out.pickRank, out.pickExtra = {}, {}
+    for i, p in ipairs(out.picks) do
+        p.rank = i
+        out.pickRank[p.key] = i
+        if p.extra then out.pickExtra[p.key] = true end
+    end
+    FM.PicksOnlyWith(out.picks)
+    Totals(out)
+    if type(out.pickSlots) == "number" then out.pickSlots = math_max(out.pickSlots, out.pickPlan) end
+end
 
 ---------------------------------------------------------------- why a pick is out of scope (FRV-133)
 -- A set pick out of scope (FRV-188), its note under the name (FRV-547: one line)
@@ -6666,15 +6692,7 @@ function FM.ComputePicks(out, ctx, done)
             local campOk, campErr = pcall(function() FM.AddCampNotes(picks, FM.CampCooldownLeft()) end)
             if not campOk and geterrorhandler then geterrorhandler()(campErr) end
         end
-        -- the picks a pick that shares a crafting station needs (FRV-407): "Only do with Pick #2." by their numbers
-        local rankOf = {}
-        for _, p in ipairs(picks) do rankOf[p.key] = p.rank end
-        for _, p in ipairs(picks) do
-            local nums = {}
-            for _, key in ipairs(p.stationWith or EMPTY) do nums[#nums + 1] = rankOf[key] end
-            table_sort(nums)
-            p.onlyWith = FM.PickOnlyWithText(nums)
-        end
+        FM.PicksOnlyWith(picks)
         for _, p in ipairs(levels) do Finish(p) end
         out.picks = picks
         -- your bags and bank as this plan read them, for the plan made again after an edit (FRV-154, FRV-188)
@@ -6691,7 +6709,7 @@ function FM.ComputePicks(out, ctx, done)
         -- the Picks formula it was made with (FRV-368): a plan made again after an edit keeps it
         out.pickFormula = P.formula
         -- the places the last pass shared the budget over and the share the picks out of scope were judged with (FRV-240:
-        -- a pick out of scope made again on its own, FM.RemakeExtra, takes the same)
+        -- a pick out of scope made again on its own, FM.RemakePick, takes the same)
         out.pickPlaces, out.pickShare = P.places, P.readShare
         out.pickWhy = why
         -- FRV-282: the plan picks of the plan shown before (ctx.beforePicks, read at the first pass) that this plan no
@@ -6782,25 +6800,77 @@ function FM.ComputePicks(out, ctx, done)
     Begin()
 end
 
--- A pick out of scope made again on its own (FRV-188, review round 1 of PR 90): with your number (e, its set pick entry)
--- or by its own numbers (e nil: your number taken away), judged as the plan judged it (on its own, with one pick's share
--- of the gold), as of the plan's own moment, in its place among the picks out of scope. The plan is not made again: a
--- number set out of scope takes nothing and changes nothing, also when the scan or your listings moved since the plan.
+-- What the other picks of the plan shown take of the pass that makes one pick again alone (FM.RemakePick, with
+-- Auto-refresh off): they stay as they are, so their gold, materials, stations and recipe cooldowns are theirs. A frozen
+-- one takes what it still needs (FM.FrozenNeeds), any other what it took when it was planned (pick.took). key: the pick
+-- made again; last: only the picks up to this number take it (nil: all). Returns the gold those after it need
+function FM.ApplyShown(out, ctx, key, last)
+    local frozen, own = {}, {}
+    for _, e in ipairs(type(ctx.frozen) == "table" and ctx.frozen or EMPTY) do
+        local p = not P.hidden[e.key] and FM.FrozenPassPick(e, nil)
+        if p and not p.done then
+            frozen[#frozen + 1] = p
+            own[p.key] = p
+        end
+    end
+    FM.FrozenNeeds(frozen)
+    local after = 0
+    for i, p in ipairs(out.picks) do
+        if not p.extra and not p.done and not p.hiddenNow and p.key ~= key then
+            local f = own[p.key]
+            if last and i > last then
+                after = after + (f and f.frozenNeed or p.invest or 0)
+            elseif f then
+                f.frozenPos = i
+                FM.FrozenTake(f)
+            elseif type(p.took) == "table" then
+                Apply(p.took, p.key, i, p.char)
+            end
+            for _, list in ipairs({ p.toolsToBuy or EMPTY, p.stationsMade or EMPTY }) do
+                for _, name in ipairs(list) do P.stationBuyer[name] = P.stationBuyer[name] or p.key end
+            end
+            local craft = (p.kind == "craft" or p.kind == "wait" or p.kind == "learn") and p.row and p.row.craft
+            local owner = craft and FM.CooldownOwner and FM.CooldownOwner(craft)
+            if owner and not P.cooldownUsed[owner] then P.cooldownUsed[owner] = { key = p.key, recipe = craft.recipe, set = true } end
+        end
+    end
+    return after
+end
+
+-- One pick of the plan shown made again alone, the others as they are: one out of scope (FRV-188, review round 1 of PR
+-- 90), and with Auto-refresh off one of the plan too (FRV-646). With your number (e, its set pick entry) or by its own
+-- numbers (e nil: your number taken away), as of the plan's own moment, in its place.
+--   * out of scope: judged as the plan judged it, on its own with one pick's share of the gold; a number set there takes
+--     nothing and changes nothing, also when the scan or your listings moved since the plan
+--   * in the plan: judged after the picks before it; for more units than it had after all the others, which keep the
+--     cheap listings and the materials they were planned with. Your number may go over the budget, as in a plan
+--   * an item that is not shown joins the plan with your number ("Add item to Picks..."): at ctx.place, else its saved place
 -- ctx as FM.ComputePicks takes it for a plan made again (FM.ReplanPicks builds it). Returns the new pick (already in
 -- out.picks), or nil and why
-function FM.RemakeExtra(out, ctx, key, e)
-    local index, old
+function FM.RemakePick(out, ctx, key, e)
+    local index, old, inPlan = nil, nil, 0
     for i, p in ipairs(type(out) == "table" and out.picks or EMPTY) do
-        if p.key == key then index, old = i, p end
+        if p.key == key then index, old = i, p elseif not p.extra then inPlan = inPlan + 1 end
     end
-    if not (old and old.extra) then return nil, "it is not out of scope in the plan shown" end
+    if not (old or e) then return nil, "it is not in the plan shown" end
+    local extra = old ~= nil and old.extra == true
+    if e and (e.added or not old) then extra = e.extra == true end
+    local at = not ctx.place and old and (old.extra == true) == extra and index
+        or extra and #out.picks + 1
+        or math_max(1, math_min(ctx.place or tonumber(e.pos) or 1, inPlan + 1))
     StartPass(ctx)
     local ok, pick, reason = pcall(function()
+        P.profit = out.pickProfit or P.profit -- the plan's Profit: a changed one waits for Refresh
         -- a station's Blueprint as the plan judges it (FRV-463): your number too, not only Candidates' own pick
         FM.PicksCampRows(out)
         -- on its own: one pick's share of the plan's gold, the one its plan judged its picks out of scope with (FRV-240:
         -- larger when the plan was planned again with the places it filled)
         P.perPick = tonumber(out.pickShare) or P.budget / math_max(1, P.slots)
+        local after = 0
+        if not extra then
+            local more = not ctx.place and (not e or old ~= nil and (tonumber(e.n) or 0) > (tonumber(old.amount) or 0))
+            after = FM.ApplyShown(out, ctx, key, not more and at - 1 or nil)
+        end
         local c
         if e then
             local left, doneSince, unitsSince = FM.SetPickLeft(e, P.asOf)
@@ -6826,11 +6896,17 @@ function FM.RemakeExtra(out, ctx, key, e)
         if not p then return nil, why end
         if e and not p.amountEdit then return nil, "nothing more of it can be made or bought now" end
         p.rate = Rate(p)
-        FM.PickRemark(p)
-        p.extra = true
+        p.rank = at
+        if extra then
+            FM.PickRemark(p)
+            p.extra = true
+        else
+            if e and (p.invest or 0) > P.budgetLeft - after + 0.5 then p.overBudget = true end
+            Commit(p, at)
+        end
         if e then
             ShowSet(p, c)
-            local logged, err = pcall(LogPlan, { p }, true) -- one "xe" line: the plan's own lines stay
+            local logged, err = pcall(LogPlan, { p }, true) -- one line of it: the plan's own lines stay
             if not logged and geterrorhandler then geterrorhandler()(err) end
         end
         return p
@@ -6841,24 +6917,68 @@ function FM.RemakeExtra(out, ctx, key, e)
         return nil, "an error stopped it"
     end
     if not pick then return nil, reason or "it is no pick now" end
-    -- why it is out of scope: the plan's own lines of it are kept for the pick it becomes again (ownNotes)
-    local own = old.ownNotes
-    if not own and not old.amountSet and old.outNotes and old.reasons then
-        own = {}
-        for i = 1, old.outNotes do own[i] = old.reasons[i] end
-    end
-    pick.reasons = pick.reasons or {}
-    if e then
-        table.insert(pick.reasons, 1, { "n", FM.PICK_AMOUNT_OUT, GREY })
-        pick.outNotes, pick.ownNotes = 1, own
-    else
-        local lines = own or EMPTY
-        for i = #lines, 1, -1 do table.insert(pick.reasons, 1, lines[i]) end
-        pick.outNotes = #lines
+    if extra then
+        -- why it is out of scope: the plan's own lines of it are kept for the pick it becomes again (ownNotes)
+        local own = old and old.ownNotes
+        if not own and old and not old.amountSet and old.outNotes and old.reasons then
+            own = {}
+            for i = 1, old.outNotes do own[i] = old.reasons[i] end
+        end
+        pick.reasons = pick.reasons or {}
+        if e then
+            table.insert(pick.reasons, 1, { "n", FM.PICK_AMOUNT_OUT, GREY })
+            pick.outNotes, pick.ownNotes = 1, own
+        else
+            local lines = own or EMPTY
+            for i = #lines, 1, -1 do table.insert(pick.reasons, 1, lines[i]) end
+            pick.outNotes = #lines
+        end
     end
     Finish(pick)
-    pick.rank, pick.listPos = old.rank, old.listPos
-    out.picks[index] = pick
+    pick.listPos = old and old.listPos
+    if old then table.remove(out.picks, index) end
+    table.insert(out.picks, math_min(at, #out.picks + 1), pick)
+    FM.NumberPicks(out)
+    return pick
+end
+
+-- A pick you froze or accepted put into the plan shown as its saved copy has it, the others as they are (FRV-646, with
+-- Auto-refresh off): one from out of scope as the plan's last pick, one with a new target or hidden until now in its
+-- place. Returns the pick, or nil when it has no saved copy
+function FM.PlaceFrozen(out, ctx, key)
+    local index, old, inPlan = nil, nil, 0
+    for i, p in ipairs(out.picks) do
+        if p.key == key then index, old = i, p elseif not p.extra then inPlan = inPlan + 1 end
+    end
+    StartPass(ctx)
+    local ok, pick = pcall(function()
+        local all, mine = {}, nil
+        for _, e in ipairs(type(ctx.frozen) == "table" and ctx.frozen or EMPTY) do
+            local p = not P.hidden[e.key] and FM.FrozenPassPick(e, nil)
+            if p and e.key == key then mine = p end
+            if p and not p.done then all[#all + 1] = p end
+        end
+        if not mine or mine.done then return mine end
+        FM.FrozenNeeds(all)
+        -- the frozen picks before it buy first, then it: whether the AH still has what it needs (frozenShort)
+        for _, p in ipairs(all) do
+            FM.FrozenTake(p)
+            if p == mine then break end
+        end
+        return mine
+    end)
+    P = nil
+    if not ok then
+        if geterrorhandler then geterrorhandler()(pick) end
+        return nil
+    end
+    if not pick then return nil end
+    pick.row = old and old.row or FM.PickRowOf and FM.PickRowOf(out, pick) or nil
+    pick.listPos = old and old.listPos
+    local at = old and not old.extra and index or math_min(pick.frozenPos or 1, inPlan + 1)
+    if old then table.remove(out.picks, index) end
+    table.insert(out.picks, at, pick)
+    FM.NumberPicks(out)
     return pick
 end
 
@@ -6881,6 +7001,12 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices)
         FM.FrozenNeeds(others) -- with its own: they share the purchases
         for _, p in ipairs(others) do
             if p ~= own then FM.FrozenTake(p) end
+        end
+        -- with Auto-refresh off the plan's other picks stay as they are (FRV-646): they keep what they were planned with
+        for i, p in ipairs(ctx.held and out.picks or EMPTY) do
+            if not p.extra and not p.frozen and not p.hiddenNow and p.key ~= old.key and type(p.took) == "table" then
+                Apply(p.took, p.key, i, p.char)
+            end
         end
         -- the materials it has for its crafts still to make are its own: at least those, also while a purchase is on its
         -- way and your bags and mail do not show it yet

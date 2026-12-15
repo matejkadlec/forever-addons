@@ -74,6 +74,7 @@ local function ShowControls(tab)
             end
         end
     end
+    if FM.TableRefreshGlow then FM.TableRefreshGlow(tab.picks and FM.PlanWaits and FM.PlanWaits() ~= nil or false) end
     -- the filters dialog follows its button
     if FM.FiltersDialogSync then FM.FiltersDialogSync(CONTROLS.filtersButton(tab) and tab.id or nil) end
     -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, BCS and Set (ui/Upgrades.lua), only on that tab
@@ -447,9 +448,9 @@ function FM.TableSortClick(col, addLevel)
 end
 
 -- A filter of a tab changed (its filters dialog, FRV-89; its Rarities, FRV-278; the filter row, FRV-326; the Upgrades
--- and Items filters): Picks plans again, also while its plan is held, Farm computes again (its level range and elites,
--- FRV-298), the table shows the current tab again from its first row (FRV-360; the tab of the set and the tab shown:
--- a list of Items has its own place)
+-- and Items filters): Picks plans again (with Auto-refresh off the change waits for Refresh, FRV-646), Farm computes
+-- again (its level range and elites, FRV-298), the table shows the current tab again from its first row (FRV-360; the
+-- tab of the set and the tab shown: a list of Items has its own place)
 function FM.TableFiltersChanged(setName)
     FM.TableFromTop(setName, CurrentTab().id)
     if setName == "picks" then FM.PlanPicks() end
@@ -484,6 +485,15 @@ function FM.StickyContent(tabId, id, full)
         if RowId(tab, row) == id then return RowLines(tab, row, full) end
     end
     return nil
+end
+
+-- Refresh glows on Picks while a change waits for it (FRV-646): drawn with the table
+function FM.TableRefreshGlow(on)
+    local refresh = T.frame and T.frame.refresh
+    local glow = refresh and refresh.waitGlow
+    if not glow or glow:IsShown() == on then return end
+    glow:SetShown(on)
+    if on then refresh.waitPulse:Play() else refresh.waitPulse:Stop() end
 end
 
 -- The table is open (trade/Sources.lua: a change of your bags, bank or mail shows the plan's progress while it shows)

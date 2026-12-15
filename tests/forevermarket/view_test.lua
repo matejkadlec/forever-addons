@@ -63,7 +63,7 @@ H.test("trade: only a newer scan makes the table compute again, with Auto-refres
 end)
 
 -- Rule (FRV-63, "Lock plan after refresh", on by default): with the lock on, only a plan you ask for
--- (FM.PlanPicks: Refresh, a change of a Picks input, the first view of Picks) replaces the Picks plan; the automatic
+-- (FM.PlanPicks: Refresh, the first view of Picks; until 1.171 a change of a Picks input too, FRV-646) replaces the Picks plan; the automatic
 -- passes (a deep scan, a feed import, the table's tick) keep it and recompute the rest. FRV-455: with the lock off
 -- (Auto-refresh on) a pass plans again only when its AH data is newer than the plan's (a deep scan, a newer feed
 -- snapshot); a pass for anything else keeps the plan, as a held one. A post or a new auction list alone computes nothing.
@@ -71,7 +71,7 @@ local PLAN_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/
     "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
 
 local function Pass(FM, env, how)
-    if how == "plan" then FM.PlanPicks() else FM.ComputeTrade(how == "scan") end
+    if how == "plan" then FM.PlanPicks(nil, "refresh") else FM.ComputeTrade(how == "scan") end
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the pass ran through (" .. how .. ")")
 end

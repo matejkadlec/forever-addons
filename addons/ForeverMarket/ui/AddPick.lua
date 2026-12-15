@@ -310,8 +310,8 @@ local function Layout(w)
     elseif not canConfirm then
         w.note:SetText(RED .. "Can't snipe: " .. tostring(why) .. "|r")
     elseif pickMode then
-        w.note:SetText(HINT .. "Confirm sets this number in Picks with your max prices: the plan is made again around it"
-            .. (w.edit and "." or ", as its first pick.") .. "|r")
+        w.note:SetText(HINT .. "Confirm sets this number in Picks with your max prices"
+            .. (w.edit and ": " or ", as the first pick: ") .. FM.PickEditText() .. "." .. "|r")
     else
         w.note:SetText(HINT .. "Confirm adds the missing units to what the sniper buys of each, at its max price: it snipes at "
             .. "once where it runs, else the items wait for it.|r")
@@ -365,8 +365,8 @@ local function Confirm(w)
         Layout(w)
         return
     end
-    FM.Print(string_format("%s %s: %s, the plan is made again around it.", w.edit and "Changed the pick of" or "Added to Picks:",
-        Name(w.key), Count(preview.n)))
+    FM.Print(string_format("%s %s: %s, %s.", w.edit and "Changed the pick of" or "Added to Picks:",
+        Name(w.key), Count(preview.n), FM.PickEditText()))
     w:Hide()
 end
 
@@ -446,7 +446,7 @@ local function Create()
     if w.confirm.SetMotionScriptsWhileDisabled then w.confirm:SetMotionScriptsWhileDisabled(true) end
     Tip(w.confirm, "Confirm", function()
         if w.confirmWhy then return RED .. "Can't: " .. w.confirmWhy .. "|r" end
-        return w.mode == "pick" and "Sets this number in Picks with the max prices shown; the plan is made again around it."
+        return w.mode == "pick" and "Sets this number in Picks with the max prices shown; " .. FM.PickEditText() .. "."
             or "Adds the missing units to what the sniper buys of each item, at its max price."
     end, "hover")
     local cancel = CreateFrame("Button", nil, w, "UIPanelButtonTemplate")

@@ -65,6 +65,7 @@ end
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg"
     env.clock = FM.EPOCH + NOW_MINUTES * 60
@@ -183,6 +184,7 @@ end)
 
 H.test("freeze: Unfreeze gives it back to the plan; with Auto-refresh on a new plan is made at once", function()
     local FM, env = Setup()
+    FM.GetSettings().tablePicksLock = true -- Auto-refresh off
     local out = NewPlan(FM, env, Rows())
     FM.FreezePick("202")
     H.same({ FM.FreezePick("202") }, { false, "its plan is frozen already" }, "twice: refused")
@@ -480,6 +482,7 @@ end)
 
 H.test("freeze: after Unfreeze in a plan held, a purchase counts once (review round 1 of PR 164)", function()
     local FM, env = Setup()
+    FM.GetSettings().tablePicksLock = true -- Auto-refresh off
     local t0 = env.clock
     NewPlan(FM, env, Rows())
     FM.FreezePick("202")
