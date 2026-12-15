@@ -312,7 +312,7 @@ end
 -- After a change of the settings the plan or the windows read: the item tooltips (FM.dataVersion), the picks (an input
 -- of the plan: plans again when there are numbers already) or the price watches, and the market table
 local function Changed(settingKey)
-    FM.dataVersion = (FM.dataVersion or 0) + 1 -- the item tooltips' material cost follows the buy or craft rate too
+    FM.ViewChanged() -- the item tooltips' material cost follows the buy or craft rate too
     if WATCH_KEY[settingKey] then
         if FM.WatchChanged then FM.WatchChanged() end
         if settingKey == "watchLiveCheck" and FM.RefreshSnipe then FM.RefreshSnipe() end -- the sniper's banner
@@ -442,7 +442,7 @@ local function ResetToDefaults()
     if most and (tonumber(settings.tableInvestPct) or 0) > most then settings.tableInvestPct = most end
     for part in pairs(FM.PART_KEYS) do FM.SetPartEnabled(part, true) end
     if FM.LayersApply then FM.LayersApply() end
-    FM.dataVersion = (FM.dataVersion or 0) + 1
+    FM.ViewChanged()
     if FM.trade and FM.PlanPicks then FM.PlanPicks() end
     if FM.RefreshTable then FM.RefreshTable() end
     if FM.WatchChanged then FM.WatchChanged() end
@@ -548,7 +548,7 @@ local function Check(g, def, col)
             local key = self.settingKey
             local settings = FM.GetSettings()
             settings[key] = self:GetChecked() and true or false
-            FM.dataVersion = (FM.dataVersion or 0) + 1 -- refresh tooltip lines
+            FM.ViewChanged() -- refresh tooltip lines
             -- your other characters' recipes come or go with Count my other characters (FRV-12): read again
             if key == "stockOtherChars" then FM.sources = nil end
             if self.replan then
@@ -1216,7 +1216,7 @@ local function SectionCheck(g, t, s, x, y)
     checkbox.tipTab, checkbox.tipSection = t.id, s.id
     checkbox:SetScript("OnClick", function(self)
         FM.SetRowTipSection(self.tipTab, self.tipSection, self:GetChecked() and true or false)
-        FM.dataVersion = (FM.dataVersion or 0) + 1
+        FM.ViewChanged()
         if FM.RefreshTable then FM.RefreshTable() end -- the sticky windows follow
         Refresh()
     end)

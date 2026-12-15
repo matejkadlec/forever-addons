@@ -210,7 +210,7 @@ local function Save(key, kind, rows, full)
         if minUnit then FM.FeedAuctionatorItem(key, minUnit, totalQty) end
     end
     FM.KeepDepth(key, "s")
-    FM.dataVersion = FM.dataVersion + 1
+    FM.ViewChanged() -- (the Flip rows follow the answer on their own, FM.FlipFollowSearch; no other row reads a search)
 end
 
 -- The listings of others of a full search (FRV-214): FM.live[key], newest first; a partial result may lack the

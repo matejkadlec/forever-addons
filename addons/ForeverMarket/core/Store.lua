@@ -18,7 +18,9 @@ local math_min = math.min
 local math_abs = math.abs
 local ipairs = ipairs
 local tonumber = tonumber
+local string_byte = string.byte
 local string_find = string.find
+local string_gmatch = string.gmatch
 local string_sub = string.sub
 local table_concat = table.concat
 local type = type
@@ -700,9 +702,12 @@ function FM.LatestRecord(key)
         pos = string_find(detail, ";", lastStart, true)
     end
     local f = FM.Split(string_sub(detail, lastStart), ",")
-    if f[2] == "=" then
-        local records = FM.DetailRecords(item)
-        return records[#records]
+    if f[2] == "=" and string_byte(f[1], 1) == 114 then -- "r": unchanged since the last full deep record before it
+        local full
+        for record in string_gmatch(detail, "[^;]+") do
+            if string_byte(record, 1) == 114 and not string_find(record, "^[^,]*,=") then full = record end
+        end
+        return FM.ExpandUnchanged(f, full and FM.Split(full, ","))
     end
     return f
 end

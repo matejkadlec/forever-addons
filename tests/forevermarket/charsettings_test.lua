@@ -420,7 +420,8 @@ H.test("scope: every key of FM.CHAR_SETTINGS and of FM.DEFAULTS is one or the ot
         buyList = true, buyLeftOnly = true, buyHistory = true,
         -- Settings > Tooltips (FRV-546): the row tooltips, account-wide like tooltip and tableShiftTips
         rowTips = true, rowTipSections = true, rowTipMaterialNotes = true, rowTipResultMore = true, rowTipHints = true,
-        rowTipShiftFull = true } -- FRV-553
+        rowTipShiftFull = true, -- FRV-553
+        timingChat = true } -- /fm perf on (FRV-564)
     local unsorted = {}
     for key in pairs(FM.DEFAULTS) do
         if not FM.CHAR_SETTINGS[key] and not ACCOUNT[key] then unsorted[#unsorted + 1] = key end

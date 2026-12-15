@@ -286,7 +286,7 @@ end
 local function Refresh()
     FM.sources = nil
     FM.dataVersion = (FM.dataVersion or 0) + 1
-    if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false) end
+    if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false, nil, "legacy") end
 end
 
 -- The events of one change (a point spent sends several) are collected into one read

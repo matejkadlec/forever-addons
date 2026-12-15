@@ -4,7 +4,9 @@ local _, FM = ...
 -- item keys (plain item IDs) and string splitting helpers.
 
 local math_floor = math.floor
+local strsplit = strsplit -- the client's (nil outside it: the feed service)
 local string_byte = string.byte
+local string_len = string.len
 local string_sub = string.sub
 local string_find = string.find
 local string_reverse = string.reverse
@@ -67,10 +69,16 @@ function FM.Hash(s)
     return Enc(h % HASH_MOD)
 end
 
--- Split a string on a plain single character separator into a new table
+-- Split a string on a plain single character separator into a new table ("a,,b": 3 pieces, "a,": 2, nil and "": none).
+-- The client's own strsplit does it in one call, several times faster than a loop over string.find (FRV-566), but hands
+-- its pieces back as one return value each, which Lua allows some thousands of: a string of at most SPLIT_MAX characters
+-- (any record; it cannot have more pieces than characters + 1) goes through it, a longer one (a list that grows with the
+-- data, as an item's records or an auction list) through the loop
+local SPLIT_MAX = 1000
 function FM.Split(s, sep)
+    if s == nil or s == "" then return {} end
+    if strsplit and string_len(s) <= SPLIT_MAX then return { strsplit(sep, s) } end
     local out = {}
-    if s == nil or s == "" then return out end
     local start, n = 1, 0
     while true do
         local pos = string_find(s, sep, start, true)

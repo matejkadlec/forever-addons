@@ -7,7 +7,8 @@ local _, FM = ...
 -- slips through, an Amount input typed in before it came up), and a progress bar sits on it: centered, its middle a
 -- third of the list's height from the top (two thirds from the bottom), 40% of the list's width, a blue fill in a dark,
 -- rounded border (the tooltip's edge), its text just above it. It shows only once the computing has run BUSY_DELAY (no
--- flicker) and goes as soon as the table is ready (the end of every computing draws the table). What computes the
+-- flicker; a plan made alone, on the rows kept or after an edit, 0.5 s: FM.TradeBusyDelay, FRV-565) and goes as soon as
+-- the table is ready (the end of every computing draws the table). What computes the
 -- numbers of each tab (Busy):
 --   * Picks, Craft, Flip, Learn and the Watchlist, Favorites and Ignored lists of Items: the pass of trade/Calc.lua (or
 --     the plan made again after an edit), "Computing... 43%": its steps and the share of the one it is in, which never
@@ -67,7 +68,8 @@ local function Share(done, total)
     return math_max(0, math_min(1, done / total))
 end
 
--- What computes the numbers of a tab now, nil while nothing does: { since = GetTime() at its start, Progress = a
+-- What computes the numbers of a tab now, nil while nothing does: { since = GetTime() at its start, delay = how long it
+-- may take before the overlay shows (BUSY_DELAY without), Progress = a
 -- function giving how far it is (0 to 1, nil: it cannot tell) and the line above the bar }. Progress is read only while
 -- the overlay shows (Pawn's counts every row)
 local function Busy(tab)
@@ -97,7 +99,8 @@ local function Busy(tab)
             return share, Percent("Working out the route...", share)
         end }
     end
-    return { since = FM.TradeBusySince and FM.TradeBusySince() or Now(), Progress = function()
+    local delay = FM.TradeBusyDelay and FM.TradeBusyDelay()
+    return { since = FM.TradeBusySince and FM.TradeBusySince() or Now(), delay = delay, Progress = function()
         local share, again
         if FM.TradeProgress then share, again = FM.TradeProgress() end
         return share, Percent(again and "Computing again..." or "Computing...", share)
@@ -109,7 +112,7 @@ end
 local function Due(tab, now)
     local busy = Busy(tab)
     if not (busy and type(busy.since) == "number") then return false end
-    return (now or Now()) - busy.since >= BUSY_DELAY
+    return (now or Now()) - busy.since >= (busy.delay or BUSY_DELAY)
 end
 
 -- Whether a computing that started at since (GetTime()) has run long enough for the overlay (ui/Upgrades.lua's empty
@@ -154,7 +157,7 @@ end
 -- PROGRESS_TICK (force: now). The list's empty line ("Computing...") gives way to it
 local function Update(o, force)
     local busy = o.tab and Busy(o.tab)
-    local due = busy and type(busy.since) == "number" and Now() - busy.since >= BUSY_DELAY
+    local due = busy and type(busy.since) == "number" and Now() - busy.since >= (busy.delay or BUSY_DELAY)
     if not due then
         o:Hide()
         return

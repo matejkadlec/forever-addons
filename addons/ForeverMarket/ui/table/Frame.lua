@@ -660,7 +660,7 @@ local function CreateTable()
         Settings().tablePicksLock = not self:GetChecked()
         -- checked: Picks plans by itself again, from now on, keeping what you crafted of its picks (FRV-104);
         -- unchecked: the plan shown now is held
-        if not Settings().tablePicksLock then FM.PlanPicks(true) end
+        if not Settings().tablePicksLock then FM.PlanPicks(true, "auto") end
         FM.RefreshTable()
     end)
     FM.TableTip(f.autoRefresh, function(self)

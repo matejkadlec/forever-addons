@@ -229,12 +229,14 @@ local REF_MAX_HOURS = 24      -- ... at most this far
 local REF_STEP_MAX = 4 * 3600 -- a record's price stands until the next record, at most 4 hours (the feed writes an
                               -- unchanged item every 4 hours)
 
--- The cheapest prices of others in an item's records up to endT, oldest first: { t, price, index } (price nil: no
--- auction of others listed); a record that cannot tell (FM.OthersMin's nil, nil) is left out, the price before it
+local Reading -- what the running pass reads of an item's records, all at once (FRV-566, below)
+
+-- The cheapest prices of others in an item's records (FM.DetailRecords) up to endT, oldest first: { t, price, index }
+-- (price nil: no auction of others listed); a record that cannot tell (FM.OthersMin's nil, nil) is left out, the price before it
 -- stands on
-local function OthersSteps(key, endT)
+local function OthersSteps(key, endT, records)
     local steps = {}
-    for i, f in ipairs(FM.DetailRecords(FM.R().items[key])) do
+    for i, f in ipairs(records) do
         local t = FM.Unstamp(string_sub(f[1] or "", 2))
         if t and t <= endT then
             local p, known = FM.OthersMin(f, key)
@@ -248,8 +250,8 @@ end
 -- The average of the steps' prices from the window's start to endT, each weighted by the time until the next record
 -- (an hour of 15-minute scans weighs as much as one hourly feed snapshot): { average, the window's hours }, or nil
 -- with fewer than 3 prices in 24 hours. A window of `hours` holding fewer than 3 reaches back to the third newest
-local function RefOf(key, endT, hours)
-    local steps = OthersSteps(key, endT)
+local function RefOf(key, endT, hours, records)
+    local steps = OthersSteps(key, endT, records)
     local third
     local priced = 0
     for i = #steps, 1, -1 do
@@ -283,11 +285,16 @@ local refCache, refSig = {}, nil
 function FM.MaterialRef(key, endT)
     local hours = tonumber(FM.GetSettings().tableMatRefHours) or 0
     if hours <= 0 or type(endT) ~= "number" or type(key) ~= "string" then return nil end
-    local sig = (FM.dataVersion or 0) .. "|" .. hours .. "|" .. endT
+    local sig = FM.RowsVersion() .. "|" .. hours .. "|" .. endT
     if refSig ~= sig then refCache, refSig = {}, sig end
     local c = refCache[key]
     if c == nil then
-        c = RefOf(key, endT, hours) or false
+        local e = Reading(key, endT, hours)
+        if e then
+            c = e.ref
+        else
+            c = RefOf(key, endT, hours, FM.DetailRecords(FM.R().items[key])) or false
+        end
         refCache[key] = c
     end
     if not c then return nil end
@@ -312,11 +319,19 @@ end
 
 -- The last price ForeverMarket saw of an item (FRV-48, Auctionator's last price before): the cheapest price of its
 -- newest record that has one, the per-scan records of 72 hours first, then the daily rollups of 60 days; nil when
--- nothing in 60 days had a price. Cached until the data changes (FM.dataVersion)
+-- nothing in 60 days had a price. Cached until the data changes (FM.RowsVersion)
 local LAST_DAYS = FM.LIMITS.rollupDays
 local lastCache, lastVersion = {}, nil
+-- The newest price of the records (FM.DetailRecords), nil when none has one
+local function NewestPrice(records, key)
+    for i = #records, 1, -1 do
+        local price = RecordPrice(records[i], key)
+        if price then return price end
+    end
+    return nil
+end
 function FM.LastPrice(key)
-    if lastVersion ~= (FM.dataVersion or 0) then lastCache, lastVersion = {}, FM.dataVersion or 0 end
+    if lastVersion ~= FM.RowsVersion() then lastCache, lastVersion = {}, FM.RowsVersion() end
     local cached = lastCache[key]
     if cached ~= nil then return cached or nil end
     local item = FM.R().items[key]
@@ -325,10 +340,11 @@ function FM.LastPrice(key)
     local latest = FM.LatestRecord(key)
     price = latest and RecordPrice(latest, key)
     if not price and latest then
-        local records = FM.DetailRecords(item)
-        for i = #records - 1, 1, -1 do
-            price = RecordPrice(records[i], key)
-            if price then break end
+        local e = Reading(key)
+        if e then
+            price = e.last or nil
+        else
+            price = NewestPrice(FM.DetailRecords(item), key)
         end
     end
     if not price and item and item.r then
@@ -725,37 +741,14 @@ end
 local function SoldPer12h(key, nowMinutes, window, records)
     local since = nowMinutes - window
     local sold, cover = 0, 0
-    if records then
-        for _, f in ipairs(records) do
-            if string_byte(f[1], 1) == 114 then -- "r"
-                local minutes = Dec(string_sub(f[1], 2))
-                if minutes and minutes > since and minutes <= nowMinutes then
-                    local gap = Dec(f[9])
-                    if gap and gap > 0 and gap <= CLEAN_GAP then
-                        cover = cover + gap
-                        if not f.unchanged then
-                            sold = sold + (Dec(f[10]) or 0) + 0.5 * (Dec(f[13]) or 0)
-                        end
-                    end
-                end
-            end
-        end
-        if cover < MIN_COVER then return nil, cover end
-        return sold * WINDOW_12H / cover, cover
-    end
-    local item = FM.R().items[key]
-    local detail = item and item.d
-    if not detail then return nil, 0 end
-    for record in string_gmatch(detail, "[^;]+") do
-        if string_byte(record, 1) == 114 then -- "r"
-            local f = FM.Split(record, ",")
+    for _, f in ipairs(records or FM.DetailRecords(FM.R().items[key])) do
+        if string_byte(f[1], 1) == 114 then -- "r"
             local minutes = Dec(string_sub(f[1], 2))
             if minutes and minutes > since and minutes <= nowMinutes then
-                local unchanged = f[2] == "="
-                local gap = unchanged and Dec(f[3]) or Dec(f[9])
+                local gap = Dec(f[9])
                 if gap and gap > 0 and gap <= CLEAN_GAP then
                     cover = cover + gap
-                    if not unchanged then
+                    if not f.unchanged then
                         sold = sold + (Dec(f[10]) or 0) + 0.5 * (Dec(f[13]) or 0)
                     end
                 end
@@ -801,10 +794,11 @@ function FM.ScanCover(nowMinutes)
 end
 
 -- Sold ~12h for the latest numbers: the last 12h, or the last 3 days when 12h has too little coverage
-local function SoldLatest(key, nowMinutes)
-    local rate, cover = SoldPer12h(key, nowMinutes, WINDOW_12H)
+local function SoldLatest(key, nowMinutes, records)
+    records = records or FM.DetailRecords(FM.R().items[key])
+    local rate, cover = SoldPer12h(key, nowMinutes, WINDOW_12H, records)
     if rate then return rate, false, cover end
-    rate, cover = SoldPer12h(key, nowMinutes, HISTORY_MIN)
+    rate, cover = SoldPer12h(key, nowMinutes, HISTORY_MIN, records)
     return rate, rate ~= nil, cover
 end
 
@@ -1114,6 +1108,47 @@ function FM.Buyers(records, nowMinutes)
     return out
 end
 
+-- What an item's records (FM.DetailRecords) tell of its buyers and listings, for Picks' Demand and its wait: { buyers =
+-- FM.Buyers, sold = the units sold per 12h over the last 3 days (SoldPer12h), qty = the units listed on average over
+-- their scans, mins = today's scans' minimums, day = the prices of the last 24 hours that no later one reached, newest
+-- first: { minutes, price, minutes, price, ... }, so the newest record at a price or more is the first there
+-- (FM.SeenAt) }
+local FRESH_MINUTES = 24 * 60 -- as trade/Picks.lua's
+local function DemandOf(records, nowMinutes)
+    local out = { buyers = FM.Buyers(records, nowMinutes), mins = {}, day = {} }
+    out.sold = SoldPer12h(nil, nowMinutes, HISTORY_MIN, records)
+    local today = DayOf(FM.EPOCH + nowMinutes * 60)
+    local sum, n, seen = 0, 0, {}
+    for _, f in ipairs(records) do
+        local minutes, price = Dec(string_sub(f[1], 2)), Dec(f[2])
+        if minutes and minutes <= nowMinutes then
+            if string_byte(f[1], 1) == 114 and minutes > nowMinutes - HISTORY_MIN then -- "r"
+                sum, n = sum + (Dec(f[3]) or 0), n + 1
+                if price and DayOf(FM.EPOCH + minutes * 60) == today then out.mins[#out.mins + 1] = price end
+            end
+            if price and minutes > nowMinutes - FRESH_MINUTES then seen[#seen + 1] = { minutes, price } end
+        end
+    end
+    out.qty = n > 0 and sum / n or nil
+    table_sort(seen, function(a, b) return a[1] > b[1] or (a[1] == b[1] and a[2] > b[2]) end)
+    local top = -math.huge
+    for _, e in ipairs(seen) do
+        if e[2] > top then
+            top = e[2]
+            out.day[#out.day + 1], out.day[#out.day + 2] = e[1], top
+        end
+    end
+    return out
+end
+
+-- The minutes of the newest record of the last 24 hours at this price or more (day: DemandOf's), nil without one
+function FM.SeenAt(day, price)
+    for i = 1, #day, 2 do
+        if day[i + 1] >= price then return day[i] end
+    end
+    return nil
+end
+
 -- The share of one 8h listing that sells, for Picks' Expected (FRV-441; the flat 75% of an item's and 40% of a
 -- commodity's until 1.123). Measured in FRV-371 on his own listings (15.11. to 7.12.2026: 755 item batches of 264 items,
 -- 305 commodity batches of 112 items, a batch = his 8h posts of one item within 60 minutes): what a listing sells
@@ -1228,11 +1263,11 @@ end
 -- 75% of the usual price), med24 (the median robust price of the records of the last 24h before the newest one, which
 -- is the dip itself; nil without one: the slide guard of a dear item's Dip, FRV-310), today (today's median robust
 -- price, the row tooltip's Today), records (the scans its records hold), deposit (per unit of an 8h listing) }
-function FM.FlipSignals(key, now, p)
+function FM.FlipSignals(key, now, p, records)
     local nowMinutes = Minutes(now)
     local today = DayOf(now)
     local item = FM.R().items[key]
-    local records = FM.DetailRecords(item)
+    records = records or FM.DetailRecords(item)
     local st = { commodity = FM.ItemStacks and FM.ItemStacks(key, p) and true or false }
     local rp72, qty72, rp24, todays, days = {}, {}, {}, {}, {}
     local n = 0
@@ -1637,21 +1672,80 @@ function FM.FlipOf(key, ladder, st, lim)
     return nil, VENDOR_SOLD
 end
 
+-- Whether an item can be a flip: listed by others, and no gear whose random suffixes mix variants of different value
+-- (gear never checked counts as such); p = FpView's
+local function FlipItem(key, p)
+    return p and p.ladder[1] and not FM.HasVariants(key) and not FM.SuffixUnknown(key) and true or false
+end
+
+-- The pass that runs, for its one parse per item (Reading): { now, nowMinutes, view, hours (tableMatRefHours), items =
+-- [key] = its numbers, key / d / records = the item the flips parsed last }; nil between passes
+local reader
+
 -- The signals of the items of one snapshot (review round 1 of PR 102): the trade pass runs again after a post, a bag
 -- change or an AH search, and an item's records change only with a scan or a feed import. So its signals are kept while
 -- the snapshot and its record and rollup strings are the same, and they are those of the snapshot's moment (as
 -- FRV-137's backtest read them), not of the pass's
 local flipSignals = { t = nil, items = {} }
-local function FlipSignalsOf(key, t, p)
+local function FlipSignalsOf(key, t, p, records)
     if flipSignals.t ~= t then flipSignals.t, flipSignals.items = t, {} end
     local item = FM.R().items[key]
     local d, rolls = item and item.d, item and item.r
     local e = flipSignals.items[key]
     if e and e.d == d and e.r == rolls then return e.st end
-    local st = FM.FlipSignals(key, t, p)
+    records = records or FM.DetailRecords(item)
+    if reader then reader.key, reader.d, reader.records = key, d, records end -- a row of it reads them again (Reading)
+    local st = FM.FlipSignals(key, t, p, records)
     flipSignals.items[key] = { d = d, r = rolls, st = st }
     return st
 end
+
+---------------------------------------------------------------- one parse per item and pass (FRV-566)
+-- Most of a pass's work was parsing the same records again: an item's reference price, its last and its usual price, its
+-- two sales rates, its buyers and its flip signals each read them on their own. Now the first step that needs one of
+-- them parses the records and works out all of them; the steps after it find the numbers. Only the numbers are kept, and
+-- only while the pass runs (the records of 7,800 items as tables would be hundreds of MB), besides the records of the
+-- one item the flips parsed last, whose row asks for the rest
+
+-- The numbers of an item in the pass that runs: { ref (RefOf, false: none), last (NewestPrice, false), usual
+-- (UsualPrice, false), sold12, soldWide (SoldLatest), demand (DemandOf) }, its flip signals kept with FlipSignalsOf; nil
+-- between passes. endT, hours: the snapshot's time and the window of the reference price asked for, nil too when they
+-- are not the pass's. An item whose records change while the pass runs is read again. "Past 3 days" after scans the pass
+-- never saw (Backfill) reads whole records once more
+Reading = function(key, endT, hours)
+    local pr = reader
+    if not pr or (endT and endT ~= pr.view.t) or (hours and hours ~= pr.hours) then return nil end
+    local item = FM.R().items[key]
+    local d, rolls = item and item.d, item and item.r
+    local e = pr.items[key]
+    if e and e.d == d and e.r == rolls then return e end
+    local records = pr.key == key and pr.d == d and pr.records or FM.DetailRecords(item)
+    e = { d = d, r = rolls }
+    e.ref = pr.hours > 0 and RefOf(key, pr.view.t, pr.hours, records) or false
+    e.last = NewestPrice(records, key) or false
+    e.usual = UsualPrice(key, pr.now, records) or false
+    e.sold12, e.soldWide = SoldLatest(key, pr.nowMinutes, records)
+    e.demand = DemandOf(records, pr.nowMinutes)
+    local p = pr.view.Get(key)
+    if FlipItem(key, p) then FlipSignalsOf(key, pr.view.t, p, records) end
+    pr.items[key] = e
+    return e
+end
+
+-- What the buyers of an item took and how it was listed (DemandOf): the pass's when one at this minute runs, else read
+-- now (Picks' Demand, Learn's days to pay back)
+function FM.ItemDemand(key, nowMinutes)
+    local e = reader and reader.nowMinutes == nowMinutes and Reading(key)
+    return e and e.demand or DemandOf(FM.DetailRecords(FM.R().items[key]), nowMinutes)
+end
+
+-- The usual price of an item (UsualPrice's first value) at now: the pass's when that is the one running
+local function UsualNow(key, now)
+    local e = reader and reader.now == now and Reading(key)
+    if e then return e.usual or nil end
+    return (FM.UsualPrice(key, now))
+end
+FM.UsualNow = UsualNow
 
 -- A row of the Flip tab: the flip rule on the item's whole ladder (FM.FlipOf: FM.FlipRule, and never an item vendors
 -- sell, FRV-233), with the signals of its records. t = the snapshot's time (how old the prices are). any: a flip whose
@@ -1832,8 +1926,9 @@ end
 -- ctx.onStep, each planning pass in its own slice, FM.PlanPassShare); since = GetTime() at its start, ended = GetTime()
 -- at the end of the pass before, again = it follows that one in the same frame. Within one pass the share never goes
 -- back (FRV-479): a step's share is held at the highest it reached. plan = the moment of the plan it makes
--- (FM.PlanMoment)
-local pass = { since = 0, step = 0, steps = 1, part = 0, ended = nil, again = false, plan = nil }
+-- (FM.PlanMoment); alone = it makes only a plan (FM.TradeBusyDelay, FRV-565); timing = its run of core/Timing.lua
+-- (FRV-564)
+local pass = { since = 0, step = 0, steps = 1, part = 0, ended = nil, again = false, plan = nil, alone = false, timing = nil }
 
 -- A pass starts. One that follows the pass before in the same frame (queued, or a plan made again right after) keeps
 -- that one's start, so the loader stays up without a gap; its share starts from 0 again, and the loader says so
@@ -1842,7 +1937,7 @@ local function PassStart()
     local now = GetTime and GetTime() or 0
     pass.again = pass.ended == now
     if not pass.again then pass.since = now end
-    pass.step, pass.steps, pass.part, pass.ended, pass.plan = 0, 1, 0, nil, nil
+    pass.step, pass.steps, pass.part, pass.ended, pass.plan, pass.alone, pass.timing = 0, 1, 0, nil, nil, false, nil
 end
 
 -- The pass ended: the table draws its new numbers
@@ -1863,13 +1958,15 @@ local function Sliced(list, perFrame, fn, onDone)
     FM.RunSliced(list, perFrame, function(entry, i)
         pass.part = math_max(pass.part, i / total)
         return fn(entry, i)
-    end, onDone)
+    end, onDone, pass.timing)
 end
 
--- Run steps one after another, each step(done) on its own frame
-local function Chain(steps, onDone)
+-- Run steps one after another, each step(done) on its own frame. first: the number of the first one among the pass's
+-- steps (FM.TIMING_STEPS; a plan on the rows kept starts later)
+local function Chain(steps, onDone, first)
     local i = 0
     pass.steps = #steps
+    local timing, nextFrame = pass.timing, nil
     local function run()
         i = i + 1
         pass.step, pass.part = i, 0
@@ -1877,12 +1974,14 @@ local function Chain(steps, onDone)
             if onDone then onDone() end
             return
         end
-        local ok, err = pcall(steps[i], function() C_Timer.After(0, run) end)
+        FM.TimingStep(timing, (first or 1) + i - 1)
+        local ok, err = pcall(steps[i], function() C_Timer.After(0, nextFrame) end)
         if not ok then
             if geterrorhandler then geterrorhandler()(err) end
             if onDone then onDone(err) end
         end
     end
+    nextFrame = FM.TimingFrame(timing, run)
     run()
 end
 
@@ -1927,7 +2026,7 @@ CapSell = function(row)
     if not row.sell or row.sellSrc == "own" then return end
     local usual = usualCache[row.key]
     if usual == nil then
-        usual = UsualPrice(row.key, usualNow) or false
+        usual = UsualNow(row.key, usualNow) or false
         usualCache[row.key] = usual
     end
     row.usual = usual or nil
@@ -2006,7 +2105,7 @@ local function LearnInfo(row)
     local function Usual(key)
         local usual = usualCache[key]
         if usual == nil then
-            usual = UsualPrice(key, usualNow) or false
+            usual = UsualNow(key, usualNow) or false
             usualCache[key] = usual
         end
         return usual or nil
@@ -2071,10 +2170,9 @@ end
 function FM.LearnRoute(row, view, nowMinutes)
     row.repRoute, row.routeCost, row.routeRecipe, row.paybackDays = nil, nil, nil, nil
     local craft = row.craft
-    local r = FM.R and FM.R()
-    if r and nowMinutes and FM.DetailRecords then
-        local ok, b = pcall(FM.Buyers, FM.DetailRecords(r.items and r.items[row.key]), nowMinutes)
-        row.buyersDay = ok and type(b) == "table" and b.perDay or nil
+    if nowMinutes then
+        local ok, d = pcall(FM.ItemDemand, row.key, nowMinutes)
+        row.buyersDay = ok and d.buyers.perDay or nil
     end
     local lock = row.learned == false and FM.RepLocked and FM.RepLocked(craft)
     local route = lock and FM.RepRoute and FM.RepRoute(lock, RouteChar(craft), view)
@@ -2181,7 +2279,9 @@ end
 
 FM.trade = nil
 local running = false
-local queued = false
+-- What was asked for while a pass ran: why (words of FM.TIMING_WHY joined by "+") and whether any of it needs everything
+-- computed again, not only a new plan (FRV-565); nil while nothing was
+local queued
 local planRequested = false
 local planKeep = false -- the plan asked for keeps the craft picks' progress (FRV-104: the lock switched off)
 
@@ -2388,17 +2488,91 @@ function FM.KeptSetPicks()
     return FM.SetPickList()
 end
 
--- A new Picks plan, asked for by you: the refresh button, a change of a Picks input, the first view of Picks in a
--- session. The other tabs are computed again in the same pass. keep: the craft picks that stay in it keep their target
--- and what you crafted of them (FRV-104; switching the lock off), else what you crafted is units you hold
-function FM.PlanPicks(keep)
-    planRequested = true
-    planKeep = planKeep or (keep and true or false)
-    FM.ComputeTrade(false)
+---------------------------------------------------------------- a new plan on the rows shown (FRV-565)
+-- A changed Picks input changes the plan, not the rows it is made of: the crafts, the recipes to learn, the vendor
+-- resells and the flips (the pass's steps before your set picks' rows). So such a pass keeps the rows shown and makes
+-- only the rest, while all those steps read is as it was at the start of the pass that made the rows
+-- (FM.RowsSignature) and the rows are at most ROWS_AGE old (the steps count sales and averages up to now). Refresh, new
+-- data (a deep scan, a feed import) and what a game event asks for always compute everything
+local ROWS_AGE = 10 * 60
+local PLAN_STEP = 12 -- the first step of a plan: your set picks' rows, then the deposits, the plan
+
+-- The settings the steps before the plan read (REFERENCE.md, Marketplace). One more there needs its name here: a test
+-- reads them all (tests/forevermarket/planrows_test.lua)
+FM.ROW_SETTINGS = { "stockOtherChars", "tableMatRefHours", "tableTimePct", "tableCircPct", "tableFirstPct" }
+
+-- What a pass writes before its plan, and what tells whether that still holds
+local ROW_FIELDS = { "crafts", "past", "pastScans", "pastEstimated", "pastSince", "learn", "vendor", "flips",
+    "flipVendorWhy", "flipGoneWhy", "rowsAt", "rowsOf" }
+
+-- What the steps before the plan read, by name: the realm's data and its newest snapshot, the character, the recipes and
+-- vendors (FM.sources), the counters of what changes behind them and the settings. The Flip rows follow the AH searches
+-- since the snapshot on their own (FM.FlipFollowSearch)
+function FM.RowsSignature()
+    local r = FM.R()
+    local sales = type(r.invoices) == "table" and r.invoices or {}
+    local sig = { realm = r, last = r.last, t = r.last and r.last.t, char = FM.PlayerName(), sources = FM.sources,
+        data = FM.RowsVersion(),            -- the items' records and everything else saved of the market
+        listings = FM.listingsVersion or 0, -- your posts and auction lists
+        posts = FM.postsVersion or 0,       -- what a post turned out to be (its auction ID, its deposit)
+        sales = #sales .. "|" .. tostring(sales[#sales]), -- your sale mails
+        stock = FM.stockVersion or 0, recipes = FM.recipesVersion or 0,
+        visits = FM.visitsVersion or 0,     -- vendors and trainers you opened (their prices, what they teach)
+        reputation = FM.reputationVersion or 0,
+        items = FM.itemsVersion or 0 }      -- what the client did not know of an item when the rows asked
+    local settings = FM.GetSettings()
+    for _, key in ipairs(FM.ROW_SETTINGS) do sig[key] = settings[key] end
+    return sig
 end
 
--- record: store this scan's craft numbers in the 3 day history (after a deep scan)
-function FM.ComputeTrade(record, onDone)
+-- Whether the rows of a pass's result (trade) are what a pass at now would make again
+function FM.RowsStand(trade, now)
+    if type(trade) ~= "table" or trade.empty or trade.err or type(trade.rowsOf) ~= "table" then return false end
+    local age = now - (trade.rowsAt or 0)
+    if age < 0 or age > ROWS_AGE then return false end
+    local was, is = trade.rowsOf, FM.RowsSignature()
+    for name, value in pairs(is) do
+        if was[name] ~= value then return false end
+    end
+    for name in pairs(was) do
+        if is[name] == nil then return false end
+    end
+    return true
+end
+
+-- A request that came while a pass runs waits for its end; several become one, which computes everything when one of
+-- them needs it
+local function Queue(why, everything)
+    queued = queued or { why = "", everything = false }
+    queued.everything = queued.everything or everything
+    if why and not ("+" .. queued.why .. "+"):find("+" .. why .. "+", 1, true) then
+        queued.why = queued.why == "" and why or queued.why .. "+" .. why
+    end
+end
+
+-- The pass that waited starts
+local function RunQueued()
+    local q = queued
+    if not q then return end
+    queued = nil
+    FM.ComputeTrade(false, nil, q.why, not q.everything, true)
+end
+
+-- A new Picks plan, asked for by you: the refresh button, a change of a Picks input, the first view of Picks in a
+-- session. keep: the craft picks that stay in it keep their target and what you crafted of them (FRV-104; switching the
+-- lock off), else what you crafted is units you hold. why: what asked for it (FM.TIMING_WHY). everything: the other tabs
+-- are computed again in the same pass whatever changed (Refresh), else only when their rows are not what they would be
+-- now (FM.RowsStand, FRV-565)
+function FM.PlanPicks(keep, why, everything)
+    planRequested = true
+    planKeep = planKeep or (keep and true or false)
+    FM.ComputeTrade(false, nil, why or "input", not everything)
+end
+
+-- record: store this scan's craft numbers in the 3 day history (after a deep scan). why: what asked for it
+-- (FM.TIMING_WHY). planOnly: a new plan is all that is asked for, the rows may stay (FRV-565). waited: it was asked for
+-- while another one ran
+function FM.ComputeTrade(record, onDone, why, planOnly, waited)
     -- the marketplace off (FRV-253): nothing of it runs, no plan in the background; the deep scans' records stay, so
     -- the table computes everything once it opens again (FM.EnsureTrade, "Past 3 days" from the stored records)
     if FM.MarketEnabled and not FM.MarketEnabled() then
@@ -2406,7 +2580,7 @@ function FM.ComputeTrade(record, onDone)
         return
     end
     if running then
-        queued = true
+        Queue(why, not planOnly)
         return
     end
     local r = FM.R()
@@ -2418,6 +2592,13 @@ function FM.ComputeTrade(record, onDone)
     end
     running = true
     PassStart() -- the loader over the tables follows it (FRV-406)
+    local kept = planOnly and planRequested and FM.ComputePicks and FM.RowsStand(FM.trade, FM.Now()) or false
+    pass.alone = kept
+    local timing = FM.TimingStart("pass", why, (FM.TableShown and FM.TableShown() and "w" or "") .. (pass.again and "b" or "")
+        .. (waited and "q" or "") .. (kept and "k" or ""))
+    pass.timing = timing
+    FM.TimingStep(timing, #FM.TIMING_STEPS) -- the table drawn with the numbers before
+    FM.TimingIn(timing)
     -- Picks plans anew when asked, with Auto-refresh on when the AH data is newer than the plan's (FRV-455: a deep scan
     -- or a newer feed snapshot; a pass for anything else keeps the plan, as a held one), or when there is no plan yet (or
     -- one without any pick, FRV-418) and the table shows Picks; otherwise this pass keeps the plan shown now (held)
@@ -2449,26 +2630,25 @@ function FM.ComputeTrade(record, onDone)
     local out = { t = r.last.t, listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion or 0,
         recipesVersion = FM.recipesVersion or 0, nowMinutes = nowMinutes }
     local sources
+    if kept then
+        for _, field in ipairs(ROW_FIELDS) do out[field] = held[field] end
+        sources = out.rowsOf.sources
+    else
+        out.rowsAt, out.rowsOf = now, FM.RowsSignature() -- (its sources once they are built)
+    end
     local completed -- the items of the completed picks this plan leaves out (FRV-626)
-    local soldCache = {}
+    reader = { now = now, nowMinutes = nowMinutes, view = view, items = {},
+        hours = tonumber(FM.GetSettings().tableMatRefHours) or 0 }
     local function Sold(key, window)
-        local id = key .. ":" .. window
-        local c = soldCache[id]
-        if c == nil then
-            if window == WINDOW_12H then
-                local rate, wide = SoldLatest(key, nowMinutes)
-                c = { rate, wide }
-            else
-                c = { SoldPer12h(key, nowMinutes, window) }
-            end
-            soldCache[id] = c
-        end
-        return c[1], c[2]
+        local e = Reading(key)
+        if window == WINDOW_12H then return e.sold12, e.soldWide end
+        return e.demand.sold
     end
 
-    Chain({
+    local steps = {
         function(done)
             sources = FM.BuildSources()
+            out.rowsOf.sources = sources
             passCrafts = sources.byChar and (sources.byChar[sources.me] or {}) or sources.byKey
             passByChar = sources.byChar or {}
             -- the materials' reference prices (FRV-196), cached for the rows, Picks and the item tooltips
@@ -2542,10 +2722,7 @@ function FM.ComputeTrade(record, onDone)
                     keys[#keys + 1] = row.key
                 end
             end
-            Sliced(keys, 40, Safe(function(key)
-                Sold(key, WINDOW_12H)
-                Sold(key, HISTORY_MIN)
-            end), done)
+            Sliced(keys, 40, Safe(function(key) Reading(key) end), done)
         end,
         function(done)
             for _, row in ipairs(out.crafts) do
@@ -2647,7 +2824,7 @@ function FM.ComputeTrade(record, onDone)
                 if not row.sold3d or row.sold3d < 0.5 then return end
                 -- one odd listing far above the usual price is no market: list at most at the usual price,
                 -- and only items with a price history of 3+ days
-                local usual = UsualPrice(row.key, now)
+                local usual = UsualNow(row.key, now)
                 if not usual then return end
                 row.usual = usual
                 if usual < row.sell then
@@ -2690,20 +2867,27 @@ function FM.ComputeTrade(record, onDone)
             -- the items whose flip the vendors took (FRV-233), [key] = why: trade/Picks.lua's "Not in the picks" reason;
             -- those whose flip an AH search since the snapshot shows gone (FRV-390, FlipRowNow), the same
             local vendorWhy, goneWhy = {}, {}
+            -- items a later step asks for without a row here: your set picks, the picks shown now, the Dips you hold
+            local later = {}
+            for _, e in ipairs(FM.SetPickList and FM.SetPickList() or {}) do later[e.key] = true end
+            for _, e in ipairs(held and held.picks or {}) do later[e.key or 0] = true end
+            for _, e in pairs(type(r.dipWaits) == "table" and r.dipWaits or {}) do
+                if type(e) == "table" and e.k then later[e.k] = true end
+            end
             Sliced(keys, FLIP_SLICE, Safe(function(key)
-                -- random suffix items mix variants of different value; gear never checked counts as such
-                if FM.HasVariants(key) or FM.SuffixUnknown(key) then return end
                 local p = view.Get(key)
-                if not p or not p.ladder[1] then return end
+                if not FlipItem(key, p) then return end
                 -- judged on the newest AH search since the snapshot, as Picks judges it (FRV-390)
                 local row, why, gone = FlipRowNow(key, p, now, view.t)
-                if row then flips[#flips + 1] = row end
+                if row then
+                    row.sold12, row.soldWide = Sold(key, WINDOW_12H)
+                    flips[#flips + 1] = row
+                elseif later[key] then
+                    Reading(key)
+                end
                 if why then vendorWhy[key] = why end
                 if gone then goneWhy[key] = gone end
             end), function()
-                for _, row in ipairs(flips) do
-                    row.sold12, row.soldWide = Sold(row.key, WINDOW_12H)
-                end
                 out.flips = flips
                 out.flipVendorWhy = vendorWhy
                 out.flipGoneWhy = goneWhy
@@ -2731,7 +2915,7 @@ function FM.ComputeTrade(record, onDone)
                         row = { key = e.key, offer = offer, offers = v.offers, floor = floor, vendorUnit = offer.unit, qty = p.qty,
                             own = p.own, sell = math_max(floor, p.ladder[1][1] - 1), sellSrc = "ah", atFloor = p.ladder[1][1] - 1 < floor,
                             minSell = offer.unit / (1 - AH_CUT) }
-                        row.usual = UsualPrice(e.key, now)
+                        row.usual = UsualNow(e.key, now)
                         if row.usual and row.usual < row.sell then
                             -- the AH's price it is capped from, for the Sell line (FRV-343)
                             row.ahSell, row.sell, row.sellSrc = row.sell, math_max(floor, math_floor(row.usual)), "usual"
@@ -2780,7 +2964,7 @@ function FM.ComputeTrade(record, onDone)
             local frozen
             frozen, completed, out.pickSpent = FM.KeptFrozenPicks()
             FM.ComputePicks(out, { view = view, sources = sources, now = now, nowMinutes = nowMinutes, carry = carry,
-                set = FM.KeptSetPicks(), frozen = frozen, onStep = PassPart }, function()
+                set = FM.KeptSetPicks(), frozen = frozen, onStep = PassPart, timing = timing }, function()
                 -- when, and with which snapshot, listings and stock, this plan was made (the summary line, Refresh's
                 -- tooltip); the snapshot of the pass's start, not one a deep scan saved while it ran
                 -- pickAt also tells plans apart (the sniper's trace, FRV-143, review round 6): always later than the plan
@@ -2792,8 +2976,14 @@ function FM.ComputeTrade(record, onDone)
                 done()
             end)
         end
-    }, function(err)
-        running = false
+    }
+    if kept then -- only the plan's steps
+        for i = PLAN_STEP, #steps do steps[i - PLAN_STEP + 1] = steps[i] end
+        for i = #steps, #steps - PLAN_STEP + 2, -1 do steps[i] = nil end
+    end
+    Chain(steps, function(err)
+        FM.TimingStep(timing, #FM.TIMING_STEPS)
+        running, reader = false, nil
         PassEnd()
         out.busy = false
         out.err = err
@@ -2813,23 +3003,22 @@ function FM.ComputeTrade(record, onDone)
         end
         if FM.RefreshTable then FM.RefreshTable() end
         if onDone then onDone() end
-        if queued then
-            queued = false
-            FM.ComputeTrade(false)
-        end
+        FM.TimingDone(timing, err and "e" or nil)
+        RunQueued()
         if FM.PicksSettle then FM.PicksSettle(true) end -- what came for the plan while it ran (FRV-625, FRV-626)
-    end)
+    end, kept and PLAN_STEP or 1)
+    FM.TimingOut(timing)
 end
 
 -- After every saved deep scan and feed import: the price watches first (FRV-145, trade/Watch.lua: one chat line for
 -- all it trips), then the numbers, then the Items tab's prices in the background (trade/Database.lua, FRV-485: its pass
--- waits while this one runs)
-function FM.OnDeepScanSaved()
+-- waits while this one runs). why: "scan" or "feed" (FM.TIMING_WHY)
+function FM.OnDeepScanSaved(why)
     if FM.WatchCheckSnapshot then
         local ok, err = pcall(FM.WatchCheckSnapshot)
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end
-    FM.ComputeTrade(true)
+    FM.ComputeTrade(true, nil, why or "scan")
     if FM.DatabaseStartPass then
         local ok, err = pcall(FM.DatabaseStartPass)
         if not ok and geterrorhandler then geterrorhandler()(err) end
@@ -2845,7 +3034,7 @@ function FM.EnsureTrade()
     if running then return end
     local trade = FM.trade
     if not trade or trade.t ~= t or (trade.empty and t) then
-        FM.ComputeTrade(false)
+        FM.ComputeTrade(false, nil, "open")
     end
 end
 
@@ -2870,6 +3059,13 @@ end
 -- When the pass that runs started (GetTime()); nil while none runs. A pass queued behind the one before keeps its start
 function FM.TradeBusySince()
     return running and pass.since or nil
+end
+
+-- How long the pass that runs may take before the loader shows, in seconds: a plan alone (on the rows kept, FRV-565, or
+-- made again after an edit) is done within it, so the loader does not flash for it; nil: the loader's own delay
+local PLAN_DELAY = 0.5
+function FM.TradeBusyDelay()
+    return running and pass.alone and PLAN_DELAY or nil
 end
 
 ---------------------------------------------------------------- amounts you set (FRV-154, FRV-188)
@@ -2990,9 +3186,14 @@ function FM.ReplanPicks(edited, view, extra, slots)
     running = true
     trade.busy = true
     PassStart() -- one step: the plan (FRV-406)
-    pass.step = 1
+    pass.step, pass.alone = 1, true
     ctx.onStep = PassPart
+    local timing = FM.TimingStart("plan", "edit", FM.TableShown and FM.TableShown() and "w" or "")
+    ctx.timing = timing
+    FM.TimingStep(timing, #FM.TIMING_STEPS)
+    FM.TimingIn(timing)
     local function Done()
+        FM.TimingStep(timing, #FM.TIMING_STEPS)
         running = false
         PassEnd()
         trade.busy = false
@@ -3004,15 +3205,16 @@ function FM.ReplanPicks(edited, view, extra, slots)
             if not ok and geterrorhandler then geterrorhandler()(e) end
         end
         if FM.RefreshTable then FM.RefreshTable() end
-        if queued then
-            queued = false
-            FM.ComputeTrade(false)
-        end
+        FM.TimingDone(timing)
+        RunQueued()
         if FM.PicksSettle then FM.PicksSettle(true) end
     end
     if FM.RefreshTable then FM.RefreshTable() end
+    FM.TimingStep(timing, #FM.TIMING_STEPS - 1)
     local ok, err = pcall(FM.ComputePicks, trade, ctx, Done)
+    FM.TimingOut(timing)
     if not ok then
+        FM.TimingDone(timing, "e")
         running = false
         PassEnd()
         trade.busy = false

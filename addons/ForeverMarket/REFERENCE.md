@@ -509,7 +509,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   written into the AddOn's `data/` folder, the reload offer after the AH closed, `/fm save`, the bag counts of the
   items with full depth `inv`) and the chat alerts for undercuts and buy prices (`/fm popup`, `/fm alerts`); their saved keys go at
   load
-* `/fm` or the key `U` opens the marketplace (`/fm help` for commands and the help page, below; `/fm held` prints what the Profit tab's "Held from the AH" is made of; `/fm scanlog [n]` the last deep scan attempts, below), settings under Options → AddOns → Jim's Forever AddOns → Marketplace ("Market" until 1.49)
+* `/fm` or the key `U` opens the marketplace (`/fm help` for commands and the help page, below; `/fm held` prints what the Profit tab's "Held from the AH" is made of; `/fm scanlog [n]` the last deep scan attempts, below; `/fm perf` how long computing took, "What a pass computes" below), settings under Options → AddOns → Jim's Forever AddOns → Marketplace ("Market" until 1.49)
 * No loading line of its own since 1.50 (FRV-176): the shared `[JFA] Jim's Forever AddOns: ...` line of all of Jim's
   Forever AddOns names it, and right under it, at every login and `/reload`, its key line from your current key
   bindings, in its own chat style: "[FM] Forever Marketplace: press U to open the marketplace, Y to open the sniper
@@ -1248,8 +1248,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   and the rows; not the filter row, the tab bar or the window's top controls) is dimmed and takes no clicks, wheel or
   hover, and a progress bar sits on it: centered, a third of the list's height from its top (two thirds from the
   bottom), 40% of its width, a blue fill in a dark rounded border with its text above it. It shows only once the
-  computing has run 0.2 s (`BUSY_DELAY`: a quick one shows nothing) and goes as soon as the table is ready; a pass
-  queued in the same frame keeps it up. What it follows: Picks, Craft, Flip, Learn and Items' Watchlist, Favorites
+  computing has run 0.2 s (`BUSY_DELAY`: a quick one shows nothing; 0.5 s for a plan alone, made on the rows shown or
+  again after an edit, so it does not flash up for one, 1.169, FRV-565, `FM.TradeBusyDelay`) and goes as soon as the
+  table is ready; a pass queued in the same frame keeps it up. What it follows: Picks, Craft, Flip, Learn and Items' Watchlist, Favorites
   and Ignored lists the pass of trade/Calc.lua or the plan made again after an edit ("Computing... 43%",
   `FM.TradeProgress`: its steps and the share of the one it is in, `FM.TradeBusySince`); Upgrades and the Gear views
   Pawn's scoring ("Scoring gear with Pawn... 611 / 28,111"); Farm its pass ("Computing farm spots... 43%",
@@ -2602,7 +2603,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     unchecked. Unchecked, Picks keeps its plan while you buy, craft and post it: only the
     Refresh button, a change of a Picks input (below, also Ignore / Stop ignoring an item and `/fm exclude`) and the
     first view of Picks (or Learn, whose green arrows come from the plan) in a session make a new plan
-    (`FM.PlanPicks`). A plan without any pick (none in the plan or out of scope, no amount you set and no frozen pick;
+    (`FM.PlanPicks`; since 1.169 a changed input makes it on the rows shown, "A new plan on the rows shown" below). A
+    plan without any pick (none in the plan or out of scope, no amount you set and no frozen pick;
     1.114, FRV-418, `FM.PicksPlanEmpty` in trade/Calc.lua) holds nothing worth keeping and is not held: it counts as no
     plan, so the next pass with Picks or Learn shown plans again, and showing Picks plans once when that plan is of an
     older snapshot than the numbers shown (`EnsurePlan` in ui/table/Render.lua); until 1.113 a new player's first plan,
@@ -3034,9 +3036,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     `fm_analyze.py flips` prints each strategy's Expected with its share of the gold next to the strict count, so a
     market that no longer fits the two numbers shows. Worst case: nothing sells in time (Underpriced, Buy-out) or
     the price does not come back (Dip).
-    The signals come from the item's records (`FM.FlipSignals`), so the pass parses every item's records (60 items a
-    frame). Never an item with random suffixes or gear not checked yet, never your own listings (they are not in the
-    ladder)
+    The signals come from the item's records (`FM.FlipSignals`), so the first pass of a snapshot parses every item's
+    records (60 items a frame), once (1.169, FRV-566, "One parse per item" below). Never an item with random suffixes
+    or gear not checked yet, never your own listings (they are not in the ladder)
   * Columns: Item, **Strategy** (Underpriced / Buy-out / Dip / Vendor flip), **Buy** ("7 up to 1g 20s 07c", a Vendor
     flip "20 at 90c": its units at the vendor's price), **List at** (the price,
     grey "now, 8h" or "wait ~4h"), **Sells** ("75% in 8h", an Underpriced item "55% in 8h" and commodity "80% in 8h",
@@ -3594,6 +3596,52 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 
 * No "~" in game texts (1.15.3): it doesn't render well in the game's font; estimates are marked with a grey "*"
   (material prices from short or stored ladders); the Farm tab's estimates show in its Sure column (1.86, FRV-299).
+
+### What a pass computes (1.169, FRV-564 to FRV-566: trade/Calc.lua, core/Timing.lua)
+
+One pass (`FM.ComputeTrade`) makes the rows of Craft, Flip, Learn and "Past 3 days" and the plan of Picks in 14 steps,
+each in frames of its own: 1 the recipes, vendors and materials' prices, 2 the craft rows, 3 the price caps and this
+scan's history, 4 the history of scans no pass saw, 5 the past averages, 6 and 7 the sold rates, 8 Learn, 9 your other
+characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your set picks, 13 the deposits, 14 the plan.
+
+* **A new plan on the rows shown** (FRV-565): a changed Picks input (the filter row, the profession and character, the
+  filters dialog, the gold to spend, the picks count, a pick added, unfrozen or ignored, the plan's settings) changes
+  the plan, not the rows it is made of. So `FM.PlanPicks` keeps the rows and runs steps 12 to 14 only: 0.2 s instead of
+  4 s on the maintainer's data (60 frames a second), the same rows and the same plan as a whole pass at that moment. It is
+  a plan like any other (`pickAt`, the plan log, the sniper follows it, Keep edits and frozen picks stay).
+  * It does so while `FM.RowsStand` says the rows are what a pass would make again: they are at most 10 minutes old
+    (`ROWS_AGE`, the steps count sales and averages up to now), of a pass without an error, and their signature
+    (`FM.RowsSignature`, taken at that pass's start, kept as `trade.rowsOf`) is unchanged. Else everything is computed.
+  * The signature, by name: the realm's saved data (`realm`), its newest snapshot (`last`, `t`), the character (`char`),
+    the recipes and vendors (`sources`), and the counters of what changes behind them: the market's records and all other
+    saved data (`data`, `FM.RowsVersion`), your posts and auction lists (`listings`), what a post turned out to be
+    (`posts`), your sale mails (`sales`), bags, bank and mail (`stock`), known recipes (`recipes`), vendors and trainers
+    opened (`visits`), reputation (`reputation`), item data the client had not loaded when a row asked for it (`items`,
+    `FM.AwaitItem`); and the settings those steps read, by value (`FM.ROW_SETTINGS`): `stockOtherChars`,
+    `tableMatRefHours`, `tableTimePct`, `tableCircPct`, `tableFirstPct`. **A step before the plan that reads one more
+    setting needs its name there**: a test reads what they ask for and fails while one is missing.
+  * Kept current another way: the Flip rows follow your AH searches since the snapshot (`FM.FlipFollowSearch`), and so
+    does a plan made on kept rows; a craft's cast time is known once per session and stays. A purchase since the snapshot
+    changes only the reason text of a flip that is gone, at most 10 minutes late.
+  * `FM.dataVersion` still rises with every change the windows and tooltips read; a change only of the view (a setting the
+    rows do not read, an AH search) goes through `FM.ViewChanged()`, which `FM.RowsVersion()` leaves out.
+  * Everything is computed, whatever changed, for Refresh, a deep scan, a feed import and what a game event asks for (a
+    recipe, skill, specialization, reputation, Legacy perks, Questie's data). What is asked for while a pass runs waits
+    and becomes one pass, a whole one when any of it needs that.
+* **One parse per item** (FRV-566): an item's records are one text (`d`, below). The first step that needs a number of them
+  splits them and works out every number a pass may ask for (`Reading`: the reference price, the last price, the usual
+  price, the sold rates, the buyers and the units listed, the flip signals); the later steps and the plan find them. The
+  numbers are kept while the pass runs, the split records never (about 7,800 items). Only "Past 3 days" after scans no
+  pass saw (step 4) reads whole records once more. `FM.Split` splits a text of at most 1,000 characters with the client's
+  `strsplit`, a longer one (a list that grows with the data) with a loop. Together 38% less work in a first pass on
+  the maintainer's data (3.8 to 2.3 s), the same rows and plan.
+* **`/fm perf`** (FRV-564) prints what the last pass that computed everything took (a line per step over 1 ms, then the
+  frames, the work, the wall time, the longest frame, the planning passes and the candidates judged), the last new plan
+  on the rows shown or after an edit, and the last scoring run of Upgrades (its rows, those inside the filters, the item
+  data asked for, loaded per second and left out, the calls and time of `C_Item.GetItemInfo` and of Pawn). **`/fm perf
+  on`** / **`off`** (account-wide `timingChat`, off by default) adds a chat line after each of them. Work is read with
+  `debugprofilestop()`, wall time with `GetTime()`, twice per frame of work; without `debugprofilestop` nothing is timed.
+  Nothing else reads the records (`timings`, below). Not yet verified in game
 
 ## Buy tab (1.148, FRV-97: trade/Buy.lua, ui/Buy.lua, scan/SearchQueue.lua)
 
@@ -5807,6 +5855,16 @@ Picks skip).
   item was sold on the AH after it (read that way, the line stays)
 * `bankBagSlots[char]` (1.65, FRV-222, optional, made at the first look at the bank) `t|id:n,...`: the bags in the
   character's bank bag slots at the last look with the bank open; `/fm forget` removes it
+* `ForeverMarketDB.timings` (1.169, FRV-564; account-wide, next to `settings`, not in a realm) the last 50 records of
+  `/fm perf`, oldest first, about 100 to 230 characters each:
+  `kind,at,version,why,flags,frames,work,wall,longest,counts,steps`. `kind` = `pass`, `plan` (made again after an edit),
+  `save` (a deep scan saved), `items` (the Items tab's pass), `upgrades` (a scoring run); `at` in seconds; `version` the
+  AddOn's; `why` = what asked for it (the words of `FM.TIMING_WHY`, several joined by `+`); `flags` `w` the window was
+  shown, `b` right behind another one, `q` asked for while another ran, `k` the rows were kept (a plan alone), `e`
+  stopped by an error; `work` and `longest` (one frame) in ms, `wall` in seconds; `counts` `name=value` separated by
+  spaces (`plans`, `evals`; a scoring run `rows`, `inside`, `asked`, `loaded`, `nodata`, `scored`, `info`, `infoms`,
+  `pawn`, `pawnms`); `steps` `step:frames:ms:longest` separated by spaces (no `longest` for a step of one frame, no
+  step under 0.05 ms), step 15 = the table drawn and what follows a pass. No migration: a file without it starts one, a line that does not read as a record is left out
 * `settings[char]` (1.68, FRV-228; since 1.75 made at a character's first switch to This character, FRV-254)
   `{ [key] = value }`: the character's own settings, the keys of `FM.CHAR_SETTINGS` as `ForeverMarketDB.settings`
   holds them for the account (filter sets, the Picks row, the tabs' filters, the settings panel's plan inputs,

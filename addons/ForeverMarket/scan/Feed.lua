@@ -165,7 +165,7 @@ local function Import(data)
                 covered > 0 and string.format(" (%s covered by your own scans)", FM.FormatCount(covered)) or ""))
         end
         if FM.OnDeepScanSaved then
-            local ok, err = pcall(FM.OnDeepScanSaved)
+            local ok, err = pcall(FM.OnDeepScanSaved, "feed")
             if not ok and geterrorhandler then geterrorhandler()(err) end
         end
     end

@@ -249,6 +249,23 @@ local function UseRecipe(id, d)
 end
 
 -- Whether the client holds an item's data (C_Item.IsItemDataCachedByID): its tooltip is complete then, in any language
+-- Items whose data the rows needed and the client had not loaded (FM.AwaitItem: a recipe's level, a deposit, whether an
+-- item stacks): once the data of one is there the rows are no longer what a pass makes, so a new plan computes them
+-- again (FM.itemsVersion, FRV-565). An item the client does not have never counts
+local lacking = {}
+FM.itemsVersion = 0
+function FM.AwaitItem(id)
+    id = tonumber(id)
+    if id then lacking[id] = true end
+end
+local function ItemThere(itemID, success)
+    if type(itemID) ~= "number" or FM.IsSecret(itemID) or not lacking[itemID] then return end
+    lacking[itemID] = nil
+    if success ~= false then FM.itemsVersion = FM.itemsVersion + 1 end
+end
+FM.On("GET_ITEM_INFO_RECEIVED", ItemThere)
+FM.On("ITEM_DATA_LOAD_RESULT", ItemThere)
+
 local function ItemCached(id)
     local api = C_Item and C_Item.IsItemDataCachedByID
     id = tonumber(id)
@@ -286,6 +303,7 @@ local function ItemLevelReq(id)
     if not getInfo then return nil end
     local ok, name, _, _, _, minLevel = pcall(getInfo, id)
     if not ok or not name or FM.IsSecret(minLevel) or type(minLevel) ~= "number" then
+        FM.AwaitItem(id)
         if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
         return nil
     end
@@ -619,7 +637,10 @@ local function PatternRep(key)
         patternReps[key] = rep or false
         return patternReps[key]
     end
-    if not loaded and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    if not loaded then
+        FM.AwaitItem(id)
+        if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    end
     return nil
 end
 
@@ -975,9 +996,11 @@ end
 -- of the route factions (FRV-509) are read again then too, so the saved ones follow every gain
 local REP_SETTLE, REP_GAP = 1, 10
 local repPending, repCheckedAt, repSig = false, nil, nil
+FM.reputationVersion = 0 -- every gain: how far a route's standing is (the Learn rows, FRV-565)
 FM.On("UPDATE_FACTION", function()
     standings = nil
     progress = {}
+    FM.reputationVersion = FM.reputationVersion + 1
     if repPending then return end
     repPending = true
     local wait, now = REP_SETTLE, GetTime()
@@ -992,7 +1015,7 @@ FM.On("UPDATE_FACTION", function()
         local sig, before = StandingSignature(), repSig
         repSig = sig
         if before == nil or sig == before then return end
-        if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false) end
+        if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false, nil, "reputation") end
     end)
 end)
 
@@ -1427,6 +1450,7 @@ local function PatternReq(key, profName)
             end
         end
     end
+    FM.AwaitItem(id)
     if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
     return nil
 end
@@ -1828,7 +1852,7 @@ end
 -- character can learn is an input of the plan); SPELLS_CHANGED fires often, only a change of the reading counts
 FM.On("SPELLS_CHANGED", function()
     local _, changed = ReadSpecs()
-    if changed and FM.trade and not FM.trade.empty and FM.PlanPicks then FM.PlanPicks() end
+    if changed and FM.trade and not FM.trade.empty and FM.PlanPicks then FM.PlanPicks(nil, "spec", true) end
 end)
 
 ---------------------------------------------------------------- vendor prices seen at merchants (FRV-48)
@@ -1881,11 +1905,19 @@ local function RecordReaction(r, npc, reaction)
     end
 end
 
+-- Every read of a merchant and every trainer window: the rows' vendor prices and ways to learn may be others since
+-- (this AddOn's own list and ForeverArtisan's Trade Contacts, saved while the window is open; FRV-565)
+FM.visitsVersion = 0
+for _, event in ipairs({ "MERCHANT_CLOSED", "TRAINER_SHOW", "TRAINER_UPDATE", "TRAINER_CLOSED" }) do
+    FM.On(event, function() FM.visitsVersion = FM.visitsVersion + 1 end)
+end
+
 -- Reads the open merchant's offers into R.vendorSeen and your reaction to it into R.vendorRep (whatever it lists);
 -- returns how many offers it recorded
 function FM.ReadMerchant()
     local r = FM.R()
     if not r then return 0 end
+    FM.visitsVersion = FM.visitsVersion + 1
     local npc, reaction = MerchantName(), MerchantReaction()
     RecordReaction(r, npc, reaction)
     local getInfo = C_MerchantFrame and C_MerchantFrame.GetItemInfo
@@ -2046,6 +2078,7 @@ local function TooltipLines(id)
         end
     end
     tooltipTries[id] = (tooltipTries[id] or 0) + 1
+    FM.AwaitItem(id)
     if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
     return nil
 end
@@ -2721,7 +2754,7 @@ local function SkillChanged()
         if not ok or sig == built.skillSig then return end
         skillPassAt = GetTime()
         FM.sources = nil
-        if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false) end
+        if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false, nil, "skill") end
     end)
 end
 FM.On("SKILL_LINES_CHANGED", SkillChanged)
@@ -2826,7 +2859,7 @@ local function RecipesChangedSoon(force, window)
         FM.recipesVersion = FM.recipesVersion + 1
         FM.sources = nil
         if FM.PicksLearned then FM.PicksLearned() end -- a pick to learn whose recipe you know now is completed (FRV-626)
-        if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false) end
+        if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false, nil, "recipes") end
     end)
 end
 
@@ -3081,8 +3114,12 @@ function FM.ItemStacks(key, p)
 end
 
 function FM.MinListPrice(key, p)
-    -- not loaded yet and no stack listed: the safe floor
-    return FM.ItemStacks(key, p) and 1 or MIN_ITEM_PRICE
+    local stacks = FM.ItemStacks(key, p)
+    -- not loaded yet and no stack listed: the safe floor, which counts for an item listed about as low
+    if stacks == nil and not (p and p.ladder and p.ladder[1] and p.ladder[1][1] > 2 * MIN_ITEM_PRICE) then
+        FM.AwaitItem(FM.ItemIDFromKey and FM.ItemIDFromKey(key) or key)
+    end
+    return stacks and 1 or MIN_ITEM_PRICE
 end
 
 ---------------------------------------------------------------- what you own

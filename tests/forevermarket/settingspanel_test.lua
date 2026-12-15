@@ -535,7 +535,7 @@ end)
 
 H.test("settings page: the About tab lists the version, the commands of /fm help and where to report", function()
     local FM, made = Load(nil)
-    H.eq(#FM.HELP_LINES, 26, "the commands of /fm help")
+    H.eq(#FM.HELP_LINES, 27, "the commands of /fm help")
     local box
     for _, b in ipairs(made.boxes) do
         if b.text == "https://github.com/matejkadlec/forever-addons/issues" then box = b end

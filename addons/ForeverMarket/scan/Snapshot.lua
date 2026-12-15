@@ -62,10 +62,12 @@ function FM.ResetSignatures()
     lastSignature = {}
 end
 
--- Run fn(entry, index) over a list, perFrame entries per frame, then onDone()
-function FM.RunSliced(list, perFrame, fn, onDone)
+-- Run fn(entry, index) over a list, perFrame entries per frame, then onDone(). timing: the run its frames after the
+-- first belong to (core/Timing.lua, FRV-564; the first runs inside the caller's)
+function FM.RunSliced(list, perFrame, fn, onDone, timing)
     local index = 1
     local total = #list
+    local nextFrame
     local function step()
         local stop = math.min(total, index + perFrame - 1)
         for i = index, stop do
@@ -73,11 +75,12 @@ function FM.RunSliced(list, perFrame, fn, onDone)
         end
         index = stop + 1
         if index <= total then
-            C_Timer.After(0, step)
+            C_Timer.After(0, nextFrame)
         elseif onDone then
             onDone()
         end
     end
+    nextFrame = FM.TimingFrame(timing, step)
     if total == 0 then
         if onDone then onDone() end
     else
@@ -375,6 +378,8 @@ function FM.FinalizeSnapshot(snap, onDone)
     local stamp = "r" .. Enc(nowMinutes)
     local totals = { sold = 0, soldItems = 0, own = 0 }
     local started = debugprofilestop and debugprofilestop() or 0
+    local timing = FM.TimingStart("save", "scan") -- /fm perf's record of it (FRV-564)
+    FM.TimingIn(timing)
 
     FM.RunSliced(keys, 250, function(key)
         local agg = snap.keys[key]
@@ -456,12 +461,14 @@ function FM.FinalizeSnapshot(snap, onDone)
                 snap.source == "rep" and "Another AddOn's full scan" or "Deep scan",
                 FM.FormatCount(snap.nAuctions), FM.FormatCount(#snap.order), sinceText, auctionatorText))
         end
+        FM.TimingDone(timing)
         if FM.OnDeepScanSaved then
-            local ok, err = pcall(FM.OnDeepScanSaved)
+            local ok, err = pcall(FM.OnDeepScanSaved, "scan")
             if not ok and geterrorhandler then geterrorhandler()(err) end
         end
         if onDone then onDone(totals) end
-    end)
+    end, timing)
+    FM.TimingOut(timing)
 end
 
 -- Auctionator incremental scan results (BrowseResultInfo list) -> light "b" records

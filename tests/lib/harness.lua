@@ -55,8 +55,10 @@ end
 -- the row tooltips' shared sections and their switches (ui/RowTips.lua, FRV-546) follow the marketplace window's last
 -- file, and its row tooltips read them; the sniper's price thresholds (trade/SnipePrice.lua, FRV-558) follow the Picks
 -- plan, and the table's snipe targets read them; what a refused quote tells the sniper (scan/SniperQuote.lua, FRV-614)
--- follows the search queue, and the sniper reads it
+-- follows the search queue, and the sniper reads it; what the marketplace's own work costs (core/Timing.lua, FRV-564)
+-- follows the tour, and the passes it times read it
 local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.lua", ["core/Guide.lua"] = "core/Tour.lua",
+    ["core/Tour.lua"] = "core/Timing.lua",
     ["scan/SearchQueue.lua"] = "scan/SniperQuote.lua",
     ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/Picks.lua"] = "trade/PickState.lua",
     ["trade/PickState.lua"] = "trade/SnipePrice.lua" } }
@@ -64,8 +66,10 @@ local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.l
 -- Load AddOn files the way the client does: each file gets (addonName, namespace) as its varargs. An entry of files
 -- that is a list (H.MARKET_TABLE) loads its files in its order; a file of FOLLOWS brings the ones after it.
 -- Returns the namespace and the fresh global environment the files ran in.
-function H.LoadAddon(folder, files)
+-- before(env): a change of the client's world before the first file reads it
+function H.LoadAddon(folder, files, before)
     local env = Stubs.NewEnvironment()
+    if before then before(env) end
     local addonName = folder:match("([^/]+)$")
     local ns = {}
     local list, named = {}, {}
