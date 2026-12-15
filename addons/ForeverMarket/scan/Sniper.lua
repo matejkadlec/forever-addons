@@ -1806,14 +1806,15 @@ local function Tick()
         if now - S.watchSent >= WATCH_IDLE_GAP then watch = NextWatch(b) end
     else
         -- one watched item per round, once the round's sniped items are searched: the round grows by one search, the
-        -- snipes keep their pace (FRV-151); a turn no watched item may take goes to the next snipe
+        -- snipes keep their pace (FRV-151); a turn no watched item may take goes to the next snipe, and so does the one
+        -- of a round that had its watched item already (it went in the middle, held back for a hot item, FRV-615)
         local watches = CountWatches(b) > 0
         local may = watches and MayGo("watch", hot)
         if not watches then S.held.watch = nil end
-        if may and (hot or (S.roundStart and S.roundDone == n)) then watch = NextWatch(b, hot ~= nil) end
+        if may and (hot or (S.roundStart and S.roundDone == n and not S.roundSeen.watch)) then watch = NextWatch(b, hot ~= nil) end
         if watch then S.held.watch = nil else key = NextSniped(b, hot) end
         S.lastKey = key
-        if watch or key then CountRound(n + (may and 1 or 0), watch and "watch" or key) end
+        if watch or key then CountRound(n + ((watch or S.roundSeen.watch) and 1 or 0), watch and "watch" or key) end
     end
     if watch then
         SendWatchSearch(watch)
@@ -2166,30 +2167,33 @@ local function Call(which, fn, ...)
 end
 
 -- A quote that got dearer than the offers at your price (FRV-614): its total tells how many of the units asked are there
--- (FM.SnipeUnitsThere), the item's note keeps it, and a hit of those units is ready for the next wheel step. Returns
--- what the chat says of it, nil without the item's answer
+-- (FM.SnipeUnitsThere), the item's note keeps it, and a hit of those units is ready for the next wheel step. An answer
+-- that came since the purchase started is the one it is read against; when every unit asked fits its rows, none is
+-- proven gone: no note, the next wheel step asks for that answer's hit. Returns what the chat says of it, nil without
+-- the item's answer
 local function TooDear(buy)
     local key = buy.key
     local limit, pic = Limit(key), S.picture[key]
     if not (limit and pic) then return nil end
     local rows, shown = Offered(key, pic, limit)
     -- below: what the purchase could take; a row at your price the budget did not reach is one above, as for its cap
+    -- (the reach is the one of the answer the purchase was made from, a newer one is split at your price)
+    local reach = pic.t == buy.foundAt and buy.reach or limit
     local below, above = {}, {}
     for _, row in ipairs(rows) do
-        local list = row[1] <= buy.reach and below or above
+        local list = row[1] <= reach and below or above
         list[#list + 1] = row
     end
     for _, row in ipairs(pic.rows) do
         if row[1] > limit then above[#above + 1] = row end
     end
     local sure, maybe = FM.SnipeUnitsThere(buy.qty, buy.quote, below, above)
-    FM.SnipeNoteQuote(key, shown, sure, maybe)
+    local changed = sure + maybe >= buy.qty
+    if not changed then FM.SnipeNoteQuote(key, shown, sure, maybe) end
     local hit = ReadyHit(key)
+    if changed then return "the offers changed meanwhile" .. (hit and ", the next wheel step asks again" or "") end
     local n = sure > 0 and sure or maybe
     if n <= 0 then return "the units at your price are gone" end
-    if sure >= buy.qty then -- an answer that came since shows other offers: this quote fits them
-        return "the offers changed meanwhile" .. (hit and ", the next wheel step asks again" or "")
-    end
     local said
     if sure > 0 then
         said = string_format("only %s of the %s units %s%s still there at your price", FM.FormatCount(n),

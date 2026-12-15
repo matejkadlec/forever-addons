@@ -3659,7 +3659,8 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
   one short first-in first-out list (at most 8), never an item twice; a lead request (the Sell tab's row, the Buy
   tab's selected row) goes to the front and replaces its asker's older lead request. While the sniper snipes, the list
   goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s since it was asked and
-  since the last request went out: the sniper and the list take turns. Undercut scan waits while a Sell request waits
+  since the last request went out: the sniper and the list take turns (since 1.168 each request waits up to 30 s while a
+  sniped item is busy, FRV-615). Undercut scan waits while a Sell request waits
 * Tests `buy_test.lua`, `searchqueue_test.lua`. Not yet verified in game: `SendBrowseQuery` from AddOn code and the
   browse events (`docs/forever-api-notes.md`)
 
@@ -3729,7 +3730,8 @@ them).
   time (the next waits for the answer, at most 3 s), at least 0.65 s apart, only with the AH's throttle ready, never
   in combat, for a deep scan or over Blizzard's commodity Sell page and the Buy page of an item not sniped (an item
   search also over Blizzard's item Buy and Sell pages). While the sniper snipes its searches come first: a Sell tab
-  search goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s; until 1.147 the
+  search goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s (since
+  1.168 up to 30 s while a sniped item is busy, FRV-615); until 1.147 the
   newest request replaced an older one, since 1.148 (FRV-97, the Buy tab) requests wait in a short first-in first-out
   list (see Buy tab below)
 * **Items with variants** (1.72.4): gear with "of the ..." variants (`FM.HasVariants`, or gear never checked for them,
@@ -5234,6 +5236,9 @@ per purchase.
     units are there for sure, the others may be (160 asked of 15 at 12s 40c, 78 at 12s 43c and 100 at 12s 60c, 60 more
     at 12s 90c, the quote 20g 26s 50c: 100 sure, 15 possible). When no x fits (the list is older than what the server
     sells), nothing is sure and half of the units asked are possible
+  * An answer that comes between the purchase and its quote (a search already on its way) is the one the quote is read
+    against. When every unit asked fits its rows at your price, none is proven gone: no note, the chat says "the offers
+    changed meanwhile", the next wheel step asks for that answer's units
   * A hit of the sure units is ready at once, so the next wheel step buys them without a search; after it one of the
     possible ones, the same way. Such a hit spans several prices like any other, and lives 10 s or until the item's next
     answer. From 1.139 to 1.167 the item bought one price at a time after a refusal
@@ -5249,7 +5254,7 @@ per purchase.
     your price are gone"
 * No ghost listings any more (1.168, FRV-616): from 1.139 to 1.167 (FRV-482) an offer the server refused twice, with the
   sniper's own search between the two still showing it, was left out of the item's offers for up to 48 hours. Most such
-  rows were units just sold or held, which the AH shows a few seconds longer: on 2026-12-13 96 Murloc Eyes were refused
+  rows were units just sold or held, which the AH shows a few seconds longer: on 2026-12-09 96 Murloc Eyes were refused
   twice and 98 bought within the next minute. The saved ones (`R.snipe.ghosts`) are dropped at the first read
 * Each failure is said once (1.102, FRV-373): the chat line "Snipe of <item> cancelled: <reason>" (or "failed: ..."
   for a confirmed purchase) comes once per item, reason and offer, so a wheel step that meets the same refusal again

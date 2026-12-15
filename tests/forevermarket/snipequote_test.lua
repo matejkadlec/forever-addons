@@ -4,7 +4,7 @@
 --   * the server takes a unit above your price only when the ones at or under it ran out, so the quote's total and the rows
 --     the last answer showed say how many units at your price are left: exactly when one number fits, else the fewest are
 --     sure and the others possible; when none fits nothing is sure and half of the units asked are possible
---   * the real quotes are from the maintainer's log of 2026-12-13 (FRV-610): a purchase right after three of them got
+--   * the real quotes are from the maintainer's log of 2026-12-09 (FRV-610): a purchase right after three of them got
 --     exactly the units the sum names
 --   * the note follows later answers: more units shown are new ones, fewer take the absent ones off first, then the
 --     possible ones; units bought come off what it shows; it runs out 20 s after its quote, later each time it is proven

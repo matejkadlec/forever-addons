@@ -1012,7 +1012,7 @@ local function OwnSearches(FM, env, ah)
     end
 end
 
--- FRV-614: what a refused quote tells. Others' rows of the maintainer's log (2026-12-13, Rugged Leather's price levels)
+-- FRV-614: what a refused quote tells. Others' rows of the maintainer's log (2026-12-09, Murloc Eye)
 local ABOVE = { { 162, 106 }, { 164, 11 }, { 170, 68 }, { 172, 1040 } }
 local function With(rows)
     local all = {}
@@ -1058,6 +1058,40 @@ H.test("sniper: the units surely there first, then the ones that may be, no sear
     env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
     H.eq(Hit(FM, LEATHER), 0, "nothing left")
     H.same({ FM.SnipeItemState(tostring(LEATHER)).got, FM.SnipeItemState(tostring(LEATHER)).paid }, { 115, 144600 }, "115 bought")
+end)
+
+-- An answer that comes between a purchase's start and its quote (a search that was already on its way): the quote is read
+-- against that newer list, of which it took the cheapest units
+H.test("sniper: a refused quote that fits a newer answer hides no unit of it (FRV-614)", function()
+    local function Asked(max)
+        local FM, env, ah = Load()
+        FM.SnipeSet(tostring(LEATHER), 100, max)
+        Offers(env, ah, LEATHER, { { 90, 10 } })
+        FM.SnipeBuyClick()
+        H.same(ah.started, { { LEATHER, 10 } }, "10 asked at 90")
+        env.clock = env.clock + 0.5 -- the newer answer comes half a second later
+        return FM, env, ah
+    end
+    local newer = { { 90, 3 }, { 97, 40 }, { 99, 30 }, { 120, 50 } }
+    local FM, env, ah = Asked(10)
+    Offers(env, ah, LEATHER, newer)
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 94, 3 * 90 + 7 * 97)
+    H.same({ #ah.confirmed, ah.cancelled }, { 0, 1 }, "above the cap at mixed prices: cancelled")
+    H.eq(Prints(env, "the offers changed meanwhile, the next wheel step asks again"), 1, "said")
+    H.eq(FM.SnipeNoteLives(tostring(LEATHER)), false, "no unit is proven gone: no note")
+    H.eq(Quote(FM, env, ah, 3 * 90 + 7 * 97), 10, "the next wheel step asks for all 10 again")
+    H.same(ah.confirmed, { { LEATHER, 10 } }, "bought")
+    -- without a max: every unit of the newer answer
+    FM, env, ah = Asked()
+    Offers(env, ah, LEATHER, newer)
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 94, 3 * 90 + 7 * 97)
+    H.eq(Hit(FM, LEATHER), 73, "all 73 at your price")
+    -- units from above your price still prove the rest gone
+    FM, env, ah = Asked()
+    Offers(env, ah, LEATHER, newer)
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 111, 3 * 90 + 7 * 120)
+    H.eq(Prints(env, "only 3 of the 10 units are surely still there at your price, the next wheel step buys them"), 1, "said (4 fit too)")
+    H.eq(Hit(FM, LEATHER), 3, "3 of the 73")
 end)
 
 H.test("sniper: nothing left at your price: no purchase until an answer shows more units, or 20 s later (FRV-614)", function()
@@ -1188,7 +1222,7 @@ H.test("sniper: a purchase that fails without a quote tells nothing of the units
     H.eq(Prints(env, "the offer is gone"), 1, "said once")
 end)
 
--- Murloc Eye, 2026-12-13: 96 asked and refused twice, then three purchases got 98 within the minute. The ghost
+-- Murloc Eye, 2026-12-09: 96 asked and refused twice, then three purchases got 98 within the minute. The ghost
 -- listings of FRV-482 kept its row out for hours after two refusals
 H.test("sniper: a row refused twice is asked again, and bought when the units are there (FRV-616)", function()
     local FM, env, ah = Load()

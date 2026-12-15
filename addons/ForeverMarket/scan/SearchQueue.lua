@@ -16,7 +16,8 @@ local _, FM = ...
 --     lead request. The list goes out from this file's tick while the sniper does not snipe, and while it snipes in
 --     the sniper's slot once the sniper has nothing to search or the request has waited REQUEST_WAIT seconds since it
 --     was asked and since the last request went out (FM.SearchRequestTurn): the sniper and the list take turns, and a
---     price is never more than a few seconds away
+--     price is never more than a few seconds away (while a sniped item is busy each request waits for it, 30 s at
+--     most, FRV-615)
 -- The answer is read where every search's is (scan/Search.lua, FM.live[key]); its result event ends the wait.
 
 local type = type

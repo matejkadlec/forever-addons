@@ -223,3 +223,43 @@ H.test("sniper and watches: a watched item and the Sell tab wait for a busy item
     Ticks(4)
     H.eq(#at[W2], 2, "the Sell tab's price after a few seconds")
 end)
+
+H.test("sniper and watches: a watched item searched in the middle of a busy round takes no turn at its end (FRV-615)", function()
+    local FM, env, ah, Ticks = Load()
+    for _, id in ipairs({ LEATHER, THICK, 2934, 2319 }) do FM.SnipeSet(tostring(id), 100) end
+    Watch(FM, env, W1)
+    -- one item busy for a time that ends at every point of a round: afterwards the snipes keep their pace
+    local n = 0
+    for busy = 16, 30 do
+        for _ = 1, busy do
+            n = n + 1
+            ah.results[LEATHER] = { { unitPrice = 90, quantity = 5 + n % 7, numOwnerItems = 0 } }
+            Ticks(1)
+        end
+        ah.results[LEATHER] = {}
+        Ticks(20) -- no longer busy
+        local from = #ah.searched
+        Ticks(20)
+        local watched = 0
+        for i = from + 1, #ah.searched do
+            if ah.searched[i] == W1 then watched = watched + 1 end
+        end
+        H.eq(watched, 4, "busy for " .. busy .. " s: one of five searches is the watched item's")
+    end
+end)
+
+H.test("sniper and watches: the banner's round stays right while no watched item may go (FRV-615)", function()
+    local FM, env, ah, Ticks = Load()
+    FM.SnipeSet(tostring(LEATHER), 100)
+    FM.SnipeSet(tostring(THICK), 300)
+    Watch(FM, env, W1)
+    Ticks(6)
+    env.AuctionHouseFrame = { AuctionsFrame = { IsShown = function() return true end } }
+    Ticks(300)
+    H.eq((FM.SnipeStatus()):find("a round takes about 2 s", 1, true) ~= nil, true, "the Auctions tab open: " .. FM.SnipeStatus())
+    env.AuctionHouseFrame = nil
+    Ticks(2)
+    H.eq((FM.SnipeStatus()):find("a round takes about [23] s") ~= nil, true, "closed again: " .. FM.SnipeStatus())
+    Ticks(6)
+    H.eq((FM.SnipeStatus()):find("a round takes about 3 s", 1, true) ~= nil, true, "with the watched item: " .. FM.SnipeStatus())
+end)
