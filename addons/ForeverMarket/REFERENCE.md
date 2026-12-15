@@ -780,8 +780,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
 
 * Rows come from the ForeverArtisan AddOns of the logged in character: every recipe of its professions that
   ForeverMarket reads, Alchemy, Blacksmithing, Cooking, Engineering, First Aid, Leatherworking, Mining (its smelts,
-  from the client's own data since 1.150: below) and Tailoring (`PROFESSIONS` in trade/Sources.lua; Enchanting
-  makes no items here, and Herbalism, Skinning and Fishing only what their own windows list: `windowCrafts`),
+  from the client's own data since 1.150: below) and Tailoring (`PROFESSIONS` in trade/Sources.lua; of
+  Enchanting, Herbalism, Skinning and Fishing the known recipes that make an item, once their window was open:
+  `windowCrafts`),
   learned, plus recipes it can learn now from a trainer, a vendor pattern or a pattern on the AH up to the skill cap,
   and every vendor offer in Trade Contacts. A trainer's and a vendor's recipes and prices are known only after the
   trainer or vendor was opened once (Trade Contacts, `R.vendorSeen`): Learn's empty text, Learn's and Craft's tab
@@ -1455,9 +1456,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       window listed it. Someone else's window (a linked profession, a guild's, an NPC crafting for you) is never read
     * you learned it this session (`NEW_RECIPE_LEARNED`: its recipe ID comes with it)
     * Since 1.170 (FRV-638) the window's word also counts for a recipe ForeverArtisan lists as not learned yet, and a
-      learned recipe in no list at all (Skinning's Camp Chair, Fishing's Fish Bowl, Herbalism's Incense Candle, a
-      recipe newer than the lists) is a craft made from what the window says of it (`windowCrafts`, below): open the
-      profession's window once. It has no skill-up colors, and Learn never had it. Unlearn the profession and its crafts
+      learned recipe in no list at all (Skinning's Camp Chair, Fishing's Fish Bowl, Herbalism's Incense Candle,
+      Enchanting's rods, wands and oils, a recipe newer than the lists) is a craft made from what the window says of
+      it (`windowCrafts`, below): open the profession's window once. It has no skill-up colors, and Learn never had it. Unlearn the profession and its crafts
       leave at the next pass
     * the live tooltip of one of its pattern items says "Already known". A pattern item whose data the game has not
       loaded yet tells neither (until 1.55 that read as "not known"): it is asked for, and the marketplace computes

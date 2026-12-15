@@ -488,6 +488,13 @@ H.test("window crafts: a known recipe in no list and no client table is a learne
     Open(env)
     craft = Craft(FM.BuildSources(), "399001")
     H.same({ craft.learned, craft.prof, craft.skillNow, craft.grayAt }, { true, "LW", 240, nil }, "a Leatherworking craft at your skill")
+    -- Enchanting: what makes an item is a craft, an enchant makes none
+    ProfWindow(env, 333, "Enchanting", { [7421] = { "Runed Copper Rod", true }, [7418] = { "Enchant Bracer", true } },
+        { [7421] = { 6218, { 6217, 1 } }, [7418] = { nil, { 10940, 1 } } })
+    Open(env)
+    craft = Craft(FM.BuildSources(), "6218")
+    H.same({ craft.learned, craft.prof, craft.profName }, { true, "Enchanting", "Enchanting" }, "an Enchanting craft")
+    H.eq(FM.R().windowCrafts.Tester["Enchant Bracer"], nil, "an enchant is none")
     -- a /reload keeps both, the window closed; "/fm forget" drops another character's
     opts.db = env.ForeverMarketDB
     local FM2 = Load(opts)
