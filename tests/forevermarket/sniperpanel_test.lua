@@ -29,7 +29,8 @@
 --     done leaves only the item still sniped (Thick Leather 30/30, Light Leather 248/248, Light Hide 31/31 done,
 --     Deeprock Salt 0/5), Clear paused removes only the paused rows (a done and paused one too), each at once; a button
 --     with nothing to remove is disabled and its tooltip says how many items it removes
---   * FRV-482: a row's tooltip names the ghost listings the sniper ignores, Cheapest now shows the next real units
+--   * FRV-616: Cheapest now and the units at your price are the AH's list as it is, also after a refused quote; the row's
+--     tooltip names no ghost listings (FRV-482 did)
 --   * FRV-374: while sniping the list and its bar take the wheel only while Shift is held
 --   * FRV-506 (Every sniped item needs max units on): the Amount dialog has the item's name as its title, a focused box, no
 --     close button, Esc closes it; Enter 2 adds the item at the path's price as 0/2; Esc, an empty box or 0 add nothing
@@ -43,7 +44,7 @@ local H = require("harness")
 local UI = require("ui_stubs")
 
 -- core/Tour.lua: the window registers the guided tour's anchors (FRV-167); core/Guide.lua comes before it, as in the .toc
-local FILES = { "core/Core.lua", "core/Guide.lua", "core/Tour.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/Sniper.lua", "ui/Filters.lua", "ui/SniperPanel.lua" }
+local FILES = { "core/Core.lua", "core/Guide.lua", "core/Tour.lua", "core/Codec.lua", "core/Store.lua", "scan/SearchQueue.lua", "scan/SniperQuote.lua", "scan/Sniper.lua", "ui/Filters.lua", "ui/SniperPanel.lua" }
 local LEATHER, HIDE, SWORD = 2318, 4235, 2488 -- two commodities and an item sold per auction
 local GOLD = 1000000
 
@@ -669,20 +670,22 @@ H.test("sniper window: 15 items all reach the list, the list takes the wheel onl
     H.eq(f.scrollBox.mouseWheel, true, "sniping off: the wheel scrolls the list")
 end)
 
-H.test("sniper window: a row's tooltip names the ghost listings it ignores, Cheapest now shows the next units (FRV-482)", function()
+H.test("sniper window: the row shows the AH's list as it is, its tooltip names no ghost listings (FRV-616)", function()
     local FM, env, ah = Load()
     local key = tostring(HIDE)
     FM.SnipeSet(key, 500)
     local f = Open(FM, env)
-    FM.R().snipe.ghosts = { [key] = { [400] = { q = 3, t = env.clock } } } -- refused twice while the AH still showed it
     ah.results[HIDE] = {
         { unitPrice = 400, quantity = 3, numOwnerItems = 0 },
-        { unitPrice = 450, quantity = 2, numOwnerItems = 0 }
+        { unitPrice = 450, quantity = 2, numOwnerItems = 0 },
+        { unitPrice = 600, quantity = 50, numOwnerItems = 0 }
     }
     env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", HIDE)
+    FM.SnipeBuyClick()
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 530, 450 * 2 + 600 * 3 - 50) -- none of the 3 at 4s there, by a quote nothing explains
+    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", HIDE)
     local row = f.scrollBox.rows[1]
-    H.eq(row.cheap:GetText():find(FM.FormatMoney(450), 1, true), 1, "Cheapest now: the next real units, not the ghost")
-    H.eq(FM.SnipePaused(key), false, "nothing paused")
+    H.eq(row.cheap:GetText():find(FM.FormatMoney(400), 1, true), 1, "Cheapest now: as the AH shows it")
     H.eq(row.state:GetText():find("paused", 1, true), nil, "the row does not say paused")
     local lines = {}
     env.GameTooltip = {
@@ -694,10 +697,8 @@ H.test("sniper window: a row's tooltip names the ghost listings it ignores, Chea
     }
     Fire(row, "OnEnter")
     local text = table.concat(lines, "\n")
-    H.eq(text:find("Ignored: ghost listings (the server refuses them, but the AH still shows them)", 1, true) ~= nil, true,
-        "the tooltip says why it ignores them")
-    H.eq(text:find("  3 at " .. FM.FormatMoney(400), 1, true) ~= nil, true, "and names the ghost: 3 at its price")
-    H.eq(text:find("Cheapest now: " .. FM.FormatMoney(450), 1, true) ~= nil, true, "Cheapest now leaves the ghost out")
+    H.eq(text:lower():find("ghost", 1, true), nil, "nothing about ghost listings")
+    H.eq(text:find("At or under your price: 5", 1, true) ~= nil, true, "the 5 units the AH shows")
 end)
 
 H.test("sniper window: while sniping the list takes the wheel only with Shift held (FRV-374)", function()

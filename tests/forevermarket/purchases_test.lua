@@ -5,6 +5,8 @@
 --     (it confirms inside its own handler of the quote event, before the log's handler sees that quote)
 --   * FRV-373, FRV-612: a sniper purchase at a quote under the offers shown is logged with that quote's total, one at a
 --     quote inside the cap of several offers too
+--   * FRV-614, FRV-615: what a refused quote or a purchase leaves in the item's last answer is bought by the next wheel
+--     step, with no search in between; each purchase is a line of its own (the hits' rules: sniper_test.lua)
 --   * any other window's purchase (Blizzard's, Auctionator): the quote that came after its start prices its confirm of
 --     the same item and units, also when the confirm comes before the quote; a quote of another purchase never does
 --   * the repair: a line gets the total of its purchase's buyer mail (the same character, item, units, sent within
@@ -72,11 +74,12 @@ H.test("purchases: a sniper purchase is logged with its own quote, also right af
     H.eq(#ah.confirmed, 0, "the dearer quote is not confirmed")
     Offer(env, ah, LEATHER, 101, 40)
     FM.SnipeBuyClick()
-    env.FireEvent("COMMODITY_PRICE_UPDATED", 101, 4040) -- confirmed inside the sniper's own handler
+    H.same(ah.started[2], { LEATHER, 20 }, "half of them asked: that quote fits none of the offers shown (FRV-614)")
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 101, 2020) -- confirmed inside the sniper's own handler
     H.eq(#ah.confirmed, 1, "confirmed")
     env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
     H.eq(#FM.R().buys, 1, "one line")
-    H.eq(LastLine(FM), string.format("%d,%d,40,4040,Tester", env.clock, LEATHER), "40 for 40s 40c, not the rejected 1g 60s")
+    H.eq(LastLine(FM), string.format("%d,%d,20,2020,Tester", env.clock, LEATHER), "20 for 20s 20c, not the rejected 1g 60s")
     H.eq(FM.BoughtUnit(tostring(LEATHER)), 101, "you paid 1s 01c a unit")
 end)
 
@@ -125,6 +128,88 @@ H.test("purchases: a sniper purchase is logged with its quote, under the offers 
     env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
     H.eq(LastLine(FM), string.format("%d,%d,10,440,Tester", env.clock, THICK), "10 for 4s 40c, not the 4s their cheapest cost")
     H.eq(FM.SnipeSaved(tostring(THICK)).paid, 440, "and Bought now's gold")
+end)
+
+-- Others' offers of several prices, cheapest first: rows { unit, qty }
+local function Offers(env, ah, id, rows)
+    local list = {}
+    for i, row in ipairs(rows) do list[i] = { unitPrice = row[1], quantity = row[2], numOwnerItems = 0 } end
+    ah.results[id] = list
+    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id)
+end
+
+-- The sniper at the AH; Step(total) = one wheel step and the server's quote: the units asked and whether it was bought
+local function Sniping()
+    local FM, env, ah = Load()
+    FM.ahOpen = true
+    FM.snipeWindowShown = true
+    FM.SnipeStart()
+    local function Step(total)
+        local started, confirmed = #ah.started, #ah.confirmed
+        FM.SnipeBuyClick()
+        if #ah.started == started then return 0, false end
+        local qty = ah.started[#ah.started][2]
+        env.FireEvent("COMMODITY_PRICE_UPDATED", math.floor(total / qty), total)
+        local bought = #ah.confirmed > confirmed
+        if bought then env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED") end
+        return qty, bought
+    end
+    return FM, env, ah, Step
+end
+
+H.test("purchases: units left in the last answer are bought by the next wheel step, no search in between (FRV-615)", function()
+    local FM, env, ah, Step = Sniping()
+    local key = tostring(LEATHER)
+    FM.SnipeSet(key, 100)
+    Offers(env, ah, LEATHER, { { 90, 12 } })
+    FM.SnipeBuyClick()
+    Offers(env, ah, LEATHER, { { 90, 12 }, { 95, 30 }, { 120, 100 } }) -- 30 more, while it waits for its quote
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 90, 1080)
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    local hit = FM.SnipeItemState(key).hit
+    H.same({ hit.qty, hit.rows }, { 30, { { 95, 30, 30 } } }, "the 12 bought are off, the 30 are ready")
+    H.same({ Step(2850) }, { 30, true }, "bought by the next wheel step")
+    H.same({ Step(90) }, { 0, false }, "nothing left of that answer: no purchase before the next one")
+    H.same(ah.confirmed, { { LEATHER, 12 }, { LEATHER, 30 } }, "two purchases")
+    local lines = FM.R().buys
+    H.same({ #lines, LastLine(FM) }, { 2, string.format("%d,%d,30,2850,Tester", env.clock, LEATHER) }, "a line each, at its own total")
+    local times = FM.SnipeData().times
+    H.eq(times[2]:find(",bought,p,,", 1, true) ~= nil, true, "the timing log: from the last purchase, no search")
+end)
+
+H.test("purchases: after a purchase whose rows are not known the rest is counted, not guessed (FRV-615)", function()
+    local FM, env, ah, Step = Sniping()
+    local key = tostring(LEATHER)
+    FM.SnipeSet(key, 100)
+    Offers(env, ah, LEATHER, { { 90, 10 } })
+    FM.SnipeBuyClick()
+    Offers(env, ah, LEATHER, { { 90, 10 }, { 95, 10 } })
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 89, 890) -- 10 units the list does not show
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    H.eq(FM.SnipeItemState(key).hit.qty, 10, "20 shown, 10 bought: 10 of them ready")
+    H.same({ Step(950) }, { 10, true }, "a quote for the dearer ones is inside their cap")
+    H.same({ Step(90) }, { 0, false }, "20 bought: nothing left")
+end)
+
+H.test("purchases: several buyers took the cheapest units: what is there is bought in two wheel steps (FRV-614)", function()
+    local FM, env, ah, Step = Sniping()
+    local key = tostring(LEATHER)
+    FM.SnipeSet(key, 161)
+    local rows = { { 155, 2 }, { 161, 94 }, { 162, 106 }, { 164, 11 } }
+    Offers(env, ah, LEATHER, rows)
+    local there = 2 * 155 + 17 * 161
+    H.same({ Step(there + 77 * 162) }, { 96, false }, "96 asked, 19 of them there: refused")
+    local qty, bought = Step(there)
+    H.same({ qty, bought }, { 19, true }, "the next wheel step buys the 19")
+    H.eq(LastLine(FM), string.format("%d,%d,19,%d,Tester", env.clock, LEATHER, there), "logged at what they cost")
+    local times = FM.SnipeData().times
+    H.same({ times[1]:find(",dearer,s,", 1, true) ~= nil, times[2]:find(",bought,q,,", 1, true) ~= nil }, { true, true },
+        "the timing log: refused from an answer, bought from that quote, no search")
+    Offers(env, ah, LEATHER, rows)
+    H.same({ Step(12 * 161) }, { 12, true }, "the same list again: the 12 that only may be there")
+    Offers(env, ah, LEATHER, rows)
+    H.same({ Step(161) }, { 0, false }, "and once more: nothing is asked")
+    H.same(ah.confirmed, { { LEATHER, 19 }, { LEATHER, 12 } }, "two purchases")
 end)
 
 -- FRV-189: a purchase by hand of an item the sniper buys for picks lets those picks follow it at once
