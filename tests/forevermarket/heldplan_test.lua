@@ -287,6 +287,67 @@ H.test("held plan: an edit reads the settings the plan was made with, a change t
     end
 end)
 
+H.test("held plan: an accepted pick, one back from hiding and the Add item dialog read the plan's settings too", function()
+    local CHANGES = {
+        { "Profit 900%", function(FM) FM.GetSettings().tableProfitPct = 900 end },
+        -- Bankalt knows the belt too
+        { "another character", function(FM) FM.SetTableChar("Bankalt") end },
+        { "another profession", function(FM) FM.GetSettings().tableProf = "Tailor" end },
+        { "Exclude stock for crafting", function(FM) FM.FilterSet("picks").noStock = true end },
+    }
+    local function Text(p)
+        return p and table.concat({ p.key, tostring(p.char), tostring(p.amount), tostring(p.invest), table.concat(p.steps or {}, "/") }, " ")
+    end
+    -- what each action makes of the belt, with the change made first or never
+    local ACTS = {
+        { "Change amount of an accepted pick", function(FM)
+            H.eq(FM.FreezePick(M.BELT, true), true, "accepted")
+            return function()
+                H.same({ FM.SetPickAmount(M.BELT, 7) }, { true }, "a new target")
+                return Text(Pick(FM, M.BELT))
+            end
+        end },
+        { "Reset amount of an accepted pick", function(FM)
+            H.eq(FM.FreezePick(M.BELT, true), true, "accepted")
+            H.same({ FM.SetPickAmount(M.BELT, 7) }, { true }, "a new target")
+            return function()
+                H.same({ FM.SetPickAmount(M.BELT, nil) }, { true }, "Reset amount")
+                return Text(Pick(FM, M.BELT))
+            end
+        end },
+        { "a pick with your number back from hiding", function(FM)
+            H.same({ FM.SetPickAmount(M.BELT, 7) }, { true }, "your number")
+            H.eq(FM.HidePick(M.BELT), true, "hidden")
+            return function()
+                H.eq(FM.UnhidePick(M.BELT), true, "shown again")
+                return Text(Pick(FM, M.BELT))
+            end
+        end },
+        { "the Add item dialog", function(FM)
+            return function()
+                local preview, why = FM.PickPreview(M.BELT, "craft", nil, nil)
+                H.eq(why, nil, "a preview")
+                return preview.n .. " " .. tostring(preview.own) .. " " .. Text(preview.pick)
+            end
+        end },
+    }
+    local function Stock(FM) FM.Owned = function(key) return key == M.LEATHER and 10 or 0 end end
+    for _, act in ipairs(ACTS) do
+        local plain = act[2]((Load(Stock)))()
+        H.eq(plain ~= nil, true, act[1] .. ": a pick")
+        for _, change in ipairs(CHANGES) do
+            local FM, env, w = Load(Stock)
+            local Act = act[2](FM)
+            change[2](FM)
+            FM.PlanPicks()
+            M.Settle(FM, env)
+            H.eq(FM.PlanWaits(), "settings changed", change[1] .. " waits")
+            H.eq(Act(), plain, act[1] .. " with " .. change[1] .. " waiting")
+            H.eq(w.plans, 0, "nothing planned")
+        end
+    end
+end)
+
 H.test("held plan: a flip that is gone and one you ignored in the same pass", function()
     local FM, env = Load(function(FM) FM.GetSettings().tableInvestPct = 40 end)
     local flip = Pick(FM, M.CLOTH)

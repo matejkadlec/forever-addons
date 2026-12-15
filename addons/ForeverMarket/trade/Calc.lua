@@ -3446,7 +3446,7 @@ function FM.ReplanPicks(edited, view, extra, slots, place)
         else
             local entry = FM.SetPickEntry(edited)
             ctx.place = place
-            pick, why = FM.WithPlanInputs(trade, FM.RemakePick, trade, ctx, edited, entry)
+            pick, why = FM.RemakePick(trade, ctx, edited, entry)
             if not pick and entry then return false, why end
             if not pick then
                 -- one of the plan never leaves silently: the summary names it and why (FRV-282)

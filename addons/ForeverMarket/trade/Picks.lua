@@ -7103,6 +7103,16 @@ function FM.PreviewPick(out, ctx, key, from, n, prices)
     return res
 end
 
+-- What judges one pick for the plan shown (out) reads the settings that plan was made with, whoever calls it: a change
+-- that waits for the next plan is not half applied (FRV-646, FM.WithPlanInputs in trade/PickState.lua)
+for _, name in ipairs({ "RemakePick", "PlaceFrozen", "RemakeFrozen", "PreviewPick" }) do
+    local judge = FM[name]
+    FM[name] = function(out, ...)
+        if not FM.WithPlanInputs then return judge(out, ...) end
+        return FM.WithPlanInputs(out, judge, out, ...)
+    end
+end
+
 -- What the crafts of the plan shown leave a flip pick of the purchases of its item since it was planned (buysAt). A craft
 -- out of scope comes after the plan's flip, as after the plan's crafts (BoughtFor), and before a flip out of scope: each
 -- purchase counts for one pick; what a craft of an older plan got before the flip was planned is none of them, nor what

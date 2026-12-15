@@ -891,8 +891,8 @@ function FM.PlanSettings()
     return Sum(Inputs(), 0)
 end
 
--- A copy of them for the plan made with them (trade.pickInputs): one of its picks made again alone reads it
--- (FM.WithPlanInputs), so a change that waits for the next plan is not half applied. Not the items you ignore: those
+-- A copy of them for the plan made with them (trade.pickInputs): one of its picks judged alone reads it
+-- (FM.WithPlanInputs, around those functions of trade/Picks.lua), so a change that waits for the next plan is not half applied. Not the items you ignore: those
 -- count at once
 function FM.PlanInputs()
     local read = Inputs()
@@ -903,7 +903,7 @@ end
 
 local pinned -- their names
 function FM.WithPlanInputs(trade, fn, ...)
-    if type(trade.pickInputs) ~= "table" then return fn(...) end
+    if not (type(trade) == "table" and type(trade.pickInputs) == "table") then return fn(...) end
     if not pinned then
         pinned = { tableFilters = true, tableRarities = true }
         for _, list in ipairs({ FM.ROW_SETTINGS or EMPTY, FM.PLAN_SETTINGS }) do
