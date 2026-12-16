@@ -1724,14 +1724,14 @@ function FM.ShoppingList(kind, row)
     return list
 end
 
--- One purchase as a step: "buy 144 Heavy Leather up to 2s 75c", "buy 20 Salt at Drac Roughcut (5c each)", a vendor's
--- price with your Bartering "(5c each, -5%)" (FRV-477)
-local function BuyText(e)
+-- One purchase as a step: "buy 144 Heavy Leather up to 2s 75c", "buy 20 Salt at Tamar (Trade District, 5c each)": the
+-- vendor nearest to the character that buys (char; nil: the logged-in one), "at vendor (5c each)" when none is known
+-- (FRV-649, FRV-650: FM.AtVendor, trade/Places.lua)
+local function BuyText(e, char)
     local text = string_format("buy %s %s", Count(e.ah + e.vendor), Name(e.key))
     if e.vendor <= 0 then return text .. " up to " .. M(e.top) end
     local unit, offer = FM.VendorUnit(e.key, false)
-    local atVendor = string_format("at %s (%s each%s)", ShortWhere(offer and offer.where), M(unit or 0),
-        FM.BarterSuffix and FM.BarterSuffix(offer) or "")
+    local atVendor = FM.AtVendor(e.key, unit, offer, char)
     if e.ah > 0 then
         return text .. string_format(": %s up to %s, %s %s", Count(e.ah), M(e.top), Count(e.vendor), atVendor)
     end
@@ -1739,13 +1739,13 @@ local function BuyText(e)
 end
 
 -- The buy step of a craft: the main purchase, the rest counted ("(+3 more)"; the tooltip lists them)
-local function BuyStep(trial, tools)
+local function BuyStep(trial, tools, char)
     local buys = Purchases(trial)
     if not buys[1] then
         return tools[1] and ("buy " .. table_concat(tools, ", ")) or nil
     end
     local more = #buys - 1 + #tools
-    return BuyText(buys[1]) .. (more > 0 and string_format(" (+%d more)", more) or "")
+    return BuyText(buys[1], char) .. (more > 0 and string_format(" (+%d more)", more) or "")
 end
 
 -- Learning a recipe as a step: at a trainer or vendor, or its pattern bought on the AH; a vendor's price with your
@@ -2368,7 +2368,7 @@ local function EvaluateCraft(c)
         pick.mailStep = #steps
     end
     local beforeBuy = #steps
-    steps[#steps + 1] = BuyStep(plan.trial, toolsToBuy)
+    steps[#steps + 1] = BuyStep(plan.trial, toolsToBuy, pick.char)
     -- the buy step follows your AH purchases since this plan (FRV-104, review round 1: FM.PickBuyStep; Evaluate keeps
     -- the plan's purchases for it)
     if c.kind ~= "level" and #steps > beforeBuy then pick.buyStep, pick.toolsToBuy = #steps, toolsToBuy end
@@ -2574,8 +2574,7 @@ local function EvaluateVendor(c)
     local conf = TradeConfidence(d, b, saturation, notes)
     local score = expected * conf
     if score < P.minScore and not want then return nil, TooSmall(score, conf) end
-    local where = row.offer.where
-    -- offer: the vendor the pick buys at; Track goes there
+    -- offer: the vendor whose price the pick counts (its own for a limited stock)
     local pick = { key = row.key, kind = "vendor", score = score, conf = conf, listAt = row.sell, invest = n * unit,
         unitProfit = m, unitCost = unit, profitUnits = items, profitAll = all, profitNew = m * n, sellShare = q, cand = c, trial = NewTrial(), held = held, listUnits = items,
         batch = items, offer = row.offer, expected = expected * conf }
@@ -2583,13 +2582,11 @@ local function EvaluateVendor(c)
         pick.amountNote = "the vendor has no more"
         pick.amountWhy = string_format("Only %s can be bought now: the vendor sells %s at a time", Count(n), Count(row.offer.limited or n))
     end
-    -- (with your Bartering: "(5c each, -5%)", FRV-477)
-    pick.steps = { string_format("buy %s at %s (%s each%s)", Count(n), ShortWhere(where), M(unit),
-        FM.BarterSuffix and FM.BarterSuffix(row.offer) or "") }
+    pick.steps = { FM.VendorFlipStep(pick) }
     local list = {
         { "h", "One listing", "listing" },
         { "l", "Buy", string_format("%s at %s each", Count(n), M(unit)) },
-        { "l", "Where", where or "?" },
+        { "w", "Where" },
     }
     if held > 0 then
         list[#list + 1] = { "l", "You hold", string_format("%s in %s, listed with them", Count(held), (StockWhere(held, row.key, true))) }
@@ -4369,36 +4366,56 @@ local function BoughtFor(pick, key, planAt, logged, upTo)
     return total
 end
 
--- The buy step of a craft pick as it is now (review round 1): the plan's AH purchases less what this character bought of
--- each on the AH since the plan was made (FM.BoughtSince, the purchase log, shared out over the plan's picks in their
--- order: BoughtFor), "buy 31 more Heavy Leather up to 2s 75c"; its vendor purchases less what a vendor sold you since,
--- the same way (FRV-634: "buy 12 more Silken Thread at ..."); tools as planned. nil while nothing was bought since (the step as planned); "bought the materials" and true when nothing is left to buy at the AH or a
--- vendor. A purchase is in your mail until you take it out: this step counts it at once, and a plan made again holds
--- it from then on (FRV-309: its take step names it, and the new plan's purchases since start after it: no unit counts
--- twice)
-function FM.PickBuyStep(pick)
+-- What a craft pick's plan buys and what of it this character bought since the plan was made: a list of { key, ah, vendor
+-- = the units still to buy at the AH and at a vendor, top, bought = the units bought }, in the plan's order; the second
+-- result: whether anything was bought. The AH's from the purchase log (FM.BoughtSince, shared out over the plan's picks
+-- in their order: BoughtFor), a vendor's the same way, whichever vendor sold them (FRV-634, FRV-648). nil for a pick
+-- whose plan buys nothing
+function FM.PickPurchases(pick)
     if type(pick) ~= "table" or type(pick.purchases) ~= "table" or type(pick.planAt) ~= "number" then return nil end
     local list, changed = {}, false
-    for _, e in ipairs(pick.purchases) do
-        local bought = (e.ah or 0) > 0 and BoughtFor(pick, e.key, pick.planAt) or 0
-        local ah = math_max(0, (e.ah or 0) - bought)
-        local sold = (e.vendor or 0) > 0 and BoughtFor(pick, FM.VendorKey(e.key), pick.planAt, true) or 0
-        local vendor = math_max(0, (e.vendor or 0) - sold)
-        local more = ah ~= (e.ah or 0) or vendor ~= (e.vendor or 0)
-        changed = changed or more
-        if ah + vendor > 0 then list[#list + 1] = { key = e.key, ah = ah, vendor = vendor, top = e.top, more = more } end
+    for i, e in ipairs(pick.purchases) do
+        local ahPlan, vendorPlan = e.ah or 0, e.vendor or 0
+        local ah = math_max(0, ahPlan - (ahPlan > 0 and BoughtFor(pick, e.key, pick.planAt) or 0))
+        local vendor = math_max(0, vendorPlan - (vendorPlan > 0 and BoughtFor(pick, FM.VendorKey(e.key), pick.planAt, true) or 0))
+        local bought = ahPlan - ah + vendorPlan - vendor
+        changed = changed or bought > 0
+        list[i] = { key = e.key, ah = ah, vendor = vendor, top = e.top, bought = bought }
     end
-    if not changed then return nil end
+    return list, changed
+end
+
+-- The buy step of a craft pick as it is now (review round 1): the plan's purchases less what was bought since
+-- (FM.PickPurchases), "buy 31 more Heavy Leather up to 2s 75c", "buy 12 more Silken Thread at ..." (FRV-634); tools as
+-- planned. nil for the step as planned: nothing was bought since, and its first purchase names no vendor (the one
+-- nearest to you is asked each time, so a frozen pick's follows a Refresh too, FRV-650); "bought the materials" and true
+-- when nothing is left to buy at the AH or a vendor. A purchase is in your mail until you take it out: this step counts
+-- it at once, and a plan made again holds it from then on (FRV-309: its take step names it, and the new plan's purchases
+-- since start after it: no unit counts twice)
+function FM.PickBuyStep(pick)
+    local all, changed = FM.PickPurchases(pick)
+    local list = {}
+    for _, e in ipairs(all or EMPTY) do
+        if e.ah + e.vendor > 0 then list[#list + 1] = e end
+    end
+    local first = list[1]
+    if not changed and not (first and first.vendor > 0) then return nil end
     local tools = pick.toolsToBuy or EMPTY
-    if not list[1] then
+    if not first then
         if tools[1] then return "buy " .. table_concat(tools, ", "), false end
         return "bought the materials", true
     end
-    local first = list[1]
-    local text = BuyText(first)
-    if first.more then text = text:gsub("^buy (%S+)", "buy %1 more", 1) end
+    local text = BuyText(first, pick.char)
+    if first.bought > 0 then text = text:gsub("^buy (%S+)", "buy %1 more", 1) end
     local more = #list - 1 + #tools
     return text .. (more > 0 and string_format(" (+%d more)", more) or ""), false
+end
+
+-- The buy step of a vendor flip, "buy 20 Salt ..." without its name: "buy 20 at Tamar (Trade District, 5c each)": the
+-- nearest vendor that asks no more than its plan counts, one with limited stock the plan's own (FRV-649, FRV-650)
+function FM.VendorFlipStep(pick)
+    local n = (tonumber(pick.listUnits) or 0) - (tonumber(pick.held) or 0)
+    return string_format("buy %s %s", Count(n), FM.AtVendor(pick.key, pick.unitCost, pick.offer, nil, pick.unitCost))
 end
 
 -- A pick that shares a crafting station (FRV-407): the picks it needs, by their numbers, at the start of its steps line
@@ -5697,6 +5714,7 @@ end
 -- (FRV-240): this function once more, a frame later, with ctx.again = { pass, places (the places it filled), keep (its
 -- picks that could not use more), short (why the first pass had fewer picks than Y) }; done() runs after the last pass
 function FM.ComputePicks(out, ctx, done)
+    FM.VendorsNewPass() -- its steps name the vendors nearest to where you are now (FRV-650)
     -- FRV-282: the plan picks of the plan shown (FM.trade) before this plan is made, for out.pickLeft; read once, in the
     -- first pass (a later pass's ctx inherits it), and copied: a plan made again after an edit writes into FM.trade
     -- itself (review round 1 of PR 112)

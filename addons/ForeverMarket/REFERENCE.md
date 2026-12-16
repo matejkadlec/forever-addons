@@ -660,7 +660,7 @@ The Legacy system's Professions tree has four perks that change what ForeverMark
   names it too ("seen by Bankalt at Honored: 10% more for you"; on a craft's materials with the material's name
   first, once). Trainer prices and the open merchant's own prices are not converted. A Picks step that buys at a
   vendor at a price your Bartering lowered names the discount (1.135, FRV-477): a craft's buy step "buy 20 Salt at
-  Drac Roughcut (5c each, -10%)" and its material's line in the tooltip "buy 20 at 5c (-10%)", a vendor resell's
+  Drac Roughcut (Raven Hill, 5c each, -10%)" and its material's line in the tooltip "buy 20 at 5c (-10%)", a vendor resell's
   step, learning a vendor's pattern "learn at ... (90s, -10%)" and a Blueprint bought at a vendor; nothing at rank 0
 * **Master Chef** (5 ranks, a 10% chance per rank of one extra result when you cook) is counted in every Cooking
   recipe (1.128, FRV-412): the recipe makes its count plus 0.1 per rank on average (`craft.yield` beside the sure
@@ -1895,9 +1895,9 @@ does (see Auto-refresh under Picks: one switch for every tab):
     from the other tabs and the picks, `settings.excluded`; listed in Items' Ignored list, the only one that offers
     Stop ignoring; `/fm exclude|include|excluded`).
   * **Track <NPC>**, the NPC's name in light blue and no "(learn)" since 1.104, its tooltip "Teaches the recipe of
-    <item>." or "Sells <item>." (TomTom arrow to the row's own vendor when it has a known place: a Vendor row's or a
-    vendor pick's, 1.36, FRV-99; with a place chosen only a vendor there: the row's own, else the cheapest one there
-    with a known spot, else no Track; else the cheapest vendor with a known place that sells it; for a recipe still to
+    <item>." or "Sells <item>." (TomTom arrow to the vendor the steps name, for an item a vendor you opened sells: the nearest one, 1.177,
+    FRV-650, see Which vendor a step names; a Vendor flip's or a vendor pick's with limited stock, or without a place
+    of yours known, its own vendor, else the cheapest with a known place; for a recipe still to
     learn, to the cheapest trainer or recipe vendor with a known place that teaches it, or to the first mob or chest
     that drops its pattern, "Drops the recipe of <item>.", 1.157, FRV-535; `FM.TrackTarget`, places from
     ForeverArtisan_Contacts' `mapID`/`m`, `x`, `y`). Track is only offered where there is such an NPC, and is disabled
@@ -2748,6 +2748,24 @@ does (see Auto-refresh under Picks: one switch for every tab):
     * Until 1.171 a changed Picks input made a new plan at once, until 1.174 with Auto-refresh on; from 1.126 (FRV-455)
       it followed only new AH data by itself; in 1.172 to 1.174 a deep scan made a new plan with it off too. Tests
       `heldplan_test.lua`, `view_test.lua`, `tabcontrols_test.lua`
+  * **Which vendor a step names** (1.177, FRV-649, FRV-650; `trade/Places.lua` `FM.VendorsNear`, `FM.VendorFor`,
+    `FM.AtVendor`): the one nearest to the character that buys, "buy 15 Heavy Silken Thread at Edna Mullby (Trade
+    District, 18s each)", until 1.176 the one whose price the plan counted, wherever it stood. Nearest: first a vendor
+    in your zone or city, then your continent's by the distance in the world (`C_Map.GetWorldPosFromMapPos`), then the
+    others. In the brackets its subzone when it stands in your zone and you opened it, else its zone, and its own price
+    when you opened it, else the plan's. Where you are is read once per plan pass, so a step changes with a Refresh (a
+    frozen pick's too), not while you walk; another character's steps (a recipe or stock of its own) start from the
+    zone it was last in. Who sells it: the vendors you opened (ForeverArtisan's Trade Contacts; one that did not show
+    the item does not sell it, unless only a part of its goods is saved: an innkeeper's crafting goods alone, a window
+    closed too early) and those QuestieDB names. Left out: the other faction's and any in its cities, one whose
+    faction you stand under Neutral with (unless it sold to you), one with limited stock, one in a dungeon or a
+    battleground, the vendors of Winter Veil, the Lunar Festival and the Darkmoon Faire. **At vendor**, "at vendor (18s
+    each)", when several sell it and none has a known place (no Questie, none of them opened) or yours is not known; an
+    item a single vendor sells keeps that vendor's name either way. A vendor resell's step goes to no vendor known to
+    ask more than the plan counts, and stays at its own vendor when that one's stock is limited. The tooltip's Materials
+    lists the three nearest under what is still to buy at a vendor ("nearest vendors: ...", only the nearest with
+    Extended Materials tooltip off). A recipe's vendor (Learn, a learn step, a Blueprint) is the one of its way to learn,
+    as before
   * What you crafted counts toward a pick (1.45, FRV-104; `FM.PickProgress`, `FM.CraftedSince` in trade/Crafts.lua):
     a craft pick's Make is its plan's target, and the units of its item this character crafted since the plan was
     made (the craft log, `R.crafts`: batches started since, written again on every bag update) count toward it. The
@@ -2761,7 +2779,9 @@ does (see Auto-refresh under Picks: one switch for every tab):
     grey "bought the materials" once nothing is left to buy; since 1.171 (FRV-634) the units a pick buys at a **vendor** follow
     your vendor purchases since the plan the same way, shared among the picks by the same rule under a key of their own
     (`FM.VendorKey`), also of an accepted or frozen pick and whatever the planned price was (the plan used your stock first, so the purchases are what
-    the target needs beyond it; the use step and the tooltip's material lines stay as planned). A purchase waits in
+    the target needs beyond it; the use step stays as planned). Any vendor's sale counts, not only the one's the step
+    names (FRV-648), and since 1.177 the tooltip's material lines follow your purchases too, at the AH and at a vendor:
+    "bought 10, buy 12 more at 90c", "bought 22" (`FM.PickPurchases`, the one count of both). A purchase waits in
     your mail until you take it out, and a plan made again counts it only then. A plan Auto-refresh makes carries each craft pick that is in it again over
     (`FM.PickCarry`: its target, the time of its plan and what you held then): it makes only the rest, its materials to
     buy follow the rest, the crafted units you still hold go to the AH with it ("list 51 at ... (20 you hold)", the
@@ -2979,8 +2999,8 @@ does (see Auto-refresh under Picks: one switch for every tab):
   20% of what others list), not the plan's gold, budget or minimum profit, as the tab's AH flips have none; an item
   those rules give no units has no row. List at is `row.sell` (the Vendor tab's List at), listed now ("now, 8h");
   Sells, Profit and Worst are `FM.FlipOutcome`'s as for an AH flip. No Vendor column: the vendor, its price, its
-  limited stock and where it is are in the row tooltip (Where, Vendor price, the price notes, limited stock, the
-  vendors' note, Profit per unit, Min. price, Sell, Usual price, Market; until 1.151 also Buy, Gold needed, Sells,
+  limited stock and where it is are in the row tooltip (Where: since 1.177 the nearest one that asks no more, as the
+  steps name it; Vendor price, the price notes, limited stock, how many vendors sell it with the next two nearest, Profit per unit, Min. price, Sell, Usual price, Market; until 1.151 also Buy, Gold needed, Sells,
   Expected profit, Worst case and a Why note of how the units were sized, which the columns show or, the sizing, the
   help's word "Vendor flip" and the Strategy column's tooltip say since 1.152, FRV-551), and right-click keeps
   **Track <NPC>**. The Vendor tab's rules come along: only items that
@@ -3734,7 +3754,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
 * **Settings > Tooltips** (1.151, FRV-546; `FM.ROW_TIP_TABS` in ui/RowTips.lua, the settings page's Tooltips tab):
   what each tab's row tooltip shows. *Row tooltips*: "Enable row tooltips" (`rowTips`, on; off: no row tooltip on
   hover on any tab, Alt+click still opens a sticky window, the checkboxes below greyed with their choice kept), under
-  it "Extended Materials" (`rowTipMaterialNotes`, on; off drops the grey notes under the material lines but keeps the
+  it "Extended Materials" (`rowTipMaterialNotes`, on; off drops the grey notes under the material lines (and all but the nearest of a pick's vendors, FRV-650) but keeps the
   red ones and those that say why the dearer way was taken: too few listed, "crafted: too few on the AH for a batch",
   no units left to craft it, recipe not learned, a cooldown, no price), "Extended Result" (`rowTipResultMore`, off:
   Result per craft shows Cost, After the 5% AH cut and Profit, with the estimates' note; on adds PPG, Craft time,

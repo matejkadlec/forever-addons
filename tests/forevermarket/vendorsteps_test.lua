@@ -8,6 +8,10 @@
 --     not mixed with them, whatever the vendor's price (Honored) was
 --   * a plan made again as of its moment reads your bags without them: no unit counts as stock and as progress
 --   * a frozen vendor flip of the same item and a craft share them too
+--   * any vendor's sale counts, the one the step names or another (FRV-648), and the Materials section of the pick's tooltip
+--     says the same: "bought 15, buy 3 more at 5s"
+--   * no place of a vendor known: the step says "at vendor", never whose price it counts (FRV-649); which vendor it names
+--     else is tests/forevermarket/nearvendor_test.lua's
 -- tests/forevermarket/pickshares_test.lua runs the sharing at random.
 local H = require("harness")
 local F = require("fixtures")
@@ -93,7 +97,7 @@ local function World()
     function w.Step(key)
         local pick = w.Pick(key)
         local text, done = FM.PickBuyStep(pick)
-        text = (text or pick.steps[pick.buyStep]):gsub(" at Saenorion %(.*", " at Saenorion")
+        text = (text or pick.steps[pick.buyStep]):gsub(" at vendor %(.*", " at vendor")
         return text, done
     end
     -- the leather of every pick, bought at the AH; this purchase accepts none of them
@@ -120,10 +124,10 @@ H.test("vendor steps: what a vendor sold you since its plan comes off a frozen p
     H.eq(FM.FreezePick("201"), true, "frozen")
     w.Later(60)
     w.Leather()
-    H.eq(w.Step("201"), "buy " .. n .. " item:4291 at Saenorion", "the leather is there, the threads are to buy")
+    H.eq(w.Step("201"), "buy " .. n .. " item:4291 at vendor", "the leather is there, the threads are to buy")
     -- a part of them, the rest; the price is the vendor's then (Honored: 10% less)
     w.Vendor(THREAD, n - 2, 450)
-    H.eq(w.Step("201"), "buy 2 more item:4291 at Saenorion", "2 left")
+    H.eq(w.Step("201"), "buy 2 more item:4291 at vendor", "2 left")
     w.Vendor(THREAD, 2, 450)
     H.same({ w.Step("201") }, { "bought the materials", true }, "nothing left to buy")
     H.eq(FM.PickStepsText(w.Pick("201")):find("buy " .. n, 1, true), nil, "the steps line too")
@@ -148,7 +152,7 @@ H.test("vendor steps: two frozen picks share the threads, the one frozen first h
     w.Later(60)
     w.Vendor(THREAD, b + 1)
     H.same({ w.Step("202") }, { "bought the materials", true }, "frozen first: all of its threads")
-    H.eq(w.Step("201"), "buy " .. (a - 1) .. " more item:4291 at Saenorion", "the one unit left is the other's")
+    H.eq(w.Step("201"), "buy " .. (a - 1) .. " more item:4291 at vendor", "the one unit left is the other's")
     w.Vendor(THREAD, a - 1)
     H.same({ w.Step("201") }, { "bought the materials", true }, "then its own")
 end)
@@ -164,7 +168,7 @@ H.test("vendor steps: a purchase before the plan is stock, one the plan counted 
     w.Leather()
     w.Later(60)
     FM.FreezePick("201")
-    H.eq(w.Step("201"), "buy " .. n .. " item:4291 at Saenorion", "none of them counts for the step")
+    H.eq(w.Step("201"), "buy " .. n .. " item:4291 at vendor", "none of them counts for the step")
     -- one bought while the plan was shown: off the step before you froze it, and after
     w, FM = World()
     w.Plan()
@@ -173,7 +177,7 @@ H.test("vendor steps: a purchase before the plan is stock, one the plan counted 
     n = w.Threads(w.Pick("202"))
     w.Vendor(THREAD, w.Threads(w.Pick("201")) + 2)
     local before = w.Step("202")
-    H.eq(before, "buy " .. (n - 2) .. " more item:4291 at Saenorion", "a plan not frozen: in the plan's order")
+    H.eq(before, "buy " .. (n - 2) .. " more item:4291 at vendor", "a plan not frozen: in the plan's order")
     w.Later(60)
     FM.FreezePick("202")
     H.same({ w.Step("202"), FM.FrozenPickEntry("202").pick.frozenBought[FM.VendorKey(THREAD)] }, { before, 2 }, "frozen: the same, saved")
@@ -195,7 +199,7 @@ H.test("vendor steps: a pick made again as of the plan's moment reads your bags 
     out.pickOwned[THREAD] = nil -- as if its pass had never asked about the thread
     FM.ReplanPicks("201")
     H.same({ w.Threads(w.Pick("201")), out.pickOwned[THREAD][1] }, { n, 0 }, "as of the plan: none in your bags")
-    H.eq(w.Step("201"), "buy " .. (n - 4) .. " more item:4291 at Saenorion", "the 4 are its progress, once")
+    H.eq(w.Step("201"), "buy " .. (n - 4) .. " more item:4291 at vendor", "the 4 are its progress, once")
 end)
 
 H.test("vendor steps: a frozen vendor flip of the thread and a craft never count the same units", function()
@@ -217,4 +221,87 @@ H.test("vendor steps: a frozen vendor flip of the thread and a craft never count
     w.Vendor(THREAD, 4)
     H.same({ FM.PickGoal(flip) }, { 4, 10 }, "then the flip's")
     H.same({ w.Step("201") }, { "bought the materials", true }, "the craft has its own")
+end)
+
+-- Two vendors of the thread: the plan counts Saenorion's price (Darnassus), Tamar stands in Stormwind
+local MAPS = { [1414] = { name = "Kalimdor", mapType = 2, parentMapID = 947 }, [1457] = { name = "Darnassus", mapType = 3, parentMapID = 1414 },
+    [1415] = { name = "Eastern Kingdoms", mapType = 2, parentMapID = 947 }, [1453] = { name = "Stormwind City", mapType = 3, parentMapID = 1415 } }
+local function TwoVendors()
+    local w, FM, env = World()
+    local saenorion = { id = 1, npc = "Saenorion", where = "Saenorion, Darnassus (60.0, 20.0)", mapID = 1457, x = 60, y = 20, unit = 500, by = "Tester" }
+    local tamar = { id = 2, npc = "Tamar", where = "Tamar, Trade District, Stormwind City (60.0, 60.0)", sub = "Trade District",
+        mapID = 1453, x = 60, y = 60, unit = 500, by = "Tester" }
+    FM.sources.vendors = { [THREAD] = { offers = { saenorion, tamar }, best = saenorion, unlimited = saenorion } }
+    env.maps, env.playerMap = MAPS, 1453
+    FM.PlacesReset()
+    function w.Text(key) return (FM.PickStepsText(w.Pick(key)):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    return w, FM, env, saenorion
+end
+
+-- The thread's plan cell and the note under it in the Materials section of a pick's tooltip (short: Extended Materials
+-- tooltip off)
+local function ThreadLine(FM, pick, short)
+    FM.MoneyShort = FM.FormatMoney
+    FM.TipTextWidth = function() return 0 end
+    local lines = {}
+    FM.TipMaterials({ AddLine = function(_, text) lines[#lines + 1] = text end,
+        fmView = short and { on = { materials = true } } or nil }, pick.row, pick)
+    for i, text in ipairs(lines) do
+        if text:find("item:4291", 1, true) then
+            local out = text:gsub("|T.-|t", "\t"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            local note = lines[i + 1] and lines[i + 1]:gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            return out:match("([^\t]+)$"), note
+        end
+    end
+end
+
+H.test("vendor steps: a purchase at another vendor than the one named counts, in the step and in the tooltip (FRV-648)", function()
+    local w, FM, env = TwoVendors()
+    w.Plan()
+    local n = w.Threads(w.Pick("201"))
+    w.Leather()
+    w.Later(60)
+    FM.FreezePick("201")
+    H.eq(w.Text("201"):find("buy " .. n .. " item:4291 at Tamar (Trade District, 5s 0c each)", 1, true) ~= nil, true, w.Text("201"))
+    H.same({ ThreadLine(FM, w.Pick("201")) }, { "buy " .. n .. " at 5s 0c", "nearest vendors: Tamar (Trade District), Saenorion (Darnassus)" },
+        "the tooltip")
+    H.same({ ThreadLine(FM, w.Pick("201"), true) }, { "buy " .. n .. " at 5s 0c", "vendor: Tamar (Trade District)" }, "without its extended notes")
+    -- bought in Darnassus, no pass between
+    env.playerMap = 1457
+    FM.PlaceMoved()
+    w.Later(60)
+    w.Vendor(THREAD, n - 3)
+    H.eq(w.Text("201"):find("buy 3 more item:4291 at Tamar", 1, true) ~= nil, true, "3 left, the vendor of the last pass: " .. w.Text("201"))
+    H.same({ ThreadLine(FM, w.Pick("201"), true) }, { "bought " .. (n - 3) .. ", buy 3 more at 5s 0c", "vendor: Tamar (Trade District)" },
+        "the tooltip")
+    w.Vendor(THREAD, 3)
+    H.eq(w.Text("201"):find("bought the materials", 1, true) ~= nil, true, "all of them")
+    H.same({ ThreadLine(FM, w.Pick("201")) }, { "bought " .. n }, "the tooltip: no vendor to go to")
+end)
+
+H.test("vendor steps: a frozen pick names the vendor nearest to where the last pass found you (FRV-650)", function()
+    local w, FM, env = TwoVendors()
+    w.Plan()
+    w.Leather()
+    w.Later(60)
+    FM.FreezePick("201")
+    H.eq(w.Text("201"):find("at Tamar (Trade District", 1, true) ~= nil, true, "in Stormwind: " .. w.Text("201"))
+    env.playerMap = 1457
+    FM.PlaceMoved()
+    H.eq(w.Text("201"):find("at Tamar (Trade District", 1, true) ~= nil, true, "in Darnassus, no Refresh yet")
+    w.Later(600)
+    w.Plan()
+    H.eq(w.Text("201"):find("at Saenorion (Darnassus", 1, true) ~= nil, true, "after a Refresh: " .. w.Text("201"))
+end)
+
+H.test("vendor steps: a vendor flip's step names the nearest vendor, one frozen before 1.177 too", function()
+    local w, FM, env, saenorion = TwoVendors()
+    w.Plan()
+    local flip = { key = THREAD, kind = "vendor", from = "vendor", frozen = true, frozenAt = env.clock, frozenNo = 1, goalBase = 0, amount = 10,
+        listUnits = 12, held = 2, unitCost = 500, buys = {}, steps = { "buy 10 at Saenorion (5s 0c each)", "list at 1g for 8h" }, reasons = {},
+        offer = { where = saenorion.where, npc = "Saenorion", unit = 500 } }
+    FM.trade.picks[#FM.trade.picks + 1] = flip
+    H.eq(w.Text(THREAD), "Frozen: buy 10 at Tamar (Trade District, 5s 0c each)  >  list at 1g for 8h", "in Stormwind")
+    flip.offer.limited = 10
+    H.eq(w.Text(THREAD):find("buy 10 at Saenorion (5s 0c each)", 1, true) ~= nil, true, "limited stock: its own vendor: " .. w.Text(THREAD))
 end)

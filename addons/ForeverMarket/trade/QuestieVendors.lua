@@ -17,7 +17,10 @@ local _, FM = ...
 --                          pattern comes from besides vendors, { list = up to FM.DROP_SOURCES_SHOWN sources, more = how
 --                          many others }, a source { kind = "npc", "object" or "quest", name, zone, mapID, x, y }; nil
 --                          for none. A recipe no vendor sells is in the table only with drops
---   FM.QuestieVendor(id)   { npc, mapID, x, y, zone, where } of a vendor friendly to your faction, nil else
+--   FM.QuestieVendor(id)   { npc, mapID, x, y, zone, where, faction = its faction template } of a vendor friendly to your
+--                          faction, nil else
+--   FM.QuestieSellers(key) the NPC IDs of every vendor it names for an item, of any faction (FRV-650: the nearest
+--                          vendor, trade/Places.lua), nil for none
 --   FM.QuestieSells(key)   whether such a vendor sells an item at all (FRV-233: the flip rule), per item on request
 --   FM.QuestieWhenRead(fn) starts the read when it has not run yet; true = it runs, and fn is called once it has ended,
 --                          false = nothing to wait for (read, or no QuestieDB)
@@ -272,7 +275,7 @@ function FM.QuestieVendor(npcId)
         vendorCache[npcId] = false
         return nil
     end
-    local out = { npc = name }
+    local out = { npc = name, faction = Field(lib.Npc, "factionID", npcId) }
     local spawns = Field(lib.Npc, "spawns", npcId)
     for areaId, points in pairs(type(spawns) == "table" and spawns or {}) do
         local p = type(points) == "table" and points[1]
@@ -381,6 +384,14 @@ function FM.QuestieSources(npcs, objects, quests)
     return { list = list, more = more }
 end
 
+-- The vendors QuestieDB names for an item, whoever they serve: the library's own list (read only), nil for none
+function FM.QuestieSellers(key)
+    local lib = Lib()
+    local id = FM.ItemIDFromKey(key)
+    local vendors = lib and id and Field(lib.Item, "vendors", id)
+    return type(vendors) == "table" and vendors or nil
+end
+
 -- Whether QuestieDB names a vendor friendly to your faction for an item (FRV-233: such an item is no AH flip, also
 -- while nobody opened that vendor). One row of the library per item asked, kept per session; false without QuestieDB,
 -- and not kept while the game does not say your faction yet
@@ -389,13 +400,10 @@ local sellsCache = {}
 function FM.QuestieSells(key)
     local cached = sellsCache[key]
     if cached ~= nil then return cached end
-    local lib = Lib()
-    local id = FM.ItemIDFromKey(key)
-    if not (lib and id) then return false end
+    if not (Lib() and FM.ItemIDFromKey(key)) then return false end
     if not MyFaction() then return false end
     local sells = false
-    local vendors = Field(lib.Item, "vendors", id)
-    for _, npc in ipairs(type(vendors) == "table" and vendors or {}) do
+    for _, npc in ipairs(FM.QuestieSellers(key) or {}) do
         if type(npc) == "number" and FM.QuestieVendor(npc) then
             sells = true
             break

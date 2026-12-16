@@ -713,8 +713,9 @@ end
 
 -- What the plan does with a material (trade/Picks.lua MaterialPlan), its parts in order: "your 20", "your 14 (bags and
 -- bank)", "from the mailbox 90", "from Bankalt 20", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28"; nil when it
--- takes none
-local function PlanParts(e)
+-- takes none. left: what of its purchase is done (an entry of FM.PickPurchases, FRV-648): "bought 100, buy 12 more up to
+-- 2s 29c", "bought 112"
+local function PlanParts(e, left)
     if type(e) ~= "table" then return nil end
     -- units of yours an earlier pick uses (FRV-98), so the number does not read as all you hold: "pick #1 uses 120"
     local taken
@@ -737,11 +738,16 @@ local function PlanParts(e)
     -- the units on your other characters, by their names (FRV-11): "from Bankalt and Miner 25"
     if chars then bits[#bits + 1] = "from " .. (e.charNames or "your other characters") .. " " .. Count(e.chars) .. (of and (" (" .. of .. ")") or "") end
     if taken and not bits[1] and (e.own or 0) > 0 then bits[1] = string_format("none of your %s (%s)", Count(e.own), taken) end
-    if (e.ah or 0) > 0 then bits[#bits + 1] = string_format("buy %s up to %s", Count(e.ah), Money(e.top)) end
-    if (e.vendor or 0) > 0 then
+    local ah, vendor, more = e.ah or 0, e.vendor or 0, ""
+    if left and left.bought > 0 then
+        bits[#bits + 1] = "bought " .. Count(left.bought)
+        ah, vendor, more = left.ah, left.vendor, " more"
+    end
+    if ah > 0 then bits[#bits + 1] = string_format("buy %s%s up to %s", Count(ah), more, Money(e.top)) end
+    if vendor > 0 then
         -- your Bartering's discount on the vendor's price (FRV-477): "buy 20 at 5c (-5%)"
         local pct = tonumber(e.barterPct)
-        bits[#bits + 1] = string_format("buy %s at %s%s%s", Count(e.vendor), Money(e.vendorUnit), (e.ah or 0) > 0 and " from a vendor" or "",
+        bits[#bits + 1] = string_format("buy %s%s at %s%s%s", Count(vendor), more, Money(e.vendorUnit), (e.ah or 0) > 0 and " from a vendor" or "",
             pct and string_format(" (-%d%%)", pct) or "")
     end
     if (e.craft or 0) > 0 then bits[#bits + 1] = "craft " .. Count(e.craft) end
@@ -783,14 +789,15 @@ local function PlanNotes(m, e, notes, extended)
     if premium then notes[#notes + 1] = { "crafted: " .. premium } end
 end
 
--- One material line's cells: { depth, icon, name, price, src, plan, notes }; extended: its grey notes too (FRV-546)
-local function Cells(m, n, depth, plan, e, extended)
+-- One material line's cells: { depth, icon, name, price, src, plan, notes }; extended: its grey notes too (FRV-546);
+-- left: what of a pick's purchase is done (PlanParts); vendors: where a vendor sells it, its first note (FRV-650)
+local function Cells(m, n, depth, plan, e, extended, left, vendors)
     local price, src = PriceCells(m)
-    local notes = {}
+    local notes = { vendors and { vendors } or nil }
     if plan then PlanNotes(m, e, notes, extended) else TableNotes(m, notes, extended) end
     local icon = FM.TableItemIcon and FM.TableItemIcon(m.key)
     return { depth = depth, icon = icon, name = WHITE .. Times(n) .. " " .. Name(m.key) .. "|r", price = price, src = src,
-        plan = plan and (PlanParts(e) or { GREY .. "-|r" }) or nil, notes = notes }
+        plan = plan and (PlanParts(e, left) or { GREY .. "-|r" }) or nil, notes = notes }
 end
 
 -- A plan part's words: split at its spaces, but not at the one inside a price ("5s 20c": the space after a coin
@@ -879,7 +886,10 @@ end
 -- Materials per craft: one line each, and under one that is crafted (on Craft: its route for 5 crafts; on Picks: the
 -- plan crafts some) its own materials, counted for all units of the line above, priced per unit like every line.
 -- pick: a craft pick, whose plan column says what its plan does (pick.mats) for pick.matRuns crafts.
--- barterShown: the tooltip's Learn section above already wrote the Bartering line, so this one leaves it out (FRV-452)
+-- barterShown: the tooltip's Learn section above already wrote the Bartering line, so this one leaves it out (FRV-452).
+-- A pick's plan follows what you bought since (FRV-648), and what it still buys at a vendor names the one nearest to the
+-- character that buys (FRV-650: its step names only the biggest purchase's), the three nearest with Extended Materials
+-- tooltip
 function FM.TipMaterials(tt, row, pick, barterShown)
     local plan = pick and pick.mats
     -- Extended Materials tooltip (FRV-546): off, no grey notes under the lines and no vendor price notes
@@ -893,6 +903,14 @@ function FM.TipMaterials(tt, row, pick, barterShown)
         Header(tt, string_format("Materials per craft (priced for %d crafts)", FM.TRADE.BATCH))
     end
     local lines = {}
+    local left = {} -- by key, what is bought and still to buy
+    for _, p in ipairs(pick and FM.PickPurchases and FM.PickPurchases(pick) or {}) do left[p.key] = p end
+    local function Vendors(m, e)
+        if not (plan and type(e) == "table") or not FM.VendorsText then return nil end
+        if (left[m.key] and left[m.key].vendor or e.vendor or 0) <= 0 then return nil end
+        local text, count = FM.VendorsText(m.key, pick.char, extended and 3 or 1)
+        return text and ((count > 1 and "nearest vendors: " or "vendor: ") .. text) or nil
+    end
     -- a line priced at a vendor, or one the plan buys at a vendor: the notes below (FRV-409: another character's visit,
     -- with the material's name; FRV-411: your Legacy perk Bartering)
     local rep, barter
@@ -908,14 +926,15 @@ function FM.TipMaterials(tt, row, pick, barterShown)
     end
     for _, m in ipairs(row.parts or {}) do
         local e = plan and plan[m.key]
-        lines[#lines + 1] = Cells(m, m.n or 1, 0, plan, e, extended)
+        lines[#lines + 1] = Cells(m, m.n or 1, 0, plan, e, extended, left[m.key], Vendors(m, e))
         Vendor(m, e)
         local craft = m.src == "craft" and m or m.craftAlt
         local crafted
         if plan then crafted = type(e) == "table" and (e.craft or 0) > 0 else crafted = m.src == "craft" end
         if crafted and craft and craft.parts then
             for _, sub in ipairs(craft.parts) do
-                lines[#lines + 1] = Cells(sub, (sub.n or 1) * (m.n or 1) / (craft.makes or 1), 1, plan, plan and plan[sub.key], extended)
+                lines[#lines + 1] = Cells(sub, (sub.n or 1) * (m.n or 1) / (craft.makes or 1), 1, plan, plan and plan[sub.key],
+                    extended, left[sub.key], Vendors(sub, plan and plan[sub.key]))
                 Vendor(sub, plan and plan[sub.key])
             end
         end
