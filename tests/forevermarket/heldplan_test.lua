@@ -678,6 +678,16 @@ H.test("held plan: item data that came late brings a pass that keeps the plan, w
     FM.PlanPicks("first")
     M.Settle(FM, env)
     H.same({ w.plans, FM.trade.pickAt }, { 0, at }, "late data before the first view: the plan of before")
+    -- not read yet at the logout: late data is no reason for a new plan, a purchase is
+    for _, case in ipairs({ { "late data", "recipes", true, 0 }, { "a purchase", "buy", nil, 1 } }) do
+        FM, env = Load(nil, true)
+        at = FM.trade.pickAt
+        FM.DataMoved(case[2], case[3])
+        FM, env, w = Reload(FM, env, nil, true)
+        FM.PlanPicks("first")
+        M.Settle(FM, env)
+        H.same({ w.plans, FM.trade.pickAt == at }, { case[4], case[4] == 0 }, case[1] .. " before the /reload")
+    end
 end)
 
 H.test("held plan: a change and a pick added before Picks is opened find the saved plan", function()

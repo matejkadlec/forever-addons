@@ -829,7 +829,7 @@ end
 -- Until 1.170 it was in memory only and the first view of every session made a new one. Per character: R.savedPlans
 -- [character] = { v = the AddOn's version, t = the newest snapshot at logout, was = what the plan reads of the realm's
 -- saved data then (SavedState), hidden = the picks hidden then, moved = whether the data had changed since the plan
--- (FM.DataPending), stock, recipes = whether your bags or recipes had, plan = FM.PICK_FIELDS (with its settings) }.
+-- (FM.DataUnread), stock, recipes = whether your bags or recipes had, plan = FM.PICK_FIELDS (with its settings) }.
 -- A changed setting waits for the next plan, as in a session (FM.PlanWaits). With Auto-refresh off (FRV-646, FRV-673) the
 -- plan stands whatever changed: another character's doings and newer AH data are named by Refresh; only another AddOn
 -- version, whose picks may have other fields, makes a new one. With Auto-refresh on changed data makes a new plan:
@@ -949,7 +949,7 @@ FM.On("PLAYER_LOGOUT", function()
         waiting = nil -- a change asked for a new one, the next session makes it
     elseif type(trade) == "table" and not trade.err and type(trade.picks) == "table" and trade.picks[1] and type(r.last) == "table" then
         saved = { v = FM.GetVersion(), t = r.last.t, hidden = {}, plan = {},
-            moved = FM.DataPending() or nil, stock = trade.pickStock ~= (FM.stockVersion or 0) or nil,
+            moved = FM.DataUnread() or nil, stock = trade.pickStock ~= (FM.stockVersion or 0) or nil,
             recipes = trade.pickRecipes ~= (FM.recipesVersion or 0) or nil }
         for key in pairs(FM.HiddenPicks()) do saved.hidden[key] = true end
         for _, field in ipairs(FM.PICK_FIELDS) do
@@ -959,7 +959,7 @@ FM.On("PLAYER_LOGOUT", function()
         for i, p in ipairs(trade.picks) do saved.plan.picks[i] = FM.FrozenCopy(p) end
     elseif waiting and (not FM.AutoRefresh() or not elsewhere and type(r.last) == "table" and waiting.t == r.last.t) then
         saved = waiting
-        saved.elsewhere, saved.moved = elsewhere or nil, saved.moved or FM.DataPending() or nil
+        saved.elsewhere, saved.moved = elsewhere or nil, saved.moved or FM.DataUnread() or nil
     end
     if saved then saved.was = SavedState(r) end
     r.savedPlans = type(r.savedPlans) == "table" and r.savedPlans or {}

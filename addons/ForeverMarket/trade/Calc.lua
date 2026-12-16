@@ -2542,6 +2542,12 @@ do
     end
 
     FM.DataPending = Pending
+
+    -- Whether a real change is not in the numbers shown (none shown yet: since login): what the plan saved at logout says
+    -- (trade/PickState.lua); item data that came late is none
+    function FM.DataUnread()
+        return (type(FM.trade) == "table" and FM.trade.movedReal or 0) ~= real
+    end
 end
 
 -- "Let the plan choose the number of picks" (settings panel, per character, default on, FRV-268): each new plan chooses how many picks it

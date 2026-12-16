@@ -22,7 +22,7 @@ local _, FM = ...
 --   FM.QuestieWhenRead(fn) starts the read when it has not run yet; true = it runs, and fn is called once it has ended,
 --                          false = nothing to wait for (read, or no QuestieDB)
 -- The read ends with FM.sources dropped, so the next pass has the new routes without a /reload: the pass that waits for
--- it (FRV-568, FM.ComputeTrade), else the tables are computed again. An error in it ends it as without QuestieDB.
+-- it (FRV-568, FM.ComputeTrade), else the session's first one. An error in it ends it as without QuestieDB.
 
 local type = type
 local pairs = pairs

@@ -86,7 +86,8 @@ local function ShowControls(tab)
             end
         end
     end
-    if FM.TableRefreshGlow then FM.TableRefreshGlow(FM.TabWaits ~= nil and FM.TabWaits(tab) ~= nil) end
+    view.waits = FM.TabWaits and FM.TabWaits(tab) or nil -- the window's tick draws again when it changes
+    if FM.TableRefreshGlow then FM.TableRefreshGlow(view.waits ~= nil) end
     -- the filters dialog follows its button
     if FM.FiltersDialogSync then FM.FiltersDialogSync(CONTROLS.filtersButton(tab) and tab.id or nil) end
     -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, BCS and Set (ui/Upgrades.lua), only on that tab

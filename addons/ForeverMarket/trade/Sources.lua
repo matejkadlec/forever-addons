@@ -3039,6 +3039,8 @@ local function RecipesChangedSoon(force, window)
         FM.sources = nil
         if FM.PicksLearned then FM.PicksLearned() end -- a pick to learn whose recipe you know now is completed (FRV-626)
         if FM.DataMoved then FM.DataMoved("recipes", not (forced or changed)) end
+        -- Auto-refresh off: no pass comes, the open table says what waits for Refresh (FM.TabWaits)
+        if not FM.AutoRefresh() and FM.RefreshTable then FM.RefreshTable() end
     end)
 end
 

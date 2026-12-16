@@ -721,9 +721,12 @@ local function CreateTable()
             -- Auto-refresh: data newer than the numbers (returns at once when nothing changed)
             FM.TableEnsure(true)
             f.status:SetText(StatusText())
-            -- Flip and Upgrades: the age line comes, goes and counts up with the latest snapshot
+            -- Flip and Upgrades: the age line comes, goes and counts up with the latest snapshot; every tab: what waits
+            -- for Refresh (its glow, the text of an empty list) also when no event draws the table (FRV-673: your kills
+            -- and your level on Farm)
             local tab = CurrentTab()
-            if (tab.id == "flips" or tab.upgrades) and FlipStaleText(tab) ~= view.stale then Render() end
+            if (tab.id == "flips" or tab.upgrades) and FlipStaleText(tab) ~= view.stale
+                or (FM.TabWaits and FM.TabWaits(tab) or nil) ~= view.waits then Render() end
         end
     end)
     -- closing the table closes the filters dialog; opening it again opens only the table (not on Alt+Z: the table is
