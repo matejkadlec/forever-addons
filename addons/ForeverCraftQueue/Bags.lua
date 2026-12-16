@@ -180,7 +180,6 @@ end
 --------------------------------------------------------------------------------
 
 local answer, answerKey
-local unknown = false
 -- Your bags changed since the last answer
 local changed = true
 -- GetTime() until which the last answer stays after a craft
@@ -211,7 +210,7 @@ function ns.Space()
         changed, answerKey = false, key
         local bags = ReadBags()
         if bags then
-            answer, unknown = ns.CheckSpace(queue, bags, {
+            answer = ns.CheckSpace(queue, bags, {
                 countOf = ns.CountOf, maxStack = MaxStack, productOf = ProductOf, cooldownOf = ns.CooldownOf
             })
         else
@@ -233,14 +232,14 @@ function ns.SpaceCrafted()
 end
 
 -- The client answered for an item's data (loaded: false when it has none, such an item is not asked for again); true
--- when the check waited for it
+-- when the check waited for it: a recipe's item gives the answer, an item you only hold one more thing to stack or move
 function ns.SpaceItemLoaded(itemID, loaded)
     if ns.IsSecret(itemID) or not waiting[itemID] or loaded == false then
         return false
     end
     waiting[itemID] = nil
-    changed = changed or unknown == true
-    return unknown == true
+    changed = true
+    return true
 end
 
 -- An item's name for the line ("Item 123" while the client does not know it)

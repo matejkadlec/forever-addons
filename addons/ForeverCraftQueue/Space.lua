@@ -31,10 +31,15 @@ local string_format = string.format
 local table_remove = table.remove
 local table_sort = table.sort
 
--- Crafts played in one check before the search for a pair of items ends (what is found then still works, it may only
--- name more items than needed), and what a play costs besides its crafts
-local MAX_WORK = 20000
+-- Crafts played in one check before the search for a pair of items ends, and again for the moves by room: a check stays
+-- short with full bags and a long queue, for which it may name more items than needed or miss a way
+local MAX_WORK = 6000
+-- What a play costs besides its crafts
 local PLAY_WORK = 5
+-- Free slots of a Reagent Bag without end
+local NO_LIMIT = 10000
+-- What a move that takes no slot of the Reagent Bag counts as
+local SMALL = 0.01
 
 --------------------------------------------------------------------------------
 -- The crafts ahead
@@ -273,6 +278,7 @@ local function Play(ctx, plan, early)
             return nil
         end
     end
+    ctx.room = state.special[ctx.reagentBag]
     for itemID in pairs(plan.stack) do
         Stack(ctx, state, itemID)
     end
@@ -294,14 +300,18 @@ local function Play(ctx, plan, early)
             end
             for _, reagent in ipairs(batch.row.reagents) do
                 Take(ctx, state, reagent.itemID, reagent.need)
-                if plan.stack[reagent.itemID] then
-                    Stack(ctx, state, reagent.itemID)
-                elseif plan.note then
+                if plan.note then
                     NoteLoose(ctx, state, reagent.itemID)
                 end
             end
             if batch.product then
                 Put(ctx, state, batch.product, batch.count)
+            end
+            -- you can stack only between two crafts
+            for _, reagent in ipairs(batch.row.reagents) do
+                if plan.stack[reagent.itemID] then
+                    Stack(ctx, state, reagent.itemID)
+                end
             end
         end
     end
@@ -355,13 +365,21 @@ local function FindStack(ctx, move)
             end
         end
     end
-    -- leave out what is not needed, the item with the fewest units first
-    for index = #items, 1, -1 do
-        all.stack[items[index]] = nil
-        if not Fits(ctx, all) then
-            all.stack[items[index]] = true
+    -- leave out what is not needed, the item with the fewest units first, until every item left is needed
+    local trimmed
+    repeat
+        trimmed = false
+        for index = #items, 1, -1 do
+            if all.stack[items[index]] then
+                all.stack[items[index]] = nil
+                if Fits(ctx, all) then
+                    trimmed = true
+                else
+                    all.stack[items[index]] = true
+                end
+            end
         end
-    end
+    until not trimmed
     return all.stack
 end
 
@@ -381,10 +399,89 @@ local function TrimMoves(ctx, plan, items)
     return plan.move
 end
 
+-- Whether the queue would fit with every stack of these items in a Reagent Bag without end: when not, no number of
+-- their stacks is worth a try
+local function MovesHelp(ctx, stack, items)
+    local bag = ctx.special[ctx.reagentBag]
+    if not bag then
+        return false
+    end
+    local free, all = bag.free, {}
+    for _, itemID in ipairs(items) do
+        all[itemID] = #ctx.normal[itemID]
+    end
+    bag.free = NO_LIMIT
+    local fits = Fits(ctx, { move = all, stack = stack })
+    bag.free = free
+    return fits
+end
+
+-- Moves of as many items as it takes, the items in an order, stack by stack while each one helps; nil when the queue
+-- still lacks room
+local function MovesInOrder(ctx, stack, order)
+    local plan = { move = {}, stack = stack }
+    local missing, sum = Play(ctx, plan)
+    for _, itemID in ipairs(order) do
+        for count = 1, #ctx.normal[itemID] do
+            local before = plan.move[itemID]
+            plan.move[itemID] = count
+            local nowMissing, nowSum = Play(ctx, plan)
+            if not nowMissing or nowSum >= sum then
+                plan.move[itemID] = before
+                break
+            end
+            missing, sum = nowMissing, nowSum
+            if missing == 0 then
+                return TrimMoves(ctx, plan, order)
+            end
+        end
+    end
+    return nil
+end
+
+-- The same for a Reagent Bag with little room: each step takes the item and the number of its stacks that help the most
+-- for each slot of the Reagent Bag they take, so none goes to what crafting uses up anyway
+local function MovesByRoom(ctx, stack, order)
+    local plan = { move = {}, stack = stack }
+    local missing, sum = Play(ctx, plan)
+    local room, limit = ctx.room, ctx.work + MAX_WORK
+    while missing > 0 do
+        local pick
+        for _, itemID in ipairs(order) do
+            local before = plan.move[itemID]
+            for count = (before or 0) + 1, #ctx.normal[itemID] do
+                plan.move[itemID] = count
+                local nowMissing, nowSum
+                if ctx.work < limit then
+                    nowMissing, nowSum = Play(ctx, plan)
+                end
+                if not nowMissing then
+                    break
+                end
+                local worth = (sum - nowSum) / math_max(room - ctx.room, SMALL)
+                if nowSum < sum and (not pick or worth > pick.worth) then
+                    pick = { itemID = itemID, count = count, missing = nowMissing, sum = nowSum, room = ctx.room,
+                        worth = worth }
+                end
+            end
+            plan.move[itemID] = before
+        end
+        if not pick then
+            return nil
+        end
+        plan.move[pick.itemID] = pick.count
+        missing, sum, room = pick.missing, pick.sum, pick.room
+    end
+    return TrimMoves(ctx, plan, order)
+end
+
 -- The stacks to move to the Reagent Bag so that the queue fits with plan.stack: of one item (the fewest stacks, then the
 -- item you hold the most units of), of two, or of as many as it takes; nil when moving is not enough
 local function FindMove(ctx, stack)
     local items, normal = ctx.reagents, ctx.normal
+    if not MovesHelp(ctx, stack, items) then
+        return nil
+    end
     local best, fewest
     for _, itemID in ipairs(items) do
         for count = 1, math_min(#normal[itemID], (fewest or #normal[itemID] + 1) - 1) do
@@ -400,22 +497,28 @@ local function FindMove(ctx, stack)
     if best then
         return best
     end
+    local pairsLeft = {}
+    for first = 1, #items - 1 do
+        for second = first + 1, #items do
+            if ctx.work < MAX_WORK and MovesHelp(ctx, stack, { items[first], items[second] }) then
+                pairsLeft[#pairsLeft + 1] = { items[first], items[second] }
+            end
+        end
+    end
     -- (a moved stack can free a second slot later: what is left of the item is used up sooner)
     for stacks = math_max(2, math_ceil(ctx.missing / 2)), ctx.missing + 2 do
-        for first = 1, #items - 1 do
-            for second = first + 1, #items do
-                -- as many as possible of the item you hold more of
-                local most = math_min(#normal[items[first]], stacks - 1)
-                if most + #normal[items[second]] >= stacks and ctx.work < MAX_WORK then
-                    local pair = { [items[first]] = most, [items[second]] = stacks - most }
-                    if Fits(ctx, { move = pair, stack = stack }) then
-                        return TrimMoves(ctx, { move = pair, stack = stack }, items)
-                    end
+        for _, pair in ipairs(pairsLeft) do
+            -- as many as possible of the item you hold more of
+            local first, second = pair[1], pair[2]
+            for count = math_min(#normal[first], stacks - 1), math_max(1, stacks - #normal[second]), -1 do
+                local move = { [first] = count, [second] = stacks - count }
+                if ctx.work < MAX_WORK and Fits(ctx, { move = move, stack = stack }) then
+                    return TrimMoves(ctx, { move = move, stack = stack }, items)
                 end
             end
         end
     end
-    -- more items: those with the most stacks first, stack by stack while each one helps
+    -- more items: those with the most stacks first
     local order = Copy(items)
     table_sort(order, function(a, b)
         if #normal[a] ~= #normal[b] then
@@ -423,27 +526,7 @@ local function FindMove(ctx, stack)
         end
         return ctx.rank[a] < ctx.rank[b]
     end)
-    local plan = { move = {}, stack = stack }
-    local missing, sum = Play(ctx, plan)
-    for _, itemID in ipairs(order) do
-        for count = 1, #normal[itemID] do
-            if missing == 0 then
-                break
-            end
-            local before = plan.move[itemID]
-            plan.move[itemID] = count
-            local nowMissing, nowSum = Play(ctx, plan)
-            if not nowMissing or nowSum >= sum then
-                plan.move[itemID] = before
-                break
-            end
-            missing, sum = nowMissing, nowSum
-        end
-    end
-    if missing > 0 then
-        return nil
-    end
-    return TrimMoves(ctx, plan, order)
+    return MovesInOrder(ctx, stack, order) or MovesByRoom(ctx, stack, order)
 end
 
 -- Number of keys of a table

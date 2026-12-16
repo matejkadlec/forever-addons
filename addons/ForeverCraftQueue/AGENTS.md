@@ -94,7 +94,9 @@ The line between the list and the status (`UpdateSpace` in `Panel.lua`; the list
   - A craft takes materials in bag order (backpack, bags 1 to 4, then the special bags, the Reagent Bag last). A product tops up open stacks, then a new stack goes to a special bag that takes it, else to a normal bag
   - A product needs its slot before its craft takes the materials: a slot a craft frees counts from the next craft on. **Not yet seen in game**: each batch's line in the trace names the free slots, so a batch that started with "free slots 0" would show it to be too strict
 - **What to do:** stacking (items whose units would fit into fewer slots, at the start or after a craft took part of a stack) or moving stacks of reagents to the Reagent Bag. One item before two before more; of moves the fewest stacks, then the item with the most units in the normal bags. Between the two the one with fewer items, stacking on a tie (it takes no room of the Reagent Bag); both together only when neither is enough alone
-- Not known yet (an item the client has not loaded, asked for with `RequestLoadItemDataByID`): no line until it is
+  - The search for moves: one item, then two, then more, first in the order of their stacks, then by what each move gains for each slot of the Reagent Bag it takes (a nearly full one must not go to what crafting uses up anyway). It is no full search: a test against every combination finds a missed way (red although moving helps) about once in 45,000 random queues, and `MAX_WORK` bounds the time of a check with full bags
+  - You stack only between two crafts, so the play merges a stacked item after a craft, never between its materials and its product
+- Not known yet (asked for with `RequestLoadItemDataByID`, `ITEM_DATA_LOAD_RESULT` works the answer out again): no line while it is a recipe's item, a held item is left out of what to stack or move
 
 ## The API (FRV-647)
 

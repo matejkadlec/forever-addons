@@ -1488,6 +1488,17 @@ H.test("an item the client has not loaded is asked for once, its answer brings t
     env.FireEvent("ITEM_DATA_LOAD_RESULT", DUSKY, true)
     env.FlushTimers()
     H.eq(space:IsShown(), true, "now it is known")
+    -- an item you only hold: the line is red without it, its answer names it
+    local CLOTH = 2592
+    FakeBags(env, { [0] = { 4, 0, nil, nil, { { LIGHT_LEATHER, 20 }, { THREAD, 20 }, { CLOTH, 5 }, { CLOTH, 8 } } } })
+    env.notLoaded = CLOTH
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    env.FlushTimers()
+    H.same(ns.Space(), { missing = 1, stack = {}, move = {} }, "red while the cloth is not known")
+    env.notLoaded = nil
+    env.FireEvent("ITEM_DATA_LOAD_RESULT", CLOTH, true)
+    env.FlushTimers()
+    H.same(ns.Space(), { missing = 1, stack = { CLOTH }, move = {} }, "then stack it")
 end)
 
 H.test("the saved queue is cleaned at load and stays the saved table", function()

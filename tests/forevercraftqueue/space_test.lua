@@ -213,6 +213,16 @@ H.test("fewer items win, stacking wins a tie, both together only when neither is
         "both")
 end)
 
+H.test("a nearly full Reagent Bag: its slots go to the stacks that make room, not to what crafting uses up", function()
+    local ns = Load()
+    local queue = { Row(1, 1, { { WOOL, 20 } }, BOOTS), Row(2, 3, { { THREAD, 1 } }, BOOTS) }
+    local stacks = { { WOOL, 20 }, { SILK, 20 }, { THREAD, 20 }, { LEATHER, 20 } }
+    local result = Check(ns, queue, Bags(0, stacks, { 3 }))
+    H.eq(result.missing, 3, "three slots")
+    H.same(result.move, { { itemID = SILK, stacks = 1 }, { itemID = THREAD, stacks = 1 }, { itemID = LEATHER, stacks = 1 } },
+        "the wool stays, its slot comes back")
+end)
+
 H.test("neither is enough: red, with the slots missing", function()
     local ns = Load()
     local queue = { Row(1, 6, { { THREAD, 1 } }, BOOTS) }
@@ -226,8 +236,9 @@ end)
 --------------------------------------------------------------------------------
 
 -- Play a queue with real slots: normal and reagent are lists of { itemID, count } or false for a free slot. keep: the
--- items merged before and after every craft. Returns the slots missing at the tightest moment
-local function SlotPlay(queue, bags, game, result)
+-- items merged before and after every craft. Returns the slots missing at the tightest moment; try: nil instead of an
+-- error when a stack to move does not fit
+local function SlotPlay(queue, bags, game, result, try)
     local normal, reagent = {}, {}
     for _, stack in ipairs(bags.stacks) do normal[#normal + 1] = { stack[1], stack[2] } end
     for _ = 1, bags.free do normal[#normal + 1] = false end
@@ -279,6 +290,7 @@ local function SlotPlay(queue, bags, game, result)
                     best = index
                 end
             end
+            if not best and try then return nil end
             assert(best, "a stack to move does not fit into the Reagent Bag")
             local count = normal[best][2]
             normal[best] = false
@@ -347,10 +359,53 @@ local function SlotPlay(queue, bags, game, result)
     end
 end
 
+H.test("a stacked item is merged between two crafts, not in the middle of one", function()
+    local ns = Load()
+    local queue = { Row(1, 3, { { WOOL, 2 }, { HERB, 6 } }, HERB, 3), Row(2, 2, { { SILK, 2 } }, BOOTS, 3) }
+    local bags = Bags(0, { { HERB, 14 }, { THREAD, 11 }, { LEATHER, 6 }, { LEATHER, 15 }, { FOOD, 2 }, { HERB, 18 },
+        { FOOD, 10 }, { WOOL, 5 }, { FOOD, 15 }, { LEATHER, 1 }, { FOOD, 15 } }, { 3, { { WOOL, 17 }, { SILK, 4 }, { BOLT, 3 } } })
+    -- 20 herbs are left when the third craft has taken its 6, but its 3 new ones come before you can stack them
+    local game = Game(queue, bags)
+    local result = ns.CheckSpace(queue, bags, game)
+    H.eq(#result.move > 0, true, "a way is found")
+    H.eq(SlotPlay(queue, bags, game, result), 0, "and it works")
+end)
+
+-- The first way that makes a queue fit, out of every set of items to stack with every number of stacks to move: what it
+-- names in words, nil when there is none
+local function AnyWay(queue, bags, game)
+    local held, loose, items = {}, {}, {}
+    for _, stack in ipairs(bags.stacks) do
+        held[stack[1]] = (held[stack[1]] or 0) + 1
+    end
+    for itemID = 1, #NAMES do
+        -- (a product can become loose on the way)
+        if MAX[itemID] > 1 then loose[#loose + 1] = itemID end
+        if held[itemID] and REAGENT[itemID] and bags.special[1] then items[#items + 1] = itemID end
+    end
+    -- keeping every item stacked never takes more slots than stacking a few
+    for _, stack in ipairs({ {}, loose }) do
+        local function Try(index, move)
+            if index > #items then
+                return SlotPlay(queue, bags, game, { stack = stack, move = move }, true) == 0
+                    and (#stack > 0 and "stack and move " or "move ") .. #move .. " items" or nil
+            end
+            for stacks = 0, held[items[index]] do
+                local more = { unpack(move) }
+                if stacks > 0 then more[#more + 1] = { itemID = items[index], stacks = stacks } end
+                local way = Try(index + 1, more)
+                if way then return way end
+            end
+        end
+        local way = Try(1, {})
+        if way then return way end
+    end
+end
+
 H.test("random queues: the check agrees with a play slot by slot, and what it says to do makes the queue fit", function()
     local ns = Load()
     math.randomseed(653)
-    local seen = { fits = 0, stack = 0, move = 0, both = 0, red = 0 }
+    local seen, missed = { fits = 0, stack = 0, move = 0, both = 0, red = 0 }, {}
     for case = 1, 3000 do
         local stacks, inside = {}, {}
         for _ = 1, math.random(2, 12) do
@@ -377,6 +432,8 @@ H.test("random queues: the check agrees with a play slot by slot, and what it sa
             seen.fits = seen.fits + 1
         elseif #result.stack + #result.move == 0 then
             seen.red = seen.red + 1
+            local way = AnyWay(queue, bags, game)
+            if way then missed[#missed + 1] = what .. " (" .. way .. ")" end
         else
             H.eq(SlotPlay(queue, bags, game, result), 0, what .. ": the way works")
             local kind = #result.stack > 0 and (#result.move > 0 and "both" or "stack") or "move"
@@ -399,6 +456,7 @@ H.test("random queues: the check agrees with a play slot by slot, and what it sa
             end
         end
     end
+    H.eq(table.concat(missed, ", "), "", "red only when there is no way")
     for kind, count in pairs(seen) do
         H.eq(count > 5, true, "cases of " .. kind .. " (" .. count .. ")")
     end
