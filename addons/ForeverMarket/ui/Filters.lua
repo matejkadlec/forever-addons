@@ -672,7 +672,7 @@ local function Create()
     close:SetPoint("TOPRIGHT", w, "TOPRIGHT", -3, -3)
     close:SetScript("OnClick", function() w:Hide() end)
     -- Restore defaults (FRV-385): on the title line left of the X, red like the settings page's Defaults, as wide as its
-    -- text in the small font; no confirmation, as Defaults has none
+    -- text in the small font; no confirmation: it is only this dialog's
     local restore = CreateFrame("Button", nil, w, "UIPanelButtonTemplate")
     restore:SetNormalFontObject("GameFontNormalSmall")
     restore:SetHighlightFontObject("GameFontHighlightSmall")

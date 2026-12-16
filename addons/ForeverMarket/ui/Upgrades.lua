@@ -283,6 +283,16 @@ function FM.UpgradesSetLevelRange(min, max)
     return min, max
 end
 
+-- The range typed in as it is kept, nil while there is none: what the settings' Defaults drops and its Undo brings back
+-- (ui/SettingsDefaults.lua)
+function FM.UpgradesTypedRange()
+    FM.UpgradesLevelRange() -- (one typed before a level-up is none any more)
+    return levelRange
+end
+function FM.UpgradesSetTypedRange(range)
+    levelRange = range
+end
+
 -- The logged-in character's own record (R.charInfo[key], scan/Characters.lua), nil until its GUID is known
 local function CharRecord()
     local r = FM.R and FM.R()

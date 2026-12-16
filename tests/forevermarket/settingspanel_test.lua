@@ -3,8 +3,12 @@
 -- percentages and hours).
 -- Rules:
 --   * every setting of the page before FRV-255 is on one of the tabs with the same saved key and behavior (the list
---     below), and Defaults resets every one of them (the two parts on again, the Settings scope kept); so does
---     Settings' "Restore All Defaults" (OnDefault)
+--     below)
+--   * FRV-601 (ui/SettingsDefaults.lua): Defaults asks on the page: "This tab (<name>)" or "All tabs", each with how many
+--     settings differ, the box "Also what is set in the windows" (off), how many are shared by all characters, Reset and
+--     Cancel. Every key of the page belongs to exactly one tab; the Enable switches are never reset; with the box the
+--     Picks row, every tab's filters and the sniper's budget too. Settings' "Restore All Defaults" (OnDefault): all tabs,
+--     nothing of the windows, no question. The chat line's [Undo] brings back every value a reset changed, where it was
 --   * an amount is three boxes (gold, silver, copper) for one value in copper (FRV-86); the shares of C/24h, the buy or
 --     craft rate (FRV-69) and the hours of the materials' reference price (FRV-196) are a slider and a box each, in
 --     step; Enter or a lost focus applies (out of range clamped, an empty box among the three counts 0, nothing typed at
@@ -100,20 +104,30 @@ end
 -- withTable: the marketplace's files too (ui/table/*.lua and what it needs), for the Tabs tab
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Layers.lua",
-    "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE, "ui/Filters.lua", "core/SlashCommands.lua" }
+    "ui/SettingsDefaults.lua", "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE, "ui/Filters.lua", "core/SlashCommands.lua" }
 
 local function Load(saved, withTable, withTour)
     local files = withTable and TABLE_FILES or { "core/Core.lua", "core/SlashCommands.lua", "ui/Layers.lua", "ui/Filters.lua",
-        "trade/SnipePrice.lua" }
+        "ui/SettingsDefaults.lua", "trade/SnipePrice.lua" }
     if withTour then
         files = { unpack(files) }
         files[#files + 1] = "core/Tour.lua"
         files[#files + 1] = "ui/Tour.lua"
     end
-    local FM, env = H.LoadAddon("addons/ForeverMarket", files)
+    -- chat links reach every "SetItemRef" callback of EventRegistry; env.Click(link) clicks one
+    local links = {}
+    local FM, env = H.LoadAddon("addons/ForeverMarket", files, function(world)
+        world.EventRegistry = { RegisterCallback = function(_, event, fn, owner)
+            if event == "SetItemRef" then links[owner] = fn end
+        end }
+        function world.Click(link)
+            for owner, fn in pairs(links) do fn(owner, link, "", "LeftButton") end
+        end
+    end)
     env.ForeverMarketDB = saved
     FM.InitializeSavedData()
     local made = Stubs(env)
+    made.FM = FM
     env.MinimalSliderWithSteppersMixin = { Event = { OnValueChanged = "OnValueChanged" } }
     env.Settings = {
         RegisterCanvasLayoutCategory = function() return {} end,
@@ -183,6 +197,23 @@ local function ButtonOf(made, text)
         if b.text == text then return b end
     end
     return nil
+end
+
+-- Defaults clicked, the question it opens; own given: answered, "This tab" (true) or "All tabs" (false), windows: with
+-- the box ticked
+local function Defaults(made, own, windows)
+    ButtonOf(made, "Defaults").scripts.OnClick()
+    local q = made.FM.SettingsQuestion()
+    if own ~= nil then
+        local choice = own and q.tabRadio or q.allRadio
+        choice.scripts.OnClick(choice)
+        if windows then
+            q.windows:SetChecked(true)
+            q.windows.scripts.OnClick(q.windows)
+        end
+        q.reset.scripts.OnClick()
+    end
+    return q
 end
 
 H.test("settings page: eight tabs, every setting of the page before FRV-255 on one of them with the same key", function()
@@ -378,7 +409,7 @@ H.test("settings page: no Thresholds group, Defaults leaves the thresholds of th
         H.same({ CheckOf(made, key), FM.SettingsPageKeys()[key] }, {}, key .. " is not on the page")
         s[key] = not FM.DEFAULTS[key]
     end
-    FM.SettingsPageReset()
+    Defaults(made, false)
     H.same({ s.tableListedCountOn, s.tableListedValueOn, s.tableListedShare8On, s.tableListedShare24On },
         { false, true, false, true }, "as they were")
 end)
@@ -440,7 +471,7 @@ H.test("settings page: Show the FM: buttons tells the Auction House's window at 
     buttons.checked = false
     buttons.scripts.OnClick(buttons)
     H.same({ FM.GetSettings().ahButtons, told }, { false, 1 }, "off: saved, the buttons follow")
-    FM.SettingsPageReset()
+    Defaults(made, false)
     H.eq(FM.GetSettings().ahButtons, true, "Defaults: on again")
     H.eq(told > 1, true, "and shown")
 end)
@@ -544,16 +575,18 @@ H.test("settings page: Defaults and Restore All Defaults reset every setting of 
         watchLiveCheck = false, databaseClick = false, sniperEnabled = false, tablePicksOverGold = true, tableInvestPct = 300 } }
     local FM, made, plans = Load(saved)
     FM.PicksPctMax = function(s) return s.tablePicksOverGold == true and 999 or 100 end
-    ButtonOf(made, "Defaults").scripts.OnClick()
+    Defaults(made, false)
     local s = FM.GetSettings()
     for key in pairs(FM.SettingsPageKeys()) do
-        if type(FM.DEFAULTS[key]) == "table" then
+        if key == "sniperEnabled" then
+            H.eq(s[key], false, "the sniper stays off (FRV-601)")
+        elseif type(FM.DEFAULTS[key]) == "table" then
             H.same(s[key], FM.DEFAULTS[key], key .. " back to its default")
         else
             H.eq(s[key], FM.DEFAULTS[key], key .. " back to its default")
         end
     end
-    H.same({ FM.PartEnabled("sniper"), s.tableInvestPct }, { true, 100 }, "the sniper on again, the Picks % back within 100")
+    H.same({ FM.PartEnabled("sniper"), s.tableInvestPct }, { false, 100 }, "the sniper still off, the Picks % back within 100")
     H.eq(Shown(FM, MARKET), "10 0 0 0 25 2 2 8", "shown")
     H.eq(plans(), 0, "nothing planned (FRV-673)")
     s.tableCircPct = 70
@@ -682,7 +715,7 @@ H.test("settings page: Tabs, Defaults turns every tab on again with a table of i
     local FM, made = Load(nil, true)
     Click(TabCheckOf(made, "farm"), false)
     Click(TabCheckOf(made, "ah", true), false)
-    ButtonOf(made, "Defaults").scripts.OnClick()
+    Defaults(made, false)
     for _, id in ipairs({ "farm", "sell", "auctions" }) do
         H.same({ FM.TableTabChecked(id), TabCheckOf(made, id).checked }, { true, true }, id .. " on again")
     end
@@ -753,7 +786,7 @@ H.test("settings page: Tooltips, a section click saves at once, the master greys
     H.same({ SectionOf(made, "picks", "materials").enabled, FM.RowTipSectionOn("picks", "market") }, { true, true },
         "on again: clickable, every choice as it was")
     Click(CheckOf(made, "rowTipResultMore"), true)
-    ButtonOf(made, "Defaults").scripts.OnClick()
+    Defaults(made, false)
     H.same({ FM.GetSettings().rowTipSections, SectionOf(made, "picks", "materials").checked, SectionOf(made, "picks", "market").checked,
         FM.GetSettings().rowTipResultMore }, { {}, true, false, false }, "Defaults: every section and option at its default")
     Click(SectionOf(made, "flips", "backtest"), true)
@@ -847,7 +880,7 @@ H.test("settings page: Tabs > Tab buttons, Tab size and Font size, what does not
     -- the AH tabs off: Giant tabs fit
     Click(TabCheckOf(made, "ah", true), false)
     H.eq(RadioOf(SizeRadios(env, size), "giant").enabled, true, "eight tabs on: Giant clickable")
-    ButtonOf(made, "Defaults").scripts.OnClick()
+    Defaults(made, false)
     H.same({ FM.TableTabSize(), FM.TableTabFont() }, { "medium", "medium" }, "Defaults: Medium and Medium")
 end)
 
@@ -897,7 +930,7 @@ H.test("settings page: Sniper > Max units: Require max units on, the Amount dial
     Click(require, true)
     -- Defaults
     FM.GetSettings().snipeRequireUnits, FM.GetSettings().snipeNoPlan = false, "focus"
-    ButtonOf(made, "Defaults").scripts.OnClick()
+    Defaults(made, false)
     H.same({ FM.GetSettings().snipeRequireUnits, FM.GetSettings().snipeNoPlan, changed }, { true, "dialog", 5 },
         "Defaults: required, the dialog, the sniper follows")
     -- the sniper off greys them
@@ -1023,4 +1056,228 @@ H.test("settings page: the offer and purchase sounds, off by default, their rows
         H.eq(s[p .. "Gap"], 0, kind .. ": 0, no limit")
     end
     H.eq(plans(), 0, "no plan again")
+end)
+
+---------------------------------------------------------------- Defaults (FRV-601, ui/SettingsDefaults.lua)
+
+local TAB_NAMES = { "General", "Marketplace", "Picks", "Sniper", "Watchlist", "Tabs", "Tooltips", "About" }
+
+-- A value that is not the setting's default
+local function Other(FM, key)
+    local default = FM.DEFAULTS[key]
+    if type(default) == "boolean" then return not default end
+    if type(default) == "number" then return default + 7 end
+    if type(default) == "table" then return { changed = true } end
+    return "changed"
+end
+
+-- The [Undo] link of the chat's last line, nil without one
+local function UndoLink(env)
+    return tostring(env.printed[#env.printed]):match("|H(addon:ForeverMarket:undo:[^|]+)|h%[Undo%]|h")
+end
+
+-- The page with a character logged in (with: the marketplace's files)
+local function Character(saved, with)
+    local FM, made, plans, env = Load(saved, with)
+    env.UnitGUID = function() return "Player-1-00000001" end
+    env.FireEvent("PLAYER_LOGIN")
+    H.eq(FM.SettingsScope(), "all", "a character on All characters")
+    return FM, made, plans, env
+end
+
+H.test("settings defaults: every key of the page belongs to exactly one tab, the Enable switches to none", function()
+    local FM = Load(nil, true)
+    local owner, all = {}, FM.SettingsResetKeys(nil, false)
+    for _, tab in ipairs(TAB_NAMES) do
+        for key in pairs(FM.SettingsResetKeys(tab, false)) do
+            H.eq(owner[key], nil, key .. " on one tab only")
+            owner[key] = tab
+            H.eq(FM.SettingsPageKeys()[key]:find(tab, 1, true), 1, key .. " on its tab")
+        end
+    end
+    for key in pairs(FM.SettingsPageKeys()) do
+        local part = key == "marketEnabled" or key == "sniperEnabled"
+        H.same({ owner[key] == nil, all[key] == nil }, { part, part }, key)
+        H.eq(FM.DEFAULTS[key] ~= nil, true, key .. " has a default")
+    end
+    H.eq(next(FM.SettingsResetKeys("About", false)), nil, "About has none")
+end)
+
+H.test("settings defaults: This tab resets its settings alone, All tabs all of them, never the Enable switches", function()
+    for _, tab in ipairs({ "General", "Marketplace", "Picks", "Sniper", "Watchlist", "Tabs", "Tooltips", false }) do
+        local FM, made = Load(nil, true)
+        local s = FM.GetSettings()
+        local window = FM.SettingsResetKeys("About", true)
+        for key in pairs(FM.SettingsPageKeys()) do s[key] = Other(FM, key) end
+        for key in pairs(window) do
+            if key ~= "tableFilters" then s[key] = Other(FM, key) end
+        end
+        s.tableInvestPct = 60 -- (within what Allow a budget over your gold off leaves)
+        if tab then
+            for i, name in ipairs(TAB_NAMES) do if name == tab then FM.SettingsShowTab(i) end end
+        end
+        Defaults(made, tab and true or false)
+        local mine = FM.SettingsResetKeys(tab or nil, false)
+        for key in pairs(FM.SettingsPageKeys()) do
+            local want = Other(FM, key)
+            if mine[key] then want = FM.DEFAULTS[key] end
+            H.same({ s[key] }, { want }, (tab or "all") .. ": " .. key)
+        end
+        for key in pairs(window) do
+            if key ~= "tableFilters" then
+                H.same({ s[key] }, { key == "tableInvestPct" and 60 or Other(FM, key) }, (tab or "all") .. ", the box not ticked: " .. key)
+            end
+        end
+        H.same({ s.marketEnabled, s.sniperEnabled }, { false, false }, "the switches stay off")
+    end
+end)
+
+-- What the windows hold, changed: the Picks row, every tab's filters, the sniper's budget
+local PICKS_ROW = { tableInvestPicks = 6, tableInvestPct = 44, tableInvestPctOn = false, tableInvestManual = true,
+    tableInvestAmount = 5000, tableProfitPct = 33, tableProfitPctOn = false, tableProfitAmount = 777, tableProfitManual = true,
+    tablePicksFormula = "pph" }
+local BUDGET = { snipeUniversalPct = 12, snipeAutoRefresh = false, snipeManual = true, snipeManualAmount = 900 }
+local FILTERS = { tableProf = "Cooking", tableChar = "Alt", tableRarities = { picks = { [1] = false } }, tableListedCountOn = false,
+    tableListedValueOn = true, tableListedShare8On = false, tableListedShare24On = true, tablePicksLockManual = false,
+    levelUpTarget = 150, levelUpVendorOnly = true, levelUpMode = "fastest", upgradeBIS = false, upgradeBCS = true,
+    upgradeOnly = false, upgradeSets = false, upgradeSlots = { INVTYPE_HEAD = false },
+    upgradeRarities = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true },
+    perfChar = "*", perfOwn = false, buyLeftOnly = false }
+
+local function ChangeWindows(FM)
+    local s = FM.GetSettings()
+    for _, group in ipairs({ PICKS_ROW, BUDGET, FILTERS }) do
+        for key, value in pairs(group) do s[key] = FM.CopySetting(value) end
+    end
+    FM.FilterSet("picks").noDip, FM.FilterSet("farm").farmMinLevel = not FM.FILTER_DEFAULTS.noDip, 9
+    FM.UpgradesSetLevelRange(3, 4)
+    FM.UpgradeSetScale("A scale")
+end
+
+local function WindowsAre(FM, default, what)
+    local s = FM.GetSettings()
+    for _, group in ipairs({ PICKS_ROW, BUDGET, FILTERS }) do
+        for key, value in pairs(group) do
+            if default then value = FM.DEFAULTS[key] end
+            H.same({ s[key] }, { value }, what .. ": " .. key)
+        end
+    end
+    local min, max = FM.UpgradesLevelRange()
+    H.same({ FM.FilterSet("picks").noDip == FM.FILTER_DEFAULTS.noDip, FM.FilterSet("farm").farmMinLevel, min == 3 and max == 4,
+        FM.UpgradeScaleChoice() }, { default, default and 0 or 9, not default, not default and "A scale" or nil }, what .. ": the filters")
+end
+
+H.test("settings defaults: the box resets the Picks row, every tab's filters and the sniper's budget too, Undo brings all back", function()
+    local FM, made, _, env = Character(nil, true)
+    local s = FM.GetSettings()
+    -- every filter of the tabs is in the list above
+    for key in pairs(FM.CHAR_FILTERS) do H.eq(FILTERS[key] ~= nil or key == "tableFilters", true, key .. " is looked at") end
+    ChangeWindows(FM)
+    s.tableCircPct, s.tablePicksLock, s.tableSort = 40, false, "kept"
+    FM.SettingsShowTab(3)
+    Defaults(made, true)
+    WindowsAre(FM, false, "the box not ticked")
+    H.eq(s.tableCircPct, 25, "the tab's own")
+    s.tableCircPct, s.watchQuietMin = 40, 5
+    Defaults(made, true, true)
+    WindowsAre(FM, true, "the box ticked")
+    H.same({ s.tableCircPct, s.watchQuietMin }, { 25, 5 }, "with this tab's settings, no other tab's")
+    H.same({ s.tablePicksLock, s.tableSort }, { false, "kept" }, "Auto-refresh and what is no setting stay")
+    H.eq(next(FM.DEFAULTS.upgradeSlots), nil, "the defaults' own tables are not handed out")
+    local link = UndoLink(env)
+    H.eq(link ~= nil, true, "the chat line offers Undo: " .. env.printed[#env.printed])
+    env.Click(link)
+    WindowsAre(FM, false, "undone")
+    H.same({ s.tableCircPct, s.watchQuietMin }, { 40, 5 }, "the tab's too")
+    local before = #env.printed
+    s.tableCircPct = 33
+    env.Click(link)
+    H.same({ s.tableCircPct, #env.printed, env.printed[#env.printed]:find("cannot be undone", 1, true) ~= nil }, { 33, before + 1, true },
+        "once: a second click only says so")
+end)
+
+H.test("settings defaults: Undo puts a value back where it was, also after a switch of the scope", function()
+    local FM, made, _, env = Character(nil)
+    local s = FM.GetSettings()
+    s.tableCircPct, s.autoDeepScan = 40, false -- the account's
+    FM.SetSettingsScope("char")
+    s.tableCircPct = 50                        -- this character's
+    Defaults(made, false)
+    H.same({ s.tableCircPct, FM.db.settings.tableCircPct, s.autoDeepScan }, { 25, 40, true }, "the character's own reset, the account's kept")
+    local link = UndoLink(env)
+    FM.SetSettingsScope("all")
+    env.Click(link)
+    H.same({ FM.db.settings.tableCircPct, FM.CharSettingsOf(FM.PlayerName()).tableCircPct, s.autoDeepScan }, { 40, 50, false },
+        "back in the character's, the account's untouched")
+    -- two resets, each with its own Undo
+    s.tableCircPct = 60
+    Defaults(made, false)
+    local first = UndoLink(env)
+    s.watchQuietMin = 5
+    Defaults(made, false)
+    H.eq(UndoLink(env) ~= first, true, "a link of its own")
+    env.Click(first)
+    H.same({ s.tableCircPct, s.watchQuietMin }, { 60, 60 }, "the first undone alone")
+    env.Click("addon:ForeverMarket:watchlist")
+    env.Click("addon:Other:undo:1")
+    H.same({ s.tableCircPct, s.watchQuietMin }, { 60, 60 }, "other links do nothing")
+end)
+
+H.test("settings defaults: the game's own Defaults resets every tab, nothing of the windows, asks nothing and offers Undo", function()
+    local FM, made, _, env = Character(nil, true)
+    local s = FM.GetSettings()
+    ChangeWindows(FM)
+    s.tableCircPct, s.autoDeepScan = 40, false
+    FM.SetPartEnabled("sniper", false)
+    FM.SettingsPage().OnDefault()
+    H.eq(FM.SettingsQuestion(), nil, "no question")
+    H.same({ s.tableCircPct, s.autoDeepScan, FM.PartEnabled("sniper") }, { 25, true, false }, "every tab, the sniper stays off")
+    WindowsAre(FM, false, "the windows")
+    env.Click(UndoLink(env))
+    H.same({ s.tableCircPct, s.autoDeepScan, FM.PartEnabled("sniper") }, { 40, false, false }, "undone")
+    FM.SettingsPage().OnDefault()
+    FM.SettingsPage().OnDefault()
+    H.same({ UndoLink(env), env.printed[#env.printed]:find("at the defaults already", 1, true) ~= nil }, { nil, true }, "nothing left to reset")
+end)
+
+H.test("settings defaults: the question counts what differs, says what is shared, Cancel changes nothing", function()
+    local FM, made, _, env = Character(nil, true)
+    local s = FM.GetSettings()
+    FM.SettingsShowTab(3)
+    local q = Defaults(made)
+    H.same({ q:IsShown(), q.tabRadio.checked, q.allRadio.checked, q.windows.checked, q.reset.enabled, q.shared:GetText() },
+        { true, true, false, false, false, "" }, "open on This tab, the box off, nothing to reset")
+    H.eq(q.tabRadio.label:GetText(), "This tab (Picks): nothing differs from the defaults", "the count")
+    q.cancel.scripts.OnClick()
+    H.eq(q:IsShown(), false, "Cancel closes it")
+    s.tableCircPct, s.tableFirstPct, s.autoDeepScan, s.tableTabs = 40, 9, false, { farm = false, sell = false }
+    s.tableProf, s.snipeUniversalPct = "Cooking", 12
+    Defaults(made)
+    H.eq(q.tabRadio.label:GetText(), "This tab (Picks): 2 settings differ from the defaults", "this tab")
+    H.eq(q.allRadio.label:GetText(), "All tabs: 5 settings differ from the defaults", "all: two tabs hidden are two")
+    H.same({ q.shared:GetText(), q.reset.enabled }, { "2 of these are shared by all characters.", true }, "All characters shares them")
+    local function Tick(on)
+        q.windows:SetChecked(on)
+        q.windows.scripts.OnClick(q.windows)
+    end
+    Tick(true)
+    H.eq(q.shared:GetText(), "3 of these are shared by all characters.", "the sniper's budget is shared, the filters are not")
+    q.allRadio.scripts.OnClick(q.allRadio)
+    H.same({ q.tabRadio.checked, q.allRadio.checked, q.shared:GetText() }, { false, true, "6 of these are shared by all characters." }, "all")
+    q.cancel.scripts.OnClick()
+    H.same({ s.tableCircPct, s.tableFirstPct, s.autoDeepScan, s.tableProf }, { 40, 9, false, "Cooking" }, "Cancel: nothing changed")
+    -- This character: its own plan settings are not shared
+    FM.SetSettingsScope("char")
+    Defaults(made)
+    H.same({ q.tabRadio.checked, q.windows.checked, q.shared:GetText() }, { true, false, "" }, "asked anew; this tab's are the character's own")
+    q.allRadio.scripts.OnClick(q.allRadio)
+    H.eq(q.shared:GetText(), "1 of these is shared by all characters.", "the deep scans are the account's")
+    q.reset.scripts.OnClick()
+    H.same({ q:IsShown(), s.tableCircPct, s.autoDeepScan, s.tableProf }, { false, 25, true, "Cooking" }, "Reset: done and closed")
+    H.eq(env.printed[#env.printed]:find("all tabs back to the defaults, 5 settings changed", 1, true) ~= nil, true, env.printed[#env.printed])
+    -- About has no settings
+    FM.SettingsShowTab(8)
+    Defaults(made)
+    H.same({ q.tabRadio.enabled, q.tabRadio.checked, q.allRadio.checked, q.tabRadio.label:GetText() },
+        { false, false, true, "This tab (About): no settings" }, "About: all tabs")
 end)

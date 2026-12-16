@@ -438,36 +438,6 @@ local function RefreshInputsLater()
     end)
 end
 
--- Defaults (the button at the top right, and Settings' "Restore All Defaults" through OnDefault): every setting of the
--- page back to its default, the two parts on again; the Settings scope stays as it is
-local function ResetToDefaults()
-    local settings = FM.GetSettings()
-    for key in pairs(pageKeys) do
-        if FM.PART_KEYS.market ~= key and FM.PART_KEYS.sniper ~= key then
-            local value = FM.DEFAULTS[key]
-            if type(value) == "table" then -- a copy (Tabs' tableTabs): the saved table is changed in place later
-                local copy = {}
-                for k, v in pairs(value) do copy[k] = v end
-                value = copy
-            end
-            settings[key] = value
-        end
-    end
-    -- the budget option off again: the Picks row's % back within 1 to 100 (FRV-250)
-    local most = FM.PicksPctMax and FM.PicksPctMax(settings)
-    if most and (tonumber(settings.tableInvestPct) or 0) > most then settings.tableInvestPct = most end
-    for part in pairs(FM.PART_KEYS) do FM.SetPartEnabled(part, true) end
-    if FM.LayersApply then FM.LayersApply() end
-    if FM.UpdateAHButton then FM.UpdateAHButton() end -- the buttons on the AH window (FRV-596)
-    FM.ViewChanged()
-    if FM.RefreshTable then FM.RefreshTable() end
-    if FM.WatchChanged then FM.WatchChanged() end
-    if FM.SnipeUnitsRuleChanged then FM.SnipeUnitsRuleChanged() end -- max units required again (FRV-506)
-    Refresh()
-    FM.Print("Marketplace settings restored to their defaults.")
-end
-FM.SettingsPageReset = ResetToDefaults
-
 ---------------------------------------------------------------- tooltips
 
 local function ShowTip(owner, anchor, title, text, note)
@@ -1574,9 +1544,9 @@ function FM.RegisterSettingsPanel()
     defaults:SetSize(90, 22)
     defaults:SetPoint("RIGHT", scopeLabel, "LEFT", -16, 0)
     defaults:SetText("Defaults")
-    defaults:SetScript("OnClick", ResetToDefaults)
+    defaults:SetScript("OnClick", function() FM.AskSettingsDefaults(page, FM.SettingsTab()) end) -- ui/SettingsDefaults.lua
     defaults:SetScript("OnEnter", function(self)
-        ShowTip(self, nil, "Defaults", "Every setting of every tab back to its default, the marketplace and the sniper on. The Settings scope stays.")
+        ShowTip(self, nil, "Defaults", "Asks what goes back to its default: the settings of this tab or of every tab, and if you like what is set in the windows. Enable marketplace, Enable sniper and the Settings scope stay; a chat line offers Undo.")
     end)
     defaults:SetScript("OnLeave", HideTip)
 
@@ -1626,8 +1596,9 @@ function FM.RegisterSettingsPanel()
         Refresh()
         RefreshInputsLater()
     end)
-    -- Settings' own callbacks: its "Restore All Defaults" and a refresh when the page is shown
-    page.OnDefault = ResetToDefaults
+    -- Settings' own callbacks: its "Restore All Defaults" (asked there already: every tab, nothing of the windows, with
+    -- the same Undo, FRV-601) and a refresh when the page is shown
+    page.OnDefault = function() FM.ResetSettings(nil, false) end
     page.OnRefresh = Refresh
 
     local parentPanel = EnsureForeverAddOnsCategory()

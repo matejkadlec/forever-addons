@@ -244,6 +244,8 @@ GUIDE.clicks = {
         text = "Opens the item's price history." },
     { id = "chat.watchlist", section = "items", where = "A price watch's chat line", keys = "Click Watchlist",
         text = "Opens Items with its Watchlist." },
+    { id = "chat.undo", section = "items", where = "The chat line after Defaults in the settings", keys = "Click [Undo]",
+        text = "Brings back every setting that Defaults changed, until the next /reload." },
     { id = "chat.versions", section = "items", where = "The [JFA] login line", keys = "Click [versions]",
         text = "Lists the loaded Jim's Forever AddOns with their versions.", shared = true },
 }

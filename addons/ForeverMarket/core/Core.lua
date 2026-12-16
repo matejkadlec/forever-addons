@@ -970,7 +970,21 @@ local function OwnInUse()
     return owns[charKey]
 end
 
-local settingsView = setmetatable({}, {
+local settingsView
+-- The table a setting is read from and written to now, and whether every character shares it: the settings page's
+-- Defaults (ui/SettingsDefaults.lua) puts an old value back where it was, also after a switch of the scope
+function FM.SettingHome(key)
+    if FM.CHAR_SETTINGS[key] or FM.CHAR_FILTERS[key] then
+        if not CharKey() then return settingsView, true end
+        local own
+        if FM.CHAR_FILTERS[key] then own = Filters() else own = OwnInUse() end
+        if own then return own, false end
+    end
+    return FM.db.settings, true
+end
+FM.CopySetting = CopyValue
+
+settingsView = setmetatable({}, {
     __index = function(_, key)
         if FM.CHAR_SETTINGS[key] or FM.CHAR_FILTERS[key] then
             if CharKey() then
@@ -1342,6 +1356,13 @@ function FM.ListedThresholdOn(key, settings)
         if t.key == key then return (settings or FM.GetSettings())[t.setting] == true end
     end
     return nil
+end
+
+-- Every tab's set at its defaults (the settings page's Defaults, ui/SettingsDefaults.lua)
+function FM.DefaultFilterSets()
+    local sets = {}
+    for _, name in ipairs(FM.FILTER_SETS) do sets[name] = FillFilterSet(nil) end
+    return sets
 end
 
 -- The stored set by name (picks, latest, flips, learn, farm), filled in

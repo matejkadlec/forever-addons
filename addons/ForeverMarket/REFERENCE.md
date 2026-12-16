@@ -1637,8 +1637,8 @@ does (see Auto-refresh under Picks: one switch for every tab):
     (`FM.FiltersRestoreDefaults(tabId)` in `ui/Filters.lua`), as one change: `FM.TableFiltersChanged`
     once (Picks and Farm wait for their next pass), none when every value was its default already. The four
     boxes of the thresholds of "Exclude already listed items" go back to their defaults too (1.173, FRV-587), as does
-    "Keep edits" (1.174, FRV-621; alone it waits for nothing), and the other tabs' sets, the other settings and the Settings scope stay. No confirmation, as the settings page's Defaults has
-    none; its tooltip shows on hover like the table's other buttons: "Every filter in this window and in the tab's
+    "Keep edits" (1.174, FRV-621; alone it waits for nothing), and the other tabs' sets, the other settings and the Settings scope stay. No confirmation (it is
+    this dialog's alone; the settings page's Defaults asks since 1.178, FRV-601); its tooltip shows on hover like the table's other buttons: "Every filter in this window and in the tab's
     filter row back to its default. Rarities, the profession and the character stay."
     A box still being typed in gives up its text first, as a click elsewhere does. Tests `filters_test.lua`
   * **No global filters since 1.78** (FRV-277, the maintainer: almost every option of the global set was "(Picks
@@ -3468,9 +3468,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
   the feed what the game already has.
 * **The settings page** (`/fm options`, the gear in the window's title bar; 1.85, FRV-255: tabs; one long column of options
   before). Every tab has the same header: the title with the version, the
-  one-line description, and at the top right **Defaults** (every setting of every tab back to its default, the
-  marketplace and the sniper on again, the Settings scope kept; Settings' own "Restore All Defaults" does the same)
-  and **Settings scope** (1.75, FRV-254, see Filters). Under it Blizzard's top tabs (`PanelTopTabButtonTemplate`, the
+  one-line description, and at the top right **Defaults** (below) and **Settings scope** (1.75, FRV-254, see Filters). Under it Blizzard's top tabs (`PanelTopTabButtonTemplate`, the
   macro window's); the tab used last comes back for the session, also through the gear and `/fm options`. On each tab
   the options sit in groups, each a thin bordered box with a gold header (1.91, FRV-331: the gap from the line under
   the tabs to the first header is the gap from a header to its box, on every tab), short labels and the explanation in the
@@ -3541,6 +3539,20 @@ does (see Auto-refresh under Picks: one switch for every tab):
     open" (`watchLiveCheck`, on, FRV-151: needs the marketplace and the sniper on). Greyed while the marketplace is
     off, account-wide, no input of the plan. The section's own Defaults button of 1.81 is gone: the header's Defaults
     covers the page
+  * **Defaults** (1.178, FRV-601, `ui/SettingsDefaults.lua`; until 1.177 a click reset every tab at once and turned both
+    parts on): a question on the page, which waits under it: "This tab (Picks): 2 settings differ from the defaults"
+    (chosen; greyed on About, which has none) or "All tabs: ..."; the box "Also what is set in the windows", off each
+    time: the Picks row (picks, Invest, Profit, the formula; not Auto-refresh), every tab's filters (`FM.CHAR_FILTERS`,
+    Buy's "Only what is left to buy", Upgrades' Level range and Spec) and the sniper window's budget (its %, the
+    automatic refresh, the manual amount); "3 of these are shared by all characters." when any is the account's; Reset
+    (greyed with nothing to reset) and Cancel. A hidden tab, a tooltip section and a filter count one each
+    * Enable marketplace, Enable sniper, the Settings scope, saved data and the windows' places are never touched. With
+      "Allow a budget over your gold" back off, Invest's % goes back within 100
+    * The chat line ("Marketplace settings: the Picks tab back to the defaults, 2 settings changed. [Undo]") undoes that
+      reset with a click on [Undo] (`addon:ForeverMarket:undo:<id>`), once, until the next `/reload`: every value it
+      changed goes back where it was, the account's or the character's own, also after a switch of the scope
+    * The game's own Defaults ("All Settings", the page's `OnDefault`) resets every tab the same way, nothing of the
+      windows, without this question, with the same Undo
   * **About**: "Author: Matej Kadlec (Jim Morioriarty)" (1.91, FRV-331), the version, the realm, the items tracked and
     the last deep scan; **Open help**, the help page (1.121, FRV-449, above), and next to it **Start the tour** ("Stop the
     tour" while it runs; 1.127, FRV-161, Guided tour above); the commands of `/fm help`
