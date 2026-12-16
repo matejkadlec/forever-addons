@@ -25,6 +25,7 @@ The full rule set is [`AGENTS.md`](AGENTS.md), with the nested `AGENTS.md` of th
   - If you code in VSCode, I highly recommend the [WoW Bundle](https://marketplace.visualstudio.com/items?itemName=Septh.wow-bundle) extension
 - Comment your code: a short line on what each block does
 - Bump the `## Version:` (semantic versioning) of every AddOn you change; Skada has three `.toc` files, bump all three
+- An AddOn with a `CHANGELOG.md` gets a section for the new version at the top: what changed for the player, in plain words
 - Update [`README.md`](README.md) so its description matches the AddOn after your change
 
 ### A new AddOn

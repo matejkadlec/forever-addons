@@ -16,6 +16,7 @@ your contribution (CONTRIBUTING.md, Your contribution).
 ## Version
 
 - [ ] `## Version:` is bumped in the `.toc` of every AddOn this changes (Skada: all three `.toc` files)
+- [ ] An AddOn with a `CHANGELOG.md` has a section for the new version
 - [ ] `README.md` describes the AddOn as it is after this change
 
 ## How it was tested in game
