@@ -1075,7 +1075,7 @@ end
 FM.PerfOwnHeld = OwnHeld -- trade/Expected.lua (FRV-473): your own use among the units waiting for a post
 
 -- "Ignore non-profit purchases" (FRV-467): the logged-in character's own choice like the character dropdown's
--- (perfOwn, FM.CHAR_SETTINGS), checked by default
+-- (perfOwn, FM.CHAR_FILTERS), checked by default
 function FM.PerfIgnoreOwn()
     return FM.GetSettings().perfOwn ~= false
 end

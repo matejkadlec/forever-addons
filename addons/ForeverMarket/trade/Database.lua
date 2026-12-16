@@ -12,9 +12,10 @@ local _, FM = ...
 --     2026-12-10, so they are worked out by a pass of at most SLICE_MS per frame, again for every row when the latest
 --     snapshot or the day changes (the pass's sig); a row shown on screen is worked out at once when its numbers are
 --     older than the data (FM.DatabaseFresh), so what you look at is always current
---   * the pass runs in the background (FRV-485), so the tab opens on numbers already worked out: LOGIN_DELAY seconds
---     after login and after every saved deep scan or feed import (FM.DatabaseStartPass from trade/Calc.lua's
---     FM.OnDeepScanSaved), and when the tab opens on numbers of an older snapshot or day. It waits (Held) in combat and
+--   * with Auto-refresh on (FRV-673) the pass runs in the background (FRV-485), so the tab opens on numbers already
+--     worked out: LOGIN_DELAY seconds after login and after every saved deep scan or feed import (FM.DatabaseStartPass
+--     from trade/Calc.lua's FM.OnDeepScanSaved), and when the tab opens on numbers of an older snapshot or day. With it
+--     off it runs at the session's first view of the tab and on Refresh (FM.DatabaseRefresh). It waits (Held) in combat and
 --     while a deep scan is read or saved, the feed is imported or another pass works (the trade pass, Farm's, Pawn's
 --     scoring), so it never adds to their work in a frame; nothing runs while the marketplace is off (FRV-253). The
 --     numbers stay in memory only: never in the saved variables (FRV-436 bounds their size)
@@ -320,10 +321,12 @@ Slice = function(token, direct)
     C_Timer.After(0, function() Slice(token) end)
 end
 
--- Starts the pass when the rows' numbers belong to an older snapshot or day; true while it runs
-local function Ensure()
+-- Starts the pass when the rows' numbers belong to an older snapshot or day, with Auto-refresh off only when there are
+-- none yet in this session or Refresh asks (now); true while it runs
+local function Ensure(now)
     Sync()
     local sig = PassSig()
+    if worker.sig and not now and not FM.AutoRefresh() then return worker.running end
     if worker.running then
         if worker.sig ~= sig then worker.sig, worker.index = sig, 1 end
         return true
@@ -343,17 +346,29 @@ local function Ensure()
     return true
 end
 
+-- What the pass has not read yet with Auto-refresh off (FM.TabWaits); the rows on screen are current either way
+-- (FM.DatabaseFresh)
+function FM.DatabaseWaits()
+    if not worker.sig or FM.AutoRefresh() or worker.sig == PassSig() then return nil end
+    return "newer AH data"
+end
+
+-- Refresh on the Items tab: the pass for the latest snapshot and day
+function FM.DatabaseRefresh()
+    return Ensure(true)
+end
+
 -- Every row, the numbers as far as the pass has them (the pass runs on); read while the tab is shown, which starts the
--- pass when the background one has not run for this snapshot and day yet
+-- pass when it has not run yet (Ensure)
 function FM.DatabaseRows()
     Ensure()
     return D.rows
 end
 
 -- Starts the pass in the background (FRV-485): after a saved deep scan or feed import (trade/Calc.lua
--- FM.OnDeepScanSaved) and after login; nothing while the marketplace is off (FRV-253). True while it runs
+-- FM.OnDeepScanSaved) and after login; nothing while the marketplace (FRV-253) or Auto-refresh is off. True while it runs
 function FM.DatabaseStartPass()
-    if FM.MarketEnabled and not FM.MarketEnabled() then return false end
+    if FM.MarketEnabled and not FM.MarketEnabled() or not FM.AutoRefresh() then return false end
     return Ensure()
 end
 

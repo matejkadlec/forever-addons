@@ -40,7 +40,7 @@ local CONTROLS = {
     summary = function(tab) return tab.picks or view.stale or tab.levelUp end,
     summaryZone = function(tab) return tab.picks end,
     budget = function(tab) return tab.picks end, -- the budget row (FRV-95)
-    autoRefresh = function(tab) return tab.picks end,
+    autoRefresh = function(tab) return FM.TableComputes(tab) end, -- in the title bar, over Refresh (FRV-673)
     -- Picks: the picks you hid (FRV-193, FRV-627)
     hiddenPicks = function(tab) return tab.picks and #FM.TableHiddenPicks() > 0 end,
     -- the filters dialog of Picks, Craft, Learn (FRV-89) and Farm (FRV-298): each tab its own ("Filters"; FRV-277); Flip
@@ -59,6 +59,19 @@ local CONTROL_MENUS = {
     itemsList = function(tab) return tab.database or tab.listOf == "database" end, -- Items' list (FRV-328), with every list's count
 }
 
+-- Whether a tab's numbers are computed, so Auto-refresh and what waits for Refresh are its (FRV-673): every tab but
+-- Buy, Sell, Auctions and Profit, which are drawn from data no pass computes
+function FM.TableComputes(tab)
+    return not (tab.graph or tab.buy or tab.sell or tab.auctions)
+end
+
+-- What waits for Refresh on a tab as its texts say it: "Waiting for Refresh: filters changed." (nil: nothing)
+local function WaitsText(tab)
+    local waits = FM.TabWaits and FM.TabWaits(tab)
+    return waits and ("Waiting for " .. FM.NextPlanText() .. ": " .. waits .. ".") or nil
+end
+T.WaitsText = WaitsText
+
 -- Shows the controls of a tab and hides every other one, then lays the filter row out
 local function ShowControls(tab)
     local f = T.frame
@@ -73,7 +86,8 @@ local function ShowControls(tab)
             end
         end
     end
-    if FM.TableRefreshGlow then FM.TableRefreshGlow(tab.picks and FM.PlanWaits and FM.PlanWaits() ~= nil or false) end
+    view.waits = FM.TabWaits and FM.TabWaits(tab) or nil -- the window's tick draws again when it changes
+    if FM.TableRefreshGlow then FM.TableRefreshGlow(view.waits ~= nil) end
     -- the filters dialog follows its button
     if FM.FiltersDialogSync then FM.FiltersDialogSync(CONTROLS.filtersButton(tab) and tab.id or nil) end
     -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, BCS and Set (ui/Upgrades.lua), only on that tab
@@ -108,16 +122,14 @@ local function RenderGraph(tab)
     T.frame.footer:SetText(FM.PerfFooter())
 end
 
--- Picks (or Learn, whose green arrows come from the plan) shown without a plan: a locked plan is never made by an
--- automatic pass, so the first view plans once. A held plan without any pick counts as none (FRV-418) once the numbers
--- shown are of a newer snapshot than it (its new plan has the snapshot's: it plans once). Not while a pass runs (it
--- plans when it started with the tab shown) and not after one failed
+-- Picks (or Learn, whose green arrows come from the plan) shown without a plan: the pass of another tab's first view made
+-- none, so this view plans once. Not while a pass runs (it plans when it started with the tab shown) and not after one
+-- failed
 local function EnsurePlan(tab)
     local trade = FM.trade
-    if not ((tab.picks or tab.learn) and trade) or trade.empty or trade.busy or trade.err then return false end
-    if trade.picks and not (trade.pickT ~= trade.t and FM.PicksPlanEmpty(trade)) then return false end
+    if not ((tab.picks or tab.learn) and trade) or trade.empty or trade.busy or trade.err or trade.picks then return false end
     if FM.TradeBusy and FM.TradeBusy() then return false end
-    FM.PlanPicks(nil, "first")
+    FM.PlanPicks("first")
     return true
 end
 FM.TableEnsurePlan = function(tabId) return EnsurePlan(TAB_BY_ID[tabId]) end -- for the tests
@@ -210,8 +222,7 @@ end
 -- no profession window opened on this character, FRV-420); Learn while no trainer was seen (FRV-424); Flip while the
 -- data is short of what a flip needs, or no vendor was seen (FRV-419); Farm without Questie; on Picks the reason its
 -- plan has no pick (FM.PICKS_COUNT_UI.Empty, FRV-417)
-local function EmptyText(tab, total)
-    if total > 0 then return nil end
+local function EmptyReason(tab, total)
     local trade = FM.trade
     if trade and trade.empty and not (tab.upgrades or tab.auctions or tab.sell or tab.buy)
         and not (tab.database and FM.DatabaseRows and #FM.DatabaseRows() > 0) then
@@ -265,6 +276,13 @@ local function EmptyText(tab, total)
     if tab.picks and trade and trade.picks then return FM.PICKS_COUNT_UI.Empty(trade).text end
     return "Nothing here right now."
 end
+-- The reason, and that Refresh may change it while something waits for it (FRV-673)
+local function EmptyText(tab, total)
+    if total > 0 then return nil end
+    local reason = EmptyReason(tab, total)
+    local waits = reason and reason ~= "" and WaitsText(tab)
+    return waits and (reason .. "\n\n" .. waits) or reason
+end
 FM.TableEmptyText = function(tabId, total) return EmptyText(TAB_BY_ID[tabId], total or 0) end -- for the tests
 
 -- Before the first snapshot the list's text and the footer name the scan's state and the server's wait (FRV-415): only
@@ -301,7 +319,7 @@ Render = function()
     if not FM.TableTabVisible(view.tab) then
         view.tab = TAB_STRIP.First()
         view.filtersOpen, T.rowsCache = false, nil
-        if TAB_BY_ID[view.tab].farm and FM.EnsureFarm then FM.EnsureFarm() end
+        FM.TableEnsure()
     end
     local tab = CurrentTab()
     -- the plan's pass shows "Computing..." and renders itself
@@ -346,8 +364,7 @@ Render = function()
     elseif view.stale then
         T.frame.summary:SetText(view.stale)
     end
-    -- Auto-refresh is checked while the plan is not held (FM.PicksLocked, FRV-221)
-    T.frame.autoRefresh:SetChecked(not FM.PicksLocked())
+    T.frame.autoRefresh:SetChecked(FM.AutoRefresh())
     -- the budget row (FRV-95, FRV-126): the saved values (not in a box you type in), the checked boxes' inputs on, an
     -- unchecked one's greyed out
     if tab.picks then
@@ -446,14 +463,22 @@ function FM.TableSortClick(col, addLevel)
 end
 
 -- A filter of a tab changed (its filters dialog, FRV-89; its Rarities, FRV-278; the filter row, FRV-326; the Upgrades
--- and Items filters): Picks plans again (with Auto-refresh off the change waits for Refresh, FRV-646), Farm computes
--- again (its level range and elites, FRV-298), the table shows the current tab again from its first row (FRV-360; the
--- tab of the set and the tab shown: a list of Items has its own place)
+-- and Items filters): the table shows the current tab again from its first row (FRV-360; the tab of the set and the tab
+-- shown: a list of Items has its own place). It starts no computing (FRV-673): a filter that hides and shows rows that
+-- are there applies at once; an input of the Picks plan, of Farm's pass or of Pawn's scoring waits for the next one, and
+-- Refresh glows (FM.TabWaits)
 function FM.TableFiltersChanged(setName)
     FM.TableFromTop(setName, CurrentTab().id)
-    if setName == "picks" then FM.PlanPicks() end
-    if setName == "farm" and FM.FarmFiltersChanged then FM.FarmFiltersChanged() end
     FM.RefreshTable()
+end
+
+-- The tab shown gets the numbers it has none of yet, with Auto-refresh on also newer ones (FRV-673); settled: as
+-- FM.EnsureTrade
+function FM.TableEnsure(settled)
+    FM.EnsureTrade(settled)
+    local tab = CurrentTab()
+    if tab.farm and FM.EnsureFarm then FM.EnsureFarm() end
+    if tab.upgrades and FM.UpgradesCatchUp then FM.UpgradesCatchUp() end
 end
 
 -- The filters dialog was closed by its X or Esc: the buttons open it again
@@ -466,11 +491,22 @@ function FM.FiltersWanted()
     return view.filtersOpen and true or false
 end
 
--- The refresh button of the table and of every sticky window: recipes and vendors read again, everything computed again
--- with a new Picks plan
-function FM.TableRefresh()
-    FM.sources = nil
-    FM.PlanPicks(nil, "refresh", true)
+-- The refresh button of the table and of every sticky window (tabId: its row's tab; the tab shown when nil): what the tab
+-- shows is computed again from the data, the filters and the settings now. Farm, Upgrades (with the Gear views) and
+-- Items have their own computing; every other tab shares one, which reads recipes and vendors again and makes a new
+-- Picks plan
+function FM.TableRefresh(tabId)
+    local tab = tabId and TAB_BY_ID[tabId] or CurrentTab()
+    if tab.farm then
+        FM.ComputeFarm()
+    elseif tab.upgrades then
+        FM.RefreshUpgrades()
+    elseif tab.database then
+        FM.DatabaseRefresh()
+    else
+        FM.sources = nil
+        FM.PlanPicks("refresh", true)
+    end
     FM.RefreshTable()
 end
 
@@ -485,7 +521,7 @@ function FM.StickyContent(tabId, id, full)
     return nil
 end
 
--- Refresh glows on Picks while a change waits for it (FRV-646): drawn with the table
+-- Refresh glows while something waits for it on the tab shown (FRV-646, FRV-673): drawn with the table
 function FM.TableRefreshGlow(on)
     local refresh = T.frame and T.frame.refresh
     local glow = refresh and refresh.waitGlow

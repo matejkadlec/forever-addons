@@ -65,7 +65,7 @@ H.test("farm log: the first loot of a corpse is a kill with its coins and items"
     H.eq(mob.c, 250, "its coins")
     H.same(mob.d, { ["4306"] = 2 }, "its items")
     H.eq(mob.s, 0, "no skin")
-    H.eq(r.farm.kills, 1, "one kill")
+    H.same({ r.farm.kills, FM.farmLooted }, { 1, 1 }, "one kill, told to the Farm tab (FRV-673)")
 end)
 
 H.test("farm log: LOOT_READY twice for one window books it once", function()
@@ -73,6 +73,7 @@ H.test("farm log: LOOT_READY twice for one window books it once", function()
     env.loot = { { guid = CORPSE, coins = 250 }, { guid = CORPSE, item = 4306, qty = 2 } }
     FM.FarmLootReady()
     FM.FarmLootReady()
+    H.eq(FM.farmLooted, 1, "the Farm tab told once")
     local mob = r.farm.mobs[NPC]
     H.eq(mob.l, 1, "one corpse looted")
     H.eq(mob.c, 250, "the coins once")

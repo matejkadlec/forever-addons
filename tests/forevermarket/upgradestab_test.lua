@@ -295,8 +295,11 @@ H.test("upgrades tab: upgrades only, Cost-Benefit over level and rarities, the s
     H.eq(found[1].cb, cb["7542:12724"], "the same Cost-Benefit as without the search")
     H.eq(#FM.TableRowsOf("upgrades", "greaves"), 2, "both suffixes of one item")
     FM.TableRowsOf("upgrades", "")
-    -- the filter changes the numbers: another level range, another rarity
+    -- the filter changes the numbers: another level range (gear not scored yet waits for Refresh, FRV-673), another rarity
     FM.UpgradesSetLevelRange(39, 60)
+    H.eq(Sorted(Rows(FM, env)):find("13128:", 1, true), nil, "a wider range: the helm is not scored yet")
+    H.eq(FM.UpgradesWaits(FM.TableUI.TAB_BY_ID.upgrades), "filters changed", "it waits for Refresh")
+    FM.TableRefresh("upgrades")
     rows = Rows(FM, env)
     H.eq(Sorted(rows):find("13128:", 1, true) ~= nil, true, "a wider range lists the helm")
     local tooHigh
@@ -426,21 +429,21 @@ H.test("upgrades tab: Thrown starts unchecked for a Hunter, a choice is kept, ot
         H.eq(boxes.Ranged.tip, nil, "no tooltip on the other slots")
         H.same(boxes.dropdownTip(), { "Slots", "Which slots are listed (default all but Thrown for a Hunter: Hunter shots "
             .. "need a bow, gun or crossbow; with a thrown weapon you only have Throw.) The Cost-Benefit of the rows "
-            .. "that stay does not change. Saved." }, "the dropdown's Shift tip says it too")
+            .. "that stay does not change. " .. FM.FILTER_OWN }, "the dropdown's Shift tip says it too")
         -- he checks it: kept as true, so it stays after a /reload whatever the default
         boxes.Thrown.Toggle()
         H.eq(FM.GetSettings().upgradeSlots.INVTYPE_THROWN, true, "the check is saved as a choice")
         H.eq(Sorted(FM.TableRowsOf("upgrades")):find("3107:", 1, true) ~= nil, true, "the thrown weapon is listed again")
         H.eq(FM.UpgradeSlotsText(), "Slots", "all checked")
         H.eq(SlotsMenu(FM, env).Thrown.IsSelected(), true, "still checked when the menu is built again")
-        -- a Warrior on the same settings (All characters): the default is checked; an uncheck is kept as well
+        -- the same values read as a Warrior: the default is checked; an uncheck is kept as well
         FM.GetSettings().upgradeSlots = {}
         class = "WARRIOR"
         boxes = SlotsMenu(FM, env)
         H.eq(boxes.Thrown.IsSelected(), true, "a Warrior: Thrown checked by default")
         H.eq(boxes.Thrown.tip, nil, "no Hunter tooltip")
         H.same(boxes.dropdownTip(), { "Slots", "Which slots are listed (default all). The Cost-Benefit of the rows "
-            .. "that stay does not change. Saved." }, "the dropdown's tip as before")
+            .. "that stay does not change. " .. FM.FILTER_OWN }, "the dropdown's tip as before")
         H.eq(Sorted(FM.TableRowsOf("upgrades")):find("3107:", 1, true) ~= nil, true, "a Warrior sees the thrown weapon")
         boxes.Thrown.Toggle()
         H.eq(FM.GetSettings().upgradeSlots.INVTYPE_THROWN, false, "his uncheck is kept")
@@ -448,7 +451,7 @@ H.test("upgrades tab: Thrown starts unchecked for a Hunter, a choice is kept, ot
         class = "HUNTER"
         H.eq(SlotsMenu(FM, env).Thrown.IsSelected(), false, "a Hunter reads it unchecked too")
         -- FRV-403: the Warrior checks it again, his own default: no choice is kept, so a Hunter who never touched
-        -- Slots still lists no thrown weapon on the shared settings
+        -- Slots still lists no thrown weapon
         class = "WARRIOR"
         SlotsMenu(FM, env).Thrown.Toggle()
         H.eq(FM.GetSettings().upgradeSlots.INVTYPE_THROWN, nil, "his re-check is his default: nothing is saved")
@@ -537,12 +540,13 @@ H.test("upgrades tab: an empty list says why, the age line, the footer", functio
     H.eq(FM.UpgradesEmptyText():find("^Scoring gear with Pawn%.%.%. %d+ / 10$") ~= nil, true, "scoring, with the progress")
     env.Run()
     FM.UpgradesSetLevelRange(1, 2)
+    FM.RefreshUpgrades()
     FM.TableRowsOf("upgrades")
     env.Run()
     H.eq(FM.UpgradesEmptyText(), "No upgrades in this level range and these rarities right now.", "nothing in the range")
     -- the age line from an hour on
     H.eq(FM.UpgradesStaleText(), nil, "5 minutes old: none")
-    FM.R().last.t = env.clock - (3 * 3600 + 12 * 60)
+    env.clock = FM.R().last.t + 3 * 3600 + 12 * 60
     H.eq(Plain(FM.UpgradesStaleText()), "Listings from a snapshot 3h 12m old: some are sold by now. A deep scan at the Auction House brings fresh ones.",
         "3h 12m old")
     -- the footer: the count of upgrades, the scale, the Shift hint
@@ -593,7 +597,10 @@ H.test("upgrades tab: a scoring that runs 0.2 s dims the list under the shared l
     -- a scoring that ends within 0.2 s never shows it
     FM.UpgradesSetLevelRange(1, 60)
     FM.TableRowsOf("upgrades")
-    H.eq(FM.UpgradesBusy(), true, "another range: scoring again")
+    H.eq(FM.UpgradesBusy(), false, "another range alone starts nothing (FRV-673)")
+    FM.TableRefresh("upgrades")
+    FM.TableRowsOf("upgrades")
+    H.eq(FM.UpgradesBusy(), true, "Refresh: scoring again")
     env.clock = env.clock + 0.1
     env.Run()
     o.driver.scripts.OnUpdate(o.driver, 1)

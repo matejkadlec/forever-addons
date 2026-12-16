@@ -99,7 +99,7 @@ local function Render()
     else
         line1 = STATE_TEXT[B.state] or ""
     end
-    if B.state == "gone" or B.state == "bought" then line2 = HINT .. "The row is grey in the Upgrades tab until the next scan.|r" end
+    if B.state == "gone" or B.state == "bought" then line2 = HINT .. "The row is grey in the Upgrades tab until the next scan's listings.|r" end
     window.line1:SetText(line1)
     window.line2:SetText(line2)
     B.buyEnabled = CanBuy()

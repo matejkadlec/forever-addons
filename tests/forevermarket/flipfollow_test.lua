@@ -79,7 +79,7 @@ end
 -- A pass that plans Picks again: the plan you ask for (FRV-455: with Auto-refresh on a pass plans by itself only after
 -- new AH data, a search shows in the plan held)
 local function Pass(FM, env)
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the pass ran through")
 end
@@ -122,6 +122,36 @@ H.test("flip tab: without a newer search the row is the snapshot's, old after 15
     H.eq(RowOf(FM) and RowOf(FM).units, 5, "an older search: the snapshot's row")
     env.clock = env.clock + 15 * 60
     H.eq((FM.FlipStale(RowOf(FM))), true, "15 minutes later: old")
+end)
+
+-- FRV-673: with Auto-refresh off a newer snapshot makes no pass, so the rows stay of the one before until Refresh
+H.test("flip tab: with Auto-refresh off a search after a newer snapshot still judges its item (FRV-673)", function()
+    for _, case in ipairs({
+        -- the newer snapshot's listings, the search's, the units and price limit the row shows then (nil: no row)
+        { "the units still there", LADDER, LADDER, 5, 6000 },
+        { "only the 2 cheapest left", LADDER, { { 4000, 2 }, { 10000, 55 } }, 2, 4000 },
+        { "none left", LADDER, { { 10000, 55 } } },
+        { "none listed in the snapshot either", nil, {} },
+        { "not in the snapshot, relisted dear", nil, { { 10000, 55 } } },
+    }) do
+        local what, listed, found, units, top = case[1], case[2], case[3], case[4], case[5]
+        for _, auto in ipairs({ false, true }) do
+            local FM, env = Setup()
+            Pass(FM, env)
+            FM.GetSettings().tablePicksLock = not auto
+            env.clock = env.clock + 3600
+            FM.R().last = { t = env.clock, fp = { [KEY] = listed and Fp(listed) or nil } }
+            env.clock = env.clock + 60
+            Search(FM, found)
+            local row = RowOf(FM)
+            if auto then
+                H.eq(row and row.units, 5, what .. ", Auto-refresh on: the newer snapshot's own pass judges it")
+            else
+                H.same({ row and row.units, row and row.top }, { units, top }, what .. ": the row")
+                H.eq(FM.trade.flipGoneWhy and FM.trade.flipGoneWhy[KEY] ~= nil or false, units == nil, what .. ": its reason when gone")
+            end
+        end
+    end
 end)
 
 H.test("flip tab: a newer search without the cheap units takes the row away at once, Picks says the same", function()

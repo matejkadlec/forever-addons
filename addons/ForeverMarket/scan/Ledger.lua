@@ -290,9 +290,10 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
         end)
     end
     FM.postsVersion = (FM.postsVersion or 0) + 1
-    -- your listings are an input of the picks: Refresh's tooltip names your posts since the plan (FRV-455: no new plan by
-    -- itself)
+    -- your listings are an input of the picks: with Auto-refresh on they are planned again (FRV-673), else Refresh's
+    -- tooltip names your posts since the plan
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
+    if FM.DataMoved then FM.DataMoved("post") end
     FM.CapList(posts, FM.LIMITS.postsMax)
     FM.KeepDepth(key, "p")
     if FM.PickPosted then FM.PickPosted(key) end -- its Stock pick is accepted (FRV-626, trade/PickState.lua)
@@ -463,6 +464,9 @@ local function SnapshotOwned(full)
 
     local previous = r.owned[char]
     local soldNow = {} -- aid -> the units of its new sold rows
+    -- whether the read tells anything new (a sale, an end; the first one of all its auctions); a post and a cancel are
+    -- told when you make them, and a read of the same auctions is no change (FRV-673)
+    local moved = not (type(previous) == "table" and previous.t) and entries[1] ~= nil
     if type(previous) == "table" and previous.t then
         local beforeRun, beforeSold = ParseOwned(previous.list)
         local before = OwnedRows(beforeRun, beforeSold, previous.v ~= 2)
@@ -482,6 +486,7 @@ local function SnapshotOwned(full)
                 local left = e.left
                 if type(left) == "number" and not FM.IsSecret(left) and left > 0 then fields[11] = FM.Stamp(now + left) end
             end
+            moved = true
             FM.Log("events", table_concat(fields, ","), FM.LIMITS.eventsMax)
         end
         -- each sold row the list before did not have is one sale: rows of the same units and price are counted, so
@@ -551,6 +556,7 @@ local function SnapshotOwned(full)
     r.owned[char] = { t = now, list = table_concat(entries, ","), v = 2, full = full, bonus = table_concat(bonus, ","),
         q = math.min(asked, now) }
     FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- your listings changed (an input of the picks)
+    if moved and FM.DataMoved then FM.DataMoved("sale") end
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- and the Auctions tab shows the read (FRV-136)
 end
 
@@ -681,6 +687,7 @@ FM.On("AUCTION_CANCELED", function(auctionID)
     local text = table_concat(line, ",")
     FM.Log("events", text, FM.LIMITS.eventsMax)
     FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- your listings changed (an input of the picks)
+    if FM.DataMoved then FM.DataMoved("cancel") end
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row leaves the Auctions tab (FRV-136)
     -- units of it may have sold since that list (FRV-315): the first read after the cancel takes them off the line;
     -- for an auction of several units a read a few seconds after the last cancel of a row of them, so it comes this visit
@@ -719,7 +726,10 @@ FM.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(notification, text, 
     local stamp = FM.Stamp(now)
     local second = Enc(math.max(0, now - (FM.Unstamp(stamp) or now)))
     FM.Log("events", table_concat({ stamp, FM.PlayerName(), kind, name, aid, second }, ","), FM.LIMITS.eventsMax)
-    if kind == "nsold" then FM.listingsVersion = (FM.listingsVersion or 0) + 1 end -- one listed unit less (FRV-638)
+    if kind == "nsold" then
+        FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- one listed unit less (FRV-638)
+        if FM.DataMoved then FM.DataMoved("sale") end
+    end
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row turns Sold or Expired (FRV-51)
     if FM.ahOpen and not noteRead then
         noteRead = true
@@ -1342,6 +1352,7 @@ local function ScanInbox()
         end
         r.mailSeen[base] = #keep > 0 and table_concat(keep, ",") or nil
     end
+    if logged[1] and FM.DataMoved then FM.DataMoved("mail") end -- sales, purchases and returns told by new mails (FRV-673)
     return logged
 end
 

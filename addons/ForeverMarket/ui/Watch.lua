@@ -679,11 +679,10 @@ function FM.WatchStatusText()
     for _, w in pairs(r and type(r.watchlist) == "table" and r.watchlist or {}) do
         if type(w) == "table" and tonumber(w.ct) and (not newest or w.ct > newest) then newest, source = w.ct, w.cs end
     end
-    if not newest then return GREY .. "not checked yet: " .. FM.IfFeed("a deep scan, the feed or a search", "a deep scan or a search") .. " checks the watches|r" end
+    if not newest then return GREY .. "not checked yet|r" end -- its tooltip says what checks them
     local age = FM.WatchAge(FM.Now() - newest)
     local text = age == "a moment ago" and "checked just now" or ("checked " .. age)
-    if source == "feed" then return GREY .. text .. " (feed)  ·  /reload reads the feed again|r" end
-    return GREY .. text .. (source == "search" and " (search)" or " (deep scan)") .. "|r"
+    return GREY .. text .. (source == "feed" and " (feed)" or source == "search" and " (search)" or " (deep scan)") .. "|r"
 end
 
 -- The footer's text: "5 watched  ·  2 met"; with more rows than the window shows, the range first (how to add a watch:

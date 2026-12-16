@@ -40,7 +40,7 @@ H.test("one parse: a pass parses each item's records once, a plan on the rows ke
     FM.R().dipWaits = { ["905@Tester"] = { k = "905", c = FM.PlayerName(), t = env.clock - 60, z = 5000, b = true } }
     FM.SaveSetPick(M.FEW, { n = 2, from = "flip", pos = 1, at = env.clock })
     local Counted = Counter(FM)
-    FM.PlanPicks(nil, "first")
+    FM.PlanPicks("first")
     M.Settle(FM, env)
     H.eq(#FM.trade.flips > 0 and #FM.trade.vendor > 0 and #FM.trade.learn > 0 and #FM.trade.setRows > 0, true, "every step had work")
     H.eq(FM.trade.pickWhy["905"] ~= nil, true, "the Dip you hold was judged")
@@ -50,11 +50,11 @@ H.test("one parse: a pass parses each item's records once, a plan on the rows ke
     H.same({ items, most }, { stored, 1 }, "the first pass: every item once")
     env.clock = env.clock + 30
     FM.GetSettings().tableInvestPct = 60
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
     M.Settle(FM, env)
     items, most = Counted()
     H.eq(items > 0 and most == 1, true, "a new plan alone: the candidates once")
-    FM.PlanPicks(nil, "refresh", true)
+    FM.PlanPicks("refresh", true)
     M.Settle(FM, env)
     items, most = Counted()
     H.eq(items > 0 and most == 1, true, "Refresh: once at most")
@@ -62,7 +62,7 @@ end)
 
 H.test("one parse: the numbers of a pass are those each function gives on its own", function()
     local FM, env = M.Load()
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
     M.Settle(FM, env)
     local now, minutes = env.clock, FM.trade.nowMinutes
     local n = 0
@@ -88,11 +88,11 @@ H.test("one parse: the same rows and plan with the client's strsplit and without
     local texts = {}
     for i = 1, 2 do
         local FM, env = M.Load(nil, i == 2 and function(env) env.strsplit = nil end or nil)
-        FM.PlanPicks()
+        FM.PlanPicks("refresh")
         M.Settle(FM, env)
         env.clock = env.clock + 40
         FM.FilterSet("picks").noVendor = true
-        FM.PlanPicks()
+        FM.PlanPicks("refresh")
         M.Settle(FM, env)
         texts[i] = M.Text(FM, FM.trade)
     end
@@ -101,7 +101,7 @@ end)
 
 H.test("one parse: records that change while the pass runs are read again, nothing is kept after it", function()
     local FM, env = M.Load()
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
     local minutes = FM.Dec(FM.Stamp(env.clock))
     local item = FM.R().items[M.VEST]
     local before = FM.ItemDemand(M.VEST, minutes)

@@ -133,11 +133,10 @@ local function FitDropdown(dd, texts, least)
     dd:SetWidth(width)
 end
 
--- What a change of the profession or the character does: the tabs of recipes from their first row (FRV-360), Picks
--- planned again (an input of the plan), the table drawn
+-- What a change of the profession or the character does: the tabs of recipes from their first row (FRV-360), the table
+-- drawn; Picks has it with the next plan (FRV-673)
 local function RecipesChosen()
     FM.TableFromTop("latest", "learn", "levelup", "picks")
-    FM.PlanPicks(nil, "dropdown")
     FM.RefreshTable()
 end
 
@@ -146,7 +145,7 @@ local function DropdownTip(dd, title, text)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine(title)
         GameTooltip:AddLine(text, 1, 1, 1, true)
-        GameTooltip:AddLine(FM.SavedForText(), 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine(FM.FILTER_OWN, 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end, "shift") -- a dropdown
 end
@@ -243,8 +242,8 @@ local function CharDropdown(f)
 end
 
 -- The Picks formula (FRV-369; the plan's side is FRV-368, FM.PicksFormula and theta in trade/Picks.lua): Blizzard's
--- dropdown left of the profession's, on Picks only, its entries in this order. A change plans again (a Picks input;
--- with Auto-refresh off it waits for Refresh, FRV-646); the entry already chosen changes nothing. Per character through the Settings scope
+-- dropdown left of the profession's, on Picks only, its entries in this order. A change waits for the next plan (a Picks
+-- input, FRV-673); the entry already chosen changes nothing. Per character through the Settings scope
 FM.PICKS_FORMULA_UI = {
     order = { "optimized", "ppg", "pph" },
     name = { optimized = "Optimized profit", ppg = "Maximize PPG", pph = "Maximize PPH" },
@@ -261,12 +260,10 @@ function FM.PICKS_FORMULA_UI.Label()
     return FM.PICKS_FORMULA_UI.name[FM.PicksFormula()]
 end
 
--- An entry chosen: saved and planned again from the first row; returns whether anything changed
+-- An entry chosen: saved for the next plan (FRV-673); returns whether anything changed
 function FM.PICKS_FORMULA_UI.Choose(value)
     if not FM.PICKS_FORMULAS[value] or FM.PicksFormula() == value then return false end
     FM.GetSettings().tablePicksFormula = value
-    FM.TableFromTop("picks") -- from the first row (FRV-360)
-    FM.PlanPicks()
     FM.RefreshTable()
     return true
 end

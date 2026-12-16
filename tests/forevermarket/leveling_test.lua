@@ -480,11 +480,19 @@ H.test("level up list: Learn's dropdown shows the route of the profession chosen
     H.eq(FM.TableEmptyText("levelup", #rows), nil, "rows: no empty text")
 end)
 
+-- The marketplace's next pass, with the same numbers (new data or Refresh: only then a changed choice counts, FRV-673)
+local function NextPass(FM) FM.trade = setmetatable({}, { __index = FM.trade }) end
+
 H.test("level up list: Vendor only, Target skill, no profession, and the route at your skill", function()
     local FM = Table()
     local before = FM.TableTabRows("levelup")[1].stretch
+    H.eq(FM.LevelWaits(), false, "nothing waits")
     FM.GetSettings().levelUpVendorOnly = true
+    H.same({ FM.TableTabRows("levelup")[1].stretch == before, FM.LevelWaits(), FM.LevelBusy() }, { true, true, false },
+        "Vendor only checked: the route stays, Refresh glows, nothing is computed")
+    NextPass(FM)
     local after = FM.TableTabRows("levelup")[1].stretch
+    H.eq(FM.LevelWaits(), false, "the next pass has it")
     H.same({ before.sold > 0, after.sold }, { true, 0 }, "Vendor only: nothing on the AH")
     H.eq(Plain(FM.LevelUpSummary()):find("vendor only", 1, true) ~= nil, true, "the summary says so")
     -- a route that ends at the target; already there: no rows, and why
@@ -531,6 +539,9 @@ H.test("level up list: the mode picks the route, is saved, and a mode looked at 
     H.eq(FM.LevelUpMode(), "cheapest", "Cheapest by default")
     local cheapest = FM.TableTabRows("levelup")[1].stretch
     H.eq(FM.SetLevelUpMode("profitable"), true, "Profitable chosen")
+    H.same({ FM.TableTabRows("levelup")[1].stretch == cheapest, FM.LevelWaits() }, { true, true }, "its route is not there: it waits (FRV-673)")
+    H.eq(Plain(FM.LevelUpSummary()):find("(Cheapest):", 1, true) ~= nil, true, "the summary names the route shown")
+    NextPass(FM)
     H.eq(s.levelUpMode, "profitable", "saved")
     H.eq(FM.SetLevelUpMode("profitable"), false, "again: nothing changes")
     H.eq(FM.SetLevelUpMode("dearest"), false, "no such mode")
@@ -542,12 +553,19 @@ H.test("level up list: the mode picks the route, is saved, and a mode looked at 
     H.eq(summary:find("Blacksmithing 1 - 80 (Profitable):", 1, true), 1, "the summary: " .. summary)
     H.eq(summary:find(string.format("%d points without a profitable recipe", 80 - rows[#rows].stretch.from), 1, true) ~= nil,
         true, "with the points it leaves: " .. summary)
-    for _, mode in ipairs({ "fastest", "balanced" }) do
+    for _, mode in ipairs({ "fastest", "cheapest", "balanced" }) do
         FM.SetLevelUpMode(mode)
+        NextPass(FM)
         H.eq(#FM.TableTabRows("levelup") > 0, true, mode .. " has a route")
+        H.eq(FM.LevelWaits(), false, mode .. ": nothing waits")
     end
-    -- back to Cheapest: the route worked out before, with no search
+    -- Balanced starts from Cheapest and Fastest: both are there since the pass, with no search, at once
     FM.LevelSearch = nil
+    FM.SetLevelUpMode("cheapest")
+    cheapest = FM.TableTabRows("levelup")[1].stretch
+    H.same({ FM.LevelWaits(), Plain(FM.LevelUpSummary()):find("(Cheapest):", 1, true) ~= nil }, { false, true }, "Cheapest at once")
+    FM.SetLevelUpMode("fastest")
+    H.same({ FM.LevelWaits(), Plain(FM.LevelUpSummary()):find("(Fastest):", 1, true) ~= nil }, { false, true }, "Fastest at once")
     FM.SetLevelUpMode("cheapest")
     H.eq(FM.TableTabRows("levelup")[1].stretch == cheapest, true, "the very same route")
     -- an unknown saved value reads as Cheapest
@@ -561,7 +579,7 @@ H.test("level up list: the mode picks the route, is saved, and a mode looked at 
     H.eq(table.concat(FM.LEVEL_MODES, " "), "profitable cheapest balanced fastest", "in this order")
 end)
 
-H.test("level up list: another mode chosen while a route is worked out takes over", function()
+H.test("level up list: another mode with a new pass while a route is worked out takes over", function()
     local FM, env = Table()
     FM.LEVEL_BUDGET = 10
     FM.trade = setmetatable({}, { __index = FM.trade }) -- a new pass
@@ -569,13 +587,17 @@ H.test("level up list: another mode chosen while a route is worked out takes ove
     FM.GetSettings().levelUpMode = "balanced"
     H.eq(#FM.TableTabRows("levelup"), 0, "Balanced is worked out")
     FM.GetSettings().levelUpMode = "fastest"
+    NextPass(FM)
     H.eq(#FM.TableTabRows("levelup"), 0, "then Fastest")
     env.FlushTimers()
     H.eq(#FM.TableTabRows("levelup") > 0, true, "Fastest is there")
     H.eq(FM.LevelBusy(), false, "nothing runs on")
     FM.GetSettings().levelUpMode = "balanced"
     FM.TableTabRows("levelup")
-    H.eq(FM.LevelBusy(), true, "Balanced starts again when it is asked for")
+    H.eq(FM.LevelBusy(), false, "Balanced waits")
+    NextPass(FM)
+    FM.TableTabRows("levelup")
+    H.eq(FM.LevelBusy(), true, "and starts with the next pass")
     env.FlushTimers()
     H.eq(#FM.TableTabRows("levelup") > 0, true, "and is there")
 end)

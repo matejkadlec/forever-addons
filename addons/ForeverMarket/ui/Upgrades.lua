@@ -373,16 +373,16 @@ local gone, bought = {}, {}
 
 function FM.UpgradeMarkGone(row, didBuy)
     if type(row) == "table" and row.id then
-        local snapshot = FM.GearSnapshot and FM.GearSnapshot() or 0
+        local snapshot = FM.UpgradesSnapshot() or 0
         gone[row.id] = snapshot
         if didBuy then bought[row.id] = snapshot end
     end
 end
 
--- Whether a row's id is marked in marks for the snapshot shown now
+-- Whether a row's id is marked in marks for the snapshot the rows are of
 local function MarkedNow(marks, row)
     local t = type(row) == "table" and row.id and marks[row.id]
-    return t ~= nil and t ~= false and t == ((FM.GearSnapshot and FM.GearSnapshot()) or 0)
+    return t ~= nil and t ~= false and t == (FM.UpgradesSnapshot() or 0)
 end
 
 function FM.UpgradeGone(row) return MarkedNow(gone, row) end
@@ -666,7 +666,7 @@ end
 -- that is no upgrade has no Cost-Benefit and stays out of the typical price, so it changes no number of the upgrades;
 -- BIS and BCS leave it listed. The gear you own is never a row (FRV-605). With Set the set bundles (FRV-289), and the
 -- pairs for both hands (FRV-609), whose every slot is checked and whose name has needle, judged as a whole by BIS or BCS.
--- Starts the scoring of what is not scored yet (FM.EnsureUpgrades)
+-- Starts the scoring the data asks for (FM.EnsureUpgrades); gear a changed filter takes in waits (FM.UpgradesWaits)
 function FM.UpgradesTabRows(needle)
     local filter = FM.UpgradesFilter()
     local _, why = FM.EnsureUpgrades(filter)
@@ -963,7 +963,7 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
     elseif row.noUpgrade then
         Line(tip, "Upgrade", GREY .. "none: it does not beat what you wear, or your class cannot use it|r")
     elseif row.scoring then
-        Line(tip, "Upgrade", GREY .. "not scored yet|r")
+        Line(tip, "Upgrade", GREY .. (FM.UpgradesBusy() and "not scored yet|r" or "not scored yet, Refresh does it|r"))
     else
         Line(tip, "Upgrade", Plain(FM.UpgradePctText(row)) .. " over " .. ReplacedBy(row))
     end
@@ -990,7 +990,7 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
         -- an upgrade the Upgrades tab does not list now (FRV-207): its Level or Rarities, or an ignored item
         Note(tip, "No Cost-Benefit: the Upgrades tab does not list it now (its Level, Rarities, Slots, BIS or BCS, a set bonus it breaks, or ignored).")
     end
-    local snapshot = FM.GearSnapshot and FM.GearSnapshot()
+    local snapshot = FM.UpgradesSnapshot()
     if BAND_TEXT[row.band] and snapshot then
         Line(tip, "Time left when scanned", BAND_TEXT[row.band] .. ", " .. Age(FM.Now() - snapshot) .. " ago")
     end
@@ -1101,10 +1101,18 @@ function FM.UpgradesEmptyText()
     return "No upgrades in this level range and these rarities right now."
 end
 
--- The line above the header once the latest snapshot is an hour old (nil before)
+-- What waits for Refresh on the tab, or on a Gear view of Favorites and Ignored (FM.TabWaits): gear of its Level,
+-- Rarities and Set that is not scored yet; there only the items' own listings count
+function FM.UpgradesWaits(tab)
+    local filter = FM.UpgradesFilter()
+    if tab.gearView then filter.minLevel = math.huge else filter.keys = nil end
+    return FM.UpgradeWaits(filter)
+end
+
+-- The line above the header once the rows' snapshot is an hour old (nil before)
 function FM.UpgradesStaleText()
     local r = FM.R and FM.R()
-    local t = (FM.GearSnapshot and FM.GearSnapshot()) or (r and r.last and r.last.t)
+    local t = FM.UpgradesSnapshot() or (r and r.last and r.last.t)
     if type(t) ~= "number" then return nil end
     local age = FM.Now() - t
     if age < STALE_AGE then return nil end
@@ -1203,7 +1211,7 @@ function FM.UpgradesCreateFilters(f)
     w.rarity = FM.RaritiesDropdown(f, RarityOn, function(q)
         SetRarity(q, not RarityOn(q))
         Changed()
-    end, function() return "Which item qualities are listed (default Uncommon to Legendary). " .. FM.SavedForText() end)
+    end, function() return "Which item qualities are listed (default Uncommon to Legendary). " .. FM.FILTER_OWN end)
     -- Slots: several at once, every slot checked by default (Thrown not for a Hunter, FRV-358)
     w.slots = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
     w.slots:SetWidth(96)
@@ -1229,9 +1237,9 @@ function FM.UpgradesCreateFilters(f)
     Tip(w.slots, "Slots", function()
         if PlayerIsHunter() then
             return "Which slots are listed (default all but Thrown for a Hunter: " .. THROWN_HUNTER_TIP .. ") The "
-                .. "Cost-Benefit of the rows that stay does not change. " .. FM.SavedForText()
+                .. "Cost-Benefit of the rows that stay does not change. " .. FM.FILTER_OWN
         end
-        return "Which slots are listed (default all). The Cost-Benefit of the rows that stay does not change. " .. FM.SavedForText()
+        return "Which slots are listed (default all). The Cost-Benefit of the rows that stay does not change. " .. FM.FILTER_OWN
     end)
     -- Spec: one of the scales Pawn shows for this character, by the spec's name (FRV-244: "Marksmanship")
     w.spec = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")

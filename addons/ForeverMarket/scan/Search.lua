@@ -821,6 +821,7 @@ FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
     local list = itemBuys[b.key] or {}
     itemBuys[b.key] = list
     list[#list + 1] = { t = FM.Now(), qty = b.qty, unit = b.unit }
+    if FM.DataMoved then FM.DataMoved("buy") end -- as a commodity's purchase (FM.LogPurchase, FRV-673)
     if FM.PickBought then FM.PickBought(b.key, nil, b.qty) end -- the pick it was bought for (FRV-626, trade/PickState.lua)
     -- a buyout for a Dip pick (FRV-248, trade/Picks.lua R.dipWaits): marked in its entry, since this count lasts only
     -- the session (review round 1 of PR 109)

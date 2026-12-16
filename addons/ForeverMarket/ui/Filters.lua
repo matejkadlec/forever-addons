@@ -4,17 +4,21 @@ local _, FM = ...
 -- Learn and Farm (1.86, FRV-298). It shows the set of the current tab (title "Picks filters"), only the options that
 -- tab has; the global set and "Use global filters" are gone since 1.78 (FRV-277). ui/table/ opens it with its
 -- "Filters" button and keeps it in step on every render (FM.FiltersDialogSync): a tab switch shows the new tab's set, a
--- tab without filters hides it until you are back, closing the table closes it. Every change applies at once
--- (FM.TableFiltersChanged: Picks plans again, Farm computes again). Opaque, movable, an X; Esc closes it (UISpecialFrames, like the table). It opens where it was last closed
+-- tab without filters hides it until you are back, closing the table closes it. No change starts a computation
+-- (FM.TableFiltersChanged, FRV-673): Craft, Flip and Learn filter the rows they have at once, Picks' plan and Farm's pass
+-- take it with their next one (new data with Auto-refresh on, or Refresh, which glows until then). Opaque, movable, an X;
+-- Esc closes it (UISpecialFrames, like the table). It opens where it was last closed
 -- (tableFiltersPos, the screen position of its top left corner), the first time beside the table. A child option is
--- greyed out while its parent is unchecked. The values live in core/Core.lua (FM.FilterSet, FM.FilterClamp), per
--- character since 1.68 (FRV-228), while the dialog's place stays one for the account. Since 1.80 (FRV-291, FRV-290):
--- "Profitable" ("Is profitable" until 1.173, FRV-621) first on Craft (checked by default) and Learn (unchecked), "Skill up" (a dropdown, Gray to Orange)
--- last on Craft, and on Picks Skill up and Exclude stock for crafting indented under Exclude crafting. Since 1.86
+-- greyed out while its parent is unchecked. The values live in core/Core.lua (FM.FilterSet, FM.FilterClamp), always the
+-- character's own (FRV-674: FM.CHAR_FILTERS; the line at the dialog's bottom says so), while the dialog's place stays one
+-- for the account. Since 1.80 (FRV-291, FRV-290):
+-- "Profitable" ("Is profitable" until 1.173, FRV-621) first on Craft (checked by default) and Learn (unchecked), "Skill
+-- up" (a dropdown, Gray to Orange) last on Craft, and on Picks Skill up and Exclude stock for crafting indented under
+-- Exclude crafting. Since 1.86
 -- (FRV-298) Farm has a set too: "Mob level" from / to (two boxes on one row, grey while they follow your level) and
--- "Elites", since 1.93 "Dungeons" (FRV-303), since 1.146 "Nodes" (FRV-525, checked by default); a change computes the
--- Farm pass again (FM.FarmFiltersChanged). Since 1.89 (FRV-326) a tab's main filters sit
--- in the table's filter row instead (FM.FILTER_ROW: Craft's Profitable and Skill up, Learn's Profitable, Flip's
+-- "Elites", since 1.93 "Dungeons" (FRV-303), since 1.146 "Nodes" (FRV-525, checked by default). Since 1.89 (FRV-326) a
+-- tab's main filters sit in the table's filter row instead (FM.FILTER_ROW: Craft's Profitable and Skill up, Learn's
+-- Profitable, Flip's
 -- Exclude dip / vendor / AH flips), so Flip has no dialog; this file makes and lays out those controls too. Since 1.107
 -- Picks has "Crafting diversity" under Exclude crafting (FRV-364) and "Exclude already listed items" four thresholds
 -- (FRV-389), each row with a box of its own since 1.173 (FRV-587; until then the settings page chose them): ticked, the
@@ -35,6 +39,7 @@ local math_max = math.max
 local NAME = "ForeverMarketFilters"
 local PAD = 14
 local TOP = 30          -- the title row
+local NOTE_H = 18       -- the line at the bottom: whose filters these are (FRV-674)
 local ROW_H = 26
 local INDENT = 18
 local COLUMN_ROWS = 12 -- more rows than this: two columns (FRV-456)
@@ -328,7 +333,7 @@ local function Tip(frame, opt, hook)
     end
 end
 
--- A change of one value: into the set the dialog shows, then the table (and the plan) follow
+-- A change of one value: into the set the dialog shows, then the table follows (a plan or pass with its next one)
 local function Apply(key, value)
     if not dialog or not dialog.setName then return end
     local set = FM.FilterSet(dialog.setName)
@@ -337,7 +342,7 @@ local function Apply(key, value)
     FM.TableFiltersChanged(dialog.setName)
 end
 
--- A row's own checkbox (opt.use, FRV-587): the setting behind it, the plan follows as after any filter
+-- A row's own checkbox (opt.use, FRV-587): the setting behind it, the next plan has it as any filter
 local function ApplyUse(key, on)
     local settings = Settings()
     if not (dialog and dialog.setName) or settings[key] == on then return end
@@ -691,6 +696,10 @@ local function Create()
     w.restore = restore
     w.title = w:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     w.title:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -11)
+    -- whose filters these are, whatever the Settings scope (FRV-674)
+    w.note = w:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    w.note:SetPoint("BOTTOMLEFT", w, "BOTTOMLEFT", PAD, 9)
+    w.note:SetText(FM.FILTERS_OWN)
     w.rows = {}
     for i, opt in ipairs(OPTIONS) do w.rows[i] = CreateRow(w, opt) end
     tinsert(UISpecialFrames, NAME) -- guide: window.esc
@@ -713,9 +722,9 @@ end
 -- Restore defaults (FRV-385): every filter of a tab's set that its dialog holds (FM.FilterRowPresent) or its filter row
 -- shows (FM.FILTER_ROW: Craft's Profitable and Skill up) back to its default (FM.FILTER_DEFAULTS, core/Core.lua), and
 -- the checkboxes of its rows that are settings (opt.use: the thresholds of "Exclude already listed items", FRV-587;
--- FM.DEFAULTS) or are one (opt.setting: Keep edits, FRV-621). The other tabs' sets, the other settings and the Settings scope stay. One change:
--- FM.TableFiltersChanged once (Picks plans again, Farm computes again), not at all when every value was its default
--- already; Keep edits alone plans nothing. Returns how many values changed
+-- FM.DEFAULTS) or are one (opt.setting: Keep edits, FRV-621). The other tabs' sets, the other settings and the Settings
+-- scope stay. One change: FM.TableFiltersChanged once, not at all when every value was its default already; Keep edits
+-- alone only draws again. Returns how many values changed
 function FM.FiltersRestoreDefaults(tabId)
     if not tabId then return 0 end
     local set, setName = FM.TableFilters(tabId)
@@ -822,7 +831,8 @@ local function Layout(w, tabId, setName)
     end
     -- at least the title, Restore defaults and the X side by side on the title line (FRV-385)
     width = math_max(width, PAD + w.title:GetStringWidth() + 8 + (w.restoreW or 0) + RESTORE_GAP + CLOSE_W + 3)
-    w:SetSize(math_floor(width + 0.5), TOP + rows * ROW_H + PAD - 4)
+    width = math_max(width, PAD + w.note:GetStringWidth() + PAD)
+    w:SetSize(math_floor(width + 0.5), TOP + rows * ROW_H + NOTE_H + PAD - 4)
 end
 
 -- The values of the set shown, children greyed out while a parent is unchecked (and in Picks' set the options for

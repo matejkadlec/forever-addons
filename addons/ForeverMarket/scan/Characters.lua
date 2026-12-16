@@ -746,13 +746,13 @@ end
 -- it too), not its logs (posts, invoices, events, purchases) and not its Profit history (worth, expected, the mails it
 -- sent to your other characters: mailed), by design. Since 1.137 (FRV-435) also its first held reading, its held log,
 -- its last mailbox visit, its set and frozen picks and its sniper budget; since 1.145 (FRV-520) its recipe cooldowns.
--- Returns false and why for the logged-in character. Every list and count follows at once, the plan too (FRV-631: the
--- character dropdowns' "Forget <name>..."); one that logs in again is recorded anew (Touch)
+-- Returns false and why for the logged-in character. The character dropdowns follow at once, the rows and the plan with
+-- the next pass (FRV-631, FRV-673: a change of the data); one that logs in again is recorded anew (Touch)
 function FM.ForgetCharacter(key)
     if key == FM.PlayerName() then return false, "that is the character you are logged in with" end
     local r = FM.R()
     local fields = { "chars", "charInfo", "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "windowCrafts",
-        "mailbox", "mailboxFull", "owned", "goldLast", "sent", "pool", "settings", "settingsScope", "legacy", "vendorRep",
+        "mailbox", "mailboxFull", "owned", "goldLast", "sent", "pool", "settings", "settingsScope", "charFilters", "legacy", "vendorRep",
         "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks", "savedPlans", "standings", "cooldowns" }
     for _, field in ipairs(fields) do
         if type(r[field]) == "table" then r[field][key] = nil end
@@ -765,11 +765,8 @@ function FM.ForgetCharacter(key)
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
     FM.dataVersion = (FM.dataVersion or 0) + 1
     FM.sources = nil
-    if type(FM.trade) == "table" and FM.trade.picks and FM.PlanPicks and (not FM.MarketEnabled or FM.MarketEnabled()) then
-        FM.PlanPicks(nil, "forget", true)
-    elseif FM.trade and not FM.trade.empty and FM.ComputeTrade then
-        FM.ComputeTrade(false, nil, "recipes")
-    end
+    if FM.PlanWait and not FM.AutoRefresh() then FM.PlanWait("a character is gone") end
+    if FM.DataMoved then FM.DataMoved("forget") end
     if FM.RefreshTable then FM.RefreshTable() end
     return true
 end

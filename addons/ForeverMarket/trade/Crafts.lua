@@ -626,6 +626,7 @@ local function Write(b)
         Prune()
         b.index = #crafts
     end
+    if b.line ~= line and FM.DataMoved then FM.DataMoved("craft") end -- (FRV-673)
     b.line = line
 end
 

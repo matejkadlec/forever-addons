@@ -326,8 +326,15 @@ H.test("upgrades: only the rows inside the filter are scored, the others are loa
     Snapshot(FM, env, 5, { ["15638"] = "?:1:" .. FM.Enc(5000) .. ":2", ["13128"] = "?:1:" .. FM.Enc(5000) .. ":2" }, {})
     H.eq(Ids(Score(FM, env, { maxLevel = 45 })), "15638:", "level 45 at most")
     H.eq(pawn.calls, 1, "one Pawn call: the helm (level 52) was only loaded")
-    H.eq(Ids(Score(FM, env, { maxLevel = 60 })), "13128: 15638:", "a wider range scores the helm too")
-    H.eq(pawn.calls, 2, "and only it")
+    -- a wider range (FRV-673): it starts nothing, the helm waits for the next change of the data or Refresh
+    H.eq(FM.EnsureUpgrades({ maxLevel = 60 }), false, "a wider range starts no scoring")
+    env.Run()
+    H.same({ Ids(FM.UpgradeRows({ maxLevel = 60 })), pawn.calls }, { "15638:", 1 }, "the helm is not scored")
+    H.eq(FM.UpgradeWaits({ maxLevel = 60 }), "filters changed", "what waits")
+    H.eq(FM.UpgradeWaits({ maxLevel = 45 }), nil, "nothing for the range of before")
+    FM.RefreshUpgrades()
+    H.eq(Ids(Score(FM, env, { maxLevel = 60 })), "13128: 15638:", "Refresh: the wider range's helm too")
+    H.same({ pawn.calls, FM.UpgradeWaits({ maxLevel = 60 }) }, { 2 }, "and only it")
 end)
 
 H.test("upgrades: no item data yet, again a second later, up to 5 times", function()
@@ -378,41 +385,81 @@ H.test("upgrades: three scales, the scale in use switched without a new Pawn pas
     H.eq(FM.EnsureUpgrades({ scale = SV }), false, "nothing more to score for another scale")
 end)
 
-H.test("upgrades: an equipment change, a level-up and Pawn's reset empty the cache, a new snapshot keeps it", function()
-    local pawn = { scales = Scales({ [MM] = true }), data = {} }
-    local FM, env = Load(pawn)
-    pawn.data[15638] = Upgrade({ [MM] = 0.2 }, { [MM] = 10 })
-    pawn.data[7542] = Upgrade({ [MM] = 0.1 }, { [MM] = 8 })
-    local fp = { ["15638"] = "?:1:" .. FM.Enc(5000) .. ":2", ["7542"] = "?:1:" .. FM.Enc(4000) .. ":2" }
-    Snapshot(FM, env, 5, fp, {})
-    Score(FM, env)
-    H.eq(pawn.calls, 2, "two items scored")
-    env.FireEvent("PLAYER_LOGIN") -- Pawn's reset is hooked once Pawn is there
-    for _, change in ipairs({
-        function() env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 3, true) end,
-        function() env.FireEvent("PLAYER_LEVEL_UP", 45) end,
-        function() env.PawnResetTooltips() end,
-    }) do
-        local version = FM.upgradesVersion
-        change()
-        env.clock = env.clock + 1
-        env.Run()
-        H.eq(FM.upgradesVersion > version, true, "the version goes up")
-        H.eq(#FM.UpgradeRows({}), 0, "nothing scored any more")
-        local calls = pawn.calls
+H.test("upgrades: gear changed while Auto-refresh was off is scored once it is on, Pawn's scales still wait (FRV-673)", function()
+    for _, case in ipairs({ { "your gear", true }, { "Pawn's scales", false } }) do
+        local pawn = { scales = Scales({ [MM] = true }), data = {} }
+        local FM, env = Load(pawn)
+        FM.GetSettings().tablePicksLock = true
+        pawn.data[15638] = Upgrade({ [MM] = 0.2 }, { [MM] = 10 })
+        Snapshot(FM, env, 5, { ["15638"] = "?:1:" .. FM.Enc(5000) .. ":2" }, {})
         Score(FM, env)
-        H.eq(pawn.calls, calls + 2, "scored again")
+        env.FireEvent("PLAYER_LOGIN")
+        local function Look()
+            FM.UpgradesCatchUp()
+            env.clock = env.clock + 1
+            env.Run()
+            return #FM.UpgradeRows({})
+        end
+        if case[2] then env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 3, true) else env.PawnResetTooltips() end
+        H.eq(Look(), 1, case[1] .. ": off, the rows stay")
+        FM.GetSettings().tablePicksLock = false
+        H.eq(Look(), case[2] and 0 or 1, case[1] .. ": on")
+        if case[2] then Score(FM, env) end
+        H.eq(FM.UpgradeWaits({}), not case[2] and "Pawn's scales changed" or nil, case[1] .. ": what waits")
     end
-    -- a new snapshot: the shoulders at another price, the greaves gone, the helm new
-    local calls = pawn.calls
-    pawn.data[13128] = Upgrade({ [MM] = 0.5 }, { [MM] = 30 })
-    env.clock = env.clock + 3600
-    Snapshot(FM, env, 1, { ["15638"] = "?:1:" .. FM.Enc(7000) .. ":2", ["13128"] = "?:1:" .. FM.Enc(9000) .. ":3" }, {})
-    local rows = Score(FM, env)
-    H.eq(Ids(rows), "13128: 15638:", "the rows of the new snapshot")
-    H.eq(pawn.calls, calls + 1, "only the helm is scored, the shoulders keep their score")
-    for _, row in ipairs(rows) do
-        if row.id == "15638:" then H.eq(row.price, 7000, "at the new price") end
+end)
+
+-- FRV-673: your gear, your level and a new snapshot are data, scored again by themselves with Auto-refresh on; Pawn's
+-- scales are a setting, which waits for Refresh either way
+H.test("upgrades: an equipment change and a level-up score again with Auto-refresh on, Pawn's scales only with Refresh", function()
+    for _, auto in ipairs({ true, false }) do
+        local what = auto and "on: " or "off: "
+        local pawn = { scales = Scales({ [MM] = true }), data = {} }
+        local FM, env = Load(pawn)
+        FM.GetSettings().tablePicksLock = not auto
+        pawn.data[15638] = Upgrade({ [MM] = 0.2 }, { [MM] = 10 })
+        pawn.data[7542] = Upgrade({ [MM] = 0.1 }, { [MM] = 8 })
+        local fp = { ["15638"] = "?:1:" .. FM.Enc(5000) .. ":2", ["7542"] = "?:1:" .. FM.Enc(4000) .. ":2" }
+        Snapshot(FM, env, 5, fp, {})
+        Score(FM, env)
+        H.eq(pawn.calls, 2, what .. "two items scored")
+        env.FireEvent("PLAYER_LOGIN") -- Pawn's reset is hooked once Pawn is there
+        for _, case in ipairs({
+            { "your gear changed", auto, function() env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 3, true) end },
+            { "your level changed", auto, function() env.FireEvent("PLAYER_LEVEL_UP", 45) end },
+            { "Pawn's scales changed", false, function() env.PawnResetTooltips() end },
+        }) do
+            local why, alone, change = case[1], case[2], case[3]
+            local version, calls = FM.upgradesVersion, pawn.calls
+            change()
+            env.clock = env.clock + 1
+            env.Run()
+            if not alone then
+                H.same({ FM.EnsureUpgrades({}), #FM.UpgradeRows({}), pawn.calls, FM.UpgradeWaits({}) }, { false, 2, calls, why },
+                    what .. why .. ": the rows stay and say what waits")
+                FM.RefreshUpgrades()
+            end
+            H.eq(FM.upgradesVersion > version, true, what .. why .. ": the version goes up")
+            H.eq(#FM.UpgradeRows({}), 0, what .. why .. ": nothing scored any more")
+            Score(FM, env)
+            H.same({ pawn.calls, FM.UpgradeWaits({}) }, { calls + 2 }, what .. why .. ": scored again")
+        end
+        -- a new snapshot: the shoulders at another price, the greaves gone, the helm new
+        local calls = pawn.calls
+        pawn.data[13128] = Upgrade({ [MM] = 0.5 }, { [MM] = 30 })
+        env.clock = env.clock + 3600
+        Snapshot(FM, env, 1, { ["15638"] = "?:1:" .. FM.Enc(7000) .. ":2", ["13128"] = "?:1:" .. FM.Enc(9000) .. ":3" }, {})
+        if not auto then
+            H.same({ FM.EnsureUpgrades({}), Ids(FM.UpgradeRows({})), FM.UpgradeWaits({}) },
+                { false, "15638: 7542:", "newer AH data" }, what .. "the rows of the snapshot before stay")
+            FM.RefreshUpgrades()
+        end
+        local rows = Score(FM, env)
+        H.eq(Ids(rows), "13128: 15638:", what .. "the rows of the new snapshot")
+        H.eq(pawn.calls, calls + 1, what .. "only the helm is scored, the shoulders keep their score")
+        for _, row in ipairs(rows) do
+            if row.id == "15638:" then H.eq(row.price, 7000, what .. "at the new price") end
+        end
     end
 end)
 

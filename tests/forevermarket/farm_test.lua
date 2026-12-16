@@ -926,9 +926,50 @@ H.test("farm pass: a herb node without a pace has its value per node, no rate, a
     H.same({ row.perKill, row.gph, row.kph, row.noRate, row.sure }, { 200, nil, nil, true, "guess" }, "value per node, no rate")
 end)
 
+-- FRV-673: what starts the Farm pass. Auto-refresh on (the first rows either way): the data; a filter never, it waits
+H.test("farm pass: Auto-refresh on computes on new data, off on Refresh alone; a changed filter waits either way", function()
+    local list = Gathers({}, 20, T0, 60, "1618", 1429, 150, function() return HERB .. ":2" end)
+    for _, auto in ipairs({ true, false }) do
+        local what = auto and "on: " or "off: "
+        local _, FM, env = Pass({}, {}, { gather = list, herb = 200, vendor = NODE_VENDOR })
+        FM.GetSettings().tablePicksLock = not auto
+        local runs = 0
+        local compute = FM.ComputeFarm
+        FM.ComputeFarm = function(...) runs = runs + 1 return compute(...) end
+        local function Shown()
+            FM.EnsureFarm()
+            env.FlushTimers()
+            return runs
+        end
+        H.same({ Shown(), FM.FarmWaits() }, { 0, nil }, what .. "nothing changed: no pass, nothing waits")
+        FM.FilterSet("farm").farmNodes = false
+        FM.FilterSet("farm").farmMinLevel = 3
+        H.same({ Shown(), FM.FarmWaits() }, { 0, "filters changed" }, what .. "a filter: no pass, it waits")
+        FM.FilterSet("farm").farmNodes, FM.FilterSet("farm").farmMinLevel = true, 0
+        H.eq(FM.FarmWaits(), nil, what .. "put back: nothing waits")
+        env.clock = env.clock + 3600
+        H.same({ Shown(), FM.FarmWaits() }, { 0, nil }, what .. "an hour later: time alone starts nothing")
+        FM.farmLooted = (FM.farmLooted or 0) + 3
+        H.same({ Shown(), FM.FarmWaits() }, { auto and 1 or 0, not auto and "new kills logged" or nil }, what .. "kills since")
+        FM.ComputeFarm()
+        env.FlushTimers()
+        env.clock, FM.farmLooted = env.clock + 599, FM.farmLooted + 1
+        runs = 0
+        H.same({ Shown(), FM.FarmWaits() }, { 0, nil }, what .. "a kill on rows under 10 minutes old: not yet")
+        local r = FM.R()
+        r.last = { t = env.clock, fp = r.last and r.last.fp or {} }
+        H.eq(Shown(), auto and 1 or 0, what .. "newer AH data")
+        H.eq(FM.FarmWaits(), not auto and "newer AH data" or nil, what .. "what waits")
+        FM.ComputeFarm() -- Refresh on the tab (FM.TableRefresh)
+        env.FlushTimers()
+        H.eq(FM.FarmWaits(), nil, what .. "Refresh: nothing waits any more")
+    end
+end)
+
 H.test("farm pass: a new gather computes the pass again when the tab asks (FM.EnsureFarm)", function()
     local list = Gathers({}, 20, T0, 60, "1618", 1429, 150, function() return HERB .. ":2" end)
     local _, FM, env = Pass({}, {}, { gather = list, herb = 200, vendor = NODE_VENDOR })
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on
     local at = FM.farm.at
     local runs = 0
     local compute = FM.ComputeFarm

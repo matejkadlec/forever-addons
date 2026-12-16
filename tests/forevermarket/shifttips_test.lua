@@ -380,6 +380,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "table/List.lua status \"hover\"",             -- a pick's status icon after Expected (FRV-188): an icon, no input
         "table/Frame.lua gear \"hover\"",              -- the title bar's gear: the settings (FRV-249)
         "table/Frame.lua help \"hover\"",              -- the title bar's ?: the help page (FRV-449)
+        "table/Frame.lua f.autoRefresh \"shift\"",     -- Auto-refresh in the title bar (FRV-673)
         "table/Frame.lua statusZone \"hover\"",        -- the status line: what its colored age means (FRV-27)
         "table/Frame.lua b \"hover\"",                 -- every tab button: what the tab is (FRV-27; the Items tab's names the
                                                        -- list its dropdown shows, FRV-328)
@@ -392,7 +393,6 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "table/Frame.lua refresh \"hover\"",
         "table/Frame.lua header \"hover\"",
         "table/Frame.lua summaryZone \"hover\"",       -- the plan's summary line
-        "table/Frame.lua f.autoRefresh \"shift\"",     -- Auto-refresh ("Lock plan after refresh" until FRV-221)
         "table/Frame.lua hiddenPicks \"hover\"",       -- Picks' footer: the flip picks you hid (FRV-193)
         "Filters.lua frame \"shift\"",                 -- the dialog's dropdown, Skill up (Tip, hooked; FRV-291)
         "Filters.lua frame \"shift\"",                 -- the dialog's boxes and checkboxes (Tip), Keep edits too (FRV-621)

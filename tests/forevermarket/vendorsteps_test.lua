@@ -75,7 +75,7 @@ local function World()
         return out
     end
     local replan, picksNow = FM.ReplanPicks, FM.PicksNow
-    FM.ReplanPicks = function(edited, v, extra, slots) return replan(edited, v or VIEW, extra, slots) end
+    FM.ReplanPicks = function(edited, v, extra, place) return replan(edited, v or VIEW, extra, place) end
     FM.PicksNow = function(trade, v) return picksNow(trade, v or VIEW) end
     function w.Pick(key)
         for _, p in ipairs(FM.trade.picks) do if p.key == key then return p end end
@@ -184,7 +184,7 @@ H.test("vendor steps: a purchase before the plan is stock, one the plan counted 
     H.eq(w.Pick("201").mats[THREAD].stock, n, "stock of the new plan")
 end)
 
-H.test("vendor steps: a plan made again as of its moment reads your bags without them", function()
+H.test("vendor steps: a pick made again as of the plan's moment reads your bags without them", function()
     local w, FM = World()
     FM.GetSettings().tablePicksLock = false -- Auto-refresh on
     local out = w.Plan()
@@ -193,7 +193,7 @@ H.test("vendor steps: a plan made again as of its moment reads your bags without
     w.Later(60)
     w.Vendor(THREAD, 4)
     out.pickOwned[THREAD] = nil -- as if its pass had never asked about the thread
-    FM.ReplanPicks()
+    FM.ReplanPicks("201")
     H.same({ w.Threads(w.Pick("201")), out.pickOwned[THREAD][1] }, { n, 0 }, "as of the plan: none in your bags")
     H.eq(w.Step("201"), "buy " .. (n - 4) .. " more item:4291 at Saenorion", "the 4 are its progress, once")
 end)

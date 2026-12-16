@@ -490,7 +490,8 @@ H.test("filters dialog: more than 12 rows in two columns, a parent with its chil
     for _, key in ipairs(rows) do
         if Col(key) == "left" then left = left + 1 else right = right + 1 end
     end
-    H.eq(w.h, 30 + math.max(left, right) * 26 + 14 - 4, "as tall as its taller column")
+    H.eq(w.h, 30 + math.max(left, right) * 26 + 18 + 14 - 4, "as tall as its taller column and the line under it")
+    H.eq(w.note.text, "These filters are this character's own", "whose filters they are (FRV-674)")
     H.eq(left, right + free, "the free rows make up the difference")
     H.eq(w.w > RowOf(env, "noVendor").label.pt[4], true, "wide enough for the right column")
     -- Craft's dialog has 12 rows or fewer: one column

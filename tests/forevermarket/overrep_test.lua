@@ -88,12 +88,12 @@ H.test("over reputation level: Honored counts as any other recipe, a faction you
     H.eq(FM.RepNeedText(TIMBERMAW), "Honored with Timbermaw Hold (you have no standing yet)", "the words")
 end)
 
-H.test("over reputation level: a new standing starts one automatic pass, a gain inside the same standing none", function()
+H.test("over reputation level: a new standing is changed data, once, a gain inside the same standing none", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", SOURCE_FILES)
     Stub(env)
     local passes = 0
     FM.trade = { crafts = {} }
-    FM.ComputeTrade = function(record) H.eq(record, false, "an automatic pass"); passes = passes + 1 end
+    FM.DataMoved = function(why) H.eq(why, "reputation", "why") passes = passes + 1 end -- (FRV-673)
     local recipe = Recipe({ Meilosh() })
     H.same(FM.RepLocked(recipe), TIMBERMAW, "Friendly: over it")
     env.FireEvent("UPDATE_FACTION")

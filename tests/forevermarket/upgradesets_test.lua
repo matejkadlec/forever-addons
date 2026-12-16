@@ -568,7 +568,7 @@ H.test("upgrade sets: the checkboxes read BIS, BCS and Set, Set checked by defau
     w.set.scripts.OnClick(w.set)
     H.eq(FM.GetSettings().upgradeSets, false, "unchecked: saved")
     H.eq(FM.UpgradesFilter().set, false, "and off in the filter")
-    H.eq(FM.CHAR_SETTINGS.upgradeSets, true, "saved per character, like the other filters")
+    H.eq(FM.CHAR_FILTERS.upgradeSets, true, "the character's own, like the other filters (FRV-674)")
 end)
 
 -- FRV-609: the weapons of the AH alone, next to the worn two-hander (60 points); worn: the other slots

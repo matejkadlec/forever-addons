@@ -1,20 +1,20 @@
--- ForeverMarket trade/Calc.lua (FM.PlanPicks, FM.ReplanPicks), trade/PickState.lua, ui/table/*.lua: Auto-refresh off
--- means the Picks plan is made again only by Refresh and a deep scan (FRV-646).
--- Rules:
---   * a changed input of the plan (the Picks row, its checkboxes, the count, the formula, the dropdowns, Rarities, the
---     filters, a setting, an ignored item) is saved and plans nothing: no pass runs and the rows stay. A setting the other
---     tabs' rows are made with computes those, the plan stays
---   * while a change waits Refresh glows and the summary starts with "settings changed: Refresh to plan again"; a
---     setting put back waits for nothing
---   * a feed import, bags, mail, auctions, recipes, skills, purchases and the other tabs never make a plan; the loader does
---     not cover Picks while they compute
---   * Refresh makes exactly one new plan, with what waited; so does a finished deep scan, also one that ends while a pass runs
+-- ForeverMarket trade/Calc.lua (FM.PlanPicks, FM.DataMoved, FM.EnsureTrade, FM.ReplanPicks), trade/PickState.lua,
+-- ui/table/*.lua: what starts a pass and what leaves the Picks plan as it is (FRV-673; held without Auto-refresh since
+-- FRV-646). Rules:
+--   * what you change starts nothing, Auto-refresh on or off: an input of the plan (the Picks row, its checkboxes, the
+--     count, the formula, the dropdowns, Rarities, the filters, a setting, an ignored item), a setting the other tabs'
+--     rows are made with. No pass runs, nothing is covered by a loader, the rows stay
+--   * while a change waits Refresh glows and the summary starts with what waits; a setting put back waits for nothing
+--   * Auto-refresh on: changed data makes one pass, which plans Picks again: a deep scan, a feed import, a purchase, a
+--     craft, a post, a cancel, a sale, AH mail, units that count, your skill, recipes, standing, specialization. A burst
+--     makes one pass
+--   * Auto-refresh off: none of it does; it waits for Refresh
+--   * Refresh makes exactly one new plan, with what waited
 --   * an action on one pick changes its row alone: its amount, freeze, hide, Mark as completed, Add item to Picks...,
 --     Ignore; also what came while a pass ran. It is judged with the settings and the gold of the plan, not with what waits
---   * a /reload shows the plan again whatever changed meanwhile; only another AddOn version makes a new one
---   * without a plan the first view of Picks makes one
--- With Auto-refresh on everything is as before: planrows_test.lua, setpicks_test.lua, freezepick_test.lua,
--- hidepick_test.lua, savedplan_test.lua.
+--   * a /reload shows the plan again whatever you changed meanwhile; another AddOn version, and with Auto-refresh on
+--     changed data, make a new one
+--   * without a plan the first view of Picks makes one, either way
 
 local H = require("harness")
 local M = require("passmarket")
@@ -26,9 +26,29 @@ local function Files()
     return files
 end
 
--- Auto-refresh off; w.plans counts the plans made, w.passes the passes
-local function Watch(FM)
-    FM.GetSettings().tablePicksLock = true
+-- Runs a test with Auto-refresh off and on: fn(auto, what)
+local function Both(fn)
+    for _, auto in ipairs({ false, true }) do fn(auto, auto and "Auto-refresh on, " or "Auto-refresh off, ") end
+end
+
+-- The market table open on Picks, as far as the passes ask (no window is built)
+local function Open(FM)
+    FM.TableShown = function() return true end
+    FM.PicksShown = function() return true end
+end
+
+-- What the open table does on every tick and on a change of tab
+local function Look(FM)
+    FM.EnsureTrade()
+    for _, id in ipairs({ "latest", "learn", "flips", "picks" }) do FM.TableEnsurePlan(id) end
+end
+
+-- What a tab waits for (Refresh glows on it)
+local function Waits(FM, id) return FM.TabWaits(FM.TableUI.TAB_BY_ID[id]) end
+
+-- w.plans counts the plans made, w.passes the passes
+local function Watch(FM, auto)
+    FM.GetSettings().tablePicksLock = not auto
     local w = { plans = 0, passes = 0 }
     local compute, start = FM.ComputePicks, FM.StartTrade
     FM.ComputePicks = function(out, ctx, done)
@@ -42,12 +62,13 @@ local function Watch(FM)
     return w
 end
 
--- The market with its first plan
-local function Load(setup)
+-- The market with its first plan, shown
+local function Load(setup, auto)
     local FM, env = M.Load(Files())
-    local w = Watch(FM)
+    local w = Watch(FM, auto)
+    Open(FM)
     if setup then setup(FM, env) end
-    FM.PlanPicks(nil, "first")
+    FM.PlanPicks("first")
     M.Settle(FM, env)
     H.eq(w.plans, 1, "the first view plans")
     w.plans, w.passes = 0, 0
@@ -90,262 +111,350 @@ local INPUTS = {
     { "Invest's amount", function(s) s.tableInvestManual, s.tableInvestAmount = true, 1000 end },
     { "the picks count", function(s) s.tablePicksDynamic, s.tableInvestPicks = false, 1 end },
     { "the formula", function(s) s.tablePicksFormula = "pph" end },
-    { "the profession", function(s) s.tableProf = "LW" end, "dropdown" },
-    { "the character", function(s) s.tableChar = "all" end, "dropdown" },
+    { "the profession", function(s) s.tableProf = "LW" end },
+    { "the character", function(s) s.tableChar = "all" end },
     { "a rarity", function(_, FM) FM.SetTableRarity("picks", 1, false) end },
     { "a filter", function(_, FM) FM.FilterSet("picks").noVendor = true end },
     { "the share of C/8h", function(s) s.tableListedShare8On = false end },
 }
 
 H.test("held plan: a changed input plans nothing, its change waits for Refresh, put back it waits no more", function()
-    for _, input in ipairs(INPUTS) do
-        local FM, env, w = Load()
-        local trade, rows = FM.trade, Rows(FM)
-        H.eq(FM.PlanWaits(), nil, "nothing waits")
-        input[2](FM.GetSettings(), FM)
-        FM.ViewChanged()
-        FM.PlanPicks(nil, input[3])
-        H.eq(FM.TradeBusy(), false, input[1] .. ": no pass")
+    Both(function(auto, what)
+        for _, input in ipairs(INPUTS) do
+            local name = what .. input[1]
+            local FM, env, w = Load(nil, auto)
+            local trade, rows = FM.trade, Rows(FM)
+            H.eq(FM.PlanWaits(), nil, "nothing waits")
+            input[2](FM.GetSettings(), FM)
+            FM.ViewChanged()
+            FM.TableFiltersChanged("picks")
+            Look(FM)
+            H.same({ FM.TradeBusy(), FM.TableBusyOf("picks"), FM.TableBusyOf("latest") }, { false, nil, nil }, name .. ": no pass, no loader")
+            M.Settle(FM, env)
+            H.same({ w.passes, w.plans, FM.trade == trade }, { 0, 0, true }, name .. ": nothing computed")
+            H.same(Rows(FM), rows, name .. ": the rows stay")
+            H.same({ FM.PlanWaits(), Waits(FM, "picks") }, { "settings changed", "settings changed" }, name .. ": it waits, Refresh glows")
+            FM.TableRefresh("picks")
+            H.eq(FM.PlanWaits(), nil, name .. ": being planned")
+            M.Settle(FM, env)
+            H.same({ w.passes, w.plans }, { 1, 1 }, name .. ": Refresh makes exactly one plan")
+            H.eq(FM.PlanWaits(), nil, name .. ": nothing waits")
+        end
+        local FM = Load(nil, auto)
+        FM.GetSettings().tableProfitPct = 12
+        Look(FM)
+        H.eq(FM.PlanWaits(), "settings changed", what .. "12 waits")
+        FM.GetSettings().tableProfitPct = 10
+        H.eq(FM.PlanWaits(), nil, what .. "10 again: the plan's own")
+    end)
+end)
+
+H.test("held plan: the summary says what waits, first and in grey, and what brings it", function()
+    Both(function(auto, what)
+        local FM, env = Load(nil, auto)
+        local function Line() return (FM.TablePickSummary():gsub("|c%x%x%x%x%x%x%x%x", "")) end
+        H.eq(Line():find("settings changed", 1, true), nil, what .. "nothing waits")
+        FM.GetSettings().tableProfitPct = 12
+        H.eq(Line():find("settings changed", 1, true), 1, what .. "first in the line: " .. Line())
+        H.eq(FM.NextPlanText(), auto and "new data or Refresh" or "Refresh", what .. "what makes the next plan")
+        FM.TableRefresh("picks")
         M.Settle(FM, env)
-        H.same({ w.passes, w.plans, FM.trade == trade }, { 0, 0, true }, input[1] .. ": nothing computed")
-        H.same(Rows(FM), rows, input[1] .. ": the rows stay")
-        H.eq(FM.PlanWaits(), "settings changed", input[1] .. ": it waits")
-        FM.TableRefresh()
-        H.eq(FM.PlanWaits(), nil, input[1] .. ": being planned")
+        H.eq(Line():find("settings changed", 1, true), nil, what .. "planned with it")
+    end)
+end)
+
+H.test("held plan: a setting the other tabs' rows read starts nothing either, every tab made of it waits (FRV-673)", function()
+    Both(function(auto, what)
+        local FM, env, w = Load(nil, auto)
+        local trade = FM.trade
+        FM.GetSettings().tableCircPct = 20 -- Settings > Picks: a row's own number on Craft and Flip too
+        Look(FM)
         M.Settle(FM, env)
-        H.same({ w.passes, w.plans }, { 1, 1 }, input[1] .. ": Refresh makes exactly one plan")
-        H.eq(FM.PlanWaits(), nil, input[1] .. ": nothing waits")
-    end
-    local FM = Load()
-    FM.GetSettings().tableProfitPct = 12
-    FM.PlanPicks()
-    H.eq(FM.PlanWaits(), "settings changed", "12 waits")
-    FM.GetSettings().tableProfitPct = 10
-    H.eq(FM.PlanWaits(), nil, "10 again: the plan's own")
-end)
-
-H.test("held plan: the summary says what waits, first and in grey; with Auto-refresh on it never does", function()
-    local FM, env = Load()
-    H.eq(FM.TablePickSummary():find("Refresh to plan again", 1, true), nil, "nothing waits")
-    FM.GetSettings().tableProfitPct = 12
-    H.eq(FM.TablePickSummary():gsub("|c%x%x%x%x%x%x%x%x", ""):find("settings changed: Refresh to plan again|r", 1, true), 1, "first in the line")
-    FM.GetSettings().tablePicksLock = false
-    FM.PlanPicks()
-    M.Settle(FM, env)
-    H.eq(FM.TablePickSummary():find("Refresh to plan again", 1, true), nil, "Auto-refresh on: it is planned at once")
-end)
-
-H.test("held plan: a setting the other tabs' rows read computes those, the plan stays", function()
-    local FM, env, w = Load()
-    local picks = FM.trade.picks
-    FM.GetSettings().tableCircPct = 20
-    FM.PlanPicks()
-    H.same({ FM.TradeBusy(), FM.TableBusyOf("picks"), FM.TableBusyOf("latest") ~= nil }, { true, nil, true },
-        "the loader covers Craft, not Picks")
-    M.Settle(FM, env)
-    H.same({ w.passes, w.plans, FM.trade.picks == picks }, { 1, 0, true }, "the other tabs computed, the plan as it was")
-    H.eq(FM.PlanWaits(), "settings changed", "it waits for the plan")
-end)
-
-H.test("held plan: what happens in the game plans nothing", function()
-    local EVENTS = {
-        { "a feed import", function(FM, env)
-            env.clock = env.clock + 600
-            FM.R().last = { t = env.clock, fp = FM.R().last.fp }
-            FM.OnDeepScanSaved("feed")
-        end, 1 },
-        { "recipes read", function(FM) FM.sources = nil FM.ComputeTrade(false, nil, "recipes") end, 1 },
-        { "your skill", function(FM) FM.sources = nil FM.ComputeTrade(false, nil, "skill") end, 1 },
-        { "your reputation", function(FM) FM.ComputeTrade(false, nil, "reputation") end, 1 },
-        { "your specialization", function(FM) FM.sources = nil FM.PlanPicks(nil, "spec", true) end, 1, "your specialization changed" },
-        { "your bags, mail and posts", function(FM)
-            FM.stockVersion, FM.postsVersion = (FM.stockVersion or 0) + 1, (FM.postsVersion or 0) + 1
-            FM.listingsVersion = (FM.listingsVersion or 0) + 1
-            FM.EnsureTrade()
-        end, 0 },
-        { "bags, zones and the world", function(_, env)
-            for _, event in ipairs({ "BAG_UPDATE_DELAYED", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED",
-                "MAIL_INBOX_UPDATE", "OWNED_AUCTIONS_UPDATED" }) do env.FireEvent(event, false, false) end
-        end, 0 },
-        { "Picks, Learn and Craft shown", function(FM)
-            for _, id in ipairs({ "latest", "learn", "flips", "picks" }) do FM.TableEnsurePlan(id) end
-        end, 0 },
-    }
-    for _, event in ipairs(EVENTS) do
-        local FM, env, w = Load()
-        local picks, rows = FM.trade.picks, Rows(FM)
-        event[2](FM, env)
-        H.eq(FM.TableBusyOf("picks"), nil, event[1] .. ": no loader over Picks")
+        H.same({ w.passes, w.plans, FM.trade == trade }, { 0, 0, true }, what .. "nothing computed")
+        H.eq(FM.TableBusyOf("latest"), nil, what .. "no loader on Craft")
+        H.same({ Waits(FM, "picks") ~= nil, Waits(FM, "latest") ~= nil, Waits(FM, "flips") ~= nil }, { true, true, true },
+            what .. "Refresh glows on each")
+        FM.TableRefresh("latest")
         M.Settle(FM, env)
-        H.same({ w.passes, w.plans, FM.trade.picks == picks }, { event[3], 0, true }, event[1] .. ": the plan stays")
-        H.same(Rows(FM), rows, event[1] .. ": its rows")
-        H.eq(FM.PlanWaits(), event[4], event[1] .. ": what waits")
-    end
+        H.same({ w.passes, w.plans }, { 1, 1 }, what .. "Refresh on Craft: one pass, the plan with it")
+        H.same({ Waits(FM, "picks"), Waits(FM, "latest"), Waits(FM, "flips") }, {}, what .. "nothing waits")
+    end)
 end)
 
-H.test("held plan: a finished deep scan makes exactly one new plan, with what waited", function()
-    local function Scan(FM, env)
+-- What happens in the game, each as the AddOn's own code tells it; the last: whether it is in the plan's data
+local DATA = {
+    { "a deep scan", function(FM, env)
         env.clock = env.clock + 600
         FM.R().last = { t = env.clock, fp = FM.R().last.fp }
         FM.OnDeepScanSaved("scan")
+    end },
+    { "a feed import", function(FM, env)
+        env.clock = env.clock + 600
+        FM.R().last = { t = env.clock, fp = FM.R().last.fp }
+        FM.OnDeepScanSaved("feed")
+    end },
+    { "a purchase", function(FM) FM.LogPurchase(M.LEATHER, 10, 900) end },
+    { "a post", function(FM) FM.DataMoved("post") end },
+    { "a cancelled auction", function(FM) FM.DataMoved("cancel") end },
+    { "a sale", function(FM) FM.DataMoved("sale") end },
+    { "AH mail", function(FM) FM.DataMoved("mail") end },
+    { "a craft", function(FM) FM.DataMoved("craft") end },
+    { "your skill", function(FM) FM.sources = nil FM.DataMoved("skill") end },
+    { "recipes read", function(FM) FM.sources = nil FM.DataMoved("recipes") end },
+    { "your reputation", function(FM) FM.DataMoved("reputation") end },
+}
+
+H.test("held plan: changed data makes one pass and one plan with Auto-refresh on, off it waits for Refresh (FRV-673)", function()
+    Both(function(auto, what)
+        for _, event in ipairs(DATA) do
+            local name = what .. event[1]
+            local FM, env, w = Load(nil, auto)
+            local picks, rows = FM.trade.picks, Rows(FM)
+            event[2](FM, env)
+            Look(FM)
+            M.Settle(FM, env)
+            local n = auto and 1 or 0
+            H.same({ w.passes, w.plans, FM.trade.picks == picks }, { n, n, not auto }, name .. ": the passes and plans it makes")
+            if not auto then H.same(Rows(FM), rows, name .. ": the rows stay") end
+            Look(FM)
+            M.Settle(FM, env)
+            H.same({ w.passes, w.plans }, { n, n }, name .. ": once")
+            FM.TableRefresh("picks")
+            M.Settle(FM, env)
+            H.same({ w.passes, w.plans }, { n + 1, n + 1 }, name .. ": Refresh makes one")
+        end
+        -- a burst: one pass for all of it
+        local FM, env, w = Load(nil, auto)
+        for _ = 1, 3 do
+            for i = 3, #DATA do DATA[i][2](FM, env) end
+        end
+        M.Settle(FM, env)
+        H.same({ w.passes, w.plans }, { auto and 1 or 0, auto and 1 or 0 }, what .. "a burst of them: at most one pass")
+    end)
+end)
+
+-- Craft and Learn lack a recipe you learned since: with Auto-refresh off nothing else would say so
+H.test("held plan: a recipe learned since waits for Refresh with Auto-refresh off, where recipes are read (FRV-673)", function()
+    Both(function(auto, what)
+        local FM, env = Load(nil, auto)
+        FM.recipesVersion = (FM.recipesVersion or 0) + 1
+        local why = not auto and "your recipes changed" or nil
+        H.same({ Waits(FM, "picks"), Waits(FM, "latest"), Waits(FM, "learn"), Waits(FM, "flips") }, { why, why, why, nil },
+            what .. "Picks, Craft and Learn name it, Flip has no recipe")
+        FM.RecipesMissing = function() return nil end
+        H.eq(FM.TableEmptyText("latest", 0):find("Waiting for Refresh: your recipes changed.", 1, true) ~= nil, not auto,
+            what .. "an empty Craft tab says what brings the rows")
+        FM.TableRefresh("picks")
+        M.Settle(FM, env)
+        H.same({ Waits(FM, "picks"), Waits(FM, "latest") }, {}, what .. "read: nothing waits")
+    end)
+end)
+
+H.test("held plan: what is no change of the data starts nothing, also with Auto-refresh on", function()
+    Both(function(auto, what)
+        local FM, env, w = Load(nil, auto)
+        for _, event in ipairs({ "BAG_UPDATE_DELAYED", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED",
+            "MAIL_INBOX_UPDATE", "OWNED_AUCTIONS_UPDATED" }) do env.FireEvent(event, false, false) end
+        FM.stockVersion, FM.listingsVersion = (FM.stockVersion or 0) + 1, (FM.listingsVersion or 0) + 1
+        for _ = 1, 3 do Look(FM) end
+        M.Settle(FM, env)
+        H.same({ w.passes, w.plans, Waits(FM, "picks"), Waits(FM, "latest") }, { 0, 0, nil, nil },
+            what .. "zones, bags that hold the same and a look at every tab")
+    end)
+end)
+
+H.test("held plan: a scan's plan has what waited; what comes while it runs joins or follows it once", function()
+    local function Scan(FM, env, why)
+        env.clock = env.clock + 600
+        FM.R().last = { t = env.clock, fp = FM.R().last.fp }
+        FM.OnDeepScanSaved(why or "scan")
     end
-    local FM, env, w = Load()
-    local picks = FM.trade.picks
+    local FM, env, w = Load(nil, true)
     FM.GetSettings().tableProfitPct = 12
-    FM.PlanPicks()
     H.eq(FM.PlanWaits(), "settings changed", "a change waits")
     Scan(FM, env)
     H.eq(FM.TableBusyOf("picks") ~= nil, true, "the loader covers Picks")
     M.Settle(FM, env)
-    H.same({ w.passes, w.plans, FM.trade.picks == picks, FM.trade.pickT }, { 1, 1, false, env.clock > 0 and FM.R().last.t }, "one plan of the scan")
-    H.eq(FM.PlanWaits(), nil, "nothing waits")
-    -- a feed import running when it ends, then nothing more
-    env.clock = env.clock + 600
-    FM.R().last = { t = env.clock, fp = FM.R().last.fp }
-    FM.OnDeepScanSaved("feed")
+    H.same({ w.passes, w.plans, FM.trade.pickT == FM.R().last.t }, { 1, 1, true }, "one plan of the scan")
+    H.eq(FM.PlanWaits(), nil, "with the change")
+    -- a feed import, whose pass runs when a deep scan ends
+    Scan(FM, env, "feed")
     Scan(FM, env)
     w.plans = 0
     M.Settle(FM, env)
     H.eq(w.plans, 1, "one plan for both")
-    FM.ComputeTrade(false, nil, "recipes")
-    M.Settle(FM, env)
-    H.eq(w.plans, 1, "the next pass keeps it")
-    -- the marketplace off: nothing is asked for, the plan is not made behind your back later
+    -- the marketplace off: nothing is computed, and nothing behind your back later
     FM.MarketEnabled = function() return false end
+    w.passes = 0
     Scan(FM, env)
-    FM.MarketEnabled = function() return true end
-    FM.ComputeTrade(false, nil, "recipes")
     M.Settle(FM, env)
-    H.eq(w.plans, 1, "a scan with the marketplace off plans nothing")
+    H.eq(w.passes, 0, "a scan with the marketplace off computes nothing")
+    -- Auto-refresh off: a deep scan waits too, named by what waits
+    FM, env, w = Load()
+    Scan(FM, env)
+    M.Settle(FM, env)
+    H.same({ w.passes, w.plans, FM.PlanWaits(), Waits(FM, "latest") }, { 0, 0, "newer AH data", "newer AH data" },
+        "Auto-refresh off: a deep scan computes nothing, every tab waits")
+end)
+
+H.test("held plan: switching Auto-refresh on computes when the data moved meanwhile, never for what you changed", function()
+    local FM, env, w = Load()
+    FM.GetSettings().tableProfitPct = 12
+    FM.GetSettings().tablePicksLock = false
+    Look(FM)
+    M.Settle(FM, env)
+    H.same({ w.passes, FM.PlanWaits() }, { 0, "settings changed" }, "only a change of yours waits: nothing starts")
+    for _, input in ipairs(INPUTS) do
+        input[2](FM.GetSettings(), FM)
+        Look(FM)
+        M.Settle(FM, env)
+        H.eq(w.passes, 0, input[1] .. ": nothing starts")
+    end
+    FM, env, w = Load()
+    DATA[1][2](FM, env)
+    M.Settle(FM, env)
+    H.eq(w.passes, 0, "a deep scan waits with it off")
+    FM.GetSettings().tablePicksLock = false
+    Look(FM)
+    M.Settle(FM, env)
+    H.same({ w.passes, w.plans }, { 1, 1 }, "switched on: its pass")
 end)
 
 H.test("held plan: Change amount changes its row alone, more units cost what the others leave", function()
-    local FM, env, w = Load()
-    local pick = Two(FM)
-    local key, n, others, rank = pick.key, pick.amount, Rows(FM, pick.key), pick.rank
-    local invest, need = pick.invest, FM.trade.pickNeed
-    H.same({ FM.SetPickAmount(key, n - 1) }, { true }, "one less")
-    H.eq(FM.TradeBusy(), false, "no pass")
-    local less = Pick(FM, key)
-    H.same({ less.amount, less.amountSet, less.rank }, { n - 1, true, rank }, "your number in its place")
-    H.eq(less.invest <= invest, true, "for no more gold")
-    H.eq(math.abs(FM.trade.pickNeed - (need - invest + less.invest)) < 1, true, "the plan's total follows")
-    H.same(Rows(FM, key), others, "the others as planned")
-    H.eq(FM.trade.pickEdit, 1, "the windows and the sniper follow the edit")
-    H.same({ FM.SetPickAmount(key, n) }, { true }, "the number it had")
-    H.same({ Pick(FM, key).amount, Pick(FM, key).invest }, { n, invest }, "costs what it cost")
-    H.same({ FM.SetPickAmount(key, nil) }, { true }, "Reset amount")
-    H.same({ Pick(FM, key) and Pick(FM, key).amountSet, FM.SetPickEntry(key) }, { nil, nil }, "the plan's own number again")
-    H.same(Rows(FM, key), others, "and the others still as planned")
-    H.same({ w.passes, w.plans, FM.PlanWaits() }, { 0, 0, nil }, "nothing planned, nothing waits")
-    M.Settle(FM, env)
+    Both(function(auto)
+        local FM, env, w = Load(nil, auto)
+        local pick = Two(FM)
+        local key, n, others, rank = pick.key, pick.amount, Rows(FM, pick.key), pick.rank
+        local invest, need = pick.invest, FM.trade.pickNeed
+        H.same({ FM.SetPickAmount(key, n - 1) }, { true }, "one less")
+        H.eq(FM.TradeBusy(), false, "no pass")
+        local less = Pick(FM, key)
+        H.same({ less.amount, less.amountSet, less.rank }, { n - 1, true, rank }, "your number in its place")
+        H.eq(less.invest <= invest, true, "for no more gold")
+        H.eq(math.abs(FM.trade.pickNeed - (need - invest + less.invest)) < 1, true, "the plan's total follows")
+        H.same(Rows(FM, key), others, "the others as planned")
+        H.eq(FM.trade.pickEdit, 1, "the windows and the sniper follow the edit")
+        H.same({ FM.SetPickAmount(key, n) }, { true }, "the number it had")
+        H.same({ Pick(FM, key).amount, Pick(FM, key).invest }, { n, invest }, "costs what it cost")
+        H.same({ FM.SetPickAmount(key, nil) }, { true }, "Reset amount")
+        H.same({ Pick(FM, key) and Pick(FM, key).amountSet, FM.SetPickEntry(key) }, { nil, nil }, "the plan's own number again")
+        H.same(Rows(FM, key), others, "and the others still as planned")
+        H.same({ w.passes, w.plans, FM.PlanWaits() }, { 0, 0, nil }, "nothing planned, nothing waits")
+        M.Settle(FM, env)
+    end)
 end)
 
 H.test("held plan: Reset amount gives back the plan's pick, also one that had more than one pick's share of the gold", function()
-    local FM = Load()
-    local key = Two(FM).key
-    local row = Rows(FM)
-    FM.trade.pickShare = 5000 -- the share of the first look; the pick got 1g 38s, with the gold the others left
-    H.eq(Pick(FM, key).invest > 5000, true, "more than a share")
-    H.same({ FM.SetPickAmount(key, 2) }, { true }, "your number")
-    H.same({ FM.SetPickAmount(key, 3) }, { true }, "another")
-    H.same({ FM.SetPickAmount(key, nil) }, { true }, "Reset amount")
-    H.same(Rows(FM), row, "every row as planned")
-    -- a number the plan was made with ("Keep edits"): the plan never had one of its own; what is left pays for it
-    H.same({ FM.SetPickAmount(key, 2) }, { true }, "your number again")
-    Pick(FM, key).planInvest = nil
-    FM.trade.pickShare = 100 -- not one craft
-    H.same({ FM.SetPickAmount(key, nil) }, { true }, "Reset amount")
-    H.same(Rows(FM), row, "not one craft for a share: the gold left")
+    Both(function(auto)
+        local FM = Load(nil, auto)
+        local key = Two(FM).key
+        local row = Rows(FM)
+        FM.trade.pickShare = 5000 -- the share of the first look; the pick got 1g 38s, with the gold the others left
+        H.eq(Pick(FM, key).invest > 5000, true, "more than a share")
+        H.same({ FM.SetPickAmount(key, 2) }, { true }, "your number")
+        H.same({ FM.SetPickAmount(key, 3) }, { true }, "another")
+        H.same({ FM.SetPickAmount(key, nil) }, { true }, "Reset amount")
+        H.same(Rows(FM), row, "every row as planned")
+        -- a number the plan was made with ("Keep edits"): the plan never had one of its own; what is left pays for it
+        H.same({ FM.SetPickAmount(key, 2) }, { true }, "your number again")
+        Pick(FM, key).planInvest = nil
+        FM.trade.pickShare = 100 -- not one craft
+        H.same({ FM.SetPickAmount(key, nil) }, { true }, "Reset amount")
+        H.same(Rows(FM), row, "not one craft for a share: the gold left")
+    end)
 end)
 
 H.test("held plan: an edit reads the settings the plan was made with, a change that waits is not half applied", function()
-    local CHANGES = {
-        { "another profession", function(FM) FM.GetSettings().tableProf = "Tailor" end },
-        { "Exclude vendor flips", function(FM) FM.FilterSet("picks").noVendor = true end },
-        { "a rarity", function(FM) FM.SetTableRarity("picks", 1, false) end },
-        { "Profit", function(FM) FM.GetSettings().tableProfitPct = 900 end },
-    }
-    for _, change in ipairs(CHANGES) do
-        for _, n in ipairs({ 1, 5 }) do
-            local FM, env, w = Load()
-            local keys, rows = {}, Rows(FM)
-            for _, p in ipairs(FM.trade.picks) do
-                if p.amountEdit and not p.extra then keys[#keys + 1] = p.key end
+    Both(function(auto)
+        local CHANGES = {
+            { "another profession", function(FM) FM.GetSettings().tableProf = "Tailor" end },
+            { "Exclude vendor flips", function(FM) FM.FilterSet("picks").noVendor = true end },
+            { "a rarity", function(FM) FM.SetTableRarity("picks", 1, false) end },
+            { "Profit", function(FM) FM.GetSettings().tableProfitPct = 900 end },
+        }
+        for _, change in ipairs(CHANGES) do
+            for _, n in ipairs({ 1, 5 }) do
+                local FM, env, w = Load(nil, auto)
+                local keys, rows = {}, Rows(FM)
+                for _, p in ipairs(FM.trade.picks) do
+                    if p.amountEdit and not p.extra then keys[#keys + 1] = p.key end
+                end
+                H.eq(#keys > 1, true, "picks to edit")
+                change[2](FM)
+                Look(FM)
+                M.Settle(FM, env)
+                for _, key in ipairs(keys) do
+                    H.same({ FM.SetPickAmount(key, n) }, { true }, change[1] .. ": your number of " .. key)
+                    H.same({ FM.SetPickAmount(key, nil) }, { true }, change[1] .. ": Reset amount of " .. key)
+                end
+                H.same(Rows(FM), rows, change[1] .. ": the rows as planned")
+                H.same({ w.plans, FM.PlanWaits() }, { 0, "settings changed" }, change[1] .. ": it still waits")
             end
-            H.eq(#keys > 1, true, "picks to edit")
-            change[2](FM)
-            FM.PlanPicks()
-            M.Settle(FM, env)
-            for _, key in ipairs(keys) do
-                H.same({ FM.SetPickAmount(key, n) }, { true }, change[1] .. ": your number of " .. key)
-                H.same({ FM.SetPickAmount(key, nil) }, { true }, change[1] .. ": Reset amount of " .. key)
-            end
-            H.same(Rows(FM), rows, change[1] .. ": the rows as planned")
-            H.same({ w.plans, FM.PlanWaits() }, { 0, "settings changed" }, change[1] .. ": it still waits")
         end
-    end
+    end)
 end)
 
 H.test("held plan: an accepted pick, one back from hiding and the Add item dialog read the plan's settings too", function()
-    local CHANGES = {
-        { "Profit 900%", function(FM) FM.GetSettings().tableProfitPct = 900 end },
-        -- Bankalt knows the belt too
-        { "another character", function(FM) FM.SetTableChar("Bankalt") end },
-        { "another profession", function(FM) FM.GetSettings().tableProf = "Tailor" end },
-        { "Exclude stock for crafting", function(FM) FM.FilterSet("picks").noStock = true end },
-    }
-    local function Text(p)
-        return p and table.concat({ p.key, tostring(p.char), tostring(p.amount), tostring(p.invest), table.concat(p.steps or {}, "/") }, " ")
-    end
-    -- what each action makes of the belt, with the change made first or never
-    local ACTS = {
-        { "Change amount of an accepted pick", function(FM)
-            H.eq(FM.FreezePick(M.BELT, true), true, "accepted")
-            return function()
-                H.same({ FM.SetPickAmount(M.BELT, 7) }, { true }, "a new target")
-                return Text(Pick(FM, M.BELT))
-            end
-        end },
-        { "Reset amount of an accepted pick", function(FM)
-            H.eq(FM.FreezePick(M.BELT, true), true, "accepted")
-            H.same({ FM.SetPickAmount(M.BELT, 7) }, { true }, "a new target")
-            return function()
-                H.same({ FM.SetPickAmount(M.BELT, nil) }, { true }, "Reset amount")
-                return Text(Pick(FM, M.BELT))
-            end
-        end },
-        { "a pick with your number back from hiding", function(FM)
-            H.same({ FM.SetPickAmount(M.BELT, 7) }, { true }, "your number")
-            H.eq(FM.HidePick(M.BELT), true, "hidden")
-            return function()
-                H.eq(FM.UnhidePick(M.BELT), true, "shown again")
-                return Text(Pick(FM, M.BELT))
-            end
-        end },
-        { "the Add item dialog", function(FM)
-            return function()
-                local preview, why = FM.PickPreview(M.BELT, "craft", nil, nil)
-                H.eq(why, nil, "a preview")
-                return preview.n .. " " .. tostring(preview.own) .. " " .. Text(preview.pick)
-            end
-        end },
-    }
-    local function Stock(FM) FM.Owned = function(key) return key == M.LEATHER and 10 or 0 end end
-    for _, act in ipairs(ACTS) do
-        local plain = act[2]((Load(Stock)))()
-        H.eq(plain ~= nil, true, act[1] .. ": a pick")
-        for _, change in ipairs(CHANGES) do
-            local FM, env, w = Load(Stock)
-            local Act = act[2](FM)
-            change[2](FM)
-            FM.PlanPicks()
-            M.Settle(FM, env)
-            H.eq(FM.PlanWaits(), "settings changed", change[1] .. " waits")
-            H.eq(Act(), plain, act[1] .. " with " .. change[1] .. " waiting")
-            H.eq(w.plans, 0, "nothing planned")
+    Both(function(auto)
+        local CHANGES = {
+            { "Profit 900%", function(FM) FM.GetSettings().tableProfitPct = 900 end },
+            -- Bankalt knows the belt too
+            { "another character", function(FM) FM.SetTableChar("Bankalt") end },
+            { "another profession", function(FM) FM.GetSettings().tableProf = "Tailor" end },
+            { "Exclude stock for crafting", function(FM) FM.FilterSet("picks").noStock = true end },
+        }
+        local function Text(p)
+            return p and table.concat({ p.key, tostring(p.char), tostring(p.amount), tostring(p.invest), table.concat(p.steps or {}, "/") }, " ")
         end
-    end
+        -- what each action makes of the belt, with the change made first or never
+        local ACTS = {
+            { "Change amount of an accepted pick", function(FM)
+                H.eq(FM.FreezePick(M.BELT, true), true, "accepted")
+                return function()
+                    H.same({ FM.SetPickAmount(M.BELT, 7) }, { true }, "a new target")
+                    return Text(Pick(FM, M.BELT))
+                end
+            end },
+            { "Reset amount of an accepted pick", function(FM)
+                H.eq(FM.FreezePick(M.BELT, true), true, "accepted")
+                H.same({ FM.SetPickAmount(M.BELT, 7) }, { true }, "a new target")
+                return function()
+                    H.same({ FM.SetPickAmount(M.BELT, nil) }, { true }, "Reset amount")
+                    return Text(Pick(FM, M.BELT))
+                end
+            end },
+            { "a pick with your number back from hiding", function(FM)
+                H.same({ FM.SetPickAmount(M.BELT, 7) }, { true }, "your number")
+                H.eq(FM.HidePick(M.BELT), true, "hidden")
+                return function()
+                    H.eq(FM.UnhidePick(M.BELT), true, "shown again")
+                    return Text(Pick(FM, M.BELT))
+                end
+            end },
+            { "the Add item dialog", function(FM)
+                return function()
+                    local preview, why = FM.PickPreview(M.BELT, "craft", nil, nil)
+                    H.eq(why, nil, "a preview")
+                    return preview.n .. " " .. tostring(preview.own) .. " " .. Text(preview.pick)
+                end
+            end },
+        }
+        local function Stock(FM) FM.Owned = function(key) return key == M.LEATHER and 10 or 0 end end
+        for _, act in ipairs(ACTS) do
+            local plain = act[2]((Load(Stock, auto)))()
+            H.eq(plain ~= nil, true, act[1] .. ": a pick")
+            for _, change in ipairs(CHANGES) do
+                local FM, env, w = Load(Stock, auto)
+                local Act = act[2](FM)
+                change[2](FM)
+                Look(FM)
+                M.Settle(FM, env)
+                H.eq(FM.PlanWaits(), "settings changed", change[1] .. " waits")
+                H.eq(Act(), plain, act[1] .. " with " .. change[1] .. " waiting")
+                H.eq(w.plans, 0, "nothing planned")
+            end
+        end
+    end)
 end)
 
 H.test("held plan: a flip that is gone and one you ignored in the same pass", function()
@@ -360,94 +469,102 @@ H.test("held plan: a flip that is gone and one you ignored in the same pass", fu
     H.eq(FM.TradeBusy(), true, "a pass runs")
     FM.PickGone(M.CLOTH)
     FM.SetExcluded(M.CLOTH, true)
-    FM.PlanPicks()
+    FM.PicksHeldSync()
     M.Settle(FM, env)
     H.same({ Pick(FM, M.CLOTH), errors }, { nil, {} }, "it left once, no error")
 end)
 
 H.test("held plan: hide, completed, ignored: the row leaves, the others stay", function()
-    local ACTS = {
-        { "Hide plan from Picks", function(FM, key) return FM.HidePick(key) end },
-        { "Mark as completed", function(FM, key) return FM.CompletePick(key) end },
-        { "Ignore", function(FM, key)
-            FM.SetExcluded(key, true)
-            FM.PlanPicks()
-            return true
-        end, "settings changed" },
-    }
-    for _, act in ipairs(ACTS) do
-        local FM, env, w = Load()
-        local key = Two(FM).key
-        local others, n = Rows(FM, key), FM.trade.pickPlan
-        H.eq(act[2](FM, key), true, act[1])
-        H.same({ Pick(FM, key), FM.trade.pickRank[key], FM.trade.pickPlan }, { nil, nil, n - 1 }, act[1] .. ": out of the plan")
-        H.same(Rows(FM, key), others, act[1] .. ": the others as planned")
-        for i, p in ipairs(FM.trade.picks) do H.eq(p.rank, i, act[1] .. ": numbered again") end
-        M.Settle(FM, env)
-        H.same({ w.passes, w.plans, FM.PlanWaits() }, { 0, 0, act[3] }, act[1] .. ": nothing planned")
-    end
+    Both(function(auto)
+        local ACTS = {
+            { "Hide plan from Picks", function(FM, key) return FM.HidePick(key) end, "the gold of a pick that left is free" },
+            { "Mark as completed", function(FM, key) return FM.CompletePick(key) end, "the gold of a pick that left is free" },
+            { "Ignore", function(FM, key)
+                FM.SetExcluded(key, true)
+                FM.PicksHeldSync() -- as the row menu's Ignore does
+                return true
+            end, "settings changed" },
+        }
+        for _, act in ipairs(ACTS) do
+            local FM, env, w = Load(nil, auto)
+            local key = Two(FM).key
+            local others, n = Rows(FM, key), FM.trade.pickPlan
+            H.eq(act[2](FM, key), true, act[1])
+            H.same({ Pick(FM, key), FM.trade.pickRank[key], FM.trade.pickPlan }, { nil, nil, n - 1 }, act[1] .. ": out of the plan")
+            H.same(Rows(FM, key), others, act[1] .. ": the others as planned")
+            for i, p in ipairs(FM.trade.picks) do H.eq(p.rank, i, act[1] .. ": numbered again") end
+            M.Settle(FM, env)
+            H.same({ w.passes, w.plans, FM.PlanWaits() }, { 0, 0, act[3] }, act[1] .. ": nothing planned")
+        end
+    end)
 end)
 
 H.test("held plan: a hidden pick comes back with Refresh, one you froze by itself", function()
-    local FM, env, w = Load()
-    local key = Two(FM).key
-    FM.HidePick(key)
-    H.eq(FM.UnhidePick(key), true, "shown again")
-    FM.PlanPicks()
-    H.same({ Pick(FM, key), FM.PlanWaits() }, { nil, "a hidden pick is back" }, "it waits for Refresh")
-    FM.TableRefresh()
-    M.Settle(FM, env)
-    H.eq(Pick(FM, key) ~= nil, true, "with the new plan")
-    H.eq(FM.FreezePick(key), true, "frozen")
-    local rows = Rows(FM)
-    FM.HidePick(key)
-    H.eq(Pick(FM, key), nil, "hidden")
-    H.eq(FM.ShowHiddenPicks(), 1, "all shown again")
-    H.same({ Pick(FM, key) ~= nil, FM.PlanWaits() }, { true, nil }, "the frozen one is back")
-    H.same(Rows(FM), rows, "in its place, every row as before")
-    H.eq(w.plans, 1, "one plan: Refresh's")
+    Both(function(auto)
+        local FM, env, w = Load(nil, auto)
+        local key = Two(FM).key
+        FM.HidePick(key)
+        H.eq(FM.UnhidePick(key), true, "shown again")
+        Look(FM)
+        H.same({ Pick(FM, key), FM.PlanWaits() }, { nil, "a hidden pick is back" }, "it waits for Refresh")
+        FM.TableRefresh()
+        M.Settle(FM, env)
+        H.eq(Pick(FM, key) ~= nil, true, "with the new plan")
+        H.eq(FM.FreezePick(key), true, "frozen")
+        local rows = Rows(FM)
+        FM.HidePick(key)
+        H.eq(Pick(FM, key), nil, "hidden")
+        H.eq(FM.ShowHiddenPicks(), 1, "all shown again")
+        H.same({ Pick(FM, key) ~= nil, FM.PlanWaits() }, { true, nil }, "the frozen one is back")
+        H.same(Rows(FM), rows, "in its place, every row as before")
+        H.eq(w.plans, 1, "one plan: Refresh's")
+    end)
 end)
 
 H.test("held plan: freezing a pick out of scope puts it at the plan's end, nobody leaves", function()
-    local FM, _, w = Load(function(FM)
-        FM.GetSettings().tablePicksDynamic, FM.GetSettings().tableInvestPicks = false, 1
+    Both(function(auto)
+        local FM, _, w = Load(function(FM)
+            FM.GetSettings().tablePicksDynamic, FM.GetSettings().tableInvestPicks = false, 1
+        end, auto)
+        local own, extra = Two(FM)
+        H.eq(own ~= nil and extra ~= nil, true, "one in the plan, one out of scope")
+        local key, others = extra.key, Rows(FM, extra.key)
+        H.eq(FM.FreezePick(key, true), true, "accepted")
+        local pick = Pick(FM, key)
+        H.same({ pick.frozen, pick.extra, pick.rank, FM.trade.pickPlan, FM.trade.pickExtra[key] }, { true, nil, 2, 2, nil }, "the plan's second pick")
+        H.same(Rows(FM, key), others, "the others as planned")
+        H.eq(w.plans + w.passes, 0, "nothing planned")
+        -- a new target of it: its row alone
+        if pick.amountEdit then
+            H.same({ FM.SetPickAmount(key, pick.amount + 1) }, { true }, "a new target")
+            H.same({ Pick(FM, key).amount, Pick(FM, key).rank }, { pick.amount + 1, 2 }, "in its place")
+            H.same(Rows(FM, key), others, "the others still as planned")
+        end
+        H.eq(w.plans + w.passes, 0, "still nothing planned")
     end)
-    local own, extra = Two(FM)
-    H.eq(own ~= nil and extra ~= nil, true, "one in the plan, one out of scope")
-    local key, others = extra.key, Rows(FM, extra.key)
-    H.eq(FM.FreezePick(key, true), true, "accepted")
-    local pick = Pick(FM, key)
-    H.same({ pick.frozen, pick.extra, pick.rank, FM.trade.pickPlan, FM.trade.pickExtra[key] }, { true, nil, 2, 2, nil }, "the plan's second pick")
-    H.same(Rows(FM, key), others, "the others as planned")
-    H.eq(w.plans + w.passes, 0, "nothing planned")
-    -- a new target of it: its row alone
-    if pick.amountEdit then
-        H.same({ FM.SetPickAmount(key, pick.amount + 1) }, { true }, "a new target")
-        H.same({ Pick(FM, key).amount, Pick(FM, key).rank }, { pick.amount + 1, 2 }, "in its place")
-        H.same(Rows(FM, key), others, "the others still as planned")
-    end
-    H.eq(w.plans + w.passes, 0, "still nothing planned")
 end)
 
 H.test("held plan: Add item to Picks... puts its row first, with no plan shown the plan is made with it", function()
-    local FM, env, w = Load()
-    local key = Two(FM).key
-    FM.HidePick(key)
-    FM.R().hiddenPicks = nil
-    local from = key == M.SPICE and "vendor" or key == M.CLOTH and "flip" or "craft"
-    local others = Rows(FM)
-    H.same({ FM.AddSetPick(key, from, 2) }, { true }, "added")
-    H.same({ Pick(FM, key).rank, Pick(FM, key).amountWant }, { 1, 2 }, "the first pick, your number")
-    H.same(Rows(FM, key), others, "the others as planned")
-    H.eq(w.plans + w.passes, 0, "nothing planned")
-    H.same({ FM.RemoveSetPick(key) }, { true }, "Remove from Picks")
-    H.same(Rows(FM), others, "gone, the others as planned")
-    H.eq(w.plans + w.passes, 0, "still nothing planned")
-    -- no plan yet
-    FM.trade.picks = nil
-    H.same({ FM.AddSetPick(key, from, 2) }, { true }, "added without a plan")
-    M.Settle(FM, env)
-    H.same({ w.plans, Pick(FM, key) and Pick(FM, key).amountWant }, { 1, 2 }, "the first plan has it")
+    Both(function(auto)
+        local FM, env, w = Load(nil, auto)
+        local key = Two(FM).key
+        FM.HidePick(key)
+        FM.R().hiddenPicks = nil
+        local from = key == M.SPICE and "vendor" or key == M.CLOTH and "flip" or "craft"
+        local others = Rows(FM)
+        H.same({ FM.AddSetPick(key, from, 2) }, { true }, "added")
+        H.same({ Pick(FM, key).rank, Pick(FM, key).amountWant }, { 1, 2 }, "the first pick, your number")
+        H.same(Rows(FM, key), others, "the others as planned")
+        H.eq(w.plans + w.passes, 0, "nothing planned")
+        H.same({ FM.RemoveSetPick(key) }, { true }, "Remove from Picks")
+        H.same(Rows(FM), others, "gone, the others as planned")
+        H.eq(w.plans + w.passes, 0, "still nothing planned")
+        -- no plan yet
+        FM.trade.picks = nil
+        H.same({ FM.AddSetPick(key, from, 2) }, { true }, "added without a plan")
+        M.Settle(FM, env)
+        H.same({ w.plans, Pick(FM, key) and Pick(FM, key).amountWant }, { 1, 2 }, "the first plan has it")
+    end)
 end)
 
 H.test("held plan: what you do while a pass for the other tabs runs is there at its end", function()
@@ -466,35 +583,24 @@ H.test("held plan: what you do while a pass for the other tabs runs is there at 
     H.eq(w.plans, 0, "nothing planned")
 end)
 
-H.test("held plan: switching Auto-refresh on plans at once, and then every input does", function()
-    local FM, env, w = Load()
-    FM.GetSettings().tableProfitPct = 12
-    FM.PlanPicks()
-    FM.GetSettings().tablePicksLock = false
-    FM.PlanPicks(true, "auto")
-    M.Settle(FM, env)
-    H.eq(w.plans, 1, "switched on")
-    for i, input in ipairs(INPUTS) do
-        input[2](FM.GetSettings(), FM)
-        FM.PlanPicks(nil, input[3])
-        M.Settle(FM, env)
-        H.eq(w.plans, 1 + i, input[1] .. ": planned")
-    end
-end)
-
 H.test("held plan: without a plan a change waits for the first view of Picks", function()
-    local FM, env = M.Load(Files())
-    local w = Watch(FM)
-    FM.ComputeTrade(false, nil, "open")
-    M.Settle(FM, env)
-    w.passes = 0
-    FM.GetSettings().tableProfitPct = 12
-    FM.PlanPicks()
-    M.Settle(FM, env)
-    H.same({ w.passes, w.plans, FM.trade.picks }, { 0, 0, nil }, "Picks is not shown: nothing")
-    H.eq(FM.TableEnsurePlan("picks"), true, "the first view")
-    M.Settle(FM, env)
-    H.same({ w.plans, FM.PlanWaits() }, { 1, nil }, "its plan has the change")
+    Both(function(auto, what)
+        local FM, env = M.Load(Files())
+        local w = Watch(FM, false)
+        FM.ComputeTrade(false, nil, "open")
+        M.Settle(FM, env)
+        FM.GetSettings().tablePicksLock = not auto
+        w.passes = 0
+        FM.GetSettings().tableProfitPct = 12
+        FM.TableFiltersChanged("picks")
+        FM.EnsureTrade()
+        M.Settle(FM, env)
+        H.same({ w.passes, w.plans, FM.trade.picks }, { 0, 0, nil }, what .. "Picks is not shown: nothing")
+        Open(FM)
+        H.eq(FM.TableEnsurePlan("picks"), true, what .. "the first view")
+        M.Settle(FM, env)
+        H.same({ w.plans, FM.PlanWaits() }, { 1, nil }, what .. "its plan has the change")
+    end)
 end)
 
 -- A /reload: the saved data goes over as the file holds it; between: what changes before Picks is opened
@@ -504,63 +610,103 @@ local function Copy(v)
     for k, x in pairs(v) do out[k] = Copy(x) end
     return out
 end
-local function Reload(FM, env, between)
+local function Reload(FM, env, between, auto)
     env.FireEvent("PLAYER_LOGOUT")
     local db, r = Copy(env.ForeverMarketDB), Copy(FM.R())
     local FM2, env2 = M.Load(Files(), function(e) e.ForeverMarketDB = db end)
     for key, value in pairs(r) do FM2.R()[key] = value end
     env2.clock = env.clock + 3600
-    local w = Watch(FM2)
+    local w = Watch(FM2, auto)
+    Open(FM2)
     if between then between(FM2, env2) end
     env2.FireEvent("PLAYER_LOGIN")
     return FM2, env2, w
 end
 
-H.test("held plan: a /reload shows it again whatever changed, the change waits", function()
+H.test("held plan: a /reload shows it again whatever you changed; changed data makes a new one with Auto-refresh on", function()
+    -- { what, how, what waits then with Auto-refresh off, the plans made with it on }
     local CHANGES = {
-        { "nothing", function() end },
-        { "a newer snapshot", function(FM) FM.R().last.t = FM.R().last.t + 900 end },
-        { "another character's purchase", function(FM)
+        { "nothing", function() end, nil, 0 },
+        { "a newer snapshot", function(FM) FM.R().last.t = FM.R().last.t + 900 end, "newer AH data", 1 },
+        { "a purchase of yours", function(FM)
             FM.R().buys = FM.R().buys or {}
-            table.insert(FM.R().buys, "1797318675,7392,10,900,Bankalt")
-        end },
-        { "your gold", function(FM) FM.R().goldLast.Tester = { copper = 77, t = 1 } end },
-        { "a Picks input", function(FM) FM.GetSettings().tableProfitPct = 12 end, "settings changed" },
+            table.insert(FM.R().buys, FM.Now() .. ",7392,10,900,Tester")
+        end, nil, 1 },
+        { "your gold, spent without the AddOn", function(FM) FM.R().goldLast.Tester = { copper = 77, t = 1 } end, nil, 1 },
+        { "a Picks input", function(FM) FM.GetSettings().tableProfitPct = 12 end, "settings changed", 0 },
     }
-    for _, change in ipairs(CHANGES) do
-        local FM, env = Load()
-        local at, rows = FM.trade.pickAt, Rows(FM)
-        local FM2, env2, w = Reload(FM, env, change[2])
-        FM2.PlanPicks(nil, "first")
+    Both(function(auto, what)
+        for _, change in ipairs(CHANGES) do
+            local name = what .. change[1]
+            local FM, env = Load(nil, auto)
+            local at, rows = FM.trade.pickAt, Rows(FM)
+            local FM2, env2, w = Reload(FM, env, change[2], auto)
+            FM2.PlanPicks("first")
+            M.Settle(FM2, env2)
+            local plans = auto and change[4] or 0
+            H.same({ w.plans, FM2.trade.pickAt == at }, { plans, plans == 0 }, name .. ": the plan of before, or a new one")
+            if plans == 0 then
+                H.same(Rows(FM2), rows, name .. ": its rows")
+                H.eq(FM2.PlanWaits(), change[3], name .. ": what waits")
+            end
+            FM2.TableRefresh("picks")
+            M.Settle(FM2, env2)
+            H.eq(w.plans, plans + 1, name .. ": Refresh makes a new one")
+        end
+        local FM, env = Load(nil, auto)
+        local FM2, env2, w = Reload(FM, env, function(next) next.GetVersion = function() return "9.9.9" end end, auto)
+        FM2.PlanPicks("first")
         M.Settle(FM2, env2)
-        H.same({ w.plans, FM2.trade.pickAt }, { 0, at }, change[1] .. ": the plan of before")
-        H.same(Rows(FM2), rows, change[1] .. ": its rows")
-        H.eq(FM2.PlanWaits(), change[3], change[1] .. ": what waits")
-        FM2.TableRefresh()
-        M.Settle(FM2, env2)
-        H.eq(w.plans, 1, change[1] .. ": Refresh makes the new one")
+        H.eq(w.plans, 1, what .. "another AddOn version: a new plan")
+    end)
+end)
+
+H.test("held plan: item data that came late brings a pass that keeps the plan, with a real change a new one (FRV-673)", function()
+    local FM, env, w = Load(nil, true)
+    local at, picks = FM.trade.pickAt, FM.trade.picks
+    FM.DataMoved("recipes", true)
+    M.Settle(FM, env)
+    H.same({ w.passes, w.plans, FM.trade.pickAt, FM.trade.picks == picks }, { 1, 0, at, true }, "late data: the rows alone")
+    FM.DataMoved("recipes", true)
+    FM.DataMoved("buy")
+    M.Settle(FM, env)
+    H.same({ w.passes, w.plans }, { 2, 1 }, "with a purchase: a new plan")
+    -- over a /reload: the plan of before stands
+    FM, env = Load(nil, true)
+    at = FM.trade.pickAt
+    FM, env, w = Reload(FM, env, function(next) next.DataMoved("recipes", true) end, true)
+    FM.PlanPicks("first")
+    M.Settle(FM, env)
+    H.same({ w.plans, FM.trade.pickAt }, { 0, at }, "late data before the first view: the plan of before")
+    -- not read yet at the logout: late data is no reason for a new plan, a purchase is
+    for _, case in ipairs({ { "late data", "recipes", true, 0 }, { "a purchase", "buy", nil, 1 } }) do
+        FM, env = Load(nil, true)
+        at = FM.trade.pickAt
+        FM.DataMoved(case[2], case[3])
+        FM, env, w = Reload(FM, env, nil, true)
+        FM.PlanPicks("first")
+        M.Settle(FM, env)
+        H.same({ w.plans, FM.trade.pickAt == at }, { case[4], case[4] == 0 }, case[1] .. " before the /reload")
     end
-    local FM, env = Load()
-    local FM2, env2, w = Reload(FM, env, function(next) next.GetVersion = function() return "9.9.9" end end)
-    FM2.PlanPicks(nil, "first")
-    M.Settle(FM2, env2)
-    H.eq(w.plans, 1, "another AddOn version: a new plan")
 end)
 
 H.test("held plan: a change and a pick added before Picks is opened find the saved plan", function()
-    local FM, env = Load()
-    local key = Two(FM).key
-    local at = FM.trade.pickAt
-    local from = key == M.SPICE and "vendor" or key == M.CLOTH and "flip" or "craft"
-    FM.CompletePick(key)
-    local others = Rows(FM)
-    local FM2, env2, w = Reload(FM, env)
-    FM2.GetSettings().tableProfitPct = 12
-    FM2.PlanPicks()
-    env2.FlushTimers()
-    H.same({ w.plans, w.passes, FM2.trade }, { 0, 0, nil }, "a change: nothing computed")
-    H.same({ FM2.AddSetPick(key, from, 2) }, { true }, "a pick added")
-    M.Settle(FM2, env2)
-    H.same({ w.plans, FM2.trade.pickAt, Pick(FM2, key) and Pick(FM2, key).amountWant }, { 0, at, 2 }, "the saved plan with it")
-    H.same(Rows(FM2, key), others, "its other rows as saved")
+    Both(function(auto, what)
+        local FM, env = Load(nil, auto)
+        local key = Two(FM).key
+        local at = FM.trade.pickAt
+        local from = key == M.SPICE and "vendor" or key == M.CLOTH and "flip" or "craft"
+        FM.CompletePick(key)
+        local others = Rows(FM)
+        local FM2, env2, w = Reload(FM, env, nil, auto)
+        FM2.TableShown, FM2.PicksShown = function() return false end, function() return false end -- not opened yet
+        FM2.GetSettings().tableProfitPct = 12
+        FM2.TableFiltersChanged("picks")
+        env2.FlushTimers()
+        H.same({ w.plans, w.passes, FM2.trade }, { 0, 0, nil }, what .. "a change: nothing computed")
+        H.same({ FM2.AddSetPick(key, from, 2) }, { true }, what .. "a pick added")
+        M.Settle(FM2, env2)
+        H.same({ w.plans, FM2.trade.pickAt, Pick(FM2, key) and Pick(FM2, key).amountWant }, { 0, at, 2 }, what .. "the saved plan with it")
+        H.same(Rows(FM2, key), others, what .. "its other rows as saved")
+    end)
 end)

@@ -17,11 +17,12 @@ local function Lines(text)
     return { { text = text, r = 1, g = 1, b = 1, wrap = false } }
 end
 
--- The AddOn with a pass of the table's data; content = what the row's tooltip says now (nil: the row is gone)
-local function Setup(locked)
+-- The AddOn with a pass of the table's data; content = what the row's tooltip says now (nil: the row is gone); auto =
+-- Auto-refresh (FRV-673), which decides when a pass runs and nothing about the window
+local function Setup(auto)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = locked
+    FM.GetSettings().tablePicksLock = not auto
     env.clock = 1000
     local state = { content = Lines("v2") }
     FM.StickyContent = function() return state.content end
@@ -37,22 +38,10 @@ local function Pass(FM, env, plan, busy)
     FM.StickyRefresh()
 end
 
-H.test("sticky: with the plan locked, automatic passes leave the window, a new plan updates it", function()
-    local FM, env = Setup(true)
-    local w = FM.StickyOpen("100", "latest", "Craft", Lines("v1"))
-    H.eq(w.lines[1].text, "v1", "the row's tooltip as it was clicked")
-    Pass(FM, env, false)
-    H.eq(w.lines[1].text, "v1", "a deep scan, a post, an auction list: unchanged")
-    H.eq(w.at, 1000, "as of the click")
-    Pass(FM, env, true)
-    H.eq(w.lines[1].text, "v2", "Refresh: the new content")
-    H.eq(w.at, 1120, "as of the refresh")
-end)
-
 -- FRV-154: an amount set for a pick changes its row within the plan shown (the plan's time stays)
-H.test("sticky: an amount you set for a pick of the plan updates the window, locked or not", function()
-    for _, locked in ipairs({ true, false }) do
-        local FM, env, state = Setup(locked)
+H.test("sticky: an amount you set for a pick of the plan updates the window, Auto-refresh on or off", function()
+    for _, auto in ipairs({ true, false }) do
+        local FM, env, state = Setup(auto)
         local w = FM.StickyOpen("100", "picks", "Picks", Lines("v1"))
         FM.StickyRefresh()
         H.eq(w.lines[1].text, "v1", "the table drawn again without a change: unchanged")
@@ -68,16 +57,23 @@ H.test("sticky: an amount you set for a pick of the plan updates the window, loc
     end
 end)
 
-H.test("sticky: with the plan not locked, every new pass updates the window, a running one does not", function()
-    local FM, env, state = Setup(false)
-    local w = FM.StickyOpen("100", "latest", "Craft", Lines("v1"))
-    Pass(FM, env, false, true)
-    H.eq(w.lines[1].text, "v1", "a pass still running: unchanged")
-    Pass(FM, env, false)
-    H.eq(w.lines[1].text, "v2", "the pass is done: updated")
-    state.content = Lines("v3")
-    FM.StickyRefresh()
-    H.eq(w.lines[1].text, "v2", "the table drawn again without new data: unchanged")
+-- FRV-673: until 1.174 a pass with the plan held left the window; no pass runs by itself with Auto-refresh off now
+H.test("sticky: every new pass updates the window, Auto-refresh on or off, a running one does not", function()
+    for _, auto in ipairs({ true, false }) do
+        local what = auto and "on: " or "off: "
+        local FM, env, state = Setup(auto)
+        local w = FM.StickyOpen("100", "latest", "Craft", Lines("v1"))
+        H.eq(w.lines[1].text, "v1", what .. "the row's tooltip as it was clicked")
+        Pass(FM, env, false, true)
+        H.same({ w.lines[1].text, w.at }, { "v1", 1000 }, what .. "a pass still running: unchanged, as of the click")
+        Pass(FM, env, false)
+        H.same({ w.lines[1].text, w.at }, { "v2", 1120 }, what .. "the pass is done: updated")
+        state.content = Lines("v3")
+        FM.StickyRefresh()
+        H.eq(w.lines[1].text, "v2", what .. "the table drawn again without new data: unchanged")
+        Pass(FM, env, true)
+        H.eq(w.lines[1].text, "v3", what .. "Refresh: the new content")
+    end
 end)
 
 H.test("sticky: a row gone after a refresh keeps its last content and is marked gone, until it is back", function()
@@ -109,7 +105,7 @@ H.test("sticky: one window per item, several items at once, a closed window is r
     H.eq(c.lines[1].text, "c", "with the new content")
 end)
 
-H.test("sticky: a Farm window follows the farm passes and the refresh with the plan not locked", function()
+H.test("sticky: a Farm window follows the farm passes and the refresh", function()
     local FM, env, state = Setup(false)
     FM.farm = { rows = {} }
     local w = FM.StickyOpen("farm:42", "farm", "Farm", Lines("v1"))

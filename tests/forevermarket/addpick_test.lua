@@ -105,7 +105,7 @@ local function NewPlan(FM, env, out)
     FM.sources = ctx.sources
     if not FM.replanWrapped then
         local replan = FM.ReplanPicks
-        FM.ReplanPicks = function(edited, view, extra, slots) return replan(edited, view or View(), extra, slots) end
+        FM.ReplanPicks = function(edited, view, extra, place) return replan(edited, view or View(), extra, place) end
         local picksNow = FM.PicksNow
         FM.PicksNow = function(trade, view) return picksNow(trade, view or View()) end
         FM.replanWrapped = true

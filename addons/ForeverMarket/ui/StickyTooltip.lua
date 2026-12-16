@@ -7,9 +7,8 @@ local _, FM = ...
 -- those off in Settings > Tooltips); it is the window's own, not saved, and kept through refreshes. Shift+Alt+click
 -- opens a window with it on, or switches an open one of the row on. ui/table/Tooltips.lua builds the lines with the
 -- same builders as its hover tooltip (FM.StickyContent) and calls FM.StickyRefresh after every refresh of its data:
---   * "Auto-refresh" off (the plan is held; "Lock plan after refresh" on until 1.58): a window updates only with a new plan (Refresh here or in the table, a change
---     of a Picks input); deep scans, feed imports, posts and auction lists leave it as it is
---   * off: it updates after every pass, manual or automatic
+--   * a window updates after every pass: Refresh here (what its tab's Refresh computes) or in the table, and with
+--     Auto-refresh on every change of the data (FRV-673)
 --   * its row gone (no longer a pick, filtered out): it keeps its last content and says so at the top
 -- A new window opens where the last one was left (tableStickyPos), offset from an open one at that place. Esc
 -- closes them all (UISpecialFrames, like the table and the price graph); closing the table leaves them.
@@ -42,23 +41,21 @@ local function Settings()
     return FM.GetSettings()
 end
 
--- What a window's content was made from: the pass (FM.trade) and its plan (pickAt), the farm rows (FM.farm is
--- one table, each farm pass gives it new rows)
+-- What a window's content was made from: the pass (FM.trade), the farm rows (FM.farm is one table, each farm pass gives it
+-- new rows)
 local function Mark(w)
     local trade = FM.trade
     w.trade = trade
-    w.pickAt = trade and trade.pickAt
     w.pickEdit = trade and trade.pickEdit -- an amount set for a pick of the plan (FRV-154) changes its row too
     w.farmRows = FM.farm and FM.farm.rows
 end
 
--- Due for new content: with the plan locked only after a new plan, else after every new pass (a Farm window also
--- after a new farm pass); either way after an amount you set for a pick of the plan (FRV-154)
+-- Due for new content: after every new pass (a Farm window also after a new farm pass) and after an amount you set for a
+-- pick of the plan (FRV-154)
 local function Due(w)
     local trade = FM.trade
     if not trade or trade.busy or trade.empty or trade.err then return false end
     if (trade.pickEdit or 0) ~= (w.pickEdit or 0) then return true end
-    if FM.PicksLocked() then return trade.pickAt ~= w.pickAt end
     if w.farm and (FM.farm and FM.farm.rows) ~= w.farmRows then return true end
     return trade ~= w.trade
 end
@@ -200,11 +197,11 @@ local function CreateWindow()
     local refresh = CreateFrame("Button", nil, w, "RefreshButtonTemplate")
     refresh:SetSize(22, 22)
     refresh:SetPoint("RIGHT", close, "LEFT", -2, 0)
-    refresh:SetScript("OnClick", function() FM.TableRefresh() end)
+    refresh:SetScript("OnClick", function() FM.TableRefresh(w.tabId) end)
     refresh:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Refresh")
-        GameTooltip:AddLine("The same as the marketplace's refresh: reads your recipes and vendors again and plans Picks again. Every sticky window updates.", 1, 1, 1, true)
+        GameTooltip:AddLine("The same as Refresh on this row's tab of the marketplace: computes it again from the data now. Every sticky window updates.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     refresh:HookScript("OnLeave", function() GameTooltip:Hide() end)

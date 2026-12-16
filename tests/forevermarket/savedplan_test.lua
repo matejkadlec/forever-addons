@@ -1,12 +1,13 @@
 -- ForeverMarket trade/PickState.lua: the plan saved at logout and shown again by the next session (FRV-633).
 -- Rules:
---   * a /reload or a restart shows the plan it was saved with, pick for pick, its time included, when nothing it reads
---     changed: the snapshot, Picks' inputs, filters and settings, what the realm's characters bought, crafted, sold,
---     posted, hold and have listed, the character's gold, the AddOn's version. Each of them changed alone: a new plan
---   * what changed in the session the plan was shown in waits for Refresh after a /reload too
+--   * with Auto-refresh on (as here; off: heldplan_test.lua) a /reload or a restart shows the plan it was saved with, pick
+--     for pick, its time included, when no data it reads changed: the snapshot, what the realm's characters bought,
+--     crafted, sold, posted, hold and have listed, the character's gold, the AddOn's version. Each of them changed alone:
+--     a new plan
+--   * Picks' inputs, filters, rarities, ignored items and settings make none: the plan stays, the change waits (FRV-673)
 --   * a change of the zone or the map and entering the world make no new plan
 --   * a frozen pick is as saved in every case, and survives a new plan
---   * Refresh, a Picks input and a plan still being made at logout are no saved plan's to answer
+--   * Refresh and a plan still being made at logout are no saved plan's to answer
 --   * the plan's steps read no setting that FM.PLAN_SETTINGS and FM.ROW_SETTINGS lack
 
 local H = require("harness")
@@ -23,7 +24,7 @@ local function Session(saved, opt)
     if opt.before then opt.before(FM, env) end
     env.FireEvent("PLAYER_LOGIN")
     if opt.after then opt.after(FM, env) end
-    FM.PlanPicks(nil, "first")
+    FM.PlanPicks("first")
     M.Settle(FM, env)
     return FM, env
 end
@@ -120,6 +121,9 @@ local CHANGES = {
     { "its auctions", function(FM) FM.R().owned.Bankalt = { v = 2, t = 1, list = "abc:2001:3:rs:s:1" } end },
     { "your gold", function(FM) FM.R().goldLast.Tester = { copper = 77, t = 1 } end },
     { "another version", function(FM) FM.GetVersion = function() return "9.9.9" end end },
+}
+-- and what you change yourself
+local SETTINGS = {
     { "a filter", function(FM) FM.FilterSet("picks").noVendor = true end },
     { "a Picks input", function(FM) FM.GetSettings().tableProfitPct = 12 end },
     { "a rarity", function(FM) FM.SetTableRarity("picks", 0, false) end },
@@ -127,7 +131,7 @@ local CHANGES = {
     { "a setting of the rows", function(FM) FM.GetSettings().tableCircPct = 20 end },
 }
 
-H.test("saved plan: every change of what it reads makes a new plan", function()
+H.test("saved plan: every change of the data it reads makes a new plan", function()
     for _, change in ipairs(CHANGES) do
         local FM, env = First()
         New((Again(FM, env, function(FM2, env2)
@@ -137,9 +141,16 @@ H.test("saved plan: every change of what it reads makes a new plan", function()
     end
 end)
 
-H.test("saved plan: a setting changed in the session before Picks is opened makes a new one too", function()
-    local FM, env = First()
-    New((Again(FM, env, Later, function(FM2) FM2.GetSettings().tableProfitPct = 12 end)), "a Picks input")
+H.test("saved plan: what you change yourself waits for the next plan, before the /reload and before Picks is opened (FRV-673)", function()
+    for _, change in ipairs(SETTINGS) do
+        for i = 1, 2 do
+            local FM, env = First()
+            if i == 1 then change[2](FM, env) end
+            FM = Again(FM, env, Later, i == 2 and change[2] or nil)
+            Same(FM, change[1])
+            H.eq(FM.PlanWaits(), "settings changed", change[1] .. ": it waits")
+        end
+    end
 end)
 
 H.test("saved plan: what another character only read again is no change", function()
@@ -216,21 +227,19 @@ H.test("saved plan: a frozen pick is the same after a /reload and after a new pl
     end)), "unfrozen meanwhile")
 end)
 
-H.test("saved plan: Refresh, a Picks input and a plan being made at logout ask for a new one", function()
+H.test("saved plan: Refresh and a plan being made at logout ask for a new one", function()
     local FM, env = First()
-    for _, why in ipairs({ "refresh", "input" }) do
-        local at = FM.trade.pickAt
-        env.FireEvent("PLAYER_LOGOUT")
-        local second, env2 = M.Load()
-        for key, value in pairs(Copy(FM.R())) do second.R()[key] = value end
-        env2.clock = env2.clock + 60
-        env2.FireEvent("PLAYER_LOGIN")
-        second.PlanPicks(nil, why)
-        M.Settle(second, env2)
-        H.eq(second.trade.pickAt ~= at, true, why)
-    end
+    local at = FM.trade.pickAt
+    env.FireEvent("PLAYER_LOGOUT")
+    local second, env2 = M.Load()
+    for key, value in pairs(Copy(FM.R())) do second.R()[key] = value end
+    env2.clock = env2.clock + 60
+    env2.FireEvent("PLAYER_LOGIN")
+    second.PlanPicks("refresh")
+    M.Settle(second, env2)
+    H.eq(second.trade.pickAt ~= at, true, "Refresh")
     env.clock = env.clock + 60
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
     H.eq(FM.TradeBusy(), true, "a plan is being made")
     env.FireEvent("PLAYER_LOGOUT")
     H.eq(FM.R().savedPlans, nil, "the old one is not saved")
@@ -244,9 +253,11 @@ H.test("saved plan: with Auto-refresh on only a plan of the newest data stands",
     New((Again(FM, env, Later)), "a plan of older data")
 end)
 
+-- (a frozen pick takes its place again by itself; any other waits for the next plan, FRV-673)
 H.test("saved plan: a pick hidden for a time comes back once the time is over", function()
     local FM, env = First()
     local key = FM.trade.picks[1].key
+    H.eq(FM.FreezePick(key), true, "frozen")
     H.eq(FM.HidePick(key), true, "hidden")
     M.Settle(FM, env)
     local at, edits = FM.trade.pickAt, 0
@@ -258,11 +269,20 @@ H.test("saved plan: a pick hidden for a time comes back once the time is over", 
     end)
     H.same({ FM.trade.pickAt, edits }, { at, 1 }, "the plan of before, made again in place")
     H.eq(FM.trade.pickRank[key] ~= nil, true, "with its item")
+    -- one that is not frozen
+    FM, env = First()
+    key = FM.trade.picks[1].key
+    FM.HidePick(key)
+    M.Settle(FM, env)
+    FM = Again(FM, env, function(_, env2) env2.clock = env2.clock + 3 * 3600 end)
+    H.same({ FM.trade.pickAt == FM.was.at, FM.trade.pickRank[key], FM.PlanWaits() }, { true, nil, "a hidden pick is back" },
+        "the plan of before, the item waits for the next")
 end)
 
 H.test("saved plan: a pick still hidden at the /reload comes back when its time ends in the session", function()
     local FM, env = First()
     local key = FM.trade.picks[1].key
+    H.eq(FM.FreezePick(key), true, "frozen")
     H.eq(FM.HidePick(key), true, "hidden")
     M.Settle(FM, env)
     local at, edits, timers = FM.trade.pickAt, 0, {}
@@ -312,7 +332,7 @@ H.test("saved plan: the plan's steps read no setting that FM.PLAN_SETTINGS lacks
         for _, dynamic in ipairs({ true, false }) do
             for key, value in pairs({ tablePicksFormula = formula, tablePicksDynamic = dynamic, tableInvestManual = dynamic,
                 tableInvestAmount = 100000, tableProfitManual = dynamic }) do real()[key] = value end
-            FM.PlanPicks(nil, "input")
+            FM.PlanPicks("refresh")
             M.Settle(FM, env)
         end
     end

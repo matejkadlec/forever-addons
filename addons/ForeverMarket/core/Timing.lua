@@ -37,12 +37,14 @@ FM.TIMING_STEPS = { "Recipes, vendors, material prices", "Craft rows", "Price ca
     "Other characters' recipes", "Vendor resells", "Flips", "Your set picks' rows", "Deposits", "The plan",
     "Table and sniper" }
 
--- What asked for a pass or a plan, as the caller names it
+-- What asked for a pass or a plan, as the caller names it; what changed the data as FM.DataMoved's caller does (FRV-673;
+-- input, dropdown, auto, edit and questie: records of before 1.175)
 FM.TIMING_WHY = { open = "the marketplace opened", first = "Picks shown", scan = "a deep scan", feed = "a feed import",
     refresh = "Refresh", input = "a Picks input", dropdown = "the profession or character dropdown",
     auto = "Auto-refresh", edit = "an amount you changed", reputation = "your reputation", skill = "your skill",
     recipes = "your recipes", legacy = "your Legacy perks", questie = "Questie's data", spec = "your specialization",
-    forget = "a character you forgot" }
+    forget = "a character you forgot", buy = "a purchase", craft = "a craft", post = "a post", cancel = "a cancelled auction",
+    sale = "a sale or an ended auction", mail = "AH mail", stock = "your bags, bank or mail" }
 
 -- The counts of a record in their order: the plan's planning passes and candidate evaluations; the scoring run's rows,
 -- those inside its filter, the items asked for, loaded and left out without data, the rows scored, then the calls and

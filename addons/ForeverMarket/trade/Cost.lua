@@ -103,6 +103,8 @@ function FM.LogPurchase(key, qty, total)
     local buys = Buys()
     buys[#buys + 1] = string.format("%d,%s,%d,%d,%s", FM.Now(), key, qty, math_floor(total + 0.5), FM.PlayerName())
     Prune()
+    if FM.StockBought then FM.StockBought(key, qty) end -- on its way to you: no second change when it arrives
+    if FM.DataMoved then FM.DataMoved("buy") end -- (FRV-673)
     -- its units enter your pool of the item when they reach your bags (trade/Pool.lua, FRV-88)
     if FM.PoolBought then FM.PoolBought(key, qty, math_floor(total + 0.5), "c") end
     if FM.PickBought then FM.PickBought(key, mark) end -- the picks it was for are accepted (FRV-626, trade/PickState.lua)

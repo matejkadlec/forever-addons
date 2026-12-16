@@ -36,11 +36,14 @@ for _, id in ipairs(TABS) do
 end
 TABLES = table.concat(TABLES, " ")
 
+-- the tabs whose numbers a pass computes (FRV-673: Auto-refresh is theirs)
+local COMPUTED = RECIPES .. " flips farm upgrades " .. ITEMS
+
 -- Every control of the window (its path on the frame) with the tabs that show it. false: shown on every tab (or by
 -- something else than the tab: the loader, the text of an empty list, the line of a stale Flip list)
 local OWNERS = {
     search = TABLES, refresh = TABLES, headerLine = TABLES,
-    budget = "picks", summaryZone = "picks", autoRefresh = "picks", ["autoRefresh.label"] = "picks",
+    budget = "picks", summaryZone = "picks", autoRefresh = COMPUTED, ["autoRefresh.label"] = COMPUTED,
     formula = "picks", hiddenPicks = "",
     prof = RECIPES, char = RECIPES,
     filtersButton = "picks latest learn farm",
@@ -221,6 +224,40 @@ H.test("tab controls: a tab shows the same whatever tab was shown before it, eve
         end
     end
     H.eq(pairsSeen, #TABS * (#TABS - 1), "every pair")
+end)
+
+H.test("tab controls: what starts to wait while the tab is open shows on it, Auto-refresh off (FRV-673)", function()
+    local FM, env = Load()
+    FM.OpenTable("latest")
+    env.Settle()
+    local window = FM.TableUI.frame
+    local glow, at = window.refresh.waitGlow, FM.trade.rowsAt
+    local function After(seconds)
+        env.clock = env.clock + seconds
+        env.Settle()
+    end
+    After(60)
+    H.eq(glow:IsShown(), false, "nothing waits")
+    -- a recipe learned at a trainer: no change in the bags draws the table
+    env.FireEvent("NEW_RECIPE_LEARNED", 10509)
+    After(1)
+    H.same({ FM.TabWaits(FM.TableUI.TAB_BY_ID.latest), glow:IsShown(), FM.trade.rowsAt }, { "your recipes changed", true, at },
+        "a second later Refresh glows, no pass ran")
+    FM.TableRefresh()
+    env.Settle()
+    H.eq(glow:IsShown(), false, "computed")
+    -- Farm: kills count once its rows are old enough, which no event tells: the window's own tick draws it
+    Select(FM, env, "farm")
+    H.same({ type(FM.farm.rows), glow:IsShown() }, { "table", false }, "Farm, nothing waits")
+    FM.farmLooted = (FM.farmLooted or 0) + 1
+    After(600)
+    H.eq(glow:IsShown(), false, "before the tick")
+    window.scripts.OnUpdate(window, 15)
+    H.same({ FM.FarmWaits(), glow:IsShown() }, { "new kills logged", true }, "the tick shows it")
+    local draws, names = 0, FM.TabWaits
+    FM.TabWaits = function(tab) draws = draws + 1 return names(tab) end
+    window.scripts.OnUpdate(window, 15)
+    H.eq(draws, 1, "the same still waits: looked at, not drawn again")
 end)
 
 H.test("tab controls: with Auto-refresh off Refresh glows on Picks while a changed setting waits (FRV-646)", function()

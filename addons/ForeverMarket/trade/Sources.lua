@@ -1015,7 +1015,7 @@ FM.On("UPDATE_FACTION", function()
         local sig, before = StandingSignature(), repSig
         repSig = sig
         if before == nil or sig == before then return end
-        if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false, nil, "reputation") end
+        if FM.DataMoved then FM.DataMoved("reputation") end
     end)
 end)
 
@@ -1868,8 +1868,9 @@ local function SpecLook()
         specSet, specText, specNew = set, text, nil
         FM.specVersion = (FM.specVersion or 0) + 1 -- (FM.RowsSignature)
         FM.sources = nil
-        -- what the character can learn is an input of the plan: a new one
-        if FM.trade and not FM.trade.empty and FM.PlanPicks then FM.PlanPicks(nil, "spec", true) end
+        -- what the character can learn is an input of the rows and the plan
+        if FM.PlanWait and not FM.AutoRefresh() then FM.PlanWait("your specialization changed") end
+        if FM.DataMoved then FM.DataMoved("spec") end
         return
     end
     C_Timer.After(SPEC_GAP, SpecLook)
@@ -2898,7 +2899,7 @@ local function SkillChanged()
         if not ok or sig == built.skillSig then return end
         skillPassAt = GetTime()
         FM.sources = nil
-        if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false, nil, "skill") end
+        if FM.DataMoved then FM.DataMoved("skill") end
     end)
 end
 FM.On("SKILL_LINES_CHANGED", SkillChanged)
@@ -2908,9 +2909,11 @@ FM.On("CHAT_MSG_SKILL", SkillChanged)
 -- Every pass of the table builds the sources again (FM.ComputeTrade), so learning a recipe needs a pass: a recipe
 -- learned (NEW_RECIPE_LEARNED), a profession window after which ForeverArtisan lists more learned recipes than before
 -- (it reads the window: its lists in memory are what FM.BuildSources reads) or that lists a learned recipe
--- ForeverArtisan does not (ReadWindow, kept in WindowRecipes), and a pattern item a "known" check waited for
--- (KnownNow) start one a second later. FM.recipesVersion counts the changes; the plan stays (with Auto-refresh on too,
--- FRV-455) and Refresh's tooltip says a recipe changed (ui/table/PicksRow.lua), as for your bags (FRV-63, FRV-98)
+-- ForeverArtisan does not (ReadWindow, kept in WindowRecipes), and a pattern item a "known" check waited for, when its
+-- tooltip says you know it (KnownNow), are such a change of the data a second later (FM.DataMoved, FRV-673: with
+-- Auto-refresh on a pass follows; after such an item one that keeps the plan, since you learned nothing).
+-- FM.recipesVersion counts them: Refresh's tooltip says a recipe changed since the plan (ui/table/PicksRow.lua), as for
+-- your bags (FRV-63, FRV-98)
 FM.recipesVersion = 0
 local RECIPES_SETTLE = 1
 local recipesPending = false
@@ -3005,9 +3008,11 @@ local function ReadWindow()
     return added
 end
 
--- force: a change for sure (a recipe learned, an awaited item arrived); else only when ForeverArtisan's count moved or
--- the profession window (window: one of its events came) lists a recipe learned that was not kept yet
+-- force: a change for sure (a recipe learned); else only when an awaited item says you know its recipe, when
+-- ForeverArtisan's count moved or the profession window (window: one of its events came) lists a recipe learned that was
+-- not kept yet
 local recipesForce, recipesWindow = false, false
+local arrivedItems = {} -- the awaited items that came since the last look
 local function RecipesChangedSoon(force, window)
     if force then recipesForce = true end
     if window then recipesWindow = true end
@@ -3023,11 +3028,19 @@ local function RecipesChangedSoon(force, window)
             local okWindow, added = pcall(ReadWindow)
             if okWindow and added then changed = true end
         end
-        if not (forced or changed) then return end
+        -- an item that says nothing new changes no row; before the session's first numbers none does: they read it
+        local arrived = false
+        for id in pairs(arrivedItems) do arrived = KnownNow(id) == true or arrived end
+        arrivedItems = {}
+        if arrived then FM.sources = nil end
+        if arrived and type(FM.trade) ~= "table" then arrived = false end
+        if not (forced or changed or arrived) then return end
         FM.recipesVersion = FM.recipesVersion + 1
         FM.sources = nil
         if FM.PicksLearned then FM.PicksLearned() end -- a pick to learn whose recipe you know now is completed (FRV-626)
-        if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false, nil, "recipes") end
+        if FM.DataMoved then FM.DataMoved("recipes", not (forced or changed)) end
+        -- Auto-refresh off: no pass comes, the open table says what waits for Refresh (FM.TabWaits)
+        if not FM.AutoRefresh() and FM.RefreshTable then FM.RefreshTable() end
     end)
 end
 
@@ -3066,7 +3079,8 @@ local function ItemArrived(itemID, success)
         knownAsked[itemID] = math.huge
         return
     end
-    RecipesChangedSoon(true)
+    arrivedItems[itemID] = true
+    RecipesChangedSoon(false)
 end
 FM.On("GET_ITEM_INFO_RECEIVED", ItemArrived)
 FM.On("ITEM_DATA_LOAD_RESULT", ItemArrived)
@@ -3745,9 +3759,10 @@ end
 -- FRV-309): STOCK_SETTLE seconds after the last BAG_UPDATE_DELAYED, bank slot change or MAIL_INBOX_UPDATE, their
 -- units are compared with the last look, and a change counts once (moving items within your bags does not; a
 -- purchase on its way counts at the next look); in combat the look waits for its end. The plan stores the version
--- it was made with (trade/Calc.lua): the plan stays, with Auto-refresh on too (FRV-455: it plans again by itself only
--- after new AH data), and Refresh's tooltip says your bags, bank or mail changed. FM.stockBase: the version of the
--- session's first look (nil before it).
+-- it was made with (trade/Calc.lua), and Refresh's tooltip says your bags, bank or mail changed. FM.stockBase: the
+-- version of the session's first look (nil before it).
+-- With Auto-refresh on a pass follows only when the units of an item the numbers read changed, over the bags, the bank
+-- and the mail together (FRV-673: loot, food and arrows start none, nor does a mail taken out).
 local STOCK_SETTLE = 2
 FM.stockVersion = 0
 local stockSig    -- the units of the last look
@@ -3772,11 +3787,63 @@ local function StockSignature()
     return table.concat(parts, ",")
 end
 
--- The settled look: a change counts; the plan stays (FRV-455, also with Auto-refresh on) and the open table shows its
--- progress
+local heldUnits -- item ID -> your units in bags, bank and mail together at the last look
+
+local function HeldUnits()
+    local bags = BagIndex()
+    if next(bags) == nil then return nil end -- not loaded yet
+    local units = {}
+    for _, index in ipairs({ bags, (BankReading()) or {} }) do
+        for id, e in pairs(index) do units[id] = (units[id] or 0) + (e.all or 0) end
+    end
+    for id, u in pairs(MailIndex()) do units[id] = (units[id] or 0) + u[1] + u[2] end
+    return units
+end
+
+-- The items whose units the numbers shown read: what your recipes make and need, the resells, the flips and the picks
+local readsOf, reads
+local function StockReads()
+    local trade = FM.trade
+    if type(trade) ~= "table" then return {} end
+    if readsOf == trade and reads then return reads end
+    readsOf, reads = trade, {}
+    for _, list in ipairs({ trade.crafts or {}, trade.learn or {}, trade.vendor or {}, trade.flips or {}, trade.picks or {} }) do
+        for _, row in ipairs(list) do
+            reads[row.key or ""] = true
+            for _, g in ipairs(type(row.craft) == "table" and row.craft.reagents or {}) do reads[g.key] = true end
+            for _, b in ipairs(type(row.buys) == "table" and row.buys or {}) do reads[b.key or ""] = true end
+        end
+    end
+    return reads
+end
+
+-- Whether units of an item the numbers read came or left since the last look
+local function ReadUnitsMoved()
+    local ok, now = pcall(HeldUnits)
+    if not ok or not now then return false end
+    local before = heldUnits
+    heldUnits = now
+    if not before then return false end -- the session's first look
+    local keys = StockReads()
+    for _, pair in ipairs({ { now, before }, { before, now } }) do
+        for id, n in pairs(pair[1]) do
+            if n ~= (pair[2][id] or 0) and keys[tostring(id)] then return true end
+        end
+    end
+    return false
+end
+
+-- An AH purchase is on its way: the look that finds it in your mail tells nothing new (trade/Cost.lua, FM.LogPurchase)
+function FM.StockBought(key, qty)
+    local id = FM.ItemIDFromKey(key)
+    if heldUnits and id then heldUnits[id] = (heldUnits[id] or 0) + qty end
+end
+
+-- The settled look: a change counts, and the open table shows the plan's progress
 function FM.CheckStock()
     local ok, sig = pcall(StockSignature)
     if not ok then return false end
+    if ReadUnitsMoved() and FM.DataMoved then FM.DataMoved("stock") end
     -- your mail (FRV-309): a change of it alone moves the plan, never your pools (they follow your bags and bank)
     local mailOk, mailSig = pcall(MailSignature)
     local mailMoved = mailOk and mailSig ~= stockMailSig

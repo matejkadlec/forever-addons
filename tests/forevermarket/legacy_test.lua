@@ -182,7 +182,7 @@ H.test("legacy: the events of one change make one read; only a changed rank buil
     local FM, env, state = Load({ ranks = { bartering = 1 } })
     local passes = 0
     FM.trade = { empty = false }
-    FM.ComputeTrade = function() passes = passes + 1 end
+    FM.DataMoved = function(why) H.eq(why, "legacy", "why") passes = passes + 1 end -- (FRV-673)
     env.FireEvent("PLAYER_ENTERING_WORLD")
     env.FlushTimers()
     H.eq(state.calls, 1, "the login read: one read")
@@ -210,7 +210,7 @@ H.test("legacy: at login a tree not readable yet is read again a little later", 
     local FM, env, state = Load({ config = false, ranks = { bartering = 2 } })
     FM.trade = { empty = false }
     local passes = 0
-    FM.ComputeTrade = function() passes = passes + 1 end
+    FM.DataMoved = function() passes = passes + 1 end
     local queued = {}
     env.C_Timer.After = function(_, fn) queued[#queued + 1] = fn end
     env.FireEvent("PLAYER_ENTERING_WORLD")

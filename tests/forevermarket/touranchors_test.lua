@@ -99,8 +99,8 @@ local function Records()
     return table.concat(list, ";")
 end
 
--- One scan saved, as a deep scan saves it (r.last), then what follows it (FM.OnDeepScanSaved: the numbers' pass); the
--- records of the two items the plan crafts
+-- One scan saved, as a deep scan saves it (r.last), then what follows it (FM.OnDeepScanSaved); the records of the two
+-- items the plan crafts
 local function SaveScan(FM, env)
     local r = FM.R()
     r.items["801"], r.items["802"] = { d = Records() }, { d = Records() }
@@ -119,6 +119,8 @@ end
 -- The plan with two picks: the planner (FM.ComputePicks, trade/Picks.lua) on the pass's numbers with two such crafts,
 -- the plan's time and snapshot set as the pass sets them; the marketplace draws it
 local function PlanTwoPicks(FM, env)
+    FM.EnsureTrade() -- the numbers, if the marketplace was not opened since the scan (FRV-673)
+    env.Settle()
     local out = FM.trade
     out.crafts = { Craft("801", "Hillman's Cloak"), Craft("802", "Hillman's Belt") }
     local view = { Get = function(key)

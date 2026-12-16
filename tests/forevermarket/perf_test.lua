@@ -52,7 +52,7 @@ H.test("perf: a pass leaves its record: what asked for it, its steps adding up t
     end
     local at = env.clock
     FM.TableShown = function() return true end
-    FM.PlanPicks(nil, "first")
+    FM.PlanPicks("first")
     M.Settle(FM, env)
     H.eq(#FM.db.timings, 1, "one record")
     local record = FM.TimingLast("pass")
@@ -104,18 +104,6 @@ H.test("perf: two looks at the clock per slice, a clock set back counts nothing"
     H.eq(record.flags, "e", "ended with an error")
 end)
 
-H.test("perf: a plan made again after an edit has a record of its own", function()
-    local FM, env = Load()
-    FM.PlanPicks()
-    M.Settle(FM, env)
-    H.eq(FM.ReplanPicks(), true, "an edit")
-    M.Settle(FM, env)
-    local record = FM.TimingLast("plan")
-    H.same({ record.kind, record.why, record.flags }, { "plan", "edit", "" }, "a plan, the window closed")
-    H.eq(record.frames >= 1 and record.work >= 1 and record.count.evals >= 1, true, "its frames, work and candidates")
-    H.same(Sums(record), { record.frames, record.work }, "its steps add up")
-end)
-
 H.test("perf: every trigger's reason is recorded", function()
     local files = {}
     for i, file in ipairs(M.FILES) do files[i] = file end
@@ -133,11 +121,14 @@ H.test("perf: every trigger's reason is recorded", function()
     FM.trade.picks = nil
     Why("first", function() FM.TableEnsurePlan("picks") end)
     FM.GetSettings().tablePicksLock = false
-    Why("input", function() FM.TableFiltersChanged("picks") end)
     Why("refresh", function() FM.TableRefresh() end)
     Why("scan", function() FM.OnDeepScanSaved() end)
     Why("feed", function() FM.OnDeepScanSaved("feed") end)
-    Why("auto", function() FM.PlanPicks(true, "auto") end)
+    -- changed data (FRV-673), as each file names it
+    FM.TableShown = function() return true end
+    for _, why in ipairs({ "buy", "craft", "post", "cancel", "sale", "mail", "stock", "legacy", "forget" }) do
+        Why(why, function() FM.DataMoved(why) FM.EnsureTrade() end)
+    end
     -- your recipes: one learned
     Why("recipes", function() env.FireEvent("NEW_RECIPE_LEARNED", 1) end)
     -- your skill
@@ -156,7 +147,7 @@ H.test("perf: every trigger's reason is recorded", function()
     standing = 5
     Why("reputation", function() env.FireEvent("UPDATE_FACTION") end)
     -- every call in the AddOn names one
-    local handle = io.popen("grep -rhoE 'FM\\.(PlanPicks|ComputeTrade)\\([^)]*\\)' addons/ForeverMarket --include=*.lua")
+    local handle = io.popen("grep -rhoE 'FM\\.(PlanPicks|ComputeTrade|DataMoved)\\([^)]*\\)' addons/ForeverMarket --include=*.lua")
     local seen = {}
     for call in handle:lines() do
         local why = call:match('"(%w+)"')
@@ -168,7 +159,8 @@ H.test("perf: every trigger's reason is recorded", function()
         end
     end
     handle:close()
-    for _, why in ipairs({ "reputation", "skill", "recipes", "legacy", "questie", "spec", "open", "refresh", "dropdown", "auto" }) do
+    for _, why in ipairs({ "reputation", "skill", "recipes", "legacy", "spec", "open", "refresh", "first", "buy",
+        "craft", "post", "cancel", "sale", "mail", "stock", "forget" }) do
         H.eq(seen[why], true, why .. ": asked for somewhere")
     end
 end)
@@ -229,9 +221,9 @@ H.test("perf: /fm perf prints the last pass, the last plan and the last scoring 
     local lines = Said("perf")
     H.same({ #lines, lines[2], lines[3] }, { 3, "  No pass timed yet: open the marketplace.",
         "  No scoring run of Upgrades timed yet: open the Upgrades tab (it needs Pawn)." }, "nothing yet")
-    FM.PlanPicks(nil, "first")
+    FM.PlanPicks("first")
     M.Settle(FM, env)
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
     M.Settle(FM, env)
     lines = Said("perf")
     local whole, plan = FM.TimingRecords()[1], FM.TimingRecords()[2]
@@ -242,24 +234,24 @@ H.test("perf: /fm perf prints the last pass, the last plan and the last scoring 
     H.eq(lines[18], string.format("    In all: %d frames, %d ms of work in 0.0 s, longest frame %d ms; the plan: %d planning %s, %d candidates judged",
         whole.frames, whole.work, whole.longest, whole.count.plans, whole.count.plans == 1 and "pass" or "passes", whole.count.evals),
         "its totals after the 15 steps")
-    H.eq(lines[19], string.format("  Last new plan, %s (version 0.0.0-test): on the rows shown, for a Picks input: %d frames, %d ms of work in 0.0 s, longest frame %d ms; %d candidates judged",
+    H.eq(lines[19], string.format("  Last new plan, %s (version 0.0.0-test): on the rows shown, for Refresh: %d frames, %d ms of work in 0.0 s, longest frame %d ms; %d candidates judged",
         os.date("%H:%M", plan.at), plan.frames, plan.work, plan.longest, plan.count.evals), "the new plan")
     -- the chat line
     H.eq(FM.GetSettings().timingChat, false, "off by default")
     H.same(Said("perf on"), { "[FM] Chat line after each computing: on" }, "on")
     H.eq(env.ForeverMarketDB.settings.timingChat, true, "saved")
     local from = #env.printed
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
     M.Settle(FM, env)
     plan = FM.TimingLast("pass")
-    H.eq(Plain(env.printed[from + 1]), string.format("[FM] A new plan on the rows shown for a Picks input: %d frames, %d ms of work in 0.0 s, longest frame %d ms",
+    H.eq(Plain(env.printed[from + 1]), string.format("[FM] A new plan on the rows shown for Refresh: %d frames, %d ms of work in 0.0 s, longest frame %d ms",
         plan.frames, plan.work, plan.longest), "a line after it")
-    FM.ReplanPicks()
+    FM.ReplanPicks(FM.trade.picks[1].key)
     M.Settle(FM, env)
-    H.eq(#env.printed, from + 1, "none after a plan made again after an edit")
+    H.eq(#env.printed, from + 1, "none after an edit, which is no pass (FRV-673)")
     H.same(Said("perf off"), { "[FM] Chat line after each computing: off" }, "off")
     from = #env.printed
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
     M.Settle(FM, env)
     H.eq(#env.printed, from, "no line")
     H.eq(Said("perf now")[1]:find("Invalid argument 'now' for 'perf'", 1, true) ~= nil, true, "another word")
@@ -270,15 +262,13 @@ H.test("perf: the same rows and plan with and without it, and without the client
     for i = 1, 2 do
         local FM, env = M.Load()
         if i == 1 then Clock(env) end
-        FM.PlanPicks()
+        FM.PlanPicks("refresh")
         M.Settle(FM, env)
         env.clock = env.clock + 10
-        FM.PlanPicks()
-        M.Settle(FM, env)
-        FM.ReplanPicks()
+        FM.PlanPicks("refresh")
         M.Settle(FM, env)
         texts[i] = M.Text(FM, FM.trade)
-        H.eq(#FM.TimingRecords(), i == 1 and 3 or 0, i == 1 and "three records" or "none")
+        H.eq(#FM.TimingRecords(), i == 1 and 2 or 0, i == 1 and "two records" or "none")
         if i == 2 then
             H.eq(FM.TimingStart("pass"), nil, "no run")
             H.same(FM.TimingLines(), { "The client's profiling clock is missing: nothing is timed." }, "/fm perf says so")

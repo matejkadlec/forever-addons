@@ -58,9 +58,9 @@ local function PassWithOneBehind(FM, env)
         out.picks = {}
         env.C_Timer.After(0, done)
     end
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
     while FM.TradeProgress() < 13 / 14 do env.Step() end
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
 end
 
 H.test("loader: the pass's tabs dim after 0.2 s with its progress, Sell, Auctions and Profit never, gone at its end", function()
@@ -181,18 +181,16 @@ H.test("loader: Farm and Upgrades with their own progress, Items never covered, 
     H.eq(o:IsShown(), false, "the Farm pass done: gone")
 end)
 
-H.test("loader: a plan made again after an edit is computing too", function()
+H.test("loader: an edit computes nothing, so nothing dims (FRV-673)", function()
     local FM, env = Load()
     FM.trade = { picks = {}, pickAt = 1, pickNow = env.clock, t = env.clock }
     local seen
     FM.RefreshTable = function()
-        if not seen then seen = { FM.TableBusyOf("picks") ~= nil, FM.TradeProgress(), FM.TradeBusySince() } end
+        if not seen then seen = { FM.TableBusyOf("picks") ~= nil, FM.TradeBusy() } end
     end
-    local ok = FM.ReplanPicks(nil)
-    H.eq(ok, true, "it runs")
-    H.same(seen, { true, 0, env.clock }, "Picks dims while it plans, from 0, from now")
-    env.FlushTimers()
-    H.eq(FM.TableBusyOf("picks"), nil, "done")
+    H.eq((FM.ReplanPicks("900")), true, "done within the call")
+    H.same(seen, { false, false }, "Picks does not dim, nothing runs")
+    H.eq(FM.TableBusyOf("picks"), nil, "nor after it")
 end)
 
 ---------------------------------------------------------------- the share never goes back within a pass (FRV-479)
@@ -219,7 +217,7 @@ H.test("loader: a plan whose places fall (a dynamic count, a pick dropped) holds
         out.picks = {}
         env.C_Timer.After(0, function() env.C_Timer.After(0, done) end)
     end
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
     local function Run() -- steps until the plan step holds its onStep
         for _ = 1, 1000 do
             if onStep then return end
@@ -292,7 +290,7 @@ H.test("loader: a plan planned again with the places it filled goes on from wher
         end
         return compute(out, ctx, done)
     end
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
     local last, seen = -1, 0
     while FM.TradeBusy() do
         local share, again = FM.TradeProgress()

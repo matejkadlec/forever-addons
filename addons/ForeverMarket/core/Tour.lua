@@ -109,7 +109,7 @@ FM.TOUR_STEPS = {
     { id = "table-intro", chapter = "table", needs = { "table" }, advance = "next",
         anchor = "table.status", sides = { "bottom", "top" }, align = "end",
         title = "The marketplace",
-        text = "Everything Forever Marketplace worked out from its scans. Up here: how old the prices are, yellow from 2 hours, red from 8. The numbers refresh by themselves after every scan." },
+        text = "Everything Forever Marketplace worked out from its scans. Up here: how old the prices are, yellow from 2 hours, red from 8. Refresh brings the numbers up to date with the newest scan; with Auto-refresh, above it, they follow by themselves." },
     { id = "tabs", chapter = "table", needs = { "table" }, advance = "next",
         anchor = "table.tabs", sides = { "bottom", "top" }, align = "center",
         variants = { { when = "groupsHidden", title = "Groups of tabs" } },
@@ -143,7 +143,7 @@ FM.TOUR_STEPS = {
     { id = "picks-refresh", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
         anchor = "table.refresh", sides = { "bottom", "left" }, align = "end",
         title = "The plan waits for you",
-        text = "A plan stays as it is while you buy, craft and post it. A deep scan makes a new one from its prices, and so does Refresh at any time. With Auto-refresh, in the budget row, a changed setting does it by itself too." },
+        text = "A plan stays as it is until you click Refresh. With Auto-refresh, the checkbox above it, new data makes a new one by itself: a scan, or what you buy, craft, post and sell. What you change yourself, a filter or this row, always waits for the next plan: Refresh glows until then." },
 
     -- Buy (FRV-495): the strip shows the tab only at the Auction House, so away from it the first step waits there with a
     -- Skip, which passes the chapter (at the Auction House that step is passed unseen); its need of the marketplace makes

@@ -2,7 +2,8 @@
 -- ("owner:count:buyout:band", count and buyout base36, owner "@" = marked as yours).
 -- Rule: ladder = the units not marked as yours per unit price, ascending; own / ownLevels = the marked ones,
 -- in all and per unit price; unit price = buyout / count, rounded.
--- Also FM.FpView's source and when the table plans again (FM.EnsureTrade, FM.ComputeTrade; FRV-455).
+-- Also FM.FpView's source and when the table computes again (FM.EnsureTrade, FM.ComputeTrade; FRV-673, every kind of
+-- change in heldplan_test.lua).
 
 local H = require("harness")
 local F = require("fixtures")
@@ -39,44 +40,46 @@ H.test("view: the latest scan's view carries its time and its source", function(
     H.eq(FM.FpView({ t = 5, source = "fm", fp = {} }).source, "fm", "a deep scan")
 end)
 
--- Rule (FRV-455): the table computes its numbers again when there are none for the latest scan; a post or a new auction
--- list since (FM.listingsVersion counts both), your bags, bank, mail and recipes do not, with Auto-refresh on too:
--- the plan waits for Refresh, whose tooltip names them
-H.test("trade: only a newer scan makes the table compute again, with Auto-refresh on too", function()
-    local FM = H.LoadAddon("addons/ForeverMarket", FILES)
-    FM.InitializeSavedData()
-    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
-    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
-    FM.GetSettings().tablePicksLock = false
-    FM.R().last = { t = 1000, fp = {} }
-    local computes = 0
-    FM.ComputeTrade = function() computes = computes + 1 end
-    FM.trade = { t = 1000, listingsVersion = 0, stockVersion = 0, recipesVersion = 0 }
-    FM.EnsureTrade()
-    H.eq(computes, 0, "numbers of the latest scan")
-    FM.listingsVersion, FM.stockVersion, FM.recipesVersion = 1, 1, 1 -- a post, bags, a recipe
-    FM.EnsureTrade()
-    H.eq(computes, 0, "a post, a new auction list, bags or a recipe: nothing")
-    FM.trade = { t = 900, listingsVersion = 1 }
-    FM.EnsureTrade()
-    H.eq(computes, 1, "a newer scan computes")
+-- Rule (FRV-673): with Auto-refresh on the table computes its numbers again for a newer scan and when a change of the data
+-- was told (FM.DataMoved); the counters Refresh's tooltip compares (a post, your bags, a recipe) alone do nothing. Off,
+-- nothing does
+H.test("trade: with Auto-refresh on a newer scan or a change of the data computes again, off neither does", function()
+    for _, auto in ipairs({ true, false }) do
+        local what = auto and "on: " or "off: "
+        local FM = H.LoadAddon("addons/ForeverMarket", FILES)
+        FM.InitializeSavedData()
+        FM.GetSettings().tablePicksLock = not auto
+        FM.R().last = { t = 1000, fp = {} }
+        local computes = {}
+        FM.ComputeTrade = function(_, _, why) computes[#computes + 1] = why end
+        FM.trade = { t = 1000, listingsVersion = 0, stockVersion = 0, recipesVersion = 0 }
+        FM.EnsureTrade()
+        H.same(computes, {}, what .. "numbers of the latest scan")
+        FM.listingsVersion, FM.stockVersion, FM.recipesVersion = 1, 1, 1 -- a post, bags, a recipe
+        FM.EnsureTrade()
+        H.same(computes, {}, what .. "the counters alone: nothing")
+        FM.DataMoved("post")
+        FM.EnsureTrade()
+        H.same(computes, auto and { "post" } or {}, what .. "a post told")
+        computes = {}
+        FM.trade = { t = 900 }
+        FM.EnsureTrade()
+        H.same(computes, auto and { "open" } or {}, what .. "a newer scan")
+    end
 end)
 
--- Rule (FRV-63, "Lock plan after refresh", on by default): with the lock on, only a plan you ask for
--- (FM.PlanPicks: Refresh, the first view of Picks; until 1.171 a change of a Picks input too, FRV-646) replaces the Picks plan; the automatic
--- passes (a deep scan, a feed import, the table's tick) keep it and recompute the rest. FRV-455: with the lock off
--- (Auto-refresh on) a pass plans again only when its AH data is newer than the plan's (a deep scan, a newer feed
--- snapshot); a pass for anything else keeps the plan, as a held one. A post or a new auction list alone computes nothing.
+-- Rule (FRV-63, FRV-673): with Auto-refresh off only a plan you ask for (FM.PlanPicks: Refresh, the first view of Picks)
+-- replaces the Picks plan; on, every pass makes one, and a pass runs only for changed data
 local PLAN_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
     "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
 
 local function Pass(FM, env, how)
-    if how == "plan" then FM.PlanPicks(nil, "refresh") else FM.ComputeTrade(how == "scan") end
+    if how == "plan" then FM.PlanPicks("refresh") else FM.ComputeTrade(how == "scan") end
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the pass ran through (" .. how .. ")")
 end
 
-H.test("trade: a locked plan is not replaced by an automatic pass, a plan you ask for replaces it", function()
+H.test("trade: with Auto-refresh off a pass keeps the plan, a plan you ask for replaces it; on, the pass plans", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", PLAN_FILES)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
@@ -104,15 +107,15 @@ H.test("trade: a locked plan is not replaced by an automatic pass, a plan you as
     H.eq(FM.trade.pickAt, env.clock - 3600, "and its time")
     Pass(FM, env, "plan")
     H.eq(FM.trade.pickGold, 50000, "Refresh: a new plan with your gold now")
-    -- Auto-refresh on: a pass on the plan's own snapshot keeps it, one on a newer snapshot plans again (FRV-455)
+    -- Auto-refresh on: a pass, which only changed data starts, makes a new plan (FRV-673)
     FM.GetSettings().tablePicksLock = false
     gold = 20000
     Pass(FM, env, "auto")
-    H.eq(FM.trade.pickGold, 50000, "lock off, the same snapshot: the plan stays")
+    H.eq(FM.trade.pickGold, 20000, "on: planned with your gold now")
     env.clock = env.clock + 60
     FM.R().last = { t = env.clock, fp = {} }
     Pass(FM, env, "scan")
-    H.eq(FM.trade.pickGold, 20000, "lock off, a newer snapshot: the automatic pass planned again")
+    H.eq(FM.trade.pickGold, 20000, "and after a newer snapshot")
     H.eq(FM.trade.pickT, env.clock, "with that snapshot")
 end)
 
@@ -153,84 +156,6 @@ H.test("trade: with the plan locked, the table shown on Picks without a plan pla
     local plan = FM.trade.picks
     Pass(FM, env, "auto")
     H.eq(FM.trade.picks, plan, "then held")
-end)
-
--- FRV-418: with the plan held (Auto-refresh off), a plan without any pick (none in the plan or out of scope, no set and
--- no frozen pick) counts as no plan: the next pass with Picks shown makes a new one. A plan with a pick of any kind is
--- held as before; with Picks not shown nothing is planned; with Auto-refresh on every pass plans, as before
-H.test("trade: with the plan held, a plan without any pick plans again while Picks shows; one with a pick is held (FRV-418)", function()
-    local FM, env = H.LoadAddon("addons/ForeverMarket", PLAN_FILES)
-    FM.InitializeSavedData()
-    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
-    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
-    H.eq(FM.PicksLocked(), true, "held by default (Auto-refresh off)")
-    env.clock = FM.EPOCH + 1000 * 60
-    FM.R().last = { t = env.clock, fp = {} } -- a first scan: nothing has a sales rate, the plan has no pick
-    local shown = true
-    FM.PicksShown = function() return shown end
-    Pass(FM, env, "scan")
-    local first = FM.trade.pickAt
-    H.same({ type(FM.trade.picks), FM.trade.pickPlan }, { "table", 0 }, "the first plan: no pick")
-    H.eq(FM.PicksPlanEmpty(FM.trade), true, "a plan without any pick")
-    -- 1. the next pass with Picks shown makes a new plan
-    env.clock = env.clock + 3600
-    FM.R().last = { t = env.clock, fp = {} }
-    Pass(FM, env, "scan")
-    H.eq(FM.trade.pickAt, env.clock, "a new plan with the new scan")
-    H.eq(FM.trade.pickAt > first, true, "not the first one")
-    -- Picks not shown: the empty plan stays as it is until Picks shows
-    shown = false
-    local held = FM.trade.pickAt
-    env.clock = env.clock + 3600
-    FM.R().last = { t = env.clock, fp = {} }
-    Pass(FM, env, "scan")
-    H.same({ FM.trade.pickAt, FM.trade.pickT ~= FM.trade.t }, { held, true }, "held while Picks is not shown, of the scan before")
-    shown = true
-    -- 2. a plan with a pick of any kind is held: in the plan, out of scope, a set pick, a frozen pick
-    local function Held(what, prepare)
-        prepare()
-        local picks, at = FM.trade.picks, FM.trade.pickAt
-        env.clock = env.clock + 3600
-        FM.R().last = { t = env.clock, fp = {} }
-        Pass(FM, env, "scan")
-        H.same({ FM.trade.picks == picks, FM.trade.pickAt }, { true, at }, what .. ": held")
-        FM.trade.picks = {}
-    end
-    Held("a pick in the plan", function() FM.trade.picks = { { key = "700", rank = 1 } } end)
-    Held("a pick out of scope only", function() FM.trade.picks = { { key = "700", extra = true } } end)
-    Held("an amount you set", function()
-        FM.SaveSetPick("700", { n = 5, from = "craft", pos = 1, at = env.clock })
-        H.eq(FM.PicksPlanEmpty(FM.trade), false, "a set pick: not empty")
-    end)
-    FM.SaveSetPick("700", nil)
-    Held("a pick you froze", function()
-        FM.SaveFrozenPick("700", { pick = { key = "700" }, pos = 1, at = env.clock })
-        H.eq(FM.PicksPlanEmpty(FM.trade), false, "a frozen pick: not empty")
-    end)
-    FM.SaveFrozenPick("700", nil)
-    -- 3. Auto-refresh on: every pass plans, as before
-    FM.GetSettings().tablePicksLock = false
-    FM.trade.picks = { { key = "700", rank = 1 } }
-    local at = FM.trade.pickAt
-    Pass(FM, env, "auto")
-    H.eq(FM.trade.pickAt > at, true, "Auto-refresh on: the pass planned again")
-end)
-
-H.test("trade: with the plan locked, a post or a new auction list computes nothing, a newer scan does", function()
-    local FM = H.LoadAddon("addons/ForeverMarket", FILES)
-    FM.InitializeSavedData()
-    FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
-    FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
-    FM.R().last = { t = 1000, fp = {} }
-    local computes = 0
-    FM.ComputeTrade = function() computes = computes + 1 end
-    FM.trade = { t = 1000, listingsVersion = 0 }
-    FM.listingsVersion = 1
-    FM.EnsureTrade()
-    H.eq(computes, 0, "a post: the locked plan keeps its listings")
-    FM.trade = { t = 900, listingsVersion = 0 }
-    FM.EnsureTrade()
-    H.eq(computes, 1, "a newer scan: the other tabs are computed again")
 end)
 
 H.test("view: an item without auctions has no view", function()
