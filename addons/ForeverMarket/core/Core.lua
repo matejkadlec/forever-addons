@@ -623,6 +623,8 @@ function FM.InitializeSavedData()
     end
     -- the tour's state at the root of the saved data (core/Tour.lua, FRV-159): made once, mended where broken
     if FM.TourInit then FM.TourInit(db, existed) end
+    -- the gear's required levels and rarities (core/Store.lua, FRV-571): of this client build and of stored items only
+    if FM.GearInfoInit then FM.GearInfoInit(db) end
     FM.db = db
 end
 

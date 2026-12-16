@@ -557,6 +557,10 @@ end)
 H.test("upgrades tab: a scoring that runs 0.2 s dims the list under the shared loader (FRV-293, FRV-406)", function()
     local FM, env = Load({ [MM] = true })
     H.eq(FM.UpgradesProgressText(1234, 56789), "Scoring gear with Pawn... 1,234 / 56,789", "the text, thousands separated")
+    local loading = FM.UpgradesLoading
+    FM.UpgradesLoading = function() return true end
+    H.eq(FM.UpgradesProgressText(1234, 56789), "Waiting for the game's item data... 1,234 / 56,789", "only item data is missing (FRV-572)")
+    FM.UpgradesLoading = loading
     H.eq(FM.UpgradesOverlayDue(), false, "no scoring: no overlay")
     FM.TableRowsOf("upgrades")
     H.eq(FM.UpgradesBusy(), true, "scoring")

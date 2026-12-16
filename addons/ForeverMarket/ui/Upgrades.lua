@@ -1130,9 +1130,11 @@ end
 -- While Pawn scores the gear, the list is dimmed under a progress bar: the loader every tab shares since FRV-406
 -- (ui/table/Busy.lua), with this text; a scoring that ends within its delay shows nothing
 
--- The text of the progress: the rows done and all rows, with thousands separators
+-- The text of the progress: what the scoring waits for (FRV-572), the rows done and all that can matter, with thousands
+-- separators
 function FM.UpgradesProgressText(done, total)
-    return string_format("Scoring gear with Pawn... %s / %s", FM.FormatCount(done), FM.FormatCount(total))
+    return string_format("%s %s / %s", FM.UpgradesLoading and FM.UpgradesLoading() and "Waiting for the game's item data..."
+        or "Scoring gear with Pawn...", FM.FormatCount(done), FM.FormatCount(total))
 end
 
 -- Whether the loader is due now: a scoring has run long enough (now: GetTime() by default)
@@ -1392,6 +1394,23 @@ function FM.SetTableView(tabId, value)
     return true
 end
 
+-- Puts what the client says of item (an ID or a link) on a row: its name, link, rarity and required level; nothing while
+-- it has not loaded the item
+local function ReadItem(row, item)
+    if not (item and C_Item and C_Item.GetItemInfo) then return end
+    local ok, name, link, quality, _, minLevel = pcall(C_Item.GetItemInfo, item)
+    if ok and type(name) == "string" and name ~= "" and type(link) == "string" and not FM.IsSecret(name)
+        and not FM.IsSecret(link) and not FM.IsSecret(quality) and not FM.IsSecret(minLevel) then
+        row.name, row.link, row.quality, row.minLevel = name, link, tonumber(quality) or 0, tonumber(minLevel)
+    end
+end
+
+-- A row above the character's level, for the red Lvl
+local function MarkTooHigh(row)
+    local level = FM.PlayerLevel and FM.PlayerLevel()
+    row.tooHigh = (level and row.minLevel and row.minLevel > level) and true or nil
+end
+
 -- A Gear view row from one of this tab's rows: its Upgrade for the scale, the Cost-Benefit this tab shows (nil: "-");
 -- hands (FM.UpgradeHands): next to a two-hander it counts with the other hand you own, as on this tab (FRV-609)
 local function GearCopy(row, scale, cb, hands)
@@ -1415,6 +1434,11 @@ local function GearCopy(row, scale, cb, hands)
     copy.noUpgrade = (not s and (row.scored or row.dropped)) and true or nil
     copy.scoring = (not s and not copy.noUpgrade) and true or nil
     copy.cb, copy.cbRaw, copy.gearView = cb, nil, true
+    -- a favorite of this session outside Level or Rarities is not loaded before Refresh (FRV-571)
+    if not copy.link and FM.GearLink then
+        ReadItem(copy, FM.GearLink(copy.key, copy.variant, FM.PlayerLevel and FM.PlayerLevel()))
+        MarkTooHigh(copy)
+    end
     return copy
 end
 
@@ -1426,15 +1450,8 @@ local function NotListedRow(key)
         local ok, _, _, _, equipLoc = pcall(C_Item.GetItemInfoInstant, itemID)
         if ok and type(equipLoc) == "string" and not FM.IsSecret(equipLoc) then row.equipLoc = equipLoc end
     end
-    if itemID and C_Item and C_Item.GetItemInfo then
-        local ok, name, link, quality, _, minLevel = pcall(C_Item.GetItemInfo, itemID)
-        if ok and type(name) == "string" and name ~= "" and type(link) == "string" and not FM.IsSecret(name)
-            and not FM.IsSecret(link) and not FM.IsSecret(quality) and not FM.IsSecret(minLevel) then
-            row.name, row.link, row.quality, row.minLevel = name, link, tonumber(quality) or 0, tonumber(minLevel)
-        end
-    end
-    local level = FM.PlayerLevel and FM.PlayerLevel()
-    row.tooHigh = (level and row.minLevel and row.minLevel > level) and true or nil
+    ReadItem(row, itemID)
+    MarkTooHigh(row)
     return row
 end
 
@@ -1449,14 +1466,8 @@ local function UnscoredRows(key, equipLoc)
         local row = { key = key, bonus = listing.bonus, variant = listing.variant, id = tostring(key) .. ":" .. tostring(listing.bonus),
             itemID = itemID, equipLoc = equipLoc, price = listing.buyout, n = listing.n, band = listing.band, unscored = true,
             gearView = true }
-        if itemID and C_Item and C_Item.GetItemInfo and FM.GearLink then
-            local ok, name, link, quality, _, minLevel = pcall(C_Item.GetItemInfo, FM.GearLink(key, listing.variant, level))
-            if ok and type(name) == "string" and name ~= "" and type(link) == "string" and not FM.IsSecret(name)
-                and not FM.IsSecret(link) and not FM.IsSecret(quality) and not FM.IsSecret(minLevel) then
-                row.name, row.link, row.quality, row.minLevel = name, link, tonumber(quality) or 0, tonumber(minLevel)
-            end
-        end
-        row.tooHigh = (level and row.minLevel and row.minLevel > level) and true or nil
+        if itemID and FM.GearLink then ReadItem(row, FM.GearLink(key, listing.variant, level)) end
+        MarkTooHigh(row)
         out[#out + 1] = row
     end
     return out
