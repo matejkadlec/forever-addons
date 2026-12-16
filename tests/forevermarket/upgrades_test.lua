@@ -575,6 +575,37 @@ H.test("upgrades: an item without an answer is asked again and given up after 30
     H.eq(Ids(Score(FM, env, {})), "13128: 15638: 7542:", "the answer came: scored")
 end)
 
+H.test("upgrades: new listings found by the run's own redraw are worked at once, not at the next answer", function()
+    local FM, env = Load(Wearables({ scales = Scales({ [MM] = true }), data = {} }))
+    Snapshot(FM, env, 1, { ["15638"] = "?:1:" .. FM.Enc(5000) .. ":2", ["13128"] = "?:1:" .. FM.Enc(5000) .. ":2" }, {})
+    LateClient(FM, env)
+    env.notLoaded[11118] = nil
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: a new snapshot is taken in at once
+    FM.TableShown = function() return true end
+    FM.RefreshTable = function() FM.EnsureUpgrades({}) end -- the tab on screen asks while it is drawn
+    FM.EnsureUpgrades({})
+    env.Run()
+    H.eq(FM.UpgradesLoading(), true, "only answers are missing")
+    -- a new snapshot with the ring, seen first by the redraw of the slice the next answer wakes
+    Snapshot(FM, env, 2, { ["15638"] = "?:1:" .. FM.Enc(5000) .. ":2", ["13128"] = "?:1:" .. FM.Enc(5000) .. ":2",
+        ["11118"] = "?:1:" .. FM.Enc(5000) .. ":2" }, {})
+    env.clock = env.clock + 1
+    env.Answer(15638)
+    H.eq(Ids(FM.UpgradeRows({})), "11118: 15638:", "the ring is scored in the next frame")
+    H.eq(FM.UpgradesLoading(), true, "the helm is still waited for")
+end)
+
+H.test("upgrades: an answered item is read even when the client calls it not cached", function()
+    local FM, env = Load(Wearables({ scales = Scales({ [MM] = true }), data = {} }))
+    Snapshot(FM, env, 1, { ["15638"] = "?:1:" .. FM.Enc(5000) .. ":2" }, {})
+    LateClient(FM, env)
+    env.C_Item.IsItemDataCachedByID = function() return false end
+    FM.EnsureUpgrades({})
+    env.Run()
+    env.Answer(15638)
+    H.same({ FM.UpgradesBusy(), Ids(FM.UpgradeRows({})) }, { false, "15638:" }, "scored, the run ends")
+end)
+
 H.test("upgrades: Refresh asks again for an item that was given up", function()
     local FM, env = Load(Wearables({ scales = Scales({ [MM] = true }), data = {} }))
     Snapshot(FM, env, 1, { ["15638"] = "?:1:" .. FM.Enc(5000) .. ":2" }, {})

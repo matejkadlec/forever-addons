@@ -870,7 +870,7 @@ local function Process(row, now, level, inUse, visible)
         local wait = run.waits[row.itemID]
         local asked = wait and (wait.at or wait.queued)
         local cached = C_Item and C_Item.IsItemDataCachedByID
-        if not asked and cached then
+        if not asked and cached and not (wait and wait.answered) then -- (an answered item is read whatever this says)
             local ok, there = pcall(cached, row.itemID)
             asked = ok and there == false
         end
@@ -1001,6 +1001,7 @@ function Slice()
         Bump()
         RefreshShownTable()
         if run ~= mine then return end -- given up meanwhile
+        more = more or not mine.queue -- drawing the table found new rows or gear: they are planned in the next frame
     end
     FM.TimingOut(timing)
     if more or (mine.ask[mine.askAt] and mine.open < LOADS_OPEN) then return Schedule(0) end
