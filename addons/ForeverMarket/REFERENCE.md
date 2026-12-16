@@ -3265,11 +3265,16 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     gear), but none of the items Questie's drop table rates mob by mob, which the row counts from its own rates; until
     1.85.10 the average held only coins and vendor-priced items, and only for a mob you had never killed 5 times.
     **Only of mobs like the row's** (1.174, FRV-664; until then of every mob at that level, so a beast got the coins,
-    greens and cloth of humanoids and the average Hyjal beast was shown at twice its worth): `FM.FarmLootKind` tells three kinds. **coins**: a coin was in any of your corpses
-    of it, or, under 3 corpses, Questie rates a cloth (Linen to Runecloth) at 5% or more for it (65 of the maintainer's
+    greens and cloth of humanoids and the average Hyjal beast was shown at twice its worth): `FM.FarmLootKind` tells three
+    kinds. **coins**: a coin was in any of your corpses of it, or, under 3 corpses, Questie rates a cloth (Linen to Runecloth) at 5% or more for it (65 of the maintainer's
     66 such mobs drop coins); **beast**: no coins, and skinned (your skins, a leather it is known for, or one from Light
-    to Rugged Leather that Questie names for it); **none**: 3 corpses without a coin, not skinned (elementals, lashers).
-    A mob nothing is known of keeps the average of all. Under 10 corpses of its kind a mob with coins takes the
+    to Rugged Leather that Questie names for it) or with a drop of Questie's table that only beasts have (`BEAST_ITEMS`:
+    spiders by Ironweb Spider Silk, scorpids by Glowing Scorpid Blood, buzzards and rocs by Buzzard Wing, gorillas by
+    Gorilla Fang, Un'Goro's silithids by Gorishi Scent Gland); **none**: 3 corpses without a coin, no beast (elementals,
+    lashers). A mob none of it tells about keeps the average of all until you have looted 3 (most drop coins: 250 of the
+    maintainer's 299 such mobs with 3 corpses; some do not, as an elemental or a hippogryph). A mob's corpses are those
+    you looted, or your skins of it when they are more: a corpse without loot opens no loot window (Hyjal Stag: 5 looted,
+    13 skinned); `FM.FarmKills` counts them too. Under 10 corpses of its kind a mob with coins takes the
     average of all mobs too, a beast or a mob without coins none at all: its row is then its skin and rated drops, a guess.
     A beast's or a coinless mob's row has no average coins. The tooltip says whose average it is: "your average of
     beasts without coins at this level, n corpses"

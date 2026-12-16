@@ -288,9 +288,10 @@ FM.On("CHAT_MSG_COMBAT_XP_GAIN", function(message)
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end)
 
--- Kills of a mob: corpses looted, or more when experience said so
+-- Kills of a mob: corpses looted, or more when experience or your skins of it said so (a corpse without loot opens no
+-- loot window, FRV-664)
 function FM.FarmKills(mob)
-    return math.max(mob.l or 0, mob.k or 0)
+    return math.max(mob.l or 0, mob.k or 0, mob.s or 0)
 end
 
 -- Once per realm bucket (R.farm.skinRepair, FRV-295; FM.R in core/Core.lua): until 1.85.7 every later loot window

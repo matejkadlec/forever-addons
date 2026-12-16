@@ -9,7 +9,7 @@ local _, FM = ...
 --     and, once you killed a mob 20+ times, what it really dropped for you (scan/FarmLog.lua)
 --   * coins: your own kills of that mob after 5, else your average at that level; other loot (FRV-299): while a row's
 --     drops are not your own, your average of every other item per corpse at that level (FM.FarmAverage), of mobs like
---     the row's: a beast (skinned, no coins) takes the beasts' average, a mob with coins that of mobs with coins, any
+--     the row's: a beast (no coins) takes the beasts' average, a mob with coins that of mobs with coins, any
 --     other mob without coins (an elemental, a lasher) that of its like (FRV-664, FM.FarmLootKind)
 --   * skins: when you skin, from ForeverArtisan's skinning log (which mobs, what yield), else your farm log's skins;
 --     a beast known for its leather (Devilsaurs, Mount Hyjal's fel beasts; KNOWN_SKINS, FRV-300) what your skins of all
@@ -80,10 +80,12 @@ local KNOWN_SKINS = {
     { leather = "15417", npcs = { 6498, 6499, 6500 } }, -- Devilsaur Leather: Devilsaur, Ironhide and Tyrant Devilsaur
     { leather = "248825", hide = "248824", hideShare = FEL_HIDE_SHARE, dropsOf = 248825 }, -- Fel Leather, Fel Hide
 }
--- FRV-664: what Questie's drop table says about a mob nobody looted: cloth comes from humanoids and undead (they drop
--- coins), a leather it names only for beasts and the like (they drop none)
+-- FRV-664: what Questie's drop table says about a mob you have not looted: cloth comes from humanoids and undead (they
+-- drop coins); a leather, and what only spiders, scorpids, buzzards, gorillas and silithids drop, from beasts (no coins)
 local CLOTHS = { [2589] = true, [2592] = true, [4306] = true, [4338] = true, [14047] = true }  -- Linen to Runecloth
-local LEATHERS = { [2318] = true, [2319] = true, [4234] = true, [4304] = true, [8170] = true } -- Light to Rugged
+local BEAST_ITEMS = { [2318] = true, [2319] = true, [4234] = true, [4304] = true, [8170] = true, -- Light to Rugged Leather
+    [14227] = true, [19933] = true,                -- Ironweb Spider Silk (spiders), Glowing Scorpid Blood (scorpids)
+    [3404] = true, [2799] = true, [11837] = true } -- Buzzard Wing (buzzards, rocs), Gorilla Fang, Gorishi Scent Gland
 -- Battlegrounds Questie's dungeon table holds too (Alterac Valley, Warsong Gulch, Arathi Basin): no dungeon (FRV-303)
 local NOT_DUNGEONS = { [2597] = true, [3277] = true, [3358] = true }
 local MAX_DUNGEON_ROWS = 60   -- dungeon rows are cut on their own: below the rows with a rate they would never show
@@ -156,29 +158,31 @@ function FM.FarmSure(p)
     return "guess"
 end
 
--- What kind of loot a mob has (FRV-664): "coins" (humanoids and the like, with their cloth and gear), "beast" (skinned,
--- no coins) or "none" (no coins, not skinned: an elemental, a lasher, an owl); nil when nothing tells. Your own corpses
+-- What kind of loot a mob has (FRV-664): "coins" (humanoids and the like, with their cloth and gear), "beast" (no
+-- coins, skinned or with what only beasts drop) or "none" (no coins, no beast: an elemental, a lasher). Your own corpses
 -- of it first: a coin on any of them, or none on 3. Else cloth of 5% or more in Questie's table (clothRate, percent)
--- means coins, and a mob that is skinned (skinnable: your skins, a leather it is known for or one Questie names for it)
--- is a beast. mob = the farm log's entry or nil
-function FM.FarmLootKind(mob, clothRate, skinnable)
+-- means coins, and beast (your skins, a leather it is known for or one of BEAST_ITEMS Questie names for it) makes it a
+-- beast. nil when nothing tells: most such mobs drop coins (250 of the maintainer's 299 with 3 corpses), so the row
+-- keeps the average of all. mob = the farm log's entry or nil
+function FM.FarmLootKind(mob, clothRate, beast)
     local looted = type(mob) == "table" and tonumber(mob.l) or 0
     if type(mob) == "table" and (tonumber(mob.c) or 0) > 0 then return "coins" end
     if looted < KIND_FROM and (tonumber(clothRate) or 0) >= CLOTH_RATE then return "coins" end
-    if skinnable then return "beast" end
+    if beast then return "beast" end
     if looted >= KIND_FROM then return "none" end
     return nil
 end
 
 -- Your average loot per corpse around a level (FRV-299): the farm log's mobs within 3 levels of lv that you looted,
--- their corpses, coins and every item, AH or vendor, but none of exclude (the items Questie's drop table rates mob by
+-- their corpses (looted, or your skins of it when they are more: a corpse without loot opens no loot window, its skin
+-- still counts it), coins and every item, AH or vendor, but none of exclude (the items Questie's drop table rates mob by
 -- mob: a row counts them from its own rates, so nothing counts twice). With a kind (FRV-664) only the mobs of it,
 -- kindOf(npc, mob) = FM.FarmLootKind's. nil under 10 corpses; else { kills, coins (per corpse), items = { [key] = units
 -- in all } }
 function FM.FarmAverage(mobs, lv, exclude, kind, kindOf)
     local kills, coins, items = 0, 0, {}
     for npc, mob in pairs(type(mobs) == "table" and mobs or {}) do
-        local looted = type(mob) == "table" and tonumber(mob.l) or 0
+        local looted = type(mob) == "table" and math_max(tonumber(mob.l) or 0, tonumber(mob.s) or 0) or 0
         if looted > 0 and type(mob.lv) == "number" and math.abs(mob.lv - lv) <= AVERAGE_LEVELS
             and (kind == nil or kindOf(npc, mob) == kind) then
             kills = kills + looted
@@ -680,22 +684,22 @@ function FM.ComputeFarm(onDone)
     end
 
     -- FRV-664: what kind of loot a mob has (FM.FarmLootKind), from your corpses, your skins and Questie's table
-    local clothRate, leatherRated = {}, {} -- [npcId] = its best cloth rate in percent; whether a leather is named for it
+    local clothRate, beastRated = {}, {} -- [npcId] = its best cloth rate in percent; whether one of BEAST_ITEMS is named for it
     local function ReadKinds(wowheadTable)
         for item in pairs(CLOTHS) do
             for npcId, rate in pairs(type(wowheadTable[item]) == "table" and wowheadTable[item] or {}) do
                 if type(rate) == "number" then clothRate[npcId] = math_max(clothRate[npcId] or 0, rate) end
             end
         end
-        for item in pairs(LEATHERS) do
-            for npcId in pairs(type(wowheadTable[item]) == "table" and wowheadTable[item] or {}) do leatherRated[npcId] = true end
+        for item in pairs(BEAST_ITEMS) do
+            for npcId in pairs(type(wowheadTable[item]) == "table" and wowheadTable[item] or {}) do beastRated[npcId] = true end
         end
     end
     local function KindOf(npc, mob, name)
         local id = tonumber(npc) or 0
         name = name or (mob and mob.n)
         local skinned = (mob and (tonumber(mob.s) or 0) > 0) or (name ~= nil and skinByMob[name] ~= nil)
-        return FM.FarmLootKind(mob, clothRate[id], skinned or leatherOf[id] ~= nil or leatherRated[id] == true)
+        return FM.FarmLootKind(mob, clothRate[id], skinned or leatherOf[id] ~= nil or beastRated[id] == true)
     end
 
     -- your average coins and other loot per corpse at a level, of mobs of one kind (FRV-664; nil: all of them), valued
