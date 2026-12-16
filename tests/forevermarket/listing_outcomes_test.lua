@@ -86,3 +86,34 @@ for _, case in ipairs(Cases()) do
         end
     end)
 end
+
+H.test("your listings: lines of before its 72 hours and the longest auction change nothing and are not split (FRV-570)", function()
+    local function Record(old)
+        local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+        env.clock = FM.EPOCH + NOW * 60
+        FM.InitializeSavedData()
+        local r = FM.R()
+        r.names["850"] = "item:850"
+        for i = 1, old do
+            local ago = B(NOW - (72 + 24) * 60 - 200 - i)
+            r.posts[#r.posts + 1] = table.concat({ ago, "Tester", "850", B(2), B(1000), "2", "i", "" }, ",")
+            r.invoices[#r.invoices + 1] = table.concat({ ago, "Tester", "seller", "item:850", "", B(1), B(1000), B(1), "0", "0", ago }, ",")
+            r.events[#r.events + 1] = table.concat({ ago, "Tester", "mexpired", "item:850" }, ",")
+        end
+        r.posts[#r.posts + 1] = table.concat({ B(NOW - 72 * 60 + 1), "Tester", "850", B(3), B(1000), "2", "i", "" }, ",")
+        r.invoices[#r.invoices + 1] = table.concat({ B(NOW - 71 * 60), "Tester", "seller", "item:850", "", B(1), B(1000), B(1), "0", "0",
+            B(NOW - 71 * 60) }, ",")
+        r.events[#r.events + 1] = table.concat({ B(NOW - 60 * 60), "Tester", "mexpired", "item:850 (2)" }, ",")
+        local split, n = FM.Split, 0
+        FM.Split = function(...)
+            n = n + 1
+            return split(...)
+        end
+        local L = FM.ListingsRecord(NOW).byKey["850"]
+        return { #L, L[1].n, math.floor(L[1].sold + 0.5), L[1].expired }, n
+    end
+    local want, few = Record(0)
+    H.same(want, { 1, 3, 1, 2 }, "the post: one sold, two expired")
+    local got, n = Record(400)
+    H.same({ got, n }, { want, few }, "1,200 older lines: the same record, none of them split")
+end)

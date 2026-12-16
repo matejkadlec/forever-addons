@@ -16,8 +16,8 @@ local _, FM = ...
 --     worked out: LOGIN_DELAY seconds after login and after every saved deep scan or feed import (FM.DatabaseStartPass
 --     from trade/Calc.lua's FM.OnDeepScanSaved), and when the tab opens on numbers of an older snapshot or day. With it
 --     off it runs at the session's first view of the tab and on Refresh (FM.DatabaseRefresh). It waits (Held) in combat and
---     while a deep scan is read or saved, the feed is imported or another pass works (the trade pass, Farm's, Pawn's
---     scoring), so it never adds to their work in a frame; nothing runs while the marketplace is off (FRV-253). The
+--     while a deep scan is read or saved, the feed is imported or another pass works (the trade pass, after login the
+--     session's first one before it, FRV-569; Farm's, Pawn's scoring), so it never adds to their work in a frame; nothing runs while the marketplace is off (FRV-253). The
 --     numbers stay in memory only: never in the saved variables (FRV-436 bounds their size)
 --   * no incremental pass (FRV-485 measured it on the maintainer's data of 2026-12-10: 7,265 of 7,795 items were
 --     listed in the latest snapshot, so their price and On AH change with every snapshot, and C/8h, C/24h count records
@@ -39,6 +39,7 @@ local SLICE_MS = 6 -- work of the pass per frame (as the Upgrades tab's)
 local LOADS_PER_SLICE = 25 -- items whose data the pass asks the client for per frame (as the Upgrades tab's)
 local REFRESH_SECONDS = 1 -- the table is drawn again at most this often while the pass runs or item data arrives
 local LOGIN_DELAY = 5 -- seconds after login before the pass may run: the login and its first frames stay its own
+FM.BACKGROUND_DELAY = LOGIN_DELAY -- the session's first pass starts then too (trade/Calc.lua, FRV-569)
 local HOLD_SECONDS = 0.5 -- a held pass looks again this often whether it may go on
 local WEEK = 7 * 86400
 local WINDOW_12H, WINDOW_3D = 12 * 60, 72 * 60
@@ -263,14 +264,23 @@ end
 
 local readyAt = 0 -- GetTime() from which the pass may run: LOGIN_DELAY after login
 
--- Why the pass waits now, nil when it may go on: combat, the first seconds after login, a deep scan read or saved, the
--- feed imported, another pass at work (each keeps its own budget per frame; side by side they would add up)
-local function Held()
+-- Why work nobody waits for holds now, nil when it may go on: combat, the first seconds after login, a deep scan read or
+-- saved, the feed imported. The session's first pass goes by it too (trade/Calc.lua, FRV-569)
+function FM.BackgroundHeld()
     if InCombatLockdown and InCombatLockdown() then return "combat" end
     if GetTime and GetTime() < readyAt then return "login" end
     if FM.feedImporting then return "feed" end
     local state = FM.deep and FM.deep.state
     if state == "walking" or state == "saving" then return "scan" end
+    return nil
+end
+
+-- Why this pass waits: the same, or another pass at work or, after login, about to start (each keeps its own budget per
+-- frame; side by side they would add up)
+local function Held()
+    local why = FM.BackgroundHeld()
+    if why then return why end
+    if FM.FirstPassWaits and FM.FirstPassWaits() then return "pass" end
     for _, busy in ipairs({ FM.TradeBusy, FM.FarmBusy, FM.UpgradesBusy }) do
         if type(busy) == "function" and busy() then return "pass" end
     end
@@ -377,7 +387,7 @@ function FM.DatabaseStartPass()
 end
 
 -- After login: the realm's data is there from PLAYER_LOGIN on; the pass waits LOGIN_DELAY seconds more, a pass a feed
--- import started at login too
+-- import started at login too, and then for the session's first pass (Held)
 FM.On("PLAYER_LOGIN", function()
     readyAt = (GetTime and GetTime() or 0) + LOGIN_DELAY
     if C_Timer and C_Timer.After then C_Timer.After(LOGIN_DELAY, function() FM.DatabaseStartPass() end) end

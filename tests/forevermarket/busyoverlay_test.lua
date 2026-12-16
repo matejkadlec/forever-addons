@@ -276,8 +276,8 @@ H.test("loader: a plan planned again with the places it filled goes on from wher
     local flipLadder = { { 6000, 3 }, { 6500, 10 } }
     FM.R().last = { t = env.clock - 60, fp = { ["810"] = Fp(flipLadder), ["900"] = Fp({ { 1000, 100000 } }),
         ["100"] = Fp({ { 10000, 500 } }) } }
-    local compute, passes = FM.ComputePicks, {}
-    FM.ComputePicks = function(out, ctx, done)
+    local plan, passes = FM.PlanPass, {}
+    FM.PlanPass = function(out, ctx)
         passes[#passes + 1] = ctx.again and ctx.again.pass or 1
         if not ctx.again then
             local st = { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, floor = 100 }
@@ -288,7 +288,7 @@ H.test("loader: a plan planned again with the places it filled goes on from wher
                 profit = 8500, qty = 500, own = 0, sold12 = 215, parts = { { key = "900", n = 1, unit = 1000, src = "ah" } } } }
             out.flips = { flip }
         end
-        return compute(out, ctx, done)
+        return plan(out, ctx)
     end
     FM.PlanPicks("refresh")
     local last, seen = -1, 0

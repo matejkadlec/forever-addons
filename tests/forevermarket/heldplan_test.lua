@@ -700,6 +700,10 @@ H.test("held plan: a change and a pick added before Picks is opened find the sav
         local others = Rows(FM)
         local FM2, env2, w = Reload(FM, env, nil, auto)
         FM2.TableShown, FM2.PicksShown = function() return false end, function() return false end -- not opened yet
+        local enabled = FM2.MarketEnabled
+        FM2.MarketEnabled = function() return false end -- the pass after login is left out (firstpass_test.lua)
+        env2.FlushTimers()
+        FM2.MarketEnabled = enabled
         FM2.GetSettings().tableProfitPct = 12
         FM2.TableFiltersChanged("picks")
         env2.FlushTimers()

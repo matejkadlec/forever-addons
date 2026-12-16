@@ -44,7 +44,7 @@ FM.TIMING_WHY = { open = "the marketplace opened", first = "Picks shown", scan =
     auto = "Auto-refresh", edit = "an amount you changed", reputation = "your reputation", skill = "your skill",
     recipes = "your recipes", legacy = "your Legacy perks", questie = "Questie's data", spec = "your specialization",
     forget = "a character you forgot", buy = "a purchase", craft = "a craft", post = "a post", cancel = "a cancelled auction",
-    sale = "a sale or an ended auction", mail = "AH mail", stock = "your bags, bank or mail" }
+    sale = "a sale or an ended auction", mail = "AH mail", stock = "your bags, bank or mail", login = "the login" }
 
 -- The counts of a record in their order: the plan's planning passes and candidate evaluations; the scoring run's rows,
 -- those inside its filter, the rows whose item was asked for, loaded and left out without data, the rows scored, then the
@@ -85,14 +85,16 @@ function FM.FrameTimeLeft()
     return now < frame.till
 end
 
--- The next slice of a work: now while the frame has time left, else in the next frame, as a slice of its run (below),
--- unless the work was given up until then (alive, when given, says no). A caller returns it (return FM.NextSlice(fn,
--- run)), so a long row of slices in one frame does not pile up calls
-function FM.NextSlice(fn, run, alive)
-    if FM.FrameTimeLeft() then return fn() end
-    C_Timer.After(0, FM.TimingFrame(run, alive and function()
-        if alive() then fn() end
-    end or fn))
+-- fn in the next frame, as a slice of its run (below). alive, when given, is asked then: false = the work was given up, fn is
+-- dropped; a number = it is held, asked again so many seconds later (the first pass of a session, FRV-569)
+function FM.NextFrame(fn, run, alive)
+    if not alive then return C_Timer.After(0, FM.TimingFrame(run, fn)) end
+    local function Go()
+        local go = alive()
+        if type(go) == "number" then return C_Timer.After(go, Go) end
+        if go then FM.TimingFrame(run, fn)() end
+    end
+    C_Timer.After(0, Go)
 end
 
 ---------------------------------------------------------------- a run

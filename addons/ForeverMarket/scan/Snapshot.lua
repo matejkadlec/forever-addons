@@ -66,12 +66,11 @@ end
 -- call; a longer one works while the frame has time left (FM.FrameTimeLeft, core/Timing.lua, FRV-567), at least one
 -- entry a frame, and may be done within the call too. Without the client's clock: perFrame entries a frame. timing: the
 -- run its frames after the first belong to (FRV-564; the first runs inside the caller's). Returns a function that does
--- the rest at once (nothing once it is done). alive: asked before each later slice; once it says no, the rest is dropped,
--- without onDone (a pass given up, FRV-568)
+-- the rest at once (nothing once it is done). alive: asked before each later slice (FM.NextFrame: it may hold it too);
+-- once it says no, the rest is dropped, without onDone (a pass given up, FRV-568)
 function FM.RunSliced(list, perFrame, fn, onDone, timing, alive)
     local index = 1
     local total = #list
-    local nextFrame
     local over, rush = total == 0, false
     local function step()
         if over then return end -- done at once meanwhile
@@ -93,15 +92,12 @@ function FM.RunSliced(list, perFrame, fn, onDone, timing, alive)
             index = stop + 1
         end
         if index <= total then
-            C_Timer.After(0, nextFrame)
+            FM.NextFrame(step, timing, alive)
             return
         end
         over = true
         if onDone then onDone() end
     end
-    nextFrame = FM.TimingFrame(timing, alive and function()
-        if alive() then step() end
-    end or step)
     if total == 0 then
         if onDone then onDone() end
     else
