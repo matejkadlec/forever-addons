@@ -59,7 +59,11 @@ jobs:
           else
             git fetch --no-tags --depth=1 origin "+refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
           fi
-          git fetch --no-tags --depth=1 origin "+refs/tags/${ADDON}-v*:refs/tags/${ADDON}-v*"
+          # A shallow fetch whose pattern matches no tag fails, so the tags are listed first (no tag yet: a dry run)
+          tags="$(git ls-remote --tags origin "refs/tags/${ADDON}-v*")"
+          if [ -n "$tags" ]; then
+            git fetch --no-tags --depth=1 origin "+refs/tags/${ADDON}-v*:refs/tags/${ADDON}-v*"
+          fi
 
       - name: Install Lua 5.1
         run: |

@@ -790,6 +790,58 @@ class WorkflowTests(unittest.TestCase):
                         workflow.index("release_addon.py build"))
 
 
+class FetchStepTests(unittest.TestCase):
+    """The workflow's own fetch step, run the way the runner does (bash -e) in a clone like its checkout (FRV-669)."""
+
+    def setUp(self):
+        self.repo = addon_repo()
+        self.clone = tempfile.mkdtemp(prefix="release-clone-")
+        git(self.clone, "init", "-q")
+        git(self.clone, "remote", "add", "origin", "file://" + self.repo.root)
+        with open(WORKFLOW, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+        start = lines.index("        run: |", lines.index("      - name: Fetch the tag and the AddOn's earlier ones"))
+        script = []
+        for line in lines[start + 1:]:
+            if line and not line.startswith(" " * 10):
+                break
+            script.append(line[10:])
+        self.script = os.path.join(self.clone, "step.sh")
+        with open(self.script, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(script) + "\n")
+
+    def tearDown(self):
+        self.repo.close()
+        shutil.rmtree(self.clone, ignore_errors=True)
+
+    def step(self, dry_run):
+        git(self.clone, "fetch", "-q", "--no-tags", "--depth=1", "origin", "HEAD")
+        return self.run_script(dry_run)
+
+    def run_script(self, dry_run):
+        env = dict(os.environ, RELEASE_TAG="TestCamp-v1.2.3", ADDON="TestCamp", DRY_RUN=dry_run, GITHUB_REF_NAME="master")
+        result = subprocess.run(["bash", "-e", self.script], cwd=self.clone, env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return result.returncode, git(self.clone, "tag").split()
+
+    def test_a_dry_run_without_any_tag(self):
+        git(self.repo.root, "tag", "OtherAddOn-v9.9.9")
+        self.assertEqual(self.step("true"), (0, []))
+
+    def test_the_tag_and_the_earlier_ones(self):
+        for tag in ("TestCamp-v1.2.1", "TestCamp-v1.2.2", "OtherAddOn-v9.9.9"):
+            git(self.repo.root, "tag", tag)
+        self.assertEqual(self.step("true"), (0, ["TestCamp-v1.2.1", "TestCamp-v1.2.2"]), "a dry run before its tag")
+        self.assertNotEqual(self.run_script("false")[0], 0, "a tag run needs its tag")
+        git(self.repo.root, "tag", "-a", "TestCamp-v1.2.3", "-m", "x")
+        self.assertEqual(self.run_script("false"), (0, ["TestCamp-v1.2.1", "TestCamp-v1.2.2", "TestCamp-v1.2.3"]))
+
+    def test_a_remote_that_does_not_answer_stops_the_run(self):
+        # going on without the earlier tags would publish old sections again
+        git(self.clone, "remote", "set-url", "origin", "file://" + self.repo.root + "-gone")
+        self.assertNotEqual(self.run_script("true")[0], 0)
+
+
 class RepositoryLicenseTests(unittest.TestCase):
     """The license every first-party package carries (FRV-211): this repository's own files, not a throwaway repo."""
 
