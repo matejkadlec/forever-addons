@@ -135,7 +135,7 @@ The token can upload to every project of the account. Keep it only in that secre
 | `CHANGELOG.md: the heading ... is no version` | A `## ` heading there is not `## 1.4.2` or `## 1.4.1 (released 2026-12-16)`. Fix it through a pull request, delete the tag and tag again |
 | `CURSEFORGE_API_TOKEN is missing` | Add the secret (One-time setup), then **Re-run jobs** |
 | `CurseForge has no WoW: Forever game version ...` | CurseForge does not list the client's version yet (a new patch). Re-run the job once it does |
-| `CurseForge has no project ...` | The `## X-Curse-Project-ID:` is wrong: fix it through a pull request with a version bump and release that version |
+| `CurseForge has no project ...` | The `## X-Curse-Project-ID:` is wrong: fix it through a pull request with a version bump, delete the tag and its GitHub release (below), since a tag left from a failed run cuts the next changelog short, and release the new version |
 | `CurseForge refused the token` | The token is wrong, deleted, or its account may not upload to that project: set a new token, then re-run |
 
 **Re-running** the job replaces the zip on the GitHub release and uploads to CurseForge again. Re-run only when the CurseForge upload itself failed; otherwise CurseForge gets the file twice (delete the extra one on its Files tab).
