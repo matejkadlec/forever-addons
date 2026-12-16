@@ -302,7 +302,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 - **Your mail comes by itself:** about a second after you open the mailbox, the AddOn collects the items and the gold of your mails without a click, once per visit
   - It is the same run as Collect gold and items below: from the mail types you switched on, down to "Keep free bag slots", with the same chat line and the same stop sign. Gold needs no bag slot, so all of it is collected also with full bags, from later inbox lists too
-  - Nothing to take, no chat line. It does not start while another collection or Open All runs, and not again in the same visit, also when you stopped it
+  - Nothing to take, no chat line; an item the game refused (a unique item you already carry) does not start it again until your next login or `/reload`. It does not start while another collection or Open All runs, and not again in the same visit, also when you stopped it
   - "Automatically collect items when the mailbox opens" and "Automatically collect gold when the mailbox opens" switch each part off; both are on by default
 
 - **A small arrow right of Open All** opens a menu:
@@ -327,9 +327,10 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - **Rows colored by the days left:** each mail in the inbox gets a dark background: **green** with 3 days or more left, **orange** with less than 3 days, **red** with less than 1 day
   - "Expiration warning threshold" sets the 3 days (1 to 29), "Only use for expiring mails" leaves the green ones in Blizzard's look (off by default), and "Use custom background colors" switches the colors off
 - **A recipient list on Send Mail:** the small arrow right of the To box opens a list; a click on a name puts it into the To box
-  - It holds **all your alts** on the same realm and faction (never the one you are on), and beside them the **last 5 people** you mailed who are not your alts: with 5 alts that makes 10. "Number of last recipients shown" sets how many of these people (1 to 20); your alts never count. "Always include alts" off lists an alt only when you mailed it as lately as they were
+  - It holds **all your alts** on the realm (never the one you are on), and beside them the **last 5 people** you mailed who are not your alts: with 5 alts that makes 10. "Number of last recipients shown" sets how many of these people (1 to 20); your alts never count. "Always include alts" off lists an alt only when you mailed it as lately as they were
   - The one you mailed most recently comes first, then those you never mailed from A to Z
   - An entry reads "Elfiehu (level 60 Hunter)" with the name in the class color. The level and class of an alt come from its last login with the AddOn (or from ForeverMarket, when you use it), those of other players from what the game shows you: your guild, friends list, group, target, mouseover and `/who` results; someone it has not told about yet reads "(unknown)"
+  - The game names your alts without their faction: if it names one of the other faction, that alt leaves the list once it has logged in with the AddOn
   - Only a mail the server accepted counts as sent. An alt the mailbox no longer knows (deleted or renamed) leaves the list when you try to mail it
   - "Show recipients dropdown" hides the arrow
 - **Shift+click on a mail takes all of it**: that is part of the default inbox already, and a line in the mail's tooltip now says so ("Shift+click: take everything in this mail"; on a COD mail: "COD: open the mail to pay"). The line names the key you set for it in the game's modified clicks

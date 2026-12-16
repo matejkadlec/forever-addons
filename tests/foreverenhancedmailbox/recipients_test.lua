@@ -402,7 +402,7 @@ local function ListCharacters(env, characters, untyped)
     env.C_AutoComplete = { GetAutoCompleteResults = function(text, count, cursor, _, include, exclude)
         H.eq(include, 128, "only your characters")
         H.eq(exclude, 0, "nothing left out")
-        H.eq(cursor, #text, "the cursor at the end")
+        H.eq(cursor, text == "" and 0 or 1, "the cursor after the letter, in characters")
         local out = {}
         for _, character in ipairs(characters) do
             local name = character[1]

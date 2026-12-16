@@ -1884,6 +1884,43 @@ H.test("the automatic items stop at Keep free bag slots; with nothing that fits 
     H.same(TakeTexts(seen), { "A item 2" }, "into the stack")
 end)
 
+H.test("what the server refuses an automatic run starts no other one in the next visits, the menu still tries it", function()
+    local ns, env, seen = Load({ settings = {}, bagItems = { { itemID = 18154, count = 1 } }, mails = {
+        Mail({ subject = "Unique", items = { [1] = { itemID = 18154, unique = true } } }),
+        Mail({ subject = "Stuck", money = 5000, stuck = true })
+    } })
+    env.unique = { [18154] = true }
+    local function Visit(seconds)
+        env.printed = {}
+        OpenMailbox(env)
+        Run(ns, env, seconds or 10, true)
+        env.FireEvent("MAIL_CLOSED")
+    end
+    Visit()
+    H.eq(#seen.takes, 3, "the item tried once, the stuck gold twice")
+    H.eq(#Summaries(env), 1, "said once")
+    for _ = 1, 2 do
+        Visit()
+        H.eq(#seen.takes, 3, "not again")
+        H.eq(#env.printed, 0, "nothing printed")
+    end
+    -- something else to take starts a run; one that ends early forgets nothing
+    table.insert(env.mails, 1, Mail({ subject = "New", money = 100 }))
+    Visit(1.2)
+    H.eq(TakeTexts(seen)[4], "New money", "the new mail")
+    Visit()
+    H.eq(#seen.takes, 4, "still not again")
+    -- an identical mail that is not stuck is another one
+    table.insert(env.mails, Mail({ subject = "Stuck", money = 5000 }))
+    Visit()
+    H.eq(env.money, 5100, "its gold")
+    local takes = #seen.takes
+    env.FireEvent("MAIL_SHOW")
+    ns.Start("items")
+    Run(ns, env)
+    H.eq(#seen.takes, takes + 1, "a run of the player's tries the item")
+end)
+
 H.test("at the bag limit the automatic run goes on for the gold of the next list, a run from the menu does not", function()
     local function Options(settings)
         return { free = 5, settings = settings, serverQueue = Held(2), mails = {

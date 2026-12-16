@@ -6,9 +6,9 @@ local addonName, ns = ...
 -- gold and items" (both, mail by mail; FRV-351), all only from the mail types switched on (AH sold, won, expired,
 -- cancelled, outbid, other mail; "kinds" in the code), and "Collect selected" (everything of the mails ticked on their
 -- inbox rows, Selection.lua; FRV-352). Every run leaves COD mail and mail from a GM alone, never deletes or returns a
--- mail, and (but a selected one) waits for the next inbox list when the server holds more. Collect gold also starts by
--- itself once per visit to the mailbox (FRV-603). Around it: inbox rows colored by the days the mail has left
--- (RowColors.lua, FRV-657) and a recipient list on Send Mail (Recipients.lua, FRV-658).
+-- mail, and (but a selected one) waits for the next inbox list when the server holds more. Items and gold are also
+-- collected without a click once per visit to the mailbox (FRV-661, FRV-603). Around it: inbox rows colored by the
+-- days the mail has left (RowColors.lua, FRV-657) and a recipient list on Send Mail (Recipients.lua, FRV-658).
 -- This file holds the messages, the saved settings, the inbox as the collection reads it, the collection itself (one
 -- take per step from OnUpdate, like Blizzard's Open All), its automatic start, the events and the slash commands.
 -- Core.lua holds the pure logic it uses.
@@ -434,6 +434,8 @@ local run
 -- until it started or gave up; nil otherwise (so it starts at most once per visit, also not again after the player
 -- stopped it)
 local auto
+-- What the automatic runs of this session could not take (run.failed and run.skip, Core.lua): it starts no other one
+local refused = { failed = {}, skip = {} }
 -- The last step and what it did, and the chat line of the last run (/fem debug)
 local lastStep
 local lastLine
@@ -554,6 +556,18 @@ local function Finish(reason)
         lastStep = last.text .. ": " .. (outcome or "no answer before the stop")
     elseif open then
         FollowSelection(current, snapshot)
+    end
+    if current.auto then
+        -- a run that went through the whole list tried everything again: only its own answers count from now on
+        if not reason then
+            refused = { failed = {}, skip = {} }
+        end
+        for itemID in pairs(current.failed) do
+            refused.failed[itemID] = true
+        end
+        for key, count in pairs(current.skip) do
+            refused.skip[key] = math_max(count, refused.skip[key] or 0)
+        end
     end
     -- at the bag limit: which of the items left would top up a stack, read once more (only with the inbox open)
     local room
@@ -747,11 +761,12 @@ local function AutoUpdated()
 end
 
 -- The mode of the automatic run when it finds something to take in this list, else nil (items that do not fit at the
--- bag limit are nothing to take)
+-- bag limit, and what an automatic run was refused before, are nothing to take)
 local function AutoMode(snapshot)
     local mode = db.autoGold and (db.autoItems and "all" or "gold") or "items"
     local look = ns.NewRun(mode)
     look.kinds, look.stacks, look.keep = db.kinds, db.stacks, db.keepFree
+    look.failed, look.skip = refused.failed, refused.skip
     local free
     if mode ~= "gold" then
         free = ns.FreeSlots()

@@ -200,7 +200,9 @@ local function Listed()
     end
     local here = priorities and priorities.AccountCharacterSameRealm
     local function Ask(text)
-        local ok, results = pcall(api.GetAutoCompleteResults, text, LISTED_MAX, #text, true, flags.AccountCharacter, 0)
+        -- (the cursor after the letter: a position in characters, not bytes, as the To box gives it)
+        local ok, results = pcall(api.GetAutoCompleteResults, text, LISTED_MAX, text == "" and 0 or 1, true,
+            flags.AccountCharacter, 0)
         if not ok or IsSecret(results) or type(results) ~= "table" then
             return
         end
