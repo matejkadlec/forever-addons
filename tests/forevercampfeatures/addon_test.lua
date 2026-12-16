@@ -231,6 +231,15 @@ local function Later(env)
     env.FlushTimers()
 end
 
+-- Walk into another zone and back, a moment later than the alert before
+local function LeaveAndReturn(env, home)
+    Later(env)
+    env.playerMap = home == DUN_MOROGH and IRONFORGE or DUN_MOROGH
+    env.FireEvent("ZONE_CHANGED_NEW_AREA")
+    env.playerMap = home
+    env.FireEvent("ZONE_CHANGED_NEW_AREA")
+end
+
 -- The Iron Oven is in range for Lobster Stew
 local function OvenInRange(env, met)
     env.requirements[LOBSTER_STEW] = { { name = "Iron Oven", met = met, type = 0 } }
@@ -479,9 +488,140 @@ H.test("placed: your placement is shared as placed, without an alert at once; cr
     H.eq(#ns.Known(), 1, "a secret spell ID is skipped")
 end)
 
-H.test("placed: your own Iron Oven alerts once when it is in range, your own Tanning Rack when you hover it", function()
+-- Your own Iron Oven, placed where you stand
+local function PlaceOven(env)
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-oven", IRON_OVEN_PLACE)
+end
+
+-- Your own Tanning Rack, its placement spell known by its name
+local function PlaceRack(env)
+    env.C_Spell.GetSpellName = function(id) if id == 1400000 then return "Tanning Rack" end end
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-rack", 1400000)
+end
+
+-- The cursor rests on a Tanning Rack
+local function HoverRack(env)
+    env.cursor = { type = 4, lines = { { leftText = "Tanning Rack" } } }
+    env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+end
+
+-- What an alert leaves behind: sounds, waypoints, texts on the screen and chat lines
+local function AlertTraces(ns, env, seen)
+    env.FlushTimers()
+    return { #seen.sounds, #seen.waypoints, #ns.ShownAlertTexts(), #env.printed }
+end
+
+H.test("placed: your own camp feature causes no text, sound, waypoint or chat line, in range or hovered (FRV-654)", function()
+    for _, noTomTom in ipairs({ false, true }) do
+        local ns, env, seen = Load({ noTomTom = noTomTom })
+        PlaceOven(env)
+        OvenInRange(env, true)
+        env.tick()
+        PlaceRack(env)
+        Later(env)
+        HoverRack(env)
+        -- your own report comes back from the channel, a second later
+        env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,385,736,p,0", "CHANNEL", "You")
+        env.tick()
+        H.same(AlertTraces(ns, env, seen), { 0, 0, 0, 0 }, "no alert of any kind")
+        H.eq(#ns.Known(), 2, "both are known")
+        H.same({ ns.Known()[1].x, ns.Known()[1].y, ns.Known()[1].kind }, { 0.385, 0.736, "p" }, "with the place")
+        H.eq(#seen.sent, 2, "and shared as before")
+    end
+end)
+
+H.test("placed: your own stays quiet when you come back to its zone and after a reload (FRV-654)", function()
     local ns, env, seen = Load()
-    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", IRON_OVEN_PLACE)
+    ns.SetOption("alertOnce", false)
+    ns.SetOption("alertOnceReset", true)
+    PlaceOven(env)
+    OvenInRange(env, true)
+    env.tick()
+    LeaveAndReturn(env, IRONFORGE)
+    env.tick()
+    H.same(AlertTraces(ns, env, seen), { 0, 0, 0, 0 }, "back in its zone")
+    local saved = env.ForeverCampFeaturesSettings
+    saved.alertOnce = true
+    ns, env, seen = Load({ saved = saved })
+    OvenInRange(env, true)
+    env.tick()
+    H.eq(#ns.Known(), 1, "known after the reload")
+    H.same(AlertTraces(ns, env, seen), { 0, 0, 0, 0 }, "quiet after it")
+end)
+
+H.test("placed: your own does not alert as a new one when its 15 minutes end, the next one does (FRV-654)", function()
+    local ns, env, seen = Load()
+    PlaceOven(env)
+    OvenInRange(env, true)
+    env.tick()
+    -- the game still answers for it a moment after the AddOn's 15 minutes
+    env.clock = env.clock + 901
+    env.tick()
+    H.eq(#seen.sounds, 0, "still yours")
+    H.eq(#seen.sent, 1, "and too old to send again")
+    OvenInRange(env, false)
+    env.clock = env.clock + 59
+    env.tick()
+    H.eq(#ns.Known(), 0, "forgotten a minute after its time")
+    OvenInRange(env, true)
+    env.tick()
+    H.eq(#seen.sounds, 1, "an oven found then is another player's")
+end)
+
+H.test("placed: near another player's camp feature yours stays quiet and theirs alerts, wherever you walk (FRV-654)", function()
+    for _, yoursFirst in ipairs({ true, false }) do
+        local ns, env, seen = Load()
+        -- theirs stands 28 yards east of yours
+        local function Theirs()
+            env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,413,736,p,0", "CHANNEL", "Someone")
+        end
+        if not yoursFirst then Theirs() end
+        env.clock = env.clock + 60
+        PlaceOven(env)
+        OvenInRange(env, true)
+        env.tick()
+        env.clock = env.clock + 60
+        if yoursFirst then Theirs() end
+        H.eq(#seen.sounds, 1, "theirs alerts")
+        H.same(seen.waypoints[1], { IRONFORGE, 0.413, 0.736, title = "Iron Oven" }, "where they placed it")
+        H.eq(seen.sent[1].text, "1,ironoven,1455,385,736,p,0", "yours is shared with its own place")
+        -- 3 yards west of yours, 31 from theirs, still in range of yours
+        env.px = 0.382
+        Later(env)
+        env.tick()
+        H.same({ #ns.Known(), #seen.sounds, #seen.waypoints }, { 2, 1, 1 }, "your own oven stays quiet")
+    end
+end)
+
+H.test("placed: a waypoint of your own does not come back after a reload with the option off again (FRV-654)", function()
+    local ns, env, seen = Load()
+    ns.SetOption("alertOwn", true)
+    PlaceOven(env)
+    OvenInRange(env, true)
+    env.tick()
+    H.eq(#seen.waypoints, 1, "the option on")
+    ns.SetOption("alertOwn", false)
+    ns, env, seen = Load({ saved = env.ForeverCampFeaturesSettings })
+    env.tick()
+    H.eq(#ns.Known(), 1, "still known")
+    H.eq(#seen.waypoints, 0, "no waypoint")
+end)
+
+H.test("placed: on another character of yours it alerts like any other (FRV-654)", function()
+    local ns, env, seen = Load()
+    PlaceOven(env)
+    env.UnitGUID = function() return "Player-6842-0B9E49AD" end
+    OvenInRange(env, true)
+    env.tick()
+    H.eq(#seen.sounds, 1, "the other character is told")
+    H.eq(#ns.Known(), 1, "one known oven")
+end)
+
+H.test("placed: with \"Alert for camp features I place\" on, your own Iron Oven alerts once in range, your own Tanning Rack when you hover it (FRV-654)", function()
+    local ns, env, seen = Load()
+    H.eq(env.ForeverCampFeaturesSettings.alertOwn, false, "off by default")
+    ns.SetOption("alertOwn", true)
+    PlaceOven(env)
     H.eq(#seen.sounds, 0, "placing it")
     OvenInRange(env, true)
     env.tick()
@@ -490,24 +630,24 @@ H.test("placed: your own Iron Oven alerts once when it is in range, your own Tan
     env.clock = env.clock + 1
     env.tick()
     H.eq(#seen.sounds, 1, "once")
-    env.C_Spell.GetSpellName = function(id) if id == 1400000 then return "Tanning Rack" end end
-    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 1400000)
+    PlaceRack(env)
     H.eq(#seen.sounds, 1, "placing the rack")
     Later(env)
-    env.cursor = { type = 4, lines = { { leftText = "Tanning Rack" } } }
-    env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+    HoverRack(env)
     H.eq(#seen.sounds, 2, "hovering your own rack")
     H.eq(#ns.Known(), 2, "one oven, one rack")
+    ns.ResetToDefaults()
+    H.eq(env.ForeverCampFeaturesSettings.alertOwn, false, "Defaults switches it off")
 end)
 
-H.test("placed: your placement in a spot already known goes out at once with its new time", function()
+H.test("placed: your placement in a spot already known goes out at once, as one of its own", function()
     local ns, env, seen = Load()
     -- an oven shared 14 minutes ago, right where you place yours
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,385,736,p,840", "CHANNEL", "Someone")
     H.eq(#seen.sent, 0, "a shared report is not passed on")
     env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", IRON_OVEN_PLACE)
-    H.eq(#ns.Known(), 1, "merged into the known oven")
-    H.eq(seen.sent[1] and seen.sent[1].text, "1,ironoven,1455,385,736,p,0", "sent with its new time")
+    H.eq(#ns.Known(), 2, "beside the known oven")
+    H.eq(seen.sent[1] and seen.sent[1].text, "1,ironoven,1455,385,736,p,0", "sent with its time")
     -- you stand at it, so in range sends again only after 5 minutes
     OvenInRange(env, true)
     env.clock = env.clock + 1
@@ -859,15 +999,6 @@ H.test("expiry: an object is gone 15 minutes after its placement, its waypoint t
     env.SlashCmdList.FCF("")
     H.eq(#Printed(env, "No known camp objects in Ironforge."), 1, "the list is empty")
 end)
-
--- Walk into another zone and back, a moment later than the alert before
-local function LeaveAndReturn(env, home)
-    Later(env)
-    env.playerMap = home == DUN_MOROGH and IRONFORGE or DUN_MOROGH
-    env.FireEvent("ZONE_CHANGED_NEW_AREA")
-    env.playerMap = home
-    env.FireEvent("ZONE_CHANGED_NEW_AREA")
-end
 
 H.test("once: an object that alerted stays quiet when you come back to its zone, one of another zone waits for you (FRV-182)", function()
     local ns, env, seen = Load()
@@ -1349,8 +1480,9 @@ end)
 
 H.test("settings: an object switched off and shared objects while they are hidden leave the list and the alerts", function()
     local ns, env, seen = Load()
-    -- coming back to a zone alerts its objects again
+    -- coming back to a zone alerts its objects again, your own ones too
     ns.SetOption("alertOnce", false)
+    ns.SetOption("alertOwn", true)
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,loom,1455,485,736,p,0", "CHANNEL", "Someone")
     env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", IRON_OVEN_PLACE)
     H.eq(#seen.waypoints, 1, "the loom alerted")
@@ -1787,8 +1919,8 @@ H.test("settings: the Alerts rows stand in the asked order, an indented option i
     local ns, env = Load()
     local named = BuildPanel(ns, env)
     local function Option(key) return named["ForeverCampFeaturesSettings_" .. key] end
-    -- top to bottom (y falls): the waypoint option, its arrows, once, its reset, then the sharing options
-    local order = { "waypoint", "waypointArrow", "alertOnce", "alertOnceReset", "share", "showShared" }
+    -- top to bottom (y falls): the waypoint option, its arrows, once, its reset, your own ones, then the sharing options
+    local order = { "waypoint", "waypointArrow", "alertOnce", "alertOnceReset", "alertOwn", "share", "showShared" }
     for index = 2, #order do
         H.eq(Option(order[index]).point[5] < Option(order[index - 1]).point[5], true,
             order[index] .. " stands below " .. order[index - 1])
@@ -1821,9 +1953,9 @@ H.test("settings: the Alerts rows stand in the asked order, an indented option i
     H.eq(env.ForeverCampFeaturesSettings.alertOnceReset, true, "the reset set by its checkbox")
     Click("waypointArrow", false)
     H.eq(env.ForeverCampFeaturesSettings.waypointArrow, false, "the arrows option set by its checkbox")
-    -- the AddOn disabled: all four are greyed out
+    -- the AddOn disabled: all five are greyed out
     ns.SetAddonEnabled(false)
-    for _, key in ipairs({ "waypoint", "waypointArrow", "alertOnce", "alertOnceReset" }) do
+    for _, key in ipairs({ "waypoint", "waypointArrow", "alertOnce", "alertOnceReset", "alertOwn" }) do
         H.eq(Option(key).enabled, false, key .. " greyed while the AddOn is disabled")
     end
 end)

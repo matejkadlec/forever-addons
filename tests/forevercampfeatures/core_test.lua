@@ -202,6 +202,35 @@ H.test("a find says whether its placement time became the entry's", function()
     H.eq(isNew and placed, true, "a new placement")
 end)
 
+H.test("your own placement has an entry of its own: its report joins it, another's placement does not (FRV-654)", function()
+    local ns = Load()
+    local list = {}
+    local function Own(x, time)
+        local find = Find("tanningrack", x, 0.5, time, "p", "placed")
+        find.owner = "me"
+        return find
+    end
+    local theirs = ns.AddFind(list, Find("tanningrack", 0.472, 0.5, 400, "p", "shared"), 900, SizeOf)
+    -- yours, 28 yards from theirs
+    local yours, isNew, placed = ns.AddFind(list, Own(0.5, 1000), 900, SizeOf)
+    H.same({ isNew, placed, yours.x, yours.expires }, { true, true, 0.5, 1960 }, "apart, with the minute of grace")
+    H.same({ theirs.x, theirs.expires, theirs.owner == nil }, { 0.472, 1300, true }, "theirs is untouched")
+    -- your report back from the channel, and a sighting near both
+    H.eq(ns.AddFind(list, Find("tanningrack", 0.5, 0.5, 1001, "p", "shared"), 900, SizeOf), yours, "your report")
+    H.eq(ns.AddFind(list, Find("tanningrack", 0.48, 0.5, 1100, "s", "range"), 900, SizeOf), yours, "seen: yours first")
+    H.same({ yours.time, yours.expires }, { 1000, 1960 }, "its time stays exact")
+    -- their old placement reported again, then a new one of another player, 28 yards away on the other side
+    H.eq(ns.AddFind(list, Find("tanningrack", 0.472, 0.5, 401, "p", "shared"), 900, SizeOf), theirs, "theirs again")
+    local third
+    third, isNew = ns.AddFind(list, Find("tanningrack", 0.528, 0.5, 1300, "p", "shared"), 900, SizeOf)
+    H.same({ isNew, third.alerted, third.x }, { true, false, 0.528 }, "a new one of its own, due to alert")
+    H.eq(ns.AddFind(list, Find("tanningrack", 0.528, 0.5, 1301, "p", "shared"), 900, SizeOf), third, "reported again")
+    -- you place another one near your first
+    H.eq(ns.AddFind(list, Own(0.51, 1500), 900, SizeOf), yours, "yours moves")
+    H.same({ yours.x, yours.time, yours.expires }, { 0.51, 1500, 2460 }, "place and time")
+    H.eq(#list, 3, "three racks")
+end)
+
 H.test("a hover merges from 100 yards and takes the exact place of a later find without alerting again", function()
     local ns = Load()
     local list = {}

@@ -10,7 +10,8 @@ local _, ns = ...
 --    shares (city anvils) are skipped here too. A thing whose name the client is still looking up is read again
 --    when its data arrives (TOOLTIP_DATA_UPDATE, as Blizzard's tooltip does), and the world cursor is also read at
 --    every check, for a thing that comes under a cursor that does not move (FRV-262).
--- 3. Placed: your own cast that places an object (UNIT_SPELLCAST_SUCCEEDED of the player); Share.lua shares it.
+-- 3. Placed: your own cast that places an object (UNIT_SPELLCAST_SUCCEEDED of the player); Share.lua shares it. The
+--    cast comes before any sighting of the object, so it also tells your own objects from others' (FRV-654).
 -- 4. Soft target and nameplates (FRV-262): the object the game offers to interact with (PLAYER_SOFT_INTERACT_CHANGED,
 --    the "softinteract" unit; only while the player has the interact key on, or plays with a gamepad: the AddOn
 --    changes no CVar) is within the interact range, so it counts as in range; a nameplate (NAME_PLATE_UNIT_ADDED)
@@ -591,7 +592,7 @@ local function OnSpellcast(spellID)
         local map, x, y = ns.PlayerPosition()
         if x then
             ns.ReportFind({ key = object.key, map = map, x = x, y = y, time = time(), kind = "p", source = ns.SOURCE_PLACED,
-                way = "placed" })
+                way = "placed", owner = ns.CharKey() })
         end
     end
 end

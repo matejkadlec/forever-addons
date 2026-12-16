@@ -402,15 +402,16 @@ local OPTIONS = {
     { key = "alertOnce", label = "OPTION_ALERT_ONCE", tooltip = L.OPTION_ALERT_ONCE_TOOLTIP, x = 32, y = -266 },
     { key = "alertOnceReset", parent = "alertOnce", label = "OPTION_ALERT_ONCE_RESET",
         tooltip = L.OPTION_ALERT_ONCE_RESET_TOOLTIP, x = 56, y = -288 },
-    { key = "share", label = "OPTION_SHARE", x = 32, y = -342 },
-    { key = "showShared", label = "OPTION_SHOW_SHARED", x = 32, y = -364 }
+    { key = "alertOwn", label = "OPTION_ALERT_OWN", tooltip = L.OPTION_ALERT_OWN_TOOLTIP, x = 32, y = -310 },
+    { key = "share", label = "OPTION_SHARE", x = 32, y = -364 },
+    { key = "showShared", label = "OPTION_SHOW_SHARED", x = 32, y = -386 }
 }
 -- Around them (y on the scrolled page): the two section headers, the note on what sharing sends, then the
 -- features' header row
 local ALERTS_Y = -66
-local SHARING_Y = -322
-local SHARING_NOTE_Y = -390
-local FEATURES_Y = -440
+local SHARING_Y = -344
+local SHARING_NOTE_Y = -412
+local FEATURES_Y = -462
 -- The warning sign before "You have TomTom arrows disabled": the dialogs' alert icon (the fonts have no emoji),
 -- written as CreateSimpleTextureMarkup writes a texture into a text (height, width, x and y offset)
 local WARNING_ICON = "|TInterface\\DialogFrame\\UI-Dialog-Icon-AlertNew:16:16:0:0|t"

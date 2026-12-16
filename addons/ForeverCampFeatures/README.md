@@ -29,7 +29,7 @@ For an object in your current zone:
 - With TomTom: a waypoint on it, with its pins on the minimap and the world map. Without TomTom: the coordinates in the chat. An object found by hovering gets its waypoint where you stood: the game only tells the AddOn that much. TomTom removes a waypoint by itself when you arrive at it (its "Clear waypoint distance"), and drops these waypoints at a `/reload`: the AddOn then sets them again for the objects it still knows, without an alert and without moving the arrow
 - The same object alerts once for as long as it is known, also when you leave its zone and come back ("Alert me only once per feature", on by default). It alerts again when it moved. With the option off it also alerts again every time you come back to its zone. A `/reload` keeps what has alerted, unless you check "Reset on reload". An object that expired is dropped and its waypoint removed
 
-Placing an object does not alert you at once; finding it in range or by hovering it does, like any other object.
+A camp object you placed yourself causes no alert of any kind on the character that placed it; `/fcf` still lists it, and other players still hear of it while sharing is on. With "Alert for camp features I place" on, it alerts like any other object as soon as it is found in range or by hovering.
 
 ### Many camp features at once
 
@@ -80,6 +80,7 @@ The channel is a temporary one: the game leaves it when you log out, so disablin
 - Alerts: the text in the middle of the screen, the sound, and a TomTom waypoint instead of the coordinates in the chat (each on by default)
   - "TomTom waypoint arrows" (on by default), under the waypoint option: TomTom's arrow points to the highest-priority camp feature of your zone (see Many camp features at once); off leaves the arrow alone. A red note next to it tells you when TomTom's own arrow is disabled, because TomTom then shows none
   - "Alert me only once per feature" (on by default): a camp feature that alerted stays quiet for as long as it is known, also when you come back to its zone. "Reset on reload" under it (off by default) lets every known feature alert once more after a `/reload` or a login
+  - "Alert for camp features I place" (off by default): a camp feature you placed on this character also alerts you once it is found in range or by hovering
   - Sound: a list of every sound of the game, A-Z, that scrolls; picking one plays it, resting the mouse on one plays it after a moment, and the ▶ button next to it plays the chosen one. Default: Raid Warning. Greyed out while "Sound" is off
   - Under the text: Font (the game's fonts, plus LibSharedMedia's when another AddOn loaded it), Size (10-40, default 20), Text color, Background (color and opacity; opacity 0 shows no background; default grey at 50%). Move shows the alerts as a preview you drag anywhere; Done (or a right-click on the preview) keeps the place, Reset position puts it back a quarter of the screen above the center. Test shows a sample alert. All greyed out while the text is off
   - The page scrolls; Defaults (top right) also resets the sound, the look and the place
