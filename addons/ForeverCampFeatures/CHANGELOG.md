@@ -1,5 +1,10 @@
 # Changelog: Forever Camp Features
 
+## 1.8.0
+
+- A camp feature you place yourself no longer alerts you: no text, no sound, no waypoint and no chat line. The new option "Alert for camp features I place" brings these alerts back
+- Your own camp feature no longer alerts you as a new one in the moment before it disappears
+
 ## 1.7.4
 
 - Internal: the README links the AddOn's CurseForge page, nothing changes in the game

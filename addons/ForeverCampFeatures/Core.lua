@@ -41,6 +41,12 @@ ns.MERGE_RADIUS = 30
 ns.HOVER_MERGE_RADIUS = 100
 -- Maps without a known size count as this many yards across
 ns.FALLBACK_MAP_YARDS = 1000
+-- Your own placement is remembered this much longer than its lifetime (seconds): the game takes the object away a
+-- moment after the AddOn counts it as expired, and a sighting in between would alert as someone else's (FRV-654)
+ns.OWN_GRACE = 60
+-- A placement reported this much later than yours in the same spot is another player's (seconds); a smaller
+-- difference is your own report, back from the channel or passed on by a player at your object
+ns.SAME_PLACEMENT = 30
 
 ns.SOURCE_PLACED = "placed"
 ns.SOURCE_RANGE = "range"
@@ -190,7 +196,8 @@ end
 -- Known objects
 --------------------------------------------------------------------------------
 
--- An entry: { key, map, x, y, time (placed or last seen), kind ("p"/"s"), expires, source, alerted }
+-- An entry: { key, map, x, y, time (placed or last seen), kind ("p"/"s"), expires, source, alerted, owner (the
+-- character who placed it, only for your account's own placements) }
 
 -- The entry of the same object close enough to this find, or nil; sizeOf(map) returns the map's size in yards
 function ns.FindEntry(list, find, sizeOf)
@@ -211,8 +218,8 @@ function ns.FindEntry(list, find, sizeOf)
     return nil
 end
 
--- Add a find (key, map, x, y, time, kind, source) to the list or merge it into the entry of the same object;
--- returns the entry, true when it is a new one, and true when the find's placement time became the entry's (a
+-- Add a find (key, map, x, y, time, kind, source, and owner for your own placement) to the list or merge it into
+-- the entry of the same object; returns the entry, true when it is a new one, and true when the find's placement time became the entry's (a
 -- new object in a known spot). A placement time is exact, a sighting only says the object stood there then, so
 -- it lasts at most its lifetime from the latest sighting.
 function ns.AddFind(list, find, duration, sizeOf)
@@ -225,8 +232,9 @@ function ns.AddFind(list, find, duration, sizeOf)
             y = find.y,
             time = find.time,
             kind = find.kind,
-            expires = find.time + duration,
+            expires = find.time + duration + (find.owner and ns.OWN_GRACE or 0),
             source = find.source,
+            owner = find.owner,
             alerted = false
         }
         list[#list + 1] = entry
@@ -234,11 +242,21 @@ function ns.AddFind(list, find, duration, sizeOf)
     end
     local placed = false
     if find.kind == "p" then
-        -- a later placement is a new object in the same spot
-        if entry.kind ~= "p" or find.time > entry.time then
+        if find.owner then
+            entry.owner = find.owner
+        elseif entry.owner and find.time - entry.time > ns.SAME_PLACEMENT then
+            -- another player placed one where yours stood: from now on the entry is theirs and alerts as theirs
+            entry.owner = nil
+            entry.placedByYou = nil
+            entry.alerted = false
+            entry.source = find.source
+            entry.x, entry.y = find.x, find.y
+        end
+        -- a later placement is a new object in the same spot; yours was placed right now
+        if find.owner or entry.kind ~= "p" or find.time > entry.time then
             entry.kind = "p"
             entry.time = find.time
-            entry.expires = find.time + duration
+            entry.expires = find.time + duration + (entry.owner and ns.OWN_GRACE or 0)
             placed = true
         end
     elseif entry.kind == "s" and find.time > entry.time then

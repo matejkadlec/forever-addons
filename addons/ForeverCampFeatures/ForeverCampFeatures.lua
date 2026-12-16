@@ -112,7 +112,8 @@ ns.GetVersion = GetVersion
 --------------------------------------------------------------------------------
 
 -- waypointArrow: the waypoint also takes TomTom's arrow. alertOnce: a known object alerts once, also when you
--- come back to its zone; alertOnceReset: a /reload or a login lets each of them alert once more
+-- come back to its zone; alertOnceReset: a /reload or a login lets each of them alert once more. alertOwn: an
+-- object this character placed alerts like any other once it is found in range or by hovering
 local DEFAULTS = {
     enabled = true,
     alertText = true,
@@ -121,6 +122,7 @@ local DEFAULTS = {
     waypointArrow = true,
     alertOnce = true,
     alertOnceReset = false,
+    alertOwn = false,
     share = true,
     showShared = true
 }
@@ -251,13 +253,18 @@ function ns.Known()
     return db and db.known or {}
 end
 
--- This character's saved data (the character's GUID when the client gives it, else its name)
+-- What tells this character from your others in the saved data: its GUID when the client gives it, else its name
+function ns.CharKey()
+    local guid = UnitGUID and UnitGUID("player")
+    return ns.PlainString(guid) or ns.PlainString(UnitName("player")) or "?"
+end
+
+-- This character's saved data
 function ns.CharData()
     if not db then
         return { foci = {} }
     end
-    local guid = UnitGUID and UnitGUID("player")
-    local charKey = ns.PlainString(guid) or ns.PlainString(UnitName("player")) or "?"
+    local charKey = ns.CharKey()
     local data = db.chars[charKey]
     if not data then
         data = { foci = {} }
@@ -468,12 +475,22 @@ function ns.IsEntryShown(entry)
     return ns.IsObjectEnabled(entry.key) and not (entry.source == ns.SOURCE_SHARED and not db.showShared)
 end
 
+-- True for an object this character placed while "Alert for camp features I place" is off: no alert of any kind
+local function IsQuietOwn(entry)
+    return not db.alertOwn and entry.owner ~= nil and entry.owner == ns.CharKey()
+end
+
+-- True when this known object may alert now
+local function MayAlert(entry)
+    return ns.IsEntryShown(entry) and not IsQuietOwn(entry)
+end
+
 -- Alert the objects of your zone that have not alerted yet (Alert.lua)
 local function AlertDue()
     if not (db and db.enabled) or not currentZone then
         return
     end
-    for _, entry in ipairs(ns.TakeAlerts(db.known, currentZone, ns.IsEntryShown)) do
+    for _, entry in ipairs(ns.TakeAlerts(db.known, currentZone, MayAlert)) do
         ns.ShowAlert(entry)
     end
 end
@@ -546,17 +563,20 @@ function ns.ReportFind(find)
         ns.MoveWaypoint(entry)
     end
     if isNew and find.source == ns.SOURCE_PLACED then
-        -- you just placed it: no alert now, but finding it in range or by hovering alerts like any object
+        -- you just placed it: no alert now; finding it in range or by hovering alerts like any object only with
+        -- "Alert for camp features I place" on, or on another character of yours
         entry.alerted = true
         entry.placedByYou = true
-    elseif not isNew and entry.placedByYou and (find.source == ns.SOURCE_RANGE or find.source == ns.SOURCE_HOVER) then
+    elseif not isNew and entry.placedByYou and not IsQuietOwn(entry)
+        and (find.source == ns.SOURCE_RANGE or find.source == ns.SOURCE_HOVER) then
         entry.placedByYou = nil
         entry.alerted = false
     end
     if find.source == ns.SOURCE_PLACED and placed then
         -- your placement, also one in a spot already known: the others' copy must get its new time at once
         ns.ShareEntry(entry, true)
-    elseif find.source == ns.SOURCE_RANGE then
+    elseif find.source == ns.SOURCE_RANGE and time() - entry.time <= object.duration then
+        -- (your own one is remembered a little longer than it stands: too old for the others by then)
         ns.ShareEntry(entry)
     end
     AlertDue()

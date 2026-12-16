@@ -208,6 +208,10 @@ local L = {
         .. "leave its zone and come back. Off: it alerts again every time you come back to its zone",
     OPTION_ALERT_ONCE_RESET = "Reset on reload",
     OPTION_ALERT_ONCE_RESET_TOOLTIP = "After a /reload or a login every known camp feature may alert once more",
+    OPTION_ALERT_OWN = "Alert for camp features I place",
+    OPTION_ALERT_OWN_TOOLTIP = "Off: a camp feature you placed on this character causes no text, no sound, no waypoint "
+        .. "and no chat line. /fcf still lists it, and sharing is not changed. On: it alerts like any other as soon "
+        .. "as it is found in range or by hovering",
     OPTION_SHARE = "Share the camp features I place or find",
     OPTION_SHOW_SHARED = "Show camp features others found",
 

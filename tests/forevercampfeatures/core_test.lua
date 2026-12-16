@@ -202,6 +202,32 @@ H.test("a find says whether its placement time became the entry's", function()
     H.eq(isNew and placed, true, "a new placement")
 end)
 
+H.test("your own placement keeps its owner through its own report, lasts a minute longer and ends with another's placement (FRV-654)", function()
+    local ns = Load()
+    local list = {}
+    local function Own(x, time)
+        local find = Find("tanningrack", x, 0.5, time, "p", "placed")
+        find.owner = "me"
+        return find
+    end
+    local entry = ns.AddFind(list, Own(0.5, 1000), 900, SizeOf)
+    H.same({ entry.owner, entry.expires }, { "me", 1960 }, "15 minutes and the minute of grace")
+    entry.alerted = true
+    -- your report back from the channel, a second later
+    ns.AddFind(list, Find("tanningrack", 0.5, 0.5, 1001, "p", "shared"), 900, SizeOf)
+    H.same({ entry.owner, entry.alerted, entry.expires }, { "me", true, 1961 }, "still yours")
+    ns.AddFind(list, Find("tanningrack", 0.5, 0.5, 1800, "s", "range"), 900, SizeOf)
+    H.same({ entry.owner, entry.expires }, { "me", 1961 }, "a sighting changes nothing")
+    -- another player's, 10 yards away and 5 minutes later
+    local _, isNew, placed = ns.AddFind(list, Find("tanningrack", 0.51, 0.5, 1300, "p", "shared"), 900, SizeOf)
+    H.same({ isNew, placed, entry.owner == nil, entry.alerted }, { false, true, true, false }, "theirs now, and due to alert")
+    H.same({ entry.x, entry.source, entry.expires }, { 0.51, "shared", 2200 }, "their place, no grace")
+    -- yours in the spot of a known one becomes yours, also when that one's time is a little ahead
+    ns.AddFind(list, Own(0.5, 1299), 900, SizeOf)
+    H.same({ entry.owner, entry.time, entry.expires }, { "me", 1299, 2259 }, "yours")
+    H.eq(#list, 1, "one entry all along")
+end)
+
 H.test("a hover merges from 100 yards and takes the exact place of a later find without alerting again", function()
     local ns = Load()
     local list = {}
