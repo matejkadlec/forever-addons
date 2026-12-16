@@ -1938,10 +1938,11 @@ end
 -- until it reads anything); planning = its plan step has started, for a request (asked: planRequested
 -- then); stale = a request came after its set picks' rows; everything = no row of the pass before stays; restarts = how
 -- often it started again; due = it starts again once this scan's line is stored; completed = the completed picks that
--- left for its plan; dones = what runs after it
+-- left for its plan; dones = what runs after it; quiet = the session's first pass, which nobody asked for yet (FRV-569,
+-- GoesOn)
 local pass = { since = 0, step = 0, steps = 1, first = 1, part = 0, ended = nil, again = false, plan = nil, alone = false,
     timing = nil, start = nil, run = nil, rowsOf = nil, planning = false, asked = false, stale = false,
-    everything = false, restarts = 0, due = false, completed = {}, dones = {} }
+    everything = false, restarts = 0, due = false, completed = {}, dones = {}, quiet = false }
 
 -- A pass starts. One that follows the pass before in the same frame (queued) keeps that one's start, so the loader stays
 -- up without a gap; its share starts from 0 again, and the loader says so
@@ -1952,8 +1953,20 @@ local function PassStart()
     if not pass.again then pass.since = now end
     pass.step, pass.steps, pass.first, pass.part, pass.ended, pass.plan, pass.alone, pass.timing = 0, 1, 1, 0, nil, nil, false, nil
     pass.start, pass.run, pass.rowsOf, pass.planning, pass.stale, pass.everything = nil, nil, nil, false, false, false
-    pass.restarts, pass.due, pass.completed, pass.dones = 0, false, {}, {}
+    pass.restarts, pass.due, pass.completed, pass.dones, pass.quiet = 0, false, {}, {}, false
     storedNow = {}
+end
+
+-- Whether the pass's work `mine` (its token) goes on now, as FM.NextFrame asks it: false once it was given up (FRV-568);
+-- a number, the seconds until it looks again, while the session's first pass waits for what it stays out of the way of
+-- (FM.BackgroundHeld: combat, a deep scan, a feed import; FRV-569). Once you look at the marketplace nothing holds it
+local HOLD_SECONDS = 0.5
+local function GoesOn(mine)
+    if pass.run ~= mine then return false end
+    if pass.quiet and not (FM.TableShown and FM.TableShown()) and FM.BackgroundHeld and FM.BackgroundHeld() then
+        return HOLD_SECONDS
+    end
+    return true
 end
 
 -- The pass ended: the table draws its new numbers
@@ -1974,28 +1987,35 @@ local function Sliced(list, perFrame, fn, onDone)
     FM.RunSliced(list, perFrame, function(entry, i)
         pass.part = math_max(pass.part, i / total)
         return fn(entry, i)
-    end, onDone, pass.timing, function() return pass.run == mine end)
+    end, onDone, pass.timing, function() return GoesOn(mine) end)
 end
 
 local RECORD_STEP = 3 -- the step that stores this scan's line of the craft numbers' history
 local StartAgain      -- below, with the requests that come while a pass runs
 
--- Run steps one after another, each step(done): the next one in the same frame while it has time left (FRV-567), else in
--- the next. first: the number of the first one among the pass's steps (FM.TIMING_STEPS; a plan on the rows kept starts
--- later). onDone runs once, outside the steps: an error of its own is not a step's. A work given up meanwhile (FRV-568)
--- ends before its next step, without onDone
+-- Run steps one after another, each step(done, fail): the next one in the same frame while it has time left (FRV-567),
+-- else in the next. first: the number of the first one among the pass's steps (FM.TIMING_STEPS; a plan on the rows kept
+-- starts later). onDone runs once, outside the steps: an error of its own is not a step's; onDone(err) when a step ended
+-- with one, in its call or in a later frame of its work (fail(err): it was reported already, FRV-570). A work given up
+-- meanwhile (FRV-568) ends before its next step, without onDone
 local function Chain(steps, onDone, first)
     local i = 0
     pass.steps, pass.first = #steps, first or 1
     local timing, mine = pass.timing, pass.run
+    local function Alive() return GoesOn(mine) end
     local inside, ready = false, false -- a step's call runs now; it said done before it returned
     local run
     local function done()
         if inside then
             ready = true
+        elseif FM.FrameTimeLeft() then
+            return run()
         else
-            FM.NextSlice(run, timing)
+            FM.NextFrame(run, timing, Alive)
         end
+    end
+    local function fail(err)
+        if pass.run == mine and onDone then onDone(err) end
     end
     run = function()
         repeat
@@ -2009,16 +2029,14 @@ local function Chain(steps, onDone, first)
             end
             FM.TimingStep(timing, pass.first + i - 1)
             inside, ready = true, false
-            local ok, err = pcall(steps[i], done)
+            local ok, err = pcall(steps[i], done, fail)
             inside = false
             if not ok then
                 if geterrorhandler then geterrorhandler()(err) end
-                if pass.run ~= mine then return end
-                if onDone then onDone(err) end
-                return
+                return fail(err)
             end
         until not (ready and FM.FrameTimeLeft())
-        if ready then C_Timer.After(0, FM.TimingFrame(timing, run)) end
+        if ready then FM.NextFrame(run, timing, Alive) end
     end
     run()
 end
@@ -2485,7 +2503,7 @@ end
 --   * on: a pass runs when the data changed, and only then: a deep scan, a feed import (FM.OnDeepScanSaved), and what
 --     FM.DataMoved tells: a purchase, a craft, a post, a cancel, a sale, AH mail, units you hold that a row reads, your
 --     recipes, skill, standing, specialization and perks. It makes a new Picks plan too, which keeps what you crafted of
---     its picks
+--     its picks. The session's first one runs in the background after login (FRV-569, below)
 --   * off (the default): only Refresh starts one
 --   * what you change yourself starts nothing, either way: a filter, a dropdown, the Picks row, an ignored item, a hidden
 --     pick, a setting. It is saved, shows at once where the rows computed already tell (a row filter, a search), else it
@@ -2516,7 +2534,7 @@ do
         if not (C_Timer and C_Timer.After) then return end
         C_Timer.After(SETTLE, function()
             if mine ~= n and not Pending(true) then return end
-            if FM.TableShown and FM.TableShown() then FM.EnsureTrade() end
+            if FM.TableShown and FM.TableShown() then FM.EnsureTrade() else FM.FollowLateData() end
         end)
     end
 
@@ -2706,6 +2724,7 @@ StartAgain = function()
 end
 
 local function Join(onDone, why, planOnly)
+    pass.quiet = false -- somebody waits for it now
     local reads = not pass.rowsOf or pass.due -- it reads everything still
     -- (items: what the client did not know of one when the pass asked arrives while it runs, in most first passes of a
     -- session. Its rows have what they have with or without this request; the next pass reads it)
@@ -2781,7 +2800,7 @@ function FM.ComputeTrade(record, onDone, why, planOnly, waited)
     end
     running = true
     PassStart() -- the loader over the tables follows it (FRV-406)
-    pass.dones[1] = onDone
+    pass.dones[1], pass.quiet = onDone, why == "login"
     local timing = FM.TimingStart("pass", why, (FM.TableShown and FM.TableShown() and "w" or "") .. (pass.again and "b" or "")
         .. (waited and "q" or ""))
     pass.timing = timing
@@ -3168,7 +3187,7 @@ function FM.StartTrade(planOnly)
             Deposits()
             done()
         end,
-        function(done)
+        function(done, fail)
             -- Picks plans anew when asked, also while this pass ran (FRV-568), with Auto-refresh on in every pass (one runs
             -- only when the data changed, FRV-673) but one for item data that came late, or when there is no plan yet and
             -- the table shows Picks; otherwise this pass keeps the plan shown now (held)
@@ -3212,7 +3231,8 @@ function FM.StartTrade(planOnly)
             for _, key in ipairs(completed or {}) do pass.completed[#pass.completed + 1] = key end
             FM.ComputePicks(out, { view = view, sources = sources, now = now, nowMinutes = nowMinutes, carry = carry,
                 set = FM.KeptSetPicks(), frozen = frozen, onStep = PassPart, timing = timing,
-                alive = function() return pass.run == mine end }, function()
+                alive = function() return GoesOn(mine) end }, function(err)
+                if err then return fail(err) end
                 -- when, and with which snapshot, listings and stock, this plan was made (the summary line, Refresh's
                 -- tooltip); the snapshot of the pass's start, not one a deep scan saved while it ran
                 -- pickAt also tells plans apart (the sniper's trace, FRV-143, review round 6): always later than the plan
@@ -3309,6 +3329,56 @@ function FM.EnsureTrade(settled)
 end
 
 FM.TradeBusy = function() return running end
+
+---------------------------------------------------------------- the first pass of a session (FRV-569)
+-- The first numbers of a session took the first opening of the marketplace several seconds, the same at every /reload.
+-- With Auto-refresh on they are worked out in the background, FM.BACKGROUND_DELAY seconds after login, so it opens with
+-- rows: at the small budget of a frame (FM.FRAME_BUDGET.quiet) and out of the way of combat, a deep scan and a feed
+-- import (GoesOn), before the Items tab's own pass (trade/Database.lua, FM.FirstPassWaits). It is a pass like any other:
+--   * a feed import or a deep scan whose pass came first made the rows: none follows
+--   * the marketplace opened meanwhile shows this pass's loader and gets its rows, no second one starts (FM.EnsureTrade)
+--   * the plan by the plan step's own rules: the one saved at logout while it stands (FRV-633), else a new one
+--   * item data the client loads late (it is asked for by this pass) is read in the background too, at most LATE times,
+--     so the first opening does not compute everything again for it; what you changed since waits for the opening as ever
+-- Nothing while Auto-refresh is off (the maintainer, FRV-673: no pass starts by itself then; the first tab you open
+-- computes) or while the marketplace is
+do
+    local LATE = 3
+    local waits = false -- it is still to come
+    local late = 0      -- how often late data was read
+
+    -- Whether the session has no rows of the newest snapshot, or only late item data is not in them
+    local function Missing()
+        if not HasSnapshot() then return false end
+        local trade = FM.trade
+        if type(trade) ~= "table" or trade.t ~= FM.R().last.t then return true end
+        return FM.DataPending() and not FM.DataUnread()
+    end
+
+    local function Start()
+        waits = not running and FM.AutoRefresh() and not (FM.MarketEnabled and not FM.MarketEnabled())
+            and Missing()
+        if not waits then return end
+        if FM.BackgroundHeld and FM.BackgroundHeld() then return C_Timer.After(HOLD_SECONDS, Start) end
+        waits = false
+        FM.ComputeTrade(false, nil, "login")
+    end
+
+    FM.On("PLAYER_LOGIN", function()
+        waits = true
+        C_Timer.After(FM.BACKGROUND_DELAY or 5, Start)
+    end)
+
+    -- The data settled after a change while the marketplace is closed
+    function FM.FollowLateData()
+        if waits or running or late >= LATE or type(FM.trade) ~= "table" or not Missing() then return end
+        late = late + 1
+        Start()
+    end
+
+    -- Whether it is still to come: work behind it in the background waits
+    function FM.FirstPassWaits() return waits end
+end
 
 -- Whether the plan shown is about to be replaced: a new one is asked for. The plan is not saved like this
 -- (trade/PickState.lua, FRV-633)

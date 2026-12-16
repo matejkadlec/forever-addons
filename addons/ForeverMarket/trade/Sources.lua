@@ -3760,6 +3760,12 @@ function FM.InMail(key)
     return all, NeverSellable(id) and 0 or all, u[1]
 end
 
+-- The tables FM.Owned and FM.InMail read your bags, bank and mail from: a new one each time their units may have
+-- changed, never one written into, so a work over several frames (a plan, FRV-570) sees by them whether to look again
+function FM.StockTables()
+    return BagIndex(), (BankReading()), MailIndex()
+end
+
 -- The mail's units in one text, "id:units" in ID order: a look into the mailbox or a purchase on its way changes what
 -- a plan holds (FRV-309)
 local function MailSignature()

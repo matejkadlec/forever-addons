@@ -2696,7 +2696,8 @@ does (see Auto-refresh under Picks: one switch for every tab):
     * **Checked**, a pass runs when the data changed, and only then: a saved deep scan and a feed import
       (`FM.OnDeepScanSaved`) at once, and what the game tells, `FM.DataMoved(why)`: a purchase at the AH or a vendor, a
       craft, a post, a cancel, a sale or an ended auction, AH mail, units in your bags, bank or mail that the numbers
-      read, your recipes, skill, reputation, specialization and Legacy perks and a character forgotten. What is only
+      read, your recipes, skill, reputation, specialization and Legacy perks and a character forgotten. The session's
+      first one runs in the background 5 seconds after login (1.179, FRV-569, What a pass computes). What is only
       read late is none: Questie's data (the first pass waits for it) and a pattern item's that says nothing new; one
       that says you know its recipe brings a pass that keeps the plan (`FM.DataMoved(why, late)`). Such a change waits
       10 s for the next one, at most two minutes, so a burst (ten posts, a batch of crafts) makes one pass; with the
@@ -2725,7 +2726,8 @@ does (see Auto-refresh under Picks: one switch for every tab):
       they would show nothing of a recipe you learned else), "your specialization changed", "a character is gone" and on
       Farm "your level changed", "new gathers logged" and "new kills logged". Gear and a level that changed on Upgrades
       while it was off are scored once it is on (`FM.UpgradesCatchUp`)
-    * The first view of a tab in a session computes it when it has no rows yet, either way; a plan without any pick is
+    * The first view of a tab in a session computes it when it has no rows yet, either way (checked, the pass after
+      login mostly made them already); a plan without any pick is
       kept like any other (until 1.174 it counted as none, FRV-418)
     * **What you do to one pick changes its row alone** (1.172, FRV-646, with Auto-refresh off; since 1.175 always;
       `FM.RemakePick`, `FM.PlaceFrozen`): a lower amount frees gold for nobody, a higher one is judged with the gold,
@@ -3855,6 +3857,22 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   * The data deleted meanwhile (`/fm wipe confirm`): a pass that would start its work ends without numbers instead, and
     the next scan's computes again.
   * A pick made again after an edit (`FM.ReplanPicks`) is no pass: its row alone, in one go.
+* **The session's first pass runs in the background after login** (1.179, FRV-569; tests `firstpass_test.lua`): with
+  Auto-refresh on it starts 5 seconds after login (`FM.BACKGROUND_DELAY`) with the marketplace closed, for the newest
+  snapshot, so the marketplace opens with rows and a plan instead of the loader (5.8 s at 60 frames a second on the
+  maintainer's data until 1.178, at every `/reload`). The pass takes about 10 s there, at the small budget of a frame
+  (below). It is a pass like any other (`FM.ComputeTrade`, why `login`):
+  * It makes the plan the plan step's own rules ask for: the one saved at logout while it stands, else a new one.
+  * It stays out of the way (`FM.BackgroundHeld`, the Items tab's rules): in combat, while a deep scan is read or saved
+    and while the feed is imported it does not start, and stops between two slices when that begins; every 0.5 s it looks
+    whether it may go on. Once you open the marketplace nothing holds it.
+  * Nothing runs twice: a pass a feed import or a deep scan started is the first one; the marketplace opened while it
+    runs shows its loader and gets its rows, at the loader's budget from then on. The Items tab's own pass comes after it.
+  * An item's data the client loads late, asked for by the pass itself (`FM.DataMoved(why, late)`), is read in the
+    background too while the marketplace is closed, at most three times a session. A real change of the data since waits
+    for the opening, as ever: the rows before show under the loader meanwhile.
+  * With Auto-refresh off nothing runs at login (FRV-673: no pass starts by itself then), the first tab you open computes;
+    nor with the marketplace off or without a snapshot.
 * **The session's first pass waits for Questie's data** (1.170, FRV-568): its first step reads QuestieDB's patterns and
   vendors, which are read once per session in the background (`trade/QuestieVendors.lua`). Until 1.169 the pass ran
   without them and the end of that read asked for a second whole pass: the "Computing again..." of every first opening
@@ -3867,17 +3885,34 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   deadline (`FM.FRAME_BUDGET`): **8 ms** while a loader of the marketplace is on the screen (you wait for it), **4 ms**
   otherwise (the window closed, a scan being saved, an import at login) and always in combat. `FM.RunSliced(list,
   perFrame, fn, onDone, timing, alive)` works through a list until the deadline, looking at the clock after every
-  entry; `FM.NextSlice(fn, run, alive)` goes on with the next step at once while the frame has time left. Two works
+  entry; the steps of a pass go on at once while the frame has time left, else in the next one (`FM.NextFrame(fn, run,
+  alive)`, 1.179: `alive()` is asked there, false drops the work, a number holds it that many seconds). Two works
   side by side share the frame's time. Where a frame ends changes no result: the same rows, plan and saved records.
   Without `debugprofilestop` the old fixed counts (`perFrame`) apply.
   * A block that cannot be cut takes longer than the budget: on the maintainer's data (2026-12-15, outside the game) the
-    recipes and vendors read (step 1, about 0.12 s), the craft rows (0.04 s), the past averages (0.04 to 0.11 s), single
-    Learn and vendor slices (up to 0.09 s) and the plan (0.12 to 0.35 s by the gold).
+    recipes and vendors read (step 1, about 0.12 s), the craft rows (0.04 s), the past averages (0.04 to 0.11 s) and
+    single Learn, vendor and flip slices (up to 0.17 s). Until 1.178 the plan too (0.12 to 0.35 s by the gold): next.
   * Saving a deep scan is smooth and takes longer: 7,348 items in 394 frames, 6.6 s at 60 frames a second, instead of
     30 frames of up to 0.19 s. The scan counts once it is saved, as before; a logout or `/reload` meanwhile finishes it
     at once (`PLAYER_LOGOUT`, the gold in its record the last one recorded: the client says 0 there).
   * Own budgets of their own files stay: the deep scan's walk, Level up's route, the Items tab, the clean-up of old
     records. Upgrades' scoring shares the frame's time since 1.176 (FRV-571; 6 ms of its own until then).
+* **The plan, candidate by candidate** (1.179, FRV-570, trade/Picks.lua; tests `planframes_test.lua`): a plan judges its
+  candidates several times over (230 to 1,200 evaluations on the maintainer's data, up to 1 ms each in the game); until
+  1.178 one whole look at them was a single frame, the hitch when a plan appeared. Now its work (`FM.PlanPass`) is a
+  coroutine that stops between two candidates once the frame's time is up (`FM.PlanBreak`) and goes on there in the next
+  frame; an evaluation itself is never cut (Lua 5.1 cannot leave a `pcall` like that). Measured (15 plans each of two
+  characters, outside the game): the same plans, their longest frame 190 to 840 ms before, 17 to 28 ms now. A plan waits
+  longer than its work for it: 8 ms of a 16.7 ms frame are the loader's budget, so 0.2 s of work take about 0.4 s at 60
+  frames a second.
+  * Where its frames end changes nothing: the gold, your listings and deposits are read at its start, the units you hold
+    once per item, and its state waits aside between its frames, so an edit or a tooltip judging a pick of its own does not
+    reach it.
+  * Units that came or left between two of its frames (`FM.StockTables` tells whether to look, `FM.PlanUnitsMoved`
+    compares what the plan has read) start it again, at most 3 times (`FM.PLAN_RESTARTS`); what you buy for a pick
+    meanwhile is its progress, no new units.
+  * Given up (the pass starts again, FRV-568) it is dropped: the plan shown stays as it is until a whole new one is there.
+    An error in one of its later frames ends the pass, as one in its first frame does.
 * **One parse per item** (FRV-566): an item's records are one text (`d`, below). The first step that needs a number of them
   splits them and works out every number a pass may ask for (`Reading`: the reference price, the last price, the usual
   price, the sold rates, the buyers and the units listed, the flip signals); the later steps and the plan find them. The
@@ -4197,7 +4232,8 @@ Overview group; its tooltip says what it holds.
   With Auto-refresh off it runs for Refresh and the first view of a session alone (1.175, FRV-673), and Refresh glows on
   newer data (`FM.DatabaseWaits`);
   it waits (`Held`, every 0.5 s) in combat, while a deep scan is read or saved, the feed is imported or another pass
-  runs (the trade pass, Farm's, Pawn's scoring), and not at all while the marketplace is off. So the tab opens on
+  runs (the trade pass, after login the session's first one before it, 1.179, FRV-569; Farm's, Pawn's scoring), and not
+  at all while the marketplace is off. So the tab opens on
   numbers worked out already, never under the loader; the footer says "prices of n of m items worked out..." while
   the pass runs. The numbers stay in memory, never in the saved variables. No incremental pass (measured on the
   maintainer's data of 2026-12-10, 7,795 items, 3.25 s a pass: 7,265 items were listed in the latest snapshot, so

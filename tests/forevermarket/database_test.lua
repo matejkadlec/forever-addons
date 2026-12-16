@@ -400,6 +400,7 @@ H.test("database: after login the pass waits a few seconds, then works every pri
     local FM, env = Setup()
     Stepper(env)
     FM.SweepItems = function() end -- the saved data's sweep is its own test's
+    FM.ComputeTrade = function() end -- and so is the marketplace's first pass, which goes first (firstpass_test.lua)
     env.FireEvent("PLAYER_LOGIN")
     for _ = 1, 10 do env.Step() end
     H.eq(FM.DatabaseBusy(), true, "started by the login")

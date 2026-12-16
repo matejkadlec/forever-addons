@@ -380,9 +380,12 @@ function FM.PickShareNote(limited)
         or string_format(" (the plan's gold, %s, buys no more)", M(P.budgetLeft))
 end
 
--- Units you own (bags, bank and what waits in your mail, FRV-309; not what you wear): usable for crafting
+-- Units you own (bags, bank and what waits in your mail, FRV-309; not what you wear): usable for crafting. Read once per
+-- pass, as OwnedOf's: a plan takes several frames (FRV-570)
 local function ItemCount(key)
-    return (FM.Owned(key) or 0) + (FM.InMail and FM.InMail(key) or 0)
+    local counted = P.counted
+    if not counted[key] then counted[key] = (FM.Owned(key) or 0) + (FM.InMail and FM.InMail(key) or 0) end
+    return counted[key]
 end
 
 local function Ladder(key)
@@ -3337,7 +3340,9 @@ local function TooLittle(row)
     return not row.profit or not Earns(row.profit / makes, row.cost / makes)
 end
 
-local function Candidates(out, why)
+-- Break: called between two rows by a plan, which goes on in the next frame there (FM.PlanBreak, FRV-570)
+local function Candidates(out, why, Break)
+    Break = Break or function() end
     local list = {}
     local OUT_OF_SCOPE = "a recipe of another of your characters (Character)"
     -- Picks' Rarities (FRV-278): an item of an unchecked quality is no candidate (the crafted, resold or listed item;
@@ -3520,6 +3525,7 @@ local function Candidates(out, why)
     -- knows before a recipe to learn, then units to list, then a recipe to level for; the first in their order
     -- (FM.SortCrafters) crafts or learns it, the others are named with it (crafters)
     for _, base in ipairs(out.crafts or EMPTY) do
+        Break()
         local rows = FM.CrafterRows(base, P.char)
         local best, group, byRow, first, stock = nil, {}, {}, nil, nil
         local function Take(row, foreign)
@@ -3565,6 +3571,7 @@ local function Candidates(out, why)
     end
     FM.PicksHolder(nil) -- vendor resells and flips: the logged-in character's stock
     for _, row in ipairs(out.vendor or EMPTY) do
+        Break()
         local listedWhy = ListedOut(row)
         if FM.IsExcluded(row.key) then
             why[row.key] = "excluded"
@@ -3581,6 +3588,7 @@ local function Candidates(out, why)
         end
     end
     for _, row in ipairs(out.flips or EMPTY) do
+        Break()
         local listedWhy = ListedOut(row)
         if FM.IsExcluded(row.key) then
             why[row.key] = "excluded"
@@ -5590,10 +5598,11 @@ local function StartPass(ctx)
     local gold, chars = FM.PicksGold(filters.allGold)
     P = { view = ctx.view, sources = ctx.sources, now = ctx.now, nowMinutes = ctx.nowMinutes, today = DayOf(ctx.now),
         demand = {}, owned = {}, stockLeft = {}, taken = {}, used = {}, toolsBought = {}, listings = listings,
+        counted = type(ctx.counted) == "table" and ctx.counted or {}, -- the tools you hold (ItemCount)
         stationBuyer = {}, -- the item of the pick that buys each crafting station of the plan (FRV-407, Tools)
         cooldownUsed = {}, -- the recipe cooldowns the plan's picks cast (FRV-520, FM.PicksCooldownWhy)
         listInfo = listInfo, yours = listed and type(listed.yours) == "table" and listed.yours or {},
-        book = FM.ListingsRecord(ctx.nowMinutes), usual = {}, deposits = DepositShares(),
+        book = ctx.book or FM.ListingsRecord(ctx.nowMinutes), usual = {}, deposits = ctx.deposits or DepositShares(),
         filters = filters, noStock = filters.noStock and true or false, level = FM.PlayerLevel(), prof = FM.TableProf(s),
         -- the character whose recipes count (FRV-622): FM.CHAR_ALL or a character's key; me: the logged-in one
         char = FM.TableChar(s), me = FM.PlayerName(),
@@ -5712,11 +5721,98 @@ function FM.PlanPassShare(pass, fill)
     return from + (to - from) * fill
 end
 
+-- A plan judges every candidate several times over (a few hundred evaluations, about 1 ms each in the game), so it is
+-- spread over frames, candidate by candidate (FRV-570; until 1.178 a frame held a whole look at them, up to 0.4 s). Its
+-- work (FM.PlanPass) is one coroutine: it stops between two candidates when the frame's time is up (FM.PlanBreak) and
+-- goes on there in the next one. Lua 5.1 cannot leave a pcall like this, so an evaluation is never cut. What it reads,
+-- it reads as of its start; where its frames end changes nothing of the plan:
+--   * its state P is only there while it works: between its frames it waits here, untouched by what else judges a pick
+--     meanwhile (an edit, FM.ReplanPicks; a tooltip)
+--   * the gold, your listings and deposits are read at its start, the units you hold once per item (OwnedOf, ItemCount).
+--     When your bags, bank or mail changed between two frames, those units are read again: one that came or left (not
+--     bought since, a purchase is the picks' progress, OwnedOf) starts the plan again, at most FM.PLAN_RESTARTS times
+--   * given up (ctx.alive says no, FRV-568; asked by FM.NextFrame) its coroutine is dropped. It writes into out alone,
+--     which nothing shows before done(), and what it saves (R.dipWaits, the plan log) it saves in the piece that ends
+--     with done()
+FM.PLAN_RESTARTS = 3
+
+-- Between two pieces of a plan's work: the rest waits for the next frame once this one's time is up. step: between two of
+-- its steps, where it waits also without the client's clock (FM.FrameTimeLeft: nil), one step a frame
+function FM.PlanBreak(step)
+    local left = FM.FrameTimeLeft()
+    if left == false or (step and not left) then coroutine.yield() end
+end
+
+-- Whether units the waiting plan (its state) has read are others now
+function FM.PlanUnitsMoved(state)
+    local outer, owned, counted, holder = P, state.owned, state.counted, state.holder
+    P = state
+    P.owned, P.counted, P.holder = {}, {}, nil
+    local moved = false
+    for key, was in pairs(owned) do
+        -- (another character's own units, FM.PicksStockKey, do not change while you play this one)
+        local now = not key:find("@", 1, true) and OwnedOf(key)
+        for i = 1, now and 8 or 0 do moved = moved or now[i] ~= was[i] end
+    end
+    for key, was in pairs(counted) do moved = moved or ItemCount(key) ~= was end
+    P.owned, P.counted, P.holder = owned, counted, holder
+    P = outer
+    return moved
+end
+
+-- Makes the plan into out, then done(): within the call when the frame has the time for it, else over the next frames.
+-- An error in its first piece is the caller's; one in a later frame is reported and ends it with done(error). ctx as
+-- FM.PlanPass takes it, with alive (whether the plan is still wanted), timing (its run, /fm perf) and onStep
+function FM.ComputePicks(out, ctx, done)
+    local work, state, starts, own
+    local bags, bank, mail -- the tables your units were read from (FM.StockTables: a change makes new ones)
+    local function Tables()
+        if FM.StockTables then return FM.StockTables() end
+    end
+    local function Start()
+        work, state, starts = coroutine.create(FM.PlanPass), nil, (starts or 0) + 1
+        own = setmetatable({}, { __index = ctx }) -- what it has read for its passes: another start reads it anew
+        bags, bank, mail = Tables()
+    end
+    local function Moved()
+        local nowBags, nowBank, nowMail = Tables()
+        if nowBags == bags and nowBank == bank and nowMail == mail then return false end
+        bags, bank, mail = nowBags, nowBank, nowMail
+        return FM.PlanUnitsMoved(state)
+    end
+    local function Piece()
+        local outer = P
+        P = state
+        local ok, err = coroutine.resume(work, out, own)
+        state, P = P, outer
+        if not ok then return err or "the plan stopped" end
+        if coroutine.status(work) == "dead" then return nil, true end
+    end
+    local function Later()
+        -- (between two planning passes there is no state: the next one looks)
+        if state and starts <= FM.PLAN_RESTARTS and Moved() then Start() end
+        local err, over = Piece()
+        if err then
+            if geterrorhandler then geterrorhandler()(err) end
+            return done(err)
+        end
+        if over then return done() end
+        FM.NextFrame(Later, ctx.timing, ctx.alive)
+    end
+    Start()
+    local err, over = Piece()
+    if err then error(err, 0) end
+    if over then return done() end
+    FM.NextFrame(Later, ctx.timing, ctx.alive)
+end
+
+-- The work of a plan (FM.ComputePicks runs it, as a coroutine).
 -- ctx = { view, sources, now, nowMinutes, carry (FRV-104), set = FM.SetPickList() (FRV-188), and for a plan made again
 -- after an edit asOf, owned, funds, removed }. A plan that fills fewer places than Y with gold left is planned again
--- (FRV-240): this function once more, a frame later, with ctx.again = { pass, places (the places it filled), keep (its
--- picks that could not use more), short (why the first pass had fewer picks than Y) }; done() runs after the last pass
-function FM.ComputePicks(out, ctx, done)
+-- (FRV-240): this function once more, as a step of its own, with ctx.again = { pass, places (the places it filled), keep
+-- (its picks that could not use more), short (why the first pass had fewer picks than Y) }; out has the last pass's picks
+function FM.PlanPass(out, ctx)
+    local Break = FM.PlanBreak
     FM.VendorsNewPass() -- its steps name the vendors nearest to where you are now (FRV-650)
     -- FRV-282: the plan picks of the plan shown (FM.trade) before this plan is made, for out.pickLeft; read once, in the
     -- first pass (a later pass's ctx inherits it), and copied: a plan made again after an edit writes into FM.trade
@@ -5733,9 +5829,19 @@ function FM.ComputePicks(out, ctx, done)
     -- the plan's frames belong to the run of the pass that makes it (ctx.timing: core/Timing.lua, /fm perf, FRV-564)
     FM.TimingCount(ctx.timing, "plans")
     -- the next step in the same frame while it has time left (FRV-567)
-    -- (ctx.alive: a plan its pass gave up meanwhile ends there, FRV-568)
-    local function NextStep(fn) return FM.NextSlice(fn, ctx.timing, ctx.alive) end
+    local function NextStep(fn)
+        Break(true)
+        return fn()
+    end
+    -- your listings' record and deposits are read from the logs: each a piece of its own, kept by the plan's later passes
+    if not ctx.book then
+        ctx.deposits = DepositShares()
+        Break()
+        ctx.book = FM.ListingsRecord(ctx.nowMinutes)
+        Break()
+    end
     local funds, gold = StartPass(ctx)
+    Break()
     FM.HideTimer() -- a hidden pick's time ends: the plan is made again with it (FRV-627)
     out.pickGold = gold
     out.pickFunds = funds -- the summary line and its tooltip: which budget, whose gold
@@ -5748,7 +5854,7 @@ function FM.ComputePicks(out, ctx, done)
     out.pickSetDropped = {}
 
     local why = {}
-    local candidates = Candidates(out, why)
+    local candidates = Candidates(out, why, Break)
     local cache, first = {}, {}
     local chosen, levels = {}, {}
     local taken = {}
@@ -5801,6 +5907,7 @@ function FM.ComputePicks(out, ctx, done)
         local held = pick.fromHeld and pick
         local tried = P.tried
         if not held then
+            Break()
             P.heldOnly = true
             local ok, again = pcall(Evaluate, c)
             P.heldOnly = nil
@@ -5856,6 +5963,7 @@ function FM.ComputePicks(out, ctx, done)
     -- its share. One that cannot (its batch, the room, the units listed, what you hold, its minimum profit) keeps its size
     -- when the plan is planned again
     local function CanUseMore(c, pick)
+        Break()
         local share, tried = P.perPick, P.tried
         P.perPick = P.budgetLeft
         local ok, more = pcall(Evaluate, c)
@@ -5935,6 +6043,7 @@ function FM.ComputePicks(out, ctx, done)
             local members, at = {}, {}
             P.toolsBought[name] = true
             for _, i in ipairs(need[name]) do
+                Break()
                 local ok, pick = pcall(Evaluate, candidates[i])
                 if not ok and geterrorhandler then geterrorhandler()(pick) end
                 -- (only a pick that makes it: a Stock pick lists what you hold and needs no station, review round 1)
@@ -5982,23 +6091,25 @@ function FM.ComputePicks(out, ctx, done)
                 -- judged one after another as the plan would take them, then undone; each must pay its part
                 local snap = Snap()
                 P.stationGroup = { name = name, price = price, n = size, share = share }
-                local ok, picks = pcall(function()
-                    local list = {}
-                    for j, m in ipairs(order) do
+                local picks = {}
+                for j, m in ipairs(order) do
+                    Break()
+                    local ok, pick = pcall(function()
                         local pick = Evaluate(candidates[m.i])
                         if not pick or not pick.stationCost or DiversityOut(pick) then return nil end
                         Commit(pick, ShownRank(#chosen + j))
                         TakePlace(pick)
-                        list[j] = pick
+                        return pick
+                    end)
+                    if not ok and geterrorhandler then geterrorhandler()(pick) end
+                    if not (ok and pick) then
+                        picks = nil
+                        break
                     end
-                    return list
-                end)
+                    picks[j] = pick
+                end
                 P.stationGroup = nil
                 Back(snap)
-                if not ok then
-                    if geterrorhandler then geterrorhandler()(picks) end
-                    picks = nil
-                end
                 local total, invest, time = 0, 0, 0
                 for _, pick in ipairs(picks or EMPTY) do
                     total, invest, time = total + pick.score, invest + (pick.invest or 0), time + (pick.secs or 0)
@@ -6123,6 +6234,7 @@ function FM.ComputePicks(out, ctx, done)
         local picks, reasons, tried, keptOut = {}, {}, {}, {}
         for i, c in ipairs(candidates) do
             if not taken[i] then
+                Break()
                 local ok, pick, reason = pcall(Evaluate, c)
                 if not ok then
                     if geterrorhandler then geterrorhandler()(pick) end
@@ -6212,6 +6324,7 @@ function FM.ComputePicks(out, ctx, done)
 
     -- A set pick for your number: nil and why when it is none (or only lists what you hold: nothing to set)
     local function SetPick(c)
+        Break()
         local ok, pick, reason = pcall(Evaluate, c)
         if not ok then
             if geterrorhandler then geterrorhandler()(pick) end
@@ -6281,6 +6394,7 @@ function FM.ComputePicks(out, ctx, done)
         local picks, places, helds = {}, {}, {}
         for i, c in ipairs(candidates) do
             if not taken[i] and c.kind ~= "level" then
+                Break()
                 local ok, pick = pcall(Evaluate, c)
                 if not ok and geterrorhandler then geterrorhandler()(pick) end
                 pick = ok and pick or nil
@@ -6442,6 +6556,7 @@ function FM.ComputePicks(out, ctx, done)
         local picks, oks, tried, keptOut = {}, {}, {}, {}
         for _, i in ipairs(again) do
             local c = candidates[i]
+            Break()
             local ok, pick = pcall(Evaluate, c)
             if not ok and geterrorhandler then geterrorhandler()(pick) end
             pick = ok and pick or nil
@@ -6588,11 +6703,11 @@ function FM.ComputePicks(out, ctx, done)
         if not changed and P.dynamic and P.pass == 1 and next(P.limited) ~= nil then changed = true end
         if P.pass < 4 and own > 0 and more and changed and P.budgetLeft > 0 and P.budgetLeft >= 0.01 * P.budget then
             local short = ctx.again and ctx.again.short or ShortReason(candidates, taken, chosen, why)
-            local again = setmetatable({ funds = funds, owned = P.owned, listed = out.pickListed,
+            local again = setmetatable({ funds = funds, owned = P.owned, counted = P.counted, listed = out.pickListed,
                 dynamic = P.dynamic == true, slots = P.slots, countWhy = P.countWhy, minSlots = P.minSlots, formula = P.formula,
                 again = { pass = P.pass + 1, places = #chosen, keep = P.limited, short = short, wide = wide } }, { __index = ctx })
             P = nil
-            return NextStep(function() return FM.ComputePicks(out, again, done) end)
+            return NextStep(function() return FM.PlanPass(out, again) end)
         end
         -- done: the plan (your set picks in their places), then further good picks outside it (each on its own);
         -- recipes to level for are kept apart (out.pickLevels), they are nothing to do now
@@ -6607,6 +6722,7 @@ function FM.ComputePicks(out, ctx, done)
         for i, c in ipairs(candidates) do
             local p = first[i]
             if p and p.fromHeld and not c.drop and not shown[p.key] then
+                Break()
                 local ok, now = pcall(Evaluate, c)
                 local kept = ok and now and DiversityOut(now)
                 if kept and not HeldCraft(c, now) then c.drop = { why = kept, after = #chosen, tried = P.tried, gold = false } end
@@ -6804,9 +6920,7 @@ function FM.ComputePicks(out, ctx, done)
         local ok, err = pcall(LogPlan, picks, P.asOf ~= nil or setChosen[1] ~= nil or next(P.removed) ~= nil)
         if not ok and geterrorhandler then geterrorhandler()(err) end
         P = nil
-        done()
     end
-    -- the first look a frame after the readings of the count, so no frame holds two full looks
     local function Begin()
         -- your frozen picks take what they still need first (FRV-404)
         for _, p in ipairs(frozenIn) do p.frozenTaken = FM.FrozenTake(p) end
@@ -7227,7 +7341,7 @@ end
 -- no budget, gold, units you hold or minimum profit, as the tab's AH flips have none. A vendor's limited stock is the
 -- row's own (FM.VendorFlipRow in trade/Calc.lua takes it at the vendor the row buys at). ctx = { view, now, nowMinutes }
 -- of the pass. Returns a function(row) -> { max, dep, commodity }, or nil and why the item has no vendor flip. Each call
--- runs with its own pass state (P) and puts the plan's back: the pass of Picks may be between two of its steps
+-- runs with its own pass state (P) and puts the one before back
 function FM.VendorFlipSizer(ctx)
     local s = FM.GetSettings()
     local lag = ctx.view.source == "api" and FEED_LAG or SNAPSHOT_LAG

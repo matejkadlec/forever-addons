@@ -36,6 +36,7 @@ local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
 local table_sort = table.sort
+local string_match = string.match
 
 local DURATION_HOURS = { ["1"] = 2, ["2"] = 8, ["3"] = 24 } -- Blizzard's duration menu on Forever (scan/Ledger.lua)
 local WINDOW = 72 * 60       -- the record: your posts of the last 72 hours
@@ -211,11 +212,16 @@ local RecordBatches -- below: your batches per item (FRV-442)
 function FM.ListingsRecord(now, fill)
     local r = fill and fill.r or FM.R()
     local since = fill and fill.from or (now - WINDOW - LONGEST)
+    -- A line's minute when it is after `from`: read first, most lines of the logs are older and need no split (FRV-570)
+    local function After(line, from)
+        local t = Dec(string_match(line, "^[^,]*"))
+        return t and t > from and t or nil
+    end
     local posts, byKey, names = {}, {}, {}
     for i, line in ipairs(type(r.posts) == "table" and r.posts or {}) do
-        local f = FM.Split(line, ",")
-        local t = Dec(f[1])
-        if t and t > since and t <= now and f[3] and (f[7] == "i" or f[7] == "c") then
+        local t = After(line, since)
+        local f = t and FM.Split(line, ",")
+        if t and t <= now and f[3] and (f[7] == "i" or f[7] == "c") then
             local hours = DURATION_HOURS[f[6]] or 24
             local L = { i = i, t = t, char = f[2], key = f[3], n = Dec(f[4]) or 1, unit = Dec(f[5]) or 0, hours = hours,
                 kind = f[7], aid = (f[8] and f[8] ~= "") and f[8] or nil, finish = t + hours * 60, sold = 0, times = {},
@@ -251,9 +257,9 @@ function FM.ListingsRecord(now, fill)
     end
     local sales = {}
     for i, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
-        local f = FM.Split(line, ",")
-        local t = Dec(f[1])
-        if f[3] == "seller" and t and t > since - SLACK then
+        local t = After(line, since - SLACK)
+        local f = t and FM.Split(line, ",")
+        if t and f[3] == "seller" then
             local key = KeyOfName(f[4])
             if key then
                 sales[key] = sales[key] or {}
@@ -290,10 +296,10 @@ function FM.ListingsRecord(now, fill)
     local events, byAid, expiries = {}, {}, {}
     local notices = {} -- the AH's word that an auction sold, by auction (FRV-638)
     for i, line in ipairs(type(r.events) == "table" and r.events or {}) do
-        local f = FM.Split(line, ",")
-        local t = Dec(f[1])
-        local kind = f[3]
-        if t and t > since then
+        local t = After(line, since)
+        local f = t and FM.Split(line, ",")
+        local kind = f and f[3]
+        if t then
             if kind == "osold" or kind == "opart" or kind == "ocancel" or kind == "ogone" or kind == "oexpire" then
                 local e = { i = i, t = t, kind = kind, key = f[4], qty = Dec(f[5]) or 1, buyout = Dec(f[6]) or 0,
                     aid = (f[7] and f[7] ~= "") and f[7] or nil, prev = Dec(f[8]) }
