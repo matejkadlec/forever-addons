@@ -8,6 +8,7 @@ local L = ns.L
 -- match of the settings' feature search, the priorities (the order of the alerts, the arrow's target), the
 -- timing records of /fcf debug timing and the read of a unit's GUID.
 
+local math_abs = math.abs
 local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
@@ -44,8 +45,8 @@ ns.FALLBACK_MAP_YARDS = 1000
 -- Your own placement is remembered this much longer than its lifetime (seconds): the game takes the object away a
 -- moment after the AddOn counts it as expired, and a sighting in between would alert as someone else's (FRV-654)
 ns.OWN_GRACE = 60
--- A placement reported this much later than yours in the same spot is another player's (seconds); a smaller
--- difference is your own report, back from the channel or passed on by a player at your object
+-- A placement reported this much earlier or later than yours in the same spot is another player's (seconds); a
+-- smaller difference is your own report, back from the channel or passed on by a player at your object
 ns.SAME_PLACEMENT = 30
 
 ns.SOURCE_PLACED = "placed"
@@ -199,23 +200,42 @@ end
 -- An entry: { key, map, x, y, time (placed or last seen), kind ("p"/"s"), expires, source, alerted, owner (the
 -- character who placed it, only for your account's own placements) }
 
--- The entry of the same object close enough to this find, or nil; sizeOf(map) returns the map's size in yards
+-- True when a find may belong to this entry (same object and map). Your own placement has an entry of its own, never
+-- one with someone else's object (FRV-654): it joins only your earlier one, and a placement others report joins yours
+-- only at the same time (your own report coming back)
+local function MayMerge(entry, find)
+    if find.owner then
+        return entry.owner == find.owner
+    end
+    if entry.owner and find.kind == "p" then
+        return math_abs(find.time - entry.time) <= ns.SAME_PLACEMENT
+    end
+    return true
+end
+
+-- The entry of the same object close enough to this find, or nil; sizeOf(map) returns the map's size in yards. One
+-- of your own placements goes first (the nearest of them), so your object seen again is never taken for another one
 function ns.FindEntry(list, find, sizeOf)
     local width, height
     if sizeOf then
         width, height = sizeOf(find.map)
     end
+    local other, own, ownDistance
     for _, entry in ipairs(list) do
-        if entry.key == find.key and entry.map == find.map then
+        if entry.key == find.key and entry.map == find.map and MayMerge(entry, find) then
             local hover = entry.source == ns.SOURCE_HOVER or find.source == ns.SOURCE_HOVER
             local limit = hover and ns.HOVER_MERGE_RADIUS or ns.MERGE_RADIUS
             local distance = ns.Distance(entry.x, entry.y, find.x, find.y, width, height)
             if distance and distance <= limit then
-                return entry
+                if not entry.owner then
+                    other = other or entry
+                elseif not own or distance < ownDistance then
+                    own, ownDistance = entry, distance
+                end
             end
         end
     end
-    return nil
+    return own or other
 end
 
 -- Add a find (key, map, x, y, time, kind, source, and owner for your own placement) to the list or merge it into
@@ -243,20 +263,16 @@ function ns.AddFind(list, find, duration, sizeOf)
     local placed = false
     if find.kind == "p" then
         if find.owner then
-            entry.owner = find.owner
-        elseif entry.owner and find.time - entry.time > ns.SAME_PLACEMENT then
-            -- another player placed one where yours stood: from now on the entry is theirs and alerts as theirs
-            entry.owner = nil
-            entry.placedByYou = nil
-            entry.alerted = false
-            entry.source = find.source
+            -- you placed it again: the new one's place and time
             entry.x, entry.y = find.x, find.y
-        end
-        -- a later placement is a new object in the same spot; yours was placed right now
-        if find.owner or entry.kind ~= "p" or find.time > entry.time then
+            entry.time = find.time
+            entry.expires = find.time + duration + ns.OWN_GRACE
+            placed = true
+        elseif not entry.owner and (entry.kind ~= "p" or find.time > entry.time) then
+            -- a later placement is a new object in the same spot (your own one's time is exact already)
             entry.kind = "p"
             entry.time = find.time
-            entry.expires = find.time + duration + (entry.owner and ns.OWN_GRACE or 0)
+            entry.expires = find.time + duration
             placed = true
         end
     elseif entry.kind == "s" and find.time > entry.time then

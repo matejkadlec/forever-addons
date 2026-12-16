@@ -622,7 +622,7 @@ local function Tick()
     UpdateZone()
     if not waypointsRestored then
         waypointsRestored = true
-        ns.RestoreWaypoints(db.known, ns.IsEntryShown)
+        ns.RestoreWaypoints(db.known, MayAlert)
     end
     ns.PollRange()
     ns.PollNear()

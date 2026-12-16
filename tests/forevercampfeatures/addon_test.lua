@@ -568,17 +568,43 @@ H.test("placed: your own does not alert as a new one when its 15 minutes end, th
     H.eq(#seen.sounds, 1, "an oven found then is another player's")
 end)
 
-H.test("placed: another player's placement in the spot of yours alerts as theirs (FRV-654)", function()
+H.test("placed: near another player's camp feature yours stays quiet and theirs alerts, wherever you walk (FRV-654)", function()
+    for _, yoursFirst in ipairs({ true, false }) do
+        local ns, env, seen = Load()
+        -- theirs stands 28 yards east of yours
+        local function Theirs()
+            env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,413,736,p,0", "CHANNEL", "Someone")
+        end
+        if not yoursFirst then Theirs() end
+        env.clock = env.clock + 60
+        PlaceOven(env)
+        OvenInRange(env, true)
+        env.tick()
+        env.clock = env.clock + 60
+        if yoursFirst then Theirs() end
+        H.eq(#seen.sounds, 1, "theirs alerts")
+        H.same(seen.waypoints[1], { IRONFORGE, 0.413, 0.736, title = "Iron Oven" }, "where they placed it")
+        H.eq(seen.sent[1].text, "1,ironoven,1455,385,736,p,0", "yours is shared with its own place")
+        -- 3 yards west of yours, 31 from theirs, still in range of yours
+        env.px = 0.382
+        Later(env)
+        env.tick()
+        H.same({ #ns.Known(), #seen.sounds, #seen.waypoints }, { 2, 1, 1 }, "your own oven stays quiet")
+    end
+end)
+
+H.test("placed: a waypoint of your own does not come back after a reload with the option off again (FRV-654)", function()
     local ns, env, seen = Load()
+    ns.SetOption("alertOwn", true)
     PlaceOven(env)
     OvenInRange(env, true)
     env.tick()
-    env.clock = env.clock + 300
-    env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,395,736,p,0", "CHANNEL", "Someone")
-    H.eq(#ns.Known(), 1, "one known oven")
-    H.eq(#seen.sounds, 1, "their oven alerts")
-    H.same(seen.waypoints[1], { IRONFORGE, 0.395, 0.736, title = "Iron Oven" }, "where they placed it")
-    H.eq(ns.Known()[1].source, "shared", "listed as theirs")
+    H.eq(#seen.waypoints, 1, "the option on")
+    ns.SetOption("alertOwn", false)
+    ns, env, seen = Load({ saved = env.ForeverCampFeaturesSettings })
+    env.tick()
+    H.eq(#ns.Known(), 1, "still known")
+    H.eq(#seen.waypoints, 0, "no waypoint")
 end)
 
 H.test("placed: on another character of yours it alerts like any other (FRV-654)", function()
@@ -614,14 +640,14 @@ H.test("placed: with \"Alert for camp features I place\" on, your own Iron Oven 
     H.eq(env.ForeverCampFeaturesSettings.alertOwn, false, "Defaults switches it off")
 end)
 
-H.test("placed: your placement in a spot already known goes out at once with its new time", function()
+H.test("placed: your placement in a spot already known goes out at once, as one of its own", function()
     local ns, env, seen = Load()
     -- an oven shared 14 minutes ago, right where you place yours
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,385,736,p,840", "CHANNEL", "Someone")
     H.eq(#seen.sent, 0, "a shared report is not passed on")
     env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", IRON_OVEN_PLACE)
-    H.eq(#ns.Known(), 1, "merged into the known oven")
-    H.eq(seen.sent[1] and seen.sent[1].text, "1,ironoven,1455,385,736,p,0", "sent with its new time")
+    H.eq(#ns.Known(), 2, "beside the known oven")
+    H.eq(seen.sent[1] and seen.sent[1].text, "1,ironoven,1455,385,736,p,0", "sent with its time")
     -- you stand at it, so in range sends again only after 5 minutes
     OvenInRange(env, true)
     env.clock = env.clock + 1

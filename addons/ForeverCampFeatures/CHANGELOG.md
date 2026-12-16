@@ -1,5 +1,9 @@
 # Changelog: Forever Camp Features
 
+## 1.8.1
+
+- Your own camp feature stays quiet also when another one of the same kind stands close to it, and the other one still alerts you
+
 ## 1.8.0
 
 - A camp feature you place yourself no longer alerts you: no text, no sound, no waypoint and no chat line. The new option "Alert for camp features I place" brings these alerts back
