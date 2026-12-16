@@ -4,7 +4,8 @@ local L = ns.L
 
 -- The queue panel: every queued row across your professions (icon, name, profession and what the bags allow, the
 -- count box, up / down / remove), Process queue (Stop while a run goes, Continue while it waits for a key press) and
--- Clear queue with its confirmation, and the status of the run or the next step. Docked to the right of the
+-- Clear queue with its confirmation, the status of the run or the next step, and above it a line when your bags lack
+-- room for the queue's products (ns.Space, FRV-653). Docked to the right of the
 -- profession window (past its side tabs) while that option is on and the window is open, else a free window you can
 -- drag. Built on first use with Blizzard's scroll list (as ForeverMarket's sniper).
 
@@ -12,6 +13,7 @@ local ipairs = ipairs
 local type = type
 local tostring = tostring
 local tonumber = tonumber
+local math_ceil = math.ceil
 local string_format = string.format
 local table_concat = table.concat
 local CreateFrame = CreateFrame
@@ -22,6 +24,9 @@ local ROW_H = 36
 local LIST_LEFT, LIST_TOP = 10, -30
 local LIST_RIGHT, LIST_RIGHT_BAR = 10, 26
 local LIST_BOTTOM = 100
+-- The bag space line between the list and the status: the room around its text, and its height when the client cannot
+-- measure the text
+local SPACE_PAD, SPACE_FALLBACK = 8, 38
 local SCROLL_BAR_X = 20
 -- Room between the profession window and the docked panel when the window has no side tabs to measure
 local DOCK_GAP = 4
@@ -39,6 +44,8 @@ local hiddenAt
 -- Colors of the second line of a row
 local GREY = { 0.62, 0.62, 0.62 }
 local RED = { 1, 0.3, 0.3 }
+-- The bag space line when you can make the room yourself
+local ORANGE = { 1, 0.6, 0.1 }
 
 --------------------------------------------------------------------------------
 -- Rows
@@ -274,6 +281,66 @@ local function PlacePanel()
     end
 end
 
+-- The bag space line's tooltip: every item to stack or move, or how many slots are missing
+local function ShowSpaceTooltip(space)
+    local result = space.result
+    if not result then
+        return
+    end
+    local _, solvable, lines = ns.SpaceText(result, ns.SpaceItemName)
+    GameTooltip:SetOwner(space, "ANCHOR_RIGHT")
+    GameTooltip:SetText(L.SPACE_TIP_TITLE, 1, 1, 1)
+    GameTooltip:AddLine(string_format(L.SPACE_TIP_MISSING, result.missing), nil, nil, nil, true)
+    if solvable then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L.SPACE_TIP_DO)
+        for _, line in ipairs(lines) do
+            GameTooltip:AddLine(line, 1, 1, 1, true)
+        end
+        if #result.stack > 0 then
+            GameTooltip:AddLine(L.SPACE_TIP_LATER, GREY[1], GREY[2], GREY[3], true)
+        end
+    else
+        GameTooltip:AddLine(L.SPACE_TIP_NONE, GREY[1], GREY[2], GREY[3], true)
+    end
+    GameTooltip:Show()
+end
+
+-- The bag space line (red: slots are missing; orange: what makes the room) and the list's lower edge above it
+local function UpdateSpace()
+    local space = frame.space
+    local result = ns.Space()
+    local height = 0
+    space.result = result
+    if result then
+        local text, solvable = ns.SpaceText(result, ns.SpaceItemName)
+        local color = solvable and ORANGE or RED
+        space.text:SetText(text)
+        space.text:SetTextColor(color[1], color[2], color[3])
+        local textHeight = space.text:GetStringHeight()
+        if type(textHeight) ~= "number" or ns.IsSecret(textHeight) or textHeight <= 0 then
+            textHeight = SPACE_FALLBACK - SPACE_PAD
+        end
+        height = math_ceil(textHeight) + SPACE_PAD
+    end
+    space:SetShown(result ~= nil)
+    if height ~= space.height then
+        space.height = height
+        if height > 0 then
+            space:SetHeight(height)
+        end
+        frame.area:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, LIST_BOTTOM + height)
+    end
+    -- an open tooltip follows
+    if GameTooltip:IsOwned(space) then
+        if result then
+            ShowSpaceTooltip(space)
+        else
+            GameTooltip:Hide()
+        end
+    end
+end
+
 -- Process queue's button, the status line, Clear queue and the empty text
 local function UpdateControls()
     local label, status, enabled = ns.ProcessState()
@@ -310,6 +377,27 @@ function ns.UpdatePanel()
         frame.scrollBox:ForEachFrame(FillRow)
     end
     UpdateControls()
+    UpdateSpace()
+end
+
+-- The line about bag space, over the line under the list (hidden while the queue fits)
+local function CreateSpace(f)
+    local space = CreateFrame("Frame", nil, f)
+    space:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, LIST_BOTTOM)
+    space:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, LIST_BOTTOM)
+    space:SetHeight(SPACE_FALLBACK)
+    space:EnableMouse(true)
+    space:SetScript("OnEnter", ShowSpaceTooltip)
+    space:SetScript("OnLeave", HideTooltip)
+    local text = space:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    text:SetPoint("LEFT", space, "LEFT", 4, 0)
+    text:SetWidth(W - 28)
+    text:SetJustifyH("LEFT")
+    text:SetWordWrap(true)
+    space.text = text
+    space.height = 0
+    space:Hide()
+    f.space = space
 end
 
 -- The confirmation of Clear queue, over the buttons at the bottom
@@ -395,20 +483,26 @@ local function CreatePanel()
         f.TitleText:SetText("")
     end
 
+    -- the list's place: its lower edge rises while the bag space line shows
+    local area = CreateFrame("Frame", nil, f)
+    area:SetPoint("TOPLEFT", f, "TOPLEFT", 0, LIST_TOP)
+    area:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, LIST_BOTTOM)
+    f.area = area
+
     -- the list
     local box = CreateFrame("Frame", nil, f, "WowScrollBoxList")
     local bar = CreateFrame("EventFrame", nil, f, "MinimalScrollBar")
-    bar:SetPoint("TOPLEFT", f, "TOPRIGHT", -SCROLL_BAR_X, LIST_TOP)
-    bar:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", -SCROLL_BAR_X, LIST_BOTTOM)
+    bar:SetPoint("TOPLEFT", area, "TOPRIGHT", -SCROLL_BAR_X, 0)
+    bar:SetPoint("BOTTOMLEFT", area, "BOTTOMRIGHT", -SCROLL_BAR_X, 0)
     local view = CreateScrollBoxListLinearView()
     view:SetElementExtent(ROW_H)
     view:SetElementInitializer("Button", InitRow)
     ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)
     -- the bar shows only when the rows do not fit; without it the rows reach the right edge
-    local topLeft = CreateAnchor("TOPLEFT", f, "TOPLEFT", LIST_LEFT, LIST_TOP)
+    local topLeft = CreateAnchor("TOPLEFT", area, "TOPLEFT", LIST_LEFT, 0)
     ScrollUtil.AddManagedScrollBarVisibilityBehavior(box, bar,
-        { topLeft, CreateAnchor("BOTTOMRIGHT", f, "BOTTOMRIGHT", -LIST_RIGHT_BAR, LIST_BOTTOM) },
-        { topLeft, CreateAnchor("BOTTOMRIGHT", f, "BOTTOMRIGHT", -LIST_RIGHT, LIST_BOTTOM) })
+        { topLeft, CreateAnchor("BOTTOMRIGHT", area, "BOTTOMRIGHT", -LIST_RIGHT_BAR, 0) },
+        { topLeft, CreateAnchor("BOTTOMRIGHT", area, "BOTTOMRIGHT", -LIST_RIGHT, 0) })
     f.scrollBox = box
     f.scrollBar = bar
 
@@ -451,6 +545,7 @@ local function CreatePanel()
     end)
     f.clear = clear
 
+    CreateSpace(f)
     CreateConfirm(f)
     f:Hide()
 end

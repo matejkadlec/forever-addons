@@ -676,6 +676,7 @@ local function OnSpellSucceeded(spellID)
     if not row then
         return
     end
+    ns.SpaceCrafted()
     if done then
         local made = ns.RunText(run)
         ns.Print(L.DONE, made)
@@ -737,7 +738,8 @@ local function CraftRow(row, casts, auto)
     calling = nil
     lastCall = string_format("CraftRecipe(%d, %d) %s%s", row.recipeID, casts,
         ok and "ran" or ("failed: " .. tostring(err)), auto and ", without a press" or ", from a press")
-    Trace(lastCall)
+    -- the room in your bags goes with it: what the game does with full bags is read from the saved trace (FRV-653)
+    Trace(lastCall .. ", " .. ns.SpaceDebug())
     if not ok or (runner.batch and runner.batch.blocked) then
         return ns.RunnerRefuse(runner, "craft")
     end
@@ -1083,6 +1085,7 @@ FCQ:RegisterEvent("TRADE_SKILL_DATA_SOURCE_CHANGED")
 FCQ:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
 FCQ:RegisterEvent("UPDATE_TRADESKILL_CAST_STOPPED")
 FCQ:RegisterEvent("BAG_UPDATE_DELAYED")
+FCQ:RegisterEvent("ITEM_DATA_LOAD_RESULT")
 FCQ:RegisterEvent("PLAYER_REGEN_DISABLED")
 FCQ:RegisterEvent("PLAYER_REGEN_ENABLED")
 FCQ:RegisterEvent("UI_ERROR_MESSAGE")
@@ -1170,6 +1173,11 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
             ns.RunnerError(runner, message, GetTime())
             Trace("game error: " .. message)
         end
+    elseif event == "ITEM_DATA_LOAD_RESULT" then
+        -- many come for other AddOns' items: only one the bag space check waits for redraws the panel
+        if ns.SpaceItemLoaded(...) then
+            ns.RequestRefresh()
+        end
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         OnBlocked(event, ...)
     elseif event == "PLAYER_REGEN_DISABLED" then
@@ -1180,6 +1188,8 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
     else
         if event == "UNIT_SPELLCAST_STOP" then
             castAt = GetTime()
+        elseif event == "BAG_UPDATE_DELAYED" then
+            ns.SpaceBagsChanged()
         end
         -- the recipe list, your bags, a fight or a cast changed what the next step is
         ns.RequestRefresh()
@@ -1268,6 +1278,7 @@ local function PrintDebug()
             Call("IsDataSourceChanging"), Call("IsNPCCrafting"), Call("IsTradeSkillLinked"), Call("IsTradeSkillGuild"),
             tostring(ns.IsCrafting()), Call("GetRemainingRecasts"), tostring(InCombatLockdown())),
         "last call: " .. (lastCall or "none"),
+        "bags: " .. ns.SpaceDebug(),
         "last casts: " .. (#recentCasts > 0 and table.concat(recentCasts, ", ") or "none"),
         string_format("run: %s%s%s", runner.active and (runner.phase or "going") or "not going",
             runner.stopping and ", stopping" or "", runner.contrast and (", last refused try: " .. runner.contrast) or ""),

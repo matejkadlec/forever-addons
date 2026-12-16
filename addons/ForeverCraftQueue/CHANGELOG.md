@@ -1,5 +1,10 @@
 # Changelog: Forever Craft Queue
 
+## 1.6.1
+
+- New: the queue panel tells you when your bags lack room for what the queue makes. It plays the queue through craft by craft and counts the slots that used up materials free, so it only speaks up when the room really runs out
+- When you can make the room yourself, the line is orange and says how: stack items, or move reagents to the Reagent Bag. Hover it to see every item. Red means that is not enough, with the number of slots missing
+
 ## 1.5.1
 
 - This changelog is new: from now on it lists what changed in every version, and it comes with the download

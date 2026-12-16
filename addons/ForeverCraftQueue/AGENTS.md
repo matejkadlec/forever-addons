@@ -15,9 +15,11 @@ A crafting queue across all professions (FRV-131, label `forever-craft-queue`, s
 | `Locale.lua` | Every shown text (`ns.L`) |
 | `Core.lua` | Pure queue logic, no game calls (tested in `tests/forevercraftqueue/core_test.lua`): rows and their cleanup, adding and merging, moving, counts, what the bags allow, `ns.NextStep`, `ns.OnCrafted`, the summaries, the run's state machine (`ns.Runner...`, `ns.CleanAuto`) |
 | `ForeverCraftQueue.lua` | Messages, saved data and the trace, the profession window's state (`ns.OpenSkillLine`, `ns.IsCrafting`), the run (`ns.Process`, `ns.Tick`, the calls to the game, the mouse wheel catcher, the status line `ns.ProcessState`), counting crafts, events, key binding globals, slash commands |
+| `Space.lua` | The bag space check (FRV-653), no game calls (tested in `tests/forevercraftqueue/space_test.lua`): `ns.CheckSpace` plays the queue through and finds what to stack or move, `ns.SpaceText` its words |
+| `Bags.lua` | What the check reads from the game: the bags and their kind (`ns.BagKind`), each recipe's product, stack sizes; `ns.Space()`, the answer kept until the bags or the queue change |
 | `Api.lua` | What other AddOns may use: the global `ForeverCraftQueueAPI` (below) |
 | `ProfessionButton.lua` | "Add All to Queue", "Open Queue" and "Add to Queue" on `ProfessionsFrame.CraftingPage`, created when `Blizzard_Professions` loads |
-| `Panel.lua` | The queue panel (scroll list, Process queue / Stop / Continue, the status line, Clear queue with its in-panel confirmation), docking to `ProfessionsFrame` |
+| `Panel.lua` | The queue panel (scroll list, the bag space line, Process queue / Stop / Continue, the status line, Clear queue with its in-panel confirmation), docking to `ProfessionsFrame` |
 | `SettingsPanel.lua` | `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Craft Queue` |
 | `Bindings.xml` | "Forever Craft Queue: process queue" and "show or hide the queue" |
 | `CHANGELOG.md` | What changed in each version, for players: a section with every version bump ([`addons/AGENTS.md`](../AGENTS.md#naming-and-toc-rules)) |
@@ -82,6 +84,19 @@ One press starts a run that crafts the queue (FRV-220, 1.3.0; before it every ro
 - Crafts leave the queue on the player's `UNIT_SPELLCAST_SUCCEEDED` whose spell ID is a queued recipe ID (secret IDs are ignored); any successful cast of a queued recipe counts, also one from Blizzard's Create
 - Material counts come from `ItemUtil.GetCraftingReagentCount(itemID, false)`, the count Blizzard's Create buttons use, else `C_Item.GetItemCount(itemID)`
 - The docked panel: Camelot's window hides when a trade skill closes (`ProfessionsMixin:OnTradeSkillClosed`), which would close the docked panel in the middle of a run that switches professions; a window that shows again within 3 s brings the panel it closed back (`SWITCH_TIME` in `Panel.lua`, as the run's `CLOSE_GRACE`)
+
+## Bag space (FRV-653)
+
+The line between the list and the status (`UpdateSpace` in `Panel.lua`; the list's lower edge rises while it shows) says when your bags lack room for the queue's products: orange with what makes the room, red with the slots missing, nothing when the queue fits. `ns.Space()` works it out only while the panel shows, after `BAG_UPDATE_DELAYED`, a change of the queue or a loaded item, never per frame; for 0.5 s after a craft the last answer stays, because the craft leaves the queue and its product reaches the bags in two steps.
+
+- **The play** (`Play` in `Space.lua`): the batches in the order Process queue makes them, only as many crafts as the materials allow (a product feeds later rows, a row on cooldown is passed over), craft by craft. The slots missing are those of the tightest moment
+  - Normal bags are the backpack and the bags of item class 1, subclass 0 with family 0. The Reagent Bag takes what `C_Item.GetItemInfo` marks as a crafting reagent, another special bag the items of its family. Their free slots never count for anything else, and units in them free no normal slot. The bank is not counted, but materials crafting may take from it are
+  - A craft takes materials in bag order (backpack, bags 1 to 4, then the special bags, the Reagent Bag last). A product tops up open stacks, then a new stack goes to a special bag that takes it, else to a normal bag
+  - A product needs its slot before its craft takes the materials: a slot a craft frees counts from the next craft on. **Not yet seen in game**: each batch's line in the trace names the free slots, so a batch that started with "free slots 0" would show it to be too strict
+- **What to do:** stacking (items whose units would fit into fewer slots, at the start or after a craft took part of a stack) or moving stacks of reagents to the Reagent Bag. One item before two before more; of moves the fewest stacks, then the item with the most units in the normal bags. Between the two the one with fewer items, stacking on a tie (it takes no room of the Reagent Bag); both together only when neither is enough alone
+  - The search for moves: one item, then two, then more, first in the order of their stacks, then by what each move gains for each slot of the Reagent Bag it takes (a nearly full one must not go to what crafting uses up anyway). It is no full search: a test against every combination finds a missed way (red although moving helps) about once in 45,000 random queues, and `MAX_WORK` bounds the time of a check with full bags
+  - You stack only between two crafts, so the play merges a stacked item after a craft, never between its materials and its product
+- Not known yet (asked for with `RequestLoadItemDataByID`, `ITEM_DATA_LOAD_RESULT` works the answer out again): no line while it is a recipe's item, a held item is left out of what to stack or move
 
 ## The API (FRV-647)
 
