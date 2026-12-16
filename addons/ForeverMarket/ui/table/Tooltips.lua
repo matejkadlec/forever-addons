@@ -312,7 +312,7 @@ local SEED_USE = { plant = " (planted)", combine = " (combined)" }
 
 -- A herb node's row (FRV-525): a guess says why, one line per item with its units per node (a rare one at its rate over
 -- every zone), which add up to the Per kill column, Bountiful Harvest's grey line; then the zone's pace, the value
--- without the market's depth, and how many gathers since when. What its columns show (Sure: yours, Per kill, Gold/h)
+-- without the market's depth, and how many gathers since when. What its columns show (Conf.: yours, Per kill, Gold/h)
 -- is not repeated, how it is worked out is the Gold/h column's tooltip and the help's Farm (FRV-551).
 -- An ore vein's row (FRV-538) has the same parts per vein, with its hits per vein and each item's share of the value
 local function NodeTooltip(r)
@@ -326,7 +326,7 @@ local function NodeTooltip(r)
         if r.noRate then why[#why + 1] = "no pace of yours in this zone yet" end
         if (r.noBuyers or 0) > 0 then why[#why + 1] = string_format("%d without a buyers figure", r.noBuyers) end
         if (r.cutParts or 0) > 0 then why[#why + 1] = string_format("%d cut by the market's depth", r.cutParts) end
-        Line("Sure", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
+        Line("Confidence", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
     end
     Sec("kill")
     Header("Per " .. one .. " (values after the 5% cut)")
@@ -372,10 +372,17 @@ local function NodeTooltip(r)
         r.first and date("%m/%d/%Y", r.first) or "?"))
 end
 
+-- Whose average a Farm row's other loot and coins are (FRV-664, trade/Farm.lua FM.FarmLootKind)
+local FARM_KIND = { coins = "mobs with coins", beast = "beasts without coins", none = "other mobs without coins" }
+local function FarmAverageOf(r)
+    return string_format("your average of %s at this level, %s", FARM_KIND[r.lootKind] or "all mobs",
+        r.lootKills == 1 and "1 corpse" or string_format("%d corpses", r.lootKills or 0))
+end
+
 -- A Farm row (1.86): a guess says why (FRV-299), one line per part of a kill with its source, which add up to the Per
 -- kill column (each drop as rate x value; a drop the market's depth cuts, FRV-297, says so under it and counts what
 -- sells), then why that pace (FRV-298) and the value without the depth ("On paper"); a dungeon row (FRV-303) has a grey
--- line in place of the rate; a herb node's and an ore vein's row (FRV-525, FRV-538) their own (NodeTooltip). What its columns show (Sure: yours or
+-- line in place of the rate; a herb node's and an ore vein's row (FRV-525, FRV-538) their own (NodeTooltip). What its columns show (Conf.: yours or
 -- rates, Per kill, Gold/h) is not repeated, where the rates and prices come from is the Gold/h column's tooltip and the
 -- help's Farm (FRV-551)
 local function FarmTooltip(r)
@@ -383,29 +390,30 @@ local function FarmTooltip(r)
     TT:AddLine(r.mobName or "?", 1, 0.82, 0)
     Note(string_format("Level %s%s, %s%s", FarmLevel(r), r.elite and " elite" or "", r.zone or "?",
         r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or r.dungeon and " (dungeon)" or ""), LABEL)
-    -- a guess: every part that is an estimate (yours and rates: the Sure column)
+    -- a guess: every part that is an estimate (yours and rates: the Conf. column)
     if r.sure ~= "yours" and r.sure ~= "rates" then
         local why = {}
         if r.dropSource ~= "your kills" and r.dropSource ~= "Questie" then why[#why + 1] = "no drop rates" end
-        if r.dropSource ~= "your kills" and not r.lootKills then why[#why + 1] = "no average of your loot at this level" end
+        if r.dropSource ~= "your kills" and not r.lootKills then why[#why + 1] = "no average of your loot from mobs like it at this level" end
         if r.noRate then
             why[#why + 1] = "a dungeon's mob, no rate per hour"
         elseif not r.paceOwn then
             why[#why + 1] = "the default kills per hour"
         end
         if r.skinSource == "known skin" then why[#why + 1] = "the leather it is known for, until 5 skins of yours" end
+        if r.skinSource == "its kind" and r.skinGuess then why[#why + 1] = "skins of its kind, until 5 of its own" end
         if (r.noBuyers or 0) > 0 then why[#why + 1] = string_format("%d without a buyers figure", r.noBuyers) end
         if (r.cutParts or 0) > 0 then why[#why + 1] = string_format("%d cut by the market's depth", r.cutParts) end
-        Line("Sure", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
+        Line("Confidence", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
     end
     Sec("kill")
     Header("Per kill (values after the 5% cut)")
     if (r.coins or 0) > 0 or r.coinsSource then
         Line("Coins", Money(r.coins) .. GREY .. "  " .. (r.coinsSource == "your kills" and string_format("your %d kills", r.kills or 0)
-            or string_format("your average at this level, %d corpses", r.lootKills or 0)) .. "|r")
+            or FarmAverageOf(r)) .. "|r")
     end
     if r.lootKills then
-        Line("Other loot", Money(r.loot) .. GREY .. "  your average at this level, every item but the drops Questie rates|r")
+        Line("Other loot", Money(r.loot) .. GREY .. "  " .. FarmAverageOf(r) .. ", every item but the drops Questie rates|r")
         if (r.lootCut or 0) > 0 then
             -- the market's depth cut some of its items (FRV-297): what the AH would pay for all of them
             Note(string_format("      %d of its items bring more than the AH buys, the rest at the vendor's price; on paper ",
@@ -424,8 +432,15 @@ local function FarmTooltip(r)
     end
     if restN > 0 then TT:AddLine(string_format("  %s%d more drops = |r%s", GREY, restN, Money(rest)), 1, 1, 1, true) end
     if (r.skin or 0) > 0 then
-        -- FRV-300: a beast known for its leather counts one unit of it a skin until 5 skins of yours
-        local source = r.skinSource == "known skin" and "known for it, one unit a skin" or (r.skinSource or "")
+        -- a beast known for its leather counts one unit of it a skin until 5 skins of yours
+        -- (FRV-300), from 50 skins of all the mobs known for that leather what those gave (FRV-664)
+        local source = r.skinSource or ""
+        if source == "known skin" then
+            source = "known for it, one unit a skin"
+        elseif source == "its kind" then
+            source = string_format("your %d skins of %s known for %s", r.skinN or 0,
+                r.skinMobs == 1 and "the 1 mob" or string_format("the %d mobs", r.skinMobs or 0), Name(r.skinLeather))
+        end
         local skinParts = r.skinParts or {}
         -- a Scarce material (FRV-413) is marked after its name
         local function Scarce(key) return FM.IsScarce and FM.IsScarce(key) and " (Scarce)" or "" end
@@ -451,8 +466,9 @@ local function FarmTooltip(r)
                 TT:AddLine(string_format("  %s%d more items = |r%s", GREY, skinRestN, Money(skinRest)), 1, 1, 1, true)
             end
         end
-        -- the Legacy perk Bountiful Harvest (FRV-413): your own skins hold what it found; none on a known skin's guess
-        local harvest = r.skinSource ~= "known skin" and FM.BountifulHarvestText and FM.BountifulHarvestText()
+        -- the Legacy perk Bountiful Harvest (FRV-413): your own skins hold what it found, a known skin's guess is one
+        -- without the perk (FRV-664)
+        local harvest = FM.BountifulHarvestText and FM.BountifulHarvestText("skins", r.skinSource == "known skin")
         if harvest then Note(harvest) end
     end
     Sec("hour")

@@ -41,7 +41,6 @@ local CONTROLS = {
     summaryZone = function(tab) return tab.picks end,
     budget = function(tab) return tab.picks end, -- the budget row (FRV-95)
     autoRefresh = function(tab) return tab.picks end,
-    keepEdits = function(tab) return tab.picks end,
     -- Picks: the picks you hid (FRV-193, FRV-627)
     hiddenPicks = function(tab) return tab.picks and #FM.TableHiddenPicks() > 0 end,
     -- the filters dialog of Picks, Craft, Learn (FRV-89) and Farm (FRV-298): each tab its own ("Filters"; FRV-277); Flip
@@ -349,7 +348,6 @@ Render = function()
     end
     -- Auto-refresh is checked while the plan is not held (FM.PicksLocked, FRV-221)
     T.frame.autoRefresh:SetChecked(not FM.PicksLocked())
-    T.frame.keepEdits:SetChecked(FM.PicksLockManual())
     -- the budget row (FRV-95, FRV-126): the saved values (not in a box you type in), the checked boxes' inputs on, an
     -- unchecked one's greyed out
     if tab.picks then

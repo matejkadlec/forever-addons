@@ -9,18 +9,20 @@ local _, FM = ...
 -- (tableFiltersPos, the screen position of its top left corner), the first time beside the table. A child option is
 -- greyed out while its parent is unchecked. The values live in core/Core.lua (FM.FilterSet, FM.FilterClamp), per
 -- character since 1.68 (FRV-228), while the dialog's place stays one for the account. Since 1.80 (FRV-291, FRV-290):
--- "Is profitable" first on Craft (checked by default) and Learn (unchecked), "Skill up" (a dropdown, Gray to Orange)
+-- "Profitable" ("Is profitable" until 1.173, FRV-621) first on Craft (checked by default) and Learn (unchecked), "Skill up" (a dropdown, Gray to Orange)
 -- last on Craft, and on Picks Skill up and Exclude stock for crafting indented under Exclude crafting. Since 1.86
 -- (FRV-298) Farm has a set too: "Mob level" from / to (two boxes on one row, grey while they follow your level) and
 -- "Elites", since 1.93 "Dungeons" (FRV-303), since 1.146 "Nodes" (FRV-525, checked by default); a change computes the
 -- Farm pass again (FM.FarmFiltersChanged). Since 1.89 (FRV-326) a tab's main filters sit
--- in the table's filter row instead (FM.FILTER_ROW: Craft's Is profitable and Skill up, Learn's Is profitable, Flip's
+-- in the table's filter row instead (FM.FILTER_ROW: Craft's Profitable and Skill up, Learn's Profitable, Flip's
 -- Exclude dip / vendor / AH flips), so Flip has no dialog; this file makes and lays out those controls too. Since 1.107
 -- Picks has "Crafting diversity" under Exclude crafting (FRV-364) and "Exclude already listed items" four thresholds
 -- (FRV-389), each row with a box of its own since 1.173 (FRV-587; until then the settings page chose them): ticked, the
 -- threshold is used. Those boxes are settings (tableListedCountOn, ...On), not filters of the tab's set.
 -- Since 1.136 "Restore defaults" left of the X sets the tab's filters back to their defaults at once (FRV-385,
--- FM.FiltersRestoreDefaults): what its dialog holds and its filter row shows, nothing of another tab.
+-- FM.FiltersRestoreDefaults): what its dialog holds and its filter row shows, nothing of another tab. Since 1.174 Picks'
+-- "Keep edits" is the last row of its left column (FRV-621; in the budget row until then): a setting too
+-- (tablePicksLockManual), beside "Gold of all characters", the last row of the right one.
 
 local type = type
 local ipairs = ipairs
@@ -61,14 +63,16 @@ local PROFITABLE_TIP = "Only what earns: %s Unchecked%s: %s"
 -- craftOnly = it only matters for crafting: greyed out in Picks' dialog while Exclude crafting is checked there (FRV-209);
 -- use = a setting with a checkbox of its own before the label: unticked, the row's value is not used and its box is grey
 -- (FRV-587), title = its tooltip's title; note = a line of text without a control (shown with its parent);
+-- setting = a checkbox of this setting (FM.GetSettings), not of the tab's set, and tabs = the tabs that show it (Picks' Keep
+-- edits, FRV-621); bottom = in two columns it stands at the bottom of its column (left = of the left one);
 -- to = a second box on the same row for this key (Farm's Mob level from / to, FRV-298); suffix = a text after the box
 -- (the thresholds' units, FRV-389)
 local OPTIONS = {
     -- Craft (FRV-291) and Learn (FRV-290): the same words, Craft's checked by default (its list until 1.80), Learn's not
-    { key = "profitable", label = "Is profitable",
+    { key = "profitable", label = "Profitable",
         tip = string_format(PROFITABLE_TIP, "crafts that earn, at least 1c per item and the settings page's Min. Craft profit (Marketplace tab, Rows: a % of what one item costs and / or an amount) (default on).",
             "", "every craft, losing ones too, their PPH and PPG in red: sorted by PPH or PPG the smallest loss comes right after the crafts that earn.") },
-    { key = "learnProfitable", label = "Is profitable",
+    { key = "learnProfitable", label = "Profitable",
         tip = string_format(PROFITABLE_TIP, "recipes whose craft earns, a PPG above 0 at the prices now (default off).",
             " (default)", "every recipe you can still learn, losing ones too.") },
     { key = "learn", label = "Include not learned recipes", craftOnly = true,
@@ -128,11 +132,15 @@ local OPTIONS = {
         suffix = "% of its C/24h", title = "At least this share of its C/24h",
         tip = "Unticked by default. The same against C/24h, the units that leave the AH in about 24 hours. C/24h is three times C/8h, so 5% here is the same as 15% there: use one of the two. Default 5% (0 or empty becomes 1)." },
     -- FRV-622: whose stock a craft uses (trade/Picks.lua); off while no stock is used at all
-    { key = "allStock", label = "Stock of all characters", offBy = "noStock",
+    { key = "allStock", label = "Stock of all characters", offBy = "noStock", bottom = true,
         offText = "Off while Exclude stock for crafting is checked: the plan buys every material.",
         tip = "Checked: a craft may use what any of your characters holds; the pick says who mails what to whom. Unchecked (default): only what the character that crafts it holds, so materials you buy for another character count once you mailed them." },
-    { key = "allGold", label = "Gold of all characters",
+    { key = "allGold", label = "Gold of all characters", bottom = true,
         tip = "Checked: the budget counts the gold of all your characters of this realm and faction, as last recorded. Mail it to this character before you spend it; the plan's summary names who has how much. Unchecked (default): this character's gold only." },
+    -- FRV-621: the setting of FRV-188 ("Lock manual plan changes" until 1.58), in the budget row until 1.173
+    { key = "keepEdits", label = "Keep edits", setting = "tablePicksLockManual", tabs = { picks = true }, bottom = true, left = true,
+        tip = "Checked (default): the amounts you typed into picks stay when the plan is made again, each pick with your number and in its place, until you empty the amount, the pick is done or you remove it (right-click > Remove from Picks).",
+        tip2 = "Unchecked: the next new plan starts from its own numbers and drops yours." },
     -- Farm (FRV-298)
     { key = "farmMinLevel", to = "farmMaxLevel", label = "Mob level", box = 2,
         auto = function() -- what 0 shows: your level's range (trade/Farm.lua)
@@ -154,7 +162,7 @@ local OPTION_BY_KEY = {}
 for _, opt in ipairs(OPTIONS) do OPTION_BY_KEY[opt.key] = opt end
 
 -- The filter row (FRV-326): a tab's main filters sit in the marketplace's filter row right of Rarities, in this order,
--- and not in its dialog: Craft's Is profitable and Skill up, Learn's Is profitable, Flip's three exclusions (Flip has
+-- and not in its dialog: Craft's Profitable and Skill up, Learn's Profitable, Flip's three exclusions (Flip has
 -- no dialog since then; FRV-327 brought Exclude vendor flips and Exclude AH flips with the Vendor tab's rows). The same
 -- keys, values, defaults and storage as in the dialog (the tab's set, FM.TableFilters); a change applies at once.
 -- Picks keeps all of its filters in the dialog: its row is full
@@ -301,6 +309,7 @@ local function Tip(frame, opt, hook)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(opt.title or opt.label)
         GameTooltip:AddLine(opt.tip, 1, 1, 1, true)
+        if opt.tip2 then GameTooltip:AddLine(opt.tip2, 1, 1, 1, true) end
         if opt.use then GameTooltip:AddLine("Unticked: this threshold is not used, its value is kept.", 1, 1, 1, true) end
         if opt.box or opt.money then GameTooltip:AddLine("Enter or click elsewhere to apply.", 0.6, 0.6, 0.6, true) end
         if opt.craftOnly and dialog and dialog.setName == "picks" and FM.FilterSet("picks").noCraft == true then
@@ -334,6 +343,13 @@ local function ApplyUse(key, on)
     if not (dialog and dialog.setName) or settings[key] == on then return end
     settings[key] = on
     FM.TableFiltersChanged(dialog.setName)
+end
+
+-- A checkbox that is a setting (opt.setting, Keep edits): it decides what the next new plan does, so the table is drawn
+-- again and nothing is planned
+local function ApplySetting(key, on)
+    Settings()[key] = on
+    FM.RefreshTable()
 end
 
 -- A value in copper into the gold, silver and copper boxes of a row
@@ -543,7 +559,10 @@ local function CreateRow(w, opt)
     else
         row.check = FM.TextCheck(w, opt.label)
         row.label = row.check.label
-        row.check:SetScript("OnClick", function(self) Apply(opt.key, self:GetChecked() and true or false) end)
+        row.check:SetScript("OnClick", function(self)
+            local on = self:GetChecked() and true or false
+            if opt.setting then ApplySetting(opt.setting, on) else Apply(opt.key, on) end
+        end)
         Tip(row.check, opt)
         -- greyed out by Exclude crafting (FRV-209) or by the option it names (offBy), its tooltip still says why
         if (opt.craftOnly or opt.offBy) and row.check.SetMotionScriptsWhileDisabled then row.check:SetMotionScriptsWhileDisabled(true) end
@@ -685,18 +704,18 @@ end
 function FM.FilterRowPresent(tabId, key)
     local opt = OPTION_BY_KEY[key]
     if opt and opt.note then return FM.FilterRowPresent(tabId, opt.parent) end
-    local tabs = tabId and FM.FILTER_TABS[key]
+    local tabs = tabId and (opt and opt.tabs or FM.FILTER_TABS[key])
     if not (tabs and tabs[tabId]) then return false end
     if RowKeys(tabId)[key] then return false end
     return true
 end
 
 -- Restore defaults (FRV-385): every filter of a tab's set that its dialog holds (FM.FilterRowPresent) or its filter row
--- shows (FM.FILTER_ROW: Craft's Is profitable and Skill up) back to its default (FM.FILTER_DEFAULTS, core/Core.lua), and
+-- shows (FM.FILTER_ROW: Craft's Profitable and Skill up) back to its default (FM.FILTER_DEFAULTS, core/Core.lua), and
 -- the checkboxes of its rows that are settings (opt.use: the thresholds of "Exclude already listed items", FRV-587;
--- FM.DEFAULTS). The other tabs' sets, the other settings and the Settings scope stay. One change:
+-- FM.DEFAULTS) or are one (opt.setting: Keep edits, FRV-621). The other tabs' sets, the other settings and the Settings scope stay. One change:
 -- FM.TableFiltersChanged once (Picks plans again, Farm computes again), not at all when every value was its default
--- already. Returns how many values changed
+-- already; Keep edits alone plans nothing. Returns how many values changed
 function FM.FiltersRestoreDefaults(tabId)
     if not tabId then return 0 end
     local set, setName = FM.TableFilters(tabId)
@@ -715,19 +734,28 @@ function FM.FiltersRestoreDefaults(tabId)
             changed = changed + 1
         end
     end
-    if changed > 0 then FM.TableFiltersChanged(setName) end
-    return changed
+    local redraw = 0
+    for _, opt in ipairs(OPTIONS) do
+        if opt.setting and FM.FilterRowPresent(tabId, opt.key) and settings[opt.setting] ~= FM.DEFAULTS[opt.setting] then
+            settings[opt.setting] = FM.DEFAULTS[opt.setting]
+            redraw = redraw + 1
+        end
+    end
+    if changed > 0 then FM.TableFiltersChanged(setName) elseif redraw > 0 then FM.RefreshTable() end
+    return changed + redraw
 end
 
 -- The rows of a tab's set: its options, a child whose parent (or under) the tab lacks at the top (as Learn's level and
 -- skill options, Craft's Skill up). More than COLUMN_ROWS rows (FRV-456) stand in two columns, so the dialog grows wider
 -- instead of taller: split between whole groups (an option at the left edge and the rows indented under it, never a
 -- parent apart from its children), read down the left column and then the right one, at the split whose taller column
--- is shortest (on a tie the one with the shorter left column)
+-- is shortest (on a tie the one with the shorter left column). In two columns the options marked bottom are each column's
+-- last rows and both columns end on the same row, with free rows above them in the shorter one: Keep edits (left) beside
+-- Gold of all characters (right, FRV-621)
 local function Layout(w, tabId, setName)
     w.tabId, w.setName = tabId, setName
     w.title:SetText(TAB_NAME[tabId] .. " filters")
-    local shown, depth, list = {}, {}, {}
+    local shown, depth, list, last = {}, {}, {}, nil
     for _, row in ipairs(w.rows) do
         local opt = row.opt
         local on = FM.FilterRowPresent(tabId, opt.key)
@@ -748,7 +776,8 @@ local function Layout(w, tabId, setName)
                 if type(labelW) ~= "number" or labelW <= 0 then labelW = #opt.label * 7 end
                 row.use:SetHitRectInsets(0, -math_floor(labelW + 3), 0, 0)
             end
-            list[#list + 1] = row
+            -- the left column's bottom row is kept out of the split
+            if opt.left then last = row else list[#list + 1] = row end
         end
     end
     -- the first row of the right column (past the last row: one column)
@@ -762,11 +791,27 @@ local function Layout(w, tabId, setName)
             end
         end
     end
+    -- the left column's bottom row after its other rows; the right column's bottom rows move down to end with it
+    local tall, down = 0, 0
+    if last then
+        table.insert(list, split, last)
+        split = split + 1
+        if split <= #list then
+            tall = math_max(split - 1, #list - split + 1)
+            down = tall - (#list - split + 1)
+        end
+    end
     local width, x0, y, rows = w.title:GetStringWidth() + 40, 0, TOP, 0
+    local moved = false
     for i, row in ipairs(list) do
         if i == split then
             -- the right column starts past the widest row of the left one
             x0, y = width - PAD + COLUMN_GAP, TOP
+        end
+        if tall > 0 and row == last then y = TOP + (tall - 1) * ROW_H end
+        if i >= split and row.opt.bottom and not moved then
+            moved = true
+            y = y + down * ROW_H
         end
         local x = x0 + PAD + depth[row.opt.key] * INDENT + (row.use and USE_W + 2 or 0)
         row.label:ClearAllPoints()
@@ -793,7 +838,7 @@ local function Refresh(w)
             and not (row.opt.offBy and set[row.opt.offBy] == true)
         enabled[key] = on
         if row.check then
-            row.check:SetChecked(set[key] == true)
+            if row.opt.setting then row.check:SetChecked(settings[row.opt.setting] ~= false) else row.check:SetChecked(set[key] == true) end
         elseif row.box then
             if not row.box:HasFocus() then row.box:SetText(tostring(set[key])) end
         elseif row.boxes then

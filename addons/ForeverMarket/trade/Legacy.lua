@@ -260,10 +260,14 @@ end
 -- The Farm tooltip's grey line under a skin's items (FRV-413), under a herb node's with what = "gathers" (FRV-525) and
 -- under an ore vein's with what = "veins" (FRV-538): what Bountiful Harvest does there; nil without the perk. The Farm
 -- tab values a skin or a node from your own logged skins or gathers, so what the perk found is in them already (no
--- number changes)
-function FM.BountifulHarvestText(what)
+-- number changes). estimate = the skin is the leather the mob is known for (FRV-664), made without any perk
+function FM.BountifulHarvestText(what, estimate)
     local rank = FM.LegacyRankNow("bountifulHarvest")
     if not (type(rank) == "number" and rank > 0) then return nil end
+    if estimate then
+        return "An estimate without Bountiful Harvest. Your Legacy perk " .. FM.LegacyPerkText("bountifulHarvest", rank)
+            .. " raises only the chance of Scarce materials, which it leaves out"
+    end
     return "Your Legacy perk " .. FM.LegacyPerkText("bountifulHarvest", rank)
         .. " raises only the chance of Scarce materials; what it found is in your own " .. (what or "skins") .. " above"
 end

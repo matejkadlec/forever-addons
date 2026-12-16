@@ -60,7 +60,8 @@ H.test("picks row: no text of the AddOn names the options by their old names", f
     H.same(found, {}, "the old names outside comments")
     local source = Code(ADDON .. "/ui/table/Frame.lua")
     H.eq(source:find('FM.TextCheck(f, "Auto-refresh")', 1, true) ~= nil, true, "the checkbox Auto-refresh")
-    H.eq(source:find('FM.TextCheck(f, "Keep edits")', 1, true) ~= nil, true, "the checkbox Keep edits")
+    H.eq(source:find("keepEdits", 1, true), nil, "Keep edits is no longer in the budget row (FRV-621)")
+    H.eq(Code(ADDON .. "/ui/Filters.lua"):find('label = "Keep edits"', 1, true) ~= nil, true, "but in the Filters dialog")
 end)
 
 H.test("picks row: the plan is held by default, and a saved choice keeps its behaviour", function()

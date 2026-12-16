@@ -239,7 +239,7 @@ local function PerNode(rate)
     return string_format(rate >= 1 and "%.1f" or "%.2f", rate or 0)
 end
 
--- Kills/h and Sure since 1.86 (FRV-299; Sure takes the place of the "*" after Gold/h that marked your average), "elite"
+-- Kills/h and Conf. since 1.86 (FRV-299; "Sure" until 1.173, FRV-621; it takes the place of the "*" after Gold/h that marked your average), "elite"
 -- after an elite's level (FRV-298); a dungeon row (FRV-303) leaves Gold/h and Kills/h empty: it has no rate. A herb
 -- node's row (FRV-525): the herb and how many gathers, "skill N" for the lowest Herbalism it was gathered at, its value
 -- per node under Per kill and its nodes per hour under Kills/h; an ore vein's (FRV-538) the same with the vein's name,
@@ -281,7 +281,7 @@ local FARM_COLUMNS = {
         if not p then return GREY .. ((r.loot or 0) > (r.coins or 0) and "other loot" or (r.coins or 0) > 0 and "coins" or "-") .. "|r" end
         return IconText(p.key) .. Name(p.key) .. GREY .. string_format(" %.0f%%", p.rate * 100) .. "|r"
     end, sort = function(r) return math_max(r.parts and r.parts[1] and r.parts[1].per or 0, r.skinPer or 0) end },
-    { title = "Sure", tip = "Sure: how much of the row is measured. yours: drops and coins from 20+ of your own kills of this mob; on a herb node's or ore vein's row your own gathers and pace. rates: Wowhead's drop rates from Questie, coins and other loot from your average at that level. guess: any part is an estimate (no average of your loot at that level, the default kills per hour, a drop without a buyers figure or one the market's depth cuts, the leather a beast is known for until 5 skins of yours, a dungeon's row without a rate per hour, a herb node or ore vein without a pace of yours yet). The row's tooltip says why.",
+    { title = "Conf.", tip = "Confidence: how much of the row is measured. yours: drops and coins from 20+ of your own kills of this mob; on a herb node's or ore vein's row your own gathers and pace. rates: Wowhead's drop rates from Questie, other loot (and coins) from your average of mobs like it at that level. guess: any part is an estimate (no average of your loot at that level, the default kills per hour, a drop without a buyers figure or one the market's depth cuts, a beast's skins until 5 of your own, a dungeon's row without a rate per hour, a herb node or ore vein without a pace of yours yet). The row's tooltip says why.",
         width = 56, text = function(r)
             if r.sure == "yours" then return GREEN .. "yours|r" end
             if r.sure == "rates" then return WHITE .. "rates|r" end

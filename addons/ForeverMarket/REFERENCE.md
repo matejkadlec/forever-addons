@@ -1181,7 +1181,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Held from the AH and Gold come from) and the summary line. **Only while Shift is held** with the mouse over them (FRV-155's rule): the inputs
   (the search box, the budget row's Picks / Invest / Profit boxes and their money boxes, a pick's Amount while you
   type in it, the dialog's boxes), the dropdowns (Rarities, the profession, the character) and the checkboxes (the budget row's,
-  "Auto-refresh", "Keep edits", the dialog's), so a tooltip no longer covers the box you type in; Shift pressed
+  "Auto-refresh", the dialog's), so a tooltip no longer covers the box you type in; Shift pressed
   over such an element shows its tooltip at once (`MODIFIER_STATE_CHANGED`), Shift released hides it, and moving onto
   it with Shift already held shows it too, while Shift over a row or a header changes nothing. A row's Amount input is
   an input inside the row: over it neither the row's tooltip nor its own shows without Shift, the rest of the row
@@ -1341,7 +1341,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   "Over character level", "Over reputation level" (unchecked by default: a recipe whose every way needs a standing you
   do not have is not listed, FRV-325). "Include not learned crafting stations" (unchecked by default, FRV-362) acts on
   every recipe, learned ones too: one that needs a crafting station you do not have is not listed (Crafting stations
-  above). **Is profitable** (1.80, FRV-291; first in its filters, checked by default): only the
+  above). **Profitable** (1.80, FRV-291, "Is profitable" until 1.173; first in its filters, checked by default): only the
   crafts that earn, at least the settings page's minimum profit per item (until 1.80 that minimum alone made Craft list
   only what earns); unchecked, every craft, losing ones and those without a known profit too, their negative PPH and
   PPG in red (the minus and the numbers; the coin letters keep their colors), so sorted by PPH or PPG the smallest loss
@@ -1419,7 +1419,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   skill (`FM.trade.pickLevels`, up to 3, the "Level for" rows of Picks until 1.17); its tooltip says why. Default
   sort: PPH, the most first, then the lowest skill (1.99.6, FRV-361; `sortVersion = 1` drops a sort saved before once;
   PPG now until 1.99.5); a row without PPH sorts last both ways.
-  Its filters (Filters below): **Is profitable** first (1.80, FRV-290; unchecked by default, the list until then;
+  Its filters (Filters below): **Profitable** first (1.80, FRV-290; unchecked by default, the list until then;
   checked, only the recipes whose craft earns, a PPG of at least 1c at the prices now; unchecked, the footer says
   "losing ones too", 1.98, FRV-27; then the recipes of trainers not opened yet, below, 1.153, FRV-534), then "Over skill level" and "Over character level" with their caps
   and "Over reputation level" (checked by default: recipes whose every way needs a standing you do not have are listed,
@@ -1623,7 +1623,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   Picks, "Above current skill" by Craft and Learn).
   * **The filter row** (1.89, FRV-326, `FM.FILTER_ROW` and `FM.FilterRowCreate` in `ui/Filters.lua`): the filters a tab
     is used with most sit in the table's filter row, right of Rarities, in this order, and no longer in its dialog:
-    Craft **Is profitable** and **Skill up**, Learn **Is profitable**, Flip **Exclude dip flips**, **Exclude vendor
+    Craft **Profitable** and **Skill up**, Learn **Profitable**, Flip **Exclude dip flips**, **Exclude vendor
     flips** and **Exclude AH flips**. The same keys and sets as the
     dialog's options, the same tooltips, each label whole (the row measures them); a change
     applies at once. Flip has nothing else to filter, so it has no Filters button or dialog since. Picks keeps all of
@@ -1631,10 +1631,10 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * **Restore defaults** (1.136, FRV-385, the maintainer's request): a red button on the dialog's title line, left of
     its X, as wide as its text in the small font (the dialog is at least as wide as the title, the button and the X
     side by side). A click sets every filter of the tab's set that the dialog holds or the tab's filter row shows
-    (Craft's Is profitable and Skill up too) back to its default from `FM.FILTER_DEFAULTS`
+    (Craft's Profitable and Skill up too) back to its default from `FM.FILTER_DEFAULTS`
     (`FM.FiltersRestoreDefaults(tabId)` in `ui/Filters.lua`), at once and as one change: `FM.TableFiltersChanged`
     once (Picks plans again once, Farm computes again), none when every value was its default already. The four
-    boxes of the thresholds of "Exclude already listed items" go back to their defaults too (1.173, FRV-587), and the
+    boxes of the thresholds of "Exclude already listed items" go back to their defaults too (1.173, FRV-587), as does "Keep edits" (1.174, FRV-621; alone it makes no new plan), and the
     other tabs' sets, the other settings and the Settings scope stay. No confirmation, as the settings page's Defaults has
     none; its tooltip shows on hover like the table's other buttons: "Every filter in this window and in the tab's
     filter row back to its default. Rarities, the profession and the character stay."
@@ -1712,11 +1712,12 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     unchecked. More than 12 rows (Picks' set) stand in two columns (1.126, FRV-456), so the dialog grows wider instead
     of taller and stays on the screen: read down the left column, then the right one, an option never apart from the
     rows under it, at the split that keeps the taller column shortest. Picks by default: "Include not learned
-    recipes" and "Include not learned crafting stations" with theirs on the left, "Exclude crafting" with its options,
-    the three flip options, "Exclude already listed items" with its thresholds and "Gold of all characters" on the
-    right. 12 rows or fewer stay one column.
-  * Options (Picks has all but Is profitable; the default in brackets):
-    * **Is profitable** (1.80; Craft [x], FRV-291, and Learn [ ], FRV-290, the same words; in their filter row since
+    recipes" and "Include not learned crafting stations" and "Exclude crafting" with theirs on the left,
+    the three flip options, "Exclude already listed items" with its thresholds, "Stock of all characters" and "Gold of
+    all characters" on the right. "Keep edits" is the left column's last row, on the same row as "Gold of all
+    characters" (1.174, FRV-621): the right column's last two move down to it, with free rows above them. 12 rows or fewer stay one column.
+  * Options (Picks has all but Profitable; the default in brackets):
+    * **Profitable** ("Is profitable" until 1.173, FRV-621; 1.80; Craft [x], FRV-291, and Learn [ ], FRV-290, the same words; in their filter row since
       1.89, first in their dialogs before):
       only what earns, on Craft at least the minimum profit per item too; unchecked, losing ones too (Craft and Learn
       above). Two keys, `profitable` (Craft) and `learnProfitable` (Learn), as their defaults differ
@@ -2353,7 +2354,8 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       also when the scan moved since (its tooltip's first line says so). Emptied, it is out of scope by its own numbers
       again; Remove from Picks takes it out of the list.
     * Set picks are saved per character (`setPicks` in Data format): an alt's plan neither keeps nor changes them.
-      **Keep edits** (1.59, FRV-221: a checkbox right of "Auto-refresh" at the right end of the budget row; "Lock
+      **Keep edits** (since 1.174, FRV-621, the last row of the left column of Picks' Filters dialog; from 1.59, FRV-221,
+      to 1.173 a checkbox right of "Auto-refresh" at the right end of the budget row; "Lock
       manual plan changes" at the end of the summary line in 1.57 and 1.58, where it covered the line's end;
       `tablePicksLockManual`, on by default): a new plan (Refresh, or with "Auto-refresh" on a change of a Picks setting or an
       automatic plan) keeps every set pick with its number and in its place, in the plan or out of
@@ -2492,7 +2494,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (buyers, listed, the 3 day range, notes) is only in the tooltip's Sell and Confidence sections.
   * The budget row (1.35, FRV-95; "Invest [X] % across [Y] picks" in the filter row from 1.20 to 1.34): **Picks
     [Y] Invest [X] % [x] | [g] [s] [c] [ ] Profit [P] % [x] | [g] [s] [c] [ ]** (Profit since 1.42, FRV-126), with "Auto-refresh"
-    and "Keep edits" at its right end (1.59, FRV-221; "Lock plan after refresh" alone there from 1.35.5, the
+    at its right end (1.59, FRV-221, with "Keep edits" right of it until 1.173; "Lock plan after refresh" alone there from 1.35.5, the
     maintainer's layout after his test; first "Picks: [Y] | [X] % [x] |
     Invest: [g s c] [ ]"). Y (`tableInvestPicks`, default 3, 1 to 12) is how many picks the plan has at most; fewer
     when fewer good picks exist (the summary says why). With "Let the plan choose the number of picks" (1.76, FRV-268, the settings panel,
@@ -2667,7 +2669,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     data puts the 25% share right for items sold per auction (you sold a median 20% of C/24h per day listed) and far
     too high for commodities (at most 4%, FRV-71). `tools/fm_analyze.py room` shows these numbers per item.
   * **Auto-refresh** (1.59, FRV-221; "Lock plan after refresh" from 1.22, FRV-63, to 1.58, with the meaning turned
-    around): a checkbox at the right end of the budget row, left of "Keep edits" (of the summary line until 1.34),
+    around): a checkbox at the right end of the budget row (left of "Keep edits" until 1.173, of the summary line until 1.34),
     **unchecked by default**. The saved setting is still `tablePicksLock` (true or not set: the plan is held), so a
     choice made under the old name keeps its behaviour: "Lock plan after refresh" checked is "Auto-refresh"
     unchecked. Unchecked, Picks keeps its plan while you buy, craft and post it: only the
@@ -2707,7 +2709,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     "Checked: a changed setting, an edited pick and new Data Feed prices make a new plan at once too.", as the deep scan
     now plans with it unchecked as well). From 1.20.3
     to 1.124 a checked Auto-refresh planned again after every one of them too. An amount you set makes the
-    plan again with it checked and its own row again with it unchecked, and "Keep edits" right of it (1.57, FRV-188)
+    plan again with it checked and its own row again with it unchecked, and "Keep edits" in the Filters dialog (1.57, FRV-188)
     decides whether a new plan keeps your amounts (see Amount). A plan made again that dropped picks of the plan
     shown before says so (1.79, FRV-282, `pickLeft`): the summary line ends in an orange "  ·  2 left the plan" (also
     after "no pick fits these parameters now") and its tooltip says why in one line, "1 pick left the plan: Scroll:
@@ -3231,7 +3233,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   without notable drops; "Best drop" shows the skin when it is worth more per kill than the best drop); prices
   from the last deep scan (cheapest of others - 1c, the usual price when under 3 are listed, after the cut) or
   the vendor price. Kills per hour: yours after 30 min of farming, else 60, at most 12 per spawn point.
-  Columns Mob, Zone, Level, Gold/h, Per kill, Kills/h, Best drop, Sure.
+  Columns Mob, Zone, Level, Gold/h, Per kill, Kills/h, Best drop, Conf. (confidence; "Sure" until 1.173, FRV-621).
   Click = TomTom arrow to the middle of the spawns (a dungeon row: to the dungeon's entrance); without TomTom the
   click prints the place in the chat and the row's hint says so ("Click: the spawns' place in the chat (an arrow
   needs TomTom)", 1.113, FRV-421). **Farm needs Questie**: a mob's level reaches the farm log only from Questie, and a
@@ -3261,12 +3263,28 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     your average per corpse of the mobs you looted within 3 levels of it (10 corpses at least): coins (when you have
     not killed the mob 5 times) and "Other loot", every item at the pass's value, AH or vendor (grey and white items,
     gear), but none of the items Questie's drop table rates mob by mob, which the row counts from its own rates; until
-    1.85.10 the average held only coins and vendor-priced items, and only for a mob you had never killed 5 times
-  * Kills/h and Sure (1.86, FRV-299): Kills/h is the row's pace. Sure (sortable: yours, rates, guess; `FM.FarmSure`)
+    1.85.10 the average held only coins and vendor-priced items, and only for a mob you had never killed 5 times.
+    **Only of mobs like the row's** (1.174, FRV-664; until then of every mob at that level, so a beast got the coins,
+    greens and cloth of humanoids and the average Hyjal beast was shown at twice its worth): `FM.FarmLootKind` tells three
+    kinds. **coins**: a coin was in any of your corpses of it, or, under 3 corpses, Questie rates a cloth (Linen to Runecloth) at 5% or more for it (65 of the maintainer's
+    66 such mobs drop coins); **beast**: no coins, and skinned (your skins, a leather it is known for, or one from Light
+    to Rugged Leather that Questie names for it) or with a drop of Questie's table that only beasts have (`BEAST_ITEMS`:
+    spiders by Ironweb Spider Silk, scorpids by Glowing Scorpid Blood, buzzards and rocs by Buzzard Wing, gorillas by
+    Gorilla Fang, Un'Goro's silithids by Gorishi Scent Gland, bats by Evil Bat Eye) or on the list of the other hostile beasts
+    Questie rates a drop for (`BEASTS`, by NPC ID: hippogryphs, wyverns, chimaeras, spiders and silithids without silk,
+    ...); **none**: 3 corpses without a coin, no beast (elementals,
+    lashers). A mob none of it tells about keeps the average of all until you have looted 3 (most drop coins: 250 of the
+    maintainer's 299 such mobs with 3 corpses; some do not, as an elemental). A mob's corpses are those
+    you looted, or your skins of it when they are more: a corpse without loot opens no loot window (Hyjal Stag: 5 looted,
+    13 skinned); `FM.FarmKills` counts them too. Under 10 corpses of its kind a mob with coins takes the
+    average of all mobs too, a beast or a mob without coins none at all: its row is then its skin and rated drops, a guess.
+    A beast's or a coinless mob's row has no average coins. The tooltip says whose average it is: "your average of
+    beasts without coins at this level, n corpses"
+  * Kills/h and Conf. (1.86, FRV-299; "Sure" until 1.173): Kills/h is the row's pace. Conf. (sortable: yours, rates, guess; `FM.FarmSure`)
     replaces the "*" after Gold/h: **yours** = drops and coins from 20+ of your kills of this mob; **rates** =
     Questie's rates, coins and other loot from your average at that level; **guess** = any part is an estimate (no
     drop rates, no average at that level, the default pace, a drop or skin item without a buyers figure or cut by
-    the depth, a known skin, a dungeon row without a rate; 1.93, FRV-300, FRV-303), the tooltip names which. Row tooltip: Sure only for a guess (yours and rates are the Sure column's; 1.152,
+    the depth, a known skin, a dungeon row without a rate; 1.93, FRV-300, FRV-303), the tooltip names which. Row tooltip: Confidence only for a guess (yours and rates are the Conf. column's; 1.152,
     FRV-551), then one line per part with its source (Coins, Other
     loot, each drop as "rate x value = per kill", the rest of the drops past 10 in one line, Skin, with each of a
     skin's items on a line of its own when it has several and a Scarce material marked "(Scarce)", 1.128, FRV-413:
@@ -3290,7 +3308,16 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     flow of 2026-12-02: 810 hides to 18,146 leathers a day). Such a mob is a candidate even without a drop rate; its
     skin source reads "known for it, one unit a skin", and the row is a guess. ForeverArtisan's skins of it or the
     farm log's own replace it from the first 5 (`FM.FarmSkinSource`); `FM.FarmKnownSkinItems`,
-    `FM.FarmKnownSkinValue` are its pure functions
+    `FM.FarmKnownSkinValue` are its pure functions.
+    **Skins of its kind** (1.174, FRV-664, `FM.FarmSkinPool`): once your skins of all the mobs known for one leather are
+    50 (`POOL_SKINS_FROM`; per mob the longer of ForeverArtisan's log and the farm log, which book the same skins),
+    every one of those mobs counts what they gave a skin, Rugged Leather, Hides and Scarce materials with it, until it
+    has 100 skins of its own (`POOL_OWN_FROM`: a Fel Hide is one skin in 30 and worth about 20 Fel Leathers, so a few
+    skins of one mob say little). On the maintainer's 94 skins of 9 mobs (2026-12-16) that is 0.54 Fel Leather, 0.49
+    Rugged Leather, 0.03 Fel Hide and 0.10 Pristine Hide a skin, where the estimate above says 0.955 Fel Leather. The
+    tooltip says "your 94 skins of the 9 mobs known for Fel Leather"; with under 5 skins of its own the row stays a
+    guess. Under 50 skins the estimate above stays. It is one without Bountiful Harvest, which raises only the nine
+    Scarce materials: the tooltip's line names your rank and that the estimate leaves them out
   * Dungeons (1.93, FRV-303, the Farm filter **Dungeons**, off by default): the mobs whose every spawn point is in a
     dungeon (Questie's `ZoneDB.IsDungeonZone`; Alterac Valley, Warsong Gulch and Arathi Basin, which Questie's
     dungeon table holds too, are none), rank 0 or 1 whatever Elites says (rare, rare elite and boss never), in the
@@ -3316,9 +3343,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (a seed, a Scarce material), counts at its rate over all gathers of that node in every zone, not at the zone's few
     (`FM.FarmNodeRates`). Kills/h is the nodes per hour from the gather log's own active time in that zone (every herb
     gathered there, the gaps of up to 5 minutes, `FM.FarmNodePace`), Gold/h = value per node x nodes per hour; a zone
-    with no such gap yet leaves the row without a rate (empty Gold/h and Kills/h, sorted with the dungeon rows). Sure:
+    with no such gap yet leaves the row without a rate (empty Gold/h and Kills/h, sorted with the dungeon rows). Conf.:
     yours (your gathers and pace), or a guess without a pace or with an item without a buyers figure or cut by the
-    depth. Best drop: the item worth the most per node, "1.8 a node". Tooltip: the zone and place, Sure only for a
+    depth. Best drop: the item worth the most per node, "1.8 a node". Tooltip: the zone and place, Confidence only for a
     guess, one line per item "units a node x value = per node" (a Scarce material marked, a pooled one "(all zones)"),
     Bountiful Harvest's grey line naming your gathers, nodes per hour with the gathers and minutes behind the pace,
     On paper, and "From n of your gathers since <date>." (Per node, gold per hour and the longer footnote until 1.151,
@@ -3437,7 +3464,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   * **Marketplace**: *Table* "Hide outlier rows (Craft, Flip)" (`tableNoOutliers`; "Input tooltips only while Shift is held",
     `tableShiftTips`, here until 1.150), "Ctrl+Alt+click an item: find it in the Items tab" (`databaseClick`; "... in the Database tab"
     until 1.88); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
-    when "Is profitable" is checked' and "Min. Flip profit", each "[x] [10] % of what one item costs"
+    when "Profitable" is checked' and "Min. Flip profit", each "[x] [10] % of what one item costs"
     (`tableMinCraftPctOn`, `tableMinCraftPct` / `tableMinFlip...`, 0 to 999), "[ ] [g] [s] [c] per item"
     (`...AmountOn`, `...Amount`) and "When both are checked:" Min. higher value / Min. lower value / Min. sum of values
     (`...Logic`: `higher`, `lower`, `sum`); an input greyed while its box is unchecked, the dropdown while not both
@@ -3504,11 +3531,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   core/Core.lua: the % of what one item costs and / or the amount, with both the higher, the lower or their sum,
   `FM.PicksMinUnit`) against what one item costs (a craft's cost over what one craft makes, `FM.CraftYield`; a flip's
   over its units) and the profit per item (on Flip the expected profit per unit bought, a Vendor flip's too); default
-  10%, the amount unchecked; neither box checked: no minimum. On Craft it counts only while its filter Is profitable
+  10%, the amount unchecked; neither box checked: no minimum. On Craft it counts only while its filter Profitable
   is checked (1.80, FRV-291), which also hides a craft under 1c and one without a known profit, and unchecked lists
   every craft; on Flip always (every flip the tab finds already earns its own floor: an AH flip's promised profit at
   least `FLIP.MIN_PROFIT`, 1s, a Vendor flip `VENDOR_MIN_PROFIT`, 10c per unit). The drop names in the empty table's
-  text are "Min. Craft profit (Settings)" and "Min. Flip profit (Settings)"; the footers of Craft (while Is profitable
+  text are "Min. Craft profit (Settings)" and "Min. Flip profit (Settings)"; the footers of Craft (while Profitable
   is checked) and Flip name the minimum ("min. profit per item 10%"), so do Craft's and Flip's tab tooltips and Is
   profitable's tooltip; a change starts both lists at their first row and plans nothing. Picks has its own
   minimum since 1.42, Profit in its budget row (FRV-126; from 1.17 to 1.41 the plan left such picks out). Below it the Picks' share of an
@@ -3730,7 +3757,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   here from General and Marketplace (*Other tooltips*), their keys and tips unchanged. Not yet verified in game
 
 * No "~" in game texts (1.15.3): it doesn't render well in the game's font; estimates are marked with a grey "*"
-  (material prices from short or stored ladders); the Farm tab's estimates show in its Sure column (1.86, FRV-299).
+  (material prices from short or stored ladders); the Farm tab's estimates show in its Conf. column (1.86, FRV-299).
 
 ### What a pass computes (1.169, FRV-564 to FRV-566: trade/Calc.lua, core/Timing.lua)
 
@@ -5935,7 +5962,7 @@ Picks skip).
   login and logout, for its recipes while another character plays, 1.99, FRV-12; `specs` = the spells of its
   specializations then, `{ 9787, 17039 }`, `{}` for none, 1.161, FRV-536; from 1.99 to 1.160 `lwSpec`, Leatherworking's
   alone by its short name, "" for none, still read for a character that has not logged in since; `mining` = its Mining
-  skill, cap and smelts, 1.150, FRV-537); `bags[char]` `t|id:all:free,...` the bags at logout and a few minutes
+  skill, cap and smelts as last seen, `{ skill, max, known = { recipe spell IDs }, t }`, 1.150, FRV-537); `bags[char]` `t|id:all:free,...` the bags at logout and a few minutes
   after changes (1.23); `accountBank` `t|id:all:free,...` the account bank, once per realm bucket (1.23)
 * `worth[char]` readings `t,gold,held,seen,all,saw[,mark]` (about one per hour, the first that saw something new kept
   apart; `seen` = `h` + `b` bank and / or `m` mailbox + the rule, `c4` = counted at cost (1.38: only readings of the

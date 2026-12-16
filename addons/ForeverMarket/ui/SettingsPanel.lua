@@ -202,8 +202,8 @@ local COIN_COPPER = { 10000, 100, 1 }
 local INPUT_TIPS = {
     -- Market table (FRV-559): Craft's and Flip's minimum profit per item, a % of what one item costs and / or an amount;
     -- Picks has its own Profit in its row since FRV-126
-    tableMinCraftPct = "Craft lists only the crafts that earn at least this % of what one item costs them, per item after the AH cut, while its filter Is profitable is checked (unchecked, it lists every craft). 0 to 999 (default 10, checked).",
-    tableMinCraftAmount = "Craft lists only the crafts that earn at least this much per item after the AH cut, while its filter Is profitable is checked. Silver and copper 0 to 99 (default 0, unchecked).",
+    tableMinCraftPct = "Craft lists only the crafts that earn at least this % of what one item costs them, per item after the AH cut, while its filter Profitable is checked (unchecked, it lists every craft). 0 to 999 (default 10, checked).",
+    tableMinCraftAmount = "Craft lists only the crafts that earn at least this much per item after the AH cut, while its filter Profitable is checked. Silver and copper 0 to 99 (default 0, unchecked).",
     tableMinFlipPct = "Flip lists only the flips that earn at least this % of what one item costs, per item after the AH cut, Vendor flips too. An AH flip earns at least 1s in all, a Vendor flip 10c per item. 0 to 999 (default 10).",
     tableMinFlipAmount = "Flip lists only the flips that earn at least this much per item after the AH cut, its Vendor flips too. Silver and copper 0 to 99 (default 0, unchecked).",
     -- the sniper's offer and purchase sounds (FRV-560)
@@ -1189,7 +1189,7 @@ function BUILD.Marketplace(tab)
 
     -- FRV-559 (one amount for both, Min. profit per item, until 1.154): each tab's minimum profit per item
     g = Group(tab, "Rows")
-    MinProfitRows(g, "tableMinCraft", "Min. Craft profit when \"Is profitable\" is checked", "Min. Craft profit")
+    MinProfitRows(g, "tableMinCraft", "Min. Craft profit when \"Profitable\" is checked", "Min. Craft profit")
     MinProfitRows(g, "tableMinFlip", "Min. Flip profit", "Min. Flip profit")
     EndGroup(g)
 
