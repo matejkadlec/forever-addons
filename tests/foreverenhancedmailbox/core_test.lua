@@ -3,7 +3,7 @@ local H = require("harness")
 -- ForeverEnhancedMailbox's pure logic (Core.lua, FRV-178): which mail and slot the next step takes (top down, slot
 -- 16 to 1, COD, GM and secret mail left alone, the free bag slots rule), what a step's answer means, a target that
 -- does not empty in two tries, what waits in the inbox, and the texts (money, the chat line of a run, the Shift+click
--- hint). The expected lines are the ticket's own examples. Since 1.1: the kind of a mail and the kinds switched on
+-- hint). The expected lines are the ticket's own examples. Since 1.1: the type of a mail and the types switched on
 -- (FRV-348), stacks topped up at the free slots limit (FRV-349), waiting for the next inbox list (FRV-350).
 
 local ns = H.LoadAddon("addons/ForeverEnhancedMailbox", { "Locale.lua", "Core.lua" })
@@ -269,7 +269,7 @@ H.test("what waits: the gold and the items of mails that may be touched, COD and
 end)
 
 --------------------------------------------------------------------------------
--- The kind of a mail and the kinds switched on (FRV-348)
+-- The type of a mail ("kind" in the code) and the types switched on (FRV-348)
 --------------------------------------------------------------------------------
 
 -- The subjects of the English client (GlobalStrings), as ForeverEnhancedMailbox.lua builds them from its globals
@@ -321,7 +321,7 @@ H.test("the kinds are cleaned: every kind a boolean, a broken value on", functio
     H.same(ns.CleanKinds("all"), ns.CleanKinds(nil), "not a table")
 end)
 
-H.test("a run takes only from the kinds switched on: the gold of sales, the items of expired auctions", function()
+H.test("a run takes only from the mail types switched on: the gold of sales, the items of expired auctions", function()
     local snapshot = Snapshot({
         Mail(1, { kind = "outbid", subject = "Outbid on Silk Cloth", money = 900 }),
         Mail(2, { kind = "won", items = { { 1, 2589, 20 } } }),
@@ -479,11 +479,11 @@ H.test("more chat lines: full bags, nothing collected, one of each, GM mail, mon
         "a take without its answer")
 end)
 
-H.test("the chat line names the mails of kinds switched off", function()
+H.test("the chat line names the mails of mail types switched off", function()
     H.eq(Line({ mode = "gold", gold = 50000, mails = 3, startMails = 3, left = { off = 5 } }),
-        "Collected 5g from 3 mails, 5 mails of kinds you switched off left.", "five")
+        "Collected 5g from 3 mails, 5 mails of mail types you switched off left.", "five")
     H.eq(Line({ mode = "items", items = 0, mails = 0, startMails = 0, left = { off = 1, cod = 1 } }),
-        "Nothing to collect, 1 COD mail skipped, 1 mail of a kind you switched off left.", "one, with COD")
+        "Nothing to collect, 1 COD mail skipped, 1 mail of a mail type you switched off left.", "one, with COD")
 end)
 
 H.test("the chat line with the stack rule: items into stacks, what needs a slot, the safety net", function()
@@ -595,7 +595,7 @@ H.test("Collect gold and items at the free slots limit: the money of the mails b
         "m1 m2 done", "only gold")
 end)
 
-H.test("Collect gold and items takes only from the kinds switched on", function()
+H.test("Collect gold and items takes only from the mail types switched on", function()
     local snapshot = Snapshot({
         Mail(1, { kind = "sold", money = 5000 }),
         Mail(2, { kind = "expired", items = { { 1, 2592 } } }),
@@ -859,4 +859,57 @@ H.test("a list in transit: no mail shown while the server holds some", function(
     H.eq(ns.InTransit(Snapshot({}, 30)), true, "in transit")
     H.eq(ns.InTransit(Snapshot({}, 0)), false, "an empty mailbox")
     H.eq(ns.InTransit(Snapshot({ Selectable(1, { money = 1 }) }, 30)), false, "a list shown")
+end)
+
+--------------------------------------------------------------------------------
+-- Clamps, normal bags and row colors (1.3)
+--------------------------------------------------------------------------------
+
+H.test("a number outside a range becomes the nearest end", function()
+    H.eq(ns.ClampNumber(0, 1, 29), 1, "0 -> 1")
+    H.eq(ns.ClampNumber(30, 1, 29), 29, "30 -> 29")
+    H.eq(ns.ClampNumber("0", 1, 29), 1, "typed 0")
+    H.eq(ns.ClampNumber("30", 1, 29), 29, "typed 30")
+    H.eq(ns.ClampNumber("-4", 1, 20), 1, "typed -4")
+    H.eq(ns.ClampNumber(" 7 ", 1, 20), 7, "typed 7 with spaces")
+    H.eq(ns.ClampNumber(1, 1, 20), 1, "the lowest")
+    H.eq(ns.ClampNumber(20, 1, 20), 20, "the highest")
+    H.eq(ns.ClampNumber(21, 1, 20), 20, "21 -> 20")
+    for _, value in ipairs({ "", "abc", "3.5", 3.5, 0 / 0, true }) do
+        H.eq(ns.ClampNumber(value, 1, 20), nil, "no whole number: " .. tostring(value))
+    end
+    H.eq(ns.ClampNumber(nil, 1, 20), nil, "nil")
+end)
+
+H.test("only a bag that holds any item is a normal bag", function()
+    H.eq(ns.IsNormalBag(0), true, "the backpack (no item), or an unknown bag of family 0")
+    H.eq(ns.IsNormalBag(0, 1, 0), true, "a normal bag")
+    H.eq(ns.IsNormalBag(0, 1, 11), false, "a reagent bag with the family of a normal one")
+    H.eq(ns.IsNormalBag(0, 11, 2), false, "a quiver with the family of a normal bag")
+    H.eq(ns.IsNormalBag(1, 11, 2), false, "a quiver")
+    H.eq(ns.IsNormalBag(2, 11, 3), false, "an ammo pouch")
+    H.eq(ns.IsNormalBag(4, 1, 1), false, "a soul bag")
+    H.eq(ns.IsNormalBag(32, 1, 2), false, "a herb bag")
+    H.eq(ns.IsNormalBag(2048, 1, 0), false, "a special family on a container")
+    H.eq(ns.IsNormalBag(nil), false, "no bag in the slot, or a hidden family")
+end)
+
+H.test("a mail's color band by its days left and the warning threshold", function()
+    H.eq(ns.ExpiryBand(29.5, 3), "green", "new")
+    H.eq(ns.ExpiryBand(3, 3), "green", "the threshold itself")
+    H.eq(ns.ExpiryBand(2.99, 3), "orange", "just under it")
+    H.eq(ns.ExpiryBand(1, 3), "orange", "one day")
+    H.eq(ns.ExpiryBand(0.99, 3), "red", "less than one day")
+    H.eq(ns.ExpiryBand(0, 3), "red", "none")
+    H.eq(ns.ExpiryBand(1, 1), "green", "a threshold of 1 day: no orange")
+    H.eq(ns.ExpiryBand(28.9, 29), "orange", "a threshold of 29 days")
+    H.eq(ns.ExpiryBand(nil, 3), nil, "unknown")
+    local settings = { rowColors = true, rowColorsExpiring = false, expireDays = 3 }
+    H.eq(ns.RowBand(10, settings), "green", "every mail")
+    settings.rowColorsExpiring = true
+    H.eq(ns.RowBand(10, settings), nil, "only expiring ones: no green")
+    H.eq(ns.RowBand(2, settings), "orange", "orange stays")
+    H.eq(ns.RowBand(0.5, settings), "red", "red stays")
+    settings.rowColors = false
+    H.eq(ns.RowBand(0.5, settings), nil, "off")
 end)

@@ -3,13 +3,15 @@ local addonName, ns = ...
 -- ForeverEnhancedMailbox: more ways to collect mail from the default inbox. A small arrow on Open All
 -- (MailButton.lua) opens a menu with "Collect gold" (the money of every mail), "Collect items" (every item, while
 -- the free bag slots stay above "Keep free bag slots", and at that limit what tops up a stack you carry), "Collect
--- gold and items" (both, mail by mail; FRV-351), all only from the kinds of mail switched on (AH sold, won, expired,
--- cancelled, outbid, other mail), and "Collect selected" (everything of the mails ticked on their inbox rows,
--- Selection.lua; FRV-352). Every run leaves COD mail and mail from a GM alone, never deletes or returns a mail, and
--- (but a selected one) waits for the next inbox list when the server holds more.
+-- gold and items" (both, mail by mail; FRV-351), all only from the mail types switched on (AH sold, won, expired,
+-- cancelled, outbid, other mail; "kinds" in the code), and "Collect selected" (everything of the mails ticked on their
+-- inbox rows, Selection.lua; FRV-352). Every run leaves COD mail and mail from a GM alone, never deletes or returns a
+-- mail, and (but a selected one) waits for the next inbox list when the server holds more. Collect gold also starts by
+-- itself once per visit to the mailbox (FRV-603). Around it: inbox rows colored by the days the mail has left
+-- (RowColors.lua, FRV-657) and a recipient list on Send Mail (Recipients.lua, FRV-658).
 -- This file holds the messages, the saved settings, the inbox as the collection reads it, the collection itself (one
--- take per step from OnUpdate, like Blizzard's Open All), the events and the slash commands. Core.lua holds the pure
--- logic it uses.
+-- take per step from OnUpdate, like Blizzard's Open All), its automatic start, the events and the slash commands.
+-- Core.lua holds the pure logic it uses.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -45,6 +47,11 @@ local MAX_REFUSED = 5
 local DEBUG_MAILS = 20
 -- Seconds between two looks at the inbox while a run waits for the next list (a MAIL_INBOX_UPDATE looks at once)
 local WAIT_POLL = 1
+-- The automatic Collect gold (FRV-603): seconds after the mailbox opened, or a list came, until it looks at the inbox
+-- (the game fills in an AH mail's invoice a moment after it lists the mail, and ForeverMarket logs it from there),
+-- seconds between two looks while it cannot start yet, and seconds it stays ready after the wait the game puts before
+-- the next list (a mailbox opened again within a minute shows the list of before until then)
+local AUTO_GOLD_SETTLE, AUTO_GOLD_POLL, AUTO_GOLD_LIMIT = 1, 0.2, 30
 
 ns.ADDON_PREFIX = ADDON_PREFIX
 ns.ADDON_FULL_NAME = ADDON_FULL_NAME
@@ -129,20 +136,37 @@ ns.GetVersion = GetVersion
 local DEFAULTS = {
     enabled = true,
     -- Collect items stops while this many bag slots are free (0: until the bags are full)
-    keepFree = 0,
+    keepFree = 5,
     -- at that limit, still take an attachment that fits whole into one stack the bags hold (FRV-349)
     stacks = true,
     -- when the server holds more mail than the inbox shows, wait for the next list and go on (FRV-350)
     refresh = true,
+    -- Collect gold runs by itself when the mailbox opens (FRV-603)
+    autoGold = true,
     -- the Shift+click line in an inbox row's tooltip
     hint = true,
-    -- the kinds of mail a collection takes from (FRV-348; Core.lua: ns.KINDS), all on
+    -- inbox rows colored by the days the mail has left, only the expiring ones, and the days under which a mail is
+    -- expiring (FRV-657; Core.lua: ns.RowBand)
+    rowColors = true,
+    rowColorsExpiring = false,
+    expireDays = 3,
+    -- the recipient list on Send Mail, every alt in it, and how many of the last recipients (FRV-658)
+    recipients = true,
+    recipientsAlts = true,
+    recipientsCount = 3,
+    -- the mail types a collection takes from (FRV-348; Core.lua: ns.KINDS), all on
     kinds = ns.CleanKinds(nil)
 }
 ns.DEFAULTS = DEFAULTS
 
--- The boolean settings (every one but kinds and keepFree)
-local BOOLEANS = { "enabled", "stacks", "refresh", "hint" }
+-- The boolean settings
+local BOOLEANS = { "enabled", "stacks", "refresh", "autoGold", "hint", "rowColors", "rowColorsExpiring", "recipients",
+    "recipientsAlts" }
+-- The numbers whose value outside the range becomes the nearest end
+local NUMBERS = {
+    expireDays = { ns.EXPIRE_MIN, ns.EXPIRE_MAX },
+    recipientsCount = { ns.RECIPIENTS_MIN, ns.RECIPIENTS_MAX }
+}
 
 local db
 
@@ -158,6 +182,9 @@ local function InitializeSavedData()
         end
     end
     db.keepFree = ns.CleanKeep(db.keepFree) or DEFAULTS.keepFree
+    for key, range in pairs(NUMBERS) do
+        db[key] = ns.ClampNumber(db[key], range[1], range[2]) or DEFAULTS[key]
+    end
     db.kinds = ns.CleanKinds(db.kinds)
 end
 
@@ -261,49 +288,74 @@ function ns.ReadInbox(headersOnly)
     return { shown = shown, total = total, mails = mails }
 end
 
--- The free slots of the bags that hold any item (bag family 0: not a quiver or another special bag)
-function ns.FreeSlots()
-    local api = C_Container
-    if not (api and api.GetContainerNumFreeSlots) then
-        return 0
+-- The item class and subclass of the bag in a bag slot (1, 0 for a normal bag), nil for the backpack (no item) and
+-- when the game does not tell
+local function BagClass(bag)
+    local container, item = C_Container, C_Item
+    if bag == (BACKPACK_CONTAINER or 0) or not (container and container.ContainerIDToInventoryID and GetInventoryItemID
+        and item and item.GetItemInfoInstant) then
+        return nil
     end
-    local free = 0
+    local slot = Num(container.ContainerIDToInventoryID(bag))
+    local itemID = slot and Num((GetInventoryItemID("player", slot)))
+    if not itemID then
+        return nil
+    end
+    local _, _, _, _, _, classID, subclassID = item.GetItemInfoInstant(itemID)
+    return Num(classID), Num(subclassID)
+end
+
+-- The normal bags (FRV-656): { { bag, free }, ... }, the backpack and the bags in the normal bag slots that hold any
+-- item (Core.lua: ns.IsNormalBag). The reagent bag has a slot of its own past NUM_BAG_SLOTS, which is never looked at
+local function NormalBags()
+    local api = C_Container
+    local bags = {}
+    if not (api and api.GetContainerNumFreeSlots) then
+        return bags
+    end
     for bag = BACKPACK_CONTAINER or 0, NUM_BAG_SLOTS or 4 do
-        local count, family = api.GetContainerNumFreeSlots(bag)
-        count, family = Num(count), Num(family)
-        if count and family == 0 then
-            free = free + count
+        local free, family = api.GetContainerNumFreeSlots(bag)
+        free, family = Num(free), Num(family)
+        if free and ns.IsNormalBag(family, BagClass(bag)) then
+            bags[#bags + 1] = { bag = bag, free = free }
         end
+    end
+    return bags
+end
+
+-- The free slots of the normal bags
+function ns.FreeSlots()
+    local free = 0
+    for _, normal in ipairs(NormalBags()) do
+        free = free + normal.free
     end
     return free
 end
 
--- The largest room of one stack per item ID in the bags FreeSlots counts, for the item IDs of wanted (a set): the
--- most of that item one more attachment may bring without a new slot (FRV-349). A locked stack is passed over
+-- The largest room of one stack per item ID in the normal bags (those FreeSlots counts), for the item IDs of wanted
+-- (a set): the most of that item one more attachment may bring without a new slot (FRV-349). A locked stack is
+-- passed over
 function ns.StackRoom(wanted)
     local container, item = C_Container, C_Item
     local room = {}
-    if not (container and container.GetContainerNumFreeSlots and container.GetContainerNumSlots
-        and container.GetContainerItemInfo and item and item.GetItemMaxStackSizeByID) then
+    if not (container and container.GetContainerNumSlots and container.GetContainerItemInfo and item
+        and item.GetItemMaxStackSizeByID) then
         return room
     end
     local maxStack = {}
-    for bag = BACKPACK_CONTAINER or 0, NUM_BAG_SLOTS or 4 do
-        local _, family = container.GetContainerNumFreeSlots(bag)
-        if Num(family) == 0 then
-            for slot = 1, Num(container.GetContainerNumSlots(bag)) or 0 do
-                local info = container.GetContainerItemInfo(bag, slot)
-                local itemID = type(info) == "table" and Num(info.itemID)
-                local count = itemID and Num(info.stackCount)
-                local locked = itemID and (IsSecret(info.isLocked) or info.isLocked == true)
-                if itemID and count and not locked and wanted[itemID] then
-                    if maxStack[itemID] == nil then
-                        maxStack[itemID] = Num(item.GetItemMaxStackSizeByID(itemID)) or 0
-                    end
-                    local free = maxStack[itemID] - count
-                    if free > (room[itemID] or 0) then
-                        room[itemID] = free
-                    end
+    for _, normal in ipairs(NormalBags()) do
+        for slot = 1, Num(container.GetContainerNumSlots(normal.bag)) or 0 do
+            local info = container.GetContainerItemInfo(normal.bag, slot)
+            local itemID = type(info) == "table" and Num(info.itemID)
+            local count = itemID and Num(info.stackCount)
+            local locked = itemID and (IsSecret(info.isLocked) or info.isLocked == true)
+            if itemID and count and not locked and wanted[itemID] then
+                if maxStack[itemID] == nil then
+                    maxStack[itemID] = Num(item.GetItemMaxStackSizeByID(itemID)) or 0
+                end
+                local free = maxStack[itemID] - count
+                if free > (room[itemID] or 0) then
+                    room[itemID] = free
                 end
             end
         end
@@ -372,6 +424,10 @@ ns.engine = engine
 
 -- The running collection (Core.lua: ns.NewRun), or nil
 local run
+-- The automatic Collect gold of this visit to the mailbox (FRV-603): { nextLook, untilAt, updated } from MAIL_SHOW
+-- until it started or gave up; nil otherwise (so it starts at most once per visit, also not again after the player
+-- stopped it)
+local autoGold
 -- The last step and what it did, and the chat line of the last run (/fem debug)
 local lastStep
 local lastLine
@@ -523,6 +579,10 @@ end
 
 -- Stop the running collection (the stop sign, /fem stop, /fem off, the mailbox closing, ...); false when none ran
 function ns.Stop(reason)
+    -- Open All takes the gold itself
+    if reason == "openAll" then
+        autoGold = nil
+    end
     if not run then
         return false
     end
@@ -652,13 +712,68 @@ local function WaitStep(now)
     end
 end
 
--- One step: once the last take has its answer, read the inbox, count the answer, then take the next thing
-OnUpdate = function()
-    if not run then
-        SetTicking(false)
+-- The mailbox opened: the automatic Collect gold is ready until it started or its time is over
+local function ArmAutoGold()
+    if run or not (db.enabled and db.autoGold) then
         return
     end
     local now = GetTime()
+    autoGold = { nextLook = now + AUTO_GOLD_SETTLE,
+        untilAt = now + ns.WaitSeconds(CanCheckInbox()) + AUTO_GOLD_LIMIT }
+    SetTicking(true)
+end
+
+-- An inbox list came: look a moment later (the first update after a look counts, so a burst does not put it off)
+local function AutoGoldUpdated()
+    if autoGold and not autoGold.updated then
+        autoGold.updated = true
+        autoGold.nextLook = GetTime() + AUTO_GOLD_SETTLE
+    end
+end
+
+-- A look at whether it can start now. Quiet: nothing is printed while it waits or when no gold waits
+local function AutoGoldStep(now)
+    if now > autoGold.untilAt then
+        autoGold = nil
+        return
+    end
+    if now < autoGold.nextLook then
+        return
+    end
+    autoGold.nextLook, autoGold.updated = now + AUTO_GOLD_POLL, nil
+    if not (db.enabled and db.autoGold) or ns.OpenAllRunning() then
+        autoGold = nil
+        return
+    end
+    if not ns.InboxOpen() or ns.CommandPending() then
+        return
+    end
+    -- the headers hold the money; no mail shown: the list has not come yet
+    local snapshot = ns.ReadInbox(true)
+    if snapshot.shown == 0 then
+        return
+    end
+    if ns.Waiting(snapshot, "gold", nil, db.kinds).amount > 0 then
+        autoGold = nil
+        ns.Start("gold")
+    else
+        -- this may still be the list of the visit before: the next one is looked at when it comes
+        autoGold.nextLook = autoGold.untilAt
+    end
+end
+
+-- One step: once the last take has its answer, read the inbox, count the answer, then take the next thing
+OnUpdate = function()
+    local now = GetTime()
+    if not run then
+        if autoGold then
+            AutoGoldStep(now)
+        end
+        if not (run or autoGold) then
+            SetTicking(false)
+        end
+        return
+    end
     if run.waiting then
         WaitStep(now)
         return
@@ -760,6 +875,8 @@ function ns.Start(mode)
             return
         end
     end
+    -- the player started a collection: the automatic one is not needed in this visit any more
+    autoGold = nil
     run = ns.NewRun(mode)
     -- the settings as they are at the start hold for the whole run; the selected mails are the player's pick, so
     -- the kinds do not apply to them, and they are all in the list shown (no waiting for the next one)
@@ -779,9 +896,15 @@ end
 -- Settings
 --------------------------------------------------------------------------------
 
--- Apply the settings to every part (the arrow, the settings page)
+-- Apply the settings to every part (the arrow, the row colors, the recipient arrow, the settings page)
 function ns.ApplySettings()
     RefreshButton()
+    if ns.RefreshRowColors then
+        ns.RefreshRowColors()
+    end
+    if ns.RefreshRecipients then
+        ns.RefreshRecipients()
+    end
     if ns.RefreshSettingsPanel then
         ns.RefreshSettingsPanel()
     end
@@ -812,18 +935,31 @@ function ns.SetKeep(value)
     return true
 end
 
--- The name of a kind of mail as the player reads it ("AH sold", ..., "Other mail")
-function ns.KindLabel(kind)
-    return L["KIND_" .. string_upper(tostring(kind))] or tostring(kind)
+-- Set a number setting ("expireDays", "recipientsCount"): a value outside its range becomes the nearest end; false
+-- for no whole number
+function ns.SetNumber(key, value)
+    local range = NUMBERS[key]
+    local number = range and ns.ClampNumber(value, range[1], range[2])
+    if not number then
+        return false
+    end
+    db[key] = number
+    ns.ApplySettings()
+    return true
 end
 
--- A kind of mail switched on (the saved settings; defaults before they load)
+-- The name of a mail type as the player reads it ("AH sold", ..., "Other mail")
+function ns.KindLabel(kind)
+    return L["TYPE_" .. string_upper(tostring(kind))] or tostring(kind)
+end
+
+-- A mail type switched on (the saved settings; defaults before they load)
 function ns.IsKindOn(kind)
     local kinds = ns.GetDB().kinds
     return type(kinds) ~= "table" or kinds[kind] ~= false
 end
 
--- Switch a kind of mail on or off (Core.lua: ns.KINDS); false for an unknown kind
+-- Switch a mail type on or off (Core.lua: ns.KINDS); false for an unknown one
 function ns.SetKind(kind, on)
     if not db or type(db.kinds) ~= "table" or type(db.kinds[kind]) ~= "boolean" then
         return false
@@ -833,7 +969,7 @@ function ns.SetKind(kind, on)
     return true
 end
 
--- Change a boolean setting other than enabled ("hint", "stacks", "refresh")
+-- Change a boolean setting other than enabled ("hint", "stacks", "refresh", "autoGold", "rowColors", ...)
 function ns.SetOption(key, value)
     if type(DEFAULTS[key]) ~= "boolean" or key == "enabled" then
         return
@@ -847,7 +983,7 @@ function ns.ResetToDefaults()
     for key, value in pairs(DEFAULTS) do
         db[key] = value
     end
-    -- the kinds get a table of their own (a switch must never change DEFAULTS)
+    -- the mail types get a table of their own (a switch must never change DEFAULTS)
     db.kinds = ns.CleanKinds(nil)
     ns.ApplySettings()
     ns.Print(L.DEFAULTS_RESTORED)
@@ -879,6 +1015,9 @@ engine:SetScript("OnEvent", function(self, event, ...)
         local loaded = ...
         if loaded == addonName then
             InitializeSavedData()
+            if ns.InitRecipients then
+                ns.InitRecipients()
+            end
         elseif loaded == "Blizzard_MailFrame" and db then
             HookMailFrame()
         end
@@ -887,9 +1026,12 @@ engine:SetScript("OnEvent", function(self, event, ...)
     if not db then
         return
     end
-    if event == "PLAYER_LOGIN" or event == "MAIL_SHOW" then
+    if event == "PLAYER_LOGIN" then
         -- the mail frame loads with the game, before or after this AddOn
         HookMailFrame()
+    elseif event == "MAIL_SHOW" then
+        HookMailFrame()
+        ArmAutoGold()
     elseif event == "MAIL_SUCCESS" then
         if run and run.last then
             run.signals.success = true
@@ -904,13 +1046,16 @@ engine:SetScript("OnEvent", function(self, event, ...)
         if run and run.waiting then
             run.waiting.updated = true
         end
+        AutoGoldUpdated()
     elseif event == "MAIL_CLOSED" then
+        autoGold = nil
         ns.Stop("closed")
         -- the selection lasts while the mailbox is open
         if ns.ClearSelection then
             ns.ClearSelection()
         end
     elseif event == "PLAYER_LEAVING_WORLD" then
+        autoGold = nil
         ns.Stop("world")
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         -- the game refused a call of this AddOn: stop with a clean line instead of trying again
@@ -941,8 +1086,8 @@ local function PrintHelp()
         { " keep <n>", L.HELP_KEEP },
         { " stacks <on|off>", L.HELP_STACKS },
         { " refresh <on|off>", L.HELP_REFRESH },
-        { " kinds", L.HELP_KINDS },
-        { " kind <kind> <on|off>", L.HELP_KIND },
+        { " types", L.HELP_TYPES },
+        { " type <type> <on|off>", L.HELP_TYPE },
         { " options", L.HELP_OPTIONS },
         { " debug", L.HELP_DEBUG },
         { " help", L.HELP_HELP }
@@ -965,7 +1110,7 @@ local function MailText(mail)
         state, ns.KindLabel(mail.kind), ns.IsKindOn(mail.kind) and "" or " (switched off)")
 end
 
--- The kinds of mail with on / off, as one line (/fem debug)
+-- The mail types with on / off, as one line (/fem debug)
 local function KindsText()
     local parts = {}
     for _, kind in ipairs(ns.KINDS) do
@@ -1001,6 +1146,27 @@ local function RoomText(snapshot)
     return table_concat(parts, ", ")
 end
 
+-- Every bag slot with what the game reports and whether its free room counts (FRV-656; the reagent bag's own slot
+-- too, which never counts; /fem debug)
+local function BagsText()
+    local api = C_Container
+    if not (api and api.GetContainerNumFreeSlots) then
+        return "missing"
+    end
+    local normal = {}
+    for _, entry in ipairs(NormalBags()) do
+        normal[entry.bag] = true
+    end
+    local parts = {}
+    for bag = BACKPACK_CONTAINER or 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4 do
+        local free, family = api.GetContainerNumFreeSlots(bag)
+        local classID, subclassID = BagClass(bag)
+        parts[#parts + 1] = string_format("%d: %s free, family %s, class %s/%s, %s", bag, ShowValue(free),
+            ShowValue(family), tostring(classID), tostring(subclassID), normal[bag] and "counts" or "does not count")
+    end
+    return table_concat(parts, "; ")
+end
+
 -- Print the state, the inbox as the collection sees it and the last step (for the in-game test)
 local function PrintDebug()
     ns.Print(string_format(L.DEBUG_HEADER, ADDON_FULL_NAME, GetVersion()), db.enabled and L.ON or L.OFF)
@@ -1011,9 +1177,11 @@ local function PrintDebug()
             .. "collecting %s, hint %s, modifier %s", tostring(ns.InboxOpen()), tostring(ns.OpenAllRunning()),
             pending, ns.FreeSlots(), db.keepFree, run and run.mode or "nothing", tostring(db.hint),
             ShowValue(GetModifiedClick and GetModifiedClick("MAILAUTOLOOTTOGGLE"))),
-        string_format("options: top up stacks %s, go on after the inbox refreshes %s", db.stacks and L.ON or L.OFF,
-            db.refresh and L.ON or L.OFF),
-        "kinds: " .. KindsText(),
+        string_format("options: top up stacks %s, go on after the inbox refreshes %s, gold when the mailbox opens %s",
+            db.stacks and L.ON or L.OFF, db.refresh and L.ON or L.OFF, db.autoGold and L.ON or L.OFF),
+        "bags: " .. BagsText(),
+        ns.RecipientDebug and ns.RecipientDebug() or "recipients: missing",
+        "mail types: " .. KindsText(),
         "last step: " .. (lastStep or "none"),
         "last run: " .. (lastLine or "none")
     }
@@ -1129,17 +1297,17 @@ local function OptionCommand(key, subcommand, setText)
     end
 end
 
--- /fem kinds: every kind of mail with on / off
-local function KindsCommand()
-    ns.Print(L.KINDS_HEADER)
+-- /fem types: every mail type with on / off
+local function TypesCommand()
+    ns.Print(L.TYPES_HEADER)
     for _, kind in ipairs(ns.KINDS) do
         print(string_format("  %s%s %s- %s: %s%s|r", COLOR.ORANGE, kind, COLOR.YELLOW, ns.KindLabel(kind), COLOR.ORANGE,
             ns.IsKindOn(kind) and L.ON or L.OFF))
     end
 end
 
--- /fem kind <kind> <on|off>
-local function KindCommand(rawArgs)
+-- /fem type <type> <on|off>
+local function TypeCommand(rawArgs)
     local kind, value = strsplit(" ", rawArgs)
     local known = false
     for _, name in ipairs(ns.KINDS) do
@@ -1148,16 +1316,16 @@ local function KindCommand(rawArgs)
         end
     end
     if not known then
-        ns.PrintError(string_format(L.ERROR_INVALID_VALUE, kind, "kind", L.ERROR_KIND_NAME))
+        ns.PrintError(string_format(L.ERROR_INVALID_VALUE, kind, "type", L.ERROR_TYPE_NAME))
         return
     end
     local on = OnOff(value)
     if on == nil then
-        ns.PrintError(string_format(L.ERROR_INVALID_VALUE, value, "kind", L.ERROR_ON_OFF))
+        ns.PrintError(string_format(L.ERROR_INVALID_VALUE, value, "type", L.ERROR_ON_OFF))
         return
     end
     ns.SetKind(kind, on)
-    ns.Print(string_format(L.KIND_SET, ns.KindLabel(kind)), on and L.ON or L.OFF)
+    ns.Print(string_format(L.TYPE_SET, ns.KindLabel(kind)), on and L.ON or L.OFF)
 end
 
 local function OpenOptions()
@@ -1178,8 +1346,8 @@ local SUBCOMMANDS = {
     ["keep"] = { handler = KeepCommand, args = 1 },
     ["stacks"] = { handler = OptionCommand("stacks", "stacks", L.STACKS_SET), args = 1 },
     ["refresh"] = { handler = OptionCommand("refresh", "refresh", L.REFRESH_SET), args = 1 },
-    ["kinds"] = { handler = KindsCommand, args = 0 },
-    ["kind"] = { handler = KindCommand, args = 2 },
+    ["types"] = { handler = TypesCommand, args = 0 },
+    ["type"] = { handler = TypeCommand, args = 2 },
     ["options"] = { handler = OpenOptions, args = 0 },
     ["debug"] = { handler = PrintDebug, args = 0 },
     ["help"] = { handler = PrintHelp, args = 0 }
