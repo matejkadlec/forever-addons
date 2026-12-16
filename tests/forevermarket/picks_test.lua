@@ -416,7 +416,7 @@ H.test("picks: Bartering names its discount in the steps that buy at a vendor, r
     end
     local with, without = Run(2), Run(0)
     local step = with["101"].steps[with["101"].buyStep]
-    H.eq(step:find("^buy %d+ item:804 at Drac Roughcut %(.- each, %-10%%%) %(%+1 more%)$") ~= nil, true, "the craft's: " .. step)
+    H.eq(step:find("^buy %d+ item:804 at vendor %(.- each, %-10%%%) %(%+1 more%)$") ~= nil, true, "the craft's: " .. step)
     H.eq(with["101"].mats["804"].barterPct, 10, "its material's line: 10%")
     H.eq(with["104"].steps[1]:find("each, -10%)", 1, true) ~= nil, true, "the vendor resell's: " .. with["104"].steps[1])
     local plain = without["101"].steps[without["101"].buyStep]

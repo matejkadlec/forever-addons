@@ -400,6 +400,8 @@ local function StepsText(p)
     for i, step in ipairs(steps) do
         if i == p.makeStep and makeText then step = makeText end
         if i == p.buyStep and buyText then step = buyText end
+        -- a vendor flip's: the nearest vendor as of the last plan pass (FRV-650)
+        if i == 1 and p.kind == "vendor" and FM.VendorFlipStep then step = FM.VendorFlipStep(p) end
         -- fewer than the amount you set (FRV-154): what is short, in red behind the step it is about (FRV-187: the
         -- market cannot give it; your minimum profit no longer cuts it, FRV-188: the status icon warns instead)
         if i == p.amountStep and p.amountNote then

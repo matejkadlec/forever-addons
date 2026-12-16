@@ -1270,7 +1270,7 @@ function BUILD.Tooltips(tab)
     Check(g, { key = "rowTips", part = "market", label = "Enable row tooltips",
         tip = "On (the default): a row of the marketplace shows its tooltip on hover, with the sections ticked below. Off: no row tooltip on any tab; Alt+click still opens a row's sticky window. The choices below are kept." })
     Check(g, { key = "rowTipMaterialNotes", part = "market", parent = "rowTips", label = "Extended Materials tooltip",
-        tip = "On (the default): the grey notes under a material line (its 8h average price, how much dearer the other way is, a vendor's price). Off: only the red notes and the ones that explain why the dearer way is taken." })
+        tip = "On (the default): the grey notes under a material line (its 8h average price, how much dearer the other way is, a vendor's price, on Picks the three nearest vendors). Off: only the red notes, the ones that explain why the dearer way is taken and the nearest vendor." })
     Check(g, { key = "rowTipResultMore", part = "market", parent = "rowTips", label = "Extended Result tooltip",
         tip = "Off (the default): Result per craft shows the cost, what it brings after the AH's 5% cut and the profit. On: also the PPG, the craft time, the PPH, the Max mat buy, the Min. price and today's break-even." }, 2)
     Check(g, { key = "rowTipHints", part = "market", parent = "rowTips", label = "Click hints",

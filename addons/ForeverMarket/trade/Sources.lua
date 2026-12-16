@@ -1279,11 +1279,14 @@ end
 -- (price nil): costs = { { name, n, key } } (key: the item's, nil when the name is none the AddOn knows, as Merchant's
 -- Favor is), gold = the gold asked on top. The pass prices it from the market where every cost has a price (row.learnPrices,
 -- trade/Calc.lua). Vendor offers (the materials) stay the gold-only ones. keyOf(name): an item's key by its name
+-- The third result, opened: [NPC ID] = true for every vendor opened, whatever it sells, and an offer's id, sub, side, by
+-- and reaction (its NPC ID, its subzone, the visitor's faction and first name, its reaction to it): for the nearest
+-- vendor of an item (FRV-650, trade/Places.lua)
 local function ReadContacts(profSkill, keyOf)
-    local vendors, routes = {}, {}
+    local vendors, routes, opened = {}, {}, {}
     local db = _G.ForeverArtisanContactsDB
     local entries = type(db) == "table" and db.entries
-    if type(entries) ~= "table" then return vendors, routes end
+    if type(entries) ~= "table" then return vendors, routes, opened end
     for _, entry in pairs(entries) do
         if type(entry) == "table" and entry.kind == "trainer" then
             for _, skill in ipairs(List(entry.skills)) do
@@ -1308,6 +1311,9 @@ local function ReadContacts(profSkill, keyOf)
             local own = visitor ~= nil and visitor == FM.PlayerFirstName()
             local mul, div, adj, repPct = VisitFactor(CleanName(entry.name), own and FM.PlayerName() or visitor, own,
                 Reaction(entry.reaction), tonumber(entry.lastSeen))
+            local npcId, sub = tonumber(entry.npcId), entry.subzone
+            if npcId and List(entry.items)[1] then opened[npcId] = true end
+            if type(sub) ~= "string" or sub == "" then sub = nil end
             for _, it in ipairs(List(entry.items)) do
                 local id, price = it.itemId, it.priceCopper
                 local hasCurrency = it.cost ~= nil and it.cost ~= "" and it.cost ~= 0
@@ -1322,7 +1328,8 @@ local function ReadContacts(profSkill, keyOf)
                     -- zone: the zone's name, for a vendor without a mapID (FM.OfferMap, trade/Places.lua)
                     local offer = { unit = price / stack, price = price, stack = stack, where = Place(entry), limited = limited,
                         npc = entry.name, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y, zone = entry.zone or entry.mapName,
-                        repFrom = adj and adj.rep, barter = adj and adj.barter }
+                        repFrom = adj and adj.rep, barter = adj and adj.barter,
+                        id = npcId, sub = sub, side = entry.faction, by = visitor, reaction = Reaction(entry.reaction) }
                     local v = vendors[key]
                     if not v then
                         v = { offers = {} }
@@ -1385,7 +1392,7 @@ local function ReadContacts(profSkill, keyOf)
             end
         end
     end
-    return vendors, routes
+    return vendors, routes, opened
 end
 
 -- The ways to learn as one character has them (first: its first name): without a vendor's pattern that the vendor
@@ -2431,7 +2438,7 @@ function FM.BuildSources()
         index = index or NameIndex(charRecipes)
         return index[name]
     end
-    local vendors, contactRoutes = ReadContacts(profNames, KeyOfName)
+    local vendors, contactRoutes, opened = ReadContacts(profNames, KeyOfName)
     local routesByChar = {} -- each character's ways to learn (RoutesFor)
     local patterns = PatternKeys()
     -- the patterns vendors sell (FRV-199) or something drops (FRV-535), from QuestieDB: nil while it is read, false
@@ -2769,7 +2776,7 @@ function FM.BuildSources()
     end
     -- skillSig: the skills these sources were built with (FRV-291: a skill-up builds them again, below)
     FM.sources = { crafts = crafts, byKey = byKey, byChar = byChar, later = later, laterByChar = laterByChar,
-        vendors = vendors, profs = profs, variants = variants,
+        vendors = vendors, opened = opened, profs = profs, variants = variants,
         unread = unread, me = me, built = FM.Now(), specs = mySpecs, skillSig = FM.SkillSignature() }
     return FM.sources
 end
@@ -3184,12 +3191,21 @@ function FM.EachLearnRow(key, fn)
     end
 end
 
--- Where Track leads for an item: the row's own vendor when it has a known place (a Vendor flip or a vendor pick); else the cheapest vendor with a known place that sells it; else, for a
--- recipe you can still learn, the cheapest trainer or recipe vendor with a known place that teaches it, or the first
--- mob or object that drops its pattern (FRV-535).
+-- Where Track leads for an item: the vendor a step or tooltip names, the nearest one to you (FRV-650, FM.VendorFor), when
+-- vendors you opened sell it (own: the row's own offer, a Vendor flip's or a vendor pick's: none dearer than it, and
+-- itself with a limited stock); else the row's own or the cheapest one with a known place; else, for a recipe you can
+-- still learn, the cheapest trainer or recipe vendor with a known place that teaches it, or the first mob or object that
+-- drops its pattern (FRV-535).
 -- Returns the place ({ npc, mapID, x, y, where }) and "buy", "learn" or "drop", or nil.
 function FM.TrackTarget(key, own)
-    if type(own) == "table" and own.mapID and own.x and own.y then return own, "buy" end
+    if type(own) ~= "table" then own = nil end
+    local v = FM.Sources().vendors[key]
+    if own or v and v.unlimited then
+        local near = FM.VendorFor(key, own, nil, own and own.unit)
+        local place = near and near.place
+        if place and place.mapID and place.x and place.y then return place, "buy" end
+    end
+    if own and own.mapID and own.x and own.y then return own, "buy" end
     local offer = FM.VendorWithPlace(key)
     if offer then return offer, "buy" end
     local best, bestPrice

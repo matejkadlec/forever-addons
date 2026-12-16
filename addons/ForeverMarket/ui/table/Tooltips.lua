@@ -114,7 +114,8 @@ local function VendorTooltip(row, onList)
         Line("Buy", string_format("%s at %s", Count(row.units or 0), Money(row.top or row.vendorUnit)) .. GREY .. "  from the vendor|r")
         Line("Gold needed", Money(row.cost))
     end
-    Line("Where", WHITE .. (o and o.where or "?") .. "|r")
+    local where, others = FM.VendorPlace(row.key, o) -- the vendor nearest to you (FRV-650)
+    Line("Where", WHITE .. where .. "|r")
     Line("Vendor price", Money(o and o.price) .. ((o and o.stack or 1) > 1 and string_format(GREY .. "  per %d|r", o.stack) or ""))
     -- the price for you: seen at another standing (FRV-409), your Legacy perk Bartering (FRV-411)
     local rep, barter
@@ -122,9 +123,7 @@ local function VendorTooltip(row, onList)
     if rep then Note(rep) end
     if barter then Note(barter) end
     if o and o.limited then Note("Limited stock: " .. o.limited .. " at a time; the buy is never more.", ORANGE) end
-    if row.offers and #row.offers > 1 then
-        Note(string_format("%d vendors sell it", #row.offers))
-    end
+    if others then Note(others) end
     if onList then
         Line("Sells", string_format("about %d%% in 8h", math_floor((row.chance or 0) * 100 + 0.5)))
         Line("Expected profit", P1g(row.expected))
@@ -255,7 +254,8 @@ local function ConfQuiet(pick, reasons, i)
 end
 
 -- pick.reasons: { "h", text, section } heading (section: its id in Settings > Tooltips, FRV-546; the lines up to the
--- next heading or shared section belong to it), { "l", label, value } line, { "n", text, color } note, { "p", label }
+-- next heading or shared section belong to it), { "l", label, value } line, { "n", text, color } note, { "w" } the vendor
+-- a vendor flip buys at, written now (the nearest one as of the last plan pass, FRV-650), { "p", label }
 -- the Make line of a craft pick, written now from what you crafted since its plan (FRV-104: "20 / 51"; FRV-547: only
 -- once some are crafted), { "c", expected } the Confidence line, written from pick.conf (FRV-547: "85% of the expected
 -- 69s 85c = 59s 37c"; the section is left out at 100% without a note), { "s", id } a section every row tooltip shares
@@ -282,6 +282,11 @@ local function PickTooltip(pick)
         elseif r[1] == "h" then
             Sec(r[3])
             Header(r[2])
+        elseif r[1] == "w" or (r[1] == "l" and r[2] == "Where" and pick.kind == "vendor") then
+            -- (a pick frozen before 1.176 has its vendor's name as a line)
+            local where, others = FM.VendorPlace(pick.key, pick.offer)
+            Line("Where", where)
+            if others then Note(others) end
         elseif r[1] == "l" then
             Line(r[2], r[3])
         elseif r[1] == "p" then
