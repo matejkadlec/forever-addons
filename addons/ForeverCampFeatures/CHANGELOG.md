@@ -1,5 +1,9 @@
 # Changelog: Forever Camp Features
 
+## 1.7.4
+
+- Internal: the README links the AddOn's CurseForge page, nothing changes in the game
+
 ## 1.7.3
 
 - This changelog is new: from now on it lists what changed in every version, and it comes with the download
