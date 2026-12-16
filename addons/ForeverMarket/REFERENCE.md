@@ -1894,7 +1894,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
     from the other tabs and the picks, `settings.excluded`; listed in Items' Ignored list, the only one that offers
     Stop ignoring; `/fm exclude|include|excluded`).
   * **Track <NPC>**, the NPC's name in light blue and no "(learn)" since 1.104, its tooltip "Teaches the recipe of
-    <item>." or "Sells <item>." (TomTom arrow to the vendor the steps name, for an item a vendor you opened sells: the nearest one, 1.176,
+    <item>." or "Sells <item>." (TomTom arrow to the vendor the steps name, for an item a vendor you opened sells: the nearest one, 1.177,
     FRV-650, see Which vendor a step names; a Vendor flip's or a vendor pick's with limited stock, or without a place
     of yours known, its own vendor, else the cheapest with a known place; for a recipe still to
     learn, to the cheapest trainer or recipe vendor with a known place that teaches it, or to the first mob or chest
@@ -2747,15 +2747,16 @@ does (see Auto-refresh under Picks: one switch for every tab):
     * Until 1.171 a changed Picks input made a new plan at once, until 1.174 with Auto-refresh on; from 1.126 (FRV-455)
       it followed only new AH data by itself; in 1.172 to 1.174 a deep scan made a new plan with it off too. Tests
       `heldplan_test.lua`, `view_test.lua`, `tabcontrols_test.lua`
-  * **Which vendor a step names** (1.176, FRV-649, FRV-650; `trade/Places.lua` `FM.VendorsNear`, `FM.VendorFor`,
+  * **Which vendor a step names** (1.177, FRV-649, FRV-650; `trade/Places.lua` `FM.VendorsNear`, `FM.VendorFor`,
     `FM.AtVendor`): the one nearest to the character that buys, "buy 15 Heavy Silken Thread at Edna Mullby (Trade
-    District, 18s each)", until 1.175 the one whose price the plan counted, wherever it stood. Nearest: first a vendor
+    District, 18s each)", until 1.176 the one whose price the plan counted, wherever it stood. Nearest: first a vendor
     in your zone or city, then your continent's by the distance in the world (`C_Map.GetWorldPosFromMapPos`), then the
     others. In the brackets its subzone when it stands in your zone and you opened it, else its zone, and its own price
     when you opened it, else the plan's. Where you are is read once per plan pass, so a step changes with a Refresh (a
     frozen pick's too), not while you walk; another character's steps (a recipe or stock of its own) start from the
     zone it was last in. Who sells it: the vendors you opened (ForeverArtisan's Trade Contacts; one that did not show
-    the item does not sell it) and those QuestieDB names. Left out: the other faction's and any in its cities, one whose
+    the item does not sell it, unless only a part of its goods is saved: an innkeeper's crafting goods alone, a window
+    closed too early) and those QuestieDB names. Left out: the other faction's and any in its cities, one whose
     faction you stand under Neutral with (unless it sold to you), one with limited stock, one in a dungeon or a
     battleground, the vendors of Winter Veil, the Lunar Festival and the Darkmoon Faire. **At vendor**, "at vendor (18s
     each)", when several sell it and none has a known place (no Questie, none of them opened) or yours is not known; an
@@ -2778,7 +2779,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
     your vendor purchases since the plan the same way, shared among the picks by the same rule under a key of their own
     (`FM.VendorKey`), also of an accepted or frozen pick and whatever the planned price was (the plan used your stock first, so the purchases are what
     the target needs beyond it; the use step stays as planned). Any vendor's sale counts, not only the one's the step
-    names (FRV-648), and since 1.176 the tooltip's material lines follow your purchases too, at the AH and at a vendor:
+    names (FRV-648), and since 1.177 the tooltip's material lines follow your purchases too, at the AH and at a vendor:
     "bought 10, buy 12 more at 90c", "bought 22" (`FM.PickPurchases`, the one count of both). A purchase waits in
     your mail until you take it out, and a plan made again counts it only then. A plan Auto-refresh makes carries each craft pick that is in it again over
     (`FM.PickCarry`: its target, the time of its plan and what you held then): it makes only the rest, its materials to
@@ -2997,7 +2998,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
   20% of what others list), not the plan's gold, budget or minimum profit, as the tab's AH flips have none; an item
   those rules give no units has no row. List at is `row.sell` (the Vendor tab's List at), listed now ("now, 8h");
   Sells, Profit and Worst are `FM.FlipOutcome`'s as for an AH flip. No Vendor column: the vendor, its price, its
-  limited stock and where it is are in the row tooltip (Where: since 1.176 the nearest one that asks no more, as the
+  limited stock and where it is are in the row tooltip (Where: since 1.177 the nearest one that asks no more, as the
   steps name it; Vendor price, the price notes, limited stock, how many vendors sell it with the next two nearest, Profit per unit, Min. price, Sell, Usual price, Market; until 1.151 also Buy, Gold needed, Sells,
   Expected profit, Worst case and a Why note of how the units were sized, which the columns show or, the sizing, the
   help's word "Vendor flip" and the Strategy column's tooltip say since 1.152, FRV-551), and right-click keeps

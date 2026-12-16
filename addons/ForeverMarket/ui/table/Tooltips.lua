@@ -283,7 +283,7 @@ local function PickTooltip(pick)
             Sec(r[3])
             Header(r[2])
         elseif r[1] == "w" or (r[1] == "l" and r[2] == "Where" and pick.kind == "vendor") then
-            -- (a pick frozen before 1.176 has its vendor's name as a line)
+            -- (a pick frozen before 1.177 has its vendor's name as a line)
             local where, others = FM.VendorPlace(pick.key, pick.offer)
             Line("Where", where)
             if others then Note(others) end

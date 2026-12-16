@@ -183,7 +183,7 @@ FM.On("PLAYER_ENTERING_WORLD", Moved)
 ---------------------------------------------------------------- the nearest vendor of an item (FRV-650)
 -- A plan's steps and tooltips name the vendor nearest to the character that buys, not the one whose price the plan
 -- read: most materials are sold by many. Who sells an item: the vendors you opened (ForeverArtisan's contacts, FM.Sources)
--- and the ones QuestieDB names (trade/QuestieVendors.lua); a vendor you opened sells only what it showed. Left out: a
+-- and the ones QuestieDB names (trade/QuestieVendors.lua); a vendor you opened sells only what it showed (unless only a part of its list is saved). Left out: a
 -- vendor that does not serve the character (the other faction's, one in the other faction's city, a faction it stands
 -- too low with), one seen with limited stock only, and one without a place to send you to (no spot known, in a dungeon
 -- or a battleground, there only during an event).
@@ -298,7 +298,7 @@ local function Sellers(key)
     end
     local opened = sources.opened or EMPTY
     for _, id in ipairs(FM.QuestieSellers and FM.QuestieSellers(key) or EMPTY) do
-        -- (one you opened that did not show it does not sell it)
+        -- (one you opened that did not show it does not sell it, where its whole list is saved)
         if not byId[id] and not opened[id] then
             local quest = FM.QuestieVendor(id)
             if quest then Add(id, quest.npc, nil, quest) end
@@ -393,7 +393,7 @@ end
 
 -- The vendor a plan's purchase goes to: the nearest, else the only one that sells it; nil = not known. offer: what the
 -- plan counts with (FM.VendorUnit): one with limited stock is bought where it is. most: only a vendor not known to ask
--- more than that per unit (a vendor flip lives on its price)
+-- more than that per unit (a vendor flip lives on its price), the offer's own when all the others do
 function FM.VendorFor(key, offer, char, most)
     if offer and offer.limited then
         return { npc = offer.npc, offer = offer, place = offer, label = offer.zone }
@@ -401,6 +401,9 @@ function FM.VendorFor(key, offer, char, most)
     local near = FM.VendorsNear(key, char)
     for _, e in ipairs(near.list) do
         if not (most and e.offer and e.offer.unit > most * 1.001) then return e end
+    end
+    if most and near.list[1] and offer and offer.npc then
+        return { npc = offer.npc, offer = offer, place = offer, label = offer.zone }
     end
     return near.only
 end

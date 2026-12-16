@@ -1279,7 +1279,9 @@ end
 -- (price nil): costs = { { name, n, key } } (key: the item's, nil when the name is none the AddOn knows, as Merchant's
 -- Favor is), gold = the gold asked on top. The pass prices it from the market where every cost has a price (row.learnPrices,
 -- trade/Calc.lua). Vendor offers (the materials) stay the gold-only ones. keyOf(name): an item's key by its name
--- The third result, opened: [NPC ID] = true for every vendor opened, whatever it sells, and an offer's id, sub, side, by
+-- The third result, opened: [NPC ID] = true for every vendor whose whole list is saved, whatever it sells (an innkeeper,
+-- an armor or weapon merchant is saved with its crafting goods alone, craftOnly; a window closed early with what was read,
+-- partial: an item missing there says nothing), and an offer's id, sub, side, by
 -- and reaction (its NPC ID, its subzone, the visitor's faction and first name, its reaction to it): for the nearest
 -- vendor of an item (FRV-650, trade/Places.lua)
 local function ReadContacts(profSkill, keyOf)
@@ -1312,7 +1314,7 @@ local function ReadContacts(profSkill, keyOf)
             local mul, div, adj, repPct = VisitFactor(CleanName(entry.name), own and FM.PlayerName() or visitor, own,
                 Reaction(entry.reaction), tonumber(entry.lastSeen))
             local npcId, sub = tonumber(entry.npcId), entry.subzone
-            if npcId and List(entry.items)[1] then opened[npcId] = true end
+            if npcId and List(entry.items)[1] and not entry.craftOnly and not entry.partial then opened[npcId] = true end
             if type(sub) ~= "string" or sub == "" then sub = nil end
             for _, it in ipairs(List(entry.items)) do
                 local id, price = it.itemId, it.priceCopper

@@ -5,11 +5,11 @@
 --     world, then the others; its label is its subzone in the character's own zone (when you opened it), else its zone
 --   * where you are is read once per plan pass (FM.VendorsNewPass): walking on changes no step, a move and a Refresh does
 --   * who sells: the vendors you opened (ForeverArtisan_Contacts) and QuestieDB's; one you opened that did not show the
---     item does not sell it
+--     item does not sell it, unless only a part of its list is saved (craftOnly, partial)
 --   * never one of the other faction or in its cities, one whose faction you stand under Neutral with (one that sold to
 --     this character does), one in a dungeon or a battleground, one there only during an event, one with limited stock
 --   * the price is the vendor's own when you opened it, else the plan's; a vendor flip names none known to be dearer than
---     its plan's price, an offer with limited stock its own vendor
+--     its plan's price (its own when all the others are), an offer with limited stock its own vendor
 --   * a single vendor keeps its name, also without a place; else no place known = "at vendor"
 --   * another character: the zone it was last in
 --   * Track leads to the vendor the step names; an item only QuestieDB's vendors sell leads where it led before
@@ -69,7 +69,7 @@ local function Load(opts)
         end
         entries["vendor:" .. id] = { kind = "vendor", npcId = id, name = v.name, mapID = v.map, x = v.x, y = v.y, subzone = v.sub,
             zone = v.zone or (MAPS[v.map or 0] or {}).name, items = items, seenBy = (v.by or "Tester") .. "-TestRealm",
-            faction = v.side or "Alliance", reaction = v.reaction or 5 }
+            faction = v.side or "Alliance", reaction = v.reaction or 5, craftOnly = v.craftOnly, partial = v.partial }
     end
     env.ForeverArtisanContactsDB = { entries = entries }
     if opts.sold then
@@ -171,6 +171,19 @@ H.test("nearest vendor: never one you cannot buy from", function()
     H.same(Near(FM), { "Tharynn" }, "a Winter Veil vendor is there only in December")
 end)
 
+H.test("nearest vendor: one saved with a part of its goods still sells what Questie says", function()
+    local function First(how)
+        local inn = { name = "Innkeeper", map = 1453, x = 50, y = 51, items = { [159] = 5 } }
+        if how then inn[how] = true end
+        local FM = Load({ opened = { [22] = inn }, sold = { [8343] = { 22, 3 } }, npcs = { [3] = GOLDSHIRE,
+            [22] = { name = "Innkeeper", area = 1453, x = 50, y = 51 } } })
+        return Near(FM)[1]
+    end
+    H.eq(First("craftOnly"), "Innkeeper", "its crafting goods alone are saved")
+    H.eq(First("partial"), "Innkeeper", "its window closed before all was read")
+    H.eq(First(), "Tharynn", "its whole list is saved: it does not sell it")
+end)
+
 H.test("nearest vendor: a faction you stand too low with sells you nothing, unless it did", function()
     local npcs = { [3] = GOLDSHIRE, [30] = { name = "Booty Bay vendor", area = 1434, x = 50, y = 50, friendly = "AH", faction = 120 } }
     local function Standing(opts, standing)
@@ -233,6 +246,11 @@ H.test("nearest vendor: a vendor flip never goes to one known to be dearer, limi
     local place, also = FM.VendorPlace(flip.key, offer)
     H.eq(place, "Poranna, Ironforge (43.0, 29.0)", "the tooltip's Where")
     H.eq(also, "3 vendors sell it, also Tamar (Trade District), Saenorion (Darnassus)", "and the others")
+    -- its own in a dungeon, the others dearer: there is where that price is
+    FM = Load({ opened = { [1] = { name = "Peddler", map = 9002, x = 10, y = 10, items = { [8343] = 1800 } }, [2] = dear } })
+    _, offer = FM.VendorUnit(THREAD)
+    H.eq(Plain(FM.AtVendor(THREAD, 1800, offer, nil, 1800)), "at Peddler (Deadmines, 18s 0c each)", "its own vendor")
+    H.eq(Step(FM), "at Tamar (Trade District, 20s 0c each)", "a material still goes to the nearest one")
     FM = Load({ opened = { [1] = { name = "Saenorion", map = 1457, x = 60, y = 20, items = { [8343] = { 1500, 2 } } }, [2] = TAMAR } })
     _, offer = FM.VendorUnit(THREAD, true)
     H.eq(Plain(FM.AtVendor(THREAD, 1500, offer, nil, 1500)), "at Saenorion (Darnassus, 15s 0c each)", "two at a time at Saenorion")

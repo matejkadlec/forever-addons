@@ -294,7 +294,7 @@ H.test("vendor steps: a frozen pick names the vendor nearest to where the last p
     H.eq(w.Text("201"):find("at Saenorion (Darnassus", 1, true) ~= nil, true, "after a Refresh: " .. w.Text("201"))
 end)
 
-H.test("vendor steps: a vendor flip's step names the nearest vendor, one frozen before 1.176 too", function()
+H.test("vendor steps: a vendor flip's step names the nearest vendor, one frozen before 1.177 too", function()
     local w, FM, env, saenorion = TwoVendors()
     w.Plan()
     local flip = { key = THREAD, kind = "vendor", from = "vendor", frozen = true, frozenAt = env.clock, frozenNo = 1, goalBase = 0, amount = 10,
