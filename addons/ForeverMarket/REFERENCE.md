@@ -2418,7 +2418,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
         timer. Off, only those two hide it, and until then the plan has no other pick of its item.
       * Change total amount (or a click on the number) sets its new target, the progress stays: "8/15" becomes "8/20". A
         number under what is done counts as what is done, which completes it, and the chat says so. Reset total amount
-        gives back the plan's own total, the one before your first change (`pick.planAmount`): "8/15" again, with what
+        gives back the plan's own total, the one before your first change (`planAmount`, kept with your number over new plans): "8/15" again, with what
         you did meanwhile (1.178, FRV-652; until 1.177 the number the plan had for it then, on top of what is done, which
         a pick the plan never had a number for, one you added, still gets). When that many can no longer be made or
         bought, the chat says what the total is instead. `FM.SetFrozenAmount`: the pick is made again for what is left
@@ -5917,13 +5917,14 @@ Picks skip).
   bought out an auction of the item after t (scan/Search.lua: those buyouts are counted only for the session; a
   commodity's purchases are in `buys`). An entry goes 48 hours after t (with the next plan); one keyed by the item alone (1.76.0 to 1.76.3) is
   moved to its `key@character` with the next plan or buyout; none = no key
-* `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan, added, prices, addedAt } } }`: the
+* `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan, planAmount, added, prices, addedAt } } }`: the
   picks whose amount you set, per character: your number, the candidate's kind (`craft`, `vendor`, `flip`; `learn`
   since 1.104, a recipe to learn first, FRV-381), its place
   in its section (in the plan, or out of scope with `extra`), the plan time a craft's crafts count from, when it was
   set (a flip's purchases count from then), the units of yours a craft listed with it, and for a vendor resell the
   units you held then, the most more of them seen since and how many of those it had when the last new plan kept it
-  (`gotPlan`); since 1.104 (FRV-381) a pick added with Add item to Picks... has `added = true` and `prices`, your max
+  (`gotPlan`); since 1.178 (FRV-652) the plan's own total before your first number (`planAmount`, what Reset total
+  amount gives back; none for an item you added); since 1.104 (FRV-381) a pick added with Add item to Picks... has `added = true` and `prices`, your max
   price by AH material (`{ [key] = copper }`, a flip's its own item; older entries have neither), and since 1.110
   (FRV-386) `addedAt`, the time of its last Confirm, an Edit pick... too, which orders the added picks at one place
   (an added pick saved before has none: its `at` orders it). An entry goes when you empty its Amount, remove it, mark it

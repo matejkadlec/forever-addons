@@ -355,6 +355,35 @@ H.test("amount: Reset total amount gives the plan's total back and is off while 
     H.same({ FM.SetPickAmount("201", 25) }, { true }, "25")
     env.FlushTimers()
     H.eq(w.Cell("201"), "4/25", "a new total there keeps them too")
+    -- new plans before the first craft (round 1 of PR 260): your number keeps the plan's own total, also unfrozen, also
+    -- set again
+    for _, unfrozen in ipairs({ false, true }) do
+        w = World()
+        FM, env = w.FM, w.env
+        total = w.Pick("201").amount
+        H.same({ FM.SetPickAmount("201", 20) }, { true }, "20 before any craft")
+        env.FlushTimers()
+        for _ = 1, 2 do
+            env.clock = env.clock + 60
+            w.Plan()
+        end
+        H.same({ FM.SetPickAmount("201", 25) }, { true }, "25")
+        env.FlushTimers()
+        env.clock = env.clock + 60
+        w.Plan()
+        H.same({ w.Pick("201").planAmount, FM.SetPickEntry("201").planAmount }, { total, total }, "kept over the plans")
+        env.clock = env.clock + 60
+        w.Craft("201", 2)
+        env.clock = env.clock + 60
+        if unfrozen then
+            FM.UnfreezePick("201")
+            w.Plan()
+        end
+        H.eq(w.Cell("201"), "2/25", "2 of your 25")
+        w.Menu("201")["Reset total amount"].fn()
+        H.same({ w.Cell("201"), AmountEntries(w, "201") }, { "2/" .. total, "Change total amount on", "Reset total amount off" },
+            "2 of the plan's" .. (unfrozen and ", unfrozen" or ""))
+    end
     -- a number set before the first craft, an AH flip and a vendor flip
     for key, act in pairs({ ["201"] = "Craft", ["105"] = "Buy", ["301"] = "Vendor" }) do
         w = World()

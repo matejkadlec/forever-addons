@@ -3532,6 +3532,13 @@ function FM.ReplanPicks(edited, view, extra, place)
     return true
 end
 
+-- The plan's own total of an item for a number you set (FRV-652): kept from before your first number, else what its pick
+-- shown has; nil for one the plan never had a number for
+local function PlanAmount(old, pick)
+    if old then return old.planAmount end
+    return pick and not pick.amountSet and (tonumber(pick.target) or tonumber(pick.amount)) or nil
+end
+
 -- An amount you set in the Picks tab's Amount column (FRV-154, FRV-188): that pick becomes a set pick (your number,
 -- saved for this character, FM.SaveSetPick in trade/Picks.lua) and its row is made again (FM.ReplanPicks); amount nil
 -- gives the item back to the plan (its own number). Returns true, or false and why
@@ -3567,6 +3574,7 @@ function FM.SetPickAmount(key, amount)
         held = old and old.held or pick.heldOwn or 0,
         held0 = old and old.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = old and old.got or 0,
         gotPlan = old and old.gotPlan or nil, -- what a vendor resell had when the plan kept it (review round 3 of PR 90)
+        planAmount = PlanAmount(old, pick),
         -- a pick of "Add item to Picks..." keeps its max prices, its Edit pick... (review round 1 of PR 155) and when it
         -- was confirmed (FRV-386: a number typed is no Confirm)
         added = old and old.added or nil, prices = old and old.prices or nil, addedAt = old and old.addedAt or nil })
@@ -3634,7 +3642,11 @@ function FM.AddSetPick(key, from, n, prices, held)
             caps[k] = math_floor(v)
         end
     end
-    FM.SaveSetPick(key, { n = math_floor(n), from = from, added = true, prices = caps,
+    local shown
+    for _, p in ipairs(plan and trade.picks or {}) do
+        if p.key == key and p.from == from then shown = p end
+    end
+    FM.SaveSetPick(key, { n = math_floor(n), from = from, added = true, prices = caps, planAmount = PlanAmount(old, shown),
         -- first: the dialog priced it as the plan's first pick, so it takes its gold and materials first
         pos = 1,
         -- a pick you edit keeps where it counts from; a new one counts from now

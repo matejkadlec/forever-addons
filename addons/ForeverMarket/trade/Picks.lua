@@ -4455,7 +4455,8 @@ end
 -- first, FRV-381), pos = its place in its section, extra = true when out of scope, since = the plan time its crafts
 -- count from, at = when it was set (a flip's purchases count from then), held = the units of yours a craft listed with
 -- it then, held0 and got = the units of a vendor resell you held then and the most more of them seen since (no log
--- tells vendor purchases), gotPlan = its got when the last new plan kept it (FM.SetPicksPlanned), and for a pick you
+-- tells vendor purchases), gotPlan = its got when the last new plan kept it (FM.SetPicksPlanned), planAmount = the
+-- plan's own total before your first number, what Reset amount gives back (FRV-652; none for an item you added), and for a pick you
 -- added from the row menu (FRV-381, "Add item to Picks...") added = true, prices = your max price by AH material
 -- ({ [key] = copper }; a flip's is its own item) and addedAt = when it was last confirmed (FRV-386: the order of the
 -- added picks at one place; at stays for counting) }. A set pick
@@ -4508,7 +4509,7 @@ function FM.ClearSetPicks()
 end
 
 -- Your set picks as a plan takes them, the well formed ones: { key, n, from, pos, extra, since, at, held, held0, got,
--- gotPlan, added, prices, addedAt }, those in the plan by their place, then those out of scope by theirs
+-- gotPlan, planAmount, added, prices, addedAt }, those in the plan by their place, then those out of scope by theirs
 function FM.SetPickList()
     local list = {}
     for key, e in pairs(SetPicksOf(false) or EMPTY) do
@@ -4528,6 +4529,7 @@ function FM.SetPickList()
                 extra = e.extra == true or nil, since = tonumber(e.since) or 0, at = tonumber(e.at) or 0,
                 held = math_max(0, math_floor(tonumber(e.held) or 0)), held0 = math_max(0, math_floor(tonumber(e.held0) or 0)),
                 got = math_max(0, math_floor(tonumber(e.got) or 0)), gotPlan = tonumber(e.gotPlan),
+                planAmount = tonumber(e.planAmount), -- the plan's own number before yours (FRV-652)
                 added = e.added == true or nil, prices = prices,
                 -- the last Confirm of an added pick (FRV-386); one saved before 1.110 has none: when it was added
                 addedAt = e.added == true and (tonumber(e.addedAt) or tonumber(e.at) or 0) or nil }
@@ -4724,6 +4726,7 @@ end
 -- candidate (c.set, c.left); P is the pass's
 local function ShowSet(p, c)
     p.amountSet, p.amountWant = true, c.set.n
+    p.planAmount = tonumber(c.set.planAmount) -- the plan's own number, for Reset amount (FRV-652)
     -- a pick you added with your max prices (FRV-381): the sniper gets them as they are (FRV-558, no threshold), and an
     -- accepted one has them for a new number also when your number itself is gone (FM.SetFrozenAmount)
     p.ownPrices = type(c.set.prices) == "table" and FM.FrozenCopy(c.set.prices) or nil
@@ -6920,12 +6923,6 @@ function FM.RemakePick(out, ctx, key, e)
         if not p then return nil, why end
         if e then
             p.planInvest = own
-            -- the plan's own number, for Reset amount once the pick is accepted (FRV-652)
-            if old and old.amountSet then
-                p.planAmount = old.planAmount
-            elseif old then
-                p.planAmount = tonumber(old.target) or tonumber(old.amount)
-            end
         end
         if e and not p.amountEdit then return nil, "nothing more of it can be made or bought now" end
         p.rate = Rate(p)
