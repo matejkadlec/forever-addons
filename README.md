@@ -278,6 +278,10 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - **The queue panel** opens when you ask for it: Open Queue, `/fcq` or a key binding; with "Open queue window automatically" on (off by default) it also opens with the profession window and when you add a recipe. While the profession window is open it docks to its right (past its side tabs) and closes with it; without the window it is a free window you drag by its title
   - One list across every profession (10x Dusky Boots, 10x Hillman's Cloak, 60x Smoked Bear Meat, ...): icon, name, profession, the count (type a new one and press Enter), up / down and remove
   - A row whose materials are short says for how many crafts your bags hold them, in red; its tooltip lists each material with what your bags hold and what all of the row's crafts need
+  - **Bag space:** a line under the list tells you when your bags lack room for what the queue makes. The queue is played through craft by craft, the slots that used up materials free included, so a queue that fits shows nothing
+    - Orange: you can make the room yourself, and the line says how: "Not enough bag space: stack Wool Cloth to make room.", "Not enough bag space: move 2 stacks of Silk Cloth to the Reagent Bag.", or both. It names as few items as it takes; hover it for the whole list
+    - Red: that is not enough, with the number of slots missing
+    - Only your normal bags count, plus the Reagent Bag for reagents (and a herb bag or another special bag for what it takes); the bank is never counted
   - **Clear queue** empties it after a confirmation in the panel
 - **Process queue** (the panel's button, or its key binding) crafts the queue row after row: each row as one batch, across professions
   - The game starts a craft only on a key press or click (seen in WoW: Forever in December 2026), so each row takes one press: when a batch ends, the button reads **Continue**, and the button, the Process queue key or one step of the mouse wheel anywhere crafts the next row
@@ -297,7 +301,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fcq` shows or hides the queue panel
   - `/fcq on` and `/fcq off` enable/disable it without reloading the UI (the queue stays saved)
   - `/fcq clear` empties the queue (asks first while that option is on), `/fcq options` opens the settings
-  - `/fcq debug` prints the profession window's state, the run, what the game allowed without a key press, the next step, the last call to the game, the last casts and the end of the run's trace (for testing)
+  - `/fcq debug` prints the profession window's state, the free bag slots, the run, what the game allowed without a key press, the next step, the last call to the game, the last casts and the end of the run's trace (for testing)
   - `/fcq help` shows help
 - Settings panel: `Jim's Forever AddOns -> Craft Queue`: enable, dock the panel to the profession window, open the queue window automatically (off by default), ask before Clear queue, the sound when the queue is done, stops or waits for a key press, the mouse wheel continuing a queue that waits for one (on by default), Show queue, Reset position, what the game allowed without a key press with "Try again", and a `Defaults` button
 - Standalone; the idea of the queue comes from the 3.3.5 AddOn Advanced Trade Skill Window, the code is written from scratch for Forever

@@ -8,8 +8,8 @@ local H = require("harness")
 -- saved queue at load and the slash commands. The client's answers are faked here; whether the live client gives them
 -- like this is the in-game test's job.
 
-local FILES = { "Locale.lua", "Core.lua", "ForeverCraftQueue.lua", "Api.lua", "ProfessionButton.lua", "Panel.lua",
-    "SettingsPanel.lua" }
+local FILES = { "Locale.lua", "Core.lua", "Space.lua", "ForeverCraftQueue.lua", "Bags.lua", "Api.lua",
+    "ProfessionButton.lua", "Panel.lua", "SettingsPanel.lua" }
 
 local LEATHERWORKING, COOKING = 165, 185
 local BOOTS, CLOAK, MEAT = 9207, 3760, 6680
@@ -1347,6 +1347,147 @@ H.test("the panel shows the next step and turns Process off for an empty queue",
     ns.RemoveQueueRow(1)
     H.eq(panel.process:GetText(), "Process queue", "button empty")
     H.eq(panel.process.enabled, false, "off when empty")
+end)
+
+-- Bags for the bag space check (FRV-653): containers[bag] = { slots, family, classID, subclassID, { slot = { itemID,
+-- count } } }; stack sizes of 20, boots and cloaks 1; leather and thread are reagents
+local DUSKY, HILLMAN, MEAT_ITEM = 7390, 3719, 6890
+local PRODUCTS = { [BOOTS] = DUSKY, [CLOAK] = HILLMAN, [MEAT] = MEAT_ITEM }
+local function FakeBags(env, containers)
+    env.containers = containers
+    env.C_Container = {
+        GetContainerNumSlots = function(bag) return containers[bag] and containers[bag][1] or 0 end,
+        GetContainerNumFreeSlots = function(bag)
+            local container = containers[bag]
+            if not container then return 0, 0 end
+            local free = container[1]
+            for _ in pairs(container[5]) do free = free - 1 end
+            return free, container[2]
+        end,
+        GetContainerItemInfo = function(bag, slot)
+            local item = containers[bag][5][slot]
+            return item and { itemID = item[1], stackCount = item[2] } or nil
+        end,
+        ContainerIDToInventoryID = function(bag) return 30 + bag end
+    }
+    env.GetInventoryItemID = function(_, slot) return 90000 + slot - 30 end
+    env.C_Item.GetItemInfoInstant = function(itemID)
+        local container = containers[itemID - 90000]
+        if container then return itemID, "", "", "", 1, container[3], container[4] end
+        return itemID, "", "", "", 1, 7, 0
+    end
+    env.C_Item.GetItemMaxStackSizeByID = function(itemID)
+        if env.notLoaded == itemID then return nil end
+        return (itemID == DUSKY or itemID == HILLMAN) and 1 or 20
+    end
+    env.C_Item.RequestLoadItemDataByID = function(itemID) env.asked = (env.asked or 0) + 1 env.askedItem = itemID end
+    env.C_Item.GetItemInfo = function(itemID)
+        local info = {}
+        info[17] = itemID == LIGHT_LEATHER or itemID == THREAD
+        return unpack(info, 1, 18)
+    end
+    env.C_Item.GetItemCount = function(itemID)
+        local count = 0
+        for _, container in pairs(containers) do
+            for _, item in pairs(container[5]) do
+                if item[1] == itemID then count = count + item[2] end
+            end
+        end
+        return count
+    end
+    local schematic = env.C_TradeSkillUI.GetRecipeSchematic
+    env.C_TradeSkillUI.GetRecipeSchematic = function(recipeID)
+        local result = schematic(recipeID)
+        result.outputItemID, result.quantityMin, result.quantityMax = PRODUCTS[recipeID], 1, 1
+        return result
+    end
+end
+
+H.test("the panel's bag space line: orange with what to do, gone once it is done, red with the slots missing (FRV-653)", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    -- the backpack (4 slots, full), a quiver with room that never counts, the Reagent Bag with one free slot
+    local backpack = { { LIGHT_LEATHER, 20 }, { LIGHT_LEATHER, 20 }, { LIGHT_LEATHER, 20 }, { THREAD, 20 } }
+    local reagentBag = {}
+    FakeBags(env, { [0] = { 4, 0, nil, nil, backpack }, [1] = { 10, 1, 11, 2, {} }, [5] = { 1, 0, 1, 11, reagentBag } })
+    Queue(ns, env, BOOTS, 1)
+    ns.ShowPanel()
+    ns.UpdatePanel()
+    local panel = env.ForeverCraftQueueFrame
+    local space = panel.space
+    local lines, colors, bottom = {}, nil, nil
+    env.GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
+    space.text.SetTextColor = function(_, r, g) colors = { r, g } end
+    panel.area.SetPoint = function(_, point, _, _, _, y) if point == "BOTTOMRIGHT" then bottom = y end end
+    H.eq(space:IsShown(), true, "shown")
+    H.eq(space.text:GetText(), "Not enough bag space: move a stack of Light Leather to the Reagent Bag.", "the line")
+    space.scripts.OnEnter(space)
+    H.eq(lines[4], "Move a stack of Light Leather to the Reagent Bag", "the tooltip names it")
+    -- moved: the game tells with BAG_UPDATE_DELAYED
+    reagentBag[1], backpack[3] = backpack[3], nil
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    env.FlushTimers()
+    H.eq(space:IsShown(), false, "enough room")
+    H.eq(bottom, 100, "the list has its place back")
+    -- the Reagent Bag is full now: two more boots have no room
+    backpack[3] = { MEAT_ITEM, 20 }
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    env.FlushTimers()
+    H.eq(space.text:GetText(), "Not enough bag space for the queue: 1 slot missing.", "red")
+    H.same(colors, { 1, 0.3 }, "in red")
+    H.eq(bottom > 100, true, "the list makes room for the line")
+    ns.RemoveQueueRow(1)
+    H.eq(space:IsShown(), false, "no line for an empty queue")
+end)
+
+H.test("a craft keeps the bag space line until its product is in the bags; a run's trace names the free slots", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    local backpack = { { LIGHT_LEATHER, 16 }, { THREAD, 4 } }
+    FakeBags(env, { [0] = { 3, 0, nil, nil, backpack } })
+    Queue(ns, env, BOOTS, 2)
+    ns.ShowPanel()
+    ns.UpdatePanel()
+    local space = env.ForeverCraftQueueFrame.space
+    H.eq(space:IsShown(), true, "the second boots lack a slot")
+    H.eq(ns.Space().missing, 1, "one")
+    Press(ns, env)
+    local trace = env.ForeverCraftQueueDB.trace
+    H.eq(trace[#trace]:find("from a press, free slots 1, missing 1", 1, true) ~= nil, true, "the trace: " .. trace[#trace])
+    -- the craft leaves the queue first, the bags change a moment later
+    Make(env, 1)
+    H.eq(ns.Queue()[1].count, 1, "one left")
+    H.eq(ns.Space().missing, 1, "the last answer stays")
+    backpack[1], backpack[2], backpack[3] = { LIGHT_LEATHER, 8 }, { THREAD, 2 }, { DUSKY, 1 }
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    env.clock = env.clock + 1
+    H.eq(ns.Space().missing, 1, "worked out again: still no slot for the last boots")
+    backpack[3] = nil
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    H.eq(ns.Space(), nil, "the boots are gone: enough room")
+end)
+
+H.test("an item the client has not loaded is asked for once, its answer brings the line", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    FakeBags(env, { [0] = { 2, 0, nil, nil, { { LIGHT_LEATHER, 8 }, { THREAD, 3 } } } })
+    env.notLoaded = DUSKY
+    Queue(ns, env, BOOTS, 1)
+    ns.ShowPanel()
+    ns.UpdatePanel()
+    local space = env.ForeverCraftQueueFrame.space
+    H.eq(space:IsShown(), false, "no answer yet")
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    env.FlushTimers()
+    H.eq(env.asked, 1, "asked once")
+    H.eq(env.askedItem, DUSKY, "for the boots")
+    env.FireEvent("ITEM_DATA_LOAD_RESULT", THREAD, true)
+    env.FlushTimers()
+    H.eq(space:IsShown(), false, "another item changes nothing")
+    env.notLoaded = nil
+    env.FireEvent("ITEM_DATA_LOAD_RESULT", DUSKY, true)
+    env.FlushTimers()
+    H.eq(space:IsShown(), true, "now it is known")
 end)
 
 H.test("the saved queue is cleaned at load and stays the saved table", function()
