@@ -119,7 +119,8 @@ The token can upload to every project of the account. Keep it only in that secre
 - **The zip:** download it once. It must hold one folder, `ForeverCampFeatures/`, with the `.toc`, the Lua files, `LICENSE`, `README.md` and `CHANGELOG.md`, and nothing of what its `## X-Release-Exclude:` names
 - **The project page:** the description and the license (All Rights Reserved) are right, and the source link points to this repository
 - **GitHub:** the release of the tag (this repository's Releases page) carries the same zip
-- **After the first release:** in `README.md`, Get the AddOns, replace the "coming soon" lines with the Releases page and the project's CurseForge link
+- **The README, once the project's page is public** (FRV-670): its CurseForge link goes into the root `README.md`, into Get the AddOns and near the top of the AddOn's own section. The page is public when `https://www.curseforge.com/api/v1/mods/<project ID>/files` lists a file; with an empty `data` no file of it is approved yet, and the link waits
+- **After the first GitHub release:** in `README.md`, Get the AddOns, replace the "coming soon" of GitHub Releases with the link to the Releases page
 
 ## When a run fails
 

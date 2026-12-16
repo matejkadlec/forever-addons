@@ -17,8 +17,10 @@ First-party AddOns are grouped under **Jim's Forever AddOns**: in the AddOn list
 
 Every AddOn is standalone, take only the ones you want; only ForeverMarket needs another AddOn: [ForeverArtisan](https://www.curseforge.com/wow/addons/foreverartisan).
 
-- **CurseForge:** ForeverCampFeatures is coming to CurseForge soon, its link will be here; the CurseForge app then installs and updates it for you
-- **GitHub Releases:** coming soon as well, a zip of each new AddOn version on this repository's Releases page
+- **CurseForge:** the CurseForge app installs these AddOns and keeps them up to date for you ([all of them on one page](https://www.curseforge.com/members/jim_morioriarty/projects)):
+  - [Forever Camp Features](https://www.curseforge.com/wow/addons/forever-camp-features)
+  - [Forever Craft Queue](https://www.curseforge.com/wow/addons/forever-craft-queue)
+- **GitHub Releases:** coming soon, a zip of each new AddOn version on this repository's Releases page
 - **From this repository, today:** `Code` -> `Download ZIP` at the top of this page (or `git clone https://github.com/matejkadlec/forever-addons.git`), then copy the AddOn folders as [Installation](#️-installation) shows. This is the newest code of every AddOn
 
 Found a bug or have an idea? See [Feedback](#-feedback).
@@ -241,6 +243,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 🔥 Tells you when a camp object of Forever's camping is near (campfires, Cookie's Feast, the Iron Oven, the Tanning Rack, the forges, the loom, every profession's camp features), where it is, and puts a TomTom waypoint on it.
 
+> 📥 On CurseForge: [Forever Camp Features](https://www.curseforge.com/wow/addons/forever-camp-features)
+
 - Several ways to find an object, because the game gives AddOns no list of the objects around you; each reports a find as soon as the game lets the AddOn know (the checks run 4 times a second):
   - In range: a recipe you know that needs the object nearby ("Requires: Iron Oven") is asked whether that requirement is met; it learns your recipes while a profession window is open (anvils are skipped, a city anvil answers the same); a flask's "Requires: Alchemy Lab" counts as the Alchemy Laboratory
   - Soft target: the object the game offers you to interact with counts as in range, without pointing at it; the game picks one only while its interact key is switched on (in the game's Controls options) or with a gamepad, and the AddOn changes no game setting
@@ -263,6 +267,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 ### ForeverCraftQueue
 
 📜 A crafting queue across all your professions, right in the profession window: queue what you want to make, then craft it row after row with Process queue, one press per row.
+
+> 📥 On CurseForge: [Forever Craft Queue](https://www.curseforge.com/wow/addons/forever-craft-queue)
 
 - Three red buttons in two rows above Create All in the profession window, the queue's counterparts of Blizzard's Create All and Create:
   - **Add All to Queue** (the upper row) queues the selected recipe with the count Create All shows ("Create All [19]" queues 19: what your bags hold the materials for)
