@@ -75,7 +75,7 @@ FM.DEFAULTS = {
     watchLiveCheck = true, -- watched items join the sniper's search round while its window is open at the AH (FRV-151)
     tableNoOutliers = true, -- market table: hide outliers (far off profit per 1g, junk vendor markups)
     -- Settings > Marketplace > Rows (FRV-559; one amount for both, tableMinProfit, until 1.154): the minimum profit per
-    -- item of Craft (while its Is profitable is checked) and of Flip, each a % of what one item costs (PctOn, Pct) and /
+    -- item of Craft (while its Profitable is checked) and of Flip, each a % of what one item costs (PctOn, Pct) and /
     -- or an amount in copper (AmountOn, Amount); with both checked Logic combines them, "higher" (the higher minimum),
     -- "lower" or "sum" (FM.MIN_LOGIC); neither checked: no minimum. Picks has its own Profit since FRV-126
     tableMinCraftPctOn = true, tableMinCraftPct = 10, tableMinCraftAmountOn = false, tableMinCraftAmount = 0,
@@ -1095,8 +1095,8 @@ FM.FILTER_DEFAULTS = {
     allStock = false,     -- Stock of all characters (Picks, FRV-622): a pick uses what any of your characters holds,
                           -- mailed to the one that makes it; unchecked (default) only what that one holds
     allGold = false,      -- Gold of all characters (Picks, FRV-36): the budget counts your other characters' gold too
-    profitable = true,    -- Is profitable (Craft, FRV-291): only crafts that earn; unchecked, losing crafts too
-    learnProfitable = false, -- Is profitable (Learn, FRV-290): only recipes whose craft earns; unchecked by default
+    profitable = true,    -- Profitable (Craft, FRV-291): only crafts that earn; unchecked, losing crafts too
+    learnProfitable = false, -- Profitable (Learn, FRV-290): only recipes whose craft earns; unchecked by default
     skillUp = 0,          -- Skill up (Picks and Craft, FRV-291): at least this color at your skill now, 0 Gray (every
                           -- recipe), 1 Green, 2 Yellow, 3 Orange (trade/SkillUp.lua)
     farmMinLevel = 0,     -- Mob level from (Farm, FRV-298): 0 follows your level (15 below it, FM.FarmLevelRange)

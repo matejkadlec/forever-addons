@@ -20,7 +20,7 @@
 --     off Shift changes nothing (Upgrades still draws again, for the worn item). A shortened tooltip says "Shift held:
 --     full tooltip" in its hints; while Shift is held Alt+click's hint is Shift+Alt+click's. A sticky window's lines
 --     with full are the same full tooltip. The checkbox is clickable while some switch shortens a row tooltip
---   * FRV-551, no line a column shows: a Farm row's Sure line only for a guess (yours or rates is the Sure column's),
+--   * FRV-551, no line a column shows: a Farm row's Confidence line only for a guess (yours or rates is the Conf. column's),
 --     on the Flip tab a flip's Sells line only for a Buy-out (a buy over one listing), never Buy, Gold needed, Expected
 --     profit or Worst case; a flip on Favorites, Ignored or the Watchlist keeps them all (no column of a list shows
 --     them; review round 1 of PR 217). The Watchlist keeps the Best use note (it has no Best use column), Favorites
@@ -479,7 +479,7 @@ H.test("full tooltip: what shortens a tooltip, and the rule that greys the Shift
     H.eq(FM.DEFAULTS.rowTipShiftFull, true, "the checkbox on by default")
 end)
 
--- FRV-551: a Farm row (as tests/forevermarket/scarce_test.lua's): the Sure line only for a guess
+-- FRV-551: a Farm row (as tests/forevermarket/scarce_test.lua's): the Confidence line only for a guess
 local function FarmRow(sure)
     return { mobName = "Ironhide Devilsaur", minL = 50, maxL = 52, zone = "Un'Goro Crater", x = 50, y = 50, sure = sure,
         dropSource = "your kills", paceOwn = true, kph = 40, gph = 6000, perKill = 150, coins = 0, items = 0, loot = 0,
@@ -487,17 +487,17 @@ local function FarmRow(sure)
         skinParts = { { key = "8170", rate = 1.4, value = 100, per = 140 } } }
 end
 
-H.test("tooltip sections: a Farm row's Sure line only for a guess; no Per kill total or Gold per hour (FRV-551)", function()
+H.test("tooltip sections: a Farm row's Confidence line only for a guess; no Per kill total or Gold per hour (FRV-551)", function()
     local FM = Load()
     local function Lines(row) return Texts(FM.TableUI.RowLines({ farm = true }, row)) end
     local function Find(lines, start)
         for _, line in ipairs(lines) do if line:find(start, 1, true) then return line end end
     end
     for _, sure in ipairs({ "yours", "rates" }) do
-        H.eq(Find(Lines(FarmRow(sure)), "Sure"), nil, sure .. ": the Sure column says it")
+        H.eq(Find(Lines(FarmRow(sure)), "Confidence"), nil, sure .. ": the Conf. column says it")
     end
     local guess = Lines(FarmRow("guess"))
-    H.eq(Find(guess, "Sure") ~= nil, true, "a guess keeps its line, it says what is guessed")
+    H.eq(Find(guess, "Confidence") ~= nil, true, "a guess keeps its line, it says what is guessed")
     for _, gone in ipairs({ "Per kill:", "Gold per hour", "Drop rates:" }) do
         H.eq(Find(guess, gone), nil, "no " .. gone .. " line")
     end

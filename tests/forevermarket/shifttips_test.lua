@@ -392,14 +392,13 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "table/Frame.lua refresh \"hover\"",
         "table/Frame.lua header \"hover\"",
         "table/Frame.lua summaryZone \"hover\"",       -- the plan's summary line
-        "table/Frame.lua f.keepEdits \"shift\"",       -- Keep edits (FRV-188; "Lock manual plan changes" until FRV-221)
         "table/Frame.lua f.autoRefresh \"shift\"",     -- Auto-refresh ("Lock plan after refresh" until FRV-221)
         "table/Frame.lua hiddenPicks \"hover\"",       -- Picks' footer: the flip picks you hid (FRV-193)
         "Filters.lua frame \"shift\"",                 -- the dialog's dropdown, Skill up (Tip, hooked; FRV-291)
-        "Filters.lua frame \"shift\"",                 -- the dialog's boxes and checkboxes (Tip)
+        "Filters.lua frame \"shift\"",                 -- the dialog's boxes and checkboxes (Tip), Keep edits too (FRV-621)
         "Filters.lua restore \"hover\"",               -- the dialog's Restore defaults: a button (FRV-385)
         "Filters.lua dd \"shift\"",                    -- a filter in the row: Skill up (FRV-326)
-        "Filters.lua c \"shift\"",                     -- a filter in the row: Is profitable, Exclude ... flips (FRV-326, FRV-327)
+        "Filters.lua c \"shift\"",                     -- a filter in the row: Profitable, Exclude ... flips (FRV-326, FRV-327)
         "Performance.lua own \"shift\"",               -- the "Ignore non-profit purchases" checkbox (FRV-467)
         "Performance.lua who \"shift\"",               -- the character dropdown (FRV-231)
         "Performance.lua b \"hover\"",                 -- Realized / Expected (FRV-474), buttons (FRV-586)

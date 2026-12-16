@@ -13,13 +13,17 @@
 --   * Mob level (FRV-298): your level -15 (at least 1) to +2 unless set, a mob shows when any of its levels is in it;
 --     rank 0 always, 1 (elite) with the Elites checkbox, 2, 3 and 4 never; an elite's pace is 25 until 30 minutes of
 --     your elite kills, the others' 60 until 30 minutes of yours
---   * Sure (FRV-299): "guess" when any part is an estimate (the default pace, no average at that level, no drop rates, a
+--   * Conf. (FRV-299, "Sure" until FRV-621): "guess" when any part is an estimate (the default pace, no average at that level, no drop rates, a
 --     drop without a buyers figure or cut by the depth), else "yours" (20+ of your kills) or "rates" (Questie's)
 --   * your average (FRV-299): coins and every item of your corpses within 3 levels, AH or vendor, not the items
 --     Questie's drop table rates; nil under 10 corpses
 --   * known skins (FRV-300): a beast known for its leather (Devilsaur Leather's three Devilsaurs, the mobs QuestieDB's
 --     npcDrops names for Fel Leather) gives a skinner who may skin it one unit of the leather a skin, of it 4.5% Fel
 --     Hide for Fel Leather, as a guess; ForeverArtisan's skins of it or the farm log's own replace it from the first 5
+--   * kinds of loot (FRV-664): other loot and coins from mobs of the row's kind ("coins", "beast", "none"), told by your
+--     corpses, else Questie's cloth from 5%, else whether it is skinned; under 10 corpses a mob with coins takes every
+--     mob's average, the others none. Known skins: from 50 skins of all the mobs of one leather what those gave, until
+--     100 skins of the mob's own
 --   * Dungeons (FRV-303): with the checkbox, mobs whose every spawn point is in a dungeon (no battleground), rank 0 or
 --     1, with the dungeon as their zone, a value per kill and no rate (no Gold/h, no Kills/h), a guess; sorted by
 --     Gold/h they come after every row with a rate, the most per kill first
@@ -338,6 +342,52 @@ H.test("farm average: every item of your corpses within 3 levels, AH-priced gear
     H.eq(FM.FarmAverage(mobs, 50, nil), nil, "under 10 corpses: none")
 end)
 
+H.test("farm loot kind: your corpses first, then Questie's cloth, then whether it is skinned (FRV-664)", function()
+    local FM = Load()
+    local function Kind(looted, coins, cloth, skinnable)
+        return FM.FarmLootKind(looted and { l = looted, c = coins } or nil, cloth, skinnable)
+    end
+    H.eq(Kind(1, 5, nil, true), "coins", "one coin is enough, skinned or not")
+    H.eq(Kind(3, 0, 30, false), "none", "3 corpses without a coin win over the cloth")
+    H.eq(Kind(3, 0, nil, true), "beast", "... and skinned: a beast")
+    H.eq(Kind(2, 0, 5, false), "coins", "2 corpses say nothing yet: cloth from 5%")
+    H.eq(Kind(nil, nil, 5, true), "coins", "never killed, with cloth")
+    H.eq(Kind(nil, nil, 4.9, true), "beast", "never killed, a little cloth and skinned: a beast")
+    H.eq(Kind(nil, nil, nil, true), "beast", "never killed, skinned")
+    H.eq(Kind(nil, nil, nil, false), nil, "never killed, nothing tells")
+end)
+
+H.test("farm average: of one kind of mob only (FRV-664)", function()
+    local FM = Load()
+    local mobs = {
+        ["1"] = { lv = 55, l = 10, c = 2000, d = { ["4306"] = 10 } },
+        ["2"] = { lv = 55, l = 12, c = 0, s = 12, d = { ["999"] = 6 } },
+        ["3"] = { lv = 55, l = 9, c = 0, d = { ["777"] = 9 } },
+    }
+    local function KindOf(_, mob) return FM.FarmLootKind(mob, nil, (mob.s or 0) > 0) end
+    local all, beasts = FM.FarmAverage(mobs, 55, nil), FM.FarmAverage(mobs, 55, nil, "beast", KindOf)
+    H.eq(all.kills, 31, "without a kind: every corpse")
+    H.same({ beasts.kills, beasts.coins, beasts.items }, { 12, 0, { ["999"] = 6 } }, "the beast's corpses, no coins")
+    H.eq(FM.FarmAverage(mobs, 55, nil, "coins", KindOf).coins, 200, "coins a corpse of those that drop them")
+    H.eq(FM.FarmAverage(mobs, 55, nil, "none", KindOf), nil, "9 corpses: too few")
+end)
+
+H.test("farm skin pool: the skins of every mob of a leather, none counted twice (FRV-664)", function()
+    local FM = Load()
+    local pool = FM.FarmSkinPool({
+        { artisan = { n = 30, items = { a = 20, b = 10 } }, own = { n = 12, items = { a = 12 } } }, -- the same skins
+        { artisan = { n = 2, items = { a = 2 } }, own = { n = 25, items = { a = 15, b = 10 } } },
+        { own = { n = 5, items = { b = 5 } } },
+        { own = { n = 0, items = {} } },
+        {},
+    })
+    H.same({ pool.n, pool.mobs, pool.items }, { 60, 3, { a = 35, b = 25 } }, "the longer log of each mob")
+    H.same({ FM.FarmSkinSource(0, 0, true, 49), FM.FarmSkinSource(0, 0, true, 50), FM.FarmSkinSource(99, 12, true, 120),
+        FM.FarmSkinSource(100, 0, true, 120), FM.FarmSkinSource(0, 100, true, 120) },
+        { "known skin", "its kind", "its kind", "ForeverArtisan", "your skins" }, "from 50 of the kind until 100 of its own")
+    H.eq(FM.FarmSkinSource(3, 0, false, 120), "ForeverArtisan", "a mob not known for a leather has no kind")
+end)
+
 -- A level 60 farm log: 30 minutes, 50 kills (100 an hour); opts as Pass
 local function Pass60(npcs, drops, opts)
     opts = opts or {}
@@ -556,6 +606,48 @@ H.test("farm pass: Mount Hyjal's beasts from Fel Leather's npcDrops, 4.5% Fel Hi
     farm.mobs["99001"].s = 4
     rows = Pass60(npcs, {}, { vendor = opts.vendor, npcDrops = opts.npcDrops, farm = farm })
     H.eq(rows["Hyjal Bear"].skinSource, "known skin", "4 skins of yours: still the known skin")
+end)
+
+H.test("farm pass: a beast never killed is valued without humanoids' loot, its skin by its kind's measured shares (FRV-664)", function()
+    local world = {}
+    for i = 1, 20 do world[i] = { i, i } end
+    world = { [616] = world }
+    local levels = { minLevel = 58, maxLevel = 60 }
+    local npcs = { [99001] = Npc("Hyjal Bear", nil, world, levels), [99002] = Npc("Hyjal Stag", nil, world, levels),
+        [99003] = Npc("Ashen Acolyte", nil, world, levels), [99004] = Npc("Fleshflay Ravener", nil, world, levels) }
+    -- the bear: 60 corpses, 60 skins (a Fel Leather every second one, 3 Fel Hides, else Rugged Leather), a fang now and
+    -- then; the acolyte: 30 corpses with coins and a green each
+    local function Farm(skins)
+        return { active = 1800, kills = 50, skinRepair = 1, mobs = {
+            ["99001"] = { n = "Hyjal Bear", lv = 59, l = 60, k = 60, c = 0, s = skins, d = { ["777"] = 30 },
+                sk = { ["248825"] = skins / 2, ["8170"] = skins / 2 - 3, ["248824"] = 3 } },
+            ["99003"] = { n = "Ashen Acolyte", lv = 59, l = 30, k = 30, c = 30000, s = 0, d = { ["10101"] = 30 }, sk = {} } } }
+    end
+    local opts = { vendor = { [248825] = 10000, [248824] = 50000, [8170] = 1000, [777] = 200, [10101] = 40000 },
+        npcDrops = { [248825] = { 99001, 99002 } }, farm = Farm(60) }
+    local drops = { [14047] = { [99004] = 30 } } -- Runecloth: the ravener is a humanoid
+    local rows = Pass60(npcs, drops, opts)
+    local stag = rows["Hyjal Stag"]
+    H.eq(stag ~= nil, true, "a row for the stag you never killed")
+    H.same({ stag.lootKind, stag.coins, stag.coinsSource, stag.lootKills, stag.sure }, { "beast", 0, nil, 60, "guess" },
+        "the beasts' average, no coins, a guess")
+    Near(stag.loot, 100, "half a fang a kill, no green")
+    H.same({ stag.skinSource, stag.skinN, stag.skinMobs, stag.skinLeather, stag.skinGuess }, { "its kind", 60, 1, "248825", true },
+        "the skins of its kind")
+    Near(stag.skin, 0.5 * 10000 + 0.05 * 50000 + 0.45 * 1000, "by the measured shares")
+    H.eq(rows["Hyjal Bear"].skinSource, "its kind", "the bear's own 60 skins are in it")
+    local ravener = rows["Fleshflay Ravener"]
+    H.same({ ravener.lootKind, ravener.coins, ravener.loot }, { "coins", 1000, 40000 }, "a humanoid keeps coins and gear, of humanoids")
+    H.same({ rows["Ashen Acolyte"].coins, rows["Ashen Acolyte"].dropSource }, { 1000, "your kills" }, "your own kills as before")
+    -- 48 skins of the kind: one unit of the known leather a skin, as before
+    opts.farm = Farm(48)
+    rows = Pass60(npcs, drops, opts)
+    H.same({ rows["Hyjal Stag"].skinSource, rows["Hyjal Bear"].skinSource }, { "known skin", "your skins" }, "under 50: the constants")
+    -- no corpse of a beast: no other loot rather than the humanoids'
+    opts.farm = Farm(48)
+    opts.farm.mobs["99001"] = nil
+    stag = Pass60(npcs, drops, opts)["Hyjal Stag"]
+    H.same({ stag.loot, stag.lootKills, stag.sure }, { 0, nil, "guess" }, "no average of beasts: only the skin")
 end)
 
 H.test("farm pass: the Dungeons checkbox lists dungeon mobs at 60 with a value per kill and no rate, below the rated rows (FRV-303)", function()

@@ -377,21 +377,21 @@ local function BuildRows(tab, lookup)
                 keep = false
                 Drop("Exclude dip flips")
             end
-            -- Learn's Is profitable (FRV-290, unchecked by default): only recipes whose craft earns, a PPG of at least 1c
+            -- Learn's Profitable (FRV-290, unchecked by default): only recipes whose craft earns, a PPG of at least 1c
             if keep and tab.learn and filters.learnProfitable and not (type(row.p1g) == "number" and row.p1g >= 0.5) then
                 keep = false
-                Drop("Is profitable")
+                Drop("Profitable")
             end
             -- the settings page's Min. Craft profit and Min. Flip profit (FRV-559, Settings > Marketplace > Rows): a % of
             -- what one item costs and / or an amount per item (FM.SettingRule, FM.PicksMinUnit); neither checked: no
-            -- minimum. Craft's applies while its Is profitable is checked, Flip's always (its Vendor flips too)
+            -- minimum. Craft's applies while its Profitable is checked, Flip's always (its Vendor flips too)
             if keep and tab.crafts then
-                -- Craft's Is profitable (FRV-291, checked by default): a craft earns (at least 1c per item) and at least
+                -- Craft's Profitable (FRV-291, checked by default): a craft earns (at least 1c per item) and at least
                 -- its minimum; unchecked, every craft, losing ones and those without a known profit too
                 local per = filters.profitable ~= false and ProfitPerItem(row)
                 if per == nil or (per and per < 0.5) then
                     keep = false
-                    Drop("Is profitable")
+                    Drop("Profitable")
                 elseif per and per < FM.TableMinProfit("Craft", row) then
                     keep = false
                     Drop("Min. Craft profit (Settings)")

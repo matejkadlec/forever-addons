@@ -6,8 +6,8 @@
 --     that the data lacks, has no bands: its color is the one ForeverArtisan read at your very skill, else not known
 --   * Skill up keeps the recipes of at least the color chosen; Gray (0, the default) keeps every recipe, also red ones
 --     and those of no known color, the other colors leave those out
---   * Craft's Is profitable (checked by default): only crafts that earn at least the minimum profit per item; unchecked,
---     every craft, losing ones too, their PPG in red; Learn's Is profitable (unchecked by default): checked, only
+--   * Craft's Profitable (checked by default): only crafts that earn at least the minimum profit per item; unchecked,
+--     every craft, losing ones too, their PPG in red; Learn's Profitable (unchecked by default): checked, only
 --     recipes whose PPG is above 0; Learn has its own Rarities (FRV-290)
 --   * the skill a recipe still to learn asks for (FRV-359): its pattern's from the client's data (ItemSparse), else from
 --     the pattern's tooltip, else estimated as far under yellow as gray is over it (yellow - (gray - yellow)), else 40
@@ -186,7 +186,7 @@ local function Keys(FM, tab)
     return table.concat(keys, ",")
 end
 
-H.test("craft: Is profitable is checked by default and lists only what earns; unchecked, losing crafts too", function()
+H.test("craft: Profitable is checked by default and lists only what earns; unchecked, losing crafts too", function()
     local FM = LoadTable()
     H.eq(FM.FilterSet("latest").profitable, true, "checked by default")
     H.eq(Keys(FM, "latest"), "700", "only the craft that earns: today's list")
@@ -226,7 +226,7 @@ H.test("craft: Is profitable is checked by default and lists only what earns; un
     s.tableMinCraftPct = 10
     H.eq(Keys(FM, "latest"), "700", "10% of 10s: the 1c craft is under it")
     FM.FilterSet("latest").profitable = false
-    H.eq(Keys(FM, "latest"), "700,701,702,703", "Is profitable unchecked: no minimum either")
+    H.eq(Keys(FM, "latest"), "700,701,702,703", "Profitable unchecked: no minimum either")
 end)
 
 H.test("craft: a loss shows in red, the minus and its numbers; a profit as before", function()
@@ -237,23 +237,23 @@ H.test("craft: a loss shows in red, the minus and its numbers; a profit as befor
     H.eq(FM.P1gText(12345), "|cFF33FF66+|r1|cFFFFD700g|r 23|cFFC7C7CFs|r", "a profit: green plus, plain numbers")
 end)
 
-H.test("craft: Skill up keeps the recipes of at least its color, with Is profitable on or off", function()
+H.test("craft: Skill up keeps the recipes of at least its color, with Profitable on or off", function()
     local FM = LoadTable()
     local set = FM.FilterSet("latest")
     set.profitable = false
     H.eq(set.skillUp, 0, "Gray by default")
     H.eq(Keys(FM, "latest"), "700,701,702", "Gray: every craft")
     set.skillUp = FM.SKILL_UP_YELLOW
-    H.eq(Keys(FM, "latest"), "700,701", "Yellow, Is profitable off: the orange and the yellow craft")
+    H.eq(Keys(FM, "latest"), "700,701", "Yellow, Profitable off: the orange and the yellow craft")
     local footer = Plain(FM.TableFooterText(2, "latest"))
     H.eq(footer:find("skill up Yellow and up", 1, true) ~= nil, true, "the footer says so: " .. footer)
     set.skillUp = FM.SKILL_UP_ORANGE
     H.eq(Keys(FM, "latest"), "700", "Orange: the orange craft alone")
     set.profitable, set.skillUp = true, FM.SKILL_UP_YELLOW
-    H.eq(Keys(FM, "latest"), "700", "Yellow, Is profitable on: the profitable ones of them")
+    H.eq(Keys(FM, "latest"), "700", "Yellow, Profitable on: the profitable ones of them")
 end)
 
-H.test("learn: Is profitable is unchecked by default; checked, no recipe whose PPG is 0 or less; its own Rarities", function()
+H.test("learn: Profitable is unchecked by default; checked, no recipe whose PPG is 0 or less; its own Rarities", function()
     local FM, _, Craft = LoadTable()
     local function Recipe(key, profit)
         local row = Craft(key, profit, 100)

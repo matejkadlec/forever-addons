@@ -245,14 +245,14 @@ H.test("empty states: a search, the filters by name, recipes missing, the Picks 
     FM.TableRowsOf("latest", "")
     local s = FM.GetSettings()
     s.tableMinCraftPctOn, s.tableMinCraftAmountOn, s.tableMinCraftAmount = false, true, 600
-    H.eq(#FM.TableRowsOf("latest", ""), 0, "a minimum of 6s hides the 5s craft, Is profitable the others")
+    H.eq(#FM.TableRowsOf("latest", ""), 0, "a minimum of 6s hides the 5s craft, Profitable the others")
     local text = FM.TableEmptyText("latest")
     H.eq(text:find("^Everything here is hidden by your filters: ") ~= nil, true, "the filters say so: " .. text)
-    H.eq(text:find("Is profitable", 1, true) ~= nil and text:find("Min. Craft profit (Settings)", 1, true) ~= nil, true,
+    H.eq(text:find("Profitable", 1, true) ~= nil and text:find("Min. Craft profit (Settings)", 1, true) ~= nil, true,
         "each filter that hid a row named: " .. text)
     -- the filters and a search: the search first, it matched nothing of what the filters left
     FM.TableRowsOf("latest", "Recipe")
-    H.eq(FM.TableEmptyText("latest"), "Everything here is hidden by your filters: Min. Craft profit (Settings), Is profitable.",
+    H.eq(FM.TableEmptyText("latest"), "Everything here is hidden by your filters: Min. Craft profit (Settings), Profitable.",
         "a search that matched rows the filters hid: the filters")
     s.tableMinCraftPctOn, s.tableMinCraftAmountOn = true, false
     FM.TableRowsOf("latest", "")

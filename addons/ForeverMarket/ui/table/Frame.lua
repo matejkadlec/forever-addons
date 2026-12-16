@@ -241,7 +241,7 @@ local function CreateTable()
         view.filtersOpen = not (view.filtersOpen and FM.FiltersDialogShown and FM.FiltersDialogShown())
         Render()
     end)
-    FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, on Picks what the plan leaves out, on Farm the mobs' levels and elites. They change only this tab; the main ones sit in this row (Is profitable, Skill up on Craft).", "hover")
+    FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, on Picks what the plan leaves out, on Farm the mobs' levels and elites. They change only this tab; the main ones sit in this row (Profitable, Skill up on Craft).", "hover")
     -- Rarities of Picks, Craft, Flip and Learn (FRV-278, FRV-290): the Upgrades tab's dropdown (ui/Upgrades.lua),
     -- each tab its own selection; a change applies at once (Picks plans again)
     f.rarities = FM.RaritiesDropdown(f, function(q) return FM.TableRarityOn(view.tab, q) end, function(q)
@@ -651,30 +651,13 @@ local function CreateTable()
     summaryZone:Hide()
     f.summaryZone = summaryZone
     FM.TourAnchor("table.summary", summaryZone) -- the guided tour's picks-plan step (core/Tour.lua, FRV-163)
-    -- Picks: "Auto-refresh" and "Keep edits" side by side at the right end of the budget row (FRV-221), each with its
-    -- text first (FRV-89). Until 1.58 they were "Lock plan after refresh" there and "Lock manual plan changes" at the
-    -- end of the summary line, where it covered the line's end
-    -- Keep edits (FRV-188, "Lock manual plan changes" until 1.58; tablePicksLockManual, on by default)
-    f.keepEdits = FM.TextCheck(f, "Keep edits")
-    f.keepEdits.label:SetPoint("RIGHT", f, "TOPRIGHT", -14 - 22 - 2, LINE_Y)
-    f.keepEdits:SetScript("OnClick", function(self)
-        Settings().tablePicksLockManual = self:GetChecked() and true or false
-        FM.RefreshTable()
-    end)
-    FM.TableTip(f.keepEdits, function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Keep edits")
-        GameTooltip:AddLine("Checked (default): the amounts you typed into picks stay when the plan is made again, each pick with your number and in its place, until you empty the amount, the pick is done or you remove it (right-click > Remove from Picks).", 1, 1, 1, true)
-        GameTooltip:AddLine("Unchecked: the next new plan starts from its own numbers and drops yours.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end, "shift") -- a checkbox
-    f.keepEdits:Hide()
-    f.keepEdits.label:Hide()
+    -- Picks: "Auto-refresh" at the right end of the budget row (FRV-221), its text first (FRV-89). Until 1.58 it was "Lock
+    -- plan after refresh"; "Keep edits" stood beside it until 1.173 and is in the Filters dialog since (FRV-621)
     -- Auto-refresh (FRV-63, "Lock plan after refresh" until 1.58 with the meaning turned around: checked = the plan is
     -- not held). The saved setting is still tablePicksLock (true or nil = held), so a saved choice keeps its behaviour
     -- and the default stays held: Auto-refresh unchecked
     f.autoRefresh = FM.TextCheck(f, "Auto-refresh")
-    f.autoRefresh.label:SetPoint("RIGHT", f.keepEdits.label, "LEFT", -14 - 22 - 2, 0)
+    f.autoRefresh.label:SetPoint("RIGHT", f, "TOPRIGHT", -14 - 22 - 2, LINE_Y)
     f.autoRefresh:SetScript("OnClick", function(self)
         Settings().tablePicksLock = not self:GetChecked()
         -- checked: Picks plans by itself again, from now on, keeping what you crafted of its picks (FRV-104);

@@ -399,7 +399,7 @@ local function FooterText(total, tab)
         -- "5 watched  ·  2 met" (FRV-146, ui/Watch.lua), with the range first when not all rows show
         text = FM.WatchFooterText(first, last, count)
     elseif tab.crafts then
-        -- Is profitable unchecked (FRV-291): the losing crafts are listed too; checked, the minimum it keeps (FRV-559)
+        -- Profitable unchecked (FRV-291): the losing crafts are listed too; checked, the minimum it keeps (FRV-559)
         if FM.TableFilters("latest").profitable == false then
             text = text .. "  ·  losing crafts too"
         else
@@ -416,7 +416,7 @@ local function FooterText(total, tab)
         end
         if f.noVendor == true then text = text .. "  ·  vendor flips hidden" end
     elseif tab.learn then
-        -- Is profitable unchecked (FRV-290, the default): the losing recipes are listed too
+        -- Profitable unchecked (FRV-290, the default): the losing recipes are listed too
         if not FM.TableFilters("learn").learnProfitable then text = text .. "  ·  losing ones too" end
         -- the recipes of trainers you have not opened yet among its rows (FRV-534)
         local unseen = LearnUnseenText(T.rowsCache)

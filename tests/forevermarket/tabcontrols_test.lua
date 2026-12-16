@@ -40,8 +40,8 @@ TABLES = table.concat(TABLES, " ")
 -- something else than the tab: the loader, the text of an empty list, the line of a stale Flip list)
 local OWNERS = {
     search = TABLES, refresh = TABLES, headerLine = TABLES,
-    budget = "picks", summaryZone = "picks", autoRefresh = "picks", ["autoRefresh.label"] = "picks", keepEdits = "picks",
-    ["keepEdits.label"] = "picks", formula = "picks", hiddenPicks = "",
+    budget = "picks", summaryZone = "picks", autoRefresh = "picks", ["autoRefresh.label"] = "picks",
+    formula = "picks", hiddenPicks = "",
     prof = RECIPES, char = RECIPES,
     filtersButton = "picks latest learn farm",
     rarities = "picks latest flips learn database",

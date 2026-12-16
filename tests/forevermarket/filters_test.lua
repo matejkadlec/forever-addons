@@ -183,7 +183,7 @@ H.test("filters dialog: the window is wide enough for the copper label of the mo
         .. tostring(env.ForeverMarketFilters.w) .. " against " .. right)
 end)
 
--- FRV-291, FRV-290: "Is profitable" first on Craft (checked by default) and on Learn (unchecked), the same words; "Skill
+-- FRV-291, FRV-290: "Profitable" first on Craft (checked by default) and on Learn (unchecked), the same words; "Skill
 -- up" last on Craft, a dropdown of Gray to Orange; on Picks Skill up and Exclude stock for crafting sit indented under
 -- Exclude crafting and are off while it is checked; a choice in the dropdown applies to the tab shown
 local function Shown(env)
@@ -199,20 +199,20 @@ H.test("filters dialog: Craft and Learn keep their other filters, Skill up inden
     view.open = true
     view.tab = "latest"
     FM.FiltersDialogSync("latest")
-    -- FRV-326: Is profitable and Skill up moved into Craft's filter row
+    -- FRV-326: Profitable and Skill up moved into Craft's filter row
     local keys = Shown(env)
     H.eq(keys[1], "learn", "Include not learned recipes first on Craft")
     H.same({ RowOf(env, "profitable").label:IsShown(), RowOf(env, "skillUp").label:IsShown() }, { false, false },
-        "no Is profitable or Skill up in Craft's dialog")
+        "no Profitable or Skill up in Craft's dialog")
     view.tab = "learn"
     FM.FiltersDialogSync("learn")
     keys = Shown(env)
     H.eq(keys[1], "overLevel", "Over character level first on Learn")
-    H.eq(RowOf(env, "learnProfitable").label:IsShown(), false, "no Is profitable in Learn's dialog")
+    H.eq(RowOf(env, "learnProfitable").label:IsShown(), false, "no Profitable in Learn's dialog")
     H.eq(RowOf(env, "skillUp").label:IsShown(), false, "no Skill up on Learn")
     view.tab = "picks"
     FM.FiltersDialogSync("picks")
-    H.eq(RowOf(env, "learnProfitable").label:IsShown() or RowOf(env, "profitable").label:IsShown(), false, "no Is profitable on Picks")
+    H.eq(RowOf(env, "learnProfitable").label:IsShown() or RowOf(env, "profitable").label:IsShown(), false, "no Profitable on Picks")
     H.eq(RowOf(env, "skillUp").label:IsShown(), true, "Picks keeps Skill up in its dialog")
     local edge = RowOf(env, "noCraft").label.pt[4]
     H.same({ RowOf(env, "skillUp").label.pt[4], RowOf(env, "noStock").label.pt[4] },
@@ -328,7 +328,7 @@ H.test("filters dialog: Stock of all characters above Gold of all characters, of
     view.open = true
     FM.FiltersDialogSync("picks")
     local keys = Shown(env)
-    H.same({ keys[#keys - 1], keys[#keys] }, { "allStock", "allGold" }, "the last two rows")
+    H.same({ keys[#keys - 2], keys[#keys - 1] }, { "allStock", "allGold" }, "the last two rows of the right column")
     local row = RowOf(env, "allStock")
     H.same({ row.label:GetText(), Enabled(row), FM.FilterSet("picks").allStock }, { "Stock of all characters", true, false },
         "unchecked by default")
@@ -385,7 +385,7 @@ local function FilterRow(FM, env)
     return f
 end
 
-H.test("filter row: Craft's Is profitable and Skill up right of Rarities, in that order, with their values", function()
+H.test("filter row: Craft's Profitable and Skill up right of Rarities, in that order, with their values", function()
     local FM, env = LoadMeasured()
     MenuFrames(env)
     local changed
@@ -395,11 +395,11 @@ H.test("filter row: Craft's Is profitable and Skill up right of Rarities, in tha
     local last = FM.FilterRowLayout(f, "latest", rarities)
     local profitable, skillUp = FM.FilterRowControl("profitable"), FM.FilterRowControl("skillUp")
     H.same({ profitable.label:IsShown(), skillUp.label:IsShown(), skillUp.dropdown:IsShown() }, { true, true, true }, "both shown")
-    H.eq(profitable.label.pt[2], rarities, "Is profitable right of Rarities")
-    H.eq(skillUp.label.pt[2], profitable.check, "Skill up right of Is profitable")
+    H.eq(profitable.label.pt[2], rarities, "Profitable right of Rarities")
+    H.eq(skillUp.label.pt[2], profitable.check, "Skill up right of Profitable")
     H.eq(last, skillUp.dropdown, "the last control: Skill up's dropdown")
-    H.eq(profitable.label:GetText(), "Is profitable", "its label")
-    H.eq(profitable.check:GetChecked(), true, "Craft's Is profitable checked by default")
+    H.eq(profitable.label:GetText(), "Profitable", "its label")
+    H.eq(profitable.check:GetChecked(), true, "Craft's Profitable checked by default")
     H.eq(FM.FilterRowControl("learnProfitable").label:IsShown(), false, "not Learn's")
     for _, key in ipairs({ "noDip", "noVendor", "noFlip" }) do H.eq(FM.FilterRowControl(key).check:IsShown(), false, key .. " not on Craft") end
     -- a click: Craft's own set, the table follows; Learn's stays
@@ -412,7 +412,7 @@ H.test("filter row: Craft's Is profitable and Skill up right of Rarities, in tha
     radios[4].SetSelected(3)
     H.same({ FM.FilterSet("latest").skillUp, FM.FilterSet("picks").skillUp }, { 3, 0 }, "Orange on Craft, Picks keeps its own")
     H.eq(skillUp.dropdown.selection(), FM.SkillUpName and FM.SkillUpName(3) or "3", "the dropdown names Craft's choice")
-    -- a value saved before carries over: Learn's Is profitable checked shows checked
+    -- a value saved before carries over: Learn's Profitable checked shows checked
     FM.FilterSet("learn").learnProfitable = true
     FM.FilterRowLayout(f, "learn", rarities)
     local learn = FM.FilterRowControl("learnProfitable")
@@ -462,18 +462,27 @@ H.test("filters dialog: more than 12 rows in two columns, a parent with its chil
     H.same({ RowOf(env, "learn").label.pt[5], RowOf(env, "noVendor").label.pt[5] }, { -(30 + 13), -(30 + 13) },
         "both columns start below the title")
     for _, key in ipairs({ "learn", "overSkill", "overSkillCap", "stations", "stationOverSkill", "noCraft", "craftDiversity",
-        "skillUp", "noStock" }) do
+        "skillUp", "noStock", "keepEdits" }) do
         H.eq(Col(key), "left", key .. " in the left column")
     end
     for _, key in ipairs({ "noVendor", "noFlip", "noDip", "noListed", "listedNote", "listedCount", "listedValue",
         "listedShare8", "listedShare24", "allStock", "allGold" }) do
         H.eq(Col(key), "right", key .. " in the right column")
     end
-    -- the left column top to bottom, then the right one: each column's rows one below the other in the options' order
+    -- the left column top to bottom, then the right one: each column's rows one below the other in the options' order;
+    -- FRV-621: both end on the same row, Keep edits beside Gold of all characters, the right one with free rows above its
+    -- Stock of all characters
+    H.eq(RowOf(env, "keepEdits").label.pt[5], RowOf(env, "allGold").label.pt[5], "Keep edits on the row of Gold of all characters")
+    local free = 0
     local lastY = {}
     for _, key in ipairs(rows) do
         local side, y = Col(key), RowOf(env, key).label.pt[5]
-        if lastY[side] then H.eq(y, lastY[side] - 26, key .. " right below the row before it") end
+        if key == "allStock" then
+            free = (lastY[side] - y) / 26 - 1
+            H.eq(free > 0, true, "free rows above Stock of all characters: " .. free)
+        elseif lastY[side] then
+            H.eq(y, lastY[side] - 26, key .. " right below the row before it")
+        end
         lastY[side] = y
     end
     -- as tall as its taller column
@@ -482,6 +491,7 @@ H.test("filters dialog: more than 12 rows in two columns, a parent with its chil
         if Col(key) == "left" then left = left + 1 else right = right + 1 end
     end
     H.eq(w.h, 30 + math.max(left, right) * 26 + 14 - 4, "as tall as its taller column")
+    H.eq(left, right + free, "the free rows make up the difference")
     H.eq(w.w > RowOf(env, "noVendor").label.pt[4], true, "wide enough for the right column")
     -- Craft's dialog has 12 rows or fewer: one column
     view.tab = "latest"
@@ -490,6 +500,33 @@ H.test("filters dialog: more than 12 rows in two columns, a parent with its chil
     H.eq(#craftRows <= 12, true, "Craft's dialog has 12 rows or fewer: " .. #craftRows)
     for _, key in ipairs(craftRows) do
         H.eq(RowOf(env, key).label.pt[4] < 14 + 3 * 18 + 1, true, key .. " in the one column")
+    end
+end)
+
+-- FRV-621: Keep edits is a setting (tablePicksLockManual, on by default) in Picks' dialog: a click saves it and draws the
+-- table again, no plan is made and the tab's filters stay as they are
+H.test("filters dialog: Keep edits is Picks' setting, a click saves it and plans nothing", function()
+    local FM, env, view = LoadMeasured()
+    local planned, drawn = 0, 0
+    FM.TableFiltersChanged = function() planned = planned + 1 end
+    FM.RefreshTable = function() drawn = drawn + 1 end
+    view.open = true
+    FM.FiltersDialogSync("picks")
+    local row = RowOf(env, "keepEdits")
+    H.same({ row.label:GetText(), row.check:GetChecked(), Enabled(row) }, { "Keep edits", true, true }, "checked by default")
+    row.check.checked = false
+    row.check.scripts.OnClick(row.check)
+    local s = FM.GetSettings()
+    H.same({ s.tablePicksLockManual, planned, drawn, FM.FilterSet("picks").keepEdits }, { false, 0, 1, nil },
+        "the setting off, the table drawn, nothing planned, nothing in the set")
+    FM.FiltersDialogSync("picks")
+    H.eq(row.check:GetChecked(), false, "shown unchecked")
+    s.tablePicksLockManual = nil
+    FM.FiltersDialogSync("picks")
+    H.eq(row.check:GetChecked(), true, "not saved: on")
+    for _, tab in ipairs({ "latest", "learn", "farm" }) do
+        FM.FiltersDialogSync(tab)
+        H.eq(row.label:IsShown(), false, "not on " .. tab)
     end
 end)
 
@@ -538,7 +575,16 @@ H.test("filters dialog: Restore defaults sets the tab's filters back to their de
     H.same({ craft.profitable, craft.skillUp, craft.overSkillCap, FM.FilterSet("learn").learnProfitable }, { false, 3, 20, true },
         "the other tabs' sets are untouched")
     H.eq(s.tableNoOutliers, false, "the other settings are untouched")
-    -- Craft: its filter row's Is profitable and Skill up come back too
+    -- Keep edits (FRV-621) is in the dialog, so it comes back too, without a new plan
+    local drawn = 0
+    FM.RefreshTable = function() drawn = drawn + 1 end
+    s.tablePicksLockManual = false
+    H.eq(FM.FiltersRestoreDefaults("latest") > 0 and s.tablePicksLockManual, false, "Craft's dialog does not hold it")
+    craft.profitable, craft.skillUp, craft.overSkillCap = false, 3, 20
+    calls[2] = nil
+    H.eq(FM.FiltersRestoreDefaults("picks"), 1, "one value")
+    H.same({ s.tablePicksLockManual, drawn, #calls }, { true, 1, 1 }, "on again, the table drawn, nothing planned")
+    -- Craft: its filter row's Profitable and Skill up come back too
     view.tab = "latest"
     FM.FiltersDialogSync("latest")
     restore.scripts.OnClick(restore)

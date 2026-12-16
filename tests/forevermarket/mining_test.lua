@@ -10,6 +10,8 @@
 --     with its price), else the generator's skill at any Mining trainer without a price; above the skill cap it waits on
 --     Learn; one without any (Smelt Dark Iron) is no row
 --   * a bar the character can smelt is a crafted material of its other crafts by the rule of every crafted material
+--   * of two learned recipes of one product the one without a recipe cooldown is its row (FRV-556: Smelt Gold, not
+--     Transmute: Iron to Gold)
 --   * a character without Mining has no Mining row, profession or record, and its other crafts stay as they were
 --   * the logged-in character's Mining is saved at logout (R.charInfo[key].mining) and read for it while another
 --     character is logged in; another character whose skill only ForeverArtisan knows is "not read yet"
@@ -118,6 +120,32 @@ H.test("Mining: Smelt Dark Iron names the Black Forge's place, Smelt Heavy Thori
     H.eq(byKey[FOUNDRY] and byKey[FOUNDRY].camping, true, "the Molten Foundry itself is a Camping recipe")
 end)
 
+H.test("Mining: Smelt Gold is the Gold Bar's row beside a learned transmute on a cooldown, whichever is read first (FRV-556)", function()
+    local files = { "trade/CooldownData.lua", "trade/Cooldowns.lua" }
+    for i, file in ipairs(FILES) do table.insert(files, i, file) end
+    local function Gold(line, db, recipes, known)
+        local FM, env = Load({ [line] = { 300, 300 }, [186] = { 300, 300 } }, known, files)
+        env[db] = { chars = { ["Tester-TestRealm-1"] = { skill = 300, skillMax = 300, recipes = recipes } } }
+        return FM.BuildSources()
+    end
+    -- Alchemy comes before Mining in the professions: the transmute is read first
+    local transmutes = {
+        ["Transmute: Iron to Gold"] = { id = 11479, itemId = 3577, learned = true, reagents = { { id = 3575, n = 1 } } },
+        ["Transmute: Mithril to Truesilver"] = { id = 11480, itemId = 6037, learned = true, reagents = { { id = 3860, n = 1 } } } }
+    local sources = Gold(171, "ForeverArtisanAlchemyDB", transmutes, Set(3308, 10098))
+    H.same({ sources.byKey[GOLD].spell, sources.byKey["6037"].spell }, { 3308, 10098 }, "Smelt Gold and Smelt Truesilver")
+    local n = 0
+    for _, craft in ipairs(sources.crafts) do if craft.key == GOLD then n = n + 1 end end
+    H.eq(n, 1, "one row per product")
+    -- the smelt not known: the transmute stays, a recipe to learn never takes a learned one's place
+    sources = Gold(171, "ForeverArtisanAlchemyDB", transmutes, Set())
+    H.eq(sources.byKey[GOLD].spell, 11479, "only the transmute learned: its row")
+    -- no cooldown on either: the first one read stays
+    sources = Gold(164, "ForeverArtisanBlacksmithingDB", {
+        ["Some Gold"] = { id = 2668, itemId = 3577, learned = true, reagents = { { id = 3575, n = 1 } } } }, Set(3308))
+    H.eq(sources.byKey[GOLD].spell, 2668, "two without a cooldown: the first")
+end)
+
 H.test("Mining: a character without Mining has no Mining row, profession or record; its other crafts stay", function()
     local function Smith(withData)
         local FM, env = Load({ [164] = { 100, 150 } })
@@ -221,4 +249,36 @@ H.test("Mining: a smelt's row has its cost and profit, and a bar it smelts is a 
     -- the AH's bar cheaper than smelting: bought, the smelt kept as the alternative
     bars = Part(Rows(40)["2865"], BRONZE)
     H.same(bars and { bars.src, bars.craftAlt and bars.craftAlt.src }, { "ah", "craft" }, "bought at 40c")
+end)
+
+H.test("Mining: a craft that needs Gold Bars smelts them beside a learned transmute, when that beats buying (FRV-556)", function()
+    local files = { "trade/CooldownData.lua", "trade/Cooldowns.lua" }
+    for i, file in ipairs(CALC) do table.insert(files, i, file) end
+    local function Bar(goldOnAH)
+        local FM, env = Load({ [171] = { 300, 300 }, [186] = { 300, 300 } }, Set(3308), files)
+        env.ForeverArtisanAlchemyDB = { chars = { ["Tester-TestRealm-1"] = { skill = 300, skillMax = 300, recipes = {
+            ["Transmute: Iron to Gold"] = { id = 11479, itemId = 3577, learned = true, reagents = { { id = 3575, n = 1 } } },
+            ["Gold Thing"] = { id = 2668, itemId = 2865, learned = true, reagents = { { id = 3577, n = 2 } } } } } } }
+        FM.VendorUnit = function() return nil end
+        FM.SuffixUnknown = function() return false end
+        FM.RunSliced = function(list, _, fn, done)
+            for i, v in ipairs(list) do fn(v, i) end
+            if done then done() end
+        end
+        local B = require("fixtures").Base36
+        local function Fp(unit) return ":" .. B(1000) .. ":" .. B(1000 * unit) .. ":3" end
+        -- Gold Ore 80c, Iron Bar 10c (the transmute would be cheaper, once an hour)
+        FM.R().last = { t = env.clock, fp = { ["2776"] = Fp(80), [IRON] = Fp(10), [GOLD] = Fp(goldOnAH), ["2865"] = ":1:" .. B(20000) .. ":3" } }
+        FM.ComputeTrade(false)
+        env.FlushTimers()
+        H.eq(FM.trade.err, nil, "the pass ran through")
+        local gold, thing
+        for _, row in ipairs(FM.trade.crafts or {}) do
+            if row.key == GOLD then gold = row elseif row.key == "2865" then thing = row end
+        end
+        for _, m in ipairs(thing and thing.parts or {}) do if m.key == GOLD then return m, gold end end
+    end
+    local bar, gold = Bar(500)
+    H.same({ bar.src, bar.unit, gold and gold.cost }, { "craft", 80, 80 }, "smelted at 80c, the Gold Bar's Craft row is the smelt")
+    H.eq(Bar(40).src, "ah", "bought at 40c")
 end)

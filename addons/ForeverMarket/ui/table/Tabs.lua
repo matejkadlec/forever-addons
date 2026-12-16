@@ -625,8 +625,8 @@ local TAB_TIPS = {
     latest = function()
         return { "Every recipe of your professions (read from ForeverArtisan) with what its craft earns.",
             string_format("Materials priced for %d crafts, 5%% AH cut; Max mat buy keeps 10%% profit; PPH = profit per craft / (cast time + 0.5s).", FM.TRADE and FM.TRADE.BATCH or 5),
-            -- FRV-559: the minimum Is profitable keeps
-            "Is profitable lists the crafts that earn at least 1c per item and Min. Craft profit (Settings > Marketplace, Rows: a % of what one item costs and / or an amount).",
+            -- FRV-559: the minimum Profitable keeps
+            "Profitable lists the crafts that earn at least 1c per item and Min. Craft profit (Settings > Marketplace, Rows: a % of what one item costs and / or an amount).",
             -- FRV-424: a new player has no vendor seen yet
             "Vendor materials are priced from the vendors you opened once (ForeverArtisan and Forever Marketplace remember them): one that no AH lists and no opened vendor sells has no price yet." }
     end,
@@ -654,7 +654,7 @@ local TAB_TIPS = {
     end,
     learn = function()
         local lines = { "Every recipe you can still learn, with what it costs, after how many crafts it pays back and where to get it; a green arrow marks those the picks would take once you can learn them.",
-            "Sorted by PPH, the most profit per hour of crafting first. Is profitable lists only the recipes whose craft earns.",
+            "Sorted by PPH, the most profit per hour of crafting first. Profitable lists only the recipes whose craft earns.",
             -- FRV-539: the dropdown right of the search box
             "The dropdown right of the search box shows Level up instead: a route from your skill in the profession chosen to Target skill, stretch by stretch, as profitable, cheap, balanced or fast as its dropdown says.",
             -- FRV-424: what a new player has not seen yet; FRV-534: a trainer's recipes are listed before, without a price

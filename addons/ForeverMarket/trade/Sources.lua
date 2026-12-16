@@ -2498,11 +2498,17 @@ function FM.BuildSources()
         local windowKnown = WindowRecipes(false, not c.current and c.key or nil) or {}
         local cap = data.skillMax or data.skill or 0
         -- One row per product: the learned recipe wins over a second way to make it, then a recipe with a way to learn it
-        -- over one whose pattern only drops (FRV-535: Essence of Earth has two transmutes), else the first one stays
+        -- over one whose pattern only drops (FRV-535: Essence of Earth has two transmutes), of two learned ones the one
+        -- without a recipe cooldown (FRV-556: Smelt Gold over Transmute: Iron to Gold), else the first one stays
         local function Keep(list, by, craft)
             local old = by[craft.key]
             if old then
-                if old.learned or not (craft.learned or (old.drop and not craft.drop)) then return end
+                if old.learned then
+                    if not (craft.learned and FM.RecipeCooldownData and FM.RecipeCooldownData(old.spell)
+                        and not FM.RecipeCooldownData(craft.spell)) then return end
+                elseif not (craft.learned or (old.drop and not craft.drop)) then
+                    return
+                end
                 for i, other in ipairs(list) do
                     if other == old then table.remove(list, i) break end
                 end

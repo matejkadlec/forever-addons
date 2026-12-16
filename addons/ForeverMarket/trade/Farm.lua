@@ -8,16 +8,19 @@ local _, FM = ...
 --   * drops: Questie's drop rates (Wowhead data for ~2000 items that quests use: cloth, leather, meat...)
 --     and, once you killed a mob 20+ times, what it really dropped for you (scan/FarmLog.lua)
 --   * coins: your own kills of that mob after 5, else your average at that level; other loot (FRV-299): while a row's
---     drops are not your own, your average of every other item per corpse at that level (FM.FarmAverage)
+--     drops are not your own, your average of every other item per corpse at that level (FM.FarmAverage), of mobs like
+--     the row's: a beast (skinned, no coins) takes the beasts' average, a mob with coins that of mobs with coins, any
+--     other mob without coins (an elemental, a lasher) that of its like (FRV-664, FM.FarmLootKind)
 --   * skins: when you skin, from ForeverArtisan's skinning log (which mobs, what yield), else your farm log's skins;
---     a beast you have not skinned yet that is known for its leather (Devilsaurs, Mount Hyjal's fel beasts) one unit of
---     it per skin, a guess until 5 skins of your own (FRV-300, KNOWN_SKINS)
+--     a beast known for its leather (Devilsaurs, Mount Hyjal's fel beasts; KNOWN_SKINS, FRV-300) what your skins of all
+--     the mobs known for that leather gave once they are 50 (FRV-664, FM.FarmSkinPool), before that one unit of it per
+--     skin, a guess until 5 skins of your own
 --   * prices: the latest deep scan (others' cheapest - 1c, the usual price when only a few are listed,
 --     after the 5% cut), or the vendor price when that is more. An AH good counts at that price only for a share of
 --     its buyers per day, the rest of what a 2 hour session brings at the vendor price (FRV-297, FM.FarmDepthValue)
 --   * kills per hour: yours (over 30+ minutes of farming), else 60; an elite's yours over 30+ minutes of elite kills,
 --     else 25 (FM.FarmPace); at most 12 per spawn point
---   * Sure (FRV-299, FM.FarmSure): "yours", "rates" or "guess", how much of a row is measured
+--   * Conf. (confidence, "Sure" until 1.173; FRV-299, FM.FarmSure): "yours", "rates" or "guess", how much of a row is measured
 --   * dungeons (FRV-303): with the Dungeons checkbox the mobs whose every spawn point is in a dungeon too, rank 0 or 1,
 --     with their value per kill and no rate (no Gold/h, no Kills/h: what you kill alone and how a group shares is yours
 --     to judge); sorted by Gold/h they stay below the rows with a rate (FM.FarmGphBefore)
@@ -60,7 +63,13 @@ local MAX_ROWS = 60
 local LEVEL_BELOW, LEVEL_ABOVE = 15, 2 -- the Mob level range that follows your level (FRV-298)
 local AVERAGE_LEVELS = 3      -- your average loot: corpses of mobs within 3 levels
 local AVERAGE_FROM = 10       -- ... out of at least 10 corpses
+local KIND_FROM = 3           -- FRV-664: a mob whose 3 looted corpses held no coin drops none (about 1 humanoid corpse in 5
+                              -- has none: of his 22 cloth mobs looted once 4 showed no coin, of 66 looted 3 times 1)
+local CLOTH_RATE = 5          -- ... and one Questie rates with 5% of a cloth or more drops coins (65 of his 66 such mobs)
 local OWN_SKINS_FROM = 5      -- your farm log's skins of a mob count from 5, and replace its known skin (FRV-300)
+local POOL_SKINS_FROM = 50    -- FRV-664: your skins of all the mobs known for one leather count for each of them from 50
+local POOL_OWN_FROM = 100     -- ... and a mob's own replace them from 100: a Fel Hide is one skin in 30, worth as much as
+                              -- 20 Fel Leathers, so 15 skins of one mob say little about it
 local FEL_HIDE_SHARE = 0.045  -- FRV-300: one skin is one item, a Fel Hide in 4.5% of them (the AH's flow of 2026-12-02:
                               -- 810 hides to 18,146 leathers a day)
 -- FRV-300: leathers whose mobs are known, for beasts you have not skinned yet: one unit a skin (one item a skin, as
@@ -71,6 +80,10 @@ local KNOWN_SKINS = {
     { leather = "15417", npcs = { 6498, 6499, 6500 } }, -- Devilsaur Leather: Devilsaur, Ironhide and Tyrant Devilsaur
     { leather = "248825", hide = "248824", hideShare = FEL_HIDE_SHARE, dropsOf = 248825 }, -- Fel Leather, Fel Hide
 }
+-- FRV-664: what Questie's drop table says about a mob nobody looted: cloth comes from humanoids and undead (they drop
+-- coins), a leather it names only for beasts and the like (they drop none)
+local CLOTHS = { [2589] = true, [2592] = true, [4306] = true, [4338] = true, [14047] = true }  -- Linen to Runecloth
+local LEATHERS = { [2318] = true, [2319] = true, [4234] = true, [4304] = true, [8170] = true } -- Light to Rugged
 -- Battlegrounds Questie's dungeon table holds too (Alterac Valley, Warsong Gulch, Arathi Basin): no dungeon (FRV-303)
 local NOT_DUNGEONS = { [2597] = true, [3277] = true, [3358] = true }
 local MAX_DUNGEON_ROWS = 60   -- dungeon rows are cut on their own: below the rows with a rate they would never show
@@ -132,7 +145,8 @@ end
 -- How sure a row is (FRV-299), p = { drops = "yours" (20+ of your kills: drops and coins), "rates" (Questie's) or nil,
 -- average = your average of coins and other loot at that level was there, paceOwn = the kills per hour are yours,
 -- noBuyers = drops (skin items too) at the AH price without a buyers figure, cut = drops the market's depth cut,
--- knownSkin = the skin is the leather the mob is known for (FRV-300), noRate = a dungeon row (FRV-303) }:
+-- knownSkin = the skin is the leather the mob is known for or your skins of its kind, without 5 of its own (FRV-300,
+-- FRV-664), noRate = a dungeon row (FRV-303) }:
 -- "guess" when any part is an estimate, else "yours" or "rates"
 function FM.FarmSure(p)
     if p.knownSkin or p.noRate then return "guess" end
@@ -142,15 +156,31 @@ function FM.FarmSure(p)
     return "guess"
 end
 
+-- What kind of loot a mob has (FRV-664): "coins" (humanoids and the like, with their cloth and gear), "beast" (skinned,
+-- no coins) or "none" (no coins, not skinned: an elemental, a lasher, an owl); nil when nothing tells. Your own corpses
+-- of it first: a coin on any of them, or none on 3. Else cloth of 5% or more in Questie's table (clothRate, percent)
+-- means coins, and a mob that is skinned (skinnable: your skins, a leather it is known for or one Questie names for it)
+-- is a beast. mob = the farm log's entry or nil
+function FM.FarmLootKind(mob, clothRate, skinnable)
+    local looted = type(mob) == "table" and tonumber(mob.l) or 0
+    if type(mob) == "table" and (tonumber(mob.c) or 0) > 0 then return "coins" end
+    if looted < KIND_FROM and (tonumber(clothRate) or 0) >= CLOTH_RATE then return "coins" end
+    if skinnable then return "beast" end
+    if looted >= KIND_FROM then return "none" end
+    return nil
+end
+
 -- Your average loot per corpse around a level (FRV-299): the farm log's mobs within 3 levels of lv that you looted,
 -- their corpses, coins and every item, AH or vendor, but none of exclude (the items Questie's drop table rates mob by
--- mob: a row counts them from its own rates, so nothing counts twice). nil under 10 corpses; else { kills, coins
--- (per corpse), items = { [key] = units in all } }
-function FM.FarmAverage(mobs, lv, exclude)
+-- mob: a row counts them from its own rates, so nothing counts twice). With a kind (FRV-664) only the mobs of it,
+-- kindOf(npc, mob) = FM.FarmLootKind's. nil under 10 corpses; else { kills, coins (per corpse), items = { [key] = units
+-- in all } }
+function FM.FarmAverage(mobs, lv, exclude, kind, kindOf)
     local kills, coins, items = 0, 0, {}
-    for _, mob in pairs(type(mobs) == "table" and mobs or {}) do
+    for npc, mob in pairs(type(mobs) == "table" and mobs or {}) do
         local looted = type(mob) == "table" and tonumber(mob.l) or 0
-        if looted > 0 and type(mob.lv) == "number" and math.abs(mob.lv - lv) <= AVERAGE_LEVELS then
+        if looted > 0 and type(mob.lv) == "number" and math.abs(mob.lv - lv) <= AVERAGE_LEVELS
+            and (kind == nil or kindOf(npc, mob) == kind) then
             kills = kills + looted
             coins = coins + (tonumber(mob.c) or 0)
             for key, n in pairs(type(mob.d) == "table" and mob.d or {}) do
@@ -177,11 +207,32 @@ function FM.FarmKnownSkinValue(entry, value)
     return total
 end
 
+-- Your skins of all the mobs known for one leather, summed (FRV-664): logs = one { artisan, own } per mob, each
+-- { n = skins, items = { [key] = units } } or nil: ForeverArtisan's log of the mob and your farm log's. Both book the
+-- same skin, so the one with more skins counts, never both. Returns { n, items, mobs = how many of them you skinned }
+function FM.FarmSkinPool(logs)
+    local pool = { n = 0, items = {}, mobs = 0 }
+    for _, pair in ipairs(logs) do
+        local log, own = pair.artisan, pair.own
+        if own and (not log or (tonumber(own.n) or 0) > (tonumber(log.n) or 0)) then log = own end
+        if log and (tonumber(log.n) or 0) > 0 then
+            pool.n, pool.mobs = pool.n + log.n, pool.mobs + 1
+            for key, n in pairs(log.items or {}) do pool.items[key] = (pool.items[key] or 0) + n end
+        end
+    end
+    return pool
+end
+
 -- Which skins a row counts (FRV-300): ForeverArtisan's skinning log of the mob (artisanN skins), your farm log's own
 -- (ownN, from 5) or the leather the mob is known for (known = true); nil for none. Your own skins win: ForeverArtisan's
--- from the first one, for a mob known for its leather from the first 5 (as the farm log's)
-function FM.FarmSkinSource(artisanN, ownN, known)
+-- from the first one, for a mob known for its leather from the first 5 (as the farm log's). Such a mob's kind (poolN =
+-- your skins of every mob known for that leather, its own with them, FM.FarmSkinPool) comes before its own skins from 50
+-- until its own are 100 (FRV-664)
+function FM.FarmSkinSource(artisanN, ownN, known, poolN)
     artisanN, ownN = tonumber(artisanN) or 0, tonumber(ownN) or 0
+    if known and (tonumber(poolN) or 0) >= POOL_SKINS_FROM and math_max(artisanN, ownN) < POOL_OWN_FROM then
+        return "its kind"
+    end
     if artisanN >= (known and OWN_SKINS_FROM or 1) then return "ForeverArtisan" end
     if ownN >= OWN_SKINS_FROM then return "your skins" end
     if known then return "known skin" end
@@ -492,7 +543,8 @@ function FM.ComputeFarm(onDone)
     local mineSkill = FM.GatherSkill and FM.GatherSkill(FM.GATHER_MINING) or 0    -- FRV-538: the vein rows'
     local gatherHead = GatherHead(r)
     local skinByMob, skinByLevel = SkinLog()
-    local knownSkin = skinSkill > 0 and KnownSkins() or {} -- FRV-300: the mobs known for their leather
+    local leatherOf = KnownSkins() -- FRV-300: the mobs known for their leather
+    local knownSkin = skinSkill > 0 and leatherOf or {}
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     if FM.IsSecret(faction) then faction = nil end
 
@@ -605,17 +657,61 @@ function FM.ComputeFarm(onDone)
     if dropDB then wowhead = dropDB.tableWowhead end
     state.questie = type(wowhead) == "table"
 
-    -- your average coins and other loot per corpse at a level, valued at a pace (FRV-299): { coins, loot, paper,
-    -- kills, cut (how many of its items the market's depth cut) }, nil under 10 corpses
-    local averages, averageValues = {}, {}
-    local function AverageAt(lv, pace)
-        local a = averages[lv]
-        if a == nil then
-            a = FM.FarmAverage(mobs, lv, questieItems) or false
-            averages[lv] = a
+    -- FRV-664: your skins of every mob known for one leather (a KNOWN_SKINS entry), summed once
+    local pools = {}
+    local function SkinPool(entry)
+        local pool = pools[entry]
+        if pool then return pool end
+        local logs, names = {}, {}
+        for id, e in pairs(leatherOf) do
+            if e == entry then
+                local own = mobs[tostring(id)]
+                local info = FM.QuestieNPC(id)
+                local name = info and info.name or (own and own.n)
+                -- ForeverArtisan's log knows names only: one of two NPCs of a name takes its skins
+                local artisan = name and not names[name] and skinByMob[name] or nil
+                if artisan then names[name] = true end
+                logs[#logs + 1] = { artisan = artisan, own = own and { n = own.s, items = own.sk } or nil }
+            end
         end
+        pool = FM.FarmSkinPool(logs)
+        pools[entry] = pool
+        return pool
+    end
+
+    -- FRV-664: what kind of loot a mob has (FM.FarmLootKind), from your corpses, your skins and Questie's table
+    local clothRate, leatherRated = {}, {} -- [npcId] = its best cloth rate in percent; whether a leather is named for it
+    local function ReadKinds(wowheadTable)
+        for item in pairs(CLOTHS) do
+            for npcId, rate in pairs(type(wowheadTable[item]) == "table" and wowheadTable[item] or {}) do
+                if type(rate) == "number" then clothRate[npcId] = math_max(clothRate[npcId] or 0, rate) end
+            end
+        end
+        for item in pairs(LEATHERS) do
+            for npcId in pairs(type(wowheadTable[item]) == "table" and wowheadTable[item] or {}) do leatherRated[npcId] = true end
+        end
+    end
+    local function KindOf(npc, mob, name)
+        local id = tonumber(npc) or 0
+        name = name or (mob and mob.n)
+        local skinned = (mob and (tonumber(mob.s) or 0) > 0) or (name ~= nil and skinByMob[name] ~= nil)
+        return FM.FarmLootKind(mob, clothRate[id], skinned or leatherOf[id] ~= nil or leatherRated[id] == true)
+    end
+
+    -- your average coins and other loot per corpse at a level, of mobs of one kind (FRV-664; nil: all of them), valued
+    -- at a pace (FRV-299): { coins, loot, paper, kills, cut (how many of its items the market's depth cut), kind }, nil
+    -- under 10 corpses. Too few with coins: of all mobs; too few of the others: none, they never take humanoids' loot
+    local averages, averageValues = {}, {}
+    local function AverageAt(lv, pace, kind)
+        local slot = lv .. ":" .. (kind or "all")
+        local a = averages[slot]
+        if a == nil then
+            a = FM.FarmAverage(mobs, lv, questieItems, kind, KindOf) or false
+            averages[slot] = a
+        end
+        if not a and kind == "coins" then return AverageAt(lv, pace, nil) end
         if not a then return nil end
-        local id = lv .. ":" .. math_floor(pace + 0.5)
+        local id = slot .. ":" .. math_floor(pace + 0.5)
         local v = averageValues[id]
         if v then return v end
         local loot, paper, cut = 0, 0, 0
@@ -624,7 +720,7 @@ function FM.ComputeFarm(onDone)
             loot, paper = loot + part.per, paper + part.paper
             if part.cut then cut = cut + 1 end
         end
-        v = { coins = a.coins, loot = loot, paper = paper, kills = a.kills, cut = cut }
+        v = { coins = a.coins, loot = loot, paper = paper, kills = a.kills, cut = cut, kind = kind }
         averageValues[id] = v
         return v
     end
@@ -660,7 +756,7 @@ function FM.ComputeFarm(onDone)
         row.noBuyers, row.cutParts = noBuyers, cut -- the tooltip says why a row is a guess
         row.sure = FM.FarmSure({ drops = row.dropSource == "your kills" and "yours" or row.dropSource == "Questie" and "rates" or nil,
             average = row.lootKills ~= nil, paceOwn = row.paceOwn, noBuyers = noBuyers, cut = cut,
-            knownSkin = row.skinSource == "known skin", noRate = row.noRate })
+            knownSkin = row.skinGuess, noRate = row.noRate })
     end
 
     -- the herb node rows (FRV-525): one per node and zone with 20+ gathers in the gather log (every character of the
@@ -720,6 +816,7 @@ function FM.ComputeFarm(onDone)
         local perNpc = {}
         local items = {}
         if type(wowhead) == "table" then
+            ReadKinds(wowhead)
             for itemId in pairs(wowhead) do
                 items[#items + 1] = itemId
                 questieItems[tostring(itemId)] = true
@@ -838,28 +935,38 @@ function FM.ComputeFarm(onDone)
                     for _, d in ipairs(c.q.drops) do AddPart(d.key, d.rate) end
                 end
                 -- coins: yours with this mob, else your average at its level; while the drops are not yours, your
-                -- average of the other loot at its level too (FRV-299)
+                -- average of the other loot at its level too (FRV-299), of mobs of its kind (FRV-664)
                 local coins, loot = 0, 0
                 if own and kills >= OWN_COINS_FROM then
                     coins, row.coinsSource = (own.c or 0) / kills, "your kills"
                 end
                 if row.dropSource ~= "your kills" then
-                    local avg = AverageAt(avgLevel, pace)
+                    local kind = KindOf(c.id, own, name)
+                    local avg = AverageAt(avgLevel, pace, kind)
                     if avg then
-                        if not row.coinsSource then coins, row.coinsSource = avg.coins, "your average" end
+                        if not row.coinsSource and kind ~= "beast" and kind ~= "none" then
+                            coins, row.coinsSource = avg.coins, "your average"
+                        end
                         loot, paper = avg.loot, paper + avg.paper
                         row.lootKills, row.lootPaper, row.lootCut = avg.kills, avg.paper, avg.cut
+                        row.lootKind = avg.kind
                     end
                 end
                 -- skins: ForeverArtisan's skinning log when it has the mob, your farm log's skins only otherwise
                 -- (FRV-295: both tell a skin by the Skinning cast now, ForeverArtisan's holds the skins from before);
-                -- a beast known for its leather without 5 skins of yours: one unit of it a skin (FRV-300)
+                -- a beast known for its leather: your skins of every mob known for it from 50 (FRV-664), else, without 5
+                -- skins of yours, one unit of it a skin (FRV-300)
                 local skin = 0
                 if skinSkill > 0 and skinSkill >= SkinReq(maxL) then
                     local log = skinByMob[name]
                     local known = knownSkin[c.id]
-                    local source = FM.FarmSkinSource(log and log.n or 0, own and own.s or 0, known ~= nil)
-                    if source == "your skins" then
+                    local pool = known and SkinPool(known)
+                    local skins = math_max(log and log.n or 0, own and own.s or 0)
+                    local source = FM.FarmSkinSource(log and log.n or 0, own and own.s or 0, known ~= nil, pool and pool.n)
+                    if source == "its kind" then
+                        log = pool
+                        row.skinN, row.skinMobs, row.skinLeather = pool.n, pool.mobs, known.leather
+                    elseif source == "your skins" then
                         log = { n = own.s, items = own.sk or {} }
                     elseif source == "known skin" then
                         log = { n = 1, items = FM.FarmKnownSkinItems(known) }
@@ -869,6 +976,8 @@ function FM.ComputeFarm(onDone)
                         skin, skinPaper = SkinValue(log, row, pace)
                         paper = paper + skinPaper
                         row.skinSource = source
+                        -- not from 5 skins of its own: a guess, also when your skins of its kind say more
+                        row.skinGuess = source == "known skin" or (source == "its kind" and skins < OWN_SKINS_FROM)
                     end
                 end
                 row.items, row.coins, row.loot, row.skin = items, coins, loot, skin
