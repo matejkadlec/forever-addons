@@ -3543,7 +3543,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
     parts on): a question on the page, which waits under it: "This tab (Picks): 2 settings differ from the defaults"
     (chosen; greyed on About, which has none) or "All tabs: ..."; the box "Also what is set in the windows", off each
     time: the Picks row (picks, Invest, Profit, the formula; not Auto-refresh), every tab's filters (`FM.CHAR_FILTERS`,
-    Buy's "Only what is left to buy", Upgrades' Level range and Spec) and the sniper window's budget (its %, the
+    Buy's "Only what is left to buy", Items' and Upgrades' Level range, Upgrades' Spec) and the sniper window's budget (its %, the
     automatic refresh, the manual amount); "3 of these are shared by all characters." when any is the account's; Reset
     (greyed with nothing to reset) and Cancel. A hidden tab, a tooltip section and a filter count one each
     * Enable marketplace, Enable sniper, the Settings scope, saved data and the windows' places are never touched. With

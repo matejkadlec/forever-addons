@@ -27,9 +27,11 @@ local WINDOW_KEYS = {
     "snipeUniversalPct", "snipeAutoRefresh", "snipeManual", "snipeManualAmount",
 }
 
--- The filters that are no settings: Upgrades' Level range (the session's) and Spec (the character's record). nil is the
--- default of both
+-- The filters that are no settings: Items' and Upgrades' Level range (the session's) and Upgrades' Spec (the character's
+-- record). nil is the default of each
 local WINDOW_VALUES = {
+    { read = function() return FM.DatabaseTypedRange and FM.DatabaseTypedRange() end,
+        write = function(range) FM.DatabaseSetLevelRange(range and range[1], range and range[2]) end },
     { read = function() return FM.UpgradesTypedRange and FM.UpgradesTypedRange() end,
         write = function(value) FM.UpgradesSetTypedRange(value) end },
     { read = function() return FM.UpgradeScaleChoice and FM.UpgradeScaleChoice() end,

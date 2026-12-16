@@ -104,7 +104,8 @@ end
 -- withTable: the marketplace's files too (ui/table/*.lua and what it needs), for the Tabs tab
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/Upgrades.lua", "ui/Layers.lua",
-    "ui/SettingsDefaults.lua", "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE, "ui/Filters.lua", "core/SlashCommands.lua" }
+    "ui/SettingsDefaults.lua", "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE, "ui/Database.lua", "ui/Filters.lua",
+    "core/SlashCommands.lua" }
 
 local function Load(saved, withTable, withTour)
     local files = withTable and TABLE_FILES or { "core/Core.lua", "core/SlashCommands.lua", "ui/Layers.lua", "ui/Filters.lua",
@@ -1151,6 +1152,7 @@ local function ChangeWindows(FM)
     end
     FM.FilterSet("picks").noDip, FM.FilterSet("farm").farmMinLevel = not FM.FILTER_DEFAULTS.noDip, 9
     FM.UpgradesSetLevelRange(3, 4)
+    FM.DatabaseSetLevelRange(20, 30)
     FM.UpgradeSetScale("A scale")
 end
 
@@ -1165,6 +1167,7 @@ local function WindowsAre(FM, default, what)
     local min, max = FM.UpgradesLevelRange()
     H.same({ FM.FilterSet("picks").noDip == FM.FILTER_DEFAULTS.noDip, FM.FilterSet("farm").farmMinLevel, min == 3 and max == 4,
         FM.UpgradeScaleChoice() }, { default, default and 0 or 9, not default, not default and "A scale" or nil }, what .. ": the filters")
+    H.same({ FM.DatabaseLevelRange() }, default and { 1, 60 } or { 20, 30 }, what .. ": Items' Level")
 end
 
 H.test("settings defaults: the box resets the Picks row, every tab's filters and the sniper's budget too, Undo brings all back", function()
@@ -1250,6 +1253,11 @@ H.test("settings defaults: the question counts what differs, says what is shared
     H.eq(q.tabRadio.label:GetText(), "This tab (Picks): nothing differs from the defaults", "the count")
     q.cancel.scripts.OnClick()
     H.eq(q:IsShown(), false, "Cancel closes it")
+    -- Items' Level alone is something to reset too (round 1 of PR 260)
+    FM.DatabaseSetLevelRange(20, 30)
+    H.same({ FM.SettingsResetCount("Picks", true) }, { 1, 0 }, "Items' Level counted, of the session")
+    FM.DatabaseSetLevelRange()
+    H.same({ FM.SettingsResetCount("Picks", true) }, { 0, 0 }, "back to 1 to 60: nothing")
     s.tableCircPct, s.tableFirstPct, s.autoDeepScan, s.tableTabs = 40, 9, false, { farm = false, sell = false }
     s.tableProf, s.snipeUniversalPct = "Cooking", 12
     Defaults(made)
