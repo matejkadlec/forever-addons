@@ -5,7 +5,7 @@
 --   * none with Auto-refresh off, with the marketplace off, without a snapshot, or when a pass made the rows already (a
 --     feed import at login)
 --   * it starts later and stops in the middle while you fight, while a deep scan is read or saved and while the feed is
---     imported, and goes on after; once you open the marketplace nothing holds it
+--     imported, and goes on after, also while it waits for Questie's data; once you open the marketplace nothing holds it
 --   * opened while it runs: the same pass, no second one
 --   * the Items tab's own pass comes after it
 --   * item data that loads late is read in the background too, three times at most; what you did since is not: that waits
@@ -18,11 +18,15 @@ local Frames = require("frames")
 local FILES = {}
 for i, file in ipairs(M.FILES) do FILES[i] = file end
 FILES[#FILES + 1] = "trade/Database.lua"
+-- and with the Questie read
+local QUESTIE_FILES = {}
+for i, file in ipairs(FILES) do QUESTIE_FILES[i] = file end
+table.insert(QUESTIE_FILES, 10, "trade/QuestieVendors.lua")
 
 -- A session of the fixture market right after login, one step of a pass a frame. w.starts = the passes begun, w.open =
 -- whether the marketplace shows, w.at = seconds since login
-local function Login(setup)
-    local FM, env = M.Load(FILES)
+local function Login(setup, files)
+    local FM, env = M.Load(files or FILES)
     Frames(env, 0.05)
     FM.FRAME_BUDGET.quiet, FM.FRAME_BUDGET.loader = 0, 0
     FM.SweepItems = function() end
@@ -150,6 +154,51 @@ H.test("first pass: a fight in the middle stops it, also in its plan; after it t
         H.same({ w.starts, FM.TradeBusy(), FM.trade.err }, { 1, false, nil }, "the fight over: the same pass, to its end")
         H.eq(M.Text(FM, FM.trade), whole, "with the same numbers")
     end
+end)
+
+H.test("first pass: a fight that begins while it waits for Questie's data holds the read and its start", function()
+    local ITEMS, read = 801, 0 -- one more than the read takes in one go; how many are read
+    local function Questie(_, env)
+        read = 0
+        local ids = {}
+        for i = 1, ITEMS do ids[i] = i end
+        env.LibQuestieDB = { RequireContract = function() return true end, Npc = {}, Item = {
+            GetAllIds = function() return ids end,
+            class = function()
+                read = read + 1
+                return 0
+            end } }
+    end
+    -- in the middle of the read
+    local FM, env, w = Login(Questie, QUESTIE_FILES)
+    w.To(8)
+    H.same({ FM.TradeBusy(), w.starts, read > 0 and read < ITEMS }, { true, 0, true }, "it waits for the read")
+    w.combat = true
+    env.Frame()
+    local n = read
+    w.To(20)
+    H.same({ read - n, w.starts }, { 0, 0 }, "a fight: the read waits")
+    w.combat = false
+    w.To(60)
+    H.same({ read, w.starts, FM.TradeBusy(), FM.trade.err }, { ITEMS, 1, false, nil }, "the fight over: the read, then the pass")
+    -- in the frame the read ends
+    FM, env, w = Login(Questie, QUESTIE_FILES)
+    while read < ITEMS do env.Frame() end
+    H.eq(w.starts, 0, "read, the pass starts in the next frame")
+    w.combat = true
+    w.To(w.at() + 10)
+    H.same({ FM.TradeBusy(), w.starts }, { true, 0 }, "a fight: it does not start")
+    H.eq(Open(FM, w), false, "opened: nothing new starts")
+    w.To(w.at() + 10)
+    H.same({ w.starts, FM.TradeBusy() }, { 1, false }, "you wait for it: it runs in the fight")
+    -- opened while the read is held
+    FM, env, w = Login(Questie, QUESTIE_FILES)
+    w.To(8)
+    w.combat = true
+    w.To(12)
+    Open(FM, w)
+    w.To(40)
+    H.same({ read, w.starts, FM.TradeBusy() }, { ITEMS, 1, false }, "opened: the read and the pass go on")
 end)
 
 H.test("first pass: the marketplace opened while it runs shows that pass, also in a fight; no second one", function()

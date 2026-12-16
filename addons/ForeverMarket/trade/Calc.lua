@@ -2808,8 +2808,9 @@ function FM.ComputeTrade(record, onDone, why, planOnly, waited)
     FM.TimingIn(timing)
     pass.start = function() FM.StartTrade(planOnly) end
     -- the session's first pass waits for Questie's data, which its sources are made of (FRV-568): read while the pass ran,
-    -- it made the pass start again, or until 1.169 run a second time
-    if FM.QuestieWhenRead and FM.QuestieWhenRead(FM.TimingFrame(timing, pass.start)) then
+    -- it made the pass start again, or until 1.169 run a second time. After login both are held like the pass's own work
+    local function Alive() return GoesOn(pass.run) end
+    if FM.QuestieWhenRead and FM.QuestieWhenRead(FM.TimingFrame(timing, pass.start), Alive) then
         if FM.RefreshTable then FM.RefreshTable() end -- the loader
     else
         pass.start()

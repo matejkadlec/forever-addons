@@ -22,8 +22,10 @@ local _, FM = ...
 --   FM.QuestieSellers(key) the NPC IDs of every vendor it names for an item, of any faction (FRV-650: the nearest
 --                          vendor, trade/Places.lua), nil for none
 --   FM.QuestieSells(key)   whether such a vendor sells an item at all (FRV-233: the flip rule), per item on request
---   FM.QuestieWhenRead(fn) starts the read when it has not run yet; true = it runs, and fn is called once it has ended,
---                          false = nothing to wait for (read, or no QuestieDB)
+--   FM.QuestieWhenRead(fn, alive)  starts the read when it has not run yet; true = it runs, and fn is called once it has
+--                          ended, false = nothing to wait for (read, or no QuestieDB). alive, when given, is asked as
+--                          FM.NextFrame asks it: a number holds fn, and the read while nobody else waits for it (the
+--                          first pass of a session in a fight, FRV-569)
 -- The read ends with FM.sources dropped, so the next pass has the new routes without a /reload: the pass that waits for
 -- it (FRV-568, FM.ComputeTrade), else the session's first one. An error in it ends it as without QuestieDB.
 
@@ -69,7 +71,7 @@ end
 
 local patterns -- the finished read; false: no QuestieDB
 local reading = false
-local waiting = {} -- what runs once the read has ended (FM.QuestieWhenRead)
+local waiting = {} -- what runs once the read has ended, each { fn, alive } (FM.QuestieWhenRead)
 
 -- The first ID of a list field, nil for none
 local function First(ids)
@@ -103,7 +105,7 @@ local function ReadDone(result)
     FM.sources = nil
     local list = waiting
     waiting = {}
-    for _, fn in ipairs(list) do C_Timer.After(0, fn) end
+    for _, w in ipairs(list) do FM.NextFrame(w.fn, nil, w.alive) end
 end
 
 -- fn as a part of the read: an error in it ends the read, so nobody waits for one that stopped
@@ -117,9 +119,20 @@ local function Part(fn)
     end
 end
 
+-- Whether the read goes on, as FM.NextFrame asks: held (a number) while everything that waits for it is
+local function GoesOn()
+    if not reading then return false end
+    local held
+    for _, w in ipairs(waiting) do
+        held = w.alive and w.alive()
+        if type(held) ~= "number" then return true end
+    end
+    return held or true
+end
+
 -- The read's lists, in slices of what each frame has time for (FRV-567), until it ends
 local function InSlices(list, perFrame, fn, onDone)
-    FM.RunSliced(list, perFrame, Part(fn), Part(onDone), nil, function() return reading end)
+    FM.RunSliced(list, perFrame, Part(fn), Part(onDone), nil, GoesOn)
 end
 
 local function StartRead(lib)
@@ -210,11 +223,11 @@ function FM.QuestiePatterns()
     return patterns -- the read may have finished at once (a small database)
 end
 
-function FM.QuestieWhenRead(fn)
+function FM.QuestieWhenRead(fn, alive)
     if patterns ~= nil then return false end
     local list = waiting
     local n = #list + 1
-    list[n] = fn
+    list[n] = { fn = fn, alive = alive }
     FM.QuestiePatterns()
     -- it runs, or ended within the call (a small database): fn runs in the next frame then
     if reading or waiting ~= list then return true end

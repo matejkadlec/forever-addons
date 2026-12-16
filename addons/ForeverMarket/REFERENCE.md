@@ -3864,8 +3864,9 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   (below). It is a pass like any other (`FM.ComputeTrade`, why `login`):
   * It makes the plan the plan step's own rules ask for: the one saved at logout while it stands, else a new one.
   * It stays out of the way (`FM.BackgroundHeld`, the Items tab's rules): in combat, while a deep scan is read or saved
-    and while the feed is imported it does not start, and stops between two slices when that begins; every 0.5 s it looks
-    whether it may go on. Once you open the marketplace nothing holds it.
+    and while the feed is imported it does not start, and stops between two slices when that begins, also while it waits
+    for Questie's data (the read stops with it); every 0.5 s it looks whether it may go on. Once you open the marketplace
+    nothing holds it.
   * Nothing runs twice: a pass a feed import or a deep scan started is the first one; the marketplace opened while it
     runs shows its loader and gets its rows, at the loader's budget from then on. The Items tab's own pass comes after it.
   * An item's data the client loads late, asked for by the pass itself (`FM.DataMoved(why, late)`), is read in the
