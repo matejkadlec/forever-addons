@@ -1,0 +1,19 @@
+# Changelog: Forever Camp Features
+
+## 1.7.3
+
+- This changelog is new: from now on it lists what changed in every version, and it comes with the download
+
+## 1.7.2
+
+- Internal: preparation for automatic updates on CurseForge, nothing changes in the game
+
+## 1.7.1 (released 2026-12-15)
+
+First release on CurseForge.
+
+- Alerts you to camp features nearby: campfires, Cookie's Feast, the Iron Oven, the Tanning Rack, the Alchemy Laboratory and every other camp feature of WoW: Forever, with their coordinates, a text on the screen and a sound
+- Finds them when you come into range with a recipe that needs them, when you point your cursor at them, and through other players who run the AddOn
+- With TomTom: a waypoint on every find, and the arrow points to the most useful one
+- In a big camp the most useful finds come first, with at most 3 alerts on the screen
+- You pick which camp features alert you, the sound, and the font, colors and place of the text: `/fcf options`

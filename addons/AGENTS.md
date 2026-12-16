@@ -30,13 +30,22 @@ The AddOn inventory is in the root guide. ForeverMarket, ForeverCraftQueue, Fore
   ## SavedVariables: Forever{AddonName}Settings, JimsForeverAddOnsDB
   ```
   - `## X-License: All Rights Reserved`: first-party AddOns are All Rights Reserved, like the rest of the repository (the root `LICENSE`); an AddOn released on its own (CurseForge, `## X-Curse-Project-ID:`) also carries a copy of the root `LICENSE` in its folder, as ForeverCampFeatures, ForeverCraftQueue, ForeverEnhancedMailbox and ForeverMarket do, so the notice travels with its download. A third-party library embedded in an AddOn (`Libs/`) keeps its own license file and header and is listed in the root `LICENSE` and the README's Licenses section
-  - `## X-Curse-Project-ID: <id>` (after `## X-Repository:`) only for an AddOn the maintainer put on CurseForge: the `Release` workflow uploads its releases to that project ([`docs/releasing.md`](../docs/releasing.md)); it is set only with the ID he gives, and an AddOn without it is released on GitHub only
+  - `## X-Curse-Project-ID: <id>` (after `## X-Repository:`) only for an AddOn the maintainer put on CurseForge: the `Release` workflow uploads its releases to that project ([`docs/releasing.md`](../docs/releasing.md)); it is set only with the ID he gives, and an AddOn without it is released on GitHub only. The change that adds it also creates the AddOn's `CHANGELOG.md` (below)
   - `ForeverTweaks` keeps its historical `ForeverTweaksDB` SavedVariables name, `ForeverMarket` uses `ForeverMarketDB` (it stores market data, not only settings)
   - `ForeverMarket`'s title is `|cFFFF8000Forever|r Marketplace |cFF0070DD[Core]|r` (FRV-1, 1.50): the AddOn is named "Forever Marketplace [Core]", the blue `[Core]` sets it apart from its planned modules (FRV-53) and is not part of its window titles ("Forever Marketplace", "Forever Marketplace Sniper"); its folder, `ForeverMarketDB` and `/fm` keep their names
   - `## Category: Jim's Forever AddOns` groups all first-party AddOns under one collapsible header in the AddOn list (`Blizzard_AddOnList/AddonList.lua`, the header's right-click menu enables/disables the whole category); keep the exact same text in every AddOn
   - `## IconTexture:` gives every AddOn its own icon in the AddOn list instead of the question mark; use the icon of a spell or item that exists in WoW: Forever (vanilla icons or the icons of Forever's own spells), current icons: Tweaks `Trade_Engineering`, Tracking Aid `Ability_Tracking`, Range Indicator `Ability_Hunter_EagleEye`, Spell Timers `INV_Misc_PocketWatch_01`, Marketplace `INV_Misc_Coin_02`, Camp Features `Spell_Fire_Fire` (the campfire icon), Craft Queue `INV_Misc_Note_01`, Enhanced Mailbox `INV_Letter_15`, Gamepad Rebind `INV_Misc_Gear_01`
 - Key bindings go in the AddOn's `Bindings.xml` (the client loads it from the AddOn folder, it is not listed in the `.toc`) with `category="Jim's Forever AddOns"`, names in `BINDING_NAME_*` globals
 - Bump `## Version:` (semantic versioning) whenever any file of an AddOn changes; the `pre-commit` hook enforces it
+- An AddOn with a `## X-Curse-Project-ID:` (now ForeverCampFeatures, ForeverCraftQueue and ForeverEnhancedMailbox) has a `CHANGELOG.md` in its folder, and every version bump adds a section for the new version at the top (FRV-666; the rule is in the root guide's [Coding Rules](../AGENTS.md#coding-rules)). An AddOn not on CurseForge needs none. The file ships in the release zip, and players read it on CurseForge:
+  ```markdown
+  ## 1.5.0
+
+  - Other AddOns can now add recipes to your queue
+  ```
+  - One line per change the player can notice, from their side ("Mails about to expire are red"), without ticket keys, file, function or event names
+  - Nothing they can notice: one line such as `- Internal: preparation for automatic updates on CurseForge, nothing changes in the game`
+  - A heading holds the version and nothing else; only a version the maintainer uploaded by hand also has `(released <date>)` ([`docs/releasing.md`](../docs/releasing.md#the-changelog))
 - Update `## Interface:` when the WoW: Forever client changes its interface version
 
 ---
