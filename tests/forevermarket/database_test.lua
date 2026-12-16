@@ -174,6 +174,7 @@ end)
 
 H.test("database: every item with data is a row, ignored ones too, found by name, sorted by name", function()
     local FM, env = Setup()
+    FM.IsGear = function(key) return ITEMS[key][7] == 4 end -- (trade/Sources.lua is not loaded here)
     local rows = FM.TableRowsOf("database", "")
     env.FlushTimers()
     rows = FM.TableRowsOf("database", "")
@@ -192,6 +193,8 @@ H.test("database: every item with data is a row, ignored ones too, found by name
     local ring = FM.DatabaseRow(RING)
     H.same({ ring.level, ring.info }, { nil, nil }, "the ring: the client has not loaded it")
     H.eq(env.asked[1], 1980, "so its data was asked for")
+    H.same(FM.db.gearInfo.items, { [2470] = 252 },
+        "the loaded gear's level and rarity are kept for the Upgrades tab (FRV-571): level * 10 + rarity, no cloth, no ring yet")
     -- the columns read (FRV-486)
     local cols = FM.DATABASE_COLUMNS
     H.eq(Plain(cols[9].text(cloth)), "37", "Bags: bags and bank")

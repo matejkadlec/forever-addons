@@ -272,6 +272,19 @@ H.test("gear view: Ignored lists its gear without Cost-Benefit, a favorite that 
     H.eq(Sorted(rows), "7542:12724 7542:12733", "Favorites: the ignored shoulders are hidden, as in Marketplace")
 end)
 
+H.test("gear view: a favorite the scoring did not load (its level is outside, FRV-571) shows its name and level at once", function()
+    local FM, env = Load(true)
+    FM.GearInfoLearn(13128, 52, 3) -- from an earlier session
+    FM.TableRowsOf("upgrades")
+    env.Run()
+    FM.GetSettings().favorites = { ["13128"] = true } -- a favorite since: it waits for Refresh, unscored
+    local rows = FM.TableRowsOf("favsGear")
+    H.eq(Sorted(rows), "13128:", "the helm")
+    H.eq(rows[1].scoring, true, "not scored yet")
+    H.same({ rows[1].name, rows[1].minLevel, rows[1].quality, rows[1].tooHigh }, { ITEMS[13128].name, 52, ITEMS[13128].quality, true },
+        "its name, its level (too high at 44) and its rarity")
+end)
+
 H.test("gear view: the search is the tab's own, the same in both views", function()
     local FM, env = Load(true)
     FM.GetSettings().favorites = FAVORITES

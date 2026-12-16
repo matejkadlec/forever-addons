@@ -1317,3 +1317,56 @@ function FM.BuyOwner(r, t, who)
     if type(who) == "string" and who ~= "" then return who end
     return FM.LineOwner(r, tonumber(t)) or ""
 end
+
+---------------------------------------------------------------- required level and rarity of gear (FRV-571)
+
+-- The client tells an item's required level and rarity only once it has loaded the item, so the Upgrades tab loaded
+-- every gear item of a snapshot to find the few inside its Level and Rarities. They belong to the item, not to a
+-- character: ForeverMarketDB.gearInfo = { build = the client's version and build, items = { [itemID] = level * 10 +
+-- rarity } }, account-wide, learned whenever the client has the item (trade/Upgrades.lua, trade/Database.lua). -1 = the
+-- item's "of the ..." variants differ in one of the two: each is read from its own link
+local VARIES = -1
+
+local function ClientBuild()
+    if type(GetBuildInfo) ~= "function" then return "" end
+    local version, build = GetBuildInfo()
+    return tostring(version) .. "." .. tostring(build)
+end
+
+-- At load (FM.InitializeSavedData): what another build said goes, so do the items no realm stores any more
+function FM.GearInfoInit(db)
+    local info, build = db.gearInfo, ClientBuild()
+    if type(info) ~= "table" or type(info.items) ~= "table" or info.build ~= build then
+        db.gearInfo = { build = build, items = {} }
+        return
+    end
+    for itemID, value in pairs(info.items) do
+        local stored = false
+        for _, r in pairs(type(value) == "number" and db.realms or {}) do
+            if type(r) == "table" and type(r.items) == "table" and r.items[tostring(itemID)] then stored = true end
+        end
+        if not stored then info.items[itemID] = nil end
+    end
+end
+
+-- A gear item's required level and rarity as kept; nil while they are not known or its variants differ
+function FM.GearInfo(itemID)
+    local info = FM.db and FM.db.gearInfo
+    local value = info and info.items[itemID]
+    if not value or value == VARIES then return nil end
+    return math_floor(value / 10), value % 10
+end
+
+-- Keeps what the client says of a gear item or of one variant of it; true when its variants differ
+function FM.GearInfoLearn(itemID, minLevel, quality)
+    local info = FM.db and FM.db.gearInfo
+    if not info or type(itemID) ~= "number" or type(minLevel) ~= "number" or type(quality) ~= "number" then return false end
+    local value, kept = minLevel * 10 + quality, info.items[itemID]
+    if kept == nil then
+        info.items[itemID] = value
+    elseif kept ~= value then
+        info.items[itemID] = VARIES
+        return true
+    end
+    return false
+end

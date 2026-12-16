@@ -1292,7 +1292,8 @@ does (see Auto-refresh under Picks: one switch for every tab):
   it in the same frame keeps it up. Since 1.175 (FRV-673) nothing you change brings it up, only new data with
   Auto-refresh on, Refresh and a tab's first view of a session. What it follows: Picks, Craft, Flip, Learn and Items'
   Watchlist, Favorites and Ignored lists the pass of trade/Calc.lua ("Computing... 43%", `FM.TradeProgress`: its steps and the share of the one it is in, `FM.TradeBusySince`); Upgrades and the Gear views
-  Pawn's scoring ("Scoring gear with Pawn... 611 / 28,111"); Farm its pass ("Computing farm spots... 43%",
+  Pawn's scoring ("Scoring gear with Pawn... 611 / 3,338", "Waiting for the game's item data... 611 / 3,338" while only
+  that is missing, 1.176); Farm its pass ("Computing farm spots... 43%",
   `FM.FarmProgress`); Learn's Level up list its route's search after the pass ("Working out the route... 43%",
   `FM.LevelBusy`, 1.166, FRV-629). A computing that cannot tell how far it is runs a block across the bar. Sell, Auctions and
   Profit are drawn at once from data no pass computes, so nothing covers them; nor Items' list of every item (1.138,
@@ -3834,8 +3835,8 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   * Saving a deep scan is smooth and takes longer: 7,348 items in 394 frames, 6.6 s at 60 frames a second, instead of
     30 frames of up to 0.19 s. The scan counts once it is saved, as before; a logout or `/reload` meanwhile finishes it
     at once (`PLAYER_LOGOUT`, the gold in its record the last one recorded: the client says 0 there).
-  * Own budgets of their own files stay: the deep scan's walk, Level up's route, the Items tab, Upgrades' scoring, the
-    clean-up of old records.
+  * Own budgets of their own files stay: the deep scan's walk, Level up's route, the Items tab, the clean-up of old
+    records. Upgrades' scoring shares the frame's time since 1.176 (FRV-571; 6 ms of its own until then).
 * **One parse per item** (FRV-566): an item's records are one text (`d`, below). The first step that needs a number of them
   splits them and works out every number a pass may ask for (`Reading`: the reference price, the last price, the usual
   price, the sold rates, the buyers and the units listed, the flip signals); the later steps and the plan find them. The
@@ -3847,7 +3848,8 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   frames, the work, the wall time, the longest frame, the planning passes and the candidates judged), the last new plan
   on the rows shown (each with what it started again for and what it took along, 1.170), and the last
   scoring run of Upgrades (its rows, those inside the filters, the item data asked for, loaded per second and left out,
-  the calls and time of `C_Item.GetItemInfo` and of Pawn). **`/fm perf on`** / **`off`** (account-wide `timingChat`,
+  the loaded ones of items whose variants differ in level or rarity, 1.176, the calls and time of `C_Item.GetItemInfo`
+  and of Pawn). **`/fm perf on`** / **`off`** (account-wide `timingChat`,
   off by default) adds a chat line after each of them. Work is read with
   `debugprofilestop()`, wall time with `GetTime()`, twice per frame of work; without `debugprofilestop` nothing is timed.
   Nothing else reads the records (`timings`, below). Not yet verified in game
@@ -4214,8 +4216,31 @@ item's data, which a scan of 100,000 gear auctions cannot wait for. The results 
   without a visible scale. Every visible scale's result is kept, so switching the scale (the Spec dropdown, FRV-205)
   scores nothing again
 * **Work in slices** (`FM.EnsureUpgrades(filter)`): only the rows inside the filter (required level range, rarities) are
-  scored, at most 6 ms of work per frame and 25 item data requests; the table follows every 0.5 s. `FM.UpgradeRows(filter)`
-  returns the scored upgrades for the filter's scale, also while more are being scored
+  loaded and scored, within the frame's shared time (`FM.FrameTimeLeft`, 8 ms under the loader, else 4; 6 ms of its own
+  until 1.175); the table follows every 0.5 s. `FM.UpgradeRows(filter)` returns the scored upgrades for the filter's
+  scale, also while more are being scored
+  * **What is loaded** (1.176, FRV-571): each gear item's required level and rarity are kept over sessions
+    (`ForeverMarketDB.gearInfo`, below), learned when the scoring or the Items tab reads an item. A row whose item's are
+    outside Level or Rarities is done at once: not loaded, not scored. Favorites and ignored items are worked whatever
+    they are (the Gear view shows them). A variant whose own level or rarity differs from its item's marks the item as
+    varying: its rows are loaded always and go by their own. The rows known to be inside come first, then those of items
+    nothing is known of. The first run after a client patch, with nothing kept, loads every item's data and takes as long as the
+    client needs for them
+  * The **counter** ("611 / 3,338") counts only the rows that can matter, those inside and those not known yet, and
+    never goes back within a run
+  * **Slots** is no part of it: the typical price, the 100% of Cost-Benefit, set bundles and weapon pairs are worked out
+    over the rows of every slot, so a slot left unscored would change the numbers of the others
+  * **Waiting for item data** (1.176, FRV-572): an item the client does not have (`C_Item.IsItemDataCachedByID`) is asked
+    for once for all its rows, 25 items a frame, 100 open at once (`LOADS_PER_SLICE`, `LOADS_OPEN`), and its rows are read
+    when its event comes (`ITEM_DATA_LOAD_RESULT` or `GET_ITEM_INFO_RECEIVED`), about one `C_Item.GetItemInfo` per row. Without
+    an answer it is looked at and asked for again after 10 s, then after 20, 40, 40 and 40 s more (`LOAD_WAITS`). It is given up
+    when every request stayed without an answer (150 s), or after two (30 s) once the client has answered nothing at all for
+    10 s; `success` false leaves its rows out at once. A later answer or Refresh takes a given-up item up again. Until 1.175
+    each row was read again every second and left out after 10 s: on the maintainer's data 4,302 and 4,998 rows of two
+    runs (`/fm perf`, 2026-12-16)
+  * Measured outside the game on his data (28,111 rows, 3,338 inside Level 7 to 13, 200 answers a second): 6.3 s and 900
+    items asked for with the levels kept, 36.9 s without; 1.175 took 29.6 s and scored 2,002 of the 3,338. Not yet
+    verified in game
 * **Stale:** an equipment change, a level-up and Pawn's own reset (`PawnResetTooltips`, called when a scale or option
   changes) throw the results away (a second later); a new snapshot keeps the scores of the rows it still lists
 * **Cost-Benefit** (`FM.CostBenefit(rows)`): typical = the median price of the rows; gain / (price + typical), as a whole
@@ -4336,10 +4361,11 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   the rows are scored, below)
 * **Around the list:** an empty list says why: "Upgrades needs the Pawn AddOn ...", "Pawn shows no scale for this
   character ...", "Waiting for Pawn to start...", "No gear data yet: run a deep scan ...", "Scoring gear with Pawn...
-  420 / 2,900" (the title bar's "computing..." while rows are already shown), else "No upgrades in this level range and
+  420 / 2,900" (the title bar's "computing..." while rows are already shown; "Waiting for the game's item data... 420 /
+  2,900" while nothing but item data is missing, 1.176, FRV-572), else "No upgrades in this level range and
   these rarities right now."; a scoring that runs longer than 0.2 s (the first look after a deep scan) shows the
   loader every table has (The loader over a table above; 1.91, FRV-293, half a second until 1.112): the list, its
-  header and rows dimmed, a blue progress bar a third down it with "Scoring gear with Pawn... 1,234 / 5,678" above it
+  header and rows dimmed, a blue progress bar a third down it with the same text above it
   (the filter row stays usable, the title's "computing..." and the footer stay as they are; a short scoring after an
   equipment change shows nothing); from an hour on a line above the list says the listings are that old; the footer reads
   "1-20 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship" ("1-20 of 530 items" while Upgrade is
@@ -6089,11 +6115,17 @@ Picks skip).
   AddOn's; `why` = what asked for it (the words of `FM.TIMING_WHY`, several joined by `+`); `flags` `w` the window was
   shown, `b` right behind another one, `q` asked for while another ran, `k` the rows were kept (a plan alone), `e`
   stopped by an error; `work` and `longest` (one frame) in ms, `wall` in seconds; `counts` `name=value` separated by
-  spaces (`plans`, `evals`; a scoring run `rows`, `inside`, `asked`, `loaded`, `nodata`, `scored`, `info`, `infoms`,
-  `pawn`, `pawnms`); `steps` `step:frames:ms:longest` separated by spaces (no `longest` when it is the step's `ms`, no
+  spaces (`plans`, `evals`; a scoring run `rows`, `inside`, `asked`, `loaded`, `varies` (1.176), `nodata`, `scored`,
+  `info`, `infoms`, `pawn`, `pawnms`); `steps` `step:frames:ms:longest` separated by spaces (no `longest` when it is the step's `ms`, no
   step under 0.05 ms; 0 frames since 1.170: done in the frames of the steps around it), step 15 = the table drawn and what
   follows a pass; `again`, `took` (1.170, FRV-568, only on a record that has one) = the requests that came while it ran,
   words as in `why`: it started again for the first and took the second along. No migration: a file without it starts one, a line that does not read as a record is left out
+* `ForeverMarketDB.gearInfo` (1.176, FRV-571; account-wide, next to `timings`) `{ build = "<version>.<build>", items = {
+  [itemID] = value } }`: what the client said of the gear it loaded, value = required level * 10 + rarity, or -1 when
+  its variants differ in one of them. At load (`FM.GearInfoInit`) another client build, or a field that does not read as this,
+  starts it empty, and the items no realm's `items` has any more go. Read by `FM.GearInfo(itemID)`, written by
+  `FM.GearInfoLearn(itemID, minLevel, quality)`; losing it costs one long scoring, no data. No migration: a file without it
+  starts one
 * `settings[char]` (1.68, FRV-228; since 1.75 made at a character's first switch to This character, FRV-254)
   `{ [key] = value }`: the character's own settings, the keys of `FM.CHAR_SETTINGS` as `ForeverMarketDB.settings`
   holds them for the account (the Picks row, the tabs shown, the settings panel's plan inputs, `perfView`; until 1.174

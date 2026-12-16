@@ -47,9 +47,11 @@ FM.TIMING_WHY = { open = "the marketplace opened", first = "Picks shown", scan =
     sale = "a sale or an ended auction", mail = "AH mail", stock = "your bags, bank or mail" }
 
 -- The counts of a record in their order: the plan's planning passes and candidate evaluations; the scoring run's rows,
--- those inside its filter, the items asked for, loaded and left out without data, the rows scored, then the calls and
--- milliseconds of C_Item.GetItemInfo and of Pawn's functions
-local COUNTS = { "plans", "evals", "rows", "inside", "asked", "loaded", "nodata", "scored", "info", "infoms", "pawn", "pawnms" }
+-- those inside its filter, the rows whose item was asked for, loaded and left out without data, the rows scored, then the
+-- calls and milliseconds of C_Item.GetItemInfo and of Pawn's functions; varies = the rows loaded of items whose "of the
+-- ..." variants differ in required level or rarity (FRV-571)
+local COUNTS = { "plans", "evals", "rows", "inside", "asked", "loaded", "nodata", "scored", "info", "infoms", "pawn", "pawnms",
+    "varies" }
 
 local function Clock()
     return GetTime and GetTime() or 0
@@ -361,6 +363,7 @@ function FM.TimingLines()
         Add("  Item data: %s asked for, %s loaded (%s a second), %s left out without data, %s calls in %s ms", Count(c.asked or 0),
             Count(c.loaded or 0), Ms(scoring.wall > 0 and (c.loaded or 0) / scoring.wall or 0), Count(c.nodata or 0),
             Count(c.info or 0), Ms(c.infoms or 0))
+        if c.varies then Add("  %s loaded of items whose variants differ in level or rarity", Count(c.varies)) end
         Add("  Pawn: %s rows scored, %s calls in %s ms%s", Count(c.scored or 0), Count(c.pawn or 0), Ms(c.pawnms or 0),
             (c.scored or 0) > 0 and string_format(", %s ms a row", Ms((c.pawnms or 0) / c.scored)) or "")
         Add("  In all: %s", Totals(scoring))
