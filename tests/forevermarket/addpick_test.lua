@@ -629,7 +629,7 @@ H.test("menu: Freeze this plan, then Unfreeze this plan on the frozen pick; also
     local labels, items
     labels, entry, items = MenuOf(FM, env, pick)
     H.eq(entry["Freeze this plan"], nil, "Unfreeze in its place: " .. table.concat(labels, " | "))
-    H.same({ entry["Change amount"].enabled, entry["Reset amount"].enabled }, { true, true }, "its amount is its target (FRV-626)")
+    H.same({ entry["Change amount"].enabled, entry["Reset amount"].enabled }, { true, false }, "its amount is its target (FRV-626), the plan's (FRV-652)")
     entry["Unfreeze this plan"].fn()
     H.eq(pick.frozen, nil, "unfrozen")
     -- a pick out of scope: not greyed, it joins the plan (freezepick_test.lua)

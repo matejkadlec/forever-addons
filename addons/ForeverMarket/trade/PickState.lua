@@ -589,16 +589,27 @@ FM.PicksLearned = Safe(function()
     for _, key in ipairs(known) do FM.AcceptPick(key) end
 end)
 
--- "Change amount" and "Reset amount" of a frozen or accepted pick (FM.SetPickAmount): your number is its new target, its
--- progress stays; amount nil: the number the plan gives it now, on top of what it did. The pick is made again as of now
--- for what is left (FM.RemakeFrozen), the other picks stay; a target it reached already just completes it. Your
--- number is kept as the set pick's too, so Unfreeze gives the pick back with it. Returns true, or false and why
+-- "Change total amount" and "Reset total amount" of a frozen or accepted pick (FM.SetPickAmount): your number is its new
+-- target, its progress stays, so a number under what is done already counts as that (FRV-652); amount nil: the plan's own
+-- total back, the one it had before your number (pick.planAmount; a pick the plan never had a number for, one you added:
+-- the number the plan gives it now, on top of what it did). The pick is made again as of now for what is left
+-- (FM.RemakeFrozen), the other picks stay; a target it reached already just completes it. Your number is kept as the set
+-- pick's too, so Unfreeze gives the pick back with it. Returns true, or false and why
 function FM.SetFrozenAmount(key, amount)
     if Busy() then return false, BUSY end
     local trade, pick, entry = FM.trade, Shown(key), FM.FrozenPickEntry(key)
     if not (pick and entry) then return false, "it is not in the plan shown" end
     if not (pick.amountEdit and pick.from) then return false, "its amount cannot be set" end
     local set = FM.SetPickEntry(key)
+    local reset = amount == nil
+    if reset and not (pick.amountSet or set) then return false, "it has the plan's number" end
+    -- the plan's own total, before your number
+    local plan
+    if pick.amountSet then
+        plan = tonumber(pick.planAmount)
+    elseif pick.kind ~= "learn" then
+        plan = select(2, FM.PickGoal(pick))
+    end
     -- your max prices: the number you set with them goes with a new plan (Keep edits off), the accepted pick stays
     local prices = set and set.prices or type(pick.ownPrices) == "table" and pick.ownPrices or nil
     if amount ~= nil then
@@ -609,16 +620,28 @@ function FM.SetFrozenAmount(key, amount)
     local done = pick.kind ~= "learn" and math_floor((FM.PickGoal(pick))) or 0 -- (a recipe's amount is crafts after it)
     local now = FM.Now()
     local copy, again
+    if reset then
+        amount = plan
+    elseif amount < done then
+        amount = done
+        FM.Print(string_format("%s: %s are done already, so that is its total.", Name(key), FM.FormatCount(done)))
+    end
     if amount and amount <= done then
         copy = FM.FrozenCopy(entry.pick)
         copy.amount, copy.amountSet, copy.amountWant, copy.amountNote, copy.amountWhy = amount, true, amount, nil, nil
+        if reset then copy.amountSet, copy.amountWant, copy.ownPrices = nil, nil, nil end
         if type(copy.target) == "number" then copy.target = amount end
     else
         local ctx, why = FM.PicksNow(trade)
         if not ctx then return false, why end
         ctx.frozen = FM.FrozenPickList()
-        local made, target = FM.RemakeFrozen(trade, ctx, pick, done, amount, prices)
+        local made, target = FM.RemakeFrozen(trade, ctx, pick, done, amount, not reset and prices or nil, reset)
         if not made then return false, target end
+        -- fewer than the plan's total can be made or bought now: said, the pick goes by what it reaches
+        if reset and plan and (tonumber(made.amount) or plan) < plan then
+            FM.Print(string_format("%s: the plan's %s cannot be reached now, its total is %s.", Name(key), FM.FormatCount(plan),
+                FM.FormatCount(made.amount)))
+        end
         copy, again = FM.FrozenCopy(made), true
         -- its purchases count from now
         copy.frozen, copy.frozenAt, copy.frozenT, copy.frozenBought = true, now, trade.t or trade.pickT, {}
@@ -628,6 +651,7 @@ function FM.SetFrozenAmount(key, amount)
         copy.boughtAt, copy.boughtIn, copy.frozenNo = now, { skip = FM.ShareSkip(copy, now) }, FM.NextFrozenNo()
         copy.accepted, copy.goalStart = entry.pick.accepted, entry.pick.goalStart
     end
+    copy.planAmount = not reset and plan or nil
     -- a target it reached already: completed now
     copy.doneAt, copy.done = not again and (entry.pick.doneAt or now) or nil, nil
     local spent = trade.pickSpent
@@ -648,9 +672,9 @@ function FM.SetFrozenAmount(key, amount)
         FM.SpendShare(pick, moved)
     end
     FM.SaveFrozenPick(key, { pick = copy, pos = entry.pos, at = entry.at })
-    FM.SaveSetPick(key, amount and { n = amount, from = pick.from, pos = entry.pos, since = copy.since or (set and set.since) or now,
+    FM.SaveSetPick(key, not reset and { n = amount, from = pick.from, pos = entry.pos, since = copy.since or (set and set.since) or now,
         at = copy.goalStart or (set and set.at) or now, held = set and set.held or pick.heldOwn or 0,
-        held0 = set and set.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = done,
+        held0 = set and set.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = done, planAmount = plan,
         added = set and set.added or nil, prices = prices and FM.FrozenCopy(prices) or nil, addedAt = set and set.addedAt or nil } or nil)
     local ok, why = FM.ReplanPicks(key)
     if not ok then

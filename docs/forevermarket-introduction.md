@@ -116,7 +116,7 @@ Right-click on a row of every tab but Farm (`ShowRowMenu`, `ui/table/Actions.lua
 - "Watch item price..." / "Edit price watch...", "Add to Favorites" / "Remove from Favorites" ("Favorize this item" / "Unfavorize this item" until 1.122, FRV-427), "Ignore this item" / "Stop ignoring this item"
 - "Track <NPC>" (a vendor or trainer; needs TomTom), or the title "Recipe on AH"
 - "Show price history", "Link item to chat" (always last)
-- A pick on Picks has its own (1.167, FRV-627): "Mark as completed", "Hide plan from Picks", "Show on Buy tab"; "Freeze this plan" / "Unfreeze this plan", "Add plan to sniper", "Change amount", "Reset amount", "Edit pick...", "Remove from Picks", "Track <NPC>", "Snipe at <price>", "Watch item price..."; "Add to Favorites", "Ignore this item", "Show price history", "Link item to chat"
+- A pick on Picks has its own (1.167, FRV-627): "Mark as completed", "Hide plan from Picks", "Show on Buy tab"; "Freeze this plan" / "Unfreeze this plan", "Add plan to queue" (only with Forever Craft Queue, 1.178, FRV-651), "Add plan to sniper", "Change amount", "Reset amount" (with "total amount" while the row shows "8/15", FRV-652), "Edit pick...", "Remove from Picks", "Track <NPC>", "Snipe at <price>", "Watch item price..."; "Add to Favorites", "Ignore this item", "Show price history", "Link item to chat"
 - A set bundle on Upgrades has its own: "Buy <piece>" per piece, "Try them on"
 
 ### At the Auction House
@@ -214,6 +214,7 @@ Every click, modified click and mouse gesture the AddOn reads, with the hint the
 | `item.shift` | Any item tooltip | Shift held | The grey detail lines of the cost section | **None** |
 | `chat.history` | A price watch's chat line | Click a price | The item's price history | A setting's tooltip only |
 | `chat.watchlist` | A price watch's chat line | Click "Watchlist" | Items > Watchlist | **None** |
+| `chat.undo` | The chat line after Defaults in the settings (1.178, FRV-601) | Click "[Undo]" | Every setting it changed as it was, until the next `/reload` | The line itself |
 | `chat.versions` | The `[JFA]` login line | Click "[versions]" | The loaded AddOns with their versions | **None** (shared file) |
 | `minimap.click` | Minimap button | Click | The overview page | Its tooltip (shared file) |
 | `minimap.menu` | Minimap button | Right-click | A menu of the AddOns' settings | Its tooltip (shared file) |
@@ -289,7 +290,7 @@ Every click, modified click and mouse gesture the AddOn reads, with the hint the
 
 ### Settings a beginner needs
 
-The page "Marketplace" under Options > AddOns > Jim's Forever AddOns (`ui/SettingsPanel.lua`): the gear in the marketplace's title bar, `/fm options`, the minimap button's right-click menu. Eight tabs: General, Marketplace, Tabs, Tooltips, Picks, Sniper, Watchlist, About; above them on every tab "Defaults" and "Settings scope" (All characters / This character). Its tooltips show on plain hover.
+The page "Marketplace" under Options > AddOns > Jim's Forever AddOns (`ui/SettingsPanel.lua`): the gear in the marketplace's title bar, `/fm options`, the minimap button's right-click menu. Eight tabs: General, Marketplace, Tabs, Tooltips, Picks, Sniper, Watchlist, About; above them on every tab "Defaults" (asks: this tab or all tabs, and whether what is set in the windows goes too; undone from its chat line, 1.178, FRV-601) and "Settings scope" (All characters / This character). Its tooltips show on plain hover.
 
 | Tab | Setting (default) | Why a beginner meets it |
 | --- | ----------------- | ----------------------- |

@@ -155,6 +155,12 @@ function FM.DatabaseSetLevelRange(min, max)
     return lo, hi
 end
 
+-- The range typed, { min, max }; nil while it is the whole one (the settings' Defaults, ui/SettingsDefaults.lua)
+function FM.DatabaseTypedRange()
+    if level.min == LEVEL_MIN and level.max == LEVEL_MAX then return nil end
+    return { level.min, level.max }
+end
+
 local haveVersion = 0 -- your bags or bank changed: a sort by Bags is made again
 FM.On("BAG_UPDATE_DELAYED", function() haveVersion = haveVersion + 1 end)
 FM.On("PLAYERBANKSLOTS_CHANGED", function() haveVersion = haveVersion + 1 end)

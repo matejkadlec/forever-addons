@@ -8,7 +8,11 @@
 --     itself: its own crafts and the others' needs
 --   * a done pick adds nothing and says so; a flip, a Stock pick, another character's pick, a recipe not learned or made
 --     with an item add nothing and say why in one line
---   * no Forever Craft Queue, or one switched off: one line, nothing else; the tooltip's hint is grey without it
+--   * the row menu's Add plan to queue right under Freeze this plan does the same (FRV-651), greyed with the reason when
+--     the click would queue nothing
+--   * Forever Craft Queue not installed, not enabled in the AddOns list, or too old for its API: the click says which in
+--     one line and does nothing else, no error; the menu has no entry and the tooltip no hint. Switched off (/fcq off):
+--     one line too, the entry greyed
 --   * no profession window is opened for it
 --   * a click: with the AH closed the recipe in the profession window, with the AH open the search, as before
 
@@ -64,6 +68,33 @@ local function Load(without)
         for _, p in ipairs(FM.trade.picks) do
             if p.key == key then return p end
         end
+    end
+    -- the row menu: its labels and its entries by label; a greyed entry's tooltip as text
+    function w.Menu(row)
+        local labels, entries = {}, {}
+        env.MenuUtil = { CreateContextMenu = function(owner, generate)
+            local root = { CreateTitle = function() end, QueueDivider = function() end }
+            function root:CreateButton(label, fn)
+                local e = { fn = fn, enabled = true }
+                function e:SetEnabled(on) self.enabled = on end
+                function e:SetTooltip(show) self.tooltip = show end
+                function e.Tip()
+                    local out = {}
+                    local tip = setmetatable({ AddLine = function(_, text) out[#out + 1] = text end,
+                        SetText = function(_, text) out[#out + 1] = text end }, { __index = function() return function() end end })
+                    env.GameTooltip_SetTitle = function(_, text) out[#out + 1] = text end
+                    env.GameTooltip_AddNormalLine = env.GameTooltip_SetTitle
+                    e.tooltip(tip, e)
+                    return table.concat(out, " | ")
+                end
+                label = label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+                labels[#labels + 1], entries[label] = label, e
+                return e
+            end
+            generate(owner, root)
+        end }
+        FM.TableRowClick({ row = type(row) == "table" and row or w.Pick(row) }, "RightButton")
+        return entries, table.concat(labels, " | ")
     end
     -- what the click printed, without its colors
     function w.Click(key, ctrl)
@@ -197,31 +228,86 @@ H.test("craft queue: the boots' pick once their recipe is learned", function()
     H.eq(w.q.Rows(), "4 x30", "the plan's 30")
 end)
 
-H.test("craft queue: without Forever Craft Queue, or with it off, one line says so; the hints", function()
+-- The tooltip's hints of a row
+local function Hints(w, key)
+    w.env.GameTooltip.lines = {}
+    w.FM.TableRowHints(type(key) == "table" and key or w.Pick(key))
+    local out = {}
+    for _, line in ipairs(w.env.GameTooltip.lines) do out[#out + 1] = line[1] end
+    return table.concat(out, " | ")
+end
+
+H.test("craft queue: without Forever Craft Queue one line says so, no error, no hint and no menu entry (FRV-651)", function()
     local w = Load(true)
     local FM, env = w.FM, w.env
-    H.eq(w.Click(M.BELT, true):find("Failed to add Item 2001 to the craft queue: Forever Craft Queue is not installed", 1, true) ~= nil, true,
-        "not installed")
-    H.same({ #w.opened, w.searched }, { 0, 0 }, "nothing else")
-    local function Hints(key)
-        env.GameTooltip.lines = {}
-        FM.TableRowHints(type(key) == "table" and key or w.Pick(key))
-        local out = {}
-        for _, line in ipairs(env.GameTooltip.lines) do out[#out + 1] = line[1] end
-        return table.concat(out, " | ")
+    local function Without(why, what)
+        H.eq(w.Click(M.BELT, true):gsub("|.-$", ""), "[FM] Failed to add Item 2001 to the craft queue: Forever Craft Queue is " .. why .. ".", what)
+        H.same({ #w.opened, w.searched }, { 0, 0 }, what .. ": nothing else")
+        H.eq(Hints(w, M.BELT):find("Ctrl+click", 1, true), nil, what .. ": no hint")
+        local entries, labels = w.Menu(M.BELT)
+        H.eq(entries["Add plan to queue"], nil, what .. ": no entry")
+        H.eq(labels:find("Freeze this plan | Add plan to sniper", 1, true) ~= nil, true, what .. ": " .. labels)
     end
-    H.eq(Hints(M.BELT):find("Ctrl+click: add to the craft queue, needs the AddOn Forever Craft Queue", 1, true) ~= nil, true, "its hint")
-    w = Load()
-    FM, env = w.FM, w.env
+    Without("not installed", "no AddOn")
+    local there, on = false, false
+    env.C_AddOns = { DoesAddOnExist = function(name) return there and name == "ForeverCraftQueue" end,
+        IsAddOnLoaded = function(name) return on and name == "ForeverCraftQueue", on end }
+    Without("not installed", "none in the folder")
+    there = true
+    Without("not enabled in the AddOns list", "installed, not enabled")
+    on = true
+    Without("too old, update it", "an older one without an API")
+    env.ForeverCraftQueueAPI = { version = 0 }
+    Without("too old, update it", "an older API")
+    env.ForeverCraftQueueAPI = { version = 1 }
+    Without("too old, update it", "an API without its functions")
+end)
+
+H.test("craft queue: the row menu's Add plan to queue does what Ctrl+click does (FRV-651)", function()
+    local w = Load()
+    local FM = w.FM
+    local entries, labels = w.Menu(M.BELT)
+    H.eq(labels:find("Freeze this plan | Add plan to queue | Add plan to sniper", 1, true) ~= nil, true, labels)
+    H.eq(entries["Add plan to queue"].enabled, true, "it can be queued")
+    H.eq(entries["Add plan to queue"].Tip():find("the plan's 40 into Forever Craft Queue", 1, true) ~= nil, true, "how many")
+    entries["Add plan to queue"].fn()
+    H.eq(w.q.Rows(), BELT .. " x40", "the plan's 40")
+    w.Crafted(M.BELT, 12)
+    w.Menu({ stepsOf = w.Pick(M.BELT), key = M.BELT })["Add plan to queue"].fn()
+    H.eq(w.q.Rows(), BELT .. " x28", "from the steps line: set to the 28 left, not added")
+    w.Menu(M.VEST)["Add plan to queue"].fn()
+    H.eq(w.q.Rows(), BELT .. " x28, " .. CURED .. " x90, " .. VEST .. " x30", "the leather before the vests")
+    w.q.ns.ClearQueue()
+    -- greyed with the reason
+    local function Greyed(row, why, what)
+        local e = w.Menu(row)["Add plan to queue"]
+        H.same({ e ~= nil, e and e.enabled }, { true, false }, what .. ": greyed")
+        H.eq(e.Tip():find(why, 1, true) ~= nil, true, what .. ": " .. e.Tip())
+    end
+    Greyed({ key = M.CLOTH, kind = "flip" }, "Not a craft pick.", "a flip")
+    Greyed({ key = M.HAT, kind = "craft", char = "Bankalt", runs = 3 }, "A pick of Bankalt: log in on Bankalt.", "another character's")
+    Greyed(M.BOOTS, "You don't know this recipe yet.", "a recipe to learn")
+    FM.sources.byKey[M.CURED].useItem, FM.sources.byKey[M.CURED].useName = "15846", "Salt Shaker"
+    Greyed({ key = M.CURED, kind = "craft", runs = 3 }, "Made by using your Salt Shaker", "made with an item")
+    w.Crafted(M.BELT, 28)
+    Greyed(M.BELT, "It is done: nothing left to craft.", "a completed pick")
+    w.q.env.ForeverCraftQueueSettings.enabled = false
+    Greyed(M.VEST, "Forever Craft Queue is off (/fcq on).", "switched off")
+    H.eq(w.q.Rows(), "", "nothing queued")
+end)
+
+H.test("craft queue: the tooltip's hints, and with Forever Craft Queue off one line says so", function()
+    local w = Load()
+    local FM = w.FM
     w.Crafted(M.BELT, 3)
-    local hints = Hints(M.BELT)
+    local hints = Hints(w, M.BELT)
     H.eq(hints:find("Click: open in the profession window |", 1, true) ~= nil, true, "the AH closed: " .. hints)
     H.eq(hints:find("Ctrl+click: add the plan's 37 to the craft queue", 1, true) ~= nil, true, "what it adds: " .. hints)
     FM.ahOpen = true
-    hints = Hints(M.BELT)
+    hints = Hints(w, M.BELT)
     H.eq(hints:find("Click: search at the AH", 1, true) ~= nil, true, "the AH open: " .. hints)
     H.eq(hints:find("profession window", 1, true), nil, "no recipe on a click")
-    H.eq(Hints(M.BOOTS):find("Ctrl+click", 1, true), nil, "nothing to queue: no hint")
+    H.eq(Hints(w, M.BOOTS):find("Ctrl+click", 1, true), nil, "nothing to queue: no hint")
     w.q.env.ForeverCraftQueueSettings.enabled = false
     H.eq(w.Click(M.BELT, true):find("Forever Craft Queue is off (/fcq on)", 1, true) ~= nil, true, "switched off")
     H.eq(w.q.Rows(), "", "nothing queued")

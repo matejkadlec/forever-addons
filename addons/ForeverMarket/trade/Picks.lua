@@ -4455,7 +4455,8 @@ end
 -- first, FRV-381), pos = its place in its section, extra = true when out of scope, since = the plan time its crafts
 -- count from, at = when it was set (a flip's purchases count from then), held = the units of yours a craft listed with
 -- it then, held0 and got = the units of a vendor resell you held then and the most more of them seen since (no log
--- tells vendor purchases), gotPlan = its got when the last new plan kept it (FM.SetPicksPlanned), and for a pick you
+-- tells vendor purchases), gotPlan = its got when the last new plan kept it (FM.SetPicksPlanned), planAmount = the
+-- plan's own total before your first number, what Reset amount gives back (FRV-652; none for an item you added), and for a pick you
 -- added from the row menu (FRV-381, "Add item to Picks...") added = true, prices = your max price by AH material
 -- ({ [key] = copper }; a flip's is its own item) and addedAt = when it was last confirmed (FRV-386: the order of the
 -- added picks at one place; at stays for counting) }. A set pick
@@ -4508,7 +4509,7 @@ function FM.ClearSetPicks()
 end
 
 -- Your set picks as a plan takes them, the well formed ones: { key, n, from, pos, extra, since, at, held, held0, got,
--- gotPlan, added, prices, addedAt }, those in the plan by their place, then those out of scope by theirs
+-- gotPlan, planAmount, added, prices, addedAt }, those in the plan by their place, then those out of scope by theirs
 function FM.SetPickList()
     local list = {}
     for key, e in pairs(SetPicksOf(false) or EMPTY) do
@@ -4528,6 +4529,7 @@ function FM.SetPickList()
                 extra = e.extra == true or nil, since = tonumber(e.since) or 0, at = tonumber(e.at) or 0,
                 held = math_max(0, math_floor(tonumber(e.held) or 0)), held0 = math_max(0, math_floor(tonumber(e.held0) or 0)),
                 got = math_max(0, math_floor(tonumber(e.got) or 0)), gotPlan = tonumber(e.gotPlan),
+                planAmount = tonumber(e.planAmount), -- the plan's own number before yours (FRV-652)
                 added = e.added == true or nil, prices = prices,
                 -- the last Confirm of an added pick (FRV-386); one saved before 1.110 has none: when it was added
                 addedAt = e.added == true and (tonumber(e.addedAt) or tonumber(e.at) or 0) or nil }
@@ -4724,6 +4726,7 @@ end
 -- candidate (c.set, c.left); P is the pass's
 local function ShowSet(p, c)
     p.amountSet, p.amountWant = true, c.set.n
+    p.planAmount = tonumber(c.set.planAmount) -- the plan's own number, for Reset amount (FRV-652)
     -- a pick you added with your max prices (FRV-381): the sniper gets them as they are (FRV-558, no threshold), and an
     -- accepted one has them for a new number also when your number itself is gone (FM.SetFrozenAmount)
     p.ownPrices = type(c.set.prices) == "table" and FM.FrozenCopy(c.set.prices) or nil
@@ -6918,7 +6921,9 @@ function FM.RemakePick(out, ctx, key, e)
             p, why = Evaluate(c)
         end
         if not p then return nil, why end
-        if e then p.planInvest = own end
+        if e then
+            p.planInvest = own
+        end
         if e and not p.amountEdit then return nil, "nothing more of it can be made or bought now" end
         p.rate = Rate(p)
         p.rank = at
@@ -7010,22 +7015,23 @@ end
 -- A frozen or accepted pick made again for a new target (FRV-626: Change amount, Reset amount): as of now, after the
 -- other frozen picks took what they still need, for what is left of the target: n less what it has done already (done:
 -- the units of its goal so far, 0 for a recipe to learn). n nil: the plan's own number, what the plan would do now on
--- top of it. prices: your max prices of "Add item to Picks...", they hold for your new number too. ctx as
--- FM.ComputePicks takes it (trade/Calc.lua's FM.PicksNow builds it, frozen = all frozen picks).
+-- top of it. own: n is the plan's own total, not your number (FRV-652). prices: your max prices of "Add item to
+-- Picks...", they hold for your new number too. ctx as FM.ComputePicks takes it (trade/Calc.lua's FM.PicksNow builds
+-- it, frozen = all frozen picks).
 -- Returns the pick, its target and whether the number is yours; or nil and why
-function FM.RemakeFrozen(out, ctx, old, done, n, prices)
+function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
     StartPass(ctx)
     local ok, pick, target = pcall(function()
         FM.PicksCampRows(out) -- a station's Blueprint as the plan judges it (FRV-463)
-        local others, own = {}, nil
+        local others, mine = {}, nil
         for _, e in ipairs(type(ctx.frozen) == "table" and ctx.frozen or EMPTY) do
             local p = not P.hidden[e.key] and FM.FrozenPassPick(e, nil)
-            if p and e.key == old.key then own = p end
+            if p and e.key == old.key then mine = p end
             if p and not p.done then others[#others + 1] = p end
         end
         FM.FrozenNeeds(others) -- with its own: they share the purchases
         for _, p in ipairs(others) do
-            if p ~= own then FM.FrozenTake(p) end
+            if p ~= mine then FM.FrozenTake(p) end
         end
         -- the plan's other picks stay as they are (FRV-646): they keep what they were planned with
         for i, p in ipairs(out.picks or EMPTY) do
@@ -7035,7 +7041,7 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices)
         end
         -- the materials it has for its crafts still to make are its own: at least those, also while a purchase is on its
         -- way and your bags and mail do not show it yet
-        for _, b in ipairs(own and not own.done and own.kind ~= "flip" and own.frozenLeft or EMPTY) do
+        for _, b in ipairs(mine and not mine.done and mine.kind ~= "flip" and mine.frozenLeft or EMPTY) do
             local sk = FM.PicksStockKey(b.key)
             P.stockLeft[sk] = math_max(P.stockLeft[sk] or StockOf(b.key), math_floor(tonumber(b.keep) or 0))
         end
@@ -7044,8 +7050,8 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices)
             prices = n ~= nil and prices or nil }
         local c = SetCandidate(out, e)
         if not c then return nil, "the numbers now have no such pick of it" end
-        local yours = n ~= nil
-        if not yours then
+        local yours = n ~= nil and not own
+        if n == nil then
             local free, reason = Evaluate(c)
             local more = free and math_floor(tonumber(free.amount) or 0) or 0
             if more < 1 then return nil, reason or "the plan has no number for it now" end
@@ -7065,7 +7071,7 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices)
         if not p.amountEdit then return nil, "nothing more of it can be made or bought now" end
         p.rate = Rate(p)
         ShowSet(p, c)
-        if not yours then p.amountSet, p.amountWant, p.amountNote, p.amountWhy = nil, nil, nil, nil end
+        if not yours then p.amountSet, p.amountWant, p.amountNote, p.amountWhy, p.ownPrices = nil, nil, nil, nil, nil end
         Commit(p, tonumber(old.rank) or 1)
         return p, n
     end)

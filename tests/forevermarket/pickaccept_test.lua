@@ -7,7 +7,8 @@
 --     gives it back to the plan and keeps its progress
 --   * the Amount: "10" of a pick you did nothing for, "3/10" of an accepted one: crafts of its product, units bought at
 --     the AH (flip) or from the vendor, units listed (Stock), the recipe learned (0/1, 1/1)
---   * Change amount sets a new target and keeps the progress; Reset amount: the plan's number on top of what is done
+--   * Change total amount sets a new target and keeps the progress, never under what is done; Reset total amount gives
+--     the plan's own total back, what is done stays, and is off while the total is the plan's (FRV-652)
 --   * at its target it is completed: it takes no gold and no place; it leaves at the next plan while "Hide completed plans
 --     automatically" is on (the default), else only by Mark as completed or Shift+click
 -- What the row looks like is the in-game test's job.
@@ -310,9 +311,130 @@ H.test("accept: it stays as it is while the rest of the plan updates; Unfreeze g
     H.eq(w.Cell("201"), "2/" .. w.Pick("201").amount, "and show")
 end)
 
+-- The menu's two amount entries of a pick, "label on" or "label off"
+local function AmountEntries(w, key)
+    local change, reset
+    for label, e in pairs(w.Menu(key)) do
+        local text = label .. (e.enabled and " on" or " off")
+        if label:find("^Change") then change = text elseif label:find("^Reset") then reset = text end
+    end
+    return change, reset
+end
+
+H.test("amount: Reset total amount gives the plan's total back and is off while it is the plan's (FRV-652)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    local total = w.Pick("201").amount
+    H.same({ w.Cell("201"), AmountEntries(w, "201") }, { tostring(total), "Change amount on", "Reset amount off" }, "one number")
+    w.Craft("201", 3)
+    env.clock = env.clock + 60
+    H.same({ w.Cell("201"), AmountEntries(w, "201") }, { "3/" .. total, "Change total amount on", "Reset total amount off" },
+        "two numbers, the total never changed")
+    H.same({ FM.SetPickAmount("201", nil) }, { false, "it has the plan's number" }, "nothing to reset")
+    -- changed twice, crafted meanwhile and over a new plan: it is the plan's own total that comes back
+    H.same({ FM.SetPickAmount("201", 20) }, { true }, "20")
+    env.FlushTimers()
+    H.same({ w.Cell("201"), AmountEntries(w, "201") }, { "3/20", "Change total amount on", "Reset total amount on" }, "changed")
+    H.same({ FM.SetPickAmount("201", 25) }, { true }, "25")
+    env.FlushTimers()
+    w.Craft("201", 1)
+    env.clock = env.clock + 60
+    w.Plan()
+    H.eq(w.Cell("201"), "4/25", "a craft and a plan later")
+    w.Menu("201")["Reset total amount"].fn()
+    H.same({ w.Cell("201"), AmountEntries(w, "201") }, { "4/" .. total, "Change total amount on", "Reset total amount off" },
+        "the plan's total, the 4 crafts stay")
+    H.same({ FM.SetPickEntry("201"), w.Pick("201").accepted ~= nil }, { nil, true }, "no number of yours left, still accepted")
+    -- unfrozen it shows its progress too: the same
+    H.same({ FM.SetPickAmount("201", 20) }, { true }, "20 again")
+    env.FlushTimers()
+    FM.UnfreezePick("201")
+    H.same({ w.Cell("201"), AmountEntries(w, "201") }, { "4/20", "Change total amount on", "Reset total amount on" }, "unfrozen")
+    w.Menu("201")["Reset total amount"].fn()
+    H.same({ w.Cell("201"), AmountEntries(w, "201") }, { "4/" .. total, "Change total amount on", "Reset total amount off" }, "reset")
+    H.same({ FM.SetPickAmount("201", 25) }, { true }, "25")
+    env.FlushTimers()
+    H.eq(w.Cell("201"), "4/25", "a new total there keeps them too")
+    -- new plans before the first craft (round 1 of PR 260): your number keeps the plan's own total, also unfrozen, also
+    -- set again
+    for _, unfrozen in ipairs({ false, true }) do
+        w = World()
+        FM, env = w.FM, w.env
+        total = w.Pick("201").amount
+        H.same({ FM.SetPickAmount("201", 20) }, { true }, "20 before any craft")
+        env.FlushTimers()
+        for _ = 1, 2 do
+            env.clock = env.clock + 60
+            w.Plan()
+        end
+        H.same({ FM.SetPickAmount("201", 25) }, { true }, "25")
+        env.FlushTimers()
+        env.clock = env.clock + 60
+        w.Plan()
+        H.same({ w.Pick("201").planAmount, FM.SetPickEntry("201").planAmount }, { total, total }, "kept over the plans")
+        env.clock = env.clock + 60
+        w.Craft("201", 2)
+        env.clock = env.clock + 60
+        if unfrozen then
+            FM.UnfreezePick("201")
+            w.Plan()
+        end
+        H.eq(w.Cell("201"), "2/25", "2 of your 25")
+        w.Menu("201")["Reset total amount"].fn()
+        H.same({ w.Cell("201"), AmountEntries(w, "201") }, { "2/" .. total, "Change total amount on", "Reset total amount off" },
+            "2 of the plan's" .. (unfrozen and ", unfrozen" or ""))
+    end
+    -- Keep edits off (round 2 of PR 260): a new plan drops your number's entry, the accepted pick keeps it; unfrozen and
+    -- set again it still knows the plan's own total
+    w = World()
+    FM, env = w.FM, w.env
+    total = w.Pick("201").amount
+    FM.db.settings.tablePicksLockManual = false
+    w.Craft("201", 3)
+    H.same({ FM.SetPickAmount("201", 20) }, { true }, "20, accepted")
+    env.FlushTimers()
+    env.clock = env.clock + 60
+    w.Plan()
+    H.same({ w.Cell("201"), FM.SetPickEntry("201") }, { "3/20", nil }, "the entry dropped, the pick stays")
+    FM.UnfreezePick("201")
+    H.same({ FM.SetPickAmount("201", 25) }, { true }, "25")
+    env.FlushTimers()
+    H.same({ w.Cell("201"), w.Pick("201").planAmount }, { "3/25", total }, "set again")
+    w.Menu("201")["Reset total amount"].fn()
+    H.eq(w.Cell("201"), "3/" .. total, "the plan's total, the 3 crafts stay")
+    -- a craft's total is not its flip's: the same item added as a flip has the number the plan gave the flip
+    w = World()
+    FM = w.FM
+    total = w.Pick("105").amount
+    FM.SaveSetPick("105", { n = 4, from = "craft", pos = 1, since = 0, at = 0, planAmount = total + 7 })
+    H.same({ FM.AddSetPick("105", "flip", 2) }, { true }, "the flip added")
+    H.eq(FM.SetPickEntry("105").planAmount, total, "the flip's own total")
+    -- a number set before the first craft, an AH flip and a vendor flip
+    for key, act in pairs({ ["201"] = "Craft", ["105"] = "Buy", ["301"] = "Vendor" }) do
+        w = World()
+        FM, env = w.FM, w.env
+        total = w.Pick(key).amount
+        H.same({ FM.SetPickAmount(key, 4) }, { true }, key .. ": 4")
+        env.FlushTimers()
+        H.same({ AmountEntries(w, key) }, { "Change amount on", "Reset amount on" }, key .. ": one number, yours")
+        env.clock = env.clock + 60
+        w[act](key, 2)
+        -- (the flip's two cheapest listings are gone with the purchase)
+        local ladder = LADDERS[key]
+        if act == "Buy" then LADDERS[key] = { { 6000, 3 }, { 10000, 55 } } end
+        H.same({ w.Cell(key), AmountEntries(w, key) }, { "2/4", "Change total amount on", "Reset total amount on" }, key .. ": 2 of 4")
+        env.clock = env.clock + 60
+        w.Menu(key)["Reset total amount"].fn()
+        H.same({ w.Cell(key), AmountEntries(w, key) }, { "2/" .. total, "Change total amount on", "Reset total amount off" },
+            key .. ": 2 of the plan's")
+        LADDERS[key] = ladder
+    end
+end)
+
 H.test("amount: Change amount on an accepted pick is a new target, its progress stays (FRV-626)", function()
     local w = World()
     local FM, env = w.FM, w.env
+    local total = w.Pick("201").amount
     w.Craft("201", 3)
     env.clock = env.clock + 60
     H.same({ FM.SetPickAmount("201", 8) }, { true }, "8 crafts")
@@ -322,16 +444,16 @@ H.test("amount: Change amount on an accepted pick is a new target, its progress 
     H.eq(FM.PickBuysLeft(p)[1].ah, 5, "materials for the 5 left")
     w.Craft("201", 1)
     H.eq(w.Cell("201"), "4/8", "and on")
-    -- Reset: the plan's own number now, on top of what is done
+    -- Reset: the plan's own total back, what is done stays (FRV-652)
     env.clock = env.clock + 60
     H.same({ FM.SetPickAmount("201", nil) }, { true }, "reset")
     env.FlushTimers()
     p = w.Pick("201")
-    H.same({ (FM.PickGoal(p)), p.amountSet, p.accepted ~= nil, p.amount > 4 }, { 4, nil, true, true }, "4 of the plan's: " .. w.Cell("201"))
-    -- a target already reached completes it
+    H.same({ w.Cell("201"), p.amountSet, p.accepted ~= nil }, { "4/" .. total, nil, true }, "4 of the plan's")
+    -- a total under what is done is what is done, which completes it
     H.same({ FM.SetPickAmount("201", 2) }, { true }, "2")
     env.FlushTimers()
-    H.same({ w.Cell("201"), FM.PickDone(w.Pick("201")) }, { "2/2", true }, "done")
+    H.same({ w.Cell("201"), FM.PickDone(w.Pick("201")) }, { "4/4", true }, "never under the 4 done")
     -- an AH flip and a vendor flip keep theirs too
     w = World()
     FM, env = w.FM, w.env

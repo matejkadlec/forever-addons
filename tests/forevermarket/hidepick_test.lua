@@ -336,7 +336,7 @@ H.test("pick menu: the entries in the maintainer's order with two dividers, on e
     FM.FreezePick("201")
     local labels, entries = MenuOf(FM, env, PickOf(out, "201"))
     H.eq(table.concat(labels, " | "), FM.GetName("201") .. " | " .. order:gsub("Freeze this plan", "Unfreeze this plan"), "a frozen pick")
-    H.same({ entries["Change amount"].enabled, entries["Reset amount"].enabled }, { true, true }, "its target can be set")
+    H.same({ entries["Change amount"].enabled, entries["Reset amount"].enabled }, { true, false }, "its target can be set, it is the plan's (FRV-652)")
     -- what only some picks have stays in the second group, after Reset amount
     FM.FrozenPickEntry("201") -- (still frozen)
     FM.SaveSetPick("301", { n = 2, from = "vendor", pos = 2, at = env.clock, held0 = 0, added = true })
