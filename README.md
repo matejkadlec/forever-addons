@@ -298,18 +298,20 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 ### ForeverEnhancedMailbox
 
-📬 More ways to collect your mail, right in the default inbox: only the gold, only the items while a few bag slots stay free, both in one run, only from the kinds of mail you pick, or only the mails you tick.
+📬 More ways to collect your mail, right in the default inbox: the gold by itself when you open the mailbox, only the items while a few bag slots stay free, both in one run, only from the mail types you pick, or only the mails you tick. Mails that are about to expire stand out in color, and Send Mail gets a list of your alts and the people you mailed last.
+
+- **The gold comes by itself:** when you open the mailbox, the AddOn collects the money of every mail once, also with full bags (gold needs no bag slot). It is the same run as Collect gold below: from the mail types you switched on, with the same chat line and the same stop sign; no gold waiting, no chat line. It does not start while another collection or Open All runs, and not again in the same visit. "Collect gold when the mailbox opens" switches it off
 
 - **A small arrow right of Open All** opens a menu:
   - **Collect gold: 12g 34s** takes the money of every mail, from the top of the list down. Your bags do not matter here
-  - **Collect items: 18 items** takes every item of every mail, slot by slot, while your free bag slots stay above "Keep free bag slots" (0 by default: until the bags are full; only bags for any item count, not a quiver)
+  - **Collect items: 18 items** takes every item of every mail, slot by slot, while your free bag slots stay above "Keep free bag slots" (5 by default; 0: until the bags are full). Only the free room of your backpack and your normal bags counts, never that of a quiver, an ammo pouch, a reagent bag, a soul bag or a profession bag
   - **Collect gold and items: 12g 34s and 18 items** takes both in one run, mail by mail from the top of the list down: a mail's money first, then its items. "Keep free bag slots" applies to the items; when the bags reach it, the run still takes the money of the mails that are left, then stops
   - **Collect selected (4)** takes everything in the mails you ticked (below), and **Clear selection** unticks them all; both are greyed while no mail is ticked
-  - **Kinds of mail** switches the kinds the first three take from: **AH sold**, **AH won**, **AH expired**, **AH cancelled**, **AH outbid** and **Other mail** (all on by default). Only Collect items from AH expired, for example, brings back what did not sell and leaves the gold of your sales in the mail; Shift+click and Open All still take any mail
-  - Each entry shows what waits in the kinds you switched on and is greyed when nothing does; **Settings** opens the settings page
+  - **Mail types** switches the types the first three take from: **AH sold**, **AH won**, **AH expired**, **AH cancelled**, **AH outbid** and **Other mail** (all on by default). Only Collect items from AH expired, for example, brings back what did not sell and leaves the gold of your sales in the mail; Shift+click and Open All still take any mail
+  - Each entry shows what waits in the mail types you switched on and is greyed when nothing does; **Settings** opens the settings page
 - **Tick the mails you want:** a small checkbox in the bottom right corner of each mail's row in the inbox selects that mail for Collect selected
   - The selection stays with the mail when you turn the page, when the list moves up after you take a mail by hand, and when the inbox refreshes; a mail that is gone or whose money or items changed drops out of it, and closing the mailbox clears it
-  - Collect selected takes each ticked mail's money, then its items, from the top of the list down, with "Keep free bag slots" and topped-up stacks as in Collect gold and items (at the limit it still takes the money); the kinds of mail do not matter here. A mail leaves the selection once it is empty
+  - Collect selected takes each ticked mail's money, then its items, from the top of the list down, with "Keep free bag slots" and topped-up stacks as in Collect gold and items (at the limit it still takes the money); the mail types do not matter here. A mail leaves the selection once it is empty
   - The checkbox of a COD mail, a mail from a GM or an empty mail is greyed, and its tooltip says why; the checkboxes hide while a collection runs
 - **Stacks topped up:** at the free slots limit Collect items, Collect gold and items and Collect selected still take an item that fits whole into a stack you already carry (10 Linen Cloth onto a stack of 5, never split across two stacks), so full bags do not stop a run while a stack has room. "Top up stacks past the free slots limit" switches it off
 - **More mail than the inbox shows:** the inbox shows up to 100 mails, the server sends the rest in later lists. When a run (not Collect selected, which takes only the mails you ticked) has taken what the list shows, it waits for the next list with a line such as `[FEM] 40 more mails on the server: waiting 27 s for the inbox to refresh (stop with the arrow or /fem stop).`, then goes on; it asks for the list itself once the game allows it, and stops when no new list came 15 s after the wait. "Go on after the inbox refreshes" switches it off
@@ -318,20 +320,31 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - **One chat line** when it is done, also across several inbox lists: `[FEM] Collected 12g 34s 56c from 9 mails.`, `[FEM] Collected 18 items from 7 mails, 2 COD mails skipped.`, `[FEM] Collected 85g from 120 mails in 2 inbox lists.`, `[FEM] Collected 12g 34s 56c and 18 items from 9 mails.`, `[FEM] Collected 3g and 6 items from 4 selected mails.`, or why it stopped and what is left: `[FEM] Collected 11 items (2 into stacks you carry) from 4 mails, stopped with 4 bag slots free: 9 items in 3 mails are left, none of them fits into a stack you carry.`
   - It stops when nothing is left, when your bags reach the free slots you keep and no item left fits into a stack you carry, when you close the mailbox or switch to Send Mail, when Open All starts, after 10 seconds without an answer from the server, and when the inbox did not refresh
   - An item the game refuses (a unique item you already carry) is passed over, and the line counts it; so is a mail that does not empty after two tries
-  - The line counts the mails of kinds you switched off that are left ("5 mails of kinds you switched off left"), and when the mailbox holds more mail than it shows, how many more wait on the server
+  - The line counts the mails of types you switched off that are left ("5 mails of mail types you switched off left"), and when the mailbox holds more mail than it shows, how many more wait on the server
+- **Rows colored by the days left:** each mail in the inbox gets a dark background: **green** with 3 days or more left, **orange** with less than 3 days, **red** with less than 1 day
+  - "Expiration warning threshold" sets the 3 days (1 to 29), "Only use for expiring mails" leaves the green ones in Blizzard's look (off by default), and "Use custom background colors" switches the colors off
+- **A recipient list on Send Mail:** the small arrow right of the To box opens a list; a click on a name puts it into the To box
+  - It holds **your alts**, every character of yours on the same realm and faction that has logged in with the AddOn (never the one you are on), and the **last 3 people** you mailed. "Always include alts" off leaves only the last recipients, an alt only when it is one of them; "Number of last recipients shown" sets how many (1 to 20)
+  - The one you mailed most recently comes first, then those you never mailed from A to Z
+  - An entry reads "Elfiehu (level 60 Hunter)" with the name in the class color. The level and class of other players come from what the game shows you: your guild, friends list, group, target, mouseover and `/who` results; someone it has not told about yet reads "(unknown)"
+  - Only a mail the server accepted counts as sent. The list starts empty: log in once with each alt, and it fills as you send mail. An alt the mailbox no longer knows (deleted or renamed) leaves the list when you try to mail it
+  - "Show recipients dropdown" hides the arrow
 - **Shift+click on a mail takes all of it**: that is part of the default inbox already, and a line in the mail's tooltip now says so ("Shift+click: take everything in this mail"; on a COD mail: "COD: open the mail to pay"). The line names the key you set for it in the game's modified clicks
 - Works next to ForeverMarket, which still logs every Auction House mail you take; neither needs the other
 - Slash commands:
   - `/fem` shows help
-  - `/fem on` and `/fem off` enable/disable it without reloading the UI (off: no arrow, no tooltip line)
+  - `/fem on` and `/fem off` enable/disable it without reloading the UI (off: no arrows, checkboxes, row colors or tooltip line, and no collection)
   - `/fem gold`, `/fem items`, `/fem all` (gold and items) and `/fem selected` start a collection with the inbox open, `/fem stop` stops it
   - `/fem clear` clears the selection
   - `/fem keep <n>` sets Keep free bag slots (0 to 20), `/fem options` opens the settings
-  - `/fem kinds` lists the kinds of mail, `/fem kind <kind> <on|off>` switches one (`sold`, `won`, `expired`, `cancelled`, `outbid`, `other`)
+  - `/fem types` lists the mail types, `/fem type <type> <on|off>` switches one (`sold`, `won`, `expired`, `cancelled`, `outbid`, `other`)
   - `/fem stacks <on|off>` and `/fem refresh <on|off>` switch topping up stacks and going on after the inbox refreshes
-  - `/fem debug` prints the inbox as the collection sees it (each mail's kind, the room of your stacks, the mails shown and on the server), the selection (each ticked mail and the mail it matches now) and its last step (for testing)
+  - `/fem debug` prints the inbox as the collection sees it (each mail's type, the room of your stacks, the mails shown and on the server), your bags and which of them count, the selection (each ticked mail and the mail it matches now) and its last step (for testing)
   - `/fem help` shows help
-- Settings panel: `Jim's Forever AddOns -> Enhanced Mailbox`: enable, Keep free bag slots (a slider and a number box, 0 to 20), Top up stacks past the free slots limit, Go on after the inbox refreshes, show the Shift+click line in mail tooltips, the six kinds of mail, and a `Defaults` button
+- Settings panel: `Jim's Forever AddOns -> Enhanced Mailbox`, with a `Defaults` button and three tabs (every setting explains itself in its tooltip):
+  - **General:** enable; Collecting: Keep free bag slots (0 to 20), Top up stacks past the free slots limit, Go on after the inbox refreshes, Collect gold when the mailbox opens; Mail types: the six switches
+  - **Inbox:** Row colors: Use custom background colors, Only use for expiring mails, Expiration warning threshold; Tooltips: Show the Shift+click hint in mail tooltips
+  - **Send Mail:** Recipients: Show recipients dropdown, Always include alts, Number of last recipients shown
 - Standalone; the idea of the menu comes from mail AddOns such as Postal and Parcel, the code is written from scratch for Forever
 
 ### ForeverGamepadRebind
@@ -437,7 +450,7 @@ This repository is developed with AI agents (Claude Code): the maintainer plans 
 - **My AddOns** (everything in `addons/`) and the rest of this repository (scripts, tests, tools, services, documentation): All Rights Reserved, Copyright (c) 2026 Matěj Kadlec, see [`LICENSE`](LICENSE)
   - You may download the released AddOns and use them in your own game client
   - Copying, changing, redistributing or republishing the code or the AddOns needs my written permission: ask in an issue or by email ([Feedback](#-feedback))
-  - ForeverCampFeatures, ForeverCraftQueue and ForeverMarket carry the same notice in their own folders ([`addons/ForeverCampFeatures/LICENSE`](addons/ForeverCampFeatures/LICENSE), [`addons/ForeverCraftQueue/LICENSE`](addons/ForeverCraftQueue/LICENSE), [`addons/ForeverMarket/LICENSE`](addons/ForeverMarket/LICENSE)), so it travels with their downloads
+  - ForeverCampFeatures, ForeverCraftQueue, ForeverEnhancedMailbox and ForeverMarket carry the same notice in their own folders ([`addons/ForeverCampFeatures/LICENSE`](addons/ForeverCampFeatures/LICENSE), [`addons/ForeverCraftQueue/LICENSE`](addons/ForeverCraftQueue/LICENSE), [`addons/ForeverEnhancedMailbox/LICENSE`](addons/ForeverEnhancedMailbox/LICENSE), [`addons/ForeverMarket/LICENSE`](addons/ForeverMarket/LICENSE)), so it travels with their downloads
 - **Third-party libraries embedded in my AddOns** keep the licenses of their authors:
   - ForeverRangeIndicator: LibRangeCheck-3.0, MIT ([its `LICENSE`](addons/ForeverRangeIndicator/Libs/LibRangeCheck-3.0/LICENSE)), and LibStub, public domain (its header)
 - **Backported AddOns** keep the license of the original:

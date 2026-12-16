@@ -1,10 +1,11 @@
 local _, ns = ...
 
 -- The parts in Blizzard's mail frame (Blizzard_MailFrame, loaded with the game): the arrow right of Open All with its
--- menu (Collect gold, Collect items, Collect gold and items, Collect selected and Clear selection, the kinds of mail
+-- menu (Collect gold, Collect items, Collect gold and items, Collect selected and Clear selection, the mail types
 -- they take from; a stop sign while a collection runs), the line in an inbox row's tooltip that names the modified
 -- click taking the whole mail, and the hooks that stop a collection when the inbox hides or Open All starts (the
--- selection's checkboxes are in Selection.lua). Nothing is written onto Blizzard's frames: the arrow is the AddOn's
+-- selection's checkboxes are in Selection.lua, the row colors in RowColors.lua, the recipient list on Send Mail in
+-- Recipients.lua). Nothing is written onto Blizzard's frames: the arrow is the AddOn's
 -- own child of Open All, the rest are hooksecurefunc and HookScript.
 
 local L = ns.L
@@ -31,6 +32,8 @@ local TEXTURES = {
     }
 }
 local HIGHLIGHT = "Interface\\Buttons\\UI-Common-MouseHilight"
+-- The recipient arrow on Send Mail looks the same (Recipients.lua)
+ns.ARROW_TEXTURES = { normal = TEXTURES.arrow.normal, pushed = TEXTURES.arrow.pushed, highlight = HIGHLIGHT }
 
 local arrow
 local hooked = false
@@ -70,7 +73,7 @@ local function ShowArrowTooltip(button)
     GameTooltip:Show()
 end
 
--- What a mode would take from the inbox now, from the kinds switched on
+-- What a mode would take from the inbox now, from the mail types switched on
 local function WaitingNow(mode)
     return ns.Waiting(ns.ReadInbox(), mode, nil, ns.GetDB().kinds)
 end
@@ -131,10 +134,10 @@ local function CollectLabel(mode, waiting)
     return ItemsLabel(waiting)
 end
 
--- "Collect gold", "Collect items" or "Collect gold and items": a kind switched in the submenu draws the menu again
--- (the checkbox's MenuResponse.Refresh runs the initializers of every open level), and the initializer reads what
--- waits again, so the label and the greyed state follow the kinds; the final initializer of Blizzard's button reads
--- the enabled state after it
+-- "Collect gold", "Collect items" or "Collect gold and items": a mail type switched in the submenu draws the menu
+-- again (the checkbox's MenuResponse.Refresh runs the initializers of every open level), and the initializer reads
+-- what waits again, so the label and the greyed state follow the types; the final initializer of Blizzard's button
+-- reads the enabled state after it
 local function AddCollectButton(root, mode)
     local waiting = WaitingNow(mode)
     local button = root:CreateButton(CollectLabel(mode, waiting), function()
@@ -166,7 +169,7 @@ local function AddSelectionButtons(root)
     clear:SetEnabled(count > 0)
 end
 
--- A kind's checkbox in the submenu
+-- A mail type's checkbox in the submenu
 local function IsKindSelected(kind)
     return ns.IsKindOn(kind)
 end
@@ -176,19 +179,18 @@ local function ToggleKind(kind)
 end
 
 -- The menu: Collect gold, Collect items and Collect gold and items with what waits (greyed when nothing does),
--- Collect selected and Clear selection, the kinds of mail the first three take from, then Settings
+-- Collect selected and Clear selection, the mail types the first three take from, then Settings
 function ns.ShowMenu(owner)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then
         return
     end
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle(L.MENU_TITLE)
         AddCollectButton(root, "gold")
         AddCollectButton(root, "items")
         AddCollectButton(root, "all")
         AddSelectionButtons(root)
         root:CreateDivider()
-        local kinds = root:CreateButton(L.MENU_KINDS)
+        local kinds = root:CreateButton(L.MENU_TYPES)
         for _, kind in ipairs(ns.KINDS) do
             kinds:CreateCheckbox(ns.KindLabel(kind), IsKindSelected, ToggleKind, kind)
         end
@@ -312,6 +314,13 @@ function ns.HookMailFrame()
     -- the selection's checkboxes on the inbox rows (Selection.lua)
     if ns.HookSelection then
         ns.HookSelection()
+    end
+    -- the colors of those rows, and the recipient list on Send Mail
+    if ns.HookRowColors then
+        ns.HookRowColors()
+    end
+    if ns.HookRecipients then
+        ns.HookRecipients()
     end
     ns.RefreshButton()
 end

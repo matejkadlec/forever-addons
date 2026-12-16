@@ -1,10 +1,12 @@
 local _, ns = ...
 
--- The pure logic of a collection, no game calls (tested in tests/foreverenhancedmailbox/core_test.lua): the kind of
--- a mail, which mail and slot the next step takes (the kinds switched on, the free bag slots rule, stacks topped up at
--- the limit), what a step's answer means, what waits in the inbox, whether a run waits for the next inbox list, the
--- selection of mails (a mail's identity, matching it to the inbox), and the texts (money, the chat lines of a run, the
--- Shift+click hint). The inbox comes in as a snapshot read by ForeverEnhancedMailbox.lua:
+-- The pure logic of a collection, no game calls (tested in tests/foreverenhancedmailbox/core_test.lua): the type of
+-- a mail (the player reads "mail types", the code and the saved settings call them kinds), which mail and slot the
+-- next step takes (the mail types switched on, the free bag slots rule, stacks topped up at the limit), what a step's
+-- answer means, what waits in the inbox, whether a run waits for the next inbox list, the selection of mails (a mail's
+-- identity, matching it to the inbox), which bags count as normal bags, the color of an inbox row by the days its mail
+-- has left, and the texts (money, the chat lines of a run, the Shift+click hint). The inbox comes in as a snapshot
+-- read by ForeverEnhancedMailbox.lua:
 --   { shown, total, mails = { { index, sender, subject, money, cod, isGM, itemCount, daysLeft, firstLink,
 --     firstQuantity, unsafe, noIdentity, kind, selected, items = { { slot, itemID, count, name }, ... } (slot 16 down to 1),
 --     slots = { [slot] = item } }, ... } }
@@ -23,6 +25,7 @@ local tostring = tostring
 local math_floor = math.floor
 local math_ceil = math.ceil
 local math_max = math.max
+local math_min = math.min
 local math_abs = math.abs
 local string_format = string.format
 local string_upper = string.upper
@@ -41,9 +44,13 @@ ns.COLOR = COLOR
 ns.SLOTS = 16
 -- Keep free bag slots: 0 to 20 (0 = until the bags are full)
 ns.KEEP_MIN, ns.KEEP_MAX = 0, 20
+-- Expiration warning threshold in days (FRV-657): a mail with at least that many left is green, below it orange, red
+-- under one day
+ns.EXPIRE_MIN, ns.EXPIRE_MAX = 1, 29
 -- A mail whose target is still there after this many answers in a row is passed over for the rest of the run
 ns.MAX_TRIES = 2
--- The kinds of mail a run takes from (FRV-348), in the order of the menu, the settings page and /fem kinds
+-- The mail types a run takes from (FRV-348; "kinds" in the code and in the saved settings), in the order of the menu,
+-- the settings page and /fem types
 ns.KINDS = { "sold", "won", "expired", "cancelled", "outbid", "other" }
 -- The mails the inbox shows at most (MAX_INBOX_SIZE, a local of Blizzard's MailFrame.lua): it asks the server for the
 -- next list only while it shows fewer (FRV-350)
@@ -105,6 +112,18 @@ function ns.CleanKeep(value)
     return value
 end
 
+-- A whole number (or its text, also a negative one) moved to the nearest end of a range when it lies outside it
+-- (0 -> 1, 30 -> 29 for 1 to 29); nil for anything else
+function ns.ClampNumber(value, low, high)
+    if type(value) == "string" then
+        value = value:match("^%s*%-?%d+%s*$") and tonumber(value) or nil
+    end
+    if type(value) ~= "number" or value ~= value or value ~= math_floor(value) then
+        return nil
+    end
+    return math_max(low, math_min(high, value))
+end
+
 -- The keys of GetModifiedClick ("SHIFT", "ALT-CTRL", ...) as the player reads them ("Shift", "Alt+Ctrl"); nil when
 -- no key is set ("NONE")
 local KEY_NAMES = { SHIFT = "Shift", CTRL = "Ctrl", ALT = "Alt", META = "Cmd" }
@@ -135,6 +154,45 @@ function ns.HintLine(mail, modifierText)
         return string_format(L.HINT_TAKE, modifierText), "take"
     end
     return nil
+end
+
+--------------------------------------------------------------------------------
+-- Normal bags (FRV-656) and row colors (FRV-657)
+--------------------------------------------------------------------------------
+
+-- Whether free room in a bag counts: only a normal bag, one that holds any item. A quiver, an ammo pouch, a soul bag
+-- or a profession bag reports a bag family other than 0; a reagent bag may report 0 like a normal bag, so the bag's
+-- own item decides too: a normal bag is item class 1 (container), subclass 0 (both nil for the backpack, which is no
+-- item, and when the item could not be read: then the family alone decides)
+function ns.IsNormalBag(family, classID, subclassID)
+    if family ~= 0 then
+        return false
+    end
+    return classID == nil or (classID == 1 and (subclassID == nil or subclassID == 0))
+end
+
+-- The color of a row by the days its mail has left and the warning threshold: "green" (at least the threshold),
+-- "orange" (from 1 day up to it), "red" (less than 1 day); nil when the days are no number
+function ns.ExpiryBand(daysLeft, threshold)
+    if type(daysLeft) ~= "number" or daysLeft ~= daysLeft then
+        return nil
+    end
+    if daysLeft < 1 then
+        return "red"
+    end
+    return daysLeft >= threshold and "green" or "orange"
+end
+
+-- The color a row gets with the settings as they are: none with rowColors off, no green with rowColorsExpiring on
+function ns.RowBand(daysLeft, settings)
+    if not settings.rowColors then
+        return nil
+    end
+    local band = ns.ExpiryBand(daysLeft, settings.expireDays)
+    if band == "green" and settings.rowColorsExpiring then
+        return nil
+    end
+    return band
 end
 
 --------------------------------------------------------------------------------
@@ -181,7 +239,7 @@ function ns.KindOf(invoiceType, subject, patterns)
     return "other"
 end
 
--- The kinds switched on, every kind a boolean (a broken or missing value takes its default: on)
+-- The mail types switched on, every one a boolean (a broken or missing value takes its default: on)
 function ns.CleanKinds(value)
     local kinds = {}
     for _, kind in ipairs(ns.KINDS) do
@@ -244,7 +302,7 @@ end
 ns.Fits = Fits
 
 -- A mail a run of the mode takes from: a selected one (mode "selected": the kinds do not count, the player picked
--- it), else one of the kinds switched on
+-- it), else one of the types switched on
 local function Wanted(mode, kinds, mail)
     if mode == "selected" then
         return type(mail.selected) == "table"
@@ -323,7 +381,7 @@ local function WaitingBoth(result, run, mail, seen, room)
     end
 end
 
--- What waits in the inbox for a mode (the menu's entries, the end of a run), from the kinds switched on (kinds, else
+-- What waits in the inbox for a mode (the menu's entries, the end of a run), from the types switched on (kinds, else
 -- run.kinds; none: every kind) or, in mode "selected", from the selected mails:
 --   amount: copper (gold) or items; mails: the usable mails that hold it; cod, gm: mails left alone that hold what
 --   the mode takes; off: usable mails of a kind switched off that hold it; failed: what the run could not take (items,
@@ -749,7 +807,7 @@ function ns.SummaryLine(info)
         clauses[#clauses + 1] = string_format(L.GM_SKIPPED, Value(left.gm), left.gm == 1 and L.MAIL or L.MAILS)
     end
     if (left.off or 0) > 0 then
-        clauses[#clauses + 1] = string_format(left.off == 1 and L.KINDS_OFF_ONE or L.KINDS_OFF, Value(left.off))
+        clauses[#clauses + 1] = string_format(left.off == 1 and L.TYPES_OFF_ONE or L.TYPES_OFF, Value(left.off))
     end
     if info.reason == "bags" then
         local itemsLeft = Count(leftAmount, L.ITEM, L.ITEMS)
