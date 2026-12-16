@@ -81,11 +81,36 @@ local KNOWN_SKINS = {
     { leather = "248825", hide = "248824", hideShare = FEL_HIDE_SHARE, dropsOf = 248825 }, -- Fel Leather, Fel Hide
 }
 -- FRV-664: what Questie's drop table says about a mob you have not looted: cloth comes from humanoids and undead (they
--- drop coins); a leather, and what only spiders, scorpids, buzzards, gorillas and silithids drop, from beasts (no coins)
+-- drop coins); a leather, and what only spiders, scorpids, buzzards, gorillas, silithids and bats drop, from beasts (no coins)
 local CLOTHS = { [2589] = true, [2592] = true, [4306] = true, [4338] = true, [14047] = true }  -- Linen to Runecloth
 local BEAST_ITEMS = { [2318] = true, [2319] = true, [4234] = true, [4304] = true, [8170] = true, -- Light to Rugged Leather
     [14227] = true, [19933] = true,                -- Ironweb Spider Silk (spiders), Glowing Scorpid Blood (scorpids)
-    [3404] = true, [2799] = true, [11837] = true } -- Buzzard Wing (buzzards, rocs), Gorilla Fang, Gorishi Scent Gland
+    [3404] = true, [2799] = true, [11837] = true,  -- Buzzard Wing (buzzards, rocs), Gorilla Fang, Gorishi Scent Gland
+    [11404] = true }                               -- Evil Bat Eye (bats)
+-- Beasts by NPC ID that none of these items names: the hostile ones Questie rates a drop for. A drop cannot tell them
+-- (owlbeasts share the birds' Giant Egg and drop coins); the 36 of them in the maintainer's log never dropped a coin
+local BEASTS = {
+    -- spiders
+    30, 43, 217, 442, 471, 505, 539, 569, 769, 930, 949, 1111, 1184, 1185, 1195, 1505, 1555, 1780, 1781, 1986,
+    1998, 1999, 2000, 2001, 2348, 2349, 2350, 2563, 2565, 3819, 3820, 3821, 4005, 4006, 4007, 4040, 4263, 4264,
+    4376, 4377, 4378, 4379, 4412, 4413, 4414, 4415, 5856, 11921, 14532, 221169,
+    -- scorpids, silithids, beetles, worms
+    3125, 3250, 3251, 3252, 3281, 3503, 4130, 4131, 4133, 5244, 5245, 5246, 5247, 5455, 5456, 5457, 5458, 5459,
+    8925, 8932, 11787, 11788, 11789,
+    -- wolves, hyenas, cats
+    118, 833, 834, 923, 1547, 1549, 1765, 1922, 2042, 2043, 2070, 2237, 2730, 2926, 2958, 2960, 3121, 3566,
+    3619, 3823, 3824, 4067, 4126, 4127, 4688, 5984, 8959, 8960, 9690, 11361, 11365, 209524,
+    -- bears, boars
+    345, 822, 1186, 1188, 1778, 1815, 2163, 2351, 2966, 3225, 3809, 3810, 3811, 4535, 7443, 7445,
+    -- birds, hippogryphs, gryphons, wyverns, chimaeras
+    154, 199, 428, 1109, 2536, 2969, 2970, 2971, 3249, 4011, 4012, 4013, 4014, 4031, 4154, 4158, 6377, 6378,
+    6379, 6380, 7447, 7449, 12801, 12802, 221312, 221324, 222699,
+    -- raptors, lizards, crocolisks, turtles, snakes
+    1353, 1693, 2089, 3130, 3131, 3231, 3238, 3239, 3240, 3254, 3257, 3473, 4042, 4044, 4841, 6501, 6504, 8095,
+    9163, 9166, 9318, 9683, 9684, 11371,
+    -- sea
+    2185, 3228, 3721, 4374, 4821, 4822, 5434, 6347, 6349, 12207,
+}
 -- Battlegrounds Questie's dungeon table holds too (Alterac Valley, Warsong Gulch, Arathi Basin): no dungeon (FRV-303)
 local NOT_DUNGEONS = { [2597] = true, [3277] = true, [3358] = true }
 local MAX_DUNGEON_ROWS = 60   -- dungeon rows are cut on their own: below the rows with a rate they would never show
@@ -161,8 +186,8 @@ end
 -- What kind of loot a mob has (FRV-664): "coins" (humanoids and the like, with their cloth and gear), "beast" (no
 -- coins, skinned or with what only beasts drop) or "none" (no coins, no beast: an elemental, a lasher). Your own corpses
 -- of it first: a coin on any of them, or none on 3. Else cloth of 5% or more in Questie's table (clothRate, percent)
--- means coins, and beast (your skins, a leather it is known for or one of BEAST_ITEMS Questie names for it) makes it a
--- beast. nil when nothing tells: most such mobs drop coins (250 of the maintainer's 299 with 3 corpses), so the row
+-- means coins, and beast (your skins, a leather it is known for, one of BEAST_ITEMS Questie names for it, or BEASTS)
+-- makes it a beast. nil when nothing tells: most such mobs drop coins (250 of the maintainer's 299 with 3 corpses), so the row
 -- keeps the average of all. mob = the farm log's entry or nil
 function FM.FarmLootKind(mob, clothRate, beast)
     local looted = type(mob) == "table" and tonumber(mob.l) or 0
@@ -684,7 +709,8 @@ function FM.ComputeFarm(onDone)
     end
 
     -- FRV-664: what kind of loot a mob has (FM.FarmLootKind), from your corpses, your skins and Questie's table
-    local clothRate, beastRated = {}, {} -- [npcId] = its best cloth rate in percent; whether one of BEAST_ITEMS is named for it
+    local clothRate, beastRated = {}, {} -- [npcId] = its best cloth rate in percent; whether it is a beast
+    for _, npcId in ipairs(BEASTS) do beastRated[npcId] = true end -- (BEASTS, or one of BEAST_ITEMS is named for it)
     local function ReadKinds(wowheadTable)
         for item in pairs(CLOTHS) do
             for npcId, rate in pairs(type(wowheadTable[item]) == "table" and wowheadTable[item] or {}) do

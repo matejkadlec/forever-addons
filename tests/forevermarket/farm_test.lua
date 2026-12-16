@@ -21,8 +21,8 @@
 --     npcDrops names for Fel Leather) gives a skinner who may skin it one unit of the leather a skin, of it 4.5% Fel
 --     Hide for Fel Leather, as a guess; ForeverArtisan's skins of it or the farm log's own replace it from the first 5
 --   * kinds of loot (FRV-664): other loot and coins from mobs of the row's kind ("coins", "beast", "none"), told by your
---     corpses (looted, or skinned when more), else Questie's cloth from 5%, else whether it is a beast; under 10 corpses a mob with coins takes every
---     mob's average, the others none. Known skins: from 50 skins of all the mobs of one leather what those gave, until
+--     corpses (looted, or skinned when more), else Questie's cloth from 5%, else whether it is a beast; under 10
+--     corpses a mob with coins takes every mob's average, the others none. Known skins: from 50 skins of all the mobs of one leather what those gave, until
 --     100 skins of the mob's own
 --   * Dungeons (FRV-303): with the checkbox, mobs whose every spawn point is in a dungeon (no battleground), rank 0 or
 --     1, with the dungeon as their zone, a value per kill and no rate (no Gold/h, no Kills/h), a guess; sorted by
@@ -662,20 +662,23 @@ H.test("farm pass: a beast never killed is valued without humanoids' loot, its s
     H.same({ stag.loot, stag.lootKills, stag.sure }, { 0, nil, "guess" }, "no average of beasts: only the skin")
 end)
 
-H.test("farm pass: a beast nobody skins is told by its drop, a mob nothing tells about keeps the average of all (FRV-664)", function()
+H.test("farm pass: a beast nobody skins is told by its drop or its ID, a mob nothing tells about keeps the average of all (FRV-664)", function()
     local world = {}
     for i = 1, 20 do world[i] = { i, i } end
     world = { [16] = world }
     local levels = { minLevel = 58, maxLevel = 60 }
     local npcs = { [1] = Npc("Timberweb Recluse", nil, world, levels), [2] = Npc("Sky Shadow", nil, world, levels),
-        [3] = Npc("Strange Wisp", nil, world, levels), [4] = Npc("Chimaerok", nil, world, levels) }
+        [3] = Npc("Strange Wisp", nil, world, levels), [4] = Npc("Chimaerok", nil, world, levels),
+        [8600] = Npc("Plaguebat", nil, world, levels), [221312] = Npc("Dreadfeather Hippogryph", nil, world, levels) }
     local farm = { active = 1800, kills = 50, skinRepair = 1, mobs = {
         ["8"] = { n = "Acolyte", lv = 59, l = 30, k = 30, c = 30000, s = 0, d = { ["10101"] = 30 }, sk = {} },
         -- 10 corpses with loot, 22 skinned: 22 kills
         ["4"] = { n = "Chimaerok", lv = 59, l = 10, k = 9, c = 0, s = 22, d = { ["777"] = 11 }, sk = { ["8170"] = 22 } } } }
-    local rows = Pass60(npcs, { [14227] = { [1] = 12 }, [3404] = { [2] = 40 }, [7068] = { [3] = 20 } }, { farm = farm,
-        vendor = { [14227] = 20000, [3404] = 10000, [7068] = 10000, [777] = 200, [10101] = 40000, [8170] = 1000 } })
-    for _, name in ipairs({ "Timberweb Recluse", "Sky Shadow" }) do
+    local rows = Pass60(npcs, { [14227] = { [1] = 12 }, [3404] = { [2] = 40 }, [7068] = { [3] = 20 },
+        [11404] = { [8600] = 18 }, [4589] = { [221312] = 14 } }, { farm = farm,
+        vendor = { [14227] = 20000, [3404] = 10000, [7068] = 10000, [777] = 200, [10101] = 40000, [8170] = 1000,
+            [11404] = 10000, [4589] = 10000 } })
+    for _, name in ipairs({ "Timberweb Recluse", "Sky Shadow", "Plaguebat", "Dreadfeather Hippogryph" }) do
         local r = rows[name]
         H.same({ r.lootKind, r.coins, r.coinsSource, r.lootKills, r.loot }, { "beast", 0, nil, 22, 100 },
             name .. ": the beasts' 22 corpses, no coins and no gear")

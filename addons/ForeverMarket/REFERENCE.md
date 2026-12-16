@@ -3270,9 +3270,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     66 such mobs drop coins); **beast**: no coins, and skinned (your skins, a leather it is known for, or one from Light
     to Rugged Leather that Questie names for it) or with a drop of Questie's table that only beasts have (`BEAST_ITEMS`:
     spiders by Ironweb Spider Silk, scorpids by Glowing Scorpid Blood, buzzards and rocs by Buzzard Wing, gorillas by
-    Gorilla Fang, Un'Goro's silithids by Gorishi Scent Gland); **none**: 3 corpses without a coin, no beast (elementals,
+    Gorilla Fang, Un'Goro's silithids by Gorishi Scent Gland, bats by Evil Bat Eye) or on the list of the other hostile beasts
+    Questie rates a drop for (`BEASTS`, by NPC ID: hippogryphs, wyverns, chimaeras, spiders and silithids without silk,
+    ...); **none**: 3 corpses without a coin, no beast (elementals,
     lashers). A mob none of it tells about keeps the average of all until you have looted 3 (most drop coins: 250 of the
-    maintainer's 299 such mobs with 3 corpses; some do not, as an elemental or a hippogryph). A mob's corpses are those
+    maintainer's 299 such mobs with 3 corpses; some do not, as an elemental). A mob's corpses are those
     you looted, or your skins of it when they are more: a corpse without loot opens no loot window (Hyjal Stag: 5 looted,
     13 skinned); `FM.FarmKills` counts them too. Under 10 corpses of its kind a mob with coins takes the
     average of all mobs too, a beast or a mob without coins none at all: its row is then its skin and rated drops, a guess.
