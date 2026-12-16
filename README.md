@@ -298,9 +298,12 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 ### ForeverEnhancedMailbox
 
-📬 More ways to collect your mail, right in the default inbox: the gold by itself when you open the mailbox, only the items while a few bag slots stay free, both in one run, only from the mail types you pick, or only the mails you tick. Mails that are about to expire stand out in color, and Send Mail gets a list of your alts and the people you mailed last.
+📬 More ways to collect your mail, right in the default inbox: items and gold by themselves when you open the mailbox, or from a menu only the gold, only the items while a few bag slots stay free, both in one run, only from the mail types you pick, or only the mails you tick. Mails that are about to expire stand out in color, and Send Mail gets a list of your alts and the people you mailed last.
 
-- **The gold comes by itself:** when you open the mailbox, the AddOn collects the money of every mail once, also with full bags (gold needs no bag slot). It is the same run as Collect gold below: from the mail types you switched on, with the same chat line and the same stop sign; no gold waiting, no chat line. It does not start while another collection or Open All runs, and not again in the same visit. "Collect gold when the mailbox opens" switches it off
+- **Your mail comes by itself:** about a second after you open the mailbox, the AddOn collects the items and the gold of your mails without a click, once per visit
+  - It is the same run as Collect gold and items below: from the mail types you switched on, down to "Keep free bag slots", with the same chat line and the same stop sign. Gold needs no bag slot, so all of it is collected also with full bags, from later inbox lists too
+  - Nothing to take, no chat line; an item the game refused (a unique item you already carry) does not start it again until your next login or `/reload`. It does not start while another collection or Open All runs, and not again in the same visit, also when you stopped it
+  - "Automatically collect items when the mailbox opens" and "Automatically collect gold when the mailbox opens" switch each part off; both are on by default
 
 - **A small arrow right of Open All** opens a menu:
   - **Collect gold: 12g 34s** takes the money of every mail, from the top of the list down. Your bags do not matter here
@@ -324,10 +327,11 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - **Rows colored by the days left:** each mail in the inbox gets a dark background: **green** with 3 days or more left, **orange** with less than 3 days, **red** with less than 1 day
   - "Expiration warning threshold" sets the 3 days (1 to 29), "Only use for expiring mails" leaves the green ones in Blizzard's look (off by default), and "Use custom background colors" switches the colors off
 - **A recipient list on Send Mail:** the small arrow right of the To box opens a list; a click on a name puts it into the To box
-  - It holds **your alts**, every character of yours on the same realm and faction that has logged in with the AddOn (never the one you are on), and the **last 3 people** you mailed. "Always include alts" off leaves only the last recipients, an alt only when it is one of them; "Number of last recipients shown" sets how many (1 to 20)
+  - It holds **all your alts** on the realm (never the one you are on), and beside them the **last 5 people** you mailed who are not your alts: with 5 alts that makes 10. "Number of last recipients shown" sets how many of these people (1 to 20); your alts never count. "Always include alts" off lists an alt only when you mailed it as lately as they were
   - The one you mailed most recently comes first, then those you never mailed from A to Z
-  - An entry reads "Elfiehu (level 60 Hunter)" with the name in the class color. The level and class of other players come from what the game shows you: your guild, friends list, group, target, mouseover and `/who` results; someone it has not told about yet reads "(unknown)"
-  - Only a mail the server accepted counts as sent. The list starts empty: log in once with each alt, and it fills as you send mail. An alt the mailbox no longer knows (deleted or renamed) leaves the list when you try to mail it
+  - An entry reads "Elfiehu (level 60 Hunter)" with the name in the class color. The level and class of an alt come from its last login with the AddOn (or from ForeverMarket, when you use it), those of other players from what the game shows you: your guild, friends list, group, target, mouseover and `/who` results; someone it has not told about yet reads "(unknown)"
+  - The game names your alts without their faction: if it names one of the other faction, that alt leaves the list once it has logged in with the AddOn
+  - Only a mail the server accepted counts as sent. An alt the mailbox no longer knows (deleted or renamed) leaves the list when you try to mail it
   - "Show recipients dropdown" hides the arrow
 - **Shift+click on a mail takes all of it**: that is part of the default inbox already, and a line in the mail's tooltip now says so ("Shift+click: take everything in this mail"; on a COD mail: "COD: open the mail to pay"). The line names the key you set for it in the game's modified clicks
 - Works next to ForeverMarket, which still logs every Auction House mail you take; neither needs the other
@@ -339,10 +343,10 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fem keep <n>` sets Keep free bag slots (0 to 20), `/fem options` opens the settings
   - `/fem types` lists the mail types, `/fem type <type> <on|off>` switches one (`sold`, `won`, `expired`, `cancelled`, `outbid`, `other`)
   - `/fem stacks <on|off>` and `/fem refresh <on|off>` switch topping up stacks and going on after the inbox refreshes
-  - `/fem debug` prints the inbox as the collection sees it (each mail's type, the room of your stacks, the mails shown and on the server), your bags and which of them count, the selection (each ticked mail and the mail it matches now) and its last step (for testing)
+  - `/fem debug` prints the inbox as the collection sees it (each mail's type, the room of your stacks, the mails shown and on the server), your bags and which of them count, the selection (each ticked mail and the mail it matches now), the characters the game lists as yours and its last step (for testing)
   - `/fem help` shows help
 - Settings panel: `Jim's Forever AddOns -> Enhanced Mailbox`, with a `Defaults` button and three tabs (every setting explains itself in its tooltip):
-  - **General:** enable; Collecting: Keep free bag slots (0 to 20), Top up stacks past the free slots limit, Go on after the inbox refreshes, Collect gold when the mailbox opens; Mail types: the six switches
+  - **General:** enable; Collecting: Keep free bag slots (0 to 20), Top up stacks past the free slots limit, Go on after the inbox refreshes, Automatically collect items when the mailbox opens, Automatically collect gold when the mailbox opens; Mail types: the six switches
   - **Inbox:** Row colors: Use custom background colors, Only use for expiring mails, Expiration warning threshold; Tooltips: Show the Shift+click hint in mail tooltips
   - **Send Mail:** Recipients: Show recipients dropdown, Always include alts, Number of last recipients shown
 - Standalone; the idea of the menu comes from mail AddOns such as Postal and Parcel, the code is written from scratch for Forever

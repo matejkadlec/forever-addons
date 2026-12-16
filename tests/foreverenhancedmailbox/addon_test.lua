@@ -304,7 +304,7 @@ local function Load(options)
     env.C_AddOns.IsAddOnLoaded = function() return true end
     -- the tests of the runs keep no free slot and start every run themselves, unless they say otherwise ({}: a player
     -- without saved settings)
-    env.ForeverEnhancedMailboxSettings = options.settings or { keepFree = 0, autoGold = false }
+    env.ForeverEnhancedMailboxSettings = options.settings or { keepFree = 0, autoItems = false, autoGold = false }
     env.FireEvent("ADDON_LOADED", "ForeverEnhancedMailbox")
     env.FireEvent("PLAYER_LOGIN")
     if env.ForeverEnhancedMailboxButton then
@@ -956,9 +956,9 @@ end)
 
 -- The settings of a player who changed nothing (1.3)
 local function Defaults(changes)
-    local settings = { enabled = true, keepFree = 5, stacks = true, refresh = true, autoGold = true, hint = true,
-        rowColors = true, rowColorsExpiring = false, expireDays = 3, recipients = true, recipientsAlts = true,
-        recipientsCount = 3 }
+    local settings = { enabled = true, keepFree = 5, stacks = true, refresh = true, autoItems = true, autoGold = true,
+        hint = true, rowColors = true, rowColorsExpiring = false, expireDays = 3, recipients = true, recipientsAlts = true,
+        recentCount = 5 }
     for key, value in pairs(changes) do settings[key] = value end
     return settings
 end
@@ -971,14 +971,24 @@ H.test("the saved settings are cleaned at load", function()
     H.same(ns.GetDB(), Defaults({ enabled = false, keepFree = 7, hint = false, kinds = ALL_KINDS }),
         "1.0's settings kept, the new ones added")
     ns = Load({ settings = { enabled = "yes", keepFree = 99, hint = nil, stacks = 1, refresh = "no", kinds = "all",
-        autoGold = 0, rowColors = "x", expireDays = "soon", recipientsCount = 2.5 } })
+        autoItems = "on", autoGold = 0, rowColors = "x", expireDays = "soon", recentCount = 2.5 } })
     H.same(ns.GetDB(), Defaults({ kinds = ALL_KINDS }), "defaults for broken values")
     -- "Keep free bag slots" 0, the default until 1.2, stays; the mail types keep their saved key
     ns = Load({ settings = { enabled = true, keepFree = 0, hint = true, stacks = false, refresh = false,
-        kinds = { won = false, other = false, expired = "x" }, expireDays = 30, recipientsCount = 0 } })
-    H.same(ns.GetDB(), Defaults({ keepFree = 0, stacks = false, refresh = false, expireDays = 29, recipientsCount = 1,
+        kinds = { won = false, other = false, expired = "x" }, expireDays = 30, recentCount = 0 } })
+    H.same(ns.GetDB(), Defaults({ keepFree = 0, stacks = false, refresh = false, expireDays = 29, recentCount = 1,
         kinds = { sold = true, won = false, expired = true, cancelled = true, outbid = true, other = false } }),
         "valid values kept, a broken mail type on, a number outside its range at the nearest end")
+end)
+
+H.test("the number of recipients saved by 1.3 stays only when the player changed it from 3", function()
+    local ns = Load({ settings = { recipientsCount = 3 } })
+    H.eq(ns.GetDB().recentCount, 5, "1.3's default becomes the new one")
+    H.eq(ns.GetDB().recipientsCount, nil, "the old key is gone")
+    ns = Load({ settings = { recipientsCount = 8 } })
+    H.eq(ns.GetDB().recentCount, 8, "a chosen number stays")
+    ns = Load({ settings = { recentCount = 3 } })
+    H.eq(ns.GetDB().recentCount, 3, "3 chosen since")
 end)
 
 H.test("a number outside its range becomes the nearest end, no number is refused", function()
@@ -987,13 +997,13 @@ H.test("a number outside its range becomes the nearest end, no number is refused
     H.eq(ns.GetDB().expireDays, 1, "1 day")
     ns.SetNumber("expireDays", 30)
     H.eq(ns.GetDB().expireDays, 29, "29 days")
-    ns.SetNumber("recipientsCount", 21)
-    H.eq(ns.GetDB().recipientsCount, 20, "20 recipients")
-    ns.SetNumber("recipientsCount", "0")
-    H.eq(ns.GetDB().recipientsCount, 1, "1 recipient")
-    H.eq(ns.SetNumber("recipientsCount", ""), false, "nothing typed")
+    ns.SetNumber("recentCount", 21)
+    H.eq(ns.GetDB().recentCount, 20, "20 recipients")
+    ns.SetNumber("recentCount", "0")
+    H.eq(ns.GetDB().recentCount, 1, "1 recipient")
+    H.eq(ns.SetNumber("recentCount", ""), false, "nothing typed")
     H.eq(ns.SetNumber("hint", 3), false, "no number setting")
-    H.eq(ns.GetDB().recipientsCount, 1, "unchanged")
+    H.eq(ns.GetDB().recentCount, 1, "unchanged")
 end)
 
 H.test("Defaults restores the settings", function()
@@ -1647,7 +1657,7 @@ local function OpenMailbox(env)
 end
 
 H.test("the gold is collected by itself when the mailbox opens, also with full bags, COD and GM mail left alone", function()
-    local ns, env, seen = Load({ free = 0, settings = {}, mails = {
+    local ns, env, seen = Load({ free = 0, settings = { autoItems = false }, mails = {
         Mail({ subject = "A", money = 50000, items = { [1] = { itemID = 2589 } } }),
         Mail({ sender = "Tester", subject = "COD", money = 100, cod = 9000 }),
         Mail({ subject = "GM", money = 700, gm = true }),
@@ -1663,7 +1673,7 @@ H.test("the gold is collected by itself when the mailbox opens, also with full b
 end)
 
 H.test("the automatic gold takes only the mail types that are on, and says nothing when none waits", function()
-    local ns, env, seen = Load({ settings = { kinds = { other = false } }, mails = {
+    local ns, env, seen = Load({ settings = { autoItems = false, kinds = { other = false } }, mails = {
         Mail({ subject = "Auction successful: Linen Cloth", invoice = "seller", money = 50000 }),
         Mail({ sender = "Alt", subject = "For you", money = 300 })
     } })
@@ -1679,7 +1689,7 @@ H.test("the automatic gold takes only the mail types that are on, and says nothi
 end)
 
 H.test("the automatic gold starts once per visit: not again after Stop, again at the next visit", function()
-    local ns, env, seen = Load({ settings = {}, mails = { Mail({ subject = "A", money = 100 }),
+    local ns, env, seen = Load({ settings = { autoItems = false }, mails = { Mail({ subject = "A", money = 100 }),
         Mail({ subject = "B", money = 200 }), Mail({ subject = "C", money = 300 }) } })
     env.canCheck, env.checkSeconds = true, 0
     OpenMailbox(env)
@@ -1700,7 +1710,7 @@ end)
 
 H.test("the automatic gold waits for the list: none yet, a command pending, no update at all", function()
     -- the list comes 2 s later
-    local ns, env = Load({ settings = {}, mails = {} })
+    local ns, env = Load({ settings = { autoItems = false }, mails = {} })
     OpenMailbox(env)
     Run(ns, env, 2, true)
     H.eq(ns.IsRunning(), false, "no mail yet")
@@ -1709,14 +1719,14 @@ H.test("the automatic gold waits for the list: none yet, a command pending, no u
     Run(ns, env, 5, true)
     H.eq(env.money, 100, "taken once it came")
     -- a mailbox opened again within a minute gets no MAIL_INBOX_UPDATE: the list it has counts after a second
-    ns, env = Load({ settings = {}, mails = { Mail({ subject = "A", money = 100 }) } })
+    ns, env = Load({ settings = { autoItems = false }, mails = { Mail({ subject = "A", money = 100 }) } })
     env.FireEvent("MAIL_SHOW")
     Run(ns, env, 0.9, true)
     H.eq(ns.IsRunning(), false, "not before a second")
     Run(ns, env, 5, true)
     H.eq(env.money, 100, "then taken")
     -- another command is on its way
-    ns, env = Load({ settings = {}, mails = { Mail({ subject = "A", money = 100 }) } })
+    ns, env = Load({ settings = { autoItems = false }, mails = { Mail({ subject = "A", money = 100 }) } })
     local pending = env.C_Mail.IsCommandPending
     env.C_Mail.IsCommandPending = function() return true end
     OpenMailbox(env)
@@ -1727,7 +1737,7 @@ H.test("the automatic gold waits for the list: none yet, a command pending, no u
     H.eq(env.money, 100, "then taken")
     H.eq(#Printed(env, "Failed"), 0, "no error line")
     -- an empty mailbox: it gives up
-    ns, env = Load({ settings = {}, mails = {} })
+    ns, env = Load({ settings = { autoItems = false }, mails = {} })
     env.canCheck, env.checkSeconds = true, 0
     OpenMailbox(env)
     Run(ns, env, 33, true)
@@ -1737,7 +1747,7 @@ end)
 
 H.test("a mailbox opened again shows the old list first: gold in the list that follows is still collected", function()
     -- a letter and a COD mail stayed; the game lets the inbox ask for the new list only after 55 s
-    local ns, env, seen = Load({ settings = {}, mails = { Mail({ subject = "Letter" }),
+    local ns, env, seen = Load({ settings = { autoItems = false }, mails = { Mail({ subject = "Letter" }),
         Mail({ subject = "COD", money = 100, cod = 9000 }) } })
     env.canCheck, env.checkSeconds = false, 55
     env.FireEvent("MAIL_SHOW")
@@ -1753,7 +1763,7 @@ H.test("a mailbox opened again shows the old list first: gold in the list that f
     H.same(TakeTexts(seen), { "New money" }, "the new mail's gold")
     H.eq(#seen.violations, 0, "COD untouched")
     -- gold that comes long after the visit began waits for a click
-    ns, env, seen = Load({ settings = {}, mails = { Mail({ subject = "Letter" }) } })
+    ns, env, seen = Load({ settings = { autoItems = false }, mails = { Mail({ subject = "Letter" }) } })
     env.canCheck, env.checkSeconds = false, 55
     env.FireEvent("MAIL_SHOW")
     Run(ns, env, 86, true)
@@ -1765,7 +1775,7 @@ H.test("a mailbox opened again shows the old list first: gold in the list that f
 end)
 
 H.test("the automatic gold leaves a listed mail a second before it takes its money, however often the list comes", function()
-    local ns, env, seen = Load({ settings = {}, mails = {} })
+    local ns, env, seen = Load({ settings = { autoItems = false }, mails = {} })
     OpenMailbox(env)
     Run(ns, env, 3, true)
     env.mails = { Mail({ subject = "Auction successful: Linen Cloth", invoice = "seller", money = 100 }) }
@@ -1783,7 +1793,7 @@ end)
 
 H.test("the automatic gold stays away: switched off, the AddOn off, another run, Open All, a closed mailbox", function()
     local function Mails() return { Mail({ subject = "A", money = 100, items = { [1] = { itemID = 2589 } } }) } end
-    local ns, env, seen = Load({ settings = { autoGold = false }, mails = Mails() })
+    local ns, env, seen = Load({ settings = { autoItems = false, autoGold = false }, mails = Mails() })
     OpenMailbox(env)
     Run(ns, env, 5, true)
     H.eq(#seen.takes, 0, "the setting off")
@@ -1791,23 +1801,163 @@ H.test("the automatic gold stays away: switched off, the AddOn off, another run,
     OpenMailbox(env)
     Run(ns, env, 5, true)
     H.eq(#seen.takes, 0, "the AddOn off")
-    ns, env, seen = Load({ settings = {}, mails = Mails() })
+    ns, env, seen = Load({ settings = { autoItems = false }, mails = Mails() })
     OpenMailbox(env)
     ns.Start("items")
     Run(ns, env, 10, true)
     H.same(TakeTexts(seen), { "A item 1" }, "the player's run, and no gold run after it")
-    ns, env, seen = Load({ settings = {}, mails = Mails() })
+    ns, env, seen = Load({ settings = { autoItems = false }, mails = Mails() })
     env.FireEvent("MAIL_SHOW")
     env.OpenAllMail:StartOpening()
     Run(ns, env, 5, true)
     env.OpenAllMail:StopOpening()
     Run(ns, env, 5, true)
     H.eq(#seen.takes, 0, "Open All came first")
-    ns, env, seen = Load({ settings = {}, mails = Mails() })
+    ns, env, seen = Load({ settings = { autoItems = false }, mails = Mails() })
     OpenMailbox(env)
     env.FireEvent("MAIL_CLOSED")
     Run(ns, env, 5, true)
     H.eq(#seen.takes, 0, "the mailbox closed again")
+end)
+
+--------------------------------------------------------------------------------
+-- Collect items when the mailbox opens (FRV-661)
+--------------------------------------------------------------------------------
+
+H.test("the items and the gold are collected by themselves in one run when the mailbox opens", function()
+    local ns, env, seen = Load({ settings = {}, mails = {
+        Mail({ subject = "A", money = 50000, items = { [1] = { itemID = 2589 } } }),
+        Mail({ sender = "Tester", subject = "COD", cod = 9000, items = { [1] = { itemID = 2589 } } }),
+        Mail({ subject = "GM", gm = true, items = { [1] = { itemID = 2589 } } }),
+        Mail({ subject = "B", items = { [1] = { itemID = 2592 } } })
+    } })
+    OpenMailbox(env)
+    H.eq(#seen.takes, 0, "not inside the event")
+    Run(ns, env, 1.1, true)
+    H.eq(ns.RunMode(), "all", "one run for both")
+    Run(ns, env, 10, true)
+    H.same(TakeTexts(seen), { "A money", "A item 1", "B item 1" }, "the money first")
+    H.eq(#seen.violations, 0, "COD and GM untouched")
+    H.same(Summaries(env), { "[FEM] Collected 5g and 2 items from 2 mails, 1 COD mail skipped, 1 GM mail skipped." },
+        "one line")
+end)
+
+H.test("each switch works alone: only the items, only the types that are on", function()
+    local ns, env, seen = Load({ settings = { autoGold = false, kinds = { won = false } }, mails = {
+        Mail({ subject = "A", money = 50000, items = { [1] = { itemID = 2589 } } }),
+        Mail({ subject = "Auction won: Linen Cloth", invoice = "buyer", items = { [1] = { itemID = 2589 } } })
+    } })
+    OpenMailbox(env)
+    Run(ns, env, 10, true)
+    H.same(TakeTexts(seen), { "A item 1" }, "no gold, no item of a type switched off")
+    env.printed = {}
+    env.FireEvent("MAIL_CLOSED")
+    OpenMailbox(env)
+    Run(ns, env, 10, true)
+    H.eq(#seen.takes, 1, "nothing more")
+    H.eq(#env.printed, 0, "nothing printed")
+end)
+
+H.test("the automatic items stop at Keep free bag slots; with nothing that fits the run does not even start", function()
+    local function Mails()
+        return { Mail({ subject = "A", items = { [1] = { itemID = 2589 }, [2] = { itemID = 2592 } } }),
+            Mail({ subject = "B", money = 300 }) }
+    end
+    local ns, env, seen = Load({ free = 6, settings = {}, mails = Mails() })
+    OpenMailbox(env)
+    Run(ns, env, 10, true)
+    H.same(TakeTexts(seen), { "A item 2", "B money" }, "one item down to 5 free slots, and the gold below it")
+    H.eq(env.free, 5, "kept free")
+    H.eq(#Summaries(env), 1, "one line")
+    -- the rest does not fit: the next visits stay quiet
+    env.printed = {}
+    env.FireEvent("MAIL_CLOSED")
+    OpenMailbox(env)
+    Run(ns, env, 10, true)
+    H.eq(#seen.takes, 2, "nothing taken")
+    H.eq(#env.printed, 0, "nothing printed")
+    -- an item that tops up a stack is taken at the limit too
+    ns, env, seen = Load({ free = 5, settings = {}, mails = { Mails()[1] }, maxStack = { [2592] = 20 },
+        bagItems = { { itemID = 2592, count = 3 } } })
+    OpenMailbox(env)
+    Run(ns, env, 10, true)
+    H.same(TakeTexts(seen), { "A item 2" }, "into the stack")
+end)
+
+H.test("what the server refuses an automatic run starts no other one in the next visits, the menu still tries it", function()
+    local ns, env, seen = Load({ settings = {}, bagItems = { { itemID = 18154, count = 1 } }, mails = {
+        Mail({ subject = "Unique", items = { [1] = { itemID = 18154, unique = true } } }),
+        Mail({ subject = "Stuck", money = 5000, stuck = true })
+    } })
+    env.unique = { [18154] = true }
+    local function Visit(seconds)
+        env.printed = {}
+        OpenMailbox(env)
+        Run(ns, env, seconds or 10, true)
+        env.FireEvent("MAIL_CLOSED")
+    end
+    Visit()
+    H.eq(#seen.takes, 3, "the item tried once, the stuck gold twice")
+    H.eq(#Summaries(env), 1, "said once")
+    for _ = 1, 2 do
+        Visit()
+        H.eq(#seen.takes, 3, "not again")
+        H.eq(#env.printed, 0, "nothing printed")
+    end
+    -- something else to take starts a run; one that ends early forgets nothing
+    table.insert(env.mails, 1, Mail({ subject = "New", money = 100 }))
+    Visit(1.2)
+    H.eq(TakeTexts(seen)[4], "New money", "the new mail")
+    Visit()
+    H.eq(#seen.takes, 4, "still not again")
+    -- an identical mail that is not stuck is another one
+    table.insert(env.mails, Mail({ subject = "Stuck", money = 5000 }))
+    Visit()
+    H.eq(env.money, 5100, "its gold")
+    local takes = #seen.takes
+    env.FireEvent("MAIL_SHOW")
+    ns.Start("items")
+    Run(ns, env)
+    H.eq(#seen.takes, takes + 1, "a run of the player's tries the item")
+end)
+
+H.test("at the bag limit the automatic run goes on for the gold of the next list, a run from the menu does not", function()
+    local function Options(settings)
+        return { free = 5, settings = settings, serverQueue = Held(2), mails = {
+            Mail({ subject = "A", money = 100, items = { [1] = { itemID = 2589 } } }) } }
+    end
+    local ns, env, seen = Load(Options({}))
+    OpenMailbox(env)
+    Run(ns, env, 5, true)
+    H.same(TakeTexts(seen), { "A money" }, "the gold shown")
+    H.eq(ns.RunMode(), "gold", "goes on for gold alone")
+    H.eq(ns.IsWaiting(), true, "waiting for the list")
+    env.DeliverList()
+    Run(ns, env, 10, true)
+    H.same(TakeTexts(seen), { "A money", "Held 1 money", "Held 2 money" }, "the gold of the next list")
+    H.eq(ns.IsRunning(), false, "done")
+    -- not when the player does not want to wait, has no automatic gold, or started the run
+    for _, case in ipairs({ { refresh = false }, { autoGold = false }, { autoItems = false, autoGold = false } }) do
+        ns, env, seen = Load(Options(case))
+        OpenMailbox(env)
+        if case.autoItems == false then ns.Start("all") end
+        Run(ns, env, 10, true)
+        H.eq(ns.IsRunning(), false, "ended")
+    end
+end)
+
+H.test("a stopped automatic run stays stopped, also at the bag limit", function()
+    local ns, env, seen = Load({ settings = {}, serverQueue = Held(2), mails = { Mail({ subject = "A", money = 100 }),
+        Mail({ subject = "B", items = { [1] = { itemID = 2589 } } }) } })
+    OpenMailbox(env)
+    Run(ns, env, 1.1, true)
+    H.eq(ns.RunMode(), "all", "it runs")
+    env.ForeverEnhancedMailboxButton.scripts.OnClick(env.ForeverEnhancedMailboxButton)
+    local takes = #seen.takes
+    env.FireEvent("MAIL_INBOX_UPDATE")
+    Run(ns, env, 60, true)
+    H.eq(#seen.takes, takes, "not again in this visit")
+    H.eq(ns.engine.scripts.OnUpdate, nil, "nothing ticks any more")
 end)
 
 --------------------------------------------------------------------------------
@@ -1842,7 +1992,7 @@ H.test("free slots and stack room count only in normal bags", function()
 end)
 
 H.test("a collection stops at the limit of the normal bags, whatever room a special bag has", function()
-    local ns, env, seen = Load({ settings = { autoGold = false, keepFree = 2 }, bags = {
+    local ns, env, seen = Load({ settings = { autoItems = false, autoGold = false, keepFree = 2 }, bags = {
         [0] = { free = 2, family = 0 },
         [1] = { free = 20, family = 0, item = 250001, class = 1, subclass = 11 }
     }, mails = { Mail({ subject = "A", items = { [1] = { itemID = 2589 } } }) } })
@@ -1877,7 +2027,7 @@ local function LoadRows(options)
 end
 
 H.test("each row gets the color of its mail's days left, in step with the list and the pages", function()
-    local ns, env = LoadRows({ settings = { autoGold = false }, days = { 29, 3, 2.99, 1, 0.99, 0.01, 10, 0.5 } })
+    local ns, env = LoadRows({ settings = { autoItems = false, autoGold = false }, days = { 29, 3, 2.99, 1, 0.99, 0.01, 10, 0.5 } })
     H.eq(RowColors(env), "ggoorrg", "page 1")
     env.TurnPage(2)
     H.eq(RowColors(env), "r------", "page 2: the empty rows have none")
@@ -1892,7 +2042,7 @@ H.test("each row gets the color of its mail's days left, in step with the list a
 end)
 
 H.test("the row colors follow their settings, the AddOn's switch and hidden values", function()
-    local ns, env = LoadRows({ settings = { autoGold = false, rowColorsExpiring = true }, days = { 29, 2, 0.5 } })
+    local ns, env = LoadRows({ settings = { autoItems = false, autoGold = false, rowColorsExpiring = true }, days = { 29, 2, 0.5 } })
     H.eq(RowColors(env), "-or----", "only the expiring ones")
     ns.SetOption("rowColorsExpiring", false)
     H.eq(RowColors(env), "gor----", "all")

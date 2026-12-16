@@ -82,9 +82,9 @@ local function Load(settings)
 end
 
 -- The checkboxes with their setting, and the number rows
-local CHECKS = { Stacks = "stacks", Refresh = "refresh", AutoGold = "autoGold", Hint = "hint", RowColors = "rowColors",
-    Expiring = "rowColorsExpiring", Recipients = "recipients", Alts = "recipientsAlts" }
-local NUMBERS = { Keep = "keepFree", ExpireDays = "expireDays", Recent = "recipientsCount" }
+local CHECKS = { Stacks = "stacks", Refresh = "refresh", AutoItems = "autoItems", AutoGold = "autoGold", Hint = "hint",
+    RowColors = "rowColors", Expiring = "rowColorsExpiring", Recipients = "recipients", Alts = "recipientsAlts" }
+local NUMBERS = { Keep = "keepFree", ExpireDays = "expireDays", Recent = "recentCount" }
 
 H.test("every setting is on the page, shows its value, has a tooltip and saves what is changed", function()
     local ns, env, Control = Load()
@@ -127,8 +127,8 @@ H.test("a slider and its box follow each other; a typed number outside the range
     Try("ExpireDays", "expireDays", "0", 1)
     Try("ExpireDays", "expireDays", "30", 29)
     Try("ExpireDays", "expireDays", "7", 7)
-    Try("Recent", "recipientsCount", "0", 1)
-    Try("Recent", "recipientsCount", "999", 20)
+    Try("Recent", "recentCount", "0", 1)
+    Try("Recent", "recentCount", "999", 20)
     Try("Keep", "keepFree", "25", 20)
     Try("Keep", "keepFree", "0", 0)
     Try("Keep", "keepFree", "", 0)
@@ -162,7 +162,7 @@ H.test("a setting that depends on another one is greyed while that one is off, e
 end)
 
 H.test("the tabs show one at a time; Defaults brings every setting back; no text of the old page is left", function()
-    local ns, env, Control, texts = Load({ keepFree = 0, hint = false, expireDays = 9, recipientsCount = 8, recipients = false })
+    local ns, env, Control, texts = Load({ keepFree = 0, hint = false, expireDays = 9, recentCount = 8, recipients = false })
     local function Shown()
         local shown = {}
         for i = 1, 3 do shown[i] = Control("Scroll" .. i):IsShown() and "x" or "-" end
@@ -174,7 +174,7 @@ H.test("the tabs show one at a time; Defaults brings every setting back; no text
     H.eq(Shown(), "--x", "Send Mail")
     H.eq(Control("RecentInput"):GetText(), "8", "its saved value")
     Control("Defaults").scripts.OnClick(Control("Defaults"))
-    H.eq(Control("RecentInput"):GetText(), "3", "the default")
+    H.eq(Control("RecentInput"):GetText(), "5", "the default")
     H.eq(Control("KeepInput"):GetText(), "5", "on the other tabs too")
     H.eq(Control("Recipients").checked, true, "and the checkboxes")
     H.eq(ns.GetDB().hint, true, "saved")

@@ -1,10 +1,10 @@
 ## Interface: 16001
 ## Title: |cFFFF8000Forever|r Enhanced Mailbox
-## Notes: More ways to collect mail (gold, items, both or only the mails you tick, from a menu on Open All; gold by itself when the mailbox opens), mail rows colored by the days left, and a recipient list on Send Mail.
+## Notes: More ways to collect mail (gold, items, both or only the mails you tick, from a menu on Open All; items and gold by themselves when the mailbox opens), mail rows colored by the days left, and a recipient list on Send Mail.
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Letter_15
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.3.1
+## Version: 1.4.1
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## SavedVariables: ForeverEnhancedMailboxSettings, ForeverEnhancedMailboxDB, JimsForeverAddOnsDB

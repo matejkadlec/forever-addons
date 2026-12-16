@@ -6,9 +6,9 @@ local addonName, ns = ...
 -- gold and items" (both, mail by mail; FRV-351), all only from the mail types switched on (AH sold, won, expired,
 -- cancelled, outbid, other mail; "kinds" in the code), and "Collect selected" (everything of the mails ticked on their
 -- inbox rows, Selection.lua; FRV-352). Every run leaves COD mail and mail from a GM alone, never deletes or returns a
--- mail, and (but a selected one) waits for the next inbox list when the server holds more. Collect gold also starts by
--- itself once per visit to the mailbox (FRV-603). Around it: inbox rows colored by the days the mail has left
--- (RowColors.lua, FRV-657) and a recipient list on Send Mail (Recipients.lua, FRV-658).
+-- mail, and (but a selected one) waits for the next inbox list when the server holds more. Items and gold are also
+-- collected without a click once per visit to the mailbox (FRV-661, FRV-603). Around it: inbox rows colored by the
+-- days the mail has left (RowColors.lua, FRV-657) and a recipient list on Send Mail (Recipients.lua, FRV-658).
 -- This file holds the messages, the saved settings, the inbox as the collection reads it, the collection itself (one
 -- take per step from OnUpdate, like Blizzard's Open All), its automatic start, the events and the slash commands.
 -- Core.lua holds the pure logic it uses.
@@ -47,11 +47,11 @@ local MAX_REFUSED = 5
 local DEBUG_MAILS = 20
 -- Seconds between two looks at the inbox while a run waits for the next list (a MAIL_INBOX_UPDATE looks at once)
 local WAIT_POLL = 1
--- The automatic Collect gold (FRV-603): seconds after the mailbox opened, or a list came, until it looks at the inbox
--- (the game fills in an AH mail's invoice a moment after it lists the mail, and ForeverMarket logs it from there),
+-- The automatic collection (FRV-603, FRV-661): seconds after the mailbox opened, or a list came, until it looks at the
+-- inbox (the game fills in an AH mail's invoice a moment after it lists the mail, and ForeverMarket logs it from there),
 -- seconds between two looks while it cannot start yet, and seconds it stays ready after the wait the game puts before
 -- the next list (a mailbox opened again within a minute shows the list of before until then)
-local AUTO_GOLD_SETTLE, AUTO_GOLD_POLL, AUTO_GOLD_LIMIT = 1, 0.2, 30
+local AUTO_SETTLE, AUTO_POLL, AUTO_LIMIT = 1, 0.2, 30
 
 ns.ADDON_PREFIX = ADDON_PREFIX
 ns.ADDON_FULL_NAME = ADDON_FULL_NAME
@@ -141,7 +141,8 @@ local DEFAULTS = {
     stacks = true,
     -- when the server holds more mail than the inbox shows, wait for the next list and go on (FRV-350)
     refresh = true,
-    -- Collect gold runs by itself when the mailbox opens (FRV-603)
+    -- the items (FRV-661) and the gold (FRV-603) are collected without a click when the mailbox opens
+    autoItems = true,
     autoGold = true,
     -- the Shift+click line in an inbox row's tooltip
     hint = true,
@@ -150,22 +151,22 @@ local DEFAULTS = {
     rowColors = true,
     rowColorsExpiring = false,
     expireDays = 3,
-    -- the recipient list on Send Mail, every alt in it, and how many of the last recipients (FRV-658)
+    -- the recipient list on Send Mail, every alt in it, and how many of the last recipients who are no alts (FRV-658)
     recipients = true,
     recipientsAlts = true,
-    recipientsCount = 3,
+    recentCount = 5,
     -- the mail types a collection takes from (FRV-348; Core.lua: ns.KINDS), all on
     kinds = ns.CleanKinds(nil)
 }
 ns.DEFAULTS = DEFAULTS
 
 -- The boolean settings
-local BOOLEANS = { "enabled", "stacks", "refresh", "autoGold", "hint", "rowColors", "rowColorsExpiring", "recipients",
-    "recipientsAlts" }
+local BOOLEANS = { "enabled", "stacks", "refresh", "autoItems", "autoGold", "hint", "rowColors", "rowColorsExpiring",
+    "recipients", "recipientsAlts" }
 -- The numbers whose value outside the range becomes the nearest end
 local NUMBERS = {
     expireDays = { ns.EXPIRE_MIN, ns.EXPIRE_MAX },
-    recipientsCount = { ns.RECIPIENTS_MIN, ns.RECIPIENTS_MAX }
+    recentCount = { ns.RECIPIENTS_MIN, ns.RECIPIENTS_MAX }
 }
 
 local db
@@ -182,6 +183,11 @@ local function InitializeSavedData()
         end
     end
     db.keepFree = ns.CleanKeep(db.keepFree) or DEFAULTS.keepFree
+    -- 1.3 saved the number of recipients as recipientsCount, 3 unless it was changed: only a changed one stays
+    if db.recentCount == nil and db.recipientsCount ~= 3 then
+        db.recentCount = db.recipientsCount
+    end
+    db.recipientsCount = nil
     for key, range in pairs(NUMBERS) do
         db[key] = ns.ClampNumber(db[key], range[1], range[2]) or DEFAULTS[key]
     end
@@ -424,10 +430,12 @@ ns.engine = engine
 
 -- The running collection (Core.lua: ns.NewRun), or nil
 local run
--- The automatic Collect gold of this visit to the mailbox (FRV-603): { nextLook, untilAt, updated } from MAIL_SHOW
+-- The automatic collection of this visit to the mailbox (FRV-603): { nextLook, untilAt, updated } from MAIL_SHOW
 -- until it started or gave up; nil otherwise (so it starts at most once per visit, also not again after the player
 -- stopped it)
-local autoGold
+local auto
+-- What the automatic runs of this session could not take (run.failed and run.skip, Core.lua): it starts no other one
+local refused = { failed = {}, skip = {} }
 -- The last step and what it did, and the chat line of the last run (/fem debug)
 local lastStep
 local lastLine
@@ -549,6 +557,18 @@ local function Finish(reason)
     elseif open then
         FollowSelection(current, snapshot)
     end
+    if current.auto then
+        -- a run that went through the whole list tried everything again: only its own answers count from now on
+        if not reason then
+            refused = { failed = {}, skip = {} }
+        end
+        for itemID in pairs(current.failed) do
+            refused.failed[itemID] = true
+        end
+        for key, count in pairs(current.skip) do
+            refused.skip[key] = math_max(count, refused.skip[key] or 0)
+        end
+    end
     -- at the bag limit: which of the items left would top up a stack, read once more (only with the inbox open)
     local room
     if reason == "bags" and open then
@@ -575,13 +595,17 @@ local function Finish(reason)
     lastLine = line
     ns.Print(line)
     RefreshButton()
+    -- the automatic run is at the bag limit while the server holds more mail: gold needs no slot, so it goes on for it
+    if reason == "bags" and current.auto and current.mode == "all" and ns.ShouldWait(snapshot, current.refresh) then
+        ns.Start("gold")
+    end
 end
 
 -- Stop the running collection (the stop sign, /fem stop, /fem off, the mailbox closing, ...); false when none ran
 function ns.Stop(reason)
-    -- Open All takes the gold itself
+    -- Open All takes everything itself
     if reason == "openAll" then
-        autoGold = nil
+        auto = nil
     end
     if not run then
         return false
@@ -712,53 +736,77 @@ local function WaitStep(now)
     end
 end
 
--- The mailbox opened: the automatic Collect gold is ready until it started or its time is over
-local function ArmAutoGold()
-    if run or not (db.enabled and db.autoGold) then
+-- Whether something is collected without a click
+local function AutoOn()
+    return db.enabled and (db.autoGold or db.autoItems)
+end
+
+-- The mailbox opened: the automatic collection is ready until it started or its time is over
+local function ArmAuto()
+    if run or not AutoOn() then
         return
     end
     local now = GetTime()
-    autoGold = { nextLook = now + AUTO_GOLD_SETTLE,
-        untilAt = now + ns.WaitSeconds(CanCheckInbox()) + AUTO_GOLD_LIMIT }
+    auto = { nextLook = now + AUTO_SETTLE,
+        untilAt = now + ns.WaitSeconds(CanCheckInbox()) + AUTO_LIMIT }
     SetTicking(true)
 end
 
 -- An inbox list came: look a moment later (the first update after a look counts, so a burst does not put it off)
-local function AutoGoldUpdated()
-    if autoGold and not autoGold.updated then
-        autoGold.updated = true
-        autoGold.nextLook = GetTime() + AUTO_GOLD_SETTLE
+local function AutoUpdated()
+    if auto and not auto.updated then
+        auto.updated = true
+        auto.nextLook = GetTime() + AUTO_SETTLE
     end
 end
 
--- A look at whether it can start now. Quiet: nothing is printed while it waits or when no gold waits
-local function AutoGoldStep(now)
-    if now > autoGold.untilAt then
-        autoGold = nil
+-- The mode of the automatic run when it finds something to take in this list, else nil (items that do not fit at the
+-- bag limit, and what an automatic run was refused before, are nothing to take)
+local function AutoMode(snapshot)
+    local mode = db.autoGold and (db.autoItems and "all" or "gold") or "items"
+    local look = ns.NewRun(mode)
+    look.kinds, look.stacks, look.keep = db.kinds, db.stacks, db.keepFree
+    look.failed, look.skip = refused.failed, refused.skip
+    local free
+    if mode ~= "gold" then
+        free = ns.FreeSlots()
+    end
+    local step = ns.NextStep(snapshot, mode, look, free, look.keep, RoomAtLimit(look, snapshot, free))
+    return (step.action == "money" or step.action == "item") and mode or nil
+end
+
+-- A look at whether it can start now. Quiet: nothing is printed while it waits or when there is nothing to take
+local function AutoStep(now)
+    if now > auto.untilAt then
+        auto = nil
         return
     end
-    if now < autoGold.nextLook then
+    if now < auto.nextLook then
         return
     end
-    autoGold.nextLook, autoGold.updated = now + AUTO_GOLD_POLL, nil
-    if not (db.enabled and db.autoGold) or ns.OpenAllRunning() then
-        autoGold = nil
+    auto.nextLook, auto.updated = now + AUTO_POLL, nil
+    if not AutoOn() or ns.OpenAllRunning() then
+        auto = nil
         return
     end
     if not ns.InboxOpen() or ns.CommandPending() then
         return
     end
-    -- the headers hold the money; no mail shown: the list has not come yet
-    local snapshot = ns.ReadInbox(true)
+    -- (for the gold alone the headers are enough) no mail shown: the list has not come yet
+    local snapshot = ns.ReadInbox(not db.autoItems)
     if snapshot.shown == 0 then
         return
     end
-    if ns.Waiting(snapshot, "gold", nil, db.kinds).amount > 0 then
-        autoGold = nil
-        ns.Start("gold")
+    local mode = AutoMode(snapshot)
+    if mode then
+        auto = nil
+        ns.Start(mode)
+        if run then
+            run.auto = true
+        end
     else
         -- this may still be the list of the visit before: the next one is looked at when it comes
-        autoGold.nextLook = autoGold.untilAt
+        auto.nextLook = auto.untilAt
     end
 end
 
@@ -766,10 +814,10 @@ end
 OnUpdate = function()
     local now = GetTime()
     if not run then
-        if autoGold then
-            AutoGoldStep(now)
+        if auto then
+            AutoStep(now)
         end
-        if not (run or autoGold) then
+        if not (run or auto) then
             SetTicking(false)
         end
         return
@@ -876,7 +924,7 @@ function ns.Start(mode)
         end
     end
     -- the player started a collection: the automatic one is not needed in this visit any more
-    autoGold = nil
+    auto = nil
     run = ns.NewRun(mode)
     -- the settings as they are at the start hold for the whole run; the selected mails are the player's pick, so
     -- the kinds do not apply to them, and they are all in the list shown (no waiting for the next one)
@@ -935,7 +983,7 @@ function ns.SetKeep(value)
     return true
 end
 
--- Set a number setting ("expireDays", "recipientsCount"): a value outside its range becomes the nearest end; false
+-- Set a number setting ("expireDays", "recentCount"): a value outside its range becomes the nearest end; false
 -- for no whole number
 function ns.SetNumber(key, value)
     local range = NUMBERS[key]
@@ -969,7 +1017,7 @@ function ns.SetKind(kind, on)
     return true
 end
 
--- Change a boolean setting other than enabled ("hint", "stacks", "refresh", "autoGold", "rowColors", ...)
+-- Change a boolean setting other than enabled ("hint", "stacks", "refresh", "autoItems", "rowColors", ...)
 function ns.SetOption(key, value)
     if type(DEFAULTS[key]) ~= "boolean" or key == "enabled" then
         return
@@ -1031,7 +1079,7 @@ engine:SetScript("OnEvent", function(self, event, ...)
         HookMailFrame()
     elseif event == "MAIL_SHOW" then
         HookMailFrame()
-        ArmAutoGold()
+        ArmAuto()
     elseif event == "MAIL_SUCCESS" then
         if run and run.last then
             run.signals.success = true
@@ -1046,16 +1094,16 @@ engine:SetScript("OnEvent", function(self, event, ...)
         if run and run.waiting then
             run.waiting.updated = true
         end
-        AutoGoldUpdated()
+        AutoUpdated()
     elseif event == "MAIL_CLOSED" then
-        autoGold = nil
+        auto = nil
         ns.Stop("closed")
         -- the selection lasts while the mailbox is open
         if ns.ClearSelection then
             ns.ClearSelection()
         end
     elseif event == "PLAYER_LEAVING_WORLD" then
-        autoGold = nil
+        auto = nil
         ns.Stop("world")
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         -- the game refused a call of this AddOn: stop with a clean line instead of trying again
@@ -1177,8 +1225,10 @@ local function PrintDebug()
             .. "collecting %s, hint %s, modifier %s", tostring(ns.InboxOpen()), tostring(ns.OpenAllRunning()),
             pending, ns.FreeSlots(), db.keepFree, run and run.mode or "nothing", tostring(db.hint),
             ShowValue(GetModifiedClick and GetModifiedClick("MAILAUTOLOOTTOGGLE"))),
-        string_format("options: top up stacks %s, go on after the inbox refreshes %s, gold when the mailbox opens %s",
-            db.stacks and L.ON or L.OFF, db.refresh and L.ON or L.OFF, db.autoGold and L.ON or L.OFF),
+        string_format("options: top up stacks %s, go on after the inbox refreshes %s; when the mailbox opens: items %s, "
+            .. "gold %s",
+            db.stacks and L.ON or L.OFF, db.refresh and L.ON or L.OFF, db.autoItems and L.ON or L.OFF,
+            db.autoGold and L.ON or L.OFF),
         "bags: " .. BagsText(),
         ns.RecipientDebug and ns.RecipientDebug() or "recipients: missing",
         "mail types: " .. KindsText(),
