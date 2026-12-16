@@ -216,6 +216,8 @@ local function OnLootReady()
     if FM.IsSecret(inInstance) then inInstance = false end
     for guid, c in pairs(corpses) do
         local again = Remember(guid)
+        -- what is booked this session, for the Farm tab (trade/Farm.lua FarmDataMoved)
+        if guid == skinGuid or not again then FM.farmLooted = (FM.farmLooted or 0) + 1 end
         if guid == skinGuid then
             local mob = Mob(c.npc)
             mob.s = mob.s + 1

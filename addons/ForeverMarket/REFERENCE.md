@@ -2438,9 +2438,9 @@ does (see Auto-refresh under Picks: one switch for every tab):
       when nothing is left of either (1.167, FRV-625, see A search shows a flip gone; until then it stayed, with
       "Unfreeze its plan to plan without it"); a confirmation does not change its confidence or Expected.
       * **On a pick out of scope** (1.167, FRV-627; greyed out until then) it pulls the pick into the plan, as its last:
-        one pick more while the gold pays for all; when it does not, the weakest of the plan's own picks (the lowest rate
-        of its Picks formula) leaves, then the next, until it fits (`SlotsWith`). Your frozen picks and those with your
-        number stay. Where they alone need more than the budget it joins all the same, and the plan's section ends with
+        no other pick leaves or changes (since 1.175, FRV-673). When the gold does not pay for all, the plan waits with
+        "the picks need more than the budget", and the next one plans your own picks around it. Where your frozen picks
+        and those with your number alone need more than the budget it joins all the same, and the plan's section ends with
         "You don't have enough gold for this plan!" in red, above "Also good, but out of scope" (`FM.PlanOverGold`).
       * Its Amount can be changed and reset (1.167, FRV-626: a new target, its progress kept) and it can be hidden for a
         time; Edit pick... and Remove from Picks wait until you unfreeze it (greyed out with "Unfreeze the plan first"; a
@@ -2687,12 +2687,15 @@ does (see Auto-refresh under Picks: one switch for every tab):
     * **Checked**, a pass runs when the data changed, and only then: a saved deep scan and a feed import
       (`FM.OnDeepScanSaved`) at once, and what the game tells, `FM.DataMoved(why)`: a purchase at the AH or a vendor, a
       craft, a post, a cancel, a sale or an ended auction, AH mail, units in your bags, bank or mail that the numbers
-      read, your recipes, skill, reputation, specialization and Legacy perks, Questie's data and a character forgotten.
-      Such a change waits 10 s for the next one, at most two minutes, so a burst (ten posts, a batch of crafts) makes
-      one pass; with the marketplace closed it runs when it opens. Every such pass makes a new Picks plan, which keeps
-      what you crafted of its picks (below). Farm follows with its own pass when the prices, your stock of kills or
-      gathers moved (`FM.EnsureFarm`), Upgrades scores for a new snapshot, a gear change and a level-up, Items' prices
-      follow the snapshot. An AH search is no new data: it changes only the flip pick it is about (below)
+      read, your recipes, skill, reputation, specialization and Legacy perks and a character forgotten. What is only
+      read late is none: Questie's data (the first pass waits for it) and a pattern item's that says nothing new; one
+      that says you know its recipe brings a pass that keeps the plan (`FM.DataMoved(why, late)`). Such a change waits
+      10 s for the next one, at most two minutes, so a burst (ten posts, a batch of crafts) makes one pass; with the
+      marketplace closed it runs when it opens. Every such pass makes a new Picks plan, which keeps what you crafted of
+      its picks (below). Farm follows with its own pass when the prices, your level or your gathers moved, and with what
+      you killed once its rows are 10 minutes old (`FM.EnsureFarm`), Upgrades scores for a new snapshot, a gear change
+      and a level-up, Items' prices follow the snapshot. An AH search is no new data: it changes only the flip pick it
+      is about (below)
     * **Unchecked**, nothing computes but Refresh, also not for a deep scan; the numbers shown stay as they are (your
       progress on the picks still follows)
     * **What you change yourself starts nothing, either way**: a filter or dropdown, the Picks row and formula, Ignore,
@@ -2709,8 +2712,10 @@ does (see Auto-refresh under Picks: one switch for every tab):
       those of the plan shown (`trade.pickSettings`), so a setting put back waits for nothing. Other reasons of Picks
       (`trade.pickWait`): "an item you ignored left", "the gold of a pick that left is free", "a hidden pick is back",
       "the picks need more than the budget"; of Upgrades "filters changed", "your gear changed", "your level changed",
-      "Pawn's scales changed"; with Auto-refresh off also "newer AH data", "your specialization changed" and "a
-      character is gone"
+      "Pawn's scales changed"; with Auto-refresh off also "newer AH data", "your recipes changed" (Picks, Craft, Learn:
+      they would show nothing of a recipe you learned else), "your specialization changed", "a character is gone" and on
+      Farm "your level changed", "new gathers logged" and "new kills logged". Gear and a level that changed on Upgrades
+      while it was off are scored once it is on (`FM.UpgradesCatchUp`)
     * The first view of a tab in a session computes it when it has no rows yet, either way; a plan without any pick is
       kept like any other (until 1.174 it counted as none, FRV-418)
     * **What you do to one pick changes its row alone** (1.172, FRV-646, with Auto-refresh off; since 1.175 always;
@@ -3780,13 +3785,14 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
     `FM.AwaitItem`); and the settings those steps read, by value (`FM.ROW_SETTINGS`): `stockOtherChars`,
     `tableMatRefHours`, `tableTimePct`, `tableCircPct`, `tableFirstPct`. **A step before the plan that reads one more
     setting needs its name there**: a test reads what they ask for and fails while one is missing.
-  * Kept current another way: the Flip rows follow your AH searches since the snapshot (`FM.FlipFollowSearch`), and so
+  * Kept current another way: the Flip rows follow your AH searches since the newest snapshot (`FM.FlipFollowSearch`;
+    with Auto-refresh off also while the other rows are of an older one, FRV-673), and so
     does a plan made on kept rows; a craft's cast time is known once per session and stays. A purchase since the snapshot
     changes only the reason text of a flip that is gone, at most 10 minutes late.
   * `FM.dataVersion` still rises with every change the windows and tooltips read; a change only of the view (a setting the
     rows do not read, an AH search) goes through `FM.ViewChanged()`, which `FM.RowsVersion()` leaves out.
   * Everything is computed, whatever changed, for Refresh, a deep scan, a feed import and what a game event asks for (a
-    recipe, skill, specialization, reputation, Legacy perks, Questie's data). What is asked for while a pass runs: next.
+    recipe, skill, specialization, reputation, Legacy perks). What is asked for while a pass runs: next.
 * **What is asked for while a pass runs** (1.170, FRV-568; until 1.169 it waited and became a second pass, a whole one for
   most events: "Computing again..." from 0, several seconds more). What the running pass is made of is compared by the
   signature above, taken at its start, when the request comes; tests `tradequeue_test.lua`:
@@ -3794,7 +3800,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
     decided in step 14, with the settings as they are then, so a request in steps 1 to 13 costs nothing more; the rows of
     your set picks and the deposits (steps 12, 13) are made again there when they were done before it. One that comes
     in step 14 runs as a plan alone right after the pass.
-  * Something they are made of changed (a recipe learned, a new snapshot, Questie's data, ...): the pass is given up and
+  * Something they are made of changed (a recipe learned, a new snapshot, ...): the pass is given up and
     starts again at step 1 in the next frame, its loader from 0 ("Computing again... 0%"); the rows shown stay until it is
     done. A newer snapshot that comes in steps 1 to 3 waits for the line those steps store of the one before, so every
     scan keeps its line in the history; a line the pass had stored itself is written again, never twice, and a scan's

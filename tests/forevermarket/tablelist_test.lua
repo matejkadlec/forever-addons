@@ -486,6 +486,20 @@ H.test("empty states: Farm without Questie names the AddOn it needs, never your 
     H.eq(FM.TableFooterText(2, "farm"):find("Questie", 1, true), nil, "with Questie: the footer as before")
 end)
 
+-- FRV-673: with Auto-refresh off the rows can be of an older scan than the newest one; their age line is theirs
+H.test("flip age line: the age of the scan the rows are of, not of a newer one (FRV-673)", function()
+    local FM, env = Load()
+    local now = 1795000000
+    env.clock = now
+    local flips = FM.TableUI.TAB_BY_ID.flips
+    FM.R().last = { t = now - 60 }
+    FM.trade = { t = now - 4 * 3600, flips = {} }
+    H.eq(FM.TableUI.FlipStaleText(flips):find("old (from " .. os.date("%H:%M", now - 4 * 3600) .. ")", 1, true) ~= nil, true,
+        "rows of 4 hours ago")
+    FM.trade.t = now - 60
+    H.eq(FM.TableUI.FlipStaleText(flips), nil, "rows of the newest scan: no line")
+end)
+
 -- FRV-419: Flip without a row says what a flip waits for, with what the data has: the scans of the last 72 hours and
 -- the time they cover (an AH flip: 24 records of the item, buyers from 2 hours of scans), the days of the 7 before today
 -- with a scan (a Vendor flip: 3) and whether a vendor was seen. Enough data and a vendor: the usual text; rows, a

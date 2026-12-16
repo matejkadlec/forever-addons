@@ -270,11 +270,13 @@ function FM.NextPlanText()
     return FM.AutoRefresh() and "new data or Refresh" or "Refresh"
 end
 
--- With Auto-refresh off: a newer scan than the numbers shown (t: theirs) waits for Refresh as well
-local function NewerData(t)
+-- With Auto-refresh off a newer scan than the numbers shown (t: theirs) waits for Refresh as well, and a recipe you
+-- learned since (recipes: their FM.recipesVersion, nil: they read none), which Craft and Learn would not show else
+local function NewerData(t, recipes)
+    if FM.AutoRefresh() then return nil end
     local last = FM.R().last
-    return not FM.AutoRefresh() and type(t) == "number" and type(last) == "table" and type(last.t) == "number" and last.t > t
-        and "newer AH data" or nil
+    if type(t) == "number" and type(last) == "table" and type(last.t) == "number" and last.t > t then return "newer AH data" end
+    return recipes and recipes ~= (FM.recipesVersion or 0) and "your recipes changed" or nil
 end
 
 -- What waits for the next plan, for the summary line and the glow of Refresh; nil: nothing, or the new plan is being made
@@ -282,7 +284,7 @@ function FM.PlanWaits()
     local trade = FM.trade
     if not (type(trade) == "table" and trade.picks) or FM.PlanPending() then return nil end
     if trade.pickSettings and trade.pickSettings ~= FM.PlanSettings() then return SETTINGS end
-    return trade.pickWait or NewerData(trade.pickT)
+    return trade.pickWait or NewerData(trade.pickT, trade.pickRecipes)
 end
 
 -- The same for any tab (an entry of the marketplace's tabs): what its numbers do not have yet, so Refresh glows on it
@@ -297,7 +299,7 @@ function FM.TabWaits(tab)
     local trade = FM.trade
     if type(trade) ~= "table" or trade.empty or trade.busy then return nil end
     if FM.RowSettingsChanged() or tab.levelUp and FM.LevelWaits and FM.LevelWaits() then return SETTINGS end
-    return NewerData(trade.t)
+    return NewerData(trade.t, (tab.crafts or tab.learn or tab.levelUp) and trade.recipesVersion or nil)
 end
 
 -- The plan shown next gets what your frozen and added picks say (Settle), also key, which an earlier session took out of it
@@ -1035,5 +1037,5 @@ function FM.RestorePlan(out)
         end
     end
     FM.HideTimer() -- and of one still hidden when it ends, as after a new plan (FM.ComputePicks)
-    return true, saved.moved == true or (out.moved or 0) > 0
+    return true, saved.moved == true or (out.movedReal or 0) > 0
 end

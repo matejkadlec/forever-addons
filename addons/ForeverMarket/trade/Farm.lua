@@ -571,6 +571,7 @@ function FM.ComputeFarm(onDone)
     local herbSkill = FM.GatherSkill and FM.GatherSkill(FM.GATHER_HERBALISM) or 0 -- FRV-525: the node rows' gate
     local mineSkill = FM.GatherSkill and FM.GatherSkill(FM.GATHER_MINING) or 0    -- FRV-538: the vein rows'
     local gatherHead = GatherHead(r)
+    local looted = FM.farmLooted or 0
     local skinByMob, skinByLevel = SkinLog()
     local leatherOf = KnownSkins() -- FRV-300: the mobs known for their leather
     local knownSkin = skinSkill > 0 and leatherOf or {}
@@ -1081,7 +1082,7 @@ function FM.ComputeFarm(onDone)
                 state.level = level
                 state.lo, state.hi, state.elites, state.dungeons = lo, hi, elites, dungeons
                 state.nodes, state.herbSkill, state.mineSkill, state.gatherHead = nodes, herbSkill, mineSkill, gatherHead
-                state.skinSkill = skinSkill
+                state.skinSkill, state.looted = skinSkill, looted
                 state.busy = false
                 state.ended = GetTime and GetTime() or 0
                 if FM.RefreshTable then FM.RefreshTable() end
@@ -1104,12 +1105,15 @@ local function PlayerLevel()
     return level
 end
 
--- What changed of the data since the rows were made: a newer scan, your level, a new gather (FRV-525); nil: nothing
+-- What changed of the data since the rows were made: a newer scan, your level, a new gather (FRV-525), and what you
+-- killed, which counts once the rows are 10 minutes old (else every corpse would start a pass); nil: nothing
+local KILLS_EVERY = 600
 local function FarmDataMoved()
     local r = FM.R()
     if state.t ~= (r.last and r.last.t) then return "newer AH data" end
     if state.level ~= PlayerLevel() then return "your level changed" end
     if state.gatherHead ~= GatherHead(r) then return "new gathers logged" end
+    if state.looted ~= (FM.farmLooted or 0) and FM.Now() - (state.at or 0) >= KILLS_EVERY then return "new kills logged" end
     return nil
 end
 

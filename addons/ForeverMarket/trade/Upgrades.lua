@@ -1006,7 +1006,7 @@ end
 -- The session's results go: the rows are loaded and scored again when the tab asks
 local function Clear()
     U.t, U.ah, U.own, U.ownReadings, U.list, U.byId, U.worn, U.wornValue = nil, nil, nil, nil, nil, {}, nil, {}
-    U.twoHander, U.applied, U.moved, U.stale = nil, nil, nil, nil
+    U.twoHander, U.applied, U.moved, U.stale, U.staleData = nil, nil, nil, nil, nil
     if FM.UpgradeSetsReset then FM.UpgradeSetsReset() end -- what you wear and the sets' bonuses read again (FRV-289)
     worker.token = worker.token + 1
     worker.running, worker.timing = false, nil
@@ -1042,9 +1042,15 @@ end
 -- with Auto-refresh on they score again by themselves; Pawn's scales are a setting, which never does (FRV-673)
 local function Moved(why, data)
     if not U.list or data and FM.AutoRefresh() then return ResetSoon() end
+    U.staleData = U.staleData or data
     if U.stale == why then return end
     U.stale = why
     RefreshShownTable()
+end
+
+-- The tab is shown: gear or a level that changed while Auto-refresh was off, once it is on (FM.TableEnsure)
+function FM.UpgradesCatchUp()
+    if U.staleData and FM.AutoRefresh() then ResetSoon() end
 end
 
 FM.On("PLAYER_EQUIPMENT_CHANGED", function() Moved("your gear changed", true) end)

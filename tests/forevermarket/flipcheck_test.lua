@@ -366,16 +366,20 @@ H.test("flip check: your buyout of an item sold per auction counts as the flip's
     rows[#rows + 1] = { aid = 6, auctionID = 106, qty = 55, buyout = 550000, left = 3600, owner = "?" }
     FM.SearchLive("105", rows, true, "i")
     -- you buy all 5 on Blizzard's Buy page
+    local told = {}
+    FM.DataMoved = function(why) told[#told + 1] = why end
     for id = 101, 105 do
         env.C_AuctionHouse.PlaceBid(id, 6000)
+        H.eq(#told, id - 101, "a bid sent is no purchase yet")
         env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", id)
     end
     H.eq(FM.ItemBoughtSince("105", pick.seenAt), 5, "five units bought out")
+    H.eq(table.concat(told, " "), "buy buy buy buy buy", "each a change of the data, as a commodity's purchase (FRV-673)")
     -- a bid without its purchase event, or an auction no search showed, is no purchase
     env.C_AuctionHouse.PlaceBid(106, 550000)
     env.C_AuctionHouse.PlaceBid(999, 100)
     env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 999)
-    H.eq(FM.ItemBoughtSince("105", pick.seenAt), 5, "still five")
+    H.same({ FM.ItemBoughtSince("105", pick.seenAt), #told }, { 5, 5 }, "still five")
     -- FRV-248 (review round 1 of PR 109): a buyout of an item a plan's Dip pick buys marks its saved entry, since this
     -- count lasts only the session; another character's entry, or one of a later plan, is not marked
     local me = "105@" .. FM.PlayerName()

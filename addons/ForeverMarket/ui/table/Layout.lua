@@ -38,7 +38,8 @@ local function FlipStaleText(tab)
     if tab.upgrades then return FM.UpgradesStaleText and FM.UpgradesStaleText() or nil end
     if tab.id ~= "flips" then return nil end
     local r = FM.R()
-    local last = r and r.last and r.last.t
+    -- the scan the rows are of: with Auto-refresh off a newer one waits for Refresh (FRV-673)
+    local last = type(FM.trade) == "table" and FM.trade.t or r and r.last and r.last.t
     if not last then return nil end
     local age = FM.Now() - last
     if age < FLIP_STALE then return nil end

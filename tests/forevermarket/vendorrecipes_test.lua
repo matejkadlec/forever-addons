@@ -239,8 +239,11 @@ local function LoadCounting(opts)
     env.clock = 1795000000
     FM.trade = { t = 1 }
     local passes = { n = 0 }
-    -- each is a pass with Auto-refresh on (FRV-673)
-    FM.DataMoved = function(why) passes.n = passes.n + ((why == "recipes" or why == "skill") and 1 or 100) end
+    -- each is a pass with Auto-refresh on (FRV-673); late: one that keeps the Picks plan
+    FM.DataMoved = function(why, late)
+        passes.n = passes.n + ((why == "recipes" or why == "skill") and 1 or 100)
+        passes.late = late
+    end
     env.FireEvent("PLAYER_LOGIN")
     return FM, env, asked, passes
 end
@@ -266,7 +269,7 @@ H.test("vendor recipes: a pattern whose item data loads late is known once it ar
     H.eq(passes.n, 0, "a second later, not at once")
     env.clock = env.clock + 1
     env.Run()
-    H.eq(passes.n, 1, "one pass")
+    H.same({ passes.n, passes.late }, { 1, true }, "one pass, which keeps the plan: you learned nothing")
     H.eq(learnedPicks, 1, "the picks to learn heard of it first")
     H.eq(FM.recipesVersion, 1, "the recipes changed (a locked plan says so)")
     Learned(Craft(FM.BuildSources(), "8187"), "after the item arrived")
@@ -285,6 +288,33 @@ H.test("vendor recipes: a pattern whose item data loads late is known once it ar
     env.clock = env.clock + 1
     env.Run()
     H.eq(passes.n, 1, "its data arriving again starts no pass")
+end)
+
+-- What the client reads late after a login is no change of the data: it must not cost the plan kept over a /reload
+H.test("vendor recipes: an awaited item that says nothing new, or comes before the first numbers, is no change (FRV-673)", function()
+    local tooltips = {}
+    local FM, env, _, passes = LoadCounting({ contacts = { Pattern() }, tooltips = tooltips })
+    local function Arrives(lines)
+        FM.BuildSources()
+        tooltips[8385] = lines
+        env.FireEvent("GET_ITEM_INFO_RECEIVED", 8385, true)
+        env.clock = env.clock + 1
+        env.Run()
+    end
+    Arrives(GLOVES_LINES)
+    H.same({ passes.n, FM.recipesVersion }, { 0, 0 }, "a pattern you do not know: the rows said so already")
+    tooltips = {}
+    FM, env, _, passes = LoadCounting({ contacts = { Pattern() }, tooltips = tooltips })
+    FM.trade = nil
+    Arrives(Known())
+    H.same({ passes.n, FM.recipesVersion, FM.sources }, { 0, 0, nil }, "before the first numbers: they read it")
+    Learned(Craft(FM.BuildSources(), "8187"), "and have it learned")
+end)
+
+H.test("vendor recipes: Questie's data read for a tooltip before the marketplace is opened is no change (FRV-673)", function()
+    local FM, _, _, passes = LoadCounting({ qdb = true })
+    H.eq(type(FM.QuestiePatterns()), "table", "read, nobody waited for it")
+    H.same({ passes.n, FM.sources }, { 0, nil }, "nothing counted, the sources are built again")
 end)
 
 H.test("vendor recipes: learning it at the vendor makes it a learned craft at once and plans again", function()

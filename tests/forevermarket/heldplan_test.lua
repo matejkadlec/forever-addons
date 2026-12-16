@@ -233,6 +233,23 @@ H.test("held plan: changed data makes one pass and one plan with Auto-refresh on
     end)
 end)
 
+-- Craft and Learn lack a recipe you learned since: with Auto-refresh off nothing else would say so
+H.test("held plan: a recipe learned since waits for Refresh with Auto-refresh off, where recipes are read (FRV-673)", function()
+    Both(function(auto, what)
+        local FM, env = Load(nil, auto)
+        FM.recipesVersion = (FM.recipesVersion or 0) + 1
+        local why = not auto and "your recipes changed" or nil
+        H.same({ Waits(FM, "picks"), Waits(FM, "latest"), Waits(FM, "learn"), Waits(FM, "flips") }, { why, why, why, nil },
+            what .. "Picks, Craft and Learn name it, Flip has no recipe")
+        FM.RecipesMissing = function() return nil end
+        H.eq(FM.TableEmptyText("latest", 0):find("Waiting for Refresh: your recipes changed.", 1, true) ~= nil, not auto,
+            what .. "an empty Craft tab says what brings the rows")
+        FM.TableRefresh("picks")
+        M.Settle(FM, env)
+        H.same({ Waits(FM, "picks"), Waits(FM, "latest") }, {}, what .. "read: nothing waits")
+    end)
+end)
+
 H.test("held plan: what is no change of the data starts nothing, also with Auto-refresh on", function()
     Both(function(auto, what)
         local FM, env, w = Load(nil, auto)
@@ -642,6 +659,25 @@ H.test("held plan: a /reload shows it again whatever you changed; changed data m
         M.Settle(FM2, env2)
         H.eq(w.plans, 1, what .. "another AddOn version: a new plan")
     end)
+end)
+
+H.test("held plan: item data that came late brings a pass that keeps the plan, with a real change a new one (FRV-673)", function()
+    local FM, env, w = Load(nil, true)
+    local at, picks = FM.trade.pickAt, FM.trade.picks
+    FM.DataMoved("recipes", true)
+    M.Settle(FM, env)
+    H.same({ w.passes, w.plans, FM.trade.pickAt, FM.trade.picks == picks }, { 1, 0, at, true }, "late data: the rows alone")
+    FM.DataMoved("recipes", true)
+    FM.DataMoved("buy")
+    M.Settle(FM, env)
+    H.same({ w.passes, w.plans }, { 2, 1 }, "with a purchase: a new plan")
+    -- over a /reload: the plan of before stands
+    FM, env = Load(nil, true)
+    at = FM.trade.pickAt
+    FM, env, w = Reload(FM, env, function(next) next.DataMoved("recipes", true) end, true)
+    FM.PlanPicks("first")
+    M.Settle(FM, env)
+    H.same({ w.plans, FM.trade.pickAt }, { 0, at }, "late data before the first view: the plan of before")
 end)
 
 H.test("held plan: a change and a pick added before Picks is opened find the saved plan", function()

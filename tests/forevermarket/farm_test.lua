@@ -949,6 +949,13 @@ H.test("farm pass: Auto-refresh on computes on new data, off on Refresh alone; a
         H.eq(FM.FarmWaits(), nil, what .. "put back: nothing waits")
         env.clock = env.clock + 3600
         H.same({ Shown(), FM.FarmWaits() }, { 0, nil }, what .. "an hour later: time alone starts nothing")
+        FM.farmLooted = (FM.farmLooted or 0) + 3
+        H.same({ Shown(), FM.FarmWaits() }, { auto and 1 or 0, not auto and "new kills logged" or nil }, what .. "kills since")
+        FM.ComputeFarm()
+        env.FlushTimers()
+        env.clock, FM.farmLooted = env.clock + 599, FM.farmLooted + 1
+        runs = 0
+        H.same({ Shown(), FM.FarmWaits() }, { 0, nil }, what .. "a kill on rows under 10 minutes old: not yet")
         local r = FM.R()
         r.last = { t = env.clock, fp = r.last and r.last.fp or {} }
         H.eq(Shown(), auto and 1 or 0, what .. "newer AH data")

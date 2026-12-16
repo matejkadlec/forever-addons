@@ -2909,8 +2909,9 @@ FM.On("CHAT_MSG_SKILL", SkillChanged)
 -- Every pass of the table builds the sources again (FM.ComputeTrade), so learning a recipe needs a pass: a recipe
 -- learned (NEW_RECIPE_LEARNED), a profession window after which ForeverArtisan lists more learned recipes than before
 -- (it reads the window: its lists in memory are what FM.BuildSources reads) or that lists a learned recipe
--- ForeverArtisan does not (ReadWindow, kept in WindowRecipes), and a pattern item a "known" check waited for
--- (KnownNow) are such a change of the data a second later (FM.DataMoved, FRV-673: with Auto-refresh on a pass follows).
+-- ForeverArtisan does not (ReadWindow, kept in WindowRecipes), and a pattern item a "known" check waited for, when its
+-- tooltip says you know it (KnownNow), are such a change of the data a second later (FM.DataMoved, FRV-673: with
+-- Auto-refresh on a pass follows; after such an item one that keeps the plan, since you learned nothing).
 -- FM.recipesVersion counts them: Refresh's tooltip says a recipe changed since the plan (ui/table/PicksRow.lua), as for
 -- your bags (FRV-63, FRV-98)
 FM.recipesVersion = 0
@@ -3007,9 +3008,11 @@ local function ReadWindow()
     return added
 end
 
--- force: a change for sure (a recipe learned, an awaited item arrived); else only when ForeverArtisan's count moved or
--- the profession window (window: one of its events came) lists a recipe learned that was not kept yet
+-- force: a change for sure (a recipe learned); else only when an awaited item says you know its recipe, when
+-- ForeverArtisan's count moved or the profession window (window: one of its events came) lists a recipe learned that was
+-- not kept yet
 local recipesForce, recipesWindow = false, false
+local arrivedItems = {} -- the awaited items that came since the last look
 local function RecipesChangedSoon(force, window)
     if force then recipesForce = true end
     if window then recipesWindow = true end
@@ -3025,11 +3028,17 @@ local function RecipesChangedSoon(force, window)
             local okWindow, added = pcall(ReadWindow)
             if okWindow and added then changed = true end
         end
-        if not (forced or changed) then return end
+        -- an item that says nothing new changes no row; before the session's first numbers none does: they read it
+        local arrived = false
+        for id in pairs(arrivedItems) do arrived = KnownNow(id) == true or arrived end
+        arrivedItems = {}
+        if arrived then FM.sources = nil end
+        if arrived and type(FM.trade) ~= "table" then arrived = false end
+        if not (forced or changed or arrived) then return end
         FM.recipesVersion = FM.recipesVersion + 1
         FM.sources = nil
         if FM.PicksLearned then FM.PicksLearned() end -- a pick to learn whose recipe you know now is completed (FRV-626)
-        if FM.DataMoved then FM.DataMoved("recipes") end
+        if FM.DataMoved then FM.DataMoved("recipes", not (forced or changed)) end
     end)
 end
 
@@ -3068,7 +3077,8 @@ local function ItemArrived(itemID, success)
         knownAsked[itemID] = math.huge
         return
     end
-    RecipesChangedSoon(true)
+    arrivedItems[itemID] = true
+    RecipesChangedSoon(false)
 end
 FM.On("GET_ITEM_INFO_RECEIVED", ItemArrived)
 FM.On("ITEM_DATA_LOAD_RESULT", ItemArrived)

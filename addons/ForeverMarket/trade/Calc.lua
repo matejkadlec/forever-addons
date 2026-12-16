@@ -2341,8 +2341,10 @@ local followLater = {}
 local function FollowRows(trade, keys)
     if type(trade) ~= "table" or trade.empty or type(trade.flips) ~= "table" then return false end
     local r = FM.R()
-    -- a newer snapshot than the pass's: its own pass judges it
-    if not (r.last and r.last.t == trade.t and type(r.last.fp) == "table") then return false end
+    -- a newer snapshot than the rows': with Auto-refresh on its own pass judges the item, off none comes before Refresh
+    -- (FRV-673), so the item alone is judged on that snapshot and the search
+    local t = r.last and r.last.t
+    if not (t and type(r.last.fp) == "table") or t ~= trade.t and FM.AutoRefresh() then return false end
     local view = FpView(r.last)
     local now = FM.Now()
     local index = {}
@@ -2351,10 +2353,21 @@ local function FollowRows(trade, keys)
     for _, key in ipairs(keys) do
         local old = index[key]
         -- an item without a row gets one only from a full search (a browse search never makes a flip)
-        local p = (old or FM.FlipLive(key, trade.t) or FM.FlipPartial(key, trade.t)) and not (FM.HasVariants(key) or FM.SuffixUnknown(key))
+        local p = (old or FM.FlipLive(key, t) or FM.FlipPartial(key, t)) and not (FM.HasVariants(key) or FM.SuffixUnknown(key))
             and view.Get(key) or nil
+        if not (p and p.ladder[1]) and old and t ~= trade.t and new[key] == nil then
+            -- the newer snapshot lists none of it at all: gone once the search shows none at its price either
+            local _, live = FM.FlipLadder(key, t, {})
+            local browse = FM.FlipBrowseGone(key, t, old.top)
+            local units, known = FM.FlipLiveUnits(live, old.top or 0)
+            if browse or live and known and units == 0 then
+                new[key], changed = false, true
+                trade.flipGoneWhy = trade.flipGoneWhy or {}
+                trade.flipGoneWhy[key] = FM.FlipGoneWhy(key, t, browse or live, old.top)
+            end
+        end
         if p and p.ladder[1] and new[key] == nil then
-            local row, _, goneWhy = FlipRowNow(key, p, now, trade.t)
+            local row, _, goneWhy = FlipRowNow(key, p, now, t)
             if row then
                 -- what the pass adds to a row, which no search changes: its sales, then the lost deposit
                 if old then
@@ -2482,6 +2495,7 @@ do
     local SETTLE = 10   -- seconds without another change before the pass: a burst (posts, crafts, mails) makes one
     local LONGEST = 120 -- seconds after the first change it runs at the latest
     local n = 0         -- how many changes this session
+    local real = 0      -- the number of the last one that is more than the game's own data coming in late
     local first, last   -- when the first and the last one came that no pass has read
 
     local function Time()
@@ -2507,9 +2521,11 @@ do
     end
 
     -- Data the numbers are made of changed (why: a word of FM.TIMING_WHY). With Auto-refresh on the open marketplace
-    -- computes once the changes settled, a closed one when it opens (FM.EnsureTrade); off it waits for Refresh
-    function FM.DataMoved(why)
+    -- computes once the changes settled, a closed one when it opens (FM.EnsureTrade); off it waits for Refresh.
+    -- late: only the client's data of an item that came after the numbers were made; its pass keeps the plan
+    function FM.DataMoved(why, late)
         n = n + 1
+        if not late then real = n end
         FM.movedWhy = why
         Later()
     end
@@ -2519,10 +2535,10 @@ do
         if FM.AutoRefresh() and Pending() then Later() end
     end
 
-    -- The changes a pass that starts now reads (out.moved)
+    -- The changes a pass that starts now reads (out.moved), and the last real one of them (out.movedReal)
     function FM.DataSeen()
         first, last = nil, nil
-        return n
+        return n, real
     end
 
     FM.DataPending = Pending
@@ -2814,7 +2830,8 @@ function FM.StartTrade(planOnly)
     -- nowMinutes: the pass's time, for the buyers a row tooltip counts as Picks does (FM.TipDemand, FRV-68)
     -- moved: the changes of the data it reads (FM.DataMoved, FRV-673)
     local out = { t = r.last.t, listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion or 0,
-        recipesVersion = FM.recipesVersion or 0, nowMinutes = nowMinutes, moved = FM.DataSeen() }
+        recipesVersion = FM.recipesVersion or 0, nowMinutes = nowMinutes }
+    out.moved, out.movedReal = FM.DataSeen()
     local sources
     if kept then
         for _, field in ipairs(ROW_FIELDS) do out[field] = held[field] end
@@ -3147,8 +3164,8 @@ function FM.StartTrade(planOnly)
         end,
         function(done)
             -- Picks plans anew when asked, also while this pass ran (FRV-568), with Auto-refresh on in every pass (one runs
-            -- only when the data changed, FRV-673), or when there is no plan yet and the table shows Picks; otherwise this
-            -- pass keeps the plan shown now (held)
+            -- only when the data changed, FRV-673) but one for item data that came late, or when there is no plan yet and
+            -- the table shows Picks; otherwise this pass keeps the plan shown now (held)
             local asked, new = planRequested, planNew
             planRequested, planNew = false, false
             pass.planning, pass.asked, pass.new = true, asked, new
@@ -3165,7 +3182,8 @@ function FM.StartTrade(planOnly)
                 end
                 for _, field in ipairs(PICK_FIELDS) do out[field] = nil end
             end
-            plan = asked or FM.AutoRefresh() or (not hasPlan and FM.PicksShown ~= nil and FM.PicksShown())
+            local late = hasPlan and held.t == out.t and held.moved ~= out.moved and held.movedReal == out.movedReal
+            plan = asked or FM.AutoRefresh() and not late or (not hasPlan and FM.PicksShown ~= nil and FM.PicksShown())
             if not plan then
                 -- the plan stays as it was made (none yet: Picks plans when it is shown)
                 if hasPlan then

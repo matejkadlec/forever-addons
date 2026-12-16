@@ -159,7 +159,7 @@ H.test("perf: every trigger's reason is recorded", function()
         end
     end
     handle:close()
-    for _, why in ipairs({ "reputation", "skill", "recipes", "legacy", "questie", "spec", "open", "refresh", "first", "buy",
+    for _, why in ipairs({ "reputation", "skill", "recipes", "legacy", "spec", "open", "refresh", "first", "buy",
         "craft", "post", "cancel", "sale", "mail", "stock", "forget" }) do
         H.eq(seen[why], true, why .. ": asked for somewhere")
     end

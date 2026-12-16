@@ -38,7 +38,7 @@ FM.TIMING_STEPS = { "Recipes, vendors, material prices", "Craft rows", "Price ca
     "Table and sniper" }
 
 -- What asked for a pass or a plan, as the caller names it; what changed the data as FM.DataMoved's caller does (FRV-673;
--- input, dropdown, auto and edit: records of before 1.175)
+-- input, dropdown, auto, edit and questie: records of before 1.175)
 FM.TIMING_WHY = { open = "the marketplace opened", first = "Picks shown", scan = "a deep scan", feed = "a feed import",
     refresh = "Refresh", input = "a Picks input", dropdown = "the profession or character dropdown",
     auto = "Auto-refresh", edit = "an amount you changed", reputation = "your reputation", skill = "your skill",

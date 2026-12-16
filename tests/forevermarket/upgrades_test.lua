@@ -385,6 +385,30 @@ H.test("upgrades: three scales, the scale in use switched without a new Pawn pas
     H.eq(FM.EnsureUpgrades({ scale = SV }), false, "nothing more to score for another scale")
 end)
 
+H.test("upgrades: gear changed while Auto-refresh was off is scored once it is on, Pawn's scales still wait (FRV-673)", function()
+    for _, case in ipairs({ { "your gear", true }, { "Pawn's scales", false } }) do
+        local pawn = { scales = Scales({ [MM] = true }), data = {} }
+        local FM, env = Load(pawn)
+        FM.GetSettings().tablePicksLock = true
+        pawn.data[15638] = Upgrade({ [MM] = 0.2 }, { [MM] = 10 })
+        Snapshot(FM, env, 5, { ["15638"] = "?:1:" .. FM.Enc(5000) .. ":2" }, {})
+        Score(FM, env)
+        env.FireEvent("PLAYER_LOGIN")
+        local function Look()
+            FM.UpgradesCatchUp()
+            env.clock = env.clock + 1
+            env.Run()
+            return #FM.UpgradeRows({})
+        end
+        if case[2] then env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 3, true) else env.PawnResetTooltips() end
+        H.eq(Look(), 1, case[1] .. ": off, the rows stay")
+        FM.GetSettings().tablePicksLock = false
+        H.eq(Look(), case[2] and 0 or 1, case[1] .. ": on")
+        if case[2] then Score(FM, env) end
+        H.eq(FM.UpgradeWaits({}), not case[2] and "Pawn's scales changed" or nil, case[1] .. ": what waits")
+    end
+end)
+
 -- FRV-673: your gear, your level and a new snapshot are data, scored again by themselves with Auto-refresh on; Pawn's
 -- scales are a setting, which waits for Refresh either way
 H.test("upgrades: an equipment change and a level-up score again with Auto-refresh on, Pawn's scales only with Refresh", function()

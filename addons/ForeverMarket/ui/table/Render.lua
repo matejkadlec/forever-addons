@@ -475,7 +475,9 @@ end
 -- FM.EnsureTrade
 function FM.TableEnsure(settled)
     FM.EnsureTrade(settled)
-    if CurrentTab().farm and FM.EnsureFarm then FM.EnsureFarm() end
+    local tab = CurrentTab()
+    if tab.farm and FM.EnsureFarm then FM.EnsureFarm() end
+    if tab.upgrades and FM.UpgradesCatchUp then FM.UpgradesCatchUp() end
 end
 
 -- The filters dialog was closed by its X or Esc: the buttons open it again
