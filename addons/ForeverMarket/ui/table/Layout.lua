@@ -278,9 +278,11 @@ local SCAN_TAKES = "It takes a few seconds: keep the Auction House open until it
 -- from the AH: by itself when you open it ("Deep scan when the AH opens", on by default; never "click" then), else
 -- "FM: scan" or /fm scan there, after the server's 15 minutes when they still run (a scan stopped by closing the AH,
 -- FM.DeepScanNextIn), and which tabs show only at the AH. At the AH: the scan's state or why it waits, in
--- FM.DeepScanRefusal's words. short: the footer's one line
+-- FM.DeepScanRefusal's words. With the "FM:" buttons hidden (FRV-596) only /fm scan is named. short: the footer's one line
 local function FirstScanText(short)
     local s = FM.GetSettings()
+    local button = FM.AHButtonShown("scan")
+    local click = button and "click \"FM: scan\" or type /fm scan" or "type /fm scan"
     local auto = s.autoDeepScan and true or false
     local rescan = auto and s.rescanWhileOpen and true or false
     local nextIn = FM.DeepScanNextIn and FM.DeepScanNextIn()
@@ -296,31 +298,32 @@ local function FirstScanText(short)
             -- the rescan starts it when the 15 minutes are over while the AH stays open (scan/DeepScan.lua)
             if short then
                 return "No deep scan yet: the next one in " .. (nextIn or "a moment")
-                    .. (rescan and ", it starts by itself then." or ", then click \"FM: scan\".")
+                    .. (rescan and ", it starts by itself then." or (button and ", then click \"FM: scan\"." or ", then type /fm scan."))
             end
             return head .. " " .. refusal .. (rescan and " It starts by itself then while the Auction House stays open."
-                or " Then click \"FM: scan\" or type /fm scan.")
+                or " Then " .. click .. ".")
         end
         if refusal then
             if short then return "No deep scan yet: " .. refusal end
             return head .. " " .. refusal
         end
-        if short then return "No deep scan yet: click \"FM: scan\" or type /fm scan." end
-        return head .. " Click \"FM: scan\" or type /fm scan. " .. SCAN_TAKES
+        if short then return "No deep scan yet: " .. click .. "." end
+        return head .. " " .. click:sub(1, 1):upper() .. click:sub(2) .. ". " .. SCAN_TAKES
     end
     local text
     if nextIn then
         if short then return "No deep scan yet: the server allows the next one in " .. nextIn .. "." end
         text = head .. " The server allows the next one in " .. nextIn .. (auto
             and ", then it starts by itself when you open the Auction House."
-            or "; then click \"FM: scan\" at the Auction House or type /fm scan there.")
+            or (button and "; then click \"FM: scan\" at the Auction House or type /fm scan there."
+                or "; then type /fm scan at the Auction House."))
     elseif auto then
         if short then return "No deep scan yet: it starts by itself when you open the Auction House." end
         text = head .. " It starts by itself when you open the Auction House"
             .. (rescan and " and again every 15 minutes while it stays open." or ".")
     else
-        if short then return "No deep scan yet: at the Auction House, click \"FM: scan\" or type /fm scan." end
-        text = head .. " At the Auction House, click \"FM: scan\" or type /fm scan."
+        if short then return "No deep scan yet: at the Auction House, " .. click .. "." end
+        text = head .. " At the Auction House, " .. click .. "."
     end
     text = text .. " " .. SCAN_TAKES
     local note = AHTabsNote()

@@ -6,6 +6,8 @@
 --     FM.Print): the shared file calls the registered function at that place, which prints it and returns nil
 --   * the bindings not loaded yet at the login (no BINDINGS_LOADED / UPDATE_BINDINGS before it and neither binding has
 --     a key): the line is owed and printed once when they load
+--   * "Chat line at login with the keys" off (FRV-595): no key line, also no owed one; what a key was taken from, and the
+--     other lines of a problem, always print
 --   * the default keys, once per binding set: U for the marketplace, Y for the sniper window (Z until 1.49), both also
 --     over another action (FRV-414: until 1.118 Y only while it was free); one chat line per key given: a free key "The
 --     marketplace opens with the key U now.", a taken one names the action it overwrote and says that it is now unbound,
@@ -107,6 +109,22 @@ H.test("key line: bindings not loaded at the login, the line comes once when the
     env.FireEvent("UPDATE_BINDINGS")
     H.same(env.printed, { LOADED, Line("press " .. Key("U") .. " to open the marketplace, " .. Key("Y")
         .. " to open the sniper window") }, "the owed line, once")
+end)
+
+H.test("key line: off in the settings, no line at the login nor when the bindings load; a key taken still says so (FRV-595)", function()
+    local FM, env = Client({ FOREVERMARKET_TABLE = "U", FOREVERMARKET_SNIPE = "Y" }, {})
+    FM.GetSettings().chatLogin = false
+    env.FireEvent("PLAYER_LOGIN")
+    H.same(env.printed, { LOADED }, "the shared line alone")
+    local keys = {}
+    FM, env = Client(keys, { U = "TOGGLECHARACTER2" })
+    FM.GetSettings().chatLogin = false
+    env.FireEvent("PLAYER_LOGIN")
+    env.FireEvent("UPDATE_BINDINGS")
+    H.same(env.printed, { LOADED }, "none owed")
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.FlushTimers()
+    H.eq(env.printed[2]:find("Reputation", 1, true) ~= nil, true, "the key taken from another action: " .. tostring(env.printed[2]))
 end)
 
 -- one [FM] line as FM.Print prints it

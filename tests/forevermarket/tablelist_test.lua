@@ -367,6 +367,11 @@ H.test("empty states: before the first snapshot every tab says what to do, at th
     H.eq(FM.TableEmptyText("flips"):find(HEAD .. "At the Auction House, click \"FM: scan\" or type /fm scan. It takes a few seconds", 1, true) ~= nil,
         true, FM.TableEmptyText("flips"))
     H.eq(FM.TableFirstScanText(true), "No deep scan yet: at the Auction House, click \"FM: scan\" or type /fm scan.", "the footer")
+    -- the "FM:" buttons hidden (FRV-596): only the command
+    FM.GetSettings().ahButtons = false
+    H.eq(FM.TableFirstScanText(true), "No deep scan yet: at the Auction House, type /fm scan.", "the footer without the button")
+    H.eq(FM.TableEmptyText("flips"):find("FM: scan", 1, true), nil, "nor does the tab name it")
+    FM.GetSettings().ahButtons = true
     -- at the AH: the scan's state or its wait, as FM.DeepScanRefusal words them (scan/DeepScan.lua)
     s.autoDeepScan = true
     FM.ahOpen = true

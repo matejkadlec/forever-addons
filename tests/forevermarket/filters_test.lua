@@ -153,8 +153,8 @@ H.test("filters dialog: Exclude dip flips sits below Exclude AH flips, not inden
     for i, row in ipairs(env.ForeverMarketFilters.rows) do at[row.opt.key] = i end
     H.eq(at.noFlip + 1, at.noDip, "right below Exclude AH flips")
     local flip, dip = RowOf(env, "noFlip"), RowOf(env, "noDip")
-    -- (FRV-456: in the right column of Picks' two, at its left edge as Exclude crafting)
-    local edge = RowOf(env, "noCraft").label.pt[4]
+    -- (FRV-456: in the right column of Picks' two, at its left edge as Exclude vendor flips)
+    local edge = RowOf(env, "noVendor").label.pt[4]
     H.same({ flip.label.pt[4], dip.label.pt[4] }, { edge, edge }, "not indented: both at the column's left edge")
     H.eq(dip.label:GetText(), "Exclude dip flips", "Picks' own dialog: no mark")
     H.eq(dip.check:GetChecked(), true, "checked by default")
@@ -174,7 +174,6 @@ end)
 -- inside the frame
 H.test("filters dialog: the window is wide enough for the copper label of the money row", function()
     local FM, env, view = LoadMeasured()
-    FM.GetSettings().tableListedValueOn = true -- its row is there only while the value threshold is in use (FRV-389)
     view.open = true
     FM.FiltersDialogSync("picks")
     local row = RowOf(env, "listedValue")
@@ -215,7 +214,6 @@ H.test("filters dialog: Craft and Learn keep their other filters, Skill up inden
     FM.FiltersDialogSync("picks")
     H.eq(RowOf(env, "learnProfitable").label:IsShown() or RowOf(env, "profitable").label:IsShown(), false, "no Is profitable on Picks")
     H.eq(RowOf(env, "skillUp").label:IsShown(), true, "Picks keeps Skill up in its dialog")
-    -- (FRV-456: in the right column of Picks' two)
     local edge = RowOf(env, "noCraft").label.pt[4]
     H.same({ RowOf(env, "skillUp").label.pt[4], RowOf(env, "noStock").label.pt[4] },
         { edge + 18, edge + 18 }, "Skill up and Exclude stock for crafting indented under Exclude crafting")
@@ -249,7 +247,7 @@ H.test("filters dialog: Crafting diversity under Exclude crafting, above Skill u
     view.open = true
     FM.FiltersDialogSync("picks")
     local row = RowOf(env, "craftDiversity")
-    local edge = RowOf(env, "noCraft").label.pt[4] -- the right column's left edge (FRV-456)
+    local edge = RowOf(env, "noCraft").label.pt[4]
     H.same({ row.label:GetText(), row.label.pt[4], RowOf(env, "skillUp").label.pt[4] }, { "Crafting diversity", edge + 18,
         edge + 18 }, "indented under Exclude crafting like Skill up")
     H.eq(row.box.text, "12", "12 by default (FRV-453)")
@@ -269,49 +267,59 @@ H.test("filters dialog: Crafting diversity under Exclude crafting, above Skill u
     end
 end)
 
--- FRV-389: the four thresholds under "Exclude already listed items" in this order, each row there only while Settings >
--- Picks > Thresholds has it in use (absent: not laid out, the dialog shorter, never greyed); a change of a setting
--- shows at the next render, a row back shows the stored value
-H.test("filters dialog: a threshold's row is there only while it is in use", function()
+-- FRV-389, FRV-587: under "Exclude already listed items" one line of text, then the four thresholds in this order, each
+-- always there with a box of its own (the settings page's Thresholds group until 1.172): ticked it is used, unticked its
+-- value's box is grey and keeps its value. A tick saves the setting and plans again; all of it is grey, also their
+-- boxes, while the option is unchecked
+local LISTED = { { key = "listedCount", use = "tableListedCountOn", on = true, label = "at least", suffix = "units" },
+    { key = "listedValue", use = "tableListedValueOn", on = false, label = "worth at least" },
+    { key = "listedShare8", use = "tableListedShare8On", on = true, label = "at least", suffix = "% of its C/8h" },
+    { key = "listedShare24", use = "tableListedShare24On", on = false, label = "at least", suffix = "% of its C/24h" } }
+
+H.test("filters dialog: the four thresholds of Exclude already listed items, each with a box of its own", function()
     local FM, env, view = LoadMeasured()
+    local changed = {}
+    FM.TableFiltersChanged = function(setName)
+        changed[#changed + 1] = setName
+        FM.FiltersDialogSync(view.tab)
+    end
     view.open = true
     FM.FiltersDialogSync("picks")
-    local keys = Shown(env)
     local at = {}
-    for i, key in ipairs(keys) do at[key] = i end
-    H.same({ at.listedCount, at.listedValue, at.listedShare8, at.listedShare24 }, { at.noListed + 1, nil, at.noListed + 2, nil },
-        "the defaults: the count and the share of C/8h")
-    H.same({ FM.FilterRowPresent("picks", "listedCount"), FM.FilterRowPresent("picks", "listedValue"),
-        FM.FilterRowPresent("picks", "listedShare8"), FM.FilterRowPresent("picks", "listedShare24") },
-        { true, false, true, false }, "FM.FilterRowPresent says the same")
-    local share8 = RowOf(env, "listedShare8")
-    H.same({ share8.label:GetText(), share8.box.text, share8.suffix:GetText(), share8.label.pt[4] },
-        { "Listed share threshold C/8h", "15", "%", RowOf(env, "noListed").label.pt[4] + 18 },
-        "its label, 15 and % after the box, indented under the option")
-    local short = env.ForeverMarketFilters.h
-    local s = FM.GetSettings()
-    s.tableListedValueOn, s.tableListedShare24On = true, true
-    FM.FilterSet("picks").listedShare24 = 7
-    FM.FiltersDialogSync("picks")
-    keys = Shown(env)
-    at = {}
-    for i, key in ipairs(keys) do at[key] = i end
-    H.same({ at.listedCount, at.listedValue, at.listedShare8, at.listedShare24 },
-        { at.noListed + 1, at.noListed + 2, at.noListed + 3, at.noListed + 4 }, "all four in order")
-    H.eq(env.ForeverMarketFilters.h, short + 26, "two rows more: one row taller in each of the two columns")
-    H.eq(RowOf(env, "listedShare24").box.text, "7", "the stored value back")
-    s.tableListedCountOn, s.tableListedShare8On = false, false
-    FM.FiltersDialogSync("picks")
-    H.same({ RowOf(env, "listedCount").label:IsShown(), RowOf(env, "listedCount").box:IsShown(),
-        RowOf(env, "listedShare8").suffix:IsShown() }, { false, false, false }, "unchecked: absent, its box and % too")
-    H.eq(env.ForeverMarketFilters.h, short, "as short as before")
-    -- greyed while Exclude already listed items is unchecked, as before
-    H.eq(Enabled(RowOf(env, "listedShare24")), false, "greyed while the option is unchecked")
-    FM.FilterSet("picks").noListed = true
-    FM.FiltersDialogSync("picks")
-    H.eq(Enabled(RowOf(env, "listedShare24")), true, "on while it is checked")
-    H.eq(FM.FilterRowPresent("latest", "listedShare24"), false, "no row on Craft")
+    for i, key in ipairs(Shown(env)) do at[key] = i end
+    H.eq(at.listedNote, at.noListed + 1, "the line of text right under the option")
+    H.eq(RowOf(env, "listedNote").label:GetText(), "once your auctions of it reach every ticked threshold:", "what it says")
+    local s, picks = FM.GetSettings(), FM.FilterSet("picks")
+    local tall = env.ForeverMarketFilters.h
+    for i, want in ipairs(LISTED) do
+        local row = RowOf(env, want.key)
+        H.eq(at[want.key], at.noListed + 1 + i, want.key .. " in its place")
+        H.same({ row.label:GetText(), row.suffix and row.suffix:GetText(), row.use:GetChecked(), s[want.use] },
+            { want.label, want.suffix, want.on, want.on }, want.key .. ": its words and its box's default")
+        H.eq(row.label.pt[4], RowOf(env, "noListed").label.pt[4] + 18 + 24, want.key .. ": indented, past its box")
+        H.eq(FM.FilterRowPresent("picks", want.key), true, want.key .. " is there, ticked or not")
+        H.eq(FM.FilterRowPresent("latest", want.key), false, "not on Craft")
+        -- Exclude already listed items is unchecked by default: everything under it is grey
+        H.eq(row.use:IsEnabled(), false, want.key .. ": its box grey while the option is unchecked")
+    end
+    H.eq(FM.FilterRowPresent("latest", "listedNote"), false, "nor the line of text")
     H.eq(FM.FilterRowPresent("flips", "noDip"), false, "a filter row's option has no dialog row")
+    picks.noListed = true
+    picks.listedShare24 = 7
+    FM.FiltersDialogSync("picks")
+    for _, want in ipairs(LISTED) do
+        local row = RowOf(env, want.key)
+        local box = row.box or row.boxes[1]
+        H.same({ row.use:IsEnabled(), box:IsEnabled() }, { true, want.on }, want.key .. ": its value only while it is ticked")
+        row.use.checked = not want.on
+        row.use.scripts.OnClick(row.use)
+        H.eq(s[want.use], not want.on, want.key .. ": the click saves its setting")
+        H.same({ row.use:GetChecked(), box:IsEnabled() }, { not want.on, not want.on }, want.key .. ": the value's box follows")
+    end
+    H.same(changed, { "picks", "picks", "picks", "picks" }, "each planned the picks again")
+    H.eq(env.ForeverMarketFilters.h, tall, "no row comes or goes")
+    H.same({ picks.listedShare24, RowOf(env, "listedShare24").box.text }, { 7, "7" }, "its value stayed")
+    H.same({ picks.listedCount, picks.listedShare8 }, { 1, 15 }, "unticked: their values stay")
 end)
 
 -- FRV-622: whose stock a craft uses, right above whose gold it spends; off while no stock is used at all
@@ -437,8 +445,9 @@ end)
 
 -- FRV-456: more than 12 rows stand in two columns, split between whole groups (a parent never apart from its children),
 -- read down the left column and then the right one; the dialog grows wider, not taller. Picks' dialog: Include not learned
--- recipes and Include not learned crafting stations with their children on the left, Exclude crafting and the rest on
--- the right. 12 rows or fewer stay one column
+-- recipes, Include not learned crafting stations and Exclude crafting with their children on the left, Exclude vendor
+-- flips and the rest on the right (FRV-587's five rows under Exclude already listed items moved the split). 12 rows or
+-- fewer stay one column
 H.test("filters dialog: more than 12 rows in two columns, a parent with its children", function()
     local FM, env, view = LoadMeasured()
     view.open = true
@@ -447,17 +456,18 @@ H.test("filters dialog: more than 12 rows in two columns, a parent with its chil
     local rows = Shown(env)
     H.eq(#rows > 12, true, "Picks' dialog has more than 12 rows: " .. #rows)
     local leftX = RowOf(env, "learn").label.pt[4]
-    local function Col(key) return RowOf(env, key).label.pt[4] >= RowOf(env, "noCraft").label.pt[4] and "right" or "left" end
+    local function Col(key) return RowOf(env, key).label.pt[4] >= RowOf(env, "noVendor").label.pt[4] and "right" or "left" end
     H.eq(leftX, 14, "Include not learned recipes at the left edge")
-    H.eq(RowOf(env, "noCraft").label.pt[4] > 200, true, "Exclude crafting starts the right column")
-    H.same({ RowOf(env, "learn").label.pt[5], RowOf(env, "noCraft").label.pt[5] }, { -(30 + 13), -(30 + 13) },
+    H.eq(RowOf(env, "noVendor").label.pt[4] > 200, true, "Exclude vendor flips starts the right column")
+    H.same({ RowOf(env, "learn").label.pt[5], RowOf(env, "noVendor").label.pt[5] }, { -(30 + 13), -(30 + 13) },
         "both columns start below the title")
-    for _, key in ipairs({ "learn", "overSkill", "overSkillCap", "stations", "stationOverSkill" }) do
+    for _, key in ipairs({ "learn", "overSkill", "overSkillCap", "stations", "stationOverSkill", "noCraft", "craftDiversity",
+        "skillUp", "noStock" }) do
         H.eq(Col(key), "left", key .. " in the left column")
     end
-    for _, key in ipairs({ "noCraft", "skillUp", "noStock", "craftDiversity", "noVendor", "noFlip", "noDip", "noListed",
-        "allGold" }) do
-        if RowOf(env, key).label:IsShown() then H.eq(Col(key), "right", key .. " in the right column") end
+    for _, key in ipairs({ "noVendor", "noFlip", "noDip", "noListed", "listedNote", "listedCount", "listedValue",
+        "listedShare8", "listedShare24", "allStock", "allGold" }) do
+        H.eq(Col(key), "right", key .. " in the right column")
     end
     -- the left column top to bottom, then the right one: each column's rows one below the other in the options' order
     local lastY = {}
@@ -472,7 +482,7 @@ H.test("filters dialog: more than 12 rows in two columns, a parent with its chil
         if Col(key) == "left" then left = left + 1 else right = right + 1 end
     end
     H.eq(w.h, 30 + math.max(left, right) * 26 + 14 - 4, "as tall as its taller column")
-    H.eq(w.w > RowOf(env, "noCraft").label.pt[4], true, "wide enough for the right column")
+    H.eq(w.w > RowOf(env, "noVendor").label.pt[4], true, "wide enough for the right column")
     -- Craft's dialog has 12 rows or fewer: one column
     view.tab = "latest"
     FM.FiltersDialogSync("latest")
@@ -484,8 +494,8 @@ H.test("filters dialog: more than 12 rows in two columns, a parent with its chil
 end)
 
 -- FRV-385: "Restore defaults" on the title line, left of the X, sets every filter of the tab's set that its dialog holds
--- and its filter row shows back to its default, as one change (FM.TableFiltersChanged once); a threshold of "Exclude
--- already listed items" not in use, the other tabs' sets and the settings stay
+-- and its filter row shows back to its default, as one change (FM.TableFiltersChanged once); the four thresholds of
+-- "Exclude already listed items" with their own boxes too (FRV-587); the other tabs' sets and the other settings stay
 H.test("filters dialog: Restore defaults sets the tab's filters back to their defaults at once, nothing else", function()
     local FM, env, view = LoadMeasured()
     local calls = {}
@@ -502,12 +512,13 @@ H.test("filters dialog: Restore defaults sets the tab's filters back to their de
     H.same({ restore.pt[1], restore.pt[3], close.pt[1], close.pt[2] == w, close.pt[3] }, { "RIGHT", "LEFT", "TOPRIGHT", true,
         "TOPRIGHT" }, "right next to the X at the top right")
     H.eq(type(restore.scripts.OnEnter), "function", "a tooltip on hover")
-    -- Picks: checkboxes, number boxes, the Skill up dropdown and a share changed; the value threshold is not in use, so
-    -- its stored value and the share of C/24h (not in use either) stay
+    -- Picks: checkboxes, number boxes, the Skill up dropdown and the thresholds changed, two of their boxes too
     local picks = FM.FilterSet("picks")
     picks.learn, picks.noVendor, picks.noDip, picks.noListed = false, true, false, true
     picks.overLevelCap, picks.craftDiversity, picks.listedShare8, picks.skillUp = 9, 3, 40, 2
     picks.listedValue, picks.listedShare24 = 50000, 7
+    local s = FM.GetSettings()
+    s.tableListedCountOn, s.tableListedValueOn, s.tableNoOutliers = false, true, false
     local craft = FM.FilterSet("latest")
     craft.profitable, craft.skillUp, craft.overSkillCap = false, 3, 20
     FM.FilterSet("learn").learnProfitable = true
@@ -519,12 +530,14 @@ H.test("filters dialog: Restore defaults sets the tab's filters back to their de
             H.eq(picks[key], FM.FILTER_DEFAULTS[key], key .. " back to its default")
         end
     end
-    H.same({ picks.listedValue, picks.listedShare24 }, { 50000, 7 }, "the thresholds not in use keep their values")
+    H.same({ picks.listedValue, picks.listedShare24 }, { 1, 5 }, "a threshold not in use gets its default too")
+    H.same({ s.tableListedCountOn, s.tableListedValueOn, s.tableListedShare8On, s.tableListedShare24On },
+        { true, false, true, false }, "their boxes back to count and share of C/8h")
     H.same({ RowOf(env, "learn").check.checked, RowOf(env, "overLevelCap").box.text, RowOf(env, "listedShare8").box.text },
         { true, "5", "15" }, "the dialog shows the defaults")
     H.same({ craft.profitable, craft.skillUp, craft.overSkillCap, FM.FilterSet("learn").learnProfitable }, { false, 3, 20, true },
         "the other tabs' sets are untouched")
-    H.eq(FM.GetSettings().tableListedValueOn, false, "the settings are untouched")
+    H.eq(s.tableNoOutliers, false, "the other settings are untouched")
     -- Craft: its filter row's Is profitable and Skill up come back too
     view.tab = "latest"
     FM.FiltersDialogSync("latest")

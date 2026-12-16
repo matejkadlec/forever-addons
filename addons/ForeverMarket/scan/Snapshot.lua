@@ -386,6 +386,14 @@ FM.On("PLAYER_LOGOUT", function()
     if finishSave then finishSave() end
 end)
 
+-- What the "saved" line of the first automatic scan of a realm and faction adds (FRV-416, until 1.172 its "started"
+-- line): that the scans run by themselves; "/fm options" follows as the line's value
+local function FirstAutoText()
+    return string.format(" It started by itself: %s reads the whole Auction House when you open it%s. Change it in",
+        FM.DISPLAY_NAME, FM.GetSettings().rescanWhileOpen and " and again every 15 minutes while it stays open"
+        or " (the server allows one every 15 minutes)")
+end
+
 function FM.FinalizeSnapshot(snap, onDone)
     -- the Battle.net feed import replaces r.last and appends records: diff against what it leaves behind
     if FM.feedImporting then
@@ -492,7 +500,8 @@ function FM.FinalizeSnapshot(snap, onDone)
         FM.dataVersion = FM.dataVersion + 1
         if FM.RecordGold then FM.RecordGold(true, leaving) end
 
-        if FM.GetSettings().chatSummary then
+        -- one you started prints its line whatever "Chat lines for automatic scans" says (FRV-595)
+        if snap.byPlayer or FM.GetSettings().chatSummary then
             local sinceText = useDiff
                 and string.format(", %s sold across %d items in the last %s", FM.FormatCount(totals.sold), totals.soldItems, FM.FormatAge(gap))
                 or ""
@@ -500,7 +509,8 @@ function FM.FinalizeSnapshot(snap, onDone)
             -- "rep": another AddOn's full scan that the deep scan read (FRV-130)
             FM.Print(string.format("%s saved: %s auctions, %s items%s%s.",
                 snap.source == "rep" and "Another AddOn's full scan" or "Deep scan",
-                FM.FormatCount(snap.nAuctions), FM.FormatCount(#snap.order), sinceText, auctionatorText))
+                FM.FormatCount(snap.nAuctions), FM.FormatCount(#snap.order), sinceText, auctionatorText)
+                .. (snap.firstAuto and FirstAutoText() or ""), snap.firstAuto and (FM.SLASH_COMMAND .. " options") or nil)
         end
         FM.TimingDone(timing)
         if FM.OnDeepScanSaved and not leaving then

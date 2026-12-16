@@ -476,6 +476,7 @@ function FM.TourWorld()
     w.scanText = w.ah and ScanText() or nil
     local s = FM.GetSettings and FM.GetSettings() or {}
     w.autoScan = s.autoDeepScan and true or false
+    w.ahButtons = s.ahButtons ~= false
     w.shiftTips = s.tableShiftTips and true or false
     w.rowTips = s.rowTips ~= false
     w.dynamicPicks = s.tablePicksDynamic and true or false

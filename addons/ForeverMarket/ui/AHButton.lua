@@ -2,8 +2,10 @@ local _, FM = ...
 
 -- Small buttons on the Auction House title bar, right to left: "FM: snipe" opens the snipe window (sniping runs
 -- while it is open), "FM: scan" starts a deep scan (FRV-84; disabled while one runs or the server's 15 minutes are
--- not over, the tooltip says why), "FM: table" opens the market table. And the market table's search at the AH
--- (FM.SearchAH, FRV-47): Auctionator's shopping list when Auctionator is loaded, else Blizzard's Buy list.
+-- not over, the tooltip says why), "FM: table" opens the market table. A part that is off has no button, and
+-- "Show the FM: buttons on the Auction House window" off hides all three (FRV-596, FM.AHButtonShown).
+-- And the market table's search at the AH (FM.SearchAH, FRV-47): Auctionator's shopping list when Auctionator is
+-- loaded, else Blizzard's Buy list.
 
 local button
 local scanButton
@@ -123,8 +125,37 @@ local function UpdateScanButton()
     scanButton:SetEnabled(FM.DeepScanRefusal() == nil)
 end
 
+-- The buttons that show (FM.AHButtonShown), side by side from the AH's X to the left without a gap for a hidden one;
+-- laid out again only when that changed (the scan's progress calls FM.UpdateAHButton every frame)
+local laidOut
+local function LayoutButtons()
+    local frame = _G.AuctionHouseFrame
+    if not (button and tableButton and frame) then return end
+    local list, sign = { { "snipe", button }, { "scan", scanButton }, { "table", tableButton } }, ""
+    for _, b in ipairs(list) do
+        b.on = FM.AHButtonShown(b[1])
+        sign = sign .. (b.on and "1" or "0")
+    end
+    if sign == laidOut then return end
+    laidOut = sign
+    local last
+    for _, b in ipairs(list) do
+        b[2]:SetShown(b.on)
+        if b.on then
+            b[2]:ClearAllPoints()
+            if last or frame.CloseButton then
+                b[2]:SetPoint("RIGHT", last or frame.CloseButton, "LEFT", -4, 0)
+            else
+                b[2]:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -2)
+            end
+            last = b[2]
+        end
+    end
+end
+
 function FM.UpdateAHButton()
     UpdateScanButton()
+    LayoutButtons()
     if not button then return end
     button:SetText(FM.SnipeIsActive and FM.SnipeIsActive() and "FM: sniping" or "FM: snipe")
 end
@@ -163,12 +194,7 @@ local function CreateButton()
     if button or not frame then return end
     button = CreateFrame("Button", "ForeverMarketAHButton", frame, "UIPanelButtonTemplate")
     button:SetSize(86, 20)
-    local anchor = frame.CloseButton
-    if anchor then
-        button:SetPoint("RIGHT", anchor, "LEFT", -4, 0)
-    else
-        button:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -30, -2)
-    end
+    local anchor = frame.CloseButton -- (the buttons' places: LayoutButtons)
     button:SetFrameLevel((anchor and anchor:GetFrameLevel() or frame:GetFrameLevel()) + 2)
     button:SetScript("OnClick", function() FM.ToggleSnipe() end) -- guide: ah.buttons
     button:SetScript("OnEnter", ShowTooltip)
@@ -177,7 +203,6 @@ local function CreateButton()
     -- deep scan, left of the snipe button: the same deep scan as the automatic one (FM.StartDeepScan)
     scanButton = CreateFrame("Button", "ForeverMarketAHScanButton", frame, "UIPanelButtonTemplate")
     scanButton:SetSize(76, 20)
-    scanButton:SetPoint("RIGHT", button, "LEFT", -4, 0)
     scanButton:SetFrameLevel(button:GetFrameLevel())
     scanButton:SetText("FM: scan")
     scanButton:SetMotionScriptsWhileDisabled(true) -- the tooltip says why it is disabled
@@ -199,7 +224,6 @@ local function CreateButton()
     -- the marketplace, left of the scan button
     tableButton = CreateFrame("Button", "ForeverMarketAHTableButton", frame, "UIPanelButtonTemplate")
     tableButton:SetSize(76, 20)
-    tableButton:SetPoint("RIGHT", scanButton, "LEFT", -4, 0)
     tableButton:SetFrameLevel(button:GetFrameLevel())
     tableButton:SetText("FM: table")
     tableButton:SetScript("OnClick", function() FM.ToggleTable() end) -- guide: ah.buttons

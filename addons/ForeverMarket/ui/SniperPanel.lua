@@ -1646,9 +1646,9 @@ function FM.SnipeAmountAsked()
     return amount and amount:IsShown() and amount.ask or nil
 end
 
--- It follows the AH (FRV-39): it hides when the AH closes and comes back when the AH opens again in this session,
--- unless it was closed by hand meanwhile. A frame later: Esc closes the AH before the special frames
--- (CloseWindows, then CloseSpecialWindows), so an Esc that closes both hides it by hand first and it stays closed
+-- It follows the AH (FRV-39): it hides when the AH closes and comes back when the AH opens again in this session
+-- (unless Settings > Sniper > Sniper window switches that off, FRV-596), but not when it was closed by hand meanwhile. A
+-- frame later: Esc closes the AH before the special frames (CloseWindows, then CloseSpecialWindows), so an Esc that closes both hides it by hand first and it stays closed
 FM.On("AUCTION_HOUSE_CLOSED", function()
     C_Timer.After(0, function()
         if FM.ahOpen or not (frame and frame:IsShown()) then return end
@@ -1661,7 +1661,8 @@ end)
 
 FM.On("AUCTION_HOUSE_SHOW", function()
     if not reopenWithAH or (frame and frame:IsShown()) then return end
-    if FM.SniperEnabled and not FM.SniperEnabled() then
+    -- the sniper off, or "Reopen it with the Auction House" (FRV-596): it stays closed
+    if (FM.SniperEnabled and not FM.SniperEnabled()) or not FM.GetSettings().snipeReopen then
         reopenWithAH = false
         return
     end

@@ -5,8 +5,8 @@ local _, FM = ...
 --
 -- One page with tabs (FRV-255; until then one long column of options): a header on every tab (the title with the
 -- version, the one-line description, Defaults and Settings scope at the top right), Blizzard's top tabs under it
--- (General, Marketplace, Tabs (FRV-330: which tabs the marketplace shows), Tooltips (FRV-546: what each tab's row
--- tooltip shows), Picks, Sniper, Watchlist, About; the tab used last comes back for the session), and on each tab
+-- (General, Marketplace, Picks, Sniper, Watchlist, Tabs (FRV-330: which tabs the marketplace shows), Tooltips (FRV-546:
+-- what each tab's row tooltip shows), About; the tab used last comes back for the session), and on each tab
 -- groups in thin bordered boxes with a gold header (Tabs and Tooltips: each in its tab group's color). Labels are short, the explanations are the tooltips; an option
 -- that depends on another is indented under it and greyed while it is off, a part that is off (FRV-253) greys its
 -- controls. Percentages and hours are sliders with a value box, money is gold, silver and copper boxes; every control
@@ -67,6 +67,7 @@ local checkboxes = {}
 local inputs = {}
 local dropdowns = {}
 local infoText
+local keyTexts = {} -- "key: U" right of Open marketplace and Open sniper (FRV-587): { text, binding }
 local tourButton -- "Start the tour" / "Stop the tour" (FRV-161): its label follows the tour's state
 -- the sound pickers (FRV-147: a met price watch's; FRV-560: the sniper's offer and purchase): { dd, key, default }
 -- each, their text set by Refresh, not by the menu
@@ -143,9 +144,9 @@ end
 -- The two parts' switches (FRV-253), both on by default, read when the tooltip shows: the keys as they are bound now
 -- (FRV-585, as the login line names them), and for the marketplace the feed and Auctionator's prices only where they are
 -- installed (FRV-432)
-local function Ways(binding, button, command)
+local function Ways(binding, command) -- not the "FM:" button: a part that is off has none (FRV-596)
     local key = FM.BoundKey(binding)
-    return (key and key .. ", " or "") .. button .. " at the AH, " .. FM.SLASH_COMMAND .. command
+    return (key and key .. ", " or "") .. FM.SLASH_COMMAND .. command
 end
 local PART_TIPS = {
     market = function()
@@ -155,12 +156,12 @@ local PART_TIPS = {
         goOn[#goOn + 1] = "the item tooltips"
         if FM.AuctionatorInstalled and FM.AuctionatorInstalled() then goOn[#goOn + 1] = "Auctionator's prices" end
         local list = table.concat(goOn, ", ", 1, #goOn - 1) .. " and " .. goOn[#goOn]
-        return "Off: the marketplace does not open (" .. Ways("FOREVERMARKET_TABLE", "FM: table", "")
+        return "Off: the marketplace does not open (" .. Ways("FOREVERMARKET_TABLE", "")
             .. ") and plans nothing, the price watches stop, and its options here are greyed. "
             .. list:sub(1, 1):upper() .. list:sub(2) .. " go on."
     end,
     sniper = function()
-        return "Off: the sniper window does not open (" .. Ways("FOREVERMARKET_SNIPE", "FM: snipe", " snipe")
+        return "Off: the sniper window does not open (" .. Ways("FOREVERMARKET_SNIPE", " snipe")
             .. "), the mouse wheel buys nothing at the AH and the marketplace's Shift+click does not snipe. Its items and budgets are kept."
     end,
 }
@@ -172,6 +173,20 @@ local function AuctionatorTip()
         .. " of an item its lowest price and the units listed go into Auctionator's price database, so Auctionator stays current without a full scan of its own. On by default; untick it to stop it."
     if not FM.AuctionatorInstalled or FM.AuctionatorInstalled() then return text end
     return FM.AUCTIONATOR_MISSING .. "\n\n" .. text
+end
+
+-- "Deep scan when the AH opens": how you start one yourself, the button only while it shows (FRV-596)
+local function AutoScanTip()
+    return "A deep scan of the whole Auction House each time you open it, every 15 minutes at most (the AH allows one per 15 minutes). Off: only when you start one ("
+        .. (FM.GetSettings().ahButtons and "FM: scan at the AH, " or "") .. FM.SLASH_COMMAND .. " scan)."
+end
+
+-- "Chat lines for automatic scans" (FRV-595): the feed's and Auctionator's lines only where they are installed (FRV-432)
+local function AutoChatTip()
+    local more = FM.FeedInstalled() and ", a feed import" or ""
+    if not FM.AuctionatorInstalled or FM.AuctionatorInstalled() then more = more .. ", a scan of Auctionator" end
+    return "One line when a deep scan that started by itself is saved" .. more
+        .. ", and one when closing the Auction House cut such a scan off. Off: none of these. A scan you start yourself and every error print either way (default on)."
 end
 
 -- Settings scope (FRV-254): which values the marketplace's filters, the Picks row and this page's plan and row
@@ -396,6 +411,10 @@ local function Refresh()
     for _, d in ipairs(dependents) do ShowEnabled(d, settings) end
     for _, c in ipairs(tabChecks) do ShowTabCheck(c) end
     for _, c in ipairs(sectionChecks) do c:SetChecked(FM.RowTipSectionOn(c.tipTab, c.tipSection)) end
+    for _, k in ipairs(keyTexts) do
+        local key = FM.BoundKey(k.binding)
+        k.text:SetText(key and ("key: " .. FM.COLOR.ORANGE .. key .. "|r") or "no key")
+    end
     if tourButton and FM.TourButtonLabel then tourButton:SetText(FM.TourButtonLabel()) end
     if infoText and FM.realm then
         local r = FM.realm
@@ -442,6 +461,7 @@ local function ResetToDefaults()
     if most and (tonumber(settings.tableInvestPct) or 0) > most then settings.tableInvestPct = most end
     for part in pairs(FM.PART_KEYS) do FM.SetPartEnabled(part, true) end
     if FM.LayersApply then FM.LayersApply() end
+    if FM.UpdateAHButton then FM.UpdateAHButton() end -- the buttons on the AH window (FRV-596)
     FM.ViewChanged()
     if FM.trade and FM.PlanPicks then FM.PlanPicks() end
     if FM.RefreshTable then FM.RefreshTable() end
@@ -562,6 +582,7 @@ local function Check(g, def, col)
                 if key == "watchLiveCheck" and FM.RefreshSnipe then FM.RefreshSnipe() end -- the sniper's banner
             end
             ListFilterChanged(key)
+            if key == "ahButtons" and FM.UpdateAHButton then FM.UpdateAHButton() end -- at once (FRV-596)
             -- the items without max units stop or start sniping at once (FRV-506)
             if key == "snipeRequireUnits" and FM.SnipeUnitsRuleChanged then FM.SnipeUnitsRuleChanged() end
             if FM.RefreshTable then FM.RefreshTable() end
@@ -1096,10 +1117,18 @@ end
 
 ---------------------------------------------------------------- the tabs
 
--- Every tab with its groups. The grouping is FRV-255's; Watchlist is a tab of its own (FRV-145, FRV-147 and FRV-151
--- came after the ticket: nine controls that would make the Marketplace tab scroll); Tabs (FRV-330) shows or hides the
--- marketplace's tabs, Tooltips (FRV-546) chooses what their row tooltips show (eight tabs fit the strip, a ninth would not)
-local TAB_NAMES = { "General", "Marketplace", "Tabs", "Tooltips", "Picks", "Sniper", "Watchlist", "About" }
+-- Every tab with its groups: first what the AddOn does, then how it looks (Tabs, Tooltips), About last (FRV-587; the
+-- tabs are FRV-255's). Watchlist is a tab of its own (nine controls that would make the Marketplace tab scroll); Tabs
+-- (FRV-330) shows or hides the marketplace's tabs, Tooltips (FRV-546) chooses what their row tooltips show (eight tabs
+-- fit the strip, a ninth would not). Inner numbers of a rule stand in the tab's last group, Advanced
+local TAB_NAMES = { "General", "Marketplace", "Picks", "Sniper", "Watchlist", "Tabs", "Tooltips", "About" }
+
+-- "key: U" right of a button of the page: the key bound to it now; Refresh fills it
+local function KeyText(g, button, binding)
+    local text = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    text:SetPoint("LEFT", button, "RIGHT", 8, 0)
+    keyTexts[#keyTexts + 1] = { text = text, binding = binding }
+end
 
 local BUILD = {}
 
@@ -1107,33 +1136,45 @@ function BUILD.General(tab)
     local g = Group(tab, "Marketplace and sniper")
     Check(g, { part = "market", label = "Enable marketplace", tip = PART_TIPS.market })
     Check(g, { part = "sniper", label = "Enable sniper", tip = PART_TIPS.sniper }, 2)
+    KeyText(g, Button(g, "Open marketplace", 160, function() FM.OpenTable() end, nil, "market"), "FOREVERMARKET_TABLE")
+    KeyText(g, Button(g, "Open sniper", 130, function() FM.ShowSnipe() end, COL2_X + 4, "sniper"), "FOREVERMARKET_SNIPE")
+    g.y = g.y - 32
+    Text(g, "Change the keys in Options > Keybindings > Jim's Forever AddOns.", "GameFontDisableSmall")
     EndGroup(g)
 
-    g = Group(tab, "Scanning")
-    Check(g, { key = "autoDeepScan", label = "Deep scan when the AH opens",
-        tip = "A deep scan of the whole Auction House each time you open it, every 15 minutes at most (the AH allows one per 15 minutes). Off: only when you start one (FM: scan at the AH, " .. FM.SLASH_COMMAND .. " scan)." })
+    -- what happens by itself at the AH (FRV-596: all but the two scans)
+    g = Group(tab, "At the Auction House")
+    Check(g, { key = "autoDeepScan", label = "Deep scan when the AH opens", tip = AutoScanTip })
     -- scan/DeepScan.lua scans again only while both are on (FRV-251)
     Check(g, { key = "rescanWhileOpen", parent = "autoDeepScan", label = "Repeat every 15 min while it stays open",
         tip = "Deep scan again every 15 minutes while the Auction House stays open. Works only with Deep scan when the AH opens: greyed while it is off, its own choice kept." })
-    EndGroup(g)
-
-    g = Group(tab, "Integration and display")
-    -- the labels of FRV-251; the old ones are the tooltips
-    Check(g, { key = "feedAuctionator", label = "Feed Auctionator from Forever Marketplace", tip = AuctionatorTip,
-        needs = FM.AuctionatorInstalled })
-    Check(g, { key = "chatSummary", label = "Chat lines for automatic scans",
-        tip = "The chat lines of the scans that run by themselves: that a deep scan started, and how many items it saved and what changed. Off: a scan you start yourself still says that it started (default on)." })
+    Check(g, { key = "undercutOnOpen", label = "Undercut scan when the AH opens",
+        tip = "On (the default): each time you open the Auction House, every item you have auctions of is searched once, so the Auctions tab knows who undercut you. Off: only the Auctions tab's Undercut scan button does it." })
+    Check(g, { key = "ahButtons", label = "Show the FM: buttons on the Auction House window",
+        tip = "FM: table, FM: scan and FM: snipe in the title bar of the Auction House window (default on). The marketplace or the sniper switched off has no button either way." })
+    Check(g, { key = "openWithAH", part = "market", label = "Open the marketplace when the AH opens",
+        tip = "Off (the default): the marketplace opens only when you open it. On: it opens by itself once each time you open the Auction House; close it and it stays closed until the next time." })
+    Check(g, { key = "closeWithAH", part = "market", parent = "openWithAH", label = "Close it with the AH",
+        tip = "On: the marketplace closes with the Auction House when it had opened by itself; one you opened stays. Off (the default): it stays open. Greyed while Open the marketplace when the AH opens is off, its own choice kept." })
     EndGroup(g)
 
     g = Group(tab, "Windows")
     DropdownRow(g, { key = "windowMarket", kind = "priority", label = "Marketplace window priority", part = "market" })
     DropdownRow(g, { key = "windowSniper", kind = "priority", label = "Sniper window priority", part = "sniper" })
     Text(g, PRIORITY_NOTE, "GameFontDisableSmall", CONTROL_X)
-    local open = Button(g, "Open marketplace", 160, function() FM.OpenTable() end, nil, "market")
-    Button(g, "Open sniper", 130, function() FM.ShowSnipe() end, 14 + 160 + 10, "sniper")
-    g.y = g.y - 30
     EndGroup(g)
-    return open
+
+    g = Group(tab, "Chat")
+    Check(g, { key = "chatSummary", label = "Chat lines for automatic scans", tip = AutoChatTip })
+    Check(g, { key = "chatLogin", label = "Chat line at login with the keys",
+        tip = "The line at every login and /reload that names the keys of the marketplace and the sniper (default on). Off: no line, but a key this AddOn takes from another action is always named." })
+    EndGroup(g)
+
+    g = Group(tab, "Other AddOns")
+    -- the label of FRV-251; the old one is the tooltip
+    Check(g, { key = "feedAuctionator", label = "Feed Auctionator from Forever Marketplace", tip = AuctionatorTip,
+        needs = FM.AuctionatorInstalled })
+    EndGroup(g)
 end
 
 function BUILD.Marketplace(tab)
@@ -1152,18 +1193,18 @@ function BUILD.Marketplace(tab)
     MinProfitRows(g, "tableMinFlip", "Min. Flip profit", "Min. Flip profit")
     EndGroup(g)
 
-    -- these two feed the item tooltips' cost too: never greyed
-    g = Group(tab, "Materials")
-    SliderRow(g, { key = "tableMatRefHours", label = "Material price: average of the last", suffix = "hours", x = 250 })
-    SliderRow(g, { key = "tableTimePct", label = "Buy a material you could craft: up to", suffix = "% dearer per second saved",
-        x = 250 })
-    EndGroup(g)
-
     -- FRV-11: what your other characters hold, in the tooltips ("Also on") and in Picks; FRV-12: their professions on
     -- Craft, Learn and Picks; never greyed (the item tooltip shows it with the marketplace off too)
     g = Group(tab, "Characters")
     Check(g, { key = "stockOtherChars", replan = true, label = "Count my other characters",
         tip = "On (the default): what your other characters of this realm and faction hold shows as \"Also on\" in the tooltips, and their professions count on Craft, Learn and Picks. Off: only the character you are logged in with." })
+    EndGroup(g)
+
+    -- these two feed the item tooltips' cost too: never greyed
+    g = Group(tab, "Advanced")
+    SliderRow(g, { key = "tableMatRefHours", label = "Material price: average of the last", suffix = "hours", x = 250 })
+    SliderRow(g, { key = "tableTimePct", label = "Buy a material you could craft: up to", suffix = "% dearer per second saved",
+        x = 250 })
     EndGroup(g)
 end
 
@@ -1313,29 +1354,10 @@ function BUILD.Picks(tab)
     DropdownRow(g, { key = "tableProfitLogic", kind = "logic", label = "Profit", indent = CHILD_INDENT, part = "market" })
     EndGroup(g)
 
-    -- Picks (FRV-389): which thresholds "Exclude already listed items" uses; one unchecked is not used and has no row in
-    -- the Filters dialog (FM.FilterRowPresent). One column, no second one: the tab has little room
-    g = Group(tab, "Thresholds")
-    caption = Text(g, "For \"Exclude already listed items\" in the Picks filters:", "GameFontHighlight")
-    dependents[#dependents + 1] = { controls = {}, label = caption, part = "market" }
-    local THRESHOLD_TIP = "Checked: \"Exclude already listed items\" uses this threshold, and the Picks filters show it. Unchecked: it is off, not used and not in the Filters dialog."
-    for _, t in ipairs({ { "tableListedCountOn", "Listed items count threshold", "checked" },
-        { "tableListedValueOn", "Listed items value threshold", "unchecked" },
-        { "tableListedShare8On", "Listed share threshold C/8h", "checked" },
-        { "tableListedShare24On", "Listed share threshold C/24h", "unchecked" } }) do
-        Check(g, { key = t[1], part = "market", replan = true, label = t[2],
-            tip = THRESHOLD_TIP .. " Default " .. t[3] .. "." })
-    end
-    EndGroup(g)
-
     g = Group(tab, "Plan size")
     -- Picks (FRV-268): each new plan chooses how many picks it has; off, the Picks row's [N] sets it as before
     Check(g, { key = "tablePicksDynamic", part = "market", replan = true, label = "Let the plan choose the number of picks",
         tip = "On (the default): each new plan chooses how many picks it has, from the budget, the Profit and what the AH offers; the Picks row shows the number, greyed. Off: you set it in the Picks row; your last number is kept." })
-    SliderRow(g, { key = "tableCircPct", label = "A pick sells at most",
-        suffix = "% of the item's sales in 24 hours (C/24h)", x = 150, part = "market" })
-    SliderRow(g, { key = "tableFirstPct", label = "First pick of an item you never sold:",
-        suffix = "% of its C/24h", x = 250, part = "market" })
     EndGroup(g)
 
     -- what leaves the list: completed picks (FRV-626), and how long "Hide plan from Picks" keeps one away (FRV-627)
@@ -1344,6 +1366,13 @@ function BUILD.Picks(tab)
         tip = "On (the default): a completed pick (green, \"10/10\") leaves at the next new plan (Refresh or a deep scan). Off: it stays until you Shift+click it or choose Mark as completed in its menu; until then the plan has no other pick of its item (a recipe you learned: none of its crafts)." })
     DropdownRow(g, { key = "tablePicksHideMinutes", kind = "hide", label = "Hide plan for", part = "market",
         tip = "How long Hide plan from Picks (a pick's right-click menu) keeps it out of the picks (default 2 hours). Its gold goes to the next pick, then it comes back by itself; with Auto-refresh off both wait for the next plan (Refresh or a deep scan)." })
+    EndGroup(g)
+
+    g = Group(tab, "Advanced")
+    SliderRow(g, { key = "tableCircPct", label = "A pick sells at most",
+        suffix = "% of the item's sales in 24 hours (C/24h)", x = 150, part = "market" })
+    SliderRow(g, { key = "tableFirstPct", label = "First pick of an item you never sold:",
+        suffix = "% of its C/24h", x = 250, part = "market" })
     EndGroup(g)
 end
 
@@ -1358,6 +1387,14 @@ function BUILD.Sniper(tab)
         "A sound when the sniper bought (default off; a coin).", "LOOT_WINDOW_COIN_SOUND")
     Check(g, { key = "snipeConfirmClick", part = "sniper", label = "Confirm every purchase with a second wheel step",
         tip = "Off (the default): a wheel step buys at once. On: the first step asks the server for the price, a second one (or Confirm) buys. The game may switch it on when it blocks the automatic confirm; a chat line then says so." })
+    -- FRV-595
+    Check(g, { key = "snipeChat", part = "sniper", label = "Chat lines for purchases and plan changes",
+        tip = "One line per purchase, and one when a new plan changes how many units the sniper still buys (default on). Off: neither; the sniper's banner still names each purchase. Errors, stops and why a purchase failed always print." })
+    EndGroup(g)
+
+    g = Group(tab, "Sniper window")
+    Check(g, { key = "snipeReopen", part = "sniper", label = "Reopen it with the Auction House",
+        tip = "The sniper window closes with the Auction House. On (the default): it opens again at your next visit, unless you closed it yourself. Off: it stays closed until you open it." })
     EndGroup(g)
 
     -- FRV-506: no item snipes without its max units unless you allow it, and what an item without a plan does

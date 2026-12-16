@@ -421,7 +421,10 @@ H.test("scope: every key of FM.CHAR_SETTINGS and of FM.DEFAULTS is one or the ot
         -- Settings > Tooltips (FRV-546): the row tooltips, account-wide like tooltip and tableShiftTips
         rowTips = true, rowTipSections = true, rowTipMaterialNotes = true, rowTipResultMore = true, rowTipHints = true,
         rowTipShiftFull = true, -- FRV-553
-        timingChat = true } -- /fm perf on (FRV-564)
+        timingChat = true, -- /fm perf on (FRV-564)
+        chatLogin = true, snipeChat = true, -- the login line, the sniper's chat lines (FRV-595), like chatSummary
+        -- what happens by itself at the Auction House (FRV-596), like autoDeepScan
+        undercutOnOpen = true, ahButtons = true, openWithAH = true, closeWithAH = true, snipeReopen = true }
     local unsorted = {}
     for key in pairs(FM.DEFAULTS) do
         if not FM.CHAR_SETTINGS[key] and not ACCOUNT[key] then unsorted[#unsorted + 1] = key end

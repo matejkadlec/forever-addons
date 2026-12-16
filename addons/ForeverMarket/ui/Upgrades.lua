@@ -1090,7 +1090,8 @@ function FM.UpgradesEmptyText()
         return "Waiting for Pawn to start..."
     end
     if not (FM.GearSnapshot and FM.GearSnapshot()) then
-        return "No gear data yet: run a deep scan at the Auction House (the \"FM: scan\" button)."
+        return "No gear data yet: run a deep scan at the Auction House ("
+            .. (FM.AHButtonShown("scan") and "the \"FM: scan\" button" or "/fm scan") .. ")."
     end
     if FM.UpgradesBusy() then
         if FM.UpgradesOverlayDue() then return "" end -- the overlay's bar says it (FRV-293)

@@ -194,6 +194,16 @@ local function ClosedReason()
     return text
 end
 
+-- Our scan was cut off by closing the AH: an error for one you started, for an automatic one a plain line that "Chat
+-- lines for automatic scans" silences (FRV-595); another AddOn's scan says nothing
+local function AbortClosed()
+    local deep = FM.deep
+    local ours, byPlayer = deep.source ~= "rep", deep.byPlayer
+    local reason = ours and ClosedReason() or nil
+    Abort(byPlayer and reason or nil, "closed")
+    if reason and not byPlayer and FM.GetSettings().chatSummary then FM.Print("Deep scan stopped: " .. reason) end
+end
+
 -- The server answered: its 15 minutes started with the request
 local function StartWindow()
     local deep = FM.deep
@@ -518,6 +528,10 @@ local function Walk(cut)
     end
     local snap = FM.NewSnapshot(deep.source)
     snap.unread, snap.namelessOf = {}, {} -- gear auctions to read again after the walk (FRV-215)
+    -- for its "saved" line (scan/Snapshot.lua, FRV-595): one you started always has it, and the first automatic one of
+    -- this realm and faction says that it runs by itself (FRV-416)
+    snap.byPlayer = not foreign and deep.byPlayer or nil
+    snap.firstAuto = not foreign and not deep.byPlayer and not HasSnapshot() or nil
     deep.snap = snap
     deep.reread = nil
     deep.retries, deep.retryAt, deep.lastNoAnswer = 0, nil, nil
@@ -529,7 +543,7 @@ local function Walk(cut)
     local function step()
         if deep.snap ~= snap then return end
         if not FM.ahOpen then
-            Abort(not foreign and ClosedReason() or nil, "closed")
+            AbortClosed()
             return
         end
         local stop = math_min(total, index + WALK_PER_FRAME)
@@ -611,7 +625,7 @@ local function WaitTick()
         return
     end
     if not FM.ahOpen then
-        Abort(deep.source ~= "rep" and ClosedReason() or nil, "closed")
+        AbortClosed()
         return
     end
     local now = GetTime()
@@ -661,6 +675,7 @@ local function BeginForeign(how)
     StopTicker()
     local late = how == "late" and deep.lastNoAnswer
     deep.how, deep.manual = how, false
+    if not late then deep.byPlayer = false end -- a late answer is still the request's: yours stays yours
     deep.source = late and "fm" or "rep"
     deep.retryAt, deep.retryToken = nil, (deep.retryToken or 0) + 1
     local a = NewAttempt(how)
@@ -786,16 +801,8 @@ local function Send()
         if geterrorhandler then geterrorhandler()(err) end
         return
     end
-    local settings = FM.GetSettings()
-    if not (deep.manual or settings.chatSummary) then return end
-    if deep.how == "auto" and not HasSnapshot() then
-        -- the first automatic scan of this realm and faction (FRV-416): that it runs by itself, and where to change it
-        FM.Print(string_format("Deep scan started by itself: %s reads the whole Auction House when you open it%s. It takes a few seconds, keep the Auction House open until it is saved. Change it in",
-            FM.DISPLAY_NAME, settings.rescanWhileOpen and " and again every 15 minutes while it stays open"
-            or " (the server allows one every 15 minutes)"), FM.SLASH_COMMAND .. " options")
-    else
-        FM.Print("Deep scan started, it takes a few seconds.")
-    end
+    -- an automatic scan says one line, once it is saved (FRV-595)
+    if deep.byPlayer then FM.Print("Deep scan started, it takes a few seconds.") end
 end
 
 local JUST_OPENED = "the Auction House just opened"
@@ -832,6 +839,7 @@ end
 local function Queue(how, delay)
     local deep = FM.deep
     deep.how, deep.manual = how, how == "manual"
+    if how ~= "retry" then deep.byPlayer = deep.manual end -- a retry belongs to whoever started the scan (FRV-595)
     deep.queuedAt = GetTime()
     deep.notBefore = deep.queuedAt + (delay or 0)
     deep.busy, deep.busySeen = nil, {}
@@ -963,7 +971,7 @@ FM.On("AUCTION_HOUSE_CLOSED", function()
         -- the walk is complete and only its unread gear links are read again (FRV-215): that ends, the scan is saved
         deep.rereadEnd()
     elseif state == "waiting" or state == "walking" then
-        Abort(deep.source ~= "rep" and ClosedReason() or nil, "closed")
+        AbortClosed()
     end
     -- a retry series ends with the visit
     deep.retries, deep.retryAt, deep.lastNoAnswer = 0, nil, nil

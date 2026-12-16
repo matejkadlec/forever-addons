@@ -17,7 +17,8 @@ local _, FM = ...
 -- in the table's filter row instead (FM.FILTER_ROW: Craft's Is profitable and Skill up, Learn's Is profitable, Flip's
 -- Exclude dip / vendor / AH flips), so Flip has no dialog; this file makes and lays out those controls too. Since 1.107
 -- Picks has "Crafting diversity" under Exclude crafting (FRV-364) and "Exclude already listed items" four thresholds
--- (FRV-389): a threshold's row is there only while Settings > Picks > Thresholds has it in use (FM.FilterRowPresent).
+-- (FRV-389), each row with a box of its own since 1.173 (FRV-587; until then the settings page chose them): ticked, the
+-- threshold is used. Those boxes are settings (tableListedCountOn, ...On), not filters of the tab's set.
 -- Since 1.136 "Restore defaults" left of the X sets the tab's filters back to their defaults at once (FRV-385,
 -- FM.FiltersRestoreDefaults): what its dialog holds and its filter row shows, nothing of another tab.
 
@@ -38,6 +39,7 @@ local COLUMN_ROWS = 12 -- more rows than this: two columns (FRV-456)
 local COLUMN_GAP = 10  -- between the two columns
 local TAB_NAME = { picks = "Picks", latest = "Craft", flips = "Flip", learn = "Learn", farm = "Farm" }
 local BOX_W = { [2] = 20, [3] = 28 } -- a number box as wide as its digits
+local USE_W = 22       -- a row's own checkbox before its label (FRV-587)
 local DROPDOWN_W = 110 -- a dropdown's width (Skill up)
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
 local CLOSE_W = 24     -- the X (UIPanelCloseButtonNoScripts), 3 px in from the corner
@@ -57,8 +59,10 @@ local PROFITABLE_TIP = "Only what earns: %s Unchecked%s: %s"
 -- option it is indented under without that (Picks' crafting options under Exclude crafting, FRV-291); box = the digits
 -- of its number box; money = a value in gold, silver and copper boxes; choices = a dropdown of these values;
 -- craftOnly = it only matters for crafting: greyed out in Picks' dialog while Exclude crafting is checked there (FRV-209);
+-- use = a setting with a checkbox of its own before the label: unticked, the row's value is not used and its box is grey
+-- (FRV-587), title = its tooltip's title; note = a line of text without a control (shown with its parent);
 -- to = a second box on the same row for this key (Farm's Mob level from / to, FRV-298); suffix = a text after the box
--- (the shares' "%", FRV-389)
+-- (the thresholds' units, FRV-389)
 local OPTIONS = {
     -- Craft (FRV-291) and Learn (FRV-290): the same words, Craft's checked by default (its list until 1.80), Learn's not
     { key = "profitable", label = "Is profitable",
@@ -107,17 +111,22 @@ local OPTIONS = {
     -- flips); with Exclude AH flips checked it does not matter for Picks, every AH flip is excluded there already
     { key = "noDip", label = "Exclude dip flips",
         tip = "Flips that wait for the price: they buy now and list only once the price is back ('wait until the price is ...'). A Buy-out lists now and stays (default on: no Dip flip)." },
-    -- FRV-389: four thresholds, each row there only while Settings > Picks > Thresholds has it in use
+    -- FRV-389: four thresholds, each used while its own box is ticked (FRV-587)
     { key = "noListed", label = "Exclude already listed items",
-        tip = "An item you already have on the AH (all your characters) is left out of Picks once your auctions of it reach every threshold below (default off). Settings > Picks > Thresholds chooses which are used; with none, any auction of yours does." },
-    { key = "listedCount", parent = "noListed", label = "Listed items count threshold", box = 3,
-        tip = "You have at least this many units of the item on the AH. Next to a share threshold this is a minimum: with fewer units the item is never left out. Default 1 (0 or empty becomes 1)." },
-    { key = "listedValue", parent = "noListed", label = "Listed items value threshold", money = true,
-        tip = "Your auctions of the item are worth at least this much in all, at your listing prices. Next to a share threshold this is a minimum too. Default 1c, which any auction reaches (0g 0s 0c becomes 1c)." },
-    { key = "listedShare8", parent = "noListed", label = "Listed share threshold C/8h", box = 3, suffix = "%",
-        tip = "Your auctions are at least this share of the item's C/8h, the units that leave the AH in about 8 hours. At 15%, a C/8h of 40 is reached with 6 units. Default 15% (0 or empty becomes 1)." },
-    { key = "listedShare24", parent = "noListed", label = "Listed share threshold C/24h", box = 3, suffix = "%",
-        tip = "The same against C/24h, the units that leave the AH in about 24 hours. C/24h is three times C/8h, so 5% here is the same as 15% there: use one of the two. Default 5% (0 or empty becomes 1)." },
+        tip = "An item you already have on the AH (all your characters) is left out of Picks once your auctions of it reach every ticked threshold below (default off). With none ticked, any auction of yours does." },
+    { key = "listedNote", parent = "noListed", note = true, label = "once your auctions of it reach every ticked threshold:" },
+    { key = "listedCount", parent = "noListed", use = "tableListedCountOn", label = "at least", box = 3, suffix = "units",
+        title = "At least this many units",
+        tip = "Ticked by default. You have at least this many units of the item on the AH. Next to a share threshold this is a minimum: with fewer units the item is never left out. Default 1 (0 or empty becomes 1)." },
+    { key = "listedValue", parent = "noListed", use = "tableListedValueOn", label = "worth at least", money = true,
+        title = "Worth at least this much",
+        tip = "Unticked by default. Your auctions of the item are worth at least this much in all, at your listing prices. Next to a share threshold this is a minimum too. Default 1c, which any auction reaches (0g 0s 0c becomes 1c)." },
+    { key = "listedShare8", parent = "noListed", use = "tableListedShare8On", label = "at least", box = 3,
+        suffix = "% of its C/8h", title = "At least this share of its C/8h",
+        tip = "Ticked by default. Your auctions are at least this share of the item's C/8h, the units that leave the AH in about 8 hours. At 15%, a C/8h of 40 is reached with 6 units. Default 15% (0 or empty becomes 1)." },
+    { key = "listedShare24", parent = "noListed", use = "tableListedShare24On", label = "at least", box = 3,
+        suffix = "% of its C/24h", title = "At least this share of its C/24h",
+        tip = "Unticked by default. The same against C/24h, the units that leave the AH in about 24 hours. C/24h is three times C/8h, so 5% here is the same as 15% there: use one of the two. Default 5% (0 or empty becomes 1)." },
     -- FRV-622: whose stock a craft uses (trade/Picks.lua); off while no stock is used at all
     { key = "allStock", label = "Stock of all characters", offBy = "noStock",
         offText = "Off while Exclude stock for crafting is checked: the plan buys every material.",
@@ -290,8 +299,9 @@ end)
 local function Tip(frame, opt, hook)
     local function Show(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(opt.label)
+        GameTooltip:AddLine(opt.title or opt.label)
         GameTooltip:AddLine(opt.tip, 1, 1, 1, true)
+        if opt.use then GameTooltip:AddLine("Unticked: this threshold is not used, its value is kept.", 1, 1, 1, true) end
         if opt.box or opt.money then GameTooltip:AddLine("Enter or click elsewhere to apply.", 0.6, 0.6, 0.6, true) end
         if opt.craftOnly and dialog and dialog.setName == "picks" and FM.FilterSet("picks").noCraft == true then
             GameTooltip:AddLine("Off while Exclude crafting is checked: the plan crafts nothing.", 1, 0.82, 0, true)
@@ -315,6 +325,14 @@ local function Apply(key, value)
     local set = FM.FilterSet(dialog.setName)
     if set[key] == value then return end
     set[key] = value
+    FM.TableFiltersChanged(dialog.setName)
+end
+
+-- A row's own checkbox (opt.use, FRV-587): the setting behind it, the plan follows as after any filter
+local function ApplyUse(key, on)
+    local settings = Settings()
+    if not (dialog and dialog.setName) or settings[key] == on then return end
+    settings[key] = on
     FM.TableFiltersChanged(dialog.setName)
 end
 
@@ -358,9 +376,23 @@ local function ShowPair(row)
     end
 end
 
+-- A row's own checkbox before its label (opt.use, FRV-587); a click on the label toggles it too
+local function UseCheck(w, row)
+    local opt = row.opt
+    local c = CreateFrame("CheckButton", nil, w, "UICheckButtonTemplate")
+    c:SetSize(USE_W, USE_W)
+    c:SetPoint("RIGHT", row.label, "LEFT", -2, 0)
+    c:SetScript("OnClick", function(self) ApplyUse(opt.use, self:GetChecked() and true or false) end)
+    Tip(c, setmetatable({ box = false, money = false }, { __index = opt })) -- no value to type in here
+    row.use = c
+end
+
 local function CreateRow(w, opt)
     local row = { opt = opt }
-    if opt.money then
+    if opt.note then
+        row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.width = 4
+    elseif opt.money then
         row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.label:SetText(opt.label)
         row.boxes = {}
@@ -504,7 +536,7 @@ local function CreateRow(w, opt)
         if row.suffix then
             row.Width = function()
                 local suffix = row.suffix:GetStringWidth()
-                if type(suffix) ~= "number" or suffix <= 0 then suffix = 10 end
+                if type(suffix) ~= "number" or suffix <= 0 then suffix = #opt.suffix * 8 end
                 return 10 + (BOX_W[opt.box] or 28) + 4 + suffix + 4
             end
         end
@@ -517,12 +549,14 @@ local function CreateRow(w, opt)
         if (opt.craftOnly or opt.offBy) and row.check.SetMotionScriptsWhileDisabled then row.check:SetMotionScriptsWhileDisabled(true) end
         row.width = 2 + 22
     end
+    if opt.use then UseCheck(w, row) end
     return row
 end
 
 local function SetRowShown(row, shown)
     row.label:SetShown(shown)
     if row.check then row.check:SetShown(shown) end
+    if row.use then row.use:SetShown(shown) end
     if row.box then row.box:SetShown(shown) end
     if row.suffix then row.suffix:SetShown(shown) end
     if row.dropdown then row.dropdown:SetShown(shown) end
@@ -534,21 +568,28 @@ local function SetRowShown(row, shown)
     for _, b in ipairs(row.pair or {}) do b:SetShown(shown) end
 end
 
-local function SetRowEnabled(row, on)
+-- A row greyed out or not; used: its own checkbox (opt.use) is ticked, else only the value's box is grey
+local function SetRowEnabled(row, on, used)
     local v = on and 1 or 0.5
+    if row.use then row.use:SetEnabled(on) end
     if row.check then
         row.check:SetEnabled(on) -- FM.TextCheck greys its text with it
     else
         row.label:SetTextColor(v, v, v)
     end
-    if row.box then row.box:SetEnabled(on) end
     if row.suffix then row.suffix:SetTextColor(v, v, v) end
+    if row.use then on = on and used end
+    if row.box then
+        row.box:SetEnabled(on)
+        if row.use then row.box:SetAlpha(on and 1 or 0.5) end -- an input box has no disabled look of its own
+    end
     if row.dropdown then
         row.dropdown:SetEnabled(on)
         row.dropdown:SetAlpha(on and 1 or 0.5)
     end
     for _, b in ipairs(row.boxes or {}) do
         b:SetEnabled(on)
+        if row.use then b:SetAlpha(on and 1 or 0.5) end
         b.coin:SetAlpha(on and 1 or 0.5)
     end
     for _, b in ipairs(row.pair or {}) do b:SetEnabled(on) end
@@ -638,23 +679,24 @@ local function Create()
     return w
 end
 
--- Whether a tab's dialog holds an option's row: the tab has the option (FM.FILTER_TABS), it is not in the tab's filter
--- row (FRV-326), and for a threshold of "Exclude already listed items" it is in use (Settings > Picks > Thresholds,
--- FRV-389: one not in use has no row at all, never a greyed one). The one rule for what the dialog holds: Layout and
--- whatever acts on its rows (FRV-385's Restore defaults resets only these)
+-- Whether a tab's dialog holds an option's row: the tab has the option (FM.FILTER_TABS) and it is not in the tab's
+-- filter row (FRV-326); a note goes with its parent. The one rule for what the dialog holds: Layout and whatever acts on
+-- its rows (FRV-385's Restore defaults resets only these)
 function FM.FilterRowPresent(tabId, key)
+    local opt = OPTION_BY_KEY[key]
+    if opt and opt.note then return FM.FilterRowPresent(tabId, opt.parent) end
     local tabs = tabId and FM.FILTER_TABS[key]
     if not (tabs and tabs[tabId]) then return false end
     if RowKeys(tabId)[key] then return false end
-    if FM.ListedThresholdOn and FM.ListedThresholdOn(key) == false then return false end
     return true
 end
 
 -- Restore defaults (FRV-385): every filter of a tab's set that its dialog holds (FM.FilterRowPresent) or its filter row
--- shows (FM.FILTER_ROW: Craft's Is profitable and Skill up) back to its default (FM.FILTER_DEFAULTS, core/Core.lua). A
--- threshold of "Exclude already listed items" not in use keeps its value, and so do the other tabs' sets, the settings
--- and the Settings scope. One change: FM.TableFiltersChanged once (Picks plans again, Farm computes again), not at all
--- when every value was its default already. Returns how many values changed
+-- shows (FM.FILTER_ROW: Craft's Is profitable and Skill up) back to its default (FM.FILTER_DEFAULTS, core/Core.lua), and
+-- the checkboxes of its rows that are settings (opt.use: the thresholds of "Exclude already listed items", FRV-587;
+-- FM.DEFAULTS). The other tabs' sets, the other settings and the Settings scope stay. One change:
+-- FM.TableFiltersChanged once (Picks plans again, Farm computes again), not at all when every value was its default
+-- already. Returns how many values changed
 function FM.FiltersRestoreDefaults(tabId)
     if not tabId then return 0 end
     local set, setName = FM.TableFilters(tabId)
@@ -663,6 +705,13 @@ function FM.FiltersRestoreDefaults(tabId)
         local default = FM.FILTER_DEFAULTS[key]
         if tabs[tabId] and default ~= nil and (inRow[key] or FM.FilterRowPresent(tabId, key)) and set[key] ~= default then
             set[key] = default
+            changed = changed + 1
+        end
+    end
+    local settings = Settings()
+    for _, opt in ipairs(OPTIONS) do
+        if opt.use and FM.FilterRowPresent(tabId, opt.key) and settings[opt.use] ~= FM.DEFAULTS[opt.use] then
+            settings[opt.use] = FM.DEFAULTS[opt.use]
             changed = changed + 1
         end
     end
@@ -694,6 +743,11 @@ local function Layout(w, tabId, setName)
             depth[opt.key] = above and depth[above] + 1 or 0
             row.label:SetText(opt.label)
             if row.check then row.check.Fit() end
+            if row.use then -- a click on the label toggles its checkbox, as wide as the label is in its font
+                local labelW = row.label:GetStringWidth()
+                if type(labelW) ~= "number" or labelW <= 0 then labelW = #opt.label * 7 end
+                row.use:SetHitRectInsets(0, -math_floor(labelW + 3), 0, 0)
+            end
             list[#list + 1] = row
         end
     end
@@ -714,7 +768,7 @@ local function Layout(w, tabId, setName)
             -- the right column starts past the widest row of the left one
             x0, y = width - PAD + COLUMN_GAP, TOP
         end
-        local x = x0 + PAD + depth[row.opt.key] * INDENT
+        local x = x0 + PAD + depth[row.opt.key] * INDENT + (row.use and USE_W + 2 or 0)
         row.label:ClearAllPoints()
         row.label:SetPoint("LEFT", w, "TOPLEFT", x, -(y + ROW_H / 2))
         width = math_max(width, x + row.label:GetStringWidth() + (row.Width and row.Width() or row.width) + PAD)
@@ -729,7 +783,7 @@ end
 -- The values of the set shown, children greyed out while a parent is unchecked (and in Picks' set the options for
 -- crafting while Exclude crafting is checked); a box you type in keeps its text
 local function Refresh(w)
-    local set = FM.FilterSet(w.setName)
+    local set, settings = FM.FilterSet(w.setName), Settings()
     local enabled = {}
     -- Picks' set with Exclude crafting checked: the options for crafting are off (FRV-209)
     local craftOff = w.setName == "picks" and set.noCraft == true
@@ -750,7 +804,9 @@ local function Refresh(w)
         elseif row.dropdown and row.dropdown.GenerateMenu and row.dropdown:IsShown() then
             row.dropdown:GenerateMenu() -- the selection text of the set shown
         end
-        SetRowEnabled(row, on)
+        local used = row.use and settings[row.opt.use] == true
+        if row.use then row.use:SetChecked(used) end
+        SetRowEnabled(row, on, used)
     end
 end
 

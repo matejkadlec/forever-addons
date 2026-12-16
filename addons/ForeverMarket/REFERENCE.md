@@ -168,14 +168,20 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   A list nobody asked for starts the 15 minutes only when it holds auctions. Auctionator's own full scan keeps its
   integration (scan/Auctionator.lua, `aucr`). Seen in the maintainer's AddOns on 2026-11-23: only Auctionator calls
   `ReplicateItems` (its replicate scan switched off), ForeverArtisan_Core only listens to the list
-* **What the chat says** (1.115, FRV-416): "Deep scan started, it takes a few seconds." when one starts (with "Chat
-  line after each saved scan" on, or one you started); the first automatic scan of a realm and faction without a
-  saved snapshot says more: that Forever Marketplace reads the whole Auction House when you open it and again every 15
-  minutes while it stays open, that it takes a few seconds with the AH open, and where to change it (`/fm options`).
-  Closing the AH while a scan of ours waits for its list or reads it: "Deep scan stopped: the Auction House was
-  closed. The server allows the next one in 14:40." (its 15 minutes started with the server's first answer; the time
-  `FM.DeepScanRefusal` gives), and before the first snapshot also "Nothing was saved yet: the marketplace stays empty
-  until the next deep scan."
+* **What the chat says** (1.115, FRV-416; 1.173, FRV-595): the switch is "Chat lines for automatic scans"
+  (Settings > General > Chat, `chatSummary`, on)
+  * A scan you start (`/fm scan`, "FM: scan") says "Deep scan started, it takes a few seconds." and "Deep scan saved:
+    ...", and a stop in red, whatever the switch says; so does a retry of it
+  * A scan that starts by itself says one line, once it is saved, and only with the switch on ("started" too until
+    1.172); so does another AddOn's full scan, Auctionator's ("Auctionator scan saved: ...") and the feed's import
+    ("Battle.net feed: ..."; these two printed always until 1.172). The first automatic one of a realm and faction
+    without a saved snapshot adds to it that Forever Marketplace reads the whole Auction House when you open it and
+    again every 15 minutes while it stays open, and where to change it (`/fm options`)
+  * Closing the AH while a scan of ours waits for its list or reads it: "Deep scan stopped: the Auction House was
+    closed. The server allows the next one in 14:40." (its 15 minutes started with the server's first answer; the time
+    `FM.DeepScanRefusal` gives), and before the first snapshot also "Nothing was saved yet: the marketplace stays empty
+    until the next deep scan."; an automatic one's is not red and under the switch
+  * A scan that failed (no answer, no auctions) always says so, in red
 * **`/fm scanlog [n]`** prints the last n attempts (10 without n) and what the deep scan does right now: when, whose
   (automatic, manual, retry, another AddOn's, Auctionator's, a list nobody asked for, a late answer, an update of the
   list read already), the try, the outcome, for another AddOn's list, a list nobody asked for or a late answer the
@@ -515,7 +521,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   bindings, in its own chat style: "[FM] Forever Marketplace: press U to open the marketplace, Y to open the sniper
   window" (a binding without a
   key: "type /fm ...", "/fm snipe"; while the client has not loaded the bindings yet at the login, the same line
-  comes a moment later, still after the `[JFA]` line)
+  comes a moment later, still after the `[JFA]` line). "Chat line at login with the keys" off (Settings > General >
+  Chat, `chatLogin`, 1.173, FRV-595): no such line; a key given or taken from another action still says so
 * Key bindings (`Bindings.xml`, Options → Keybindings → Jim's Forever AddOns): "Forever Marketplace: toggle
   marketplace window" and "toggle sniper window". The marketplace gets `U` (1.34, FRV-94) and the sniper window `Y`
   (1.50, FRV-1: `Z` until 1.49, a choice on a QWERTZ keyboard; `Y` on every layout, the client cannot tell the
@@ -532,7 +539,15 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   scan waits for a free AH (1.41), waits for the server, reads or saves, while Auctionator runs its own full scan,
   until the retry of a request without an answer and until the server's 15 minutes are over, and its tooltip says
   why, from `FM.DeepScanRefusal`, which `/fm scan` prints too; it also shows the age of the latest snapshot and what
-  made it: a deep scan, Auctionator's full scan, another AddOn's full scan or the Battle.net feed), "FM: table"
+  made it: a deep scan, Auctionator's full scan, another AddOn's full scan or the Battle.net feed), "FM: table". Since
+  1.173 (FRV-596) a part that is off has no button, and "Show the FM: buttons on the Auction House window" off
+  (Settings > General > At the Auction House, `ahButtons`) hides all three; the others move up, no gap stays
+  (`FM.AHButtonShown`)
+* What happens by itself when the AH opens (Settings > General > At the Auction House; 1.173, FRV-596): the deep scan
+  (below), the Undercut scan (Auctions, below) and, off by default, "Open the marketplace when the AH opens"
+  (`openWithAH`): once per visit, on the tab used last, so closed during the visit it stays closed until the next one;
+  an open one stays as it is. Under it "Close it with the AH" (`closeWithAH`, off) closes only a window that setting
+  opened: one you opened, or closed and opened again yourself, stays
 * Your characters (1.23, scan/Characters.lua): `/fm chars` lists the characters of this realm and faction (name in
   its class color with the surname, gold as last recorded, last seen, how old their saved bags, bank and mailbox
   are); `/fm forget <name>` (since 1.171 also "Forget <name>..." in the character dropdowns, and by itself, below) removes a deleted, renamed or moved character: its entry, saved bags, bank, mailbox,
@@ -739,7 +754,8 @@ outline around what they point at. Everything they say is also on the help page.
   its recipes are read), hidden by its **OK** until you get there. At the Auction House it shows the three buttons,
   then waits for the first scan without clicking anything: a line under its text says why no scan starts yet (a scan
   running with its percent, the server's 15 minutes with the time left) or that one is about to start; with automatic
-  scans off in the settings it asks you to click **FM: scan**. Once a scan is saved it asks you to open the marketplace
+  scans off in the settings it asks you to click **FM: scan**. With the buttons hidden (1.173, FRV-596) the step about
+  them is left out and the texts name the keys and `/fm scan`. Once a scan is saved it asks you to open the marketplace
   (**FM: table**, or the key as you bound it, `/fm` without one). Its bubbles sit above the Auction House, else right of
   it, else below it, never over its list. While the sniper window is open they keep off it too (1.133, FRV-465): right
   of the Auction House only where that misses the sniper, else below it, and where neither fits (a small screen with
@@ -1214,7 +1230,7 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   hold needs none), Buy (its own words) and an Items tab with prices from another source says what to do ("Forever Marketplace needs one
   deep scan of the Auction House first."): away from the AH "It starts by itself when you open the Auction House and
   again every 15 minutes while it stays open." ("At the Auction House, click "FM: scan" or type /fm scan." with "Deep
-  scan when the AH opens" off; "The server allows the next one in 14:20, ..." after a scan stopped by closing the AH),
+  scan when the AH opens" off, only /fm scan with the "FM:" buttons hidden, FRV-596; "The server allows the next one in 14:20, ..." after a scan stopped by closing the AH),
   that it takes a few seconds with the AH open, and which of Buy, Sell and Auctions show only at the AH; at the AH the
   scan's state or its wait in `FM.DeepScanRefusal`'s words ("A deep scan is already running: reading the list, 42%.
   Keep the Auction House open until it is saved."), drawn again each second (`FirstScanText` in ui/table/Layout.lua).
@@ -1617,9 +1633,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     side by side). A click sets every filter of the tab's set that the dialog holds or the tab's filter row shows
     (Craft's Is profitable and Skill up too) back to its default from `FM.FILTER_DEFAULTS`
     (`FM.FiltersRestoreDefaults(tabId)` in `ui/Filters.lua`), at once and as one change: `FM.TableFiltersChanged`
-    once (Picks plans again once, Farm computes again), none when every value was its default already. A threshold of
-    "Exclude already listed items" not in use keeps its stored value (it has no row: `FM.FilterRowPresent`), and the
-    other tabs' sets, the settings and the Settings scope stay. No confirmation, as the settings page's Defaults has
+    once (Picks plans again once, Farm computes again), none when every value was its default already. The four
+    boxes of the thresholds of "Exclude already listed items" go back to their defaults too (1.173, FRV-587), and the
+    other tabs' sets, the other settings and the Settings scope stay. No confirmation, as the settings page's Defaults has
     none; its tooltip shows on hover like the table's other buttons: "Every filter in this window and in the tab's
     filter row back to its default. Rarities, the profession and the character stay."
     A box still being typed in gives up its text first, as a click elsewhere does. Tests `filters_test.lua`
@@ -1781,23 +1797,25 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
       all kinds of profits. Include them again in filter settings to see picks." where the rows would be, also while a
       pass runs (no "Computing...") (`FM.PicksAllExcluded` in core/Core.lua)
     * **Exclude already listed items** [ ] (Picks): an item is no pick once your listings of it (all characters, as
-      the room on the AH counts them) reach **every threshold in use** (1.107, FRV-389; until 1.106 both the count and
-      the value). Four thresholds, each in use by its checkbox in Settings > Picks > Thresholds (per character under the
-      Settings scope); the Filters dialog shows a threshold's row only while it is in use:
-      * **Listed items count threshold** [1] units (`listedCount`; in use by default, `tableListedCountOn`)
-      * **Listed items value threshold** [0g 0s 1c] at your listing prices (`listedValue`; not in use by default,
+      the room on the AH counts them) reach **every ticked threshold** (1.107, FRV-389; until 1.106 both the count and
+      the value). Under it the line "once your auctions of it reach every ticked threshold:" and four thresholds, each
+      row with a checkbox of its own (1.173, FRV-587; per character under the Settings scope; from 1.107 to 1.172 the
+      settings page's Picks > Thresholds chose them and the dialog showed only the rows in use). Unticked, a threshold's
+      value is greyed and kept:
+      * [x] **at least** [1] **units** (`listedCount`; ticked by default, `tableListedCountOn`)
+      * [ ] **worth at least** [0g 0s 1c] at your listing prices (`listedValue`; not ticked by default,
         `tableListedValueOn`; `FM.OwnListings`'s `value`: a post at its unit price, an auction list entry at its
         buyout, per unit for an item, as the unit price for a commodity, a bid only one at its posted bid); 1c holds
         for every listing, also one whose price is not known
-      * **Listed share threshold C/8h** [15] % (`listedShare8`, 1 to 100; in use by default, `tableListedShare8On`):
+      * [x] **at least** [15] **% of its C/8h** (`listedShare8`, 1 to 100; ticked by default, `tableListedShare8On`):
         your units are at least this share of the item's C/8h (sold12 x 8 / 12, the C/8h column): reached when units
         x 100 >= X x C/8h. At 15% an item with a C/8h of 40 is left out from 6 units, not with 5
-      * **Listed share threshold C/24h** [5] % (`listedShare24`, 1 to 100; not in use by default,
+      * [ ] **at least** [5] **% of its C/24h** (`listedShare24`, 1 to 100; not ticked by default,
         `tableListedShare24On`): the same against C/24h (sold12 x 2); C/24h is three times C/8h, so 5% equals 15% of
         C/8h. At or above "A pick sells at most" (25%) it changes nothing: the room cuts there anyway
       * 0 or empty becomes 1, 0g 0s 0c becomes 1c. A count of 1 and a value of 1c are reached by any listing. A share in
         use is never reached while the item's circulation is not known (no sold12): the room then says "circulation not
-        known yet (C/24h)"; a C/8h of 0 is reached by any listing. With no threshold in use any listing excludes the item
+        known yet (C/24h)"; a C/8h of 0 is reached by any listing. With no threshold ticked any listing excludes the item
       * The reason names the item's numbers and the thresholds that are not trivially reached: "you list 3 already,
         50% of its C/8h (Exclude already listed items: from 15% of C/8h)", "you list 3 already (Exclude already listed
         items)" with only the count of 1, "its C/8h is 0" for an item that sells nothing
@@ -3401,14 +3419,21 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
   click elsewhere applies, Esc keeps the saved value; a drag plans the picks once, when it rests), money is gold,
   silver and copper boxes; every control shows its value from the first look on (1.75, FRV-251: boxes filled at load
   and again a frame after the page or a tab shows). A tab taller than the page scrolls (each its own
-  `ScrollFrameTemplate`). The tabs and their groups, with the saved keys (unchanged by FRV-255):
-  * **General**: *Marketplace and sniper* (*Parts* until 1.163) "Enable marketplace", "Enable sniper" (`marketEnabled`, `sniperEnabled`; see below);
-    *Scanning* "Deep scan when the AH opens" (`autoDeepScan`) and under it "Repeat every 15 min while it stays open"
-    (`rescanWhileOpen`, greyed while the first is off, its choice kept; FRV-251: the scan repeats only with both on);
-    *Integration and display* "Feed Auctionator from Forever Marketplace" (`feedAuctionator`), "Chat lines for
-    automatic scans" (`chatSummary`; "Show Forever Marketplace's lines on item tooltips", `tooltip`, here until 1.150); *Windows* "Marketplace
+  `ScrollFrameTemplate`). The tabs and their groups, with the saved keys (unchanged by FRV-255 and by FRV-587, which
+  in 1.173 ordered the tabs General, Marketplace, Picks, Sniper, Watchlist, Tabs, Tooltips, About, named the groups
+  after where a thing happens and put the number inputs most players never change into an *Advanced* group at the end):
+  * **General**: *Marketplace and sniper* (*Parts* until 1.163) "Enable marketplace", "Enable sniper" (`marketEnabled`, `sniperEnabled`; see below), "Open marketplace" and "Open
+    sniper", each with its key as bound now ("key: U", "no key"), and where the keys are changed;
+    *At the Auction House* (*Scanning* until 1.172) "Deep scan when the AH opens" (`autoDeepScan`) and under it "Repeat every 15 min while it stays open"
+    (`rescanWhileOpen`, greyed while the first is off, its choice kept; FRV-251: the scan repeats only with both on),
+    "Undercut scan when the AH opens" (`undercutOnOpen`, on), "Show the FM: buttons on the Auction House window"
+    (`ahButtons`, on), "Open the marketplace when the AH opens" (`openWithAH`, off) and under it "Close it with the AH"
+    (`closeWithAH`, off; the last four 1.173, FRV-596); *Windows* "Marketplace
     window priority" (`windowMarket`), "Sniper window priority" (`windowSniper`) with the note "Same priority: the
-    window you clicked last is on top.", "Open marketplace" and "Open sniper"
+    window you clicked last is on top."; *Chat* "Chat lines for automatic scans" (`chatSummary`, on) and "Chat line at
+    login with the keys" (`chatLogin`, on, 1.173, FRV-595); *Other AddOns* "Feed Auctionator from Forever Marketplace"
+    (`feedAuctionator`; with Chat one group *Integration and display* until 1.172; "Show Forever Marketplace's lines on
+    item tooltips", `tooltip`, there until 1.150)
   * **Marketplace**: *Table* "Hide outlier rows (Craft, Flip)" (`tableNoOutliers`; "Input tooltips only while Shift is held",
     `tableShiftTips`, here until 1.150), "Ctrl+Alt+click an item: find it in the Items tab" (`databaseClick`; "... in the Database tab"
     until 1.88); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
@@ -3416,11 +3441,11 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (`tableMinCraftPctOn`, `tableMinCraftPct` / `tableMinFlip...`, 0 to 999), "[ ] [g] [s] [c] per item"
     (`...AmountOn`, `...Amount`) and "When both are checked:" Min. higher value / Min. lower value / Min. sum of values
     (`...Logic`: `higher`, `lower`, `sum`); an input greyed while its box is unchecked, the dropdown while not both
-    are (`FM.SettingPairLive`); under the Settings scope, no input of the plan; see Outliers and the minimum below; *Materials* (never greyed: the item tooltips use them too)
-    "Material price: average of the last [8] hours" (`tableMatRefHours`, 0 to 24) and "Buy a material you could craft:
-    up to [2] % dearer per second saved" (`tableTimePct`, 0 to 20); *Characters* (1.93, FRV-11, never greyed: the item tooltip uses it
+    are (`FM.SettingPairLive`); under the Settings scope, no input of the plan; see Outliers and the minimum below; *Characters* (1.93, FRV-11, never greyed: the item tooltip uses it
     too) "Count my other characters" (`stockOtherChars`, default on, under the Settings scope; see Characters; since 1.99,
-    FRV-12, also their professions, see Your other characters' professions)
+    FRV-12, also their professions, see Your other characters' professions); *Advanced* (*Materials* until 1.172; never greyed: the item tooltips use them too)
+    "Material price: average of the last [8] hours" (`tableMatRefHours`, 0 to 24) and "Buy a material you could craft:
+    up to [2] % dearer per second saved" (`tableTimePct`, 0 to 20)
   * **Tabs** (1.89, FRV-330): one group per group of the market table's tab strip, each with "All <group> tabs" and a
     checkbox per tab (`tableTabs`; see Tabs, Settings > Tabs, at the top of this guide); under them *Tab buttons*
     "Tab size" and "Font size" (`tableTabSize`, `tableTabFont`, 1.91, FRV-332; see Settings > Tabs > Tab buttons)
@@ -3431,19 +3456,17 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     (`tableShiftTips`, off by default), moved here with their keys and tips; see Settings > Tooltips
   * **Picks**: *Budget* "Allow a budget over your gold (up to 999%)" (`tablePicksOverGold`) and, under "When % and
     amount are both checked in the Picks row:", "Invest" (`tableInvestLogic`) and "Profit" (`tableProfitLogic`);
-    *Thresholds* (1.107, FRV-389) under the caption 'For "Exclude already listed items" in the Picks filters:', four
-    checkboxes in one column: "Listed items count threshold" (`tableListedCountOn`, on), "Listed items value threshold"
-    (`tableListedValueOn`, off), "Listed share threshold C/8h" (`tableListedShare8On`, on) and "Listed share threshold
-    C/24h" (`tableListedShare24On`, off), each an input of the plan (see Exclude already listed items);
-    *Plan size* "Let the plan choose the number of picks" (`tablePicksDynamic`), "A pick sells at most [25] % of the item's
-    sales in 24 hours (C/24h)" (`tableCircPct`, 1 to 100) and "First pick of an item you never sold: [2] % of its C/24h"
-    (`tableFirstPct`, 1 to 10); *Completed and hidden picks* (1.167) "Hide completed plans automatically"
-    (`tablePicksHideDone`, on, FRV-626) and "Hide plan for" (`tablePicksHideMinutes`, 2 hours, FRV-627), neither an
-    input of the plan
+    *Plan size* "Let the plan choose the number of picks" (`tablePicksDynamic`); *Completed and hidden picks* (1.167)
+    "Hide completed plans automatically" (`tablePicksHideDone`, on, FRV-626) and "Hide plan for"
+    (`tablePicksHideMinutes`, 2 hours, FRV-627), neither an input of the plan; *Advanced* (in *Plan size* until 1.172)
+    "A pick sells at most [25] % of the item's sales in 24 hours (C/24h)" (`tableCircPct`, 1 to 100) and "First pick of
+    an item you never sold: [2] % of its C/24h" (`tableFirstPct`, 1 to 10). The group *Thresholds* (1.107, FRV-389) is
+    gone since 1.173 (FRV-587): its four boxes are in the Picks Filters dialog (see Exclude already listed items)
   * **Sniper**: *Purchases* "Enable offer sound" and "Enable purchase sound" (1.155, FRV-560; one "Sounds for an offer
     and a purchase", `snipeSound`, until 1.154), each with Sound, Sound channel and "Time between sounds for the same
     item" indented under it (see the sniper's Settings), then "Confirm every purchase with a second wheel step"
-    (`snipeConfirmClick`); *Max units* (1.141, FRV-506) "Every sniped item needs max units" (`snipeRequireUnits`), "After
+    (`snipeConfirmClick`) and "Chat lines for purchases and plan changes" (`snipeChat`, on, 1.173, FRV-595); *Sniper
+    window* "Reopen it with the Auction House" (`snipeReopen`, on, 1.173, FRV-596); *Max units* (1.141, FRV-506) "Every sniped item needs max units" (`snipeRequireUnits`), "After
     adding an item without a plan to the sniper" (`snipeNoPlan`) and its footnote; *Price thresholds* (1.155,
     FRV-558; see the sniper's Price thresholds)
   * **Watchlist** (a tab of its own: FRV-145, FRV-147 and FRV-151 came after FRV-255 was written): *Notifications*
@@ -3465,9 +3488,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     GitHub issues, the link in a box to copy it from)
 * **Enable marketplace / Enable sniper** (1.75, FRV-253; `/fm on`, `/fm off` for both, `/fm market <on|off>`,
   `/fm sniper <on|off>`; account-wide, both on, no `/reload` needed): the marketplace off, the market table does not
-  open (`U`, the AH's "FM: table", `/fm`, `/fm upgrades` say "The marketplace is disabled: /fm options"), its window
+  open (`U`, `/fm`, `/fm upgrades` say "The marketplace is disabled: /fm options"; the AH's "FM: table" is hidden), its window
   closes and nothing of it runs (no plan in the background, no Upgrades scoring, no Profit tab); its options on the
-  page are greyed. The sniper off, its window does not open (`Y`, "FM: snipe", `/fm snipe` say so) and closes, it
+  page are greyed. The sniper off, its window does not open (`Y`, `/fm snipe` say so; the AH's "FM: snipe" is hidden) and closes, it
   puts nothing on the mouse wheel at the AH, the market table's Shift+click and row menu say the sniper is off instead
   of sniping, and its options are greyed. The deep scans, the feed import, the logs (posts, sales, purchases), the item
   tooltips and Auctionator's prices go on, and the sniper's items and budgets are kept, so a part turned on again works
@@ -4040,7 +4063,7 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
 * **Undercut scan** (above the list, left): searches each item of your running auctions once at the AH, one after
   another through the search queue the sniper and the Sell tab share (a search the Sell tab asks for goes first), so
   Undercut and Ahead are fresh, per variant for gear. It runs by itself each time you open the AH, once your auctions
-  are read; its progress is on its button ("Undercut scan 3/9"), a click runs it again, a click while it runs stops it,
+  are read ("Undercut scan when the AH opens" off, Settings > General: only its button starts it, 1.173, FRV-596); its progress is on its button ("Undercut scan 3/9"), a click runs it again, a click while it runs stops it,
   and its tooltip says what the last one found: how many items came in full, and in orange (1.91.3) the items whose
   answer came only as its first part with all of it under your price (Ahead counts those listings only, more may lie
   under your price) and the items that got no answer (their Undercut and Ahead are from an older view)
@@ -5094,7 +5117,7 @@ per purchase.
     for one unit), stopped red (the budget spent, your gold down to what it keeps, or sniping stopped by itself: then
     with a "Try again" button that starts it again without closing the window; away from the AH the banner asks for
     the AH instead, and opening the window there starts sniping again), "Bought 12 Heavy Leather for 25s 20c"
-    for 3 seconds after a purchase (the chat line stays), else "Sniping 4 items · a round takes about 3 s" (the
+    for 3 seconds after a purchase (its chat line stays, unless it is switched off, below), else "Sniping 4 items · a round takes about 3 s" (the
     length of the last full round over the items searched in turn), "· also checking 12 watched items" after it
     while watched items join the round, "Checking 12 watched items" with nothing to snipe (FRV-151)
   * The wheel light (1.43, FRV-128) at the banner's right end, above Add ("Try again" left of it): a green **ON**
@@ -5182,7 +5205,7 @@ per purchase.
   screen), else at the AH's right edge while the AH is open, else the screen's center. It follows the AH: when the AH
   closes the window hides (a frame later, so an Esc that closes the AH and the window together counts as closed by
   hand: Blizzard's Esc closes the AH before the special frames) and it comes back when the AH opens again in the same
-  session (sniping resumes); closed by hand (x, Esc, the key) it stays closed. Opened away from the AH it is a window
+  session (sniping resumes; not with "Reopen it with the Auction House" off, Settings > Sniper, 1.173, FRV-596); closed by hand (x, Esc, the key) it stays closed. Opened away from the AH it is a window
   for editing the list
 * Settings (FRV-45; the Sniper tab since 1.85, FRV-255): *Purchases* the sounds (1.155, FRV-560; one switch for both,
   "Sounds for an offer and a purchase", `snipeSound` on, until 1.154, retired without migration): "Enable offer sound"
@@ -5197,7 +5220,10 @@ per purchase.
   `S.soundAt`); played by `FM.PlaySoundKey` (ui/WatchAlert.lua, shared with the Watchlist: `PlaySound(id, channel)`
   in a `pcall`, a channel the client refuses with an error plays on the default, a muted channel stays silent; see
   docs/forever-api-notes.md, Sounds); under the Settings scope. Then "Confirm every purchase with a second wheel step"
-  (`snipeConfirmClick`, off; the game may switch it on itself, see below, and the chat line then names this option);
+  (`snipeConfirmClick`, off; the game may switch it on itself, see below, and the chat line then names this option)
+  and "Chat lines for purchases and plan changes" (`snipeChat`, on, account-wide, 1.173, FRV-595): off, "Bought 12x
+  Heavy Leather for ..." and "The sniper follows the new plan: ..." say nothing; errors, stops, why a purchase failed
+  and the answer to a click always print;
   the groups "Max units" (1.141, FRV-506, below) and "Price thresholds" (1.155, FRV-558, below)
 * Max units (1.141, FRV-506; until then an item without a number bought what the budget allowed: one Shift+click on
   Fel Hide bought 10 for 70g each): "Every sniped item needs max units" (`snipeRequireUnits`, on) and "After adding an item

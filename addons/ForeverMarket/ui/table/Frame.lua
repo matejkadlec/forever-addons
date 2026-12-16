@@ -28,6 +28,10 @@ local SincePlan = T.SincePlan
 local Render, SelectTab, Scroll = T.Render, T.SelectTab, T.Scroll
 local CreateList, ListForget = T.CreateList, T.ListForget
 
+-- "Open the marketplace when the AH opens" (FRV-596, OpenWithAH below): whether this visit had its one try, and whether
+-- the window shown is the one it opened
+local visited, openedByAH = false, false
+
 local function CreateTable()
     local ok, f = pcall(CreateFrame, "Frame", FRAME_NAME, UIParent, "BasicFrameTemplateWithInset")
     if not ok or not f then
@@ -744,6 +748,7 @@ local function CreateTable()
     -- still shown then)
     f:SetScript("OnHide", function(self)
         if self:IsShown() then return end
+        openedByAH = false
         view.filtersOpen = false
         if FM.FiltersDialogSync then FM.FiltersDialogSync(nil) end
     end)
@@ -800,10 +805,47 @@ function FM.TableHiddenLine(id)
     FM.Print((tab and tab.label or tostring(id)) .. " is hidden: Settings > Tabs")
 end
 
+-- The tab saved last, before the first open of a session (an id of before 1.89 as the strip has it now: FM.TableTabOf);
+-- one hidden since, or an AH tab while the AH is closed, gives way to the first tab shown (Render)
+local function LoadSavedTab()
+    if T.frame then return end
+    local id = FM.TableTabOf(Settings().tableTab)
+    if id then view.tab = id end
+end
+
+-- "Open the marketplace when the AH opens" (FRV-596, off by default): once per visit, so a window you close stays
+-- closed until the next one (the AH's open event can come again within a visit). "Close it with the AH" closes only a
+-- window this opened: closed and opened again by you, it is yours (the window's OnHide)
+local function OpenWithAH()
+    if visited then return end
+    visited = true
+    if not Settings().openWithAH or not FM.MarketEnabled() then return end
+    -- a moment later, once Blizzard has shown its AH window
+    C_Timer.After(0, function()
+        if not (FM.ahOpen and FM.MarketEnabled()) or (T.frame and T.frame:IsShown()) then return end
+        LoadSavedTab()
+        FM.OpenTable()
+        openedByAH = T.frame ~= nil and T.frame:IsShown()
+    end)
+end
+
+local function CloseWithAH()
+    visited = false
+    local opened = openedByAH
+    openedByAH = false
+    if opened and Settings().openWithAH and Settings().closeWithAH then FM.CloseTable() end
+end
+
 -- The Auction House group shows only while the AH is open (FRV-330): the strip follows at once (FM.ahOpen is set by
 -- scan/DeepScan.lua's handlers, registered before these)
-FM.On("AUCTION_HOUSE_SHOW", function() if T.frame and T.frame:IsShown() then Render() end end)
-FM.On("AUCTION_HOUSE_CLOSED", function() if T.frame and T.frame:IsShown() then Render() end end)
+FM.On("AUCTION_HOUSE_SHOW", function()
+    if T.frame and T.frame:IsShown() then Render() end
+    OpenWithAH()
+end)
+FM.On("AUCTION_HOUSE_CLOSED", function()
+    CloseWithAH()
+    if T.frame and T.frame:IsShown() then Render() end
+end)
 
 -- The marketplace turned off (FRV-253): its window closes (its filters dialog with it)
 function FM.CloseTable()
@@ -814,12 +856,7 @@ function FM.ToggleTable()
     if T.frame and T.frame:IsShown() then
         T.frame:Hide()
     else
-        if not T.frame then
-            -- the tab saved last (an id of before 1.89 as the strip has it now: FM.TableTabOf); one hidden since, or an
-            -- AH tab while the AH is closed, gives way to the first tab shown (Render)
-            local id = FM.TableTabOf(Settings().tableTab)
-            if id then view.tab = id end
-        end
+        LoadSavedTab()
         FM.OpenTable()
     end
 end

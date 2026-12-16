@@ -43,3 +43,30 @@ for _, scenario in ipairs(F.Snapshots("tests/fixtures/market_snapshots.txt")) do
         end
     end)
 end
+
+-- FRV-595: the "saved" line. A scan that started by itself, another AddOn's and Auctionator's print it only with "Chat
+-- lines for automatic scans" on; one you started always. The first automatic one of a realm and faction adds that the
+-- scans run by themselves and where to change it (FRV-416)
+H.test("snapshot: the saved line of a scan you started always, of an automatic one with its switch", function()
+    local function Saved(switch, set)
+        local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+        FM.InitializeSavedData()
+        FM.GetSettings().chatSummary = switch
+        env.clock = FM.EPOCH + 400000 * 60
+        local snap = FM.NewSnapshot("fm")
+        FM.SnapshotAdd(snap, 2589, nil, 5, 500)
+        for key, value in pairs(set or {}) do snap[key] = value end
+        FM.FinalizeSnapshot(snap, function() end)
+        env.FlushTimers()
+        return env.printed
+    end
+    H.same({ #Saved(true, { byPlayer = true }), #Saved(false, { byPlayer = true }) }, { 1, 1 }, "yours: one line either way")
+    H.same({ #Saved(true), #Saved(false) }, { 1, 0 }, "automatic: one line, or none with the switch off")
+    H.eq(#Saved(false, { firstAuto = true }), 0, "the first one too")
+    local first, later = Saved(true, { firstAuto = true })[1], Saved(true)[1]
+    H.eq(later:find("Deep scan saved: 1 auctions, 1 items", 1, true) ~= nil, true, later)
+    H.eq(later:find("by itself", 1, true), nil, "a later one: the short line")
+    H.eq(first:find("It started by itself: Forever Marketplace reads the whole Auction House when you open it and again every 15 minutes while it stays open. Change it in", 1, true) ~= nil,
+        true, first)
+    H.eq(first:find("/fm options", 1, true) ~= nil, true, "and where to change it")
+end)

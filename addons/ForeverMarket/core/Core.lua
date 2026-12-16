@@ -52,7 +52,14 @@ FM.DEFAULTS = {
     rescanWhileOpen = true, -- and again every 15 min while the AH stays open
     feedAuctionator = true, -- write our prices into Auctionator's price database on every refresh of our data
     tooltip = true, -- the AH price line (where Auctionator leaves none) and the cost section on item tooltips
-    chatSummary = true, -- one chat line after each processed scan
+    chatSummary = true, -- "Chat lines for automatic scans" (FRV-595): one line per scan that started by itself, the feed
+                        -- import and Auctionator's scan; a scan you start prints its lines either way
+    chatLogin = true, -- "Chat line at login with the keys" (FRV-595); a key taken from another action always says so
+    -- what happens by itself at the AH (FRV-596, Settings > General > At the Auction House)
+    undercutOnOpen = true, -- "Undercut scan when the AH opens" (ui/AuctionsCancel.lua)
+    ahButtons = true, -- "Show the FM: buttons on the Auction House window" (FM.AHButtonShown)
+    openWithAH = false, -- "Open the marketplace when the AH opens", once per visit (ui/table/Frame.lua)
+    closeWithAH = false, -- its child "Close it with the AH": only a window openWithAH opened
     timingChat = false, -- /fm perf on: one chat line after each computing with what it took (FRV-564, core/Timing.lua)
     -- price watches (FRV-145, trade/Watch.lua): how a met one says so (FRV-147: ui/WatchAlert.lua), and what a new
     -- watch starts with
@@ -100,13 +107,13 @@ FM.DEFAULTS = {
                                      -- weighs gold against time, "ppg" (Maximize PPG), "optimized" (Optimized profit)
                                      -- or "pph" (Maximize PPH); FM.PicksFormula reads any other value as "optimized"
     tableCircPct = 25, -- picks: the most of an item's C/24h one pick may add to the AH (your listings count), in percent
-    -- picks: the thresholds of "Exclude already listed items" in use (Settings > Picks > Thresholds, FRV-389): an item you
-    -- list is left out once your auctions of it reach every threshold in use; one not in use is ignored and has no row
-    -- in the Filters dialog (FM.FilterRowPresent)
-    tableListedCountOn = true, -- Listed items count threshold (listedCount)
-    tableListedValueOn = false, -- Listed items value threshold (listedValue)
-    tableListedShare8On = true, -- Listed share threshold C/8h (listedShare8)
-    tableListedShare24On = false, -- Listed share threshold C/24h (listedShare24)
+    -- picks: the thresholds of "Exclude already listed items" in use (FRV-389; each the box of its row in the Picks
+    -- Filters dialog, FRV-587): an item you list is left out once your auctions of it reach every ticked threshold; one
+    -- not ticked is ignored
+    tableListedCountOn = true, -- at least this many units (listedCount)
+    tableListedValueOn = false, -- worth at least this much (listedValue)
+    tableListedShare8On = true, -- at least this share of its C/8h (listedShare8)
+    tableListedShare24On = false, -- at least this share of its C/24h (listedShare24)
     tableFirstPct = 2, -- picks: a commodity without sales of yours plans a first batch of at most this share of C/24h, in percent
     tableTimePct = 2, -- craft materials: buying one you can craft may cost this many % more per second of crafting it saves (FRV-69)
     tableMatRefHours = 8, -- craft materials: one bought on the AH costs at least the average cheapest price of others of
@@ -172,6 +179,8 @@ FM.DEFAULTS = {
     buyLeftOnly = true,
     buyHistory = {},
     snipeUniversalPct = 50, -- sniper: the budget, % of your gold when it was last refreshed that all items may spend together
+    snipeReopen = true, -- sniper: "Reopen it with the Auction House" (FRV-596, ui/SniperPanel.lua)
+    snipeChat = true, -- sniper: "Chat lines for purchases and plan changes" (FRV-595); errors and stops always print
     snipeConfirmClick = false, -- sniper: confirm purchases with a second wheel step (settings panel; the game may switch it on)
     -- sniper: Settings > Sniper > Purchases (FRV-560; one switch for both, snipeSound, until 1.154): the sound of a new
     -- offer and of a purchase, each with its switch (off), its SOUNDKIT key, its sound channel (FM.SOUND_CHANNELS) and
@@ -997,6 +1006,15 @@ end
 function FM.MarketEnabled() return FM.PartEnabled("market") end
 function FM.SniperEnabled() return FM.PartEnabled("sniper") end
 
+-- Whether one of the "FM:" buttons shows on Blizzard's AH window (FRV-596): "table", "scan" or "snipe". Never that of a
+-- part that is off; the scans belong to neither part
+function FM.AHButtonShown(name)
+    if FM.GetSettings().ahButtons == false then return false end
+    if name == "table" then return FM.MarketEnabled() end
+    if name == "snipe" then return FM.SniperEnabled() end
+    return true
+end
+
 -- A key binding's key as it is bound now ("U", "Shift-U"), nil when it has none: the help page, the tour and the
 -- settings' tooltips name it
 function FM.BoundKey(binding)
@@ -1038,6 +1056,7 @@ function FM.SetPartEnabled(part, on)
         if part == "sniper" and FM.HideSnipe then FM.HideSnipe() end
     end
     FM.ViewChanged()
+    if FM.UpdateAHButton then FM.UpdateAHButton() end -- its button on the AH window comes or goes (FRV-596)
     if FM.RefreshSettingsPanel then FM.RefreshSettingsPanel() end
     return true
 end
@@ -1249,7 +1268,7 @@ function FM.MigrateListedThresholds(db)
     db.listedThresholds = LISTED_THRESHOLDS
 end
 
--- Whether a threshold of "Exclude already listed items" is in use (Settings > Picks > Thresholds, FRV-389); key = the
+-- Whether a threshold of "Exclude already listed items" is in use (its box in the Picks Filters dialog, FRV-389); key = the
 -- filter's key (listedCount, listedValue, listedShare8, listedShare24). nil for any other key
 function FM.ListedThresholdOn(key, settings)
     for _, t in ipairs(FM.LISTED_THRESHOLDS) do

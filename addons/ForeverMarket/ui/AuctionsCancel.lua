@@ -529,7 +529,10 @@ function FM.AuctionsCreateBar(f, geo)
     bar.next = nextButton
 
     Tip(scan, "Undercut scan", function()
-        local lines = { "Searches each item of your running auctions once at the AH, one after another through the search queue the sniper shares, so Undercut and Ahead are fresh. It runs by itself once each time you open the AH, after it read your auctions; a click runs it again, a click while it runs stops it." }
+        local lines = { "Searches each item of your running auctions once at the AH, one after another through the search queue the sniper shares, so Undercut and Ahead are fresh. "
+            .. (FM.GetSettings().undercutOnOpen
+                and "It runs by itself once each time you open the AH, after it read your auctions; a click runs it again, a click while it runs stops it."
+                or "A click runs it, a click while it runs stops it. By itself it does not run: Undercut scan when the AH opens is off in Settings > General.") }
         local done = S.scanned
         if done then
             lines[#lines + 1] = WHITE .. "Last scan " .. Ago(done.at) .. ": " .. done.items .. " of " .. done.of
@@ -643,9 +646,10 @@ FM.On("AUCTION_HOUSE_SHOW_ERROR", function(err)
     CancelEnded(aid, false, text or "the AH said no.")
 end)
 
--- A new visit: its Undercut scan starts once the visit's first read of your auctions is in (Tick)
+-- A new visit: its Undercut scan starts once the visit's first read of your auctions is in (Tick), unless "Undercut scan
+-- when the AH opens" is off (FRV-596): then only the button starts one
 FM.On("AUCTION_HOUSE_SHOW", function()
-    S.auto = FM.Now()
+    S.auto = FM.GetSettings().undercutOnOpen and FM.Now() or nil
     S.done = {}
     Update()
 end)
@@ -671,7 +675,7 @@ end
 local function Tick()
     if S.auto and not S.scan and FM.ahOpen and VisitRead() then
         S.auto = nil
-        StartScan()
+        if FM.GetSettings().undercutOnOpen then StartScan() end -- switched off since the visit began
     end
     local changed = Step()
     WatchThrottle()

@@ -2,10 +2,10 @@
 -- scan/Sniper.lua, ui/SniperPanel.lua, core/SlashCommands.lua, ForeverMarket.lua.
 -- Rules:
 --   * both on by default, account-wide settings; each switches its part off and on at once, no reload
---   * the marketplace off: every way into the market table (U, the AH's button, /fm, /fm upgrades, the settings page's
+--   * the marketplace off: every way into the market table (U, /fm, /fm upgrades, the settings page's
 --     button) prints "The marketplace is disabled: /fm options"; its window closes; nothing of it runs (no plan in
 --     the background). The scans, the logs, the tooltips and Auctionator's prices are no part of it
---   * the sniper off: the sniper window does not open (Y, the AH's button, /fm snipe) and closes, sniping does not
+--   * the sniper off: the sniper window does not open (Y, /fm snipe) and closes, sniping does not
 --     start (nothing on the mouse wheel), the market table's Shift+click and row menu say the sniper is off (a pick of
 --     one material or of several); its items are kept
 --   * /fm on and /fm off switch both, /fm market <on|off> and /fm sniper <on|off> one; the help lists them after the

@@ -200,6 +200,31 @@ H.test("sniper: a purchase that fails gives its units back, one without an answe
     H.eq(FM.SnipeBudgetInfo().total, 20 * 90, "like its gold")
 end)
 
+-- FRV-595: "Chat lines for purchases and plan changes" (Settings > Sniper > Purchases): off, a purchase says nothing in
+-- the chat (the banner still names it); why one failed is said either way
+H.test("sniper: a purchase's chat line only with its switch on, a failed purchase always says why (FRV-595)", function()
+    for _, switch in ipairs({ true, false }) do
+        local what = "the switch " .. (switch and "on" or "off") .. ": "
+        local FM, env, ah = Load()
+        FM.GetSettings().snipeChat = switch
+        FM.SnipeSet(tostring(LEATHER), 100, 50)
+        Offer(env, ah, LEATHER, 90, 20)
+        Buy(FM, env, ah, 90)
+        env.printed = {}
+        env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+        H.eq(#env.printed, switch and 1 or 0, what .. "the purchase")
+        if switch then H.eq(env.printed[1]:find("Bought 20x", 1, true) ~= nil, true, env.printed[1]) end
+        H.eq((FM.SnipeStatus()):find("Bought 20", 1, true) ~= nil, true, what .. "the banner names it")
+        env.clock = env.clock + LATER
+        Offer(env, ah, LEATHER, 90, 20)
+        Buy(FM, env, ah, 90)
+        env.printed = {}
+        env.FireEvent("COMMODITY_PURCHASE_FAILED")
+        H.eq(#env.printed, 1, what .. "a failed purchase says why")
+        H.eq(env.printed[1]:find("failed: ", 1, true) ~= nil, true, env.printed[1])
+    end
+end)
+
 H.test("sniper: a new number or price keeps the count, a reset starts it again, the day's units stay (FRV-128)", function()
     local FM, env, ah = Load()
     local key = tostring(LEATHER)

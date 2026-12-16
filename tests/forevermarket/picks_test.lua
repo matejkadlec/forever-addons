@@ -2702,7 +2702,7 @@ H.test("picks: soulbound units on your other characters are no stock to sell (FR
 end)
 
 -- FRV-89: "Exclude already listed items": an item is no pick once your listings reach its thresholds. FRV-389: four
--- of them, each in use by its setting (Settings > Picks > Thresholds): count (on), value at your listing prices (off),
+-- of them, each in use by its box in the Picks filters (FRV-587): count (on), value at your listing prices (off),
 -- share of C/8h (on, 15%) and share of C/24h (off, 5%); every one in use must be reached. These first tests turn the
 -- share of C/8h off: then a count of 1 excludes any listing, as before 1.107
 local function ListThree(r)
