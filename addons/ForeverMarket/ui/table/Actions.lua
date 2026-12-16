@@ -253,8 +253,10 @@ end
 --   * Mark as completed (green while the pick is done; FM.CompletePick: it leaves the plan shown, FRV-626), Hide plan
 --     from Picks (for "Hide plan for", FM.HidePick; every kind of pick), Show on Buy tab (none while that tab is hidden)
 --   * Freeze this plan or Unfreeze this plan (FRV-404; one out of scope joins the plan, FM.FreezePick), Add plan to
---     sniper (always this label in white, FRV-405, greyed with why when the click would add nothing), Change amount (the
---     number opens in its row, FRV-626), Reset amount, then what only some picks have: Edit pick... (one you added,
+--     queue (as Ctrl+click, only with Forever Craft Queue loaded, greyed with why, FRV-651), Add plan to sniper (always
+--     this label in white, FRV-405, greyed with why when the click would add nothing), Change amount (the number opens in
+--     its row, FRV-626), Reset amount (greyed while the total is the plan's own; both "... total amount" while the row
+--     shows its progress, "8/15", FRV-652), then what only some picks have: Edit pick... (one you added,
 --     FRV-381), Remove from Picks (one whose amount you set, FRV-188), Track <NPC>, Snipe at <price> (FRV-149); Watch
 --     item price...
 --   * Add to Favorites, Ignore this item, Show price history, Link item to chat
@@ -286,6 +288,16 @@ local function ShowPickMenu(button, row)
                 or ("Keeps this pick exactly as shown: its amount, Invest, Expected and steps. The other picks keep updating; "
                     .. "it still counts in the budget."))
         end
+        if FM.CraftQueueLoaded and FM.CraftQueueLoaded() then
+            local queue = Add("Add plan to queue", function() FM.QueuePick(PickNow(pick)) end)
+            local why, left = FM.QueueBlocked(pick)
+            if why then
+                Disable(queue, "Cannot be queued", why:sub(1, 1):upper() .. why:sub(2) .. ".")
+            else
+                Tip(queue, "Add plan to queue", "Puts the plan's " .. FM.FormatCount(left) .. " into Forever Craft Queue, the "
+                    .. "materials it crafts first. Queued already: set to that number, never added on top.")
+            end
+        end
         local snipe = Add("Add plan to sniper", function() PickToSniper(pick, "add") end)
         local sniped, repriced
         if targets then sniped, repriced = SnipedForPlan(targets, trace) end
@@ -308,23 +320,26 @@ local function ShowPickMenu(button, row)
                 "Every AH purchase of this plan is in the sniper already. Shift+right-click the row to start its counts again.")
         end
         -- (the menu closes first: the input would lose its focus with it)
-        local change = Add("Change amount", function()
+        -- while the row shows its progress ("8/15") both are about the second number
+        local total = FM.AmountProgress(pick) ~= nil and "total amount" or "amount"
+        local change = Add("Change " .. total, function()
             C_Timer.After(0, function()
                 if T.AmountEditKey then T.AmountEditKey(key) end
             end)
         end)
-        local reset = Add("Reset amount", function() Failed("reset the amount of", pick, FM.SetPickAmount(key, nil)) end)
+        local reset = Add("Reset " .. total, function() Failed("reset the amount of", pick, FM.SetPickAmount(key, nil)) end)
         if not pick.amountEdit then
             local why = pick.kind == "stock" and "It lists the units you hold." or "It has no amount of its own."
             Disable(change, "Its amount cannot be set", why)
             Disable(reset, "Its amount cannot be set", why)
         else
-            Tip(change, "Change amount", pick.frozen and "Your own target for it; what is done already counts on."
+            Tip(change, "Change " .. total, pick.frozen and "Your own target for it; what is done already counts on."
                 or "Your own amount for it: " .. FM.PickEditText() .. ".")
-            if pick.frozen then
-                Tip(reset, "Reset amount", "The number the plan gives it now, on top of what is done already.")
-            elseif not pick.amountSet then
+            if not pick.amountSet then
                 Disable(reset, "It has the plan's number already")
+            elseif pick.frozen then
+                Tip(reset, "Reset " .. total, pick.planAmount and ("The plan's own " .. FM.FormatCount(pick.planAmount)
+                    .. " back; what is done already counts on.") or "The number the plan gives it now, on top of what is done already.")
             end
         end
         -- a pick you added with "Add item to Picks..." (FRV-381): its dialog with its number and max prices

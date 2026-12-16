@@ -6918,7 +6918,15 @@ function FM.RemakePick(out, ctx, key, e)
             p, why = Evaluate(c)
         end
         if not p then return nil, why end
-        if e then p.planInvest = own end
+        if e then
+            p.planInvest = own
+            -- the plan's own number, for Reset amount once the pick is accepted (FRV-652)
+            if old and old.amountSet then
+                p.planAmount = old.planAmount
+            elseif old then
+                p.planAmount = tonumber(old.target) or tonumber(old.amount)
+            end
+        end
         if e and not p.amountEdit then return nil, "nothing more of it can be made or bought now" end
         p.rate = Rate(p)
         p.rank = at
@@ -7010,22 +7018,23 @@ end
 -- A frozen or accepted pick made again for a new target (FRV-626: Change amount, Reset amount): as of now, after the
 -- other frozen picks took what they still need, for what is left of the target: n less what it has done already (done:
 -- the units of its goal so far, 0 for a recipe to learn). n nil: the plan's own number, what the plan would do now on
--- top of it. prices: your max prices of "Add item to Picks...", they hold for your new number too. ctx as
--- FM.ComputePicks takes it (trade/Calc.lua's FM.PicksNow builds it, frozen = all frozen picks).
+-- top of it. own: n is the plan's own total, not your number (FRV-652). prices: your max prices of "Add item to
+-- Picks...", they hold for your new number too. ctx as FM.ComputePicks takes it (trade/Calc.lua's FM.PicksNow builds
+-- it, frozen = all frozen picks).
 -- Returns the pick, its target and whether the number is yours; or nil and why
-function FM.RemakeFrozen(out, ctx, old, done, n, prices)
+function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
     StartPass(ctx)
     local ok, pick, target = pcall(function()
         FM.PicksCampRows(out) -- a station's Blueprint as the plan judges it (FRV-463)
-        local others, own = {}, nil
+        local others, mine = {}, nil
         for _, e in ipairs(type(ctx.frozen) == "table" and ctx.frozen or EMPTY) do
             local p = not P.hidden[e.key] and FM.FrozenPassPick(e, nil)
-            if p and e.key == old.key then own = p end
+            if p and e.key == old.key then mine = p end
             if p and not p.done then others[#others + 1] = p end
         end
         FM.FrozenNeeds(others) -- with its own: they share the purchases
         for _, p in ipairs(others) do
-            if p ~= own then FM.FrozenTake(p) end
+            if p ~= mine then FM.FrozenTake(p) end
         end
         -- the plan's other picks stay as they are (FRV-646): they keep what they were planned with
         for i, p in ipairs(out.picks or EMPTY) do
@@ -7035,7 +7044,7 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices)
         end
         -- the materials it has for its crafts still to make are its own: at least those, also while a purchase is on its
         -- way and your bags and mail do not show it yet
-        for _, b in ipairs(own and not own.done and own.kind ~= "flip" and own.frozenLeft or EMPTY) do
+        for _, b in ipairs(mine and not mine.done and mine.kind ~= "flip" and mine.frozenLeft or EMPTY) do
             local sk = FM.PicksStockKey(b.key)
             P.stockLeft[sk] = math_max(P.stockLeft[sk] or StockOf(b.key), math_floor(tonumber(b.keep) or 0))
         end
@@ -7044,8 +7053,8 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices)
             prices = n ~= nil and prices or nil }
         local c = SetCandidate(out, e)
         if not c then return nil, "the numbers now have no such pick of it" end
-        local yours = n ~= nil
-        if not yours then
+        local yours = n ~= nil and not own
+        if n == nil then
             local free, reason = Evaluate(c)
             local more = free and math_floor(tonumber(free.amount) or 0) or 0
             if more < 1 then return nil, reason or "the plan has no number for it now" end
@@ -7065,7 +7074,7 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices)
         if not p.amountEdit then return nil, "nothing more of it can be made or bought now" end
         p.rate = Rate(p)
         ShowSet(p, c)
-        if not yours then p.amountSet, p.amountWant, p.amountNote, p.amountWhy = nil, nil, nil, nil end
+        if not yours then p.amountSet, p.amountWant, p.amountNote, p.amountWhy, p.ownPrices = nil, nil, nil, nil, nil end
         Commit(p, tonumber(old.rank) or 1)
         return p, n
     end)

@@ -1914,7 +1914,10 @@ does (see Auto-refresh under Picks: one switch for every tab):
       pick. A later new plan may choose its item again. **Hide plan from Picks** (see Picks, Hidden picks). **Show on
       Buy tab** (left out while Settings > Tabs hides the Buy tab; greyed out away from the AH).
     * **Freeze this plan** / **Unfreeze this plan** (1.111, FRV-404, "Freeze plan" until 1.166; see Picks, Freeze this
-      plan); **Add plan to sniper** (1.25, FRV-44, "Snipe its 3 AH purchases" until 1.103: every AH purchase of its
+      plan); **Add plan to queue** (1.178, FRV-651: the same as Ctrl+click on a craft pick, see A craft pick's clicks;
+      only with Forever Craft Queue loaded, greyed out with the reason when it can queue nothing: a flip or a Stock
+      pick, another character's pick, a recipe not learned or made with an item, a completed pick, Forever Craft Queue
+      off); **Add plan to sniper** (1.25, FRV-44, "Snipe its 3 AH purchases" until 1.103: every AH purchase of its
       plan, as Shift+click, at the AH and away from it; see Sniper): always exactly this label in white (1.111,
       FRV-405), greyed out with a tooltip that says why whenever the click would add nothing: "The sniper is disabled"
       (Enable sniper off), "Nothing left to buy" (its plan's AH purchases were all bought since the plan, FRV-185),
@@ -1923,8 +1926,9 @@ does (see Auto-refresh under Picks: one switch for every tab):
       sniper" (the sniper has all this pick still has to buy at its prices, FRV-608; at other prices the click sets the
       plan's, so it stays clickable). **Change amount** (the number in its row opens as an input, see Picks, Amount) and
       **Reset amount** (1.49, FRV-194: the plan's number back, as emptying the input and
-      pressing Enter does, `FM.SetPickAmount(key, nil)`; greyed out while an unfrozen pick has the plan's number); both
-      greyed out on a pick without an amount of its own (Stock, Learn). Then what only some picks have: **Edit
+      pressing Enter does, `FM.SetPickAmount(key, nil)`; greyed out while the number is the plan's, until 1.177 not on a
+      frozen pick); while the row shows its progress ("8/15") they read **Change total amount** and **Reset total
+      amount** (1.178, FRV-652): they change the 15, the 8 done stay; both greyed out on a pick without an amount of its own (Stock, Learn). Then what only some picks have: **Edit
       pick...** (a pick you added with Add item to Picks: its dialog with your number and max prices) and **Remove from
       Picks** (a pick whose amount you set, 1.57, FRV-188), both greyed out on a frozen pick ("Unfreeze the plan
       first"), **Track <NPC>** or **Recipe on AH** and **Snipe at 2s 50c** as above. **Watch item price...**.
@@ -2412,9 +2416,13 @@ does (see Auto-refresh under Picks: one switch for every tab):
         (Refresh, or an automatic one; no deep scan needed) with **Hide completed plans automatically** on (Settings >
         Picks, `tablePicksHideDone`, on by default), and at once by Mark as completed or a Shift+click on it; there is no
         timer. Off, only those two hide it, and until then the plan has no other pick of its item.
-      * Change amount (or a click on the number) sets its new target, the progress stays; Reset amount gives it the number
-        the plan has for it now, on top of what it did; a target it has reached already completes it
-        (`FM.SetFrozenAmount`: the pick is made again for what is left, `FM.RemakeFrozen`). A
+      * Change total amount (or a click on the number) sets its new target, the progress stays: "8/15" becomes "8/20". A
+        number under what is done counts as what is done, which completes it, and the chat says so. Reset total amount
+        gives back the plan's own total, the one before your first change (`pick.planAmount`): "8/15" again, with what
+        you did meanwhile (1.178, FRV-652; until 1.177 the number the plan had for it then, on top of what is done, which
+        a pick the plan never had a number for, one you added, still gets). When that many can no longer be made or
+        bought, the chat says what the total is instead. `FM.SetFrozenAmount`: the pick is made again for what is left
+        (`FM.RemakeFrozen`). An unfrozen pick that shows its progress keeps it the same way. A
         pick you added with your max prices keeps them for your new number, also with Keep edits off.
       * **What was bought for it stays its own**: the purchases of a material several picks buy go to the accepted one
         first (Freeze this plan, below), the one accepted first before the others, and when it is completed and leaves, is
@@ -3645,8 +3653,9 @@ does (see Auto-refresh under Picks: one switch for every tab):
   row's tooltip as a sticky window (below). Ctrl+click: the row's recipe in its profession window (below).
 * **A craft pick's clicks** (1.172, FRV-647): with the AH closed a click opens its recipe in the profession window (what
   Ctrl+click did until 1.171, next entry), with the AH open it searches as on every row. **Ctrl+click** adds it to
-  Forever Craft Queue (`ui/CraftQueue.lua`, its `ForeverCraftQueueAPI`; an optional AddOn, without it the click only says
-  "Forever Craft Queue is not installed"):
+  Forever Craft Queue (`ui/CraftQueue.lua`, its `ForeverCraftQueueAPI`; an optional AddOn: without it the click only says
+  "Forever Craft Queue is not installed", or "is not enabled in the AddOns list", "is too old, update it", and since 1.178,
+  FRV-651, neither the tooltip's hint nor the menu's entry is there); so does **Add plan to queue** in its row menu:
   * The crafts the plan has left of it (`FM.PickRunsLeft`: 3 of 10 made, 7); a recipe queued already gets that count,
     never more on top. "[FM] Added to the craft queue: Tough Scorpid Breastplate x4 (plan 4)", "Craft queue updated: ...
     x4 (was x2, plan 4)", "Already in the craft queue: ..."
@@ -3727,7 +3736,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
   AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (at the AH where the row has something to snipe "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick, since 1.167 also away from the AH and "Shift+click: hide it" on a completed one, how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
   FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`; on a craft pick, since 1.172, FRV-647, "Click: open in the
-  profession window" away from the AH and "Ctrl+click: add the plan's 7 to the craft queue", `FM.QueueHint`),
+  profession window" away from the AH and "Ctrl+click: add the plan's 7 to the craft queue", `FM.QueueHint`, only with Forever Craft Queue loaded),
   "Alt+click: make this tooltip sticky" ("Shift+Alt+click: make the full tooltip sticky" while Shift is held, 1.152,
   FRV-553, `FM.RowStickyHint` in core/Guide.lua), "Right-click for more options" (until 1.28 one line "Click: search at the AH
   (Auctionator)   Shift-click: link" and "Right-click: " with the menu's entries), and "Shift held: full tooltip" while

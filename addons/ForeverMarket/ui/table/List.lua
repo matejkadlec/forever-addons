@@ -197,8 +197,8 @@ local function BuildRow(b)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Amount")
         local shown, how = FM.AmountShown(pick)
-        local done, goal = FM.PickGoal(pick)
-        if done and (pick.accepted or done > 0) then
+        local done, goal = FM.AmountProgress(pick)
+        if done then
             GameTooltip:AddLine(string.format("%s of %s %s.", Count(math_floor(done)), Count(goal), FM.PICK_GOAL_TEXT[pick.kind] or "done"), 1, 1, 1, true)
         end
         if pick.amountSet and pick.amountNote then
@@ -214,12 +214,14 @@ local function BuildRow(b)
         if pick.frozen then
             -- frozen or accepted (FRV-626): a new target, the progress stays
             GameTooltip:AddLine("Its plan is frozen: this target stays while the other picks update. Click the number to change it; "
-                .. "what is done already counts on.", 0.4, 0.75, 1, true)
+                .. "what is done already counts on."
+                .. (pick.amountSet and " Right-click > " .. (done and "Reset total amount" or "Reset amount")
+                    .. " gives the plan's own number back." or ""), 0.4, 0.75, 1, true)
         elseif how == "set" or how == "over" or (pick.amountSet and pick.amountNote) then
             -- a set pick (FRV-188): the plan was made around it, new plans keep it while Keep edits is on
             GameTooltip:AddLine("Set by you"
                 .. (FM.PicksLockManual() and ": new plans keep it (Keep edits)." or ".")
-                .. " Right-click > Reset amount gives the plan's own number back.", 0.4, 0.75, 1, true)
+                .. " Right-click > " .. (done and "Reset total amount" or "Reset amount") .. " gives the plan's own number back.", 0.4, 0.75, 1, true)
         else
             GameTooltip:AddLine("The plan's number. Click it to type yours: the pick takes it, " .. FM.PickEditText() .. ".", 1, 1, 1, true)
         end

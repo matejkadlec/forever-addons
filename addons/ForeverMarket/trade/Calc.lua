@@ -3489,6 +3489,16 @@ function FM.ReplanPicks(edited, view, extra, place)
     else
         local entry = FM.SetPickEntry(edited)
         ctx.place = place
+        -- your number taken back on a pick with crafts of its own: they stay, of the plan's own total (FRV-652)
+        if not entry then
+            for _, p in ipairs(trade.picks) do
+                if p.key == edited and p.amountSet and type(p.planAmount) == "number" and type(p.since) == "number"
+                    and (FM.PickProgress(p) or 0) > 0 then
+                    ctx.carry = ctx.carry or {}
+                    ctx.carry[edited] = { target = p.planAmount, since = p.since, held = p.heldOwn or 0, keep = true, sure = p.sure }
+                end
+            end
+        end
         pick, why = FM.RemakePick(trade, ctx, edited, entry)
         if not pick and entry then return false, why end
         if not pick then
@@ -3553,7 +3563,7 @@ function FM.SetPickAmount(key, amount)
         pos = pick.extra and math_max(1, (pick.rank or 1) - PlanLast(trade)) or (pick.rank or 1),
         -- a number set again keeps where it counts from (your number is all of it); a new one counts a craft's crafts
         -- from its plan, a flip's purchases and a vendor resell's units from now
-        since = old and old.since or pick.planAt or trade.pickNow or now, at = old and old.at or now,
+        since = old and old.since or type(pick.since) == "number" and pick.since or pick.planAt or trade.pickNow or now, at = old and old.at or now,
         held = old and old.held or pick.heldOwn or 0,
         held0 = old and old.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = old and old.got or 0,
         gotPlan = old and old.gotPlan or nil, -- what a vendor resell had when the plan kept it (review round 3 of PR 90)

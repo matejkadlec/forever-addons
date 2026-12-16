@@ -652,7 +652,7 @@ H.test("amount: the sniper is given what a pick set still has to buy, not its wh
     H.same(FM.PickBuysLeft(nil), {}, "no pick, no purchases")
 end)
 
-H.test("amount: a craft's number counts from its plan, also when an automatic plan had carried the pick", function()
+H.test("amount: a carried craft's number is its new total, the crafts it shows stay of it (FRV-652)", function()
     -- plan A made 51 of it; 20 are crafted; the automatic plan B carries the pick: 31 more
     local FM, env = Setup({ ["100"] = 27 })
     local planA = env.clock - 3600
@@ -663,9 +663,12 @@ H.test("amount: a craft's number counts from its plan, also when an automatic pl
     H.same({ carried.target, carried.since, carried.amount }, { 51, planA, 31 }, "the carried pick: 20 of 51 made, make 31")
     env.clock = env.clock + 60
     local _, _, pick = Set(FM, env, "100", 40)
-    H.same({ pick.amount, pick.target, pick.since }, { 40, 40, carried.planAt }, "40 set: 40 to make from this plan on")
-    H.same({ FM.PickProgress(pick) }, { 0, 40, 40 }, "the 20 crafted before this plan do not count against the 40")
-    H.eq(FM.PickRunsLeft(pick), 40, "Ctrl+click's count: 40")
+    H.same({ pick.target, pick.since }, { 40, planA }, "40 set: its new total")
+    H.same({ FM.PickProgress(pick) }, { 20, 40, 20 }, "20/51 becomes 20/40")
+    H.eq(FM.PickRunsLeft(pick), 20, "Ctrl+click's count: the 20 left")
+    H.same({ FM.SetPickAmount("100", nil) }, { true }, "reset")
+    pick = out.picks[1]
+    H.same({ pick.amountSet, FM.PickProgress(pick) }, { nil, 20, 51, 31 }, "the plan's 51 again, the 20 stay")
 end)
 
 H.test("amount: a material the plan never read is read as of the plan, and that read stays", function()

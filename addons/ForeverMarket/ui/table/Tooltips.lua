@@ -1016,10 +1016,9 @@ local function TabHints(tab, row)
     end
     -- a row whose recipe you know: Ctrl+click opens its profession window on it (FRV-132)
     if tab.picks then
-        -- a craft pick: Ctrl+click adds it to the craft queue (FRV-647), grey without Forever Craft Queue
-        local hint, off
-        if FM.QueueHint then hint, off = FM.QueueHint(row.stepsOf or row) end
-        if hint then GameTooltip:AddLine(hint, off and 0.62 or HINT_R, off and 0.62 or HINT_G, off and 0.62 or HINT_B, true) end
+        -- a craft pick: Ctrl+click adds it to the craft queue (FRV-647), no line without Forever Craft Queue (FRV-651)
+        local hint = FM.QueueHint and FM.QueueHint(row.stepsOf or row)
+        if hint then GameTooltip:AddLine(hint, HINT_R, HINT_G, HINT_B, true) end
     else
         local craftHint = FM.CraftHint and FM.CraftHint(RowSource(row.stepsOf or row, tab))
         if craftHint then GameTooltip:AddLine(craftHint, HINT_R, HINT_G, HINT_B, true) end

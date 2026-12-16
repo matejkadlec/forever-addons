@@ -439,6 +439,15 @@ end
 
 ---------------------------------------------------------------- a pick's Amount (FRV-154, in place since FRV-626)
 
+-- The progress a pick's Amount shows before its target, "8/15": the units done and its goal, on an accepted pick and on
+-- one that did something for it already; nil while the row shows the target alone
+function FM.AmountProgress(pick)
+    if type(pick) ~= "table" or not FM.PickGoal then return nil end
+    local done, goal = FM.PickGoal(pick)
+    if done and (pick.accepted or done > 0) then return done, goal end
+    return nil
+end
+
 -- What a pick's Amount shows (FRV-187) and how: the plan's number ("plan", white), a number you set that the
 -- pick makes or buys ("set", light blue), a number you set that the market cannot give ("unmet", red: your number,
 -- while Invest, Expected, the steps, Ctrl+click and the sniper go by what it really makes or buys, pick.amount; a set
@@ -450,7 +459,10 @@ function FM.AmountShown(pick)
         return pick.amountWant, "unmet"
     end
     if pick.amountSet and pick.overBudget then return pick.amount, "over" end
-    return pick.amount, pick.amountSet and "set" or "plan"
+    if pick.amountSet then return pick.amount, "set" end
+    -- a pick whose progress counts on over a new plan (one you unfroze): its whole target, not what it still makes
+    local done, goal = FM.AmountProgress(pick)
+    return done and goal or pick.amount, "plan"
 end
 
 -- The Amount cell: the target, "10"; on an accepted pick, and on one that did something for it already, its progress,
@@ -463,7 +475,7 @@ function FM.AmountCell(pick)
     if (not target and pick.kind == "learn") or (pick.accepted and (not target or pick.kind == "learn")) then target = goal end
     if not target then return GREY .. "-|r" end
     local text = FM.FormatCount(target)
-    if done and (pick.accepted or done > 0) then
+    if FM.AmountProgress(pick) then
         text = FM.FormatCount(math.min(math_floor(done), target)) .. "/" .. text
     end
     local color = AMOUNT_TEXT[how or "plan"]
@@ -484,9 +496,10 @@ function FM.AmountAsked(pick, text)
 end
 
 -- The cell's input (FRV-626): made for every row, shown only while you type in it. AmountOpen: a click on the number or
--- the row menu's "Change amount" puts it in the cell's place with the number selected. box.editing is its own mark of
--- being typed in, set and cleared by its focus scripts: the client's HasFocus() is not asked, since the table is drawn
--- again from inside those scripts, where what it answers depends on the client's order of events
+-- the row menu's "Change amount" ("Change total amount", FRV-652) puts it in the cell's place with the number selected.
+-- box.editing is its own mark of being typed in, set and cleared by its focus scripts: the client's HasFocus() is not
+-- asked, since the table is drawn again from inside those scripts, where what it answers depends on the client's order
+-- of events
 local function AmountOpen(box, pick)
     if not (pick and pick.amountEdit) then return false end
     box.pick, box.key, box.apply = pick, pick.key, nil

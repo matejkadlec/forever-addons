@@ -1,8 +1,9 @@
 local _, FM = ...
 
--- Ctrl+click on a craft pick (FRV-647): its recipe goes into Forever Craft Queue's queue with the crafts the plan has left
--- of it, the crafted materials of its steps (bars, cured leather) before it with theirs. Forever Craft Queue is optional:
--- this file uses only its ForeverCraftQueueAPI (its Api.lua), and without it the click says that it is not installed.
+-- Ctrl+click on a craft pick (FRV-647) and its row menu's "Add plan to queue" (FRV-651): its recipe goes into Forever
+-- Craft Queue's queue with the crafts the plan has left of it, the crafted materials of its steps (bars, cured leather)
+-- before it with theirs. Forever Craft Queue is optional: this file uses only its ForeverCraftQueueAPI (its Api.lua).
+-- Without it the menu has no such entry, the tooltip no hint, and the click says in one line what is missing.
 --
 -- No profession window is needed: a queue row is made from the recipe the Marketplace knows (its spell, materials and
 -- profession), so several picks can be added one after another.
@@ -24,13 +25,34 @@ local tostring = tostring
 local type = type
 
 local API_VERSION = 1 -- the least version of ForeverCraftQueueAPI this file knows
+local QUEUE_ADDON = "ForeverCraftQueue"
 local added = {}      -- the picks added this session: item key -> true
 
 -- Forever Craft Queue's API, nil without it
 local function Queue()
     local api = _G.ForeverCraftQueueAPI
-    if type(api) == "table" and type(api.version) == "number" and api.version >= API_VERSION then return api end
+    if type(api) == "table" and type(api.version) == "number" and api.version >= API_VERSION
+        and type(api.IsEnabled) == "function" and type(api.SetRecipe) == "function" and type(api.GetCount) == "function" then
+        return api
+    end
     return nil
+end
+
+-- Whether Forever Craft Queue is there to add to (switched off with /fcq off it still is)
+function FM.CraftQueueLoaded()
+    return Queue() ~= nil
+end
+
+-- Why there is no API: an older version without it, one that the AddOns list has off, or none
+local function QueueMissing()
+    local addons = C_AddOns
+    if _G.ForeverCraftQueueAPI ~= nil or addons and addons.IsAddOnLoaded and addons.IsAddOnLoaded(QUEUE_ADDON) then
+        return "Forever Craft Queue is too old, update it"
+    end
+    if addons and addons.DoesAddOnExist and addons.DoesAddOnExist(QUEUE_ADDON) then
+        return "Forever Craft Queue is not enabled in the AddOns list"
+    end
+    return "Forever Craft Queue is not installed"
 end
 
 -- A recipe that can be queued: the craft of an item by this character's profession window, or nil and why
@@ -131,7 +153,7 @@ local function Info(key, craft)
         skillLine = FM.ProfSkillLine(craft.profName), profession = craft.profName, reagents = reagents }
 end
 
--- Whether Ctrl+click can add the pick, else why not: the crafts left of it, its recipe
+-- Whether the pick can be added, else why not: the crafts left of it, its recipe
 function FM.PickQueueable(pick)
     if type(pick) ~= "table" then return nil, "not a pick" end
     if pick.kind ~= "craft" and pick.kind ~= "wait" and pick.kind ~= "learn" then return nil, "not a craft pick" end
@@ -147,6 +169,20 @@ end
 local function UnitsLeft(pick, runs, craft)
     local _, _, left = FM.PickProgress(pick)
     return left or runs * (tonumber(craft.makes) or 1)
+end
+
+-- Why the pick's plan cannot go into the craft queue now (the menu's entry is greyed with it), else nil and the units it
+-- would add
+function FM.QueueBlocked(pick)
+    local runs, craft = FM.PickQueueable(pick)
+    if not runs then return craft end
+    local api = Queue()
+    if not api then return QueueMissing() end
+    if not api.IsEnabled() then return "Forever Craft Queue is off (/fcq on)" end
+    if runs < 1 then
+        return (FM.PickDone(pick) or FM.PickProgress(pick)) and "it is done: nothing left to craft" or "its plan crafts nothing"
+    end
+    return nil, UnitsLeft(pick, runs, craft)
 end
 
 local function Say(name, count, before, note)
@@ -170,7 +206,7 @@ function FM.QueuePick(pick)
     local runs, craft = FM.PickQueueable(pick)
     if not runs then return Fail(craft) end
     local api = Queue()
-    if not api then return Fail("Forever Craft Queue is not installed") end
+    if not api then return Fail(QueueMissing()) end
     if not api.IsEnabled() then return Fail("Forever Craft Queue is off (/fcq on)") end
     if runs < 1 then
         if not (FM.PickDone(pick) or FM.PickProgress(pick)) then return Fail("its plan crafts nothing") end
@@ -220,11 +256,11 @@ function FM.QueuePick(pick)
     return true
 end
 
--- The pick's tooltip hint, and true when it is a hint of something that does nothing now (grey)
+-- The pick's tooltip hint, nil when the click would queue nothing or Forever Craft Queue is not there (FRV-651)
 function FM.QueueHint(pick)
+    if not Queue() then return nil end
     local runs, craft = FM.PickQueueable(pick)
     if not runs or runs < 1 then return nil end
-    if not Queue() then return FM.GuideHint("pick.queue", "add to the craft queue, needs the AddOn Forever Craft Queue"), true end
     return FM.GuideHint("pick.queue", string_format("add the plan's %s to the craft queue",
         FM.FormatCount(UnitsLeft(pick, runs, craft))))
 end
