@@ -46,6 +46,7 @@ The AddOn inventory is in the root guide. ForeverMarket, ForeverCraftQueue, Fore
   - One line per change the player can notice, from their side ("Mails about to expire are red"), without ticket keys, file, function or event names
   - Nothing they can notice: one line such as `- Internal: preparation for automatic updates on CurseForge, nothing changes in the game`
   - A heading holds the version and nothing else; only a version the maintainer uploaded by hand also has `(released <date>)` ([`docs/releasing.md`](../docs/releasing.md#the-changelog))
+- Once its CurseForge page is public, an AddOn's link goes into the root `README.md`, into Get the AddOns and near the top of its own section (FRV-670; the rule is in the root guide's [Coding Rules](../AGENTS.md#coding-rules)). The player README in an AddOn's folder is an AddOn file: a link there comes with a version bump
 - Update `## Interface:` when the WoW: Forever client changes its interface version
 
 ---
