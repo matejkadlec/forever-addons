@@ -384,6 +384,31 @@ H.test("amount: Reset total amount gives the plan's total back and is off while 
         H.same({ w.Cell("201"), AmountEntries(w, "201") }, { "2/" .. total, "Change total amount on", "Reset total amount off" },
             "2 of the plan's" .. (unfrozen and ", unfrozen" or ""))
     end
+    -- Keep edits off (round 2 of PR 260): a new plan drops your number's entry, the accepted pick keeps it; unfrozen and
+    -- set again it still knows the plan's own total
+    w = World()
+    FM, env = w.FM, w.env
+    total = w.Pick("201").amount
+    FM.db.settings.tablePicksLockManual = false
+    w.Craft("201", 3)
+    H.same({ FM.SetPickAmount("201", 20) }, { true }, "20, accepted")
+    env.FlushTimers()
+    env.clock = env.clock + 60
+    w.Plan()
+    H.same({ w.Cell("201"), FM.SetPickEntry("201") }, { "3/20", nil }, "the entry dropped, the pick stays")
+    FM.UnfreezePick("201")
+    H.same({ FM.SetPickAmount("201", 25) }, { true }, "25")
+    env.FlushTimers()
+    H.same({ w.Cell("201"), w.Pick("201").planAmount }, { "3/25", total }, "set again")
+    w.Menu("201")["Reset total amount"].fn()
+    H.eq(w.Cell("201"), "3/" .. total, "the plan's total, the 3 crafts stay")
+    -- a craft's total is not its flip's: the same item added as a flip has the number the plan gave the flip
+    w = World()
+    FM = w.FM
+    total = w.Pick("105").amount
+    FM.SaveSetPick("105", { n = 4, from = "craft", pos = 1, since = 0, at = 0, planAmount = total + 7 })
+    H.same({ FM.AddSetPick("105", "flip", 2) }, { true }, "the flip added")
+    H.eq(FM.SetPickEntry("105").planAmount, total, "the flip's own total")
     -- a number set before the first craft, an AH flip and a vendor flip
     for key, act in pairs({ ["201"] = "Craft", ["105"] = "Buy", ["301"] = "Vendor" }) do
         w = World()
