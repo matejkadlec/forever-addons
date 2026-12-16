@@ -101,12 +101,16 @@ end
 local function InfoOf(id, key)
     local getInfo = C_Item and C_Item.GetItemInfo
     if not (id and getInfo) then return nil, nil, false end
-    local ok, name, _, _, _, minLevel, _, _, _, _, _, sellPrice = pcall(getInfo, id)
+    local ok, name, _, quality, _, minLevel, _, _, _, _, _, sellPrice = pcall(getInfo, id)
     if not ok or type(name) ~= "string" then
         -- not loaded: what a vendor pays as kept for a deposit, if ever (FM.VendorPays asks the client too)
         return nil, FM.VendorPays and FM.VendorPays(key) or nil, false
     end
     local level = (type(minLevel) == "number" and not FM.IsSecret(minLevel)) and math_max(minLevel, 1) or nil
+    -- gear: kept for the Upgrades tab (FRV-571), which then loads only what its Level and Rarities can show
+    if level and not FM.IsSecret(quality) and FM.GearInfoLearn and FM.IsGear and FM.IsGear(key) then
+        FM.GearInfoLearn(id, minLevel, quality)
+    end
     local vendor = (type(sellPrice) == "number" and not FM.IsSecret(sellPrice)) and sellPrice or nil
     return level, vendor, true
 end

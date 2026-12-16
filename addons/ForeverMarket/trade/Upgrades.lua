@@ -41,13 +41,16 @@ local SKIP_SLOTS = { [""] = true, INVTYPE_TRINKET = true, INVTYPE_BODY = true, I
     INVTYPE_QUIVER = true, INVTYPE_AMMO = true }
 -- the longest a listing of each time-left band can still run: short 30 min, medium 2 h, long 12 h, very long 48 h
 local BAND_MAX_AGE = { [0] = 30 * 60, [1] = 2 * 3600, [2] = 12 * 3600, [3] = 48 * 3600 }
-local SLICE_MS = 6           -- work per frame
 local REFRESH_SECONDS = 0.5  -- the table follows the work this often
 local PAWN_TRIES = 5         -- PawnGetItemData without data: asked again this often, a second apart
 local PAWN_RETRY = 1
-local LOAD_TRIES = 10        -- an item not loaded: asked for once, looked at every second, then left for the session
-local LOAD_RETRY = 1
-local LOADS_PER_SLICE = 25   -- item data requests per frame at most
+-- Item data the client does not have (FRV-572): asked for at most LOADS_PER_SLICE times a frame and LOADS_OPEN items at
+-- once, read when its event comes. Without an answer an item is looked at and asked for again after LOAD_WAITS[1], [2],
+-- ... seconds; it is given up after LOAD_ASKS of them when nothing at all was answered for LOAD_QUIET seconds (or it was
+-- answered and cannot be read), after all of them while other items' answers still come in: the server is only slow. A
+-- later answer is taken all the same
+local LOADS_PER_SLICE, LOADS_OPEN = 25, 100
+local LOAD_WAITS, LOAD_ASKS, LOAD_QUIET = { 10, 20, 40, 40, 40 }, 2, 10
 local RESET_DELAY = 1        -- an equipment change, a level-up or Pawn's reset: read again a second later
 -- The slots gear of an equip location would replace (INVSLOT_HEAD 1 ... INVSLOT_RANGED 18, FRV-244); rings and
 -- one-handers two (the weaker of the two is replaced), a two-hander both hands
@@ -83,7 +86,17 @@ local U = {
     stale = nil,  -- what changed and waits for Refresh: your gear or level with Auto-refresh off, Pawn's scales
 }
 
-local worker = { running = false, token = 0, index = 1, filter = nil, refreshAt = 0 }
+-- The scoring run at work, nil while none is. Its filter; queue = the rows left to do, the next one at index (nil: made
+-- again, the rows or the filter changed); ready = rows whose item data came, pawn = rows Pawn had no data for (each read
+-- from its own next index, readyAt and pawnAt); waits[itemID] = { rows, asks, at (when to look again), queued (in ask),
+-- open (one of the LOADS_OPEN), answered } = the items the client was or will be asked for, ask = those not asked for
+-- yet, loading = the rows they
+-- hold, dueAt = the earliest at; asleep = only a timer or an event goes on with it, seq = the timer that counts;
+-- waiting = nothing but item data is missing (the loader's text). A run given up is simply no longer this one
+local run
+local progress = { done = 0, total = 0 } -- of the last run: the rows that could matter to its filter, done and all
+local nodata = {}    -- items given up without an answer (see LOAD_ASKS), until Refresh or their answer
+local answeredAt = 0 -- when the client last answered for any item
 
 local function Bump()
     FM.upgradesVersion = (FM.upgradesVersion or 0) + 1
@@ -97,7 +110,7 @@ end
 
 -- pcall of a Pawn function, its call and its time counted in the scoring run's record (/fm perf, FRV-564)
 local function PawnCall(fn, ...)
-    return FM.TimingCall(worker.timing, "pawn", "pawnms", fn, ...)
+    return FM.TimingCall(run and run.timing, "pawn", "pawnms", fn, ...)
 end
 
 -- A Pawn global function, read when it is called (never at file load); nil while Pawn is not loaded
@@ -512,6 +525,14 @@ local function OwnedRows(readings)
     return list
 end
 
+-- The run works for other rows or another filter from its next frame on (Plan)
+local Schedule
+local function Replan()
+    if not run then return end
+    run.queue = nil
+    if run.asleep then Schedule(0) end
+end
+
 -- The rows follow the latest snapshot and the gear you own; true while there is anything to list (a snapshot with
 -- gear data, or gear you own). With Auto-refresh off the rows there are stay until Refresh (now)
 local function Sync(now)
@@ -532,7 +553,7 @@ local function Sync(now)
         end
         table_sort(list, function(a, b) return a.id < b.id end)
         U.list, U.byId, U.moved = list, byId, true
-        worker.index = 1
+        Replan()
         Bump()
     end
     return t ~= nil or #U.list > 0
@@ -599,18 +620,27 @@ local function Wearable(row, level)
     return true
 end
 
--- The row's item data from the client (C_Item.GetItemInfo of its variant's link); true once loaded
-local function LoadRow(row, level)
+-- What the client says of the row's variant (C_Item.GetItemInfo of its link): name, link, rarity, required level; nil
+-- while it has not loaded the item
+local function ReadRow(row, level)
     local info = C_Item and C_Item.GetItemInfo
-    if not info then return false end
-    local ok, name, link, quality, _, minLevel = FM.TimingCall(worker.timing, "info", "infoms", info,
+    if not info then return nil end
+    local ok, name, link, quality, _, minLevel = FM.TimingCall(run and run.timing, "info", "infoms", info,
         FM.GearLink(row.key, row.variant, level))
     if not ok or type(name) ~= "string" or name == "" or type(link) ~= "string" or FM.IsSecret(name) or FM.IsSecret(link)
         or FM.IsSecret(quality) or FM.IsSecret(minLevel) then
-        return false
+        return nil
     end
-    row.name, row.link, row.quality, row.minLevel = name, link, tonumber(quality) or 0, tonumber(minLevel) or 0
+    return name, link, tonumber(quality) or 0, tonumber(minLevel) or 0
+end
+
+-- The row's item data from the client; true once loaded. Its required level and rarity are kept for the item (FRV-571)
+local function LoadRow(row, level)
+    local name, link, quality, minLevel = ReadRow(row, level)
+    if not name then return false end
+    row.name, row.link, row.quality, row.minLevel, row.unseen = name, link, quality, minLevel, nil
     row.tooHigh = level ~= nil and row.minLevel > level or nil
+    if FM.GearInfoLearn(row.itemID, minLevel, quality) then FM.TimingCount(run and run.timing, "varies") end
     return true
 end
 
@@ -630,81 +660,262 @@ local function Unneeded(row, filter)
     return OwnedOff(row, filter) and not OwnedHand(row)
 end
 
-local function InFilter(row, filter)
+-- minLevel, quality: the item's kept ones for a row that is not loaded (FRV-571)
+local function InFilter(row, filter, minLevel, quality)
     if not filter then return true end
-    if OwnedOff(row, filter) then return false end
-    if filter.minLevel and row.minLevel < filter.minLevel then return false end
-    if filter.maxLevel and row.minLevel > filter.maxLevel then return false end
-    if type(filter.quality) == "table" and not filter.quality[row.quality] then return false end
+    if row.owned and OwnedOff(row, filter) then return false end
+    minLevel, quality = minLevel or row.minLevel, quality or row.quality
+    if filter.minLevel and minLevel < filter.minLevel then return false end
+    if filter.maxLevel and minLevel > filter.maxLevel then return false end
+    if type(filter.quality) == "table" and not filter.quality[quality] then return false end
     return true
 end
 
 -- A row the worker scores: inside the filter, or a listing of an item the filter names (filter.keys: the favorites
 -- and ignored items, which the Gear view of Favorites and Ignored shows whatever Level and Rarities say, FRV-207).
 -- Only InFilter picks the Upgrades tab's rows
-local function Wanted(row, filter)
+local function Wanted(row, filter, minLevel, quality)
     if filter and type(filter.keys) == "table" and not row.owned and filter.keys[row.key] then return true end
-    if OwnedHand(row) then return true end
-    return InFilter(row, filter)
+    if row.owned and OwnedHand(row) then return true end
+    return InFilter(row, filter, minLevel, quality)
+end
+
+-- What a row is to this filter: "done" = the worker did what it can for it, "out" = the filter does not show it, "in" = to
+-- score, "unknown" = nothing tells its required level and rarity before it is loaded. A row that is not loaded goes by
+-- its item's kept ones (FM.GearInfo) and is not loaded when they are outside; one a run took as unknown (row.unseen) is
+-- loaded whatever was learned since, so each variant of an item is read once before the item alone decides
+local function StateOf(row, filter)
+    if row.dropped then return "done" end
+    if row.owned and Unneeded(row, filter) then return "out" end
+    if row.link then
+        if not Wanted(row, filter) then return "out" end
+        return row.scored and "done" or "in"
+    end
+    if nodata[row.itemID] then return "done" end
+    local minLevel, quality
+    if not row.unseen then minLevel, quality = FM.GearInfo(row.itemID) end
+    if not minLevel then return "unknown" end
+    return Wanted(row, filter, minLevel, quality) and "in" or "out"
 end
 
 -- Nothing more to do for this row under this filter
 local function Resolved(row, filter)
-    if row.dropped then return true end
-    if Unneeded(row, filter) then return true end
-    if not row.link then return false end
-    return row.scored == true or not Wanted(row, filter)
+    local state = StateOf(row, filter)
+    return state == "done" or state == "out"
 end
 
--- One step of a row: "wait" when it waits for the client or Pawn (row.retryAt), else "done"; asked = a load was asked
-local function Process(row, filter, now, level, mayAsk, inUse, visible)
-    if row.dropped then return "done" end
-    if Unneeded(row, filter) then return "done" end
-    if not row.link then
-        if (row.retryAt or 0) > now then return "wait" end
-        if LoadRow(row, level) then
-            row.retryAt = nil
-            FM.TimingCount(worker.timing, "loaded")
-            if not Wearable(row, level) then
-                row.dropped = true
-                return "done"
-            end
-        else
-            if not row.asked then
-                if not mayAsk then return "wait" end
-                row.asked = true
-                FM.TimingCount(worker.timing, "asked")
-                if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, row.itemID) end
-                row.retryAt, row.loadTries = now + LOAD_RETRY, 1
-                return "wait", true
-            end
-            row.loadTries = (row.loadTries or 0) + 1
-            if row.loadTries >= LOAD_TRIES then
-                row.dropped = true
-                FM.TimingCount(worker.timing, "nodata")
-                return "done"
-            end
-            row.retryAt = now + LOAD_RETRY
-            return "wait"
+---------------------------------------------------------------- the scoring run
+
+-- The run goes on after delay seconds; only the last timer counts
+local Slice
+function Schedule(delay)
+    local mine = run
+    mine.seq = mine.seq + 1
+    mine.asleep = delay > 0
+    local seq = mine.seq
+    C_Timer.After(delay, function()
+        if run == mine and mine.seq == seq then Slice() end
+    end)
+end
+
+-- The rows left to do for the run's filter: the ones inside it, then the ones nothing is known of yet. The waits stay
+-- (their items are asked for already), their rows come back with the queue. The counter counts only rows that can matter,
+-- and what is done stays done
+local function Plan()
+    local inside, unknown, done = {}, {}, 0
+    for _, row in ipairs(U.list or {}) do
+        local state = StateOf(row, run.filter)
+        if state == "in" then
+            inside[#inside + 1] = row
+        elseif state == "unknown" then
+            unknown[#unknown + 1] = row
+            row.unseen = true
+        elseif state == "done" and (not row.dropped or row.link and Wanted(row, run.filter)) then
+            done = done + 1
         end
     end
-    if row.scored or not Wanted(row, filter) then return "done" end
-    if (row.retryAt or 0) > now then return "wait" end
+    for _, row in ipairs(unknown) do inside[#inside + 1] = row end
+    for _, wait in pairs(run.waits) do wait.rows = {} end
+    run.queue, run.index, run.ready, run.readyAt, run.pawn, run.pawnAt, run.loading = inside, 1, {}, 1, {}, 1, 0
+    if not run.planned then progress.done, run.planned = done, true end
+    progress.total = progress.done + #inside
+end
+
+local function Done(n)
+    progress.done = progress.done + (n or 1)
+end
+
+-- The row waits for its item's data, which is asked for once for all its rows
+local function Wait(row, now)
+    local wait = run.waits[row.itemID]
+    if not wait then
+        wait = { itemID = row.itemID, rows = {}, asks = 0 }
+        run.waits[row.itemID] = wait
+    end
+    wait.rows[#wait.rows + 1] = row
+    run.loading = run.loading + 1
+    if wait.at or wait.queued then return end
+    if wait.asks == 0 then
+        wait.queued = true
+        run.ask[#run.ask + 1] = wait
+    else
+        -- answered, and still not readable: asked again a little later
+        wait.at = now + LOAD_WAITS[math_min(wait.asks, #LOAD_WAITS)]
+        run.dueAt = math_min(run.dueAt, wait.at)
+    end
+end
+
+-- One of the LOADS_OPEN requests is free again
+local function Close(wait)
+    if wait.open then run.open, wait.open = run.open - 1, nil end
+    wait.at = nil
+end
+
+-- Asks the client for the item. Its event can come before the request returns, so everything is noted first
+local function Ask(wait, now)
+    wait.asks = wait.asks + 1
+    wait.at = now + LOAD_WAITS[math_min(wait.asks, #LOAD_WAITS)]
+    run.dueAt = math_min(run.dueAt, wait.at)
+    if wait.asks == 1 then
+        FM.TimingCount(run.timing, "asked", #wait.rows)
+        -- (an item asked for again no longer holds up the others)
+        wait.open = true
+        run.open = run.open + 1
+    end
+    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, wait.itemID) end
+end
+
+-- The rows of a wait leave it: to be read (there = their item's data is here), else done without it
+local function Release(wait, there)
+    Close(wait)
+    if there then
+        for _, row in ipairs(wait.rows) do run.ready[#run.ready + 1] = row end
+        wait.answered, wait.queued = true, nil
+    end
+    run.loading = run.loading - #wait.rows
+    if not there then
+        Done(#wait.rows)
+        FM.TimingCount(run.timing, "nodata", #wait.rows)
+        run.waits[wait.itemID] = nil
+    end
+    wait.rows = {}
+end
+
+-- The requests that are due: first the items without an answer in their time (the event may have been missed: looked at
+-- once), then new ones
+local function Requests(now, level)
+    local asked = 0
+    if now >= run.dueAt then
+        local dueAt = math.huge
+        for itemID, wait in pairs(run.waits) do
+            if wait.at and wait.at <= now and asked < LOADS_PER_SLICE then
+                Close(wait)
+                if not wait.rows[1] then
+                    run.waits[itemID] = nil -- no row asks for it any more
+                elseif ReadRow(wait.rows[1], level) then
+                    Release(wait, true)
+                elseif wait.asks >= #LOAD_WAITS or (wait.asks >= LOAD_ASKS
+                    and (wait.answered or now - answeredAt >= LOAD_QUIET)) then
+                    nodata[itemID] = true
+                    Release(wait, false)
+                else
+                    asked = asked + 1
+                    Ask(wait, now)
+                end
+            end
+            if wait.at then dueAt = math_min(dueAt, wait.at) end
+        end
+        run.dueAt = dueAt
+    end
+    while run.askAt <= #run.ask and asked < LOADS_PER_SLICE and run.open < LOADS_OPEN do
+        local wait = run.ask[run.askAt]
+        run.askAt = run.askAt + 1
+        wait.queued = nil
+        if wait.rows[1] and not wait.at then -- (no row: the filter or the rows changed, or it is answered already)
+            asked = asked + 1
+            Ask(wait, now)
+        end
+    end
+end
+
+-- The client has (or does not have: success false) an item's data
+local function Answered(itemID, success)
+    if FM.IsSecret(itemID) or FM.IsSecret(success) then return end
+    answeredAt = GetTime()
+    if nodata[itemID] and success ~= false then
+        -- an answer after the item was given up: its rows are left to do again
+        nodata[itemID] = nil
+        if run then Replan() elseif U.list then FM.UpgradesLateData() end
+        return
+    end
+    local wait = run and run.waits[itemID]
+    if not wait then return end
+    if success == false then
+        for _, row in ipairs(wait.rows) do row.dropped = true end -- no such item
+    end
+    Release(wait, success ~= false)
+    if run.asleep then Schedule(0) end
+end
+FM.On("ITEM_DATA_LOAD_RESULT", Answered)
+FM.On("GET_ITEM_INFO_RECEIVED", Answered)
+
+-- One step of a row: loads it, then scores it, as far as the client and Pawn have their data
+local function Process(row, now, level, inUse, visible)
+    if Resolved(row, run.filter) then return Done() end
+    if (row.retryAt or 0) > now then -- Pawn is asked again for it, also by a queue made again
+        run.pawn[#run.pawn + 1] = row
+        return
+    end
+    if not row.link then
+        local wait = run.waits[row.itemID]
+        local asked = wait and (wait.at or wait.queued)
+        local cached = C_Item and C_Item.IsItemDataCachedByID
+        if not asked and cached then
+            local ok, there = pcall(cached, row.itemID)
+            asked = ok and there == false
+        end
+        if asked or not LoadRow(row, level) then return Wait(row, now) end
+        FM.TimingCount(run.timing, "loaded")
+        if not Wearable(row, level) then
+            row.dropped = true
+            return Done()
+        end
+        if not Wanted(row, run.filter) then return Done() end
+    end
     local result, other = FM.UpgradeScore(row, inUse, visible)
     if result == nil then
         row.tries = (row.tries or 0) + 1
         if row.tries < PAWN_TRIES then
             row.retryAt = now + PAWN_RETRY
-            return "wait"
+            run.pawn[#run.pawn + 1] = row
+            return
         end
         result = false
     end
     row.scored, row.upgrade, row.retryAt = true, result, nil
-    FM.TimingCount(worker.timing, "scored")
+    FM.TimingCount(run.timing, "scored")
     -- no upgrade for any visible scale and nothing it would replace (or never wearable): no row; no upgrade but
     -- wearable: a row of the tab's Upgrade unchecked (FRV-244)
     if not result and not other then row.dropped = true end
-    return "done"
+    Done()
+end
+
+-- The next row with something to do now: one whose data came, one Pawn is asked for again, then the queue; nil: none
+local function NextRow(now)
+    if not run.queue then return nil end
+    local row = run.ready[run.readyAt]
+    if row then
+        run.readyAt = run.readyAt + 1
+        return row
+    end
+    row = run.pawn[run.pawnAt]
+    if row and row.retryAt <= now then
+        run.pawnAt = run.pawnAt + 1
+        return row
+    end
+    row = run.queue[run.index]
+    if row then run.index = run.index + 1 end
+    return row
 end
 
 -- The same set of keys (nil counts as none)
@@ -755,87 +966,74 @@ local function Timed(timing, list, filter)
     FM.TimingDone(timing)
 end
 
-local function Slice(token)
-    if token ~= worker.token then return end
-    local list = U.list
-    if not list then
-        worker.running = false
-        return
-    end
-    local timing = worker.timing -- (drawing the table may start the next run)
+-- One frame of the run, within the frame's time the marketplace's sliced work shares (FM.FrameTimeLeft, FRV-567)
+function Slice()
+    local mine, timing = run, run.timing
+    mine.asleep = false
     FM.TimingIn(timing)
     -- Pawn's scale in use and its visible scales, once per frame; without one (Pawn gone) nothing is scored
-    local inUse = FM.UpgradeScale(worker.filter and worker.filter.scale)
+    local inUse = FM.UpgradeScale(mine.filter and mine.filter.scale)
     local visible = VisibleScales()
     if not inUse then
-        worker.running, worker.timing = false, nil
+        run = nil
         return
     end
-    local clock = debugprofilestop
-    local started = clock and clock()
-    local now = GetTime()
-    local level = PlayerLevel()
-    local asked = 0
-    while worker.index <= #list do
-        local status, didAsk = Process(list[worker.index], worker.filter, now, level, asked < LOADS_PER_SLICE, inUse, visible)
-        if didAsk then asked = asked + 1 end
-        if status == "wait" then
-            local at = list[worker.index].retryAt or now
-            worker.nextAt = worker.nextAt and math_min(worker.nextAt, at) or at
-        end
-        worker.index = worker.index + 1
-        if started and clock() - started >= SLICE_MS then break end
-    end
-    if now >= worker.refreshAt then
-        worker.refreshAt = now + REFRESH_SECONDS
+    local now, level = GetTime(), PlayerLevel()
+    if not mine.queue then Plan() end
+    Requests(now, level)
+    repeat
+        local row = NextRow(now)
+        if row then Process(row, now, level, inUse, visible) end
+    until not row or FM.FrameTimeLeft() == false
+    local more = not mine.queue or mine.ready[mine.readyAt] or mine.queue[mine.index]
+    local pawn = mine.pawn[mine.pawnAt]
+    mine.waiting = not more and not pawn and mine.loading > 0
+    if not more and not pawn and mine.loading == 0 then
+        local list = U.list or {} -- (drawing the table may start the next run)
+        run = nil
         Bump()
         RefreshShownTable()
-    end
-    if worker.index <= #list then
-        FM.TimingOut(timing)
-        C_Timer.After(0, function() Slice(token) end)
+        Timed(timing, list, mine.filter)
         return
     end
-    -- the pass is over: another one when rows wait for the client or Pawn
-    if worker.nextAt then
-        local delay = math_max(0, worker.nextAt - now)
-        worker.index, worker.nextAt = 1, nil
-        FM.TimingOut(timing)
-        C_Timer.After(delay > 0 and delay or 0, function() Slice(token) end)
-        return
+    if now >= mine.refreshAt then
+        mine.refreshAt = now + REFRESH_SECONDS
+        Bump()
+        RefreshShownTable()
+        if run ~= mine then return end -- given up meanwhile
     end
-    local filter = worker.filter
-    worker.running = false
-    Bump()
-    RefreshShownTable()
-    Timed(timing, list, filter)
+    FM.TimingOut(timing)
+    if more or (mine.ask[mine.askAt] and mine.open < LOADS_OPEN) then return Schedule(0) end
+    local at = pawn and math_min(mine.dueAt, pawn.retryAt) or mine.dueAt
+    Schedule(math_max(0, at - now))
 end
 
 -- Loads and scores the rows inside filter = { minLevel, maxLevel, quality = { [n] = true }, keys = { [key] = true } }
--- (the item's required level and rarity; keys: items scored whatever their level and rarity, FRV-207), at most
--- SLICE_MS of work per frame; the rows outside it are only loaded (their level and rarity need the item's data). Returns true while it works, else false and why (FM.UpgradeScale's reason, "nosnapshot", or
--- nil when everything inside the filter is done). It works for the filter at the last change of the data or Refresh:
--- another one shows what is scored already and waits for the rest (FRV-673, FM.UpgradeWaits)
+-- (the item's required level and rarity; keys: items scored whatever their level and rarity, FRV-207), in the frame's
+-- shared time. A row whose item's kept level and rarity are outside is not even loaded (FRV-571); Slots is no part of it:
+-- the Cost-Benefit of every row is worked out over all slots. Returns true while it works, else false and why
+-- (FM.UpgradeScale's reason, "nosnapshot", or nil when everything inside the filter is done). It works for the filter at
+-- the last change of the data or Refresh: another one shows what is scored already and waits for the rest (FRV-673,
+-- FM.UpgradeWaits)
 function FM.EnsureUpgrades(filter)
     local scale, why = FM.UpgradeScale(filter and filter.scale)
     if not scale then return false, why end
     if not Sync() then return false, "nosnapshot" end
     if not U.applied or U.moved then U.applied, U.moved = { filter = filter }, nil end
     filter = U.applied.filter
-    if worker.running then
-        if not SameFilter(worker.filter, filter) then
-            worker.filter, worker.index = filter, 1
+    if run then
+        if not SameFilter(run.filter, filter) then
+            run.filter = filter
+            Replan()
         end
         return true
     end
     if not HasWork(filter) then return false end
-    worker.token = worker.token + 1
-    worker.running, worker.filter, worker.index, worker.nextAt = true, filter, 1, nil
-    worker.since = GetTime() -- the Upgrades tab dims its list only for a run that lasts (FRV-293)
-    worker.refreshAt = worker.since + REFRESH_SECONDS
-    worker.timing = FM.TimingStart("upgrades", "")
-    local token = worker.token
-    C_Timer.After(0, function() Slice(token) end)
+    local now = GetTime() -- since: the Upgrades tab dims its list only for a run that lasts (FRV-293)
+    run = { filter = filter, waits = {}, ask = {}, askAt = 1, open = 0, dueAt = math.huge, seq = 0, since = now,
+        refreshAt = now + REFRESH_SECONDS, timing = FM.TimingStart("upgrades", "") }
+    Plan()
+    Schedule(0)
     return true
 end
 
@@ -847,28 +1045,28 @@ function FM.UpgradeWaits(filter)
     if not FM.AutoRefresh() and U.t ~= (FM.GearSnapshot and FM.GearSnapshot()) then return "newer AH data" end
     local applied = U.applied and U.applied.filter
     for _, row in ipairs(U.list) do
-        if not Resolved(row, filter) and not (worker.running and not Resolved(row, applied)) then return "filters changed" end
+        if not Resolved(row, filter) and not (run and not Resolved(row, applied)) then return "filters changed" end
     end
     return nil
 end
 
 function FM.UpgradesBusy()
-    return worker.running
+    return run ~= nil
 end
 
 -- When the scoring that runs started (GetTime()); nil while none runs. A change of the filter keeps its run
 function FM.UpgradesBusySince()
-    return worker.running and worker.since or nil
+    return run and run.since or nil
 end
 
--- How far the work of the last filter is: rows done and all rows
+-- How far the work of the last filter is: rows done and all rows that can matter to it (inside it, or not known yet)
 function FM.UpgradesProgress()
-    local done, total = 0, 0
-    for _, row in ipairs(U.list or {}) do
-        total = total + 1
-        if Resolved(row, worker.filter) then done = done + 1 end
-    end
-    return done, total
+    return progress.done, progress.total
+end
+
+-- Whether the scoring waits for nothing but the client's item data (the loader's text, FRV-572)
+function FM.UpgradesLoading()
+    return run ~= nil and run.waiting == true
 end
 
 -- The scored rows inside filter that are upgrades for the scale filter.scale (FM.UpgradeScale's choice), with that
@@ -1008,8 +1206,8 @@ local function Clear()
     U.t, U.ah, U.own, U.ownReadings, U.list, U.byId, U.worn, U.wornValue = nil, nil, nil, nil, nil, {}, nil, {}
     U.twoHander, U.applied, U.moved, U.stale, U.staleData = nil, nil, nil, nil, nil
     if FM.UpgradeSetsReset then FM.UpgradeSetsReset() end -- what you wear and the sets' bonuses read again (FRV-289)
-    worker.token = worker.token + 1
-    worker.running, worker.timing = false, nil
+    run = nil -- given up with its open waits
+    progress.done, progress.total = 0, 0
     Bump()
 end
 local function Reset()
@@ -1024,6 +1222,7 @@ function FM.RefreshUpgrades()
     if U.stale then Clear() end
     Sync(true)
     U.applied = nil
+    nodata = {} -- items given up without their data are asked for again
     Bump()
 end
 
@@ -1056,20 +1255,22 @@ end
 FM.On("PLAYER_EQUIPMENT_CHANGED", function() Moved("your gear changed", true) end)
 FM.On("PLAYER_LEVEL_UP", function() Moved("your level changed", true) end)
 
--- The gear you own moved (FRV-206): the tab, while it shows, follows a little later (once for a burst of bag
--- changes; the account bank is saved a second after the bank opens, scan/Characters.lua)
-local ownedPending = false
-local function OwnedMoved()
-    if ownedPending or not (C_Timer and C_Timer.After) then return end
-    ownedPending = true
+-- The gear you own moved (FRV-206), or item data came after its item was given up (FRV-572): the tab, while it shows,
+-- follows a little later (once for a burst of bag changes; the account bank is saved a second after the bank opens,
+-- scan/Characters.lua)
+local followPending = false
+local function FollowSoon()
+    if followPending or not (C_Timer and C_Timer.After) then return end
+    followPending = true
     C_Timer.After(1.2, function()
-        ownedPending = false
+        followPending = false
         if FM.TableTabShown and FM.TableTabShown() == "upgrades" and FM.RefreshTable then FM.RefreshTable() end
     end)
 end
 for _, event in ipairs({ "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED" }) do
-    FM.On(event, OwnedMoved)
+    FM.On(event, FollowSoon)
 end
+FM.UpgradesLateData = FollowSoon
 
 -- Pawn calls its global PawnResetTooltips whenever a scale or an option changes (a scale ticked or unticked, its
 -- weights changed): hooked once Pawn is loaded

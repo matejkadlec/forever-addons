@@ -176,9 +176,10 @@ H.test("owned gear: never a row of the tab, in any filter combination; the AH ro
         for _, mode in ipairs({ "bis", "bcs", "none" }) do
             for _, set in ipairs({ true, false }) do
                 s.upgradeOnly, s.upgradeSets = only, set
-                FM.UpgradesSetBestMode("bis", mode == "bis")
-                FM.UpgradesSetBestMode("bcs", mode == "bcs")
+                -- one call per mode: a click on either box writes both (FRV-606)
+                FM.UpgradesSetBestMode(mode == "none" and "bis" or mode, mode ~= "none")
                 local what = "Upgrade " .. tostring(only) .. ", " .. mode .. ", Set " .. tostring(set)
+                H.eq(FM.UpgradesBestMode(), mode ~= "none" and mode or nil, what .. ": the mode")
                 local rows = Rows(FM, env)
                 for _, row in ipairs(rows) do
                     H.eq(row.owned, nil, what .. ": not owned: " .. row.id)
