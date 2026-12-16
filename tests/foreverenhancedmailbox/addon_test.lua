@@ -15,7 +15,7 @@ local H = require("harness")
 
 local FOLDER = "addons/ForeverEnhancedMailbox"
 local FILES = { "Locale.lua", "Core.lua", "RecipientList.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua",
-    "Selection.lua", "RowColors.lua", "Recipients.lua", "SettingsPanel.lua" }
+    "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
 
 -- A value the fake client hides (issecretvalue is true only for it)
 local SECRET = setmetatable({}, { __tostring = function() return "SECRET" end })
@@ -958,7 +958,7 @@ end)
 local function Defaults(changes)
     local settings = { enabled = true, keepFree = 5, stacks = true, refresh = true, autoItems = true, autoGold = true,
         hint = true, rowColors = true, rowColorsExpiring = false, expireDays = 3, recipients = true, recipientsAlts = true,
-        recentCount = 5 }
+        recentCount = 5, goldSubject = true }
     for key, value in pairs(changes) do settings[key] = value end
     return settings
 end

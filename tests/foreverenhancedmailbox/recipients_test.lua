@@ -151,7 +151,7 @@ local CLASSES = { HUNTER = "Hunter", PRIEST = "Priest", PALADIN = "Paladin", MAG
 -- tables of the session before ({ settings, db })
 local function Login(me, saved)
     local FILES = { "Locale.lua", "Core.lua", "RecipientList.lua", "ForeverEnhancedMailbox.lua", "MailButton.lua",
-        "Selection.lua", "RowColors.lua", "Recipients.lua", "SettingsPanel.lua" }
+        "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
     local addon, env = H.LoadAddon(FOLDER, FILES)
     env.clock = saved and saved.clock or 1000
     env.issecretvalue = function(value) return value == SECRET end

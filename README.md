@@ -345,11 +345,14 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - The game names your alts without their faction: if it names one of the other faction, that alt leaves the list once it has logged in with the AddOn
   - Only a mail the server accepted counts as sent. An alt the mailbox no longer knows (deleted or renamed) leaves the list when you try to mail it
   - "Show recipients dropdown" hides the arrow
+- **Gold without typing a subject:** enter any amount of gold on Send Mail with nothing attached and no subject, and the subject becomes "gold", so you can send the mail at once
+  - A subject you typed is never changed. The automatic one goes again when you take the gold back out, and an item you attach replaces it with its name, as usual; a COD price does not count
+  - "Fill the subject of a gold-only mail" switches it off (on by default)
 - **Shift+click on a mail takes all of it**: that is part of the default inbox already, and a line in the mail's tooltip now says so ("Shift+click: take everything in this mail"; on a COD mail: "COD: open the mail to pay"). The line names the key you set for it in the game's modified clicks
 - Works next to ForeverMarket, which still logs every Auction House mail you take; neither needs the other
 - Slash commands:
   - `/fem` shows help
-  - `/fem on` and `/fem off` enable/disable it without reloading the UI (off: no arrows, checkboxes, row colors or tooltip line, and no collection)
+  - `/fem on` and `/fem off` enable/disable it without reloading the UI (off: no arrows, checkboxes, row colors, tooltip line or automatic subject, and no collection)
   - `/fem gold`, `/fem items`, `/fem all` (gold and items) and `/fem selected` start a collection with the inbox open, `/fem stop` stops it
   - `/fem clear` clears the selection
   - `/fem keep <n>` sets Keep free bag slots (0 to 20), `/fem options` opens the settings
@@ -360,7 +363,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - Settings panel: `Jim's Forever AddOns -> Enhanced Mailbox`, with a `Defaults` button and three tabs (every setting explains itself in its tooltip):
   - **General:** enable; Collecting: Keep free bag slots (0 to 20), Top up stacks past the free slots limit, Go on after the inbox refreshes, Automatically collect items when the mailbox opens, Automatically collect gold when the mailbox opens; Mail types: the six switches
   - **Inbox:** Row colors: Use custom background colors, Only use for expiring mails, Expiration warning threshold; Tooltips: Show the Shift+click hint in mail tooltips
-  - **Send Mail:** Recipients: Show recipients dropdown, Always include alts, Number of last recipients shown
+  - **Send Mail:** Recipients: Show recipients dropdown, Always include alts, Number of last recipients shown; Subject: Fill the subject of a gold-only mail
 - Standalone; the idea of the menu comes from mail AddOns such as Postal and Parcel, the code is written from scratch for Forever
 
 ### ForeverGamepadRebind
