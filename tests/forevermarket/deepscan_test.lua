@@ -625,56 +625,123 @@ H.test("deep scan: closing the AH ends a queued or waiting request and the retri
     H.eq(Printed(env, "Deep scan stopped: the Auction House was closed"), true, "the chat says it")
 end)
 
--- FRV-416: the first automatic scan of a realm and faction (no snapshot saved yet) says that it runs by itself, again
--- every 15 minutes while the AH stays open, and where to change it; a manual scan and every later one the short line.
--- A scan stopped by closing the AH names the server's wait (the time FM.DeepScanRefusal gives) and, before the first
--- snapshot, that nothing was saved
-H.test("deep scan: the first automatic scan says it runs by itself; one stopped by closing the AH names the wait (FRV-416)", function()
-    local FM, env, ah = Load()
-    local FIRST = "Deep scan started by itself: Forever Marketplace reads the whole Auction House when you open it and again every 15 minutes while it stays open. It takes a few seconds, keep the Auction House open until it is saved. Change it in"
-    local function Count(part)
-        local n = 0
-        for _, line in ipairs(env.printed) do
-            if Has(line, part) then n = n + 1 end
-        end
-        return n
+-- FRV-595: "Chat lines for automatic scans" (chatSummary). A scan you start says "started" and, cut off by closing the
+-- AH, "stopped" in red, whatever the switch says. One that starts by itself says neither "started" nor anything red: its
+-- "stopped" line is a plain one under the switch. Its one other line is the snapshot's (snapshot_test.lua), which hears
+-- from the scan whether you started it and whether it is the first automatic one of this realm and faction (FRV-416)
+local RED = "|cFFFF0000"
+
+local function Lines(env, part)
+    local list = {}
+    for _, line in ipairs(env.printed) do
+        if Has(line, part) then list[#list + 1] = line end
     end
-    env.FireEvent("AUCTION_HOUSE_SHOW")
-    env.clock = env.clock + 4
-    env.Tick()
-    H.eq(ah.asked, 1, "the automatic scan goes")
-    H.eq(Printed(env, FIRST), true, "the first one: by itself and its repeat")
-    H.eq(Has(env.printed[#env.printed], "/fm options"), true, "and where to change it")
-    -- the server answers, the AH closes 20 s later while the list comes in: its 15 minutes run, nothing was saved
+    return list
+end
+
+-- A scan started by hand or by itself, with the switch on or off; saved, or cut off by closing the AH
+local function OneScan(manual, switch, closed)
+    local FM, env, ah = Load()
+    FM.GetSettings().chatSummary = switch
+    if manual then
+        FM.ahOpen = true
+        FM.StartDeepScan(true)
+    else
+        env.FireEvent("AUCTION_HOUSE_SHOW")
+        env.clock = env.clock + 4
+        env.Tick()
+    end
+    H.eq(ah.asked, 1, "the scan goes")
     Arrive(env, ah, 3)
-    env.clock = env.clock + 20
-    env.FireEvent("AUCTION_HOUSE_CLOSED")
-    local line = env.printed[#env.printed]
-    H.eq(Has(line, "Deep scan stopped: the Auction House was closed. The server allows the next one in 14:40."), true, line)
-    H.eq(Has(line, "Nothing was saved yet: the marketplace stays empty until the next deep scan."), true, line)
-    H.eq(FM.DeepScanNextIn(), "14:40", "the time the marketplace names away from the AH")
-    FM.ahOpen = true
-    H.eq(Has(FM.DeepScanRefusal(), "next one in 14:40"), true, "the time the AH's button gives: " .. tostring(FM.DeepScanRefusal()))
-    H.eq(select(2, FM.DeepScanRefusal()), "window", "its kind")
-    -- a manual scan after the 15 minutes: the short line, also before the first snapshot
+    if closed then
+        env.clock = env.clock + 20
+        env.FireEvent("AUCTION_HOUSE_CLOSED")
+    else
+        Settle(env)
+    end
+    return FM, env
+end
+
+H.test("deep scan: a scan you start says started and stopped, with the chat lines for automatic scans on or off", function()
+    for _, switch in ipairs({ true, false }) do
+        local what = "the switch " .. (switch and "on" or "off") .. ": "
+        local FM, env = OneScan(true, switch)
+        H.eq(#Lines(env, "Deep scan started, it takes a few seconds."), 1, what .. "started")
+        H.same({ FM.saved[1].byPlayer, FM.saved[1].firstAuto }, { true, nil }, what .. "its snapshot is yours")
+        _, env = OneScan(true, switch, true)
+        local stopped = Lines(env, "Deep scan stopped: the Auction House was closed. The server allows the next one in 14:40.")
+        H.eq(#stopped, 1, what .. "stopped")
+        H.eq(Has(stopped[1], RED), true, what .. "in red")
+        H.eq(Has(stopped[1], "Nothing was saved yet: the marketplace stays empty until the next deep scan."), true, what .. "nothing saved")
+    end
+end)
+
+H.test("deep scan: a scan that starts by itself says no started line; its stopped line is plain and under the switch", function()
+    for _, switch in ipairs({ true, false }) do
+        local what = "the switch " .. (switch and "on" or "off") .. ": "
+        local FM, env = OneScan(false, switch)
+        H.same(env.printed, {}, what .. "nothing until it is saved")
+        H.same({ FM.saved[1].byPlayer, FM.saved[1].firstAuto }, { nil, true }, what .. "the first automatic one")
+        _, env = OneScan(false, switch, true)
+        H.eq(#env.printed, switch and 1 or 0, what .. "one line or none")
+        if switch then
+            H.eq(Has(env.printed[1], "Deep scan stopped: the Auction House was closed. The server allows the next one in 14:40."), true, env.printed[1])
+            H.eq(Has(env.printed[1], RED), false, "not red")
+        end
+    end
+end)
+
+H.test("deep scan: a retry keeps who started the scan; a real failure is red whatever the switch says", function()
+    for _, manual in ipairs({ true, false }) do
+        local what = manual and "yours: " or "automatic: "
+        local FM, env, ah = Load()
+        FM.GetSettings().chatSummary = false
+        if manual then
+            FM.ahOpen = true
+            FM.StartDeepScan(true)
+        else
+            env.FireEvent("AUCTION_HOUSE_SHOW")
+            env.clock = env.clock + 4
+            env.Tick()
+        end
+        -- no answer: the retries, until one is answered
+        env.clock = env.clock + 61
+        env.Tick()
+        H.eq(#Lines(env, RED) > 0, true, what .. "no answer is an error line")
+        local before = #Lines(env, "Deep scan started")
+        env.clock = env.clock + 15 * 60 + 60
+        env.FlushTimers()
+        env.Tick()
+        H.eq(ah.asked, 2, what .. "asked again")
+        H.eq(#Lines(env, "Deep scan started"), manual and before + 1 or 0, what .. "its started line")
+        Arrive(env, ah, 3)
+        Settle(env)
+        H.eq(FM.saved[1] and FM.saved[1].byPlayer, manual or nil, what .. "the snapshot's owner")
+    end
+end)
+
+H.test("deep scan: a later automatic scan is no first one, its stop does not say that nothing was saved (FRV-416)", function()
+    local FM, env, ah = OneScan(true, true)
+    FM.R().last = { t = FM.Now(), fp = {} } -- scan/Snapshot.lua saves it (stubbed here)
     env.clock = env.clock + 15 * 60
-    H.eq(FM.DeepScanNextIn(), nil, "nothing to wait for")
-    FM.StartDeepScan(true)
-    H.eq(Has(env.printed[#env.printed], "Deep scan started, it takes a few seconds."), true, env.printed[#env.printed])
+    FM.ahOpen = true
+    FM.MaybeAutoDeepScan()
+    ah = env.C_AuctionHouse
+    H.eq(ah.asked, 2, "the automatic scan")
     Arrive(env, ah, 3)
     Settle(env)
-    FM.R().last = { t = FM.Now(), fp = {} } -- scan/Snapshot.lua saves it (stubbed here)
-    -- a later automatic scan: the short line; a stop names the wait, but not that nothing was saved
+    H.same({ FM.saved[2].byPlayer, FM.saved[2].firstAuto }, {}, "neither yours nor the first")
     env.clock = env.clock + 15 * 60
     FM.MaybeAutoDeepScan()
-    H.eq(ah.asked, 3, "the automatic scan again")
-    H.eq(Has(env.printed[#env.printed], "Deep scan started, it takes a few seconds."), true, env.printed[#env.printed])
-    H.eq(Count(FIRST), 1, "the long line once")
     Arrive(env, ah, 3)
     env.FireEvent("AUCTION_HOUSE_CLOSED")
-    line = env.printed[#env.printed]
-    H.eq(line:find("Deep scan stopped: the Auction House was closed. The server allows the next one in 15:00.", 1, true) ~= nil, true, line)
+    local line = env.printed[#env.printed]
+    H.eq(Has(line, "Deep scan stopped: the Auction House was closed. The server allows the next one in 15:00."), true, line)
     H.eq(Has(line, "Nothing was saved"), false, "a snapshot is saved")
+    H.eq(FM.DeepScanNextIn(), "15:00", "the time the marketplace names away from the AH")
+    FM.ahOpen = true
+    H.same({ Has(FM.DeepScanRefusal(), "next one in 15:00"), (select(2, FM.DeepScanRefusal())) }, { true, "window" },
+        "the AH's button names the same")
 end)
 
 H.test("deep scan: /fm scanlog prints the last attempts with their state and outcome; 50 are kept (FRV-130)", function()

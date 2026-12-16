@@ -77,7 +77,7 @@ local _, FM = ...
 --     (crafts and recipes only), its Profit, and the settings panel's share of C/24h, logic dropdowns and the thresholds
 --     in use of "Exclude already listed items"
 --   * "Exclude already listed items" (FRV-89; four thresholds since 1.107, FRV-389, ListedOut): an item you list is no
---     candidate once your listings reach every threshold in use (Settings > Picks > Thresholds: count, value, a share of
+--     candidate once your listings reach every threshold in use (ticked in the Picks filters: count, value, a share of
 --     C/8h, a share of C/24h; count and share of C/8h by default); none in use: any listing
 --   * "Crafting diversity [N]" (FRV-364, default 12 since FRV-453, 8 before; 0 = no limit): at most N different items you crafted on the AH at
 --     once, the plan's new crafts included. Counted: the items you list (all characters) whose listed units are crafts
@@ -3277,8 +3277,8 @@ function FM.PicksCampRows(out)
 end
 
 -- "Exclude already listed items" (FRV-89; four thresholds since 1.107, FRV-389): your listings of the item (all your
--- characters, as the room on the AH counts them, Yours) reach every threshold in use (P.listedOn: Settings > Picks >
--- Thresholds): units, their value at your listing prices, a share of the row's C/8h and of its C/24h (the table's own
+-- characters, as the room on the AH counts them, Yours) reach every threshold in use (P.listedOn: its box
+-- in the Picks filters, FRV-587): units, their value at your listing prices, a share of the row's C/8h and of its C/24h (the table's own
 -- numbers, sold12 x 8 / 12 and sold12 x 2, not rounded: X% of C/24h is 3X% of C/8h). A share threshold of a row whose
 -- circulation is not known (no sold12) is not reached: the room refuses the item then, with its own reason; with C = 0
 -- any listing reaches it (listed x 100 >= X x C, no division). No threshold in use: any listing. A threshold not in use

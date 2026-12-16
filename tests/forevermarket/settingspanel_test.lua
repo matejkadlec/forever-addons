@@ -1,5 +1,5 @@
 -- ForeverMarket ui/SettingsPanel.lua: the settings page (FRV-255: tabs General, Marketplace, Picks, Sniper, Watchlist,
--- About, Tabs since FRV-330 and Tooltips since FRV-546; groups in bordered boxes; short labels with the details in tooltips; sliders for
+-- Tabs since FRV-330, Tooltips since FRV-546 and About, in this order since FRV-587; groups in bordered boxes; short labels with the details in tooltips; sliders for
 -- percentages and hours).
 -- Rules:
 --   * every setting of the page before FRV-255 is on one of the tabs with the same saved key and behavior (the list
@@ -189,14 +189,17 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
     local FM, made = Load(nil)
     local names = {}
     for _, tab in ipairs(made.tabs) do names[#names + 1] = tab.text end
-    H.same(names, { "General", "Marketplace", "Tabs", "Tooltips", "Picks", "Sniper", "Watchlist", "About" }, "the tabs")
+    H.same(names, { "General", "Marketplace", "Picks", "Sniper", "Watchlist", "Tabs", "Tooltips", "About" }, "the tabs")
     H.eq(#made.scrolls, 8, "each tab scrolls on its own")
     local keys = FM.SettingsPageKeys()
     -- every key the page had in 1.81 (FRV-145) to 1.84 (FRV-77), and the new one of FRV-151, and where it is now
     local PLACES = {
         marketEnabled = "General > Marketplace and sniper", sniperEnabled = "General > Marketplace and sniper",
-        autoDeepScan = "General > Scanning", rescanWhileOpen = "General > Scanning",
-        feedAuctionator = "General > Integration and display", chatSummary = "General > Integration and display",
+        -- FRV-587: the groups say where a thing happens; FRV-595, FRV-596: the new switches
+        autoDeepScan = "General > At the Auction House", rescanWhileOpen = "General > At the Auction House",
+        undercutOnOpen = "General > At the Auction House", ahButtons = "General > At the Auction House",
+        openWithAH = "General > At the Auction House", closeWithAH = "General > At the Auction House",
+        feedAuctionator = "General > Other AddOns", chatSummary = "General > Chat", chatLogin = "General > Chat",
         -- FRV-546: the two tooltip options moved with their keys, the row tooltips' new ones
         tooltip = "Tooltips > Other tooltips", tableShiftTips = "Tooltips > Other tooltips",
         rowTips = "Tooltips > Row tooltips", rowTipMaterialNotes = "Tooltips > Row tooltips",
@@ -204,14 +207,11 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         rowTipShiftFull = "Tooltips > Row tooltips", -- FRV-553
         windowMarket = "General > Windows", windowSniper = "General > Windows",
         tableNoOutliers = "Marketplace > Table", databaseClick = "Marketplace > Table",
-        tableMatRefHours = "Marketplace > Materials", tableTimePct = "Marketplace > Materials",
+        tableMatRefHours = "Marketplace > Advanced", tableTimePct = "Marketplace > Advanced",
         tablePicksOverGold = "Picks > Budget", tableInvestLogic = "Picks > Budget", tableProfitLogic = "Picks > Budget",
-        tablePicksDynamic = "Picks > Plan size", tableCircPct = "Picks > Plan size", tableFirstPct = "Picks > Plan size",
-        -- FRV-389: the thresholds of Exclude already listed items in use
-        tableListedCountOn = "Picks > Thresholds", tableListedValueOn = "Picks > Thresholds",
-        tableListedShare8On = "Picks > Thresholds", tableListedShare24On = "Picks > Thresholds",
+        tablePicksDynamic = "Picks > Plan size", tableCircPct = "Picks > Advanced", tableFirstPct = "Picks > Advanced",
         tablePicksHideDone = "Picks > Completed and hidden picks", tablePicksHideMinutes = "Picks > Completed and hidden picks", -- FRV-626, FRV-627
-        snipeConfirmClick = "Sniper > Purchases",
+        snipeConfirmClick = "Sniper > Purchases", snipeChat = "Sniper > Purchases", snipeReopen = "Sniper > Sniper window",
         snipeRequireUnits = "Sniper > Max units", snipeNoPlan = "Sniper > Max units", -- FRV-506
         watchChat = "Watchlist > Notifications", watchText = "Watchlist > Notifications", watchSound = "Watchlist > Notifications",
         watchSoundKit = "Watchlist > Notifications", watchFlash = "Watchlist > Notifications",
@@ -236,9 +236,9 @@ end)
 
 H.test("settings page: the tab used last comes back", function()
     local FM, made = Load(nil)
-    made.tabs[5].scripts.OnClick(made.tabs[5])
+    made.tabs[3].scripts.OnClick(made.tabs[3])
     H.eq(FM.SettingsTab(), "Picks", "Picks shown")
-    H.same({ made.scrolls[1]:IsShown(), made.scrolls[5]:IsShown() }, { false, true }, "its scroll frame alone")
+    H.same({ made.scrolls[1]:IsShown(), made.scrolls[3]:IsShown() }, { false, true }, "its scroll frame alone")
     FM.OpenSettings()
     H.eq(FM.SettingsTab(), "Picks", "opened again (the gear, /fm options): still Picks")
 end)
@@ -369,36 +369,80 @@ H.test("settings page: Allow a budget over your gold turned off brings 300% back
     H.same({ FM.GetSettings().tablePicksDynamic, plans() }, { false, 2 }, "off: saved, planned again")
 end)
 
--- FRV-389: the Picks tab's "Thresholds" group between Budget and Plan size: a caption, then the four thresholds of
--- "Exclude already listed items" as checkboxes in one column (count and share of C/8h checked by default), each an input
--- of the plan; Defaults resets them
-H.test("settings page: the Thresholds group, four checkboxes in one column between Budget and Plan size", function()
-    local FM, made, plans = Load(nil)
-    local keys = { "tableListedCountOn", "tableListedValueOn", "tableListedShare8On", "tableListedShare24On" }
-    local labels = { "Listed items count threshold", "Listed items value threshold", "Listed share threshold C/8h",
-        "Listed share threshold C/24h" }
-    local at = {}
-    for i, f in ipairs(made.checks) do at[f.settingKey or f.part] = i end
-    H.eq(at.tablePicksOverGold < at.tableListedCountOn and at.tableListedShare24On < at.tablePicksDynamic, true,
-        "after Budget's option, before Plan size's")
-    for i, key in ipairs(keys) do
-        local c = CheckOf(made, key)
-        H.same({ c.Text:GetText(), c.point[4], c.replan, at[key] }, { labels[i], 10, true, at.tableListedCountOn + i - 1 },
-            key .. ": its label, one column, an input of the plan, in order")
-        H.eq(FM.SettingsPageKeys()[key], "Picks > Thresholds", key .. " in the Thresholds group")
-    end
-    H.eq(CheckOf(made, keys[2]).point[5], CheckOf(made, keys[1]).point[5] - 26, "one under another")
-    H.same({ CheckOf(made, keys[1]).checked, CheckOf(made, keys[2]).checked, CheckOf(made, keys[3]).checked,
-        CheckOf(made, keys[4]).checked }, { true, false, true, false }, "the defaults")
-    local share24 = CheckOf(made, keys[4])
-    share24.checked = true
-    share24.scripts.OnClick(share24)
-    H.same({ FM.GetSettings().tableListedShare24On, plans() }, { true, 1 }, "checked: saved, planned again")
+-- FRV-587: the thresholds of "Exclude already listed items" are ticked in the Picks tab's Filters dialog alone
+-- (filters_test.lua): the page has no checkbox for them and its Defaults leaves them
+H.test("settings page: no Thresholds group, Defaults leaves the thresholds of the Picks filters", function()
+    local FM, made = Load(nil)
     local s = FM.GetSettings()
-    s.tableListedCountOn, s.tableListedValueOn, s.tableListedShare8On = false, true, false
+    for _, key in ipairs({ "tableListedCountOn", "tableListedValueOn", "tableListedShare8On", "tableListedShare24On" }) do
+        H.same({ CheckOf(made, key), FM.SettingsPageKeys()[key] }, {}, key .. " is not on the page")
+        s[key] = not FM.DEFAULTS[key]
+    end
     FM.SettingsPageReset()
     H.same({ s.tableListedCountOn, s.tableListedValueOn, s.tableListedShare8On, s.tableListedShare24On },
-        { true, false, true, false }, "Defaults: back to their defaults")
+        { false, true, false, true }, "as they were")
+end)
+
+-- FRV-587, FRV-595, FRV-596: General's checkboxes in their order, the new switches with their defaults; a child is
+-- indented and greyed while its parent is off and keeps its value; none plans the picks again
+H.test("settings page: General's switches in their order, with their defaults and parents", function()
+    local FM, made, plans = Load(nil)
+    local order = {}
+    for _, f in ipairs(made.checks) do
+        local key = f.settingKey or f.part
+        local place = f.part and "General > Marketplace and sniper" or FM.SettingsPageKeys()[key]
+        if place and place:find("^General") then order[#order + 1] = key .. (f.checked and "" or " off") end
+    end
+    H.same(order, { "market", "sniper", "autoDeepScan", "rescanWhileOpen", "undercutOnOpen", "ahButtons", "openWithAH off",
+        "closeWithAH off", "chatSummary", "chatLogin", "feedAuctionator" }, "top to bottom")
+    local open, close = CheckOf(made, "openWithAH"), CheckOf(made, "closeWithAH")
+    H.same({ close.point[4], close.enabled }, { 10 + 20, false }, "Close it with the AH: indented, greyed while its parent is off")
+    open.checked = true
+    open.scripts.OnClick(open)
+    H.eq(close.enabled, true, "on with its parent")
+    close.checked = true
+    close.scripts.OnClick(close)
+    open.checked = false
+    open.scripts.OnClick(open)
+    H.same({ close.enabled, close.checked, FM.GetSettings().closeWithAH }, { false, true, true }, "greyed again, its value kept")
+    H.same({ CheckOf(made, "snipeChat").checked, CheckOf(made, "snipeReopen").checked }, { true, true }, "Sniper's two, on")
+    H.eq(plans(), 0, "none is an input of the plan")
+end)
+
+-- FRV-587: the key that opens each window beside its switch, as it is bound now
+H.test("settings page: the keys beside the two parts' switches", function()
+    local FM, made, _, env = Load(nil)
+    local keys = {}
+    env.GetBindingKey = function(action) return keys[action] end
+    env.GetBindingText = function(key) return key end
+    local function KeyTexts()
+        local list = {}
+        for _, f in ipairs(made.texts) do
+            local text = tostring(f.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            if (text:find("^key: ") or text == "no key") then list[#list + 1] = text end
+        end
+        return list
+    end
+    keys.FOREVERMARKET_TABLE = "U"
+    FM.RefreshSettingsPanel()
+    H.same(KeyTexts(), { "key: U", "no key" }, "the marketplace's key, the sniper has none")
+    keys.FOREVERMARKET_SNIPE = "SHIFT-Y"
+    FM.RefreshSettingsPanel()
+    H.same(KeyTexts(), { "key: U", "key: SHIFT-Y" }, "bound: shown at the next refresh")
+end)
+
+-- FRV-596: the "FM:" buttons come and go at once with their switch, also by Defaults
+H.test("settings page: Show the FM: buttons tells the Auction House's window at once", function()
+    local FM, made = Load(nil)
+    local told = 0
+    FM.UpdateAHButton = function() told = told + 1 end
+    local buttons = CheckOf(made, "ahButtons")
+    buttons.checked = false
+    buttons.scripts.OnClick(buttons)
+    H.same({ FM.GetSettings().ahButtons, told }, { false, 1 }, "off: saved, the buttons follow")
+    FM.SettingsPageReset()
+    H.eq(FM.GetSettings().ahButtons, true, "Defaults: on again")
+    H.eq(told > 1, true, "and shown")
 end)
 
 H.test("settings page: short labels, the explanations in the tooltips", function()

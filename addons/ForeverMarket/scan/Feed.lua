@@ -159,7 +159,7 @@ local function Import(data)
             local ok, err = pcall(FM.FeedAuctionatorKeys, touched)
             if not ok and geterrorhandler then geterrorhandler()(err) end
         end)
-        if #snapshots > 0 then
+        if #snapshots > 0 and FM.GetSettings().chatSummary then -- "Chat lines for automatic scans" (FRV-595)
             FM.Print(string.format("Battle.net feed: %d snapshots imported, newest %s old, %s item records%s",
                 #snapshots, FM.FormatAge(FM.Now() - snapshots[#snapshots].t), FM.FormatCount(added),
                 covered > 0 and string.format(" (%s covered by your own scans)", FM.FormatCount(covered)) or ""))

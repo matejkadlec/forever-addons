@@ -374,6 +374,28 @@ H.test("tour anchors: the texts follow the settings as FM.TourWorld reads them: 
         "Every sniped item needs max units off: the number is the player's choice")
 end)
 
+-- FRV-596: "Show the FM: buttons on the Auction House window" off: no text sends the player to a button that is not there
+H.test("tour anchors: with the FM: buttons hidden the tour passes them and names the keys and commands instead", function()
+    local FM, env = Scene({ scan = false })
+    OpenAH(env)
+    local function Text(id) return ViewAt(FM, id).text end
+    H.eq(Text("open-table"):find("click FM: table", 1, true) ~= nil, true, "shown: the button is named")
+    FM.GetSettings().ahButtons = false
+    FM.UpdateAHButton()
+    H.eq(ViewAt(FM, "ah-buttons").step ~= "ah-buttons", true, "the step about the buttons is passed")
+    for _, id in ipairs({ "open-table", "sniper-open" }) do
+        local view = ViewAt(FM, id)
+        H.same({ view.step, view.anchor }, { id, nil }, id .. ": floats")
+        H.eq(view.text:find("FM: ", 1, true), nil, id .. ": " .. view.text)
+        H.eq(view.text:find("press ", 1, true) ~= nil or view.text:find("type /fm", 1, true) ~= nil, true, id .. ": how to open it")
+    end
+    H.eq(Text("first-scan"):find("FM: scan", 1, true), nil, "the automatic scan's text: " .. Text("first-scan"))
+    FM.GetSettings().autoDeepScan = false
+    H.eq(Text("first-scan"):find("Type /fm scan", 1, true) ~= nil, true, "no automatic scan: the command")
+    FM.GetSettings().ahButtons = true
+    H.eq(Text("first-scan"):find("Click FM: scan", 1, true) ~= nil, true, "shown again: the button")
+end)
+
 H.test("tour anchors: the sniper's add step names tabs whose rows Shift+click snipes; Buy's steps fit an empty plan (FRV-495)", function()
     local FM, env = Scene({ ah = true, table = "buy", plan = "empty" })
     H.eq(FM.TourWorld().tab, "buy", "(on Buy, as the tour leaves it)")

@@ -163,6 +163,7 @@ local bindingsLoaded, lineOwed = false, false
 -- nothing (a text it returned would get the "[JFA] " prefix). With the bindings not loaded yet (no event yet and
 -- neither binding has a key) the line is owed until they load
 local function LoginLine()
+    if not FM.GetSettings().chatLogin then return nil end -- "Chat line at login with the keys" off (FRV-595)
     if bindingsLoaded or GetBindingKey("FOREVERMARKET_TABLE") or GetBindingKey("FOREVERMARKET_SNIPE") then
         FM.Print(FM.KeyLine())
     else

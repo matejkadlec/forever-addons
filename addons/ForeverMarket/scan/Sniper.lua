@@ -315,6 +315,12 @@ local function Name(key)
     return FM.GetName(key)
 end
 
+-- A purchase's and a plan change's chat line: "Chat lines for purchases and plan changes" (Settings > Sniper > Purchases,
+-- FRV-595) off, the banner and the sound alone tell them. Errors, stops and failed purchases never come through here
+local function ChatLine(msg, value)
+    if FM.GetSettings().snipeChat then FM.Print(msg, value) end
+end
+
 -- The offer and purchase sounds (FRV-560, Settings > Sniper > Purchases; one switch for both until 1.154, FRV-45):
 -- kind "Offer" (a new offer of an item) or "Purchase" (a purchase of it went through), each with its own switch (off
 -- by default), sound (a missing key plays its default), sound channel and time between two sounds of the same item
@@ -1475,7 +1481,7 @@ function FM.SnipeFollowPlan(picks, at, changed)
     end
     if changes[1] or removed[1] then
         -- (within the plan shown: an amount you set, a purchase by hand, FRV-154, FRV-188, FRV-189)
-        FM.Print((changed ~= nil and "The sniper follows the plan: " or "The sniper follows the new plan: ") .. table_concat(changes, ", ")
+        ChatLine((changed ~= nil and "The sniper follows the plan: " or "The sniper follows the new plan: ") .. table_concat(changes, ", ")
             .. (removed[1] and ((changes[1] and "; " or "") .. "no pick needs " .. table_concat(removed, ", ") .. " any more, removed") or ""))
         Refresh()
     end
@@ -2553,7 +2559,7 @@ FM.On("COMMODITY_PURCHASE_SUCCEEDED", function()
     SniperSound("Purchase", buy.key)
     local info = FM.SnipeBudgetInfo()
     local left, n = Left(buy.key)
-    FM.Print(string_format("Bought %dx %s for", buy.qty, Name(buy.key)), FM.FormatMoney(buy.reserved or 0)
+    ChatLine(string_format("Bought %dx %s for", buy.qty, Name(buy.key)), FM.FormatMoney(buy.reserved or 0)
         .. (n and string_format(" (%s / %s%s)", FM.FormatCount(n - left), FM.FormatCount(n), left <= 0 and " done" or "") or "")
         .. (info and (" (budget " .. FM.FormatMoney(info.total) .. " of " .. FM.FormatMoney(info.cap) .. ")") or ""))
     -- the banner names it for a moment (FRV-40)

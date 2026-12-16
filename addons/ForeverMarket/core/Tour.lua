@@ -91,13 +91,17 @@ FM.TOUR_STEPS = {
     -- AddOn that replaces the AH window) it floats, so the tour still waits for the scan
     { id = "first-scan", chapter = "ah", needs = { "ah" }, advance = "snapshot", status = ScanStatus, missing = "float",
         anchor = "ah.scan", around = "ah.window", avoid = "snipe.window", sides = AH_SIDES, align = "start",
-        variants = { { when = "noAutoScan",
+        variants = { { when = "noAutoScanNoButtons",
+            text = "Automatic scans are switched off in the settings. Type /fm scan to read the Auction House now." },
+            { when = "noAutoScan",
             text = "Automatic scans are switched off in the settings. Click FM: scan to read the Auction House now." } },
         title = "The first scan",
         text = "A scan starts by itself a few seconds after the Auction House opens, at most every 15 minutes, and takes a few seconds. Nothing to click. Keep the Auction House open until it is saved: closing it stops the scan." },
     { id = "open-table", chapter = "ah", advance = "table", missing = "float",
         anchor = "ah.table", around = "ah.window", avoid = "snipe.window", sides = AH_SIDES, align = "start",
-        variants = { { when = "noAh", text = "{Press:FOREVERMARKET_TABLE} to open the marketplace." } },
+        variants = { { when = "noAh", text = "{Press:FOREVERMARKET_TABLE} to open the marketplace." },
+            { when = "noButtons",
+            text = "Scanned: item tooltips show an Auction House price from now on. Now open the marketplace: {press:FOREVERMARKET_TABLE} anywhere in the game." } },
         title = "Open the marketplace",
         text = "Scanned: item tooltips show an Auction House price from now on. Now open the marketplace: click FM: table, or {press:FOREVERMARKET_TABLE} anywhere in the game." },
 
@@ -166,6 +170,8 @@ FM.TOUR_STEPS = {
     -- Buy button
     { id = "sniper-open", chapter = "sniper", advance = "snipe", missing = "float",
         anchor = "ah.snipe", around = "ah.window", sides = AH_SIDES, align = "start",
+        variants = { { when = "noButtons",
+            text = "The sniper watches stackable goods you name (cloth, leather, herbs, ore) and lets you buy them the moment they are listed at or under your price. It spends gold, so read the next step before you scroll. Open it: {press:FOREVERMARKET_SNIPE}." } },
         title = "The sniper",
         text = "The sniper watches stackable goods you name (cloth, leather, herbs, ore) and lets you buy them the moment they are listed at or under your price. It spends gold, so read the next step before you scroll. Open it: click FM: snipe, or {press:FOREVERMARKET_SNIPE}." },
     { id = "sniper-wheel", chapter = "sniper", needs = { "snipe" }, advance = "next",
@@ -205,6 +211,8 @@ FM.TOUR_WHEN = {
     buyHidden = function(w) return type(w.ahTabs) == "table" and not w.ahTabs.buy end,
     -- the settings a text depends on, each with its default when w does not say
     noAutoScan = function(w) return w.autoScan == false end,         -- "Deep scan when the AH opens" off
+    noButtons = function(w) return w.ahButtons == false end,         -- "Show the FM: buttons on the Auction House window" off
+    noAutoScanNoButtons = function(w) return w.autoScan == false and w.ahButtons == false end, -- both
     shiftTips = function(w) return w.shiftTips == true end,          -- "Input tooltips only while Shift is held" on
     noRowTips = function(w) return w.rowTips == false end,           -- "Enable row tooltips" off
     noRowTipsShift = function(w) return w.rowTips == false and w.shiftTips == true end, -- both
@@ -225,7 +233,7 @@ local WINDOWS = { ah = true, table = true, snipe = true }
 --   ids checked in Settings > Tabs that the strip shows only while the Auction House is open), busy (the marketplace
 --   computes), snipe, picks (picks in the plan, nil without a plan), combat, buying (the sniper holds an offer or buys,
 --   a buy window or a Blizzard popup is up), anchors (set of anchor ids on screen now), keys = { [binding] = key },
---   autoScan, shiftTips, rowTips, dynamicPicks, requireUnits (those settings), groupsHidden
+--   autoScan, ahButtons, shiftTips, rowTips, dynamicPicks, requireUnits (those settings), groupsHidden
 
 ---------------------------------------------------------------- lookups
 

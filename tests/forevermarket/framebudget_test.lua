@@ -275,7 +275,7 @@ end)
 ---------------------------------------------------------------- the feed's import
 
 H.test("frame budget: the feed's import takes 400 records at the login, then what each frame has time for", function()
-    local function Import(n, clock)
+    local function Import(n, clock, quiet)
         local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
             "scan/Snapshot.lua", "scan/Feed.lua" })
         FM.InitializeSavedData()
@@ -300,6 +300,7 @@ H.test("frame budget: the feed's import takes 400 records at the login, then wha
         end
         local done = 0
         FM.OnDeepScanSaved = function() done = done + 1 end
+        FM.GetSettings().chatSummary = not quiet
         env.FireEvent("PLAYER_LOGIN")
         local now = 0
         for _ in pairs(FM.R().items) do now = now + 1 end
@@ -307,7 +308,7 @@ H.test("frame budget: the feed's import takes 400 records at the login, then wha
         env.AllFrames()
         local items = {}
         for key, item in pairs(FM.R().items) do items[key] = item.d end
-        return items, now, atLogin, done, env.frames
+        return items, now, atLogin, done, env.frames, #env.printed
     end
     local want = Import(900, false)
     local items, now, _, done, frames = Import(900, true)
@@ -317,4 +318,6 @@ H.test("frame budget: the feed's import takes 400 records at the login, then wha
     H.eq(frames > 20, true, "the others over the frames (" .. frames .. ")")
     local _, all, atLogin = Import(300, true)
     H.same({ all, atLogin }, { 300, 1 }, "a small import is done within the login")
+    -- its chat line is one of the "Chat lines for automatic scans" (FRV-595)
+    H.same({ (select(6, Import(10, true))), (select(6, Import(10, true, true))) }, { 1, 0 }, "one line, none with them off")
 end)

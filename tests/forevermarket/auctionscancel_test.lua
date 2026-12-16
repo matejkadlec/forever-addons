@@ -16,7 +16,8 @@
 --     Cancel undercut is disabled; chat says why when clicked
 --   * Undercut scan asks the search queue for each item of your running auctions once (items with "of the ..."
 --     variants too), one after another, never while the Sell tab's request waits, its progress on its button; a click
---     while it runs stops it. It starts by itself once per AH visit, after the visit's first read of your auctions.
+--     while it runs stops it. It starts by itself once per AH visit, after the visit's first read of your auctions,
+--     unless "Undercut scan when the AH opens" is off (FRV-596); the button starts it either way.
 --     Its result counts the items answered in full and names, for its tooltip, those whose answer was only a first
 --     batch with all of it under your price and those that got no answer (FRV-315)
 --   * Sells in = Ahead plus your units at the units sold per 12h, against the time left (not known without a rate);
@@ -418,6 +419,41 @@ H.test("undercut scan: starts by itself once per AH visit, after the visit's fir
     env.FireEvent("AUCTION_HOUSE_CLOSED")
     H.eq(FM.auctionsCancelState.scan, nil, "stopped")
     H.eq(FM.auctionsCancelState.scanned.stopped, "the Auction House closed", "and says why")
+end)
+
+H.test("undercut scan: none by itself while Undercut scan when the AH opens is off, the button still starts it (FRV-596)", function()
+    local FM, env, r = Load()
+    local bar = Bar(FM, env)
+    local q = Queue(FM)
+    local function Visit()
+        env.clock = env.clock + 600
+        env.FireEvent("AUCTION_HOUSE_SHOW")
+    end
+    local function ReadNow()
+        Read(env, r, 0, { { 601, LEATHER, 20, 50, "a", 80000 } })
+        FM.AuctionsCancelTick()
+    end
+    FM.GetSettings().undercutOnOpen = false
+    Visit()
+    ReadNow()
+    H.eq(#q.asked, 0, "off: nothing by itself")
+    bar.scan.scripts.OnClick()
+    H.eq(#q.asked, 1, "the button starts it")
+    q.Answer()
+    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    -- switched off between the opening and the read
+    FM.GetSettings().undercutOnOpen = true
+    Visit()
+    FM.GetSettings().undercutOnOpen = false
+    ReadNow()
+    H.eq(#q.asked, 1, "switched off since the visit began")
+    FM.GetSettings().undercutOnOpen = true
+    ReadNow()
+    H.eq(#q.asked, 1, "on again: from the next visit")
+    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    Visit()
+    ReadNow()
+    H.eq(#q.asked, 2, "which scans again")
 end)
 
 H.test("sells in: Ahead and your units at the rate, against the time left; the tooltip says it and what a cancel costs", function()

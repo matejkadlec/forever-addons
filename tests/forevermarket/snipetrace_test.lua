@@ -138,6 +138,23 @@ H.test("snipe trace: the same pick of the same plan Shift+clicked twice adds not
     H.eq(Trace(FM, THICK), BELT .. "=10@1000 999=5@1000", "the second pick's 5")
 end)
 
+-- FRV-595: the follow's line is one of "Chat lines for purchases and plan changes"; a click's own answer is not
+H.test("snipe trace: the follow's chat line only with its switch on, the follow itself and a click's answer either way", function()
+    for _, switch in ipairs({ true, false }) do
+        local FM, env = Load()
+        FM.GetSettings().snipeChat = switch
+        local leather = tostring(LEATHER)
+        env.printed = {}
+        Send(FM, BELT, 1000, { { key = leather, price = 275, units = 60 } })
+        H.eq(#env.printed, 1, "the click's answer")
+        env.printed = {}
+        FM.SnipeFollowPlan({ { key = BELT, buys = { { key = leather, ah = 25, top = 275 } } } }, 2000)
+        H.same(State(FM, LEATHER), { 0, 25, 25 }, "the sniper follows")
+        H.eq(#env.printed, switch and 1 or 0, "its line with the switch " .. (switch and "on" or "off"))
+        if switch then H.eq(Has(env.printed[1], "The sniper follows the new plan: "), true, env.printed[1]) end
+    end
+end)
+
 H.test("snipe trace: 20 bought for the first pick, a new plan needs 40 more of it: the limit follows, no more is bought", function()
     local FM, env, ah = Load()
     local leather = tostring(LEATHER)

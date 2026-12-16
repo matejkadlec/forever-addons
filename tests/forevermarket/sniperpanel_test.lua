@@ -207,6 +207,28 @@ H.test("sniper window: it hides with the AH and comes back with it, unless close
     H.eq(f:IsShown(), false, "closed by hand, it stays closed")
 end)
 
+H.test("sniper window: with Reopen it with the Auction House off it hides with the AH and stays closed (FRV-596)", function()
+    local FM, env = Load()
+    FM.GetSettings().snipeReopen = false
+    local f = Open(FM, env)
+    local function Reopen()
+        FM.ahOpen = false
+        env.FireEvent("AUCTION_HOUSE_CLOSED")
+        env.FlushTimers()
+        H.eq(f:IsShown(), false, "hidden with the AH")
+        FM.ahOpen = true
+        env.FireEvent("AUCTION_HOUSE_SHOW")
+        env.FlushTimers()
+    end
+    Reopen()
+    H.same({ f:IsShown(), FM.SnipeIsActive() }, { false, false }, "closed, nothing sniped")
+    FM.ToggleSnipe()
+    H.eq(f:IsShown(), true, "you still open it")
+    FM.GetSettings().snipeReopen = true
+    Reopen()
+    H.eq(f:IsShown(), true, "on again: back with the AH")
+end)
+
 -- Esc closes the AH first and the special frames after it (CloseWindows, then CloseSpecialWindows): an Esc that
 -- closes both is a close by hand, whenever AUCTION_HOUSE_CLOSED arrives
 H.test("sniper window: Esc that closes the AH and the window together leaves it closed", function()
