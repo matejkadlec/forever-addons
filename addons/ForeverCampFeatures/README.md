@@ -1,5 +1,7 @@
 # Forever Camp Features
 
+On CurseForge: [Forever Camp Features](https://www.curseforge.com/wow/addons/forever-camp-features). The CurseForge app installs it and keeps it up to date for you.
+
 An AddOn for **WoW: Forever** that tells you when a camp object is near: a campfire, Cookie's Feast, the Iron Oven, the Tanning Rack, a forge, a loom and every other camp feature of Forever's camping. It shows where the object is, puts a [TomTom](https://www.curseforge.com/wow/addons/tomtom) arrow on it, and shares what it finds with the other players who run it.
 
 You can use another player's camp object when you know the recipe that needs it (an Iron Oven for the most advanced cooking recipes, a Master Forge, an Arcane Forge, ...). Placed objects only stay about 15 minutes, so knowing where one stands right now is what counts.
