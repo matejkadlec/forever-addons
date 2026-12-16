@@ -529,7 +529,10 @@ function FM.AuctionsCreateBar(f, geo)
     bar.next = nextButton
 
     Tip(scan, "Undercut scan", function()
-        local lines = { "Searches each item of your running auctions once at the AH, one after another through the search queue the sniper shares, so Undercut and Ahead are fresh. It runs by itself once each time you open the AH, after it read your auctions; a click runs it again, a click while it runs stops it." }
+        local lines = { "Searches each item of your running auctions once at the AH, one after another through the search queue the sniper shares, so Undercut and Ahead are fresh. "
+            .. (FM.GetSettings().undercutOnOpen
+                and "It runs by itself once each time you open the AH, after it read your auctions; a click runs it again, a click while it runs stops it."
+                or "A click runs it, a click while it runs stops it. By itself it does not run: Undercut scan when the AH opens is off in Settings > General.") }
         local done = S.scanned
         if done then
             lines[#lines + 1] = WHITE .. "Last scan " .. Ago(done.at) .. ": " .. done.items .. " of " .. done.of

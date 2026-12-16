@@ -144,11 +144,9 @@ end
 -- The two parts' switches (FRV-253), both on by default, read when the tooltip shows: the keys as they are bound now
 -- (FRV-585, as the login line names them), and for the marketplace the feed and Auctionator's prices only where they are
 -- installed (FRV-432)
-local function Ways(binding, button, command)
+local function Ways(binding, command) -- not the "FM:" button: a part that is off has none (FRV-596)
     local key = FM.BoundKey(binding)
-    -- the button only while the AH window shows them (FRV-596)
-    button = FM.GetSettings().ahButtons and (button .. " at the AH, ") or ""
-    return (key and key .. ", " or "") .. button .. FM.SLASH_COMMAND .. command
+    return (key and key .. ", " or "") .. FM.SLASH_COMMAND .. command
 end
 local PART_TIPS = {
     market = function()
@@ -158,12 +156,12 @@ local PART_TIPS = {
         goOn[#goOn + 1] = "the item tooltips"
         if FM.AuctionatorInstalled and FM.AuctionatorInstalled() then goOn[#goOn + 1] = "Auctionator's prices" end
         local list = table.concat(goOn, ", ", 1, #goOn - 1) .. " and " .. goOn[#goOn]
-        return "Off: the marketplace does not open (" .. Ways("FOREVERMARKET_TABLE", "FM: table", "")
+        return "Off: the marketplace does not open (" .. Ways("FOREVERMARKET_TABLE", "")
             .. ") and plans nothing, the price watches stop, and its options here are greyed. "
             .. list:sub(1, 1):upper() .. list:sub(2) .. " go on."
     end,
     sniper = function()
-        return "Off: the sniper window does not open (" .. Ways("FOREVERMARKET_SNIPE", "FM: snipe", " snipe")
+        return "Off: the sniper window does not open (" .. Ways("FOREVERMARKET_SNIPE", " snipe")
             .. "), the mouse wheel buys nothing at the AH and the marketplace's Shift+click does not snipe. Its items and budgets are kept."
     end,
 }

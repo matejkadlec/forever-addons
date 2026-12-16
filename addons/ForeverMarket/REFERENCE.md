@@ -3488,9 +3488,9 @@ Refreshes by itself after every deep scan, nothing to maintain by hand:
     GitHub issues, the link in a box to copy it from)
 * **Enable marketplace / Enable sniper** (1.75, FRV-253; `/fm on`, `/fm off` for both, `/fm market <on|off>`,
   `/fm sniper <on|off>`; account-wide, both on, no `/reload` needed): the marketplace off, the market table does not
-  open (`U`, the AH's "FM: table", `/fm`, `/fm upgrades` say "The marketplace is disabled: /fm options"), its window
+  open (`U`, `/fm`, `/fm upgrades` say "The marketplace is disabled: /fm options"; the AH's "FM: table" is hidden), its window
   closes and nothing of it runs (no plan in the background, no Upgrades scoring, no Profit tab); its options on the
-  page are greyed. The sniper off, its window does not open (`Y`, "FM: snipe", `/fm snipe` say so) and closes, it
+  page are greyed. The sniper off, its window does not open (`Y`, `/fm snipe` say so; the AH's "FM: snipe" is hidden) and closes, it
   puts nothing on the mouse wheel at the AH, the market table's Shift+click and row menu say the sniper is off instead
   of sniping, and its options are greyed. The deep scans, the feed import, the logs (posts, sales, purchases), the item
   tooltips and Auctionator's prices go on, and the sniper's items and budgets are kept, so a part turned on again works
