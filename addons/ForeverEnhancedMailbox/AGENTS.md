@@ -2,7 +2,7 @@
 
 > **Scope:** the ForeverEnhancedMailbox AddOn. The root [`AGENTS.md`](../../AGENTS.md) and [`addons/AGENTS.md`](../AGENTS.md) apply here and are not repeated.
 >
-> **Maintenance:** update this guide when a file, a step or stop of a collection, a safety rule, the saved settings, the selection, the row colors, the recipient list, a slash command or the hooks into Blizzard's mail frame change; the user-facing description lives in the root [`README.md`](../../README.md).
+> **Maintenance:** update this guide when a file, a step or stop of a collection, a safety rule, the saved settings, the selection, the row colors, the recipient list, the gold subject, a slash command or the hooks into Blizzard's mail frame change; the user-facing description lives in the root [`README.md`](../../README.md).
 
 More ways to collect mail from the default inbox (FRV-178, after the analysis FRV-166; label `forever-enhanced-mailbox`, shortname FEM, `/fem`). Mail AddOns such as Postal and Parcel gave the ideas; no code of theirs is in this folder. The API facts it rests on are in [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md#mail).
 
@@ -20,6 +20,7 @@ More ways to collect mail from the default inbox (FRV-178, after the analysis FR
 | `Selection.lua` | The selection (FRV-352): the checkboxes on the inbox rows, the selected mails' identities (`ns.GetSelection`, `ns.SelectedCount`, `ns.ClearSelection`), their repaint (`ns.RefreshSelection`, `ns.HookSelection`), the lines of `/fem debug` (`ns.SelectionLines`) |
 | `RowColors.lua` | The background colors of the inbox rows (`ns.RefreshRowColors`, `ns.HookRowColors`) |
 | `Recipients.lua` | The recipient list's part that needs the game: what is saved in `ForeverEnhancedMailboxDB`, the player's characters, the mails sent, the levels and classes seen, the arrow on Send Mail and its menu (`ns.ShowRecipients`, `ns.HookRecipients`) |
+| `GoldSubject.lua` | The subject of a mail that sends only gold (FRV-672): the rule without game calls (`ns.NextSubject`, tested in `tests/foreverenhancedmailbox/goldsubject_test.lua`) and its hooks into Send Mail (`ns.HookGoldSubject`) |
 | `SettingsPanel.lua` | `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Enhanced Mailbox`: the tabs General, Inbox and Send Mail with titled cards, built like ForeverMarket's `ui/SettingsPanel.lua`. Every setting explains itself in its tooltip (no paragraphs); one that depends on another is indented under it and greyed while that one is off (`parent`) |
 | `CHANGELOG.md` | What changed in each version, for players: a section with every version bump ([`addons/AGENTS.md`](../AGENTS.md#naming-and-toc-rules)) |
 | `LICENSE` | A copy of the root `LICENSE`, for the released zip |
@@ -81,6 +82,14 @@ More ways to collect mail from the default inbox (FRV-178, after the analysis FR
 - **Levels and classes** come from the target, the mouseover, the group, `/who` results and the friends list when the game fires their events, and from the guild (`C_Club`) and, for an alt without a record, ForeverMarket's saved characters (`ForeverMarketDB.realms[*].charInfo`, when that AddOn is loaded; only read), both only for the names the list needs, when the list opens or a mail was sent; only while the AddOn is on. A part the game does not tell (a level of 0 or -1, a friend offline) keeps what was seen before. Nothing is asked of the server, and Real ID friends are not read
 - **An alt that is gone:** "Cannot find mail recipient" (`ERR_MAIL_TARGET_NOT_FOUND` in `UI_ERROR_MESSAGE`) within 15 s of a mail to an alt by its whole name removes it from the list, with a chat line, for the session also when the game still lists it; a character that still exists comes back at its next login
 
+## The gold subject (FRV-672)
+
+- With money entered to send, nothing attached and an empty subject, `SendMailSubjectEditBox` gets `L.GOLD_SUBJECT` ("gold"). `automatic` keeps the text the AddOn filled in; a subject that reads otherwise, or an `OnTextChanged` of the box with `userInput`, makes it the player's, and the AddOn leaves it alone
+- Looked at after each `OnTextChanged` of `SendMailMoney.gold`, `.silver` and `.copper` (`HookScript`) and after `SendMailFrame_Update` (every `MAIL_SEND_INFO_UPDATE`) and `SendMailFrame_Reset` (`hooksecurefunc`), never polled. An emptied subject is not filled again by itself, only with the next change of the money or the attachments
+- **An item attached while the subject is automatic:** Blizzard's `SendMailFrame_Update` has already run and kept "gold" (it fills only an empty subject or its own last one), so the AddOn puts in the subject Blizzard would have (the first named item, "Linen Cloth (5)" with a count), which stays automatic: it follows the items, and turns back into "gold", or nothing, when they are taken off. `SendMailFrame_Update` is not called a second time instead: that would write `SendMailFrame.previousItem` and more from AddOn code
+- A COD price is no money sent (`SendMailCODButton:GetChecked()`); the game allows it only with an item attached
+- `goldSubject` or the AddOn off: nothing is filled in or cleared
+
 ## The selection (FRV-352)
 
 - The selection is a list of identities, in the order they were ticked: what a mail's header says (`ns.Identity`: sender, subject, money, COD, item count, the first item's link and count `firstItemLink` and `firstItemQuantity`, days left). Not an index: the indexes move when a mail is taken or a page turns; the index where the mail was seen last is kept only to break a tie. It lives only in memory and is cleared at `MAIL_CLOSED`
@@ -100,7 +109,7 @@ More ways to collect mail from the default inbox (FRV-178, after the analysis FR
 
 ## Saved settings
 
-- `ForeverEnhancedMailboxSettings` (account): `enabled`, `hint`, `stacks`, `refresh`, `autoItems`, `autoGold`, `rowColors`, `recipients`, `recipientsAlts` (booleans, default true), `rowColorsExpiring` (default false), `keepFree` (0 to 20, default 5; 0 until 1.2, a saved value stays), `expireDays` (1 to 29, default 3), `recentCount` (1 to 20, default 5; 1.3 saved it as `recipientsCount` with the default 3: at load any other saved number is taken over, the old key goes), `kinds` (a table of the six mail types, each a boolean, default true); cleaned at load (a broken value takes its default, a number of `NUMBERS` outside its range the nearest end, an unknown type is dropped); `Defaults` sets all of them back, the mail types included
+- `ForeverEnhancedMailboxSettings` (account): `enabled`, `hint`, `stacks`, `refresh`, `autoItems`, `autoGold`, `rowColors`, `recipients`, `recipientsAlts`, `goldSubject` (booleans, default true), `rowColorsExpiring` (default false), `keepFree` (0 to 20, default 5; 0 until 1.2, a saved value stays), `expireDays` (1 to 29, default 3), `recentCount` (1 to 20, default 5; 1.3 saved it as `recipientsCount` with the default 3: at load any other saved number is taken over, the old key goes), `kinds` (a table of the six mail types, each a boolean, default true); cleaned at load (a broken value takes its default, a number of `NUMBERS` outside its range the nearest end, an unknown type is dropped); `Defaults` sets all of them back, the mail types included
 - `/fem keep` refuses a number outside 0 to 20; the settings page's number boxes take the nearest end instead (`ns.ClampNumber`)
 - `ForeverEnhancedMailboxDB` (account): the recipient list's data, above
 
@@ -131,6 +140,7 @@ Not seen in game yet:
 - Items and gold by themselves: when the first `MAIL_INBOX_UPDATE` of a visit comes, and that a mailbox opened again within a minute gets none; the items (1.4.0). The takes themselves are those of the menu.
 - The row colors (1.3.0): how they look on the parchment and next to the selection's checkboxes.
 - The recipient list: what the game's list of the account's characters answers to an empty text, whether its names come whole or with a realm, and whether it holds characters of the other faction (1.4.0; that it holds the maintainer's two alts is seen, [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md#character-names)); whether `UI_ERROR_MESSAGE` brings `ERR_MAIL_TARGET_NOT_FOUND` for an unknown name, and whether the guild's names come readable (the documentation says a name may be an encoded Kstring: such a member stays unknown). ForeverMarket's mail log shows that a `hooksecurefunc` on `SendMail` followed by `MAIL_SEND_SUCCESS` works.
+- The gold subject (1.5.0): that the Send button lights up at once, and the order in which the live client runs the boxes' `OnTextChanged` (the tests cover both, at once and a moment later).
 
 ## Not in this version (FRV-179)
 

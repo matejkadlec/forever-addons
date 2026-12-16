@@ -322,5 +322,9 @@ function ns.HookMailFrame()
     if ns.HookRecipients then
         ns.HookRecipients()
     end
+    -- the subject of a mail that sends only gold
+    if ns.HookGoldSubject then
+        ns.HookGoldSubject()
+    end
     ns.RefreshButton()
 end

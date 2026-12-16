@@ -1,5 +1,9 @@
 # Changelog: Forever Enhanced Mailbox
 
+## 1.5.0
+
+- New: a mail with gold and nothing else gets the subject "gold" by itself, so you can send it at once. A subject you typed is never changed, and an item you attach later still gives the mail its name. Switch it off on the Send Mail tab of the settings
+
 ## 1.4.3
 
 - This changelog is new: from now on it lists what changed in every version, and it comes with the download

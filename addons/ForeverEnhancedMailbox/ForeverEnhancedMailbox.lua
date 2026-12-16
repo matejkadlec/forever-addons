@@ -155,6 +155,8 @@ local DEFAULTS = {
     recipients = true,
     recipientsAlts = true,
     recentCount = 5,
+    -- "gold" as the subject of a mail that sends only gold (FRV-672)
+    goldSubject = true,
     -- the mail types a collection takes from (FRV-348; Core.lua: ns.KINDS), all on
     kinds = ns.CleanKinds(nil)
 }
@@ -162,7 +164,7 @@ ns.DEFAULTS = DEFAULTS
 
 -- The boolean settings
 local BOOLEANS = { "enabled", "stacks", "refresh", "autoItems", "autoGold", "hint", "rowColors", "rowColorsExpiring",
-    "recipients", "recipientsAlts" }
+    "recipients", "recipientsAlts", "goldSubject" }
 -- The numbers whose value outside the range becomes the nearest end
 local NUMBERS = {
     expireDays = { ns.EXPIRE_MIN, ns.EXPIRE_MAX },

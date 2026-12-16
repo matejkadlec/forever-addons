@@ -382,6 +382,10 @@ local function BuildSendMail(tab)
         tip = L.SETTINGS_RECENT_TIP, low = ns.RECIPIENTS_MIN, high = ns.RECIPIENTS_MAX, parent = "recipients",
         Set = function(value) ns.SetNumber("recentCount", value) end })
     EndCard(recipients)
+
+    local subject = Card(tab, L.SETTINGS_CARD_SUBJECT)
+    OptionCheck(subject, "goldSubject", "GoldSubject", L.SETTINGS_GOLD_SUBJECT, L.SETTINGS_GOLD_SUBJECT_TIP)
+    EndCard(subject)
 end
 
 local TABS = {

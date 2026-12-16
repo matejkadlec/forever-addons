@@ -173,6 +173,9 @@ L.RECIPIENT_LEVEL = "level %d"
 L.RECIPIENT_UNKNOWN = "unknown"
 L.RECIPIENT_GONE = "The mailbox knows no %s any more: this character of yours left the recipient list"
 
+-- The subject filled into a mail that sends only gold (FRV-672)
+L.GOLD_SUBJECT = "gold"
+
 -- Settings panel
 L.SETTINGS_NAME = "Enhanced Mailbox"
 L.SETTINGS_DESCRIPTION = "Collect gold and items from Open All, rows colored by the days left, a recipient list"
@@ -238,3 +241,8 @@ L.SETTINGS_ALTS_TIP = "Lists all your other characters on this realm, however ma
 L.SETTINGS_RECENT = "Number of last recipients shown"
 L.SETTINGS_RECENT_TIP = "How many of the people you mailed last the list shows (1 to 20). Your own characters do not "
     .. "count: they come on top of that number."
+
+L.SETTINGS_CARD_SUBJECT = "Subject"
+L.SETTINGS_GOLD_SUBJECT = "Fill the subject of a gold-only mail"
+L.SETTINGS_GOLD_SUBJECT_TIP = "When you enter gold with nothing attached and no subject, the subject becomes \"gold\", "
+    .. "so you can send the mail at once. A subject you typed is never changed."

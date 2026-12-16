@@ -83,7 +83,7 @@ end
 
 -- The checkboxes with their setting, and the number rows
 local CHECKS = { Stacks = "stacks", Refresh = "refresh", AutoItems = "autoItems", AutoGold = "autoGold", Hint = "hint",
-    RowColors = "rowColors", Expiring = "rowColorsExpiring", Recipients = "recipients", Alts = "recipientsAlts" }
+    RowColors = "rowColors", Expiring = "rowColorsExpiring", Recipients = "recipients", Alts = "recipientsAlts", GoldSubject = "goldSubject" }
 local NUMBERS = { Keep = "keepFree", ExpireDays = "expireDays", Recent = "recentCount" }
 
 H.test("every setting is on the page, shows its value, has a tooltip and saves what is changed", function()
