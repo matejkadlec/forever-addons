@@ -48,11 +48,24 @@ H.test("with the alts: every alt but the one you are on, and the latest recipien
         { "Zora Last", "Shapri Estess", "Bob", "Anna", "Carl", "Retribae Tion" }, "a higher number shows more at once")
 end)
 
-H.test("without the alts: only the latest recipients, an alt when it is one of them", function()
+H.test("5 alts and the 3 latest recipients are 8, however lately the alts were mailed (FRV-660)", function()
+    local alts, recents = { { name = "Me" } }, {}
+    for i = 1, 5 do
+        alts[#alts + 1] = { name = "Alt" .. i }
+        recents[#recents + 1] = { name = "Alt" .. i, time = 200 - i }
+        recents[#recents + 1] = { name = "Other" .. i, time = 100 - i }
+    end
+    table.sort(recents, function(a, b) return a.time > b.time end)
+    H.same(Names(ns.RecipientList(alts, recents, { alts = true, count = 3, own = "Me" })),
+        { "Alt1", "Alt2", "Alt3", "Alt4", "Alt5", "Other1", "Other2", "Other3" }, "8 recipients")
+end)
+
+H.test("without the alts: the latest recipients, an alt mailed as lately beside them without taking a place", function()
     local options = { alts = false, count = 3, own = "Elfiehu Ntress" }
-    H.same(Names(ns.RecipientList(ALTS, RECENTS, options)), { "Zora Last", "Shapri Estess", "Bob" }, "three")
+    H.same(Names(ns.RecipientList(ALTS, RECENTS, options)), { "Zora Last", "Shapri Estess", "Bob", "Anna" },
+        "three and the alt")
     options.count = 1
-    H.same(Names(ns.RecipientList(ALTS, RECENTS, options)), { "Zora Last" }, "one: the alt is the second")
+    H.same(Names(ns.RecipientList(ALTS, RECENTS, options)), { "Zora Last" }, "one: the alt was mailed earlier")
     -- the character you are on, mailed from an alt, is left out and takes no place
     options.count, options.own = 2, "Shapri Estess"
     H.same(Names(ns.RecipientList(ALTS, RECENTS, options)), { "Zora Last", "Bob" }, "never the one you are on")
@@ -74,6 +87,15 @@ H.test("a typed name finds the alt: whole name, any case, with a realm, a first 
     local twins = { { name = "Ann One" }, { name = "Ann Two" } }
     H.eq(ns.FindAlt(twins, "Ann"), nil, "a first name two alts share")
     H.eq(ns.FindAlt(twins, "ann two"), twins[2], "its whole name")
+end)
+
+H.test("the characters the game lists are added once, without other realms and those to skip", function()
+    local alts = { ALTS[1] }
+    ns.AddListed(alts, { { name = "elfiehu ntress" }, { name = "Elfiehu" }, { name = "Shapri Estess" },
+        { name = "Shapri Estess-My Realm", sameRealm = true }, { name = "Retribae Tion-My Realm", sameRealm = true },
+        { name = "Faraway Other-Other Realm" }, { name = "Hordie Foe" }, { name = " " } }, { ["hordie foe"] = true })
+    H.same(Names(alts), { "Elfiehu Ntress", "Shapri Estess", "Retribae Tion" }, "the two new ones")
+    H.eq(alts[2].level, nil, "a name and no more")
 end)
 
 H.test("the 20 latest recipients are kept, newest first, and the alts beside them", function()
@@ -269,8 +291,10 @@ H.test("a mail the server took makes its recipient the latest; a refused one is 
     env.Mail("shapri")
     H.same(env.List(), { "Shapri (level 10 Priest)", "Bob (unknown)" }, "the alt by its first name, the latest now")
     addon.SetOption("recipientsAlts", false)
-    addon.SetNumber("recipientsCount", 1)
-    H.same(env.List(), { "Shapri (level 10 Priest)" }, "the one latest, an alt")
+    addon.SetNumber("recentCount", 1)
+    H.same(env.List(), { "Shapri (level 10 Priest)", "Bob (unknown)" }, "the one latest, and the alt mailed after it")
+    env.Mail("Bob Builder")
+    H.same(env.List(), { "Bob (unknown)" }, "the alt was mailed earlier")
     -- the recipients belong to the realm and faction
     _, env = Login(HORDIE, Logout(env))
     H.same(env.List(), { "No recipients yet" }, "none on the other side")
@@ -295,7 +319,7 @@ H.test("level and class come from units, the group, /who, the friends list and t
     for _, name in ipairs({ "Target One", "Mouse Two", "Party Three", "Who Four", "Friend Five", "Guild Six" }) do
         env.Mail(name)
     end
-    env.ForeverEnhancedMailboxSettings.recipientsCount = 20
+    env.ForeverEnhancedMailboxSettings.recentCount = 20
     env.units.target = { name = "Target", surname = "One", level = 20, class = "MAGE" }
     env.FireEvent("PLAYER_TARGET_CHANGED")
     env.units.mouseover = { name = "Mouse", surname = "Two", level = 21, class = "HUNTER" }
@@ -363,6 +387,119 @@ H.test("a character of yours the mailbox does not know any more leaves the list"
     env.FireEvent("UI_ERROR_MESSAGE", 1, "Cannot find mail recipient.")
     H.same(env.List(), { "No recipients yet" }, "gone")
     H.eq(#env.printed, 1, "one line says so")
+end)
+
+--------------------------------------------------------------------------------
+-- Your characters as the game lists them (FRV-660)
+--------------------------------------------------------------------------------
+
+-- The client's list of the account's characters: { { name, priority }, ... }; answers as the To box's completion does,
+-- with the names that start with the text (untyped: also all of them for no text)
+local function ListCharacters(env, characters, untyped)
+    env.Enum = env.Enum or {}
+    env.Enum.AutoCompleteEntryFlag = { AccountCharacter = 128 }
+    env.Enum.AutoCompletePriority = { AccountCharacter = 5, AccountCharacterSameRealm = 6 }
+    env.C_AutoComplete = { GetAutoCompleteResults = function(text, count, cursor, _, include, exclude)
+        H.eq(include, 128, "only your characters")
+        H.eq(exclude, 0, "nothing left out")
+        H.eq(cursor, #text, "the cursor at the end")
+        local out = {}
+        for _, character in ipairs(characters) do
+            local name = character[1]
+            if name == SECRET or (text == "" and untyped) or (text ~= "" and name:sub(1, #text) == text) then
+                out[#out + 1] = { name = name, priority = character[2] or 6, bnetID = 0 }
+            end
+        end
+        H.eq(#out <= count, true, "within the count")
+        return out
+    end }
+end
+
+H.test("alts that never logged in with the AddOn are listed, whether or not the game answers without a letter", function()
+    for _, untyped in ipairs({ true, false }) do
+        local addon, env = Login(ELFIEHU)
+        ListCharacters(env, { { "Elfiehu Ntress" }, { "Shapri Estess" }, { "Retribae Tion-Realm" }, { "Žofie Nová" },
+            { "Faraway Other-Other", 5 } }, untyped)
+        H.same(env.List(), { "Retribae (unknown)", "Shapri (unknown)", "Žofie (unknown)" }, "the three of this realm")
+        env.Mail("shapri")
+        H.same(env.List(), { "Shapri (unknown)", "Retribae (unknown)", "Žofie (unknown)" }, "mailed by its first name")
+        addon.SetNumber("recentCount", 1)
+        env.Mail("Bob")
+        env.Mail("Carl")
+        H.same(env.List(), { "Carl (unknown)", "Shapri (unknown)", "Retribae (unknown)", "Žofie (unknown)" },
+            "the alts beside the one latest recipient")
+        -- its own login brings the level and class
+        _, env = Login(SHAPRI, Logout(env))
+        _, env = Login(ELFIEHU, Logout(env))
+        ListCharacters(env, { { "Shapri Estess" } }, untyped)
+        H.same(env.List(), { "Carl (unknown)", "Shapri (level 10 Priest)" }, "once, with its record")
+    end
+end)
+
+H.test("a listed alt's level and class come from the guild or from ForeverMarket's saved data, which is only read", function()
+    local _, env = Login(ELFIEHU)
+    ListCharacters(env, { { "Shapri Estess" }, { "Retribae Tion" }, { "Guild Alt" }, { "Nova" } })
+    env.guild = { [1] = { name = "Guild Alt", level = 25, classID = 8 } }
+    local info = { full = "Shapri Estess", level = 10, class = "PRIEST", guid = SHAPRI.guid, seen = 50 }
+    env.ForeverMarketDB = { realms = { broken = 1, ["Realm-Alliance"] = { charInfo = { Shapri = info, Bad = 7,
+        Nova = { full = "Nova Surname", level = 5, class = "MAGE", guid = "Player-6842-0B000001", seen = 50 },
+        Retribae = { full = "Retribae Tion", level = 19, class = "PALADIN", guid = "Player-7000-0B9E49AD", seen = 50 }
+    } } } }
+    H.same(env.List(), { "Guild (level 25 Mage)", "Nova (level 5 Mage)", "Retribae (unknown)", "Shapri (level 10 Priest)" },
+        "not the one of the same name on another realm")
+    info.level = 11
+    H.eq(env.List()[4], "Shapri (level 10 Priest)", "no newer login")
+    info.seen = env.clock + 1
+    H.eq(env.List()[4], "Shapri (level 11 Priest)", "a newer one")
+    H.same(info, { full = "Shapri Estess", level = 11, class = "PRIEST", guid = SHAPRI.guid, seen = env.clock + 1 },
+        "unchanged")
+    env.ForeverMarketDB = "broken"
+    H.eq(#env.List(), 4, "no error")
+end)
+
+H.test("characters of the other faction stay out, hidden names and a failing list change nothing", function()
+    local _, env = Login(HORDIE)
+    _, env = Login(SHAPRI, Logout(env))
+    _, env = Login(ELFIEHU, Logout(env))
+    ListCharacters(env, { { "Hordie Foe" }, { SECRET }, { "Shapri Estess" } }, true)
+    H.same(env.List(), { "Shapri (level 10 Priest)" }, "the recorded alt")
+    env.C_AutoComplete.GetAutoCompleteResults = function() error("not ready") end
+    H.same(env.List(), { "Shapri (level 10 Priest)" }, "an error")
+    env.C_AutoComplete.GetAutoCompleteResults = function() return SECRET end
+    H.same(env.List(), { "Shapri (level 10 Priest)" }, "a hidden list")
+    env.C_AutoComplete = {}
+    H.same(env.List(), { "Shapri (level 10 Priest)" }, "no list")
+end)
+
+H.test("a character the mailbox does not know stays away while the game still lists it", function()
+    local _, env = Login(SHAPRI)
+    _, env = Login(ELFIEHU, Logout(env))
+    ListCharacters(env, { { "Shapri Estess" }, { "Retribae Tion" } })
+    H.eq(#env.List(), 2, "both")
+    env.printed = {}
+    for _, name in ipairs({ "Shapri Estess", "Retribae Tion" }) do
+        env.SendMail(name)
+        env.FireEvent("UI_ERROR_MESSAGE", 1, "Cannot find mail recipient.")
+    end
+    H.same(env.List(), { "No recipients yet" }, "the recorded and the listed one")
+    H.eq(#env.printed, 2, "a line each")
+    -- the next session asks the game again
+    _, env = Login(ELFIEHU, Logout(env))
+    ListCharacters(env, { { "Retribae Tion" } })
+    H.same(env.List(), { "Retribae (unknown)" }, "listed again")
+end)
+
+H.test("/fem debug names the characters the game lists", function()
+    local _, env = Login(ELFIEHU)
+    ListCharacters(env, { { "Elfiehu Ntress" }, { "Faraway Other-Other", 5 } }, true)
+    env.printed = {}
+    env.SlashCmdList.FEM("debug")
+    local found
+    for _, line in ipairs(env.printed) do
+        if Plain(line):find("the game lists 2 of your characters (2 with nothing typed): Elfiehu Ntress, "
+            .. "Faraway Other-Other (another realm?)", 1, true) then found = true end
+    end
+    H.eq(found, true, "the line")
 end)
 
 H.test("the arrow follows its setting and the AddOn's switch; nothing is recorded while the AddOn is off", function()

@@ -342,6 +342,7 @@ local function BuildGeneral(tab)
         low = ns.KEEP_MIN, high = ns.KEEP_MAX, Set = ns.SetKeep })
     OptionCheck(collecting, "stacks", "Stacks", L.SETTINGS_STACKS, L.SETTINGS_STACKS_TIP)
     OptionCheck(collecting, "refresh", "Refresh", L.SETTINGS_REFRESH, L.SETTINGS_REFRESH_TIP)
+    OptionCheck(collecting, "autoItems", "AutoItems", L.SETTINGS_AUTO_ITEMS, L.SETTINGS_AUTO_ITEMS_TIP)
     OptionCheck(collecting, "autoGold", "AutoGold", L.SETTINGS_AUTO_GOLD, L.SETTINGS_AUTO_GOLD_TIP)
     EndCard(collecting)
 
@@ -377,9 +378,9 @@ local function BuildSendMail(tab)
     local recipients = Card(tab, L.SETTINGS_CARD_RECIPIENTS)
     OptionCheck(recipients, "recipients", "Recipients", L.SETTINGS_RECIPIENTS, L.SETTINGS_RECIPIENTS_TIP)
     OptionCheck(recipients, "recipientsAlts", "Alts", L.SETTINGS_ALTS, L.SETTINGS_ALTS_TIP, "recipients")
-    NumberRow(recipients, { key = "recipientsCount", name = "Recent", label = L.SETTINGS_RECENT,
+    NumberRow(recipients, { key = "recentCount", name = "Recent", label = L.SETTINGS_RECENT,
         tip = L.SETTINGS_RECENT_TIP, low = ns.RECIPIENTS_MIN, high = ns.RECIPIENTS_MAX, parent = "recipients",
-        Set = function(value) ns.SetNumber("recipientsCount", value) end })
+        Set = function(value) ns.SetNumber("recentCount", value) end })
     EndCard(recipients)
 end
 
@@ -511,7 +512,8 @@ local function RegisterSettingsPanel()
     for index, def in ipairs(TABS) do
         local tab = tabs[index]
         def.build(tab)
-        tab.content:SetHeight(math_ceil(-tab.y))
+        -- up to the last card: the gap under it would bring a scroll bar the General tab does not need
+        tab.content:SetHeight(math_ceil(-tab.y - CARD_GAP))
     end
     ShowTab(currentTab)
 

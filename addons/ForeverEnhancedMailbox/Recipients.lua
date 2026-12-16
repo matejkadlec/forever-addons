@@ -3,7 +3,8 @@ local _, ns = ...
 -- The recipient list on Send Mail (FRV-658), the part that needs the game: the arrow between the To box and Postage
 -- with its menu, and what the list is made of, saved account-wide in ForeverEnhancedMailboxDB:
 --   characters["<realm>|<name key>"] = { name, realm, faction, level, class, guid, seen }: every character of the
---     account that logged in with the AddOn (the list shows those of this realm and faction)
+--     account that logged in with the AddOn (the list shows those of this realm and faction, and the others the game
+--     itself lists as yours, FRV-660)
 --   recents["<realm>|<faction>"] = { { name, time }, ... }, newest first: recorded when the server took a mail
 --   known["<realm>|<name key>"] = { level, class, seen }: the level and class of players the game told about
 -- The realm is the server's number in the player's GUID: GetRealmName() is empty on Forever. Every value the client may
@@ -29,6 +30,10 @@ local BUTTON_SIZE = 20
 local MENU_HEIGHT = 400
 -- Seconds in which the game's "no such recipient" belongs to the last mail sent
 local ANSWER_SECONDS = 15
+-- How many of your characters the game may list at once, and the letters a name can start with (Listed)
+local LISTED_MAX = 100
+local FIRST_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØŒÙÚÛÜÝÞŠŽ"
+    .. "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
 
 -- ForeverEnhancedMailboxDB (from ADDON_LOADED on)
 local store
@@ -36,6 +41,9 @@ local store
 local pending
 -- { key, time } of the last mail to one of your own characters by its whole name
 local toAlt
+-- The name keys of your characters only the game lists, as last read, and of those the mailbox did not know this
+-- session ({ [name key] = true })
+local onlyListed, gone = {}, {}
 local button
 local hooked = false
 
@@ -180,18 +188,65 @@ local function RecordOwn(level)
     return me
 end
 
--- Your characters that share the realm and the faction of the one you are on (this one too), and the recipients
--- mailed from them
-local function Alts(me)
-    local alts = {}
-    for _, saved in pairs(store.characters) do
-        if saved.realm == me.realm and saved.faction == me.faction then
-            alts[#alts + 1] = saved
+-- The characters the game itself lists as this account's, also those that never logged in with the AddOn: what the To
+-- box completes a name from. It answers a text with the names that start with it, so it is asked with nothing typed and
+-- with each first letter. Returns { { name, sameRealm }, ... } and how many of them came with nothing typed
+local function Listed()
+    local api = C_AutoComplete
+    local flags, priorities = Enum and Enum.AutoCompleteEntryFlag, Enum and Enum.AutoCompletePriority
+    local listed, seen = {}, {}
+    if not (api and api.GetAutoCompleteResults and flags and flags.AccountCharacter) then
+        return listed, 0
+    end
+    local here = priorities and priorities.AccountCharacterSameRealm
+    local function Ask(text)
+        local ok, results = pcall(api.GetAutoCompleteResults, text, LISTED_MAX, #text, true, flags.AccountCharacter, 0)
+        if not ok or IsSecret(results) or type(results) ~= "table" then
+            return
         end
+        for _, result in ipairs(results) do
+            local name = type(result) == "table" and Text(result.name)
+            if name and not seen[name] then
+                seen[name] = true
+                listed[#listed + 1] = { name = name,
+                    sameRealm = here ~= nil and not IsSecret(result.priority) and result.priority == here }
+            end
+        end
+    end
+    Ask("")
+    local untyped = #listed
+    for letter in FIRST_LETTERS:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        Ask(letter)
+    end
+    return listed, untyped
+end
+
+-- Your characters on the realm and in the faction of the one you are on (this one too): the recorded ones, then those
+-- only the game lists (a name and no more)
+local function Alts(me)
+    local alts, skip = {}, {}
+    for key in pairs(gone) do
+        skip[key] = true
+    end
+    for _, saved in pairs(store.characters) do
+        if saved.realm == me.realm then
+            if saved.faction == me.faction then
+                alts[#alts + 1] = saved
+            else
+                skip[ns.NameKey(saved.name)] = true
+            end
+        end
+    end
+    local recorded = #alts
+    ns.AddListed(alts, (Listed()), skip)
+    onlyListed = {}
+    for i = recorded + 1, #alts do
+        onlyListed[ns.NameKey(alts[i].name)] = true
     end
     return alts
 end
 
+-- The recipients mailed from the characters of this realm and faction
 local function Recents(me)
     local group = me.realm .. "|" .. me.faction
     store.recents[group] = store.recents[group] or {}
@@ -305,12 +360,36 @@ local function SeeGuild(wanted)
     end
 end
 
--- Look for the wanted recipients in the guild and the friends list. A lookup that fails (the lists not loaded yet,
--- values hidden) only leaves a recipient unknown
+-- The wanted names among your characters in ForeverMarket's saved data, when that AddOn is loaded (only read): the
+-- level and class of an alt that has not logged in with this AddOn yet
+local function SeeMarketplace(wanted)
+    local realm = OwnRealm()
+    local saved = realm and type(ForeverMarketDB) == "table" and ForeverMarketDB.realms
+    for _, data in pairs(Table(saved)) do
+        for _, info in pairs(Table(type(data) == "table" and data.charInfo)) do
+            local name = type(info) == "table" and ns.CleanName(Text(info.full))
+            -- (the game may list a character by its first name alone)
+            if name and not wanted[ns.NameKey(name)] then
+                name = ns.FirstName(name)
+            end
+            local key = name and ns.NameKey(name)
+            if key and wanted[key] and type(info.guid) == "string" and info.guid:match("^Player%-(%d+)%-") == realm then
+                local known = store.known[realm .. "|" .. key]
+                if not known or (tonumber(info.seen) or 0) > known.seen then
+                    Remember(name, info.level, info.class)
+                end
+            end
+        end
+    end
+end
+
+-- Look for the wanted recipients in the guild, the friends list and ForeverMarket's data. A lookup that fails (the
+-- lists not loaded yet, values hidden) only leaves a recipient unknown
 local function LookUp(wanted)
     if next(wanted) == nil then
         return
     end
+    pcall(SeeMarketplace, wanted)
     pcall(SeeGuild, wanted)
     pcall(SeeFriends)
 end
@@ -328,9 +407,14 @@ local function OnSendMail(recipient)
     end
     pending = name
     local me = RecordOwn()
-    local key = me and not name:find("-", 1, true) and (me.realm .. "|" .. ns.NameKey(name))
-    if key and store.characters[key] then
-        toAlt = { key = key, time = Now() }
+    if not me or name:find("-", 1, true) then
+        return
+    end
+    local key = ns.NameKey(name)
+    local saved = store.characters[me.realm .. "|" .. key]
+    if saved or onlyListed[key] then
+        toAlt = { key = key, realm = me.realm, name = saved and saved.name or ns.Capitalized(name),
+            recents = Recents(saved or me), time = Now() }
     end
 end
 
@@ -357,20 +441,20 @@ local function OnErrorMessage(message)
     if not toAlt or IsSecret(message) or type(message) ~= "string" or message ~= ERR_MAIL_TARGET_NOT_FOUND then
         return
     end
-    local key, sentAt = toAlt.key, toAlt.time
+    local alt = toAlt
     toAlt = nil
-    local gone = store.characters[key]
-    if not gone or Now() - sentAt > ANSWER_SECONDS then
+    if Now() - alt.time > ANSWER_SECONDS then
         return
     end
-    store.characters[key] = nil
-    local recents = Recents(gone)
-    for i = #recents, 1, -1 do
-        if ns.NameKey(recents[i].name) == ns.NameKey(gone.name) then
-            table.remove(recents, i)
+    store.characters[alt.realm .. "|" .. alt.key] = nil
+    -- (the game may still list it)
+    gone[alt.key] = true
+    for i = #alt.recents, 1, -1 do
+        if ns.NameKey(alt.recents[i].name) == alt.key then
+            table.remove(alt.recents, i)
         end
     end
-    ns.Print(string_format(L.RECIPIENT_GONE, ns.Value(gone.name)))
+    ns.Print(string_format(L.RECIPIENT_GONE, ns.Value(alt.name)))
 end
 
 --------------------------------------------------------------------------------
@@ -397,22 +481,24 @@ function ns.RecipientEntries()
     if not me then
         return {}
     end
-    local settings, recents = ns.GetDB(), Recents(me)
+    local settings, recents, alts = ns.GetDB(), Recents(me), Alts(me)
     local wanted = {}
     for _, recent in ipairs(recents) do
         wanted[ns.NameKey(recent.name)] = true
     end
+    for _, alt in ipairs(alts) do
+        if not (alt.level and alt.class) then
+            wanted[ns.NameKey(alt.name)] = true
+        end
+    end
     LookUp(wanted)
-    local list = ns.RecipientList(Alts(me), recents, { alts = settings.recipientsAlts, count = settings.recipientsCount,
+    local list = ns.RecipientList(alts, recents, { alts = settings.recipientsAlts, count = settings.recentCount,
         own = me.name })
     local names = ns.RecipientNames(list)
     local entries = {}
     for i, entry in ipairs(list) do
-        local level, class = entry.level, entry.class
-        if not entry.alt then
-            local saved = store.known[me.realm .. "|" .. ns.NameKey(entry.name)]
-            level, class = saved and saved.level, saved and saved.class
-        end
+        local saved = store.known[me.realm .. "|" .. ns.NameKey(entry.name)] or {}
+        local level, class = entry.level or saved.level, entry.class or saved.class
         entries[i] = { name = entry.name,
             text = ns.RecipientText(names[i], level, ClassName(class), ClassColorCode(class)) }
     end
@@ -498,8 +584,14 @@ function ns.RecipientDebug()
     for _ in pairs(store.known) do
         known = known + 1
     end
+    local listed, untyped = Listed()
+    local names = {}
+    for i, entry in ipairs(listed) do
+        names[i] = entry.name .. (entry.sameRealm and "" or " (another realm?)")
+    end
     return string_format("recipients: you are %s (realm %s, %s); %d of your characters here, %d recent recipients, %d "
-        .. "players remembered", me.name, me.realm, me.faction, #Alts(me), #Recents(me), known)
+        .. "players remembered; the game lists %d of your characters (%d with nothing typed): %s", me.name, me.realm,
+        me.faction, #Alts(me), #Recents(me), known, #listed, untyped, table.concat(names, ", "))
 end
 
 --------------------------------------------------------------------------------

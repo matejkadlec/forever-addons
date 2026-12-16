@@ -79,6 +79,19 @@ function ns.FindAlt(alts, name)
     return found or nil
 end
 
+-- Add the characters the game lists as yours ({ { name, sameRealm }, ... }) to the recorded alts, each one once.
+-- Those the game names with another realm ("Name-Realm", not sameRealm) stay out, and the names in skip
+-- ({ [name key] = true })
+function ns.AddListed(alts, listed, skip)
+    for _, entry in ipairs(listed) do
+        local here = entry.sameRealm or not entry.name:find("-", 1, true)
+        local name = here and ns.CleanName(ns.WithoutRealm(entry.name))
+        if name and not skip[ns.NameKey(name)] and not ns.FindAlt(alts, name) then
+            alts[#alts + 1] = { name = name }
+        end
+    end
+end
+
 -- Put a recipient at the front of the latest ones (newest first), its older entry dropped. The 20 latest who are no
 -- alts are kept, and every alt beside them (there are only so many of those), so the list can always show the number
 -- set, with the alts and without them
@@ -110,9 +123,10 @@ function ns.AddRecent(recents, name, time, alts)
     end
 end
 
--- The list: options.alts on, every alt and the latest options.count recipients who are no alts; off, only the latest
--- options.count recipients (an alt shows when it is one of them). Never options.own, the character you are on. Who was
--- mailed most recently comes first; the same time, or never mailed: by name
+-- The list: the latest options.count recipients who are no alts, and the alts beside them, which never count: every
+-- one with options.alts on, however many there are; off, only those mailed as lately as these recipients. Never
+-- options.own, the character you are on. Who was mailed most recently comes first; the same time, or never mailed: by
+-- name
 --   { { name, level, class, alt = true for an alt, time (0: never mailed) }, ... }
 function ns.RecipientList(alts, recents, options)
     local ownKey = ns.NameKey(options.own)
@@ -153,7 +167,7 @@ function ns.RecipientList(alts, recents, options)
             end
         elseif key ~= ownKey and shown < options.count then
             Add(name, alt, recent.time)
-            shown = shown + 1
+            shown = shown + (alt and 0 or 1)
         end
     end
     table_sort(list, function(a, b)
