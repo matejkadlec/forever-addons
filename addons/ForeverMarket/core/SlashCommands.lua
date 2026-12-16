@@ -179,14 +179,15 @@ local function Wipe(arg)
     if arg == "confirm" then
         -- which characters are this realm's (charInfo, no market data) stays: with GetRealmName() empty the realm
         -- is found by them (FM.RealmName, FRV-92), so the key and the feed import stay the same. Their own
-        -- settings and scopes (FRV-228, FRV-254: filters, the Picks row) are no market data either and stay, and so
+        -- settings, scopes and filters (FRV-228, FRV-254, FRV-674) are no market data either and stay, and so
         -- do your price watches (FRV-145): the next check gives them prices again, your characters' Legacy perk
         -- history (FRV-410), their reactions to vendors (FRV-409), their standings with the route factions (FRV-509) and
         -- when their recipe cooldowns end (FRV-520)
         local old = FM.R()
         local key = FM.realmKey
         FM.db.realms[key] = { charInfo = old and old.charInfo or {}, settings = old and old.settings or nil,
-            settingsScope = old and old.settingsScope or nil, watchlist = old and old.watchlist or nil,
+            settingsScope = old and old.settingsScope or nil, charFilters = old and old.charFilters or nil,
+            watchlist = old and old.watchlist or nil,
             legacy = old and old.legacy or nil, vendorRep = old and old.vendorRep or nil,
             standings = old and old.standings or nil, cooldowns = old and old.cooldowns or nil }
         FM.realm = nil
@@ -208,7 +209,8 @@ local function Exclude(command, rest)
     end
     for _, key in ipairs(keys) do FM.SetExcluded(key, command == "exclude") end
     FM.Print(command == "exclude" and "Ignored in the marketplace:" or "Back in the marketplace:", #keys .. " item(s)")
-    FM.PlanPicks() -- the picks plan again without (or with) them
+    if FM.PicksHeldSync then FM.PicksHeldSync() end -- they leave the plan shown, the next one counts without (or with) them
+    if FM.RefreshTable then FM.RefreshTable() end
 end
 
 -- /fm perf: what the last computing took (FRV-564, core/Timing.lua); on and off: a chat line after each one

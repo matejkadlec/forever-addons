@@ -1,11 +1,12 @@
 -- ForeverMarket trade/Picks.lua, trade/Calc.lua: an amount you set (FRV-154, the Picks tab's Amount column; FRV-188: the
--- plan is made again around it).
+-- plan is made again around it, since FRV-673 with the next one: an edit changes its own pick alone).
 -- Rules:
 --   * a pick's amount is what a craft makes ("make N") or what a vendor resell or a flip buys; those can be set. A
 --     Stock pick's amount is the units you list and a recipe to learn has none: neither can be set
---   * a number you set (FM.SetPickAmount) is saved for this character and the plan is made again around it
---     (FM.ReplanPicks): the pick takes it by the plan's rules, in its place, and its steps, Invest, Expected, its crafts
---     (Ctrl+click's count) and its AH purchases (what Shift+click snipes) follow, and the summary's totals with them
+--   * a number you set (FM.SetPickAmount) is saved for this character and the pick is made again with it
+--     (FM.ReplanPicks): it takes it by the plan's rules, in its place, and its steps, Invest, Expected, its crafts
+--     (Ctrl+click's count) and its AH purchases (what Shift+click snipes) follow, and the summary's totals with them. The
+--     other picks stay as they are
 --   * the amount may be over the room on the AH, over the pick's share of the gold and under your minimum profit: your
 --     choice (FRV-188: its status says so, a warning or a red cross for a loss)
 --   * with too few materials on the AH (a vendor's limited stock, the flip rule) the pick makes or buys what they allow,
@@ -15,11 +16,11 @@
 --   * the input shows the plan's number in white, a number you set and met in light blue, and a number you set that
 --     the market cannot give in red: your number, while the pick's amount (Invest, Expected, the steps) is what it really
 --     makes or buys (FM.AmountShown, FRV-187)
---   * the picks before it keep the materials they take in the plan, the picks after it get what it leaves
+--   * the other picks keep the materials they take in the plan: more units than the plan's cost what they all leave
 --   * the plan's own pick comes back when the amount is taken away; a pick out of scope stays out of scope
---   * the plan log gets the plan made again: the edited pick marked "e", the picks planned around it "r"
---   * FM.SetPickAmount makes the plan again like a pass (one at a time), counts the edit for the sticky tooltips, lets
---     the sniper follow every pick within its plan and refreshes the table
+--   * the plan log gets a line of the edited pick, marked "e"
+--   * FM.SetPickAmount runs within the call (no pass, no "Computing..."), counts the edit for the sticky tooltips, lets
+--     the sniper follow every pick within its plan and draws the table
 --   * the input (FM.AmountAsked): a whole number from 1 other than the pick's sets it; an emptied input brings the plan's
 --     number back on a pick you set and changes nothing else; 0, a negative number, a fraction, a letter or the number
 --     it already has leave the pick alone (the old number shows again)
@@ -135,7 +136,7 @@ local function Shown(FM, env, out, ladders, carry)
     FM.R().last = { t = env.clock, fp = {} }
     FM.sources = ctx.sources
     local replan = FM.ReplanPicks
-    FM.ReplanPicks = function(edited, view, extra, slots) return replan(edited, view or ctx.view, extra, slots) end
+    FM.ReplanPicks = function(edited, view, extra, place) return replan(edited, view or ctx.view, extra, place) end
     local picksNow = FM.PicksNow -- and so is a frozen pick made again for a new target (FRV-626)
     FM.PicksNow = function(trade, view) return picksNow(trade, view or ctx.view) end
     return ctx
@@ -273,12 +274,12 @@ H.test("amount: 0, a negative number, no number and a pick not in the plan are r
     local replan = FM.ReplanPicks
     FM.ReplanPicks = function(edited, _, extra) return replan(edited, View({ ["900"] = { ladder = {}, qty = 0, own = 0 } }), extra) end
     local printed = #env.printed
-    H.eq((Set(FM, env, "100", 5)), true, "asked for")
-    H.eq(FM.SetPickEntry("100"), nil, "your number is dropped")
-    H.eq(Has(env.printed[printed + 1], "Failed to set the amount of"), true, tostring(env.printed[printed + 1]))
+    local ok, why = Set(FM, env, "100", 5)
+    H.same({ ok, type(why) }, { false, "string" }, "refused, and why (the table prints it)")
+    H.same({ FM.SetPickEntry("100"), out.picks[1].amount, #env.printed }, { nil, 11, printed }, "your number is dropped, the pick stays")
 end)
 
-H.test("amount: the picks before it keep what they took, the picks after it get what it leaves", function()
+H.test("amount: the other picks keep what they took, the pick you set gets what they leave", function()
     -- two crafts of the same material: 12 at 10s, the rest at 20s. The first pick takes 11 of the cheap ones, the
     -- second one the last cheap one and 10 at 20s
     local FM, env = Setup({ ["100"] = 27, ["101"] = 27 })
@@ -298,7 +299,7 @@ H.test("amount: the picks before it keep what they took, the picks after it get 
     -- the first set too: the second, after it, gets the cheap units it leaves
     local _, _, small = Set(FM, env, first.key, 3)
     H.same({ small.invest, small.rank }, { 3000, 1 }, "the first: 3 cheap units")
-    H.eq(PickOf(out, second.key).invest, 5000, "the second's 5 now all cheap")
+    H.eq(PickOf(out, second.key).invest, 1000 + 4 * 2000, "the second stays as it was (FRV-673)")
     local _, _, now = Set(FM, env, second.key, 11)
     H.eq(now.invest, 9 * 1000 + 2 * 2000, "11 after the first takes only 3: 9 at 10s and 2 at 20s")
 end)
@@ -355,9 +356,8 @@ H.test("amount: a flip buys whole price levels up to the number you set and list
     out = { flips = { { key = "105", kind = "under", sell = 9999, usual = 10000, top = 4000, units = 5, support = 55, wall = 10000, qty = 60,
         sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } } } }
     Shown(FM, env, out, { ["105"] = { ladder = { { 4000, 5 }, { 10000, 55 } }, qty = 60, own = 0 } })
-    local printed = #env.printed
-    local _, _, kept = Set(FM, env, "105", 3)
-    H.eq(Has(env.printed[printed + 1], "2 cheaper listings would stay under"), true, tostring(env.printed[printed + 1]))
+    local ok, why, kept = Set(FM, env, "105", 3)
+    H.same({ ok, Has(why, "2 cheaper listings would stay under") }, { false, true }, tostring(why))
     H.same({ kept.amount, kept.amountSet, FM.SetPickEntry("105") }, { 5, nil, nil }, "the plan's pick stays, your 3 is dropped")
 end)
 
@@ -416,7 +416,7 @@ H.test("amount: a pick out of scope stays out of scope, takes nothing and change
     for i = 1, 3 do H.same({ out.picks[i].key, out.picks[i].amount, out.picks[i].invest }, before[i], "plan pick " .. i .. " untouched") end
 end)
 
-H.test("amount: FM.SetPickAmount makes the plan again like a pass, counts the edit, lets the sniper follow it and draws the table", function()
+H.test("amount: FM.SetPickAmount makes the pick again within the call, counts the edit, lets the sniper follow it and draws the table", function()
     local FM, env = Setup({ ["100"] = 27 })
     local out = { crafts = { Craft("100", 43) } }
     Shown(FM, env, out)
@@ -427,13 +427,10 @@ H.test("amount: FM.SetPickAmount makes the plan again like a pass, counts the ed
     end
     FM.RefreshTable = function() refreshed = refreshed + 1 end
     H.same({ FM.SetPickAmount("100", 5) }, { true }, "set")
-    H.eq(FM.TradeBusy(), true, "the plan is made again like a pass")
-    H.same({ FM.SetPickAmount("100", 6) }, { false, "the table is computing, try again in a moment" }, "one at a time")
-    env.FlushTimers()
-    H.eq(FM.TradeBusy(), false, "done")
+    H.eq(FM.TradeBusy(), false, "no pass (FRV-673)")
     H.eq(FM.trade.pickEdit, 1, "the edit is counted (sticky tooltips follow it)")
     H.same(followed[1], { "100", "900", 5, 1, 5000, true }, "the sniper follows every pick within the plan, with what it still buys")
-    H.eq(refreshed >= 2, true, "the table is drawn while it plans and when it is done")
+    H.eq(refreshed, 1, "the table is drawn once")
     H.same({ out.pickAt, out.picks[1].amount }, { 5000, 5 }, "the plan keeps its time")
     H.same({ FM.SetPickAmount("100", 0) }, { false, "the amount is a whole number from 1" }, "a refused amount")
     H.same({ FM.trade.pickEdit, #followed }, { 1, 1 }, "changes nothing")
@@ -690,8 +687,8 @@ H.test("amount: a material the plan never read is read as of the plan, and that 
     out.pickOwned["900"] = nil
     state.bags, state.bought = 6, 4
     _, _, pick = Set(FM, env, second.key, 7)
-    H.same({ PickOf(out, out.picks[1].key).purchases[1].ah, pick.purchases[1].ah }, { 9, 7 },
-        "6 in your bags, 4 of them bought since: the 2 that were yours go to the first pick, the second buys its 7")
+    H.same({ PickOf(out, out.picks[1].key).purchases[1].ah, pick.purchases[1].ah, out.pickOwned["900"][1] }, { 11, 5, 2 },
+        "6 in your bags, 4 of them bought since: the 2 that were yours are read, the first pick stays, the second uses them")
 end)
 
 -- Review round 1 of pull request 90: what happened since the plan stays with the pick it happened for
@@ -764,11 +761,10 @@ H.test("amount: a set flip's dynamic snipe price stays its plan's after purchase
     local rule = FM.trade.pickProfit
     local before = FM.PickSnipePrices(pick, rule)
     H.eq(type(before) == "table" and before["105"] > pick.buys[1].top, true, "a dynamic price over the plan's")
-    -- one unit bought since the edit, then the plan made again as of its moment
+    -- one unit bought since the edit, then the pick made again as of the plan's moment
     env.clock = env.clock + 60
     FM.BoughtSince = function(key, since) return (key == "105" and since <= editAt) and 1 or 0 end
-    FM.ReplanPicks()
-    env.FlushTimers()
+    FM.ReplanPicks("105")
     pick = PickOf(FM.trade, "105")
     H.eq(pick.buys[1].ah, 1, "the unit bought since comes off what it buys")
     H.same(FM.PickSnipePrices(pick, rule), before, "the same dynamic price, not twice it")

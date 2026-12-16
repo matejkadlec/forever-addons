@@ -36,11 +36,14 @@ for _, id in ipairs(TABS) do
 end
 TABLES = table.concat(TABLES, " ")
 
+-- the tabs whose numbers a pass computes (FRV-673: Auto-refresh is theirs)
+local COMPUTED = RECIPES .. " flips farm upgrades " .. ITEMS
+
 -- Every control of the window (its path on the frame) with the tabs that show it. false: shown on every tab (or by
 -- something else than the tab: the loader, the text of an empty list, the line of a stale Flip list)
 local OWNERS = {
     search = TABLES, refresh = TABLES, headerLine = TABLES,
-    budget = "picks", summaryZone = "picks", autoRefresh = "picks", ["autoRefresh.label"] = "picks",
+    budget = "picks", summaryZone = "picks", autoRefresh = COMPUTED, ["autoRefresh.label"] = COMPUTED,
     formula = "picks", hiddenPicks = "",
     prof = RECIPES, char = RECIPES,
     filtersButton = "picks latest learn farm",

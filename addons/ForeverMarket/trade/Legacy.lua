@@ -285,12 +285,12 @@ function FM.LegacyStatusText()
     return table.concat(parts, ", ")
 end
 
--- A read whose ranks changed builds what is built on them again: the sources (vendor prices, FRV-411) and the open
--- table's rows, as a profession change does; the cost tooltips read the prices again (FM.dataVersion)
+-- A read whose ranks changed builds what is built on them again: the sources (vendor prices, FRV-411) and the rows, as a
+-- profession change does (a change of the data, FRV-673); the cost tooltips read the prices again (FM.dataVersion)
 local function Refresh()
     FM.sources = nil
     FM.dataVersion = (FM.dataVersion or 0) + 1
-    if FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false, nil, "legacy") end
+    if FM.DataMoved then FM.DataMoved("legacy") end
 end
 
 -- The events of one change (a point spent sends several) are collected into one read

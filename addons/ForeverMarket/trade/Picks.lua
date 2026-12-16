@@ -2758,10 +2758,10 @@ local function LiveNote(pick, state, live, have, need)
         live = true }
 end
 
--- A search of an item came (scan/Search.lua): a flip pick of it in the plan shown follows in place, with Auto-refresh
--- on too since FRV-455 (a search is no new AH data): confirmed (its confidence back from the unconfirmed cut) or gone
--- (grey; the plan is made again without it a second later, or with what is left of it, FRV-625: FM.PickGone in
--- trade/PickState.lua). A frozen pick (FRV-404) shows confirmed or gone too
+-- A search of an item came (scan/Search.lua): a flip pick of it in the plan shown follows in place, no pass (a search is
+-- no new AH data, FRV-455): confirmed (its confidence back from the unconfirmed cut) or gone (grey; it leaves a second
+-- later, or stays with what is left of it, FRV-625: FM.PickGone in trade/PickState.lua). A frozen pick (FRV-404) shows
+-- confirmed or gone too
 function FM.FlipSearched(key)
     local trade = FM.trade
     if not (trade and trade.picks) then return end
@@ -5551,7 +5551,7 @@ function FM.MendDipWaits(dips)
 end
 
 -- The state of one pass (P) from its context: the view, the sources, your listings, the Picks filters and the budget
--- over the picks the plan has at most. Returns the budget (funds, with whose gold) and the gold. A plan made again after
+-- over the picks the plan has at most. Returns the budget (funds, with whose gold) and the gold. A pick made again after
 -- an edit (FRV-188, FM.ReplanPicks) is made as of the plan's own moment: ctx.asOf (its time: purchases and crafts since
 -- are progress), ctx.owned (your bags and bank as it read them, out.pickOwned) and ctx.funds (its budget and gold)
 local function StartPass(ctx)
@@ -5565,7 +5565,7 @@ local function StartPass(ctx)
     -- whose crafts you posted since must not lose its batch to its own listing)
     local listed = type(ctx.listed) == "table" and type(ctx.listed.listings) == "table" and ctx.listed or nil
     if listed then listings, listInfo = listed.listings, listed.info end
-    -- the Picks filters (and its Rarities, FRV-278) are inputs of the plan: a change plans again (FM.PlanPicks)
+    -- the Picks filters (and its Rarities, FRV-278) are inputs of the plan: the next one uses a change (FM.PlanWaits)
     local filters = FM.TableFilters("picks")
     local gold, chars = FM.PicksGold(filters.allGold)
     P = { view = ctx.view, sources = ctx.sources, now = ctx.now, nowMinutes = ctx.nowMinutes, today = DayOf(ctx.now),
@@ -6005,14 +6005,10 @@ function FM.ComputePicks(out, ctx, done)
     -- picks out of scope)
     local group, firstGroups = nil, {}
 
-    -- the items you removed from this plan (Remove from Picks, Mark as completed): none of them until a new plan; those
-    -- you hid (Hide plan from Picks, FRV-627): none of them until their time is over
+    -- the items you hid (Hide plan from Picks, FRV-627): none of them until their time is over
     for i, c in ipairs(candidates) do
         local hidden = P.hidden[c.row.key]
-        if P.removed[c.row.key] then
-            taken[i] = true
-            why[c.row.key] = "removed from Picks by you: a new plan may choose it again"
-        elseif hidden then
+        if hidden then
             taken[i] = true
             why[c.row.key] = "hidden from Picks by you until " .. Clock(hidden.till)
         end
@@ -6800,10 +6796,10 @@ function FM.ComputePicks(out, ctx, done)
     Begin()
 end
 
--- What the other picks of the plan shown take of the pass that makes one pick again alone (FM.RemakePick, with
--- Auto-refresh off): they stay as they are, so their gold, materials, stations and recipe cooldowns are theirs. A frozen
--- one takes what it still needs (FM.FrozenNeeds), any other what it took when it was planned (pick.took). key: the pick
--- made again; last: only the picks up to this number take it (nil: all). Returns the gold those after it need
+-- What the other picks of the plan shown take of the pass that makes one pick again alone (FM.RemakePick): they stay as
+-- they are, so their gold, materials, stations and recipe cooldowns are theirs. A frozen one takes what it still needs
+-- (FM.FrozenNeeds), any other what it took when it was planned (pick.took). key: the pick made again; last: only the
+-- picks up to this number take it (nil: all). Returns the gold those after it need
 function FM.ApplyShown(out, ctx, key, last)
     local frozen, own = {}, {}
     for _, e in ipairs(type(ctx.frozen) == "table" and ctx.frozen or EMPTY) do
@@ -6838,9 +6834,9 @@ function FM.ApplyShown(out, ctx, key, last)
 end
 
 -- One pick of the plan shown made again alone, the others as they are: one out of scope (FRV-188, review round 1 of PR
--- 90), and with Auto-refresh off one of the plan too (FRV-646). With your number (e, its set pick entry) or by its own
--- numbers (e nil: your number taken away), as of the plan's own moment and with its settings (FM.WithPlanInputs), in its
--- place.
+-- 90) or one of the plan (FRV-646, with Auto-refresh on too since FRV-673). With your number (e, its set pick entry) or
+-- by its own numbers (e nil: your number taken away), as of the plan's own moment and with its settings
+-- (FM.WithPlanInputs), in its place.
 --   * out of scope: judged as the plan judged it, on its own with one pick's share of the gold; a number set there takes
 --     nothing and changes nothing, also when the scan or your listings moved since the plan
 --   * in the plan: judged after the picks before it; for more units than it had after all the others, which keep the
@@ -6953,9 +6949,9 @@ function FM.RemakePick(out, ctx, key, e)
     return pick
 end
 
--- A pick you froze or accepted put into the plan shown as its saved copy has it, the others as they are (FRV-646, with
--- Auto-refresh off): one from out of scope as the plan's last pick, one with a new target or hidden until now in its
--- place. Returns the pick, or nil when it has no saved copy
+-- A pick you froze or accepted put into the plan shown as its saved copy has it, the others as they are (FRV-646): one
+-- from out of scope as the plan's last pick, one with a new target or hidden until now in its place. Returns the pick,
+-- or nil when it has no saved copy
 function FM.PlaceFrozen(out, ctx, key)
     local index, old, inPlan = nil, nil, 0
     for i, p in ipairs(out.picks) do
@@ -7013,8 +7009,8 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices)
         for _, p in ipairs(others) do
             if p ~= own then FM.FrozenTake(p) end
         end
-        -- with Auto-refresh off the plan's other picks stay as they are (FRV-646): they keep what they were planned with
-        for i, p in ipairs(ctx.held and out.picks or EMPTY) do
+        -- the plan's other picks stay as they are (FRV-646): they keep what they were planned with
+        for i, p in ipairs(out.picks or EMPTY) do
             if not p.extra and not p.frozen and not p.hiddenNow and p.key ~= old.key and type(p.took) == "table" then
                 Apply(p.took, p.key, i, p.char)
             end

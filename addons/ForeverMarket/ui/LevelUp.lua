@@ -155,14 +155,47 @@ function FM.SetLevelUpMode(mode)
     return true
 end
 
--- The route shown: route, profession entry, why there is none ("prof": no profession chosen, "char": the character
--- chosen does not have it, "busy": being worked out)
-local function Route()
+-- What the route shown is made for: the choices when the marketplace's pass last ran ({ trade = its numbers, p = the
+-- profession's entry, target, vendorOnly, mode }). Another choice waits for the next pass (FRV-673: new data or
+-- Refresh), only a mode whose route is there already shows at once
+local held
+
+local function SameBut(a, b, mode)
+    return a.p.char == b.p.char and a.p.value == b.p.value and a.target == b.target and a.vendorOnly == b.vendorOnly
+        and (mode or a.mode == b.mode)
+end
+
+-- The choices the route is for now, or nil and why ("prof": no profession chosen, "char": the character chosen does not
+-- have it); second: the dropdowns and boxes say something else
+local function Choices()
     local p, none = ChosenProf()
-    if not p then return nil, nil, none end
-    if not FM.LevelRoute then return nil, p, "busy" end
-    local route, why = FM.LevelRoute(p, FM.LevelUpTarget(), FM.LevelUpVendorOnly(), FM.LevelUpMode())
-    return route, p, why
+    if not p then return nil, none end
+    local trade = FM.trade
+    local now = { trade = trade, p = p, target = FM.LevelUpTarget(), vendorOnly = FM.LevelUpVendorOnly(), mode = FM.LevelUpMode() }
+    if type(trade) ~= "table" or trade.empty or trade.busy then return now, false end
+    if not held or held.trade ~= trade then held = now end
+    if SameBut(held, now) then return held, false end
+    if SameBut(held, now, true) and FM.LevelRouteKept(now.mode) then
+        held.mode = now.mode
+        return held, false
+    end
+    return held, true
+end
+
+-- Whether a choice waits for the next pass (FM.TabWaits)
+function FM.LevelWaits()
+    local choices, waits = Choices()
+    return choices ~= nil and waits
+end
+
+-- The route shown: route, profession entry, why there is none ("prof", "char": Choices, "busy": being worked out), the
+-- mode it is for
+local function Route()
+    local choices, none = Choices()
+    if not choices then return nil, nil, none, FM.LevelUpMode() end
+    if not FM.LevelRoute then return nil, choices.p, "busy", choices.mode end
+    local route, why = FM.LevelRoute(choices.p, choices.target, choices.vendorOnly, choices.mode)
+    return route, choices.p, why, choices.mode
 end
 
 ---------------------------------------------------------------- the columns
@@ -186,7 +219,7 @@ FM.LevelLearnText = LearnText -- for the tests
 local function RecipeCell(row)
     local st = row.stretch
     if st.gap then
-        if FM.LevelUpMode() == "profitable" then
+        if row.mode == "profitable" then
             return GREY .. string_format("No profitable recipe from %d to %d|r", st.from, st.to)
         end
         return GREY .. "no recipe gives a point here|r"
@@ -248,11 +281,11 @@ FM.LEVEL_COLUMNS = {
 -- The rows of the route shown, its search (a recipe's name; a stretch without a recipe only without one) and its sort
 -- applied; lookup: unsorted, without the search (a sticky window's row, FRV-80)
 function FM.LevelUpTabRows(needle, levels, columns, lookup)
-    local route = Route()
+    local route, _, _, mode = Route()
     local out = {}
     if not route then return out end
     for _, st in ipairs(route.stretches) do
-        local row = { key = st.key, stretch = st, levelUp = true, src = st.cand and st.cand.row or nil,
+        local row = { key = st.key, stretch = st, levelUp = true, mode = mode, src = st.cand and st.cand.row or nil,
             crafts = st.crafts, makes = st.cand and st.cand.craft and (st.cand.craft.makes or 1) or 1 }
         local keep = true
         if needle and not lookup then
@@ -312,7 +345,7 @@ end
 -- casting time 1.2 h", on Profitable the points no profitable recipe covers too; short: without the three sums behind
 -- the result (a line too long for the window); while it is worked out, or without a profession, what it waits for
 function FM.LevelUpSummary(short)
-    local route, p, why = Route()
+    local route, p, why, mode = Route()
     if not p then return GREY .. (why == "char" and NO_PROF or "Level up: choose a profession in the dropdown above the list.") .. "|r" end
     local who = p.name
     if not p.current then who = who .. " of " .. FM.CharacterLabel({ name = p.char, class = p.class }) end
@@ -321,13 +354,13 @@ function FM.LevelUpSummary(short)
     if not route.stretches[1] then
         return string_format("%s: your skill %d is at Target skill %d already.", who, p.skill or 0, route.to)
     end
-    local text = string_format("%s %d - %d (%s):  ", who, route.from, route.to, FM.LEVEL_MODES_UI.name[FM.LevelUpMode()])
+    local text = string_format("%s %d - %d (%s):  ", who, route.from, route.to, FM.LEVEL_MODES_UI.name[mode])
     if not short then
         text = text .. string_format("materials %s  ·  comes back %s  ·  recipes %s  ·  ", Money(t.materials), Money(t.back),
             Money(t.recipes))
     end
     text = text .. string_format("result %s  ·  casting time %s", Result(t.result), TimeText(t))
-    if FM.LevelUpMode() == "profitable" and t.gaps > 0 then
+    if mode == "profitable" and t.gaps > 0 then
         text = text .. string_format("  ·  %d point%s without a profitable recipe", t.gaps, t.gaps == 1 and "" or "s")
     end
     if route.vendorOnly then text = text .. GREY .. "  ·  vendor only|r" end
@@ -382,7 +415,7 @@ function FM.LevelUpTooltipLines(tip, row)
     end
     if st.gap then
         tip:AddLine(string_format("Skill %d - %d", st.from, st.to))
-        if FM.LevelUpMode() == "profitable" then
+        if row.mode == "profitable" then
             Note("No recipe you know or can learn earns gold here after its price; one that does may have all its AH buyers used up by other stretches. Cheapest shows what loses the least here.")
             return
         end
@@ -483,7 +516,7 @@ local function ModeDropdown(f)
         for _, mode in ipairs(FM.LEVEL_MODES or {}) do
             GameTooltip:AddLine(HEAD .. UI.name[mode] .. ":|r " .. UI.line[mode], 1, 1, 1, true)
         end
-        GameTooltip:AddLine(FM.SavedForText(), 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine(FM.FILTER_OWN, 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end, "shift") -- a dropdown
     dd:Hide()

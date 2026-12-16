@@ -56,7 +56,7 @@ H.test("parts: the marketplace off: the table does not open and says so, nothing
     local done = false
     FM.trade = nil
     FM.ComputeTrade(true, function() done = true end)
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
     FM.EnsureTrade()
     H.same({ FM.trade, done }, { nil, true }, "no plan and no numbers in the background")
 end)

@@ -279,9 +279,9 @@ H.test("learn: Profitable is unchecked by default; checked, no recipe whose PPG 
 end)
 
 -- Review round 1 of PR 115: a skill-up makes the colors follow without a scan. The sources carry the skills they were
--- built with; after SKILL_LINES_CHANGED or CHAT_MSG_SKILL a skill ForeverArtisan holds that differs builds them again in
--- an automatic pass (a held plan stays held); the same skill computes nothing
-H.test("skill up: a skill-up builds the sources again in an automatic pass, the same skill does not", function()
+-- built with; after SKILL_LINES_CHANGED or CHAT_MSG_SKILL a skill ForeverArtisan holds that differs is a change of the
+-- data (FM.DataMoved, FRV-673: a pass with Auto-refresh on), whose pass builds them again; the same skill is none
+H.test("skill up: a skill-up is a change of the data that builds the sources again, the same skill is none", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
         "trade/Sources.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua" })
     FM.InitializeSavedData()
@@ -292,16 +292,16 @@ H.test("skill up: a skill-up builds the sources again in an automatic pass, the 
     H.eq(s.byKey["15407"].skillNow, 230, "built at 230")
     local passes = {}
     FM.trade = {}
-    FM.ComputeTrade = function(record) passes[#passes + 1] = record end
+    FM.DataMoved = function(why) passes[#passes + 1] = why end
     env.FireEvent("SKILL_LINES_CHANGED")
     env.FlushTimers()
-    H.eq(#passes, 0, "the same skill: nothing computed")
+    H.eq(#passes, 0, "the same skill: nothing told")
     H.eq(FM.sources, s, "the sources stay")
     char.skill = 231 -- ForeverArtisan wrote the skill-up
     env.FireEvent("CHAT_MSG_SKILL", "Your skill in Leatherworking has increased to 231.")
     env.FireEvent("SKILL_LINES_CHANGED")
     env.FlushTimers()
-    H.same(passes, { false }, "one automatic pass, not a scan's")
+    H.same(passes, { "skill" }, "told once")
     H.eq(FM.sources, nil, "the sources are built again in it")
     H.eq(FM.BuildSources().byKey["15407"].skillNow, 231, "at the new skill")
     H.eq(FM.SkillUpText(FM.sources.byKey["15407"]):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""),

@@ -935,7 +935,7 @@ H.test("gone characters: the dropdowns' Forget <name>... asks once and forgets, 
     local s = FM.GetSettings()
     s.tableChar, s.perfChar = "Alt", "Alt"
     local after, plans = 0, 0
-    FM.trade, FM.PlanPicks = { picks = {} }, function() plans = plans + 1 end
+    FM.trade, FM.DataMoved = { picks = {} }, function(why) plans = plans + (why == "forget" and 1 or 0) end
     local function Entries() return Menu(function(root) FM.ForgetMenu(root, function() after = after + 1 end) end) end
     local entries = Entries()
     local texts = {}
@@ -952,7 +952,7 @@ H.test("gone characters: the dropdowns' Forget <name>... asks once and forgets, 
     local yes = alt.sub[#alt.sub]
     H.eq(yes.text, "Yes, forget Alt Family", "the one question")
     yes.click()
-    H.same({ FM.R().charInfo.Alt, after, plans }, { nil, 1, 1 }, "forgotten, the view drawn, planned without it")
+    H.same({ FM.R().charInfo.Alt, after, plans }, { nil, 1, 1 }, "forgotten, the view drawn, the data changed once")
     H.same({ s.tableChar, s.perfChar }, { nil, "*" }, "a dropdown that showed it is back to its default")
     H.eq(#Entries(), 3, "no entry of it any more")
 end)

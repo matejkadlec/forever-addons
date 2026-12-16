@@ -108,7 +108,7 @@ local function World()
         return out
     end
     local replan, picksNow = FM.ReplanPicks, FM.PicksNow
-    FM.ReplanPicks = function(edited, v, extra, slots) return replan(edited, v or VIEW, extra, slots) end
+    FM.ReplanPicks = function(edited, v, extra, place) return replan(edited, v or VIEW, extra, place) end
     FM.PicksNow = function(trade, v) return picksNow(trade, v or VIEW) end
     function w.Pick(key)
         for _, p in ipairs(FM.trade.picks) do
@@ -601,7 +601,7 @@ H.test("shared material: a pick you unfreeze in a plan held gets nothing of one 
     env.clock = env.clock + 60
     w.Plan()
     H.same({ w.Pick("201").frozen, w.Left("202") }, { nil, 3 }, "the first one was done and left")
-    FM.PicksLocked = function() return true end
+    FM.AutoRefresh = function() return false end
     env.clock = env.clock + 60
     w.Menu("202")["Unfreeze this plan"].fn()
     H.same({ w.Pick("202").frozen, w.Left("202") }, { nil, 3 }, "unfrozen: still one of its 4, not the 4 the first one used up")
@@ -635,7 +635,7 @@ end)
 H.test("shared material: what you buy for a pick you unfroze is none of a craft out of scope (FRV-626, review round 3 of PR 233)", function()
     local w = World()
     local FM, env = w.FM, w.env
-    FM.PicksLocked = function() return true end
+    FM.AutoRefresh = function() return false end
     local function Craft(key, n, extra)
         return { key = key, kind = "craft", from = "craft", amount = n, buys = { { key = MAT, ah = n, top = 1000 } }, extra = extra,
             purchases = { { key = MAT, ah = n, top = 1000 } }, planAt = env.clock, steps = {}, reasons = {} }
@@ -831,7 +831,7 @@ H.test("accept: a new flip of an item sold per auction counts its first buyout a
     local w = World()
     local FM, env = w.FM, w.env
     local BuyOut = Buyouts(w)
-    FM.PicksLocked = function() return true end
+    FM.AutoRefresh = function() return false end
     w.Plan()
     env.clock = env.clock + 60
     BuyOut("105", 5)

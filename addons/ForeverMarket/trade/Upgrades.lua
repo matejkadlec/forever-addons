@@ -3,8 +3,10 @@ local _, FM = ...
 -- Upgrades (FRV-202, Epic FRV-190): the gear of the latest snapshot that beats what the logged-in character wears,
 -- scored live by the Pawn AddOn (an optional dependency; every Pawn call of ForeverMarket is in this file).
 -- Nothing is saved: the scores depend on the character, its gear, its level and Pawn's scales, so they are made when
--- the Upgrades tab asks for them and kept for the session (cleared on an equipment change, a level-up and when Pawn's
--- scales change). Every visible scale's result is kept per row, so switching the scale in use scores nothing again.
+-- the Upgrades tab asks for them and kept for the session. With Auto-refresh on (FRV-673) a new snapshot, the gear you
+-- own, an equipment change and a level-up score again, with it off only Refresh does; a Level, Rarities or Set that takes
+-- in gear not scored yet and a change of Pawn's scales wait for one of them (FM.UpgradeWaits). Every visible scale's
+-- result is kept per row, so switching the scale in use scores nothing again.
 --
 -- A row (one per item and bonus key, FM.GearBonusKey): key, bonus, variant, id ("<key>:<bonus>"), itemID, equipLoc,
 -- price (the cheapest buyout still running), n (its auctions), band, and once its item is loaded link, name, quality,
@@ -76,6 +78,9 @@ local U = {
     worn = nil,   -- item IDs the character wears (the unique check)
     wornValue = {}, -- "<slot>|<scale>" -> { value, link }: what the character wears there, on that scale (FRV-244)
     twoHander = nil, -- whether the main hand holds a two-hander (FRV-609); nil: not read, or an empty main hand
+    applied = nil, -- { filter = the filter the worker scores for }: the tab's at the last change of the data or Refresh
+    moved = nil,  -- true: the rows changed since, the tab's filter now is applied
+    stale = nil,  -- what changed and waits for Refresh: your gear or level with Auto-refresh off, Pawn's scales
 }
 
 local worker = { running = false, token = 0, index = 1, filter = nil, refreshAt = 0 }
@@ -508,9 +513,10 @@ local function OwnedRows(readings)
 end
 
 -- The rows follow the latest snapshot and the gear you own; true while there is anything to list (a snapshot with
--- gear data, or gear you own)
-local function Sync()
+-- gear data, or gear you own). With Auto-refresh off the rows there are stay until Refresh (now)
+local function Sync(now)
     local t = FM.GearSnapshot and FM.GearSnapshot()
+    if U.list and not now and not FM.AutoRefresh() and (t ~= nil) == (U.t ~= nil) then return U.t ~= nil or #U.list > 0 end
     local readings = OwnedReadings()
     local ahChanged = U.t ~= t or not U.ah
     local ownChanged = not U.own or OwnedChanged(readings)
@@ -525,16 +531,23 @@ local function Sync()
             end
         end
         table_sort(list, function(a, b) return a.id < b.id end)
-        U.list, U.byId = list, byId
+        U.list, U.byId, U.moved = list, byId, true
         worker.index = 1
         Bump()
     end
     return t ~= nil or #U.list > 0
 end
 
--- The age of the latest snapshot (0 without one: then every row is of the gear you own)
+-- The age of the rows' snapshot (0 without one: then every row is of the gear you own)
 local function SnapshotAge()
     return U.t and (FM.Now() - U.t) or 0
+end
+
+-- The snapshot the rows are of: with Auto-refresh off an older one than the latest until Refresh; the latest before
+-- there are rows
+function FM.UpgradesSnapshot()
+    if U.list then return U.t end
+    return FM.GearSnapshot and FM.GearSnapshot()
 end
 
 -- One row per item and bonus key of the latest snapshot that the tab can list, with its cheapest listing still
@@ -801,11 +814,14 @@ end
 -- Loads and scores the rows inside filter = { minLevel, maxLevel, quality = { [n] = true }, keys = { [key] = true } }
 -- (the item's required level and rarity; keys: items scored whatever their level and rarity, FRV-207), at most
 -- SLICE_MS of work per frame; the rows outside it are only loaded (their level and rarity need the item's data). Returns true while it works, else false and why (FM.UpgradeScale's reason, "nosnapshot", or
--- nil when everything inside the filter is done)
+-- nil when everything inside the filter is done). It works for the filter at the last change of the data or Refresh:
+-- another one shows what is scored already and waits for the rest (FRV-673, FM.UpgradeWaits)
 function FM.EnsureUpgrades(filter)
     local scale, why = FM.UpgradeScale(filter and filter.scale)
     if not scale then return false, why end
     if not Sync() then return false, "nosnapshot" end
+    if not U.applied or U.moved then U.applied, U.moved = { filter = filter }, nil end
+    filter = U.applied.filter
     if worker.running then
         if not SameFilter(worker.filter, filter) then
             worker.filter, worker.index = filter, 1
@@ -821,6 +837,19 @@ function FM.EnsureUpgrades(filter)
     local token = worker.token
     C_Timer.After(0, function() Slice(token) end)
     return true
+end
+
+-- What the rows do not have yet for this filter (FM.TabWaits): a change that waits for Refresh, gear inside the filter
+-- that no run scores; nil: nothing
+function FM.UpgradeWaits(filter)
+    if not U.list then return nil end
+    if U.stale then return U.stale end
+    if not FM.AutoRefresh() and U.t ~= (FM.GearSnapshot and FM.GearSnapshot()) then return "newer AH data" end
+    local applied = U.applied and U.applied.filter
+    for _, row in ipairs(U.list) do
+        if not Resolved(row, filter) and not (worker.running and not Resolved(row, applied)) then return "filters changed" end
+    end
+    return nil
 end
 
 function FM.UpgradesBusy()
@@ -975,16 +1004,28 @@ end
 ---------------------------------------------------------------- staleness
 
 -- The session's results go: the rows are loaded and scored again when the tab asks
-local function Reset()
+local function Clear()
     U.t, U.ah, U.own, U.ownReadings, U.list, U.byId, U.worn, U.wornValue = nil, nil, nil, nil, nil, {}, nil, {}
-    U.twoHander = nil
+    U.twoHander, U.applied, U.moved, U.stale = nil, nil, nil, nil
     if FM.UpgradeSetsReset then FM.UpgradeSetsReset() end -- what you wear and the sets' bonuses read again (FRV-289)
     worker.token = worker.token + 1
     worker.running, worker.timing = false, nil
     Bump()
+end
+local function Reset()
+    Clear()
     RefreshShownTable()
 end
 FM.ResetUpgrades = Reset
+
+-- Refresh on the Upgrades tab and the Gear views (FRV-673): the latest snapshot, the gear you own and the tab's filter
+-- from now on; everything is scored again only when what you wear, your level or Pawn's scales changed
+function FM.RefreshUpgrades()
+    if U.stale then Clear() end
+    Sync(true)
+    U.applied = nil
+    Bump()
+end
 
 local resetPending = false
 local function ResetSoon()
@@ -997,8 +1038,17 @@ local function ResetSoon()
     end)
 end
 
-FM.On("PLAYER_EQUIPMENT_CHANGED", ResetSoon)
-FM.On("PLAYER_LEVEL_UP", ResetSoon)
+-- What the scores are made of changed (why): it waits for Refresh while there are rows. Your gear and level are data:
+-- with Auto-refresh on they score again by themselves; Pawn's scales are a setting, which never does (FRV-673)
+local function Moved(why, data)
+    if not U.list or data and FM.AutoRefresh() then return ResetSoon() end
+    if U.stale == why then return end
+    U.stale = why
+    RefreshShownTable()
+end
+
+FM.On("PLAYER_EQUIPMENT_CHANGED", function() Moved("your gear changed", true) end)
+FM.On("PLAYER_LEVEL_UP", function() Moved("your level changed", true) end)
 
 -- The gear you own moved (FRV-206): the tab, while it shows, follows a little later (once for a burst of bag
 -- changes; the account bank is saved a second after the bank opens, scan/Characters.lua)
@@ -1021,7 +1071,7 @@ local pawnHooked = false
 local function HookPawn()
     if pawnHooked or not PawnFunction("PawnResetTooltips") or not hooksecurefunc then return end
     pawnHooked = true
-    hooksecurefunc("PawnResetTooltips", ResetSoon)
+    hooksecurefunc("PawnResetTooltips", function() Moved("Pawn's scales changed") end)
 end
 
 FM.On("PLAYER_LOGIN", HookPawn)

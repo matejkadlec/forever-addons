@@ -203,15 +203,19 @@ H.test("owned gear: scored only while Set is checked (a set bundle's free piece)
     Rows(FM2, env2)
     H.eq(Candidate(FM2, "13129::own").scored, nil, "Set unchecked: not even loaded")
     H.eq(FM2.UpgradesBusy() and true or false, false, "and the work is done")
-    -- Set checked again: the work starts again and scores it
+    -- Set checked again: a filter, which waits for Refresh (FRV-673); then the work starts again and scores it
     FM2.GetSettings().upgradeSets = true
     Rows(FM2, env2)
-    H.eq(Candidate(FM2, "13129::own").scored, true, "checked again: scored")
+    H.eq(Candidate(FM2, "13129::own").scored, nil, "checked again: not yet")
+    FM2.RefreshUpgrades()
+    Rows(FM2, env2)
+    H.eq(Candidate(FM2, "13129::own").scored, true, "Refresh: scored")
 end)
 
 H.test("owned gear: the bank is read while open, saved as it closes and known after a relog without opening it", function()
     local containers = { [BAG] = {}, [BANK_TAB] = { { 13129 }, { 2589 } } }
     local FM, env = Load(containers)
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: the rows follow the gear you own (FRV-673)
     H.eq(Candidate(FM, "13129::own"), nil, "the bank never opened: nothing known of it")
     env.FireEvent("BANKFRAME_OPENED")
     H.eq(Candidate(FM, "13129::own").place, "bank", "while open: in the bank")

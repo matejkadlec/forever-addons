@@ -103,6 +103,7 @@ local function Setup()
     -- (an unknown token comes back as it is)
     FM.UpgradeSlotName = function(equipLoc) return ({ INVTYPE_CHEST = "Chest", INVTYPE_FINGER = "Finger" })[equipLoc] or equipLoc end
     FM.trade = {}
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: new data works the prices out again (off: its own test)
     return FM, env, r
 end
 
@@ -352,6 +353,44 @@ H.test("database: a saved deep scan or feed import works the prices out in the b
     r.last = { t = env.clock + 60, fp = r.last.fp }
     FM.OnDeepScanSaved()
     H.eq(FM.DatabaseBusy(), false, "the marketplace off: no pass")
+end)
+
+-- FRV-673: with Auto-refresh off only the first view of the session and Refresh work the prices out
+H.test("database: Auto-refresh off: the first view works the prices out, then only Refresh; a row on screen stays current", function()
+    local FM, env, r = Setup()
+    Stepper(env)
+    FM.GetSettings().tablePicksLock = true
+    FM.ComputeTrade, FM.EnsureTrade = function() end, function() end
+    FM.OnDeepScanSaved()
+    H.eq(FM.DatabaseBusy(), false, "a deep scan, Items not seen yet: nothing in the background")
+    FM.TableRowsOf("database", "")
+    H.eq(FM.DatabaseBusy(), true, "the first view of the session: the pass")
+    RunPass(FM, env)
+    H.same({ FM.DatabaseProgress() }, { 5, 5 }, "every row worked out")
+    H.eq(FM.DatabaseWaits(), nil, "nothing waits")
+    r.last = { t = env.clock, fp = r.last.fp }
+    FM.OnDeepScanSaved()
+    FM.TableRowsOf("database", "")
+    H.eq(FM.DatabaseBusy(), false, "a newer snapshot: no pass")
+    H.eq(FM.DatabaseWaits(), "newer AH data", "it waits for Refresh")
+    local row = FM.DatabaseRow(BOLT)
+    row.price = 1
+    FM.DatabaseFresh(row)
+    H.eq(row.price, 900, "a row on screen: worked out as it is drawn")
+    -- what you change yourself starts nothing either
+    FM.SetTableRarity("database", 0, false)
+    FM.DatabaseSetLevelRange(1, 60)
+    FM.TableRowsOf("database", "wool")
+    H.eq(FM.DatabaseBusy(), false, "Rarities, Level and the search: no pass")
+    FM.DatabaseRefresh()
+    H.eq(FM.DatabaseBusy(), true, "Refresh: the pass")
+    RunPass(FM, env)
+    H.eq(FM.DatabaseWaits(), nil, "nothing waits any more")
+    -- Auto-refresh switched on: the next newer snapshot starts it again
+    FM.GetSettings().tablePicksLock = false
+    r.last = { t = env.clock + 60, fp = r.last.fp }
+    FM.TableRowsOf("database", "")
+    H.eq(FM.DatabaseBusy(), true, "Auto-refresh on: new data computes")
 end)
 
 H.test("database: after login the pass waits a few seconds, then works every price out", function()

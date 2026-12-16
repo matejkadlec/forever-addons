@@ -158,7 +158,7 @@ local function Pass(budget)
     H.eq(FM.trade.err, nil, "no error")
     H.eq(done, 1, "onDone once")
     local frames = env.frames
-    FM.PlanPicks(nil, "first")
+    FM.PlanPicks("first")
     env.AllFrames()
     return M.Text(FM, FM.trade), frames, back
 end
@@ -176,13 +176,17 @@ H.test("frame budget: a pass gives the same rows and plan for every budget and f
     H.eq(seen[4], 1, "steps that cost nothing run in the frame that asked for them (" .. frames .. " frames until 1.169)")
 end)
 
-H.test("frame budget: a plan made again after an edit fits into one call, an error after it stops nothing", function()
+H.test("frame budget: a pick made again after an edit fits into one call, an error after it stops nothing", function()
     local FM, env = M.Load()
     Frames(env)
-    FM.PlanPicks(nil, "first")
+    FM.PlanPicks("first")
     H.eq(FM.TradeBusy(), false, "the first pass is done within the call")
     local edits = FM.trade.pickEdit or 0
-    H.eq(FM.ReplanPicks(), true, "made again")
+    local key
+    for _, p in ipairs(FM.trade.picks) do
+        if p.amountEdit then key = p.key end
+    end
+    H.eq(FM.ReplanPicks(key), true, "made again")
     H.same({ FM.TradeBusy(), FM.trade.busy, FM.trade.pickEdit }, { false, false, edits + 1 }, "done within the call")
     -- drawing the table fails after the plan is there: no error of the plan, which stands
     local draws = 0
@@ -190,9 +194,9 @@ H.test("frame budget: a plan made again after an edit fits into one call, an err
         draws = draws + 1
         if not FM.TradeBusy() then error("a broken row") end
     end
-    local ok, err = pcall(FM.ReplanPicks)
+    local ok, err = pcall(FM.ReplanPicks, key)
     H.same({ ok, tostring(err):find("a broken row", 1, true) ~= nil }, { false, true }, "the error is the table's")
-    H.same({ FM.TradeBusy(), FM.trade.pickEdit, draws }, { false, edits + 2, 2 }, "the plan counted once, drawn once when done")
+    H.same({ FM.TradeBusy(), FM.trade.pickEdit, draws }, { false, edits + 2, 1 }, "counted once, drawn once when done")
 end)
 
 ---------------------------------------------------------------- saving a deep scan

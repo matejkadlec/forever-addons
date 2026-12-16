@@ -669,18 +669,20 @@ local shown = { sig = nil, routes = {}, mode = nil, job = nil }
 
 -- The route of a character's profession (p: an entry of FM.sources.profs) to a target skill in a mode (FM.LEVEL_MODES,
 -- Cheapest by default): the route when it is ready, else nil and "busy" while it is worked out in slices (the table is
--- drawn again when it is ready). Every mode's route is kept until the marketplace's pass, the recipes, the skill,
--- Working Overtime's rank, Target skill or Vendor only change; Balanced keeps the two it starts from too
+-- drawn again when it is ready). Every mode's route is kept until the marketplace's pass (which reads the recipes and the
+-- skill), the profession, Target skill or Vendor only asked for change; Balanced keeps the two it starts from too. It
+-- computes whatever it is asked for: the list asks only for what Auto-refresh or Refresh let through (FRV-673,
+-- ui/LevelUp.lua)
 function FM.LevelRoute(p, target, vendorOnly, mode)
     if type(p) ~= "table" then return nil, "none" end
     local trade = FM.trade
     if type(trade) ~= "table" or trade.empty or trade.busy then return nil, "busy" end
     mode = mode or "cheapest"
-    local bonus, rank = FM.LevelBonus(p)
     local sig = table_concat({ tostring(p.char), tostring(p.name), tostring(p.skill), tostring(target),
-        vendorOnly and "1" or "0", tostring(trade), tostring(FM.sources and FM.sources.built), tostring(rank) }, "|")
+        vendorOnly and "1" or "0", tostring(trade) }, "|")
     if shown.sig ~= sig then
         shown = { sig = sig, routes = {}, cands = {} }
+        shown.bonus, shown.rank = FM.LevelBonus(p) -- Working Overtime's
         shown.crafts, shown.rows = Recipes(p)
         shown.next = 1
     end
@@ -707,11 +709,11 @@ function FM.LevelRoute(p, target, vendorOnly, mode)
         end
         if not state.crafts and budget > 0 then
             job.search = job.search or FM.LevelSearch(state.cands, p.skill, target, { mode = mode, vendorOnly = vendorOnly,
-                bonus = bonus, ends = state.routes })
+                bonus = state.bonus, ends = state.routes })
             if FM.LevelSearchStep(job.search, budget) then
                 state.routes[mode] = job.search.route
                 state.job = nil
-                for _, route in pairs(state.routes) do route.rank = rank end
+                for _, route in pairs(state.routes) do route.rank = state.rank end
                 if not inline and state.mode == mode and FM.RefreshTable then FM.RefreshTable() end
                 return
             end
@@ -722,6 +724,11 @@ function FM.LevelRoute(p, target, vendorOnly, mode)
     inline = false
     if state.routes[mode] then return state.routes[mode] end
     return nil, "busy"
+end
+
+-- Whether a mode's route is there for the inputs asked for last
+function FM.LevelRouteKept(mode)
+    return shown.routes[mode] ~= nil
 end
 
 -- Whether the route asked for last is being worked out now, since when (GetTime()) and how far it is, 0 to 1 (the loader

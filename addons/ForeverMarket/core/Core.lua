@@ -118,9 +118,9 @@ FM.DEFAULTS = {
     tableTimePct = 2, -- craft materials: buying one you can craft may cost this many % more per second of crafting it saves (FRV-69)
     tableMatRefHours = 8, -- craft materials: one bought on the AH costs at least the average cheapest price of others of
                           -- the last 8 hours (FRV-196, FM.MaterialRef; 0 = the latest scan alone)
-    tablePicksLock = true, -- picks: the plan is held: only Refresh or a deep scan makes a new one. The tab shows it
-    -- as "Auto-refresh" unchecked (FRV-221; "Lock plan after refresh" checked until 1.58): the key and its values stay,
-    -- so a saved choice keeps its behaviour
+    tablePicksLock = true, -- "Auto-refresh" off, on every tab that computes (FRV-673): only Refresh computes
+                           -- (FM.AutoRefresh; Picks' own "Lock plan after refresh" until 1.58): the key and its values
+                           -- stay, so a saved choice keeps its behaviour
     tablePicksLockManual = true, -- picks: "Keep edits" ("Lock manual plan changes" until 1.58): a new plan keeps the
     -- amounts you set (FRV-188)
     tablePicksHideMinutes = 120, -- picks: "Hide plan for" (Settings > Picks, FRV-627): how long "Hide plan from Picks"
@@ -627,7 +627,7 @@ function FM.InitializeSavedData()
 end
 
 ---------------------------------------------------------------- settings per character (FRV-228), their scope (FRV-254)
--- The settings that decide what a character's marketplace and plan show (FM.CHAR_SETTINGS) have a scope each
+-- The settings that decide what a character's plan and rows show (FM.CHAR_SETTINGS) have a scope each
 -- character picks on the settings page ("Settings scope"): "All characters" (the default) reads and writes the
 -- account's values, shared by every character on it; "This character" its own. Everything else stays one value for
 -- the account (windows and their places, tooltips, the open tab, sort orders, Favorites, Ignored, the sniper but its
@@ -645,40 +645,29 @@ end
 --   * on This character a key its table does not hold (one added by a later version, a broken value dropped at load)
 --     takes the account's value at its first read (the default when the account has none), copied into the character's
 --     table, so neither a later change on All characters reaches it nor the account's table is changed in place. Where
---     nothing is a choice (FM.CHAR_NIL: the profession dropdown's "all", the Profit tab's character) a
---     character's nothing stays nothing
+--     nothing is a choice (FM.CHAR_NIL) a character's nothing stays nothing
 --   * FM.GetSettings() is the one way in and out, for every key: it returns a view that reads and writes a key of
---     FM.CHAR_SETTINGS in the table of the character's scope and every other key in the account's. No file reads
+--     FM.CHAR_SETTINGS in the table of the character's scope, one of FM.CHAR_FILTERS in the character's filters and every
+--     other key in the account's. No file reads
 --     ForeverMarketDB.settings itself (tests/forevermarket/charsettings_test.lua checks that)
 --   * until the character's key is known (its GUID and the realm, from PLAYER_LOGIN on) the account's values are read,
 --     and a key set in that time is kept for the session and goes where the scope says once the key is found (review
 --     round 1 of PR 94). Two characters nobody can tell apart (the same first name without a surname) share one key
 --     and so one scope and one table, like their other records
+-- The tabs' filters (FM.CHAR_FILTERS) have no scope: they are always the character's own (FRV-674), see below
 FM.CHAR_SETTINGS = {
-    -- the filters dialogs: each tab's own set (the global set and "Use global filters" are gone since 1.78, FRV-277)
-    tableFilters = true,
     -- the Picks row
     tableInvestPicks = true, tableInvestPct = true, tableInvestPctOn = true, tableInvestManual = true, tableInvestAmount = true,
     tableProfitPct = true, tableProfitPctOn = true, tableProfitAmount = true, tableProfitManual = true,
-    tablePicksLock = true, tablePicksLockManual = true,
+    tablePicksLock = true,
     -- Settings > Picks: how long a hidden pick stays away, completed picks that leave by themselves (FRV-626, FRV-627)
     tablePicksHideMinutes = true, tablePicksHideDone = true,
     -- the Picks formula, the Picks tab's dropdown (FRV-368, FRV-369)
     tablePicksFormula = true,
-    -- the tabs' own filters: the profession and the character dropdown (FRV-622), the Rarities of Picks, Craft, Flip,
-    -- Learn and Items (FRV-278), the Upgrades tab's rarities, slots, "Upgrade" (FRV-244), "BIS", "BCS" (FRV-605) and
-    -- "Set" (FRV-289; its Level range and scale are the character's already, R.charInfo)
-    tableProf = true, tableChar = true, tableRarities = true,
-    -- Learn's Level up (FRV-539): its Target skill, Vendor only and mode (FRV-629), the list's own filters like the
-    -- profession
-    levelUpTarget = true, levelUpVendorOnly = true, levelUpMode = true,
     -- Settings > Tabs: which tabs the marketplace shows (FRV-330), their buttons' size and font (FRV-332)
     tableTabs = true, tableTabSize = true, tableTabFont = true,
-    upgradeRarities = true, upgradeSlots = true, upgradeBIS = true, upgradeBCS = true, upgradeOnly = true,
-    upgradeSets = true,
-    -- the Profit tab's character dropdown (FRV-231), its "Ignore non-profit purchases" (FRV-467) and its Realized /
-    -- Expected switch (FRV-474)
-    perfChar = true, perfOwn = true, perfView = true,
+    -- the Profit tab's Realized / Expected switch (FRV-474)
+    perfView = true,
     -- the settings panel's inputs of the plan and of the tabs' rows
     tableNoOutliers = true, tablePicksOverGold = true, tablePicksDynamic = true, tableInvestLogic = true,
     tableProfitLogic = true,
@@ -688,8 +677,6 @@ FM.CHAR_SETTINGS = {
     tableMinCraftLogic = true,
     tableMinFlipPctOn = true, tableMinFlipPct = true, tableMinFlipAmountOn = true, tableMinFlipAmount = true,
     tableMinFlipLogic = true,
-    -- the thresholds of "Exclude already listed items" in use (FRV-389)
-    tableListedCountOn = true, tableListedValueOn = true, tableListedShare8On = true, tableListedShare24On = true,
     -- "Count my other characters" (FRV-11): their stock in the tooltips and Picks
     stockOtherChars = true,
     -- the sniper's sounds (FRV-560)
@@ -704,10 +691,41 @@ for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do
     end
 end
 
--- The keys of a character's settings where nil is a value it chose (or its own state): the profession dropdown's "all",
--- the Profit tab's character before a choice (FM.PerfWho), the character dropdown's logged-in character (FRV-622,
--- FM.TableChar), Level up's Target skill at the cap and Vendor only off (FRV-539). On This character such a key never reads the account's value (review
--- round 4 of PR 108: the account's is written by All characters since 1.75)
+-- The filters of the tabs (FRV-674): always the character's own, whatever its Settings scope, so an alt can list only
+-- skill-ups while the main lists everything.
+--   * R.charFilters[char] = { m = FILTERS_COPIED, v = { [key] = value } }, in the realm and faction bucket by the
+--     character's key. Made once, at the character's first login with this version, as a copy of the values it used until
+--     then: its own table's (R.settings) on This character, else the account's. m marks that copy (a build that changes
+--     how it is made raises it); from then on neither a change on another character nor a switch of the scope reaches it
+--   * the values it was copied from stay where they are, read by nothing here any more: a new character starts from the
+--     account's
+--   * a key its table lacks (one a later version adds, a broken value dropped at load) takes the account's value at its
+--     first read, as on This character
+FM.CHAR_FILTERS = {
+    -- the filters dialogs and the filter rows: each tab's own set (FM.FILTER_SETS)
+    tableFilters = true,
+    -- the thresholds of "Exclude already listed items" in use, the boxes of the Picks Filters dialog (FRV-389, FRV-587)
+    tableListedCountOn = true, tableListedValueOn = true, tableListedShare8On = true, tableListedShare24On = true,
+    -- and its Keep edits (FRV-188, FRV-621)
+    tablePicksLockManual = true,
+    -- the profession and the character dropdown (FRV-622), the Rarities of Picks, Craft, Flip, Learn and Items (FRV-278)
+    tableProf = true, tableChar = true, tableRarities = true,
+    -- Learn's Level up (FRV-539): its Target skill, Vendor only and mode (FRV-629)
+    levelUpTarget = true, levelUpVendorOnly = true, levelUpMode = true,
+    -- the Upgrades tab's rarities, slots, "Upgrade" (FRV-244), "BIS", "BCS" (FRV-605) and "Set" (FRV-289; its Level
+    -- range and scale are the character's already, R.charInfo)
+    upgradeRarities = true, upgradeSlots = true, upgradeBIS = true, upgradeBCS = true, upgradeOnly = true,
+    upgradeSets = true,
+    -- the Profit tab's character dropdown (FRV-231) and its "Ignore non-profit purchases" (FRV-467)
+    perfChar = true, perfOwn = true,
+}
+local FILTERS_COPIED = 1
+
+-- The keys of a character's settings and filters where nil is a value it chose (or its own state): the profession
+-- dropdown's "all", the Profit tab's character before a choice (FM.PerfWho), the character dropdown's logged-in character
+-- (FRV-622, FM.TableChar), Level up's Target skill at the cap and Vendor only off (FRV-539). In a character's own table
+-- such a key never reads the account's value (review round 4 of PR 108: the account's is written by All characters since
+-- 1.75)
 FM.CHAR_NIL = { tableProf = true, perfChar = true, tableChar = true, levelUpTarget = true, levelUpVendorOnly = true }
 
 -- The two scopes (FRV-254) and the version of the rule that chose one for a character of before 1.75: a later
@@ -738,16 +756,17 @@ end
 
 local FillFilterSet -- below (the filters section)
 
--- A character's saved settings as the rest of the code expects them, like the account's at load: numbers within
--- their ranges, the Picks pairs as booleans with one box checked, a logic of the two choices, tables as tables with
+-- A character's saved settings or filters as the rest of the code expects them, like the account's at load: numbers
+-- within their ranges, the Picks pairs as booleans with one box checked, a logic of the two choices, tables as tables with
 -- every filter set filled in. A value of the wrong kind goes: the account-wide one, or the default, is read then
 local function NormalizeCharSettings(own)
+    local function Own(key) return own[key] ~= nil and (FM.CHAR_SETTINGS[key] or FM.CHAR_FILTERS[key]) end
     for key in pairs(FM.SETTING_RANGE) do
-        if FM.CHAR_SETTINGS[key] and own[key] ~= nil then own[key] = FM.SettingClamp(key, own[key]) end
+        if Own(key) then own[key] = FM.SettingClamp(key, own[key]) end
     end
     -- the settings with fixed choices (FRV-558 to FRV-560), a sound's SOUNDKIT key a string
     for key, choices in pairs(FM.SETTING_CHOICES) do
-        if FM.CHAR_SETTINGS[key] and own[key] ~= nil and not choices[own[key]] then own[key] = nil end
+        if Own(key) and not choices[own[key]] then own[key] = nil end
     end
     for _, key in ipairs({ "snipeOfferSoundKit", "snipePurchaseSoundKit" }) do
         if own[key] ~= nil and type(own[key]) ~= "string" then own[key] = nil end
@@ -770,9 +789,7 @@ local function NormalizeCharSettings(own)
         for _, name in ipairs(FM.FILTER_SETS) do own.tableFilters[name] = FillFilterSet(own.tableFilters[name]) end
     end
     for key, default in pairs(FM.DEFAULTS) do
-        if FM.CHAR_SETTINGS[key] and type(default) == "boolean" and own[key] ~= nil and type(own[key]) ~= "boolean" then
-            own[key] = nil
-        end
+        if type(default) == "boolean" and Own(key) and type(own[key]) ~= "boolean" then own[key] = nil end
     end
 end
 
@@ -822,6 +839,41 @@ local function CopyOfAccount()
     return own
 end
 
+-- The character's filters for the session's first look (FRV-674): its saved ones, else the copy of the values it used
+-- until now. A character of 1.68 to 1.74 has a table of its own and no scope yet: that table was in use, and is read
+-- before ScopeOf may drop it. A table read before the key was known and changed in place is part of the copy of the
+-- account's values
+local function SettleFilters(key)
+    local r = FM.R()
+    if type(r.charFilters) ~= "table" then r.charFilters = {} end
+    local entry = r.charFilters[key]
+    if type(entry) == "table" and type(entry.v) == "table" and type(entry.m) == "number" and entry.m >= FILTERS_COPIED then
+        NormalizeCharSettings(entry.v)
+        return entry.v
+    end
+    local owns, scopes = OwnTables()
+    local own = type(owns[key]) == "table" and owns[key] or nil
+    if own and type(scopes[key]) == "table" and scopes[key].s == "all" then own = nil end
+    local values = {}
+    for name in pairs(FM.CHAR_FILTERS) do
+        if own and (own[name] ~= nil or FM.CHAR_NIL[name]) then
+            values[name] = CopyValue(own[name])
+        elseif FM.db.settings[name] ~= nil then
+            values[name] = not own and earlyReads[name] or CopyValue(FM.db.settings[name])
+        end
+    end
+    NormalizeCharSettings(values)
+    r.charFilters[key] = { m = FILTERS_COPIED, v = values }
+    return values
+end
+
+-- The logged-in character's filters, made again from the values in use if they went missing (never in practice)
+local function Filters()
+    local all = FM.R().charFilters
+    local entry = type(all) == "table" and all[charKey]
+    return type(entry) == "table" and type(entry.v) == "table" and entry.v or SettleFilters(charKey)
+end
+
 -- The character's scope for the session's first look: its saved one, else the rule for a character of before 1.75
 -- (its own values differ from the account's: This character, else All characters and its table goes), else All
 -- characters. A scope of an older rule (m below SCOPE_RULE) is looked at again
@@ -852,6 +904,7 @@ local function CharKey()
     if not r or FM.realm ~= r then return nil end
     local key = FM.PlayerName()
     if type(key) ~= "string" or key == "" then return nil end
+    local filters = SettleFilters(key) -- first: ScopeOf may drop the table they are copied from
     local scope = ScopeOf(key)
     local owns = OwnTables()
     local target
@@ -861,10 +914,13 @@ local function CharKey()
     else
         target = FM.db.settings
         -- a table read before the key was known and changed in place is the account's now
-        for name, copy in pairs(earlyReads) do target[name] = copy end
+        for name, copy in pairs(earlyReads) do
+            if not FM.CHAR_FILTERS[name] then target[name] = copy end
+        end
     end
     for name, value in pairs(earlyWrites) do
-        if value == NONE then target[name] = nil else target[name] = value end
+        local into = FM.CHAR_FILTERS[name] and filters or target
+        if value == NONE then into[name] = nil else into[name] = value end
     end
     earlyWrites, earlyReads = {}, {}
     charKey, charScope = key, scope
@@ -914,9 +970,10 @@ end
 
 local settingsView = setmetatable({}, {
     __index = function(_, key)
-        if FM.CHAR_SETTINGS[key] then
+        if FM.CHAR_SETTINGS[key] or FM.CHAR_FILTERS[key] then
             if CharKey() then
-                local own = OwnInUse()
+                local own
+                if FM.CHAR_FILTERS[key] then own = Filters() else own = OwnInUse() end
                 if not own then return FM.db.settings[key] end -- All characters: the account's value
                 local value = own[key]
                 if value ~= nil or FM.CHAR_NIL[key] then return value end
@@ -947,9 +1004,10 @@ local settingsView = setmetatable({}, {
         return FM.db.settings[key]
     end,
     __newindex = function(_, key, value)
-        if FM.CHAR_SETTINGS[key] then
+        if FM.CHAR_SETTINGS[key] or FM.CHAR_FILTERS[key] then
             if CharKey() then
-                local own = OwnInUse()
+                local own
+                if FM.CHAR_FILTERS[key] then own = Filters() else own = OwnInUse() end
                 if own then own[key] = value else FM.db.settings[key] = value end
             elseif value == nil then
                 earlyWrites[key] = NONE
@@ -1005,6 +1063,13 @@ end
 
 function FM.MarketEnabled() return FM.PartEnabled("market") end
 function FM.SniperEnabled() return FM.PartEnabled("sniper") end
+
+-- "Auto-refresh" (FRV-673, the marketplace's title bar): whether changed data starts a computation by itself, on every tab
+-- that computes (the rule: trade/Calc.lua, "when the marketplace computes"). The saved key is still tablePicksLock ("Lock
+-- plan after refresh" until 1.58: true or nil = off), so a saved choice and the default keep their meaning
+function FM.AutoRefresh()
+    return FM.GetSettings().tablePicksLock == false
+end
 
 -- Whether one of the "FM:" buttons shows on Blizzard's AH window (FRV-596): "table", "scan" or "snipe". Never that of a
 -- part that is off; the scans belong to neither part
@@ -1299,7 +1364,7 @@ end
 
 ---------------------------------------------------------------- Rarities of Picks, Craft, Flip, Learn and Items (FRV-278)
 -- Each of these tabs (Learn since 1.80, FRV-290; Vendor's went with its tab in 1.89, FRV-327) has its own selection (tableRarities[tab]: a quality set to false is unchecked; every quality
--- is checked by default), saved like the tabs' other filters (FM.CHAR_SETTINGS). It filters the item a row is about,
+-- is checked by default), saved like the tabs' other filters (FM.CHAR_FILTERS). It filters the item a row is about,
 -- never its materials: the crafted item (Craft, the crafting picks), the item bought to resell (Flip and its Vendor
 -- flips, their picks), the item listed (Stock picks), the item a recipe to learn makes (Learn). Picks applies it in its plan
 -- (trade/Picks.lua), the other tabs in ui/table/Rows.lua
@@ -1366,7 +1431,12 @@ function FM.TableRaritiesNote(tab)
     return string_format("  ·  %d rarities hidden", off)
 end
 
--- Where a tab's filters are saved, for a tooltip: the settings page's Settings scope (FRV-254) once it is known
+-- The tabs' filters are the character's own, whatever the Settings scope (FRV-674): the line of the Filters dialogs
+-- (ui/Filters.lua) and the end of a filter's tooltip
+FM.FILTERS_OWN = "These filters are this character's own"
+FM.FILTER_OWN = "This character's own, whatever the Settings scope."
+
+-- Where a value of the Settings scope is saved, for a tooltip (the Picks formula): its scope (FRV-254) once it is known
 function FM.SavedForText()
     local scope = FM.SettingsScope and FM.SettingsScope()
     if scope == "char" then return "Saved for this character." end

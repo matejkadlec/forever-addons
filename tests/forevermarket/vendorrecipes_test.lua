@@ -217,7 +217,7 @@ end)
 
 ---------------------------------------------------------------- FRV-208: when the sources are built again
 
--- A Load whose passes of the table are counted (FM.ComputeTrade stubbed) and whose timers run on the test's clock
+-- A Load whose changes of the data are counted (FM.DataMoved stubbed) and whose timers run on the test's clock
 local function LoadCounting(opts)
     local FM, env, asked = Load(opts)
     local queue = {}
@@ -239,7 +239,8 @@ local function LoadCounting(opts)
     env.clock = 1795000000
     FM.trade = { t = 1 }
     local passes = { n = 0 }
-    FM.ComputeTrade = function() passes.n = passes.n + 1 end
+    -- each is a pass with Auto-refresh on (FRV-673)
+    FM.DataMoved = function(why) passes.n = passes.n + ((why == "recipes" or why == "skill") and 1 or 100) end
     env.FireEvent("PLAYER_LOGIN")
     return FM, env, asked, passes
 end

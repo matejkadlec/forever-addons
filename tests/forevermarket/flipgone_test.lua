@@ -1,8 +1,8 @@
 -- ForeverMarket scan/Search.lua, trade/Picks.lua (FM.FlipSearched), trade/PickState.lua (FM.PickGone, FM.PicksSettle): an
 -- AH flip pick whose units a search shows gone leaves the plan, the same way every time (FRV-625). Rules:
 --   * every answer of a search of its item counts, whoever searched (Blizzard's Buy page, the sniper, a click on the
---     row, our own check): none of its units left: the pick leaves; fewer left at its buy price: it is cut to those; its
---     gold goes to the other picks. Auto-refresh on or off, Keep edits on or off
+--     row, our own check): none of its units left: the pick leaves; fewer left at its buy price: it is cut to those. The
+--     others stay as planned, its gold is theirs with the next plan (FRV-673). Auto-refresh on or off, Keep edits on or off
 --   * a commodity and an item sold per auction alike; an empty answer, one with only bids, one whose cheapest listing is
 --     above its buy price
 --   * a partial answer sorted by price counts as far as it tells: it shows every listing under its dearest price
@@ -14,7 +14,7 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "scan/Search.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua", "scan/Search.lua",
     "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
@@ -40,7 +40,7 @@ end
 local function World(settings)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on
     local s = FM.GetSettings()
     s.tablePicksDynamic, s.tablePicksFormula = false, "ppg"
     s.tableInvestManual, s.tableInvestPctOn, s.tableInvestAmount, s.tableInvestPicks = true, false, 100000, 2
@@ -96,6 +96,7 @@ local function World(settings)
         if key == "900" then return { ladder = { { 1000, 100000 } }, qty = 100000, own = 0 } end
         return { ladder = { { 10000, 50 } }, qty = 50, own = 0 }
     end }
+    w.flip, w.craft, w.view = flip, craft, view
     -- a plan as a pass makes it; runs to its end unless open is set
     function w.Plan(open)
         local out = { flips = { flip }, crafts = { craft } }
@@ -110,9 +111,9 @@ local function World(settings)
     end
     local replan = FM.ReplanPicks
     w.replans = 0
-    FM.ReplanPicks = function(edited, v, extra, slots)
+    FM.ReplanPicks = function(edited, v, extra, place)
         w.replans = w.replans + 1
-        return replan(edited, v or view, extra, slots)
+        return replan(edited, v or view, extra, place)
     end
     local picksNow = FM.PicksNow
     FM.PicksNow = function(trade, v) return picksNow(trade, v or view) end
@@ -158,7 +159,7 @@ end
 local GONE = { { 10000, 55 } }
 local LESS = { { 4000, 2 }, { 10000, 55 } }
 
-H.test("flip gone: no unit left at its price: it leaves; its gold goes to the others with Auto-refresh on (FRV-625, FRV-646)", function()
+H.test("flip gone: no unit left at its price: it leaves; its gold waits for the next plan, Auto-refresh on or off (FRV-625, FRV-673)", function()
     for _, lock in ipairs({ true, false }) do
         for _, edits in ipairs({ true, false }) do
             local what = (lock and "Auto-refresh off" or "Auto-refresh on") .. (edits and ", Keep edits" or "")
@@ -166,13 +167,10 @@ H.test("flip gone: no unit left at its price: it leaves; its gold goes to the ot
             local craft, at = w.Pick("201").invest, w.FM.trade.pickAt
             w.Commodity(GONE)
             H.eq(w.Pick(), nil, what .. ": out of the plan")
-            if lock then
-                H.eq(w.Pick("201").invest, craft, what .. ": the craft stays as planned")
-                H.same({ #w.FM.trade.pickLeft, w.FM.trade.pickLeft[1].key }, { 1, "105" }, what .. ": the summary names the one that left")
-            else
-                H.eq(w.Pick("201").invest > craft, true, what .. ": the craft has more gold: " .. w.Pick("201").invest)
-            end
-            H.eq(w.FM.trade.pickAt, at, what .. ": the same plan, made again in place")
+            H.eq(w.Pick("201").invest, craft, what .. ": the craft stays as planned")
+            H.same({ #w.FM.trade.pickLeft, w.FM.trade.pickLeft[1].key }, { 1, "105" }, what .. ": the summary names the one that left")
+            H.eq(w.FM.PlanWaits(), "the gold of a pick that left is free", what .. ": Refresh glows for its gold")
+            H.eq(w.FM.trade.pickAt, at, what .. ": the same plan")
             H.eq(tostring(w.FM.trade.pickWhy["105"]):find("its cheap listings are gone", 1, true) ~= nil, true,
                 what .. ": the reason: " .. tostring(w.FM.trade.pickWhy["105"]))
         end
@@ -239,10 +237,12 @@ end)
 H.test("flip gone: an answer that comes while a plan is made counts for that plan (FRV-625)", function()
     local w = World()
     local FM, env = w.FM, w.env
-    -- the plan is made again (an edit) and the answer comes in the middle
+    -- a new plan is made and the answer comes in the middle
     local done = false
     local compute = FM.ComputePicks
+    FM.BuildSources = function() return setmetatable({}, { __index = function() return {} end }) end -- the pass's rows are this world's
     FM.ComputePicks = function(out, ctx, fn)
+        out.flips, out.crafts, ctx.view = { w.flip }, { w.craft }, w.view
         return compute(out, ctx, function()
             -- the answer, after the plan read the listings and before it is shown
             if not done then
@@ -254,7 +254,7 @@ H.test("flip gone: an answer that comes while a plan is made counts for that pla
             fn()
         end)
     end
-    H.eq(FM.ReplanPicks(), true, "made again")
+    FM.PlanPicks("refresh")
     env.FlushTimers()
     H.eq(done, true, "the answer came")
     H.eq(w.Pick(), nil, "the new plan lost the pick too")

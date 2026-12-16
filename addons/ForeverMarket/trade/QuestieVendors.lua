@@ -92,14 +92,15 @@ local function DropSpell(spell)
     return type(spell) == "number" and (spell < FM.TRAINER_SPELL_BELOW or spell >= LEFTOVER_SPELL_BELOW)
 end
 
--- After the read: the sources are built again with the new patterns, by the pass that waited for them or a new one
+-- After the read: the sources are built again with the new patterns, by the pass that waited for them or the next one
+-- (a change of the data, FRV-673)
 local function ReadDone(result)
     patterns, reading = result, false
     FM.sources = nil
     local list = waiting
     waiting = {}
     for _, fn in ipairs(list) do C_Timer.After(0, fn) end
-    if not list[1] and FM.trade and not FM.trade.empty and FM.ComputeTrade then FM.ComputeTrade(false, nil, "questie") end
+    if not list[1] and FM.DataMoved then FM.DataMoved("questie") end
 end
 
 -- fn as a part of the read: an error in it ends the read, so nobody waits for one that stopped

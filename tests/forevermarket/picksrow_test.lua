@@ -59,7 +59,7 @@ H.test("picks row: no text of the AddOn names the options by their old names", f
     end
     H.same(found, {}, "the old names outside comments")
     local source = Code(ADDON .. "/ui/table/Frame.lua")
-    H.eq(source:find('FM.TextCheck(f, "Auto-refresh")', 1, true) ~= nil, true, "the checkbox Auto-refresh")
+    H.eq(source:find('"Auto-refresh"', 1, true) ~= nil, true, "the checkbox Auto-refresh")
     H.eq(source:find("keepEdits", 1, true), nil, "Keep edits is no longer in the budget row (FRV-621)")
     H.eq(Code(ADDON .. "/ui/Filters.lua"):find('label = "Keep edits"', 1, true) ~= nil, true, "but in the Filters dialog")
 end)
@@ -72,11 +72,11 @@ H.test("picks row: the plan is held by default, and a saved choice keeps its beh
         return FM
     end
     local fresh = Session(nil)
-    H.eq(fresh.PicksLocked(), true, "a new install: the plan is held (Auto-refresh unchecked)")
+    H.eq(fresh.AutoRefresh(), false, "a new install: the plan is held (Auto-refresh unchecked)")
     H.eq(fresh.PicksLockManual(), true, "and Keep edits is on")
     -- "Lock plan after refresh" switched off before the update: the plan still refreshes by itself (Auto-refresh checked)
-    H.eq(Session({ settings = { tablePicksLock = false } }).PicksLocked(), false, "a saved lock off stays: Auto-refresh on")
-    H.eq(Session({ settings = { tablePicksLock = true } }).PicksLocked(), true, "a saved lock on stays: Auto-refresh off")
+    H.eq(Session({ settings = { tablePicksLock = false } }).AutoRefresh(), true, "a saved lock off stays: Auto-refresh on")
+    H.eq(Session({ settings = { tablePicksLock = true } }).AutoRefresh(), false, "a saved lock on stays: Auto-refresh off")
     H.eq(Session({ settings = { tablePicksLockManual = false } }).PicksLockManual(), false, "Keep edits off stays off")
 end)
 
@@ -90,7 +90,7 @@ H.test("picks row: the summary line names no time, and has a short budget for a 
     -- a held plan of 14:12: 90% of 7g 73s
     FM.trade = { picks = {}, pickGold = 77300, pickPlan = 3, pickNeed = 14200, pickExpected = 2100, pickAt = 1795100000,
         pickBudget = 69570, pickFunds = { mode = "pct", pct = 90, budget = 69570, gold = 77300 } }
-    H.eq(FM.PicksLocked(), true, "the plan is held")
+    H.eq(FM.AutoRefresh(), false, "the plan is held")
     local line = Plain(FM.TablePickSummary())
     H.eq(line:find("locked", 1, true), nil, "no note of when it was locked: " .. line)
     H.eq(line:find("Budget: 90% of your gold = 6g 95s", 1, true) ~= nil, true, "the budget in full: " .. line)

@@ -454,25 +454,22 @@ H.test("empty states: a plan without picks says why: no recipes, too few scans, 
     H.eq(FM.TableEmptyText("picks"), "No pick fits these parameters now.", "the general line")
 end)
 
--- FRV-418: Picks shown with a held plan that has no pick plans again once the numbers are of a newer snapshot than the
--- plan; a plan with a pick, a plan of this snapshot and a pass that runs do not
-H.test("empty states: Picks shown with a held plan without picks of an older snapshot plans once (FRV-418)", function()
+-- FRV-673: a plan is made by the first view of Picks or Learn when the pass of another tab made none, never by a later
+-- one, also when it has no pick and the numbers are of a newer snapshot (until 1.174 that one planned, FRV-418)
+H.test("empty states: Picks or Learn shown without a plan plans once, a plan without picks stays", function()
     local FM = Load()
     local planned = 0
-    FM.PlanPicks = function() planned = planned + 1 end
-    FM.trade = { t = 2000, picks = {}, pickPlan = 0, pickT = 1000 }
-    H.eq(FM.TableEnsurePlan("picks"), true, "an empty plan of an older snapshot: a new plan")
-    H.eq(planned, 1, "asked for once")
-    FM.trade.pickT = 2000
-    H.eq(FM.TableEnsurePlan("picks"), false, "planned for this snapshot already: shown as it is")
-    FM.trade.pickT = 1000
-    FM.trade.picks = { { key = "700" } }
-    H.eq(FM.TableEnsurePlan("picks"), false, "a plan with a pick is held")
-    FM.trade.picks, FM.trade.busy = {}, true
-    H.eq(FM.TableEnsurePlan("picks"), false, "not while a pass runs")
-    FM.trade.busy = nil
+    FM.PlanPicks = function(why) planned = planned + (why == "first" and 1 or 100) end
+    FM.trade = { t = 2000 }
     H.eq(FM.TableEnsurePlan("latest"), false, "Craft shown: nothing")
-    H.eq(planned, 1, "nothing else asked for")
+    H.same({ FM.TableEnsurePlan("picks"), FM.TableEnsurePlan("learn"), planned }, { true, true, 2 }, "no plan yet: the first one")
+    FM.trade.busy = true
+    H.eq(FM.TableEnsurePlan("picks"), false, "not while a pass runs")
+    FM.trade.busy, FM.trade.err = nil, "broken"
+    H.eq(FM.TableEnsurePlan("picks"), false, "not after one failed")
+    FM.trade = { t = 2000, picks = {}, pickPlan = 0, pickT = 1000 }
+    H.eq(FM.TableEnsurePlan("picks"), false, "an empty plan of an older snapshot: Refresh makes the next one")
+    H.eq(planned, 2, "nothing else asked for")
 end)
 
 -- FRV-421: without Questie no mob gets a level, so the Farm tab cannot fill from your kills; it says what it needs

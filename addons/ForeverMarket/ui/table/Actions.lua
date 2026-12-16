@@ -244,7 +244,7 @@ local function AddFavoriteIgnore(add, key)
         FM.SetExcluded(key, not ignored)
         FM.Print(ignored and (Name(key) .. " is back in the marketplace.")
             or (Name(key) .. " ignored: hidden from the other tabs and the picks. Items > Ignored lists it."))
-        FM.PlanPicks() -- picks plan the gold again without it (Auto-refresh off: it just leaves them, FRV-646)
+        FM.PicksHeldSync() -- it leaves the plan shown, the next one counts without it (FRV-646, FRV-673)
         FM.RefreshTable()
     end)
 end
@@ -271,20 +271,18 @@ local function ShowPickMenu(button, row)
         end), "Mark as completed", done and "Hides this completed pick."
             or "It leaves the plan now, " .. FM.PickEditText(true) .. ". A later plan may choose its item again.")
         Tip(Add("Hide plan from Picks", function() Failed("hide the pick of", pick, FM.HidePick(key)) end), "Hide plan from Picks",
-            "No pick of it for " .. FM.HideTimeText(FM.HidePickMinutes()) .. ", " .. FM.PickEditText(true) .. "; then it comes back"
-            .. (FM.PicksLocked() and " with the next plan. " or ". ")
-            .. "Settings > Picks: Hide plan for sets how long.")
+            "No pick of it for " .. FM.HideTimeText(FM.HidePickMinutes()) .. ", " .. FM.PickEditText(true)
+            .. "; then it comes back with the next plan. Settings > Picks: Hide plan for sets how long.")
         if FM.BuyShowSelection and not (FM.TableTabChecked and not FM.TableTabChecked("buy")) then
             AddShowOnBuy(Add, Name(key), ShoppingList(row), pick)
         end
         Group()
         if pick.frozen then
             Tip(Add("Unfreeze this plan", function() Failed("unfreeze the plan of", pick, FM.UnfreezePick(key)) end),
-                "Unfreeze this plan", "The pick updates with the plan again (Auto-refresh, Refresh); what is done already counts on.")
+                "Unfreeze this plan", "The pick updates again from the next plan on (" .. FM.NextPlanText() .. "); what is done already counts on.")
         else
             Tip(Add("Freeze this plan", function() Failed("freeze the plan of", pick, FM.FreezePick(key)) end), "Freeze this plan",
-                pick.extra and ("Takes this pick into the plan and keeps it as shown. When the gold is short, the plan's weakest "
-                    .. "picks leave for it.")
+                pick.extra and "Takes this pick into the plan and keeps it as shown. The other picks stay until the next plan."
                 or ("Keeps this pick exactly as shown: its amount, Invest, Expected and steps. The other picks keep updating; "
                     .. "it still counts in the budget."))
         end
@@ -335,8 +333,8 @@ local function ShowPickMenu(button, row)
             local edit = Add("Edit pick...", function() FM.AddPickOpen(key, entry.from or pick.from, "pick") end)
             if pick.frozen then FrozenOff(edit) end
         end
-        -- a pick whose amount you set (FRV-188): out of the plan shown and the rest planned again; a later plan may
-        -- choose it again by itself (Ignore keeps it out)
+        -- a pick whose amount you set (FRV-188): out of the plan shown; the next plan may choose it again by itself
+        -- (Ignore keeps it out)
         if pick.amountSet and FM.RemoveSetPick then
             local remove = Add("Remove from Picks", function() Failed("remove from Picks", pick, FM.RemoveSetPick(key)) end)
             if pick.frozen then FrozenOff(remove) end
@@ -388,13 +386,12 @@ local function ShowRowMenu(button, row)
         if not tab.buy and FM.BuyShowSelection then
             AddShowOnBuy(Add, gear and (row.name or Name(key)) or Name(key), ShoppingList(row))
         end
-        -- the Ignored list's row of a pick you hid (FRV-218, FRV-627): its hidden entry goes and Picks plans again
+        -- the Ignored list's row of a pick you hid (FRV-218, FRV-627): its hidden entry goes, the next plan counts with it
         if row.hiddenPick and FM.UnhidePick then
             Add("Show this pick again", function()
                 local shown = FM.UnhidePick(key)
-                FM.Print(Name(key) .. (shown and (FM.PicksLocked() and ": no longer hidden, Refresh on Picks plans with it."
-                    or ": shown on Picks again, the plan counts with it.") or ": it was not hidden any more."))
-                FM.PlanPicks()
+                FM.Print(Name(key) .. (shown and ": no longer hidden, the next plan on Picks counts with it."
+                    or ": it was not hidden any more."))
                 FM.RefreshTable()
             end)
         end

@@ -159,7 +159,7 @@ H.test("specializations: spells sent again by a layer swap or a loading screen a
     local FM, env = Load("Tribal")
     local sources = FM.BuildSources()
     local plans = 0
-    FM.PlanPicks = function() plans = plans + 1 end
+    FM.DataMoved = function(why) plans = plans + (why == "spec" and 1 or 100) end
     FM.trade = { t = 1 }
     local version = FM.specVersion or 0
     local looks = {} -- one timer at a time: the spells come back between two looks
@@ -184,7 +184,7 @@ H.test("specializations: a session starts with those saved for the character", f
     env.UnitGUID = function() return "Player-1-0000000A" end
     FM.R().charInfo[FM.PlayerName()] = { guid = "Player-1-0000000A", specs = { SPELL.Tribal } }
     local plans = 0
-    FM.PlanPicks = function() plans = plans + 1 end
+    FM.DataMoved = function(why) plans = plans + (why == "spec" and 1 or 100) end
     FM.trade = { t = 1 }
     H.eq(FM.SettledSpecs()[SPELL.Tribal], true, "the spells are not loaded yet: Tribal as saved")
     env.known[SPELL.Tribal] = true
@@ -193,14 +193,14 @@ H.test("specializations: a session starts with those saved for the character", f
     env.known[SPELL.Tribal] = nil
     env.FireEvent("SPELLS_CHANGED")
     Settle(env)
-    H.same({ plans, next((FM.SettledSpecs())) }, { 1 }, "unlearned for good: a new plan")
+    H.same({ plans, next((FM.SettledSpecs())) }, { 1 }, "unlearned for good: a change of the data")
 end)
 
-H.test("specializations: learning one at the trainer plans again, other spell changes do nothing", function()
+H.test("specializations: learning one at the trainer is a change of the data, other spell changes are none", function()
     local FM, env = Load(nil)
     FM.BuildSources()
     local plans = 0
-    FM.PlanPicks = function() plans = plans + 1 end
+    FM.DataMoved = function(why) plans = plans + (why == "spec" and 1 or 100) end
     FM.trade = { t = 1 }
     env.FireEvent("SPELLS_CHANGED")
     H.eq(plans, 0, "a spell change that is no specialization: nothing")
@@ -208,7 +208,7 @@ H.test("specializations: learning one at the trainer plans again, other spell ch
     env.FireEvent("SPELLS_CHANGED")
     H.eq(plans, 0, "one reading does not count yet (FRV-633)")
     Settle(env)
-    H.eq(plans, 1, "Tribal learned: a new plan, the tabs follow")
+    H.eq(plans, 1, "Tribal learned: a change of the data, the tabs follow with Auto-refresh on")
     env.FireEvent("SPELLS_CHANGED")
     Settle(env)
     H.eq(plans, 1, "once")

@@ -91,14 +91,15 @@ H.test("watchlist: its cells, its entry in Items' dropdown, footer and status li
     env.clock = env.clock + 50 * 60
     FM.R().last = { t = env.clock - 50 * 60, fp = {}, source = "api" }
     FM.WatchCheckSnapshot(env.clock)
-    H.eq(Plain(FM.WatchStatusText()), "checked 50 min ago (feed)  ·  /reload reads the feed again", "feed data and its age")
+    H.eq(Plain(FM.WatchStatusText()), "checked 50 min ago (feed)", "feed data and its age")
     for key in pairs(FM.R().watchlist) do FM.WatchRemove(key) end
     H.eq(FM.WatchEmptyText():find("right-click a row in any tab > Watch item price...", 1, true) ~= nil, true, "how to add the first")
 end)
 
 -- FRV-432: the Battle.net feed is the maintainer's own; a player without its AddOn (ForeverMarket_Feed) reads the texts
--- without the feed, a player with it as before. FM.FeedInstalled asks the client for the AddOn scan/Feed.lua names
-H.test("watchlist: the status line names the feed only while its AddOn is installed", function()
+-- without the feed, a player with it as before. FM.FeedInstalled asks the client for the AddOn scan/Feed.lua names. The
+-- status line is short (FRV-673: Auto-refresh stands right of it), its tooltip says what checks the watches
+H.test("watchlist: the texts name the feed only while its AddOn is installed", function()
     local files = {}
     for i, file in ipairs(FILES) do files[i] = file end
     table.insert(files, 4, "scan/Feed.lua")
@@ -110,13 +111,17 @@ H.test("watchlist: the status line names the feed only while its AddOn is instal
         asked[#asked + 1] = name
         return installed
     end
-    H.eq(Plain(FM.WatchStatusText()), "not checked yet: a deep scan or a search checks the watches", "without the feed")
+    H.eq(Plain(FM.WatchStatusText()), "not checked yet", "no check yet")
+    H.eq(FM.IfFeed("with the feed", "without it"), "without it", "without the feed")
     H.eq(asked[#asked], "ForeverMarket_Feed", "asked for the feed's AddOn")
     installed = true
-    H.eq(Plain(FM.WatchStatusText()), "not checked yet: a deep scan, the feed or a search checks the watches",
-        "with the feed: as before")
+    H.eq(FM.IfFeed("with the feed", "without it"), "with the feed", "with the feed: as before")
     env.C_AddOns.DoesAddOnExist = nil
     H.eq(FM.FeedInstalled(), false, "a client without the call: not installed")
+    -- the status line's tooltip (ui/table/Frame.lua) asks it
+    local source = assert(io.open("addons/ForeverMarket/ui/table/Frame.lua", "r")):read("*a")
+    H.eq(source:find('FM.IfFeed("a deep scan, the feed (/reload reads it again) or a search.", "a deep scan or a search.")', 1, true) ~= nil,
+        true, "the tooltip's two texts")
 end)
 
 -- The labels of a row's right-click menu (the menu stubbed as hidepick_test.lua does)

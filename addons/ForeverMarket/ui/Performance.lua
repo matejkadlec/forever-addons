@@ -194,7 +194,7 @@ local function ShowOwnTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:AddLine(OWN_LABEL)
     GameTooltip:AddLine(OWN_TIP, 1, 1, 1, true)
-    GameTooltip:AddLine(OWN_RULE_TIP .. " " .. FM.SavedForText(), GREY_RGB[1], GREY_RGB[2], GREY_RGB[3], true)
+    GameTooltip:AddLine(OWN_RULE_TIP .. " " .. FM.FILTER_OWN, GREY_RGB[1], GREY_RGB[2], GREY_RGB[3], true)
     GameTooltip:Show()
 end
 
@@ -268,7 +268,7 @@ local function CreatePanel(parent, geo)
     FM.TableTipHook(who, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine("Character", 1, 1, 1)
-        GameTooltip:AddLine(WHO_TIP .. " " .. FM.SavedForText(), 1, 0.82, 0, true)
+        GameTooltip:AddLine(WHO_TIP .. " " .. FM.FILTER_OWN, 1, 0.82, 0, true)
         GameTooltip:Show()
     end, "shift")
     p.who = who

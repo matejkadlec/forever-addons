@@ -1,7 +1,8 @@
 -- ForeverMarket trade/PickState.lua, trade/Picks.lua, ui/table/*.lua: "Hide plan from Picks" (FRV-627) and the pick's row
 -- menu. Rules (the maintainer's ticket, 2026-12-14):
 --   * every kind of pick can be hidden: it leaves Picks for the time of "Hide plan for" (15 minutes to 24 hours, 2 hours
---     by default), its gold goes to the next pick, and it comes back by itself when the time is over
+--     by default). Its gold waits for the next plan, and when the time is over so does the item: Refresh glows (FRV-673:
+--     hiding starts no plan, with Auto-refresh on either)
 --   * the chat line: "<item>: hidden from Picks for 2 hours."
 --   * a frozen pick or one with your number waits meanwhile and comes back as it was; a pick out of scope only leaves the
 --     list
@@ -40,7 +41,7 @@ end
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on, where hiding plans nothing either (FRV-673)
     local s = FM.GetSettings()
     s.tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     s.tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
@@ -113,7 +114,7 @@ local function NewPlan(FM, env, out)
     FM.sources = ctx.sources
     if not FM.replanWrapped then
         local replan = FM.ReplanPicks
-        FM.ReplanPicks = function(edited, view, extra, slots) return replan(edited, view or View(), extra, slots) end
+        FM.ReplanPicks = function(edited, view, extra, place) return replan(edited, view or View(), extra, place) end
         FM.replanWrapped = true
     end
     return out
@@ -137,7 +138,7 @@ local function Has(text, part)
     return type(text) == "string" and text:find(part, 1, true) ~= nil
 end
 
-H.test("hide pick: every kind of pick leaves for the time set, its gold goes to the others, then it comes back by itself", function()
+H.test("hide pick: every kind of pick leaves for the time set, then the next plan may pick it again", function()
     for key, kind in pairs({ ["201"] = "craft", ["205"] = "learn", ["105"] = "flip", ["301"] = "vendor" }) do
         local FM, env = Setup()
         local out = NewPlan(FM, env, Rows())
@@ -152,21 +153,24 @@ H.test("hide pick: every kind of pick leaves for the time set, its gold goes to 
         out = FM.trade
         H.eq(PickOf(out, key), nil, kind .. ": no pick: " .. Keys(out))
         H.eq(#out.picks, 3, "the others stay")
+        H.eq(FM.PlanWaits(), "the gold of a pick that left is free", "its gold waits for the next plan")
         H.eq(Has(out.pickWhy[key], "hidden from Picks by you until " .. os.date("%H:%M", planned + 60 + 2 * HOUR)), true,
             "the reason: " .. tostring(out.pickWhy[key]))
         -- a new plan within the time holds it back too
         env.clock = planned + HOUR
         out = NewPlan(FM, env, Rows())
         H.eq(PickOf(out, key), nil, kind .. ": an hour later still hidden")
-        -- the time is over: the plan is made again with it, without a click
+        -- the time is over: Refresh glows, the next plan has it
         Later(env, HOUR + 62)
-        out = FM.trade
-        H.eq(PickOf(out, key) and PickOf(out, key).kind, kind, kind .. ": back: " .. Keys(out))
+        H.same({ PickOf(FM.trade, key), FM.PlanWaits() }, { nil, "a hidden pick is back" }, kind .. ": it waits for the next plan")
+        H.eq(FM.trade.pickWhy[key], "back from hiding, the next plan looks at it", "its tooltip says so")
         H.eq(FM.R().hiddenPicks, nil, "its entry is dropped")
+        out = NewPlan(FM, env, Rows())
+        H.eq(PickOf(out, key) and PickOf(out, key).kind, kind, kind .. ": back: " .. Keys(out))
     end
 end)
 
-H.test("hide pick: its gold goes to the next pick (FRV-627)", function()
+H.test("hide pick: its gold goes to the next pick, with the next plan (FRV-627, FRV-673)", function()
     local FM, env = Setup()
     FM.GetSettings().tableInvestPicks = 1
     local rows = { crafts = { Craft("201"), Craft("202") } }
@@ -175,7 +179,8 @@ H.test("hide pick: its gold goes to the next pick (FRV-627)", function()
     H.eq(out.picks[1].extra, nil, "one place: " .. Keys(out))
     FM.HidePick(first)
     env.FlushTimers()
-    out = FM.trade
+    H.same({ FM.trade.picks[1].key ~= first, FM.trade.picks[1].extra }, { true, true }, "the one out of scope stays there")
+    out = NewPlan(FM, env, { crafts = { Craft("201"), Craft("202") } })
     H.same({ out.picks[1].key ~= first, out.picks[1].extra }, { true, nil }, "the next one has the place: " .. Keys(out))
 end)
 
@@ -194,14 +199,16 @@ H.test("hide pick: Hide plan for: 15 minutes to 24 hours, 2 hours by default", f
     env.FlushTimers()
     H.eq(PickOf(FM.trade, "201"), nil, "hidden")
     Later(env, 14 * 60)
-    H.eq(PickOf(FM.trade, "201"), nil, "14 minutes: still hidden")
+    H.eq(FM.HiddenPicks()["201"] ~= nil, true, "14 minutes: still hidden")
     Later(env, 62)
-    H.eq(PickOf(FM.trade, "201") ~= nil, true, "after 15 minutes: back")
+    H.same({ FM.HiddenPicks()["201"], FM.PlanWaits() }, { nil, "a hidden pick is back" }, "after 15 minutes: over")
 end)
 
 H.test("hide pick: a second pick hidden for a shorter time comes back first, each at its own end", function()
     local FM, env = Setup()
     NewPlan(FM, env, Rows())
+    FM.FreezePick("201") -- (frozen ones take their places again by themselves)
+    FM.FreezePick("301")
     FM.HidePick("201") -- 2 hours
     env.FlushTimers()
     FM.GetSettings().tablePicksHideMinutes = 30
@@ -259,7 +266,7 @@ H.test("hide pick: an entry of before 1.167 counts for 2 hours; what is over and
     H.same(r.hiddenPicks, { ["105"] = { t = now - HOUR, top = 6000, levels = { 4000, 6000 } }, ["107"] = { t = now - 3 * HOUR, till = now + HOUR } },
         "the rest is dropped")
     Later(env, HOUR + 1)
-    H.eq(PickOf(FM.trade, "105") ~= nil, true, "its 2 hours over: back by itself")
+    H.same({ FM.HiddenPicks()["105"], FM.PlanWaits() }, { nil, "a hidden pick is back" }, "its 2 hours over: the next plan may pick it")
     FM.PruneHiddenPicks(r, env.clock)
     H.eq(r.hiddenPicks, nil, "nothing left: the table goes")
 end)
@@ -379,7 +386,7 @@ H.test("hide pick: the Ignored list has a hidden pick with (hidden), Show this p
     H.same({ by["300"].hiddenPick, FM.TableNameMarks(by["300"]):find("(ignored)", 1, true) ~= nil }, { nil, true },
         "hidden and ignored: once, as ignored")
     H.eq(FM.IgnoredTabCount(), 2, "the tab's label counts both")
-    -- right-click > Show this pick again: the entry goes, Picks plans again
+    -- right-click > Show this pick again: the entry goes, nothing is planned (FRV-673)
     FM.TableSelectTab("ignored")
     local planned = 0
     FM.PlanPicks = function() planned = planned + 1 end
@@ -387,8 +394,8 @@ H.test("hide pick: the Ignored list has a hidden pick with (hidden), Show this p
     H.eq(labels[2], "Show this pick again", "the first entry: " .. table.concat(labels, " | "))
     local printed = #env.printed
     entries["Show this pick again"].fn()
-    H.same({ FM.R().hiddenPicks["201"], planned }, { nil, 1 }, "shown again, planned again")
-    H.eq(Has(env.printed[printed + 1], ": shown on Picks again"), true, tostring(env.printed[printed + 1]))
+    H.same({ FM.R().hiddenPicks["201"], planned }, { nil, 0 }, "shown again, no plan")
+    H.eq(Has(env.printed[printed + 1], ": no longer hidden, the next plan on Picks counts with it."), true, tostring(env.printed[printed + 1]))
     by, n = Listed()
     H.same({ n, by["201"], FM.IgnoredTabCount() }, { 1, nil, 1 }, "its row is gone")
     H.eq(select(2, MenuOf(FM, env, by["300"]))["Show this pick again"], nil, "an ignored row has no such entry")

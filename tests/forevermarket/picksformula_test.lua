@@ -279,7 +279,7 @@ H.test("picks formula: the setting is the character's, Optimized profit by defau
     end
 end)
 
-H.test("picks formula: the dropdown saves a choice and plans once; the entry chosen plans nothing", function()
+H.test("picks formula: the dropdown saves a choice and plans nothing: it waits for the next plan (FRV-673)", function()
     local files = {}
     for _, f in ipairs(PICK_FILES) do files[#files + 1] = f end
     files[#files + 1] = H.MARKET_TABLE
@@ -296,7 +296,7 @@ H.test("picks formula: the dropdown saves a choice and plans once; the entry cho
     H.same(calls, {}, "no plan")
     H.eq(UI.Choose("pph"), true, "another entry")
     H.same({ FM.GetSettings().tablePicksFormula, UI.Label() }, { "pph", "Maximize PPH" }, "saved and shown")
-    H.same(calls, { "top picks", "plan", "refresh" }, "the list from its top, one new plan")
+    H.same(calls, { "refresh" }, "the table drawn again (Refresh glows), no plan")
     calls = {}
     H.eq(UI.Choose("fast"), false, "no such formula")
     H.same(calls, {}, "nothing")
@@ -304,7 +304,7 @@ H.test("picks formula: the dropdown saves a choice and plans once; the entry cho
     H.eq(UI.Label(), "Optimized profit", "an unknown saved value: Optimized profit")
 end)
 
----------------------------------------------------------------- a change of the formula plans with it (FRV-480)
+---------------------------------------------------------------- the plan after a change of the formula (FRV-480)
 
 local PASS_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
     "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
@@ -370,7 +370,7 @@ end
 -- A fresh plan with the formula (Refresh on a new install of the same market)
 local function FreshPlan(formula, castSecs)
     local FM, env = PassMarket(formula, castSecs)
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the fresh pass ran through")
     H.eq(FM.trade.pickPlan, 1, formula .. ": one pick planned")
@@ -383,12 +383,16 @@ H.test("picks formula: switching the formula and back gives the plan Refresh giv
         local fresh = { optimized = FreshPlan("optimized", castSecs), [other] = FreshPlan(other, castSecs) }
         H.eq(fresh.optimized ~= fresh[other], true, other .. ": the two formulas plan differently here")
         local FM, env = PassMarket("optimized", castSecs)
-        FM.PlanPicks()
+        FM.PlanPicks("refresh")
         env.FlushTimers()
         H.eq(PlanLine(FM), fresh.optimized, other .. ": Optimized profit first")
         for _, formula in ipairs({ other, "optimized", other, "optimized" }) do
             env.clock = env.clock + 60
+            local before = PlanLine(FM)
             H.eq(FM.PICKS_FORMULA_UI.Choose(formula), true, "chosen: " .. formula)
+            env.FlushTimers()
+            H.same({ PlanLine(FM), FM.PlanWaits() }, { before, "settings changed" }, formula .. ": it waits (FRV-673)")
+            FM.TableRefresh("picks")
             env.FlushTimers()
             H.eq(FM.trade.err, nil, "the pass ran through")
             H.eq(PlanLine(FM), fresh[formula], "Optimized profit -> " .. other .. " ...: " .. formula .. " as a fresh plan")
@@ -396,15 +400,17 @@ H.test("picks formula: switching the formula and back gives the plan Refresh giv
     end
 end)
 
-H.test("picks formula: a switch while the pass of the switch before still runs plans with the last choice (FRV-480)", function()
+H.test("picks formula: Refresh while the pass of the Refresh before still runs plans with the last choice (FRV-480)", function()
     local fresh = { optimized = FreshPlan("optimized", 60.5), pph = FreshPlan("pph", 60.5) }
     for steps = 0, 40, 4 do
         local FM, env = PassMarket("optimized", 60.5)
-        FM.PlanPicks()
+        FM.PlanPicks("refresh")
         env.FlushTimers()
         FM.PICKS_FORMULA_UI.Choose("pph")
+        FM.TableRefresh("picks")
         for _ = 1, steps do env.Step() end -- the PPH pass part way (or done)
         FM.PICKS_FORMULA_UI.Choose("optimized")
+        FM.TableRefresh("picks")
         env.FlushTimers()
         H.eq(PlanLine(FM), fresh.optimized, steps .. " steps into the PPH pass: back to Optimized profit's plan")
         H.eq(FM.TradeBusy(), false, "no pass left running")
@@ -434,7 +440,7 @@ H.test("picks formula: a Maximize PPG plan never gives the count reason time (FR
     -- and a plan of the pass with Maximize PPG and a dynamic count names no time either
     local PFM, env = PassMarket("ppg", 60.5)
     PFM.GetSettings().tablePicksDynamic = true
-    PFM.PlanPicks()
+    PFM.PlanPicks("refresh")
     env.FlushTimers()
     H.same({ PFM.trade.pickFormula, PFM.trade.pickPlan >= 1, PFM.trade.pickCountWhy ~= "time" }, { "ppg", true, true },
         "a dynamic PPG plan: " .. tostring(PFM.trade.pickCountWhy))

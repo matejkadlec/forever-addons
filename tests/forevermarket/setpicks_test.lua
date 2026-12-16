@@ -1,16 +1,19 @@
--- ForeverMarket trade/Picks.lua, trade/Calc.lua, ui/table/*.lua: an amount you set makes the rest of the plan again
--- within the budget, "Lock manual plan changes" keeps your amounts over new plans, a status icon after Expected (FRV-188).
+-- ForeverMarket trade/Picks.lua, trade/Calc.lua, ui/table/*.lua: an amount you set changes its pick at once and the rest
+-- of the plan with the next one, within the budget; "Keep edits" ("Lock manual plan changes" until 1.58) keeps your
+-- amounts over new plans; a status icon after Expected (FRV-188, FRV-673).
 -- Rules (the maintainer's, 2026-11-25):
 --   * his example: budget 70g, Picks 3, the plan X, Y, Z; X set from 2 to 5: X 5, Y 1, Z 1 within the 70g, X first. A
---     set pick keeps its place, the other picks are planned again for what is left of the budget with the same "Picks
---     N" (the set picks count in it); raising a number takes budget from them, lowering it gives it back
---   * picks that no longer fit go out of scope; set picks together over the budget are allowed: the summary says "over
---     budget" in orange
+--     set pick keeps its place, the other picks are planned for what is left of the budget with the same "Picks N" (the
+--     set picks count in it): raising a number takes budget from them, lowering it gives it back. Since FRV-673 that
+--     comes with the next plan, with Auto-refresh on too: until then the others stay as they are, and while the picks
+--     need more than the budget Refresh glows
+--   * picks that no longer fit go out of scope then; set picks together over the budget are allowed: the summary says
+--     "over budget" in orange
 --   * a number set on a pick out of scope keeps it there: it takes nothing and does not change the plan
 --   * "Lock manual plan changes" (default on): a new plan keeps every set pick with its number and in its place, even
 --     when the scan says it is no longer pick #1 and when the tab's filters would drop it; off, a new plan starts from
 --     its own numbers and your amounts are dropped
---   * a set pick ends when you empty its input (the plan's own pick, the rest planned again), when it is done (made, or
+--   * a set pick ends when you empty its input (the plan's own pick again), when it is done (made, or
 --     for a flip or vendor resell bought: the next new plan no longer keeps it), by Remove from Picks (it leaves the
 --     plan at once, a later plan may choose it again) and by Ignore; one a plan cannot plan at all ends there with a
 --     chat line (shown nowhere, it could neither be emptied nor removed)
@@ -69,7 +72,7 @@ end
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on, where an edit plans nothing either (FRV-673)
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
@@ -107,7 +110,7 @@ local function NewPlan(FM, env, out)
     FM.sources = ctx.sources
     if not FM.replanWrapped then
         local replan = FM.ReplanPicks
-        FM.ReplanPicks = function(edited, view, extra, slots) return replan(edited, view or View(), extra, slots) end
+        FM.ReplanPicks = function(edited, view, extra, place) return replan(edited, view or View(), extra, place) end
         local picksNow = FM.PicksNow
         FM.PicksNow = function(trade, view) return picksNow(trade, view or View()) end
         FM.replanWrapped = true
@@ -129,7 +132,7 @@ local function Shape(out)
     return table.concat(parts, ", ")
 end
 
--- Your number in a pick's Amount input (nil: emptied); the plan made again runs to its end
+-- Your number in a pick's Amount input (nil: emptied)
 local function Set(FM, env, key, amount)
     local ok, why = FM.SetPickAmount(key, amount)
     env.FlushTimers()
@@ -146,15 +149,22 @@ H.test("set picks: his example, 70g and Picks 3, X set from 2 to 5 gives X 5, Y 
     H.eq(Shape(out), "201 2, 202 2, 203 3", "the plan: X 2 (20g), Y 2 (20g), Z 3 (30g)")
     H.eq(out.pickNeed, 70 * G, "within the 70g")
     H.same({ Set(FM, env, "201", 5) }, { true }, "X set to 5")
-    H.eq(Shape(out), "201 5, 202 1, 203 1", "X 5, the rest planned again with the 20g left")
+    H.eq(Shape(out), "201 5, 202 2, 203 3", "X 5 at once, the others as they were")
+    H.same({ out.pickNeed, FM.PlanWaits() }, { 100 * G, "the picks need more than the budget" }, "100g of 70g: Refresh glows")
+    out = NewPlan(FM, env, Rows())
+    H.eq(Shape(out), "201 5, 202 1, 203 1", "the next plan: the rest for the 20g left")
     H.same({ out.pickNeed, out.picks[1].key, out.picks[1].amountSet }, { 70 * G, "201", true }, "70g, X first and yours")
+    H.eq(FM.PlanWaits(), nil, "nothing waits")
     -- lowering it gives the budget back
     Set(FM, env, "201", 1)
-    H.eq(Shape(out), "201 1, 202 3, 203 3", "X 1: Y and Z share the 60g left")
+    H.eq(Shape(out), "201 1, 202 1, 203 1", "X 1 at once")
+    out = NewPlan(FM, env, Rows())
+    H.eq(Shape(out), "201 1, 202 3, 203 3", "then Y and Z share the 60g left")
     -- emptied: the plan's own numbers again
     Set(FM, env, "201", nil)
-    H.eq(Shape(out), "201 2, 202 2, 203 3", "the plan's own picks back")
     H.eq(FM.SetPickEntry("201"), nil, "your number gone")
+    out = NewPlan(FM, env, Rows())
+    H.eq(Shape(out), "201 2, 202 2, 203 3", "the plan's own picks back")
 end)
 
 H.test("set picks: with places left empty your number stays exactly, only the plan's own picks get their shares", function()
@@ -165,6 +175,7 @@ H.test("set picks: with places left empty your number stays exactly, only the pl
     H.eq(Shape(out), "201 2, 202 2, 203 3", "X 2, Y 2, Z 3: 70g over the 3 places found, not 14g each")
     -- X set to 1: Y and Z share the 60g left (first 60g / 4 places: one craft each, then 60g / 2)
     Set(FM, env, "201", 1)
+    out = NewPlan(FM, env, Rows())
     H.eq(Shape(out), "201 1, 202 3, 203 3", "your 1, Y and Z 3 each")
     H.same({ out.picks[1].amountSet, out.picks[1].invest, out.pickNeed }, { true, 10 * G, 70 * G }, "your 1 for 10g, within the 70g")
 end)
@@ -173,6 +184,9 @@ H.test("set picks: a number that takes the whole budget sends the others out of 
     local FM, env = Setup()
     local out = NewPlan(FM, env, Rows())
     Set(FM, env, "201", 7)
+    H.eq(Plain(FM.TablePickSummary()):find("over budget", 1, true) ~= nil, true, "over it until the next plan: "
+        .. Plain(FM.TablePickSummary()))
+    out = NewPlan(FM, env, Rows())
     H.eq(Shape(out), "201 7, x202 2, x203 2", "X takes the 70g: Y and Z under Also good, but out of scope")
     H.eq(Plain(FM.TablePickSummary()):find("over budget", 1, true), nil, "70g of 70g: not over")
     Set(FM, env, "201", 9)
@@ -188,6 +202,7 @@ H.test("set picks: a number set on a pick out of scope keeps it there and does n
     local FM, env = Setup()
     local out = NewPlan(FM, env, Rows())
     Set(FM, env, "201", 7)
+    out = NewPlan(FM, env, Rows())
     H.eq(Shape(out), "201 7, x202 2, x203 2", "Y and Z out of scope")
     Set(FM, env, "203", 4)
     H.eq(Shape(out), "201 7, x202 2, x203 4", "Z's 4: still out of scope, the plan the same")
@@ -299,8 +314,8 @@ H.test("set picks: Remove from Picks takes it out of the plan at once, a later p
     Set(FM, env, "201", 5)
     H.same({ FM.RemoveSetPick("201") }, { true }, "removed")
     env.FlushTimers()
-    -- two picks for Picks 3: the share of X's empty place goes to them (FRV-240), Y 3 of 35g, Z 4 of the 40g left
-    H.eq(Shape(out), "202 3, 203 4", "X has left the plan, Y and Z planned again with the 70g")
+    H.eq(Shape(out), "202 2, 203 3", "X has left the plan, Y and Z as they were (FRV-673)")
+    H.eq(FM.PlanWaits(), "the gold of a pick that left is free", "its gold waits for the next plan")
     H.eq(out.pickWhy["201"], "removed from Picks by you: a new plan may choose it again", "why it is not there")
     H.eq(FM.SetPickEntry("201"), nil, "your number gone")
     -- an edit of another pick of the same plan keeps it out
@@ -335,6 +350,7 @@ H.test("set picks: they belong to the character that set them, an alt's plan nei
     FM.PlayerName = function() return "Anna" end
     local out = NewPlan(FM, env, Rows())
     Set(FM, env, "201", 5)
+    out = NewPlan(FM, env, Rows())
     H.eq(Shape(out), "201 5, 202 1, 203 1", "Anna's X 5")
     FM.PlayerName = function() return "Bert" end
     H.eq(#FM.SetPickList(), 0, "Bert has none")
@@ -355,15 +371,14 @@ H.test("set picks: the plan log marks a set pick e and the picks planned around 
     NewPlan(FM, env, Rows())
     local lines = #r.plans
     Set(FM, env, "201", 5)
-    H.eq(#r.plans, lines + 3, "the plan made again: three lines")
-    local marks = {}
-    for i = lines + 1, #r.plans do marks[#marks + 1] = PlanField(r.plans[i], 10) end
-    H.same(marks, { "e", "r", "r" }, "X yours, Y and Z planned around it")
-    -- a new plan that keeps it marks the same
+    H.eq(#r.plans, lines + 1, "an edit: its own line")
+    H.eq(PlanField(r.plans[#r.plans], 10), "e", "X yours")
+    -- the next plan keeps it and plans Y and Z around it
     NewPlan(FM, env, Rows(145000))
-    marks = {}
+    H.eq(#r.plans, lines + 4, "three lines")
+    local marks = {}
     for i = #r.plans - 2, #r.plans do marks[#marks + 1] = PlanField(r.plans[i], 10) end
-    H.same(marks, { "e", "r", "r" }, "kept by a new plan: the same marks")
+    H.same(marks, { "e", "r", "r" }, "X yours, Y and Z planned around it")
 end)
 
 H.test("set picks: the status after Expected, a warning under your minimum profit and a red cross for a loss", function()
@@ -395,7 +410,7 @@ local PASS_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/
 H.test("set picks: a vendor resell the Vendor tab leaves out (no profit now) gets a row of its own in the pass", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", PASS_FILES)
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
@@ -493,6 +508,8 @@ H.test("set picks: with all your gold planned, the picks before your number leav
     H.eq(Shape(out), "201 5, 202 4, x203 5", "the plan: X 5, Y 4")
     H.same({ Set(FM, env, "202", 6) }, { true }, "Y set to 6, 60g")
     H.eq(PickOf(out, "202").amount, 6, "your 6")
+    out = NewPlan(FM, env, Rows())
+    H.eq(PickOf(out, "202").amount, 6, "kept by the next plan")
     H.eq(out.pickNeed + out.pickDeposits <= 100 * G, true, string.format("purchases %d + deposits %d within the 100g",
         out.pickNeed, out.pickDeposits))
     -- X before it: 100g less Y's 60g and its deposit leave 36g 28s, 3 crafts with their deposits (the 40g share alone
@@ -502,8 +519,8 @@ end)
 
 ---------------------------------------------------------------- dynamic picks count (FRV-268)
 -- Rule: a new plan counts every set pick in it as one place and chooses the count of its own picks for the budget the
--- set picks leave; a plan made again after an edit keeps its count (like its budget and moment); while the count is
--- dynamic the gold a pick cannot use flows to the picks that can, and a set pick keeps its number and place
+-- set picks leave; an edit changes its own pick alone and keeps the plan's count; while the count is dynamic the gold a
+-- pick cannot use flows to the picks that can, and a set pick keeps its number and place
 
 local function Dynamic()
     local FM, env, r = Setup()
@@ -527,10 +544,9 @@ H.test("set picks, dynamic count: an edit keeps the plan's count, also a second 
     local out = NewPlan(FM, env, Rows())
     H.eq(out.pickSlots, 3, "the count chosen: 3")
     Set(FM, env, "201", 6)
-    -- the count stays 3; the 10g left over its two places is 5g each, under one craft: Y takes the gold of both (FRV-243)
-    H.same({ Shape(out), out.pickSlots, out.pickDynamic }, { "201 6, 202 1, x203 2", 3, true }, "X 6: the count stays 3")
+    H.same({ Shape(out), out.pickSlots, out.pickDynamic }, { "201 6, 202 2, 203 3", 3, true }, "X 6: the count stays 3")
     Set(FM, env, "201", 1)
-    H.same({ Shape(out), out.pickSlots, out.pickNeed }, { "201 1, 202 3, 203 3", 3, 70 * G }, "X 1: still 3, the gold back")
+    H.same({ Shape(out), out.pickSlots, out.pickNeed }, { "201 1, 202 2, 203 3", 3, 60 * G }, "X 1: still 3")
 end)
 
 H.test("set picks, dynamic count: your pick keeps its number and place when the gold flows back", function()

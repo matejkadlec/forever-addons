@@ -8,10 +8,9 @@
 --   * a change of what you hold counts once, 2 s after the last BAG_UPDATE_DELAYED (or bank slot change): several
 --     events in a row are one change, a move that changes no unit (sorting) none (FM.stockVersion); in combat (arrows,
 --     reagents) the look waits for its end: the fight is one change
---   * "Lock plan after refresh" off: a change plans again at once while the table or a sticky window shows, else when
---     the table opens next (FM.EnsureTrade); a change while a pass runs queues one more behind it (that pass started
---     with the stock before); on: nothing is computed, the plan keeps the version it was made with (Refresh's tooltip
---     compares them)
+--   * the numbers (FRV-673): with Auto-refresh on a change is data for a new pass only when it changes the units of an
+--     item they read, over your bags, bank and mail together (FM.DataMoved "stock"); off, nothing is computed. The plan
+--     keeps the version it was made with, Refresh's tooltip compares them
 
 local H = require("harness")
 local F = require("fixtures")
@@ -114,9 +113,9 @@ local function Moves(env, n)
     env.FlushTimers()
 end
 
--- FRV-455: with Auto-refresh on a change of your bags counts once, 2 s after the last of its events, and plans nothing:
--- the open table shows the plan's progress, Refresh's tooltip names the change; only new AH data plans by itself
-H.test("stock: Auto-refresh on, a change of your bags counts once, 2 s after its last event, and plans nothing", function()
+-- FRV-455: a change of your bags counts once, 2 s after the last of its events: the open table shows the plan's progress,
+-- Refresh's tooltip names the change. Units of an item no row reads compute nothing, with Auto-refresh on too
+H.test("stock: Auto-refresh on, a change of your bags counts once, 2 s after its last event; units no row reads compute nothing", function()
     local state = { bags = 5, bank = 0, api = 0 }
     local FM, env = Load(state)
     FM.GetSettings().tablePicksLock = false
@@ -132,11 +131,11 @@ H.test("stock: Auto-refresh on, a change of your bags counts once, 2 s after its
     state.bags = 105 -- 100 taken out of the mail: three bag events
     Moves(env, 3)
     H.eq(FM.stockVersion, version + 1, "one change")
-    H.same({ computes.n, refreshes }, { 0, 1 }, "no new plan: the open table shows it once")
+    H.same({ computes.n, refreshes }, { 0, 1 }, "nothing computed: the open table shows it once")
     Moves(env, 2) -- sorted, nothing changed
     H.same({ computes.n, refreshes }, { 0, 1 }, "nothing without a change")
     FM.EnsureTrade()
-    H.eq(computes.n, 0, "the table's tick plans nothing either")
+    H.eq(computes.n, 0, "the table's tick computes nothing either")
     H.eq(FM.trade.pickStock ~= FM.stockVersion and FM.trade.pickStock == planned, true, "Refresh's tooltip sees the change")
     -- the table closed, a sticky window open: nothing either
     shown = false
@@ -144,10 +143,41 @@ H.test("stock: Auto-refresh on, a change of your bags counts once, 2 s after its
     Moves(env, 1)
     FM.EnsureTrade()
     H.same({ computes.n, refreshes }, { 0, 1 }, "a sticky window alone: nothing")
-    -- new AH data: the table's tick computes, and that pass plans again (FM.ComputeTrade, view_test.lua)
+    -- new AH data: the table's tick computes
     FM.R().last = { t = 2000, fp = {} }
     FM.EnsureTrade()
     H.eq(computes.n, 1, "a newer snapshot: a pass")
+end)
+
+H.test("stock: units of an item the numbers read are a change of the data, once for a settled look (FRV-673)", function()
+    local state = { bags = 5, bank = 10, api = 10 }
+    local FM, env = Load(state)
+    local moved = {}
+    FM.DataMoved = function(why) moved[#moved + 1] = why end
+    Planned(FM, { n = 0 })
+    env.FireEvent("BANKFRAME_OPENED")
+    Moves(env, 1)
+    H.same(moved, {}, "the first look at your bags and bank")
+    state.bags = 6
+    Moves(env, 1)
+    H.same(moved, {}, "leather that no row reads")
+    -- a craft that needs it
+    FM.trade.crafts = { { key = "15407", craft = { reagents = { { key = tostring(LEATHER), n = 2 } } } } }
+    FM.trade = { t = 1000, crafts = FM.trade.crafts }
+    state.bags = 26
+    Moves(env, 3)
+    H.same(moved, { "stock" }, "20 more of a material: told once")
+    state.bags, state.bank = 6, 30
+    Moves(env, 2)
+    H.same(moved, { "stock" }, "put into the bank: you hold as many")
+    state.bags = 5
+    Moves(env, 1)
+    H.same(moved, { "stock", "stock" }, "one used up")
+    -- a purchase logged already: the look that finds it tells nothing new
+    FM.StockBought(tostring(LEATHER), 4)
+    state.bags = 9
+    Moves(env, 1)
+    H.same(moved, { "stock", "stock" }, "the units of a purchase you made")
 end)
 
 H.test("stock: the settled look tells the pool a change (FM.PoolUpdate) from bag events that moved no unit (FM.PoolSettled)", function()
@@ -167,10 +197,10 @@ H.test("stock: the settled look tells the pool a change (FM.PoolUpdate) from bag
     H.same({ updates, settled }, { 2, 2 }, "and the next event without a change is told again")
 end)
 
-H.test("stock: lock on, a change of your bags or bank computes nothing, the plan keeps its version", function()
+H.test("stock: Auto-refresh off, a change of your bags or bank computes nothing, the plan keeps its version", function()
     local state = { bags = 5, bank = 0, api = 0 }
     local FM, env = Load(state)
-    H.eq(FM.PicksLocked(), true, "locked by default")
+    H.eq(FM.AutoRefresh(), false, "off by default")
     FM.TableShown = function() return true end
     Moves(env, 1)
     local computes = { n = 0 }

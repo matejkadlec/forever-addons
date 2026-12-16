@@ -417,7 +417,7 @@ local function BuildRows(tab, lookup)
                 keep = false
                 Drop("Rarities")
             end
-            -- a pick hidden just now (FRV-193, FRV-627): gone at once, before the plan made again without it is shown
+            -- a pick hidden just now (FRV-193, FRV-627): gone at once, the next plan is made without it
             if keep and tab.picks and row.hiddenNow then keep = false end
             -- Upgrades: the name with its suffix ("... of the Monkey"), not the item ID's base name; a crafting station's
             -- recipe (FRV-454) also by its Blueprint's name ("Blueprint: Sewing Machine")

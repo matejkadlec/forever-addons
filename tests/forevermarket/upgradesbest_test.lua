@@ -196,11 +196,11 @@ end)
 
 H.test("upgrades best: the checkboxes are a switch, saved, BIS on and BCS off by default; the old keys go", function()
     local FM, env = Load({ settings = { upgradeBestPerSlot = true, upgradeOwned = false } })
-    env.FireEvent("PLAYER_LOGIN") -- the character's settings scope is known from here (All characters: the account's)
+    env.FireEvent("PLAYER_LOGIN") -- the character's own filters are known from here
     local s = FM.GetSettings()
     H.same({ FM.DEFAULTS.upgradeBIS, FM.DEFAULTS.upgradeBCS, s.upgradeBIS, s.upgradeBCS }, { true, false, true, false },
         "fresh: BIS on, BCS off")
-    H.same({ FM.CHAR_SETTINGS.upgradeBIS, FM.CHAR_SETTINGS.upgradeBCS }, { true, true }, "saved per character")
+    H.same({ FM.CHAR_FILTERS.upgradeBIS, FM.CHAR_FILTERS.upgradeBCS }, { true, true }, "the character's own (FRV-674)")
     H.same({ env.ForeverMarketDB.settings.upgradeBestPerSlot, env.ForeverMarketDB.settings.upgradeOwned,
         FM.DEFAULTS.upgradeBestPerSlot, FM.DEFAULTS.upgradeOwned }, {}, "the settings of before 1.154 are gone")
     Rows(FM, env)
@@ -228,25 +228,27 @@ H.test("upgrades best: the checkboxes are a switch, saved, BIS on and BCS off by
     FM.UpgradesSetBestMode("bcs", true)
     H.same({ s.upgradeBIS, s.upgradeBCS }, { false, true }, "BCS checked: BIS off")
     -- the choice stays after a reload
-    H.same({ env.ForeverMarketDB.settings.upgradeBIS, env.ForeverMarketDB.settings.upgradeBCS }, { false, true },
-        "in the saved variables")
+    local saved = FM.R().charFilters[FM.PlayerName()].v
+    H.same({ saved.upgradeBIS, saved.upgradeBCS, env.ForeverMarketDB.settings.upgradeBIS }, { false, true, true },
+        "in the saved variables, the account's as it was")
     local FM2, env2 = Load(env.ForeverMarketDB)
     env2.FireEvent("PLAYER_LOGIN")
     H.eq(FM2.UpgradesBestMode(), "bcs", "after a reload: BCS")
 end)
 
--- Review round 1: a character on This character whose own table is of before 1.154 (no upgradeBIS, no upgradeBCS) gets
--- a key from the account only when it is read; unchecking BIS must not bring the account's BCS in
-H.test("upgrades best: This character with a table of before 1.154: unchecking BIS shows every row", function()
+-- Review round 1: a character whose own filters lack upgradeBIS and upgradeBCS (its table was of before 1.154) gets a key
+-- from the account only when it is read; unchecking BIS must not bring the account's BCS in
+H.test("upgrades best: a character's filters without the two keys: unchecking BIS shows every row", function()
     local FM, env = Load()
     env.FireEvent("PLAYER_LOGIN")
-    H.eq(FM.SetSettingsScope("char"), true, "This character")
-    local own = FM.CharSettingsOf(FM.PlayerName())
-    own.upgradeBIS, own.upgradeBCS = nil, nil -- its table from before 1.154
+    FM.GetSettings()
+    H.eq(FM.UpgradesBestMode(), "bis", "(its filters are made)")
+    local own = FM.R().charFilters[FM.PlayerName()].v
+    own.upgradeBIS, own.upgradeBCS = nil, nil
     local account = env.ForeverMarketDB.settings
     H.eq(FM.UpgradesBestMode(), "bis", "BIS: the account's value, copied as it is read")
     H.same({ own.upgradeBIS, own.upgradeBCS }, { true }, "only BIS copied")
-    -- another character on All characters checks BCS
+    -- the account's values of before 1.175 may say BCS
     account.upgradeBIS, account.upgradeBCS = false, true
     FM.UpgradesSetBestMode("bis", false)
     H.eq(FM.UpgradesBestMode(), nil, "BIS unchecked: neither, not the account's BCS")

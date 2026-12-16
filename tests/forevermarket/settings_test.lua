@@ -401,7 +401,7 @@ H.test("settings: a new install uses the count and the share of C/8h, the new va
     H.same({ FM.FilterClamp("craftDiversity", ""), FM.FilterClamp("craftDiversity", 0), FM.FilterClamp("craftDiversity", 150) },
         { 0, 0, 99 }, "Crafting diversity: 0 or empty is no limit, at most 99")
     for _, key in ipairs({ "tableListedCountOn", "tableListedValueOn", "tableListedShare8On", "tableListedShare24On" }) do
-        H.eq(FM.CHAR_SETTINGS[key], true, key .. " follows the Settings scope")
+        H.eq(FM.CHAR_FILTERS[key], true, key .. " is the character's own (FRV-674)")
     end
 end)
 

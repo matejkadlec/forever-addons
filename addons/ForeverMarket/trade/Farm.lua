@@ -540,7 +540,7 @@ local function FarmFilters(level)
     return lo, hi, set.farmElites == true, set.farmDungeons == true, set.farmNodes ~= false
 end
 
--- The gather log's newest line: a new gather computes the pass again (FM.EnsureFarm)
+-- The gather log's newest line: a new gather is new data for the pass (FarmDataMoved)
 local function GatherHead(r)
     local lines = type(r.gather) == "table" and r.gather or nil
     return lines and lines[#lines] or nil
@@ -548,13 +548,13 @@ end
 
 function FM.ComputeFarm(onDone)
     if state.busy then
-        state.again = true -- a filter changed while a pass runs: one more pass when it ends
+        state.again = true -- Refresh while a pass runs: one more when it ends
         return
     end
     state.busy = true
     state.again = false
-    -- the loader's start and progress (FRV-406); a pass that follows the one before in the same frame (a filter changed
-    -- while it ran) keeps that one's start, so the loader stays up without a gap (review round 1)
+    -- the loader's start and progress (FRV-406); a pass that follows the one before in the same frame (Refresh while it
+    -- ran) keeps that one's start, so the loader stays up without a gap (review round 1)
     local now = GetTime and GetTime() or 0
     if state.ended ~= now then state.since = now end
     state.share, state.ended = 0, nil
@@ -1086,7 +1086,7 @@ function FM.ComputeFarm(onDone)
                 state.ended = GetTime and GetTime() or 0
                 if FM.RefreshTable then FM.RefreshTable() end
                 if onDone then onDone() end
-                -- the filters changed while it ran: once more with them
+                -- Refresh while it ran: once more
                 if state.again then FM.ComputeFarm() end
             end)
         end)
@@ -1098,25 +1098,37 @@ function FM.ComputeFarm(onDone)
     end
 end
 
--- The Farm tab wants rows: compute after a new scan, a level-up, a change of its filters, a new gather (FRV-525), or
--- 10 minutes
-function FM.EnsureFarm()
-    local r = FM.R()
+local function PlayerLevel()
     local level = UnitLevel and UnitLevel("player") or 1
-    if FM.IsSecret(level) or type(level) ~= "number" then level = 1 end
-    if state.busy then return end
-    local lo, hi, elites, dungeons, nodes = FarmFilters(level)
-    if not state.rows or state.t ~= (r.last and r.last.t) or state.level ~= level or FM.Now() - (state.at or 0) > 600
-        or state.lo ~= lo or state.hi ~= hi or state.elites ~= elites or state.dungeons ~= dungeons
-        or state.nodes ~= nodes or state.gatherHead ~= GatherHead(r) then
-        FM.ComputeFarm()
-    end
+    if FM.IsSecret(level) or type(level) ~= "number" then return 1 end
+    return level
 end
 
--- A Farm filter changed (ui/table/Render.lua, FRV-298): the pass again with the new range, elites, dungeons or nodes
--- (once more after the one that runs)
-function FM.FarmFiltersChanged()
-    FM.ComputeFarm()
+-- What changed of the data since the rows were made: a newer scan, your level, a new gather (FRV-525); nil: nothing
+local function FarmDataMoved()
+    local r = FM.R()
+    if state.t ~= (r.last and r.last.t) then return "newer AH data" end
+    if state.level ~= PlayerLevel() then return "your level changed" end
+    if state.gatherHead ~= GatherHead(r) then return "new gathers logged" end
+    return nil
+end
+
+-- The Farm tab is shown: computed when it has no rows yet, and with Auto-refresh on when the data changed (FRV-673)
+function FM.EnsureFarm()
+    if state.busy then return end
+    if not state.rows or FM.AutoRefresh() and FarmDataMoved() then FM.ComputeFarm() end
+end
+
+-- What waits for the next pass (FM.TabWaits): its filters choose which mobs and nodes it works out (the level range,
+-- elites, dungeons, nodes: FRV-298, FRV-303, FRV-525), so a changed one waits, either way; with Auto-refresh off the
+-- data too
+function FM.FarmWaits()
+    if not state.rows or state.busy then return nil end
+    local lo, hi, elites, dungeons, nodes = FarmFilters(state.level or 1)
+    if state.lo ~= lo or state.hi ~= hi or state.elites ~= elites or state.dungeons ~= dungeons or state.nodes ~= nodes then
+        return "filters changed"
+    end
+    return not FM.AutoRefresh() and FarmDataMoved() or nil
 end
 
 -- A dungeon's entrance as Questie knows it (FRV-303): the zone's area ID and x, y in percent; nil without one

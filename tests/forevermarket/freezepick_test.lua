@@ -65,7 +65,7 @@ end
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
+    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: the same as off for what you change (FRV-673)
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg"
     env.clock = FM.EPOCH + NOW_MINUTES * 60
@@ -105,7 +105,7 @@ local function NewPlan(FM, env, out, units, carry)
     FM.sources = ctx.sources
     if not FM.replanWrapped then
         local replan = FM.ReplanPicks
-        FM.ReplanPicks = function(edited, view, extra, slots) return replan(edited, view or View(), extra, slots) end
+        FM.ReplanPicks = function(edited, view, extra, place) return replan(edited, view or View(), extra, place) end
         local picksNow = FM.PicksNow
         FM.PicksNow = function(trade, view) return picksNow(trade, view or View()) end
         FM.replanWrapped = true
@@ -182,7 +182,7 @@ H.test("freeze: it stays across a reload and with Keep edits off; its saved copy
     H.eq(PickOf(out, "203").row ~= nil, true, "its row from the new pass (the tooltip's market sections)")
 end)
 
-H.test("freeze: Unfreeze gives it back to the plan; with Auto-refresh on a new plan is made at once", function()
+H.test("freeze: Unfreeze gives it back to the next plan; it makes none by itself, Auto-refresh on or off", function()
     local FM, env = Setup()
     FM.GetSettings().tablePicksLock = true -- Auto-refresh off
     local out = NewPlan(FM, env, Rows())
@@ -194,13 +194,12 @@ H.test("freeze: Unfreeze gives it back to the plan; with Auto-refresh on a new p
     out = NewPlan(FM, env, Rows())
     H.eq(Shape(out), "201 2, 202 2, 203 3", "the plan's own pick again")
     H.same({ FM.UnfreezePick("202") }, { false, "its plan is not frozen" }, "not frozen: refused")
-    -- Auto-refresh on: the plan is made again right away
+    -- Auto-refresh on: what you change starts no plan either (FRV-673)
     FM.FreezePick("202")
     FM.GetSettings().tablePicksLock = false
     local computed = 0
     FM.ComputeTrade = function() computed = computed + 1 end
-    FM.UnfreezePick("202")
-    H.eq(computed, 1, "a new plan")
+    H.same({ FM.UnfreezePick("202"), PickOf(FM.trade, "202").frozen, computed }, { true, nil, 0 }, "unfrozen, no new plan")
 end)
 
 -- X set to 4 and the plan at 2 places: X 40g, Y with the 30g left, Z out of scope
@@ -231,7 +230,7 @@ H.test("freeze: a pick out of scope joins the plan while the budget pays for it 
     H.same({ FM.FreezePick("999") }, { false, "it is not in the plan shown" }, "no such pick")
 end)
 
-H.test("freeze: a pick out of scope that does not fit takes the place of the weakest pick not frozen (FRV-627)", function()
+H.test("freeze: a pick out of scope that does not fit takes the place of the weakest pick not frozen in the next plan (FRV-627, FRV-673)", function()
     local FM, env = Setup()
     local out = Outside(FM, env)
     local x, y, z = PickOf(out, "201"), PickOf(out, "202"), PickOf(out, "203")
@@ -242,6 +241,11 @@ H.test("freeze: a pick out of scope that does not fit takes the place of the wea
     env.FlushTimers()
     out = FM.trade
     H.same({ PickOf(out, "203").frozen, PickOf(out, "203").extra }, { true, nil }, "Z is in: " .. Shape(out))
+    H.same({ PickOf(out, "201").extra, PickOf(out, "202").extra }, {}, "X and Y stay until the next plan")
+    H.eq(out.pickNeed > 70 * G, true, "together over the budget")
+    H.eq(FM.PlanWaits(), "the picks need more than the budget", "Refresh glows for it")
+    out = NewPlan(FM, env, Rows())
+    H.same({ PickOf(out, "203").frozen, PickOf(out, "203").extra }, { true, nil }, "the next plan: Z in " .. Shape(out))
     H.same({ PickOf(out, "201").extra, PickOf(out, "202") == nil or PickOf(out, "202").extra }, { nil, true }, "X stays, Y left the plan")
     H.eq(out.pickNeed <= 70 * G, true, "within the budget")
     -- Y frozen first: X leaves, though it is the better one
@@ -250,7 +254,7 @@ H.test("freeze: a pick out of scope that does not fit takes the place of the wea
     FM.FreezePick("202")
     FM.FreezePick("203")
     env.FlushTimers()
-    out = FM.trade
+    out = NewPlan(FM, env, Rows())
     H.same({ PickOf(out, "202").frozen, PickOf(out, "203").frozen }, { true, true }, "both frozen in the plan: " .. Shape(out))
     H.eq(PickOf(out, "201") == nil or PickOf(out, "201").extra or PickOf(out, "201").invest < x.invest, true, "X gave its gold: " .. Shape(out))
     H.eq(out.pickNeed <= 70 * G, true, "within the budget")
@@ -452,7 +456,7 @@ H.test("freeze: a frozen craft holds back none of your units once its crafts are
     H.same({ x.frozenNeed, others }, { 20 * G, 1 }, "it still buys its 2 (20g), the others use 1 of your 2")
 end)
 
-H.test("freeze: a plan made again after an edit holds back none of the units bought after its moment", function()
+H.test("freeze: an edit of another pick leaves a frozen one's units and purchases to it", function()
     local FM, env = Setup()
     local held = 2
     FM.Owned = function(key) if key == "900" then return held, held, held, held end return 0, 0, 0, 0 end
@@ -476,7 +480,6 @@ H.test("freeze: a plan made again after an edit holds back none of the units bou
     out = FM.trade
     local z = PickOf(out, "203")
     H.same({ z.frozen, Stock() }, { true, before }, "the others keep your 2 units: " .. Shape(out))
-    H.eq(z.frozenNeed, z.invest, "as of the plan's moment it still buys all: the purchase is its progress")
     H.eq(FM.PickBuysLeft(z)[1].ah, z.buys[1].ah - 1, "its steps count the purchase")
 end)
 

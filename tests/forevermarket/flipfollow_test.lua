@@ -79,7 +79,7 @@ end
 -- A pass that plans Picks again: the plan you ask for (FRV-455: with Auto-refresh on a pass plans by itself only after
 -- new AH data, a search shows in the plan held)
 local function Pass(FM, env)
-    FM.PlanPicks()
+    FM.PlanPicks("refresh")
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the pass ran through")
 end

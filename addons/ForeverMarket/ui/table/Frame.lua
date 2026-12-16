@@ -135,11 +135,34 @@ local function CreateTable()
     f.help = help
     FM.TourAnchor("table.help", help) -- the tour's last step points at it (core/Tour.lua)
 
-    -- how old the market data is, left of the ?: its age white, yellow from 2 hours, red from 8 (FRV-27,
+    -- Auto-refresh (FRV-673): right above Refresh on every tab that computes (FM.TableComputes), its text first as
+    -- every checkbox of the window. One switch for the whole marketplace; until 1.174 Picks' own, at the right end of
+    -- its budget row (FRV-63, FRV-221). The saved setting is still tablePicksLock (FM.AutoRefresh, trade/Calc.lua)
+    f.autoRefresh = FM.TextCheck(f, "Auto-refresh", "GameFontHighlightSmall")
+    f.autoRefresh:SetSize(20, 20)
+    f.autoRefresh:SetFrameLevel(gear:GetFrameLevel())
+    f.autoRefresh.label:SetPoint("RIGHT", help, "LEFT", -24, 0)
+    f.autoRefresh:SetScript("OnClick", function(self) -- guide: table.autoRefresh
+        Settings().tablePicksLock = not self:GetChecked()
+        FM.TableEnsure() -- switched on: what changed in the data while it was off
+        FM.RefreshTable()
+    end)
+    FM.TableTip(f.autoRefresh, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+        GameTooltip:AddLine("Auto-refresh")
+        GameTooltip:AddLine("Checked: every tab computes again by itself when the data changes, and only then: a deep scan, a data feed import, what you buy, craft, post, sell or cancel, your bags, bank and mail, your recipes and skills.", 1, 1, 1, true)
+        GameTooltip:AddLine("Unchecked (default): nothing computes until you press Refresh.", 1, 1, 1, true)
+        GameTooltip:AddLine("Either way, what you change yourself (a filter, the Picks row, an ignored item, a setting) starts nothing: it waits for the next time, and Refresh glows.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end, "shift") -- a checkbox
+    f.autoRefresh:Hide()
+    f.autoRefresh.label:Hide()
+
+    -- how old the market data is, left of Auto-refresh: its age white, yellow from 2 hours, red from 8 (FRV-27,
     -- ui/table/Layout.lua StatusText); on hover why the colors
     f.status = Text(f, "GameFontDisableSmall", "TOPRIGHT", -32, -9)
     f.status:ClearAllPoints()
-    f.status:SetPoint("RIGHT", help, "LEFT", -4, 0)
+    f.status:SetPoint("RIGHT", f.autoRefresh.label, "LEFT", -12, 0) -- the same place on every tab
     f.status:SetJustifyH("RIGHT")
     local statusZone = CreateFrame("Frame", nil, f)
     statusZone:SetPoint("TOPLEFT", f.status, "TOPLEFT", -2, 3)
@@ -151,7 +174,7 @@ local function CreateTable()
         if CurrentTab().watch then
             GameTooltip:AddLine("Watchlist")
             GameTooltip:AddLine("When the watches were last checked against the prices, and from where: "
-                .. FM.IfFeed("a deep scan, the feed or a search.", "a deep scan or a search."), 1, 1, 1, true) -- FRV-432
+                .. FM.IfFeed("a deep scan, the feed (/reload reads it again) or a search.", "a deep scan or a search."), 1, 1, 1, true) -- FRV-432
         else
             local word = FM.GuideWord("snapshot") -- the help source's Words (core/Guide.lua, FRV-449)
             GameTooltip:AddLine(word.word)
@@ -243,11 +266,11 @@ local function CreateTable()
     end)
     FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, on Picks what the plan leaves out, on Farm the mobs' levels and elites. They change only this tab; the main ones sit in this row (Profitable, Skill up on Craft).", "hover")
     -- Rarities of Picks, Craft, Flip and Learn (FRV-278, FRV-290): the Upgrades tab's dropdown (ui/Upgrades.lua),
-    -- each tab its own selection; a change applies at once (Picks plans again)
+    -- each tab its own selection; a change applies at once, on Picks with the next plan
     f.rarities = FM.RaritiesDropdown(f, function(q) return FM.TableRarityOn(view.tab, q) end, function(q)
         if FM.SetTableRarity(view.tab, q, not FM.TableRarityOn(view.tab, q)) then FM.TableFiltersChanged(view.tab) end
     end, function()
-        return "Which item qualities this tab lists: the crafted, resold or listed item, not its materials. " .. FM.SavedForText()
+        return "Which item qualities this tab lists: the crafted, resold or listed item, not its materials. " .. FM.FILTER_OWN
     end)
     -- the tab's main filters in this row (FRV-326, ui/Filters.lua), right of Rarities
     if FM.FilterRowCreate then FM.FilterRowCreate(f) end
@@ -265,7 +288,7 @@ local function CreateTable()
     -- amount set, the minimum profit P % of a unit's cost and / or the amount of a pick set. The two checkboxes of a pair:
     -- one or both checked (the last checked one stays, FM.PicksToggle; with both, the settings panel's logic combines
     -- them), an unchecked one's boxes greyed out. Every box applies on Enter or a lost focus, Esc shows the saved value
-    -- again, a change plans again
+    -- again; the next plan uses a change (FRV-673)
     local budget = CreateFrame("Frame", nil, f)
     budget:SetPoint("LEFT", f, "TOPLEFT", 14, LINE_Y)
     budget:SetPoint("RIGHT", f, "TOPRIGHT", -14, LINE_Y)
@@ -308,8 +331,8 @@ local function CreateTable()
             ProfitTooltip(shown or (FM.PicksProfit and FM.PicksProfit(Settings())))
         end)
     end
+    -- an input of the plan changed: it waits for the next one, Refresh glows (FRV-646, FRV-673)
     local function Replan()
-        FM.PlanPicks() -- the picks plan again (with Auto-refresh off the change waits for Refresh, FRV-646)
         FM.RefreshTable()
     end
     local slotsMax = FM.PICKS_MAX or 12
@@ -479,9 +502,9 @@ local function CreateTable()
     local refresh = CreateFrame("Button", nil, f, "RefreshButtonTemplate")
     refresh:SetSize(26, 26)
     refresh:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, FILTER_Y + 2)
-    refresh:SetScript("OnClick", FM.TableRefresh)
+    refresh:SetScript("OnClick", function() FM.TableRefresh() end) -- guide: table.refresh
     f.refresh = refresh -- the shown buttons line up from it to the left (LayoutFilters)
-    -- Picks with Auto-refresh off: it glows while a change waits for it (FRV-646, FM.PlanWaits; FM.TableRefreshGlow)
+    -- it glows while something waits for it on the tab shown (FRV-646, FRV-673: FM.TabWaits, FM.TableRefreshGlow)
     local glow = refresh:CreateTexture(nil, "OVERLAY")
     glow:SetTexture("Interface\\Buttons\\CheckButtonGlow")
     glow:SetBlendMode("ADD")
@@ -515,18 +538,18 @@ local function CreateTable()
     FM.TableTipHook(refresh, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Refresh")
-        GameTooltip:AddLine("Reads your recipes and vendors again (after learning a recipe) and plans Picks again from the data now.", 1, 1, 1, true)
-        if FM.PicksLocked() then
-            GameTooltip:AddLine("The numbers refresh by themselves after every deep scan. Between the scans Picks keeps its plan until you press this (Auto-refresh is off).", 1, 1, 1, true)
-            local waits = FM.PlanWaits()
-            if waits then
-                GameTooltip:AddLine("Waiting: " .. waits .. " since the plan. Refresh plans with it.", 1, 0.82, 0, true)
-            end
-        else
-            -- FRV-455: Auto-refresh plans again only after new AH data, the rest waits for Refresh as with the plan held
-            GameTooltip:AddLine("The numbers, Picks too, refresh by themselves after every deep scan (Auto-refresh is on); your posts, auctions, bags, bank and mail wait for Refresh.", 1, 1, 1, true)
+        local tab = CurrentTab()
+        GameTooltip:AddLine(tab.farm and "Computes Farm again from the data and its filters now."
+            or tab.upgrades and "Reads the listings and your gear again and scores what is not scored yet."
+            or tab.database and "Works out every item's prices again."
+            or "Reads your recipes and vendors again and computes Picks (a new plan), Craft, Flip and Learn from the data, filters and settings now.", 1, 1, 1, true)
+        if FM.TableComputes(tab) then
+            GameTooltip:AddLine(FM.AutoRefresh() and "Auto-refresh is on: new data does it by itself; what you change waits for new data or this button."
+                or "Auto-refresh is off: nothing computes until you press this.", 1, 1, 1, true)
+            local waits = FM.TabWaits(tab)
+            if waits then GameTooltip:AddLine("Waiting: " .. waits .. ".", 1, 0.82, 0, true) end
         end
-        local since = SincePlan()
+        local since = tab.picks and SincePlan()
         if since then GameTooltip:AddLine(since .. " since the plan.", 1, 0.82, 0, true) end
         GameTooltip:Show()
     end, "hover")
@@ -643,38 +666,14 @@ local function CreateTable()
             end
         end
         if FM.trade.pickAt then
-            GameTooltip:AddLine(string_format("Planned at %s: the plan keeps this gold and budget until the next deep scan or until you refresh it.",
-                date("%H:%M", FM.trade.pickAt)), 0.6, 0.6, 0.6, true)
+            GameTooltip:AddLine(string_format("Planned at %s: the plan keeps this gold and budget until %s.",
+                date("%H:%M", FM.trade.pickAt), FM.NextPlanText()), 0.6, 0.6, 0.6, true)
         end
         GameTooltip:Show()
     end, "hover")
     summaryZone:Hide()
     f.summaryZone = summaryZone
     FM.TourAnchor("table.summary", summaryZone) -- the guided tour's picks-plan step (core/Tour.lua, FRV-163)
-    -- Picks: "Auto-refresh" at the right end of the budget row (FRV-221), its text first (FRV-89). Until 1.58 it was "Lock
-    -- plan after refresh"; "Keep edits" stood beside it until 1.173 and is in the Filters dialog since (FRV-621)
-    -- Auto-refresh (FRV-63, "Lock plan after refresh" until 1.58 with the meaning turned around: checked = the plan is
-    -- not held). The saved setting is still tablePicksLock (true or nil = held), so a saved choice keeps its behaviour
-    -- and the default stays held: Auto-refresh unchecked
-    f.autoRefresh = FM.TextCheck(f, "Auto-refresh")
-    f.autoRefresh.label:SetPoint("RIGHT", f, "TOPRIGHT", -14 - 22 - 2, LINE_Y)
-    f.autoRefresh:SetScript("OnClick", function(self)
-        Settings().tablePicksLock = not self:GetChecked()
-        -- checked: Picks plans by itself again, from now on, keeping what you crafted of its picks (FRV-104);
-        -- unchecked: the plan shown now is held
-        if not Settings().tablePicksLock then FM.PlanPicks(true, "auto") end
-        FM.RefreshTable()
-    end)
-    FM.TableTip(f.autoRefresh, function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Auto-refresh")
-        GameTooltip:AddLine("Unchecked (default): only Refresh and a finished deep scan make a new plan. A changed setting is saved and waits (Refresh glows), and what you do to one pick changes only its row. Refresh's tooltip says what came since the plan. The other tabs keep refreshing.", 1, 1, 1, true)
-        GameTooltip:AddLine("Checked: a changed setting, an edited pick and new Data Feed prices make a new plan at once too. Your posts, auctions, bags, bank and mail wait for Refresh.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end, "shift") -- a checkbox
-    f.autoRefresh:Hide()
-    f.autoRefresh.label:Hide()
-
     -- the rows: Blizzard's scroll list with its bar (FRV-27, ui/table/List.lua); the wheel anywhere over the window
     -- scrolls it
     CreateList(f)
@@ -686,8 +685,8 @@ local function CreateTable()
     f.empty:SetWordWrap(true)
     f.footer = Text(f, "GameFontHighlightSmall", "BOTTOMLEFT", 16, 14)
     f.footer:SetJustifyH("LEFT")
-    -- Picks: "  ·  2 hidden" after the footer's line (FRV-193, FRV-627): the picks you hid; a click shows them all again
-    -- and plans again, its tooltip lists them
+    -- Picks: "  ·  2 hidden" after the footer's line (FRV-193, FRV-627): the picks you hid; a click ends their time (they
+    -- come back with the next plan), its tooltip lists them
     local hiddenPicks = CreateFrame("Button", nil, f)
     hiddenPicks:SetHeight(14)
     hiddenPicks:SetPoint("LEFT", f.footer, "RIGHT", 0, 0)
@@ -695,8 +694,8 @@ local function CreateTable()
     hiddenPicks.text:SetTextColor(HINT_R, HINT_G, HINT_B) -- the light blue of the click hints: it can be clicked
     hiddenPicks:SetScript("OnClick", function()
         local n = FM.ShowHiddenPicks()
-        FM.Print(n == 1 and "1 hidden pick shown again." or string_format("%d hidden picks shown again.", n))
-        FM.PlanPicks()
+        FM.Print(n == 1 and "1 pick no longer hidden, the next plan counts with it."
+            or string_format("%d picks no longer hidden, the next plan counts with them.", n))
         FM.RefreshTable()
     end)
     FM.TableTip(hiddenPicks, function(self)
@@ -706,7 +705,7 @@ local function CreateTable()
         for _, h in ipairs(list) do
             GameTooltip:AddDoubleLine(Name(h.key), "until " .. date("%H:%M", h.e.till), 1, 1, 1, 1, 1, 1)
         end
-        GameTooltip:AddLine("Each comes back by itself then (Settings > Picks: Hide plan for sets how long).", 0.6, 0.6, 0.6, true)
+        GameTooltip:AddLine("After that the next plan looks at it again (Settings > Picks: Hide plan for sets how long).", 0.6, 0.6, 0.6, true)
         GameTooltip:AddLine(FM.GuideHint("hidden.show"), HINT_R, HINT_G, HINT_B, true)
         GameTooltip:Show()
     end, "hover") -- a button, as Refresh: its tooltip on plain hover (FRV-186)
@@ -719,8 +718,8 @@ local function CreateTable()
         elapsed = elapsed + dt
         if elapsed >= 15 then
             elapsed = 0
-            -- a snapshot newer than the numbers: compute again (returns at once when nothing changed)
-            FM.EnsureTrade()
+            -- Auto-refresh: data newer than the numbers (returns at once when nothing changed)
+            FM.TableEnsure(true)
             f.status:SetText(StatusText())
             -- Flip and Upgrades: the age line comes, goes and counts up with the latest snapshot
             local tab = CurrentTab()
@@ -736,8 +735,7 @@ local function CreateTable()
         if FM.FiltersDialogSync then FM.FiltersDialogSync(nil) end
     end)
     f:SetScript("OnShow", function()
-        FM.EnsureTrade()
-        if CurrentTab().farm and FM.EnsureFarm then FM.EnsureFarm() end
+        FM.TableEnsure()
         T.rowsCache = nil
         Render()
     end)

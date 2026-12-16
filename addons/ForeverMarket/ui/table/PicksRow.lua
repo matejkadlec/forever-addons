@@ -218,7 +218,8 @@ end
 -- budget: "Plan for your 10g 22s"; one before FRV-126 no Profit; a plan that fills its slots: "5 picks"). The line
 -- has the window's width to itself (FRV-221); when a plan was made is in its tooltip, no longer in the line.
 -- short = for a line that is still too long: the budget as "Budget: 12g 40s (75%)"
--- With Auto-refresh off a change that waits comes first, in grey: "settings changed: Refresh to plan again" (FRV-646)
+-- A change that waits comes first, in grey: "settings changed: Refresh to plan again" (FRV-646; with Auto-refresh on too
+-- since FRV-673)
 local function PickSummary(short)
     local trade = FM.trade
     if not (trade and trade.picks and trade.pickGold) then return "" end

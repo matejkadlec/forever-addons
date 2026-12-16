@@ -189,10 +189,10 @@ local function AutoChatTip()
         .. ", and one when closing the Auction House cut such a scan off. Off: none of these. A scan you start yourself and every error print either way (default on)."
 end
 
--- Settings scope (FRV-254): which values the marketplace's filters, the Picks row and this page's plan and row
--- settings use on the logged-in character
+-- Settings scope (FRV-254): which values the Picks row and this page's plan and row settings use on the logged-in
+-- character; the tabs' filters are always its own (FRV-674)
 local SCOPE_CHOICES = { { value = "all", text = "All characters" }, { value = "char", text = "This character" } }
-local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the filters, the Picks row, the tabs' own filters, the tabs shown and their size (Tabs) and this page's Min. Craft profit and Min. Flip profit, Picks, material and logic settings, Count my other characters and the sniper's sounds and price thresholds; the rest of the page is the same on every character."
+local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the Picks row, the tabs shown and their size (Tabs) and this page's Min. Craft profit and Min. Flip profit, Picks, material and logic settings, Count my other characters and the sniper's sounds and price thresholds; the rest of the page is the same on every character. The tabs' filters are always each character's own."
 local SCOPE_KEPT = "The other scope's values are kept: switching back brings them back."
 
 -- The long explanations of the inputs and sliders (their labels are short, FRV-255); the ranges are FM.SETTING_RANGE in
@@ -324,8 +324,8 @@ local function ValueOf(settingKey)
     return tonumber(FM.GetSettings()[settingKey]) or tonumber(FM.DEFAULTS[settingKey]) or 0
 end
 
--- After a change of the settings the plan or the windows read: the item tooltips (FM.dataVersion), the picks (an input
--- of the plan: plans again when there are numbers already) or the price watches, and the market table
+-- After a change of the settings the plan or the windows read: the item tooltips (FM.dataVersion), the price watches, and
+-- the market table, whose rows and plan have the new value with the next pass (Refresh glows until then, FRV-673)
 local function Changed(settingKey)
     FM.ViewChanged() -- the item tooltips' material cost follows the buy or craft rate too
     if WATCH_KEY[settingKey] then
@@ -334,9 +334,6 @@ local function Changed(settingKey)
         return
     end
     ListFilterChanged(settingKey)
-    -- no input of the plan: the sniper's settings (its sounds and price thresholds, FRV-558, FRV-560: read when they
-    -- apply), Craft's and Flip's minimum profit (FRV-559: their lists only) and "Hide plan for" (FRV-627: the next hide)
-    if FM.trade and FM.PlanPicks and not (settingKey:find("^snipe") or settingKey:find("^tablePicksHide") or LIST_FILTER_KEY[settingKey]) then FM.PlanPicks() end
     if FM.RefreshTable then FM.RefreshTable() end
 end
 
@@ -463,7 +460,6 @@ local function ResetToDefaults()
     if FM.LayersApply then FM.LayersApply() end
     if FM.UpdateAHButton then FM.UpdateAHButton() end -- the buttons on the AH window (FRV-596)
     FM.ViewChanged()
-    if FM.trade and FM.PlanPicks then FM.PlanPicks() end
     if FM.RefreshTable then FM.RefreshTable() end
     if FM.WatchChanged then FM.WatchChanged() end
     if FM.SnipeUnitsRuleChanged then FM.SnipeUnitsRuleChanged() end -- max units required again (FRV-506)
@@ -569,13 +565,10 @@ local function Check(g, def, col)
             local settings = FM.GetSettings()
             settings[key] = self:GetChecked() and true or false
             FM.ViewChanged() -- refresh tooltip lines
-            -- your other characters' recipes come or go with Count my other characters (FRV-12): read again
-            if key == "stockOtherChars" then FM.sources = nil end
             if self.replan then
-                -- an input of the picks plan: off again, the % goes back within 1 to 100 (FRV-95, FRV-250), and the plan follows
+                -- the budget option off again: the % goes back within 1 to 100 (FRV-95, FRV-250)
                 local most = FM.PicksPctMax and FM.PicksPctMax(settings)
                 if most and (tonumber(settings.tableInvestPct) or 0) > most then settings.tableInvestPct = most end
-                if FM.trade and FM.PlanPicks then FM.PlanPicks() end
             end
             if WATCH_KEY[key] then
                 if FM.WatchChanged then FM.WatchChanged() end
@@ -834,7 +827,7 @@ local function SliderRow(g, def)
 end
 
 -- Blizzard's dropdown (WowStyle1DropdownTemplate, as the market table's) at CONTROL_X. kind "logic": LOGIC_CHOICES,
--- saved and the picks planned again (FRV-126); kind "priority": a window's layer, applied
+-- saved for the next plan (FRV-126, FRV-673); kind "priority": a window's layer, applied
 -- at once (FRV-219, FM.LayersApply); kind "pair": a pair's "When both are checked:" (FRV-558, FRV-559) with def.verb
 -- ("Add", "Min."); kind "channel": a sound's channel (FRV-560, FM.SOUND_CHANNELS). def.tip: the tooltip of a "pair" or
 -- "channel"; def.needs: greyed while it returns false
@@ -1363,9 +1356,9 @@ function BUILD.Picks(tab)
     -- what leaves the list: completed picks (FRV-626), and how long "Hide plan from Picks" keeps one away (FRV-627)
     g = Group(tab, "Completed and hidden picks")
     Check(g, { key = "tablePicksHideDone", part = "market", label = "Hide completed plans automatically",
-        tip = "On (the default): a completed pick (green, \"10/10\") leaves at the next new plan (Refresh or a deep scan). Off: it stays until you Shift+click it or choose Mark as completed in its menu; until then the plan has no other pick of its item (a recipe you learned: none of its crafts)." })
+        tip = "On (the default): a completed pick (green, \"10/10\") leaves at the next new plan (Refresh, or new data with Auto-refresh on). Off: it stays until you Shift+click it or choose Mark as completed in its menu; until then the plan has no other pick of its item (a recipe you learned: none of its crafts)." })
     DropdownRow(g, { key = "tablePicksHideMinutes", kind = "hide", label = "Hide plan for", part = "market",
-        tip = "How long Hide plan from Picks (a pick's right-click menu) keeps it out of the picks (default 2 hours). Its gold goes to the next pick, then it comes back by itself; with Auto-refresh off both wait for the next plan (Refresh or a deep scan)." })
+        tip = "How long Hide plan from Picks (a pick's right-click menu) keeps it out of the picks (default 2 hours). Its gold goes to other picks with the next plan (Refresh, or new data with Auto-refresh on), and after that time so does the item come back." })
     EndGroup(g)
 
     g = Group(tab, "Advanced")
@@ -1545,8 +1538,7 @@ local function ScopeDropdown()
             local function IsSelected(value) return (FM.SettingsScope and FM.SettingsScope() or "all") == value end
             local function SetSelected(value)
                 if FM.SetSettingsScope and FM.SetSettingsScope(value) then
-                    -- every view of those values shows the other scope's at once
-                    if FM.trade and FM.PlanPicks then FM.PlanPicks() end
+                    -- every view of those values shows the other scope's at once, the plan with the next pass
                     if FM.RefreshTable then FM.RefreshTable() end
                     Refresh()
                 end

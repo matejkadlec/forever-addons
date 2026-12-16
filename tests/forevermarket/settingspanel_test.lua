@@ -8,7 +8,7 @@
 --   * an amount is three boxes (gold, silver, copper) for one value in copper (FRV-86); the shares of C/24h, the buy or
 --     craft rate (FRV-69) and the hours of the materials' reference price (FRV-196) are a slider and a box each, in
 --     step; Enter or a lost focus applies (out of range clamped, an empty box among the three counts 0, nothing typed at
---     all keeps the saved value), a changed input of the plan plans the picks again, Esc shows the saved value
+--     all keeps the saved value), a changed input of the plan plans nothing (FRV-673: it waits for the next plan), Esc shows the saved value
 --   * FRV-559: Marketplace > Rows, Min. Craft profit and Min. Flip profit: "[x] [10] % of what one item costs", "[ ] [g]
 --     [s] [c] per item", "When both are checked:" Min. higher / lower / sum of values; an input greyed while its box is
 --     unchecked, the dropdown while not both are; no plan again (Craft's and Flip's lists only)
@@ -18,7 +18,7 @@
 --     "When both are checked:" Add higher / lower / sum of values; greyed controls keep their values; no plan again
 --   * FRV-560: Sniper > Purchases: "Enable offer sound" and "Enable purchase sound" (off), each with Sound, Sound channel
 --     and Time between sounds for the same item, greyed while it is off; then "Confirm every purchase ..."
---   * the two logic dropdowns (FRV-126) save and plan again; the two window priorities (FRV-219) apply at once
+--   * the two logic dropdowns (FRV-126) save and plan nothing; the two window priorities (FRV-219) apply at once
 --   * every box shows its value from its start (FRV-251); a dependent option is greyed while its parent is off; a part
 --     that is off greys its controls (FRV-253); the Settings scope (FRV-254) offers All characters and This character
 --   * the Watchlist tab: the chat line, the text, the sound with its list, the flash (FRV-145, FRV-147), the quiet time,
@@ -291,11 +291,11 @@ H.test("settings page: a slider's box is clamped to its range, empty keeps it; s
     H.eq(FM.GetSettings().tableCircPct, 1, "0% is 1%")
     Type(box[1], "")
     H.eq(FM.GetSettings().tableCircPct, 1, "empty keeps the saved value")
-    H.eq(plans(), 2, "each change planned again")
+    H.eq(plans(), 0, "no change plans (FRV-673)")
     -- the slider moved by the player: the box follows, the value is saved (once it rests: at once without a timer)
     slider:SetValue(40)
     H.same({ FM.GetSettings().tableCircPct, box[1]:GetText() }, { 40, "40" }, "the slider sets the value and the box")
-    H.eq(plans(), 3, "planned again")
+    H.eq(plans(), 0, "nothing planned")
     local first = InputOf(FM, "tableFirstPct")
     Type(first[1], "50")
     H.eq(FM.GetSettings().tableFirstPct, 10, "first batch: at most 10%")
@@ -314,7 +314,7 @@ H.test("settings page: the buy or craft rate and the materials' hours, 0 to 20 a
     H.eq(FM.GetSettings().tableMatRefHours, 24, "at most 24")
     Type(hours[1], "0")
     H.eq(FM.GetSettings().tableMatRefHours, 0, "0: the latest scan alone")
-    H.eq(plans(), 4, "each change planned again")
+    H.eq(plans(), 0, "no change plans (FRV-673)")
 end)
 
 H.test("settings page: Esc shows the saved value again and saves nothing", function()
@@ -329,7 +329,7 @@ H.test("settings page: Esc shows the saved value again and saves nothing", funct
     H.eq(plans(), 0, "nothing planned")
 end)
 
-H.test("settings page: the two logic dropdowns save their choice and plan the picks again", function()
+H.test("settings page: the two logic dropdowns save their choice and plan nothing", function()
     local FM, made, plans = Load(nil)
     local invest, profit = Radios(DropdownOf(made, "tableInvestLogic")), Radios(DropdownOf(made, "tableProfitLogic"))
     H.same({ invest[1].text, invest[2].text }, { "The larger budget", "The smaller budget" }, "Invest's choices")
@@ -338,9 +338,9 @@ H.test("settings page: the two logic dropdowns save their choice and plan the pi
     H.same({ profit[1].IsSelected(profit[1].value), profit[2].IsSelected(profit[2].value) }, { true, false }, "Profit: Either by default")
     profit[2].SetSelected(profit[2].value)
     H.eq(FM.GetSettings().tableProfitLogic, "both", "saved")
-    H.eq(plans(), 1, "the picks plan again")
+    H.eq(plans(), 0, "the picks stay until the next plan (FRV-673)")
     profit[2].SetSelected(profit[2].value)
-    H.eq(plans(), 1, "the same choice again changes nothing")
+    H.eq(plans(), 0, "the same choice again changes nothing")
 end)
 
 H.test("settings page: the two window priority dropdowns save their choice and apply it at once", function()
@@ -361,12 +361,12 @@ H.test("settings page: Allow a budget over your gold turned off brings 300% back
     local option = CheckOf(made, "tablePicksOverGold")
     option.checked = false
     option.scripts.OnClick(option)
-    H.same({ FM.GetSettings().tablePicksOverGold, FM.GetSettings().tableInvestPct, plans() }, { false, 100, 1 }, "off: 300% is 100%, planned")
+    H.same({ FM.GetSettings().tablePicksOverGold, FM.GetSettings().tableInvestPct, plans() }, { false, 100, 0 }, "off: 300% is 100%, nothing planned")
     local dynamic = CheckOf(made, "tablePicksDynamic")
     H.same({ dynamic.checked, dynamic.replan }, { true, true }, "Let the plan choose the number of picks: on by default, an input of the plan")
     dynamic.checked = false
     dynamic.scripts.OnClick(dynamic)
-    H.same({ FM.GetSettings().tablePicksDynamic, plans() }, { false, 2 }, "off: saved, planned again")
+    H.same({ FM.GetSettings().tablePicksDynamic, plans() }, { false, 0 }, "off: saved, nothing planned")
 end)
 
 -- FRV-587: the thresholds of "Exclude already listed items" are ticked in the Picks tab's Filters dialog alone
@@ -555,7 +555,7 @@ H.test("settings page: Defaults and Restore All Defaults reset every setting of 
     end
     H.same({ FM.PartEnabled("sniper"), s.tableInvestPct }, { true, 100 }, "the sniper on again, the Picks % back within 100")
     H.eq(Shown(FM, MARKET), "10 0 0 0 25 2 2 8", "shown")
-    H.eq(plans(), 1, "planned once")
+    H.eq(plans(), 0, "nothing planned (FRV-673)")
     s.tableCircPct = 70
     FM.SettingsPage().OnDefault()
     H.eq(s.tableCircPct, 25, "Settings' Restore All Defaults does the same")
