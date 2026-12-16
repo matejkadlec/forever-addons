@@ -47,10 +47,11 @@ local MAX_REFUSED = 5
 local DEBUG_MAILS = 20
 -- Seconds between two looks at the inbox while a run waits for the next list (a MAIL_INBOX_UPDATE looks at once)
 local WAIT_POLL = 1
--- The automatic Collect gold (FRV-603): seconds after the mailbox opened until it looks at the list without waiting
--- for MAIL_INBOX_UPDATE any more (the game sends none for a mailbox opened again within a minute), seconds between two
--- looks, and seconds after which it gives up on a list that never came
-local AUTO_GOLD_FIRST, AUTO_GOLD_POLL, AUTO_GOLD_LIMIT = 1, 0.2, 30
+-- The automatic Collect gold (FRV-603): seconds after the mailbox opened, or a list came, until it looks at the inbox
+-- (the game fills in an AH mail's invoice a moment after it lists the mail, and ForeverMarket logs it from there),
+-- seconds between two looks while it cannot start yet, and seconds it stays ready after the wait the game puts before
+-- the next list (a mailbox opened again within a minute shows the list of before until then)
+local AUTO_GOLD_SETTLE, AUTO_GOLD_POLL, AUTO_GOLD_LIMIT = 1, 0.2, 30
 
 ns.ADDON_PREFIX = ADDON_PREFIX
 ns.ADDON_FULL_NAME = ADDON_FULL_NAME
@@ -423,6 +424,10 @@ ns.engine = engine
 
 -- The running collection (Core.lua: ns.NewRun), or nil
 local run
+-- The automatic Collect gold of this visit to the mailbox (FRV-603): { nextLook, untilAt, updated } from MAIL_SHOW
+-- until it started or gave up; nil otherwise (so it starts at most once per visit, also not again after the player
+-- stopped it)
+local autoGold
 -- The last step and what it did, and the chat line of the last run (/fem debug)
 local lastStep
 local lastLine
@@ -574,6 +579,10 @@ end
 
 -- Stop the running collection (the stop sign, /fem stop, /fem off, the mailbox closing, ...); false when none ran
 function ns.Stop(reason)
+    -- Open All takes the gold itself
+    if reason == "openAll" then
+        autoGold = nil
+    end
     if not run then
         return false
     end
@@ -703,18 +712,36 @@ local function WaitStep(now)
     end
 end
 
--- The automatic Collect gold of this visit to the mailbox (FRV-603): { nextLook, untilAt } from MAIL_SHOW until it
--- started, found the list without gold, or gave up; nil otherwise (so it starts at most once per visit, also not again
--- after the player stopped it)
-local autoGold
+-- The mailbox opened: the automatic Collect gold is ready until it started or its time is over
+local function ArmAutoGold()
+    if run or not (db.enabled and db.autoGold) then
+        return
+    end
+    local now = GetTime()
+    autoGold = { nextLook = now + AUTO_GOLD_SETTLE,
+        untilAt = now + ns.WaitSeconds(CanCheckInbox()) + AUTO_GOLD_LIMIT }
+    SetTicking(true)
+end
+
+-- An inbox list came: look a moment later (the first update after a look counts, so a burst does not put it off)
+local function AutoGoldUpdated()
+    if autoGold and not autoGold.updated then
+        autoGold.updated = true
+        autoGold.nextLook = GetTime() + AUTO_GOLD_SETTLE
+    end
+end
 
 -- A look at whether it can start now. Quiet: nothing is printed while it waits or when no gold waits
 local function AutoGoldStep(now)
+    if now > autoGold.untilAt then
+        autoGold = nil
+        return
+    end
     if now < autoGold.nextLook then
         return
     end
-    autoGold.nextLook = now + AUTO_GOLD_POLL
-    if not (db.enabled and db.autoGold) or ns.OpenAllRunning() or now > autoGold.untilAt then
+    autoGold.nextLook, autoGold.updated = now + AUTO_GOLD_POLL, nil
+    if not (db.enabled and db.autoGold) or ns.OpenAllRunning() then
         autoGold = nil
         return
     end
@@ -726,9 +753,12 @@ local function AutoGoldStep(now)
     if snapshot.shown == 0 then
         return
     end
-    autoGold = nil
     if ns.Waiting(snapshot, "gold", nil, db.kinds).amount > 0 then
+        autoGold = nil
         ns.Start("gold")
+    else
+        -- this may still be the list of the visit before: the next one is looked at when it comes
+        autoGold.nextLook = autoGold.untilAt
     end
 end
 
@@ -1001,11 +1031,7 @@ engine:SetScript("OnEvent", function(self, event, ...)
         HookMailFrame()
     elseif event == "MAIL_SHOW" then
         HookMailFrame()
-        if db.enabled and db.autoGold and not run then
-            local now = GetTime()
-            autoGold = { nextLook = now + AUTO_GOLD_FIRST, untilAt = now + AUTO_GOLD_LIMIT }
-            SetTicking(true)
-        end
+        ArmAutoGold()
     elseif event == "MAIL_SUCCESS" then
         if run and run.last then
             run.signals.success = true
@@ -1020,10 +1046,7 @@ engine:SetScript("OnEvent", function(self, event, ...)
         if run and run.waiting then
             run.waiting.updated = true
         end
-        -- the list is here: the automatic Collect gold looks at its next frame
-        if autoGold then
-            autoGold.nextLook = 0
-        end
+        AutoGoldUpdated()
     elseif event == "MAIL_CLOSED" then
         autoGold = nil
         ns.Stop("closed")

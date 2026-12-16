@@ -54,8 +54,9 @@ More ways to collect mail from the default inbox (FRV-178, after the analysis FR
 ## Collect gold when the mailbox opens (FRV-603)
 
 - `MAIL_SHOW` arms it (`autoGold` on, no run); it starts at most once per visit to the mailbox. It is `ns.Start("gold")`, so the mail types, the steps, the safety rules, every stop and the chat line are those of the menu's Collect gold, and the bags do not matter
-- **When it starts** (`AutoGoldStep`, from the engine's `OnUpdate`, never inside an event): at the first `MAIL_INBOX_UPDATE`, or 1 s after `MAIL_SHOW` without one (`AUTO_GOLD_FIRST`: a mailbox opened again before the game allows the next `CheckInbox` gets no update, but its list is there). While no mail is shown yet, the inbox is hidden or a command is pending it looks again every 0.2 s, for at most 30 s
-- **It is given up** without a word when the list holds no gold it may take, a run of the player's or Open All started first, the mailbox closed, a loading screen came, or the setting or the AddOn was switched off. A run the player stopped does not start again in that visit
+- **When it starts** (`AutoGoldStep`, from the engine's `OnUpdate`, never inside an event): it looks at the inbox 1 s after `MAIL_SHOW` and 1 s after a `MAIL_INBOX_UPDATE` (`AUTO_GOLD_SETTLE`), and starts when the list holds gold it may take. The second is for ForeverMarket: the game fills in a sale mail's buyer a moment after it lists the mail, and a mail whose gold is gone may leave before that. While no mail is shown yet, the inbox is hidden or a command is pending it looks again every 0.2 s
+- **A list without gold is not the end:** a mailbox opened again before the game allows the next `CheckInbox` shows the list of the visit before until the new one comes (`MailMixin:RefreshInbox` waits with a timer), so it stays ready for the next `MAIL_INBOX_UPDATE`, for the wait `C_Mail.CanCheckInbox()` names and 30 s more (`AUTO_GOLD_LIMIT`)
+- **It is given up** without a word when that time is over, a run of the player's or Open All started first, the mailbox closed, a loading screen came, or the setting or the AddOn was switched off. A run the player stopped does not start again in that visit
 
 ## Row colors (FRV-657)
 

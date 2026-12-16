@@ -1681,8 +1681,9 @@ end)
 H.test("the automatic gold starts once per visit: not again after Stop, again at the next visit", function()
     local ns, env, seen = Load({ settings = {}, mails = { Mail({ subject = "A", money = 100 }),
         Mail({ subject = "B", money = 200 }), Mail({ subject = "C", money = 300 }) } })
+    env.canCheck, env.checkSeconds = true, 0
     OpenMailbox(env)
-    Run(ns, env, 0.05, true)
+    Run(ns, env, 1.1, true)
     H.eq(ns.RunMode(), "gold", "it runs")
     env.ForeverEnhancedMailboxButton.scripts.OnClick(env.ForeverEnhancedMailboxButton)
     H.eq(ns.IsRunning(), false, "the stop sign stops it")
@@ -1727,10 +1728,57 @@ H.test("the automatic gold waits for the list: none yet, a command pending, no u
     H.eq(#Printed(env, "Failed"), 0, "no error line")
     -- an empty mailbox: it gives up
     ns, env = Load({ settings = {}, mails = {} })
+    env.canCheck, env.checkSeconds = true, 0
     OpenMailbox(env)
-    Run(ns, env, 31, true)
+    Run(ns, env, 33, true)
     H.eq(ns.engine.scripts.OnUpdate, nil, "nothing ticks any more")
     H.eq(#env.printed, 0, "nothing printed")
+end)
+
+H.test("a mailbox opened again shows the old list first: gold in the list that follows is still collected", function()
+    -- a letter and a COD mail stayed; the game lets the inbox ask for the new list only after 55 s
+    local ns, env, seen = Load({ settings = {}, mails = { Mail({ subject = "Letter" }),
+        Mail({ subject = "COD", money = 100, cod = 9000 }) } })
+    env.canCheck, env.checkSeconds = false, 55
+    env.FireEvent("MAIL_SHOW")
+    Run(ns, env, 50, true)
+    H.eq(#seen.takes, 0, "no gold in the old list")
+    -- the player opens the letter: the list comes again as it was
+    env.FireEvent("MAIL_INBOX_UPDATE")
+    Run(ns, env, 5, true)
+    H.eq(#seen.takes, 0, "still none")
+    table.insert(env.mails, 1, Mail({ subject = "New", money = 700 }))
+    env.FireEvent("MAIL_INBOX_UPDATE")
+    Run(ns, env, 10, true)
+    H.same(TakeTexts(seen), { "New money" }, "the new mail's gold")
+    H.eq(#seen.violations, 0, "COD untouched")
+    -- gold that comes long after the visit began waits for a click
+    ns, env, seen = Load({ settings = {}, mails = { Mail({ subject = "Letter" }) } })
+    env.canCheck, env.checkSeconds = false, 55
+    env.FireEvent("MAIL_SHOW")
+    Run(ns, env, 86, true)
+    H.eq(ns.engine.scripts.OnUpdate, nil, "nothing ticks any more")
+    table.insert(env.mails, 1, Mail({ subject = "Late", money = 700 }))
+    env.FireEvent("MAIL_INBOX_UPDATE")
+    Run(ns, env, 10, true)
+    H.eq(#seen.takes, 0, "not taken")
+end)
+
+H.test("the automatic gold leaves a listed mail a second before it takes its money, however often the list comes", function()
+    local ns, env, seen = Load({ settings = {}, mails = {} })
+    OpenMailbox(env)
+    Run(ns, env, 3, true)
+    env.mails = { Mail({ subject = "Auction successful: Linen Cloth", invoice = "seller", money = 100 }) }
+    for _ = 1, 9 do
+        env.FireEvent("MAIL_INBOX_UPDATE")
+        Run(ns, env, 0.1, true)
+        H.eq(#seen.takes, 0, "not within the second")
+    end
+    for _ = 1, 4 do
+        env.FireEvent("MAIL_INBOX_UPDATE")
+        Run(ns, env, 0.1, true)
+    end
+    H.eq(#seen.takes, 1, "then taken, the updates in between do not put it off")
 end)
 
 H.test("the automatic gold stays away: switched off, the AddOn off, another run, Open All, a closed mailbox", function()
