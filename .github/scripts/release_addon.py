@@ -6,8 +6,9 @@ from the Actions tab. The maintainer's guide is docs/releasing.md.
 Subcommands, run by the workflow in this order from the repository root:
   prepare      checks RELEASE_TAG against addons/<AddOn>/<AddOn>.toc, writes dist/release.json
   check        luac5.1 -p on every Lua file of the AddOn, then its Lua tests in tests/<addon>/
-  build        the changelog (none stops a tag run: FRV-431), then dist/<AddOn>-<version>.zip with only
-               <AddOn>/ at its top (without what ## X-Release-Exclude names: FRV-429) and the notes
+  build        the changelog (every CHANGELOG.md section since the AddOn's previous release: FRV-667; none
+               stops a tag run: FRV-431), then dist/<AddOn>-<version>.zip with only <AddOn>/ at its top
+               (without what ## X-Release-Exclude names: FRV-429) and the notes
   cf-metadata  looks up the CurseForge game version IDs, writes dist/curseforge.json
   cf-upload    uploads the zip with that metadata to the AddOn's CurseForge project
 
@@ -37,16 +38,17 @@ CF_API = "https://wow.curseforge.com/api"
 FOREVER_VERSION_TYPE = 88568
 
 # <AddOnFolder>-v<version>; a version ending in -alpha / -beta (also -beta2, -beta.2) is that release type
-TAG_RE = re.compile(
-    r"^(?P<addon>[A-Za-z0-9_]+)-v"
-    r"(?P<version>(?P<base>[0-9]+(?:\.[0-9]+)*)(?:-(?P<pre>alpha|beta)(?:\.?[0-9]+)?)?)$"
-)
+VERSION = r"(?P<version>(?P<base>[0-9]+(?:\.[0-9]+)*)(?:-(?P<pre>alpha|beta)(?:\.?(?P<number>[0-9]+))?)?)"
+VERSION_RE = re.compile("^" + VERSION + "$")
+TAG_RE = re.compile(r"^(?P<addon>[A-Za-z0-9_]+)-v" + VERSION + "$")
 TOC_LINE_RE = re.compile(r"^##\s*([^:]+?)\s*:\s*(.*?)\s*$")
 # Color codes, textures and atlases of a .toc Title: |cAARRGGBB ... |r, |T...|t, |A...|a
 TITLE_CODES_RE = re.compile(r"\|c[0-9A-Fa-f]{8}|\|r|\|T[^|]*\|t|\|A[^|]*\|a")
 # Interface numbers of WoW: Forever (16001 = client 1.60.1), as the packager tells them apart
 FOREVER_INTERFACE_RE = re.compile(r"^16[0-9]{3}$")
-HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
+# The heading of a CHANGELOG.md section: "## 1.4.2", or "## 1.4.1 (released 2026-12-16)" for a version that was
+# released without a tag (uploaded to CurseForge by hand)
+SECTION_RE = re.compile(r"^## +" + VERSION + r"(?P<mark> +\(released [0-9]{4}-[0-9]{2}-[0-9]{2}\))? *$")
 # The CurseForge relations a .toc declares (FRV-175): its field, the relation type of the upload API; the values are
 # comma separated project slugs (the end of the project's URL, curseforge.com/wow/addons/<slug>), as the BigWigs
 # packager's required-dependencies / optional-dependencies of .pkgmeta
@@ -329,40 +331,90 @@ def tag_message(root, tag):
     return message.strip()
 
 
-def changelog_section(text, version):
-    """The section of a CHANGELOG.md whose heading names the version, without the heading; None if none."""
-    token = re.compile(r"(?<![0-9A-Za-z.])v?" + re.escape(version) + r"(?![0-9A-Za-z.\-])")
-    lines = text.replace("\r\n", "\n").split("\n")
-    for index, line in enumerate(lines):
-        match = HEADING_RE.match(line)
-        if not match or not token.search(match.group(2)):
-            continue
-        level = len(match.group(1))
-        body = []
-        for following in lines[index + 1:]:
-            next_heading = HEADING_RE.match(following)
-            if next_heading and len(next_heading.group(1)) <= level:
-                break
-            body.append(following)
-        return "\n".join(body).strip()
-    return None
+def version_key(version):
+    """The order of versions: 1.2.0-alpha < 1.2.0-beta < 1.2.0-beta.2 < 1.2.0 (= 1.2) < 1.10.0."""
+    match = VERSION_RE.match(version)
+    numbers = [int(part) for part in match.group("base").split(".")]
+    while numbers and numbers[-1] == 0:
+        numbers.pop()
+    rank = {"alpha": 0, "beta": 1, None: 2}[match.group("pre")]
+    return tuple(numbers), rank, int(match.group("number") or 0)
 
 
-def build_changelog(folder, info, message, dry_run=False):
-    """Return (changelog, source): the AddOn's CHANGELOG.md section of this version, else the tag's message.
+def tagged_versions(root, addon):
+    """The versions of the AddOn's release tags (<AddOn>-v*) in this clone; the workflow fetches them before."""
+    prefix = "refs/tags/%s-v" % addon
+    output = subprocess.run(
+        ["git", "for-each-ref", "--format=%(refname)", prefix + "*"],
+        cwd=root, check=True, stdout=subprocess.PIPE,
+    ).stdout.decode("utf-8")
+    versions = [ref[len(prefix):] for ref in output.splitlines()]
+    return [version for version in versions if VERSION_RE.match(version)]
+
+
+def changelog_sections(text, where):
+    """The sections of a CHANGELOG.md in its order: [{"version", "marked", "body"}]. Every "## " heading is one, so a
+    heading that is none (a typo in its version or its mark) stops the release instead of losing its text."""
+    sections = []
+    for line in text.replace("\r\n", "\n").split("\n"):
+        if line.startswith("## "):
+            match = SECTION_RE.match(line)
+            if not match:
+                raise ReleaseError(
+                    "%s: the heading %r is no version: write \"## 1.4.2\", or \"## 1.4.1 (released 2026-12-16)\" for a "
+                    "version that was uploaded by hand" % (where, line)
+                )
+            sections.append({"version": match.group("version"), "marked": bool(match.group("mark")), "body": []})
+        elif sections:
+            sections[-1]["body"].append(line)
+    for section in sections:
+        section["body"] = "\n".join(section["body"]).strip()
+    return sections
+
+
+def previous_release(version, sections, tagged):
+    """The AddOn's newest release before this version: a release tag, or a section marked as released; None without
+    one. Alphas and betas do not count: the next release still tells what changed since the last full one."""
+    released = list(tagged) + [section["version"] for section in sections if section["marked"]]
+    earlier = [other for other in released
+               if not VERSION_RE.match(other).group("pre") and version_key(other) < version_key(version)]
+    return max(earlier, key=version_key) if earlier else None
+
+
+def release_sections(info, sections, tagged):
+    """Return (the sections this release publishes, newest first, the previous release): those newer than the previous
+    release, up to the tagged version's own; ([], ...) when that one is missing or empty."""
+    previous = previous_release(info["version"], sections, tagged)
+    texts = {section["version"]: section["body"] for section in sections}
+    # A pre-release may have its own section, or take the one of the version it leads to
+    own = next((version for version in (info["version"], info["base_version"]) if texts.get(version)), None)
+    if own is None:
+        return [], previous
+    chosen = [section for section in sections if version_key(section["version"]) <= version_key(own)
+              and (previous is None or version_key(section["version"]) > version_key(previous))]
+    return sorted(chosen, key=lambda section: version_key(section["version"]), reverse=True), previous
+
+
+def build_changelog(folder, info, message, dry_run=False, tagged=()):
+    """Return (changelog, source): the AddOn's CHANGELOG.md sections since its previous release (tagged: the versions
+    of its release tags), newest first, each under its version when there are several; without the file the tag's message.
     With neither a tag run stops (CurseForge wants a change log with every file, FRV-431); a dry run warns and
     goes on with the display name."""
     changelog_path = os.path.join(folder, "CHANGELOG.md")
     if os.path.isfile(changelog_path):
         with open(changelog_path, encoding="utf-8-sig") as handle:
             text = handle.read()
-        for version in (info["version"], info["base_version"]):
-            section = changelog_section(text, version)
-            if section:
-                return section, "addons/%s/CHANGELOG.md, section %s" % (info["addon"], version)
+        where = "addons/%s/CHANGELOG.md" % info["addon"]
+        sections, previous = release_sections(info, changelog_sections(text, where), tagged)
+        if sections:
+            source = "%s, %s (%s)" % (where, ", ".join(section["version"] for section in sections),
+                                      "since the release of %s" % previous if previous else "no release before it")
+            if len(sections) == 1:
+                return sections[0]["body"], source
+            return "\n\n".join("## %s\n\n%s" % (section["version"], section["body"]) for section in sections), source
         raise ReleaseError(
-            "addons/%s/CHANGELOG.md has no section for %s: add one (a heading with the version) before tagging"
-            % (info["addon"], info["version"])
+            "%s has no section for %s, or an empty one: add it (\"## %s\" and the changes below it) before tagging"
+            % (where, info["version"], info["base_version"])
         )
     if message:
         return message, "the message of the tag %s" % info["tag"]
@@ -390,7 +442,7 @@ def build(root, info, message, dry_run=False):
     addon = info["addon"]
     folder = os.path.join(root, "addons", addon)
     # The changelog first: a tag run without one stops before anything is built or uploaded
-    changelog, source = build_changelog(folder, info, message, dry_run)
+    changelog, source = build_changelog(folder, info, message, dry_run, tagged_versions(root, addon))
     exclude = info.get("exclude") or []
     files = addon_files(root, addon, exclude)
     if not files:

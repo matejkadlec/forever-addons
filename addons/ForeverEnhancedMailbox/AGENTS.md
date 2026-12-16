@@ -21,6 +21,7 @@ More ways to collect mail from the default inbox (FRV-178, after the analysis FR
 | `RowColors.lua` | The background colors of the inbox rows (`ns.RefreshRowColors`, `ns.HookRowColors`) |
 | `Recipients.lua` | The recipient list's part that needs the game: what is saved in `ForeverEnhancedMailboxDB`, the player's characters, the mails sent, the levels and classes seen, the arrow on Send Mail and its menu (`ns.ShowRecipients`, `ns.HookRecipients`) |
 | `SettingsPanel.lua` | `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Enhanced Mailbox`: the tabs General, Inbox and Send Mail with titled cards, built like ForeverMarket's `ui/SettingsPanel.lua`. Every setting explains itself in its tooltip (no paragraphs); one that depends on another is indented under it and greyed while that one is off (`parent`) |
+| `CHANGELOG.md` | What changed in each version, for players: a section with every version bump ([`addons/AGENTS.md`](../AGENTS.md#naming-and-toc-rules)) |
 | `LICENSE` | A copy of the root `LICENSE`, for the released zip |
 
 `tests/foreverenhancedmailbox/addon_test.lua` loads the whole AddOn on a faked mail frame, inbox and server.

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """The release script (.github/scripts/release_addon.py, the "Release" workflow, FRV-129): the tag
 against the AddOn's .toc, the checks, the zip with only the AddOn's folder at its top (without what
-## X-Release-Exclude names, FRV-429), the changelog (none stops a tag run, FRV-431), the CurseForge
-game version lookup and upload with the API faked, and that the workflow names no AddOn and uploads
-nothing before the checks. Standard library and git only; run from the repository
-root (tests/run.sh).
+## X-Release-Exclude names, FRV-429), the changelog (every CHANGELOG.md section since the AddOn's
+previous release, FRV-667; none stops a tag run, FRV-431), the AddOns on CurseForge with their
+CHANGELOG.md (FRV-666), the CurseForge game version lookup and upload with the API faked, and that the
+workflow names no AddOn and uploads nothing before the checks. Standard library and git only; run from
+the repository root (tests/run.sh).
 """
 import contextlib
 import importlib.util
@@ -316,13 +317,84 @@ class ChangelogTests(unittest.TestCase):
     def tearDown(self):
         self.repo.close()
 
-    def test_changelog_section_of_the_version(self):
-        text = ("# Changelog\n\n## [1.2.4] - 2026-12-01\n- later\n\n## v1.2.3\n- the fix\n### Details\n- more\n\n"
-                "## 1.2.30\n- not this\n")
-        self.assertEqual(ra.changelog_section(text, "1.2.3"), "- the fix\n### Details\n- more")
-        self.assertEqual(ra.changelog_section(text, "1.2.4"), "- later")
-        self.assertIsNone(ra.changelog_section(text, "1.2"))
-        self.assertIsNone(ra.changelog_section("## 1.2.3-beta\n- beta\n", "1.2.3"))
+    def changelog(self, text, tagged=(), tag="TestCamp-v1.2.3"):
+        self.repo.write("addons/TestCamp/CHANGELOG.md", text)
+        return ra.build_changelog(self.folder, ra.prepare(self.repo.root, tag), "tag message", tagged=tagged)
+
+    def test_the_sections_of_the_file(self):
+        text = ("# Changelog\r\n\r\n## 1.2.4\r\n- later\r\n\r\n## 1.2.3 (released 2026-12-16)\r\n\r\n- the fix\r\n### Details\r\n"
+                "- more\r\n")
+        self.assertEqual(ra.changelog_sections(text, "x"), [
+            {"version": "1.2.4", "marked": False, "body": "- later"},
+            {"version": "1.2.3", "marked": True, "body": "- the fix\n### Details\n- more"},
+        ])
+
+    def test_a_heading_that_is_no_version_stops_the_run(self):
+        # its text would be lost, or a mark with a typo would publish everything before it again
+        for heading in ("## Version 1.2.2", "## 1.2.2 (relased 2026-12-16)", "## 1.2.2 (released)", "## Unreleased"):
+            with self.assertRaisesRegex(ra.ReleaseError, "CHANGELOG.md: the heading .* is no version", msg=heading):
+                self.changelog("## 1.2.3\n- new\n\n%s\n- old\n" % heading)
+
+    def test_version_order(self):
+        versions = ["1.2.0-alpha", "1.2.0-beta", "1.2.0-beta2", "1.2.0-beta.10", "1.2.0", "1.2.1", "1.10.0"]
+        self.assertEqual(sorted(reversed(versions), key=ra.version_key), versions)
+        self.assertEqual(ra.version_key("1.2"), ra.version_key("1.2.0"))
+
+    def test_one_section_since_the_last_tag(self):
+        changelog, source = self.changelog("# Title\n\n## 1.2.3\n\n- new\n\n## 1.2.2\n\n- old\n", tagged=["1.2.3", "1.2.2"])
+        self.assertEqual(changelog, "- new", "its version is the file's name already: no heading")
+        self.assertEqual(source, "addons/TestCamp/CHANGELOG.md, 1.2.3 (since the release of 1.2.2)")
+
+    def test_every_section_since_the_last_tag_newest_first(self):
+        # 1.2.2 and 1.2.1 never got released; the order is the versions', not the file's
+        text = "## 1.2.1\n- one\n## 1.2.3\n- three\n## 1.2.2\n- two\n## 1.2.0\n- tagged\n## 1.1.0\n- older\n"
+        changelog, source = self.changelog(text, tagged=["1.2.3", "1.1.0", "1.2.0"])
+        self.assertEqual(changelog, "## 1.2.3\n\n- three\n\n## 1.2.2\n\n- two\n\n## 1.2.1\n\n- one")
+        self.assertIn("1.2.3, 1.2.2, 1.2.1 (since the release of 1.2.0)", source)
+
+    def test_a_first_release_marked_by_hand(self):
+        text = "## 1.2.3\n- three\n## 1.2.2\n- two\n## 1.2.1 (released 2026-12-16)\n- First release on CurseForge\n"
+        changelog, source = self.changelog(text, tagged=["1.2.3"])
+        self.assertEqual(changelog, "## 1.2.3\n\n- three\n\n## 1.2.2\n\n- two")
+        self.assertIn("since the release of 1.2.1", source)
+        # a tag after the marked version is the newer release
+        self.assertEqual(self.changelog(text, tagged=["1.2.3", "1.2.2"])[0], "- three")
+
+    def test_no_release_before_publishes_every_section(self):
+        changelog, source = self.changelog("## 1.2.3\n- three\n## 1.2.2\n- two\n", tagged=["1.2.3"])
+        self.assertEqual(changelog, "## 1.2.3\n\n- three\n\n## 1.2.2\n\n- two")
+        self.assertIn("no release before it", source)
+
+    def test_newer_sections_and_releases_stay_out(self):
+        # an older version tagged again after a later release
+        text = "## 1.2.4 (released 2026-12-16)\n- later\n## 1.2.3\n- three\n## 1.2.2\n- two\n"
+        self.assertEqual(self.changelog(text, tagged=["1.2.2", "1.3.0"])[0], "- three")
+
+    def test_pre_releases(self):
+        text = "## 1.2.3\n- three\n## 1.2.2\n- two\n## 1.2.1\n- one\n"
+        both = "## 1.2.3\n\n- three\n\n## 1.2.2\n\n- two"
+        # a beta takes the section of the version it leads to, and does not count as the previous release
+        self.assertEqual(self.changelog(text, tagged=["1.2.1"], tag="TestCamp-v1.2.3-beta")[0], both)
+        self.assertEqual(self.changelog(text, tagged=["1.2.1", "1.2.3-beta"])[0], both)
+
+    def test_the_release_tags_of_the_addon(self):
+        for tag in ("TestCamp-v1.2.2", "TestCamp-v1.2.3", "TestCamp-vnext", "TestCampTwo-v5.0.0", "OtherAddOn-v9.9.9"):
+            git(self.repo.root, "tag", tag)
+        self.assertEqual(ra.tagged_versions(self.repo.root, "TestCamp"), ["1.2.2", "1.2.3"])
+
+    def test_the_build_reads_the_tags_and_ships_the_file(self):
+        self.repo.write("addons/TestCamp/CHANGELOG.md", "## 1.2.3\n- three\n## 1.2.2\n- two\n## 1.2.1\n- one\n")
+        self.repo.commit()
+        git(self.repo.root, "tag", "TestCamp-v1.2.1")
+        git(self.repo.root, "tag", "TestCamp-v1.2.3")
+        info = ra.prepare(self.repo.root, "TestCamp-v1.2.3")
+        entries, _ = quiet(ra.build, self.repo.root, info, "")
+        for name in ("CHANGELOG.md", "LICENSE", "README.md"):
+            self.assertIn("TestCamp/" + name, entries)
+        both = "## 1.2.3\n\n- three\n\n## 1.2.2\n\n- two\n"
+        for name in ("changelog.md", "release-notes.md"):
+            with open(os.path.join(self.repo.root, "dist", name), encoding="utf-8") as handle:
+                self.assertTrue(handle.read().startswith(both), name)
 
     def test_changelog_file_first(self):
         self.repo.write("addons/TestCamp/CHANGELOG.md", "## 1.2.3\n- from the file\n")
@@ -336,6 +408,8 @@ class ChangelogTests(unittest.TestCase):
         info = ra.prepare(self.repo.root, "TestCamp-v1.2.3")
         with self.assertRaisesRegex(ra.ReleaseError, "has no section for 1.2.3"):
             ra.build_changelog(self.folder, info, "tag message")
+        with self.assertRaisesRegex(ra.ReleaseError, "has no section for 1.2.3, or an empty one"):
+            self.changelog("## 1.2.3\n\n## 1.2.2\n- old\n", tagged=["1.2.1"])
 
     def test_tag_message_without_changelog_file(self):
         info = ra.prepare(self.repo.root, "TestCamp-v1.2.3")
@@ -367,6 +441,30 @@ class ChangelogTests(unittest.TestCase):
         self.assertEqual(ra.tag_message(self.repo.root, "TestCamp-v1.2.3"), "Fixed the alert\n\n- one\n- two")
         self.assertEqual(ra.tag_message(self.repo.root, "TestCamp-v1.2.4"), "")
         self.assertEqual(ra.tag_message(self.repo.root, "TestCamp-v9.9.9"), "")
+
+
+class RepositoryChangelogTests(unittest.TestCase):
+    """The rule of AGENTS.md (FRV-666): an AddOn on CurseForge has a CHANGELOG.md with a section for its version."""
+
+    def test_every_addon_on_curseforge(self):
+        on_curseforge = []
+        for addon in sorted(os.listdir(os.path.join(ROOT, "addons"))):
+            toc_path = os.path.join(ROOT, "addons", addon, addon + ".toc")
+            if not os.path.isfile(toc_path) or not ra.read_toc(toc_path).get("X-Curse-Project-ID"):
+                continue
+            on_curseforge.append(addon)
+            path = os.path.join(ROOT, "addons", addon, "CHANGELOG.md")
+            self.assertTrue(os.path.isfile(path), "addons/%s is on CurseForge and has no CHANGELOG.md" % addon)
+            with open(path, encoding="utf-8") as handle:
+                sections = ra.changelog_sections(handle.read(), "addons/%s/CHANGELOG.md" % addon)
+            versions = [section["version"] for section in sections]
+            self.assertEqual(versions[:1], [ra.read_toc(toc_path)["Version"]],
+                             "addons/%s/CHANGELOG.md: the top section is the .toc's ## Version:" % addon)
+            keys = [ra.version_key(version) for version in versions]
+            self.assertEqual(keys, sorted(set(keys), reverse=True), "%s: newest first, each version once" % addon)
+            for section in sections:
+                self.assertTrue(section["body"], "%s %s has no text" % (addon, section["version"]))
+        self.assertTrue(on_curseforge)
 
 
 class ExcludeTests(unittest.TestCase):
@@ -656,7 +754,7 @@ class MainTests(unittest.TestCase):
         self.run_main("prepare", api)
         result, printed = self.run_main("build", api)
         self.assertEqual(result, 0)
-        self.assertIn("Changelog from addons/TestCamp/CHANGELOG.md, section 1.2.3:\n- from the file", printed)
+        self.assertIn("Changelog from addons/TestCamp/CHANGELOG.md, 1.2.3 (no release before it):\n- from the file", printed)
 
     def test_a_dry_run_without_changelog_text_warns_and_builds(self):
         git(self.repo.root, "tag", "-d", "TestCamp-v1.2.3")  # a dry run before the tag is pushed
@@ -683,6 +781,13 @@ class WorkflowTests(unittest.TestCase):
             "release_addon.py cf-metadata", "gh release create", "release_addon.py cf-upload")]
         self.assertEqual(order, sorted(order))
         self.assertIn("tags: ['*-v*']", workflow)
+
+    def test_the_earlier_release_tags_are_there_for_the_changelog(self):
+        # the checkout has only the pushed tag: without the others every release would publish the whole file
+        with open(WORKFLOW, encoding="utf-8") as handle:
+            workflow = handle.read()
+        self.assertLess(workflow.index('"+refs/tags/${ADDON}-v*:refs/tags/${ADDON}-v*"'),
+                        workflow.index("release_addon.py build"))
 
 
 class RepositoryLicenseTests(unittest.TestCase):

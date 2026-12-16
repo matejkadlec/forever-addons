@@ -47,8 +47,11 @@ jobs:
         run: python3 .github/scripts/release_addon.py prepare
 
       # After prepare checked its name: the annotated tag object holds the changelog when the AddOn
-      # has no CHANGELOG.md; a dry run reads it when the tag exists already
-      - name: Fetch the tag
+      # has no CHANGELOG.md; a dry run reads it when the tag exists already. The AddOn's other release
+      # tags say where its previous release was: the changelog is every section since then
+      - name: Fetch the tag and the AddOn's earlier ones
+        env:
+          ADDON: ${{ steps.prepare.outputs.addon }}
         run: |
           if [ "$DRY_RUN" = true ]; then
             git fetch --no-tags --depth=1 origin "+refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}" \
@@ -56,6 +59,7 @@ jobs:
           else
             git fetch --no-tags --depth=1 origin "+refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
           fi
+          git fetch --no-tags --depth=1 origin "+refs/tags/${ADDON}-v*:refs/tags/${ADDON}-v*"
 
       - name: Install Lua 5.1
         run: |

@@ -1,0 +1,21 @@
+# Changelog: Forever Enhanced Mailbox
+
+## 1.4.3
+
+- This changelog is new: from now on it lists what changed in every version, and it comes with the download
+
+## 1.4.2
+
+- Internal: preparation for automatic updates on CurseForge, nothing changes in the game
+
+## 1.4.1 (released 2026-12-16)
+
+First release on CurseForge.
+
+- Collects the items and the gold of your mail by itself when you open the mailbox; each part can be switched off
+- An arrow next to Open All opens a menu: collect only gold, only items, both, or only the mails you tick
+- Keeps as many bag slots free as you want (5 by default), and takes only from the mail types you choose, for example only expired auctions
+- Never touches cash on delivery mail, and never deletes or returns a mail
+- Colors the mails by the days they have left, so you see what is about to expire
+- A list on Send Mail with your other characters and the players you mailed last
+- Settings: `/fem options`
