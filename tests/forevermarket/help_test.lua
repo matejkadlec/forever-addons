@@ -22,7 +22,7 @@ local ADDON = "addons/ForeverMarket"
 -- The marketplace's tab tables (ui/table/*.lua) with what their files read, and the page
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Sources.lua",
     "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/SkillUpData.lua",
-    "trade/SkillUp.lua", "trade/Watch.lua", "trade/Buy.lua", "ui/Watch.lua", "ui/Database.lua", "ui/Upgrades.lua",
+    "trade/SkillUp.lua", "trade/Watch.lua", "trade/Buy.lua", "ui/Layers.lua", "ui/Watch.lua", "ui/Database.lua", "ui/Upgrades.lua",
     "ui/Buy.lua", "ui/Sell.lua", "ui/Auctions.lua", H.MARKET_TABLE, "ui/Help.lua" }
 
 -- The page loaded, with no key bound and the saved data of a fresh install
@@ -223,10 +223,7 @@ end)
 
 -- The page with the window layers (ui/Layers.lua) and the saved settings, Marketplace window priority as given
 local function PageWithLayers(priority)
-    local files = {}
-    for i, file in ipairs(FILES) do files[i] = file end
-    table.insert(files, #files, "ui/Layers.lua")
-    local FM, env = H.LoadAddon(ADDON, files)
+    local FM, env = H.LoadAddon(ADDON, FILES)
     env.ForeverMarketDB = { settings = { windowMarket = priority } }
     FM.InitializeSavedData()
     env.GetBindingKey = function() return nil end

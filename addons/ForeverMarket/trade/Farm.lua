@@ -17,7 +17,7 @@ local _, FM = ...
 --     skin, a guess until 5 skins of your own
 --   * prices: the latest deep scan (others' cheapest - 1c, the usual price when only a few are listed,
 --     after the 5% cut), or the vendor price when that is more. An AH good counts at that price only for a share of
---     its buyers per day, the rest of what a 2 hour session brings at the vendor price (FRV-297, FM.FarmDepthValue)
+--     its buyers per day, the rest of what a session brings at the vendor price (FRV-297, FM.FarmDepthValue); a session's hours: the filter farmSession
 --   * kills per hour: yours (over 30+ minutes of farming), else 60; an elite's yours over 30+ minutes of elite kills,
 --     else 25 (FM.FarmPace); at most 12 per spawn point
 --   * Conf. (confidence, "Sure" until 1.173; FRV-299, FM.FarmSure): "yours", "rates" or "guess", how much of a row is measured
@@ -114,9 +114,8 @@ local BEASTS = {
 -- Battlegrounds Questie's dungeon table holds too (Alterac Valley, Warsong Gulch, Arathi Basin): no dungeon (FRV-303)
 local NOT_DUNGEONS = { [2597] = true, [3277] = true, [3358] = true }
 local MAX_DUNGEON_ROWS = 60   -- dungeon rows are cut on their own: below the rows with a rate they would never show
-local FARM_SESSION_HOURS = 2  -- FRV-297: what one session farms ...
+local FARM_SESSION_HOURS = 2  -- FRV-297: what one session farms (the filter "Session", farmSession, FRV-599) ...
 local FARM_BUYER_SHARE = 0.25 -- ... sells at the AH price to at most this share of an item's buyers per day
-FM.FARM_SESSION_HOURS = FARM_SESSION_HOURS -- the row tooltip names it
 local NODE_ROWS_FROM = 20     -- FRV-525: a herb node's row from 20 of your gathers of it in one zone, an ore vein's from
                               -- 20 veins (FRV-538)
 local NODE_RARE_SHARE = 0.1   -- ... an item fewer than 1 gather (vein) in 10 gave counts at its rate over every zone
@@ -533,11 +532,12 @@ function FM.FarmProgress()
 end
 
 -- The Farm filters now: the Mob level range for this level, whether elites are listed (FRV-298), whether dungeon
--- mobs are (FRV-303) and whether herb nodes are (FRV-525, on unless unchecked)
+-- mobs are (FRV-303), whether herb nodes are (FRV-525, on unless unchecked) and the hours of a session (FRV-599)
 local function FarmFilters(level)
     local set = FM.FilterSet and FM.FilterSet("farm") or {}
     local lo, hi = FM.FarmLevelRange(set, level)
-    return lo, hi, set.farmElites == true, set.farmDungeons == true, set.farmNodes ~= false
+    return lo, hi, set.farmElites == true, set.farmDungeons == true, set.farmNodes ~= false,
+        tonumber(set.farmSession) or FARM_SESSION_HOURS
 end
 
 -- The gather log's newest line: a new gather is new data for the pass (FarmDataMoved)
@@ -566,7 +566,7 @@ function FM.ComputeFarm(onDone)
     local mobs = farm.mobs or {}
     local level = UnitLevel and UnitLevel("player") or 1
     if FM.IsSecret(level) or type(level) ~= "number" then level = 1 end
-    local lo, hi, elites, dungeons, nodes = FarmFilters(level)
+    local lo, hi, elites, dungeons, nodes, hours = FarmFilters(level)
     local skinSkill = FM.SkinningSkill and FM.SkinningSkill() or 0
     local herbSkill = FM.GatherSkill and FM.GatherSkill(FM.GATHER_HERBALISM) or 0 -- FRV-525: the node rows' gate
     local mineSkill = FM.GatherSkill and FM.GatherSkill(FM.GATHER_MINING) or 0    -- FRV-538: the vein rows'
@@ -649,11 +649,11 @@ function FM.ComputeFarm(onDone)
             if perDay == nil then
                 part.noBuyers = true
             else
-                local units = kph * FARM_SESSION_HOURS * rate
+                local units = kph * hours * rate
                 local total, cut, sellable = FM.FarmDepthValue(units, value, vendor, perDay)
                 if cut then
                     part.per = total / units * rate
-                    part.cut, part.perDay, part.units, part.sellable = true, perDay, units, sellable
+                    part.cut, part.perDay, part.units, part.sellable, part.hours = true, perDay, units, sellable, hours
                 end
             end
         end
@@ -1080,7 +1080,7 @@ function FM.ComputeFarm(onDone)
                 state.kph, state.kphOwn = kph, kphOwn
                 state.eliteKph, state.eliteOwn = eliteKph, eliteOwn
                 state.level = level
-                state.lo, state.hi, state.elites, state.dungeons = lo, hi, elites, dungeons
+                state.lo, state.hi, state.elites, state.dungeons, state.hours = lo, hi, elites, dungeons, hours
                 state.nodes, state.herbSkill, state.mineSkill, state.gatherHead = nodes, herbSkill, mineSkill, gatherHead
                 state.skinSkill, state.looted = skinSkill, looted
                 state.busy = false
@@ -1124,12 +1124,13 @@ function FM.EnsureFarm()
 end
 
 -- What waits for the next pass (FM.TabWaits): its filters choose which mobs and nodes it works out (the level range,
--- elites, dungeons, nodes: FRV-298, FRV-303, FRV-525), so a changed one waits, either way; with Auto-refresh off the
+-- elites, dungeons, nodes: FRV-298, FRV-303, FRV-525) and what a session brings (FRV-599), so a changed one waits, either way; with Auto-refresh off the
 -- data too
 function FM.FarmWaits()
     if not state.rows or state.busy then return nil end
-    local lo, hi, elites, dungeons, nodes = FarmFilters(state.level or 1)
-    if state.lo ~= lo or state.hi ~= hi or state.elites ~= elites or state.dungeons ~= dungeons or state.nodes ~= nodes then
+    local lo, hi, elites, dungeons, nodes, hours = FarmFilters(state.level or 1)
+    if state.lo ~= lo or state.hi ~= hi or state.elites ~= elites or state.dungeons ~= dungeons or state.nodes ~= nodes
+        or state.hours ~= hours then
         return "filters changed"
     end
     return not FM.AutoRefresh() and FarmDataMoved() or nil

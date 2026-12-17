@@ -326,6 +326,13 @@ end
 -- by default), sound (a missing key plays its default), sound channel and time between two sounds of the same item
 -- (seconds, 0 = no limit; an offer and a purchase counted apart)
 local SOUND_DEFAULT = { Offer = "MAP_PING", Purchase = "LOOT_WINDOW_COIN_SOUND" }
+
+-- "Flash the taskbar icon on an offer" (FRV-599, the same group): the game's icon flashes while its window is in the
+-- background, as a met price watch's (ui/WatchAlert.lua); with the sound or without it
+local function OfferFlash()
+    if FM.GetSettings().snipeOfferFlash == true and FlashClientIcon then pcall(FlashClientIcon) end
+end
+
 local function SniperSound(kind, key)
     local s = FM.GetSettings()
     local prefix = "snipe" .. kind
@@ -2059,7 +2066,10 @@ Evaluate = function(itemID)
     S.hits[key] = hit
     -- the cheapest price and the units at your price as the AH shows them; short: the budget left pays for none of them
     S.seen[key] = { min = rows[1] and rows[1][1] or nil, units = UnitsAt(rows, limit), t = now, short = short }
-    if hit and not had and not S.buy then SniperSound("Offer", key) end
+    if hit and not had and not S.buy then
+        SniperSound("Offer", key)
+        OfferFlash()
+    end
     Refresh()
 end
 

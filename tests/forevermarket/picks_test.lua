@@ -1352,7 +1352,7 @@ H.test("batch: proven 25 and your units ran out: one listing of 31, what you hol
     -- 31 x (0.816 x 5s 47c - 0.184 x 2s 05c) = 1g 26s 61c, for 8h (1g 11s 29c by the flat 75% until 1.123)
     H.eq(Raw(pick), 12661, "Expected before the confidence")
     H.eq(pick.listHours, 8, "8h")
-    H.eq(Reason(pick, "Proven: 25 sold within 8h (" .. os.date("%d.%m. %H:%M", FM.EPOCH + (NOW_MINUTES - 1800) * 60)
+    H.eq(Reason(pick, "Proven: 25 sold within 8h (" .. os.date("%m/%d %H:%M", FM.EPOCH + (NOW_MINUTES - 1800) * 60)
         .. "), your units ran out: one listing 31 (x 1.25)") ~= nil, true, "the batch line")
     local sells
     for _, l in ipairs(pick.reasons) do if l[1] == "l" and l[2] == "Sells" then sells = l[3] end end

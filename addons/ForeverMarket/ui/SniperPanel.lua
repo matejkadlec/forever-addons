@@ -1033,21 +1033,20 @@ end
 -- Where it opens: a dragged position, else at the AH's right edge while the AH is open, else the screen's center
 local function Place()
     local pos = Settings().snipePos
-    frame:ClearAllPoints()
     if type(pos) == "table" and pos[1] then
-        frame:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+        FM.WindowRestore(frame, pos)
         return
     end
     local ah = _G.AuctionHouseFrame
     if FM.ahOpen and type(ah) == "table" and ah.IsShown and ah:IsShown() then
         local right, top = ah:GetRight(), ah:GetTop()
-        local scale = ah:GetEffectiveScale() / frame:GetEffectiveScale()
+        local scale = ah:GetEffectiveScale() / UIParent:GetEffectiveScale()
         if IsNumber(right) and IsNumber(top) and IsNumber(scale) then
-            frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", right * scale + 4, top * scale)
+            FM.WindowPlace(frame, "TOPLEFT", "BOTTOMLEFT", right * scale + 4, top * scale)
             return
         end
     end
-    frame:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+    FM.WindowPlace(frame, "CENTER", "CENTER", 0, 40)
 end
 
 -- The item box, the price, "max units" and Add in one row; Tab runs item > gold > silver > copper > units > item
@@ -1431,8 +1430,7 @@ local function CreateWindow()
     f:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local point, _, relPoint, x, y = self:GetPoint()
-        Settings().snipePos = { point, relPoint, x, y }
+        Settings().snipePos = FM.WindowPoint(self)
     end)
     -- an item dragged onto the window goes into the add row (FRV-41)
     f:SetScript("OnReceiveDrag", TakeCursorItem) -- guide: snipe.drop
@@ -1445,14 +1443,21 @@ local function CreateWindow()
     title:SetText("|cFFFF8000Forever|r Marketplace Sniper")
     if type(f.TitleText) == "table" and f.TitleText.SetText then f.TitleText:SetText("") end
 
-    -- the ? shows the sniper's help on hover; a click opens or closes the help page (FRV-449, ui/Help.lua)
+    -- the gear left of the X (FRV-597), the marketplace's (FRV-249): Settings > Sniper
+    local gear = FM.SettingsGear(f, "sniper", "Sniper") -- guide: snipe.settings
+    gear:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Settings")
+        GameTooltip:AddLine("Open the sniper's settings.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    gear:SetScript("OnLeave", HideTooltip)
+    f.gear = gear
+
+    -- the ? left of it shows the sniper's help on hover; a click opens or closes the help page (FRV-449, ui/Help.lua)
     local help = CreateFrame("Button", nil, f)
     help:SetSize(20, 20)
-    if f.CloseButton then
-        help:SetPoint("RIGHT", f.CloseButton, "LEFT", -2, 0)
-    else
-        help:SetPoint("TOPRIGHT", f, "TOPRIGHT", -30, -2)
-    end
+    help:SetPoint("RIGHT", gear, "LEFT", -2, 0)
     help:SetFrameLevel(f:GetFrameLevel() + 5)
     local q = help:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     q:SetPoint("CENTER")
@@ -1527,7 +1532,7 @@ local function CreateWindow()
     end)
     f:Hide()
     -- after its own OnShow / OnHide: the layer of "Sniper window priority", raised when clicked (FRV-219)
-    if FM.LayerRegister then FM.LayerRegister(f, "sniper", true) end
+    if FM.LayerRegister then FM.LayerRegister(f, "sniper", true, Place) end
     return f
 end
 
@@ -1636,6 +1641,7 @@ function FM.SnipeAskAmount(key, price, mode, resume)
     amount.ask = { key = key, price = price, mode = mode, resume = resume }
     amount.title:SetText(QualityName(key))
     amount.box:SetText("")
+    FM.WindowScaleApply(amount, "sniper") -- as large as the sniper window (FRV-597)
     amount:Show()
     amount:Raise()
     amount.box:SetFocus()

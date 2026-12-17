@@ -807,6 +807,26 @@ H.test("sniper: the offer and purchase sounds, off by default, each its own swit
     H.same(played, { "3@default" }, "refused channel: the client's default; the purchase sound off: none")
 end)
 
+-- FRV-599: "Flash the taskbar icon on an offer"
+H.test("sniper: the taskbar flash on a new offer, off by default, without the sound, an error of the client harmless", function()
+    local FM, env, ah = Load()
+    local flashes = 0
+    env.FlashClientIcon = function() flashes = flashes + 1 end
+    FM.SnipeSet(tostring(LEATHER), 100)
+    Offer(env, ah, LEATHER, 90, 5)
+    H.eq(flashes, 0, "off by default")
+    Offer(env, ah, LEATHER, 190, 5) -- too dear: the offer is gone
+    FM.GetSettings().snipeOfferFlash = true
+    Offer(env, ah, LEATHER, 90, 6)
+    H.eq(flashes, 1, "a new offer")
+    Offer(env, ah, LEATHER, 90, 6)
+    H.eq(flashes, 1, "the same offer again: no")
+    Offer(env, ah, LEATHER, 190, 5)
+    env.FlashClientIcon = function() error("no") end
+    Offer(env, ah, LEATHER, 90, 7)
+    H.eq(FM.SnipeItemState(tostring(LEATHER)) ~= nil, true, "goes on")
+end)
+
 H.test("sounds: the shared helpers play a key or its default on a channel, a preview stops the one before", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "ui/WatchAlert.lua" })
     FM.InitializeSavedData()

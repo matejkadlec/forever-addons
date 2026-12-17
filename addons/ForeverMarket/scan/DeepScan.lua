@@ -1012,7 +1012,7 @@ end
 function FM.DescribeScanAttempt(a)
     local when = "?"
     if type(a.t) == "number" then
-        when = FM.Now() - a.t < 20 * 3600 and Clock(a.t) or date("%Y-%m-%d %H:%M", a.t)
+        when = FM.Now() - a.t < 20 * 3600 and Clock(a.t) or (FM.FormatDate(a.t) .. date(" %H:%M", a.t))
     end
     local head = (HOW[a.how] or tostring(a.how)) .. ((a.try or 1) > 1 and (", try " .. a.try) or "")
     local parts = { Outcome(a) }

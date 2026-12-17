@@ -1716,7 +1716,7 @@ function FM.PrintHeld()
             end
             -- the list of your auctions it was made from (FRV-470: a reading that misses running auctions names its cause)
             local listed = ListText(auctions)
-            print(string.format("  %s%s %s%s%s, deposits %s, sold on its way %s%s: %s%s|r", FM.COLOR.YELLOW, date("%m/%d %H:%M", t),
+            print(string.format("  %s%s %s%s%s, deposits %s, sold on its way %s%s: %s%s|r", FM.COLOR.YELLOW, FM.FormatDate(t, true) .. date(" %H:%M", t),
                 FM.COLOR.ORANGE, Money(Dec(total)), FM.COLOR.YELLOW, Money(Dec(deposits)), Money(Dec(soldThen)),
                 mark == "x" and " (left out: it rose without a purchase to match)" or mark == "r" and " (new baseline)" or "",
                 table_concat(top, "; "), listed and "; " .. listed or ""))

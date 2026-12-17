@@ -649,7 +649,7 @@ end)
 ---------------------------------------------------------------- the filters dialog
 
 H.test("crafting stations: the dialog's three options after Include not learned recipes, greyed out as their parents", function()
-    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "ui/Filters.lua" })
+    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "ui/Layers.lua", "ui/Filters.lua" })
     FM.InitializeSavedData()
     local create = env.CreateFrame
     env.CreateFrame = function(kind, name, ...)

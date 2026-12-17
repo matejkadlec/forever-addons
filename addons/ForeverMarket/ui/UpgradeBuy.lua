@@ -139,7 +139,8 @@ local function Build()
     f:SetSize(W, H)
     -- it follows the Marketplace window's layer and stays above it (FM.LayerRegister at the end, ui/Layers.lua,
     -- FRV-219; always DIALOG until 1.59)
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+    local function Place(self) FM.WindowPlace(self, "CENTER", "CENTER", 0, 120) end
+    Place(f)
     f:SetMovable(true)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
@@ -206,7 +207,7 @@ local function Build()
     -- closed: a search still on its way is no longer listened to (a purchase on its way still is)
     f:SetScript("OnHide", function() B.search = nil end)
     f:Hide()
-    if FM.LayerRegister then FM.LayerRegister(f, "market") end
+    if FM.LayerRegister then FM.LayerRegister(f, "market", false, Place) end
 end
 
 ---------------------------------------------------------------- the lookup

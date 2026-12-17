@@ -78,8 +78,8 @@ end
 -- "11/18/2026 14:05", "11/18/2026" or "October 2026", as exact as the last sighting is
 local function When(t, precision)
     if precision == "month" then return date("%B %Y", t) end
-    if precision == "day" then return date("%m/%d/%Y", t) end
-    return date("%m/%d/%Y %H:%M", t)
+    if precision == "day" then return FM.FormatDate(t) end
+    return FM.FormatDate(t) .. date(" %H:%M", t)
 end
 
 ---------------------------------------------------------------- tooltip
@@ -266,7 +266,7 @@ local function ListActivity(activity)
         local row = rows[i]
         if e then
             local k = KIND[e.kind]
-            row.when:SetText(GREY .. date("%m/%d %H:%M", e.t) .. "|r")
+            row.when:SetText(GREY .. FM.FormatDate(e.t, true) .. date(" %H:%M", e.t) .. "|r")
             row.kind:SetText(k.hex .. k.label .. "|r")
             row.units:SetText(Count(e.qty))
             row.unit:SetText(e.unit and (Coins(e.unit) .. GREY .. " each|r") or (GREY .. "-|r"))
@@ -318,7 +318,7 @@ local function Render()
         window.change:SetText(#periods > 1 and (Signed(change) .. Percent(first.value > 0 and change / first.value * 100 or nil)
             .. GREY .. string_format(" over the %d %ss shown|r", #periods, mode)) or "")
         window.change:SetTextColor(c[1], c[2], c[3])
-        window.span:SetText(GREY .. "Seen " .. date("%m/%d/%Y", series.first) .. " to "
+        window.span:SetText(GREY .. "Seen " .. FM.FormatDate(series.first) .. " to "
             .. When(series.last, series.lastPrecision) .. "|r"
             .. (breakEven and ("|n" .. ORANGE .. "Break-even (" .. label .. ") " .. Coins(breakEven, nil, true) .. "|r") or ""))
         window.empty:Hide()
@@ -404,16 +404,10 @@ local function CreateWindow()
     f:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local point, _, relPoint, x, y = self:GetPoint()
-        Settings().priceGraphPos = { point, relPoint, x, y }
+        Settings().priceGraphPos = FM.WindowPoint(self)
     end)
-    local pos = Settings().priceGraphPos
-    f:ClearAllPoints()
-    if type(pos) == "table" and pos[1] then
-        f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-    else
-        f:SetPoint("CENTER", UIParent, "CENTER", 0, -60)
-    end
+    local function Place(self) FM.WindowRestore(self, Settings().priceGraphPos, 0, -60) end
+    Place(f)
     tinsert(UISpecialFrames, FRAME_NAME) -- guide: window.esc
     f:SetScript("OnHide", function()
         if chart and chart.hover then chart:Hover(nil) end
@@ -508,7 +502,7 @@ local function CreateWindow()
     f.footer:SetPoint("BOTTOMRIGHT", f.legend, "TOPRIGHT", 0, 3)
     f.footer:SetJustifyH("LEFT")
     f.footer:SetWordWrap(false)
-    if FM.LayerRegister then FM.LayerRegister(f, "market") end
+    if FM.LayerRegister then FM.LayerRegister(f, "market", false, Place) end
     return f
 end
 

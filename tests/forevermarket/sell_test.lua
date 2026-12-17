@@ -285,6 +285,37 @@ H.test("sell tab: at the AH a row is searched, Post waits for the answer and pos
     H.same({ item[1][3], item[1][4], item[1][5], item[1][6] }, { 3, 1, nil, 4999 }, "PostItem: 24h, 1, no bid, the buyout")
 end)
 
+-- FRV-599: Settings > Marketplace > "Sell tab length"
+H.test("sell tab: Sell tab length Automatic, 2, 8 or 24 hours for a fast and a slow item, the plan's rule as before", function()
+    local FM, env = Load(BAGS())
+    Snapshot(FM, LEATHER, { { 205, 100 } })
+    Snapshot(FM, SWORD, { { 5000, 1 } })
+    local s, rule = FM.GetSettings(), FM.SellDuration
+    FM.SellDuration = function(key) -- the leather sells fast
+        if key == tostring(LEATHER) then return 2, 80 end
+        return rule(key)
+    end
+    local want = { auto = { 2, 3 }, ["2"] = { 1, 1 }, ["8"] = { 2, 2 }, ["24"] = { 3, 3 } }
+    for choice, durations in pairs(want) do
+        s.tableSellLength = choice
+        local rows = RowsByKey(FM)
+        H.same({ rows[tostring(LEATHER)].duration, rows[tostring(SWORD)].duration }, durations, choice)
+        H.same({ (FM.SellDuration(tostring(LEATHER))), (FM.SellDuration(tostring(SWORD))) }, { 2, 3 }, "Min. price's rule stays: " .. choice)
+        H.eq(rows[tostring(LEATHER)].deposit ~= nil, true, "a deposit: " .. choice)
+    end
+    s.tableSellLength = "a broken value"
+    H.eq(RowsByKey(FM)[tostring(LEATHER)].duration, 2, "Automatic")
+    -- what the bar posts: the setting's length, a new choice too
+    FM.ahOpen = true
+    s.tableSellLength = "24"
+    FM.SellSelect(tostring(LEATHER))
+    Answer(FM, LEATHER, { { 205, 100 } })
+    s.tableSellLength = "2"
+    FM.SellUpdateBar()
+    FM.SellPostClicked()
+    H.eq(Calls(env, "PostCommodity")[1][3], 1, "posted for 2 hours")
+end)
+
 H.test("sell tab: a post the AH wants confirmed: Confirm, Blizzard's popup hidden, the same arguments", function()
     local FM, env = Load(BAGS())
     FM.ahOpen = true

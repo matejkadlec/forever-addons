@@ -552,6 +552,7 @@ function TAB_STRIP.Apply(f)
     end
     TAB_STRIP.scale = scale -- Join keeps the join line 1 px wide on the screen
     if f.SetClampRectInsets then f:SetClampRectInsets(0, 0, 0, -math.ceil(TAB_STRIP.hang * scale)) end
+    if FM.WindowScalesApply then FM.WindowScalesApply() end -- a scale over 100% fits the screen with these tabs (FRV-597)
     return scale
 end
 

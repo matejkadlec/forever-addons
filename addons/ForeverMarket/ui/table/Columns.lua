@@ -260,7 +260,7 @@ local FARM_COLUMNS = {
         return FarmLevel(r) .. (r.elite and (GREY .. " elite|r") or "")
     end, sort = function(r) return r.minL end },
     -- where its numbers come from (FRV-551: the row tooltip's footnote until 1.152)
-    { title = "Gold/h", tip = "Gold/h: per kill x kills per hour; on a herb node's or ore vein's row per node x nodes per hour, empty on a dungeon's. Drop rates: Questie (Wowhead data), replaced by your own after 20 kills; a herb node's or ore vein's items from your own gathers (a vein with all its hits), an item fewer than 1 in 10 gave at its rate over all you gathered of that node in every zone, a herb seed at its best use. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.",
+    { title = "Gold/h", tip = "Gold/h: per kill x kills per hour; on a herb node's or ore vein's row per node x nodes per hour, empty on a dungeon's. Drop rates: Questie (Wowhead data), replaced by your own after 20 kills; a herb node's or ore vein's items from your own gathers (a vein with all its hits), an item fewer than 1 in 10 gave at its rate over all you gathered of that node in every zone, a herb seed at its best use. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what one session brings (2 hours, or what Filters > Session says) at the vendor's price.",
         width = 112, text = function(r) return r.noRate and "" or Money(r.gph, GREEN) end,
         sort = function(r) return r.gph end, default = true },
     { title = "Per kill", tip = "Per kill: what one kill brings; on a herb node's or ore vein's row what one node brings.",
