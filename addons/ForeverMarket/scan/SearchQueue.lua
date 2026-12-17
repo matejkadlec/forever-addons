@@ -596,6 +596,15 @@ function FM.SearchRequestState(key, who)
     return nil
 end
 
+-- Whether who asked for that request, not as background work
+function FM.SearchRequestAsked(key, who)
+    local i = Find(key)
+    local r = i and Q.requests[i]
+    if r and r.askers[who] ~= nil then return r.askers[who] end
+    local running = Running(key)
+    return running ~= nil and running.askers[who] == true
+end
+
 local CHECKING = "Checking the price at the AH..."
 local REASON_TEXT = {
     scan = "A deep scan is reading the AH: the check follows it.",

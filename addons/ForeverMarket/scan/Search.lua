@@ -334,10 +334,10 @@ FM.SearchLive = Live -- for the tests
 
 -- One variant's answer (FRV-727): Blizzard's Buy page of "Gladius of the Boar" searches that variant alone, its answer
 -- says nothing of "of the Gorilla". Its rows take the place of the variant's in the item's live entry, whose own time
--- stays (entry.bonusAt[bonus]: when a variant was searched after it). Without such an entry, or when the answer is the
--- first batch of a longer one, the variant goes into FM.liveVariant[key] (entry.only: no word of any other variant), which
--- only readers of one variant look at (FM.LiveAnswer, core/Store.lua): nothing there is judged as the item's listings.
--- No record is saved of either
+-- stays (entry.bonusAt[bonus]: when a variant was searched after it). Without such an entry the variant
+-- goes into FM.liveVariant[key] (entry.only: no word of any other variant), which only readers of one variant look at
+-- (FM.LiveAnswer, core/Store.lua): nothing there is judged as the item's listings. No record is saved of either. The
+-- first batch of a longer answer changes nothing: that search may be sorted by something else than the price
 local variantOf = {} -- ["itemID:itemSuffix"] = the variant's bonus IDs as entry.bonus has them, false: not told apart
 
 local function Sig(itemKey)
@@ -387,13 +387,13 @@ local function LiveVariant(itemKey, rows, full)
         bonus = bonus or row.bonus
     end
     if bonus then LearnVariant(itemKey, bonus) else bonus = variantOf[Sig(itemKey)] end
-    if not (key and bonus) or bonus == "" then return end
+    if not (full and key and bonus) or bonus == "" then return end
     local list = ListOf(rows)
     for _, e in ipairs(list) do
         if not e.own then e.bonus = bonus end
     end
     local live = FM.live[key]
-    if full and type(live) == "table" and live.kind == "i" then
+    if type(live) == "table" and live.kind == "i" then
         local entry = WithVariant(live, list, bonus, live.t)
         FM.live[key] = entry
         -- the other variants are as old as the entry: a later snapshot tells the item's cheapest better
@@ -406,7 +406,7 @@ local function LiveVariant(itemKey, rows, full)
         if FM.SellSearched then FM.SellSearched(key) end
     else
         local entry = WithVariant(FM.liveVariant[key] or {}, list, bonus, FM.Now())
-        entry.only, entry.partial = true, not full or nil
+        entry.only = true
         FM.liveVariant[key] = entry
     end
     if FM.BuySearched then FM.BuySearched(key, bonus) end

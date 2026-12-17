@@ -551,10 +551,11 @@ local function DropRequests()
     end
 end
 
--- An item is checked at the AH again, unless a check of it waits or is on its way already
-local function Again(key, selected)
+-- An item is checked at the AH again, unless a check of it waits or is on its way already. renew: before its price gets
+-- old, so the answer the tab has does not count as the check
+local function Again(key, selected, renew)
     if FM.SearchRequestState(key, "buy") then return end
-    local anew = U.again[key] ~= nil
+    local anew = renew or U.again[key] ~= nil
     U.again[key] = nil
     Ask(key, selected, anew)
 end
@@ -575,8 +576,11 @@ local function Drive()
     U.shown = true
     if not (FM.SearchRequestCount and FM.BuyQueueOrder) then return end
     if U.selKey then
+        if FM.SearchRequestState(U.selKey, "buy") and not FM.SearchRequestAsked(U.selKey, "buy") then
+            Ask(U.selKey, true) -- it waited as one of the list's rows when it became the selected one (FRV-728)
+        end
         local at = Tried(U.selKey)
-        if not at or GetTime() - at >= SELECTED_AGAIN then Again(U.selKey, true) end
+        if not at or GetTime() - at >= SELECTED_AGAIN then Again(U.selKey, true, at ~= nil) end
     end
     for key, at in pairs(U.again) do
         if GetTime() >= at then Again(key, key == U.selKey) end

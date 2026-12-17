@@ -118,7 +118,7 @@ local function World()
     api.SendSearchQuery, api.SendSellSearchQuery = Search("plain"), Search("item")
     api.GetNumItemSearchResults = function(itemKey) return #(results[Sig(itemKey)] or {}) end
     api.GetItemSearchResultInfo = function(itemKey, i) return results[Sig(itemKey)][i] end
-    api.HasFullItemSearchResults = function() return true end
+    api.HasFullItemSearchResults = function() return not ah.partItems end
     api.GetNumCommoditySearchResults = function(id) return #(results[id] or {}) end
     api.GetCommoditySearchResultInfo = function(id, i) return results[id][i] end
     api.HasFullCommoditySearchResults = function() return not ah.part end
@@ -362,6 +362,41 @@ H.test("a row is priced while Blizzard's Post page shows another item, and no ba
     H.same({ #w.ah.sent, w.Button() }, { 2, "Buy 1" }, "Undercut scan's search is not the bar's")
 end)
 
+H.test("a row the selection moves on to by itself is asked for, also when it waited as one of the list's rows (FRV-728)", function()
+    local w = World()
+    local FM, cloth = w.FM, tostring(CLOTH)
+    w.ah.stack[CLOTH] = 20
+    w.ah.units[CLOTH] = { { auctionID = 1, unitPrice = 90, quantity = 40, numOwnerItems = 0, owners = { "Someone" } } }
+    FM.SnipePageInTheWay = function() return "sell" end -- Blizzard's Post page of another item
+    local sword = Gear(w, GORILLA)
+    FM.BuyShowSelection("Two", { sword, { key = cloth, need = 20, price = 100 } })
+    for _, row in ipairs((FM.TableUI.rowsCache)) do
+        if row.key == sword.key then FM.BuySelect(row) end
+    end
+    w.Wait(3)
+    H.same({ w.Sent(), FM.SearchRequestState(cloth, "buy") }, { "item 2488", "queued", "page" }, "the row looked at; the other waits for the page")
+    -- the sword is bought: the selection moves on
+    FM.BuyBought(sword.key, 1, sword.bonus)
+    FM.buyState.advance = { pos = 1, t = w.env.clock }
+    FM.RefreshTable()
+    H.eq(FM.buyState.selKey, cloth, "(moved on)")
+    w.Wait(2)
+    H.same({ w.Sent(), w.Button() }, { "item 2488, plain 2589", "Buy 20" }, "its price within seconds")
+end)
+
+H.test("the selected row on the item Blizzard's page shows: renewed before its price is a minute old (FRV-728)", function()
+    local w = World()
+    w.env.AuctionHouseFrame = { ItemBuyFrame = { itemKey = { itemID = SWORD }, IsShown = function() return true end } }
+    w.Send(Gear(w, GORILLA))
+    w.Wait(2)
+    H.eq(w.Button(), "Buy 1", "(live)")
+    for _ = 1, 90 do
+        w.Wait(1)
+        H.eq(w.Button(), "Buy 1", "Buy stays on")
+    end
+    H.eq(#w.ah.sent, 3, "one search every 40 s")
+end)
+
 H.test("what the tab's check waits for shows in the bar; Refresh stays on and puts it first again (FRV-728)", function()
     local w = World()
     local combat = true
@@ -438,7 +473,11 @@ H.test("a variant's own answer without one of the item: that variant's row is li
     w.Wait(1.5)
     H.same({ FM.live[key], FM.livePartial[key], FM.R().items[key] and FM.R().items[key].s, watched }, { nil, nil, nil, 0 },
         "no listings of the item, no record, no watch")
-    w.ah.silent = true -- what the rows show without a search of their own
+    w.ah.partItems = true
+    w.BlizzardBuys(BOAR)
+    w.Wait(1.5)
+    H.eq(FM.liveVariant[key].bonusAt[Bonus(w, BOAR)], nil, "the first batch of a longer answer changes nothing: its sort is not known")
+    w.ah.partItems, w.ah.silent = nil, true -- what the rows show without a search of their own
     local gorilla = Gear(w, GORILLA)
     gorilla.upTo = 5200
     w.Send(gorilla)
