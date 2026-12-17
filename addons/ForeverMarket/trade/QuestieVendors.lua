@@ -27,7 +27,7 @@ local _, FM = ...
 --                          FM.NextFrame asks it: a number holds fn, and the read while nobody else waits for it (the
 --                          first pass of a session in a fight, FRV-569)
 -- The read ends with FM.sources dropped, so the next pass has the new routes without a /reload: the pass that waits for
--- it (FRV-568, FM.ComputeTrade), else the session's first one. An error in it ends it as without QuestieDB.
+-- it (FRV-568, trade/Calc.lua), else the session's first one. An error in it ends it as without QuestieDB.
 
 local type = type
 local pairs = pairs

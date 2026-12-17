@@ -41,7 +41,7 @@ end
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on, where hiding plans nothing either (FRV-673)
+    H.AutoRefresh(FM, true) -- Auto-refresh on, where hiding plans nothing either (FRV-673)
     local s = FM.GetSettings()
     s.tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     s.tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
@@ -389,7 +389,7 @@ H.test("hide pick: the Ignored list has a hidden pick with (hidden), Show this p
     -- right-click > Show this pick again: the entry goes, nothing is planned (FRV-673)
     FM.TableSelectTab("ignored")
     local planned = 0
-    FM.PlanPicks = function() planned = planned + 1 end
+    FM.RequestPass = function() planned = planned + 1 end
     local labels, entries = MenuOf(FM, env, by["201"])
     H.eq(labels[2], "Show this pick again", "the first entry: " .. table.concat(labels, " | "))
     local printed = #env.printed

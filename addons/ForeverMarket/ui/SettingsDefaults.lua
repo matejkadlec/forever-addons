@@ -18,8 +18,8 @@ local string_format = string.format
 local tostring = tostring
 local type = type
 
--- What is set outside the settings page, besides the tabs' filters (FM.CHAR_FILTERS): the Picks row (not Auto-refresh,
--- which belongs to the window), Buy's "Only what is left to buy" and the sniper window's budget
+-- What is set outside the settings page, besides the tabs' filters (FM.CHAR_FILTERS): the Picks row (Auto-refresh
+-- is on the page), Buy's "Only what is left to buy" and the sniper window's budget
 local WINDOW_KEYS = {
     "tableInvestPicks", "tableInvestPct", "tableInvestPctOn", "tableInvestManual", "tableInvestAmount",
     "tableProfitPct", "tableProfitPctOn", "tableProfitAmount", "tableProfitManual", "tablePicksFormula",

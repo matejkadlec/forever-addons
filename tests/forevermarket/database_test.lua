@@ -103,7 +103,7 @@ local function Setup()
     -- (an unknown token comes back as it is)
     FM.UpgradeSlotName = function(equipLoc) return ({ INVTYPE_CHEST = "Chest", INVTYPE_FINGER = "Finger" })[equipLoc] or equipLoc end
     FM.trade = {}
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: new data works the prices out again (off: its own test)
+    H.AutoRefresh(FM, true) -- Auto-refresh on: new data works the prices out again (off: its own test)
     return FM, env, r
 end
 
@@ -333,7 +333,7 @@ end
 H.test("database: a saved deep scan or feed import works the prices out in the background, the tab not shown", function()
     local FM, env, r = Setup()
     Stepper(env)
-    FM.ComputeTrade = function() end -- the trade pass is another test's
+    FM.RequestPass = function() end -- the trade pass is another test's
     FM.OnDeepScanSaved()
     H.eq(FM.DatabaseBusy(), true, "the pass runs")
     RunPass(FM, env)
@@ -363,7 +363,7 @@ H.test("database: Auto-refresh off: the first view works the prices out, then on
     local FM, env, r = Setup()
     Stepper(env)
     FM.GetSettings().tablePicksLock = true
-    FM.ComputeTrade, FM.EnsureTrade = function() end, function() end
+    FM.RequestPass, FM.EnsureTrade = function() end, function() end
     FM.OnDeepScanSaved()
     H.eq(FM.DatabaseBusy(), false, "a deep scan, Items not seen yet: nothing in the background")
     FM.TableRowsOf("database", "")
@@ -390,17 +390,28 @@ H.test("database: Auto-refresh off: the first view works the prices out, then on
     RunPass(FM, env)
     H.eq(FM.DatabaseWaits(), nil, "nothing waits any more")
     -- Auto-refresh switched on: the next newer snapshot starts it again
-    FM.GetSettings().tablePicksLock = false
+    H.AutoRefresh(FM, true)
     r.last = { t = env.clock + 60, fp = r.last.fp }
     FM.TableRowsOf("database", "")
-    H.eq(FM.DatabaseBusy(), true, "Auto-refresh on: new data computes")
+    H.same({ FM.DatabaseBusy(), FM.DatabaseWaits() }, { false, "newer AH data" }, "Auto-refresh on: looking at the tab starts nothing")
+    FM.OnDeepScanSaved()
+    H.eq(FM.DatabaseBusy(), true, "a deep scan does")
+    RunPass(FM, env)
+    for _, case in ipairs({ { "tableAutoScan", "scan" }, { "tableAutoFeed", "feed" }, { "tableAutoLogin", "login" } }) do
+        r.last = { t = r.last.t + 60, fp = r.last.fp }
+        FM.GetSettings()[case[1]] = false
+        H.eq(FM.DatabaseStartPass(case[2]), false, case[2] .. ": not with its trigger unticked (FRV-721)")
+        FM.GetSettings()[case[1]] = true
+        H.eq(FM.DatabaseStartPass(case[2]), true, case[2] .. ": ticked")
+        RunPass(FM, env)
+    end
 end)
 
 H.test("database: after login the pass waits a few seconds, then works every price out", function()
     local FM, env = Setup()
     Stepper(env)
     FM.SweepItems = function() end -- the saved data's sweep is its own test's
-    FM.ComputeTrade = function() end -- and so is the marketplace's first pass, which goes first (firstpass_test.lua)
+    FM.RequestPass = function() end -- and so is the marketplace's first pass, which goes first (firstpass_test.lua)
     env.FireEvent("PLAYER_LOGIN")
     for _ = 1, 10 do env.Step() end
     H.eq(FM.DatabaseBusy(), true, "started by the login")
@@ -422,7 +433,7 @@ H.test("database: the pass waits in combat and while another pass runs, and keep
         ms = ms + 4
         return ms
     end
-    FM.DatabaseStartPass()
+    FM.DatabaseStartPass("scan")
     for _ = 1, 5 do env.Step() end
     H.eq(FM.DatabaseHeld(), "combat", "in combat it waits")
     H.eq((FM.DatabaseProgress()), 0, "nothing worked out in combat")

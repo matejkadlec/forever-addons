@@ -8,7 +8,7 @@
 --     nothing
 --   * units of the item you bought since the snapshot count as the flip's own: your purchase is no "gone"
 --   * the plan shown follows a new answer of a search of a flip pick's item (the same answer again changes nothing):
---     not locked, a pass plans again (FM.ComputeTrade, which keeps the craft picks' targets); locked, the pick shows
+--     not locked, a pass plans again (trade/Calc.lua, which keeps the craft picks' targets); locked, the pick shows
 --     the answer in place: gone (its steps line says so, grey; it leaves the plan a second later, FRV-625,
 --     flipgone_test.lua), or confirmed (its confidence back, also in its tooltip and in the plan's expected)
 --   * the list price no longer follows today's price (FRV-214 until 1.72; FRV-135: on the saved data the flips it lifted
@@ -163,8 +163,8 @@ H.test("flip check: the plan shows the answer in place, held or with Auto-refres
     local conf = pick.conf
     FM.trade = { picks = { pick }, pickExpected = pick.expected }
     local planned, asked = 0, 0
-    FM.ComputeTrade = function() planned = planned + 1 end
-    FM.PlanPicks = function() asked = asked + 1 end
+    FM.RequestPass = function() planned = planned + 1 end
+    FM.RequestPass = function() asked = asked + 1 end
     H.eq(FM.AutoRefresh(), false, "Auto-refresh is off by default")
     env.clock = env.clock + 10
     Search(FM, { { 10000, 55 } })
@@ -190,7 +190,7 @@ H.test("flip check: the plan shows the answer in place, held or with Auto-refres
     FM.SearchLive("900", { { aid = 1, qty = 1, buyout = 100, left = 60, owner = "?" } }, true)
     H.eq(planned, 0, "another item: nothing")
     -- Auto-refresh on: the same answer again changes nothing, a new one shows in place too (no pass, no plan you ask for)
-    FM.GetSettings().tablePicksLock = false
+    H.AutoRefresh(FM, true)
     Search(FM, LADDER)
     H.eq(planned, 0, "confirmed again: nothing")
     Search(FM, { { 10000, 55 } })
@@ -471,7 +471,7 @@ H.test("flip check: a frozen flip shows gone and confirmed, its numbers stay as 
     local conf, expected = pick.conf, pick.expected
     pick.frozen = true
     FM.trade = { picks = { pick }, pickExpected = pick.expected }
-    FM.ComputeTrade = function() end
+    FM.RequestPass = function() end
     env.clock = env.clock + 10
     Search(FM, { { 10000, 55 } })
     H.eq(pick.gone, env.clock, "gone")

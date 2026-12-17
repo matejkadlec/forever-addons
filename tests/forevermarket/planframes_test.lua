@@ -52,8 +52,8 @@ end)
 local function Planned()
     local FM, env = M.Load()
     Frames(env, 0.05)
-    FM.TableShown, FM.PicksShown = function() return true end, function() return true end
-    FM.EnsureTrade()
+    FM.TableShown = function() return true end
+    FM.RequestPass("refresh")
     env.AllFrames()
     H.same({ FM.trade.err, #FM.trade.picks > 0 }, { nil, true }, "(a plan shown)")
     local w = { breaks = 0, plans = 0 }
@@ -91,7 +91,7 @@ local function Less(FM) FM.GetSettings().tableInvestPct = 5 end
 local function Want()
     local FM, _, w = Planned()
     Less(FM)
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     w.End()
     return M.Text(FM, FM.trade), w.plans
 end
@@ -102,7 +102,7 @@ H.test("plan over frames: the new plan is the same, and no frame does more than 
     H.eq(M.Text(FM, FM.trade) == want, false, "(another plan than the one shown)")
     Less(FM)
     w.Cut()
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     w.End()
     H.same({ M.Text(FM, FM.trade) == want, w.plans }, { true, plans }, "a frame per candidate")
     -- 1 ms a candidate, 4 ms a frame
@@ -118,7 +118,7 @@ H.test("plan over frames: the new plan is the same, and no frame does more than 
         return count(run, what, n)
     end
     env.Frame()
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     w.End()
     for _, n in pairs(inFrame) do most, frames = math.max(most, n), frames + 1 end
     H.eq(M.Text(FM, FM.trade), want, "4 ms a frame: the same plan")
@@ -132,13 +132,13 @@ H.test("plan over frames: given up in the middle, the plan shown stays as it is 
     local shown, picks = M.Text(FM, FM.trade), FM.trade.picks
     Less(FM)
     w.Cut()
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     w.To(12)
     H.same({ FM.trade.picks == picks, M.Text(FM, FM.trade) == shown }, { true, true }, "the plan before, while it works")
     local made, after = w.plans, 0
     w.onBreak = function() if w.plans == made then after = after + 1 end end
     FM.sources = nil -- your skill changed: the pass that runs starts again at its first step (FRV-568)
-    FM.ComputeTrade(false, nil, "skill")
+    FM.RequestPass("skill")
     env.Frame()
     H.same({ FM.TradeBusy(), FM.trade.picks == picks, M.Text(FM, FM.trade) == shown }, { true, true, true }, "given up: untouched")
     w.End()
@@ -152,7 +152,7 @@ H.test("plan over frames: a pick judged between its frames changes nothing of it
     local FM, env, w = Planned()
     Less(FM)
     w.Cut()
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     local judged = 0
     local rows = { crafts = FM.trade.crafts, learn = {}, vendor = {}, flips = {}, picks = {} }
     for n = 4, 24, 4 do
@@ -185,14 +185,14 @@ H.test("plan over frames: units that came start it again, three times at most", 
     -- the plan with 7 belts in the bags from its start
     local FM, _, w = Planned()
     Bags(FM).Set(7)
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     w.End()
     local want, once = M.Text(FM, FM.trade), w.plans
 
     FM, _, w = Planned()
     local bags = Bags(FM)
     w.Cut()
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     w.To(10)
     bags.Set(0)
     w.To(20)
@@ -206,7 +206,7 @@ H.test("plan over frames: units that came start it again, three times at most", 
     bags = Bags(FM)
     w.Cut()
     w.onBreak = function(n) bags.Set(n) end
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     w.End()
     H.eq(w.plans >= 1 + FM.PLAN_RESTARTS and w.plans <= (1 + FM.PLAN_RESTARTS) * math.max(1, once), true,
         "moving all the time: it ends all the same (" .. w.plans .. " planning passes)")
@@ -220,12 +220,12 @@ H.test("plan over frames: an error in a later frame ends the pass with it; the n
     Less(FM)
     w.Cut()
     w.onBreak = function(n) if n == 9 then error("a broken candidate") end end
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     env.AllFrames()
     H.same({ FM.TradeBusy(), #told, (told[1] or ""):find("a broken candidate", 1, true) ~= nil }, { false, 1, true }, "told once, nothing runs")
     H.eq(tostring(FM.trade.err):find("a broken candidate", 1, true) ~= nil, true, "the table says so")
     w.onBreak = nil
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     w.End()
     H.eq(M.Text(FM, FM.trade), want, "asked for again: the plan")
 end)

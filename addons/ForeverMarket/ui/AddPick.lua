@@ -32,7 +32,6 @@ local BOX_X = 268 -- where a material's price boxes start
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
 local HINT, WHITE, ORANGE = FM.COLOR.HINT, FM.COLOR.WHITE, FM.COLOR.ORANGE
 local RED = "|cFFFF5555"
-local COMPUTING = "the table is computing, try again in a moment" -- FM.PickPreview's reason while a pass runs
 
 local dialog
 
@@ -333,7 +332,7 @@ Update = function(w)
     -- the first look: the plan's own number in the Amount box
     if preview and not n and not w.amount:HasFocus() then w.amount:SetText(tostring(preview.n)) end
     -- while a pass of the table runs: again in a second
-    if not preview and why == COMPUTING then
+    if not preview and FM.TradeBusy() then
         C_Timer.After(1, function() if w:IsShown() and not w.preview then Update(w) end end)
     end
     Layout(w)

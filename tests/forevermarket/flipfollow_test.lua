@@ -56,7 +56,7 @@ local function Setup(snapshotAge)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg"
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on
+    H.AutoRefresh(FM, true) -- Auto-refresh on
     FM.FilterSet("picks").noDip = false
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 1000000 end
@@ -79,7 +79,7 @@ end
 -- A pass that plans Picks again: the plan you ask for (FRV-455: with Auto-refresh on a pass plans by itself only after
 -- new AH data, a search shows in the plan held)
 local function Pass(FM, env)
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the pass ran through")
 end
@@ -125,7 +125,7 @@ H.test("flip tab: without a newer search the row is the snapshot's, old after 15
 end)
 
 -- FRV-673: with Auto-refresh off a newer snapshot makes no pass, so the rows stay of the one before until Refresh
-H.test("flip tab: with Auto-refresh off a search after a newer snapshot still judges its item (FRV-673)", function()
+H.test("flip tab: a search after a newer snapshot no pass has read still judges its item (FRV-673)", function()
     for _, case in ipairs({
         -- the newer snapshot's listings, the search's, the units and price limit the row shows then (nil: no row)
         { "the units still there", LADDER, LADDER, 5, 6000 },
@@ -138,18 +138,14 @@ H.test("flip tab: with Auto-refresh off a search after a newer snapshot still ju
         for _, auto in ipairs({ false, true }) do
             local FM, env = Setup()
             Pass(FM, env)
-            FM.GetSettings().tablePicksLock = not auto
+            H.AutoRefresh(FM, auto)
             env.clock = env.clock + 3600
             FM.R().last = { t = env.clock, fp = { [KEY] = listed and Fp(listed) or nil } }
             env.clock = env.clock + 60
             Search(FM, found)
             local row = RowOf(FM)
-            if auto then
-                H.eq(row and row.units, 5, what .. ", Auto-refresh on: the newer snapshot's own pass judges it")
-            else
-                H.same({ row and row.units, row and row.top }, { units, top }, what .. ": the row")
-                H.eq(FM.trade.flipGoneWhy and FM.trade.flipGoneWhy[KEY] ~= nil or false, units == nil, what .. ": its reason when gone")
-            end
+            H.same({ row and row.units, row and row.top }, { units, top }, what .. ": the row")
+            H.eq(FM.trade.flipGoneWhy and FM.trade.flipGoneWhy[KEY] ~= nil or false, units == nil, what .. ": its reason when gone")
         end
     end
 end)
@@ -222,21 +218,12 @@ end)
 H.test("flip tab: a search answered while a pass runs is judged once it is done", function()
     local FM, env = Setup()
     Pass(FM, env)
-    FM.ComputeTrade(false)
+    FM.RequestPass("scan")
     env.clock = env.clock + 30
     Search(FM, { { 10000, 55 } })
     env.FlushTimers()
     H.eq(RowOf(FM), nil, "no row after the pass")
     H.eq(FM.trade.flipGoneWhy[KEY] ~= nil, true, "with its reason")
-end)
-
-H.test("flip tab: a newer snapshot than the pass's is left to its own pass", function()
-    local FM, env = Setup()
-    Pass(FM, env)
-    FM.R().last = { t = env.clock, fp = { [KEY] = Fp(LADDER) } }
-    env.clock = env.clock + 30
-    Search(FM, { { 10000, 55 } })
-    H.eq(RowOf(FM) ~= nil, true, "the row stays until that pass")
 end)
 
 ---------------------------------------------------------------- browse searches (FRV-391)

@@ -166,7 +166,9 @@ local function Scene(spec)
     if spec.ah then OpenAH(env) end
     if spec.table then
         FM.OpenTable(spec.table ~= true and spec.table or nil)
-        env.Settle() -- Picks shown without a plan: the plan without a pick (FM.PlanPicks)
+        env.Settle()
+        if FM.TableTabShown() == "picks" then FM.TableRefresh() end -- the plan without a pick (FRV-721: no view makes one)
+        env.Settle()
         if spec.plan ~= "empty" then PlanTwoPicks(FM, env) end
     end
     if spec.snipe then

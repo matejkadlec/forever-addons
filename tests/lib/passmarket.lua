@@ -1,4 +1,4 @@
--- A small market for a whole pass of ForeverMarket's marketplace (trade/Calc.lua FM.ComputeTrade): every step of it has
+-- A small market for a whole pass of ForeverMarket's marketplace (trade/Calc.lua FM.RequestPass): every step of it has
 -- something to work out. Used by the tests of what a pass costs (perf_test.lua), of a new plan on the rows kept
 -- (planrows_test.lua) and of how often it splits a record (splits_test.lua).
 --   * Tester (logged in, Leatherworking 150 of 175) knows the belt (2 leather), the vest (3 cured leather, 1 thread), the
@@ -85,7 +85,7 @@ function M.Load(files, before)
     env.C_TooltipInfo = { GetItemByID = function() return nil end }
     env.C_Spell = { GetSpellInfo = function() return { castTime = 3000 } end }
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: a plan asked for is made (off: heldplan_test.lua)
+    H.AutoRefresh(FM, true) -- Auto-refresh on: a plan asked for is made (off: heldplan_test.lua)
     FM.SuffixUnknown = function() return false end
     local r = FM.R()
     r.charInfo.Tester = { guid = ME }

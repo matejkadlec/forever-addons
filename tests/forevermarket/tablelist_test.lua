@@ -454,22 +454,27 @@ H.test("empty states: a plan without picks says why: no recipes, too few scans, 
     H.eq(FM.TableEmptyText("picks"), "No pick fits these parameters now.", "the general line")
 end)
 
--- FRV-673: a plan is made by the first view of Picks or Learn when the pass of another tab made none, never by a later
--- one, also when it has no pick and the numbers are of a newer snapshot (until 1.174 that one planned, FRV-418)
-H.test("empty states: Picks or Learn shown without a plan plans once, a plan without picks stays", function()
+-- FRV-721: no view makes a plan. Picks without one says what does, a plan without picks keeps its reason
+H.test("empty states: Picks without a plan names what makes one, a plan without picks stays", function()
     local FM = Load()
     local planned = 0
-    FM.PlanPicks = function(why) planned = planned + (why == "first" and 1 or 100) end
+    FM.RequestPass = function() planned = planned + 1 end
     FM.trade = { t = 2000 }
-    H.eq(FM.TableEnsurePlan("latest"), false, "Craft shown: nothing")
-    H.same({ FM.TableEnsurePlan("picks"), FM.TableEnsurePlan("learn"), planned }, { true, true, 2 }, "no plan yet: the first one")
-    FM.trade.busy = true
-    H.eq(FM.TableEnsurePlan("picks"), false, "not while a pass runs")
-    FM.trade.busy, FM.trade.err = nil, "broken"
-    H.eq(FM.TableEnsurePlan("picks"), false, "not after one failed")
+    H.eq(FM.TableEmptyText("picks"), "No plan yet. Press Refresh to make one.", "Auto-refresh off")
+    FM.GetSettings().tablePicksLock = false
+    H.eq(FM.TableEmptyText("picks"), "No plan yet. Press Refresh to make one, or wait for a deep scan.", "on, the default trigger")
+    FM.GetSettings().tableAutoBuy = true
+    H.eq(FM.TableEmptyText("picks"), "No plan yet. Press Refresh to make one, or wait for a deep scan or a purchase.", "two")
+    FM.GetSettings().tableAutoCraft = true
+    H.eq(FM.TableEmptyText("picks"), "No plan yet. Press Refresh to make one, or wait for an Auto-refresh trigger.", "more")
+    for _, trigger in ipairs(FM.AUTO_TRIGGERS) do FM.GetSettings()[trigger.key] = false end
+    H.eq(FM.TableEmptyText("picks"), "No plan yet. Press Refresh to make one.", "on without a trigger")
+    FM.SavedPlanOutdated = function() return true end
+    H.eq(FM.TableEmptyText("picks"), "No plan yet: the one you had was made by another version of Forever Marketplace. Press Refresh to make one.",
+        "after an update")
     FM.trade = { t = 2000, picks = {}, pickPlan = 0, pickT = 1000 }
-    H.eq(FM.TableEnsurePlan("picks"), false, "an empty plan of an older snapshot: Refresh makes the next one")
-    H.eq(planned, 2, "nothing else asked for")
+    H.eq(FM.TableEmptyText("picks"):find("No plan yet", 1, true), nil, "an empty plan of an older snapshot: its own reason")
+    H.eq(planned, 0, "nothing asked for")
 end)
 
 -- FRV-421: without Questie no mob gets a level, so the Farm tab cannot fill from your kills; it says what it needs

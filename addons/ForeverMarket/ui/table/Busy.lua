@@ -13,16 +13,17 @@ local _, FM = ...
 --   * Picks, Craft, Flip, Learn and the Watchlist, Favorites and Ignored lists of Items: the pass of trade/Calc.lua,
 --     "Computing... 43%": its steps and the share of the one it is in, which never goes back within one pass (FRV-479:
 --     the plan's planning passes each fill their own slice of its step); a pass that follows the one before in the same
---     frame (queued behind it) starts from 0 again and says so, "Computing again... 5%". Only new data, Refresh and a
---     session's first view start one (FRV-673)
+--     frame (queued behind it) starts from 0 again and says so, "Computing again... 5%". What starts one: trade/Calc.lua
+--     (FM.RequestPass, FRV-721). Over Picks only for a new plan (FM.PlanPending): a pass for the other tabs' rows leaves
+--     the plan shown as it is and covers nothing
 --   * Upgrades and the Gear views of Favorites and Ignored: Pawn's scoring (trade/Upgrades.lua), "Scoring gear with
 --     Pawn... 611 / 28,111"
 --   * Farm: its pass (trade/Farm.lua), "Computing farm spots... 43%"
 --   * Learn's Level up list: the route's search once the pass is there (trade/Leveling.lua), "Working out the route...
 --     43%" (FRV-629; Balanced's share can end early, it needs fewer runs than it may)
 --   * Items' list of every item is never covered (FRV-485): its rows show at once, the rows on screen are worked out
---     when they are drawn (FM.DatabaseFresh), and its prices pass runs in the background, with Auto-refresh on after
---     login and after every new snapshot (trade/Database.lua); the footer says how far it is while it runs ("prices
+--     when they are drawn (FM.DatabaseFresh), and its prices pass runs in the background, after
+--     a login and a new snapshot with their triggers ticked (trade/Database.lua); the footer says how far it is while it runs ("prices
 --     of 2,000 of 7,674 items worked out...")
 --   * Sell, Auctions and Profit are drawn at once from data no pass computes: nothing ever covers them
 -- A computing that cannot tell how far it is gets a block running across the bar instead of a fill.
@@ -99,6 +100,7 @@ local function Busy(tab)
             return share, Percent("Working out the route...", share)
         end }
     end
+    if tab.picks and FM.PlanPending and not FM.PlanPending() then return nil end
     local delay = FM.TradeBusyDelay and FM.TradeBusyDelay()
     return { since = FM.TradeBusySince and FM.TradeBusySince() or Now(), delay = delay, Progress = function()
         local share, again

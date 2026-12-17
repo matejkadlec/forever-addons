@@ -430,7 +430,7 @@ H.test("crafters: a craft's materials are crafted only from its own character's 
         ["4300"] = ":" .. B(50) .. ":" .. B(250000) .. ":3",
         ["2300"] = ":1:" .. B(200000) .. ":3", ["2400"] = ":1:" .. B(200000) .. ":3",
     } }
-    FM.ComputeTrade(false)
+    FM.RequestPass("refresh")
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the pass ran through")
     local rows = {}

@@ -343,7 +343,7 @@ local function MarketRow(p)
 end
 
 -- A pick's status as of now (FRV-188, the column after Expected): FM.PickStatus (trade/Picks.lua) with the price of its
--- item in the pass shown when that pass is newer than the plan (the plan kept over a /reload with Auto-refresh off,
+-- item in the pass shown when that pass is newer than the plan (the plan kept over a /reload,
 -- FRV-633; a frozen plan, FRV-404, after a scan newer than the one it was frozen with)
 function FM.TablePickStatus(p)
     local trade = FM.trade

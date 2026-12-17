@@ -198,7 +198,7 @@ H.test("material reference: the history line of \"Past 3 days\" keeps the latest
         [HIDE] = ":" .. B(10) .. ":" .. B(780) .. ":3,:" .. B(40) .. ":" .. B(4440) .. ":3",
         ["2300"] = ":1:" .. B(5000) .. ":3",
     } }
-    FM.ComputeTrade(true)
+    FM.RequestPass("refresh")
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the pass ran through")
     local row = FM.trade.crafts[1]

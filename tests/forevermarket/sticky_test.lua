@@ -22,7 +22,7 @@ end
 local function Setup(auto)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = not auto
+    H.AutoRefresh(FM, auto)
     env.clock = 1000
     local state = { content = Lines("v2") }
     FM.StickyContent = function() return state.content end

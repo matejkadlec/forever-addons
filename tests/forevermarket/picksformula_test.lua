@@ -32,7 +32,7 @@ local G = 10000 -- copper per gold
 local function Load(files)
     local FM, env = H.LoadAddon("addons/ForeverMarket", files or PICK_FILES)
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
+    H.AutoRefresh(FM, true) -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     return FM, env
 end
@@ -289,7 +289,7 @@ H.test("picks formula: the dropdown saves a choice and plans nothing: it waits f
     H.same({ UI.name.optimized, UI.name.ppg, UI.name.pph }, { "Optimized profit", "Maximize PPG", "Maximize PPH" }, "names")
     local calls = {}
     FM.TableFromTop = function(tab) calls[#calls + 1] = "top " .. tostring(tab) end
-    FM.PlanPicks = function() calls[#calls + 1] = "plan" end
+    FM.RequestPass = function() calls[#calls + 1] = "plan" end
     FM.RefreshTable = function() calls[#calls + 1] = "refresh" end
     H.eq(UI.Label(), "Optimized profit", "the default's label")
     H.eq(UI.Choose("optimized"), false, "the entry chosen: nothing")
@@ -370,7 +370,7 @@ end
 -- A fresh plan with the formula (Refresh on a new install of the same market)
 local function FreshPlan(formula, castSecs)
     local FM, env = PassMarket(formula, castSecs)
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the fresh pass ran through")
     H.eq(FM.trade.pickPlan, 1, formula .. ": one pick planned")
@@ -383,7 +383,7 @@ H.test("picks formula: switching the formula and back gives the plan Refresh giv
         local fresh = { optimized = FreshPlan("optimized", castSecs), [other] = FreshPlan(other, castSecs) }
         H.eq(fresh.optimized ~= fresh[other], true, other .. ": the two formulas plan differently here")
         local FM, env = PassMarket("optimized", castSecs)
-        FM.PlanPicks("refresh")
+        FM.RequestPass("inputs")
         env.FlushTimers()
         H.eq(PlanLine(FM), fresh.optimized, other .. ": Optimized profit first")
         for _, formula in ipairs({ other, "optimized", other, "optimized" }) do
@@ -404,7 +404,7 @@ H.test("picks formula: Refresh while the pass of the Refresh before still runs p
     local fresh = { optimized = FreshPlan("optimized", 60.5), pph = FreshPlan("pph", 60.5) }
     for steps = 0, 40, 4 do
         local FM, env = PassMarket("optimized", 60.5)
-        FM.PlanPicks("refresh")
+        FM.RequestPass("inputs")
         env.FlushTimers()
         FM.PICKS_FORMULA_UI.Choose("pph")
         FM.TableRefresh("picks")
@@ -440,7 +440,7 @@ H.test("picks formula: a Maximize PPG plan never gives the count reason time (FR
     -- and a plan of the pass with Maximize PPG and a dynamic count names no time either
     local PFM, env = PassMarket("ppg", 60.5)
     PFM.GetSettings().tablePicksDynamic = true
-    PFM.PlanPicks("refresh")
+    PFM.RequestPass("inputs")
     env.FlushTimers()
     H.same({ PFM.trade.pickFormula, PFM.trade.pickPlan >= 1, PFM.trade.pickCountWhy ~= "time" }, { "ppg", true, true },
         "a dynamic PPG plan: " .. tostring(PFM.trade.pickCountWhy))

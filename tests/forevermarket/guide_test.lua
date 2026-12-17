@@ -321,7 +321,7 @@ local HELP_BEFORE = {
     { "status", "What is stored, last scans" },
     { "scan", "Deep scan now (AH open, once per 15 min)" },
     { "scanlog [n]", "The last deep scan attempts (10 without n): what the AH was busy with and what came back" },
-    { "perf [on|off]", "How long the last computing of the marketplace and the last gear scoring took, step by step; on: a chat line after each one" },
+    { "perf [on|off]", "What started the last computings of the marketplace, with Auto-refresh on or off and whether each made a new Picks plan; how long the last one and the last gear scoring took, step by step; on: a chat line after each one" },
     { "exclude / include <item links or IDs>", "Ignore items in the marketplace and its picks (or right-click a row > Ignore this item)" },
     { "excluded", "List ignored items" },
     { "chars", "Your characters on this realm and faction: gold, last seen, saved bags, bank and mailbox" },

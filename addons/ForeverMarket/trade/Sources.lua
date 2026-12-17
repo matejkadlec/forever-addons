@@ -1878,7 +1878,7 @@ local function SpecLook()
         FM.specVersion = (FM.specVersion or 0) + 1 -- (FM.RowsSignature)
         FM.sources = nil
         -- what the character can learn is an input of the rows and the plan
-        if FM.PlanWait and not FM.AutoRefresh() then FM.PlanWait("your specialization changed") end
+        if FM.PlanWait and not FM.AutoTrigger("spec") then FM.PlanWait("your specialization changed") end
         if FM.DataMoved then FM.DataMoved("spec") end
         return
     end
@@ -2915,12 +2915,12 @@ FM.On("SKILL_LINES_CHANGED", SkillChanged)
 FM.On("CHAT_MSG_SKILL", SkillChanged)
 
 ---------------------------------------------------------------- your recipes changed (FRV-208)
--- Every pass of the table builds the sources again (FM.ComputeTrade), so learning a recipe needs a pass: a recipe
+-- Every pass of the table builds the sources again (trade/Calc.lua), so learning a recipe needs a pass: a recipe
 -- learned (NEW_RECIPE_LEARNED), a profession window after which ForeverArtisan lists more learned recipes than before
 -- (it reads the window: its lists in memory are what FM.BuildSources reads) or that lists a learned recipe
 -- ForeverArtisan does not (ReadWindow, kept in WindowRecipes), and a pattern item a "known" check waited for, when its
--- tooltip says you know it (KnownNow), are such a change of the data a second later (FM.DataMoved, FRV-673: with
--- Auto-refresh on a pass follows; after such an item one that keeps the plan, since you learned nothing).
+-- tooltip says you know it (KnownNow), are such a change of the data a second later (FM.DataMoved, FRV-673: a
+-- plan follows with its trigger ticked; after such an item a pass that keeps the plan, since you learned nothing).
 -- FM.recipesVersion counts them: Refresh's tooltip says a recipe changed since the plan (ui/table/PicksRow.lua), as for
 -- your bags (FRV-63, FRV-98)
 FM.recipesVersion = 0
@@ -3048,8 +3048,8 @@ local function RecipesChangedSoon(force, window)
         FM.sources = nil
         if FM.PicksLearned then FM.PicksLearned() end -- a pick to learn whose recipe you know now is completed (FRV-626)
         if FM.DataMoved then FM.DataMoved("recipes", not (forced or changed)) end
-        -- Auto-refresh off: no pass comes, the open table says what waits for Refresh (FM.TabWaits)
-        if not FM.AutoRefresh() and FM.RefreshTable then FM.RefreshTable() end
+        -- no trigger ticked for it: no pass comes, the open table says what waits for Refresh (FM.TabWaits)
+        if not FM.AutoTrigger("recipes") and FM.RefreshTable then FM.RefreshTable() end
     end)
 end
 
@@ -3785,7 +3785,7 @@ end
 -- purchase on its way counts at the next look); in combat the look waits for its end. The plan stores the version
 -- it was made with (trade/Calc.lua), and Refresh's tooltip says your bags, bank or mail changed. FM.stockBase: the
 -- version of the session's first look (nil before it).
--- With Auto-refresh on a pass follows only when the units of an item the numbers read changed, over the bags, the bank
+-- A change counts for the plan (its trigger, FRV-721) only when the units of an item the numbers read changed, over the bags, the bank
 -- and the mail together (FRV-673: loot, food and arrows start none, nor does a mail taken out).
 local STOCK_SETTLE = 2
 FM.stockVersion = 0
@@ -3867,10 +3867,16 @@ end
 function FM.CheckStock()
     local ok, sig = pcall(StockSignature)
     if not ok then return false end
-    if ReadUnitsMoved() and FM.DataMoved then FM.DataMoved("stock") end
+    local unitsMoved = ReadUnitsMoved()
     -- your mail (FRV-309): a change of it alone moves the plan, never your pools (they follow your bags and bank)
     local mailOk, mailSig = pcall(MailSignature)
     local mailMoved = mailOk and mailSig ~= stockMailSig
+    -- at the mailbox (or just after it) a change is your mail's (FRV-721): what you take out counted before and moves no
+    -- unit, but makes a new plan where you ticked that trigger
+    local atMail = FM.MailOpen ~= nil and FM.MailOpen()
+    if FM.DataMoved and (unitsMoved or atMail and mailMoved and stockMailSig ~= nil and FM.AutoTrigger("mail")) then
+        FM.DataMoved(atMail and "mail" or "stock")
+    end
     local first = stockSig == nil
     if mailOk then stockMailSig = mailSig end
     if sig == stockSig then

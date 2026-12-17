@@ -9,7 +9,7 @@ local _, FM = ...
 -- Make full tooltip sticky opens a window with it on, or switches an open one of the row on. ui/table/Tooltips.lua builds the lines with the
 -- same builders as its hover tooltip (FM.StickyContent) and calls FM.StickyRefresh after every refresh of its data:
 --   * a window updates after every pass: Refresh here (what its tab's Refresh computes) or in the table, and with
---     Auto-refresh on every change of the data (FRV-673)
+--     Auto-refresh its ticked triggers (FRV-673, FRV-721)
 --   * its row gone (no longer a pick, filtered out): it keeps its last content and says so at the top
 -- A new window opens where the last one was left (tableStickyPos), offset from an open one at that place. Esc
 -- closes them all (UISpecialFrames, like the table and the price graph); closing the table leaves them.

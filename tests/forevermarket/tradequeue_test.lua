@@ -92,7 +92,7 @@ H.test("pass and a new plan: asked for in any step before the plan, one pass wit
     for name, input in pairs(INPUTS) do
         local FM, env = Load()
         input(FM, env)
-        FM.PlanPicks("first")
+        FM.RequestPass("refresh")
         End(FM, env)
         local want = M.Text(FM, FM.trade)
         H.eq(#FM.trade.setRows, name == "gold" and 0 or 1, "(its row among your set picks')")
@@ -100,16 +100,16 @@ H.test("pass and a new plan: asked for in any step before the plan, one pass wit
         for step = 1, 13 do
             FM, env = Load()
             local done = 0
-            FM.PlanPicks("first")
+            FM.RequestPass("refresh")
             seen[#seen + 1] = Until(FM, env, step)
             input(FM, env)
             FM.ViewChanged()
-            FM.PlanPicks("refresh")
-            FM.ComputeTrade(false, function() done = done + 1 end, "refresh", true)
+            FM.RequestPass("inputs")
+            FM.RequestPass("inputs", function() done = done + 1 end)
             End(FM, env)
             local passes = Passes(FM)
             H.eq(#passes, 1, name .. " in step " .. step .. ": one pass")
-            H.same({ passes[1].why, passes[1].again, passes[1].took }, { "first", "", "refresh" }, "its record")
+            H.same({ passes[1].why, passes[1].again, passes[1].took }, { "refresh", "", "inputs" }, "its record")
             H.eq(M.Text(FM, FM.trade) == want, true, name .. " in step " .. step .. ": the rows and the plan of a single pass")
             H.eq(done, 1, "onDone once")
         end
@@ -119,13 +119,13 @@ end)
 
 H.test("pass and a new plan: a pass that keeps the plan makes one when asked while it runs", function()
     local FM, env = Load()
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     End(FM, env)
     local at = FM.trade.pickAt
     env.clock = env.clock + 60
-    FM.ComputeTrade(false, nil, "reputation")
+    FM.RequestPass("late")
     Until(FM, env, 6)
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     End(FM, env)
     H.eq(#Passes(FM, 1), 1, "one pass")
     H.same({ FM.trade.pickAt, FM.trade.pickNow }, { at + 60, env.clock }, "with a new plan, as of its start")
@@ -134,21 +134,21 @@ end)
 H.test("pass and a new plan: asked for in the plan step the plan alone runs after it, for several requests once", function()
     local FM, env = Load()
     INPUTS.gold(FM)
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     End(FM, env)
     local want = M.Text(FM, FM.trade)
     FM, env = Load()
     local done = 0
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     H.eq(Until(FM, env, 14), 14, "in the plan step")
     INPUTS.gold(FM)
-    for _ = 1, 3 do FM.PlanPicks("refresh") end
-    FM.ComputeTrade(false, function() done = done + 1 end, "reputation") -- (nothing changed for it)
+    for _ = 1, 3 do FM.RequestPass("inputs") end
+    FM.RequestPass("reputation", function() done = done + 1 end) -- (nothing changed for it)
     H.eq(done, 0, "not yet")
     End(FM, env)
     local passes = Passes(FM)
     H.eq(#passes, 2, "one follows")
-    H.same({ passes[2].why, passes[2].flags }, { "refresh+reputation", "bqk" }, "the plan alone, behind the pass")
+    H.same({ passes[2].why, passes[2].flags }, { "inputs+reputation", "bqakp" }, "the plan alone, behind the pass")
     H.same({ passes[1].again, passes[1].took }, { "", "" }, "the first one took nothing along")
     H.eq(M.Text(FM, FM.trade) == want, true, "the rows and the plan of a single pass with the input")
     H.eq(done, 1, "onDone once")
@@ -172,7 +172,7 @@ end
 H.test("pass and changed sources: it starts again at once, the rows, plan and history of a pass started after the change", function()
     local FM, env = LoadScanned()
     ChangeRecipes(env)
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     End(FM, env)
     local want, history, plans = M.Text(FM, FM.trade), History(FM), #FM.R().plans
     H.eq(#history, 3, "(a line of each scan)")
@@ -186,12 +186,12 @@ H.test("pass and changed sources: it starts again at once, the rows, plan and hi
             return RunSliced(list, perFrame, fn, onDone, timing, counts)
         end
         FM.trade = { t = 1, crafts = { "the rows before" } }
-        FM.ComputeTrade(true, function() first = first + 1 end, "scan")
-        FM.PlanPicks("refresh")
+        FM.RequestPass("scan", function() first = first + 1 end)
+        FM.RequestPass("inputs")
         Until(FM, env, step)
         ChangeRecipes(env)
         FM.sources = nil
-        FM.ComputeTrade(false, function() second = second + 1 end, "recipes")
+        FM.RequestPass("recipes", function() second = second + 1 end)
         H.same({ FM.TradeProgress() }, { 0, true }, "step " .. step .. ": the loader starts from 0 and says so")
         H.eq(FM.trade.crafts[1], "the rows before", "the rows before stay")
         H.eq(#alive >= 1, true, "(a list was read)")
@@ -204,7 +204,7 @@ H.test("pass and changed sources: it starts again at once, the rows, plan and hi
         End(FM, env)
         local passes = Passes(FM)
         H.eq(#passes, 1, "step " .. step .. ": one record")
-        H.same({ passes[1].why, passes[1].again, passes[1].took }, { "scan", "recipes", "refresh" }, "what came")
+        H.same({ passes[1].why, passes[1].again, passes[1].took }, { "scan", "recipes", "inputs" }, "what came")
         H.eq(M.Text(FM, FM.trade) == want, true, "step " .. step .. ": the rows and the plan of a pass started after it")
         H.same(History(FM), history, "step " .. step .. ": the history of one, each scan once")
         H.eq(#FM.R().plans, plans, "step " .. step .. ": the plan given up is not in the plan log")
@@ -214,16 +214,16 @@ end)
 
 H.test("pass and changed sources: a plan on the rows kept becomes a whole pass", function()
     local FM, env = Load()
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     End(FM, env)
     env.Frame()
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     H.eq(StepNow(FM), 12, "(only the plan's steps)")
     FM.sources = nil
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     End(FM, env)
     local passes = Passes(FM, 1)
-    H.same({ #passes, passes[1].flags, passes[1].again }, { 1, "", "refresh" }, "started again, no row kept")
+    H.same({ #passes, passes[1].flags, passes[1].again }, { 1, "ap", "inputs" }, "started again, no row kept")
     H.same({ passes[1].steps[1][1], #passes[1].steps }, { 1, 15 }, "every step")
 end)
 
@@ -240,10 +240,10 @@ H.test("pass and a new snapshot: both scans keep their line of the history, the 
         local FM, env = Load()
         local r, old = FM.R(), FM.R().last.t
         r.scans[#r.scans + 1] = "r" .. FM.Enc(math.floor((old - FM.EPOCH) / 60)) .. ",fm,9,9,0,0,0,Tester,0,0" -- a deep scan
-        FM.ComputeTrade(true, nil, "scan")
+        FM.RequestPass("scan")
         Until(FM, env, step)
         NewSnapshot(FM, env)
-        FM.ComputeTrade(true, nil, "scan")
+        FM.RequestPass("scan")
         End(FM, env)
         H.eq(#Passes(FM), 1, "step " .. step .. ": one pass")
         H.eq(FM.trade.t, env.clock, "of the new snapshot")
@@ -271,15 +271,15 @@ H.test("pass and deleted data: it ends without numbers, the next scan's pass run
         local FM, env = Load(case ~= "while it runs" and QUESTIE_FILES or nil)
         local done = 0
         if case ~= "while it runs" then Questie(env, 900) end
-        FM.ComputeTrade(false, function() done = done + 1 end, "first")
+        FM.RequestPass("refresh", function() done = done + 1 end)
         if case == "while it runs" then Until(FM, env, 5) else env.Frame() end
         local last = Wipe(FM)
-        if case == "while it runs" then FM.PlanPicks("refresh") end
+        if case == "while it runs" then FM.RequestPass("inputs") end
         env.AllFrames()
         H.same({ FM.TradeBusy(), FM.trade.empty, done }, { false, true, 1 }, case .. ": it ended, the tables have no numbers")
         H.eq(#Passes(FM), 0, case .. ": no record of it")
         FM.R().last = last
-        FM.ComputeTrade(true, nil, "scan")
+        FM.RequestPass("scan")
         End(FM, env)
         H.eq(FM.trade.t, last.t, case .. ": the next scan's numbers")
     end
@@ -288,30 +288,30 @@ end)
 H.test("pass and changed sources: three new starts at most, then one whole pass after it", function()
     local FM, env = Load()
     local done = 0
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     for i = 1, 8 do
         for _ = 1, 3 do env.Frame() end
         FM.sources = nil
-        FM.ComputeTrade(false, function() done = done + 1 end, i % 2 == 0 and "skill" or "recipes")
+        FM.RequestPass(i % 2 == 0 and "skill" or "recipes", function() done = done + 1 end)
     end
     H.eq(done, 0, "(none is done)")
     End(FM, env)
     local passes = Passes(FM)
     H.eq(#passes, 2, "the pass and one for all the others")
     H.same({ passes[1].again, passes[1].took }, { "recipes+skill", "" }, "what it started again for")
-    H.same({ passes[2].flags, passes[2].why }, { "bq", "skill+recipes" }, "the one behind it: everything")
+    H.same({ passes[2].flags, passes[2].why }, { "bqap", "skill+recipes" }, "the one behind it: everything")
     H.eq(done, 8, "every onDone once")
 end)
 
 H.test("pass and item data: what arrives while it runs takes a new plan along, without a new start", function()
     local FM, env = Load()
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     Until(FM, env, 8)
     FM.itemsVersion = (FM.itemsVersion or 0) + 1
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     End(FM, env)
     local passes = Passes(FM)
-    H.same({ #passes, passes[1].again, passes[1].took }, { 1, "", "refresh" }, "one pass")
+    H.same({ #passes, passes[1].again, passes[1].took }, { 1, "", "inputs" }, "one pass")
 end)
 
 H.test("pass and changed sources: the completed picks that left for the plan given up are still told to the sniper", function()
@@ -322,10 +322,10 @@ H.test("pass and changed sources: the completed picks that left for the plan giv
         return nil, calls == 1 and { "777" } or {}
     end
     FM.SnipeFollowPlan = function(picks) told = picks end
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     Until(FM, env, 14)
     FM.sources = nil
-    FM.ComputeTrade(false, nil, "skill")
+    FM.RequestPass("skill")
     End(FM, env)
     H.eq(calls, 2, "(the plan was started twice)")
     H.same({ told[1].key, #told[1].buys }, { "777", 0 }, "it buys nothing more")
@@ -344,19 +344,19 @@ H.test("the first pass waits for Questie's data: one pass, its requests served, 
         built = built + 1
         return BuildSources(...)
     end
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     for _ = 1, 5 do env.Frame() end
     H.same({ FM.TradeBusy(), FM.TradeProgress() }, { true, 0, false }, "it waits, its loader at 0")
     H.eq(built, 0, "nothing read yet")
     FM.sources = nil
-    FM.ComputeTrade(false, function() done = done + 1 end, "skill")
+    FM.RequestPass("skill", function() done = done + 1 end)
     End(FM, env)
     local passes = Passes(FM)
-    H.same({ #passes, passes[1].why, passes[1].again, passes[1].took }, { 1, "first", "", "skill" }, "one pass, started once")
+    H.same({ #passes, passes[1].why, passes[1].again, passes[1].took }, { 1, "refresh", "", "skill" }, "one pass, started once")
     H.same({ built, done }, { 1, 1 }, "one build of the sources, onDone once")
     H.eq(#FM.trade.picks > 0, true, "with its plan")
     -- the next one waits for nothing
-    FM.ComputeTrade(false, nil, "refresh")
+    FM.RequestPass("refresh")
     H.eq(StepNow(FM), 1, "it starts within the call")
     End(FM, env)
 end)
@@ -367,7 +367,7 @@ H.test("the first pass and Questie: an error in the read ends it, the pass runs 
     local errors = 0
     env.geterrorhandler = function() return function() errors = errors + 1 end end
     FM.RecipeNameOf = function() error("broken data") end
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     End(FM, env)
     H.same({ #Passes(FM), errors, FM.QuestiePatterns() }, { 1, 1, false }, "one pass, the error said once, no QuestieDB")
     H.eq(#FM.trade.crafts > 0, true, "with its rows")
@@ -379,26 +379,26 @@ H.test("pass: /fm perf says what it started again for and what it took along", f
     local FM, env = Load()
     FM.GetSettings().timingChat = true
     local from = #env.printed
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     Until(FM, env, 5)
     FM.sources = nil
-    FM.ComputeTrade(false, nil, "recipes")
+    FM.RequestPass("recipes")
     env.Frame()
     Until(FM, env, 5)
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     End(FM, env)
-    local line = FM.TimingLines()[1]
-    H.eq(line:find("started again for your recipes, took along Refresh", 1, true) ~= nil, true, line)
-    H.eq(Plain(env.printed[from + 1]):find("[FM] Everything computed for Picks shown (started again for your recipes, took along Refresh): ",
+    local line = FM.TimingLines()[2]
+    H.eq(line:find("started again for your recipes, took along a changed Picks input", 1, true) ~= nil, true, line)
+    H.eq(Plain(env.printed[from + 1]):find("[FM] Everything computed for Refresh (started again for your recipes, took along a changed Picks input): ",
         1, true), 1, "the chat line")
     -- a plan alone
-    FM.PlanPicks("refresh")
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
+    FM.RequestPass("inputs")
     End(FM, env)
     for _, text in ipairs(FM.TimingLines()) do
         if text:find("Last new plan", 1, true) then line = text end
     end
-    H.eq(line:find("for Refresh (took along Refresh): ", 1, true) ~= nil, true, line)
+    H.eq(line:find("for a changed Picks input (took along a changed Picks input): ", 1, true) ~= nil, true, line)
     -- a line of 1.169, without the two fields
     env.ForeverMarketDB.timings[#env.ForeverMarketDB.timings + 1] = "pass,1,1.169.0,open,w,1,2,0.10,2,,1:1:2"
     local old = FM.TimingLast("pass")
