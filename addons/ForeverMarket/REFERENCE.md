@@ -2485,8 +2485,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         is taken, not what you held.
       * **What the crafts used** is not bought again. What was neither bought nor set aside for the pick came from what
         was there at that craft: the maker's units stay charged to it, whatever else of the item you hold; any other was
-        yours ("2 of yours" in the tooltip). A half made or completed maker does not list the units a new plan's pick uses
-        from your bags either.
+        yours ("2 of yours" in the tooltip). When the craft took units another pick had set aside, bought or crafted for
+        itself, as many are made or bought again, until the pick that took them is completed. A half made or completed
+        maker does not list the units a new plan's pick uses from your bags, nor those a completed pick used in place of
+        crafting its own.
       * **The money**: the Invest of the pick that takes them is less by what those units would have cost, the maker's
         Expected counts them at that price instead of their sale, and its deposit is only of what it lists. So the
         summary's Invest, the budget and Expected count each unit once, and a new plan spends the gold saved on further
