@@ -20,7 +20,7 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledge
 local B = F.Base36
 local NOW_MINUTES = 400000
 local G = 10000
-local MAT, SALT, LEGS, HIDE = "900", "201", "202", "203"
+local MAT, SALT, LEGS, HIDE, CURED = "900", "201", "202", "203", "204"
 
 local function Records(perInterval)
     local list = {}
@@ -37,7 +37,7 @@ local function Records(perInterval)
     return table.concat(list, ";")
 end
 
-local PRICE = { [MAT] = 1000, [SALT] = 10000, [LEGS] = 60000, [HIDE] = 30000, ["204"] = 20000 }
+local PRICE = { [MAT] = 1000, [SALT] = 10000, [LEGS] = 60000, [HIDE] = 30000, [CURED] = 20000 }
 local function Craft(key, parts)
     local cost, list = 0, {}
     for i, part in ipairs(parts) do
@@ -104,14 +104,23 @@ local function World(amounts, opt)
     end
     function w.Steps(key) return (FM.PickStepsText(w.Pick(key)):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
     function w.Buy(key, n) FM.LogPurchase(key, n, n * 1000) w.bags[key] = (w.bags[key] or 0) + n env.FlushTimers() end
+    -- crafts of a recipe until n units are made, with the craft log's line as trade/Crafts.lua writes it (the units of each
+    -- material the batch took)
     function w.Craft(key, n)
-        local r = FM.R()
+        local r, mats, crafts = FM.R(), {}, n
         r.crafts = r.crafts or {}
-        r.crafts[#r.crafts + 1] = string.format("%d,%s,%d,%d", env.clock, key, n, n)
-        w.bags[key] = (w.bags[key] or 0) + n
         for _, row in ipairs(w.recipes or w.rows.crafts) do
-            if row.key == key then for _, p in ipairs(row.parts) do w.bags[p.key] = (w.bags[p.key] or 0) - p.n * n end end
+            if row.key == key then
+                crafts = math.ceil(n / (row.craft and row.craft.makes or 1))
+                n = crafts * (row.craft and row.craft.makes or 1)
+                for i, p in ipairs(row.parts) do
+                    mats[i] = string.format("%s:%d:%d:%d", p.key, p.n * crafts, p.n * crafts * PRICE[p.key], w.bags[p.key] or 0)
+                    w.bags[p.key] = (w.bags[p.key] or 0) - p.n * crafts
+                end
+            end
         end
+        r.crafts[#r.crafts + 1] = string.format("%d,%s,%d,%d,%s,1,%s", env.clock, key, n, crafts, FM.PlayerName(), table.concat(mats, "/"))
+        w.bags[key] = (w.bags[key] or 0) + n
         FM.PickCrafted(key)
         env.FlushTimers()
     end
@@ -468,16 +477,20 @@ end)
 local function Scene()
     local w = World()
     local FM, now = w.FM, w.env.clock
-    -- log: { seconds ago, "craft" / "buy" / "post", item, units }, the oldest first
-    local function Links(log, bags, picks)
+    -- log: { seconds ago, "craft" / "buy" / "post", item, units, the materials a craft took as the craft log names them (none:
+    -- a line that does not), who crafted (you) }, the oldest first; bags: the salt there, others: the other items
+    local function Links(log, bags, picks, others)
         local r = FM.R()
         r.crafts, r.buys, r.posts = {}, {}, {}
         for _, l in ipairs(log) do
             local t = now - l[1]
             if l[2] == "craft" then r.crafts[#r.crafts + 1] = string.format("%d,%s,%d,%d", t, l[3], l[4], l[4])
+                .. (l[5] and "," .. (l[6] or FM.PlayerName()) .. ",1," .. l[5] or "")
             elseif l[2] == "buy" then r.buys[#r.buys + 1] = string.format("%d,%s,%d,%d,%s", t, l[3], l[4], l[4] * 10000, FM.PlayerName())
             else r.posts[#r.posts + 1] = table.concat({ FM.Stamp(t), FM.PlayerName(), l[3], B(l[4]), B(PRICE[l[3]]) }, ",") end
         end
+        for key in pairs(w.bags) do w.bags[key] = nil end
+        for key, n in pairs(others or {}) do w.bags[key] = n end
         w.bags[SALT] = bags
         for i, p in ipairs(picks) do p.rank = i end
         FM.trade = { picks = picks }
@@ -838,6 +851,132 @@ H.test("links: never more than there is, never round in a circle (random picks)"
     end
 end)
 
+-- The maintainer's own chain (Devilsaur Leggings): the salt goes into a hide the leggings cure themselves, two at a time
+H.test("links: salt that goes into a hide the leggings cure themselves is used once the hides are cured", function()
+    local w = World({ { SALT, 1 }, { LEGS, 4 } }, { rows = function(rows)
+        rows[3] = nil
+        rows[2].parts[1] = { key = CURED, n = 1, unit = PRICE[SALT] / 2, src = "craft", makes = 2, recipe = "Cured",
+            parts = { { key = SALT, n = 1, unit = PRICE[SALT], src = "ah" } } }
+    end })
+    local FM, env = w.FM, w.env
+    w.recipes = { w.rows.crafts[1], w.rows.crafts[2], { key = CURED, craft = { makes = 2 }, parts = { { key = SALT, n = 1 } } } }
+    FM.FreezePick(LEGS)
+    local function Is(what, left, n, used)
+        env.clock = env.clock + 60
+        FM.LinksStale()
+        local link = (FM.LinksOf(w.Pick(LEGS)))[1]
+        H.same({ w.Left(LEGS, SALT), link and link.n, link and link.used }, { left, n, used }, what)
+        H.eq(w.Steps(SALT):find("keep 1 for pick #1", 1, true) ~= nil, n == 1, what .. ": the maker keeps it")
+    end
+    Is("planned: 2 crafts of hides take 2", 1, 1, 0)
+    w.Craft(SALT, 1)
+    Is("made", 1, 1, 0)
+    w.Buy(SALT, 1)
+    Is("the other one bought", 0, 1, 0)
+    w.Craft(CURED, 2)
+    Is("2 hides cured with the one bought", 0, 1, 0)
+    w.Craft(CURED, 2)
+    Is("4 hides cured", 0, 1, 1)
+    w.Craft(LEGS, 2)
+    Is("2 leggings made of them", 0, 1, 1)
+    -- 2 hides sold instead: they are cured again, with one more salt
+    w.Post(CURED, 2)
+    Is("the other 2 hides listed", 1)
+end)
+
+-- A craft log line names what its batch took: the links read it, whatever the plan says
+H.test("links: what a batch took is read from the craft log, also through two steps and beside another pick's batches", function()
+    local w, Links, Maker, _, Made = Scene()
+    local FM = w.FM
+    -- leggings that cure their hides themselves: the salt is for these
+    local function Legs(n, salt, more)
+        more = more or {}
+        more.frozen, more.mats = true, more.mats or { [CURED] = { craft = n }, [SALT] = { ah = salt } }
+        local p = Pick(w.env.clock - 1200, LEGS, n, { { SALT, salt, 10000 } }, more)
+        p.mats = more.mats
+        return p
+    end
+    local function Cure(ago, n, salt) return { ago, "craft", CURED, n, SALT .. ":" .. salt .. ":0:0" } end
+    local made = { 1100, "craft", SALT, 4 }
+    H.same({ Links({ made, Cure(1000, 4, 2) }, 2, { Maker(4), Legs(8, 4) }, { [CURED] = 4 }), w.Left(LEGS, SALT) }, { "201>202:201=4/2", 0 }, "2 of 4 used")
+    H.same({ Links({ made, { 1000, "craft", CURED, 4 } }, 4, { Maker(4), Legs(8, 4) }, { [CURED] = 4 }), w.Left(LEGS, SALT) },
+        { "201>202:201=4/0", 0 }, "a line without its materials tells of none")
+    H.same({ Links({ made, Cure(1000, 4, 2), { 900, "craft", LEGS, 4, CURED .. ":4:0:4" } }, 2, { Maker(4), Legs(8, 4) }), w.Left(LEGS, SALT) },
+        { "201>202:201=4/2", 0 }, "the hides are in the leggings")
+    H.same({ Links({ made, Cure(1000, 4, 2) }, 2, { Maker(4), Legs(8, 4) }), w.Left(LEGS, SALT) }, { "201>202:201=2/0", 2 },
+        "the hides are gone: they are cured again, for 2 more")
+    H.same({ Links({ made, { 1000, "craft", CURED, 4, SALT .. ":2:0:0", "Another" } }, 4, { Maker(4), Legs(8, 4) }, { [CURED] = 4 }), w.Left(LEGS, SALT) },
+        { "201>202:201=4/0", 0 }, "another character's batch")
+    -- salt nobody made, in the hides of leggings you have not acted on yet (their own first craft freezes them)
+    local fresh = Legs(8, 4)
+    fresh.frozen = nil
+    H.same({ Links({ Cure(1000, 4, 2) }, 0, { fresh }, { [CURED] = 4 }), w.Left(LEGS, SALT) }, { ">202:201=2/2", 2 }, "2 of yours used, 2 to buy")
+    -- a batch is a pick's only as far as it counts for it
+    H.same({ Links({ made, Cure(1000, 8, 4) }, 0, { Maker(4), Legs(4, 4) }, { [CURED] = 8 }), w.Left(LEGS, SALT) }, { "201>202:201=2/2", 2 },
+        "8 hides of which it needs 4")
+    local function Batch(n) return { 1000, "craft", LEGS, n, SALT .. ":" .. n .. ":0:0" } end
+    local frozen = { frozen = true, base = 2, target = 10 }
+    H.same({ Links({ { 1100, "craft", SALT, 8 }, Batch(6) }, 2, { Maker(8), Made(LEGS, 8, { { SALT, 8, 10000 } }, frozen) }), w.Left(LEGS, SALT) },
+        { "201>202:201=6/4", 2 }, "2 of the 6 were made before its plan")
+    H.eq(Links({ made, Batch(4) }, 0, { Maker(4), Made(LEGS, 4, { { SALT, 4, 10000 } }, { frozen = true, target = 2 }) }), "201>202:201=2/2",
+        "its amount set to 2 since: the other 2 are not its")
+    -- hides of yours go first: those it cured are the ones that were listed
+    local held = { mats = { [CURED] = { stock = 4, craft = 4 }, [SALT] = { ah = 2 } }, took = { stock = { [CURED] = 4 } } }
+    local log = { { 1100, "craft", SALT, 2 }, Cure(1000, 4, 2), { 900, "craft", LEGS, 4, CURED .. ":4:0:8" } }
+    H.same({ Links(log, 0, { Maker(2), Legs(8, 2, held) }), w.Left(LEGS, SALT) }, { "none", 2 }, "cured again")
+    H.same({ Links(log, 0, { Maker(2), Legs(8, 2, held) }, { [CURED] = 4 }), w.Left(LEGS, SALT) }, { "201>202:201=2/2", 0 }, "still there")
+    -- the salt goes into an oil, the oil into the hide (and by the other item numbers: no order of theirs decides)
+    local OIL = "205"
+    PRICE[OIL] = 5000
+    for _, ids in ipairs({ { OIL, CURED }, { CURED, OIL } }) do
+        local OIL2, HIDE2 = ids[1], ids[2]
+        local deep = { [HIDE2] = { craft = 4 }, [OIL2] = { craft = 4 }, [SALT] = { ah = 4 } }
+        local oil, cured = { 1050, "craft", OIL2, 4, SALT .. ":4:0:4" }, { 1000, "craft", HIDE2, 4, OIL2 .. ":4:0:4" }
+        local legs = { 900, "craft", LEGS, 4, HIDE2 .. ":4:0:4" }
+        H.same({ Links({ made, oil }, 0, { Maker(4), Legs(4, 4, { mats = deep }) }, { [OIL2] = 4 }), w.Left(LEGS, SALT) }, { "201>202:201=4/4", 0 }, "oil")
+        H.same({ Links({ made, oil, cured }, 0, { Maker(4), Legs(4, 4, { mats = deep }) }, { [HIDE2] = 4 }), w.Left(LEGS, SALT) },
+            { "201>202:201=4/4", 0 }, "its oil in the hides")
+        H.same({ Links({ made, oil, cured, legs }, 0, { Maker(4), Legs(4, 4, { mats = deep }) }), w.Left(LEGS, SALT) }, { "201>202:201=4/4", 0 },
+            "and those in the leggings")
+    end
+    PRICE[OIL] = nil
+    -- two picks that cure their own: what is left of the hides is one's, the older plan's
+    local bag = Made(HIDE, 4, { { SALT, 2, 10000 } }, { frozen = true, planAt = w.env.clock - 1100, mats = { [CURED] = { craft = 4 }, [SALT] = { ah = 2 } } })
+    log = { { 1150, "craft", SALT, 4 }, Cure(1000, 4, 2), Cure(900, 4, 2) }
+    H.same({ Links(log, 0, { Maker(4), Legs(4, 2), bag }, { [CURED] = 8 }), w.Left(LEGS, SALT), w.Left(HIDE, SALT) },
+        { "201>202:201=2/2 201>203:201=2/2", 0, 0 }, "all 8 hides there")
+    H.same({ Links(log, 0, { Maker(4), Legs(4, 2), bag }, { [CURED] = 4 }), w.Left(LEGS, SALT), w.Left(HIDE, SALT) },
+        { "201>202:201=2/2", 0, 2 }, "4 of them listed: one of the two cures again")
+end)
+
+H.test("links: a recipe that makes two, a purchase that waits for the server's answer", function()
+    local w, Links, Maker, Frozen = Scene()
+    local FM = w.FM
+    -- the third pick makes 4 salts itself, 2 of them spare: its plan counts those as stock
+    local function Own(spare)
+        return Pick(w.env.clock - 1200, HIDE, 4, {}, { mats = { [SALT] = { craft = 4 } }, took = { stock = { [SALT] = spare }, made = { [SALT] = spare } } })
+    end
+    for _, spare in ipairs({ 0, 2 }) do
+        H.same({ Links({ { 1000, "craft", SALT, 8 } }, 8, { Maker(4), Own(spare), Frozen(LEGS, 4) }), w.Left(LEGS, SALT) }, { "201>202:201=4/0", 0 },
+            spare .. " spare ones are not yours")
+    end
+    -- and it needs no more than its crafts take: the spare one is there for the others
+    local three = Pick(w.env.clock - 1200, HIDE, 3, {}, { mats = { [SALT] = { craft = 4 } }, took = { stock = {}, made = { [SALT] = 1 } } })
+    H.same({ Links({ { 1000, "craft", SALT, 5 } }, 4, { Maker(1), three, Frozen(LEGS, 1) }), w.Left(LEGS, SALT) }, { "201>202:201=1/0", 0 },
+        "4 there, 3 of them for its crafts")
+    local log = { { 1000, "craft", SALT, 2 }, { 900, "craft", LEGS, 2 } }
+    local function Left(...)
+        Links(...)
+        return w.Left(LEGS, SALT)
+    end
+    H.eq(Left(log, 0, { Maker(2), Frozen(LEGS, 4) }), 2, "2 to buy")
+    FM.SnipeInFlight = function(key) return key == SALT and 2 or 0 end
+    H.eq(Left(log, 0, { Maker(2), Frozen(LEGS, 4) }), 0, "bought, no answer yet")
+    FM.SnipeInFlight = nil
+    log[3] = { 10, "buy", SALT, 2 }
+    H.eq(Left(log, 2, { Maker(2), Frozen(LEGS, 4) }), 0, "and with it")
+end)
+
 -- Sessions played through the AddOn's own plans, purchases, crafts and posts, with bags that follow. After each step:
 --   * the picks never end short of the item: what they still buy, what is in the bags and what the links say is still made
 --     cover all their crafts left
@@ -848,16 +987,32 @@ H.test("links: nobody ends short, whatever was bought, made, used and posted bef
         math.randomseed(seed)
         local R = math.random
         local log = {}
-        -- in some the third pick crafts its salt itself
-        local own = R(3) == 1
-        local w = World({}, { bags = { [SALT] = R(0, 2), [MAT] = 1000 }, rows = own and function(rows)
-            local part = rows[3].parts[1]
-            part.src, part.unit, part.makes, part.recipe = "craft", PRICE[MAT], 1, "Recipe " .. SALT
-            part.parts = { { key = MAT, n = 1, unit = PRICE[MAT], src = "ah" } }
-        end or nil })
+        -- in some the third pick crafts its salt itself, in others the salt goes into a hide the leggings craft themselves, two
+        -- at a time (as Devilsaur Leggings do)
+        local chain = R(3) == 1
+        local own = not chain and R(2) == 1 or R(6) == 1
+        -- (and in some of these a third pick makes such hides to sell)
+        local maker = chain and not own and R(2) == 1
+        local w = World({}, { bags = { [SALT] = R(0, 2), [MAT] = 1000 }, rows = function(rows)
+            if own then
+                local part = rows[3].parts[1]
+                part.src, part.unit, part.makes, part.recipe = "craft", PRICE[MAT], 1, "Recipe " .. SALT
+                part.parts = { { key = MAT, n = 1, unit = PRICE[MAT], src = "ah" } }
+            end
+            if chain then
+                rows[2].parts[1] = { key = CURED, n = 1, unit = PRICE[SALT] / 2, src = "craft", makes = 2, recipe = "Recipe " .. CURED,
+                    parts = { { key = SALT, n = 1, unit = PRICE[SALT], src = "ah" } } }
+            end
+            if maker then
+                rows[3] = Craft(CURED, { { SALT, 1 } })
+                rows[3].craft.makes, rows[3].cost, rows[3].profit = 2, PRICE[SALT] / 2, PRICE[CURED] * 0.95 - PRICE[SALT] / 2
+            end
+        end })
         local FM, env, all = w.FM, w.env, w.rows.crafts
-        w.recipes = all
-        local EACH = { [LEGS] = 2, [HIDE] = 1 }
+        w.recipes = { all[1], all[2], all[3], not maker and { key = CURED, craft = { makes = 2 }, parts = { { key = SALT, n = 1 } } } or nil }
+        local EACH = { [LEGS] = chain and 0 or 2, [HIDE] = 1, [CURED] = maker and 0.5 or nil }
+        local made2 = 0 -- the hides made to sell: the leggings leave them alone
+        local cured = {} -- by pick and plan: the crafts of hides made for it
         local posted, mixed = false, false
         local selfMade = {} -- by pick and plan: the salt it crafted for itself
         local took = {} -- by pick and plan: the units its crafts took that were not its own
@@ -865,6 +1020,9 @@ H.test("links: nobody ends short, whatever was bought, made, used and posted bef
         -- the salt a pick still crafts for itself
         local function SelfCrafts(p) return p.mats and p.mats[SALT] and p.mats[SALT].craft or 0 end
         local function SelfLeft(p) return FM.PickDone(p) and 0 or math.max(0, SelfCrafts(p) - (selfMade[Id(p)] or 0)) end
+        -- the crafts of hides its plan makes, and those left
+        local function Cures(p) return chain and p.key == LEGS and p.mats and p.mats[CURED] and (p.mats[CURED].craft or 0) / 2 or 0 end
+        local function CuresLeft(p) return FM.PickDone(p) and 0 or math.max(0, Cures(p) - (cured[Id(p)] or 0)) end
         -- of the salt: what a pick's crafts left need, and what of its own is left for them
         local function Wants(p)
             if FM.PickDone(p) then return 0, 0 end
@@ -872,8 +1030,23 @@ H.test("links: nobody ends short, whatever was bought, made, used and posted bef
             local made = math.min(p.made or 0, math.max(0, (FM.PickProgress(p) or 0) - (p.base or 0)))
             local own = p.took and p.took.stock and p.took.stock[SALT] or 0
             for _, b in ipairs(p.buys or {}) do if b.key == SALT then own = own + math.min(b.ah, FM.UnitsBought(p, SALT)) end end
-            local need = each * ((p.made or 0) - made)
-            return need, math.max(0, math.min(need, own + (selfMade[Id(p)] or 0) - each * made + (took[Id(p)] or 0)))
+            local need, used = each * ((p.made or 0) - made) + CuresLeft(p), each * made + (cured[Id(p)] or 0)
+            return need, math.max(0, math.min(need, own + (selfMade[Id(p)] or 0) - used + (took[Id(p)] or 0)))
+        end
+        -- hides are made for a pick that cures its own: the salt they took, its own first
+        local function Cured(p, n)
+            local _, mine = Wants(p)
+            local n2 = math.max(0, n - mine)
+            took[Id(p)], cured[Id(p)] = (took[Id(p)] or 0) + n2, (cured[Id(p)] or 0) + n
+            return n2
+        end
+        -- the maker of hides to sell left the plan or has a new one: the hides in the bags are those of the pick that cures them
+        local function MakerLeft(legs, hides)
+            local p, q = w.Pick(LEGS), w.Pick(CURED)
+            if made2 == 0 or q and Id(q) == hides then return end
+            mixed = true
+            if p and Id(p) == legs then Cured(p, math.min(made2 / 2, CuresLeft(p))) end
+            made2 = 0
         end
         local function Free()
             local n = w.bags[SALT] or 0
@@ -926,9 +1099,12 @@ H.test("links: nobody ends short, whatever was bought, made, used and posted bef
                     local ah = 0
                     for _, b in ipairs(p.buys or {}) do if b.key == SALT then ah = b.ah - math.min(b.ah, FM.UnitsBought(p, SALT)) end end
                     if left > ah then Fail("a link adds to what " .. p.key .. " buys") end
-                    if planned and p.frozen and not FM.PickDone(p) then
-                        local gold, mat = FM.LinkedTotals(p, links), w.Left(p.key, MAT) or 0
-                        local salt = (gold - mat * PRICE[MAT]) / PRICE[SALT]
+                    -- (not of one that cures its hides: FM.FrozenNeeds tells what is left of a material by the share of the
+                    -- crafts made, whatever they took, FRV-737)
+                    if planned and p.frozen and not FM.PickDone(p) and Cures(p) == 0 then
+                        local gold = FM.LinkedTotals(p, links)
+                        for _, b in ipairs(FM.PickBuysLeft(p)) do if b.key ~= SALT then gold = gold - b.ah * PRICE[b.key] end end
+                        local salt = gold / PRICE[SALT]
                         -- (a unit its crafts took of another's is bought again for that one: never more gold than it was frozen with)
                         local function Off(n) return n - left > 0.01 or left - n > Gone() + Unknown() + 0.01 end
                         if Off(salt) then Fail(string.format("%s's gold is for %.2f, it buys %d", p.key, salt, left)) end
@@ -985,25 +1161,39 @@ H.test("links: nobody ends short, whatever was bought, made, used and posted bef
             if what == 1 or not p then
                 -- a new plan, with or without a maker and the others
                 local rows = {}
-                for _, key in ipairs({ SALT, LEGS, HIDE }) do if R(3) > 1 then rows[#rows + 1] = key end end
+                for _, key in ipairs({ SALT, LEGS, all[3].key }) do if R(3) > 1 then rows[#rows + 1] = key end end
                 w.rows.crafts = {}
                 for _, key in ipairs(rows) do for _, row in ipairs(all) do if row.key == key then w.rows.crafts[#w.rows.crafts + 1] = row end end end
                 env.clock = env.clock + 600
                 for _, q in ipairs(FM.trade.picks) do
-                    mixed = mixed or EACH[q.key] ~= nil and FM.PickDone(q)
+                    -- (nor whose salt is in the hides a new plan takes as your stock)
+                    mixed = mixed or EACH[q.key] ~= nil and FM.PickDone(q) or not q.frozen and (cured[Id(q)] or 0) > 0
                     -- (with a completed pick that left goes which of the purchases were its: the others' count as older than they are)
                     sharesLeft = sharesLeft or FM.PickDone(q) and FM.UnitsBought(q, SALT) > 0
                     unsure = unsure or own and q.key == SALT and (FM.PickProgress(q) or 0) > 0 or (selfMade[Id(q)] or 0) > 0
                 end
+                local legs, hides = w.Pick(LEGS) and Id(w.Pick(LEGS)), w.Pick(CURED) and Id(w.Pick(CURED))
                 w.Plan()
+                MakerLeft(legs, hides)
+                -- (a maker of your number has counted them as its own progress)
+                local salt = w.Pick(SALT)
+                if salt and (salt.base or 0) > 0 then selfMade = {} end
                 planned = true
                 log[#log + 1] = "a new plan of " .. table.concat(rows, ", ")
             elseif what == 2 then
-                local n = R(4)
+                local n, before = R(4), Id(p)
+                local legs, hides = w.Pick(LEGS) and Id(w.Pick(LEGS)), w.Pick(CURED) and Id(w.Pick(CURED))
                 local set = FM.SetPickAmount(p.key, n)
                 log[#log + 1] = "the amount of " .. p.key .. " set to " .. n .. ": " .. tostring(set)
                 -- (the maker's new total counts all that was crafted as its own: "3 are done already, so that is its total")
                 if set and p.key == SALT then unsure, selfMade = unsure or next(selfMade) ~= nil, {} end
+                -- (hides cured beyond a lower amount are no pick's: what they took of another's is not known to be gone)
+                local now = set and w.Pick(p.key)
+                if set then MakerLeft(legs, hides) end
+                local over = now and math.max(0, (cured[Id(now)] or 0) - Cures(now)) or 0
+                twice = twice + over
+                -- (one planned again as of now takes them as your stock)
+                mixed = mixed or over > 0 or now and Id(now) ~= before and (cured[before] or 0) > 0
             elseif what == 3 then
                 log[#log + 1] = "froze " .. p.key .. ": " .. tostring((FM.FreezePick(p.key)))
             elseif what == 4 then
@@ -1019,7 +1209,21 @@ H.test("links: nobody ends short, whatever was bought, made, used and posted bef
                 local n = R(w.Left(p.key, SALT) + 2) -- also more than it says
                 local others = 0
                 for _, q in ipairs(picks) do if q ~= p and EACH[q.key] then others = others + 1 end end
+                -- while the purchase waits for the server's answer the plan says the same as after it
+                local waits = {}
+                FM.SnipeInFlight = function(key) return key == SALT and n or 0 end
+                FM.LinksStale()
+                for i, q in ipairs(picks) do waits[i] = w.Left(q.key, SALT) end
+                FM.SnipeInFlight = nil
                 w.Buy(SALT, n)
+                FM.LinksStale()
+                for i, q in ipairs(picks) do
+                    if waits[i] ~= w.Left(q.key, SALT) then
+                        log[#log + 1] = string.format("buying %d salt for %s, %s buys %s while it waits, %s after", n, p.key, q.key, tostring(waits[i]),
+                            tostring(w.Left(q.key, SALT)))
+                        error("seed " .. seed .. ": a purchase that waits for the server\n        " .. table.concat(log, "\n        "), 0)
+                    end
+                end
                 -- (with two that need it the purchase is shared by what their plans buy, FM.FrozenBoughtFor, whatever a link gives)
                 most = others == 0 and math.max(0, buys - n) or nil
                 log[#log + 1] = "bought " .. n .. " salt for " .. p.key
@@ -1029,15 +1233,25 @@ H.test("links: nobody ends short, whatever was bought, made, used and posted bef
                 selfMade[Id(p)] = (selfMade[Id(p)] or 0) + n
                 w.Craft(SALT, n)
                 log[#log + 1] = "made " .. n .. " salt for " .. p.key
+            elseif what >= 7 and CuresLeft(p) > 0 and (w.bags[SALT] or 0) > 0 and (what < 9 or (w.bags[CURED] or 0) <= made2)
+                and (not w.Pick(CURED) or FM.PickDone(w.Pick(CURED))) then
+                local n = R(math.min(CuresLeft(p), w.bags[SALT]))
+                taken = Cured(p, n)
+                w.Craft(CURED, n * 2)
+                most = buys + math.max(0, Gone() - gone)
+                log[#log + 1] = "cured " .. n * 2 .. " hides for " .. p.key
             else
                 local n = math.min(R(2), (p.made or 0) - math.max(0, (FM.PickProgress(p) or 0) - (p.base or 0)))
-                if EACH[p.key] then n = math.min(n, math.floor((w.bags[SALT] or 0) / EACH[p.key])) end
+                if p.key == CURED and n > 0 then n = 2 end
+                if (EACH[p.key] or 0) > 0 then n = math.min(n, math.floor((w.bags[SALT] or 0) / EACH[p.key])) end
+                if chain and p.key == LEGS then n = math.min(n, (w.bags[CURED] or 0) - made2) end
                 if FM.PickDone(p) then n = 0 end
                 if n > 0 then
                     local _, own = Wants(p)
                     taken = math.max(0, (EACH[p.key] or 0) * n - own)
                     took[Id(p)] = (took[Id(p)] or 0) + taken
                     w.Craft(p.key, n)
+                    if p.key == CURED then made2 = made2 + n end
                     -- (units posted before the maker made any count against what it makes: more is bought, never less; what it
                     -- took of another pick's is bought again, so is what one took that was to craft it itself;
                     -- and what the maker makes first stands in for what is gone)

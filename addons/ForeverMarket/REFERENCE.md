@@ -2483,9 +2483,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         that waits for a better price (Craft and wait; Stock, wait) keeps its units when that price less the AH cut is
         more than the other pick would pay for them. With "Exclude stock for crafting" only what a pick of the plan makes
         is taken, not what you held.
-      * **What the crafts used** is not bought again. What was neither bought nor set aside for the pick came from what
+      * **What the crafts used** is not bought again. Which units a craft took is read from the craft log (Data format:
+        each batch names its materials), also through a material the pick crafts itself: the salt is used once the
+        leggings' own hides are cured, as long as those hides are there or in the leggings (hides you list are cured
+        again). A batch counts for the pick that makes its item first, up to its target, then for the picks that craft
+        that item for themselves, the older plan first. What was neither bought nor set aside for the pick came from what
         was there at that craft: the maker's units stay charged to it, whatever else of the item you hold; any other was
-        yours ("2 of yours" in the tooltip). When the craft took units another pick had set aside, bought or crafted for
+        yours ("2 of yours" in the tooltip). A purchase that waits for the server's answer counts as there. When the craft took units another pick had set aside, bought or crafted for
         itself, as many are made or bought again, until the pick that took them is completed. A half made or completed
         maker does not list the units a new plan's pick uses from your bags, nor those a completed pick used in place of
         crafting its own.
