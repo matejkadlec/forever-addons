@@ -6344,6 +6344,7 @@ python3 tools/fm_analyze.py movers
 python3 tools/fm_analyze.py sales --days 14
 python3 tools/fm_analyze.py craft --prof Leatherworking
 python3 tools/fm_analyze.py flips [--top 30] [--no-sweeps] [--feed <Feed.lua>] [--older <ForeverMarket.lua copy> ...]
+                                  [--feed-dump <feed-dump.jsonl.gz>]
 python3 tools/fm_analyze.py room ["Barbaric Bracers" ...] [--days 7] [--share 25]
 python3 tools/fm_analyze.py listings [--rows 40] [--resamples 1000] [--plans 5] [--older <ForeverMarket.lua copy> ...]
 python3 tools/fm_analyze.py waits [--resamples 300] [--older <ForeverMarket.lua copy> ...]
@@ -6524,8 +6525,24 @@ A listing's 8h deposit is the AddOn's: a commodity listing made before 2026-11-1
 at least 1c (FRV-242; the backtest takes the cut by the listing's time since 1.85.7, FRV-272).
 `--older` adds the deep records, rollups and last full ladder of older copies (the AddOn keeps 72 hours of records);
 random suffix items are left out by the mark `items[key].v` where the data was repaired (FRV-138) and by the feed's
-list (`--feed`, default the `ForeverMarket_Feed` AddOn's `Feed.lua` next to the AddOn). The feed server's 90 days of
-snapshot records are not read: no saved copy reaches them, and a dump needs a step on the host.
+list (`--feed`, default the `ForeverMarket_Feed` AddOn's `Feed.lua` next to the AddOn).
+
+`--feed-dump` (1.179.3, FRV-247) adds the feed server's snapshot records, up to 90 days of one every hour, from a dump
+of its database (a step on the host: the command is in
+[the feed's README](../../services/forever-market-feed/README.md#a-dump-for-the-analysis)), so the Dip on the hourly
+records and the constants' sweeps run on all of those days:
+- A record of the saved variables (the file's and the `--older` copies') always stays. A record of the dump joins them
+  when its interval overlaps none of theirs of 8 hours or less, so no buyer counts twice: the days before an item's
+  first saved record, and the nights without scans between them. The report names the days that came from the dump,
+  from the saved variables and from both, with the records of each
+- The dump has no full ladders (the server keeps only the newest snapshot's auctions), so the tables on the full
+  ladders still need the file's last scan and the `--older` copies
+- The feed sees no seller: the fields for your own auctions (8, 20 and 21) are empty, so your auctions count as
+  others'. The report says how many of the saved records with auctions of yours read another robust price that way. The
+  buyers can read higher: an auction you took down and listed again in another quantity, or at a price over 30% away,
+  can count as bought in the dump, while an in-game scan knows it as yours and counts a repost. By how much is not
+  measured: where both have a snapshot, the saved record is the AddOn's import of the same feed record
+- It needs about 5 GB of memory for 30 days
 
 Sales rates (sold/day) appear once there are 2 hours of deep scans or searches at most 8 hours apart;
 `price --rate <sold/day>` simulates with your own estimate before that.

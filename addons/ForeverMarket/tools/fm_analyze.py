@@ -12,6 +12,7 @@ Usage (from anywhere):
   python3 fm_analyze.py sales
   python3 fm_analyze.py craft --prof Leatherworking
   python3 fm_analyze.py flips [--top 30] [--no-sweeps] [--older <ForeverMarket.lua copy> ...]
+                              [--feed-dump <feed-dump.jsonl.gz>]
   python3 fm_analyze.py room [item ...] [--days 7] [--share 25]
   python3 fm_analyze.py listings [--rows 40] [--resamples 1000] [--plans 5] [--older <ForeverMarket.lua copy> ...]
   python3 fm_analyze.py waits [--resamples 300] [--older <ForeverMarket.lua copy> ...]
@@ -24,8 +25,12 @@ Paths are found automatically (the game's WTF folder next to the AddOns folder, 
 
 import argparse
 import bisect
+import collections
 import csv
+import functools
 import glob
+import gzip
+import json
 import math
 import os
 import random
@@ -1591,19 +1596,30 @@ def flip_robust(rec):
     return rp
 
 
+@functools.lru_cache(maxsize=None)
+def _days_of_quarter(quarter):
+    """(the local day, its index) of a quarter hour since 1970: a local day starts on one in every time zone. Cached,
+    because localtime looks at the system's time zone each time and the flip signals ask for the same hours often"""
+    lt = time.localtime(quarter * 900)
+    day = (lt.tm_year, lt.tm_mon, lt.tm_mday)
+    return day, int(time.mktime(day + (12, 0, 0, 0, 0, -1)) // 86400)
+
+
 def _local_day(t):
-    lt = time.localtime(t)
-    return (lt.tm_year, lt.tm_mon, lt.tm_mday)
+    return _days_of_quarter(int(t // 900))[0]
 
 
 def _day_index(t):
     """local days as FM's DayOf counts them (consecutive integers)"""
-    y, mo, d = _local_day(t)
-    return int(time.mktime((y, mo, d, 12, 0, 0, 0, 0, -1)) // 86400)
+    return _days_of_quarter(int(t // 900))[1]
 
 
 def _median(vals):
     return statistics.median(vals) if vals else None
+
+
+SERIES_FIELDS = ('t', 'min', 'qty', 'n', 'q5', 'q20', 'median', 'own', 'gap', 'sold', 'new', 'newMin', 'ladder',
+                 'newLadder', 'ownMin', 'minOther', 'soldLow', 'unchanged', 'scans')   # what FlipSeries reads of a record
 
 
 class FlipSeries:
@@ -1641,6 +1657,7 @@ class FlipSeries:
             B.append(units)
             prev_qty = self.Q[i]
         self.B = B
+        self._high = None    # the highest robust price of the 72h up to each record (high)
         self._signals = {}   # i -> the signals of record i (they do not depend on the constants the sweeps change)
         self._follows = {}   # the backtest of a listing, the same for each sweep that makes the same row
         self.rolls = {}
@@ -1662,6 +1679,22 @@ class FlipSeries:
         if t > self.T[-1]:
             return None
         return bisect.bisect_right(self.T, t) - 1
+
+    def high(self, i):
+        """the highest robust price of the 72 hours up to record i (0: none): the usual price of signals(i) is never
+        over it, so a record whose cheapest unit is no dip even against it needs no signals"""
+        if self._high is None:
+            out, top = [], collections.deque()   # top: the records of the window that may be its highest, dearest first
+            for k, t in enumerate(self.T):
+                p = self.RP[k] or 0
+                while top and (self.RP[top[-1]] or 0) <= p:
+                    top.pop()
+                top.append(k)
+                while self.T[top[0]] <= t - 72 * 3600:
+                    top.popleft()
+                out.append(self.RP[top[0]] or 0)
+            self._high = out
+        return self._high[i]
 
     def signals(self, i, c=FLIP):
         """FM.FlipSignals as of record i: the signals FM.FlipRule reads (a copy: the caller adds floor); fresh with
@@ -1693,7 +1726,8 @@ class FlipSeries:
             st['swing'] = (v[int(0.9 * (len(v) - 1))] - v[int(0.1 * (len(v) - 1))]) / mid if mid else None
         today = _day_index(self.T[i])
         days, todays = {}, []
-        for j in range(i + 1):
+        # the records of the USUAL_DAYS local days before today (one day more for the hour a clock change adds)
+        for j in range(bisect.bisect_left(self.T, self.T[i] - (USUAL_DAYS + 2) * 86400), i + 1):
             p = self.RP[j]
             if not p:
                 continue
@@ -2018,11 +2052,142 @@ def _flip_variants(m, feed_path):
     return out
 
 
-def _flip_data(m, older, variants=()):
-    """the series of every item over the copies, the moments with full ladders, the days covered"""
+class FeedDump(Market):
+    """The feed server's snapshot records (FRV-247): a dump of its table feed_snapshot, one JSON object per line and
+    snapshot, oldest first ({"house", "t", "gap", "auctions", "items", "sold", "recs"}; services/forever-market-feed's
+    README has the command), plain or gzip. `recs` is the records string the AddOn imports ("itemKey|deep record;..."),
+    so records(key) reads an item's as the ones of a saved file. The feed knows no seller: no record marks your own
+    auctions (fields 8, 20 and 21 are empty)"""
+
+    def __init__(self, path):
+        self.path, self.snapshots, self.first, self.last = path, 0, None, None
+        house, recs = None, {}
+        with open(path, 'rb') as fh:
+            packed = fh.read(2) == b'\x1f\x8b'
+        with (gzip.open if packed else open)(path, 'rt', encoding='utf-8') as fh:
+            for number, line in enumerate(fh, 1):
+                if not line.strip():
+                    continue
+                try:
+                    row = json.loads(line)
+                    t, row_house, text = int(row['t']), row['house'], row['recs']
+                except (ValueError, KeyError, TypeError):
+                    sys.exit('%s, line %d: no snapshot of the feed server' % (path, number))
+                if house is not None and row_house != house:
+                    sys.exit('%s, line %d: a second auction house (%s after %s)' % (path, number, row_house, house))
+                if self.last is not None and t <= self.last:
+                    sys.exit('%s, line %d: the snapshots are not in the order of their time' % (path, number))
+                house, self.last = row_house, t
+                self.first = t if self.first is None else self.first
+                self.snapshots += 1
+                for part in text.split(';'):
+                    key, _, rec = part.partition('|')
+                    if rec:
+                        recs.setdefault(key, []).append(rec)
+        if not self.snapshots:
+            sys.exit('%s: no snapshot in it' % path)
+        self.items = {}
+        while recs:   # an item's lines joined one by one, so the strings are not held twice
+            key, lines = recs.popitem()
+            self.items[key] = {'d': ';'.join(lines)}
+
+
+class _DumpRecord:
+    """a record of the dump with the fields FlipSeries reads, as small as it gets: 90 days are 14 million of them"""
+    __slots__ = SERIES_FIELDS
+
+    def __init__(self, rec):
+        for name in SERIES_FIELDS:
+            setattr(self, name, rec.get(name))
+
+    def get(self, name, default=None):
+        value = getattr(self, name, None)
+        return default if value is None else value
+
+    def __getitem__(self, name):
+        return getattr(self, name)
+
+    def __setitem__(self, name, value):
+        setattr(self, name, value)
+
+
+def _dump_fills(saved, dumped):
+    """the dump's records of an item that the saved ones leave room for. A saved record always stays; a record of the
+    dump joins them when its interval (its gap up to its time) overlaps no clean interval (up to CLEAN_GAP_MIN) of a
+    saved one, so no buyer counts twice: the days before the first saved record, and the hours no scan of the saved
+    files covered. A saved record after a longer gap counts no sale, so the dump's records inside that gap join it.
+    Stamps and gaps are rounded to the minute apart from each other, so intervals may overlap by one"""
+    if not saved:
+        return list(dumped)
+    taken = {r['t'] for r in saved}
+    spans = []   # the saved records' clean intervals, joined, in the order of time
+    for r in saved:
+        g = r.get('gap')
+        if not g or not 0 < g <= CLEAN_GAP_MIN:
+            continue
+        a, b = r['t'] - g * 60, r['t']
+        while spans and a <= spans[-1][1] + 60:   # it may reach back over more than one
+            before = spans.pop()
+            a, b = min(a, before[0]), max(b, before[1])
+        spans.append((a, b))
+    starts = [a for a, _ in spans]
+    out = []
+    for r in dumped:
+        t = r['t']
+        if t in taken:
+            continue
+        a = t - (r.get('gap') or 0) * 60
+        # the last span that starts over a minute before this record: of those the one that ends last
+        k = bisect.bisect_left(starts, t - 60) - 1
+        if k >= 0 and spans[k][1] > a + 60:
+            continue
+        out.append(r)
+    return out
+
+
+class _DumpUse:
+    """which records of the series came from the dump and which from the saved files, by local day, and what the dump's
+    missing sellers change (FRV-247): the robust price of the saved records with auctions of yours read without them.
+    The buyers cannot be compared: where both have a snapshot, the saved record is the AddOn's import of the feed's"""
+
+    def __init__(self):
+        self.days = {}        # (year, month, day) -> [records of the dump, records of the saved files]
+        self.own = self.moved = 0   # the saved records with auctions of yours, those whose robust price moved without
+
+    def add(self, saved, added):
+        for side, recs in enumerate((added, saved)):
+            for r in recs:
+                self.days.setdefault(_local_day(r['t']), [0, 0])[side] += 1
+        for r in saved:
+            if r.get('own'):
+                self.own += 1
+                a = flip_robust({k: r.get(k) for k in ('min', 'qty', 'q5', 'q20', 'median')})
+                b = flip_robust(r)
+                self.moved += 1 if a and b and abs(a - b) > 0.01 * b else 0
+
+    def spans(self):
+        """[(first day, last day, source, records of the dump, records of the saved files)]: days in a row with one
+        source (up to 5% of the other's records) joined"""
+        out = []
+        for day in sorted(self.days):
+            d, s = self.days[day]
+            share = d / (d + s)
+            source = 'the dump' if share >= 0.95 else 'the saved variables' if share <= 0.05 else 'both'
+            if out and out[-1][2] == source:
+                out[-1][1] = day
+                out[-1][3] += d
+                out[-1][4] += s
+            else:
+                out.append([day, day, source, d, s])
+        return out
+
+
+def _flip_data(m, older, variants=(), dump=None, use=None):
+    """the series of every item over the copies, the moments with full ladders, the days covered; with the feed
+    server's dump (FRV-247) the hours no saved record covers come from it (_dump_fills; use: what came from where)"""
     copies = [m] + list(older)   # newest first: a record or a rollup of a newer copy wins
     keys = set()
-    for c in copies:
+    for c in copies + ([dump] if dump else []):
         keys.update(c.items.keys())
     series, moments = {}, {}
     for c in copies:
@@ -2048,12 +2213,18 @@ def _flip_data(m, older, variants=()):
                 if len(f) > 12 and f[10]:
                     roll.update({'nOth': b36(f[10]) or 0, 'sumOth': b36(f[12])})
                 rolls[day] = roll
-        if not by_t:
-            continue
         recs = [by_t[t] for t in sorted(by_t)]
-        commodity = any((r.get('qty') or 0) > (r.get('n') or 0) for r in recs)
+        dumped = [_DumpRecord(r) for r in dump.records(key) if r['t']] if dump else []
+        if not recs and not dumped:
+            continue
+        commodity = any((r.get('qty') or 0) > (r.get('n') or 0) for r in recs + dumped)
         if str(key) in variants and not commodity:
             continue
+        if dumped:
+            added = _dump_fills(recs, dumped)
+            if use is not None:
+                use.add(recs, added)
+            recs = sorted(recs + added, key=lambda r: r['t'])
         s = FlipSeries(key, recs, [rolls[d] for d in sorted(rolls)], commodity,
                        _flip_deposit(deposits.get(str(key)), commodity))
         series[key] = s
@@ -2140,6 +2311,9 @@ def _flip_dips(series, c=FLIP, wait=FLIP_WAIT_MAX):
     each followed: back at the target within 48h (else listed at the price then), listed for 8h; one dip per item at a
     time"""
     rows = []
+    # the dearest unit a Dip buys, as a share of the usual price (the margin's, or a shallow Dip's): a record whose
+    # cheapest unit is over it against the highest price of the 72h makes no row, which nearly all of them are
+    dearest = max(c['TARGET'] * (1 - AH_CUT) / (1 + c['MARGIN']), c['SHALLOW_BUY']) * (1 + 1e-9)
     for key, s in series.items():
         if len(s.T) < 60:
             continue
@@ -2152,7 +2326,7 @@ def _flip_dips(series, c=FLIP, wait=FLIP_WAIT_MAX):
             if t0 < busy or (s.T[-1] - t0) / 3600 < wait + 8:
                 continue
             lad = s.ladder(i)
-            if not lad or not s.RP[i]:
+            if not lad or not s.RP[i] or lad[0][0] > dearest * s.high(i):
                 continue
             st = s.signals(i, c)
             st['floor'] = 1 if s.commodity else 100
@@ -2413,11 +2587,32 @@ def _flip_thin_cells(rows, split):
     return cells[:3] + ['%s (%s)' % (money(gn), _pct(gn, cn)) if nn else '-'] + cells[3:]
 
 
+def _flip_dump_report(dump, use):
+    """where the records came from with a dump, and what its missing sellers change"""
+    total = [sum(d[side] for d in use.days.values()) for side in (0, 1)]
+    _say('\nThe feed server\'s dump (FRV-247): %d snapshots from %s to %s. A record of the saved variables always '
+         'stays; the dump fills the hours none of them covers (the days before an item\'s first saved record, the '
+         'nights without scans): %d records of the dump, %d of the saved variables, by days'
+         % (dump.snapshots, when(dump.first), when(dump.last), total[0], total[1]))
+    day = lambda d: '%02d.%02d.%d' % (d[2], d[1], d[0])
+    table([[day(a) if a == b else '%s to %s' % (day(a), day(b)), source, d, s]
+           for a, b, source, d, s in use.spans()], ['days', 'records from', 'of the dump', 'of the saved variables'])
+    text = 'The feed sees no seller, so the dump\'s records count your own auctions as others\'.'
+    if use.own:
+        text += (' Read that way, the robust price moves by over 1%% at %d of the %d saved records that show auctions of '
+                 'yours.' % (use.moved, use.own))
+    _say(text + ' The buyers can read higher: an auction you took down and listed again in another quantity, or at a '
+         'price over 30% away, can count as bought there, where an in-game scan knows it as yours and counts a repost '
+         '(not measured).')
+
+
 def cmd_flips(m, args):
     older = [Market(p, m.realm_key) for p in sorted(args.older or [], key=os.path.getmtime, reverse=True)]
     feed = args.feed or os.path.join(os.path.dirname(args.addon), 'ForeverMarket_Feed', 'Feed.lua')
     variants = _flip_variants(m, feed)
-    series, moments, first, last_t = _flip_data(m, older, variants)
+    dump = FeedDump(args.feed_dump) if args.feed_dump else None
+    use = _DumpUse() if dump else None
+    series, moments, first, last_t = _flip_data(m, older, variants, dump, use)
     if not series:
         print('No deep records yet: the flip rule needs the per-scan records of a few days.')
         return
@@ -2425,6 +2620,9 @@ def cmd_flips(m, args):
           '%d random suffix items left out), %d full ladders (%s)' % (
               when(first), when(last_t), (last_t - first) / 86400, len(series), len(variants), len(moments),
               ', '.join(when(mo['t']) for mo in moments)))
+    if dump:
+        _flip_dump_report(dump, use)
+        dump.items = {}   # every record is in its series now
     span = max(1e-9, (last_t - first) / 86400)
     memo_rows, memo_dips = {}, {}
 
@@ -2506,9 +2704,10 @@ def cmd_flips(m, args):
                 gn, cn, _ = _flip_gold(rs, 'g_new')
                 res.append((v, g, cost, n, gn, cn, _flip_gold(dips_of(c)) if hourly else None))
             now = (FLIP[name][False], FLIP[name][True]) if name == 'MIN_BUYERS' else FLIP[name]
-            # the best value only where the values earn different gold (no rows: none is best)
-            best = max(res, key=lambda x: x[1])[0] if len({_round(x[1]) for x in res}) > 1 else None
-            best_new = max(res, key=lambda x: x[4])[0] if len({_round(x[4]) for x in res}) > 1 else None
+            # the best value only where the values earn different gold (no rows: none is best; None is a value here)
+            nothing = object()
+            best = max(res, key=lambda x: x[1])[0] if len({_round(x[1]) for x in res}) > 1 else nothing
+            best_new = max(res, key=lambda x: x[4])[0] if len({_round(x[4]) for x in res}) > 1 else nothing
             for v, g, cost, n, gn, cn, hd in res:
                 marks = [w for w, on in (('rule', v == now), ('best', v == best), ('best (new listings)', v == best_new))
                          if on]
@@ -2596,8 +2795,9 @@ def cmd_flips(m, args):
                 '%.0f%%' % (100 * (r.get('p24') or r['chance'])), money(r['expected']), money(r['worst']),
                 money(r['cost'])] for r in now[:args.top]],
               ['item', 'strategy', 'buy', 'list at', 'when', 'sells', 'profit', 'worst', 'gold'])
-    print('\nNot read: the feed server keeps 90 days of snapshot records, which no saved copy reaches (FRV-139 left that')
-    print('for later: it needs a dump taken on the host).')
+    if not dump:
+        print('\nNot read: the feed server keeps up to 90 days of snapshot records, which no saved copy reaches '
+              '(--feed-dump).')
 
 
 # --------------------------------------------------------------------------- room (Picks' cap against your sales)
@@ -4448,8 +4648,7 @@ def cmd_waits(m, args):
 # Both read every copy given with --older, merged as flips merges them (a record of a newer copy wins) but kept lean
 # (HoldData): a measurement on two months of hourly records needs 60+ copies of the saved data.
 
-HOLD_FIELDS = ('t', 'min', 'qty', 'n', 'q5', 'q20', 'median', 'own', 'gap', 'sold', 'new', 'newMin', 'ladder',
-               'newLadder', 'ownMin', 'minOther', 'soldLow', 'unchanged', 'scans')   # what FlipSeries reads of a record
+HOLD_FIELDS = SERIES_FIELDS
 HOLD = {'TARGET': 0.95,        # back: the robust price at 95% of usual or more (the Flip's TARGET)
         'MARGIN': 0.10,        # a dip hold buys every unit at or under TARGET x usual x the cut / (1 + MARGIN)
         'DIP': 0.87,           # a dip hold starts at a robust price at 87% of usual or under
@@ -5435,6 +5634,9 @@ def main(argv=None):
                    help='an older copy of ForeverMarket.lua: its deep records and its last full ladder (repeatable)')
     p.add_argument('--feed', help="ForeverMarket_Feed's Feed.lua: its list of random suffix items (default: the feed "
                                   'AddOn next to --addon)')
+    p.add_argument('--feed-dump', dest='feed_dump', metavar='PATH',
+                   help="a dump of the feed server's snapshot records (FRV-247, up to 90 days; the command is in "
+                        'services/forever-market-feed/README.md): fills the hours no saved record covers')
     p = sub.add_parser('room')
     p.add_argument('items', nargs='*', help='items to show (default: every item you listed in the window)')
     p.add_argument('--days', type=int, default=7, help='window for your sales and listings')
