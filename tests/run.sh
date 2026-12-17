@@ -48,6 +48,9 @@ python3 -B tests/tools/test_merged_records.py || status=1
 echo "== Craft and wait report tests"
 python3 -B tests/tools/test_waits.py || status=1
 
+echo "== Feed dump reader tests"
+python3 -B tests/tools/test_feed_dump.py || status=1
+
 echo "== Holds report tests"
 python3 -B tests/tools/test_holds.py || status=1
 

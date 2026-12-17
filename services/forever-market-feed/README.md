@@ -268,6 +268,18 @@ fmf rm -rf /srv/forever-market-feed/backups/restore
 The dump carries the grants for `feed_api`; the role itself is created by `init`. The collector continues from the
 restored state.
 
+### A dump for the analysis
+
+`addons/ForeverMarket/tools/fm_analyze.py flips --feed-dump` reads every snapshot record the server keeps (up to
+`FEED_KEEP_DAYS`; the API hands out only the last 72 hours). The owner takes the dump on the PC, in the main checkout; it only reads, writes
+one JSON object per snapshot and line (`house`, `t`, `gap`, `auctions`, `items`, `sold`, `recs`, oldest first; 706
+snapshots of 30 days are 84 MB packed) and prints the number of snapshots:
+
+```bash
+ssh -t <host> 'cd / && sudo -u fmf-deploy env XDG_RUNTIME_DIR=/run/user/$(id -u fmf-deploy) DOCKER_HOST=unix:///run/user/$(id -u fmf-deploy)/docker.sock docker exec --user postgres forever-market-feed-db psql --username feed --dbname feed --no-psqlrc --set ON_ERROR_STOP=1 --set FETCH_COUNT=50 --tuples-only --no-align --command "select row_to_json(s) from (select house, t, gap, auctions, items, sold, recs from feed_snapshot order by t) s" | gzip > ~/feed-dump.jsonl.gz && zcat ~/feed-dump.jsonl.gz | wc -l'
+scp <host>:feed-dump.jsonl.gz untracked/ && ssh <host> rm feed-dump.jsonl.gz
+```
+
 ### Monitoring and logs
 
 The user timer `forever-market-feed-monitor` runs `forever-market-feed-deploy monitor` every 15 minutes: every
