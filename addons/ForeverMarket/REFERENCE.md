@@ -3265,9 +3265,10 @@ does (see Auto-refresh under Picks: one switch for every tab):
   gold per hour, the best 60. Mobs, spawns and drop rates from Questie (Wowhead data for ~2000 items quests use: cloth,
   leather, meat), replaced by your own drops after 20 kills; coins from your kills after 5 (else your average at
   that level); skins from ForeverArtisan's skinning log, or your own skins for a mob it has not (also adds beasts
-  without notable drops; "Best drop" shows the skin when it is worth more per kill than the best drop); prices
-  from the last deep scan (cheapest of others - 1c, the usual price when under 3 are listed, after the cut) or
-  the vendor price. Kills per hour: yours after 30 min of farming, else 60, at most 12 per spawn point.
+  without notable drops; "Best drop" shows the skin when it is worth more per kill than the best drop); prices:
+  the lower of the last deep scan's (cheapest of others - 1c) and the item's usual price of 7 days, after the cut, or
+  the vendor price when that is more (1.183, FRV-694, below). **Gold/h is an ordinary hour**: rare drops count apart,
+  as the row's Luck (1.183, FRV-693, below). Kills per hour: yours after 30 min of farming, else 60, at most 12 per spawn point.
   Columns Mob, Zone, Level, Gold/h, Per kill, Kills/h, Best drop, Conf. (confidence; "Sure" until 1.173, FRV-621).
   Click = TomTom arrow to the middle of the spawns (a dungeon row: to the dungeon's entrance); without TomTom the
   click prints the place in the chat and the row's hint says so ("Click: the spawns' place in the chat (an arrow
@@ -3288,6 +3289,32 @@ does (see Auto-refresh under Picks: one switch for every tab):
     (1.98, FRV-27; the Farm tab's tooltip says when your own pace counts). **Dungeons**
     (`farmDungeons`, 1.93, FRV-303) and **Nodes** (`farmNodes`, 1.146, FRV-525, on by default), below. **Session**
     (`farmSession`, 1.180, FRV-599, 1 to 8 hours, 2 by default): how long you farm in one go, for the market depth
+  * Luck (1.183, FRV-693): what falls too rarely to plan an hour on is not in Gold/h, Per kill, the order of the rows
+    or Best drop, but in the row's luck, a number of its own (`row.luck`: gold an hour on average; `row.luckKill` a
+    kill; `row.luckParts`). One ring of 100g in 40 kills put its mob on top of the tab until 1.182. Luck is:
+    * an item **your average** (below) saw fewer than 3 times (`POOL_SEEN_FROM`) over all the corpses it counts
+    * a drop of **your own kills** of the mob (20 or more) that came once and is worth a quarter or more of everything
+      its corpses gave you, coins and drops (`OWN_LUCK_SHARE`, `FM.FarmLuckyDrop`); one that came twice is ordinary. The
+      farm log counts units, so "once" is one unit
+    * a drop **Questie rates** that falls less than once an hour at the row's kills per hour (FRV-697, `RARE_AN_HOUR`,
+      `FM.FarmRareDrop`); a dungeon row has no pace, there the pace of its rank tells (60, an elite 25, or yours)
+
+    The tooltip's last section "Luck (rare drops, not in Gold/h)", only with a rare drop: what they add an hour on
+    average (a dungeon row: a kill), then the five that add the most with "about 1 in N kills" and their price, then how
+    many more there are; a checkbox in the settings' Tooltips tab. The market's depth applies to both parts. Luck
+    makes no row a guess, and a mob that gives nothing but rare drops is not listed. Skins and node rows have no luck
+    (a node's rare item is rated over every zone instead)
+  * Questie's rates without artifacts (1.183, FRV-697, `FM.FarmRateMedian`, `FM.FarmRateArtifact`): a rate of 1% or more
+    that is over 5 times the median of the item's rates, for an item rated on 20 or more mobs, is one drop in a handful
+    of kills Wowhead saw (a libram at 3.85% on Scarlet Medic, 0.06% on most others) and is left out of the mob's row;
+    an item rated on fewer mobs (Vulture Gizzard, the quest items) keeps every rate
+  * Prices (1.183, FRV-694, `FM.FarmSellPrice`): a unit of a mob's, node's or vein's item counts at the lower of its
+    listing price (one copper under the cheapest of others) and its usual price (`FM.UsualPrice`, the 7 days before
+    today), after the cut, at least the vendor's price: a farm sells over days, not into one scan's spike. Without a
+    usual price the listing price alone. Until 1.182 the usual price counted only with under 3 units of others listed.
+    Only Farm does so. Where the usual price itself moved by a quarter or more since 7 days before the pass
+    (`FM.FarmPartTrend`), a grey line under the item in the tooltip says so: "Fel Hide: rising (usual 2g 19s to 3g 69s in
+    7 days)", or falling
   * Market depth (1.86, FRV-297, `FM.FarmDepthValue`): a row's AH goods count at the AH price only for a quarter of
     the item's buyers per day (`FM.Buyers`, as Picks and the flip rule read them), the rest of what one session
     brings (kills per hour x the hours of the filter Session, 2 by default, x the drop rate) at the vendor price, 0 without one; an item without a buyers figure
@@ -3298,8 +3325,13 @@ does (see Auto-refresh under Picks: one switch for every tab):
   * Your average (1.86, FRV-299, `FM.FarmAverage`): while a row's drops are not your own (under 20 kills), it gets
     your average per corpse of the mobs you looted within 3 levels of it (10 corpses at least): coins (when you have
     not killed the mob 5 times) and "Other loot", every item at the pass's value, AH or vendor (grey and white items,
-    gear), but none of the items Questie's drop table rates mob by mob, which the row counts from its own rates; until
-    1.85.10 the average held only coins and vendor-priced items, and only for a mob you had never killed 5 times.
+    gear) that those corpses gave 3 times or more (a rarer one is the row's luck, above), but none of the items
+    Questie's drop table rates mob by mob, which the row counts from its own rates; until 1.85.10 the average held only coins and vendor-priced items, and only for a mob you had never killed 5 times.
+    **The open world's corpses and the dungeons' apart** (1.183, FRV-693; until then together, so a dungeon's elites
+    paid into every open-world row): an open-world row averages only corpses of the open world, a dungeon row only
+    those of dungeons. A corpse is a dungeon's when the farm log's zone has the name of one of Questie's dungeons, or
+    every spawn point Questie knows of the mob is in one (`FM.FarmDungeonCorpse`; Questie knows no spawn of many mobs in
+    Forever's new dungeons, the zone tells those).
     **Only of mobs like the row's** (1.174, FRV-664; until then of every mob at that level, so a beast got the coins,
     greens and cloth of humanoids and the average Hyjal beast was shown at twice its worth): `FM.FarmLootKind` tells three
     kinds. **coins**: a coin was in any of your corpses of it, or, under 3 corpses, Questie rates a cloth (Linen to Runecloth) at 5% or more for it (65 of the maintainer's
@@ -3325,7 +3357,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
     loot, each drop as "rate x value = per kill", the rest of the drops past 10 in one line, Skin, with each of a
     skin's items on a line of its own when it has several and a Scarce material marked "(Scarce)", 1.128, FRV-413:
     Legacy perks, Bountiful Harvest), Kills per hour and why (your pace, the default, an elite's, limited by n spawn
-    points) and On paper. Until 1.151 also the Per kill total, "per kill x kills = gold per hour" and a grey footnote
+    points), On paper and Luck (1.183, above). Until 1.151 also the Per kill total, "per kill x kills = gold per hour" and a grey footnote
     of 3 lines on drop rates and prices: the Gold/h column's tooltip and the help's Farm text say it since 1.152
   * Hostile (1.85.10, FRV-296): Questie's own `friendly` flag is true for a mob hostile to both factions, so until
     1.85.7 the tab dropped every ordinary mob and showed only the beasts of ForeverArtisan's skinning log. A mob is
@@ -3374,7 +3406,8 @@ does (see Auto-refresh under Picks: one switch for every tab):
     node rows, and the mob rows are the same either way. Per kill is the value per node: each item's units per gather
     at what selling it brings, with the market's depth as the mob rows count it (a session's units = nodes per hour x
     2 x the units per gather); a herb seed at its Best (1.147, FRV-528: sold, planted in a Greenhouse someone placed or
-    combined, as its item tooltip says, In game; planted or combined it takes no depth cut and its tooltip line says
+    combined, as its item tooltip says, In game, but each price the lower one of FRV-694, above; planted or combined it
+    takes no depth cut and its tooltip line says
     "(planted)" or "(combined)"); an item that fewer than 1 in 10 of the node's gathers gave, over every zone together
     (a seed, a Scarce material), counts at its rate over all gathers of that node in every zone, not at the zone's few
     (`FM.FarmNodeRates`). Kills/h is the nodes per hour from the gather log's own active time in that zone (every herb
@@ -3851,7 +3884,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
   clickable only while a switch leaves something out of some tab's tooltip (`FM.RowTipShortened()`: a section off, the
   hints off, Extended Materials off on a tab with materials, Extended Result off on a tab with Result per craft). Then one group
   per group of the tab strip, in its color: per tab its name and a checkbox per section of its tooltip in the
-  tooltip's order, 39 in all, each with a tooltip of what it holds (`rowTipSections`, account-wide like the other
+  tooltip's order, 40 in all, each with a tooltip of what it holds (`rowTipSections`, account-wide like the other
   tooltip settings, saved as `[tab][section] = true/false` only where it differs from the default; Defaults clears
   it). Unticked by default: Market on Picks, Craft and Items, Room on the AH on Picks, Backtest on Flip. A section
   that is off writes no line: its heading, its lines and the blank line before it go (the builders write into
