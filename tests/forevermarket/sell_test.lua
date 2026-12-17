@@ -140,8 +140,9 @@ local function Answer(FM, key, levels, own, kind)
     for _, l in ipairs(levels) do rows[#rows + 1] = { qty = l[2], buyout = l[1] * l[2], owner = "?" } end
     for _, l in ipairs(own or {}) do rows[#rows + 1] = { qty = l[2], buyout = l[1] * l[2], owner = "@" } end
     FM.SearchLive(tostring(key), rows, true, kind)
-    -- the client's result event ends the queue's wait
+    -- the client's result event ends the queue's wait, the capture its request
     FM.SearchAnswered(key)
+    FM.SearchRead(key, #rows, true, true)
 end
 
 -- A text without its color codes

@@ -357,14 +357,19 @@ local function EmptyItemAnswer(itemKey, found)
     local id = itemKey.itemID
     if not Number(id) or not NoSuffix(itemKey) then return end
     local ok, full = pcall(C_AuctionHouse.HasFullItemSearchResults, itemKey)
-    if not ok or full ~= true then return end
-    if found then return Live(tostring(id), {}, true, "i") end
-    local asked, now = sellAsked[id], GetTime()
-    local sig = KeySig(itemKey)
-    local search = keyAsked[sig]
-    local byKey = browseKeys[sig] and search and now - search.at < ASKED_WAIT and not search.levels
-    if not ((asked and now - asked < ASKED_WAIT) or byKey) then return end
-    Live(tostring(id), {}, true, "i")
+    full = ok and full == true
+    -- the search queue's own request of an item whose kind nobody knows: one empty answer proves nothing (FRV-726)
+    local verdict = full and not found and FM.SearchEmpty and FM.SearchEmpty(id, "i")
+    local stored = false
+    if full and verdict ~= "hold" then
+        local asked, now = sellAsked[id], GetTime()
+        local sig = KeySig(itemKey)
+        local search = keyAsked[sig]
+        local byKey = browseKeys[sig] and search and now - search.at < ASKED_WAIT and not search.levels
+        stored = found or verdict == "both" or (asked and now - asked < ASKED_WAIT) or byKey and true or false
+    end
+    if stored then Live(tostring(id), {}, true, "i") end
+    if FM.SearchRead then FM.SearchRead(id, 0, full, stored) end
 end
 FM.SearchEmptyItem = EmptyItemAnswer -- for the tests
 
@@ -475,7 +480,7 @@ end
 local function OnBrowse(rows)
     local keys = BrowseRows(rows)
     for _, key in ipairs(BrowseAbsent()) do
-        Live(key, {}, true, FM.ItemStacks and FM.ItemStacks(key) and "c" or "i")
+        Live(key, {}, true, FM.SearchKind and FM.SearchKind(key) or "i")
     end
     if not keys[1] then return end
     -- the Flip tab's rows and the plan's flip picks of these items follow (a cheapest listing above a flip's price)
@@ -555,7 +560,9 @@ local function CaptureCommodity(itemID)
     if n <= 0 then
         -- none listed at all (review round 4): a full answer is an empty ladder for the live check of a flip pick (an
         -- item sold per auction: EmptyItemAnswer above)
-        if full then Live(tostring(itemID), {}, true) end
+        local stored = full and not (FM.SearchEmpty and FM.SearchEmpty(itemID, "c") == "hold")
+        if stored then Live(tostring(itemID), {}, true) end
+        if FM.SearchRead then FM.SearchRead(itemID, 0, full, stored) end
         return
     end
     local rows = {}
@@ -577,6 +584,7 @@ local function CaptureCommodity(itemID)
     end
     if #rows > 0 then
         Live(tostring(itemID), rows, full)
+        if FM.SearchRead then FM.SearchRead(itemID, #rows, full, true) end
         if skip then return end
         Save(tostring(itemID), "c", rows, full)
         if FM.SnipeCaptured then FM.SnipeCaptured(tostring(itemID)) end
@@ -643,6 +651,9 @@ local function CaptureItem(itemKey)
         end
         Live(key, rows, full, "i")
     end
+    -- the search queue's request of the item is answered (FRV-726)
+    local rows = Number(itemKey.itemID) and byKey[tostring(itemKey.itemID)]
+    if rows and FM.SearchRead then FM.SearchRead(itemKey.itemID, #rows, full, true) end
 end
 
 local function Debounced(id, fn, arg)
@@ -673,10 +684,11 @@ end)
 -- searches, a deep scan wants the AH or reads it, a pass plans, the AH waits for an answer (FM.AHBusyReason), the AH's
 -- throttle is not ready, in combat, or while Blizzard shows a Buy or Sell page, its buy dialog or its Auctions tab (a
 -- search of another item would replace that page's list). Results come back through the capture above like any search's.
--- An item sold per auction (FM.ItemStacks false) is searched with SendSellSearchQuery by its bare item ID, your auctions
+-- An item sold per auction (FM.SearchKind "i") is searched with SendSellSearchQuery by its bare item ID, your auctions
 -- apart (FRV-391: the call of the Sell tab and the Upgrades buy window, seen in game answering with every variant, so
 -- its empty answer is "none listed"); until 1.105 it was SendSearchQuery, whose bare item key is not verified in game
--- for such an item (docs/forever-api-notes.md)
+-- for such an item (docs/forever-api-notes.md). An item whose kind nothing tells yet (FRV-726) waits for its data: an
+-- empty answer to the wrong search would end its flip
 
 local CHECK_TICK = 1     -- the loop looks this often
 local CHECK_GAP = 3      -- seconds between two searches of ours
@@ -734,7 +746,8 @@ local function CheckHeld(now)
     return nil
 end
 
--- The next flip pick to search: one without live listings newer than its snapshot, or one checked CHECK_AGAIN ago
+-- The next flip pick to search and its kind: one without live listings newer than its snapshot, or one checked CHECK_AGAIN
+-- ago
 local function NextFlip(nowT)
     local trade = FM.trade
     local seen = 0
@@ -745,7 +758,9 @@ local function NextFlip(nowT)
             local live = FM.FlipLive and FM.FlipLive(pick.key, pick.seenAt or 0)
             local asked = check.asked[pick.key]
             if not (asked and nowT - asked < CHECK_AGAIN) and not (live and nowT - live.t < CHECK_AGAIN) then
-                return pick.key
+                local kind = FM.SearchKind(pick.key)
+                if kind then return pick.key, kind end
+                FM.SearchLoadItem(pick.key) -- its turn comes once the client tells what it is
             end
         end
     end
@@ -760,7 +775,7 @@ function FM.FlipCheckTick()
     if check.waiting and now - check.waiting >= CHECK_WAIT then check.waiting = nil end
     if CheckHeld(now) then return nil end
     local nowT = FM.Now()
-    local key = NextFlip(nowT)
+    local key, kind = NextFlip(nowT)
     local itemID = key and FM.ItemIDFromKey(key)
     if not itemID then return nil end
     local ah = C_AuctionHouse
@@ -772,10 +787,9 @@ function FM.FlipCheckTick()
         local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 0
         sorts = { { sortOrder = order, reverseSort = false } }
     end
-    -- an item sold per auction: the sell search, whose empty answer counts (FRV-391); a commodity, or an item whose
-    -- kind is not known yet, as the sniper searches
+    -- an item sold per auction: the sell search, whose empty answer counts (FRV-391); a commodity as the sniper searches
     local sent
-    if ah.SendSellSearchQuery and FM.ItemStacks and FM.ItemStacks(key) == false then
+    if ah.SendSellSearchQuery and kind == "i" then
         sent = pcall(ah.SendSellSearchQuery, itemKey, sorts, true)
     else
         sent = pcall(ah.SendSearchQuery, itemKey, sorts, false)

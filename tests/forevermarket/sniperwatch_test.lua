@@ -57,7 +57,10 @@ local function Load()
             env.clock = env.clock + 1
             local before = #ah.searched
             tick()
-            if #ah.searched > before then env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", ah.searched[#ah.searched]) end
+            if #ah.searched > before then
+                env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", ah.searched[#ah.searched])
+                FM.SearchRead(ah.searched[#ah.searched], 0, true, true) -- the capture's part (scan/Search.lua)
+            end
         end
     end
     return FM, env, ah, Ticks
