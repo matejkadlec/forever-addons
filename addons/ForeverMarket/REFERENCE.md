@@ -4165,7 +4165,8 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
     while no asked one waits, and never on the bar of Buy or Sell: each bar tells its own tab's check only
   * **Blizzard's pages:** background work waits while Blizzard shows a commodity's Sell or Buy page (a search of an item
     sold per auction also over an item's), since such a page's list follows every search result. An asked one goes out;
-    is it the page's own item, the page's answer of the last minute is taken and nothing is searched. Until 1.185 every
+    is it the page's own item, the page's answer of the last minute is taken and nothing is searched (the Buy tab still
+    searches its selected row every 40 s, so Buy never meets a price a minute old). Until 1.185 every
     check waited until you left the page, and the bar kept saying "Checking the price at the AH..."
   * While the sniper snipes, the list
   goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s since it was asked and
