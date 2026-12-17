@@ -1,7 +1,7 @@
 -- ForeverMarket trade/PickState.lua, trade/Picks.lua, ui/table/*.lua: a pick you act on is accepted, its Amount shows the
 -- progress to its goal, a completed one leaves (FRV-626). Rules (the maintainer's ticket, 2026-12-14):
---   * accepted by: Add plan to sniper (menu, Shift+click with or without the AH open), a click that searches it at the
---     AH, Show on Buy tab, a purchase of one of its materials, a craft of its product, its recipe learned, a purchase of
+--   * accepted by: Add plan to sniper (menu, Shift+click with or without the AH open), a click that opens it on the
+--     Buy tab, Show on Buy tab, a purchase of one of its materials, a craft of its product, its recipe learned, a purchase of
 --     its item at the AH (an AH flip) or from a vendor (a vendor flip), a post of its item (a Stock pick)
 --   * accepted = frozen (FRV-404): its target stays while the rest of the plan updates, also over a reload; Unfreeze
 --     gives it back to the plan and keeps its progress
@@ -204,20 +204,23 @@ H.test("accept: Shift+click and Add plan to sniper, with or without the AH open 
     H.same({ #w.sent, w.Pick("201").accepted }, { 0, nil }, "the sniper off: nothing")
 end)
 
-H.test("accept: a click that searches it at the AH, Show on Buy tab (FRV-626)", function()
+H.test("accept: a click that opens it on the Buy tab, Show on Buy tab (FRV-626)", function()
     local w = World()
-    w.FM.SearchAH = function(keys) return #keys end
+    local opened
+    w.FM.BuyShowPlan = function(key) opened = key return true end
     w.FM.ahOpen = false
     w.Click("201")
-    H.eq(w.Pick("201").accepted, nil, "away from the AH a click searches nothing")
+    H.eq(w.Pick("201").accepted, nil, "away from the AH a click opens nothing")
     w.FM.ahOpen = true
     w.Click("201")
-    Accepted(w, "201", "the search")
+    H.eq(opened, "201", "the Buy tab on the pick")
+    Accepted(w, "201", "the click")
     w = World()
-    w.FM.SearchAH = function() return nil, "busy" end
+    w.FM.BuyShowPlan = function() return false, "hidden" end
+    w.FM.TableHiddenLine = function() end
     w.FM.ahOpen = true
     w.Click("201")
-    H.eq(w.Pick("201").accepted, nil, "a search that failed: not accepted")
+    H.eq(w.Pick("201").accepted, nil, "the Buy tab hidden: not accepted")
     local shown
     w.FM.BuyShowSelection = function(title) shown = title return true end
     w.Menu("201")["Show on Buy tab"].fn()

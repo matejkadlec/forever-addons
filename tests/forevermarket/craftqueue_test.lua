@@ -60,7 +60,7 @@ local function Load(without)
     local open = FM.OpenRecipe
     FM.OpenRecipe = function(target) w.opened[#w.opened + 1] = target.craft.spell .. " x" .. tostring(target.runs) end
     w.RealOpen = open
-    FM.SearchAH = function() w.searched = w.searched + 1 return true end
+    FM.BuyShowPlan = function() w.searched = w.searched + 1 return true end
     FM.PlanPicks("first")
     M.Settle(FM, env)
     FM.TableSelectTab("picks")
@@ -305,7 +305,7 @@ H.test("craft queue: the tooltip's hints, and with Forever Craft Queue off one l
     H.eq(hints:find("Ctrl+click: add the plan's 37 to the craft queue", 1, true) ~= nil, true, "what it adds: " .. hints)
     FM.ahOpen = true
     hints = Hints(w, M.BELT)
-    H.eq(hints:find("Click: search at the AH", 1, true) ~= nil, true, "the AH open: " .. hints)
+    H.eq(hints:find("Click: buy it on the Buy tab", 1, true) ~= nil, true, "the AH open: " .. hints)
     H.eq(hints:find("profession window", 1, true), nil, "no recipe on a click")
     H.eq(Hints(w, M.BOOTS):find("Ctrl+click", 1, true), nil, "nothing to queue: no hint")
     w.q.env.ForeverCraftQueueSettings.enabled = false
@@ -313,17 +313,17 @@ H.test("craft queue: the tooltip's hints, and with Forever Craft Queue off one l
     H.eq(w.q.Rows(), "", "nothing queued")
 end)
 
-H.test("craft queue: a click opens the recipe away from the AH and searches at it", function()
+H.test("craft queue: a click opens the recipe away from the AH and the Buy tab at it", function()
     local w = Load()
     w.Crafted(M.BELT, 3)
     H.eq(w.Click(M.BELT), "", "no line")
     H.same(w.opened, { BELT .. " x37" }, "its recipe with the crafts left")
-    H.eq(w.searched, 0, "no search")
+    H.eq(w.searched, 0, "no Buy tab")
     w.Click(M.BOOTS)
     H.eq(#w.opened, 1, "a recipe to learn: as any row")
     w.FM.ahOpen = true
     local before = w.searched
     w.Click(M.BELT)
-    H.same({ #w.opened, w.searched }, { 1, before + 1 }, "at the AH it searches")
+    H.same({ #w.opened, w.searched }, { 1, before + 1 }, "at the AH the Buy tab")
     H.eq(w.q.Rows(), "", "a click queues nothing")
 end)

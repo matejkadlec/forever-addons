@@ -99,6 +99,7 @@ function FM.SearchHeld(gap, kind)
     if not FM.ahOpen then return "the AH is closed" end
     if InCombatLockdown and InCombatLockdown() then return "in combat" end
     if FM.SearchDeepScanBusy() then return "a deep scan" end
+    if FM.PurchaseWaits and FM.PurchaseWaits() then return "a purchase" end -- its confirm goes first (FRV-496)
     if FM.SnipePageInTheWay and FM.SnipePageInTheWay() then return "a Blizzard page" end
     if kind == "i" and ItemPageShown() then return "a Blizzard page" end
     local ah = C_AuctionHouse

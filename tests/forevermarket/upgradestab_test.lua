@@ -640,7 +640,7 @@ H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shif
     env.GameTooltip_ShowCompareItem = function() compared = compared + 1 end
     env.IsShiftKeyDown = function() return false end
     FM.TableRowHints(greaves)
-    H.eq(table.concat(hints, " | ", #hints - 4), "Click: search at the AH | Shift+click: link to chat | Ctrl+click: try it on | "
+    H.eq(table.concat(hints, " | ", #hints - 4), "Click: buy it on the Buy tab | Shift+click: link to chat | Ctrl+click: try it on | "
         .. "Alt+click: make this tooltip sticky | Right-click for more options", "the hints away from the AH")
     hints = {}
     FM.ahOpen = true
@@ -655,7 +655,7 @@ H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shif
     H.eq(compared, 1, "with Shift: the worn item beside it")
 end)
 
-H.test("upgrades tab: clicks: search, link, buy window, Dressing Room, sticky window, menu; never the sniper", function()
+H.test("upgrades tab: clicks: the Buy tab, link, buy window, Dressing Room, sticky window, menu; never the sniper", function()
     local FM, env = Load({ [MM] = true })
     local rows = Rows(FM, env)
     local row
@@ -663,11 +663,11 @@ H.test("upgrades tab: clicks: search, link, buy window, Dressing Room, sticky wi
     local log = {}
     env.ChatEdit_InsertLink = function(link) log[#log + 1] = "chat " .. link end
     env.DressUpLink = function(link) log[#log + 1] = "dress " .. link return true end
-    FM.SearchAH = function(keys)
+    FM.BuyShowSelection = function(title, keys)
         local parts = {}
-        for i, k in ipairs(keys) do parts[i] = type(k) == "table" and (k.key .. " \"" .. tostring(k.name) .. "\"") or k end
-        log[#log + 1] = "search " .. table.concat(parts, ",")
-        return #keys
+        for i, k in ipairs(keys) do parts[i] = k.key .. ":" .. tostring(k.bonus) .. " x" .. tostring(k.need) end
+        log[#log + 1] = "buy tab " .. title .. ": " .. table.concat(parts, ",")
+        return true
     end
     FM.UpgradeBuyOpen = function(r) log[#log + 1] = "buy " .. r.id end
     FM.SnipeFromTable = function() log[#log + 1] = "snipe" end
@@ -697,7 +697,8 @@ H.test("upgrades tab: clicks: search, link, buy window, Dressing Room, sticky wi
     H.eq(Click(), "sticky 7542:12733 upgrades Upgrades Champion's Greaves of Power", "Alt+click: a sticky window of the row")
     H.eq(FM.StickyContent("upgrades", "7542:12733") ~= nil, true, "the sticky window finds its row again")
     alt = false
-    H.eq(Click(), "search 7542 \"Champion's Greaves of Power\"", "a click: the AH search of the item by the row's own name (FRV-271)")
+    H.eq(Click(), "buy tab Champion's Greaves of Power: 7542:12733 x1", "a click: one of the row's variant on the Buy tab (FRV-503)")
+    FM.BuyShowSelection = nil -- (the menu below: without the Buy tab's file)
     -- the menu
     local entries = {}
     env.MenuUtil = { CreateContextMenu = function(owner, generate)

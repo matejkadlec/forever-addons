@@ -161,9 +161,9 @@ FM.TOUR_STEPS = {
     { id = "buy-listings", chapter = "buy", needs = { "table", "tab:buy" }, advance = "next",
         anchor = "table.buyPanel", sides = { "right", "left", "bottom" }, align = "start",
         variants = { { when = "noPicks",
-            text = "{click:buy.select} a row once the list has one, for example from a search: its listings show here, the cheapest first. In the bar below, set how many units you want and the most to pay for one: the listings they come from are marked, and the bar shows the total. {click:buy.open} finds the item at the Auction House, where you buy it." } },
+            text = "{click:buy.select} a row once the list has one, for example from a search: its listings show here, the cheapest first. In the bar below, set how many units you want and the most to pay for one: the listings they come from are marked, and the bar shows the total. {click:buy.buy} buys them: stackable goods all at once, gear one auction per click." } },
         title = "Its listings, and the bar",
-        text = "{click:buy.select} a row: its listings show here, the cheapest first. In the bar below, set how many units you want and the most to pay for one: the listings they come from are marked, and the bar shows the total. {click:buy.open} finds the item at the Auction House, where you buy it." },
+        text = "{click:buy.select} a row: its listings show here, the cheapest first. In the bar below, set how many units you want and the most to pay for one: the listings they come from are marked, and the bar shows the total. {click:buy.buy} buys them: stackable goods all at once, gear one auction per click." },
 
     -- Sniper (FRV-167): the tour never opens its window (at the Auction House that arms the wheel), the player does;
     -- Skip on sniper-open passes the chapter. The bubbles in the window sit beside it, never on its banner, list or a

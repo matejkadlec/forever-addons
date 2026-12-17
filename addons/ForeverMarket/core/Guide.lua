@@ -140,8 +140,10 @@ GUIDE.clicks = {
         text = "Keeps the text in Recent and asks the Auction House for the items whose name holds it; the items Forever Marketplace knows show as you type." },
     { id = "buy.refresh", section = "market", where = "Buy's listings panel", keys = "Refresh",
         text = "Checks the selected item's listings at the AH again now." },
-    { id = "buy.open", section = "market", where = "Buy's bar", keys = "Open in the AH",
-        text = "Searches the selected item at the Auction House to buy it there (in Auctionator's Shopping tab when it is loaded)." },
+    { id = "buy.buy", section = "market", where = "Buy's bar", keys = "Buy",
+        text = "Buys the selected row: a stackable item's units at one click (a second one confirms when the Auction House asks more than the total shown), an item sold per auction one auction per click, the cheapest first. Never above Up to, never from prices over a minute old, not in combat." },
+    { id = "buy.auction", section = "market", where = "An auction in Buy's listings panel", keys = "Click",
+        text = "The next click on Buy buys this auction; clicked again, the cheapest one again." },
     { id = "sell.post", section = "market", where = "Sell's post bar", keys = "Post",
         text = "Posts the auction; a price under half the cheapest listing needs a second click." },
     { id = "auctions.cancel", section = "market", where = "A running auction on Auctions", keys = "Ban icon",
@@ -154,9 +156,9 @@ GUIDE.clicks = {
         text = "Checks that condition." },
 
     -- the marketplace's rows
-    { id = "row.search", section = "rows", where = "A row", keys = "Click", hint = "search at the AH",
+    { id = "row.search", section = "rows", where = "A row", keys = "Click", hint = "buy it on the Buy tab",
         tabs = { "picks", "latest", "flips", "learn", "levelup", "upgrades", "auctions", "database", "watch", "favs", "ignored" },
-        text = "Searches what the row buys at the Auction House (in Auctionator's Shopping tab when it is loaded); away from it a line in the chat." },
+        text = "At the Auction House: opens the Buy tab on what the row buys there, a pick on its group of the plan, with live prices and a Buy button. Away from it a line in the chat." },
     -- a craft pick's clicks (FRV-647)
     { id = "pick.recipe", section = "rows", where = "A craft pick on Picks, away from the Auction House", keys = "Click",
         hint = "open in the profession window", tabs = { "picks" },

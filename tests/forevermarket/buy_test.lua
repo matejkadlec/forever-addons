@@ -9,9 +9,12 @@
 --   * Search: the items whose name holds the text, any case, sorted by name, then what the browse query of that text
 --     found; a browse answer after another query of anyone else is not ours
 --   * the history: the newest text first, the same text in another case once, at most 30
---   * the bar: its units take the cheapest listings of others up to its price; what is short is said
+--   * the bar: its units take the cheapest listings of others up to its price and your gold; what is short is said
+--   * Selection keeps the units and price sent with an item, two "of the ..." variants of one item are two rows; what you
+--     just bought leaves its Need and a flip's units until the item's next answer (FRV-496)
+--   * after a blocked purchase the item opens on Blizzard's own Buy page by one search of its item ID (FRV-496)
 --   * the queue: the selected row first, then the list's order, none checked live within a minute (Refresh: the
---     selected one at once); the tab keeps two of its own requests in the search queue while it shows at the AH and
+--     selected one at once; the selected one again after 40 s, FRV-496); the tab keeps two of its own requests in the search queue while it shows at the AH and
 --     takes them out when it hides
 --   * "Only what is left to buy" hides the rows whose Need is 0; a group keeps its rows together under its heading
 --   * the row tooltip holds what no column shows (FRV-551): the listings of others, yours, the units at or under Up to,
@@ -22,7 +25,8 @@ local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Search.lua",
     "scan/SearchQueue.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
-    "trade/Picks.lua", "trade/Watch.lua", "trade/Buy.lua", "ui/Filters.lua", "ui/Buy.lua" }
+    "trade/Picks.lua", "trade/Watch.lua", "trade/Buy.lua", "trade/Purchase.lua",
+    "ui/Filters.lua", "ui/Buy.lua" }
 
 local NAMES = { ["2318"] = "Light Leather", ["2319"] = "Medium Leather", ["4234"] = "Heavy Leather",
     ["2589"] = "Linen Cloth", ["2592"] = "Wool Cloth", ["818"] = "Tigerseye", ["5500"] = "Iridescent Pearl",
@@ -111,6 +115,41 @@ H.test("Selection: a row's shopping list, a pick's with its units; the same item
     H.eq(Keys(FM.BuyGroups("selection")[1]), "2318=6@120 2589=nil@nil", "a pick's units and max price")
 end)
 
+H.test("Selection: units and price sent with an item, a variant a row of its own; a purchase leaves its Need (FRV-496)", function()
+    local FM = Load()
+    FM.BuySetSelection("Set", { { key = "2488", bonus = "b1", name = "Gladius of Power", need = 1, price = 900 },
+        { key = "2488", bonus = "b2", name = "Gladius of the Bear", need = 1 }, { key = "2488", bonus = "b1", need = 1 }, { key = "2318", need = 8, upTo = 90 } })
+    local items = FM.BuyGroups("selection")[1].items
+    H.eq(Keys(FM.BuyGroups("selection")[1]), "2488=2@nil 2488=1@nil 2318=8@90", "the same variant twice: two of it")
+    H.same({ items[1].name, items[1].price, items[3].name }, { "Gladius of Power", 900, nil }, "a variant with its name and price")
+    FM.BuyBought("2488", 1, "b1")
+    FM.BuyBought("2318", 5)
+    H.eq(Keys(FM.BuyGroups("selection")[1]), "2488=1@nil 2488=1@nil 2318=3@90", "only that variant, that item")
+    FM.BuyBought("2318", 5)
+    H.eq(FM.BuyGroups("selection")[1].items[3].need, 0, "never under 0")
+    -- a flip's units until the item's next answer, whose flip counts what is left itself
+    FM.TableTabRows = function() return { { key = "2318", kind = "under", units = 20, top = 90 } } end
+    FM.live["2318"] = { t = 1 }
+    H.eq(Keys(FM.BuyGroups("flips")[1]), "2318=20@90", "an answer after those purchases: the flip as it is")
+    FM.BuyBought("2318", 5)
+    FM.BuyBought("2318", 2)
+    H.eq(Keys(FM.BuyGroups("flips")[1]), "2318=13@90", "7 bought")
+    FM.live["2318"] = { t = 2 }
+    H.eq(Keys(FM.BuyGroups("flips")[1]), "2318=20@90", "the next answer")
+end)
+
+H.test("after a blocked purchase: one search of the item ID for Blizzard's own Buy page (FRV-496)", function()
+    local FM, env = Load()
+    local sent = {}
+    env.Enum = env.Enum or {}
+    env.Enum.AuctionHouseSortOrder = { Price = 0, Name = 1 }
+    env.C_AuctionHouse = { MakeItemKey = function(id) return { itemID = id } end,
+        SearchForItemKeys = function(keys, sorts) sent[#sent + 1] = { keys[1].itemID, #keys, sorts[1].sortOrder } end }
+    H.eq(FM.BuyOpenInAH("2318"), false, "not away from the AH")
+    FM.ahOpen = true
+    H.same({ FM.BuyOpenInAH("2318"), sent }, { true, { { 2318, 1, 0 } } }, "by price")
+end)
+
 H.test("Search: names that hold the text in any case, by name; the browse query's finds after them", function()
     local FM, env = Load()
     H.same(FM.BuyNameSearch("  "), {}, "an empty text finds nothing")
@@ -166,6 +205,9 @@ H.test("the bar: its units take the cheapest listings of others up to its price"
     t = FM.BuyTake(ladder, 30, nil)
     H.same({ t.units, t.total, t.short }, { 30, 500 + 1100 + 15 * 150, 0 }, "no price: any")
     H.same({ FM.BuyTake(ladder, 0, 120).units, FM.BuyTake(nil, 5, 120).short }, { 0, 5 }, "nothing asked; nothing listed")
+    t = FM.BuyTake(ladder, 15, 120, 725)
+    H.same({ t.units, t.total, t.short, t.poor }, { 7, 720, 8, true }, "7g 25c pays 5 at 100 and 2 at 110")
+    H.same({ FM.BuyTake(ladder, 15, 120, 1600).poor, FM.BuyTake(ladder, 15, 120, 99).units }, { nil, 0 }, "enough; not even one")
     -- the listings panel marks what the take reaches; yours are listed apart
     local lines = FM.BuyListingLines({ ladder = ladder, ownLevels = { [105] = 4 } }, FM.BuyTake(ladder, 8, 120))
     local text = {}
@@ -269,7 +311,15 @@ H.test("the tab's rows: a search answer prices the row, the selected row is aske
     asked = {}
     FM.TableTabShown = function() return "buy" end
     FM.BuyDrive()
-    H.eq(table.concat(asked, " "), "2318:buy 2589:buy", "asked again; Light's answer is a minute old by now")
+    H.eq(table.concat(asked, " "), "2318:buy:lead 2589:buy 2592:buy", "asked again; Light's answer is a minute old by now")
+    -- the selected row is checked again after 40 s, so Buy never meets a price a minute old (FRV-496)
+    asked = {}
+    env.clock = env.clock + 39
+    FM.BuyDrive()
+    H.eq(#asked, 0, "39 s later: nothing")
+    env.clock = env.clock + 1
+    FM.BuyDrive()
+    H.eq(table.concat(asked, " "), "2318:buy:lead", "40 s later: the selected one")
 end)
 
 H.test("the row tooltip: what no column shows, no Need, Up to or Listed line (FRV-551)", function()

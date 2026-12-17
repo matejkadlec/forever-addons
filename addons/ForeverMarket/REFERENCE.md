@@ -1983,10 +1983,8 @@ does (see Auto-refresh under Picks: one switch for every tab):
   the Best use column shows it; the Watchlist, which has no such column, keeps it; a flip keeps Buy, Gold needed,
   Sells, Expected profit and Worst case, which the Flip tab's columns show and the lists' do not). Items in no tab show the latest record; their tooltip says only "In no tab right now
   (no profitable craft or flip)" (its price and what is listed are the columns', two Market lines until 1.151). An item you also ignored shows only in Ignored, with its star. "Search all at the AH" (1.33,
-  FRV-47, right of the search box where the other tabs have their filters): one search of every favorite that is
-  not ignored, whatever the name filter shows (`FM.SearchAH`, below: Auctionator's Shopping tab when Auctionator is
-  loaded, else Blizzard's Buy list), with a chat line of how many; the ones on the AH are listed there. Away from the
-  AH it says to open it.
+  FRV-47, right of the search box where the other tabs have their filters) opens the Buy tab on its Favorites list
+  (since 1.181, FRV-503), where each one is checked live. Away from the AH it says to open it.
 * **Watchlist** (1.81, FRV-146; `ui/Watch.lua`; a tab between Favorites and Ignored until 1.88) = one row per price watch of this
   realm and faction (see Price watch), an item you ignored too: Item, Watch (its label: "drops to 2s 50c",
   "(20+)" for min. units 20, every condition named), Cheapest now (the price that counted at its last check, the
@@ -2395,7 +2393,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
       choose the item again by itself; by Mark as completed; and by Ignore (out for good). Hidden from Picks for a
       time, it waits with your number.
     * **Accepted picks** (1.167, FRV-626; `trade/PickState.lua`): a pick you act on is accepted: Add plan to sniper (the
-      menu or Shift+click), Snipe materials... of its item, a click on its row that searches it at the AH, Show on Buy
+      menu or Shift+click), Snipe materials... of its item, a click on its row that opens it on the Buy tab, Show on Buy
       tab, a purchase of one of its materials (the sniper's or yours; the plan's sharing of purchases says whose it is,
       `FM.PickMark` before the log line and `FM.PickBought` after it), a craft of its product, its recipe learned, a flip's
       item bought at the AH or a vendor flip's from a vendor, a Stock pick's units posted. Accepted = frozen (below) with
@@ -3232,7 +3230,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
     and On AH; one that still shows the whole buy makes the row fresh by the search's time. Such a row's tooltip says
     "From the AH search at 18:52: its listings now, newer than the deep scan." A row without a newer search is the deep
     scan's, grey once its prices are old
-  * The actions stay: a click searches the item at the AH, Shift+click snipes the buy at its "up to" price
+  * The actions stay: a click opens the item on the Buy tab, Shift+click snipes the buy at its "up to" price
     (`FM.SnipeFromTable`), Alt+click the sticky tooltip, the right-click menu. A Vendor flip is bought from its vendor:
     nothing of it is sniped (Shift+click links it, the menu has no Snipe), also where it is a favorite's best use
   **An item vendors sell is never an AH flip** (1.63, FRV-233; the report: Balanced Throwing Dagger as pick #1, "Buy 3
@@ -3657,28 +3655,21 @@ does (see Auto-refresh under Picks: one switch for every tab):
   saved value) and plans the picks again as the dropdowns did, Esc shows the saved value again. The ranges are
   `FM.SETTING_RANGE` in core/Core.lua; at load a saved dropdown step stays, the old "Any" (no value saved) becomes
   the default 1c, a broken value its default.
-* Click a row at the open AH to search only what you would buy there (`FM.SearchAH`, ui/AHButton.lua); away from the
-  AH: "Open the Auction House to search it."
-  * Auctionator loaded: one shopping list in Auctionator's Shopping tab (`Auctionator.API.v1.MultiSearchExact`, the
-    exact names, each once; an item whose name is not known yet is left out). Its list stays while you buy one item
-    after another, which Blizzard's Buy list cannot do (a search for each). A shopping tab of ForeverMarket's own, to
-    replace Auctionator's, is FRV-97. An Upgrades or gear row (one variant of its item) and the Upgrades buy window's
-    "Search at the AH" search the name the row shows, with its random suffix (1.77, FRV-271: "Engraved Pauldrons of
-    Power"; the saved name of an item ID is its base name, "Engraved Pauldrons", which no listing has, so the exact
-    search found nothing); `FM.SearchAH` takes `{ key, name }` entries next to plain keys for it
-  * Without Auctionator (1.33, FRV-47; up to 1.32 the click printed "Searching needs Auctionator."): Blizzard's own
-    Buy list. `FM.SearchAH` sends one `C_AuctionHouse.SearchForItemKeys` with one item key of the bare item ID per
-    item (`C_AuctionHouse.MakeItemKey(itemID)`) and the Buy list's own saved sorts (price, then name without them);
-    the results arrive like any browse, so Blizzard's list shows them and a click there opens the item's Buy page.
-    With another page of the AH open (a Buy page, Sell, Auctions) it switches to the list
-    (`AuctionHouseFrame:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy)`, as Blizzard's favorites search does); on
-    the list it leaves the frame alone
+* Click a row at the open AH to buy only what you would buy there: it opens the [Buy tab](#buy-tab-1148-frv-97-tradebuylua-uibuylua-scansearchqueuelua)
+  (since 1.181, FRV-503; `OpenOnBuy`, ui/table/Actions.lua); away from the AH the chat says that the click opens it there
+  * A pick of the plan shown opens the Plan list with its own group in it, the group's first row with something to buy
+    selected; every other row (Craft, Learn, Flip, Items and its lists, Upgrades, Auctions, a pick out of the plan's
+    scope) the Selection list with the row's shopping list (below). A flip brings its units and the price it buys up to,
+    an Upgrades or gear row one piece of its own "of the ..." variant
+  * Until 1.180 the click searched at the AH: in Auctionator's Shopping tab when it was loaded, else in Blizzard's Buy
+    list, switching the AH's page for it. Both are gone: no file of ForeverMarket calls Auctionator's search or a
+    function of `AuctionHouseFrame` that changes it (a test keeps it so). The price feed into Auctionator stays
   * The list is `FM.ShoppingList` in trade/Picks.lua (1.27, FRV-79): a craft (Craft, Learn, a favorite whose best use
     is a craft) its AH materials, an intermediate the table crafts replaced by its materials (two levels deep), never
     vendor materials and never the item itself, the pattern first when the cheapest way to learn the recipe is the
     AH; a pick exactly the AH purchases of its plan (`pick.shopping`: the pattern it buys on the AH, `pick.buys`, a
     tool it buys there); Flip, vendor resells and items without a craft the item itself. With nothing to buy on the
-    AH a chat line says so. A pick searched this way is accepted (1.167, FRV-626). Before 1.27 it searched the item and
+    AH a chat line says so. A pick opened this way is accepted (1.167, FRV-626). Before 1.27 it searched the item and
     its recipe's top-level materials
 
   Shift+click: link to chat (at the AH: snipe what it buys there, added to what each item already snipes;
@@ -3775,7 +3766,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
   FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`; on a craft pick, since 1.172, FRV-647, "Click: open in the
   profession window" away from the AH and "Ctrl+click: add the plan's 7 to the craft queue", `FM.QueueHint`, only with Forever Craft Queue loaded),
   "Alt+click: make this tooltip sticky" ("Shift+Alt+click: make the full tooltip sticky" while Shift is held, 1.152,
-  FRV-553, `FM.RowStickyHint` in core/Guide.lua), "Right-click for more options" (until 1.28 one line "Click: search at the AH
+  FRV-553, `FM.RowStickyHint` in core/Guide.lua), "Right-click for more options" (the first line "Click: buy it on the Buy tab" since 1.181, FRV-503; until 1.28 one line "Click: search at the AH
   (Auctionator)   Shift-click: link" and "Right-click: " with the menu's entries), and "Shift held: full tooltip" while
   the tooltip is shortened by a switch of Settings > Tooltips and the Shift checkbox is on (1.152, FRV-553). Farm: "Click: TomTom arrow to the
   spawns", "Shift+click: link the best drop to chat", the Alt+click line; the column headers say "Shift+click" too.
@@ -3974,8 +3965,11 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
     the price they buy up to; Vendor flips and ignored items are none of them
   * **Favorites**, **Watchlist**: no number; an item's price watch gives its "Drops to" price as Up to
   * **Selection**: what a row's menu sent with **Show on Buy tab** (every other tab's rows; the row's shopping list,
-    what a click searches at the AH: a pick's AH purchases with what is still to buy, a craft's AH materials, the item
-    itself), titled after the row; greyed away from the AH, with the Buy tab hidden, or with nothing to buy at the AH
+    what a click at the AH opens: a pick's AH purchases with what is still to buy, a craft's AH materials, a flip's item
+    with its units and price, one piece of an Upgrades row's variant, else the item itself), titled after the row; since
+    1.181 (FRV-503) also what a plain click on such a row opens. The menu's entry is greyed away from the AH, with the
+    Buy tab hidden, or with nothing to buy at the AH. Two "of the ..." variants of one item are two rows, each with its
+    own listings
   * **Search**: typing into the search box shows it: the items whose name holds the text (any case) from the names
     Forever Marketplace knows, at once, sorted by name (at most 200). **Enter** also asks the AH: one
     `C_AuctionHouse.SendBrowseQuery({ searchString, sorts = { Price, Name } })` (`SecretArguments` AllowedWhenUntainted,
@@ -3996,7 +3990,8 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
 * **Live prices:** while the tab shows at the AH, a clock (0.5 s) keeps two of its requests in the search queue
   (`FM.BuyQueueOrder`): the list's rows in their order, none checked live within a minute (`FM.BUY_RECHECK` 60 s); a
   click on a row selects it and puts it first (a lead request), unless it was checked within that minute; Refresh (on
-  the listings panel) asks it again at once. A commodity is searched with `SendSearchQuery`, an item sold per auction
+  the listings panel) asks it again at once. The selected row is checked again every 40 s (1.181, FRV-496), so Buy does
+  not meet prices over a minute old, and an item you bought 1.5 s after its purchase. A commodity is searched with `SendSearchQuery`, an item sold per auction
   (`FM.ItemStacks` false) with `SendSellSearchQuery(itemKey, sorts, true)`. The answers (`FM.live`, scan/Search.lua,
   which calls `FM.BuySearched`) price the rows and the panel at once; a price newer than the latest snapshot wins.
   The tab hidden, another list or a selection sent: its requests that have not gone out leave the queue
@@ -4009,19 +4004,52 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
   The listings the bar's units take up to its price are tinted green
 * **The bar:** the selected row's name, **Units** (its Need by default, 1 without one), **Up to** (gold / silver /
   copper, the row's Up to by default, else the cheapest price now; empty: any price), **Total** (what the units cost from the cheapest listings of
-  others up to Up to, with the average each, `FM.BuyTake`; "only 12 at or under Up to" when the listings run out) and
-  **Open in the AH** (`FM.SearchAH({ key })`: Auctionator's Shopping tab when it is loaded, else Blizzard's Buy list,
-  where you buy it). The line under them says whether the price is live, being checked or the snapshot's
+  others up to Up to and your gold, with the average each, `FM.BuyTake`) and **Buy** (next point; "Open in the AH" until
+  1.180). The line under them says what the last purchase did, what the next click buys, or why Buy is off (no live price
+  yet, prices over a minute old, combat, another purchase on its way, nothing at or under Up to, not enough gold);
+  "Only 12 at or under Up to" when the listings run out
+* **Buying** (1.181, FRV-496; `FM.BuyClick`, the steps in `trade/Purchase.lua`). Never above Up to, never your own
+  auctions, never from listings a minute old or older, never in combat:
+  * **A stackable item (commodity):** a click starts one purchase of the bar's units (`StartCommoditiesPurchase`), at most
+    what is listed at or under Up to and what your gold pays. The server answers with its price for them. At or under
+    the Total shown it is bought at once; above it, as long as every unit can be at or under Up to
+    (`FM.PurchaseCap`, or all units at one price at or under it), the button reads "Confirm 1g 24s" and a second click
+    buys at that total. It takes a click only after the new total showed for half a second, so a double click never
+    accepts it unseen; Units and Up to are locked while a purchase is on its way; and it counts only for the row you see:
+    with another row chosen, the row gone from the list (a search typed) or the tab hidden, nothing is bought at the
+    dearer price. Not clicked before the price runs out (the server's time, `GetQuoteDurationRemaining`), above Up
+    to, above your gold or without an answer in 5 s: nothing is bought, the line says why and the item is checked again
+  * **An item sold per auction:** a click buys one auction at its buyout (`PlaceBid`): the cheapest of others at or under
+    Up to, or the one you clicked in the listings panel (marked; clicked again: the cheapest one). After the answer the
+    next one is chosen, until Need is 0 or nothing is left under Up to. An auction without a buyout is never bought
+  * **"Item not found":** the AH goes on listing auctions its server no longer has (the sniper measured it for
+    commodities, FRV-610). An auction refused so is greyed as "gone" for the session, also while a later search lists it,
+    the next one is chosen and the item is checked again. So is one whose purchase got no answer in 10 s ("check your
+    mail before you buy it again")
+  * **Afterwards** the list stays: Need, Cheapest and Listed follow at once (`FM.PurchaseView` takes what you bought off
+    the listings shown until the next check), the item is checked again, and at Need 0 the next row with something to buy
+    is selected. The button does not move, so you can go through the list with clicks in one place; after a stackable
+    item was bought or the selection moved on it takes no click for half a second, so a double click buys once
+  * **One purchase at a time** for the Buy tab, the sniper and Blizzard's own buy window: while one waits for its
+    answer, the Buy button says so and the sniper starts none (`FM.PurchaseHoldsSniper`, `FM.SnipeBusyReason`); neither the
+    search queue nor the sniper sends a search until the Buy tab's purchase has its answer (`FM.PurchaseWaits`). A purchase another window starts lets ours go
+  * **Blocked by the game** (`ADDON_ACTION_BLOCKED`): Buy stays off until `/reload`, here and in the Upgrades buy window,
+    and the button becomes "Open in the AH": one `SearchForItemKeys`, whose answer Blizzard's own Buy tab lists
+  * The purchases are in the purchase log and on Profit as any other (a commodity by `trade/Cost.lua`, an auction by the
+    `PlaceBid` hook and its mail); the sniper's budget is not touched. The last 100 attempts are kept for looking into a
+    problem (`R.buyLog`, Data format)
 * **Clicks:** a click selects the row (its listings, the bar), Shift+click links the item, Alt+click keeps its tooltip
-  open, right-click the menu
+  open, right-click the menu; a click on an auction in the listings panel makes it the next one to buy
 * **The search queue** (scan/SearchQueue.lua) since 1.148: the Sell tab, Undercut scan and the Buy tab ask through
   one short first-in first-out list (at most 8), never an item twice; a lead request (the Sell tab's row, the Buy
   tab's selected row) goes to the front and replaces its asker's older lead request. While the sniper snipes, the list
   goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s since it was asked and
   since the last request went out: the sniper and the list take turns (since 1.168 each request waits up to 30 s while a
   sniped item is busy, FRV-615). Undercut scan waits while a Sell request waits
-* Tests `buy_test.lua`, `searchqueue_test.lua`. Not yet verified in game: `SendBrowseQuery` from AddOn code and the
-  browse events (`docs/forever-api-notes.md`)
+* Tests `buy_test.lua`, `searchqueue_test.lua`, `purchase_test.lua` (the rules and steps of a purchase) and
+  `buyclick_test.lua` (the whole tab: what a click opens and buys). Buying from the Buy button was seen in game (the
+  maintainer's test of 1.181.3, 2026-12-17). Not yet verified in game: `SendBrowseQuery` from AddOn code and the browse
+  events (`docs/forever-api-notes.md`)
 
 ## Sell tab (1.72, FRV-50: ui/Sell.lua, scan/SearchQueue.lua)
 
@@ -4247,7 +4275,7 @@ Overview group; its tooltip says what it holds.
   column shows it, FRV-551), `FM.VendorPays`: the
   client's answer, else the one kept for a deposit; "Vendor pays:" until 1.137), the market (cheapest now, usual price, the
   trend with the usual price of 7 days before, On AH, C/8h, C/24h, last seen with its date) and what you have. Click
-  searches the item at the AH; Shift+click links it (at the AH it snipes as on Favorites: the item's best use among
+  opens the item on the Buy tab; Shift+click links it (at the AH it snipes as on Favorites: the item's best use among
   Craft, Flip and Learn); Ctrl+click opens its recipe where its best use is a craft; Alt+click makes the
   tooltip sticky; right-click: Add to Favorites, Ignore, Snipe (where Shift+click snipes), Watch item price..., Track, Show
   history
@@ -4484,7 +4512,7 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   of 3 listed"), "Scored with" the scale and the Cost-Benefit number with the typical price of the list: the Price and
   Cost-Benefit columns, the Spec dropdown and the footer show them (1.152, FRV-551; an item not listed keeps its
   "not listed" Price line)
-* **Clicks:** a click searches the item at the AH; Alt+click makes the tooltip a sticky window; Ctrl+click tries the
+* **Clicks:** a click opens the row's variant on the Buy tab; Alt+click makes the tooltip a sticky window; Ctrl+click tries the
   item on in the Dressing Room (Blizzard's `DressUpLink`; nothing for a ring or a neck); Shift+click at the AH opens the
   buy window below, away from it links the item with its suffix in the chat; right-click: Buy this listing (at the AH),
   Watch item price..., Add to Favorites, Ignore, Show price history. An Upgrades row never goes to the sniper (it buys commodities only)
@@ -4585,7 +4613,7 @@ them; unchecked it shows the rows and numbers of before.
   and "Higher with the set bonuses; Pawn alone, on its own stats: 10%". A bundle: its pieces with their slots and
   prices ("owned (bags)" for yours, "bought" for a piece the buy window bought), "Price: 95s 00c together", Upgrade over what they replace, the set lines, the
   scale and Cost-Benefit
-* **A bundle's clicks:** a click searches its listings at the AH; Shift+click at the AH opens the buy window on its
+* **A bundle's clicks:** a click at the AH opens its listings on the Buy tab; Shift+click there opens the buy window on its
   first piece still listed (a piece the buy window bought counts as yours until the next scan, so the next
   Shift+click buys the one after it, and the bundle's price is what is left to buy),
   away from it links every piece in the chat; Ctrl+click tries every piece on; right-click: "Buy <piece>" for each
@@ -4605,12 +4633,14 @@ offers the cheapest auction of the row's suffix with a buyout that is not yours:
   until the next snapshot; no answer in 10 s: it says so
 * not to be told apart (1.54.2, review round 2): a listing whose suffix the client cannot read yet is never bought, and
   when it, or a row whose suffix the deep scan could not read while the AH lists other suffixes, leaves the row's listing
-  unclear, the window says so and offers "Search at the AH" (the row is not greyed)
+  unclear, the window says so and offers "Show on Buy tab" (1.181, FRV-503; the row is not greyed)
 * **Buy** buys that one auction with its buyout, on your click only (`C_AuctionHouse.PlaceBid`), one click one auction;
   it stays off until the Auction House answers ("Bought. It arrives by mail.", the row turns grey) or 10 s pass ("No
-  answer from the Auction House: check your mail before buying again.")
-* If the game does not let the AddOn buy, Buy stays off until `/reload` and a "Search at the AH" button runs the plain
-  search of the item instead. Cancel, Esc and closing the AH close the window
+  answer from the Auction House: check your mail before buying again."). Since 1.181 (FRV-496) the purchase itself is the
+  Buy tab's (`FM.PurchaseAuction`, `trade/Purchase.lua`): one the AH no longer has ("Item not found") is never offered
+  again this session, and the window says to look the item up again for the next one
+* If the game does not let the AddOn buy, Buy stays off until `/reload` and a "Show on Buy tab" button shows the item
+  there, whose button opens it at the Auction House. Cancel, Esc and closing the AH close the window
 * The purchase needs no log of its own: the "Auction won" mail books it like any won auction, and equipping it marks it
   as your gear on the Profit tab
 
@@ -6360,6 +6390,15 @@ Picks skip).
   every caller's requests by kind, the sniper's own start and confirm counted as buy; `sinceBought` seconds since its
   last purchase of the item, empty beyond 60), and an AH error `t,e,browse,kind,ms` or `t,e,error,<n>,kind,ms` (the
   kind of the last request before it and the milliseconds since)
+* `buyLog` (1.181, FRV-496, optional, per realm and faction; `trade/Purchase.lua`): the last 100 lines about your own clicks
+  on Buy, oldest first, plain numbers, an empty field = its step did not happen; read by nothing in the AddOn. A
+  commodity `t,c,key,units,shown,cap,quote,unit,result,quoteMs,confirmMs` (`t` epoch seconds when it ended; `shown` the total you
+  clicked on, `cap` the most a quote may cost, empty without an Up to; `quote` and `unit` the server's total and unit
+  price; `quoteMs` start until quote, `confirmMs` confirm until the end), an auction
+  `t,i,key,auctionID,buyout,listed,result,error,ms` (`listed` the auctions its row grouped, `error` the
+  `Enum.AuctionHouseError` of a refusal), the results as `trade/Purchase.lua` lists them (`bought`, `dearer`, `gone`, ...), and
+  the item's next search answer after an auction's purchase ended `t,l,key,auctionID:buyout:auctions/...` (the 12 cheapest of
+  others: whether a refused auction stays listed, and which ID the rest of a row gets)
 
 ## Analysis outside the game
 
