@@ -133,17 +133,13 @@ local function Location(key)
     return ok and loc or nil
 end
 
--- "c" a commodity, "i" sold per auction: the AH tells at the AH (GetItemCommodityStatus: 2 commodity, 1 item, 0 not
--- loaded yet = nil), else the stack size does
+-- The kind a post goes out as, by the one rule of every asker (FM.SearchKind, scan/SearchQueue.lua): "c" a commodity, "i"
+-- sold per auction. At the AH its own word for the bag item decides alone: nil while it has not told (its data is not
+-- loaded yet)
 local function Kind(key, loc)
-    local ah = C_AuctionHouse
-    if FM.ahOpen and loc and ah and ah.GetItemCommodityStatus then
-        local ok, status = pcall(ah.GetItemCommodityStatus, loc)
-        if ok and status == 2 then return "c" end
-        if ok and status == 1 then return "i" end
-        if ok then return nil end
-    end
-    return FM.ItemStacks(key) and "c" or "i"
+    local kind, _, waits = FM.SearchKind(key, loc)
+    if waits then return nil end
+    return kind
 end
 
 ---------------------------------------------------------------- prices
@@ -212,7 +208,7 @@ local function Row(key, h)
     local variants = (FM.HasVariants(key) or FM.SuffixUnknown(key)) and true or false
     if variants then listAt, src = nil, nil end
     local duration, rate = FM.SellLength(key)
-    local kind = FM.ItemStacks(key) and "c" or "i"
+    local kind = FM.SearchKind(key)
     local units = h.units
     local row = { key = key, sell = true, units = units, slots = h.slots, p = p, at = at, listAt = listAt, src = src,
         usual = usual, floor = floor, duration = duration, rate = rate, kind = kind, variants = variants }
@@ -493,6 +489,9 @@ local function PostState()
     if not age then
         local state = FM.SearchRequestState and FM.SearchRequestState(key)
         if state then return "off", "Checking...", "Checking the price at the AH..." end
+        if FM.SearchRequestFailed and FM.SearchRequestFailed(key) then
+            return "check", "Check price", "The AH did not answer the check of this item. Check price tries again."
+        end
         return "check", "Check price", "The price is older than a minute: check it at the AH first."
     end
     local units, price, duration = form.units or 0, form.price or 0, form.duration
@@ -581,7 +580,8 @@ FM.SellUpdateBar = UpdateBar
 local function Check(key)
     if not (key and FM.ahOpen and FM.SearchRequest) then return end
     S.asked = { key = key, at = GetTime(), t = FM.Now() }
-    FM.SearchRequest(key, Kind(key, Location(key)), "sell", true) -- the row looked at goes first (FRV-97)
+    local kind, told = FM.SearchKind(key, Location(key))
+    FM.SearchRequest(key, kind, "sell", true, told) -- the row looked at goes first (FRV-97)
 end
 
 -- A row was clicked: it is the post bar's row; at the AH its price is checked (a search) unless it is fresh
@@ -895,6 +895,8 @@ FM.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
     local asked = S.asked
     local itemID = type(itemKey) == "table" and itemKey.itemID
     if not (asked and IsNumber(itemID) and tostring(itemID) == asked.key and GetTime() - asked.at < 10) then return end
+    -- an item of unknown kind: its other search comes first (FRV-726)
+    if FM.SearchEmpty and FM.SearchEmpty(itemID, "i") == "hold" then return end
     local ah = C_AuctionHouse
     if not (ah and ah.GetNumItemSearchResults and ah.HasFullItemSearchResults) then return end
     local okN, n = pcall(ah.GetNumItemSearchResults, itemKey)

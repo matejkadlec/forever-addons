@@ -2987,7 +2987,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     confirmed yet)" and its tooltip "Seen in the deep scan of 18:51, not confirmed yet". While the AH is open,
     ForeverMarket searches the first 6 flip picks of the plan shown itself, plan first, one search every 3 seconds at
     most and each again after 2 minutes (`FM.FlipCheckTick` in `scan/Search.lua`, `C_AuctionHouse.SendSearchQuery`
-    as the sniper sends it, an item sold per auction with `C_AuctionHouse.SendSellSearchQuery` since 1.106; its answers update the live listings every time but go into the item's search log at most
+    as the sniper sends it, an item sold per auction with `C_AuctionHouse.SendSellSearchQuery` since 1.106, one whose
+    kind nothing tells yet only once its data is there (1.182.2, `FM.SearchKind`, see Buy tab); its answers update the live listings every time but go into the item's search log at most
     once per 10 minutes, so they do not push out older records), never while the sniper searches, a deep scan or a pass runs, the AH waits for an answer,
     its throttle is not ready, Blizzard shows a Buy or Sell page, its buy dialog or its Auctions tab, or in combat.
     Units of the item you bought yourself since the snapshot count as the flip's own (a commodity from the purchase log,
@@ -4097,11 +4098,18 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
   (`FM.BuyQueueOrder`): the list's rows in their order, none checked live within a minute (`FM.BUY_RECHECK` 60 s); a
   click on a row selects it and puts it first (a lead request), unless it was checked within that minute; Refresh (on
   the listings panel) asks it again at once. The selected row is checked again every 40 s (1.181, FRV-496), so Buy does
-  not meet prices over a minute old, and an item you bought 1.5 s after its purchase. A commodity is searched with `SendSearchQuery`, an item sold per auction
-  (`FM.ItemStacks` false) with `SendSellSearchQuery(itemKey, sorts, true)`. The answers (`FM.live`, scan/Search.lua,
-  which calls `FM.BuySearched`) price the rows and the panel at once; a price newer than the latest snapshot wins.
+  not meet prices over a minute old, and an item you bought 1.5 s after its purchase. Which search fits the item is the
+  search queue's rule (below). The answers (`FM.live`, scan/Search.lua, which calls `FM.BuySearched`) price the rows and
+  the panel at once; a price newer than the latest snapshot wins.
   The tab hidden, another list or a selection sent: its requests that have not gone out leave the queue
   (`FM.SearchRequestDrop("buy")`) and count as never asked
+* **Every check ends on screen** (1.182.2, FRV-726): the bar says "Loading the item's data...", "Checking the price at
+  the AH...", then the row has its live price or reads "none listed". A search without an answer in 3 s, or one the
+  client refuses, goes out once more by itself; when that one fails too, the bar says "The AH did not answer the check of
+  this item. Refresh tries again.", the row keeps its "~" price and Refresh is on. Only an answer counts as checked
+  ("12 of 15 checked live"); the tab tries a failed item again by itself after a minute, the selected one after 40 s.
+  Until 1.182.1 a check without an answer counted as checked, and gear whose stack size the client had not told was
+  searched as a stackable good, which finds no gear: such a row never turned live
 * **The listings panel:** the selected item's icon and name, Refresh, the answer's age ("Checked 12s ago · 340 listed,
   20 yours") or "Latest snapshot, 4 min ago: not checked live yet", then its listings cheapest first, yours marked
   "yours": Price, Units, the running total of units and of gold of others. An item sold per auction lists each auction
@@ -4152,7 +4160,18 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
   goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s since it was asked and
   since the last request went out: the sniper and the list take turns (since 1.168 each request waits up to 30 s while a
   sniped item is busy, FRV-615). Undercut scan waits while a Sell request waits
-* Tests `buy_test.lua`, `searchqueue_test.lua`, `purchase_test.lua` (the rules and steps of a purchase) and
+  * **Which search fits an item** (1.182.2, FRV-726; `FM.SearchKind`): one rule for the Buy tab, the Sell tab, Undercut
+    scan and the live check of flips. A stackable good (a commodity) is searched with `SendSearchQuery`, an item sold per
+    auction with `SendSellSearchQuery(itemKey, sorts, true)` of its bare item ID. The first source that tells decides: the
+    AH's word for the item in your bags (`GetItemCommodityStatus`, at the AH), its stack size (`FM.ItemStacks`), gear and
+    items with "of the ..." variants (sold per auction), the item's last saved search, the AH's info of the item key
+    (`GetItemKeyInfo`, `isCommodity`)
+  * **Nothing tells:** the client is asked for the item's data and the request waits for it, at most 2 s; then the item
+    search goes out, and the plain one once when that one finds nothing or brings no answer. "None listed" only after
+    both found nothing. The live check of flips skips such an item until its data is there
+  * The last 100 searches of the three tabs are kept for looking into a problem (`R.searchLog`, Data format)
+* Tests `buy_test.lua`, `searchqueue_test.lua`, `buycheck_test.lua` (a live check from the tab's loop to the row and the
+  bar), `purchase_test.lua` (the rules and steps of a purchase) and
   `buyclick_test.lua` (the whole tab: what a click opens and buys). Buying from the Buy button was seen in game (the
   maintainer's test of 1.181.3, 2026-12-17). Not yet verified in game: `SendBrowseQuery` from AddOn code and the browse
   events (`docs/forever-api-notes.md`)
@@ -4198,10 +4217,10 @@ them).
   the price until you type one), Length (8 / 24 / 2 hours, the row's Length first), the deposit, what you get, and one button that always
   sits in the same place; the line under it says what the button does or what the last post did (8 s)
 * **A fresh price first:** selecting a row at the AH (and opening the AH with a row selected) searches the item
-  through the search queue (`FM.SearchRequest`): a commodity with `SendSearchQuery`, an item sold per auction with
-  `SendSellSearchQuery(itemKey, sorts, true)` (the call of the Upgrades buy window, seen in game) and an empty answer of
-  that search as "none listed". The answer prices the row; Post is enabled only while it is younger than 60 s, after
-  that the button reads "Check price" and a click searches again
+  through the search queue (`FM.SearchRequest`; which search: its rule, see Buy tab) and takes an empty answer of
+  the item search as "none listed". The answer prices the row; Post is enabled only while it is younger than 60 s, after
+  that the button reads "Check price" and a click searches again; after two searches without an answer the line says so
+  (1.182.2, FRV-726)
 * **The calls**, from the button's `OnClick` only, never from a timer or an event and never in combat:
   `C_AuctionHouse.PostCommodity(location, duration, units, unitPrice)` for a commodity, `PostItem(location, duration,
   units, nil, buyout per item)` for anything else (`GetItemCommodityStatus` of the first stack's
@@ -6504,6 +6523,14 @@ Picks skip).
   `Enum.AuctionHouseError` of a refusal), the results as `trade/Purchase.lua` lists them (`bought`, `dearer`, `gone`, ...), and
   the item's next search answer after an auction's purchase ended `t,l,key,auctionID:buyout:auctions/...` (the 12 cheapest of
   others: whether a refused auction stays listed, and which ID the rest of a row gets)
+* `searchLog` (1.182.2, FRV-726, optional, per realm and faction; `scan/SearchQueue.lua`): the last 100 searches the Buy
+  tab, the Sell tab and Undercut scan asked for, oldest first, a line each when its answer was read or its time was up;
+  not the sniper's, read by nothing in the AddOn: `minute,key,asker,kind,told,call,end,rows,ms` (`minute` base36 as
+  above; `asker` `buy`, `sell` or `undercut`; `kind` `c` a stackable good, `i` sold per auction, `?` not known;
+  `told` what told the kind: `ah`, `stack`, `gear`, `saved`, `key`, empty when nothing did; `call` `plain` =
+  `SendSearchQuery`, `item` = `SendSellSearchQuery`; `end` `rows`, `empty`, `unread` (an answer whose rows could not be
+  read), `no answer` in 3 s, or `refused` by the client; `rows` the listings read, with `+` while the AH has more; `ms`
+  from the call to the answer)
 
 ## Analysis outside the game
 

@@ -286,10 +286,18 @@ H.test("the tab's rows: a search answer prices the row, the selected row is aske
     H.eq(FM.BuyForm(light).upTo, 120, "a typed price stays")
     -- the tab shown at the AH: two of its rows asked in their order, the one checked live waits
     FM.TableTabShown = function() return "buy" end
-    local asked = {}
-    FM.SearchRequest = function(key, kind, who, lead) asked[#asked + 1] = key .. ":" .. who .. (lead and ":lead" or ""); return true end
+    local asked, state = {}, {}
+    FM.SearchRequest = function(key, kind, who, lead)
+        asked[#asked + 1] = key .. ":" .. who .. (lead and ":lead" or "")
+        state[key] = "queued"
+        return true
+    end
     FM.SearchRequestCount = function() return 0 end
-    FM.SearchRequestState = function() return nil end
+    FM.SearchRequestState = function(key) return state[key] end
+    local function AnswerAll() -- every check that runs is answered now
+        for key in pairs(state) do FM.live[key] = { t = env.clock, ladder = { { 90, 4 } }, qty = 4, own = 2 } end
+        state = {}
+    end
     FM.BuyDrive()
     H.eq(table.concat(asked, " "), "2589:buy 2592:buy", "Linen and Wool; Light was just checked")
     -- a click selects a row and asks it first unless it was checked within a minute
@@ -303,7 +311,7 @@ H.test("the tab's rows: a search answer prices the row, the selected row is aske
     H.eq(asked[1], "2318:buy:lead", "a minute later: first in the queue")
     -- the tab hidden: its requests leave the queue
     local dropped
-    FM.SearchRequestDrop = function(who) dropped = who end
+    FM.SearchRequestDrop = function(who) dropped, state = who, {} end
     FM.TableTabShown = function() return "picks" end
     FM.BuyDrive()
     H.eq(dropped, "buy", "dropped")
@@ -312,6 +320,7 @@ H.test("the tab's rows: a search answer prices the row, the selected row is aske
     FM.TableTabShown = function() return "buy" end
     FM.BuyDrive()
     H.eq(table.concat(asked, " "), "2318:buy:lead 2589:buy 2592:buy", "asked again; Light's answer is a minute old by now")
+    AnswerAll()
     -- the selected row is checked again after 40 s, so Buy never meets a price a minute old (FRV-496)
     asked = {}
     env.clock = env.clock + 39

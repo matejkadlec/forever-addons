@@ -438,8 +438,8 @@ function FM.BuyTake(ladder, units, upTo, gold)
 end
 
 -- The keys the search queue checks next, in order: the selected one first, then the rows' (in the list's order), each
--- once. checked(key) -> the GetTime() of its last live check (answered, or asked and not answered), nil when never; one
--- under RECHECK seconds ago waits, unless it is force (Refresh). max: at most this many keys
+-- once. checked(key) -> the GetTime() of its last live check (running, answered, or ended without an answer), nil when
+-- never; one under RECHECK seconds ago waits, unless it is force (Refresh). max: at most this many keys
 function FM.BuyQueueOrder(rows, selected, now, checked, force, max)
     local out, seen = {}, {}
     local function add(key, forced)
