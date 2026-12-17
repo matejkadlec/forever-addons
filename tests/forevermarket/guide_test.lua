@@ -18,10 +18,12 @@ local ADDON = "addons/ForeverMarket"
 
 -- The source alone, in an environment that has nothing of the client: a call to one would fail
 local function GuideAlone()
-    local chunk = assert(loadfile(ADDON .. "/core/Guide.lua"))
-    setfenv(chunk, { ipairs = ipairs })
     local FM = {}
-    chunk("ForeverMarket", FM)
+    for _, file in ipairs({ "core/Guide.lua", "core/Clicks.lua" }) do -- the registry of the row clicks with it (FRV-709)
+        local chunk = assert(loadfile(ADDON .. "/" .. file))
+        setfenv(chunk, { ipairs = ipairs, type = type, tonumber = tonumber })
+        chunk("ForeverMarket", FM)
+    end
     return FM
 end
 
@@ -118,8 +120,9 @@ end
 
 -- Clicks: every entry has an id (once), where, keys, text and a section of the help page; the tabs and the binding it
 -- names exist; every tab and list with rows is named by a plain click of the rows
-local function ClickProblems(guide, tabIds)
-    local problems, seen, sections, plain = {}, {}, {}, {}
+local function ClickProblems(guide, tabIds, list)
+    local problems, seen, sections, plain, actions = {}, {}, {}, {}, {}
+    for _, action in ipairs(list) do actions[action.id] = action end
     for _, s in ipairs(guide.clickSections) do sections[s.id] = true end
     for i, entry in ipairs(guide.clicks) do
         local id = entry.id
@@ -128,7 +131,10 @@ local function ClickProblems(guide, tabIds)
         else
             if seen[id] then problems[#problems + 1] = "click " .. id .. ": twice" end
             seen[id] = true
-            for _, field in ipairs({ "where", "keys", "text" }) do
+            -- an action's keys are its binding's (FRV-709): none written down, and the action exists
+            if entry.action and entry.keys then problems[#problems + 1] = "click " .. id .. ": keys beside its action" end
+            if entry.action and not actions[entry.action] then problems[#problems + 1] = "click " .. id .. ": an unknown action" end
+            for _, field in ipairs({ "where", entry.action and "where" or "keys", "text" }) do
                 if type(entry[field]) ~= "string" or entry[field] == "" then
                     problems[#problems + 1] = "click " .. id .. ": no " .. field
                 end
@@ -141,6 +147,15 @@ local function ClickProblems(guide, tabIds)
                 if not tabIds[tab] then problems[#problems + 1] = "click " .. id .. ": an unknown tab " .. tab end
                 if entry.section == "rows" and entry.keys == "Click" then plain[tab] = true end
             end
+        end
+    end
+    -- every action of core/Clicks.lua has its entry, which names it
+    for _, action in ipairs(list) do
+        local found = false
+        for _, entry in ipairs(guide.clicks) do found = found or (entry.id == action.guide and entry.action == action.id) end
+        if not found then problems[#problems + 1] = "action " .. action.id .. ": no entry" end
+        for _, tab in ipairs(action.tabs or {}) do
+            if not tabIds[tab] then problems[#problems + 1] = "action " .. action.id .. ": an unknown tab " .. tab end
         end
     end
     for _, tab in ipairs(Sorted(tabIds)) do
@@ -176,7 +191,8 @@ H.test("guide: the source loads alone, with nothing of the client", function()
         H.eq(type(FM.GUIDE[part]), "table", part)
     end
     H.eq(#FM.GUIDE.sniper, 7, "the sniper's seven lines (FRV-506: max units; FRV-558, FRV-560: price thresholds, sounds)")
-    H.eq(FM.GuideClick("row.sticky").keys, "Alt+click", "a click by its id")
+    H.eq(FM.GuideKeys("row.sticky"), "Ctrl+Alt+Click", "a click by its id")
+    H.eq(FM.GuideKeys("row.watch"), nil, "an action without a click")
     H.eq(FM.GuideClick("no.such"), nil, "an unknown id")
     -- the help page's First steps and Words (FRV-449): eight steps (the tour's the last, FRV-161), each word once with
     -- its sentence
@@ -348,14 +364,23 @@ end)
 
 H.test("guide: every click has an id, where, keys, text and a section; a tab with rows has its plain click", function()
     local FM, _, ids = Tabs()
-    H.same(ClickProblems(FM.GUIDE, ids), {}, "the clicks")
+    H.same(ClickProblems(FM.GUIDE, ids, FM.CLICK_ACTIONS), {}, "the clicks")
     -- a tab with rows and no plain click, an entry without its text, an id twice
     local more = Copy(ids)
     more.invest = "rows"
-    H.same(ClickProblems(FM.GUIDE, more), { "tab invest: no plain click" }, "a new tab without its click")
+    H.same(ClickProblems(FM.GUIDE, more, FM.CLICK_ACTIONS), { "tab invest: no plain click" }, "a new tab without its click")
     local guide = { clickSections = FM.GUIDE.clickSections, keys = FM.GUIDE.keys, clicks = Copy(FM.GUIDE.clicks) }
     guide.clicks[#guide.clicks + 1] = { id = "row.sticky", section = "rows", where = "A row", keys = "Alt+click" }
-    H.same(ClickProblems(guide, ids), { "click row.sticky: twice", "click row.sticky: no text" }, "an id twice, no text")
+    H.same(ClickProblems(guide, ids, FM.CLICK_ACTIONS), { "click row.sticky: twice", "click row.sticky: no text" }, "an id twice, no text")
+    -- an action without its entry, an entry of an action that is none, keys written down beside an action (FRV-709)
+    local actions = Copy(FM.CLICK_ACTIONS)
+    actions[#actions + 1] = { id = "row.dance", guide = "row.dance", group = "market", default = "NONE" }
+    H.same(ClickProblems(FM.GUIDE, ids, actions), { "action row.dance: no entry" }, "an action added without its entry")
+    guide.clicks = Copy(FM.GUIDE.clicks)
+    guide.clicks[#guide.clicks + 1] = { id = "row.jump", section = "rows", where = "A row", action = "row.jump",
+        keys = "Alt+click", text = "Jumps." }
+    H.same(ClickProblems(guide, ids, FM.CLICK_ACTIONS), { "click row.jump: keys beside its action",
+        "click row.jump: an unknown action" }, "an entry of no action")
 end)
 
 H.test("guide: Settings > Tabs, the sniper's ? and the default keys read the source", function()
@@ -376,7 +401,8 @@ local GESTURES = { "IsShiftKeyDown(", "IsControlKeyDown(", "IsAltKeyDown(", "IsM
     "SetOverrideBinding", "HandleModifiedItemClick", '"SetItemRef"', '"InsertLink"', "UISpecialFrames" }
 
 -- How a hint line starts: no string literal outside core/Guide.lua starts so (FM.GuideHint builds them)
-local HAND_HINTS = { "Click:", "Shift+click:", "Shift+right-click:", "Ctrl+click:", "Alt+click:", "Right-click:",
+local HAND_HINTS = { "Click:", "Shift+Click:", "Shift+Right-click:", "Ctrl+Click:", "Alt+Click:", "Ctrl+Alt+Click:",
+    "Ctrl+Alt+Shift+Click:", "Middle click:", "Shift+click:", "Shift+right-click:", "Ctrl+click:", "Alt+click:", "Right-click:",
     "Right-click for" }
 
 -- The Lua files the .toc lists, as { name, text }: not Libs/ (third-party code) and not the shared JimsForeverAddOns.lua
@@ -472,10 +498,11 @@ end
 
 H.test("guide: every hint line comes from FM.GuideHint and reads as before", function()
     local FM = GuideAlone()
-    H.eq(FM.GuideHint("row.sticky"), "Alt+click: make this tooltip sticky", "an entry's hint")
+    H.eq(FM.GuideHint("row.sticky"), "Ctrl+Alt+Click: make this tooltip sticky", "an entry's hint")
+    H.eq(FM.GuideHint("row.watch"), nil, "an action that is not bound: no hint")
     H.eq(FM.GuideHint("row.menu"), "Right-click for more options", "a hint that starts with for: no colon")
     H.eq(FM.GuideHint("row.menu", "menu"), "Right-click: menu", "the caller's text")
-    H.eq(FM.GuideHint("row.snipeRestart", "snipe with Bought now from 0"), "Shift+right-click: snipe with Bought now from 0",
+    H.eq(FM.GuideHint("row.snipeRestart", "snipe with Bought now from 0"), "Shift+Right-click: snipe with Bought now from 0",
         "an entry without a hint of its own")
     H.eq(FM.GuideHint("auctions.cancel"), "Ban icon: cancel it at the AH", "the ban icon")
     H.eq(pcall(FM.GuideHint, "row.nosuch"), false, "an unknown id is an error")

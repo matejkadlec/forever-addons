@@ -243,7 +243,7 @@ H.test("craft queue: without Forever Craft Queue one line says so, no error, no 
     local function Without(why, what)
         H.eq(w.Click(M.BELT, true):gsub("|.-$", ""), "[FM] Failed to add Item 2001 to the craft queue: Forever Craft Queue is " .. why .. ".", what)
         H.same({ #w.opened, w.searched }, { 0, 0 }, what .. ": nothing else")
-        H.eq(Hints(w, M.BELT):find("Ctrl+click", 1, true), nil, what .. ": no hint")
+        H.eq(Hints(w, M.BELT):find("Ctrl+Click", 1, true), nil, what .. ": no hint")
         local entries, labels = w.Menu(M.BELT)
         H.eq(entries["Add plan to queue"], nil, what .. ": no entry")
         H.eq(labels:find("Freeze this plan | Add plan to sniper", 1, true) ~= nil, true, what .. ": " .. labels)
@@ -302,12 +302,12 @@ H.test("craft queue: the tooltip's hints, and with Forever Craft Queue off one l
     w.Crafted(M.BELT, 3)
     local hints = Hints(w, M.BELT)
     H.eq(hints:find("Click: open in the profession window |", 1, true) ~= nil, true, "the AH closed: " .. hints)
-    H.eq(hints:find("Ctrl+click: add the plan's 37 to the craft queue", 1, true) ~= nil, true, "what it adds: " .. hints)
+    H.eq(hints:find("Ctrl+Click: add the plan's 37 to the craft queue", 1, true) ~= nil, true, "what it adds: " .. hints)
     FM.ahOpen = true
     hints = Hints(w, M.BELT)
     H.eq(hints:find("Click: buy it on the Buy tab", 1, true) ~= nil, true, "the AH open: " .. hints)
     H.eq(hints:find("profession window", 1, true), nil, "no recipe on a click")
-    H.eq(Hints(w, M.BOOTS):find("Ctrl+click", 1, true), nil, "nothing to queue: no hint")
+    H.eq(Hints(w, M.BOOTS):find("Ctrl+Click", 1, true), nil, "nothing to queue: no hint")
     w.q.env.ForeverCraftQueueSettings.enabled = false
     H.eq(w.Click(M.BELT, true):find("Forever Craft Queue is off (/fcq on)", 1, true) ~= nil, true, "switched off")
     H.eq(w.q.Rows(), "", "nothing queued")

@@ -133,9 +133,11 @@ FM.DEFAULTS = {
     tableSellLength = "auto", -- "Sell tab length" (FRV-599): what the Sell tab's Length starts at, "auto" (8 hours for an
                               -- item that sells fast, else 24; FM.SellLength), "2", "8" or "24" hours
     -- Settings > Tooltips (FRV-546): the marketplace's row tooltips, account-wide (ui/RowTips.lua FM.RowTipView)
-    rowTips = true, -- "Enable row tooltips": off, no row tooltip on any tab (Alt+click still opens a sticky window)
+    rowTips = true, -- "Enable row tooltips": off, no row tooltip on any tab (a sticky window still opens)
     rowTipSections = {}, -- [tabId][sectionId] = true / false: only the switches you changed; a missing one reads the
                          -- default of ui/RowTips.lua FM.ROW_TIP_TABS
+    clicks = {}, -- [action id] = binding ("CTRL-BUTTON1", "NONE"): the row clicks you changed (Settings > General >
+                 -- Keybinds, FRV-709); a missing one reads its default in core/Clicks.lua FM.CLICK_ACTIONS
     rowTipMaterialNotes = true, -- "Extended Materials tooltip": the grey notes under the material lines
     rowTipResultMore = false, -- "Extended Result tooltip": PPG, craft time, PPH, the max and min. prices in Result per craft
     rowTipHints = true, -- "Click hints" at the bottom of a row tooltip

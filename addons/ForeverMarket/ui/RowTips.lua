@@ -185,7 +185,7 @@ for _, t in ipairs(FM.ROW_TIP_TABS) do
     end
 end
 
--- "Enable row tooltips": off, no row tooltip on any tab (a sticky window still opens, Alt+click)
+-- "Enable row tooltips": off, no row tooltip on any tab (a sticky window still opens by its click)
 function FM.RowTipsOn()
     return FM.GetSettings().rowTips ~= false
 end
@@ -227,7 +227,7 @@ end
 -- is on; a tab without sections: always), materialNotes (Extended Materials tooltip), resultMore (Extended Result
 -- tooltip), hints (Click hints), short (the switches leave something of this tab's tooltip out, whatever full says) }.
 -- full (FRV-553): the full tooltip, every section, both extended parts and the hints on: Shift held on a row, a sticky
--- window's "All", Shift+Alt+click, and a sticky window that would be empty. Nothing else reads the switches
+-- window's "All", the click row.stickyFull, and a sticky window that would be empty. Nothing else reads the switches
 function FM.RowTipView(tabId, full)
     local settings = FM.GetSettings()
     local view = { tab = tabId, on = {}, any = false, full = full and true or false, short = false }

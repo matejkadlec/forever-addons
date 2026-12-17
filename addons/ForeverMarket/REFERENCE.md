@@ -782,7 +782,7 @@ outline around what they point at. Everything they say is also on the help page.
 
 The last step, "That's the tour", points at the help page's `?` while the marketplace is open (else it sits at the
 top of the screen) and has **Open help** next to **Done**. A step whose text depends on a setting says it the way the
-setting is: automatic scans, "Input tooltips only while Shift is held", "Enable row tooltips" (off: Alt+click in place of
+setting is: automatic scans, "Input tooltips only while Shift is held", "Enable row tooltips" (off: the sticky click in place of
 a hover, 1.156), "Let the plan choose the number of picks", "Every sniped item needs max units" (1.156), the keys you
 bound.
 
@@ -1187,8 +1187,8 @@ does (see Auto-refresh under Picks: one switch for every tab):
   an input inside the row: over it neither the row's tooltip nor its own shows without Shift, the rest of the row
   shows the row's on hover. While an input of the table or of its dialog has the keyboard focus nothing shows at all,
   hover or Shift (Shift types capitals there), so a row tooltip never opens over the box you are typing in; an input of
-  another window (the chat, the sniper's item box) does not hold the tooltips back. The clicks are unchanged: Shift+click on a row still snipes at the AH or
-  links the item (a pick: adds its plan to the sniper, 1.167), Shift+click on a header adds a sort level, Alt+click makes a row's tooltip sticky, and a sticky
+  another window (the chat, the sniper's item box) does not hold the tooltips back. The clicks are unchanged: Shift+click on a row still snipes or
+  links the item (a pick: adds its plan to the sniper, 1.167), Shift+click on a header adds a sort level, Ctrl+Alt+click makes a row's tooltip sticky, and a sticky
   tooltip stays until it is closed. Not under the rule: the readout of the Profit graph's dots (the character dropdown
   above it is a dropdown like the others: while Shift is held), the item tooltips in your bags,
   the sniper window and the settings panel. The footer of every tab with a table ends with the hint of what of that
@@ -1616,7 +1616,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
     (units on the AH after the cut with the buyers a day, units at the vendor), and the stretch's materials, comes back,
     recipe, result and time. A row's click, Shift+click, Ctrl+click and right-click act on its recipe as on Learn; the
     menu's **Add item to Picks...** opens with the stretch's crafts (times what one makes) as its Amount. A row without
-    a recipe has only Alt+click
+    a recipe has only Ctrl+Alt+click
   * With no profession chosen (All professions), or one the character chosen does not have, the list says so; at Target
     skill already it says so too
 * **Filters** (1.29, FRV-89; `ui/Filters.lua`, the values in `core/Core.lua`): Picks, Craft, Flip (1.74, FRV-259),
@@ -1997,7 +1997,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
   met ones) and its tooltip says what it is. A row is Favorites' row of the item
   (`KeptRows`): its tooltip (a "Price watch" section first: when and from where it was checked, what Changes by counts
   from, Flip's usual, No dip, Low of N days; the watch, its state and the price that counts now are the columns'
-  since 1.152, FRV-551, and a watch with none of those lines shows no heading), click, Shift+click, Alt+click and the menu act on its best use, the menu
+  since 1.152, FRV-551, and a watch with none of those lines shows no heading), the clicks and the menu act on its best use, the menu
   with **Edit price watch...**. The status line in the title bar: "checked 4 min ago (deep scan)", "(search)", or
   "checked 50 min ago (feed)" (until 1.174 with "/reload reads the feed again", where Auto-refresh stands now); the footer "5 watched  ·  2 met" (the range first
   when the list is longer than the window; "right-click any row on any tab > Watch item price..." after it until 1.97,
@@ -3231,7 +3231,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
     "From the AH search at 18:52: its listings now, newer than the deep scan." A row without a newer search is the deep
     scan's, grey once its prices are old
   * The actions stay: a click opens the item on the Buy tab, Shift+click snipes the buy at its "up to" price
-    (`FM.SnipeFromTable`), Alt+click the sticky tooltip, the right-click menu. A Vendor flip is bought from its vendor:
+    (`FM.SnipeFromTable`), Ctrl+Alt+click the sticky tooltip, the right-click menu. A Vendor flip is bought from its vendor:
     nothing of it is sniped (Shift+click links it, the menu has no Snipe), also where it is a favorite's best use
   **An item vendors sell is never an AH flip** (1.63, FRV-233; the report: Balanced Throwing Dagger as pick #1, "Buy 3
   up to 12s > list at 22s"): a vendor supplies it, usually cheaper and without limit, which is the Vendor flips' and
@@ -3488,7 +3488,8 @@ does (see Auto-refresh under Picks: one switch for every tab):
     (`rescanWhileOpen`, greyed while the first is off, its choice kept; FRV-251: the scan repeats only with both on),
     "Undercut scan when the AH opens" (`undercutOnOpen`, on), "Show the FM: buttons on the Auction House window"
     (`ahButtons`, on), "Open the marketplace when the AH opens" (`openWithAH`, off) and under it "Close it with the AH"
-    (`closeWithAH`, off; the last four 1.173, FRV-596); *Windows* "Marketplace
+    (`closeWithAH`, off; the last four 1.173, FRV-596); *Keybinds* the clicks on the marketplace's rows (`clicks`,
+    1.182, FRV-710, see The clicks on a row); *Windows* "Marketplace
     window priority" (`windowMarket`), "Sniper window priority" (`windowSniper`), each with "Scale [100] %" beside it
     (`scaleMarket`, `scaleSniper`, 70 to 130), the note "Same priority: the
     window you clicked last is on top." and "Reset window positions" (1.180, FRV-597, see Window scale and places);
@@ -3672,13 +3673,56 @@ does (see Auto-refresh under Picks: one switch for every tab):
     AH a chat line says so. A pick opened this way is accepted (1.167, FRV-626). Before 1.27 it searched the item and
     its recipe's top-level materials
 
-  Shift+click: link to chat (at the AH: snipe what it buys there, added to what each item already snipes;
-  Shift+right-click at the AH: the same with Bought now from 0; see Sniper). On a pick since 1.167 (FRV-626) Add plan to
+  Shift+click: snipe what it buys at the AH, added to what each item already snipes, with the AH open or not (since
+  1.182, FRV-709; until then only at the AH), else link to chat; Shift+right-click: the same with Bought now from 0; see
+  Sniper). On a pick since 1.167 (FRV-626) Add plan to
   sniper, with the AH open or not: what is still to buy of every AH purchase of its plan, and the pick is accepted, also
   when it has nothing to snipe (the chat says so; with the sniper disabled the click does nothing but say that); on a
   completed pick it hides it. Linking is Link item to chat in the menu there.
-  Right-click: the menu above, with Snipe on every row Shift+click snipes from (also away from the AH). Alt+click: the
-  row's tooltip as a sticky window (below). Ctrl+click: the row's recipe in its profession window (below).
+  Right-click: the menu above, with Snipe on every row Shift+click snipes from (also away from the AH). Ctrl+Alt+click:
+  the row's tooltip as a sticky window (below; Alt+click until 1.181). Ctrl+click: the row's recipe in its profession
+  window (below). Alt+click a pick: Freeze this plan / Unfreeze this plan. Middle click: the item's price history.
+* **The clicks on a row** (1.182, FRV-709, FRV-710, designed in FRV-636; `core/Clicks.lua`, `OnRowClick` in
+  ui/table/Actions.lua): each thing a click does is an action of the registry `FM.CLICK_ACTIONS` with its default click,
+  and Settings > General > *Keybinds* changes it:
+
+  | Action | Rows | Default |
+  | --- | --- | --- |
+  | Add plan to sniper (on a completed pick: hide it) | Picks | Shift+Click |
+  | Snipe item | Craft, Flip, Learn, Level up, Items and its lists | Shift+Click |
+  | Snipe again from 0 | those and Picks | Shift+Right-click |
+  | Freeze or unfreeze plan | Picks | Alt+Click |
+  | Make tooltip sticky | every row | Ctrl+Alt+Click |
+  | Make full tooltip sticky | every row | Ctrl+Alt+Shift+Click |
+  | Open price watch | every row with an item | not bound |
+  | Show price history | every row with an item | Middle click |
+  | Open recipe | Craft, Flip, Learn, Level up, Items and its lists | Ctrl+Click |
+  | Open pick's recipe (away from the AH) | Picks | Click |
+  | Add pick to craft queue | Picks | Ctrl+Click |
+  | Buy listing (at the AH) | Upgrades and the Gear views | Shift+Click |
+  | Try on | Upgrades and the Gear views | Ctrl+Click |
+
+  * A click on a row does the first of these that applies: (1) a plain right-click opens the row's menu, always; (2)
+    while a chat input is open, the game's chat link click (`IsModifiedClick("CHATLINK")`, Shift+click unless changed)
+    links the item and does nothing else; (3) the action of the row's tab with that click; (4) the action of every row
+    with it; (5) the chat link click links the item; (6) a plain click does the row's main action (the Buy tab, a
+    selected row on Sell, TomTom on Farm). An action with nothing to do on the row is passed over (Buy listing away from
+    the AH, a row with nothing to snipe, a pick without a craft); one that says why it cannot (sold per auction, a recipe
+    not learned) has done its work. Any other click does nothing, only a right-click with a modifier nobody has opens the menu
+  * A binding is the mouse button (any, also the extra ones) with Shift, Ctrl and Alt exactly as held. Two actions of the
+    same rows never have the same click: the one set last takes it and the other is not bound. An action of one tab and
+    one of every row may share a click: on that tab its own goes first. The plain right-click is refused. Two actions can
+    both be without a click
+  * Saved is what differs from the defaults, for all characters: `clicks[action id]` = `"ALT-CTRL-BUTTON1"` (the
+    modifiers in that order) or `"NONE"`; a saved value that is no binding reads as the default
+  * **Settings**: under *Marketplace actions* a button per action with its click. Click it ("Click now..."), then click it
+    again with the click you want; Esc (not in combat, where it opens the game's menu), a click elsewhere, another
+    button or leaving the page keeps the old one; a right-click on a button that does not wait leaves the action without
+    a click. A line under the buttons says what was refused and why, or which action lost its click; the next change
+    clears it. A button's tooltip says what the action does and which action shares its click. Greyed while the
+    marketplace is off; Defaults puts all back
+  * The tooltips' hints, the help page's Clicks and the tour name the clicks in use: a hint of an action without a click
+    is left out, also one whose click does something else on that tab. Not yet verified in game
 * **A craft pick's clicks** (1.172, FRV-647): with the AH closed a click opens its recipe in the profession window (what
   Ctrl+click did until 1.171, next entry), with the AH open it searches as on every row. **Ctrl+click** adds it to
   Forever Craft Queue (`ui/CraftQueue.lua`, its `ForeverCraftQueueAPI`; an optional AddOn: without it the click only says
@@ -3761,19 +3805,21 @@ does (see Auto-refresh under Picks: one switch for every tab):
     in game
 * The click hints at the bottom of a row tooltip (1.28, FRV-81; the tooltip shows on hover, only 1.47 put it behind
   Shift, FRV-155, FRV-186), one per line in light blue: "Click: search at the
-  AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (at the AH where the row has something to snipe "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick, since 1.167 also away from the AH and "Shift+click: hide it" on a completed one, how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
+  AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (where the row has something to snipe, until 1.181 only at the AH, "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick, since 1.167 also away from the AH and "Shift+click: hide it" on a completed one, how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
   FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`; on a craft pick, since 1.172, FRV-647, "Click: open in the
   profession window" away from the AH and "Ctrl+click: add the plan's 7 to the craft queue", `FM.QueueHint`, only with Forever Craft Queue loaded),
-  "Alt+click: make this tooltip sticky" ("Shift+Alt+click: make the full tooltip sticky" while Shift is held, 1.152,
-  FRV-553, `FM.RowStickyHint` in core/Guide.lua), "Right-click for more options" (the first line "Click: buy it on the Buy tab" since 1.181, FRV-503; until 1.28 one line "Click: search at the AH
+  "Alt+Click: freeze this plan" on a pick (1.182, FRV-709), "Ctrl+Alt+Click: make this tooltip sticky"
+  ("Ctrl+Alt+Shift+Click: make the full tooltip sticky" while Shift is held, 1.152,
+  FRV-553, `FM.RowStickyHint` in core/Guide.lua), "Middle click: price history" (1.182), "Right-click for more options" (the first line "Click: buy it on the Buy tab" since 1.181, FRV-503; until 1.28 one line "Click: search at the AH
   (Auctionator)   Shift-click: link" and "Right-click: " with the menu's entries), and "Shift held: full tooltip" while
   the tooltip is shortened by a switch of Settings > Tooltips and the Shift checkbox is on (1.152, FRV-553). Farm: "Click: TomTom arrow to the
-  spawns", "Shift+click: link the best drop to chat", the Alt+click line; the column headers say "Shift+click" too.
-* Sticky row tooltips (1.28, FRV-80, ui/StickyTooltip.lua): Alt+click a row on any tab and its tooltip becomes a
+  spawns", "Shift+click: link the best drop to chat", the sticky line; the column headers say "Shift+click" too. Since 1.182 each
+  names the click of Settings > General > Keybinds.
+* Sticky row tooltips (1.28, FRV-80, ui/StickyTooltip.lua): Ctrl+Alt+click (Alt+click until 1.181) a row on any tab and its tooltip becomes a
   window of its own with the same lines (the builders of the hover tooltip write into either, `RowTooltipLines`
   in ui/table/Tooltips.lua), without the click hints; opaque (`FM.OpaqueBack`, 1.167, FRV-628: Blizzard's `TooltipBackdropTemplate` lets 24% through), "as of HH:MM" at the
-  top left, refresh and X at the top right. One window per item (a mob on Farm): Alt+click on an item that has one
+  top left, refresh and X at the top right. One window per item (a mob on Farm): the same click on an item that has one
   brings it to the front; as many windows as you like. They are movable; a new one opens where the last one was
   left (`tableStickyPos`, its top left corner; right of the screen's middle the first time), moved down and right
   while another open window sits there. Long content scrolls (Blizzard's `ScrollFrameTemplate`, from 520 px).
@@ -3785,12 +3831,12 @@ does (see Auto-refresh under Picks: one switch for every tab):
   content with an orange note at the top. Clicking a window does nothing but raise it.
   * **All** (1.152, FRV-553): a checkbox left of the refresh button, off when a window opens, shows the window's full
     tooltip (`FM.StickyContent(tabId, id, full)`, `RowLines(tab, row, full)`: every section, both Extended parts, as
-    `FM.RowTipView(tab, true)`) and keeps it through the refreshes; per window, not saved. Shift+Alt+click on a row
+    `FM.RowTipView(tab, true)`) and keeps it through the refreshes; per window, not saved. Ctrl+Alt+Shift+click on a row
     opens its window with All on (`FM.StickyOpen(id, tabId, label, lines, full)`), or turns All on in the item's open
-    window; Alt+click alone never turns it off
+    window; Ctrl+Alt+click alone never turns it off
 * **Settings > Tooltips** (1.151, FRV-546; `FM.ROW_TIP_TABS` in ui/RowTips.lua, the settings page's Tooltips tab):
   what each tab's row tooltip shows. *Row tooltips*: "Enable row tooltips" (`rowTips`, on; off: no row tooltip on
-  hover on any tab, Alt+click still opens a sticky window, the checkboxes below greyed with their choice kept), under
+  hover on any tab, Ctrl+Alt+click still opens a sticky window, the checkboxes below greyed with their choice kept), under
   it "Extended Materials" (`rowTipMaterialNotes`, on; off drops the grey notes under the material lines (and all but the nearest of a pick's vendors, FRV-650) but keeps the
   red ones and those that say why the dearer way was taken: too few listed, "crafted: too few on the AH for a batch",
   no units left to craft it, recipe not learned, a cooldown, no price), "Extended Result" (`rowTipResultMore`, off:
@@ -4038,7 +4084,7 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
   * The purchases are in the purchase log and on Profit as any other (a commodity by `trade/Cost.lua`, an auction by the
     `PlaceBid` hook and its mail); the sniper's budget is not touched. The last 100 attempts are kept for looking into a
     problem (`R.buyLog`, Data format)
-* **Clicks:** a click selects the row (its listings, the bar), Shift+click links the item, Alt+click keeps its tooltip
+* **Clicks:** a click selects the row (its listings, the bar), Shift+click links the item, Ctrl+Alt+click keeps its tooltip
   open, right-click the menu; a click on an auction in the listings panel makes it the next one to buy
 * **The search queue** (scan/SearchQueue.lua) since 1.148: the Sell tab, Undercut scan and the Buy tab ask through
   one short first-in first-out list (at most 8), never an item twice; a lead request (the Sell tab's row, the Buy
@@ -4085,7 +4131,7 @@ them).
   the units of others at or under your price, where the prices come from (a search n ago, or the latest snapshot),
   List at and why, the deposit for 8h and 24h, how long the units take to sell at the measured rate ("about 6h at 40
   per 12h"), what your last listings of it sold ("Your last 6 listings: 41 of 60 sold (68%)", 1.124, FRV-442, as in
-  the item tooltip) and Profit (You get is the column's since 1.152). Click: select it for the post bar; Shift+click: link to chat; Alt+click: sticky;
+  the item tooltip) and Profit (You get is the column's since 1.152). Click: select it for the post bar; Shift+click: link to chat; Ctrl+Alt+click: sticky;
   right-click: the menu (Watch item price..., Add to Favorites, Ignore, Show price history; no Snipe)
 * **The post bar** (the last two rows of the list): the selected row's name, Units (a box, all by default; at the AH
   at most `GetAvailablePostCount`), Price (gold / silver / copper, List at by default and again after every check of
@@ -4195,7 +4241,7 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
   Ahead, Lowest and Profit are the columns' and left the tooltip in 1.152 (FRV-551)
 * **Footer:** "1-20 of 34 auctions", then how many run (their units and value), how many are undercut, sold (the
   money on its way) and expired, when your auctions were last read and how old the latest snapshot is
-* Click: search the item at the AH; Shift+click: link it; Alt+click: a sticky tooltip; right-click: the menu (no
+* Click: search the item at the AH; Shift+click: link it; Ctrl+Alt+click: a sticky tooltip; right-click: the menu (no
   Snipe: it is your own auction)
 * Only the character you play; your other characters' auctions are not listed (their reads are kept, a later change
   can add them)
@@ -4275,8 +4321,8 @@ Overview group; its tooltip says what it holds.
   column shows it, FRV-551), `FM.VendorPays`: the
   client's answer, else the one kept for a deposit; "Vendor pays:" until 1.137), the market (cheapest now, usual price, the
   trend with the usual price of 7 days before, On AH, C/8h, C/24h, last seen with its date) and what you have. Click
-  opens the item on the Buy tab; Shift+click links it (at the AH it snipes as on Favorites: the item's best use among
-  Craft, Flip and Learn); Ctrl+click opens its recipe where its best use is a craft; Alt+click makes the
+  opens the item on the Buy tab; Shift+click snipes as on Favorites (the item's best use among
+  Craft, Flip and Learn), else links it; Ctrl+click opens its recipe where its best use is a craft; Ctrl+Alt+click makes the
   tooltip sticky; right-click: Add to Favorites, Ignore, Snipe (where Shift+click snipes), Watch item price..., Track, Show
   history
 * **Speed** (the maintainer's data of 2026-12-02: 7,674 items): the rows are made once per data change (21 ms); the
@@ -4306,8 +4352,8 @@ Overview group; its tooltip says what it holds.
   window's product, bag AddOns whose buttons use it (Bagnon); the AH's browse list
   (`AuctionHouseFrame.BrowseResultsFrame:OnBrowseResultSelected`, hooked) and the item at the top of a Buy page (its
   `ItemDisplay`'s and its icon's `OnClick`, hooked); the profession window's reagents (their buttons link only on Shift, so each gets
-  an `OnMouseUp` hook once, from a hook on `ProfessionsFrame.CraftingPage.SchematicForm:Init`). Inside the marketplace
-  Alt+click stays the sticky tooltip and Ctrl+click the recipe. The settings panel's "Ctrl+Alt+click an item: find it
+  an `OnMouseUp` hook once, from a hook on `ProfessionsFrame.CraftingPage.SchematicForm:Init`).
+  On a row of the marketplace Ctrl+Alt+click is the sticky tooltip and Ctrl+click the recipe. The settings panel's "Ctrl+Alt+click an item: find it
   in the Items tab" (`databaseClick`, on) turns it off. With Items hidden (Settings > Tabs) it opens nothing and
   says so in chat ("Items is hidden: Settings > Tabs"). Auctionator's Alt+click (its sell shortcut) needs Ctrl up, so
   it does not fire too; Bagnon's "flash find" (Alt+click, when switched on in Bagnon) does, which only flashes the
@@ -4512,7 +4558,7 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   of 3 listed"), "Scored with" the scale and the Cost-Benefit number with the typical price of the list: the Price and
   Cost-Benefit columns, the Spec dropdown and the footer show them (1.152, FRV-551; an item not listed keeps its
   "not listed" Price line)
-* **Clicks:** a click opens the row's variant on the Buy tab; Alt+click makes the tooltip a sticky window; Ctrl+click tries the
+* **Clicks:** a click opens the row's variant on the Buy tab; Ctrl+Alt+click makes the tooltip a sticky window; Ctrl+click tries the
   item on in the Dressing Room (Blizzard's `DressUpLink`; nothing for a ring or a neck); Shift+click at the AH opens the
   buy window below, away from it links the item with its suffix in the chat; right-click: Buy this listing (at the AH),
   Watch item price..., Add to Favorites, Ignore, Show price history. An Upgrades row never goes to the sniper (it buys commodities only)
@@ -5696,7 +5742,7 @@ per purchase.
   reads it
 * Right-click a row (1.82, FRV-149): a menu with **Watch price instead**: the item paused and its price watched at
   its buyout (see Price watch, The sniper); resume the row to snipe it again.
-* Marketplace: with the AH open, Shift-click a row, or anywhere a pick's right-click menu entry **Add plan to sniper**
+* Marketplace: Shift-click a row (until 1.181 only with the AH open), or a pick's right-click menu entry **Add plan to sniper**
   (1.25, FRV-44, "Snipe its 3 AH purchases" until 1.103, and until then the other rows' "Snipe <item> up to <price>",
   now the dialog Snipe materials..., see Market table; away from the AH the items wait in the sniper and are sniped
   once its window is open at the AH), to snipe what it buys at the AH at the table's prices. Picks: every AH purchase of the plan (`pick.buys`), each at its "up to"
@@ -5812,7 +5858,7 @@ per purchase.
     from there, so none is counted twice. Your own number of an item (typed in the window, not a pick's) stays yours.
     The chat line says "The sniper follows the plan: ..." for a follow within the plan shown (an amount you set, a
     purchase by hand). Not yet verified in game
-  * Shift+right-click (at the AH) starts again: each item's limit becomes what the pick still has to buy and Bought
+  * Shift+right-click starts again: each item's limit becomes what the pick still has to buy and Bought
     now starts at 0 ("count started again"). That fits a new plan, whose numbers already leave out what you hold: 100
     of 144 bought, Refresh, the plan asks for 44: Shift+right-click gives 0/44. It sends what is still to buy like
     Shift+click (1.48, FRV-185, the choice its ticket left open): the plan's whole units counted from 0 would buy

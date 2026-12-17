@@ -1288,7 +1288,7 @@ local function CreateList(f)
 
     f.empty = Text(f, "GameFontDisable", "CENTER", 0, 0, box, "CENTER")
     f.empty:SetWidth(LIST_W - 40)
-    f.empty:SetText("No items yet. Add one above, or Shift-click a row of the marketplace at the AH.")
+    f.empty:SetText("No items yet. Add one above, or send a row of the marketplace here (its right-click menu, or Shift+click).")
 end
 
 -- The budget at the bottom (FRV-94): "Automatically refresh budget", the budget row, "Set budget manually"

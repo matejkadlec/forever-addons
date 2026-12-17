@@ -1011,26 +1011,26 @@ end
 -- The click hints at the bottom of the hover tooltip, one per line (a set bundle, FRV-289: its pieces), each from the
 -- help source (FM.GuideHint, FRV-450)
 function FM.UpgradeHints(tip, row)
-    local atAH = FM.ahOpen and FM.UpgradeBuyOpen
+    -- Buy listing at the AH; the game's chat link click wherever Buy listing does not have it (FRV-709)
+    local function BuyOrLink(buyable, buyText, linkText)
+        buyable = buyable and FM.ahOpen and FM.UpgradeBuyOpen ~= nil
+        if buyable then FM.HintLine(tip, FM.GuideHint("upgrade.buy", buyText), HINT_R, HINT_G, HINT_B) end
+        FM.HintLine(tip, FM.GuideHint("row.link", linkText, row), HINT_R, HINT_G, HINT_B)
+    end
     if type(row) == "table" and row.bundle then
-        tip:AddLine(FM.GuideHint("row.search", "search the pieces at the AH"), HINT_R, HINT_G, HINT_B, true)
-        tip:AddLine(atAH and FM.GuideHint("upgrade.buy", "find the next piece's listing and buy it")
-            or FM.GuideHint("row.link", "link the pieces to chat"), HINT_R, HINT_G, HINT_B, true)
-        tip:AddLine(FM.GuideHint("upgrade.tryOn", "try them on"), HINT_R, HINT_G, HINT_B, true)
-        tip:AddLine(FM.RowStickyHint(), HINT_R, HINT_G, HINT_B, true)
-        tip:AddLine(FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B, true)
+        FM.HintLine(tip, FM.GuideHint("row.search", "search the pieces at the AH", row), HINT_R, HINT_G, HINT_B)
+        BuyOrLink(true, "find the next piece's listing and buy it", "link the pieces to chat")
+        FM.HintLine(tip, FM.GuideHint("upgrade.tryOn", "try them on"), HINT_R, HINT_G, HINT_B)
+        FM.RowCommonHints(tip, row, HINT_R, HINT_G, HINT_B)
+        FM.HintLine(tip, FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B)
         return
     end
-    tip:AddLine(FM.GuideHint("row.search"), HINT_R, HINT_G, HINT_B, true)
-    -- an item of the Gear view that is not listed (FRV-207): no listing to buy, Shift+click links it
-    if type(row) == "table" and row.notListed then
-        tip:AddLine(FM.GuideHint("row.link"), HINT_R, HINT_G, HINT_B, true)
-    else
-        tip:AddLine(atAH and FM.GuideHint("upgrade.buy") or FM.GuideHint("row.link"), HINT_R, HINT_G, HINT_B, true)
-    end
-    tip:AddLine(FM.GuideHint("upgrade.tryOn"), HINT_R, HINT_G, HINT_B, true)
-    tip:AddLine(FM.RowStickyHint(), HINT_R, HINT_G, HINT_B, true)
-    tip:AddLine(FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B, true)
+    FM.HintLine(tip, FM.GuideHint("row.search", nil, row), HINT_R, HINT_G, HINT_B)
+    -- an item of the Gear view that is not listed (FRV-207): no listing to buy, the link alone
+    BuyOrLink(not (type(row) == "table" and row.notListed))
+    FM.HintLine(tip, FM.GuideHint("upgrade.tryOn"), HINT_R, HINT_G, HINT_B)
+    FM.RowCommonHints(tip, row, HINT_R, HINT_G, HINT_B)
+    FM.HintLine(tip, FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B)
 end
 
 -- Whether the worn item shows next to the tooltip: Blizzard's rule (Shift, the COMPAREITEMS modifier, or the

@@ -79,6 +79,12 @@ local dependents = {}
 local pageKeys = {}
 -- the checkboxes of the Tabs tab (FRV-330): { checkbox, tab = a tab's id } or { checkbox, group = a group's id }
 local tabChecks = {}
+-- the binding buttons of the Keybinds group (FRV-710): { button, id = an action of core/Clicks.lua }, the one that
+-- listens for its new click, the group's message line and the frame that catches Esc while one listens
+local bindRows = {}
+local listening
+local bindMessage
+local bindKeys
 -- the section checkboxes of the Tooltips tab (FRV-546): each with tipTab and tipSection (ui/RowTips.lua FM.ROW_TIP_TABS)
 local sectionChecks = {}
 
@@ -162,7 +168,7 @@ local PART_TIPS = {
     end,
     sniper = function()
         return "Off: the sniper window does not open (" .. Ways("FOREVERMARKET_SNIPE", " snipe")
-            .. "), the mouse wheel buys nothing at the AH and the marketplace's Shift+click does not snipe. Its items and budgets are kept."
+            .. "), the mouse wheel buys nothing at the AH and the marketplace sends nothing to it. Its items and budgets are kept."
     end,
 }
 
@@ -406,6 +412,13 @@ local function ShowInputs()
     end
 end
 
+-- The clicks in use on the Keybinds group's buttons; the one that listens asks for its click
+local function ShowBindings()
+    for _, row in ipairs(bindRows) do
+        row.button:SetText(row == listening and "Click now..." or FM.ClickText(row.id))
+    end
+end
+
 local function Refresh()
     if not page then return end
     local settings = FM.GetSettings()
@@ -425,6 +438,7 @@ local function Refresh()
         end
     end
     for _, d in ipairs(dependents) do ShowEnabled(d, settings) end
+    ShowBindings()
     for _, c in ipairs(tabChecks) do ShowTabCheck(c) end
     for _, c in ipairs(sectionChecks) do c:SetChecked(FM.RowTipSectionOn(c.tipTab, c.tipSection)) end
     for _, k in ipairs(keyTexts) do
@@ -1133,6 +1147,159 @@ end
 
 local BUILD = {}
 
+-- Keybinds (FRV-710): which click does what on a row of the marketplace (core/Clicks.lua). A button shows its action's
+-- click; clicked, it listens, and the next mouse click on it, with the modifiers held, is the new one. One listens at a
+-- time; Esc, a click elsewhere or leaving the page keeps what it was. A right-click on a button that does not listen
+-- leaves the action without a click. Keyboard keys are Options > Keybindings' job
+local BIND_NAME_W, BIND_BUTTON_W = 162, 126
+local BIND_HOW = "Click, then click here again with the mouse button and the modifiers you want.\nRight-click: not bound."
+
+-- The button stops listening. Its other mouse buttons are no clicks then, as on any button
+local function StopListening()
+    local row = listening
+    if not row then return end
+    listening = nil
+    row.button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    if row.button.UnlockHighlight then row.button:UnlockHighlight() end
+    bindKeys:Hide()
+    ShowBindings()
+end
+
+local function StartListening(row)
+    StopListening()
+    listening = row
+    bindMessage:SetText("")
+    row.button:RegisterForClicks("AnyUp")
+    if row.button.LockHighlight then row.button:LockHighlight() end
+    if not InCombatLockdown() then -- (restricted in combat: without it the frame would keep every key)
+        bindKeys:SetPropagateKeyboardInput(true)
+        bindKeys:Show()
+    end
+    ShowBindings()
+end
+
+-- A click for an action, and what the line under the group says of it
+local function Bind(row, binding)
+    local ok, result = FM.SetClickBinding(row.id, binding)
+    local text = ""
+    if not ok then
+        text = FM.COLOR.RED .. FM.ClickBindingText(binding) .. " cannot be used: " .. result .. ".|r"
+    elseif result[1] then
+        local names = {}
+        for _, action in ipairs(result) do names[#names + 1] = action.name end
+        local last = table.remove(names)
+        text = FM.ClickBindingText(binding) .. " was " .. (names[1] and (table.concat(names, "'s, ") .. "'s and ") or "") .. last
+            .. "'s, which " .. (names[1] and "are" or "is") .. " not bound now."
+    end
+    bindMessage:SetText(text)
+    ShowBindings()
+    if FM.RefreshTable and ok then FM.RefreshTable() end -- a completed pick's line names its click
+end
+
+-- A button's tooltip: what the action does, how the button works, and who shares its click
+local function BindTip(row)
+    local action = FM.ClickAction(row.id)
+    local text = action.tip .. "\n\n" .. BIND_HOW
+    for _, other in ipairs(FM.ClickSharedWith(row.id)) do
+        local first = action.tabs and action or other -- the tab's own goes first on its tab
+        text = text .. "\n\n" .. (action.tabs and ("Elsewhere this click " .. other.does .. ".")
+            or ("On " .. first.on .. " this click " .. first.does .. " instead."))
+    end
+    return text
+end
+
+-- One action's row: its name and its button, in the column given (2: right of the one before it)
+local function BindRow(g, action, col)
+    if col ~= 2 then
+        g.lastY = g.y
+        g.y = g.y - CHECK_ROW
+    end
+    local x = col == 2 and COL2_X or 14
+    local name = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    name:SetPoint("TOPLEFT", g.box, "TOPLEFT", x, g.lastY - 6)
+    name:SetWidth(BIND_NAME_W)
+    name:SetJustifyH("LEFT")
+    name:SetWordWrap(false)
+    name:SetText(action.name)
+    local button = CreateFrame("Button", nil, g.box, "UIPanelButtonTemplate")
+    button:SetSize(BIND_BUTTON_W, 22)
+    button:SetPoint("TOPLEFT", g.box, "TOPLEFT", x + BIND_NAME_W + 4, g.lastY - 1)
+    local row = { button = button, id = action.id }
+    button.bindId = action.id -- (the tests find it by this)
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    button:SetScript("OnClick", function(_, mouseButton)
+        if listening == row then
+            local binding = FM.ClickOf(mouseButton, IsAltKeyDown(), IsControlKeyDown(), IsShiftKeyDown()) -- guide: settings.bind
+            StopListening()
+            if binding then Bind(row, binding) end
+        elseif mouseButton == "RightButton" then -- guide: settings.bind
+            StopListening()
+            Bind(row, FM.CLICK_NONE)
+        else
+            StartListening(row)
+        end
+    end)
+    button:SetScript("OnEnter", function(self) ShowTip(self, nil, action.name, BindTip(row)) end)
+    button:SetScript("OnLeave", HideTip)
+    bindRows[#bindRows + 1] = row
+    dependents[#dependents + 1] = { controls = { button }, label = name, part = "market" }
+end
+
+-- A sub-heading in a group's box
+local function SubHead(g, text)
+    local head = g.box:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    head:SetPoint("TOPLEFT", g.box, "TOPLEFT", 14, g.y - 2)
+    head:SetText(text)
+    g.y = g.y - 18
+end
+
+-- The actions of a group (FM.CLICK_ACTIONS) in their order, two columns
+local function BindRows(g, groupId)
+    local col = 1
+    for _, action in ipairs(FM.CLICK_ACTIONS) do
+        if action.group == groupId then
+            BindRow(g, action, col)
+            col = col == 1 and 2 or 1
+        end
+    end
+end
+
+-- The button that listens now, its action's id (the tests)
+function FM.SettingsBindListening()
+    return listening and listening.id or nil
+end
+
+local function Keybinds(tab)
+    local g = Group(tab, "Keybinds")
+    pageKeys.clicks = tab.name .. " > " .. g.title -- Defaults clears what you changed
+    SubHead(g, "Marketplace actions")
+    BindRows(g, "market")
+    bindMessage = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    bindMessage:SetPoint("TOPLEFT", g.box, "TOPLEFT", 14, g.y - 4)
+    bindMessage:SetWidth(CONTENT_W - 2 * GROUP_X - 28)
+    bindMessage:SetJustifyH("LEFT")
+    bindMessage:SetText("")
+    g.y = g.y - 20
+    EndGroup(g)
+    -- shown only while a button listens, so it takes the keyboard only then: Esc keeps the old click and goes no
+    -- further (the settings stay open), every other key is the game's
+    bindKeys = CreateFrame("Frame", nil, g.box)
+    bindKeys:Hide()
+    bindKeys:EnableKeyboard(true)
+    bindKeys:SetScript("OnKeyDown", function(self, key) -- guide: settings.bind
+        if key ~= "ESCAPE" then return end
+        -- (restricted in combat: there Esc goes on and closes the settings too)
+        if not InCombatLockdown() then self:SetPropagateKeyboardInput(false) end
+        StopListening()
+    end)
+    -- a click elsewhere, the tab or the page left
+    g.box:SetScript("OnHide", StopListening)
+    bindKeys:RegisterEvent("GLOBAL_MOUSE_DOWN")
+    bindKeys:SetScript("OnEvent", function()
+        if listening and not listening.button:IsMouseOver() then StopListening() end
+    end)
+end
+
 function BUILD.General(tab)
     local g = Group(tab, "Marketplace and sniper")
     Check(g, { part = "market", label = "Enable marketplace", tip = PART_TIPS.market })
@@ -1158,6 +1325,8 @@ function BUILD.General(tab)
     Check(g, { key = "closeWithAH", part = "market", parent = "openWithAH", label = "Close it with the AH",
         tip = "On: the marketplace closes with the Auction House when it had opened by itself; one you opened stays. Off (the default): it stays open. Greyed while Open the marketplace when the AH opens is off, its own choice kept." })
     EndGroup(g)
+
+    Keybinds(tab)
 
     g = Group(tab, "Windows")
     ScaleBox(g, DropdownRow(g, { key = "windowMarket", kind = "priority", label = "Marketplace window priority", part = "market" }),
@@ -1286,7 +1455,7 @@ end
 function BUILD.Tooltips(tab)
     local g = Group(tab, "Row tooltips")
     Check(g, { key = "rowTips", part = "market", label = "Enable row tooltips",
-        tip = "On (the default): a row of the marketplace shows its tooltip on hover, with the sections ticked below. Off: no row tooltip on any tab; Alt+click still opens a row's sticky window. The choices below are kept." })
+        tip = "On (the default): a row of the marketplace shows its tooltip on hover, with the sections ticked below. Off: no row tooltip on any tab; the click Make tooltip sticky (General > Keybinds) still opens one as a window. The choices below are kept." })
     Check(g, { key = "rowTipMaterialNotes", part = "market", parent = "rowTips", label = "Extended Materials tooltip",
         tip = "On (the default): the grey notes under a material line (its 8h average price, how much dearer the other way is, a vendor's price, on Picks the three nearest vendors). Off: only the red notes, the ones that explain why the dearer way is taken and the nearest vendor." })
     Check(g, { key = "rowTipResultMore", part = "market", parent = "rowTips", label = "Extended Result tooltip",
@@ -1297,7 +1466,7 @@ function BUILD.Tooltips(tab)
     -- above shortens a row tooltip (FM.RowTipShortened), else greyed with its choice kept
     Check(g, { key = "rowTipShiftFull", part = "market", label = "Show full tooltip while holding Shift",
         needs = function() return FM.RowTipShortened == nil or FM.RowTipShortened() end,
-        tip = "On (the default): while you hold Shift on a row, its tooltip shows every section, both Extended parts and the click hints. Greyed while nothing here shortens a row tooltip. Shift+Alt+click opens the full tooltip as a window either way." })
+        tip = "On (the default): while you hold Shift on a row, its tooltip shows every section, both Extended parts and the click hints. Greyed while nothing here shortens a row tooltip. Make full tooltip sticky (General > Keybinds) opens it as a window either way." })
     local note = Text(g, "A tab with every section unticked shows no tooltip.", "GameFontHighlightSmall", TIP_NAME_X + 6)
     dependents[#dependents + 1] = { controls = {}, texts = { note }, part = "market", parent = "rowTips" }
     EndGroup(g)
@@ -1374,7 +1543,7 @@ function BUILD.Picks(tab)
     -- what leaves the list: completed picks (FRV-626), and how long "Hide plan from Picks" keeps one away (FRV-627)
     g = Group(tab, "Completed and hidden picks")
     Check(g, { key = "tablePicksHideDone", part = "market", label = "Hide completed plans automatically",
-        tip = "On (the default): a completed pick (green, \"10/10\") leaves at the next new plan (Refresh, or new data with Auto-refresh on). Off: it stays until you Shift+click it or choose Mark as completed in its menu; until then the plan has no other pick of its item (a recipe you learned: none of its crafts)." })
+        tip = "On (the default): a completed pick (green, \"10/10\") leaves at the next new plan (Refresh, or new data with Auto-refresh on). Off: it stays until you hide it (the click Add plan to sniper) or choose Mark as completed in its menu; until then the plan has no other pick of its item (a recipe you learned: none of its crafts)." })
     DropdownRow(g, { key = "tablePicksHideMinutes", kind = "hide", label = "Hide plan for", part = "market",
         tip = "How long Hide plan from Picks (a pick's right-click menu) keeps it out of the picks (default 2 hours). Its gold goes to other picks with the next plan (Refresh, or new data with Auto-refresh on), and after that time so does the item come back." })
     EndGroup(g)
@@ -1430,7 +1599,7 @@ function BUILD.Sniper(tab)
 
     -- FRV-558 (trade/SnipePrice.lua): what a snipe from the marketplace's table adds to the table's price, per tab
     g = Group(tab, "Price thresholds")
-    local intro = Text(g, "Added to the table's price when you snipe from a tab of the marketplace (Shift+click, the row menu). Prices you type yourself are sent as they are: a price watch's Snipe at, the menu's dialogs, the sniper window.")
+    local intro = Text(g, "Added to the table's price when you snipe from a tab of the marketplace (a click, the row menu). Prices you type yourself are sent as they are: a price watch's Snipe at, the menu's dialogs, the sniper window.")
     dependents[#dependents + 1] = { controls = {}, texts = { intro }, part = "sniper" }
     for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do ThresholdRows(g, section) end
     EndGroup(g)

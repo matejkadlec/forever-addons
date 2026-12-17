@@ -107,6 +107,13 @@ function Stubs.NewEnvironment()
     env.UISpecialFrames = {}
     env.tinsert = table.insert
     env.InCombatLockdown = function() return false end
+    -- the game's click for a chat link (Shift and the left button, Bindings.xml); a test that clicks with another button
+    -- says so in env.clickedButton
+    env.IsModifiedClick = function(action)
+        local function Held(name) return env[name] ~= nil and env[name]() and true or false end
+        return action == "CHATLINK" and Held("IsShiftKeyDown") and not Held("IsControlKeyDown") and not Held("IsAltKeyDown")
+            and (env.clickedButton or "LeftButton") == "LeftButton"
+    end
     function env.FireEvent(event, ...)
         for _, frame in ipairs(frames) do
             local onEvent = frame.events[event] and frame.scripts.OnEvent

@@ -243,7 +243,7 @@ local function CreateTable()
     FM.TableTip(f.searchAll, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Search all at the AH")
-        GameTooltip:AddLine("Opens the Buy tab on your favorites (the Auction House must be open): their prices are checked one after another and the list stays while you buy. Or snipe them (Shift+click a row here).", 1, 1, 1, true)
+        GameTooltip:AddLine("Opens the Buy tab on your favorites (the Auction House must be open): their prices are checked one after another and the list stays while you buy. Or snipe them, a row at a time (its right-click menu has it).", 1, 1, 1, true)
         GameTooltip:Show()
     end, "hover")
     -- Picks' budget row (FRV-95, FRV-126), on the line above the summary: "Picks [Y] Invest [X] % [x] | [g] [s] [c] [ ]

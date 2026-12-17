@@ -1,11 +1,12 @@
 local _, FM = ...
 
--- Sticky row tooltips of the market table (FRV-80): Alt+click a row and its tooltip stays as a window of its own,
+-- Sticky row tooltips of the market table (FRV-80): the click Make tooltip sticky (core/Clicks.lua, Ctrl+Alt+Click by default)
+-- on a row, and its tooltip stays as a window of its own,
 -- opaque, movable, with an X and a refresh button at the top right and "as of HH:MM". One window per item (a mob
--- on Farm); Alt+click on an item that has one brings it to the front. An "All" switch left of the refresh button
--- (FRV-553), off in every window Alt+click opens: on, the window shows the row's full tooltip (every section, also
--- those off in Settings > Tooltips); it is the window's own, not saved, and kept through refreshes. Shift+Alt+click
--- opens a window with it on, or switches an open one of the row on. ui/table/Tooltips.lua builds the lines with the
+-- on Farm); that click on an item that has one brings it to the front. An "All" switch left of the refresh button
+-- (FRV-553), off in every window it opens: on, the window shows the row's full tooltip (every section, also
+-- those off in Settings > Tooltips); it is the window's own, not saved, and kept through refreshes. The click
+-- Make full tooltip sticky opens a window with it on, or switches an open one of the row on. ui/table/Tooltips.lua builds the lines with the
 -- same builders as its hover tooltip (FM.StickyContent) and calls FM.StickyRefresh after every refresh of its data:
 --   * a window updates after every pass: Refresh here (what its tab's Refresh computes) or in the table, and with
 --     Auto-refresh on every change of the data (FRV-673)
@@ -244,8 +245,8 @@ local function CreateWindow()
     return w
 end
 
--- Alt+click on a row (ui/table/Actions.lua): its window to the front, or a new one with these lines. full: Shift+Alt+
--- click (FRV-553), lines are the full tooltip's: a new window opens with All on, an open one switches All on and takes
+-- The sticky click on a row (ui/table/Actions.lua): its window to the front, or a new one with these lines. full: the
+-- full tooltip's click (FRV-553), lines are the full tooltip's: a new window opens with All on, an open one switches All on and takes
 -- them. Returns the window
 function FM.StickyOpen(id, tabId, tabLabel, lines, full)
     if type(id) ~= "string" or type(lines) ~= "table" then return end

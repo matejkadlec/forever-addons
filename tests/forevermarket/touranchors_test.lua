@@ -370,7 +370,7 @@ H.test("tour anchors: the texts follow the settings as FM.TourWorld reads them: 
     H.same({ Says("rows", "Hover it for how"), Says("sniper-add", "without that number buys nothing") }, { true, true },
         "as installed")
     FM.GetSettings().rowTips, FM.GetSettings().snipeRequireUnits = false, false
-    H.same({ Says("rows", "Alt+click it for how"), Says("rows", "Hover it for how") }, { true, false },
+    H.same({ Says("rows", "Ctrl+Alt+Click it for how"), Says("rows", "Hover it for how") }, { true, false },
         "Enable row tooltips off: the sticky window instead of a hover")
     H.same({ Says("sniper-add", "if you like, how many at most"), Says("sniper-add", "buys nothing") }, { true, false },
         "Every sniped item needs max units off: the number is the player's choice")

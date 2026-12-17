@@ -384,7 +384,8 @@ end
 -- completed one (FRV-626) with "Completed" in green and the click that hides it
 local function StepsText(p)
     local completed = FM.PickDone and FM.PickDone(p)
-    local frozen = (completed and (GREEN .. "Completed|r " .. GREY .. "(" .. FM.GuideClick("pick.done").keys .. " hides it):|r ")
+    local hides = completed and FM.GuideKeys("pick.done") -- nil: that click is not bound (FRV-709)
+    local frozen = (completed and (hides and (GREEN .. "Completed|r " .. GREY .. "(" .. hides .. " hides it):|r ") or (GREEN .. "Completed:|r "))
         or p.frozen and (BLUE .. "Frozen:|r ") or "") .. (p.onlyWith and (ORANGE .. p.onlyWith .. "|r ") or "")
     -- a flip pick whose cheap listings an AH search found gone (FRV-214): it leaves, or shrinks to what is left, a
     -- second later (FRV-625, FM.PicksSettle)

@@ -123,7 +123,7 @@ H.test("open recipe: which rows craft, and why the others do not", function()
     H.eq(FM.CraftHint(PICKS, { key = BELT, kind = "craft", runs = 2 }), nil, "at the AH a click searches")
     FM.ahOpen = false
     H.eq(FM.CraftHint(CRAFT, { craft = { key = BELT, profName = "Leatherworking", learned = true, spell = BELT_SPELL } }),
-        "Ctrl+click: open in Leatherworking", "a Craft row's hint")
+        "Ctrl+Click: open in Leatherworking", "a Craft row's hint")
     H.eq(FM.CraftHint(VENDOR, { key = BELT }), nil, "no hint where it does not work")
 end)
 

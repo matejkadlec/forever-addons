@@ -164,13 +164,14 @@ local function TabNames(ids)
     return "On " .. table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names] .. "."
 end
 
--- FM.GUIDE.clicks under their sections; a key binding as it is bound now, "not bound" when its key was cleared
+-- FM.GUIDE.clicks under their sections; a key binding and a row's click (FRV-709) as they are bound now, "not bound"
+-- for one without
 function BUILD.clicks(lines)
     for _, section in ipairs(FM.GUIDE.clickSections) do
         Head(lines, section.name)
         for _, click in ipairs(FM.GUIDE.clicks) do
             if click.section == section.id then
-                local keys = click.keys
+                local keys = FM.GuideKeys(click) or "not bound"
                 if click.binding then keys = BoundKey(click.binding) or "not bound" end
                 local text = GREY .. click.where .. ":|r " .. click.text
                 if click.tabs then text = text .. " " .. GREY .. TabNames(click.tabs) .. "|r" end
