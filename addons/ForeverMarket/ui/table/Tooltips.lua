@@ -316,6 +316,34 @@ local function DepthNote(p)
     end
 end
 
+-- Under a Farm part what its usual price did in the 7 days before (FRV-694): nothing for a steady one
+local function TrendNote(p)
+    local way, before, usual = nil, nil, nil
+    if FM.FarmPartTrend then way, before, usual = FM.FarmPartTrend(p) end
+    if way then
+        Note(string_format("      %s: %s (usual ", Name(p.key), way) .. Money(before) .. GREY .. " to " .. Money(usual) .. GREY
+            .. " in 7 days)")
+    end
+end
+
+-- A Farm row's rare drops (FRV-693): what they add an hour on average (a dungeon row: a kill), never in Gold/h, then each
+-- with how often it falls and its price, the one that adds the most first; none of it for a row without any
+local LUCK_LINES = 5
+local function LuckSection(r)
+    local parts = r.luckParts
+    if not parts or #parts == 0 then return end
+    Sec("luck")
+    Header("Luck (rare drops, not in Gold/h)")
+    Line("On average", r.luck and (Money(r.luck) .. GREY .. " more per hour|r") or (Money(r.luckKill) .. GREY .. " more per kill|r"))
+    for i, p in ipairs(parts) do
+        if i > LUCK_LINES then break end
+        TT:AddLine(string_format("  %s%s%s|r  %sabout 1 in %s kills, |r%s", IconText(p.key), WHITE, Name(p.key), GREY,
+            Count(1 / p.rate), Money(p.value)), 1, 1, 1, true)
+        DepthNote(p)
+    end
+    if #parts > LUCK_LINES then Note(string_format("  %d more rare drops", #parts - LUCK_LINES)) end
+end
+
 -- A herb seed valued at its best use in a node row (FRV-528), after its name
 local SEED_USE = { plant = " (planted)", combine = " (combined)" }
 
@@ -354,6 +382,7 @@ local function NodeTooltip(r)
                 one, p.pooled and " (all zones)" or "", Money(p.value), GREY, Money(p.per),
                 r.vein and (r.perKill or 0) > 0 and string_format("%s  %.0f%%|r", GREY, p.per / r.perKill * 100) or ""), 1, 1, 1, true)
             DepthNote(p)
+            TrendNote(p)
         end
     end
     if restN > 0 then TT:AddLine(string_format("  %s%d more items = |r%s", GREY, restN, Money(rest)), 1, 1, 1, true) end
@@ -384,16 +413,17 @@ end
 -- Whose average a Farm row's other loot and coins are (FRV-664, trade/Farm.lua FM.FarmLootKind)
 local FARM_KIND = { coins = "mobs with coins", beast = "beasts without coins", none = "other mobs without coins" }
 local function FarmAverageOf(r)
-    return string_format("your average of %s at this level, %s", FARM_KIND[r.lootKind] or "all mobs",
-        r.lootKills == 1 and "1 corpse" or string_format("%d corpses", r.lootKills or 0))
+    return string_format("your average of %s at this level%s, %s", FARM_KIND[r.lootKind] or "all mobs",
+        r.dungeon and " in dungeons" or "", r.lootKills == 1 and "1 corpse" or string_format("%d corpses", r.lootKills or 0))
 end
 
 -- A Farm row (1.86): a guess says why (FRV-299), one line per part of a kill with its source, which add up to the Per
 -- kill column (each drop as rate x value; a drop the market's depth cuts, FRV-297, says so under it and counts what
--- sells), then why that pace (FRV-298) and the value without the depth ("On paper"); a dungeon row (FRV-303) has a grey
--- line in place of the rate; a herb node's and an ore vein's row (FRV-525, FRV-538) their own (NodeTooltip). What its columns show (Conf.: yours or
--- rates, Per kill, Gold/h) is not repeated, where the rates and prices come from is the Gold/h column's tooltip and the
--- help's Farm (FRV-551)
+-- sells; one whose usual price moved by a quarter in 7 days, FRV-694, says so too), then why that pace (FRV-298) and the
+-- value without the depth ("On paper"), last its rare drops (LuckSection, FRV-693); a dungeon row (FRV-303) has a grey
+-- line in place of the rate; a herb node's and an ore vein's row (FRV-525, FRV-538) their own (NodeTooltip). What its
+-- columns show (Conf.: yours or rates, Per kill, Gold/h) is not repeated, where the rates and prices come from is the
+-- Gold/h column's tooltip and the help's Farm (FRV-551)
 local function FarmTooltip(r)
     if r.node then return NodeTooltip(r) end -- a herb node's or ore vein's row (FRV-525, FRV-538)
     TT:AddLine(r.mobName or "?", 1, 0.82, 0)
@@ -422,7 +452,8 @@ local function FarmTooltip(r)
             or FarmAverageOf(r)) .. "|r")
     end
     if r.lootKills then
-        Line("Other loot", Money(r.loot) .. GREY .. "  " .. FarmAverageOf(r) .. ", every item but the drops Questie rates|r")
+        Line("Other loot", Money(r.loot) .. GREY .. "  " .. FarmAverageOf(r)
+            .. ", every item that dropped 3 times or more but the drops Questie rates|r")
         if (r.lootCut or 0) > 0 then
             -- the market's depth cut some of its items (FRV-297): what the AH would pay for all of them
             Note(string_format("      %d of its items bring more than the AH buys, the rest at the vendor's price; on paper ",
@@ -437,6 +468,7 @@ local function FarmTooltip(r)
             TT:AddLine(string_format("  %s%s%s|r  %s%.1f%% x |r%s%s = |r%s", IconText(p.key), WHITE, Name(p.key), GREY, p.rate * 100,
                 Money(p.value), GREY, Money(p.per)), 1, 1, 1, true)
             DepthNote(p)
+            TrendNote(p)
         end
     end
     if restN > 0 then TT:AddLine(string_format("  %s%d more drops = |r%s", GREY, restN, Money(rest)), 1, 1, 1, true) end
@@ -457,7 +489,10 @@ local function FarmTooltip(r)
             -- one item: the Skin line names it
             Line("Skin", Money(r.skin) .. GREY .. "  " .. (r.skinKey and (Name(r.skinKey) .. Scarce(r.skinKey) .. ", ") or "")
                 .. source .. "|r")
-            for _, p in ipairs(skinParts) do DepthNote(p) end
+            for _, p in ipairs(skinParts) do
+                DepthNote(p)
+                TrendNote(p)
+            end
         else
             -- several (FRV-413): one line each, units a skin x value = per kill, as the drops above
             Line("Skin", Money(r.skin) .. GREY .. "  " .. source .. "|r")
@@ -469,6 +504,7 @@ local function FarmTooltip(r)
                     TT:AddLine(string_format("  %s%s%s%s|r  %s%.2f a skin x |r%s%s = |r%s", IconText(p.key), WHITE,
                         Name(p.key), Scarce(p.key), GREY, p.rate, Money(p.value), GREY, Money(p.per)), 1, 1, 1, true)
                     DepthNote(p)
+                    TrendNote(p)
                 end
             end
             if skinRestN > 0 then
@@ -485,6 +521,7 @@ local function FarmTooltip(r)
         -- a dungeon row (FRV-303): no kills per hour, so no gold per hour
         TT:AddLine(" ")
         Note("A dungeon row has no rate per hour: what you can kill alone and how a group shares the loot is yours to judge.")
+        LuckSection(r)
         return
     end
     Header("Per hour")
@@ -500,6 +537,7 @@ local function FarmTooltip(r)
     if r.paperGph and r.paperGph - (r.gph or 0) >= 0.5 then
         Line("On paper", Money(r.paperGph) .. GREY .. " per hour, every unit at the AH price|r")
     end
+    LuckSection(r)
 end
 
 -- Why a row is (not) in the Picks tab

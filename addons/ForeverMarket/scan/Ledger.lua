@@ -212,6 +212,8 @@ FM.On("PLAYER_MONEY", function()
     if not money or money == 0 then return end
     local fall = moneyLast and (moneyLast - money) or 0
     moneyLast = money
+    -- gold you took out of your mail: a new plan has it to spend, where its trigger is ticked (FRV-721)
+    if fall < 0 and FM.MailOpen() and FM.DataMoved and FM.AutoTrigger("mail") then FM.DataMoved("mail") end
     local p = openPost
     if not p or fall <= 0 then return end
     if not PostTakes(p) then
@@ -1553,6 +1555,7 @@ end
 FM.On("PLAYER_LOGIN", HookMailbox)
 FM.On("MAIL_SHOW", function()
     mailOpen, mailListed = true, false
+    moneyLast = Money() or moneyLast -- what you take out from here on is a rise of it
     -- the AH mail that came before this visit is in your hands from now on: the Auctions tab lists sold and expired
     -- auctions until then (FRV-51)
     local r = FM.R()

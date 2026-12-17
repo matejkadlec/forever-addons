@@ -219,7 +219,7 @@ end
 -- at (FM.Now() at its start), version, why (a word of FM.TIMING_WHY or several joined by "+"), flags (w = the window
 -- was shown, b = it started right behind another pass, q = asked for while another ran, a = Auto-refresh was on as it
 -- started, k = the rows were kept and only the plan made, p = it made a new Picks plan, e = it ended with an error; a and p
--- since 1.183), frames, work (ms), wall (seconds), longest (ms), count = { [name] = n },
+-- since 1.184), frames, work (ms), wall (seconds), longest (ms), count = { [name] = n },
 -- steps = { { step, frames, work, longest }, ... }, again and took = the requests that came while it ran (FM.TimingNote;
 -- words as why has them, "" for none): it started again for those of again and took those of took along (FRV-568). The
 -- frames and the work are those of all its starts

@@ -313,7 +313,7 @@ Render = function()
         FM.TableEnsure()
     end
     local tab = CurrentTab()
-    if FM.FollowInputs then FM.FollowInputs() end -- a changed input of the plan, with its trigger ticked (FRV-721)
+    if FM.FollowInputs then FM.FollowInputs() end -- one that waits for this window to open (FRV-721)
     local graph = (tab.graph and FM.PerfShow) and true or false
     -- the tab's own search text (FRV-26); not while you type in it
     if not T.frame.search:HasFocus() and (T.frame.search:GetText() or "") ~= (view.search[tab.gearOf or tab.id] or "") then
@@ -407,6 +407,7 @@ Render = function()
 end
 
 function FM.RefreshTable()
+    if FM.FollowInputs then FM.FollowInputs() end -- a changed input of the plan, also with the window closed (FRV-721)
     -- after a click on a ban icon the Auctions tab keeps its rows under the pointer; it draws when the pointer leaves
     -- the list (FRV-51, ui/AuctionsCancel.lua)
     if FM.AuctionsHold and FM.AuctionsHold() then return end

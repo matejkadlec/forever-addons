@@ -1,7 +1,7 @@
 -- ForeverMarket Settings > Tooltips (FRV-546): the row tooltips' sections and their switches (ui/RowTips.lua
 -- FM.ROW_TIP_TABS, FM.RowTipView, the writer; ui/table/Tooltips.lua RowViews, ShowRowTooltip, RowLines).
 -- Rules:
---   * one registry per tab, in the tooltip's order: 39 sections with an id, a label, a default and a tip; Market and
+--   * one registry per tab, in the tooltip's order: 40 sections with an id, a label, a default and a tip; Market and
 --     Room on the AH off on Picks, Market off on Craft and Items, Backtest off on Flip, every other section on; Upgrades
 --     and Buy have none and follow only "Enable row tooltips"
 --   * a missing saved switch reads the default; a click saves only what differs from the default
@@ -112,7 +112,7 @@ local function Hover(FM, env, tabId, row)
     return tip
 end
 
-H.test("tooltip sections: 39 sections in each tab's order, their defaults, a tip each; Upgrades and Buy have none", function()
+H.test("tooltip sections: 40 sections in each tab's order, their defaults, a tip each; Upgrades and Buy have none", function()
     local FM = Load()
     local ids, off, n = {}, {}, 0
     for _, t in ipairs(FM.ROW_TIP_TABS) do
@@ -125,10 +125,10 @@ H.test("tooltip sections: 39 sections in each tab's order, their defaults, a tip
         end
         ids[#ids + 1] = t.id .. ":" .. table.concat(list, ",")
     end
-    H.eq(n, 39, "39 checkboxes")
+    H.eq(n, 40, "40 checkboxes")
     H.same(ids, { "picks:listing,wait,learn,materials,result,sell,market,room,conf,sniped",
         "latest:learn,materials,result,sell,market,picks", "flips:flip,sell,why,backtest,market,picks", "buy:", "sell:market,listing",
-        "auctions:market,money,cancel", "learn:learn,materials,result,sell,market,week,picks", "farm:kill,hour", "upgrades:",
+        "auctions:market,money,cancel", "learn:learn,materials,result,sell,market,week,picks", "farm:kill,hour,luck", "upgrades:",
         "database:item,market", "watch:watch" }, "the tabs in the strip's order, the sections in the tooltip's")
     H.same(off, { "picks.market", "picks.room", "latest.market", "flips.backtest", "database.market" }, "off by default")
     local view = FM.RowTipView("picks")

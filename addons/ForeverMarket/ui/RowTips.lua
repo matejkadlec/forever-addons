@@ -160,6 +160,8 @@ FM.ROW_TIP_TABS = {
             tip = "What one kill brings, part by part: coins, drops, other loot and the skin; a herb node's or ore vein's row: what one node brings." },
         { id = "hour", label = "Per hour", default = true,
             tip = "The kills or nodes per hour and why that pace, and the gold per hour with no cut by the market's depth." },
+        { id = "luck", label = "Luck", default = true,
+            tip = "A mob's rare drops: what they add per hour on average, how often each falls and its price. Gold/h leaves them out." },
     } },
     { id = "upgrades", label = "Upgrades", group = "character", note = "The item's own tooltip with its price and score: no sections." },
     { id = "database", label = "Items", group = "overview", sections = {

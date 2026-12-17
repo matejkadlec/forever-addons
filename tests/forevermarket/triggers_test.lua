@@ -422,6 +422,93 @@ H.test("triggers: the inputs' trigger plans once the typing is over, on the rows
     s.tableProfitPct = 13
     for t = 41, 60 do To(t) end
     H.eq(w.plans, 1, "put back: none")
+    -- a plan that takes longer than that: the drawing at its start asks for no second one
+    local plans, compute = w.plans, FM.ComputePicks
+    FM.ComputePicks = function(...)
+        for t = 81, 90 do
+            FM.FollowInputs()
+            To(t)
+        end
+        return compute(...)
+    end
+    s.tableProfitPct = 15
+    FM.FollowInputs()
+    for t = 78, 120 do
+        FM.FollowInputs()
+        To(t)
+    end
+    H.same({ w.plans, FM.PlanWaits() }, { plans + 1, nil }, "one change, one plan, however long it takes")
+end)
+
+H.test("triggers: an input changed while its trigger was not ticked waits, whatever is switched on afterwards", function()
+    for _, way in ipairs({ "Auto-refresh", "the trigger", "a /reload" }) do
+        for _, open in ipairs({ true, false }) do
+            local what = way .. (open and "" or ", the marketplace closed")
+            local FM, env, w = Load(way == "the trigger" and { "scan" } or nil)
+            local s = FM.GetSettings()
+            FM.TableShown = function() return open end
+            s.tableProfitPct = 12
+            FM.RefreshTable()
+            Tick(FM, { "scan", "inputs" })
+            if way == "a /reload" then
+                env.FireEvent("PLAYER_LOGIN")
+                FM.TableShown = function() return true end
+            end
+            FM.RefreshTable()
+            FM.TableShown = function() return true end
+            Settle(FM, env, w)
+            H.same({ w.plans, FM.PlanWaits() }, { 0, "settings changed" }, what .. ": it waits")
+            -- one that changes now is followed, also back to the value that waited
+            s.tableProfitPct = 13
+            FM.RefreshTable()
+            s.tableProfitPct = 12
+            FM.RefreshTable()
+            Settle(FM, env, w)
+            H.same({ w.plans, FM.PlanWaits() }, { 1, nil }, what .. ": the next change makes the plan")
+            -- changed with the marketplace closed: its plan comes when it opens
+            FM.TableShown = function() return false end
+            s.tableProfitPct = 14
+            FM.RefreshTable()
+            M.Settle(FM, env)
+            H.eq(w.plans, 1, what .. ": none while it is closed")
+            FM.TableShown = function() return true end
+            Settle(FM, env, w)
+            H.eq(w.plans, 2, what .. ": then when it opens")
+        end
+    end
+end)
+
+H.test("triggers: gold taken out of the mail is a change of the mail, gold that comes from elsewhere is none", function()
+    local FM, env, w = Load({ "mail" })
+    local gold = 500000
+    env.GetMoney = function() return gold end
+    local function Gold(n)
+        gold = gold + n
+        env.FireEvent("PLAYER_MONEY")
+    end
+    local function Plans(n, what)
+        Settle(FM, env, w)
+        H.eq(w.plans, n, what)
+    end
+    Gold(1000)
+    Plans(0, "a quest reward")
+    env.FireEvent("MAIL_SHOW")
+    Plans(0, "a mailbox without new mail")
+    for _ = 1, 5 do Gold(300000) end
+    Plans(1, "sales that were read before collected: one plan")
+    H.eq(FM.TimingLast("pass").why, "mail", "its record names it")
+    Gold(-30)
+    Plans(1, "postage paid")
+    env.FireEvent("MAIL_CLOSED")
+    local now = env.GetTime and env.GetTime() or 0
+    env.GetTime = function() return now + 60 end
+    Gold(1000)
+    Plans(1, "gold after the visit")
+    Tick(FM, { "scan" })
+    env.FireEvent("MAIL_SHOW")
+    Gold(300000)
+    Plans(1, "not ticked: none")
+    H.eq(FM.PlanWaits(), nil, "and Refresh does not glow for gold")
 end)
 
 ---------------------------------------------------------------- the record

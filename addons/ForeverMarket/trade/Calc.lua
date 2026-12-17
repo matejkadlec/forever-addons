@@ -2523,6 +2523,7 @@ do
                         -- { cause, the number of its last change } each
     local inputs        -- the settings a plan is waited for with (FM.PlanSettings), while its timer runs
     local INPUTS_SETTLE = 1.5 -- seconds after the last changed input before the plan
+    local left          -- the settings as they were when their trigger last did not count: they wait for the next plan
 
     local function Time()
         return GetTime and GetTime() or 0
@@ -2641,20 +2642,29 @@ do
     end
 
     -- A changed input of the plan shown, with its trigger ticked: the plan once they stopped changing for a moment, while
-    -- the marketplace is open (a closed one: when it opens, FM.EnsureTrade). Read at every draw of the table
+    -- the marketplace is open (a closed one: when it opens). Read after every change of a setting (FM.RefreshTable, open or
+    -- not) and at every draw of the table. What changed before the trigger was ticked, or before this session, waits for the
+    -- next plan as any other cause does
     function FM.FollowInputs()
-        if not FM.AutoTrigger("inputs") or not FM.PlanInputsMoved() or not (C_Timer and C_Timer.After) then return end
         local now = FM.PlanSettings()
-        if now == inputs then return end -- its timer runs
+        if not FM.AutoTrigger("inputs") then
+            left, inputs = now, nil
+            return
+        end
+        if now ~= left then left = nil end -- (changed since: also a value put back counts then)
+        -- (a plan that is being made reads them or is followed by a draw)
+        if left or now == inputs or FM.PlanPending() or not FM.PlanInputsMoved() or not (C_Timer and C_Timer.After) then return end
         inputs = now
         C_Timer.After(INPUTS_SETTLE, function()
             if inputs ~= now then return end -- a later change has its own
             inputs = nil
-            if not (FM.TableShown and FM.TableShown()) then return end
+            if FM.PlanPending() or not (FM.TableShown and FM.TableShown()) then return end
             if FM.PlanSettings() ~= now then return FM.FollowInputs() end
             if FM.PlanInputsMoved() then FM.RequestPass("inputs") end
         end)
     end
+
+    FM.On("PLAYER_LOGIN", function() left = FM.PlanSettings and FM.PlanSettings() end)
 end
 
 -- "Let the plan choose the number of picks" (settings panel, per character, default on, FRV-268): each new plan chooses how many picks it
