@@ -1794,6 +1794,7 @@ local function Tick()
     FollowShift() -- a Shift release the client did not report (FRV-374)
     ExpireHits()
     if S.buy or InCombatLockdown() or DeepScanBusy() or BlizzardBuying() or BlizzardPageInTheWay() then return end
+    if FM.PurchaseWaits and FM.PurchaseWaits() then return end -- the Buy tab's purchase goes first (FRV-496)
     local now = GetTime()
     if S.waiting and now - S.waiting.sent < RESULT_TIMEOUT then return end
     S.waiting = nil

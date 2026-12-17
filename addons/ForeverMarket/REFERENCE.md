@@ -4029,8 +4029,8 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
     the listings shown until the next check), the item is checked again, and at Need 0 the next row with something to buy
     is selected. The button does not move, so you can go through the list with clicks in one place
   * **One purchase at a time** for the Buy tab, the sniper and Blizzard's own buy window: while one waits for its
-    answer, the Buy button says so and the sniper waits (`FM.PurchaseHoldsSniper`, `FM.SnipeBusyReason`); the search
-    queue sends nothing in between. A purchase another window starts lets ours go
+    answer, the Buy button says so and the sniper starts none (`FM.PurchaseHoldsSniper`, `FM.SnipeBusyReason`); neither the
+    search queue nor the sniper sends a search until the Buy tab's purchase has its answer (`FM.PurchaseWaits`). A purchase another window starts lets ours go
   * **Blocked by the game** (`ADDON_ACTION_BLOCKED`): Buy stays off until `/reload`, here and in the Upgrades buy window,
     and the button becomes "Open in the AH": one `SearchForItemKeys`, whose answer Blizzard's own Buy tab lists
   * The purchases are in the purchase log and on Profit as any other (a commodity by `trade/Cost.lua`, an auction by the

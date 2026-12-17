@@ -11,7 +11,7 @@
 --     error names itself; no answer keeps it out too; its own late answer counts after any of them; never yours, none
 --     above Up to, only the row's variant
 --   * one purchase at a time: none while the sniper's or Blizzard's waits or the answer to an earlier one is late, and the
---     sniper starts none while the tab's waits; the tab's answer is never taken for the sniper's
+--     sniper starts none and searches nothing while the tab's waits; the tab's answer is never taken for the sniper's
 --   * a blocked call ends buying until /reload and does not stop the sniper
 --   * what was bought leaves the prices shown until a newer answer; the purchase log has every purchase
 -- What the live client does with these calls is the in-game test's job.
@@ -31,7 +31,12 @@ local function Load()
     env.InCombatLockdown = function() return env.combat == true end
     env.SetOverrideBindingClick = function() end
     env.ClearOverrideBindings = function() end
-    env.C_Timer.NewTicker = function() return { Cancel = function() end } end
+    local tickers = {}
+    env.C_Timer.NewTicker = function(_, fn)
+        tickers[#tickers + 1] = fn
+        return { Cancel = function() end }
+    end
+    function env.Tick() for _, fn in ipairs(tickers) do fn() end end
     env.money = 1000000
     env.GetMoney = function() return env.money end
     env.C_Item = { GetItemMaxStackSizeByID = function(id) return id == SWORD and 1 or 20 end }
@@ -393,6 +398,43 @@ H.test("purchase: one at a time with the sniper and Blizzard's buy window, both 
     H.same({ w.ended[#w.ended], ah.cancelled }, { "other", cancelled }, "another purchase took its place: no cancel")
     env.FireEvent("COMMODITY_PRICE_UPDATED", 100, 300)
     H.eq(#ah.confirmed, 2, "and its quote is not confirmed")
+end)
+
+H.test("purchase: the sniper searches nothing while the Buy tab's waits for the server, and goes on after it", function()
+    local w = Load()
+    local FM, env, ah = w.FM, w.env, w.ah
+    local searched = {}
+    ah.MakeItemKey = function(id) return { itemID = id } end
+    ah.SendSearchQuery = function(itemKey) searched[#searched + 1] = itemKey.itemID end
+    ah.IsThrottledMessageSystemReady = function() return true end
+    w.info = Info({ { 100, 50 } })
+    FM.snipeWindowShown = true
+    FM.SnipeStart()
+    FM.SnipeSet("4304", 100, 20)
+    local function Ticks() -- the sniper's and the queue's next turn, its last search's answer long given up
+        local from = #searched
+        env.Wait(30)
+        env.Tick()
+        return #searched - from
+    end
+    H.eq(Ticks(), 1, "it searches its item")
+    local function During(waits) -- turns within the purchase's own time
+        env.clock = env.clock + 30
+        local from = #searched
+        env.Tick()
+        H.eq(#searched - from, waits and 0 or 1, waits and "waits" or "goes on")
+    end
+    w.Commodity(8, 800, 120)
+    H.eq(FM.PurchaseWaits(), true, "the price is on its way")
+    During(true)
+    w.Quote(840, 8)
+    During(false) -- waits for your click, not for the server
+    H.eq(FM.PurchaseConfirm(), true, "(the second click)")
+    During(true)
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    During(false)
+    w.Auction(12, 500, 1, { owner = "upgrade" })
+    H.eq(FM.PurchaseWaits(), false, "the Upgrades window's holds no search, as before")
 end)
 
 H.test("purchase: a blocked call ends buying from here until /reload, the sniper goes on", function()

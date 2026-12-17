@@ -170,11 +170,12 @@ function FM.PurchasePending()
     return P.pending
 end
 
--- A purchase waits for the server (not for your second click): the search queue holds its next search back, which would
--- take the confirm's turn at the AH (scan/SearchQueue.lua)
+-- A purchase of the Buy tab waits for the server (not for your second click): the search queue and the sniper hold their
+-- next search back, which would take the confirm's turn at the AH (scan/SearchQueue.lua, scan/Sniper.lua). The Upgrades
+-- buy window's holds neither, as before
 function FM.PurchaseWaits()
     local p = P.pending
-    return p ~= nil and p.stage ~= "click"
+    return p ~= nil and p.owner == "buy" and p.stage ~= "click"
 end
 
 function FM.PurchaseBlocked()
