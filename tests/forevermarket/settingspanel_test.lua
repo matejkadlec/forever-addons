@@ -786,7 +786,7 @@ H.test("settings page: Tooltips has the master, its three options, a section che
             H.eq(f.enabled, true, f.tipTab .. "." .. f.tipSection .. ": clickable")
         end
     end
-    H.eq(#ids, 39, "39 section checkboxes")
+    H.eq(#ids, 40, "40 section checkboxes")
     H.eq(table.concat(ids, " ", 1, 4), "picks.listing picks.wait picks.learn picks.materials", "the tooltip's order")
     H.same(off, { "picks.market", "picks.room", "latest.market", "flips.backtest", "database.market" }, "unticked by default")
     H.same({ CheckOf(made, "rowTips").checked, CheckOf(made, "rowTipMaterialNotes").checked, CheckOf(made, "rowTipResultMore").checked,
