@@ -307,27 +307,38 @@ H.test("search queue: an asker that dropped its requests gets no second search a
     H.same({ #env.sent, FM.SearchRequestState("2318"), FM.SearchRequestEnded("2318") }, { 1, nil, nil }, "nothing more")
 end)
 
+H.test("search queue: a second search goes after the rows looked at meanwhile, before the rest of the list", function()
+    local FM, env = Load()
+    FM.SearchRequest("2318", "c", "undercut")
+    FM.SearchRequest("2589", "c", "undercut")
+    FM.SearchRequest("4234", "c", "sell", true)
+    for _ = 1, 4 do Tick(env, 3.1) end
+    local order = {}
+    for i, sent in ipairs(env.sent) do order[i] = sent[2] end
+    H.same(order, { 2318, 4234, 4234, 2318, 2589 }, "the Sell tab's row first, its second search too")
+end)
+
 H.test("search queue: R.searchLog keeps a line per search of the requests, the last 100, none of the sniper's", function()
     local FM, env = Load()
     env.clock = FM.EPOCH + 60 * 36 -- minute 36: "10"
     FM.ItemStacks = function(key) return key ~= "2488" end
-    FM.SearchRequest("2318", "c", "sell", true)
+    FM.SearchRequest("2318", "c", "sell", true, "ah")
     env.clock = env.clock + 0.25
     Answer(FM, env, 2318, 12)
     Tick(env, 0.7)
-    FM.SearchRequest("2488", "i", "undercut")
+    FM.SearchRequest("2488", "i", "undercut", nil, "gear")
     env.clock = env.clock + 0.5
     env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 2488 })
     FM.SearchRead(2488, 50, false, true)
     Tick(env, 0.7)
-    FM.SearchRequest("2589", "c", "buy")
+    FM.SearchRequest("2589", nil, "buy") -- its data comes in time: the queue asks the rule itself
     env.clock = env.clock + 0.4
     Answer(FM, env, 2589, 0)
     Tick(env, 0.7)
-    FM.SearchRequest("4234", "c", "buy")
+    FM.SearchRequest("4234", "c", "buy", nil, "saved")
     Tick(env, 3.1)
-    H.same(FM.R().searchLog, { "10,2318,sell,c,stack,plain,rows,12,250", "10,2488,undercut,i,stack,item,rows,50+,500",
-        "10,2589,buy,c,stack,plain,empty,0,400", "10,4234,buy,c,stack,plain,no answer,," }, "minute, item, asker, kind, what told it, call, end, rows, ms")
+    H.same(FM.R().searchLog, { "10,2318,sell,c,ah,plain,rows,12,250", "10,2488,undercut,i,gear,item,rows,50+,500",
+        "10,2589,buy,c,stack,plain,empty,0,400", "10,4234,buy,c,saved,plain,no answer,," }, "minute, item, asker, kind, what told it, call, end, rows, ms")
     Answer(FM, env, 4234)
     Tick(env, 1)
     H.eq(FM.SearchSend("2318", "sniper") ~= nil, true, "the sniper's own search")

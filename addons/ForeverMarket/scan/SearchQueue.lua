@@ -29,7 +29,6 @@ local _, FM = ...
 -- (FM.SearchRead); its result event ends the wait for the next search.
 
 local type = type
-local select = select
 local ipairs = ipairs
 local pcall = pcall
 local tostring = tostring
@@ -151,8 +150,8 @@ local function Log(r, how, rows, full)
 end
 
 -- A search of a request is over: "answered" or "empty" (nothing listed) end the request; "silent" (no answer, or one that
--- told nothing) and "refused" send it once more, first in the list, and end it the second time. An item of unknown kind
--- is searched the plain way then, also after an item search that found nothing
+-- told nothing) and "refused" send it once more, right after the lead requests that wait (the rows looked at), and end it
+-- the second time. An item of unknown kind is searched the plain way then, also after an item search that found nothing
 local function SearchOver(r, how)
     if r.dropped then return end
     if (how == "silent" or how == "refused") and r.tries < TRIES then
@@ -160,7 +159,9 @@ local function SearchOver(r, how)
             if other.key == r.key then return end -- asked anew meanwhile: that request goes on
         end
         if r.unsure then r.call = "c" end
-        table_insert(Q.requests, 1, r)
+        local at = 1
+        while Q.requests[at] and Q.requests[at].lead do at = at + 1 end
+        table_insert(Q.requests, at, r)
         return
     end
     Q.ended[r.key] = { how = how, at = GetTime() }
@@ -370,11 +371,11 @@ local function SafeTick()
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end
 
--- A search of one item (kind: FM.SearchKind's answer, nil while it is not known) for who ("sell": the Sell tab, the
+-- A search of one item (kind, told: FM.SearchKind's answer, nil while it is not known) for who ("sell": the Sell tab, the
 -- default; "buy": the Buy tab; "undercut": Undercut scan). An item already in the list stays once, at its place; lead
 -- puts it first and drops an older lead request of the same asker that has not gone out (the newest row looked at
 -- replaces the one before). A full list takes no more plain requests (false); returns at once
-function FM.SearchRequest(key, kind, who, lead)
+function FM.SearchRequest(key, kind, who, lead, told)
     if type(key) ~= "string" or not FM.ahOpen then return false end
     who = who or "sell"
     local list = Q.requests
@@ -383,8 +384,7 @@ function FM.SearchRequest(key, kind, who, lead)
         if not lead and #list >= MAX_REQUESTS then return false end
         if not kind then FM.SearchLoadItem(key) end
         Q.ended[key] = nil -- a new check: how the last one ended counts no more
-        local r = { key = key, call = kind, who = who, at = GetTime(), lead = lead, tries = 0 }
-        if kind then r.told = select(2, FM.SearchKind(key)) end
+        local r = { key = key, call = kind, told = told, who = who, at = GetTime(), lead = lead, tries = 0 }
         if lead then
             for i = #list, 1, -1 do
                 if list[i].key == key or (list[i].lead and list[i].who == who) then table_remove(list, i) end
@@ -395,7 +395,7 @@ function FM.SearchRequest(key, kind, who, lead)
             list[#list + 1] = r
         end
     elseif kind and not list[at].unsure then
-        list[at].call = kind
+        list[at].call, list[at].told = kind, told
     end
     if not Q.ticker and C_Timer and C_Timer.NewTicker then Q.ticker = C_Timer.NewTicker(TICK, SafeTick) end
     SafeTick()

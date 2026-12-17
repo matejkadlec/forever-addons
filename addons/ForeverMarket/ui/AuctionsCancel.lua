@@ -278,7 +278,8 @@ local function Step()
     if FM.SearchRequestWaiting and FM.SearchRequestWaiting("sell") then return false end
     c.i = c.i + 1
     local key = c.keys[c.i]
-    if not (FM.SearchRequest and FM.SearchRequest(key, FM.SearchKind(key), "undercut")) then
+    local kind, told = FM.SearchKind(key)
+    if not (FM.SearchRequest and FM.SearchRequest(key, kind, "undercut", nil, told)) then
         ScanEnded("the search queue did not take " .. Name(key))
     end
     return true

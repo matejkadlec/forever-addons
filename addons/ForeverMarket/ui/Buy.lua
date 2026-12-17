@@ -168,12 +168,13 @@ local function Checked(key)
     return live and GetTime() - math_max(0, FM.Now() - live.t) or nil
 end
 
--- When the tab's own checks tried an item last: now while a check of it runs, else the last answer or the end of a check
--- that failed, so a failed one is not asked over and over (Refresh and a click on the row ask at once)
+-- When an item was tried last, for the pace of the tab's checks: now while a check of it runs, else its last answer or the
+-- end of a check that failed, so a failed one is not asked over and over (Refresh and a click on the row ask at once).
+-- Another asker's check whose answer the tab cannot use (only a first batch) does not count: the tab asks itself then
 local function Tried(key)
     if FM.SearchRequestState and FM.SearchRequestState(key) then return GetTime() end
     local at = Checked(key)
-    local ended = FM.SearchRequestEnded and FM.SearchRequestEnded(key)
+    local ended = FM.SearchRequestFailed and FM.SearchRequestFailed(key) and FM.SearchRequestEnded(key)
     return ended and (not at or ended.at > at) and ended.at or at
 end
 
@@ -545,7 +546,8 @@ local function Ask(key, lead)
         return false
     end
     if state and not lead then return false end
-    if not FM.SearchRequest(key, (FM.SearchKind(key, nil, U.variants[key])), "buy", lead) then return false end
+    local kind, told = FM.SearchKind(key, nil, U.variants[key])
+    if not FM.SearchRequest(key, kind, "buy", lead, told) then return false end
     U.askedT[key] = FM.Now()
     return true
 end

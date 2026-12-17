@@ -580,7 +580,8 @@ FM.SellUpdateBar = UpdateBar
 local function Check(key)
     if not (key and FM.ahOpen and FM.SearchRequest) then return end
     S.asked = { key = key, at = GetTime(), t = FM.Now() }
-    FM.SearchRequest(key, (FM.SearchKind(key, Location(key))), "sell", true) -- the row looked at goes first (FRV-97)
+    local kind, told = FM.SearchKind(key, Location(key))
+    FM.SearchRequest(key, kind, "sell", true, told) -- the row looked at goes first (FRV-97)
 end
 
 -- A row was clicked: it is the post bar's row; at the AH its price is checked (a search) unless it is fresh

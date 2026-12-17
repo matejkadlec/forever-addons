@@ -10,6 +10,7 @@
 --   * no answer, or a call the client refuses: the search goes out once more, then the bar says so, Refresh is on and the
 --     item does not count as checked; Refresh starts a new check and its state shows at once
 --   * the tab hidden: a check without an answer is not sent again
+--   * only an answer the tab can use spares an item its own check: not the first batch another asker's search brought
 -- Whether the client answers the calls like this is the in-game test's job.
 
 local H = require("harness")
@@ -37,8 +38,9 @@ end
 local GORILLA, BOAR = Link(SWORD, "Gladius of the Gorilla", 6660), Link(SWORD, "Gladius of the Boar", 6661)
 
 -- At the AH with the marketplace open. w.ah.stack[id] = the stack size the client tells (nil: it tells none),
--- w.ah.auctions[id] = an item's auctions, w.ah.units[id] = a commodity's rows, w.ah.silent / w.ah.refuse = no answer / an
--- error from the call; w.ah.sent = the calls ("item 2488", "plain 2488")
+-- w.ah.auctions[id] = an item's auctions, w.ah.units[id] = a commodity's rows, w.ah.part = an answer is only the first
+-- batch of a longer one, w.ah.silent / w.ah.refuse = no answer / an error from the call; w.ah.sent = the calls ("item
+-- 2488", "plain 2488")
 local function World()
     local FM, env = H.LoadAddon(ADDON, {})
     UI.Install(env)
@@ -107,7 +109,7 @@ local function World()
     api.HasFullItemSearchResults = function() return true end
     api.GetNumCommoditySearchResults = function(id) return #(results[id] or {}) end
     api.GetCommoditySearchResultInfo = function(id, i) return results[id][i] end
-    api.HasFullCommoditySearchResults = function() return true end
+    api.HasFullCommoditySearchResults = function() return not ah.part end
     for i, link in ipairs({ BOAR, GORILLA, GORILLA }) do
         ah.auctions[SWORD] = ah.auctions[SWORD] or {}
         ah.auctions[SWORD][i] = { auctionID = 100 + i, buyoutAmount = 5000 + i * 100, itemLink = link, quantity = 1,
@@ -302,4 +304,20 @@ H.test("the tab hidden while a check has no answer: it is not sent again, and sh
     w.FM.OpenTable("buy")
     w.Wait(2)
     H.same({ #w.ah.sent, w.Row().live }, { 2, true }, "checked at once")
+end)
+
+H.test("another asker's check that brought only a first batch: the tab asks the item itself, at once", function()
+    for _, when in ipairs({ "read before the tab opens", "on its way while the tab opens" }) do
+        local w = World()
+        w.ah.stack[CLOTH], w.ah.part = 20, true
+        w.ah.units[CLOTH] = { { auctionID = 1, unitPrice = 90, quantity = 40, numOwnerItems = 0, owners = { "Someone" } } }
+        w.FM.SearchRequest(tostring(CLOTH), "c", "undercut")
+        if when == "read before the tab opens" then w.Wait(3) end
+        H.eq(w.Sent(), "plain 2589", when .. " (Undercut scan's search)")
+        w.Send({ key = tostring(CLOTH), need = 20 })
+        w.Wait(4)
+        H.same({ w.Sent(), w.Row().live, w.Button() }, { "plain 2589, plain 2589", true, "Buy 20" }, when)
+        w.Wait(20)
+        H.eq(#w.ah.sent, 2, when .. ": its own first batch is an answer")
+    end
 end)
