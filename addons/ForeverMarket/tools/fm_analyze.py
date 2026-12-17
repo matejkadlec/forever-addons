@@ -2125,11 +2125,11 @@ def _dump_fills(saved, dumped):
         g = r.get('gap')
         if not g or not 0 < g <= CLEAN_GAP_MIN:
             continue
-        a = r['t'] - g * 60
-        if spans and a <= spans[-1][1] + 60:
-            spans[-1][0], spans[-1][1] = min(a, spans[-1][0]), max(r['t'], spans[-1][1])
-        else:
-            spans.append([a, r['t']])
+        a, b = r['t'] - g * 60, r['t']
+        while spans and a <= spans[-1][1] + 60:   # it may reach back over more than one
+            before = spans.pop()
+            a, b = min(a, before[0]), max(b, before[1])
+        spans.append((a, b))
     starts = [a for a, _ in spans]
     out = []
     for r in dumped:
@@ -2137,9 +2137,9 @@ def _dump_fills(saved, dumped):
         if t in taken:
             continue
         a = t - (r.get('gap') or 0) * 60
-        # the last span that starts before this record: the only one that can reach into its interval
-        k = bisect.bisect_left(starts, t) - 1
-        if k >= 0 and starts[k] < t - 60 and spans[k][1] > a + 60:
+        # the last span that starts over a minute before this record: of those the one that ends last
+        k = bisect.bisect_left(starts, t - 60) - 1
+        if k >= 0 and spans[k][1] > a + 60:
             continue
         out.append(r)
     return out
@@ -2147,35 +2147,23 @@ def _dump_fills(saved, dumped):
 
 class _DumpUse:
     """which records of the series came from the dump and which from the saved files, by local day, and what the dump's
-    missing sellers change (FRV-247): the robust price of the saved records with auctions of yours read without them,
-    the buyers at the snapshots both have"""
+    missing sellers change (FRV-247): the robust price of the saved records with auctions of yours read without them.
+    The buyers cannot be compared: where both have a snapshot, the saved record is the AddOn's import of the feed's"""
 
     def __init__(self):
         self.days = {}        # (year, month, day) -> [records of the dump, records of the saved files]
-        self.saved = self.own = self.moved = 0   # saved records, with auctions of yours, robust price moved without them
-        self.both, self.sold = 0, [0, 0]    # the records both have and their buyers' units: the dump, the saved files
+        self.own = self.moved = 0   # the saved records with auctions of yours, those whose robust price moved without
 
-    def add(self, dumped, saved, added):
+    def add(self, saved, added):
         for side, recs in enumerate((added, saved)):
             for r in recs:
                 self.days.setdefault(_local_day(r['t']), [0, 0])[side] += 1
-        self.saved += len(saved)
         for r in saved:
             if r.get('own'):
                 self.own += 1
                 a = flip_robust({k: r.get(k) for k in ('min', 'qty', 'q5', 'q20', 'median')})
                 b = flip_robust(r)
                 self.moved += 1 if a and b and abs(a - b) > 0.01 * b else 0
-        by_t = {r['t']: r for r in saved}
-        for d in dumped:
-            r = by_t.get(d['t'])
-            # the same snapshot: the saved record is the AddOn's import of it (an in-game scan has its own minute)
-            if r is None or r.get('unchanged') or r.get('gap') != d.get('gap') or r.get('qty') != d.get('qty'):
-                continue
-            self.both += 1
-            for side, x in enumerate((d, r)):   # the buyers' units as FlipSeries counts them, without its burst cap
-                low = x.get('soldLow')
-                self.sold[side] += low if low is not None else FLIP_OLD_RECORD * (x.get('sold') or 0)
 
     def spans(self):
         """[(first day, last day, source, records of the dump, records of the saved files)]: days in a row with one
@@ -2235,7 +2223,7 @@ def _flip_data(m, older, variants=(), dump=None, use=None):
         if dumped:
             added = _dump_fills(recs, dumped)
             if use is not None:
-                use.add(dumped, recs, added)
+                use.add(recs, added)
             recs = sorted(recs + added, key=lambda r: r['t'])
         s = FlipSeries(key, recs, [rolls[d] for d in sorted(rolls)], commodity,
                        _flip_deposit(deposits.get(str(key)), commodity))
@@ -2610,14 +2598,12 @@ def _flip_dump_report(dump, use):
     table([[day(a) if a == b else '%s to %s' % (day(a), day(b)), source, d, s]
            for a, b, source, d, s in use.spans()], ['days', 'records from', 'of the dump', 'of the saved variables'])
     text = 'The feed sees no seller, so the dump\'s records count your own auctions as others\'.'
-    if use.saved:
+    if use.own:
         text += (' Read that way, the robust price moves by over 1%% at %d of the %d saved records that show auctions of '
-                 'yours (%.3f%% of all %d saved records).' % (use.moved, use.own, 100 * use.moved / use.saved, use.saved))
-    if use.both:
-        text += (' The buyers count the same: %d units in the dump and %d in the saved variables at the %d records both '
-                 'have of one snapshot (%s).' % (use.sold[0], use.sold[1], use.both, '%+.2f%%' % (
-                     100 * (use.sold[0] / use.sold[1] - 1)) if use.sold[1] else '-'))
-    _say(text)
+                 'yours.' % (use.moved, use.own))
+    _say(text + ' The buyers can read higher: an auction you took down and listed again in another quantity, or at a '
+         'price over 30% away, can count as bought there, where an in-game scan knows it as yours and counts a repost '
+         '(not measured).')
 
 
 def cmd_flips(m, args):

@@ -125,15 +125,27 @@ class JoinTest(unittest.TestCase):
         self.assertEqual(hours(fa._dump_fills(saved, [rec(4 + minute), rec(7 - minute)])), [4 + minute, 7 - minute])
         self.assertEqual(fa._dump_fills(saved, [rec(4 + 2 * minute), rec(7 - 2 * minute), rec(5)]), [])
 
+    def test_a_saved_span_that_starts_in_the_records_last_minute(self):
+        # an in-game scan at half past four, then an imported record whose rounded gap starts a minute before five: the
+        # dump's record of hour 5 overlaps the span before that one
+        minute = 1 / 60
+        saved = [rec(4.5), rec(6, gap=61)]
+        self.assertEqual(hours(fa._dump_fills(saved, [rec(5)])), [])
+        # a later saved record that reaches back over two spans joins them
+        saved = [rec(2), rec(4), rec(5, gap=235)]
+        self.assertEqual(hours(fa._dump_fills(saved, [rec(1 + minute), rec(2.5), rec(3), rec(6)])), [1 + minute, 6])
+
     def test_no_hour_counts_twice(self):
         # random records on both sides: each saved one stays, and no two clean intervals overlap by over a minute
         rng = random.Random(247)
         for _ in range(300):
             def walk():
-                out, h = [], rng.uniform(0, 30)
+                out, h = [], rng.randrange(120) / 4
                 while h < 80:
-                    gap = rng.choice((15, 60, 60, 120, 240, 900))
-                    h += gap / 60 + rng.choice((0, 0, 0, 20))
+                    # quarter hours, the gaps a minute off as rounding leaves them, pauses between the spans
+                    gap = rng.choice((15, 30, 60, 60, 120, 240, 900))
+                    h += gap / 60 + rng.choice((0, 0, 0.25, 0.5, 0.75, 20))
+                    gap += rng.choice((-1, 0, 1))
                     out.append(rec(round(h * 60) / 60, gap=gap))
                 return out
             saved, dumped = walk(), walk()
@@ -147,13 +159,12 @@ class JoinTest(unittest.TestCase):
         dumped = [rec(h) for h in range(3 * day)]
         saved = [rec(h) for h in range(2 * day, 3 * day)]
         saved[5].update(minOther=1500, own=1)   # your own auction was the cheapest
-        saved[6].update(soldLow=0)
         use = fa._DumpUse()
-        use.add(dumped, saved, fa._dump_fills(saved, dumped))
+        use.add(saved, fa._dump_fills(saved, dumped))
         self.assertEqual(sum(x[3] for x in use.spans()), 2 * day)
         self.assertEqual(sum(x[4] for x in use.spans()), day)
         self.assertEqual([x[2] for x in (use.spans()[0], use.spans()[-1])], ["the dump", "the saved variables"])
-        self.assertEqual((use.saved, use.own, use.moved, use.both, use.sold), (day, 1, 1, day, [day, day - 1]))
+        self.assertEqual((use.own, use.moved), (1, 1))
 
     def test_the_report(self):
         mk = object.__new__(fa.Market)
@@ -173,7 +184,8 @@ class JoinTest(unittest.TestCase):
             fa._flip_dump_report(dump, use)
         text = " ".join(out.getvalue().split())
         self.assertIn("110 records of the dump, 10 of the saved variables", text)
-        self.assertIn("at the 10 records both have of one snapshot (+0.00%)", text)
+        self.assertIn("The buyers can read higher", text)
+        self.assertNotIn("the robust price moves", text)   # no saved record shows auctions of yours
 
 
 class NoDipTest(unittest.TestCase):
