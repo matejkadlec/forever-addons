@@ -771,7 +771,7 @@ H.test("links: who gives and what is worth giving", function()
     H.eq(FM.LinkSource(FM.PickLinks({ stock, Legs() }).list[1]), "you have (pick #1)", "which you have")
     H.eq(Links({ stock, Legs() }, true), "none", "Exclude stock for crafting: what you hold stays out")
     H.eq(Links({ Pick(now, SALT, 1, {}), Legs() }, true), "201>202:201=1/0", "what a pick makes does not")
-    -- a pick frozen before 1.184 has no cost of its purchases: their price it buys up to
+    -- a pick frozen before 1.185 has no cost of its purchases: their price it buys up to
     local old = Legs()
     old.purchases[1].cost = nil
     H.eq(FM.PickInvest(old, FM.PickLinks({ Pick(now, SALT, 1, {}), old })), 10000, "its 'up to' price")

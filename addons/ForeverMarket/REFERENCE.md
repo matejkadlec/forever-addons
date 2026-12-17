@@ -2308,7 +2308,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       after a login (until then that cleared the end, and the salt was planned as ready). The saved end runs out by
       itself. It gives no skill-up, Ctrl+click says it is in no profession window, and the craft log has
       each use as a craft. A Refined Deeprock Salt another recipe needs (Cured Rugged Hide) is always priced at the AH:
-      one in 71 hours supplies no batch; a pick of the plan that makes one gives it to the pick that needs it (1.184,
+      one in 71 hours supplies no batch; a pick of the plan that makes one gives it to the pick that needs it (1.185,
       Linked picks). Not yet verified in game
     * **Which recipe gets a shared cooldown** (FRV-521). Of the ready recipes of one cooldown (the same character's)
       that would be picks of the plan's own, only the one that earns the most per hour of its **effective
@@ -2463,9 +2463,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         1.174 Auto-refresh on made one at once), which chooses it as any other (one Auto-refresh makes keeps a craft's
         target and what you crafted of it). Ignore ends it too. The sniper follows a frozen pick in a new plan with what it still has to buy, never
         its plan's units again. The plan log marks it "e" (set by you) and the picks around it "r".
-    * **Linked picks** (1.184, FRV-722; `trade/PickLinks.lua`): when one pick of the plan makes an item another pick buys
+    * **Linked picks** (1.185, FRV-722; `trade/PickLinks.lua`): when one pick of the plan makes an item another pick buys
       at the AH as a material (Refined Deeprock Salt, pick #1, for Devilsaur Leggings, pick #2), the two stay two picks,
-      but the second takes the first one's units before it buys any. Until 1.183 the salt went on the AH while the
+      but the second takes the first one's units before it buys any. Until 1.184 the salt went on the AH while the
       leggings bought the same salt there: a plan looked only at your own stock and at what an earlier pick crafted too
       many of as a material, never at what a pick makes to list.
       * **The steps**: the pick that needs it reads "use 1 Refined Deeprock Salt you make (pick #1)" before "buy 1
@@ -2726,7 +2726,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     data puts the 25% share right for items sold per auction (you sold a median 20% of C/24h per day listed) and far
     too high for commodities (at most 4%, FRV-71). `tools/fm_analyze.py room` shows these numbers per item.
   * **Auto-refresh** (1.184, FRV-721, the maintainer: off, only the Refresh button makes a plan; on, only the triggers he
-    ticks; until 1.181 checked meant every change of the data, FRV-673; Picks' own from 1.22, FRV-63, "Lock plan after
+    ticks; until 1.183 checked meant every change of the data, FRV-673; Picks' own from 1.22, FRV-63, "Lock plan after
     refresh" until 1.58, at the right end of the budget row until 1.174): one switch for the whole marketplace, in the
     title bar above Refresh, shown with it on every tab that computes (`FM.TableComputes`: Picks, Craft, Flip, Learn
     with its Level up list, Farm, Upgrades, Items with its lists), and above its triggers in Settings > Picks.
@@ -3831,7 +3831,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * First the materials its steps craft (bars, cured leather, thread): the units the plan crafts of each
     (`pick.mats[key].craft`) less what you crafted of it since, shared among the picks in their order; where a number you
     set made the plan of the crafts left only, what those take beyond your stock. Their rows go before the pick's
-  * Before those a pick of the plan that still makes a material of it (1.184, FRV-722, Linked picks), with its own count;
+  * Before those a pick of the plan that still makes a material of it (1.185, FRV-722, Linked picks), with its own count;
     one that cannot be queued (the Salt Shaker's) is named in a chat line of its own
   * The count is always the whole sum over the picks queued, so two picks that need one leather do not overwrite each
     other ("plan 7, 110 for other picks")
@@ -3973,7 +3973,7 @@ cut into slices of a few milliseconds a frame (below): 1 the recipes, vendors an
 scan's history, 4 the history of scans no pass saw, 5 the past averages, 6 and 7 the sold rates, 8 Learn, 9 your other
 characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your set picks, 13 the deposits, 14 the plan.
 
-* **A plan on the rows shown** (FRV-565): a changed Picks input with its trigger ticked ("inputs", 1.182) needs a plan,
+* **A plan on the rows shown** (FRV-565): a changed Picks input with its trigger ticked ("inputs", 1.184) needs a plan,
   not new rows: it keeps them and runs steps 12 to 14 only, 0.2 s instead of 4 s on the maintainer's data (60 frames a
   second), the same rows and the same plan as a whole pass at that moment. It is a plan like any other (`pickAt`, the plan log, the sniper follows it, Keep edits and frozen picks stay).
   * It does so while `FM.RowsStand` says the rows are what a pass would make again: they are at most 10 minutes old
