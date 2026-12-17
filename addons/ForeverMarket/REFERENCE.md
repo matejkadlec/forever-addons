@@ -2473,11 +2473,14 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         would list, ", make it first" behind a pick that stands later in the plan); the maker reads "make 3 > keep 2 for
         pick #2 (Devilsaur Leggings) > list 1 at ...", or "list 0". Both tooltips say it too, and Amount stays as planned.
       * **Who takes**: a craft pick or a recipe to learn, for what its plan buys at the AH and was not bought yet; your
-        frozen and accepted picks first, then by their number. One that crafts the material itself takes none.
+        frozen and accepted picks first, then by their number. One that crafts the material itself takes none, the others
+        still do.
       * **Who gives**: a craft pick, a recipe to learn or a Stock pick of the item, of the same character. First the units
         there (in your bags, bank or mail), then those still to make; a recipe with a cooldown gives the one craft it can
         make, none while its cooldown runs, and the rest is bought. A completed pick's unit counts while you hold it,
-        also after the pick has left the plan; posted or sold, it is bought at the AH as before. A hidden pick and one
+        also after the pick has left the plan (not while another pick crafts the item for itself: it may be that one's);
+        posted or sold, it is bought at the AH as before. A unit the crafts used that was not bought for them counts as
+        the maker's, whatever else of the item you hold. A hidden pick and one
         out of scope give nothing. A pick that waits for a better price (Craft and wait; Stock, wait) keeps its units
         when that price less the AH cut is more than the other pick would pay for them. With "Exclude stock for crafting"
         only what a pick of the plan makes is taken, not what you held.
@@ -2744,7 +2747,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * **One gate**: `FM.RequestPass(cause)` (trade/Calc.lua) is the only way a pass starts. It knows the causes of
       `FM.TIMING_WHY`: "refresh" (every tab and a new plan), "open" and "late" (the rows of the other tabs, never a plan)
       and the triggers' (nothing unless ticked). What the game tells comes by `FM.DataMoved(why)`: its pass waits 10 s for
-      the next change, at most two minutes, so a burst (ten posts, a batch of crafts) makes one; with the marketplace
+      the next change, at most two minutes from the first change whose trigger is ticked, so a burst (ten posts, a batch of crafts) makes one; with the marketplace
       closed it runs when it opens. A cause counts when its trigger was ticked as it came: ticking one later, or switching
       Auto-refresh on, computes nothing. `triggers_test.lua` reads every file for another way to a pass and for a cause
       without a trigger
