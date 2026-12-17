@@ -19,6 +19,9 @@ local _, FM = ...
 -- One exception (FRV-459): the help page opened from the settings page's Open help is lifted above Blizzard's settings
 -- panel (FM.LayerLift) until it closes.
 --
+-- The scale and the places of the same windows are here too (FRV-597): "Scale" beside each priority (scaleMarket,
+-- scaleSniper) and "Reset window positions"; see The windows' scale and places below.
+--
 -- Every click is seen through GLOBAL_MOUSE_DOWN and GetMouseFoci (both documented; Blizzard's color picker and
 -- damage meter close on the same event). SetFrameStrata, SetToplevel, Raise and Lower are protected for protected
 -- frames only; ours are not, and a frame that is protected is left alone in combat anyway.
@@ -30,11 +33,15 @@ local _, FM = ...
 local type = type
 local ipairs = ipairs
 local pairs = pairs
+local math_abs = math.abs
+local math_max = math.max
+local math_min = math.min
 
 local STRATA = { standard = "MEDIUM", vanilla = "HIGH", anything = "DIALOG" }
 local HEIGHT = { MEDIUM = 1, HIGH = 2, DIALOG = 3 } -- which of the three layers is above which
 local RANK = FM.WINDOW_PRIORITY -- standard 1, vanilla 2, anything 3 (core/Core.lua checks the saved values with it)
 local KEY = { market = "windowMarket", sniper = "windowSniper" }
+local SCALE_KEY = { market = "scaleMarket", sniper = "scaleSniper" }
 local OTHER = { market = "sniper", sniper = "market" }
 
 -- The choices of both settings, in the dropdowns' order
@@ -46,6 +53,7 @@ FM.WINDOW_PRIORITIES = {
 
 local main = {} -- group -> its main window
 local group = {} -- frame -> "market" | "sniper"
+local placing = {} -- frame -> the function that puts it where it opens (FM.LayerRegister)
 local stack = {} -- the Marketplace's other windows, the one raised last at the end
 local front -- the group clicked last, nil after a click on another window
 local pending = false -- a change that waits for the end of combat (a protected frame)
@@ -103,6 +111,118 @@ local function Free(frame)
     return not protected
 end
 
+---------------------------------------------------------------- the windows' scale and places (FRV-597)
+-- Every place (a saved one, a default, the edges of a window another one opens beside) is in the screen's units, those of
+-- UIParent, so a place saved at one scale is the same place at another and the ones saved before the scale are as they
+-- were. A frame's own SetPoint offsets and edges are in its scaled units: these functions convert
+
+-- The saved places, all that "Reset window positions" clears
+FM.WINDOW_PLACES = { "tablePos", "snipePos", "tableFiltersPos", "tableStickyPos", "priceGraphPos", "helpPos", "watchDialogPos" }
+
+-- A number a frame tells of itself, nil when it is none or a secret
+local function Number(value)
+    if IsSecret(value) or type(value) ~= "number" then return nil end
+    return value
+end
+
+local function ScaleOf(frame)
+    local scale = frame.GetScale and Number(frame:GetScale()) or 1
+    return scale > 0 and scale or 1
+end
+
+-- The scale of a group's windows: its setting, over 100% only as far as its main window (the largest one, with the tabs
+-- that hang under the marketplace) still fits the screen, so a window never grows past it
+function FM.WindowScale(which)
+    local key = SCALE_KEY[which]
+    local scale = (FM.SettingClamp(key, FM.GetSettings()[key]) or 100) / 100
+    local window = main[which]
+    if scale <= 1 or not window then return scale end
+    local width, height = Number(window:GetWidth()), Number(window:GetHeight())
+    local screenW, screenH = Number(UIParent:GetWidth()), Number(UIParent:GetHeight())
+    if not (width and height and screenW and screenH) or width <= 0 or height <= 0 then return scale end
+    local hang = 0
+    if window.GetClampRectInsets then
+        local _, _, _, bottom = window:GetClampRectInsets()
+        hang = math_max(0, -(Number(bottom) or 0))
+    end
+    return math_max(1, math_min(scale, screenW / width, screenH / (height + hang)))
+end
+
+-- A window at a place of the screen
+function FM.WindowPlace(frame, point, relPoint, x, y)
+    local scale = ScaleOf(frame)
+    frame:ClearAllPoints()
+    frame:SetPoint(point, UIParent, relPoint, (x or 0) / scale, (y or 0) / scale)
+end
+
+-- Where a window is now, to save: { point, relPoint, x, y }, nil while it has no place
+function FM.WindowPoint(frame)
+    local point, _, relPoint, x, y = frame:GetPoint()
+    if IsSecret(point) or not point or IsSecret(relPoint) then return nil end
+    local scale = ScaleOf(frame)
+    return { point, relPoint or point, (Number(x) or 0) * scale, (Number(y) or 0) * scale }
+end
+
+-- At its saved place, else this far from the middle of the screen
+function FM.WindowRestore(frame, saved, x, y)
+    if type(saved) == "table" and saved[1] then
+        FM.WindowPlace(frame, saved[1], saved[2], saved[3], saved[4])
+    else
+        FM.WindowPlace(frame, "CENTER", "CENTER", x, y)
+    end
+end
+
+-- A window's edges on the screen: left, right, top (nil while it has none)
+function FM.WindowEdges(frame)
+    local left, right, top = Number(frame:GetLeft()), Number(frame:GetRight()), Number(frame:GetTop())
+    if not (left and right and top) then return nil end
+    local scale = ScaleOf(frame)
+    return left * scale, right * scale, top * scale
+end
+
+-- A window of this width (unscaled) beside the Marketplace's table, its place 8 px right of it at its top; nil while the
+-- table is closed or the screen has no room there
+function FM.WindowBeside(frame, width)
+    local t = _G.ForeverMarketTable
+    if not (t and Shown(t)) then return nil end
+    local _, right, top = FM.WindowEdges(t)
+    local screenW = Number(UIParent:GetWidth())
+    if not (right and top and screenW) or right + 8 + width * ScaleOf(frame) > screenW then return nil end
+    return right + 8, top
+end
+
+-- A frame to its group's scale, its anchor staying where it is on the screen
+function FM.WindowScaleApply(frame, which)
+    if not (frame.SetScale and frame.GetScale) then return end
+    local scale = FM.WindowScale(which)
+    if math_abs(ScaleOf(frame) - scale) < 0.0001 then return end
+    if not Free(frame) then
+        pending = true
+        return
+    end
+    local at = FM.WindowPoint(frame)
+    frame:SetScale(scale)
+    if at then FM.WindowPlace(frame, at[1], at[2], at[3], at[4]) end
+end
+
+-- Every registered window to its group's scale
+function FM.WindowScalesApply()
+    for frame, which in pairs(group) do FM.WindowScaleApply(frame, which) end
+end
+
+-- "Reset window positions": the saved places go, and every window moves to where a new install opens it, the main ones
+-- first (others open beside them)
+function FM.WindowPlacesReset()
+    local settings = FM.GetSettings()
+    for _, key in ipairs(FM.WINDOW_PLACES) do settings[key] = nil end
+    local function Back(frame)
+        if placing[frame] and Free(frame) then placing[frame](frame) end
+    end
+    for _, frame in pairs(main) do Back(frame) end
+    for _, frame in ipairs(stack) do Back(frame) end
+    FM.Print("The windows of Forever Marketplace are back at their first places.")
+end
+
 -- Every registered window into its group's layer. Returns the frames whose layer fell
 local function Apply()
     local fell = {}
@@ -147,9 +267,10 @@ local function ToTop(frame)
     stack[#stack + 1] = frame
 end
 
--- The settings changed, or a window was shown or hidden: every window into its layer, the Marketplace's other
--- windows above it
+-- The settings changed, or a window was shown or hidden: every window into its layer and to its scale, the Marketplace's
+-- other windows above it
 function FM.LayersApply()
+    FM.WindowScalesApply()
     Apply()
     RaiseStack()
 end
@@ -212,13 +333,16 @@ function FM.LayerLifted(frame)
 end
 
 -- Register a window: which = "market" or "sniper", isMain = the Marketplace or the Sniper window itself (else one
--- of the Marketplace's other windows). It becomes toplevel, takes its group's layer and follows it from now on
-function FM.LayerRegister(frame, which, isMain)
+-- of the Marketplace's other windows), place(frame) = puts it where it opens (its saved place, else its first one). It
+-- becomes toplevel, takes its group's layer and scale and follows them from now on
+function FM.LayerRegister(frame, which, isMain, place)
     if not (frame and KEY[which]) or group[frame] then return end
     group[frame] = which
+    placing[frame] = place
     if isMain then main[which] = frame else stack[#stack + 1] = frame end
     frame:SetToplevel(true)
     frame:SetFrameStrata(Strata(which))
+    if isMain then FM.WindowScalesApply() else FM.WindowScaleApply(frame, which) end -- a main one's size is the group's limit
     frame:HookScript("OnShow", FM.LayerShown)
     frame:HookScript("OnHide", FM.LayerHidden)
     if Shown(frame) then FM.LayerShown(frame) end
@@ -283,7 +407,11 @@ local function OnMouseDown()
 end
 FM.On("GLOBAL_MOUSE_DOWN", OnMouseDown)
 
--- A protected frame could not change its layer in combat: after it
+-- The screen changed its size: a scale over 100% fits it again
+FM.On("UI_SCALE_CHANGED", FM.LayersApply)
+FM.On("DISPLAY_SIZE_CHANGED", FM.LayersApply)
+
+-- A protected frame could not change its layer or scale in combat: after it
 FM.On("PLAYER_REGEN_ENABLED", function()
     if not pending then return end
     pending = false

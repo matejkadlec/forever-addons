@@ -311,3 +311,117 @@ H.test("layers: a frame that answers with secret values is left out, without an 
     H.eq(Above(w.sniper, w.market), true, "a secret focus: nothing changes")
     H.eq(#env.printed, 0, "and nothing was printed")
 end)
+
+-- FRV-597: the scale of the windows and "Reset window positions". A frame here as the client sees it: its size unscaled,
+-- its anchor's offsets in its own scaled units, the screen 1920 x 1080
+local function Sized(f, width, height, hang)
+    function f:GetWidth() return width end
+    function f:GetHeight() return height end
+    function f:GetScale() return self.scale or 1 end
+    function f:SetScale(scale) self.scale = scale end
+    function f:ClearAllPoints() self.at = nil end
+    function f:SetPoint(point, _, relPoint, x, y) self.at = { point, relPoint, x, y } end
+    function f:GetPoint()
+        if self.at then return self.at[1], nil, self.at[2], self.at[3], self.at[4] end
+    end
+    function f:GetClampRectInsets() return 0, 0, 0, -(hang or 0) end
+    return f
+end
+
+local function Scaled(settings)
+    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "ui/Layers.lua" })
+    env.ForeverMarketDB = { settings = settings }
+    FM.InitializeSavedData()
+    env.WorldFrame = env.CreateFrame("Frame", "WorldFrame")
+    Sized(env.UIParent, 1920, 1080)
+    local w = {}
+    w.market = Sized(env.CreateFrame("Frame", "Market", env.UIParent), 1000, 700, 60)
+    w.sniper = Sized(env.CreateFrame("Frame", "Sniper", env.UIParent), 500, 400)
+    w.history = Sized(env.CreateFrame("Frame", "History", env.UIParent), 400, 300)
+    local s = FM.GetSettings()
+    FM.LayerRegister(w.market, "market", true, function(f) FM.WindowRestore(f, s.tablePos, 0, 40) end)
+    FM.LayerRegister(w.sniper, "sniper", true, function(f) FM.WindowRestore(f, s.snipePos, 300, 0) end)
+    FM.LayerRegister(w.history, "market", nil, function(f) FM.WindowRestore(f, s.priceGraphPos, 0, 0) end)
+    return FM, w, env
+end
+
+H.test("window scale: 100% by default, 70 to 130, the marketplace's for its other windows, the sniper's its own", function()
+    local FM, w, env = Scaled({})
+    H.same({ w.market:GetScale(), w.sniper:GetScale(), w.history:GetScale() }, { 1, 1, 1 }, "100%")
+    H.same({ FM.SettingClamp("scaleMarket", "69"), FM.SettingClamp("scaleSniper", 131), FM.SettingClamp("scaleMarket", "85") },
+        { 70, 130, 85 }, "the boxes' range")
+    local s = FM.GetSettings()
+    s.scaleMarket, s.scaleSniper = 130, 80
+    FM.LayersApply()
+    H.same({ w.market:GetScale(), w.history:GetScale(), w.sniper:GetScale() }, { 1.3, 1.3, 0.8 }, "each group its own")
+    s.scaleMarket, s.scaleSniper = 20, 900
+    FM.LayersApply()
+    H.same({ w.market:GetScale(), w.sniper:GetScale() }, { 0.7, 1.3 }, "a broken saved value is clamped")
+    -- a window never grows past the screen: 1080 / (700 + the 60 of the tabs under it) on a low screen of 900
+    s.scaleMarket = 130
+    Sized(env.UIParent, 1920, 900)
+    env.FireEvent("DISPLAY_SIZE_CHANGED")
+    H.eq(math.floor(w.market:GetScale() * 1000 + 0.5), 1184, "as far as it fits: 900 / 760")
+    Sized(env.UIParent, 900, 700)
+    env.FireEvent("UI_SCALE_CHANGED")
+    H.eq(w.market:GetScale(), 1, "never under 100% for that")
+end)
+
+H.test("window scale: a window stays where it is, its saved place is the same at every scale", function()
+    local FM, w = Scaled({ tablePos = { "TOPLEFT", "TOPLEFT", 130, -260 } })
+    FM.WindowRestore(w.market, FM.GetSettings().tablePos, 0, 40)
+    H.same(w.market.at, { "TOPLEFT", "TOPLEFT", 130, -260 }, "at 100%: as saved")
+    FM.GetSettings().scaleMarket = 130
+    FM.LayersApply()
+    H.same(w.market.at, { "TOPLEFT", "TOPLEFT", 100, -200 }, "at 130%: the same place in its own units")
+    H.same(FM.WindowPoint(w.market), { "TOPLEFT", "TOPLEFT", 130, -260 }, "saved as before")
+    function w.market:GetLeft() return 100 end
+    function w.market:GetRight() return 1100 end
+    function w.market:GetTop() return 500 end
+    H.same({ FM.WindowEdges(w.market) }, { 130, 1430, 650 }, "its edges on the screen")
+end)
+
+H.test("window scale: changed in combat on a protected window, applied after it", function()
+    local FM, w, env = Scaled({})
+    local combat = true
+    env.InCombatLockdown = function() return combat end
+    function w.sniper:IsProtected() return true end
+    FM.GetSettings().scaleSniper, FM.GetSettings().scaleMarket = 80, 90
+    FM.LayersApply()
+    H.same({ w.sniper:GetScale(), w.market:GetScale() }, { 1, 0.9 }, "the protected one waits, the other does not")
+    combat = false
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    H.eq(w.sniper:GetScale(), 0.8, "after the fight")
+end)
+
+H.test("reset window positions: the seven saved places go, nothing else, and the windows move back", function()
+    local PLACES = { "tablePos", "snipePos", "tableFiltersPos", "tableStickyPos", "priceGraphPos", "helpPos", "watchDialogPos" }
+    local saved = { scaleMarket = 80, windowSniper = "vanilla" }
+    for _, key in ipairs(PLACES) do saved[key] = { "TOPLEFT", "TOPLEFT", 10, -10 } end
+    local FM, w = Scaled(saved)
+    H.same(FM.WINDOW_PLACES, PLACES, "the list")
+    local s = FM.GetSettings()
+    FM.WindowRestore(w.market, s.tablePos, 0, 40)
+    FM.WindowRestore(w.sniper, s.snipePos, 300, 0)
+    FM.WindowPlacesReset()
+    for _, key in ipairs(PLACES) do H.eq(s[key], nil, key) end
+    H.same({ s.scaleMarket, s.windowSniper }, { 80, "vanilla" }, "the scale and the priority stay")
+    H.same({ w.market.at, w.sniper.at }, { { "CENTER", "CENTER", 0, 50 }, { "CENTER", "CENTER", 300, 0 } },
+        "the windows where a new install opens them, at once")
+end)
+
+-- Every window that saves a place saves it under a key the reset knows
+H.test("reset window positions: no window of the AddOn saves a place the list does not know", function()
+    local FM = Scaled({})
+    local known = {}
+    for _, key in ipairs(FM.WINDOW_PLACES) do known[key] = true end
+    local p = assert(io.popen("grep -rhoE 'ettings(\\(\\))?\\.[a-zA-Z]+Pos\\>' addons/ForeverMarket --include='*.lua'"))
+    local seen, found = {}, 0
+    for line in p:lines() do
+        local key = line:match("(%a+)$")
+        if not seen[key] then seen[key], found = true, found + 1 end
+        H.eq(known[key], true, "in the list: " .. tostring(key))
+    end
+    p:close()
+    H.eq(found, #FM.WINDOW_PLACES, "each of the list is in use")
+end)

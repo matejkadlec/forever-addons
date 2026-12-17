@@ -318,16 +318,10 @@ local function CreateWindow()
     f:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end) -- guide: window.drag
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local point, _, relPoint, x, y = self:GetPoint()
-        Settings().helpPos = { point, relPoint, x, y }
+        Settings().helpPos = FM.WindowPoint(self)
     end)
-    local pos = Settings().helpPos
-    f:ClearAllPoints()
-    if type(pos) == "table" and pos[1] then
-        f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-    else
-        f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
-    end
+    local function Place(self) FM.WindowRestore(self, Settings().helpPos, 0, 20) end
+    Place(f)
     tinsert(UISpecialFrames, FRAME_NAME) -- guide: window.esc
 
     if type(f.TitleText) == "table" and f.TitleText.SetText then f.TitleText:SetText("") end
@@ -364,7 +358,7 @@ local function CreateWindow()
 
     -- First steps' marks and Tabs' hidden tabs follow the saved data: drawn again each time the page opens
     f:SetScript("OnShow", function(self) Select(self, self.section or SECTIONS[1].id) end)
-    if FM.LayerRegister then FM.LayerRegister(f, "market") end
+    if FM.LayerRegister then FM.LayerRegister(f, "market", false, Place) end
     return f
 end
 

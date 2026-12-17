@@ -1527,7 +1527,7 @@ function FM.MailTakesText()
     if type(takes) ~= "table" or not tonumber(takes.calls) then return nil end
     local since = tonumber(takes.since)
     return string.format("%d take-out calls since %s, %d on AH mails, %d of those logged at the call, %d no longer listed",
-        tonumber(takes.calls) or 0, since and date("%m/%d %H:%M", since) or "?", tonumber(takes.ah) or 0,
+        tonumber(takes.calls) or 0, since and (FM.FormatDate(since, true) .. date(" %H:%M", since)) or "?", tonumber(takes.ah) or 0,
         tonumber(takes.logged) or 0, tonumber(takes.gone) or 0)
 end
 

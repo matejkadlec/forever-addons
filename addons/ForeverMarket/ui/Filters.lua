@@ -45,7 +45,7 @@ local INDENT = 18
 local COLUMN_ROWS = 12 -- more rows than this: two columns (FRV-456)
 local COLUMN_GAP = 10  -- between the two columns
 local TAB_NAME = { picks = "Picks", latest = "Craft", flips = "Flip", learn = "Learn", farm = "Farm" }
-local BOX_W = { [2] = 20, [3] = 28 } -- a number box as wide as its digits
+local BOX_W = { [1] = 20, [2] = 20, [3] = 28 } -- a number box as wide as its digits
 local USE_W = 22       -- a row's own checkbox before its label (FRV-587)
 local DROPDOWN_W = 110 -- a dropdown's width (Skill up)
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
@@ -161,6 +161,9 @@ local OPTIONS = {
     -- FRV-525, FRV-538: herb nodes and ore veins from your own gathers
     { key = "farmNodes", label = "Nodes",
         tip = "Also the herb nodes you gathered and the ore veins you mined 20 or more times in one zone, while your skill reaches them. Per kill is the value of one node, Kills/h your nodes per hour in that zone (default on)." },
+    -- FRV-599: the session the market's depth is set against (trade/Farm.lua)
+    { key = "farmSession", label = "Session", box = 1, suffix = "hours",
+        tip = "How long you farm one mob at a time, 1 to 8 hours. What a session brings of an item sells at the Auction House price for at most a quarter of a day's buyers, the rest counts at the vendor's: a longer session lowers Gold/h where the market is small (default 2)." },
 }
 
 local OPTION_BY_KEY = {}
@@ -621,28 +624,28 @@ end
 
 -- Remembered where you closed it: the screen position of its top left corner
 local function SavePosition(w)
-    local left, top = w:GetLeft(), w:GetTop()
-    if not (left and top) then return end
+    local left, _, top = FM.WindowEdges(w)
+    if not left then return end
     Settings().tableFiltersPos = { left, top }
 end
 
 -- At the remembered place; the first time right of the table, or left of it when the screen ends there
 local function Place(w)
     local pos = Settings().tableFiltersPos
-    w:ClearAllPoints()
     if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
-        w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos[1], pos[2])
+        FM.WindowPlace(w, "TOPLEFT", "BOTTOMLEFT", pos[1], pos[2])
         return
     end
     local t = _G.ForeverMarketTable
-    local left, right, top = t and t:GetLeft(), t and t:GetRight(), t and t:GetTop()
-    if not (left and right and top) then
-        w:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    local left, right, top
+    if t then left, right, top = FM.WindowEdges(t) end
+    if not left then
+        FM.WindowPlace(w, "CENTER", "CENTER", 0, 0)
         return
     end
-    local x = right + 8
-    if x + w:GetWidth() > UIParent:GetWidth() then x = math_max(0, left - 8 - w:GetWidth()) end
-    w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, top)
+    local x, width = right + 8, w:GetWidth() * FM.WindowScale("market")
+    if x + width > UIParent:GetWidth() then x = math_max(0, left - 8 - width) end
+    FM.WindowPlace(w, "TOPLEFT", "BOTTOMLEFT", x, top)
 end
 
 local function Create()
@@ -703,7 +706,7 @@ local function Create()
     w.rows = {}
     for i, opt in ipairs(OPTIONS) do w.rows[i] = CreateRow(w, opt) end
     tinsert(UISpecialFrames, NAME) -- guide: window.esc
-    if FM.LayerRegister then FM.LayerRegister(w, "market") end
+    if FM.LayerRegister then FM.LayerRegister(w, "market", false, Place) end
     return w
 end
 

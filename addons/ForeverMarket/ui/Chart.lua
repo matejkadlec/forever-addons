@@ -113,14 +113,14 @@ end
 
 -- "11/18/2026", "Week of 11/16/2026", "November 2026"
 function FM.ChartPeriodTitle(p, mode)
-    if mode == "week" then return "Week of " .. date("%m/%d/%Y", p.from) end
+    if mode == "week" then return "Week of " .. FM.FormatDate(p.from) end
     if mode == "month" then return date("%B %Y", p.from) end
-    return date("%m/%d/%Y", p.from)
+    return FM.FormatDate(p.from)
 end
 
 function FM.ChartAxisLabel(p, mode)
     if mode == "month" then return date("%b %Y", p.from) end
-    return date("%m/%d", p.from)
+    return FM.FormatDate(p.from, true)
 end
 
 ---------------------------------------------------------------- tooltip

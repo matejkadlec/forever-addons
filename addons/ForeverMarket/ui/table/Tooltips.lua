@@ -269,7 +269,7 @@ local function PickTooltip(pick)
         Note("Completed. " .. FM.GuideClick("pick.done").keys .. " hides it.", GREEN)
     elseif pick.frozen then
         local at = type(pick.accepted) == "number" and pick.accepted or pick.frozenAt
-        Note((pick.accepted and "Accepted, plan frozen" or "Frozen") .. (type(at) == "number" and (" " .. date("%d %b, %H:%M", at)) or "")
+        Note((pick.accepted and "Accepted, plan frozen" or "Frozen") .. (type(at) == "number" and (" " .. FM.FormatDate(at, true) .. date(" %H:%M", at)) or "")
             .. " (right-click: Unfreeze this plan)", FM.COLOR.BLUE)
         for _, line in ipairs(FM.FrozenShortText and FM.FrozenShortText(pick, true) or {}) do Note(line, RED) end
     end
@@ -307,8 +307,8 @@ end
 -- Under a Farm part the market's depth cut (FRV-297): what the AH buys a day and what one session brings
 local function DepthNote(p)
     if p.cut then
-        Note(string_format("      the AH buys about %s a day, %d hours of farming bring %s", Count(p.perDay),
-            FM.FARM_SESSION_HOURS or 2, Count(p.units)))
+        Note(string_format(p.hours == 1 and "      the AH buys about %s a day, %d hour of farming brings %s"
+            or "      the AH buys about %s a day, %d hours of farming bring %s", Count(p.perDay), p.hours or 2, Count(p.units)))
     end
 end
 
@@ -374,7 +374,7 @@ local function NodeTooltip(r)
     Sec(nil) -- the footnote: under every tooltip of the tab
     TT:AddLine(" ")
     Note(string_format("From %d of your %s since %s.", r.kills or 0, r.vein and "veins" or "gathers",
-        r.first and date("%m/%d/%Y", r.first) or "?"))
+        r.first and FM.FormatDate(r.first) or "?"))
 end
 
 -- Whose average a Farm row's other loot and coins are (FRV-664, trade/Farm.lua FM.FarmLootKind)

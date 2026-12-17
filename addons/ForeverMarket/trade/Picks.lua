@@ -697,7 +697,7 @@ local function RoomLines(list, row, room, b, verb, n)
         list[#list + 1] = { "n", "No sales of it known yet: the formula has no batch, the number you set is the listing.", WHITE }
     elseif b.source == "proven" then
         list[#list + 1] = { "n", string_format("Proven: %s sold within 8h (%s), %s: one listing %s (x %s)", Units(own.proven),
-            own.at and date("%d.%m. %H:%M", FM.EPOCH + own.at * 60) or "?",
+            own.at and (FM.FormatDate(FM.EPOCH + own.at * 60, true) .. date(" %H:%M", FM.EPOCH + own.at * 60)) or "?",
             own.ranOut and "your units ran out" or "units were left", Units(b.base), Factor(own.ranOut and GROW or HOLD)), WHITE }
     elseif b.commodity then
         list[#list + 1] = { "n", string_format("No sales of your own yet: a first batch, 6%% of the %s buyers of 8h = %s",
@@ -1835,14 +1835,14 @@ local function WaitChance(w)
     return string_format("estimated %dh, %d%% within 2 days", w.hours, Pct(w.P48))
 end
 
--- When waiting ends at the latest: "06:52 today", "06:52 tomorrow", "06:52 on 25.11."
+-- When waiting ends at the latest: "06:52 today", "06:52 tomorrow", "06:52 on 11/25"
 local function WhenText(t)
     local days = DayOf(t) - P.today
     local clock = date("%H:%M", t)
     if days == 0 then return clock .. " today" end
     if days == 1 then return clock .. " tomorrow" end
     if days == -1 then return clock .. " yesterday" end -- a past time (FRV-248: the plan of a Dip pick)
-    return clock .. " on " .. date("%d.%m.", t)
+    return clock .. " on " .. FM.FormatDate(t, true)
 end
 
 -- The wait step: "wait until the price is 17s 52c (estimated 12h, 81% within 2 days; waits until 06:52 tomorrow at

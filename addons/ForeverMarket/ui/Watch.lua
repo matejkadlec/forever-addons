@@ -201,24 +201,22 @@ local LOW_TIP = "Met when the price is at or under the lowest price of others of
 local AGAIN_TIP = "For an item nobody else lists: met when others list it again (at least Min. units of them) after a check found none. It notifies once, and again only after the item was gone and came back."
 
 local function SavePosition(w)
-    local left, top = w:GetLeft(), w:GetTop()
-    if left and top then FM.GetSettings().watchDialogPos = { left, top } end
+    local left, _, top = FM.WindowEdges(w)
+    if left then FM.GetSettings().watchDialogPos = { left, top } end
 end
 
 -- Where it was last closed; the first time right of the marketplace, else the screen's center
 local function Place(w)
     local pos = FM.GetSettings().watchDialogPos
-    w:ClearAllPoints()
     if type(pos) == "table" and type(pos[1]) == "number" and type(pos[2]) == "number" then
-        w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos[1], pos[2])
+        FM.WindowPlace(w, "TOPLEFT", "BOTTOMLEFT", pos[1], pos[2])
         return
     end
-    local t = _G.ForeverMarketTable
-    local right, top = t and t:IsShown() and t:GetRight(), t and t:IsShown() and t:GetTop()
-    if right and top and right + 8 + WIDTH <= UIParent:GetWidth() then
-        w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", right + 8, top)
+    local x, y = FM.WindowBeside(w, WIDTH)
+    if x then
+        FM.WindowPlace(w, "TOPLEFT", "BOTTOMLEFT", x, y)
     else
-        w:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        FM.WindowPlace(w, "CENTER", "CENTER", 0, 0)
     end
 end
 
@@ -531,7 +529,7 @@ local function Create()
     Tip(w.pause, "Pause", "A paused watch stays in the list and keeps its price current, but is never met and says nothing until you resume it.", "hover")
 
     tinsert(UISpecialFrames, NAME) -- guide: window.esc
-    if FM.LayerRegister then FM.LayerRegister(w, "market") end
+    if FM.LayerRegister then FM.LayerRegister(w, "market", false, Place) end
     return w
 end
 

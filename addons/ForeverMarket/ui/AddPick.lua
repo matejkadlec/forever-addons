@@ -372,13 +372,11 @@ end
 
 -- Right of the marketplace when it is open and there is room, else the screen's center
 local function Place(w)
-    w:ClearAllPoints()
-    local t = _G.ForeverMarketTable
-    local right, top = t and t:IsShown() and t:GetRight(), t and t:IsShown() and t:GetTop()
-    if right and top and right + 8 + WIDTH <= UIParent:GetWidth() then
-        w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", right + 8, top)
+    local x, y = FM.WindowBeside(w, WIDTH)
+    if x then
+        FM.WindowPlace(w, "TOPLEFT", "BOTTOMLEFT", x, y)
     else
-        w:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        FM.WindowPlace(w, "CENTER", "CENTER", 0, 0)
     end
 end
 
@@ -456,7 +454,7 @@ local function Create()
     cancel:SetScript("OnClick", function() w:Hide() end)
 
     tinsert(UISpecialFrames, NAME) -- guide: window.esc
-    if FM.LayerRegister then FM.LayerRegister(w, "market") end
+    if FM.LayerRegister then FM.LayerRegister(w, "market", false, Place) end
     return w
 end
 

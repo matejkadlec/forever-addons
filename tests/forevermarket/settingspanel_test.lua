@@ -238,6 +238,8 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         rowTipResultMore = "Tooltips > Row tooltips", rowTipHints = "Tooltips > Row tooltips", rowTipSections = "Tooltips",
         rowTipShiftFull = "Tooltips > Row tooltips", -- FRV-553
         windowMarket = "General > Windows", windowSniper = "General > Windows",
+        scaleMarket = "General > Windows", scaleSniper = "General > Windows", -- FRV-597
+        dateFormat = "General > Display", tableSellLength = "Marketplace > Table", -- FRV-600, FRV-599
         tableNoOutliers = "Marketplace > Table", databaseClick = "Marketplace > Table",
         tableMatRefHours = "Marketplace > Advanced", tableTimePct = "Marketplace > Advanced",
         tablePicksOverGold = "Picks > Budget", tableInvestLogic = "Picks > Budget", tableProfitLogic = "Picks > Budget",
@@ -385,6 +387,38 @@ H.test("settings page: the two window priority dropdowns save their choice and a
     sniper[3].SetSelected(sniper[3].value)
     H.same({ FM.GetSettings().windowMarket, FM.GetSettings().windowSniper, applied, plans() }, { "vanilla", "anything", 2, 0 },
         "saved, applied at once, no plan")
+end)
+
+H.test("settings page: the windows' scale boxes, Reset window positions, Date format, Sell tab length (FRV-597 to FRV-600)", function()
+    local FM, made, plans = Load(nil)
+    local applied, resets = 0, 0
+    FM.LayersApply = function() applied = applied + 1 end
+    FM.WindowPlacesReset = function() resets = resets + 1 end
+    H.eq(Shown(FM, { "scaleMarket", "scaleSniper" }), "100 100", "100% each")
+    Type(InputOf(FM, "scaleMarket")[1], "200")
+    Type(InputOf(FM, "scaleSniper")[1], "5")
+    H.same({ FM.GetSettings().scaleMarket, FM.GetSettings().scaleSniper, applied, plans() }, { 130, 70, 2, 0 },
+        "clamped to 70 to 130, applied at once, no plan")
+    ButtonOf(made, "Reset window positions").scripts.OnClick()
+    H.eq(resets, 1, "the button")
+    local function Texts(key)
+        local texts = {}
+        for i, r in ipairs(Radios(DropdownOf(made, key))) do texts[i] = r.text end
+        return texts
+    end
+    H.same(Texts("dateFormat"), { "Automatic", "MM/DD/YYYY", "DD.MM.YYYY", "YYYY-MM-DD" }, "the dates")
+    H.same(Texts("tableSellLength"), { "Automatic", "2 hours", "8 hours", "24 hours" }, "the lengths")
+    local length = Radios(DropdownOf(made, "tableSellLength"))
+    length[2].SetSelected(length[2].value)
+    H.same({ FM.GetSettings().tableSellLength, plans() }, { "2", 0 }, "saved, no plan")
+end)
+
+H.test("settings page: Sniper > Budget opens the sniper window (FRV-597)", function()
+    local FM, made = Load(nil)
+    local opened = 0
+    FM.ShowSnipe = function() opened = opened + 1 end
+    ButtonOf(made, "Open sniper").scripts.OnClick()
+    H.eq(opened, 1, "opened")
 end)
 
 H.test("settings page: Allow a budget over your gold turned off brings 300% back to 100; the number of picks", function()

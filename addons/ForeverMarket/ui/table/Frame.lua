@@ -52,16 +52,10 @@ local function CreateTable()
     f:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end) -- guide: window.drag
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local point, _, relPoint, x, y = self:GetPoint()
-        Settings().tablePos = { point, relPoint, x, y }
+        Settings().tablePos = FM.WindowPoint(self)
     end)
-    local pos = Settings().tablePos
-    f:ClearAllPoints()
-    if type(pos) == "table" and pos[1] then
-        f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-    else
-        f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
-    end
+    local function Place(self) FM.WindowRestore(self, Settings().tablePos, 0, 40) end
+    Place(f)
     tinsert(UISpecialFrames, FRAME_NAME) -- guide: window.esc
 
     local title = Text(f, "GameFontNormal", "TOP", 0, -6)
@@ -70,38 +64,8 @@ local function CreateTable()
     local version = Text(f, "GameFontDisableSmall", "TOPLEFT", 12, -9)
     version:SetText("v" .. FM.GetVersion())
 
-    -- title bar, right: the gear left of the X (FRV-249) opens the Marketplace settings. The same size and height as
-    -- the X, over the frame's edge like it, 2 px apart as the sniper window's "?" sits by its X; a gold gear (the quest
-    -- log's settings gear, questlog-icon-setting) on Blizzard's grey square button (SquareIconButtonTemplate's
-    -- UI-SquareButton textures), pushed and highlighted like that template
-    local close = f.CloseButton
-    local gear = CreateFrame("Button", nil, f)
-    gear:SetSize(close and close:GetWidth() or 24, close and close:GetHeight() or 24)
-    if close then
-        gear:SetPoint("RIGHT", close, "LEFT", -2, 0)
-        gear:SetFrameLevel(close:GetFrameLevel())
-    else
-        gear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -24, 2)
-    end
-    gear:SetNormalTexture("Interface\\Buttons\\UI-SquareButton-Up")
-    gear:SetPushedTexture("Interface\\Buttons\\UI-SquareButton-Down")
-    gear:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-    gear.icon = gear:CreateTexture(nil, "ARTWORK")
-    gear.icon:SetAtlas("questlog-icon-setting")
-    gear.icon:SetSize(16, 16)
-    gear.icon:SetPoint("CENTER", 0, 0)
-    gear:SetScript("OnMouseDown", function(self) self.icon:SetPoint("CENTER", -1, -1) end)
-    gear:SetScript("OnMouseUp", function(self) self.icon:SetPoint("CENTER", 0, 0) end)
-    gear:SetScript("OnClick", function()
-        -- Settings opens only from a click and never in combat (FM.OpenSettings says so in the chat); with "Above
-        -- anything" the window would cover the settings (their HIGH strata, Blizzard_SettingsPanel.xml), so it closes
-        if InCombatLockdown() then
-            FM.OpenSettings()
-            return
-        end
-        if FM.WindowPriority and FM.WindowPriority("market") == "anything" then f:Hide() end
-        FM.OpenSettings()
-    end)
+    -- title bar, right: the gear left of the X (FRV-249) opens the Marketplace settings (ui/SettingsPanel.lua)
+    local gear = FM.SettingsGear(f, "market")
     -- buttons show their tooltip on hover, without Shift (FRV-186)
     FM.TableTip(gear, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -744,7 +708,7 @@ local function CreateTable()
     end)
     f:Hide()
     -- after its own OnShow / OnHide: the layer of "Marketplace window priority", raised when clicked (FRV-219)
-    if FM.LayerRegister then FM.LayerRegister(f, "market", true) end
+    if FM.LayerRegister then FM.LayerRegister(f, "market", true, Place) end
 end
 
 function FM.OpenTable(tab)

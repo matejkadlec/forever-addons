@@ -116,7 +116,7 @@ local function ShowPeriod(owner, p, mode, i)
     local before = series.before or 0
     local value, change, pct = p.value, p.change, p.pct
     if expected then value, change, pct = expected.values[i], expected.changes[i], expected.pcts[i] end
-    tip.corner:SetText(Signed(before + value, true) .. " since " .. date("%m/%d/%Y", series.since or p.from))
+    tip.corner:SetText(Signed(before + value, true) .. " since " .. FM.FormatDate(series.since or p.from))
     tip:SetMinimumWidth(math_ceil(tip.TextLeft1:GetStringWidth() + tip.corner:GetStringWidth() + 40))
     local c = ChangeColor(change)
     tip:AddLine(Signed(change) .. Percent(pct), c[1], c[2], c[3])
@@ -339,7 +339,7 @@ function FM.PerfEmptyText(series)
         or ("No purchase, post or sale at the Auction House is logged for " .. CharacterName(series.char) .. " yet.")
     local since = ""
     if type(series.heldSince) == "number" then
-        since = " since " .. date("%m/%d/%Y", series.heldSince) .. ", when " .. FM.DISPLAY_NAME .. " started tracking"
+        since = " since " .. FM.FormatDate(series.heldSince) .. ", when " .. FM.DISPLAY_NAME .. " started tracking"
             .. (series.all and " your characters" or " this character")
     end
     local text = none .. "\n\nProfit shows your Realized result at the Auction House" .. since
@@ -463,7 +463,7 @@ function FM.PerfFooter()
     -- no dots without any AH purchase, post or sale logged (FRV-425): nothing to hover
     local quiet = series and not series.activity
     if not quiet then parts[#parts + 1] = "% = change against the " .. VIEW_LABEL[view] .. " result before the dot" end
-    if series and series.heldSince then parts[#parts + 1] = "held items since " .. date("%m/%d/%Y", series.heldSince) end
+    if series and series.heldSince then parts[#parts + 1] = "held items since " .. FM.FormatDate(series.heldSince) end
     if not quiet then parts[#parts + 1] = "hover a dot" end
     return GREY .. table.concat(parts, "  ·  ") .. "|r"
 end

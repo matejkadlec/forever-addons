@@ -7,7 +7,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "ui/Filters.lua" }
+local FILES = { "core/Core.lua", "ui/Layers.lua", "ui/Filters.lua" }
 
 -- The AddOn with the table's side of the dialog: view.open = the table wants it, a change renders again
 local function Load()

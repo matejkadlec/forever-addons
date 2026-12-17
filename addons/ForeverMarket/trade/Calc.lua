@@ -3828,9 +3828,17 @@ function FM.SellListAt(key, p)
     return sell, src, usual, floor
 end
 
--- The Sell tab's length, the rule of Min. price (AddDeposit): 8h (index 2) when 100+ units circulate in 24h (C/24h =
+-- An item's usual listing length, the rule of Min. price (AddDeposit): 8h (index 2) when 100+ units circulate in 24h (C/24h =
 -- the units sold per 12h x 2), else 24h (index 3). Second value the units sold per 12h (nil while not measured)
 function FM.SellDuration(key)
     local rate = SoldLatest(key, Minutes(FM.Now()))
     return (type(rate) == "number" and rate >= 50) and 2 or 3, rate
+end
+
+-- The length the Sell tab starts an item's post with (FRV-599): Settings > Marketplace > "Sell tab length", on Automatic
+-- the rule above. Only the Sell tab reads it: the plan, Min. price and Expected keep the rule. The same two values
+local SELL_LENGTH = { ["2"] = 1, ["8"] = 2, ["24"] = 3 }
+function FM.SellLength(key)
+    local duration, rate = FM.SellDuration(key)
+    return SELL_LENGTH[FM.GetSettings().tableSellLength] or duration, rate
 end

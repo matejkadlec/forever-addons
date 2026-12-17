@@ -289,7 +289,7 @@ function FM.DatabaseTooltipLines(tip, row)
     Line("On AH", FM.TableOnAH(row))
     Line("C/8h", Sold(row, 8) .. "   " .. LABEL .. "C/24h:|r  " .. Sold(row, 24))
     if type(row.seen) == "number" then
-        Line("Last seen", FM.FormatAge(math.max(0, FM.Now() - row.seen)) .. " ago" .. GREY .. "  (" .. date("%m/%d %H:%M", row.seen) .. ")|r")
+        Line("Last seen", FM.FormatAge(math.max(0, FM.Now() - row.seen)) .. " ago" .. GREY .. "  (" .. FM.FormatDate(row.seen, true) .. date(" %H:%M", row.seen) .. ")|r")
     else
         Note("Not seen listed in the last 60 days.")
     end

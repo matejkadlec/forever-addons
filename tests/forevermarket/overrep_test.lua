@@ -276,7 +276,7 @@ end)
 ---------------------------------------------------------------- the filters dialog
 
 H.test("over reputation level: the dialog's option under Over skill level, greyed out without Include not learned recipes", function()
-    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "ui/Filters.lua" })
+    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "ui/Layers.lua", "ui/Filters.lua" })
     FM.InitializeSavedData()
     local create = env.CreateFrame
     env.CreateFrame = function(kind, name, ...)

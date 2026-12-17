@@ -248,7 +248,8 @@ local DEFAULTS = { learn = true, overLevel = false, overLevelCap = 5, overSkill 
     stations = false, stationOverSkill = false, stationOverSkillCap = 5,
     farmMinLevel = 0, farmMaxLevel = 0, farmElites = false, -- Farm's Mob level follows your level, no elites (FRV-298)
     farmDungeons = false, -- no dungeon mobs (FRV-303)
-    farmNodes = true } -- herb nodes from your own gathers (FRV-525)
+    farmNodes = true, -- herb nodes from your own gathers (FRV-525)
+    farmSession = 2 } -- a session of 2 hours (FRV-599)
 
 local function With(changes)
     local set = {}

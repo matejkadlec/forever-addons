@@ -2163,7 +2163,7 @@ does (see Auto-refresh under Picks: one switch for every tab):
     * **Your own pace** (1.170, FRV-638, `pace`): the units sold in the 72h per day of the minutes you had the item
       listed, at least 2 hours of them (`PACE_COVER`, as for a market's rate).
   * The batch (1.40, FRV-103): what one 8h listing of the pick has, what you hold included. Proven x 1.25 when your
-    units ran out, x 0.75 when units were left ("Proven: 25 sold within 8h (21.11. 15:29), your units ran out: one
+    units ran out, x 0.75 when units were left ("Proven: 25 sold within 8h (11/21 15:29), your units ran out: one
     listing 31 (x 1.25)"); without a record of yours a first batch: an item half the buyers of 8h, at least 10
     ("No sales of your own yet: a first batch, half of the 152 buyers of 8h = 76"), but that 10 never above the
     item's buyers of a day (3 times those of 8h) and at least 1 unit (1.130, FRV-443: FRV-371 measured 23% sold for
@@ -3287,10 +3287,11 @@ does (see Auto-refresh under Picks: one switch for every tab):
     hour until the farm log holds 30 minutes of your elite kills, then yours (`FM.FarmPace`). A change waits for
     the next pass (`FM.FarmWaits`, 1.175, FRV-673; until 1.174 it ran one); the footer names the range in use ("mobs 45-62 and elites") and both paces, "(yours)" or "(default)"
     (1.98, FRV-27; the Farm tab's tooltip says when your own pace counts). **Dungeons**
-    (`farmDungeons`, 1.93, FRV-303) and **Nodes** (`farmNodes`, 1.146, FRV-525, on by default), below
+    (`farmDungeons`, 1.93, FRV-303) and **Nodes** (`farmNodes`, 1.146, FRV-525, on by default), below. **Session**
+    (`farmSession`, 1.180, FRV-599, 1 to 8 hours, 2 by default): how long you farm in one go, for the market depth
   * Market depth (1.86, FRV-297, `FM.FarmDepthValue`): a row's AH goods count at the AH price only for a quarter of
-    the item's buyers per day (`FM.Buyers`, as Picks and the flip rule read them), the rest of what one 2 hour session
-    brings (kills per hour x 2 x the drop rate) at the vendor price, 0 without one; an item without a buyers figure
+    the item's buyers per day (`FM.Buyers`, as Picks and the flip rule read them), the rest of what one session
+    brings (kills per hour x the hours of the filter Session, 2 by default, x the drop rate) at the vendor price, 0 without one; an item without a buyers figure
     keeps its full value. Drops, your average's items and skins alike. Gold/h and Per kill are after it; the tooltip
     says under a cut drop "the AH buys about 23 a day, 2 hours of farming bring 8", under Other loot how many of its
     items were cut (with its value on paper), and gives the row "On paper" (every unit at the AH price) when that
@@ -3490,14 +3491,16 @@ does (see Auto-refresh under Picks: one switch for every tab):
     "Undercut scan when the AH opens" (`undercutOnOpen`, on), "Show the FM: buttons on the Auction House window"
     (`ahButtons`, on), "Open the marketplace when the AH opens" (`openWithAH`, off) and under it "Close it with the AH"
     (`closeWithAH`, off; the last four 1.173, FRV-596); *Windows* "Marketplace
-    window priority" (`windowMarket`), "Sniper window priority" (`windowSniper`) with the note "Same priority: the
-    window you clicked last is on top."; *Chat* "Chat lines for automatic scans" (`chatSummary`, on) and "Chat line at
+    window priority" (`windowMarket`), "Sniper window priority" (`windowSniper`), each with "Scale [100] %" beside it
+    (`scaleMarket`, `scaleSniper`, 70 to 130), the note "Same priority: the
+    window you clicked last is on top." and "Reset window positions" (1.180, FRV-597, see Window scale and places);
+    *Display* "Date format" (`dateFormat`, 1.180, FRV-600, see Dates); *Chat* "Chat lines for automatic scans" (`chatSummary`, on) and "Chat line at
     login with the keys" (`chatLogin`, on, 1.173, FRV-595); *Other AddOns* "Feed Auctionator from Forever Marketplace"
     (`feedAuctionator`; with Chat one group *Integration and display* until 1.172; "Show Forever Marketplace's lines on
     item tooltips", `tooltip`, there until 1.150)
   * **Marketplace**: *Table* "Hide outlier rows (Craft, Flip)" (`tableNoOutliers`; "Input tooltips only while Shift is held",
     `tableShiftTips`, here until 1.150), "Ctrl+Alt+click an item: find it in the Items tab" (`databaseClick`; "... in the Database tab"
-    until 1.88); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
+    until 1.88), "Sell tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
     when "Profitable" is checked' and "Min. Flip profit", each "[x] [10] % of what one item costs"
     (`tableMinCraftPctOn`, `tableMinCraftPct` / `tableMinFlip...`, 0 to 999), "[ ] [g] [s] [c] per item"
     (`...AmountOn`, `...Amount`) and "When both are checked:" Min. higher value / Min. lower value / Min. sum of values
@@ -3523,9 +3526,11 @@ does (see Auto-refresh under Picks: one switch for every tab):
     "A pick sells at most [25] % of the item's sales in 24 hours (C/24h)" (`tableCircPct`, 1 to 100) and "First pick of
     an item you never sold: [2] % of its C/24h" (`tableFirstPct`, 1 to 10). The group *Thresholds* (1.107, FRV-389) is
     gone since 1.173 (FRV-587): its four boxes are in the Picks Filters dialog (see Exclude already listed items)
-  * **Sniper**: *Purchases* "Enable offer sound" and "Enable purchase sound" (1.155, FRV-560; one "Sounds for an offer
+  * **Sniper**: *Budget* (1.180, FRV-597) the line "The budget is set in the sniper window." with **Open sniper**;
+    *Purchases* "Enable offer sound" and "Enable purchase sound" (1.155, FRV-560; one "Sounds for an offer
     and a purchase", `snipeSound`, until 1.154), each with Sound, Sound channel and "Time between sounds for the same
-    item" indented under it (see the sniper's Settings), then "Confirm every purchase with a second wheel step"
+    item" indented under it (see the sniper's Settings), "Flash the taskbar icon on an offer" (`snipeOfferFlash`, off,
+    1.180, FRV-599), then "Confirm every purchase with a second wheel step"
     (`snipeConfirmClick`) and "Chat lines for purchases and plan changes" (`snipeChat`, on, 1.173, FRV-595); *Sniper
     window* "Reopen it with the Auction House" (`snipeReopen`, on, 1.173, FRV-596); *Max units* (1.141, FRV-506) "Every sniped item needs max units" (`snipeRequireUnits`), "After
     adding an item without a plan to the sniper" (`snipeNoPlan`) and its footnote; *Price thresholds* (1.155,
@@ -3627,6 +3632,24 @@ does (see Auto-refresh under Picks: one switch for every tab):
     by walking up its parents (`FM.LayerRegister`, `FM.LayerClicked`, `FM.LayersApply`). Until 1.59 the layers were
     fixed: the Marketplace HIGH, the Sniper and the Marketplace's other windows DIALOG, so the Sniper was always on
     top, the Marketplace always second, and a click on the Auction House never brought it in front of them.
+* **Window scale and places** (1.180, FRV-597, `ui/Layers.lua`): "Scale [100] %" beside each window priority, 70 to
+  130, applied at once. The marketplace's also holds for its own windows (the Filters dialogs, the sticky tooltips, the
+  item history, the help page, the price watch and the other dialogs), the sniper window has its own.
+  * A window keeps its place when its scale changes: the saved places are in the screen's units (`UIParent`'s), so one
+    saved at 100% is the same place at 130%, and those saved before 1.180 are as they were. Over 100% a scale goes only
+    as far as the window (with the tabs that hang under the marketplace) still fits the screen, never under 100% for
+    that, and follows a change of the resolution or of the game's UI scale.
+  * **Reset window positions** forgets the seven saved places (`FM.WINDOW_PLACES`: `tablePos`, `snipePos`,
+    `tableFiltersPos`, `tableStickyPos`, `priceGraphPos`, `helpPos`, `watchDialogPos`) and puts every window, an open
+    one at once, where a new install opens it: the sniper window beside the Auction House again. Scales, priorities
+    and all else stay; the page's Defaults resets the scales and never the places.
+* **Dates** (1.180, FRV-600, `FM.FormatDate` in core/Core.lua): "Date format" on General > Display says how every date of
+  numbers in the windows, the item history, the Profit tab, the tooltips and the logs' lines is written:
+  * **Automatic** (the default): the game's order, as its own `FormatShortDate` decides it: day first (18/11/2026) where
+    the client's `LOCALE_enGB` is set, else month first (11/18/2026).
+  * **MM/DD/YYYY** (11/18/2026), **DD.MM.YYYY** (18.11.2026) or **YYYY-MM-DD** (2026-11-18). A place without room for the
+    year leaves it out (11/18, 18.11., 11-18). Names of months ("November 2026") and times stay as they are. This guide
+    writes the dates it quotes month first.
 * The first three are number inputs since 1.32 (FRV-86; dropdowns before), the rate one since it came (1.33): minimum profit "[X]g [Y]s [Z]c" like the AH's
   price inputs (default 0g 0s 1c, silver and copper 0 to 99, gold up to 999), the two shares "[N]%" (1 to 100, default
   25; the first batch 1 to 10, default 2, the bounds of its dropdown), the rate "[N]% more per second ..." (0 to 20,
@@ -4023,9 +4046,13 @@ them).
     it is newer than the latest snapshot (`FM.live`, which keeps your own units and cheapest price too since 1.72),
     else from the latest snapshot. Orange: the cheapest listing is under 80% of the usual price (the market is low
     today)
-  * Length = the rule of Min. price (`FM.SellDuration`): 8h when 100+ units circulate in 24h (C/24h), else 24h
+  * Length = the rule of Min. price (`FM.SellDuration`): 8h when 100+ units circulate in 24h (C/24h), else 24h; or the
+    one length of Settings > Marketplace > "Sell tab length" for every item (`tableSellLength`, `FM.SellLength`, 1.180,
+    FRV-599: Automatic, the default, or 2, 8 or 24 hours). Only the Sell tab reads it: Min. price, the plan and Expected
+    keep the rule
   * Deposit: the AH's calculator at the AH (`CalculateCommodityDeposit` for a commodity, `CalculateItemDeposit` of one
-    auction times the units for an item sold per auction, FRV-234), else the estimate of `trade/Cost.lua`
+    auction times the units for an item sold per auction, FRV-234), else the estimate of `trade/Cost.lua` (2 hours: a quarter of
+    the 8 hours' estimate)
 * **Row tooltip:** the bank's units ("+40 in the bank"; the bags' are the Units column's, 1.152, FRV-551), the price levels of others now, the usual price, your cheapest auction,
   the units of others at or under your price, where the prices come from (a search n ago, or the latest snapshot),
   List at and why, the deposit for 8h and 24h, how long the units take to sell at the measured rate ("about 6h at 40
@@ -4034,7 +4061,7 @@ them).
   right-click: the menu (Watch item price..., Add to Favorites, Ignore, Show price history; no Snipe)
 * **The post bar** (the last two rows of the list): the selected row's name, Units (a box, all by default; at the AH
   at most `GetAvailablePostCount`), Price (gold / silver / copper, List at by default and again after every check of
-  the price until you type one), Length (8 / 24 / 2 hours), the deposit, what you get, and one button that always
+  the price until you type one), Length (8 / 24 / 2 hours, the row's Length first), the deposit, what you get, and one button that always
   sits in the same place; the line under it says what the button does or what the last post did (8 s)
 * **A fresh price first:** selecting a row at the AH (and opening the AH with a row selected) searches the item
   through the search queue (`FM.SearchRequest`): a commodity with `SendSearchQuery`, an item sold per auction with
@@ -5335,7 +5362,7 @@ per purchase.
     confirmation step like a row's Buy -> Confirm: the first click turns it into "Confirm" for 3 seconds, the second
     click clears and the line under the add row says "Stopped sniping 8 items."; after 3 seconds, or when the window
     closes, it is "Clear all" again. Disabled while the list is empty. An add row that was editing a listed item empties
-  * The `?`: seven lines of help (the sixth since 1.141, FRV-506: max units; the fifth names the price thresholds and
+  * The `?` left of the gear: seven lines of help (the sixth since 1.141, FRV-506: max units; the fifth names the price thresholds and
     the seventh the sounds since 1.155, FRV-558, FRV-560)
 * Where it opens: a dragged position (`snipePos`, also one saved by an older version: the window is clamped to the
   screen), else at the AH's right edge while the AH is open, else the screen's center. It follows the AH: when the AH
@@ -5343,7 +5370,8 @@ per purchase.
   hand: Blizzard's Esc closes the AH before the special frames) and it comes back when the AH opens again in the same
   session (sniping resumes; not with "Reopen it with the Auction House" off, Settings > Sniper, 1.173, FRV-596); closed by hand (x, Esc, the key) it stays closed. Opened away from the AH it is a window
   for editing the list
-* Settings (FRV-45; the Sniper tab since 1.85, FRV-255): *Purchases* the sounds (1.155, FRV-560; one switch for both,
+* Settings (FRV-45; the Sniper tab since 1.85, FRV-255; the gear left of the window's X opens it since 1.180, FRV-597,
+  as the marketplace's gear does): *Purchases* the sounds (1.155, FRV-560; one switch for both,
   "Sounds for an offer and a purchase", `snipeSound` on, until 1.154, retired without migration): "Enable offer sound"
   (`snipeOfferSound`, off: a new offer of an item at your price, the moment its hit appears while no purchase runs)
   and "Enable purchase sound" (`snipePurchaseSound`, off: `COMMODITY_PURCHASE_SUCCEEDED`), each with, indented under
@@ -5355,7 +5383,9 @@ per purchase.
   (`snipeOfferGap`, `snipePurchaseGap`, 0 to 60, 0 = no limit; per item, the offer's and the purchase's counted apart,
   `S.soundAt`); played by `FM.PlaySoundKey` (ui/WatchAlert.lua, shared with the Watchlist: `PlaySound(id, channel)`
   in a `pcall`, a channel the client refuses with an error plays on the default, a muted channel stays silent; see
-  docs/forever-api-notes.md, Sounds); under the Settings scope. Then "Confirm every purchase with a second wheel step"
+  docs/forever-api-notes.md, Sounds); under the Settings scope, as "Flash the taskbar icon on an offer"
+  (`snipeOfferFlash`, off, 1.180, FRV-599: `FlashClientIcon` at each new offer, with the sound or without it, seen while
+  the game is in the background). Then "Confirm every purchase with a second wheel step"
   (`snipeConfirmClick`, off; the game may switch it on itself, see below, and the chat line then names this option)
   and "Chat lines for purchases and plan changes" (`snipeChat`, on, account-wide, 1.173, FRV-595): off, "Bought 12x
   Heavy Leather for ..." and "The sniper follows the new plan: ..." say nothing; errors, stops, why a purchase failed

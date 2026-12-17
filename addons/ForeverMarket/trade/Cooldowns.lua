@@ -387,7 +387,8 @@ function FM.CooldownEndText(left, now)
         text = string_format("%d d", math_floor(hours / 24))
         if hours % 24 > 0 then text = text .. string_format(" %d h", hours % 24) end
     end
-    return string_format("%s left (ready on %s)", text, date("%m/%d %H:%M", (now or FM.Now()) + left))
+    local ready = (now or FM.Now()) + left
+    return string_format("%s left (ready on %s)", text, FM.FormatDate(ready, true) .. date(" %H:%M", ready))
 end
 
 -- "Cooldown: 47 h, shared with the other transmutes" ("Cooldown: 95 h" for a recipe's own); nil without one

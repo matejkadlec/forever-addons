@@ -1065,3 +1065,31 @@ H.test("farm pass: herb rows are the same with and without veins in the log (FRV
         "the herb's row")
     H.eq(NodeRows(FM2)["1731@1429"] ~= nil, true, "next to the vein's")
 end)
+
+H.test("farm pass: Session hours set how many units a session brings, so the gold per hour and the tooltip (FRV-599)", function()
+    local spawns = {}
+    for i = 1, 10 do spawns[i] = { i, i } end
+    local npcs = { [1832] = Npc("Scarlet Medic", nil, { [28] = spawns }, { minLevel = 54, maxLevel = 55 }) }
+    local opts = { ah = { [18333] = 326317 }, vendor = { [18333] = 0 }, buyers = { [18333] = 23 } }
+    local per = {}
+    for _, hours in ipairs({ 1, 2, 4 }) do
+        opts.filters = { farmSession = hours }
+        local rows, FM = Pass60(npcs, { [18333] = { [1832] = 3.8 } }, opts)
+        local medic = rows["Scarlet Medic"]
+        local libram = medic.parts[1]
+        H.eq(libram.cut == true, hours > 1, "5.75 units sell a day: 3.8 fit, 7.6 and 15.2 do not")
+        if libram.cut then
+            H.eq(libram.hours, hours, "the tooltip's hours")
+            H.eq(math.floor(libram.units * 10 + 0.5), hours * 38, hours .. " h at 100 kills an hour and 3.8%")
+        end
+        per[hours] = medic.gph
+        -- the pass waits for a new one only while the hours differ from those it ran with
+        H.eq(FM.FarmWaits(), nil, "nothing changed")
+        FM.FilterSet("farm").farmSession = hours + 1
+        H.eq(FM.FarmWaits(), "filters changed", "another length")
+    end
+    H.eq(per[1] > per[2] and per[2] > per[4], true, "a longer session sells less of it at the AH price")
+    -- without a choice: 2 hours, as before
+    opts.filters = nil
+    H.eq(Pass60(npcs, { [18333] = { [1832] = 3.8 } }, opts)["Scarlet Medic"].gph, per[2], "2 hours by default")
+end)

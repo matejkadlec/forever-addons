@@ -34,7 +34,7 @@ GUIDE.tabs = {
         needs = "the Auction House open, and your mailbox for sold and expired ones" },
     learn = { text = "Every recipe the character chosen left of Refresh can still learn, with what it costs and how it pays back; a recipe behind a reputation with the turn-ins that buy the standing. Its dropdown shows Level up instead.",
         needs = "your recipes read, and the trainers and vendors you opened once" },
-    farm = { text = "Mobs to farm, from Questie's drop data and your own farm log; herb nodes and ore veins from your own gathers. Drop rates: Questie (Wowhead data), replaced by your own after 20 kills. Until then other loot is your average of mobs like it at that level: a beast (skinned, or with a drop only beasts have) gets that of beasts, not the coins, cloth and gear of humanoids, and a mob nothing tells about that of all mobs; a beast known for its leather counts your skins of all such beasts once they are 50. A herb node's or ore vein's items from your own gathers (a vein with all its hits), an item fewer than 1 in 10 gave at its rate over all you gathered of that node in every zone, a herb seed at its best use. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what 2 hours bring at the vendor's price.",
+    farm = { text = "Mobs to farm, from Questie's drop data and your own farm log; herb nodes and ore veins from your own gathers. Drop rates: Questie (Wowhead data), replaced by your own after 20 kills. Until then other loot is your average of mobs like it at that level: a beast (skinned, or with a drop only beasts have) gets that of beasts, not the coins, cloth and gear of humanoids, and a mob nothing tells about that of all mobs; a beast known for its leather counts your skins of all such beasts once they are 50. A herb node's or ore vein's items from your own gathers (a vein with all its hits), an item fewer than 1 in 10 gave at its rate over all you gathered of that node in every zone, a herb seed at its best use. Prices: the last deep scan; an AH good counts at its price for a quarter of its buyers a day, the rest of what one session brings (2 hours, or what Filters > Session says) at the vendor's price.",
         needs = "Questie (TomTom for the arrow)" },
     upgrades = { text = "Gear on the AH that beats what you wear, scored by Pawn.",
         needs = "Pawn" },
@@ -234,7 +234,9 @@ GUIDE.clicks = {
         text = "Empties the list: a second click within 3 seconds." },
     { id = "snipe.close", section = "sniper", where = "The sniper window", keys = "Its X, Esc or its key",
         text = "Closed by hand, it does not come back by itself when the Auction House opens." },
-    { id = "snipe.help", section = "sniper", where = "The ? by the sniper window's X", keys = "Click", hint = "open the help page",
+    { id = "snipe.settings", section = "sniper", where = "The gear left of the sniper window's X", keys = "Click",
+        hint = "open the sniper's settings", text = "The settings page on its Sniper tab." },
+    { id = "snipe.help", section = "sniper", where = "The ? left of that gear", keys = "Click", hint = "open the help page",
         text = "Opens or closes this page; pointing at it shows the sniper's rules." },
 
     -- item tooltips and chat

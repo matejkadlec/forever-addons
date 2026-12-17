@@ -192,7 +192,7 @@ end
 -- Settings scope (FRV-254): which values the Picks row and this page's plan and row settings use on the logged-in
 -- character; the tabs' filters are always its own (FRV-674)
 local SCOPE_CHOICES = { { value = "all", text = "All characters" }, { value = "char", text = "This character" } }
-local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the Picks row, the tabs shown and their size (Tabs) and this page's Min. Craft profit and Min. Flip profit, Picks, material and logic settings, Count my other characters and the sniper's sounds and price thresholds; the rest of the page is the same on every character. The tabs' filters are always each character's own."
+local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the Picks row, the tabs shown and their size (Tabs) and this page's Min. Craft profit and Min. Flip profit, Picks, material and logic settings, Count my other characters and the sniper's sounds, taskbar flash and price thresholds; the rest of the page is the same on every character. The tabs' filters are always each character's own."
 local SCOPE_KEPT = "The other scope's values are kept: switching back brings them back."
 
 -- The long explanations of the inputs and sliders (their labels are short, FRV-255); the ranges are FM.SETTING_RANGE in
@@ -209,6 +209,9 @@ local INPUT_TIPS = {
     -- the sniper's offer and purchase sounds (FRV-560)
     snipeOfferGap = "At most one offer sound per item in this many seconds: an item whose offers come and go does not ping at every search. 0: no limit. Whole numbers 0 to 60 (default 1).",
     snipePurchaseGap = "At most one purchase sound per item in this many seconds: a purchase in several steps sounds once. Counted apart from the offer sound. 0: no limit. Whole numbers 0 to 60 (default 1).",
+    -- the windows' scale (FRV-597, ui/Layers.lua)
+    scaleMarket = "How large the marketplace is, with its own windows (filters, sticky tooltips, item history, help, price watch). Never larger than the screen holds. Whole numbers 70 to 130 (default 100).",
+    scaleSniper = "How large the sniper window is. Never larger than the screen holds. Whole numbers 70 to 130 (default 100).",
     -- Picks: a pick plans at most this share of what circulates of the item in 24h (C/24h), your listings included
     tableCircPct = "C/24h: the units of an item that leave the AH in 24 hours. A pick lists at most this share of them, what your characters already list included. 1 to 100 (default 25).",
     -- Picks: a commodity without sales of yours plans a first batch of at most this share of its C/24h (FRV-71)
@@ -263,6 +266,17 @@ local PRIORITY_TIPS = {
 }
 local PRIORITY_CHOICES_TIP = "Standard (default): like the game's own windows, the one you click comes to the front. Above the game's windows: always above them. Above all windows: above everything but menus and tooltips."
 local PRIORITY_NOTE = "Same priority: the window you clicked last is on top."
+local RESET_PLACES_TIP = "Every window of Forever Marketplace opens where it does on a new install, the sniper at the Auction House's edge; the open ones move there now. Sizes and settings stay."
+
+-- What the Sell tab's Length starts at (FRV-599, FM.SellLength)
+local SELL_LENGTH_CHOICES = { { value = "auto", text = "Automatic" }, { value = "2", text = "2 hours" },
+    { value = "8", text = "8 hours" }, { value = "24", text = "24 hours" } }
+local SELL_LENGTH_TIP = "The auction length the Sell tab starts every post with; the post bar can still change it for one post. Automatic (default): 8 hours for an item that sells fast (100 or more units leave the AH in 24 hours), else 24. The picks, Min. price and the Expected result keep their own lengths."
+
+-- The order of every date (FRV-600, FM.FormatDate)
+local DATE_CHOICES = { { value = "auto", text = "Automatic" }, { value = "mdy", text = "MM/DD/YYYY" },
+    { value = "dmy", text = "DD.MM.YYYY" }, { value = "ymd", text = "YYYY-MM-DD" } }
+local DATE_TIP = "How Forever Marketplace writes a date in its windows, tooltips and chat lines. Automatic (default): the game's own order, month first, or day first on a British English client. Times and month names stay."
 
 -- The sniper's max units (FRV-506): the requirement's tooltip, "After adding an item without a plan to the sniper" with
 -- its choices (the third greyed while the requirement is on, with why) and the footnote under it
@@ -327,6 +341,11 @@ end
 -- After a change of the settings the plan or the windows read: the item tooltips (FM.dataVersion), the price watches, and
 -- the market table, whose rows and plan have the new value with the next pass (Refresh glows until then, FRV-673)
 local function Changed(settingKey)
+    -- a window's scale: the windows alone (FRV-597)
+    if settingKey == "scaleMarket" or settingKey == "scaleSniper" then
+        if FM.LayersApply then FM.LayersApply() end
+        return
+    end
     FM.ViewChanged() -- the item tooltips' material cost follows the buy or craft rate too
     if WATCH_KEY[settingKey] then
         if FM.WatchChanged then FM.WatchChanged() end
@@ -739,6 +758,25 @@ local function BoxRow(g, def)
     return input
 end
 
+-- "Scale [100] %" right of the window priority on the row before it (FRV-597)
+local function ScaleBox(g, dd, def)
+    local label = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    label:SetPoint("LEFT", dd, "RIGHT", 14, 0)
+    label:SetText("Scale")
+    local box = FM.NumberBox(g.box, 3)
+    box:SetPoint("LEFT", label, "RIGHT", 10, 0)
+    local suffix = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    suffix:SetPoint("LEFT", box, "RIGHT", 4, 0)
+    suffix:SetText("%")
+    InputTip(box, def.title, def.key)
+    local input = { settingKey = def.key, boxes = { box }, texts = { suffix } }
+    function input.Show() ShowText(box, tostring(ValueOf(def.key))) end
+    WireInput(input, function() return FM.SettingClamp(def.key, box:GetText()) end)
+    PartOf(def, input, label)
+    Keep(g, def.key)
+    return input
+end
+
 -- A percentage or hours (FRV-255): Blizzard's slider with steppers (MinimalSliderWithSteppersTemplate, the one of the
 -- Settings window's own sliders) and a box with the value after it, which you can type into; each follows the other.
 -- A value from the slider is saved once it rests (SLIDER_SAVE_DELAY), so a drag plans the picks once
@@ -799,8 +837,8 @@ end
 -- Blizzard's dropdown (WowStyle1DropdownTemplate, as the market table's) at CONTROL_X. kind "logic": LOGIC_CHOICES,
 -- saved for the next plan (FRV-126, FRV-673); kind "priority": a window's layer, applied
 -- at once (FRV-219, FM.LayersApply); kind "pair": a pair's "When both are checked:" (FRV-558, FRV-559) with def.verb
--- ("Add", "Min."); kind "channel": a sound's channel (FRV-560, FM.SOUND_CHANNELS). def.tip: the tooltip of a "pair" or
--- "channel"; def.needs: greyed while it returns false
+-- ("Add", "Min."); kind "channel": a sound's channel (FRV-560, FM.SOUND_CHANNELS); def.choices: its own choices
+-- (FRV-599, FRV-600). def.tip: the tooltip of all but "logic" and "priority"; def.needs: greyed while it returns false
 local function DropdownRow(g, def)
     local label = RowLabel(g, def.label, def.indent)
     local dd = CreateFrame("DropdownButton", nil, g.box, "WowStyle1DropdownTemplate")
@@ -817,7 +855,7 @@ local function DropdownRow(g, def)
                     SaveSetting(def.key, value)
                 end
             end
-            local choices = LOGIC_CHOICES[def.key]
+            local choices = def.choices or LOGIC_CHOICES[def.key]
             if def.kind == "priority" then
                 choices = FM.WINDOW_PRIORITIES or {}
             elseif def.kind == "pair" then
@@ -1122,9 +1160,17 @@ function BUILD.General(tab)
     EndGroup(g)
 
     g = Group(tab, "Windows")
-    DropdownRow(g, { key = "windowMarket", kind = "priority", label = "Marketplace window priority", part = "market" })
-    DropdownRow(g, { key = "windowSniper", kind = "priority", label = "Sniper window priority", part = "sniper" })
+    ScaleBox(g, DropdownRow(g, { key = "windowMarket", kind = "priority", label = "Marketplace window priority", part = "market" }),
+        { key = "scaleMarket", title = "Marketplace window scale", part = "market" })
+    ScaleBox(g, DropdownRow(g, { key = "windowSniper", kind = "priority", label = "Sniper window priority", part = "sniper" }),
+        { key = "scaleSniper", title = "Sniper window scale", part = "sniper" })
     Text(g, PRIORITY_NOTE, "GameFontDisableSmall", CONTROL_X)
+    Button(g, "Reset window positions", 180, function() FM.WindowPlacesReset() end, nil, nil, RESET_PLACES_TIP)
+    g.y = g.y - 30
+    EndGroup(g)
+
+    g = Group(tab, "Display")
+    DropdownRow(g, { key = "dateFormat", choices = DATE_CHOICES, label = "Date format", tip = DATE_TIP })
     EndGroup(g)
 
     g = Group(tab, "Chat")
@@ -1148,6 +1194,8 @@ function BUILD.Marketplace(tab)
     -- link, the profession window, ...
     Check(g, { key = "databaseClick", part = "market", label = "Ctrl+Alt+click an item: find it in the Items tab",
         tip = "On (the default): Ctrl+Alt+click on an item (bags, bank, a chat link, loot, the AH, the profession window) opens the marketplace on Items with that item found. Off: those clicks do only what the game and your other AddOns do." })
+    DropdownRow(g, { key = "tableSellLength", choices = SELL_LENGTH_CHOICES, label = "Sell tab length", tip = SELL_LENGTH_TIP,
+        part = "market" })
     EndGroup(g)
 
     -- FRV-559 (one amount for both, Min. profit per item, until 1.154): each tab's minimum profit per item
@@ -1340,7 +1388,16 @@ function BUILD.Picks(tab)
 end
 
 function BUILD.Sniper(tab)
-    local g = Group(tab, "Purchases")
+    -- where the budget is set (FRV-597): it is in the sniper window, not on this page
+    local g = Group(tab, "Budget")
+    local budget = Text(g, "The budget is set in the sniper window.", "GameFontHighlight")
+    dependents[#dependents + 1] = { controls = {}, label = budget, part = "sniper" }
+    Button(g, "Open sniper", 130, function() FM.ShowSnipe() end, nil, "sniper",
+        "Opens the sniper window. The bottom of it sets how much all sniped items may spend together.")
+    g.y = g.y - 30
+    EndGroup(g)
+
+    g = Group(tab, "Purchases")
     -- the sniper: its offer and purchase sounds (FRV-560; one switch for both until 1.154, FRV-45), and a second wheel
     -- step (or Confirm click) for every purchase, which the game may also switch on by itself when it blocks the
     -- automatic confirm
@@ -1348,6 +1405,9 @@ function BUILD.Sniper(tab)
         "A sound when the sniper finds a new offer of an item at your price (default off; a map ping).", "MAP_PING")
     SniperSoundRows(g, "Purchase", "Enable purchase sound",
         "A sound when the sniper bought (default off; a coin).", "LOOT_WINDOW_COIN_SOUND")
+    -- FRV-599
+    Check(g, { key = "snipeOfferFlash", part = "sniper", label = "Flash the taskbar icon on an offer",
+        tip = "The game's icon in the taskbar flashes when the sniper finds a new offer while the game is in the background, with the offer sound or without it (default off)." })
     Check(g, { key = "snipeConfirmClick", part = "sniper", label = "Confirm every purchase with a second wheel step",
         tip = "Off (the default): a wheel step buys at once. On: the first step asks the server for the price, a second one (or Confirm) buys. The game may switch it on when it blocks the automatic confirm; a chat line then says so." })
     -- FRV-595
@@ -1607,7 +1667,44 @@ function FM.RegisterSettingsPanel()
     Refresh()
 end
 
--- The page on the tab used last (the market table's gear, FRV-249, and /fm options)
-function FM.OpenSettings()
-    if FM.settingsCategory then OpenCategory(FM.settingsCategory) end
+-- The page on a tab by its name, else on the one used last (the market table's gear, FRV-249, and /fm options)
+function FM.OpenSettings(tabName)
+    if not FM.settingsCategory then return end
+    for i, name in ipairs(TAB_NAMES) do
+        if name == tabName and tabs[i] then ShowTab(i) end
+    end
+    OpenCategory(FM.settingsCategory)
+end
+
+-- The gear of a window's title bar, left of its X: it opens the page (on tabName, nil: the tab used last). which =
+-- "market" or "sniper", the window's priority. The same size and height as the X, over the frame's edge like it, 2 px
+-- apart; a gold gear (the quest log's settings gear, questlog-icon-setting) on Blizzard's grey square button
+-- (SquareIconButtonTemplate's UI-SquareButton textures), pushed and highlighted like that template. Its tooltip is the
+-- window's
+function FM.SettingsGear(f, which, tabName)
+    local close = f.CloseButton
+    local gear = CreateFrame("Button", nil, f)
+    gear:SetSize(close and close:GetWidth() or 24, close and close:GetHeight() or 24)
+    if close then
+        gear:SetPoint("RIGHT", close, "LEFT", -2, 0)
+        gear:SetFrameLevel(close:GetFrameLevel())
+    else
+        gear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -24, 2)
+    end
+    gear:SetNormalTexture("Interface\\Buttons\\UI-SquareButton-Up")
+    gear:SetPushedTexture("Interface\\Buttons\\UI-SquareButton-Down")
+    gear:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    gear.icon = gear:CreateTexture(nil, "ARTWORK")
+    gear.icon:SetAtlas("questlog-icon-setting")
+    gear.icon:SetSize(16, 16)
+    gear.icon:SetPoint("CENTER", 0, 0)
+    gear:SetScript("OnMouseDown", function(self) self.icon:SetPoint("CENTER", -1, -1) end)
+    gear:SetScript("OnMouseUp", function(self) self.icon:SetPoint("CENTER", 0, 0) end)
+    gear:SetScript("OnClick", function()
+        -- Settings opens only from a click and never in combat (OpenCategory says so in the chat); with "Above all
+        -- windows" the window would cover the settings (their HIGH strata, Blizzard_SettingsPanel.xml), so it closes
+        if not InCombatLockdown() and FM.WindowPriority and FM.WindowPriority(which) == "anything" then f:Hide() end
+        FM.OpenSettings(tabName)
+    end)
+    return gear
 end

@@ -130,6 +130,8 @@ FM.DEFAULTS = {
     tableShiftTips = false, -- market table: tooltips of its inputs, dropdowns and checkboxes only while Shift is held
                             -- (FRV-155, FRV-186); false = all on plain hover, the default since FRV-604 (true until 1.163;
                             -- a saved true stays)
+    tableSellLength = "auto", -- "Sell tab length" (FRV-599): what the Sell tab's Length starts at, "auto" (8 hours for an
+                              -- item that sells fast, else 24; FM.SellLength), "2", "8" or "24" hours
     -- Settings > Tooltips (FRV-546): the marketplace's row tooltips, account-wide (ui/RowTips.lua FM.RowTipView)
     rowTips = true, -- "Enable row tooltips": off, no row tooltip on any tab (Alt+click still opens a sticky window)
     rowTipSections = {}, -- [tabId][sectionId] = true / false: only the switches you changed; a missing one reads the
@@ -188,6 +190,7 @@ FM.DEFAULTS = {
     snipeOfferSound = false, snipeOfferSoundKit = "MAP_PING", snipeOfferChannel = "SFX", snipeOfferGap = 1,
     snipePurchaseSound = false, snipePurchaseSoundKit = "LOOT_WINDOW_COIN_SOUND", snipePurchaseChannel = "SFX",
     snipePurchaseGap = 1,
+    snipeOfferFlash = false, -- "Flash the taskbar icon on an offer" (FRV-599): as often as the offer's sound
     -- sniper: Settings > Sniper > Price thresholds (FRV-558, trade/SnipePrice.lua): what a snipe from the marketplace's
     -- table adds to the table's price, one section per tab the click comes from (FM.SNIPE_THR_SECTIONS), each a % of
     -- the price (PctOn, Pct: one decimal) and / or an amount in copper (AmountOn, Amount), with both checked combined by
@@ -215,6 +218,11 @@ FM.DEFAULTS = {
     windowMarket = "standard", -- "Marketplace window priority" (settings panel, FRV-219): "standard" = like the game's
     -- own windows, "vanilla" = above them, "anything" = above everything (ui/Layers.lua); "vanilla" was built in until 1.59
     windowSniper = "standard", -- "Sniper window priority", the same choices; "anything" was built in until 1.59
+    -- "Scale" beside each priority (FRV-597), in percent: the marketplace with its other windows, and the sniper window
+    scaleMarket = 100,
+    scaleSniper = 100,
+    dateFormat = "auto", -- General > Display, "Date format" (FRV-600): "auto" (the game's order), "mdy", "dmy" or "ymd"
+                         -- (FM.FormatDate)
     perfMode = "day", -- Profit tab: one dot per day, week or month
     perfScope = "all", -- Profit tab until 1.68: the switch "All characters" / "This character" ("char"). Since 1.69 the
     -- character dropdown's choice is perfChar, the logged-in character's own (FRV-231, FM.PerfWho): "*" = all of them,
@@ -338,6 +346,20 @@ function FM.FormatAge(seconds)
     return string_format("%dd", math_floor(seconds / 86400))
 end
 
+-- Every date the addon shows goes through here (FRV-600): "12/17/2026", short without the year, "12/17". The order is
+-- Settings > General > Date format; Automatic is the game's own: day first where the client sets LOCALE_enGB, else month
+-- first (Blizzard's FormatShortDate, Blizzard_SharedXML/TimeUtil.lua). A time of day is the caller's
+local DATE_FORMATS = {
+    mdy = { "%m/%d/%Y", "%m/%d" },
+    dmy = { "%d.%m.%Y", "%d.%m." },
+    ymd = { "%Y-%m-%d", "%m-%d" },
+    autoEU = { "%d/%m/%Y", "%d/%m" },
+}
+function FM.FormatDate(t, short)
+    local f = DATE_FORMATS[FM.GetSettings().dateFormat] or (LOCALE_enGB and DATE_FORMATS.autoEU) or DATE_FORMATS.mdy
+    return date(f[short and 2 or 1], t)
+end
+
 -- Thousands separator for counts
 function FM.FormatCount(n)
     local s = tostring(math_floor(n or 0))
@@ -377,6 +399,9 @@ FM.SETTING_RANGE = {
     -- the sniper's sounds (FRV-560): the seconds between two sounds of the same item (0: no limit)
     snipeOfferGap = { 0, 60 },
     snipePurchaseGap = { 0, 60 },
+    -- the windows' scale in percent (FRV-597, ui/Layers.lua)
+    scaleMarket = { 70, 130 },
+    scaleSniper = { 70, 130 },
     -- the sniper's price thresholds (FRV-558): a % with one decimal (0.1 to 999) and an amount (to 999g 99s 99c) per
     -- section
     snipeThrGlobalPct = { 0.1, 999, 1 }, snipeThrGlobalAmount = { 0, 999 * 10000 + 9999 },
@@ -411,12 +436,14 @@ FM.SNIPE_THR_SECTIONS = {
     { id = "Flip", global = true },
     { id = "Items", global = true },
 }
--- The settings with a fixed set of choices (FRV-558 to FRV-560, FRV-629): a saved value that is none of them gets the
+-- The settings with a fixed set of choices (FRV-558 to FRV-560, FRV-599, FRV-600, FRV-629): a saved value that is none of them gets the
 -- default
 FM.SETTING_CHOICES = {
     levelUpMode = { profitable = true, cheapest = true, balanced = true, fastest = true },
     tableMinCraftLogic = FM.MIN_LOGIC, tableMinFlipLogic = FM.MIN_LOGIC,
     snipeOfferChannel = CHANNEL_SET, snipePurchaseChannel = CHANNEL_SET,
+    tableSellLength = { auto = true, ["2"] = true, ["8"] = true, ["24"] = true },
+    dateFormat = { auto = true, mdy = true, dmy = true, ymd = true },
 }
 for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do FM.SETTING_CHOICES["snipeThr" .. section.id .. "Logic"] = FM.MIN_LOGIC end
 
@@ -681,8 +708,8 @@ FM.CHAR_SETTINGS = {
     tableMinFlipLogic = true,
     -- "Count my other characters" (FRV-11): their stock in the tooltips and Picks
     stockOtherChars = true,
-    -- the sniper's sounds (FRV-560)
-    snipeOfferSound = true, snipeOfferSoundKit = true, snipeOfferChannel = true, snipeOfferGap = true,
+    -- the sniper's sounds (FRV-560) and the taskbar flash of an offer (FRV-599)
+    snipeOfferSound = true, snipeOfferSoundKit = true, snipeOfferChannel = true, snipeOfferGap = true, snipeOfferFlash = true,
     snipePurchaseSound = true, snipePurchaseSoundKit = true, snipePurchaseChannel = true, snipePurchaseGap = true,
 }
 -- and the sniper's price thresholds (FRV-558), every key of every section
@@ -1185,6 +1212,8 @@ FM.FILTER_DEFAULTS = {
     farmElites = false,   -- Elites (Farm, FRV-298): open-world elites listed too
     farmDungeons = false, -- Dungeons (Farm, FRV-303): dungeon mobs listed with their value per kill and no rate
     farmNodes = true,     -- Nodes (Farm, FRV-525): herb nodes and ore veins (FRV-538) from your own gathers listed
+    farmSession = 2,      -- Session (Farm, FRV-599): the hours you farm one mob at a time; what they bring is set
+                          -- against the item's buyers (FM.FarmDepthValue)
 }
 FM.FILTER_SETS = { "picks", "latest", "flips", "learn", "farm" }
 
@@ -1203,17 +1232,18 @@ FM.FILTER_TABS = {
     noStock = { picks = true }, allStock = { picks = true }, allGold = { picks = true },
     profitable = { latest = true }, learnProfitable = { learn = true }, skillUp = { picks = true, latest = true },
     farmMinLevel = { farm = true }, farmMaxLevel = { farm = true }, farmElites = { farm = true },
-    farmDungeons = { farm = true }, farmNodes = { farm = true },
+    farmDungeons = { farm = true }, farmNodes = { farm = true }, farmSession = { farm = true },
 }
 
 -- Whole numbers within each box's range: the caps from 0, the thresholds from 1 (0 or empty becomes 1; the shares are
 -- percent, FRV-389); Skill up's choice 0 to 3; Farm's Mob level 0 to 99 (0 or empty follows your level); Crafting
--- diversity 0 to 99 (0 or empty: no limit, FRV-364)
+-- diversity 0 to 99 (0 or empty: no limit, FRV-364); Farm's Session 1 to 8 hours (FRV-599)
 local FILTER_RANGE = {
     overLevelCap = { 0, 99 }, overSkillCap = { 0, 999 }, stationOverSkillCap = { 0, 999 }, listedCount = { 1, 999 }, listedValue = { 1, 999 * 10000 + 9999 },
     listedShare8 = { 1, 100 }, listedShare24 = { 1, 100 }, craftDiversity = { 0, 99 },
     skillUp = { 0, 3 }, -- a dropdown's choice (Gray to Orange), FRV-291
     farmMinLevel = { 0, 99 }, farmMaxLevel = { 0, 99 },
+    farmSession = { 1, 8 },
 }
 function FM.FilterClamp(key, value)
     local range = FILTER_RANGE[key]

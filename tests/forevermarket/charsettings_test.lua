@@ -549,7 +549,9 @@ H.test("scope: every key of FM.DEFAULTS is the scope's, a character's filter or 
         timingChat = true, -- /fm perf on (FRV-564)
         chatLogin = true, snipeChat = true, -- the login line, the sniper's chat lines (FRV-595), like chatSummary
         -- what happens by itself at the Auction House (FRV-596), like autoDeepScan
-        undercutOnOpen = true, ahButtons = true, openWithAH = true, closeWithAH = true, snipeReopen = true }
+        undercutOnOpen = true, ahButtons = true, openWithAH = true, closeWithAH = true, snipeReopen = true,
+        -- the windows' scale (FRV-597), the Sell tab's length (FRV-599), the dates (FRV-600)
+        scaleMarket = true, scaleSniper = true, tableSellLength = true, dateFormat = true }
     local unsorted = {}
     for key in pairs(FM.DEFAULTS) do
         local sides = (FM.CHAR_SETTINGS[key] and 1 or 0) + (FM.CHAR_FILTERS[key] and 1 or 0) + (ACCOUNT[key] and 1 or 0)
@@ -580,6 +582,6 @@ H.test("scope: Min. Craft and Flip profit, the sniper's sounds and price thresho
     end
     table.sort(missing)
     H.same(missing, {}, "each in FM.CHAR_SETTINGS")
-    -- 5 + 5 of the minimums, 4 + 4 of the sounds, 5 + 5 x 6 + 1 (Picks' Dynamic) of the thresholds
-    H.eq(count, 54, "every one of them")
+    -- 5 + 5 of the minimums, 4 + 4 of the sounds and the offer's flash (FRV-599), 5 + 5 x 6 + 1 (Picks' Dynamic) of the thresholds
+    H.eq(count, 55, "every one of them")
 end)

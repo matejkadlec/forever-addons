@@ -138,10 +138,9 @@ end
 
 -- Remembered where you left the last one: its top left corner, so content of another height grows downwards
 local function SavePosition(w)
-    local left, top = w:GetLeft(), w:GetTop()
-    if not (left and top) then return end
-    w:ClearAllPoints()
-    w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    local left, _, top = FM.WindowEdges(w)
+    if not left then return end
+    FM.WindowPlace(w, "TOPLEFT", "BOTTOMLEFT", left, top)
     Settings().tableStickyPos = { "TOPLEFT", "BOTTOMLEFT", left, top }
 end
 
@@ -154,8 +153,7 @@ local function Place(w)
         point, relPoint, x, y = pos[1], pos[2], pos[3], pos[4]
     end
     for step = 0, 12 do
-        w:ClearAllPoints()
-        w:SetPoint(point, UIParent, relPoint, x + step * STEP, y - step * STEP)
+        FM.WindowPlace(w, point, relPoint, x + step * STEP, y - step * STEP)
         local left, top = w:GetLeft(), w:GetTop()
         local taken = false
         for _, other in ipairs(windows) do
@@ -242,7 +240,7 @@ local function CreateWindow()
     w.scroll:SetScrollChild(w.child)
     w.fonts = {}
     tinsert(UISpecialFrames, name) -- guide: window.esc
-    if FM.LayerRegister then FM.LayerRegister(w, "market") end
+    if FM.LayerRegister then FM.LayerRegister(w, "market", false, Place) end
     return w
 end
 
