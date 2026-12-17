@@ -90,6 +90,8 @@ local function Load(extra)
     -- sniper off; the requirement's own tests turn it on
     FM.GetSettings().snipeRequireUnits = false
     env.clock = 1795100000
+    -- a fixed time to the daily reset: without it the budget ends at the machine's own midnight (FRV-619)
+    env.C_DateAndTime = { GetSecondsUntilDailyReset = function() return 12 * 3600 end }
     env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
     env.InCombatLockdown = function() return false end
     env.SetOverrideBindingClick = function() end
@@ -1798,20 +1800,29 @@ H.test("sniper: one price above the cap still keeps to the buyout, the number an
     H.eq(#ah.confirmed, 0, "10 at 90c each, 5 to buy: cancelled")
     H.eq(Prints(env, "more units than it still has to buy"), 1, "and said")
     FM.SnipeSaved(tostring(THICK)).n = nil
-    -- the budget, 6s: 10 at 50c fit, at 70c they do not. That tells nothing of the units there (FRV-614)
+    -- the budget, 6s: 10 at 50c fit, at 70c they do not. That tells nothing of the units there (FRV-614). The first item
+    -- leaves the list, so that the sniper's own searches are the second one's
+    FM.SnipeRemove(key)
     env.money = 1200
     FM.SnipeRefreshBudget()
-    local search = OwnSearches(FM, env, ah)
+    local Tick = Searches(FM, env, ah)
+    local rows = { [THICK] = { { 50, 10 } } }
     for i = 1, 2 do
-        search(THICK, { { 50, 10 } })
+        H.eq(Tick(rows), THICK, i .. ": its own search")
         FM.SnipeBuyRow(tostring(THICK))
         H.same(ah.started[#ah.started], { THICK, 10 }, i .. ": 10 asked")
         env.FireEvent("COMMODITY_PRICE_UPDATED", 70, 700)
         H.eq(#ah.confirmed, 0, i .. ": 7s, over the budget")
     end
     H.eq(Prints(env, "over the budget"), 1, "said once")
-    search(THICK, { { 50, 10 } })
+    H.eq(Tick(rows), THICK, "searched once more")
     H.eq((Hit(FM, THICK)), 10, "all 10 offered again")
+    -- nor is it the server's refusal: the other item's turn comes next, not the same one first (FRV-615)
+    FM.SnipeSet(key, 40)
+    FM.SnipeBuyRow(tostring(THICK))
+    env.FireEvent("COMMODITY_PRICE_UPDATED", 70, 700)
+    H.eq(Tick(rows), LEATHER, "over the budget: not searched again first")
+    H.eq(Tick(rows), THICK, "its own turn")
     FM.SnipeBuyRow(tostring(THICK))
     env.FireEvent("COMMODITY_PRICE_UPDATED", 60, 600)
     H.same(ah.confirmed, { { THICK, 10 } }, "6s, all of the budget: confirmed")

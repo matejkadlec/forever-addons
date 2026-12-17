@@ -16,7 +16,7 @@ local addonName, FM = ...
 --   1. StartCommoditiesPurchase(itemID, qty)   HasRestrictions: only from that click, never in combat
 --   2. COMMODITY_PRICE_UPDATED brings the server's quote. It is confirmed at once, at its own total, when that is at
 --      most the hit's cap: what its units cost at the dearest prices at or under yours that the search showed
---      (FM.SnipeCap, FRV-612: the server may give any mix of those offers, not only the cheapest ones; until 1.161 its
+--      (FM.SnipeCap, FRV-612: the server may give any mix of those offers, not only the cheapest ones; until 1.164 its
 --      total had to be at most the cheapest ones' and a cheaper quote was refused once, FRV-373), or when all its units
 --      cost one price at or under yours (FRV-620: units the search did not show, its list lags at times), its unit price is
 --      not above yours, it is the quote of this purchase (below), and it fits the units left, the budget and your
@@ -156,7 +156,8 @@ local addonName, FM = ...
 --            "t,a,key,qty,price,expected,cap,unit,total,result,from,searchMs,hitMs,quoteMs,confirmMs,answerMs,quoteEvents,
 --            answerEvents,requests,sinceBought" an attempt, written when it ends (t epoch seconds then)
 --              qty the units asked, price your price per unit, expected what the hit's rows cost, cap the most a quote
---              for them may cost, unit and total the server's quote
+--              for them may cost unless all its units cost one price at or under yours (FRV-620: a "bought" line may have
+--              a total above its cap), unit and total the server's quote
 --              result "bought", a key of WHY (below: "dearer", "gone", "noQuote", ...), "noAnswer" (confirmed, no answer
 --              within CONFIRM_TIMEOUT), "blocked" (the game blocked a call), "error" (a call failed) or "stopped" (a
 --              change of yours, sniping stopped)
@@ -2446,9 +2447,10 @@ function FM.SnipeBuyClick(key)
     S.hits[hit.key] = nil -- a hit is used once
     S.buyId = S.buyId + 1
     local now = GetTime()
-    -- cap = the most the quote may cost (FRV-612), reach the dearest price it counts and possible for the note of a
-    -- refused quote (FRV-614); rows, search, foundAt and startAt are for the log of a purchase that fails (FRV-373), rows
-    -- for the units it took (FRV-613); price, from, sent, answeredAt, startMark and sinceBought for the timing log (FRV-611)
+    -- cap = the most the quote may cost (FRV-612) unless all its units cost one price at or under yours (FRV-620), reach
+    -- the dearest price it counts and possible for the note of a refused quote (FRV-614); rows, search, foundAt and
+    -- startAt are for the log of a purchase that fails (FRV-373), rows for the units it took (FRV-613); price, from,
+    -- sent, answeredAt, startMark and sinceBought for the timing log (FRV-611)
     buy = { id = S.buyId, key = hit.key, itemID = hit.itemID, qty = hit.qty, expected = hit.total, cap = hit.cap,
         reach = hit.reach, possible = hit.possible, stage = "quote", minUnit = hit.rows[1][1], t = now, budget = b,
         rows = hit.rows, search = hit.search, foundAt = hit.foundAt, startAt = now, sent = hit.sent, price = Limit(hit.key),
