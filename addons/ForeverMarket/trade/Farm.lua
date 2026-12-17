@@ -5,18 +5,25 @@ local _, FM = ...
 --     point outside dungeons, or with no spawn known when you killed them (FM.FarmSpawnsListed); within the Mob level
 --     range of the Farm filters (your level -15 to +2 until you set one, FM.FarmLevelRange) and of rank 0, with the
 --     Elites checkbox also rank 1 (FM.FarmRankListed; FRV-298)
---   * drops: Questie's drop rates (Wowhead data for ~2000 items that quests use: cloth, leather, meat...)
---     and, once you killed a mob 20+ times, what it really dropped for you (scan/FarmLog.lua)
+--   * drops: Questie's drop rates (Wowhead data for ~2000 items that quests use: cloth, leather, meat...), without
+--     those that rest on a handful of kills (FRV-697, FM.FarmRateArtifact), and, once you killed a mob 20+ times, what
+--     it really dropped for you (scan/FarmLog.lua)
 --   * coins: your own kills of that mob after 5, else your average at that level; other loot (FRV-299): while a row's
 --     drops are not your own, your average of every other item per corpse at that level (FM.FarmAverage), of mobs like
 --     the row's: a beast (no coins) takes the beasts' average, a mob with coins that of mobs with coins, any
---     other mob without coins (an elemental, a lasher) that of its like (FRV-664, FM.FarmLootKind)
+--     other mob without coins (an elemental, a lasher) that of its like (FRV-664, FM.FarmLootKind); a mob of the open
+--     world that of the open world's corpses, a dungeon's that of dungeons (FRV-693, FM.FarmDungeonCorpse)
+--   * luck (FRV-693): Gold/h is an ordinary hour. A rare drop is the row's luck, a number of its own (row.luck, gold an
+--     hour on average; row.luckParts): an item your average saw fewer than 3 times, a single drop of your own worth a
+--     quarter or more of all the mob gave (FM.FarmLuckyDrop), a rated drop that falls less than once an hour at the
+--     row's pace (FRV-697, FM.FarmRareDrop)
 --   * skins: when you skin, from ForeverArtisan's skinning log (which mobs, what yield), else your farm log's skins;
 --     a beast known for its leather (Devilsaurs, Mount Hyjal's fel beasts; KNOWN_SKINS, FRV-300) what your skins of all
 --     the mobs known for that leather gave once they are 50 (FRV-664, FM.FarmSkinPool), before that one unit of it per
 --     skin, a guess until 5 skins of your own
---   * prices: the latest deep scan (others' cheapest - 1c, the usual price when only a few are listed,
---     after the 5% cut), or the vendor price when that is more. An AH good counts at that price only for a share of
+--   * prices: the lower of the latest deep scan's (others' cheapest - 1c) and the usual price (FM.UsualPrice, the last
+--     7 days; FRV-694: one scan's spike ranks no farm), after the 5% cut, or the vendor price when that is more. An AH
+--     good counts at that price only for a share of
 --     its buyers per day, the rest of what a session brings at the vendor price (FRV-297, FM.FarmDepthValue); a session's hours: the filter farmSession
 --   * kills per hour: yours (over 30+ minutes of farming), else 60; an elite's yours over 30+ minutes of elite kills,
 --     else 25 (FM.FarmPace); at most 12 per spawn point
@@ -120,6 +127,15 @@ local NODE_ROWS_FROM = 20     -- FRV-525: a herb node's row from 20 of your gath
                               -- 20 veins (FRV-538)
 local NODE_RARE_SHARE = 0.1   -- ... an item fewer than 1 gather (vein) in 10 gave counts at its rate over every zone
 FM.FARM_NODE_RARE_SHARE = NODE_RARE_SHARE -- the row tooltip names it
+local POOL_SEEN_FROM = 3      -- FRV-693: an item your average of a level saw fewer than 3 times is luck (two rings were
+                              -- half of the level 58 average) ...
+local OWN_LUCK_SHARE = 0.25   -- ... so is a drop of your own that came once and is a quarter or more of all the mob gave
+local RARE_AN_HOUR = 1        -- FRV-697: ... and one Questie rates that falls less than once an hour at the row's pace
+local ARTIFACT_MOBS = 20      -- FRV-697: a rate of 1% or more, over 5 times the median of the item's rates over 20 or
+local ARTIFACT_PERCENT = 1    -- more mobs, is one drop in a handful of Wowhead's kills (Scarlet Medic's libram: 1 in 26
+local ARTIFACT_TIMES = 5      -- kills, 3.85%; the median of its 157 mobs is 0.06%): 590 of the table's 12,015 such rates
+local TREND_DAYS = 7          -- FRV-694: the usual price now against the one of 7 days ago ...
+local TREND_FROM = 0.25       -- ... a quarter or more: the row tooltip says rising or falling
 
 ---------------------------------------------------------------- the rules (pure functions, FRV-297 to FRV-299)
 
@@ -201,23 +217,85 @@ end
 -- their corpses (looted, or your skins of it when they are more: a corpse without loot opens no loot window, its skin
 -- still counts it), coins and every item, AH or vendor, but none of exclude (the items Questie's drop table rates mob by
 -- mob: a row counts them from its own rates, so nothing counts twice). With a kind (FRV-664) only the mobs of it,
--- kindOf(npc, mob) = FM.FarmLootKind's. nil under 10 corpses; else { kills, coins (per corpse), items = { [key] = units
--- in all } }
-function FM.FarmAverage(mobs, lv, exclude, kind, kindOf)
-    local kills, coins, items = 0, 0, {}
+-- kindOf(npc, mob) = FM.FarmLootKind's; with counts(npc, mob) (FRV-693) only the mobs it says yes to (the open world's or
+-- the dungeons'). nil under 10 corpses; else { kills, coins (per corpse), items = { [key] = units in all }, luck = the
+-- same for the items seen fewer than 3 times (FRV-693: no ordinary loot) }
+function FM.FarmAverage(mobs, lv, exclude, kind, kindOf, counts)
+    local kills, coins, seen = 0, 0, {}
     for npc, mob in pairs(type(mobs) == "table" and mobs or {}) do
         local looted = type(mob) == "table" and math_max(tonumber(mob.l) or 0, tonumber(mob.s) or 0) or 0
         if looted > 0 and type(mob.lv) == "number" and math.abs(mob.lv - lv) <= AVERAGE_LEVELS
-            and (kind == nil or kindOf(npc, mob) == kind) then
+            and (kind == nil or kindOf(npc, mob) == kind) and (counts == nil or counts(npc, mob)) then
             kills = kills + looted
             coins = coins + (tonumber(mob.c) or 0)
             for key, n in pairs(type(mob.d) == "table" and mob.d or {}) do
-                if type(n) == "number" and not (exclude and exclude[key]) then items[key] = (items[key] or 0) + n end
+                if type(n) == "number" and not (exclude and exclude[key]) then seen[key] = (seen[key] or 0) + n end
             end
         end
     end
     if kills < AVERAGE_FROM then return nil end
-    return { kills = kills, coins = coins / kills, items = items }
+    local items, luck = {}, {}
+    for key, n in pairs(seen) do
+        if n < POOL_SEEN_FROM then luck[key] = n else items[key] = n end
+    end
+    return { kills = kills, coins = coins / kills, items = items, luck = luck }
+end
+
+-- Whether a drop of your own kills is luck (FRV-693): it dropped once (one unit in the farm log) and is worth a quarter
+-- or more of everything the mob's corpses gave (total: their coins and all their drops). One that came twice is ordinary
+function FM.FarmLuckyDrop(units, worth, total)
+    units, worth, total = tonumber(units) or 0, tonumber(worth) or 0, tonumber(total) or 0
+    return units > 0 and units <= 1 and worth > 0 and worth >= OWN_LUCK_SHARE * total
+end
+
+-- Whether a rated drop is luck (FRV-697): at kph kills per hour it falls less than once an hour
+function FM.FarmRareDrop(rate, kph)
+    return (tonumber(rate) or 0) * (tonumber(kph) or 0) < RARE_AN_HOUR
+end
+
+-- The median of an item's rates in Questie's drop table (FRV-697), rates = { [npcId] = percent }; nil with fewer than 20
+-- mobs rated above 0: too few to say what is usual for it (the Blasted Lands' buff items, most quest drops)
+function FM.FarmRateMedian(rates)
+    local list = {}
+    for _, rate in pairs(type(rates) == "table" and rates or {}) do
+        if type(rate) == "number" and rate > 0 then list[#list + 1] = rate end
+    end
+    local n = #list
+    if n < ARTIFACT_MOBS then return nil end
+    table.sort(list)
+    local mid = math_floor(n / 2)
+    return n % 2 == 1 and list[mid + 1] or (list[mid] + list[mid + 1]) / 2
+end
+
+-- Whether a rate (percent) is an artifact (FRV-697): 1% or more and over 5 times the item's median (FM.FarmRateMedian;
+-- nil: never)
+function FM.FarmRateArtifact(rate, median)
+    return type(rate) == "number" and type(median) == "number" and rate >= ARTIFACT_PERCENT and rate > ARTIFACT_TIMES * median
+end
+
+-- Whether your corpses of a mob are a dungeon's (FRV-693): the farm log's zone is a dungeon (names = { [name] = true }:
+-- Questie knows no spawn of many mobs in Forever's new dungeons), or every spawn point Questie knows is in one, whatever
+-- its rank (FM.FarmDungeonMob lists no boss)
+function FM.FarmDungeonCorpse(zone, spawns, isDungeon, names)
+    if type(zone) == "string" and names and names[zone] then return true end
+    return (FM.FarmDungeonMob(spawns, isDungeon, 0))
+end
+
+-- What one unit of an item sells for on the AH, before the cut (FRV-694): the lower of its listing price (one copper
+-- under others' cheapest) and its usual price; without a usual price the listing price alone
+function FM.FarmSellPrice(listing, usual)
+    if type(usual) == "number" and usual < listing then return usual end
+    return listing
+end
+
+-- How a usual price moved (FRV-694): "rising" or "falling" when it is a quarter or more above or under the one before;
+-- nil for a steady one or without either
+function FM.FarmPriceTrend(before, usual)
+    if type(before) ~= "number" or type(usual) ~= "number" or before <= 0 then return nil end
+    local moved = (usual - before) / before
+    if moved >= TREND_FROM then return "rising" end
+    if moved <= -TREND_FROM then return "falling" end
+    return nil
 end
 
 -- What one skin of a mob known for its leather gives (FRV-300): { [item key] = units }: one unit of its leather, of it
@@ -376,6 +454,17 @@ local function DungeonName(areaId)
         if ok and type(name) == "string" and name ~= "" then return name end
     end
     return AreaName(areaId)
+end
+
+-- The names of Questie's dungeons (no battleground), as the farm log's zone reads inside one (FRV-693); empty without it
+local function DungeonNames()
+    local zoneDB, names = Questie("ZoneDB"), {}
+    if not (zoneDB and zoneDB.GetDungeons) then return names end
+    local ok, list = pcall(zoneDB.GetDungeons, zoneDB)
+    for areaId in pairs(ok and type(list) == "table" and list or {}) do
+        if type(areaId) == "number" and not NOT_DUNGEONS[areaId] then names[DungeonName(areaId)] = true end
+    end
+    return names
 end
 
 -- The NPCs QuestieDB names as dropping an item (its npcDrops; FRV-300 reads Fel Leather's), an empty list without it
@@ -578,7 +667,29 @@ function FM.ComputeFarm(onDone)
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     if FM.IsSecret(faction) then faction = nil end
 
-    -- what selling one unit of an item brings: the value, where it sells ("AH" or "vendor") and the vendor's price
+    -- an item's usual price (FM.UsualPrice, the 7 days before today) and its buyers per day (FM.Buyers in trade/Calc.lua,
+    -- as Picks and the flip rule read them), false without one: both from one reading of its records, the slow part
+    local usuals, buyers = {}, {}
+    local function ReadMarket(key)
+        local item = type(r.items) == "table" and r.items[key]
+        local records = item and FM.DetailRecords and FM.DetailRecords(item) or nil
+        usuals[key] = FM.UsualPrice and FM.UsualPrice(key, now, records) or false
+        local ok, out
+        if records and FM.Buyers then ok, out = pcall(FM.Buyers, records, nowMinutes) end
+        buyers[key] = ok and type(out) == "table" and type(out.perDay) == "number" and out.perDay or false
+    end
+    local function Usual(key)
+        if usuals[key] == nil then ReadMarket(key) end
+        return usuals[key] or nil
+    end
+    local function Buyers(key)
+        if buyers[key] == nil then ReadMarket(key) end
+        return buyers[key] or nil
+    end
+
+    -- what selling one unit of an item brings: the value, where it sells ("AH" or "vendor") and the vendor's price. On
+    -- the AH the lower of its listing price and its usual price (FRV-694; until 1.182 the usual one only for an item with
+    -- under 3 listed): a farm sells over days, not into one scan's spike
     local values = {}
     local function SellValue(key)
         local v = values[key]
@@ -586,13 +697,8 @@ function FM.ComputeFarm(onDone)
         local value, src = 0, nil
         local p = view.Get(key)
         if p and p.ladder[1] then
-            local others = p.qty - (p.own or 0)
-            local sell = math_max(FM.MinListPrice(key, p), p.ladder[1][1] - 1)
-            if others < 3 then
-                -- a lone listing says little: the usual price when it is lower
-                local usual = FM.UsualPrice and FM.UsualPrice(key, now)
-                if usual and usual < sell then sell = usual end
-            end
+            local listing = math_max(FM.MinListPrice(key, p), p.ladder[1][1] - 1)
+            local sell = FM.FarmSellPrice(listing, Usual(key))
             value, src = sell * (1 - AH_CUT), "AH"
         end
         local vendor = VendorSell(key) or 0
@@ -620,30 +726,15 @@ function FM.ComputeFarm(onDone)
         return v[1], v[2], v[3]
     end
 
-    -- buyers of an item per day (FM.Buyers in trade/Calc.lua, as Picks and the flip rule read them), false without a
-    -- figure
-    local buyers = {}
-    local function Buyers(key)
-        local b = buyers[key]
-        if b ~= nil then return b or nil end
-        b = false
-        local item = type(r.items) == "table" and r.items[key]
-        if item and FM.Buyers and FM.DetailRecords then
-            local ok, out = pcall(FM.Buyers, FM.DetailRecords(item), nowMinutes)
-            if ok and type(out) == "table" and type(out.perDay) == "number" then b = out.perDay end
-        end
-        buyers[key] = b
-        return b or nil
-    end
-
     -- one item of a row (FRV-297): rate = units per kill at kph kills per hour. { key, rate, value (one unit), per (a
     -- kill's worth with the market's depth), paper (without it), noBuyers (an AH good without a buyers figure), cut
     -- (the depth cut it: perDay, units of a session, sellable = the units sold at the AH price), use (a herb seed
-    -- valued planted or combined, FRV-528: "plant" or "combine") }
+    -- valued planted or combined, FRV-528: "plant" or "combine"), ah (it sells on the AH: FM.FarmPartTrend) }
     local function Part(key, rate, kph)
         local value, src, vendor = Value(key)
         local part = { key = key, rate = rate, value = value, per = rate * value, paper = rate * value }
         if src == "plant" or src == "combine" then part.use = src end
+        if src == "AH" then part.ah = true end
         if src == "AH" and rate > 0 and value > 0 then
             local perDay = Buyers(key)
             if perDay == nil then
@@ -729,18 +820,33 @@ function FM.ComputeFarm(onDone)
         return FM.FarmLootKind(mob, clothRate[id], skinned or leatherOf[id] ~= nil or beastRated[id] == true)
     end
 
-    -- your average coins and other loot per corpse at a level, of mobs of one kind (FRV-664; nil: all of them), valued
-    -- at a pace (FRV-299): { coins, loot, paper, kills, cut (how many of its items the market's depth cut), kind }, nil
+    -- FRV-693: whether your corpses of a mob are a dungeon's, the open world's otherwise
+    local dungeonNames, dungeonMobs = nil, {}
+    local function IsDungeonMob(npc, mob)
+        local yes = dungeonMobs[npc]
+        if yes == nil then
+            dungeonNames = dungeonNames or DungeonNames()
+            local info = FM.QuestieNPC(tonumber(npc))
+            yes = FM.FarmDungeonCorpse(mob.z, info and info.spawns, IsDungeon, dungeonNames)
+            dungeonMobs[npc] = yes
+        end
+        return yes
+    end
+    local function IsWorldMob(npc, mob) return not IsDungeonMob(npc, mob) end
+
+    -- your average coins and other loot per corpse at a level, of mobs of one kind (FRV-664; nil: all of them) in the
+    -- open world or in dungeons (FRV-693), valued at a pace (FRV-299): { coins, loot, paper, kills, cut (how many of its
+    -- items the market's depth cut), kind, luck (FRV-693: a part per item it saw fewer than 3 times, not in loot) }, nil
     -- under 10 corpses. Too few with coins: of all mobs; too few of the others: none, they never take humanoids' loot
     local averages, averageValues = {}, {}
-    local function AverageAt(lv, pace, kind)
-        local slot = lv .. ":" .. (kind or "all")
+    local function AverageAt(lv, pace, kind, dungeon)
+        local slot = lv .. ":" .. (kind or "all") .. (dungeon and ":dungeon" or "")
         local a = averages[slot]
         if a == nil then
-            a = FM.FarmAverage(mobs, lv, questieItems, kind, KindOf) or false
+            a = FM.FarmAverage(mobs, lv, questieItems, kind, KindOf, dungeon and IsDungeonMob or IsWorldMob) or false
             averages[slot] = a
         end
-        if not a and kind == "coins" then return AverageAt(lv, pace, nil) end
+        if not a and kind == "coins" then return AverageAt(lv, pace, nil, dungeon) end
         if not a then return nil end
         local id = slot .. ":" .. math_floor(pace + 0.5)
         local v = averageValues[id]
@@ -751,32 +857,49 @@ function FM.ComputeFarm(onDone)
             loot, paper = loot + part.per, paper + part.paper
             if part.cut then cut = cut + 1 end
         end
-        v = { coins = a.coins, loot = loot, paper = paper, kills = a.kills, cut = cut, kind = kind }
+        local luck = {}
+        for key, n in pairs(a.luck) do
+            local part = Part(key, n / a.kills, pace)
+            if part.paper > 0 then luck[#luck + 1] = part end
+        end
+        v = { coins = a.coins, loot = loot, paper = paper, kills = a.kills, cut = cut, kind = kind, luck = luck }
         averageValues[id] = v
         return v
     end
 
-    -- a row's kills per hour: yours or an elite's, at most 12 per spawn point; and why. A dungeon row has none (FRV-303)
+    -- a row's kills per hour: yours or an elite's, at most 12 per spawn point; and why. A dungeon row has none (FRV-303).
+    -- Returns the pace that tells which of its rated drops are rare (FRV-697): the row's, a dungeon row's that of its rank
     local function RowPace(row)
-        if row.noRate then
-            row.paceOwn, row.kph = false, nil
-            return
-        end
         local rate, own = kph, kphOwn
         if row.elite then rate, own = eliteKph, eliteOwn end
+        if row.noRate then
+            row.paceOwn, row.kph = false, nil
+            return rate
+        end
         row.paceOwn = own
         if row.spawns and row.spawns > 0 and row.spawns * RESPAWN_PER_HOUR < rate then
             rate, row.spawnCapped = row.spawns * RESPAWN_PER_HOUR, true
         end
         row.kph = rate
+        return rate
     end
 
-    -- a row's sums: per kill and per hour with the market's depth, the same without it (paper), and how sure it is
+    -- a row's sums: per kill and per hour with the market's depth, the same without it (paper), what its rare drops add
+    -- an hour on average (luck, FRV-693; a kill: luckKill), and how sure it is (its ordinary hour: luck makes no guess)
     local function Finish(row, paper)
         row.perKill = row.items + row.coins + row.loot + row.skin
         -- a dungeon row (FRV-303): its value per kill, no rate
         row.gph = row.kph and row.kph * row.perKill or nil
         row.paperGph = row.kph and row.kph * (paper + row.coins) or nil
+        local luck = 0
+        if row.luckParts then
+            for _, part in ipairs(row.luckParts) do luck = luck + part.per end
+            table.sort(row.luckParts, function(a, b)
+                if a.per ~= b.per then return a.per > b.per end
+                return a.key < b.key
+            end)
+        end
+        row.luckKill, row.luck = luck, row.kph and row.kph * luck or nil
         local noBuyers, cut = 0, 0
         for _, list in ipairs({ row.parts, row.skinParts or {} }) do
             for _, part in ipairs(list) do
@@ -853,14 +976,30 @@ function FM.ComputeFarm(onDone)
                 questieItems[tostring(itemId)] = true
             end
         end
+        -- the items of your averages at these levels too: their prices are read here over the frames, not all in the one
+        -- step of the first mob that asks for an average (FRV-694: each item's usual price now)
+        local asked = {}
+        for _, mob in pairs(mobs) do
+            if type(mob.lv) == "number" and mob.lv >= lo - AVERAGE_LEVELS and mob.lv <= hi + AVERAGE_LEVELS then
+                for key in pairs(type(mob.d) == "table" and mob.d or {}) do
+                    if not questieItems[key] and not asked[key] then
+                        asked[key] = true
+                        items[#items + 1] = key
+                    end
+                end
+            end
+        end
         FM.RunSliced(items, 150, function(itemId, i)
             state.share = i / #items / 2
             local ok, err = pcall(function()
             local key = tostring(itemId)
             local value = Value(key)
-            if value <= 0 then return end
-            for npcId, rate in pairs(wowhead[itemId]) do
-                if type(rate) == "number" and rate > 0 and type(npcId) == "number" then
+            local rates = type(wowhead) == "table" and wowhead[itemId]
+            if value <= 0 or type(rates) ~= "table" then return end
+            local median = FM.FarmRateMedian(rates)
+            for npcId, rate in pairs(rates) do
+                -- an artifact of the table (FRV-697) is left out of the mob's row altogether
+                if type(rate) == "number" and rate > 0 and type(npcId) == "number" and not FM.FarmRateArtifact(rate, median) then
                     local e = perNpc[npcId]
                     if not e then
                         e = { value = 0, drops = {} }
@@ -945,35 +1084,44 @@ function FM.ComputeFarm(onDone)
                     end
                     if n > 0 then row.x, row.y = sx / n, sy / n end
                 end
-                RowPace(row)
+                local rarePace = RowPace(row)
                 -- drops: yours after enough kills, else Questie's rates; each valued with the market's depth (a dungeon
-                -- row has no pace: its drops at their value, FRV-303)
+                -- row has no pace: its drops at their value, FRV-303). A lucky one (FRV-693, FRV-697) goes to luckParts
                 local pace = row.kph or 0
-                row.kills = kills
+                row.kills, row.luckParts = kills, {}
                 local items, paper, mainKey, mainValue = 0, 0, nil, 0
-                local function AddPart(key, rate)
+                local function AddPart(key, rate, lucky)
                     local part = Part(key, rate, pace)
                     if part.paper <= 0 then return end
+                    if lucky then
+                        row.luckParts[#row.luckParts + 1] = part
+                        return
+                    end
                     items, paper = items + part.per, paper + part.paper
                     row.parts[#row.parts + 1] = part
                     if part.per > mainValue then mainKey, mainValue = key, part.per end
                 end
                 if own and kills >= OWN_DROPS_FROM then
                     row.dropSource = "your kills"
-                    for key, n in pairs(own.d or {}) do AddPart(key, n / kills) end
+                    local gave = own.c or 0 -- all its corpses gave you, coins and drops
+                    for key, n in pairs(own.d or {}) do gave = gave + n * Value(key) end
+                    for key, n in pairs(own.d or {}) do
+                        AddPart(key, n / kills, FM.FarmLuckyDrop(n, n * Value(key), gave))
+                    end
                 elseif c.q then
                     row.dropSource = "Questie"
-                    for _, d in ipairs(c.q.drops) do AddPart(d.key, d.rate) end
+                    for _, d in ipairs(c.q.drops) do AddPart(d.key, d.rate, FM.FarmRareDrop(d.rate, rarePace)) end
                 end
                 -- coins: yours with this mob, else your average at its level; while the drops are not yours, your
-                -- average of the other loot at its level too (FRV-299), of mobs of its kind (FRV-664)
+                -- average of the other loot at its level too (FRV-299), of mobs of its kind (FRV-664) in the open world
+                -- or, for a dungeon's mob, in dungeons; what it saw fewer than 3 times is luck (FRV-693)
                 local coins, loot = 0, 0
                 if own and kills >= OWN_COINS_FROM then
                     coins, row.coinsSource = (own.c or 0) / kills, "your kills"
                 end
                 if row.dropSource ~= "your kills" then
                     local kind = KindOf(c.id, own, name)
-                    local avg = AverageAt(avgLevel, pace, kind)
+                    local avg = AverageAt(avgLevel, pace, kind, inDungeon)
                     if avg then
                         if not row.coinsSource and kind ~= "beast" and kind ~= "none" then
                             coins, row.coinsSource = avg.coins, "your average"
@@ -981,6 +1129,7 @@ function FM.ComputeFarm(onDone)
                         loot, paper = avg.loot, paper + avg.paper
                         row.lootKills, row.lootPaper, row.lootCut = avg.kills, avg.paper, avg.cut
                         row.lootKind = avg.kind
+                        for _, part in ipairs(avg.luck) do row.luckParts[#row.luckParts + 1] = part end
                     end
                 end
                 -- skins: ForeverArtisan's skinning log when it has the mob, your farm log's skins only otherwise
@@ -1103,6 +1252,26 @@ local function PlayerLevel()
     local level = UnitLevel and UnitLevel("player") or 1
     if FM.IsSecret(level) or type(level) ~= "number" then return 1 end
     return level
+end
+
+-- How the usual price of an item of a row moved in the 7 days before its pass (FRV-694): "rising" or "falling", the price
+-- then and now (before the cut); nil for a steady one, one without both prices and one that sells at a vendor. Read when
+-- the tooltip asks (two usual prices an item), then kept with the part
+function FM.FarmPartTrend(part)
+    if not (part and part.ah and FM.UsualPrice) then return nil end
+    local t = part.trend
+    if t == nil then
+        local at = state.at or FM.Now()
+        local item = FM.R().items[part.key]
+        local records = item and FM.DetailRecords and FM.DetailRecords(item) or nil
+        local before = FM.UsualPrice(part.key, at - TREND_DAYS * 86400, records)
+        local usual = before and FM.UsualPrice(part.key, at, records)
+        local way = FM.FarmPriceTrend(before, usual)
+        t = way and { way, before, usual } or false
+        part.trend = t
+    end
+    if not t then return nil end
+    return t[1], t[2], t[3]
 end
 
 -- What changed of the data since the rows were made: a newer scan, your level, a new gather (FRV-525), and what you
