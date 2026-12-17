@@ -2715,7 +2715,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * **One gate**: `FM.RequestPass(cause)` (trade/Calc.lua) is the only way a pass starts. It knows the causes of
       `FM.TIMING_WHY`: "refresh" (every tab and a new plan), "open" and "late" (the rows of the other tabs, never a plan)
       and the triggers' (nothing unless ticked). What the game tells comes by `FM.DataMoved(why)`: its pass waits 10 s for
-      the next change, at most two minutes, so a burst (ten posts, a batch of crafts) makes one; with the marketplace
+      the next change, at most two minutes from the first change whose trigger is ticked, so a burst (ten posts, a batch of crafts) makes one; with the marketplace
       closed it runs when it opens. A cause counts when its trigger was ticked as it came: ticking one later, or switching
       Auto-refresh on, computes nothing. `triggers_test.lua` reads every file for another way to a pass and for a cause
       without a trigger

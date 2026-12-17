@@ -344,6 +344,40 @@ H.test("triggers: several ticked: a burst makes one plan; unticked or ticked aft
     H.eq(w.plans, 1, "Auto-refresh switched off: none")
 end)
 
+H.test("triggers: the two minutes a burst waits at most count from its own first change, not from one not ticked", function()
+    local FM, env, w = Load({ "craft" })
+    local now, timers = 1000, {}
+    env.GetTime = function() return now end
+    env.C_Timer.After = function(secs, run) timers[#timers + 1] = { at = now + secs, run = run } end
+    -- goes on to a time, a second at a time as the open table does, and looks whether a plan is due
+    local function To(time)
+        while now < time do
+            now = now + 1
+            for i = #timers, 1, -1 do
+                if timers[i].at <= now then table.remove(timers, i).run() end
+            end
+            FM.EnsureTrade(true)
+        end
+    end
+    local function Burst(count)
+        for _ = 1, count do
+            FM.DataMoved("craft")
+            FM.DataMoved("stock") -- (each craft changes the bags, which is not ticked)
+            To(now + 3)
+        end
+    end
+    FM.DataMoved("stock")
+    To(now + 270)
+    H.eq(w.passes, 0, "not ticked: none")
+    Burst(20)
+    H.eq(w.passes, 0, "none while the burst goes on")
+    To(now + 30)
+    H.eq(w.plans, 1, "one after it")
+    -- one longer than two minutes does not wait for its end
+    Burst(50)
+    H.eq(w.plans, 2, "two minutes after its first change")
+end)
+
 H.test("triggers: the inputs' trigger plans once the typing is over, on the rows there are, not for a value put back", function()
     local FM, env, w = Load({ "inputs" })
     local now = 0

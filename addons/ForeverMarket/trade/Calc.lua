@@ -2514,10 +2514,11 @@ end
 --     never waits for such a pass: it shows the plan saved at logout at once (FM.ShowSavedPlan), without a loader
 do
     local SETTLE = 10   -- seconds without another change before the pass: a burst (posts, crafts, mails) makes one
-    local LONGEST = 120 -- seconds after the first change it runs at the latest
+    local LONGEST = 120 -- seconds after the first change a pass is owed to it runs at the latest
     local n = 0         -- how many changes this session
     local real = 0      -- the number of the last one that is more than the game's own data coming in late
-    local first, last   -- when the first and the last one came that no pass has read
+    local first         -- when the first one came a pass is owed to: its trigger was ticked, or only rows lack late data
+    local last          -- when the last one came, whatever it was
     local due = {}      -- the causes whose trigger was ticked as they came, which no plan has read yet, in their order:
                         -- { cause, the number of its last change } each
     local inputs        -- the settings a plan is waited for with (FM.PlanSettings), while its timer runs
@@ -2528,6 +2529,7 @@ do
     end
 
     local function AddDue(cause)
+        first = first or Time()
         for _, d in ipairs(due) do
             if d[1] == cause then
                 d[2] = n
@@ -2544,7 +2546,7 @@ do
         for _, d in ipairs(due) do
             if not cause and FM.AutoTrigger(d[1]) then cause = d[1] end
         end
-        if cause and settled and last and Time() - last < SETTLE and Time() - first < LONGEST then return nil end
+        if cause and settled and last and Time() - last < SETTLE and Time() - (first or last) < LONGEST then return nil end
         return cause
     end
 
@@ -2569,7 +2571,7 @@ do
     local function Later()
         local mine = n
         last = Time()
-        first = first or last
+        if FM.AutoRefresh() and LateOnly() then first = first or last end
         if not (C_Timer and C_Timer.After) then return end
         C_Timer.After(SETTLE, function()
             if mine ~= n and not (first and Time() - first >= LONGEST) then return end
@@ -2600,9 +2602,10 @@ do
     end
 
     -- The changes a pass that starts now reads (out.moved), and the last real one of them (out.movedReal). plan: it makes a
-    -- plan, which is what the causes wait for (one that joins it later: its plan step, FM.DataPlanned)
+    -- plan, which is what the causes wait for (one that joins it later: its plan step, FM.DataPlanned); without one it reads
+    -- the late data
     function FM.DataSeen(plan)
-        if plan then FM.DataPlanned(n) end
+        if plan then FM.DataPlanned(n) elseif not due[1] then first = nil end
         return n, real
     end
 
