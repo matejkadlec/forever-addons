@@ -463,7 +463,7 @@ function FM.UnfreezePick(key)
             if field ~= "goalStart" then pick[field] = nil end
         end
         if at then pick.frozenBought, pick.boughtAt, pick.boughtIn, pick.boughtOut = got, at, spans, out end
-        pick.frozenPos, pick.frozenNeed, pick.frozenShort, pick.done = nil, nil, nil, nil
+        pick.frozenPos, pick.frozenNeed, pick.frozenSpent, pick.frozenShort, pick.done = nil, nil, nil, nil, nil
     end
     FM.Print(Name(key) .. ": plan unfrozen, it updates with the next plan.")
     Refresh()

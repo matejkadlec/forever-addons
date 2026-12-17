@@ -5297,7 +5297,9 @@ end
 -- from the other picks, which bought them again). frozenLeft = per AH purchase { key, ah = units still to buy, now = the
 -- same as of now (its red note), top, keep = your units it holds back }, frozenKeep = your units it holds back of
 -- materials it buys none of at the AH, frozenNeed = its Invest less the purchases it needs no more (bought for it, or
--- for crafts made) at their prices, those at a vendor too (FRV-634: what a vendor sold you for it is bought and held back)
+-- for crafts made) at their prices, those at a vendor too (FRV-634: what a vendor sold you for it is bought and held back),
+-- frozenSpent = { [item] = units of its AH purchases not bought for it that its crafts need no more } (FRV-722: they used
+-- what your other picks made, trade/PickLinks.lua)
 function FM.FrozenNeeds(list)
     local asOf = P and P.asOf or nil
     local boughtTo = P and (P.asOf or P.now) or nil
@@ -5316,7 +5318,7 @@ function FM.FrozenNeeds(list)
         local took = type(p.took) == "table" and p.took or EMPTY
         local stock = type(took.stock) == "table" and took.stock or EMPTY
         local need = tonumber(p.invest) or 0
-        local left, seen, keep = {}, {}, {}
+        local left, seen, keep, spent = {}, {}, {}, {}
         -- what it buys of each item at a vendor, and what of it is bought
         local sold = {}
         for _, e in ipairs(type(p.purchases) == "table" and p.purchases or EMPTY) do
@@ -5354,6 +5356,7 @@ function FM.FrozenNeeds(list)
             local still = Still(planned + own + (sold[b.key] and sold[b.key].n or 0))
             local ah = math_min(planned - bought, still)
             need = need - (planned - ah) * (tonumber(b.top) or 0)
+            spent[b.key] = math_max(0, planned - boughtNow - still)
             local vendor, fromVendor = AtVendor(b.key, still - ah)
             left[#left + 1] = { key = b.key, ah = ah, now = math_min(planned - boughtNow, still), top = b.top,
                 keep = math_max(0, math_min(still - ah - vendor, own + bought + fromVendor)) }
@@ -5372,6 +5375,7 @@ function FM.FrozenNeeds(list)
             if type(k) == "string" and not seen[k] then keep[k] = Still(math_max(0, tonumber(n) or 0)) end
         end
         p.frozenLeft, p.frozenKeep, p.frozenNeed = left, keep, math_max(0, math_floor(need + 0.5))
+        p.frozenSpent = spent
     end
 end
 
