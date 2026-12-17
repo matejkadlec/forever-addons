@@ -480,8 +480,8 @@ end
 -- The hints at the bottom of the hover tooltip, each from the help source (FM.GuideHint)
 function FM.BuyHints(tip, row)
     local r, g, b = 0.4, 0.75, 1
-    FM.HintLine(tip, FM.GuideHint("buy.select"), r, g, b)
-    FM.HintLine(tip, FM.GuideHint("row.link"), r, g, b)
+    FM.HintLine(tip, FM.GuideHint("buy.select", nil, row), r, g, b)
+    FM.HintLine(tip, FM.GuideHint("row.link", nil, row), r, g, b)
     FM.RowCommonHints(tip, row, r, g, b)
     FM.HintLine(tip, FM.GuideHint("row.menu", "menu"), r, g, b)
 end

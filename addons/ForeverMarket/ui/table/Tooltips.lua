@@ -941,10 +941,10 @@ end
 
 -- The hints every row has: its sticky tooltip, and with an item its history and its price watch
 function FM.RowCommonHints(tip, row, r, g, b)
-    FM.HintLine(tip, FM.RowStickyHint(), r, g, b)
+    FM.HintLine(tip, FM.RowStickyHint(row), r, g, b)
     if not ItemOf(row) then return end
-    FM.HintLine(tip, FM.GuideHint("row.history"), r, g, b)
-    FM.HintLine(tip, FM.GuideHint("row.watch"), r, g, b)
+    FM.HintLine(tip, FM.GuideHint("row.history", nil, row), r, g, b)
+    FM.HintLine(tip, FM.GuideHint("row.watch", nil, row), r, g, b)
 end
 
 local function TabHints(tab, row)
@@ -954,14 +954,14 @@ local function TabHints(tab, row)
         if type(tomtom) == "table" and tomtom.AddWaypoint then
             FM.HintLine(GameTooltip, FM.GuideHint("farm.waypoint", row.dungeon and "TomTom arrow to the dungeon's entrance"
                 or row.vein and "TomTom arrow to where you mined it"
-                or row.node and "TomTom arrow to where you gathered it" or "TomTom arrow to the spawns"), HINT_R, HINT_G, HINT_B)
+                or row.node and "TomTom arrow to where you gathered it" or "TomTom arrow to the spawns", row), HINT_R, HINT_G, HINT_B)
         else
             FM.HintLine(GameTooltip, FM.GuideHint("farm.waypoint", row.dungeon and "the dungeon's entrance in the chat (an arrow needs TomTom)"
                 or row.vein and "where you mined it in the chat (an arrow needs TomTom)"
                 or row.node and "where you gathered it in the chat (an arrow needs TomTom)"
-                or "the spawns' place in the chat (an arrow needs TomTom)"), HINT_R, HINT_G, HINT_B)
+                or "the spawns' place in the chat (an arrow needs TomTom)", row), HINT_R, HINT_G, HINT_B)
         end
-        FM.HintLine(GameTooltip, FM.GuideHint("row.link", "link the best drop to chat"), HINT_R, HINT_G, HINT_B)
+        FM.HintLine(GameTooltip, FM.GuideHint("row.link", "link the best drop to chat", row), HINT_R, HINT_G, HINT_B)
         FM.RowCommonHints(GameTooltip, row, HINT_R, HINT_G, HINT_B)
         return
     end
@@ -983,7 +983,7 @@ local function TabHints(tab, row)
     end
     -- a Level up stretch without a recipe (FRV-539): nothing to search, snipe or add
     if tab.levelUp and not row.key then
-        FM.HintLine(GameTooltip, FM.RowStickyHint(), HINT_R, HINT_G, HINT_B) -- the full one's with Shift held (FRV-553)
+        FM.HintLine(GameTooltip, FM.RowStickyHint(row), HINT_R, HINT_G, HINT_B) -- the full one's with Shift held (FRV-553)
         return
     end
     -- a completed pick (FRV-626): nothing to search or snipe, the sniper's click hides it
@@ -997,9 +997,7 @@ local function TabHints(tab, row)
     -- a craft pick away from the AH: a click opens its recipe instead (FRV-647)
     local openHint = tab.picks and FM.CraftHint and FM.CraftHint(RowSource(row.stepsOf or row, tab)) or nil
     FM.HintLine(GameTooltip, openHint, HINT_R, HINT_G, HINT_B)
-    if not openHint or FM.ClickBinding("pick.recipe") ~= "BUTTON1" then
-        FM.HintLine(GameTooltip, FM.GuideHint("row.search"), HINT_R, HINT_G, HINT_B)
-    end
+    FM.HintLine(GameTooltip, FM.GuideHint("row.search", nil, row), HINT_R, HINT_G, HINT_B)
     -- what the row buys at the AH to the sniper (a pick: every AH purchase of its plan), the AH open or not (FRV-709)
     local targets, _, trace, status = SnipeTargets(row)
     local sniped, repriced
@@ -1036,10 +1034,8 @@ local function TabHints(tab, row)
     elseif tab.picks then
         FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "accept its plan (it buys nothing at the AH)"), HINT_R, HINT_G, HINT_B)
     end
-    -- the game's click for a chat link: where no snipe has it
-    if not (tab.picks or targets or status) or FM.ClickBinding(snipeId) ~= "SHIFT-BUTTON1" then
-        FM.HintLine(GameTooltip, FM.GuideHint("row.link"), HINT_R, HINT_G, HINT_B)
-    end
+    -- the game's click for a chat link: where no action has it on this row
+    FM.HintLine(GameTooltip, FM.GuideHint("row.link", nil, row), HINT_R, HINT_G, HINT_B)
     -- a row whose recipe you know: a click opens its profession window on it (FRV-132)
     if tab.picks then
         -- a craft pick: a click adds it to the craft queue (FRV-647), no line without Forever Craft Queue (FRV-651)

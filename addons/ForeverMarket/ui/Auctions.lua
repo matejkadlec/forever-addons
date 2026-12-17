@@ -912,9 +912,9 @@ end
 -- The hints at the bottom of the hover tooltip, each from the help source (FM.GuideHint, FRV-450)
 function FM.AuctionsHints(tip, row)
     local r, g, b = 0.4, 0.75, 1
-    FM.HintLine(tip, FM.GuideHint("row.search"), r, g, b)
+    FM.HintLine(tip, FM.GuideHint("row.search", nil, row), r, g, b)
     if row.state == "run" then FM.HintLine(tip, FM.GuideHint("auctions.cancel"), r, g, b) end
-    FM.HintLine(tip, FM.GuideHint("row.link"), r, g, b)
+    FM.HintLine(tip, FM.GuideHint("row.link", nil, row), r, g, b)
     FM.RowCommonHints(tip, row, r, g, b)
     FM.HintLine(tip, FM.GuideHint("row.menu", "menu"), r, g, b)
 end

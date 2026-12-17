@@ -4352,7 +4352,7 @@ Overview group; its tooltip says what it holds.
   window's product, bag AddOns whose buttons use it (Bagnon); the AH's browse list
   (`AuctionHouseFrame.BrowseResultsFrame:OnBrowseResultSelected`, hooked) and the item at the top of a Buy page (its
   `ItemDisplay`'s and its icon's `OnClick`, hooked); the profession window's reagents (their buttons link only on Shift, so each gets
-  an `OnMouseUp` hook once, from a hook on `ProfessionsFrame.CraftingPage.SchematicForm:Init`). Inside the marketplace
+  an `OnMouseUp` hook once, from a hook on `ProfessionsFrame.CraftingPage.SchematicForm:Init`).
   On a row of the marketplace Ctrl+Alt+click is the sticky tooltip and Ctrl+click the recipe. The settings panel's "Ctrl+Alt+click an item: find it
   in the Items tab" (`databaseClick`, on) turns it off. With Items hidden (Settings > Tabs) it opens nothing and
   says so in chat ("Items is hidden: Settings > Tabs"). Auctionator's Alt+click (its sell shortcut) needs Ctrl up, so

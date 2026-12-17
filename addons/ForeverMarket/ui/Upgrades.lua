@@ -1015,19 +1015,17 @@ function FM.UpgradeHints(tip, row)
     local function BuyOrLink(buyable, buyText, linkText)
         buyable = buyable and FM.ahOpen and FM.UpgradeBuyOpen ~= nil
         if buyable then FM.HintLine(tip, FM.GuideHint("upgrade.buy", buyText), HINT_R, HINT_G, HINT_B) end
-        if not buyable or FM.ClickBinding("upgrade.buy") ~= "SHIFT-BUTTON1" then
-            FM.HintLine(tip, FM.GuideHint("row.link", linkText), HINT_R, HINT_G, HINT_B)
-        end
+        FM.HintLine(tip, FM.GuideHint("row.link", linkText, row), HINT_R, HINT_G, HINT_B)
     end
     if type(row) == "table" and row.bundle then
-        FM.HintLine(tip, FM.GuideHint("row.search", "search the pieces at the AH"), HINT_R, HINT_G, HINT_B)
+        FM.HintLine(tip, FM.GuideHint("row.search", "search the pieces at the AH", row), HINT_R, HINT_G, HINT_B)
         BuyOrLink(true, "find the next piece's listing and buy it", "link the pieces to chat")
         FM.HintLine(tip, FM.GuideHint("upgrade.tryOn", "try them on"), HINT_R, HINT_G, HINT_B)
         FM.RowCommonHints(tip, row, HINT_R, HINT_G, HINT_B)
         FM.HintLine(tip, FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B)
         return
     end
-    FM.HintLine(tip, FM.GuideHint("row.search"), HINT_R, HINT_G, HINT_B)
+    FM.HintLine(tip, FM.GuideHint("row.search", nil, row), HINT_R, HINT_G, HINT_B)
     -- an item of the Gear view that is not listed (FRV-207): no listing to buy, the link alone
     BuyOrLink(not (type(row) == "table" and row.notListed))
     FM.HintLine(tip, FM.GuideHint("upgrade.tryOn"), HINT_R, HINT_G, HINT_B)

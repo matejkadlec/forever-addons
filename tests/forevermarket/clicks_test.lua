@@ -305,6 +305,55 @@ H.test("row click: a click you changed moves the action; a tab's own goes before
     H.eq(w.Click(flip, "LeftButton", "shift"), "link 106", "not bound: the link")
 end)
 
+-- The review of FRV-709: a fixed click (the plain click, the chat link) given to an action of the tab had two hints
+H.test("row click: a tooltip names each click once, with what it runs on that very row", function()
+    local w = World()
+    local FM = w.FM
+    local lines
+    w.env.GameTooltip = setmetatable({ AddLine = function(_, text) lines[#lines + 1] = text end },
+        { __index = function() return function() end end })
+    local function Of(keys, row)
+        lines = {}
+        FM.TableRowHints(row)
+        local found = {}
+        for _, line in ipairs(lines) do
+            if line:sub(1, #keys + 1) == keys .. ":" then found[#found + 1] = line:sub(#keys + 3) end
+        end
+        return table.concat(found, " | ")
+    end
+    local flip = { key = "106", kind = "under", top = 500, units = 3 }
+    local vendor = { key = "109", kind = "vendor" }
+    w.Tab("flips")
+    H.eq(Of("Shift+Click", flip):find("^snipe ") ~= nil, true, "the default: the snipe alone")
+    H.eq(Of("Shift+Click", vendor), "link to chat", "nothing to snipe: the link")
+    -- Snipe item on a plain click: the Buy tab only where the click still opens it
+    FM.SetClickBinding("row.snipe", "BUTTON1")
+    H.same({ Of("Click", flip):find("^snipe ") ~= nil, Of("Click", flip):find("Buy tab", 1, true) }, { true, nil }, "the snipe alone")
+    H.eq(w.Click(flip), "snipe 106 add", "and the click does it")
+    H.eq(Of("Click", vendor), "buy it on the Buy tab", "nothing to snipe: the Buy tab")
+    H.eq(w.Click(vendor), "buy tab", "and the click does it")
+    H.eq(Of("Shift+Click", flip), "link to chat", "Shift+Click is the link again")
+    -- Freeze on Shift+click, which Add plan to sniper loses
+    w.Tab("picks")
+    FM.SetClickBinding("pick.freeze", "SHIFT-BUTTON1")
+    H.eq(Of("Shift+Click", Pick("106")), "freeze this plan", "no link beside it")
+    H.eq(w.Click(Pick("106"), "LeftButton", "shift"), "freeze 106", "and the click does it")
+    -- Upgrades: Buy listing only at the AH, Try on always
+    w.Tab("upgrades")
+    local gear = { key = "7542:1", link = "item:7542" }
+    H.eq(FM.GuideHint("row.link", nil, gear), nil, "at the AH Buy listing has Shift+Click")
+    FM.ahOpen = false
+    H.eq(FM.GuideHint("row.link", nil, gear), "Shift+Click: link to chat", "away from it the link")
+    FM.SetClickBinding("upgrade.tryOn", "SHIFT-BUTTON1")
+    H.eq(FM.GuideHint("row.link", nil, gear), nil, "Try on has it everywhere")
+    -- an action of every row behind one that passes the row over
+    FM.SetClickBinding("upgrade.buy", "ALT-BUTTON1")
+    FM.SetClickBinding("row.history", "ALT-BUTTON1")
+    H.eq(FM.GuideHint("row.history", nil, gear), "Alt+Click: price history", "away from the AH")
+    FM.ahOpen = true
+    H.eq(FM.GuideHint("row.history", nil, gear), nil, "at the AH it buys")
+end)
+
 H.test("row click: every action of the registry has its function", function()
     local w = World()
     for _, action in ipairs(w.FM.CLICK_ACTIONS) do H.eq(type(w.FM.TableClickRuns[action.id]), "function", action.id) end
