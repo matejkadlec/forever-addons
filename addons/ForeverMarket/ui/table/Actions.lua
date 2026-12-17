@@ -155,6 +155,8 @@ local function PickToSniper(pick, mode)
         SnipeRow(targets, of, mode, trace)
     elseif status == "bought" then
         NothingLeft(of) -- everything bought since the plan (FRV-185)
+    elseif status == "linked" then
+        FM.Print("Nothing to snipe for " .. Name(pick.key) .. ": your other picks make what it needs (its steps name them).")
     elseif status == "auction" then
         -- all it buys at the AH is sold per auction (FRV-192)
         FM.Print("Nothing to snipe for " .. Name(pick.key) .. ": what it buys at the AH is sold per auction, only stackable"
@@ -316,6 +318,8 @@ local function ShowPickMenu(button, row)
         elseif status == "bought" then
             -- every AH purchase bought since the plan (FRV-185): nothing to send
             Disable(snipe, "Nothing left to buy", "Its plan's AH purchases were all bought since the plan.")
+        elseif status == "linked" then
+            Disable(snipe, "Nothing to buy at the AH", "Your other picks make what it needs: its steps name them.")
         elseif status == "auction" then
             -- all it buys at the AH is sold per auction (FRV-192): the sniper would refuse it
             Disable(snipe, "Sold per auction", "Only stackable items (commodities) can be sniped. This one is sold per auction.")

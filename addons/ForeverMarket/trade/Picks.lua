@@ -57,6 +57,9 @@ local _, FM = ...
 --     the pick's own (1.29, FRV-89: it makes or buys only the rest and lists them all; when they cover it, the pick
 --     stays as "Stock": list them); your own materials are used first unless "Exclude stock for crafting" (FRV-90;
 --     valued at what they would sell for), nothing is bought that you are selling
+--   * linked picks (FRV-722, trade/PickLinks.lua): a pick of the plan that makes a material another pick buys gives it its
+--     units before they are listed. Each pick is judged as if there were no link (its score and place); the gold that
+--     saves goes to the picks after them (FM.SettleLinks), and the plan's totals count each unit once
 --   * no loss: at the usual low price (or the lowest of the last 3 days) still a profit
 --   * the minimum profit (1.42, FRV-126): the Profit of the Picks row, P % of what one unit costs you (default 10)
 --     and / or an amount of the whole pick, all its units together (1.172, FRV-635; per unit until then; default 1g,
@@ -1616,7 +1619,8 @@ local function MainPurchase(trial)
     return bestKey
 end
 
--- What a plan buys per item, the biggest spend first: { key, ah = units, top = highest AH price, vendor = units }
+-- What a plan buys per item, the biggest spend first: { key, ah = units, top = highest AH price, vendor = units, cost =
+-- what its AH units count at in its Invest, in sum (FRV-722: what a unit it gets from another pick saves it) }
 local function Purchases(trial)
     local byKey, list = {}, {}
     local function Entry(key)
@@ -1631,7 +1635,7 @@ local function Purchases(trial)
     for key, n in pairs(trial.used) do
         if n > 0 then
             local e = Entry(key)
-            e.ah, e.top = n, trial.top[key]
+            e.ah, e.top, e.cost = n, trial.top[key], trial.ahCost[key]
             e.spent = e.spent + n * (trial.top[key] or 0)
         end
     end
@@ -4002,18 +4006,22 @@ end
 
 -- The plan's totals for the summary line: its picks, the gold they need, the deposits of their listings (FRV-250) and
 -- the sum of their Expected; a completed pick (FRV-626) is none of them. pickFrozenNeed: the part of the gold your
--- frozen and accepted picks need (over the budget: the red line under the plan, FRV-627)
+-- frozen and accepted picks need (over the budget: the red line under the plan, FRV-627). A unit one pick makes and
+-- another uses counts once (FRV-722, trade/PickLinks.lua); pickLinked: the links they were summed up with
 local function Totals(out)
     local n, need, frozen, deposits, expected = 0, 0, 0, 0, 0
+    FM.LinksStale()
+    local links = FM.PlanLinks(out)
     for _, p in ipairs(out.picks or EMPTY) do
         if not p.extra and not p.done then
-            local own = p.frozen and p.frozenNeed or p.invest or 0 -- a frozen pick what it still needs (FRV-404)
+            local own, deposit, earns = FM.LinkedTotals(p, links) -- a frozen pick what it still needs (FRV-404)
             n, need = n + 1, need + own
             if p.frozen then frozen = frozen + own end
-            deposits = deposits + (p.deposit or 0)
-            expected = expected + (p.expected or 0)
+            deposits = deposits + deposit
+            expected = expected + earns
         end
     end
+    out.pickLinked = FM.LinksText(links)
     out.pickPlan, out.pickNeed, out.pickDeposits, out.pickExpected, out.pickFrozenNeed = n, need, deposits, expected, frozen
 end
 FM.PlanTotals = Totals -- a pick taken out of the plan shown (trade/Calc.lua)
@@ -4376,8 +4384,8 @@ end
 -- What a craft pick's plan buys and what of it this character bought since the plan was made: a list of { key, ah, vendor
 -- = the units still to buy at the AH and at a vendor, top, bought = the units bought }, in the plan's order; the second
 -- result: whether anything was bought. The AH's from the purchase log (FM.BoughtSince, shared out over the plan's picks
--- in their order: BoughtFor), a vendor's the same way, whichever vendor sold them (FRV-634, FRV-648). nil for a pick
--- whose plan buys nothing
+-- in their order: BoughtFor), a vendor's the same way, whichever vendor sold them (FRV-634, FRV-648). linked = the units
+-- it takes from your other picks, which it does not buy (FRV-722). nil for a pick whose plan buys nothing
 function FM.PickPurchases(pick)
     if type(pick) ~= "table" or type(pick.purchases) ~= "table" or type(pick.planAt) ~= "number" then return nil end
     local list, changed = {}, false
@@ -4386,8 +4394,9 @@ function FM.PickPurchases(pick)
         local ah = math_max(0, ahPlan - (ahPlan > 0 and BoughtFor(pick, e.key, pick.planAt) or 0))
         local vendor = math_max(0, vendorPlan - (vendorPlan > 0 and BoughtFor(pick, FM.VendorKey(e.key), pick.planAt, true) or 0))
         local bought = ahPlan - ah + vendorPlan - vendor
-        changed = changed or bought > 0
-        list[i] = { key = e.key, ah = ah, vendor = vendor, top = e.top, bought = bought }
+        local linked = ah > 0 and math_min(ah, FM.LinkedUnits(pick, e.key)) or 0
+        changed = changed or bought > 0 or linked > 0
+        list[i] = { key = e.key, ah = ah - linked, vendor = vendor, top = e.top, bought = bought, linked = linked }
     end
     return list, changed
 end
@@ -4396,13 +4405,15 @@ end
 -- (FM.PickPurchases), "buy 31 more Heavy Leather up to 2s 75c", "buy 12 more Silken Thread at ..." (FRV-634); tools as
 -- planned. nil for the step as planned: nothing was bought since, and its first purchase names no vendor (the one
 -- nearest to you is asked each time, so a frozen pick's follows a Refresh too, FRV-650); "bought the materials" and true
--- when nothing is left to buy at the AH or a vendor. A purchase is in your mail until you take it out: this step counts
+-- when nothing is left to buy at the AH or a vendor; "" when all it would buy comes from your other picks (FRV-722: its
+-- step before says so). A purchase is in your mail until you take it out: this step counts
 -- it at once, and a plan made again holds it from then on (FRV-309: its take step names it, and the new plan's purchases
 -- since start after it: no unit counts twice)
 function FM.PickBuyStep(pick)
     local all, changed = FM.PickPurchases(pick)
-    local list = {}
+    local list, bought = {}, false
     for _, e in ipairs(all or EMPTY) do
+        bought = bought or e.bought > 0
         if e.ah + e.vendor > 0 then list[#list + 1] = e end
     end
     local first = list[1]
@@ -4410,7 +4421,7 @@ function FM.PickBuyStep(pick)
     local tools = pick.toolsToBuy or EMPTY
     if not first then
         if tools[1] then return "buy " .. table_concat(tools, ", "), false end
-        return "bought the materials", true
+        return bought and "bought the materials" or "", true
     end
     local text = BuyText(first, pick.char)
     if first.bought > 0 then text = text:gsub("^buy (%S+)", "buy %1 more", 1) end
@@ -4704,10 +4715,13 @@ end
 -- units, FRV-635), else nil. sellNow: the
 -- price its item lists at in the pass shown when that pass is newer than the plan (a plan held by "Lock plan after
 -- refresh" after a scan): a craft, a vendor resell or a Stock pick reads its unit profit and Expected at it (a flip has
--- its own AH check, a wait lists later). Returns the status, the Expected and the unit profit it read
+-- its own AH check, a wait lists later). Of a pick that keeps units for other picks (FRV-722) only what it lists moves
+-- with the price, and one that lists none is not held to your minimum profit. Returns the status, the Expected and the
+-- unit profit it read
 function FM.PickStatus(pick, sellNow, rule)
     if type(pick) ~= "table" or type(pick.unitProfit) ~= "number" then return nil end
-    local unit, expected = pick.unitProfit, tonumber(pick.expected) or 0
+    local unit, expected = pick.unitProfit, FM.PickExpected(pick) or 0
+    local kept = FM.KeptUnits(pick)
     -- (one frozen before 1.172 has no total: its listing's units)
     local units = tonumber(pick.profitUnits) or math_max(1, tonumber(pick.listUnits) or 1)
     local total = tonumber(pick.profitAll) or unit * units
@@ -4715,9 +4729,10 @@ function FM.PickStatus(pick, sellNow, rule)
         and pick.kind ~= "flip" then
         local d = (sellNow - pick.listAt) * (1 - AH_CUT)
         unit, total = unit + d, total + units * d
-        expected = expected + (pick.conf or 1) * (pick.sellShare or 0) * (pick.listUnits or 0) * d
+        expected = expected + (pick.conf or 1) * (pick.sellShare or 0) * ((pick.listUnits or 0) - kept) * d
     end
     if expected < -0.5 then return "loss", expected, unit end
+    if kept > 0 and kept >= (pick.listUnits or 0) then return nil, expected, unit end
     if type(pick.unitCost) == "number" and type(rule) == "table"
         and not FM.PickEarns(rule, unit, pick.unitCost, units, total) then
         return "warn", expected, unit
@@ -5404,6 +5419,41 @@ function FM.FrozenTake(p)
         for j = (before[k] or 0) + 1, #list do entries[#entries + 1] = list[j] end
     end
     return entries
+end
+
+---------------------------------------------------------------- linked picks in the plan being made (FRV-722)
+
+-- The gold the links between the picks so far save (trade/PickLinks.lua: a unit one of them makes is not bought by the
+-- other), given back to the plan for its next picks. list: the picks that have taken what they need, completed ones too.
+-- Each pick is still judged as if it bought all its materials and listed all it makes, so the order of the picks and what
+-- each may invest stay as they were. Returns the links
+function FM.SettleLinks(list)
+    local links = FM.PickLinks(list, P.noStock, P.ownStock ~= true)
+    local gold, deposits = FM.LinkSaved(links)
+    local was = P.linkSaved or { 0, 0 }
+    P.budgetLeft = P.budgetLeft + gold - was[1]
+    P.goldLeft = P.goldLeft + gold - was[1] + deposits - was[2]
+    P.linkSaved = { gold, deposits }
+    return links
+end
+
+-- The units of yours your frozen picks take from a completed pick, or from what a frozen one crafted since: theirs before
+-- the plan's own picks see your stock. What they take joins their entries of P.taken (FM.FrozenTake)
+function FM.ReserveLinks(links)
+    for _, l in ipairs(links.list) do
+        if l.to.frozen and not l.stock and l.free > 0 then
+            FM.PicksHolder(l.to.char)
+            local sk = FM.PicksStockKey(l.key)
+            local n = math_min(l.free, P.stockLeft[sk] or StockOf(l.key))
+            if n > 0 then
+                local before = #(P.taken[sk] or EMPTY)
+                Apply({ used = {}, stock = { [l.key] = n }, made = {}, invest = 0, deposit = 0, held = 0 }, l.to.key,
+                    l.to.frozenPos or 1, l.to.char)
+                l.to.frozenTaken = l.to.frozenTaken or {}
+                for i = before + 1, #(P.taken[sk] or EMPTY) do table.insert(l.to.frozenTaken, P.taken[sk][i]) end
+            end
+        end
+    end
 end
 
 ---------------------------------------------------------------- how many picks (FRV-268)
@@ -6592,6 +6642,18 @@ function FM.PlanPass(out, ctx)
         return best
     end
 
+    -- what the links of the picks so far save goes back to the gold left (FRV-722): the completed and frozen picks, which
+    -- took what they need at the start, and those chosen since
+    local function Settle()
+        local list = {}
+        for _, p in ipairs(doneIn) do list[#list + 1] = p end
+        for _, p in ipairs(frozenIn) do list[#list + 1] = p end
+        for _, p in ipairs(chosen) do
+            if not p.frozen then list[#list + 1] = p end
+        end
+        return FM.SettleLinks(list)
+    end
+
     local Finished
     local function Step()
         -- how far the plan is, its places filled, for the loader over the tables (FRV-406, trade/Calc.lua): each planning
@@ -6602,6 +6664,7 @@ function FM.PlanPass(out, ctx)
         local c = setIn[setNext]
         if c and c.set.pos <= #chosen + 1 then
             PlaceSet()
+            Settle()
             return NextStep(Step)
         end
         -- the next pick's share: the gold left, less what your set picks to come keep, over the places still open for
@@ -6625,6 +6688,7 @@ function FM.PlanPass(out, ctx)
                 chosen[#chosen + 1] = pick
                 chosenKey[pick.key] = true
             end
+            Settle()
             if #chosen < P.places and P.budgetLeft > 0 or setIn[setNext] or frozenIn[frozenNext] then
                 return NextStep(Step)
             end
@@ -6649,12 +6713,14 @@ function FM.PlanPass(out, ctx)
             TakePlace(pick) -- a new craft item takes a place of Crafting diversity (FRV-364)
             chosen[#chosen + 1] = pick
             chosenKey[pick.key] = true
+            Settle()
             if #chosen < P.places and P.budgetLeft > 0 or setIn[setNext] or frozenIn[frozenNext] then
                 return NextStep(Step)
             end
         elseif setIn[setNext] or frozenIn[frozenNext] then
             -- the plan picks no more here: your next set or frozen pick takes the next place
             PlaceNext()
+            Settle()
             return NextStep(Step)
         end
         Finished()
@@ -6923,6 +6989,7 @@ function FM.PlanPass(out, ctx)
     local function Begin()
         -- your frozen picks take what they still need first (FRV-404)
         for _, p in ipairs(frozenIn) do p.frozenTaken = FM.FrozenTake(p) end
+        FM.ReserveLinks(Settle())
         Reserve()
         Step()
     end
@@ -6944,8 +7011,9 @@ function FM.ApplyShown(out, ctx, key, last)
         end
     end
     FM.FrozenNeeds(frozen)
-    local after = 0
+    local after, there = 0, {}
     for i, p in ipairs(out.picks) do
+        if not p.extra and not p.hiddenNow and p.key ~= key and not (last and i > last) then there[#there + 1] = own[p.key] or p end
         if not p.extra and not p.done and not p.hiddenNow and p.key ~= key then
             local f = own[p.key]
             if last and i > last then
@@ -6964,6 +7032,7 @@ function FM.ApplyShown(out, ctx, key, last)
             if owner and not P.cooldownUsed[owner] then P.cooldownUsed[owner] = { key = p.key, recipe = craft.recipe, set = true } end
         end
     end
+    FM.ReserveLinks(FM.SettleLinks(there)) -- what their links save (FRV-722)
     return after
 end
 
@@ -7285,12 +7354,15 @@ end
 -- leave of the purchases since it was planned (buysAt; a set one's since you set it, and what ShowSet took off its buys
 -- already, buysOff) is the flip's (FRV-608, FM.FlipBoughtFor: its units stayed whole, so a Shift+click could not tell
 -- what the sniper had bought for it). logged: without a purchase that waits for the server's answer (FM.SnipeInFlight),
--- for what is saved; upTo: as of that moment, without the purchases of the log since (FrozenOf in trade/PickState.lua)
+-- for what is saved; upTo: as of that moment, without the purchases of the log since (FrozenOf in trade/PickState.lua).
+-- What it takes from your other picks it does not buy (FRV-722), but in those two
 function FM.PickBuysLeft(pick, logged, upTo)
     local list = {}
     local done = type(pick) == "table" and FM.PickDone(pick) -- a completed pick buys nothing more (FRV-626)
     for _, b in ipairs(type(pick) == "table" and pick.buys or EMPTY) do
-        list[#list + 1] = { key = b.key, top = b.top, ah = done and 0 or math_max(0, (b.ah or 0) - FM.UnitsBought(pick, b.key, logged, upTo)) }
+        local linked = not (done or logged or upTo) and FM.LinkedUnits(pick, b.key) or 0
+        list[#list + 1] = { key = b.key, top = b.top,
+            ah = done and 0 or math_max(0, (b.ah or 0) - FM.UnitsBought(pick, b.key, logged, upTo) - linked) }
     end
     return list
 end

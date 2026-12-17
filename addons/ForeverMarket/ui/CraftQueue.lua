@@ -2,7 +2,8 @@ local _, FM = ...
 
 -- Ctrl+click on a craft pick (FRV-647) and its row menu's "Add plan to queue" (FRV-651): its recipe goes into Forever
 -- Craft Queue's queue with the crafts the plan has left of it, the crafted materials of its steps (bars, cured leather)
--- before it with theirs. Forever Craft Queue is optional: this file uses only its ForeverCraftQueueAPI (its Api.lua).
+-- before it with theirs, and before those a pick that makes a material of it (FRV-722). Forever Craft Queue is optional:
+-- this file uses only its ForeverCraftQueueAPI (its Api.lua).
 -- Without it the menu has no such entry, the tooltip no hint, and the click says in one line what is missing.
 --
 -- No profession window is needed: a queue row is made from the recipe the Marketplace knows (its spell, materials and
@@ -195,8 +196,10 @@ local function Say(name, count, before, note)
     end
 end
 
--- Adds a pick's recipe to the craft queue, the crafted materials of its steps first; true when it is queued
-function FM.QueuePick(pick)
+-- Adds a pick's recipe to the craft queue, the crafted materials of its steps first, and before it the picks that still
+-- make a material of it (FRV-722, trade/PickLinks.lua); true when it is queued. before: the recipe it is placed before
+-- (such a pick's)
+function FM.QueuePick(pick, beforeID)
     local name = type(pick) == "table" and type(pick.key) == "string" and FM.GetName(pick.key) or "this row"
     local function Fail(why)
         FM.PrintError(string_format("Failed to add %s to the craft queue: %s.", name, why))
@@ -228,7 +231,7 @@ function FM.QueuePick(pick)
     end
     -- the pick, then its materials, each placed before it
     local count = Wanted(pick.key, craft, picks, queued)
-    local ok, now, before = api.SetRecipe(Info(pick.key, craft), count)
+    local ok, now, before = api.SetRecipe(Info(pick.key, craft), count, beforeID)
     if not ok then return Fail("Forever Craft Queue did not take the recipe") end
     added[pick.key] = true
     local keys = {}
@@ -245,6 +248,18 @@ function FM.QueuePick(pick)
             if crafts > 0 then
                 local subOk, subNow, subBefore = api.SetRecipe(Info(key, sub), crafts, craft.spell)
                 if subOk then Say(FM.GetName(key), subNow, subBefore, "for " .. name) end
+            end
+        end
+    end
+    local asked = {}
+    for _, l in ipairs(FM.LinksOf and FM.LinksOf(pick) or {}) do
+        if l.todo > 0 and l.from and not asked[l.from] then
+            asked[l.from] = true
+            local can, why = FM.PickQueueable(l.from)
+            if can then
+                FM.QueuePick(l.from, craft.spell)
+            else
+                FM.Print(string_format("%s of pick #%d, which %s needs, is not queued: %s.", FM.GetName(l.key), l.from.rank or 0, name, why))
             end
         end
     end

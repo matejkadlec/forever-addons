@@ -338,6 +338,7 @@ Render = function()
     -- never past the edge; Picks' summary has its whole line (FRV-221: both checkboxes sit in the budget row)
     T.frame.summary:SetPoint("RIGHT", T.frame, "TOPRIGHT", -18, tab.picks and SUMMARY_Y or LINE_Y)
     if tab.picks then
+        if FM.LinksFollow then FM.LinksFollow() end -- a unit one pick makes for another came or went (FRV-722)
         T.frame.summary:SetText(PickSummary())
         -- a line too long for the window is cut off at its end ("expected ..."): the budget in its short form then
         -- (the width is documented SecretWhenAnchoringSecret: guarded, though nothing here is anchored to a secret)

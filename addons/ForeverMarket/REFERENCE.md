@@ -2308,7 +2308,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       after a login (until then that cleared the end, and the salt was planned as ready). The saved end runs out by
       itself. It gives no skill-up, Ctrl+click says it is in no profession window, and the craft log has
       each use as a craft. A Refined Deeprock Salt another recipe needs (Cured Rugged Hide) is always priced at the AH:
-      one in 71 hours supplies no batch. Not yet verified in game
+      one in 71 hours supplies no batch; a pick of the plan that makes one gives it to the pick that needs it (1.184,
+      Linked picks). Not yet verified in game
     * **Which recipe gets a shared cooldown** (FRV-521). Of the ready recipes of one cooldown (the same character's)
       that would be picks of the plan's own, only the one that earns the most per hour of its **effective
       cooldown** is offered: its Craft row's profit per craft at the prices now divided by the longer of the
@@ -2462,6 +2463,34 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         1.174 Auto-refresh on made one at once), which chooses it as any other (one Auto-refresh makes keeps a craft's
         target and what you crafted of it). Ignore ends it too. The sniper follows a frozen pick in a new plan with what it still has to buy, never
         its plan's units again. The plan log marks it "e" (set by you) and the picks around it "r".
+    * **Linked picks** (1.184, FRV-722; `trade/PickLinks.lua`): when one pick of the plan makes an item another pick buys
+      at the AH as a material (Refined Deeprock Salt, pick #1, for Devilsaur Leggings, pick #2), the two stay two picks,
+      but the second takes the first one's units before it buys any. Until 1.183 the salt went on the AH while the
+      leggings bought the same salt there: a plan looked only at your own stock and at what an earlier pick crafted too
+      many of as a material, never at what a pick makes to list.
+      * **The steps**: the pick that needs it reads "use 1 Refined Deeprock Salt you make (pick #1)" before "buy 1
+        Refined Deeprock Salt up to ..." for the rest ("you made" once it is crafted, "you have" for units a Stock pick
+        would list, ", make it first" behind a pick that stands later in the plan); the maker reads "make 3 > keep 2 for
+        pick #2 (Devilsaur Leggings) > list 1 at ...", or "list 0". Both tooltips say it too, and Amount stays as planned.
+      * **Who takes**: a craft pick or a recipe to learn, for what its plan buys at the AH and was not bought yet; your
+        frozen and accepted picks first, then by their number. One that crafts the material itself takes none.
+      * **Who gives**: a craft pick, a recipe to learn or a Stock pick of the item, of the same character. First the units
+        there (in your bags, bank or mail), then those still to make; a recipe with a cooldown gives the one craft it can
+        make, none while its cooldown runs, and the rest is bought. A completed pick's unit counts while you hold it,
+        also after the pick has left the plan; posted or sold, it is bought at the AH as before. A hidden pick and one
+        out of scope give nothing. A pick that waits for a better price (Craft and wait; Stock, wait) keeps its units
+        when that price less the AH cut is more than the other pick would pay for them. With "Exclude stock for crafting"
+        only what a pick of the plan makes is taken, not what you held.
+      * **The money**: the Invest of the pick that takes them is less by what those units would have cost, the maker's
+        Expected counts them at that price instead of their sale, and its deposit is only of what it lists. So the
+        summary's Invest, the budget and Expected count each unit once, and a new plan spends the gold saved on further
+        picks. Their place in the plan does not change: each pick is still judged as if it bought and listed everything.
+      * **A frozen pick** stays as you froze it (its plan, its prices, its saved copy); only where the units come from
+        changes, so it never costs more than when it was frozen, and when the maker is hidden or its unit posted, it
+        reads as before.
+      * **Sniper and craft queue**: "Add plan to sniper" sends only what is still to buy ("Nothing to snipe ...: your other
+        picks make what it needs"); when a link ends later, a Shift+click on the pick adds the units again. "Add plan to
+        queue" puts the maker's recipe before the pick's.
     * Stock picks show the units they list and Learn picks their 1 recipe ("-" until 1.166), neither can be set. A saved sort of the Picks tab
       follows its columns past the Amount and status columns.
     * The sniper follows an edit within the plan (`FM.SnipeFollowPlan(picks, at, true)`): every traced pick gets
@@ -3756,6 +3785,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * First the materials its steps craft (bars, cured leather, thread): the units the plan crafts of each
     (`pick.mats[key].craft`) less what you crafted of it since, shared among the picks in their order; where a number you
     set made the plan of the crafts left only, what those take beyond your stock. Their rows go before the pick's
+  * Before those a pick of the plan that still makes a material of it (1.184, FRV-722, Linked picks), with its own count;
+    one that cannot be queued (the Salt Shaker's) is named in a chat line of its own
   * The count is always the whole sum over the picks queued, so two picks that need one leather do not overwrite each
     other ("plan 7, 110 for other picks")
   * Nothing, with one line why: a completed pick, a flip or Stock pick, another character's pick, a recipe not learned

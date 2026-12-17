@@ -6,6 +6,8 @@
 --   * the materials its steps craft are queued before it, with what the plan crafts of them less what you crafted since; one
 --     that cannot be queued is named with why. Two queued picks that need one material: the sum; a pick of the material
 --     itself: its own crafts and the others' needs
+--   * a pick of the plan that still makes a material of it (FRV-722) is queued before it too, with its own plan's crafts; one
+--     that cannot be queued is named with why
 --   * a done pick adds nothing and says so; a flip, a Stock pick, another character's pick, a recipe not learned or made
 --     with an item add nothing and say why in one line
 --   * the row menu's Add plan to queue right under Freeze this plan does the same (FRV-651), greyed with the reason when
@@ -193,6 +195,43 @@ H.test("craft queue: a material two queued picks need is the sum, also when it i
     w.Pick(M.BELT).mats[M.CURED] = { craft = 20 }
     w.Click(M.VEST, true)
     H.eq(w.q.Rows(), CURED .. " x90, " .. VEST .. " x30", "the belt is not queued")
+end)
+
+H.test("craft queue: the pick that makes its material goes before it (FRV-722)", function()
+    local w = Load()
+    local FM, at = w.FM, w.FM.trade.pickAt
+    -- the vest buys its 90 cured leather, 20 of them another pick makes
+    local vest = w.Pick(M.VEST)
+    vest.mats[M.CURED], vest.mats[M.LEATHER] = { ah = 90, top = 160 }, nil
+    vest.purchases = { { key = M.CURED, ah = 90, top = 160, cost = 90 * 160 } }
+    vest.buys = { { key = M.CURED, ah = 90, top = 160 } }
+    local cured = { key = M.CURED, kind = "craft", rank = 9, runs = 20, made = 20, target = 20, makes = 1, since = at, planAt = at,
+        listUnits = 20, listAt = 160, unitProfit = 40, unitCost = 112, invest = 2240, expected = 600, deposit = 10, conf = 1, sellShare = 1,
+        buys = {}, purchases = {}, mats = {}, steps = { "make 20", "list at 1s 60c for 8h" }, makeStep = 1 }
+    table.insert(FM.trade.picks, cured)
+    FM.LinksStale()
+    H.eq(FM.LinkedUnits(vest, M.CURED), 20, "linked")
+    H.eq(w.Click(M.VEST, true), "[FM] Added to the craft queue: Item 2010 x20 (plan 20) / "
+        .. "[FM] Added to the craft queue: Item 2002 x30 (plan 30)", "a line each")
+    H.eq(w.q.Rows(), CURED .. " x20, " .. VEST .. " x30", "its maker first")
+    w.Click(M.VEST, true)
+    H.eq(w.q.Rows(), CURED .. " x20, " .. VEST .. " x30", "a second click changes nothing")
+    w.Crafted(M.CURED, 20)
+    FM.Owned = function(key) return key == M.CURED and 20 or 0 end
+    w.q.ns.RemoveRow(w.q.ns.Queue(), 1)
+    FM.LinksStale()
+    w.Click(M.VEST, true)
+    H.eq(w.q.Rows(), VEST .. " x30", "made already: only the vest")
+    -- one made with an item (the Salt Shaker): no recipe to queue, it is named
+    w = Load()
+    FM, vest = w.FM, w.Pick(M.VEST)
+    vest.mats[M.CURED], vest.mats[M.LEATHER] = { ah = 90, top = 160 }, nil
+    vest.purchases = { { key = M.CURED, ah = 90, top = 160, cost = 90 * 160 } }
+    table.insert(FM.trade.picks, cured)
+    FM.sources.byKey[M.CURED].useItem, FM.sources.byKey[M.CURED].useName = "15846", "Salt Shaker"
+    FM.LinksStale()
+    H.eq(w.Click(M.VEST, true), "[FM] Item 2010 of pick #9, which Item 2002 needs, is not queued: made by using your Salt Shaker, "
+        .. "no recipe to queue. / [FM] Added to the craft queue: Item 2002 x30 (plan 30)", "said so")
 end)
 
 H.test("craft queue: what cannot be queued says why in one line and changes nothing", function()
