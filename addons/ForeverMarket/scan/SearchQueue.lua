@@ -5,19 +5,26 @@ local _, FM = ...
 -- item (no HasRestrictions; the search of an item sold per auction is SendSellSearchQuery with your auctions apart, the
 -- call of the Upgrades buy window, seen in game, FRV-204), one at a time (the next waits for the answer, at most
 -- RESULT_TIMEOUT), at least GAP seconds apart (the AH allows 100 a minute), only while the AH's throttle is ready, never
--- in combat, never while a deep scan wants the AH or reads it (FRV-130), and never while Blizzard shows a commodity's
--- Sell page or the Buy page of an item that is not sniped: their lists follow every search result
--- (FM.SnipePageInTheWay, scan/Sniper.lua); a search of an item sold per auction also waits while Blizzard shows an
--- item's Buy or Sell page.
+-- in combat, never while a deep scan wants the AH or reads it (FRV-130), and never while a purchase is on its way: the
+-- Buy tab's, the sniper's or one in Blizzard's buy window.
 --   * the sniper asks from its own tick while it snipes; its searches come first
---   * the Sell tab, Undercut scan (ui/AuctionsCancel.lua) and the Buy tab (ui/Buy.lua) ask for one item at a time with
---     FM.SearchRequest: a short first-in first-out list (FRV-97; one waiting request until 1.147), never an item twice.
---     A lead request (the Sell tab's row, the Buy tab's selected row) goes to the front and replaces its asker's older
---     lead request. The list goes out from this file's tick while the sniper does not snipe, and while it snipes in
---     the sniper's slot once the sniper has nothing to search or the request has waited REQUEST_WAIT seconds since it
---     was asked and since the last request went out (FM.SearchRequestTurn): the sniper and the list take turns, and a
---     price is never more than a few seconds away (while a sniped item is busy each request waits for it, 30 s at
---     most, FRV-615)
+--   * every other check is a request for one item in one list, never an item twice, and has one of two classes (FRV-728):
+--     asked: somebody waits for this price (the selected row of Buy and of Sell, Refresh, Check price). Asked requests go
+--     first, the newest of them first; an asker's newer one replaces its older one that has not gone out. Background: the
+--     rest, first in first out (a Buy list's rows, Undercut scan of ui/AuctionsCancel.lua, the flip check of
+--     scan/Search.lua), only while no asked one waits
+--   * Blizzard's pages: a background search waits while Blizzard shows a commodity's Sell page or Buy page, one of an
+--     item sold per auction also while it shows an item's: their lists follow every search result
+--     (FM.SnipePageInTheWay, scan/Sniper.lua). An asked one goes out (FRV-728); is the item the page's own and its last
+--     answer under FM.PRICE_FRESH seconds old, that answer counts and nothing is sent
+--   * the list goes out from this file's tick while the sniper does not snipe or pauses for a page of Blizzard's, and
+--     while it snipes in the sniper's slot once the sniper has nothing to search or the request has waited REQUEST_WAIT
+--     seconds since it was asked and since the last request went out (FM.SearchRequestTurn): the sniper and the list take
+--     turns, and a price is never more than a few seconds away (while a sniped item is busy each request waits for it,
+--     30 s at most, FRV-615)
+--   * a request belongs to its askers ("sell", "buy", "undercut", "flips"): two that want the same item share one search.
+--     FM.SearchRequestState(key, who) and how it ended (FM.SearchRequestEnded) answer for that asker's own request only,
+--     so no bar shows another's check; a request that waits says what for (FM.SearchRequestText, the words of the bars)
 --   * which search fits an item is one rule for every asker, FM.SearchKind (FRV-726): "c" a stackable good, "i" sold per
 --     auction, nil not known. A request of an item of unknown kind asks the client for its data and waits for it, at
 --     most KIND_WAIT seconds; then the item search goes out, and the plain search once when that one finds nothing
@@ -29,6 +36,7 @@ local _, FM = ...
 -- (FM.SearchRead); its result event ends the wait for the next search.
 
 local type = type
+local next = next
 local ipairs = ipairs
 local pcall = pcall
 local tostring = tostring
@@ -43,18 +51,20 @@ local GAP = 0.65          -- at least this long between two searches
 local RESULT_TIMEOUT = 3  -- a search without results in time is given up
 local REQUEST_WAIT = 2    -- while sniping, a request takes the sniper's slot after waiting this long
 local TICK = 0.2
-local MAX_REQUESTS = 8    -- the list's length (the Buy tab keeps at most a few of its own in it)
+local MAX_REQUESTS = 8    -- the list takes no more background requests than this (the Buy tab keeps at most a few in it)
 local KIND_WAIT = 2       -- a request of an item whose kind is not known waits this long for the item's data
 local TRIES = 2           -- the searches of one request: the second one when the first brought no answer
 local READ_WAIT = 2       -- an answer whose rows could not be read in this time counts as none (scan/Search.lua reads
                           -- them 0.6 s after the event)
 local LOG_MAX = 100       -- R.searchLog keeps this many lines
 
--- requests: the list, first to go first. A request: { key, call ("i" the item search, "c" the plain one; nil while the
--- item's data loads), unsure (its kind stayed unknown), told (what told the kind), who, at (asked), lead, tries (its
--- searches so far), sentAt, answeredAt, itemEmpty (unsure: the item search found nothing), dropped (its asker wants it
--- no more) }. requestSent: when the last of them went out; reading: [itemID] = an answered request whose rows are not
--- read yet; ended: [key] = { how, at } of the item's last request
+-- requests: the list, first to go first (the asked ones, then the background). A request: { key, call ("i" the item
+-- search, "c" the plain one; nil while the item's data loads), unsure (its kind stayed unknown), told (what told the
+-- kind), askers ([who] = true asked, false background; none left: nobody wants it any more), asked (one of them is), who
+-- (the asker named in the log), at (when), anew (the item's last answer is known to be outdated), tries (its searches so
+-- far), sentAt, answeredAt, itemEmpty (unsure: the item search found nothing) }. requestSent: when the last of them went
+-- out; reading: [itemID] = an answered request whose rows are not read yet; ended: [key] = { [who] = { how, at } } of the
+-- asker's last request of the item
 local Q = { lastSent = 0, waiting = nil, requests = {}, requestSent = 0, ticker = nil, reading = {}, ended = {} }
 FM.searchQueue = Q -- for the tests
 
@@ -149,22 +159,54 @@ local function Log(r, how, rows, full)
     while #log > LOG_MAX do table_remove(log, 1) end
 end
 
+-- A request's class and the asker the log names, from the askers it has now
+local function Settle(r)
+    r.asked = false
+    for who, asked in pairs(r.askers) do
+        r.asked = r.asked or asked
+        if r.askers[r.who] == nil then r.who = who end
+    end
+end
+
+-- Into the list behind the asked ones: the last of those, or the first of the background
+local function Place(r)
+    local at = 1
+    while Q.requests[at] and Q.requests[at].asked do at = at + 1 end
+    table_insert(Q.requests, at, r)
+end
+
+-- The request ended this way for its askers (askedOnly: for those who asked, the background ones wait on)
+local function EndFor(r, how, askedOnly)
+    local ended = Q.ended[r.key] or {}
+    Q.ended[r.key] = ended
+    for who, asked in pairs(r.askers) do
+        if asked or not askedOnly then ended[who] = { how = how, at = GetTime() } end
+    end
+end
+
 -- A search of a request is over: "answered" or "empty" (nothing listed) end the request; "silent" (no answer, or one that
--- told nothing) and "refused" send it once more, right after the lead requests that wait (the rows looked at), and end it
+-- told nothing) and "refused" send it once more, right after the asked requests that wait (the rows looked at), and end it
 -- the second time. An item of unknown kind is searched the plain way then, also after an item search that found nothing
 local function SearchOver(r, how)
-    if r.dropped then return end
+    if next(r.askers) == nil then return end -- dropped
     if (how == "silent" or how == "refused") and r.tries < TRIES then
-        for _, other in ipairs(Q.requests) do
-            if other.key == r.key then return end -- asked anew meanwhile: that request goes on
+        for i, other in ipairs(Q.requests) do
+            if other.key == r.key then -- asked anew meanwhile: that request goes on, for these askers too
+                for who, asked in pairs(r.askers) do other.askers[who] = other.askers[who] or asked end
+                local was = other.asked
+                Settle(other)
+                if other.asked ~= was then
+                    table_remove(Q.requests, i)
+                    Place(other)
+                end
+                return
+            end
         end
         if r.unsure then r.call = "c" end
-        local at = 1
-        while Q.requests[at] and Q.requests[at].lead do at = at + 1 end
-        table_insert(Q.requests, at, r)
+        Place(r)
         return
     end
-    Q.ended[r.key] = { how = how, at = GetTime() }
+    EndFor(r, how)
     if FM.BuyCheckEnded then FM.BuyCheckEnded(r.key) end -- the Buy tab's bar (ui/Buy.lua)
 end
 
@@ -204,41 +246,72 @@ local function Shown(frame)
     return ok and not FM.IsSecret(shown) and shown == true
 end
 
--- Blizzard shows an item's Buy or Sell page, whose list a search of an item sold per auction would replace
-local function ItemPageShown()
-    local ahFrame = _G.AuctionHouseFrame
-    return type(ahFrame) == "table" and (Shown(ahFrame.ItemBuyFrame) or Shown(ahFrame.ItemSellFrame))
+-- The item a page of Blizzard's shows, nil while it is closed or does not tell (only reads the page)
+local function ItemOf(page)
+    if not Shown(page) then return nil end
+    local ok, itemID = pcall(function()
+        if type(page.itemKey) == "table" then return page.itemKey.itemID end -- an item's Buy page
+        if type(page.GetItemID) == "function" then -- a commodity's Buy page (its list's item until its link is known)
+            return page:GetItemID() or type(page.ItemList) == "table" and page.ItemList.itemID or nil
+        end
+        local loc = type(page.GetItem) == "function" and page:GetItem() -- the two Sell pages: the bag item's place
+        return loc and C_Item.DoesItemExist(loc) and C_Item.GetItemID(loc) or nil
+    end)
+    return ok and type(itemID) == "number" and not FM.IsSecret(itemID) and itemID or nil
 end
 
--- A page that holds a Sell tab request back on top of the sniper's pause: any commodity Buy page (the sniper's own
--- pause lets the Buy page of a sniped item be, where it searches that item only; review round 1 of PR 100), and for
--- an item sold per auction its Buy and Sell pages
-local function RequestPageShown(kind)
-    local ahFrame = _G.AuctionHouseFrame
-    if type(ahFrame) == "table" and Shown(ahFrame.CommoditiesBuyFrame) then return true end
-    return kind == "i" and ItemPageShown()
+local PAGES = { "CommoditiesBuyFrame", "CommoditiesSellFrame", "ItemBuyFrame", "ItemSellFrame" }
+
+-- The item is the one a Buy or Sell page of Blizzard's shows
+local function OnPage(key)
+    local ahFrame, itemID = _G.AuctionHouseFrame, FM.ItemIDFromKey(key)
+    if type(ahFrame) ~= "table" or not itemID then return false end
+    for _, name in ipairs(PAGES) do
+        if ItemOf(ahFrame[name]) == itemID then return true end
+    end
+    return false
 end
 
--- Why no search may go out now (nil = it may); gap: the pause since the last search of anyone; kind "i": a search of
--- an item sold per auction
-function FM.SearchHeld(gap, kind)
+-- A page of Blizzard's whose list a background search would replace (kind "i": of an item sold per auction): a
+-- commodity's Sell page, any commodity's Buy page (the sniper's own pause lets the one of a sniped item be, where it
+-- searches that item only; review round 1 of PR 100), and for an item sold per auction its Buy and Sell pages
+local function PageHolds(kind)
+    if FM.SnipePageInTheWay and FM.SnipePageInTheWay() then return true end
+    local ahFrame = _G.AuctionHouseFrame
+    if type(ahFrame) ~= "table" then return false end
+    if Shown(ahFrame.CommoditiesBuyFrame) then return true end
+    return kind == "i" and (Shown(ahFrame.ItemBuyFrame) or Shown(ahFrame.ItemSellFrame))
+end
+
+-- A purchase on its way keeps the AH to itself: the Buy tab's (its confirm goes first, FRV-496), the sniper's, or
+-- Blizzard's buy window
+local function Purchasing()
+    return FM.PurchaseWaits ~= nil and FM.PurchaseWaits() or FM.SnipeBuying ~= nil and FM.SnipeBuying()
+        or FM.BlizzardBuying ~= nil and FM.BlizzardBuying()
+end
+
+-- Why no search may go out now (nil = it may): "closed" (the AH), "combat", "scan" (a deep scan), "purchase", "answer"
+-- (one is on its way, or went out less than gap seconds ago), "throttle" (the AH's), "none" (no such call)
+function FM.SearchHeld(gap)
     Expire()
-    local now = GetTime()
-    if Q.waiting then return "waiting for an answer" end
-    if now - Q.lastSent < (gap or GAP) then return "too soon" end
-    if not FM.ahOpen then return "the AH is closed" end
-    if InCombatLockdown and InCombatLockdown() then return "in combat" end
-    if FM.SearchDeepScanBusy() then return "a deep scan" end
-    if FM.PurchaseWaits and FM.PurchaseWaits() then return "a purchase" end -- its confirm goes first (FRV-496)
-    if FM.SnipePageInTheWay and FM.SnipePageInTheWay() then return "a Blizzard page" end
-    if kind == "i" and ItemPageShown() then return "a Blizzard page" end
+    if not FM.ahOpen then return "closed" end
+    if InCombatLockdown and InCombatLockdown() then return "combat" end
+    if FM.SearchDeepScanBusy() then return "scan" end
+    if Purchasing() then return "purchase" end
+    if Q.waiting or GetTime() - Q.lastSent < (gap or GAP) then return "answer" end
     local ah = C_AuctionHouse
-    if not (ah and ah.SendSearchQuery and ah.MakeItemKey) then return "no search" end
-    if ah.IsThrottledMessageSystemReady and not ah.IsThrottledMessageSystemReady() then return "the AH's throttle" end
+    if not (ah and ah.SendSearchQuery and ah.MakeItemKey) then return "none" end
+    if ah.IsThrottledMessageSystemReady and not ah.IsThrottledMessageSystemReady() then return "throttle" end
     return nil
 end
 
--- Sends the search of one item for who ("sniper", "sell", "buy", "undercut"; kind "i" = an item sold per auction:
+-- The sniper snipes: the list waits for its turn in the sniper's tick, which rests while a page of Blizzard's is in its
+-- way (an asked request goes out from here then, FRV-728)
+local function SniperHasAH()
+    return FM.SnipeIsActive ~= nil and FM.SnipeIsActive() and not (FM.SnipePageInTheWay and FM.SnipePageInTheWay())
+end
+
+-- Sends the search of one item for who ("sniper", "sell", "buy", "undercut", "flips"; kind "i" = an item sold per auction:
 -- SendSellSearchQuery with your auctions apart); returns its item ID and the time it went out, nil when the client
 -- refused it. The caller has checked FM.SearchHeld (the sniper: its own checks of the same things)
 function FM.SearchSend(key, who, kind)
@@ -317,12 +390,36 @@ local function CallKnown(r)
     return r.call ~= nil
 end
 
--- The first request that can go: its call is known and no Blizzard page holds it back; nil without one
+-- The first request that can go: its call is known, and for a background one no asked one waits and no page of Blizzard's
+-- is in its way; nil without one
 local function NextIndex()
+    local asked = Q.requests[1] ~= nil and Q.requests[1].asked -- (they stand first)
     for i, r in ipairs(Q.requests) do
-        if CallKnown(r) and not RequestPageShown(r.call) then return i end
+        if r.asked == asked and CallKnown(r) and (asked or not PageHolds(r.call)) then return i end
     end
     return nil
+end
+
+-- An asked request of the item Blizzard's page shows, whose last answer is fresh: that answer counts, nothing is sent
+-- (FRV-728). Not one asked anew because that answer is known to be outdated (what it listed could not be bought)
+local function PageAnswers(r)
+    return r.asked and not r.anew and r.tries == 0 and FM.FreshAnswer(r.key) ~= nil and OnPage(r.key)
+end
+
+local function AnswerFromPage()
+    for i = #Q.requests, 1, -1 do
+        local r = Q.requests[i]
+        if PageAnswers(r) then
+            EndFor(r, "answered", true)
+            table_remove(Q.requests, i)
+            for who, asked in pairs(r.askers) do
+                if asked then r.askers[who] = nil end
+            end
+            Settle(r)
+            if next(r.askers) ~= nil then Place(r) end -- (a background asker wants a new one)
+            if FM.BuyCheckEnded then FM.BuyCheckEnded(r.key) end
+        end
+    end
 end
 
 local function SendRequest(i)
@@ -358,10 +455,8 @@ local function Tick()
         return
     end
     Expire()
-    if not Q.requests[1] then return end
-    -- the sniper snipes: the list waits for its turn in the sniper's tick
-    if FM.SnipeIsActive and FM.SnipeIsActive() then return end
-    if FM.SearchHeld(nil) then return end
+    AnswerFromPage()
+    if not Q.requests[1] or SniperHasAH() or FM.SearchHeld(nil) then return end
     local i = NextIndex()
     if i then SendRequest(i) end
 end
@@ -371,42 +466,85 @@ local function SafeTick()
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end
 
--- A search of one item (kind, told: FM.SearchKind's answer, nil while it is not known) for who ("sell": the Sell tab, the
--- default; "buy": the Buy tab; "undercut": Undercut scan). An item already in the list stays once, at its place; lead
--- puts it first and drops an older lead request of the same asker that has not gone out (the newest row looked at
--- replaces the one before). A full list takes no more plain requests (false); returns at once
-function FM.SearchRequest(key, kind, who, lead, told)
+-- The request of the item whose search is on its way, or whose answer's rows are read next, and which of the two
+local function Running(key)
+    local w = Q.waiting
+    if w and w.request and w.key == key then return w.request, "sent" end
+    local itemID = FM.ItemIDFromKey(key)
+    local r = itemID and Q.reading[itemID]
+    if r and r.key == key then return r, "reading" end
+    return nil
+end
+
+-- who no longer waits for the list's i-th request: it goes when nobody else wants it, else it keeps their class
+local function Leave(i, who)
+    local r = Q.requests[i]
+    r.askers[who] = nil
+    if next(r.askers) == nil then
+        table_remove(Q.requests, i)
+        return
+    end
+    local was = r.asked
+    Settle(r)
+    if r.asked ~= was then
+        table_remove(Q.requests, i)
+        Place(r)
+    end
+end
+
+-- A check of one item (kind, told: FM.SearchKind's answer, nil while it is not known) for who ("sell": the Sell tab, the
+-- default; "buy": the Buy tab; "undercut": Undercut scan; "flips": the flip check). asked: somebody waits for it, it
+-- goes first and replaces the older one who asked for that has not gone out; else it is background work. An item whose
+-- search is on its way is not searched twice: its answer is who's too, unless who asks anew (its last answer is known to
+-- be outdated). A full list takes no more background requests (false); returns at once
+function FM.SearchRequest(key, kind, who, asked, told, anew)
     if type(key) ~= "string" or not FM.ahOpen then return false end
-    who = who or "sell"
+    who, asked = who or "sell", asked and true or false
     local list = Q.requests
+    local running = not anew and Running(key)
     local at = Find(key)
-    if lead or not at then
-        if not lead and #list >= MAX_REQUESTS then return false end
-        if not kind then FM.SearchLoadItem(key) end
-        Q.ended[key] = nil -- a new check: how the last one ended counts no more
-        local r = { key = key, call = kind, told = told, who = who, at = GetTime(), lead = lead, tries = 0 }
-        if lead then
-            for i = #list, 1, -1 do
-                if list[i].key == key or (list[i].lead and list[i].who == who) then table_remove(list, i) end
-            end
-            table_insert(list, 1, r)
-            while #list > MAX_REQUESTS do table_remove(list) end
-        else
-            list[#list + 1] = r
+    local was = at and list[at]
+    if not (asked or running or was) and #list >= MAX_REQUESTS then return false end
+    if Q.ended[key] then Q.ended[key][who] = nil end -- a new check: how the last one ended counts no more
+    if asked then
+        for i = #list, 1, -1 do
+            if list[i].key ~= key and list[i].askers[who] then Leave(i, who) end
         end
-    elseif kind and not list[at].unsure then
-        list[at].call, list[at].told = kind, told
+        -- one on its way stays who's, but nobody looks at that row any more: its second search is background work
+        local function Past(r)
+            if r and r.key ~= key and r.askers[who] then
+                r.askers[who] = false
+                Settle(r)
+            end
+        end
+        Past(Q.waiting and Q.waiting.request)
+        for _, r in pairs(Q.reading) do Past(r) end
+        at = Find(key)
+    end
+    if running then
+        running.askers[who] = running.askers[who] or asked
+        if asked then running.who = who end
+        Settle(running)
+    elseif was and not asked then
+        was.askers[who] = was.askers[who] or false
+        if kind and not was.unsure then was.call, was.told = kind, told end
+    else
+        if not kind then FM.SearchLoadItem(key) end
+        local r = { key = key, call = kind, told = told, askers = was and was.askers or {}, asked = asked, who = who,
+            at = was and was.at or GetTime(), anew = anew or was and was.anew, tries = 0 }
+        r.askers[who] = asked
+        if at then table_remove(list, at) end
+        table_insert(list, asked and 1 or #list + 1, r)
     end
     if not Q.ticker and C_Timer and C_Timer.NewTicker then Q.ticker = C_Timer.NewTicker(TICK, SafeTick) end
     SafeTick()
     return true
 end
 
--- Whether a request waits to go out (of who when given): Undercut scan (ui/AuctionsCancel.lua) asks only while none of
--- the Sell tab's waits, so it never pushes the Sell tab's row back
+-- Whether a request waits to go out (of who when given)
 function FM.SearchRequestWaiting(who)
     for _, r in ipairs(Q.requests) do
-        if not who or r.who == who then return true end
+        if not who or r.askers[who] ~= nil then return true end
     end
     return false
 end
@@ -415,54 +553,84 @@ end
 function FM.SearchRequestCount(who)
     local n = 0
     for _, r in ipairs(Q.requests) do
-        if r.who == who then n = n + 1 end
+        if r.askers[who] ~= nil then n = n + 1 end
     end
     return n
 end
 
--- The requests of who that have not gone out are dropped (the Buy tab hidden or its list changed); one on its way goes
--- out no second time
+-- who wants its requests no more (the Buy tab hidden or its list changed): those of nobody else leave the list; one on
+-- its way goes out no second time for who
 function FM.SearchRequestDrop(who)
-    local list = Q.requests
-    for i = #list, 1, -1 do
-        if list[i].who == who then table_remove(list, i) end
+    for i = #Q.requests, 1, -1 do
+        if Q.requests[i].askers[who] ~= nil then Leave(i, who) end
     end
-    local w = Q.waiting
-    if w and w.request and w.who == who then w.request.dropped = true end
-    for _, r in pairs(Q.reading) do
-        if r.who == who then r.dropped = true end
+    local function Forget(r)
+        r.askers[who] = nil
+        Settle(r)
     end
+    if Q.waiting and Q.waiting.request then Forget(Q.waiting.request) end
+    for _, r in pairs(Q.reading) do Forget(r) end
 end
 
--- Where the item's request is (the post bar's and the Buy tab's words), nil without a running one: "loading" (it waits
--- for the item's data), "queued", "sent" (its search is on its way), "reading" (answered, its rows are read next)
-function FM.SearchRequestState(key)
+-- What the list's request waits for: "combat", "scan", "purchase", "page" (a background one: Blizzard's page), "sniper"
+-- (its turn while sniping), "throttle", or "answer" (the searches before it)
+local function Reason(r)
+    local held = FM.SearchHeld(nil)
+    if held == "combat" or held == "scan" or held == "purchase" then return held end
+    if not r.asked and PageHolds(r.call) then return "page" end
+    if SniperHasAH() then return "sniper" end
+    return held == "throttle" and held or "answer"
+end
+
+-- Where who's request of the item is (who nil: anyone's), nil without a running one: "loading" (it waits for the item's
+-- data), "queued" and why (Reason above), "sent" (its search is on its way), "reading" (answered, its rows are read next)
+function FM.SearchRequestState(key, who)
     local i = Find(key)
-    if i then return Q.requests[i].call and "queued" or "loading" end
-    local w = Q.waiting
-    if w and w.request and w.key == key then return "sent" end
-    local itemID = FM.ItemIDFromKey(key)
-    local r = itemID and Q.reading[itemID]
-    if r and r.key == key then return "reading" end
+    local r = i and Q.requests[i]
+    if r and (not who or r.askers[who] ~= nil) then
+        if not r.call then return "loading" end
+        return "queued", Reason(r)
+    end
+    local running, state = Running(key)
+    if running and (not who or running.askers[who] ~= nil) then return state end
     return nil
 end
 
--- How the item's last request of this AH visit ended, nil without one: { how, at = GetTime() }; how = "answered", "empty"
--- (nothing listed), "silent" (no answer, also not to its second search), "refused" (the client took neither)
-function FM.SearchRequestEnded(key)
-    return Q.ended[key]
+local CHECKING = "Checking the price at the AH..."
+local REASON_TEXT = {
+    scan = "A deep scan is reading the AH: the check follows it.",
+    purchase = "A purchase is on its way: the check follows it.",
+    throttle = "The AH is busy: a moment.",
+    combat = "In combat: the check waits.",
+    sniper = "The sniper has the AH: the check goes out in its turn.",
+}
+
+-- The bars' words for who's running check of the item, nil without one
+function FM.SearchRequestText(key, who)
+    local state, reason = FM.SearchRequestState(key, who)
+    if not state then return nil end
+    return state == "loading" and "Loading the item's data..." or REASON_TEXT[reason] or CHECKING
+end
+
+-- Whether the search of the item on its way, or its answer read now, is for who alone (the flip check's answers are
+-- logged less often, scan/Search.lua)
+function FM.SearchOnlyFor(key, who)
+    local r = Running(key)
+    return r ~= nil and r.askers[who] ~= nil and next(r.askers, next(r.askers)) == nil
+end
+
+-- How who's last request of the item in this AH visit ended, nil without one: { how, at = GetTime() }; how = "answered",
+-- "empty" (nothing listed), "silent" (no answer, also not to its second search), "refused" (the client took neither)
+function FM.SearchRequestEnded(key, who)
+    return Q.ended[key] and Q.ended[key][who]
 end
 
 -- Whether that request failed (no answer, refused) and no answer of any search came since
-function FM.SearchRequestFailed(key)
-    local e = Q.ended[key]
+function FM.SearchRequestFailed(key, who)
+    local e = FM.SearchRequestEnded(key, who)
     if not (e and (e.how == "silent" or e.how == "refused")) then return false end
-    for _, list in ipairs({ FM.live or {}, FM.livePartial or {} }) do
-        local answer = list[key]
-        local t = type(answer) == "table" and answer.t
-        if type(t) == "number" and FM.Now() - t < GetTime() - e.at then return false end
-    end
-    return true
+    local _, t = FM.LiveAnswer(key, nil, 0)
+    return not (t and FM.Now() - t < GetTime() - e.at)
 end
 
 FM.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
@@ -471,7 +639,8 @@ end)
 
 FM.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
     local itemID = type(itemKey) == "table" and itemKey.itemID
-    if type(itemID) == "number" and not FM.IsSecret(itemID) then FM.SearchAnswered(itemID) end
+    -- (one "of the ..." variant's answer is never ours: the queue asks for the whole item, FRV-727)
+    if type(itemID) == "number" and not FM.IsSecret(itemID) and FM.WholeItemKey(itemKey) then FM.SearchAnswered(itemID) end
 end)
 
 FM.On("AUCTION_HOUSE_CLOSED", function()

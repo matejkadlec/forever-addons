@@ -4,6 +4,117 @@ local _, FM = ...
 -- while it is open), "FM: scan" starts a deep scan (FRV-84; disabled while one runs or the server's 15 minutes are
 -- not over, the tooltip says why), "FM: table" opens the market table. A part that is off has no button, and
 -- "Show the FM: buttons on the Auction House window" off hides all three (FRV-596, FM.AHButtonShown).
+-- The marketplace's search in Blizzard's own Auction House window (FM.SearchAtAH), where a click on a row goes while the
+-- Buy tab is hidden (FRV-738; the search of every click until FRV-503).
+
+---------------------------------------------------------------- the search in Blizzard's window
+
+-- The sorts of Blizzard's Buy list (its saved g_auctionHouseSortsBySearchContext of the browse), copied; price, then
+-- name like Blizzard's browse default without them
+local function BrowseSorts()
+    local order = Enum and Enum.AuctionHouseSortOrder
+    if not order then return {} end
+    local sorts = {}
+    local saved = _G.g_auctionHouseSortsBySearchContext
+    local context = AuctionHouseSearchContext and AuctionHouseSearchContext.BrowseAll
+    local list = type(saved) == "table" and context ~= nil and saved[context]
+    if type(list) == "table" then
+        for _, s in ipairs(list) do
+            if type(s) == "table" and type(s.sortOrder) == "number" then
+                sorts[#sorts + 1] = { sortOrder = s.sortOrder, reverseSort = s.reverseSort == true }
+            end
+        end
+    end
+    if #sorts == 0 then
+        sorts = { { sortOrder = order.Price, reverseSort = false }, { sortOrder = order.Name, reverseSort = false } }
+    end
+    return sorts
+end
+
+-- An entry of a search: an item key, or { key, name, ... } (FM.ShoppingList has both)
+local function EntryKey(entry)
+    if type(entry) == "table" then return entry.key end
+    return entry
+end
+
+-- An entry's name as Blizzard's search box takes it: the row's own of its variant ("Engraved Pauldrons of Power",
+-- FRV-271), else the item's; nil while it is not known (FM.GetName gives "item:...")
+local function EntryName(entry)
+    local name = type(entry) == "table" and entry.name or nil
+    if type(name) ~= "string" or FM.IsSecret(name) or name == "" then
+        local key = EntryKey(entry)
+        name = key and FM.GetName(key)
+    end
+    if type(name) ~= "string" or name:find("^item:") then return nil end
+    return name
+end
+
+-- Blizzard's Buy list shown with this text in its search box. The box empties when the search bar shows, so the text goes
+-- in after the page. SetDisplayMode runs from AddOn code here, so only from another page (docs/forever-api-notes.md,
+-- Auction House: taint)
+local function ShowBrowse(text)
+    local frame, modes = _G.AuctionHouseFrame, _G.AuctionHouseFrameDisplayMode
+    if not (frame and modes and modes.Buy) then return end
+    if frame.GetDisplayMode and frame.SetDisplayMode and frame:GetDisplayMode() ~= modes.Buy then
+        pcall(frame.SetDisplayMode, frame, modes.Buy)
+    end
+    if frame.SetSearchText then pcall(frame.SetSearchText, frame, text) end
+end
+
+-- Searches these entries (EntryKey) in Blizzard's own Auction House window and shows its Buy list.
+-- One item: the search of its name, as typed into the search box, which shows it (none of the player's filters, which
+-- could hide it). Several, or one without a known name: one search by item ID for all of them (C_AuctionHouse.
+-- SearchForItemKeys), the box empty. Both answers arrive as any browse's, so Blizzard's list shows them. Returns how many
+-- items it searched, or nil and why not
+function FM.SearchAH(entries)
+    local api = C_AuctionHouse
+    local ids, seen = {}, {}
+    for _, entry in ipairs(entries) do
+        local key = EntryKey(entry)
+        local id = key and FM.ItemIDFromKey(key)
+        if id and not seen[id] then
+            seen[id] = true
+            ids[#ids + 1] = id
+        end
+    end
+    if not ids[1] then return 0 end
+    local name = not entries[2] and EntryName(entries[1]) or nil
+    local ok, err
+    if name and api and api.SendBrowseQuery then
+        ok, err = pcall(api.SendBrowseQuery, { searchString = name, sorts = BrowseSorts() })
+    elseif api and api.SearchForItemKeys and api.MakeItemKey then
+        local itemKeys = {}
+        for _, id in ipairs(ids) do
+            local made, itemKey = pcall(api.MakeItemKey, id)
+            if made and type(itemKey) == "table" then itemKeys[#itemKeys + 1] = itemKey end
+        end
+        if not itemKeys[1] then return 0 end
+        ok, err = pcall(api.SearchForItemKeys, itemKeys, BrowseSorts())
+        name = nil
+    else
+        return nil, "this client has no such search"
+    end
+    if not ok then return nil, tostring(err) end
+    ShowBrowse(name or "")
+    return #ids
+end
+
+-- What the clicks and buttons that lead to the Buy tab do while it is hidden (FRV-738): the entries searched in Blizzard's
+-- Auction House window, the chat saying why when that cannot be. Returns how many items it searched, nil for none
+function FM.SearchAtAH(entries)
+    if not FM.ahOpen then
+        FM.Print("Open the Auction House to search it.")
+        return nil
+    end
+    local n, err = FM.SearchAH(entries)
+    if not n then
+        FM.PrintError("Failed to search the AH: " .. tostring(err))
+        return nil
+    end
+    return n > 0 and n or nil
+end
+
+---------------------------------------------------------------- the buttons
 
 local button
 local scanButton
@@ -124,7 +235,8 @@ local function CreateButton()
         -- its tabs as they are since 1.88 (FRV-427: Materials, Favorites and Vendor are no tabs any more)
         GameTooltip:AddLine("The plan, crafts and flips; what to sell and your auctions; recipes to learn, mobs to farm and gear upgrades; your profit and every item's prices. Also /fm"
             .. (key and (" or the key " .. GetBindingText(key)) or "") .. ".", 1, 1, 1, true)
-        GameTooltip:AddLine("Click a row (AH open): what it buys at the AH opens on the Buy tab, with live prices and a Buy button.", 0.6, 0.8, 1, true)
+        GameTooltip:AddLine(FM.BuyTabOn() and "Click a row (AH open): what it buys at the AH opens on the Buy tab, with live prices and a Buy button."
+            or "Click a row (AH open): what it buys is searched here, in the Auction House's own window.", 0.6, 0.8, 1, true)
         GameTooltip:AddLine((FM.GuideKeys("row.snipe") and (FM.GuideKeys("row.snipe") .. " a row: snipe") or "Snipe") .. " what it buys at the AH at the table's prices (a pick: what is still to buy of every AH purchase of its plan). Its right-click menu: Snipe materials... (how many items, what is still missing) or, on Picks, Add plan to sniper.", 0.6, 0.8, 1, true)
         GameTooltip:Show()
     end)

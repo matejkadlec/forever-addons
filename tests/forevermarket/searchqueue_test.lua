@@ -3,17 +3,20 @@
 -- Rules:
 --   * one search at a time: the next waits for the answer (its result event), at most 3 seconds, and goes at least
 --     0.65 seconds after the last one of anyone
---   * a request goes out at once while the sniper does not snipe; requests wait in a short first-in first-out list,
---     never an item twice; a lead request (the Sell tab's row, the Buy tab's selected row) goes first and replaces its
---     asker's older lead request (FRV-97; until 1.147 the newest request replaced any older one)
+--   * a request goes out at once while the sniper does not snipe; requests wait in a short list, never an item twice, in
+--     two classes (FRV-728): asked (the rows looked at) first, the newest of them first, each replacing its asker's older
+--     one; background (a Buy list's rows, Undercut scan, the flip check) first in first out, only while no asked one waits
+--   * state and end are the asker's own; a request that waits says what for; two askers of one item share its search
 --   * while the sniper snipes its searches come first: the request goes in the sniper's slot once the sniper has
 --     nothing to search, or after waiting 2 seconds; the sniper's own tick holds back while the request's search is on
 --     its way or went out less than 0.65 seconds ago
---   * nothing goes out while the AH is closed, in combat, while a deep scan wants the AH, while Blizzard shows a page
---     whose list a search would replace, or while the AH's throttle is not ready
+--   * nothing goes out while the AH is closed, in combat, while a deep scan wants the AH, during a purchase, or while the
+--     AH's throttle is not ready
+--   * a background request waits while Blizzard shows a page whose list a search would replace; an asked one goes out,
+--     and one of the page's own item is answered by its fresh entry, without a search (FRV-728)
 --   * an item sold per auction is searched with SendSellSearchQuery (your auctions apart), a commodity with
---     SendSearchQuery; an item search also waits while Blizzard shows an item's Buy or Sell page
---   * a Sell tab request also waits while Blizzard shows any commodity Buy page, a sniped item's too (the sniper's own
+--     SendSearchQuery; a background item search also waits while Blizzard shows an item's Buy or Sell page
+--   * a background request also waits while Blizzard shows any commodity Buy page, a sniped item's too (the sniper's own
 --     pause lets that page be; review round 1 of PR 100), in the queue's tick and in the sniper's slot
 --   * which search fits an item: one rule for every asker (FM.SearchKind, FRV-726), the sources in their order
 --   * every request ends: a search without an answer, or one the client refuses, goes out once more, then the request
@@ -71,7 +74,7 @@ H.test("search queue: a Sell request goes at once, one search at a time, 0.65 s 
     H.same(env.sent[2], { "search", 4234, false }, "the next does not wait for that")
     FM.SearchRead(2318, 3, true, true)
     H.eq(FM.SearchRequestState("2318"), nil, "read")
-    H.eq(FM.SearchRequestEnded("2318").how, "answered", "its end")
+    H.eq(FM.SearchRequestEnded("2318", "sell").how, "answered", "its end")
     -- an answer that never comes is given up after 3 seconds, searched once more, then given up for good
     FM.SearchRequest("2589", "c")
     Tick(env, 2.9)
@@ -80,7 +83,7 @@ H.test("search queue: a Sell request goes at once, one search at a time, 0.65 s 
     H.same(env.sent[3], { "search", 4234, false }, "after 3 s once more")
     Tick(env, 3.1)
     H.same(env.sent[4], { "search", 2589, false }, "after 3 s more the next goes")
-    H.same({ FM.SearchRequestEnded("4234").how, FM.SearchRequestFailed("4234") }, { "silent", true }, "the first one failed")
+    H.same({ FM.SearchRequestEnded("4234", "sell").how, FM.SearchRequestFailed("4234", "sell") }, { "silent", true }, "the first one failed")
     -- 0.65 s after the last one of anyone
     Answer(FM, env, 2589)
     FM.SearchRequest("2592", "c")
@@ -100,14 +103,14 @@ H.test("search queue: requests go first in, first out, never an item twice; an i
     env.throttle = true
     Tick(env, 0.2)
     H.same(env.sent, { { "search", 2318, false } }, "the first asked goes first")
-    H.same({ FM.SearchRequestState("2318"), FM.SearchRequestState("2488") }, { "sent", "queued" }, "the second waits its turn")
+    H.same({ FM.SearchRequestState("2318"), FM.SearchRequestState("2488") }, { "sent", "queued", "answer" }, "the second waits its turn")
     Answer(FM, env, 2318)
     Tick(env, 0.7)
     H.same(env.sent[2], { "sell", 2488, true }, "then the item, as a sell search with your auctions apart")
     H.eq(FM.SearchRequestWaiting(), false, "the list is empty")
 end)
 
-H.test("search queue: a lead request goes first and replaces its asker's older lead; a full list refuses more", function()
+H.test("search queue: an asked request goes first and replaces its asker's older one; a full list refuses more background", function()
     local FM, env = Load()
     env.throttle = false
     for _, key in ipairs({ "1", "2", "3" }) do FM.SearchRequest(key, "c", "buy") end
@@ -117,15 +120,16 @@ H.test("search queue: a lead request goes first and replaces its asker's older l
     FM.SearchRequest("2", "c", "buy", true)
     local keys = {}
     for i, r in ipairs(FM.searchQueue.requests) do keys[i] = r.key end
-    H.eq(table.concat(keys, " "), "2 10 1 3", "the newest lead first, the older leads of buy gone, the Sell row's kept")
+    H.eq(table.concat(keys, " "), "2 10 1 3", "the newest asked first, the older ones of buy gone, the Sell row's kept")
     FM.SearchRequestDrop("buy")
     keys = {}
     for i, r in ipairs(FM.searchQueue.requests) do keys[i] = r.key end
     H.eq(table.concat(keys, " "), "10", "Drop takes only that asker's requests")
     for i = 1, 7 do H.eq(FM.SearchRequest(tostring(100 + i), "c", "buy"), true, "room for " .. i) end
-    H.eq(FM.SearchRequest("200", "c", "buy"), false, "eight wait: a plain request is refused")
-    H.eq(FM.SearchRequest("300", "c", "sell", true), true, "a lead request still goes in")
-    H.eq(#FM.searchQueue.requests, 8, "the last one dropped for it")
+    H.eq(FM.SearchRequest("200", "c", "buy"), false, "eight wait: a background request is refused")
+    H.eq(FM.SearchRequest("300", "c", "sell", true), true, "an asked one still goes in")
+    H.eq(FM.SearchRequest("101", "c", "undercut"), true, "and one that waits already, for another asker too")
+    H.eq(#FM.searchQueue.requests, 8, "in place of the Sell row before it, nothing else dropped")
     H.eq(FM.searchQueue.requests[1].key, "300", "first")
 end)
 
@@ -166,7 +170,7 @@ H.test("search queue: while the sniper snipes, the list and the sniper take turn
     H.same(env.sent, { { "search", 1, false }, { "search", 2, false } }, "in their order")
 end)
 
-H.test("search queue: never with the AH closed, in combat, for a deep scan or over Blizzard's pages", function()
+H.test("search queue: never with the AH closed, in combat, for a deep scan, and a background one not over Blizzard's pages", function()
     local FM, env = Load()
     env.InCombatLockdown = function() return env.combat == true end
     env.combat = true
@@ -202,7 +206,7 @@ H.test("search queue: never with the AH closed, in combat, for a deep scan or ov
     H.eq(#env.sent, 2, "nothing went out")
 end)
 
-H.test("search queue: a Sell request waits over any commodity Buy page, a sniped item's too (review round 1)", function()
+H.test("search queue: a background request waits over any commodity Buy page, a sniped item's too (review round 1)", function()
     local FM, env = Load()
     env.page = nil -- the sniper's own check lets the Buy page of a sniped item be
     env.AuctionHouseFrame = { CommoditiesBuyFrame = { IsShown = function() return true end } }
@@ -214,6 +218,184 @@ H.test("search queue: a Sell request waits over any commodity Buy page, a sniped
     H.eq(FM.SearchRequestTurn(true), false, "the sniper's slot too")
     env.AuctionHouseFrame = nil
     H.eq(FM.SearchRequestTurn(true), true, "the page closed: it goes")
+end)
+
+---------------------------------------------------------------- FRV-728
+
+-- A page of Blizzard's AH window that is shown: its frame's name, how it tells its item
+local function Page(env, name, fields)
+    fields.IsShown = function() return true end
+    env.AuctionHouseFrame = { [name] = fields }
+end
+
+H.test("search queue: background work goes only while no row looked at waits (FRV-728)", function()
+    local FM, env = Load()
+    env.throttle = false
+    FM.SearchRequest("1", "c", "undercut")
+    FM.SearchRequest("2", "c", "flips")
+    FM.SearchRequest("3", nil, "sell", true) -- its data is not loaded yet
+    env.throttle = true
+    Tick(env, 0.2)
+    H.eq(#env.sent, 0, "the asked one waits for its data: the background waits too")
+    FM.ItemStacks = function() return true end
+    for _, id in ipairs({ 3, 1, 2 }) do
+        Tick(env, 0.7)
+        H.eq(env.sent[#env.sent][2], id, "in its turn")
+        Answer(FM, env, id)
+    end
+    -- two items looked at: the newest first, each asker keeps its own
+    env.throttle = false
+    FM.SearchRequest("4", "c", "sell", true)
+    FM.SearchRequest("5", "c", "buy", true)
+    env.throttle = true
+    Tick(env, 0.7)
+    H.eq(env.sent[4][2], 5, "the newest")
+end)
+
+H.test("search queue: state and end are the asker's own; two askers of one item share its search (FRV-728)", function()
+    local FM, env = Load()
+    FM.SearchRequest("1", "c", "undercut")
+    H.same({ (FM.SearchRequestState("1", "undercut")), FM.SearchRequestState("1", "buy"), FM.SearchRequestText("1", "sell") },
+        { "sent", nil, nil }, "Undercut scan's search is no bar's")
+    H.eq(FM.SearchOnlyFor("1", "undercut"), true, "its alone")
+    -- the row of that item is clicked on Buy
+    FM.SearchRequest("1", "c", "buy", true)
+    H.same({ #env.sent, (FM.SearchRequestState("1", "buy")), FM.SearchRequestText("1", "buy") },
+        { 1, "sent", "Checking the price at the AH..." }, "the search on its way is Buy's too")
+    H.eq(FM.SearchOnlyFor("1", "undercut"), false, "not alone")
+    Tick(env, 3.1)
+    Tick(env, 3.1)
+    H.same({ FM.SearchRequestFailed("1", "buy"), FM.SearchRequestFailed("1", "undercut"), FM.SearchRequestFailed("1", "sell") },
+        { true, true, false }, "failed for both, not for Sell")
+    -- one that waits for two: one asker leaves, the other's stays, in its class
+    env.throttle = false
+    FM.SearchRequest("2", "c", "undercut")
+    FM.SearchRequest("2", "c", "buy", true)
+    FM.SearchRequest("3", "c", "buy", true)
+    local requests = FM.searchQueue.requests
+    H.same({ #requests, requests[1].key, requests[2].key, requests[2].asked, requests[2].who }, { 2, "3", "2", false, "undercut" },
+        "Buy looks at another row: the scan still wants the first, in the background")
+    FM.SearchRequestDrop("undercut")
+    H.same({ #requests, requests[1].key }, { 1, "3" }, "and goes with the scan")
+end)
+
+H.test("search queue: a second search has the class of those who still want it (FRV-728)", function()
+    -- the row was clicked and left while its search was on its way
+    local FM, env = Load()
+    FM.SearchRequest("1", "c", "buy", true)
+    FM.SearchRequest("2", "c", "buy", true)
+    Tick(env, 3.1)
+    H.eq(env.sent[2][2], 2, "the row looked at now goes before the second search of the old one")
+    Answer(FM, env, 2)
+    Tick(env, 0.7)
+    H.eq(env.sent[3][2], 1, "which follows")
+    -- Sell's row that Undercut scan waits for too: Sell leaves, the scan's second search waits for the rows looked at
+    FM, env = Load()
+    FM.SearchRequest("1", "c", "sell", true)
+    FM.SearchRequest("1", "c", "undercut")
+    FM.SearchRequestDrop("sell")
+    env.throttle = false
+    Tick(env, 3.1)
+    local r = FM.searchQueue.requests[1]
+    H.same({ r.key, r.asked, r.who, r.tries }, { "1", false, "undercut", 1 }, "background, the scan's")
+end)
+
+H.test("search queue: a request that waits says what for, in words for the bars (FRV-728)", function()
+    local FM, env = Load()
+    env.throttle = false
+    FM.SearchRequest("1", "c", "buy", true)
+    local function Why(text, what)
+        H.same({ FM.SearchRequestState("1", "buy") }, { "queued", what }, what)
+        H.eq(FM.SearchRequestText("1", "buy"), text, what)
+    end
+    Why("The AH is busy: a moment.", "throttle")
+    env.sniping = true
+    Why("The sniper has the AH: the check goes out in its turn.", "sniper")
+    env.InCombatLockdown = function() return env.combat == true end
+    env.combat = true
+    Why("In combat: the check waits.", "combat")
+    env.combat = false
+    FM.DeepScanWantsAH = function() return true end
+    Why("A deep scan is reading the AH: the check follows it.", "scan")
+    FM.DeepScanWantsAH = nil
+    for _, name in ipairs({ "PurchaseWaits", "SnipeBuying", "BlizzardBuying" }) do
+        FM[name] = function() return true end
+        Why("A purchase is on its way: the check follows it.", "purchase")
+        env.page = "sell"
+        env.throttle = true
+        Tick(env, 1)
+        H.eq(#env.sent, 0, name .. ": also not over a page of Blizzard's")
+        env.page, env.throttle, FM[name] = nil, false, nil
+    end
+    env.sniping, env.throttle = false, true
+    FM.SearchRequest("2", "c", "sell", true)
+    H.eq(env.sent[1][2], 2, "(the newest first)")
+    Why("Checking the price at the AH...", "answer")
+end)
+
+H.test("search queue: a row looked at is searched over Blizzard's pages, background work waits for them (FRV-728)", function()
+    for _, case in ipairs({ { "CommoditiesSellFrame", "sell" }, { "CommoditiesBuyFrame", "buy" }, { "ItemBuyFrame", nil }, { "ItemSellFrame", nil } }) do
+        local FM, env = Load()
+        env.page = case[2]
+        Page(env, case[1], {})
+        FM.SearchRequest("1", "i", "undercut")
+        Tick(env, 1)
+        H.same({ #env.sent, (select(2, FM.SearchRequestState("1", "undercut"))) }, { 0, "page" }, case[1] .. ": the background waits")
+        FM.SearchRequest("2", "i", "sell", true)
+        H.same(env.sent, { { "sell", 2, true } }, case[1] .. ": the row looked at goes")
+    end
+    -- sniping: the sniper rests while a page is in its way, so the row goes from the queue's own tick
+    local FM, env = Load()
+    env.sniping, env.page = true, "sell"
+    FM.SearchRequest("2", "c", "buy", true)
+    H.eq(#env.sent, 1, "at once")
+    Answer(FM, env, 2)
+    -- the Buy page of a sniped item: the sniper searches on, the row takes its slot
+    env.page = nil
+    Page(env, "CommoditiesBuyFrame", {})
+    FM.SearchRequest("3", "c", "buy", true)
+    Tick(env, 2.1)
+    H.eq(#env.sent, 1, "the sniper has the AH")
+    H.eq(FM.SearchRequestTurn(false), true, "its slot after 2 s")
+end)
+
+H.test("search queue: the page's own item: a fresh answer counts as the check, an older one is searched (FRV-728)", function()
+    local bag = { bag = 0, slot = 1 }
+    for _, case in ipairs({ { "CommoditiesBuyFrame", { GetItemID = function() return 1 end } }, { "ItemBuyFrame", { itemKey = { itemID = 1 } } },
+        { "CommoditiesBuyFrame", { GetItemID = function() return nil end, ItemList = { itemID = 1 } } },
+        { "CommoditiesSellFrame", { GetItem = function() return bag end } }, { "ItemSellFrame", { GetItem = function() return bag end } } }) do
+        local FM, env = Load()
+        env.C_Item = { DoesItemExist = function(loc) return loc == bag end, GetItemID = function() return 1 end }
+        Page(env, case[1], case[2])
+        FM.live = { ["1"] = { t = env.clock - 59, ladder = {} }, ["2"] = { t = env.clock - 59, ladder = {} } }
+        FM.SearchRequest("1", "c", "sell", true)
+        H.same({ #env.sent, FM.SearchRequestState("1", "sell"), FM.SearchRequestEnded("1", "sell").how }, { 0, nil, "answered" }, case[1] .. ": nothing sent, answered")
+        FM.SearchRequest("2", "c", "sell", true)
+        H.eq(#env.sent, 1, "another item is searched")
+        Answer(FM, env, 2)
+        FM.SearchRequest("1", "c", "sell", true, nil, true)
+        Tick(env, 1)
+        H.eq(#env.sent, 2, "asked anew: what that answer listed could not be bought")
+        Answer(FM, env, 1)
+        FM.SearchRequest("1", "c", "sell", true)
+        Tick(env, 1)
+        H.eq(#env.sent, 3, "over a minute old")
+        Answer(FM, env, 1)
+        FM.live["1"].t = env.clock
+        FM.R().last = { t = env.clock + 1 }
+        FM.SearchRequest("1", "c", "sell", true)
+        Tick(env, 1)
+        H.eq(#env.sent, 4, "a snapshot came after it")
+    end
+    -- Undercut scan waits for the same item: it wants an answer of its own
+    local FM, env = Load()
+    FM.SearchRequest("9", "c", "sell", true)
+    Page(env, "CommoditiesBuyFrame", { GetItemID = function() return 1 end })
+    FM.SearchRequest("1", "c", "undercut")
+    FM.live = { ["1"] = { t = env.clock, ladder = {} } }
+    FM.SearchRequest("1", "c", "buy", true)
+    H.same({ FM.SearchRequestEnded("1", "buy").how, FM.SearchRequestState("1", "buy"), (FM.SearchRequestState("1", "undercut")) },
+        { "answered", nil, "queued" }, "answered for the row, the scan's waits on")
 end)
 
 ---------------------------------------------------------------- FRV-726
@@ -266,14 +448,14 @@ H.test("search queue: a client that refuses the call: once more, then failed; a 
     local tries = 0
     env.C_AuctionHouse.SendSearchQuery = function() tries = tries + 1 error("refused") end
     FM.SearchRequest("2318", "c", "buy", true)
-    H.same({ tries, FM.SearchRequestState("2318") }, { 1, "queued" }, "refused: it waits to go once more")
+    H.same({ tries, FM.SearchRequestState("2318") }, { 1, "queued", "answer" }, "refused: it waits to go once more")
     Tick(env, 0.7)
-    H.same({ tries, FM.SearchRequestState("2318"), FM.SearchRequestEnded("2318").how }, { 2, nil, "refused" }, "the second one too")
-    H.eq(FM.SearchRequestFailed("2318"), true, "failed")
+    H.same({ tries, (FM.SearchRequestState("2318")), FM.SearchRequestEnded("2318", "buy").how }, { 2, nil, "refused" }, "the second one too")
+    H.eq(FM.SearchRequestFailed("2318", "buy"), true, "failed")
     Tick(env, 5)
     H.eq(tries, 2, "no third one by itself")
     FM.SearchRequest("2318", "c", "buy", true)
-    H.eq(FM.SearchRequestFailed("2318"), false, "asked anew: the old end counts no more")
+    H.eq(FM.SearchRequestFailed("2318", "buy"), false, "asked anew: the old end counts no more")
 end)
 
 H.test("search queue: an answer that comes late is taken, before and after the request ended", function()
@@ -283,17 +465,17 @@ H.test("search queue: an answer that comes late is taken, before and after the r
     Tick(env, 3.1)
     H.eq(FM.SearchRequestState("2318"), "queued", "3 s without an answer: once more, when the throttle lets it")
     Answer(FM, env, 2318)
-    H.same({ FM.SearchRequestState("2318"), FM.SearchRequestEnded("2318").how, #env.sent }, { nil, "answered", 1 },
+    H.same({ FM.SearchRequestState("2318"), FM.SearchRequestEnded("2318", "buy").how, #env.sent }, { nil, "answered", 1 },
         "the late answer ends it, no second search")
     env.throttle = true
     Tick(env, 1)
     FM.SearchRequest("2318", "c", "buy", true)
     Tick(env, 3.1)
     Tick(env, 3.1)
-    H.eq(FM.SearchRequestFailed("2318"), true, "two searches without an answer")
+    H.eq(FM.SearchRequestFailed("2318", "buy"), true, "two searches without an answer")
     env.clock = env.clock + 1
     FM.live = { ["2318"] = { t = env.clock, ladder = {} } }
-    H.eq(FM.SearchRequestFailed("2318"), false, "any answer since: not failed any more")
+    H.eq(FM.SearchRequestFailed("2318", "buy"), false, "any answer since: not failed any more")
 end)
 
 H.test("search queue: an asker that dropped its requests gets no second search and no end", function()
@@ -302,9 +484,10 @@ H.test("search queue: an asker that dropped its requests gets no second search a
     FM.SearchRequest("4234", "c", "buy")
     FM.SearchRequestDrop("buy")
     H.same({ FM.SearchRequestState("2318"), FM.SearchRequestState("4234") }, { "sent", nil }, "the one on its way stays")
+    H.eq(FM.SearchRequestState("2318", "buy"), nil, "not its asker's any more")
     Tick(env, 3.1)
     Tick(env, 3.1)
-    H.same({ #env.sent, FM.SearchRequestState("2318"), FM.SearchRequestEnded("2318") }, { 1, nil, nil }, "nothing more")
+    H.same({ #env.sent, FM.SearchRequestState("2318"), FM.SearchRequestEnded("2318", "buy") }, { 1, nil, nil }, "nothing more")
 end)
 
 H.test("search queue: a second search goes after the rows looked at meanwhile, before the rest of the list", function()

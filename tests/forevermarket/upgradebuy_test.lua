@@ -257,6 +257,15 @@ H.test("upgrade buy: a blocked PlaceBid turns Buy off for the session and offers
     H.eq(#ah.sent, 1, "no more searches")
     H.eq(FM.UpgradeBuyClick(), false, "and no purchase")
     H.eq(#ah.bids, 1, "the one blocked call only")
+    -- the Buy tab hidden (FRV-738): the same button searches in the AH's own window
+    FM.TableTabChecked = function() return false end
+    FM.SearchAtAH = function(entries) shown = entries return 1 end
+    FM.UpgradeBuyOpen(row)
+    state = FM.UpgradeBuyState()
+    H.eq(Plain(state.line1), "The game did not let the AddOn buy: search it and buy it in the Auction House's own window.", "no word of the Buy tab")
+    H.eq(env.ForeverMarketUpgradeBuy.search:GetText(), "Search at the AH", "the button")
+    env.ForeverMarketUpgradeBuy.search.scripts.OnClick()
+    H.same({ shown, FM.UpgradeBuyState().shown }, { { { key = "7542" } }, false }, "the item searched, the window makes room")
 end)
 
 H.test("upgrade buy: a busy AH, combat, no answer, away from the AH, the AH closing", function()

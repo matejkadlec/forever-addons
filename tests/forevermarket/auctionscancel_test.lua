@@ -322,8 +322,7 @@ local function Queue(FM)
         q.state[key] = "queued"
         return true
     end
-    FM.SearchRequestState = function(key) return q.state[key] end
-    FM.SearchRequestWaiting = function() return q.sellWaits end
+    FM.SearchRequestState = function(key, who) return who == "undercut" and q.state[key] or nil end
     -- the item asked last answered: how = nil a full answer (FM.live), "partial" the first batch of a longer one
     -- (FM.livePartial), "none" no answer (the queue gave it up); ladder = others' { unit, units } levels
     function q.Answer(how, ladder)
@@ -356,13 +355,8 @@ H.test("undercut scan: each item of your running auctions once, one after anothe
     H.eq(#q.asked, 1, "the next waits for the answer")
     q.Answer()
     H.eq(#q.asked, 2, "the next one")
-    -- the Sell tab's request waits: it goes first
-    q.sellWaits = true
-    q.Answer()
-    H.eq(#q.asked, 2, "the scan waits for the Sell tab's request")
-    q.sellWaits = false
-    FM.AuctionsCancelTick()
-    H.eq(#q.asked, 3, "then goes on")
+    q.Answer() -- (that a row you look at on Buy or Sell goes first is the queue's rule: searchqueue_test.lua)
+    H.eq(#q.asked, 3, "goes on")
     q.Answer()
     q.Answer()
     q.Answer()

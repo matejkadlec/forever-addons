@@ -12,7 +12,8 @@ local _, FM = ...
 -- Live listings (FRV-214): FM.live[key] holds the listings of others of the newest full search of each item this
 -- session ({ t = FM.Now(), ladder = { { unit, qty }, ... }, qty, own, ownMin, kind }: own and ownMin your units and cheapest
 -- unit price, FRV-50; an item sold per auction also bonus = { [bonusKey] = ladder } of each "of the ..." variant and
--- unread = the ladder of the listings whose link had no name yet, FRV-51), also of a sniped item the log skips. A flip pick is
+-- unread = the ladder of the listings whose link had no name yet, FRV-51, and bonusAt = { [bonusKey] = time } of the
+-- variants searched alone since, FRV-727), also of a sniped item the log skips. A flip pick is
 -- judged on them while they are newer than the snapshot it came from (FM.FlipLive, trade/Calc.lua). While the AH is
 -- open the flip picks of the plan shown are searched here, one every few seconds, when nothing else uses the AH
 -- (FlipCheck below); a deep scan can be minutes old by the time you buy: the measurements are on FRV-214.
@@ -30,6 +31,7 @@ local MAX_DIFF_GAP = 24 * 3600
 local pending = {}
 FM.live = FM.live or {}
 FM.livePartial = FM.livePartial or {} -- the first batch of a longer answer, the same shape (the Sell tab, FRV-50)
+FM.liveVariant = FM.liveVariant or {} -- variants searched alone, of an item no full search told (FRV-727), the same shape
 -- An item's cheapest listing, yours included, from the newest browse search that showed it (FRV-391, below):
 -- FM.liveMin[key] = { t, min, qty }; it can only end a flip (FM.FlipBrowseGone, trade/Calc.lua), never confirm one
 FM.liveMin = FM.liveMin or {}
@@ -247,13 +249,8 @@ local function FlipsFollow(keys)
     end
 end
 
-local function Live(key, rows, full, kind)
-    local levels, qty = {}, 0
-    local own, ownMin = 0, nil -- your own units and your cheapest unit price (the Sell tab never undercuts it, FRV-50)
-    local aids = kind == "i" and {} or nil -- an item's auctions of others, for your buyouts of them (review round 2)
-    -- an item's listings of others per "of the ..." variant, and those whose variant the link did not tell (FRV-51: the
-    -- Auctions tab's Undercut of a gear variant)
-    local byBonus, unread = kind == "i" and {} or nil, kind == "i" and {} or nil
+-- The listings of an answer's rows, cheapest first, as entry.list
+local function ListOf(rows)
     local list = {}
     for _, row in ipairs(rows) do
         local n = row.owner ~= "@" and row.qty or (row.othersQty or 0)
@@ -263,35 +260,51 @@ local function Live(key, rows, full, kind)
             list[#list + 1] = { unit = unit, qty = n, left = row.left, link = row.link, auctionID = row.auctionID, bonus = row.bonus }
         end
         if row.qty > n then list[#list + 1] = { unit = unit, qty = row.qty - n, own = true, left = row.left, link = row.link } end
-        if n > 0 then
-            levels[unit] = (levels[unit] or 0) + n
-            qty = qty + n
-            if aids and row.auctionID then aids[row.auctionID] = n end
-            if byBonus then
-                local into = unread
-                if row.bonus then
-                    byBonus[row.bonus] = byBonus[row.bonus] or {}
-                    into = byBonus[row.bonus]
-                end
-                into[unit] = (into[unit] or 0) + n
-            end
-        end
-        if row.owner == "@" and row.qty > n then
-            own = own + row.qty - n
-            if not ownMin or unit < ownMin then ownMin = unit end
-        end
     end
+    return list
+end
+
+-- The live entry of these listings ("i": an item sold per auction, "c": a stackable good) at time t
+local function EntryOf(list, kind, t)
     table.sort(list, function(a, b)
         if a.unit ~= b.unit then return a.unit < b.unit end
         return (a.own and 1 or 0) < (b.own and 1 or 0)
     end)
-    local entry = { t = FM.Now(), ladder = FM.SortedLevels(levels), qty = qty, aids = aids, own = own, ownMin = ownMin,
+    local item = kind == "i"
+    local levels, qty = {}, 0
+    local own, ownMin = 0, nil -- your own units and your cheapest unit price (the Sell tab never undercuts it, FRV-50)
+    local aids = item and {} or nil -- an item's auctions of others, for your buyouts of them (review round 2)
+    -- an item's listings of others per "of the ..." variant, and those whose variant the link did not tell (FRV-51: the
+    -- Auctions tab's Undercut of a gear variant)
+    local byBonus, unread = {}, {}
+    for _, e in ipairs(list) do
+        if e.own then
+            own = own + e.qty
+            if not ownMin or e.unit < ownMin then ownMin = e.unit end
+        else
+            levels[e.unit] = (levels[e.unit] or 0) + e.qty
+            qty = qty + e.qty
+            if aids and e.auctionID then aids[e.auctionID] = e.qty end
+            local into = unread
+            if e.bonus then
+                byBonus[e.bonus] = byBonus[e.bonus] or {}
+                into = byBonus[e.bonus]
+            end
+            into[e.unit] = (into[e.unit] or 0) + e.qty
+        end
+    end
+    local entry = { t = t, ladder = FM.SortedLevels(levels), qty = qty, aids = aids, own = own, ownMin = ownMin,
         kind = kind or "c", list = list }
-    if byBonus then
+    if item then
         entry.bonus = {}
         for bonus, of in pairs(byBonus) do entry.bonus[bonus] = FM.SortedLevels(of) end
         entry.unread = FM.SortedLevels(unread)
     end
+    return entry
+end
+
+local function Live(key, rows, full, kind)
+    local entry = EntryOf(ListOf(rows), kind, FM.Now())
     if not full then
         -- the first batch of a longer answer: sorted by price it holds the cheapest listings, which the Sell tab prices
         -- from (FRV-50, review round 1 of PR 100)
@@ -303,7 +316,7 @@ local function Live(key, rows, full, kind)
         if FM.AuctionsChanged then FM.AuctionsChanged(key) end -- its cheapest listings for your auctions of it (FRV-51)
         return
     end
-    FM.livePartial[key] = nil
+    FM.livePartial[key], FM.liveVariant[key] = nil, nil
     FM.live[key] = entry
     -- the item's price watch (FRV-145, trade/Watch.lua) on the ladder of others of every full search, also the sniper's
     -- searches that are logged only once per 10 minutes (FRV-149); a partial one may lack the cheapest units
@@ -311,7 +324,6 @@ local function Live(key, rows, full, kind)
         local ok, err = pcall(FM.WatchSearched, key, entry.ladder)
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end
-    if FM.FlipCheckAnswered then FM.FlipCheckAnswered(key) end
     -- the Flip tab's row of the item is judged on it at once, as Picks judges it (FRV-390, trade/Calc.lua)
     FlipsFollow(key)
     if FM.SellSearched then FM.SellSearched(key) end -- the Sell tab prices the item from it (FRV-50, ui/Sell.lua)
@@ -319,6 +331,87 @@ local function Live(key, rows, full, kind)
     if FM.AuctionsChanged then FM.AuctionsChanged(key) end -- Undercut and Ahead of your auctions of it (FRV-136)
 end
 FM.SearchLive = Live -- for the tests
+
+-- One variant's answer (FRV-727): Blizzard's Buy page of "Gladius of the Boar" searches that variant alone, its answer
+-- says nothing of "of the Gorilla". Its rows take the place of the variant's in the item's live entry, whose own time
+-- stays (entry.bonusAt[bonus]: when a variant was searched after it). Without such an entry, or when the answer is the
+-- first batch of a longer one, the variant goes into FM.liveVariant[key] (entry.only: no word of any other variant), which
+-- only readers of one variant look at (FM.LiveAnswer, core/Store.lua): nothing there is judged as the item's listings.
+-- No record is saved of either
+local variantOf = {} -- ["itemID:itemSuffix"] = the variant's bonus IDs as entry.bonus has them, false: not told apart
+
+local function Sig(itemKey)
+    return tostring(itemKey.itemID) .. ":" .. tostring(itemKey.itemSuffix)
+end
+
+-- An answer's row told which bonus IDs a suffix has: what an empty answer of that suffix is about
+local function LearnVariant(itemKey, bonus)
+    if not bonus or bonus == "" or type(itemKey) ~= "table" or FM.IsSecret(itemKey.itemID) or FM.WholeItemKey(itemKey) or FM.IsSecret(itemKey.itemSuffix) then
+        return
+    end
+    local sig = Sig(itemKey)
+    if variantOf[sig] ~= nil and variantOf[sig] ~= bonus then bonus = false end
+    variantOf[sig] = bonus
+end
+
+-- The bonus IDs of a listing: of others as read, of yours from its link
+local function BonusOf(e)
+    if e.bonus or not (e.own and type(e.link) == "string") or FM.LinkNameless(e.link) then return e.bonus end
+    return FM.GearBonusKey(FM.GearVariant(e.link))
+end
+
+-- The entry was ({} of none) with these listings in place of the variant's: the rest stays
+local function WithVariant(was, list, bonus, t)
+    local ids, merged = {}, {}
+    for i, e in ipairs(list) do
+        merged[i] = e
+        if e.auctionID then ids[e.auctionID] = true end
+    end
+    for _, e in ipairs(type(was.list) == "table" and was.list or {}) do
+        -- (a listing whose variant was not read yet is the same auction)
+        if BonusOf(e) ~= bonus and not (e.auctionID and ids[e.auctionID]) then merged[#merged + 1] = e end
+    end
+    local entry = EntryOf(merged, "i", t)
+    entry.bonusAt = {}
+    for other, at in pairs(was.bonusAt or {}) do entry.bonusAt[other] = at end
+    entry.bonusAt[bonus] = FM.Now()
+    return entry
+end
+
+-- rows: the answer's, {} for none listed. Nothing changes while it is not known which variant the key names
+local function LiveVariant(itemKey, rows, full)
+    local key = FM.KeyFromItemKey(itemKey)
+    local bonus
+    for _, row in ipairs(rows) do
+        if row.bonus and bonus and row.bonus ~= bonus then return end
+        bonus = bonus or row.bonus
+    end
+    if bonus then LearnVariant(itemKey, bonus) else bonus = variantOf[Sig(itemKey)] end
+    if not (key and bonus) or bonus == "" then return end
+    local list = ListOf(rows)
+    for _, e in ipairs(list) do
+        if not e.own then e.bonus = bonus end
+    end
+    local live = FM.live[key]
+    if full and type(live) == "table" and live.kind == "i" then
+        local entry = WithVariant(live, list, bonus, live.t)
+        FM.live[key] = entry
+        -- the other variants are as old as the entry: a later snapshot tells the item's cheapest better
+        local last = FM.R().last
+        if FM.WatchOf and FM.WatchOf(key) and not (last and last.t and last.t > live.t) then
+            local ok, err = pcall(FM.WatchSearched, key, entry.ladder)
+            if not ok and geterrorhandler then geterrorhandler()(err) end
+        end
+        FlipsFollow(key)
+        if FM.SellSearched then FM.SellSearched(key) end
+    else
+        local entry = WithVariant(FM.liveVariant[key] or {}, list, bonus, FM.Now())
+        entry.only, entry.partial = true, not full or nil
+        FM.liveVariant[key] = entry
+    end
+    if FM.BuySearched then FM.BuySearched(key, bonus) end
+    if FM.AuctionsChanged then FM.AuctionsChanged(key) end
+end
 
 ---------------------------------------------------------------- answers that find nothing, browse searches (FRV-391)
 -- An answer with nothing listed is news as well: a flip of the item is gone. A commodity's empty full answer always
@@ -332,7 +425,7 @@ FM.SearchLive = Live -- for the tests
 -- left alone.
 
 local ASKED_WAIT = 10 -- a search answered within this long is that search's answer
-local sellAsked = {}  -- [itemID] = GetTime() of a SendSellSearchQuery of it (ours or anyone's)
+local sellAsked = {}  -- [itemID] = GetTime() of a SendSellSearchQuery of it (ours or anyone's); a variant's: [its KeySig]
 local browseKeys = {} -- [itemID:itemLevel:itemSuffix] = true: the item keys a browse search listed this session
 local keyAsked = {}   -- [itemID:itemLevel:itemSuffix] = { at = GetTime(), levels = a level range asked } of the
                       -- newest SendSearchQuery / RefreshItemSearchResults of that key
@@ -345,28 +438,27 @@ local function KeySig(itemKey)
     return tostring(itemKey.itemID) .. ":" .. tostring(itemKey.itemLevel or 0) .. ":" .. tostring(itemKey.itemSuffix or 0)
 end
 
--- Not one "of the ..." variant's key: one variant's answer tells nothing of the others
-local function NoSuffix(itemKey)
-    local suffix = itemKey.itemSuffix
-    return suffix == nil or (Number(suffix) and suffix == 0)
-end
-
 -- An item search answered with nothing listed: an empty live entry when the search is one that finds the item. found: it
--- found auctions of it, none with a buyout (FRV-625)
+-- found auctions of it, none with a buyout (FRV-625). One variant's key: that variant has nothing listed (FRV-727)
 local function EmptyItemAnswer(itemKey, found)
     local id = itemKey.itemID
-    if not Number(id) or not NoSuffix(itemKey) then return end
+    if not Number(id) then return end
+    local whole = FM.WholeItemKey(itemKey)
     local ok, full = pcall(C_AuctionHouse.HasFullItemSearchResults, itemKey)
     full = ok and full == true
     -- the search queue's own request of an item whose kind nobody knows: one empty answer proves nothing (FRV-726)
-    local verdict = full and not found and FM.SearchEmpty and FM.SearchEmpty(id, "i")
+    local verdict = whole and full and not found and FM.SearchEmpty and FM.SearchEmpty(id, "i")
     local stored = false
     if full and verdict ~= "hold" then
-        local asked, now = sellAsked[id], GetTime()
-        local sig = KeySig(itemKey)
+        local sig, now = KeySig(itemKey), GetTime()
+        local asked = sellAsked[whole and id or sig]
         local search = keyAsked[sig]
         local byKey = browseKeys[sig] and search and now - search.at < ASKED_WAIT and not search.levels
         stored = found or verdict == "both" or (asked and now - asked < ASKED_WAIT) or byKey and true or false
+    end
+    if not whole then
+        if stored then LiveVariant(itemKey, {}, true) end
+        return
     end
     if stored then Live(tostring(id), {}, true, "i") end
     if FM.SearchRead then FM.SearchRead(id, 0, full, stored) end
@@ -442,7 +534,7 @@ local function BrowseRows(rows)
             browse.seen[id] = true
             browseKeys[KeySig(itemKey)] = true
             local price, qty = row.minPrice, row.totalQuantity
-            if NoSuffix(itemKey) and Number(price) and price > 0 then
+            if FM.WholeItemKey(itemKey) and Number(price) and price > 0 then
                 local key = tostring(id)
                 if not mins[key] then keys[#keys + 1] = key end
                 if not mins[key] or price < mins[key].min then
@@ -513,7 +605,7 @@ local function HookSearches()
     if ah.SendSellSearchQuery then
         hooksecurefunc(ah, "SendSellSearchQuery", function(itemKey)
             local id = type(itemKey) == "table" and itemKey.itemID
-            if Number(id) then sellAsked[id] = GetTime() end
+            if Number(id) then sellAsked[FM.WholeItemKey(itemKey) and id or KeySig(itemKey)] = GetTime() end
         end)
     end
     -- an item search of a key, and whether it asked for a level range (min or max above 0; a value not read counts as one)
@@ -593,6 +685,7 @@ local function CaptureCommodity(itemID)
 end
 
 local function CaptureItem(itemKey)
+    local whole = FM.WholeItemKey(itemKey) -- else one "of the ..." variant's answer (FRV-727)
     local ah = C_AuctionHouse
     if not (ah and ah.GetNumItemSearchResults and ah.GetItemSearchResultInfo) then return end
     local n = ah.GetNumItemSearchResults(itemKey)
@@ -632,6 +725,7 @@ local function CaptureItem(itemKey)
                 local link = r.itemLink
                 local bonus = (type(link) == "string" and not FM.IsSecret(link) and not FM.LinkNameless(link))
                     and FM.GearBonusKey(FM.GearVariant(link)) or nil
+                if type(r.itemKey) == "table" then LearnVariant(r.itemKey, bonus) end
                 rows[#rows + 1] = { aid = r.auctionID or i, qty = qty, buyout = r.buyoutAmount * qty, left = left,
                     owner = OwnerTag(r.owners, r.containsOwnerItem), bonus = bonus,
                     link = (type(link) == "string" and not FM.IsSecret(link)) and link or nil, -- the Buy tab's listing (FRV-97)
@@ -641,6 +735,11 @@ local function CaptureItem(itemKey)
     end
     -- only auctions without a buyout (FRV-625): nothing to buy, the same news as none listed
     if next(byKey) == nil and not unread then return EmptyItemAnswer(itemKey, true) end
+    if not whole then
+        local rows = byKey[FM.KeyFromItemKey(itemKey)]
+        if rows then LiveVariant(itemKey, rows, full == true) end
+        return
+    end
     for key, rows in pairs(byKey) do
         -- the answer to the flip check's own search is logged once per 10 minutes (review round 5), so is the sniper's
         -- search of a watched item sold per auction (FRV-151)
@@ -672,32 +771,26 @@ end)
 
 FM.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
     if type(itemKey) == "table" and itemKey.itemID then
-        Debounced("i" .. (FM.KeyFromItemKey(itemKey) or itemKey.itemID) .. ":" .. tostring(itemKey.itemLevel or 0),
-            CaptureItem, itemKey)
+        Debounced("i" .. (FM.KeyFromItemKey(itemKey) or itemKey.itemID) .. ":" .. tostring(itemKey.itemLevel or 0)
+            .. ":" .. tostring(itemKey.itemSuffix or 0), CaptureItem, itemKey)
     end
 end)
 
 ---------------------------------------------------------------- live check of flip picks (FRV-214)
--- While the AH is open, the flip picks of the plan shown (the first CHECK_PICKS of them, plan first) are searched one
--- by one with C_AuctionHouse.SendSearchQuery (the sniper's call, no HasRestrictions; 100 a minute at most, this sends
--- one every CHECK_GAP seconds at most), each again after CHECK_AGAIN while the AH stays open. Never while the sniper
--- searches, a deep scan wants the AH or reads it, a pass plans, the AH waits for an answer (FM.AHBusyReason), the AH's
--- throttle is not ready, in combat, or while Blizzard shows a Buy or Sell page, its buy dialog or its Auctions tab (a
--- search of another item would replace that page's list). Results come back through the capture above like any search's.
--- An item sold per auction (FM.SearchKind "i") is searched with SendSellSearchQuery by its bare item ID, your auctions
--- apart (FRV-391: the call of the Sell tab and the Upgrades buy window, seen in game answering with every variant, so
--- its empty answer is "none listed"); until 1.105 it was SendSearchQuery, whose bare item key is not verified in game
--- for such an item (docs/forever-api-notes.md). An item whose kind nothing tells yet (FRV-726) waits for its data: an
--- empty answer to the wrong search would end its flip
+-- While the AH is open, the flip picks of the plan shown (the first CHECK_PICKS of them, plan first) are checked one by
+-- one, each again after CHECK_AGAIN while the AH stays open: one background request at a time in the search queue
+-- (scan/SearchQueue.lua, "flips"; FRV-728, until 1.185 its own sends), which sends it, waits for its answer and goes on
+-- without it, so it never holds back a row you look at. No new one is asked while the sniper searches, a deep scan wants
+-- the AH or reads it, a pass plans, the AH waits for an answer (FM.AHBusyReason), in combat, or while Blizzard shows a Buy
+-- or Sell page, its buy dialog or its Auctions tab (a search of another item would replace that page's list). Results
+-- come back through the capture above like any search's
 
 local CHECK_TICK = 1     -- the loop looks this often
-local CHECK_GAP = 3      -- seconds between two searches of ours
-local CHECK_WAIT = 5     -- a search of ours without results in time is given up
 local CHECK_AGAIN = 120  -- a flip pick is searched again after this long while the AH stays open
 local CHECK_PICKS = 6    -- the first this many flip picks of the plan shown
 local CHECK_SAVE_GAP = 600 -- the answer to a search of ours is logged once per 10 minutes per item (review round 5:
                            -- an item keeps 40 search records, the check's searches every 2 minutes pushed out days)
-local check = { ticker = nil, lastSent = 0, waiting = nil, asked = {}, savedAt = {} }
+local check = { ticker = nil, key = nil, asked = {}, savedAt = {} } -- key: the flip asked last
 
 -- An item's search was logged (Save above): when, for the gap below
 function FM.FlipCheckSaved(key)
@@ -707,12 +800,10 @@ end
 -- The answer to the check's own search of this item, logged less than 10 minutes ago: its live listings are kept, the
 -- log skips it (as the sniper's own searches are logged once per 10 minutes)
 function FM.FlipCheckSkipSave(key)
-    local asked = check.asked[key]
-    if not (check.waiting and asked and FM.Now() - asked <= CHECK_WAIT) then return false end
+    if not (FM.SearchOnlyFor and FM.SearchOnlyFor(key, "flips")) then return false end
     local at = check.savedAt[key]
     return at ~= nil and FM.Now() - at < CHECK_SAVE_GAP
 end
-local sorts
 
 local function Shown(frame)
     if type(frame) ~= "table" or type(frame.IsShown) ~= "function" then return false end
@@ -729,25 +820,18 @@ local function PageInTheWay()
         or Shown(ah.ItemSellFrame) or Shown(ah.BuyDialog) or Shown(ah.AuctionsFrame)
 end
 
--- Why no check search may go out now (nil = it may)
-local function CheckHeld(now)
-    if check.waiting and now - check.waiting < CHECK_WAIT then return "waiting for its answer" end
-    if now - check.lastSent < CHECK_GAP then return "too soon" end
+-- Why no check is asked for now (nil = it may be)
+local function CheckHeld()
     if InCombatLockdown and InCombatLockdown() then return "in combat" end
     if FM.SnipeIsActive and FM.SnipeIsActive() then return "the sniper searches" end
-    local state = FM.deep and FM.deep.state
-    if state == "walking" or state == "saving" or (FM.DeepScanWantsAH and FM.DeepScanWantsAH()) then return "a deep scan" end
+    if FM.SearchDeepScanBusy() then return "a deep scan" end
     if FM.TradeBusy and FM.TradeBusy() then return "a pass plans" end
     if FM.AHBusyReason and FM.AHBusyReason() then return "the AH is busy" end
     if PageInTheWay() then return "a Blizzard page" end
-    local ah = C_AuctionHouse
-    if not (ah and ah.SendSearchQuery and ah.MakeItemKey) then return "no search" end
-    if ah.IsThrottledMessageSystemReady and not ah.IsThrottledMessageSystemReady() then return "the AH's throttle" end
     return nil
 end
 
--- The next flip pick to search and its kind: one without live listings newer than its snapshot, or one checked CHECK_AGAIN
--- ago
+-- The next flip pick to check: one without live listings newer than its snapshot, or one checked CHECK_AGAIN ago
 local function NextFlip(nowT)
     local trade = FM.trade
     local seen = 0
@@ -757,53 +841,29 @@ local function NextFlip(nowT)
             if seen > CHECK_PICKS then return nil end
             local live = FM.FlipLive and FM.FlipLive(pick.key, pick.seenAt or 0)
             local asked = check.asked[pick.key]
-            if not (asked and nowT - asked < CHECK_AGAIN) and not (live and nowT - live.t < CHECK_AGAIN) then
-                local kind = FM.SearchKind(pick.key)
-                if kind then return pick.key, kind end
-                FM.SearchLoadItem(pick.key) -- its turn comes once the client tells what it is
-            end
+            if not (asked and nowT - asked < CHECK_AGAIN) and not (live and nowT - live.t < CHECK_AGAIN) then return pick.key end
         end
     end
     return nil
 end
 
--- One step of the loop: a search of the next flip pick when nothing holds it back. Returns the key searched
+-- One step of the loop: the next flip pick asked for when nothing holds it back. Returns its key
 function FM.FlipCheckTick()
-    -- the marketplace off (FRV-253): its plan's flips are not checked
-    if not FM.ahOpen or (FM.MarketEnabled and not FM.MarketEnabled()) then return nil end
-    local now = GetTime()
-    if check.waiting and now - check.waiting >= CHECK_WAIT then check.waiting = nil end
-    if CheckHeld(now) then return nil end
+    if not FM.ahOpen then return nil end
+    -- the marketplace off (FRV-253): its plan's flips are not checked; nor while the sniper searches
+    if (FM.MarketEnabled and not FM.MarketEnabled()) or (FM.SnipeIsActive and FM.SnipeIsActive()) then
+        FM.SearchRequestDrop("flips")
+        return nil
+    end
+    if check.key and FM.SearchRequestState(check.key, "flips") then return nil end -- one at a time
+    if CheckHeld() then return nil end
     local nowT = FM.Now()
-    local key, kind = NextFlip(nowT)
-    local itemID = key and FM.ItemIDFromKey(key)
-    if not itemID then return nil end
-    local ah = C_AuctionHouse
-    check.asked[key] = nowT
-    check.lastSent = now
-    local ok, itemKey = pcall(ah.MakeItemKey, itemID)
-    if not ok or type(itemKey) ~= "table" then return nil end
-    if not sorts then
-        local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 0
-        sorts = { { sortOrder = order, reverseSort = false } }
-    end
-    -- an item sold per auction: the sell search, whose empty answer counts (FRV-391); a commodity as the sniper searches
-    local sent
-    if ah.SendSellSearchQuery and kind == "i" then
-        sent = pcall(ah.SendSellSearchQuery, itemKey, sorts, true)
-    else
-        sent = pcall(ah.SendSearchQuery, itemKey, sorts, false)
-    end
-    if sent then
-        check.waiting = now
-        return key
-    end
-    return nil
-end
-
--- A search result came for this key: our wait is over
-function FM.FlipCheckAnswered(key)
-    if check.waiting and check.asked[key] then check.waiting = nil end
+    local key = NextFlip(nowT)
+    if not key then return nil end
+    local kind, told = FM.SearchKind(key)
+    if not FM.SearchRequest(key, kind, "flips", false, told) then return nil end
+    check.key, check.asked[key] = key, nowT
+    return key
 end
 
 -- Your buyouts of items sold per auction this session (review round 2): trade/Cost.lua logs commodity purchases
@@ -820,7 +880,7 @@ local function HookBids()
     hooksecurefunc(C_AuctionHouse, "PlaceBid", function(auctionID, amount)
         if type(auctionID) ~= "number" or FM.IsSecret(auctionID) then return end
         -- a full answer's auctions, else those of a longer one's first batch (FRV-625)
-        for _, answers in ipairs({ FM.live, FM.livePartial }) do
+        for _, answers in ipairs({ FM.live, FM.livePartial, FM.liveVariant }) do
             for key, e in pairs(answers) do
                 if type(e) == "table" and e.aids and e.aids[auctionID] then
                     local known = type(amount) == "number" and not FM.IsSecret(amount)
@@ -892,7 +952,7 @@ local function StopCheck()
         check.ticker:Cancel()
         check.ticker = nil
     end
-    check.waiting = nil
+    check.key = nil
 end
 
 FM.On("AUCTION_HOUSE_SHOW", function()
