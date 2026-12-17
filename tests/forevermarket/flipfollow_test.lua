@@ -20,7 +20,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "scan/Search.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
+    "scan/Ledger.lua", "scan/Search.lua", "scan/SearchQueue.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
     "trade/Picks.lua" }
 local B = F.Base36
 local NOW_MINUTES = 400000
@@ -450,4 +450,14 @@ H.test("flip check: an item sold per auction is searched with the sell search, a
     env.clock = env.clock + 10
     H.eq(FM.FlipCheckTick(), "701", "searched")
     H.same(ah.sent, { "sell 700", "search 701" }, "a commodity: the item search")
+    -- one the client tells nothing of waits for its data (FRV-726): the wrong search's empty answer would end its flip
+    FM.trade = { picks = { { key = "702", kind = "flip", seenAt = env.clock - SNAPSHOT_AGE, mainTop = 6000, listUnits = 5, held = 0 },
+        { key = "703", kind = "flip", seenAt = env.clock - SNAPSHOT_AGE, mainTop = 6000, listUnits = 5, held = 0 } } }
+    FM.ItemStacks = function(key) if key == "703" then return true end return nil end
+    env.clock = env.clock + 10
+    H.eq(FM.FlipCheckTick(), "703", "the next one goes meanwhile")
+    FM.ItemStacks = function() return false end
+    env.clock = env.clock + 10
+    H.eq(FM.FlipCheckTick(), "702", "searched once the client tells what it is")
+    H.same({ ah.sent[3], ah.sent[4], #ah.sent }, { "search 703", "sell 702", 4 }, "each with the search that fits it")
 end)

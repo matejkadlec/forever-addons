@@ -257,8 +257,10 @@ local function Step()
         ScanEnded("the Auction House closed")
         return true
     end
-    -- queued or on its way: the queue sends it when the sniper, a deep scan, combat and the throttle let it
-    if c.i > 0 and FM.SearchRequestState and FM.SearchRequestState(c.keys[c.i]) then return false end
+    -- queued or on its way: the queue sends it when the sniper, a deep scan, combat and the throttle let it ("reading":
+    -- answered, the next one may go)
+    local state = c.i > 0 and FM.SearchRequestState and FM.SearchRequestState(c.keys[c.i])
+    if state and state ~= "reading" then return false end
     if c.i >= #c.keys then
         -- the queue's wait ends at the answer's event, scan/Search.lua stores the answer 0.6 s later (its debounce): the
         -- result waits for every item asked to be stored, at most ANSWER_WAIT seconds (review round 1 of PR 132)
@@ -276,7 +278,7 @@ local function Step()
     if FM.SearchRequestWaiting and FM.SearchRequestWaiting("sell") then return false end
     c.i = c.i + 1
     local key = c.keys[c.i]
-    if not (FM.SearchRequest and FM.SearchRequest(key, (FM.ItemStacks and FM.ItemStacks(key)) and "c" or "i")) then
+    if not (FM.SearchRequest and FM.SearchRequest(key, FM.SearchKind(key), "undercut")) then
         ScanEnded("the search queue did not take " .. Name(key))
     end
     return true
