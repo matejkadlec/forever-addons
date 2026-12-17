@@ -12,13 +12,13 @@ local _, FM = ...
 --     2026-12-10, so they are worked out by a pass of at most SLICE_MS per frame, again for every row when the latest
 --     snapshot or the day changes (the pass's sig); a row shown on screen is worked out at once when its numbers are
 --     older than the data (FM.DatabaseFresh), so what you look at is always current
---   * with Auto-refresh on (FRV-673) the pass runs in the background (FRV-485), so the tab opens on numbers already
---     worked out: LOGIN_DELAY seconds after login and after every saved deep scan or feed import (FM.DatabaseStartPass
---     from trade/Calc.lua's FM.OnDeepScanSaved), and when the tab opens on numbers of an older snapshot or day. With it
---     off it runs at the session's first view of the tab and on Refresh (FM.DatabaseRefresh). It waits (Held) in combat and
---     while a deep scan is read or saved, the feed is imported or another pass works (the trade pass, after login the
---     session's first one before it, FRV-569; Farm's, Pawn's scoring), so it never adds to their work in a frame; nothing runs while the marketplace is off (FRV-253). The
---     numbers stay in memory only: never in the saved variables (FRV-436 bounds their size)
+--   * with a ticked trigger of Auto-refresh (a deep scan, a feed import, the login; FRV-721) the pass runs in the background
+--     (FRV-485), so the tab opens on numbers already worked out: after the saved scan or import (FM.DatabaseStartPass from
+--     trade/Calc.lua's FM.OnDeepScanSaved) and LOGIN_DELAY seconds after login. Else it runs at the session's first view
+--     of the tab and on Refresh (FM.DatabaseRefresh). It waits (Held) in combat and while a deep scan is read or saved,
+--     the feed is imported or another pass works (the trade pass, after login the session's first one before it, FRV-569;
+--     Farm's, Pawn's scoring), so it never adds to their work in a frame; nothing runs while the marketplace is off
+--     (FRV-253). The numbers stay in memory only: never in the saved variables (FRV-436 bounds their size)
 --   * no incremental pass (FRV-485 measured it on the maintainer's data of 2026-12-10: 7,265 of 7,795 items were
 --     listed in the latest snapshot, so their price and On AH change with every snapshot, and C/8h, C/24h count records
 --     up to now, so every item with a record in the last 3 days changes with time; the rows that could be skipped
@@ -335,12 +335,12 @@ Slice = function(token, direct)
     C_Timer.After(0, function() Slice(token) end)
 end
 
--- Starts the pass when the rows' numbers belong to an older snapshot or day, with Auto-refresh off only when there are
--- none yet in this session or Refresh asks (now); true while it runs
+-- Starts the pass when there are no numbers yet in this session, and when Refresh or a ticked trigger asks (now) for those
+-- of an older snapshot or day again; true while it runs
 local function Ensure(now)
     Sync()
     local sig = PassSig()
-    if worker.sig and not now and not FM.AutoRefresh() then return worker.running end
+    if worker.sig and not now then return worker.running end
     if worker.running then
         if worker.sig ~= sig then worker.sig, worker.index = sig, 1 end
         return true
@@ -360,10 +360,9 @@ local function Ensure(now)
     return true
 end
 
--- What the pass has not read yet with Auto-refresh off (FM.TabWaits); the rows on screen are current either way
--- (FM.DatabaseFresh)
+-- What the pass has not read yet (FM.TabWaits); the rows on screen are current either way (FM.DatabaseFresh)
 function FM.DatabaseWaits()
-    if not worker.sig or FM.AutoRefresh() or worker.sig == PassSig() then return nil end
+    if not worker.sig or worker.sig == PassSig() then return nil end
     return "newer AH data"
 end
 
@@ -380,17 +379,18 @@ function FM.DatabaseRows()
 end
 
 -- Starts the pass in the background (FRV-485): after a saved deep scan or feed import (trade/Calc.lua
--- FM.OnDeepScanSaved) and after login; nothing while the marketplace (FRV-253) or Auto-refresh is off. True while it runs
-function FM.DatabaseStartPass()
-    if FM.MarketEnabled and not FM.MarketEnabled() or not FM.AutoRefresh() then return false end
-    return Ensure()
+-- FM.OnDeepScanSaved) and after login (why: "scan", "feed", "login"), each with its trigger ticked (FRV-721); nothing while
+-- the marketplace is off (FRV-253). True while it runs
+function FM.DatabaseStartPass(why)
+    if FM.MarketEnabled and not FM.MarketEnabled() or not FM.AutoTrigger(why) then return false end
+    return Ensure(true)
 end
 
 -- After login: the realm's data is there from PLAYER_LOGIN on; the pass waits LOGIN_DELAY seconds more, a pass a feed
 -- import started at login too, and then for the session's first pass (Held)
 FM.On("PLAYER_LOGIN", function()
     readyAt = (GetTime and GetTime() or 0) + LOGIN_DELAY
-    if C_Timer and C_Timer.After then C_Timer.After(LOGIN_DELAY, function() FM.DatabaseStartPass() end) end
+    if C_Timer and C_Timer.After then C_Timer.After(LOGIN_DELAY, function() FM.DatabaseStartPass("login") end) end
 end)
 
 -- A row shown on screen: its numbers worked out now when they are older than the data, its level and vendor price

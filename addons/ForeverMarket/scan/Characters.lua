@@ -765,7 +765,7 @@ function FM.ForgetCharacter(key)
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
     FM.dataVersion = (FM.dataVersion or 0) + 1
     FM.sources = nil
-    if FM.PlanWait and not FM.AutoRefresh() then FM.PlanWait("a character is gone") end
+    if FM.PlanWait and not FM.AutoTrigger("forget") then FM.PlanWait("a character is gone") end
     if FM.DataMoved then FM.DataMoved("forget") end
     if FM.RefreshTable then FM.RefreshTable() end
     return true

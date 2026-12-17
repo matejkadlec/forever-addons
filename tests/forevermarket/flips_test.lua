@@ -737,7 +737,7 @@ H.test("flip pass: an item's signals are kept for the snapshot while its records
         return signals(...)
     end
     local function Pass()
-        FM.ComputeTrade(false)
+        FM.RequestPass("refresh")
         env.FlushTimers()
         H.eq(FM.trade.err, nil, "the pass ran through")
     end

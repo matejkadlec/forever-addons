@@ -148,7 +148,7 @@ local function Pass(budget)
         env.debugprofilestop = nil
     end
     local done, back, last = 0, 0, 0
-    FM.ComputeTrade(true, function() done = done + 1 end, "scan")
+    FM.RequestPass("scan", function() done = done + 1 end)
     for _ = 1, 100000 do
         if not FM.TradeBusy() then break end
         local share = FM.TradeProgress()
@@ -158,7 +158,7 @@ local function Pass(budget)
     H.eq(FM.trade.err, nil, "no error")
     H.eq(done, 1, "onDone once")
     local frames = env.frames
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     env.AllFrames()
     return M.Text(FM, FM.trade), frames, back
 end
@@ -179,7 +179,7 @@ end)
 H.test("frame budget: a pick made again after an edit fits into one call, an error after it stops nothing", function()
     local FM, env = M.Load()
     Frames(env)
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     H.eq(FM.TradeBusy(), false, "the first pass is done within the call")
     local edits = FM.trade.pickEdit or 0
     local key

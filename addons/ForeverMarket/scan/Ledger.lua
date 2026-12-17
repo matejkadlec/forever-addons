@@ -290,7 +290,7 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
         end)
     end
     FM.postsVersion = (FM.postsVersion or 0) + 1
-    -- your listings are an input of the picks: with Auto-refresh on they are planned again (FRV-673), else Refresh's
+    -- your listings are an input of the picks: with their trigger ticked they are planned again (FRV-721), else Refresh's
     -- tooltip names your posts since the plan
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
     if FM.DataMoved then FM.DataMoved("post") end
@@ -1178,6 +1178,12 @@ end
 
 local mailOpen = false   -- between MAIL_SHOW and MAIL_CLOSED
 local mailListed = false -- a read of this visit to the mailbox found mail: its list is loaded
+local mailClosedAt       -- GetTime() when it closed
+
+-- Whether the mailbox is open, or closed so lately that a settled look at your units still tells of it (FM.CheckStock)
+function FM.MailOpen()
+    return mailOpen or mailClosedAt ~= nil and GetTime ~= nil and GetTime() - mailClosedAt < 5
+end
 
 -- The time an inbox read counts from. The days a mail has left are the server's, of the moment it sent the list: they
 -- stand still while the client keeps that list, so a sent time worked out from the current time moves forward with
@@ -1564,7 +1570,7 @@ FM.On("MAIL_SHOW", function()
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end)
 FM.On("MAIL_CLOSED", function()
-    mailOpen, mailListed = false, false
+    mailOpen, mailListed, mailClosedAt = false, false, GetTime and GetTime() or nil
     watch = {}
     listedAt = {}
 end)

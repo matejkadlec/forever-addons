@@ -30,21 +30,23 @@ local table_concat = table.concat
 
 local KEEP = 50 -- records kept, the oldest goes
 
--- The steps of a pass in their order (FM.ComputeTrade), the last one everything around them: the table drawn at its
+-- The steps of a pass in their order (trade/Calc.lua), the last one everything around them: the table drawn at its
 -- start and its end, the AH searches and the sniper that follow it
 FM.TIMING_STEPS = { "Recipes, vendors, material prices", "Craft rows", "Price caps, history of this scan",
     "History of earlier scans", "Past averages", "Sold rates", "Sold rates on the rows", "Learn",
     "Other characters' recipes", "Vendor resells", "Flips", "Your set picks' rows", "Deposits", "The plan",
     "Table and sniper" }
 
--- What asked for a pass or a plan, as the caller names it; what changed the data as FM.DataMoved's caller does (FRV-673;
--- input, dropdown, auto, edit and questie: records of before 1.175)
-FM.TIMING_WHY = { open = "the marketplace opened", first = "Picks shown", scan = "a deep scan", feed = "a feed import",
-    refresh = "Refresh", input = "a Picks input", dropdown = "the profession or character dropdown",
-    auto = "Auto-refresh", edit = "an amount you changed", reputation = "your reputation", skill = "your skill",
-    recipes = "your recipes", legacy = "your Legacy perks", questie = "Questie's data", spec = "your specialization",
+-- What asked for a pass or a plan, as the caller of FM.RequestPass names it; what changed the data as FM.DataMoved's
+-- caller does (FRV-673). Never again (records of before 1.175: input, dropdown, auto, edit and questie; of before 1.182:
+-- first, FRV-721)
+FM.TIMING_WHY = { open = "the marketplace opened", late = "item data that came late", scan = "a deep scan",
+    feed = "a feed import", refresh = "Refresh", inputs = "a changed Picks input", reputation = "your reputation",
+    skill = "your skill", recipes = "your recipes", legacy = "your Legacy perks", spec = "your specialization",
     forget = "a character you forgot", buy = "a purchase", craft = "a craft", post = "a post", cancel = "a cancelled auction",
-    sale = "a sale or an ended auction", mail = "AH mail", stock = "your bags, bank or mail", login = "the login" }
+    sale = "a sale or an ended auction", mail = "your mail", stock = "your bags or bank", login = "the login",
+    first = "Picks shown", input = "a Picks input", dropdown = "the profession or character dropdown", auto = "Auto-refresh",
+    edit = "an amount you changed", questie = "Questie's data" }
 
 -- The counts of a record in their order: the plan's planning passes and candidate evaluations; the scoring run's rows,
 -- those inside its filter, the rows whose item was asked for, loaded and left out without data, the rows scored, then the
@@ -215,8 +217,9 @@ end
 
 -- A line of the saved data as a record, nil for anything else: kind ("pass", "plan", "save", "items", "upgrades"),
 -- at (FM.Now() at its start), version, why (a word of FM.TIMING_WHY or several joined by "+"), flags (w = the window
--- was shown, b = it started right behind another pass, q = asked for while another ran, k = the rows were kept and only
--- the plan made, e = it ended with an error), frames, work (ms), wall (seconds), longest (ms), count = { [name] = n },
+-- was shown, b = it started right behind another pass, q = asked for while another ran, a = Auto-refresh was on as it
+-- started, k = the rows were kept and only the plan made, p = it made a new Picks plan, e = it ended with an error; a and p
+-- since 1.183), frames, work (ms), wall (seconds), longest (ms), count = { [name] = n },
 -- steps = { { step, frames, work, longest }, ... }, again and took = the requests that came while it ran (FM.TimingNote;
 -- words as why has them, "" for none): it started again for those of again and took those of took along (FRV-568). The
 -- frames and the work are those of all its starts
@@ -310,8 +313,27 @@ function FM.TimingSummary(record)
         why ~= "" and " for " .. why or "", came[1] and " (" .. table_concat(came, ", ") .. ")" or "", Totals(record))
 end
 
--- The lines of /fm perf: the last pass that computed everything (one per step that took over 1 ms, then its totals),
--- the last new plan made on the rows shown, the last scoring run
+-- The last passes, newest first: when, what asked for each, whether it made a new Picks plan and whether Auto-refresh was
+-- on (FRV-721): what started a plan you did not expect
+local PASSES = 8
+local function PassLines(records, Add)
+    local n = 0
+    for i = #records, 1, -1 do
+        local record = records[i]
+        if record.kind == "pass" and n < PASSES then
+            if n == 0 then Add("What started the last passes (newest first):") end
+            n = n + 1
+            local said = { (Has(record, "p") or (record.count.plans or 0) > 0) and "a new Picks plan" or "no new plan" }
+            if Has(record, "a") then said[2] = "Auto-refresh on" end
+            if not Has(record, "w") then said[#said + 1] = "the window was closed" end
+            Add("  %s %s  %s: %s", FM.FormatDate(record.at, true), date("%H:%M:%S", record.at), WhyText(record.why),
+                table_concat(Requests(record, said), ", "))
+        end
+    end
+end
+
+-- The lines of /fm perf: the last passes and what started each, the last one that computed everything (one per step that
+-- took over 1 ms, then its totals), the last new plan made on the rows shown, the last scoring run
 function FM.TimingLines()
     local lines = {}
     local function Add(text, ...)
@@ -322,7 +344,9 @@ function FM.TimingLines()
         return lines
     end
     local whole, plan, scoring
-    for _, record in ipairs(FM.TimingRecords()) do
+    local records = FM.TimingRecords()
+    PassLines(records, Add)
+    for _, record in ipairs(records) do
         if record.kind == "upgrades" then
             scoring = record
         elseif record.kind == "plan" or Has(record, "k") then

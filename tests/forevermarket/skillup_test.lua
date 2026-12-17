@@ -387,7 +387,7 @@ H.test("learn skill: the Skill column shows the lowest skill, a known one before
         return FM.sources
     end
     FM.R().last = { t = env.clock, fp = {} }
-    FM.ComputeTrade(false)
+    FM.RequestPass("refresh")
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the pass ran through")
     local rows = {}

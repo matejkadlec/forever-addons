@@ -72,7 +72,7 @@ end
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on, where an edit plans nothing either (FRV-673)
+    H.AutoRefresh(FM, true) -- Auto-refresh on, where an edit plans nothing either (FRV-673)
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
@@ -103,7 +103,7 @@ local function NewPlan(FM, env, out)
     FM.ComputePicks(out, ctx, function() done = true end)
     env.FlushTimers()
     H.eq(done, true, "the pass finished")
-    FM.DropFailedSetPicks(out) -- as FM.ComputeTrade does after every new plan
+    FM.DropFailedSetPicks(out) -- as the pass does after every new plan
     FM.trade = out
     out.t, out.pickAt, out.pickT = env.clock, env.clock, env.clock
     FM.R().last = { t = env.clock, fp = {} }
@@ -410,7 +410,7 @@ local PASS_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/
 H.test("set picks: a vendor resell the Vendor tab leaves out (no profit now) gets a row of its own in the pass", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", PASS_FILES)
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on
+    H.AutoRefresh(FM, true) -- Auto-refresh on
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
@@ -421,7 +421,7 @@ H.test("set picks: a vendor resell the Vendor tab leaves out (no profit now) get
             vendors = { ["301"] = { best = { unit = 1000, where = "Vendor, Zone" }, offers = {} } } }
     end
     FM.SaveSetPick("301", { n = 6, from = "vendor", pos = 1, at = env.clock })
-    FM.ComputeTrade(false)
+    FM.RequestPass("scan")
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the pass ran through")
     for _, row in ipairs(FM.trade.vendor) do H.eq(row.key ~= "301", true, "no row on the Vendor tab") end

@@ -119,7 +119,7 @@ local function Pass(FM, env, prices)
         if done then done() end
     end
     Sources(FM, env)
-    FM.ComputeTrade(false)
+    FM.RequestPass("refresh")
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the pass ran through")
     local rows = {}

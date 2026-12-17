@@ -235,7 +235,7 @@ H.test("Mining: a smelt's row has its cost and profit, and a bar it smelts is a 
         -- Copper Bar 50c, Tin Bar 60c: a Bronze Bar smelts for 55c; on the AH at 5s or at 40c
         FM.R().last = { t = env.clock, fp = { [COPPER] = Fp(50), [TIN] = Fp(60), [BRONZE] = Fp(bronzeOnAH),
             ["2865"] = ":1:" .. B(20000) .. ":3" } }
-        FM.ComputeTrade(false)
+        FM.RequestPass("refresh")
         env.FlushTimers()
         H.eq(FM.trade.err, nil, "the pass ran through")
         local rows = {}
@@ -276,7 +276,7 @@ H.test("Mining: a craft that needs Gold Bars smelts them beside a learned transm
         local function Fp(unit) return ":" .. B(1000) .. ":" .. B(1000 * unit) .. ":3" end
         -- Gold Ore 80c, Iron Bar 10c (the transmute would be cheaper, once an hour)
         FM.R().last = { t = env.clock, fp = { ["2776"] = Fp(80), [IRON] = Fp(10), [GOLD] = Fp(goldOnAH), ["2865"] = ":1:" .. B(20000) .. ":3" } }
-        FM.ComputeTrade(false)
+        FM.RequestPass("refresh")
         env.FlushTimers()
         H.eq(FM.trade.err, nil, "the pass ran through")
         local gold, thing

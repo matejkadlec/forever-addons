@@ -53,12 +53,11 @@ H.test("parts: the marketplace off: the table does not open and says so, nothing
     FM.OpenTable("upgrades")
     H.same(env.printed, { MARKET_OFF, MARKET_OFF, MARKET_OFF }, "U, /fm and /fm upgrades: one line each")
     H.eq(env.ForeverMarketTable, nil, "no window was made")
-    local done = false
     FM.trade = nil
-    FM.ComputeTrade(true, function() done = true end)
-    FM.PlanPicks("refresh")
-    FM.EnsureTrade()
-    H.same({ FM.trade, done }, { nil, true }, "no plan and no numbers in the background")
+    for _, why in ipairs({ "scan", "refresh", "open" }) do H.eq(FM.RequestPass(why), false, why .. ": no pass") end
+    H.AutoRefresh(FM, true)
+    H.same({ FM.RequestPass("scan"), FM.EnsureTrade() }, { false, false }, "Auto-refresh on: none either")
+    H.eq(FM.trade, nil, "no plan and no numbers in the background")
 end)
 
 H.test("parts: the sniper off: its window does not open, the table's Shift+click does not snipe", function()

@@ -2343,8 +2343,10 @@ local running = false
 -- What was asked for while a pass ran: why (words of FM.TIMING_WHY joined by "+") and whether any of it needs everything
 -- computed again, not only a new plan (FRV-565); nil while nothing was
 local queued
-local planRequested = false
-local planNew = false -- it is more than the first view of a session: the plan saved at logout does not serve it (FRV-633)
+-- What makes the pass that runs (or the next one) make a plan (FRV-721); none of the three: it makes the tabs' rows alone
+local planRequested = false -- you asked for it: Refresh, or a changed input with its trigger ticked
+local planAuto = nil        -- the ticked trigger of "Auto-refresh triggers" that does ("login" only while no other does)
+local ComputeTrade          -- the pass (below); only FM.RequestPass starts one, and RunQueued the one it made wait
 
 ---------------------------------------------------------------- the Flip tab after an AH search (FRV-390, FRV-391)
 -- A search answer (scan/Search.lua: a full or empty one, FM.live, or a browse search's cheapest listings, FM.liveMin)
@@ -2359,10 +2361,10 @@ local followLater = {}
 local function FollowRows(trade, keys)
     if type(trade) ~= "table" or trade.empty or type(trade.flips) ~= "table" then return false end
     local r = FM.R()
-    -- a newer snapshot than the rows': with Auto-refresh on its own pass judges the item, off none comes before Refresh
-    -- (FRV-673), so the item alone is judged on that snapshot and the search
+    -- a newer snapshot than the rows' is one no pass reads before Refresh (FRV-673; a ticked trigger's pass would run
+    -- now), so the item alone is judged on that snapshot and the search
     local t = r.last and r.last.t
-    if not (t and type(r.last.fp) == "table") or t ~= trade.t and FM.AutoRefresh() then return false end
+    if not (t and type(r.last.fp) == "table") then return false end
     local view = FpView(r.last)
     local now = FM.Now()
     local index = {}
@@ -2455,12 +2457,13 @@ end
 -- pickDynamic, pickCountWhy: a plan whose count the plan chose and why it chose that many, FRV-268; pickWide: the picks
 -- that took the gold of the empty places and the candidates no pick even with it, FRV-243; pickMinSlots: the places a
 -- dynamic count's minimum score is counted over when more than its picks, pickLeft: the picks of the plan before that
--- this one dropped and why, FRV-282; pickFormula: the Picks formula it was made with, FRV-368)
+-- this one dropped and why, FRV-282; pickFormula: the Picks formula it was made with, FRV-368; pickMoved: the last change
+-- of the data it read, FM.DataUnread, FRV-721)
 local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy", "pickRank", "pickExtra", "pickPlan",
     "pickNeed", "pickDeposits", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
     "pickStock", "pickRecipes", "pickEdit", "pickOwned", "pickFrozenNeed", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
     "pickSpent", "pickPlaces", "pickShare", "pickDynamic", "pickCountWhy", "pickWide", "pickMinSlots", "pickLeft", "pickFormula",
-    "pickSettings", "pickInputs", "pickWait" }
+    "pickSettings", "pickInputs", "pickWait", "pickMoved" }
 FM.PICK_FIELDS = PICK_FIELDS
 
 -- The craft numbers "Past 3 days" averages stay the latest scan's alone (FRV-196): a row a material's reference
@@ -2497,33 +2500,69 @@ local function ListedMaterials(sources, view)
     return keys
 end
 
----------------------------------------------------------------- when the marketplace computes (FRV-673)
--- One switch for every tab that computes, "Auto-refresh" in the title bar above Refresh (FM.AutoRefresh in core/Core.lua;
--- Picks' own until 1.174, FRV-63, FRV-221):
---   * on: a pass runs when the data changed, and only then: a deep scan, a feed import (FM.OnDeepScanSaved), and what
---     FM.DataMoved tells: a purchase, a craft, a post, a cancel, a sale, AH mail, units you hold that a row reads, your
---     recipes, skill, standing, specialization and perks. It makes a new Picks plan too, which keeps what you crafted of
---     its picks. The session's first one runs in the background after login (FRV-569, below)
---   * off (the default): only Refresh starts one
---   * what you change yourself starts nothing, either way: a filter, a dropdown, the Picks row, an ignored item, a hidden
---     pick, a setting. It is saved, shows at once where the rows computed already tell (a row filter, a search), else it
---     waits for the next pass and Refresh glows (FM.TabWaits)
---   * a tab without any rows yet in this session computes them when it is shown first, either way
+---------------------------------------------------------------- when the marketplace computes (FRV-673, FRV-721)
+-- FM.RequestPass(cause) is the one way a pass starts (its engine, ComputeTrade, is local to this file; a test reads every
+-- file for other ways), so each pass has a cause, which /fm perf names with the time and Auto-refresh's state. "Auto-refresh",
+-- in the title bar above Refresh (FM.AutoRefresh in core/Core.lua; Picks' own until 1.174, FRV-63, FRV-221), is one switch:
+--   * off (the default): only Refresh makes a Picks plan. No scan, AH visit, mail, craft, purchase, setting, login,
+--     /reload or timer does
+--   * on: the causes ticked in Settings > Picks > "Auto-refresh triggers" (FM.AUTO_TRIGGERS; by default only a finished
+--     deep scan) make one too, which keeps what you crafted of the picks before
+--   * what no trigger stands for waits for the next plan: Refresh glows (FM.TabWaits)
+--   * a pass without a plan makes the rows of the tabs alone, a plan shown stays as it is: when the marketplace opens and the
+--     session has no rows yet ("open"), and, with Auto-refresh on, for item data the client loaded late ("late"). Picks
+--     never waits for such a pass: it shows the plan saved at logout at once (FM.ShowSavedPlan), without a loader
 do
     local SETTLE = 10   -- seconds without another change before the pass: a burst (posts, crafts, mails) makes one
     local LONGEST = 120 -- seconds after the first change it runs at the latest
     local n = 0         -- how many changes this session
     local real = 0      -- the number of the last one that is more than the game's own data coming in late
     local first, last   -- when the first and the last one came that no pass has read
+    local due = {}      -- the causes whose trigger was ticked as they came, which no plan has read yet, in their order:
+                        -- { cause, the number of its last change } each
+    local inputs        -- the settings a plan is waited for with (FM.PlanSettings), while its timer runs
+    local INPUTS_SETTLE = 1.5 -- seconds after the last changed input before the plan
 
     local function Time()
         return GetTime and GetTime() or 0
     end
 
-    -- Changes since the numbers shown were read (none shown yet: since login); settled: and a pass may read them now
-    local function Pending(settled)
-        if (type(FM.trade) == "table" and FM.trade.moved or 0) == n then return false end
-        return not (settled and last) or Time() - last >= SETTLE or Time() - first >= LONGEST
+    local function AddDue(cause)
+        for _, d in ipairs(due) do
+            if d[1] == cause then
+                d[2] = n
+                return
+            end
+        end
+        due[#due + 1] = { cause, n }
+    end
+
+    -- The first cause a plan is owed to now, nil: none. settled: and the changes have settled, so it may start. A trigger
+    -- unticked meanwhile (or Auto-refresh off) owes nothing
+    function FM.PassDue(settled)
+        local cause
+        for _, d in ipairs(due) do
+            if not cause and FM.AutoTrigger(d[1]) then cause = d[1] end
+        end
+        if cause and settled and last and Time() - last < SETTLE and Time() - first < LONGEST then return nil end
+        return cause
+    end
+
+    -- A plan read the changes up to this number (trade.moved of its pass)
+    function FM.DataPlanned(upTo)
+        local left = {}
+        for _, d in ipairs(due) do
+            if d[2] > upTo then left[#left + 1] = d end
+        end
+        due = left
+        if not due[1] then first, last = nil, nil end
+    end
+
+    -- Whether data that came late is all the numbers shown lack
+    local function LateOnly()
+        local trade = type(FM.trade) == "table" and FM.trade or nil
+        return trade ~= nil and not trade.empty and not trade.rowless and (trade.moved or 0) ~= n
+            and (trade.movedReal or 0) == real
     end
 
     -- The pass for what waits, SETTLE seconds from now unless another change comes (that one waits for its own)
@@ -2533,38 +2572,85 @@ do
         first = first or last
         if not (C_Timer and C_Timer.After) then return end
         C_Timer.After(SETTLE, function()
-            if mine ~= n and not Pending(true) then return end
-            if FM.TableShown and FM.TableShown() then FM.EnsureTrade() else FM.FollowLateData() end
+            if mine ~= n and not (first and Time() - first >= LONGEST) then return end
+            if FM.PassDue() then
+                -- a closed marketplace computes when it opens
+                if FM.TableShown and FM.TableShown() then FM.EnsureTrade() end
+            elseif FM.AutoRefresh() and LateOnly() then
+                FM.FollowLateData()
+            end
         end)
     end
 
-    -- Data the numbers are made of changed (why: a word of FM.TIMING_WHY). With Auto-refresh on the open marketplace
-    -- computes once the changes settled, a closed one when it opens (FM.EnsureTrade); off it waits for Refresh.
+    -- Data the numbers are made of changed (why: a word of FM.TIMING_WHY). Its trigger ticked: the open marketplace plans
+    -- once the changes settled, a closed one when it opens (FM.EnsureTrade); else it waits for the next plan.
     -- late: only the client's data of an item that came after the numbers were made; its pass keeps the plan
     function FM.DataMoved(why, late)
         n = n + 1
-        if not late then real = n end
-        FM.movedWhy = why
+        if not late then
+            real = n
+            if FM.AutoTrigger(why) then AddDue(why) end
+        end
         Later()
     end
 
-    -- A pass ended: what changed while it ran gets its own
+    -- The causes that came since a pass started: at its end they get their own
     function FM.DataAfterPass()
-        if FM.AutoRefresh() and Pending() then Later() end
+        if FM.PassDue() or FM.AutoRefresh() and LateOnly() then Later() end
     end
 
-    -- The changes a pass that starts now reads (out.moved), and the last real one of them (out.movedReal)
-    function FM.DataSeen()
-        first, last = nil, nil
+    -- The changes a pass that starts now reads (out.moved), and the last real one of them (out.movedReal). plan: it makes a
+    -- plan, which is what the causes wait for (one that joins it later: its plan step, FM.DataPlanned)
+    function FM.DataSeen(plan)
+        if plan then FM.DataPlanned(n) end
         return n, real
     end
 
-    FM.DataPending = Pending
-
-    -- Whether a real change is not in the numbers shown (none shown yet: since login): what the plan saved at logout says
+    -- Whether a real change is not in the plan shown (none shown yet: since login): what the plan saved at logout says
     -- (trade/PickState.lua); item data that came late is none
     function FM.DataUnread()
-        return (type(FM.trade) == "table" and FM.trade.movedReal or 0) ~= real
+        local trade = type(FM.trade) == "table" and FM.trade or nil
+        return (trade and trade.picks and trade.pickMoved or 0) ~= real
+    end
+
+    -- A new pass, or the pass that runs takes it along; the only way one starts. cause (a word of FM.TIMING_WHY):
+    --   * "refresh": every tab and a new plan
+    --   * "open", "late": the rows of the tabs, no plan
+    --   * any other: one of FM.AUTO_TRIGGERS, does nothing unless it is ticked and Auto-refresh on. "inputs" makes a plan
+    --     on the rows shown while they stand (FM.RowsStand, FRV-565), any other computes every tab and the plan
+    -- onDone runs once, after the pass that serves it. Returns whether one does
+    function FM.RequestPass(cause, onDone)
+        local rows = cause == "open" or cause == "late"
+        if not rows and cause ~= "refresh" and not FM.AutoTrigger(cause) then return false end
+        -- the marketplace off (FRV-253): nothing of it runs, no plan in the background; a trigger plans once it is on and
+        -- opens (the deep scans' records stay, so the tabs lose nothing)
+        if FM.MarketEnabled and not FM.MarketEnabled() then
+            if not rows and cause ~= "refresh" then AddDue(cause) end
+            return false
+        end
+        if cause == "refresh" or cause == "inputs" then
+            planRequested = true
+        elseif not rows and (not planAuto or planAuto == "login") then
+            planAuto = cause
+        end
+        ComputeTrade(onDone, cause, cause == "inputs")
+        return true
+    end
+
+    -- A changed input of the plan shown, with its trigger ticked: the plan once they stopped changing for a moment, while
+    -- the marketplace is open (a closed one: when it opens, FM.EnsureTrade). Read at every draw of the table
+    function FM.FollowInputs()
+        if not FM.AutoTrigger("inputs") or not FM.PlanInputsMoved() or not (C_Timer and C_Timer.After) then return end
+        local now = FM.PlanSettings()
+        if now == inputs then return end -- its timer runs
+        inputs = now
+        C_Timer.After(INPUTS_SETTLE, function()
+            if inputs ~= now then return end -- a later change has its own
+            inputs = nil
+            if not (FM.TableShown and FM.TableShown()) then return end
+            if FM.PlanSettings() ~= now then return FM.FollowInputs() end
+            if FM.PlanInputsMoved() then FM.RequestPass("inputs") end
+        end)
     end
 end
 
@@ -2612,7 +2698,7 @@ function FM.KeptSetPicks()
 end
 
 ---------------------------------------------------------------- a new plan on the rows shown (FRV-565)
--- A plan alone (the first view of Picks after another tab made the rows, FM.PlanPicks "first") needs the rows it is made
+-- A plan alone (a changed input with its trigger ticked, FM.RequestPass "inputs") needs the rows it is made
 -- of, not new ones: the crafts, the recipes to learn, the vendor resells and the flips (the pass's steps before your set
 -- picks' rows). So such a pass keeps the rows shown and makes only the rest, while all those steps read is as it was at
 -- the start of the pass that made the rows (FM.RowsSignature) and the rows are at most ROWS_AGE old (the steps count
@@ -2708,7 +2794,7 @@ local function RunQueued()
     local q = queued
     if not q then return end
     queued = nil
-    FM.ComputeTrade(false, q.dones[1] and function() RunDones(q.dones) end or nil, q.why, not q.everything, true)
+    ComputeTrade(q.dones[1] and function() RunDones(q.dones) end or nil, q.why, not q.everything, true)
 end
 
 -- The pass that runs gives up its work and starts again in the next frame
@@ -2716,7 +2802,7 @@ StartAgain = function()
     pass.run, pass.rowsOf, pass.due = nil, nil, false
     pass.step, pass.part, pass.again, pass.stale = 0, 0, true, false
     if pass.planning then -- the plan it was making is asked for still
-        planRequested, planNew = planRequested or pass.asked, planNew or pass.new
+        planRequested, planAuto = planRequested or pass.asked, planAuto or pass.auto
         pass.planning = false
     end
     reader = nil
@@ -2730,7 +2816,7 @@ local function Join(onDone, why, planOnly)
     -- session. Its rows have what they have with or without this request; the next pass reads it)
     local changed = not reads and not Unchanged(pass.rowsOf, "items")
     if changed and pass.restarts >= RESTARTS then return Queue(onDone, why, true) end
-    if not reads and not changed and pass.planning and planRequested then return Queue(onDone, why, false) end
+    if not reads and not changed and pass.planning and (planRequested or planAuto) then return Queue(onDone, why, false) end
     if onDone then pass.dones[#pass.dones + 1] = onDone end
     FM.TimingNote(pass.timing, changed and "again" or "took", why)
     if reads then
@@ -2759,18 +2845,6 @@ function FM.RowSettingsChanged()
     return false
 end
 
--- A new Picks plan, asked for by Refresh (why "refresh", FM.TIMING_WHY) or by Picks shown without a plan ("first");
--- nothing else asks for one: a change of yours (an input of the plan, a setting, an ignored item) is saved, leaves the
--- plan shown as it is and waits for the next one (FRV-646, with Auto-refresh on too since FRV-673; FM.PlanWaits). What
--- you crafted of the plan before is units you hold then. everything: every tab is computed again in the same pass
--- (Refresh), else only when the rows are not what they would be now (FM.RowsStand, FRV-565). The first view of a
--- session shows the plan saved at logout while it still stands (FM.RestorePlan, FRV-633)
-function FM.PlanPicks(why, everything)
-    planRequested = true
-    planNew = planNew or why ~= "first"
-    FM.ComputeTrade(false, nil, why, not everything)
-end
-
 -- Whether there is a snapshot to compute from; without one the tables say so (NoNumbers)
 local function HasSnapshot()
     local last = FM.R().last
@@ -2778,20 +2852,15 @@ local function HasSnapshot()
 end
 
 local function NoNumbers()
+    planRequested, planAuto = false, nil -- the first scan's numbers come without a plan nobody waits for any more
     FM.trade = { empty = true }
     if FM.RefreshTable then FM.RefreshTable() end
 end
 
--- record: store this scan's craft numbers in the 3 day history (after a deep scan). why: what asked for it
--- (FM.TIMING_WHY). planOnly: a new plan is all that is asked for, the rows may stay (FRV-565). waited: it was asked for
--- while another one ran, whose end it waited for (Join). onDone runs once, after the pass that serves the request
-function FM.ComputeTrade(record, onDone, why, planOnly, waited)
-    -- the marketplace off (FRV-253): nothing of it runs, no plan in the background; the deep scans' records stay, so
-    -- the table computes everything once it opens again (FM.EnsureTrade, "Past 3 days" from the stored records)
-    if FM.MarketEnabled and not FM.MarketEnabled() then
-        if onDone then onDone() end
-        return
-    end
+-- The pass, started by FM.RequestPass alone. why: what asked for it (FM.TIMING_WHY). planOnly: a new plan is all that is
+-- asked for, the rows may stay (FRV-565). waited: it was asked for while another one ran, whose end it waited for (Join).
+-- onDone runs once, after the pass that serves the request. Whether it makes a plan: planRequested, planAuto
+ComputeTrade = function(onDone, why, planOnly, waited)
     if running then return Join(onDone, why, planOnly) end
     if not HasSnapshot() then
         NoNumbers()
@@ -2800,9 +2869,9 @@ function FM.ComputeTrade(record, onDone, why, planOnly, waited)
     end
     running = true
     PassStart() -- the loader over the tables follows it (FRV-406)
-    pass.dones[1], pass.quiet = onDone, why == "login"
+    pass.dones[1], pass.quiet = onDone, why == "login" or why == "late"
     local timing = FM.TimingStart("pass", why, (FM.TableShown and FM.TableShown() and "w" or "") .. (pass.again and "b" or "")
-        .. (waited and "q" or ""))
+        .. (waited and "q" or "") .. (FM.AutoRefresh() and "a" or ""))
     pass.timing = timing
     FM.TimingStep(timing, #FM.TIMING_STEPS)
     FM.TimingIn(timing)
@@ -2818,7 +2887,7 @@ function FM.ComputeTrade(record, onDone, why, planOnly, waited)
     FM.TimingOut(timing)
 end
 
--- The work of the pass that runs, from its first step: FM.ComputeTrade starts it, and starts it again when what its rows
+-- The work of the pass that runs, from its first step: ComputeTrade starts it, and starts it again when what its rows
 -- are made of changed while it ran (StartAgain)
 function FM.StartTrade(planOnly)
     local r = FM.R()
@@ -2857,7 +2926,7 @@ function FM.StartTrade(planOnly)
     -- moved: the changes of the data it reads (FM.DataMoved, FRV-673)
     local out = { t = r.last.t, listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion or 0,
         recipesVersion = FM.recipesVersion or 0, nowMinutes = nowMinutes }
-    out.moved, out.movedReal = FM.DataSeen()
+    out.moved, out.movedReal = FM.DataSeen(planRequested or planAuto ~= nil)
     local sources
     if kept then
         for _, field in ipairs(ROW_FIELDS) do out[field] = held[field] end
@@ -3189,34 +3258,33 @@ function FM.StartTrade(planOnly)
             done()
         end,
         function(done, fail)
-            -- Picks plans anew when asked, also while this pass ran (FRV-568), with Auto-refresh on in every pass (one runs
-            -- only when the data changed, FRV-673) but one for item data that came late, or when there is no plan yet and
-            -- the table shows Picks; otherwise this pass keeps the plan shown now (held)
-            local asked, new = planRequested, planNew
-            planRequested, planNew = false, false
-            pass.planning, pass.asked, pass.new = true, asked, new
+            -- A new plan only when one is asked for, also while this pass ran (FRV-568): by you (asked: Refresh, a changed
+            -- input) or by a ticked trigger (auto), FRV-721. Every other pass keeps the plan shown (held), or shows the
+            -- one saved at logout (FM.RestorePlan, FRV-633), which the trigger's plan starts from as well, so the progress
+            -- of its picks stays. The login's trigger leaves a plan alone that nothing changed for
+            local asked, auto = planRequested, planAuto
+            planRequested, planAuto = false, nil
+            pass.planning, pass.asked, pass.auto = true, asked, auto
             if not FM.ComputePicks then return done() end
-            -- the session's first one: the plan saved at logout, when nothing it reads changed since (FRV-633). Where you
-            -- bought, crafted or listed something since it was made, Auto-refresh makes the next one from it (FRV-673)
-            if not hasPlan and not new and FM.RestorePlan then
-                local ok, restored, moved = pcall(FM.RestorePlan, out)
-                if ok and restored and not (moved and FM.AutoRefresh()) then return done() end
+            if not hasPlan and not asked and FM.RestorePlan then
+                local ok, restored = pcall(FM.RestorePlan, out)
                 if ok and restored then
-                    held, hasPlan = { picks = out.picks, pickAt = out.pickAt }, true
+                    held, hasPlan = {}, true
+                    for _, field in ipairs(PICK_FIELDS) do held[field] = out[field] end
                 elseif not ok and geterrorhandler then
                     geterrorhandler()(restored)
                 end
                 for _, field in ipairs(PICK_FIELDS) do out[field] = nil end
             end
-            local late = hasPlan and held.t == out.t and held.moved ~= out.moved and held.movedReal == out.movedReal
-            plan = asked or FM.AutoRefresh() and not late or (not hasPlan and FM.PicksShown ~= nil and FM.PicksShown())
+            plan = asked or auto ~= nil and not (auto == "login" and hasPlan and FM.SavedPlanStands(out))
             if not plan then
-                -- the plan stays as it was made (none yet: Picks plans when it is shown)
                 if hasPlan then
                     for _, field in ipairs(PICK_FIELDS) do out[field] = held[field] end
+                    if held.rowless then FM.LinkPlanRows(out) end -- shown before its rows were there (FM.ShowSavedPlan)
                 end
                 return done()
             end
+            FM.DataPlanned(out.moved)
             if pass.stale then -- asked for since its set picks' rows were made
                 SetRows()
                 Deposits()
@@ -3240,7 +3308,7 @@ function FM.StartTrade(planOnly)
                 -- before, also for two plans of the same second
                 local at = math_max(now, ((held and held.pickAt) or 0) + 1)
                 out.pickAt, out.pickT, out.pickListings, out.pickStock = at, out.t, out.listingsVersion, out.stockVersion
-                out.pickRecipes = out.recipesVersion
+                out.pickRecipes, out.pickMoved = out.recipesVersion, out.movedReal
                 out.pickSettings, out.pickInputs, out.pickWait = settings, inputs, nil
                 FM.DropFailedSetPicks(out)
                 done()
@@ -3256,7 +3324,7 @@ function FM.StartTrade(planOnly)
         running, reader = false, nil
         PassEnd()
         local dones, completed = pass.dones, pass.completed -- (a pass the table starts below has its own)
-        if err then planRequested, planNew = false, false end -- no plan came of it, as for one that failed itself
+        if err then planRequested, planAuto = false, nil end -- no plan came of it, as for one that failed itself
         out.busy = false
         out.err = err
         out.at = FM.Now()
@@ -3276,7 +3344,7 @@ function FM.StartTrade(planOnly)
         end
         if FM.RefreshTable then FM.RefreshTable() end
         RunDones(dones)
-        FM.TimingDone(timing, (kept and "k" or "") .. (err and "e" or ""))
+        FM.TimingDone(timing, (kept and "k" or "") .. (plan and "p" or "") .. (err and "e" or ""))
         RunQueued()
         if FM.PicksSettle then FM.PicksSettle(true) end -- what came for the plan while it ran (FRV-625, FRV-626)
         FM.DataAfterPass()
@@ -3284,85 +3352,78 @@ function FM.StartTrade(planOnly)
 end
 
 -- After every saved deep scan and feed import: the price watches first (FRV-145, trade/Watch.lua: one chat line for
--- all it trips), then, with Auto-refresh on, the numbers, then the Items tab's prices in the background
--- (trade/Database.lua, FRV-485: its pass waits while this one runs). With Auto-refresh off (FRV-673) the numbers shown
--- stay until Refresh, which glows; an open marketplace without any yet computes its first. why: "scan" or "feed"
+-- all it trips), then, with its trigger ticked (FRV-721), the numbers and the plan, then the Items tab's prices in the
+-- background (trade/Database.lua, FRV-485: its pass waits while this one runs). Else the numbers shown stay until
+-- Refresh, which glows; an open marketplace without any yet computes its first rows. why: "scan" or "feed"
 -- (FM.TIMING_WHY)
 function FM.OnDeepScanSaved(why)
+    why = why or "scan"
     if FM.WatchCheckSnapshot then
         local ok, err = pcall(FM.WatchCheckSnapshot)
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end
-    if not FM.AutoRefresh() then
+    if not FM.AutoTrigger(why) then
         if FM.TableShown and FM.TableShown() then
             FM.EnsureTrade()
             if FM.RefreshTable then FM.RefreshTable() end
         end
         return
     end
-    FM.ComputeTrade(true, nil, why or "scan")
+    FM.RequestPass(why)
     if FM.DatabaseStartPass then
-        local ok, err = pcall(FM.DatabaseStartPass)
+        local ok, err = pcall(FM.DatabaseStartPass, why)
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end
 end
 
--- The table wants numbers (it opens, its tick, the data settled after a change): compute when there are none yet in this
--- session (or the data was deleted), and with Auto-refresh on when a newer scan or another change of the data
--- (FM.DataMoved) is not in them; settled (the tick): a change only once its burst is over. Returns whether a pass started
+-- The table wants numbers (it opens, its tick, the changes settled): the rows when there are none yet in this session (or
+-- the data was deleted), under the plan saved at logout, which shows at once; a new plan only for a ticked trigger that
+-- is due (FM.PassDue), the login's too while its own pass is still to come. settled (the tick): a change only once its
+-- burst is over. Returns whether a pass started
 function FM.EnsureTrade(settled)
     if running then return false end
     local trade, last = FM.trade, FM.R().last
     local t = last and last.t
-    if type(trade) ~= "table" or (t ~= nil) == (trade.empty == true) then
-        FM.ComputeTrade(false, nil, "open")
-        return true
+    if type(trade) ~= "table" or trade.rowless or (t ~= nil) == (trade.empty == true) then
+        if FM.ShowSavedPlan and HasSnapshot() then FM.ShowSavedPlan() end
+        return FM.RequestPass(FM.PassDue() or FM.FirstPassWaits() and FM.AutoTrigger("login") and "login" or "open")
     end
-    if trade.empty or not FM.AutoRefresh() then return false end
-    if trade.t ~= t then
-        FM.ComputeTrade(false, nil, "open")
-        return true
-    elseif FM.DataPending(settled) then
-        FM.ComputeTrade(false, nil, FM.movedWhy)
-        return true
-    end
-    return false
+    local cause = not trade.empty and FM.PassDue(settled)
+    return cause and FM.RequestPass(cause) or false
 end
 
 FM.TradeBusy = function() return running end
 
+-- Why an edit of the plan is refused while a pass runs
+function FM.BusyText()
+    return FM.PlanPending() and "the table is computing, try again in a moment"
+        or "the prices of this session are still being read, try again in a few seconds"
+end
+
 ---------------------------------------------------------------- the first pass of a session (FRV-569)
--- The first numbers of a session took the first opening of the marketplace several seconds, the same at every /reload.
--- With Auto-refresh on they are worked out in the background, FM.BACKGROUND_DELAY seconds after login, so it opens with
--- rows: at the small budget of a frame (FM.FRAME_BUDGET.quiet) and out of the way of combat, a deep scan and a feed
--- import (GoesOn), before the Items tab's own pass (trade/Database.lua, FM.FirstPassWaits). It is a pass like any other:
+-- The first numbers of a session take the first opening of the marketplace several seconds, the same at every /reload.
+-- With Auto-refresh on and its trigger "Game reload or login" ticked (FRV-721; not by default) they are worked out in the
+-- background, FM.BACKGROUND_DELAY seconds after login, so it opens with rows: at the small budget of a frame
+-- (FM.FRAME_BUDGET.quiet) and out of the way of combat, a deep scan and a feed import (GoesOn), before the Items tab's own
+-- pass (trade/Database.lua, FM.FirstPassWaits). It is a pass like any other:
 --   * a feed import or a deep scan whose pass came first made the rows: none follows
---   * the marketplace opened meanwhile shows this pass's loader and gets its rows, no second one starts (FM.EnsureTrade)
---   * the plan by the plan step's own rules: the one saved at logout while it stands (FRV-633), else a new one
---   * item data the client loads late (it is asked for by this pass) is read in the background too, at most LATE times,
---     so the first opening does not compute everything again for it; what you changed since waits for the opening as ever
--- Nothing while Auto-refresh is off (the maintainer, FRV-673: no pass starts by itself then; the first tab you open
--- computes) or while the marketplace is
+--   * the marketplace opened meanwhile shows this pass and gets its rows, no second one starts (FM.EnsureTrade)
+--   * the plan saved at logout stays while nothing it reads changed (FRV-633), else a new one starts from it
+-- Item data the client loads late (the pass asks for it) is read again with Auto-refresh on, while the marketplace is
+-- closed at most LATE times, so its opening does not compute everything again; what changed besides waits as ever
 do
     local LATE = 3
     local waits = false -- it is still to come
-    local late = 0      -- how often late data was read
-
-    -- Whether the session has no rows of the newest snapshot, or only late item data is not in them
-    local function Missing()
-        if not HasSnapshot() then return false end
-        local trade = FM.trade
-        if type(trade) ~= "table" or trade.t ~= FM.R().last.t then return true end
-        return FM.DataPending() and not FM.DataUnread()
-    end
+    local late = 0      -- how often late data was read while the marketplace was closed
 
     local function Start()
-        waits = not running and FM.AutoRefresh() and not (FM.MarketEnabled and not FM.MarketEnabled())
-            and Missing()
+        local trade = FM.trade
+        waits = not running and FM.AutoTrigger("login") and not (FM.MarketEnabled and not FM.MarketEnabled())
+            and HasSnapshot() and (type(trade) ~= "table" or trade.t ~= FM.R().last.t)
         if not waits then return end
         if FM.BackgroundHeld and FM.BackgroundHeld() then return C_Timer.After(HOLD_SECONDS, Start) end
         waits = false
-        FM.ComputeTrade(false, nil, "login")
+        FM.RequestPass("login")
     end
 
     FM.On("PLAYER_LOGIN", function()
@@ -3370,26 +3431,30 @@ do
         C_Timer.After(FM.BACKGROUND_DELAY or 5, Start)
     end)
 
-    -- The data settled after a change while the marketplace is closed
+    -- The client's data of items the rows asked for is there (FM.DataMoved, settled): the rows once more, the plan stays
     function FM.FollowLateData()
-        if waits or running or late >= LATE or type(FM.trade) ~= "table" or not Missing() then return end
-        late = late + 1
-        Start()
+        if waits or running or not HasSnapshot() then return end
+        if not (FM.TableShown and FM.TableShown()) then
+            if late >= LATE then return end
+            if FM.BackgroundHeld and FM.BackgroundHeld() then return C_Timer.After(HOLD_SECONDS, FM.FollowLateData) end
+            late = late + 1
+        end
+        FM.RequestPass("late")
     end
 
     -- Whether it is still to come: work behind it in the background waits
     function FM.FirstPassWaits() return waits end
 end
 
--- Whether the plan shown is about to be replaced: a new one is asked for. The plan is not saved like this
--- (trade/PickState.lua, FRV-633)
+-- Whether the pass that runs makes a new plan: Picks shows that it computes only then (ui/table/Busy.lua), and nothing
+-- waits for Refresh (trade/PickState.lua). A pass that makes the other tabs' rows leaves Picks as it is
 function FM.PlanPending()
-    return running and (planRequested or pass.planning and pass.asked) and true or false
+    return running and (planRequested or planAuto ~= nil or pass.planning and (pass.asked or pass.auto ~= nil)) and true or false
 end
 
 -- Whether the pass that runs still makes a plan from what you change now (trade/PickState.lua): its plan step is ahead
 function FM.PlanAhead()
-    return running and not pass.planning and (planRequested or FM.AutoRefresh()) and true or false
+    return running and not pass.planning and (planRequested or planAuto ~= nil) and true or false
 end
 
 -- The moment of the plan the pass that runs makes: the start of its work (trade.pickNow once it is shown), its picks
@@ -3542,7 +3607,7 @@ end
 -- (review round 1 of PR 90): the sniper follows it only. place: the number it gets ("Add item to Picks...": the first).
 -- Returns true, or false and why
 function FM.ReplanPicks(edited, view, extra, place)
-    if running then return false, "the table is computing, try again in a moment" end
+    if running then return false, FM.BusyText() end
     local trade = FM.trade
     if not (trade and trade.picks and FM.ComputePicks) then return false, "there is no plan" end
     local r = FM.R()
@@ -3618,7 +3683,7 @@ end
 -- saved for this character, FM.SaveSetPick in trade/Picks.lua) and its row is made again (FM.ReplanPicks); amount nil
 -- gives the item back to the plan (its own number). Returns true, or false and why
 function FM.SetPickAmount(key, amount)
-    if running then return false, "the table is computing, try again in a moment" end
+    if running then return false, FM.BusyText() end
     local trade = FM.trade
     if not (trade and trade.picks and FM.SaveSetPick) then return false, "there is no plan" end
     local pick
@@ -3666,7 +3731,7 @@ end
 -- of the plan shown (FM.PreviewPick in trade/Picks.lua). from: "craft", "learn", "flip" or "vendor"; prices: your max
 -- prices by material. view: the scan's (a test gives its own). Returns FM.PreviewPick's result, or nil and why
 function FM.PickPreview(key, from, n, prices, view)
-    if running then return nil, "the table is computing, try again in a moment" end
+    if running then return nil, FM.BusyText() end
     local trade = FM.trade
     if not (type(trade) == "table" and not trade.empty and FM.PreviewPick) then
         return nil, "the table has no numbers yet"
@@ -3691,10 +3756,10 @@ end
 -- (prices by material, nil: none) and added = true ("Edit pick..." on Picks). It takes the first place, also a pick
 -- the plan already shows: the dialog priced it as the plan's first pick, so it buys what the dialog showed (the
 -- cheapest listings, all your units); the plan's other picks stay until the next plan (FM.ReplanPicks). held: the units
--- of yours a craft lists with it (the dialog's). With no plan shown yet one is made (FM.PlanPicks). Returns true, or
--- false and why
+-- of yours a craft lists with it (the dialog's). With no plan shown yet it waits for the next one, which has it (FRV-721).
+-- Returns true, or false and why
 function FM.AddSetPick(key, from, n, prices, held)
-    if running then return false, "the table is computing, try again in a moment" end
+    if running then return false, FM.BusyText() end
     if not (FM.SaveSetPick and FM.SetPickEntry) then return false, "there is no plan" end
     if type(key) ~= "string" or not (from == "craft" or from == "learn" or from == "flip" or from == "vendor") then
         return false, "it can be no pick"
@@ -3733,8 +3798,8 @@ function FM.AddSetPick(key, from, n, prices, held)
         held0 = old and old.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = old and old.got or 0,
         gotPlan = old and old.gotPlan or nil })
     if not plan then
-        FM.PicksSyncLater(key) -- a plan saved at logout does not have it: it joins that one
-        FM.PlanPicks("first")
+        FM.PicksSyncLater(key) -- a plan saved at logout does not have it: it joins that one once it shows
+        if FM.RefreshTable then FM.RefreshTable() end
         return true
     end
     -- an item you removed from this plan (Remove from Picks) comes back (review round 1 of PR 155)
@@ -3759,7 +3824,7 @@ end
 -- others stay; a later new plan may choose the item again by itself (Ignore keeps it out for good).
 -- Returns true, or false and why
 function FM.RemoveSetPick(key)
-    if running then return false, "the table is computing, try again in a moment" end
+    if running then return false, FM.BusyText() end
     local trade = FM.trade
     if not (trade and trade.picks and FM.SaveSetPick) then return false, "there is no plan" end
     if FM.FrozenPickEntry and FM.FrozenPickEntry(key) then return false, "its plan is frozen, unfreeze it first" end -- FRV-404

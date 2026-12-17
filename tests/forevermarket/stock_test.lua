@@ -96,11 +96,11 @@ H.test("stock: a client that does not count the closed bank leaves the last read
     H.eq(FM.BankCountSource(), "client", "asked again after a change")
 end)
 
--- The table's numbers as a pass leaves them; ComputeTrade only counts and stores the versions it planned with
+-- The table's numbers as a pass leaves them; FM.RequestPass only counts and stores the versions it planned with
 local function Planned(FM, counter)
     local r = FM.R()
     r.last = { t = 1000, fp = {} }
-    FM.ComputeTrade = function()
+    FM.RequestPass = function()
         counter.n = counter.n + 1
         FM.trade = { t = 1000, listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion, pickStock = FM.stockVersion }
     end
@@ -118,7 +118,7 @@ end
 H.test("stock: Auto-refresh on, a change of your bags counts once, 2 s after its last event; units no row reads compute nothing", function()
     local state = { bags = 5, bank = 0, api = 0 }
     local FM, env = Load(state)
-    FM.GetSettings().tablePicksLock = false
+    H.AutoRefresh(FM, true)
     local shown, refreshes = true, 0
     FM.TableShown = function() return shown end
     FM.StickyShown = function() return true end
@@ -143,10 +143,12 @@ H.test("stock: Auto-refresh on, a change of your bags counts once, 2 s after its
     Moves(env, 1)
     FM.EnsureTrade()
     H.same({ computes.n, refreshes }, { 0, 1 }, "a sticky window alone: nothing")
-    -- new AH data: the table's tick computes
+    -- new AH data: a pass of its own, which the scan asks for (FRV-721), not the table's tick
     FM.R().last = { t = 2000, fp = {} }
     FM.EnsureTrade()
-    H.eq(computes.n, 1, "a newer snapshot: a pass")
+    H.eq(computes.n, 0, "a newer snapshot alone: nothing")
+    FM.OnDeepScanSaved("scan")
+    H.eq(computes.n, 1, "a saved deep scan: a pass")
 end)
 
 H.test("stock: units of an item the numbers read are a change of the data, once for a settled look (FRV-673)", function()
@@ -218,7 +220,7 @@ end)
 H.test("stock: in combat the look waits for the end of the fight, which counts as one change", function()
     local state = { bags = 200, bank = 0, api = 0 }
     local FM, env = Load(state)
-    FM.GetSettings().tablePicksLock = false
+    H.AutoRefresh(FM, true)
     FM.TableShown = function() return true end
     Moves(env, 1)
     local computes = { n = 0 }

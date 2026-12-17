@@ -61,7 +61,7 @@ local function Load(without)
     FM.OpenRecipe = function(target) w.opened[#w.opened + 1] = target.craft.spell .. " x" .. tostring(target.runs) end
     w.RealOpen = open
     FM.BuyShowPlan = function() w.searched = w.searched + 1 return true end
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     M.Settle(FM, env)
     FM.TableSelectTab("picks")
     function w.Pick(key)

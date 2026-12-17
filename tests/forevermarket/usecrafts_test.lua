@@ -112,7 +112,7 @@ H.test("use crafts: its Craft row has the profit; as a material the salt costs t
     local function Fp(unit) return ":" .. B(1000) .. ":" .. B(1000 * unit) .. ":3" end
     -- a Deeprock Salt 5s, a Refined one 90s, a Rugged Hide 10s, a Cured one 3g
     FM.R().last = { t = env.clock, fp = { [SALT] = Fp(500), [REFINED] = Fp(9000), ["8171"] = Fp(1000), [HIDE] = Fp(30000) } }
-    FM.ComputeTrade(false)
+    FM.RequestPass("refresh")
     env.FlushTimers()
     H.eq(FM.trade.err, nil, "the pass ran through")
     local rows = {}

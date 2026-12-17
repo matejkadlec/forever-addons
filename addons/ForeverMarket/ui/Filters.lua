@@ -6,7 +6,7 @@ local _, FM = ...
 -- "Filters" button and keeps it in step on every render (FM.FiltersDialogSync): a tab switch shows the new tab's set, a
 -- tab without filters hides it until you are back, closing the table closes it. No change starts a computation
 -- (FM.TableFiltersChanged, FRV-673): Craft, Flip and Learn filter the rows they have at once, Picks' plan and Farm's pass
--- take it with their next one (new data with Auto-refresh on, or Refresh, which glows until then). Opaque, movable, an X;
+-- take it with their next one (Refresh, which glows until then, or a ticked trigger of Auto-refresh). Opaque, movable, an X;
 -- Esc closes it (UISpecialFrames, like the table). It opens where it was last closed
 -- (tableFiltersPos, the screen position of its top left corner), the first time beside the table. A child option is
 -- greyed out while its parent is unchecked. The values live in core/Core.lua (FM.FilterSet, FM.FilterClamp), always the

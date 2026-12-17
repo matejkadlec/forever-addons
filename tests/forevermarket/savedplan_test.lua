@@ -1,19 +1,19 @@
 -- ForeverMarket trade/PickState.lua: the plan saved at logout and shown again by the next session (FRV-633).
 -- Rules:
---   * with Auto-refresh on (as here; off: heldplan_test.lua) a /reload or a restart shows the plan it was saved with, pick
---     for pick, its time included, when no data it reads changed: the snapshot, what the realm's characters bought,
+--   * with the trigger "Game reload or login" ticked (as here; else: triggers_test.lua, heldplan_test.lua) a /reload or a
+--     restart shows the plan it was saved with, pick for pick, its time included, when no data it reads changed: the snapshot, what the realm's characters bought,
 --     crafted, sold, posted, hold and have listed, the character's gold, the AddOn's version. Each of them changed alone:
 --     a new plan
 --   * Picks' inputs, filters, rarities, ignored items and settings make none: the plan stays, the change waits (FRV-673)
 --   * a change of the zone or the map and entering the world make no new plan
 --   * a frozen pick is as saved in every case, and survives a new plan
---   * Refresh and a plan still being made at logout are no saved plan's to answer
+--   * Refresh makes a new one; one still being made at logout leaves the plan shown to be saved (FRV-721)
 --   * the plan's steps read no setting that FM.PLAN_SETTINGS and FM.ROW_SETTINGS lack
 
 local H = require("harness")
 local M = require("passmarket")
 
--- A session on the realm's saved data (nil: a new player's) with the window asking for its first plan; gold: the purse
+-- A session on the realm's saved data (nil: a new player's) with the pass after login; gold: the purse
 local function Session(saved, opt)
     opt = opt or {}
     local FM, env = M.Load(nil, saved and function(env) env.ForeverMarketDB = saved end or nil)
@@ -24,7 +24,7 @@ local function Session(saved, opt)
     if opt.before then opt.before(FM, env) end
     env.FireEvent("PLAYER_LOGIN")
     if opt.after then opt.after(FM, env) end
-    FM.PlanPicks("first")
+    FM.RequestPass("login")
     M.Settle(FM, env)
     return FM, env
 end
@@ -44,7 +44,7 @@ end
 local function Plan(FM)
     local out = {}
     for _, field in ipairs(FM.PICK_FIELDS) do out[field] = FM.FrozenCopy(FM.trade[field]) end
-    out.pickListings, out.pickStock, out.pickRecipes = nil, nil, nil
+    out.pickListings, out.pickStock, out.pickRecipes, out.pickMoved = nil, nil, nil, nil
     return out
 end
 
@@ -188,8 +188,8 @@ end)
 H.test("saved plan: entering the world and a change of the zone make no new plan", function()
     local FM, env = First()
     local at, plans = FM.trade.pickAt, 0
-    local plan = FM.PlanPicks
-    FM.PlanPicks = function(...) plans = plans + 1 return plan(...) end
+    local plan = FM.RequestPass
+    FM.RequestPass = function(...) plans = plans + 1 return plan(...) end
     for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS",
         "PLAYER_LEAVING_WORLD", "SPELLS_CHANGED", "SKILL_LINES_CHANGED", "BAG_UPDATE_DELAYED" }) do
         env.FireEvent(event, false, false)
@@ -227,7 +227,7 @@ H.test("saved plan: a frozen pick is the same after a /reload and after a new pl
     end)), "unfrozen meanwhile")
 end)
 
-H.test("saved plan: Refresh and a plan being made at logout ask for a new one", function()
+H.test("saved plan: Refresh makes a new one; the plan shown is saved also while the next is being made", function()
     local FM, env = First()
     local at = FM.trade.pickAt
     env.FireEvent("PLAYER_LOGOUT")
@@ -235,18 +235,18 @@ H.test("saved plan: Refresh and a plan being made at logout ask for a new one", 
     for key, value in pairs(Copy(FM.R())) do second.R()[key] = value end
     env2.clock = env2.clock + 60
     env2.FireEvent("PLAYER_LOGIN")
-    second.PlanPicks("refresh")
+    second.RequestPass("refresh")
     M.Settle(second, env2)
     H.eq(second.trade.pickAt ~= at, true, "Refresh")
     env.clock = env.clock + 60
-    FM.PlanPicks("refresh")
+    FM.RequestPass("refresh")
     H.eq(FM.TradeBusy(), true, "a plan is being made")
     env.FireEvent("PLAYER_LOGOUT")
-    H.eq(FM.R().savedPlans, nil, "the old one is not saved")
+    H.eq(FM.R().savedPlans.Tester.plan.pickAt, at, "the one shown is saved")
 end)
 
 H.test("saved plan: with Auto-refresh on only a plan of the newest data stands", function()
-    local FM, env = First(function(FM) FM.GetSettings().tablePicksLock = false end)
+    local FM, env = First(function(FM) H.AutoRefresh(FM, true) end)
     FM, env = Again(FM, env, Later)
     Same(FM, "the same data")
     FM.trade.pickT = FM.trade.pickT - 900
@@ -332,7 +332,7 @@ H.test("saved plan: the plan's steps read no setting that FM.PLAN_SETTINGS lacks
         for _, dynamic in ipairs({ true, false }) do
             for key, value in pairs({ tablePicksFormula = formula, tablePicksDynamic = dynamic, tableInvestManual = dynamic,
                 tableInvestAmount = 100000, tableProfitManual = dynamic }) do real()[key] = value end
-            FM.PlanPicks("refresh")
+            FM.RequestPass("inputs")
             M.Settle(FM, env)
         end
     end

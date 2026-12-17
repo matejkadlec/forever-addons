@@ -87,7 +87,7 @@ H.test("quality: the table's redraw on an arrival waits for its window and keeps
     local body = src:match("function FM%.QualityArrived%(%)(.-)\nend\n")
     H.eq(body ~= nil, true, "FM.QualityArrived is there")
     H.eq(body:find("rowsCache = nil", 1, true), nil, "never drops the rows")
-    H.eq(body:find("PlanPicks", 1, true), nil, "never plans")
+    H.eq(body:find("RequestPass", 1, true), nil, "never plans")
     H.eq(body:find("C_Timer.After(0.25", 1, true) ~= nil, true, "at most four times a second")
     local FM, env = Load()
     FM.QualityArrived(TWIG)
