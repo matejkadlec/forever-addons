@@ -5,7 +5,8 @@
 --   * a pick opens the Plan list on its group, its first row with something to buy selected, and is accepted; a craft, a
 --     flip, an item, an Upgrades row, a set bundle the Selection list with what they buy (a flip's units and price, one
 --     piece of an Upgrades row's variant); Favorites' "Search all at the AH" the Favorites list
---   * away from the AH the click says to open it and the tab stays; the Buy tab hidden in Settings > Tabs: one chat line
+--   * away from the AH the click says to open it and the tab stays; with the Buy tab hidden in Settings > Tabs the click
+--     searches the same in Blizzard's own AH window (FRV-738; FM.SearchAH itself: ahsearch_test.lua)
 --   * the button: "Buy 20" one click, "Confirm <new total>" when the quote is dearer, off with a reason while the prices
 --     are over a minute old, in combat, with nothing at or under Up to, with another purchase on its way; the units are
 --     what is left at or under Up to and what your gold pays
@@ -14,7 +15,7 @@
 --   * after a purchase the list stays; Need, Cheapest and Listed follow; at Need 0 the next row with something to buy is
 --     selected; an item sold per auction: one auction per click, the cheapest or the one clicked, a refused one grey
 --   * a blocked call: the button opens the item on Blizzard's own Buy page instead
---   * no file of the AddOn names Auctionator's search or changes Blizzard's AH window's page
+--   * no file of the AddOn names Auctionator's search; only that search changes the page of Blizzard's AH window
 -- The rules of the purchase itself: purchase_test.lua. What the live client does with the calls is the in-game test's job.
 
 local H = require("harness")
@@ -279,14 +280,6 @@ H.test("Favorites' Search all at the AH: the Buy tab's Favorites; away from the 
     search()
     w.Settle()
     H.same({ w.Tab(), FM.GetSettings().buyList, (w.Rows()) }, { "buy", "favs", "900:nil:nil 901:nil:nil" }, "every favorite")
-    -- the Buy tab hidden
-    FM.OpenTable("latest")
-    w.Settle()
-    local checked = FM.TableTabChecked
-    FM.TableTabChecked = function(id) return id ~= "buy" and checked(id) end
-    H.eq(w.Click(FM.trade.crafts[1]):find("Buy is hidden: Settings > Tabs", 1, true) ~= nil, true, "hidden: one line")
-    H.eq(w.Tab(), "latest", "the tab stays")
-    FM.TableTabChecked = checked
     -- away from the AH
     env.AuctionHouseFrame:Hide()
     env.FireEvent("AUCTION_HOUSE_CLOSED")
@@ -297,6 +290,61 @@ H.test("Favorites' Search all at the AH: the Buy tab's Favorites; away from the 
     H.eq(w.Tab(), "latest", "the tab stays")
     search()
     H.eq(env.printed[#env.printed]:find("Open the Auction House", 1, true) ~= nil, true, "Favorites' button too")
+end)
+
+H.test("the Buy tab hidden: a click searches what the row buys in Blizzard's own AH window, on every tab (FRV-738)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    local frame, box, modes = env.AuctionHouseFrame, nil, 0
+    env.AuctionHouseFrameDisplayMode = { Buy = { "BrowseResultsFrame" }, ItemSell = { "ItemSellFrame" } }
+    frame.displayMode = env.AuctionHouseFrameDisplayMode.ItemSell
+    frame.GetDisplayMode = function(self) return self.displayMode end
+    frame.SetDisplayMode = function(self, mode) self.displayMode, modes = mode, modes + 1 end
+    frame.SetSearchText = function(_, text) box = text end
+    local names = {}
+    env.C_AuctionHouse.SendBrowseQuery = function(query) names[#names + 1] = query.searchString end
+    FM.SetTableTabChecked("buy", false)
+    w.Settle()
+    H.eq(FM.TableTabChecked("buy"), false, "(hidden)")
+    -- every tab whose click led to the Buy tab: one item by its name, the Buy list shown once, the marketplace's tab stays
+    local pick = FM.trade.picks[2]
+    local power = { id = "7542:b1", key = "7542", bonus = "b1", name = "Champion's Greaves of Power", price = 9000 }
+    for _, case in ipairs({ { "picks", pick, NAMES["900"] }, { "latest", FM.trade.crafts[1], NAMES["900"] },
+        { "flips", { key = "901", kind = "under", units = 12, top = 80 }, NAMES["901"] }, { "database", { key = "2488" }, NAMES["2488"] },
+        { "upgrades", power, "Champion's Greaves of Power" } }) do
+        names, box = {}, nil
+        H.eq(w.ClickOn(case[1], case[2]), "", case[1] .. ": no chat line")
+        H.same({ names, box, w.Tab() }, { { case[3] }, case[3], case[1] }, case[1] .. ": searched by name")
+    end
+    H.eq(modes, 1, "Blizzard's Buy list shown once")
+    H.eq(pick.accepted ~= nil or FM.trade.picks[2].accepted ~= nil, true, "the pick is accepted, as on the Buy tab")
+    -- several items: one search by item ID
+    local ids
+    env.C_AuctionHouse.SearchForItemKeys = function(keys)
+        ids = {}
+        for i, k in ipairs(keys) do ids[i] = k.itemID end
+    end
+    names = {}
+    w.ClickOn("upgrades", { bundle = true, name = "Set", pieces = { power, { key = "2488", name = "Gladius", bonus = "", price = 500 } } })
+    H.same({ names, ids, box }, { {}, { 7542, 2488 }, "" }, "a set bundle: its pieces, the box empty")
+    FM.GetSettings().favorites = { ["901"] = true, ["900"] = true }
+    FM.TableUI.SearchFavorites()
+    H.same({ ids, w.Tab() }, { { 900, 901 }, "upgrades" }, "Favorites' Search all at the AH")
+    -- the row's hint says so
+    H.same({ FM.GuideHint("row.search"), FM.GuideHint("row.snipe", "snipe") }, { "Click: search it on the AH", "Shift+Click: snipe" }, "the hints")
+    -- nothing to buy, and away from the AH: the chat says so, never that Buy is hidden
+    H.eq(w.ClickOn("latest", { key = "801", craft = { makes = 1, prof = "lw", reagents = {} }, parts = { { key = "900", src = "vendor" } } })
+        :find("Nothing to buy on the AH for Hillman's Cloak", 1, true) ~= nil, true, "vendor materials only")
+    frame:Hide()
+    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    w.Settle()
+    ids = nil
+    H.eq(w.ClickOn("latest", FM.trade.crafts[1]):find("Open the Auction House to search it.", 1, true) ~= nil, true, "the AH closed")
+    H.same({ names, ids }, { {}, nil }, "nothing searched")
+    H.same(Errors(w), {}, "no error")
+    -- shown again: the Buy tab's hint is back
+    FM.SetTableTabChecked("buy", true)
+    H.eq(FM.GuideHint("row.search"), "Click: buy it on the Buy tab", "the tab shown")
 end)
 
 H.test("the Buy button: a commodity at one click, a second one when dearer; then the next pick's row", function()
@@ -479,7 +527,7 @@ H.test("the Buy button is off with a reason: old prices, combat, nothing at or u
     env.clock = env.clock + 60
     w.Press()
     H.same({ #w.ah.started, (w.Button()) }, { 0, "Buy" }, "old prices buy nothing")
-    H.eq(w.Line():find("over a minute old", 1, true) ~= nil, true, w.Line())
+    H.eq(w.Line(), "Loading the item's data...", "they are checked again first: the bar says where that is (FRV-728)")
     -- typed units go down with a purchase
     w.bar.units:ClearFocus()
     w.Live("900", { { 100, 50 } })
@@ -546,7 +594,7 @@ H.test("the Buy button: a blocked call turns buying off, the button opens the it
     H.same({ #ah.bids, ah.browsed }, { 1, { SWORD } }, "a search of the item, no more purchases")
 end)
 
-H.test("no file of the AddOn searches with Auctionator or changes the page of Blizzard's AH window (FRV-503)", function()
+H.test("no file of the AddOn searches with Auctionator; only the search with the Buy tab hidden changes Blizzard's page (FRV-503, FRV-738)", function()
     local found = {}
     for _, file in ipairs(FILES) do
         local handle = assert(io.open(ADDON .. "/" .. file, "r"))
@@ -556,5 +604,5 @@ H.test("no file of the AddOn searches with Auctionator or changes the page of Bl
             if source:find(word, 1, true) then found[#found + 1] = file .. ": " .. word end
         end
     end
-    H.same(found, {}, "the tooltip rule and the price feed need neither")
+    H.same(found, { "ui/AHButton.lua: SetDisplayMode" }, "the tooltip rule and the price feed need neither")
 end)

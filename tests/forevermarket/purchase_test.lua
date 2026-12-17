@@ -153,7 +153,7 @@ H.test("purchase: a commodity at one click, at a second one when the price moved
     H.eq(w.Commodity(8, 830, 120), true, "the click starts it")
     H.same(ah.started, { { LEATHER, 8 } }, "once, by item ID and units")
     H.eq(w.Commodity(8, 830, 120), false, "a second click before the answer starts nothing")
-    H.eq(FM.SearchHeld(), "a purchase", "the searches wait: the confirm goes first")
+    H.eq(FM.SearchHeld(), "purchase", "the searches wait: the confirm goes first")
     w.Quote(830, 8)
     H.same(ah.confirmed, { { LEATHER, 8 } }, "confirmed in the quote's event")
     env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")

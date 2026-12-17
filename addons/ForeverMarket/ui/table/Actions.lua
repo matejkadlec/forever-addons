@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- What a row's clicks do: what it buys on the Buy tab, link in chat, the actions of core/Clicks.lua (snipe, the sticky
+-- What a row's clicks do: what it buys on the Buy tab (or in the AH's own search), link in chat, the actions of core/Clicks.lua (snipe, the sticky
 -- tooltip, the recipe, ...; FRV-709) and the right-click menu
 local T = FM.TableUI
 
@@ -50,10 +50,16 @@ local function SayNotShown(why)
 end
 
 -- A plain click on a row (FRV-503): the Buy tab at the open AH, a pick on its group of the Plan list, any other row (and
--- a pick the plan shown buys nothing for, as one out of its scope) as the Selection list. Away from the AH it says to
--- open it
+-- a pick the plan shown buys nothing for, as one out of its scope) as the Selection list. With the Buy tab hidden
+-- (Settings > Tabs) the same list is searched in Blizzard's own Auction House window (FRV-738, ui/AHButton.lua). Away from
+-- the AH it says to open it
 local function OpenOnBuy(row)
-    if not FM.ahOpen then return SayNotShown("closed") end
+    local here = FM.BuyTabOn()
+    if not FM.ahOpen then
+        if here then return SayNotShown("closed") end
+        FM.SearchAtAH({})
+        return
+    end
     local name = row.bundle and row.name or CurrentTab().upgrades and row.name or Name(row.key)
     local keys = ShoppingList(row)
     if not keys[1] then
@@ -62,8 +68,12 @@ local function OpenOnBuy(row)
     end
     local pick = CurrentTab().picks and (row.stepsOf or row) or nil
     local ok, why
-    if pick then ok, why = FM.BuyShowPlan(pick.key) end
-    if not ok and (not pick or why == "none") then ok, why = FM.BuyShowSelection(name, keys, pick) end
+    if not here then
+        ok = FM.SearchAtAH(keys) ~= nil
+    elseif pick then
+        ok, why = FM.BuyShowPlan(pick.key)
+    end
+    if here and not ok and (not pick or why == "none") then ok, why = FM.BuyShowSelection(name, keys, pick) end
     if not ok then return SayNotShown(why) end
     -- a pick you go to buy for is one you act on: accepted (FRV-626)
     if pick and FM.AcceptPick then FM.AcceptPick(pick.key) end
@@ -84,17 +94,24 @@ local function LinkToChat(link)
 end
 
 -- Favorites' "Search all at the AH" (FRV-47, FRV-503): the Buy tab on its Favorites list, whose prices it checks one
--- after another (ignored items are none of its rows)
+-- after another (ignored items are none of its rows). With the Buy tab hidden all of them in one search of Blizzard's own
+-- Auction House window (FRV-738)
 local function SearchFavorites()
-    if not FM.ahOpen then return SayNotShown("closed") end
+    local here = FM.BuyTabOn()
+    if here and not FM.ahOpen then return SayNotShown("closed") end
+    local entries = {}
     for key, on in pairs(type(Settings().favorites) == "table" and Settings().favorites or {}) do
-        if on and not FM.IsExcluded(key) then
-            local ok, why = FM.BuyShowList("favs")
-            if not ok then SayNotShown(why) end
-            return
-        end
+        if on and not FM.IsExcluded(key) then entries[#entries + 1] = key end
     end
-    FM.Print("No favorites yet: right-click a row in any tab > Add to Favorites.")
+    if FM.ahOpen and not entries[1] then
+        FM.Print("No favorites yet: right-click a row in any tab > Add to Favorites.")
+    elseif here then
+        local ok, why = FM.BuyShowList("favs")
+        if not ok then SayNotShown(why) end
+    else
+        table.sort(entries)
+        FM.SearchAtAH(entries)
+    end
 end
 
 -- A set bundle's menu (FRV-289): at the AH "Buy <piece>" for each piece it buys, "Try them on"; a bundle is no item, so
@@ -635,7 +652,7 @@ function FM.RowClickAction(click, row)
 end
 
 -- A row's main action, its plain click: Sell (FRV-50) selects it for the post bar, Buy (FRV-97) for the bar and the
--- listings panel, Farm sets a waypoint, every other tab opens what it buys on the Buy tab
+-- listings panel, Farm sets a waypoint, every other tab opens what it buys on the Buy tab (or in the AH's own search)
 local function MainClick(row)
     local tab = CurrentTab()
     if tab.sell then

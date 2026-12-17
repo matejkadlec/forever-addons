@@ -19,7 +19,7 @@ local _, FM = ...
 --   * FM.BuyTake: what the bar's units take from a ladder of others, cheapest first, up to its price and your gold
 --   * FM.BuyBought: units you just bought leave the Need of Selection and Flips (the plan's picks count their own)
 --   * FM.BuyOpenInAH: the item on Blizzard's own Buy page, after the game blocked a purchase from here (FRV-496)
---   * FM.BuyQueueOrder: the selected row first, then the list's order; an item checked live less than RECHECK seconds
+--   * FM.BuyQueueOrder: the selected row first, then the list's order; an item checked live less than FM.PRICE_FRESH seconds
 --     ago waits (Refresh checks the selected one at once)
 
 local type = type
@@ -41,8 +41,6 @@ FM.BUY_LISTS, FM.BUY_LIST_NAMES = LISTS, LIST_NAMES
 
 local HISTORY_MAX = 30 -- the search texts kept
 local SEARCH_MAX = 200 -- the most items the name search lists
-local RECHECK = 60     -- seconds before an item is checked live again
-FM.BUY_RECHECK = RECHECK
 
 -- selection = { title, items } sent from a row's menu; browse = the browse query sent last ({ text, at, mine, keys =
 -- { [key] = { min, qty } } }): mine = no other browse query came after it; flips[key] = { n, live, part }: units bought since
@@ -446,7 +444,7 @@ function FM.BuyQueueOrder(rows, selected, now, checked, force, max)
         if type(key) ~= "string" or seen[key] then return end
         seen[key] = true
         local at = checked and checked(key)
-        if not forced and IsNumber(at) and now - at < RECHECK then return end
+        if not forced and IsNumber(at) and now - at < FM.PRICE_FRESH then return end
         out[#out + 1] = key
     end
     add(selected, force and selected ~= nil)

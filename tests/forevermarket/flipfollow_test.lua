@@ -423,6 +423,10 @@ H.test("flip check: an item sold per auction is searched with the sell search, a
     local FM, env = Setup()
     local ah = AH(FM, env)
     FM.ahOpen = true
+    env.C_Timer.NewTicker = function(_, fn) -- the search queue's
+        ah.tick = fn
+        return { Cancel = function() end }
+    end
     FM.trade = { picks = { { key = KEY, kind = "flip", seenAt = env.clock - SNAPSHOT_AGE, mainTop = 6000, listUnits = 5, held = 0 } } }
     FM.ItemStacks = function() return false end
     H.eq(FM.FlipCheckTick(), KEY, "searched")
@@ -437,14 +441,22 @@ H.test("flip check: an item sold per auction is searched with the sell search, a
     env.clock = env.clock + 10
     H.eq(FM.FlipCheckTick(), "701", "searched")
     H.same(ah.sent, { "sell 700", "search 701" }, "a commodity: the item search")
+    env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 701)
+    FM.SearchRead(701, 1, true, true)
     -- one the client tells nothing of waits for its data (FRV-726): the wrong search's empty answer would end its flip
     FM.trade = { picks = { { key = "702", kind = "flip", seenAt = env.clock - SNAPSHOT_AGE, mainTop = 6000, listUnits = 5, held = 0 },
         { key = "703", kind = "flip", seenAt = env.clock - SNAPSHOT_AGE, mainTop = 6000, listUnits = 5, held = 0 } } }
     FM.ItemStacks = function(key) if key == "703" then return true end return nil end
     env.clock = env.clock + 10
-    H.eq(FM.FlipCheckTick(), "703", "the next one goes meanwhile")
-    FM.ItemStacks = function() return false end
-    env.clock = env.clock + 10
-    H.eq(FM.FlipCheckTick(), "702", "searched once the client tells what it is")
-    H.same({ ah.sent[3], ah.sent[4], #ah.sent }, { "search 703", "sell 702", 4 }, "each with the search that fits it")
+    H.eq(FM.FlipCheckTick(), "702", "asked")
+    H.same({ FM.SearchRequestState("702", "flips"), #ah.sent }, { "loading", 2 }, "nothing sent yet")
+    FM.ItemStacks = function(key) return key == "703" end
+    env.clock = env.clock + 1
+    ah.tick()
+    H.eq(ah.sent[3], "sell 702", "searched once the client tells what it is")
+    H.eq(FM.FlipCheckTick(), nil, "one at a time")
+    ItemAnswer(env, { itemID = 702, itemLevel = 0, itemSuffix = 0 })
+    env.clock = env.clock + 1
+    H.eq(FM.FlipCheckTick(), "703", "then the next one")
+    H.same({ ah.sent[4], #ah.sent }, { "search 703", 4 }, "with the search that fits it")
 end)

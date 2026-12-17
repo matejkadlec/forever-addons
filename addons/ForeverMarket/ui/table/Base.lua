@@ -14,7 +14,8 @@ local _, FM = ...
 -- takes what it needs from the files before it at its top and hands on what the files after it use at its end;
 -- the window (T.frame) and the rows shown (T.rowsCache) change, so they are read as T fields where they are used.
 -- Numbers come from trade/Calc.lua and refresh by themselves after every deep scan.
--- Row tooltip = how a number was worked out. Click (at the AH) = its shopping list on the Buy tab (FRV-503:
+-- Row tooltip = how a number was worked out. Click (at the AH) = its shopping list on the Buy tab (FRV-503; that tab
+-- hidden: searched in Blizzard's own window, FRV-738;
 -- only what you would buy at the AH: a craft's AH materials, a pick's AH purchases, a flip's item); the
 -- other clicks are core/Clicks.lua's actions (FRV-709: Shift+Click snipes or links it in chat, Ctrl+Alt+Click makes the
 -- tooltip a sticky window, ui/StickyTooltip.lua, ...); right-click = menu in groups (ui/table/Actions.lua, FRV-383): Add item to Picks... and Snipe

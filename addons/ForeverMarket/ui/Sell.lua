@@ -17,7 +17,7 @@ local _, FM = ...
 --   * The post bar under the list, for the selected row (a click selects it): units (all by default), price (List at
 --     by default), length, the deposit, what you get, and one button. At the AH selecting a row searches the item
 --     through the search queue the sniper shares (scan/SearchQueue.lua) and prices it from the answer; Post is enabled
---     only while that answer is younger than FRESH seconds, else the button reads "Check price"
+--     only while that answer is younger than FM.PRICE_FRESH seconds, else the button reads "Check price"
 --   * Post calls C_AuctionHouse.PostCommodity / PostItem (HasRestrictions) from the button's click only, never from a
 --     timer or an event and never in combat. needsConfirmation: the button reads "Confirm" and its next click calls
 --     ConfirmPostCommodity / ConfirmPostItem with the same arguments; Blizzard's own AUCTION_HOUSE_POST_WARNING popup
@@ -48,7 +48,6 @@ local LABEL = "|cFFB0B0B0"
 local HEAD = "|cFFFFD100"
 
 local CUT = 0.05          -- the AH's cut of a sale (FM.TRADE.AH_CUT)
-local FRESH = 60          -- seconds a search answer may be old for a post
 local POST_WAIT = 15      -- seconds a post waits for its answer
 local ARM_WAIT = 10       -- seconds "Post at <price>?" waits for its second click
 local LOW_SHARE = 0.5     -- a typed price under this share of the fresh cheapest listing needs a second click
@@ -148,12 +147,8 @@ end
 -- round 1 of PR 100) that answers this tab's own search, which is sorted by price: it holds the cheapest listings
 -- (another search's batch may be sorted otherwise); nil without any
 local function Searched(key)
-    local live, part = FM.live and FM.live[key], FM.livePartial and FM.livePartial[key]
-    if type(live) ~= "table" or not IsNumber(live.t) then live = nil end
     local asked = S.asked
-    if type(part) ~= "table" or not IsNumber(part.t) or not (asked and asked.key == key and part.t >= asked.t) then part = nil end
-    if live and part then return part.t > live.t and part or live end
-    return live or part
+    return (FM.LiveAnswer(key, nil, asked and asked.key == key and asked.t or nil))
 end
 
 -- The price info a row is priced from: the newest search of the item when it is newer than the latest snapshot, else
@@ -168,12 +163,12 @@ local function PriceOf(key)
     return S.view.Get(key), nil
 end
 
--- A search of the item younger than FRESH seconds: its age, else nil
+-- A search of the item younger than FM.PRICE_FRESH seconds: its age, else nil
 local function FreshAge(key)
     local live = Searched(key)
     if not live then return nil end
     local age = FM.Now() - live.t
-    return age < FRESH and age or nil
+    return age < FM.PRICE_FRESH and age or nil
 end
 
 -- The deposit of units for a duration: the AH's calculator at the AH (an item sold per auction pays per auction:
@@ -478,21 +473,23 @@ local function PostState()
     if not row then return "off", "Post", "Select a row to post it." end
     if S.post then return "off", "Posting...", "Posting " .. Name(key) .. "..." end
     if not FM.ahOpen then return "off", "Post", "Open the Auction House to post." end
-    if InCombatLockdown and InCombatLockdown() then return "off", "Post", "Not in combat: posting waits for its end." end
-    if S.confirm and S.confirm.key == key then return "confirm", "Confirm", "The AH asks to confirm this post: click Confirm." end
+    local fighting = InCombatLockdown and InCombatLockdown()
+    if not fighting and S.confirm and S.confirm.key == key then return "confirm", "Confirm", "The AH asks to confirm this post: click Confirm." end
     local form = FillForm(row)
-    local ah = C_AuctionHouse
-    if ah and ah.IsThrottledMessageSystemReady and not ah.IsThrottledMessageSystemReady() then
-        return "off", "Post", "The AH is busy (its throttle): a moment."
-    end
     local age = FreshAge(key)
     if not age then
-        local state = FM.SearchRequestState and FM.SearchRequestState(key)
-        if state then return "off", "Checking...", "Checking the price at the AH..." end
-        if FM.SearchRequestFailed and FM.SearchRequestFailed(key) then
+        -- the button stays on while a check waits: a click puts it first again (FRV-728)
+        local text = FM.SearchRequestText and FM.SearchRequestText(key, "sell")
+        if text then return "check", "Check price", text end
+        if FM.SearchRequestFailed and FM.SearchRequestFailed(key, "sell") then
             return "check", "Check price", "The AH did not answer the check of this item. Check price tries again."
         end
         return "check", "Check price", "The price is older than a minute: check it at the AH first."
+    end
+    if fighting then return "off", "Post", "Not in combat: posting waits for its end." end
+    local ah = C_AuctionHouse
+    if ah and ah.IsThrottledMessageSystemReady and not ah.IsThrottledMessageSystemReady() then
+        return "off", "Post", "The AH is busy (its throttle): a moment."
     end
     local units, price, duration = form.units or 0, form.price or 0, form.duration
     local loc = Location(key)
@@ -895,6 +892,7 @@ FM.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
     local asked = S.asked
     local itemID = type(itemKey) == "table" and itemKey.itemID
     if not (asked and IsNumber(itemID) and tostring(itemID) == asked.key and GetTime() - asked.at < 10) then return end
+    if not FM.WholeItemKey(itemKey) then return end -- one "of the ..." variant's answer (FRV-727)
     -- an item of unknown kind: its other search comes first (FRV-726)
     if FM.SearchEmpty and FM.SearchEmpty(itemID, "i") == "hold" then return end
     local ah = C_AuctionHouse

@@ -1563,6 +1563,11 @@ local function HoldReason()
     return FM.PurchaseHoldsSniper and FM.PurchaseHoldsSniper() or nil
 end
 
+-- A purchase of the sniper waits for its answer: no search goes out meanwhile (scan/SearchQueue.lua, FRV-728)
+function FM.SnipeBuying()
+    return S.buy ~= nil
+end
+
 -- Why the Buy tab may start no purchase now (nil = it may, FRV-496): the sniper's waits, or what holds the sniper back
 function FM.SnipeBusyReason()
     if S.buy then return "the sniper's purchase waits for its answer" end

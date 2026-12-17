@@ -257,7 +257,7 @@ H.test("sell tab: at the AH a row is searched, Post waits for the answer and pos
     FM.SellSelect(tostring(LEATHER))
     H.eq(#Calls(env, "SendSearchQuery"), 1, "selecting it at the AH searches the commodity")
     local kind, label = FM.SellPostState()
-    H.same({ kind, label }, { "off", "Checking..." }, "Post waits for the answer")
+    H.same({ kind, label }, { "check", "Check price" }, "Post waits for the answer, Check price stays on (FRV-728)")
     Answer(FM, LEATHER, { { 205, 100 } })
     kind = FM.SellPostState()
     H.eq(kind, "post", "a fresh price: Post")
@@ -436,6 +436,27 @@ H.test("sell tab: while Confirm waits the bar's inputs are locked (review round 
     H.eq(bar.units.enabled, true, "open again after the post")
 end)
 
+H.test("sell tab: the bar names its own check and what it waits for, never another's; Check price stays on (FRV-728)", function()
+    local FM, env = Load(BAGS())
+    FM.ahOpen = true
+    local key = tostring(LEATHER)
+    FM.SellSelect(key)
+    FM.SearchRequestDrop("sell")
+    FM.SearchRequest(key, "c", "undercut")
+    FM.SearchRequest(key, "c", "buy", true)
+    local OLD = "The price is older than a minute: check it at the AH first."
+    H.same({ FM.SellPostState() }, { "check", "Check price", OLD }, "the checks of Undercut scan and Buy are not Sell's")
+    FM.SearchRequestDrop("undercut")
+    FM.SearchRequestDrop("buy")
+    env.combat = true
+    env.InCombatLockdown = function() return env.combat end
+    env.clock = env.clock + 10
+    FM.SellPostClicked()
+    H.same({ FM.SellPostState() }, { "check", "Check price", "In combat: the check waits." }, "a click asks, the bar says what it waits for")
+    Answer(FM, LEATHER, { { 205, 100 } })
+    H.same({ FM.SellPostState() }, { "off", "Post", "Not in combat: posting waits for its end." }, "a fresh price: combat holds the post")
+end)
+
 H.test("sell tab: the first batch of a longer answer to its own search is a fresh price (review round 1)", function()
     local FM, env = Load(BAGS())
     FM.ahOpen = true
@@ -443,7 +464,7 @@ H.test("sell tab: the first batch of a longer answer to its own search is a fres
     FM.SearchLive(tostring(LEATHER), { { qty = 50, buyout = 300 * 50, owner = "?" } }, false)
     env.clock = env.clock + 1
     FM.SellSelect(tostring(LEATHER))
-    H.eq(FM.SellPostState(), "off", "an earlier batch of another search does not count")
+    H.eq(FM.SellPostState(), "check", "an earlier batch of another search does not count")
     env.clock = env.clock + 1
     FM.SearchLive(tostring(LEATHER), { { qty = 50, buyout = 205 * 50, owner = "?" } }, false)
     H.eq(FM.SellPostState(), "post", "the first batch of its own search: Post")

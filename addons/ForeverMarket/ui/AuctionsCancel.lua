@@ -259,7 +259,7 @@ local function Step()
     end
     -- queued or on its way: the queue sends it when the sniper, a deep scan, combat and the throttle let it ("reading":
     -- answered, the next one may go)
-    local state = c.i > 0 and FM.SearchRequestState and FM.SearchRequestState(c.keys[c.i])
+    local state = c.i > 0 and FM.SearchRequestState and FM.SearchRequestState(c.keys[c.i], "undercut")
     if state and state ~= "reading" then return false end
     if c.i >= #c.keys then
         -- the queue's wait ends at the answer's event, scan/Search.lua stores the answer 0.6 s later (its debounce): the
@@ -273,9 +273,7 @@ local function Step()
         ScanEnded(nil)
         return true
     end
-    -- the Sell tab's request waits: it goes first (its newest row replaces the one before it); the Buy tab's requests
-    -- (FRV-97) share the list first-in first-out, so the scan's request goes in its turn after them
-    if FM.SearchRequestWaiting and FM.SearchRequestWaiting("sell") then return false end
+    -- background work of the queue (FRV-728): the rows you look at on Buy and Sell go first
     c.i = c.i + 1
     local key = c.keys[c.i]
     local kind, told = FM.SearchKind(key)

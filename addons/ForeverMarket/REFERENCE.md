@@ -2948,12 +2948,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     AH search at 18:52 shows none that earn the margin"). Without such a search it is judged on the snapshot and is
     **not confirmed yet**: its confidence is at most 85% of what it would be (never 100%), its buy step says "(not
     confirmed yet)" and its tooltip "Seen in the deep scan of 18:51, not confirmed yet". While the AH is open,
-    ForeverMarket searches the first 6 flip picks of the plan shown itself, plan first, one search every 3 seconds at
-    most and each again after 2 minutes (`FM.FlipCheckTick` in `scan/Search.lua`, `C_AuctionHouse.SendSearchQuery`
-    as the sniper sends it, an item sold per auction with `C_AuctionHouse.SendSellSearchQuery` since 1.106, one whose
-    kind nothing tells yet only once its data is there (1.182.2, `FM.SearchKind`, see Buy tab); its answers update the live listings every time but go into the item's search log at most
+    ForeverMarket searches the first 6 flip picks of the plan shown itself, plan first, one at a time and each again
+    after 2 minutes (`FM.FlipCheckTick` in `scan/Search.lua`; since 1.186, FRV-728, as background work of the search
+    queue, see Buy tab, so a row you look at always goes first; until 1.185 its own searches, one every 3 seconds);
+    its answers update the live listings every time but go into the item's search log at most
     once per 10 minutes, so they do not push out older records), never while the sniper searches, a deep scan or a pass runs, the AH waits for an answer,
-    its throttle is not ready, Blizzard shows a Buy or Sell page, its buy dialog or its Auctions tab, or in combat.
+    Blizzard shows a Buy or Sell page, its buy dialog or its Auctions tab, or in combat.
     Units of the item you bought yourself since the snapshot count as the flip's own (a commodity from the purchase log,
     an item sold per auction from your buyouts this session): your purchase is no "gone" (the reason says "you bought 2
     since the scan: list them once they are in your bags"). A confirmation counts for 5 minutes: after that the buy
@@ -4068,7 +4068,9 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
   * **Selection**: what a row's menu sent with **Show on Buy tab** (every other tab's rows; the row's shopping list,
     what a click at the AH opens: a pick's AH purchases with what is still to buy, a craft's AH materials, a flip's item
     with its units and price, one piece of an Upgrades row's variant, else the item itself), titled after the row; since
-    1.181 (FRV-503) also what a plain click on such a row opens. The menu's entry is greyed away from the AH, with the
+    1.181 (FRV-503) also what a plain click on such a row opens. With the Buy tab hidden (Settings > Tabs) that click
+    searches it on the Auction House's own Buy tab instead (1.186, FRV-738): one item by its name in the search box,
+    several as one list, the Buy tab shown. The menu's entry is greyed away from the AH, with the
     Buy tab hidden, or with nothing to buy at the AH. Two "of the ..." variants of one item are two rows, each with its
     own listings
   * **Search**: typing into the search box shows it: the items whose name holds the text (any case) from the names
@@ -4089,16 +4091,23 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
   Settings > Tooltips: one Market block, the master switches it). Each column sorts; a group stays together under its heading (Plan, and a list of more than one group), its
   rows sorted within it
 * **Live prices:** while the tab shows at the AH, a clock (0.5 s) keeps two of its requests in the search queue
-  (`FM.BuyQueueOrder`): the list's rows in their order, none checked live within a minute (`FM.BUY_RECHECK` 60 s); a
-  click on a row selects it and puts it first (a lead request), unless it was checked within that minute; Refresh (on
-  the listings panel) asks it again at once. The selected row is checked again every 40 s (1.181, FRV-496), so Buy does
+  (`FM.BuyQueueOrder`): the list's rows in their order, none checked live within a minute (`FM.PRICE_FRESH` 60 s); a
+  click on a row selects it and puts it first (an asked request, see The search queue), unless it was checked within that
+  minute; Refresh (on the listings panel) asks it again and stays on while a check waits (1.186, FRV-728). The selected row is checked again every 40 s (1.181, FRV-496), so Buy does
   not meet prices over a minute old, and an item you bought 1.5 s after its purchase. Which search fits the item is the
   search queue's rule (below). The answers (`FM.live`, scan/Search.lua, which calls `FM.BuySearched`) price the rows and
   the panel at once; a price newer than the latest snapshot wins.
   The tab hidden, another list or a selection sent: its requests that have not gone out leave the queue
   (`FM.SearchRequestDrop("buy")`) and count as never asked
+* **One variant's answer** (1.186, FRV-727): Blizzard's own Buy page of "Gladius of the Boar" searches that variant alone.
+  Its answer changes that variant's listings only; until 1.185 it replaced the item's, and a row of "of the Gorilla" read
+  "none listed". A variant's row counts as checked at the newer of the two times, and the panel counts the listings of
+  the row's variant ("3 listed"), as the row does. An item no full search of this visit told: the answer prices that
+  variant's row and says nothing of the others (no price watch, no Undercut, no saved search record)
 * **Every check ends on screen** (1.182.2, FRV-726): the bar says "Loading the item's data...", "Checking the price at
-  the AH...", then the row has its live price or reads "none listed". A search without an answer in 3 s, or one the
+  the AH...", or what the check waits for (1.186, FRV-728: "A deep scan is reading the AH: the check follows it.", "A
+  purchase is on its way: the check follows it.", "The AH is busy: a moment.", "In combat: the check waits.", "The sniper
+  has the AH: the check goes out in its turn."), then the row has its live price or reads "none listed". A search without an answer in 3 s, or one the
   client refuses, goes out once more by itself; when that one fails too, the bar says "The AH did not answer the check of
   this item. Refresh tries again.", the row keeps its "~" price and Refresh is on. Only an answer counts as checked
   ("12 of 15 checked live"); the tab tries a failed item again by itself after a minute, the selected one after 40 s.
@@ -4149,11 +4158,20 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
 * **Clicks:** a click selects the row (its listings, the bar), Shift+click links the item, Ctrl+Alt+click keeps its tooltip
   open, right-click the menu; a click on an auction in the listings panel makes it the next one to buy
 * **The search queue** (scan/SearchQueue.lua) since 1.148: the Sell tab, Undercut scan and the Buy tab ask through
-  one short first-in first-out list (at most 8), never an item twice; a lead request (the Sell tab's row, the Buy
-  tab's selected row) goes to the front and replaces its asker's older lead request. While the sniper snipes, the list
+  one short list, never an item twice, since 1.186 (FRV-728) also the live check of flips. It has two classes:
+  * **Asked**, the price somebody waits for: the selected row of Buy and of Sell, Refresh, Check price, the check before a
+    buy or a post. The newest goes first and replaces its tab's older one
+  * **Background**: the rows of a Buy list, Undercut scan, the live check of flips. First in first out, at most 8, only
+    while no asked one waits, and never on the bar of Buy or Sell: each bar tells its own tab's check only
+  * **Blizzard's pages:** background work waits while Blizzard shows a commodity's Sell or Buy page (a search of an item
+    sold per auction also over an item's), since such a page's list follows every search result. An asked one goes out;
+    is it the page's own item, the page's answer of the last minute is taken and nothing is searched (the Buy tab still
+    searches its selected row every 40 s, so Buy never meets a price a minute old). Until 1.185 every
+    check waited until you left the page, and the bar kept saying "Checking the price at the AH..."
+  * While the sniper snipes, the list
   goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s since it was asked and
   since the last request went out: the sniper and the list take turns (since 1.168 each request waits up to 30 s while a
-  sniped item is busy, FRV-615). Undercut scan waits while a Sell request waits
+  sniped item is busy, FRV-615); while the sniper rests for one of Blizzard's pages an asked one goes out at once
   * **Which search fits an item** (1.182.2, FRV-726; `FM.SearchKind`): one rule for the Buy tab, the Sell tab, Undercut
     scan and the live check of flips. A stackable good (a commodity) is searched with `SendSearchQuery`, an item sold per
     auction with `SendSellSearchQuery(itemKey, sorts, true)` of its bare item ID. The first source that tells decides: the
@@ -4162,8 +4180,8 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
     (`GetItemKeyInfo`, `isCommodity`)
   * **Nothing tells:** the client is asked for the item's data and the request waits for it, at most 2 s; then the item
     search goes out, and the plain one once when that one finds nothing or brings no answer. "None listed" only after
-    both found nothing. The live check of flips skips such an item until its data is there
-  * The last 100 searches of the three tabs are kept for looking into a problem (`R.searchLog`, Data format)
+    both found nothing
+  * The last 100 searches of the list are kept for looking into a problem (`R.searchLog`, Data format)
 * Tests `buy_test.lua`, `searchqueue_test.lua`, `buycheck_test.lua` (a live check from the tab's loop to the row and the
   bar), `purchase_test.lua` (the rules and steps of a purchase) and
   `buyclick_test.lua` (the whole tab: what a click opens and buys). Buying from the Buy button was seen in game (the
@@ -4213,7 +4231,8 @@ them).
 * **A fresh price first:** selecting a row at the AH (and opening the AH with a row selected) searches the item
   through the search queue (`FM.SearchRequest`; which search: its rule, see Buy tab) and takes an empty answer of
   the item search as "none listed". The answer prices the row; Post is enabled only while it is younger than 60 s, after
-  that the button reads "Check price" and a click searches again; after two searches without an answer the line says so
+  that the button reads "Check price" and a click searches again, also while a check waits (the line says what for, as on
+  the Buy tab; 1.186, FRV-728); after two searches without an answer the line says so
   (1.182.2, FRV-726)
 * **The calls**, from the button's `OnClick` only, never from a timer or an event and never in combat:
   `C_AuctionHouse.PostCommodity(location, duration, units, unitPrice)` for a commodity, `PostItem(location, duration,
@@ -4238,12 +4257,11 @@ them).
   same units, price and length)
 * **The search queue** (`scan/SearchQueue.lua`): the sniper's paced search became a module both use: one search at a
   time (the next waits for the answer, at most 3 s), at least 0.65 s apart, only with the AH's throttle ready, never
-  in combat, for a deep scan or over Blizzard's commodity Sell page and the Buy page of an item not sniped (an item
-  search also over Blizzard's item Buy and Sell pages). While the sniper snipes its searches come first: a Sell tab
+  in combat, for a deep scan or during a purchase, and over Blizzard's commodity Sell page and the Buy page of an item
+  not sniped only for the row you look at (1.186; see Buy tab). While the sniper snipes its searches come first: a Sell tab
   search goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s (since
   1.168 up to 30 s while a sniped item is busy, FRV-615); until 1.147 the
-  newest request replaced an older one, since 1.148 (FRV-97, the Buy tab) requests wait in a short first-in first-out
-  list (see Buy tab below)
+  newest request replaced an older one, since 1.148 (FRV-97, the Buy tab) requests wait in a short list (see Buy tab)
 * **Items with variants** (1.72.4): gear with "of the ..." variants (`FM.HasVariants`, or gear never checked for them,
   `FM.SuffixUnknown`) gets no List at ("type a price"): the AH's prices of its item ID mix variants of different value,
   as Flip and Picks know (they skip such items). The price is typed, the bar names the variant it posts (the first
@@ -4345,7 +4363,7 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
   cancelled auction's row keeps its place with a grey icon, so the rows under it do not move up under the pointer and
   your next click hits the auction you aimed at. The list draws again when the pointer leaves it
 * **Undercut scan** (above the list, left): searches each item of your running auctions once at the AH, one after
-  another through the search queue the sniper and the Sell tab share (a search the Sell tab asks for goes first), so
+  another through the search queue the sniper and the Sell tab share (the row you look at on Sell or Buy goes first), so
   Undercut and Ahead are fresh, per variant for gear. It runs by itself each time you open the AH, once your auctions
   are read ("Undercut scan when the AH opens" off, Settings > General: only its button starts it, 1.173, FRV-596); its progress is on its button ("Undercut scan 3/9"), a click runs it again, a click while it runs stops it,
   and its tooltip says what the last one found: how many items came in full, and in orange (1.91.3) the items whose
@@ -6518,9 +6536,9 @@ Picks skip).
   the item's next search answer after an auction's purchase ended `t,l,key,auctionID:buyout:auctions/...` (the 12 cheapest of
   others: whether a refused auction stays listed, and which ID the rest of a row gets)
 * `searchLog` (1.182.2, FRV-726, optional, per realm and faction; `scan/SearchQueue.lua`): the last 100 searches the Buy
-  tab, the Sell tab and Undercut scan asked for, oldest first, a line each when its answer was read or its time was up;
+  tab, the Sell tab, Undercut scan and (since 1.186) the live check of flips asked for, oldest first, a line each when its answer was read or its time was up;
   not the sniper's, read by nothing in the AddOn: `minute,key,asker,kind,told,call,end,rows,ms` (`minute` base36 as
-  above; `asker` `buy`, `sell` or `undercut`; `kind` `c` a stackable good, `i` sold per auction, `?` not known;
+  above; `asker` `buy`, `sell`, `undercut` or `flips`; `kind` `c` a stackable good, `i` sold per auction, `?` not known;
   `told` what told the kind: `ah`, `stack`, `gear`, `saved`, `key`, empty when nothing did; `call` `plain` =
   `SendSearchQuery`, `item` = `SendSellSearchQuery`; `end` `rows`, `empty`, `unread` (an answer whose rows could not be
   read), `no answer` in 3 s, or `refused` by the client; `rows` the listings read, with `+` while the AH has more; `ms`

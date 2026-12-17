@@ -162,8 +162,9 @@ GUIDE.clicks = {
 
     -- the marketplace's rows
     { id = "row.search", section = "rows", where = "A row", keys = "Click", click = "BUTTON1", hint = "buy it on the Buy tab",
+        hintNoBuy = "search it on the AH", -- the Buy tab hidden in Settings > Tabs (FRV-738)
         tabs = { "picks", "latest", "flips", "learn", "levelup", "upgrades", "auctions", "database", "watch", "favs", "ignored" },
-        text = "At the Auction House: opens the Buy tab on what the row buys there, a pick on its group of the plan, with live prices and a Buy button. Away from it a line in the chat." },
+        text = "At the Auction House: opens the Buy tab on what the row buys there, a pick on its group of the plan, with live prices and a Buy button. With the Buy tab hidden (Settings > Tabs) the Auction House's own window searches it. Away from the Auction House a line in the chat." },
     -- a craft pick's clicks (FRV-647)
     { id = "pick.recipe", section = "rows", where = "A craft pick on Picks, away from the Auction House", action = "pick.recipe",
         hint = "open in the profession window", tabs = { "picks" },
@@ -496,7 +497,7 @@ function FM.GuideHint(id, text, row)
     if not entry then error("FM.GuideHint: no click entry " .. tostring(id), 2) end
     local keys = FM.GuideKeys(entry)
     if not keys or Overruled(entry, row) then return nil end
-    text = text or entry.hint
+    text = text or entry.hintNoBuy and not FM.BuyTabOn() and entry.hintNoBuy or entry.hint
     if text:sub(1, 4) == "for " then return keys .. " " .. text end
     return keys .. ": " .. text
 end
