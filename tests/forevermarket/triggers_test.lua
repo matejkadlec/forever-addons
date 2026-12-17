@@ -376,6 +376,17 @@ H.test("triggers: the two minutes a burst waits at most count from its own first
     -- one longer than two minutes does not wait for its end
     Burst(50)
     H.eq(w.plans, 2, "two minutes after its first change")
+    To(now + 60)
+    -- item data that came late, then a change not ticked: nothing is owed for them
+    local plans = w.plans
+    FM.DataMoved("recipes", true)
+    To(now + 5)
+    FM.DataMoved("stock")
+    To(now + 600)
+    Burst(20)
+    H.eq(w.plans, plans, "after late data: none while the burst goes on")
+    To(now + 30)
+    H.eq(w.plans, plans + 1, "after late data: one after it")
 end)
 
 H.test("triggers: the inputs' trigger plans once the typing is over, on the rows there are, not for a value put back", function()

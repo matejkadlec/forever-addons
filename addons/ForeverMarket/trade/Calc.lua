@@ -2529,7 +2529,7 @@ do
     end
 
     local function AddDue(cause)
-        first = first or Time()
+        if not FM.PassDue() then first = Time() end -- none was owed before it: the two minutes are its own
         for _, d in ipairs(due) do
             if d[1] == cause then
                 d[2] = n
