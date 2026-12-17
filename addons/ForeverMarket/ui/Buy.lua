@@ -7,9 +7,10 @@ local _, FM = ...
 --   * Layout: left the list (BUY_LIST_W wide), right the selected item's listings with Refresh, under both the bar:
 --     Units, Up to, Total (avg each) and Buy (FRV-496)
 --   * Buy (FM.BuyClick, the steps in trade/Purchase.lua): a commodity's units at one click when the server's price is at
---     most the total shown, at a second one ("Confirm <new total>") when it is above; an item sold per auction one auction
---     per click, the cheapest at or under Up to or the one clicked in the panel. Never yours, never above Up to or your
---     gold, never from listings older than FM.BUY_RECHECK seconds, never in combat, never while another purchase waits.
+--     most the total shown, at a second one ("Confirm <new total>", only for the row you see, Units and Up to locked
+--     meanwhile) when it is above; an item sold per auction one auction per click, the cheapest at or under Up to or the
+--     one clicked in the panel. Never yours, never above Up to or your gold, never from listings older than
+--     FM.BUY_RECHECK seconds, never in combat, never while another purchase waits.
 --     After a purchase Need, Cheapest and Listed follow at once; at Need 0 the next row with something to buy is selected
 --     and the button stays where it is. A call the game blocked: Buy off until /reload, the button opens the item on
 --     Blizzard's own Buy page instead
@@ -710,6 +711,7 @@ local RESULT_TEXT = {
     expired = function(p) return "Nothing bought: the price of " .. Money(p.quote) .. " ran out before the second click." end,
     failed = function() return "Nothing bought: the AH refused it, someone was faster." end,
     other = function() return "Nothing bought: another window started a purchase." end,
+    left = function(p) return "Nothing bought: the AH asked " .. Each(p.quote, p.units) .. ", more than the total shown." end,
     gone = function() return "Nothing bought: that auction is gone, the AH only still lists it." end,
     refused = function(p)
         local util = _G.AuctionHouseUtil
@@ -722,14 +724,19 @@ local RESULT_TEXT = {
 }
 -- after these the listings shown are not the AH's any more: the item is checked again at once
 local CHECK_AGAIN = { dearer = true, gold = true, noquote = true, stray = true, unavailable = true, expired = true,
-    failed = true, gone = true, refused = true, noanswer = true, error = true }
+    left = true, failed = true, gone = true, refused = true, noanswer = true, error = true }
 
 -- A purchase of the tab moved on (p.result nil: its stage) or ended
 local function OnPurchase(p)
-    if not p.result then return UpdateBar() end
+    if not p.result then
+        -- a dearer total asks for a click on the row you see: another one chosen or the tab hidden meanwhile, it is given up
+        if p.stage == "click" and not (p.id_row == U.selected and FM.ahOpen and Shown()) then return FM.PurchaseStop("left") end
+        return UpdateBar()
+    end
     if p.result == "stopped" then return end -- you chose something else: the tab is being drawn for that
     local text = RESULT_TEXT[p.result]
-    U.said = text and { text = text(p), t = GetTime() } or nil
+    local of = p.result ~= "bought" and p.id_row ~= U.selected and (What(p) .. ": ") or "" -- not the row you see
+    U.said = text and { text = of .. text(p), t = GetTime() } or nil
     if p.result == "bought" then
         FM.BuyBought(p.key, p.units, p.bonus)
         local form = U.form
@@ -752,8 +759,8 @@ end
 function FM.BuyClick()
     local pending = FM.PurchasePending()
     if pending then
-        if pending.owner ~= "buy" or pending.stage ~= "click" then return false end
-        return FM.PurchaseConfirm()
+        if pending.owner ~= "buy" or pending.id_row ~= U.selected then return false end
+        return FM.PurchaseConfirm() -- only at stage "click", once the new total could be read
     end
     local offer = U.offer
     if not (offer and offer.id == U.selected) then return false end
@@ -1150,8 +1157,10 @@ UpdateBar = function()
     else
         bar.units:SetText("")
     end
-    bar.units:SetEnabled(form ~= nil)
-    if FM.MoneyInput then FM.MoneyInput.Enabled(bar.upTo, form ~= nil) end
+    -- locked while a purchase is on its way: "Confirm" buys what was asked for, not what is typed meanwhile
+    local open = form ~= nil and not pending
+    bar.units:SetEnabled(open)
+    if FM.MoneyInput then FM.MoneyInput.Enabled(bar.upTo, open) end
     if take and take.units > 0 then
         bar.total:SetText(LABEL .. "Total|r  " .. Money(take.total) .. GREY .. "  (" .. FM.FormatMoney(math_floor(take.avg + 0.5)) .. " each)|r")
     elseif form and (form.units or 0) > 0 and ladder then
@@ -1159,14 +1168,14 @@ UpdateBar = function()
     else
         bar.total:SetText(LABEL .. "Total|r  " .. Money(nil))
     end
-    local confirm = pending and pending.stage == "click"
+    local confirm = pending and pending.stage == "click" and pending.id_row == U.selected
     if FM.PurchaseBlocked() then
         bar.buy:SetText("Open in the AH")
         bar.buy:SetEnabled(key ~= nil and FM.ahOpen == true)
     else
         bar.buy:SetText(confirm and ("Confirm " .. FM.FormatMoney(pending.quote)) or pending and "Buying..."
             or offer and ("Buy " .. Count(offer.kind == "i" and 1 or offer.units)) or "Buy")
-        bar.buy:SetEnabled(confirm or offer ~= nil)
+        bar.buy:SetEnabled(confirm and FM.PurchaseReady() or offer ~= nil)
     end
     bar.line:SetText(StatusText(offer, why, at))
     local state = key and FM.SearchRequestState and FM.SearchRequestState(key)

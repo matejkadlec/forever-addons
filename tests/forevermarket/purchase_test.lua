@@ -4,10 +4,12 @@
 --     units can all be at or under Up to waits for the second click; units above Up to, more than your gold, another
 --     purchase's quote, no quote, none available or a failure buy nothing, and the purchase is given back (Cancel) while
 --     the server still holds it
---   * a quote that waits for the click ends when it runs out, at a fight, when another row is chosen
+--   * a quote that waits for the click ends when it runs out, at a fight, when another row is chosen; a click counts only
+--     once its total showed for half a second, again after the total changed
 --   * an item sold per auction: PlaceBid once per click; bought: the next of its row or the next auction is the one a
 --     click buys; ItemNotFound: that ID is gone, also while the AH still lists it, and is never offered again; another
---     error names itself; no answer keeps it out too; never yours, none above Up to, only the row's variant
+--     error names itself; no answer keeps it out too; its own late answer counts after any of them; never yours, none
+--     above Up to, only the row's variant
 --   * one purchase at a time: none while the sniper's or Blizzard's waits or the answer to an earlier one is late, and the
 --     sniper starts none while the tab's waits; the tab's answer is never taken for the sniper's
 --   * a blocked call ends buying until /reload and does not stop the sniper
@@ -163,6 +165,16 @@ H.test("purchase: a commodity at one click, at a second one when the price moved
     H.eq(FM.SearchHeld() ~= "a purchase", true, "the searches go on meanwhile")
     w.Quote(800, 8)
     H.same({ #ah.confirmed, FM.PurchasePending().quote }, { 1, 800 }, "a new quote while it waits never confirms itself")
+    H.same({ FM.PurchaseReady(), FM.PurchaseConfirm() }, { false, false }, "a double click does not take a total it could not read")
+    env.Wait(0.4)
+    w.Quote(800, 8)
+    env.Wait(0.2)
+    H.eq(FM.PurchaseReady(), true, "the same total again does not start it over")
+    w.Quote(840, 8)
+    H.eq(FM.PurchaseConfirm(), false, "another total does")
+    local stages = #w.stages
+    env.Wait(0.6)
+    H.eq(#w.stages, stages + 1, "the tab hears that the click counts now")
     H.eq(FM.PurchaseConfirm(), true, "the second click")
     H.eq(#ah.confirmed, 2, "confirms")
     env.FireEvent("COMMODITY_PURCHASE_FAILED")
@@ -312,13 +324,24 @@ H.test("purchase: an auction the server no longer has is remembered, also while 
     env.Wait(10)
     H.same({ w.ended[3], Next() }, { "noanswer", 13 }, "no answer: it may be yours already, not offered again")
     env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 12)
-    H.eq(w.ended[4], "bought", "its late answer")
+    H.same({ w.ended[4], FM.AuctionGone(12) }, { "bought", false }, "its late answer")
+    H.eq(Next(), 13, "and it is yours")
+    -- an error of another action was taken for the answer: its own one still counts, for a minute
+    w.Auction(13, 540)
+    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 1)
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 13)
+    H.same({ w.ended[5], w.ended[6], Next() }, { "refused", "bought", 14 }, "bought after all")
+    w.Auction(14, 560)
+    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 1)
+    env.Wait(61)
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 14)
+    H.eq(w.ended[8], nil, "a minute later it is another purchase's")
     -- the log: the attempts and the IDs the next answer lists
     FM.live[key] = { t = env.clock, list = info.list }
     FM.PurchaseListed(key)
     FM.PurchaseListed(key)
     local log = FM.R().buyLog
-    H.same({ #log, log[1], log[#log] }, { 5, env.clock - 10 .. ",i,2488,11,500,1,gone,4,0",
+    H.same({ #log, log[1], log[#log] }, { 8, env.clock - 71 .. ",i,2488,11,500,1,gone,4,0",
         env.clock .. ",l,2488,11:500:1/12:520:1/13:540:1/14:560:1" }, "each attempt, then the list once")
 end)
 

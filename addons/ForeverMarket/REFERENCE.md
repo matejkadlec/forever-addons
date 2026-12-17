@@ -4014,7 +4014,9 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
     what is listed at or under Up to and what your gold pays. The server answers with its price for them. At or under
     the Total shown it is bought at once; above it, as long as every unit can be at or under Up to
     (`FM.PurchaseCap`, or all units at one price at or under it), the button reads "Confirm 1g 24s" and a second click
-    buys at that total. Not clicked before the price runs out (the server's time, `GetQuoteDurationRemaining`), above Up
+    buys at that total. It takes a click only after the new total showed for half a second, so a double click never
+    accepts it unseen; Units and Up to are locked while a purchase is on its way; and it counts only for the row you see:
+    with another row chosen or the tab hidden before the server answered, nothing is bought at the dearer price. Not clicked before the price runs out (the server's time, `GetQuoteDurationRemaining`), above Up
     to, above your gold or without an answer in 5 s: nothing is bought, the line says why and the item is checked again
   * **An item sold per auction:** a click buys one auction at its buyout (`PlaceBid`): the cheapest of others at or under
     Up to, or the one you clicked in the listings panel (marked; clicked again: the cheapest one). After the answer the

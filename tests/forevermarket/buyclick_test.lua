@@ -9,6 +9,8 @@
 --   * the button: "Buy 20" one click, "Confirm <new total>" when the quote is dearer, off with a reason while the prices
 --     are over a minute old, in combat, with nothing at or under Up to, with another purchase on its way; the units are
 --     what is left at or under Up to and what your gold pays
+--   * "Confirm" counts for the row you see, once its total showed for half a second, Units and Up to locked; another row or
+--     tab chosen before a dearer price came: nothing is bought
 --   * after a purchase the list stays; Need, Cheapest and Listed follow; at Need 0 the next row with something to buy is
 --     selected; an item sold per auction: one auction per click, the cheapest or the one clicked, a refused one grey
 --   * a blocked call: the button opens the item on Blizzard's own Buy page instead
@@ -330,7 +332,12 @@ H.test("the Buy button: a commodity at one click, a second one when dearer; then
     w.Quote(next * 1000, next) -- the 20 cheaper ones went to someone else
     local text, on = w.Button()
     H.same({ #ah.confirmed, text:gsub("%s", ""), on },
-        { 1, ("Confirm " .. FM.FormatMoney(next * 1000)):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("%s", ""), true }, "the new total on the button")
+        { 1, ("Confirm " .. FM.FormatMoney(next * 1000)):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("%s", ""), false }, "the new total on the button")
+    w.Press()
+    H.eq(#ah.confirmed, 1, "a double click does not take it")
+    H.eq(w.bar.units.enabled, false, "Units are locked: Confirm buys what was asked for")
+    w.Settle(0.6)
+    H.eq(select(2, w.Button()), true, "half a second later the button is on")
     w.Press()
     H.eq(#ah.confirmed, 2, "the second click confirms")
     env.FireEvent("COMMODITY_PURCHASE_FAILED")
@@ -343,6 +350,45 @@ H.test("the Buy button: a commodity at one click, a second one when dearer; then
     w.Quote(next * 90000, next)
     w.Settle()
     H.same({ #ah.confirmed, w.Line():find("above your Up to", 1, true) ~= nil }, { 2, true }, "above Up to: " .. w.Line())
+    H.same(Errors(w), {}, "no error in the chat")
+end)
+
+H.test("a dearer total that comes after another row was chosen or the tab was hidden buys nothing and holds nothing", function()
+    local w = World()
+    local FM, env, ah = w.FM, w.env, w.ah
+    FM.BuyShowSelection("Two", { { key = "900", need = 10, upTo = 200 }, { key = "901", need = 4, upTo = 300 } })
+    w.Settle()
+    w.Live("900", { { 100, 50 } })
+    w.Live("901", { { 250, 50 } })
+    H.eq(w.Selected(), "selection|900", "(leather)")
+    -- another row before the price came
+    w.Press()
+    w.Select("901")
+    w.Quote(1500, 10)
+    w.Settle(0.6)
+    H.eq(FM.PurchasePending(), nil, "leather's dearer price is given up")
+    H.same({ (w.Button()) }, { "Buy 4" }, "the button is the new row's")
+    H.eq(w.Line():find("10 Heavy Leather: Nothing bought: the AH asked", 1, true) ~= nil, true, "and the bar names what was not bought: " .. w.Line())
+    H.same({ #ah.confirmed, ah.cancelled }, { 0, 1 }, "cancelled")
+    -- at the total shown it is what you clicked, whatever row you see by then
+    w.Select("900")
+    w.Live("900", { { 100, 50 } })
+    w.Press()
+    w.Select("901")
+    w.Quote(1000, 10)
+    H.same(ah.confirmed, { { LEATHER, 10 } }, "bought at the total shown")
+    env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    w.Settle()
+    H.eq(w.Selected(), "selection|901", "the row you chose stays")
+    -- the tab hidden before the price came
+    w.Live("901", { { 250, 50 } })
+    w.Press()
+    FM.OpenTable("latest")
+    w.Settle()
+    w.Quote(1100, 4)
+    w.Settle()
+    H.same({ FM.PurchasePending(), FM.PurchaseHoldsSniper() }, { nil, nil }, "given up, the sniper is free")
+    H.eq(#ah.confirmed, 1, "nothing bought")
     H.same(Errors(w), {}, "no error in the chat")
 end)
 

@@ -6,7 +6,8 @@ local _, FM = ...
 --   * A commodity (FM.PurchaseCommodity): StartCommoditiesPurchase(itemID, units) from the click, then the quote
 --     (COMMODITY_PRICE_UPDATED) is judged (FM.PurchaseJudge): at or under the total you were shown it is confirmed at
 --     once; above it, but still within your "Up to", it waits for a second click (stage "click", FM.PurchaseConfirm) as
---     long as the quote lasts (GetQuoteDurationRemaining); anything else is cancelled and nothing is bought
+--     long as the quote lasts (GetQuoteDurationRemaining), one that counts only once the new total showed for CLICK_GUARD
+--     seconds (FM.PurchaseReady: a double click never takes it); anything else is cancelled and nothing is bought
 --   * An item sold per auction (FM.PurchaseAuction): PlaceBid(auctionID, buyout), one auction per click. Its answer is
 --     AUCTION_HOUSE_PURCHASE_COMPLETED of that ID, or AUCTION_HOUSE_SHOW_ERROR; ItemNotFound: the server no longer has
 --     it while the AH's list may go on showing it (FRV-610), so its ID is remembered as gone for the session
@@ -36,8 +37,10 @@ local table_remove = table.remove
 local QUOTE_WAIT = 5     -- seconds for the server's quote
 local QUOTE_HOLD = 30    -- a purchase given up before its quote came: no new one until it comes or this passed
 local CLICK_WAIT = 10    -- how long a quote waits for the second click when the client does not tell how long it lasts
+local CLICK_GUARD = 0.5  -- a new total shows this long before a click may take it
 local CONFIRM_WAIT = 15  -- seconds for the answer to a confirm
-local LATE_HOLD = 60     -- no new purchase this long after a confirm without an answer: its late one could be taken for it
+local LATE_HOLD = 60     -- no new purchase this long after a confirm without an answer: its late one could be taken for it; an
+                         -- auction's late answer is heard this long
 local BID_WAIT = 10      -- seconds for the answer to a PlaceBid
 local LOG_MAX = 100      -- R.buyLog keeps this many lines
 local LOG_ROWS = 12      -- the auctions of an answer a log line keeps
@@ -46,12 +49,14 @@ local NOT_FOUND, DATABASE_ERROR = 4, 10 -- Enum.AuctionHouseError.ItemNotFound, 
 -- result of a purchase that ended:
 --   "bought"
 --   commodity: "dearer" (above Up to), "gold", "noquote", "stray" (not this purchase's quote), "unavailable", "expired"
---     (no second click in time), "failed" (the server refused the confirm), "other" (another purchase took its place)
+--     (no second click in time), "failed" (the server refused the confirm), "other" (another purchase took its place),
+--     "left" (dearer than shown, and its row is not the one you see any more)
 --   auction: "gone" (ItemNotFound), "refused" (another error, detail = its number)
 --   both: "noanswer", "combat", "closed", "stopped" (you chose something else), "blocked", "error"
 
 -- pending = the purchase on its way; calling = the call on the stack; late = a commodity whose confirm got no answer
--- ({ p, at }); quoteHold = until when a late quote may come; gone[auctionID] = "gone" or "noanswer"; bought[auctionID] =
+-- ({ p, at }); bids[auctionID] = an auction's purchase that ended without its own answer; quoteHold = until when a late
+-- quote may come; gone[auctionID] = "gone" or "noanswer"; bought[auctionID] =
 -- { n (auctions bought of the row), listed (its quantity then) }; taken[key] = { info, n }: the units of a commodity
 -- bought since the answer info; version counts the changes of the last three; watch[key]: the next answer's auction IDs go
 -- into the log
@@ -224,6 +229,7 @@ local function Ended(p, result, detail)
             local was = P.bought[p.auctionID]
             local listed = p.listed or 1
             P.bought[p.auctionID] = { n = (was and was.listed == listed and was.n or 0) + 1, listed = listed }
+            P.gone[p.auctionID] = nil -- an answer after "gone" or none at all
         elseif p.info then
             local was = P.taken[p.key]
             P.taken[p.key] = { info = p.info, n = (was and was.info == p.info and was.n or 0) + p.units }
@@ -320,10 +326,17 @@ function FM.PurchaseCommodity(p)
     return true
 end
 
+-- Whether the purchase on its way takes your second click now: its total showed for CLICK_GUARD seconds, so a click meant
+-- for the first total never accepts the new one
+function FM.PurchaseReady()
+    local p = P.pending
+    return p ~= nil and p.stage == "click" and GetTime() - p.clickAt >= CLICK_GUARD
+end
+
 -- The second click: the quote that waits for it is confirmed. true when the call went out
 function FM.PurchaseConfirm()
     local p = P.pending
-    if not (p and p.kind == "c" and p.stage == "click") then return false end
+    if not (p and p.kind == "c" and FM.PurchaseReady()) then return false end
     local ah = C_AuctionHouse
     local left = ah.GetQuoteDurationRemaining and ah.GetQuoteDurationRemaining()
     local gold = FM.PlayerGold()
@@ -342,10 +355,11 @@ function FM.PurchaseConfirm()
     return false
 end
 
--- The quote that waits for the second click is given up (another row chosen, the tab hidden)
-function FM.PurchaseStop()
+-- The quote that waits for the second click is given up (another row chosen, the tab hidden: "stopped"; result "left": that
+-- happened before the quote came). One still on its way goes on: at the total shown it is what you clicked
+function FM.PurchaseStop(result)
     local p = P.pending
-    if p and p.stage == "click" then Cancel(p, "stopped") end
+    if p and p.stage == "click" then Cancel(p, result or "stopped") end
 end
 
 -- Buys one auction of an item sold per auction, from a click: p = { key, auctionID, buyout (the price of one), listed (the
@@ -389,6 +403,7 @@ FM.On("COMMODITY_PRICE_UPDATED", function(unit, total)
     end
     if p.stage == "confirm" then return end
     if BlizzardBuying() then return LetGo(p) end
+    local before = p.quote
     p.answered, p.quoteAt = true, GetTime()
     p.quote, p.unit = IsNumber(total) and total or nil, IsNumber(unit) and unit or nil
     if InCombat() then return Cancel(p, "combat") end
@@ -399,6 +414,10 @@ FM.On("COMMODITY_PRICE_UPDATED", function(unit, total)
     local first = p.stage ~= "click"
     p.stage = "click"
     if first then WatchQuote(p) end
+    if first or p.quote ~= before then
+        p.clickAt = GetTime()
+        After(CLICK_GUARD + 0.05, p, "click", Tell) -- the button comes on
+    end
     Tell(p)
 end)
 
@@ -434,11 +453,11 @@ end)
 
 FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
     if not IsNumber(auctionID) then return end
-    local p = P.pending
+    local p, late = P.pending, P.bids[auctionID]
+    P.bids[auctionID] = nil
     if not (p and p.kind == "i" and p.auctionID == auctionID) then
-        p = P.bids[auctionID]
-        if not p then return end
-        P.bids[auctionID] = nil
+        if not late or GetTime() - late.at > LATE_HOLD then return end
+        p = late
     end
     Ended(p, "bought")
 end)
@@ -448,6 +467,7 @@ end)
 FM.On("AUCTION_HOUSE_SHOW_ERROR", function(err)
     local p = P.pending
     if not (p and p.kind == "i") or not IsNumber(err) or err == DATABASE_ERROR then return end
+    P.bids[p.auctionID] = p -- the error may have been another action's: its own answer is still heard
     if err == NOT_FOUND then return Ended(p, "gone", err) end
     Ended(p, "refused", err)
 end)
