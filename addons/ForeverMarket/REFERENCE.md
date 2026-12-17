@@ -4047,8 +4047,9 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
   since the last request went out: the sniper and the list take turns (since 1.168 each request waits up to 30 s while a
   sniped item is busy, FRV-615). Undercut scan waits while a Sell request waits
 * Tests `buy_test.lua`, `searchqueue_test.lua`, `purchase_test.lua` (the rules and steps of a purchase) and
-  `buyclick_test.lua` (the whole tab: what a click opens and buys). Not yet verified in game: `SendBrowseQuery` from
-  AddOn code and the browse events, and `StartCommoditiesPurchase` from the Buy button (`docs/forever-api-notes.md`)
+  `buyclick_test.lua` (the whole tab: what a click opens and buys). Buying from the Buy button was seen in game (the
+  maintainer's test of 1.181.3, 2026-12-17). Not yet verified in game: `SendBrowseQuery` from AddOn code and the browse
+  events (`docs/forever-api-notes.md`)
 
 ## Sell tab (1.72, FRV-50: ui/Sell.lua, scan/SearchQueue.lua)
 
