@@ -65,7 +65,7 @@ end
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: the same as off for what you change (FRV-673)
+    H.AutoRefresh(FM, true) -- Auto-refresh on: the same as off for what you change (FRV-673)
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg"
     env.clock = FM.EPOCH + NOW_MINUTES * 60
@@ -196,9 +196,9 @@ H.test("freeze: Unfreeze gives it back to the next plan; it makes none by itself
     H.same({ FM.UnfreezePick("202") }, { false, "its plan is not frozen" }, "not frozen: refused")
     -- Auto-refresh on: what you change starts no plan either (FRV-673)
     FM.FreezePick("202")
-    FM.GetSettings().tablePicksLock = false
+    H.AutoRefresh(FM, true)
     local computed = 0
-    FM.ComputeTrade = function() computed = computed + 1 end
+    FM.RequestPass = function() computed = computed + 1 end
     H.same({ FM.UnfreezePick("202"), PickOf(FM.trade, "202").frozen, computed }, { true, nil, 0 }, "unfrozen, no new plan")
 end)
 

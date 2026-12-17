@@ -1171,7 +1171,7 @@ H.test("farm pass: Auto-refresh on computes on new data, off on Refresh alone; a
     for _, auto in ipairs({ true, false }) do
         local what = auto and "on: " or "off: "
         local _, FM, env = Pass({}, {}, { gather = list, herb = 200, vendor = NODE_VENDOR })
-        FM.GetSettings().tablePicksLock = not auto
+        H.AutoRefresh(FM, auto)
         local runs = 0
         local compute = FM.ComputeFarm
         FM.ComputeFarm = function(...) runs = runs + 1 return compute(...) end
@@ -1208,7 +1208,7 @@ end)
 H.test("farm pass: a new gather computes the pass again when the tab asks (FM.EnsureFarm)", function()
     local list = Gathers({}, 20, T0, 60, "1618", 1429, 150, function() return HERB .. ":2" end)
     local _, FM, env = Pass({}, {}, { gather = list, herb = 200, vendor = NODE_VENDOR })
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on
+    H.AutoRefresh(FM, true) -- Auto-refresh on
     local at = FM.farm.at
     local runs = 0
     local compute = FM.ComputeFarm

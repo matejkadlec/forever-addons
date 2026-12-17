@@ -33,8 +33,6 @@ local function Busy()
     return FM.TradeBusy ~= nil and FM.TradeBusy() == true
 end
 
-local BUSY = "the table is computing, try again in a moment"
-
 -- The pick of an item in the plan shown (in it or out of scope), nil when there is none
 local function Shown(key)
     for _, p in ipairs(type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
@@ -244,12 +242,12 @@ local function SyncNow()
     return FM.ReplanPicks()
 end
 
----------------------------------------------------------------- a change that waits for the next plan (FRV-646, FRV-673)
--- A changed input of the plan is saved and changes no row: the next plan has it (Refresh, or with Auto-refresh on the
--- next change of the data). What waits is read, not counted: the settings a plan made now would read (FM.PlanSettings)
--- are others than those the plan shown was made with (trade.pickSettings), so a setting put back waits for nothing. What
--- no setting tells (a hidden pick that is back, the gold of one you hid) is noted in trade.pickWait. Both are saved with
--- the plan
+---------------------------------------------------------------- a change that waits for the next plan (FRV-646, FRV-673, FRV-721)
+-- A changed input of the plan is saved and changes no row: the next plan has it (FM.NextPlanText: Refresh, or with
+-- Auto-refresh on a ticked trigger). What waits is read, not counted: the settings a plan made now would read
+-- (FM.PlanSettings) are others than those the plan shown was made with (trade.pickSettings), so a setting put back waits for
+-- nothing. What no setting tells (a hidden pick that is back, the gold of one you hid) is noted in trade.pickWait. Both
+-- are saved with the plan
 
 -- Something other than a setting changed what a new plan would have; why: the start of the summary's note. key: a pick
 -- you hid whose return undoes it (PicksBack), kept only while nothing else waits
@@ -265,15 +263,21 @@ end
 
 local SETTINGS = "settings changed"
 
--- What makes the next plan and computes the tabs, in a text
+-- What makes the next plan and computes the tabs, in a text: "Refresh"; with Auto-refresh on "a deep scan or Refresh", its
+-- ticked triggers (FM.AUTO_TRIGGERS) by name, more than two as one
 function FM.NextPlanText()
-    return FM.AutoRefresh() and "new data or Refresh" or "Refresh"
+    local names = {}
+    for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
+        if FM.AutoTrigger(trigger.why[1]) then names[#names + 1] = trigger.next end
+    end
+    if #names > 2 then return "an Auto-refresh trigger or Refresh" end
+    names[#names + 1] = "Refresh"
+    return table.concat(names, " or ")
 end
 
--- With Auto-refresh off a newer scan than the numbers shown (t: theirs) waits for Refresh as well, and a recipe you
--- learned since (recipes: their FM.recipesVersion, nil: they read none), which Craft and Learn would not show else
+-- A newer scan than the numbers shown (t: theirs) waits for the next plan as well, and a recipe you learned since (recipes:
+-- their FM.recipesVersion, nil: they read none), which Craft and Learn would not show else
 local function NewerData(t, recipes)
-    if FM.AutoRefresh() then return nil end
     local last = FM.R().last
     if type(t) == "number" and type(last) == "table" and type(last.t) == "number" and last.t > t then return "newer AH data" end
     return recipes and recipes ~= (FM.recipesVersion or 0) and "your recipes changed" or nil
@@ -282,9 +286,25 @@ end
 -- What waits for the next plan, for the summary line and the glow of Refresh; nil: nothing, or the new plan is being made
 function FM.PlanWaits()
     local trade = FM.trade
-    if not (type(trade) == "table" and trade.picks) or FM.PlanPending() then return nil end
-    if trade.pickSettings and trade.pickSettings ~= FM.PlanSettings() then return SETTINGS end
+    if type(trade) ~= "table" or trade.empty or trade.err or FM.PlanPending() then return nil end
+    if not trade.picks then return FM.NO_PLAN end
+    if FM.PlanInputsMoved() then return SETTINGS end
     return trade.pickWait or NewerData(trade.pickT, trade.pickRecipes)
+end
+
+-- Picks without a plan (FRV-721: nothing makes one by itself): the glow's reason, then the empty list's text
+FM.NO_PLAN = "no plan yet"
+function FM.NoPlanText()
+    local old = FM.SavedPlanOutdated and FM.SavedPlanOutdated()
+    return "No plan yet" .. (old and ": the one you had was made by another version of Forever Marketplace." or ".")
+        .. " Press Refresh to make one" .. (FM.NextPlanText() ~= "Refresh" and ", or wait for " .. FM.NextPlanText():gsub(" or Refresh$", "") or "") .. "."
+end
+
+-- Whether the settings a plan made now would read are others than those the plan shown was made with
+function FM.PlanInputsMoved()
+    local trade = FM.trade
+    return type(trade) == "table" and trade.picks ~= nil and trade.pickSettings ~= nil
+        and trade.pickSettings ~= FM.PlanSettings()
 end
 
 -- The same for any tab (an entry of the marketplace's tabs): what its numbers do not have yet, so Refresh glows on it
@@ -385,7 +405,7 @@ end
 -- FM.AcceptPick), also while a pass runs (the plan takes it in once that is done). Returns true, or false and why
 function FM.FreezePick(key, accept)
     local busy = Busy()
-    if busy and not accept then return false, BUSY end
+    if busy and not accept then return false, FM.BusyText() end
     local trade = FM.trade
     if not (type(trade) == "table" and trade.picks and FM.SaveFrozenPick and FM.FrozenCopy) then return false, "there is no plan" end
     local pick = Shown(key)
@@ -430,7 +450,7 @@ end
 -- craft carries its target and crafts over, what you bought is yours to use or list). It stays as shown until the next
 -- plan. Returns true, or false and why
 function FM.UnfreezePick(key)
-    if Busy() then return false, BUSY end
+    if Busy() then return false, FM.BusyText() end
     if not (FM.FrozenPickEntry and FM.FrozenPickEntry(key)) then return false, "its plan is not frozen" end
     FM.KeepShares()
     FM.SaveFrozenPick(key, nil)
@@ -596,7 +616,7 @@ end)
 -- (FM.RemakeFrozen), the other picks stay; a target it reached already just completes it. Your number is kept as the set
 -- pick's too, so Unfreeze gives the pick back with it. Returns true, or false and why
 function FM.SetFrozenAmount(key, amount)
-    if Busy() then return false, BUSY end
+    if Busy() then return false, FM.BusyText() end
     local trade, pick, entry = FM.trade, Shown(key), FM.FrozenPickEntry(key)
     if not (pick and entry) then return false, "it is not in the plan shown" end
     if not (pick.amountEdit and pick.from) then return false, "its amount cannot be set" end
@@ -690,7 +710,7 @@ end
 -- shown, with its frozen plan and your number; a later new plan may choose its item again. The others stay; the gold of
 -- one that still took some of the plan's waits for the next plan. Returns true, or false and why
 function FM.CompletePick(key)
-    if Busy() then return false, BUSY end
+    if Busy() then return false, FM.BusyText() end
     local pick = Shown(key)
     if not pick then return false, "it is not in the plan shown" end
     local frozen = FM.FrozenPickEntry(key)
@@ -847,20 +867,19 @@ function FM.ShowHiddenPicks()
     return n
 end
 
----------------------------------------------------------------- the plan over a /reload and a restart (FRV-633)
--- The plan shown is the one you work on: it is saved at logout (a /reload is one, too) and the first pass of the next
--- session shows it again as it was, with its time, its amounts, your frozen and accepted picks and the sniper's trace.
--- Until 1.170 it was in memory only and the first view of every session made a new one. Per character: R.savedPlans
--- [character] = { v = the AddOn's version, t = the newest snapshot at logout, was = what the plan reads of the realm's
--- saved data then (SavedState), hidden = the picks hidden then, moved = whether the data had changed since the plan
--- (FM.DataUnread), stock, recipes = whether your bags or recipes had, plan = FM.PICK_FIELDS (with its settings) }.
--- A changed setting waits for the next plan, as in a session (FM.PlanWaits). With Auto-refresh off (FRV-646, FRV-673) the
--- plan stands whatever changed: another character's doings and newer AH data are named by Refresh; only another AddOn
--- version, whose picks may have other fields, makes a new one. With Auto-refresh on changed data makes a new plan:
---   * another character bought, crafted, sold or holds something else, or your gold is another (compared at login, before
---     this session changes any of it), or newer AH data: the saved one is dropped
---   * what you did yourself since it was made (moved, at logout or in this session before the marketplace was opened):
---     the next plan starts from the saved one, as it does in a session, so your progress stays
+---------------------------------------------------------------- the plan over a /reload and a restart (FRV-633, FRV-721)
+-- The plan shown is the one you work on: it is saved at logout (a /reload is one, too) and the next session shows it again
+-- as it was, with its time, its amounts, your frozen and accepted picks and the sniper's trace: at the first opening of
+-- the marketplace at once (FM.ShowSavedPlan; its rows follow, FM.LinkPlanRows), or with the pass after login
+-- (FM.RestorePlan). Until 1.170 it was in memory only and the first view of every session made a new one. Per character:
+-- R.savedPlans[character] = { v = the AddOn's version, t = the newest snapshot at logout, was = what the plan reads of the
+-- realm's saved data then (SavedState), hidden = the picks hidden then, moved = whether the data had changed since the
+-- plan (FM.DataUnread), stock, recipes = whether your bags or recipes had, plan = FM.PICK_FIELDS (with its settings) }.
+-- The plan stands whatever changed: a changed setting, another character's doings and newer AH data wait for the next plan,
+-- as in a session (FM.PlanWaits). Only another AddOn version, whose picks may have other fields, does not take it over;
+-- Picks then says so and waits for Refresh. The trigger "Game reload or login" makes a new one, from the saved one, unless
+-- nothing the plan reads changed since it was made (FM.SavedPlanStands): neither by another character or in your gold
+-- (compared at login, before this session changes any of it) nor by you
 
 -- The settings a plan reads, beside those of its rows (FM.ROW_SETTINGS); Picks' own filters and rarities and the items
 -- you ignore are read by name. One more there needs its name here: a test reads them all (savedplan_test.lua)
@@ -954,24 +973,28 @@ end
 
 -- The saved plan of this character that may still stand: from its login until a pass took it (nil: none)
 local waiting
-local elsewhere = false -- what it reads changed outside of its session: it stands only with Auto-refresh off
+local elsewhere = false -- what it reads changed outside of its session
+local outdated = false  -- there is one of another AddOn version
 
 FM.On("PLAYER_LOGIN", function()
     local r, me = FM.R(), FM.PlayerName()
     local saved = type(r) == "table" and type(r.savedPlans) == "table" and r.savedPlans[me]
-    waiting = type(saved) == "table" and type(saved.plan) == "table" and saved.v == FM.GetVersion() and saved or nil
+    local plan = type(saved) == "table" and type(saved.plan) == "table"
+    waiting = plan and saved.v == FM.GetVersion() and saved or nil
+    outdated = plan and not waiting
     elsewhere = waiting ~= nil and (waiting.elsewhere == true or waiting.was ~= SavedState(r))
 end)
 
--- The plan shown goes into the saved data; one that no pass asked for in this session stays saved while it still stands.
+-- Whether this character's plan was saved by another version of the AddOn
+function FM.SavedPlanOutdated() return outdated end
+
+-- The plan shown goes into the saved data, also while a new one is being made; one this session never showed stays saved.
 -- After the other files' logout handlers (they read the bags, the gold and an open post once more: the .toc has them first)
 FM.On("PLAYER_LOGOUT", function()
     local r, me = FM.R(), FM.PlayerName()
     if type(r) ~= "table" then return end
     local trade, saved = FM.trade, nil
-    if FM.PlanPending and FM.PlanPending() then
-        waiting = nil -- a change asked for a new one, the next session makes it
-    elseif type(trade) == "table" and not trade.err and type(trade.picks) == "table" and trade.picks[1] and type(r.last) == "table" then
+    if type(trade) == "table" and not trade.err and type(trade.picks) == "table" and trade.picks[1] and type(r.last) == "table" then
         saved = { v = FM.GetVersion(), t = r.last.t, hidden = {}, plan = {},
             moved = FM.DataUnread() or nil, stock = trade.pickStock ~= (FM.stockVersion or 0) or nil,
             recipes = trade.pickRecipes ~= (FM.recipesVersion or 0) or nil }
@@ -981,7 +1004,7 @@ FM.On("PLAYER_LOGOUT", function()
         end
         saved.plan.picks = {}
         for i, p in ipairs(trade.picks) do saved.plan.picks[i] = FM.FrozenCopy(p) end
-    elseif waiting and (not FM.AutoRefresh() or not elsewhere and type(r.last) == "table" and waiting.t == r.last.t) then
+    elseif waiting and type(r.last) == "table" then
         saved = waiting
         saved.elsewhere, saved.moved = elsewhere or nil, saved.moved or FM.DataUnread() or nil
     end
@@ -1021,13 +1044,11 @@ function FM.DropSavedPlan()
     if next(r.savedPlans) == nil then r.savedPlans = nil end
 end
 
--- The first plan step of a session (trade/Calc.lua; out = the pass's result with its rows): the saved plan goes into out
--- when it still stands. Returns whether it did, and whether you changed the data since it was made. A pass may start
--- again and ask once more
+-- The saved plan goes into out (a pass's result with its rows, trade/Calc.lua, or FM.ShowSavedPlan's without). Returns
+-- whether there is one. A pass may start again and ask once more
 function FM.RestorePlan(out)
     local saved = waiting
     if not saved then return false end
-    if FM.AutoRefresh() and (elsewhere or saved.t ~= out.t or saved.plan.pickT ~= out.t) then return false end
     -- your frozen picks are saved on their own: the plan has the same ones
     local frozen = {}
     for _, e in ipairs(FM.FrozenPickList()) do frozen[e.key] = e.pick end
@@ -1053,6 +1074,7 @@ function FM.RestorePlan(out)
     out.pickListings = 0
     out.pickStock = (saved.stock or elsewhere) and -1 or (FM.stockBase or FM.stockVersion or 0)
     out.pickRecipes = saved.recipes and -1 or 0
+    out.pickMoved = (saved.moved or elsewhere) and -1 or 0
     -- the time of a pick you hid ended meanwhile: it is back, as it would have been then (PicksBack)
     for key in pairs(saved.hidden) do
         if not hidden[key] then
@@ -1061,5 +1083,31 @@ function FM.RestorePlan(out)
         end
     end
     FM.HideTimer() -- and of one still hidden when it ends, as after a new plan (FM.ComputePicks)
-    return true, saved.moved == true or (out.movedReal or 0) > 0
+    return true
+end
+
+-- Whether nothing the saved plan reads changed since it was made, for the pass after login (out: its result)
+function FM.SavedPlanStands(out)
+    return waiting ~= nil and not elsewhere and not waiting.moved and waiting.t == out.t and waiting.plan.pickT == out.t
+        and (out.movedReal or 0) == 0
+end
+
+-- The marketplace opens and this session has no numbers yet: the saved plan shows at once (FRV-721), the other tabs' rows
+-- follow from the pass that starts now (rowless until then). Returns whether it shows
+function FM.ShowSavedPlan()
+    local last, now = FM.R().last, FM.Now()
+    if not waiting or type(FM.trade) == "table" and FM.trade.picks or type(last) ~= "table" then return false end
+    local out = { rowless = true, t = last.t, at = now, nowMinutes = math_floor((now - FM.EPOCH) / 60),
+        listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion or 0, recipesVersion = FM.recipesVersion or 0,
+        crafts = {}, past = {}, learn = {}, vendor = {}, flips = {}, setRows = {} }
+    local ok, restored = pcall(FM.RestorePlan, out)
+    if not ok and geterrorhandler then geterrorhandler()(restored) end
+    if not (ok and restored) then return false end
+    FM.trade = out
+    return true
+end
+
+-- The picks shown before their rows were there get them (out: the result of the pass that made them)
+function FM.LinkPlanRows(out)
+    for _, p in ipairs(out.picks or EMPTY) do p.row = p.row or RowOf(out, p) end
 end

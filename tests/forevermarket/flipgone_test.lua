@@ -40,7 +40,7 @@ end
 local function World(settings)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on
+    H.AutoRefresh(FM, true) -- Auto-refresh on
     local s = FM.GetSettings()
     s.tablePicksDynamic, s.tablePicksFormula = false, "ppg"
     s.tableInvestManual, s.tableInvestPctOn, s.tableInvestAmount, s.tableInvestPicks = true, false, 100000, 2
@@ -254,7 +254,7 @@ H.test("flip gone: an answer that comes while a plan is made counts for that pla
             fn()
         end)
     end
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     env.FlushTimers()
     H.eq(done, true, "the answer came")
     H.eq(w.Pick(), nil, "the new plan lost the pick too")

@@ -32,7 +32,6 @@ local function Login(setup, files)
     FM.SweepItems = function() end
     local w = { starts = 0, open = false, picks = false, combat = false, from = env.GetTime() }
     FM.TableShown = function() return w.open end
-    FM.PicksShown = function() return w.open and w.picks end
     env.InCombatLockdown = function() return w.combat end
     local start = FM.StartTrade
     FM.StartTrade = function(...)
@@ -68,11 +67,11 @@ local function Open(FM, w)
     return FM.EnsureTrade()
 end
 
--- What a session's first opening makes without the pass after login
+-- What Refresh makes in a session without the pass after login
 local function Opened()
     local FM, env = M.Load()
-    FM.TableShown, FM.PicksShown = function() return true end, function() return true end
-    FM.EnsureTrade()
+    FM.TableShown = function() return true end
+    FM.RequestPass("refresh")
     M.Settle(FM, env)
     return M.Text(FM, FM.trade)
 end
@@ -83,7 +82,7 @@ H.test("first pass: five seconds after login, with the marketplace closed; opene
     H.same({ w.starts, FM.TradeBusy(), FM.trade }, { 0, false, nil }, "the login's first seconds: nothing yet")
     w.To(60)
     H.same({ w.starts, FM.TradeBusy(), FM.trade.err }, { 1, false, nil }, "one pass in the background")
-    H.eq(M.Text(FM, FM.trade), Opened(), "the rows and the plan of a first opening")
+    H.eq(M.Text(FM, FM.trade), Opened(), "the rows and the plan Refresh makes")
     H.eq(Open(FM, w), false, "opened: nothing to compute")
     w.To(120)
     H.eq(w.starts, 1, "and nothing follows")
@@ -210,7 +209,7 @@ H.test("first pass: the marketplace opened while it runs shows that pass, also i
     H.eq(Open(FM, w), false, "opened: nothing new starts")
     w.To(w.at() + 10)
     H.same({ w.starts, FM.TradeBusy(), #FM.trade.picks > 0 }, { 1, false, true }, "you wait for it: it goes on in the fight")
-    H.eq(M.Text(FM, FM.trade), Opened(), "with the numbers of a first opening")
+    H.eq(M.Text(FM, FM.trade), Opened(), "with the numbers Refresh makes")
     -- opened before it begins: the opening's pass is the only one
     FM, env, w = Login()
     w.To(2)

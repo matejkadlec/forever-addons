@@ -121,6 +121,11 @@ FM.DEFAULTS = {
     tablePicksLock = true, -- "Auto-refresh" off, on every tab that computes (FRV-673): only Refresh computes
                            -- (FM.AutoRefresh; Picks' own "Lock plan after refresh" until 1.58): the key and its values
                            -- stay, so a saved choice keeps its behaviour
+    -- what makes a new Picks plan while "Auto-refresh" is on (Settings > Picks > "Auto-refresh triggers", FRV-721;
+    -- FM.AUTO_TRIGGERS): a finished deep scan, nothing else until you tick it
+    tableAutoScan = true, tableAutoFeed = false, tableAutoMail = false, tableAutoLogin = false, tableAutoInputs = false,
+    tableAutoBuy = false, tableAutoCraft = false, tableAutoAuctions = false, tableAutoStock = false,
+    tableAutoRecipes = false,
     tablePicksLockManual = true, -- picks: "Keep edits" ("Lock manual plan changes" until 1.58): a new plan keeps the
     -- amounts you set (FRV-188)
     tablePicksHideMinutes = 120, -- picks: "Hide plan for" (Settings > Picks, FRV-627): how long "Hide plan from Picks"
@@ -691,6 +696,9 @@ FM.CHAR_SETTINGS = {
     tableInvestPicks = true, tableInvestPct = true, tableInvestPctOn = true, tableInvestManual = true, tableInvestAmount = true,
     tableProfitPct = true, tableProfitPctOn = true, tableProfitAmount = true, tableProfitManual = true,
     tablePicksLock = true,
+    -- Settings > Picks: what makes a new plan while it is on (FRV-721)
+    tableAutoScan = true, tableAutoFeed = true, tableAutoMail = true, tableAutoLogin = true, tableAutoInputs = true,
+    tableAutoBuy = true, tableAutoCraft = true, tableAutoAuctions = true, tableAutoStock = true, tableAutoRecipes = true,
     -- Settings > Picks: how long a hidden pick stays away, completed picks that leave by themselves (FRV-626, FRV-627)
     tablePicksHideMinutes = true, tablePicksHideDone = true,
     -- the Picks formula, the Picks tab's dropdown (FRV-368, FRV-369)
@@ -1109,11 +1117,59 @@ end
 function FM.MarketEnabled() return FM.PartEnabled("market") end
 function FM.SniperEnabled() return FM.PartEnabled("sniper") end
 
--- "Auto-refresh" (FRV-673, the marketplace's title bar): whether changed data starts a computation by itself, on every tab
+-- "Auto-refresh" (FRV-673, the marketplace's title bar): whether anything but Refresh may start a computation, on every tab
 -- that computes (the rule: trade/Calc.lua, "when the marketplace computes"). The saved key is still tablePicksLock ("Lock
 -- plan after refresh" until 1.58: true or nil = off), so a saved choice and the default keep their meaning
 function FM.AutoRefresh()
     return FM.GetSettings().tablePicksLock == false
+end
+
+-- "Auto-refresh triggers" (FRV-721, Settings > Picks): what makes a new plan while Auto-refresh is on, in the page's order.
+-- key = its setting (FM.DEFAULTS: only the deep scan is ticked), why = the causes it stands for, as FM.RequestPass and
+-- FM.DataMoved name them (FM.TIMING_WHY), next = it in "Waiting for ... or Refresh"; every cause but "refresh", "open" and
+-- "late" belongs to one (tests/forevermarket/triggers_test.lua)
+FM.AUTO_TRIGGERS = {
+    { id = "scan", key = "tableAutoScan", label = "Deep scan", next = "a deep scan", why = { "scan" },
+        tip = "A deep scan of the Auction House has finished and is saved." },
+    { id = "feed", key = "tableAutoFeed", label = "Data feed import", next = "a data import", why = { "feed" },
+        tip = "Newer AH data came in from the data feed." },
+    { id = "mail", key = "tableAutoMail", label = "Mailbox opened or mail collected", next = "your mail", why = { "mail" },
+        tip = "The mailbox shows new AH mail, or you took items or gold out of it." },
+    { id = "login", key = "tableAutoLogin", label = "Game reload or login", next = "the next login", why = { "login" },
+        tip = "A few seconds after login or /reload, in the background. The plan saved at logout stays while nothing changed since." },
+    { id = "inputs", key = "tableAutoInputs", label = "Picks inputs changed", next = "a changed input", why = { "inputs" },
+        tip = "Invest, Profit, the number of picks, the Picks formula, the profession and character dropdowns, Rarities, the Picks filters, an ignored item or a setting the plan is made with." },
+    { id = "buy", key = "tableAutoBuy", label = "Purchases", next = "a purchase", why = { "buy" },
+        tip = "You bought something at the Auction House, by hand or with the sniper." },
+    { id = "craft", key = "tableAutoCraft", label = "Crafts", next = "a craft", why = { "craft" },
+        tip = "You crafted something." },
+    { id = "auctions", key = "tableAutoAuctions", label = "Your auctions", next = "a change of your auctions", why = { "post", "cancel", "sale" },
+        tip = "You posted or cancelled an auction, or one sold or ended. The list of your auctions is also read when you open the Auction House." },
+    { id = "stock", key = "tableAutoStock", label = "Bags and bank", next = "a change of your bags", why = { "stock" },
+        tip = "Units of an item the marketplace counts came into your bags or bank or left them, whatever the reason: looted, crafted, posted, bought from a vendor, traded. Mail has its own." },
+    { id = "recipes", key = "tableAutoRecipes", label = "Recipes, skills and characters",
+        next = "a change of your recipes", why = { "recipes", "skill", "spec", "reputation", "legacy", "forget" },
+        tip = "You learned a recipe or a specialization, your skill, a reputation or a Legacy perk changed, or you removed a character from the data. A layer change can count as one when the game reads your recipes again." },
+}
+
+-- Whether a cause (FM.AUTO_TRIGGERS) makes a new plan now: Auto-refresh is on and its trigger ticked
+function FM.AutoTrigger(why)
+    if not FM.AutoRefresh() then return false end
+    for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
+        for _, word in ipairs(trigger.why) do
+            if word == why then return FM.GetSettings()[trigger.key] == true end
+        end
+    end
+    return false
+end
+
+-- The ticked ones by name, for tooltips: "Deep scan, Purchases"; "nothing"
+function FM.AutoTriggersText()
+    local names = {}
+    for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
+        if FM.GetSettings()[trigger.key] == true then names[#names + 1] = trigger.label end
+    end
+    return names[1] and table.concat(names, ", ") or "nothing"
 end
 
 -- Whether one of the "FM:" buttons shows on Blizzard's AH window (FRV-596): "table", "scan" or "snipe". Never that of a

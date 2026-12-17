@@ -28,7 +28,7 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.
 local function Load()
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     FM.InitializeSavedData()
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
+    H.AutoRefresh(FM, true) -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg"
     env.clock = FM.EPOCH + 1000 * 60
@@ -58,15 +58,15 @@ local function PassWithOneBehind(FM, env)
         out.picks = {}
         env.C_Timer.After(0, done)
     end
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     while FM.TradeProgress() < 13 / 14 do env.Step() end
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
 end
 
 H.test("loader: the pass's tabs dim after 0.2 s with its progress, Sell, Auctions and Profit never, gone at its end", function()
     local FM, env = Load()
     H.eq(FM.TableBusyOf("latest"), nil, "nothing computes: no loader")
-    FM.ComputeTrade(false)
+    FM.RequestPass("scan")
     H.eq(FM.TradeBusy(), true, "a pass runs")
     for _, id in ipairs({ "picks", "latest", "flips", "learn", "watch", "favs", "ignored" }) do
         H.eq(FM.TableBusyOf(id) ~= nil, true, id .. ": computed by the pass")
@@ -100,7 +100,7 @@ end)
 H.test("loader: the overlay over the list follows the tab shown and the pass", function()
     local FM, env = Load()
     local f = env.CreateFrame()
-    FM.ComputeTrade(false)
+    FM.RequestPass("scan")
     FM.TableShowBusy(f, TAB(FM, "latest"))
     local o = f.busyOverlay
     H.same({ o:IsShown(), o.driver:IsShown() }, { false, true }, "just started: hidden, the driver looking")
@@ -142,7 +142,7 @@ H.test("loader: a pass queued behind the one before keeps its start, a later one
     H.eq(#since >= 1, true, "the queued pass ran")
     for i, s in ipairs(since) do H.eq(s, t0, "the queued pass keeps the first one's start " .. i) end
     env.clock = env.clock + 5
-    FM.ComputeTrade(false)
+    FM.RequestPass("scan")
     H.eq(FM.TradeBusySince(), env.clock, "a pass of a later frame: its own start")
     env.FlushTimers()
 end)
@@ -217,7 +217,7 @@ H.test("loader: a plan whose places fall (a dynamic count, a pick dropped) holds
         out.picks = {}
         env.C_Timer.After(0, function() env.C_Timer.After(0, done) end)
     end
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     local function Run() -- steps until the plan step holds its onStep
         for _ = 1, 1000 do
             if onStep then return end
@@ -290,7 +290,7 @@ H.test("loader: a plan planned again with the places it filled goes on from wher
         end
         return plan(out, ctx)
     end
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     local last, seen = -1, 0
     while FM.TradeBusy() do
         local share, again = FM.TradeProgress()
@@ -324,7 +324,7 @@ H.test("loader: a pass queued behind the one before starts from 0 and says so (F
     H.eq(texts.again:find("^Computing again%.%.%. %d+%%$") ~= nil, true, "the queued one: " .. texts.again)
     -- a pass of a later frame is a pass of its own
     env.clock = env.clock + 5
-    FM.ComputeTrade(false)
+    FM.RequestPass("scan")
     H.eq(select(2, FM.TradeProgress()), false, "a later pass: no again")
     env.FlushTimers()
 end)

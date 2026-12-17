@@ -134,4 +134,12 @@ function H.Run()
     return failed
 end
 
+-- ForeverMarket's "Auto-refresh" with every one of its triggers ticked (Settings > Picks, FRV-721), or off: what most tests
+-- of a pass that follows the data start from. The defaults (only a deep scan ticked) are triggers_test.lua's
+function H.AutoRefresh(FM, on)
+    local s = FM.GetSettings()
+    s.tablePicksLock = not on
+    for _, trigger in ipairs(FM.AUTO_TRIGGERS) do s[trigger.key] = true end
+end
+
 return H

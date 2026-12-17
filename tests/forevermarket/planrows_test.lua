@@ -26,7 +26,7 @@ local function Load(files)
         ms = ms + 1
         return ms
     end
-    FM.PlanPicks("first")
+    FM.RequestPass("refresh")
     M.Settle(FM, env)
     return FM, env
 end
@@ -76,7 +76,7 @@ H.test("plan on kept rows: every Picks input makes only the plan, the same rows 
             env.clock = env.clock + 90
             input[2](FM, env)
             FM.ViewChanged()
-            FM.PlanPicks("refresh", i == 2)
+            FM.RequestPass(i == 2 and "refresh" or "inputs")
             M.Settle(FM, env)
             if i == 1 then Kept(FM, input[1]) else Whole(FM, input[1]) end
             texts[i] = M.Text(FM, FM.trade)
@@ -92,20 +92,20 @@ H.test("plan on kept rows: one input after another, unfrozen and added picks, th
         for _, input in ipairs(INPUTS) do
             env.clock = env.clock + 20
             input[2](FM, env)
-            FM.PlanPicks("refresh", i == 2)
+            FM.RequestPass(i == 2 and "refresh" or "inputs")
             M.Settle(FM, env)
         end
         local pick = FM.trade.picks[1]
         H.eq(FM.FreezePick(pick.key), true, "a pick frozen")
         M.Settle(FM, env)
-        FM.GetSettings().tablePicksLock = false -- Auto-refresh: unfreezing plans again
+        H.AutoRefresh(FM, true) -- Auto-refresh: unfreezing plans again
         env.clock = env.clock + 20
         FM.UnfreezePick(pick.key)
         M.Settle(FM, env)
         if i == 1 then
             Kept(FM, "unfrozen")
         else
-            FM.PlanPicks("refresh", true)
+            FM.RequestPass("refresh")
             M.Settle(FM, env)
         end
         texts[i] = {}
@@ -123,7 +123,7 @@ H.test("plan on kept rows: the plan is one like any other", function()
     FM.SnipeFollowPlan = function(_, at) followed = at end
     env.clock = env.clock + 60
     FM.GetSettings().tableInvestPct = 5
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     M.Settle(FM, env)
     Kept(FM, "a new plan")
     local trade = FM.trade
@@ -159,11 +159,11 @@ local PARTS = {
     reputation = function(_, env) env.FireEvent("UPDATE_FACTION") end,
     spec = function(FM, env)
         FM.CharacterSpecs = function() return { [10660] = true }, { 10660 } end
-        local plan = FM.PlanPicks
-        FM.PlanPicks = function() end
+        local request = FM.RequestPass
+        FM.RequestPass = function() end
         env.FireEvent("SPELLS_CHANGED")
         for _ = 1, 4 do env.FlushTimers() end -- it counts once it lasts (FRV-633)
-        FM.PlanPicks = plan
+        FM.RequestPass = request
     end,
     items = function(FM, env)
         FM.AwaitItem(2001)
@@ -189,10 +189,10 @@ H.test("plan on kept rows: any part of what the rows are made of changed compute
         H.eq(FM.RowsStand(FM.trade, env.clock), true, "the rows stand")
         change(FM, env)
         H.eq(FM.RowsStand(FM.trade, env.clock), false, name .. " changed")
-        FM.PlanPicks("refresh")
+        FM.RequestPass("inputs")
         M.Settle(FM, env)
         Whole(FM, name)
-        FM.PlanPicks("refresh")
+        FM.RequestPass("inputs")
         M.Settle(FM, env)
         Kept(FM, name .. " as it is now")
     end
@@ -203,12 +203,12 @@ H.test("plan on kept rows: rows of over 10 minutes, of a clock set back or of a 
     env.clock = env.clock + 600
     H.eq(FM.RowsStand(FM.trade, env.clock), true, "10 minutes")
     -- a plan on them does not make them younger
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     M.Settle(FM, env)
     Kept(FM, "at 10 minutes")
     env.clock = env.clock + 1
     H.eq(FM.RowsStand(FM.trade, env.clock), false, "10 minutes and a second")
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     M.Settle(FM, env)
     Whole(FM, "over 10 minutes")
     H.eq(FM.RowsStand(FM.trade, env.clock - 1), false, "a clock set back")
@@ -220,10 +220,10 @@ end)
 
 H.test("plan on kept rows: Refresh, a new snapshot and a game event's pass compute everything", function()
     local FM, env = Load()
-    FM.PlanPicks("refresh", true)
+    FM.RequestPass("refresh")
     M.Settle(FM, env)
     Whole(FM, "Refresh")
-    FM.ComputeTrade(false, nil, "skill")
+    FM.RequestPass("skill")
     M.Settle(FM, env)
     Whole(FM, "an event")
     FM.OnDeepScanSaved("feed")
@@ -249,7 +249,7 @@ H.test("plan on kept rows: the steps before the plan read the settings of FM.ROW
             return settings[key]
         end })
     end
-    FM.PlanPicks("first", true)
+    FM.RequestPass("refresh")
     M.Settle(FM, env)
     H.eq(#FM.trade.crafts > 0 and #FM.trade.learn > 0 and #FM.trade.vendor > 0 and #FM.trade.flips > 0, true, "every step had work")
     local known = {}
@@ -267,7 +267,7 @@ H.test("plan on kept rows: an AH search keeps the rows, the Flip rows follow it 
             { aid = 2, qty = 55, buyout = 550000, left = 3600, owner = "?" } }, true, "c")
         FM.ViewChanged() -- the record of the search, saved (scan/Search.lua)
         H.same({ FM.RowsVersion(), FM.dataVersion }, { rows, data + 1 }, "the windows read again, the rows need not")
-        FM.PlanPicks("refresh", i == 2)
+        FM.RequestPass(i == 2 and "refresh" or "inputs")
         M.Settle(FM, env)
         if i == 1 then Kept(FM, "after a search") end
         H.eq(FM.trade.flips[1] and FM.trade.flips[1].units, 2, "the flip of the 2 units left")
@@ -291,7 +291,7 @@ H.test("plan on kept rows: item data the rows lacked counts once it is there", f
     local known = false
     env.C_Item.GetItemInfo = function(id) if known then return "Item " .. id, nil, 1, 1, 0, "", "", 20, "", nil, 40 end end
     env.C_Item.GetItemMaxStackSizeByID = function() return known and 20 or nil end
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     M.Settle(FM, env)
     H.eq(FM.RowsStand(FM.trade, env.clock), true, "the rows as they are")
     known = true
@@ -311,12 +311,12 @@ H.test("plan on kept rows: the loader waits 0.5 s for a plan alone, 0.2 s for a 
         env.clock = start
         return due
     end
-    FM.PlanPicks("refresh")
+    FM.RequestPass("inputs")
     H.eq(FM.TradeBusyDelay(), 0.5, "a plan on the rows kept")
     H.same({ DueAfter(0.25), DueAfter(0.49), DueAfter(0.51) }, { false, false, true }, "its loader")
     M.Settle(FM, env)
     H.eq(FM.TradeBusyDelay(), nil, "nothing runs")
     env.clock = env.clock + 1
-    FM.PlanPicks("refresh", true)
+    FM.RequestPass("refresh")
     H.same({ FM.TradeBusyDelay(), DueAfter(0.19), DueAfter(0.21) }, { nil, false, true }, "a whole pass: 0.2 s")
 end)

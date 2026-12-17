@@ -109,7 +109,7 @@ FM.TOUR_STEPS = {
     { id = "table-intro", chapter = "table", needs = { "table" }, advance = "next",
         anchor = "table.status", sides = { "bottom", "top" }, align = "end",
         title = "The marketplace",
-        text = "Everything Forever Marketplace worked out from its scans. Up here: how old the prices are, yellow from 2 hours, red from 8. Refresh brings the numbers up to date with the newest scan; with Auto-refresh, above it, they follow by themselves." },
+        text = "Everything Forever Marketplace worked out from its scans. Up here: how old the prices are, yellow from 2 hours, red from 8. Refresh brings the numbers up to date with the newest scan; with Auto-refresh, above it, they follow each deep scan by themselves." },
     { id = "tabs", chapter = "table", needs = { "table" }, advance = "next",
         anchor = "table.tabs", sides = { "bottom", "top" }, align = "center",
         variants = { { when = "groupsHidden", title = "Groups of tabs" } },
@@ -131,7 +131,7 @@ FM.TOUR_STEPS = {
     { id = "picks-plan", chapter = "picks", needs = { "table", "tab:picks", "idle" }, advance = "next",
         anchor = "table.summary", missing = "float", sides = { "top", "bottom" }, align = "start",
         variants = { { when = "noPicks",
-            text = "Picks is the plan: the best ways to turn your gold into more. It is empty for now, and the text in the list says why: mostly it needs a few scans at least 15 minutes apart, about two hours of them, to see what really sells." } },
+            text = "Picks is the plan: the best ways to turn your gold into more. It is empty for now, and the text in the list says why: Refresh makes it, and mostly it needs a few scans at least 15 minutes apart, about two hours of them, to see what really sells." } },
         title = "Picks: your plan",
         text = "Picks is the plan: the best ways to turn your gold into more, crafts, vendor goods and flips together. This line sums it up: what it needs and what it should earn. Each pick has its steps on a second line: what to buy, make and list." },
     { id = "picks-budget", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
@@ -143,7 +143,7 @@ FM.TOUR_STEPS = {
     { id = "picks-refresh", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
         anchor = "table.refresh", sides = { "bottom", "left" }, align = "end",
         title = "The plan waits for you",
-        text = "A plan stays as it is until you click Refresh. With Auto-refresh, the checkbox above it, new data makes a new one by itself: a scan, or what you buy, craft, post and sell. What you change yourself, a filter or this row, always waits for the next plan: Refresh glows until then." },
+        text = "A plan stays as it is until you click Refresh. With Auto-refresh, the checkbox above it, a finished deep scan makes a new one by itself; Settings > Picks has more triggers, all off at first. Everything else waits for the next plan: Refresh glows until then." },
 
     -- Buy (FRV-495): the strip shows the tab only at the Auction House, so away from it the first step waits there with a
     -- Skip, which passes the chapter (at the Auction House that step is passed unseen); its need of the marketplace makes

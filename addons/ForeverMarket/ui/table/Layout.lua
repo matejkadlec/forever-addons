@@ -200,8 +200,10 @@ local function StatusText()
     else
         parts[#parts + 1] = GREY .. "No snapshot yet|r"
     end
-    -- Pawn scoring gear for the Upgrades tab (FRV-203) counts too
-    if FM.TradeBusy and FM.TradeBusy() or (trade and trade.busy) or (FM.FarmBusy and FM.FarmBusy())
+    -- Pawn scoring gear for the Upgrades tab (FRV-203) counts too; on Picks only a new plan (FRV-721)
+    local busy = FM.TradeBusy and FM.TradeBusy() or (trade and trade.busy)
+    if CurrentTab().picks and FM.PlanPending then busy = FM.PlanPending() end
+    if busy or (FM.FarmBusy and FM.FarmBusy())
         or (FM.UpgradesBusy and FM.UpgradesBusy()) then
         parts[#parts + 1] = YELLOW .. "computing...|r"
     end

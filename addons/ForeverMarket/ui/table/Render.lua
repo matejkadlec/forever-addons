@@ -122,18 +122,6 @@ local function RenderGraph(tab)
     T.frame.footer:SetText(FM.PerfFooter())
 end
 
--- Picks (or Learn, whose green arrows come from the plan) shown without a plan: the pass of another tab's first view made
--- none, so this view plans once. Not while a pass runs (it plans when it started with the tab shown) and not after one
--- failed
-local function EnsurePlan(tab)
-    local trade = FM.trade
-    if not ((tab.picks or tab.learn) and trade) or trade.empty or trade.busy or trade.err or trade.picks then return false end
-    if FM.TradeBusy and FM.TradeBusy() then return false end
-    FM.PlanPicks("first")
-    return true
-end
-FM.TableEnsurePlan = function(tabId) return EnsurePlan(TAB_BY_ID[tabId]) end -- for the tests
-
 -- Favorites holds no item at all (not: none that the search or the view leaves)
 local function NoFavorites()
     local favorites = Settings().favorites
@@ -215,7 +203,7 @@ end
 -- (what you hold needs no snapshot) and Items while it has prices from another source (its search, its filters).
 -- Else in this order: Picks with every kind excluded (FRV-209); Upgrades' own
 -- reason (Pawn, its scale, no gear data, its scoring); "Computing..." while a pass runs (nothing once the loader over the
--- list says it, FRV-406); the own words of a Gear view,
+-- list says it, FRV-406; on Picks only while it makes a plan); Picks without a plan (FRV-721: what makes one); the own words of a Gear view,
 -- Sell, Auctions and Items' list of every item; an empty Watchlist, Favorites or Ignored list (how to add the first);
 -- a search that matched nothing; filters that hid every row, named (BuildRows: view.dropped); no recipe known on Craft
 -- and Learn (FM.RecipesMissing: ForeverArtisan's profession modules missing, none of the seven professions it reads, or
@@ -233,10 +221,13 @@ local function EmptyReason(tab, total)
     end
     -- Upgrades says why its list is empty also before the first deep scan and while Pawn scores (no Pawn, no scale, ...)
     if tab.upgrades and not tab.gearView and FM.UpgradesEmptyText then return FM.UpgradesEmptyText() end
-    if (trade and trade.busy) or (FM.TradeBusy and FM.TradeBusy()) or (tab.farm and FM.FarmBusy and FM.FarmBusy()) then
+    local passes = (trade and trade.busy) or (FM.TradeBusy and FM.TradeBusy())
+    if tab.picks then passes = FM.PlanPending ~= nil and FM.PlanPending() end -- only a new plan is Picks' own (FRV-721)
+    if passes or (tab.farm and FM.FarmBusy and FM.FarmBusy()) then
         if BusyDue(tab) then return nil end
         return "Computing..."
     end
+    if tab.picks and trade and not trade.picks and not trade.err and FM.NoPlanText then return FM.NoPlanText() end
     if tab.gearView and FM.GearViewEmptyText then return FM.GearViewEmptyText(tab.gearOf) end -- FRV-207
     if tab.sell and FM.SellEmptyText then return FM.SellEmptyText() end
     if tab.buy and FM.BuyEmptyText then return FM.BuyEmptyText() end -- FRV-97: why its list shown is empty
@@ -280,7 +271,7 @@ end
 local function EmptyText(tab, total)
     if total > 0 then return nil end
     local reason = EmptyReason(tab, total)
-    local waits = reason and reason ~= "" and WaitsText(tab)
+    local waits = reason and reason ~= "" and not (tab.picks and FM.trade and not FM.trade.picks) and WaitsText(tab)
     return waits and (reason .. "\n\n" .. waits) or reason
 end
 FM.TableEmptyText = function(tabId, total) return EmptyText(TAB_BY_ID[tabId], total or 0) end -- for the tests
@@ -322,8 +313,7 @@ Render = function()
         FM.TableEnsure()
     end
     local tab = CurrentTab()
-    -- the plan's pass shows "Computing..." and renders itself
-    if EnsurePlan(tab) then return end
+    if FM.FollowInputs then FM.FollowInputs() end -- one that waits for this window to open (FRV-721)
     local graph = (tab.graph and FM.PerfShow) and true or false
     -- the tab's own search text (FRV-26); not while you type in it
     if not T.frame.search:HasFocus() and (T.frame.search:GetText() or "") ~= (view.search[tab.gearOf or tab.id] or "") then
@@ -416,6 +406,7 @@ Render = function()
 end
 
 function FM.RefreshTable()
+    if FM.FollowInputs then FM.FollowInputs() end -- a changed input of the plan, also with the window closed (FRV-721)
     -- after a click on a ban icon the Auctions tab keeps its rows under the pointer; it draws when the pointer leaves
     -- the list (FRV-51, ui/AuctionsCancel.lua)
     if FM.AuctionsHold and FM.AuctionsHold() then return end
@@ -472,8 +463,8 @@ function FM.TableFiltersChanged(setName)
     FM.RefreshTable()
 end
 
--- The tab shown gets the numbers it has none of yet, with Auto-refresh on also newer ones (FRV-673); settled: as
--- FM.EnsureTrade
+-- The tab shown gets the rows it has none of yet, with Auto-refresh on also what a ticked trigger makes new (FRV-673,
+-- FRV-721); Picks gets no plan from it. settled: as FM.EnsureTrade
 function FM.TableEnsure(settled)
     FM.EnsureTrade(settled)
     local tab = CurrentTab()
@@ -505,7 +496,7 @@ function FM.TableRefresh(tabId)
         FM.DatabaseRefresh()
     else
         FM.sources = nil
-        FM.PlanPicks("refresh", true)
+        FM.RequestPass("refresh")
     end
     FM.RefreshTable()
 end
@@ -533,12 +524,6 @@ end
 -- The table is open (trade/Sources.lua: a change of your bags, bank or mail shows the plan's progress while it shows)
 function FM.TableShown()
     return T.frame ~= nil and T.frame:IsShown() and true or false
-end
-
--- The table is open on Picks or Learn: a pass without a plan yet plans then (trade/Calc.lua)
-function FM.PicksShown()
-    local tab = T.frame ~= nil and T.frame:IsShown() and CurrentTab()
-    return tab and (tab.picks or tab.learn) and true or false
 end
 
 -- Another tab: its rows at the place it had (FRV-27, ui/table/List.lua)

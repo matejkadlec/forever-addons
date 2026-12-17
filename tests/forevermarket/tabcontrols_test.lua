@@ -265,6 +265,11 @@ H.test("tab controls: with Auto-refresh off Refresh glows on Picks while a chang
     FM.OpenTable("picks")
     env.Settle()
     local glow = FM.TableUI.frame.refresh.waitGlow
+    -- FRV-721: Picks opened without a plan makes none, it says what does
+    H.same({ FM.trade.picks, FM.PlanWaits(), glow:IsShown() }, { nil, "no plan yet", true }, "no plan yet: Refresh glows")
+    H.eq(FM.TableUI.frame.empty:GetText():find("No plan yet. Press Refresh to make one.", 1, true) ~= nil, true, "and the list says so")
+    FM.TableRefresh()
+    env.Settle()
     H.same({ FM.PlanWaits(), glow:IsShown() }, { nil, false }, "nothing waits")
     FM.GetSettings().tableProfitPct = 12
     FM.TableFiltersChanged("picks")

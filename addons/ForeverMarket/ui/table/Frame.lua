@@ -101,22 +101,23 @@ local function CreateTable()
 
     -- Auto-refresh (FRV-673): right above Refresh on every tab that computes (FM.TableComputes), its text first as
     -- every checkbox of the window. One switch for the whole marketplace; until 1.174 Picks' own, at the right end of
-    -- its budget row (FRV-63, FRV-221). The saved setting is still tablePicksLock (FM.AutoRefresh, trade/Calc.lua)
+    -- its budget row (FRV-63, FRV-221). The saved setting is still tablePicksLock (FM.AutoRefresh, core/Core.lua). What
+    -- makes a new plan while it is on: Settings > Picks > Auto-refresh triggers (FRV-721)
     f.autoRefresh = FM.TextCheck(f, "Auto-refresh", "GameFontHighlightSmall")
     f.autoRefresh:SetSize(20, 20)
     f.autoRefresh:SetFrameLevel(gear:GetFrameLevel())
     f.autoRefresh.label:SetPoint("RIGHT", help, "LEFT", -24, 0)
     f.autoRefresh:SetScript("OnClick", function(self) -- guide: table.autoRefresh
-        Settings().tablePicksLock = not self:GetChecked()
-        FM.TableEnsure() -- switched on: what changed in the data while it was off
+        Settings().tablePicksLock = not self:GetChecked() -- starts nothing itself: what changed before waits for Refresh
         FM.RefreshTable()
+        if FM.RefreshSettingsPanel then FM.RefreshSettingsPanel() end -- its triggers on an open settings page
     end)
     FM.TableTip(f.autoRefresh, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
         GameTooltip:AddLine("Auto-refresh")
-        GameTooltip:AddLine("Checked: every tab computes again by itself when the data changes, and only then: a deep scan, a data feed import, what you buy, craft, post, sell or cancel, your bags, bank and mail, your recipes and skills. After login the first numbers are worked out in the background.", 1, 1, 1, true)
-        GameTooltip:AddLine("Unchecked (default): nothing computes until you press Refresh.", 1, 1, 1, true)
-        GameTooltip:AddLine("Either way, what you change yourself (a filter, the Picks row, an ignored item, a setting) starts nothing: it waits for the next time, and Refresh glows.", 1, 1, 1, true)
+        GameTooltip:AddLine("Unchecked (default): only Refresh makes a new Picks plan. No scan, Auction House visit, mail, login, /reload or setting does; what changed waits, and Refresh glows.", 1, 1, 1, true)
+        GameTooltip:AddLine("Checked: the triggers you ticked make one too, now: " .. FM.AutoTriggersText() .. ". Choose them in Settings > Picks > Auto-refresh triggers.", 1, 1, 1, true)
+        GameTooltip:AddLine("Craft, Flip, Learn and Items are computed together with the plan. Farm and Upgrades follow a new scan, your level and your gear while checked.", 1, 1, 1, true)
         GameTooltip:Show()
     end, "shift") -- a checkbox
     f.autoRefresh:Hide()
@@ -507,8 +508,10 @@ local function CreateTable()
             or tab.database and "Works out every item's prices again."
             or "Reads your recipes and vendors again and computes Picks (a new plan), Craft, Flip and Learn from the data, filters and settings now.", 1, 1, 1, true)
         if FM.TableComputes(tab) then
-            GameTooltip:AddLine(FM.AutoRefresh() and "Auto-refresh is on: new data does it by itself; what you change waits for new data or this button."
-                or "Auto-refresh is off: nothing computes until you press this.", 1, 1, 1, true)
+            local own = tab.farm or tab.upgrades
+            GameTooltip:AddLine(not FM.AutoRefresh() and "Auto-refresh is off: nothing computes a new " .. (own and "list" or "plan") .. " until you press this."
+                or own and "Auto-refresh is on: a new scan, your level and your gear do it by themselves; a changed filter waits for this button."
+                or "Auto-refresh is on. What does it by itself: " .. FM.AutoTriggersText() .. " (Settings > Picks). Everything else waits for this button.", 1, 1, 1, true)
             local waits = FM.TabWaits(tab)
             if waits then GameTooltip:AddLine("Waiting: " .. waits .. ".", 1, 0.82, 0, true) end
         end
@@ -681,7 +684,7 @@ local function CreateTable()
         elapsed = elapsed + dt
         if elapsed >= 15 then
             elapsed = 0
-            -- Auto-refresh: data newer than the numbers (returns at once when nothing changed)
+            -- a ticked trigger of Auto-refresh that is due (returns at once when none is)
             FM.TableEnsure(true)
             f.status:SetText(StatusText())
             -- Flip and Upgrades: the age line comes, goes and counts up with the latest snapshot; every tab: what waits

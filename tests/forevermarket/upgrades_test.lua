@@ -580,7 +580,7 @@ H.test("upgrades: new listings found by the run's own redraw are worked at once,
     Snapshot(FM, env, 1, { ["15638"] = "?:1:" .. FM.Enc(5000) .. ":2", ["13128"] = "?:1:" .. FM.Enc(5000) .. ":2" }, {})
     LateClient(FM, env)
     env.notLoaded[11118] = nil
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: a new snapshot is taken in at once
+    H.AutoRefresh(FM, true) -- Auto-refresh on: a new snapshot is taken in at once
     FM.TableShown = function() return true end
     FM.RefreshTable = function() FM.EnsureUpgrades({}) end -- the tab on screen asks while it is drawn
     FM.EnsureUpgrades({})
@@ -742,7 +742,7 @@ H.test("upgrades: gear changed while Auto-refresh was off is scored once it is o
         end
         if case[2] then env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 3, true) else env.PawnResetTooltips() end
         H.eq(Look(), 1, case[1] .. ": off, the rows stay")
-        FM.GetSettings().tablePicksLock = false
+        H.AutoRefresh(FM, true)
         H.eq(Look(), case[2] and 0 or 1, case[1] .. ": on")
         if case[2] then Score(FM, env) end
         H.eq(FM.UpgradeWaits({}), not case[2] and "Pawn's scales changed" or nil, case[1] .. ": what waits")
@@ -756,7 +756,7 @@ H.test("upgrades: an equipment change and a level-up score again with Auto-refre
         local what = auto and "on: " or "off: "
         local pawn = { scales = Scales({ [MM] = true }), data = {} }
         local FM, env = Load(pawn)
-        FM.GetSettings().tablePicksLock = not auto
+        H.AutoRefresh(FM, auto)
         pawn.data[15638] = Upgrade({ [MM] = 0.2 }, { [MM] = 10 })
         pawn.data[7542] = Upgrade({ [MM] = 0.1 }, { [MM] = 8 })
         local fp = { ["15638"] = "?:1:" .. FM.Enc(5000) .. ":2", ["7542"] = "?:1:" .. FM.Enc(4000) .. ":2" }

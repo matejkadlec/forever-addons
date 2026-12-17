@@ -423,7 +423,11 @@ local function Refresh()
     if not page then return end
     local settings = FM.GetSettings()
     for _, checkbox in ipairs(checkboxes) do
-        if checkbox.settingKey then checkbox:SetChecked(settings[checkbox.settingKey] and true or false) end
+        if checkbox.settingKey then
+            local on = settings[checkbox.settingKey]
+            if checkbox.inverted then on = on == false end -- Auto-refresh's key is the old lock's (FM.AutoRefresh)
+            checkbox:SetChecked(on and true or false)
+        end
         if checkbox.part then checkbox:SetChecked(FM.PartEnabled(checkbox.part)) end
     end
     ShowInputs()
@@ -562,11 +566,11 @@ local function Check(g, def, col)
         Keep(g, FM.PART_KEYS[def.part])
     else
         checkbox.settingKey = def.key
-        checkbox.replan = def.replan
+        checkbox.replan, checkbox.inverted = def.replan, def.inverted
         checkbox:SetScript("OnClick", function(self)
             local key = self.settingKey
             local settings = FM.GetSettings()
-            settings[key] = self:GetChecked() and true or false
+            settings[key] = (self:GetChecked() and true or false) ~= (self.inverted == true)
             FM.ViewChanged() -- refresh tooltip lines
             if self.replan then
                 -- the budget option off again: the % goes back within 1 to 100 (FRV-95, FRV-250)
@@ -1540,12 +1544,23 @@ function BUILD.Picks(tab)
         tip = "On (the default): each new plan chooses how many picks it has, from the budget, the Profit and what the AH offers; the Picks row shows the number, greyed. Off: you set it in the Picks row; your last number is kept." })
     EndGroup(g)
 
+    -- what makes a new plan by itself (FRV-721): Auto-refresh, the title bar's checkbox once more, and its triggers,
+    -- greyed while it is off (FM.AUTO_TRIGGERS)
+    g = Group(tab, "Auto-refresh triggers")
+    Check(g, { key = "tablePicksLock", inverted = true, part = "market", label = "Auto-refresh",
+        tip = "The checkbox above Refresh in the marketplace. Off (the default): only the Refresh button makes a new Picks plan, nothing else does. On: what you tick below makes one too; everything else waits for Refresh, which glows." })
+    for i, trigger in ipairs(FM.AUTO_TRIGGERS) do
+        Check(g, { key = trigger.key, part = "market", needs = FM.AutoRefresh, indent = CHILD_INDENT, label = trigger.label,
+            tip = trigger.tip .. (FM.DEFAULTS[trigger.key] and " Ticked by default." or "") }, i % 2 == 0 and 2 or nil)
+    end
+    EndGroup(g)
+
     -- what leaves the list: completed picks (FRV-626), and how long "Hide plan from Picks" keeps one away (FRV-627)
     g = Group(tab, "Completed and hidden picks")
     Check(g, { key = "tablePicksHideDone", part = "market", label = "Hide completed plans automatically",
-        tip = "On (the default): a completed pick (green, \"10/10\") leaves at the next new plan (Refresh, or new data with Auto-refresh on). Off: it stays until you hide it (the click Add plan to sniper) or choose Mark as completed in its menu; until then the plan has no other pick of its item (a recipe you learned: none of its crafts)." })
+        tip = "On (the default): a completed pick (green, \"10/10\") leaves at the next new plan (Refresh, or a trigger of Auto-refresh). Off: it stays until you hide it (the click Add plan to sniper) or choose Mark as completed in its menu; until then the plan has no other pick of its item (a recipe you learned: none of its crafts)." })
     DropdownRow(g, { key = "tablePicksHideMinutes", kind = "hide", label = "Hide plan for", part = "market",
-        tip = "How long Hide plan from Picks (a pick's right-click menu) keeps it out of the picks (default 2 hours). Its gold goes to other picks with the next plan (Refresh, or new data with Auto-refresh on), and after that time so does the item come back." })
+        tip = "How long Hide plan from Picks (a pick's right-click menu) keeps it out of the picks (default 2 hours). Its gold goes to other picks with the next plan (Refresh, or a trigger of Auto-refresh), and after that time so does the item come back." })
     EndGroup(g)
 
     g = Group(tab, "Advanced")

@@ -216,7 +216,7 @@ end)
 H.test("owned gear: the bank is read while open, saved as it closes and known after a relog without opening it", function()
     local containers = { [BAG] = {}, [BANK_TAB] = { { 13129 }, { 2589 } } }
     local FM, env = Load(containers)
-    FM.GetSettings().tablePicksLock = false -- Auto-refresh on: the rows follow the gear you own (FRV-673)
+    H.AutoRefresh(FM, true) -- Auto-refresh on: the rows follow the gear you own (FRV-673)
     H.eq(Candidate(FM, "13129::own"), nil, "the bank never opened: nothing known of it")
     env.FireEvent("BANKFRAME_OPENED")
     H.eq(Candidate(FM, "13129::own").place, "bank", "while open: in the bank")

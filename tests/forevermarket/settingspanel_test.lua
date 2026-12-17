@@ -141,7 +141,7 @@ local function Load(saved, withTable, withTour)
     chunk("ForeverMarket", FM)
     local plans = 0
     FM.trade = {}
-    FM.PlanPicks = function() plans = plans + 1 end
+    FM.RequestPass = function() plans = plans + 1 end
     FM.CloseTable, FM.HideSnipe = function() end, function() end
     FM.RegisterSettingsPanel()
     return FM, made, function() return plans end, env
@@ -264,10 +264,47 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         if key:find("^tableMinCraft") or key:find("^tableMinFlip") then PLACES[key] = "Marketplace > Rows" end
         if key:find("^snipeOffer") or key:find("^snipePurchase") then PLACES[key] = "Sniper > Purchases" end
         if key:find("^snipeThr") then PLACES[key] = "Sniper > Price thresholds" end
+        if key:find("^tableAuto") then PLACES[key] = "Picks > Auto-refresh triggers" end -- FRV-721, with the checkbox in the window
     end
+    PLACES.tablePicksLock = "Picks > Auto-refresh triggers"
     for key, place in pairs(PLACES) do H.eq(keys[key], place, key) end
     for key in pairs(keys) do H.eq(PLACES[key] ~= nil, true, "no setting the list does not know: " .. key) end
     H.eq(FM.SettingsTab(), "General", "General first")
+end)
+
+H.test("settings page: Auto-refresh and its triggers: greyed while it is off, each saved on its own, nothing computed (FRV-721)", function()
+    local FM, made, plans = Load(nil)
+    local s = FM.GetSettings()
+    local master = CheckOf(made, "tablePicksLock")
+    H.eq(master:GetChecked(), false, "off by default")
+    local function State()
+        local out = {}
+        for i, trigger in ipairs(FM.AUTO_TRIGGERS) do
+            local check = CheckOf(made, trigger.key)
+            out[i] = (check:GetChecked() and "x" or "-") .. (check.enabled and "" or " grey")
+        end
+        return table.concat(out, ",")
+    end
+    H.eq(State(), "x grey" .. (",- grey"):rep(9), "the deep scan ticked, all greyed")
+    local function Click(check, on)
+        check:SetChecked(on)
+        check.scripts.OnClick(check)
+    end
+    Click(master, true)
+    H.same({ s.tablePicksLock, FM.AutoRefresh() }, { false, true }, "ticked: Auto-refresh on")
+    H.eq(State(), "x" .. (",-"):rep(9), "the triggers can be ticked")
+    for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
+        local check = CheckOf(made, trigger.key)
+        local was = s[trigger.key]
+        Click(check, not was)
+        H.eq(s[trigger.key], not was, trigger.label .. ": saved")
+        for _, cause in ipairs(trigger.why) do H.eq(FM.AutoTrigger(cause), not was, trigger.label .. ": " .. cause) end
+        Click(check, was)
+    end
+    Click(master, false)
+    H.same({ s.tablePicksLock, FM.AutoTrigger("scan") }, { true, false }, "unticked: off, no trigger counts")
+    H.eq(State(), "x grey" .. (",- grey"):rep(9), "greyed again, its choice kept")
+    H.eq(plans(), 0, "nothing computed by any of it")
 end)
 
 H.test("settings page: the tab used last comes back", function()
@@ -1221,7 +1258,7 @@ H.test("settings defaults: the box resets the Picks row, every tab's filters and
     Defaults(made, true, true)
     WindowsAre(FM, true, "the box ticked")
     H.same({ s.tableCircPct, s.watchQuietMin }, { 25, 5 }, "with this tab's settings, no other tab's")
-    H.same({ s.tablePicksLock, s.tableSort }, { false, "kept" }, "Auto-refresh and what is no setting stay")
+    H.same({ s.tablePicksLock, s.tableSort }, { true, "kept" }, "Auto-refresh too (FRV-721: on the page now), what is no setting stays")
     H.eq(next(FM.DEFAULTS.upgradeSlots), nil, "the defaults' own tables are not handed out")
     local link = UndoLink(env)
     H.eq(link ~= nil, true, "the chat line offers Undo: " .. env.printed[#env.printed])
