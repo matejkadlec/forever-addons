@@ -18,7 +18,7 @@
 --     on. Shift held on a row with "Show full tooltip while holding Shift" on shows it, also with "Enable row tooltips"
 --     off or every section of the tab off; pressing or releasing Shift draws the tooltip again, once; with the checkbox
 --     off Shift changes nothing (Upgrades still draws again, for the worn item). A shortened tooltip says "Shift held:
---     full tooltip" in its hints; while Shift is held Alt+click's hint is Shift+Alt+click's. A sticky window's lines
+--     full tooltip" in its hints; while Shift is held the sticky hint is the full one's. A sticky window's lines
 --     with full are the same full tooltip. The checkbox is clickable while some switch shortens a row tooltip
 --   * FRV-551, no line a column shows: a Farm row's Confidence line only for a guess (yours or rates is the Conf. column's),
 --     on the Flip tab a flip's Sells line only for a Buy-out (a buy over one listing), never Buy, Gold needed, Expected
@@ -177,7 +177,7 @@ H.test("tooltip sections: a section off drops its heading, its lines and the bla
     local tip = Hover(FM, env, "latest", row)
     H.same(Headers(tip.lines), { "Result per craft", "Sell" }, "the hover tooltip follows the same switches")
     H.eq(tip.shown, true, "shown")
-    H.eq(Has(tip.lines, "Alt+click"), true, "with its hints")
+    H.eq(Has(tip.lines, "Ctrl+Alt+Click"), true, "with its hints")
     -- another tab is unchanged
     H.eq(FM.RowTipSectionOn("learn", "materials"), true, "Learn's Materials stays on")
 end)
@@ -340,8 +340,8 @@ H.test("tooltip sections: Click hints off, no hint line and no blank line before
     local with = Hover(FM, env, "latest", row)
     FM.GetSettings().rowTipHints = false
     local without = Hover(FM, env, "latest", row)
-    H.eq(Has(with.lines, "Alt+click"), true, "on: the hints")
-    H.eq(Has(without.lines, "Alt+click") or Has(without.lines, "Right-click"), false, "off: none")
+    H.eq(Has(with.lines, "Ctrl+Alt+Click"), true, "on: the hints")
+    H.eq(Has(without.lines, "Ctrl+Alt+Click") or Has(without.lines, "Right-click"), false, "off: none")
     H.eq(#with.lines - #without.lines >= 3, true, "the hints and the blank line before them gone")
     H.eq(without.lines[#without.lines].text ~= " ", true, "no blank line left at the bottom")
 end)
@@ -386,14 +386,14 @@ H.test("full tooltip: Shift held shows every section and both Extended parts, re
     FM.trade = { crafts = { row } }
     local tip = Hover(FM, env, "latest", row)
     H.same(Headers(tip.lines), { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell" }, "the defaults: no Market")
-    H.same({ Has(tip.lines, "PPG:"), Has(tip.lines, "Shift held: full tooltip"), Has(tip.lines, "Alt+click: make this tooltip sticky") },
-        { false, true, true }, "short: no Extended Result, the Shift hint, Alt+click's")
+    H.same({ Has(tip.lines, "PPG:"), Has(tip.lines, "Shift held: full tooltip"), Has(tip.lines, "Ctrl+Alt+Click: make this tooltip sticky") },
+        { false, true, true }, "short: no Extended Result, the Shift hint, the sticky click's")
     tip = Shift(env, true)
     H.same(Headers(tip.lines), { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell", "Market" },
         "Shift pressed: drawn again with Market")
     H.same({ Has(tip.lines, "PPG:"), Has(tip.lines, "Shift held: full tooltip"),
-        Has(tip.lines, "Shift+Alt+click: make the full tooltip sticky"), tip.shown },
-        { true, false, true, true }, "full: Extended Result, no Shift hint, Shift+Alt+click's hint")
+        Has(tip.lines, "Ctrl+Alt+Shift+Click: make the full tooltip sticky"), tip.shown },
+        { true, false, true, true }, "full: Extended Result, no Shift hint, the full sticky click's")
     H.same(Headers(FM.StickyContent("latest", "800", true)), Headers(tip.lines), "a sticky window's full lines are the same")
     tip = Shift(env, false)
     H.same(Headers(tip.lines), { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell" }, "released: short again")
@@ -413,9 +413,9 @@ H.test("full tooltip: the checkbox off, Shift changes nothing; the master or eve
     local tip = Shift(env, true)
     H.same({ #tip.lines, tip.shown }, { 0, false }, "the checkbox off: not drawn again")
     tip = Hover(FM, env, "latest", row)
-    H.same({ Headers(tip.lines), Has(tip.lines, "Shift held"), Has(tip.lines, "Alt+click: make this tooltip sticky") },
+    H.same({ Headers(tip.lines), Has(tip.lines, "Shift held"), Has(tip.lines, "Ctrl+Alt+Click: make this tooltip sticky") },
         { { "Materials per craft (priced for 5 crafts)", "Result per craft", "Sell" }, false, true },
-        "Shift held, the checkbox off: the short tooltip, no Shift hint, plain Alt+click")
+        "Shift held, the checkbox off: the short tooltip, no Shift hint, the plain sticky click")
     -- the master off: a tooltip only while Shift is held
     FM.GetSettings().rowTipShiftFull = true
     FM.GetSettings().rowTips = false

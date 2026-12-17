@@ -115,7 +115,7 @@ FM.TOUR_STEPS = {
         variants = { { when = "groupsHidden", title = "Groups of tabs" } },
         title = "Four groups of tabs",
         text = "{groups}\nHover a tab for what it shows." },
-    -- with "Enable row tooltips" off a hover shows nothing (FRV-546); Alt+click still opens the row's tooltip as a window
+    -- with "Enable row tooltips" off a hover shows nothing (FRV-546); the sticky click still opens the row's tooltip as a window
     { id = "rows", chapter = "table", needs = { "table", "idle" }, advance = "next",
         anchor = "table.firstRow", missing = "float", sides = { "bottom", "top" }, align = "start",
         variants = { { when = "noRowTipsShift",
@@ -329,16 +329,22 @@ local function GroupsText()
     return table.concat(lines, "\n")
 end
 
+-- What a step says for a row's click that is not bound (FRV-709): the sticky tooltip's numbers show on Shift, the rest is
+-- in the row's right-click menu
+local function UnboundClick(id)
+    return id == "row.sticky" and "Hold Shift over" or FM.GuideKeys("row.menu")
+end
+
 local PLACEHOLDERS = {
     key = function(arg, w) return (KeyText(arg, w)) end,
     press = function(arg, w) return PressText(arg, w, false) end,
     Press = function(arg, w) return PressText(arg, w, true) end,
-    click = function(arg) local entry = FM.GuideClick(arg); return entry and entry.keys or nil end,
+    click = function(arg) return FM.GuideClick(arg) and (FM.GuideKeys(arg) or UnboundClick(arg)) or nil end,
     tab = function(arg) return TabText(arg) end,
 }
 
 -- A title or text with its placeholders filled: {key:<BINDING>} the bound key or its command, {press:<BINDING>} "press
--- U" or "type /fm" ({Press:...} capitalized), {click:<id>} the keys of that click entry, {tab:<id>} the tab's label,
+-- U" or "type /fm" ({Press:...} capitalized), {click:<id>} the keys of that click entry (as bound now), {tab:<id>} the tab's label,
 -- {groups} the group lines. Returns the text and the list of the placeholders it could not fill (left as they are; the
 -- tests fail on one)
 function FM.TourText(text, w)

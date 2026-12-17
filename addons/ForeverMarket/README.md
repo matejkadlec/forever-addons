@@ -63,12 +63,16 @@ Only prices of your own realm and faction are used, and only what the AddOn saw 
 A row is a button. Its tooltip adds what the columns do not show; at the bottom it lists what the clicks do:
 
 - **Click:** search what the row buys at the Auction House
-- **Shift+click:** at the Auction House, snipe it (see The sniper); elsewhere, link the item in the chat. A pick on Picks: its plan goes to the sniper, at the Auction House or not
+- **Shift+click:** snipe what it buys, at the Auction House or not (see The sniper); a pick on Picks: its plan goes to the sniper. A row with nothing to snipe, and every row while you are typing in the chat: link the item in the chat
 - **Ctrl+click:** open the profession window on its recipe
-- **Alt+click:** keep the tooltip open as a window of its own; its **All** checkbox shows the full tooltip there, and **Shift+Alt+click** opens it full
+- **Alt+click** a pick: freeze its plan, or unfreeze it
+- **Ctrl+Alt+click:** keep the tooltip open as a window of its own; its **All** checkbox shows the full tooltip there, and **Ctrl+Alt+Shift+click** opens it full
+- **Middle click:** its price history
 - **Shift held:** the full tooltip, every section, also those you switched off in Settings > Tooltips (its checkbox "Show full tooltip while holding Shift")
 - **Right-click:** watch its price, add it to Favorites or ignore it, snipe its materials, add it to Picks, show what it buys on the Buy tab, track its vendor, its price history, link it to the chat and more
 - **Ctrl+Alt+click** any item in the game (bags, bank, a chat link, the Auction House): the Items tab with that item found
+
+The clicks on a row, except the plain right-click, are yours to change: **Settings > General > Keybinds**.
 
 The boxes, dropdowns and checkboxes of the window show their tooltips when you point at them; Settings > Tooltips > "Input tooltips only while Shift is held" keeps them out of the way until you hold Shift.
 
@@ -121,7 +125,7 @@ Cheapest is green at or under the most to pay, orange above it, and has a grey "
 - The Auction House sometimes shows units that are no longer there. When the server refuses to sell the same units twice while the Auction House still lists them, the sniper ignores them and buys the next ones at your price; the chat says so once and the row's tooltip lists what it ignores
 - Settings > Sniper can ask for a second wheel step before every purchase, play a sound for a new offer and one for a purchase (both off by default; each with its own sound, sound channel and time between sounds for the same item), and flash the game's taskbar icon on a new offer while the game is in the background (off by default)
 
-Add an item by typing its name, by Shift+clicking it in your bags, a chat link or the Auction House, or by dragging it onto the window; set its price per unit and the most units to buy ("max units"). From the marketplace, Shift+click a row at the Auction House, or use "Add plan to sniper" or "Snipe materials..." in a row's right-click menu. On Picks the Shift+click works away from the Auction House too. A pick clicked again adds only what the sniper is short of for it, and nothing when it has everything the pick still needs. The `?` in the window's title bar repeats these rules, the gear beside it opens Settings > Sniper.
+Add an item by typing its name, by Shift+clicking it in your bags, a chat link or the Auction House, or by dragging it onto the window; set its price per unit and the most units to buy ("max units"). From the marketplace, Shift+click a row, or use "Add plan to sniper" or "Snipe materials..." in a row's right-click menu. A pick clicked again adds only what the sniper is short of for it, and nothing when it has everything the pick still needs. The `?` in the window's title bar repeats these rules, the gear beside it opens Settings > Sniper.
 
 **Price thresholds** (Settings > Sniper > Price thresholds). A snipe from the marketplace goes in a little over the table's price, so an offer the price moved by a few copper since is still bought: 1% by default, rounded up to a whole copper (a Flip row at 13s 69c goes in at 13s 83c), shown in the click's hint and the chat line. Each tab it comes from (Picks, Craft, Learn, Flip, Items) can use the Global section or its own: a % (one decimal) and / or an amount, with both checked the higher, the lower or their sum. Picks by default snipes each purchase at the highest price at which the pick still earns your Profit minimum, never under the plan's price and at most 1.5 times it; a pick you added with your own max prices keeps them. Prices you type yourself (the sniper window, a watch's "Snipe at", the "Add item to Picks..." and "Snipe materials..." dialogs) go in as they are.
 

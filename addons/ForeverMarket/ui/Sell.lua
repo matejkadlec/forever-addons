@@ -361,11 +361,11 @@ end
 -- The hints at the bottom of the hover tooltip, each from the help source (FM.GuideHint, FRV-450)
 function FM.SellHints(tip, row)
     local r, g, b = 0.4, 0.75, 1
-    tip:AddLine(FM.ahOpen and FM.GuideHint("sell.select", "select it for the post bar (its price is checked)")
-        or FM.GuideHint("sell.select"), r, g, b, true)
-    tip:AddLine(FM.GuideHint("row.link"), r, g, b, true)
-    tip:AddLine(FM.RowStickyHint(), r, g, b, true)
-    tip:AddLine(FM.GuideHint("row.menu", "menu"), r, g, b, true)
+    FM.HintLine(tip, FM.ahOpen and FM.GuideHint("sell.select", "select it for the post bar (its price is checked)")
+        or FM.GuideHint("sell.select"), r, g, b)
+    FM.HintLine(tip, FM.GuideHint("row.link"), r, g, b)
+    FM.RowCommonHints(tip, row, r, g, b)
+    FM.HintLine(tip, FM.GuideHint("row.menu", "menu"), r, g, b)
 end
 
 -- The text of an empty list (what the tab is: its tab button's tooltip, ui/table/Tabs.lua)

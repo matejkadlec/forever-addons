@@ -1275,6 +1275,13 @@ local function WithoutPlan(key, price, units)
     return not FM.IsSniped(key) or (Left(key)) == nil
 end
 
+-- " (Shift+Right-click starts the count again)" after a click that added nothing: that click as it is bound now, nothing
+-- while it is not (FRV-709)
+local function RestartNote(text)
+    local keys = FM.GuideKeys("row.snipeRestart")
+    return keys and (" (" .. keys .. " " .. text .. ")") or ""
+end
+
 -- The market table (Shift-click, the row menu): snipe this item at the table's price. units = the plan's number
 -- ("buy at most"), nil keeps the number of an item in the list; mode "add" (default: adds the units to the item's limit,
 -- what was bought stays counted) or "restart" (the limit is the units, the count starts at 0), FRV-128; trace as
@@ -1313,7 +1320,7 @@ function FM.SnipeFromTable(key, price, units, mode, trace, resume)
     if resume and Paused(key) then FM.SnipeSetPaused(key, false) end
     if how == "again" then
         FM.Print("Already sniping " .. Describe(key) .. (trace.name and (" for " .. trace.name) or "")
-            .. " with this plan: nothing added (Shift+right-click starts the count again)" .. BoughtText(trace))
+            .. " with this plan: nothing added" .. RestartNote("starts the count again") .. BoughtText(trace))
     else
         FM.Print("Sniping " .. Describe(key, added, restarted[key], how) .. (trace and trace.name and (" for " .. trace.name) or "")
             .. BoughtText(trace))
@@ -1399,8 +1406,8 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
     if again then
         local list = {}
         for i, key in ipairs(order) do list[i] = Describe(key) end
-        FM.Print(string_format("Already sniping %d item%s for %s with this plan, nothing added: %s (Shift+right-click starts "
-            .. "the counts again)%s", #list, #list == 1 and "" or "s", tostring(name), table_concat(list, ", "), BoughtText(trace)))
+        FM.Print(string_format("Already sniping %d item%s for %s with this plan, nothing added: %s%s%s", #list, #list == 1 and "" or "s",
+            tostring(name), table_concat(list, ", "), RestartNote("starts the counts again"), BoughtText(trace)))
     else
         FM.Print(string_format("Sniping %d item%s for %s: %s", #added, #added == 1 and "" or "s", tostring(name),
             table_concat(added, ", ")) .. BoughtText(trace) .. (sold and ("; " .. sold) or ""))

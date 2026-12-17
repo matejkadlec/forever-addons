@@ -156,7 +156,7 @@ H.test("tour: placeholders read the help source: a bound key or its command, a c
     H.eq((FM.TourText("Press {key:FOREVERMARKET_TABLE}.", w)), "Press U.", "a bound key")
     H.eq((FM.TourText("Press {key:FOREVERMARKET_SNIPE}.", w)), "Press /fm snipe.", "unbound: its command")
     H.eq((FM.TourText("Press {key:FOREVERMARKET_TABLE}.", {})), "Press /fm.", "the bare command")
-    H.eq((FM.TourText("{click:row.sticky} a row", w)), "Alt+click a row", "a click's keys")
+    H.eq((FM.TourText("{click:row.sticky} a row", w)), "Ctrl+Alt+Click a row", "a click's keys")
     H.eq((FM.TourText("{tab:picks}", w)), FM.TableUI.TAB_BY_ID.picks.label, "a tab's label")
     local groups = FM.TourText("{groups}", w)
     local lines = 0
@@ -473,14 +473,14 @@ H.test("tour: the marketplace chapter: the status, the groups, the rows with the
         { true, true }, "the tips with Shift")
     w.shiftTips = false
     H.eq(FM.TourView(tour, w).text, view.text, "switched off: the default's text")
-    -- "Enable row tooltips" off (FRV-546): a hover shows nothing, Alt+click opens the tooltip as a window
+    -- "Enable row tooltips" off (FRV-546): a hover shows nothing, the sticky click opens the tooltip as a window
     w.rowTips = false
     text = FM.TourView(tour, w).text
-    H.same({ text:find("Hover it", 1, true), text:find("Alt+click it for how", 1, true) ~= nil,
+    H.same({ text:find("Hover it", 1, true), text:find("Ctrl+Alt+Click it for how", 1, true) ~= nil,
         text:find("show their tips on hover.", 1, true) ~= nil }, { nil, true, true }, "no row tooltips, tips on plain hover")
     w.shiftTips = true
     text = FM.TourView(tour, w).text
-    H.same({ text:find("Hover it", 1, true), text:find("Alt+click it for how", 1, true) ~= nil,
+    H.same({ text:find("Hover it", 1, true), text:find("Ctrl+Alt+Click it for how", 1, true) ~= nil,
         text:find("while you hold Shift.", 1, true) ~= nil }, { nil, true, true }, "no row tooltips, tips with Shift")
     view = FM.TourView(tour, { table = true, anchors = {} })
     H.same({ view.step, view.anchor, view.show }, { "rows", nil, true }, "an empty list: it floats")
@@ -623,7 +623,7 @@ H.test("tour: the sniper chapter beside its window, the wheel's light or banner;
     view = FM.TourView(tour, w)
     H.same({ view.step, view.anchor, view.around, view.sides }, { "sniper-add", "snipe.addRow", "snipe.window", sides },
         "the add row")
-    H.eq(view.text:find("Shift+click on a row of ", 1, true) ~= nil, true, "the click from the help source")
+    H.eq(view.text:find("Shift+Click on a row of ", 1, true) ~= nil, true, "the click from the help source")
     H.eq(view.text:find("an item without that number buys nothing", 1, true) ~= nil, true, "the number is needed (FRV-506)")
     w.requireUnits = false
     H.eq(FM.TourView(tour, w).text:find("if you like, how many at most", 1, true) ~= nil, true,

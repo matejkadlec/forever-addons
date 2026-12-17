@@ -124,7 +124,7 @@ local SHORT_X = 22
 -- tooltip and the clicks, Auctions' ban icon (FRV-51), Picks' Amount (FRV-154, FRV-626) and status icon (FRV-188). Where
 -- the cells sit: LayoutRow (ui/table/Layout.lua)
 local function BuildRow(b)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForClicks("AnyUp") -- the middle and extra buttons too (FRV-709)
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     -- every second row lighter (FillRow); a pick, both its lines
     b.stripe = b:CreateTexture(nil, "BACKGROUND")
@@ -151,11 +151,11 @@ local function BuildRow(b)
     -- a running auction's ban icon (FRV-51, ui/AuctionsCancel.lua), shown on the Auctions tab
     if FM.AuctionsCreateRowButton then FM.AuctionsCreateRowButton(b) end
     -- the Amount of a pick (FRV-154; its number is text since FRV-626): a click on the number opens the budget row's
-    -- number box in its place, right-aligned; a modified click and a right-click there are the row's. The wheel over
+    -- number box in its place, right-aligned; a modified click and any other button there are the row's. The wheel over
     -- both still scrolls the list
     local hit = CreateFrame("Button", nil, b)
     hit:SetSize(60, 18)
-    hit:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    hit:RegisterForClicks("AnyUp")
     hit:Hide()
     local amount = FM.NumberBox(b, 5)
     amount:SetSize(52, 18)

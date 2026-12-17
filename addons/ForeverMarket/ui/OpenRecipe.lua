@@ -258,7 +258,7 @@ function FM.OpenRecipe(target)
     return true
 end
 
--- The row tooltip's hint (FRV-81 order): "Ctrl+click: open in Leatherworking", only where it works; from the help
+-- The row tooltip's hint (FRV-81 order): "Ctrl+Click: open in Leatherworking", only where it works; from the help
 -- source (FM.GuideHint, FRV-450). On Picks "Click: open in the profession window", away from the Auction House
 function FM.CraftHint(tab, row)
     local target = FM.CraftTarget(tab, row)

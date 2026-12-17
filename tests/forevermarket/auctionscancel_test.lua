@@ -477,6 +477,7 @@ H.test("sells in: Ahead and your units at the rate, against the time left; the t
     H.eq(Has(tip, "If you cancel"), true, "what a cancel costs")
     H.eq(Has(tip, "not returned (nor when it expires); a new listing pays a new one"), true, "the deposit stays with the AH")
     H.eq(Has(tip, "the AH charges 3"), true, "the bid's charge")
+    FM.RowCommonHints = function() end -- (ui/table/Tooltips.lua is not loaded here)
     FM.AuctionsHints(tip, leather)
     H.eq(Has(tip, "Ban icon: cancel it at the AH"), true, "the hint")
     tip = Tip()

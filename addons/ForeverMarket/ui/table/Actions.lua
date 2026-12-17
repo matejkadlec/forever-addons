@@ -1,6 +1,7 @@
 local _, FM = ...
 
--- What a row's clicks do: what it buys on the Buy tab, link in chat, snipe, the sticky tooltip and the right-click menu
+-- What a row's clicks do: what it buys on the Buy tab, link in chat, the actions of core/Clicks.lua (snipe, the sticky
+-- tooltip, the recipe, ...; FRV-709) and the right-click menu
 local T = FM.TableUI
 
 local type = type
@@ -11,7 +12,7 @@ local tostring = tostring
 local INFO_COLOR, ItemLink, Name = T.INFO_COLOR, T.ItemLink, T.Name
 local Settings, CurrentTab = T.Settings, T.CurrentTab
 local RowSource, SnipeTargets, SnipeLabel, NothingLeft = T.RowSource, T.SnipeTargets, T.SnipeLabel, T.NothingLeft
-local SnipeRow, RowLines, RowId, SnipedForPlan = T.SnipeRow, T.RowLines, T.RowId, T.SnipedForPlan
+local SnipeRow, RowLines, RowId, SnipedForPlan, ItemOf = T.SnipeRow, T.RowLines, T.RowId, T.SnipedForPlan, T.ItemOf
 
 ---------------------------------------------------------------- actions
 
@@ -141,7 +142,7 @@ local function PickNow(pick)
     return pick
 end
 
--- A pick to the sniper (FRV-143; the menu's "Add plan to sniper" and Shift+click, "restart" Shift+right-click): every
+-- A pick to the sniper (FRV-143; the menu's "Add plan to sniper" and the click pick.snipe, "restart" row.snipeRestart): every
 -- AH purchase its plan still has to buy, and the pick is accepted (FRV-626), with the AH open or not
 local function PickToSniper(pick, mode)
     if FM.SniperEnabled and not FM.SniperEnabled() then
@@ -324,8 +325,10 @@ local function ShowPickMenu(button, row)
         elseif sniped and not repriced then
             -- the sniper has all this pick still has to buy (FRV-143, FRV-608): the click adds nothing; with other
             -- prices the click sets this plan's, so it stays
+            local again = FM.GuideKeys("row.snipeRestart") -- nil: that click is not bound (FRV-709)
             Disable(snipe, "Already added to the sniper",
-                "Every AH purchase of this plan is in the sniper already. Shift+right-click the row to start its counts again.")
+                "Every AH purchase of this plan is in the sniper already." .. (again and (" " .. again
+                    .. " the row to start its counts again.") or ""))
         end
         -- (the menu closes first: the input would lose its focus with it)
         -- while the row shows its progress ("8/15") both are about the second number
@@ -465,175 +468,221 @@ local function ShowRowMenu(button, row)
     end)
 end
 
+---------------------------------------------------------------- the clicks
+
+-- A link into the chat, as the game's own click for it does: into the chat input you type in, else wherever Blizzard
+-- puts it (the Auction House's search box while that is open)
+local function InsertLink(link)
+    if type(link) == "string" and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
+end
+
+-- A row's item in the chat: an Upgrades row its own link, with the suffix, a set bundle (FRV-289) every piece's
+local function LinkRow(row)
+    if CurrentTab().upgrades then
+        if not row.bundle then return InsertLink(row.link) end
+        for _, piece in ipairs(row.pieces) do InsertLink(piece.link) end
+        return
+    end
+    InsertLink(ItemLink(row.key))
+end
+
+-- The row's tooltip as a window of its own (FRV-80); full (FRV-553): its full tooltip, the window's All on, whatever
+-- Settings > Tooltips says (a window of the row already open switches to All)
+local function Stick(row, full)
+    if not FM.StickyOpen then return false end
+    local tab = CurrentTab()
+    GameTooltip:Hide()
+    FM.StickyOpen(RowId(tab, row), tab.id, tab.label, RowLines(tab, row, full), full)
+    return true
+end
+
+-- What a row buys at the AH to the sniper at the table's prices: "add" (FRV-44: on top of what each item already
+-- snipes) or "restart" (the counts from 0, FRV-128). false for a row with nothing to snipe
+local function Snipe(row, mode)
+    if not FM.SnipeFromTable then return false end
+    local targets, of, trace, status = SnipeTargets(row, mode)
+    if status == "auction" then
+        -- all it buys at the AH is sold per auction (FRV-192): both clicks add nothing and say why
+        FM.Print("Nothing to snipe for " .. Name(of.key) .. ": what it buys at the AH is sold per auction, only stackable"
+            .. " items (commodities) can be sniped. Nothing added.")
+        return true
+    end
+    if not targets then return false end
+    GameTooltip:Hide()
+    SnipeRow(targets, of, mode, trace)
+    return true
+end
+
+-- Buy listing (FRV-204): the buy window on a gear listing; a set bundle (FRV-289): on its first piece still listed (a
+-- piece the buy window bought counts as yours until the next snapshot, so the next click buys the one after it). Only at
+-- the AH, and not for an item of the Gear view that is not listed (FRV-207)
+local function BuyListing(row)
+    if not (FM.ahOpen and FM.UpgradeBuyOpen) or row.notListed then return false end
+    local listing = row
+    if row.bundle then
+        listing = nil
+        for _, piece in ipairs(FM.UpgradeBundleListings(row)) do
+            if not listing and not FM.UpgradeGone(piece) then listing = piece end
+        end
+        if not listing then
+            FM.Print("Nothing left to buy for " .. (row.name or "this set bundle") .. ": its listings are gone.")
+            return true
+        end
+    end
+    GameTooltip:Hide()
+    FM.UpgradeBuyOpen(listing)
+    return true
+end
+
+-- The row's recipe in its profession window (FRV-132, ui/OpenRecipe.lua); a row without a craft you know says why
+local function OpenRowRecipe(row)
+    if not FM.CraftTarget then return false end
+    local target, why = FM.CraftTarget(RowSource(row.stepsOf or row))
+    if target then
+        FM.OpenRecipe(target)
+    else
+        local key = (row.stepsOf or row).key
+        FM.PrintError("Failed to open a recipe" .. (type(key) == "string" and (" for " .. Name(key)) or "") .. ": " .. tostring(why) .. ".")
+    end
+    return true
+end
+
+-- What each action of core/Clicks.lua FM.CLICK_ACTIONS does (FRV-709): true when it did it or said why not, false when
+-- it has nothing to do on this row, so the next rule of OnRowClick decides
+local RUN = {
+    -- a pick's plan to the sniper, and the pick accepted, with the AH open or not (FRV-626); a completed one is hidden
+    ["pick.snipe"] = function(row) -- guide: pick.snipe, pick.done
+        local pick = row.stepsOf or row
+        GameTooltip:Hide()
+        if FM.PickDone(PickNow(pick)) then
+            Failed("hide", pick, FM.CompletePick(pick.key))
+        else
+            PickToSniper(pick, "add")
+        end
+        return true
+    end,
+    ["row.snipe"] = function(row) return Snipe(row, "add") end, -- guide: row.snipe
+    ["row.snipeRestart"] = function(row) -- guide: row.snipeRestart
+        if not CurrentTab().picks then return Snipe(row, "restart") end
+        local pick = row.stepsOf or row
+        if FM.PickDone(PickNow(pick)) then return false end
+        GameTooltip:Hide()
+        PickToSniper(pick, "restart")
+        return true
+    end,
+    -- Freeze this plan, Unfreeze this plan (FRV-404), as the row's menu
+    ["pick.freeze"] = function(row) -- guide: pick.freeze
+        local pick = PickNow(row.stepsOf or row)
+        GameTooltip:Hide()
+        if pick.frozen then
+            Failed("unfreeze the plan of", pick, FM.UnfreezePick(pick.key))
+        else
+            Failed("freeze the plan of", pick, FM.FreezePick(pick.key))
+        end
+        return true
+    end,
+    ["row.sticky"] = function(row) return Stick(row, false) end, -- guide: row.sticky
+    ["row.stickyFull"] = function(row) return Stick(row, true) end, -- guide: row.stickyFull
+    ["row.watch"] = function(row) -- guide: row.watch
+        local key = ItemOf(row)
+        if not key or not FM.WatchOpen then return false end
+        GameTooltip:Hide()
+        FM.WatchOpen(key)
+        return true
+    end,
+    ["row.history"] = function(row) -- guide: row.history
+        local key = ItemOf(row)
+        if not key or not FM.ShowPriceGraph then return false end
+        GameTooltip:Hide()
+        FM.ShowPriceGraph(key)
+        return true
+    end,
+    ["row.recipe"] = OpenRowRecipe, -- guide: row.recipe
+    -- a craft pick away from the Auction House (FRV-647); one that has no recipe to open (a flip, another character's,
+    -- not learned yet) as any row
+    ["pick.recipe"] = function(row) -- guide: pick.recipe
+        if FM.ahOpen or not FM.CraftTarget then return false end
+        local target = FM.CraftTarget(RowSource(row.stepsOf or row))
+        if not target then return false end
+        FM.OpenRecipe(target)
+        return true
+    end,
+    -- a pick's crafts into the craft queue (FRV-647, ui/CraftQueue.lua); a pick without a craft says why
+    ["pick.queue"] = function(row) -- guide: pick.queue
+        if not FM.QueuePick then return false end
+        FM.QueuePick(PickNow(row.stepsOf or row))
+        return true
+    end,
+    ["upgrade.buy"] = BuyListing, -- guide: upgrade.buy
+    -- the item in the Dressing Room (FRV-205), no chat line
+    ["upgrade.tryOn"] = function(row) -- guide: upgrade.tryOn
+        if not FM.UpgradeTryOn then return false end
+        FM.UpgradeTryOn(row)
+        return true
+    end,
+}
+FM.TableClickRuns = RUN -- for the tests: every action of the registry has its function
+
+-- A row's main action, its plain click: Sell (FRV-50) selects it for the post bar, Buy (FRV-97) for the bar and the
+-- listings panel, Farm sets a waypoint, every other tab opens what it buys on the Buy tab
+local function MainClick(row)
+    local tab = CurrentTab()
+    if tab.sell then
+        if FM.SellSelect then FM.SellSelect(row.key) end -- guide: sell.select
+    elseif tab.buy then
+        if FM.BuySelect then FM.BuySelect(row) end -- guide: buy.select
+    elseif tab.farm then
+        FM.FarmWaypoint(row) -- guide: farm.waypoint
+    else
+        OpenOnBuy(row) -- guide: row.search
+    end
+end
+
+-- The row's menu; Farm has none
+local function MenuClick(button, row)
+    if CurrentTab().farm then return end
+    GameTooltip:Hide()
+    ShowRowMenu(button, row)
+end
+
+-- The game's own click for a chat link ("CHATLINK", Shift and the left button by default; Blizzard's
+-- Bindings.xml): IsModifiedClick reads the click being handled
+local function ChatLinkClick()
+    return IsModifiedClick ~= nil and IsModifiedClick("CHATLINK") and true or false -- guide: row.link
+end
+
+-- A click on a row (FRV-709), the first rule that has something to do:
+--   1. a plain right-click: the row's menu, always
+--   2. you are typing in the chat and it is the game's click for a chat link: the item's link, nothing else
+--   3. the action of the row's tab that has this click, 4. the action of every row that has it (core/Clicks.lua)
+--   5. the game's click for a chat link: the link
+--   6. a plain click: the row's main action; a right-click with modifiers that nothing took: the row's menu
+-- A Level up stretch without a recipe (FRV-539) has its sticky tooltip and nothing else
 local function OnRowClick(button, mouseButton)
     local row = button.row
     if not row then return end
-    -- a Level up stretch without a recipe (FRV-539): Alt+click (its sticky tooltip) and nothing else
-    local gap = CurrentTab().levelUp and not row.key
-    -- Alt+click: the row's tooltip as a window of its own (FRV-80), on every tab; Shift+Alt+click (FRV-553): its full
-    -- tooltip, the window's All on, whatever Settings > Tooltips says (a window of the row already open switches to All)
-    if mouseButton ~= "RightButton" and IsAltKeyDown and IsAltKeyDown() then -- guide: row.sticky
-        local tab = CurrentTab()
-        local full = IsShiftKeyDown and IsShiftKeyDown() and true or false -- guide: row.stickyFull
-        if FM.StickyOpen then
-            GameTooltip:Hide()
-            FM.StickyOpen(RowId(tab, row), tab.id, tab.label, RowLines(tab, row, full), full)
-        end
+    local tab = CurrentTab()
+    local gap = tab.levelUp and not row.key
+    local click = FM.ClickOf(mouseButton, IsAltKeyDown and IsAltKeyDown(), -- guide: none, the clicks of core/Clicks.lua
+        IsControlKeyDown and IsControlKeyDown(), IsShiftKeyDown and IsShiftKeyDown()) -- guide: none, the same
+    if click == "BUTTON2" then -- guide: row.menu
+        if not gap then MenuClick(button, row) end
         return
+    end
+    local link = not gap and ChatLinkClick()
+    local chat = _G.ChatFrameUtil
+    if link and chat and chat.GetActiveWindow and chat.GetActiveWindow() then return LinkRow(row) end
+    for _, action in ipairs(FM.ClickActions(click, "market", FM.ClickTab(tab))) do
+        if (not gap or action.id == "row.sticky" or action.id == "row.stickyFull") and RUN[action.id](row) then return end
     end
     if gap then return end
-    -- Sell (FRV-50): a click selects the row for the post bar (at the AH its price is checked), Shift+click links it,
-    -- right-click the menu; no snipe, no recipe. Auctions (FRV-136): the same, a click opens the item on the Buy tab.
-    -- Buy (FRV-97): the same, a click selects the row for the bar and the listings panel (at the AH it is checked first)
-    if CurrentTab().sell or CurrentTab().auctions or CurrentTab().buy then
-        if mouseButton == "RightButton" then -- guide: row.menu
-            GameTooltip:Hide()
-            ShowRowMenu(button, row)
-        elseif IsShiftKeyDown and IsShiftKeyDown() then -- guide: row.link
-            local link = ItemLink(row.key)
-            if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
-        elseif CurrentTab().auctions then
-            OpenOnBuy(row)
-        elseif CurrentTab().buy then
-            if FM.BuySelect then FM.BuySelect(row) end -- guide: buy.select
-        elseif FM.SellSelect then
-            FM.SellSelect(row.key)
-        end
-        return
+    if link then
+        LinkRow(row)
+    elseif click == "BUTTON1" then
+        MainClick(row)
+    elseif mouseButton == "RightButton" then -- guide: row.menu
+        MenuClick(button, row)
     end
-    -- Ctrl+click: the row's recipe in its profession window, a pick's crafts in the count box (FRV-132, ui/OpenRecipe.lua);
-    -- a row without a craft you know says why; a pick's crafts into the craft queue (FRV-647, ui/CraftQueue.lua)
-    if mouseButton ~= "RightButton" and IsControlKeyDown and IsControlKeyDown() then -- guide: row.recipe, pick.queue, upgrade.tryOn
-        if CurrentTab().picks then
-            if FM.QueuePick then FM.QueuePick(PickNow(row.stepsOf or row)) end
-            return
-        end
-        -- Upgrades: the item in the Dressing Room (FRV-205), no chat line
-        if CurrentTab().upgrades then
-            if FM.UpgradeTryOn then FM.UpgradeTryOn(row) end
-            return
-        end
-        if FM.CraftTarget then
-            local target, why = FM.CraftTarget(RowSource(row.stepsOf or row))
-            if target then
-                FM.OpenRecipe(target)
-            else
-                local key = (row.stepsOf or row).key
-                local name = not CurrentTab().farm and type(key) == "string" and Name(key) or nil
-                FM.PrintError("Failed to open a recipe" .. (name and (" for " .. name) or "") .. ": " .. tostring(why) .. ".")
-            end
-        end
-        return
-    end
-    if CurrentTab().farm then
-        if IsShiftKeyDown and IsShiftKeyDown() then -- guide: row.link
-            local link = ItemLink(row.key)
-            if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
-        elseif mouseButton ~= "RightButton" then -- guide: farm.waypoint
-            FM.FarmWaypoint(row)
-        end
-        return
-    end
-    if CurrentTab().upgrades then
-        -- a gear listing (FRV-203): never the sniper; at the AH Shift+click finds it and offers it to buy (FRV-204),
-        -- away from it links the item with its suffix in the chat
-        if mouseButton == "RightButton" then -- guide: row.menu
-            GameTooltip:Hide()
-            ShowRowMenu(button, row)
-        elseif IsShiftKeyDown and IsShiftKeyDown() and row.bundle then -- guide: upgrade.buy, row.link
-            -- a set bundle (FRV-289): at the AH the buy window on its first piece still listed (a piece the buy window
-            -- bought counts as yours until the next snapshot, so the next click buys the one after it), away from it
-            -- every piece's link
-            local listings = FM.UpgradeBundleListings(row)
-            if FM.ahOpen and FM.UpgradeBuyOpen then
-                local nextPiece
-                for _, piece in ipairs(listings) do
-                    if not nextPiece and not FM.UpgradeGone(piece) then nextPiece = piece end
-                end
-                if nextPiece then
-                    GameTooltip:Hide()
-                    FM.UpgradeBuyOpen(nextPiece)
-                else
-                    FM.Print("Nothing left to buy for " .. (row.name or "this set bundle") .. ": its listings are gone.")
-                end
-            elseif ChatEdit_InsertLink then
-                for _, piece in ipairs(row.pieces) do
-                    if type(piece.link) == "string" then ChatEdit_InsertLink(piece.link) end
-                end
-            end
-        elseif IsShiftKeyDown and IsShiftKeyDown() then -- guide: upgrade.buy, row.link
-            -- an item of the Gear view not listed (FRV-207): nothing to buy, the link goes to the chat
-            if FM.ahOpen and FM.UpgradeBuyOpen and not row.notListed then
-                GameTooltip:Hide()
-                FM.UpgradeBuyOpen(row)
-            elseif type(row.link) == "string" and ChatEdit_InsertLink then
-                ChatEdit_InsertLink(row.link)
-            end
-        else
-            OpenOnBuy(row)
-        end
-        return
-    end
-    local shift = IsShiftKeyDown and IsShiftKeyDown() -- guide: row.snipe, row.link, pick.snipe, pick.done
-    -- a pick (FRV-626): Shift+click sends its plan to the sniper and accepts it, with the AH open or not; on a completed
-    -- one it hides it. Shift+right-click at the AH the same with the counts from 0 (FRV-128); the link is in the menu
-    if shift and CurrentTab().picks then
-        local pick = row.stepsOf or row
-        if mouseButton ~= "RightButton" then -- guide: pick.snipe, pick.done
-            GameTooltip:Hide()
-            if FM.PickDone(PickNow(pick)) then
-                Failed("hide", pick, FM.CompletePick(pick.key))
-            else
-                PickToSniper(pick, "add")
-            end
-            return
-        elseif FM.ahOpen and not FM.PickDone(PickNow(pick)) then -- guide: row.snipeRestart
-            GameTooltip:Hide()
-            PickToSniper(pick, "restart")
-            return
-        end
-        shift = false -- right-click: the menu
-    end
-    -- AH open: Shift+click snipes what the row buys at the AH at the table's prices, adding to what each item already
-    -- snipes; Shift+right-click the same with the counts from 0 (FRV-128)
-    local targets, of, trace, status
-    if shift and FM.ahOpen and FM.SnipeFromTable then
-        targets, of, trace, status = SnipeTargets(row, mouseButton == "RightButton" and "restart" or "add") -- guide: row.snipeRestart
-    end
-    -- all it buys at the AH is sold per auction (FRV-192): both clicks add nothing and say why
-    if status == "auction" then
-        FM.Print("Nothing to snipe for " .. Name(of.key) .. ": what it buys at the AH is sold per auction, only stackable"
-            .. " items (commodities) can be sniped. Nothing added.")
-        return
-    end
-    if mouseButton == "RightButton" then -- guide: row.snipeRestart, row.menu
-        GameTooltip:Hide()
-        if targets then
-            SnipeRow(targets, of, "restart", trace)
-        else
-            ShowRowMenu(button, row)
-        end
-        return
-    end
-    if shift then
-        if targets then
-            SnipeRow(targets, of, "add", trace)
-            return
-        end
-        local link = ItemLink(row.key)
-        if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
-        return
-    end
-    -- a craft pick away from the Auction House: its recipe in the profession window (FRV-647); one that has none to open
-    -- (a flip, another character's, not learned yet) as any row
-    if CurrentTab().picks and not FM.ahOpen and FM.CraftTarget then -- guide: pick.recipe
-        local target = FM.CraftTarget(RowSource(row.stepsOf or row))
-        if target then
-            FM.OpenRecipe(target)
-            return
-        end
-    end
-    OpenOnBuy(row)
 end
 FM.TableRowClick = OnRowClick -- for the tests
 

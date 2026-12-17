@@ -44,9 +44,10 @@ local H = require("harness")
 -- menu, sliders their value (and run their callback on a change, as the client's OnValueChanged), buttons their text
 local function Stubs(env)
     local create = env.CreateFrame
-    local made = { boxes = {}, dropdowns = {}, checks = {}, buttons = {}, sliders = {}, tabs = {}, scrolls = {}, texts = {} }
+    local made = { frames = {}, boxes = {}, dropdowns = {}, checks = {}, buttons = {}, sliders = {}, tabs = {}, scrolls = {}, texts = {} }
     env.CreateFrame = function(kind, name, parent, template)
         local f = create(kind, name, parent, template)
+        if kind == "Frame" then table.insert(made.frames, f) end
         if kind == nil then table.insert(made.texts, f) end -- a font string (CreateFontString makes one this way)
         f.Text = create() -- a check button's label
         if kind == "CheckButton" then
@@ -231,6 +232,7 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         autoDeepScan = "General > At the Auction House", rescanWhileOpen = "General > At the Auction House",
         undercutOnOpen = "General > At the Auction House", ahButtons = "General > At the Auction House",
         openWithAH = "General > At the Auction House", closeWithAH = "General > At the Auction House",
+        clicks = "General > Keybinds", -- FRV-710
         feedAuctionator = "General > Other AddOns", chatSummary = "General > Chat", chatLogin = "General > Chat",
         -- FRV-546: the two tooltip options moved with their keys, the row tooltips' new ones
         tooltip = "Tooltips > Other tooltips", tableShiftTips = "Tooltips > Other tooltips",
@@ -1322,4 +1324,128 @@ H.test("settings defaults: the question counts what differs, says what is shared
     Defaults(made)
     H.same({ q.tabRadio.enabled, q.tabRadio.checked, q.allRadio.checked, q.tabRadio.label:GetText() },
         { false, false, true, "This tab (About): no settings" }, "About: all tabs")
+end)
+
+-- FRV-710: General > Keybinds. A button per action of core/Clicks.lua in the registry's order; a click on it listens, the
+-- next click on it with the modifiers held is the new one; Esc, a click elsewhere and leaving the page keep the old one;
+-- a right-click on one that does not listen leaves the action without a click; the line under the group says what was
+-- refused or lost; Defaults clears what you changed
+H.test("settings page: Keybinds: a button per action, the next click with its modifiers is the new one (FRV-710)", function()
+    local FM, made, _, env = Load(nil)
+    local held = {}
+    env.IsAltKeyDown = function() return held.alt == true end
+    env.IsControlKeyDown = function() return held.ctrl == true end
+    env.IsShiftKeyDown = function() return held.shift == true end
+    local buttons, ids = {}, {}
+    for _, b in ipairs(made.buttons) do
+        if b.bindId then buttons[#buttons + 1], ids[#ids + 1] = b, b.bindId end
+    end
+    local registry = {}
+    for i, action in ipairs(FM.CLICK_ACTIONS) do registry[i] = action.id end
+    H.same(ids, registry, "one button per action, in the registry's order")
+    local function Of(id)
+        for _, b in ipairs(buttons) do if b.bindId == id then return b end end
+    end
+    local function Click(id, button, keys)
+        held = {}
+        for key in (keys or ""):gmatch("%a+") do held[key] = true end
+        local b = Of(id)
+        b.scripts.OnClick(b, button or "LeftButton")
+    end
+    local function Message()
+        for _, f in ipairs(made.texts) do
+            if type(f.text) == "string" and (f.text:find("not bound now", 1, true) or f.text:find("cannot be used", 1, true)) then
+                return (f.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+            end
+        end
+        return ""
+    end
+    H.same({ Of("row.sticky").text, Of("row.watch").text, Of("row.history").text }, { "Ctrl+Alt+Click", "Not bound", "Middle click" },
+        "the clicks in use")
+    -- listening: the next click on the button, whatever was held for the first one
+    Click("row.watch", "LeftButton")
+    H.same({ Of("row.watch").text, FM.SettingsBindListening() }, { "Click now...", "row.watch" }, "it listens")
+    Click("row.watch", "Button4", "shift")
+    H.same({ Of("row.watch").text, FM.SettingsBindListening() }, { "Shift+Button 4", nil }, "bound")
+    H.eq(FM.ClickBinding("row.watch"), "SHIFT-BUTTON4", "saved")
+    H.eq(Message(), "", "nobody lost it")
+    -- one at a time
+    Click("row.watch")
+    Click("row.history")
+    H.same({ Of("row.watch").text, Of("row.history").text }, { "Shift+Button 4", "Click now..." }, "another one listens instead")
+    -- taken from another action of the same rows
+    Click("row.history", "LeftButton", "ctrl alt")
+    H.same({ Of("row.history").text, Of("row.sticky").text }, { "Ctrl+Alt+Click", "Not bound" }, "the sticky click moved")
+    H.eq(Message(), "Ctrl+Alt+Click was Make tooltip sticky's, which is not bound now.", "and the line says so")
+    Click("row.snipeRestart")
+    H.eq(Message(), "", "cleared by the next change")
+    Click("row.snipeRestart", "LeftButton", "shift")
+    H.eq(Message(), "Shift+Click was Add plan to sniper's and Snipe item's, which are not bound now.", "two lose it")
+    -- refused, nothing changed
+    Click("row.recipe")
+    Click("row.recipe", "RightButton")
+    H.same({ Of("row.recipe").text, Message() }, { "Ctrl+Click", "Right-click cannot be used: it opens the row menu." }, "a plain right-click")
+    -- a right-click while nothing listens: no click at all
+    Click("row.recipe", "RightButton")
+    H.same({ Of("row.recipe").text, FM.ClickBinding("row.recipe"), Message() }, { "Not bound", "NONE", "" }, "not bound")
+    -- the tooltip: what it does, how the button works, who shares the click
+    local tip = {}
+    env.GameTooltip = setmetatable({ AddLine = function(_, text) tip[#tip + 1] = text end }, { __index = function() return function() end end })
+    FM.SetClickBinding("row.watch", "CTRL-BUTTON1")
+    Of("row.watch").scripts.OnEnter(Of("row.watch"))
+    H.eq(tip[1], "Open price watch", "the title")
+    H.eq(tip[2]:find("On Picks this click adds the pick to the craft queue instead.", 1, true) ~= nil, true, "who goes first: " .. tip[2])
+    H.eq(tip[2]:find("Right-click: not bound.", 1, true) ~= nil, true, "how it works")
+    tip = {}
+    Of("pick.queue").scripts.OnEnter(Of("pick.queue"))
+    H.eq(tip[2]:find("Elsewhere this click opens the price watch.", 1, true) ~= nil, true, "and the other way: " .. tip[2])
+    -- Defaults clears what was changed, its Undo brings it back
+    H.eq(FM.SettingsResetCount("General", false), 7, "one per action changed")
+    Defaults(made, true)
+    for _, action in ipairs(FM.CLICK_ACTIONS) do H.eq(FM.ClickBinding(action.id), action.default, action.id) end
+    H.eq(Of("row.recipe").text, "Ctrl+Click", "the buttons follow")
+    H.same(FM.DEFAULTS.clicks, {}, "the default's own table untouched")
+end)
+
+H.test("settings page: Keybinds: Esc, a click elsewhere and leaving the page keep the old click; greyed without the marketplace", function()
+    local FM, made, _, env = Load(nil)
+    env.IsAltKeyDown, env.IsControlKeyDown = function() return false end, function() return false end
+    env.IsShiftKeyDown = function() return false end
+    local button, keys
+    for _, b in ipairs(made.buttons) do if b.bindId == "row.history" then button = b end end
+    for _, f in ipairs(made.frames) do if f.scripts.OnKeyDown then keys = f end end
+    local propagate = {}
+    function keys:SetPropagateKeyboardInput(on) propagate[#propagate + 1] = on end
+    local function Listen() button.scripts.OnClick(button, "LeftButton") end
+    H.eq(keys:IsShown(), false, "no key is read while nothing listens")
+    Listen()
+    H.same({ keys:IsShown(), propagate }, { true, { true } }, "listening: the keys go on to the game")
+    keys.scripts.OnKeyDown(keys, "W")
+    H.eq(FM.SettingsBindListening(), "row.history", "another key changes nothing")
+    keys.scripts.OnKeyDown(keys, "ESCAPE")
+    H.same({ FM.SettingsBindListening(), propagate[2], keys:IsShown(), button.text }, { nil, false, false, "Middle click" },
+        "Esc: the old click, and the settings stay open")
+    -- the mouse pressed elsewhere; on the button itself it is the click to come
+    Listen()
+    button.IsMouseOver = function() return true end
+    keys.scripts.OnEvent(keys, "GLOBAL_MOUSE_DOWN", "MiddleButton")
+    H.eq(FM.SettingsBindListening(), "row.history", "on the button")
+    button.IsMouseOver = function() return false end
+    keys.scripts.OnEvent(keys, "GLOBAL_MOUSE_DOWN", "LeftButton")
+    H.eq(FM.SettingsBindListening(), nil, "elsewhere")
+    -- the page or the tab left: the group's box is hidden
+    Listen()
+    for _, f in ipairs(made.frames) do if f.scripts.OnHide then f.scripts.OnHide(f) end end
+    H.same({ FM.SettingsBindListening(), button.text }, { nil, "Middle click" }, "the page left")
+    -- in combat the keyboard stays the game's: no frame that could keep every key
+    env.InCombatLockdown = function() return true end
+    Listen()
+    H.same({ FM.SettingsBindListening(), keys:IsShown() }, { "row.history", false }, "in combat: no Esc, the rest works")
+    button.scripts.OnClick(button, "Button5")
+    H.eq(FM.ClickText("row.history"), "Button 5", "bound")
+    env.InCombatLockdown = function() return false end
+    -- the marketplace off greys them
+    FM.SetPartEnabled("market", false)
+    FM.RefreshSettingsPanel()
+    H.eq(button.enabled, false, "greyed while the marketplace is off")
 end)

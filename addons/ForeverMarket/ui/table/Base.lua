@@ -15,9 +15,9 @@ local _, FM = ...
 -- the window (T.frame) and the rows shown (T.rowsCache) change, so they are read as T fields where they are used.
 -- Numbers come from trade/Calc.lua and refresh by themselves after every deep scan.
 -- Row tooltip = how a number was worked out. Click (at the AH) = its shopping list on the Buy tab (FRV-503:
--- only what you would buy at the AH: a craft's AH materials, a pick's AH purchases, a flip's item), Shift+click =
--- link it in chat (or snipe at the AH: a pick all its AH purchases), Alt+click = the tooltip as a sticky window
--- (ui/StickyTooltip.lua), right-click = menu in groups (ui/table/Actions.lua, FRV-383): Add item to Picks... and Snipe
+-- only what you would buy at the AH: a craft's AH materials, a pick's AH purchases, a flip's item); the
+-- other clicks are core/Clicks.lua's actions (FRV-709: Shift+Click snipes or links it in chat, Ctrl+Alt+Click makes the
+-- tooltip a sticky window, ui/StickyTooltip.lua, ...); right-click = menu in groups (ui/table/Actions.lua, FRV-383): Add item to Picks... and Snipe
 -- materials... (ui/AddPick.lua; on Picks Add plan to sniper), Watch item price... (FRV-145, ui/Watch.lua), Add to Favorites,
 -- Ignore, Track <NPC> (TomTom arrow to its vendor or teacher, only where there is one), Show price history
 -- (ui/PriceGraph.lua: the item's price over time and your posts, sales and purchases of it, FRV-52). Column headers sort. The hints at the bottom of a row tooltip say so, one per line.

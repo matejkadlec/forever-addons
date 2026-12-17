@@ -89,6 +89,9 @@ GUIDE.clickSections = {
 -- short text of a tooltip's hint line where one reads it; text: the help page's sentence; tabs: the tabs a row click
 -- works on (ids of FM.TableTabs and lists of Items), where not every tab has it; binding: a key binding's entry, shown
 -- as it is bound now; shared: the shared file JimsForeverAddOns.lua reads it, not this AddOn's own code
+-- action (FRV-709): the click is one of FM.CLICK_ACTIONS (core/Clicks.lua), so its keys are the binding in use and none
+-- stand here; click: a fixed click of the rows as a binding, whose hint goes when you gave that click to an action of
+-- every row
 GUIDE.clicks = {
     -- anywhere in the game
     { id = "key.table", section = "game", where = "Anywhere", keys = GUIDE.keys.FOREVERMARKET_TABLE.key,
@@ -96,9 +99,11 @@ GUIDE.clicks = {
     { id = "key.snipe", section = "game", where = "Anywhere", keys = GUIDE.keys.FOREVERMARKET_SNIPE.key,
         binding = "FOREVERMARKET_SNIPE", text = "Opens or closes the sniper window." },
     { id = "item.find", section = "game", where = "Any item: bags, bank, a chat link, the Auction House, the profession window",
-        keys = "Ctrl+Alt+click", text = "Opens the marketplace on Items with the item found (not with Shift held; Settings > Marketplace switches it off)." },
+        keys = "Ctrl+Alt+Click", text = "Opens the marketplace on Items with the item found (not with Shift held; Settings > Marketplace switches it off)." },
     { id = "ah.buttons", section = "game", where = "The Auction House's title bar", keys = "FM: table, FM: scan, FM: snipe",
         text = "Open or close the marketplace, start a deep scan by hand, open or close the sniper window. Settings > General hides them; the marketplace or the sniper switched off has no button." },
+    { id = "settings.bind", section = "game", where = "Settings > General > Keybinds", keys = "Click, then the new click",
+        text = "Gives an action of the marketplace's rows another click: the next one on the button, with the modifiers held. Right-click leaves the action without one, Esc keeps the old one." },
     { id = "window.esc", section = "game", where = "Every window of the AddOn", keys = "Esc",
         text = "Closes it (all sticky tooltips at once)." },
     { id = "window.drag", section = "game", where = "Every window of the AddOn", keys = "Left-drag",
@@ -117,7 +122,7 @@ GUIDE.clicks = {
         text = "Scrolls the list." },
     { id = "header.sort", section = "market", where = "A column header", keys = "Click", hint = "sort by this column",
         text = "Sorts by the column; a second click flips the direction." },
-    { id = "header.sortNext", section = "market", where = "A column header", keys = "Shift+click",
+    { id = "header.sortNext", section = "market", where = "A column header", keys = "Shift+Click",
         hint = "sort by it next (after the columns already sorted); again to flip it",
         text = "Adds the column as the next sort level, after the columns already sorted; again flips it." },
     { id = "tip.shift", section = "market", where = "The marketplace's boxes, dropdowns and checkboxes", keys = "Shift held",
@@ -156,32 +161,32 @@ GUIDE.clicks = {
         text = "Checks that condition." },
 
     -- the marketplace's rows
-    { id = "row.search", section = "rows", where = "A row", keys = "Click", hint = "buy it on the Buy tab",
+    { id = "row.search", section = "rows", where = "A row", keys = "Click", click = "BUTTON1", hint = "buy it on the Buy tab",
         tabs = { "picks", "latest", "flips", "learn", "levelup", "upgrades", "auctions", "database", "watch", "favs", "ignored" },
         text = "At the Auction House: opens the Buy tab on what the row buys there, a pick on its group of the plan, with live prices and a Buy button. Away from it a line in the chat." },
     -- a craft pick's clicks (FRV-647)
-    { id = "pick.recipe", section = "rows", where = "A craft pick on Picks, away from the Auction House", keys = "Click",
+    { id = "pick.recipe", section = "rows", where = "A craft pick on Picks, away from the Auction House", action = "pick.recipe",
         hint = "open in the profession window", tabs = { "picks" },
         text = "Opens the profession window on the recipe with the plan's crafts in the count box." },
-    { id = "pick.queue", section = "rows", where = "A craft pick on Picks", keys = "Ctrl+click", hint = "add to the craft queue",
+    { id = "pick.queue", section = "rows", where = "A craft pick on Picks", action = "pick.queue", hint = "add to the craft queue",
         tabs = { "picks" },
         text = "Adds the crafts the plan has left to Forever Craft Queue's queue, the bars, cured leather and other materials its steps craft before it. A recipe queued already gets the plan's number, never more on top. The row menu's \"Add plan to queue\" does the same. Needs the AddOn Forever Craft Queue." },
-    { id = "row.snipe", section = "rows", where = "A row, at the Auction House", keys = "Shift+click",
+    { id = "row.snipe", section = "rows", where = "A row", action = "row.snipe",
         hint = "snipe", tabs = { "latest", "flips", "learn", "levelup", "database", "watch", "favs", "ignored" },
-        text = "Snipes what the row buys: a Craft, Learn or Level up row its main material. The price sent is the table's plus its tab's price threshold (Settings > Sniper > Price thresholds)." },
-    -- a pick's Shift+click, with the Auction House open or not (FRV-626)
-    { id = "pick.snipe", section = "rows", where = "A pick on Picks", keys = "Shift+click", hint = "add plan to sniper",
+        text = "Snipes what the row buys at the Auction House, open or not: a Craft, Learn or Level up row its main material. The price sent is the table's plus its tab's price threshold (Settings > Sniper > Price thresholds)." },
+    -- a pick's, with the Auction House open or not (FRV-626); pick.done is the same click on a completed one
+    { id = "pick.snipe", section = "rows", where = "A pick on Picks", action = "pick.snipe", hint = "add plan to sniper",
         tabs = { "picks" },
         text = "Sends every AH purchase of its plan to the sniper (clicked again, only what the sniper is short of) and accepts the pick: its plan freezes and Amount shows your progress, \"3/10\". The price sent is the table's plus the Picks price threshold (Settings > Sniper > Price thresholds)." },
-    { id = "pick.done", section = "rows", where = "A completed pick (green) on Picks", keys = "Shift+click", hint = "hide it",
+    { id = "pick.done", section = "rows", where = "A completed pick (green) on Picks", action = "pick.snipe", hint = "hide it",
         tabs = { "picks" }, text = "Hides the completed pick; so does Mark as completed in its menu, and the next new plan (Settings > Picks: Hide completed plans automatically)." },
-    { id = "row.snipeRestart", section = "rows", where = "A row, at the Auction House", keys = "Shift+right-click",
+    { id = "row.snipeRestart", section = "rows", where = "A row", action = "row.snipeRestart",
         tabs = { "picks", "latest", "flips", "learn", "levelup", "database", "watch", "favs", "ignored" },
         text = "Snipes the same with Bought now from 0." },
-    { id = "row.link", section = "rows", where = "A row", keys = "Shift+click", hint = "link to chat",
+    { id = "row.link", section = "rows", where = "A row", keys = "Shift+Click", click = "SHIFT-BUTTON1", hint = "link to chat",
         tabs = { "latest", "flips", "buy", "sell", "auctions", "learn", "levelup", "farm", "upgrades", "database", "watch", "favs", "ignored" },
-        text = "Links the item in the chat box: away from the Auction House or with nothing to snipe; on Buy, Sell and Auctions always; on Farm the best drop. On Picks and everywhere else: Link item to chat in the row's menu." },
-    { id = "row.recipe", section = "rows", where = "A row whose item this character can craft", keys = "Ctrl+click",
+        text = "Links the item in the chat, with the game's own click for a chat link: on every tab while you are typing in the chat, else on a row with nothing to snipe; on Buy, Sell and Auctions always; on Farm the best drop. Also Link item to chat in the row's menu." },
+    { id = "row.recipe", section = "rows", where = "A row whose item this character can craft", action = "row.recipe",
         tabs = { "latest", "flips", "learn", "levelup", "database", "watch", "favs", "ignored" },
         text = "Opens the profession window on the recipe. On Picks a click does it, away from the Auction House." },
     -- the row tooltip's sections (FRV-546)
@@ -190,25 +195,32 @@ GUIDE.clicks = {
     -- the full tooltip on demand (FRV-553)
     { id = "row.shiftFull", section = "rows", where = "A row", keys = "Shift held", hint = "full tooltip",
         text = "Shows the row's full tooltip: every section, also those unticked in Settings > Tooltips, and the click hints; with Enable row tooltips off, the only way a row shows its tooltip. Settings > Tooltips: Show full tooltip while holding Shift." },
-    { id = "row.sticky", section = "rows", where = "A row", keys = "Alt+click", hint = "make this tooltip sticky",
+    { id = "row.sticky", section = "rows", where = "A row", action = "row.sticky", hint = "make this tooltip sticky",
         text = "Opens the row's tooltip as a window of its own that stays; its All switch shows every section there, also those unticked in Settings > Tooltips." },
-    { id = "row.stickyFull", section = "rows", where = "A row", keys = "Shift+Alt+click", hint = "make the full tooltip sticky",
+    { id = "row.stickyFull", section = "rows", where = "A row", action = "row.stickyFull", hint = "make the full tooltip sticky",
         text = "Opens the row's full tooltip as a window of its own, with All on, whatever Settings > Tooltips says; a window of the row already open switches to All." },
+    { id = "pick.freeze", section = "rows", where = "A pick on Picks", action = "pick.freeze", hint = "freeze this plan",
+        tabs = { "picks" },
+        text = "Freezes the pick's plan: it stays exactly as shown while the other picks update. On a frozen or accepted one it unfreezes it. The row menu's \"Freeze this plan\" and \"Unfreeze this plan\" do the same." },
+    { id = "row.watch", section = "rows", where = "A row with an item", action = "row.watch", hint = "price watch",
+        text = "Opens the item's price watch, as \"Watch item price...\" in the row's menu." },
+    { id = "row.history", section = "rows", where = "A row with an item", action = "row.history", hint = "price history",
+        text = "Opens the item's price history, as \"Show price history\" in the row's menu." },
     { id = "row.menu", section = "rows", where = "A row", keys = "Right-click", hint = "for more options",
         tabs = { "picks", "latest", "flips", "buy", "sell", "auctions", "learn", "levelup", "upgrades", "database", "watch", "favs", "ignored" },
         text = "Opens the row's menu: add the item to Picks with your own amount and max prices, snipe its materials, show it on the Buy tab, watch its price, add it to Favorites or ignore it, its price history, link it to chat and more. On Picks: mark a pick as completed, hide it for a while, freeze its plan, add it to the craft queue or the sniper, change its amount and more." },
-    { id = "farm.waypoint", section = "rows", where = "A Farm row", keys = "Click", tabs = { "farm" },
+    { id = "farm.waypoint", section = "rows", where = "A Farm row", keys = "Click", click = "BUTTON1", tabs = { "farm" },
         text = "A TomTom arrow to the spawns, the dungeon's entrance or where you gathered a herb node or mined a vein; without TomTom the place in the chat." },
-    { id = "upgrade.buy", section = "rows", where = "An Upgrades row, at the Auction House", keys = "Shift+click",
+    { id = "upgrade.buy", section = "rows", where = "An Upgrades row, at the Auction House", action = "upgrade.buy",
         hint = "find this listing and buy it", tabs = { "upgrades" },
         text = "Opens the buy window on that listing (a set: its next piece)." },
-    { id = "upgrade.tryOn", section = "rows", where = "An Upgrades row", keys = "Ctrl+click", hint = "try it on",
+    { id = "upgrade.tryOn", section = "rows", where = "An Upgrades row", action = "upgrade.tryOn", hint = "try it on",
         tabs = { "upgrades" }, text = "Shows it in the Dressing Room." },
     { id = "upgrade.compare", section = "rows", where = "An Upgrades row", keys = "Shift held", tabs = { "upgrades" },
         text = "Shows the item you wear beside the tooltip." },
-    { id = "buy.select", section = "rows", where = "A Buy row", keys = "Click", hint = "select it: its listings on the right, the bar under them",
+    { id = "buy.select", section = "rows", where = "A Buy row", keys = "Click", click = "BUTTON1", hint = "select it: its listings on the right, the bar under them",
         tabs = { "buy" }, text = "Selects the row for the listings panel and the bar; at the Auction House it is checked first." },
-    { id = "sell.select", section = "rows", where = "A Sell row", keys = "Click", hint = "select it for the post bar",
+    { id = "sell.select", section = "rows", where = "A Sell row", keys = "Click", click = "BUTTON1", hint = "select it for the post bar",
         tabs = { "sell" }, text = "Selects the row for the post bar; at the Auction House its price is checked." },
 
     -- the sniper
@@ -226,7 +238,7 @@ GUIDE.clicks = {
         text = "Watch price instead: a price watch in place of the snipe." },
     { id = "snipe.drop", section = "sniper", where = "The sniper window", keys = "Drag an item onto it",
         text = "Puts the item into the add row." },
-    { id = "snipe.shiftClick", section = "sniper", where = "Bags, a chat link, an Auction House row", keys = "Shift+click",
+    { id = "snipe.shiftClick", section = "sniper", where = "Bags, a chat link, an Auction House row", keys = "Shift+Click",
         text = "Puts the item into the add row while its item box has the focus." },
     { id = "snipe.amount", section = "sniper", where = "The Amount dialog", keys = "Enter, Esc",
         text = "An item without a plan (sent without units, and not in the list with max units) asks for its max units here: Enter adds it with that number, Esc or an empty box adds nothing. Settings > Sniper > Max units." },
@@ -309,7 +321,7 @@ GUIDE.sniper = {
     "Scroll the mouse wheel anywhere to buy the newest offer at or under your price, or click Buy in its row. Hold Shift to scroll a window instead: Shift + wheel never buys.",
     "Never pays more than your price or the budget: the server's price is checked before any gold leaves.",
     "Only stackable items; your own auctions are never bought.",
-    "Marketplace: Shift+click a row, or in its right-click menu Snipe materials... (Add plan to sniper on Picks). It goes in a little over the table's price: Settings > Sniper > Price thresholds.",
+    "Marketplace: Shift+click a row (Settings > General > Keybinds can change the click), or in its right-click menu Snipe materials... (Add plan to sniper on Picks). It goes in a little over the table's price: Settings > Sniper > Price thresholds.",
     "Sounds for a new offer and for a purchase: Settings > Sniper > Purchases (off by default).",
     "Every item needs its max units (Settings > Sniper: Every sniped item needs max units): one without them buys nothing and its row says set max units; an item without a plan asks for them in the Amount dialog.",
 }
@@ -397,6 +409,8 @@ GUIDE.settings = {
         text = "Each price counts for the time until the next one, so cheap units that are bought within minutes weigh little; a price that rose counts at what the AH asks now. With fewer than 3 prices in that time it looks further back, up to 24 hours; still fewer: the latest scan alone. Craft, Learn, Picks and the item tooltips follow it; the buy steps of Picks name what the AH asks now, and the sniper keeps its prices." },
     { name = "Buy a material you could craft (Settings > Marketplace)",
         text = "The time that counts is the cast time plus 0.5 seconds between crafts, per unit. Craft, Picks and the item tooltips follow it. A material whose cast time is not known yet (its recipe not read in the profession window) takes the cheaper way." },
+    { name = "Keybinds (Settings > General)",
+        text = "Click a button, then click it again with the mouse button and the modifiers you want: the next click on it is the new one. Right-click it for no click at all, Esc keeps what it was. A plain right-click always opens the row's menu. Two actions of the same rows cannot have the same click: the one that had it is not bound any more. An action of one tab and one of every row can: on that tab its own goes first. While you are typing in the chat, the game's click for a chat link (Shift+Click) always links the item." },
     { name = "Chat lines for automatic scans (Settings > General)",
         text = "Off silences the deep scans that start by themselves, also one that closing the Auction House stopped, and the scans of other AddOns it reads along. A scan that failed always says so." },
     { name = "Count my other characters (Settings > Marketplace)",
@@ -443,19 +457,50 @@ function FM.GuideClick(id)
     return clickById[id]
 end
 
--- A tooltip's click hint (FRV-450): the entry's keys and its hint, "Alt+click: make this tooltip sticky", or the
--- caller's text where the line depends on the row ("Shift+click: snipe Heavy Leather x20"); a text that starts with
--- "for " follows the keys without a colon ("Right-click for more options"). Every hint line of the AddOn is built here
--- (tests/forevermarket/guide_test.lua finds a hand-written one), and an unknown id is an error
+-- An entry's keys (an id or the entry) as they are now: an action's click is the one in use (FRV-709, core/Clicks.lua),
+-- nil while it has none; the others have theirs written down
+function FM.GuideKeys(entry)
+    if type(entry) ~= "table" then entry = FM.GuideClick(entry) end
+    if not entry then return nil end
+    if not entry.action then return entry.keys end
+    if FM.ClickBinding(entry.action) == FM.CLICK_NONE then return nil end
+    return FM.ClickText(entry.action)
+end
+
+-- Whether a row's click does something else on the tab shown: a fixed click (a plain click, the chat link) an action of
+-- every row has now, or an action of every row whose click an action of the tab has too, which goes first
+local function Overruled(entry)
+    if entry.click then return FM.ClickTakenByAll(entry.click, "market") end
+    local action = entry.action and FM.ClickAction(entry.action)
+    if not action or action.tabs then return false end
+    local T = FM.TableUI
+    local tab = T and T.CurrentTab and T.CurrentTab()
+    local first = tab and FM.ClickActions(FM.ClickBinding(action.id), action.group, FM.ClickTab(tab))[1]
+    return first ~= nil and first ~= action
+end
+
+-- A tooltip's click hint (FRV-450): the entry's keys and its hint, "Ctrl+Alt+Click: make this tooltip sticky", or the
+-- caller's text where the line depends on the row ("Shift+Click: snipe Heavy Leather x20"); a text that starts with
+-- "for " follows the keys without a colon ("Right-click for more options"). nil for an action that is not bound, or
+-- whose click does something else on the tab shown (FRV-709): no line (FM.HintLine skips it). Every hint line of the
+-- AddOn is built here (tests/forevermarket/guide_test.lua finds a hand-written one), and an unknown id is an error
 function FM.GuideHint(id, text)
     local entry = FM.GuideClick(id)
     if not entry then error("FM.GuideHint: no click entry " .. tostring(id), 2) end
+    local keys = FM.GuideKeys(entry)
+    if not keys or Overruled(entry) then return nil end
     text = text or entry.hint
-    if text:sub(1, 4) == "for " then return entry.keys .. " " .. text end
-    return entry.keys .. ": " .. text
+    if text:sub(1, 4) == "for " then return keys .. " " .. text end
+    return keys .. ": " .. text
 end
 
--- Alt+click's hint of a row tooltip; while Shift held shows the full tooltip (FRV-553, ui/RowTips.lua) Shift+Alt+click's
+-- Adds a hint to a tooltip, nothing for nil
+function FM.HintLine(tip, hint, r, g, b)
+    if hint then tip:AddLine(hint, r, g, b, true) end
+end
+
+-- The sticky tooltip's hint of a row tooltip; while Shift held shows the full tooltip (FRV-553, ui/RowTips.lua) the full
+-- one's
 function FM.RowStickyHint()
     if FM.RowTipShiftHeld and FM.RowTipShiftHeld() then return FM.GuideHint("row.stickyFull") end
     return FM.GuideHint("row.sticky")

@@ -147,12 +147,26 @@ H.test("help: Clicks and keys lists every click under its section, the keys as t
     lines = FM.HelpLines("clicks")
     H.eq(Terms(lines)[1] .. " / " .. Terms(lines)[2], "U / SHIFT-Y", "the keys bound now")
     -- a row click names its tabs by their labels
+    local found = false
     for _, line in ipairs(Of(lines, "line")) do
-        if line.term == "Ctrl+click" and line.text:find("profession window on the recipe", 1, true) then
+        if line.term == "Ctrl+Click" and line.text:find("profession window on the recipe", 1, true) then
+            found = true
             H.eq(line.text:find("On Craft, Flip, Learn, Level up, Items, Watchlist, Favorites and Ignored.", 1, true) ~= nil,
                 true, "Ctrl+click's tabs")
         end
     end
+    H.eq(found, true, "the recipe's click")
+    -- a click you changed is the one in use, one without a click "not bound" (FRV-709)
+    local function TermOf(text)
+        for _, line in ipairs(Of(FM.HelpLines("clicks"), "line")) do
+            if line.text:find(text, 1, true) then return line.term end
+        end
+    end
+    H.same({ TermOf("Opens the item's price watch"), TermOf("Freezes the pick's plan") }, { "not bound", "Alt+Click" }, "the defaults")
+    FM.SetClickBinding("row.watch", "ALT-BUTTON3")
+    FM.SetClickBinding("pick.freeze", "NONE")
+    H.same({ TermOf("Opens the item's price watch"), TermOf("Freezes the pick's plan") }, { "Alt+Middle click", "not bound" },
+        "as bound now")
 end)
 
 H.test("help: Sniper, Commands by level, Words with their sentences", function()

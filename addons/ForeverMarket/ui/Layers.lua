@@ -297,7 +297,7 @@ function FM.LayerClicked(frame)
     end
 end
 
--- A window of ours was shown, or asked for again while it is open (Alt+click on a row whose sticky window is
+-- A window of ours was shown, or asked for again while it is open (the sticky click on a row whose window is
 -- there, Show price history): it is the one you asked for, so it counts as clicked
 function FM.LayerShown(frame)
     if not group[frame] then return end

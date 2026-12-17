@@ -134,7 +134,7 @@ H.test("sticky: the All switch shows the full tooltip, survives refreshes; Shift
         return Lines(full and "full" or "short")
     end
     local w = FM.StickyOpen("100", "picks", "Picks", Lines("short"))
-    H.eq(w.full, false, "Alt+click: All off")
+    H.eq(w.full, false, "the sticky click: All off")
     w.all.scripts.OnClick(w.all)
     H.same({ w.full, w.lines[1].text, asked[#asked] }, { true, "full", true }, "All on: the full tooltip asked for")
     Pass(FM, env, true)
@@ -147,14 +147,14 @@ H.test("sticky: the All switch shows the full tooltip, survives refreshes; Shift
     H.same({ w.full, w.lines[1].text }, { true, "full now" }, "the open window switches to All")
     -- plain Alt+click on it: to the front as it is
     FM.StickyOpen("100", "picks", "Picks", Lines("short again"))
-    H.same({ w.full, w.lines[1].text }, { true, "full now" }, "plain Alt+click keeps its All")
+    H.same({ w.full, w.lines[1].text }, { true, "full now" }, "plain sticky click keeps its All")
     -- closed and reused by a plain Alt+click: All off; a new one by Shift+Alt+click: on
     w:Hide()
     local reused = FM.StickyOpen("200", "latest", "Craft", Lines("b"))
     H.eq(reused, w, "the closed window is reused")
     H.eq(reused.full, false, "a reused window starts with All off")
     local other = FM.StickyOpen("300", "latest", "Craft", Lines("c"), true)
-    H.eq(other.full, true, "Shift+Alt+click: a new window with All on")
+    H.eq(other.full, true, "the full one: a new window with All on")
     -- its row gone: the click keeps the content and says so
     FM.StickyContent = function() return nil end
     reused.all.scripts.OnClick(reused.all)

@@ -480,10 +480,10 @@ end
 -- The hints at the bottom of the hover tooltip, each from the help source (FM.GuideHint)
 function FM.BuyHints(tip, row)
     local r, g, b = 0.4, 0.75, 1
-    tip:AddLine(FM.GuideHint("buy.select"), r, g, b, true)
-    tip:AddLine(FM.GuideHint("row.link"), r, g, b, true)
-    tip:AddLine(FM.RowStickyHint(), r, g, b, true)
-    tip:AddLine(FM.GuideHint("row.menu", "menu"), r, g, b, true)
+    FM.HintLine(tip, FM.GuideHint("buy.select"), r, g, b)
+    FM.HintLine(tip, FM.GuideHint("row.link"), r, g, b)
+    FM.RowCommonHints(tip, row, r, g, b)
+    FM.HintLine(tip, FM.GuideHint("row.menu", "menu"), r, g, b)
 end
 
 -- The text of an empty list: why the list shown has no row

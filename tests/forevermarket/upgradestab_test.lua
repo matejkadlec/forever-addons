@@ -640,13 +640,13 @@ H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shif
     env.GameTooltip_ShowCompareItem = function() compared = compared + 1 end
     env.IsShiftKeyDown = function() return false end
     FM.TableRowHints(greaves)
-    H.eq(table.concat(hints, " | ", #hints - 4), "Click: buy it on the Buy tab | Shift+click: link to chat | Ctrl+click: try it on | "
-        .. "Alt+click: make this tooltip sticky | Right-click for more options", "the hints away from the AH")
+    H.eq(table.concat(hints, " | ", #hints - 5), "Click: buy it on the Buy tab | Shift+Click: link to chat | Ctrl+Click: try it on | "
+        .. "Ctrl+Alt+Click: make this tooltip sticky | Middle click: price history | Right-click for more options", "the hints away from the AH")
     hints = {}
     FM.ahOpen = true
     FM.UpgradeBuyOpen = function() end
     FM.TableRowHints(greaves)
-    H.eq(hints[3], "Shift+click: find this listing and buy it", "at the AH: the buy window (FRV-204)")
+    H.eq(hints[3], "Shift+Click: find this listing and buy it", "at the AH: the buy window (FRV-204)")
     FM.UpgradeRowTooltip({}, greaves, nil)
     H.eq(hyperlink, greaves.link, "the item's own tooltip, with its suffix")
     H.eq(compared, 0, "without Shift: no comparison")
@@ -693,9 +693,11 @@ H.test("upgrades tab: clicks: the Buy tab, link, buy window, Dressing Room, stic
     H.eq(Click(), "dress " .. row.link, "Ctrl+click: the Dressing Room, no chat line")
     env.DressUpLink = nil
     H.eq(Click(), "", "without DressUpLink: nothing")
-    ctrl, alt = false, true
-    H.eq(Click(), "sticky 7542:12733 upgrades Upgrades Champion's Greaves of Power", "Alt+click: a sticky window of the row")
+    alt = true
+    H.eq(Click(), "sticky 7542:12733 upgrades Upgrades Champion's Greaves of Power", "Ctrl+Alt+click: a sticky window of the row")
     H.eq(FM.StickyContent("upgrades", "7542:12733") ~= nil, true, "the sticky window finds its row again")
+    ctrl = false
+    H.eq(Click(), "", "Alt+click: nothing on Upgrades (FRV-709)")
     alt = false
     H.eq(Click(), "buy tab Champion's Greaves of Power: 7542:12733 x1", "a click: one of the row's variant on the Buy tab (FRV-503)")
     FM.BuyShowSelection = nil -- (the menu below: without the Buy tab's file)

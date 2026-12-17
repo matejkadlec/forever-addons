@@ -51,13 +51,14 @@ end
 -- A file that always comes right after another in an AddOn's .toc and that the files after it read: loaded with it
 -- unless the list names it itself, and the one that follows it in turn. ForeverMarket's help source (core/Guide.lua,
 -- FRV-448: tables only) follows core/Core.lua, and /fm, the settings page, the sniper's ? and the hint lines read it;
--- the guided tour's tables (core/Tour.lua, FRV-159) follow it, and the UI files register the tour's anchors with it;
+-- the row clicks (core/Clicks.lua, FRV-709) follow it, whose names of the clicks they give; the guided tour's tables (core/Tour.lua, FRV-159) follow them, and the UI files register the tour's anchors with it;
 -- the row tooltips' shared sections and their switches (ui/RowTips.lua, FRV-546) follow the marketplace window's last
 -- file, and its row tooltips read them; the sniper's price thresholds (trade/SnipePrice.lua, FRV-558) follow the Picks
 -- plan, and the table's snipe targets read them; what a refused quote tells the sniper (scan/SniperQuote.lua, FRV-614)
 -- follows the search queue, and the sniper reads it; what the marketplace's own work costs (core/Timing.lua, FRV-564)
 -- follows the tour, and the passes it times read it
-local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.lua", ["core/Guide.lua"] = "core/Tour.lua",
+local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.lua", ["core/Guide.lua"] = "core/Clicks.lua",
+    ["core/Clicks.lua"] = "core/Tour.lua",
     ["core/Tour.lua"] = "core/Timing.lua",
     ["scan/SearchQueue.lua"] = "scan/SniperQuote.lua",
     ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/Picks.lua"] = "trade/PickState.lua",

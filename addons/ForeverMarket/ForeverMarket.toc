@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.181.5
+## Version: 1.182.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Required-Dependencies: foreverartisan
@@ -17,6 +17,7 @@
 JimsForeverAddOns.lua
 core\Core.lua
 core\Guide.lua
+core\Clicks.lua
 core\Tour.lua
 core\Timing.lua
 core\Codec.lua
