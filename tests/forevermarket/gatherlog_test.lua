@@ -331,6 +331,13 @@ H.test("gather log: 0 for a profession you dropped, ForeverArtisan's only when t
     H.eq(FM.GatherSkill(186), 130, "no such API")
 end)
 
+-- Blizzard's Camelot profession window reads seven returns, its profession book five
+H.test("gather log: a profession in any return of the client's list counts (FRV-619)", function()
+    local FM, env = Load()
+    env.GetProfessions = function() return nil, nil, nil, nil, nil, 1, 2 end
+    H.same({ FM.GatherSkill(182), FM.GatherSkill(186), FM.GatherSkill(165) }, { 40, 60, 0 }, "the sixth and the seventh")
+end)
+
 H.test("gather log: the skill from the client's list, else ForeverArtisan's", function()
     local FM, env = Load()
     H.same({ FM.GatherSkill(182), FM.GatherSkill(186), FM.GatherSkill(165) }, { 40, 60, 0 }, "the client's list")

@@ -20,6 +20,7 @@ local _, FM = ...
 local type = type
 local pairs = pairs
 local ipairs = ipairs
+local select = select
 local pcall = pcall
 local tonumber = tonumber
 local tostring = tostring
@@ -28,14 +29,19 @@ local math_max = math.max
 local MINING = 186 -- Mining's skill line
 FM.MINING_ANY_TRAINER = "any Mining trainer" -- where a smelt is learned when no trainer of it was seen
 
--- The logged-in character's Mining rank and cap from the client (GetProfessionInfo: rank third, cap fourth, skill line
--- seventh); 0 when its professions were read and none is Mining; nil when the client did not answer
+-- Everything a call returned, nil ones included: n = how many
+local function Pack(...)
+    return { n = select("#", ...), ... }
+end
+
+-- The logged-in character's Mining rank and cap from the client (GetProfessions, every index it returns, FRV-619;
+-- GetProfessionInfo: rank third, cap fourth, skill line seventh); 0 when its professions were read and none is Mining;
+-- nil when the client did not answer
 local function ClientRank()
     if not (GetProfessions and GetProfessionInfo) then return nil end
-    local ok, a, b, c, d, e = pcall(GetProfessions)
-    if not ok then return nil end
-    local list = { a, b, c, d, e }
-    for i = 1, 5 do
+    local list = Pack(pcall(GetProfessions)) -- whether it went through, then the indexes
+    if not list[1] then return nil end
+    for i = 2, list.n do
         local index = list[i]
         if type(index) == "number" and not FM.IsSecret(index) then
             local okInfo, _, _, rank, cap, _, _, line = pcall(GetProfessionInfo, index)

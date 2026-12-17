@@ -170,6 +170,13 @@ H.test("Mining: a character without Mining has no Mining row, profession or reco
     H.eq(FM.R().charInfo.Tester.mining, nil, "no record saved")
 end)
 
+H.test("Mining: found in the seventh return of the client's profession list (FRV-619)", function()
+    local FM, env = Load({ [186] = { 180, 225 } }, Set(SMELT_COPPER))
+    env.GetProfessions = function() return nil, nil, nil, nil, nil, nil, 1 end
+    local read = FM.MiningRead()
+    H.same(read and { read.skill, read.max }, { 180, 225 }, "its rank and cap")
+end)
+
 H.test("Mining: saved at logout, read for that character while another one is logged in", function()
     local FM, env = Load({ [186] = { 180, 225 } }, Set(SMELT_COPPER, SMELT_BRONZE))
     env.FireEvent("PLAYER_LOGOUT")
