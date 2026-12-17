@@ -4016,7 +4016,8 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
     (`FM.PurchaseCap`, or all units at one price at or under it), the button reads "Confirm 1g 24s" and a second click
     buys at that total. It takes a click only after the new total showed for half a second, so a double click never
     accepts it unseen; Units and Up to are locked while a purchase is on its way; and it counts only for the row you see:
-    with another row chosen or the tab hidden before the server answered, nothing is bought at the dearer price. Not clicked before the price runs out (the server's time, `GetQuoteDurationRemaining`), above Up
+    with another row chosen, the row gone from the list (a search typed) or the tab hidden, nothing is bought at the
+    dearer price. Not clicked before the price runs out (the server's time, `GetQuoteDurationRemaining`), above Up
     to, above your gold or without an answer in 5 s: nothing is bought, the line says why and the item is checked again
   * **An item sold per auction:** a click buys one auction at its buyout (`PlaceBid`): the cheapest of others at or under
     Up to, or the one you clicked in the listings panel (marked; clicked again: the cheapest one). After the answer the
@@ -4027,7 +4028,8 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
     mail before you buy it again")
   * **Afterwards** the list stays: Need, Cheapest and Listed follow at once (`FM.PurchaseView` takes what you bought off
     the listings shown until the next check), the item is checked again, and at Need 0 the next row with something to buy
-    is selected. The button does not move, so you can go through the list with clicks in one place
+    is selected. The button does not move, so you can go through the list with clicks in one place; after a stackable
+    item was bought or the selection moved on it takes no click for half a second, so a double click buys once
   * **One purchase at a time** for the Buy tab, the sniper and Blizzard's own buy window: while one waits for its
     answer, the Buy button says so and the sniper starts none (`FM.PurchaseHoldsSniper`, `FM.SnipeBusyReason`); neither the
     search queue nor the sniper sends a search until the Buy tab's purchase has its answer (`FM.PurchaseWaits`). A purchase another window starts lets ours go

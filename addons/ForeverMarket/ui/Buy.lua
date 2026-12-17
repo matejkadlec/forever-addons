@@ -56,6 +56,8 @@ local LINE_H = 18        -- a listing line of the panel
 local SELECTED_AGAIN = 40 -- the selected row is checked again this often, so Buy never meets listings a minute old
 local BOUGHT_AGAIN = 1.5 -- seconds after a purchase before its item is checked again (a click buys the next one at once)
 local SAID_KEEP = 12     -- the bar names the last purchase this long
+local CLICK_PAUSE = 0.5  -- after a stackable item was bought or the selection moved on by itself Buy takes no click this long:
+                         -- a double click buys once
 local ADVANCE_KEEP = 10  -- a purchase moves the selection on when its Need reaches 0 within this many seconds
 local UPTO_NAME = "ForeverMarketBuyUpTo" -- MoneyInputFrameTemplate names its boxes after its frame
 
@@ -63,8 +65,8 @@ local UPTO_NAME = "ForeverMarketBuyUpTo" -- MoneyInputFrameTemplate names its bo
 -- upToSet }); asked[key] = GetTime() and askedT[key] = FM.Now() of the tab's last request of it; rows = the item rows
 -- shown, in their order (the queue's order); keys = their keys as a set; auction = the auction clicked in the panel (its
 -- ID); offer = what a click on Buy buys (Offer below); again[key] = when an item is checked again after a purchase; said =
--- { text, t } of the last purchase; advance = { pos, t } of a purchase of the selected row; want = the group whose first
--- row a click on another tab asked for
+-- { text, t } of the last purchase; advance = { pos, t } of a purchase of the selected row; pausedAt = since when Buy
+-- takes no click (CLICK_PAUSE); want = the group whose first row a click on another tab asked for
 local U = { selected = nil, selKey = nil, form = nil, asked = {}, askedT = {}, rows = {}, keys = {}, shown = false, again = {} }
 FM.buyState = U -- for the tests
 
@@ -246,6 +248,16 @@ local function FollowSearch()
     if SearchText() ~= "" and ListId() ~= "search" then Settings().buyList = "search" end
 end
 
+-- Buy takes no click for a moment: one that comes now was meant for what was just bought
+local function PauseClicks()
+    U.pausedAt = GetTime()
+    C_Timer.After(CLICK_PAUSE + 0.05, function() UpdateBar() end) -- the button comes on
+end
+
+local function ClicksPaused()
+    return U.pausedAt ~= nil and GetTime() - U.pausedAt < CLICK_PAUSE
+end
+
 -- Another row (nil: none) is the bar's and the panel's: a price that waits for your second click was the last one's
 local function Select(row)
     if row and row.id == U.selected then return end
@@ -264,7 +276,8 @@ end
 
 -- The selection after the list was made again: the row a click on another tab asked for; after a purchase that brought
 -- Need to 0 the next row with something to buy (from its place on, then from the top), else the next one without a price
--- yet; nothing once the row is gone, unless its purchase waits for the answer (the plan may count it a moment before)
+-- yet; nothing once the row is gone, unless its purchase waits for the server's answer (the plan may count it a moment
+-- before); a price that waits for your click is given up with its row
 local function KeepSelected(rows)
     local index
     for i, row in ipairs(rows) do
@@ -288,12 +301,15 @@ local function KeepSelected(rows)
         for _, unseen in ipairs({ false, true }) do
             for step = 0, #rows - 1 do
                 local i = (from - 1 + step) % #rows + 1
-                if i ~= index and HasBuy(rows[i], unseen) then return Select(rows[i]) end
+                if i ~= index and HasBuy(rows[i], unseen) then
+                    PauseClicks()
+                    return Select(rows[i])
+                end
             end
         end
     end
     local pending = FM.PurchasePending()
-    if not index and not (pending and pending.id_row == U.selected) then Select(nil) end
+    if not index and not (pending and pending.id_row == U.selected and pending.stage ~= "click") then Select(nil) end
 end
 
 -- The tab's rows (ui/table/Rows.lua returns them as they are): every group of the list shown, each sorted on its own
@@ -369,6 +385,9 @@ local function Form(row)
         form = { id = row.id, key = row.key }
         U.form = form
     end
+    -- a purchase of the row on its way: the bar keeps what it was asked for, also when a new plan changes the row
+    local pending = FM.PurchasePending()
+    if form.units and pending and pending.id_row == row.id then return form end
     -- not typed: they follow the purchases and the live answers
     if not form.unitsSet then form.units = IsNumber(row.need) and row.need or 1 end
     if not form.upToSet then form.upTo = row.upTo or row.cheapest end
@@ -578,7 +597,7 @@ FM.BuySetList = SetList -- for the tests
 function FM.BuySelect(row)
     if not (row and row.key) then return end
     Select(row)
-    U.said = nil
+    U.said, U.pausedAt = nil, nil
     local now = GetTime()
     local at = Checked(row.key)
     if not (IsNumber(at) and now - at < FM.BUY_RECHECK) then Ask(row.key, true) end
@@ -726,16 +745,24 @@ local RESULT_TEXT = {
 local CHECK_AGAIN = { dearer = true, gold = true, noquote = true, stray = true, unavailable = true, expired = true,
     left = true, failed = true, gone = true, refused = true, noanswer = true, error = true }
 
+-- Whether the purchase's row is the one the bar shows: selected and still in the list (KeepSelected keeps the selection a
+-- moment longer than the row)
+local function Seen(p)
+    local row = SelectedRow()
+    return row ~= nil and row.id == p.id_row
+end
+
 -- A purchase of the tab moved on (p.result nil: its stage) or ended
 local function OnPurchase(p)
     if not p.result then
-        -- a dearer total asks for a click on the row you see: another one chosen or the tab hidden meanwhile, it is given up
-        if p.stage == "click" and not (p.id_row == U.selected and FM.ahOpen and Shown()) then return FM.PurchaseStop("left") end
+        -- a dearer total asks for a click on the row you see: another one chosen, the row gone from the list (a search typed)
+        -- or the tab hidden meanwhile, it is given up
+        if p.stage == "click" and not (Seen(p) and FM.ahOpen and Shown()) then return FM.PurchaseStop("left") end
         return UpdateBar()
     end
     if p.result == "stopped" then return end -- you chose something else: the tab is being drawn for that
     local text = RESULT_TEXT[p.result]
-    local of = p.result ~= "bought" and p.id_row ~= U.selected and (What(p) .. ": ") or "" -- not the row you see
+    local of = p.result ~= "bought" and not Seen(p) and (What(p) .. ": ") or "" -- not the row you see
     U.said = text and { text = of .. text(p), t = GetTime() } or nil
     if p.result == "bought" then
         FM.BuyBought(p.key, p.units, p.bonus)
@@ -744,6 +771,7 @@ local function OnPurchase(p)
             form.units = (form.units or 0) - p.units
             if form.units < 1 then form.unitsSet = nil end -- bought what you typed: Need again
         end
+        if p.kind == "c" then PauseClicks() end -- auctions are bought one per click, as fast as you click
         if U.selected == p.id_row then U.advance = { pos = p.pos, t = GetTime() } end
         U.again[p.key] = GetTime() + BOUGHT_AGAIN
     elseif CHECK_AGAIN[p.result] then
@@ -759,11 +787,11 @@ end
 function FM.BuyClick()
     local pending = FM.PurchasePending()
     if pending then
-        if pending.owner ~= "buy" or pending.id_row ~= U.selected then return false end
+        if pending.owner ~= "buy" or not Seen(pending) then return false end
         return FM.PurchaseConfirm() -- only at stage "click", once the new total could be read
     end
     local offer = U.offer
-    if not (offer and offer.id == U.selected) then return false end
+    if not (offer and offer.id == U.selected) or ClicksPaused() then return false end
     -- the prices may have got old since the bar was drawn
     if FM.Now() - offer.at >= FM.BUY_RECHECK then
         UpdateBar()
@@ -1168,14 +1196,14 @@ UpdateBar = function()
     else
         bar.total:SetText(LABEL .. "Total|r  " .. Money(nil))
     end
-    local confirm = pending and pending.stage == "click" and pending.id_row == U.selected
+    local confirm = pending and pending.stage == "click" and Seen(pending)
     if FM.PurchaseBlocked() then
         bar.buy:SetText("Open in the AH")
         bar.buy:SetEnabled(key ~= nil and FM.ahOpen == true)
     else
         bar.buy:SetText(confirm and ("Confirm " .. FM.FormatMoney(pending.quote)) or pending and "Buying..."
             or offer and ("Buy " .. Count(offer.kind == "i" and 1 or offer.units)) or "Buy")
-        bar.buy:SetEnabled(confirm and FM.PurchaseReady() or offer ~= nil)
+        bar.buy:SetEnabled(confirm and FM.PurchaseReady() or offer ~= nil and not ClicksPaused())
     end
     bar.line:SetText(StatusText(offer, why, at))
     local state = key and FM.SearchRequestState and FM.SearchRequestState(key)

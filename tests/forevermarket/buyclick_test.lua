@@ -10,7 +10,7 @@
 --     are over a minute old, in combat, with nothing at or under Up to, with another purchase on its way; the units are
 --     what is left at or under Up to and what your gold pays
 --   * "Confirm" counts for the row you see, once its total showed for half a second, Units and Up to locked; another row or
---     tab chosen before a dearer price came: nothing is bought
+--     tab chosen, or a search typed that takes the row off the list, before or after a dearer price came: nothing is bought
 --   * after a purchase the list stays; Need, Cheapest and Listed follow; at Need 0 the next row with something to buy is
 --     selected; an item sold per auction: one auction per click, the cheapest or the one clicked, a refused one grey
 --   * a blocked call: the button opens the item on Blizzard's own Buy page instead
@@ -325,7 +325,11 @@ H.test("the Buy button: a commodity at one click, a second one when dearer; then
     H.same({ w.Tab(), row and row.group }, { "buy", "pick:" .. FM.trade.picks[2].key }, "the next pick's row, the list stays: " .. rows)
     H.same({ row.cheapest, row.listed }, { 1000, 100005 - need }, "Cheapest and Listed less what you bought")
     local next = row.need
-    H.same({ w.Button() }, { "Buy " .. next, true }, "and can be bought at once")
+    H.same({ w.Button() }, { "Buy " .. next, false }, "its button, off for a moment")
+    w.Press()
+    H.eq(#ah.started, 1, "a double click does not buy the next item")
+    w.Settle(0.6)
+    H.same({ w.Button() }, { "Buy " .. next, true }, "then it can be bought without a new search")
     -- dearer than shown, within Up to
     w.Live("900", { { 990, 20 }, { 1000, 100000 } })
     w.Press()
@@ -380,7 +384,42 @@ H.test("a dearer total that comes after another row was chosen or the tab was hi
     env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
     w.Settle()
     H.eq(w.Selected(), "selection|901", "the row you chose stays")
+    -- a search typed: the row leaves the list, before the price came and while it waits for the click
+    for _, waits in ipairs({ false, true }) do
+        local what = waits and "Confirm waits: " or "before the price: "
+        FM.BuyShowSelection("Two", { { key = "900", need = 10, upTo = 200 }, { key = "901", need = 4, upTo = 300 } })
+        w.Settle(0.6)
+        w.Live("900", { { 100, 50 } })
+        w.Press()
+        if waits then
+            -- a new plan changes the row meanwhile: the bar keeps what the purchase was asked for
+            local _, row = w.Rows()
+            row.need, row.upTo = 3, 120
+            w.FM.BuyShow(FM.TableUI.frame, true)
+            H.same({ w.bar.units:GetText(), FM.BuyForm(row).upTo }, { "10", 200 }, what .. "Units and Up to of the purchase")
+            w.Quote(1500, 10)
+            w.Settle(0.6)
+            H.eq(select(2, w.Button()), true, what .. "(the button is on)")
+        end
+        local search = FM.TableUI.frame.search
+        search:SetFocus()
+        UI.Type(search, "silk")
+        w.Settle(0.6)
+        H.eq((w.Rows()):find("900", 1, true), nil, what .. "(leather is off the list)")
+        if not waits then
+            H.eq(w.Line():find("Buying 10 Heavy Leather", 1, true) ~= nil, true, what .. "still on its way: " .. w.Line())
+            w.Quote(1500, 10)
+            w.Settle(0.6)
+            H.eq(w.Line():find("10 Heavy Leather: Nothing bought", 1, true) ~= nil, true, what .. "the bar names it: " .. w.Line())
+        end
+        H.same({ FM.PurchasePending(), w.Button() }, { nil, "Buy", false }, what .. "given up, no Confirm")
+        w.Press()
+        H.eq(#ah.confirmed, 1, what .. "a click buys nothing")
+        search:ClearFocus()
+    end
     -- the tab hidden before the price came
+    FM.BuyShowSelection("One", { { key = "901", need = 4, upTo = 300 } })
+    w.Settle()
     w.Live("901", { { 250, 50 } })
     w.Press()
     FM.OpenTable("latest")
@@ -449,7 +488,12 @@ H.test("the Buy button is off with a reason: old prices, combat, nothing at or u
     w.Quote(3000, 30)
     env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
     w.Settle()
-    H.same({ FM.BuyForm(select(2, w.Rows())).units, (w.Button()) }, { 1, "Buy 1" }, "bought: back to the row's own")
+    H.same({ FM.BuyForm(select(2, w.Rows())).units, w.Button() }, { 1, "Buy 1", false }, "bought: back to the row's own")
+    w.Press()
+    H.eq(#w.ah.started, 1, "a double click buys once, also on a row without a Need")
+    w.Settle(0.6)
+    w.Press()
+    H.eq(#w.ah.started, 2, "a later click buys again")
 end)
 
 H.test("the Buy button: an item sold per auction, one per click; the one clicked; a refused one is grey and skipped", function()
