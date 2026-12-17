@@ -698,7 +698,7 @@ local function SnipeTargets(row, mode)
             end
             if perAuction and not list[1] then return nil, row, nil, "auction" end
             if row.buys[1] and not list[1] then
-                return nil, row, nil, not done[1] and FM.LinkedUnits and FM.LinkedUnits(row, row.buys[1].key) > 0 and "linked" or "bought"
+                return nil, row, nil, not done[1] and FM.LinkedUnits and FM.LinkedUnits(row, row.buys[1].key, true) > 0 and "linked" or "bought"
             end
         else
             add(row.mainKey, row.mainTop)

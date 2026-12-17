@@ -2479,18 +2479,21 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         there (in your bags, bank or mail), then those still to make; a recipe with a cooldown gives the one craft it can
         make, none while its cooldown runs, and the rest is bought. A completed pick's unit counts while you hold it,
         also after the pick has left the plan (not while another pick crafts the item for itself: it may be that one's);
-        posted or sold, it is bought at the AH as before. A unit the crafts used that was not bought for them counts as
-        the maker's, whatever else of the item you hold. A hidden pick and one
-        out of scope give nothing. A pick that waits for a better price (Craft and wait; Stock, wait) keeps its units
-        when that price less the AH cut is more than the other pick would pay for them. With "Exclude stock for crafting"
-        only what a pick of the plan makes is taken, not what you held.
+        posted or sold, it is bought at the AH as before. A hidden pick and one out of scope give nothing more. A pick
+        that waits for a better price (Craft and wait; Stock, wait) keeps its units when that price less the AH cut is
+        more than the other pick would pay for them. With "Exclude stock for crafting" only what a pick of the plan makes
+        is taken, not what you held.
+      * **What the crafts used** is not bought again. What was neither bought nor set aside for the pick came from what
+        was there at that craft: the maker's units stay charged to it, whatever else of the item you hold; any other was
+        yours ("2 of yours" in the tooltip). A half made or completed maker does not list the units a new plan's pick uses
+        from your bags either.
       * **The money**: the Invest of the pick that takes them is less by what those units would have cost, the maker's
         Expected counts them at that price instead of their sale, and its deposit is only of what it lists. So the
         summary's Invest, the budget and Expected count each unit once, and a new plan spends the gold saved on further
         picks. Their place in the plan does not change: each pick is still judged as if it bought and listed everything.
       * **A frozen pick** stays as you froze it (its plan, its prices, its saved copy); only where the units come from
-        changes, so it never costs more than when it was frozen, and when the maker is hidden or its unit posted, it
-        reads as before.
+        changes, so it never costs more than when it was frozen. When the maker is hidden or its unit posted, it buys them
+        as before.
       * **Sniper and craft queue**: "Add plan to sniper" sends only what is still to buy ("Nothing to snipe ...: your other
         picks make what it needs"); when a link ends later, a Shift+click on the pick adds the units again. "Add plan to
         queue" puts the maker's recipe before the pick's.

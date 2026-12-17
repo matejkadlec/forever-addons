@@ -7,6 +7,7 @@
 --   * the plan's totals count each unit once, and the plan being made spends the gold saved on its other picks
 --   * units made already count too (a completed maker, also once it left the plan), less those posted or gone from the bags
 --   * a frozen pick's plan stays as it is; a link only lowers what it still costs
+--   * what a pick's crafts used is never bought again, and is the maker's only when that had it by then
 --   * a maker on cooldown gives what it has and one cast while it is ready; a hidden maker, one out of scope, one whose
 --     units are listed or that waits for a better price than they save gives none
 --   * two picks that need each other's item never wait for each other
@@ -108,7 +109,7 @@ local function World(amounts, opt)
         r.crafts = r.crafts or {}
         r.crafts[#r.crafts + 1] = string.format("%d,%s,%d,%d", env.clock, key, n, n)
         w.bags[key] = (w.bags[key] or 0) + n
-        for _, row in ipairs(w.rows.crafts) do
+        for _, row in ipairs(w.recipes or w.rows.crafts) do
             if row.key == key then for _, p in ipairs(row.parts) do w.bags[p.key] = (w.bags[p.key] or 0) - p.n * n end end
         end
         FM.PickCrafted(key)
@@ -331,7 +332,7 @@ H.test("links: a unit a pick that buys nothing has set aside is not there for an
     for i, p in ipairs(picks) do p.rank = i end
     FM.trade = { picks = picks }
     FM.LinksStale()
-    H.eq(FM.LinksText(FM.PickLinks(picks)), nil, "nothing to give")
+    H.eq(FM.LinksText(FM.PickLinks(picks)), "201>203:201=1/0s", "nothing to give, and none to list")
     w.bags[SALT] = 2
     H.eq(FM.LinksText(FM.PickLinks(picks)), "201>202:201=1/0", "both there")
 end)
@@ -397,6 +398,98 @@ H.test("links: a frozen pick half made: the gold it needs and its red note count
     H.eq(FM.FrozenShortNow(p)[1].left, 2, "and the red note says 2")
 end)
 
+-- FRV-722's review, round 2: a frozen pick can be older than its maker, and its crafts can use units no pick made
+H.test("links: what a frozen pick's crafts took before its maker was planned is not the maker's", function()
+    local w = World()
+    local FM, now = w.FM, w.env.clock
+    -- the taker: 4 crafts, 2 made 5 minutes ago with units you had; its maker's plan is of now
+    local function Links(maker, bags, filter)
+        local taker = Pick(now - 600, LEGS, 4, { { SALT, 4, 10000 } }, { frozen = true })
+        FM.R().crafts = { string.format("%d,%s,2,2", now - 300, LEGS) }
+        w.bags[SALT] = bags
+        local picks = { taker, maker }
+        for i, p in ipairs(picks) do p.rank = i end
+        FM.trade = { picks = picks, pickInputs = { tableFilters = { picks = { noStock = filter } } } }
+        FM.LinksStale()
+        return FM.LinksText(FM.PlanLinks()) or "none", taker
+    end
+    local function Stock(n) return Pick(now, SALT, n, {}, { kind = "stock", made = 0, held = n }) end
+    local text, taker = Links(Stock(2), 2)
+    H.eq(text, "201>202:201=2/0 >202:201=2/2", "the 2 it used, and the 2 that are there")
+    H.eq(FM.PickLinkStep(taker), "use 2 Item 201 you have (pick #2)", "its step")
+    H.eq(FM.KeptUnits(FM.trade.picks[2]), 2, "kept for it")
+    Links(Stock(8), 8)
+    H.eq(FM.KeptUnits(FM.trade.picks[2]), 2, "8 there: only the 2 it still needs are kept")
+    H.eq((Links(Pick(now, SALT, 4, {}), 0)), "201>202:201=2/0 >202:201=2/2", "a maker that has none yet makes the 2")
+    H.eq((Links(Pick(now, SALT, 4, {}), 0, true)), "201>202:201=2/0 >202:201=2/2", "also with Exclude stock for crafting")
+    H.eq((Links(nil, 0)), ">202:201=2/2", "no maker: the 2 it used are not bought again")
+    -- hidden, its maker gives nothing more
+    local hidden = FM.HiddenPicks
+    FM.HiddenPicks = function() return { [SALT] = { t = now, till = now + 60 } } end
+    H.eq((Links(Stock(2), 2)), ">202:201=2/2", "its maker hidden")
+    FM.HiddenPicks = hidden
+    -- the units were bought for another pick, which needs them again: no unit counts twice
+    local other = Pick(now - 600, HIDE, 2, {}, { took = { stock = { [SALT] = 2 } } })
+    H.eq((Links(other, 0)), "none", "2 of the other's: the 4 are bought")
+    H.eq((Links(other, 2)), ">202:201=2/2", "the other's are there")
+end)
+
+H.test("links: each craft took what was there then, whichever pick comes first", function()
+    local w = World()
+    local FM, now = w.FM, w.env.clock
+    local function Links(crafts, bags, picks)
+        FM.R().crafts = {}
+        for i, c in ipairs(crafts) do FM.R().crafts[i] = string.format("%d,%s,%d,%d", now + c[1], c[2], c[3], c[3]) end
+        w.bags[SALT] = bags
+        for i, p in ipairs(picks) do p.rank = i end
+        FM.trade = { picks = picks }
+        FM.LinksStale()
+        return FM.LinksText(FM.PlanLinks()) or "none"
+    end
+    local function Maker() return Pick(now - 600, SALT, 3, {}) end
+    local function Frozen(key, n) return Pick(now - 600, key, n, { { SALT, n, 10000 } }, { frozen = true }) end
+    -- 2 made, used by the second pick, then 1 made, used by the first
+    H.eq(Links({ { -500, SALT, 2 }, { -400, HIDE, 2 }, { -300, SALT, 1 }, { -200, LEGS, 1 } }, 0, { Maker(), Frozen(LEGS, 1), Frozen(HIDE, 2) }),
+        "201>202:201=1/1 201>203:201=2/2", "both the maker's")
+    -- used before it was made: not the maker's
+    H.eq(Links({ { -500, LEGS, 1 }, { -400, SALT, 3 } }, 3, { Maker(), Frozen(LEGS, 2) }), "201>202:201=1/0 >202:201=1/1", "1 used before, 1 to use")
+    -- taken from what another pick has set aside, which needs them again: the maker makes those too
+    local other = Pick(now - 600, HIDE, 2, {}, { took = { stock = { [SALT] = 2 } } })
+    H.eq(Links({ { -500, LEGS, 2 } }, 0, { Pick(now - 600, SALT, 5, {}), Frozen(LEGS, 4), other }), "201>202:201=4/0", "2 for the other, 2 for itself")
+    -- crafted, then its pick hidden: what is left of it is not given, what was used is not bought again
+    local hidden = FM.HiddenPicks
+    FM.HiddenPicks = function() return { [SALT] = { t = now, till = now + 60 } } end
+    H.eq(Links({ { -500, SALT, 3 }, { -400, LEGS, 1 } }, 2, { Frozen(LEGS, 3) }), ">202:201=1/1", "its pick hidden")
+    FM.HiddenPicks = hidden
+    H.eq(Links({ { -500, SALT, 3 }, { -400, LEGS, 1 } }, 2, { Frozen(LEGS, 3) }), ">202:201=3/1", "it left the plan completed")
+end)
+
+H.test("links: a frozen pick whose crafts used units no pick made: its gold and red note count what a maker gives", function()
+    local w = World({ { HIDE, 4 } }, { rows = function(rows) rows[2], rows[3] = rows[3], nil end })
+    local FM, env = w.FM, w.env
+    local salt = table.remove(w.rows.crafts, 1) -- nothing makes it yet
+    H.eq((FM.FreezePick(HIDE)), true, "frozen")
+    env.clock = env.clock + 600
+    w.Plan()
+    H.same({ w.Pick(SALT), w.Left(HIDE, SALT) }, { nil, 4 }, "4 to buy")
+    local invest = w.Money(HIDE)
+    w.bags[SALT] = 2 -- from another character
+    w.Craft(HIDE, 2)
+    FM.LinksFollow()
+    H.same({ w.Left(HIDE, SALT), (w.Money(HIDE)) }, { 2, invest - 2 * PRICE[SALT] }, "2 made with them, 2 to buy")
+    w.rows.crafts[2] = salt
+    env.clock = env.clock + 600
+    w.Plan()
+    H.eq((FM.SetPickAmount(SALT, 4)), true, "a maker of 4")
+    FM.LinksFollow()
+    local p = w.Pick(HIDE)
+    H.same({ p.frozenSpent[SALT], w.Left(HIDE, SALT), FM.KeptUnits(w.Pick(SALT)) }, { 2, 0, 2 }, "2 from the maker")
+    H.eq((FM.LinkedTotals(p, FM.PlanLinks())), 0, "no gold")
+    p.frozenShort = { { key = SALT, left = 2, listed = 0, top = PRICE[SALT] } }
+    H.eq(FM.FrozenShortNow(p), nil, "no red note")
+    Totals(w, "the plan")
+end)
+
 H.test("links: a frozen pick: bags before buying, its plan unchanged, its cost never raised, over new plans", function()
     local w = World({ { SALT, 1 }, { LEGS, 1 } }, { rows = Two })
     local FM, env = w.FM, w.env
@@ -458,6 +551,25 @@ H.test("links: a new plan's pick that uses a completed maker's unit as your stoc
     H.eq(w.Steps(SALT):match("keep.*"), "keep 1 for pick #" .. legs.rank .. " (Item 202)  >  list 0", "which it says")
     H.eq(FM.PickInvest(legs), legs.invest, "paid nothing for it already")
     Totals(w, "as stock")
+end)
+
+H.test("links: a new plan's pick that uses what a frozen maker made so far as your stock: the maker does not list it", function()
+    local w = World({ { SALT, 4 } }, { rows = Two })
+    local FM, env = w.FM, w.env
+    H.eq((FM.FreezePick(SALT)), true, "frozen")
+    w.Buy(MAT, 4)
+    w.Craft(SALT, 2)
+    env.clock = env.clock + 600
+    w.Plan()
+    local legs, salt = w.Pick(LEGS), w.Pick(SALT)
+    H.same({ salt.frozen, FM.PickDone(salt), legs.mats[SALT].stock }, { true, false, 2 }, "the new pick uses the 2 made")
+    H.eq(FM.KeptUnits(salt), 4, "the maker keeps those and the 2 it still makes: " .. w.Steps(SALT))
+    Totals(w, "as stock")
+    -- used by its crafts, they are still not listed
+    w.Craft(LEGS, 1)
+    FM.LinksFollow()
+    H.eq(FM.KeptUnits(w.Pick(SALT)), 4, "used: " .. w.Steps(SALT))
+    Totals(w, "used")
 end)
 
 H.test("links: the maker's cooldown: one cast while it is ready, none while it runs", function()
@@ -613,5 +725,168 @@ H.test("links: never more than there is, never round in a circle (random picks)"
             end
         end
         H.eq(FM.trade.pickDeposits >= 0 and FM.trade.pickNeed >= 0, true, "seed " .. seed .. ": the totals")
+    end
+end)
+
+-- Sessions played through the AddOn's own plans, purchases, crafts and posts, with bags that follow. After each step:
+--   * the picks never end short of the item: what they still buy, what is in the bags and what the links say is still made
+--     cover all their crafts left
+--   * a link never adds to what a pick would buy without it, a purchase takes off what it bought, a craft never adds
+--   * at a new plan a frozen pick's gold and its red note say what its buy step says
+H.test("links: nobody ends short, whatever was bought, made, used and posted before and after new plans (random sessions)", function()
+    for seed = 1, tonumber(os.getenv("LINKS_SESSIONS")) or 60 do
+        math.randomseed(seed)
+        local R = math.random
+        local log = {}
+        local w = World({}, { bags = { [SALT] = R(0, 2), [MAT] = 1000 } })
+        local FM, env, all = w.FM, w.env, w.rows.crafts
+        w.recipes = all
+        local EACH = { [LEGS] = 2, [HIDE] = 1 }
+        local posted, mixed = false, false
+        local took = {} -- by pick and plan: the units its crafts took that were not its own
+        local function Id(p) return p.key .. " " .. tostring(p.planAt) end
+        -- of the salt: what a pick's crafts left need, and what of its own is left for them
+        local function Wants(p)
+            if FM.PickDone(p) then return 0, 0 end
+            local each = EACH[p.key] or 0
+            local made = math.min(p.made or 0, math.max(0, (FM.PickProgress(p) or 0) - (p.base or 0)))
+            local own = p.took and p.took.stock and p.took.stock[SALT] or 0
+            for _, b in ipairs(p.buys or {}) do if b.key == SALT then own = own + math.min(b.ah, FM.UnitsBought(p, SALT)) end end
+            return each * ((p.made or 0) - made), math.max(0, own - each * made + (took[Id(p)] or 0))
+        end
+        local function Free()
+            local n = w.bags[SALT] or 0
+            for _, p in ipairs(FM.trade.picks) do n = n - select(2, Wants(p)) end
+            return math.max(0, n)
+        end
+        -- units set aside for a pick that another's crafts took: it does not know, with or without links
+        local function Gone()
+            local n = -(w.bags[SALT] or 0)
+            for _, p in ipairs(FM.trade.picks) do n = n + (p.extra and 0 or select(2, Wants(p))) end
+            return math.max(0, n)
+        end
+        local function Buys()
+            FM.LinksStale()
+            local n = 0
+            for _, p in ipairs(FM.trade.picks) do n = n + (not p.extra and w.Left(p.key, SALT) or 0) end
+            return n
+        end
+        local function Check(planned, most)
+            FM.LinksStale()
+            FM.LinksFollow()
+            local links, need, cover = FM.PlanLinks(), 0, w.bags[SALT] or 0
+            local function Fail(what)
+                log[#log + 1] = "links: " .. (FM.LinksText(links) or "none") .. ", bags " .. (w.bags[SALT] or 0)
+                for _, p in ipairs(FM.trade.picks) do
+                    log[#log + 1] = string.format("%s%s%s made %d of %d (base %d) buys left %s, spent %s", p.key, p.frozen and " frozen" or "",
+                        p.extra and " extra" or "", FM.PickProgress(p) or 0, p.made or 0, p.base or 0, tostring(w.Left(p.key, SALT)),
+                        tostring(p.frozenSpent and p.frozenSpent[SALT]))
+                end
+                error("seed " .. seed .. ": " .. what .. "\n        " .. table.concat(log, "\n        "), 0)
+            end
+            if planned then -- (what the red notes are of, which the pass has cleared)
+                local frozen = {}
+                for _, p in ipairs(FM.trade.picks) do if p.frozen then frozen[#frozen + 1] = p end end
+                FM.FrozenNeeds(frozen)
+            end
+            for _, p in ipairs(FM.trade.picks) do
+                if not p.extra and EACH[p.key] then
+                    local left = w.Left(p.key, SALT) or 0
+                    need, cover = need + Wants(p), cover + left
+                    local ah = 0
+                    for _, b in ipairs(p.buys or {}) do if b.key == SALT then ah = b.ah - math.min(b.ah, FM.UnitsBought(p, SALT)) end end
+                    if left > ah then Fail("a link adds to what " .. p.key .. " buys") end
+                    if planned and p.frozen and not FM.PickDone(p) then
+                        local gold, mat = FM.LinkedTotals(p, links), w.Left(p.key, MAT) or 0
+                        local salt = (gold - mat * PRICE[MAT]) / PRICE[SALT]
+                        -- (a unit its crafts took of another's is bought again for that one: never more gold than it was frozen with)
+                        local function Off(n) return n - left > 0.01 or left - n > Gone() + 0.01 end
+                        if Off(salt) then Fail(string.format("%s's gold is for %.2f, it buys %d", p.key, salt, left)) end
+                        for _, b in ipairs(p.frozenLeft) do
+                            if b.key == SALT then
+                                local kept = p.frozenShort
+                                p.frozenShort = { { key = SALT, left = b.now, listed = 0, top = PRICE[SALT] } }
+                                local short = FM.FrozenShortNow(p)
+                                p.frozenShort = kept
+                                if Off(short and short[1].left or 0) then Fail(string.format("%s's red note says %d, it buys %d", p.key, short and short[1].left or 0, left)) end
+                            end
+                        end
+                    end
+                end
+            end
+            if most and Buys() > most then Fail(string.format("%d to buy, at most %d expected", Buys(), most)) end
+            -- what the maker still lists is nobody else's: with the crafts left it is in the bags, still to make or to buy
+            local salt = w.Pick(SALT)
+            -- (not once a pick's crafts took what was bought for another, one planned again has crafts of its plan before, or a
+            -- completed one left the plan: whose units those took is not known then; nor once one bought after its crafts
+            -- took others': a new plan holds too few back for it, FM.FrozenNeeds)
+            mixed = mixed or Gone() > 0
+            for _, p in ipairs(FM.trade.picks) do
+                mixed = mixed or (p.base or 0) > 0 or (took[Id(p)] or 0) > 0 and FM.UnitsBought(p, SALT) > 0
+            end
+            if salt and not salt.extra and not posted and not mixed then
+                local made = math.max(0, (FM.PickProgress(salt) or 0) - (salt.base or 0))
+                local make, list = math.max(0, (salt.made or 0) - made), (salt.listUnits or 0) - FM.KeptUnits(salt)
+                if FM.PickDone(salt) then make, list = 0, math.min(list, made + (salt.held or 0) - FM.KeptUnits(salt)) end
+                if cover + make + Gone() < need + list then Fail(string.format("%d needed and %d listed, %d there", need, list, cover + make)) end
+            end
+            for _, l in ipairs(links.list) do if l.key == SALT then cover = cover + l.todo end end
+            if cover + Gone() < need then Fail(string.format("%d needed, %d covered", need, cover)) end
+        end
+        for _ = 1, 12 do
+            env.clock = env.clock + 60
+            local before, most = Buys() + Gone(), nil
+            -- the plan's picks (one out of scope was judged with units the plan gave to others)
+            local what, picks, planned = R(9), {}, false
+            for _, q in ipairs(FM.trade.picks) do if not q.extra then picks[#picks + 1] = q end end
+            local p = picks[R(math.max(1, #picks))]
+            if what == 1 or not p then
+                -- a new plan, with or without a maker and the others
+                local rows = {}
+                for _, key in ipairs({ SALT, LEGS, HIDE }) do if R(3) > 1 then rows[#rows + 1] = key end end
+                w.rows.crafts = {}
+                for _, key in ipairs(rows) do for _, row in ipairs(all) do if row.key == key then w.rows.crafts[#w.rows.crafts + 1] = row end end end
+                env.clock = env.clock + 600
+                for _, q in ipairs(FM.trade.picks) do mixed = mixed or EACH[q.key] ~= nil and FM.PickDone(q) end
+                w.Plan()
+                planned = true
+                log[#log + 1] = "a new plan of " .. table.concat(rows, ", ")
+            elseif what == 2 then
+                local n = R(4)
+                log[#log + 1] = "the amount of " .. p.key .. " set to " .. n .. ": " .. tostring((FM.SetPickAmount(p.key, n)))
+            elseif what == 3 then
+                log[#log + 1] = "froze " .. p.key .. ": " .. tostring((FM.FreezePick(p.key)))
+            elseif what == 4 then
+                local n = R(3)
+                w.bags[SALT] = (w.bags[SALT] or 0) + n
+                log[#log + 1] = n .. " salt from another character"
+            elseif what == 5 and Free() > 0 then
+                local n = R(Free())
+                w.Post(SALT, n)
+                posted = true
+                log[#log + 1] = "posted " .. n .. " salt"
+            elseif what == 6 and (w.Left(p.key, SALT) or 0) > 0 then
+                local n = R(w.Left(p.key, SALT))
+                local others = 0
+                for _, q in ipairs(picks) do if q ~= p and EACH[q.key] then others = others + 1 end end
+                w.Buy(SALT, n)
+                -- (with two that need it the purchase is shared by what their plans buy, FM.FrozenBoughtFor, whatever a link gives)
+                most = others == 0 and before - n or nil
+                log[#log + 1] = "bought " .. n .. " salt for " .. p.key
+            else
+                local n = math.min(R(2), (p.made or 0) - math.max(0, (FM.PickProgress(p) or 0) - (p.base or 0)))
+                if EACH[p.key] then n = math.min(n, math.floor((w.bags[SALT] or 0) / EACH[p.key])) end
+                if FM.PickDone(p) then n = 0 end
+                if n > 0 then
+                    local _, own = Wants(p)
+                    took[Id(p)] = (took[Id(p)] or 0) + math.max(0, (EACH[p.key] or 0) * n - own)
+                    w.Craft(p.key, n)
+                    -- (units posted before the maker made any count against what it makes: more is bought, never less)
+                    most = not (posted and p.key == SALT) and before or nil
+                end
+                log[#log + 1] = "made " .. n .. " " .. p.key
+            end
+            Check(planned, most)
+        end
     end
 end)
