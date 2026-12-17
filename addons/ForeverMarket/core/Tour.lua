@@ -131,7 +131,7 @@ FM.TOUR_STEPS = {
     { id = "picks-plan", chapter = "picks", needs = { "table", "tab:picks", "idle" }, advance = "next",
         anchor = "table.summary", missing = "float", sides = { "top", "bottom" }, align = "start",
         variants = { { when = "noPicks",
-            text = "Picks is the plan: the best ways to turn your gold into more. It is empty for now, and the text in the list says why: mostly it needs a few scans at least 15 minutes apart, about two hours of them, to see what really sells." } },
+            text = "Picks is the plan: the best ways to turn your gold into more. It is empty for now, and the text in the list says why: Refresh makes it, and mostly it needs a few scans at least 15 minutes apart, about two hours of them, to see what really sells." } },
         title = "Picks: your plan",
         text = "Picks is the plan: the best ways to turn your gold into more, crafts, vendor goods and flips together. This line sums it up: what it needs and what it should earn. Each pick has its steps on a second line: what to buy, make and list." },
     { id = "picks-budget", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",

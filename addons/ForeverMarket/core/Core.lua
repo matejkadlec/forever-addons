@@ -1134,7 +1134,7 @@ FM.AUTO_TRIGGERS = {
     { id = "feed", key = "tableAutoFeed", label = "Data feed import", next = "a data import", why = { "feed" },
         tip = "Newer AH data came in from the data feed." },
     { id = "mail", key = "tableAutoMail", label = "Mailbox opened or mail collected", next = "your mail", why = { "mail" },
-        tip = "The mailbox shows new AH mail, or you took items out of it." },
+        tip = "The mailbox shows new AH mail, or you took items or gold out of it." },
     { id = "login", key = "tableAutoLogin", label = "Game reload or login", next = "the next login", why = { "login" },
         tip = "A few seconds after login or /reload, in the background. The plan saved at logout stays while nothing changed since." },
     { id = "inputs", key = "tableAutoInputs", label = "Picks inputs changed", next = "a changed input", why = { "inputs" },

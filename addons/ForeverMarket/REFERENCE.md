@@ -2704,10 +2704,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       | --- | --- | --- |
       | **Deep scan** | `tableAutoScan` | a deep scan is saved; at once |
       | Data feed import | `tableAutoFeed` | newer AH data came from the data feed; at once |
-      | Mailbox opened or mail collected | `tableAutoMail` | the mailbox shows new AH mail, or items were taken out of it |
+      | Mailbox opened or mail collected | `tableAutoMail` | the mailbox shows new AH mail, or items or gold were taken out of it |
       | Game reload or login | `tableAutoLogin` | 5 s after login or `/reload`, in the background (What a pass computes); the plan saved at logout stays while nothing it reads changed |
-      | Picks inputs changed | `tableAutoInputs` | Invest, Profit, the count, the formula, profession, character, Rarities, Picks' filters, an ignored item or a setting the plan is made with; 1.5 s after the last change, on the rows shown (`FM.FollowInputs`) |
-      | Purchases | `tableAutoBuy` | bought at the AH, by hand or with the sniper, or at a vendor |
+      | Picks inputs changed | `tableAutoInputs` | Invest, Profit, the count, the formula, profession, character, Rarities, Picks' filters, an ignored item or a setting the plan is made with; 1.5 s after the last change, on the rows shown (`FM.FollowInputs`); what changed before it was ticked or before this session waits |
+      | Purchases | `tableAutoBuy` | bought at the AH, by hand or with the sniper (what a vendor sold you counts as Bags and bank) |
       | Crafts | `tableAutoCraft` | a craft |
       | Your auctions | `tableAutoAuctions` | a post, a cancel, a sale or an ended auction; the AH's opening reads your auction list and can find one |
       | Bags and bank | `tableAutoStock` | units of an item the numbers read came or left |

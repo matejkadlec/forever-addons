@@ -340,7 +340,7 @@ GUIDE.steps = {
     { text = "Go to an Auction House and keep it open for a few seconds: the first scan runs by itself.", mark = "snapshot" },
     { text = "{key:FOREVERMARKET_TABLE}: the marketplace. Items works at once." },
     { text = "Visit your trainers and recipe vendors, open your mailbox and your bank once and log in your other characters: Learn, the Vendor flips and what you hold come from them." },
-    { text = "Come back after about two hours of scans, one per 15 minutes while the Auction House is open: the sales columns and the first Picks plan need them.",
+    { text = "Come back after about two hours of scans, one per 15 minutes while the Auction House is open, and press Refresh on Picks: the sales columns and the first plan need them.",
         mark = "plan" },
     { text = "Flip fills after about a day of prices, its Vendor flips from the fourth day." },
     { text = "Before you use the sniper, read its section: the mouse wheel buys." },
