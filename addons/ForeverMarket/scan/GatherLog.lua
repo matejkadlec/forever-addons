@@ -95,17 +95,21 @@ function FM.GatherSpellLine(spellID)
     return name and LineOfName()[name] or nil
 end
 
--- The logged-in character's rank in a skill line: the client's profession list (GetProfessions, GetProfessionInfo:
--- rank and skill line, as Blizzard's Camelot profession book reads them); 0 when that list was read and does not name
--- the line (a profession you dropped, FRV-542). Only when it could not be read (no API, an error, no profession in it
--- yet, a value that cannot be read) the highest of ForeverArtisan's entries of the character in that profession's
--- database (FM.ArtisanEntries); 0 when neither knows
+-- Everything a call returned, nil ones included: n = how many
+local function Pack(...)
+    return { n = select("#", ...), ... }
+end
+
+-- The logged-in character's rank in a skill line: the client's profession list (GetProfessions, every index it returns,
+-- FRV-619; GetProfessionInfo: rank and skill line, as Blizzard's Camelot profession book reads them); 0 when that list
+-- was read and does not name the line (a profession you dropped, FRV-542). Only when it could not be read (no API, an
+-- error, no profession in it yet, a value that cannot be read) the highest of ForeverArtisan's entries of the character
+-- in that profession's database (FM.ArtisanEntries); 0 when neither knows
 function FM.GatherSkill(line)
     if GetProfessions and GetProfessionInfo then
-        local ok, a, b, c, d, e = pcall(GetProfessions)
-        local list = { a, b, c, d, e }
+        local list = Pack(pcall(GetProfessions)) -- whether it went through, then the indexes
         local listed, unread = 0, false
-        for i = 1, ok and 5 or 0 do
+        for i = 2, list[1] and list.n or 0 do
             local index = list[i]
             if FM.IsSecret(index) then
                 unread = true
@@ -242,10 +246,6 @@ end
 local function Pending()
     if cast and GetTime() - cast.at > GATHER_WINDOW then cast = nil end
     return cast
-end
-
-local function Pack(...)
-    return { n = select("#", ...), ... }
 end
 
 -- A GUID's kind ("GameObject", "Creature", ...), its sixth field (the object or NPC ID) and the end of its spawn part
