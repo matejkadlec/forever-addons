@@ -569,7 +569,7 @@ H.test("tour: the Buy chapter shows at the AH, waits with Skip away from it, and
     view = FM.TourView(tour, ah)
     H.same({ view.step, view.anchor, view.sides }, { "buy-listings", "table.buyPanel", { "right", "left", "bottom" } },
         "the listings")
-    H.same({ view.text:find("Click a row: its listings", 1, true), view.text:find("Open in the AH finds", 1, true) ~= nil },
+    H.same({ view.text:find("Click a row: its listings", 1, true), view.text:find("Buy buys them", 1, true) ~= nil },
         { 1, true }, "the clicks from the help source")
     -- the AH closed in the middle: nothing shows, /fm tour says what it waits for (FRV-464)
     view = FM.TourView(tour, away)

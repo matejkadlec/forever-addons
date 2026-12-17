@@ -1,13 +1,12 @@
 local _, FM = ...
 
--- What a row's clicks do: search at the AH, link in chat, snipe, the sticky tooltip and the right-click menu
+-- What a row's clicks do: what it buys on the Buy tab, link in chat, snipe, the sticky tooltip and the right-click menu
 local T = FM.TableUI
 
 local type = type
 local pairs = pairs
 local ipairs = ipairs
 local tostring = tostring
-local table_sort = table.sort
 
 local INFO_COLOR, ItemLink, Name = T.INFO_COLOR, T.ItemLink, T.Name
 local Settings, CurrentTab = T.Settings, T.CurrentTab
@@ -16,46 +15,57 @@ local SnipeRow, RowLines, RowId, SnipedForPlan = T.SnipeRow, T.RowLines, T.RowId
 
 ---------------------------------------------------------------- actions
 
--- What a click searches at the AH: only what you would buy there (FRV-79, trade/Picks.lua FM.ShoppingList): a
+-- What a click lists on the Buy tab: only what you would buy at the AH (FRV-79, trade/Picks.lua FM.ShoppingList): a
 -- pick its plan's AH purchases, a craft or recipe its AH materials (never the item), a flip, a vendor resell or
--- an item without a craft the item itself; an Upgrades or gear row (one variant of its item) with the name it shows,
--- its random suffix too ("Engraved Pauldrons of Power"), so Auctionator's exact search finds it (FRV-271); a set bundle
--- of Upgrades (FRV-289) the pieces it buys
+-- an item without a craft the item itself, an AH flip with its units and the price it buys up to; an Upgrades or gear
+-- row one piece of its variant ("of the Bear", FRV-271) at its price; a set bundle of Upgrades (FRV-289) the pieces it buys
+local function Piece(row)
+    return { key = row.key, name = row.name, bonus = row.bonus, price = row.price, need = 1 }
+end
+
 local function ShoppingList(row)
     if CurrentTab().upgrades and row.bundle then
         local keys = {}
-        for _, piece in ipairs(FM.UpgradeBundleListings(row)) do keys[#keys + 1] = { key = piece.key, name = piece.name } end
+        for _, piece in ipairs(FM.UpgradeBundleListings(row)) do keys[#keys + 1] = Piece(piece) end
         return keys
     end
-    if CurrentTab().upgrades and type(row.key) == "string" then return { { key = row.key, name = row.name } } end
+    if CurrentTab().upgrades and type(row.key) == "string" then return { Piece(row) } end
     -- a Database row (FRV-77): the item itself, whatever its best use
     if CurrentTab().database then return FM.ShoppingList("item", row) end
     local tab, src = RowSource(row.stepsOf or row)
     if tab and tab.picks then return FM.ShoppingList("pick", src) end
     if tab and (tab.crafts or tab.learn) and src.craft then return FM.ShoppingList("craft", src) end
+    if tab and tab.id == "flips" and src.kind ~= "vendor" and src.units and src.top then return { { key = src.key, need = src.units, upTo = src.top } } end
     return FM.ShoppingList("item", src)
 end
 
--- Searches the keys at the AH (FRV-47, FM.SearchAH in ui/AHButton.lua): Auctionator's shopping list when Auctionator is
--- loaded, else Blizzard's Buy list; away from the AH it says to open it. Returns how many items it searched
-local function SearchKeys(keys)
-    if not FM.ahOpen then
-        FM.Print("Open the Auction House to search it.")
-        return nil
+-- The Buy tab did not show (FM.BuyShowSelection and its kin): why, in one chat line
+local function SayNotShown(why)
+    if why == "hidden" then
+        FM.TableHiddenLine("buy")
+    elseif why == "closed" then
+        FM.Print("Open the Auction House: what it buys there then opens on the Buy tab.")
     end
-    local n, err = FM.SearchAH(keys)
-    if not n then FM.PrintError("Failed to search the AH: " .. tostring(err)) end
-    return n
 end
 
-local function SearchAtAH(row)
+-- A plain click on a row (FRV-503): the Buy tab at the open AH, a pick on its group of the Plan list, any other row (and
+-- a pick the plan shown buys nothing for, as one out of its scope) as the Selection list. Away from the AH it says to
+-- open it
+local function OpenOnBuy(row)
+    if not FM.ahOpen then return SayNotShown("closed") end
+    local name = row.bundle and row.name or CurrentTab().upgrades and row.name or Name(row.key)
     local keys = ShoppingList(row)
-    if FM.ahOpen and not keys[1] then
-        FM.Print("Nothing to buy on the AH for " .. (row.bundle and row.name or Name(row.key)) .. ": what it needs comes from a vendor or your bags.")
+    if not keys[1] then
+        FM.Print("Nothing to buy on the AH for " .. name .. ": what it needs comes from a vendor or your bags.")
         return
     end
-    -- a pick you search at the AH is one you act on: accepted (FRV-626)
-    if SearchKeys(keys) and CurrentTab().picks and FM.AcceptPick then FM.AcceptPick((row.stepsOf or row).key) end
+    local pick = CurrentTab().picks and (row.stepsOf or row) or nil
+    local ok, why
+    if pick then ok, why = FM.BuyShowPlan(pick.key) end
+    if not ok and (not pick or why == "none") then ok, why = FM.BuyShowSelection(name, keys, pick) end
+    if not ok then return SayNotShown(why) end
+    -- a pick you go to buy for is one you act on: accepted (FRV-626)
+    if pick and FM.AcceptPick then FM.AcceptPick(pick.key) end
 end
 
 -- "Link item to chat" of every row's menu (FRV-627; an Upgrades row: its own link, with the suffix): into the chat's
@@ -72,20 +82,18 @@ local function LinkToChat(link)
     end
 end
 
--- Favorites' "Search all at the AH" (FRV-47): one search for every favorite, the items themselves (ignored ones are
--- not searched; the name filter does not narrow it)
+-- Favorites' "Search all at the AH" (FRV-47, FRV-503): the Buy tab on its Favorites list, whose prices it checks one
+-- after another (ignored items are none of its rows)
 local function SearchFavorites()
-    local keys = {}
+    if not FM.ahOpen then return SayNotShown("closed") end
     for key, on in pairs(type(Settings().favorites) == "table" and Settings().favorites or {}) do
-        if on and not FM.IsExcluded(key) then keys[#keys + 1] = key end
+        if on and not FM.IsExcluded(key) then
+            local ok, why = FM.BuyShowList("favs")
+            if not ok then SayNotShown(why) end
+            return
+        end
     end
-    table_sort(keys)
-    if FM.ahOpen and not keys[1] then
-        FM.Print("No favorites yet: right-click a row in any tab > Add to Favorites.")
-        return
-    end
-    local n = SearchKeys(keys)
-    if n then FM.Print("Searching your favorites at the AH:", FM.FormatCount(n)) end
+    FM.Print("No favorites yet: right-click a row in any tab > Add to Favorites.")
 end
 
 -- A set bundle's menu (FRV-289): at the AH "Buy <piece>" for each piece it buys, "Try them on"; a bundle is no item, so
@@ -209,15 +217,15 @@ local function AddTrack(root, add, key, own)
     return false
 end
 
--- Show on Buy tab (FRV-97, ui/Buy.lua): what a click on the row searches at the AH, as the Buy tab's Selection list; a
+-- Show on Buy tab (FRV-97, ui/Buy.lua): what a click on the row lists there, always as the Buy tab's Selection list; a
 -- pick's (pick) with what is still to buy and its max prices, and it accepts the pick (FRV-626)
 local function AddShowOnBuy(add, title, keys, pick)
     local show = add("Show on Buy tab", function()
         local ok, why = FM.BuyShowSelection(title, keys, pick)
         if ok and pick and FM.AcceptPick then
             FM.AcceptPick(pick.key)
-        elseif not ok and why == "hidden" then
-            FM.TableHiddenLine("buy")
+        elseif not ok then
+            SayNotShown(why)
         end
     end)
     if not keys[1] then
@@ -475,7 +483,7 @@ local function OnRowClick(button, mouseButton)
     end
     if gap then return end
     -- Sell (FRV-50): a click selects the row for the post bar (at the AH its price is checked), Shift+click links it,
-    -- right-click the menu; no search, no snipe, no recipe. Auctions (FRV-136): the same, a click searches the item.
+    -- right-click the menu; no snipe, no recipe. Auctions (FRV-136): the same, a click opens the item on the Buy tab.
     -- Buy (FRV-97): the same, a click selects the row for the bar and the listings panel (at the AH it is checked first)
     if CurrentTab().sell or CurrentTab().auctions or CurrentTab().buy then
         if mouseButton == "RightButton" then -- guide: row.menu
@@ -485,7 +493,7 @@ local function OnRowClick(button, mouseButton)
             local link = ItemLink(row.key)
             if link and ChatEdit_InsertLink then ChatEdit_InsertLink(link) end
         elseif CurrentTab().auctions then
-            SearchAtAH(row)
+            OpenOnBuy(row)
         elseif CurrentTab().buy then
             if FM.BuySelect then FM.BuySelect(row) end -- guide: buy.select
         elseif FM.SellSelect then
@@ -562,7 +570,7 @@ local function OnRowClick(button, mouseButton)
                 ChatEdit_InsertLink(row.link)
             end
         else
-            SearchAtAH(row)
+            OpenOnBuy(row)
         end
         return
     end
@@ -625,7 +633,7 @@ local function OnRowClick(button, mouseButton)
             return
         end
     end
-    SearchAtAH(row)
+    OpenOnBuy(row)
 end
 FM.TableRowClick = OnRowClick -- for the tests
 

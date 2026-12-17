@@ -1506,6 +1506,8 @@ local function BlizzardBuying()
     return type(ah) == "table" and Shown(ah.BuyDialog)
 end
 
+FM.BlizzardBuying = BlizzardBuying -- the Buy tab's purchases (trade/Purchase.lua, FRV-496)
+
 -- The item Blizzard's commodity Buy page shows, nil while it is closed (only reads the page)
 local function BuyPageItem()
     local ah = _G.AuctionHouseFrame
@@ -1549,7 +1551,14 @@ local function HoldReason()
     if S.foreign and now - S.foreign.at >= QUOTE_TIMEOUT then S.foreign = nil end
     if S.foreign then return "another window's purchase waits for its price" end
     if BlizzardBuying() then return "Blizzard's buy window is open" end
-    return nil
+    -- one purchase at a time with the Buy tab (FRV-496, trade/Purchase.lua)
+    return FM.PurchaseHoldsSniper and FM.PurchaseHoldsSniper() or nil
+end
+
+-- Why the Buy tab may start no purchase now (nil = it may, FRV-496): the sniper's waits, or what holds the sniper back
+function FM.SnipeBusyReason()
+    if S.buy then return "the sniper's purchase waits for its answer" end
+    return HoldReason()
 end
 
 ---------------------------------------------------------------- searching
@@ -2537,6 +2546,7 @@ end)
 
 FM.On("COMMODITY_PURCHASE_SUCCEEDED", function()
     if BlizzardBuying() then return end -- Blizzard's own purchase
+    if FM.PurchaseAnswers and FM.PurchaseAnswers() then return end -- the Buy tab's (FRV-496)
     -- answers come in order: an earlier confirm that timed out gets this one first
     local orphan = table_remove(S.orphans, 1)
     local buy = orphan
@@ -2582,6 +2592,7 @@ end)
 
 FM.On("COMMODITY_PURCHASE_FAILED", function()
     if BlizzardBuying() then return end -- Blizzard's own purchase (its window stays open after a failure)
+    if FM.PurchaseAnswers and FM.PurchaseAnswers() then return end -- the Buy tab's (FRV-496)
     local orphan = table_remove(S.orphans, 1)
     if orphan then
         -- late answer of a confirm that timed out: it can't be told apart from another purchase's answer, so
@@ -2619,6 +2630,7 @@ end)
 local function OnBlocked(forbidden, blockedAddon, functionName)
     if blockedAddon ~= addonName then return end
     local which = S.calling
+    if not which and FM.PurchaseCalling and FM.PurchaseCalling() then return end -- the Buy tab's call (trade/Purchase.lua)
     if not which and type(functionName) == "string" then
         if string_find(functionName, "ConfirmCommoditiesPurchase", 1, true) then
             which = "confirm"

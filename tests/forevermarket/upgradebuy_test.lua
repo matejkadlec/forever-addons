@@ -7,13 +7,16 @@
 --   * found dearer than at the scan: both prices, Buy on; above your gold: red, your gold, Buy off
 --   * Buy calls PlaceBid exactly once with that auction's ID and its buyout; a second click before the answer does
 --     nothing; AUCTION_HOUSE_PURCHASE_COMPLETED for it: "Bought", the row gone; no answer in 10 s says to check the mail
---   * the game blocking PlaceBid turns Buy off for the session and offers the plain search of the item
+--   * ItemNotFound: the window says the AH no longer has it, and that auction is never offered again, also while the AH
+--     still lists it (FRV-496)
+--   * the game blocking PlaceBid turns Buy off for the session and offers the item on the Buy tab (FRV-503)
 --   * no answer to the search in 10 s says so; closing the AH closes the window
 -- Whether the client takes Buy's click for PlaceBid is the in-game test's job.
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Upgrades.lua", "ui/Layers.lua", "ui/Upgrades.lua", "ui/UpgradeBuy.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Upgrades.lua",
+    "trade/Purchase.lua", "ui/Layers.lua", "ui/Upgrades.lua", "ui/UpgradeBuy.lua" }
 
 local function Timers(env)
     local queue = {}
@@ -109,7 +112,7 @@ H.test("upgrade buy: one search by the item ID, the cheapest auction of the row'
     Answer(env, ah)
     local state = FM.UpgradeBuyState()
     H.eq(state.state, "found", "found")
-    H.same(state.found, { auctionID = 3, buyout = 8800 }, "the cheapest auction of the row's suffix")
+    H.same(state.found, { auctionID = 3, buyout = 8800, listed = 1 }, "the cheapest auction of the row's suffix")
     H.eq(Plain(state.line1), "Buyout: 88s 00c", "its buyout")
     H.eq(state.buy, true, "Buy on: within your gold, under the scanned price")
     H.eq(state.shown, true, "the window shows")
@@ -136,7 +139,7 @@ H.test("upgrade buy: none of the row's variant: gone, the row grey, Buy off; mor
     H.eq(#ah.sent, 1, "one search")
 end)
 
-H.test("upgrade buy: a listing that cannot be told apart is not called gone: the plain search instead (review round 2)", function()
+H.test("upgrade buy: a listing that cannot be told apart is not called gone: the Buy tab instead (review round 2)", function()
     local FM, env, ah = Load()
     -- a row the deep scan could not read the suffix of (variant ""), while the AH lists the item's suffixes
     local row = Row(FM)
@@ -146,7 +149,7 @@ H.test("upgrade buy: a listing that cannot be told apart is not called gone: the
     Answer(env, ah)
     local state = FM.UpgradeBuyState()
     H.eq(state.state, "unknown", "not known which of them it is")
-    H.eq(Plain(state.line1), "This listing cannot be told apart from the item's other suffixes: look for it in the Auction House's own window.", "says so")
+    H.eq(Plain(state.line1), "This listing cannot be told apart from the item's other suffixes: look for it on the Buy tab.", "says so")
     H.eq(state.buy, false, "Buy off")
     H.eq(env.ForeverMarketUpgradeBuy.search:IsShown(), true, "the plain search offered")
     H.eq(FM.UpgradeGone(row), false, "the row is not marked gone")
@@ -154,7 +157,7 @@ H.test("upgrade buy: a listing that cannot be told apart is not called gone: the
     ah.results = { Auction(FM, 3, nil, 4000) }
     FM.UpgradeBuyOpen(row)
     Answer(env, ah)
-    H.same(FM.UpgradeBuyState().found, { auctionID = 3, buyout = 4000 }, "no bonus IDs on either side: found")
+    H.same(FM.UpgradeBuyState().found, { auctionID = 3, buyout = 4000, listed = 1 }, "no bonus IDs on either side: found")
     -- a result whose link the client cannot read yet is never bought, and leaves the row's listing unclear
     local unreadable = Auction(FM, 4, "12733", 100)
     unreadable.itemLink = unreadable.itemLink:gsub("%[Champion's Greaves%]", "[]")
@@ -167,7 +170,7 @@ H.test("upgrade buy: a listing that cannot be told apart is not called gone: the
     ah.results = { unreadable, Auction(FM, 5, "12733", 9000) }
     FM.UpgradeBuyOpen(power)
     Answer(env, ah)
-    H.same(FM.UpgradeBuyState().found, { auctionID = 5, buyout = 9000 }, "the readable listing of the row's suffix, not the cheaper unreadable one")
+    H.same(FM.UpgradeBuyState().found, { auctionID = 5, buyout = 9000, listed = 1 }, "the readable listing of the row's suffix, not the cheaper unreadable one")
 end)
 
 H.test("upgrade buy: dearer than at the scan shows both prices; above your gold red, your gold, Buy off", function()
@@ -209,6 +212,17 @@ H.test("upgrade buy: Buy calls PlaceBid once with the auction's ID and buyout, t
     H.eq(Plain(FM.UpgradeBuyState().line1), "Bought. It arrives by mail.", "bought")
     H.eq(FM.UpgradeGone(row), true, "the row marked gone")
     H.eq(FM.UpgradeBuyState().buy, false, "Buy stays off")
+    -- the AH no longer has it: its list may go on showing it
+    FM.UpgradeBuyOpen(row)
+    ah.results = { Auction(FM, 5, "12733", 8700), Auction(FM, 3, "12733", 8800) }
+    Answer(env, ah)
+    FM.UpgradeBuyClick()
+    H.eq(ah.bids[2][1], 5, "the cheapest")
+    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
+    H.eq(Plain(FM.UpgradeBuyState().line1), "Not bought: the Auction House no longer has this listing. Look it up again for the next one.", "refused")
+    FM.UpgradeBuyOpen(row)
+    Answer(env, ah)
+    H.eq(FM.UpgradeBuyState().found.auctionID, 3, "looked up again: not the refused one")
     -- no answer in 10 s
     FM.UpgradeBuyOpen(row)
     Answer(env, ah)
@@ -219,7 +233,7 @@ H.test("upgrade buy: Buy calls PlaceBid once with the auction's ID and buyout, t
     H.eq(FM.UpgradeBuyState().buy, false, "Buy off for that listing")
 end)
 
-H.test("upgrade buy: a blocked PlaceBid turns Buy off for the session and offers the plain search", function()
+H.test("upgrade buy: a blocked PlaceBid turns Buy off for the session and offers the Buy tab", function()
     local FM, env, ah = Load()
     local row = Row(FM)
     ah.results = { Auction(FM, 3, "12733", 8800) }
@@ -229,13 +243,14 @@ H.test("upgrade buy: a blocked PlaceBid turns Buy off for the session and offers
     H.eq(FM.UpgradeBuyClick(), false, "blocked during the call")
     local state = FM.UpgradeBuyState()
     H.eq(state.state, "blocked", "blocked")
-    H.eq(Plain(state.line1), "The game did not let the AddOn buy. Use the Auction House's own window for this item.", "says so")
+    H.eq(Plain(state.line1), "The game did not let the AddOn buy: the Buy tab opens it at the Auction House.", "says so")
     H.eq(state.buy, false, "Buy off")
-    H.eq(env.ForeverMarketUpgradeBuy.search:IsShown(), true, "the search button")
-    local searched
-    FM.SearchAH = function(keys) searched = keys return #keys end
+    H.eq(env.ForeverMarketUpgradeBuy.search:IsShown(), true, "the Buy tab's button")
+    local shown
+    FM.BuyShowSelection = function(title, keys) shown = { title, keys } return true end
     env.ForeverMarketUpgradeBuy.search.scripts.OnClick()
-    H.same(searched, { { key = "7542", name = "Champion's Greaves of Power" } }, "the plain search of the item, by the row's own name (FRV-271)")
+    H.same(shown, { "Champion's Greaves of Power", { { key = "7542" } } }, "the item on the Buy tab, every suffix of it")
+    H.eq(FM.UpgradeBuyState().shown, false, "the window makes room")
     ah.block = false
     FM.UpgradeBuyOpen(row)
     H.eq(FM.UpgradeBuyState().state, "blocked", "until /reload")

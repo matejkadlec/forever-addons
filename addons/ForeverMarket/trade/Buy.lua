@@ -3,18 +3,22 @@ local _, FM = ...
 -- The Buy tab's logic (FRV-97; ui/Buy.lua draws it): its lists, the name search over Forever Marketplace's own data and
 -- the AH's browse answer, the search history, what the bar's units take from the listings, and which items the search
 -- queue checks next. Nothing of Auctionator's code is used.
---   * Lists (FM.BuyGroups), each a list of groups of items { key, need, upTo }:
+--   * Lists (FM.BuyGroups), each a list of groups of items { key, need, upTo; an Upgrades row's also bonus (its "of the
+--     ..."), name and price }:
 --       Plan: one group per pick of the plan shown (not the picks out of its scope): its AH purchases with what is
 --         still to buy (FM.PickBuysLeft) and the plan's max price; vendor and bag materials are none of them. A
 --         material two picks share is in both groups, each with its own units
 --       Flips: the Flip tab's AH flip rows (its filters too), their units and the price they buy up to
 --       Favorites, Watchlist: no number; an item's price watch gives its "Drops to" price as Up to
---       Selection: what a row's menu sent ("Show on Buy tab", that row's shopping list; a pick's with its units)
+--       Selection: what a click on a row or its menu's "Show on Buy tab" sent (that row's shopping list; a pick's and a
+--         flip's with its units and price, an Upgrades row's one piece of its variant, FRV-503)
 --       Search: the items whose name holds the search box's text, from the names Forever Marketplace knows (at once),
 --         and what one browse query of the AH found (FM.BuyBrowse: C_AuctionHouse.SendBrowseQuery, its answer by
 --         AUCTION_HOUSE_BROWSE_RESULTS_UPDATED / _ADDED and GetBrowseResults)
 --   * The search history: the last HISTORY_MAX texts searched, newest first, for the account (settings.buyHistory)
---   * FM.BuyTake: what the bar's units take from a ladder of others, cheapest first, up to its price
+--   * FM.BuyTake: what the bar's units take from a ladder of others, cheapest first, up to its price and your gold
+--   * FM.BuyBought: units you just bought leave the Need of Selection and Flips (the plan's picks count their own)
+--   * FM.BuyOpenInAH: the item on Blizzard's own Buy page, after the game blocked a purchase from here (FRV-496)
 --   * FM.BuyQueueOrder: the selected row first, then the list's order; an item checked live less than RECHECK seconds
 --     ago waits (Refresh checks the selected one at once)
 
@@ -25,6 +29,7 @@ local pcall = pcall
 local tostring = tostring
 local math_min = math.min
 local math_max = math.max
+local math_floor = math.floor
 local string_lower = string.lower
 local string_find = string.find
 local table_sort = table.sort
@@ -40,8 +45,9 @@ local RECHECK = 60     -- seconds before an item is checked live again
 FM.BUY_RECHECK = RECHECK
 
 -- selection = { title, items } sent from a row's menu; browse = the browse query sent last ({ text, at, mine, keys =
--- { [key] = { min, qty } } }): mine = no other browse query came after it
-local B = { selection = nil, browse = nil }
+-- { [key] = { min, qty } } }): mine = no other browse query came after it; flips[key] = { n, live, part }: units bought since
+-- those answers, which the Flip tab's units do not know of yet
+local B = { selection = nil, browse = nil, flips = {} }
 FM.buyData = B -- for the tests
 
 local function IsNumber(v)
@@ -114,6 +120,13 @@ local function FlipGroups()
                 at[row.key] = item
                 items[#items + 1] = item
             end
+        end
+    end
+    for key, bought in pairs(B.flips) do
+        if bought.live ~= (FM.live and FM.live[key]) or bought.part ~= (FM.livePartial and FM.livePartial[key]) then
+            B.flips[key] = nil -- a newer answer: the flip's units are what is left now
+        elseif at[key] then
+            at[key].need = math_max(0, at[key].need - bought.n)
         end
     end
     return items[1] and { { id = "flips", title = "Flips", items = items } } or {}
@@ -205,8 +218,9 @@ function FM.BuyGroups(listId, text)
     return {}
 end
 
--- "Show on Buy tab" (a row's menu, ui/table/Actions.lua): keys (item keys or { key, name }) become the Selection list,
--- titled after the row; a pick's (pick: its row) with what is still to buy and its max prices
+-- A row sent here (a click at the AH or "Show on Buy tab", ui/table/Actions.lua): keys (item keys or { key, name, need,
+-- upTo, bonus, price }) become the Selection list, titled after the row; a pick's (pick: its row) with what is still to
+-- buy and its max prices. Two variants of one item are two rows, the same one twice (a set's two rings) is one
 function FM.BuySetSelection(title, keys, pick)
     local need = {}
     if type(pick) == "table" and FM.PickBuysLeft then
@@ -221,15 +235,36 @@ function FM.BuySetSelection(title, keys, pick)
     end
     local items, seen = {}, {}
     for _, k in ipairs(type(keys) == "table" and keys or {}) do
-        local key = type(k) == "table" and k.key or k
-        if type(key) == "string" and not seen[key] then
-            seen[key] = true
-            local e = need[key]
-            items[#items + 1] = { key = key, need = e and e.need or nil, upTo = (e and e.upTo) or DropsTo(key) }
+        local sent = type(k) == "table" and k or { key = k }
+        local key = sent.key
+        if type(key) == "string" then
+            local id = key .. ":" .. tostring(sent.bonus)
+            local item = seen[id]
+            if item then
+                if item.need and IsNumber(sent.need) then item.need = item.need + sent.need end
+            else
+                local e = need[key] or sent
+                item = { key = key, need = IsNumber(e.need) and e.need or nil, upTo = (IsNumber(e.upTo) and e.upTo) or DropsTo(key),
+                    bonus = sent.bonus, name = sent.bonus and sent.name or nil, price = sent.bonus and sent.price or nil }
+                seen[id] = item
+                items[#items + 1] = item
+            end
         end
     end
     B.selection = { title = title, items = items }
     return #items
+end
+
+-- Units of an item (of this variant) just bought on the tab: Selection's and Flips' Need follow at once. The plan's groups
+-- count the purchase log themselves (FM.PickBuysLeft)
+function FM.BuyBought(key, units, bonus)
+    for _, item in ipairs(B.selection and B.selection.items or {}) do
+        if item.key == key and item.bonus == bonus and item.need then item.need = math_max(0, item.need - units) end
+    end
+    local live, part = FM.live and FM.live[key], FM.livePartial and FM.livePartial[key]
+    local was = B.flips[key]
+    local n = was and was.live == live and was.part == part and was.n or 0
+    B.flips[key] = { n = n + units, live = live, part = part }
 end
 
 ---------------------------------------------------------------- the search history
@@ -360,12 +395,23 @@ FM.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function(added)
     FM.BuyBrowseRows(added, false)
 end)
 
+-- One item on Blizzard's own Buy page: C_AuctionHouse.SearchForItemKeys with its bare item ID, whose answer Blizzard's
+-- browse list shows (seen in game, FRV-47). Nothing of AuctionHouseFrame is called, so the player opens that page
+-- themselves. true when the search went out
+function FM.BuyOpenInAH(key)
+    local ah = C_AuctionHouse
+    local id = FM.ItemIDFromKey(key)
+    if not (id and FM.ahOpen and ah and ah.SearchForItemKeys and ah.MakeItemKey) then return false end
+    local ok, itemKey = pcall(ah.MakeItemKey, id)
+    return ok and type(itemKey) == "table" and (pcall(ah.SearchForItemKeys, { itemKey }, Sorts())) or false
+end
+
 ---------------------------------------------------------------- the bar and the queue
 
--- What units take from a ladder of others ({ { unit, qty } } cheapest first) up to upTo (nil: any price): { units (taken),
--- total, avg, levels (how many levels it reaches), last (the price of the last unit taken), short (units it could not
--- take at or under upTo) }
-function FM.BuyTake(ladder, units, upTo)
+-- What units take from a ladder of others ({ { unit, qty } } cheapest first) up to upTo (nil: any price) and for at most
+-- gold copper (nil: any): { units (taken), total, avg, levels (how many levels it reaches), last (the price of the last
+-- unit taken), short (units it could not take), poor (true: the gold ended it) }
+function FM.BuyTake(ladder, units, upTo, gold)
     local want = IsNumber(units) and math_max(0, units) or 0
     local out = { units = 0, total = 0, avg = nil, levels = 0, last = nil, short = 0 }
     for _, level in ipairs(type(ladder) == "table" and ladder or {}) do
@@ -374,12 +420,17 @@ function FM.BuyTake(ladder, units, upTo)
         if not (IsNumber(unit) and IsNumber(qty)) then break end
         if upTo and unit > upTo then break end
         local take = math_min(qty, want - out.units)
+        if gold and unit > 0 and out.total + take * unit > gold then
+            take = math_floor((gold - out.total) / unit)
+            out.poor = true
+        end
         if take > 0 then
             out.units = out.units + take
             out.total = out.total + take * unit
             out.levels = out.levels + 1
             out.last = unit
         end
+        if out.poor then break end
     end
     out.short = want - out.units
     if out.units > 0 then out.avg = out.total / out.units end

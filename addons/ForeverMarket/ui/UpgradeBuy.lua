@@ -11,13 +11,15 @@ local _, FM = ...
 --     client cannot read yet is never bought; when it, or a row without bonus IDs among other variants (a deep scan
 --     stores "" for a link it could not read), leaves the listing unclear, the window offers the plain search instead
 --     of calling it gone
---   * Buy calls C_AuctionHouse.PlaceBid(auctionID, buyout) straight from its OnClick (HasRestrictions: a click, never
---     in combat), once; it stays off until AUCTION_HOUSE_PURCHASE_COMPLETED for that auction or 10 s without it
+--   * Buy calls C_AuctionHouse.PlaceBid(auctionID, buyout) from its OnClick (HasRestrictions: a click, never in combat),
+--     once, through the step the Buy tab shares (FM.PurchaseAuction, trade/Purchase.lua, FRV-496); it stays off until
+--     AUCTION_HOUSE_PURCHASE_COMPLETED for that auction, the AH's error or 10 s without either. An auction the server no
+--     longer has is not offered again, even while the AH still lists it
 --   * The game blocking PlaceBid (ADDON_ACTION_BLOCKED naming ForeverMarket) turns Buy off until /reload and offers the
---     plain search of the item (FM.SearchAH)
+--     item on the Buy tab (its Selection list, FM.BuyShowSelection, FRV-503), as a listing that cannot be told apart does
 --   * No log line of its own: the "Auction won" mail books the purchase (scan/Ledger.lua), equipping it marks it as
 --     your gear (scan/Worth.lua FM.CheckGear)
--- Calling SendSellSearchQuery and PlaceBid from ForeverMarket is verified against the source only, not yet in game.
+-- Calling SendSellSearchQuery and PlaceBid from ForeverMarket is verified in game (FRV-204, docs/forever-api-notes.md).
 
 local type = type
 local ipairs = ipairs
@@ -28,7 +30,6 @@ local string_find = string.find
 
 local NAME = "ForeverMarketUpgradeBuy"
 local SEARCH_WAIT = 10 -- seconds without the search's answer: the window says so
-local BUY_WAIT = 10    -- seconds without the purchase's answer: the window says so
 local MORE_MAX = 5     -- result batches asked for at most while no auction matches
 local W, H = 380, 190
 
@@ -37,9 +38,8 @@ local RED = "|cFFFF5555"
 local ORANGE = "|cFFFF9933"
 local GREEN = "|cFF33FF66"
 
--- The window's state: the row, what it shows (state), the auction found, the search waiting for its answer, the
--- purchase waiting for its answer, whether the game blocked PlaceBid this session
-local B = { token = 0, blocked = false }
+-- The window's state: the row, what it shows (state), the auction found, the search waiting for its answer
+local B = { token = 0 }
 local window
 
 local STATE_TEXT = {
@@ -49,17 +49,14 @@ local STATE_TEXT = {
     buying = "Buying...",
     bought = GREEN .. "Bought. It arrives by mail.|r",
     nobuyanswer = ORANGE .. "No answer from the Auction House: check your mail before buying again.|r",
-    blocked = RED .. "The game did not let the AddOn buy. Use the Auction House's own window for this item.|r",
+    refused = ORANGE .. "Not bought: the Auction House no longer has this listing. Look it up again for the next one.|r",
+    blocked = RED .. "The game did not let the AddOn buy: the Buy tab opens it at the Auction House.|r",
     combat = ORANGE .. "Not in combat: buy it once the fight is over.|r",
     failed = RED .. "The Auction House could not be asked for this listing.|r",
-    unknown = ORANGE .. "This listing cannot be told apart from the item's other suffixes: look for it in the Auction House's own window.|r",
+    unknown = ORANGE .. "This listing cannot be told apart from the item's other suffixes: look for it on the Buy tab.|r",
 }
 
-local function PlayerMoney()
-    local money = GetMoney and GetMoney()
-    if FM.IsSecret(money) or type(money) ~= "number" then return nil end
-    return money
-end
+local PlayerMoney = FM.PlayerGold
 
 local function InCombat()
     local yes = InCombatLockdown and InCombatLockdown()
@@ -69,7 +66,9 @@ end
 -- Buy can be clicked: an auction found you can pay, no purchase on its way, not blocked, not in combat, at the AH
 local function CanBuy()
     local found = B.found
-    if B.state ~= "found" or not found or B.pending or B.blocked or InCombat() or not FM.ahOpen then return false end
+    if B.state ~= "found" or not found or FM.PurchasePending() or FM.PurchaseBlocked() or InCombat() or not FM.ahOpen then
+        return false
+    end
     local money = PlayerMoney()
     return money ~= nil and found.buyout <= money
 end
@@ -104,7 +103,7 @@ local function Render()
     window.line2:SetText(line2)
     B.buyEnabled = CanBuy()
     window.buy:SetEnabled(B.buyEnabled)
-    window.search:SetShown(B.blocked or B.state == "unknown")
+    window.search:SetShown(FM.PurchaseBlocked() or B.state == "unknown")
 end
 
 local function SetState(state, why)
@@ -190,17 +189,20 @@ local function Build()
     f.cancel:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 14)
     f.cancel:SetText("Cancel")
     f.cancel:SetScript("OnClick", function() f:Hide() end)
-    -- after a blocked purchase: the plain search of the item (Auctionator's shopping list or Blizzard's Buy list)
+    -- after a blocked purchase, or for a listing that cannot be told apart: the item on the Buy tab
     f.search = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     f.search:SetSize(130, 24)
     f.search:SetPoint("BOTTOM", f, "BOTTOM", 0, 14)
-    f.search:SetText("Search at the AH")
+    f.search:SetText("Show on Buy tab")
     f.search:SetScript("OnClick", function()
         local row = B.row
-        if row and FM.SearchAH then
-            -- the row's own name, its random suffix too, for Auctionator's exact search (FRV-271)
-            local n, err = FM.SearchAH({ { key = row.key, name = row.name } })
-            if not n then FM.PrintError("Failed to search the AH: " .. tostring(err)) end
+        if not (row and FM.BuyShowSelection) then return end
+        -- every variant of the item: which one the listing is could not be told, or the player looks for it themselves
+        local ok, why = FM.BuyShowSelection(row.name or FM.GetName(row.key), { { key = row.key } })
+        if ok then
+            f:Hide()
+        elseif why == "hidden" then
+            FM.TableHiddenLine("buy")
         end
     end)
     f.search:Hide()
@@ -236,11 +238,14 @@ local function Cheapest(key, row)
         if ok and type(info) == "table" then
             local buyout, id, link, own = info.buyoutAmount, info.auctionID, info.itemLink, info.containsOwnerItem
             if not (FM.IsSecret(buyout) or FM.IsSecret(id) or FM.IsSecret(link) or FM.IsSecret(own))
-                and type(buyout) == "number" and buyout > 0 and type(id) == "number" and own ~= true and type(link) == "string" then
+                and type(buyout) == "number" and buyout > 0 and type(id) == "number" and own ~= true and type(link) == "string"
+                and not FM.AuctionGone(id) then -- (one the server no longer has may stay listed)
                 if string_find(link, "|h[]|h", 1, true) then
                     unreadable = true -- never bought: which variant it is is not known
                 elseif FM.GearBonusKey(FM.GearVariant(link)) == bonus then
-                    if not best or buyout < best.buyout then best = { auctionID = id, buyout = buyout } end
+                    if not best or buyout < best.buyout then
+                        best = { auctionID = id, buyout = buyout, listed = type(info.quantity) == "number" and not FM.IsSecret(info.quantity) and info.quantity or 1 }
+                    end
                 else
                     others = true
                 end
@@ -327,7 +332,7 @@ function FM.UpgradeBuyOpen(row)
     B.row, B.found, B.search = row, nil, nil
     ShowItem(row)
     window:Show()
-    if B.blocked then return SetState("blocked") end
+    if FM.PurchaseBlocked() then return SetState("blocked") end
     if InCombat() then return SetState("combat") end
     local busy = FM.AHBusyReason and FM.AHBusyReason()
     if busy then return SetState("busy", busy) end
@@ -336,51 +341,25 @@ end
 
 ---------------------------------------------------------------- the purchase
 
+-- The purchase moved on (p.result nil: the call went out) or ended; p.token: the window may be on another row by now
+local RESULT_STATE = { bought = "bought", noanswer = "nobuyanswer", gone = "refused", refused = "refused", blocked = "blocked" }
+
+local function OnPurchase(p)
+    -- bought: a set bundle counts it as yours until the next snapshot (FRV-289)
+    if p.result == "bought" then FM.UpgradeMarkGone(p.row, true) end
+    if B.token == p.token or p.result == "blocked" then
+        SetState(not p.result and "buying" or RESULT_STATE[p.result] or "failed")
+    end
+    if p.result == "bought" and FM.RefreshTable then FM.RefreshTable() end -- the row turns grey
+end
+
 -- Buy's click: PlaceBid with the buyout as the amount, once. Returns true when the call went out
 function FM.UpgradeBuyClick()
     if not CanBuy() then return false end
-    local ah = C_AuctionHouse
-    if not (ah and ah.PlaceBid) then return false end
     local found = B.found
-    local pending = { auctionID = found.auctionID, row = B.row, token = B.token }
-    B.pending = pending
-    B.calling = true
-    local ok = pcall(ah.PlaceBid, found.auctionID, found.buyout)
-    B.calling = nil
-    if B.blocked then return false end -- the game blocked it during the call
-    if not ok then
-        B.pending = nil
-        SetState("failed")
-        return false
-    end
-    SetState("buying")
-    C_Timer.After(BUY_WAIT, function()
-        if B.pending ~= pending then return end
-        B.pending = nil
-        if B.token == pending.token then SetState("nobuyanswer") end
-    end)
-    return true
+    return FM.PurchaseAuction({ owner = "upgrade", on = OnPurchase, key = B.row.key, row = B.row, token = B.token, units = 1,
+        auctionID = found.auctionID, buyout = found.buyout, listed = found.listed })
 end
-
-FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
-    local pending = B.pending
-    if not pending or FM.IsSecret(auctionID) or auctionID ~= pending.auctionID then return end
-    B.pending = nil
-    FM.UpgradeMarkGone(pending.row, true) -- bought: a set bundle counts it as yours until the next snapshot (FRV-289)
-    if B.token == pending.token then SetState("bought") end
-    if FM.RefreshTable then FM.RefreshTable() end -- the row turns grey
-end)
-
--- The game blocked PlaceBid from ForeverMarket: Buy stays off until /reload, the window offers the plain search
-local function OnBlocked(addon, func)
-    if addon ~= FM.ADDON_FULL_NAME then return end
-    local ours = B.calling or (B.pending and type(func) == "string" and string_find(func, "PlaceBid", 1, true))
-    if not ours then return end
-    B.blocked, B.pending = true, nil
-    SetState("blocked")
-end
-FM.On("ADDON_ACTION_BLOCKED", OnBlocked)
-FM.On("ADDON_ACTION_FORBIDDEN", OnBlocked)
 
 -- Closing the AH closes the window; a fight, a change of your gold or its end shows on Buy at once
 FM.On("AUCTION_HOUSE_CLOSED", function()
@@ -394,7 +373,7 @@ end
 
 -- What the window shows, for the tests: { state, found, buy (Buy enabled), line1, line2, blocked }
 function FM.UpgradeBuyState()
-    return { state = B.state, found = B.found, buy = B.buyEnabled and true or false, blocked = B.blocked,
+    return { state = B.state, found = B.found, buy = B.buyEnabled and true or false, blocked = FM.PurchaseBlocked(),
         line1 = window and window.line1:GetText() or nil, line2 = window and window.line2:GetText() or nil,
         shown = window ~= nil and window:IsShown() or false }
 end

@@ -216,8 +216,9 @@ end
 -- The listings of others of a full search (FRV-214): FM.live[key], newest first; a partial result may lack the
 -- cheapest units and changes nothing there: it goes to FM.livePartial[key], which the Sell and Buy tabs read for their
 -- own searches sorted by price (FRV-50, FRV-97). The plan shown hears of a full one (FM.FlipSearched, trade/Picks.lua).
--- entry.list: every listing, yours too, cheapest first ({ unit, qty, own, left, link }: an item's auction with its
--- link and its "of the ...", FRV-97), for the Buy tab's listings panel.
+-- entry.list: every listing, yours too, cheapest first ({ unit, qty, own, left, link, auctionID, bonus }: an item's
+-- auction with its link and its "of the ...", FRV-97; the last two of others' auctions only, FRV-496), for the Buy tab's
+-- listings panel and its purchases.
 -- A partial answer sorted by price tells all listings under the dearest one it shows (entry.upTo, UpTo): flips are
 -- judged on those too (FRV-625, FM.FlipPartial in trade/Calc.lua), nothing else is
 
@@ -257,7 +258,10 @@ local function Live(key, rows, full, kind)
     for _, row in ipairs(rows) do
         local n = row.owner ~= "@" and row.qty or (row.othersQty or 0)
         local unit = FM.UnitPrice(row.qty, row.buyout)
-        if n > 0 then list[#list + 1] = { unit = unit, qty = n, left = row.left, link = row.link } end
+        if n > 0 then
+            -- (its auction ID and its "of the ..." for a click that buys it, FRV-496)
+            list[#list + 1] = { unit = unit, qty = n, left = row.left, link = row.link, auctionID = row.auctionID, bonus = row.bonus }
+        end
         if row.qty > n then list[#list + 1] = { unit = unit, qty = row.qty - n, own = true, left = row.left, link = row.link } end
         if n > 0 then
             levels[unit] = (levels[unit] or 0) + n
