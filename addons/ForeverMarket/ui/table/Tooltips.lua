@@ -1375,8 +1375,9 @@ local function RowId(tab, row)
         if row.node then return "farm:node:" .. tostring(row.node) .. "@" .. tostring(row.uiMap) end
         return "farm:" .. tostring(row.npc or row.mobName)
     end
-    -- one per item and suffix; one per auction (FRV-136); one per group and item on Buy (FRV-97)
-    if tab.upgrades or tab.auctions or tab.buy then return row.id end
+    -- one per item and suffix; one per auction (FRV-136); one per group and item on Buy (FRV-97); one
+    -- per item and variant you hold on Sell (FRV-504)
+    if tab.upgrades or tab.auctions or tab.buy or tab.sell then return row.id end
     if tab.levelUp and FM.LevelUpRowId then return FM.LevelUpRowId(row) end -- one per stretch (FRV-539)
     return row.key
 end

@@ -484,7 +484,7 @@ local function ShowRowMenu(button, row)
             Add("Show price history", function() FM.ShowPriceGraph(key) end)
         end
         if type(key) == "string" then
-            Add("Link item to chat", function() LinkToChat(gear and row.link or ItemLink(key)) end)
+            Add("Link item to chat", function() LinkToChat((gear or row.variants) and row.link or ItemLink(key)) end)
         end
     end)
 end
@@ -504,7 +504,7 @@ local function LinkRow(row)
         for _, piece in ipairs(row.pieces) do InsertLink(piece.link) end
         return
     end
-    InsertLink(ItemLink(row.key))
+    InsertLink(row.variants and row.link or ItemLink(row.key)) -- a Sell row of a variant: with its "of the ..." (FRV-744)
 end
 
 -- The row's tooltip as a window of its own (FRV-80); full (FRV-553): its full tooltip, the window's All on, whatever
@@ -660,7 +660,7 @@ end
 local function MainClick(row)
     local tab = CurrentTab()
     if tab.sell then
-        if FM.SellSelect then FM.SellSelect(row.key) end -- guide: sell.select
+        if FM.SellSelect then FM.SellSelect(row.id) end -- guide: sell.select
     elseif tab.buy then
         if FM.BuySelect then FM.BuySelect(row) end -- guide: buy.select
     elseif tab.farm then

@@ -111,14 +111,15 @@ local function Name(key)
     return FM.GetName(key)
 end
 
--- The item's name in its quality color (as ui/Sell.lua)
-local function QualityName(key)
+-- The item's name in its quality color (as ui/Sell.lua); name: an auction's own, with its "of the ..."
+local function QualityName(key, name)
+    name = name or Name(key)
     local quality = FM.ItemQuality and FM.ItemQuality(key)
     if IsNumber(quality) and C_Item and C_Item.GetItemQualityColor then
         local ok, _, _, _, hex = pcall(C_Item.GetItemQualityColor, quality)
-        if ok and type(hex) == "string" then return "|c" .. hex .. Name(key) .. "|r" end
+        if ok and type(hex) == "string" then return "|c" .. hex .. name .. "|r" end
     end
-    return WHITE .. Name(key) .. "|r"
+    return WHITE .. name .. "|r"
 end
 
 -- An item name as scan/Ledger.lua writes it into a line (no separators)
@@ -321,7 +322,7 @@ function FM.AuctionsRows(now)
     local snap = type(r.owned) == "table" and r.owned[char] or nil
     local readT = type(snap) == "table" and IsNumber(snap.t) and snap.t or nil
     local inRead, inReadRun, readSold = {}, {}, {} -- inReadRun: the auctions the read lists running
-    local bonusOf = {} -- the "of the ..." of each running auction of the read whose link was loaded
+    local bonusOf = {} -- the "of the ..." of each auction of the read whose link was loaded
     if readT then
         for aid, bonus in string_gmatch(type(snap.bonus) == "string" and snap.bonus or "", "([^,=]+)=([^,]*)") do
             bonusOf[aid] = bonus
@@ -341,7 +342,7 @@ function FM.AuctionsRows(now)
                     readSold[id] = (readSold[id] or 0) + 1
                     -- its money goes out by mail when its seconds left run out (as Blizzard's list counts down)
                     add({ key = key, aid = aid, units = qty, unit = buyout, state = "sold", from = readT, to = readT,
-                        moneyAt = readT + left, posted = readT }, aid .. ":s:" .. qty .. ":" .. buyout)
+                        moneyAt = readT + left, posted = readT, bonus = bonusOf[aid] }, aid .. ":s:" .. qty .. ":" .. buyout)
                 else
                     inReadRun[aid] = true
                     local post = PostFor(aid, key, buyout, readT)
@@ -519,6 +520,8 @@ function FM.AuctionsRows(now)
     end
     local function Apply(row, n)
         row.noted = n
+        -- the AH names the variant it sold or ended ("... of the Owl"), also of an auction no read told it of (FRV-744)
+        if not row.bonus and n.name ~= "" and #n.name > #CleanName(Name(row.key)) then row.name = n.name end
         if n.kind == "sold" then
             row.state, row.soldAt, row.moneyAt = "sold", n.t, n.t + MAIL_DELAY
             -- a commodity auction of several units sells in parts: the next read at the AH tells how many
@@ -580,6 +583,7 @@ function FM.AuctionsRows(now)
                 SellsIn(row, now, rates)
             end
             if row.state == "sold" then row.tint = SOLD_TINT end
+            row.name = FM.VariantName(row.key, row.bonus) or row.name -- its "of the ..." (FRV-744)
             out[#out + 1] = row
         end
     end
@@ -689,8 +693,8 @@ local function MarketText(row, text)
 end
 
 FM.AUCTIONS_COLUMNS = {
-    { title = "Item", width = 230, align = "LEFT", text = function(r) return QualityName(r.key) end,
-        sort = function(r) return Name(r.key) end },
+    { title = "Item", width = 230, align = "LEFT", text = function(r) return QualityName(r.key, r.name) end,
+        sort = function(r) return r.name or Name(r.key) end },
     { title = "Time left", tip = "Time left: of a running auction, counted down from the last read of your auctions at the AH (an auction posted since: its post's length, 2/8/24h). Sold (green): the AH sold it; listed while its money is on its way and until you open your mailbox after it came. Expired (red): the AH said it expired; listed until you open your mailbox. Only what the AH told: an auction whose time ran out with no word of how it ended is not listed (your next visit to the AH reads it).",
         width = 80, asc = true, text = function(r)
             if r.state ~= "run" then return STATE_TEXT[r.state] or "?" end
@@ -806,7 +810,7 @@ end
 -- The row tooltip's lines (also a sticky window's); its sections Market, Money and If you cancel follow Settings >
 -- Tooltips (FRV-546, FM.TipSection: tip is then the writer of ui/RowTips.lua)
 function FM.AuctionsTooltipLines(tip, row)
-    tip:AddLine(QualityName(row.key))
+    tip:AddLine(QualityName(row.key, row.name))
     local now = FM.Now()
     if row.state == "run" then
         local left = SecondsLeft(row)

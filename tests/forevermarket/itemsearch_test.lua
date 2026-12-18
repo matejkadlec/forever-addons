@@ -69,6 +69,23 @@ H.test("item search: a row of 5 at 43s 99c is 5 units at 43s 99c each, not one a
     H.same(env.fed[1], { key = KEY, unit = 4399, qty = 25 }, "Auctionator gets 43s 99c")
 end)
 
+H.test("item search: a row of yours and others' at one price counts theirs, and offers no auction of it to buy (FRV-744)", function()
+    local FM, env = Load()
+    local results = {
+        { auctionID = 7, quantity = 3, buyoutAmount = 500, itemLink = LINK, owners = { "player", "Other" }, totalNumberOfOwners = 2,
+            timeLeftSeconds = 7200, containsOwnerItem = true },
+        { auctionID = 8, quantity = 2, buyoutAmount = 600, itemLink = LINK, owners = { "player" }, totalNumberOfOwners = 1,
+            timeLeftSeconds = 7200, containsOwnerItem = true },
+    }
+    env.C_AuctionHouse = { GetNumItemSearchResults = function() return #results end,
+        GetItemSearchResultInfo = function(_, i) return results[i] end, HasFullItemSearchResults = function() return true end }
+    env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = QUIVER, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 })
+    env.FlushTimers()
+    local live = FM.live[KEY]
+    H.same({ live.ladder, live.own, live.ownMin }, { { { 500, 1 } }, 4, 500 }, "one unit of the other seller at 5s, four yours")
+    for _, e in ipairs(live.list) do H.eq(e.auctionID, nil, "its auction may be yours") end
+end)
+
 H.test("item search: a buyout of a row that groups 5 auctions counts one unit", function()
     local FM, env = Load()
     local bid

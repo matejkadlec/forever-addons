@@ -154,7 +154,7 @@ GUIDE.clicks = {
     { id = "buy.level", section = "market", where = "A price of a stackable item in Buy's listings panel", keys = "Click", hint = "buy down to this price",
         text = "Sets the bar to buy down to this price: all units up to it, at most what the row still needs (Shift held: all of them), and the price as Up to." },
     { id = "sell.post", section = "market", where = "Sell's post bar", keys = "Post",
-        text = "Posts the auction; a price under half the cheapest listing needs a second click." },
+        text = "Posts the auction; a price under half the cheapest listing, or an estimate you did not change, needs a second click." },
     { id = "auctions.cancel", section = "market", where = "A running auction on Auctions", keys = "Ban icon",
         hint = "cancel it at the AH", text = "Cancels the auction at the AH; one with a bid on it needs a second click within 10 seconds." },
     { id = "auctions.cancelNext", section = "market", where = "Auctions", keys = "Cancel undercut",
