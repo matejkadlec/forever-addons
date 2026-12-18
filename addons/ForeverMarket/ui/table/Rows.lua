@@ -478,7 +478,8 @@ local function BuildRows(tab, lookup)
         local lines, pos = {}, 0
         for _, section in ipairs({ { id = "plan", list = plan }, { id = "extra", list = extra } }) do
             if section.list[1] then
-                lines[#lines + 1] = { section = section.id }
+                local over = section.id == "plan" and FM.PlanOverBudget and FM.PlanOverBudget(trade)
+                lines[#lines + 1] = { section = section.id, sectionText = over and T.SECTION_TEXT.over or nil }
                 for _, pick in ipairs(section.list) do
                     pos = pos + 1
                     pick.listPos = pos

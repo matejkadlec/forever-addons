@@ -3886,6 +3886,16 @@ function FM.SnipeFollowShown(key)
     if FM.RefreshTable then FM.RefreshTable() end
 end
 
+-- Your bags, bank or mail changed (trade/Sources.lua, the settled look; FRV-739): the traced picks of the plan shown buy
+-- again what is gone of theirs, and no more of it once it is back. Nothing while something of yours may not be read
+function FM.SnipeFollowStock()
+    local trade = FM.trade
+    if not (trade and trade.picks and trade.pickAt and FM.SnipeFollowPlan and FM.SnipeTracing and FM.SnipeTracing()) then return end
+    if FM.StockKnown and not FM.StockKnown() then return end
+    FM.LinksStale()
+    FM.SnipeFollowPlan(ShownBuysLeft(trade), trade.pickAt, true)
+end
+
 ---------------------------------------------------------------- the Sell tab (FRV-50, ui/Sell.lua)
 
 -- The price to list at on the Sell tab, the table's one rule: SellPrice (1c under the cheapest auction of others,

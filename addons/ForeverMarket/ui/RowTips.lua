@@ -19,6 +19,7 @@ local type = type
 local ipairs = ipairs
 local math_floor = math.floor
 local math_max = math.max
+local math_min = math.min
 local math_ceil = math.ceil
 local string_format = string.format
 
@@ -778,7 +779,7 @@ local function PlanNotes(m, e, notes, extended, gone)
     end
     if gone and gone.gone > gone.lost then
         local n = gone.gone - gone.lost
-        notes[#notes + 1] = { string_format("%s of yours went into another pick's crafts, which buys %s again", Count(n), n == 1 and "it" or "them") }
+        notes[#notes + 1] = { string_format("%s of yours went into another pick's crafts, which buys or makes %s again", Count(n), n == 1 and "it" or "them") }
     end
     local buy = m.src == "craft" and m.buy or m
     local ref = extended and buy and FM.RefNote(buy) or ""

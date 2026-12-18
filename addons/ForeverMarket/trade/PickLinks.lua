@@ -27,6 +27,14 @@ local _, FM = ...
 --   * never more than you hold: the units picks have set aside from your stock are theirs. "Exclude stock for crafting"
 --     keeps out what you held, never what a pick of the plan makes
 --
+-- A unit counts for one pick and only while it is there (FRV-739, FRV-737):
+--   * what a pick set aside, had bought for it or crafted for itself (trade/Crafts.lua: which pick a craft was for) is its
+--     own until its crafts take it; units that are gone from your bags, bank and mail are missed by the last pick first and
+--     bought again (links.missing; FM.PickLost, FM.PickBuysLeft's lost, the steps FM.PickStockSteps names yours with).
+--     Nothing is gone while something of yours is not read (FM.StockKnown)
+--   * what was bought for a pick beyond what its crafts still need (they took a unit that was another's) is there for the
+--     next pick that buys the item (FRV-736): it buys that much less
+--
 -- Money (FM.PickInvest, FM.PickExpected, FM.PlanTotals): the taker's Invest is less by what those units would have cost it,
 -- the giver's Expected counts them at that price instead of their sale after the AH cut, and the deposit of its listing is
 -- only of what it lists. So the plan's totals count each unit once. The plan being made spends the gold saved on its other
@@ -53,6 +61,9 @@ local GIVES = { craft = true, wait = true, learn = true, stock = true }
 local function Int(n)
     return math_max(0, math_floor(tonumber(n) or 0))
 end
+
+-- What is worked out without a purchase that waits for the server's answer (FM.PlanLinks: what is saved, FM.PickMark)
+local logged = false
 
 -- The time a pick was planned: its purchases, crafts and posts count from there
 local function PlannedAt(p)
@@ -178,9 +189,6 @@ local function ToMake(p)
     end
     return left
 end
-
--- What is worked out without a purchase that waits for the server's answer (FM.PlanLinks: what is saved, FM.PickMark)
-local logged = false
 
 -- The units of an item this character has: bags, bank, mail and a purchase that waits for the server's answer (with "Stock
 -- of all characters" every character's); nil when it is another character's pick, whose bags are only known as last read
@@ -565,16 +573,6 @@ function FM.PickLinks(picks, noStock, allStock)
             return a.i < b.i
         end)
         return list
-    end
-    -- The units of an item that are there and no pick but this one has of its own; nil: not known
-    function links.Free(key, pick)
-        local n = HoldsForSure(key, me, allStock or onChars[key])
-        for _, p in ipairs(n and crafters or EMPTY) do
-            if p ~= pick and (p.char or me) == me and not FM.PickDone(p) then
-                n = n - math_max(0, Taken(p, key) - (remade[p] and remade[p][key] or 0))
-            end
-        end
-        return n and math_max(0, n)
     end
     -- The units of an item you crafted since a taker's plan that its giver does not count (nil: no pick makes it): made for
     -- a pick that is completed and left the plan, before the giver was planned, and neither posted nor held by it. None

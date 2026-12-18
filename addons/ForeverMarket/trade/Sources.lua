@@ -3926,6 +3926,11 @@ function FM.CheckStock()
         FM.stockBase = FM.stockVersion
         if FM.trade and FM.trade.pickStock == FM.stockVersion - 1 then FM.trade.pickStock = FM.stockVersion end
     end
+    if not first and FM.SnipeFollowStock then
+        -- the sniper buys again what is gone of a pick's units (FRV-739, trade/Calc.lua)
+        local done, err = pcall(FM.SnipeFollowStock)
+        if not done and geterrorhandler then geterrorhandler()(err) end
+    end
     if FM.trade and not FM.trade.empty and FM.TableShown and FM.TableShown() and FM.RefreshTable then
         -- the plan stays, its craft picks' Make and make step show what you crafted since (FRV-104)
         FM.RefreshTable()

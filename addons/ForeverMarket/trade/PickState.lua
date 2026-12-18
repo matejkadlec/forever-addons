@@ -522,23 +522,25 @@ local function FirstPick(test)
 end
 
 -- What a pick still has to buy of an item at the AH, as FM.PickBuysLeft counts it (that one item alone: every purchase
--- asks it of every pick); nil when it buys none of it there
-local function LeftOf(p, key)
+-- asks it of every pick), with what it buys again (FRV-739) by these links (those of what is saved); nil when it buys none
+-- of it there
+local function LeftOf(p, key, links)
     local n
     for _, b in ipairs(type(p.buys) == "table" and p.buys or EMPTY) do
         if b.key == key then
             n = (n or 0) + (FM.PickDone(p) and 0 or math_max(0, (b.ah or 0) - FM.UnitsBought(p, key, true)))
         end
     end
-    return n
+    local lost = p.kind ~= "flip" and not FM.PickDone(p) and FM.LostUnits(p, key, links) or 0
+    return lost > 0 and not FM.PickRebuy(p, key).vendor and (n or 0) + lost or n
 end
 
 -- Before a purchase goes into the log (FM.LogPurchase): what each pick shown still has to buy of the item
 FM.PickMark = Safe(function(key)
     FM.SyncPauses()
-    local mark = {}
+    local mark, links = {}, FM.PlanLinks(nil, true)
     for _, p in ipairs(type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
-        mark[p] = LeftOf(p, key)
+        mark[p] = LeftOf(p, key, links)
     end
     return mark
 end)
@@ -548,10 +550,10 @@ end)
 -- keeps: the first pick that buys the item gets them, and a frozen one keeps them saved (frozenBought). A pick out of
 -- scope only when no pick of the plan buys the item and it is its own (a flip)
 FM.PickBought = Safe(function(key, mark, auction)
-    local hit = {}
+    local hit, links = {}, FM.PlanLinks(nil, true)
     if auction then
-        local pick = FirstPick(function(p) return p.frozen and (LeftOf(p, key) or 0) > 0 end)
-            or FirstPick(function(p) return not p.frozen and LeftOf(p, key) ~= nil and (not p.extra or p.key == key) end)
+        local pick = FirstPick(function(p) return p.frozen and (LeftOf(p, key, links) or 0) > 0 end)
+            or FirstPick(function(p) return not p.frozen and LeftOf(p, key, links) ~= nil and (not p.extra or p.key == key) end)
         if not pick then return end
         -- (a flip that is frozen only now has them in its count already, FrozenOf; a craft's count and that of a flip
         -- you unfroze read the log alone)
@@ -567,10 +569,10 @@ FM.PickBought = Safe(function(key, mark, auction)
         hit[1] = pick
     else
         for _, p in ipairs(type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
-            if (p.frozen or not p.extra) and mark and mark[p] and (LeftOf(p, key) or 0) < mark[p] then hit[#hit + 1] = p end
+            if (p.frozen or not p.extra) and mark and mark[p] and (LeftOf(p, key, links) or 0) < mark[p] then hit[#hit + 1] = p end
         end
         if not hit[1] then
-            hit[1] = FirstPick(function(p) return p.extra and p.key == key and LeftOf(p, key) ~= nil end)
+            hit[1] = FirstPick(function(p) return p.extra and p.key == key and LeftOf(p, key, links) ~= nil end)
         end
         for _, p in ipairs(hit) do FM.AcceptPick(p.key) end
     end

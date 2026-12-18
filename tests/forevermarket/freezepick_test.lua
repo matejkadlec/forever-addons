@@ -284,6 +284,11 @@ H.test("freeze: frozen picks alone over the budget: it still joins, a red line a
     end
     H.eq(table.concat(kinds, " "), "plan 201 steps 202 steps 203 steps short", "after the last pick's steps")
     H.eq(FM.TableUI.SECTION_TEXT.short, "You don't have enough gold for this plan!", "its text")
+    -- the heading never calls such a plan fitting (FRV-739): the numbers of the summary's "over budget"
+    local function Heading() return FM.TableUI.BuildRows(FM.TableUI.TAB_BY_ID.picks)[1].sectionText end
+    H.same({ FM.PlanOverBudget(out), Heading() }, { true, "Plan, over your budget" }, "the heading")
+    out.pickBudget = out.pickNeed
+    H.same({ FM.PlanOverBudget(out), FM.PlanOverGold(out), Heading() }, { false, false, nil }, "within it: fitting")
 end)
 
 H.test("freeze: its gold is what it still needs, the purchases since its plan count for it first", function()
