@@ -184,7 +184,9 @@ class JoinTest(unittest.TestCase):
             fa._flip_dump_report(dump, use)
         text = " ".join(out.getvalue().split())
         self.assertIn("110 records of the dump, 10 of the saved variables", text)
-        self.assertIn("The buyers can read higher", text)
+        self.assertIn("The buyers can read higher or lower. Higher: an auction you took down", text)
+        self.assertIn("Lower: an auction of yours that was bought", text)
+        self.assertIn("is not measured", text)
         self.assertNotIn("the robust price moves", text)   # no saved record shows auctions of yours
 
 

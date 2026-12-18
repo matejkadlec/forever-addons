@@ -6901,9 +6901,13 @@ records and the constants' sweeps run on all of those days:
   ladders still need the file's last scan and the `--older` copies
 - The feed sees no seller: the fields for your own auctions (8, 20 and 21) are empty, so your auctions count as
   others'. The report says how many of the saved records with auctions of yours read another robust price that way. The
-  buyers can read higher: an auction you took down and listed again in another quantity, or at a price over 30% away,
-  can count as bought in the dump, while an in-game scan knows it as yours and counts a repost. By how much is not
-  measured: where both have a snapshot, the saved record is the AddOn's import of the same feed record
+  buyers can read higher or lower:
+  - Higher: an auction you took down and listed again in another quantity, or at a price over 30% away, can count as
+    bought in the dump, while an in-game scan knows it as yours and counts a repost
+  - Lower: an auction of yours that was bought while, in the same hour, another seller listed the same quantity at 70 to
+    130% of its price counts as a repost in the dump (two unknown sellers), while an in-game scan counts the buyer
+  - By how much, and which of the two weighs more, is not measured: where both have a snapshot, the saved
+    record is the AddOn's import of the same feed record
 - It needs about 5 GB of memory for 30 days
 
 Sales rates (sold/day) appear once there are 2 hours of deep scans or searches at most 8 hours apart;
