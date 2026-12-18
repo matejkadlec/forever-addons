@@ -4147,8 +4147,8 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
     what it waits for; the button reads "Stop", and a second click, another list, the tab hidden or the AH closed stops
     it. Favorites' "Search all at the AH" opens the tab with it started
   * **Check price**: the Buy button while the selected row has no price of the last minute. The click checks and buys
-    nothing; after the answer the button reads "Buy 5" again, off for half a second, so a second click meant for the
-    check does not buy
+    nothing; after the answer (also another search's) the button reads "Buy 5" again, off for half a second, so a click
+    meant for the check does not buy
   * **a purchase**: the item bought once more, 1.5 s after it (one that failed: at once). The row the selection moves on
     to is not checked by itself
   * **Enter** in the search box: the browse query; its rows keep that price until you select one
@@ -4181,7 +4181,7 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
 
   | Line | Tooltip | Click |
   | ---- | ------- | ----- |
-  | An auction you can buy (`buy`) | "Click: Buy takes this auction" | The next one to buy, also above Up to: the box shows its price until it is bought or clicked again |
+  | An auction you can buy (`buy`) | "Click: Buy takes this auction" | The next one to buy, also above Up to: the box shows its price until it is bought, clicked again or no longer listed |
   | A live price of a stackable item (`level`) | "Click: buy down to this price" | Units = all of others down to it, at most the row's Need (Shift held: all), Up to = this price; not while a purchase is on its way |
   | Yours (`own`) | "Your own auction." | - |
   | Gone, dim (`gone`) | "Gone: bought or no longer there." | - |

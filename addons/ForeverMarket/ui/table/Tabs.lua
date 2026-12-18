@@ -647,7 +647,7 @@ local TAB_TIPS = {
     end,
     buy = function()
         return { "What to buy, with live prices that stay while you buy: the plan's AH purchases, the Flip tab's AH flips, your Favorites and Watchlist, what a row of another tab buys (click it at the Auction House) or a search.",
-            "The selected row's listings show on the right, the bar under them adds up what its units cost up to its price. At the AH every row is checked live in turn, the selected one first." }
+            "The selected row's listings show on the right, the bar under them adds up what its units cost up to its price. Select a row to check its price at the AH, or use Check all." }
     end,
     sell = function()
         return { "What your bags hold that can go to the AH, with its price to list at: 1c under the cheapest of others, never under your own.",

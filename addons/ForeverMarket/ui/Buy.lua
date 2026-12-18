@@ -60,8 +60,8 @@ local QUEUE_KEEP = 2     -- Check all's requests waiting in the search queue at 
 local LINE_H = 18        -- a listing line of the panel
 local BOUGHT_AGAIN = 1.5 -- seconds after a purchase before its item is checked again (a click buys the next one at once)
 local SAID_KEEP = 12     -- the bar names the last purchase this long
-local CLICK_PAUSE = 0.5  -- after a stackable item was bought, the selection moved on by itself or a click on "Check price" was
-                         -- answered, Buy takes no click this long: a double click buys once
+local CLICK_PAUSE = 0.5  -- after a stackable item was bought, the selection moved on by itself, "Check price" became "Buy" or the
+                         -- auction you clicked went, Buy takes no click this long: a double click buys once
 local ADVANCE_KEEP = 10  -- a purchase moves the selection on when its Need reaches 0 within this many seconds
 local UPTO_NAME = "ForeverMarketBuyUpTo" -- MoneyInputFrameTemplate names its boxes after its frame
 
@@ -635,6 +635,7 @@ local function Drive()
     if U.sent then
         U.sent = nil
         CheckSelected()
+        UpdateBar()
     end
     for key, at in pairs(U.again) do
         -- (the answer the tab has does not count: it lists what was bought or could not be)
@@ -1256,6 +1257,8 @@ local function CreateBar(f, geo)
             if U.writing or not U.form or not FM.MoneyInput then return end
             local value = FM.MoneyInput.Read(upTo)
             value = (value and value > 0) and value or nil
+            -- the client calls this after UpdateBar wrote the boxes, not while it does: what the bar shows was not typed
+            if value == UpTo(U.form) then return end
             U.form.upTo, U.form.upToSet = value, true
             -- a price typed under the auction you clicked: not that one any more
             if value and U.auctionUnit and value < U.auctionUnit then U.auction = nil end
@@ -1323,9 +1326,18 @@ UpdateBar = function()
     local row = SelectedRow()
     local key, bonus = row and row.key, row and row.bonus
     local form = row and Form(row) or nil
-    local upTo = form and UpTo(form)
     local p, at, raw
     if key then p, at, raw = PriceOf(key, bonus) end
+    -- the auction you clicked is not listed any more: its price raises Up to for no other one, and a click on its way to
+    -- it does not buy the next one
+    if U.auction then
+        local chosen = FM.PurchaseNext(p, nil, bonus, U.auction)
+        if not (chosen and chosen.auctionID == U.auction) then
+            U.auction = nil
+            PauseClicks()
+        end
+    end
+    local upTo = form and UpTo(form)
     local ladder = Ladder(p, bonus)
     local take = form and FM.BuyTake(ladder, form.units, upTo, FM.PlayerGold()) or nil
     local pending = FM.PurchasePending()
@@ -1333,14 +1345,13 @@ UpdateBar = function()
     local offer, why, check
     if not pending then offer, why, check = Offer(row, form, p, at, raw) end
     if offer then offer.at = at end
+    -- "Check price" became "Buy", by the answer to a click on it or by another search's: a click meant for the check does
+    -- not buy
+    if not check and offer and (U.asking or U.check == row.id) then PauseClicks() end
+    if not check then U.asking = nil end
     -- (while a check of the row you asked for runs there is nothing to click)
     local asked = check and FM.SearchRequestAsked(key, "buy")
     U.offer, U.check = offer, check and not asked and row.id or nil
-    -- the answer to a click on Check price is in: a second click meant for the check does not buy
-    if U.asking and not check then
-        U.asking = nil
-        if offer then PauseClicks() end
-    end
     -- the bar
     bar.title:SetText(row and QualityName(key, row.name) or (GREY .. "No row selected|r"))
     if form then

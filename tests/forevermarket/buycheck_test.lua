@@ -438,6 +438,24 @@ H.test("a click meant for Check price does not buy when the answer comes first (
     H.eq(#w.started, 1, "then it buys")
 end)
 
+H.test("Check price turned into Buy by another search: a click meant for the check does not buy (FRV-729)", function()
+    local w = World()
+    w.Send(Goods(w, 1)[1])
+    w.Wait(70)
+    H.eq(w.Button(), "Check price", "(old)")
+    w.FM.SearchRequest("7001", "c", "undercut")
+    for _ = 1, 30 do
+        w.Wait(0.1)
+        if w.Button():find("Buy", 1, true) then break end
+    end
+    H.eq(w.Button(), "Buy 10 (off)", "off for a moment")
+    w.Press()
+    H.eq(#w.started, 0, "nothing bought")
+    w.Wait(0.8)
+    w.Press()
+    H.eq(#w.started, 1, "then it buys")
+end)
+
 H.test("Check all: every row once, a second click stops it, so does another list (FRV-729)", function()
     local w = World()
     local FM = w.FM

@@ -95,6 +95,10 @@ local function World()
     end
     api.MakeItemKey = function(id) return { itemID = id } end
     api.SearchForItemKeys = function(keys) ah.browsed[#ah.browsed + 1] = keys[1].itemID end
+    -- Up to's value callback: the client calls it after the write, not inside it (Blizzard's MoneyInputFrame.lua)
+    env.MoneyInputFrame_SetOnValueChangedFunc = function(frame, fn)
+        if frame == env.ForeverMarketBuyUpTo or frame.name == "ForeverMarketBuyUpTo" then w.UpToChanged = fn end
+    end
     for _, file in ipairs(FILES) do
         local chunk = assert(loadfile(ADDON .. "/" .. file))
         setfenv(chunk, env)
@@ -151,6 +155,7 @@ local function World()
         FM.live[key] = { t = env.clock, kind = "c", ladder = ladder, qty = qty, own = 0, list = list }
         FM.BuySearched(key)
         w.Draw()
+        w.Settle(0.6) -- ("Check price" became "Buy": it comes on half a second later)
     end
     function w.LiveAuctions(key, ...)
         local e = { t = env.clock, kind = "i", ladder = {}, qty = 0, own = 0, list = {}, bonus = {}, aids = {} }
@@ -166,6 +171,7 @@ local function World()
         FM.live[key] = e
         FM.BuySearched(key)
         w.Draw()
+        if not w.hasty then w.Settle(0.6) end
     end
     function w.Draw()
         w.Settle()
@@ -620,13 +626,46 @@ H.test("a click on a line of the panel: a price level sets Units and Up to, an a
     FM.BuyLineClick(Lines()[3])
     H.eq(w.Line():find("Next: ", 1, true) ~= nil and FM.buyState.offer.auction.auctionID, 13, "the one clicked, above Up to")
     H.eq(FM.MoneyInput.Read(w.bar.upTo), 700, "Up to shows its price")
+    w.UpToChanged()
+    H.eq(Form().upTo, 500, "nobody typed it: the row's own stays under it")
     FM.BuyLineClick(Lines()[3])
+    w.UpToChanged()
     H.same({ FM.buyState.offer.auction.auctionID, FM.MoneyInput.Read(w.bar.upTo) }, { 11, 500 }, "clicked again: the cheapest, the row's Up to")
     FM.BuyLineClick(Lines()[3])
+    w.UpToChanged()
     w.Press()
     env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 13)
     w.Settle()
+    w.UpToChanged()
     H.same({ ah.bids, FM.buyState.offer.auction.auctionID, FM.MoneyInput.Read(w.bar.upTo) }, { { { 13, 700 } }, 11, 500 }, "bought, then the cheapest again")
+    -- the one clicked is missing from the next answer: none above the row's Up to in its place, and no click at once
+    w.LiveAuctions("2488", { 12, 520, 1 }, { 14, 700, 1 })
+    H.same({ w.Button() }, { "Buy", false }, "(none at or under Up to)")
+    FM.BuyLineClick(Lines()[2])
+    H.same({ w.Button() }, { "Buy 1", true }, "(14, above Up to)")
+    local bids = #ah.bids
+    w.hasty = true -- clicks right after an answer
+    w.LiveAuctions("2488", { 12, 520, 1 })
+    w.UpToChanged()
+    w.Press()
+    H.same({ #ah.bids - bids, w.Button() }, { 0, "Buy", false }, "14 is gone: 12 is not bought for it")
+    H.same({ FM.buyState.auction, FM.MoneyInput.Read(w.bar.upTo) }, { nil, 500 }, "the row's Up to is back")
+    w.LiveAuctions("2488", { 11, 500, 1 }, { 14, 700, 1 })
+    w.Settle(0.6)
+    w.Draw()
+    FM.BuyLineClick(Lines()[2])
+    w.LiveAuctions("2488", { 11, 500, 1 })
+    w.Press()
+    H.eq(#ah.bids, bids, "nor the cheapest by a click meant for it")
+    w.Settle(0.6)
+    w.Press()
+    H.same(ah.bids[#ah.bids], { 11, 500 }, "half a second later")
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    w.Settle()
+    -- a typed price counts
+    FM.MoneyInput.Write(w.bar.upTo, 650)
+    w.UpToChanged()
+    H.eq(Form().upTo, 650, "typed")
     -- lines that take no click say why; those that do, what it does
     for state, text in pairs({ own = "Your own auction.", gone = "Gone: bought or no longer there.", old = "A snapshot's price. Refresh checks it live.",
         buy = "Click: Buy takes this auction", level = "Click: buy down to this price", others = "not what this row buys" }) do
