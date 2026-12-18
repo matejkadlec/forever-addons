@@ -59,7 +59,7 @@ local function PlannedAt(p)
     return tonumber(p.planAt) or tonumber(p.goalFrom)
 end
 
--- What a unit of one of a pick's purchases at the AH counts at in its Invest (a pick frozen before 1.185: its "up to" price)
+-- What a unit of one of a pick's purchases at the AH counts at in its Invest (a pick frozen before 1.187: its "up to" price)
 local function UnitPrice(e)
     if type(e.cost) == "number" and e.ah > 0 then return e.cost / e.ah end
     return tonumber(e.top) or 0

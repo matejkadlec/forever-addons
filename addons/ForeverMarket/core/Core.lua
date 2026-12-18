@@ -1181,6 +1181,12 @@ function FM.AHButtonShown(name)
     return true
 end
 
+-- Whether the Buy tab is on (Settings > Tabs): a click on a row opens it at the AH (ui/table/Actions.lua), with it hidden
+-- Blizzard's own Auction House window searches the same (FM.SearchAtAH, ui/AHButton.lua; FRV-738)
+function FM.BuyTabOn()
+    return not FM.TableTabChecked or FM.TableTabChecked("buy")
+end
+
 -- A key binding's key as it is bound now ("U", "Shift-U"), nil when it has none: the help page, the tour and the
 -- settings' tooltips name it
 function FM.BoundKey(binding)

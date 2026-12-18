@@ -110,7 +110,7 @@ At the Auction House, the Buy tab lists what to buy with prices that are checked
 - **Selection:** what you sent from any tab with a row's right-click > Show on Buy tab
 - **Search:** type a name into the search box; Enter also asks the Auction House, and Recent keeps your last 30 searches
 
-Cheapest is green at or under the most to pay, orange above it, and has a grey "~" until it was checked live. Click a row: its listings show on the right, cheapest first, and the bar under them adds up what your units cost. At the Auction House a click on a row of any other tab opens what it buys here too.
+Cheapest is green at or under the most to pay, orange above it, and has a grey "~" until it was checked live. Click a row: its listings show on the right, cheapest first, and the bar under them adds up what your units cost. At the Auction House a click on a row of any other tab opens what it buys here too (with the Buy tab hidden in Settings > Tabs, it searches it on the Auction House's own Buy tab).
 
 **Buy** buys it. Stackable items: one click buys all the units at the total shown; when the Auction House asks more, the button names the new total and a second click confirms it. Gear and other items sold one by one: one auction per click, the cheapest first or the one you clicked on the right. It never buys above "Up to", never your own auctions, and not in combat. Once you have all you need of an item, the next one to buy is selected and the button stays in the same place.
 

@@ -239,12 +239,14 @@ local function CreateTable()
     end)
     -- the tab's main filters in this row (FRV-326, ui/Filters.lua), right of Rarities
     if FM.FilterRowCreate then FM.FilterRowCreate(f) end
-    -- Favorites: "Search all at the AH" (FRV-47), the Buy tab on its Favorites list (FRV-503)
+    -- Favorites: "Search all at the AH" (FRV-47), the Buy tab on its Favorites list (FRV-503), with that tab hidden the AH's
+    -- own search (FRV-738)
     f.searchAll = Button(f, "Search all at the AH", 150, SearchFavorites)
     FM.TableTip(f.searchAll, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Search all at the AH")
-        GameTooltip:AddLine("Opens the Buy tab on your favorites (the Auction House must be open): their prices are checked one after another and the list stays while you buy. Or snipe them, a row at a time (its right-click menu has it).", 1, 1, 1, true)
+        GameTooltip:AddLine((FM.BuyTabOn() and "Opens the Buy tab on your favorites (the Auction House must be open): their prices are checked one after another and the list stays while you buy."
+            or "Searches your favorites in the Auction House's own window (it must be open).") .. " Or snipe them, a row at a time (its right-click menu has it).", 1, 1, 1, true)
         GameTooltip:Show()
     end, "hover")
     -- Picks' budget row (FRV-95, FRV-126), on the line above the summary: "Picks [Y] Invest [X] % [x] | [g] [s] [c] [ ]

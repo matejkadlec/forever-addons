@@ -269,6 +269,15 @@ H.test("flip check: at the AH the flip picks are searched one by one, never whil
         IsThrottledMessageSystemReady = function() return true end,
     }
     env.InCombatLockdown = function() return env.combat == true end
+    local calls, send = {}, FM.SearchSend
+    FM.SearchSend = function(key, who, kind)
+        calls[#calls + 1] = who
+        return send(key, who, kind)
+    end
+    local function Answered(id) -- the result event, then its rows read (scan/Search.lua)
+        FM.SearchAnswered(id)
+        FM.SearchRead(id, 1, true, true)
+    end
     local seenAt = env.clock - SNAPSHOT_AGE
     FM.trade = { picks = {
         { key = "105", kind = "flip", seenAt = seenAt, mainTop = 6000, listUnits = 5, held = 0 },
@@ -284,13 +293,15 @@ H.test("flip check: at the AH the flip picks are searched one by one, never whil
     FM.GetSettings().marketEnabled = true
     H.eq(FM.FlipCheckTick(), "105", "the first flip pick")
     H.same(sent, { 105 }, "searched")
-    H.eq(FM.FlipCheckTick(), nil, "at once again: nothing (one every 3 s, and its answer first)")
-    -- its answer comes, 3 s later the next one
+    H.eq(FM.FlipCheckTick(), nil, "at once again: nothing (its answer first)")
+    -- its answer comes, then the next one
     Search(FM, LADDER)
-    env.clock = env.clock + 3
+    Answered(105)
+    env.clock = env.clock + 1
     H.eq(FM.FlipCheckTick(), "106", "the next flip pick, the craft left out")
-    env.clock = env.clock + 3
-    H.eq(FM.FlipCheckTick(), nil, "106 waits for its answer (5 s)")
+    env.clock = env.clock + 2
+    H.eq(FM.FlipCheckTick(), nil, "106 waits for its answer")
+    Answered(106)
     env.clock = env.clock + 3
     H.eq(FM.FlipCheckTick(), nil, "106 asked a moment ago, 105 confirmed: nothing until 2 minutes are over")
     env.clock = env.clock + 120
@@ -309,11 +320,20 @@ H.test("flip check: at the AH the flip picks are searched one by one, never whil
     env.combat = true
     H.eq(FM.FlipCheckTick(), nil, "in combat")
     env.combat = false
+    H.same(sent, { 105, 106 }, "nothing went out")
     env.C_AuctionHouse.IsThrottledMessageSystemReady = function() return false end
-    H.eq(FM.FlipCheckTick(), nil, "the AH's throttle is not ready")
+    H.eq(FM.FlipCheckTick(), "105", "free again, 2 minutes later: asked again")
+    H.same({ #sent, FM.SearchRequestState("105", "flips") }, { 2, "queued", "throttle" }, "the search queue sends it: the throttle is not ready")
+    -- the sniper starts: the request goes
+    FM.SnipeIsActive = function() return true end
+    FM.FlipCheckTick()
+    H.eq(FM.SearchRequestState("105", "flips"), nil, "dropped")
+    FM.SnipeIsActive = function() return false end
     env.C_AuctionHouse.IsThrottledMessageSystemReady = function() return true end
-    H.eq(FM.FlipCheckTick(), "105", "free again, 2 minutes later: searched again")
-    H.same(sent, { 105, 106, 105 }, "three searches in all")
+    env.clock = env.clock + 121
+    H.eq(FM.FlipCheckTick(), "105", "again")
+    H.same(sent, { 105, 106, 105 }, "three searches in all, each through the queue")
+    H.same({ #calls, calls[1] }, { 3, "flips" }, "no other way")
 end)
 
 H.test("flip check: a confirmation older than 5 minutes no longer counts as one", function()

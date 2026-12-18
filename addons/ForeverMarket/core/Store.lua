@@ -1092,6 +1092,38 @@ function FM.GetName(key)
     return "item:" .. tostring(key)
 end
 
+-- An AH search's answer this young tells the item's price: a click on a row of Buy or Sell checks an older one first, and
+-- nothing is bought or posted from an older one (seconds)
+FM.PRICE_FRESH = 60
+
+-- The newest answer of an AH search that tells an item's listings and its time (scan/Search.lua), nil without one. The
+-- item as a whole: the last full one (FM.live) or, partSince given, the first batch of a longer one (FM.livePartial) that
+-- came at partSince or later. bonus: the listings of that "of the ..." variant, which a search of the variant alone tells
+-- too (FRV-727: entry.bonusAt, FM.liveVariant); entry.bonus[bonus] without listings then means none listed
+function FM.LiveAnswer(key, bonus, partSince)
+    local best, bestAt
+    local function Try(e, since)
+        if type(e) ~= "table" then return end
+        local at = not e.only and e.t or nil
+        local alone = bonus and type(e.bonusAt) == "table" and e.bonusAt[bonus]
+        if alone and (not at or alone > at) then at = alone end
+        if type(at) ~= "number" or (since and at < since) or (bestAt and at <= bestAt) then return end
+        best, bestAt = e, at
+    end
+    Try(FM.live and FM.live[key])
+    if partSince then Try(FM.livePartial and FM.livePartial[key], partSince) end
+    if bonus then Try(FM.liveVariant and FM.liveVariant[key]) end
+    return best, bestAt
+end
+
+-- The item's last full answer while it is fresh and no snapshot came after it, and its time
+function FM.FreshAnswer(key)
+    local live, t = FM.LiveAnswer(key)
+    local last = FM.R().last
+    if not live or FM.Now() - t >= FM.PRICE_FRESH or (last and last.t and last.t > t) then return nil end
+    return live, t
+end
+
 -- Keep only the newest max entries of an append-only list (trimmed in batches)
 function FM.CapList(list, max)
     local n = #list

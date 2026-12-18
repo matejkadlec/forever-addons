@@ -55,7 +55,7 @@ FM.CLICK_ACTIONS = {
         tip = "On Craft, Flip, Learn (Level up too) and Items with its lists: opens the profession window on the recipe." },
     { id = "pick.recipe", name = "Open pick's recipe", group = "market", tabs = { "picks" }, default = "BUTTON1",
         guide = "pick.recipe", on = "Picks", does = "opens a craft pick's recipe away from the Auction House",
-        tip = "On a craft pick away from the Auction House: opens the profession window on its recipe with the plan's crafts. At the Auction House a plain click opens the Buy tab." },
+        tip = "On a craft pick away from the Auction House: opens the profession window on its recipe with the plan's crafts. At the Auction House a plain click shows what it buys there." },
     { id = "pick.queue", name = "Add pick to craft queue", group = "market", tabs = { "picks" }, default = "CTRL-BUTTON1",
         guide = "pick.queue", on = "Picks", does = "adds the pick to the craft queue",
         tip = "On a craft pick: puts what the plan still crafts into Forever Craft Queue, its materials first." },

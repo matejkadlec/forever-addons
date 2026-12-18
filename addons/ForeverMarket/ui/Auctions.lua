@@ -136,14 +136,6 @@ end
 
 ---------------------------------------------------------------- the views
 
--- The newer of the item's last full search answer and the first batch of a longer one (scan/Search.lua), nil with none
-local function SearchOf(key)
-    local live, part = FM.live and FM.live[key], FM.livePartial and FM.livePartial[key]
-    local best = (type(live) == "table" and IsNumber(live.t)) and live or nil
-    if type(part) == "table" and IsNumber(part.t) and (not best or part.t > best.t) then best = part end
-    return best
-end
-
 -- The newest full view of the listings of others that compete with a running row: { t, source ("scan", "feed",
 -- "other" for another AddOn's full scan, "search"), levels = { { unit, units, auctions (nil: not told), count (a
 -- snapshot's variant: its auctions, of which the level is the cheapest) }, ... } cheapest first, partial (a first
@@ -152,8 +144,9 @@ end
 local function ViewOf(row, r, cache)
     local key = row.key
     local snapT = type(r.last) == "table" and IsNumber(r.last.t) and r.last.t or nil
-    local search = SearchOf(key)
-    if search and snapT and search.t < snapT then search = nil end
+    -- the newer of the last full search answer and the first batch of a longer one; of a row's variant also one of it alone
+    local search, searchT = FM.LiveAnswer(key, row.variants and row.bonus or nil, 0)
+    if search and snapT and searchT < snapT then search = nil end
     local source = r.last and (r.last.source == "api" and "feed" or (r.last.source == "rep" and "other" or "scan")) or "scan"
     if row.variants then
         -- an item whose "of the ..." variants share its listings: the listings of the row's variant only
@@ -162,7 +155,7 @@ local function ViewOf(row, r, cache)
             local levels = {}
             for _, level in ipairs(search.bonus[row.bonus] or {}) do levels[#levels + 1] = { level[1], level[2], level[2] } end
             local unread = search.unread and search.unread[1] and search.unread[1][1] or nil
-            return { t = search.t, source = "search", levels = levels, partial = search.partial, unread = unread,
+            return { t = searchT, source = "search", levels = levels, partial = search.partial, unread = unread,
                 variant = true }
         end
         if not (snapT and FM.GearListings) then return nil end
@@ -187,7 +180,7 @@ local function ViewOf(row, r, cache)
             -- an item sold per auction: one unit per auction (the ladder sums units, not auctions)
             levels[#levels + 1] = { level[1], level[2], search.kind == "i" and level[2] or nil }
         end
-        return { t = search.t, source = "search", levels = levels, partial = search.partial }
+        return { t = searchT, source = "search", levels = levels, partial = search.partial }
     end
     if not snapT then return nil end
     local cached = cache[key]

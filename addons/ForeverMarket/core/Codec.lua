@@ -176,6 +176,13 @@ function FM.KeyFromItemKey(itemKey)
     return tostring(itemKey.itemID)
 end
 
+-- Whether a C_AuctionHouse itemKey names the whole item: one with a suffix is one "of the ..." variant of it, whose
+-- search answer tells nothing of the others (FRV-727)
+function FM.WholeItemKey(itemKey)
+    local suffix = type(itemKey) == "table" and itemKey.itemSuffix or 0
+    return not FM.IsSecret(suffix) and suffix == 0
+end
+
 function FM.ItemIDFromKey(key)
     if type(key) ~= "string" then return nil end
     return tonumber(key:match("^(%d+)"))

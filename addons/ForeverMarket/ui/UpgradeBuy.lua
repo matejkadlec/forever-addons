@@ -16,7 +16,8 @@ local _, FM = ...
 --     AUCTION_HOUSE_PURCHASE_COMPLETED for that auction, the AH's error or 10 s without either. An auction the server no
 --     longer has is not offered again, even while the AH still lists it
 --   * The game blocking PlaceBid (ADDON_ACTION_BLOCKED naming ForeverMarket) turns Buy off until /reload and offers the
---     item on the Buy tab (its Selection list, FM.BuyShowSelection, FRV-503), as a listing that cannot be told apart does
+--     item on the Buy tab (its Selection list, FM.BuyShowSelection, FRV-503; with that tab hidden in the AH's own search,
+--     FRV-738), as a listing that cannot be told apart does
 --   * No log line of its own: the "Auction won" mail books the purchase (scan/Ledger.lua), equipping it marks it as
 --     your gear (scan/Worth.lua FM.CheckGear)
 -- Calling SendSellSearchQuery and PlaceBid from ForeverMarket is verified in game (FRV-204, docs/forever-api-notes.md).
@@ -51,9 +52,11 @@ local STATE_TEXT = {
     nobuyanswer = ORANGE .. "No answer from the Auction House: check your mail before buying again.|r",
     refused = ORANGE .. "Not bought: the Auction House no longer has this listing. Look it up again for the next one.|r",
     blocked = RED .. "The game did not let the AddOn buy: the Buy tab opens it at the Auction House.|r",
+    blockedNoBuy = RED .. "The game did not let the AddOn buy: search it and buy it in the Auction House's own window.|r",
     combat = ORANGE .. "Not in combat: buy it once the fight is over.|r",
     failed = RED .. "The Auction House could not be asked for this listing.|r",
     unknown = ORANGE .. "This listing cannot be told apart from the item's other suffixes: look for it on the Buy tab.|r",
+    unknownNoBuy = ORANGE .. "This listing cannot be told apart from the item's other suffixes: search for it at the Auction House.|r",
 }
 
 local PlayerMoney = FM.PlayerGold
@@ -96,13 +99,15 @@ local function Render()
     elseif B.state == "busy" then
         line1 = ORANGE .. "The Auction House is busy (" .. tostring(B.why or "?") .. "): try again in a moment.|r"
     else
-        line1 = STATE_TEXT[B.state] or ""
+        -- the two that send you to the Buy tab have a text for that tab hidden (FRV-738)
+        line1 = not FM.BuyTabOn() and STATE_TEXT[tostring(B.state) .. "NoBuy"] or STATE_TEXT[B.state] or ""
     end
     if B.state == "gone" or B.state == "bought" then line2 = HINT .. "The row is grey in the Upgrades tab until the next scan's listings.|r" end
     window.line1:SetText(line1)
     window.line2:SetText(line2)
     B.buyEnabled = CanBuy()
     window.buy:SetEnabled(B.buyEnabled)
+    window.search:SetText(FM.BuyTabOn() and "Show on Buy tab" or "Search at the AH")
     window.search:SetShown(FM.PurchaseBlocked() or B.state == "unknown")
 end
 
@@ -189,21 +194,23 @@ local function Build()
     f.cancel:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 14)
     f.cancel:SetText("Cancel")
     f.cancel:SetScript("OnClick", function() f:Hide() end)
-    -- after a blocked purchase, or for a listing that cannot be told apart: the item on the Buy tab
+    -- after a blocked purchase, or for a listing that cannot be told apart: the item on the Buy tab, or in the AH's own
+    -- search with that tab hidden (its text: Render)
     f.search = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     f.search:SetSize(130, 24)
     f.search:SetPoint("BOTTOM", f, "BOTTOM", 0, 14)
-    f.search:SetText("Show on Buy tab")
     f.search:SetScript("OnClick", function()
         local row = B.row
         if not (row and FM.BuyShowSelection) then return end
         -- every variant of the item: which one the listing is could not be told, or the player looks for it themselves
-        local ok, why = FM.BuyShowSelection(row.name or FM.GetName(row.key), { { key = row.key } })
-        if ok then
-            f:Hide()
-        elseif why == "hidden" then
-            FM.TableHiddenLine("buy")
+        local entries = { { key = row.key } }
+        local ok
+        if FM.BuyTabOn() then
+            ok = FM.BuyShowSelection(row.name or FM.GetName(row.key), entries)
+        else
+            ok = FM.SearchAtAH(entries)
         end
+        if ok then f:Hide() end
     end)
     f.search:Hide()
     -- closed: a search still on its way is no longer listened to (a purchase on its way still is)
