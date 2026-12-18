@@ -356,6 +356,7 @@ end)
 H.test("the Buy button: a commodity at one click, a second one when dearer; then the next pick's row", function()
     local w = World()
     local FM, env, ah = w.FM, w.env, w.ah
+    w.Settle(1) -- (a purchase in the login's own second is none since it)
     w.Click(FM.trade.picks[1])
     local _, row = w.Rows()
     local need, top = row.need, row.upTo

@@ -230,7 +230,7 @@ local function PickSummary(short)
     local profit = (trade.pickProfit and FM.PicksProfitText) and (sep .. "Profit: " .. FM.PicksProfitText(trade.pickProfit, nil, "pick")) or ""
     -- your set picks together can need more than the budget (FRV-188, your choice): said in orange right after it, where
     -- a line too long for the window does not cut it off
-    local over = (trade.pickNeed or 0) > (trade.pickBudget or math.huge) + 0.5 and (ORANGE .. " over budget|r") or ""
+    local over = FM.PlanOverBudget(trade) and (ORANGE .. " over budget|r") or ""
     local budget = funds and ((short and funds.mode ~= "manual" and funds.mode ~= "both")
         and string_format("%s (%d%%)", Money(funds.budget), funds.pct or 0) or BudgetText(funds, true))
     local text = (waits ~= "" and (waits .. sep) or "") .. (funds and ("Gold: " .. GoldText(funds) .. sep .. "Budget: " .. budget .. over)
@@ -397,15 +397,26 @@ local function StepsText(p)
     local makeText, made, buyText, bought
     if p.makeStep and FM.PickMakeStep then makeText, made = FM.PickMakeStep(p) end
     -- the buy step follows your AH purchases since the plan (review round 1: "buy 31 more ...")
-    if p.buyStep and FM.PickBuyStep then buyText, bought = FM.PickBuyStep(p) end
+    -- (one that buys again what is gone has a buy step its plan did not, FRV-739)
+    if FM.PickBuyStep then buyText, bought = FM.PickBuyStep(p) end
     local function Add(step, done)
         if #parts == 0 and not p.char and (not p.frozen or p.onlyWith) then step = string.upper(step:sub(1, 1)) .. step:sub(2) end
         parts[#parts + 1] = done and (GREY .. step .. "|r") or step
     end
     local use = FM.PickLinkStep and FM.PickLinkStep(p)
     local useAt = p.buyStep or p.makeStep or 1
+    -- your units as they are there now (FRV-739): the steps that name them in place of the planned ones
+    local stock = FM.PickStockSteps and FM.PickStockSteps(p)
+    local stockAt = p.useStep or p.takeStep or p.mailStep
     for i, step in ipairs(steps) do
+        if stock and i == stockAt then
+            for _, mode in ipairs({ "use", "take", "mail" }) do
+                if stock[mode] then Add(stock[mode]) end
+            end
+        end
+        if stock and (i == p.useStep or i == p.takeStep or i == p.mailStep) then step = "" end
         if use and i == useAt then Add(use) end
+        if not p.buyStep and i == p.makeStep and buyText and buyText ~= "" then Add(buyText) end
         if i == p.makeStep and makeText then step = makeText end
         if i == p.buyStep and buyText then step = buyText end
         -- a vendor flip's: the nearest vendor as of the last plan pass (FRV-650)
@@ -443,8 +454,16 @@ end
 FM.PickStepsText = StepsText -- for the tests
 
 -- short: no section, the red line at the end of the plan's (FRV-627): your frozen picks need more than the budget
-local SECTION_TEXT = { plan = "Plan, fitting parameters", extra = "Also good, but out of scope",
+-- over: the plan's heading while it needs more than its budget (FRV-739)
+local SECTION_TEXT = { plan = "Plan, fitting parameters", over = "Plan, over your budget", extra = "Also good, but out of scope",
     short = "You don't have enough gold for this plan!" }
+
+-- Whether the plan shown needs more gold than its budget, with the amounts you set and the picks you pulled in (FRV-188):
+-- the summary's "over budget" and the heading, which then does not call it fitting (FRV-739)
+function FM.PlanOverBudget(trade)
+    local need, budget = trade and trade.pickNeed, trade and trade.pickBudget
+    return type(need) == "number" and type(budget) == "number" and need > budget + 0.5
+end
 
 -- Whether the picks you froze, accepted or pulled into the plan need more gold than its budget
 function FM.PlanOverGold(trade)

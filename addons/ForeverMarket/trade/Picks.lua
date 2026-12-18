@@ -1735,7 +1735,7 @@ end
 -- (FRV-649, FRV-650: FM.AtVendor, trade/Places.lua)
 local function BuyText(e, char)
     local text = string_format("buy %s %s", Count(e.ah + e.vendor), Name(e.key))
-    if e.vendor <= 0 then return text .. " up to " .. M(e.top) end
+    if e.vendor <= 0 then return text .. (e.top and " up to " .. M(e.top) or "") end
     local unit, offer = FM.VendorUnit(e.key, false)
     local atVendor = FM.AtVendor(e.key, unit, offer, char)
     if e.ah > 0 then
@@ -4211,10 +4211,11 @@ end
 
 -- A pick's progress: units crafted since its plan was made, its target and what is left; nil for a pick without one.
 -- A craft that makes more on average (a Legacy perk, FRV-412) counts its crafts at the sure yield (pick.sure, FRV-477):
--- its target is what its crafts make for sure, the extra units they made on top never cut the crafts still to do
+-- its target is what its crafts make for sure, the extra units they made on top never cut the crafts still to do. Units
+-- made for another pick as its material are none of it (FRV-739, FM.PickCrafted)
 function FM.PickProgress(pick)
     if type(pick) ~= "table" or type(pick.target) ~= "number" or type(pick.since) ~= "number" then return nil end
-    local crafted = FM.CraftedSince and FM.CraftedSince(pick.key, pick.since, pick.sure) or 0
+    local crafted = FM.CraftedSince and FM.CraftedSince(pick.key, pick.since, pick.sure, true) or 0
     return crafted, pick.target, math_max(0, pick.target - crafted)
 end
 
@@ -4385,18 +4386,35 @@ end
 -- = the units still to buy at the AH and at a vendor, top, bought = the units bought }, in the plan's order; the second
 -- result: whether anything was bought. The AH's from the purchase log (FM.BoughtSince, shared out over the plan's picks
 -- in their order: BoughtFor), a vendor's the same way, whichever vendor sold them (FRV-634, FRV-648). linked = the units
--- it takes from your other picks, which it does not buy (FRV-722). nil for a pick whose plan buys nothing
+-- it takes from your other picks, which it does not buy (FRV-722). lost = those among them it buys again, as they are not
+-- in your bags, bank or mail any more (FRV-739, FM.PickLost), also of an item its plan buys none of. nil for a pick that
+-- buys nothing
 function FM.PickPurchases(pick)
-    if type(pick) ~= "table" or type(pick.purchases) ~= "table" or type(pick.planAt) ~= "number" then return nil end
-    local list, changed = {}, false
-    for i, e in ipairs(pick.purchases) do
+    if type(pick) ~= "table" or type(pick.planAt) ~= "number" then return nil end
+    local list, changed, lost = {}, false, {}
+    for _, e in ipairs(FM.PickLost(pick)) do lost[e.key], lost[#lost + 1] = e, e end
+    if type(pick.purchases) ~= "table" and not lost[1] then return nil end
+    for i, e in ipairs(type(pick.purchases) == "table" and pick.purchases or EMPTY) do
         local ahPlan, vendorPlan = e.ah or 0, e.vendor or 0
         local ah = math_max(0, ahPlan - (ahPlan > 0 and BoughtFor(pick, e.key, pick.planAt) or 0))
         local vendor = math_max(0, vendorPlan - (vendorPlan > 0 and BoughtFor(pick, FM.VendorKey(e.key), pick.planAt, true) or 0))
         local bought = ahPlan - ah + vendorPlan - vendor
+        local again, top = lost[e.key], e.top
+        if again then
+            if again.vendor then vendor = vendor + again.n else ah, top = ah + again.n, again.top end
+            lost[e.key] = nil
+        end
         local linked = ah > 0 and math_min(ah, FM.LinkedUnits(pick, e.key)) or 0
-        changed = changed or bought > 0 or linked > 0
-        list[i] = { key = e.key, ah = ah - linked, vendor = vendor, top = e.top, bought = bought, linked = linked }
+        changed = changed or bought > 0 or linked > 0 or again ~= nil
+        list[i] = { key = e.key, ah = ah - linked, vendor = vendor, top = top, bought = bought, linked = linked, lost = again and again.n or 0 }
+    end
+    for _, e in ipairs(lost) do
+        if lost[e.key] then
+            local linked = math_min(e.n, FM.LinkedUnits(pick, e.key))
+            local n = e.n - linked
+            changed = true
+            list[#list + 1] = { key = e.key, ah = e.vendor and 0 or n, vendor = e.vendor and n or 0, top = e.top, bought = 0, linked = linked, lost = e.n }
+        end
     end
     return list, changed
 end
@@ -4580,11 +4598,11 @@ function FM.SetPickLeft(e, asOf)
         -- your number of a craft that makes more on average counts its crafts at the sure yield (FRV-477); units: what
         -- they made, the extra units included
         local sure = FM.SureMakesOf(e.key)
-        done = FM.CraftedSince and FM.CraftedSince(e.key, since, sure) or 0
-        units = sure and FM.CraftedSince and FM.CraftedSince(e.key, since) or nil
+        done = FM.CraftedSince and FM.CraftedSince(e.key, since, sure, true) or 0
+        units = sure and FM.CraftedSince and FM.CraftedSince(e.key, since, nil, true) or nil
         if asOf and FM.CraftedSince then
-            done = done - FM.CraftedSince(e.key, math_max(since, asOf), sure)
-            if units then units = units - FM.CraftedSince(e.key, math_max(since, asOf)) end
+            done = done - FM.CraftedSince(e.key, math_max(since, asOf), sure, true)
+            if units then units = units - FM.CraftedSince(e.key, math_max(since, asOf), nil, true) end
         end
     elseif e.from == "flip" then
         local function Bought(since)
@@ -5292,17 +5310,21 @@ end
 -- picks, FM.FrozenBoughtFor), a flip's since the scan it came from (FM.PickBuysLeft); only those before the plan's moment
 -- (P.asOf of one made again after an edit, else its pass's start, FRV-608: its read of your units is as of then, OwnedOf,
 -- what came after is progress). A craft's
--- crafts since its plan (FM.PickProgress less its base, as of P.asOf too) used their share of its materials: it buys
--- and holds back only what this plan's crafts left to make still need (review round 1 of PR 164: its units used up by its crafts were held back
+-- crafts since its plan used its materials, as the craft log says (trade/PickLinks.lua, FRV-737; of another character's
+-- pick by the share of its crafts made): it buys and holds back only what this plan's crafts left to make still need, the
+-- units it crafted for itself too (review round 1 of PR 164: its units used up by its crafts were held back
 -- from the other picks, which bought them again). frozenLeft = per AH purchase { key, ah = units still to buy, now = the
 -- same as of now (its red note), top, keep = your units it holds back }, frozenKeep = your units it holds back of
 -- materials it buys none of at the AH, frozenNeed = its Invest less the purchases it needs no more (bought for it, or
 -- for crafts made) at their prices, those at a vendor too (FRV-634: what a vendor sold you for it is bought and held back),
 -- frozenSpent = { [item] = units of its AH purchases not bought for it that its crafts need no more } (FRV-722: they used
--- what your other picks made, trade/PickLinks.lua)
+-- what your other picks made, trade/PickLinks.lua). Units of its own that are not there any more it holds back none of: it
+-- buys them again (FRV-739: in ah and now, their gold is counted with the links, FM.SettleLinks)
 function FM.FrozenNeeds(list)
     local asOf = P and P.asOf or nil
     local boughtTo = P and (P.asOf or P.now) or nil
+    FM.LinksStale()
+    local links = list[1] and FM.PickLinks(list, P and P.noStock, P and P.ownStock ~= true)
     for _, p in ipairs(list) do
         -- the share of this plan's crafts still to make (1: none made, or no craft): a carried or set craft counts its
         -- target and progress from its first plan, but its purchases and your units cover only what this plan makes
@@ -5311,12 +5333,28 @@ function FM.FrozenNeeds(list)
         local crafted = FM.PickProgress(p)
         local made = tonumber(p.made) or 0
         if crafted and made > 0 then
-            if asOf and FM.CraftedSince then crafted = crafted - FM.CraftedSince(p.key, math_max(p.since, asOf), p.sure) end
+            if asOf and FM.CraftedSince then crafted = crafted - FM.CraftedSince(p.key, math_max(p.since, asOf), p.sure, true) end
             share = math_max(0, math_min(1, 1 - (crafted - math_max(0, tonumber(p.base) or 0)) / made))
         end
-        local function Still(n) return math_ceil(share * n - 0.001) end -- what the crafts left to make need of n
         local took = type(p.took) == "table" and p.took or EMPTY
         local stock = type(took.stock) == "table" and took.stock or EMPTY
+        -- of an item: your units its plan set aside, those its crafts left to make need of all they take, the units it
+        -- crafted of it for itself and those it still crafts
+        local function Uses(key, buys)
+            local own, all, used, mine
+            if made > 0 and links.Uses then own, all, used, mine = links.Uses(p, key, boughtTo) end
+            if own then
+                local m = type(p.mats) == "table" and type(p.mats[key]) == "table" and p.mats[key] or EMPTY
+                return own, math_max(0, all - used), mine, math_max(0, math_floor(tonumber(m.craft) or 0) - mine)
+            end
+            own = math_max(0, math_floor(tonumber(stock[key]) or 0))
+            return own, math_ceil(share * (own + buys) - 0.001), 0, 0
+        end
+        -- (of these the units that are not there any more; as of an earlier moment nobody knows)
+        local function Gone(key)
+            local m = not asOf and links.missing[p] and links.missing[p][key]
+            return m and m.gone or 0
+        end
         local need = tonumber(p.invest) or 0
         local left, seen, keep, spent = {}, {}, {}, {}
         -- what it buys of each item at a vendor, and what of it is bought
@@ -5350,29 +5388,45 @@ function FM.FrozenNeeds(list)
                 return 0
             end
             local planned = math_max(0, math_floor(tonumber(b.ah) or 0))
-            local own = math_max(0, math_floor(tonumber(stock[b.key]) or 0))
             local bought = math_max(0, math_min(planned, Bought(boughtTo)))
             local boughtNow = boughtTo and math_max(0, math_min(planned, Bought(nil))) or bought
-            local still = Still(planned + own + (sold[b.key] and sold[b.key].n or 0))
+            local own, still, mine, craft = Uses(b.key, planned + (sold[b.key] and sold[b.key].n or 0))
             local ah = math_min(planned - bought, still)
             need = need - (planned - ah) * (tonumber(b.top) or 0)
             spent[b.key] = math_max(0, planned - boughtNow - still)
             local vendor, fromVendor = AtVendor(b.key, still - ah)
-            left[#left + 1] = { key = b.key, ah = ah, now = math_min(planned - boughtNow, still), top = b.top,
-                keep = math_max(0, math_min(still - ah - vendor, own + bought + fromVendor)) }
-            seen[b.key] = true
+            local there = math_max(0, math_min(still - ah - vendor - craft, own + bought + fromVendor + mine) - Gone(b.key))
+            left[#left + 1] = { key = b.key, ah = ah, now = math_min(planned - boughtNow, still), top = b.top, keep = there }
+            seen[b.key] = left[#left]
         end
         for k, v in pairs(sold) do
             if not seen[k] then
-                local own = math_max(0, math_floor(tonumber(stock[k]) or 0))
-                local still = Still(v.n + own)
+                local own, still, mine, craft = Uses(k, v.n)
                 local vendor, fromVendor = AtVendor(k, still)
-                keep[k] = math_max(0, math_min(still - vendor, own + fromVendor))
+                keep[k] = math_max(0, math_min(still - vendor - craft, own + fromVendor + mine) - Gone(k))
                 seen[k] = true
             end
         end
-        for k, n in pairs(stock) do
-            if type(k) == "string" and not seen[k] then keep[k] = Still(math_max(0, tonumber(n) or 0)) end
+        local function Keep(k)
+            if type(k) ~= "string" or seen[k] then return end
+            seen[k] = true
+            local own, still, mine, craft = Uses(k, 0)
+            keep[k] = math_max(0, math_min(still - craft, own + mine) - Gone(k))
+        end
+        for k in pairs(stock) do Keep(k) end
+        for k, m in pairs(type(p.mats) == "table" and p.mats or EMPTY) do -- what it crafts of one for itself (FRV-737)
+            if type(m) == "table" and (tonumber(m.craft) or 0) > 0 then Keep(k) end
+        end
+        -- the units it buys again at the AH
+        for _, e in ipairs(not asOf and not p.done and FM.PickLost(p, links) or EMPTY) do
+            if not e.vendor then
+                local b = type(seen[e.key]) == "table" and seen[e.key]
+                if not b then
+                    b = { key = e.key, ah = 0, now = 0, top = e.top, keep = 0 }
+                    left[#left + 1] = b
+                end
+                b.ah, b.now = b.ah + e.n, b.now + e.n
+            end
         end
         p.frozenLeft, p.frozenKeep, p.frozenNeed = left, keep, math_max(0, math_floor(need + 0.5))
         p.frozenSpent = spent
@@ -5682,12 +5736,12 @@ local function StartPass(ctx)
             -- done: its progress (at the sure yield for a craft that makes more on average, c.sure, FRV-477); units: what
             -- its crafts made, the extra units included (the ones of them you hold are listed with it)
             local sure = tonumber(c.sure)
-            local done = FM.CraftedSince and FM.CraftedSince(key, c.since, sure) or 0
-            local units = sure and FM.CraftedSince and FM.CraftedSince(key, c.since) or done
+            local done = FM.CraftedSince and FM.CraftedSince(key, c.since, sure, true) or 0
+            local units = sure and FM.CraftedSince and FM.CraftedSince(key, c.since, nil, true) or done
             if P.asOf and FM.CraftedSince then
                 local later = math_max(c.since, P.asOf)
-                done = math_max(0, done - FM.CraftedSince(key, later, sure))
-                if sure then units = math_max(0, units - FM.CraftedSince(key, later)) else units = done end
+                done = math_max(0, done - FM.CraftedSince(key, later, sure, true))
+                if sure then units = math_max(0, units - FM.CraftedSince(key, later, nil, true)) else units = done end
             end
             P.carry[key] = { target = c.target, since = c.since, held = c.held or 0, done = done, units = units, keep = c.keep }
         end
@@ -7250,7 +7304,7 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
             local sure = FM.SureMakesOf(e.key)
             P.carry = P.carry or {}
             P.carry[old.key] = { target = n, since = e.since, held = e.held, done = done,
-                units = sure and FM.CraftedSince and FM.CraftedSince(e.key, e.since) or done }
+                units = sure and FM.CraftedSince and FM.CraftedSince(e.key, e.since, nil, true) or done }
         end
         local p, reason = Evaluate(c)
         if not p then return nil, reason or "it is no pick for that amount" end
@@ -7359,14 +7413,27 @@ end
 -- already, buysOff) is the flip's (FRV-608, FM.FlipBoughtFor: its units stayed whole, so a Shift+click could not tell
 -- what the sniper had bought for it). logged: without a purchase that waits for the server's answer (FM.SnipeInFlight),
 -- for what is saved; upTo: as of that moment, without the purchases of the log since (FrozenOf in trade/PickState.lua).
--- What it takes from your other picks it does not buy (FRV-722), but in those two
+-- What it takes from your other picks it does not buy (FRV-722), and the units of its own that are not there any more it
+-- buys again (FRV-739: lost, part of ah; also an item its plan buys none of), but in those two
 function FM.PickBuysLeft(pick, logged, upTo)
     local list = {}
     local done = type(pick) == "table" and FM.PickDone(pick) -- a completed pick buys nothing more (FRV-626)
+    local lost = {}
+    for _, e in ipairs(not (logged or upTo) and type(pick) == "table" and FM.PickLost(pick) or EMPTY) do
+        if not e.vendor then lost[#lost + 1], lost[e.key] = e, e end
+    end
     for _, b in ipairs(type(pick) == "table" and pick.buys or EMPTY) do
         local linked = not (done or logged or upTo) and FM.LinkedUnits(pick, b.key) or 0
-        list[#list + 1] = { key = b.key, top = b.top,
-            ah = done and 0 or math_max(0, (b.ah or 0) - FM.UnitsBought(pick, b.key, logged, upTo) - linked) }
+        local again = lost[b.key] and lost[b.key].n or nil
+        lost[b.key] = nil
+        list[#list + 1] = { key = b.key, top = b.top, lost = again,
+            ah = done and 0 or math_max(0, math_max(0, (b.ah or 0) - FM.UnitsBought(pick, b.key, logged, upTo)) + (again or 0) - linked) }
+    end
+    -- what its plan buys none of, but has to now
+    for _, e in ipairs(lost) do
+        if lost[e.key] then
+            list[#list + 1] = { key = e.key, top = e.top, lost = e.n, ah = math_max(0, e.n - FM.LinkedUnits(pick, e.key)) }
+        end
     end
     return list
 end

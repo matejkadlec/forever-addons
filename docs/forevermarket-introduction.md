@@ -100,7 +100,7 @@ Paths are relative to `addons/ForeverMarket/` unless they start with `tests/` or
 | "Keep edits" | On: amounts you typed survive a new plan |
 | "Auto-refresh" | Off (the default): the plan stays as it is until Refresh; a changed Picks setting waits for it too (Refresh glows). On: also the triggers ticked in Settings > Picks, a deep scan alone at first |
 | Picks formula | "Optimized profit", "Maximize PPG", "Maximize PPH": how the plan weighs gold against time |
-| The list | Two sections, "Plan, fitting parameters" and "Also good, but out of scope"; each pick is a row and a second line with its steps ("Buy 144 Heavy Leather up to 2s 75c  >  make 12  >  list at 1g 09s for 24h") |
+| The list | Two sections, "Plan, fitting parameters" ("Plan, over your budget" when your own picks need more than it) and "Also good, but out of scope"; each pick is a row and a second line with its steps ("Buy 144 Heavy Leather up to 2s 75c  >  make 12  >  list at 1g 09s for 24h") |
 | Amount box in a row | Click the number, type yours, Enter: that pick changes, the others stay until the next plan. White = the plan's number, light blue = yours, red = unmet |
 | Status icon | A warning sign (under your minimum profit) or a red cross (loses money now) |
 | "N hidden" in the footer | Hidden flip picks; a click shows them again |

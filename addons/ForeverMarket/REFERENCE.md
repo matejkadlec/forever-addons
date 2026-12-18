@@ -2046,7 +2046,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   the budget)" ("it uses" for one pick), "(one more would add under 5%)", "(spread, not all into one pick)", "(the most
   a plan has)", or FRV-133's reasons when the plan itself found fewer than the count it chose (`pickCountWhy`); its
   tooltip says "N picks, chosen dynamically: ..." and why; hovering it shows the budget, whose gold, the minimum profit, the gold the plan needs and its Expected (the line can run past the window's width with both boxes of a pair checked) and that reason in full. The header and the list sit two rows lower on this tab (one until 1.34). Two sections (1.17, they replace the orange "beyond your gold now" and
-  the footer sentence): **Plan, fitting parameters**, then **Also good, but out of scope** (1.20; "Plan: fits your gold" and
+  the footer sentence): **Plan, fitting parameters** ("Plan, over your budget" since 1.188, FRV-739, while the plan needs
+  more than its budget, as the summary's "over budget" says: your numbers, or picks you accepted, froze or pulled in), then **Also good, but out of scope** (1.20; "Plan: fits your gold" and
   "Also good, beyond your gold" before, which read as if the second could not be afforded. Each of its picks is
   judged on its own with one pick's share of the plan's gold, as if the plan did not exist, so it can take the place
   of a plan pick, not be added to it; up to 20 picks together; `pick.extra`; the heading's tooltip says so since 1.151,
@@ -2086,7 +2087,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     scan) saw less gold and no material, and shrank or dropped the pick you were buying for (the maintainer's Warbear
     Woolies, 2026-12-03). Now that plan holds the units and keeps the pick: its Gold is what is left, the bought units
     are taken from the mailbox. A unit counts once: a purchase made before a look is in its reading, one made after it
-    is on its way until the next look, and a mail taken out leaves the reading while its units enter your bags. The
+    is on its way until the next look, and a mail taken out leaves the reading while its units enter your bags. Since
+    1.188 (FRV-739) a purchase is on its way until a list of your mail has shown its mail, also one made before the look:
+    a mailbox opened again soon still shows the list of the visit before, so a new plan bought those units again. The
     plan uses your bags first, then the bank, then the mail; a material the plan uses only from your mail is a pickup
     step, "take 90 Warbear Leather from the mailbox" after the use step and before the buy step, never bought again;
     one partly in your bags reads "use 216 Rugged Leather from your bags, bank and mailbox"; a later pick's units come
@@ -2487,9 +2490,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         each batch names its materials), also through a material the pick crafts itself: the salt is used once the
         leggings' own hides are cured. Hides that are gone are cured again: as many as the picks still need beyond what
         is there, what they still cure and what they still buy, so a hide a craft leaves over, one another pick's crafts
-        took and that pick makes or buys again, or one of a pick that makes hides to sell is not missing. A batch counts
-        for the pick that makes its item first, up to its target, then for the picks that craft that item for
-        themselves, the older plan first. What was neither bought nor set aside for the pick came from what
+        took and that pick makes or buys again, or one of a pick that makes hides to sell is not missing. Whom a batch was
+        for: One unit, one pick, below. What was neither bought nor set aside for the pick came from what
         was there at that craft: the maker's units stay charged to it, whatever else of the item you hold; any other was
         yours ("2 of yours" in the tooltip). A purchase that waits for the server's answer counts as there. When the craft took units another pick had set aside, bought or crafted for
         itself, as many are made or bought again, until the pick that took them is completed. A half made or completed
@@ -2505,6 +2507,30 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       * **Sniper and craft queue**: "Add plan to sniper" sends only what is still to buy ("Nothing to snipe ...: your other
         picks make what it needs"); when a link ends later, a Shift+click on the pick adds the units again. "Add plan to
         queue" puts the maker's recipe before the pick's.
+    * **One unit, one pick** (1.188, FRV-736, FRV-737, FRV-739; `trade/PickLinks.lua`): a unit you hold counts for one
+      pick, and only while it is there. Until 1.187 a pick counted the units its plan had set aside from your stock until
+      it was completed, whatever became of them: "use 2 Rugged Hide from your bags" with 1 in the bags, the sniper done
+      at 1 of 1.
+      * **What is there**: your bags, bank and mail, with your purchases on their way. A unit bought for a pick is "bought",
+        never also one of "your" units. The steps name what is there and where ("use 1 Rugged Hide from your bags",
+        "take 2 Rugged Hide from the mailbox"); while it is as planned they read as planned.
+      * **What is gone** (sold, used in a craft that was not the pick's): the pick buys it again, also in its Invest, the
+        Buy tab and the sniper ("buy 2 more Rugged Hide", the tooltip: "2 of yours are gone (used, sold or another pick has
+        them): bought again"). Where several picks set aside the same item, your frozen and accepted picks keep theirs and
+        the last pick misses it. Units back in your bags come off again.
+      * **Nothing is bought again while something is not read**: right after a login before the bags are loaded, while the
+        mailbox holds more mail than it shows, and with purchases of before the login until you opened the mailbox once.
+      * **Whom you crafted for**: hides cured while Devilsaur Leggings cure their own are the leggings', not progress of
+        the Cured Rugged Hide pick, and do not accept it when it is out of scope (until 1.187 they did both, which also
+        pulled its gold into a plan that had spent the budget). A pick that crafts an item as its material comes before the
+        item's own pick when that one is out of scope, or when it is frozen or accepted and the item's own is not; else the
+        item's own pick comes first, up to its target. Decided when the batch is logged (`craftsFor` in Data format);
+        batches of before 1.188 count as they did.
+      * **A new plan** and a changed amount leave the units a frozen pick set aside, bought or crafted for itself and
+        still needs out of what the other picks use or list.
+      * **A purchase two picks share** (FRV-736) goes to what each still has to buy after the units it takes from other
+        picks. What was bought for a pick beyond what its crafts still need (they took a unit that was another's) is there
+        for the next pick that buys the item. Not yet verified in game
     * Stock picks show the units they list and Learn picks their 1 recipe ("-" until 1.166), neither can be set. A saved sort of the Picks tab
       follows its columns past the Amount and status columns.
     * The sniper follows an edit within the plan (`FM.SnipeFollowPlan(picks, at, true)`): every traced pick gets
@@ -2851,7 +2877,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     grey "bought the materials" once nothing is left to buy; since 1.171 (FRV-634) the units a pick buys at a **vendor** follow
     your vendor purchases since the plan the same way, shared among the picks by the same rule under a key of their own
     (`FM.VendorKey`), also of an accepted or frozen pick and whatever the planned price was (the plan used your stock first, so the purchases are what
-    the target needs beyond it; the use step stays as planned). Any vendor's sale counts, not only the one's the step
+    the target needs beyond it; since 1.188 the use step names what is there now, One unit, one pick below). Any vendor's sale counts, not only the one's the step
     names (FRV-648), and since 1.177 the tooltip's material lines follow your purchases too, at the AH and at a vendor:
     "bought 10, buy 12 more at 90c", "bought 22" (`FM.PickPurchases`, the one count of both). A purchase waits in
     your mail until you take it out, and a plan made again counts it only then. A plan Auto-refresh makes carries each craft pick that is in it again over
@@ -6022,6 +6048,10 @@ per purchase.
     from there, so none is counted twice. Your own number of an item (typed in the window, not a pick's) stays yours.
     The chat line says "The sniper follows the plan: ..." for a follow within the plan shown (an amount you set, a
     purchase by hand). Not yet verified in game
+  * Your bags, bank and mail are followed too (1.188, FRV-739): units of yours a traced pick of the plan shown had set
+    aside that are gone (Picks: One unit, one pick) raise what the sniper buys for it by exactly that many, 1/1 becomes
+    1/3, the one time a follow within a plan goes above what you sent; back in your bags, they come off again. Only for
+    picks you sent, 2 seconds after the change (the look at your stock), never during combat. Not yet verified in game
   * Shift+right-click starts again: each item's limit becomes what the pick still has to buy and Bought
     now starts at 0 ("count started again"). That fits a new plan, whose numbers already leave out what you hold: 100
     of 144 bought, Refresh, the plan asks for 44: Shift+right-click gives 0/44. It sends what is still to buy like
@@ -6350,7 +6380,9 @@ Picks skip).
   hash of which readings that counted; `mark` (1.38) = `x` left out, it rose without a purchase to match, or `r` a new
   baseline), `bank[char]` `t|id:all:free,...` and `mailbox[char]` `t|money|id:count,...` as last seen;
   `mailboxFull[char]` (1.108, FRV-397) the second of that mailbox reading when it showed every mail the server holds
-  and came while the mailbox was open, absent when it did not (the item cost pool trusts only such a reading)
+  and came while the mailbox was open, absent when it did not (the item cost pool trusts only such a reading);
+  `mailboxLate[char]` `t|t:id:n,...` (1.188, FRV-739, optional, base 36) the second of that reading and your AH purchases
+  of before it whose mail no list had shown by then (second, item ID, units): still on their way
 * `gearBank[char]` (1.55, FRV-206, optional, made at the first close of the bank) `t|key/variant,key/variant,...`: the
   weapons and armor in the character's bank as last read while it was open (t = when, `FM.Stamp`; key the item ID,
   variant `FM.GearVariant` of its link as in `last.gear`, empty for an item without a suffix; sorted, each once), written
@@ -6490,6 +6522,10 @@ Picks skip).
   characters or This character; `m` = the version of the rule that chose it at the character's first login with 1.75
   (its own values of 1.68 to 1.74 differed from the account's: "char", else "all" and its table went), absent when you
   chose it. A character without an entry is on All characters. `/fm forget` removes it, `/fm wipe confirm` keeps it
+* `craftsFor` (1.188, FRV-739, optional) `{ [key] = { ["t,char"] = { [pick's item] = crafts } } }`: of a batch of the craft
+  log (`crafts`, its time and character) the crafts made for a pick that makes the item itself as a material, no progress of
+  the item's own pick. A batch without an entry counts for the item's own pick, as all did before; an entry goes with its
+  line of the log
 * `crafts` `t,key,units,crafts,char,spell,mats` the craft log (1.21): one line per Create / Create All batch, t =
   its start (epoch seconds), key = the product, units made, crafts done, char = the crafting character, spell =
   the recipe ID; `mats` = `key:units:copper:held` per material joined by `/`, copper = the used units' basis at the
@@ -6572,7 +6608,8 @@ Picks skip).
   2 of PR 73: its units when `at` was set and what clicks of that plan added since (1.158, FRV-608), kept while the trace
   is written again within that plan, so `sent` less
   what it still has is what the sniper bought for it under that plan; an entry without it counts as nothing bought,
-  no conversion); `tracedMax` the most the item's picks may still buy together as of
+  no conversion; `lost`, 1.188, FRV-739, optional: of `n` the units that are only bought because what its plan had set aside
+  of yours is gone, none = 0); `tracedMax` the most the item's picks may still buy together as of
   `tracedGot` (what they were sent with less what was bought for them); `traceId` which trace a purchase was counted
   in (a failed one goes back to that trace only); a
   `pct` from before 1.25 is left unused), `budget[character] = { base, since, reset, total, day, spent[key], units[key] }`
