@@ -1,67 +1,25 @@
 local H = require("harness")
+local P = require("pvp_client")
 
 -- ForeverPvPGearing loaded whole on stubs, its files in the .toc's order (FRV-675): the saved settings' defaults and
 -- cleanup, the table per character, /fpg and /fpg debug with values the client hides; and the shipped reward data
 -- (FRV-676). What the live client answers is the in-game test's job.
 
-local FOLDER = "addons/ForeverPvPGearing"
-local FILES = {}
-for line in io.lines(FOLDER .. "/ForeverPvPGearing.toc") do
-    local file = line:match("^([%w_\\]+%.lua)%s*$")
-    -- the shared file has its own tests (tests/jimsforeveraddons)
-    if file and file ~= "JimsForeverAddOns.lua" then FILES[#FILES + 1] = (file:gsub("\\", "/")) end
-end
 
-local SECRET = { "secret" }
-
--- The AddOn loaded and logged in. before(env) changes the client's answers
-local function Load(settings, data, before)
-    local ns, env = H.LoadAddon(FOLDER, FILES, function(env)
-        env.ForeverPvPGearingSettings, env.ForeverPvPGearingDB = settings, data
-        env.issecretvalue = function(value) return value == SECRET end
-        env.UnitGUID = function() return "Player-6842-0B57A1" end
-        env.UnitNameUnmodified = function() return "Elfiehu", "Ntress" end
-        local create = env.CreateFrame
-        env.CreateFrame = function(...)
-            local frame = create(...)
-            frame.Text = create()
-            function frame:SetChecked(on) self.checked = on end
-            function frame:GetChecked() return self.checked end
-            return frame
-        end
-        local category = { GetID = function() return 1 end }
-        env.Settings = {
-            RegisterCanvasLayoutCategory = function() return category end,
-            RegisterCanvasLayoutSubcategory = function(_, _, name)
-                env.pageName = name
-                return category
-            end,
-            RegisterAddOnCategory = function() end
-        }
-        if before then before(env) end
-    end)
-    env.FireEvent("ADDON_LOADED", "ForeverPvPGearing")
-    env.FireEvent("PLAYER_LOGIN")
-    return ns, env
-end
+local Load, Has, SECRET = P.Load, P.Has, P.SECRET
 
 -- What /fpg <text> prints, one string without the color codes
 local function Type(env, text)
     env.printed = {}
     env.SlashCmdList.FPG(text)
-    return (table.concat(env.printed, "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
-end
-
-local function Has(text, part)
-    if not text:find(part, 1, true) then
-        error(string.format("%q is not in:\n%s", part, text), 2)
-    end
+    return P.Plain(env)
 end
 
 H.test("a first login: the defaults, the version and the character's table", function()
     local ns, env = Load()
     H.same(env.ForeverPvPGearingSettings, { enabled = true }, "settings")
-    H.same(env.ForeverPvPGearingDB, { version = 1, characters = { ["6842-Elfiehu Ntress"] = {} } }, "data")
+    H.same(env.ForeverPvPGearingDB, { version = 1, characters = { ["6842-Elfiehu Ntress"] = {} },
+        prices = {} }, "data")
     H.eq(#env.printed, 0, "no loaded line of its own")
     H.eq(env.SLASH_FPG1, "/fpg", "slash command")
     H.eq(env.pageName, "PvP Gearing", "settings page")
@@ -84,7 +42,7 @@ H.test("the saved data: a character's table is created once and kept, a newer bu
         later = true })
     H.eq(ns.GetCharacter(), mine, "kept")
     H.same(env.ForeverPvPGearingDB, { version = 7, characters = { ["6842-Elfiehu Ntress"] = mine, ["1-Bank"] = other },
-        later = true }, "nothing lost")
+        prices = {}, later = true }, "nothing lost")
 end)
 
 H.test("no table for a character the client does not name", function()

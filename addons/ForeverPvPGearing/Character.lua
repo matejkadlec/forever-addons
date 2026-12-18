@@ -1,0 +1,377 @@
+local _, ns = ...
+
+-- What the character has (FRV-678): Honor, Tarnished Undermine Reals, rank and Rank Points, the rewards, seals and
+-- marks worn, in the bags and in the bank. Each is read from the game at login and on change, never counted by the
+-- AddOn, and saved per character (ns.GetCharacter()). From two readings it notices a purchase and a seal used. A value
+-- the client hides or does not tell leaves the last good reading in place.
+
+local L = ns.L
+local COLOR = ns.COLOR
+local IsSecret = ns.IsSecret
+
+local ipairs = ipairs
+local next = next
+local pairs = pairs
+local pcall = pcall
+local type = type
+local string_format = string.format
+local CreateFrame = CreateFrame
+local C_Timer = C_Timer
+
+-- The worn slots: head to ranged, without the shirt
+local FIRST_WORN, LAST_WORN, SHIRT = 1, 18, 4
+
+-- What this session has read of the gear; before both, a reading may still be the last session's
+local readBags, readWorn = false, false
+-- The items held at the reading before (ns.HeldItems), nil before the first whole one
+local lastHeld
+local bankOpen = false
+-- The watch for purchases while a merchant is open (ns.StartWatch), and for a moment after
+local merchantOpen, watch = false, nil
+local closings = 0
+
+--------------------------------------------------------------------------------
+-- Reading the game
+--------------------------------------------------------------------------------
+
+-- The player's class file and faction, nil while the client does not tell
+function ns.ClassAndFaction()
+    local ok, _, class = pcall(UnitClass, "player")
+    if not ok or IsSecret(class) or not ns.CLASS_BITS[class or ""] then
+        class = nil
+    end
+    local faction = ns.Ask(UnitFactionGroup, "player")
+    if faction ~= "Alliance" and faction ~= "Horde" then
+        faction = nil
+    end
+    return class, faction
+end
+
+-- A currency's { amount, cap }; the last one when its amount cannot be read
+local function ReadCurrency(id, last)
+    local info = ns.Ask(C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo, id)
+    local amount = type(info) == "table" and ns.Number(info.quantity)
+    if not amount then
+        return last
+    end
+    return { amount = amount, cap = ns.Number(info.maxQuantity) or (last and last.cap) }
+end
+
+-- The rank as the Character window's PvP page reads it (PVPRankFrame.lua): { level, points and needed = the Rank Points
+-- into it and the ones it takes, total, weekLevel and weekCap = the rank and the total this week's cap reaches }; nil
+-- while ranks are unavailable
+local function ReadRank()
+    local api = C_MajorFactions
+    local info = ns.Ask(api and api.GetMajorFactionProgressionInfo, ns.RANK_FACTION)
+    if type(info) ~= "table" then
+        return nil
+    end
+    local function Total(level)
+        return level and ns.Number(ns.Ask(api.GetTotalReputationForRenownLevel, ns.RANK_FACTION, level))
+    end
+    local level, points = ns.Number(info.renownLevel), ns.Number(info.renownReputationEarned)
+    local base = level == 0 and 0 or Total(level)
+    if not (level and points and base) then
+        return nil
+    end
+    local weekLevel = ns.Number(info.currentWeekProgressiveMaxLevel)
+    return { level = level, points = points, needed = ns.Number(info.renownLevelThreshold), total = base + points,
+        weekLevel = weekLevel, weekCap = Total(weekLevel) }
+end
+
+-- The rewards, seals and marks in the containers first to last: { [item] = count }, whether they hold anything at all,
+-- and how many slots they have; nil when something in them is hidden or not told
+local function ReadContainers(first, last)
+    local api = C_Container
+    if not (api and api.GetContainerNumSlots and api.GetContainerItemID and api.GetContainerItemInfo) then
+        return nil
+    end
+    local counts, any, total = {}, false, 0
+    for bag = first, last do
+        local slots = ns.Number(ns.Ask(api.GetContainerNumSlots, bag))
+        if not slots then
+            return nil
+        end
+        total = total + slots
+        for slot = 1, slots do
+            local ok, id = pcall(api.GetContainerItemID, bag, slot)
+            if not ok or IsSecret(id) then
+                return nil
+            end
+            if id then
+                any = true
+                if ns.IsTracked(id) then
+                    local info = ns.Ask(api.GetContainerItemInfo, bag, slot)
+                    local count = type(info) == "table" and ns.Number(info.stackCount)
+                    if not count then
+                        return nil
+                    end
+                    counts[id] = (counts[id] or 0) + count
+                end
+            end
+        end
+    end
+    return counts, any, total
+end
+
+local function ReadBags(char)
+    local index = Enum and Enum.BagIndex or {}
+    local counts, any = ReadContainers(index.Backpack or 0, index.ReagentBag or 5)
+    -- bags without a single item are bags not loaded yet (or gone already, at a logout)
+    if counts and any then
+        char.bags, readBags = counts, true
+    end
+end
+
+-- The bank, only while it is open. An empty one counts only once its items had the time to load
+local function ReadBank(char, emptyCounts)
+    local index = Enum and Enum.BagIndex or {}
+    local counts, any, slots = ReadContainers(index.CharacterBankTab_1 or 6, index.CharacterBankTab_9 or 14)
+    if counts and slots > 0 and (any or emptyCounts) then
+        char.bank, char.bankTime = counts, ns.Now()
+    end
+end
+
+-- What is worn: { [slot] = link }; the enchant is the link's second field
+local function ReadWorn(char)
+    local worn, last = {}, char.worn or {}
+    for slot = FIRST_WORN, LAST_WORN do
+        if slot ~= SHIRT then
+            local ok, id = pcall(GetInventoryItemID, "player", slot)
+            if not ok or IsSecret(id) then
+                return
+            end
+            if id then
+                local link = ns.Ask(GetInventoryItemLink, "player", slot)
+                if ns.LinkItem(link) ~= id then
+                    link = ns.LinkItem(last[slot]) == id and last[slot] or "item:" .. id
+                end
+                worn[slot] = link
+            end
+        end
+    end
+    -- nothing worn at a session's first reading: the gear has not loaded yet
+    if next(worn) ~= nil or readWorn then
+        char.worn, readWorn = worn, true
+    end
+end
+
+-- When the running PvP week ends (the weekly reset), epoch seconds; nil while the client does not tell
+local function WeekEnd()
+    local left = ns.Number(ns.Ask(C_DateAndTime and C_DateAndTime.GetSecondsUntilWeeklyReset))
+    return left and left > 0 and ns.Now() + left or nil
+end
+
+--------------------------------------------------------------------------------
+-- Purchases and seals
+--------------------------------------------------------------------------------
+
+-- An item as its link, else its name, else its ID
+function ns.ItemText(id)
+    local ok, name, link = pcall(C_Item and C_Item.GetItemInfo, id)
+    if ok and not IsSecret(link) and type(link) == "string" then
+        return link
+    elseif ok and not IsSecret(name) and type(name) == "string" then
+        return name
+    end
+    return "item " .. id
+end
+
+local function AddHistory(char, line)
+    if type(char.history) ~= "table" then
+        char.history = {}
+    end
+    line.time = ns.Now()
+    char.history[#char.history + 1] = line
+end
+
+-- Compare this reading with the ones before: the seals used, and while a merchant is open the purchases
+local function Notice(char)
+    -- not before both are read in this session: what changed while the AddOn was off is owned, not noticed
+    if not (readBags and readWorn) then
+        return
+    end
+    local held = ns.HeldItems(char)
+    for _, seal in ipairs(lastHeld and ns.SealsUsed(lastHeld, held) or {}) do
+        AddHistory(char, { item = seal.item, from = seal.from })
+        ns.Print(L.SEAL_USED, string_format(L.SEAL_USED_VALUE, ns.ItemText(seal.from) .. COLOR.ORANGE,
+            ns.ItemText(seal.item)))
+    end
+    lastHeld = held
+    local reading = { honor = char.honor and char.honor.amount, held = held }
+    if not watch then
+        watch = merchantOpen and ns.StartWatch(reading) or nil
+        return
+    end
+    for _, bought in ipairs(ns.StepWatch(watch, reading, ns.Now())) do
+        local price = ns.PriceOf(ns.GetStore().prices, bought.item)
+        AddHistory(char, { item = bought.item, count = bought.count, honor = price.honor, marks = price.marks,
+            gold = price.gold })
+        ns.Print(L.BOUGHT, string_format(bought.count > 1 and L.BOUGHT_SEVERAL or L.BOUGHT_VALUE,
+            ns.ItemText(bought.item) .. COLOR.ORANGE, ns.PriceText(price), bought.count))
+    end
+end
+
+--------------------------------------------------------------------------------
+-- When it reads
+--------------------------------------------------------------------------------
+
+local Queue
+
+-- Read everything once (a hundred cheap calls) and compare it with the last reading
+function ns.ReadCharacter()
+    local char = ns.GetDB().enabled and ns.GetCharacter()
+    if not char then
+        return
+    end
+    local class, faction = ns.ClassAndFaction()
+    char.class, char.faction = class or char.class, faction or char.faction
+    char.honor = ReadCurrency(ns.CURRENCIES.honor, char.honor)
+    char.real = ReadCurrency(ns.CURRENCIES.real, char.real)
+    local rank, weekEnd = ReadRank(), WeekEnd()
+    if rank then
+        char.rank = rank
+        if weekEnd then
+            char.weeks = type(char.weeks) == "table" and char.weeks or {}
+            ns.NoteWeek(char.weeks, weekEnd, rank.total)
+        end
+    end
+    ReadBags(char)
+    ReadWorn(char)
+    char.time = ns.Now()
+    Notice(char)
+    -- half a purchase: look again when its wait is over, even if nothing happens until then
+    if watch and watch.since then
+        Queue(ns.PURCHASE_WAIT + 1)
+    end
+end
+
+-- The Rank Points a week the saved weeks show (ns.RankPace)
+function ns.CharacterPace(char)
+    local weekEnd = WeekEnd()
+    if not weekEnd then
+        return nil
+    end
+    return ns.RankPace(char.weeks, weekEnd)
+end
+
+-- Read after a moment: the events of one change come together
+local queued = {}
+Queue = function(delay)
+    if queued[delay] then
+        return
+    end
+    queued[delay] = true
+    C_Timer.After(delay, function()
+        queued[delay] = nil
+        ns.ReadCharacter()
+    end)
+end
+local SOON = 0.5
+
+-- The AddOn was switched on or off: what happens while it is off is not noticed later
+function ns.RestartReadings()
+    readBags, readWorn, lastHeld, watch = false, false, nil, nil
+    Queue(SOON)
+end
+
+local function ReadOpenBank(emptyCounts)
+    local char = bankOpen and ns.GetDB().enabled and ns.GetCharacter()
+    if char then
+        ReadBank(char, emptyCounts)
+    end
+end
+
+local HANDLERS = {
+    -- the bags and the gear load in the first moments; their events ask for a reading too
+    PLAYER_ENTERING_WORLD = function() Queue(3) end,
+    BANKFRAME_OPENED = function()
+        bankOpen = true
+        ReadOpenBank(false)
+        C_Timer.After(1, function() ReadOpenBank(true) end)
+    end,
+    BANKFRAME_CLOSED = function() bankOpen = false end,
+    -- the bank at once: a move just before it closes is not lost
+    BAG_UPDATE_DELAYED = function()
+        ReadOpenBank(true)
+        Queue(SOON)
+    end,
+    PLAYERBANKSLOTS_CHANGED = function()
+        ReadOpenBank(true)
+        Queue(SOON)
+    end,
+    MERCHANT_SHOW = function()
+        merchantOpen = true
+        -- where a purchase starts from
+        ns.ReadCharacter()
+    end,
+    MERCHANT_CLOSED = function()
+        merchantOpen, closings = false, closings + 1
+        local closing = closings
+        -- the last purchase may still be on its way
+        C_Timer.After(2, function()
+            if not merchantOpen and closing == closings then
+                ns.ReadCharacter()
+                watch = nil
+            end
+        end)
+    end
+}
+for _, event in ipairs({ "CURRENCY_DISPLAY_UPDATE", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED", "UPDATE_FACTION",
+    "PLAYER_EQUIPMENT_CHANGED" }) do
+    HANDLERS[event] = function() Queue(SOON) end
+end
+
+local events = CreateFrame("Frame")
+for event in pairs(HANDLERS) do
+    events:RegisterEvent(event)
+end
+events:SetScript("OnEvent", function(_, event)
+    HANDLERS[event]()
+end)
+
+--------------------------------------------------------------------------------
+-- /fpg debug
+--------------------------------------------------------------------------------
+
+-- What is saved of this character, as lines of plain text
+function ns.CharacterDebugLines()
+    ns.ReadCharacter()
+    local char = ns.GetCharacter()
+    if not char then
+        return { "saved: the game does not tell who this character is" }
+    end
+    local lines = {}
+    local function Add(text, ...)
+        lines[#lines + 1] = string_format(text, ...)
+    end
+    if char.real then
+        Add("Tarnished Undermine Reals: %s of %s", char.real.amount, char.real.cap or "?")
+    end
+    local rank = char.rank
+    if rank then
+        Add("Rank Points in total: %s, this week's cap %s", ns.Thousands(rank.total),
+            rank.weekCap and ns.Thousands(rank.weekCap) or "?")
+    end
+    local pace, weeks = ns.CharacterPace(char)
+    if pace then
+        Add("Rank Points a week: %s (%s)", ns.Thousands(pace),
+            weeks > 0 and "whole weeks: " .. weeks or "so far, no whole week yet")
+    end
+    local marks = {}
+    for _, mark in ipairs(ns.MARKS) do
+        marks[#marks + 1] = string_format("%s %d + %d", L.BATTLEGROUNDS[mark.battleground],
+            (char.bags or {})[mark.item] or 0, (char.bank or {})[mark.item] or 0)
+    end
+    Add("marks saved (bags + bank%s): %s", char.bank and "" or ", which was not open yet", table.concat(marks, ", "))
+    local owned = {}
+    for id in pairs(ns.HeldItems(char)) do
+        if ns.ITEMS[id] or ns.SEAL_SLOT[id] then
+            owned[#owned + 1] = ns.ItemText(id) .. COLOR.YELLOW
+        end
+    end
+    table.sort(owned)
+    Add("rewards and seals owned: %s", #owned > 0 and table.concat(owned, ", ") or "none")
+    Add("purchases and seals noticed: %d", #(char.history or {}))
+    return lines
+end

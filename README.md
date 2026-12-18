@@ -400,13 +400,16 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 🏅 Will pick the next PvP reward to aim for and tell you how to get it. **This is only the groundwork:** there is no plan and no window yet.
 
-- `/fpg debug` prints your PvP rank and Rank Points, your Honor, your marks of honor (bags, and with the bank) and which AddOn restrictions the game has in force
+- `/fpg prices` lists what every PvP reward of your class costs, in Honor, marks and gold, and who sells it. The prices come with the AddOn and are confirmed when you open the PvP vendor; a vendor that asks another price wins, and the chat tells you once
+- It notices when you buy a PvP reward or use a seal, says so in the chat and keeps it in a history
+- It keeps per character what you own: Honor, marks (bags and bank), rank, Rank Points per week and the PvP gear you wear or hold
+- `/fpg debug` prints your PvP rank and Rank Points, your Honor, your marks of honor (bags, and with the bank), the rewards you own and which AddOn restrictions the game has in force
 - It already ships the list of the Honor rewards of every class and both factions, which the plan will be built on
 - It only reads: it never buys, queues or uses an item for you
 - Slash commands:
   - `/fpg` shows help
   - `/fpg on` and `/fpg off` enable/disable the AddOn without reloading the UI
-  - `/fpg debug` prints what is listed above
+  - `/fpg prices` and `/fpg debug` print what is listed above
   - `/fpg help` shows help
 - Settings panel: `Jim's Forever AddOns -> PvP Gearing`: enable
 

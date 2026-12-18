@@ -1,9 +1,10 @@
 local addonName, ns = ...
 
--- ForeverPvPGearing: picks the next PvP reward to aim for and says how to get it (designed in FRV-663). So far the
--- groundwork (FRV-675): the messages, the saved settings and data, /fpg, and /fpg debug, which prints what the game
+-- ForeverPvPGearing: picks the next PvP reward to aim for and says how to get it (designed in FRV-663). This file is
+-- the groundwork (FRV-675): the messages, the saved settings and data, /fpg, and /fpg debug, which prints what the game
 -- tells about rank, Rank Points, Honor and marks. It only reads: it never buys, queues or uses an item.
--- Core.lua holds the pure logic, Data/Items.lua the rewards and the IDs of the marks and currencies.
+-- Core.lua holds the pure logic, Data/ the rewards, prices and vendors, Vendor.lua reads the prices at the vendors,
+-- Character.lua what the character has.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -11,6 +12,8 @@ local COLOR = ns.COLOR
 local print = print
 local ipairs = ipairs
 local pairs = pairs
+local pcall = pcall
+local time = time
 local type = type
 local tostring = tostring
 local string_format = string.format
@@ -58,6 +61,31 @@ local function IsSecret(value)
 end
 ns.IsSecret = IsSecret
 
+-- The first value a function of the client gives, nil when the function is missing or fails or hides the value
+function ns.Ask(fn, ...)
+    if not fn then
+        return nil
+    end
+    local ok, value = pcall(fn, ...)
+    if not ok or IsSecret(value) then
+        return nil
+    end
+    return value
+end
+
+-- A number that is not hidden, else nil
+function ns.Number(value)
+    if IsSecret(value) or type(value) ~= "number" then
+        return nil
+    end
+    return value
+end
+
+-- The server's time, epoch seconds
+function ns.Now()
+    return ns.Number(ns.Ask(GetServerTime)) or time()
+end
+
 -- "secret" for a hidden value, else the value as text (debug lines)
 local function ShowValue(value)
     if IsSecret(value) then
@@ -90,6 +118,11 @@ local db, store
 -- The saved settings (defaults before ADDON_LOADED, so early calls never fail)
 function ns.GetDB()
     return db or ns.DEFAULTS
+end
+
+-- The saved data (ForeverPvPGearingDB), nil before ADDON_LOADED
+function ns.GetStore()
+    return store
 end
 
 -- The character's first name and surname as Blizzard joins them (Camelot's NameUtil), nil while it cannot be read
@@ -129,6 +162,7 @@ function ns.SetAddonEnabled(enabled)
     end
     db.enabled = enabled
     ns.Print(string_format(enabled and L.ENABLED or L.DISABLED, ADDON_DISPLAY_NAME))
+    ns.RestartReadings()
     if ns.RefreshSettingsPanel then
         ns.RefreshSettingsPanel()
     end
@@ -226,8 +260,13 @@ end
 -- Print what the client answers now (for the in-game test)
 local function PrintDebug()
     ns.Print(string_format(L.DEBUG_HEADER, ADDON_DISPLAY_NAME, GetVersion()), db.enabled and L.ON or L.OFF)
-    for _, line in ipairs({ RankText(), HonorText(), MarksText(), RestrictionsText(),
-        "reward data: build " .. ns.DATA_BUILD }) do
+    local lines = { RankText(), HonorText(), MarksText(), RestrictionsText() }
+    for _, line in ipairs(ns.CharacterDebugLines()) do
+        lines[#lines + 1] = line
+    end
+    lines[#lines + 1] = ns.PricesDebugText()
+    lines[#lines + 1] = "reward data: build " .. ns.DATA_BUILD
+    for _, line in ipairs(lines) do
         print("  " .. COLOR.YELLOW .. line .. "|r")
     end
 end
@@ -243,6 +282,7 @@ local function PrintHelp()
         { "", L.HELP_BARE },
         { " on", L.HELP_ON },
         { " off", L.HELP_OFF },
+        { " prices", L.HELP_PRICES },
         { " debug", L.HELP_DEBUG },
         { " help", L.HELP_HELP }
     }) do
@@ -253,6 +293,7 @@ end
 local SUBCOMMANDS = {
     ["on"] = { handler = function() ns.SetAddonEnabled(true) end, args = 0 },
     ["off"] = { handler = function() ns.SetAddonEnabled(false) end, args = 0 },
+    ["prices"] = { handler = function() ns.PrintPrices() end, args = 0 },
     ["debug"] = { handler = PrintDebug, args = 0 },
     ["help"] = { handler = PrintHelp, args = 0 }
 }
