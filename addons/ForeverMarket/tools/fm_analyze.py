@@ -2601,9 +2601,11 @@ def _flip_dump_report(dump, use):
     if use.own:
         text += (' Read that way, the robust price moves by over 1%% at %d of the %d saved records that show auctions of '
                  'yours.' % (use.moved, use.own))
-    _say(text + ' The buyers can read higher: an auction you took down and listed again in another quantity, or at a '
-         'price over 30% away, can count as bought there, where an in-game scan knows it as yours and counts a repost '
-         '(not measured).')
+    _say(text + ' The buyers can read higher or lower. Higher: an auction you took down and listed again in another '
+         'quantity, or at a price over 30% away, can count as bought there, where an in-game scan knows it as yours and '
+         'counts a repost. Lower: an auction of yours that was bought while another seller listed the same quantity at '
+         '70 to 130% of its price counts as a repost there, where an in-game scan counts the buyer. By how much, and '
+         'which of the two weighs more, is not measured.')
 
 
 def cmd_flips(m, args):
