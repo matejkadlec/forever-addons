@@ -103,6 +103,13 @@ H.test("the Rank Points a week", function()
     ns.NoteWeek(weeks, reset + 6 * WEEK, 0)
     ns.NoteWeek(weeks, reset + 6 * WEEK, 800)
     H.same(weeks[reset + 6 * WEEK], { start = 200, last = 800 }, "a reading not loaded")
+    -- a week whose only reading is a low one has gained nothing, in it and after it
+    weeks = { [reset] = { start = 4000, last = 4300 } }
+    ns.NoteWeek(weeks, reset + WEEK, 0)
+    H.same({ ns.RankPace(weeks, reset + WEEK) }, { 300, 1 }, "the low week running")
+    H.same({ ns.RankPace(weeks, reset + 2 * WEEK) }, { 150, 2 }, "and over")
+    weeks[reset + WEEK] = { start = 4300, drop = 0 }
+    H.same({ ns.RankPace(weeks, reset + 2 * WEEK) }, { 150, 2 }, "as 0.2.1 saved it")
 end)
 
 -- A client with this gear: env.worn, env.bags and env.bank = { [slot] = item or { item, count } }, env.honor and

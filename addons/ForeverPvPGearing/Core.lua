@@ -442,7 +442,8 @@ function ns.NoteWeek(weeks, weekEnd, total)
         end
     end
     if not week then
-        week = { start = before and weeks[before].last or total, partial = not before or nil }
+        local start = before and weeks[before].last or total
+        week = { start = start, last = start, partial = not before or nil }
         weeks[weekEnd] = week
     end
     -- a new season starts again from nothing; one low reading alone (drop) may be one the client had not loaded
@@ -464,7 +465,8 @@ function ns.RankPace(weeks, weekEnd)
     local gains, oldest, most = {}, nil, 0
     for at, week in pairs(weeks or {}) do
         local ago = math_floor((weekEnd - at) / WEEK + 0.5)
-        local gain = week.last - week.start
+        -- 0.2.1 could save a week without its last reading
+        local gain = (week.last or week.start) - week.start
         gains[ago] = gain
         most = math_max(most, gain)
         if week.partial then
