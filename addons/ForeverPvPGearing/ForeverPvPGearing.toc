@@ -1,0 +1,19 @@
+## Interface: 16001
+## Title: |cFFFF8000Forever|r PvP Gearing
+## Notes: The PvP rewards, your rank, Honor and marks: the groundwork of an AddOn that picks the next PvP reward to aim for and says how to get it.
+## Category: Jim's Forever AddOns
+## IconTexture: Interface\Icons\INV_Jewelry_TrinketPVP_01
+## Author: Matej Kadlec (https://github.com/matejkadlec)
+## Version: 0.1.0
+## X-License: All Rights Reserved
+## X-Repository: https://github.com/matejkadlec/forever-addons
+## X-Release-Exclude: tools
+## OptionalDeps: Pawn, TomTom, Auctionator
+## SavedVariables: ForeverPvPGearingSettings, ForeverPvPGearingDB, JimsForeverAddOnsDB
+
+JimsForeverAddOns.lua
+Locale.lua
+Data\Items.lua
+Core.lua
+ForeverPvPGearing.lua
+SettingsPanel.lua

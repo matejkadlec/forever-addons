@@ -14,8 +14,8 @@
 --   * the list price no longer follows today's price (FRV-214 until 1.72; FRV-135: on the saved data the flips it lifted
 --     over 110% of the usual price lost money): at most 110% of the usual price, the tooltip says so;
 --     FM.UsualPrice's third value is still the median of today's scans' cheapest
---   * while the AH is open the flip picks of the plan shown are searched one by one, at most one search every 3 s,
---     each again after 2 minutes, never while the sniper searches, the AH is busy, Blizzard shows a Buy or Sell page,
+--   * while the marketplace shows at the AH (with "Check the plan's flips at the AH" on, FRV-729) the flip picks of the
+--     plan shown are searched one by one, each again after 2 minutes, never while the sniper searches, the AH is busy, Blizzard shows a Buy or Sell page,
 --     or in combat
 -- What the AH answers is the in-game test's job.
 
@@ -291,6 +291,23 @@ H.test("flip check: at the AH the flip picks are searched one by one, never whil
     H.eq(FM.FlipCheckTick(), nil, "the marketplace off: nothing")
     H.same(sent, {}, "nothing searched")
     FM.GetSettings().marketEnabled = true
+    -- only while its window shows, and not with the setting off; a request that waits leaves the queue (FRV-729)
+    local shown = false
+    FM.TableShown = function() return shown end
+    H.eq(FM.FlipCheckTick(), nil, "the marketplace's window closed: nothing")
+    shown = true
+    H.eq(FM.GetSettings().flipCheck, true, "on by default")
+    FM.GetSettings().flipCheck = false
+    H.eq(FM.FlipCheckTick(), nil, "the setting off: nothing")
+    FM.SearchRequest("106", "c", "flips")
+    FM.FlipCheckTick()
+    H.same({ #sent, FM.SearchRequestWaiting("flips") }, { 1, false }, "one that waits is dropped")
+    FM.SearchAnswered(106)
+    FM.SearchRead(106, 1, true, true)
+    table.remove(sent)
+    table.remove(calls)
+    env.clock = env.clock + 1
+    FM.GetSettings().flipCheck = true
     H.eq(FM.FlipCheckTick(), "105", "the first flip pick")
     H.same(sent, { 105 }, "searched")
     H.eq(FM.FlipCheckTick(), nil, "at once again: nothing (its answer first)")
@@ -460,6 +477,7 @@ H.test("flip check: the answers to its own searches are logged once per 10 minut
     FM.IsOwnChar = function() return false end
     FM.KeepDepth = function() end
     FM.FeedAuctionatorItem = function() end
+    FM.TableShown = function() return true end
     FM.dataVersion = FM.dataVersion or 0
     local function Records() return select(2, (FM.R().items["105"].s or ""):gsub("s%w+,", "")) end
     local function Answer()

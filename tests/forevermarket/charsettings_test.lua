@@ -550,7 +550,7 @@ H.test("scope: every key of FM.DEFAULTS is the scope's, a character's filter or 
         timingChat = true, -- /fm perf on (FRV-564)
         chatLogin = true, snipeChat = true, -- the login line, the sniper's chat lines (FRV-595), like chatSummary
         -- what happens by itself at the Auction House (FRV-596), like autoDeepScan
-        undercutOnOpen = true, ahButtons = true, openWithAH = true, closeWithAH = true, snipeReopen = true,
+        undercutOnOpen = true, flipCheck = true, ahButtons = true, openWithAH = true, closeWithAH = true, snipeReopen = true,
         -- the windows' scale (FRV-597), the Sell tab's length (FRV-599), the dates (FRV-600)
         scaleMarket = true, scaleSniper = true, tableSellLength = true, dateFormat = true }
     local unsorted = {}

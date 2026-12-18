@@ -10,7 +10,8 @@ local _, FM = ...
 --     most the total shown, at a second one ("Confirm <new total>", only for the row you see, Units and Up to locked
 --     meanwhile) when it is above; an item sold per auction one auction per click, the cheapest at or under Up to or the
 --     one clicked in the panel. Never yours, never above Up to or your gold, never from listings older than
---     FM.PRICE_FRESH seconds, never in combat, never while another purchase waits.
+--     FM.PRICE_FRESH seconds (the button reads "Check price" then, and a click checks), never in combat, never while
+--     another purchase waits.
 --     After a purchase Need, Cheapest and Listed follow at once; at Need 0 the next row with something to buy is selected
 --     and the button stays where it is. A call the game blocked: Buy off until /reload, the button opens the item on
 --     Blizzard's own Buy page instead
@@ -18,16 +19,19 @@ local _, FM = ...
 --     of Plan, FM.BuyShowSelection a row's shopping list, FM.BuyShowList a whole list
 --   * The filter row: the search box (typing shows the Search list; Enter also asks the AH, one browse query, and keeps
 --     the text in the history), Recent (the last 30 texts searched), List (Plan, Flips, Favorites, Watchlist,
---     Selection, Search) and "Only what is left to buy" (hides the rows whose Need is 0)
+--     Selection, Search), "Only what is left to buy" (hides the rows whose Need is 0) and Check all
 --   * Rows: Item, Need, Up to, Cheapest (of others: green at or under Up to, orange above it; "~" before it while the
 --     price is the latest snapshot's, not checked live yet), Listed; each column sorts, a group stays together
---   * Live prices: while the tab shows at the AH the search queue (scan/SearchQueue.lua) checks the selected row first,
---     then the list's rows in their order, QUEUE_KEEP of them waiting at a time and none again within a minute unless
---     Refresh; the answers (scan/Search.lua FM.live) price the rows and the listings at once. Every check ends on screen
---     (FRV-726): a price, "none listed", or the bar's line that the AH did not answer. Only an answer counts as checked
---   * The listings panel: the selected item's listings cheapest first (yours marked), a running total of units and
---     gold, the answer's age and Refresh; the listings the bar's units take up to its price are marked. An item sold
---     per auction lists each auction with its name ("of the ..."), its buyout and its time left
+--   * Live prices: an item is searched (the search queue, scan/SearchQueue.lua) only when you ask (FRV-729), nothing by
+--     time: a row selected by a click or sent by another tab, unless its live price is younger than a minute; Refresh;
+--     Check price; Check all (every row of the list once, in the background, QUEUE_KEEP waiting at a time); and once the
+--     item a purchase bought or failed to buy. The answers (scan/Search.lua FM.live) price the rows and the listings at
+--     once. Every check ends on screen (FRV-726): a price, "none listed", or the bar's line that the AH did not answer
+--   * The listings panel: the selected row's listings cheapest first, a running total of units and gold, where they are
+--     from and Refresh; the listings the bar's units take up to its price are marked. An item sold per auction lists each
+--     auction with its name ("of the ..."), its buyout and its time left; of a variant's row only its variant's. Every
+--     line reacts to a click or tells in its tooltip why it does not (line.state, FM.BuyListingLines; FRV-730): an
+--     auction is the next one to buy, a price level sets Units and Up to down to it
 --   * No call into AuctionHouseFrame: only C_AuctionHouse functions and events (the search queue's and trade/Buy.lua's)
 
 local type = type
@@ -52,23 +56,25 @@ local HEAD = "|cFFFFD100"
 
 local BUY_LIST_W = 540   -- the list's width, from the window's inset (its columns: 220 + 70 + 95 + 95 + 60)
 FM.BUY_LIST_W = BUY_LIST_W
-local QUEUE_KEEP = 2     -- the tab's requests waiting in the search queue at a time
+local QUEUE_KEEP = 2     -- Check all's requests waiting in the search queue at a time
 local LINE_H = 18        -- a listing line of the panel
-local SELECTED_AGAIN = 40 -- the selected row is checked again this often, so Buy never meets listings a minute old
 local BOUGHT_AGAIN = 1.5 -- seconds after a purchase before its item is checked again (a click buys the next one at once)
 local SAID_KEEP = 12     -- the bar names the last purchase this long
-local CLICK_PAUSE = 0.5  -- after a stackable item was bought or the selection moved on by itself Buy takes no click this long:
-                         -- a double click buys once
+local CLICK_PAUSE = 0.5  -- after a stackable item was bought, the selection moved on by itself, "Check price" became "Buy" or the
+                         -- auction you clicked went, Buy takes no click this long: a double click buys once
 local ADVANCE_KEEP = 10  -- a purchase moves the selection on when its Need reaches 0 within this many seconds
 local UPTO_NAME = "ForeverMarketBuyUpTo" -- MoneyInputFrameTemplate names its boxes after its frame
 
 -- selected / selKey = the selected row's id and key; form = the bar's values for it ({ id, units, upTo, unitsSet,
--- upToSet }); askedT[key] = FM.Now() of the tab's last request of it; rows = the item rows shown, in their order (the
--- queue's order); keys = their keys as a set; variants = the keys of rows that are one "of the ..." of an item; auction =
--- the auction clicked in the panel (its ID); offer = what a click on Buy buys (Offer below); again[key] = when an item is
--- checked again after a purchase; said = { text, t } of the last purchase; advance = { pos, t } of a purchase of the
--- selected row; pausedAt = since when Buy takes no click (CLICK_PAUSE); want = the group whose first row a click on
--- another tab asked for
+-- upToSet, held = the checked price Up to stays at, at = the time of its row's price, follow = that time when you asked
+-- for a new one }); askedT[key] = FM.Now() of the tab's last request of it; rows = the item rows shown, in their order (the
+-- order of Check all); keys = their keys as a set; variants = the keys of rows that are one "of the ..." of an item;
+-- auction, auctionUnit = the auction clicked in the panel (its ID and price); offer = what a click on Buy buys (Offer
+-- below); check = the row a click on "Check price" checks, asking = the one it did; again[key] = when an item is checked
+-- again after a purchase; said = { text, t } of the last purchase; advance = { pos, t } of a purchase of the selected
+-- row; pausedAt = since when Buy takes no click (CLICK_PAUSE); want = the group whose first row a click on another tab
+-- asked for; sent = that row was selected and is to be checked; all = Check all on its way ({ keys, at, t, list, waits }),
+-- allSent = another tab's button asked for it
 local U = { selected = nil, selKey = nil, form = nil, askedT = {}, rows = {}, keys = {}, variants = {}, shown = false,
     again = {} }
 FM.buyState = U -- for the tests
@@ -157,22 +163,6 @@ local function PriceOf(key, bonus)
     return nil, nil
 end
 FM.BuyPriceOf = PriceOf -- for the tests
-
--- The last live check of an item that was answered, as a GetTime(), nil when never
-local function Checked(key, bonus)
-    local live, liveT = Searched(key, bonus)
-    return live and GetTime() - math_max(0, FM.Now() - liveT) or nil
-end
-
--- When an item was tried last, for the pace of the tab's checks: now while a check of it runs, else its last answer or the
--- end of a check that failed, so a failed one is not asked over and over (Refresh and a click on the row ask at once).
--- Another asker's check whose answer the tab cannot use (only a first batch) does not count: the tab asks itself then
-local function Tried(key)
-    if FM.SearchRequestState and FM.SearchRequestState(key, "buy") then return GetTime() end
-    local at = Checked(key)
-    local ended = FM.SearchRequestFailed and FM.SearchRequestFailed(key, "buy") and FM.SearchRequestEnded(key, "buy")
-    return ended and (not at or ended.at > at) and ended.at or at
-end
 
 -- That the last check of an item failed (no answer, or refused, twice), nil when it did not
 local function FailedText(key)
@@ -272,7 +262,7 @@ local function Select(row)
     if row and row.id == U.selected then return end
     FM.PurchaseStop()
     U.selected, U.selKey = row and row.id or nil, row and row.key or nil
-    U.form, U.auction, U.advance = nil, nil, nil
+    U.form, U.auction, U.advance, U.asking = nil, nil, nil, nil
 end
 
 -- Whether a click could buy something of a row: units to buy, and listings of others at or under its Up to; unseen: units
@@ -294,7 +284,7 @@ local function KeepSelected(rows)
     end
     if U.want then
         local want, first = U.want, nil
-        U.want = nil
+        U.want, U.sent = nil, true
         for _, row in ipairs(rows) do
             if row.group == want then
                 if IsNumber(row.need) and row.need > 0 then return Select(row) end
@@ -378,7 +368,7 @@ FM.BUY_COLUMNS = {
         sort = function(r) return r.need end },
     { title = "Up to", tip = "Up to: the most to pay per unit. Plan: the plan's max price; Flips: the price the flip buys up to; else the \"Drops to\" price of the item's price watch.",
         width = 95, text = function(r) return Money(r.upTo) end, sort = function(r) return r.upTo end },
-    { title = "Cheapest", tip = "Cheapest: the cheapest unit of others now. Green: at or under Up to; orange: above it. \"~\": the latest snapshot's price, not checked live yet: at the AH the tab checks every row in turn, the selected one first.",
+    { title = "Cheapest", tip = "Cheapest: the cheapest unit of others now. Green: at or under Up to; orange: above it. \"~\": the latest snapshot's price, not checked live. Select the row, or use Check all.",
         width = 95, text = CheapestText, sort = function(r) return r.cheapest end },
     { title = "Listed", tip = "Listed: the units of others on the AH (yours are named in the row tooltip).", width = 60,
         text = function(r) return IsNumber(r.listed) and Count(r.listed) or (GREY .. "-|r") end,
@@ -400,45 +390,106 @@ local function Form(row)
     if form.units and pending and pending.id_row == row.id then return form end
     -- not typed: they follow the purchases and the live answers
     if not form.unitsSet then form.units = IsNumber(row.need) and row.need or 1 end
-    if not form.upToSet then form.upTo = row.upTo or row.cheapest end
+    if not form.upToSet then
+        -- a row without a max price of its own: the cheapest price of its first live answer, which only falls by itself:
+        -- it rises with the answer to a check you asked for (follow), never with the one after a purchase or another
+        -- search's, so the next click buys no dearer listing the bar moved on to. Read from the answer the offer is made
+        -- of, not from the row, which the list makes again a moment later: no offer comes without its held price
+        local p, at = PriceOf(row.key, row.bonus)
+        local ladder = at and Ladder(p, row.bonus)
+        local cheapest = ladder and ladder[1] and ladder[1][1]
+        if cheapest and FM.Now() - at < FM.PRICE_FRESH then
+            if form.follow and at ~= form.follow then form.held, form.follow = nil, nil end
+            form.held = math_min(form.held or cheapest, cheapest)
+        end
+        local upTo = row.upTo or form.held or cheapest or row.cheapest
+        -- it rose: a click on its way was meant for what the bar showed before
+        if form.upTo and upTo and upTo > form.upTo then PauseClicks() end
+        form.upTo, form.at = upTo, at
+    end
     return form
 end
 FM.BuyForm = Form -- for the tests
 
--- The listings of a price info cheapest first, each { unit, qty, own, left, link, sum (units of others up to it),
--- cost (their gold), mark (units of it the take reaches), auctionID, gone (the server no longer has it), other (another
--- variant than bonus: not this row's) }: a search's every listing (an item's auctions with their links), the snapshot's
--- levels of others and yours. take: FM.BuyTake's answer for the bar's units
-function FM.BuyListingLines(p, take, bonus)
-    local lines = {}
-    if type(p) ~= "table" then return lines end
-    if type(p.list) == "table" then
+-- You asked for the selected row's price (Refresh, Check price): its default Up to follows the answer, also up
+local function FollowAnswer()
+    if U.form then U.form.follow = U.form.at or 0 end
+end
+
+-- The bar's max price: the form's, or the price of the auction you clicked when that is above it (as long as it is chosen)
+local function UpTo(form)
+    if form.upTo and U.auction and U.auctionUnit and U.auctionUnit > form.upTo then return U.auctionUnit end
+    return form.upTo
+end
+
+-- The listings of a price info cheapest first, each { state, unit, qty, left, link, auctionID, sum (units of others up to
+-- it), cost (their gold), mark (units of it the take reaches), upto (units of others at or under its price) }. state is
+-- what a click on the line does, or why it does nothing (FRV-730):
+--   "buy"     an auction you can buy: the next one to buy
+--   "level"   a price level of a stackable good: the bar's units and max price down to it
+--   "own"     yours
+--   "gone"    bought, or the server no longer has it
+--   "old"     a snapshot's, not checked live
+--   "others"  the last line of a variant's row: n = the auctions of the item's other variants, which are not listed
+-- p: a search's every listing (an item's auctions with their links) or the snapshot's levels of others and yours; live: it
+-- is a search's. take: FM.BuyTake's answer for the bar's units. bonus: of a row of one "of the ..." variant; seen: that
+-- variant's snapshot prices (SnapshotPrices), its lines until a search tells its listings (the snapshot's levels mix every
+-- variant)
+function FM.BuyListingLines(p, take, bonus, live, seen)
+    local lines, others = {}, 0
+    if type(p) == "table" and type(p.list) == "table" then
         for _, e in ipairs(p.list) do
-            lines[#lines + 1] = { unit = e.unit, qty = e.qty, own = e.own, left = e.left, link = e.link, auctionID = e.auctionID,
-                gone = e.gone, other = bonus ~= nil and not e.own and e.bonus ~= bonus or nil }
+            local of = e.bonus or FM.ListingBonus(e)
+            if bonus ~= nil and of ~= bonus and not (e.own and of == nil) then
+                if not e.gone then others = others + e.qty end
+            else
+                lines[#lines + 1] = { unit = e.unit, qty = e.qty, left = e.left, link = e.link, auctionID = e.auctionID,
+                    state = e.own and "own" or e.gone and "gone" or not live and "old" or p.kind ~= "i" and "level"
+                        or e.auctionID and "buy" or "old" }
+            end
         end
-    elseif type(p.ladder) == "table" then
-        for _, level in ipairs(p.ladder) do lines[#lines + 1] = { unit = level[1], qty = level[2] } end
+    elseif bonus ~= nil then
+        for i, unit in ipairs(not live and seen or {}) do lines[i] = { unit = unit, qty = 0, state = "old" } end
+    elseif type(p) == "table" and type(p.ladder) == "table" then
+        for _, level in ipairs(p.ladder) do
+            lines[#lines + 1] = { unit = level[1], qty = level[2], state = live and p.kind ~= "i" and "level" or "old" }
+        end
         for unit, n in pairs(type(p.ownLevels) == "table" and p.ownLevels or {}) do
-            lines[#lines + 1] = { unit = unit, qty = n, own = true }
+            lines[#lines + 1] = { unit = unit, qty = n, state = "own" }
         end
         table_sort(lines, function(a, b)
             if a.unit ~= b.unit then return a.unit < b.unit end
-            return (a.own and 1 or 0) < (b.own and 1 or 0)
+            return (a.state == "own" and 1 or 0) < (b.state == "own" and 1 or 0)
         end)
     end
     local units, cost = 0, 0
     local takes = take and take.units or 0
     for _, line in ipairs(lines) do
-        if not (line.own or line.gone or line.other) then
+        if line.state ~= "own" and line.state ~= "gone" then
             local before = units
             units = units + line.qty
             cost = cost + line.qty * line.unit
-            if before < takes then line.mark = math_min(line.qty, takes - before) end
+            if before < takes and line.qty > 0 then line.mark = math_min(line.qty, takes - before) end
         end
         line.sum, line.cost = units, cost
     end
+    for i = #lines, 1, -1 do
+        local after = lines[i + 1]
+        lines[i].upto = after and after.unit == lines[i].unit and after.upto or lines[i].sum
+    end
+    if others > 0 then lines[#lines + 1] = { state = "others", n = others } end
     return lines
+end
+
+-- The snapshot's prices of a variant's row, cheapest first: what it saw of that variant, else the row's own price
+local function SnapshotPrices(row)
+    local prices = {}
+    for _, g in ipairs(FM.GearListings(row.key) or {}) do
+        if g.bonus == row.bonus then prices[#prices + 1] = g.buyout end
+    end
+    if not prices[1] then prices[1] = row.cheapest end
+    table_sort(prices)
+    return prices
 end
 
 local function SelectedRow()
@@ -484,7 +535,7 @@ function FM.BuyTooltipLines(tip, row)
         Line(tip, "At or under Up to", Count(under) .. GREY .. " units of others|r")
     end
     tip:AddLine(GREY .. (row.at and ("Prices of a search " .. FM.FormatAge(FM.Now() - row.at) .. " ago.")
-        or "Prices of the latest snapshot, not checked live yet; at the AH the tab checks every row in turn.") .. "|r", 1, 1, 1, true)
+        or "Prices of the latest snapshot, not checked live. Select the row, or use Check all.") .. "|r", 1, 1, 1, true)
 end
 
 -- The hints at the bottom of the hover tooltip, each from the help source (FM.GuideHint)
@@ -517,20 +568,20 @@ function FM.BuyEmptyText()
         .. (FM.ahOpen and " Press Enter in the search box to ask the Auction House." or "")
 end
 
--- "  ·  12 of 20 checked live" at the AH (the footer, ui/table/Layout.lua)
+-- "  ·  12 of 20 checked live" at the AH (the footer, ui/table/Layout.lua), and what Check all waits for
 function FM.BuyFooterNote()
     if not FM.ahOpen then return "  ·  prices from the latest snapshot until the AH opens" end
     local live = 0
     for _, row in ipairs(U.rows) do
         if row.live then live = live + 1 end
     end
-    return string_format("  ·  %d of %d checked live", live, #U.rows)
+    return string_format("  ·  %d of %d checked live", live, #U.rows) .. (U.all and U.all.waits and "  ·  " .. U.all.waits or "")
 end
 
 ---------------------------------------------------------------- the queue
 
--- Asks the search queue for an item for the tab (selected: the selected row, which somebody waits for; else one of the
--- list's rows, in the background). anew: what the last answer listed could not be bought
+-- Asks the search queue for an item for the tab (selected: the selected row, which somebody waits for; else in the
+-- background). anew: the last answer does not count as the check
 local function Ask(key, selected, anew)
     if not (type(key) == "string" and FM.ahOpen and FM.SearchRequest) then return false end
     if not selected and FM.SearchRequestState(key, "buy") then return false end
@@ -540,29 +591,58 @@ local function Ask(key, selected, anew)
     return true
 end
 
--- The tab's requests leave the search queue; their items count as never asked, unless an answer came since
-local function DropRequests()
-    if FM.SearchRequestDrop then FM.SearchRequestDrop("buy") end
+-- The tab's requests leave the search queue (background: Check all's only); their items count as never asked, unless an
+-- answer came since
+local function DropRequests(background)
+    U.all, U.allSent = nil, nil
+    if FM.SearchRequestDrop then FM.SearchRequestDrop("buy", background) end
     for key, t in pairs(U.askedT) do
         local live = Searched(key)
-        if not (live and live.t >= t) then
+        if not (live and live.t >= t) and not FM.SearchRequestState(key, "buy") then
             U.askedT[key] = nil
         end
     end
 end
 
--- An item is checked at the AH again, unless a check of it waits or is on its way already. renew: before its price gets
--- old, so the answer the tab has does not count as the check
-local function Again(key, selected, renew)
-    if FM.SearchRequestState(key, "buy") then return end
-    local anew = renew or U.again[key] ~= nil
-    U.again[key] = nil
-    Ask(key, selected, anew)
+-- The selected row is checked, unless its live price is younger than a minute
+local function CheckSelected()
+    local row = SelectedRow()
+    if not row then return end
+    local _, at = PriceOf(row.key, row.bonus)
+    if not (at and FM.Now() - at < FM.PRICE_FRESH) then Ask(row.key, true) end
 end
 
--- While the tab shows at the AH: the selected row again every SELECTED_AGAIN seconds and an item just bought, then the
--- list's rows into the search queue in their order, QUEUE_KEEP of them waiting at a time; hidden, its requests that have
--- not gone out leave the queue, and a price that waits for your second click is given up
+-- Where an item is in Check all (FM.BuyCheckAllNext): its check ended, or any search answered it, since the click; one that
+-- waits tells what for
+local function AllState(key)
+    local all = U.all
+    local state, why = FM.SearchRequestState(key, "buy")
+    if state then
+        if state == "queued" and why ~= "answer" and why ~= "throttle" then all.waits = all.waits or FM.SearchRequestText(key, "buy") end
+        return "running"
+    end
+    local ended = FM.SearchRequestEnded(key, "buy")
+    if ended and ended.at >= all.at then return "done" end
+    local _, liveT = Searched(key)
+    return liveT and liveT >= all.t and "done" or nil
+end
+
+-- Check all goes on: its next items into the search queue; over once every one had its check, or with another list
+local function DriveAll()
+    local all = U.all
+    if all.list ~= ListId() then return DropRequests(true) end
+    local waited = all.waits
+    all.waits = nil
+    local free = QUEUE_KEEP - FM.SearchRequestCount("buy")
+    local keys, left = FM.BuyCheckAllNext(all.keys, U.keys, AllState, free)
+    for _, key in ipairs(keys) do Ask(key, false) end
+    if left == 0 then U.all = nil end
+    if (left == 0 or all.waits ~= waited) and FM.RefreshTable then FM.RefreshTable() end
+end
+
+-- Every half second while the tab shows at the AH: what you asked for goes into the search queue (the row another tab
+-- sent, Check all) and the item of a purchase; hidden, its requests that have not gone out leave the queue, and a price
+-- that waits for your second click is given up. Nothing starts by time (FRV-729)
 local function Drive()
     local shown = FM.ahOpen and Shown()
     if not shown then
@@ -570,26 +650,47 @@ local function Drive()
             DropRequests()
             FM.PurchaseStop()
         end
-        U.shown = false
+        U.shown, U.sent, U.again = false, nil, {}
         return
     end
     U.shown = true
-    if not (FM.SearchRequestCount and FM.BuyQueueOrder) then return end
-    if U.selKey then
-        if FM.SearchRequestState(U.selKey, "buy") and not FM.SearchRequestAsked(U.selKey, "buy") then
-            Ask(U.selKey, true) -- it waited as one of the list's rows when it became the selected one (FRV-728)
-        end
-        local at = Tried(U.selKey)
-        if not at or GetTime() - at >= SELECTED_AGAIN then Again(U.selKey, true, at ~= nil) end
+    if U.sent then
+        U.sent = nil
+        CheckSelected()
+        UpdateBar()
     end
     for key, at in pairs(U.again) do
-        if GetTime() >= at then Again(key, key == U.selKey) end
+        -- (the answer the tab has does not count: it lists what was bought or could not be)
+        if GetTime() >= at and not FM.SearchRequestState(key, "buy") then
+            U.again[key] = nil
+            Ask(key, key == U.selKey, true)
+        end
     end
-    local free = QUEUE_KEEP - FM.SearchRequestCount("buy")
-    if free <= 0 then return end
-    for _, key in ipairs(FM.BuyQueueOrder(U.rows, nil, GetTime(), Tried, false, free)) do Ask(key, false) end
+    if U.allSent then FM.BuyCheckAll() end
+    if U.all then DriveAll() end
 end
 FM.BuyDrive = Drive -- for the tests
+
+-- Check all (its button; Favorites' "Search all at the AH"): every row of the list shown once; while it runs: stops it
+function FM.BuyCheckAll()
+    U.allSent = nil
+    if U.all then
+        DropRequests(true)
+    else
+        local keys, seen = {}, {}
+        for _, row in ipairs(U.rows) do
+            if not seen[row.key] then
+                seen[row.key] = true
+                keys[#keys + 1] = row.key
+            end
+        end
+        if not (keys[1] and FM.ahOpen) then return end
+        U.all = { keys = keys, at = GetTime(), t = FM.Now(), list = ListId() }
+        DriveAll()
+    end
+    UpdateBar()
+    if FM.RefreshTable then FM.RefreshTable() end
+end
 
 -- A list chosen, a search or a selection sent: the tab's waiting requests go, it starts from its first row
 local function ListChanged()
@@ -609,14 +710,16 @@ local function SetList(id)
 end
 FM.BuySetList = SetList -- for the tests
 
--- A row was clicked: it is the bar's and the panel's row; at the AH it is checked first unless it was within a minute
+-- A row was clicked: it is the bar's and the panel's row; at the AH it is checked unless it was within a minute
 function FM.BuySelect(row)
     if not (row and row.key) then return end
     Select(row)
-    U.said, U.pausedAt = nil, nil
-    local now = GetTime()
-    local at = Checked(row.key, row.bonus)
-    if not (IsNumber(at) and now - at < FM.PRICE_FRESH) then Ask(row.key, true) end
+    local form, pending = U.form, FM.PurchasePending()
+    if form and not form.upToSet and not (pending and pending.id_row == row.id) then
+        form.held, form.upTo = nil, nil -- clicked again: the cheapest price now (not in the middle of its purchase)
+    end
+    U.said, U.pausedAt, U.sent = nil, nil, nil
+    CheckSelected()
     if FM.RefreshTable then FM.RefreshTable() end
 end
 
@@ -670,11 +773,12 @@ function FM.BuyShowPlan(key)
     return false, "none"
 end
 
--- One of the tab's lists as it is (Favorites' "Search all at the AH")
-function FM.BuyShowList(id)
+-- One of the tab's lists as it is; checkAll: with Check all (Favorites' "Search all at the AH")
+function FM.BuyShowList(id, checkAll)
     local why = CannotShow()
     if why then return false, why end
     ShowOn(id)
+    U.allSent = checkAll
     return true
 end
 
@@ -687,7 +791,7 @@ end
 
 -- What a click on Buy buys of the selected row, from the prices the bar shows (p: the price info, at: its time, raw: the
 -- answer as it came): { kind "c", units, shown (their total), take } or { kind "i", auction (its listing), units (how many
--- clicks are left) }; nil and why when it buys nothing
+-- clicks are left) }; nil and why when it buys nothing, third value true when a click checks the price first
 local function Offer(row, form, p, at, raw)
     if not row then return nil, "Select a row: its listings show on the right." end
     if not FM.ahOpen then return nil, "Open the Auction House: the prices then update live." end
@@ -697,11 +801,11 @@ local function Offer(row, form, p, at, raw)
     if InCombat() then return nil, "Not in combat: buy once the fight is over." end
     local held = FM.PurchaseHeld()
     if held then return nil, "Buy waits: " .. held .. "." end
-    if not at then return nil, CheckText(row.key) or "Prices of the latest snapshot: not checked live yet." end
+    if not at then return nil, CheckText(row.key) or "Not checked live yet: check the price first.", true end
     if FM.Now() - at >= FM.PRICE_FRESH then
-        return nil, CheckText(row.key) or "These prices are over a minute old: they are checked again first."
+        return nil, CheckText(row.key) or "These prices are over a minute old: check them first.", true
     end
-    local units, upTo, gold = form.units or 0, form.upTo, FM.PlayerGold()
+    local units, upTo, gold = form.units or 0, UpTo(form), FM.PlayerGold()
     if units < 1 then
         return nil, IsNumber(row.need) and row.need <= 0 and "Nothing left to buy of it." or "Type how many units to buy."
     end
@@ -798,7 +902,8 @@ local function OnPurchase(p)
 end
 
 -- A click on Buy: the second click of a price that waits for it, else what the bar offers, exactly as it was drawn (what
--- the server asks is checked against it). true when a purchase call went out
+-- the server asks is checked against it); with no price of the last minute it checks the price and buys nothing
+-- (FRV-729). true when a purchase call went out
 function FM.BuyClick()
     local pending = FM.PurchasePending()
     if pending then
@@ -806,13 +911,21 @@ function FM.BuyClick()
         return FM.PurchaseConfirm() -- only at stage "click", once the new total could be read
     end
     local offer = U.offer
-    if not (offer and offer.id == U.selected) or ClicksPaused() then return false end
-    -- the prices may have got old since the bar was drawn
-    if FM.Now() - offer.at >= FM.PRICE_FRESH then
+    if ClicksPaused() then return false end
+    -- the prices may have got old, or new ones come, since the bar was drawn
+    if U.check or offer and FM.Now() - offer.at >= FM.PRICE_FRESH then
         UpdateBar()
+        if U.check and U.check == U.selected then
+            Ask(U.selKey, true)
+            FollowAnswer()
+            U.asking = U.selected
+            UpdateBar() -- what the check waits for shows at once
+        end
         return false
     end
+    if not (offer and offer.id == U.selected) then return false end
     U.said = nil
+    if U.form then U.form.follow = nil end -- an answer after this purchase is no reason to pay more
     local p = { owner = "buy", on = OnPurchase, key = offer.key, bonus = offer.bonus, id_row = offer.id, pos = 1 }
     for i, row in ipairs(U.rows) do
         if row.id == offer.id then p.pos = i end -- its place, for the row after it
@@ -949,12 +1062,31 @@ local function CreateControls(f)
     leftOnly.label:Hide()
     c.leftOnly = leftOnly
 
+    local checkAll = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    checkAll:SetSize(90, 22)
+    checkAll:SetText("Check all")
+    checkAll:SetScript("OnClick", function() FM.BuyCheckAll() end) -- guide: buy.checkAll
+    Tip(checkAll, "Check all", "Checks the price of every row of this list at the Auction House once, one after another; the footer counts them. A second click stops it.", "hover")
+    checkAll:Hide()
+    c.checkAll = checkAll
+
     -- Enter in the search box on this tab: the text into the history and one browse query of the AH
     f.search:HookScript("OnEnterPressed", function(self) -- guide: buy.search
         if Shown() then Submit(self:GetText()) end
     end)
     f.buyControls = c
 end
+
+-- The tooltip of a panel line by its state, FM.BuyListingLines (the two that take a click: the help source's hint)
+local LINE_TIPS = {
+    buy = function() return FM.GuideHint("buy.auction") end,
+    level = function() return FM.GuideHint("buy.level") end,
+    own = function() return "Your own auction." end,
+    gone = function() return "Gone: bought or no longer there." end,
+    old = function() return "A snapshot's price. Refresh checks it live." end,
+    others = function() return "Other \"of the ...\" variants of this item: not what this row buys." end,
+}
+function FM.BuyLineTip(line) return LINE_TIPS[line.state]() end
 
 -- The panel's listing line frames (the list's initializer)
 local function FillLine(frame, line)
@@ -968,42 +1100,77 @@ local function FillLine(frame, line)
             fs:SetPoint("LEFT", frame, "LEFT", x, 0)
             frame.cells[i] = fs
         end
-        frame.cells[1]:SetWidth(140)
+        -- lit under the pointer: a click does something
+        frame.hover = frame:CreateTexture(nil, "HIGHLIGHT")
+        frame.hover:SetAllPoints()
+        frame.hover:SetColorTexture(1, 1, 1, 0.12)
         FM.TableTip(frame, function(self)
             local l = self.line
-            if not (l and type(l.link) == "string") then return end
+            if not l then return end
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-            local ok = pcall(GameTooltip.SetHyperlink, GameTooltip, l.link)
-            if ok then GameTooltip:Show() end
+            if type(l.link) == "string" then pcall(GameTooltip.SetHyperlink, GameTooltip, l.link) end
+            GameTooltip:AddLine(FM.BuyLineTip(l), 0.4, 0.75, 1, true)
+            GameTooltip:Show()
         end, "hover")
-        -- an item's auction: the one the next click on Buy buys
-        frame:SetScript("OnClick", function(self) FM.BuyChooseAuction(self.line) end) -- guide: buy.auction
+        frame:SetScript("OnClick", function(self) FM.BuyLineClick(self.line) end) -- guide: buy.auction, buy.level
     end
     frame.line = line
+    local state = line.state
     frame.tint:SetShown(line.mark ~= nil or line.next == true)
     frame.tint:SetColorTexture(0.2, 0.9, 0.4, line.next and 0.32 or 0.14)
-    frame:SetAlpha((line.gone or line.other) and 0.4 or 1)
-    local own = line.own and (BLUE .. "yours|r ") or line.gone and (GREY .. "gone|r ") or ""
-    local counted = not (line.own or line.gone or line.other)
-    if type(line.link) == "string" then
-        -- an item's auction: its name with "of the ...", its buyout, its time left, the running units
-        frame.cells[1]:SetText(own .. line.link .. (line.qty > 1 and (GREY .. " x" .. Count(line.qty) .. "|r") or ""))
+    frame.hover:SetShown(state == "buy" or state == "level")
+    frame:SetAlpha((state == "gone" or state == "old") and 0.5 or 1)
+    frame.cells[1]:SetWidth(state == "others" and 300 or 140)
+    local before = state == "own" and (BLUE .. "yours|r ") or state == "gone" and (GREY .. "gone|r ") or ""
+    if state == "others" then
+        frame.cells[1]:SetText(GREY .. "+ " .. Count(line.n) .. (line.n == 1 and " auction" or " auctions") .. " of other variants|r")
+        for i = 2, 4 do frame.cells[i]:SetText("") end
+    elseif type(line.link) == "string" then
+        -- an item's auction: its name with "of the ...", its buyout, its time left
+        frame.cells[1]:SetText(before .. line.link .. (line.qty > 1 and (GREY .. " x" .. Count(line.qty) .. "|r") or ""))
         frame.cells[2]:SetText(Money(line.unit))
         frame.cells[3]:SetText(GREY .. (IsNumber(line.left) and line.left > 0 and FM.FormatAge(line.left) or "-") .. "|r")
-        frame.cells[4]:SetText(counted and (GREY .. Count(line.sum) .. "|r") or "")
+        frame.cells[4]:SetText("")
     else
-        frame.cells[1]:SetText(own .. Money(line.unit))
-        frame.cells[2]:SetText("x" .. Count(line.qty))
+        local counted = state ~= "own" and state ~= "gone" and line.qty > 0
+        frame.cells[1]:SetText(before .. Money(line.unit))
+        frame.cells[2]:SetText(line.qty > 0 and ("x" .. Count(line.qty)) or "")
         frame.cells[3]:SetText(counted and (GREY .. Count(line.sum) .. "|r") or "")
         frame.cells[4]:SetText(counted and (GREY .. Money(line.cost) .. "|r") or "")
     end
 end
 
--- A click on an auction's line of the panel: the next click on Buy buys it (not yours, not one that is gone, not another
--- variant than the row's); clicked again, the cheapest one again
-function FM.BuyChooseAuction(line)
-    if not (line and line.auctionID) or line.own or line.gone or line.other then return false end
-    U.auction = U.auction ~= line.auctionID and line.auctionID or nil
+-- The bar's boxes lose the cursor: one being typed into would keep its old number when a click sets another
+local function LeaveBoxes()
+    local bar = U.frame and U.frame.buyBar
+    if not bar then return end
+    bar.units:ClearFocus()
+    for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(bar.upTo) or {}) do box:ClearFocus() end
+end
+
+-- A price level: the bar's units are all of others down to it, at most the row's Need unless Shift is held, its max price
+-- this level's. Not while a purchase is on its way: the bar shows what that one asked for
+local function ChooseLevel(line)
+    local row = SelectedRow()
+    if not row or FM.PurchasePending() then return false end
+    local units = line.upto
+    if IsNumber(row.need) and not IsShiftKeyDown() then units = math_min(units, row.need) end -- guide: buy.level
+    local form = Form(row)
+    form.units, form.unitsSet, form.upTo, form.upToSet = units, true, line.unit, true
+    LeaveBoxes()
+    UpdateBar()
+    return true
+end
+
+-- A click on a line of the panel: a price level (above), or an auction, which the next click on Buy then buys, also when
+-- it costs more than Up to (the bar shows its price there until it is bought or clicked again: then the cheapest one is
+-- next again); false for a line that takes none
+function FM.BuyLineClick(line)
+    if not line then return false end
+    if line.state == "level" then return ChooseLevel(line) end
+    if line.state ~= "buy" then return false end
+    LeaveBoxes()
+    U.auction, U.auctionUnit = U.auction ~= line.auctionID and line.auctionID or nil, line.unit
     UpdateBar()
     return true
 end
@@ -1032,12 +1199,13 @@ local function CreatePanel(f, geo)
     refresh:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -1)
     refresh:SetScript("OnClick", function() -- guide: buy.refresh
         if not U.selKey then return end
-        Ask(U.selKey, true)
+        Ask(U.selKey, true, not FM.SearchRequestState(U.selKey, "buy")) -- a new search, also when the price is fresh
+        FollowAnswer()
         UpdateBar() -- what the check waits for shows at once
         FM.RefreshTable()
     end)
     refresh:SetMotionScriptsWhileDisabled(true)
-    Tip(refresh, "Refresh", "Checks the selected item's listings at the AH again now (the tab checks a row again by itself after a minute at the earliest).", "hover")
+    Tip(refresh, "Refresh", "Checks the selected item's listings at the Auction House again now.", "hover")
     panel.refresh = refresh
 
     panel.info = Text(panel)
@@ -1117,8 +1285,12 @@ local function CreateBar(f, geo)
         MoneyInputFrame_SetOnValueChangedFunc(upTo, function()
             if U.writing or not U.form or not FM.MoneyInput then return end
             local value = FM.MoneyInput.Read(upTo)
-            U.form.upTo = (value and value > 0) and value or nil
-            U.form.upToSet = true
+            value = (value and value > 0) and value or nil
+            -- the client calls this after UpdateBar wrote the boxes, not while it does: what the bar shows was not typed
+            if value == UpTo(U.form) then return end
+            U.form.upTo, U.form.upToSet = value, true
+            -- a price typed under the auction you clicked: not that one any more
+            if value and U.auctionUnit and value < U.auctionUnit then U.auction = nil end
             UpdateBar()
         end)
     end
@@ -1153,13 +1325,16 @@ local function CreateBar(f, geo)
 
     Tip(units, "Units", "How many units to buy: the row's Need by default (1 without one). The listings they take up to Up to are marked on the right.", "shift")
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(upTo) or {}) do
-        Tip(box, "Up to", "The most to pay per unit: the row's Up to by default, else the cheapest price now; empty, any price.", "shift")
+        Tip(box, "Up to", "The most to pay per unit: the row's Up to by default, else the cheapest price as it was checked; empty, any price.", "shift")
     end
     FM.TableTipHook(buy, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         if FM.PurchaseBlocked() then
             GameTooltip:AddLine("Open in the AH")
             GameTooltip:AddLine("Searches the item at the Auction House: its own Buy tab lists it, where you buy it.", 1, 1, 1, true)
+        elseif bar.buy:GetText() == "Check price" then
+            GameTooltip:AddLine("Check price")
+            GameTooltip:AddLine("Searches the item at the Auction House now and buys nothing. Buy needs a price checked within the last minute.", 1, 1, 1, true)
         else
             GameTooltip:AddLine("Buy")
             GameTooltip:AddLine("Stackable items: one click buys the units at the total shown. When the Auction House asks more, the button names the new total and a second click confirms it.", 1, 1, 1, true)
@@ -1182,22 +1357,38 @@ UpdateBar = function()
     local form = row and Form(row) or nil
     local p, at, raw
     if key then p, at, raw = PriceOf(key, bonus) end
+    -- the auction you clicked is not listed any more: its price raises Up to for no other one, and a click on its way to
+    -- it does not buy the next one
+    if U.auction then
+        local chosen = FM.PurchaseNext(p, nil, bonus, U.auction)
+        if not (chosen and chosen.auctionID == U.auction) then
+            U.auction = nil
+            PauseClicks()
+        end
+    end
+    local upTo = form and UpTo(form)
     local ladder = Ladder(p, bonus)
-    local take = form and FM.BuyTake(ladder, form.units, form.upTo, FM.PlayerGold()) or nil
+    local take = form and FM.BuyTake(ladder, form.units, upTo, FM.PlayerGold()) or nil
     local pending = FM.PurchasePending()
     if pending and pending.owner ~= "buy" then pending = nil end
-    local offer, why
-    if not pending then offer, why = Offer(row, form, p, at, raw) end
+    local offer, why, check
+    if not pending then offer, why, check = Offer(row, form, p, at, raw) end
     if offer then offer.at = at end
-    U.offer = offer
+    -- "Check price" became "Buy", by the answer to a click on it or by another search's: a click meant for the check does
+    -- not buy
+    if not check and offer and (U.asking or U.check == row.id) then PauseClicks() end
+    if not check then U.asking = nil end
+    -- (while a check of the row you asked for runs there is nothing to click)
+    local asked = check and FM.SearchRequestAsked(key, "buy")
+    U.offer, U.check = offer, check and not asked and row.id or nil
     -- the bar
     bar.title:SetText(row and QualityName(key, row.name) or (GREY .. "No row selected|r"))
     if form then
         if not bar.units:HasFocus() then bar.units:SetText(tostring(form.units or "")) end
         local money = FM.MoneyInput
-        if money and not money.Focused(bar.upTo) and money.Read(bar.upTo) ~= (form.upTo or 0) then
+        if money and not money.Focused(bar.upTo) and money.Read(bar.upTo) ~= (upTo or 0) then
             U.writing = true
-            money.Write(bar.upTo, form.upTo or 0)
+            money.Write(bar.upTo, upTo or 0)
             U.writing = false
         end
     else
@@ -1210,7 +1401,7 @@ UpdateBar = function()
     if take and take.units > 0 then
         bar.total:SetText(LABEL .. "Total|r  " .. Money(take.total) .. GREY .. "  (" .. FM.FormatMoney(math_floor(take.avg + 0.5)) .. " each)|r")
     elseif form and (form.units or 0) > 0 and ladder then
-        bar.total:SetText(LABEL .. "Total|r  " .. ORANGE .. (form.upTo and "none at or under Up to" or "none listed") .. "|r")
+        bar.total:SetText(LABEL .. "Total|r  " .. ORANGE .. (upTo and "none at or under Up to" or "none listed") .. "|r")
     else
         bar.total:SetText(LABEL .. "Total|r  " .. Money(nil))
     end
@@ -1220,10 +1411,15 @@ UpdateBar = function()
         bar.buy:SetEnabled(key ~= nil and FM.ahOpen == true)
     else
         bar.buy:SetText(confirm and ("Confirm " .. FM.FormatMoney(pending.quote)) or pending and "Buying..."
-            or offer and ("Buy " .. Count(offer.kind == "i" and 1 or offer.units)) or "Buy")
-        bar.buy:SetEnabled(confirm and FM.PurchaseReady() or offer ~= nil and not ClicksPaused())
+            or offer and ("Buy " .. Count(offer.kind == "i" and 1 or offer.units)) or check and "Check price" or "Buy")
+        bar.buy:SetEnabled(confirm and FM.PurchaseReady() or (offer ~= nil or U.check ~= nil) and not ClicksPaused())
     end
     bar.line:SetText(StatusText(offer, why, at))
+    local checkAll = f.buyControls and f.buyControls.checkAll
+    if checkAll then
+        checkAll:SetText(U.all and "Stop" or "Check all")
+        checkAll:SetEnabled(FM.ahOpen == true and (U.all ~= nil or U.rows[1] ~= nil))
+    end
     -- the panel
     if not (panel and panel:IsShown()) then return end
     panel.icon:SetShown(key ~= nil)
@@ -1232,34 +1428,35 @@ UpdateBar = function()
     end
     panel.title:SetText(row and QualityName(key, row.name) or (GREY .. "Listings|r"))
     panel.refresh:SetEnabled(key ~= nil and FM.ahOpen == true) -- also while a check waits (FRV-728)
-    local lines = FM.BuyListingLines(p, take, bonus)
-    local item = false
+    local seen = bonus and not at and SnapshotPrices(row) or nil
+    local lines = FM.BuyListingLines(p, take, bonus, at ~= nil, seen)
+    local item, yours = false, 0
     -- the auction the next click buys (or the one being bought) stands out
     local nextID = pending and pending.auctionID or offer and offer.kind == "i" and offer.auction.auctionID
     for _, l in ipairs(lines) do
         if type(l.link) == "string" then item = true end
-        l.next = nextID and l.auctionID == nextID and not l.own or nil
+        if l.state == "own" then yours = yours + l.qty end
+        l.next = nextID and l.auctionID == nextID and l.state ~= "own" or nil
     end
-    local heads = item and { "Auction", "Buyout", "Time left", "Units" } or { "Price", "Units", "Total units", "Total gold" }
+    local heads = item and { "Auction", "Buyout", "Time left", "" } or { "Price", "Units", "Total units", "Total gold" }
     for i, fs in ipairs(panel.heads) do fs:SetText(heads[i]) end
     local info
     if not key then
         info = ""
     elseif at then
-        local p2 = p or {}
-        -- a variant's row: its own listings, as the row counts them (yours are not told apart by variant; FRV-727)
-        local yours = not bonus and p2.own or 0
+        -- a variant's row: its own listings, as the row counts them (FRV-727), and yours of it
+        if not bonus then yours = p.own or 0 end
         info = "Checked " .. FM.FormatAge(FM.Now() - at) .. " ago  ·  "
-            .. Count((bonus and row.listed or p2.qty or 0) + yours) .. " listed" .. (yours > 0 and (", " .. Count(yours) .. " yours") or "")
+            .. Count((bonus and row.listed or p.qty or 0) + yours) .. " listed" .. (yours > 0 and (", " .. Count(yours) .. " yours") or "")
     elseif p and p.browse then
-        info = "A browse search's cheapest only: select it at the AH for its listings."
+        info = "A browse search's cheapest price  ·  not checked live"
     else
         local r = FM.R()
         local t = r.last and r.last.t
-        info = t and ("Latest snapshot, " .. FM.FormatAge(FM.Now() - t) .. " ago: not checked live yet") or "Not seen on the AH yet"
+        info = (bonus and seen[1] or not bonus and p) and t and ("Snapshot of " .. FM.FormatAge(FM.Now() - t) .. " ago  ·  not checked live") or "Not seen on the AH yet"
     end
     panel.info:SetText(GREY .. info .. "|r")
-    local sig = table.concat({ tostring(row and row.id), tostring(at), tostring(p), tostring(take and take.units), #lines, tostring(nextID) }, ":")
+    local sig = table.concat({ tostring(row and row.id), tostring(at), tostring(p), tostring(take and take.units), #lines, tostring(nextID), table.concat(seen or {}, ",") }, ":")
     if panel.sig ~= sig then
         panel.sig = sig
         if CreateDataProvider then panel.box:SetDataProvider(CreateDataProvider(lines), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition) end
@@ -1268,7 +1465,7 @@ UpdateBar = function()
     if not key then
         empty = "Select a row: its listings show here, cheapest first."
     elseif not lines[1] then
-        empty = (p and p.browse) and "Select it at the AH: the tab checks its listings." or (at and "None listed." or "No listings seen yet.")
+        empty = (p and p.browse) and "Its listings show once Refresh has checked it." or (at and "None listed." or "No listings seen yet.")
     end
     panel.empty:SetText(empty and (GREY .. empty .. "|r") or "")
     panel.empty:SetShown(empty ~= nil)
@@ -1295,6 +1492,8 @@ function FM.BuyLayoutFilters(f)
     c.list:SetPoint("LEFT", c.recent, "RIGHT", 8, 0)
     c.leftOnly.label:ClearAllPoints()
     c.leftOnly.label:SetPoint("LEFT", c.list, "RIGHT", 14, 0)
+    c.checkAll:ClearAllPoints()
+    c.checkAll:SetPoint("LEFT", c.leftOnly, "RIGHT", 12, 0)
 end
 
 -- The tab's parts shown on the Buy tab only (ui/table/Render.lua)
@@ -1302,7 +1501,7 @@ function FM.BuyShow(f, on)
     on = on and true or false
     local c = f and f.buyControls
     if c then
-        for _, w in ipairs({ c.recent, c.list, c.leftOnly, c.leftOnly.label }) do w:SetShown(on) end
+        for _, w in ipairs({ c.recent, c.list, c.leftOnly, c.leftOnly.label, c.checkAll }) do w:SetShown(on) end
         if on then
             c.leftOnly:SetChecked(Settings().buyLeftOnly ~= false)
             if c.leftOnly.Fit then c.leftOnly.Fit() end
@@ -1342,14 +1541,18 @@ function FM.BuyBrowsed()
     if ListId() == "search" then Redraw() end
 end
 
-FM.On("AUCTION_HOUSE_SHOW", function() U.shown = false end)
-FM.On("AUCTION_HOUSE_CLOSED", function() U.shown = false end)
+-- Another visit starts with nothing to check: a row still selected reads "Check price"
+local function NewVisit()
+    U.shown, U.sent, U.again, U.all, U.allSent, U.asking = false, nil, {}, nil, nil, nil
+end
+FM.On("AUCTION_HOUSE_SHOW", NewVisit)
+FM.On("AUCTION_HOUSE_CLOSED", NewVisit)
 
 for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_MONEY", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" }) do
     FM.On(event, function() UpdateBar() end)
 end
 
--- Every half second: the queue fed while the tab shows at the AH; every second the bar's and the panel's ages
+-- Every half second: what you asked for goes into the queue (Drive); every second the bar's and the panel's ages
 local elapsed, second = 0, 0
 local clock = CreateFrame("Frame")
 clock:SetScript("OnUpdate", function(_, dt)

@@ -102,7 +102,7 @@ The numbers in a Flip row's Backtest section, and the chances that a Dip's or a 
 
 ### Buy
 
-At the Auction House, the Buy tab lists what to buy with prices that are checked live while you shop. Its List dropdown picks the list:
+At the Auction House, the Buy tab lists what to buy. Its List dropdown picks the list:
 
 - **Plan:** what the plan's picks buy at the Auction House, one group per pick, with what is still to buy and the plan's max price
 - **Flips:** the Flip tab's Auction House flips
@@ -110,9 +110,9 @@ At the Auction House, the Buy tab lists what to buy with prices that are checked
 - **Selection:** what you sent from any tab with a row's right-click > Show on Buy tab
 - **Search:** type a name into the search box; Enter also asks the Auction House, and Recent keeps your last 30 searches
 
-Cheapest is green at or under the most to pay, orange above it, and has a grey "~" until it was checked live. Click a row: its listings show on the right, cheapest first, and the bar under them adds up what your units cost. At the Auction House a click on a row of any other tab opens what it buys here too (with the Buy tab hidden in Settings > Tabs, it searches it on the Auction House's own Buy tab).
+Cheapest is green at or under the most to pay, orange above it, and has a grey "~" until it was checked live. Click a row: its price is checked at the Auction House, its listings show on the right, cheapest first, and the bar under them adds up what your units cost. **Check all** checks every row of the list once, **Refresh** the selected one again; nothing is checked by itself. A click on a price of a stackable item on the right sets the bar to buy down to it, a click on an auction makes it the next one to buy; any other line says in its tooltip why it takes no click. At the Auction House a click on a row of any other tab opens what it buys here too (with the Buy tab hidden in Settings > Tabs, it searches it on the Auction House's own Buy tab).
 
-**Buy** buys it. Stackable items: one click buys all the units at the total shown; when the Auction House asks more, the button names the new total and a second click confirms it. Gear and other items sold one by one: one auction per click, the cheapest first or the one you clicked on the right. It never buys above "Up to", never your own auctions, and not in combat. Once you have all you need of an item, the next one to buy is selected and the button stays in the same place.
+**Buy** buys it. Stackable items: one click buys all the units at the total shown; when the Auction House asks more, the button names the new total and a second click confirms it. Gear and other items sold one by one: one auction per click, the cheapest first or the one you clicked on the right. When the price is over a minute old the button reads "Check price" first: that click checks it and buys nothing. It never buys above "Up to", never your own auctions, and not in combat. Once you have all you need of an item, the next one to buy is selected and the button stays in the same place.
 
 ## The sniper
 
@@ -169,7 +169,7 @@ Right-click a row > Watch item price..., or `/fm watch <item>`: get told when an
 
 ## Settings
 
-`Esc -> Options -> AddOns -> Jim's Forever AddOns -> Marketplace`, or the gear in the marketplace's title bar. One page with tabs: **General** (the marketplace and the sniper on or off, what happens by itself at the Auction House, window priorities, each window's scale (70 to 130 %) and "Reset window positions", the date format, chat lines, Auctionator), **Marketplace** (the table, how long the Sell tab lists, Min. Craft profit and Min. Flip profit, your other characters, material prices), **Picks** (budget and plan), **Sniper** (offer and purchase sounds, the second wheel step, chat lines, max units, price thresholds), **Watchlist** (how a met watch tells you), **Tabs** (which tabs show, their size and font), **Tooltips** (what each tab's row tooltip shows, section by section, and the item tooltips) and **About**. On General you can have the marketplace open with the Auction House (and close with it), hide the `FM:` buttons in its title bar, and switch off the deep scan, the Undercut scan or the chat lines of what runs by itself. "Settings scope" at the top right chooses whether this character shares its plan settings and tabs with your other characters (the default) or keeps its own; the filters of the tabs are always each character's own.
+`Esc -> Options -> AddOns -> Jim's Forever AddOns -> Marketplace`, or the gear in the marketplace's title bar. One page with tabs: **General** (the marketplace and the sniper on or off, what happens by itself at the Auction House, window priorities, each window's scale (70 to 130 %) and "Reset window positions", the date format, chat lines, Auctionator), **Marketplace** (the table, how long the Sell tab lists, Min. Craft profit and Min. Flip profit, your other characters, material prices), **Picks** (budget and plan), **Sniper** (offer and purchase sounds, the second wheel step, chat lines, max units, price thresholds), **Watchlist** (how a met watch tells you), **Tabs** (which tabs show, their size and font), **Tooltips** (what each tab's row tooltip shows, section by section, and the item tooltips) and **About**. On General you can have the marketplace open with the Auction House (and close with it), hide the `FM:` buttons in its title bar, and switch off the deep scan, the Undercut scan, the check of your plan's flips or the chat lines of what runs by itself. "Settings scope" at the top right chooses whether this character shares its plan settings and tabs with your other characters (the default) or keeps its own; the filters of the tabs are always each character's own.
 
 ## Your data
 

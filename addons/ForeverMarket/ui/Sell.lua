@@ -15,9 +15,10 @@ local _, FM = ...
 --     units cost (FM.PaidBasis: your pool of the item, trade/Pool.lua; looted units cost nothing, FRV-395; red = a
 --     loss), for the share of units whose cost is known; "-" without one
 --   * The post bar under the list, for the selected row (a click selects it): units (all by default), price (List at
---     by default), length, the deposit, what you get, and one button. At the AH selecting a row searches the item
---     through the search queue the sniper shares (scan/SearchQueue.lua) and prices it from the answer; Post is enabled
---     only while that answer is younger than FM.PRICE_FRESH seconds, else the button reads "Check price"
+--     by default), length, the deposit, what you get, and one button. Post is enabled only while the item's search answer
+--     is younger than FM.PRICE_FRESH seconds, else the button reads "Check price". The item is searched (through the
+--     queue the sniper shares, scan/SearchQueue.lua) by a click on its row unless that price is young enough, by Check
+--     price, and once as the next row after a post; never by time and not when the AH opens (FRV-729)
 --   * Post calls C_AuctionHouse.PostCommodity / PostItem (HasRestrictions) from the button's click only, never from a
 --     timer or an event and never in combat. needsConfirmation: the button reads "Confirm" and its next click calls
 --     ConfirmPostCommodity / ConfirmPostItem with the same arguments; Blizzard's own AUCTION_HOUSE_POST_WARNING popup
@@ -246,7 +247,7 @@ FM.SELL_COLUMNS = {
         sort = function(r) return Name(r.key) end },
     { title = "Units", tip = "Units: what you hold of it in your bags (the bank's in the row tooltip: they can't be posted from there).",
         width = 70, text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
-    { title = "List at", tip = "List at: the price per unit to list at, the marketplace's rule in every tab: 1c under the cheapest auction of others (never under 1s for an item that does not stack), the usual price when the cheapest listing is over 125% of it, never under your own cheapest auction. Orange: the cheapest listing is under 80% of the usual price, the market is low today. At the AH a selected row is searched again and priced from the answer.",
+    { title = "List at", tip = "List at: the price per unit to list at, the marketplace's rule in every tab: 1c under the cheapest auction of others (never under 1s for an item that does not stack), the usual price when the cheapest listing is over 125% of it, never under your own cheapest auction. Orange: the cheapest listing is under 80% of the usual price, the market is low today. Selecting a row at the AH checks its price.",
         width = 120, text = function(r)
             if r.variants then return GREY .. "type a price|r" end -- "of the ..." variants mixed in the AH's prices
             return Money(r.listAt, r.low and ORANGE or nil)
@@ -325,7 +326,7 @@ function FM.SellTooltipLines(tip, row)
         Line(tip, "Others at your price", FM.FormatCount(atYours) .. GREY .. " units at or under it|r")
     end
     tip:AddLine(GREY .. (row.at and ("Prices of a search " .. FM.FormatAge(FM.Now() - row.at) .. " ago.")
-        or "Prices of the latest snapshot; at the AH a selected row is searched again.") .. "|r", 1, 1, 1, true)
+        or "Prices of the latest snapshot; selecting the row at the AH checks them.") .. "|r", 1, 1, 1, true)
     if FM.TipSection then FM.TipSection(tip, "listing") end
     Header(tip, "Listing")
     Line(tip, "List at", Money(row.listAt, row.low and ORANGE or nil) .. (row.src and (GREY .. "  " .. SRC_TEXT[row.src] .. "|r") or ""))
@@ -581,7 +582,8 @@ local function Check(key)
     FM.SearchRequest(key, kind, "sell", true, told) -- the row looked at goes first (FRV-97)
 end
 
--- A row was clicked: it is the post bar's row; at the AH its price is checked (a search) unless it is fresh
+-- A row was clicked: it is the post bar's row; at the AH its price is checked (a search) unless it is fresh. With Check
+-- price and the next row after a post the only ways a check of the tab starts (FRV-729)
 function FM.SellSelect(key)
     if S.post then return end
     if S.selected ~= key then
@@ -853,7 +855,7 @@ function FM.SellCreateBar(f, geo)
         Tip(box, "Price", "The price per unit: List at by default, and again after every check of the price until you type one.", "shift")
     end
     Tip(length, "Length", "How long the auction runs: 8h when 100+ units circulate in 24h, else 24h, or the one length of Settings > Marketplace > Sell tab length (the row's Length). A longer one costs a higher deposit.", "shift")
-    Tip(post, "Post", "Posts the selected row at the AH with these units, price and length. At the AH a row is searched again first: Post waits for a price younger than a minute (else Check price). Never in combat. A price under half the cheapest listing asks once more; a single item under 1s and a price under what a vendor pays are refused.", "hover")
+    Tip(post, "Post", "Posts the selected row at the AH with these units, price and length. It needs a price checked within the last minute: until then the button reads Check price. Never in combat. A price under half the cheapest listing asks once more; a single item under 1s and a price under what a vendor pays are refused.", "hover")
     bar:Hide()
     S.bar = bar
     return bar
@@ -960,10 +962,7 @@ FM.On("AUCTION_HOUSE_CLOSED", function()
     UpdateBar()
 end)
 
-FM.On("AUCTION_HOUSE_SHOW", function()
-    if S.selected and not FreshAge(S.selected) then Check(S.selected) end
-    UpdateBar()
-end)
+FM.On("AUCTION_HOUSE_SHOW", UpdateBar) -- a row still selected reads "Check price": nothing is searched by itself
 
 for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "PLAYER_MONEY" }) do
     FM.On(event, UpdateBar)

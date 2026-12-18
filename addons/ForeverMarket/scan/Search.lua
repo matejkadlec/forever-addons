@@ -354,11 +354,12 @@ local function LearnVariant(itemKey, bonus)
     variantOf[sig] = bonus
 end
 
--- The bonus IDs of a listing: of others as read, of yours from its link
+-- The bonus IDs of a listing: of others as read, of yours from its link (nil: not told)
 local function BonusOf(e)
     if e.bonus or not (e.own and type(e.link) == "string") or FM.LinkNameless(e.link) then return e.bonus end
     return FM.GearBonusKey(FM.GearVariant(e.link))
 end
+FM.ListingBonus = BonusOf
 
 -- The entry was ({} of none) with these listings in place of the variant's: the rest stays
 local function WithVariant(was, list, bonus, t)
@@ -777,8 +778,9 @@ FM.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
 end)
 
 ---------------------------------------------------------------- live check of flip picks (FRV-214)
--- While the AH is open, the flip picks of the plan shown (the first CHECK_PICKS of them, plan first) are checked one by
--- one, each again after CHECK_AGAIN while the AH stays open: one background request at a time in the search queue
+-- While the marketplace shows at the AH (and "Check the plan's flips at the AH" is on, settings.flipCheck; FRV-729), the
+-- flip picks of the plan shown (the first CHECK_PICKS of them, plan first) are checked one by one, each again after
+-- CHECK_AGAIN: one background request at a time in the search queue
 -- (scan/SearchQueue.lua, "flips"; FRV-728, until 1.185 its own sends), which sends it, waits for its answer and goes on
 -- without it, so it never holds back a row you look at. No new one is asked while the sniper searches, a deep scan wants
 -- the AH or reads it, a pass plans, the AH waits for an answer (FM.AHBusyReason), in combat, or while Blizzard shows a Buy
@@ -850,8 +852,10 @@ end
 -- One step of the loop: the next flip pick asked for when nothing holds it back. Returns its key
 function FM.FlipCheckTick()
     if not FM.ahOpen then return nil end
-    -- the marketplace off (FRV-253): its plan's flips are not checked; nor while the sniper searches
-    if (FM.MarketEnabled and not FM.MarketEnabled()) or (FM.SnipeIsActive and FM.SnipeIsActive()) then
+    -- the marketplace off (FRV-253), its window closed or the check switched off (FRV-729): its plan's flips are not
+    -- checked; nor while the sniper searches
+    if (FM.MarketEnabled and not FM.MarketEnabled()) or not FM.GetSettings().flipCheck or not (FM.TableShown and FM.TableShown())
+        or (FM.SnipeIsActive and FM.SnipeIsActive()) then
         FM.SearchRequestDrop("flips")
         return nil
     end

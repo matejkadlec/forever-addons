@@ -131,6 +131,12 @@ H.test("search queue: an asked request goes first and replaces its asker's older
     H.eq(FM.SearchRequest("101", "c", "undercut"), true, "and one that waits already, for another asker too")
     H.eq(#FM.searchQueue.requests, 8, "in place of the Sell row before it, nothing else dropped")
     H.eq(FM.searchQueue.requests[1].key, "300", "first")
+    -- only the background ones (Check all stopped): the selected row's stays, so do other askers' (FRV-729)
+    FM.SearchRequest("400", "c", "buy", true)
+    FM.SearchRequestDrop("buy", true)
+    keys = {}
+    for i, r in ipairs(FM.searchQueue.requests) do keys[i] = r.key end
+    H.eq(table.concat(keys, " "), "400 300 101", "what you asked for, Sell's and Undercut scan's")
 end)
 
 H.test("search queue: while the sniper snipes, the request waits for its turn in the sniper's slot", function()

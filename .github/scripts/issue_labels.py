@@ -28,6 +28,7 @@ ADDON_LABELS = {
     "ForeverEnhancedMailbox": "forever-enhanced-mailbox",
     "ForeverGamepadRebind": "forever-gamepad-rebind",
     "ForeverMarket": "forever-marketplace",
+    "ForeverPvPGearing": "forever-pvp-gearing",
     "ForeverRangeIndicator": "forever-range-indicator",
     "ForeverSpellTimers": "forever-spell-timers",
     "ForeverTrackingAid": "forever-tracking-aid",

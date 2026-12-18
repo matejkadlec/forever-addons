@@ -230,7 +230,8 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         marketEnabled = "General > Marketplace and sniper", sniperEnabled = "General > Marketplace and sniper",
         -- FRV-587: the groups say where a thing happens; FRV-595, FRV-596: the new switches
         autoDeepScan = "General > At the Auction House", rescanWhileOpen = "General > At the Auction House",
-        undercutOnOpen = "General > At the Auction House", ahButtons = "General > At the Auction House",
+        undercutOnOpen = "General > At the Auction House", flipCheck = "General > At the Auction House", -- FRV-729
+        ahButtons = "General > At the Auction House",
         openWithAH = "General > At the Auction House", closeWithAH = "General > At the Auction House",
         clicks = "General > Keybinds", -- FRV-710
         feedAuctionator = "General > Other AddOns", chatSummary = "General > Chat", chatLogin = "General > Chat",
@@ -498,8 +499,8 @@ H.test("settings page: General's switches in their order, with their defaults an
         local place = f.part and "General > Marketplace and sniper" or FM.SettingsPageKeys()[key]
         if place and place:find("^General") then order[#order + 1] = key .. (f.checked and "" or " off") end
     end
-    H.same(order, { "market", "sniper", "autoDeepScan", "rescanWhileOpen", "undercutOnOpen", "ahButtons", "openWithAH off",
-        "closeWithAH off", "chatSummary", "chatLogin", "feedAuctionator" }, "top to bottom")
+    H.same(order, { "market", "sniper", "autoDeepScan", "rescanWhileOpen", "undercutOnOpen", "flipCheck", "ahButtons",
+        "openWithAH off", "closeWithAH off", "chatSummary", "chatLogin", "feedAuctionator" }, "top to bottom")
     local open, close = CheckOf(made, "openWithAH"), CheckOf(made, "closeWithAH")
     H.same({ close.point[4], close.enabled }, { 10 + 20, false }, "Close it with the AH: indented, greyed while its parent is off")
     open.checked = true

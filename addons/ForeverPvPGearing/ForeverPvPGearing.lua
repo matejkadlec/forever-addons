@@ -1,0 +1,273 @@
+local addonName, ns = ...
+
+-- ForeverPvPGearing: picks the next PvP reward to aim for and says how to get it (designed in FRV-663). So far the
+-- groundwork (FRV-675): the messages, the saved settings and data, /fpg, and /fpg debug, which prints what the game
+-- tells about rank, Rank Points, Honor and marks. It only reads: it never buys, queues or uses an item.
+-- Core.lua holds the pure logic, Data/Items.lua the rewards and the IDs of the marks and currencies.
+
+local L = ns.L
+local COLOR = ns.COLOR
+
+local print = print
+local ipairs = ipairs
+local pairs = pairs
+local type = type
+local tostring = tostring
+local string_format = string.format
+local table_concat = table.concat
+local table_sort = table.sort
+local CreateFrame = CreateFrame
+
+local ADDON_PREFIX = "FPG"
+local ADDON_DISPLAY_NAME = "Forever PvP Gearing"
+local SLASH_COMMAND = "/fpg"
+
+--------------------------------------------------------------------------------
+-- Messages
+--------------------------------------------------------------------------------
+
+-- Format general messages with prefix and optional value
+local function FormatMessage(prefix, msg, value)
+    if type(prefix) ~= "string" or type(msg) ~= "string" then return "" end
+    local formattedPrefix = string_format("%s[%s]", COLOR.ORANGE, prefix)
+    if value then
+        return string_format("%s %s%s %s%s|r", formattedPrefix, COLOR.YELLOW, msg, COLOR.ORANGE, value)
+    end
+    return string_format("%s %s%s|r", formattedPrefix, COLOR.YELLOW, msg)
+end
+
+-- Format error messages with colored prefix and red body
+local function FormatErrorMessage(prefix, msg)
+    if type(prefix) ~= "string" or type(msg) ~= "string" then return "" end
+    return string_format("%s[%s] %s%s %s|r", COLOR.ORANGE, prefix, COLOR.RED, L.FAILED_TO, msg)
+end
+
+-- Print a message with the AddOn prefix
+function ns.Print(msg, value)
+    print(FormatMessage(ADDON_PREFIX, msg, value))
+end
+
+-- Print an error message with the AddOn prefix
+function ns.PrintError(msg)
+    print(FormatErrorMessage(ADDON_PREFIX, msg))
+end
+
+-- True if the client hides this value from addons (WoW: Forever secret values)
+local function IsSecret(value)
+    return issecretvalue ~= nil and issecretvalue(value) == true
+end
+ns.IsSecret = IsSecret
+
+-- "secret" for a hidden value, else the value as text (debug lines)
+local function ShowValue(value)
+    if IsSecret(value) then
+        return "secret"
+    end
+    return tostring(value)
+end
+
+-- A text that is not secret and not empty, else nil
+local function Text(value)
+    if IsSecret(value) or type(value) ~= "string" or value == "" then
+        return nil
+    end
+    return value
+end
+
+-- Read the AddOn version from the .toc file
+local function GetVersion()
+    local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    return (getMetadata and getMetadata(addonName, "Version")) or "?"
+end
+ns.GetVersion = GetVersion
+
+--------------------------------------------------------------------------------
+-- Saved settings and data
+--------------------------------------------------------------------------------
+
+local db, store
+
+-- The saved settings (defaults before ADDON_LOADED, so early calls never fail)
+function ns.GetDB()
+    return db or ns.DEFAULTS
+end
+
+-- The character's first name and surname as Blizzard joins them (Camelot's NameUtil), nil while it cannot be read
+local function PlayerName()
+    local read = UnitNameUnmodified or UnitName
+    local name, surname = read("player")
+    if IsSecret(surname) then
+        return nil
+    end
+    name, surname = Text(name), Text(surname)
+    if not name or name == UNKNOWNOBJECT then
+        return nil
+    end
+    if not surname then
+        return name
+    end
+    local separators = Constants and Constants.CharacterNameSeparatorConsts
+    return name .. (separators and separators.CHARACTERNAME_SURNAME_SEPARATOR or " ") .. surname
+end
+
+-- This character's saved table, nil while the game does not tell who it is
+function ns.GetCharacter()
+    if not store then
+        return nil
+    end
+    return ns.CharacterTable(store, ns.CharacterKey(Text(UnitGUID and UnitGUID("player")), PlayerName()))
+end
+
+-- Turn the AddOn on or off (no reload needed)
+function ns.SetAddonEnabled(enabled)
+    if not db then
+        return
+    end
+    if db.enabled == enabled then
+        ns.Print(string_format(enabled and L.ALREADY_ENABLED or L.ALREADY_DISABLED, ADDON_DISPLAY_NAME))
+        return
+    end
+    db.enabled = enabled
+    ns.Print(string_format(enabled and L.ENABLED or L.DISABLED, ADDON_DISPLAY_NAME))
+    if ns.RefreshSettingsPanel then
+        ns.RefreshSettingsPanel()
+    end
+end
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
+events:SetScript("OnEvent", function(_, event, ...)
+    if event == "ADDON_LOADED" then
+        if ... == addonName then
+            ForeverPvPGearingSettings = ns.CleanSettings(ForeverPvPGearingSettings)
+            ForeverPvPGearingDB = ns.CleanDB(ForeverPvPGearingDB)
+            db, store = ForeverPvPGearingSettings, ForeverPvPGearingDB
+        end
+    elseif event == "PLAYER_LOGIN" then
+        -- the character's table exists from its first login on
+        ns.GetCharacter()
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- /fpg debug
+--------------------------------------------------------------------------------
+
+-- The rank and the Rank Points into it, as the PvP page of the Character window reads them (PVPRankFrame.lua)
+local function RankText()
+    local api = C_MajorFactions
+    if not (api and api.GetMajorFactionProgressionInfo) then
+        return "rank: missing"
+    end
+    local info = api.GetMajorFactionProgressionInfo(ns.RANK_FACTION)
+    if IsSecret(info) then
+        return "rank: secret"
+    elseif type(info) ~= "table" then
+        return "rank: the game does not tell it now"
+    end
+    return string_format("rank: %s, Rank Points %s of %s, this week's cap reaches rank %s", ShowValue(info.renownLevel),
+        ShowValue(info.renownReputationEarned), ShowValue(info.renownLevelThreshold),
+        ShowValue(info.currentWeekProgressiveMaxLevel))
+end
+
+local function HonorText()
+    local api = C_CurrencyInfo
+    if not (api and api.GetCurrencyInfo) then
+        return "Honor: missing"
+    end
+    local info = api.GetCurrencyInfo(ns.CURRENCIES.honor)
+    if IsSecret(info) then
+        return "Honor: secret"
+    elseif type(info) ~= "table" then
+        return "Honor: the game does not tell it now"
+    end
+    return string_format("Honor: %s of %s", ShowValue(info.quantity), ShowValue(info.maxQuantity))
+end
+
+-- The marks in the bags, and with those in the bank
+local function MarksText()
+    local api = C_Item
+    if not (api and api.GetItemCount) then
+        return "marks: missing"
+    end
+    local parts = {}
+    for _, mark in ipairs(ns.MARKS) do
+        parts[#parts + 1] = string_format("%s %s (with the bank %s)", L.BATTLEGROUNDS[mark.battleground],
+            ShowValue(api.GetItemCount(mark.item)), ShowValue(api.GetItemCount(mark.item, true)))
+    end
+    return "marks: " .. table_concat(parts, ", ")
+end
+
+-- The AddOn restrictions in force now, in the order of the client's list
+local function RestrictionsText()
+    local api = C_RestrictedActions
+    local types = Enum and Enum.AddOnRestrictionType
+    if not (api and api.IsAddOnRestrictionActive and types) then
+        return "AddOn restrictions: missing"
+    end
+    local names = {}
+    for name in pairs(types) do
+        names[#names + 1] = name
+    end
+    table_sort(names, function(a, b) return types[a] < types[b] end)
+    local active = {}
+    for _, name in ipairs(names) do
+        local on = api.IsAddOnRestrictionActive(types[name])
+        if IsSecret(on) then
+            active[#active + 1] = name .. " (secret)"
+        elseif on then
+            active[#active + 1] = name
+        end
+    end
+    return "AddOn restrictions: " .. (#active > 0 and table_concat(active, ", ") or "none")
+end
+
+-- Print what the client answers now (for the in-game test)
+local function PrintDebug()
+    ns.Print(string_format(L.DEBUG_HEADER, ADDON_DISPLAY_NAME, GetVersion()), db.enabled and L.ON or L.OFF)
+    for _, line in ipairs({ RankText(), HonorText(), MarksText(), RestrictionsText(),
+        "reward data: build " .. ns.DATA_BUILD }) do
+        print("  " .. COLOR.YELLOW .. line .. "|r")
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Slash commands
+--------------------------------------------------------------------------------
+
+-- Print the help text (also the bare command)
+local function PrintHelp()
+    ns.Print(L.HELP_HEADER)
+    for _, line in ipairs({
+        { "", L.HELP_BARE },
+        { " on", L.HELP_ON },
+        { " off", L.HELP_OFF },
+        { " debug", L.HELP_DEBUG },
+        { " help", L.HELP_HELP }
+    }) do
+        print(string_format("  %s%s%s %s- %s|r", COLOR.ORANGE, SLASH_COMMAND, line[1], COLOR.YELLOW, line[2]))
+    end
+end
+
+local SUBCOMMANDS = {
+    ["on"] = { handler = function() ns.SetAddonEnabled(true) end, args = 0 },
+    ["off"] = { handler = function() ns.SetAddonEnabled(false) end, args = 0 },
+    ["debug"] = { handler = PrintDebug, args = 0 },
+    ["help"] = { handler = PrintHelp, args = 0 }
+}
+
+SLASH_FPG1 = SLASH_COMMAND
+SlashCmdList["FPG"] = function(msg)
+    if not db then
+        return
+    end
+    local command, args, word = ns.ParseCommand(msg, SUBCOMMANDS)
+    if command then
+        command.handler(args)
+    elseif args == "unknown" then
+        ns.PrintError(string_format(L.ERROR_UNKNOWN_COMMAND, word, SLASH_COMMAND))
+    else
+        ns.PrintError(string_format(L.ERROR_ARGUMENT_COUNT, word, tostring(SUBCOMMANDS[word].args)))
+    end
+end

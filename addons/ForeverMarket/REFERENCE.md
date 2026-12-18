@@ -1985,7 +1985,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Sells, Expected profit and Worst case, which the Flip tab's columns show and the lists' do not). Items in no tab show the latest record; their tooltip says only "In no tab right now
   (no profitable craft or flip)" (its price and what is listed are the columns', two Market lines until 1.151). An item you also ignored shows only in Ignored, with its star. "Search all at the AH" (1.33,
   FRV-47, right of the search box where the other tabs have their filters) opens the Buy tab on its Favorites list
-  (since 1.181, FRV-503), where each one is checked live. Away from the AH it says to open it.
+  (since 1.181, FRV-503) with its Check all started: each one is checked live once. Away from the AH it says to open it.
 * **Watchlist** (1.81, FRV-146; `ui/Watch.lua`; a tab between Favorites and Ignored until 1.88) = one row per price watch of this
   realm and faction (see Price watch), an item you ignored too: Item, Watch (its label: "drops to 2s 50c",
   "(20+)" for min. units 20, every condition named), Cheapest now (the price that counted at its last check, the
@@ -3016,8 +3016,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     that search shows none of its cheap units that earn the margin it is no pick ("its cheap listings are gone: the
     AH search at 18:52 shows none that earn the margin"). Without such a search it is judged on the snapshot and is
     **not confirmed yet**: its confidence is at most 85% of what it would be (never 100%), its buy step says "(not
-    confirmed yet)" and its tooltip "Seen in the deep scan of 18:51, not confirmed yet". While the AH is open,
-    ForeverMarket searches the first 6 flip picks of the plan shown itself, plan first, one at a time and each again
+    confirmed yet)" and its tooltip "Seen in the deep scan of 18:51, not confirmed yet". While the marketplace shows at
+    the AH (1.188, FRV-729; until then while the AH was open) and Settings > General > "Check the plan's flips at the AH"
+    is on, ForeverMarket searches the first 6 flip picks of the plan shown itself, plan first, one at a time and each again
     after 2 minutes (`FM.FlipCheckTick` in `scan/Search.lua`; since 1.186, FRV-728, as background work of the search
     queue, see Buy tab, so a row you look at always goes first; until 1.185 its own searches, one every 3 seconds);
     its answers update the live listings every time but go into the item's search log at most
@@ -3356,11 +3357,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   leather, meat), replaced by your own drops after 20 kills; coins from your kills after 5 (else your average at
   that level); skins from ForeverArtisan's skinning log, or your own skins for a mob it has not (also adds beasts
   without notable drops; "Best drop" shows the skin when it is worth more per kill than the best drop), for a beast with
-  under 5 of them the skins of its level (1.189, FRV-695, below); prices:
+  under 5 of them the skins of its level (1.190, FRV-695, below); prices:
   the lower of the last deep scan's (cheapest of others - 1c) and the item's usual price of 7 days, after the cut, or
   the vendor price when that is more (1.183, FRV-694, below). **Gold/h is an ordinary hour**: rare drops count apart,
   as the row's Luck (1.183, FRV-693, below). Kills per hour: yours on mobs of its level after 30 minutes of kills there,
-  else 60 (1.189, FRV-698, Pace below), at most 12 per spawn point in the row's zone.
+  else 60 (1.190, FRV-698, Pace below), at most 12 per spawn point in the row's zone.
   Columns Mob, Zone, Level, Gold/h, Per kill, Kills/h, Best drop, Conf. (confidence; "Sure" until 1.173, FRV-621).
   Click = TomTom arrow to the middle of the spawns (a dungeon row: to the dungeon's entrance); without TomTom the
   click prints the place in the chat and the row's hint says so ("Click: the spawns' place in the chat (an arrow
@@ -3378,7 +3379,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     which knows names only, keeps the same rule when the farm log knows the mob's NPC ID. An elite row's pace is 25 kills an
     hour until the farm log holds 30 minutes of your elite kills, then yours (Pace, below). A change waits for
     the next pass (`FM.FarmWaits`, 1.175, FRV-673; until 1.174 it ran one); the footer names the range in use ("mobs 45-62 and elites") and both paces at your level
-    (1.189, FRV-698), "(yours)" or "(default)" (1.98, FRV-27; the Farm tab's tooltip says when your own pace counts). **Dungeons**
+    (1.190, FRV-698), "(yours)" or "(default)" (1.98, FRV-27; the Farm tab's tooltip says when your own pace counts). **Dungeons**
     (`farmDungeons`, 1.93, FRV-303) and **Nodes** (`farmNodes`, 1.146, FRV-525, on by default), below. **Session**
     (`farmSession`, 1.180, FRV-599, 1 to 8 hours, 2 by default): how long you farm in one go, for the market depth
   * Luck (1.183, FRV-693): what falls too rarely to plan an hour on is not in Gold/h, Per kill, the order of the rows
@@ -3440,11 +3441,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     average of all mobs too, a beast or a mob without coins none at all: its row is then its skin and rated drops, a guess.
     A beast's or a coinless mob's row has no average coins. The tooltip says whose average it is: "your average of
     beasts without coins at this level, n corpses"
-  * Pace (1.189, FRV-698; until 1.188 one pace for every level: 95 an hour at 20 to 30 and 55 at 56 to 60 gave one
+  * Pace (1.190, FRV-698; until 1.189 one pace for every level: 95 an hour at 20 to 30 and 55 at 56 to 60 gave one
     number for both): the farm log's cells (below) summed over bands of 5 mob levels (1 to 5, ... 56 to 60; a cell's
     mob by its level in the log, elites in bands of their own; `FM.FarmBands`). A row takes the kills an hour of the
     band its middle level is in from 30 minutes there, else of the nearest band that has them, of two as near the
-    higher (`FM.FarmBandPace`). While no band has 30 minutes (the cells began empty with 1.189) the pace of the looted
+    higher (`FM.FarmBandPace`). While no band has 30 minutes (the cells began empty with 1.190) the pace of the looted
     corpses over every level counts as before (`FM.FarmPace`), and without 30 minutes of those the default, 60, an
     elite's 25. The row tooltip says which: "your pace for level 56 to 60", "..., the nearest with 30 minutes of your
     kills", "your pace over all levels; by level after 30 minutes of kills" or "default, until 30 minutes of your
@@ -3456,7 +3457,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     replaces the "*" after Gold/h: **yours** = drops and coins from 20+ of your kills of this mob; **rates** =
     Questie's rates, coins and other loot from your average at that level; **guess** = any part is an estimate (no
     drop rates, no average at that level, the default pace, a drop or skin item without a buyers figure or cut by
-    the depth, a known skin, the skin of its level, a dungeon row without a rate; 1.93, FRV-300, FRV-303; 1.189, FRV-695), the tooltip names which. Row tooltip: Confidence only for a guess (yours and rates are the Conf. column's; 1.152,
+    the depth, a known skin, the skin of its level, a dungeon row without a rate; 1.93, FRV-300, FRV-303; 1.190, FRV-695), the tooltip names which. Row tooltip: Confidence only for a guess (yours and rates are the Conf. column's; 1.152,
     FRV-551), then one line per part with its source (Coins, Other
     loot, each drop as "rate x value = per kill", the rest of the drops past 10 in one line, Skin, with each of a
     skin's items on a line of its own when it has several and a Scarce material marked "(Scarce)", 1.128, FRV-413:
@@ -3490,13 +3491,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     tooltip says "your 94 skins of the 9 mobs known for Fel Leather"; with under 5 skins of its own the row stays a
     guess. Under 50 skins the estimate above stays. It is one without Bountiful Harvest, which raises only the nine
     Scarce materials: the tooltip's line names your rank and that the estimate leaves them out
-  * Skin of its level (1.189, FRV-695, `FM.FarmLevelSkins`; until 1.188 a beast you never skinned had no skin, so its
+  * Skin of its level (1.190, FRV-695, `FM.FarmLevelSkins`; until 1.189 a beast you never skinned had no skin, so its
     row was worth its drops alone): a beast (Your average, above) with under 5 skins of its own in either log and
     no known leather counts what your skins of every other mob within 2 levels of it (`LEVEL_SKINS`; a mob's level is
     the mean over its skins in ForeverArtisan's log, else the farm log's) gave a skin, for a skinner whose skill may
     skin it. The mobs known for a leather (`KNOWN_SKINS`) are not in that pool, and an item it gave fewer than 3 times
     (`POOL_SEEN_FROM`) is left out; under 20 skins (`LEVEL_SKINS_FROM`) there is none. ForeverArtisan's skins of such a
-    beast count from the first 5 too, where they counted from the first until 1.188: on the maintainer's 27 mobs with 20+
+    beast count from the first 5 too, where they counted from the first until 1.189: on the maintainer's 27 mobs with 20+
     skins one to four skins of a mob's own were further off its value (typically x1.43 to x1.16 off, one in ten by
     x2.05 to x1.61) than its level's pool (x1.18 and x1.53). Without a pool they count from the first as before. A beast
     no knife works on gets none unless you skinned one: a spider, a vulture, crow or roc, a silithid, a crab, told by
@@ -3559,13 +3560,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Farm log `R.farm.mobs[npcID] = { n, z, lv, el = true for an elite, l = corpses looted, k = kills by the kill event
     or experience, c = coins, s = skins, d = drops, sk = skin loot }`: corpses from the loot window sources (GUID -> NPC
     ID; the client keeps the combat log from AddOns), kills without loot from the kill event and from "X dies, you gain
-    N experience". **The kill event** (1.189, FRV-696): `PARTY_KILL(attackerGUID, targetGUID)` counts a kill when the
-    attacker is you or your pet, the target a creature and you stand outside dungeons and raids; until 1.188 a mob at
+    N experience". **The kill event** (1.190, FRV-696): `PARTY_KILL(attackerGUID, targetGUID)` counts a kill when the
+    attacker is you or your pet, the target a creature and you stand outside dungeons and raids; until 1.189 a mob at
     level 60 that left no loot counted nowhere (no experience there). Either GUID can be secret, then it counts nothing.
     One kill counts once: the event sets `k` one above the mob's kills so far, so its loot only catches up, and the
     experience message (a name, no GUID) waits 2 seconds for an event of that name and counts only without one. Nothing
-    booked before 1.189 is changed, and `FM.FarmKills` stays the highest of `l`, `k` and `s`.
-    **Where and how fast** (1.189, FRV-696): each kill of the event goes to `R.farm.cells[uiMapID][cell][npcID] = { k =
+    booked before 1.190 is changed, and `FM.FarmKills` stays the highest of `l`, `k` and `s`.
+    **Where and how fast** (1.190, FRV-696): each kill of the event goes to `R.farm.cells[uiMapID][cell][npcID] = { k =
     kills, t = seconds }`, the map you stand on in 50 x 50 cells (`FM.FarmCell`: row x 50 + column from the top left, 0 to
     2499), with the seconds since the event's kill before it (`R.farm.killLast`), none when that is over 5 minutes ago;
     `R.farm.cellNames[uiMapID][cell]` is the subzone's name last read there. No cell from a place the client does not
@@ -3648,9 +3649,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     sniper", each with its key as bound now ("key: U", "no key"), and where the keys are changed;
     *At the Auction House* (*Scanning* until 1.172) "Deep scan when the AH opens" (`autoDeepScan`) and under it "Repeat every 15 min while it stays open"
     (`rescanWhileOpen`, greyed while the first is off, its choice kept; FRV-251: the scan repeats only with both on),
-    "Undercut scan when the AH opens" (`undercutOnOpen`, on), "Show the FM: buttons on the Auction House window"
+    "Undercut scan when the AH opens" (`undercutOnOpen`, on), "Check the plan's flips at the AH" (`flipCheck`, on; 1.188,
+    FRV-729: off, `FM.FlipCheckTick` asks for nothing), "Show the FM: buttons on the Auction House window"
     (`ahButtons`, on), "Open the marketplace when the AH opens" (`openWithAH`, off) and under it "Close it with the AH"
-    (`closeWithAH`, off; the last four 1.173, FRV-596); *Keybinds* the clicks on the marketplace's rows (`clicks`,
+    (`closeWithAH`, off; those but the flips' 1.173, FRV-596); *Keybinds* the clicks on the marketplace's rows (`clicks`,
     1.182, FRV-710, see The clicks on a row); *Windows* "Marketplace
     window priority" (`windowMarket`), "Sniper window priority" (`windowSniper`), each with "Scale [100] %" beside it
     (`scaleMarket`, `scaleSniper`, 70 to 130), the note "Same priority: the
@@ -4160,7 +4162,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
 What to buy, with live prices that stay while you buy: the first tab of the Auction House group, shown only while the
 AH is open. The design is the analysis FRV-493's (the maintainer uses only Auctionator's Shopping tab); nothing of
 Auctionator's code is used. `trade/Buy.lua` holds the lists, the name search, the browse query, the history, the bar's
-numbers and the queue's order; `ui/Buy.lua` the tab's columns, rows, row tooltip, texts, filter-row controls, the
+numbers and the order of Check all; `ui/Buy.lua` the tab's columns, rows, row tooltip, texts, filter-row controls, the
 listings panel and the bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the
 branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse` functions and events.
 
@@ -4194,20 +4196,31 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
 * **Only what is left to buy** (a checkbox, on by default, `buyLeftOnly`): hides the rows whose Need is 0
 * **Columns:** Item (its quality's color, the watch eye) | Need (the units still to buy; "-" on a list without a number)
   | Up to (the most to pay per unit) | Cheapest (the cheapest unit of others now: green at or under Up to, orange above
-  it; a grey "~" before it while the price is the latest snapshot's, not checked live yet) | Listed (the units of others;
+  it; a grey "~" before it while the price is the latest snapshot's, not checked live) | Listed (the units of others;
   yours in the row tooltip, which holds what no column shows: the listings of others now, yours, the units at or under
   Up to and where the prices are from; Need, Up to and Listed lines until 1.151, FRV-551; no sections of its own in
   Settings > Tooltips: one Market block, the master switches it). Each column sorts; a group stays together under its heading (Plan, and a list of more than one group), its
   rows sorted within it
-* **Live prices:** while the tab shows at the AH, a clock (0.5 s) keeps two of its requests in the search queue
-  (`FM.BuyQueueOrder`): the list's rows in their order, none checked live within a minute (`FM.PRICE_FRESH` 60 s); a
-  click on a row selects it and puts it first (an asked request, see The search queue), unless it was checked within that
-  minute; Refresh (on the listings panel) asks it again and stays on while a check waits (1.186, FRV-728). The selected row is checked again every 40 s (1.181, FRV-496), so Buy does
-  not meet prices over a minute old, and an item you bought 1.5 s after its purchase. Which search fits the item is the
-  search queue's rule (below). The answers (`FM.live`, scan/Search.lua, which calls `FM.BuySearched`) price the rows and
-  the panel at once; a price newer than the latest snapshot wins.
-  The tab hidden, another list or a selection sent: its requests that have not gone out leave the queue
-  (`FM.SearchRequestDrop("buy")`) and count as never asked
+* **Live prices: only when you ask** (1.188, FRV-729). Until 1.187 the tab checked every row of its list in turn and the
+  selected one every 40 s. Now an item is searched by:
+  * **a row selected**: by a click, or as the row another tab sent; not while its live price is under a minute old
+    (`FM.PRICE_FRESH` 60 s). A list another tab sends is not checked as a whole, only its selected row
+  * **Refresh** (on the listings panel): the selected row, always; it stays on while a check waits (1.186, FRV-728)
+  * **Check all** (right of "Only what is left to buy"): every row of the list shown once, in its order, as background
+    work of the search queue, two at a time (`FM.BuyCheckAllNext`). The footer counts ("12 of 40 checked live") and names
+    what it waits for; the button reads "Stop", and a second click, another list, the tab hidden or the AH closed stops
+    it. Favorites' "Search all at the AH" opens the tab with it started
+  * **Check price**: the Buy button while the selected row has no price of the last minute. The click checks and buys
+    nothing; after the answer (also another search's) the button reads "Buy 5" again, off for half a second, so a click
+    meant for the check does not buy
+  * **a purchase**: the item bought once more, 1.5 s after it (one that failed: at once). The row the selection moves on
+    to is not checked by itself
+  * **Enter** in the search box: the browse query; its rows keep that price until you select one
+
+  Nothing starts by time, when the AH opens or when the tab shows again. Which search fits the item is the search
+  queue's rule (below). The answers (`FM.live`, scan/Search.lua, which calls `FM.BuySearched`) price the rows and the
+  panel at once; a price newer than the latest snapshot wins. The tab hidden, another list or a selection sent: its
+  requests that have not gone out leave the queue (`FM.SearchRequestDrop("buy")`)
 * **One variant's answer** (1.186, FRV-727): Blizzard's own Buy page of "Gladius of the Boar" searches that variant alone.
   Its answer changes that variant's listings only; until 1.185 it replaced the item's, and a row of "of the Gorilla" read
   "none listed". A variant's row counts as checked at the newer of the two times, and the panel counts the listings of
@@ -4216,23 +4229,38 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
 * **Every check ends on screen** (1.182.2, FRV-726): the bar says "Loading the item's data...", "Checking the price at
   the AH...", or what the check waits for (1.186, FRV-728: "A deep scan is reading the AH: the check follows it.", "A
   purchase is on its way: the check follows it.", "The AH is busy: a moment.", "In combat: the check waits.", "The sniper
-  has the AH: the check goes out in its turn."), then the row has its live price or reads "none listed". A search without an answer in 3 s, or one the
+  has the AH: the check goes out in its turn."; Check all also for a page of Blizzard's), then the row has its live price or reads "none listed". A search without an answer in 3 s, or one the
   client refuses, goes out once more by itself; when that one fails too, the bar says "The AH did not answer the check of
   this item. Refresh tries again.", the row keeps its "~" price and Refresh is on. Only an answer counts as checked
-  ("12 of 15 checked live"); the tab tries a failed item again by itself after a minute, the selected one after 40 s.
+  ("12 of 15 checked live"); a failed item is tried again when you ask (1.188, FRV-729).
   Until 1.182.1 a check without an answer counted as checked, and gear whose stack size the client had not told was
   searched as a stackable good, which finds no gear: such a row never turned live
-* **The listings panel:** the selected item's icon and name, Refresh, the answer's age ("Checked 12s ago · 340 listed,
-  20 yours") or "Latest snapshot, 4 min ago: not checked live yet", then its listings cheapest first, yours marked
-  "yours": Price, Units, the running total of units and of gold of others. An item sold per auction lists each auction
-  (scan/Search.lua keeps every row of an item search with its link since 1.148, `FM.live[key].list`; nothing of it is
-  saved): its name with "of the ..." (the link, its tooltip on hover), its buyout, its time left and the running units.
-  The listings the bar's units take up to its price are tinted green
+* **The listings panel:** the selected item's icon and name, Refresh, where its listings are from ("Checked 0m ago · 340
+  listed, 20 yours" or "Snapshot of 14m ago · not checked live"), then its listings, cheapest first. A stackable item:
+  Price, Units, Total units, Total gold (of others). An item sold per auction: each auction (scan/Search.lua keeps every
+  row of an item search with its link since 1.148, `FM.live[key].list`; nothing of it is saved) with its name ("of the
+  ...": the link), its buyout and its time left. The listings the bar's units take up to its price are tinted green, the
+  auction the next click buys stronger. Every line reacts to a click or says in its tooltip why it does not (1.188,
+  FRV-730; `line.state` of `FM.BuyListingLines`, the click `FM.BuyLineClick`); the first two are lit under the pointer:
+
+  | Line | Tooltip | Click |
+  | ---- | ------- | ----- |
+  | An auction you can buy (`buy`) | "Click: Buy takes this auction" | The next one to buy, also above Up to: the box shows its price until it is bought, clicked again or no longer listed |
+  | A live price of a stackable item (`level`) | "Click: buy down to this price" | Units = all of others down to it, at most the row's Need (Shift held: all), Up to = this price; not while a purchase is on its way |
+  | Yours (`own`) | "Your own auction." | - |
+  | Gone, dim (`gone`) | "Gone: bought or no longer there." | - |
+  | A snapshot's price, dim (`old`) | "A snapshot's price. Refresh checks it live." | - |
+
+  A row of one "of the ..." variant lists that variant's auctions only, with one last line "+ 12 auctions of other
+  variants" (`others`); before a live check the snapshot's prices of that variant (`FM.GearListings`), else the row's own
 * **The bar:** the selected row's name, **Units** (its Need by default, 1 without one), **Up to** (gold / silver /
-  copper, the row's Up to by default, else the cheapest price now; empty: any price), **Total** (what the units cost from the cheapest listings of
+  copper, the row's Up to by default, else the cheapest price as it was checked, which only falls by itself:
+  it rises with the answer to Refresh or Check price, with Buy off for half a second, and when you click the row again,
+  never after a purchase or with another search's answer, where a dearer listing needs one of those, a click on its line
+  or a typed price; empty: any price), **Total** (what the units cost from the cheapest listings of
   others up to Up to and your gold, with the average each, `FM.BuyTake`) and **Buy** (next point; "Open in the AH" until
-  1.180). The line under them says what the last purchase did, what the next click buys, or why Buy is off (no live price
-  yet, prices over a minute old, combat, another purchase on its way, nothing at or under Up to, not enough gold);
+  1.180). The line under them says what the last purchase did, what the next click buys, why it checks the price first (no live price, or one over a
+  minute old) or why Buy is off (combat, another purchase on its way, nothing at or under Up to, not enough gold);
   "Only 12 at or under Up to" when the listings run out
 * **Buying** (1.181, FRV-496; `FM.BuyClick`, the steps in `trade/Purchase.lua`). Never above Up to, never your own
   auctions, never from listings a minute old or older, never in combat:
@@ -4246,7 +4274,7 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
     dearer price. Not clicked before the price runs out (the server's time, `GetQuoteDurationRemaining`), above Up
     to, above your gold or without an answer in 5 s: nothing is bought, the line says why and the item is checked again
   * **An item sold per auction:** a click buys one auction at its buyout (`PlaceBid`): the cheapest of others at or under
-    Up to, or the one you clicked in the listings panel (marked; clicked again: the cheapest one). After the answer the
+    Up to, or the one you clicked in the listings panel (marked, Up to raised to its price; clicked again: the cheapest one). After the answer the
     next one is chosen, until Need is 0 or nothing is left under Up to. An auction without a buyout is never bought
   * **"Item not found":** the AH goes on listing auctions its server no longer has (the sniper measured it for
     commodities, FRV-610). An auction refused so is greyed as "gone" for the session, also while a later search lists it,
@@ -4265,17 +4293,17 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
     `PlaceBid` hook and its mail); the sniper's budget is not touched. The last 100 attempts are kept for looking into a
     problem (`R.buyLog`, Data format)
 * **Clicks:** a click selects the row (its listings, the bar), Shift+click links the item, Ctrl+Alt+click keeps its tooltip
-  open, right-click the menu; a click on an auction in the listings panel makes it the next one to buy
+  open, right-click the menu; a click on a line of the listings panel: see there
 * **The search queue** (scan/SearchQueue.lua) since 1.148: the Sell tab, Undercut scan and the Buy tab ask through
   one short list, never an item twice, since 1.186 (FRV-728) also the live check of flips. It has two classes:
   * **Asked**, the price somebody waits for: the selected row of Buy and of Sell, Refresh, Check price, the check before a
     buy or a post. The newest goes first and replaces its tab's older one
-  * **Background**: the rows of a Buy list, Undercut scan, the live check of flips. First in first out, at most 8, only
+  * **Background**: Check all of the Buy tab, Undercut scan, the live check of flips. First in first out, at most 8, only
     while no asked one waits, and never on the bar of Buy or Sell: each bar tells its own tab's check only
   * **Blizzard's pages:** background work waits while Blizzard shows a commodity's Sell or Buy page (a search of an item
     sold per auction also over an item's), since such a page's list follows every search result. An asked one goes out;
-    is it the page's own item, the page's answer of the last minute is taken and nothing is searched (the Buy tab still
-    searches its selected row every 40 s, so Buy never meets a price a minute old). Until 1.185 every
+    is it the page's own item, the page's answer of the last minute is taken and nothing is searched (Refresh
+    searches all the same). Until 1.185 every
     check waited until you left the page, and the bar kept saying "Checking the price at the AH..."
   * While the sniper snipes, the list
   goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s since it was asked and
@@ -4337,8 +4365,9 @@ them).
   at most `GetAvailablePostCount`), Price (gold / silver / copper, List at by default and again after every check of
   the price until you type one), Length (8 / 24 / 2 hours, the row's Length first), the deposit, what you get, and one button that always
   sits in the same place; the line under it says what the button does or what the last post did (8 s)
-* **A fresh price first:** selecting a row at the AH (and opening the AH with a row selected) searches the item
-  through the search queue (`FM.SearchRequest`; which search: its rule, see Buy tab) and takes an empty answer of
+* **A fresh price first:** a click on a row at the AH searches the item, unless its price is under a minute old, and so
+  does the row after a post, once; nothing else does by itself, also not the AH opening with a row selected (1.188,
+  FRV-729). It goes through the search queue (`FM.SearchRequest`; which search: its rule, see Buy tab) and takes an empty answer of
   the item search as "none listed". The answer prices the row; Post is enabled only while it is younger than 60 s, after
   that the button reads "Check price" and a click searches again, also while a check waits (the line says what for, as on
   the Buy tab; 1.186, FRV-728); after two searches without an answer the line says so
