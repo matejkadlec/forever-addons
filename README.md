@@ -39,6 +39,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - [ForeverCraftQueue](#forevercraftqueue)
   - [ForeverEnhancedMailbox](#foreverenhancedmailbox)
   - [ForeverGamepadRebind](#forevergamepadrebind)
+  - [ForeverPvPGearing](#foreverpvpgearing)
 - [Backported AddOns](#-backported-addons)
   - [Quartz](#quartz)
   - [Skada](#skada)
@@ -394,6 +395,20 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fgr help` shows help
 - Settings panel: `Jim's Forever AddOns -> Gamepad Rebind`: enable, let the table's buttons win over the Gamepad UI's own ones, stop LT and RT's action set switching, a button that opens the table, and a `Defaults` button
 - Standalone; written from scratch for Forever
+
+### ForeverPvPGearing
+
+🏅 Will pick the next PvP reward to aim for and tell you how to get it. **This is only the groundwork:** there is no plan and no window yet.
+
+- `/fpg debug` prints your PvP rank and Rank Points, your Honor, your marks of honor (bags, and with the bank) and which AddOn restrictions the game has in force
+- It already ships the list of the Honor rewards of every class and both factions, which the plan will be built on
+- It only reads: it never buys, queues or uses an item for you
+- Slash commands:
+  - `/fpg` shows help
+  - `/fpg on` and `/fpg off` enable/disable the AddOn without reloading the UI
+  - `/fpg debug` prints what is listed above
+  - `/fpg help` shows help
+- Settings panel: `Jim's Forever AddOns -> PvP Gearing`: enable
 
 ## 🧩 Backported AddOns
 

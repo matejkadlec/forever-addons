@@ -6,8 +6,8 @@
 # and levels reports, of its reader of the plan log and of its reader of Auctionator's saved price
 # history, the tests of the pattern data generator
 # (build_patterns.py), the requirements generator (build_requirements.py), the recipe cooldowns generator
-# (build_cooldowns.py) and the Mining recipes generator (build_mining.py), and the tests of the issue
-# labeler and the release script (python3).
+# (build_cooldowns.py), the Mining recipes generator (build_mining.py) and the PvP reward data generator of
+# ForeverPvPGearing (build_data.py), and the tests of the issue labeler and the release script (python3).
 # Every part always runs;
 # the exit code is non-zero when any fails.
 # Usage: tests/run.sh (from anywhere in the repository)
@@ -72,6 +72,8 @@ echo "== Recipe cooldowns generator tests"
 python3 -B tests/tools/test_build_cooldowns.py || status=1
 echo "== Mining recipes generator tests"
 python3 -B tests/tools/test_build_mining.py || status=1
+echo "== PvP reward data generator tests"
+python3 -B tests/tools/test_build_data.py || status=1
 
 echo "== Issue labeler tests"
 python3 -B tests/github/test_issue_labels.py || status=1
