@@ -202,7 +202,7 @@ end
 
 -- The same, nil also while something of yours may not be in it (FM.StockKnown): then nothing is taken for gone (FRV-739)
 local function HoldsForSure(key, char, allStock)
-    if FM.StockKnown and not FM.StockKnown() then return nil end
+    if FM.StockKnown and not FM.StockKnown(key) then return nil end
     return Holds(key, char, allStock)
 end
 

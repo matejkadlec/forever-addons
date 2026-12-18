@@ -1216,6 +1216,13 @@ local function InboxClock(now)
     return listSeen.t
 end
 
+-- The time the inbox list the client holds is of (InboxClock); of an empty one, whose mails you may all have taken, that of
+-- the last list with mail in it (nil: none this session). scan/Worth.lua: a purchase after it cannot be in the list (FRV-739)
+function FM.InboxListTime()
+    if (GetInboxNumItems()) == 0 then return listSeen.t end
+    return InboxClock(FM.Now())
+end
+
 -- The AH mail at an inbox index: { base (its R.mailSeen key), sent, minutes, list ("invoices" or "events"), record
 -- (the line's fields) }; nil for any other mail. clock = InboxClock's time of this read
 local function ReadMail(i, char, clock)

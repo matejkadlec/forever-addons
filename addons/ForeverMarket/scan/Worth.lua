@@ -34,6 +34,8 @@ local _, FM = ...
 -- R.mailboxFull[char] = the second of that reading when it showed every mail (1.108, FRV-397: the inbox showed all
 --   the server holds, read after a MAIL_INBOX_UPDATE while the mailbox was open); nil when it did not. The item cost
 --   pool reads it (trade/Pool.lua): only a complete reading tells that a purchase's units have left the mail
+-- R.mailboxLate[char] = "id,id" (item IDs, 1.188, FRV-739, optional): the items that reading may lack units of, bought right
+--   before it and in no list the client had since (PurchasesLate below); nil for none
 -- R.sent[char]    = { "t|id:count,...", ... }  mail from your other characters on its way to char (scan/Characters.lua)
 -- R.gear          = { "t|wearer|id|units|value|ref|item", ... }  AH purchases equipped as own gear (FRV-93, below)
 
@@ -1232,6 +1234,48 @@ local function SaveBank()
     r.bank[FM.PlayerName()] = FM.Stamp() .. "|" .. table_concat(parts, ",")
 end
 
+-- Whether the mailbox reading holds what you just bought (FRV-739). The mail of a purchase takes a moment, and a mailbox
+-- opened again soon still shows the list of the visit before (C_Mail.CanCheckInbox), also while you take mail out of it: a
+-- reading then lacks units that are yours. They are late until a list has held them all (arrivedBy: its time, by item ID;
+-- session only) or a list is ARRIVE_SECONDS newer than they are
+local ARRIVE_SECONDS = 60 -- as trade/Pool.lua's
+local arrivedBy = {}
+
+-- The logged-in character's AH purchases after a second and up to another, those of a list that held them left out:
+-- { [item ID] = units }
+local function PurchasesLate(from, to)
+    local r, char, units = FM.R(), FM.PlayerName(), {}
+    local buys = type(r.buys) == "table" and r.buys or EMPTY_LIST
+    for i = #buys, 1, -1 do -- newest last
+        local t, key, n, who = tostring(buys[i]):match("^(%d+),([^,]+),(%d+),%d+,?([^,]*)$")
+        t, n = tonumber(t), tonumber(n)
+        if not t or t <= from then break end
+        local id = FM.ItemIDFromKey(key)
+        -- a line without a character is its writer's (FM.BuyOwner, FRV-230)
+        who = FM.BuyOwner(r, t, who)
+        if id and n and t <= to and t > (arrivedBy[id] or 0) and (who == char or who == "") then units[id] = (units[id] or 0) + n end
+    end
+    return units
+end
+
+-- An inbox list as it comes, before anything is taken out of it: the purchases it holds have arrived
+local function NoteArrived()
+    if not (GetInboxNumItems and GetInboxItem and FM.InboxListTime) then return end
+    local at = FM.InboxListTime()
+    local late = at and PurchasesLate(at - ARRIVE_SECONDS, at)
+    if not (late and next(late)) then return end
+    local counts = {}
+    for i = 1, (GetInboxNumItems()) do
+        for a = 1, ATTACHMENTS_MAX_RECEIVE or 16 do
+            local _, id, _, count = GetInboxItem(i, a)
+            if IsNumber(id) and IsNumber(count) then counts[id] = (counts[id] or 0) + count end
+        end
+    end
+    for id, n in pairs(late) do
+        if (counts[id] or 0) >= n then arrivedBy[id] = at end
+    end
+end
+
 -- Money and attachments still in the mailbox (cash on delivery mail isn't yours until paid). open = the
 -- MAIL_INBOX_UPDATE it follows came while the mailbox was open (the server's answer to its look)
 local function SaveMailbox(open)
@@ -1265,6 +1309,11 @@ local function SaveMailbox(open)
     if type(r.mailboxFull) ~= "table" then r.mailboxFull = {} end
     local all = open and IsNumber(shown) and IsNumber(total) and total <= shown
     r.mailboxFull[char] = all and now or nil
+    local late = {}
+    for id in pairs(PurchasesLate((FM.InboxListTime and FM.InboxListTime() or now) - ARRIVE_SECONDS, now)) do late[#late + 1] = Enc(id) end
+    table_sort(late)
+    if type(r.mailboxLate) ~= "table" then r.mailboxLate = {} end
+    r.mailboxLate[char] = late[1] and table_concat(late, ",") or nil
     -- and which waiting purchases' mail it holds in full (trade/Pool.lua)
     if all and FM.PoolMailRead then FM.PoolMailRead(now, counts) end
 end
@@ -1738,6 +1787,8 @@ FM.On("MAIL_SHOW", function() mailOpen = true end)
 FM.On("MAIL_CLOSED", function() mailOpen = false end)
 FM.On("MAIL_INBOX_UPDATE", function()
     mailOpenSeen = mailOpenSeen or mailOpen
+    local noted, why = pcall(NoteArrived)
+    if not noted and geterrorhandler then geterrorhandler()(why) end
     if mailPending then return end
     mailPending = true
     C_Timer.After(1, function()

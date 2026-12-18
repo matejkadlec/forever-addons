@@ -3702,8 +3702,9 @@ local function MailIndex()
     local buys = type(r.buys) == "table" and r.buys or nil
     local n = buys and #buys or 0
     local last = buys and buys[n] or nil
+    local lateText = type(r.mailboxLate) == "table" and r.mailboxLate[char] or nil
     local m = mailMemo
-    if m and m.r == r and m.char == char and m.text == text and m.n == n and m.last == last
+    if m and m.r == r and m.char == char and m.text == text and m.lateText == lateText and m.n == n and m.last == last
         and m.readAt == FM.mailboxReadAt and m.loginAt == FM.loginAt then
         return m.units
     end
@@ -3758,8 +3759,10 @@ local function MailIndex()
             end
         end
     end
-    mailMemo = { r = r, char = char, text = text, n = n, last = last, readAt = FM.mailboxReadAt, loginAt = FM.loginAt,
-        units = units, whole = whole }
+    local late = {} -- the items that look may lack units of, bought right before it (scan/Worth.lua)
+    for id in tostring(text and lateText or ""):gmatch("%w+") do late[FM.Dec(id) or 0] = true end
+    mailMemo = { r = r, char = char, text = text, lateText = lateText, n = n, last = last, readAt = FM.mailboxReadAt,
+        loginAt = FM.loginAt, units = units, whole = whole, late = late }
     return units
 end
 
@@ -3775,13 +3778,15 @@ function FM.InMail(key)
     return all, NeverSellable(id) and 0 or all, u[1]
 end
 
--- Whether FM.Owned and FM.InMail count all this character has (FRV-739): not right after a login, as its bags are not
--- loaded and read empty (FRV-73); not while the inbox held more mail than it showed at the last look, nor, when nobody
--- ever looked, with purchases of before this login
-function FM.StockKnown()
+-- Whether FM.Owned and FM.InMail count all this character has (FRV-739), of one item (key) or at all: not right after a
+-- login, as its bags are not loaded and read empty (FRV-73); not while the inbox held more mail than it showed at the last
+-- look, nor, when nobody ever looked, with purchases of before this login; not of an item bought right before the last look,
+-- which did not show it yet (R.mailboxLate)
+function FM.StockKnown(key)
     if HasContainerAPI() and next(BagIndex()) == nil then return false end
     MailIndex()
-    return mailMemo == nil or mailMemo.whole
+    if mailMemo == nil then return true end
+    return mailMemo.whole and not (key and mailMemo.late[FM.ItemIDFromKey(key) or 0])
 end
 
 -- The tables FM.Owned and FM.InMail read your bags, bank and mail from: a new one each time their units may have

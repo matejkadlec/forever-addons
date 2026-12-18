@@ -7,7 +7,8 @@
 --   * the sniper raises its number by exactly what is gone, never by more than that, and lowers it when it is back
 --   * crafts made for one pick (a hide the leggings cure for themselves) are no progress of the item's own pick
 --   * nothing counts as gone while something of yours may not be read: the bags right after a login, a mailbox with more mail
---     than it showed, purchases from before the login nobody looked for
+--     than it showed, purchases from before the login nobody looked for, an item bought right before a look into the mailbox
+--     that did not show it yet
 --   * a plan whose frozen picks need more gold than you have says so, and is never called fitting
 local H = require("harness")
 local F = require("fixtures")
@@ -110,7 +111,8 @@ local function World(opt)
     }
     env.C_Item = { GetItemCount = function(id) return w.bags[tostring(id)] or 0 end, GetItemMaxStackSizeByID = function() return 20 end }
     env.GetInboxNumItems = function() return #w.inbox, w.total or #w.inbox end
-    env.GetInboxHeaderInfo = function() return nil, nil, "Auction House", "Auction won", 0, 0, 29, 1 end
+    -- (the days left stand still while the client keeps a list: they are of when the server sent it)
+    env.GetInboxHeaderInfo = function(i) return nil, nil, "Auction House", "Auction won", 0, 0, w.inbox[i][3] or 29, 1 end
     env.GetInboxItem = function(i, a) if a == 1 then return "Item", tonumber(w.inbox[i][1]), nil, w.inbox[i][2] end end
     env.GetInboxInvoiceInfo, env.GetInboxText = function() end, function() end
     env.C_TradeSkillUI = { CraftRecipe = function() end, GetRecipeSchematic = function(spell)
@@ -201,13 +203,27 @@ local function World(opt)
         env.FireEvent("BAG_UPDATE_DELAYED")
         w.Wait(5)
     end
-    -- what waits at the mailbox is taken out
-    function w.Collect()
-        for _, m in ipairs(w.post) do w.bags[m[1]] = (w.bags[m[1]] or 0) + m[2] end
-        w.post, w.inbox = {}, {}
-        env.FireEvent("MAIL_SHOW")
+    -- the server sends the list of what waits in the mailbox
+    function w.NewList()
+        for _, m in ipairs(w.post) do w.inbox[#w.inbox + 1] = m end
+        for _, m in ipairs(w.inbox) do m[3] = 30 - (env.clock % 86400) / 86400 end
+        w.post = {}
+        env.FireEvent("MAIL_INBOX_UPDATE")
+    end
+    -- the newest `n` mails of the list the client holds are taken out
+    function w.Take(n)
+        for _ = 1, n do
+            local m = table.remove(w.inbox)
+            w.bags[m[1]] = (w.bags[m[1]] or 0) + m[2]
+        end
         env.FireEvent("BAG_UPDATE_DELAYED")
         env.FireEvent("MAIL_INBOX_UPDATE")
+    end
+    -- what waits at the mailbox is taken out
+    function w.Collect()
+        env.FireEvent("MAIL_SHOW")
+        w.NewList()
+        w.Take(#w.inbox)
         w.Wait(5)
         env.FireEvent("MAIL_CLOSED")
     end
@@ -439,6 +455,61 @@ H.test("holdings: nothing counts as gone while something of yours may not be rea
     w.env.FireEvent("MAIL_INBOX_UPDATE")
     w.Wait(5)
     H.eq(w.Left(CURED, RAW), 3, "it shows all: they are not there")
+end)
+
+H.test("holdings: a mailbox opened again soon shows the list of before: what you bought meanwhile is not gone", function()
+    for _, takes in ipairs({ 1, 2 }) do
+        local w = World({ bags = { [SALT] = 10 }, crafts = { Cured() } })
+        local FM = w.FM
+        H.same({ FM.SetPickAmount(CURED, 6) }, { true }, "3 crafts")
+        w.Click(CURED)
+        -- a visit that leaves 2 mails in the mailbox
+        w.post = { { "2589", 5 }, { "2589", 5 } }
+        w.env.FireEvent("MAIL_SHOW")
+        w.NewList()
+        w.Wait(5)
+        w.env.FireEvent("MAIL_CLOSED")
+        H.eq(w.Offer(RAW, 5), 3, "the sniper buys the 3 hides")
+        w.env.FireEvent("MAIL_SHOW") -- (no new list yet: the client may ask for one only every so often)
+        w.Take(takes)
+        w.Wait(5)
+        H.same({ w.Left(CURED, RAW), w.Sniped(RAW), FM.StockKnown(RAW), FM.StockKnown(SALT) }, { 0, { 3, 3, 0 }, false, true },
+            takes .. " taken: the 3 are in none of these lists, so nobody knows; of the salt all is known")
+        w.env.FireEvent("MAIL_CLOSED")
+        w.Wait(600)
+        w.Bags({ [SALT] = -8 })
+        H.same({ w.Left(CURED, RAW), w.Left(CURED, SALT) }, { 0, 1 }, "also later; salt that is gone is bought again")
+        w.Collect()
+        H.same({ w.bags[RAW], w.Left(CURED, RAW), FM.StockKnown(RAW) }, { 3, 0, true }, "the new list had them")
+        w.Bags({ [RAW] = -1 })
+        H.same({ w.Left(CURED, RAW), w.Sniped(RAW) }, { 1, { 3, 4, 1 } }, "and what goes now is gone")
+    end
+end)
+
+H.test("holdings: the mail of a purchase that is not there yet when the mailbox is read", function()
+    local w = World({ bags = { [SALT] = 10 }, crafts = { Cured() } })
+    local FM = w.FM
+    FM.SetPickAmount(CURED, 6)
+    w.Click(CURED)
+    H.eq(w.Offer(RAW, 5), 3, "bought")
+    local post = w.post
+    w.post = {}
+    w.Collect() -- a new list, without it
+    H.same({ w.Left(CURED, RAW), FM.StockKnown(RAW) }, { 0, false }, "on its way")
+    w.env.FireEvent("PLAYER_LOGOUT")
+    H.eq(FM.R().mailboxLate[FM.PlayerName()], B(tonumber(RAW)), "also after a /reload")
+    w.post = post
+    w.Collect()
+    H.same({ w.Left(CURED, RAW), FM.StockKnown(RAW), FM.R().mailboxLate[FM.PlayerName()] }, { 0, true }, "there")
+    -- a list of more than a minute later without it says that it is gone
+    H.eq(w.Offer(RAW, 5), 0, "nothing more to buy")
+    w.Hand(RAW, 2)
+    w.post = { { "2589", 1 } }
+    w.Wait(120)
+    w.Bags({ [RAW] = -3 })
+    H.eq(w.Left(CURED, RAW), 1, "2 of the 3 wait in the mail")
+    w.Collect()
+    H.same({ w.Left(CURED, RAW), FM.StockKnown(RAW) }, { 3, true }, "they do not")
 end)
 
 H.test("holdings: after a login with purchases nobody looked for in the mailbox nothing counts as gone", function()
