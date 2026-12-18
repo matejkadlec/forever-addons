@@ -9,9 +9,9 @@ local _, FM = ...
 -- Buy tab's, the sniper's or one in Blizzard's buy window.
 --   * the sniper asks from its own tick while it snipes; its searches come first
 --   * every other check is a request for one item in one list, never an item twice, and has one of two classes (FRV-728):
---     asked: somebody waits for this price (the selected row of Buy and of Sell, Refresh, Check price). Asked requests go
+--     asked: somebody waits for this price (a row selected on Buy or Sell, Refresh, Check price). Asked requests go
 --     first, the newest of them first; an asker's newer one replaces its older one that has not gone out. Background: the
---     rest, first in first out (a Buy list's rows, Undercut scan of ui/AuctionsCancel.lua, the flip check of
+--     rest, first in first out (the Buy tab's Check all, Undercut scan of ui/AuctionsCancel.lua, the flip check of
 --     scan/Search.lua), only while no asked one waits
 --   * Blizzard's pages: a background search waits while Blizzard shows a commodity's Sell page or Buy page, one of an
 --     item sold per auction also while it shows an item's: their lists follow every search result
@@ -559,12 +559,16 @@ function FM.SearchRequestCount(who)
 end
 
 -- who wants its requests no more (the Buy tab hidden or its list changed): those of nobody else leave the list; one on
--- its way goes out no second time for who
-function FM.SearchRequestDrop(who)
+-- its way goes out no second time for who. background: only those who did not ask for (Check all stopped, FRV-729)
+function FM.SearchRequestDrop(who, background)
+    local function Drops(r)
+        return r.askers[who] ~= nil and not (background and r.askers[who])
+    end
     for i = #Q.requests, 1, -1 do
-        if Q.requests[i].askers[who] ~= nil then Leave(i, who) end
+        if Drops(Q.requests[i]) then Leave(i, who) end
     end
     local function Forget(r)
+        if not Drops(r) then return end
         r.askers[who] = nil
         Settle(r)
     end
@@ -611,6 +615,7 @@ local REASON_TEXT = {
     purchase = "A purchase is on its way: the check follows it.",
     throttle = "The AH is busy: a moment.",
     combat = "In combat: the check waits.",
+    page = "The Auction House shows an item's own page: the check waits until you leave it.", -- (background work only)
     sniper = "The sniper has the AH: the check goes out in its turn.",
 }
 

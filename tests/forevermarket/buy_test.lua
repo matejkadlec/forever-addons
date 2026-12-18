@@ -211,21 +211,54 @@ H.test("the bar: its units take the cheapest listings of others up to its price"
     -- the listings panel marks what the take reaches; yours are listed apart
     local lines = FM.BuyListingLines({ ladder = ladder, ownLevels = { [105] = 4 } }, FM.BuyTake(ladder, 8, 120))
     local text = {}
-    for i, l in ipairs(lines) do text[i] = l.unit .. "x" .. l.qty .. (l.own and "own" or "") .. ":" .. tostring(l.mark) .. ":" .. l.sum end
+    for i, l in ipairs(lines) do text[i] = l.unit .. "x" .. l.qty .. (l.state == "own" and "own" or "") .. ":" .. tostring(l.mark) .. ":" .. l.sum end
     H.eq(table.concat(text, " "), "100x5:5:5 105x4own:nil:5 110x10:3:15 150x20:nil:35", "cheapest first, the take marked")
 end)
 
-H.test("the queue order: the selected row first, then the list's, none checked within a minute but by Refresh", function()
+H.test("the listings panel: what a click on each line does, or why it does nothing (FRV-730)", function()
     local FM = Load()
-    local rows = { { section = "buy:x" }, { key = "a" }, { key = "b" }, { key = "c" }, { key = "a" } }
-    local at = { b = 100 }
-    local function Checked(key) return at[key] end
-    H.eq(table.concat(FM.BuyQueueOrder(rows, "c", 130, Checked), " "), "c a", "c first; b checked 30 s ago waits; a once")
-    H.eq(table.concat(FM.BuyQueueOrder(rows, nil, 161, Checked), " "), "a b c", "a minute later b again")
-    at.c = 120
-    H.eq(table.concat(FM.BuyQueueOrder(rows, "c", 130, Checked), " "), "a", "the selected one checked 10 s ago waits")
-    H.eq(table.concat(FM.BuyQueueOrder(rows, "c", 130, Checked, true), " "), "c a", "Refresh: at once")
-    H.eq(table.concat(FM.BuyQueueOrder(rows, nil, 200, Checked, false, 2), " "), "a b", "at most max")
+    local function States(lines)
+        local out = {}
+        for i, l in ipairs(lines) do
+            out[i] = l.state == "others" and ("+" .. l.n) or (l.unit .. "x" .. l.qty .. ":" .. l.state .. (l.upto and ":" .. l.upto or ""))
+        end
+        return table.concat(out, " ")
+    end
+    -- a stackable good: its prices, live and from the snapshot
+    local goods = { kind = "c", ladder = { { 100, 5 }, { 110, 10 } }, ownLevels = { [100] = 4 } }
+    H.eq(States(FM.BuyListingLines(goods, nil, nil, true)), "100x5:level:5 100x4:own:5 110x10:level:15", "live: every unit of others down to a price")
+    H.eq(States(FM.BuyListingLines(goods)), "100x5:old:5 100x4:own:5 110x10:old:15", "the snapshot's take no click")
+    -- a search's list of a stackable good names an auction per line too: a price level all the same; two lines of one price
+    local list = { kind = "c", list = { { unit = 100, qty = 5, auctionID = 1 }, { unit = 100, qty = 7, auctionID = 2 }, { unit = 120, qty = 1, auctionID = 3 } } }
+    H.eq(States(FM.BuyListingLines(list, nil, nil, true)), "100x5:level:12 100x7:level:12 120x1:level:13", "both lines of 1s: all 12 units at it")
+    -- an item sold per auction
+    local item = { kind = "i", list = { { unit = 500, qty = 1, auctionID = 11, bonus = "a", gone = true }, { unit = 510, qty = 1, auctionID = 12, bonus = "a" },
+        { unit = 520, qty = 2, auctionID = 13, bonus = "b" }, { unit = 530, qty = 1, own = true }, { unit = 540, qty = 1, auctionID = 14 } } }
+    H.eq(States(FM.BuyListingLines(item, nil, nil, true)), "500x1:gone:0 510x1:buy:1 520x2:buy:3 530x1:own:3 540x1:buy:4", "bought or gone; to buy; yours")
+    -- a variant's row: its own auctions, yours whose variant is not told, the others counted in the last line
+    H.eq(States(FM.BuyListingLines(item, nil, "a", true)), "500x1:gone:0 510x1:buy:1 530x1:own:1 +3", "the a variant")
+    H.eq(States(FM.BuyListingLines(item, nil, "c", true)), "530x1:own:0 +4", "a variant nobody lists: a gone one counts nowhere")
+    -- before a search: the variant's own snapshot prices, never the ladder that mixes every variant
+    H.eq(States(FM.BuyListingLines(goods, nil, "a", false, { 480, 520 })), "480x0:old:0 520x0:old:0", "its prices")
+    H.eq(States(FM.BuyListingLines(nil, nil, "a", false, {})), "", "none known")
+    H.eq(States(FM.BuyListingLines(nil)), "", "nothing seen")
+end)
+
+H.test("Check all: the rows in their order, at most so many at a time, each once (FRV-729)", function()
+    local FM = Load()
+    local keys, shown, state = { "a", "b", "c", "d" }, { a = true, b = true, c = true, d = true }, {}
+    local function Next(max)
+        local ask, left = FM.BuyCheckAllNext(keys, shown, function(key) return state[key] end, max)
+        return table.concat(ask, " ") .. ":" .. left
+    end
+    H.eq(Next(2), "a b:4", "the first two")
+    state.a, state.b = "running", "running"
+    H.eq(Next(0), ":4", "no more while they run")
+    state.a = "done"
+    H.eq(Next(1), "c:3", "then the next one")
+    shown.d = nil
+    state.b, state.c = "done", "done"
+    H.eq(Next(2), ":0", "a row that left the list is not checked: done")
 end)
 
 H.test("the tab's rows: groups under headings, Need 0 hidden by Only what is left to buy, sorted within a group", function()
@@ -262,7 +295,7 @@ H.test("the tab's rows: groups under headings, Need 0 hidden by Only what is lef
     H.eq(Shown(FM.BuyTabRows(nameSort, FM.BUY_COLUMNS)):find("[", 1, true), nil, "Favorites: one group, no heading")
 end)
 
-H.test("the tab's rows: a search answer prices the row, the selected row is asked first, the tab's requests leave with it", function()
+H.test("the tab's rows: a search answer prices the row, only a row you select is asked, the tab's requests leave with it", function()
     local FM, env = Load()
     FM.ahOpen = true
     local s = FM.GetSettings()
@@ -284,7 +317,7 @@ H.test("the tab's rows: a search answer prices the row, the selected row is aske
     form.upTo, form.upToSet = 120, true
     light.cheapest = 80
     H.eq(FM.BuyForm(light).upTo, 120, "a typed price stays")
-    -- the tab shown at the AH: two of its rows asked in their order, the one checked live waits
+    -- the tab shown at the AH: nothing is asked by itself (FRV-729)
     FM.TableTabShown = function() return "buy" end
     local asked, state = {}, {}
     FM.SearchRequest = function(key, kind, who, lead)
@@ -294,14 +327,9 @@ H.test("the tab's rows: a search answer prices the row, the selected row is aske
     end
     FM.SearchRequestCount = function() return 0 end
     FM.SearchRequestState = function(key) return state[key] end
-    local function AnswerAll() -- every check that runs is answered now
-        for key in pairs(state) do FM.live[key] = { t = env.clock, ladder = { { 90, 4 } }, qty = 4, own = 2 } end
-        state = {}
-    end
     FM.BuyDrive()
-    H.eq(table.concat(asked, " "), "2589:buy 2592:buy", "Linen and Wool; Light was just checked")
+    H.eq(#asked, 0, "no row is checked because it is in the list")
     -- a click selects a row and asks it first unless it was checked within a minute
-    asked = {}
     FM.RefreshTable = function() end
     FM.BuySelect(rows[1])
     H.eq(FM.BuyIsSelected(rows[1]), true, "selected")
@@ -315,20 +343,13 @@ H.test("the tab's rows: a search answer prices the row, the selected row is aske
     FM.TableTabShown = function() return "picks" end
     FM.BuyDrive()
     H.eq(dropped, "buy", "dropped")
-    -- shown again: the dropped ones never went out, so they are asked again at once
+    -- shown again: it waits for you
     asked = {}
     FM.TableTabShown = function() return "buy" end
     FM.BuyDrive()
-    H.eq(table.concat(asked, " "), "2318:buy:lead 2589:buy 2592:buy", "asked again; Light's answer is a minute old by now")
-    AnswerAll()
-    -- the selected row is checked again after 40 s, so Buy never meets a price a minute old (FRV-496)
-    asked = {}
-    env.clock = env.clock + 39
+    env.clock = env.clock + 300
     FM.BuyDrive()
-    H.eq(#asked, 0, "39 s later: nothing")
-    env.clock = env.clock + 1
-    FM.BuyDrive()
-    H.eq(table.concat(asked, " "), "2318:buy:lead", "40 s later: the selected one")
+    H.eq(#asked, 0, "nothing is asked, also not the selected row minutes later")
 end)
 
 H.test("the row tooltip: what no column shows, no Need, Up to or Listed line (FRV-551)", function()

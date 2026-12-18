@@ -57,6 +57,7 @@ FM.DEFAULTS = {
     chatLogin = true, -- "Chat line at login with the keys" (FRV-595); a key taken from another action always says so
     -- what happens by itself at the AH (FRV-596, Settings > General > At the Auction House)
     undercutOnOpen = true, -- "Undercut scan when the AH opens" (ui/AuctionsCancel.lua)
+    flipCheck = true, -- "Check the plan's flips at the AH" (FRV-729, scan/Search.lua FM.FlipCheckTick)
     ahButtons = true, -- "Show the FM: buttons on the Auction House window" (FM.AHButtonShown)
     openWithAH = false, -- "Open the marketplace when the AH opens", once per visit (ui/table/Frame.lua)
     closeWithAH = false, -- its child "Close it with the AH": only a window openWithAH opened

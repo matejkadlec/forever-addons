@@ -1322,6 +1322,8 @@ function BUILD.General(tab)
         tip = "Deep scan again every 15 minutes while the Auction House stays open. Works only with Deep scan when the AH opens: greyed while it is off, its own choice kept." })
     Check(g, { key = "undercutOnOpen", label = "Undercut scan when the AH opens",
         tip = "On (the default): each time you open the Auction House, every item you have auctions of is searched once, so the Auctions tab knows who undercut you. Off: only the Auctions tab's Undercut scan button does it." })
+    Check(g, { key = "flipCheck", part = "market", label = "Check the plan's flips at the AH",
+        tip = "On (the default): while the marketplace is open at the Auction House, the first 6 flips of your plan are searched every 2 minutes, so a flip that is gone leaves the plan. Off: they are judged by the last scan and the searches you make." })
     Check(g, { key = "ahButtons", label = "Show the FM: buttons on the Auction House window",
         tip = "FM: table, FM: scan and FM: snipe in the title bar of the Auction House window (default on). The marketplace or the sniper switched off has no button either way." })
     Check(g, { key = "openWithAH", part = "market", label = "Open the marketplace when the AH opens",

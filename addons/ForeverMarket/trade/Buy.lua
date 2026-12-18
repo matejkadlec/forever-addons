@@ -1,8 +1,8 @@
 local _, FM = ...
 
 -- The Buy tab's logic (FRV-97; ui/Buy.lua draws it): its lists, the name search over Forever Marketplace's own data and
--- the AH's browse answer, the search history, what the bar's units take from the listings, and which items the search
--- queue checks next. Nothing of Auctionator's code is used.
+-- the AH's browse answer, the search history, what the bar's units take from the listings, and which items Check all
+-- asks the search queue for next. Nothing of Auctionator's code is used.
 --   * Lists (FM.BuyGroups), each a list of groups of items { key, need, upTo; an Upgrades row's also bonus (its "of the
 --     ..."), name and price }:
 --       Plan: one group per pick of the plan shown (not the picks out of its scope): its AH purchases with what is
@@ -19,8 +19,7 @@ local _, FM = ...
 --   * FM.BuyTake: what the bar's units take from a ladder of others, cheapest first, up to its price and your gold
 --   * FM.BuyBought: units you just bought leave the Need of Selection and Flips (the plan's picks count their own)
 --   * FM.BuyOpenInAH: the item on Blizzard's own Buy page, after the game blocked a purchase from here (FRV-496)
---   * FM.BuyQueueOrder: the selected row first, then the list's order; an item checked live less than FM.PRICE_FRESH seconds
---     ago waits (Refresh checks the selected one at once)
+--   * FM.BuyCheckAllNext: which rows of the list Check all asks the search queue for next (FRV-729)
 
 local type = type
 local ipairs = ipairs
@@ -435,25 +434,17 @@ function FM.BuyTake(ladder, units, upTo, gold)
     return out
 end
 
--- The keys the search queue checks next, in order: the selected one first, then the rows' (in the list's order), each
--- once. checked(key) -> the GetTime() of its last live check (running, answered, or ended without an answer), nil when
--- never; one under RECHECK seconds ago waits, unless it is force (Refresh). max: at most this many keys
-function FM.BuyQueueOrder(rows, selected, now, checked, force, max)
-    local out, seen = {}, {}
-    local function add(key, forced)
-        if type(key) ~= "string" or seen[key] then return end
-        seen[key] = true
-        local at = checked and checked(key)
-        if not forced and IsNumber(at) and now - at < FM.PRICE_FRESH then return end
-        out[#out + 1] = key
+-- Check all (FRV-729): the next keys to ask the search queue for, at most max of them. keys: those of the rows when it was
+-- clicked, in their order; shown[key]: still in the list (a row that left it is not checked). state(key): "done" once its
+-- check ended or an answer came since the click, "running", nil = not asked yet. Second value: how many are not done
+function FM.BuyCheckAllNext(keys, shown, state, max)
+    local out, left = {}, 0
+    for _, key in ipairs(keys) do
+        local is = not shown[key] and "done" or state(key)
+        if is ~= "done" then
+            left = left + 1
+            if is == nil and #out < max then out[#out + 1] = key end
+        end
     end
-    add(selected, force and selected ~= nil)
-    for _, row in ipairs(type(rows) == "table" and rows or {}) do
-        if max and #out >= max then break end
-        if type(row) == "table" and not row.section then add(row.key, false) end
-    end
-    if max then
-        for i = #out, max + 1, -1 do out[i] = nil end
-    end
-    return out
+    return out, left
 end
