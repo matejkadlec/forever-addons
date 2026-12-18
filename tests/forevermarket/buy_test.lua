@@ -317,7 +317,7 @@ H.test("the tab's rows: a search answer prices the row, only a row you select is
     light.cheapest = 95
     H.eq(FM.BuyForm(light).upTo, 85, "a dearer listing next: it stays")
     light.at = env.clock - 60
-    H.eq(FM.BuyForm(light).upTo, 95, "a minute old (Buy checks first then): it follows")
+    H.eq(FM.BuyForm(light).upTo, 85, "nor does its age raise it")
     form.upTo, form.upToSet = 120, true
     light.cheapest = 80
     H.eq(FM.BuyForm(light).upTo, 120, "a typed price stays")

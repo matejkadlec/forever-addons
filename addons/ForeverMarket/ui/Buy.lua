@@ -66,7 +66,8 @@ local ADVANCE_KEEP = 10  -- a purchase moves the selection on when its Need reac
 local UPTO_NAME = "ForeverMarketBuyUpTo" -- MoneyInputFrameTemplate names its boxes after its frame
 
 -- selected / selKey = the selected row's id and key; form = the bar's values for it ({ id, units, upTo, unitsSet,
--- upToSet, held = the checked price Up to stays at }); askedT[key] = FM.Now() of the tab's last request of it; rows = the item rows shown, in their order (the
+-- upToSet, held = the checked price Up to stays at, at = the time of its row's price, follow = that time when you asked
+-- for a new one }); askedT[key] = FM.Now() of the tab's last request of it; rows = the item rows shown, in their order (the
 -- order of Check all); keys = their keys as a set; variants = the keys of rows that are one "of the ..." of an item;
 -- auction, auctionUnit = the auction clicked in the panel (its ID and price); offer = what a click on Buy buys (Offer
 -- below); check = the row a click on "Check price" checks, asking = the one it did; again[key] = when an item is checked
@@ -390,15 +391,27 @@ local function Form(row)
     -- not typed: they follow the purchases and the live answers
     if not form.unitsSet then form.units = IsNumber(row.need) and row.need or 1 end
     if not form.upToSet then
-        -- a row without a max price of its own: its cheapest price, which only falls by itself while the price is under a
-        -- minute old, so a click after a purchase or a new answer never buys a dearer listing the bar moved on to
-        local fresh = row.at and FM.Now() - row.at < FM.PRICE_FRESH
-        form.held = fresh and row.cheapest and math.min(form.held or row.cheapest, row.cheapest) or fresh and form.held or nil
-        form.upTo = row.upTo or form.held or row.cheapest
+        -- a row without a max price of its own: the cheapest price of its first live answer, which only falls by itself:
+        -- it rises with the answer to a check you asked for (follow), never with the one after a purchase or another
+        -- search's, so the next click buys no dearer listing the bar moved on to
+        if row.cheapest and row.at and FM.Now() - row.at < FM.PRICE_FRESH then
+            if form.follow and row.at ~= form.follow then form.held, form.follow = nil, nil end
+            form.held = math.min(form.held or row.cheapest, row.cheapest)
+        end
+        local upTo = row.upTo or form.held or row.cheapest
+        -- it rose: a click on its way was meant for what the bar showed before
+        if form.upTo and upTo and upTo > form.upTo then PauseClicks() end
+        form.upTo = upTo
     end
+    form.at = row.at
     return form
 end
 FM.BuyForm = Form -- for the tests
+
+-- You asked for the selected row's price (Refresh, Check price): its default Up to follows the answer, also up
+local function FollowAnswer()
+    if U.form then U.form.follow = U.form.at or 0 end
+end
 
 -- The bar's max price: the form's, or the price of the auction you clicked when that is above it (as long as it is chosen)
 local function UpTo(form)
@@ -698,7 +711,8 @@ FM.BuySetList = SetList -- for the tests
 function FM.BuySelect(row)
     if not (row and row.key) then return end
     Select(row)
-    if U.form then U.form.held = nil end -- clicked again: the cheapest price now
+    local form = U.form
+    if form and not form.upToSet then form.held, form.upTo = nil, nil end -- clicked again: the cheapest price now
     U.said, U.pausedAt, U.sent = nil, nil, nil
     CheckSelected()
     if FM.RefreshTable then FM.RefreshTable() end
@@ -898,6 +912,7 @@ function FM.BuyClick()
         UpdateBar()
         if U.check and U.check == U.selected then
             Ask(U.selKey, true)
+            FollowAnswer()
             U.asking = U.selected
             UpdateBar() -- what the check waits for shows at once
         end
@@ -905,6 +920,7 @@ function FM.BuyClick()
     end
     if not (offer and offer.id == U.selected) then return false end
     U.said = nil
+    if U.form then U.form.follow = nil end -- an answer after this purchase is no reason to pay more
     local p = { owner = "buy", on = OnPurchase, key = offer.key, bonus = offer.bonus, id_row = offer.id, pos = 1 }
     for i, row in ipairs(U.rows) do
         if row.id == offer.id then p.pos = i end -- its place, for the row after it
@@ -1179,6 +1195,7 @@ local function CreatePanel(f, geo)
     refresh:SetScript("OnClick", function() -- guide: buy.refresh
         if not U.selKey then return end
         Ask(U.selKey, true, not FM.SearchRequestState(U.selKey, "buy")) -- a new search, also when the price is fresh
+        FollowAnswer()
         UpdateBar() -- what the check waits for shows at once
         FM.RefreshTable()
     end)

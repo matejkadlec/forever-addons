@@ -713,7 +713,66 @@ H.test("a row without an Up to: the next click never buys a dearer listing by it
     w.Draw()
     H.eq((w.Button()), "Check price", "old")
     w.Live("900", { { 900, 5 } })
+    H.same({ w.Button() }, { "Buy", false }, "another search's answer raises nothing")
+    FM.SearchRequestDrop("buy") -- (the selection's check, which no search answers here)
+    env.clock = env.clock + 60
+    w.Draw()
+    w.Press()
+    w.Live("900", { { 900, 5 } })
     H.same({ w.Button(), FM.MoneyInput.Read(w.bar.upTo) }, { "Buy 1", 900 }, "checked again: the cheapest then")
+end)
+
+H.test("a row without an Up to: a purchase as its price turns a minute old, and an answer the list shows late (FRV-729)", function()
+    local w = World()
+    local FM, env, ah = w.FM, w.env, w.ah
+    FM.GetSettings().favorites = { ["2488"] = true, ["900"] = true }
+    FM.BuyShowList("favs")
+    w.Settle()
+    w.hasty = true
+    w.Select("2488")
+    w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 5000, 1 })
+    w.Settle(0.6)
+    env.clock = env.clock + 58
+    w.Draw()
+    w.Press()
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    env.clock = env.clock + 3
+    w.Settle(2)
+    FM.BuyDrive()
+    w.Draw()
+    w.LiveAuctions("2488", { 12, 5000, 1 })
+    w.Settle(0.6)
+    w.Draw()
+    w.Press()
+    H.same({ #ah.bids, w.Button() }, { 1, "Buy", false }, "the check after the purchase raises nothing")
+    -- Refresh does, off for a moment
+    env.clock = env.clock + 2
+    w.Draw()
+    UI.Fire(FM.TableUI.frame.buyPanel.refresh, "OnClick")
+    w.LiveAuctions("2488", { 12, 5000, 1 })
+    H.same({ w.Button() }, { "Buy 1", false }, "Refresh: at the price now, a moment later")
+    w.Press()
+    H.eq(#ah.bids, 1, "no click meant for the last price")
+    w.Settle(0.6)
+    w.Draw()
+    H.same({ w.Button() }, { "Buy 1", true }, "then on")
+    -- Check price: the bar is drawn with the answer before the list is
+    w.Select("900")
+    w.Live("900", { { 100, 5 } })
+    FM.SearchRequestDrop("buy") -- (the selection's check, which no search answers here)
+    env.clock = env.clock + 61
+    w.Draw()
+    H.eq((w.Button()), "Check price", "(old)")
+    w.Press()
+    FM.live["900"] = { t = env.clock, kind = "c", ladder = { { 900, 5 } }, qty = 5, own = 0, list = { { unit = 900, qty = 5, own = 0 } } }
+    FM.BuyUpdateBar()
+    FM.BuySearched("900")
+    w.Draw()
+    w.Press()
+    H.eq(#ah.started, 0, "the click meant for the check buys nothing")
+    w.Settle(0.6)
+    w.Press()
+    H.eq(#ah.started, 1, "the next one does")
 end)
 
 H.test("the Buy button: a blocked call turns buying off, the button opens the item on Blizzard's own Buy page", function()
