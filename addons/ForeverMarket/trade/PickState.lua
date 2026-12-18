@@ -22,6 +22,7 @@ local ipairs = ipairs
 local tonumber = tonumber
 local tostring = tostring
 local math_max, math_min = math.max, math.min
+local math_ceil = math.ceil
 local math_floor = math.floor
 local table_sort = table.sort
 local table_remove = table.remove
@@ -70,7 +71,7 @@ function FM.PickGoal(pick)
     if type(pick) ~= "table" then return nil end
     if pick.kind == "level" and pick.learned then
         local from = tonumber(pick.goalFrom) or tonumber(pick.frozenAt)
-        return from and FM.CraftedSince and FM.CraftedSince(pick.key, from) > 0 and 1 or 0, 1
+        return from and FM.CraftedSince and FM.CraftedSince(pick.key, from, nil, true) > 0 and 1 or 0, 1
     end
     if pick.kind == "learn" or pick.kind == "level" then return Known(pick) and 1 or 0, 1 end
     local target = tonumber(pick.amount)
@@ -587,7 +588,46 @@ local CRAFTS, VENDOR, STOCK = { craft = true, wait = true, level = true }, { ven
 
 -- A craft went into the log (trade/Crafts.lua), an item was bought from a vendor (scan/Vendor.lua), an auction was
 -- posted (scan/Ledger.lua: a Stock pick lists what you hold)
-FM.PickCrafted = Safe(function(key) Acted(key, CRAFTS) end)
+
+-- Whom the crafts of a batch were for (FRV-739): the hides cured for Devilsaur Leggings, which cure their own, are no
+-- progress of the hides' own pick, and do not accept it when it is out of scope. A pick that crafts the item for itself
+-- comes before one out of scope, and before one you did not freeze or accept when it is frozen or accepted itself; else
+-- the item's own pick comes first, as it shows its count. Saved with the batch (FM.SaveCraftsFor), as the crafts go on.
+-- Returns whether crafts are left for the item's own pick
+local function ShareCrafts(key, at)
+    local own = FirstPick(function(p) return p.key == key and CRAFTS[p.kind] end)
+    if not (own and at and FM.SaveCraftsFor and FM.PlanLinks) then return true end
+    local char, crafts = FM.PlayerName(), FM.R().crafts
+    local units, left
+    for i = #crafts, 1, -1 do
+        local t, k, n, runs, who = crafts[i]:match("^(%d+),([^,]+),(%d+),(%d+),([^,]*),")
+        if t and tonumber(t) < at then break end
+        if t and tonumber(t) == at and k == key and who == char then units, left = tonumber(n), tonumber(runs) end
+    end
+    if not left or left <= 0 then return true end
+    local makes = math_max(1, FM.SureMakesOf(key) or math_floor(units / left))
+    local was, now, there = FM.CraftsFor(key, at, char) or EMPTY, {}, {}
+    local links = FM.PlanLinks()
+    for _, e in ipairs(links.SelfCrafters and links.SelfCrafters(key, at) or EMPTY) do
+        local p = e.p
+        there[p.key] = true
+        if e.need > 0 and (own.extra or was[p.key] or p.frozen and not own.frozen) then
+            local n = math_min(left, math_ceil(e.need / makes))
+            if n > 0 then now[p.key], left = n, left - n end
+        end
+    end
+    -- (one that is completed or gone meanwhile keeps what was made for it)
+    for who, n in pairs(was) do
+        if not there[who] and left > 0 then now[who], left = math_min(n, left), math_max(0, left - n) end
+    end
+    FM.SaveCraftsFor(key, at, char, now)
+    FM.LinksStale()
+    return left > 0
+end
+
+FM.PickCrafted = Safe(function(key, at)
+    if ShareCrafts(key, at) then Acted(key, CRAFTS) else Refresh() end
+end)
 FM.PicksBeforeVendor = Safe(function() FM.SyncPauses() end) -- (before the purchase goes into the log, as FM.PickMark)
 FM.PickVendorBought = Safe(function(key)
     Acted(key, VENDOR)

@@ -716,9 +716,19 @@ end
 -- What the plan does with a material (trade/Picks.lua MaterialPlan), its parts in order: "your 20", "your 14 (bags and
 -- bank)", "from the mailbox 90", "from Bankalt 20", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28"; nil when it
 -- takes none. links: what your other picks make for it (FRV-722): "1 you make (pick #1)". left: what of its purchase is done (an entry of FM.PickPurchases, FRV-648): "bought 100, buy 12 more up to
--- 2s 29c", "bought 112"
+-- 2s 29c", "bought 112"; left.gone: the units of yours that are not there any more (FRV-739) are left out of "your 20"
 local function PlanParts(e, left, links)
     if type(e) ~= "table" then return nil end
+    local gone = left and left.gone
+    if gone and gone.stock > 0 then
+        local now, n = {}, gone.stock
+        for k, v in pairs(e) do now[k] = v end
+        for _, field in ipairs({ "stock", "mail", "chars" }) do
+            local of = math_min(n, now[field] or 0)
+            now[field], n = (now[field] or 0) - of, n - of
+        end
+        e = now
+    end
     -- units of yours an earlier pick uses (FRV-98), so the number does not read as all you hold: "pick #1 uses 120"
     local taken
     if e.taken and e.taken[1] then
@@ -742,7 +752,7 @@ local function PlanParts(e, left, links)
     if taken and not bits[1] and (e.own or 0) > 0 then bits[1] = string_format("none of your %s (%s)", Count(e.own), taken) end
     local ah, vendor, more = e.ah or 0, e.vendor or 0, ""
     for _, l in ipairs(links or {}) do bits[#bits + 1] = Count(l.n) .. " " .. FM.LinkSource(l) end
-    if left and (left.bought > 0 or links) then
+    if left and (left.bought > 0 or links or gone) then
         if left.bought > 0 then bits[#bits + 1], more = "bought " .. Count(left.bought), " more" end
         ah, vendor = left.ah, left.vendor
     end
@@ -761,7 +771,15 @@ end
 -- A pick's notes under a material line: why the plan buys one it could craft (FRV-78, FRV-69), or how much dearer
 -- buying what it crafts would have been. extended: Extended Materials tooltip (FRV-546); off, only the notes that
 -- explain the dearer way (no units left to craft it, the recipe, its cooldown, no price)
-local function PlanNotes(m, e, notes, extended)
+local function PlanNotes(m, e, notes, extended, gone)
+    if gone and gone.lost > 0 then
+        notes[#notes + 1] = { string_format("%s of yours %s gone (used, sold or another pick has %s): bought again", Count(gone.lost),
+            gone.lost == 1 and "is" or "are", gone.lost == 1 and "it" or "them"), ORANGE }
+    end
+    if gone and gone.gone > gone.lost then
+        local n = gone.gone - gone.lost
+        notes[#notes + 1] = { string_format("%s of yours went into another pick's crafts, which buys %s again", Count(n), n == 1 and "it" or "them") }
+    end
     local buy = m.src == "craft" and m.buy or m
     local ref = extended and buy and FM.RefNote(buy) or ""
     if ref ~= "" then notes[#notes + 1] = { (ref:gsub("^ %((.*)%)$", "%1")) } end
@@ -798,7 +816,7 @@ end
 local function Cells(m, n, depth, plan, e, extended, left, vendors)
     local price, src = PriceCells(m)
     local notes = { vendors and { vendors } or nil }
-    if plan then PlanNotes(m, e, notes, extended) else TableNotes(m, notes, extended) end
+    if plan then PlanNotes(m, e, notes, extended, left and left.gone) else TableNotes(m, notes, extended) end
     local icon = FM.TableItemIcon and FM.TableItemIcon(m.key)
     return { depth = depth, icon = icon, name = WHITE .. Times(n) .. " " .. Name(m.key) .. "|r", price = price, src = src,
         plan = plan and (PlanParts(e, left, left and left.from) or { GREY .. "-|r" }) or nil, notes = notes }
@@ -909,6 +927,14 @@ function FM.TipMaterials(tt, row, pick, barterShown)
     local lines = {}
     local left = {} -- by key, what is bought and still to buy
     for _, p in ipairs(pick and FM.PickPurchases and FM.PickPurchases(pick) or {}) do left[p.key] = p end
+    -- the units its plan counted with that are not there any more (FRV-739)
+    for key in pairs(FM.MissingUnits and plan or {}) do
+        local gone = FM.MissingUnits(pick, key)
+        if gone then
+            left[key] = left[key] or { key = key, ah = 0, vendor = 0, bought = 0 }
+            left[key].gone = gone
+        end
+    end
     for _, l in ipairs(pick and FM.LinksOf and FM.LinksOf(pick) or {}) do
         local p = not l.stock and left[l.key]
         if p then

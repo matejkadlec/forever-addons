@@ -78,14 +78,17 @@ end
 
 -- Of an item a pick needs as a material: the units of yours its plan set aside, all its crafts take, and the spare units of
 -- what it crafts of it itself (a recipe that makes two), which they leave over. Its plan counts these as stock too: they are
--- none of yours
+-- none of yours. A pick judged out of scope took nothing from the plan (no pick.took): what it counts with are the units
+-- of yours its materials say, also once you pulled it into the plan (FRV-739)
 local function Needs(p, key)
-    local took = type(p.took) == "table" and p.took or EMPTY
+    local took = type(p.took) == "table" and p.took or nil
     local m = type(p.mats) == "table" and type(p.mats[key]) == "table" and p.mats[key] or EMPTY
-    local stock, craft = Int(type(took.stock) == "table" and took.stock[key]), Int(m.craft)
+    local held, craft = Int(m.stock) + Int(m.mail) + Int(m.chars), Int(m.craft)
+    local stock = took and Int(type(took.stock) == "table" and took.stock[key]) or not took and held or 0
+    took = took or EMPTY
     local spare = 0
     if craft > 0 then
-        local yours = math_min(stock, Int(m.stock) + Int(m.mail) + Int(m.chars))
+        local yours = math_min(stock, held)
         spare = math_min(craft, math_max(0, Int(type(took.made) == "table" and took.made[key]) - (stock - yours)))
         stock = yours
     end
@@ -94,6 +97,20 @@ local function Needs(p, key)
         if e.key == key then all = all + Int(e.ah) + Int(e.vendor) end
     end
     return stock, stock + all, spare
+end
+
+FM.PickNeeds = Needs
+
+-- The items a pick needs as materials: { [item] = true }
+local function Materials(p)
+    local keys = {}
+    for _, list in ipairs({ type(p.took) == "table" and p.took.stock or EMPTY, p.mats or EMPTY }) do
+        for key in pairs(type(list) == "table" and list or EMPTY) do
+            if type(key) == "string" then keys[key] = true end
+        end
+    end
+    for _, e in ipairs(type(p.purchases) == "table" and p.purchases or EMPTY) do keys[e.key] = true end
+    return keys
 end
 
 -- The units a pick's crafts come to for its target: whole crafts (3 of a recipe that makes two are 4)
@@ -109,7 +126,7 @@ local function Own(p, key, upTo, mine)
     for _, e in ipairs(type(p.purchases) == "table" and p.purchases or EMPTY) do
         if e.key == key then
             -- (as of then without a purchase that waits for the server's answer now)
-            if Int(e.ah) > 0 then own = own + math_min(e.ah, FM.UnitsBought(p, key, upTo and true, upTo)) end
+            if Int(e.ah) > 0 then own = own + math_min(e.ah, FM.UnitsBought(p, key, logged or upTo and true, upTo)) end
             if Int(e.vendor) > 0 then own = own + math_min(e.vendor, FM.UnitsBought(p, FM.VendorKey(key), true, upTo)) end
         end
     end
@@ -121,7 +138,7 @@ end
 
 -- The batches this character crafted since a time, by item, the oldest first: { at, units, crafts, sure = the units its crafts
 -- make for sure, as plans count them (Master Chef adds to these), mats = { [item] = the units they took } (nil: the line does
--- not say) }
+-- not say), own = its crafts not made for another pick (FRV-739), others = { [that pick's item] = crafts } (nil: none) }
 local function CraftedItems(since, me)
     local items, sure, r = {}, {}, FM.R()
     local crafts = type(r) == "table" and type(r.crafts) == "table" and r.crafts or EMPTY
@@ -134,6 +151,8 @@ local function CraftedItems(since, me)
             if not items[key] then items[key], sure[key] = {}, FM.sources and FM.SureMakesOf and FM.SureMakesOf(key) end
             local batch = { at = tonumber(at), units = tonumber(units), crafts = tonumber(runs) }
             batch.sure = math_min(batch.units, sure[key] and batch.crafts * sure[key] or batch.units)
+            batch.others = FM.CraftsFor and FM.CraftsFor(key, batch.at, me)
+            batch.own = batch.others and FM.OwnCrafts(key, batch.at, me, batch.crafts) or batch.crafts
             for part in (used or ""):gmatch("[^/]+") do
                 local mat, n = part:match("^([^:]+):(%d+)")
                 if mat then
@@ -151,7 +170,7 @@ end
 local function ToMake(p)
     local made = tonumber(p.made) or 0
     if made <= 0 or FM.PickDone(p) then return 0 end
-    local left = math_max(0, made - (FM.CraftedSince and FM.CraftedSince(p.key, PlannedAt(p), p.sure) or 0))
+    local left = math_max(0, made - (FM.CraftedSince and FM.CraftedSince(p.key, PlannedAt(p), p.sure, true) or 0))
     local craft = type(p.row) == "table" and p.row.craft or FM.sources and FM.sources.byKey and FM.sources.byKey[p.key]
     if left > 0 and craft and FM.CraftCooldown then
         local secs, _, wait = FM.CraftCooldown(craft)
@@ -160,14 +179,23 @@ local function ToMake(p)
     return left
 end
 
+-- What is worked out without a purchase that waits for the server's answer (FM.PlanLinks: what is saved, FM.PickMark)
+local logged = false
+
 -- The units of an item this character has: bags, bank, mail and a purchase that waits for the server's answer (with "Stock
 -- of all characters" every character's); nil when it is another character's pick, whose bags are only known as last read
 local function Holds(key, char, allStock)
     if char ~= FM.PlayerName() or not FM.Owned then return nil end
     local n = (tonumber((FM.Owned(key))) or 0) + (FM.InMail and tonumber((FM.InMail(key))) or 0)
-        + (FM.SnipeInFlight and FM.SnipeInFlight(key) or 0)
+        + (not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0)
     if allStock and FM.OtherCharsStock then n = n + (tonumber((select(2, FM.OtherCharsStock(key)))) or 0) end
     return n
+end
+
+-- The same, nil also while something of yours may not be in it (FM.StockKnown): then nothing is taken for gone (FRV-739)
+local function HoldsForSure(key, char, allStock)
+    if FM.StockKnown and not FM.StockKnown() then return nil end
+    return Holds(key, char, allStock)
 end
 
 -- The units of an item this character crafted since a time and the ones `char` posted since it (before: both before then)
@@ -188,7 +216,7 @@ end
 -- them. yours = true: units its crafts took that neither its plan bought nor a pick made (looted, from an alt, of a pick that
 -- left): nobody's to give, but it needs them no more. noStock, allStock: the plan's filters
 function FM.PickLinks(picks, noStock, allStock)
-    local links = { list = {}, into = {}, out = {} }
+    local links = { list = {}, into = {}, out = {}, missing = {}, stock = {}, order = {}, remade = {}, allStock = allStock }
     local me = FM.PlayerName()
     local hidden = FM.HiddenPicks and FM.HiddenPicks() or EMPTY
     -- crafters: every pick that needs materials, also one that buys none; makers: those by their product; makes: the items one
@@ -211,25 +239,37 @@ function FM.PickLinks(picks, noStock, allStock)
     end
     if not first then return links end
     local crafted = CraftedItems(first, me)
+    -- the items some pick of yours set aside on your other characters: their units count there too
+    local onChars = {}
+    for _, p in ipairs(crafters) do
+        for key, m in pairs((p.char or me) == me and type(p.mats) == "table" and p.mats or EMPTY) do
+            if type(m) == "table" and Int(m.chars) > 0 then onChars[key] = true end
+        end
+    end
+    local function Here(key, char) return Holds(key, char, allStock or onChars[key]) end
     table_sort(takers, function(a, b)
         if a.frozen ~= b.frozen then return a.frozen end
         return a.i < b.i
     end)
 
-    -- Whose the batches of an item are: first its own pick's (from, to: the part of its crafts that counts for it, units of its
-    -- progress), then those of the picks that craft it for themselves, each up to what its plan crafts, the older plan first.
-    -- mine = { [pick] = { { at, n = units, batch }, ... } } of these, all = them in one list
+    -- Whose the batches of an item are: the crafts made for a pick that needs it (FM.PickCrafted noted them, FRV-739), then its
+    -- own pick's (from, to: the part of its crafts that counts for it, units of its progress), then those of the picks that
+    -- craft it for themselves, each up to what its plan crafts, the older plan first.
+    -- mine = { [pick] = { { at, n = units, batch }, ... } } of these, all = them in one list, with those of a pick that left
     local splits = {}
     local function Each(p, key, from, to, Batch)
         local pos, since = 0, tonumber(p.since) or PlannedAt(p)
         for _, b in ipairs((p.char or me) == me and crafted[key] or EMPTY) do
-            local q = b.at >= since and (p.sure and b.crafts * p.sure or b.units) or 0
-            Batch(b, q > 0 and math_max(0, math_min(pos + q, to) - math_max(pos, from)) / q or 0, q)
+            local part = b.crafts > 0 and b.own / b.crafts or 1 -- (the rest was made for other picks)
+            local q = b.at >= since and (p.sure and b.own * p.sure or part < 1 and math_floor(b.units * part + 0.5) or b.units) or 0
+            Batch(b, q > 0 and math_max(0, math_min(pos + q, to) - math_max(pos, from)) / q * part or 0, q, part)
             pos = pos + q
         end
     end
     local function Split(key, char)
-        if not makes[key] or char ~= me then return EMPTY, EMPTY end
+        local noted = false
+        for _, b in ipairs(char == me and not makes[key] and crafted[key] or EMPTY) do noted = noted or b.others ~= nil end
+        if not (makes[key] or noted) or char ~= me then return EMPTY, EMPTY end
         if splits[key] then return splits[key].mine, splits[key].all end
         local mine, all, order = {}, {}, {}
         splits[key] = { mine = mine, all = all }
@@ -242,15 +282,29 @@ function FM.PickLinks(picks, noStock, allStock)
             if a.at ~= b.at then return a.at < b.at end
             return a.i < b.i
         end)
+        local function Give(b, o, n)
+            local c = { at = b.at, n = n, batch = b }
+            if o then
+                o.left = math_max(0, o.left - n)
+                table.insert(mine[o.p], c)
+            end
+            all[#all + 1] = c
+        end
         local function Rest(b, part)
             local n = b.sure - math_floor(b.sure * part + 0.5)
+            for who, crafts in pairs(b.others or EMPTY) do
+                local of, to = math_min(n, math_floor(b.sure * crafts / b.crafts + 0.5)), nil
+                for _, o in ipairs(order) do
+                    if o.p.key == who and b.at >= o.at then to = o end
+                end
+                n = n - of
+                if of > 0 then Give(b, to, of) end
+            end
             for _, o in ipairs(order) do
                 local of = b.at >= o.at and math_min(n, o.left) or 0
                 if of > 0 then
-                    o.left, n = o.left - of, n - of
-                    local c = { at = b.at, n = of, batch = b }
-                    table.insert(mine[o.p], c)
-                    all[#all + 1] = c
+                    n = n - of
+                    Give(b, o, of)
                 end
             end
         end
@@ -299,6 +353,7 @@ function FM.PickLinks(picks, noStock, allStock)
     -- need of it, less what is there, what they still craft of it and what they still buy. So many units of these batches
     -- count as not made
     local batches, Taken = nil, nil
+    local remade = links.remade -- by pick and item: its units that count as not made
     local function Used(list, key, all)
         local n = 0
         for _, b in ipairs(list) do n = n + (b.mats and (b.mats[key] or 0) * b.share or all * (b.part or 0)) end
@@ -314,8 +369,8 @@ function FM.PickLinks(picks, noStock, allStock)
                 mine[#mine + 1] = p
                 if type(p.target) == "number" and type(p.since) == "number" then
                     -- (never more than its target: one whose amount you set to what is done keeps its plan's number)
-                    Each(p, p.key, base, math_min(base + made, WholeTarget(p)), function(b, share, q)
-                        if share > 0 then list[#list + 1] = { at = b.at, mats = b.mats, share = share, part = share * q / made } end
+                    Each(p, p.key, base, math_min(base + made, WholeTarget(p)), function(b, share, q, part)
+                        if share > 0 then list[#list + 1] = { at = b.at, mats = b.mats, share = share, part = share / part * q / made } end
                     end)
                 end
             end
@@ -351,7 +406,7 @@ function FM.PickLinks(picks, noStock, allStock)
                 local p = t.p
                 for _, e in ipairs((p.char or me) == me and p.purchases or EMPTY) do
                     if e.key == key then
-                        local ah = Int(e.ah) > 0 and math_max(0, e.ah - FM.UnitsBought(p, key)) or 0
+                        local ah = Int(e.ah) > 0 and math_max(0, e.ah - FM.UnitsBought(p, key, logged)) or 0
                         local all = Int(e.vendor) > 0 and math_max(0, e.vendor - FM.UnitsBought(p, FM.VendorKey(key), true)) or 0
                         -- (one that crafts the item too has no link for what it buys)
                         if CraftsIt(p, key) or key == p.key then all, ah = all + ah, 0 end
@@ -398,7 +453,7 @@ function FM.PickLinks(picks, noStock, allStock)
             Sort()
             local split = Split(key, me)
             -- (gone: the units picks have of their own that are not there; none or fewer: nothing is missing)
-            local holds = Holds(key, me, allStock) or 0
+            local holds = Here(key, me) or 0
             local gone = -holds
             for _, p in ipairs(crafters) do
                 if (p.char or me) == me and not FM.PickDone(p) then gone = gone + Taken(p, key) end
@@ -421,6 +476,8 @@ function FM.PickLinks(picks, noStock, allStock)
                     if lost > 0 and not FM.PickDone(p) then
                         n = math_max(0, n - lost)
                         lost = lost - (c.n - n)
+                        remade[p] = remade[p] or {}
+                        remade[p][key] = (remade[p][key] or 0) + c.n - n
                     end
                     if n > 0 and c.batch.mats then list[#list + 1] = { at = c.at, mats = c.batch.mats, share = n / c.batch.sure } end
                 end
@@ -459,7 +516,7 @@ function FM.PickLinks(picks, noStock, allStock)
     -- them, back = of these the ones that count as the giver's or as loose ones
     local function There(pool, key, giver, char)
         if pool.here then return pool end
-        local room = Holds(key, char, allStock)
+        local room = Here(key, char)
         for _, p in ipairs(room and crafters or EMPTY) do
             if (p.char or me) == char and not FM.PickDone(p) then
                 room = room - Taken(p, key)
@@ -473,6 +530,51 @@ function FM.PickLinks(picks, noStock, allStock)
         pool.fresh = giver and (FM.PickDone(giver) and pool.here or math_min(pool.here, math_max(0, pool.own - pool.used))) or 0
         pool.room = room and room - pool.here
         return pool
+    end
+    -- What a pick's crafts used of an item, before a time (nil: so far; FM.FrozenNeeds): the units of yours its plan set aside,
+    -- all its crafts take, those they took and those it crafted for itself. nil for another character's pick, whose crafts are
+    -- not in this craft log
+    function links.Uses(p, key, before)
+        if (p.char or me) ~= me then return nil end
+        local stock, all = Needs(p, key)
+        local used, made = {}, 0
+        for _, b in ipairs(Batches(p)) do
+            if not before or b.at < before then used[#used + 1] = b end
+        end
+        for _, c in ipairs((Split(key, me))[p] or EMPTY) do
+            if not before or c.at < before then made = made + c.n end
+        end
+        return stock, all, math_min(all, math_floor(Used(used, key, all) + 0.001)),
+            math_max(0, made - (remade[p] and remade[p][key] or 0))
+    end
+    -- The picks that craft an item for themselves and are not done, the older plan first: { { p, need = the units of it they
+    -- still craft, but for those of the batch at that time }, ... }
+    function links.SelfCrafters(key, batch)
+        local list = {}
+        for i, p in ipairs(crafters) do
+            if p.key ~= key and CraftsIt(p, key) and (p.char or me) == me and not FM.PickDone(p) then
+                local need = Int(p.mats[key].craft) + (remade[p] and remade[p][key] or 0)
+                for _, c in ipairs((Split(key, me))[p] or EMPTY) do
+                    if c.at ~= batch then need = need - c.n end
+                end
+                list[#list + 1] = { p = p, need = math_max(0, need), at = PlannedAt(p), i = i }
+            end
+        end
+        table_sort(list, function(a, b)
+            if a.at ~= b.at then return a.at < b.at end
+            return a.i < b.i
+        end)
+        return list
+    end
+    -- The units of an item that are there and no pick but this one has of its own; nil: not known
+    function links.Free(key, pick)
+        local n = HoldsForSure(key, me, allStock or onChars[key])
+        for _, p in ipairs(n and crafters or EMPTY) do
+            if p ~= pick and (p.char or me) == me and not FM.PickDone(p) then
+                n = n - math_max(0, Taken(p, key) - (remade[p] and remade[p][key] or 0))
+            end
+        end
+        return n and math_max(0, n)
     end
     -- The units of an item you crafted since a taker's plan that its giver does not count (nil: no pick makes it): made for
     -- a pick that is completed and left the plan, before the giver was planned, and neither posted nor held by it. None
@@ -488,6 +590,72 @@ function FM.PickLinks(picks, noStock, allStock)
         local n = Left(till) - (giver and pool.over + Int(giver.held) or 0)
         if before and not (till and before >= till) then n = math_min(n, Left(before)) end
         return math_max(0, n - pool.loose)
+    end
+    -- What is not there of the units the picks have of their own for their crafts left (FRV-739): sold, used outside of their
+    -- plans or by a craft of another pick, or set aside by two of them. Some of it comes back by itself: a pick whose crafts
+    -- took units that were not its own still buys those of its plan (again: so many), and one that crafts the item itself
+    -- makes it again. The rest is lost: bought again for the pick that misses it, the last one first, so your frozen and
+    -- accepted picks keep what they set aside; of a pick first the units of your stock, then those bought for it.
+    -- missing = { [pick] = { [item] = { gone, stock = of these the units of your stock, lost } } }, stock = the units of your
+    -- stock there for a pick's crafts left, the same way, order = the picks, the first served first
+    local function Missing(key, list, again)
+        local holds = HoldsForSure(key, me, allStock or onChars[key])
+        if not holds then return end
+        local own, gone = {}, -holds
+        for _, p in ipairs(list) do
+            local again = remade[p] and remade[p][key] or 0
+            local left = Taken(p, key) - again
+            if left > 0 then
+                local stock = Needs(p, key)
+                stock = math_max(0, left - math_max(0, Own(p, key, nil, (Split(key, me))[p]) - stock - again))
+                own[#own + 1] = { p = p, parts = { stock, left - stock } }
+                gone = gone + left
+                left = stock
+            end
+            links.stock[p] = links.stock[p] or {}
+            links.stock[p][key] = math_max(0, left)
+        end
+        local lost = math_max(0, gone - again)
+        for part = 1, 2 do
+            for i = #own, 1, -1 do
+                local e = own[i]
+                local n = math_min(e.parts[part], gone)
+                if n > 0 then
+                    links.missing[e.p] = links.missing[e.p] or {}
+                    local m = links.missing[e.p][key] or { gone = 0, stock = 0, lost = 0 }
+                    links.missing[e.p][key] = m
+                    local l = math_min(n, lost)
+                    gone, lost, m.gone, m.lost = gone - n, lost - l, m.gone + n, m.lost + l
+                    if part == 1 then m.stock, links.stock[e.p][key] = n, links.stock[e.p][key] - n end
+                end
+            end
+        end
+    end
+    -- The units bought for the picks beyond what their crafts left need: those took units that were not their own, so as many
+    -- of what was bought for them are there for another pick (FRV-736)
+    local spares = {}
+    local function Bought(p, key)
+        local n = 0
+        for _, e in ipairs((p.char or me) == me and not FM.PickDone(p) and p.purchases or EMPTY) do
+            if e.key == key and Int(e.ah) > 0 then n = n + math_min(e.ah, FM.UnitsBought(p, key, logged)) end
+        end
+        return n
+    end
+    local function Spare(key)
+        if spares[key] then return spares[key] end
+        local n = 0
+        for _, t in ipairs(takers) do
+            local p = t.p
+            local bought = Bought(p, key)
+            if bought > 0 then
+                local _, all = Needs(p, key)
+                local over = Own(p, key, nil, (Split(key, me))[p]) - all
+                for _, u in ipairs((select(2, Taken(p, key)))) do over = over + u.n end
+                n = n + math_max(0, math_min(bought, over))
+            end
+        end
+        spares[key] = n
+        return n
     end
     -- Whether pick a waits for something pick b still makes, also by way of others: b never waits for a then
     local function Waits(a, b, seen)
@@ -509,6 +677,18 @@ function FM.PickLinks(picks, noStock, allStock)
         end
     end
 
+    -- What a pick wants of an item (price: what a unit counts at for it)
+    local function NewWant(p, key, char, price)
+        local giver = givers[key]
+        if giver and (giver.char or me) ~= char then giver = nil end
+        local want = { p = p, key = key, char = char, giver = giver, pool = Pool(key, giver, char), left = 0, rest = 0, late = 0,
+            loose = { key = key, to = p, price = price, used = 0, here = 0, free = 0, todo = 0 } }
+        if Gives(giver, price) then
+            want.link = { key = key, to = p, from = giver, price = price, held = want.pool.held, used = 0, here = 0, free = 0, todo = 0 }
+        end
+        return want
+    end
+
     -- what each taker's plan buys at the AH and was not bought for it, in their order
     local wants, taken, wanted = {}, {}, {}
     for _, t in ipairs(takers) do
@@ -518,16 +698,12 @@ function FM.PickLinks(picks, noStock, allStock)
             local key = e.key
             local giver = givers[key]
             if giver and (giver.char or me) ~= char then giver = nil end
-            local short = (e.ah or 0) > 0 and key ~= p.key and (giver or crafted[key] or Batches(p)[1]) and not CraftsIt(p, key)
-                and math_max(0, e.ah - FM.UnitsBought(p, key)) or 0
-            local took = short > 0 and select(2, Taken(p, key)) or EMPTY
-            if short > 0 and (giver or crafted[key] or took[1]) then
-                local price = UnitPrice(e)
-                local want = { p = p, key = key, char = char, giver = giver, pool = Pool(key, giver, char), left = short, rest = 0,
-                    loose = { key = key, to = p, price = price, used = 0, here = 0, free = 0, todo = 0 } }
-                if Gives(giver, price) then
-                    want.link = { key = key, to = p, from = giver, price = price, held = want.pool.held, used = 0, here = 0, free = 0, todo = 0 }
-                end
+            local short = (e.ah or 0) > 0 and key ~= p.key and not CraftsIt(p, key)
+                and math_max(0, e.ah - FM.UnitsBought(p, key, logged)) or 0
+            local took = short > 0 and (giver or crafted[key] or Batches(p)[1]) and select(2, Taken(p, key)) or EMPTY
+            if short > 0 and (giver or crafted[key] or took[1] or char == me and Spare(key) > 0) then -- (else nothing to give it)
+                local want = NewWant(p, key, char, UnitPrice(e))
+                want.left = short
                 wants[#wants + 1] = want
                 wanted[p] = wanted[p] or {}
                 wanted[p][key] = true
@@ -546,20 +722,93 @@ function FM.PickLinks(picks, noStock, allStock)
         return a.i < b.i
     end)
     for _, u in ipairs(taken) do
-        local want, pool, before = u.want, u.want.pool, u.at + 1
+        local want, pool, till = u.want, u.want.pool, u.at + 1
+        local before = want.rest + want.loose.used
         local n = math_min(u.n, want.left)
         want.left = want.left - n
-        local of = math_min(n, Loose(want.p, want.key, want.giver, pool, before))
+        local of = math_min(n, Loose(want.p, want.key, want.giver, pool, till))
         want.loose.used, pool.loose, n = want.loose.used + of, pool.loose + of, n - of
         if want.link and u.at >= PlannedAt(want.giver) then
-            local made, posted = Given(pool, want.key, want.giver, want.char, before)
+            local made, posted = Given(pool, want.key, want.giver, want.char, till)
             of = math_min(n, pool.units, math_max(0, pool.start + made - posted - pool.used))
             want.link.used, pool.units, pool.used, n = want.link.used + of, pool.units - of, pool.used + of, n - of
         end
         want.rest, pool.rest = want.rest + n, pool.rest + n
+        -- (those of no pick that its crafts took while the giver made its own)
+        if want.link and u.at >= PlannedAt(want.giver) then want.late = want.late + want.rest + want.loose.used - before end
     end
     for _, want in ipairs(wants) do
         if FM.PickDone(want.p) then want.left = 0 end
+    end
+    -- what picks miss of their own: a unit another pick makes covers it as it covers what their plans buy
+    local needed, order = {}, {}
+    for i, p in ipairs(crafters) do
+        if (p.char or me) == me and not FM.PickDone(p) then order[#order + 1] = { p = p, i = i } end
+    end
+    table_sort(order, function(a, b)
+        if (a.p.frozen or false) ~= (b.p.frozen or false) then return a.p.frozen and true or false end
+        return a.i < b.i
+    end)
+    for _, o in ipairs(order) do
+        for key in pairs(Materials(o.p)) do
+            needed[key] = needed[key] or {}
+            table.insert(needed[key], o.p)
+        end
+    end
+    for i, o in ipairs(order) do links.order[i] = o.p end
+    for key, list in pairs(needed) do
+        -- (as the loop below shares it)
+        local again, rest, gone, back = 0, nil, 0, 0
+        for _, want in ipairs(wants) do
+            if want.key == key and want.char == me then
+                if not rest then
+                    local pool = There(want.pool, key, want.giver, me)
+                    rest, gone, back = pool.rest, pool.gone, pool.back
+                end
+                local yours = math_min(want.rest, math_max(0, rest - gone))
+                rest = rest - yours
+                if not FM.PickDone(want.p) then
+                    local used = math_min(back, want.loose.used + (want.link and want.link.used or 0))
+                    back, again = back - used, again + want.rest - yours + used
+                end
+            end
+        end
+        -- one that buys it from a vendor or crafts it too has no want for these: what it still gets over what its crafts left
+        -- need, for the units its crafts took that were not its own, and the spare ones of a recipe that makes two, which the
+        -- plan counts as stock of the picks after it
+        for _, p in ipairs(list) do
+            local own, took = Taken(p, key)
+            local ah, vendor, craft, sum = 0, 0, 0, 0
+            for _, e in ipairs(type(p.purchases) == "table" and p.purchases or EMPTY) do
+                if e.key == key and Int(e.ah) > 0 then ah = ah + math_max(0, e.ah - FM.UnitsBought(p, key, logged)) end
+                if e.key == key and Int(e.vendor) > 0 then vendor = vendor + math_max(0, e.vendor - FM.UnitsBought(p, FM.VendorKey(key), true)) end
+            end
+            if wanted[p] and wanted[p][key] then
+                for _, u in ipairs(took) do sum = sum + u.n end
+                again = again + math_min(vendor, math_max(0, sum - ah))
+            else
+                if CraftsIt(p, key) then
+                    craft = Int(p.mats[key].craft)
+                    for _, c in ipairs((Split(key, me))[p] or EMPTY) do craft = craft - c.n end
+                end
+                local _, all = Needs(p, key)
+                all = all - math_min(all, math_floor(Used(Batches(p), key, all) + 0.001))
+                again = again + math_max(0, own + ah + vendor + math_max(0, craft) - all)
+            end
+        end
+        Missing(key, list, again)
+    end
+    for _, o in ipairs(order) do
+        for key, m in pairs(links.missing[o.p] or EMPTY) do
+            local want
+            for _, w in ipairs(m.lost > 0 and wants or EMPTY) do want = w.p == o.p and w.key == key and w or want end
+            if m.lost > 0 and not want and key ~= o.p.key then
+                want = NewWant(o.p, key, me, FM.PickRebuy(o.p, key).unit or 0)
+                There(want.pool, key, want.giver, me)
+                wants[#wants + 1] = want
+            end
+            if want then want.left = want.left + m.lost end
+        end
     end
     -- then what is there, first what you crafted for it already, and what its giver still makes
     for _, want in ipairs(wants) do
@@ -577,8 +826,21 @@ function FM.PickLinks(picks, noStock, allStock)
                 if l == loose then pool.loose = pool.loose - back else pool.missing = pool.missing + back end
             end
         end
-        if yours > 0 then
-            Add({ key = want.key, to = want.p, price = loose.price, yours = true, n = yours, used = yours, here = 0, free = 0, todo = 0 })
+        -- units of the giver that are not there: those crafts took them, whosever they seemed to be. It lists none of these
+        if link then
+            local late = math_min(want.late, pool.missing)
+            local of = math_min(late, yours)
+            yours, late = yours - of, math_min(late - of, loose.used)
+            loose.used, pool.loose = loose.used - late, pool.loose - late
+            link.used, pool.missing = link.used + of + late, pool.missing - of - late
+        end
+        local over = math_min(want.left, want.char == me and Spare(want.key) or 0, pool.room or 0)
+        if over > 0 then
+            spares[want.key], pool.room, want.left = spares[want.key] - over, pool.room - over, want.left - over
+        end
+        if yours + over > 0 then
+            want.own = { key = want.key, to = want.p, price = loose.price, yours = true, n = yours + over, used = yours, here = over, free = 0, todo = 0 }
+            Add(want.own)
         end
         local free = Loose(want.p, want.key, want.giver, pool)
         loose.here = math_min(want.left, free, pool.room or free)
@@ -594,6 +856,24 @@ function FM.PickLinks(picks, noStock, allStock)
             link.n = link.used + link.here + link.todo
             pool.here, pool.todo, pool.fresh = pool.here - link.here, pool.todo - link.todo, pool.fresh - link.free
             if link.n > 0 then Add(link) end
+        end
+    end
+    -- what is bought for one pick frees the units you crafted that it would have used: as many are there for another (FRV-736)
+    local lent = {}
+    for _, want in ipairs(wants) do
+        local pool = want.pool
+        for _, t in ipairs(want.left > 0 and want.char == me and (pool.room or 0) > 0 and takers or EMPTY) do
+            local p, id = t.p, t.i .. "\1" .. want.key
+            local n = p ~= want.p and Bought(p, want.key) - (lent[id] or 0) or 0
+            n = n > 0 and math_min(n, want.left, pool.room, Loose(p, want.key, want.giver, pool)) or 0
+            if n > 0 then
+                lent[id], pool.loose, pool.room, want.left = (lent[id] or 0) + n, pool.loose + n, pool.room - n, want.left - n
+                if not want.own then
+                    want.own = { key = want.key, to = want.p, price = want.loose.price, yours = true, n = 0, used = 0, here = 0, free = 0, todo = 0 }
+                    Add(want.own)
+                end
+                want.own.n, want.own.here = want.own.n + n, want.own.here + n
+            end
         end
     end
     -- a giver's units that are not free any more: a pick's plan counts them as your stock (one that buys nothing too), or a
@@ -625,10 +905,19 @@ local memo = {}
 -- The plan shown changed: its links are worked out again
 function FM.LinksStale() memo = {} end
 
--- The links of a plan (nil: the plan shown), worked out once a frame and whenever what they read moved
-function FM.PlanLinks(trade)
+-- The links of a plan (nil: the plan shown), worked out once a frame and whenever what they read moved. saved: without a
+-- purchase that waits for the server's answer (worked out each time)
+function FM.PlanLinks(trade, saved)
     trade = trade or FM.trade
-    if type(trade) ~= "table" or type(trade.picks) ~= "table" then return { list = {}, into = {}, out = {} } end
+    if saved and not logged then
+        local shown = memo
+        memo, logged = {}, true
+        local ok, links = pcall(FM.PlanLinks, trade)
+        memo, logged = shown, false
+        if not ok then error(links, 0) end
+        return links
+    end
+    if type(trade) ~= "table" or type(trade.picks) ~= "table" then return { list = {}, into = {}, out = {}, missing = {}, stock = {}, order = {}, remade = {} } end
     local r = FM.R() or EMPTY
     local function Last(log) return type(log) == "table" and #log .. "|" .. tostring(log[#log]) or "" end
     local state = table_concat({ tostring(type(GetTime) == "function" and GetTime() or 0), FM.Now(), #trade.picks, trade.pickEdit or 0,
@@ -668,26 +957,93 @@ function FM.KeptUnits(pick, links)
     return math_min(n, Int(pick.listUnits))
 end
 
+---------------------------------------------------------------- what you hold of a pick's units (FRV-739)
+
+-- What a pick misses of the units of an item its plan counts as its own, as they are not there any more (FM.PickLinks):
+-- { gone, stock = of these those of your stock, lost = those it buys again }, nil for none. One out of scope was judged
+-- alone with all you hold: what you hold less than it counts with
+local function MissingOf(pick, key, links)
+    if type(pick) ~= "table" then return nil end
+    links = links or FM.PlanLinks()
+    if not pick.extra then return links.missing[pick] and links.missing[pick][key] end
+    if not TAKES[pick.kind] then return nil end
+    local stock, all = Needs(pick, key)
+    if stock <= 0 then return nil end
+    local m = type(pick.mats) == "table" and type(pick.mats[key]) == "table" and pick.mats[key] or EMPTY
+    local holds = HoldsForSure(key, pick.char or FM.PlayerName(), links.allStock or Int(m.chars) > 0)
+    local gone = holds and math_min(all, Own(pick, key)) - holds or 0
+    if gone <= 0 then return nil end
+    return { gone = gone, stock = math_min(gone, stock), lost = gone }
+end
+FM.MissingUnits = MissingOf
+
+-- The units of an item a pick buys again in place of its own that are gone
+function FM.LostUnits(pick, key, links)
+    local m = MissingOf(pick, key, links)
+    return m and m.lost or 0
+end
+
+-- Where a pick buys such units: { vendor = true: at a vendor, top = its "up to" price at the AH, unit = what one counts at }:
+-- as its plan buys the item; one it buys none of from a vendor that sells it, else at the AH up to what it costs there (the
+-- last price seen, at least its average of the last hours, FM.MaterialRef); top and unit nil when nothing tells one
+function FM.PickRebuy(pick, key)
+    local vendor = FM.VendorUnit and FM.VendorUnit(key, false) or nil
+    for _, e in ipairs(type(pick.purchases) == "table" and pick.purchases or EMPTY) do
+        if e.key == key and Int(e.ah) > 0 then return { top = e.top, unit = UnitPrice(e) } end
+        if e.key == key and vendor and Int(e.vendor) > 0 then return { vendor = true, unit = vendor } end
+    end
+    if vendor then return { vendor = true, unit = vendor } end
+    local last = FM.LastPrice and FM.LastPrice(key) or nil
+    local usual = last and FM.MaterialRef and type(FM.trade) == "table" and FM.MaterialRef(key, FM.trade.pickT) or 0
+    local top = last and math_floor(math_max(last, usual)) or nil
+    return { top = top, unit = top }
+end
+
+-- All a pick buys again: { { key, n, vendor, top, unit }, ... } by item
+function FM.PickLost(pick, links)
+    local list = {}
+    if type(pick) ~= "table" or not TAKES[pick.kind] or FM.PickDone(pick) then return list end
+    links = links or FM.PlanLinks()
+    for key in pairs(pick.extra and Materials(pick) or links.missing[pick] or EMPTY) do
+        local n = FM.LostUnits(pick, key, links)
+        if n > 0 then
+            local e = FM.PickRebuy(pick, key)
+            e.key, e.n = key, n
+            list[#list + 1] = e
+        end
+    end
+    table_sort(list, function(a, b) return a.key < b.key end)
+    return list
+end
+
+-- What they cost
+local function LostCost(pick, links)
+    local gold = 0
+    for _, e in ipairs(FM.PickLost(pick, links)) do gold = gold + e.n * (e.unit or 0) end
+    return gold
+end
+
 ---------------------------------------------------------------- money
 
--- A pick's Invest: less what the units it takes from your other picks would have cost it
+-- A pick's Invest: less what the units it takes from your other picks would have cost it, and what it buys again (FRV-739)
 function FM.PickInvest(pick, links)
     local invest = tonumber(pick.invest)
     if not invest then return nil end
     for _, l in ipairs((Of(pick, links))) do
         if not l.stock then invest = invest - l.n * l.price end
     end
-    return math_max(0, math_floor(invest + 0.5))
+    return math_max(0, math_floor(invest + LostCost(pick, links) + 0.5))
 end
 
 -- Of what a frozen pick still had to buy of an item at its last plan (FM.FrozenNeeds), the units your other picks give it:
--- all it takes from them but those its crafts had taken by then (pick.frozenSpent), and what such a unit counts at
+-- all it takes from them but those its crafts had taken by then (pick.frozenSpent), and what such a unit counts at. Less
+-- than none: units its crafts took that another pick needs, which it buys again
 local function GivenSince(pick, key, links)
     local n, price = 0, 0
     for _, l in ipairs((Of(pick, links))) do
         if l.key == key and not l.stock then n, price = n + l.n, l.price end
     end
-    return math_max(0, n - Int(type(pick.frozenSpent) == "table" and pick.frozenSpent[key])), price
+    return n - Int(type(pick.frozenSpent) == "table" and pick.frozenSpent[key]), price
 end
 
 -- The gold a pick of the plan still needs, for the plan's totals: a frozen one what it still buys (FM.FrozenNeeds)
@@ -701,7 +1057,10 @@ local function Need(pick, links)
             need = need - n * price
         end
     end
-    return math_max(0, math_floor(need + 0.5))
+    for _, b in ipairs(type(pick.buys) == "table" and pick.buys or EMPTY) do
+        if not seen[b.key] then need = need - GivenSince(pick, b.key, links) * (tonumber(b.top) or 0) end
+    end
+    return math_max(0, math_floor(need + LostCost(pick, links) + 0.5))
 end
 
 -- The share of a pick's listing it still lists (1: it keeps nothing for other picks)
@@ -735,9 +1094,13 @@ end
 -- What the links save of a plan's gold: at the AH, and of the deposits of its listings (a completed pick counts in neither)
 function FM.LinkSaved(links)
     local gold, deposits = 0, 0
-    for pick in pairs(links.into) do
-        if not FM.PickDone(pick) then
-            gold = gold + math_max(0, (pick.frozen and pick.frozenNeed or tonumber(pick.invest) or 0) - Need(pick, links))
+    local seen = {}
+    for _, list in ipairs({ links.into, links.missing }) do -- (what a pick buys again costs more, FRV-739)
+        for pick in pairs(list) do
+            if not seen[pick] and not FM.PickDone(pick) then
+                gold = gold + (pick.frozen and pick.frozenNeed or tonumber(pick.invest) or 0) - Need(pick, links)
+            end
+            seen[pick] = true
         end
     end
     for pick in pairs(links.out) do
@@ -756,6 +1119,11 @@ function FM.LinksText(links)
     local parts = {}
     for i, l in ipairs(links.list) do
         parts[i] = string_format("%s>%s:%s=%d/%d%s", l.from and l.from.key or "", l.to.key, l.key, l.n, l.used, l.stock and "s" or "")
+    end
+    for pick, items in pairs(links.missing) do
+        for key, m in pairs(items) do
+            if m.lost > 0 then parts[#parts + 1] = string_format("%s:%s-%d", pick.key, key, m.lost) end
+        end
     end
     table_sort(parts)
     return parts[1] and table_concat(parts, " ") or nil
@@ -781,6 +1149,83 @@ function FM.LinkSource(l)
     if not l.from then return what end
     local later = l.todo > 0 and (l.from.rank or 0) > (l.to.rank or 0)
     return string_format("%s (pick #%d%s)", what, l.from.rank or 0, later and ", make it first" or "")
+end
+
+-- Where the units of your stock a pick's plan takes are now (FRV-739): { out = units in your bags and bank, where = "bags",
+-- "bank" or "bags and bank", mail = those in your mailbox, chars = those on your other characters }; nil when nothing
+-- tells. The picks before it take theirs first, as the plan handed them out
+local function StockNow(pick, key, links)
+    local me = FM.PlayerName()
+    local there = links.stock[pick] and links.stock[pick][key]
+    if pick.extra then
+        local m = MissingOf(pick, key, links)
+        there = Needs(pick, key) - (m and m.stock or 0)
+    end
+    if not there or pick.char and pick.char ~= me or not HoldsForSure(key, me) then return nil end
+    local all, _, _, inBags = FM.Owned(key)
+    all = tonumber(all) or 0
+    local bags = math_min(all, tonumber(inBags) or all)
+    local places = { bags, all - bags, FM.InMail and tonumber((FM.InMail(key))) or 0, math.huge }
+    local function Take(n)
+        local got = {}
+        for i, left in ipairs(places) do
+            got[i] = math_min(n, left)
+            places[i], n = left - got[i], n - got[i]
+        end
+        return got
+    end
+    for _, p in ipairs(pick.extra and EMPTY or links.order) do
+        if p == pick then break end
+        Take(links.stock[p] and links.stock[p][key] or 0)
+    end
+    local got = Take(there)
+    return { out = got[1] + got[2], mail = got[3], chars = got[4],
+        where = got[2] <= 0 and "bags" or got[1] <= 0 and "bank" or "bags and bank" }
+end
+
+-- The steps of a pick that name your units, as those are there now (FRV-739): { use = "use 1 Rugged Hide from your bags",
+-- take = "take 2 ... from the mailbox", mail = "mail 3 ... from Bankalt to Elfiehu" }, each nil when there is none of it;
+-- nil when they are where the plan had them, and once its crafts are made: the steps as planned
+function FM.PickStockSteps(pick)
+    if type(pick) ~= "table" or not TAKES[pick.kind] or type(pick.mats) ~= "table" then return nil end
+    local _, _, left = FM.PickProgress(pick)
+    if left and left <= 0 then return nil end
+    local links, moved = FM.PlanLinks(), false
+    local lists = { use = {}, take = {}, mail = {} }
+    for key, m in pairs(pick.mats) do
+        if type(m) == "table" and Needs(pick, key) > 0 then
+            local now = StockNow(pick, key, links)
+            if not now then return nil end
+            moved = moved or now.out ~= Int(m.stock) or now.mail ~= Int(m.mail) or now.chars ~= Int(m.chars)
+                or now.out > 0 and type(m.where) == "string" and m.where ~= now.where
+            local at = now.out > 0 and lists.use or lists.take
+            local n = now.out + now.mail
+            if n > 0 then
+                local where = now.out <= 0 and "the mailbox" or "your " .. (now.mail <= 0 and now.where
+                    or now.where == "bags and bank" and "bags, bank and mailbox" or now.where .. " and mailbox")
+                at[#at + 1] = { key = key, n = n, where = where }
+            end
+            if now.chars > 0 then
+                lists.mail[#lists.mail + 1] = { key = key, n = now.chars, where = (m.charNames or "your other characters") .. " to " .. tostring(FM.PlayerName()) }
+            end
+        end
+    end
+    if not moved then return nil end
+    local steps = {}
+    for mode, list in pairs(lists) do
+        table_sort(list, function(a, b)
+            if a.n ~= b.n then return a.n > b.n end
+            return a.key < b.key
+        end)
+        local first = list[1]
+        if first then
+            -- (of a pick out of scope: who uses them, as its plan said)
+            local planned = pick.extra and type(pick.steps) == "table" and pick.steps[pick[mode .. "Step"]]
+            steps[mode] = string_format("%s %s %s from %s%s%s", mode, Count(first.n), Name(first.key), first.where,
+                planned and planned:match(" %(used by [^)]*%)") or "", #list > 1 and string_format(" (+%d more)", #list - 1) or "")
+        end
+    end
+    return steps
 end
 
 -- The step of a pick that takes units from your other picks, before it buys the rest: "use 1 Refined Deeprock Salt you make

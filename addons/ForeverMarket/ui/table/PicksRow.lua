@@ -397,15 +397,26 @@ local function StepsText(p)
     local makeText, made, buyText, bought
     if p.makeStep and FM.PickMakeStep then makeText, made = FM.PickMakeStep(p) end
     -- the buy step follows your AH purchases since the plan (review round 1: "buy 31 more ...")
-    if p.buyStep and FM.PickBuyStep then buyText, bought = FM.PickBuyStep(p) end
+    -- (one that buys again what is gone has a buy step its plan did not, FRV-739)
+    if FM.PickBuyStep then buyText, bought = FM.PickBuyStep(p) end
     local function Add(step, done)
         if #parts == 0 and not p.char and (not p.frozen or p.onlyWith) then step = string.upper(step:sub(1, 1)) .. step:sub(2) end
         parts[#parts + 1] = done and (GREY .. step .. "|r") or step
     end
     local use = FM.PickLinkStep and FM.PickLinkStep(p)
     local useAt = p.buyStep or p.makeStep or 1
+    -- your units as they are there now (FRV-739): the steps that name them in place of the planned ones
+    local stock = FM.PickStockSteps and FM.PickStockSteps(p)
+    local stockAt = p.useStep or p.takeStep or p.mailStep
     for i, step in ipairs(steps) do
+        if stock and i == stockAt then
+            for _, mode in ipairs({ "use", "take", "mail" }) do
+                if stock[mode] then Add(stock[mode]) end
+            end
+        end
+        if stock and (i == p.useStep or i == p.takeStep or i == p.mailStep) then step = "" end
         if use and i == useAt then Add(use) end
+        if not p.buyStep and i == p.makeStep and buyText and buyText ~= "" then Add(buyText) end
         if i == p.makeStep and makeText then step = makeText end
         if i == p.buyStep and buyText then step = buyText end
         -- a vendor flip's: the nearest vendor as of the last plan pass (FRV-650)

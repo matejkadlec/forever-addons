@@ -3743,8 +3743,23 @@ local function MailIndex()
             if id and qty and qty > 0 and (who == char or who == "") then add(id, 2, qty) end
         end
     end
+    -- whether these are all (FM.StockKnown): the last look showed every mail, or no look and no purchase before the login
+    local whole = true
+    if text then
+        whole = type(r.mailboxFull) == "table" and r.mailboxFull[char] ~= nil
+    else
+        for i = n, 1, -1 do
+            local t, who = tonumber(buys[i]:match("^(%d+),")), buys[i]:match("^%d+,[^,]+,%d+,%d+,?([^,]*)$")
+            if not t or FM.Now() - t > MAIL_LIFE then break end
+            who = who and FM.BuyOwner(r, t, who)
+            if t <= (tonumber(since) or 0) and (who == char or who == "") then
+                whole = false
+                break
+            end
+        end
+    end
     mailMemo = { r = r, char = char, text = text, n = n, last = last, readAt = FM.mailboxReadAt, loginAt = FM.loginAt,
-        units = units }
+        units = units, whole = whole }
     return units
 end
 
@@ -3758,6 +3773,15 @@ function FM.InMail(key)
     if not u then return 0, 0, 0 end
     local all = u[1] + u[2]
     return all, NeverSellable(id) and 0 or all, u[1]
+end
+
+-- Whether FM.Owned and FM.InMail count all this character has (FRV-739): not right after a login, as its bags are not
+-- loaded and read empty (FRV-73); not while the inbox held more mail than it showed at the last look, nor, when nobody
+-- ever looked, with purchases of before this login
+function FM.StockKnown()
+    if HasContainerAPI() and next(BagIndex()) == nil then return false end
+    MailIndex()
+    return mailMemo == nil or mailMemo.whole
 end
 
 -- The tables FM.Owned and FM.InMail read your bags, bank and mail from: a new one each time their units may have

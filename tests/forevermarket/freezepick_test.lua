@@ -71,6 +71,7 @@ local function Setup()
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 100 * G end
     FM.Owned = function() return 0, 0, 0 end
+    FM.StockKnown = function() return false end -- this world does not put what is bought into the bags: not known what is gone (FRV-739)
     FM.VendorUnit = function() return nil end
     FM.IsExcluded = function() return false end
     FM.SuffixUnknown = function() return false end
@@ -433,8 +434,10 @@ H.test("freeze: a frozen craft holds back none of your units once its crafts are
     H.eq(xUses > 0, true, "X uses your units: " .. Shape(out))
     FM.FreezePick("201")
     -- X's crafts made: its units used up, the rest of yours there for the others
-    local crafted = x.target
+    local crafted
     FM.CraftedSince = function(key) return key == "201" and crafted or 0 end
+    local function Crafted(n) crafted, FM.R().crafts = n, { string.format("%d,201,%d,%d", env.clock, n, n) } end -- (and its line in the craft log)
+    Crafted(x.target)
     held = held - xUses
     env.clock = env.clock + 600
     out = NewPlan(FM, env, Rows())
@@ -446,7 +449,9 @@ H.test("freeze: a frozen craft holds back none of your units once its crafts are
     H.same({ x.frozen, x.done, others }, { true, true, held }, "X completed, takes nothing, the others use your " .. held)
     -- half made (X makes 6 of 4 of your units and 2 it buys): the 3 crafts left need 3, the 2 it buys and 1 of yours
     H.same({ x.target, xUses, x.buys[1].ah }, { 6, 4, 2 }, "X as planned")
-    crafted, held = 3, 2
+    held = 2
+    Crafted(3)
+    env.clock = env.clock + 60
     out = NewPlan(FM, env, Rows())
     x = PickOf(out, "201")
     others = 0
