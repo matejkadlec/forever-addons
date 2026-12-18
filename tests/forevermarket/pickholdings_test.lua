@@ -512,6 +512,20 @@ H.test("holdings: the mail of a purchase that is not there yet when the mailbox 
     H.same({ w.Left(CURED, RAW), FM.StockKnown(RAW) }, { 3, true }, "they do not")
 end)
 
+H.test("holdings: a material the plan took wholly from your bags is bought again at a price the tooltip names", function()
+    local w = World({ bags = { [RAW] = 3, [SALT] = 10 }, crafts = { Cured() } })
+    local FM = w.FM
+    FM.SetPickAmount(CURED, 6)
+    FM.FreezePick(CURED)
+    H.eq(w.Material(CURED, RAW), "your 3", "none bought")
+    w.Bags({ [RAW] = -3 })
+    H.eq(w.Steps(CURED):match("buy [^>]*Rugged Hide[^>]*"), "buy 3 Rugged Hide up to 1g 00s  ", "the steps: what it costs on average")
+    H.eq(w.Material(CURED, RAW), "buy 3 up to 1g 00s", "at the AH")
+    FM.VendorUnit = function(key) if key == RAW then return 400 end end
+    FM.LinksStale()
+    H.eq(w.Material(CURED, RAW), "buy 3 at 4s 00c", "from a vendor")
+end)
+
 H.test("holdings: after a login with purchases nobody looked for in the mailbox nothing counts as gone", function()
     local w = World({ bags = { [RAW] = 3, [SALT] = 10 }, crafts = { Cured() }, before = { { RAW, 2 } } })
     w.FM.SetPickAmount(CURED, 6)

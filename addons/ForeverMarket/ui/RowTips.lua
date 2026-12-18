@@ -717,8 +717,9 @@ end
 -- What the plan does with a material (trade/Picks.lua MaterialPlan), its parts in order: "your 20", "your 14 (bags and
 -- bank)", "from the mailbox 90", "from Bankalt 20", "buy 112 up to 2s 29c", "buy 84 at 45c", "craft 28"; nil when it
 -- takes none. links: what your other picks make for it (FRV-722): "1 you make (pick #1)". left: what of its purchase is done (an entry of FM.PickPurchases, FRV-648): "bought 100, buy 12 more up to
--- 2s 29c", "bought 112"; left.gone: the units of yours that are not there any more (FRV-739) are left out of "your 20"
-local function PlanParts(e, left, links)
+-- 2s 29c", "bought 112"; left.gone: the units of yours that are not there any more (FRV-739) are left out of "your 20".
+-- key: the material
+local function PlanParts(e, left, links, key)
     if type(e) ~= "table" then return nil end
     local gone = left and left.gone
     if gone and gone.stock > 0 then
@@ -751,17 +752,21 @@ local function PlanParts(e, left, links)
     -- the units on your other characters, by their names (FRV-11): "from Bankalt and Miner 25"
     if chars then bits[#bits + 1] = "from " .. (e.charNames or "your other characters") .. " " .. Count(e.chars) .. (of and (" (" .. of .. ")") or "") end
     if taken and not bits[1] and (e.own or 0) > 0 then bits[1] = string_format("none of your %s (%s)", Count(e.own), taken) end
-    local ah, vendor, more = e.ah or 0, e.vendor or 0, ""
+    local ah, vendor, more, top, unit, pct = e.ah or 0, e.vendor or 0, "", e.top, e.vendorUnit, tonumber(e.barterPct)
     for _, l in ipairs(links or {}) do bits[#bits + 1] = Count(l.n) .. " " .. FM.LinkSource(l) end
     if left and (left.bought > 0 or links or gone) then
         if left.bought > 0 then bits[#bits + 1], more = "bought " .. Count(left.bought), " more" end
-        ah, vendor = left.ah, left.vendor
+        ah, vendor, top = left.ah, left.vendor, left.top or top
     end
-    if ah > 0 then bits[#bits + 1] = string_format("buy %s%s up to %s", Count(ah), more, Money(e.top)) end
+    if ah > 0 then bits[#bits + 1] = string_format("buy %s%s up to %s", Count(ah), more, Money(top)) end
     if vendor > 0 then
+        if not unit and key then -- units of yours that are gone, of an item the plan buys none of (FRV-739)
+            local offer
+            unit, offer = FM.VendorUnit(key, false)
+            pct = FM.BarterPct and FM.BarterPct(offer) or nil
+        end
         -- your Bartering's discount on the vendor's price (FRV-477): "buy 20 at 5c (-5%)"
-        local pct = tonumber(e.barterPct)
-        bits[#bits + 1] = string_format("buy %s%s at %s%s%s", Count(vendor), more, Money(e.vendorUnit), (e.ah or 0) > 0 and " from a vendor" or "",
+        bits[#bits + 1] = string_format("buy %s%s at %s%s%s", Count(vendor), more, Money(unit), (e.ah or 0) > 0 and " from a vendor" or "",
             pct and string_format(" (-%d%%)", pct) or "")
     end
     if (e.craft or 0) > 0 then bits[#bits + 1] = "craft " .. Count(e.craft) end
@@ -820,7 +825,7 @@ local function Cells(m, n, depth, plan, e, extended, left, vendors)
     if plan then PlanNotes(m, e, notes, extended, left and left.gone) else TableNotes(m, notes, extended) end
     local icon = FM.TableItemIcon and FM.TableItemIcon(m.key)
     return { depth = depth, icon = icon, name = WHITE .. Times(n) .. " " .. Name(m.key) .. "|r", price = price, src = src,
-        plan = plan and (PlanParts(e, left, left and left.from) or { GREY .. "-|r" }) or nil, notes = notes }
+        plan = plan and (PlanParts(e, left, left and left.from, m.key) or { GREY .. "-|r" }) or nil, notes = notes }
 end
 
 -- A plan part's words: split at its spaces, but not at the one inside a price ("5s 20c": the space after a coin
