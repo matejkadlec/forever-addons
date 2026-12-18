@@ -208,7 +208,8 @@ local function Sisters(prices)
 end
 
 -- What the newest search tells: { ladder, ownMin, at, unread, sisters }; nil without one as new as the latest snapshot.
--- told = false: it is the first part of a longer answer without this variant, which may list it further on
+-- told = false: it is the first part of a longer answer without this variant, which may list it further on; upTo = the
+-- price up to which that part shows every listing
 local function Searched(key, bonus, partSince)
     local last = FM.R().last
     local live, at = FM.LiveAnswer(key, bonus, partSince)
@@ -224,7 +225,7 @@ local function Searched(key, bonus, partSince)
         if other ~= bonus and other ~= "" and levels[1] then prices[#prices + 1] = levels[1][1] end
     end
     out.sisters = Sisters(prices)
-    if live.partial and not ladder[1] then out.told = false end
+    if live.partial and not ladder[1] then out.told, out.upTo = false, live.upTo end
     return out
 end
 
@@ -289,7 +290,8 @@ end
 
 -- What nobody's listing and no earlier day tells: the median of the sister variants' cheapest listings now, else of what
 -- they cost in the last days, else the item's own usual or last price; never under the vendor's floor
-local function Estimate(key, bonus, sisters)
+-- atLeast: the variant is not listed under that price
+local function Estimate(key, bonus, sisters, atLeast)
     local value = sisters and sisters.median
     if not value then
         local h, prices = History(key), {}
@@ -304,11 +306,12 @@ local function Estimate(key, bonus, sisters)
         value = Median(prices)
     end
     value = value or (FM.UsualPrice(key, FM.Now())) or FM.LastPrice(key) or 0
-    return math_max(Floor(key), math_floor(value))
+    return math_max(Floor(key), math_floor(value), atLeast or 0)
 end
 
--- The price of one variant (bonus nil: an item whose "of the ..." is not told, "": one that has none): { listAt, src, usual, days, floor, ladder,
--- ownMin, at (of the search, nil: the snapshot), unread, sisters }. src as FM.SellListAt's ("ah" 1c under the cheapest
+-- The price of one variant (bonus nil: an item whose "of the ..." is not told, "": one that has none): { listAt, src,
+-- usual, days, floor, ladder, ownMin, at (of the search, nil: the snapshot), unread, sisters, short (the search brought
+-- only the cheapest part of a longer list, without the variant: it may be listed further on) }. src as FM.SellListAt's ("ah" 1c under the cheapest
 -- auction of others of this variant, "usual", "own"), "history" = none listed, its usual price, "est" = an estimate from
 -- the other variants; listAt is never nil. partSince: FM.LiveAnswer's
 function FM.VariantPrice(key, bonus, partSince)
@@ -318,9 +321,13 @@ function FM.VariantPrice(key, bonus, partSince)
     local from = found
     if not found or (not found.told and scanned and scanned.ladder[1]) then from = scanned or found end
     from = from or { ladder = {}, unread = 0 }
+    local short = found ~= nil and from == found and not found.told
     local out = { ladder = from.ladder, at = found and from == found and found.at or nil, unread = from.unread or 0,
-        ownMin = from.ownMin, sisters = found and found.sisters or scanned and scanned.sisters }
-    if bonus and not out.at then out.ownMin = OwnCheapest(key, bonus) end
+        ownMin = from.ownMin, sisters = found and found.sisters or scanned and scanned.sisters, short = short or nil }
+    -- a short answer has the cheapest variants only: the snapshot tells what the others cost, the last read of your
+    -- auctions whether one of yours is further on
+    if short and scanned and scanned.sisters then out.sisters = scanned.sisters end
+    if bonus and (short or not out.at) then out.ownMin = out.ownMin or OwnCheapest(key, bonus) end
     local usual, days = FM.VariantUsual(key, bonus)
     out.usual, out.days, out.floor = usual, days, SINGLE_FLOOR
     local _, minDays = Days()
@@ -332,7 +339,7 @@ function FM.VariantPrice(key, bonus, partSince)
         if usual then
             sell, src = math_max(SINGLE_FLOOR, math_floor(usual)), "history"
         else
-            sell, src = Estimate(key, bonus, out.sisters), "est"
+            sell, src = Estimate(key, bonus, out.sisters, short and found.upTo or nil), "est"
         end
     end
     -- the feed cannot tell your auctions from others' (a deep scan and a search leave yours out): its cheapest at your

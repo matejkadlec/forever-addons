@@ -335,7 +335,7 @@ end
 
 local SRC_TEXT = { ah = "1c under the cheapest auction of others", usual = "the usual price (the cheapest listing is over 125% of it)",
     own = "your own cheapest auction (never undercut)",
-    history = "its usual price (none listed now)", est = "an estimate from the other \"of the ...\" variants", last = "the last price seen (nothing listed now)" }
+    history = "its usual price (no listing of it seen now)", est = "an estimate from the other \"of the ...\" variants", last = "the last price seen (nothing listed now)" }
 
 -- "about 6h at 40 per 12h", "more than a week", nil while not measured
 local function SellTime(units, rate)
@@ -352,6 +352,14 @@ local function SellTime(units, rate)
         when = "more than a week"
     end
     return when .. string_format(" at %s per 12h", FM.FormatCount(math_floor(rate + 0.5)))
+end
+
+-- Why a variant's price is an estimate: what is known of its listings, no more
+local function EstimateWhy(row)
+    if not row.bonus then return "Its \"of the ...\" is not loaded yet" end
+    if row.p and row.p.short then return "The AH sent only the cheapest part of a long list, without this variant" end
+    if row.p and (row.p.unread or 0) > 0 then return "No listing is known to be of this variant" end
+    return "Nobody lists this variant"
 end
 
 -- The row tooltip's lines (also a sticky window's); its sections Market and Listing follow Settings > Tooltips (FRV-546,
@@ -372,7 +380,7 @@ function FM.SellTooltipLines(tip, row)
         end
         Line(tip, "Others now", table.concat(parts, ", ") .. (#ladder > 4 and (GREY .. " ...|r") or ""))
     else
-        Line(tip, "Others now", GREY .. "none listed|r")
+        Line(tip, "Others now", GREY .. (row.p and row.p.short and "none in the part the AH sent|r" or "none listed|r"))
     end
     Line(tip, "Usual price", Money(row.usual))
     -- a variant: what the others of the item ask, and the listings that count for none
@@ -401,8 +409,7 @@ function FM.SellTooltipLines(tip, row)
     Line(tip, "List at", Money(row.listAt, (row.low or row.estimate) and ORANGE or nil) .. (row.src and (GREY .. "  " .. SRC_TEXT[row.src] .. "|r") or ""))
     if row.low then tip:AddLine(ORANGE .. "The cheapest listing is under 80% of the usual price: the market is low today.|r", 1, 1, 1, true) end
     if row.estimate then
-        tip:AddLine(ORANGE .. (row.bonus and "Nobody lists this variant now or did in the last days" or "Its \"of the ...\" is not loaded yet")
-            .. ": the price is an estimate, look at it before you post.|r", 1, 1, 1, true)
+        tip:AddLine(ORANGE .. EstimateWhy(row) .. ": the price is an estimate from the other variants, look at it before you post.|r", 1, 1, 1, true)
     end
     for _, d in ipairs({ 2, 3 }) do
         Line(tip, "Deposit " .. Hours(d), Money(Deposit(row.key, row.units, d, row.kind, nil)))
@@ -585,16 +592,20 @@ local function PostState()
     local gold = Gold()
     if deposit and gold and deposit > gold then return "off", "Post", "Not enough gold for the deposit (" .. FM.FormatMoney(deposit) .. ")." end
     local cheapest = row.cheapest
+    local armed = S.armed
+    armed = armed and armed.id == id and armed.price == price and armed.units == units and armed.duration == duration
+        and GetTime() - armed.at < ARM_WAIT
     if IsNumber(cheapest) and price < LOW_SHARE * cheapest then
-        local armed = S.armed
-        if armed and armed.id == id and armed.price == price and armed.units == units and armed.duration == duration
-            and GetTime() - armed.at < ARM_WAIT then
+        if armed then
             return "post", "Post at " .. FM.FormatMoney(price) .. "?", "Under half the cheapest listing (" .. FM.FormatMoney(cheapest) .. "): click again to post."
         end
         return "armed", "Post", "Under half the cheapest listing (" .. FM.FormatMoney(cheapest) .. "): Post asks once more."
     end
-    if row.estimate and not form.priceSet then return "post", "Post", (row.bonus and "Nobody lists this variant" or "Its \"of the ...\" is not loaded yet")
-            .. ": the price is an estimate from the other ones." end
+    if row.estimate and not form.priceSet then
+        -- a guess is not posted by one click (review round 1 of PR 279); a price you typed is yours
+        if armed then return "post", "Post at " .. FM.FormatMoney(price) .. "?", "An estimate from the other variants: click again to post." end
+        return "armed", "Post", EstimateWhy(row) .. ": an estimate, Post asks once more."
+    end
     return "post", "Post", nil
 end
 FM.SellPostState = PostState -- for the tests

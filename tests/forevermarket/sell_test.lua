@@ -757,6 +757,44 @@ H.test("sell tab: the first part of a long answer without the variant leaves the
     H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 1150, "est" }, "none listed: an estimate from the two others")
 end)
 
+H.test("sell tab: a short answer without a variant nobody's scan saw: no price under what it shows, no word that none is listed (FRV-744)", function()
+    local FM, env = Variants()
+    local key = tostring(SWORD)
+    FM.ahOpen = true
+    Gear(FM, { { 1002, 1400 }, { 1003, 1200 }, { 1004, 9000 }, { 1005, 8000 } })
+    FM.SellCreateBar(env.CreateFrame("Frame"), { x = 14, y = -532, w = 932 })
+    FM.MoneyInput = { Enabled = function() end, Focused = function() return false end, Read = function() return 0 end,
+        Write = function() end, Boxes = function() return {} end }
+    FM.SellShowBar(nil, true)
+    FM.SellSelect(E_ID)
+    Listed(FM, { { WHALE, 800 }, { MONKEY, 1500 } }, false)
+    local row = RowsById(FM)[E_ID]
+    H.same({ row.listAt, row.src, row.p.short }, { 4700, "est", true }, "the scan's four others, not the two cheapest")
+    local tip = Tip(FM, row)
+    H.eq(tip:find("only the cheapest part of a long list", 1, true) ~= nil and not tip:find("none listed", 1, true) and not tip:find("Nobody lists", 1, true), true, tip)
+    -- an estimate takes two clicks
+    local state, _, why = FM.SellPostState()
+    H.same({ state, why:find("Nobody", 1, true) }, { "armed", nil }, why)
+    FM.SellPostClicked()
+    H.eq(#Calls(env, "PostItem"), 0, "the first click only asks")
+    H.eq(FM.SellPostState(), "post", "the second posts")
+    FM.sellState.armed = nil
+    FM.sellState.form.price, FM.sellState.form.priceSet = 4000, true
+    H.eq(FM.SellPostState(), "post", "a typed price is yours: one click")
+    FM.sellState.form.priceSet = nil
+    -- no scan of it either: at least the price the part reached
+    FM.R().last.gear = {}
+    H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 1500, "est" }, "it is not listed under 15s")
+    -- your own Eagle further down the list is not undercut
+    FM.R().owned = { me = { t = FM.Now() - 60, v = 2, list = "a:" .. key .. ":1:" .. FM.Enc(20000) .. ":a:" .. FM.Enc(7200), bonus = "a=1001" } }
+    H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 20000, "own" }, "yours")
+    FM.R().owned = nil
+    FM.R().gearDays = { [tostring(FM.UsualDay(FM.Now()) - 1)] = { [key] = "1001:" .. FM.Enc(6500) } }
+    row = RowsById(FM)[E_ID]
+    H.same({ row.listAt, row.src }, { 6500, "history" }, "its usual price")
+    H.eq(Tip(FM, row):find("none listed", 1, true), nil, "without saying that none is listed")
+end)
+
 H.test("sell tab: a variant is checked, priced and posted on its own (FRV-504)", function()
     local FM, env = Variants()
     FM.ahOpen = true
@@ -797,7 +835,7 @@ H.test("sell tab: an estimate can be posted, the bar says what it is; an answer 
     FM.SellSelect(E_ID)
     Listed(FM, { { WHALE, 800 }, { MONKEY, 1500 } })
     local kind, _, why = FM.SellPostState()
-    H.same({ kind, why, FM.sellState.form.price }, { "post", "Nobody lists this variant: the price is an estimate from the other ones.", 1150 }, "marked")
+    H.same({ kind, why, FM.sellState.form.price }, { "armed", "Nobody lists this variant: an estimate, Post asks once more.", 1150 }, "marked")
 end)
 
 H.test("sell tab: an item found to have variants by its check keeps its selection; a link not loaded is read again (FRV-744)", function()

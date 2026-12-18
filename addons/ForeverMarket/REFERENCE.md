@@ -4423,7 +4423,12 @@ them).
     4. an **estimate**, orange: the median of the other variants' cheapest auctions now, else of their usual prices, else
        the item's usual or last price; never under what nets a vendor's price after the cut. On the maintainer's data of
        2026-12-18 (the 20,197 variants of 1,492 items listed) it was 0.98 of the variant's real cheapest listing in the
-       middle, between 0.54 and 1.43 of it for half of them: a starting point, as the tooltip and the bar say
+       middle, between 0.54 and 1.43 of it for half of them: a starting point, as the tooltip and the bar say, so posting
+       at an untouched estimate takes a second click ("Post at 47s 0c?")
+  * A long list comes cheapest first and its first part may lack a dear variant, which proves only that it is not listed
+    under the part's last price: an estimate is then never lower than that price and takes the other variants from the
+    snapshot, your own auction of the variant counts as your auctions' last read has it, and no text says that nobody
+    lists it
   * The row tooltip's Market part is the variant's: its Others now, usual price, the range of the other variants ("19
     other variants list from 13s 64c to 80s 0c.") and how many listings are left out because the AH did not tell their
     variant (a link whose name the client had not loaded)
