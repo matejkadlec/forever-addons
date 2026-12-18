@@ -630,11 +630,11 @@ function FM.PickLinks(picks, noStock, allStock)
         end
     end
     -- The units bought for the picks beyond what their crafts left need: those took units that were not their own, so as many
-    -- of what was bought for them are there for another pick (FRV-736)
+    -- of what was bought for them are there for another pick (FRV-736), also once the pick they were bought for is completed
     local spares = {}
     local function Bought(p, key)
         local n = 0
-        for _, e in ipairs((p.char or me) == me and not FM.PickDone(p) and p.purchases or EMPTY) do
+        for _, e in ipairs((p.char or me) == me and p.purchases or EMPTY) do
             if e.key == key and Int(e.ah) > 0 then n = n + math_min(e.ah, FM.UnitsBought(p, key, logged)) end
         end
         return n

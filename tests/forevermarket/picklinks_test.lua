@@ -317,6 +317,23 @@ H.test("links: what is bought for a pick whose crafts used other units is there 
     H.same({ w.Left(HIDE, SALT), w.Left(LEGS, SALT), w.bags[SALT] }, { 0, 0, 0 }, "all used")
 end)
 
+H.test("links: what was bought for a pick that is completed and used other units is there for the next one (FRV-736)", function()
+    local w = World({ { HIDE, 2 }, { LEGS, 2 } }, { rows = function(rows) table.remove(rows, 1) end }) -- (no maker)
+    local FM = w.FM
+    H.same({ FM.FreezePick(HIDE) }, { true }, "frozen")
+    w.bags[SALT] = 1 -- (looted: no pick has it)
+    H.same({ w.Left(HIDE, SALT), w.Left(LEGS, SALT) }, { 2, 4 }, "what their plans buy")
+    w.Craft(HIDE, 1)
+    H.same({ w.Left(HIDE, SALT), w.Left(LEGS, SALT) }, { 1, 4 }, "the looted one is used")
+    w.env.clock = w.env.clock + 60
+    w.Buy(SALT, 5)
+    H.same({ w.Left(HIDE, SALT), w.Left(LEGS, SALT) }, { 0, 0 }, "5 bought: 1 and 4")
+    w.Craft(HIDE, 1)
+    H.same({ FM.PickDone(w.Pick(HIDE)), w.Left(LEGS, SALT), w.bags[SALT] }, { true, 0, 4 }, "completed: the 4 are the other's")
+    w.Craft(LEGS, 2)
+    H.same({ w.Left(LEGS, SALT), w.bags[SALT] }, { 0, 0 }, "all used")
+end)
+
 H.test("links: crafted, used, posted: the units follow", function()
     local w = World({ { SALT, 1 }, { LEGS, 1 } }, { rows = Two })
     local FM, env = w.FM, w.env
@@ -1366,7 +1383,6 @@ H.test("links: nobody ends short, whatever was bought, made, used and posted bef
                 if cover + make + Gone() < need + list then Fail(string.format("%d needed and %d listed, %d there", need, list, cover + make)) end
             end
             for _, l in ipairs(links.list) do if l.key == SALT then cover = cover + l.todo end end
-            if os.getenv("STRICT") then lost = 0 end
             -- (also what is gone: what a completed pick's crafts took of another's, a unit an edit counted for two, FRV-737, FRV-739)
             if cover < need then Fail(string.format("%d needed, %d covered", need, cover)) end
         end
