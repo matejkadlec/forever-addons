@@ -68,8 +68,13 @@ local function ReadCost(index)
 end
 
 -- The rank an offer's tooltip asks for ("Requires Knight-Captain / Legionnaire (Rank 8)"): its number, 0 without such a
--- line, nil when the tooltip cannot be read. Whether the line goes once the rank is reached is not known yet
-local function RankLine(index)
+-- line, nil while the tooltip cannot be read or the item is not loaded (its tooltip then lacks lines). Whether the line
+-- goes once the rank is reached is not known yet
+local function RankLine(index, id)
+    if ns.Ask(C_Item and C_Item.IsItemDataCachedByID, id) ~= true then
+        ns.Ask(C_Item and C_Item.RequestLoadItemDataByID, id)
+        return nil
+    end
     local data = ns.Ask(C_TooltipInfo and C_TooltipInfo.GetMerchantItem, index)
     if type(data) ~= "table" or IsSecret(data.lines) or type(data.lines) ~= "table" then
         return nil
@@ -117,7 +122,7 @@ local function ReadPrice(index)
 end
 
 -- Read every offer that is a reward or a seal and save its price. Returns how many prices were read and how many
--- offers could not be read yet
+-- offers could not be read yet, or not their rank line
 function ns.ReadMerchant()
     local store, char = ns.GetStore(), ns.GetCharacter()
     local count = ns.Number(ns.Ask(GetMerchantNumItems)) or 0
@@ -135,9 +140,12 @@ function ns.ReadMerchant()
             local price = ReadPrice(index)
             if price then
                 price.vendor, price.time = npc, now
-                price.rankLine, price.myRank = RankLine(index), char and char.rank and char.rank.level
+                price.rankLine, price.myRank = RankLine(index, id), char and char.rank and char.rank.level
                 local old = ns.RecordPrice(store.prices, id, price)
                 read = read + 1
+                if not price.rankLine then
+                    unread = unread + 1
+                end
                 if old then
                     local text = string_format(L.PRICE_CHANGED_TO, L.KINDS[kind], L.SLOTS[slot],
                         ns.PriceText(price), ns.PriceText(old))
@@ -249,9 +257,9 @@ function ns.PricesDebugText()
         if type(price) == "table" then
             all = all + 1
             local no = price.purchasable == false and 1 or 0
-            if (price.rankLine or 0) > 0 then
+            if price.rankLine and price.rankLine > 0 then
                 withLine, withLineNo = withLine + 1, withLineNo + no
-            else
+            elseif price.rankLine then
                 without, withoutNo = without + 1, withoutNo + no
             end
         end

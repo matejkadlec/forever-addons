@@ -429,7 +429,7 @@ local WEEK = 7 * 24 * 3600
 -- The pace is the average of at most this many weeks before the running one
 local PACE_WEEKS = 4
 
--- Keep a reading of the total Rank Points in weeks: { [the week's end, epoch seconds] = { start, last, partial } }.
+-- Keep a reading of the total Rank Points in weeks: { [the week's end, epoch seconds] = { start, last, partial, drop } }.
 -- A week starts where the week read before it ended; the first one read is partial, how it began is not known
 function ns.NoteWeek(weeks, weekEnd, total)
     local week, before
@@ -445,10 +445,15 @@ function ns.NoteWeek(weeks, weekEnd, total)
         week = { start = before and weeks[before].last or total, partial = not before or nil }
         weeks[weekEnd] = week
     end
-    -- a new season starts again from nothing
+    -- a new season starts again from nothing; one low reading alone (drop) may be one the client had not loaded
     if total < week.start then
-        week.start = total
+        if not week.drop then
+            week.drop = total
+            return
+        end
+        week.start = math_min(week.drop, total)
     end
+    week.drop = nil
     week.last = total
 end
 

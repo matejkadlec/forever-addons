@@ -58,6 +58,8 @@ local function Merchant(env, offers)
         GetCurrencyIDFromLink = function(text) return tonumber(text:match("currency:(%d+)")) end,
         GetCurrencyInfo = function(id) return id == HONOR and { name = "Honor Points", quantity = 5, maxQuantity = 9 } end
     }
+    env.unloaded = {}
+    env.C_Item = { IsItemDataCachedByID = function(id) return not env.unloaded[id] end }
     env.C_TooltipInfo = { GetMerchantItem = function(i)
         local lines = {}
         for n, text in ipairs(env.offers[i].lines or {}) do lines[n] = { leftText = text } end
@@ -177,6 +179,23 @@ H.test("an offer hidden, not loaded or not whole is left out and read again", fu
     env.Advance(1)
     H.eq(env.ForeverPvPGearingDB.prices[275240].honor, 1200, "by its name")
     H.eq(#env.printed, 0, "no message")
+end)
+
+H.test("the rank line of an item not loaded yet is unknown, and read a second later", function()
+    local ns, env = Load()
+    local offer = { id = 275240, cost = { { "honor", 1200 } }, purchasable = false, lines = {} }
+    Merchant(env, { offer })
+    env.unloaded[275240] = true
+    env.FireEvent("MERCHANT_SHOW")
+    local prices = env.ForeverPvPGearingDB.prices
+    H.eq(prices[275240].honor, 1200, "the price at once")
+    H.eq(prices[275240].rankLine, nil, "no answer")
+    Has(ns.PricesDebugText(), "vendors: 1; with a rank line 0 (0 of them not purchasable), without 0 (0 not purchasable)")
+    env.unloaded = {}
+    offer.lines = { "Premier Emboldened Wrist Seal", "Requires Knight-Captain / Legionnaire (Rank 8)" }
+    env.Advance(1)
+    H.eq(prices[275240].rankLine, 8, "read again")
+    Has(ns.PricesDebugText(), "with a rank line 1 (1 of them not purchasable)")
 end)
 
 H.test("nothing is read while the AddOn is off or without the merchant's functions", function()

@@ -99,6 +99,10 @@ H.test("the Rank Points a week", function()
     ns.NoteWeek(weeks, reset + 6 * WEEK, 200)
     ns.NoteWeek(weeks, reset + 6 * WEEK, 700)
     H.same(weeks[reset + 6 * WEEK], { start = 200, last = 700 }, "never below zero")
+    -- one low reading between good ones is none
+    ns.NoteWeek(weeks, reset + 6 * WEEK, 0)
+    ns.NoteWeek(weeks, reset + 6 * WEEK, 800)
+    H.same(weeks[reset + 6 * WEEK], { start = 200, last = 800 }, "a reading not loaded")
 end)
 
 -- A client with this gear: env.worn, env.bags and env.bank = { [slot] = item or { item, count } }, env.honor and
@@ -191,6 +195,9 @@ H.test("a hidden, missing or failing answer leaves the last reading in place", f
     Same("hidden")
     env.honor, env.rank, env.bags[1] = nil, nil, { MARK, SECRET }
     Same("no answer, a hidden count")
+    env.C_MajorFactions.GetTotalReputationForRenownLevel = function() return 0 end
+    env.rank = { renownLevel = 4, renownReputationEarned = 0 }
+    Same("a rank not loaded")
     env.rank, env.bags = SECRET, {}
     Same("a hidden rank, bags gone")
     for _, name in ipairs({ "C_Container", "C_CurrencyInfo", "C_MajorFactions", "C_DateAndTime", "GetInventoryItemID",

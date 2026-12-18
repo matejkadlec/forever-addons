@@ -71,7 +71,8 @@ local function ReadRank()
     end
     local level, points = ns.Number(info.renownLevel), ns.Number(info.renownReputationEarned)
     local base = level == 0 and 0 or Total(level)
-    if not (level and points and base) then
+    -- a rank reached for 0 Rank Points is one the client has not loaded yet
+    if not (level and points and base) or (level > 0 and base == 0) then
         return nil
     end
     local weekLevel = ns.Number(info.currentWeekProgressiveMaxLevel)

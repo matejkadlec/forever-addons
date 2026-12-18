@@ -32,8 +32,8 @@ Tests, on the faked client of `tests/lib/pvp_client.lua`: `tests/foreverpvpgeari
 - `ForeverPvPGearingDB`: `{ version = 1, characters = { ["<realm>-<name>"] = {} }, prices = {} }`. A migration compares `version` with `>=` (the root guide's Coding Rules)
   - The realm is the server's number in the character's GUID, for example `6842-Elfiehu Ntress`: `GetRealmName()` is empty on Forever. The name is the first name and the surname
   - `ns.GetCharacter()` gives this character's table and creates it once; nil while the client does not tell who the character is, so check it
-  - `prices[item ID]`, for all characters: `{ honor, marks = { [mark item] = count }, gold (copper), vendor (NPC ID), time }` as a vendor showed it, and for the open question of the rank lock `purchasable` (`isPurchasable`), `rankLine` (the rank the offer's tooltip asks for, 0 without such a line) and `myRank` (the character's rank then)
-  - A character: `class`, `faction`, `time` (of the last reading), `honor` and `real` (`{ amount, cap }`), `rank` (`{ level, points, needed, total, weekLevel, weekCap }`), `weeks` (`{ [the week's end] = { start, last, partial } }`, Rank Points in total), `worn` (`{ [slot] = link }`), `bags` and `bank` (`{ [item] = count }` of rewards, seals and marks; `bankTime`), `history` (`{ item, count, honor, marks, gold, time }` for a purchase, `{ item, from, time }` for a seal)
+  - `prices[item ID]`, for all characters: `{ honor, marks = { [mark item] = count }, gold (copper), vendor (NPC ID), time }` as a vendor showed it, and for the open question of the rank lock `purchasable` (`isPurchasable`), `rankLine` (the rank the offer's tooltip asks for, 0 without such a line, nil while the item was not loaded) and `myRank` (the character's rank then)
+  - A character: `class`, `faction`, `time` (of the last reading), `honor` and `real` (`{ amount, cap }`), `rank` (`{ level, points, needed, total, weekLevel, weekCap }`), `weeks` (`{ [the week's end] = { start, last, partial, drop } }`, Rank Points in total), `worn` (`{ [slot] = link }`), `bags` and `bank` (`{ [item] = count }` of rewards, seals and marks; `bankTime`), `history` (`{ item, count, honor, marks, gold, time }` for a purchase, `{ item, from, time }` for a seal)
 
 ## The data
 
@@ -55,7 +55,7 @@ Tests, on the faked client of `tests/lib/pvp_client.lua`: `tests/foreverpvpgeari
 - **Vendors:** the Horde's are from the web and marked `unverified`. Pix Xizzix sells for Reals, nothing of hers is in the reward data, so the scan saves nothing there
 - **The character is read, never counted:** everything is read again at login and 0.5 s after an event, so it cannot drift. A value that is hidden, missing or fails leaves the last good reading in place; bags without a single item, and gear with nothing worn at a session's first reading, are not loaded yet. The bank is read only while it is open
 - **A purchase** is a reward or seal more (worn, bags and bank together) and less Honor while a merchant is open or just closed. The half that the game tells first waits 5 s for the other. Its price in the history is `ns.PriceOf`'s. **A seal** is a blue piece gone and its epic one there between two readings. Nothing is noticed before the session has read both bags and gear, so what changed while the AddOn was off is owned without a history line
-- **Rank Points a week** are the average of at most the last four whole weeks; a week without a reading counts as 0. The week ends at the weekly reset (`C_DateAndTime.GetSecondsUntilWeeklyReset`)
+- **Rank Points a week** are the average of at most the last four whole weeks; a week without a reading counts as 0. A total below the week's start is a new season only when a second reading confirms it. The week ends at the weekly reset (`C_DateAndTime.GetSecondsUntilWeeklyReset`)
 
 ## `/fpg debug`
 
