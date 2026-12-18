@@ -312,14 +312,15 @@ H.test("the tab's rows: a search answer prices the row, only a row you select is
     -- the bar: a favorite has no Need and no Up to: 1 unit, up to the cheapest price now
     local form = FM.BuyForm(light)
     H.same({ form.units, form.upTo }, { 1, 90 }, "1 unit up to the cheapest")
-    light.cheapest = 85
+    local function Answer(unit) FM.live["2318"] = { t = env.clock, ladder = { { unit, 4 } }, qty = 4, own = 2 } end
+    Answer(85)
     H.eq(FM.BuyForm(light).upTo, 85, "a cheaper one: it follows")
-    light.cheapest = 95
+    Answer(95)
     H.eq(FM.BuyForm(light).upTo, 85, "a dearer listing next: it stays")
-    light.at = env.clock - 60
+    FM.live["2318"].t = env.clock - 60
     H.eq(FM.BuyForm(light).upTo, 85, "nor does its age raise it")
     form.upTo, form.upToSet = 120, true
-    light.cheapest = 80
+    Answer(80)
     H.eq(FM.BuyForm(light).upTo, 120, "a typed price stays")
     -- the tab shown at the AH: nothing is asked by itself (FRV-729)
     FM.TableTabShown = function() return "buy" end

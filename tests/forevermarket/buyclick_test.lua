@@ -776,6 +776,118 @@ H.test("a row without an Up to: a purchase as its price turns a minute old, and 
     H.eq(#ah.started, 1, "the next one does")
 end)
 
+H.test("a row without an Up to: Buy clicked on an answer the list does not show yet; the row clicked during a purchase (FRV-729)", function()
+    local w = World()
+    local FM, env, ah = w.FM, w.env, w.ah
+    FM.GetSettings().favorites = { ["2488"] = true }
+    FM.BuyShowList("favs")
+    w.Settle()
+    w.hasty = true
+    local function Answer(...)
+        local redraw = FM.BuySearched
+        FM.BuySearched = function() end
+        w.LiveAuctions("2488", ...)
+        FM.BuySearched = redraw
+    end
+    w.Select("2488")
+    local rows = FM.TableUI.rowsCache
+    local refresh = FM.RefreshTable
+    FM.RefreshTable = function() end -- (the list comes later)
+    Answer({ 11, 500, 1 }, { 12, 5000, 1 })
+    FM.BuyUpdateBar()
+    H.eq(FM.TableUI.rowsCache, rows, "(the old rows)")
+    w.Settle(0.6)
+    w.Press()
+    H.same(ah.bids[1], { 11, 500 }, "the cheapest")
+    FM.RefreshTable = refresh
+    w.Draw()
+    w.Select("2488")
+    w.Draw()
+    H.eq(FM.MoneyInput.Read(w.bar.upTo), 500, "clicked during the purchase: Up to stays")
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    w.Settle(0.6)
+    w.Draw()
+    w.Press()
+    H.same({ #ah.bids, w.Button() }, { 1, "Buy", false }, "the one at 50s is not next")
+end)
+
+-- Answers, redraws, clicks, purchases and time in any order: with nothing asked for since the last purchase, the next one
+-- costs at most what Up to was then, and every one at most what the bar showed
+H.test("a row without an Up to: random steps never buy above the last purchase's Up to unasked (FRV-729)", function()
+    local seeds, steps, bought = tonumber(os.getenv("FM_BUY_SEEDS")) or 12, 120, 0
+    for seed = 1, seeds do
+        math.randomseed(seed)
+        local w = World()
+        local FM, env, ah = w.FM, w.env, w.ah
+        FM.GetSettings().favorites = { ["2488"] = true }
+        FM.BuyShowList("favs")
+        w.Settle()
+        w.Select("2488")
+        local id, listed, limit, log = 100, {}, nil, {}
+        local function Entry()
+            local e = { t = env.clock, kind = "i", ladder = {}, qty = 0, own = 0, list = {}, bonus = {}, aids = {} }
+            for i, a in ipairs(listed) do
+                e.list[i] = { unit = a[2], qty = 1, auctionID = a[1], link = "|Hitem:2488|h[x]|h" }
+                e.ladder[i], e.qty, e.aids[a[1]] = { a[2], 1 }, i, 1
+            end
+            return e
+        end
+        local kinds = {
+            answer = function() -- the AH changed: some gone, some new
+                for i = #listed, 1, -1 do if math.random(3) == 1 then table.remove(listed, i) end end
+                for _ = 1, math.random(0, 3) do
+                    id = id + 1
+                    listed[#listed + 1] = { id, math.random(3, 90) * 100 }
+                end
+                table.sort(listed, function(a, b) return a[2] < b[2] end)
+                FM.live["2488"] = Entry()
+                FM.SearchRequestDrop("buy")
+                if math.random(2) == 1 then FM.BuyUpdateBar() end
+                FM.BuySearched("2488")
+            end,
+            bar = function() FM.BuyUpdateBar() end,
+            late = function() if w.UpToChanged then w.UpToChanged() end end,
+            drive = function() FM.BuyDrive() end,
+            wait = function() w.Settle(math.random(1, 9) / 10) end,
+            long = function() w.Settle(math.random(20, 70)) end,
+            draw = function() w.Draw() end,
+            done = function()
+                local p = FM.PurchasePending()
+                if not p then return end
+                for i = #listed, 1, -1 do if listed[i][1] == p.auctionID then table.remove(listed, i) end end
+                env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", p.auctionID)
+            end,
+            refresh = function()
+                UI.Fire(FM.TableUI.frame.buyPanel.refresh, "OnClick")
+                limit = nil
+            end,
+            select = function()
+                if FM.PurchasePending() then return end
+                w.Select("2488")
+                limit = nil
+            end,
+            press = function()
+                local text, shown, n = w.Button(), FM.MoneyInput.Read(w.bar.upTo), #ah.bids
+                w.Press()
+                if text == "Check price" then limit = nil end
+                if #ah.bids == n then return end
+                local unit, steps_ = ah.bids[n + 1][2], "seed " .. seed .. ": " .. table.concat(log, " ")
+                H.eq(unit <= shown, true, "at most what the bar showed: " .. unit .. " / " .. shown .. " " .. steps_)
+                if limit then H.eq(unit <= limit, true, "at most the last Up to: " .. unit .. " / " .. limit .. " " .. steps_) end
+                limit, bought = shown, bought + 1
+            end,
+        }
+        local often = { "answer", "answer", "answer", "bar", "late", "drive", "wait", "wait", "long", "draw", "done", "done", "done",
+            "press", "press", "press", "press", "press", "refresh", "select" }
+        for _ = 1, steps do
+            local kind = often[math.random(#often)]
+            log[#log + 1] = kind
+            kinds[kind]()
+        end
+    end
+    H.eq(bought > seeds, true, "(it did buy: " .. bought .. ")")
+end)
+
 H.test("the Buy button: a blocked call turns buying off, the button opens the item on Blizzard's own Buy page", function()
     local w = World()
     local FM, ah = w.FM, w.ah

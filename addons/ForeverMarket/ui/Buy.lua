@@ -393,17 +393,20 @@ local function Form(row)
     if not form.upToSet then
         -- a row without a max price of its own: the cheapest price of its first live answer, which only falls by itself:
         -- it rises with the answer to a check you asked for (follow), never with the one after a purchase or another
-        -- search's, so the next click buys no dearer listing the bar moved on to
-        if row.cheapest and row.at and FM.Now() - row.at < FM.PRICE_FRESH then
-            if form.follow and row.at ~= form.follow then form.held, form.follow = nil, nil end
-            form.held = math.min(form.held or row.cheapest, row.cheapest)
+        -- search's, so the next click buys no dearer listing the bar moved on to. Read from the answer the offer is made
+        -- of, not from the row, which the list makes again a moment later: no offer comes without its held price
+        local p, at = PriceOf(row.key, row.bonus)
+        local ladder = at and Ladder(p, row.bonus)
+        local cheapest = ladder and ladder[1] and ladder[1][1]
+        if cheapest and FM.Now() - at < FM.PRICE_FRESH then
+            if form.follow and at ~= form.follow then form.held, form.follow = nil, nil end
+            form.held = math_min(form.held or cheapest, cheapest)
         end
-        local upTo = row.upTo or form.held or row.cheapest
+        local upTo = row.upTo or form.held or cheapest or row.cheapest
         -- it rose: a click on its way was meant for what the bar showed before
         if form.upTo and upTo and upTo > form.upTo then PauseClicks() end
-        form.upTo = upTo
+        form.upTo, form.at = upTo, at
     end
-    form.at = row.at
     return form
 end
 FM.BuyForm = Form -- for the tests
@@ -711,8 +714,10 @@ FM.BuySetList = SetList -- for the tests
 function FM.BuySelect(row)
     if not (row and row.key) then return end
     Select(row)
-    local form = U.form
-    if form and not form.upToSet then form.held, form.upTo = nil, nil end -- clicked again: the cheapest price now
+    local form, pending = U.form, FM.PurchasePending()
+    if form and not form.upToSet and not (pending and pending.id_row == row.id) then
+        form.held, form.upTo = nil, nil -- clicked again: the cheapest price now (not in the middle of its purchase)
+    end
     U.said, U.pausedAt, U.sent = nil, nil, nil
     CheckSelected()
     if FM.RefreshTable then FM.RefreshTable() end

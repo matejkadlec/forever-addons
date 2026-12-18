@@ -4217,7 +4217,7 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
   variants" (`others`); before a live check the snapshot's prices of that variant (`FM.GearListings`), else the row's own
 * **The bar:** the selected row's name, **Units** (its Need by default, 1 without one), **Up to** (gold / silver /
   copper, the row's Up to by default, else the cheapest price as it was checked, which only falls by itself:
-  it rises with the answer to Refresh or Check price and when you click the row again, with Buy off for half a second,
+  it rises with the answer to Refresh or Check price, with Buy off for half a second, and when you click the row again,
   never after a purchase or with another search's answer, where a dearer listing needs one of those, a click on its line
   or a typed price; empty: any price), **Total** (what the units cost from the cheapest listings of
   others up to Up to and your gold, with the average each, `FM.BuyTake`) and **Buy** (next point; "Open in the AH" until
