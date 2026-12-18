@@ -788,7 +788,20 @@ H.test("sell tab: a short answer without a variant nobody's scan saw: no price u
     -- your own Eagle further down the list is not undercut
     FM.R().owned = { me = { t = FM.Now() - 60, v = 2, list = "a:" .. key .. ":1:" .. FM.Enc(20000) .. ":a:" .. FM.Enc(7200), bonus = "a=1001" } }
     H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 20000, "own" }, "yours")
-    FM.R().owned = nil
+    -- an auction of another character read days ago at 12s would be in the part that reaches 15s: it is gone, and so is
+    -- an Eagle the scan saw at 14s
+    FM.R().owned.alt = { t = FM.Now() - 600, v = 2, list = "b:" .. key .. ":1:" .. FM.Enc(1200) .. ":a:" .. FM.Enc(7200), bonus = "b=1001" }
+    H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 20000, "own" }, "the gone one hides no dearer one")
+    FM.R().owned.me = nil
+    H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 1500, "est" }, "a gone own auction gives no price")
+    Gear(FM, { { 1001, 1400 }, { 1004, 9000 } })
+    H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 9000, "est" }, "nor does a gone listing of the scan")
+    Gear(FM, { { 1001, 7000 }, { 1004, 9000 } })
+    H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 6999, "ah" }, "one further on does")
+    Listed(FM, { { WHALE, 800 }, { EAGLE, 1300, true }, { MONKEY, 1500 } }, false)
+    H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 1300, "own" }, "your own in the part is cheaper than the scan's")
+    Listed(FM, { { WHALE, 800 }, { MONKEY, 1500 } }, false)
+    FM.R().owned, FM.R().last.gear = nil, {}
     FM.R().gearDays = { [tostring(FM.UsualDay(FM.Now()) - 1)] = { [key] = "1001:" .. FM.Enc(6500) } }
     row = RowsById(FM)[E_ID]
     H.same({ row.listAt, row.src }, { 6500, "history" }, "its usual price")

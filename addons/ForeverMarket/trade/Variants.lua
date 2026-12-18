@@ -229,8 +229,9 @@ local function Searched(key, bonus, partSince)
     return out
 end
 
--- Your cheapest running auction of the variant, as the last reads of your auctions have it (scan/Ledger.lua)
-local function OwnCheapest(key, bonus)
+-- Your cheapest running auction of the variant, as the last reads of your auctions have it (scan/Ledger.lua). atLeast: a
+-- search showed every listing under that price, so a cheaper auction is gone (another character's read may be days old)
+local function OwnCheapest(key, bonus, atLeast)
     local owned = FM.R().owned
     local best
     for _, snap in pairs(type(owned) == "table" and owned or {}) do
@@ -240,7 +241,7 @@ local function OwnCheapest(key, bonus)
             for aid, k, _, buyout, status, left in string_gmatch(snap.list, "([^:,]+):([^:,]+):([^:,]*):([^:,]*):(%a):([^:,]*)") do
                 if k == key and status == "a" and of[aid] == bonus and snap.t + (FM.Dec(left) or 0) > FM.Now() then
                     local price = FM.Dec(buyout)
-                    if price and price > 0 and (not best or price < best) then best = price end
+                    if price and price > 0 and price >= (atLeast or 0) and (not best or price < best) then best = price end
                 end
             end
         end
@@ -248,8 +249,9 @@ local function OwnCheapest(key, bonus)
     return best
 end
 
--- What the latest snapshot tells, as Searched (nil without gear data of the item)
-local function Scanned(key, bonus)
+-- What the latest snapshot tells, as Searched (nil without gear data of the item). atLeast: as OwnCheapest's, a listing
+-- of the variant under it is gone
+local function Scanned(key, bonus, atLeast)
     local listings = FM.GearListings(key)
     if not listings then return nil end
     local best, unread, cheapest = nil, 0, {}
@@ -257,8 +259,10 @@ local function Scanned(key, bonus)
         if l.variant == "" then
             unread = unread + (l.n or 0)
         elseif l.bonus == bonus then
-            best = best or {}
-            best[#best + 1] = { l.buyout, l.n or 1 }
+            if l.buyout >= (atLeast or 0) then
+                best = best or {}
+                best[#best + 1] = { l.buyout, l.n or 1 }
+            end
         elseif l.bonus ~= "" and (not cheapest[l.bonus] or l.buyout < cheapest[l.bonus]) then
             cheapest[l.bonus] = l.buyout
         end
@@ -316,18 +320,19 @@ end
 -- the other variants; listAt is never nil. partSince: FM.LiveAnswer's
 function FM.VariantPrice(key, bonus, partSince)
     local found = Searched(key, bonus, partSince)
+    local upTo = found and not found.told and found.upTo or nil -- the variant is not listed under this price
     local scanned
-    if not found or not found.told or not found.sisters then scanned = Scanned(key, bonus) end
+    if not found or not found.told or not found.sisters then scanned = Scanned(key, bonus, upTo) end
     local from = found
     if not found or (not found.told and scanned and scanned.ladder[1]) then from = scanned or found end
     from = from or { ladder = {}, unread = 0 }
     local short = found ~= nil and from == found and not found.told
     local out = { ladder = from.ladder, at = found and from == found and found.at or nil, unread = from.unread or 0,
-        ownMin = from.ownMin, sisters = found and found.sisters or scanned and scanned.sisters, short = short or nil }
+        ownMin = found and found.ownMin or nil, sisters = found and found.sisters or scanned and scanned.sisters, short = short or nil }
     -- a short answer has the cheapest variants only: the snapshot tells what the others cost, the last read of your
     -- auctions whether one of yours is further on
     if short and scanned and scanned.sisters then out.sisters = scanned.sisters end
-    if bonus and (short or not out.at) then out.ownMin = out.ownMin or OwnCheapest(key, bonus) end
+    if bonus and (short or not out.at) then out.ownMin = out.ownMin or OwnCheapest(key, bonus, upTo) end
     local usual, days = FM.VariantUsual(key, bonus)
     out.usual, out.days, out.floor = usual, days, SINGLE_FLOOR
     local _, minDays = Days()
@@ -339,7 +344,7 @@ function FM.VariantPrice(key, bonus, partSince)
         if usual then
             sell, src = math_max(SINGLE_FLOOR, math_floor(usual)), "history"
         else
-            sell, src = Estimate(key, bonus, out.sisters, short and found.upTo or nil), "est"
+            sell, src = Estimate(key, bonus, out.sisters, upTo), "est"
         end
     end
     -- the feed cannot tell your auctions from others' (a deep scan and a search leave yours out): its cheapest at your

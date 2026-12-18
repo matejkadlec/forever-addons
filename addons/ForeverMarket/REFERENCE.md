@@ -4400,7 +4400,7 @@ them).
 * **Guards**, each disables the button and says why: a single item under 1s ("the AH drops a cheaper post"), a price
   that nets less after the 5% cut than a vendor pays ("A vendor pays more"), the deposit over your gold, the AH's
   throttle not ready (`IsThrottledMessageSystemReady`), combat, the AH closed ("Open the Auction House to post"); a
-  typed price under half the fresh cheapest listing needs a second click on "Post at <price>?" (within 10 s, with the
+  typed price under half the fresh cheapest listing, or an estimate nobody changed, needs a second click on "Post at <price>?" (within 10 s, with the
   same units, price and length)
 * **The search queue** (`scan/SearchQueue.lua`): the sniper's paced search became a module both use: one search at a
   time (the next waits for the answer, at most 3 s), at least 0.65 s apart, only with the AH's throttle ready, never
@@ -4428,7 +4428,8 @@ them).
   * A long list comes cheapest first and its first part may lack a dear variant, which proves only that it is not listed
     under the part's last price: an estimate is then never lower than that price and takes the other variants from the
     snapshot, your own auction of the variant counts as your auctions' last read has it, and no text says that nobody
-    lists it
+    lists it. A listing of the variant in the snapshot or an own auction in an older read under that price is gone and
+    counts for nothing
   * The row tooltip's Market part is the variant's: its Others now, usual price, the range of the other variants ("19
     other variants list from 13s 64c to 80s 0c.") and how many listings are left out because the AH did not tell their
     variant (a link whose name the client had not loaded)

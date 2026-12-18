@@ -994,7 +994,7 @@ function FM.SellCreateBar(f, geo)
         Tip(box, "Price", "The price per unit: List at by default, and again after every check of the price until you type one.", "shift")
     end
     Tip(length, "Length", "How long the auction runs: 8h when 100+ units circulate in 24h, else 24h, or the one length of Settings > Marketplace > Sell tab length (the row's Length). A longer one costs a higher deposit.", "shift")
-    Tip(post, "Post", "Posts the selected row at the AH with these units, price and length. It needs a price checked within the last minute: until then the button reads Check price. Never in combat. A price under half the cheapest listing asks once more; a single item under 1s and a price under what a vendor pays are refused.", "hover")
+    Tip(post, "Post", "Posts the selected row at the AH with these units, price and length. It needs a price checked within the last minute: until then the button reads Check price. Never in combat. A price under half the cheapest listing, or an estimate you did not change, asks once more; a single item under 1s and a price under what a vendor pays are refused.", "hover")
     bar:Hide()
     S.bar = bar
     return bar
