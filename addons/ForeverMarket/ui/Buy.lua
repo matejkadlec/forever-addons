@@ -66,7 +66,7 @@ local ADVANCE_KEEP = 10  -- a purchase moves the selection on when its Need reac
 local UPTO_NAME = "ForeverMarketBuyUpTo" -- MoneyInputFrameTemplate names its boxes after its frame
 
 -- selected / selKey = the selected row's id and key; form = the bar's values for it ({ id, units, upTo, unitsSet,
--- upToSet }); askedT[key] = FM.Now() of the tab's last request of it; rows = the item rows shown, in their order (the
+-- upToSet, held = the checked price Up to stays at }); askedT[key] = FM.Now() of the tab's last request of it; rows = the item rows shown, in their order (the
 -- order of Check all); keys = their keys as a set; variants = the keys of rows that are one "of the ..." of an item;
 -- auction, auctionUnit = the auction clicked in the panel (its ID and price); offer = what a click on Buy buys (Offer
 -- below); check = the row a click on "Check price" checks, asking = the one it did; again[key] = when an item is checked
@@ -389,7 +389,13 @@ local function Form(row)
     if form.units and pending and pending.id_row == row.id then return form end
     -- not typed: they follow the purchases and the live answers
     if not form.unitsSet then form.units = IsNumber(row.need) and row.need or 1 end
-    if not form.upToSet then form.upTo = row.upTo or row.cheapest end
+    if not form.upToSet then
+        -- a row without a max price of its own: its cheapest price, which only falls by itself while the price is under a
+        -- minute old, so a click after a purchase or a new answer never buys a dearer listing the bar moved on to
+        local fresh = row.at and FM.Now() - row.at < FM.PRICE_FRESH
+        form.held = fresh and row.cheapest and math.min(form.held or row.cheapest, row.cheapest) or fresh and form.held or nil
+        form.upTo = row.upTo or form.held or row.cheapest
+    end
     return form
 end
 FM.BuyForm = Form -- for the tests
@@ -692,6 +698,7 @@ FM.BuySetList = SetList -- for the tests
 function FM.BuySelect(row)
     if not (row and row.key) then return end
     Select(row)
+    if U.form then U.form.held = nil end -- clicked again: the cheapest price now
     U.said, U.pausedAt, U.sent = nil, nil, nil
     CheckSelected()
     if FM.RefreshTable then FM.RefreshTable() end
@@ -1296,7 +1303,7 @@ local function CreateBar(f, geo)
 
     Tip(units, "Units", "How many units to buy: the row's Need by default (1 without one). The listings they take up to Up to are marked on the right.", "shift")
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(upTo) or {}) do
-        Tip(box, "Up to", "The most to pay per unit: the row's Up to by default, else the cheapest price now; empty, any price.", "shift")
+        Tip(box, "Up to", "The most to pay per unit: the row's Up to by default, else the cheapest price as it was checked; empty, any price.", "shift")
     end
     FM.TableTipHook(buy, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")

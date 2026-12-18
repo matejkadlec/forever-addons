@@ -313,7 +313,11 @@ H.test("the tab's rows: a search answer prices the row, only a row you select is
     local form = FM.BuyForm(light)
     H.same({ form.units, form.upTo }, { 1, 90 }, "1 unit up to the cheapest")
     light.cheapest = 85
-    H.eq(FM.BuyForm(light).upTo, 85, "it follows a newer answer while not typed")
+    H.eq(FM.BuyForm(light).upTo, 85, "a cheaper one: it follows")
+    light.cheapest = 95
+    H.eq(FM.BuyForm(light).upTo, 85, "a dearer listing next: it stays")
+    light.at = env.clock - 60
+    H.eq(FM.BuyForm(light).upTo, 95, "a minute old (Buy checks first then): it follows")
     form.upTo, form.upToSet = 120, true
     light.cheapest = 80
     H.eq(FM.BuyForm(light).upTo, 120, "a typed price stays")

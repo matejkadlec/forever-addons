@@ -675,6 +675,47 @@ H.test("a click on a line of the panel: a price level sets Units and Up to, an a
     H.same(Errors(w), {}, "no error in the chat")
 end)
 
+H.test("a row without an Up to: the next click never buys a dearer listing by itself (FRV-729)", function()
+    local w = World()
+    local FM, env, ah = w.FM, w.env, w.ah
+    FM.GetSettings().favorites = { ["2488"] = true, ["900"] = true }
+    FM.BuyShowList("favs")
+    w.Settle()
+    w.Select("2488")
+    w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 5000, 1 })
+    w.UpToChanged()
+    H.same({ w.Button(), FM.MoneyInput.Read(w.bar.upTo) }, { "Buy 1", 500 }, "(the cheapest)")
+    w.Press()
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
+    w.Settle()
+    w.UpToChanged()
+    w.Press()
+    H.same({ #ah.bids, w.Button() }, { 1, "Buy", false }, "bought: the one at 50s is not next")
+    -- a click on its line, or on the row again, takes it
+    w.Select("2488")
+    w.Draw()
+    H.same({ w.Button() }, { "Buy 1", true }, "the row clicked again: the cheapest now")
+    -- the cheapest one gone in a new answer
+    w.LiveAuctions("2488", { 13, 400, 1 }, { 12, 5000, 1 })
+    w.Select("2488")
+    w.Draw()
+    H.eq(FM.MoneyInput.Read(w.bar.upTo), 400, "(13)")
+    w.LiveAuctions("2488", { 12, 5000, 1 })
+    w.Press()
+    H.same({ #ah.bids, w.Button() }, { 1, "Buy", false }, "not the dearer one")
+    -- a stackable good the same; a minute later Check price, then the cheapest then
+    w.Select("900")
+    w.Live("900", { { 100, 5 }, { 900, 5 } })
+    w.Live("900", { { 900, 5 } })
+    w.Press()
+    H.same({ #ah.started, w.Button() }, { 0, "Buy", false }, "dearer units")
+    env.clock = env.clock + 60
+    w.Draw()
+    H.eq((w.Button()), "Check price", "old")
+    w.Live("900", { { 900, 5 } })
+    H.same({ w.Button(), FM.MoneyInput.Read(w.bar.upTo) }, { "Buy 1", 900 }, "checked again: the cheapest then")
+end)
+
 H.test("the Buy button: a blocked call turns buying off, the button opens the item on Blizzard's own Buy page", function()
     local w = World()
     local FM, ah = w.FM, w.ah

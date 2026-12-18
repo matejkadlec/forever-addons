@@ -4190,7 +4190,9 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
   A row of one "of the ..." variant lists that variant's auctions only, with one last line "+ 12 auctions of other
   variants" (`others`); before a live check the snapshot's prices of that variant (`FM.GearListings`), else the row's own
 * **The bar:** the selected row's name, **Units** (its Need by default, 1 without one), **Up to** (gold / silver /
-  copper, the row's Up to by default, else the cheapest price now; empty: any price), **Total** (what the units cost from the cheapest listings of
+  copper, the row's Up to by default, else the cheapest price as it was checked, which only falls by itself
+  while that price is under a minute old: a dearer listing that is next after a purchase or a new answer needs a click on its line, a
+  typed price or the row clicked again; empty: any price), **Total** (what the units cost from the cheapest listings of
   others up to Up to and your gold, with the average each, `FM.BuyTake`) and **Buy** (next point; "Open in the AH" until
   1.180). The line under them says what the last purchase did, what the next click buys, why it checks the price first (no live price, or one over a
   minute old) or why Buy is off (combat, another purchase on its way, nothing at or under Up to, not enough gold);
