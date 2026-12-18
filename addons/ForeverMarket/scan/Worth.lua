@@ -1352,6 +1352,7 @@ local function SaveMailbox(open)
     if type(r.mailboxFull) ~= "table" then r.mailboxFull = {} end
     local all = open and IsNumber(shown) and IsNumber(total) and total <= shown
     r.mailboxFull[char] = all and now or nil
+    NoteArrived() -- (again: a mail's items may come a moment after the list)
     if type(r.mailboxLate) ~= "table" then r.mailboxLate = {} end
     r.mailboxLate[char], arrived = StillComing(r.mailboxLate[char], now), {}
     -- and which waiting purchases' mail it holds in full (trade/Pool.lua)

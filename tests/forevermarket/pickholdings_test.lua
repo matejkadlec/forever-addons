@@ -558,6 +558,19 @@ H.test("holdings: which mail is a purchase's: not older units of the item, not a
     end
 end)
 
+H.test("holdings: a mail whose items the client tells a moment after the list counts once", function()
+    local w = World({ bags = { [SALT] = 10 }, crafts = { Cured() } })
+    local FM, env = w.FM, w.env
+    w.Hand(RAW, 2)
+    env.FireEvent("MAIL_SHOW")
+    local item = env.GetInboxItem
+    env.GetInboxItem = function() end
+    w.NewList()
+    env.GetInboxItem = item
+    w.Wait(5)
+    H.same({ FM.InMail(RAW) }, { 2, 2, 2 }, "in the mailbox, no more on its way")
+end)
+
 H.test("holdings: an item on its way is not crafted again by the pick that makes it itself, nor its materials bought again", function()
     local w = World({ bags = {}, crafts = { Craft(LEGS, 1, { { CURED, 4, own = true } }), Craft(BELT, 1, { { CURED, 2 } }) } })
     local FM = w.FM
