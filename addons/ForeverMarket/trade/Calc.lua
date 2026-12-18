@@ -2458,12 +2458,12 @@ end
 -- that took the gold of the empty places and the candidates no pick even with it, FRV-243; pickMinSlots: the places a
 -- dynamic count's minimum score is counted over when more than its picks, pickLeft: the picks of the plan before that
 -- this one dropped and why, FRV-282; pickFormula: the Picks formula it was made with, FRV-368; pickMoved: the last change
--- of the data it read, FM.DataUnread, FRV-721)
+-- of the data it read, FM.DataUnread, FRV-721; pickLinked: the links between its picks its totals count, FRV-722)
 local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy", "pickRank", "pickExtra", "pickPlan",
     "pickNeed", "pickDeposits", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
     "pickStock", "pickRecipes", "pickEdit", "pickOwned", "pickFrozenNeed", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
     "pickSpent", "pickPlaces", "pickShare", "pickDynamic", "pickCountWhy", "pickWide", "pickMinSlots", "pickLeft", "pickFormula",
-    "pickSettings", "pickInputs", "pickWait", "pickMoved" }
+    "pickSettings", "pickInputs", "pickWait", "pickMoved", "pickLinked" }
 FM.PICK_FIELDS = PICK_FIELDS
 
 -- The craft numbers "Past 3 days" averages stay the latest scan's alone (FRV-196): a row a material's reference
@@ -3534,9 +3534,8 @@ local function ReplanContext(trade, r, view)
         if not p.amountSet and not p.extra and not p.frozen and type(p.target) == "number" and type(p.since) == "number" then
             local crafted = FM.PickProgress and FM.PickProgress(p) or 0
             local bought = false
-            local left = FM.PickBuysLeft and FM.PickBuysLeft(p) or {}
-            for i, b in ipairs(type(p.buys) == "table" and p.buys or {}) do
-                if left[i] and (left[i].ah or 0) < (b.ah or 0) then bought = true end
+            for _, b in ipairs(type(p.buys) == "table" and p.buys or {}) do
+                if (b.ah or 0) > 0 and FM.UnitsBought and FM.UnitsBought(p, b.key) > 0 then bought = true end
             end
             if crafted > 0 or bought then
                 carry[p.key] = { target = p.target, since = p.since, held = p.heldOwn or 0, keep = true, sure = p.sure }

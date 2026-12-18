@@ -274,6 +274,9 @@ local function PickTooltip(pick)
             .. " (right-click: Unfreeze this plan)", FM.COLOR.BLUE)
         for _, line in ipairs(FM.FrozenShortText and FM.FrozenShortText(pick, true) or {}) do Note(line, RED) end
     end
+    -- the units it keeps for your other picks (FRV-722): its Expected counts them at what those save
+    local keep = FM.PickKeepNote and FM.PickKeepNote(pick)
+    if keep then Note(keep) end
     local reasons = pick.reasons or {}
     local skip = false
     for i, r in ipairs(reasons) do
@@ -585,8 +588,8 @@ local function RowSource(row, tab)
 end
 
 -- What a pick of the plan shown still has to buy of one item (FM.PickBuysLeft; a material listed twice summed up, at its
--- dearer price), what its plan buys of it in all (buysOff: what a set flip had bought already, trade/Picks.lua ShowSet)
--- and the price
+-- dearer price), what its plan buys of it in all (buysOff: what a set flip had bought already, trade/Picks.lua ShowSet;
+-- without what your other picks make for it, FRV-722) and the price
 local function BuysOf(pick, key)
     local need, planned, top = 0, 0, nil
     for _, b in ipairs(FM.PickBuysLeft and FM.PickBuysLeft(pick) or pick.buys or {}) do
@@ -599,6 +602,7 @@ local function BuysOf(pick, key)
         if b.key == key then planned = planned + (b.ah or 0) end
     end
     if key == pick.key then planned = planned + (tonumber(pick.buysOff) or 0) end
+    if FM.LinkedUnits then planned = planned - FM.LinkedUnits(pick, key) end
     return need, math_max(need, planned), top
 end
 
@@ -669,7 +673,8 @@ end
 -- trace { pick, at, bought } (FRV-143: the sniper remembers the pick and its plan; bought = { { key, units }, ... } the
 -- purchases left out because they were bought in full since the plan, which the chat line names, FRV-608; nil for none),
 -- and "left" when a pick sends less than its plan's units; nil where there is nothing to snipe, with
--- the row and "bought" for a pick whose AH purchases were all bought since the plan, with the row and "auction" when
+-- the row and "bought" for a pick whose AH purchases were all bought since the plan ("linked": your other picks make
+-- them all, FRV-722), with the row and "auction" when
 -- all it would snipe is sold per auction (FRV-192: the sniper takes stackable items only, so such an item is never
 -- offered; a pick with both kinds sends its stackable ones). mode: "add" (the default) or
 -- "restart" (Shift+right-click: the item's count starts again with this pick alone, so only its own units count). The prices are the ones sent: the table's with the price
@@ -730,7 +735,9 @@ local function SnipeTargets(row, mode)
                 end
             end
             if perAuction and not list[1] then return nil, row, nil, "auction" end
-            if row.buys[1] and not list[1] then return nil, row, nil, "bought" end
+            if row.buys[1] and not list[1] then
+                return nil, row, nil, not done[1] and FM.LinkedUnits and FM.LinkedUnits(row, row.buys[1].key, true) > 0 and "linked" or "bought"
+            end
         else
             add(row.mainKey, row.mainTop)
         end
@@ -1047,6 +1054,9 @@ local function TabHints(tab, row)
     local snipeId = tab.picks and "pick.snipe" or "row.snipe"
     if status == "bought" then
         FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "add plan to sniper, nothing left to buy at the AH, adds nothing"),
+            HINT_R, HINT_G, HINT_B)
+    elseif status == "linked" then
+        FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "add plan to sniper, your other picks make what it needs, adds nothing"),
             HINT_R, HINT_G, HINT_B)
     elseif status == "auction" then
         -- all it buys at the AH is sold per auction (FRV-192): the click says so in the chat, grey as a hint that does nothing

@@ -304,7 +304,7 @@ local function PickKind(p)
 end
 
 local RANK_TIP = "#: the pick's place in the plan, by your Picks formula (the dropdown on the Picks tab): its expected profit against the gold it needs (a pick needing less than a quarter of one pick's share counts as needing that quarter) and, with Optimized profit and Maximize PPH, against its time."
-local INVEST_TIP = "Invest: the gold the pick needs now: what you buy on the AH and at vendors, plus a recipe or tool it still needs. The deposit of its listing comes on top (its tooltip)."
+local INVEST_TIP = "Invest: the gold the pick needs now: what you buy on the AH and at vendors, plus a recipe or tool it still needs. What another pick of the plan makes for it is not bought, so it is not in it. The deposit of its listing comes on top (its tooltip)."
 local EXPECTED_TIP = FM.GuideWordTip("expected", "A Craft and wait or Stock, wait pick lists later, once the price is back.")
 local AMOUNT_TIP = "Amount: what the pick makes (a craft's \"make N\"), buys (a flip, a vendor resell), lists (Stock) or learns (1 recipe). Once you act on a pick (add it to the sniper, search or buy what it needs, craft it) it is accepted: its plan freezes and this shows your progress, \"3/10\"; at 10/10 the row turns green and takes no gold of the plan. Click the number, type yours and press Enter: the pick takes it by the plan's rules (its steps, Invest and Expected follow) and keeps its place; the next new plan shares what is left of the budget around it. It may be more than the room on the AH, the pick's share of the gold or what earns your minimum profit (the icon after Expected says so). Set on a pick out of scope, it stays there and changes nothing. Reset amount (Reset total amount) in the row menu brings the plan's own number back; with Keep edits on, new plans keep your numbers."
 local CONF_TIP = FM.GuideWordTip("conf", "The row tooltip says what lowered it.")
@@ -318,11 +318,14 @@ local function PickName(p)
 end
 
 -- Expected: the better listing of the two (pick.expected) with its length grey behind it; with the red cross of a loss
--- as of now (FRV-188, the status column) what it reads at the price now, its minus red
+-- as of now (FRV-188, the status column) what it reads at the price now, its minus red. The units it keeps for other picks
+-- of the plan count at what those save (FRV-722, trade/PickLinks.lua), as its Invest is less by the units it takes from them
+local function PickInvest(p) return FM.PickInvest and FM.PickInvest(p) or p.invest end
+local function PickExpected(p) return FM.PickExpected and FM.PickExpected(p) or p.expected end
 local function ExpectedCell(p)
     if type(p.expected) ~= "number" then return GREY .. "-|r" end
     local kind, now = FM.TablePickStatus(p)
-    return P1g(kind == "loss" and now or p.expected) .. GREY .. string_format(" %dh", p.listHours or 8) .. "|r"
+    return P1g(kind == "loss" and now or PickExpected(p)) .. GREY .. string_format(" %dh", p.listHours or 8) .. "|r"
 end
 
 -- A pick's item in the pass shown (FRV-67): a locked plan keeps its pick objects through later passes, but On AH, C/8h
@@ -368,8 +371,8 @@ local PICK_COLUMNS = {
     CharColumn("picks", 96),
     { title = "Amount", tip = AMOUNT_TIP, width = 70, edit = true, text = function(p) return FM.AmountCell(p) end,
         sort = function(p) return p.amount end },
-    { title = "Invest", tip = INVEST_TIP, width = 90, text = function(p) return Money(p.invest) end, sort = function(p) return p.invest end },
-    { title = "Expected", tip = EXPECTED_TIP, width = 116, text = ExpectedCell, sort = function(p) return p.expected end },
+    { title = "Invest", tip = INVEST_TIP, width = 90, text = function(p) return Money(PickInvest(p)) end, sort = PickInvest },
+    { title = "Expected", tip = EXPECTED_TIP, width = 116, text = ExpectedCell, sort = PickExpected },
     -- the pick's status (FRV-188): no header label, an icon (b.status, placed by LayoutColumns) right of Expected's
     -- numbers, which stay where they are; its 18 px came from On AH, C/8h and C/24h
     { title = "", tipTitle = "Status", status = true, width = 18, text = function() return "" end,

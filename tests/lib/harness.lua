@@ -61,7 +61,8 @@ local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.l
     ["core/Clicks.lua"] = "core/Tour.lua",
     ["core/Tour.lua"] = "core/Timing.lua",
     ["scan/SearchQueue.lua"] = "scan/SniperQuote.lua",
-    ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/Picks.lua"] = "trade/PickState.lua",
+    ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/Picks.lua"] = "trade/PickLinks.lua",
+    ["trade/PickLinks.lua"] = "trade/PickState.lua",
     ["trade/PickState.lua"] = "trade/SnipePrice.lua" } }
 
 -- Load AddOn files the way the client does: each file gets (addonName, namespace) as its varargs. An entry of files

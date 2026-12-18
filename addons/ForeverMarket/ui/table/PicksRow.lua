@@ -360,8 +360,8 @@ end
 -- What a frozen plan can no longer carry out (FRV-404, trade/Picks.lua FM.FrozenTake): its AH purchases with fewer
 -- units listed at its "up to" price than it still buys. long: a line each for its tooltip; else the steps line's note
 function FM.FrozenShortText(p, long)
-    local short = type(p) == "table" and p.frozenShort
-    if type(short) ~= "table" or type(short[1]) ~= "table" then return nil end
+    local short = FM.FrozenShortNow(p) -- less what your other picks make for it (FRV-722)
+    if not short then return nil end
     if long then
         local lines = {}
         for i, s in ipairs(short) do
@@ -380,7 +380,8 @@ end
 -- the make step follows your crafts (FRV-104: "make 31 more"), and once the target is made ("made 51") it and the
 -- steps before it are grey: the listing is next. A frozen plan (FRV-404) starts with "Frozen:" in light blue; a pick
 -- that shares a crafting station it would not pay for alone (FRV-407) with "Only do with Pick #2." in orange; a
--- completed one (FRV-626) with "Completed" in green and the click that hides it
+-- completed one (FRV-626) with "Completed" in green and the click that hides it. Linked picks (FRV-722): "use 1 Refined
+-- Deeprock Salt you make (pick #1)" before the buy step, "keep 1 for pick #2 (Devilsaur Leggings)  >  list 0" at the end
 local function StepsText(p)
     local completed = FM.PickDone and FM.PickDone(p)
     local hides = completed and FM.GuideKeys("pick.done") -- nil: that click is not bound (FRV-709)
@@ -397,7 +398,14 @@ local function StepsText(p)
     if p.makeStep and FM.PickMakeStep then makeText, made = FM.PickMakeStep(p) end
     -- the buy step follows your AH purchases since the plan (review round 1: "buy 31 more ...")
     if p.buyStep and FM.PickBuyStep then buyText, bought = FM.PickBuyStep(p) end
+    local function Add(step, done)
+        if #parts == 0 and not p.char and (not p.frozen or p.onlyWith) then step = string.upper(step:sub(1, 1)) .. step:sub(2) end
+        parts[#parts + 1] = done and (GREY .. step .. "|r") or step
+    end
+    local use = FM.PickLinkStep and FM.PickLinkStep(p)
+    local useAt = p.buyStep or p.makeStep or 1
     for i, step in ipairs(steps) do
+        if use and i == useAt then Add(use) end
         if i == p.makeStep and makeText then step = makeText end
         if i == p.buyStep and buyText then step = buyText end
         -- a vendor flip's: the nearest vendor as of the last plan pass (FRV-650)
@@ -414,11 +422,18 @@ local function StepsText(p)
         end
         -- a flip's buy: "(not confirmed yet)" until an AH search confirms it, "(confirmed 18:52)" (FRV-214)
         if i == 1 and p.kind == "flip" and FM.FlipBuyNote then step = step .. GREY .. FM.FlipBuyNote(p) .. "|r" end
-        step = (i == 1 and not p.char and (not p.frozen or p.onlyWith)) and (string.upper(step:sub(1, 1)) .. step:sub(2)) or step
-        -- (a completed flip's buy is done too)
-        local done = (made and i <= p.makeStep) or (bought and i == p.buyStep)
-            or (completed and i == 1 and (p.kind == "flip" or p.kind == "vendor"))
-        parts[i] = done and (GREY .. step .. "|r") or step
+        if i == #steps and FM.PickListStep then
+            local keep, list = FM.PickListStep(p, step)
+            if keep then
+                Add(keep)
+                step = list
+            end
+        end
+        -- (a completed flip's buy is done too; nothing to buy at all, its materials come from your other picks: no step)
+        if step ~= "" then
+            Add(step, (made and i <= p.makeStep) or (bought and i == p.buyStep)
+                or (completed and i == 1 and (p.kind == "flip" or p.kind == "vendor")))
+        end
     end
     -- another character's recipe (FRV-12): the steps are done on it, "On Bankalt: buy ...  >  make ...  >  list ..."
     local on = p.char and ((p.frozen and "on " or "On ")
