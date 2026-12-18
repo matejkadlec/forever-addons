@@ -422,7 +422,8 @@ local function BuildRows(tab, lookup)
             -- Upgrades: the name with its suffix ("... of the Monkey"), not the item ID's base name; a crafting station's
             -- recipe (FRV-454) also by its Blueprint's name ("Blueprint: Sewing Machine")
             if keep and needle then
-                local hay = tab.upgrades and (row.name or "") or Name(row.key)
+                -- (Sell, Auctions: a variant's own name too, FRV-744)
+                local hay = tab.upgrades and (row.name or "") or (tab.sell or tab.auctions) and row.name or Name(row.key)
                 if row.craft and row.craft.camping then hay = hay .. " Blueprint: " .. tostring(row.craft.recipe or "") end
                 -- one made by using an item also by that item's name, as its name shows it (FRV-544)
                 local use = not tab.upgrades and FM.TableUseCraft and FM.TableUseCraft(row)
@@ -464,7 +465,8 @@ local function BuildRows(tab, lookup)
         if tab.farm and a.noRate and b.noRate and a.perKill ~= b.perKill then return (a.perKill or 0) > (b.perKill or 0) end
         -- Upgrades: two suffixes of one item keep their order from render to render
         -- Auctions (FRV-136): two auctions of one item too
-        if (tab.upgrades or tab.auctions) and a.id ~= b.id and Name(a.key) == Name(b.key) then return tostring(a.id) < tostring(b.id) end
+        -- Sell: two variants of one item you hold (FRV-504)
+        if (tab.upgrades or tab.auctions or tab.sell) and a.id ~= b.id and Name(a.key) == Name(b.key) then return tostring(a.id) < tostring(b.id) end
         return Name(a.key) < Name(b.key)
     end)
     if tab.picks then

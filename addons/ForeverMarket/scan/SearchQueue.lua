@@ -2,9 +2,8 @@ local _, FM = ...
 
 -- One search queue for the sniper, the Sell tab and the Buy tab (FRV-50, FRV-97; until 1.71 the sniper's own pacing in
 -- scan/Sniper.lua). Every search of any of them goes out through FM.SearchSend: C_AuctionHouse.SendSearchQuery of one
--- item (no HasRestrictions; the search of an item sold per auction is SendSellSearchQuery with your auctions apart, the
--- call of the Upgrades buy window, seen in game, FRV-204), one at a time (the next waits for the answer, at most
--- RESULT_TIMEOUT), at least GAP seconds apart (the AH allows 100 a minute), only while the AH's throttle is ready, never
+-- item (no HasRestrictions; an item sold per auction is searched as Blizzard's own pages search one, ItemForm below,
+-- FRV-744), one at a time (the next waits for the answer, at most RESULT_TIMEOUT), at least GAP seconds apart (the AH allows 100 a minute), only while the AH's throttle is ready, never
 -- in combat, never while a deep scan wants the AH or reads it (FRV-130), and never while a purchase is on its way: the
 -- Buy tab's, the sniper's or one in Blizzard's buy window.
 --   * the sniper asks from its own tick while it snipes; its searches come first
@@ -139,6 +138,46 @@ local function Sorts()
     return SORTS
 end
 
+-- The sorts Blizzard's pages of an item sold per auction send (Buyout, then Bid; Blizzard_AuctionHouseFrame.lua). Until
+-- 1.191 the item search asked for Price, the sort of stackable goods and of browse searches: in the maintainer's log 54 of
+-- its 55 searches got no answer at all, while Blizzard's Sell page was answered for the same items (FRV-744)
+local ITEM_SORTS
+function FM.ItemSearchSorts()
+    if not ITEM_SORTS then
+        local E = Enum and Enum.AuctionHouseSortOrder
+        ITEM_SORTS = { { sortOrder = E and E.Buyout or 4, reverseSort = false }, { sortOrder = E and E.Bid or 3, reverseSort = false } }
+    end
+    return ITEM_SORTS
+end
+
+-- Whether an item sold per auction is a piece of gear, as Blizzard's Sell page asks before its search (isEquipment of its
+-- item key), else by its item class; nil while nothing tells
+local function Equipment(itemID, itemKey)
+    local ah = C_AuctionHouse
+    if ah.GetItemKeyInfo then
+        local ok, info = pcall(ah.GetItemKeyInfo, itemKey)
+        local is = ok and type(info) == "table" and info.isEquipment
+        if not FM.IsSecret(is) and type(is) == "boolean" and info then return is end
+    end
+    local instant = C_Item and C_Item.GetItemInfoInstant
+    if not instant then return nil end
+    local ok, id, _, _, _, _, classID = pcall(instant, itemID)
+    if not ok or id == nil or type(classID) ~= "number" then return nil end
+    return classID == 2 or classID == 4
+end
+
+-- The whole item keys the AH itself showed this session ([itemID] = { itemID, itemLevel, itemSuffix, battlePetSpeciesID };
+-- browse rows, your auctions, an answer's rows): what a search by key asks for
+local itemKeys = {}
+function FM.LearnItemKey(itemKey)
+    if type(itemKey) ~= "table" or type(itemKey.itemID) ~= "number" or FM.IsSecret(itemKey.itemID) or FM.IsSecret(itemKey.itemLevel)
+        or not FM.WholeItemKey(itemKey) then
+        return
+    end
+    itemKeys[itemKey.itemID] = { itemID = itemKey.itemID, itemLevel = itemKey.itemLevel or 0, itemSuffix = 0,
+        battlePetSpeciesID = not FM.IsSecret(itemKey.battlePetSpeciesID) and itemKey.battlePetSpeciesID or 0 }
+end
+
 -- The deep scan reads or saves its list, or its request waits for a free AH or the server's answer (FRV-130: the
 -- searches hold back so that the AH gets free for it)
 function FM.SearchDeepScanBusy()
@@ -155,7 +194,7 @@ local function Log(r, how, rows, full)
     local log = data.searchLog
     local ms = r.answeredAt and r.sentAt and tostring(math_floor((r.answeredAt - r.sentAt) * 1000 + 0.5)) or ""
     log[#log + 1] = table_concat({ FM.Enc(math_floor((FM.Now() - FM.EPOCH) / 60)), r.key, r.who, r.unsure and "?" or r.call,
-        r.told or "", r.call == "i" and "item" or "plain", how, rows and (rows .. (full and "" or "+")) or "", ms }, ",")
+        r.told or "", r.form or (r.call == "i" and "item" or "plain"), how, rows and (rows .. (full and "" or "+")) or "", ms }, ",")
     while #log > LOG_MAX do table_remove(log, 1) end
 end
 
@@ -311,10 +350,19 @@ local function SniperHasAH()
     return FM.SnipeIsActive ~= nil and FM.SnipeIsActive() and not (FM.SnipePageInTheWay and FM.SnipePageInTheWay())
 end
 
--- Sends the search of one item for who ("sniper", "sell", "buy", "undercut", "flips"; kind "i" = an item sold per auction:
--- SendSellSearchQuery with your auctions apart); returns its item ID and the time it went out, nil when the client
--- refused it. The caller has checked FM.SearchHeld (the sniper: its own checks of the same things)
-function FM.SearchSend(key, who, kind)
+-- How the search of an item sold per auction goes out (FRV-744), each as a page of Blizzard's sends it: "item" = gear, the
+-- Sell page's SendSellSearchQuery of the bare item ID (every "of the ..." variant; one row per auction, yours marked);
+-- "key" = any other such item, the Auctions page's SendSearchQuery of its item key with your auctions apart. again: the
+-- form of a search no answer came to, or one that proved nothing; the second try takes "item" then
+local function ItemForm(itemID, itemKey, again)
+    if again then return "item" end
+    return Equipment(itemID, itemKey) == false and "key" or "item"
+end
+
+-- Sends the search of one item for who ("sniper", "sell", "buy", "undercut", "flips"; kind "i" = an item sold per auction,
+-- "c" a stackable good; form: "item" wanted, nil = ItemForm's); returns its item ID and the time it went out, nil when the
+-- client refused it. third value the form. The caller has checked FM.SearchHeld (the sniper: its own checks of the same things)
+function FM.SearchSend(key, who, kind, form)
     local itemID = FM.ItemIDFromKey(key)
     local ah = C_AuctionHouse
     if not (itemID and ah and ah.MakeItemKey and ah.SendSearchQuery) then return nil end
@@ -322,13 +370,19 @@ function FM.SearchSend(key, who, kind)
     local now = GetTime()
     Q.lastSent, Q.by = now, who
     if not ok or type(itemKey) ~= "table" then return nil end
-    if kind == "i" and ah.SendSellSearchQuery then
-        if not pcall(ah.SendSellSearchQuery, itemKey, Sorts(), true) then return nil end
-    elseif not pcall(ah.SendSearchQuery, itemKey, Sorts(), false) then
-        return nil
+    form = kind == "i" and ItemForm(itemID, itemKey, form ~= nil) or "plain"
+    if form == "item" and ah.SendSellSearchQuery then
+        if not pcall(ah.SendSellSearchQuery, itemKey, FM.ItemSearchSorts(), false) then return nil, nil, form end
+    elseif form == "plain" then
+        if not pcall(ah.SendSearchQuery, itemKey, Sorts(), false) then return nil, nil, form end
+    else
+        -- (a key the AH showed itself finds the item: an empty answer to it means none listed, scan/Search.lua)
+        local known = itemKeys[itemID]
+        if known and FM.SearchKeyKnown then FM.SearchKeyKnown(known) end
+        if not pcall(ah.SendSearchQuery, known or itemKey, FM.ItemSearchSorts(), true) then return nil, nil, form end
     end
     Q.waiting = { itemID = itemID, key = key, sent = now, who = who }
-    return itemID, now
+    return itemID, now, form
 end
 
 -- A result of this item came in: its wait is over, its rows are read next (scan/Search.lua). An answer that comes after
@@ -427,7 +481,10 @@ local function SendRequest(i)
     if not r then return end
     Q.requestSent = GetTime()
     r.tries, r.sentAt, r.answeredAt = r.tries + 1, Q.requestSent, nil
-    if FM.SearchSend(r.key, r.who, r.call) then
+    -- the second search of an item sold per auction, and any search of one whose kind is not known, is the item search
+    local sent, _, form = FM.SearchSend(r.key, r.who, r.call, (r.unsure or r.tries > 1) and "item" or nil)
+    r.form = form
+    if sent then
         Q.waiting.request = r
     else
         Log(r, "refused")

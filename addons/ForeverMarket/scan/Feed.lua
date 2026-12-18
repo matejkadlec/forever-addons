@@ -137,6 +137,7 @@ local function Import(data)
         -- checked again: a deep scan may have finished in the meantime
         if last and last.t > ((r.last and r.last.t) or 0) then
             r.last = { t = last.t, fp = TagOwn(last.fp), source = "api", gear = GearOf(last) }
+            if FM.RecordVariantDay then FM.RecordVariantDay(r.last) end -- each variant's price of the day (FRV-744)
         end
         local newest = imported
         for _, s in ipairs(snapshots) do

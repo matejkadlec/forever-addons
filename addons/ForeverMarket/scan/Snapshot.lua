@@ -485,6 +485,8 @@ function FM.FinalizeSnapshot(snap, onDone)
         saved, finishSave = true, nil
         -- gear: only a scan that read gear variants has it (a feed import brings the feed's own, FRV-201)
         r.last = { t = now, fp = newFp, source = snap.source, gear = snap.gear and newGear or nil }
+        -- each "of the ..." variant's price of the day (FRV-744); at logout the next snapshot has it
+        if FM.RecordVariantDay and not leaving then FM.RecordVariantDay(r.last) end
         local ms = debugprofilestop and (debugprofilestop() - started) or 0
         local gold = GetMoney and GetMoney() or 0
         -- at logout GetMoney() answers 0 (FRV-106): the gold last recorded then

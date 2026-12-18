@@ -14,8 +14,9 @@
 --     AH's throttle is not ready
 --   * a background request waits while Blizzard shows a page whose list a search would replace; an asked one goes out,
 --     and one of the page's own item is answered by its fresh entry, without a search (FRV-728)
---   * an item sold per auction is searched with SendSellSearchQuery (your auctions apart), a commodity with
---     SendSearchQuery; a background item search also waits while Blizzard shows an item's Buy or Sell page
+--   * an item sold per auction is searched as Blizzard's pages search one (FRV-744): sorted by Buyout and Bid, gear with
+--     SendSellSearchQuery of its item ID, any other with SendSearchQuery of the AH's own key of it, the second try with
+--     the sell search; a commodity with SendSearchQuery sorted by Price; a background item search also waits while Blizzard shows an item's Buy or Sell page
 --   * a background request also waits while Blizzard shows any commodity Buy page, a sniped item's too (the sniper's own
 --     pause lets that page be; review round 1 of PR 100), in the queue's tick and in the sniper's slot
 --   * which search fits an item: one rule for every asker (FM.SearchKind, FRV-726), the sources in their order
@@ -106,7 +107,7 @@ H.test("search queue: requests go first in, first out, never an item twice; an i
     H.same({ FM.SearchRequestState("2318"), FM.SearchRequestState("2488") }, { "sent", "queued", "answer" }, "the second waits its turn")
     Answer(FM, env, 2318)
     Tick(env, 0.7)
-    H.same(env.sent[2], { "sell", 2488, true }, "then the item, as a sell search with your auctions apart")
+    H.same(env.sent[2], { "sell", 2488, false }, "then the item, as Blizzard's Sell page searches it")
     H.eq(FM.SearchRequestWaiting(), false, "the list is empty")
 end)
 
@@ -202,7 +203,7 @@ H.test("search queue: never with the AH closed, in combat, for a deep scan, and 
     H.eq(#env.sent, 1, "Blizzard's item Sell page is shown")
     env.AuctionHouseFrame = nil
     Tick(env, 1)
-    H.same(env.sent[2], { "sell", 2488, true }, "then the item search")
+    H.same(env.sent[2], { "sell", 2488, false }, "then the item search")
     -- the AH closes: a waiting request is dropped, nothing goes while it is closed
     FM.SearchRequest("4234", "c")
     env.FireEvent("AUCTION_HOUSE_CLOSED")
@@ -348,7 +349,7 @@ H.test("search queue: a row looked at is searched over Blizzard's pages, backgro
         Tick(env, 1)
         H.same({ #env.sent, (select(2, FM.SearchRequestState("1", "undercut"))) }, { 0, "page" }, case[1] .. ": the background waits")
         FM.SearchRequest("2", "i", "sell", true)
-        H.same(env.sent, { { "sell", 2, true } }, case[1] .. ": the row looked at goes")
+        H.same(env.sent, { { "sell", 2, false } }, case[1] .. ": the row looked at goes")
     end
     -- sniping: the sniper rests while a page is in its way, so the row goes from the queue's own tick
     local FM, env = Load()
@@ -540,4 +541,35 @@ H.test("search queue: R.searchLog keeps a line per search of the requests, the l
     end
     local log = FM.R().searchLog
     H.same({ #log, log[1]:match("^%w+,(%d+)"), log[100]:match("^%w+,(%d+)") }, { 100, "5021", "5120" }, "the last 100")
+end)
+
+H.test("search queue: an item search goes out as Blizzard's pages send theirs: sorts, call and key per kind of item (FRV-744)", function()
+    local FM, env = Load()
+    env.Enum = env.Enum or {}
+    env.Enum.AuctionHouseSortOrder = { Price = 0, Name = 1, Bid = 3, Buyout = 4 }
+    local calls = {}
+    local ah = env.C_AuctionHouse
+    local function Take(name) return function(itemKey, sorts, separate)
+        local orders = {}
+        for i, s in ipairs(sorts) do orders[i] = s.sortOrder end
+        calls[#calls + 1] = { name, itemKey.itemID, itemKey.itemLevel or 0, table.concat(orders, " "), separate }
+    end end
+    ah.SendSearchQuery, ah.SendSellSearchQuery = Take("search"), Take("sell")
+    ah.GetItemKeyInfo = function(itemKey) return { isEquipment = itemKey.itemID == 2488 } end
+    FM.SearchRequest("2488", "i", "sell", true) -- gear
+    Tick(env, 3.1)
+    H.same(calls, { { "sell", 2488, 0, "4 3", false }, { "sell", 2488, 0, "4 3", false } }, "gear: the Sell page's search, twice")
+    Tick(env, 3.1)
+    calls = {}
+    FM.LearnItemKey({ itemID = 8846, itemLevel = 25, itemSuffix = 0 })
+    FM.LearnItemKey({ itemID = 8846, itemLevel = 30, itemSuffix = 7 }) -- a variant's key is not the item's
+    FM.SearchRequest("8846", "i", "sell", true) -- a recipe or the like
+    Tick(env, 3.1)
+    H.same(calls, { { "search", 8846, 25, "4 3", true }, { "sell", 8846, 0, "4 3", false } }, "no gear: its own key, then the sell search")
+    Tick(env, 3.1)
+    calls = {}
+    FM.SearchRequest("2318", "c", "sell", true)
+    H.same(calls, { { "search", 2318, 0, "0", false } }, "a commodity as before")
+    local log = FM.R().searchLog
+    H.same({ FM.Split(log[1], ",")[6], FM.Split(log[3], ",")[6], FM.Split(log[4], ",")[6] }, { "item", "key", "item" }, "the log names the form")
 end)

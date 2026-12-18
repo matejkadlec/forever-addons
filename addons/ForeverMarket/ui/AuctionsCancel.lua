@@ -156,7 +156,7 @@ local function CancelRow(row)
     local cost = FM.AuctionsCancelCost(row.aid)
     if cost and cost > 0 and not Armed(row.aid) then
         S.armed = { aid = row.aid, cost = cost, at = GetTime() }
-        FM.Print("Someone has bid on " .. Name(row.key) .. ": the AH charges " .. FM.FormatMoney(cost)
+        FM.Print("Someone has bid on " .. (row.name or Name(row.key)) .. ": the AH charges " .. FM.FormatMoney(cost)
             .. " to cancel it. Click again within " .. ARM_WAIT .. " seconds to cancel it.")
         return false
     end
@@ -164,7 +164,7 @@ local function CancelRow(row)
     local id = AuctionID(row.aid)
     local ok, err = pcall(C_AuctionHouse.CancelAuction, id)
     if not ok then
-        FM.PrintError("Failed to cancel " .. Name(row.key) .. ": " .. tostring(err))
+        FM.PrintError("Failed to cancel " .. (row.name or Name(row.key)) .. ": " .. tostring(err))
         return false
     end
     S.pending[row.aid] = { id = id, key = row.key, units = row.units, at = GetTime() }
@@ -560,7 +560,7 @@ function FM.AuctionsCreateBar(f, geo)
         else
             local row, none = NextUndercut()
             if row then
-                lines[#lines + 1] = WHITE .. "Next: " .. Name(row.key) .. " x" .. FM.FormatCount(row.units) .. " at "
+                lines[#lines + 1] = WHITE .. "Next: " .. (row.name or Name(row.key)) .. " x" .. FM.FormatCount(row.units) .. " at "
                     .. FM.FormatMoney(row.unit) .. "|r"
             else
                 lines[#lines + 1] = ORANGE .. none .. "|r"

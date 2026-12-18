@@ -179,7 +179,7 @@ local function World()
     FM.BuyShowSelection = function(name) Log("buy tab") return true end
     FM.BuyShowPlan = function() Log("buy plan") return true end
     FM.BuySelect = function(row) Log("buy row " .. row.key) end
-    FM.SellSelect = function(key) Log("sell row " .. key) end
+    FM.SellSelect = function(id) Log("sell row " .. id) end
     FM.FarmWaypoint = function() Log("waypoint") end
     FM.UpgradeBuyOpen = function(row) Log("buy listing " .. row.key) end
     FM.UpgradeTryOn = function() Log("try on") end
@@ -251,7 +251,7 @@ H.test("row click: the defaults on the other tabs", function()
     for _, tab in ipairs({ "sell", "buy", "auctions" }) do
         w.Tab(tab)
         H.eq(w.Click({ key = "106" }, "LeftButton", "shift"), "link 106", tab .. ": Shift+Click links")
-        H.eq(w.Click({ key = "106" }), tab == "sell" and "sell row 106" or tab == "buy" and "buy row 106" or "buy tab", tab .. ": its click")
+        H.eq(w.Click({ key = "106", id = "106" }), tab == "sell" and "sell row 106" or tab == "buy" and "buy row 106" or "buy tab", tab .. ": its click")
         H.eq(w.Click({ key = "106" }, "MiddleButton"), "history 106", tab .. ": the history")
         H.eq(w.Click({ key = "106" }, "LeftButton", "ctrl"), "", tab .. ": nothing on Ctrl+Click")
     end
