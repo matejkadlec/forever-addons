@@ -7,8 +7,9 @@
 --   * the sniper raises its number by exactly what is gone, never by more than that, and lowers it when it is back
 --   * crafts made for one pick (a hide the leggings cure for themselves) are no progress of the item's own pick
 --   * nothing counts as gone while something of yours may not be read: the bags right after a login, a mailbox with more mail
---     than it showed, purchases from before the login nobody looked for, an item bought right before a look into the mailbox
---     that did not show it yet
+--     than it showed, purchases from before the login nobody looked for
+--   * a purchase counts once, on its way until an inbox list held its mail: also when the mailbox still shows the list of the
+--     visit before, or the mail comes later than the look
 --   * a plan whose frozen picks need more gold than you have says so, and is never called fitting
 local H = require("harness")
 local F = require("fixtures")
@@ -206,7 +207,10 @@ local function World(opt)
     -- the server sends the list of what waits in the mailbox
     function w.NewList()
         for _, m in ipairs(w.post) do w.inbox[#w.inbox + 1] = m end
-        for _, m in ipairs(w.inbox) do m[3] = 30 - (env.clock % 86400) / 86400 end
+        for _, m in ipairs(w.inbox) do
+            m.sent = m.sent or env.clock
+            m[3] = 30 - (env.clock - m.sent) / 86400
+        end
         w.post = {}
         env.FireEvent("MAIL_INBOX_UPDATE")
     end
@@ -230,7 +234,7 @@ local function World(opt)
     function w.Hand(key, n)
         FM.LogPurchase(key, n, n * PRICE[key])
         FM.SnipeFollowShown(key)
-        w.post[#w.post + 1] = { key, n }
+        w.post[#w.post + 1] = { key, n, sent = env.clock }
         w.Wait(5)
     end
     -- `times` crafts of a recipe, as the client tells of them
@@ -263,7 +267,7 @@ local function World(opt)
         local qty = ah.started[#ah.started]
         env.FireEvent("COMMODITY_PRICE_UPDATED", PRICE[key] - 100, (PRICE[key] - 100) * qty)
         env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
-        w.post[#w.post + 1] = { key, qty }
+        w.post[#w.post + 1] = { key, qty, sent = env.clock }
         w.Wait(5)
         return qty
     end
@@ -473,14 +477,13 @@ H.test("holdings: a mailbox opened again soon shows the list of before: what you
         w.env.FireEvent("MAIL_SHOW") -- (no new list yet: the client may ask for one only every so often)
         w.Take(takes)
         w.Wait(5)
-        H.same({ w.Left(CURED, RAW), w.Sniped(RAW), FM.StockKnown(RAW), FM.StockKnown(SALT) }, { 0, { 3, 3, 0 }, false, true },
-            takes .. " taken: the 3 are in none of these lists, so nobody knows; of the salt all is known")
+        H.same({ w.Left(CURED, RAW), w.Sniped(RAW), (FM.InMail(RAW)) }, { 0, { 3, 3, 0 }, 3 }, takes .. " taken: the 3 are on their way")
         w.env.FireEvent("MAIL_CLOSED")
         w.Wait(600)
         w.Bags({ [SALT] = -8 })
         H.same({ w.Left(CURED, RAW), w.Left(CURED, SALT) }, { 0, 1 }, "also later; salt that is gone is bought again")
         w.Collect()
-        H.same({ w.bags[RAW], w.Left(CURED, RAW), FM.StockKnown(RAW) }, { 3, 0, true }, "the new list had them")
+        H.same({ w.bags[RAW], w.Left(CURED, RAW), (FM.InMail(RAW)) }, { 3, 0, 0 }, "the new list had them")
         w.Bags({ [RAW] = -1 })
         H.same({ w.Left(CURED, RAW), w.Sniped(RAW) }, { 1, { 3, 4, 1 } }, "and what goes now is gone")
     end
@@ -495,12 +498,19 @@ H.test("holdings: the mail of a purchase that is not there yet when the mailbox 
     local post = w.post
     w.post = {}
     w.Collect() -- a new list, without it
-    H.same({ w.Left(CURED, RAW), FM.StockKnown(RAW) }, { 0, false }, "on its way")
-    w.env.FireEvent("PLAYER_LOGOUT")
-    H.eq(FM.R().mailboxLate[FM.PlayerName()], B(tonumber(RAW)), "also after a /reload")
+    H.same({ w.Left(CURED, RAW), (FM.InMail(RAW)) }, { 0, 3 }, "on its way")
+    local readAt = FM.mailboxReadAt
+    FM.mailboxReadAt = nil -- (a new session has only what is saved)
+    H.eq((FM.InMail(RAW)), 3, "also after a /reload")
+    FM.mailboxReadAt = readAt
+    w.Plan()
+    H.eq(w.Left(CURED, RAW), 0, "a new plan buys none of them again")
     w.post = post
     w.Collect()
-    H.same({ w.Left(CURED, RAW), FM.StockKnown(RAW), FM.R().mailboxLate[FM.PlayerName()] }, { 0, true }, "there")
+    H.same({ w.Left(CURED, RAW), (FM.InMail(RAW)), w.bags[RAW] }, { 0, 0, 3 }, "there")
+    FM.mailboxReadAt = nil
+    H.eq((FM.InMail(RAW)), 0, "counted once after a /reload too")
+    FM.mailboxReadAt = readAt
     -- a list of more than a minute later without it says that it is gone
     H.eq(w.Offer(RAW, 5), 0, "nothing more to buy")
     w.Hand(RAW, 2)
@@ -509,7 +519,72 @@ H.test("holdings: the mail of a purchase that is not there yet when the mailbox 
     w.Bags({ [RAW] = -3 })
     H.eq(w.Left(CURED, RAW), 1, "2 of the 3 wait in the mail")
     w.Collect()
-    H.same({ w.Left(CURED, RAW), FM.StockKnown(RAW) }, { 3, true }, "they do not")
+    H.same({ w.Left(CURED, RAW), (FM.InMail(RAW)) }, { 3, 0 }, "they do not")
+end)
+
+H.test("holdings: which mail is a purchase's: not older units of the item, not an expired auction, one mail or several", function()
+    for name, case in pairs({
+        ["3 bought minutes ago wait, the mail of the 2 is not there yet"] = { old = 3, coming = 2 },
+        ["2 bought minutes ago wait, the mail of the 2 is not there yet"] = { old = 2, coming = 2 },
+        ["an auction of 3 hides just expired, the mail of the 2 is not there yet"] = { other = 3, coming = 2 },
+        ["the mail of the 2 is there"] = { old = 3, mails = { 2 }, coming = 0 },
+        ["the 2 came in two mails"] = { old = 3, mails = { 1, 1 }, coming = 0 },
+        ["the first of two purchases is there"] = { mails = { 2 }, more = 2, coming = 2 },
+        ["both are there"] = { mails = { 2, 2 }, more = 2, coming = 0 },
+    }) do
+        local w = World({ bags = { [SALT] = 10 }, crafts = { Cured() } })
+        local FM = w.FM
+        if case.old then w.Hand(RAW, case.old) end
+        w.Wait(300)
+        FM.LogPurchase(RAW, 2, 2 * PRICE[RAW])
+        for _, n in ipairs(case.mails or {}) do w.post[#w.post + 1] = { RAW, n, sent = w.env.clock } end
+        w.Wait(3)
+        if case.more then FM.LogPurchase(RAW, case.more, case.more * PRICE[RAW]) end
+        w.Wait(2)
+        if case.other then w.post[#w.post + 1] = { RAW, case.other } end
+        local held = 0
+        for _, m in ipairs(w.post) do held = held + m[2] end
+        w.env.FireEvent("MAIL_SHOW")
+        w.NewList()
+        w.Wait(5)
+        H.same({ FM.InMail(RAW) }, { held + case.coming, held + case.coming, held }, name)
+        -- taking them out one after the other changes nothing of it
+        for left = #w.inbox - 1, 0, -1 do
+            w.Take(1)
+            w.Wait(5)
+            H.eq((FM.Owned(RAW)) + (FM.InMail(RAW)), held + case.coming, name .. ", " .. left .. " mails left")
+        end
+        w.env.FireEvent("MAIL_CLOSED")
+    end
+end)
+
+H.test("holdings: an item on its way is not crafted again by the pick that makes it itself, nor its materials bought again", function()
+    local w = World({ bags = {}, crafts = { Craft(LEGS, 1, { { CURED, 4, own = true } }), Craft(BELT, 1, { { CURED, 2 } }) } })
+    local FM = w.FM
+    FM.SetPickAmount(LEGS, 1)
+    FM.SetPickAmount(BELT, 1)
+    w.Click(LEGS)
+    w.Click(BELT)
+    H.same({ w.Offer(RAW, 5), w.Offer(SALT, 5) }, { 2, 2 }, "what the leggings need")
+    -- a visit that leaves mail in the mailbox
+    w.post[#w.post + 1] = { "2589", 5 }
+    w.env.FireEvent("MAIL_SHOW")
+    w.NewList()
+    for i = #w.inbox, 1, -1 do
+        if w.inbox[i][1] == "2589" then table.insert(w.inbox, 1, table.remove(w.inbox, i)) break end
+    end
+    w.Take(2)
+    w.Wait(5)
+    w.env.FireEvent("MAIL_CLOSED")
+    w.Make(CURED, 2, CURE)
+    H.same({ w.bags[RAW], w.bags[CURED], w.Left(LEGS, RAW), w.Left(LEGS, SALT) }, { 0, 4, 0, 0 }, "the leggings' hides are cured")
+    H.eq(w.Offer(CURED, 5), 2, "the belt's are bought")
+    w.env.FireEvent("MAIL_SHOW") -- the list of before
+    w.env.FireEvent("MAIL_INBOX_UPDATE")
+    w.Wait(5)
+    H.same({ w.Left(LEGS, RAW), w.Left(LEGS, SALT), w.Left(BELT, CURED) }, { 0, 0, 0 }, "nothing to buy again")
+    H.same({ w.Sniped(RAW), w.Sniped(SALT), w.Sniped(CURED) }, { { 2, 2, 0 }, { 2, 2, 0 }, { 2, 2, 0 } }, "the sniper is done")
+    w.env.FireEvent("MAIL_CLOSED")
 end)
 
 H.test("holdings: a material the plan took wholly from your bags is bought again at a price the tooltip names", function()

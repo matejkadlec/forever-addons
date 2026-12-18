@@ -2087,7 +2087,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     scan) saw less gold and no material, and shrank or dropped the pick you were buying for (the maintainer's Warbear
     Woolies, 2026-12-03). Now that plan holds the units and keeps the pick: its Gold is what is left, the bought units
     are taken from the mailbox. A unit counts once: a purchase made before a look is in its reading, one made after it
-    is on its way until the next look, and a mail taken out leaves the reading while its units enter your bags. The
+    is on its way until the next look, and a mail taken out leaves the reading while its units enter your bags. Since
+    1.188 (FRV-739) a purchase is on its way until a list of your mail has shown its mail, also one made before the look:
+    a mailbox opened again soon still shows the list of the visit before, so a new plan bought those units again. The
     plan uses your bags first, then the bank, then the mail; a material the plan uses only from your mail is a pickup
     step, "take 90 Warbear Leather from the mailbox" after the use step and before the buy step, never bought again;
     one partly in your bags reads "use 216 Rugged Leather from your bags, bank and mailbox"; a later pick's units come
@@ -2516,10 +2518,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         Buy tab and the sniper ("buy 2 more Rugged Hide", the tooltip: "2 of yours are gone (used, sold or another pick has
         them): bought again"). Where several picks set aside the same item, your frozen and accepted picks keep theirs and
         the last pick misses it. Units back in your bags come off again.
-      * **Nothing counts as gone while something is not read**: right after a login before the bags are loaded, while the
+      * **Nothing is bought again while something is not read**: right after a login before the bags are loaded, while the
         mailbox holds more mail than it shows, and with purchases of before the login until you opened the mailbox once.
-        Nor does an item you bought right before you opened the mailbox, until a list of your mail has shown it: a mailbox
-        opened again soon still shows the list of the visit before.
       * **Whom you crafted for**: hides cured while Devilsaur Leggings cure their own are the leggings', not progress of
         the Cured Rugged Hide pick, and do not accept it when it is out of scope (until 1.187 they did both, which also
         pulled its gold into a plan that had spent the budget). A pick that crafts an item as its material comes before the
@@ -6352,8 +6352,8 @@ Picks skip).
   baseline), `bank[char]` `t|id:all:free,...` and `mailbox[char]` `t|money|id:count,...` as last seen;
   `mailboxFull[char]` (1.108, FRV-397) the second of that mailbox reading when it showed every mail the server holds
   and came while the mailbox was open, absent when it did not (the item cost pool trusts only such a reading);
-  `mailboxLate[char]` `id,id` (1.188, FRV-739, optional) the items you bought right before that reading which no list of
-  your mail had shown by then (nothing of them counts as gone until a later reading)
+  `mailboxLate[char]` `t|t:id:n,...` (1.188, FRV-739, optional, base 36) the second of that reading and your AH purchases
+  of before it whose mail no list had shown by then (second, item ID, units): still on their way
 * `gearBank[char]` (1.55, FRV-206, optional, made at the first close of the bank) `t|key/variant,key/variant,...`: the
   weapons and armor in the character's bank as last read while it was open (t = when, `FM.Stamp`; key the item ID,
   variant `FM.GearVariant` of its link as in `last.gear`, empty for an item without a suffix; sorted, each once), written

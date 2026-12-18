@@ -31,7 +31,7 @@ local _, FM = ...
 --   * what a pick set aside, had bought for it or crafted for itself (trade/Crafts.lua: which pick a craft was for) is its
 --     own until its crafts take it; units that are gone from your bags, bank and mail are missed by the last pick first and
 --     bought again (links.missing; FM.PickLost, FM.PickBuysLeft's lost, the steps FM.PickStockSteps names yours with).
---     Nothing is gone while something of yours is not read (FM.StockKnown)
+--     Nothing is bought again while something of yours is not read (FM.StockKnown)
 --   * what was bought for a pick beyond what its crafts still need (they took a unit that was another's) is there for the
 --     next pick that buys the item (FRV-736): it buys that much less
 --
@@ -200,9 +200,9 @@ local function Holds(key, char, allStock)
     return n
 end
 
--- The same, nil also while something of yours may not be in it (FM.StockKnown): then nothing is taken for gone (FRV-739)
+-- The same, nil also while something of yours may not be in it (FM.StockKnown): then nothing is bought again (FRV-739)
 local function HoldsForSure(key, char, allStock)
-    if FM.StockKnown and not FM.StockKnown(key) then return nil end
+    if FM.StockKnown and not FM.StockKnown() then return nil end
     return Holds(key, char, allStock)
 end
 

@@ -3726,9 +3726,15 @@ local function MailIndex()
             id, count = FM.Dec(id), FM.Dec(count)
             if id and count and count > 0 then add(id, 1, count) end
         end
-        -- a reading of this session: the second it was made, not only its minute
-        local exact = FM.mailboxReadAt
+        -- the second the reading was made, not only its minute
+        local second, late = tostring(lateText or ""):match("^(%w+)|(.*)$")
+        local exact = FM.mailboxReadAt or second and FM.Dec(second)
         if since and type(exact) == "number" and exact >= since and exact < since + 60 then since = exact end
+        -- and what was bought before it whose mail it does not hold yet (scan/Worth.lua, FRV-739)
+        for at, id, count in (late or ""):gmatch("(%w+):(%w+):(%w+)") do
+            at, id, count = FM.Dec(at), FM.Dec(id), FM.Dec(count)
+            if at and id and count and since and at <= since and FM.Now() - at <= MAIL_LIFE then add(id, 2, count) end
+        end
     end
     since = since or FM.loginAt
     if type(since) == "number" and buys then
@@ -3759,10 +3765,8 @@ local function MailIndex()
             end
         end
     end
-    local late = {} -- the items that look may lack units of, bought right before it (scan/Worth.lua)
-    for id in tostring(text and lateText or ""):gmatch("%w+") do late[FM.Dec(id) or 0] = true end
     mailMemo = { r = r, char = char, text = text, lateText = lateText, n = n, last = last, readAt = FM.mailboxReadAt,
-        loginAt = FM.loginAt, units = units, whole = whole, late = late }
+        loginAt = FM.loginAt, units = units, whole = whole }
     return units
 end
 
@@ -3778,15 +3782,13 @@ function FM.InMail(key)
     return all, NeverSellable(id) and 0 or all, u[1]
 end
 
--- Whether FM.Owned and FM.InMail count all this character has (FRV-739), of one item (key) or at all: not right after a
--- login, as its bags are not loaded and read empty (FRV-73); not while the inbox held more mail than it showed at the last
--- look, nor, when nobody ever looked, with purchases of before this login; not of an item bought right before the last look,
--- which did not show it yet (R.mailboxLate)
-function FM.StockKnown(key)
+-- Whether FM.Owned and FM.InMail count all this character has (FRV-739): not right after a login, as its bags are not
+-- loaded and read empty (FRV-73); not while the inbox held more mail than it showed at the last look, nor, when nobody ever
+-- looked, with purchases of before this login
+function FM.StockKnown()
     if HasContainerAPI() and next(BagIndex()) == nil then return false end
     MailIndex()
-    if mailMemo == nil then return true end
-    return mailMemo.whole and not (key and mailMemo.late[FM.ItemIDFromKey(key) or 0])
+    return mailMemo == nil or mailMemo.whole
 end
 
 -- The tables FM.Owned and FM.InMail read your bags, bank and mail from: a new one each time their units may have
