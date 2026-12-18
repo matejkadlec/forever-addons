@@ -398,6 +398,39 @@ H.test("bid: refused, gone and unanswered: no bid counted, Bid waits for the nex
     H.same({ w.Lines():match("^[^,]+"), w.Bid(), w.Line():sub(1, 4) }, { "buy 500/5000*!", "500 (off)", "Bid " }, "a late answer counts")
 end)
 
+H.test("bid: a notification that names no auction is the waiting bid's, never an earlier one's", function()
+    for _, case in ipairs({ "refused", "noanswer" }) do
+        local w = World()
+        w.auctions = Auctions()
+        w.Open(Sword())
+        w.Click(2)
+        w.Find(2).minBid = 900
+        if case == "noanswer" then w.env.C_AuctionHouse.PlaceBid, w.PlaceBid = function() end, w.env.C_AuctionHouse.PlaceBid end
+        w.Press("bid")
+        w.Wait(case == "refused" and 4 or 13)
+        if w.PlaceBid then w.env.C_AuctionHouse.PlaceBid = w.PlaceBid end
+        local function Placed()
+            local ids = {}
+            for _, line in ipairs(w.FM.R().buyLog or {}) do
+                local f = w.FM.Split(line, ",")
+                if f[2] == "b" and f[8] == "placed" then ids[#ids + 1] = f[4] end
+            end
+            return table.concat(ids, ",")
+        end
+        -- a bid on another auction, from Blizzard's own page
+        w.env.FireEvent("AUCTION_HOUSE_SHOW_NOTIFICATION", 0)
+        H.same({ Placed(), w.Lines():find("*", 1, true) }, { "", nil }, case .. ": not the earlier bid's")
+        -- the next bid's answer, told twice
+        w.answer = "list"
+        w.Click(3)
+        w.Press("bid")
+        w.Wait(0.4)
+        w.env.FireEvent("AUCTION_HOUSE_SHOW_NOTIFICATION", 0)
+        w.env.FireEvent("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", 0, "Gladius")
+        H.same({ Placed(), w.Line():sub(1, 10) }, { "3", "Bid 2s 0c " }, case .. ": only the one that was taken")
+    end
+end)
+
 H.test("bid: a call the client refuses or the game blocks", function()
     local w = World()
     w.auctions = Auctions()

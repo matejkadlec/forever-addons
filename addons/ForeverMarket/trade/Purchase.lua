@@ -516,8 +516,11 @@ end
 
 local function OnNotification(notification, _, auctionID)
     if not IsNumber(notification) or notification ~= BID_PLACED then return end
-    local p = WaitingBid(IsNumber(auctionID) and auctionID or nil)
-    if p then Placed(p) end
+    local id = IsNumber(auctionID) and auctionID or nil
+    local p = WaitingBid(id)
+    -- one that names no auction is the waiting bid's only: after a refused or unanswered one it may be a bid you placed on
+    -- Blizzard's page, or the second answer to a later bid
+    if p and (id or p == P.pending) then Placed(p) end
 end
 FM.On("AUCTION_HOUSE_SHOW_NOTIFICATION", OnNotification)
 FM.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", OnNotification)
