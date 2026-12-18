@@ -55,7 +55,7 @@ local OWNERS = {
     ["levelUp.vendor.label"] = "learn:levelup",
     ["databaseFilters.label"] = "database", ["databaseFilters.dash"] = "database", ["databaseFilters.min"] = "database",
     ["databaseFilters.max"] = "database",
-    buyPanel = "buy", buyBar = "buy", ["buyControls.recent"] = "buy", ["buyControls.list"] = "buy",
+    buyPanel = "buy", buyBar = "buy", sellPanel = "sell", ["buyControls.recent"] = "buy", ["buyControls.list"] = "buy",
     ["buyControls.leftOnly"] = "buy", ["buyControls.leftOnly.label"] = "buy",
     ["buyControls.checkAll"] = "buy",
     summary = false, empty = false, status = false, footer = false, gear = false, help = false, tabZone = false,

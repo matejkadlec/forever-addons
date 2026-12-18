@@ -96,7 +96,7 @@ local function ShowControls(tab)
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(f, tab.database and true or false) end
     -- Learn: its list dropdown; Level up: the route's mode, Target skill and Vendor only (FRV-539, FRV-629, ui/LevelUp.lua)
     if FM.LevelUpShow then FM.LevelUpShow(f, tab) end
-    -- Sell: the post bar under its list (FRV-50, ui/Sell.lua)
+    -- Sell: the post bar under its list and the listings panel (FRV-50, FRV-734, ui/Sell.lua)
     if FM.SellShowBar then FM.SellShowBar(f, tab.sell) end
     -- Buy: its filter-row controls, the listings panel and the bar (FRV-97, ui/Buy.lua)
     if FM.BuyShow then FM.BuyShow(f, tab.buy) end
@@ -406,11 +406,12 @@ Render = function()
     local empty = EmptyText(tab, total)
     T.frame.empty:SetText(empty and (GREY .. empty .. "|r") or "")
     T.frame.empty:SetShown(empty ~= nil)
-    -- Buy: the text over its list, left of the listings panel (FRV-97)
+    -- Buy and Sell: the text over the list, left of the listings panel (FRV-97)
     T.frame.empty:ClearAllPoints()
-    if tab.buy and FM.BUY_LIST_W then
-        T.frame.empty:SetPoint("TOP", T.frame, "TOPLEFT", 14 + FM.BUY_LIST_W / 2, T.TOP - 60)
-        T.frame.empty:SetWidth(FM.BUY_LIST_W - 40)
+    local width = T.ListWidth(tab)
+    if width then
+        T.frame.empty:SetPoint("TOP", T.frame, "TOPLEFT", 14 + width / 2, T.TOP - 60)
+        T.frame.empty:SetWidth(width - 40)
     else
         T.frame.empty:SetPoint("TOP", T.frame, "TOP", 0, T.TOP - 60)
         T.frame.empty:SetWidth(W - 160)

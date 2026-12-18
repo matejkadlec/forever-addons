@@ -195,6 +195,12 @@ function FM.OwnedCount(key)
     return all, sellable
 end
 
+-- The width of a tab's list where a listings panel takes the right of the window: Buy (FRV-97) and Sell (FRV-734); nil:
+-- the list fills it
+function T.ListWidth(tab)
+    return tab.buy and FM.BUY_LIST_W or tab.sell and FM.SELL_LIST_W or nil
+end
+
 -- Handed on to the files after this one
 T.FRAME_NAME, T.W, T.ROW_H, T.ROWS, T.TOP, T.FILTER_Y, T.LINE_Y = FRAME_NAME, W, ROW_H, ROWS, TOP, FILTER_Y, LINE_Y
 T.SUMMARY_Y, T.MAX_COLUMNS, T.H, T.FLIP_STALE, T.GREY, T.GREEN = SUMMARY_Y, MAX_COLUMNS, H, FLIP_STALE, GREY, GREEN

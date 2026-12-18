@@ -492,8 +492,12 @@ local function CreateTable()
     if FM.DatabaseCreateFilters then FM.DatabaseCreateFilters(f) end
     -- Favorites and Ignored: Marketplace / Gear left of Refresh (FRV-207; ui/Upgrades.lua)
     if FM.TableViewCreate then FM.TableViewCreate(f) end
-    -- Sell: the post bar in the last two rows of the list (FRV-50, ui/Sell.lua)
-    if FM.SellCreateBar then FM.SellCreateBar(f, { x = 14, y = TOP - (ROWS - 2) * ROW_H - 2, w = W - 28 }) end
+    -- Sell: the post bar in the last two rows of the list, the listings panel right of it (FRV-50, FRV-734, ui/Sell.lua)
+    if FM.SellCreateBar then
+        local barY, x = TOP - (ROWS - 2) * ROW_H - 2, 14 + FM.SELL_LIST_W + 18
+        FM.SellCreateBar(f, { x = 14, y = barY, w = W - 28 })
+        f.sellPanel = FM.SellCreatePanel(f, { x = x, top = TOP + 24, bottom = barY - 4, w = W - 14 - x })
+    end
     -- Buy: Recent, List and Only what is left to buy in the filter row, the listings panel right of the list from the
     -- header row down, the bar in the last two rows (FRV-97, ui/Buy.lua)
     if FM.BuyCreate then

@@ -4201,7 +4201,7 @@ AH is open. The design is the analysis FRV-493's (the maintainer uses only Aucti
 Auctionator's code is used. `trade/Buy.lua` holds the lists, the name search, the browse query, the history, the bar's
 numbers and the order of Check all; `ui/Buy.lua` the tab's columns, rows, row tooltip, texts, filter-row controls, the
 listings panel and the bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the
-branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse` functions and events.
+branches that call them); the panel's frames are the Sell tab's too (`ui/Listings.lua`, FRV-734). No call into `AuctionHouseFrame`: only `C_AuctionHouse` functions and events.
 
 * **Layout:** the list on the left (540 px, `FM.BUY_LIST_W`), the selected row's listings on the right, the bar under
   both (the last two rows, as Sell's post bar)
@@ -4367,13 +4367,15 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
   maintainer's test of 1.181.3, 2026-12-17). Not yet verified in game: `SendBrowseQuery` from AddOn code and the browse
   events (`docs/forever-api-notes.md`)
 
-## Sell tab (1.72, FRV-50: ui/Sell.lua, scan/SearchQueue.lua, trade/Variants.lua)
+## Sell tab (1.72, FRV-50: ui/Sell.lua, ui/Listings.lua, scan/SearchQueue.lua, trade/Variants.lua)
 
 What you hold in your bags with a price to list at, posted from the table (the maintainer's decision on FRV-46: a tab
 of the marketplace, not a window of its own). `ui/Sell.lua` holds the tab's columns, rows, row tooltip, texts and the
 post bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the branches that call
 them).
 
+* **Layout:** the table on the left (644 px, `FM.SELL_LIST_W`), the selected row's listings right of it (1.193, FRV-734),
+  the post bar under both
 * **Rows:** one per item of your bags that can go to the AH: not soulbound (the slot's `isBound`), not bind on pickup,
   no quest item (`FM.NeverSellable`); all its stacks summed (`FM.BagSlots`, `trade/Sources.lua`), read again after every
   change of the bags. Gear with "of the ..." variants has one row per variant you hold (1.191, FRV-504; below), named as
@@ -4404,9 +4406,28 @@ them).
   per 12h"), what your last listings of it sold ("Your last 6 listings: 41 of 60 sold (68%)", 1.124, FRV-442, as in
   the item tooltip) and Profit (You get is the column's since 1.152). Click: select it for the post bar; Shift+click: link to chat; Ctrl+Alt+click: sticky;
   right-click: the menu (Watch item price..., Add to Favorites, Ignore, Show price history; no Snipe)
+* **The listings panel** (1.193, FRV-734; the Buy tab's, `ui/Listings.lua`): the selected item's icon and name, Refresh
+  (searches the item again, also a fresh price), where its listings are from ("Checked 0m ago · 34 listed, 5 yours", "34+
+  listed" for the first part of a long list, or "Snapshot of 14m ago · not checked live", dimmed), then the listings,
+  cheapest first. A stackable item: Price, Units, Total units (of others); an item sold per auction: Auction, Buyout, Time
+  left; a variant's row: that variant's alone, as the Buy tab lists them. Yours read "yours", your cheapest is tinted blue
+  * **A click on a line** sets the bar's price, as if typed: 1c under another's (an item sold per auction: at least 1s),
+    yours at its own price, also from a snapshot's line. The post bar's guards apply to it (under half the cheapest asks
+    once more). Not while a post waits for its Confirm or its answer. A box with the cursor lets go of it
+  * **Where your price stands**, under the list, with every change of the price: "34 units of others are cheaper than your
+    price", "Yours would be the cheapest", "None cheaper, 4 units of others at your price", "Only your own auctions are
+    cheaper". Over the last price of a long list's first part it says "At least ..."
+* **A bag item at Blizzard's Sell page** (1.193, FRV-733): a right-click on it in your bags at the AH (or an item dropped on
+  that page) also selects its row here, the variant's own for gear, whether the tab shows or not; nothing opens or
+  switches. `hooksecurefunc` on `AuctionHouseFrame.SetPostItem`, set once, after Blizzard's code. Blizzard's page searches
+  the item itself and its answer prices the row (its first part of a long list only when it proved to come cheapest
+  first); without one in 3 s the tab checks it, only while it shows. An item without a row in the table as shown
+  (soulbound, ignored, filtered out), or the marketplace off: nothing is selected, without a message
 * **The post bar** (the last two rows of the list). Its first line: the selected row's name, Units (a box, all by
   default; at the AH at most `GetAvailablePostCount`; **Max** right of it sets all of them again, 1.191, FRV-731), Price
-  (gold / silver / copper, List at by default and again after every check of the price until you type one), Length
+  (gold / silver / copper, List at by default and again after every check of the price until you type one or click a
+  listing; until 1.192 the price the bar itself had written counted as typed and stayed. An answer that moves the price Post
+  offers keeps it off for half a second), Length
   (8 / 24 / 2 hours, the row's Length first) and one button that always sits in the same place. Its second line: what
   the button does or what the last post did (8 s), and right of it **Deposit**, **You get** and **Profit** for the
   units, price and length the bar holds, by the columns' rules (so they are the row's while nothing is typed): You get =
@@ -4476,7 +4497,9 @@ them).
   `PostItem` from the Post button's click. Not yet verified in game: the confirm (`needsConfirmation`,
   `ConfirmPostCommodity` / `ConfirmPostItem`) with Blizzard's popup hidden, the multisell events of a post of several
   single auctions, what the checks before a post returned (`IsSellItemValid`, `GetItemCommodityStatus`,
-  `GetAvailablePostCount`), and the item search in the form of 1.191 (`searchLog` tells) (`docs/forever-api-notes.md`)
+  `GetAvailablePostCount`), the item search in the form of 1.191 (`searchLog` tells) and the hook on `SetPostItem`
+  (`docs/forever-api-notes.md`). Tests `sell_test.lua`, `selllistings_test.lua` (the panel and the bag click in the whole
+  AddOn)
 
 ## Auctions tab (1.86, FRV-136: ui/Auctions.lua)
 

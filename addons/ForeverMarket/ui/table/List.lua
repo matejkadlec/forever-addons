@@ -437,13 +437,14 @@ end
 -- From Render: the list where the tab's rows go, its rows (new ones at the tab's place), the frames in view filled
 -- again. The rows run from under the header (Picks: under its budget row and summary; Flip and Upgrades with their age
 -- line, Auctions with its bar) to the window's last row line (Sell and Buy: above their bar); the bar right of them,
--- inside the window's inset (Buy: left of its listings panel, FRV-97)
+-- inside the window's inset (Buy and Sell: left of their listings panel)
 local function ListUpdate(tab)
     local box = list.box
     if not box then return end
     local top = TOP - ListShift(tab)
     local bottom = TOP - ROWS * ROW_H + ((tab.sell or tab.buy) and 2 * ROW_H or 0)
-    local right = (tab.buy and FM.BUY_LIST_W) and (14 + FM.BUY_LIST_W) or (W - 14)
+    local width = T.ListWidth(tab)
+    local right = width and (14 + width) or (W - 14)
     if list.top ~= top or list.bottom ~= bottom or list.right ~= right then
         list.top, list.bottom, list.right = top, bottom, right
         box:ClearAllPoints()
@@ -537,6 +538,19 @@ local function ListShowKey(key)
         end
     end
     return false
+end
+
+-- The row with an id scrolled to the top of the list when it is out of view (a bag item selected on Sell, FRV-733)
+function FM.TableShowRow(id)
+    for i, e in ipairs(list.box and list.elements or {}) do
+        if e.row and e.row.id == id then
+            if i < (list.first or 1) or i > (list.last or 0) then
+                list.box:ScrollToOffset(math_max(0, math_min(e.top, list.box:GetDerivedScrollRange())), true)
+                Remember()
+            end
+            return
+        end
+    end
 end
 
 -- The row menu's "Change amount" (FRV-626): the pick's number opened in its row, scrolled into view when it is not.
