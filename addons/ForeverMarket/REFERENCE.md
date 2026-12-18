@@ -2485,9 +2485,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         is taken, not what you held.
       * **What the crafts used** is not bought again. Which units a craft took is read from the craft log (Data format:
         each batch names its materials), also through a material the pick crafts itself: the salt is used once the
-        leggings' own hides are cured, as long as those hides are there or in the leggings (hides you list are cured
-        again). A batch counts for the pick that makes its item first, up to its target, then for the picks that craft
-        that item for themselves, the older plan first. What was neither bought nor set aside for the pick came from what
+        leggings' own hides are cured. Hides that are gone are cured again: as many as the picks still need beyond what
+        is there, what they still cure and what they still buy, so a hide a craft leaves over, one another pick's crafts
+        took and that pick makes or buys again, or one of a pick that makes hides to sell is not missing. A batch counts
+        for the pick that makes its item first, up to its target, then for the picks that craft that item for
+        themselves, the older plan first. What was neither bought nor set aside for the pick came from what
         was there at that craft: the maker's units stay charged to it, whatever else of the item you hold; any other was
         yours ("2 of yours" in the tooltip). A purchase that waits for the server's answer counts as there. When the craft took units another pick had set aside, bought or crafted for
         itself, as many are made or bought again, until the pick that took them is completed. A half made or completed

@@ -65,28 +65,41 @@ local function UnitPrice(e)
     return tonumber(e.top) or 0
 end
 
+-- Whether a giver gives its units at what they save (one that waits for a better price keeps what brings more then)
+local function Gives(giver, price)
+    return giver ~= nil and not (giver.wait and (tonumber(giver.listAt) or 0) * (1 - AH_CUT) > price)
+end
+
 -- Whether a pick crafts a material of it itself
 local function CraftsIt(p, key)
     local m = type(p.mats) == "table" and p.mats[key]
     return type(m) == "table" and (tonumber(m.craft) or 0) > 0
 end
 
--- Of an item a pick needs as a material: the units of yours its plan set aside, and all its crafts take. Its plan counts
--- the spare units of what it crafts itself (a recipe that makes two) as stock too: they are none of yours
+-- Of an item a pick needs as a material: the units of yours its plan set aside, all its crafts take, and the spare units of
+-- what it crafts of it itself (a recipe that makes two), which they leave over. Its plan counts these as stock too: they are
+-- none of yours
 local function Needs(p, key)
     local took = type(p.took) == "table" and p.took or EMPTY
     local m = type(p.mats) == "table" and type(p.mats[key]) == "table" and p.mats[key] or EMPTY
     local stock, craft = Int(type(took.stock) == "table" and took.stock[key]), Int(m.craft)
-    local all = craft
+    local spare = 0
     if craft > 0 then
         local yours = math_min(stock, Int(m.stock) + Int(m.mail) + Int(m.chars))
-        all = craft - math_max(0, Int(type(took.made) == "table" and took.made[key]) - (stock - yours)) -- (what it leaves over)
+        spare = math_min(craft, math_max(0, Int(type(took.made) == "table" and took.made[key]) - (stock - yours)))
         stock = yours
     end
+    local all = craft - spare
     for _, e in ipairs(type(p.purchases) == "table" and p.purchases or EMPTY) do
         if e.key == key then all = all + Int(e.ah) + Int(e.vendor) end
     end
-    return stock, stock + all
+    return stock, stock + all, spare
+end
+
+-- The units a pick's crafts come to for its target: whole crafts (3 of a recipe that makes two are 4)
+local function WholeTarget(p)
+    local target, makes = tonumber(p.target) or Int(p.made), math_max(1, tonumber(p.makes) or 1)
+    return math_ceil(target / makes - 0.001) * makes
 end
 
 -- The units of an item a pick had of its own: those its plan set aside, those bought for it and those it crafted for itself
@@ -106,10 +119,11 @@ local function Own(p, key, upTo, mine)
     return own
 end
 
--- The batches this character crafted since a time, by item, the oldest first: { at, units, crafts, mats = { [item] = the units
--- they took } (nil: the line does not say) }
+-- The batches this character crafted since a time, by item, the oldest first: { at, units, crafts, sure = the units its crafts
+-- make for sure, as plans count them (Master Chef adds to these), mats = { [item] = the units they took } (nil: the line does
+-- not say) }
 local function CraftedItems(since, me)
-    local items, r = {}, FM.R()
+    local items, sure, r = {}, {}, FM.R()
     local crafts = type(r) == "table" and type(r.crafts) == "table" and r.crafts or EMPTY
     local from = #crafts + 1
     while from > 1 and (tonumber(tostring(crafts[from - 1]):match("^(%d+),")) or since) >= since do from = from - 1 end
@@ -117,7 +131,9 @@ local function CraftedItems(since, me)
         local at, key, units, runs, rest = tostring(crafts[i]):match("^(%d+),([^,]+),(%d+),(%d+)(.*)$")
         local who, used = (rest or ""):match("^,([^,]*),%d*,(.*)$")
         if at and (not who or who == me) then
+            if not items[key] then items[key], sure[key] = {}, FM.sources and FM.SureMakesOf and FM.SureMakesOf(key) end
             local batch = { at = tonumber(at), units = tonumber(units), crafts = tonumber(runs) }
+            batch.sure = math_min(batch.units, sure[key] and batch.crafts * sure[key] or batch.units)
             for part in (used or ""):gmatch("[^/]+") do
                 local mat, n = part:match("^([^:]+):(%d+)")
                 if mat then
@@ -125,7 +141,6 @@ local function CraftedItems(since, me)
                     batch.mats[mat] = (batch.mats[mat] or 0) + tonumber(n)
                 end
             end
-            items[key] = items[key] or {}
             table.insert(items[key], batch)
         end
     end
@@ -228,7 +243,7 @@ function FM.PickLinks(picks, noStock, allStock)
             return a.i < b.i
         end)
         local function Rest(b, part)
-            local n = b.units - math_floor(b.units * part + 0.5)
+            local n = b.sure - math_floor(b.sure * part + 0.5)
             for _, o in ipairs(order) do
                 local of = b.at >= o.at and math_min(n, o.left) or 0
                 if of > 0 then
@@ -241,80 +256,11 @@ function FM.PickLinks(picks, noStock, allStock)
         end
         local maker = makers[key]
         if maker and (maker.char or me) == char then
-            Each(maker, key, 0, tonumber(maker.target) or Int(maker.made), Rest)
+            Each(maker, key, 0, WholeTarget(maker), Rest)
         else
             for _, b in ipairs(crafted[key] or EMPTY) do Rest(b, 0) end
         end
         return mine, all
-    end
-    -- The batches whose materials a pick used, the oldest first: { at, mats, share = its part of the batch, part = of all its
-    -- crafts (nil: a material it crafted itself) }. Of a material it crafted only the units its crafts took or that are still
-    -- there (for one pick only: spoken) count: those you listed or used elsewhere it makes again
-    local batches, spoken = {}, {}
-    local function Batches(p)
-        if batches[p] then return batches[p] end
-        local list, base, made = {}, math_max(0, tonumber(p.base) or 0), tonumber(p.made) or 0
-        batches[p] = list
-        if made <= 0 or (p.char or me) ~= me then return list end
-        if type(p.target) == "number" and type(p.since) == "number" then
-            -- (never more than its target: one whose amount you set to what is done keeps its plan's number)
-            Each(p, p.key, base, math_min(base + made, p.target), function(b, share, q)
-                if share > 0 then list[#list + 1] = { at = b.at, mats = b.mats, share = share, part = share * q / made } end
-            end)
-        end
-        -- (a material that goes into another it crafts comes after that one: its batches took it too)
-        local left = {}
-        for key in pairs(type(p.mats) == "table" and p.mats or EMPTY) do
-            local mine = CraftsIt(p, key) and (Split(key, me))[p] or EMPTY
-            if mine[1] then left[key] = mine end
-        end
-        local function Next()
-            for key in pairs(left) do
-                local needed = false
-                for other, mine in pairs(left) do
-                    for _, c in ipairs(other ~= key and mine or EMPTY) do needed = needed or c.batch.mats ~= nil and c.batch.mats[key] ~= nil end
-                end
-                if not needed then return key end
-            end
-            return (next(left))
-        end
-        while next(left) do
-            local key = Next()
-            local mine, _, all = left[key], Needs(p, key)
-            left[key] = nil
-            local took = 0
-            for _, c in ipairs(list) do took = took + (c.mats and (c.mats[key] or 0) * c.share or all * (c.part or 0)) end
-            took = took - Own(p, key) -- (more than its other units: of these; fewer: some of what is there are the others)
-            local there = math_max(0, (Holds(key, me) or 0) - (spoken[key] or 0)) + took
-            for _, c in ipairs(mine) do
-                local n = math_min(c.n, math_max(0, there))
-                there, took = there - n, took - n
-                if n > 0 and c.batch.mats then list[#list + 1] = { at = c.at, mats = c.batch.mats, share = n / c.batch.units } end
-            end
-            spoken[key] = (spoken[key] or 0) + math_max(0, -took)
-        end
-        table_sort(list, function(a, b) return a.at < b.at end)
-        return list
-    end
-    -- The units of an item a pick's crafts took that were not its own at the time (one bought after a craft was not in it), by
-    -- batch, the oldest first: { { at = when, n = units }, ... }; before them, what its crafts left of its own units, never
-    -- more than its crafts left need (what is bought after such a craft stands in for what it took). Which units a batch took
-    -- is what the craft log says of it; of a line without its materials the pick's plan says it
-    local function Taken(p, key)
-        local _, all = Needs(p, key)
-        local mine = (Split(key, p.char or me))[p]
-        local list, used, sum, exact = {}, 0, 0, 0
-        if all <= 0 then return 0, list end
-        for _, b in ipairs(Batches(p)) do
-            exact = exact + (b.mats and (b.mats[key] or 0) * b.share or all * (b.part or 0))
-            local now = math_min(all, math_floor(exact + 0.001))
-            if now > used then
-                used = now
-                local n = used - Own(p, key, b.at + 1, mine) - sum
-                if n > 0 then sum, list[#list + 1] = sum + n, { at = b.at, n = n } end
-            end
-        end
-        return math_min(Own(p, key, nil, mine) - used + sum, all - used), list
     end
     -- What a giver had made and posted of its item since its plan, before a time (nil: so far), without what the picks that
     -- craft it for themselves made
@@ -346,6 +292,165 @@ function FM.PickLinks(picks, noStock, allStock)
             pool.todo, pool.held, pool.own = ToMake(giver), made <= 0, math_max(0, made - posted)
         end
         return pool
+    end
+    -- The batches whose materials a pick used, the oldest first: { at, mats, share = its part of the batch, part = of all its
+    -- crafts (nil: a material it crafted itself) }: those of its product and those of what it crafted for itself. Worked out
+    -- for all picks at once, item by item. What is missing of an item they craft for themselves is made again: what they still
+    -- need of it, less what is there, what they still craft of it and what they still buy. So many units of these batches
+    -- count as not made
+    local batches, Taken = nil, nil
+    local function Used(list, key, all)
+        local n = 0
+        for _, b in ipairs(list) do n = n + (b.mats and (b.mats[key] or 0) * b.share or all * (b.part or 0)) end
+        return n
+    end
+    local function AllBatches()
+        batches = {}
+        local mine = {}
+        for _, p in ipairs(crafters) do
+            local list, base, made = {}, math_max(0, tonumber(p.base) or 0), tonumber(p.made) or 0
+            batches[p] = list
+            if made > 0 and (p.char or me) == me then
+                mine[#mine + 1] = p
+                if type(p.target) == "number" and type(p.since) == "number" then
+                    -- (never more than its target: one whose amount you set to what is done keeps its plan's number)
+                    Each(p, p.key, base, math_min(base + made, WholeTarget(p)), function(b, share, q)
+                        if share > 0 then list[#list + 1] = { at = b.at, mats = b.mats, share = share, part = share * q / made } end
+                    end)
+                end
+            end
+        end
+        -- (an item that goes into another they craft comes after that one: its batches took it too)
+        local left = {}
+        for key in pairs(makes) do
+            local _, all = Split(key, me)
+            if all[1] then left[key] = all end
+        end
+        local function Next()
+            for key in pairs(left) do
+                local needed = false
+                for other, all in pairs(left) do
+                    for _, c in ipairs(other ~= key and all or EMPTY) do needed = needed or c.batch.mats ~= nil and c.batch.mats[key] ~= nil end
+                end
+                if not needed then return key end
+            end
+            return (next(left))
+        end
+        local function Sort()
+            for _, list in pairs(batches) do table_sort(list, function(a, b) return a.at < b.at end) end
+        end
+        -- What picks still buy of an item they need, as their links (below) will have it, while the picks miss units of their
+        -- own (gone > 0): of the units their crafts took that were not their own, those of its giver and those beyond what is
+        -- missing are not bought again; when more are missing, as many of the giver's are
+        local function Buying(key, gone)
+            local giver = givers[key]
+            if giver and (giver.char or me) ~= me then giver = nil end
+            local pool = giver and Pool(key, giver, me)
+            local units, used, n, wants, taken = pool and pool.units or 0, 0, 0, {}, {}
+            for _, t in ipairs(takers) do
+                local p = t.p
+                for _, e in ipairs((p.char or me) == me and p.purchases or EMPTY) do
+                    if e.key == key then
+                        local ah = Int(e.ah) > 0 and math_max(0, e.ah - FM.UnitsBought(p, key)) or 0
+                        local all = Int(e.vendor) > 0 and math_max(0, e.vendor - FM.UnitsBought(p, FM.VendorKey(key), true)) or 0
+                        -- (one that crafts the item too has no link for what it buys)
+                        if CraftsIt(p, key) or key == p.key then all, ah = all + ah, 0 end
+                        if not FM.PickDone(p) then n = n + all end
+                        if ah > 0 then
+                            local want = { p = p, left = ah, rest = 0, used = 0, link = Gives(giver, UnitPrice(e)) }
+                            wants[#wants + 1] = want
+                            for _, u in ipairs((select(2, Taken(p, key)))) do taken[#taken + 1] = { at = u.at, n = u.n, want = want, i = #taken + 1 } end
+                        end
+                    end
+                end
+            end
+            table_sort(taken, function(a, b)
+                if a.at ~= b.at then return a.at < b.at end
+                return a.i < b.i
+            end)
+            local rest = 0
+            for _, u in ipairs(taken) do
+                local want = u.want
+                local of = math_min(u.n, want.left)
+                want.left = want.left - of
+                if want.link and u.at >= PlannedAt(giver) then
+                    local made, posted = Given(pool, key, giver, me, u.at + 1)
+                    local its = math_min(of, units, math_max(0, pool.start + made - posted - used))
+                    units, used, want.used, of = units - its, used + its, want.used + its, of - its
+                end
+                want.rest, rest = want.rest + of, rest + of
+            end
+            local back = math_max(0, gone - rest)
+            rest = math_max(0, rest - gone)
+            for _, want in ipairs(wants) do
+                local yours = math_min(want.rest, rest)
+                rest = rest - yours
+                if not FM.PickDone(want.p) then
+                    local again = math_min(want.used, back)
+                    back, n = back - again, n + want.left + want.rest - yours + again
+                end
+            end
+            return n
+        end
+        while next(left) do
+            local key = Next()
+            left[key] = nil
+            Sort()
+            local split = Split(key, me)
+            -- (gone: the units picks have of their own that are not there; none or fewer: nothing is missing)
+            local holds = Holds(key, me, allStock) or 0
+            local gone = -holds
+            for _, p in ipairs(crafters) do
+                if (p.char or me) == me and not FM.PickDone(p) then gone = gone + Taken(p, key) end
+            end
+            local lost = gone > 0 and -holds - Buying(key, gone) or 0
+            for _, p in ipairs(gone > 0 and mine or EMPTY) do
+                if not FM.PickDone(p) then
+                    local _, all = Needs(p, key)
+                    lost = lost + math_max(0, all - Used(batches[p], key, all))
+                    if split[p] then lost = lost - Int(p.mats[key].craft) end
+                    for _, c in ipairs(split[p] or EMPTY) do lost = lost + c.n end
+                end
+            end
+            for j = #mine, 1, -1 do -- (the last pick that crafts it makes it again)
+                local p = mine[j]
+                local list, crafts = batches[p], split[p] or EMPTY
+                for i = #crafts, 1, -1 do
+                    local c = crafts[i]
+                    local n = c.n
+                    if lost > 0 and not FM.PickDone(p) then
+                        n = math_max(0, n - lost)
+                        lost = lost - (c.n - n)
+                    end
+                    if n > 0 and c.batch.mats then list[#list + 1] = { at = c.at, mats = c.batch.mats, share = n / c.batch.sure } end
+                end
+            end
+        end
+        Sort()
+    end
+    local function Batches(p)
+        if not batches then AllBatches() end
+        return batches[p] or EMPTY
+    end
+    -- The units of an item a pick's crafts took that were not its own at the time (one bought after a craft was not in it), by
+    -- batch, the oldest first: { { at = when, n = units }, ... }; before them, what its crafts left of its own units, never
+    -- more than its crafts left need (what is bought after such a craft stands in for what it took). Which units a batch took
+    -- is what the craft log says of it; of a line without its materials the pick's plan says it
+    function Taken(p, key)
+        local _, all = Needs(p, key)
+        local mine = (Split(key, p.char or me))[p]
+        local list, used, sum, exact = {}, 0, 0, 0
+        if all <= 0 then return 0, list end
+        for _, b in ipairs(Batches(p)) do
+            exact = exact + Used({ b }, key, all)
+            local now = math_min(all, math_floor(exact + 0.001))
+            if now > used then
+                used = now
+                local n = used - Own(p, key, b.at + 1, mine) - sum
+                if n > 0 then sum, list[#list + 1] = sum + n, { at = b.at, n = n } end
+            end
+        end
+        return math_min(Own(p, key, nil, mine) - used + sum, all - used), list
     end
     -- What of it is there, once every taker has been given what its crafts took: room = the units in your bags, bank and
     -- mail no pick has set aside, bought or crafted for itself (nil: another character's, not known now), here = the giver's
@@ -420,7 +525,7 @@ function FM.PickLinks(picks, noStock, allStock)
                 local price = UnitPrice(e)
                 local want = { p = p, key = key, char = char, giver = giver, pool = Pool(key, giver, char), left = short, rest = 0,
                     loose = { key = key, to = p, price = price, used = 0, here = 0, free = 0, todo = 0 } }
-                if giver and not (giver.wait and (tonumber(giver.listAt) or 0) * (1 - AH_CUT) > price) then
+                if Gives(giver, price) then
                     want.link = { key = key, to = p, from = giver, price = price, held = want.pool.held, used = 0, here = 0, free = 0, todo = 0 }
                 end
                 wants[#wants + 1] = want
