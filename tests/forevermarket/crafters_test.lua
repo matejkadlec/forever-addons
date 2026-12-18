@@ -471,7 +471,7 @@ H.test("crafters: the Character column right after the name, on Picks after Type
     FM.GetSettings().tableProf = "LW"
     H.eq(T.ShownCount(craft), #craft.columns, "with a profession chosen too")
     H.eq(T.ShownCount(learn), #learn.columns - 1, "Learn: only Profession hidden then")
-    for _, tab in ipairs({ craft, learn, picks }) do
+    for _, tab in ipairs({ craft, learn, picks, T.TAB_BY_ID.farm }) do
         local width = 0
         for _, col in ipairs(tab.columns) do width = width + col.width end
         H.eq(width <= 932, true, tab.id .. ": the columns fit the window: " .. width)

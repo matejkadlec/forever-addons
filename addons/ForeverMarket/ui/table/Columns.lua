@@ -255,17 +255,17 @@ end
 -- vein with your gathers under Mobs, the skill under Lvl, a node's value under Per kill and the nodes an hour under
 -- Kills/h; a dungeon's mob (FRV-303) the dungeon under Area and neither Gold/h nor Kills/h; without Questie the mobs you
 -- killed, one a row
-local FARM_MOBS_LETTERS = 44 -- what fits the Mobs column
+local FARM_MOBS_LETTERS = 42 -- what fits the Mobs column
 local FARM_COLUMNS = {
     { title = "Area", tip = "Area: a circle of 150 yards around a place where many mobs worth killing stand, named by its part of the zone, or by the subzone once you killed there. An orange ! means hostile elites in it or next to it: the row's tooltip names them, and the mobs next to them do not count for your pace. By zone: the zone, then where its best area is. On a herb node's or ore vein's row the zone, on a dungeon's the dungeon.",
-        width = 214, align = "LEFT", text = function(r)
+        width = 202, align = "LEFT", text = function(r)
             if not r.area then return GREY .. (r.zone or "?") .. "|r" end
             local place = (r.place or "?") .. (r.danger and (ORANGE .. " !|r") or "")
             if r.zoneRow then return WHITE .. (r.zone or "?") .. "|r" .. GREY .. ", " .. place .. "|r" end
             return WHITE .. place .. "|r" .. GREY .. "  " .. (r.zone or "?") .. "|r"
         end, sort = function(r) return (r.area and not r.zoneRow and (r.place or "") .. " " or "") .. (r.zone or "") end },
     { title = "Mobs", tip = "Mobs: the ones worth killing there, the most common first. The row's tooltip lists every mob of the area with what a kill gives, also those to skip. On a herb node's or ore vein's row what you gathered, on a dungeon's the mob.",
-        width = 262, align = "LEFT", text = function(r)
+        width = 250, align = "LEFT", text = function(r)
             if r.area then return WHITE .. FM.FarmMobsText(r, FARM_MOBS_LETTERS) .. "|r" end
             if r.vein then
                 return IconText(r.key) .. WHITE .. (r.mobName or "?") .. "|r" .. GREY .. string_format(" (%d mined)", r.kills or 0) .. "|r"

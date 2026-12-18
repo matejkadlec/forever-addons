@@ -13,7 +13,8 @@ local _, FM = ...
 -- Danger (the maintainer, 2026-12-16: a solo player cannot stay among elites): an area whose circle or the 40 yards
 -- around it hold hostile elites. It stays listed, but its pace counts only the share of its mobs that stand clear of
 -- them, so it ranks below an equal area without any: below, not left out, because one elite at the edge must not hide a
--- good place. With the Elites checkbox on you came for them: nothing is taken off, the row only names them.
+-- good place; only where every mob stands beside them is nothing left to pull and no row. With the Elites checkbox on you
+-- came for them: nothing is taken off, the row only names them.
 -- No frames and no other AddOn here: trade/Farm.lua reads Questie and the map sizes and hands them in.
 --   FM.FarmMapYards(map)            a map's width and height in yards, nil without them (the zone then has no area)
 --   FM.FarmField(zone, w, h)        a zone's points; FM.FarmFieldPoint, FM.FarmFieldElite add one

@@ -530,10 +530,15 @@ local function NpcIds()
     return ids, #ids > 0
 end
 
--- Whether Questie has read its database: it does so in the seconds after a login, before that it knows no mob
+-- Whether Questie has read what the pass needs: in the seconds after a login it reads its NPCs first and the drop table
+-- some steps later. Once it calls itself ready (Questie.API.isReady) a table still missing stays missing
 local function QuestieReady()
-    local db = Questie("QuestieDB")
-    return db ~= nil and type(db.NPCPointers) == "table" and next(db.NPCPointers) ~= nil
+    local db, drops = Questie("QuestieDB"), Questie("DropDB")
+    if not (db and type(db.NPCPointers) == "table" and next(db.NPCPointers) ~= nil) then return false end
+    if drops and type(drops.tableWowhead) == "table" then return true end
+    local questie = _G.Questie
+    local api = type(questie) == "table" and questie.API
+    return type(api) == "table" and api.isReady == true
 end
 
 -- One field of an NPC, without Questie making a whole object of it: thousands are asked for their level alone
@@ -1367,7 +1372,8 @@ function FM.ComputeFarm(onDone)
         end
         local function Search()
             Sliced(FM.FarmFieldUnits(fields), 4, 0.65, 0.8, function(unit) unit() end, function()
-                kept.key, kept.fields, kept.mobs = all and key or nil, fields, list
+                -- not for the session while Questie still read: which mobs are known comes from its drop table too
+                kept.key, kept.fields, kept.mobs = all and not state.early and key or nil, fields, list
                 next_()
             end)
         end

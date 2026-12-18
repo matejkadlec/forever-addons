@@ -245,6 +245,8 @@ local function ShiftHint(tab)
     if tab.levelUp then return "  ·  hold Shift over inputs, dropdowns and the checkbox for their tips" end
     -- Flip: the search box, Rarities, its three checkboxes (FRV-326)
     if tab.id == "flips" then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
+    -- Farm: the search box, Zone and By zone (FRV-701)
+    if tab.farm then return "  ·  hold Shift over inputs, the dropdown and the checkbox for their tips" end
     if tab.database then return "  ·  hold Shift over inputs and dropdowns for their tips" end
     return "  ·  hold Shift over the search box for its tip"
 end

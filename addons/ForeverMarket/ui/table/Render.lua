@@ -141,7 +141,7 @@ local function NoAreasText()
     for _, row in ipairs(f.rows) do
         if row.area then return nil end
     end
-    if f.early then return "Questie is still reading its data after your login. Open this tab again in a moment." end
+    if f.early then return "Questie is still reading its data after your login. The areas show here in a moment." end
     return "No area for these levels. Widen Mob level" .. (f.elites and "" or " or switch on Elites") .. " in Filters."
 end
 

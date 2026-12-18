@@ -445,7 +445,8 @@ H.test("shift tooltips: every other tab's footer ends with what of it waits for 
         { "ignored", "  ·  hold Shift over the search box and the dropdowns for their tips" },
         { "favsGear", "  ·  hold Shift over the search box and the dropdowns for their tips" },
         { "ignoredGear", "  ·  hold Shift over the search box and the dropdowns for their tips" },
-        { "farm", "  ·  hold Shift over the search box for its tip" },
+        -- Farm: the search box, Zone and By zone (FRV-701)
+        { "farm", "  ·  hold Shift over inputs, the dropdown and the checkbox for their tips" },
     }
     for _, case in ipairs(CASES) do
         H.eq(Ends(Plain(FM.TableFooterText(0, case[1])), case[2]), true, case[1] .. ": the footer ends with the hint")

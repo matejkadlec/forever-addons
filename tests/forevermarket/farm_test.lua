@@ -122,6 +122,7 @@ local function Pass(npcs, drops, opts)
             GetUiMapIdByAreaId = function(_, id) return opts.sizes and opts.sizes[id] and opts.sizes[id][1] or nil end },
     }
     if not opts.noQuestie then env.QuestieLoader = { ImportModule = function(_, name) return modules[name] end } end
+    if opts.ready then env.Questie = { API = { isReady = true } } end
     env.C_Map = env.C_Map or {}
     env.C_Map.GetMapWorldSize = function(map)
         for _, size in pairs(opts.sizes or {}) do
@@ -1011,6 +1012,28 @@ H.test("farm pass: one made while Questie still reads its data runs again once i
     FM.EnsureFarm()
     env.FlushTimers()
     H.same({ #FM.farm.rows, FM.farm.early }, { 1, false }, "ready: the areas, with Auto-refresh off too")
+end)
+
+H.test("farm pass: Questie's drop table comes after its mobs: a pass between the two is no last word either (FRV-701)", function()
+    local function Around(x)
+        local list = {}
+        for i = 1, 10 do list[i] = { x + i / 10, 50 } end
+        return { [616] = list }
+    end
+    -- a quest giver's mob counts only because Questie rates a drop for it
+    local npcs = { [230001] = Npc("Fel Beast", nil, Around(10)), [230002] = Npc("Named Fel Beast", nil, Around(60), { questStarts = { 1 } }) }
+    local drops = { [12808] = { [230001] = 40, [230002] = 50 } }
+    local _, FM = Pass(npcs, nil, { sizes = { [616] = { 1234, 2000, 2000 } } })
+    local env = getfenv(FM.EnsureFarm)
+    H.same({ #FM.farm.rows, FM.farm.early }, { 0, true }, "the mobs without their drops")
+    env.QuestieLoader:ImportModule("DropDB").tableWowhead = drops
+    FM.EnsureFarm()
+    env.FlushTimers()
+    H.same({ #FM.farm.rows, FM.farm.rows[1] and FM.farm.rows[1].mainMob, FM.farm.early }, { 2, "Named Fel Beast", false },
+        "with them both areas: the mobs read before were not kept")
+    -- a Questie that is ready without a drop table stays without one
+    _, FM = Pass(npcs, nil, { sizes = { [616] = { 1234, 2000, 2000 } }, ready = true })
+    H.eq(FM.farm.early, false, "ready by its own word: nothing to wait for")
 end)
 
 H.test("farm table: sorted by Gold/h either way the dungeon rows stay last, the most per kill first (FRV-303)", function()
