@@ -247,7 +247,7 @@ local function LuckText(copper)
     return string_format("+%.1fg", copper / 10000)
 end
 
--- Farming areas since 1.191 (FRV-701; a row per mob until then): where, the mobs worth killing there, a kill's value,
+-- Farming areas since 1.192 (FRV-701; a row per mob until then): where, the mobs worth killing there, a kill's value,
 -- the kills and the gold of an ordinary hour, the rare drops' share apart, how many spots of the zone are the same, whose
 -- numbers. An orange "!" after the place: hostile elites in it or next to it. By zone (FM.FarmZoneRows): the zone, then
 -- its best area; Spots says how many come near it, Gold/h sorts by the second-best.

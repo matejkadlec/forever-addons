@@ -19,7 +19,7 @@ local _, FM = ...
 -- "Elites", since 1.93 "Dungeons" (FRV-303), since 1.146 "Nodes" (FRV-525, checked by default). Since 1.89 (FRV-326) a
 -- tab's main filters sit in the table's filter row instead (FM.FILTER_ROW: Craft's Profitable and Skill up, Learn's
 -- Profitable, Flip's
--- Exclude dip / vendor / AH flips; since 1.191 Farm's Zone and By zone, FRV-701), so Flip has no dialog; this file makes
+-- Exclude dip / vendor / AH flips; since 1.192 Farm's Zone and By zone, FRV-701), so Flip has no dialog; this file makes
 -- and lays out those controls too. Since 1.107
 -- Picks has "Crafting diversity" under Exclude crafting (FRV-364) and "Exclude already listed items" four thresholds
 -- (FRV-389), each row with a box of its own since 1.173 (FRV-587; until then the settings page chose them): ticked, the

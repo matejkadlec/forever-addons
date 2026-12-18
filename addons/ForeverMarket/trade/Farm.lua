@@ -258,7 +258,7 @@ function FM.FarmSpawnCap(npc, points)
     return points * RESPAWN_PER_HOUR
 end
 
--- Whose numbers a mob's are (FRV-701, the Conf. column; until 1.190 "yours", "rates" or "guess", FRV-299), p = { drops =
+-- Whose numbers a mob's are (FRV-701, the Conf. column; until 1.191 "yours", "rates" or "guess", FRV-299), p = { drops =
 -- they come from 20+ of your kills, coins with them, paceOwn = the kills per hour are yours, skinGuess = the skin is the
 -- leather the mob is known for, or your skins of its kind or its level, without 5 of its own (FRV-300, FRV-664, FRV-695),
 -- noRate = a row without a pace (a dungeon's, FRV-303) }: "yours", or "estimate" as soon as one part is none of yours

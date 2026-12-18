@@ -1267,7 +1267,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   So far: 1 scan in the last 72 hours; no scan on the 7 days before today." with the needs under it ("No AH flip
   right now, and Vendor flips wait for more days of scans." when only the days are short); with enough data and no
   vendor seen (`FM.VisitsKnown`: Trade Contacts or `R.vendorSeen`) "No flip right now. Vendor flips need vendors you
-  opened once: ..."; else "Nothing here right now."; Farm without Questie and without an area in the level range (1.191, FRV-701, Farm below); on Picks why its plan has no pick (1.114, FRV-417,
+  opened once: ..."; else "Nothing here right now."; Farm without Questie and without an area in the level range (1.192, FRV-701, Farm below); on Picks why its plan has no pick (1.114, FRV-417,
   FRV-402, `FM.PICKS_COUNT_UI.Empty` in ui/table/PicksRow.lua), the first reason that applies: no recipe read on this
   character (what Craft says, `FM.RECIPES_MISSING_TEXT`; since 1.124, FRV-447, only while no character's recipes are
   read and Exclude crafting is off: Picks plans every character's crafts and flips, so an alt without professions
@@ -1627,7 +1627,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * **The filter row** (1.89, FRV-326, `FM.FILTER_ROW` and `FM.FilterRowCreate` in `ui/Filters.lua`): the filters a tab
     is used with most sit in the table's filter row, right of Rarities, in this order, and no longer in its dialog:
     Craft **Profitable** and **Skill up**, Learn **Profitable**, Flip **Exclude dip flips**, **Exclude vendor
-    flips** and **Exclude AH flips**, Farm **Zone** and **By zone** (1.191, FRV-701). The same keys and sets as the
+    flips** and **Exclude AH flips**, Farm **Zone** and **By zone** (1.192, FRV-701). The same keys and sets as the
     dialog's options, the same tooltips, each label whole (the row measures them); a change
     applies at once, without a pass (they hide and show rows that are there). Flip has nothing else to filter, so it has no Filters button or dialog since. Picks keeps all of
     them in its dialog
@@ -3352,7 +3352,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   sellers, so both look the same). One measured rate shown over both listing durations, so a row says straight away
   whether an 8h or a 24h listing sells. Grey = taken from the 3 day window.
 * **Farm** (trade/Farm.lua, trade/FarmAreas.lua, scan/FarmLog.lua, scan/GatherLog.lua) = **farming areas** (since
-  1.191, FRV-700, FRV-701; one row per mob until 1.190): places of a zone where many hostile mobs of the Mob level range
+  1.192, FRV-700, FRV-701; one row per mob until 1.191): places of a zone where many hostile mobs of the Mob level range
   stand, with the mobs worth killing there; and the herb nodes (since 1.146, FRV-525) and ore veins (since 1.161,
   FRV-538) of your own gathers, with Dungeons the mobs of dungeons. Ranked by gold per hour. Mobs, spawns and drop rates
   from Questie (its table from Wowhead for ~2000 items quests use: cloth, leather, meat), replaced by your own drops after
@@ -3363,11 +3363,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   as the row's Luck (1.183, FRV-693, below). Kills per hour: yours on mobs of their level after 30 minutes of kills there,
   else 60 (1.190, FRV-698, Pace below), less where the mobs stand far apart, have few spawn points or share the place with
   elites (Areas, below).
-  Columns (1.191): Area (the place in its zone: the subzone's name the farm log read there, else the direction on the map,
+  Columns (1.192): Area (the place in its zone: the subzone's name the farm log read there, else the direction on the map,
   "north-east"; an orange "!" with hostile elites), Mobs (those worth killing, the ones with the most points first, up to
   three names, then "+2"), Lvl, Per kill, Kills/h, Gold/h, Luck (gold an hour on average), Spots (how many areas of
   this kind the zone has), Conf. The row of a dungeon's mob, a node or a vein has its zone in Area and its name in Mobs.
-  Until 1.190 Mob, Zone, Level, Gold/h, Per kill, Kills/h, Best drop, Conf. Click = TomTom arrow to the area, of several
+  Until 1.191 Mob, Zone, Level, Gold/h, Per kill, Kills/h, Best drop, Conf. Click = TomTom arrow to the area, of several
   spots the nearest one while you are in their zone, else the best (`FM.FarmNearestSpot`; a dungeon row: to the dungeon's
   entrance); without TomTom the click prints the place in the chat and the row's hint says so (1.113, FRV-421).
   **The areas need Questie** (its map of where mobs stand): without it the tab lists what your own logs know, the mobs of
@@ -3378,7 +3378,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   empty tab says so, and the open tab computes again within 15 seconds of Questie being ready. While the farm log has no
   pace of yours yet, the line above the list says "These are estimates. Kill and loot, and the rows learn your pace and
   your drops."
-  * **Areas** (1.191, FRV-700, trade/FarmAreas.lua, pure logic; Farm's pass hands it Questie's points):
+  * **Areas** (1.192, FRV-700, trade/FarmAreas.lua, pure logic; Farm's pass hands it Questie's points):
     * **Points:** per zone every spawn point of the mobs of the level range, rank 0, with Elites also rank 1, in yards:
       percent of the map x the map's size (`C_Map.GetMapWorldSize`; a zone without a size has no areas). Hostile
       (below), and no NPC friendly to the other faction unless Questie rates a drop for it or you killed it 5 times
@@ -3407,7 +3407,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       the skin with the source of each, then the skipped ones with theirs; a kill there on average (coins, other loot, every item "units x
       value = per kill", with the market's depth and its trend); Kills per hour with what made it (your pace, the walk,
       the spawn points, the elites), On paper, Luck
-  * **Zone** and **By zone** (1.191, FRV-701, `farmZone`, `farmByZone`, in the filter row right of Filters; they apply
+  * **Zone** and **By zone** (1.192, FRV-701, `farmZone`, `farmByZone`, in the filter row right of Filters; they apply
     at once): Zone shows the rows of one zone. By zone puts the areas of a zone on one line, its best area's, with "6 of
     39" in Spots: 6 of its 39 spots come within 80% of the best. Sorted by the second-best spot (`FM.FarmZoneRows`,
     `FM.FarmZoneBefore`): where somebody else may be at the best one, a zone with a second good one is worth more
@@ -3490,10 +3490,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     elite's 25. The row tooltip says which: "your pace for level 56 to 60", "..., the nearest with 30 minutes of your
     kills", "your pace over all levels; by level after 30 minutes of kills" or "default, until 30 minutes of your
     kills". All but the default count as yours for Conf.
-    The cap of 12 kills an hour per spawn point (`FM.FarmSpawnCap`) takes the points in the area (until 1.190 those of the
+    The cap of 12 kills an hour per spawn point (`FM.FarmSpawnCap`) takes the points in the area (until 1.191 those of the
     mob's zone), and only of an NPC ID under 200000 (`SIGHTINGS_FROM`): those of Forever's new mobs are places where Questie's players saw one
     (128 for a Hyjal mob, 3 for another), not spawn points
-  * Conf. (1.86, FRV-299; "Sure" until 1.173; `FM.FarmConf`): whose numbers a row has (1.191, FRV-701; until 1.190 yours,
+  * Conf. (1.86, FRV-299; "Sure" until 1.173; `FM.FarmConf`): whose numbers a row has (1.192, FRV-701; until 1.191 yours,
     rates or guess). **Yours** = drops and coins from 20+ of your kills of every mob worth killing there, at a pace of
     yours, and no skin of other mobs; **Estimate** = any of it is Questie's rates, your average of other mobs, the default
     pace or the skins of mobs like it (a known leather, its kind, its level; 1.93, FRV-300; 1.190, FRV-695). The tooltip's
