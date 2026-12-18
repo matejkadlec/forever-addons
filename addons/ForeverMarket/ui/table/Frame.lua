@@ -206,7 +206,7 @@ local function CreateTable()
     FM.TableTipHook(search, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Search")
-        GameTooltip:AddLine(CurrentTab().farm and "Shows the mobs whose name or zone has this text. Each tab keeps its own search."
+        GameTooltip:AddLine(CurrentTab().farm and "Shows the areas where a mob, the place or the zone has this text. Each tab keeps its own search."
             or "Shows the items whose name has this text. Each tab keeps its own search.", 1, 1, 1, true)
         GameTooltip:Show()
     end, "shift") -- an input

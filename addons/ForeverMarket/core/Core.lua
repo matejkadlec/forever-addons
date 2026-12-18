@@ -1279,6 +1279,8 @@ FM.FILTER_DEFAULTS = {
     farmNodes = true,     -- Nodes (Farm, FRV-525): herb nodes and ore veins (FRV-538) from your own gathers listed
     farmSession = 2,      -- Session (Farm, FRV-599): the hours you farm one mob at a time; what they bring is set
                           -- against the item's buyers (FM.FarmDepthValue)
+    farmZone = "",        -- Zone (Farm, FRV-701): the rows of this zone or dungeon only, by the name they show; "" = all
+    farmByZone = false,   -- By zone (Farm, FRV-701): one row per zone instead of its areas (FM.FarmZoneRows)
 }
 FM.FILTER_SETS = { "picks", "latest", "flips", "learn", "farm" }
 
@@ -1298,11 +1300,13 @@ FM.FILTER_TABS = {
     profitable = { latest = true }, learnProfitable = { learn = true }, skillUp = { picks = true, latest = true },
     farmMinLevel = { farm = true }, farmMaxLevel = { farm = true }, farmElites = { farm = true },
     farmDungeons = { farm = true }, farmNodes = { farm = true }, farmSession = { farm = true },
+    farmZone = { farm = true }, farmByZone = { farm = true },
 }
 
 -- Whole numbers within each box's range: the caps from 0, the thresholds from 1 (0 or empty becomes 1; the shares are
 -- percent, FRV-389); Skill up's choice 0 to 3; Farm's Mob level 0 to 99 (0 or empty follows your level); Crafting
--- diversity 0 to 99 (0 or empty: no limit, FRV-364); Farm's Session 1 to 8 hours (FRV-599)
+-- diversity 0 to 99 (0 or empty: no limit, FRV-364); Farm's Session 1 to 8 hours (FRV-599); a text stays as it is (Farm's
+-- Zone, FRV-701)
 local FILTER_RANGE = {
     overLevelCap = { 0, 99 }, overSkillCap = { 0, 999 }, stationOverSkillCap = { 0, 999 }, listedCount = { 1, 999 }, listedValue = { 1, 999 * 10000 + 9999 },
     listedShare8 = { 1, 100 }, listedShare24 = { 1, 100 }, craftDiversity = { 0, 99 },
@@ -1312,6 +1316,7 @@ local FILTER_RANGE = {
 }
 function FM.FilterClamp(key, value)
     local range = FILTER_RANGE[key]
+    if type(FM.FILTER_DEFAULTS[key]) == "string" then return type(value) == "string" and value or FM.FILTER_DEFAULTS[key] end
     if not range then return value and true or false end
     local n = math_floor(tonumber(value) or 0)
     if n < range[1] then n = range[1] end

@@ -56,7 +56,7 @@ end
 -- list dropdown, FRV-539) where the tab has
 -- filters for the dialog, Rarities right of it on Picks, Craft, Flip and Learn (FRV-278, FRV-290; on Flip right of the
 -- search box), then the tab's own row filters (FRV-326, ui/Filters.lua: Craft's Profitable and Skill up, Learn's Is
--- profitable, Flip's Exclude dip / vendor / AH flips); the dropdowns of the recipe tabs line up from Refresh to the
+-- profitable, Flip's Exclude dip / vendor / AH flips, Farm's Zone and By zone, FRV-701); the dropdowns of the recipe tabs line up from Refresh to the
 -- left: the character, the profession, on Picks the formula (FRV-622), on Level up the route's mode (FRV-629)
 local function LayoutFilters(f, tab)
     -- Items and Learn: their list's dropdown right of the search box (FRV-328, FRV-539), the rest of the row right of it
@@ -82,7 +82,8 @@ local function LayoutFilters(f, tab)
     end
     -- the tab's row filters right of Rarities (FRV-326); Level up: Target skill and Vendor only right of Learn's list
     -- dropdown (FRV-539, ui/LevelUp.lua)
-    local last = FM.FilterRowLayout and FM.FilterRowLayout(f, tab and tab.id, f.rarities:IsShown() and f.rarities or nil)
+    local last = FM.FilterRowLayout and FM.FilterRowLayout(f, tab and tab.id, f.rarities:IsShown() and f.rarities
+        or f.filtersButton:IsShown() and f.filtersButton or nil) -- Farm has no Rarities (FRV-701)
     last = FM.LevelUpLayout and FM.LevelUpLayout(f) or last
     local rightmost = f.refresh
     for k, name in ipairs({ "char", "prof", "formula", "levelMode" }) do

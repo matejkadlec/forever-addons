@@ -25,17 +25,30 @@ end
 
 -- Picks: its budget row (FRV-95) and its summary line take the header's place, the header and the list move down two
 -- rows (Flip and Upgrades: their age line when the listings are old, view.stale: one row; Auctions: the bar of
--- Undercut scan and Cancel undercut, one row, FRV-51; Level up: its route's summary line, one row, FRV-539)
+-- Undercut scan and Cancel undercut, one row, FRV-51; Level up: its route's summary line, one row, FRV-539; Farm: its
+-- line while its numbers are not yours yet, FRV-701)
 local function ListShift(tab)
     if tab.picks then return 2 * ROW_H end
     if tab.auctions or tab.levelUp then return ROW_H end -- Level up: its route's summary line (FRV-539)
-    return ((tab.id == "flips" or tab.upgrades) and view.stale) and ROW_H or 0
+    return ((tab.id == "flips" or tab.upgrades or tab.farm) and view.stale) and ROW_H or 0
 end
 
 -- Flip: how old the prices are once that matters (nil while they are fresh): cheap listings go within minutes.
--- Upgrades: the same from an hour on, in its own words (ui/Upgrades.lua)
+-- Upgrades: the same from an hour on, in its own words (ui/Upgrades.lua). Farm (FRV-701): without Questie what its list
+-- can hold, else that the areas are estimates until your farm log has a pace of yours (30 minutes of kills)
 local function FlipStaleText(tab)
     if tab.upgrades then return FM.UpgradesStaleText and FM.UpgradesStaleText() or nil end
+    if tab.farm then
+        local f = FM.farm
+        if not (f and f.rows and f.rows[1]) then return nil end
+        if f.questie == false then return GREY .. FM.FARM_NO_MAP .. "|r" end
+        for _, row in ipairs(f.kphOwn and {} or f.rows) do
+            if row.area then
+                return GREY .. "These are estimates. Kill and loot, and the rows learn your pace and your drops.|r"
+            end
+        end
+        return nil
+    end
     if tab.id ~= "flips" then return nil end
     local r = FM.R()
     -- the scan the rows are of: with Auto-refresh off a newer one waits for Refresh (FRV-673)
@@ -384,16 +397,15 @@ local function FooterText(total, tab)
     if tab.farm then
         -- your skinning, herbalism and mining (FRV-525, FRV-538: the nodes' and veins' gates), the Mob level range in
         -- use and elites (its filters, FRV-298), the kills per hour on mobs of your level (FRV-698): yours, or the default
-        -- until you have killed for 30 minutes (the tab's tooltip says so); without Questie that its mobs need it
-        -- (FRV-421: only skin rows, herb nodes and ore veins can show then)
+        -- until you have killed for 30 minutes (the tab's tooltip says so); that the areas need Questie is the line above
+        -- the list (FRV-701)
         local f = FM.farm or {}
         return GREY .. text .. string_format("  ·  your level %s%s, mobs %s%s  ·  %s kills/h at your level (%s)%s", tostring(f.level or "?"),
             ((f.skinSkill or 0) > 0 and (", skinning " .. f.skinSkill) or "")
                 .. ((f.herbSkill or 0) > 0 and (", herbalism " .. f.herbSkill) or "")
                 .. ((f.mineSkill or 0) > 0 and (", mining " .. f.mineSkill) or ""), f.lo and string_format("%d-%d", f.lo, f.hi) or "?",
             f.elites and " and elites" or "", f.kph and string_format("%.0f", f.kph) or "?", f.kphOwn and "yours" or "default",
-            (f.elites and f.eliteKph) and string_format(", elites %.0f", f.eliteKph) or "")
-            .. (f.questie == false and "  ·  mobs need Questie" or "") .. hint .. "|r"
+            (f.elites and f.eliteKph) and string_format(", elites %.0f", f.eliteKph) or "") .. hint .. "|r"
     end
     if tab.gearView then
         -- "1-4 of 4  ·  3 gear items  ·  scored with Pawn's scale ..." (FRV-207)

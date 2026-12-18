@@ -13,7 +13,7 @@ The AddOn's folder is `ForeverMarket` and its command is `/fm` (also `/foreverma
 | --- | --- |
 | [Auctionator](https://www.curseforge.com/wow/addons/auctionator) | Forever Marketplace writes its prices into Auctionator's price database after every scan, so Auctionator's tooltip line and selling tab agree with it (on by default; `/fm auctionator off` stops it). |
 | [Pawn](https://www.curseforge.com/wow/addons/pawn) | The Upgrades tab: gear on the Auction House that beats what you wear, scored by Pawn for your spec |
-| [Questie](https://www.curseforge.com/wow/addons/questie) | The Farm tab (mobs to farm, from Questie's drop data) and, on Learn, the recipes sold by vendors you have not visited yet and where the patterns nobody sells drop |
+| [Questie](https://www.curseforge.com/wow/addons/questie) | The Farm tab (places to farm, from Questie's map of where mobs stand and its drop data) and, on Learn, the recipes sold by vendors you have not visited yet and where the patterns nobody sells drop |
 | [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Arrows to farm spots, dungeon entrances and vendors or trainers ("Track" in a row's menu) |
 
 ## Install
@@ -55,7 +55,7 @@ Only prices of your own realm and faction are used, and only what the AddOn saw 
 | Auction House | **Sell** | What you hold with a price to list at, posted from the table | Only while the Auction House is open |
 | Auction House | **Auctions** | Your auctions: running, sold and expired, which are undercut and by how much; cancel them from here | Only while the Auction House is open; sold and expired ones stay until you open your mailbox |
 | Character | **Learn** | Every recipe still to learn, what it costs, after how many crafts (and days) it pays back and where to get it; a recipe behind a reputation with the AH turn-ins that buy the standing. Its dropdown shows **Level up** instead: a route from your skill in a profession to a target skill, Profitable, Cheapest, Balanced or Fastest, which recipe from which skill to which, its crafts, materials and what comes back | With your recipes read and the trainers and vendors you opened once |
-| Character | **Farm** | Mobs to farm, ranked by the gold of an ordinary hour from their drops and your own kills, rare drops apart as Luck; herb nodes and ore veins from your own gathers (20 or more of a node in one zone, with your Herbalism or Mining) | Needs Questie for the mobs (TomTom for the arrows) |
+| Character | **Farm** | Farming areas: places where many mobs worth killing stand together, ranked by the gold of an ordinary hour from their drops and your own kills, with the mobs to skip, how many spots like it the zone has and a warning where elites are near; rare drops apart as Luck, one line per zone with By zone; herb nodes and ore veins from your own gathers (20 or more of a node in one zone, with your Herbalism or Mining) | Needs Questie for the areas (TomTom for the arrows) |
 | Character | **Upgrades** | Gear on the Auction House that beats what you wear: the biggest upgrade (BIS) or the best deal (BCS) of each slot, weapons by what both your hands hold | Needs Pawn |
 | Overview | **Profit** | A graph of your Auction House result: sales after the cut, less what the sold items cost you | With your sales and purchases at the Auction House |
 | Overview | **Items** | Every item with its prices; its dropdown shows your Watchlist, Favorites or Ignored items instead | After the first scan |

@@ -479,25 +479,23 @@ H.test("full tooltip: what shortens a tooltip, and the rule that greys the Shift
     H.eq(FM.DEFAULTS.rowTipShiftFull, true, "the checkbox on by default")
 end)
 
--- FRV-551: a Farm row (as tests/forevermarket/scarce_test.lua's): the Confidence line only for a guess
-local function FarmRow(sure)
-    return { mobName = "Ironhide Devilsaur", minL = 50, maxL = 52, zone = "Un'Goro Crater", x = 50, y = 50, sure = sure,
+-- FRV-551: a Farm row (as tests/forevermarket/scarce_test.lua's): the Confidence line only for an estimate
+local function FarmRow(conf)
+    return { mobName = "Ironhide Devilsaur", minL = 50, maxL = 52, zone = "Un'Goro Crater", x = 50, y = 50, conf = conf,
         dropSource = "your kills", paceOwn = true, kph = 40, gph = 6000, perKill = 150, coins = 0, items = 0, loot = 0,
         parts = {}, skin = 150, skinSource = "your skins", skinKey = "8170",
         skinParts = { { key = "8170", rate = 1.4, value = 100, per = 140 } } }
 end
 
-H.test("tooltip sections: a Farm row's Confidence line only for a guess; no Per kill total or Gold per hour (FRV-551)", function()
+H.test("tooltip sections: a Farm row's Confidence line only for an estimate; no Per kill total or Gold per hour (FRV-551)", function()
     local FM = Load()
     local function Lines(row) return Texts(FM.TableUI.RowLines({ farm = true }, row)) end
     local function Find(lines, start)
         for _, line in ipairs(lines) do if line:find(start, 1, true) then return line end end
     end
-    for _, sure in ipairs({ "yours", "rates" }) do
-        H.eq(Find(Lines(FarmRow(sure)), "Confidence"), nil, sure .. ": the Conf. column says it")
-    end
-    local guess = Lines(FarmRow("guess"))
-    H.eq(Find(guess, "Confidence") ~= nil, true, "a guess keeps its line, it says what is guessed")
+    H.eq(Find(Lines(FarmRow("yours")), "Confidence"), nil, "yours: the Conf. column says it")
+    local guess = Lines(FarmRow("estimate"))
+    H.eq(Find(guess, "Confidence") ~= nil, true, "an estimate keeps its line, it says what is estimated")
     for _, gone in ipairs({ "Per kill:", "Gold per hour", "Drop rates:" }) do
         H.eq(Find(guess, gone), nil, "no " .. gone .. " line")
     end

@@ -26,7 +26,7 @@ end
 
 -- A beast whose logged skins gave Rugged Leather and, now and then, Pristine Leather
 local function Row(source, parts)
-    return { mobName = "Ironhide Devilsaur", minL = 50, maxL = 52, zone = "Un'Goro Crater", x = 50, y = 50, sure = "yours",
+    return { mobName = "Ironhide Devilsaur", minL = 50, maxL = 52, zone = "Un'Goro Crater", x = 50, y = 50, conf = "yours",
         dropSource = "your kills", paceOwn = true, kph = 40, gph = 6000, perKill = 150, coins = 0, items = 0, loot = 0,
         parts = {}, skin = 150, skinSource = source or "your skins", skinKey = "8170",
         skinParts = parts or { { key = "8170", rate = 1.4, value = 100, per = 140 }, { key = "249427", rate = 0.02, value = 500, per = 10 } } }
@@ -80,7 +80,7 @@ H.test("farm tooltip: the other loot says whose average it is, a kind's skins ho
     local FM = Load(0)
     local function With(changes)
         local row = Row()
-        row.dropSource, row.loot, row.lootKills, row.sure = "Questie", 50, 120, "rates"
+        row.dropSource, row.loot, row.lootKills, row.conf = "Questie", 50, 120, "estimate"
         for k, v in pairs(changes) do row[k] = v end
         return Lines(FM, row)
     end
@@ -92,10 +92,10 @@ H.test("farm tooltip: the other loot says whose average it is, a kind's skins ho
     end
     local _, line = Find(With({}), "Other loot")
     H.eq(line:find("your average of all mobs at this level", 1, true) ~= nil, true, "no kind: " .. line)
-    local changes = { skinSource = "its kind", skinN = 94, skinMobs = 9, skinLeather = "248825", sure = "guess", skinGuess = true }
+    local changes = { skinSource = "its kind", skinN = 94, skinMobs = 9, skinLeather = "248825", conf = "estimate", skinGuess = true }
     local lines = With(changes)
     H.eq(Find(lines, "your 94 skins of the 9 mobs known for ") ~= nil, true, "the kind's skins")
-    H.eq(Find(lines, "skins of its kind, until 5 of its own") ~= nil, true, "why it is a guess")
+    H.eq(Find(lines, "skins of its kind, until 5 of its own") ~= nil, true, "why it is an estimate")
     changes.skinGuess = nil
     H.eq(Find(With(changes), "skins of its kind, until 5 of its own"), nil, "no reason with 5 skins of its own")
 end)
@@ -112,7 +112,7 @@ end)
 -- A herb node of Elwynn Forest: 20 of your gathers, 60 an hour, Peacebloom and now and then Frilled Lichen and a seed
 local function NodeRow()
     return { node = "1618", uiMap = 1429, mobName = "Peacebloom", key = "2447", zone = "Elwynn Forest", x = 43.6, y = 70.9,
-        minSkill = 1, kills = 20, first = 1797000000, sure = "yours", paceOwn = true, kph = 60, gph = 24000, perKill = 400,
+        minSkill = 1, kills = 20, first = 1797000000, conf = "yours", paceOwn = true, kph = 60, gph = 24000, perKill = 400,
         paced = 19, active = 1140, coins = 0, items = 400, loot = 0, skin = 0, dropSource = "your gathers",
         parts = { { key = "2447", rate = 2, value = 100, per = 200 }, { key = "249399", rate = 0.02, value = 5000, per = 100, pooled = true },
             { key = "268415", rate = 0.04, value = 2500, per = 100, pooled = true } } }
@@ -133,9 +133,9 @@ H.test("scarce: a herb node's tooltip lists its items per node, the gathers sinc
     H.eq(Find(lines, "From 20 of your gathers since " .. os.date("%m/%d/%Y", 1797000000)) ~= nil, true, "the gathers behind it and since when")
     H.eq(Find(Lines(Load(0), NodeRow()), "Bountiful Harvest"), nil, "without the perk: no line")
     local row = NodeRow()
-    row.noRate, row.kph, row.gph, row.paceOwn, row.sure = true, nil, nil, false, "guess"
+    row.noRate, row.kph, row.gph, row.paceOwn, row.conf = true, nil, nil, false, "estimate"
     lines = Lines(FM, row)
-    H.eq(Find(lines, "no pace of yours in this zone yet") ~= nil, true, "a node without a pace: why a guess")
+    H.eq(Find(lines, "your gathers in this zone were each more than 5 minutes apart") ~= nil, true, "a node without a pace: why")
     H.eq(Find(lines, "Gold per hour"), nil, "and no rate")
 end)
 
@@ -143,7 +143,7 @@ end)
 H.test("scarce: an ore vein's tooltip lists its items per vein with their share, its hits and its pace (FRV-538)", function()
     local FM = Load(5)
     local row = { node = "1731", vein = true, hits = 58, uiMap = 1429, mobName = "Copper Vein", key = "2770", zone = "Elwynn Forest",
-        x = 43.6, y = 70.9, minSkill = 1, kills = 20, first = 1797000000, sure = "yours", paceOwn = true, kph = 60, gph = 48000,
+        x = 43.6, y = 70.9, minSkill = 1, kills = 20, first = 1797000000, conf = "yours", paceOwn = true, kph = 60, gph = 48000,
         perKill = 800, paced = 19, active = 1140, coins = 0, items = 800, loot = 0, skin = 0, dropSource = "your gathers",
         parts = { { key = "2770", rate = 6, value = 100, per = 600 }, { key = "2835", rate = 2, value = 50, per = 100 },
             { key = "249391", rate = 0.02, value = 5000, per = 100, pooled = true } } }
@@ -161,6 +161,6 @@ H.test("scarce: an ore vein's tooltip lists its items per vein with their share,
     H.eq(Find(lines, "every ore: 19 veins in 19 minutes") ~= nil, true, "where it comes from")
     H.eq(Find(lines, "From 20 of your veins since " .. os.date("%m/%d/%Y", 1797000000)) ~= nil, true, "the veins behind it")
     H.eq(Find(Lines(FM, NodeRow()), "75%"), nil, "a herb node's items have no share")
-    row.noRate, row.kph, row.gph, row.paceOwn, row.sure = true, nil, nil, false, "guess"
+    row.noRate, row.kph, row.gph, row.paceOwn, row.conf = true, nil, nil, false, "estimate"
     H.eq(Find(Lines(FM, row), "your veins in this zone were each more than 5 minutes apart") ~= nil, true, "without a pace: why")
 end)
