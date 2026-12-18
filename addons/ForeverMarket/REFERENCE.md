@@ -4311,7 +4311,12 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
   sniped item is busy, FRV-615); while the sniper rests for one of Blizzard's pages an asked one goes out at once
   * **Which search fits an item** (1.182.2, FRV-726; `FM.SearchKind`): one rule for the Buy tab, the Sell tab, Undercut
     scan and the live check of flips. A stackable good (a commodity) is searched with `SendSearchQuery`, an item sold per
-    auction with `SendSellSearchQuery(itemKey, sorts, true)` of its bare item ID. The first source that tells decides: the
+    auction as Blizzard's own pages search one (1.191, FRV-744): sorted by Buyout, then Bid (`FM.ItemSearchSorts`), gear
+    with `SendSellSearchQuery(itemKey, sorts, false)` of its bare item ID (the Sell page's), any other with
+    `SendSearchQuery(itemKey, sorts, true)` of its item key (`GetItemKeyInfo`'s `isEquipment` tells, else its item class;
+    the key as the AH showed it: the bag item's, a browse row's) and, when that brings nothing, the sell search. Until
+    1.190 every item search asked for the price sort, with your auctions apart: 54 of the last 55 in the maintainer's
+    saved log (2026-12-18) got no answer at all, while Blizzard's Sell page was answered for the same items. The first source that tells decides: the
     AH's word for the item in your bags (`GetItemCommodityStatus`, at the AH), its stack size (`FM.ItemStacks`), gear and
     items with "of the ..." variants (sold per auction), the item's last saved search, the AH's info of the item key
     (`GetItemKeyInfo`, `isCommodity`)
@@ -4325,7 +4330,7 @@ branches that call them). No call into `AuctionHouseFrame`: only `C_AuctionHouse
   maintainer's test of 1.181.3, 2026-12-17). Not yet verified in game: `SendBrowseQuery` from AddOn code and the browse
   events (`docs/forever-api-notes.md`)
 
-## Sell tab (1.72, FRV-50: ui/Sell.lua, scan/SearchQueue.lua)
+## Sell tab (1.72, FRV-50: ui/Sell.lua, scan/SearchQueue.lua, trade/Variants.lua)
 
 What you hold in your bags with a price to list at, posted from the table (the maintainer's decision on FRV-46: a tab
 of the marketplace, not a window of its own). `ui/Sell.lua` holds the tab's columns, rows, row tooltip, texts and the
@@ -4334,7 +4339,8 @@ them).
 
 * **Rows:** one per item of your bags that can go to the AH: not soulbound (the slot's `isBound`), not bind on pickup,
   no quest item (`FM.NeverSellable`); all its stacks summed (`FM.BagSlots`, `trade/Sources.lua`), read again after every
-  change of the bags. Units in the bank are named in the row tooltip ("+40 in the bank"): they can't be posted from
+  change of the bags. Gear with "of the ..." variants has one row per variant you hold (1.191, FRV-504; below), named as
+  the bag's link names it ("Bandit Cloak of the Eagle"). Units in the bank are named in the row tooltip ("+40 in the bank"): they can't be posted from
   there. Ignored items show in Items' Ignored list only, as in every tab
 * **Columns:** Item | Units (in your bags) | List at (per unit) | Length | Deposit (all units) | You get (all units
   after the 5% cut, the default sort, largest first) | Profit (You get less the gold these units cost, `FM.PaidBasis`:
@@ -4361,10 +4367,13 @@ them).
   per 12h"), what your last listings of it sold ("Your last 6 listings: 41 of 60 sold (68%)", 1.124, FRV-442, as in
   the item tooltip) and Profit (You get is the column's since 1.152). Click: select it for the post bar; Shift+click: link to chat; Ctrl+Alt+click: sticky;
   right-click: the menu (Watch item price..., Add to Favorites, Ignore, Show price history; no Snipe)
-* **The post bar** (the last two rows of the list): the selected row's name, Units (a box, all by default; at the AH
-  at most `GetAvailablePostCount`), Price (gold / silver / copper, List at by default and again after every check of
-  the price until you type one), Length (8 / 24 / 2 hours, the row's Length first), the deposit, what you get, and one button that always
-  sits in the same place; the line under it says what the button does or what the last post did (8 s)
+* **The post bar** (the last two rows of the list). Its first line: the selected row's name, Units (a box, all by
+  default; at the AH at most `GetAvailablePostCount`; **Max** right of it sets all of them again, 1.191, FRV-731), Price
+  (gold / silver / copper, List at by default and again after every check of the price until you type one), Length
+  (8 / 24 / 2 hours, the row's Length first) and one button that always sits in the same place. Its second line: what
+  the button does or what the last post did (8 s), and right of it **Deposit**, **You get** and **Profit** for the
+  units, price and length the bar holds, by the columns' rules (so they are the row's while nothing is typed): You get =
+  units x price after the 5% cut, Profit = You get less what those units cost, green or red, "-" while no cost is known
 * **A fresh price first:** a click on a row at the AH searches the item, unless its price is under a minute old, and so
   does the row after a post, once; nothing else does by itself, also not the AH opening with a row selected (1.188,
   FRV-729). It goes through the search queue (`FM.SearchRequest`; which search: its rule, see Buy tab) and takes an empty answer of
@@ -4400,17 +4409,31 @@ them).
   search goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s (since
   1.168 up to 30 s while a sniped item is busy, FRV-615); until 1.147 the
   newest request replaced an older one, since 1.148 (FRV-97, the Buy tab) requests wait in a short list (see Buy tab)
-* **Items with variants** (1.72.4): gear with "of the ..." variants (`FM.HasVariants`, or gear never checked for them,
-  `FM.SuffixUnknown`) gets no List at ("type a price"): the AH's prices of its item ID mix variants of different value,
-  as Flip and Picks know (they skip such items). The price is typed, the bar names the variant it posts (the first
-  stack's link), and the units start at what that stack's post can take. The price belongs to that variant (1.72.5):
-  another variant first in the bags starts the form again, and Post and Confirm go only while the slot holds that
-  variant (`FM.GearVariant` of its link)
-* SavedVariables: nothing new. Verified in game by the maintainer's `qa1` of 1.72.5 (2026-11-28): `PostCommodity` and
+* **Items with variants** (1.191, FRV-504, FRV-744; `trade/Variants.lua`; until 1.190 "type a price"): gear with
+  "of the ..." variants (`FM.HasVariants`; gear never checked for them, `FM.SuffixUnknown`, when its link or the latest
+  snapshot's listings have bonus IDs: `FM.IsVariant`) shares one item ID and one list at the AH, so each variant is a row
+  of its own with prices of its own. A variant is told by the bonus IDs of the link (`FM.LinkBonus`)
+  * **List at**, the best source first, never empty (`FM.VariantPrice`):
+    1. the variant's auctions in a search newer than the latest snapshot, else in that snapshot: 1c under the cheapest of
+       others, at least 1s, its usual price when that is over 125% of it (with prices of 3 days at least), never under
+       your own cheapest auction of it. A search's first batch without the variant proves nothing: the snapshot's
+       listings count on
+    2. none listed: your own auction's price
+    3. its usual price: the median of its daily prices of the last 7 days (`r.gearDays`, Data format)
+    4. an **estimate**, orange: the median of the other variants' cheapest auctions now, else of their usual prices, else
+       the item's usual or last price; never under what nets a vendor's price after the cut. On the maintainer's data of
+       2026-12-18 (the 20,197 variants of 1,492 items listed) it was 0.98 of the variant's real cheapest listing in the
+       middle, between 0.54 and 1.43 of it for half of them: a starting point, as the tooltip and the bar say
+  * The row tooltip's Market part is the variant's: its Others now, usual price, the range of the other variants ("19
+    other variants list from 13s 64c to 80s 0c.") and how many listings are left out because the AH did not tell their
+    variant (a link whose name the client had not loaded)
+  * Post goes only while the slot holds that variant, and takes the first stack of it. A bag link whose name is not
+    loaded yet is a row without its suffix and with an estimate; the bags are read again each second, at most 10 times
+* SavedVariables: `r.gearDays` (Data format). Verified in game by the maintainer's `qa1` of 1.72.5 (2026-11-28): `PostCommodity` and
   `PostItem` from the Post button's click. Not yet verified in game: the confirm (`needsConfirmation`,
   `ConfirmPostCommodity` / `ConfirmPostItem`) with Blizzard's popup hidden, the multisell events of a post of several
   single auctions, what the checks before a post returned (`IsSellItemValid`, `GetItemCommodityStatus`,
-  `GetAvailablePostCount`) (`docs/forever-api-notes.md`)
+  `GetAvailablePostCount`), and the item search in the form of 1.191 (`searchLog` tells) (`docs/forever-api-notes.md`)
 
 ## Auctions tab (1.86, FRV-136: ui/Auctions.lua)
 
@@ -4457,6 +4480,9 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
     each variant and how many there are ("1+" when more of it may lie under your price). "?" until the read told your
     auction's variant (an auction posted since: the read after it), and while listings whose variant is not known yet
     lie under your price and none of yours does (the Undercut scan tells)
+  * Its name has the "of the ..." (1.191, FRV-744; `FM.VariantName`: the client's name of the item string with the
+    auction's bonus IDs) once a read of your auctions told it, else from the AH's notification of its end; the table's
+    search finds it ("eagle"), as on Sell
   * **Profit**: what the auction brings after the AH's 5% cut, less what its units cost you: what they left your bags
     with when you posted them (else what the units you hold cost, as on the Sell tab); looted units cost nothing
     (1.105, FRV-395), so a looted-only auction's Profit is all it brings; red = a loss, "-" when no cost is known
@@ -6233,6 +6259,11 @@ Picks skip).
   the next snapshot. The feed builds it from the API's item auctions (`item.context`, `item.bonus_lists`,
   `item.modifiers`: the same numbers as the link's fields) and cannot tell your own auctions, so a variant you list
   yourself counts in it after a feed import (a deep scan leaves yours out)
+* `gearDays[day][key]` (1.191, FRV-744, optional; `trade/Variants.lua`): what each "of the ..." variant cost that day,
+  `<bonus IDs joined by ".">:<price>;...`, price = the cheapest auction of others (base36) in the day's first snapshot
+  with `last.gear` (a deep scan or a feed import; none at logout), day = `FM.UsualDay`; about 175 KB a day on the
+  maintainer's server, days older than 7 are dropped. `item.d` and `item.r` mix an item's variants, so no earlier day can
+  be split by variant: the history starts with 1.191
 * `lastReplicateT` (seconds, `time()`) when the server's 15 minutes of full scans last started; `lastReplicateBy`
   (1.41) whose list started them: `fm` the deep scan (also when its retries ran out: the last request), `rep` another
   AddOn's full scan, `aucr` Auctionator's
@@ -6689,7 +6720,8 @@ Picks skip).
   not the sniper's, read by nothing in the AddOn: `minute,key,asker,kind,told,call,end,rows,ms` (`minute` base36 as
   above; `asker` `buy`, `sell`, `undercut` or `flips`; `kind` `c` a stackable good, `i` sold per auction, `?` not known;
   `told` what told the kind: `ah`, `stack`, `gear`, `saved`, `key`, empty when nothing did; `call` `plain` =
-  `SendSearchQuery`, `item` = `SendSellSearchQuery`; `end` `rows`, `empty`, `unread` (an answer whose rows could not be
+  a stackable good's `SendSearchQuery`, `item` = `SendSellSearchQuery`, `key` (1.191) = the `SendSearchQuery` of an item
+  sold per auction that is no gear; `end` `rows`, `empty`, `unread` (an answer whose rows could not be
   read), `no answer` in 3 s, or `refused` by the client; `rows` the listings read, with `+` while the AH has more; `ms`
   from the call to the answer)
 

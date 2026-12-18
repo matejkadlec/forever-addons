@@ -457,7 +457,7 @@ local function SnapshotOwned(full)
                 entries[#entries + 1] = table_concat({ aid, key, entry.qty, entry.buyout, status, Enc(entry.left) }, ":")
                 -- the auction's variant ("of the Owl"): a link whose name is empty (not loaded yet) tells nothing
                 local link = info.itemLink
-                if status ~= "s" and type(link) == "string" and not FM.IsSecret(link) and not FM.LinkNameless(link) then
+                if type(link) == "string" and not FM.IsSecret(link) and not FM.LinkNameless(link) then
                     bonus[#bonus + 1] = aid .. "=" .. FM.GearBonusKey(FM.GearVariant(link))
                 end
             end

@@ -33,7 +33,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "trade/Pool.lua",
-    "ui/Auctions.lua" }
+    "trade/Variants.lua", "ui/Auctions.lua" }
 local B = F.Base36
 local NOW = 400000 -- minutes since FM.EPOCH
 local LEATHER, SWORD, CLOTH = "2318", "2488", "4306"
@@ -402,6 +402,27 @@ H.test("ledger: the AH's notification of a sale or an expiry is logged with the 
     H.eq(asked, 1, "once for notifications of one moment")
 end)
 
+H.test("auctions: a variant's row is named with its \"of the ...\", a sold one too, also by the AH's notification (FRV-744)", function()
+    local FM, env, r = Load()
+    env.C_Item = env.C_Item or {}
+    env.C_Item.GetItemInfo = function(item)
+        if type(item) == "string" and item:find("^item:2488:.*:1:12726$") then return "Short Sword of the Owl" end
+    end
+    FM.dataVersion = 0
+    FM.MarkVariants(SWORD)
+    r.owned.Tester = { t = FM.Now() - 60, v = 2, bonus = B(1) .. "=12726," .. B(2) .. "=12726",
+        list = B(1) .. ":" .. SWORD .. ":1:" .. B(1500) .. ":a:" .. B(80000) .. "," .. B(2) .. ":" .. SWORD .. ":1:" .. B(1500) .. ":s:" .. B(3000)
+            .. "," .. B(3) .. ":" .. SWORD .. ":1:" .. B(1500) .. ":a:" .. B(80000) }
+    local byAid = ByAid(FM)
+    H.same({ byAid[B(1)].name, byAid[B(2)].name, byAid[B(3)].name }, { "Short Sword of the Owl", "Short Sword of the Owl", nil },
+        "running and sold; not told: the item's name")
+    local item = FM.AUCTIONS_COLUMNS[1]
+    H.eq(item.text(byAid[B(1)]):find("Short Sword of the Owl", 1, true) ~= nil, true, "the Item cell")
+    r.events = {}
+    Note(r, "nsold", 0, "Short Sword of the Bear", 3)
+    H.eq(ByAid(FM)[B(3)].name, "Short Sword of the Bear", "the AH's notification names it")
+end)
+
 H.test("ledger: a read keeps the \"of the ...\" of each running auction whose link was loaded", function()
     local FM, env, r = Load()
     local infos = {
@@ -418,7 +439,8 @@ H.test("ledger: a read keeps the \"of the ...\" of each running auction whose li
     FM.ahOpen = true
     env.FireEvent("OWNED_AUCTIONS_UPDATED")
     env.FlushTimers()
-    H.eq(r.owned.Tester.bonus, B(31) .. "=12726," .. B(33) .. "=", "the Owl's and the leather's none; not the unloaded or the sold")
+    H.eq(r.owned.Tester.bonus, B(31) .. "=12726," .. B(33) .. "=," .. B(34) .. "=12726",
+        "the Owls', the sold one's too (its name, FRV-744), and the leather's none; not the unloaded")
     FM.dataVersion = FM.dataVersion or 0
     FM.MarkVariants(SWORD)
     local byAid = ByAid(FM)
@@ -676,7 +698,7 @@ end)
 H.test("auctions: a sort saved before the default sort changed goes once; one saved after it stays", function()
     local FM = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
         "scan/Ledger.lua", "trade/Pool.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
-        "ui/Auctions.lua", "ui/AuctionsCancel.lua", H.MARKET_TABLE })
+        "trade/Variants.lua", "ui/Auctions.lua", "ui/AuctionsCancel.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     local titles = {}
     for i, col in ipairs(FM.AUCTIONS_COLUMNS) do titles[i] = col.tipTitle or col.title end

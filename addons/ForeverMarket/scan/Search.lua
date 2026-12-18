@@ -439,6 +439,11 @@ local function KeySig(itemKey)
     return tostring(itemKey.itemID) .. ":" .. tostring(itemKey.itemLevel or 0) .. ":" .. tostring(itemKey.itemSuffix or 0)
 end
 
+-- An item key the AH showed itself (the search queue searches it, FRV-744): its search finds the item, as a browse row's
+function FM.SearchKeyKnown(itemKey)
+    browseKeys[KeySig(itemKey)] = true
+end
+
 -- An item search answered with nothing listed: an empty live entry when the search is one that finds the item. found: it
 -- found auctions of it, none with a buyout (FRV-625). One variant's key: that variant has nothing listed (FRV-727)
 local function EmptyItemAnswer(itemKey, found)
@@ -534,6 +539,7 @@ local function BrowseRows(rows)
         if Number(id) then
             browse.seen[id] = true
             browseKeys[KeySig(itemKey)] = true
+            FM.LearnItemKey(itemKey)
             local price, qty = row.minPrice, row.totalQuantity
             if FM.WholeItemKey(itemKey) and Number(price) and price > 0 then
                 local key = tostring(id)
@@ -726,11 +732,21 @@ local function CaptureItem(itemKey)
                 local link = r.itemLink
                 local bonus = (type(link) == "string" and not FM.IsSecret(link) and not FM.LinkNameless(link))
                     and FM.GearBonusKey(FM.GearVariant(link)) or nil
-                if type(r.itemKey) == "table" then LearnVariant(r.itemKey, bonus) end
+                if type(r.itemKey) == "table" then
+                    LearnVariant(r.itemKey, bonus)
+                    FM.LearnItemKey(r.itemKey)
+                end
+                -- one row of yours and others' at one price (a search that does not ask for yours apart, FRV-744): at least
+                -- one unit per other seller is theirs
+                local owners = r.totalNumberOfOwners
+                if type(owners) ~= "number" or FM.IsSecret(owners) then owners = type(r.owners) == "table" and #r.owners or 1 end
+                local mixed = r.containsOwnerItem and owners > 1 and qty > 1
                 rows[#rows + 1] = { aid = r.auctionID or i, qty = qty, buyout = r.buyoutAmount * qty, left = left,
                     owner = OwnerTag(r.owners, r.containsOwnerItem), bonus = bonus,
+                    othersQty = mixed and math.min(owners - 1, qty - 1) or nil,
                     link = (type(link) == "string" and not FM.IsSecret(link)) and link or nil, -- the Buy tab's listing (FRV-97)
-                    auctionID = type(r.auctionID) == "number" and not FM.IsSecret(r.auctionID) and r.auctionID or nil }
+                    -- (which of a mixed row's auctions the ID names is not told: it may be yours)
+                    auctionID = not mixed and type(r.auctionID) == "number" and not FM.IsSecret(r.auctionID) and r.auctionID or nil }
             end
         end
     end

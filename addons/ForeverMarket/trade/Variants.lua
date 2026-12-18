@@ -1,0 +1,345 @@
+local _, FM = ...
+
+-- The prices of one "of the ..." variant (FRV-504, FRV-744). On Forever every variant of a piece of gear shares one item
+-- ID, so the item's prices mix a Gorilla's axe with a Whale's; a variant is told by the bonus IDs of its link
+-- (FM.GearBonusKey, core/Codec.lua: "bonus" here). The Sell tab prices each variant you hold from here (FM.VariantPrice),
+-- the Auctions tab names it (FM.VariantName).
+--   * What is listed of a variant: the newest search of the item or of the variant alone (FM.LiveAnswer), else the latest
+--     snapshot's gear (FM.GearListings). A listing whose variant its link did not tell counts for none
+--   * What a variant cost before: r.gearDays, one price per variant and day (the cheapest of others in the day's first
+--     snapshot with gear data), kept as long as the usual price looks back (FM.UsualDay's days). Recorded since 1.191:
+--     a snapshot's gear is gone with the next one, and the records of an item (item.d, item.r) mix its variants
+--   * A variant nobody lists and nobody listed in those days: an estimate from its sister variants, marked as one
+
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local pcall = pcall
+local tostring = tostring
+local tonumber = tonumber
+local math_floor = math.floor
+local math_max = math.max
+local string_gmatch = string.gmatch
+local table_concat = table.concat
+local table_sort = table.sort
+
+local SINGLE_FLOOR = 100 -- 1s: the least an auction of an item that does not stack may ask (trade/Sources.lua)
+local CUT = 0.05         -- the AH's cut of a sale
+local SELL_CAP = 1.25    -- List at stays under this share of the usual price, as FM.SellListAt's
+local SLICE_MS = 4       -- work of one frame while a day is recorded
+
+local function IsNumber(v)
+    return type(v) == "number" and not FM.IsSecret(v) and v == v
+end
+
+local function Median(values)
+    local n = #values
+    if n == 0 then return nil end
+    table_sort(values)
+    if n % 2 == 1 then return values[(n + 1) / 2] end
+    return (values[n / 2] + values[n / 2 + 1]) / 2
+end
+
+---------------------------------------------------------------- which variant an item is
+
+-- The bonus IDs of an item link ("" = none), nil while its name is not loaded: what it holds is not known then
+function FM.LinkBonus(link)
+    if type(link) ~= "string" or FM.IsSecret(link) or FM.LinkNameless(link) then return nil end
+    return FM.GearBonusKey(FM.GearVariant(link))
+end
+
+-- The name in an item link, nil without one
+function FM.LinkName(link)
+    if type(link) ~= "string" or FM.IsSecret(link) then return nil end
+    local name = link:match("|h%[(.-)%]|h")
+    return name and name ~= "" and name or nil
+end
+
+-- Whether an item of this link is one variant of several, so that the prices of its item ID are not its own: variants
+-- were seen of the ID, or gear not checked for them whose link, or the latest snapshot, has bonus IDs; gear checked and
+-- found without variants is plain
+function FM.IsVariant(key, link)
+    if FM.HasVariants(key) then return true end
+    if not FM.SuffixUnknown(key) then return false end
+    local bonus = FM.LinkBonus(link)
+    if bonus and bonus ~= "" then return true end
+    for _, listing in ipairs(FM.GearListings(key) or {}) do
+        if listing.bonus ~= "" then return true end
+    end
+    return false
+end
+
+-- The name of a variant by its bonus IDs ("Bandit Cloak of the Eagle"), as the client names an item string with them
+-- (the call of the Upgrades tab); nil while the client has not loaded it
+local names = {}
+function FM.VariantName(key, bonus)
+    if type(bonus) ~= "string" or bonus == "" then return nil end
+    local id = tostring(key) .. "/" .. bonus
+    if names[id] then return names[id] end
+    local getInfo = C_Item and C_Item.GetItemInfo
+    if not getInfo then return nil end
+    local ids = FM.Split(bonus, ".")
+    local ok, name = pcall(getInfo, FM.GearLink(key, ":" .. #ids .. ":" .. table_concat(ids, ":")))
+    if not ok or type(name) ~= "string" or FM.IsSecret(name) or name == "" then
+        if FM.SearchLoadItem then FM.SearchLoadItem(key) end -- (named at the next look)
+        return nil
+    end
+    names[id] = name
+    return name
+end
+
+---------------------------------------------------------------- the prices of the last days
+
+-- The days looked back, the days before today of which a usual price needs a price, as the item's own
+local function Days()
+    local rules = FM.FLIP or {}
+    return rules.USUAL_DAYS or 7, rules.USUAL_MIN_DAYS or 3
+end
+
+local history, historyOf, historyDay = {}, nil, nil -- [key] = { [bonus] = { the days' prices }, today = { [bonus] = price } }
+
+local function Forget()
+    history, historyOf = {}, nil
+end
+
+-- The prices per variant of an item on the days before today, and today's
+local function History(key)
+    local all = FM.R().gearDays
+    if type(all) ~= "table" then return nil end
+    local today = FM.UsualDay(FM.Now())
+    if historyOf ~= all or historyDay ~= today then history, historyOf, historyDay = {}, all, today end
+    local h = history[key]
+    if h then return h end
+    h = { days = {}, today = {} }
+    history[key] = h
+    local back = Days()
+    for day, items in pairs(all) do
+        local ago = today - (tonumber(day) or 0)
+        local entry = ago >= 0 and ago <= back and type(items) == "table" and items[key]
+        for bonus, price in string_gmatch(type(entry) == "string" and entry or "", "([%d.]+):(%w+)") do
+            price = FM.Dec(price)
+            if price and price > 0 then
+                if ago == 0 then
+                    h.today[bonus] = price
+                else
+                    h.days[bonus] = h.days[bonus] or {}
+                    table.insert(h.days[bonus], price)
+                end
+            end
+        end
+    end
+    return h
+end
+
+-- What a variant usually costs: the median of its days before today, today's price while there is no earlier day; second
+-- value on how many of those days it was listed
+function FM.VariantUsual(key, bonus)
+    local h = bonus and History(key)
+    if not h then return nil, 0 end
+    local days = h.days[bonus]
+    if days and days[1] then return Median(days), #days end
+    return h.today[bonus], 0
+end
+
+-- The day's price of every variant, once a day from the first snapshot of it that has gear data (scan/Snapshot.lua,
+-- scan/Feed.lua). last: r.last of that snapshot. A few ms a frame; a /reload in the middle leaves the day to the next
+-- snapshot
+local recording = false
+function FM.RecordVariantDay(last)
+    local r = FM.R()
+    if recording or type(last) ~= "table" or type(last.gear) ~= "table" or not IsNumber(last.t) then return end
+    if type(r.gearDays) ~= "table" then r.gearDays = {} end
+    local day = tostring(FM.UsualDay(last.t))
+    if r.gearDays[day] then return end
+    recording = true
+    local gear, out = last.gear, {}
+    local key, entry
+    local Step
+    local function Run()
+        local ok, err = pcall(Step)
+        if ok then return end
+        recording = false
+        if geterrorhandler then geterrorhandler()(err) end
+    end
+    function Step()
+        local began = debugprofilestop and debugprofilestop()
+        local n = 0
+        while true do
+            key, entry = next(gear, key)
+            if not key then break end
+            if type(entry) == "string" then
+                local best, order = {}, {}
+                for variant, min in string_gmatch(entry, "([%d:]*)=(%w+):%w+:%d") do
+                    local bonus = FM.GearBonusKey(variant)
+                    local price = bonus ~= "" and FM.Dec(min)
+                    if price and price > 0 and (not best[bonus] or price < best[bonus]) then
+                        if not best[bonus] then order[#order + 1] = bonus end
+                        best[bonus] = price
+                    end
+                end
+                for i, bonus in ipairs(order) do order[i] = bonus .. ":" .. FM.Enc(best[bonus]) end
+                if order[1] then out[key] = table_concat(order, ";") end
+            end
+            n = n + 1
+            if began and n % 20 == 0 and debugprofilestop() - began > SLICE_MS and C_Timer and C_Timer.After then
+                C_Timer.After(0, Run)
+                return
+            end
+        end
+        recording = false
+        r.gearDays[day] = out
+        local oldest = FM.UsualDay(FM.Now()) - Days()
+        for old in pairs(r.gearDays) do
+            if (tonumber(old) or 0) < oldest then r.gearDays[old] = nil end
+        end
+        Forget()
+    end
+    Run()
+end
+
+---------------------------------------------------------------- the price of one variant
+
+-- The variants' cheapest listings but this one's: { lowest, highest, how many variants, median }, nil without any
+local function Sisters(prices)
+    local n = #prices
+    if n == 0 then return nil end
+    local median = Median(prices) -- (sorts them)
+    return { low = prices[1], high = prices[n], n = n, median = median }
+end
+
+-- What the newest search tells: { ladder, ownMin, at, unread, sisters }; nil without one as new as the latest snapshot.
+-- told = false: it is the first part of a longer answer without this variant, which may list it further on
+local function Searched(key, bonus, partSince)
+    local last = FM.R().last
+    local live, at = FM.LiveAnswer(key, bonus, partSince)
+    if not live or at < (last and last.t or 0) then return nil end
+    local ladder = live.bonus and bonus and live.bonus[bonus] or {}
+    local out = { ladder = ladder, at = at, unread = 0, told = true }
+    for _, level in ipairs(live.unread or {}) do out.unread = out.unread + level[2] end
+    for _, e in ipairs(live.list or {}) do
+        if e.own and bonus and FM.ListingBonus(e) == bonus and (not out.ownMin or e.unit < out.ownMin) then out.ownMin = e.unit end
+    end
+    local prices = {}
+    for other, levels in pairs(live.bonus or {}) do
+        if other ~= bonus and other ~= "" and levels[1] then prices[#prices + 1] = levels[1][1] end
+    end
+    out.sisters = Sisters(prices)
+    if live.partial and not ladder[1] then out.told = false end
+    return out
+end
+
+-- Your cheapest running auction of the variant, as the last reads of your auctions have it (scan/Ledger.lua)
+local function OwnCheapest(key, bonus)
+    local owned = FM.R().owned
+    local best
+    for _, snap in pairs(type(owned) == "table" and owned or {}) do
+        if type(snap) == "table" and type(snap.list) == "string" and type(snap.bonus) == "string" and IsNumber(snap.t) then
+            local of = {}
+            for aid, b in string_gmatch(snap.bonus, "([^,=]+)=([^,]*)") do of[aid] = b end
+            for aid, k, _, buyout, status, left in string_gmatch(snap.list, "([^:,]+):([^:,]+):([^:,]*):([^:,]*):(%a):([^:,]*)") do
+                if k == key and status == "a" and of[aid] == bonus and snap.t + (FM.Dec(left) or 0) > FM.Now() then
+                    local price = FM.Dec(buyout)
+                    if price and price > 0 and (not best or price < best) then best = price end
+                end
+            end
+        end
+    end
+    return best
+end
+
+-- What the latest snapshot tells, as Searched (nil without gear data of the item)
+local function Scanned(key, bonus)
+    local listings = FM.GearListings(key)
+    if not listings then return nil end
+    local best, unread, cheapest = nil, 0, {}
+    for _, l in ipairs(listings) do
+        if l.variant == "" then
+            unread = unread + (l.n or 0)
+        elseif l.bonus == bonus then
+            best = best or {}
+            best[#best + 1] = { l.buyout, l.n or 1 }
+        elseif l.bonus ~= "" and (not cheapest[l.bonus] or l.buyout < cheapest[l.bonus]) then
+            cheapest[l.bonus] = l.buyout
+        end
+    end
+    local ladder = {}
+    if best then
+        -- (the snapshot has the cheapest price and the count of each context of the variant, no ladder)
+        table_sort(best, function(a, b) return a[1] < b[1] end)
+        local n = 0
+        for _, level in ipairs(best) do n = n + level[2] end
+        ladder[1] = { best[1][1], n }
+    end
+    local prices = {}
+    for _, price in pairs(cheapest) do prices[#prices + 1] = price end
+    return { ladder = ladder, unread = unread, sisters = Sisters(prices) }
+end
+
+-- The vendor's floor: the least a listing may ask to net what a vendor pays, at least 1s
+local function Floor(key)
+    local id = FM.ItemIDFromKey(key)
+    local getInfo = C_Item and C_Item.GetItemInfo
+    local vendor
+    if id and getInfo then
+        local ok, _, _, _, _, _, _, _, _, _, _, sell = pcall(getInfo, id)
+        if ok and IsNumber(sell) and sell > 0 then vendor = math.ceil(sell / (1 - CUT)) end
+    end
+    return math_max(SINGLE_FLOOR, vendor or 0)
+end
+
+-- What nobody's listing and no earlier day tells: the median of the sister variants' cheapest listings now, else of what
+-- they cost in the last days, else the item's own usual or last price; never under the vendor's floor
+local function Estimate(key, bonus, sisters)
+    local value = sisters and sisters.median
+    if not value then
+        local h, prices = History(key), {}
+        for other in pairs(h and h.days or {}) do
+            if other ~= bonus then prices[#prices + 1] = (FM.VariantUsual(key, other)) end
+        end
+        if not prices[1] then
+            for other, price in pairs(h and h.today or {}) do
+                if other ~= bonus then prices[#prices + 1] = price end
+            end
+        end
+        value = Median(prices)
+    end
+    value = value or (FM.UsualPrice(key, FM.Now())) or FM.LastPrice(key) or 0
+    return math_max(Floor(key), math_floor(value))
+end
+
+-- The price of one variant (bonus nil: an item whose "of the ..." is not told, "": one that has none): { listAt, src, usual, days, floor, ladder,
+-- ownMin, at (of the search, nil: the snapshot), unread, sisters }. src as FM.SellListAt's ("ah" 1c under the cheapest
+-- auction of others of this variant, "usual", "own"), "history" = none listed, its usual price, "est" = an estimate from
+-- the other variants; listAt is never nil. partSince: FM.LiveAnswer's
+function FM.VariantPrice(key, bonus, partSince)
+    local found = Searched(key, bonus, partSince)
+    local scanned
+    if not found or not found.told or not found.sisters then scanned = Scanned(key, bonus) end
+    local from = found
+    if not found or (not found.told and scanned and scanned.ladder[1]) then from = scanned or found end
+    from = from or { ladder = {}, unread = 0 }
+    local out = { ladder = from.ladder, at = found and from == found and found.at or nil, unread = from.unread or 0,
+        ownMin = from.ownMin, sisters = found and found.sisters or scanned and scanned.sisters }
+    if bonus and not out.at then out.ownMin = OwnCheapest(key, bonus) end
+    local usual, days = FM.VariantUsual(key, bonus)
+    out.usual, out.days, out.floor = usual, days, SINGLE_FLOOR
+    local _, minDays = Days()
+    local sell, src
+    if from.ladder[1] then
+        sell, src = math_max(SINGLE_FLOOR, from.ladder[1][1] - 1), "ah"
+        if usual and days >= minDays and sell > usual * SELL_CAP then sell, src = math_max(SINGLE_FLOOR, math_floor(usual)), "usual" end
+    elseif not out.ownMin then
+        if usual then
+            sell, src = math_max(SINGLE_FLOOR, math_floor(usual)), "history"
+        else
+            sell, src = Estimate(key, bonus, out.sisters), "est"
+        end
+    end
+    -- the feed cannot tell your auctions from others' (a deep scan and a search leave yours out): its cheapest at your
+    -- own price is taken for yours
+    local mine = out.ownMin and not out.at and (FM.R().last or {}).source == "api" and from.ladder[1]
+        and from.ladder[1][1] == out.ownMin
+    if out.ownMin and (not sell or mine or out.ownMin < sell) then sell, src = out.ownMin, "own" end
+    out.listAt, out.src = sell, src
+    return out
+end
