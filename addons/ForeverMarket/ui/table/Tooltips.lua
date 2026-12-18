@@ -441,6 +441,7 @@ local function FarmTooltip(r)
         end
         if r.skinSource == "known skin" then why[#why + 1] = "the leather it is known for, until 5 skins of yours" end
         if r.skinSource == "its kind" and r.skinGuess then why[#why + 1] = "skins of its kind, until 5 of its own" end
+        if r.skinSource == "its level" then why[#why + 1] = "skins of its level, until 5 of its own" end
         if (r.noBuyers or 0) > 0 then why[#why + 1] = string_format("%d without a buyers figure", r.noBuyers) end
         if (r.cutParts or 0) > 0 then why[#why + 1] = string_format("%d cut by the market's depth", r.cutParts) end
         Line("Confidence", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
@@ -474,13 +475,17 @@ local function FarmTooltip(r)
     if restN > 0 then TT:AddLine(string_format("  %s%d more drops = |r%s", GREY, restN, Money(rest)), 1, 1, 1, true) end
     if (r.skin or 0) > 0 then
         -- a beast known for its leather counts one unit of it a skin until 5 skins of yours
-        -- (FRV-300), from 50 skins of all the mobs known for that leather what those gave (FRV-664)
+        -- (FRV-300), from 50 skins of all the mobs known for that leather what those gave (FRV-664); any other beast
+        -- what your skins of the mobs within 2 levels of it gave (FRV-695)
         local source = r.skinSource or ""
         if source == "known skin" then
             source = "known for it, one unit a skin"
         elseif source == "its kind" then
             source = string_format("your %d skins of %s known for %s", r.skinN or 0,
                 r.skinMobs == 1 and "the 1 mob" or string_format("the %d mobs", r.skinMobs or 0), Name(r.skinLeather))
+        elseif source == "its level" then
+            source = string_format("skins of its level, your %d of %s within 2 levels", r.skinN or 0,
+                r.skinMobs == 1 and "the 1 mob" or string_format("the %d mobs", r.skinMobs or 0))
         end
         local skinParts = r.skinParts or {}
         -- a Scarce material (FRV-413) is marked after its name
@@ -525,13 +530,19 @@ local function FarmTooltip(r)
         return
     end
     Header("Per hour")
+    -- whose pace (FRV-698): yours on mobs of the row's 5 levels or the nearest that hold 30 minutes of your kills, yours
+    -- over every level while none do, or the default
     local pace
-    if r.elite then
-        pace = r.paceOwn and "your pace on elites" or "an elite's, until 30 minutes of your elite kills"
+    if r.paceFrom then
+        pace = string_format("your pace for %slevel %d to %d%s", r.elite and "elites of " or "", r.paceFrom, r.paceTo,
+            r.paceSame and "" or ", the nearest with 30 minutes of your kills")
+    elseif r.paceOwn then
+        pace = (r.elite and "your pace on elites of all levels" or "your pace over all levels")
+            .. "; by level after 30 minutes of kills"
     else
-        pace = r.paceOwn and "your pace" or "default, until 30 minutes of your farming"
+        pace = r.elite and "an elite's default, until 30 minutes of your elite kills" or "default, until 30 minutes of your kills"
     end
-    if r.spawnCapped then pace = pace .. string_format(", limited by %d spawn points", r.spawns or 0) end
+    if r.spawnCapped then pace = pace .. string_format(", limited by %d spawn points in the zone", r.spawns or 0) end
     Line("Kills per hour", string_format("%.0f", r.kph or 0) .. GREY .. "  " .. pace .. "|r")
     -- the market's depth cut a part: the row's value without it
     if r.paperGph and r.paperGph - (r.gph or 0) >= 0.5 then

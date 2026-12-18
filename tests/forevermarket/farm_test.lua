@@ -8,6 +8,14 @@
 --     one with no spawn at all only when you killed it. A row's zone is the one with the most spawn points outside
 --     dungeons
 --   * a row's skin comes from ForeverArtisan's skinning log when it has the mob, from the farm log's own skins otherwise
+--   * the skin of its level (FRV-695): a beast that can be skinned, with under 5 skins in either log and no known leather,
+--     gives what your skins of every other mob within 2 levels gave, from 20 of them, as a guess; not those of mobs
+--     known for a special leather, and no item they gave fewer than 3 times. A spider, a vulture, a silithid or a crab
+--     (its ID, or Questie names silk, a buzzard's wing or a Gorishi gland for it) has none unless you skinned it
+--   * pace (FRV-698): the farm log's cells summed over bands of 5 mob levels (56 to 60), elites apart; a row takes its
+--     own band from 30 minutes in it, else the nearest band that has them (two as near: the higher), else the log's
+--     pace over every level, else the default. At most 12 an hour per spawn point of the row's zone, for an NPC ID under
+--     200000 only (the others' points are places players saw them at)
 --   * market depth (FRV-297): what a 2 hour session brings of an AH good sells at its AH price for at most a quarter of
 --     its buyers per day, the rest at the vendor price (0 without one); no buyers figure: all at the AH price
 --   * Mob level (FRV-298): your level -15 (at least 1) to +2 unless set, a mob shows when any of its levels is in it;
@@ -1331,4 +1339,200 @@ H.test("farm pass: Session hours set how many units a session brings, so the gol
     -- without a choice: 2 hours, as before
     opts.filters = nil
     H.eq(Pass60(npcs, { [18333] = { [1832] = 3.8 } }, opts)["Scarlet Medic"].gph, per[2], "2 hours by default")
+end)
+
+---------------------------------------------------------------- the pace by level and the spawn cap (FRV-698)
+
+-- The farm log's cells with one entry per mob: { [npcID] = { kills, minutes } }, each mob on a cell of its own
+local function Cells(list)
+    local map, cell = {}, 0
+    for npc, e in pairs(list) do
+        map[cell] = { [npc] = { k = e[1], t = e[2] * 60 } }
+        cell = cell + 1
+    end
+    return { [1448] = map }
+end
+
+H.test("farm pace by level: each 5 levels from 30 minutes of kills, else the nearest that have them (FRV-698)", function()
+    local FM = Load()
+    local mobs = { ["1"] = { lv = 58 }, ["2"] = { lv = 25 }, ["3"] = { lv = 47 }, ["4"] = { lv = 60, el = true }, ["5"] = {} }
+    -- 40 minutes at 55 an hour, 2 hours at 95, 10 minutes of level 47, 30 minutes of an elite, a mob without a level
+    local bands, elites = FM.FarmBands(Cells({ ["1"] = { 110 / 3, 40 }, ["2"] = { 190, 120 }, ["3"] = { 5, 10 },
+        ["4"] = { 10, 30 }, ["5"] = { 99, 99 } }), mobs)
+    local function Pace(list, level)
+        local rate, from, to, same = FM.FarmBandPace(list, level)
+        return { rate and math.floor(rate + 0.5), from, to, same }
+    end
+    H.same(Pace(bands, 58), { 55, 56, 60, true }, "level 58: its own 5 levels")
+    H.same(Pace(bands, 25), { 95, 21, 25, true }, "level 25: the last level of its five")
+    H.same(Pace(bands, 26), { 95, 21, 25, false }, "level 26: the nearest")
+    H.same(Pace(bands, 47), { 55, 56, 60, false }, "level 47 has 10 minutes only: the nearest")
+    H.same(Pace(bands, 41), { 55, 56, 60, false }, "41 to 45 is three bands below 56 to 60, four above 21 to 25")
+    H.same(Pace(bands, 40), { 95, 21, 25, false }, "36 to 40 is three above 21 to 25, four below 56 to 60")
+    H.same(Pace(elites, 58), { 20, 56, 60, true }, "elites from elites alone")
+    H.same(Pace((FM.FarmBands(Cells({ ["1"] = { 20, 29 } }), mobs)), 58), {}, "29 minutes: none")
+    H.same(Pace((FM.FarmBands(Cells({ ["1"] = { 60, 60 }, ["3"] = { 80, 60 } }), mobs)), 53), { 60, 56, 60, false },
+        "two as near: the higher")
+    H.same({ FM.FarmBands(nil, mobs) }, { {}, {} }, "no cells yet")
+end)
+
+H.test("farm pass: a row's pace from the kills at its level; every level's, then the default without them (FRV-698)", function()
+    local world = {}
+    for i = 1, 20 do world[i] = { i, i } end
+    world = { [618] = world } -- 20 spawn points: no cap
+    local npcs = { [7440] = Npc("Winterfall Den Watcher", nil, world, { minLevel = 58, maxLevel = 58 }),
+        [7441] = Npc("Dustbelcher Ogre", nil, world, { minLevel = 25, maxLevel = 25 }),
+        [7428] = Npc("Frostmaul Giant", nil, world, { minLevel = 58, maxLevel = 58, rank = 1 }) }
+    local drops = { [12808] = { [7440] = 40, [7441] = 40, [7428] = 40 } }
+    local opts = { filters = { farmMinLevel = 20, farmMaxLevel = 62, farmElites = true } }
+    local function Farm(cells)
+        return { active = 1800, kills = 50, skinRepair = 1, cells = cells, mobs = {
+            ["1"] = { n = "Ghoul", lv = 58, l = 0, k = 40, c = 0, s = 0, d = {}, sk = {} },
+            ["2"] = { n = "Boar", lv = 25, l = 0, k = 190, c = 0, s = 0, d = {}, sk = {} } } }
+    end
+    local function Row(r) return { math.floor(r.kph + 0.5), r.paceOwn, r.paceFrom, r.paceTo, r.paceSame } end
+    opts.farm = Farm(Cells({ ["1"] = { 110 / 3, 40 }, ["2"] = { 190, 120 } }))
+    local rows, FM = Pass60(npcs, drops, opts)
+    H.same(Row(rows["Winterfall Den Watcher"]), { 55, true, 56, 60, true }, "level 58")
+    H.same(Row(rows["Dustbelcher Ogre"]), { 95, true, 21, 25, true }, "level 25")
+    H.same(Row(rows["Frostmaul Giant"]), { 25, false }, "an elite: its default, the others' levels do not count")
+    H.same({ math.floor(FM.farm.kph + 0.5), FM.farm.kphOwn }, { 55, true }, "the footer: at the player's level")
+    opts.farm = Farm(Cells({ ["1"] = { 9, 10 }, ["2"] = { 190, 120 } }))
+    rows = Pass60(npcs, drops, opts)
+    H.same(Row(rows["Winterfall Den Watcher"]), { 95, true, 21, 25, false }, "10 minutes at its level: the nearest with 30")
+    opts.farm = Farm(Cells({ ["1"] = { 9, 10 } }))
+    rows = Pass60(npcs, drops, opts)
+    H.same(Row(rows["Winterfall Den Watcher"]), { 100, true }, "no 5 levels with 30 minutes: the pace over every level")
+    opts.farm.kills, opts.farm.active = 0, 0
+    rows = Pass60(npcs, drops, opts)
+    H.same(Row(rows["Winterfall Den Watcher"]), { 60, false }, "nor one: the default")
+end)
+
+H.test("farm pass: the spawn cap from the row's zone, for an NPC ID under 200000 only (FRV-698)", function()
+    local FM = Load()
+    H.same({ FM.FarmSpawnCap(1234, 3), FM.FarmSpawnCap(199999, 1) }, { 36, 12 }, "12 an hour per point")
+    H.same({ FM.FarmSpawnCap(200000, 3), FM.FarmSpawnCap(1234, 0) }, {}, "places players saw it at, no point: none")
+    H.eq(FM.FarmSpawnCap(nil, 3), nil, "no NPC ID: none")
+    local function Points(n)
+        local list = {}
+        for i = 1, n do list[i] = { i / 2, i / 2 } end
+        return list
+    end
+    local npcs = { [7440] = Npc("Den Watcher", nil, { [618] = Points(3), [361] = Points(2) }),
+        [230146] = Npc("Fel Interloper", nil, { [616] = Points(3) }), [230147] = Npc("Hyjal Bear", nil, { [616] = Points(128) }) }
+    local rows = Pass60(npcs, { [12808] = { [7440] = 40, [230146] = 40, [230147] = 40 } })
+    H.same({ rows["Den Watcher"].kph, rows["Den Watcher"].spawnCapped }, { 36, true }, "3 points in its zone, the 2 elsewhere not")
+    H.same({ rows["Fel Interloper"].kph, rows["Fel Interloper"].spawnCapped }, { 100, nil }, "a new mob's 3 sightings: no cap")
+    H.same({ rows["Hyjal Bear"].kph, rows["Hyjal Bear"].spawnCapped }, { 100, nil }, "nor 128")
+end)
+
+---------------------------------------------------------------- the skin of a level (FRV-695)
+
+H.test("farm level skins: every other mob within 2 levels, no special leather, no item seen twice, from 20 skins (FRV-695)", function()
+    local FM = Load()
+    local function Log(name, lv, n, items, special)
+        return { name = name, lv = lv, special = special, artisan = { n = n, items = items } }
+    end
+    local logs = { Log("Bear", 50, 10, { ["8170"] = 4, ["4304"] = 6 }), Log("Cat", 52, 8, { ["8170"] = 2, ["4304"] = 5, ["9"] = 2 }),
+        { name = "Wolf", lv = 48, own = { n = 4, items = { ["8170"] = 4 } } }, -- the farm log's alone
+        Log("Boar", 47.5, 30, { ["4234"] = 30 }), Log("Devilsaur", 50, 40, { ["15417"] = 40 }, true),
+        Log("Raptor", 50, 30, { ["4304"] = 30 }) }
+    local pool = FM.FarmLevelSkins(logs, 50, "Raptor")
+    H.same(pool, { n = 22, mobs = 3, items = { ["8170"] = 10, ["4304"] = 11 } },
+        "levels 48 to 52 without itself, the Devilsaur and the item seen twice")
+    logs[2].artisan.n = 5
+    H.eq(FM.FarmLevelSkins(logs, 50, "Raptor"), nil, "19 skins: none")
+    H.eq(FM.FarmLevelSkins({ Log("Bear", 50, 20, { ["9"] = 2 }) }, 50, "Raptor"), nil, "no item left: none")
+end)
+
+H.test("farm skin source: the level's skin after the known leather, until 5 skins of its own in either log (FRV-695)", function()
+    local FM = Load()
+    H.same({ FM.FarmSkinSource(0, 0, false, nil, true), FM.FarmSkinSource(4, 4, false, nil, true),
+        FM.FarmSkinSource(5, 0, false, nil, true), FM.FarmSkinSource(0, 5, false, nil, true) },
+        { "its level", "its level", "ForeverArtisan", "your skins" }, "its own from 5")
+    H.same({ FM.FarmSkinSource(0, 0, true, nil, true), FM.FarmSkinSource(0, 0, true, 50, true) }, { "known skin", "its kind" },
+        "a known leather first")
+    H.eq(FM.FarmSkinSource(0, 4, false, nil, false), nil, "no pool: no skin, as before")
+end)
+
+H.test("farm pass: a beast you never skinned gets the skin of its level, a spider, a humanoid or no skinner none (FRV-695)", function()
+    local world = {}
+    for i = 1, 20 do world[i] = { i, i } end
+    world = { [618] = world }
+    local at = { minLevel = 50, maxLevel = 50 }
+    local npcs = { [7443] = Npc("Shardtooth Mauler", nil, world, at), [8762] = Npc("Timberweb Recluse", nil, world, at),
+        [5856] = Npc("Glassweb Spider", nil, world, at), [60] = Npc("Plain Ogre", nil, world, at),
+        [61] = Npc("Skinned Wolf", nil, world, at), [99001] = Npc("Hyjal Bear", nil, world, at) }
+    local function Farm(skins)
+        return { active = 1800, kills = 50, skinRepair = 1, mobs = {
+            ["61"] = { n = "Skinned Wolf", lv = 50, l = 20, k = 20, c = 0, s = skins, d = { ["777"] = 20 }, sk = { ["8170"] = 10, ["4304"] = skins } },
+            ["99001"] = { n = "Hyjal Bear", lv = 50, l = 60, k = 60, c = 0, s = 60, d = { ["777"] = 60 }, sk = { ["248825"] = 60 } } } }
+    end
+    local drops = { [12808] = { [7443] = 40, [60] = 40, [5856] = 40 }, [14227] = { [8762] = 12 }, [14047] = { [60] = 30 } }
+    local opts = { farm = Farm(20), npcDrops = { [248825] = { 99001 } }, vendor = { [8170] = 1000, [4304] = 100 },
+        filters = { farmMinLevel = 45, farmMaxLevel = 62 } }
+    local rows = Pass60(npcs, drops, opts)
+    local bear = rows["Shardtooth Mauler"]
+    H.same({ bear.skinSource, bear.skinN, bear.skinMobs, bear.skinGuess, bear.sure }, { "its level", 20, 1, true, "guess" },
+        "the wolf's 20 skins, a guess; not the Fel Leather of Hyjal's bear")
+    Near(bear.skin, 0.5 * 1000 + 1 * 100, "half a Rugged and one Thick Leather a skin")
+    H.same({ rows["Skinned Wolf"].skinSource, rows["Hyjal Bear"].skinSource }, { "your skins", "its kind" }, "the others as before")
+    H.same({ rows["Timberweb Recluse"].lootKind, rows["Timberweb Recluse"].skinSource, rows["Timberweb Recluse"].skin },
+        { "beast", nil, 0 }, "a spider by its silk: a beast without a skin")
+    H.same({ rows["Glassweb Spider"].lootKind, rows["Glassweb Spider"].skinSource }, { "beast", nil }, "a spider by its ID")
+    H.same({ rows["Plain Ogre"].skinSource, rows["Plain Ogre"].skin }, { nil, 0 }, "a humanoid: none")
+    opts.farm = Farm(19)
+    H.eq(Pass60(npcs, drops, opts)["Shardtooth Mauler"].skinSource, nil, "19 skins at its level: none")
+    opts.farm, opts.skill = Farm(20), 200
+    H.eq(Pass60(npcs, drops, opts)["Shardtooth Mauler"].skinSource, nil, "Skinning 200: a level 50 beast asks for 250")
+end)
+
+H.test("farm pass: ForeverArtisan's skins of a beast count from 5 where its level has a skin (FRV-695)", function()
+    local world = { [618] = { { 40, 50 }, { 41, 50 }, { 42, 50 }, { 43, 50 }, { 44, 50 }, { 45, 50 }, { 46, 50 }, { 47, 50 }, { 48, 50 } } }
+    local npcs = { [7443] = Npc("Shardtooth Mauler", nil, world), [61] = Npc("Skinned Wolf", nil, world) }
+    local function Skins(bears)
+        local raw = {}
+        for i = 1, 20 do raw[#raw + 1] = { mob = "Skinned Wolf", level = 55, items = { { id = 4304, n = 1 } } } end
+        for i = 1, bears do raw[#raw + 1] = { mob = "Shardtooth Mauler", level = 55, items = { { id = 8170, n = 1 } } } end
+        return { raw = raw, zones = {} }
+    end
+    local drops = { [12808] = { [7443] = 40, [61] = 40 } }
+    local vendor = { [8170] = 1000, [4304] = 100 }
+    local bear = Pass(npcs, drops, { skins = Skins(4), vendor = vendor })["Shardtooth Mauler"]
+    H.same({ bear.skinSource, bear.skin, bear.skinN }, { "its level", 100, 20 }, "4 of its own: the level's 20, none of them its own")
+    bear = Pass(npcs, drops, { skins = Skins(5), vendor = vendor })["Shardtooth Mauler"]
+    H.same({ bear.skinSource, bear.skin }, { "ForeverArtisan", 1000 }, "5 of its own")
+end)
+
+H.test("farm tooltip: whose pace and which skins a row counts (FRV-695, FRV-698)", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
+        "trade/Places.lua", "trade/Legacy.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
+        "trade/Farm.lua", H.MARKET_TABLE })
+    FM.InitializeSavedData()
+    local row = { mobName = "Shardtooth Mauler", minL = 56, maxL = 57, zone = "Winterspring", sure = "guess", dropSource = "Questie",
+        kph = 55, gph = 100000, perKill = 2000, coins = 0, items = 0, loot = 0, parts = {}, skin = 2000, luck = 0, luckKill = 0,
+        luckParts = {}, skinSource = "its level", skinGuess = true, skinN = 152, skinMobs = 19, skinKey = "8170",
+        skinParts = { { key = "8170", rate = 0.5, value = 900, per = 450, ah = true } } }
+    local function Text(fields)
+        local r = {}
+        for k, v in pairs(row) do r[k] = v end
+        for k, v in pairs(fields or {}) do r[k] = v end
+        local out = {}
+        for i, line in ipairs(FM.TableUI.RowLines({ farm = true }, r)) do
+            out[i] = (line.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        end
+        return table.concat(out, "\n")
+    end
+    local function Has(text, part, what) H.eq(text:find(part, 1, true) ~= nil, true, what .. ": " .. text) end
+    local own = Text({ paceOwn = true, paceFrom = 56, paceTo = 60, paceSame = true })
+    Has(own, "your pace for level 56 to 60", "its 5 levels")
+    H.eq(own:find("the nearest", 1, true), nil, "no word of a nearest")
+    Has(own, "skins of its level, your 152 of the 19 mobs within 2 levels", "the skin's source")
+    Has(own, "skins of its level, until 5 of its own", "and why the row is a guess")
+    Has(Text({ paceOwn = true, paceFrom = 46, paceTo = 50, paceSame = false }),
+        "your pace for level 46 to 50, the nearest with 30 minutes of your kills", "the nearest")
+    Has(Text({ paceOwn = true, paceFrom = 56, paceTo = 60, paceSame = true, elite = true }), "your pace for elites of level 56 to 60", "an elite")
+    Has(Text({ paceOwn = true }), "your pace over all levels", "every level's")
+    Has(Text({ paceOwn = false }), "default, until 30 minutes of your kills", "the default")
+    Has(Text({ paceOwn = true, spawnCapped = true, spawns = 3 }), "limited by 3 spawn points in the zone", "the cap")
 end)

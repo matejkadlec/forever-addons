@@ -55,6 +55,7 @@ From the API documentation of the `forever` branch (1.60.1); not verified in gam
 
 - `C_CombatLog.GetCurrentEventInfo` is not exposed to AddOns, so `COMBAT_LOG_EVENT_UNFILTERED` is useless
 - Use dedicated events instead, for example the swing timer below
+- A kill (FRV-696, ForeverMarket 1.189; checked against the source of 1.60.1.71542, not yet verified in game): `PARTY_KILL(attackerGUID, targetGUID)` (`UnitDocumentation.lua`, `SynchronousEvent`; both GUIDs `SecretWhenUnitIdentityRestricted`, so both are checked with `issecretvalue` before they are compared). It says who of the group killed what; ForeverMarket takes it when the attacker is `UnitGUID("player")` or `UnitGUID("pet")` (`UnitGUID` has the same secret flag) and the target a `Creature` GUID, and books nothing inside an instance (`IsInInstance`, `InstanceDocumentation.lua`, no secret flag). It is the only sign of a kill without loot at level 60, where no experience message comes
 
 ## Swing timer
 
