@@ -49,7 +49,6 @@ local table_sort = table.sort
 local GREY = "|cFF9D9D9D"
 local ORANGE = "|cFFFF9933"
 local GREEN = "|cFF33FF66"
-local BLUE = "|cFF66CCFF"
 local WHITE = "|cFFFFFFFF"
 local LABEL = "|cFFB0B0B0"
 local HEAD = "|cFFFFD100"
@@ -57,7 +56,6 @@ local HEAD = "|cFFFFD100"
 local BUY_LIST_W = 540   -- the list's width, from the window's inset (its columns: 220 + 70 + 95 + 95 + 60)
 FM.BUY_LIST_W = BUY_LIST_W
 local QUEUE_KEEP = 2     -- Check all's requests waiting in the search queue at a time
-local LINE_H = 18        -- a listing line of the panel
 local BOUGHT_AGAIN = 1.5 -- seconds after a purchase before its item is checked again (a click buys the next one at once)
 local SAID_KEEP = 12     -- the bar names the last purchase this long
 local CLICK_PAUSE = 0.5  -- after a stackable item was bought, the selection moved on by itself, "Check price" became "Buy" or the
@@ -433,7 +431,7 @@ end
 --   "others"  the last line of a variant's row: n = the auctions of the item's other variants, which are not listed
 -- p: a search's every listing (an item's auctions with their links) or the snapshot's levels of others and yours; live: it
 -- is a search's. take: FM.BuyTake's answer for the bar's units. bonus: of a row of one "of the ..." variant; seen: that
--- variant's snapshot prices (SnapshotPrices), its lines until a search tells its listings (the snapshot's levels mix every
+-- variant's snapshot prices (FM.BuySnapshotPrices), its lines until a search tells its listings (the snapshot's levels mix every
 -- variant)
 function FM.BuyListingLines(p, take, bonus, live, seen)
     local lines, others = {}, 0
@@ -482,7 +480,7 @@ function FM.BuyListingLines(p, take, bonus, live, seen)
 end
 
 -- The snapshot's prices of a variant's row, cheapest first: what it saw of that variant, else the row's own price
-local function SnapshotPrices(row)
+function FM.BuySnapshotPrices(row)
     local prices = {}
     for _, g in ipairs(FM.GearListings(row.key) or {}) do
         if g.bonus == row.bonus then prices[#prices + 1] = g.buyout end
@@ -1088,58 +1086,6 @@ local LINE_TIPS = {
 }
 function FM.BuyLineTip(line) return LINE_TIPS[line.state]() end
 
--- The panel's listing line frames (the list's initializer)
-local function FillLine(frame, line)
-    if not frame.cells then
-        frame.tint = frame:CreateTexture(nil, "BACKGROUND")
-        frame.tint:SetAllPoints()
-        frame.tint:SetColorTexture(0.2, 0.9, 0.4, 0.14)
-        frame.cells = {}
-        for i, x in ipairs({ 4, 150, 230, 290 }) do
-            local fs = Text(frame)
-            fs:SetPoint("LEFT", frame, "LEFT", x, 0)
-            frame.cells[i] = fs
-        end
-        -- lit under the pointer: a click does something
-        frame.hover = frame:CreateTexture(nil, "HIGHLIGHT")
-        frame.hover:SetAllPoints()
-        frame.hover:SetColorTexture(1, 1, 1, 0.12)
-        FM.TableTip(frame, function(self)
-            local l = self.line
-            if not l then return end
-            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-            if type(l.link) == "string" then pcall(GameTooltip.SetHyperlink, GameTooltip, l.link) end
-            GameTooltip:AddLine(FM.BuyLineTip(l), 0.4, 0.75, 1, true)
-            GameTooltip:Show()
-        end, "hover")
-        frame:SetScript("OnClick", function(self) FM.BuyLineClick(self.line) end) -- guide: buy.auction, buy.level
-    end
-    frame.line = line
-    local state = line.state
-    frame.tint:SetShown(line.mark ~= nil or line.next == true)
-    frame.tint:SetColorTexture(0.2, 0.9, 0.4, line.next and 0.32 or 0.14)
-    frame.hover:SetShown(state == "buy" or state == "level")
-    frame:SetAlpha((state == "gone" or state == "old") and 0.5 or 1)
-    frame.cells[1]:SetWidth(state == "others" and 300 or 140)
-    local before = state == "own" and (BLUE .. "yours|r ") or state == "gone" and (GREY .. "gone|r ") or ""
-    if state == "others" then
-        frame.cells[1]:SetText(GREY .. "+ " .. Count(line.n) .. (line.n == 1 and " auction" or " auctions") .. " of other variants|r")
-        for i = 2, 4 do frame.cells[i]:SetText("") end
-    elseif type(line.link) == "string" then
-        -- an item's auction: its name with "of the ...", its buyout, its time left
-        frame.cells[1]:SetText(before .. line.link .. (line.qty > 1 and (GREY .. " x" .. Count(line.qty) .. "|r") or ""))
-        frame.cells[2]:SetText(Money(line.unit))
-        frame.cells[3]:SetText(GREY .. (IsNumber(line.left) and line.left > 0 and FM.FormatAge(line.left) or "-") .. "|r")
-        frame.cells[4]:SetText("")
-    else
-        local counted = state ~= "own" and state ~= "gone" and line.qty > 0
-        frame.cells[1]:SetText(before .. Money(line.unit))
-        frame.cells[2]:SetText(line.qty > 0 and ("x" .. Count(line.qty)) or "")
-        frame.cells[3]:SetText(counted and (GREY .. Count(line.sum) .. "|r") or "")
-        frame.cells[4]:SetText(counted and (GREY .. Money(line.cost) .. "|r") or "")
-    end
-end
-
 -- The bar's boxes lose the cursor: one being typed into would keep its old number when a click sets another
 local function LeaveBoxes()
     local bar = U.frame and U.frame.buyBar
@@ -1175,73 +1121,17 @@ function FM.BuyLineClick(line)
     return true
 end
 
--- The listings panel right of the list (geo: x, top, bottom, w in the table frame)
+-- The listings panel right of the list (geo: x, top, bottom, w in the table frame; ui/Listings.lua)
 local function CreatePanel(f, geo)
-    local panel = CreateFrame("Frame", nil, f)
-    panel:SetPoint("TOPLEFT", f, "TOPLEFT", geo.x, geo.top)
-    panel:SetPoint("BOTTOMRIGHT", f, "TOPLEFT", geo.x + geo.w, geo.bottom)
-    local edge = panel:CreateTexture(nil, "ARTWORK")
-    edge:SetColorTexture(1, 1, 1, 0.15)
-    edge:SetPoint("TOPLEFT", panel, "TOPLEFT", -8, 0)
-    edge:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", -8, 0)
-    edge:SetWidth(1)
-
-    panel.icon = panel:CreateTexture(nil, "ARTWORK")
-    panel.icon:SetSize(18, 18)
-    panel.icon:SetPoint("TOPLEFT", panel, "TOPLEFT", 2, -2)
-    panel.title = Text(panel, "GameFontHighlight")
-    panel.title:SetPoint("LEFT", panel.icon, "RIGHT", 6, 0)
-    panel.title:SetPoint("RIGHT", panel, "TOPRIGHT", -84, -11)
-
-    local refresh = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    refresh:SetSize(76, 20)
-    refresh:SetText("Refresh")
-    refresh:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -1)
-    refresh:SetScript("OnClick", function() -- guide: buy.refresh
-        if not U.selKey then return end
-        Ask(U.selKey, true, not FM.SearchRequestState(U.selKey, "buy")) -- a new search, also when the price is fresh
-        FollowAnswer()
-        UpdateBar() -- what the check waits for shows at once
-        FM.RefreshTable()
-    end)
-    refresh:SetMotionScriptsWhileDisabled(true)
-    Tip(refresh, "Refresh", "Checks the selected item's listings at the Auction House again now.", "hover")
-    panel.refresh = refresh
-
-    panel.info = Text(panel)
-    panel.info:SetPoint("TOPLEFT", panel, "TOPLEFT", 2, -28)
-    panel.info:SetPoint("RIGHT", panel, "TOPRIGHT", -2, -34)
-
-    panel.heads = {}
-    for i, x in ipairs({ 4, 150, 230, 290 }) do
-        local fs = Text(panel, "GameFontNormalSmall")
-        fs:SetPoint("TOPLEFT", panel, "TOPLEFT", x, -48)
-        panel.heads[i] = fs
-    end
-    local line = panel:CreateTexture(nil, "ARTWORK")
-    line:SetColorTexture(1, 1, 1, 0.15)
-    line:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -62)
-    line:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -62)
-    line:SetHeight(1)
-
-    local box = CreateFrame("Frame", nil, panel, "WowScrollBoxList")
-    box:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -64)
-    box:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -12, 2)
-    local bar = CreateFrame("EventFrame", nil, panel, "MinimalScrollBar")
-    bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 4, 0)
-    bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 4, 0)
-    bar:SetHideIfUnscrollable(true)
-    local view = CreateScrollBoxListLinearView()
-    view:SetElementExtent(LINE_H)
-    view:SetElementInitializer("Button", FillLine)
-    ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)
-    panel.box = box
-
-    panel.empty = Text(panel)
-    panel.empty:SetPoint("TOPLEFT", panel, "TOPLEFT", 4, -72)
-    panel.empty:SetPoint("RIGHT", panel, "RIGHT", -4, 0)
-    panel.empty:SetWordWrap(true)
-    panel:Hide()
+    local panel = FM.ListingsPanel(f, geo, { cols = { 4, 150, 230, 290 }, othersW = 300, takes = { buy = true, level = true },
+        Click = FM.BuyLineClick, Tip = FM.BuyLineTip, refreshTip = "Checks the selected item's listings at the Auction House again now.",
+        Refresh = function()
+            if not U.selKey then return end
+            Ask(U.selKey, true, not FM.SearchRequestState(U.selKey, "buy")) -- a new search, also when the price is fresh
+            FollowAnswer()
+            UpdateBar() -- what the check waits for shows at once
+            FM.RefreshTable()
+        end })
     FM.TourAnchor("table.buyPanel", panel)
     return panel
 end
@@ -1422,13 +1312,7 @@ UpdateBar = function()
     end
     -- the panel
     if not (panel and panel:IsShown()) then return end
-    panel.icon:SetShown(key ~= nil)
-    if key then
-        panel.icon:SetTexture(FM.TableItemIcon and FM.TableItemIcon(key) or "Interface\\Icons\\INV_Misc_QuestionMark")
-    end
-    panel.title:SetText(row and QualityName(key, row.name) or (GREY .. "Listings|r"))
-    panel.refresh:SetEnabled(key ~= nil and FM.ahOpen == true) -- also while a check waits (FRV-728)
-    local seen = bonus and not at and SnapshotPrices(row) or nil
+    local seen = bonus and not at and FM.BuySnapshotPrices(row) or nil
     local lines = FM.BuyListingLines(p, take, bonus, at ~= nil, seen)
     local item, yours = false, 0
     -- the auction the next click buys (or the one being bought) stands out
@@ -1439,7 +1323,6 @@ UpdateBar = function()
         l.next = nextID and l.auctionID == nextID and l.state ~= "own" or nil
     end
     local heads = item and { "Auction", "Buyout", "Time left", "" } or { "Price", "Units", "Total units", "Total gold" }
-    for i, fs in ipairs(panel.heads) do fs:SetText(heads[i]) end
     local info
     if not key then
         info = ""
@@ -1455,20 +1338,15 @@ UpdateBar = function()
         local t = r.last and r.last.t
         info = (bonus and seen[1] or not bonus and p) and t and ("Snapshot of " .. FM.FormatAge(FM.Now() - t) .. " ago  ·  not checked live") or "Not seen on the AH yet"
     end
-    panel.info:SetText(GREY .. info .. "|r")
-    local sig = table.concat({ tostring(row and row.id), tostring(at), tostring(p), tostring(take and take.units), #lines, tostring(nextID), table.concat(seen or {}, ",") }, ":")
-    if panel.sig ~= sig then
-        panel.sig = sig
-        if CreateDataProvider then panel.box:SetDataProvider(CreateDataProvider(lines), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition) end
-    end
     local empty
     if not key then
         empty = "Select a row: its listings show here, cheapest first."
     elseif not lines[1] then
         empty = (p and p.browse) and "Its listings show once Refresh has checked it." or (at and "None listed." or "No listings seen yet.")
     end
-    panel.empty:SetText(empty and (GREY .. empty .. "|r") or "")
-    panel.empty:SetShown(empty ~= nil)
+    FM.ListingsShow(panel, { key = key, name = row and QualityName(key, row.name), info = info, heads = heads, lines = lines, empty = empty,
+        sig = table.concat({ tostring(row and row.id), tostring(at), tostring(p), tostring(take and take.units), #lines, tostring(nextID),
+            table.concat(seen or {}, ",") }, ":") })
 end
 FM.BuyUpdateBar = function() UpdateBar() end
 

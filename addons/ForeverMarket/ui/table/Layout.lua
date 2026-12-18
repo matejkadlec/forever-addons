@@ -98,9 +98,10 @@ local function LayoutColumns()
     local iconRoom = tab.inlineIcon and 0 or 22 -- room for the row icon left of the first column
     T.frame.headerLine:ClearAllPoints()
     T.frame.headerLine:SetPoint("TOPLEFT", T.frame, "TOPLEFT", 14, TOP + 1 - shift)
-    if tab.buy and FM.BUY_LIST_W then
-        -- Buy: the listings panel takes the right of the window (FRV-97, ui/Buy.lua)
-        T.frame.headerLine:SetPoint("TOPRIGHT", T.frame, "TOPLEFT", 14 + FM.BUY_LIST_W, TOP + 1 - shift)
+    local width = T.ListWidth(tab)
+    if width then
+        -- Buy and Sell: the listings panel takes the right of the window (FRV-97, FRV-734, ui/Listings.lua)
+        T.frame.headerLine:SetPoint("TOPRIGHT", T.frame, "TOPLEFT", 14 + width, TOP + 1 - shift)
     else
         T.frame.headerLine:SetPoint("TOPRIGHT", T.frame, "TOPRIGHT", -14, TOP + 1 - shift)
     end

@@ -153,6 +153,12 @@ GUIDE.clicks = {
         text = "The next click on Buy buys this auction, also above Up to; clicked again, the cheapest one again. Yours, one that is gone and a snapshot's price take no click: the line's tooltip says so." },
     { id = "buy.level", section = "market", where = "A price of a stackable item in Buy's listings panel", keys = "Click", hint = "buy down to this price",
         text = "Sets the bar to buy down to this price: all units up to it, at most what the row still needs (Shift held: all of them), and the price as Up to." },
+    { id = "sell.bag", section = "market", where = "An item in your bags at the Auction House", keys = "Right-click",
+        text = "Blizzard's Sell page takes the item as always, and its row on Sell is selected too, with its price checked." },
+    { id = "sell.refresh", section = "market", where = "Sell's listings panel", keys = "Refresh",
+        text = "Checks the selected item's price at the Auction House again now." },
+    { id = "sell.listing", section = "market", where = "A listing in Sell's listings panel", keys = "Click", hint = "list 1c under this price",
+        text = "Sets the bar's price 1c under this listing, yours at its own price; the line under the list says where your price stands." },
     { id = "sell.post", section = "market", where = "Sell's post bar", keys = "Post",
         text = "Posts the auction; a price under half the cheapest listing, or an estimate you did not change, needs a second click." },
     { id = "auctions.cancel", section = "market", where = "A running auction on Auctions", keys = "Ban icon",
@@ -226,7 +232,7 @@ GUIDE.clicks = {
     { id = "buy.select", section = "rows", where = "A Buy row", keys = "Click", click = "BUTTON1", hint = "select it: its listings on the right, the bar under them",
         tabs = { "buy" }, text = "Selects the row for the listings panel and the bar; at the Auction House its price is checked, unless it was within the last minute." },
     { id = "sell.select", section = "rows", where = "A Sell row", keys = "Click", click = "BUTTON1", hint = "select it for the post bar",
-        tabs = { "sell" }, text = "Selects the row for the post bar; at the Auction House its price is checked, unless it was within the last minute." },
+        tabs = { "sell" }, text = "Selects the row for the post bar and the listings panel; at the Auction House its price is checked, unless it was within the last minute." },
 
     -- the sniper
     { id = "snipe.wheel", section = "sniper", where = "Anywhere on the screen while sniping runs", keys = "Mouse wheel",
