@@ -12,10 +12,18 @@
 --     are only the other kills'. A kill's time since the last kill of either kind goes to its own kind's clock, so
 --     the two clocks add up to the time farmed. Without Questie's answer a kill is no elite's. A kill inside an
 --     instance (dungeon, raid) counts in neither clock, its loot is booked
+--   * the kill event (PARTY_KILL, FRV-696): a creature killed by you or your pet, in the open world, is one kill more (k
+--     one above the mob's kills so far); its experience message (matched by the name, either may come first, within 2
+--     seconds) and its loot do not count it again. A message or a corpse no event told counts as before. A secret GUID,
+--     another player's kill, a target that is no creature and anything inside an instance book nothing
+--   * the event's kill goes to a cell (a 50 x 50 grid over the map you stand on) per mob: kills and the seconds since
+--     the event's kill before it, none when that is over 5 minutes ago; the cell keeps the subzone's name last read
+--     there. A place the client does not tell, or a secret one, books no cell; the kill still counts
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
+    "scan/GatherLog.lua" }
 
 local NPC = "1234"
 local CORPSE = "Creature-0-5250-0-12-" .. NPC .. "-0000ABCD01"
@@ -321,4 +329,182 @@ H.test("farm log: a kill Questie does not answer for is no elite's", function()
     FM.FarmLootReady()
     H.eq(r.farm.kills, 1, "an ordinary kill")
     H.eq(r.farm.eliteKills, nil, "no elite kill")
+end)
+
+---------------------------------------------------------------- the kill event and the places (FRV-696)
+
+local ME, PET = "Player-6842-00CB83C3", "Pet-0-5250-0-12-1860-0100AB00CD"
+
+-- The AddOn with the kill event's world: Questie's names, a hunter's pet, a place on a map (env.place = { map, x, y,
+-- subzone }, x and y from 0 to 1) and env.secret, the value the client keeps secret
+local function LoadKills()
+    local FM, env, r = Load()
+    env.COMBATLOG_XPGAIN_FIRSTPERSON = "%s dies, you gain %d experience."
+    env.UnitGUID = function(unit) return unit == "player" and ME or unit == "pet" and PET or nil end
+    env.IsInInstance = function() return env.inside == true, env.inside and "party" or "none" end
+    env.place = { 1448, 0.501, 0.25, "Jadefire Glen" }
+    env.C_Map = { GetBestMapForUnit = function() return env.place[1] end,
+        GetPlayerMapPosition = function() return { GetXY = function() return env.place[2], env.place[3] end } end }
+    env.GetSubZoneText = function() return env.place[4] end
+    FM.IsSecret = function(value) return value ~= nil and value == env.secret end
+    FM.QuestieNPC = function(id)
+        if id == 7428 then return { name = "Frostmaul Giant", minLevel = 57, maxLevel = 58, rank = 1 } end
+        if id == 1234 then return { name = "Ghoul", minLevel = 55, maxLevel = 56, rank = 0 } end
+        return nil
+    end
+    env.clock = 1000
+    return FM, env, r
+end
+
+local function Guid(npc, spawn) return "Creature-0-5250-0-12-" .. npc .. "-0000AB" .. spawn end
+local function Ghoul(spawn) return Guid(NPC, spawn) end
+local GHOUL_XP = "Ghoul dies, you gain 120 experience."
+
+H.test("farm log: a kill without loot counts by the kill event, looted afterwards it counts once (FRV-696)", function()
+    local FM, env, r = LoadKills()
+    FM.FarmPartyKill(ME, CORPSE)
+    local mob = r.farm.mobs[NPC]
+    H.same({ FM.FarmKills(mob), mob.l, FM.farmLooted }, { 1, 0, 1 }, "one kill, no corpse looted, told to the Farm tab")
+    H.same({ mob.n, mob.lv, mob.el }, { "Ghoul", 55, nil }, "its name and level, no elite")
+    FM.FarmPartyKill(ME, CORPSE)
+    H.eq(FM.FarmKills(mob), 1, "the event twice for one mob: one kill")
+    env.loot = { { guid = CORPSE, coins = 250 } }
+    FM.FarmLootReady()
+    H.same({ FM.FarmKills(mob), mob.l, mob.c }, { 1, 1, 250 }, "its loot booked, still one kill")
+    -- corpses looted before the event was there: the event adds one to them, the loot catches up
+    mob.l, mob.k = 10, 0
+    FM.FarmPartyKill(ME, OTHER)
+    H.eq(FM.FarmKills(mob), 11, "the eleventh kill")
+    env.loot = { { guid = OTHER, coins = 250 } }
+    FM.FarmLootReady()
+    H.eq(FM.FarmKills(mob), 11, "looted: still eleven")
+    -- a corpse no event told (a group member's kill): the loot counts it
+    env.loot = { { guid = Ghoul("CD03"), coins = 250 } }
+    FM.FarmLootReady()
+    H.eq(FM.FarmKills(mob), 12, "a kill only its loot told")
+end)
+
+H.test("farm log: experience counts a kill only when no event took it, whichever comes first (FRV-696)", function()
+    local FM, env, r = LoadKills()
+    FM.FarmPartyKill(ME, Ghoul("0001"))
+    FM.FarmXP(GHOUL_XP)
+    env.FlushTimers()
+    local mob = r.farm.mobs[NPC]
+    H.eq(FM.FarmKills(mob), 1, "event, then experience: one")
+    FM.FarmXP(GHOUL_XP)
+    FM.FarmPartyKill(ME, Ghoul("0002"))
+    env.FlushTimers()
+    H.eq(FM.FarmKills(mob), 2, "experience, then event: one more")
+    FM.FarmXP(GHOUL_XP)
+    FM.FarmXP(GHOUL_XP)
+    FM.FarmPartyKill(ME, Ghoul("0003"))
+    FM.FarmPartyKill(ME, Ghoul("0004"))
+    env.FlushTimers()
+    H.eq(FM.FarmKills(mob), 4, "two mobs at once: two more")
+    FM.FarmXP(GHOUL_XP)
+    H.eq(FM.FarmKills(mob), 4, "a message alone waits for its event")
+    env.FlushTimers()
+    H.eq(FM.FarmKills(mob), 5, "none came: experience counts it, as before")
+    -- another mob's event does not take the message
+    FM.FarmXP(GHOUL_XP)
+    FM.FarmPartyKill(ME, Guid("7428", "0005"))
+    env.FlushTimers()
+    H.same({ FM.FarmKills(mob), FM.FarmKills(r.farm.mobs["7428"]) }, { 6, 1 }, "the ghoul and the giant")
+    H.eq(r.farm.mobs["7428"].el, true, "the giant is an elite")
+end)
+
+H.test("farm log: a message's kill is taken by an event whose mob has no name (FRV-696)", function()
+    local FM, env, r = LoadKills()
+    FM.QuestieNPC = nil
+    FM.FarmPartyKill(ME, CORPSE)
+    FM.FarmXP(GHOUL_XP)
+    env.FlushTimers()
+    H.same({ FM.FarmKills(r.farm.mobs[NPC]), next(r.farm.names) }, { 1, nil }, "one kill, booked by its NPC ID")
+end)
+
+H.test("farm log: the pet's kill counts; another's, a player killed and a secret GUID do not (FRV-696)", function()
+    local FM, env, r = LoadKills()
+    FM.FarmPartyKill(PET, CORPSE)
+    local mob = r.farm.mobs[NPC]
+    H.eq(FM.FarmKills(mob), 1, "the pet's")
+    FM.FarmPartyKill("Player-6842-0BADCAFE", OTHER)
+    FM.FarmPartyKill(ME, "Player-6842-0BADCAFE")
+    FM.FarmPartyKill(nil, OTHER)
+    FM.FarmPartyKill(ME, nil)
+    env.secret = OTHER
+    FM.FarmPartyKill(ME, OTHER)
+    env.secret = ME
+    FM.FarmPartyKill(ME, Ghoul("0002"))
+    H.same({ FM.FarmKills(mob), FM.farmLooted }, { 1, 1 }, "a party member's, a player, nothing, a secret target or attacker: none")
+    H.eq(next(r.farm.mobs, NPC), nil, "no other mob")
+end)
+
+H.test("farm log: a place's cell, 0 to 2499 from the top left of the map (FRV-696)", function()
+    local FM = LoadKills()
+    H.same({ FM.FarmCell(0, 0), FM.FarmCell(19, 0), FM.FarmCell(20, 0), FM.FarmCell(0, 20), FM.FarmCell(501, 250),
+        FM.FarmCell(1000, 1000) }, { 0, 0, 1, 50, 12 * 50 + 25, 2499 }, "50 columns of 50 rows")
+end)
+
+H.test("farm log: kills of one place share a cell with their seconds, a longer pause adds none (FRV-696)", function()
+    local FM, env, r = LoadKills()
+    local cell = 12 * 50 + 25
+    for i, at in ipairs({ 1000, 1040, 1100, 1400, 1701 }) do
+        env.clock = at
+        FM.FarmPartyKill(ME, Ghoul("000" .. i))
+    end
+    -- 0 + 40 + 60 + 300 (the longest pause that counts) + 0 (301 seconds)
+    H.same(r.farm.cells, { [1448] = { [cell] = { [NPC] = { k = 5, t = 400 } } } }, "five kills, 400 seconds")
+    H.same(r.farm.cellNames, { [1448] = { [cell] = "Jadefire Glen" } }, "the subzone")
+    -- a giant a step away, in the same cell, where the client names no subzone; then another cell
+    env.place = { 1448, 0.505, 0.255, "" }
+    env.clock = 1711
+    FM.FarmPartyKill(ME, Guid("7428", "0006"))
+    H.same(r.farm.cells[1448][cell], { [NPC] = { k = 5, t = 400 }, ["7428"] = { k = 1, t = 10 } }, "an entry per mob")
+    H.eq(r.farm.cellNames[1448][cell], "Jadefire Glen", "an empty name does not replace it")
+    env.place = { 1448, 0.521, 0.255, "Bloodvenom Post" }
+    env.clock = 1731
+    FM.FarmPartyKill(ME, Ghoul("0007"))
+    H.same(r.farm.cells[1448][cell + 1], { [NPC] = { k = 1, t = 20 } }, "the next cell: the seconds go with the kill they end in")
+    H.eq(r.farm.cellNames[1448][cell + 1], "Bloodvenom Post", "its subzone")
+    -- the pace of the looted corpses stays the old log's
+    H.same({ r.farm.kills, r.farm.active }, { 0, 0 }, "kills and active count corpses looted only")
+end)
+
+H.test("farm log: no cell from a place the client does not tell or keeps secret, the kill still counts (FRV-696)", function()
+    local FM, env, r = LoadKills()
+    env.secret = 0.501
+    FM.FarmPartyKill(ME, Ghoul("0001"))
+    env.secret = nil
+    env.place = {}
+    FM.FarmPartyKill(ME, Ghoul("0002"))
+    H.same({ r.farm.cells, r.farm.cellNames, FM.FarmKills(r.farm.mobs[NPC]) }, { nil, nil, 2 }, "two kills, no place")
+    env.place = { 1448, 0.501, 0.25, "Jadefire Glen" }
+    env.secret = "Jadefire Glen"
+    env.clock = 1030
+    FM.FarmPartyKill(ME, Ghoul("0003"))
+    H.same({ r.farm.cells[1448][625], r.farm.cellNames }, { { [NPC] = { k = 1, t = 30 } }, nil }, "a secret name: the cell without one")
+end)
+
+H.test("farm log: the kill event books nothing inside an instance, loot and experience count there as before (FRV-696)", function()
+    local FM, env, r = LoadKills()
+    FM.FarmPartyKill(ME, Ghoul("0001"))
+    env.FlushTimers()
+    env.inside = true
+    env.clock = 1010
+    FM.FarmPartyKill(ME, CORPSE)
+    local mob = r.farm.mobs[NPC]
+    H.same({ FM.FarmKills(mob), r.farm.killLast }, { 1, 1000 }, "no kill, no clock")
+    H.same(r.farm.cells, { [1448] = { [625] = { [NPC] = { k = 1, t = 0 } } } }, "no place")
+    FM.FarmXP(GHOUL_XP)
+    env.FlushTimers()
+    H.eq(FM.FarmKills(mob), 2, "its experience counts")
+    env.loot = { { guid = CORPSE, coins = 250 } }
+    FM.FarmLootReady()
+    H.eq(mob.l, 1, "its loot is booked")
+end)
+
+H.test("farm log: PARTY_KILL reaches the log (FRV-696)", function()
+    local FM, env, r = LoadKills()
+    env.FireEvent("PARTY_KILL", ME, CORPSE)
+    H.eq(r.farm.mobs[NPC] and FM.FarmKills(r.farm.mobs[NPC]), 1, "one kill")
 end)

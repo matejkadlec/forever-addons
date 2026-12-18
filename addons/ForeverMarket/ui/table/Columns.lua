@@ -265,7 +265,7 @@ local FARM_COLUMNS = {
         sort = function(r) return r.gph end, default = true },
     { title = "Per kill", tip = "Per kill: what one kill brings without rare drops; on a herb node's or ore vein's row what one node brings.",
         width = 96, text = function(r) return Money(r.perKill) end, sort = function(r) return r.perKill end },
-    { title = "Kills/h", tip = "Kills/h: the kills per hour the row counts: yours over 30+ minutes of your farm log, else 60; an elite's yours over 30+ minutes of your elite kills, else 25; at most 12 per spawn point of the mob. On a herb node's or ore vein's row the nodes per hour of your own gathering or mining in that zone. The row's tooltip says which.",
+    { title = "Kills/h", tip = "Kills/h: the kills per hour the row counts: yours on mobs of its 5 levels (56 to 60) after 30 minutes of kills there, else on the nearest levels that have them, else 60; an elite's yours on elites, else 25; at most 12 per spawn point of the mob in the row's zone. On a herb node's or ore vein's row the nodes per hour of your own gathering or mining in that zone. The row's tooltip says which.",
         width = 56, text = function(r) return r.noRate and "" or string_format("%.0f", r.kph or 0) end, sort = function(r) return r.kph end },
     { title = "Best drop", width = 182, align = "LEFT", text = function(r)
         local p = r.parts and r.parts[1]

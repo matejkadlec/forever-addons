@@ -20,13 +20,16 @@ local _, FM = ...
 --   * skins: when you skin, from ForeverArtisan's skinning log (which mobs, what yield), else your farm log's skins;
 --     a beast known for its leather (Devilsaurs, Mount Hyjal's fel beasts; KNOWN_SKINS, FRV-300) what your skins of all
 --     the mobs known for that leather gave once they are 50 (FRV-664, FM.FarmSkinPool), before that one unit of it per
---     skin, a guess until 5 skins of your own
+--     skin, a guess until 5 skins of your own; any other beast without 5 skins of its own the skin of its level: what
+--     your skins of the mobs within 2 levels of it gave (FRV-695, FM.FarmLevelSkins), a guess
 --   * prices: the lower of the latest deep scan's (others' cheapest - 1c) and the usual price (FM.UsualPrice, the last
 --     7 days; FRV-694: one scan's spike ranks no farm), after the 5% cut, or the vendor price when that is more. An AH
 --     good counts at that price only for a share of
 --     its buyers per day, the rest of what a session brings at the vendor price (FRV-297, FM.FarmDepthValue); a session's hours: the filter farmSession
---   * kills per hour: yours (over 30+ minutes of farming), else 60; an elite's yours over 30+ minutes of elite kills,
---     else 25 (FM.FarmPace); at most 12 per spawn point
+--   * kills per hour (FRV-698): yours on mobs of the row's 5 levels (56 to 60) once the farm log's cells hold 30 minutes
+--     of them, else of the nearest 5 levels that do (FM.FarmBands, FM.FarmBandPace), an elite's from elites alone; while
+--     no 5 levels do, the log's pace over every level (FM.FarmPace), else 60, an elite 25. At most 12 per spawn point of
+--     the row's zone, for a mob whose points are spawn points (FM.FarmSpawnCap)
 --   * Conf. (confidence, "Sure" until 1.173; FRV-299, FM.FarmSure): "yours", "rates" or "guess", how much of a row is measured
 --   * dungeons (FRV-303): with the Dungeons checkbox the mobs whose every spawn point is in a dungeon too, rank 0 or 1,
 --     with their value per kill and no rate (no Gold/h, no Kills/h: what you kill alone and how a group shares is yours
@@ -62,7 +65,10 @@ local AH_CUT = 0.05
 local DEFAULT_KPH = 60
 local ELITE_KPH = 25          -- an elite's kills per hour until the farm log holds 30 minutes of yours (FRV-298)
 local MIN_ACTIVE = 1800       -- your kills per hour count after 30 minutes of farming
+local BAND_LEVELS = 5         -- FRV-698: ... on mobs of the same 5 levels: 56 to 60 is band 12
 local RESPAWN_PER_HOUR = 12   -- a spawn point gives at most a kill every 5 minutes
+local SIGHTINGS_FROM = 200000 -- FRV-698: Forever's new mobs: Questie's points of them are sightings on a grid of about 25
+                              -- yards (up to 128 a mob), no spawn points
 local OWN_DROPS_FROM = 20     -- your own drops replace Questie's after 20 kills
 local OWN_COINS_FROM = 5
 local MIN_DROP_VALUE = 5      -- copper per kill from drops to look at a mob at all
@@ -77,6 +83,9 @@ local OWN_SKINS_FROM = 5      -- your farm log's skins of a mob count from 5, an
 local POOL_SKINS_FROM = 50    -- FRV-664: your skins of all the mobs known for one leather count for each of them from 50
 local POOL_OWN_FROM = 100     -- ... and a mob's own replace them from 100: a Fel Hide is one skin in 30, worth as much as
                               -- 20 Fel Leathers, so 15 skins of one mob say little about it
+local LEVEL_SKINS = 2         -- FRV-695: the skin of a beast's level: your skins of mobs within 2 levels of it ...
+local LEVEL_SKINS_FROM = 20   -- ... out of at least 20. Against the measured skins of 238 mobs its median is 0.97 of the
+                              -- truth, off by x1.14 at most for half of them; 1 to 4 skins of the mob itself are further off
 local FEL_HIDE_SHARE = 0.045  -- FRV-300: one skin is one item, a Fel Hide in 4.5% of them (the AH's flow of 2026-12-02:
                               -- 810 hides to 18,146 leathers a day)
 -- FRV-300: leathers whose mobs are known, for beasts you have not skinned yet: one unit a skin (one item a skin, as
@@ -94,29 +103,40 @@ local BEAST_ITEMS = { [2318] = true, [2319] = true, [4234] = true, [4304] = true
     [14227] = true, [19933] = true,                -- Ironweb Spider Silk (spiders), Glowing Scorpid Blood (scorpids)
     [3404] = true, [2799] = true, [11837] = true,  -- Buzzard Wing (buzzards, rocs), Gorilla Fang, Gorishi Scent Gland
     [11404] = true }                               -- Evil Bat Eye (bats)
+-- FRV-695: of those what only beasts without a skin drop: spiders, carrion birds and rocs, the Gorishi silithids (no mob
+-- Questie names one of them for has a leather there)
+local NO_SKIN_ITEMS = { [14227] = true, [3404] = true, [11837] = true }
 -- Beasts by NPC ID that none of these items names: the hostile ones Questie rates a drop for. A drop cannot tell them
 -- (owlbeasts share the birds' Giant Egg and drop coins); the 36 of them in the maintainer's log never dropped a coin
 local BEASTS = {
-    -- spiders
-    30, 43, 217, 442, 471, 505, 539, 569, 769, 930, 949, 1111, 1184, 1185, 1195, 1505, 1555, 1780, 1781, 1986,
-    1998, 1999, 2000, 2001, 2348, 2349, 2350, 2563, 2565, 3819, 3820, 3821, 4005, 4006, 4007, 4040, 4263, 4264,
-    4376, 4377, 4378, 4379, 4412, 4413, 4414, 4415, 5856, 11921, 14532, 221169,
-    -- scorpids, silithids, beetles, worms
-    3125, 3250, 3251, 3252, 3281, 3503, 4130, 4131, 4133, 5244, 5245, 5246, 5247, 5455, 5456, 5457, 5458, 5459,
-    8925, 8932, 11787, 11788, 11789,
+    -- scorpids, the Barrens' silithids
+    3125, 3250, 3251, 3252,
     -- wolves, hyenas, cats
     118, 833, 834, 923, 1547, 1549, 1765, 1922, 2042, 2043, 2070, 2237, 2730, 2926, 2958, 2960, 3121, 3566,
     3619, 3823, 3824, 4067, 4126, 4127, 4688, 5984, 8959, 8960, 9690, 11361, 11365, 209524,
     -- bears, boars
     345, 822, 1186, 1188, 1778, 1815, 2163, 2351, 2966, 3225, 3809, 3810, 3811, 4535, 7443, 7445,
-    -- birds, hippogryphs, gryphons, wyverns, chimaeras
-    154, 199, 428, 1109, 2536, 2969, 2970, 2971, 3249, 4011, 4012, 4013, 4014, 4031, 4154, 4158, 6377, 6378,
-    6379, 6380, 7447, 7449, 12801, 12802, 221312, 221324, 222699,
+    -- thunderhawks, hippogryphs, gryphons, wyverns, chimaeras
+    3249, 4011, 4012, 4013, 4014, 4031, 6377, 6378, 6379, 6380, 7447, 7449, 12801, 12802, 221312, 221324,
     -- raptors, lizards, crocolisks, turtles, snakes
     1353, 1693, 2089, 3130, 3131, 3231, 3238, 3239, 3240, 3254, 3257, 3473, 4042, 4044, 4841, 6501, 6504, 8095,
     9163, 9166, 9318, 9683, 9684, 11371,
     -- sea
-    2185, 3228, 3721, 4374, 4821, 4822, 5434, 6347, 6349, 12207,
+    2185, 3721, 4374, 6347, 6349, 12207,
+}
+-- ... and the ones no skinning knife works on (FRV-695): never the skin of their level
+local BEASTS_NO_SKIN = {
+    -- spiders
+    30, 43, 217, 442, 471, 505, 539, 569, 769, 930, 949, 1111, 1184, 1185, 1195, 1505, 1555, 1780, 1781, 1986,
+    1998, 1999, 2000, 2001, 2348, 2349, 2350, 2563, 2565, 3819, 3820, 3821, 4005, 4006, 4007, 4040, 4263, 4264,
+    4376, 4377, 4378, 4379, 4412, 4413, 4414, 4415, 5856, 11921, 14532, 221169,
+    -- silithids, beetles, worms
+    3281, 3503, 4130, 4131, 4133, 5244, 5245, 5246, 5247, 5455, 5456, 5457, 5458, 5459, 8925, 8932, 11787, 11788,
+    11789,
+    -- vultures, crows, swoops
+    154, 199, 428, 1109, 2536, 2969, 2970, 2971, 4154, 4158, 222699,
+    -- crabs, a shark
+    3228, 4821, 4822, 5434,
 }
 -- Battlegrounds Questie's dungeon table holds too (Alterac Valley, Warsong Gulch, Arathi Basin): no dungeon (FRV-303)
 local NOT_DUNGEONS = { [2597] = true, [3277] = true, [3358] = true }
@@ -184,11 +204,60 @@ function FM.FarmPace(active, kills, default)
     return default, false
 end
 
+-- The band of 5 levels a level is in (FRV-698): 1 = 1 to 5, 12 = 56 to 60
+local function Band(level)
+    return math_max(1, math.ceil(level / BAND_LEVELS))
+end
+
+-- Your kills and seconds per band of 5 mob levels (FRV-698), out of the farm log's cells (scan/FarmLog.lua, FRV-696) and
+-- its mobs, which hold each one's level and whether it is an elite. A mob without a level (no Questie) is in no band.
+-- Returns { [band] = { k = kills, t = seconds } } of the ordinary mobs and the same of the elites
+function FM.FarmBands(cells, mobs)
+    local ordinary, elites = {}, {}
+    for _, map in pairs(type(cells) == "table" and cells or {}) do
+        for _, cell in pairs(map) do
+            for npc, entry in pairs(cell) do
+                local mob = type(mobs) == "table" and mobs[npc]
+                if mob and type(mob.lv) == "number" then
+                    local bands, band = mob.el and elites or ordinary, Band(mob.lv)
+                    local sum = bands[band] or { k = 0, t = 0 }
+                    bands[band] = sum
+                    sum.k, sum.t = sum.k + (tonumber(entry.k) or 0), sum.t + (tonumber(entry.t) or 0)
+                end
+            end
+        end
+    end
+    return ordinary, elites
+end
+
+-- Your kills per hour on mobs of a level (FRV-698): of its band once that holds 30 minutes with a kill, else of the
+-- nearest band that does (of two as near the higher one: its mobs die slower). Returns the pace, the lowest and highest
+-- level of the band it is from and whether that is the level's own band; nil while no band holds 30 minutes
+function FM.FarmBandPace(bands, level)
+    local own, best, away = Band(level), nil, nil
+    for band, sum in pairs(bands) do
+        if sum.t >= MIN_ACTIVE and sum.k > 0 then
+            local d = math.abs(band - own)
+            if not best or d < away or (d == away and band > best) then best, away = band, d end
+        end
+    end
+    if not best then return nil end
+    return bands[best].k / (bands[best].t / 3600), (best - 1) * BAND_LEVELS + 1, best * BAND_LEVELS, away == 0
+end
+
+-- The most kills an hour a mob's spawn points give (FRV-698): 12 each, points = those of the row's zone; nil without a
+-- limit: no points known, or one of Forever's new mobs, whose points are sightings
+function FM.FarmSpawnCap(npc, points)
+    npc, points = tonumber(npc), tonumber(points) or 0
+    if not npc or npc >= SIGHTINGS_FROM or points <= 0 then return nil end
+    return points * RESPAWN_PER_HOUR
+end
+
 -- How sure a row is (FRV-299), p = { drops = "yours" (20+ of your kills: drops and coins), "rates" (Questie's) or nil,
 -- average = your average of coins and other loot at that level was there, paceOwn = the kills per hour are yours,
 -- noBuyers = drops (skin items too) at the AH price without a buyers figure, cut = drops the market's depth cut,
--- knownSkin = the skin is the leather the mob is known for or your skins of its kind, without 5 of its own (FRV-300,
--- FRV-664), noRate = a dungeon row (FRV-303) }:
+-- knownSkin = the skin is the leather the mob is known for, or your skins of its kind or its level, without 5 of its own
+-- (FRV-300, FRV-664, FRV-695), noRate = a dungeon row (FRV-303) }:
 -- "guess" when any part is an estimate, else "yours" or "rates"
 function FM.FarmSure(p)
     if p.knownSkin or p.noRate then return "guess" end
@@ -201,7 +270,7 @@ end
 -- What kind of loot a mob has (FRV-664): "coins" (humanoids and the like, with their cloth and gear), "beast" (no
 -- coins, skinned or with what only beasts drop) or "none" (no coins, no beast: an elemental, a lasher). Your own corpses
 -- of it first: a coin on any of them, or none on 3. Else cloth of 5% or more in Questie's table (clothRate, percent)
--- means coins, and beast (your skins, a leather it is known for, one of BEAST_ITEMS Questie names for it, or BEASTS)
+-- means coins, and beast (your skins, a leather it is known for, one of BEAST_ITEMS Questie names for it, or the BEASTS)
 -- makes it a beast. nil when nothing tells: most such mobs drop coins (250 of the maintainer's 299 with 3 corpses), so the row
 -- keeps the average of all. mob = the farm log's entry or nil
 function FM.FarmLootKind(mob, clothRate, beast)
@@ -329,19 +398,40 @@ function FM.FarmSkinPool(logs)
     return pool
 end
 
+-- The skin of a level (FRV-695), for a beast without skins of its own: your skins of every other mob within 2 levels of
+-- level, summed as FM.FarmSkinPool does. logs = one { name, lv, special, artisan, own } per mob; left out are the mob
+-- itself (name), the mobs known for a special leather (special) and every item the pool gave fewer than 3 times. nil
+-- under 20 skins, or when no item is left
+function FM.FarmLevelSkins(logs, level, name)
+    local near = {}
+    for _, log in ipairs(logs) do
+        if not log.special and log.name ~= name and type(log.lv) == "number" and math.abs(log.lv - level) <= LEVEL_SKINS then
+            near[#near + 1] = log
+        end
+    end
+    local pool = FM.FarmSkinPool(near)
+    if pool.n < LEVEL_SKINS_FROM then return nil end
+    for key, n in pairs(pool.items) do
+        if n < POOL_SEEN_FROM then pool.items[key] = nil end
+    end
+    return next(pool.items) ~= nil and pool or nil
+end
+
 -- Which skins a row counts (FRV-300): ForeverArtisan's skinning log of the mob (artisanN skins), your farm log's own
 -- (ownN, from 5) or the leather the mob is known for (known = true); nil for none. Your own skins win: ForeverArtisan's
 -- from the first one, for a mob known for its leather from the first 5 (as the farm log's). Such a mob's kind (poolN =
 -- your skins of every mob known for that leather, its own with them, FM.FarmSkinPool) comes before its own skins from 50
--- until its own are 100 (FRV-664)
-function FM.FarmSkinSource(artisanN, ownN, known, poolN)
+-- until its own are 100 (FRV-664). A beast not known for a leather with a skin of its level (level = true,
+-- FM.FarmLevelSkins, FRV-695) counts that until it has 5 skins of its own in either log
+function FM.FarmSkinSource(artisanN, ownN, known, poolN, level)
     artisanN, ownN = tonumber(artisanN) or 0, tonumber(ownN) or 0
     if known and (tonumber(poolN) or 0) >= POOL_SKINS_FROM and math_max(artisanN, ownN) < POOL_OWN_FROM then
         return "its kind"
     end
-    if artisanN >= (known and OWN_SKINS_FROM or 1) then return "ForeverArtisan" end
+    if artisanN >= ((known or level) and OWN_SKINS_FROM or 1) then return "ForeverArtisan" end
     if ownN >= OWN_SKINS_FROM then return "your skins" end
     if known then return "known skin" end
+    if level then return "its level" end
     return nil
 end
 
@@ -540,12 +630,13 @@ local function VendorSell(key)
     return (ok and type(price) == "number" and price > 0) and price or nil
 end
 
--- Skinnable mobs and what one skin gives, from ForeverArtisan's skinning log
+-- Skinnable mobs and what one skin gives, from ForeverArtisan's skinning log: { [mob] = { n = skins, items = { [key] =
+-- units }, lv = the mean level of the mob skinned (nil: the log has none) } }
 local function SkinLog()
     local db = _G.ForeverArtisanSkinningDB
     local raw = type(db) == "table" and db.raw
-    local byMob, byLevel = {}, {}
-    if type(raw) ~= "table" then return byMob, byLevel end
+    local byMob, levels = {}, {}
+    if type(raw) ~= "table" then return byMob end
     for _, skin in pairs(raw) do
         if type(skin) == "table" and type(skin.mob) == "string" then
             local items = {}
@@ -556,16 +647,15 @@ local function SkinLog()
             byMob[skin.mob] = m
             m.n = m.n + 1
             for key, n in pairs(items) do m.items[key] = (m.items[key] or 0) + n end
-            local lv = skin.level
-            if type(lv) == "number" then
-                local l = byLevel[lv] or { n = 0, items = {} }
-                byLevel[lv] = l
-                l.n = l.n + 1
-                for key, n in pairs(items) do l.items[key] = (l.items[key] or 0) + n end
+            if type(skin.level) == "number" then
+                local sum = levels[skin.mob] or { 0, 0 }
+                levels[skin.mob] = sum
+                sum[1], sum[2] = sum[1] + skin.level, sum[2] + 1
+                m.lv = sum[1] / sum[2]
             end
         end
     end
-    return byMob, byLevel
+    return byMob
 end
 
 -- Skinnable mobs ForeverArtisan saw, by name: levels, the zone you skinned them most in, the map spot
@@ -661,7 +751,7 @@ function FM.ComputeFarm(onDone)
     local mineSkill = FM.GatherSkill and FM.GatherSkill(FM.GATHER_MINING) or 0    -- FRV-538: the vein rows'
     local gatherHead = GatherHead(r)
     local looted = FM.farmLooted or 0
-    local skinByMob, skinByLevel = SkinLog()
+    local skinByMob = SkinLog()
     local leatherOf = KnownSkins() -- FRV-300: the mobs known for their leather
     local knownSkin = skinSkill > 0 and leatherOf or {}
     local faction = UnitFactionGroup and UnitFactionGroup("player")
@@ -766,9 +856,15 @@ function FM.ComputeFarm(onDone)
         return skin, paper
     end
 
-    -- kills per hour: yours, and an elite's (FRV-298)
-    local kph, kphOwn = FM.FarmPace(farm.active, farm.kills, DEFAULT_KPH)
-    local eliteKph, eliteOwn = FM.FarmPace(farm.eliteActive, farm.eliteKills, ELITE_KPH)
+    -- kills per hour: yours by mob level (FRV-698), an elite's apart (FRV-298); while no 5 levels hold 30 minutes the
+    -- log's pace over every level, else the default. Returns the pace, whether it is yours, and FM.FarmBandPace's levels
+    local bands, eliteBands = FM.FarmBands(farm.cells, mobs)
+    local function PaceAt(lv, elite)
+        local rate, from, to, same = FM.FarmBandPace(elite and eliteBands or bands, lv)
+        if rate then return rate, true, from, to, same end
+        if elite then return FM.FarmPace(farm.eliteActive, farm.eliteKills, ELITE_KPH) end
+        return FM.FarmPace(farm.active, farm.kills, DEFAULT_KPH)
+    end
 
     local candidates, rows = {}, {}
     local rejected = {} -- names of mobs left out as friendly, of a dungeon or of a rank not listed: no skin row either
@@ -801,8 +897,11 @@ function FM.ComputeFarm(onDone)
     end
 
     -- FRV-664: what kind of loot a mob has (FM.FarmLootKind), from your corpses, your skins and Questie's table
-    local clothRate, beastRated = {}, {} -- [npcId] = its best cloth rate in percent; whether it is a beast
-    for _, npcId in ipairs(BEASTS) do beastRated[npcId] = true end -- (BEASTS, or one of BEAST_ITEMS is named for it)
+    local clothRate, beastRated = {}, {} -- [npcId] = its best cloth rate in percent; whether it is a beast (BEASTS,
+                                         -- BEASTS_NO_SKIN, or one of BEAST_ITEMS is named for it) ...
+    local noSkin = {}                    -- ... and one without a skin (BEASTS_NO_SKIN, NO_SKIN_ITEMS; FRV-695)
+    for _, npcId in ipairs(BEASTS) do beastRated[npcId] = true end
+    for _, npcId in ipairs(BEASTS_NO_SKIN) do beastRated[npcId], noSkin[npcId] = true, true end
     local function ReadKinds(wowheadTable)
         for item in pairs(CLOTHS) do
             for npcId, rate in pairs(type(wowheadTable[item]) == "table" and wowheadTable[item] or {}) do
@@ -810,7 +909,10 @@ function FM.ComputeFarm(onDone)
             end
         end
         for item in pairs(BEAST_ITEMS) do
-            for npcId in pairs(type(wowheadTable[item]) == "table" and wowheadTable[item] or {}) do beastRated[npcId] = true end
+            for npcId in pairs(type(wowheadTable[item]) == "table" and wowheadTable[item] or {}) do
+                beastRated[npcId] = true
+                if NO_SKIN_ITEMS[item] then noSkin[npcId] = true end
+            end
         end
     end
     local function KindOf(npc, mob, name)
@@ -818,6 +920,51 @@ function FM.ComputeFarm(onDone)
         name = name or (mob and mob.n)
         local skinned = (mob and (tonumber(mob.s) or 0) > 0) or (name ~= nil and skinByMob[name] ~= nil)
         return FM.FarmLootKind(mob, clothRate[id], skinned or leatherOf[id] ~= nil or beastRated[id] == true)
+    end
+
+    -- FRV-695: your skins per mob name for the skin of a level (FM.FarmLevelSkins), made once: its level (the mean of
+    -- its skins' in ForeverArtisan's log, else the farm log's), whether it is known for a special leather, both logs; and
+    -- the names of the mobs known for one
+    local levelLogs, special
+    local function LevelLogs()
+        if levelLogs then return levelLogs end
+        levelLogs, special = {}, {}
+        local byName = {}
+        for id in pairs(leatherOf) do
+            local info, own = FM.QuestieNPC(id), mobs[tostring(id)]
+            local name = info and info.name or (own and own.n)
+            if name then special[name] = true end
+        end
+        local function Entry(name)
+            local e = byName[name]
+            if not e then
+                e = { name = name, special = special[name] }
+                byName[name] = e
+                levelLogs[#levelLogs + 1] = e
+            end
+            return e
+        end
+        for name, log in pairs(skinByMob) do
+            local e = Entry(name)
+            e.artisan, e.lv = log, log.lv
+        end
+        for npc, mob in pairs(mobs) do
+            if (tonumber(mob.s) or 0) > 0 then
+                local e = Entry(mob.n or npc) -- NPCs of one name together, as ForeverArtisan's log has them
+                e.lv, e.own = e.lv or mob.lv, e.own or { n = 0, items = {} }
+                e.own.n = e.own.n + mob.s
+                for key, n in pairs(mob.sk or {}) do e.own.items[key] = (e.own.items[key] or 0) + n end
+            end
+        end
+        return levelLogs
+    end
+    -- the skin of its level for a beast with under 5 skins of its own (skins); nil for any other mob, one known for a
+    -- special leather and, until you skinned one, a beast without a skin (a spider, a vulture)
+    local function LevelSkins(npc, own, name, lv, skins)
+        if skins >= OWN_SKINS_FROM or KindOf(npc, own, name) ~= "beast" then return nil end
+        if skins == 0 and noSkin[tonumber(npc) or 0] then return nil end
+        local logs = LevelLogs()
+        return not special[name] and FM.FarmLevelSkins(logs, lv, name) or nil
     end
 
     -- FRV-693: whether your corpses of a mob are a dungeon's, the open world's otherwise
@@ -867,19 +1014,18 @@ function FM.ComputeFarm(onDone)
         return v
     end
 
-    -- a row's kills per hour: yours or an elite's, at most 12 per spawn point; and why. A dungeon row has none (FRV-303).
+    -- a row's kills per hour: yours at its level or an elite's (paceFrom, paceTo: the levels it is from, FRV-698;
+    -- paceSame: they are the row's), at most 12 per spawn point of its zone; and why. A dungeon row has none (FRV-303).
     -- Returns the pace that tells which of its rated drops are rare (FRV-697): the row's, a dungeon row's that of its rank
     local function RowPace(row)
-        local rate, own = kph, kphOwn
-        if row.elite then rate, own = eliteKph, eliteOwn end
+        local rate, own, from, to, same = PaceAt(math_floor((row.minL + (row.maxL or row.minL)) / 2), row.elite)
         if row.noRate then
             row.paceOwn, row.kph = false, nil
             return rate
         end
-        row.paceOwn = own
-        if row.spawns and row.spawns > 0 and row.spawns * RESPAWN_PER_HOUR < rate then
-            rate, row.spawnCapped = row.spawns * RESPAWN_PER_HOUR, true
-        end
+        row.paceOwn, row.paceFrom, row.paceTo, row.paceSame = own, from, to, same
+        local cap = FM.FarmSpawnCap(row.npc, row.spawns)
+        if cap and cap < rate then rate, row.spawnCapped = cap, true end
         row.kph = rate
         return rate
     end
@@ -1135,15 +1281,21 @@ function FM.ComputeFarm(onDone)
                 -- skins: ForeverArtisan's skinning log when it has the mob, your farm log's skins only otherwise
                 -- (FRV-295: both tell a skin by the Skinning cast now, ForeverArtisan's holds the skins from before);
                 -- a beast known for its leather: your skins of every mob known for it from 50 (FRV-664), else, without 5
-                -- skins of yours, one unit of it a skin (FRV-300)
+                -- skins of yours, one unit of it a skin (FRV-300); any other beast without 5 skins of yours: the skin of
+                -- its level (FRV-695)
                 local skin = 0
                 if skinSkill > 0 and skinSkill >= SkinReq(maxL) then
                     local log = skinByMob[name]
                     local known = knownSkin[c.id]
                     local pool = known and SkinPool(known)
                     local skins = math_max(log and log.n or 0, own and own.s or 0)
-                    local source = FM.FarmSkinSource(log and log.n or 0, own and own.s or 0, known ~= nil, pool and pool.n)
-                    if source == "its kind" then
+                    local atLevel = LevelSkins(c.id, own, name, avgLevel, skins)
+                    local source = FM.FarmSkinSource(log and log.n or 0, own and own.s or 0, known ~= nil, pool and pool.n,
+                        atLevel ~= nil)
+                    if source == "its level" then
+                        log = atLevel
+                        row.skinN, row.skinMobs = atLevel.n, atLevel.mobs
+                    elseif source == "its kind" then
                         log = pool
                         row.skinN, row.skinMobs, row.skinLeather = pool.n, pool.mobs, known.leather
                     elseif source == "your skins" then
@@ -1156,8 +1308,9 @@ function FM.ComputeFarm(onDone)
                         skin, skinPaper = SkinValue(log, row, pace)
                         paper = paper + skinPaper
                         row.skinSource = source
-                        -- not from 5 skins of its own: a guess, also when your skins of its kind say more
-                        row.skinGuess = source == "known skin" or (source == "its kind" and skins < OWN_SKINS_FROM)
+                        -- not from 5 skins of its own: a guess, also when your skins of its kind or its level say more
+                        row.skinGuess = source == "known skin" or source == "its level"
+                            or (source == "its kind" and skins < OWN_SKINS_FROM)
                     end
                 end
                 row.items, row.coins, row.loot, row.skin = items, coins, loot, skin
@@ -1190,6 +1343,14 @@ function FM.ComputeFarm(onDone)
                                     skinSource = "ForeverArtisan", dropSource = "-", kills = kills,
                                     elite = info ~= nil and info.rank == 1 }
                                 RowPace(row)
+                                -- under 5 skins of it: the skin of its level (FRV-695)
+                                local atLevel = LevelSkins(ownId, own, name, (m.minL + m.maxL) / 2,
+                                    math_max(log.n, own and own.s or 0))
+                                if atLevel then
+                                    log = atLevel
+                                    row.skinSource, row.skinGuess = "its level", true
+                                    row.skinN, row.skinMobs = atLevel.n, atLevel.mobs
+                                end
                                 local skin, paper = SkinValue(log, row, row.kph)
                                 row.coins = (own and kills >= OWN_COINS_FROM) and (own.c or 0) / kills or 0
                                 if row.coins > 0 then row.coinsSource = "your kills" end
@@ -1226,8 +1387,8 @@ function FM.ComputeFarm(onDone)
                 state.rows = rows
                 state.t = r.last and r.last.t
                 state.at = now
-                state.kph, state.kphOwn = kph, kphOwn
-                state.eliteKph, state.eliteOwn = eliteKph, eliteOwn
+                state.kph, state.kphOwn = PaceAt(level) -- the footer's: on mobs of your level
+                state.eliteKph, state.eliteOwn = PaceAt(level, true)
                 state.level = level
                 state.lo, state.hi, state.elites, state.dungeons, state.hours = lo, hi, elites, dungeons, hours
                 state.nodes, state.herbSkill, state.mineSkill, state.gatherHead = nodes, herbSkill, mineSkill, gatherHead

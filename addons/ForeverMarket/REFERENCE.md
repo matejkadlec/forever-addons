@@ -3356,10 +3356,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   gold per hour, the best 60. Mobs, spawns and drop rates from Questie (Wowhead data for ~2000 items quests use: cloth,
   leather, meat), replaced by your own drops after 20 kills; coins from your kills after 5 (else your average at
   that level); skins from ForeverArtisan's skinning log, or your own skins for a mob it has not (also adds beasts
-  without notable drops; "Best drop" shows the skin when it is worth more per kill than the best drop); prices:
+  without notable drops; "Best drop" shows the skin when it is worth more per kill than the best drop), for a beast with
+  under 5 of them the skins of its level (1.190, FRV-695, below); prices:
   the lower of the last deep scan's (cheapest of others - 1c) and the item's usual price of 7 days, after the cut, or
   the vendor price when that is more (1.183, FRV-694, below). **Gold/h is an ordinary hour**: rare drops count apart,
-  as the row's Luck (1.183, FRV-693, below). Kills per hour: yours after 30 min of farming, else 60, at most 12 per spawn point.
+  as the row's Luck (1.183, FRV-693, below). Kills per hour: yours on mobs of its level after 30 minutes of kills there,
+  else 60 (1.190, FRV-698, Pace below), at most 12 per spawn point in the row's zone.
   Columns Mob, Zone, Level, Gold/h, Per kill, Kills/h, Best drop, Conf. (confidence; "Sure" until 1.173, FRV-621).
   Click = TomTom arrow to the middle of the spawns (a dungeon row: to the dungeon's entrance); without TomTom the
   click prints the place in the chat and the row's hint says so ("Click: the spawns' place in the chat (an arrow
@@ -3375,9 +3377,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     open world's elites (Questie's rank 1) too, "elite" after their level; rank 2 (rare elite), 3 (boss) and 4 (rare)
     never (`FM.FarmRankListed`), and a name left out so gets no skin row either; a skin row of ForeverArtisan's log,
     which knows names only, keeps the same rule when the farm log knows the mob's NPC ID. An elite row's pace is 25 kills an
-    hour until the farm log holds 30 minutes of your elite kills, then yours (`FM.FarmPace`). A change waits for
-    the next pass (`FM.FarmWaits`, 1.175, FRV-673; until 1.174 it ran one); the footer names the range in use ("mobs 45-62 and elites") and both paces, "(yours)" or "(default)"
-    (1.98, FRV-27; the Farm tab's tooltip says when your own pace counts). **Dungeons**
+    hour until the farm log holds 30 minutes of your elite kills, then yours (Pace, below). A change waits for
+    the next pass (`FM.FarmWaits`, 1.175, FRV-673; until 1.174 it ran one); the footer names the range in use ("mobs 45-62 and elites") and both paces at your level
+    (1.190, FRV-698), "(yours)" or "(default)" (1.98, FRV-27; the Farm tab's tooltip says when your own pace counts). **Dungeons**
     (`farmDungeons`, 1.93, FRV-303) and **Nodes** (`farmNodes`, 1.146, FRV-525, on by default), below. **Session**
     (`farmSession`, 1.180, FRV-599, 1 to 8 hours, 2 by default): how long you farm in one go, for the market depth
   * Luck (1.183, FRV-693): what falls too rarely to plan an hour on is not in Gold/h, Per kill, the order of the rows
@@ -3430,8 +3432,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     to Rugged Leather that Questie names for it) or with a drop of Questie's table that only beasts have (`BEAST_ITEMS`:
     spiders by Ironweb Spider Silk, scorpids by Glowing Scorpid Blood, buzzards and rocs by Buzzard Wing, gorillas by
     Gorilla Fang, Un'Goro's silithids by Gorishi Scent Gland, bats by Evil Bat Eye) or on the list of the other hostile beasts
-    Questie rates a drop for (`BEASTS`, by NPC ID: hippogryphs, wyverns, chimaeras, spiders and silithids without silk,
-    ...); **none**: 3 corpses without a coin, no beast (elementals,
+    Questie rates a drop for (`BEASTS` and, for those without a skin, `BEASTS_NO_SKIN`, by NPC ID: hippogryphs,
+    wyverns, chimaeras, spiders and silithids without silk, ...); **none**: 3 corpses without a coin, no beast (elementals,
     lashers). A mob none of it tells about keeps the average of all until you have looted 3 (most drop coins: 250 of the
     maintainer's 299 such mobs with 3 corpses; some do not, as an elemental). A mob's corpses are those
     you looted, or your skins of it when they are more: a corpse without loot opens no loot window (Hyjal Stag: 5 looted,
@@ -3439,16 +3441,28 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     average of all mobs too, a beast or a mob without coins none at all: its row is then its skin and rated drops, a guess.
     A beast's or a coinless mob's row has no average coins. The tooltip says whose average it is: "your average of
     beasts without coins at this level, n corpses"
-  * Kills/h and Conf. (1.86, FRV-299; "Sure" until 1.173): Kills/h is the row's pace. Conf. (sortable: yours, rates, guess; `FM.FarmSure`)
+  * Pace (1.190, FRV-698; until 1.189 one pace for every level: 95 an hour at 20 to 30 and 55 at 56 to 60 gave one
+    number for both): the farm log's cells (below) summed over bands of 5 mob levels (1 to 5, ... 56 to 60; a cell's
+    mob by its level in the log, elites in bands of their own; `FM.FarmBands`). A row takes the kills an hour of the
+    band its middle level is in from 30 minutes there, else of the nearest band that has them, of two as near the
+    higher (`FM.FarmBandPace`). While no band has 30 minutes (the cells began empty with 1.190) the pace of the looted
+    corpses over every level counts as before (`FM.FarmPace`), and without 30 minutes of those the default, 60, an
+    elite's 25. The row tooltip says which: "your pace for level 56 to 60", "..., the nearest with 30 minutes of your
+    kills", "your pace over all levels; by level after 30 minutes of kills" or "default, until 30 minutes of your
+    kills". All but the default count as yours for Conf.
+    The cap of 12 kills an hour per spawn point (`FM.FarmSpawnCap`) takes the points of the row's own zone, and only of
+    an NPC ID under 200000 (`SIGHTINGS_FROM`): those of Forever's new mobs are places where Questie's players saw one
+    (128 for a Hyjal mob, 3 for another), not spawn points
+  * Kills/h and Conf. (1.86, FRV-299; "Sure" until 1.173): Kills/h is the row's pace (above). Conf. (sortable: yours, rates, guess; `FM.FarmSure`)
     replaces the "*" after Gold/h: **yours** = drops and coins from 20+ of your kills of this mob; **rates** =
     Questie's rates, coins and other loot from your average at that level; **guess** = any part is an estimate (no
     drop rates, no average at that level, the default pace, a drop or skin item without a buyers figure or cut by
-    the depth, a known skin, a dungeon row without a rate; 1.93, FRV-300, FRV-303), the tooltip names which. Row tooltip: Confidence only for a guess (yours and rates are the Conf. column's; 1.152,
+    the depth, a known skin, the skin of its level, a dungeon row without a rate; 1.93, FRV-300, FRV-303; 1.190, FRV-695), the tooltip names which. Row tooltip: Confidence only for a guess (yours and rates are the Conf. column's; 1.152,
     FRV-551), then one line per part with its source (Coins, Other
     loot, each drop as "rate x value = per kill", the rest of the drops past 10 in one line, Skin, with each of a
     skin's items on a line of its own when it has several and a Scarce material marked "(Scarce)", 1.128, FRV-413:
-    Legacy perks, Bountiful Harvest), Kills per hour and why (your pace, the default, an elite's, limited by n spawn
-    points), On paper and Luck (1.183, above). Until 1.151 also the Per kill total, "per kill x kills = gold per hour" and a grey footnote
+    Legacy perks, Bountiful Harvest), Kills per hour and why (whose pace, Pace above; limited by n spawn points in the
+    zone), On paper and Luck (1.183, above). Until 1.151 also the Per kill total, "per kill x kills = gold per hour" and a grey footnote
     of 3 lines on drop rates and prices: the Gold/h column's tooltip and the help's Farm text say it since 1.152
   * Hostile (1.85.10, FRV-296): Questie's own `friendly` flag is true for a mob hostile to both factions, so until
     1.85.7 the tab dropped every ordinary mob and showed only the beasts of ForeverArtisan's skinning log. A mob is
@@ -3477,6 +3491,18 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     tooltip says "your 94 skins of the 9 mobs known for Fel Leather"; with under 5 skins of its own the row stays a
     guess. Under 50 skins the estimate above stays. It is one without Bountiful Harvest, which raises only the nine
     Scarce materials: the tooltip's line names your rank and that the estimate leaves them out
+  * Skin of its level (1.190, FRV-695, `FM.FarmLevelSkins`; until 1.189 a beast you never skinned had no skin, so its
+    row was worth its drops alone): a beast (Your average, above) with under 5 skins of its own in either log and
+    no known leather counts what your skins of every other mob within 2 levels of it (`LEVEL_SKINS`; a mob's level is
+    the mean over its skins in ForeverArtisan's log, else the farm log's) gave a skin, for a skinner whose skill may
+    skin it. The mobs known for a leather (`KNOWN_SKINS`) are not in that pool, and an item it gave fewer than 3 times
+    (`POOL_SEEN_FROM`) is left out; under 20 skins (`LEVEL_SKINS_FROM`) there is none. ForeverArtisan's skins of such a
+    beast count from the first 5 too, where they counted from the first until 1.189: on the maintainer's 27 mobs with 20+
+    skins one to four skins of a mob's own were further off its value (typically x1.43 to x1.16 off, one in ten by
+    x2.05 to x1.61) than its level's pool (x1.18 and x1.53). Without a pool they count from the first as before. A beast
+    no knife works on gets none unless you skinned one: a spider, a vulture, crow or roc, a silithid, a crab, told by
+    its ID (`BEASTS_NO_SKIN`) or by the silk, wing or gland only such a beast drops (`NO_SKIN_ITEMS`). The tooltip says
+    "skins of its level, your 152 of the 19 mobs within 2 levels"; the row is a guess
   * Dungeons (1.93, FRV-303, the Farm filter **Dungeons**, off by default): the mobs whose every spawn point is in a
     dungeon (Questie's `ZoneDB.IsDungeonZone`; Alterac Valley, Warsong Gulch and Arathi Basin, which Questie's
     dungeon table holds too, are none), rank 0 or 1 whatever Elites says (rare, rare elite and boss never), in the
@@ -3531,9 +3557,21 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     vein's value in percent, Bountiful Harvest's line naming your veins, veins per hour with the veins and minutes behind
     them, On paper, and "From n of your veins since <date>." The footer adds your mining; herb rows are the same with and
     without veins in the log
-  * Farm log `R.farm.mobs[npcID] = { n, z, lv, l = corpses looted, k = kills by experience, c = coins, s = skins,
-    d = drops, sk = skin loot }`: corpses from the loot window sources (GUID -> NPC ID; the client keeps the
-    combat log from AddOns), kills without loot from "X dies, you gain N experience". The pace: `R.farm.active`
+  * Farm log `R.farm.mobs[npcID] = { n, z, lv, el = true for an elite, l = corpses looted, k = kills by the kill event
+    or experience, c = coins, s = skins, d = drops, sk = skin loot }`: corpses from the loot window sources (GUID -> NPC
+    ID; the client keeps the combat log from AddOns), kills without loot from the kill event and from "X dies, you gain
+    N experience". **The kill event** (1.190, FRV-696): `PARTY_KILL(attackerGUID, targetGUID)` counts a kill when the
+    attacker is you or your pet, the target a creature and you stand outside dungeons and raids; until 1.189 a mob at
+    level 60 that left no loot counted nowhere (no experience there). Either GUID can be secret, then it counts nothing.
+    One kill counts once: the event sets `k` one above the mob's kills so far, so its loot only catches up, and the
+    experience message (a name, no GUID) waits 2 seconds for an event of that name and counts only without one. Nothing
+    booked before 1.190 is changed, and `FM.FarmKills` stays the highest of `l`, `k` and `s`.
+    **Where and how fast** (1.190, FRV-696): each kill of the event goes to `R.farm.cells[uiMapID][cell][npcID] = { k =
+    kills, t = seconds }`, the map you stand on in 50 x 50 cells (`FM.FarmCell`: row x 50 + column from the top left, 0 to
+    2499), with the seconds since the event's kill before it (`R.farm.killLast`), none when that is over 5 minutes ago;
+    `R.farm.cellNames[uiMapID][cell]` is the subzone's name last read there. No cell from a place the client does not
+    tell or keeps secret; at most one entry per cell and mob. Farm's pace by level reads them (above). `PARTY_KILL` is
+    not yet verified in game. The pace over every level: `R.farm.active`
     (seconds of farming: the gaps of up to 5 minutes between kills), `kills` and `last`; since 1.86 (FRV-298) an
     elite's kill (QuestieDB's rank 1, read when its corpse is looted) counts apart in `eliteKills`, `eliteActive` and
     `eliteLast`, so it no longer changes the ordinary pace: the time since the last kill of either kind goes to the
