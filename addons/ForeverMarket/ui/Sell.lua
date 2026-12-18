@@ -695,6 +695,7 @@ end
 -- Where a price stands among those lines: the line under the list, "" while nothing is known or no price is set
 function FM.SellStanding(row, lines, from, price)
     if not (IsNumber(price) and price > 0) or not (from.p or from.seen) then return "" end
+    if not from.at and not lines[1] then return "" end -- (the panel: not seen on the AH yet)
     local cheaper, same, counted, mine = 0, 0, true, false
     for _, line in ipairs(lines) do
         if line.state == "own" then
@@ -766,7 +767,11 @@ local function UpdateBar()
     bar.title:SetText(row and QualityName(row.key, row.name) or (GREY .. "No row selected|r"))
     local deposit, get, profit
     if form then
-        if not bar.units:HasFocus() then bar.units:SetText(tostring(form.units or "")) end
+        -- (a box with the cursor keeps what you type only while the form holds it: another row or a stack that shrank shows
+        -- the units Post would take)
+        if not (bar.units:HasFocus() and (tonumber(bar.units:GetText()) or 0) == form.units) then
+            bar.units:SetText(tostring(form.units or ""))
+        end
         local money = FM.MoneyInput
         -- (a box with the cursor keeps what you type; the default price shows there too, it is what Post would ask)
         if money and not (form.priceSet and money.Focused(bar.price)) and money.Read(bar.price) ~= (form.price or 0) then
@@ -807,7 +812,10 @@ local function Check(id, anew)
     local h = Held(id)
     if not (h and FM.ahOpen and FM.SearchRequest) then return end
     local key, loc = h.key, Location(id)
-    S.asked, S.await = { key = key, t = FM.Now() }, nil
+    -- (the first batch the row is priced from stays until the new answer comes)
+    local since, part = AskedSince(key), FM.livePartial and FM.livePartial[key]
+    local keep = anew and since and part and part.t >= since and FreshAge(id) ~= nil
+    S.asked, S.await = { key = key, t = keep and part.t or FM.Now() }, nil
     local kind, told = FM.SearchKind(key, loc)
     -- the AH's own key of the bag item, which its search of an item that is no gear asks for (FRV-744)
     local ah = C_AuctionHouse

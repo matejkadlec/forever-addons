@@ -230,6 +230,14 @@ local function World(bags)
         SetCopper(m, copper)
         m.changed()
     end
+    function w.Units() return tonumber(FM.sellState.bar.units:GetText()) or 0 end
+    function w.TypedUnits(n) -- the player types how many, the cursor stays
+        local box = FM.sellState.bar.units
+        box:SetFocus()
+        box:SetText(tostring(n))
+        UI.Fire(box, "OnTextChanged", true)
+        Timers()
+    end
     function w.Leave()
         env.MoneyInputFrame_ClearFocus(FM.sellState.bar.price)
         FM.SellUpdateBar()
@@ -377,6 +385,7 @@ H.test("sell listings: the first part of a long list never says more than it kno
     H.eq(w.FM.SellStanding(row, { { state = "own", unit = 90, qty = 5 } }, { at = 1, p = {} }, 100), "Only your own auctions are cheaper", "yours")
     H.eq(w.FM.SellStanding(row, { { state = "old", unit = 90, qty = 0 } }, { seen = { 90 } }, 100), "Others list cheaper than your price",
         "a variant's snapshot prices have no count")
+    H.eq(w.FM.SellStanding(row, {}, { seen = {} }, 500), "", "a variant never seen")
 end)
 
 H.test("sell listings: no click while a post waits for Confirm or its answer", function()
@@ -425,6 +434,48 @@ H.test("sell listings: a price nobody typed follows each answer; Refresh searche
     H.same({ w.FM.sellState.form.price, w.Box(), w.Button() }, { 90, 90, "Post" }, "a typed price stays")
 end)
 
+H.test("sell listings: Refresh of a long list keeps its price until the new answer comes", function()
+    local w = World()
+    w.Snapshot(CLOTH, { { 300, 5 } })
+    w.OpenAH()
+    w.Open()
+    w.part = true
+    w.units[CLOTH] = { { 100, 30 } }
+    w.Select(C)
+    w.Wait(10)
+    H.same({ w.Button(), w.Box() }, { "Post", 99 }, "priced from its first batch")
+    w.silent = true
+    UI.Fire(w.Panel().refresh, "OnClick")
+    w.Wait(0.2)
+    H.same({ #w.sent, w.Button(), w.Box(), w.Lines() }, { 2, "Post", 99, "level100x30" }, "not back to the snapshot")
+    w.Wait(20)
+    w.silent = false
+    w.units[CLOTH] = { { 90, 30 } }
+    UI.Fire(w.Panel().refresh, "OnClick")
+    w.Wait(3)
+    H.same({ w.Button(), w.Box() }, { "Post", 89 }, "the new first batch")
+end)
+
+H.test("sell listings: the Units box shows what Post takes, also with the cursor in it", function()
+    local w = World()
+    w.OpenAH()
+    w.Open()
+    w.units[CLOTH], w.auctions[BAG] = { { 100, 30 } }, { { 1, 4000, BAG_LINK } }
+    w.Select(C)
+    w.TypedUnits(5)
+    H.same({ w.Units(), w.FM.sellState.form.units }, { 5, 5 }, "typed")
+    w.Give(2)
+    w.Wait(5)
+    H.same({ w.Selected(), w.Units(), w.FM.sellState.form.units }, { B, 1, 1 }, "a bag click on another item")
+    w.FM.SellSelect(C)
+    w.Wait(1)
+    H.same({ w.Units(), w.FM.sellState.form.units }, { 20, 20 }, "a click on another row")
+    w.TypedUnits(45)
+    H.same({ w.Units(), w.FM.sellState.form.units }, { 20, 20 }, "more than you hold")
+    w.TypedUnits("")
+    H.same({ w.FM.sellState.bar.units:GetText(), w.FM.sellState.form.units }, { "", 0 }, "an emptied box stays empty while you type")
+end)
+
 H.test("sell listings: whatever is clicked, typed and answered, a post goes out at the price the bar shows (random)", function()
     local seed = tonumber(os.getenv("SEED") or "") or 733
     local runs = tonumber(os.getenv("RUNS") or "") or 12
@@ -445,11 +496,12 @@ H.test("sell listings: whatever is clicked, typed and answered, a post goes out 
             w.auctions[BAG] = {}
             for i = 1, R(0, 4) do w.auctions[BAG][i] = { R(1, 100000), 3000 + i * R(1, 900), BAG_LINK, R(5) == 1 } end
             table.sort(w.auctions[BAG], function(a, b) return a[2] < b[2] end)
+            w.part = R(4) == 1
         end
         Market()
         local done = {}
         for step = 1, 80 do
-            local what = R(9)
+            local what = R(10)
             done[#done + 1] = what
             local where = "seed " .. seed + run .. ", step " .. step .. " of " .. table.concat(done, " ")
             local S = w.FM.sellState
@@ -473,17 +525,21 @@ H.test("sell listings: whatever is clicked, typed and answered, a post goes out 
             elseif what == 8 and S.post then
                 w.env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", step)
             elseif what == 9 and S.form then
-                local shown, id, button, before = w.Box(), S.selected, w.Button(), #w.posted
+                local shown, units, id, button, before = w.Box(), w.Units(), S.selected, w.Button(), #w.posted
                 w.Post()
                 if #w.posted > before then
                     seen = seen + 1
                     local p = w.posted[#w.posted]
-                    H.same({ p.price, tostring(p.id) }, { shown, id:match("^%d+") }, "posted as shown: " .. where)
+                    H.same({ p.price, p.units, tostring(p.id) }, { shown, units, id:match("^%d+") }, "posted as shown: " .. where)
                     H.eq(button:find("^Post") ~= nil and not button:find("off"), true, "from the Post button: " .. where)
                 end
+            elseif what == 10 and S.form and not S.post and not S.confirm then
+                w.TypedUnits(R(0, 30))
             end
             -- the boxes always show the price a post would ask
-            if S.form and S.selected then H.eq(w.Box(), S.form.price or 0, "the box shows the price: " .. where) end
+            if S.form and S.selected then
+                H.same({ w.Box(), w.Units() }, { S.form.price or 0, S.form.units }, "the boxes show the post: " .. where)
+            end
         end
     end
     H.eq(seen >= runs, true, "(the runs post: " .. seen .. ")")
