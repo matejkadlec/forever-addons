@@ -249,7 +249,8 @@ local DEFAULTS = { learn = true, overLevel = false, overLevelCap = 5, overSkill 
     farmMinLevel = 0, farmMaxLevel = 0, farmElites = false, -- Farm's Mob level follows your level, no elites (FRV-298)
     farmDungeons = false, -- no dungeon mobs (FRV-303)
     farmNodes = true, -- herb nodes from your own gathers (FRV-525)
-    farmSession = 2 } -- a session of 2 hours (FRV-599)
+    farmSession = 2, -- a session of 2 hours (FRV-599)
+    farmZone = "", farmByZone = false } -- every zone, its areas one by one (FRV-701)
 
 local function With(changes)
     local set = {}
@@ -275,6 +276,13 @@ H.test("settings: the old filter values carry over into each tab's own set, the 
     for _, key in ipairs({ "tableLearn", "tableIgnoreStock", "tableIgnoreVendor", "tableLearnHigher", "tableLearnMaxAbove" }) do
         H.eq(s[key], nil, key .. " is gone")
     end
+end)
+
+H.test("settings: Farm's Zone is a text that stays, a broken one is every zone (FRV-701)", function()
+    local function Zone(value)
+        return Load({ settings = { tableFilters = { farm = { farmZone = value } } } }).GetSettings().tableFilters.farm.farmZone
+    end
+    H.same({ Zone("Mount Hyjal"), Zone(""), Zone(5), Zone(true) }, { "Mount Hyjal", "", "", "" }, "only a text")
 end)
 
 H.test("settings: saved filter sets stay, broken values get their default, numbers their range", function()

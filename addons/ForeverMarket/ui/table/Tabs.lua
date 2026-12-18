@@ -663,9 +663,9 @@ local TAB_TIPS = {
         return lines
     end,
     farm = function()
-        return { "Mobs to farm, ranked by the gold of an ordinary hour from their drops and skins (rare drops are apart, as Luck in a row's tooltip); herb nodes and ore veins from your own gathers.",
-            "Needs the Questie AddOn: it brings the mobs' levels, drops and places.",
-            "Kills/h: your own pace on mobs of that level once you have 30 minutes of kills there, else at the nearest levels, the default until then.",
+        return { "Farm lists farming areas, the best first. Gold/h is an ordinary hour. Luck is what rare drops add on average. Conf. says whose numbers they are.",
+            "An area is a place where many mobs worth killing stand together; a row's tooltip lists them, with those to skip. A click sets a TomTom arrow there. By zone shows one line per zone.",
+            "Needs the Questie AddOn: it brings the map of where the mobs stand, their levels and drops.",
             "A herb node shows after 20 of your gathers of it in one zone, an ore vein after 20 veins, with your nodes per hour there." }
     end,
     upgrades = function()

@@ -239,54 +239,66 @@ local function PerNode(rate)
     return string_format(rate >= 1 and "%.1f" or "%.2f", rate or 0)
 end
 
--- Kills/h and Conf. since 1.86 (FRV-299; "Sure" until 1.173, FRV-621; it takes the place of the "*" after Gold/h that marked your average), "elite"
--- after an elite's level (FRV-298); a dungeon row (FRV-303) leaves Gold/h and Kills/h empty: it has no rate. A herb
--- node's row (FRV-525): the herb and how many gathers, "skill N" for the lowest Herbalism it was gathered at, its value
--- per node under Per kill and its nodes per hour under Kills/h; an ore vein's (FRV-538) the same with the vein's name,
--- how many veins, and the Mining it asks for
+-- A farm row's luck an hour (FRV-701) in one unit: "+2.1g", "+35s"; "" under 1s
+local function LuckText(copper)
+    copper = copper or 0
+    if copper < 100 then return "" end
+    if copper < 10000 then return string_format("+%ds", math_floor(copper / 100 + 0.5)) end
+    return string_format("+%.1fg", copper / 10000)
+end
+
+-- Farming areas since 1.192 (FRV-701; a row per mob until then): where, the mobs worth killing there, a kill's value,
+-- the kills and the gold of an ordinary hour, the rare drops' share apart, how many spots of the zone are the same, whose
+-- numbers. An orange "!" after the place: hostile elites in it or next to it. By zone (FM.FarmZoneRows): the zone, then
+-- its best area; Spots says how many come near it, Gold/h sorts by the second-best.
+-- The other kinds of row: a herb node's (FRV-525) and an ore vein's (FRV-538) have their zone under Area, the herb or the
+-- vein with your gathers under Mobs, the skill under Lvl, a node's value under Per kill and the nodes an hour under
+-- Kills/h; a dungeon's mob (FRV-303) the dungeon under Area and neither Gold/h nor Kills/h; without Questie the mobs you
+-- killed, one a row
+local FARM_MOBS_LETTERS = 42 -- what fits the Mobs column
 local FARM_COLUMNS = {
-    { title = "Mob", width = 200, align = "LEFT", text = function(r)
-        if r.vein then
-            return IconText(r.key) .. WHITE .. (r.mobName or "?") .. "|r" .. GREY .. string_format(" (%d mined)", r.kills or 0) .. "|r"
-        elseif r.node then
-            return IconText(r.key) .. WHITE .. Name(r.key) .. "|r" .. GREY .. string_format(" (%d gathered)", r.kills or 0) .. "|r"
-        end
-        return WHITE .. (r.mobName or "?") .. "|r" .. ((r.kills or 0) > 0 and (GREY .. string_format(" (%d killed)", r.kills) .. "|r") or "")
-    end, sort = function(r) return r.mobName or "" end },
-    { title = "Zone", width = 150, align = "LEFT", text = function(r) return GREY .. (r.zone or "?") .. "|r" end,
-        sort = function(r) return r.zone or "" end },
-    { title = "Level", width = 80, text = function(r)
-        if r.node then return GREY .. (r.minSkill and ("skill " .. r.minSkill) or r.vein and "ore" or "herb") .. "|r" end
-        return FarmLevel(r) .. (r.elite and (GREY .. " elite|r") or "")
-    end, sort = function(r) return r.minL end },
+    { title = "Area", tip = "Area: a circle of 150 yards around a place where many mobs worth killing stand, named by its part of the zone, or by the subzone once you killed there. An orange ! means hostile elites in it or next to it: the row's tooltip names them, and the mobs next to them do not count for your pace. By zone: the zone, then where its best area is. On a herb node's or ore vein's row the zone, on a dungeon's the dungeon.",
+        width = 202, align = "LEFT", text = function(r)
+            if not r.area then return GREY .. (r.zone or "?") .. "|r" end
+            local place = (r.place or "?") .. (r.danger and (ORANGE .. " !|r") or "")
+            if r.zoneRow then return WHITE .. (r.zone or "?") .. "|r" .. GREY .. ", " .. place .. "|r" end
+            return WHITE .. place .. "|r" .. GREY .. "  " .. (r.zone or "?") .. "|r"
+        end, sort = function(r) return (r.area and not r.zoneRow and (r.place or "") .. " " or "") .. (r.zone or "") end },
+    { title = "Mobs", tip = "Mobs: the ones worth killing there, the most common first. The row's tooltip lists every mob of the area with what a kill gives, also those to skip. On a herb node's or ore vein's row what you gathered, on a dungeon's the mob.",
+        width = 250, align = "LEFT", text = function(r)
+            if r.area then return WHITE .. FM.FarmMobsText(r, FARM_MOBS_LETTERS) .. "|r" end
+            if r.vein then
+                return IconText(r.key) .. WHITE .. (r.mobName or "?") .. "|r" .. GREY .. string_format(" (%d mined)", r.kills or 0) .. "|r"
+            elseif r.node then
+                return IconText(r.key) .. WHITE .. Name(r.key) .. "|r" .. GREY .. string_format(" (%d gathered)", r.kills or 0) .. "|r"
+            end
+            return WHITE .. (r.mobName or "?") .. "|r" .. ((r.kills or 0) > 0 and (GREY .. string_format(" (%d killed)", r.kills) .. "|r") or "")
+        end, sort = function(r) return r.mainMob or r.mobName or "" end },
+    { title = "Lvl", tip = "Level: of the mobs worth killing. On a herb node's or ore vein's row the skill it asks for.",
+        width = 76, text = function(r)
+            if r.node then return GREY .. (r.minSkill and ("skill " .. r.minSkill) or r.vein and "ore" or "herb") .. "|r" end
+            return FarmLevel(r) .. (r.elite and (GREY .. " elite|r") or "")
+        end, sort = function(r) return r.minL end },
+    { title = "Per kill", tip = "Per kill: what one kill brings without rare drops, on average over the mobs worth killing by how many of each stand there; on a herb node's or ore vein's row what one node brings.",
+        width = 84, text = function(r) return Money(r.perKill) end, sort = function(r) return r.perKill end },
+    { title = "Kills/h", tip = "Kills/h: your own pace on mobs of that level after 30 minutes of kills there, else on the nearest levels that have them, else 60 (elites 25); slower where the mobs stand more than 30 yards apart or next to hostile elites, and at most 12 for each spawn point. On a herb node's or ore vein's row the nodes per hour of your own gathering or mining in that zone. The row's tooltip says which.",
+        width = 52, text = function(r) return r.noRate and "" or string_format("%.0f", r.kph or 0) end, sort = function(r) return r.kph end },
     -- where its numbers come from (FRV-551: the row tooltip's footnote until 1.152)
-    { title = "Gold/h", tip = "Gold/h: an ordinary hour, per kill x kills per hour; on a herb node's or ore vein's row per node x nodes per hour, empty on a dungeon's. A mob's rare drops are not in it: the row's tooltip adds them up as Luck. Drop rates: Questie (Wowhead data), replaced by your own after 20 kills; a herb node's or ore vein's items from your own gathers (a vein with all its hits), an item fewer than 1 in 10 gave at its rate over all you gathered of that node in every zone, a herb seed at its best use. Prices: the cheapest listing of the last deep scan or the usual price of the last 7 days, the lower one; an AH good counts at its price for a quarter of its buyers a day, the rest of what one session brings (2 hours, or what Filters > Session says) at the vendor's price.",
-        width = 112, text = function(r) return r.noRate and "" or Money(r.gph, GREEN) end,
-        sort = function(r) return r.gph end, default = true },
-    { title = "Per kill", tip = "Per kill: what one kill brings without rare drops; on a herb node's or ore vein's row what one node brings.",
-        width = 96, text = function(r) return Money(r.perKill) end, sort = function(r) return r.perKill end },
-    { title = "Kills/h", tip = "Kills/h: the kills per hour the row counts: yours on mobs of its 5 levels (56 to 60) after 30 minutes of kills there, else on the nearest levels that have them, else 60; an elite's yours on elites, else 25; at most 12 per spawn point of the mob in the row's zone. On a herb node's or ore vein's row the nodes per hour of your own gathering or mining in that zone. The row's tooltip says which.",
-        width = 56, text = function(r) return r.noRate and "" or string_format("%.0f", r.kph or 0) end, sort = function(r) return r.kph end },
-    { title = "Best drop", width = 182, align = "LEFT", text = function(r)
-        local p = r.parts and r.parts[1]
-        -- a herb node's or ore vein's row: the item worth the most per node, with its units per node
-        if r.node then
-            if not p then return GREY .. "-|r" end
-            return IconText(p.key) .. Name(p.key) .. GREY .. " " .. PerNode(p.rate) .. (r.vein and " a vein|r" or " a node|r")
-        end
-        -- skins count too: the skin when it is worth more per kill than the best drop
-        if r.skinKey and (r.skinPer or 0) > (p and p.per or 0) then
-            return IconText(r.skinKey) .. Name(r.skinKey) .. GREY .. " skin|r"
-        end
-        if not p then return GREY .. ((r.loot or 0) > (r.coins or 0) and "other loot" or (r.coins or 0) > 0 and "coins" or "-") .. "|r" end
-        return IconText(p.key) .. Name(p.key) .. GREY .. string_format(" %.0f%%", p.rate * 100) .. "|r"
-    end, sort = function(r) return math_max(r.parts and r.parts[1] and r.parts[1].per or 0, r.skinPer or 0) end },
-    { title = "Conf.", tip = "Confidence: how much of the row is measured. yours: drops and coins from 20+ of your own kills of this mob; on a herb node's or ore vein's row your own gathers and pace. rates: Wowhead's drop rates from Questie, other loot (and coins) from your average of mobs like it at that level. guess: any part is an estimate (no average of your loot at that level, the default kills per hour, a drop without a buyers figure or one the market's depth cuts, a beast's skins until 5 of your own, a dungeon's row without a rate per hour, a herb node or ore vein without a pace of yours yet). The row's tooltip says why.",
+    { title = "Gold/h", tip = "Gold/h: an ordinary hour, per kill x kills per hour; empty on a dungeon's row. Rare drops are not in it (Luck). By zone: the best area's, sorted by the zone's second-best spot. Drop rates: Questie, replaced by your own after 20 kills; a herb node's or ore vein's items from your own gathers, an item fewer than 1 in 10 gave at its rate over all you gathered of that node in every zone, a herb seed at its best use. Prices: the cheapest listing of the last deep scan or the usual price of the last 7 days, the lower one; an AH good counts at its price for a quarter of its buyers a day, the rest of what one session brings (2 hours, or what Filters > Session says) at the vendor's price.",
+        width = 88, text = function(r) return r.noRate and "" or Money(r.gph, GREEN) end,
+        sort = function(r) return r.zoneRow and r.second or r.gph end, default = true },
+    { title = "Luck", tip = "Luck: what rare drops add per hour on average. Most hours bring nothing of it, so Gold/h leaves it out; the row's tooltip lists them.",
+        width = 60, text = function(r) return r.noRate and "" or BLUE .. LuckText(r.luck) .. "|r" end,
+        sort = function(r) return r.noRate and 0 or r.luck or 0 end },
+    { title = "Spots", tip = "Spots: how many areas of the zone have the same mobs worth killing; the row shows the best one's numbers, and the arrow goes to the one nearest to you. By zone: how many of the zone's spots come within 80% of its best one.",
         width = 56, text = function(r)
-            if r.sure == "yours" then return GREEN .. "yours|r" end
-            if r.sure == "rates" then return WHITE .. "rates|r" end
-            return GREY .. "guess|r"
-        end, sort = function(r) return r.sure == "yours" and 3 or r.sure == "rates" and 2 or 1 end },
+            if not r.area then return "" end
+            if r.zoneRow then return string_format("%d%s of %d|r", r.near or 0, GREY, r.spots or 0) end
+            return tostring(r.spots or 1)
+        end, sort = function(r) return r.zoneRow and r.near or r.spots or 0 end },
+    { title = "Conf.", tip = "Confidence: the weakest source of the row's numbers. Yours: your own kills, loot and pace at each mob worth killing; on a herb node's or ore vein's row your own gathers and pace. Estimate: any of them comes from Questie's drop rates, from your average over other mobs or from the default pace. The row's tooltip says which.",
+        width = 64, text = function(r) return r.conf == "yours" and (GREEN .. "Yours|r") or (GREY .. "Estimate|r") end,
+        sort = function(r) return r.conf == "yours" and 2 or 1 end },
 }
 
 -- A pick's Type by FM.PickKind (trade/Picks.lua): craft = Craft and sell, wait = Craft and wait (FRV-103: make now, list

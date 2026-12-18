@@ -477,18 +477,29 @@ H.test("empty states: Picks without a plan names what makes one, a plan without 
     H.eq(planned, 0, "nothing asked for")
 end)
 
--- FRV-421: without Questie no mob gets a level, so the Farm tab cannot fill from your kills; it says what it needs
-H.test("empty states: Farm without Questie names the AddOn it needs, never your kills", function()
+-- FRV-421, FRV-701: without Questie there is no map of where mobs stand, and no mob gets a level from your kills
+H.test("empty states: Farm without Questie names the AddOn it needs; with it, what to change when no area is there", function()
     local FM = Load()
+    local area = { area = true, id = "616:1", zoneId = 616, zone = "Mount Hyjal", place = "north", key = "1", gph = 100, centres = {}, mobs = {} }
+    local herb = { node = "1618", uiMap = 1429, zone = "Elwynn Forest", mobName = "Peacebloom", key = "2447", gph = 50 }
     FM.farm = { questie = false }
-    local text = FM.TableEmptyText("farm")
-    H.eq(text, "Farm needs the Questie AddOn: it brings the mobs' levels, drops and places. Install and enable Questie to see farming spots.",
-        "names Questie")
-    H.eq(text:find("kills", 1, true), nil, "no promise of your kills")
-    H.eq(FM.TableFooterText(2, "farm"):find("mobs need Questie", 1, true) ~= nil, true, "the footer says it under skin rows")
-    FM.farm = { questie = true }
-    H.eq(FM.TableEmptyText("farm"), "Nothing here right now.", "with Questie: the usual text")
-    H.eq(FM.TableFooterText(2, "farm"):find("Questie", 1, true), nil, "with Questie: the footer as before")
+    H.eq(FM.TableEmptyText("farm"), FM.FARM_NO_MAP, "names Questie")
+    H.eq(FM.FARM_NO_MAP:find("Questie", 1, true) ~= nil, true, "in the text")
+    FM.farm = { questie = false, rows = { herb } }
+    local Line, farm = FM.TableUI.FlipStaleText, { farm = true, id = "farm" }
+    H.eq(Line(farm):find(FM.FARM_NO_MAP, 1, true) ~= nil, true, "above the rows it still has")
+    FM.farm = { questie = true, rows = {} }
+    H.eq(FM.TableEmptyText("farm"), "No area for these levels. Widen Mob level or switch on Elites in Filters.", "with Questie: nothing in range")
+    H.eq(Line(farm), nil, "no line above an empty list")
+    FM.farm.early = true
+    H.eq(FM.TableEmptyText("farm"):find("still reading its data", 1, true) ~= nil, true, "Questie not ready yet: no word of the filters")
+    FM.farm = { questie = true, rows = { herb }, elites = true }
+    H.eq(FM.TableEmptyText("farm"), "No area for these levels. Widen Mob level in Filters.", "Elites is on already")
+    FM.farm = { questie = true, rows = { area }, kphOwn = false }
+    H.eq(Line(farm):find("These are estimates. Kill and loot, and the rows learn your pace and your drops.", 1, true) ~= nil, true,
+        "no pace of yours yet: the line above the list")
+    FM.farm.kphOwn = true
+    H.eq(Line(farm), nil, "with it: none")
 end)
 
 -- FRV-673: with Auto-refresh off the rows can be of an older scan than the newest one; their age line is theirs

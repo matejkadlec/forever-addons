@@ -35,7 +35,7 @@ local CONTROLS = {
     search = function(tab) return not tab.graph end,
     headerLine = function(tab) return not tab.graph end,
     refresh = function(tab) return not tab.graph end, -- it reads recipes and vendors again: nothing for the graph
-    -- above the header: the plan's summary on Picks, the age of the prices on Flip once they are old, Level up's route
+    -- above the header: the plan's summary on Picks, the age of the prices on Flip once they are old, what Farm misses, Level up's route
     -- in sum (FRV-539)
     summary = function(tab) return tab.picks or view.stale or tab.levelUp end,
     summaryZone = function(tab) return tab.picks end,
@@ -130,7 +130,20 @@ end
 
 local IGNORED_EMPTY = "No items on your Ignored list yet: right-click a row in any tab > Ignore this item."
 local FAVS_EMPTY = "No items in your Favorites yet: right-click a row in any tab > Add to Favorites."
-local FARM_QUESTIE = "Farm needs the Questie AddOn: it brings the mobs' levels, drops and places. Install and enable Questie to see farming spots."
+-- Farm without Questie (FRV-421, FRV-701): the empty list's text, and the line above the rows it still has. A mob's level
+-- comes only from Questie, so of your kills only those it saw with Questie on are listed
+FM.FARM_NO_MAP = "Farm areas need Questie's map of where mobs stand. Without the Questie AddOn the tab lists only what it knows from your own kills, skins and gathers."
+
+-- Why Farm has no area while it has the map (FRV-701); nil while it has one, or without the map
+local function NoAreasText()
+    local f = FM.farm
+    if not (f and f.rows) or f.questie == false then return nil end
+    for _, row in ipairs(f.rows) do
+        if row.area then return nil end
+    end
+    if f.early then return "Questie is still reading its data after your login. The areas show here in a moment." end
+    return "No area for these levels. Widen Mob level" .. (f.elites and "" or " or switch on Elites") .. " in Filters."
+end
 
 -- Learn while no trainer was ever seen (FRV-424): a trainer's or vendor's recipes show only after you opened them once,
 -- ForeverArtisan's Trade Contacts remember them (without that module nothing is remembered); nil once a trainer was seen
@@ -192,7 +205,7 @@ local function FirstScanEmptyText(tab)
         own = why and FM.RECIPES_MISSING_TEXT[why] or nil
         if not own and tab.learn then own = LearnVisitsText() end -- FRV-424
     elseif tab.farm and FM.farm and FM.farm.questie == false then
-        own = FARM_QUESTIE
+        own = FM.FARM_NO_MAP
     end
     local text = T.FirstScanText(false)
     return own and (text .. "\n\n" .. own) or text
@@ -208,7 +221,8 @@ end
 -- a search that matched nothing; filters that hid every row, named (BuildRows: view.dropped); no recipe known on Craft
 -- and Learn (FM.RecipesMissing: ForeverArtisan's profession modules missing, none of the seven professions it reads, or
 -- no profession window opened on this character, FRV-420); Learn while no trainer was seen (FRV-424); Flip while the
--- data is short of what a flip needs, or no vendor was seen (FRV-419); Farm without Questie; on Picks the reason its
+-- data is short of what a flip needs, or no vendor was seen (FRV-419); Farm without an area in its levels (before its
+-- filters, FRV-701) or without Questie; on Picks the reason its
 -- plan has no pick (FM.PICKS_COUNT_UI.Empty, FRV-417)
 local function EmptyReason(tab, total)
     local trade = FM.trade
@@ -245,6 +259,8 @@ local function EmptyReason(tab, total)
     if search and (not dropped or dropped.search > 0 or not dropped.filters[1]) then
         return string_format("No match for \"%s\".", search)
     end
+    local noAreas = tab.farm and NoAreasText()
+    if noAreas then return noAreas end
     if dropped and dropped.filters[1] then
         return "Everything here is hidden by your filters: " .. table.concat(dropped.filters, ", ") .. "."
     end
@@ -260,8 +276,7 @@ local function EmptyReason(tab, total)
         local waits = FlipEmptyText()
         if waits then return waits end
     end
-    -- Farm without Questie (FRV-421): a mob's level comes only from Questie, so no mob row ever fills from your kills
-    if tab.farm and FM.farm and FM.farm.questie == false then return FARM_QUESTIE end
+    if tab.farm and FM.farm and FM.farm.questie == false then return FM.FARM_NO_MAP end
     -- Picks: the reason a plan has no pick (FRV-417, FRV-402: no recipes, too few scans, the budget, Crafting diversity);
     -- it points at the summary line above only when the line's tooltip has more to say
     if tab.picks and trade and trade.picks then return FM.PICKS_COUNT_UI.Empty(trade).text end

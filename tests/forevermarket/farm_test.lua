@@ -14,15 +14,15 @@
 --     (its ID, or Questie names silk, a buzzard's wing or a Gorishi gland for it) has none unless you skinned it
 --   * pace (FRV-698): the farm log's cells summed over bands of 5 mob levels (56 to 60), elites apart; a row takes its
 --     own band from 30 minutes in it, else the nearest band that has them (two as near: the higher), else the log's
---     pace over every level, else the default. At most 12 an hour per spawn point of the row's zone, for an NPC ID under
---     200000 only (the others' points are places players saw them at)
+--     pace over every level, else the default. The limit of 12 an hour per spawn point is an area's (farmareas_test.lua)
 --   * market depth (FRV-297): what a 2 hour session brings of an AH good sells at its AH price for at most a quarter of
 --     its buyers per day, the rest at the vendor price (0 without one); no buyers figure: all at the AH price
 --   * Mob level (FRV-298): your level -15 (at least 1) to +2 unless set, a mob shows when any of its levels is in it;
 --     rank 0 always, 1 (elite) with the Elites checkbox, 2, 3 and 4 never; an elite's pace is 25 until 30 minutes of
 --     your elite kills, the others' 60 until 30 minutes of yours
---   * Conf. (FRV-299, "Sure" until FRV-621): "guess" when any part is an estimate (the default pace, no average at that level, no drop rates, a
---     drop without a buyers figure or cut by the depth), else "yours" (20+ of your kills) or "rates" (Questie's)
+--   * Conf. (FRV-701; FRV-299): "yours" with 20+ of your kills at your own pace and no skin of other mobs, else "estimate"
+--   * areas (FRV-700): with Questie's map the mobs are valued for the areas (FM.farm.mobs) and have no row of their own, but
+--     a dungeon's; without Questie your farm log's mobs and ForeverArtisan's beasts are rows
 --   * your average (FRV-299): coins and every item of your corpses within 3 levels, AH or vendor, not the items
 --     Questie's drop table rates; nil under 10 corpses
 --   * known skins (FRV-300): a beast known for its leather (Devilsaur Leather's three Devilsaurs, the mobs QuestieDB's
@@ -46,11 +46,11 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
-    "scan/GatherLog.lua", "trade/MiningData.lua", "trade/Farm.lua" }
+    "scan/GatherLog.lua", "trade/MiningData.lua", "trade/FarmAreas.lua", "trade/Farm.lua" }
 
 -- with the seed log and the seed's worth (FRV-526, FRV-528): a herb seed at its Best
 local SEED_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
-    "scan/GatherLog.lua", "scan/SeedLog.lua", "trade/Seeds.lua", "trade/Farm.lua" }
+    "scan/GatherLog.lua", "scan/SeedLog.lua", "trade/Seeds.lua", "trade/FarmAreas.lua", "trade/Farm.lua" }
 
 local function Load(files)
     local FM, env = H.LoadAddon("addons/ForeverMarket", files or FILES)
@@ -91,7 +91,8 @@ H.test("farm: spawn points outside dungeons decide, with the zone that has the m
     H.same({ listed, total, zone, count }, { true, 1, 28, 1 }, "world and dungeon spawns: the world's")
 end)
 
--- The pass over a Questie stub: npcs[id] = QuestieDB's NPC, drops[itemId][npcId] = Wowhead's rate in percent; an item
+-- The pass over a Questie stub (byName: the mobs it valued, then its rows; no zone has a map size here unless opts.sizes
+-- = { [areaId] = { map, w, h } }; opts.noQuestie: without the AddOn): npcs[id] = QuestieDB's NPC, drops[itemId][npcId] = Wowhead's rate in percent; an item
 -- sells for 1g at a vendor (opts.vendor[id] another price, 0 none) and, with opts.ah[id], on the AH at that cheapest
 -- price (54 listed by others) with opts.buyers[id] buyers a day; the character is level 55 (opts.level) with skinning
 -- 300 (opts.skill); opts.filters = the Farm filters; opts.npcDrops[itemId] = QuestieDB's npcDrops of an item;
@@ -113,13 +114,22 @@ local function Pass(npcs, drops, opts)
     end
     env.ForeverArtisanSkinningDB = opts.skins
     local modules = {
-        QuestieDB = { GetNPC = function(_, id) return npcs[id] end,
+        QuestieDB = { NPCPointers = npcs, GetNPC = function(_, id) return npcs[id] end,
             QueryItemSingle = function(id, field) return field == "npcDrops" and (opts.npcDrops or {})[id] or nil end },
         DropDB = { tableWowhead = drops },
         ZoneDB = { IsDungeonZone = IsDungeon, GetLocalizedDungeonName = function(_, id) return DUNGEON_NAMES[id] end,
-            GetDungeons = function() return DUNGEONS end },
+            GetDungeons = function() return DUNGEONS end,
+            GetUiMapIdByAreaId = function(_, id) return opts.sizes and opts.sizes[id] and opts.sizes[id][1] or nil end },
     }
-    env.QuestieLoader = { ImportModule = function(_, name) return modules[name] end }
+    if not opts.noQuestie then env.QuestieLoader = { ImportModule = function(_, name) return modules[name] end } end
+    if opts.ready then env.Questie = { API = { isReady = true } } end
+    env.C_Map = env.C_Map or {}
+    env.C_Map.GetMapWorldSize = function(map)
+        for _, size in pairs(opts.sizes or {}) do
+            if size[1] == map then return size[2], size[3] end
+        end
+        return 0, 0
+    end
     FM.InitializeSavedData()
     local set = FM.FilterSet("farm")
     for k, v in pairs(opts.filters or {}) do set[k] = v end
@@ -157,6 +167,7 @@ local function Pass(npcs, drops, opts)
     FM.ComputeFarm()
     env.FlushTimers()
     local byName = {}
+    for _, row in pairs(FM.farm.mobs or {}) do byName[row.mobName] = row end
     for _, row in ipairs(FM.farm.rows or {}) do byName[row.mobName] = row end
     return byName, FM, env
 end
@@ -198,15 +209,18 @@ H.test("farm pass: hostile mobs of the world are listed, friendly, dungeon and u
     H.eq(horde["Alliance Guard"] ~= nil, true, "and the Alliance's hostile")
 end)
 
-H.test("farm pass: its progress for the loader runs to 1 over its two halves, none once it is done (FRV-406)", function()
+H.test("farm pass: its progress for the loader runs to 1 over its parts, none once it is done (FRV-406)", function()
     local world = { [139] = { { 40, 50 } } }
     local npcs = { [11] = Npc("Scarlet Medic", nil, world), [12] = Npc("Horde Guard", "H", world) }
     local progress = {}
     local _, FM = Pass(npcs, { [18401] = { [11] = 4, [12] = 4 }, [18402] = { [11] = 4 } }, { progress = progress })
     H.same({ progress[1], progress[2] }, { 0.25, 0.5 }, "two items: the first half")
-    for i = 3, #progress do H.eq(progress[i] > progress[i - 1], true, "the mobs: the second half, growing " .. i) end
-    H.eq(progress[#progress], 1, "to 1 at the last mob")
+    for i = 3, #progress do H.eq(progress[i] > progress[i - 1], true, "where the mobs stand, then the mobs, growing " .. i) end
+    H.eq(progress[#progress], 0.95, "the last mob: only the areas are left")
     H.eq(FM.FarmProgress(), nil, "done: none")
+    progress = {}
+    _, FM = Pass(npcs, { [18401] = { [11] = 4 } }, { progress = progress, sizes = { [139] = { 1423, 4000, 2700 } } })
+    H.eq(progress[#progress], 0.95, "one point makes no area")
 end)
 
 H.test("farm pass: one more pass after a filter change keeps the loader's start, a pass of a later frame starts anew (FRV-406)", function()
@@ -261,32 +275,29 @@ H.test("farm pass: a skin from ForeverArtisan's log when it has the mob, else fr
     H.eq(rows["Scholomance Hound"], nil, "a dungeon beast gets no skin row by its name either")
 end)
 
-H.test("farm pass: a skin row of ForeverArtisan's log keeps the rank rule when the farm log knows the mob (FRV-298)", function()
-    local world = { [139] = { { 40, 50 } } }
-    local npcs = { [31] = Npc("Rare Beast", nil, world, { rank = 4 }), [32] = Npc("Elite Beast", nil, world, { rank = 1 }),
-        [33] = Npc("Plain Beast", nil, world) }
-    -- no drops worth a row: the three come only from ForeverArtisan's log, which knows them by name
+H.test("farm pass: without Questie your farm log's mobs and the beasts of ForeverArtisan's log are the rows (FRV-701)", function()
     local raw, mobsByName = {}, {}
-    for _, name in ipairs({ "Rare Beast", "Elite Beast", "Plain Beast", "Unknown Beast" }) do
-        raw[#raw + 1] = { mob = name, level = 55, items = { { id = 8170, n = 1 } } }
-        mobsByName[name] = { n = 1, minL = 55, maxL = 55 }
+    for _, name in ipairs({ "Plain Beast", "Low Beast" }) do
+        local level = name == "Plain Beast" and 55 or 20
+        raw[#raw + 1] = { mob = name, level = level, items = { { id = 8170, n = 1 } } }
+        mobsByName[name] = { n = 1, minL = level, maxL = level }
     end
-    local skins = { raw = raw, zones = { { zone = "Feralas", mobs = mobsByName } } }
-    local names = { ["Rare Beast"] = "31", ["Elite Beast"] = "32", ["Plain Beast"] = "33" }
-    local rows = Pass(npcs, {}, { farm = { skinRepair = 1, names = names, mobs = {} }, skins = skins })
-    H.eq(rows["Plain Beast"] ~= nil, true, "an ordinary beast: its skin row")
-    H.eq(rows["Unknown Beast"] ~= nil, true, "a beast the farm log does not know: as before")
-    H.eq(rows["Rare Beast"], nil, "a rare: never")
-    H.eq(rows["Elite Beast"], nil, "an elite without the checkbox: not")
-    rows = Pass(npcs, {}, { farm = { skinRepair = 1, names = names, mobs = {} }, skins = skins,
-        filters = { farmElites = true } })
-    local elite = rows["Elite Beast"]
-    H.eq(elite ~= nil and elite.elite, true, "with the checkbox: an elite row")
-    H.eq(elite.kph, 25, "at an elite's pace")
-    H.eq(rows["Rare Beast"], nil, "a rare still never")
+    local opts = { skins = { raw = raw, zones = { { zone = "Feralas", mobs = mobsByName } } }, noQuestie = true,
+        farm = { skinRepair = 1, mobs = {
+            ["11"] = { n = "Known Medic", z = "Western Plaguelands", lv = 55, l = 20, k = 20, c = 4000, s = 0, d = { ["999"] = 20 }, sk = {} },
+            ["12"] = { z = "Western Plaguelands", l = 20, k = 20, c = 4000, s = 0, d = { ["999"] = 20 }, sk = {} } } } }
+    local _, FM = Pass({}, {}, opts)
+    local names = {}
+    for i, row in ipairs(FM.farm.rows) do names[i] = row.mobName .. ", " .. row.zone end
+    table.sort(names)
+    H.same(names, { "Known Medic, Western Plaguelands", "Plain Beast, Feralas" },
+        "a mob whose level the log has, a beast in the range; none without a level")
+    H.eq(FM.farm.questie, false, "the tab says what is missing")
+    opts.noQuestie = nil
+    _, FM = Pass({}, {}, opts)
+    H.eq(#FM.farm.rows, 0, "with Questie only what stands somewhere counts")
+    H.eq(FM.farm.questie, true, "and nothing is missing")
 end)
-
----------------------------------------------------------------- the rules (FRV-297 to FRV-299)
 
 H.test("farm depth: a session's units sell at the AH price up to a quarter of the buyers a day, the rest at the vendor's", function()
     local FM = Load()
@@ -332,23 +343,13 @@ H.test("farm pace: yours after 30 minutes of farming with a kill, else the defau
     H.same({ FM.FarmPace(nil, nil, 25) }, { 25, false }, "nothing logged")
 end)
 
-H.test("farm sure: a guess when any part is an estimate, else yours or rates", function()
+H.test("farm conf: yours from your own drops, pace and skins, else an estimate (FRV-701)", function()
     local FM = Load()
-    local base = { drops = "rates", average = true, paceOwn = true, noBuyers = 0, cut = 0 }
-    local function With(changes)
-        local p = {}
-        for k, v in pairs(base) do p[k] = v end
-        for k, v in pairs(changes) do p[k] = v end
-        return FM.FarmSure(p)
-    end
-    H.eq(With({}), "rates", "Questie's rates with your average and pace")
-    H.eq(With({ drops = "yours", average = false }), "yours", "20+ of your kills need no average")
-    H.eq(With({ average = false }), "guess", "no average at that level")
-    H.eq(With({ paceOwn = false }), "guess", "the default pace")
-    H.eq(With({ drops = "yours", paceOwn = false }), "guess", "your drops at the default pace")
-    H.eq(With({ noBuyers = 1 }), "guess", "a drop without a buyers figure")
-    H.eq(With({ drops = "yours", cut = 1 }), "guess", "a drop the depth cut")
-    H.eq(With({ drops = false }), "guess", "no drop rates")
+    H.eq(FM.FarmConf({ drops = true, paceOwn = true }), "yours", "20+ of your kills at your pace")
+    H.eq(FM.FarmConf({ drops = false, paceOwn = true }), "estimate", "Questie's rates or an average")
+    H.eq(FM.FarmConf({ drops = true, paceOwn = false }), "estimate", "the default pace")
+    H.eq(FM.FarmConf({ drops = true, paceOwn = true, skinGuess = true }), "estimate", "a skin of other mobs")
+    H.eq(FM.FarmConf({ drops = true, noRate = true }), "yours", "a dungeon's mob has no pace to guess")
 end)
 
 H.test("farm average: every item of your corpses within 3 levels, AH-priced gear too, not Questie's rated items", function()
@@ -562,13 +563,12 @@ H.test("farm pass: a thin market cuts the drop's worth, a deep one or one withou
     H.eq(math.floor(medic.paperGph + 0.5), math.floor(100 * (0.038 * libram.value + medic.coins + medic.loot) + 0.5),
         "on paper: every unit at the AH price")
     H.eq(medic.paperGph > medic.gph, true, "the row's gold per hour is less than on paper")
-    H.eq(medic.sure, "guess", "a cut drop makes it a guess")
+    H.eq(medic.cutParts, 1, "the tooltip says that one is cut")
     local slayer = rows["Black Slayer"]
     for _, part in ipairs(slayer.parts) do
         H.eq(part.per, part.paper, "the vulture's drops as before: " .. part.key)
     end
     H.eq(slayer.noBuyers, 1, "the item without a buyers figure is counted as one")
-    H.eq(slayer.sure, "guess", "and makes it a guess")
 end)
 
 H.test("farm pass: a mob you never killed gets your average of all loot at its level, a rated item once (FRV-299)", function()
@@ -592,7 +592,7 @@ H.test("farm pass: a mob you never killed gets your average of all loot at its l
     local sum = medic.coins + medic.loot + medic.skin
     for _, part in ipairs(medic.parts) do sum = sum + part.per end
     H.eq(math.floor(sum + 0.5), math.floor(medic.perKill + 0.5), "the tooltip's lines add up to Per kill")
-    H.eq(medic.sure, "rates", "Questie's rates, your average and your pace")
+    H.eq(medic.conf, "estimate", "Questie's rates and your average of other mobs")
     H.eq(medic.kph, 70, "your pace")
     H.eq(medic.lootCut, 0, "100 buyers a day take the 21 greens of 2 hours")
     -- 4 buyers a day: 1 of the 21 greens sells at the AH price, 20 at the vendor's 10s; the tooltip names it
@@ -603,18 +603,17 @@ H.test("farm pass: a mob you never killed gets your average of all loot at its l
     H.eq(math.floor(medic.lootPaper + 0.5), math.floor((20 * 300 + 3 * 60000 * 0.95) / 20 + 0.5), "on paper as before")
     H.eq(math.floor(medic.loot * 7 + 0.5), math.floor((20 * 300 * 7 + (60000 * 0.95 + 20 * 1000)) / 20 + 0.5),
         "21 greens: one at the AH price, twenty at the vendor's")
-    H.eq(medic.sure, "rates", "your average's cut is no drop of the mob's: still rates")
 end)
 
-H.test("farm pass: 20 of your own kills make a row yours; the default pace a guess", function()
+H.test("farm pass: 20 of your own kills make a row yours; the default pace an estimate", function()
     local world = { [139] = { { 40, 50 }, { 42, 52 }, { 44, 54 }, { 46, 56 }, { 48, 58 }, { 50, 60 }, { 52, 62 }, { 54, 64 }, { 56, 66 } } }
     local npcs = { [12] = Npc("Ghoul", nil, world) }
     local mobs = { ["12"] = { n = "Ghoul", lv = 55, l = 20, k = 20, c = 4000, s = 0, d = { ["999"] = 20 }, sk = {} } }
     local rows = Pass(npcs, { [14047] = { [12] = 25 } }, { farm = { active = 1800, kills = 35, mobs = mobs } })
-    H.eq(rows["Ghoul"].sure, "yours", "your drops, coins and pace")
+    H.eq(rows["Ghoul"].conf, "yours", "your drops, coins and pace")
     H.eq(rows["Ghoul"].dropSource, "your kills", "from your kills")
     rows = Pass(npcs, { [14047] = { [12] = 25 } }, { farm = { mobs = mobs } })
-    H.eq(rows["Ghoul"].sure, "guess", "the default pace: a guess")
+    H.eq(rows["Ghoul"].conf, "estimate", "the default pace: an estimate")
     H.eq(rows["Ghoul"].kph, 60, "60 an hour")
 end)
 
@@ -653,8 +652,8 @@ H.test("farm pass: a lucky ring of your own kills is not in Gold/h but in the ro
     H.same({ ravener.luckKill, ravener.luck }, { 25000, 2500000 }, "100g in 40 kills: 250g an hour on average, apart")
     H.same(Keys(ravener.parts), { "999", "51" }, "its ordinary drops, the ring not among them")
     H.same({ ghoul.perKill, #ghoul.luckParts, ghoul.luck }, { 1400 + 500 + 500, 0, 0 }, "dropped twice: ordinary, no luck")
-    H.same({ FM.farm.rows[1].mobName, FM.farm.rows[2].mobName }, { "Ghoul", "Fleshflay Ravener" }, "ranked by the ordinary hour")
-    H.eq(ravener.sure, "yours", "luck makes no guess of it")
+    H.eq(FM.FarmGphBefore(ghoul, ravener), true, "ranked by the ordinary hour")
+    H.eq(ravener.conf, "yours", "luck makes no estimate of it")
 end)
 
 H.test("farm pass: your average without single drops and, in the open world, without dungeon corpses (FRV-693)", function()
@@ -705,10 +704,6 @@ H.test("farm pass: an artifact of Questie's table is left out, a rare rated drop
     -- a dungeon row has no pace: at an elite's 25 kills an hour 4% falls once an hour, 3.9% does not
     H.same({ Keys(priest.parts), Keys(priest.luckParts), priest.gph, priest.luck }, { { "14047" }, { "12811" }, nil, nil },
         "a dungeon's elite at an elite's pace")
-    -- one spawn point: 12 kills an hour, so a drop of 8% is rare there
-    npcs[1].spawns = { [139] = Spots(1) }
-    rows = Pass(npcs, { [14047] = { [1] = 30 }, [12811] = { [1] = 8 } }, { farm = { active = 1800, kills = 50, mobs = {} } })
-    H.same({ rows["Scarlet Medic"].kph, Keys(rows["Scarlet Medic"].luckParts) }, { 12, { "12811" } }, "at the row's own pace")
 end)
 
 H.test("farm pass: a unit at the lower of its listing and its usual price, the vendor's when that is more (FRV-694)", function()
@@ -747,7 +742,7 @@ H.test("farm tooltip: the Luck section only with rare drops, a trend under the m
     local function Find(lines, text)
         for i, line in ipairs(lines) do if line:find(text, 1, true) then return i end end
     end
-    local row = { mobName = "Hyjal Stag", minL = 56, maxL = 57, zone = "Mount Hyjal", sure = "yours", dropSource = "your kills",
+    local row = { mobName = "Hyjal Stag", minL = 56, maxL = 57, zone = "Mount Hyjal", conf = "yours", dropSource = "your kills",
         paceOwn = true, kph = 75, gph = 100000, perKill = 2000, coins = 0, items = 0, loot = 0, parts = {}, skin = 2000,
         skinSource = "your skins", skinKey = "248824", luck = 0, luckKill = 0, luckParts = {},
         skinParts = { { key = "248824", rate = 0.03, value = 30000, per = 900, ah = true }, { key = "8170", rate = 0.5, value = 900, per = 450, ah = true } } }
@@ -792,7 +787,6 @@ H.test("farm known skins: one unit of the leather a skin, of Fel Leather 4.5% Fe
         "a known skin until 5 skins of yours")
     H.same({ FM.FarmSkinSource(1, 0, false), FM.FarmSkinSource(0, 5, false), FM.FarmSkinSource(0, 4, false) },
         { "ForeverArtisan", "your skins", nil }, "without one as before: ForeverArtisan's from the first, the farm log's from 5")
-    H.eq(FM.FarmSure({ drops = "rates", average = true, paceOwn = true, knownSkin = true }), "guess", "a known skin is a guess")
 end)
 
 H.test("farm dungeons: every spawn point in a dungeon, rank 0 or 1; a battleground, a world spawn, rares and bosses not", function()
@@ -808,7 +802,6 @@ H.test("farm dungeons: every spawn point in a dungeon, rank 0 or 1; a battlegrou
     H.eq((FM.FarmDungeonMob(nil, IsDungeon, 0)), false, "no spawns")
     H.same({ FM.FarmDungeonMob({ [2057] = { { -1, -1 } }, [2017] = { { -1, -1 }, { -1, -1 } } }, IsDungeon, nil) },
         { true, 2017, 2 }, "two dungeons: the one with the most spawn points")
-    H.eq(FM.FarmSure({ drops = "rates", average = true, paceOwn = true, noRate = true }), "guess", "a dungeon row is a guess")
 end)
 
 H.test("farm order by Gold/h: the rows with a rate first by Gold/h, the dungeon rows after them by Per kill", function()
@@ -832,7 +825,7 @@ H.test("farm pass: a Devilsaur shows its leather for a skinner with Elites on, a
     local rows = Pass60(npcs, {}, opts)
     local dino = rows["Devilsaur"]
     H.eq(dino ~= nil, true, "a row without any drop rate")
-    H.same({ dino.skinSource, dino.skinKey, dino.sure, dino.elite }, { "known skin", "15417", "guess", true },
+    H.same({ dino.skinSource, dino.skinKey, dino.conf, dino.elite }, { "known skin", "15417", "estimate", true },
         "Devilsaur Leather, known skin, a guess")
     Near(dino.skin, 49999 * 0.95, "one Devilsaur Leather a skin: 1c under the AH price, after the cut")
     H.eq(rows["Ironhide Devilsaur"] ~= nil, true, "the Ironhide Devilsaur too")
@@ -853,7 +846,7 @@ H.test("farm pass: Mount Hyjal's beasts from Fel Leather's npcDrops, 4.5% Fel Hi
     local opts = { vendor = { [248825] = 10000, [248824] = 50000 }, npcDrops = { [248825] = { 99001, 99002 } } }
     local rows = Pass60(npcs, {}, opts)
     local bear = rows["Hyjal Bear"]
-    H.same({ bear ~= nil, bear.skinSource, bear.skinKey, bear.sure }, { true, "known skin", "248825", "guess" }, "Fel Leather, a guess")
+    H.same({ bear ~= nil, bear.skinSource, bear.skinKey, bear.conf }, { true, "known skin", "248825", "estimate" }, "Fel Leather, a guess")
     Near(bear.skin, 11800, "0.955 Fel Leather and 0.045 Fel Hide a skin")
     H.eq(rows["Hyjal Stag"] ~= nil, true, "the stag too")
     -- 5 skins of your own: they count instead
@@ -888,7 +881,7 @@ H.test("farm pass: a beast never killed is valued without humanoids' loot, its s
     local rows = Pass60(npcs, drops, opts)
     local stag = rows["Hyjal Stag"]
     H.eq(stag ~= nil, true, "a row for the stag you never killed")
-    H.same({ stag.lootKind, stag.coins, stag.coinsSource, stag.lootKills, stag.sure }, { "beast", 0, nil, 60, "guess" },
+    H.same({ stag.lootKind, stag.coins, stag.coinsSource, stag.lootKills, stag.conf }, { "beast", 0, nil, 60, "estimate" },
         "the beasts' average, no coins, a guess")
     Near(stag.loot, 100, "half a fang a kill, no green")
     H.same({ stag.skinSource, stag.skinN, stag.skinMobs, stag.skinLeather, stag.skinGuess }, { "its kind", 60, 1, "248825", true },
@@ -906,7 +899,7 @@ H.test("farm pass: a beast never killed is valued without humanoids' loot, its s
     opts.farm = Farm(48)
     opts.farm.mobs["99001"] = nil
     stag = Pass60(npcs, drops, opts)["Hyjal Stag"]
-    H.same({ stag.loot, stag.lootKills, stag.sure }, { 0, nil, "guess" }, "no average of beasts: only the skin")
+    H.same({ stag.loot, stag.lootKills, stag.conf }, { 0, nil, "estimate" }, "no average of beasts: only the skin")
 end)
 
 H.test("farm pass: a beast nobody skins is told by its drop or its ID, a mob nothing tells about keeps the average of all (FRV-664)", function()
@@ -955,14 +948,14 @@ H.test("farm pass: the Dungeons checkbox lists dungeon mobs at 60 with a value p
     local rows = Pass60(npcs, drops)
     H.eq(rows["Scholomance Necromancer"], nil, "without the checkbox: none")
     local FM
-    rows, FM = Pass60(npcs, drops, { filters = { farmDungeons = true } })
+    rows, FM = Pass60(npcs, drops, { filters = { farmDungeons = true }, sizes = { [618] = { 1452, 1000, 1000 } } })
     local necro, priest = rows["Scholomance Necromancer"], rows["Crimson Priest"]
     H.eq(necro ~= nil and priest ~= nil, true, "the Necromancer and the Crimson Priest")
     H.same({ necro.zone, necro.zoneId, necro.dungeon, necro.noRate, necro.elite, necro.x }, { "Scholomance", 2057, true, true, true, nil },
         "the dungeon as its zone, no spot of its own map")
     H.same({ necro.gph, necro.kph, necro.paperGph }, { nil, nil, nil }, "no rate")
     H.eq(necro.perKill, 3000, "30% of a 1g Dark Rune a kill")
-    H.same({ necro.sure, priest.zone, priest.perKill }, { "guess", "Stratholme", 800 }, "a guess; Stratholme's Righteous Orb")
+    H.same({ necro.conf, priest.zone, priest.perKill }, { "estimate", "Stratholme", 800 }, "a guess; Stratholme's Righteous Orb")
     H.eq(rows["Ras Frostwhisper"], nil, "a boss: never")
     H.eq(rows["Skul"], nil, "a rare: never")
     H.eq(rows["Alterac Trooper"], nil, "a battleground: never")
@@ -970,13 +963,83 @@ H.test("farm pass: the Dungeons checkbox lists dungeon mobs at 60 with a value p
     H.eq(rows["Winterfall Den Watcher"].gph ~= nil, true, "the world's row keeps its rate")
     local order = {}
     for i, row in ipairs(FM.farm.rows) do order[i] = row.mobName end
-    H.same(order, { "Winterfall Den Watcher", "Scholomance Necromancer", "Crimson Priest" }, "the rated row first, then by Per kill")
+    H.same(order, { "north-west, Winterfall Den Watcher", "Scholomance Necromancer", "Crimson Priest" }, "the rated area first, then by Per kill")
     H.eq(FM.farm.dungeons, true, "the pass knows its filter")
+end)
+
+H.test("farm pass: Questie's map makes the areas; friendly elites are no danger, quest givers no mobs (FRV-700)", function()
+    local function Around(x, n)
+        local list = {}
+        for i = 0, n - 1 do list[i + 1] = { x + i % 5, 50 + math.floor(i / 5) } end
+        return { [616] = list }
+    end
+    local level = { minLevel = 57, maxLevel = 58 }
+    local function With(extra)
+        for k, v in pairs(level) do if extra[k] == nil then extra[k] = v end end
+        return extra
+    end
+    local npcs = {
+        [230001] = Npc("Fel Beast", nil, Around(10, 20), With({})), [230002] = Npc("Fel Beast of the West", nil, Around(50, 20), With({})),
+        [230003] = Npc("Cenarion Elite", "AH", Around(10, 10), With({ rank = 1 })),
+        [230004] = Npc("Blackthorne Courier", nil, Around(50, 5), With({ rank = 1 })),
+        [230005] = Npc("Quest Giver", nil, Around(80, 20), With({ questStarts = { 1 } })), -- his faction is missing in Questie
+        [230006] = Npc("Cenarion Guard", "AH", Around(80, 20), With({})) }
+    local drops = { [12808] = { [230001] = 40, [230002] = 40 } }
+    local opts = { sizes = { [616] = { 1234, 2000, 2000 } } }
+    local _, FM = Pass60(npcs, drops, opts)
+    local seen = {}
+    for i, row in ipairs(FM.farm.rows) do
+        seen[i] = string.format("%s: %s%s", row.mainMob, row.place, row.danger and " (" .. table.concat(row.danger.names, ", ") .. ", level "
+            .. row.danger.minL .. ")" or "")
+    end
+    H.same(seen, { "Fel Beast: west", "Fel Beast of the West: centre (Blackthorne Courier, level 57)" }, "two areas, the one with the elites last")
+    H.same({ FM.farm.rows[1].uiMap, FM.farm.rows[1].zoneId, FM.farm.rows[1].conf }, { 1234, 616, "estimate" }, "where, and whose numbers")
+    _, FM = Pass60(npcs, drops, { sizes = { [616] = { 1234, 0, 0 } } })
+    H.eq(#FM.farm.rows, 0, "a zone without a map size: no area and no error")
+end)
+
+H.test("farm pass: one made while Questie still reads its data runs again once it is done (FRV-701)", function()
+    local list = {}
+    for i = 1, 10 do list[i] = { 10 + i / 10, 50 } end
+    local npcs, later = {}, Npc("Fel Beast", nil, { [616] = list })
+    local _, FM = Pass(npcs, { [12808] = { [230001] = 40 } }, { sizes = { [616] = { 1234, 2000, 2000 } } })
+    H.same({ #FM.farm.rows, FM.farm.early }, { 0, true }, "a list of no mobs is not read yet")
+    local env = getfenv(FM.EnsureFarm)
+    FM.EnsureFarm()
+    env.FlushTimers()
+    H.eq(#FM.farm.rows, 0, "not ready: no new pass")
+    npcs[230001] = later
+    FM.EnsureFarm()
+    env.FlushTimers()
+    H.same({ #FM.farm.rows, FM.farm.early }, { 1, false }, "ready: the areas, with Auto-refresh off too")
+end)
+
+H.test("farm pass: Questie's drop table comes after its mobs: a pass between the two is no last word either (FRV-701)", function()
+    local function Around(x)
+        local list = {}
+        for i = 1, 10 do list[i] = { x + i / 10, 50 } end
+        return { [616] = list }
+    end
+    -- a quest giver's mob counts only because Questie rates a drop for it
+    local npcs = { [230001] = Npc("Fel Beast", nil, Around(10)), [230002] = Npc("Named Fel Beast", nil, Around(60), { questStarts = { 1 } }) }
+    local drops = { [12808] = { [230001] = 40, [230002] = 50 } }
+    local _, FM = Pass(npcs, nil, { sizes = { [616] = { 1234, 2000, 2000 } } })
+    local env = getfenv(FM.EnsureFarm)
+    H.same({ #FM.farm.rows, FM.farm.early }, { 0, true }, "the mobs without their drops")
+    env.QuestieLoader:ImportModule("DropDB").tableWowhead = drops
+    FM.EnsureFarm()
+    env.FlushTimers()
+    H.same({ #FM.farm.rows, FM.farm.rows[1] and FM.farm.rows[1].mainMob, FM.farm.early }, { 2, "Named Fel Beast", false },
+        "with them both areas: the mobs read before were not kept")
+    -- a Questie that is ready without a drop table stays without one
+    _, FM = Pass(npcs, nil, { sizes = { [616] = { 1234, 2000, 2000 } }, ready = true })
+    H.eq(FM.farm.early, false, "ready by its own word: nothing to wait for")
 end)
 
 H.test("farm table: sorted by Gold/h either way the dungeon rows stay last, the most per kill first (FRV-303)", function()
     local FM = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
-        "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE })
+        "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/FarmAreas.lua",
+        H.MARKET_TABLE })
     FM.InitializeSavedData()
     FM.farm = { rows = {
         { key = "1", mobName = "Rated Low", gph = 100, kph = 60, perKill = 9000 },
@@ -1087,7 +1150,7 @@ H.test("farm pass: a herb node's row per zone, its value per node with a pooled 
         "the seed at its rate over every zone")
     H.eq(westfall.kph, 40, "Westfall's own pace: 29 gathers in 43.5 minutes")
     H.eq(westfall.gph, 16000, "Westfall: 400 a node x 40")
-    H.eq(elwynn.sure, "yours", "your own gathers and pace, vendor prices")
+    H.eq(elwynn.conf, "yours", "your own gathers and pace, vendor prices")
     H.eq(rows["Peacebloom"], nil, "nothing by a mob's name")
     H.same({ FM.farm.nodes, FM.farm.herbSkill }, { true, 200 }, "the pass knows its filter and skill")
 end)
@@ -1165,12 +1228,12 @@ H.test("farm pass: a herb seed a node gave at its Best, planted or sold, never c
     H.same({ seed.value, seed.use, seed.cut, seed.per }, { 10000, "plant", nil, 400 }, "planted: no depth cut")
 end)
 
-H.test("farm pass: a herb node without a pace has its value per node, no rate, and is a guess", function()
+H.test("farm pass: a herb node without a pace has its value per node and no rate", function()
     -- 20 gathers 10 minutes apart: no gap counts
     local list = Gathers({}, 20, T0, 600, "1618", 1429, 150, function() return HERB .. ":2" end)
     local _, FM = Pass({}, {}, { gather = list, herb = 200, vendor = NODE_VENDOR })
     local row = NodeRows(FM)["1618@1429"]
-    H.same({ row.perKill, row.gph, row.kph, row.noRate, row.sure }, { 200, nil, nil, true, "guess" }, "value per node, no rate")
+    H.same({ row.perKill, row.gph, row.kph, row.noRate, row.conf }, { 200, nil, nil, true, "yours" }, "value per node, no rate")
 end)
 
 -- FRV-673: what starts the Farm pass. Auto-refresh on (the first rows either way): the data; a filter never, it waits
@@ -1279,7 +1342,7 @@ H.test("farm pass: an ore vein's row per kind and zone, its value per vein with 
     H.eq(elwynn.kph, 60, "60 veins an hour, their own hits' time in it")
     H.eq(elwynn.gph, 60 * 850, "gold per hour = per vein x veins per hour")
     H.eq(westfall.kph, 120, "Westfall's own pace")
-    H.eq(elwynn.sure, "yours", "your own veins and pace, vendor prices")
+    H.eq(elwynn.conf, "yours", "your own veins and pace, vendor prices")
     H.eq(rows["Copper Vein"] ~= nil, true, "listed under that name")
     H.same({ FM.farm.nodes, FM.farm.mineSkill, FM.farm.herbSkill }, { true, 65, 0 }, "the pass knows its filter and skills")
 end)
@@ -1408,22 +1471,14 @@ H.test("farm pass: a row's pace from the kills at its level; every level's, then
     H.same(Row(rows["Winterfall Den Watcher"]), { 60, false }, "nor one: the default")
 end)
 
-H.test("farm pass: the spawn cap from the row's zone, for an NPC ID under 200000 only (FRV-698)", function()
+H.test("farm spawn cap: 12 an hour per point, for an NPC ID under 200000 only (FRV-698)", function()
     local FM = Load()
     H.same({ FM.FarmSpawnCap(1234, 3), FM.FarmSpawnCap(199999, 1) }, { 36, 12 }, "12 an hour per point")
     H.same({ FM.FarmSpawnCap(200000, 3), FM.FarmSpawnCap(1234, 0) }, {}, "places players saw it at, no point: none")
     H.eq(FM.FarmSpawnCap(nil, 3), nil, "no NPC ID: none")
-    local function Points(n)
-        local list = {}
-        for i = 1, n do list[i] = { i / 2, i / 2 } end
-        return list
-    end
-    local npcs = { [7440] = Npc("Den Watcher", nil, { [618] = Points(3), [361] = Points(2) }),
-        [230146] = Npc("Fel Interloper", nil, { [616] = Points(3) }), [230147] = Npc("Hyjal Bear", nil, { [616] = Points(128) }) }
-    local rows = Pass60(npcs, { [12808] = { [7440] = 40, [230146] = 40, [230147] = 40 } })
-    H.same({ rows["Den Watcher"].kph, rows["Den Watcher"].spawnCapped }, { 36, true }, "3 points in its zone, the 2 elsewhere not")
-    H.same({ rows["Fel Interloper"].kph, rows["Fel Interloper"].spawnCapped }, { 100, nil }, "a new mob's 3 sightings: no cap")
-    H.same({ rows["Hyjal Bear"].kph, rows["Hyjal Bear"].spawnCapped }, { 100, nil }, "nor 128")
+    -- a mob's own value has no limit: what limits you is the area (tests/forevermarket/farmareas_test.lua)
+    local rows = Pass60({ [7440] = Npc("Den Watcher", nil, { [618] = { { 1, 1 }, { 2, 2 }, { 3, 3 } } }) }, { [12808] = { [7440] = 40 } })
+    H.eq(rows["Den Watcher"].kph, 100, "3 points: valued at your pace")
 end)
 
 ---------------------------------------------------------------- the skin of a level (FRV-695)
@@ -1473,7 +1528,7 @@ H.test("farm pass: a beast you never skinned gets the skin of its level, a spide
         filters = { farmMinLevel = 45, farmMaxLevel = 62 } }
     local rows = Pass60(npcs, drops, opts)
     local bear = rows["Shardtooth Mauler"]
-    H.same({ bear.skinSource, bear.skinN, bear.skinMobs, bear.skinGuess, bear.sure }, { "its level", 20, 1, true, "guess" },
+    H.same({ bear.skinSource, bear.skinN, bear.skinMobs, bear.skinGuess, bear.conf }, { "its level", 20, 1, true, "estimate" },
         "the wolf's 20 skins, a guess; not the Fel Leather of Hyjal's bear")
     Near(bear.skin, 0.5 * 1000 + 1 * 100, "half a Rugged and one Thick Leather a skin")
     H.same({ rows["Skinned Wolf"].skinSource, rows["Hyjal Bear"].skinSource }, { "your skins", "its kind" }, "the others as before")
@@ -1509,7 +1564,7 @@ H.test("farm tooltip: whose pace and which skins a row counts (FRV-695, FRV-698)
         "trade/Places.lua", "trade/Legacy.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
         "trade/Farm.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
-    local row = { mobName = "Shardtooth Mauler", minL = 56, maxL = 57, zone = "Winterspring", sure = "guess", dropSource = "Questie",
+    local row = { mobName = "Shardtooth Mauler", minL = 56, maxL = 57, zone = "Winterspring", conf = "estimate", dropSource = "Questie",
         kph = 55, gph = 100000, perKill = 2000, coins = 0, items = 0, loot = 0, parts = {}, skin = 2000, luck = 0, luckKill = 0,
         luckParts = {}, skinSource = "its level", skinGuess = true, skinN = 152, skinMobs = 19, skinKey = "8170",
         skinParts = { { key = "8170", rate = 0.5, value = 900, per = 450, ah = true } } }
@@ -1528,11 +1583,11 @@ H.test("farm tooltip: whose pace and which skins a row counts (FRV-695, FRV-698)
     Has(own, "your pace for level 56 to 60", "its 5 levels")
     H.eq(own:find("the nearest", 1, true), nil, "no word of a nearest")
     Has(own, "skins of its level, your 152 of the 19 mobs within 2 levels", "the skin's source")
-    Has(own, "skins of its level, until 5 of its own", "and why the row is a guess")
+    Has(own, "skins of its level, until 5 of its own", "and why the row is an estimate")
     Has(Text({ paceOwn = true, paceFrom = 46, paceTo = 50, paceSame = false }),
         "your pace for level 46 to 50, the nearest with 30 minutes of your kills", "the nearest")
     Has(Text({ paceOwn = true, paceFrom = 56, paceTo = 60, paceSame = true, elite = true }), "your pace for elites of level 56 to 60", "an elite")
     Has(Text({ paceOwn = true }), "your pace over all levels", "every level's")
     Has(Text({ paceOwn = false }), "default, until 30 minutes of your kills", "the default")
-    Has(Text({ paceOwn = true, spawnCapped = true, spawns = 3 }), "limited by 3 spawn points in the zone", "the cap")
+    H.eq(Text({ paceOwn = true, conf = "yours" }):find("Confidence", 1, true), nil, "your own numbers need no word")
 end)

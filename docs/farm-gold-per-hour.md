@@ -95,10 +95,10 @@ The rule for the tab (FRV-297): what one session farms (2 hours) sells at the AH
 
 ## The tab
 
-- **A row** stays one mob in one zone. Elites are rows behind a filter with their own pace; rare spawns are not rows
-- **Columns:** Mob, Zone, Level, Gold/h, Per kill, **Kills/h** (new), Best drop, **Sure** (new: "yours" from 20+ own kills, "rates" from Wowhead with your average coins and loot, "guess" when any part is an estimate)
+- **A row** is a farming area since ForeverMarket 1.192 (FRV-700, FRV-701, analysis FRV-665): a circle of 150 yards with 8 or more spawns, the mobs worth killing in it, its pace slowed by the walk and by the elites beside it, areas of a zone with the same mobs one row ([`REFERENCE.md`](../addons/ForeverMarket/REFERENCE.md), Farm). What follows was the design of one row per mob in one zone, whose values a mob of an area still has. Elites show behind a filter with their own pace; rare spawns never
+- **Columns** (until 1.191; now Area, Mobs, Lvl, Per kill, Kills/h, Gold/h, Luck, Spots, Conf.): Mob, Zone, Level, Gold/h, Per kill, **Kills/h** (new), Best drop, **Sure** (new: "yours" from 20+ own kills, "rates" from Wowhead with your average coins and loot, "guess" when any part is an estimate)
 - **Filters** (since ForeverMarket 1.86, FRV-298): Mob level from / to, by default your level -15 to +2, so a 60 sees the Blasted Lands; Elites, off by default; later Quests (FRV-302) and Dungeons (FRV-303) next to it
-- **Rows:** the best 60 by gold per hour, as today (`MAX_ROWS`)
+- **Rows:** every area; of the other rows the best 60 by gold per hour (`MAX_ROWS`)
 - **Tooltip:** one line per part with its source (coins, your average of other loot at that level, each drop as rate times value, the skin), the sum per kill, kills per hour and why (your pace, the default, an elite, limited by spawn points), and for a thin good what the AH buys in a day
 - **Pace by level** (since ForeverMarket 1.190, FRV-696, FRV-698): the farm log books each kill of yours with its place and the seconds since the one before, and a row counts your kills per hour on mobs of its 5 levels (else the nearest with 30 minutes of them), not one pace over every level; the cap of 12 per spawn point reads the row's zone and no longer holds for Forever's new mobs, whose points are sightings
 - **Your average** (FRV-299) leaves out every item Questie's drop table rates, not only the row's own rated drops: the table rates those items on every mob that drops them, so a mob it does not list for an item does not get it from the average either (a basilisk row would otherwise take a share of the vultures' gizzards killed at the same level)
@@ -121,6 +121,7 @@ The rule for the tab (FRV-297): what one session farms (2 hours) sells at the AH
 | FRV-538 | Ore vein rows from your own veins | done in ForeverMarket 1.161 |
 | FRV-696, FRV-698 | The kill event with its place; the pace by level, the spawn cap per zone | done in ForeverMarket 1.190 |
 | FRV-695 | The skin of its level for a beast not yet skinned | done in ForeverMarket 1.190 |
+| FRV-700, FRV-701 | Farming areas instead of single mobs; the tab that shows them | done in ForeverMarket 1.192 |
 | FRV-302 | Quest gold at 60, one row per zone | Decided; waits for the rate read at 60 |
 | FRV-303 | Dungeon mobs with their value per kill, no gold per hour | After FRV-298 |
 

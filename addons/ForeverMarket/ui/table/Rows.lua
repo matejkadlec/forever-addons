@@ -353,6 +353,9 @@ local function BuildRows(tab, lookup)
     if not lookup then view.outliers = 0 end
     -- Flip: Exclude dip flips of its filters (FRV-259, on by default)
     local noDip = tab.id == "flips" and FM.TableFilters("flips").noDip == true
+    -- Farm (FRV-701): the zone chosen, and one line per zone; a sticky window finds its row with every choice of them
+    local farmSet = tab.farm and not lookup and FM.TableFilters("farm") or nil
+    local zoneOnly = farmSet and farmSet.farmZone ~= "" and farmSet.farmZone or nil
     for _, row in ipairs(source) do
         local keep = true
         local rlo, rhi = lo, hi
@@ -363,7 +366,11 @@ local function BuildRows(tab, lookup)
             if not lookup then view.outliers = view.outliers + 1 end
         end
         if tab.farm then
-            if needle and not string_find(string_lower((row.mobName or "") .. " " .. (row.zone or "")), needle, 1, true) then
+            -- its Zone (FRV-701); an area is found by its place, its zone and every mob in it
+            if zoneOnly and row.zone ~= zoneOnly then
+                keep = false
+                Drop("Zone")
+            elseif needle and not string_find(string_lower(FM.FarmRowText(row)), needle, 1, true) then
                 keep = false
                 dropped.search = dropped.search + 1
             end
@@ -436,7 +443,19 @@ local function BuildRows(tab, lookup)
         end
         if keep then out[#out + 1] = row end
     end
-    if lookup then return out end
+    if lookup then
+        if tab.farm then
+            for _, row in ipairs(FM.FarmZoneRows(out)) do out[#out + 1] = row end
+        end
+        return out
+    end
+    -- By zone (FRV-701) is about areas: without Questie's map there are none, and the list stays as it is
+    if farmSet and farmSet.farmByZone and FM.farm and FM.farm.questie ~= false then
+        for _, row in ipairs(out) do
+            if not row.area then Drop("By zone") break end
+        end
+        out = FM.FarmZoneRows(out)
+    end
     -- sort by every level in turn; empty values last, the name breaks ties
     local levels = SortState(tab).list
     local values = {}
@@ -467,6 +486,9 @@ local function BuildRows(tab, lookup)
         -- Auctions (FRV-136): two auctions of one item too
         -- Sell: two variants of one item you hold (FRV-504)
         if (tab.upgrades or tab.auctions or tab.sell) and a.id ~= b.id and Name(a.key) == Name(b.key) then return tostring(a.id) < tostring(b.id) end
+        -- Farm: by what its first columns show, many rows share their best item (FRV-701)
+        if a.zoneRow and b.zoneRow then return FM.FarmZoneBefore(a, b) end
+        if tab.farm then return FM.FarmRowText(a) < FM.FarmRowText(b) end
         return Name(a.key) < Name(b.key)
     end)
     if tab.picks then

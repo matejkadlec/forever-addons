@@ -329,8 +329,8 @@ end
 -- A Farm row's rare drops (FRV-693): what they add an hour on average (a dungeon row: a kill), never in Gold/h, then each
 -- with how often it falls and its price, the one that adds the most first; none of it for a row without any
 local LUCK_LINES = 5
-local function LuckSection(r)
-    local parts = r.luckParts
+local function LuckSection(r, parts)
+    parts = parts or r.luckParts
     if not parts or #parts == 0 then return end
     Sec("luck")
     Header("Luck (rare drops, not in Gold/h)")
@@ -347,7 +347,16 @@ end
 -- A herb seed valued at its best use in a node row (FRV-528), after its name
 local SEED_USE = { plant = " (planted)", combine = " (combined)" }
 
--- A herb node's row (FRV-525): a guess says why, one line per item with its units per node (a rare one at its rate over
+-- What of a row's values the market limits (FRV-297): items without a buyers figure count at the full AH price, others only
+-- for what the AH buys
+local function MarketNote(r)
+    local what = {}
+    if (r.noBuyers or 0) > 0 then what[#what + 1] = string_format("%d at the full AH price, their buyers are not known", r.noBuyers) end
+    if (r.cutParts or 0) > 0 then what[#what + 1] = string_format("%d cut by the market's depth", r.cutParts) end
+    if what[1] then Line("Of its items", GREY .. table.concat(what, ", ") .. "|r") end
+end
+
+-- A herb node's row (FRV-525): what the market limits, one line per item with its units per node (a rare one at its rate over
 -- every zone), which add up to the Per kill column, Bountiful Harvest's grey line; then the zone's pace, the value
 -- without the market's depth, and how many gathers since when. What its columns show (Conf.: yours, Per kill, Gold/h)
 -- is not repeated, how it is worked out is the Gold/h column's tooltip and the help's Farm (FRV-551).
@@ -358,13 +367,7 @@ local function NodeTooltip(r)
     Note(string_format("%s, %s%s%s", r.vein and "Ore vein" or "Herb node", r.zone or "?",
         r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or "",
         r.minSkill and string_format(r.vein and ", asks for Mining %d" or ", gathered from Herbalism %d", r.minSkill) or ""), LABEL)
-    if r.sure ~= "yours" then
-        local why = {}
-        if r.noRate then why[#why + 1] = "no pace of yours in this zone yet" end
-        if (r.noBuyers or 0) > 0 then why[#why + 1] = string_format("%d without a buyers figure", r.noBuyers) end
-        if (r.cutParts or 0) > 0 then why[#why + 1] = string_format("%d cut by the market's depth", r.cutParts) end
-        Line("Confidence", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
-    end
+    MarketNote(r)
     Sec("kill")
     Header("Per " .. one .. " (values after the 5% cut)")
     if r.vein and (r.kills or 0) > 0 then
@@ -417,7 +420,140 @@ local function FarmAverageOf(r)
         r.dungeon and " in dungeons" or "", r.lootKills == 1 and "1 corpse" or string_format("%d corpses", r.lootKills or 0))
 end
 
--- A Farm row (1.86): a guess says why (FRV-299), one line per part of a kill with its source, which add up to the Per
+-- The kills per hour of an area's or a mob's row and why that many, with the value without the market's depth
+local function PaceLine(r)
+    Header("Per hour")
+    -- whose pace (FRV-698): yours on mobs of the row's 5 levels or the nearest that hold 30 minutes of your kills, yours
+    -- over every level while none do, or the default
+    local pace
+    if r.paceFrom then
+        pace = string_format("your pace for %slevel %d to %d%s", r.elite and "elites of " or "", r.paceFrom, r.paceTo,
+            r.paceSame and "" or ", the nearest with 30 minutes of your kills")
+    elseif r.paceOwn then
+        pace = (r.elite and "your pace on elites of all levels" or "your pace over all levels")
+            .. "; by level after 30 minutes of kills"
+    else
+        pace = r.elite and "an elite's default, until 30 minutes of your elite kills" or "default, until 30 minutes of your kills"
+    end
+    -- an area's own limits (FRV-700, trade/FarmAreas.lua): its spawn points, else the walk and the elites
+    if r.spawnCapped then
+        pace = pace .. ", limited by its spawn points"
+    elseif r.yards and r.yards > FM.FARM_AREA.REACH then
+        pace = pace .. string_format(", slowed by %d yards to the next mob on average", math_floor(r.yards + 0.5))
+    end
+    if r.danger and r.danger.clear < 1 then
+        pace = pace .. string_format("; only for the %d%% of its mobs clear of the elites", math_floor(r.danger.clear * 100 + 0.5))
+    end
+    Line("Kills per hour", string_format("%.0f", r.kph or 0) .. GREY .. "  " .. pace .. "|r")
+    -- the market's depth cut a part: the row's value without it
+    if r.paperGph and r.paperGph - (r.gph or 0) >= 0.5 then
+        Line("On paper", Money(r.paperGph) .. GREY .. " per hour, every unit at the AH price|r")
+    end
+end
+
+-- Where a mob's drops and its skin come from, as an area's tooltip says it behind their value
+local SKIN_FROM = { ["known skin"] = "the leather it is known for", ["its kind"] = "your skins of its kind",
+    ["its level"] = "your skins of its level" }
+local function MobText(of)
+    local corpse = (of.perKill or 0) - (of.skin or 0)
+    local drops = of.dropSource == "your kills" and "your kills"
+        or of.dropSource == "Questie" and (of.lootKills and "Questie's rates, your average loot" or "Questie's rates")
+        or "your average loot"
+    local text = Money(of.perKill) .. GREY .. "  corpse |r" .. Money(corpse) .. GREY .. " (" .. drops .. ")"
+    if (of.skin or 0) > 0 then
+        text = text .. ", skin |r" .. Money(of.skin) .. GREY .. " (" .. (SKIN_FROM[of.skinSource] or "your skins") .. ")"
+    end
+    return text .. "|r"
+end
+
+-- An area's row (FRV-701, trade/FarmAreas.lua): where it is and how many spots like it the zone has, the hostile elites
+-- that make it dangerous, what is an estimate; every mob standing there with its share of the points and what a kill
+-- gives, the ones not worth killing as skipped; what a kill brings on average, item by item; why that pace; its rare
+-- drops. By zone's row: the zone with what its other spots bring, then its best area the same way
+local AREA_MOBS, AREA_ITEMS = 10, 8
+local function AreaTooltip(r)
+    TT:AddLine(r.zoneRow and (r.zone or "?") or r.mobName or "?", 1, 0.82, 0)
+    Note(string_format("%sLevel %s%s, %s%s (%.1f, %.1f)", r.zoneRow and "Its best area: " or "", FarmLevel(r), r.elite and " elite" or "",
+        r.zoneRow and "" or (r.zone or "?") .. ", ", r.place or "?", r.x or 0, r.y or 0), LABEL)
+    if r.zoneRow then
+        Line("Spots", string_format("%d in this zone, %d within %d%% of the best one", r.spots or 0, r.near or 0, FM.FARM_AREA.NEAR * 100))
+        if (r.second or 0) > 0 then Line("The second best", Money(r.second) .. GREY .. " per hour|r") end
+    elseif (r.spots or 1) > 1 then
+        Line("Spots", string_format("%d in this zone with the same mobs, this is the best one", r.spots))
+    end
+    local danger = r.danger
+    if danger then
+        local names, more = {}, #(danger.names or {}) - 4
+        for i, name in ipairs(danger.names or {}) do
+            if i <= 4 then names[i] = name end
+        end
+        Note(string_format("Hostile elites in it or next to it: %s%s%s", table.concat(names, ", "), more > 0 and string_format(" and %d more", more) or "",
+            danger.minL and (", level " .. (danger.minL == danger.maxL and danger.minL or danger.minL .. "-" .. danger.maxL)) or ""), ORANGE)
+    end
+    if r.conf ~= "yours" then
+        local why, seen = {}, {}
+        local function Why(text)
+            if not seen[text] then
+                seen[text] = true
+                why[#why + 1] = text
+            end
+        end
+        for _, mob in ipairs(r.mobs) do
+            if mob.killed then
+                if mob.row.dropSource == "Questie" then Why("Questie's drop rates, until 20 kills of yours")
+                elseif mob.row.dropSource ~= "your kills" then Why("your average loot, until 20 kills of a mob") end
+                if mob.row.skinGuess then Why("skins of mobs like them, until 5 of their own") end
+            end
+        end
+        if not r.paceOwn then Why("the default kills per hour") end
+        Line("Confidence", GREY .. "Estimate  " .. table.concat(why, "; ") .. "|r")
+    end
+    Sec("kill")
+    Header("Mobs (share of the spawns, value of a kill after the 5% cut)")
+    local skipped = 0
+    for i, mob in ipairs(r.mobs) do
+        if i > AREA_MOBS and not mob.killed then
+            skipped = skipped + 1
+        else
+            local head = string_format("  %s%.0f%%  |r", GREY, (mob.share or 0) * 100)
+            if mob.killed then
+                TT:AddLine(head .. WHITE .. (mob.name or "?") .. "|r  " .. MobText(mob.row), 1, 1, 1, true)
+            else
+                TT:AddLine(head .. GREY .. (mob.name or "?") .. "  skipped" .. (mob.row and (", |r" .. Money(mob.row.perKill)) or ", no value known|r"),
+                    1, 1, 1, true)
+            end
+        end
+    end
+    if skipped > 0 then Note(string_format("  %d more mobs, skipped", skipped)) end
+    Header("A kill there on average")
+    local coins, loot = FM.FarmAreaMean(r, "coins"), FM.FarmAreaMean(r, "loot")
+    if coins >= 0.5 then Line("Coins", Money(coins)) end
+    if loot >= 0.5 then Line("Other loot", Money(loot)) end
+    local items = FM.FarmAreaParts(r, "parts")
+    for _, e in ipairs(FM.FarmAreaParts(r, "skinParts")) do items[#items + 1] = e end
+    table_sort(items, function(a, b)
+        if a.per ~= b.per then return a.per > b.per end
+        return a.key < b.key
+    end)
+    local rest, restN = 0, 0
+    for i, e in ipairs(items) do
+        if i > AREA_ITEMS then
+            rest, restN = rest + e.per, restN + 1
+        else
+            TT:AddLine(string_format("  %s%s%s%s|r  %s%s x |r%s%s = |r%s", IconText(e.key), WHITE, Name(e.key),
+                FM.IsScarce and FM.IsScarce(e.key) and " (Scarce)" or "", GREY,
+                string_format(e.rate < 0.01 and "%.4f" or "%.2f", e.rate), Money(e.value), GREY, Money(e.per)), 1, 1, 1, true)
+            DepthNote(e)
+            TrendNote(e.part)
+        end
+    end
+    if restN > 0 then TT:AddLine(string_format("  %s%d more items = |r%s", GREY, restN, Money(rest)), 1, 1, 1, true) end
+    Sec("hour")
+    PaceLine(r)
+    LuckSection(r, FM.FarmAreaParts(r, "luckParts"))
+end
+
+-- A Farm row (1.86): an estimate says why (FRV-299), one line per part of a kill with its source, which add up to the Per
 -- kill column (each drop as rate x value; a drop the market's depth cuts, FRV-297, says so under it and counts what
 -- sells; one whose usual price moved by a quarter in 7 days, FRV-694, says so too), then why that pace (FRV-298) and the
 -- value without the depth ("On paper"), last its rare drops (LuckSection, FRV-693); a dungeon row (FRV-303) has a grey
@@ -426,26 +562,24 @@ end
 -- Gold/h column's tooltip and the help's Farm (FRV-551)
 local function FarmTooltip(r)
     if r.node then return NodeTooltip(r) end -- a herb node's or ore vein's row (FRV-525, FRV-538)
+    if r.area then return AreaTooltip(r) end -- a farming area's, the mobs' rows with Questie's map (FRV-701)
     TT:AddLine(r.mobName or "?", 1, 0.82, 0)
     Note(string_format("Level %s%s, %s%s", FarmLevel(r), r.elite and " elite" or "", r.zone or "?",
         r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or r.dungeon and " (dungeon)" or ""), LABEL)
-    -- a guess: every part that is an estimate (yours and rates: the Conf. column)
-    if r.sure ~= "yours" and r.sure ~= "rates" then
+    -- an estimate: every part that is none of yours
+    if r.conf ~= "yours" then
         local why = {}
-        if r.dropSource ~= "your kills" and r.dropSource ~= "Questie" then why[#why + 1] = "no drop rates" end
-        if r.dropSource ~= "your kills" and not r.lootKills then why[#why + 1] = "no average of your loot from mobs like it at this level" end
-        if r.noRate then
-            why[#why + 1] = "a dungeon's mob, no rate per hour"
-        elseif not r.paceOwn then
-            why[#why + 1] = "the default kills per hour"
+        if r.dropSource ~= "your kills" then
+            why[#why + 1] = r.dropSource == "Questie" and "Questie's drop rates, until 20 kills of yours" or "no drop rates"
+            if not r.lootKills then why[#why + 1] = "no average of your loot from mobs like it at this level" end
         end
+        if not r.noRate and not r.paceOwn then why[#why + 1] = "the default kills per hour" end
         if r.skinSource == "known skin" then why[#why + 1] = "the leather it is known for, until 5 skins of yours" end
         if r.skinSource == "its kind" and r.skinGuess then why[#why + 1] = "skins of its kind, until 5 of its own" end
         if r.skinSource == "its level" then why[#why + 1] = "skins of its level, until 5 of its own" end
-        if (r.noBuyers or 0) > 0 then why[#why + 1] = string_format("%d without a buyers figure", r.noBuyers) end
-        if (r.cutParts or 0) > 0 then why[#why + 1] = string_format("%d cut by the market's depth", r.cutParts) end
-        Line("Confidence", GREY .. "guess  " .. table.concat(why, ", ") .. "|r")
+        Line("Confidence", GREY .. "Estimate  " .. table.concat(why, ", ") .. "|r")
     end
+    MarketNote(r)
     Sec("kill")
     Header("Per kill (values after the 5% cut)")
     if (r.coins or 0) > 0 or r.coinsSource then
@@ -529,25 +663,7 @@ local function FarmTooltip(r)
         LuckSection(r)
         return
     end
-    Header("Per hour")
-    -- whose pace (FRV-698): yours on mobs of the row's 5 levels or the nearest that hold 30 minutes of your kills, yours
-    -- over every level while none do, or the default
-    local pace
-    if r.paceFrom then
-        pace = string_format("your pace for %slevel %d to %d%s", r.elite and "elites of " or "", r.paceFrom, r.paceTo,
-            r.paceSame and "" or ", the nearest with 30 minutes of your kills")
-    elseif r.paceOwn then
-        pace = (r.elite and "your pace on elites of all levels" or "your pace over all levels")
-            .. "; by level after 30 minutes of kills"
-    else
-        pace = r.elite and "an elite's default, until 30 minutes of your elite kills" or "default, until 30 minutes of your kills"
-    end
-    if r.spawnCapped then pace = pace .. string_format(", limited by %d spawn points in the zone", r.spawns or 0) end
-    Line("Kills per hour", string_format("%.0f", r.kph or 0) .. GREY .. "  " .. pace .. "|r")
-    -- the market's depth cut a part: the row's value without it
-    if r.paperGph and r.paperGph - (r.gph or 0) >= 0.5 then
-        Line("On paper", Money(r.paperGph) .. GREY .. " per hour, every unit at the AH price|r")
-    end
+    PaceLine(r)
     LuckSection(r)
 end
 
@@ -1022,11 +1138,14 @@ local function TabHints(tab, row)
         if type(tomtom) == "table" and tomtom.AddWaypoint then
             FM.HintLine(GameTooltip, FM.GuideHint("farm.waypoint", row.dungeon and "TomTom arrow to the dungeon's entrance"
                 or row.vein and "TomTom arrow to where you mined it"
-                or row.node and "TomTom arrow to where you gathered it" or "TomTom arrow to the spawns", row), HINT_R, HINT_G, HINT_B)
+                or row.node and "TomTom arrow to where you gathered it"
+                or row.area and ((row.spots or 1) > 1 and not row.zoneRow and "TomTom arrow to the nearest of its spots" or "TomTom arrow to the area")
+                or "TomTom arrow to the spawns", row), HINT_R, HINT_G, HINT_B)
         else
             FM.HintLine(GameTooltip, FM.GuideHint("farm.waypoint", row.dungeon and "the dungeon's entrance in the chat (an arrow needs TomTom)"
                 or row.vein and "where you mined it in the chat (an arrow needs TomTom)"
                 or row.node and "where you gathered it in the chat (an arrow needs TomTom)"
+                or row.area and "the area's place in the chat (an arrow needs TomTom)"
                 or "the spawns' place in the chat (an arrow needs TomTom)", row), HINT_R, HINT_G, HINT_B)
         end
         FM.HintLine(GameTooltip, FM.GuideHint("row.link", "link the best drop to chat", row), HINT_R, HINT_G, HINT_B)
@@ -1249,9 +1368,10 @@ local function RowLines(tab, row, full)
     return rec.lines
 end
 
--- One sticky window per item (a mob on Farm, a herb node of one zone, FRV-525)
+-- One sticky window per item (an area or a zone on Farm, FRV-701; a mob, a herb node of one zone, FRV-525)
 local function RowId(tab, row)
     if tab.farm then
+        if row.area then return "farm:" .. row.id end
         if row.node then return "farm:node:" .. tostring(row.node) .. "@" .. tostring(row.uiMap) end
         return "farm:" .. tostring(row.npc or row.mobName)
     end

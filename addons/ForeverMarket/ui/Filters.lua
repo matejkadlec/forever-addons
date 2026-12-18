@@ -19,7 +19,8 @@ local _, FM = ...
 -- "Elites", since 1.93 "Dungeons" (FRV-303), since 1.146 "Nodes" (FRV-525, checked by default). Since 1.89 (FRV-326) a
 -- tab's main filters sit in the table's filter row instead (FM.FILTER_ROW: Craft's Profitable and Skill up, Learn's
 -- Profitable, Flip's
--- Exclude dip / vendor / AH flips), so Flip has no dialog; this file makes and lays out those controls too. Since 1.107
+-- Exclude dip / vendor / AH flips; since 1.192 Farm's Zone and By zone, FRV-701), so Flip has no dialog; this file makes
+-- and lays out those controls too. Since 1.107
 -- Picks has "Crafting diversity" under Exclude crafting (FRV-364) and "Exclude already listed items" four thresholds
 -- (FRV-389), each row with a box of its own since 1.173 (FRV-587; until then the settings page chose them): ticked, the
 -- threshold is used. Those boxes are settings (tableListedCountOn, ...On), not filters of the tab's set.
@@ -163,8 +164,32 @@ local OPTIONS = {
         tip = "Also the herb nodes you gathered and the ore veins you mined 20 or more times in one zone, while your skill reaches them. Per kill is the value of one node, Kills/h your nodes per hour in that zone (default on)." },
     -- FRV-599: the session the market's depth is set against (trade/Farm.lua)
     { key = "farmSession", label = "Session", box = 1, suffix = "hours",
-        tip = "How long you farm one mob at a time, 1 to 8 hours. What a session brings of an item sells at the Auction House price for at most a quarter of a day's buyers, the rest counts at the vendor's: a longer session lowers Gold/h where the market is small (default 2)." },
+        tip = "How long you farm in one place at a time, 1 to 8 hours. What a session brings of an item sells at the Auction House price for at most a quarter of a day's buyers, the rest counts at the vendor's: a longer session lowers Gold/h where the market is small (default 2)." },
+    -- FRV-701: what of the rows is shown, at once; both in the filter row
+    { key = "farmZone", label = "Zone", choices = function() return FM.FarmZoneChoices() end, width = 150,
+        tip = "Only what is in this zone or dungeon (default: all zones)." },
+    { key = "farmByZone", label = "By zone",
+        tip = "One line per zone: its best area, what that brings an hour, and under Spots how many of the zone's spots come within 80% of it. Sorted by the gold per hour of the zone's second-best spot, so a zone where you can move on when somebody else is there comes first (default off)." },
 }
+
+-- Zone's choices (FRV-701): all, then the zones and dungeons of Farm's rows by name; the one chosen stays in the list
+-- while no row has it (its rows went with a filter, or the first pass still runs)
+function FM.FarmZoneChoices()
+    local chosen = FM.TableFilters("farm").farmZone
+    local names, seen = {}, {}
+    local function Add(name)
+        if type(name) == "string" and name ~= "" and name ~= "?" and not seen[name] then
+            seen[name] = true
+            names[#names + 1] = name
+        end
+    end
+    for _, row in ipairs(FM.farm and FM.farm.rows or {}) do Add(row.zone) end
+    Add(chosen)
+    table.sort(names)
+    local out = { { value = "", text = "All zones" } }
+    for _, name in ipairs(names) do out[#out + 1] = { value = name, text = name } end
+    return out
+end
 
 local OPTION_BY_KEY = {}
 for _, opt in ipairs(OPTIONS) do OPTION_BY_KEY[opt.key] = opt end
@@ -172,12 +197,14 @@ for _, opt in ipairs(OPTIONS) do OPTION_BY_KEY[opt.key] = opt end
 -- The filter row (FRV-326): a tab's main filters sit in the marketplace's filter row right of Rarities, in this order,
 -- and not in its dialog: Craft's Profitable and Skill up, Learn's Profitable, Flip's three exclusions (Flip has
 -- no dialog since then; FRV-327 brought Exclude vendor flips and Exclude AH flips with the Vendor tab's rows). The same
--- keys, values, defaults and storage as in the dialog (the tab's set, FM.TableFilters); a change applies at once.
+-- keys, values, defaults and storage as in the dialog (the tab's set, FM.TableFilters); a change applies at once. Farm's
+-- Zone and By zone (FRV-701) sit right of its Filters button, whose dialog keeps what its pass reads.
 -- Picks keeps all of its filters in the dialog: its row is full
 FM.FILTER_ROW = {
     latest = { "profitable", "skillUp" },
     learn = { "learnProfitable" },
     flips = { "noDip", "noVendor", "noFlip" },
+    farm = { "farmZone", "farmByZone" },
 }
 -- A row option's tooltip where the dialog's words fit another tab (Picks): Flip's own
 local ROW_TIP = {
@@ -929,8 +956,8 @@ local function RowTip(opt)
     end
 end
 
--- The row's controls, made once with the table (ui/table/Frame.lua CreateTable): a checkbox with its text first, or Skill
--- up's label and dropdown (a radio per color, as in the dialog)
+-- The row's controls, made once with the table (ui/table/Frame.lua CreateTable): a checkbox with its text first, or a
+-- label and dropdown (Skill up: a radio per color, as in the dialog; Farm's Zone: one per zone)
 function FM.FilterRowCreate(f)
     rowWidgets = {}
     for _, keys in pairs(FM.FILTER_ROW) do
@@ -941,10 +968,11 @@ function FM.FilterRowCreate(f)
                     local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
                     label:SetText(opt.label)
                     local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
-                    dd:SetWidth(ROW_DROPDOWN_W)
+                    dd:SetWidth(opt.width or ROW_DROPDOWN_W)
                     dd:SetPoint("LEFT", label, "RIGHT", 6, 0)
                     if dd.SetupMenu then
                         dd:SetupMenu(function(_, root)
+                            if opt.width and root.SetScrollMode then root:SetScrollMode(400) end -- a long list (Zone)
                             local function IsSelected(value) return rowTab ~= nil and FM.TableFilters(rowTab)[key] == value end
                             local function SetSelected(value) RowApply(key, value) end
                             for _, c in ipairs(opt.choices()) do root:CreateRadio(c.text, IsSelected, SetSelected, c.value) end
