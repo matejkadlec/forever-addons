@@ -22,6 +22,7 @@ local ipairs = ipairs
 local tonumber = tonumber
 local tostring = tostring
 local math_max, math_min = math.max, math.min
+local math_ceil = math.ceil
 local math_floor = math.floor
 local table_sort = table.sort
 local table_remove = table.remove
@@ -70,7 +71,7 @@ function FM.PickGoal(pick)
     if type(pick) ~= "table" then return nil end
     if pick.kind == "level" and pick.learned then
         local from = tonumber(pick.goalFrom) or tonumber(pick.frozenAt)
-        return from and FM.CraftedSince and FM.CraftedSince(pick.key, from) > 0 and 1 or 0, 1
+        return from and FM.CraftedSince and FM.CraftedSince(pick.key, from, nil, true) > 0 and 1 or 0, 1
     end
     if pick.kind == "learn" or pick.kind == "level" then return Known(pick) and 1 or 0, 1 end
     local target = tonumber(pick.amount)
@@ -521,23 +522,25 @@ local function FirstPick(test)
 end
 
 -- What a pick still has to buy of an item at the AH, as FM.PickBuysLeft counts it (that one item alone: every purchase
--- asks it of every pick); nil when it buys none of it there
-local function LeftOf(p, key)
+-- asks it of every pick), with what it buys again (FRV-739) by these links (those of what is saved); nil when it buys none
+-- of it there
+local function LeftOf(p, key, links)
     local n
     for _, b in ipairs(type(p.buys) == "table" and p.buys or EMPTY) do
         if b.key == key then
             n = (n or 0) + (FM.PickDone(p) and 0 or math_max(0, (b.ah or 0) - FM.UnitsBought(p, key, true)))
         end
     end
-    return n
+    local lost = p.kind ~= "flip" and not FM.PickDone(p) and FM.LostUnits(p, key, links) or 0
+    return lost > 0 and not FM.PickRebuy(p, key).vendor and (n or 0) + lost or n
 end
 
 -- Before a purchase goes into the log (FM.LogPurchase): what each pick shown still has to buy of the item
 FM.PickMark = Safe(function(key)
     FM.SyncPauses()
-    local mark = {}
+    local mark, links = {}, FM.PlanLinks(nil, true)
     for _, p in ipairs(type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
-        mark[p] = LeftOf(p, key)
+        mark[p] = LeftOf(p, key, links)
     end
     return mark
 end)
@@ -547,10 +550,10 @@ end)
 -- keeps: the first pick that buys the item gets them, and a frozen one keeps them saved (frozenBought). A pick out of
 -- scope only when no pick of the plan buys the item and it is its own (a flip)
 FM.PickBought = Safe(function(key, mark, auction)
-    local hit = {}
+    local hit, links = {}, FM.PlanLinks(nil, true)
     if auction then
-        local pick = FirstPick(function(p) return p.frozen and (LeftOf(p, key) or 0) > 0 end)
-            or FirstPick(function(p) return not p.frozen and LeftOf(p, key) ~= nil and (not p.extra or p.key == key) end)
+        local pick = FirstPick(function(p) return p.frozen and (LeftOf(p, key, links) or 0) > 0 end)
+            or FirstPick(function(p) return not p.frozen and LeftOf(p, key, links) ~= nil and (not p.extra or p.key == key) end)
         if not pick then return end
         -- (a flip that is frozen only now has them in its count already, FrozenOf; a craft's count and that of a flip
         -- you unfroze read the log alone)
@@ -566,10 +569,10 @@ FM.PickBought = Safe(function(key, mark, auction)
         hit[1] = pick
     else
         for _, p in ipairs(type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
-            if (p.frozen or not p.extra) and mark and mark[p] and (LeftOf(p, key) or 0) < mark[p] then hit[#hit + 1] = p end
+            if (p.frozen or not p.extra) and mark and mark[p] and (LeftOf(p, key, links) or 0) < mark[p] then hit[#hit + 1] = p end
         end
         if not hit[1] then
-            hit[1] = FirstPick(function(p) return p.extra and p.key == key and LeftOf(p, key) ~= nil end)
+            hit[1] = FirstPick(function(p) return p.extra and p.key == key and LeftOf(p, key, links) ~= nil end)
         end
         for _, p in ipairs(hit) do FM.AcceptPick(p.key) end
     end
@@ -587,7 +590,46 @@ local CRAFTS, VENDOR, STOCK = { craft = true, wait = true, level = true }, { ven
 
 -- A craft went into the log (trade/Crafts.lua), an item was bought from a vendor (scan/Vendor.lua), an auction was
 -- posted (scan/Ledger.lua: a Stock pick lists what you hold)
-FM.PickCrafted = Safe(function(key) Acted(key, CRAFTS) end)
+
+-- Whom the crafts of a batch were for (FRV-739): the hides cured for Devilsaur Leggings, which cure their own, are no
+-- progress of the hides' own pick, and do not accept it when it is out of scope. A pick that crafts the item for itself
+-- comes before one out of scope, and before one you did not freeze or accept when it is frozen or accepted itself; else
+-- the item's own pick comes first, as it shows its count. Saved with the batch (FM.SaveCraftsFor), as the crafts go on.
+-- Returns whether crafts are left for the item's own pick
+local function ShareCrafts(key, at)
+    local own = FirstPick(function(p) return p.key == key and CRAFTS[p.kind] end)
+    if not (own and at and FM.SaveCraftsFor and FM.PlanLinks) then return true end
+    local char, crafts = FM.PlayerName(), FM.R().crafts
+    local units, left
+    for i = #crafts, 1, -1 do
+        local t, k, n, runs, who = crafts[i]:match("^(%d+),([^,]+),(%d+),(%d+),([^,]*),")
+        if t and tonumber(t) < at then break end
+        if t and tonumber(t) == at and k == key and who == char then units, left = tonumber(n), tonumber(runs) end
+    end
+    if not left or left <= 0 then return true end
+    local makes = math_max(1, FM.SureMakesOf(key) or math_floor(units / left))
+    local was, now, there = FM.CraftsFor(key, at, char) or EMPTY, {}, {}
+    local links = FM.PlanLinks()
+    for _, e in ipairs(links.SelfCrafters and links.SelfCrafters(key, at) or EMPTY) do
+        local p = e.p
+        there[p.key] = true
+        if e.need > 0 and (own.extra or was[p.key] or p.frozen and not own.frozen) then
+            local n = math_min(left, math_ceil(e.need / makes))
+            if n > 0 then now[p.key], left = n, left - n end
+        end
+    end
+    -- (one that is completed or gone meanwhile keeps what was made for it)
+    for who, n in pairs(was) do
+        if not there[who] and left > 0 then now[who], left = math_min(n, left), math_max(0, left - n) end
+    end
+    FM.SaveCraftsFor(key, at, char, now)
+    FM.LinksStale()
+    return left > 0
+end
+
+FM.PickCrafted = Safe(function(key, at)
+    if ShareCrafts(key, at) then Acted(key, CRAFTS) else Refresh() end
+end)
 FM.PicksBeforeVendor = Safe(function() FM.SyncPauses() end) -- (before the purchase goes into the log, as FM.PickMark)
 FM.PickVendorBought = Safe(function(key)
     Acted(key, VENDOR)

@@ -62,6 +62,7 @@ local function World()
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 200 * G end
     FM.Owned = function() return 0, 0, 0, 0 end
+    FM.StockKnown = function() return false end -- this world does not put what is bought into the bags: not known what is gone (FRV-739)
     FM.VendorUnit = function(key) if key == "301" then return 1000 end return nil end
     FM.IsExcluded = function() return false end
     FM.IsFavorite = function() return false end
@@ -122,7 +123,14 @@ local function World()
     end
     -- What the AH answers of a purchase, by the purchase log
     function w.Buy(key, n) FM.LogPurchase(key, n, n * 1000) env.FlushTimers() end
-    function w.Craft(key, n) w.crafted[#w.crafted + 1] = { key = key, t = env.clock, n = n } FM.PickCrafted(key) env.FlushTimers() end
+    function w.Craft(key, n)
+        local r = FM.R()
+        r.crafts = r.crafts or {}
+        r.crafts[#r.crafts + 1] = string.format("%d,%s,%d,%d", env.clock, key, n, n)
+        w.crafted[#w.crafted + 1] = { key = key, t = env.clock, n = n }
+        FM.PickCrafted(key)
+        env.FlushTimers()
+    end
     function w.Vendor(key, n) w.vendor[#w.vendor + 1] = { key = key, t = env.clock, n = n } FM.PickVendorBought(key) env.FlushTimers() end
     function w.Click(key, shift)
         env.IsShiftKeyDown = function() return shift and true or false end

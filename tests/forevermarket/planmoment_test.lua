@@ -47,6 +47,7 @@ local function Setup()
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 1000000 end
     FM.Owned = function() return 0, 0, 0, 0 end
+    FM.StockKnown = function() return false end -- this world does not put what is bought into the bags: not known what is gone (FRV-739)
     FM.InMail = function(key) local n = FM.BoughtSince(key, 0) return n, n end
     FM.VendorUnit = function() return nil end
     FM.IsExcluded = function() return false end

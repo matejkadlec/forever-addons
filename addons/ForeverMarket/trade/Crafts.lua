@@ -47,6 +47,9 @@ local _, FM = ...
 --   t = start of the batch, key = the product, units made, crafts done, char = FM.PlayerName(), spell = recipe ID
 --   mats = "key:units:copper:held" per material joined by "/", copper = the used units' basis ("" when one of them
 --   had no price), held = the units of it you held before the batch
+-- R.craftsFor { [key] = { ["t,char"] = { [pick's item] = crafts } } }  of a batch's crafts those made for a Picks pick that
+--   makes the item itself as a material (FRV-739: the hides cured for Devilsaur Leggings), no progress of the item's own
+--   pick; a batch made for that pick, or for none, has no entry
 
 local type = type
 local pairs = pairs
@@ -98,6 +101,35 @@ local function Prune()
         drop = i
     end
     for _ = 1, drop do table_remove(crafts, 1) end
+    -- and whom those crafts were for (R.craftsFor)
+    local oldest = tonumber(tostring(crafts[1] or ""):match("^(%d+),")) or since
+    local r = FM.R()
+    for key, batches in pairs(type(r.craftsFor) == "table" and r.craftsFor or {}) do
+        for id in pairs(batches) do
+            if (tonumber(id:match("^(%d+),")) or 0) < oldest then batches[id] = nil end
+        end
+        if next(batches) == nil then r.craftsFor[key] = nil end
+    end
+end
+
+-- The picks the crafts of a batch were for other than the item's own pick: { [pick's item] = crafts }, nil for none
+-- (FRV-739, R.craftsFor; written by FM.PickCrafted, trade/PickState.lua). at, char: the batch's line
+function FM.CraftsFor(key, at, char)
+    local r = FM.R()
+    local batches = type(r.craftsFor) == "table" and r.craftsFor[key]
+    local e = type(batches) == "table" and batches[string_format("%d,%s", at, char)]
+    return type(e) == "table" and e or nil
+end
+
+function FM.SaveCraftsFor(key, at, char, crafts)
+    local r, id = FM.R(), string_format("%d,%s", at, char)
+    if crafts and next(crafts) ~= nil then
+        r.craftsFor = type(r.craftsFor) == "table" and r.craftsFor or {}
+        r.craftsFor[key] = type(r.craftsFor[key]) == "table" and r.craftsFor[key] or {}
+        r.craftsFor[key][id] = crafts
+    elseif type(r.craftsFor) == "table" and type(r.craftsFor[key]) == "table" then
+        r.craftsFor[key][id] = nil
+    end
 end
 
 ---------------------------------------------------------------- what you acquired
@@ -276,24 +308,35 @@ end
 -- made at that time has crafted of its target since (FRV-104). The open batch's line is written again on every bag
 -- update, so a craft counts as soon as its units are in your bags. sure: count each craft as that many units instead
 -- (FRV-477: a recipe that makes more on average, Master Chef, plans its crafts at the sure yield, and the extra units
--- they made never cut the crafts still to do)
-function FM.CraftedSince(key, since, sure)
+-- they made never cut the crafts still to do). own: without the crafts made for another pick as its material (FRV-739,
+-- FM.CraftsFor): what counts for the item's own pick
+function FM.CraftedSince(key, since, sure, own)
     if type(key) ~= "string" or type(since) ~= "number" then return 0 end
     local r = FM.R()
     local crafts = r and type(r.crafts) == "table" and r.crafts or nil
     if not crafts then return 0 end
     local char = FM.PlayerName()
     local n = 0
+    own = own and type(r.craftsFor) == "table" and r.craftsFor[key] ~= nil
     -- newest last: a batch's line is added at its first craft, so the walk ends at the first batch before `since`
     for i = #crafts, 1, -1 do
         local t, k, units, runs, who = crafts[i]:match("^(%d+),([^,]+),(%d+),(%d+),([^,]*),")
         t = tonumber(t)
         if t and t < since then break end
         if t and k == key and who == char then
-            n = n + (sure and (tonumber(runs) or 0) * sure or (tonumber(units) or 0))
+            runs, units = tonumber(runs) or 0, tonumber(units) or 0
+            local part = own and FM.OwnCrafts(key, t, char, runs) or runs
+            if sure then n = n + part * sure else n = n + (part < runs and math_floor(units * part / runs + 0.5) or units) end
         end
     end
     return n
+end
+
+-- Of a batch's crafts those that were not made for another pick (FM.CraftsFor)
+function FM.OwnCrafts(key, at, char, crafts)
+    local n = crafts
+    for _, others in pairs(FM.CraftsFor(key, at, char) or {}) do n = n - (tonumber(others) or 0) end
+    return math_max(0, n)
 end
 
 -- The items any of your characters crafted in the craft log (a year, R.crafts): key -> true. Picks' Crafting diversity
@@ -665,7 +708,7 @@ local function Update(closing)
     -- the reagents go and the product comes in separate updates: write once both are there
     if done > 0 and units > 0 then
         Write(b)
-        if FM.PickCrafted then FM.PickCrafted(b.key) end -- its craft pick is accepted (FRV-626)
+        if FM.PickCrafted then FM.PickCrafted(b.key, b.t) end -- its craft pick is accepted (FRV-626)
     end
 end
 

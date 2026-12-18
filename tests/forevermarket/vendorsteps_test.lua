@@ -57,6 +57,7 @@ local function World()
     env.GetMoney = function() return 200 * G end
     local w = { FM = FM, env = env, bags = {} }
     FM.Owned = function(key) local n = w.bags[key] or 0 return n, n, n, n end
+    FM.StockKnown = function() return false end -- what a vendor sells here never reaches the bags: not known what is gone (FRV-739)
     FM.VendorUnit = function(key) if key == THREAD then return 500, { where = "Saenorion, Ashenvale" } end return nil end
     FM.IsExcluded, FM.IsFavorite = function() return false end, function() return false end
     FM.SuffixUnknown = function() return false end

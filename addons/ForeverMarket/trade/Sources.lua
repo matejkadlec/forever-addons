@@ -3702,8 +3702,9 @@ local function MailIndex()
     local buys = type(r.buys) == "table" and r.buys or nil
     local n = buys and #buys or 0
     local last = buys and buys[n] or nil
+    local lateText = type(r.mailboxLate) == "table" and r.mailboxLate[char] or nil
     local m = mailMemo
-    if m and m.r == r and m.char == char and m.text == text and m.n == n and m.last == last
+    if m and m.r == r and m.char == char and m.text == text and m.lateText == lateText and m.n == n and m.last == last
         and m.readAt == FM.mailboxReadAt and m.loginAt == FM.loginAt then
         return m.units
     end
@@ -3725,9 +3726,15 @@ local function MailIndex()
             id, count = FM.Dec(id), FM.Dec(count)
             if id and count and count > 0 then add(id, 1, count) end
         end
-        -- a reading of this session: the second it was made, not only its minute
-        local exact = FM.mailboxReadAt
+        -- the second the reading was made, not only its minute
+        local second, late = tostring(lateText or ""):match("^(%w+)|(.*)$")
+        local exact = FM.mailboxReadAt or second and FM.Dec(second)
         if since and type(exact) == "number" and exact >= since and exact < since + 60 then since = exact end
+        -- and what was bought before it whose mail it does not hold yet (scan/Worth.lua, FRV-739)
+        for at, id, count in (late or ""):gmatch("(%w+):(%w+):(%w+)") do
+            at, id, count = FM.Dec(at), FM.Dec(id), FM.Dec(count)
+            if at and id and count and since and at <= since and FM.Now() - at <= MAIL_LIFE then add(id, 2, count) end
+        end
     end
     since = since or FM.loginAt
     if type(since) == "number" and buys then
@@ -3743,8 +3750,23 @@ local function MailIndex()
             if id and qty and qty > 0 and (who == char or who == "") then add(id, 2, qty) end
         end
     end
-    mailMemo = { r = r, char = char, text = text, n = n, last = last, readAt = FM.mailboxReadAt, loginAt = FM.loginAt,
-        units = units }
+    -- whether these are all (FM.StockKnown): the last look showed every mail, or no look and no purchase before the login
+    local whole = true
+    if text then
+        whole = type(r.mailboxFull) == "table" and r.mailboxFull[char] ~= nil
+    else
+        for i = n, 1, -1 do
+            local t, who = tonumber(buys[i]:match("^(%d+),")), buys[i]:match("^%d+,[^,]+,%d+,%d+,?([^,]*)$")
+            if not t or FM.Now() - t > MAIL_LIFE then break end
+            who = who and FM.BuyOwner(r, t, who)
+            if t <= (tonumber(since) or 0) and (who == char or who == "") then
+                whole = false
+                break
+            end
+        end
+    end
+    mailMemo = { r = r, char = char, text = text, lateText = lateText, n = n, last = last, readAt = FM.mailboxReadAt,
+        loginAt = FM.loginAt, units = units, whole = whole }
     return units
 end
 
@@ -3758,6 +3780,15 @@ function FM.InMail(key)
     if not u then return 0, 0, 0 end
     local all = u[1] + u[2]
     return all, NeverSellable(id) and 0 or all, u[1]
+end
+
+-- Whether FM.Owned and FM.InMail count all this character has (FRV-739): not right after a login, as its bags are not
+-- loaded and read empty (FRV-73); not while the inbox held more mail than it showed at the last look, nor, when nobody ever
+-- looked, with purchases of before this login
+function FM.StockKnown()
+    if HasContainerAPI() and next(BagIndex()) == nil then return false end
+    MailIndex()
+    return mailMemo == nil or mailMemo.whole
 end
 
 -- The tables FM.Owned and FM.InMail read your bags, bank and mail from: a new one each time their units may have
@@ -3901,6 +3932,11 @@ function FM.CheckStock()
         -- the session's first look finds what was there: a plan shown before it saw no change of it (FRV-633)
         FM.stockBase = FM.stockVersion
         if FM.trade and FM.trade.pickStock == FM.stockVersion - 1 then FM.trade.pickStock = FM.stockVersion end
+    end
+    if not first and FM.SnipeFollowStock then
+        -- the sniper buys again what is gone of a pick's units (FRV-739, trade/Calc.lua)
+        local done, err = pcall(FM.SnipeFollowStock)
+        if not done and geterrorhandler then geterrorhandler()(err) end
     end
     if FM.trade and not FM.trade.empty and FM.TableShown and FM.TableShown() and FM.RefreshTable then
         -- the plan stays, its craft picks' Make and make step show what you crafted since (FRV-104)

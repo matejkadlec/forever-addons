@@ -37,6 +37,7 @@ local function Run(seed, trace)
     env.GetMoney = function() return 1e12 end
     FM.IsExcluded = function() return false end
     FM.Owned = function() return 0, 0, 0, 0 end
+    FM.StockKnown = function() return false end -- this world does not put what is bought into the bags: not known what is gone (FRV-739)
     FM.AutoRefresh = function() return false end
     local flight = {}
     FM.SnipeInFlight = function(key) return flight[key] or 0 end

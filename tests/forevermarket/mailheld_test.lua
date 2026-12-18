@@ -46,7 +46,13 @@ local function Load(state)
         local mail = state.inbox[i]
         local count = 0
         for _ in pairs(mail.items) do count = count + 1 end
-        return nil, nil, "Auction House", "Auction won", 0, mail.cod or 0, 29, count > 0 and count or nil
+        local days = 30 - ((state.at or env.clock) - (mail.sent or state.at or env.clock)) / 86400
+        return nil, nil, "Auction House", "Auction won", 0, mail.cod or 0, days, count > 0 and count or nil
+    end
+    -- the server sends a list: what is new in it was sent just now
+    env.NewList = function()
+        state.at = env.clock
+        for _, mail in ipairs(state.inbox) do mail.sent = mail.sent or env.clock end
     end
     env.GetInboxItem = function(i, a)
         local ids = {}
@@ -70,6 +76,7 @@ end
 
 -- A look into the mailbox: the list comes, scan/Worth.lua saves it, the settled look follows
 local function Look(env)
+    env.NewList()
     env.FireEvent("MAIL_SHOW")
     env.FireEvent("MAIL_INBOX_UPDATE")
     env.FlushTimers()

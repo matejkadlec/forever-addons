@@ -11,7 +11,7 @@ local _, FM = ...
 --     every zone change, FM.PlayerZoneMap) since 1.164 (FRV-622): which of them makes a pick (trade/Crafters.lua)
 --     listed (true) since 1.171 (FRV-631): the client's own list of your characters had it once
 --   * R.bags[key] = "t|id:all:free,..." the bags at logout and after bag changes (at most every few minutes)
---   * R.bank[key], R.mailbox[key] and R.mailboxFull[key] (scan/Worth.lua), R.owned[key] (scan/Ledger.lua), R.goldLast[key]
+--   * R.bank[key], R.mailbox[key], R.mailboxFull[key] and R.mailboxLate[key] (scan/Worth.lua), R.owned[key] (scan/Ledger.lua), R.goldLast[key]
 --   * R.accountBank = "t|id:all:free,..." the account bank, once per realm bucket, while Blizzard lets you view it, and
 --     R.accountGear = "t|key/variant,..." the gear in it with its suffixes (FRV-206, the Upgrades tab)
 --   * R.gearBank[key] = "t|key/variant,..." the gear in the character's bank (trade/Sources.lua, FRV-206)
@@ -752,7 +752,7 @@ function FM.ForgetCharacter(key)
     if key == FM.PlayerName() then return false, "that is the character you are logged in with" end
     local r = FM.R()
     local fields = { "chars", "charInfo", "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "windowCrafts",
-        "mailbox", "mailboxFull", "owned", "goldLast", "sent", "pool", "settings", "settingsScope", "charFilters", "legacy", "vendorRep",
+        "mailbox", "mailboxFull", "mailboxLate", "owned", "goldLast", "sent", "pool", "settings", "settingsScope", "charFilters", "legacy", "vendorRep",
         "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks", "savedPlans", "standings", "cooldowns" }
     for _, field in ipairs(fields) do
         if type(r[field]) == "table" then r[field][key] = nil end

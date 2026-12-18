@@ -113,7 +113,8 @@ local addonName, FM = ...
 --   * a new plan, an amount you set or a purchase by hand (FM.SnipeFollowPlan): each traced pick that is in the plan
 --     gets the units its plan buys now, but the picks of an item together never more than tracedMax (Capped), so no
 --     gold is spent you did not click for. It may leave a pick short, also at 0 (a done row of an older plan whose pick
---     the new plan buys for again): the pick stays traced and the next click fills it. The cap was the guard for
+--     the new plan buys for again): the pick stays traced and the next click fills it. Only units of a pick's that are
+--     gone from your bags raise it (FRV-739, entry.lost: those it was raised by already). The cap was the guard for
 --     purchases in your mail, which no plan counted before FRV-309 (review rounds 1 to 3)
 -- A pick in the plan that no longer buys the item needs none; one the plan does not show (another filter, a profession
 -- you look at) stays as it was. The limit is Bought now + your part + the picks' units, and a done row that gets units
@@ -124,7 +125,7 @@ local addonName, FM = ...
 -- A pick belongs to the character that sent it (FRV-169): the list is the realm's, a plan is one character's (its
 -- bags, bank, gold and recipes), so FM.SnipeFollowPlan follows only the picks of the logged-in character, and the
 -- same pick sent by another character is a pick of its own (its own entry, its units add up like two picks needing
--- one material). saved[key].picks[id] = { n, at, char, pick, sent }: id = the pick's key .. "@" .. the character; an
+-- one material). saved[key].picks[id] = { n, at, char, pick, sent, lost }: id = the pick's key .. "@" .. the character; an
 -- entry saved before 1.46 has the pick's key as its id and no character: it is followed as before and becomes the
 -- character's whose plan or click first changes it. sent (1.48, review round 2 of PR 73) = the units the pick was
 -- given when its at was set (a click, a follow) and what clicks of that plan added since (FRV-608), kept while the trace
@@ -508,9 +509,10 @@ local function TraceId(pick, char)
 end
 
 -- A traced pick as it is stored: n = units still to buy for it, at = its plan, char = the character it belongs to,
--- pick = its item key where the id is not the key itself, sent = its units when at was set (review round 2 of PR 73)
-local function TraceEntry(id, pick, n, at, char, sent)
-    return { n = n, at = at, char = char, pick = id ~= pick and pick or nil, sent = sent }
+-- pick = its item key where the id is not the key itself, sent = its units when at was set (review round 2 of PR 73),
+-- lost = the units among what it needed then that it buys again, as they are gone from your bags (FRV-739; nil: none)
+local function TraceEntry(id, pick, n, at, char, sent, lost)
+    return { n = n, at = at, char = char, pick = id ~= pick and pick or nil, sent = sent, lost = (lost or 0) > 0 and lost or nil }
 end
 
 -- The traced picks of an item in a fixed order (by pick, then character), each { id, pick, char, n, at } as stored
@@ -523,7 +525,8 @@ local function TraceList(saved)
             list[#list + 1] = { id = id, pick = type(t.pick) == "string" and t.pick or id,
                 char = type(t.char) == "string" and t.char or nil,
                 n = math_max(0, math_floor(tonumber(t.n))), at = tonumber(t.at),
-                sent = tonumber(t.sent) and math_max(0, math_floor(tonumber(t.sent))) or nil }
+                sent = tonumber(t.sent) and math_max(0, math_floor(tonumber(t.sent))) or nil,
+                lost = math_max(0, math_floor(tonumber(t.lost) or 0)) }
         end
     end
     table_sort(list, function(a, b)
@@ -630,6 +633,17 @@ function FM.SnipeTrace(key)
     return out
 end
 
+-- Whether an item is sniped for a pick of the logged-in character
+function FM.SnipeTracing()
+    local s, me = Data(), FM.PlayerName()
+    for _, key in ipairs(s and s.list or {}) do
+        for _, t in ipairs(TraceList(s.saved[key])) do
+            if t.char == nil or t.char == me then return true end
+        end
+    end
+    return false
+end
+
 -- The units a newer plan gives traced picks (wanted[pick], the plan's AH units), so that the item's picks together never
 -- ask for more than they were sent with less what was bought for them (`ceil` = TracedNow's third value, less what the
 -- picks the plan does not change still have): what no click asked for is not bought (FRV-608: the next click on a pick it
@@ -683,11 +697,20 @@ end
 -- hands so). keep[id] = true: a pick whose amount you set in the table stays traced, at 0 when it has nothing to buy of
 -- the item now (FRV-154, review rounds 5 and 6): an amount can be taken back within the same plan, so its entry must be
 -- there for its number put back to give the rest back. Returns the new limit, or 0 when nothing is left to buy and
--- nothing was bought (the item then leaves the list, with a kept entry too: review round 7)
-local function Retrace(saved, wanted, at, keep)
+-- nothing was bought (the item then leaves the list, with a kept entry too: review round 7).
+-- lost[id] = the units of it the pick buys again now because they are gone from your bags (FRV-739, FM.PickLost): those gone
+-- since its entry was written are needed on top of what it was sent with, so the item's ceiling grows by them; within a
+-- plan (within) it comes down again by those that are back, not by the ones bought meanwhile (TracedNow took them off)
+local function Retrace(saved, wanted, at, keep, lost, within)
     local list, traced, ceil = TracedNow(saved)
-    local shares = Capped(list, wanted, ceil)
     local got = math_max(0, math_floor(tonumber(saved.got) or 0))
+    local gone = 0
+    for _, t in ipairs(list) do
+        if wanted[t.id] ~= nil then gone = gone + (lost[t.id] or 0) - t.lost end
+    end
+    if gone < 0 then gone = within and math_min(0, gone + math_max(0, got - math_floor(tonumber(saved.tracedGot) or 0))) or 0 end
+    ceil = math_max(0, ceil + gone)
+    local shares = Capped(list, wanted, ceil)
     local n = tonumber(saved.n)
     local own = n and math_max(0, math_floor(n) - got - traced) or 0
     local me = FM.PlayerName()
@@ -695,7 +718,7 @@ local function Retrace(saved, wanted, at, keep)
     for _, t in ipairs(list) do
         local asked = wanted[t.id]
         if asked == nil then
-            picks[t.id] = TraceEntry(t.id, t.pick, t.left, t.at, t.char, t.sent)
+            picks[t.id] = TraceEntry(t.id, t.pick, t.left, t.at, t.char, t.sent, t.lost)
         else
             local units = math_max(0, math_floor(tonumber(shares[t.id]) or 0))
             if units >= 1 or math_floor(tonumber(asked) or 0) >= 1 or (keep and keep[t.id]) then
@@ -703,7 +726,7 @@ local function Retrace(saved, wanted, at, keep)
                 -- sniper bought for it stays in its sent (review round 1 of PR 90: the table's ClickUnits reads it)
                 local sent = units
                 if t.at == at and t.sent then sent = units + math_max(0, t.sent - t.left) end
-                picks[t.id] = TraceEntry(t.id, t.pick, units, at, me or t.char, sent)
+                picks[t.id] = TraceEntry(t.id, t.pick, units, at, me or t.char, sent, lost[t.id])
             else
                 ceil = ceil - t.left
             end
@@ -727,8 +750,8 @@ end
 -- now on, of the plan made at `at`, and what clicks asked for (its sent, the item's ceiling) follows; within the plan it
 -- was sent for, what the sniper bought for it stays in its sent. The other picks and your part of the limit stay, and so
 -- does the count: 4 / 4 becomes 4 / 9. Returns the new limit and the units added (negative: an older plan's number was
--- higher)
-local function Topped(saved, id, units, at)
+-- higher). lost = the units among them it buys again (FRV-739, TraceEntry)
+local function Topped(saved, id, units, at, lost)
     local list, sum, ceil = TracedNow(saved)
     local got = math_max(0, math_floor(tonumber(saved.got) or 0))
     local n = tonumber(saved.n)
@@ -739,9 +762,9 @@ local function Topped(saved, id, units, at)
         if t.id == id then
             left = t.left
             local bought = t.at == at and t.sent and math_max(0, t.sent - t.left) or 0
-            picks[id] = TraceEntry(id, t.pick, units, at, me or t.char, units + bought)
+            picks[id] = TraceEntry(id, t.pick, units, at, me or t.char, units + bought, lost)
         else
-            picks[t.id] = TraceEntry(t.id, t.pick, t.left, t.at, t.char, t.sent)
+            picks[t.id] = TraceEntry(t.id, t.pick, t.left, t.at, t.char, t.sent, t.lost)
         end
     end
     local more = units - left
@@ -1174,9 +1197,11 @@ local function AddFromTable(key, price, units, mode, restarted, trace, bare)
     -- this character's entry of the pick (FRV-169): the same pick sent by another character is a pick of its own
     local me = FM.PlayerName()
     local traced = trace and units and sniped and not reset and saved and MyTrace((TracedNow(saved)), trace.pick, me) or nil
+    local lost = trace and type(trace.lost) == "table" and trace.lost[key] or nil -- (of the units: those it buys again, FRV-739)
     if traced and traced.at == trace.at and units <= traced.left then
         -- nothing short (FRV-608): nothing is added; a new "up to" price of the plan is set, the limit, the count and
         -- the picks stay (review round 4)
+        saved.picks[traced.id].lost = (lost or 0) > 0 and lost or nil
         if math_floor(price) ~= Limit(key) then
             if not Set(key, price, nil) then return false, "price" end
             return true, nil, 0, "price"
@@ -1187,7 +1212,7 @@ local function AddFromTable(key, price, units, mode, restarted, trace, bare)
     if trace and not units then trace = nil end -- a pick without units: nothing to trace
     local limit, added, how = units, nil, nil
     if units and traced then
-        limit, added = Topped(saved, traced.id, units, trace.at)
+        limit, added = Topped(saved, traced.id, units, trace.at, lost)
         if traced.at ~= trace.at then how = "updated" end
     elseif units and sniped and not reset then
         limit, added = (n or (saved and math_max(0, math_floor(tonumber(saved.got) or 0)) or 0)) + units, units
@@ -1205,15 +1230,15 @@ local function AddFromTable(key, price, units, mode, restarted, trace, bare)
             -- one more pick: its units are still to buy from now, the picks traced before keep what is left of theirs
             local list, _, ceil = TracedNow(saved)
             local picks = {}
-            for _, t in ipairs(list) do picks[t.id] = TraceEntry(t.id, t.pick, t.left, t.at, t.char, t.sent) end
-            picks[id] = TraceEntry(id, trace.pick, units, trace.at, me, units)
+            for _, t in ipairs(list) do picks[t.id] = TraceEntry(t.id, t.pick, t.left, t.at, t.char, t.sent, t.lost) end
+            picks[id] = TraceEntry(id, trace.pick, units, trace.at, me, units, lost)
             saved.picks, saved.tracedGot = picks, math_max(0, math_floor(tonumber(saved.got) or 0))
             saved.tracedMax = (list[1] and ceil or 0) + units -- the ceiling grows by what this pick is sent with
             if not list[1] then saved.traceId = NewTraceId() end
         else
             -- a new item, or its count started again: this pick alone (FM.SnipeFromPlan sends a traced pick's
             -- material once, a material listed twice summed up)
-            saved.picks = { [id] = TraceEntry(id, trace.pick, units, trace.at, me, units) }
+            saved.picks = { [id] = TraceEntry(id, trace.pick, units, trace.at, me, units, lost) }
             saved.tracedGot, saved.tracedMax = math_max(0, math_floor(tonumber(saved.got) or 0)), units
             saved.traceId = NewTraceId()
         end
@@ -1363,7 +1388,7 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
             end
         end
         buys = merged
-        trace = { pick = trace.pick, at = trace.at, name = name, bought = trace.bought }
+        trace = { pick = trace.pick, at = trace.at, name = name, bought = trace.bought, lost = trace.lost }
     end
     if type(buys) ~= "table" or #buys <= 1 then
         local b = type(buys) == "table" and buys[1]
@@ -1441,22 +1466,25 @@ end
 -- no limit left (0 is no limit, Left), so it leaves the list here too and the chat names it; only the items in the
 -- list are followed, so its number put back does not bring it back: a Shift+click on the pick sends it again (review
 -- round 7). A frozen pick in a new plan (FRV-404: its units are still its own older plan's) gives what it still has to
--- buy (FM.PickBuysLeft), never its plan's units again
+-- buy (FM.PickBuysLeft), never its plan's units again.
+-- Units of a pick's that are gone from your bags (sold, used by another craft; FRV-739: b.lost of its purchases) are bought
+-- again on top of what you clicked for, and no more once they are back (Retrace): FM.SnipeFollowStock, after your bags changed
 function FM.SnipeFollowPlan(picks, at, changed)
     local s = Data()
     if not s or type(at) ~= "number" then return end
-    local plan = {}
+    local plan, lostOf = {}, {}
     for _, p in ipairs(type(picks) == "table" and picks or {}) do
         if type(p) == "table" and type(p.key) == "string" then
-            local units = {}
+            local units, lost = {}, {}
             -- a pick of the plan knows when it was planned; the lists of an edit (trade/Calc.lua ShownBuysLeft) hold
             -- what is still to buy already
             local planned = p.frozen or type(p.planAt) == "number" or type(p.buysAt) == "number"
             local buys = planned and FM.PickBuysLeft and FM.PickBuysLeft(p) or p.buys
             for _, b in ipairs(type(buys) == "table" and buys or {}) do
                 if type(b.key) == "string" and IsNumber(b.ah) and b.ah > 0 then units[b.key] = (units[b.key] or 0) + b.ah end
+                if type(b.key) == "string" and IsNumber(b.lost) then lost[b.key] = (lost[b.key] or 0) + b.lost end
             end
-            plan[p.key] = units
+            plan[p.key], lostOf[p.key] = units, lost
         end
     end
     local keys = {}
@@ -1465,20 +1493,20 @@ function FM.SnipeFollowPlan(picks, at, changed)
     local changes, removed = {}, {}
     for _, key in ipairs(keys) do
         local saved = s.saved[key]
-        local shares, keep, follow = {}, {}, false
+        local shares, keep, lost, follow = {}, {}, {}, false
         for _, t in ipairs(TraceList(saved)) do
             -- only a pick this plan has (review round 1: a filter or profession you only look at keeps the others),
             -- and only one this character sent (FRV-169)
             local within = changed == true or t.pick == changed
             if (t.char == nil or t.char == me) and (t.at ~= at or within) and plan[t.pick] then
                 follow = true
-                shares[t.id] = plan[t.pick][key] or 0
+                shares[t.id], lost[t.id] = plan[t.pick][key] or 0, lostOf[t.pick][key]
                 if within then keep[t.id] = true end
             end
         end
         if follow then
             local before = Left(key)
-            local limit = Retrace(saved, shares, at, keep)
+            local limit = Retrace(saved, shares, at, keep, lost, changed ~= nil)
             if limit < 1 then
                 FM.SnipeRemove(key) -- no pick needs it and nothing was bought: it leaves the list
                 removed[#removed + 1] = Name(key)
