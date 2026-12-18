@@ -54,12 +54,23 @@ local function MakeLine(frame, spec)
     frame:SetScript("OnClick", function(self) spec.Click(self.line) end) -- guide: buy.auction, buy.level, sell.listing
 end
 
+-- An auction's line has columns of its own where the tab gives them (spec.itemCols, with the bid; FRV-735)
+local function Columns(spec, item)
+    return item and spec.itemCols or spec.cols
+end
+
 -- One line (FM.BuyListingLines) in its frame. line.next: the auction the next click buys; line.mark: units of it are
 -- bought; line.best: your cheapest
 local function FillLine(frame, line, spec)
     if not frame.cells then MakeLine(frame, spec) end
-    local cells, cols = frame.cells, spec.cols
+    local item = type(line.link) == "string" or line.bidOnly == true
+    local cells, cols = frame.cells, Columns(spec, item)
     frame.line = line
+    if frame.cols ~= cols then
+        frame.cols = cols
+        for i, cell in ipairs(cells) do cell:SetPoint("LEFT", frame, "LEFT", cols[i], 0) end
+        for i = 2, #cells do cells[i]:SetWidth(cols == spec.itemCols and cols[i + 1] and cols[i + 1] - cols[i] - 4 or 0) end
+    end
     local state = line.state
     frame.tint:SetShown(line.mark ~= nil or line.next == true or line.best == true)
     if line.best then
@@ -70,16 +81,18 @@ local function FillLine(frame, line, spec)
     frame.hover:SetShown(spec.takes[state] == true)
     frame:SetAlpha((state == "gone" or state == "old") and 0.5 or 1)
     cells[1]:SetWidth(state == "others" and spec.othersW or cols[2] - cols[1] - 6)
-    local before = state == "own" and (BLUE .. "yours|r ") or state == "gone" and (GREY .. "gone|r ") or ""
+    local before = state == "own" and (BLUE .. "yours|r ") or state == "gone" and (GREY .. "gone|r ")
+        or line.myBid and (BLUE .. "your bid|r ") or ""
     local texts = {}
     if state == "others" then
         texts[1] = GREY .. "+ " .. Count(line.n) .. (line.n == 1 and " auction" or " auctions") .. " of other variants|r"
-    elseif type(line.link) == "string" then
-        -- an item's auction: its name with "of the ...", its buyout, its time left
+    elseif item then
+        -- an item's auction: its name with "of the ...", its next bid, its buyout, its time left
         local left = line.left
-        texts[1] = before .. line.link .. (line.qty > 1 and (GREY .. " x" .. Count(line.qty) .. "|r") or "")
-        texts[2] = Money(line.unit)
-        texts[3] = GREY .. (type(left) == "number" and left > 0 and FM.FormatAge(left) or "-") .. "|r"
+        texts[1] = before .. (line.link or line.name) .. (line.qty > 1 and (GREY .. " x" .. Count(line.qty) .. "|r") or "")
+        if spec.itemCols then texts[2] = line.minBid and Money(line.minBid) or (GREY .. "-|r") end
+        texts[#texts + 1] = line.unit and Money(line.unit) or (GREY .. "-|r")
+        texts[#texts + 1] = GREY .. (type(left) == "number" and left > 0 and FM.FormatAge(left) or "-") .. "|r"
     else
         local counted = state ~= "own" and state ~= "gone" and line.qty > 0
         texts[1] = before .. Money(line.unit)
@@ -91,11 +104,13 @@ local function FillLine(frame, line, spec)
 end
 
 -- The panel in the table window's frame f. geo: x, top, bottom, w in it. spec: cols = the lines' and headings' x; othersW =
--- the width of the line of other variants; takes = { [line.state] = true } of the lines whose click does something;
+-- the width of the line of other variants; itemCols = those of an auction's line, whose second column is its bid (nil: cols,
+-- no bid column); takes = { [line.state] = true } of the lines whose click does something;
 -- Click(line), Tip(line); Refresh() its button's click, refreshTip the button's tooltip; foot = the height left under the
 -- list for panel.foot, a text of the tab
 function FM.ListingsPanel(f, geo, spec)
     local panel = CreateFrame("Frame", nil, f)
+    panel.spec = spec
     panel:SetPoint("TOPLEFT", f, "TOPLEFT", geo.x, geo.top)
     panel:SetPoint("BOTTOMRIGHT", f, "TOPLEFT", geo.x + geo.w, geo.bottom)
     local edge = panel:CreateTexture(nil, "ARTWORK")
@@ -170,8 +185,8 @@ function FM.ListingsPanel(f, geo, spec)
 end
 
 -- What the panel shows. d: key and name (colored) of the row, nil without one; info = the line under the name; heads = the
--- headings; lines; sig = what the lines were made of (the list is filled again when it changes, at the place it was
--- scrolled to); empty = the text in place of the lines
+-- headings, item = they are an auction's; lines; sig = what the lines were made of (the list is filled again when it changes,
+-- at the place it was scrolled to); empty = the text in place of the lines
 function FM.ListingsShow(panel, d)
     panel.icon:SetShown(d.key ~= nil)
     if d.key then
@@ -179,7 +194,11 @@ function FM.ListingsShow(panel, d)
     end
     panel.title:SetText(d.name or (GREY .. "Listings|r"))
     panel.refresh:SetEnabled(d.key ~= nil and FM.ahOpen == true) -- also while a check waits (FRV-728)
-    for i, fs in ipairs(panel.heads) do fs:SetText(d.heads[i] or "") end
+    local cols = Columns(panel.spec, d.item)
+    for i, fs in ipairs(panel.heads) do
+        fs:SetPoint("TOPLEFT", panel, "TOPLEFT", cols[i], -48)
+        fs:SetText(d.heads[i] or "")
+    end
     panel.info:SetText(GREY .. tostring(d.info or "") .. "|r")
     if panel.sig ~= d.sig then
         panel.sig = d.sig

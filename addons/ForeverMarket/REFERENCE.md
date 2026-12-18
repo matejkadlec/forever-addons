@@ -4276,13 +4276,16 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   listed, 20 yours" or "Snapshot of 14m ago · not checked live"), then its listings, cheapest first. A stackable item:
   Price, Units, Total units, Total gold (of others). An item sold per auction: each auction (scan/Search.lua keeps every
   row of an item search with its link since 1.148, `FM.live[key].list`; nothing of it is saved) with its name ("of the
-  ...": the link), its buyout and its time left. The listings the bar's units take up to its price are tinted green, the
+  ...": the link), its bid (the lowest the AH takes now, "-" when it takes none), its buyout and its time left; those
+  without a buyout follow the others, by their bid, and count in no price ("3 listed, 2 without a buyout"; Bidding
+  below); one with your bid the highest reads "your bid". The listings the bar's units take up to its price are tinted green, the
   auction the next click buys stronger. Every line reacts to a click or says in its tooltip why it does not (1.188,
   FRV-730; `line.state` of `FM.BuyListingLines`, the click `FM.BuyLineClick`); the first two are lit under the pointer:
 
   | Line | Tooltip | Click |
   | ---- | ------- | ----- |
   | An auction you can buy (`buy`) | "Click: Buy takes this auction" | The next one to buy, also above Up to: the box shows its price until it is bought, clicked again or no longer listed |
+  | An auction without a buyout (`bid`) | "Click: bid on this auction (it has no buyout)" | Its bid box shows beside Buy; Buy is off for it |
   | A live price of a stackable item (`level`) | "Click: buy down to this price" | Units = all of others down to it, at most the row's Need (Shift held: all), Up to = this price; not while a purchase is on its way |
   | Yours (`own`) | "Your own auction." | - |
   | Gone, dim (`gone`) | "Gone: bought or no longer there." | - |
@@ -4313,6 +4316,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   * **An item sold per auction:** a click buys one auction at its buyout (`PlaceBid`): the cheapest of others at or under
     Up to, or the one you clicked in the listings panel (marked, Up to raised to its price; clicked again: the cheapest one). After the answer the
     next one is chosen, until Need is 0 or nothing is left under Up to. An auction without a buyout is never bought
+    (Bidding, below): with one clicked Buy is off and buys no other one instead
   * **"Item not found":** the AH goes on listing auctions its server no longer has (the sniper measured it for
     commodities, FRV-610). An auction refused so is greyed as "gone" for the session, also while a later search lists it,
     the next one is chosen and the item is checked again. So is one whose purchase got no answer in 10 s ("check your
@@ -4329,6 +4333,20 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   * The purchases are in the purchase log and on Profit as any other (a commodity by `trade/Cost.lua`, an auction by the
     `PlaceBid` hook and its mail); the sniper's budget is not touched. The last 100 attempts are kept for looking into a
     problem (`R.buyLog`, Data format)
+* **Bidding** (1.194, FRV-735; `FM.BuyBidClick`, `FM.PurchaseBid` in `trade/Purchase.lua`). An auction clicked in the panel
+  that takes bids shows a money box and **Bid** left of Buy. The box starts at the auction's lowest bid and follows it
+  until you type an amount. A click places that bid (`PlaceBid`), one per click, by Buy's rules: prices of the last
+  minute, not in combat, never on your own auction, one purchase or bid at a time
+  * The line under the bar says why Bid is off: under the lowest bid, at or above the buyout ("Use Buy: the bid reaches
+    the buyout."), over your gold, your bid already the highest
+  * **A bid is no purchase:** Need stays, nothing is booked and the sniper's budget is not touched. The gold is bound until
+    someone outbids you (it comes back by mail) or the auction ends. An auction won is booked from its "Auction won" mail
+    as any other purchase (`FM.PoolMail`), so its cost counts from the moment you open the mailbox; the plan's Need learns
+    of it when the item is in your bags
+  * After a bid the item is checked once. Until that answer the line already reads "your bid"; a bid without an answer in
+    10 s reads so only when the AH lists it, and Bid waits for that check
+  * Auctions without a buyout are in no price: not in Cheapest, Listed, the plan, List at, watches, flips or Undercut
+    (`FM.live[key].bids`, apart from `list` and `ladder`; not saved). An item with nothing else reads "only bids"
 * **Clicks:** a click selects the row (its listings, the bar), Shift+click links the item, Ctrl+Alt+click keeps its tooltip
   open, right-click the menu; a click on a line of the listings panel: see there
 * **The search queue** (scan/SearchQueue.lua) since 1.148: the Sell tab, Undercut scan and the Buy tab ask through
@@ -4363,7 +4381,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   * The last 100 searches of the list are kept for looking into a problem (`R.searchLog`, Data format)
 * Tests `buy_test.lua`, `searchqueue_test.lua`, `buycheck_test.lua` (a live check from the tab's loop to the row and the
   bar), `purchase_test.lua` (the rules and steps of a purchase) and
-  `buyclick_test.lua` (the whole tab: what a click opens and buys). Buying from the Buy button was seen in game (the
+  `buyclick_test.lua` (the whole tab: what a click opens and buys), `buybid_test.lua` (bids, end to end, with a random test). Buying from the Buy button was seen in game (the
   maintainer's test of 1.181.3, 2026-12-17). Not yet verified in game: `SendBrowseQuery` from AddOn code and the browse
   events (`docs/forever-api-notes.md`)
 
@@ -6778,7 +6796,8 @@ Picks skip).
   clicked on, `cap` the most a quote may cost, empty without an Up to; `quote` and `unit` the server's total and unit
   price; `quoteMs` start until quote, `confirmMs` confirm until the end), an auction
   `t,i,key,auctionID,buyout,listed,result,error,ms` (`listed` the auctions its row grouped, `error` the
-  `Enum.AuctionHouseError` of a refusal), the results as `trade/Purchase.lua` lists them (`bought`, `dearer`, `gone`, ...), and
+  `Enum.AuctionHouseError` of a refusal), a bid (1.194, FRV-735)
+  `t,b,key,auctionID,bid,lowestBid,buyout,result,error,ms` (`buyout` empty without one, `placed` = taken), the results as `trade/Purchase.lua` lists them (`bought`, `dearer`, `gone`, ...), and
   the item's next search answer after an auction's purchase ended `t,l,key,auctionID:buyout:auctions/...` (the 12 cheapest of
   others: whether a refused auction stays listed, and which ID the rest of a row gets)
 * `searchLog` (1.182.2, FRV-726, optional, per realm and faction; `scan/SearchQueue.lua`): the last 100 searches the Buy
