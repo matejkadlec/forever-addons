@@ -286,6 +286,39 @@ H.test("sell tab: at the AH a row is searched, Post waits for the answer and pos
     H.same({ item[1][3], item[1][4], item[1][5], item[1][6] }, { 3, 1, nil, 4999 }, "PostItem: 24h, 1, no bid, the buyout")
 end)
 
+H.test("sell tab: the AH opening and the time send no search, a click one, a post one of the next row (FRV-729)", function()
+    local FM, env = Load({ { id = LEATHER, n = 20 }, { id = SWORD, n = 1 }, { id = LINEN, n = 20 } })
+    Snapshot(FM, LEATHER, { { 205, 100 } })
+    Snapshot(FM, SWORD, { { 3000, 1 } })
+    Snapshot(FM, LINEN, { { 50, 100 } })
+    local function Searches() return #Calls(env, "SendSearchQuery") + #Calls(env, "SendSellSearchQuery") end
+    local function Pass(seconds)
+        for _ = 1, seconds do
+            env.clock = env.clock + 1
+            if env.tick then env.tick() end
+            FM.SellTick()
+        end
+    end
+    FM.SellSelect(tostring(LEATHER)) -- selected before the visit
+    FM.ahOpen = true
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    Pass(120)
+    H.eq(Searches(), 0, "the AH opens on a selected row: nothing")
+    H.same({ FM.SellPostState() }, { "check", "Check price", "The price is older than a minute: check it at the AH first." }, "Check price")
+    FM.SellSelect(tostring(LEATHER))
+    H.eq(Searches(), 1, "the click searches it")
+    Answer(FM, LEATHER, { { 205, 100 } })
+    FM.SellSelect(tostring(LEATHER))
+    H.eq(Searches(), 1, "clicked again within a minute: not again")
+    FM.SellPostClicked()
+    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 77)
+    Pass(1)
+    H.eq(Searches(), 2, "posted: the next row once")
+    Answer(FM, FM.sellState.selected == tostring(SWORD) and SWORD or LINEN, { { 3000, 1 } }, nil, FM.sellState.selected == tostring(SWORD) and "i" or "c")
+    Pass(300)
+    H.eq(Searches(), 2, "and nothing in the five minutes after")
+end)
+
 -- FRV-599: Settings > Marketplace > "Sell tab length"
 H.test("sell tab: Sell tab length Automatic, 2, 8 or 24 hours for a fast and a slow item, the plan's rule as before", function()
     local FM, env = Load(BAGS())

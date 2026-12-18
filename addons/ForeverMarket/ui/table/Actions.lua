@@ -93,8 +93,8 @@ local function LinkToChat(link)
     end
 end
 
--- Favorites' "Search all at the AH" (FRV-47, FRV-503): the Buy tab on its Favorites list, whose prices it checks one
--- after another (ignored items are none of its rows). With the Buy tab hidden all of them in one search of Blizzard's own
+-- Favorites' "Search all at the AH" (FRV-47, FRV-503): the Buy tab on its Favorites list with its Check all started
+-- (FRV-729; ignored items are none of its rows). With the Buy tab hidden all of them in one search of Blizzard's own
 -- Auction House window (FRV-738)
 local function SearchFavorites()
     local here = FM.BuyTabOn()
@@ -106,7 +106,7 @@ local function SearchFavorites()
     if FM.ahOpen and not entries[1] then
         FM.Print("No favorites yet: right-click a row in any tab > Add to Favorites.")
     elseif here then
-        local ok, why = FM.BuyShowList("favs")
+        local ok, why = FM.BuyShowList("favs", true)
         if not ok then SayNotShown(why) end
     else
         table.sort(entries)

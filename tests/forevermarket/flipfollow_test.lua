@@ -423,6 +423,7 @@ H.test("flip check: an item sold per auction is searched with the sell search, a
     local FM, env = Setup()
     local ah = AH(FM, env)
     FM.ahOpen = true
+    FM.TableShown = function() return true end
     env.C_Timer.NewTicker = function(_, fn) -- the search queue's
         ah.tick = fn
         return { Cancel = function() end }
