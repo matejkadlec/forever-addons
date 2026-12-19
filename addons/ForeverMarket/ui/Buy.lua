@@ -899,22 +899,19 @@ end
 
 -- The selection follows the AH's answers: an auction that is not listed any more leaves it, one with fewer units left
 -- counts those. With the last one gone the cheapest is next again, and a click on its way to one of them buys nothing.
--- live: p is a search's answer; a snapshot lists no auctions, so it takes none away. part: it is the first part of a longer
--- list, which tells only of the auctions under the price it reached
-local function FollowPicked(p, bonus, live, part)
+-- live: p is a search's answer; a snapshot lists no auctions, so it takes none away. The first part of a longer list
+-- (p.partial) tells only of the auctions under the price it reached (p.upTo, nil when it is not sorted by price)
+local function FollowPicked(p, bonus, live)
     local buys, bids = Picked(p, bonus)
     if not (buys and live and next(U.picked)) then return buys, bids end
-    local there, lost, reached = {}, false, nil
+    local there, lost = {}, false
     for _, b in ipairs(buys) do
         there[b.e.auctionID] = true
         b.pick.n = math_min(b.pick.n, b.left)
     end
     for _, b in ipairs(bids) do there[b.auctionID] = true end
-    for _, e in ipairs(part and type(p.list) == "table" and p.list or {}) do
-        if IsNumber(e.unit) then reached = math_max(reached or 0, e.unit) end
-    end
     for id, pick in pairs(U.picked) do
-        local told = not part or pick.unit and reached and pick.unit < reached or FM.AuctionGone(id)
+        local told = not p.partial or pick.unit and p.upTo and pick.unit < p.upTo or FM.AuctionGone(id)
         if not there[id] and told then U.picked[id], lost = nil, true end
     end
     if lost then PauseClicks() end
@@ -923,6 +920,18 @@ local function FollowPicked(p, bonus, live, part)
         return nil
     end
     return buys, bids
+end
+
+-- Whether auctions you selected wait and none of them can be bought now: a newer snapshot or the first part of a long list
+-- does not tell of them, or all are above the price you typed
+local function PickedWait(buys)
+    for _, b in ipairs(buys or {}) do
+        if not b.over then return false end
+    end
+    for _, pick in pairs(buys and U.picked or {}) do
+        if pick.unit then return true end
+    end
+    return false
 end
 
 -- What the selected auctions cost, as FM.BuyTake tells it: every one at its own price, whatever Up to says
@@ -1403,11 +1412,20 @@ local function PickAuctions(row, lines)
     U.picked, U.pickedTo, U.advance = picked, nil, nil
 end
 
--- A green auction unselected, with below also every green one under it. What was green without a click of yours (the
--- cheapest ones Buy would take) is your selection from then on
+-- A green auction unselected, with below also every selected one under it; those that wait stay. What was green without a
+-- click of yours (the cheapest ones Buy would take) is your selection from then on
 local function DropAuctions(lines, pos, below)
     if not lines[pos].mark then return false end
-    local picked = {}
+    local picked, unit = U.picked, lines[pos].unit
+    if picked then
+        for i = pos, below and #lines or pos do picked[lines[i].auctionID] = nil end
+        for id, pick in pairs(below and unit and picked or {}) do
+            if pick.unit and pick.unit > unit then picked[id] = nil end -- (one the list does not show yet)
+        end
+        U.advance = nil
+        return true
+    end
+    picked = {}
     for i, l in ipairs(lines) do
         if l.mark and i ~= pos and not (below and i > pos) then picked[l.auctionID] = { n = l.mark, unit = l.unit, left = l.qty } end
     end
@@ -1485,13 +1503,16 @@ local function CreateBar(f, geo)
     units:HookScript("OnTextChanged", function(self, userInput)
         if not (userInput and U.form) then return end
         local typed, row = tonumber(self:GetText()) or 0, SelectedRow()
-        local open = {}
-        for _, b in ipairs(row and Picked((PriceOf(row.key, row.bonus)), row.bonus) or {}) do
+        local buys, open = row and Picked((PriceOf(row.key, row.bonus)), row.bonus), {}
+        for _, b in ipairs(buys or {}) do
             if not b.over then open[#open + 1] = b end
         end
-        if open[1] then
-            -- auctions are selected: the units are shared out over them
+        if PickedWait(buys) then
+            self:ClearFocus() -- no number for auctions that wait: the box shows theirs again, and is locked
+        elseif open[1] then
+            -- auctions are selected: the units are all there are, shared out over those that can be bought now
             Share(open, typed)
+            for _, pick in pairs(U.picked) do pick.n = pick.unit and 0 or pick.n end
             for _, b in ipairs(open) do b.pick.n = b.n end
         else
             U.picked, U.pickedTo = nil, nil
@@ -1616,7 +1637,7 @@ UpdateBar = function()
     if key then p, at, raw = PriceOf(key, bonus) end
     -- an auction you selected is not listed any more: its price raises Up to for no other one, and a click on its way to
     -- it does not buy the next one
-    local buys, bids = FollowPicked(p, bonus, at ~= nil, raw ~= nil and raw == FM.livePartial[key])
+    local buys, bids = FollowPicked(p, bonus, at ~= nil)
     local chosen = Chosen(buys, bids)
     local upTo = form and UpTo(form)
     local ladder = Ladder(p, bonus)
@@ -1626,7 +1647,10 @@ UpdateBar = function()
         units = 0
         for _, b in ipairs(buys) do units = units + b.n end
         if not at then
-            for _, pick in pairs(U.picked) do units = units + (pick.unit and pick.n or 0) end -- (they wait for a live check)
+            -- (they wait for a live check)
+            for _, pick in pairs(U.picked) do
+                if pick.unit and pick.unit <= (U.pickedTo or pick.unit) then units = units + pick.n end
+            end
         end
     end
     local pending = FM.PurchasePending()
@@ -1659,7 +1683,7 @@ UpdateBar = function()
     end
     -- locked while a purchase is on its way: "Confirm" buys what was asked for, not what is typed meanwhile
     local open = form ~= nil and not pending
-    bar.units:SetEnabled(open)
+    bar.units:SetEnabled(open and not PickedWait(buys))
     if FM.MoneyInput then FM.MoneyInput.Enabled(bar.upTo, open) end
     bar.bid:SetShown(bidForm ~= nil)
     bar.bidBox:SetShown(bidForm ~= nil)

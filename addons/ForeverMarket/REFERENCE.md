@@ -4344,10 +4344,12 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     cheapest Buy would take (Need, Up to); a right-click on one of them keeps the others as your selection. Every one
     unselected: Buy takes nothing. While some are selected Units counts them and Up to shows the dearest one's price.
     A line that holds several auctions at one price (`quantity`) counts as many as the row still needs, at least one;
-    units you type are shared out over the selected lines (one each, the rest to the cheapest); with a price typed
+    units you type are shared out over the selected lines (one each, the rest to the cheapest); with none selected
+    they are the cheapest ones again; with a price typed
     the selected ones above it are not bought, until the price allows them again. One that the AH's answer does not list any
     more leaves the selection, and Buy takes no click for half a second; a newer snapshot takes none away, and the first
-    part of a long list only those under the price it reached.
+    part of a long list only those under the price it reached. While no selected one can be bought for such a reason Units
+    is locked.
     The selection ends when its last auction is bought (then the cheapest is next again, after half a second) or another
     row is selected; its row stays in the list meanwhile, also at Need 0
   * A stackable item cannot be bought by the line: the AH sells the cheapest units first, whatever is shown (a commodity
