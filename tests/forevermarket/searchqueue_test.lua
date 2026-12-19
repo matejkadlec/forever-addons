@@ -630,8 +630,62 @@ H.test("search queue: without a key from the AH gear is asked for at its own ite
     H.eq(calls[5], "search 3 23", "and the other way round")
     AnswerItem(FM, env, 3, 23, 3)
     Tick(env, 0.7)
-    FM.SearchRequest("4", "i", "undercut") -- the client tells no item level
-    H.eq(calls[6], "sell 4 0")
+    FM.SearchRequest("4", "i", "undercut") -- the client tells no item level: it is asked for the item's data
+    H.eq(#calls, 5, "which the search waits for")
+    Tick(env, 2.1)
+    H.eq(calls[6], "sell 4 0", "2 s at most")
+end)
+
+H.test("search queue: gear the client has not loaded waits for its data, the second try looks again (FRV-758, review round 1)", function()
+    local FM, env = Load()
+    local calls, levels, loaded = Calls(env), {}, {}
+    env.C_Item = env.C_Item or {}
+    env.C_Item.GetDetailedItemLevelInfo = function(id) return levels[id] end
+    env.C_Item.RequestLoadItemDataByID = function(id) loaded[#loaded + 1] = id end
+    FM.SearchRequest("7", "i", "buy")
+    FM.SearchRequest("2318", "c", "buy")
+    H.same({ #loaded, loaded[1], calls[1] }, { 1, 7, "search 2318 0" }, "its data is asked for once, the others go on")
+    H.eq(FM.SearchRequestState("7", "buy"), "loading", "the bar says so")
+    Answer(FM, env, 2318)
+    levels[7] = 40
+    Tick(env, 0.7)
+    H.eq(calls[2], "search 7 40", "loaded: by its item level")
+    AnswerItem(FM, env, 7, 40, 2)
+    Tick(env, 0.7)
+    FM.SearchRequest("8", "i", "buy")
+    Tick(env, 2.1)
+    levels[8] = 41
+    Tick(env, 3.1)
+    H.same({ calls[3], calls[4] }, { "sell 8 0", "search 8 41" }, "loaded too late for the first search: the second one uses it")
+end)
+
+H.test("search queue: no gear is asked for by its bare key, then at its item level (FRV-758)", function()
+    local FM, env = Load()
+    local calls = Calls(env)
+    env.C_AuctionHouse.GetItemKeyInfo = function() return { isEquipment = false } end
+    env.C_Item = env.C_Item or {}
+    env.C_Item.GetDetailedItemLevelInfo = function() return 35 end
+    FM.SearchRequest("4347", "i", "buy")
+    Tick(env, 3.1)
+    H.same(calls, { "search 4347 0", "search 4347 35" })
+end)
+
+H.test("search queue: an answer to somebody else's search counts, but not for a form of ours (FRV-758, review round 1)", function()
+    local FM, env = Load()
+    local calls = Calls(env)
+    FM.SearchRequest("19043", "i", "undercut") -- no item level known: the sell search
+    AnswerItem(FM, env, 19043, 61, 4)
+    local log = FM.R().searchLog
+    H.same({ FM.Split(log[1], ",")[6], FM.Split(log[1], ",")[7] }, { "other", "rows" }, "Blizzard's Buy page searched it by its key")
+    H.eq(FM.searchQueue.worked, nil, "no form of ours worked")
+    H.eq(FM.SearchRequestEnded("19043", "undercut").how, "answered", "the listings count")
+    Tick(env, 0.7)
+    FM.SearchRequest("19044", "i", "undercut")
+    Tick(env, 3.1)
+    Tick(env, 3.1)
+    H.eq(#calls, 3)
+    env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 19044, itemLevel = 60, itemSuffix = 0 })
+    H.eq(#log, 3, "not a late answer of ours")
 end)
 
 H.test("search queue: a late answer is credited to the search it answers, one after the end is logged (FRV-758)", function()

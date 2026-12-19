@@ -62,8 +62,10 @@ local LOG_MAX = 100       -- R.searchLog keeps this many lines
 -- search, "c" the plain one; nil while the item's data loads), unsure (its kind stayed unknown), told (what told the
 -- kind), askers ([who] = true asked, false background; none left: nobody wants it any more), asked (one of them is), who
 -- (the asker named in the log), at (when), anew (the item's last answer is known to be outdated), tries (its searches so
--- far), forms (the forms its searches take in turn, ItemForms), form (the last one sent), levels ([the key's item level] =
--- the form sent with it), mark (the AH's traffic before the last send), sentAt, answeredAt, itemEmpty (unsure: the item
+-- far), sent ([form] = true: the forms its searches took, ItemForms), form (the last one, "other": the answer read is that
+-- of somebody else's search), levels ([the key's item level] =
+-- the form sent with it), mark (the AH's traffic before the last send), sentAt, answeredAt, loading (gear that waits for its
+-- data, NeedsLevel), itemEmpty (unsure: the item
 -- search found nothing) }. requestSent: when the last of them went
 -- out; reading: [itemID] = an answered request whose rows are not read yet; ended: [key] = { [who] = { how, at } } of the
 -- asker's last request of the item; worked: the form of an item sold per auction that brought listings last, this session;
@@ -378,8 +380,9 @@ end
 -- The forms a search of an item sold per auction can take (FRV-744, FRV-758), the first to try first:
 --   * "key": SendSearchQuery of the item's own key with your auctions apart, as Blizzard's Buy page sends it: the key the
 --     AH showed, else (no gear) the bare one
---   * "level": the same with a key made of the item's own item level, while the AH showed none; its empty answer proves
---     nothing
+--   * "level": the same with a key made of the item's own item level, while the AH showed none (NeedsLevel: the request
+--     waits for the item's data first); its empty answer proves nothing. For no gear it is the second try: the sell search
+--     is gear's
 --   * "item": the Sell page's SendSellSearchQuery of the bare item ID, every "of the ..." variant in one answer. In the
 --     maintainer's log of 2026-12-17 to 19 one of 66 such searches got an answer, and that one may have been Blizzard's own
 --     page's, while a search by key was answered for one of the items in the same minute (docs/forever-api-notes.md)
@@ -399,6 +402,18 @@ local function ItemForms(itemID, itemKey, key)
     end
     if #forms > 1 and forms[2] == Q.worked then forms[1], forms[2] = forms[2], forms[1] end
     return forms
+end
+
+-- A piece of gear whose own key the AH did not show and whose item level the client does not tell yet: its data is needed
+-- for the search by key (an unloaded item has none; review round 1 of PR 285)
+local function NeedsLevel(key)
+    local itemID = FM.ItemIDFromKey(key)
+    if not (itemID and C_Item and C_Item.GetDetailedItemLevelInfo) or itemKeys[itemID] or several[itemID]
+        or FM.HasVariants and FM.HasVariants(key) or LevelKey(itemID) then
+        return false
+    end
+    local ok, itemKey = pcall(C_AuctionHouse.MakeItemKey, itemID)
+    return ok and Equipment(itemID, itemKey) ~= false
 end
 
 -- Sends the search of one item for who ("sniper", "sell", "buy", "undercut", "flips"; kind "i" = an item sold per auction,
@@ -448,11 +463,12 @@ function FM.SearchAnswered(itemID, level)
     Q.over[itemID] = nil
     if r then
         r.answeredAt = GetTime()
-        if level and r.levels and r.levels[level] then r.form = r.levels[level] end
+        -- (an item level no search of ours had: Blizzard's page or another AddOn asked; its listings count all the same)
+        if level and r.levels then r.form = r.levels[level] or "other" end
         Q.reading[itemID] = r
-    elseif over and GetTime() - over.sentAt <= LATE_WAIT then
+    elseif over and GetTime() - over.sentAt <= LATE_WAIT and not (level and over.levels and not over.levels[level]) then
         over.answeredAt = GetTime()
-        if level and over.levels and over.levels[level] then over.form = over.levels[level] end
+        if level and over.levels then over.form = over.levels[level] end
         Log(over, "late")
     end
 end
@@ -474,7 +490,7 @@ function FM.SearchRead(itemID, rows, full, stored)
     if not r then return end
     Q.reading[itemID] = nil
     Log(r, rows > 0 and "rows" or "empty", rows, full)
-    if r.call == "i" and rows > 0 then Q.worked = r.form end
+    if r.call == "i" and rows > 0 and r.form ~= "other" then Q.worked = r.form end
     if rows == 0 and full and r.call == "i" then r.itemEmpty = true end
     SearchOver(r, not stored and "silent" or rows > 0 and "answered" or "empty")
 end
@@ -488,11 +504,20 @@ local function Find(key)
 end
 
 -- Whether it is known how to search the request's item: its kind, or the item's data did not come in KIND_WAIT seconds
--- (the item search first then, never the plain one, which finds no piece of gear)
+-- (the item search first then, never the plain one, which finds no piece of gear). Gear whose search by key needs its item
+-- level waits for its data as long
 local function CallKnown(r)
-    if r.call then return true end
-    r.call, r.told = FM.SearchKind(r.key)
-    if not r.call and GetTime() - r.at >= KIND_WAIT then r.call, r.unsure = "i", true end
+    local waited = GetTime() - r.at >= KIND_WAIT
+    if not r.call then
+        r.call, r.told = FM.SearchKind(r.key)
+        if not r.call and waited then r.call, r.unsure = "i", true end
+    end
+    if r.call == "i" and not r.unsure and r.tries == 0 and not waited and NeedsLevel(r.key) then
+        if not r.loading then FM.SearchLoadItem(r.key) end
+        r.loading = true
+        return false
+    end
+    r.loading = nil
     return r.call ~= nil
 end
 
@@ -541,8 +566,14 @@ local function SendRequest(i)
         else
             local itemID = FM.ItemIDFromKey(r.key)
             local ok, itemKey = pcall(C_AuctionHouse.MakeItemKey, itemID)
-            r.forms = r.forms or ok and ItemForms(itemID, itemKey, r.key) or { "item" }
-            form = r.forms[r.tries] or r.forms[#r.forms]
+            -- the first form not sent yet, judged anew each time: the item's key or data may have come meanwhile
+            local forms = ok and ItemForms(itemID, itemKey, r.key) or { "item" }
+            r.sent = r.sent or {}
+            for _, f in ipairs(forms) do
+                if not form and not r.sent[f] then form = f end
+            end
+            form = form or forms[1]
+            r.sent[form] = true
         end
     end
     local sent, _, went, level = FM.SearchSend(r.key, r.who, r.call, form)
@@ -716,7 +747,7 @@ function FM.SearchRequestState(key, who)
     local i = Find(key)
     local r = i and Q.requests[i]
     if r and (not who or r.askers[who] ~= nil) then
-        if not r.call then return "loading" end
+        if not r.call or r.loading then return "loading" end
         return "queued", Reason(r)
     end
     local running, state = Running(key)
