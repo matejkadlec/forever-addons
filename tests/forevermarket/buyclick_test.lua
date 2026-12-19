@@ -1047,9 +1047,26 @@ H.test("select: a line of several units counts what the row needs; units typed a
     w.UpToChanged()
     H.eq(Green(w), "11x1 12x1", "a price typed under the dearest one: not that one")
     FM.MoneyInput.Write(w.bar.upTo, 100)
+    FM.buyState.said = nil -- (what the last purchase did)
     w.UpToChanged()
-    H.same({ Green(w), FM.buyState.picked }, { "", nil }, "under all of them: the cheapest at or under it, none")
+    H.same({ Green(w), w.Line(), w.Button() }, { "", "Nothing you selected is at or under Up to.", "Buy", false }, "under all of them")
     H.eq(#ah.bids, 1, "nothing else bought")
+    -- digit by digit: each is a price of its own on the way to the one meant
+    ClickLine(w, 13, false, SHIFT)
+    ClickLine(w, 11, RIGHT)
+    for _, price in ipairs({ 5, 53, 530 }) do
+        FM.MoneyInput.Write(w.bar.upTo, price)
+        w.UpToChanged()
+    end
+    H.same({ Green(w), FM.MoneyInput.Read(w.bar.upTo) }, { "12x1", 530 }, "530 typed: the selected one under it, not 11 unselected before")
+    Type(0)
+    Type(1)
+    w.bar.units:ClearFocus()
+    H.eq(Green(w), "12x1", "units typed go to the ones under it")
+    w.Press()
+    env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 12)
+    w.Settle()
+    H.eq(FM.buyState.picked, nil, "bought: the one above the price does not hold the selection")
 end)
 
 H.test("select: auctions that change or vanish with a new answer (FRV-756)", function()
@@ -1072,6 +1089,36 @@ H.test("select: auctions that change or vanish with a new answer (FRV-756)", fun
     w.Settle(0.6)
     w.Press()
     H.same(ah.bids, { { 12, 520 } }, "half a second later the next selected one")
+    w.env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 12)
+    w.Settle(0.6)
+    -- a deep scan finished meanwhile: its snapshot lists no auctions and takes none away
+    w.hasty = false
+    w.LiveAuctions("2488", { 12, 520, 1 }, { 13, 540, 1 }, { 14, 700, 1 }, { 15, 800, 1 })
+    ClickLine(w, 15, false, SHIFT)
+    ClickLine(w, 12, RIGHT)
+    ClickLine(w, 13, RIGHT)
+    H.eq(Green(w), "14x1 15x1", "(two, not the cheapest)")
+    w.Settle(5)
+    FM.R().last = { t = w.env.clock, fp = {}, source = "fm" }
+    w.Draw()
+    H.same({ w.Button() }, { "Check price", true }, "the snapshot is newer than the check")
+    H.eq(w.bar.units:GetText(), "2", "they wait")
+    w.Settle(1)
+    w.LiveAuctions("2488", { 12, 520, 1 }, { 13, 540, 1 }, { 14, 700, 1 }, { 15, 800, 1 })
+    H.same({ Green(w), w.Button() }, { "14x1 15x1", "Buy 1", true }, "the new answer lists both: still selected")
+    -- the first part of a long list tells only of those under the price it reached
+    local full = FM.live["2488"]
+    FM.live["2488"] = nil
+    FM.livePartial["2488"] = { t = full.t, kind = "i", ladder = { { 520, 1 }, { 710, 1 } }, qty = 2, own = 0, bonus = {}, aids = {},
+        list = { full.list[1], { unit = 710, qty = 1, auctionID = 16, link = full.list[1].link } } }
+    FM.buyState.askedT["2488"], FM.buyState.said = full.t, nil
+    w.Draw()
+    local picked = FM.buyState.picked
+    H.same({ picked[14], picked[15] ~= nil, Green(w) }, { nil, true, "" }, "14 is gone, 15 is dearer than the part tells")
+    H.eq(w.Line(), "The auctions you selected are not in the listings shown yet.", "nothing else is bought for it")
+    FM.live["2488"], FM.livePartial["2488"] = full, nil
+    w.Draw()
+    H.eq(Green(w), "15x1", "the rest came in")
 end)
 
 H.test("select: a stackable item's prices: down to the one clicked, a right-click takes it and the dearer ones off (FRV-756)", function()
@@ -1134,7 +1181,7 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
         end
         Answer()
         for step = 1, 60 do
-            local what = math.random(10)
+            local what = math.random(11)
             if w.Selected() == nil or not w.Selected():find("2488", 1, true) then
                 if not pcall(w.Select, "2488") then break end -- bought out and gone from the list
                 w.Settle(0.6)
@@ -1167,6 +1214,12 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
                 w.bar.units:SetText(tostring(math.random(0, 6)))
                 UI.Fire(w.bar.units, "OnTextChanged", true)
                 w.bar.units:ClearFocus()
+            elseif what == 11 then
+                FM.MoneyInput.Write(w.bar.upTo, 300 + math.random(400))
+                w.UpToChanged()
+                for _, l in ipairs(FM.buyState.lines) do
+                    H.eq(l.mark ~= nil and l.unit ~= nil and l.unit > FM.MoneyInput.Read(w.bar.upTo), false, at .. " step " .. step .. ": green above the price typed")
+                end
             elseif what == 8 then
                 w.Settle(math.random(3) == 1 and 61 or 0.6)
                 w.Draw()

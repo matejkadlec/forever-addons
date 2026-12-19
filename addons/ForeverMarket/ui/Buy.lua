@@ -34,7 +34,7 @@ local _, FM = ...
 --     from and Refresh; the listings the bar's units take up to its price are marked. An item sold per auction lists each
 --     auction with its name ("of the ..."), its buyout and its time left; of a variant's row only its variant's. Every
 --     line reacts to a click or tells in its tooltip why it does not (line.state, FM.BuyListingLines; FRV-730): an
---     auction is the next one to buy, a price level sets Units and Up to down to it
+--     auction selects it (FRV-756), a price level sets Units and Up to down to it
 --   * No call into AuctionHouseFrame: only C_AuctionHouse functions and events (the search queue's and trade/Buy.lua's)
 
 local type = type
@@ -62,7 +62,7 @@ local QUEUE_KEEP = 2     -- Check all's requests waiting in the search queue at 
 local BOUGHT_AGAIN = 1.5 -- seconds after a purchase before its item is checked again (a click buys the next one at once)
 local SAID_KEEP = 12     -- the bar names the last purchase this long
 local CLICK_PAUSE = 0.5  -- after a stackable item was bought, the selection moved on by itself, "Check price" became "Buy" or the
-                         -- auction you clicked went, Buy takes no click this long: a double click buys once
+                         -- auction you selected went, Buy takes no click this long: a double click buys once
 local ADVANCE_KEEP = 10  -- a purchase moves the selection on when its Need reaches 0 within this many seconds
 local UPTO_NAME = "ForeverMarketBuyUpTo" -- MoneyInputFrameTemplate names its boxes after its frame
 local BID_NAME = "ForeverMarketBuyBid"
@@ -71,7 +71,7 @@ local BID_NAME = "ForeverMarketBuyBid"
 -- upToSet, held = the checked price Up to stays at, at = the time of its row's price, follow = that time when you asked
 -- for a new one }); askedT[key] = FM.Now() of the tab's last request of it; rows = the item rows shown, in their order (the
 -- order of Check all); keys = their keys as a set; variants = the keys of rows that are one "of the ..." of an item;
--- picked = the auctions selected in the panel (FRV-756, below), lines = the panel's lines as drawn; form.cleared = every price
+-- picked, pickedTo = the auctions selected in the panel and the max price typed since (FRV-756, below), lines = the panel's lines as drawn; form.cleared = every price
 -- level was unselected; offer = what a click on Buy buys (Offer
 -- below); bid = the bid box's auction and amount ({ id, copper, typed }), bidOffer = what a click on Bid bids (BidOffer
 -- below); check = the row a click on "Check price" checks, asking = the one it did; again[key] = when an item is checked
@@ -271,7 +271,7 @@ local function Select(row)
     if row and row.id == U.selected then return end
     FM.PurchaseStop()
     U.selected, U.selKey = row and row.id or nil, row and row.key or nil
-    U.form, U.picked, U.advance, U.asking = nil, nil, nil, nil
+    U.form, U.picked, U.pickedTo, U.advance, U.asking = nil, nil, nil, nil, nil
 end
 
 -- Whether a click could buy something of a row: units to buy, and listings of others at or under its Up to; unseen: units
@@ -430,11 +430,13 @@ end
 
 -- The auctions selected in the panel (FRV-756): U.picked = { [auction ID] = { n = units of its line to buy (0: the units typed
 -- do not reach it), unit = its buyout, nil without one } }. nil: none by hand, so Buy takes the cheapest at or under Up to;
--- empty: you unselected every one, so Buy takes none
+-- empty: you unselected every one, so Buy takes none. U.pickedTo = the max price you typed since you selected: the dearer
+-- ones wait unbought (they are green again once the price allows them: every digit typed is a price of its own)
 
--- The bar's max price: the form's, or the dearest auction selected when that is above it
+-- The bar's max price: the form's, or the dearest auction selected when that is above it and you typed none since
 local function UpTo(form)
     local upTo = form.upTo
+    if U.picked and U.pickedTo then return upTo end
     for _, pick in pairs(form.upTo and U.picked or {}) do
         if pick.n > 0 and pick.unit and pick.unit > upTo then upTo = pick.unit end
     end
@@ -857,14 +859,19 @@ local function NotNow(row, at)
     return nil
 end
 
--- The auctions selected by hand, from the prices shown: those to buy, cheapest first, each { e (its listing), n, left, pick },
+-- The auctions selected by hand, from the prices shown: those to buy, cheapest first, each { e (its listing), n (units to
+-- buy), left, over (above the price you typed: n is 0), pick },
 -- and those without a buyout; nil without a selection. One that is not there any more is in neither
 local function Picked(p, bonus)
     if not U.picked then return nil end
     local buys, bids = {}, {}
     for i, e in ipairs(FM.PurchaseAuctions(p, bonus)) do
         local pick = U.picked[e.auctionID]
-        if pick then buys[#buys + 1] = { e = e, n = pick.n, left = FM.AuctionLeft(e), pick = pick, pos = i } end
+        if pick then
+            local left = FM.AuctionLeft(e)
+            local over = U.pickedTo ~= nil and e.unit > U.pickedTo
+            buys[#buys + 1] = { e = e, n = over and 0 or math_min(pick.n, left), left = left, over = over, pick = pick, pos = i }
+        end
     end
     table_sort(buys, function(a, b)
         if a.e.unit ~= b.e.unit then return a.e.unit < b.e.unit end
@@ -890,23 +897,29 @@ local function Chosen(buys, bids)
     return one
 end
 
--- The selection follows the prices shown: an auction that is not listed any more leaves it, one with fewer units left
--- counts those. With the last one gone the cheapest is next again, and a click on its way to one of them buys nothing
-local function FollowPicked(p, bonus)
+-- The selection follows the AH's answers: an auction that is not listed any more leaves it, one with fewer units left
+-- counts those. With the last one gone the cheapest is next again, and a click on its way to one of them buys nothing.
+-- live: p is a search's answer; a snapshot lists no auctions, so it takes none away. part: it is the first part of a longer
+-- list, which tells only of the auctions under the price it reached
+local function FollowPicked(p, bonus, live, part)
     local buys, bids = Picked(p, bonus)
-    if not (buys and next(U.picked)) then return buys, bids end
-    local there, lost = {}, false
+    if not (buys and live and next(U.picked)) then return buys, bids end
+    local there, lost, reached = {}, false, nil
     for _, b in ipairs(buys) do
         there[b.e.auctionID] = true
-        if b.n > b.left then b.n, b.pick.n = b.left, b.left end
+        b.pick.n = math_min(b.pick.n, b.left)
     end
     for _, b in ipairs(bids) do there[b.auctionID] = true end
-    for id in pairs(U.picked) do
-        if not there[id] then U.picked[id], lost = nil, true end
+    for _, e in ipairs(part and type(p.list) == "table" and p.list or {}) do
+        if IsNumber(e.unit) then reached = math_max(reached or 0, e.unit) end
+    end
+    for id, pick in pairs(U.picked) do
+        local told = not part or pick.unit and reached and pick.unit < reached or FM.AuctionGone(id)
+        if not there[id] and told then U.picked[id], lost = nil, true end
     end
     if lost then PauseClicks() end
     if not next(U.picked) then
-        U.picked = nil
+        U.picked, U.pickedTo = nil, nil
         return nil
     end
     return buys, bids
@@ -929,9 +942,9 @@ local function PickedDone(p)
     if p.result == "bought" then pick.n = pick.n - 1 end
     if pick.n < 1 or FM.AuctionLeft({ auctionID = p.auctionID, qty = p.listed }) < 1 then U.picked[p.auctionID] = nil end
     for _, other in pairs(U.picked) do
-        if other.n > 0 then return end
+        if other.n > 0 and not (U.pickedTo and other.unit and other.unit > U.pickedTo) then return end
     end
-    U.picked = nil
+    U.picked, U.pickedTo = nil, nil
     PauseClicks()
 end
 
@@ -951,7 +964,9 @@ local function Offer(row, form, p, at, raw)
         if not first then
             return nil, bids[2] and "No buyout: select one of these auctions to bid on it."
                 or bids[1] and "No buyout: this auction only takes bids."
-                or buys[1] and "Type how many units to buy." or "Nothing selected: click an auction on the right."
+                or buys[1] and (buys[1].over and "Nothing you selected is at or under Up to." or "Type how many units to buy.")
+                or next(U.picked) and "The auctions you selected are not in the listings shown yet."
+                or "Nothing selected: click an auction on the right."
         end
         if gold and first.unit > gold then return nil, "Your gold does not pay this auction." end
         return { kind = "i", id = row.id, key = row.key, bonus = row.bonus, auction = first, units = n }
@@ -1385,7 +1400,7 @@ local function PickAuctions(row, lines)
         if l.state == "buy" then list[#list + 1] = pick end
     end
     Share(list, math_max(#list, IsNumber(row.need) and row.need or 1))
-    U.picked, U.advance = picked, nil
+    U.picked, U.pickedTo, U.advance = picked, nil, nil
 end
 
 -- A green auction unselected, with below also every green one under it. What was green without a click of yours (the
@@ -1396,7 +1411,7 @@ local function DropAuctions(lines, pos, below)
     for i, l in ipairs(lines) do
         if l.mark and i ~= pos and not (below and i > pos) then picked[l.auctionID] = { n = l.mark, unit = l.unit, left = l.qty } end
     end
-    U.picked, U.advance = picked, nil
+    U.picked, U.pickedTo, U.advance = picked, nil, nil
     return true
 end
 
@@ -1470,13 +1485,16 @@ local function CreateBar(f, geo)
     units:HookScript("OnTextChanged", function(self, userInput)
         if not (userInput and U.form) then return end
         local typed, row = tonumber(self:GetText()) or 0, SelectedRow()
-        local buys = row and Picked((PriceOf(row.key, row.bonus)), row.bonus)
-        if buys and buys[1] then
+        local open = {}
+        for _, b in ipairs(row and Picked((PriceOf(row.key, row.bonus)), row.bonus) or {}) do
+            if not b.over then open[#open + 1] = b end
+        end
+        if open[1] then
             -- auctions are selected: the units are shared out over them
-            Share(buys, typed)
-            for _, b in ipairs(buys) do b.pick.n = b.n end
+            Share(open, typed)
+            for _, b in ipairs(open) do b.pick.n = b.n end
         else
-            U.picked = nil
+            U.picked, U.pickedTo = nil, nil
             U.form.units, U.form.unitsSet, U.form.cleared = typed, true, nil
         end
         UpdateBar()
@@ -1496,11 +1514,7 @@ local function CreateBar(f, geo)
             -- the client calls this after UpdateBar wrote the boxes, not while it does: what the bar shows was not typed
             if value == UpTo(U.form) then return end
             U.form.upTo, U.form.upToSet = value, true
-            -- a price typed under an auction you selected: not that one any more
-            for id, pick in pairs(value and U.picked or {}) do
-                if pick.unit and pick.unit > value then U.picked[id] = nil end
-            end
-            if U.picked and not next(U.picked) then U.picked = nil end
+            U.pickedTo = U.picked and value -- (none of the dearer ones you selected)
             UpdateBar()
         end)
     end
@@ -1562,12 +1576,12 @@ local function CreateBar(f, geo)
         Tip(box, "Up to", "The most to pay per unit: the row's Up to by default, else the cheapest price as it was checked; empty, any price.", "shift")
     end
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(bidBox) or {}) do
-        Tip(box, "Bid", "Your bid on the auction you clicked on the right: at least its lowest bid, less than its buyout.", "shift")
+        Tip(box, "Bid", "Your bid on the auction you selected on the right: at least its lowest bid, less than its buyout.", "shift")
     end
     FM.TableTipHook(bid, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Bid")
-        GameTooltip:AddLine("Places this bid on the auction you clicked on the right, one bid per click. The gold leaves at once: it comes back by mail when someone outbids you, else the item comes when the auction ends.", 1, 1, 1, true)
+        GameTooltip:AddLine("Places this bid on the auction you selected on the right, one bid per click. The gold leaves at once: it comes back by mail when someone outbids you, else the item comes when the auction ends.", 1, 1, 1, true)
         GameTooltip:Show()
     end, "hover")
     FM.TableTipHook(buy, function(self)
@@ -1581,7 +1595,7 @@ local function CreateBar(f, geo)
         else
             GameTooltip:AddLine("Buy")
             GameTooltip:AddLine("Stackable items: one click buys the units at the total shown. When the Auction House asks more, the button names the new total and a second click confirms it.", 1, 1, 1, true)
-            GameTooltip:AddLine("Items sold per auction: one auction per click, the cheapest first or the one you clicked on the right.", 1, 1, 1, true)
+            GameTooltip:AddLine("Items sold per auction: one auction per click, the cheapest first, or those you selected on the right.", 1, 1, 1, true)
             GameTooltip:AddLine("Never above Up to, never your own auctions. What you buy arrives by mail.", 0.6, 0.6, 0.6, true)
         end
         GameTooltip:Show()
@@ -1602,7 +1616,7 @@ UpdateBar = function()
     if key then p, at, raw = PriceOf(key, bonus) end
     -- an auction you selected is not listed any more: its price raises Up to for no other one, and a click on its way to
     -- it does not buy the next one
-    local buys, bids = FollowPicked(p, bonus)
+    local buys, bids = FollowPicked(p, bonus, at ~= nil, raw ~= nil and raw == FM.livePartial[key])
     local chosen = Chosen(buys, bids)
     local upTo = form and UpTo(form)
     local ladder = Ladder(p, bonus)
@@ -1611,6 +1625,9 @@ UpdateBar = function()
     if buys then
         units = 0
         for _, b in ipairs(buys) do units = units + b.n end
+        if not at then
+            for _, pick in pairs(U.picked) do units = units + (pick.unit and pick.n or 0) end -- (they wait for a live check)
+        end
     end
     local pending = FM.PurchasePending()
     if pending and pending.owner ~= "buy" then pending = nil end
@@ -1683,7 +1700,9 @@ UpdateBar = function()
     local lines = FM.BuyListingLines(p, not buys and take or nil, bonus, at ~= nil, seen)
     if at then BidLines(lines, p, key, bonus) end
     U.lines = lines -- what a click on a line goes by
-    local item, yours, myBids, picks = false, 0, {}, {}
+    local item, yours, myBids, picks, green = false, 0, {}, {}, {}
+    for _, b in ipairs(buys or {}) do green[b.e.auctionID] = b.n end
+    for _, b in ipairs(bids or {}) do green[b.auctionID] = 1 end
     -- the auction the next click buys or bids on (or the one being bought) stands out
     local nextID = pending and pending.auctionID or offer and offer.kind == "i" and offer.auction.auctionID
         or chosen and chosen.auctionID
@@ -1691,10 +1710,10 @@ UpdateBar = function()
         if type(l.link) == "string" or l.bidOnly then item = true end
         if FM.BidState(l.auctionID, at) == "placed" then l.myBid = true end
         if l.myBid then myBids[#myBids + 1] = tostring(l.auctionID) end
-        local pick = buys and (l.state == "buy" or l.state == "bid") and U.picked[l.auctionID]
-        if pick and pick.n > 0 then
-            l.mark = pick.n
-            picks[#picks + 1] = l.auctionID .. "x" .. pick.n
+        local n = l.auctionID and (l.state == "buy" or l.state == "bid") and green[l.auctionID]
+        if n and n > 0 then
+            l.mark = n
+            picks[#picks + 1] = l.auctionID .. "x" .. n
         end
         if l.state == "own" and not l.bidOnly then yours = yours + l.qty end
         l.next = nextID and l.auctionID == nextID and l.state ~= "own" or nil
