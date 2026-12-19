@@ -73,6 +73,7 @@ local function World()
     w.Timers = Timers
     env.GetMoney = function() return w.gold end
     env.UnitGUID = function() return ME end
+    env.IsShiftKeyDown = function() return false end
     env.InCombatLockdown = function() return w.combat == true end
     local SetCopper = env.MoneyInputFrame_SetCopper
     env.MoneyInputFrame_SetOnValueChangedFunc = function(m, fn) m.changed = fn end
@@ -215,10 +216,10 @@ local function World()
         return out
     end
     function w.Info() return Plain(FM.TableUI.frame.buyPanel.info:GetText()):match("·  (.*)$") end
-    function w.Click(id)
+    function w.Click(id, button)
         for _, frame in ipairs(FM.TableUI.frame.buyPanel.box.rows or {}) do
             if frame.line.auctionID == id then
-                UI.Fire(frame, "OnClick", "LeftButton")
+                UI.Fire(frame, "OnClick", button or "LeftButton")
                 Timers()
                 return true
             end
@@ -280,6 +281,31 @@ H.test("bid: an item with bids only has no price; the clicked auction takes a bi
     w.Press("buy")
     w.Press("bid")
     H.same(w.placed, { "2:300" }, "one call: the bid")
+end)
+
+H.test("bid: several auctions selected: no bid box; Buy takes those with a buyout, then the one left can be bid on (FRV-756)", function()
+    local w = World()
+    w.auctions = Auctions()
+    w.Open(Sword())
+    local shift = false
+    w.env.IsShiftKeyDown = function() return shift end
+    w.Click(1)
+    H.same({ w.Bid(), w.Buy() }, { "500", "Buy 1" }, "one that takes both")
+    shift = true
+    w.Click(3) -- the first without a buyout, below the two priced ones
+    shift = false
+    H.same({ w.Bid(), w.Buy(), w.Line() }, { "-", "Buy 1", "Next: " .. Plain(w.FM.buyState.offer.auction.link) .. " for 50s 0c, one per click, 2 to go" }, "three: no bid box")
+    w.Click(1, "RightButton")
+    w.Click(4, "RightButton")
+    H.same({ w.Bid(), w.Buy() }, { "200", "Buy (off)" }, "the one left")
+    shift = true
+    w.Click(2)
+    shift = false
+    w.Click(1, "RightButton")
+    w.Click(4, "RightButton")
+    H.same({ w.Bid(), w.Buy(), w.Line() }, { "-", "Buy (off)", "No buyout: select one of these auctions to bid on it." }, "two without a buyout")
+    w.Press("bid")
+    H.same(w.placed, {}, "nothing placed")
 end)
 
 H.test("bid: the button's reasons: under the lowest bid, at the buyout, over your gold, combat, old prices", function()
@@ -481,8 +507,8 @@ H.test("bid: a new answer, another row or auction, an amount the bar does not kn
     H.same(w.placed, {}, "not at a number the bar did not take")
     box.changed = changed
     w.Wait(0.1)
-    w.Click(3) -- clicked again: none chosen
-    H.same({ w.Bid(), w.Buy() }, { "-", "Buy 1" }, "unchosen")
+    w.Click(3, "RightButton") -- unselected: none chosen
+    H.same({ w.Bid(), w.Buy() }, { "-", "Buy (off)" }, "unchosen")
     w.Click(3)
     for _, row in ipairs(w.Rows()) do if row.key == tostring(CLOTH) then w.FM.BuySelect(row) end end
     w.Wait(2)

@@ -692,17 +692,24 @@ function FM.PurchaseView(key, p)
     return view
 end
 
--- The auction a click buys: the one you chose (its ID) while it can be bought, else the cheapest; only of others, at or
--- under upTo (nil: any price), of the row's variant (bonus: its bonus IDs, nil: any), never one that is gone. p: a price
--- info (FM.PurchaseView); nil without one
-function FM.PurchaseNext(p, upTo, bonus, chosen)
-    local first
+-- The auctions of others that can be bought, as the AH lists them: at or under upTo (nil: any price), of the row's variant
+-- (bonus: its bonus IDs, nil: any), never one that is gone. p: a price info (FM.PurchaseView)
+function FM.PurchaseAuctions(p, bonus, upTo)
+    local out = {}
     for _, e in ipairs(type(p) == "table" and type(p.list) == "table" and p.list or {}) do
         if not e.gone and FM.AuctionLeft(e) > 0 and IsNumber(e.unit) and e.unit > 0 and (not upTo or e.unit <= upTo)
             and (bonus == nil or e.bonus == bonus) then
-            if chosen == nil or e.auctionID == chosen then return e end
-            if not first or e.unit < first.unit then first = e end
+            out[#out + 1] = e
         end
+    end
+    return out
+end
+
+-- The auction a click buys when you selected none: the cheapest of them; nil without one
+function FM.PurchaseNext(p, upTo, bonus)
+    local first
+    for _, e in ipairs(FM.PurchaseAuctions(p, bonus, upTo)) do
+        if not first or e.unit < first.unit then first = e end
     end
     return first
 end

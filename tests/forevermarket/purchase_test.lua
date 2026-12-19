@@ -282,12 +282,14 @@ H.test("purchase: one auction per click, the cheapest under Up to first, never y
     local info = Auctions({ 10, 400, 1, true }, { 11, 500, 2, false, "b1" }, { 12, 520, 1, false, "b2" }, { 13, 600, 1, false, "b1" },
         { 14, 900, 1, false, "b1" })
     FM.live[key] = info
-    local function Next(upTo, bonus, chosen)
-        local e = FM.PurchaseNext(FM.PurchaseView(key, info), upTo, bonus, chosen)
+    local function Next(upTo, bonus)
+        local e = FM.PurchaseNext(FM.PurchaseView(key, info), upTo, bonus)
         return e and (e.auctionID .. "x" .. e.qty) or nil
     end
-    H.same({ Next(700), Next(700, "b2"), Next(700, nil, 13), Next(700, nil, 14), Next(450) }, { "11x2", "12x1", "13x1", "11x2", nil },
-        "the cheapest; of a variant; the one chosen; one chosen above Up to is not it; yours at 400 is none")
+    H.same({ Next(700), Next(700, "b2"), Next(450) }, { "11x2", "12x1", nil }, "the cheapest; of a variant; yours at 400 is none")
+    local ids = {}
+    for i, e in ipairs(FM.PurchaseAuctions(FM.PurchaseView(key, info), "b1")) do ids[i] = e.auctionID end
+    H.same(ids, { 11, 13, 14 }, "every auction of a variant that can be bought")
     H.eq(w.Auction(11, 500, 2), true, "the click")
     H.same(ah.bids, { { 11, 500 } }, "PlaceBid with its ID and its buyout, once")
     H.eq(w.Auction(11, 500, 2), false, "a second click before the answer does nothing")
