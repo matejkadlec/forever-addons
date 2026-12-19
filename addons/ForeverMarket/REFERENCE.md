@@ -3584,13 +3584,15 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Special leathers (1.93, FRV-300, `KNOWN_SKINS`; FRV-761): the mobs known for one are Devilsaur Leather's Devilsaur,
     Ironhide Devilsaur and Tyrant Devilsaur (NPCs 6498, 6499, 6500: QuestieDB has no source for the leather) and, for
     Fel Leather, the mobs QuestieDB's `npcDrops` names for it (Hyjal Bear and Stag, ...).
-    **Nothing is assumed** (the maintainer's rule of 2026-12-19, in every row since 1.198.3; until then one unit a skin,
+    **Nothing is assumed** (the maintainer's rule of 2026-12-19, in every row since 1.198.4; until then one unit a skin,
     of Fel Leather 4.5% Fel Hide, and only a Route row left it out): the leather counts once it was counted, from 5 skins
     of the mob in ForeverArtisan's log or the farm log's own, from 50 of its kind (below) or from 10 skins of other
     players (`FM.FarmSkinSource`). Until then the mob has the skin of its level (below) and its tooltip names the leather
     with its price (`row.skinLeft`): "Its Devilsaur Leather (78s 11c each) is not counted until you have skinned 5 of
     them", in an area's tooltip one line per leather with its mobs. Such a mob is a candidate even without a drop rate.
-    Without Questie no mob has an ID: there one whose fewer than 5 skins held a special leather is taken as known for it.
+    Without Questie nothing says which mobs those are: there a mob is known for a leather once a skin of it held it, in
+    either log, and everything here holds for it too; a mob the farm log has no name for is left out, its skins are in
+    ForeverArtisan's log under their name.
     **Skins of its kind** (1.174, FRV-664, `FM.FarmSkinPool`): once your skins of all the mobs known for one leather are
     50 (`POOL_SKINS_FROM`; per mob the longer of ForeverArtisan's log and the farm log, which book the same skins),
     every one of those mobs counts what they gave a skin, Rugged Leather, Hides and Scarce materials with it, until it
@@ -3600,9 +3602,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Fel Leather"
   * Skin of its level (1.190, FRV-695, `FM.FarmLevelSkins`; until 1.189 a beast you never skinned had no skin, so its
     row was worth its drops alone): a beast (Your average, above) with under 5 skins of its own in either log
-    (since 1.198.3, FRV-761, also one known for a special leather) counts what your skins of every other mob within 2 levels of it (`LEVEL_SKINS`; a mob's level is
-    the mean over its skins in ForeverArtisan's log, else the farm log's) gave a skin, for a skinner whose skill may
-    skin it. The mobs known for a leather (`KNOWN_SKINS`) are not in that pool, and an item it gave fewer than 3 times
+    (since 1.198.4, FRV-761, also one known for a special leather) counts what your skins of every other mob within 2
+    levels of it (`LEVEL_SKINS`; a mob's level is the mean over its skins in ForeverArtisan's log, else the farm log's)
+    gave a skin, for a skinner whose skill may skin it. The mobs known for a leather (`KNOWN_SKINS`) are not in that pool, and an item it gave fewer than 3 times
     (`POOL_SEEN_FROM`) is left out; under 20 skins (`LEVEL_SKINS_FROM`) there is none. ForeverArtisan's skins of such a
     beast count from the first 5 too, where they counted from the first until 1.189: on the maintainer's 27 mobs with 20+
     skins one to four skins of a mob's own were further off its value (typically x1.43 to x1.16 off, one in ten by

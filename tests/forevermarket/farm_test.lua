@@ -354,6 +354,44 @@ H.test("farm pass: without Questie 1 to 4 skins do not count a special leather e
     H.same({ dino.skinSource, dino.skin, dino.skinLeft }, { "ForeverArtisan", 40000, nil }, "5 skins: 2 leathers a skin")
 end)
 
+H.test("farm pass: without Questie a mob is known for a special leather by its skins, in the pool and for the farm log's rows (FRV-761)", function()
+    local FEL = "248825"
+    local function Fel(bears, mobs, names)
+        local raw = {}
+        local function Skins(mob, n, id) for i = 1, n do raw[#raw + 1] = { mob = mob, level = 57, items = { { id = id, n = 1 } } } end end
+        Skins("Hyjal Bear", bears, 248825)
+        Skins("Hyjal Stag", 2, 248825)
+        Skins("Plain Beast", 1, 8170)
+        local zones = { { zone = "Mount Hyjal", mobs = { ["Hyjal Bear"] = { n = bears, minL = 57, maxL = 57 },
+            ["Hyjal Stag"] = { n = 2, minL = 57, maxL = 57 }, ["Plain Beast"] = { n = 1, minL = 57, maxL = 57 } } } }
+        return Pass({}, {}, { skins = { raw = raw, zones = zones }, noQuestie = true, vendor = { [248825] = 10000, [8170] = 500 },
+            farm = { skinRepair = 1, names = names, mobs = mobs or {} } })
+    end
+    local rows = Fel(30)
+    H.same({ rows["Hyjal Bear"].skin, rows["Hyjal Bear"].skinSource }, { 10000, "ForeverArtisan" }, "30 skins of the bear count")
+    H.eq(rows["Hyjal Stag"], nil, "the stag's 2 do not, and the bear's are no skin of its level")
+    H.same({ rows["Plain Beast"].skin, rows["Plain Beast"].skinSource }, { 500, "ForeverArtisan" }, "nor an ordinary beast's")
+    rows = Fel(48)
+    H.same({ rows["Hyjal Stag"].skin, rows["Hyjal Stag"].skinSource, rows["Hyjal Stag"].skinN }, { 10000, "its kind", 50 },
+        "50 skins of both: the stag's kind")
+    -- the farm log's 30 skins of a mob it has no name for are the bear's again, not 30 more
+    rows = Fel(30, { ["9000"] = { l = 30, k = 30, c = 0, s = 30, d = {}, sk = { [FEL] = 30 } } })
+    H.same({ rows["Hyjal Bear"].skinSource, rows["Hyjal Stag"] }, { "ForeverArtisan", nil }, "32 skins, not 62")
+    -- a row of the farm log: the mob has a level from a time with Questie, coins, and no skins of its own there
+    local mobs = { ["9001"] = { n = "Hyjal Stag", lv = 57, l = 20, k = 20, c = 4000, s = 0, d = {}, sk = {} } }
+    local stag = Fel(30, mobs, { ["Hyjal Stag"] = "9001" })["Hyjal Stag"]
+    H.same({ stag.skin, stag.skinSource, stag.coins, stag.skinLeft }, { 0, nil, 200, { key = FEL, value = 10000 } },
+        "its coins, the leather named")
+end)
+
+H.test("farm pass: skins logged while Questie was off count for their kind once it is back (FRV-761)", function()
+    local mobs = { ["6498"] = { l = 60, k = 60, c = 0, s = 60, d = {}, sk = { ["15417"] = 60 } } } -- no name, no level
+    local function Saur(name, x) return { name = name, minLevel = 54, maxLevel = 55, rank = 0, spawns = { [490] = { { x, x } } } } end
+    local rows = Pass({ [6499] = Saur("Ironhide Devilsaur", 50), [6498] = Saur("Devilsaur", 40) }, {}, { vendor = { [15417] = 20000 }, skins = { raw = {}, zones = {} }, farm = { skinRepair = 1, names = {}, mobs = mobs } })
+    local ironhide = rows["Ironhide Devilsaur"]
+    H.same({ ironhide.skinSource, ironhide.skin, ironhide.skinN }, { "its kind", 20000, 60 }, "the Devilsaur's 60 skins")
+end)
+
 H.test("farm depth: a session's units sell at the AH price up to a quarter of the buyers a day, the rest at the vendor's", function()
     local FM = Load()
     -- under the share: 5 units, 23 buyers (5.75 sell)

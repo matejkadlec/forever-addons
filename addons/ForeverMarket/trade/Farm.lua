@@ -104,7 +104,7 @@ local LEVEL_SKINS_FROM = 20   -- ... out of at least 20. Against the measured sk
 -- FRV-300: special leathers whose mobs are known: your skins of them count together (FRV-664), and until a mob's skins
 -- are counted its row names the leather (FRV-761). Devilsaur Leather has no source in QuestieDB, so its NPCs are named;
 -- Fel Leather's are the mobs QuestieDB's npcDrops lists for it (Hyjal Bear and Stag, their tainted kinds, Wildbreath
--- Chimaerok, ...)
+-- Chimaerok, ...). Without Questie a mob is known for a leather once a skin of it held it (LevelLogs)
 local KNOWN_SKINS = {
     { leather = "15417", npcs = { 6498, 6499, 6500 } }, -- Devilsaur Leather: Devilsaur, Ironhide and Tyrant Devilsaur
     { leather = "248825", dropsOf = 248825 }, -- Fel Leather
@@ -948,28 +948,6 @@ function FM.ComputeFarm(onDone)
         end, next_)
     end
 
-    -- FRV-664: your skins of every mob known for one leather (a KNOWN_SKINS entry), summed once
-    local pools = {}
-    local function SkinPool(entry)
-        local pool = pools[entry]
-        if pool then return pool end
-        local logs, names = {}, {}
-        for id, e in pairs(leatherOf) do
-            if e == entry then
-                local own = mobs[tostring(id)]
-                local info = FM.QuestieNPC(id)
-                local name = info and info.name or (own and own.n)
-                -- ForeverArtisan's log knows names only: one of two NPCs of a name takes its skins
-                local artisan = name and not names[name] and skinByMob[name] or nil
-                if artisan then names[name] = true end
-                logs[#logs + 1] = { artisan = artisan, own = own and { n = own.s, items = own.sk } or nil }
-            end
-        end
-        pool = FM.FarmSkinPool(logs)
-        pools[entry] = pool
-        return pool
-    end
-
     -- FRV-664: what kind of loot a mob has (FM.FarmLootKind), from your corpses, your skins and Questie's table
     local clothRate, beastRated = {}, {} -- [npcId] = its best cloth rate in percent; whether it is a beast (BEASTS,
                                          -- BEASTS_NO_SKIN, or one of BEAST_ITEMS is named for it) ...
@@ -996,23 +974,24 @@ function FM.ComputeFarm(onDone)
         return FM.FarmLootKind(mob, clothRate[id], skinned or leatherOf[id] ~= nil or beastRated[id] == true)
     end
 
-    -- FRV-695: your skins per mob name for the skin of a level (FM.FarmLevelSkins), made once: its level (the mean of
-    -- its skins' in ForeverArtisan's log, else the farm log's), whether it is known for a special leather, both logs
-    local levelLogs
+    -- FRV-695: your skins per mob name, made once: its level (the mean of its skins' in ForeverArtisan's log, else the farm
+    -- log's), both logs, and the KNOWN_SKINS entry of the special leather it is known for (special). Questie's IDs say
+    -- which mobs are; without Questie one is known for a leather once a skin of it held it, in either log (FRV-761)
+    local levelLogs, logOf
     local function LevelLogs()
         if levelLogs then return levelLogs end
-        levelLogs = {}
-        local byName, special = {}, {}
-        for id in pairs(leatherOf) do
+        levelLogs, logOf = {}, {}
+        local special = {}
+        for id, entry in pairs(leatherOf) do
             local info, own = FM.QuestieNPC(id), mobs[tostring(id)]
             local name = info and info.name or (own and own.n)
-            if name then special[name] = true end
+            if name then special[name] = entry end
         end
         local function Entry(name)
-            local e = byName[name]
+            local e = logOf[name]
             if not e then
                 e = { name = name, special = special[name] }
-                byName[name] = e
+                logOf[name] = e
                 levelLogs[#levelLogs + 1] = e
             end
             return e
@@ -1022,21 +1001,85 @@ function FM.ComputeFarm(onDone)
             e.artisan, e.lv = log, log.lv
         end
         for npc, mob in pairs(mobs) do
-            if (tonumber(mob.s) or 0) > 0 then
-                local e = Entry(mob.n or npc) -- NPCs of one name together, as ForeverArtisan's log has them
+            -- a mob logged while Questie was off has no name; with none now either its skins are left out, ForeverArtisan's
+            -- log has the same ones under its name
+            local info = not mob.n and FM.QuestieNPC(tonumber(npc)) or nil
+            local name = mob.n or (info and info.name)
+            if name and (tonumber(mob.s) or 0) > 0 then
+                local e = Entry(name) -- NPCs of one name together, as ForeverArtisan's log has them
                 e.lv, e.own = e.lv or mob.lv, e.own or { n = 0, items = {} }
                 e.own.n = e.own.n + mob.s
                 for key, n in pairs(mob.sk or {}) do e.own.items[key] = (e.own.items[key] or 0) + n end
             end
         end
+        for _, e in ipairs(mapped and {} or levelLogs) do
+            for _, entry in ipairs(KNOWN_SKINS) do
+                if (e.artisan and e.artisan.items[entry.leather]) or (e.own and e.own.items[entry.leather]) then
+                    e.special = e.special or entry
+                end
+            end
+        end
         return levelLogs
     end
+
+    -- the KNOWN_SKINS entry of a mob; FRV-664: your skins of every mob known for one leather, summed once
+    local function LeatherOf(npc, name)
+        local known = leatherOf[tonumber(npc) or 0]
+        if known or mapped then return known end
+        LevelLogs()
+        local e = logOf[name]
+        return e and e.special
+    end
+    local pools = {}
+    local function SkinPool(entry)
+        if not pools[entry] then
+            local logs = {}
+            for _, e in ipairs(LevelLogs()) do
+                if e.special == entry then logs[#logs + 1] = e end
+            end
+            pools[entry] = FM.FarmSkinPool(logs)
+        end
+        return pools[entry]
+    end
+
     -- the skin of its level for a beast with under 5 skins of its own (skins), also one known for a special leather
     -- (FRV-761); nil for any other mob and, until you skinned one, a beast without a skin (a spider, a vulture)
     local function LevelSkins(npc, own, name, lv, skins)
         if skins >= OWN_SKINS_FROM or KindOf(npc, own, name) ~= "beast" then return nil end
         if skins == 0 and noSkin[tonumber(npc) or 0] then return nil end
         return FM.FarmLevelSkins(LevelLogs(), lv, name)
+    end
+
+    -- a row's skin, for a skinner who may skin it: ForeverArtisan's skinning log when it has the mob, your farm log's skins
+    -- only otherwise (FRV-295: both tell a skin by the Skinning cast now, ForeverArtisan's holds the skins from before); a
+    -- beast known for its leather: your skins of every mob known for it from 50 (FRV-664); a mob without 5 skins of yours:
+    -- what it gave other players (theirs, FRV-699), else for a beast the skin of its level (FRV-695). The leather it is known
+    -- for counts only from skins that were counted (FRV-761): until then row.skinLeft names it. Returns its worth a kill and
+    -- the one on paper
+    local function RowSkin(row, npc, own, name, lv, pace, theirs)
+        local log, known = skinByMob[name], LeatherOf(npc, name)
+        local pool = known and SkinPool(known)
+        local artisanN, ownN = log and log.n or 0, own and own.s or 0
+        local atLevel = LevelSkins(npc, own, name, lv, math_max(artisanN, ownN))
+        local source = FM.FarmSkinSource(artisanN, ownN, known ~= nil, pool and pool.n, atLevel ~= nil, theirs and theirs.n)
+        if known and (source == nil or source == "its level") then
+            row.skinLeft = { key = known.leather, value = (Value(known.leather)) }
+        end
+        if source == "players" then
+            log = theirs
+            row.skinN = theirs.n
+        elseif source == "its level" then
+            log = atLevel
+            row.skinN, row.skinMobs = atLevel.n, atLevel.mobs
+        elseif source == "its kind" then
+            log = pool
+            row.skinN, row.skinMobs, row.skinLeather = pool.n, pool.mobs, known.leather
+        elseif source == "your skins" then
+            log = { n = own.s, items = own.sk or {} }
+        end
+        row.skinSource = source
+        if not source then return 0, 0 end
+        return SkinValue(log, row, pace)
     end
 
     -- FRV-693: whether your corpses of a mob are a dungeon's, the open world's otherwise
@@ -1313,41 +1356,11 @@ function FM.ComputeFarm(onDone)
                 for _, part in ipairs(avg.luck) do row.luckParts[#row.luckParts + 1] = part end
             end
         end
-        -- skins: ForeverArtisan's skinning log when it has the mob, your farm log's skins only otherwise
-        -- (FRV-295: both tell a skin by the Skinning cast now, ForeverArtisan's holds the skins from before);
-        -- a beast known for its leather: your skins of every mob known for it from 50 (FRV-664); a mob without 5 skins
-        -- of yours: what it gave other players (FRV-699), else for a beast the skin of its level (FRV-695). The leather it
-        -- is known for counts only from skins that were counted (FRV-761): until then skinLeft names it
         local skin = 0
         if skinSkill > 0 and skinSkill >= SkinReq(maxL) then
-            local log = skinByMob[name]
-            local known = knownSkin[c.id]
-            local pool = known and SkinPool(known)
-            local skins = math_max(log and log.n or 0, own and own.s or 0)
-            local atLevel = LevelSkins(c.id, own, name, avgLevel, skins)
-            local source = FM.FarmSkinSource(log and log.n or 0, own and own.s or 0, known ~= nil, pool and pool.n,
-                atLevel ~= nil, theirSkins and theirSkins.n)
-            if known and (source == nil or source == "its level") then
-                row.skinLeft = { key = known.leather, value = (Value(known.leather)) }
-            end
-            if source == "players" then
-                log = theirSkins
-                row.skinN = theirSkins.n
-            elseif source == "its level" then
-                log = atLevel
-                row.skinN, row.skinMobs = atLevel.n, atLevel.mobs
-            elseif source == "its kind" then
-                log = pool
-                row.skinN, row.skinMobs, row.skinLeather = pool.n, pool.mobs, known.leather
-            elseif source == "your skins" then
-                log = { n = own.s, items = own.sk or {} }
-            end
-            if source then
-                local skinPaper
-                skin, skinPaper = SkinValue(log, row, pace)
-                paper = paper + skinPaper
-                row.skinSource = source
-            end
+            local skinPaper
+            skin, skinPaper = RowSkin(row, c.id, own, name, avgLevel, pace, theirSkins)
+            paper = paper + skinPaper
         end
         row.items, row.coins, row.loot, row.skin = items, coins, loot, skin
         Finish(row, paper)
@@ -1590,25 +1603,9 @@ function FM.ComputeFarm(onDone)
                 local kills = own and FM.FarmKills(own) or 0
                 local row = { mobName = name, minL = m.minL, maxL = m.maxL, zone = m.zone,
                     uiMap = m.map, x = m.x, y = m.y, parts = {}, items = 0, loot = 0,
-                    skinSource = "ForeverArtisan", dropSource = "-", kills = kills }
+                    dropSource = "-", kills = kills }
                 RowPace(row)
-                -- under 5 skins of it: the skin of its level (FRV-695). A special leather among them is named, not counted
-                -- (FRV-761): without Questie no ID says which mobs are known for one, their skins do
-                local skins = math_max(log.n, own and own.s or 0)
-                local atLevel = LevelSkins(ownId, own, name, (m.minL + m.maxL) / 2, skins)
-                for _, entry in ipairs(skins < OWN_SKINS_FROM and KNOWN_SKINS or {}) do
-                    if log.items[entry.leather] or (own and own.sk and own.sk[entry.leather]) then
-                        row.skinLeft = { key = entry.leather, value = (Value(entry.leather)) }
-                    end
-                end
-                if atLevel then
-                    log = atLevel
-                    row.skinSource = "its level"
-                    row.skinN, row.skinMobs = atLevel.n, atLevel.mobs
-                elseif row.skinLeft then
-                    log, row.skinSource = { n = 1, items = {} }, nil
-                end
-                local skin, paper = SkinValue(log, row, row.kph)
+                local skin, paper = RowSkin(row, ownId, own, name, (m.minL + m.maxL) / 2, row.kph)
                 row.coins = (own and kills >= OWN_COINS_FROM) and (own.c or 0) / kills or 0
                 if row.coins > 0 then row.coinsSource = "your kills" end
                 row.skin = skin
