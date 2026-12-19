@@ -143,6 +143,7 @@ function ns.ReadMerchant()
                 price.rankLine, price.myRank = RankLine(index, id), char and char.rank and char.rank.level
                 local old = ns.RecordPrice(store.prices, id, price)
                 read = read + 1
+                ns.PlanChanged()
                 if not price.rankLine then
                     unread = unread + 1
                 end

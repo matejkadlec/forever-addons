@@ -1,0 +1,616 @@
+local H = require("harness")
+local P = require("pvp_client")
+
+-- ForeverPvPGearing's plan (FRV-680): the hunter of FRV-663 as the fixture (his gear's and the rewards' values by his
+-- own weights, 1,200 Honor an hour, 40% wins, 16 minutes a game with its queue, the rank at the weekly cap), the
+-- rules one by one, when a rank is reached, what the games pay; and Planner.lua on a faked client: values from the
+-- item's stats and from Pawn, /fpg plan, pin, skip, weights and trinket.
+
+local Load, Has, SECRET = P.Load, P.Has, P.SECRET
+local WARSONG, ARATHI, ALTERAC, DARKSPEAR = 20558, 20559, 20560, 274895
+
+-- The Alliance hunter's rewards; B = blue, E = the epic piece its seal makes of it
+local B_HEAD, B_SHOULDER, B_CHEST, B_LEGS, B_FEET, B_HANDS = 272737, 272736, 272734, 272735, 272713, 272715
+local E_HEAD, E_SHOULDER, E_CHEST, E_LEGS, E_FEET, E_HANDS = 272774, 272777, 272775, 272776, 272771, 272772
+local B_WRIST, E_WRIST, B_WAIST, E_WAIST = 272830, 272770, 272712, 272773
+local CLOAK, NECK, BOW, TRINKET = 272698, 274969, 272841, 274445
+
+-- His weights, per 1% for critical strike, hit and dodge
+local WEIGHTS = { Agi = 1, Ap = 0.31, Int = 0.45, Sta = 0.7, Spi = 0.15, Str = 0.05, Crit = 10.8, Hit = 12, Dps = 4.28,
+    Dodge = 1.5, Other = 1 }
+local function V(stats)
+    local value = 0
+    for stat, amount in pairs(stats) do value = value + WEIGHTS[stat] * amount end
+    return value
+end
+local VALUES = {
+    [B_HEAD] = V({ Sta = 19, Agi = 10, Int = 7, Ap = 12 }), [B_SHOULDER] = V({ Sta = 19, Agi = 13, Ap = 12 }),
+    [B_CHEST] = V({ Sta = 19, Agi = 14, Ap = 14, Int = 8 }), [B_LEGS] = V({ Sta = 19, Agi = 13, Int = 9, Dodge = 0.5 }),
+    [B_FEET] = V({ Sta = 19, Agi = 11, Ap = 12, Int = 5 }), [B_HANDS] = V({ Sta = 20, Agi = 8, Int = 6, Ap = 12, Other = 3 }),
+    [E_HEAD] = V({ Sta = 34, Agi = 18, Int = 12, Ap = 24 }), [E_SHOULDER] = V({ Sta = 26, Agi = 17, Ap = 18 }),
+    [E_CHEST] = V({ Sta = 34, Agi = 18, Int = 12, Ap = 24 }), [E_LEGS] = V({ Sta = 34, Agi = 17, Int = 12, Dodge = 1 }),
+    [E_FEET] = V({ Sta = 26, Agi = 14, Int = 7, Ap = 18 }), [E_HANDS] = V({ Sta = 27, Agi = 10, Int = 10, Ap = 18, Other = 3 }),
+    [B_WRIST] = V({ Sta = 15, Int = 7, Ap = 8 }), [B_WAIST] = V({ Sta = 19, Agi = 12, Int = 7 }),
+    [E_WRIST] = V({ Ap = 12, Sta = 21, Int = 10 }), [E_WAIST] = V({ Int = 10, Agi = 17, Sta = 26 }),
+    [CLOAK] = V({ Agi = 8, Sta = 8, Int = 8, Spi = 8, Str = 8 }), [NECK] = V({ Sta = 16, Spi = 7 }),
+    [BOW] = V({ Dps = 40, Sta = 6, Ap = 32 })
+}
+-- What he wears
+local WORN = { head = V({ Agi = 18, Int = 18 }), shoulder = V({ Ap = 24, Hit = 2 }), chest = 25,
+    legs = V({ Agi = 5, Hit = 1, Crit = 1, Dodge = 2 }), feet = 16, wrist = V({ Agi = 7, Sta = 7, Spi = 6, Hit = 1 }),
+    hands = 20, waist = V({ Agi = 14, Sta = 6, Int = 5 }), neck = 14.5, back = 15,
+    ranged = V({ Dps = 26.6, Agi = 3, Hit = 1 }) }
+
+local function Set(list)
+    local set = {}
+    for _, id in ipairs(list or {}) do set[id] = true end
+    return set
+end
+
+-- The hunter in a season week, over: what differs. week, hours = of battlegrounds a week
+local function Hunter(ns, over)
+    local play = { best = 2 }
+    for _, mark in ipairs(ns.MARKS) do play[mark.battleground] = { hours = 16 / 60, honor = 320, marks = 1.8 } end
+    local level = ns.RANK_WEEKS[over.week or 1]
+    local state = { class = "HUNTER", faction = "Alliance", values = VALUES, worn = {}, owned = {}, seals = {},
+        bonus = { [14384] = 20, [14467] = 14, [23158] = 15 }, honor = 0, honorCap = 25000, marks = {}, play = play,
+        rank = { level = level, total = ns.RANK_TOTALS[level], weekLevel = level }, weekLeft = 1, weekHours = 10,
+        prices = {}, trinketFirst = true }
+    for slot, value in pairs(WORN) do state.worn[#state.worn + 1] = { slot = slot, item = 1, value = value } end
+    for key, value in pairs(over) do state[key] = value end
+    if over.play == false then state.play = nil end
+    return state
+end
+
+-- The plan's steps as a list of sets of items
+local function Steps(plan)
+    local steps = {}
+    for i, step in ipairs(plan.steps) do steps[i] = Set(step.items) end
+    return steps
+end
+
+-- The place of a step with an item in the plan, nil for none
+local function Find(plan, item)
+    for i, step in ipairs(plan.steps) do
+        if Set(step.items)[item] then return i, step end
+    end
+    return nil
+end
+
+H.test("the hunter from nothing in season week 1, 10 hours a week", function()
+    local ns = Load()
+    local plan = ns.MakePlan(Hunter(ns, {}))
+    local steps = Steps(plan)
+    H.same(steps[1], Set({ TRINKET }), "the trinket first")
+    H.same(steps[2], Set({ B_FEET, B_HANDS }), "then boots and gauntlets for the set's two pieces")
+    H.same(steps[3], Set({ B_HEAD, B_CHEST }), "then helmet and chest for four")
+    H.eq(plan.aim, plan.steps[1], "the aim is the first step")
+    H.eq(plan.aim.why, "trinket", "why")
+    H.eq(string.format("%.1f %.1f", plan.steps[2].gain, plan.steps[2].hours), "45.7 12.5", "as simulated in FRV-663")
+    H.same(plan.steps[2].bonuses, { { set = 362, pieces = 2 } }, "the bonus it completes")
+    H.same(plan.steps[3].bonuses, { { set = 362, pieces = 4 } }, "and the next")
+    local last, bow = Find(plan, BOW)
+    H.eq(last, #plan.steps, "the bow last")
+    H.eq(bow.rank .. " " .. bow.at, "14 90", "when Rank 14 is reached, in week 10")
+    H.eq(Find(plan, B_WRIST), nil, "the wrist piece is worse than what he wears")
+    H.eq(Find(plan, E_WRIST), nil, "also as an epic")
+    H.eq(Find(plan, NECK), nil, "the necklace too")
+    H.eq(string.format("%.0f", plan.total.hours), "90", "hours in total")
+    H.eq(plan.total.gold, 15000, "the trinket's gold")
+end)
+
+H.test("the hunter with the gauntlets in season week 7, 6 hours a week", function()
+    local ns = Load()
+    local steps = Steps(ns.MakePlan(Hunter(ns, { week = 7, weekHours = 6, owned = Set({ B_HANDS }) })))
+    H.same(steps[1], Set({ TRINKET }), "the trinket")
+    H.same(steps[2], Set({ E_HANDS }), "the gloves' seal")
+    H.same(steps[3], Set({ B_FEET, E_FEET }), "the boots and their seal")
+end)
+
+H.test("a piece that is no gain never enters", function()
+    local ns = Load()
+    local plan = ns.MakePlan(Hunter(ns, { trinketFirst = false }))
+    H.eq(Find(plan, TRINKET), nil, "the trinket has no stats: only its setting buys it")
+    H.eq(Find(plan, B_WRIST), nil, "wrist")
+    -- everything worn is better: no plan
+    local worn = {}
+    for slot in pairs(WORN) do worn[#worn + 1] = { slot = slot, item = 1, value = 500 } end
+    plan = ns.MakePlan(Hunter(ns, { trinketFirst = false, worn = worn }))
+    H.eq(#plan.steps, 0, "no step")
+    H.eq(plan.aim, nil, "no aim")
+end)
+
+H.test("a bundle beats its single pieces through a set bonus, never across sets", function()
+    local ns = Load()
+    -- two pieces worth as much as what is worn: only together, for the bonus
+    local values = { [B_HEAD] = 30, [B_LEGS] = 30 }
+    local worn = { { slot = "head", item = 1, value = 30 }, { slot = "legs", item = 1, value = 30 } }
+    local plan = ns.MakePlan(Hunter(ns, { values = values, worn = worn, trinketFirst = false }))
+    H.same(Steps(plan), { Set({ B_HEAD, B_LEGS }) }, "together")
+    H.eq(plan.steps[1].gain, 20, "the bonus alone")
+    -- one more of the blue set, one of the epic set: no bundle of both
+    plan = ns.MakePlan(Hunter(ns, { week = 10, trinketFirst = false, owned = Set({ B_HANDS }) }))
+    for _, step in ipairs(plan.steps) do
+        local sets, pieces = {}, 0
+        for _, id in ipairs(step.items) do sets[ns.ITEMS[id].set or 0] = true end
+        for _ in pairs(sets) do pieces = pieces + 1 end
+        local pair = #step.items == 2 and ns.BLUE_OF[step.items[2]] == step.items[1]
+        H.eq(pieces == 1 or pair, true, "one set, or a blue piece with its seal")
+    end
+end)
+
+H.test("an epic piece counts from the blue one, which leaves its set", function()
+    local ns = Load()
+    local owned = Set({ B_HANDS, B_FEET })
+    local state = Hunter(ns, { week = 10, trinketFirst = false, owned = owned })
+    state.values = { [B_HANDS] = 30, [B_FEET] = 30, [E_HANDS] = 55, [E_FEET] = 45 }
+    local plan = ns.MakePlan(state)
+    local first = plan.steps[1]
+    -- both seals: 25 + 15 more, the blue set's 20 lost, the epic set's 14 won
+    H.same(Set(first.items), Set({ E_HANDS, E_FEET }), "both seals at once")
+    H.eq(first.gain, 34, "gain")
+    H.same(first.price, { honor = 3750, gold = 0, marks = {} }, "the seals' price")
+    H.eq(first.rank, 10, "the higher rank of the two")
+    -- one seal alone: 25 more and the bonus gone
+    state.values[E_FEET] = nil
+    plan = ns.MakePlan(state)
+    H.eq(plan.steps[1].gain, 5, "one seal")
+    -- a seal in the bags costs nothing
+    state.seals = { hands = true }
+    plan = ns.MakePlan(state)
+    H.eq(plan.steps[1].price.honor .. " " .. plan.steps[1].rank, "0 0", "held")
+end)
+
+H.test("two of a kind: a ring counts against the weaker of the two worn", function()
+    local ns = Load()
+    ns.ITEMS[1001] = { slot = "finger", quality = 3, faction = "Alliance" }
+    ns.PRICES.accessory.finger = { honor = 1000 }
+    local plan = ns.MakePlan(Hunter(ns, { trinketFirst = false, values = { [1001] = 20 },
+        worn = { { slot = "finger", item = 1, value = 30 }, { slot = "finger", item = 2, value = 12 } } }))
+    H.eq(plan.steps[1].gain, 8, "20 for 12")
+end)
+
+H.test("the hands: a two-hander against a weapon and what the other hand holds", function()
+    local ns = Load()
+    local axe, sword = 900001, 900002
+    ns.ITEMS[axe] = { slot = "twohand", quality = 4, faction = "Alliance" }
+    ns.ITEMS[sword] = { slot = "onehand", quality = 4, faction = "Alliance" }
+    local state = Hunter(ns, { week = 10, trinketFirst = false, values = { [axe] = 100, [sword] = 70 },
+        worn = { { slot = "onehand", item = 1, value = 50 }, { slot = "shield", item = 2, value = 40 } } })
+    local function Gains()
+        local gains = {}
+        for _, step in ipairs(ns.MakePlan(state).steps) do gains[step.items[1]] = step.gain end
+        return gains
+    end
+    H.same(Gains(), { [sword] = 20, [axe] = nil }, "the axe is less than sword and shield")
+    state.worn = { { slot = "twohand", item = 1, value = 60 } }
+    H.same(Gains(), { [axe] = 40 }, "the sword alone is less than the axe")
+    state.worn, state.dual = { { slot = "onehand", item = 1, value = 50 }, { slot = "onehand", item = 2, value = 45 } }, true
+    H.same(Gains(), { [sword] = 25 }, "in place of the weaker of two")
+end)
+
+H.test("the saving rule: what comes before an aim that waits for its rank", function()
+    local ns = Load()
+    -- the bow waits 20 hours for Rank 14 and needs 12,000 Honor of them
+    local state = Hunter(ns, { week = 8, trinketFirst = false, values = { [BOW] = VALUES[BOW], [B_LEGS] = VALUES[B_LEGS] },
+        marks = { [DARKSPEAR] = 10, [WARSONG] = 15 } })
+    local plan = ns.MakePlan(state)
+    H.same(Steps(plan), { Set({ B_LEGS }), Set({ BOW }) }, "the legs delay nothing")
+    H.same(plan.aim.items, { BOW }, "the aim stays the bow")
+    H.eq(plan.steps[1].why .. " " .. tostring(plan.steps[1].aim), "before nil", "why")
+    H.eq(plan.steps[2].aim, true, "then the aim")
+    H.eq(plan.steps[2].at, 20, "in time")
+    -- six hours left: the legs would cost more of the bow than they add
+    state = Hunter(ns, { week = 9, weekLeft = 0.6, trinketFirst = false, values = state.values, honor = 9000,
+        marks = { [DARKSPEAR] = 10, [WARSONG] = 15 } })
+    plan = ns.MakePlan(state)
+    H.same(Steps(plan)[1], Set({ BOW }), "the bow first: the legs would delay it")
+    H.eq(plan.steps[1].hours, 6, "at its rank")
+    -- worth enough, a purchase goes first although it delays the aim
+    state.values = { [BOW] = VALUES[BOW], [B_LEGS] = WORN.legs + 40 }
+    H.same(Steps(ns.MakePlan(state))[1], Set({ B_LEGS }), "a big gain now is worth the delay")
+end)
+
+H.test("the cap rule: at 23,000 of 25,000 Honor the best purchase that can be made now", function()
+    local ns = Load()
+    -- a two-handed weapon for 22,500 Honor, three hours from Rank 14; the legs for 9,000 would delay it
+    local axe = 272849
+    local state = Hunter(ns, { week = 9, weekLeft = 0.3, trinketFirst = false, honor = 23000,
+        values = { [axe] = 300, [B_LEGS] = VALUES[B_LEGS], [B_SHOULDER] = VALUES[B_SHOULDER] },
+        marks = { [ALTERAC] = 20, [WARSONG] = 15 } })
+    local plan = ns.MakePlan(state)
+    H.same(plan.aim.items, { axe }, "the aim")
+    H.same(plan.steps[1].items, { B_LEGS }, "the legs: the shoulders' marks are missing")
+    H.eq(plan.steps[1].why .. " " .. tostring(plan.steps[1].now), "cap true", "why")
+    -- one hour brings 1,200: nothing is lost
+    state.weekLeft = 0.1
+    H.same(ns.MakePlan(state).steps[1].items, { axe }, "the aim can be paid before the cap")
+    -- below 90% the rule rests
+    state.honor, state.weekLeft = 22000, 0.3
+    H.same(ns.MakePlan(state).steps[1].items, { axe }, "far enough from the cap")
+    -- it never spends the Honor of a pinned aim
+    state.honor, state.pin = 23000, axe
+    H.eq(ns.MakePlan(state).steps[1].why, "pinned", "pinned")
+end)
+
+H.test("a pinned item is the aim, a skipped one left out", function()
+    local ns = Load()
+    local plan = ns.MakePlan(Hunter(ns, { pin = CLOAK }))
+    H.same(plan.aim.items, { CLOAK }, "before the trinket too")
+    H.eq(plan.aim.why, "pinned", "why")
+    H.same(Steps(plan)[2], Set({ TRINKET }), "then as ever")
+    plan = ns.MakePlan(Hunter(ns, { pin = E_HANDS }))
+    H.same(plan.aim.items, { B_HANDS, E_HANDS }, "an epic piece brings its blue one")
+    plan = ns.MakePlan(Hunter(ns, { pin = B_WRIST }))
+    H.same(plan.aim.items, { B_WRIST }, "even one that is no gain")
+    plan = ns.MakePlan(Hunter(ns, { skip = Set({ TRINKET, B_HANDS }) }))
+    H.eq(Find(plan, TRINKET), nil, "the trinket skipped")
+    H.eq(Find(plan, B_HANDS), nil, "the gauntlets skipped")
+    H.eq(Find(plan, E_HANDS), nil, "and what is made of them")
+    plan = ns.MakePlan(Hunter(ns, { week = 10, skip = Set({ B_HANDS }), owned = Set({ B_HANDS }) }))
+    H.eq(Find(plan, E_HANDS) ~= nil, true, "unless they are owned already")
+end)
+
+H.test("what is missing: marks of one battleground only", function()
+    local ns = Load()
+    local state = Hunter(ns, { trinketFirst = false, values = { [B_LEGS] = 90, [B_HEAD] = 20 }, honor = 9000,
+        marks = { [WARSONG] = 9, [ARATHI] = 30 } })
+    local step = ns.MakePlan(state).steps[1]
+    H.same(step.missing, { honor = 0, marks = { [WARSONG] = 6 } }, "missing")
+    H.eq(step.now, false, "not yet")
+    -- 6 marks at 1.8 a game are 4 games of 16 minutes
+    H.eq(string.format("%.3f", step.hours), "1.067", "hours")
+    state.marks[WARSONG] = 15
+    step = ns.MakePlan(state).steps[1]
+    H.eq(step.hours .. " " .. tostring(step.now), "0 true", "now")
+end)
+
+H.test("no rates yet: hours not known, the order by gain for Honor, what its rank allows first", function()
+    local ns = Load()
+    local plan = ns.MakePlan(Hunter(ns, { play = false, trinketFirst = false, honor = 8000, marks = { [WARSONG] = 10 },
+        values = { [B_HANDS] = 60, [B_FEET] = 50, [BOW] = 400, [CLOAK] = 16 }, bonus = {} }))
+    H.eq(plan.known, false, "not known")
+    H.same(Steps(plan), { Set({ B_HANDS }), Set({ B_FEET }), Set({ CLOAK }), Set({ BOW }) }, "order")
+    H.eq(plan.steps[1].hours, nil, "no hours")
+    H.eq(plan.steps[1].now, true, "but what can be bought now is known")
+    H.same(plan.steps[2].missing, { honor = 7000, marks = { [DARKSPEAR] = 10 } }, "and what is missing for the next")
+    H.eq(plan.total.hours, nil, "no total")
+end)
+
+H.test("a faction's and a class's rewards only, prices seen at the vendor before the built-in ones", function()
+    local ns = Load()
+    local state = Hunter(ns, { trinketFirst = false, values = { [B_HANDS] = 60 },
+        prices = { [B_HANDS] = { honor = 100, marks = {} } } })
+    H.eq(ns.MakePlan(state).steps[1].price.honor, 100, "seen")
+    state.faction = "Horde"
+    H.eq(#ns.MakePlan(state).steps, 0, "the Alliance's gauntlets are not for the Horde")
+    state.faction, state.class = "Alliance", "MAGE"
+    H.eq(#ns.MakePlan(state).steps, 0, "nor for a mage")
+end)
+
+H.test("every class and faction gets a plan that ends", function()
+    local ns = Load()
+    for class in pairs(ns.CLASS_BITS) do
+        for _, faction in ipairs({ "Alliance", "Horde" }) do
+            local values, count = {}, 0
+            for id, item in pairs(ns.ITEMS) do
+                if not item.essential then values[id] = item.quality * 10 + id % 7 end
+            end
+            local plan = ns.MakePlan(Hunter(ns, { class = class, faction = faction, values = values, worn = {},
+                dual = class == "ROGUE" }))
+            for _, step in ipairs(plan.steps) do
+                count = count + #step.items
+                for _, id in ipairs(step.items) do
+                    H.eq(ns.IsForClass(id, class, faction), true, class .. " " .. faction .. " " .. id)
+                end
+            end
+            H.eq(count > 8, true, class .. " " .. faction .. " has steps")
+        end
+    end
+end)
+
+H.test("when a rank is reached: the weekly cap, the pace, the rest of this week", function()
+    local ns = Load()
+    local totals = ns.RANK_TOTALS
+    local rank = { level = 11, total = totals[11], weekLevel = 11 }
+    local hours = ns.RankHours(rank, totals, nil, 10, 0.5)
+    H.eq(hours[11] .. " " .. hours[12] .. " " .. hours[13] .. " " .. hours[14], "0 5 15 25", "with the cap")
+    -- 1,000 Rank Points a week, none left under this week's cap: Rank 12 takes 2,500 from the next week on
+    hours = ns.RankHours(rank, totals, 1000, 10, 1)
+    H.eq(hours[12] .. " " .. hours[13], "35 61.5", "by the pace")
+    -- a pace above the cap waits for the week
+    hours = ns.RankHours(rank, totals, 9000, 10, 1)
+    H.eq(string.format("%.1f", hours[12]), "12.8", "never before the week allows it")
+    -- behind the cap: what this week still allows counts
+    hours = ns.RankHours({ level = 5, total = 6140, weekLevel = 12 }, totals, 1000, 10, 1)
+    H.eq(string.format("%.1f", hours[6]), "6.1", "610 Rank Points")
+    H.eq(hours[5], 0, "held")
+end)
+
+H.test("the pace the plan counts on", function()
+    local ns = Load()
+    local none = ns.AllRates({})
+    local pace, estimate = ns.PlanPace(none, {}, 10, nil, 0)
+    H.eq(pace .. " " .. tostring(estimate), "2312.5 true", "the estimate")
+    H.same({ ns.PlanPace(none, {}, 10, 1800, 2) }, { 1800, false }, "whole weeks")
+    H.eq(select(2, ns.PlanPace(none, {}, 10, 300, 0)), true, "not a week's beginning")
+    local rates = { all = { known = true, winRate = 0.5, rank = { queued = 200 } } }
+    H.same({ ns.PlanPace(rates, { {} }, 10, 1800, 2) }, { 2000, false }, "the games")
+    H.same({ ns.PlanPace(rates, { { rankCapped = true } }, 10, 1800, 2) }, { nil, false }, "at the cap")
+end)
+
+H.test("what the battlegrounds pay: an own rate, or the average and the estimate of marks", function()
+    local ns = Load()
+    H.eq(ns.PlayRates(ns.AllRates({})), nil, "no game")
+    local games = {}
+    for i = 1, 4 do
+        games[i] = { battleground = i == 4 and 3 or 2, result = i < 3 and "win" or "loss", entered = i * 3600,
+            left = i * 3600 + 900, queue = 300, honor = i == 4 and 100 or 500, marks = i < 4 and { [WARSONG] = 3 } or nil }
+    end
+    local play = ns.PlayRates(ns.AllRates(games))
+    H.eq(play.best, 2, "the best Honor an hour")
+    H.eq(string.format("%.3f %.0f %d %s", play[2].hours, play[2].honor, play[2].marks, tostring(play[2].estimate)),
+        "0.333 500 3 nil", "its own")
+    H.eq(string.format("%.3f %.0f %d %s", play[3].hours, play[3].honor, play[3].marks, tostring(play[3].estimate)),
+        "0.333 400 2 true", "the average of all, the marks by the share of wins")
+end)
+
+H.test("the built-in weights: every class has a profile, every profile a name, ratings per percent", function()
+    local ns = Load()
+    for class in pairs(ns.CLASS_BITS) do
+        H.eq(ns.WEIGHTS[ns.CLASS_WEIGHTS[class]] ~= nil, true, class)
+    end
+    H.eq(#ns.WEIGHTS_ORDER, 5, "profiles")
+    for _, profile in ipairs(ns.WEIGHTS_ORDER) do
+        H.eq(type(ns.L.PROFILES[profile]), "string", profile)
+        H.eq(ns.WEIGHTS[profile].estimate == true, profile ~= "ranged", profile .. " is an estimate")
+    end
+    local weights = ns.WEIGHTS.ranged.stats
+    H.eq(string.format("%.2f", ns.StatsValue({ ITEM_MOD_AGILITY_SHORT = 10, ITEM_MOD_STAMINA_SHORT = 10,
+        ITEM_MOD_CRIT_RATING_SHORT = 14, ITEM_MOD_HIT_RANGED_RATING_SHORT = 10, RESISTANCE0_NAME = 100,
+        ITEM_MOD_UNKNOWN_SHORT = 99 }, weights)), "41.80", "10 + 7 + 10.8 + 12 + 2")
+    local dps = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 10 }
+    H.eq(string.format("%.1f %.1f", ns.StatsValue(dps, weights, true), ns.StatsValue(dps, weights)), "42.8 3.0",
+        "a bow and a sword")
+end)
+
+-- A hunter's client: env.stats = { [item] = GetItemStats' answer }, env.notLoaded = { [item] = true }, env.bags
+local function Client(env)
+    env.honor, env.bags, env.notLoaded = 9000, { { 6948, 1 }, { WARSONG, 10 } }, {}
+    env.stats = {}
+    env.names = { [B_HANDS] = "Premier Chainmail Gauntlets", [B_FEET] = "Premier Chainmail Boots",
+        [E_FEET] = "Premier Knight-Commander's Boots" }
+    env.UnitFactionGroup = function() return "Alliance" end
+    env.C_Container = {
+        GetContainerNumSlots = function(bag) return bag == 0 and 3 or 0 end,
+        GetContainerItemID = function(_, slot) return env.bags[slot] and env.bags[slot][1] end,
+        GetContainerItemInfo = function(_, slot) return { stackCount = env.bags[slot][2] } end
+    }
+    env.GetInventoryItemID = function(_, slot) return slot == 10 and 15063 or nil end
+    env.GetInventoryItemLink = function(_, slot) return slot == 10 and "|Hitem:15063:904::::|h[Devilsaur]|h" or nil end
+    env.C_CurrencyInfo = { GetCurrencyInfo = function(id)
+        return id == 1792 and { quantity = env.honor, maxQuantity = 25000 } or nil
+    end }
+    env.C_MajorFactions = {
+        GetMajorFactionProgressionInfo = function()
+            return { renownLevel = 5, renownReputationEarned = 890, renownLevelThreshold = 1500,
+                currentWeekProgressiveMaxLevel = 12 }
+        end,
+        GetTotalReputationForRenownLevel = function(_, level) return level * 1000 end
+    }
+    env.C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 1797998400 - env.clock end }
+    env.asked = {}
+    env.C_Item = {
+        GetItemInfo = function(item)
+            local id = type(item) == "number" and item or tonumber(item:match("item:(%d+)"))
+            if env.notLoaded[id] then return nil end
+            return env.names[id] or "Item " .. id, "|Hitem:" .. id .. "::::::|h[" .. (env.names[id] or id) .. "]|h"
+        end,
+        GetItemInfoInstant = function() return 1, "", "", "INVTYPE_HAND" end,
+        GetItemStats = function(link)
+            H.eq(link:find("item:%d+:904"), nil, "no enchant")
+            return env.stats[tonumber(link:match("item:(%d+)"))]
+        end,
+        RequestLoadItemDataByID = function(id) env.asked[id] = (env.asked[id] or 0) + 1 end
+    }
+    env.stats = { [15063] = { ITEM_MOD_AGILITY_SHORT = 5 }, [B_HANDS] = { ITEM_MOD_AGILITY_SHORT = 30 },
+        [B_FEET] = { ITEM_MOD_AGILITY_SHORT = 10 } }
+end
+
+local function Started(before, data)
+    local ns, env = Load(nil, data, function(env)
+        Client(env)
+        if before then before(env) end
+    end)
+    env.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+    env.Advance(10)
+    local function Type(text)
+        env.printed = {}
+        env.SlashCmdList.FPG(text)
+        return P.Plain(env)
+    end
+    return ns, env, Type
+end
+
+local function Char(env)
+    return env.ForeverPvPGearingDB.characters["6842-Elfiehu Ntress"]
+end
+
+H.test("/fpg plan: the aim, what comes after and what it rests on", function()
+    local _, env, Type = Started()
+    local text = Type("plan")
+    Has(text, "[FPG] Your next PvP reward: |Hitem:274445")
+    Has(text, "Worth 60.0 points more than your gear, costs 5,250 Honor + 1g 50s")
+    Has(text, "You can buy it now")
+    Has(text, "Why now: the PvP trinket comes first")
+    Has(text, "After it:")
+    Has(text, "2. |Hitem:272713::::::|h[Premier Chainmail Boots]|h + |Hitem:272715::::::|h[Premier Chainmail Gauntlets]|h: "
+        .. "+55.0, costs 15,000 Honor + 10 Warsong Gulch marks + 10 Darkspear Islands marks, time not known yet; "
+        .. "completes a set's bonus for 2 pieces")
+    Has(text, "Values: built-in weights Ranged physical, your class's starting choice (/fpg weights)")
+    Has(text, "Times: not known before 3 battlegrounds")
+    -- bought: the gauntlets next to each other
+    env.bags[3] = { TRINKET, 1 }
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    env.Advance(2)
+    H.eq(Type("plan"):find("274445"), nil, "the trinket is owned")
+end)
+
+H.test("/fpg plan with rates: the hours, the rank and what is missing", function()
+    local _, env, Type = Started()
+    local games = {}
+    for i = 1, 4 do
+        games[i] = { battleground = 2, result = "win", entered = env.clock - 86400 + i * 3600, queue = 60,
+            left = env.clock - 86400 + i * 3600 + 900, honor = 320, rank = 100, marks = { [WARSONG] = 2 } }
+    end
+    Char(env).games = games
+    env.honor = 1250
+    local text = Type("plan")
+    Has(text, "Missing: 4,000 Honor")
+    -- 1,200 Honor in an hour with the queue
+    Has(text, "Time until you can buy it: about 3.3 hours")
+    Has(text, "from now; completes a set's bonus for 2 pieces")
+    Has(text, "Times are hours in battlegrounds and their queues, at 10 a week")
+    Has(text, "Marks are still an estimate for: Arathi Basin, Alterac Valley, Darkspear Islands")
+    H.eq(text:find("The time to a rank is still an estimate"), nil, "the pace is measured")
+end)
+
+H.test("a plan for a class without weights of its own says they are an estimate", function()
+    local _, _, Type = Started(function(env) env.UnitClass = function() return "Magier", "MAGE", 8 end end)
+    Has(Type("plan"), "Values: built-in weights Caster damage, your class's starting choice (/fpg weights), an estimate")
+end)
+
+H.test("items the game has not loaded are asked for, then the plan is printed", function()
+    local _, env, Type = Started(function(env) env.notLoaded[B_FEET] = true end)
+    H.eq(Type("plan"), "", "it waits")
+    H.eq(env.asked[B_FEET], 1, "asked once")
+    env.notLoaded[B_FEET] = nil
+    env.FireEvent("ITEM_DATA_LOAD_RESULT", B_FEET, true)
+    env.Advance(1)
+    Has(P.Plain(env), "Premier Chainmail Boots")
+    H.eq(P.Plain(env):find("has not loaded"), nil, "all there")
+    env.notLoaded[B_FEET] = true
+    Type("weights healer")
+    Type("plan")
+    env.Advance(10)
+    Has(P.Plain(env), "Not counted, the game has not loaded them yet: 1 items")
+end)
+
+H.test("pin, unpin and skip by a link, an ID or a name, saved per character", function()
+    local _, env, Type = Started()
+    Has(Type("pin |cff0070dd|Hitem:272715::::|h[Premier Chainmail Gauntlets]|h|r"), "Pinned, your aim until you buy it: |Hitem:272715")
+    H.eq(Char(env).pin, B_HANDS, "by its link")
+    Has(Type("plan"), "Your next PvP reward: |Hitem:272715")
+    Has(P.Plain(env), "Why now: you pinned it")
+    Type("pin chainmail boots")
+    H.eq(Char(env).pin, B_FEET, "by its name")
+    Has(Type("skip 272713"), "Left out of the plan: |Hitem:272713")
+    H.eq(Char(env).pin, nil, "a skipped one is not pinned")
+    H.same(Char(env).skip, { [B_FEET] = true }, "saved")
+    H.eq(Type("plan"):find("Chainmail Boots"), nil, "not in the plan")
+    Has(Type("skip"), "Left out of the plan (skip one again to bring it back):")
+    Has(Type("skip 272713"), "Back in the plan: |Hitem:272713")
+    Has(Type("skip"), "No reward is left out of the plan")
+    Type("skip 272713")
+    Type("pin 272713")
+    H.same(Char(env).skip, {}, "pinning brings it back")
+    Has(Type("unpin"), "No longer pinned: |Hitem:272713")
+    Has(Type("unpin"), "No reward is pinned")
+    Has(Type("pin premier chain"), "Failed to find one reward. 2 of your class's rewards have 'premier chain' in their name")
+    Has(Type("pin dragon"), "Failed to find this PvP reward of your class")
+    Has(Type("pin 272453"), "Failed to find this PvP reward of your class")
+    Has(Type("pin"), "Wrong number of arguments for 'pin' (expected an item's link, ID or name)")
+    -- bought: no longer pinned
+    Type("pin 272715")
+    env.bags[3] = { B_HANDS, 1 }
+    Type("plan")
+    H.eq(Char(env).pin, nil, "owned")
+    Has(Type("pin 272715"), "You already have it")
+end)
+
+H.test("/fpg trinket and /fpg weights", function()
+    local _, env, Type = Started()
+    Has(Type("trinket"), "Buy the PvP trinket first: off")
+    H.eq(env.ForeverPvPGearingSettings.trinketFirst, false, "saved")
+    H.eq(Type("plan"):find("274445"), nil, "not in the plan")
+    Has(Type("trinket"), "first: on")
+    Has(Type("weights"), "What values the items: Ranged physical")
+    Has(P.Plain(env), "2. Melee Agility (built-in)")
+    Has(Type("weights 2"), "Items are valued by Melee Agility")
+    H.same(Char(env).weights, { profile = "agility" }, "saved")
+    Has(Type("plan"), "Values: built-in weights Melee Agility (/fpg weights), an estimate")
+    Has(Type("weights healer"), "Items are valued by Healer")
+    Has(Type("weights 9"), "Failed to find '9'")
+end)
+
+-- Pawn with two visible scales and one hidden; a value is the item's Agility times the scale's factor
+local function Pawn(env)
+    env.factor = { PvE = 1, ["My PvP"] = 2, Other = 9 }
+    env.PawnIsReady = function() return true end
+    env.PawnGetAllScalesEx = function()
+        return { { Name = "PvE", LocalizedName = "PvE", IsVisible = true },
+            { Name = "My PvP", LocalizedName = "My PvP", IsVisible = true },
+            { Name = "Other", LocalizedName = "Other", IsVisible = false } }
+    end
+    env.PawnGetItemData = function(link) return { id = tonumber(link:match("item:(%d+)")) } end
+    env.PawnGetSingleValueFromItem = function(item, scale)
+        local value = (env.stats[item.id] or {}).ITEM_MOD_AGILITY_SHORT * env.factor[scale]
+        return value + 100, value
+    end
+    env.PawnGetItemValue = function(stats, _, _, scale)
+        return ((stats.Agility or 0) + (stats.Stamina or 0)) * env.factor[scale]
+    end
+    env.PawnResetTooltips = function() end
+end
+
+H.test("with Pawn: its PvP scale, without the enchants, flat worth on its points", function()
+    local _, env, Type = Started(Pawn)
+    local text = Type("plan")
+    Has(text, "Values: Pawn's scale My PvP (/fpg weights)")
+    -- 20 Agility and 20 Stamina are 34 by the built-in weights and 80 by this scale: the trinket's 60 becomes 141.2
+    Has(text, "Worth 141.2 points")
+    -- 60 + 20 - 10 worn + the bonus' 40
+    Has(text, "+110.0, costs 15,000 Honor")
+    Has(Type("weights"), "3. Ranged physical (built-in)")
+    Type("weights pve")
+    H.same(Char(env).weights, { scale = "PvE" }, "chosen")
+    Has(Type("plan"), "+55.0, costs 15,000 Honor")
+    -- the scale changes in Pawn
+    env.factor.PvE = 3
+    env.PawnResetTooltips()
+    Has(Type("plan"), "+165.0, costs 15,000 Honor")
+    -- Pawn off at the next login: the class's profile
+    env.PawnIsReady = nil
+    Has(Type("plan"), "Values: built-in weights Ranged physical")
+    H.same(Char(env).weights, { scale = "PvE" }, "the choice is kept")
+end)
+
+H.test("hidden and missing answers leave a plan or an error, never a Lua error", function()
+    local _, env, Type = Started(function(env)
+        env.C_Item.GetItemStats = function() return SECRET end
+    end)
+    Has(Type("plan"), "Your next PvP reward")
+    env.C_Item = nil
+    Type("weights healer")
+    Type("plan")
+    env.Advance(10)
+    Has(P.Plain(env), "the game has not loaded them yet")
+    _, env, Type = Started(function(env) env.UnitClass = function() return SECRET, SECRET end end)
+    Has(Type("plan"), "Failed to make the plan. The game does not tell your class and faction now")
+    Has(Type("debug"), "plan: the game does not tell your class and faction now")
+end)
+
+H.test("the plan is made again only after a change, at most once a second", function()
+    local ns, env = Started()
+    local plan = ns.GetPlan(true)
+    H.eq(ns.GetPlan(), plan, "nothing changed")
+    ns.PlanChanged()
+    H.eq(ns.GetPlan(), plan, "within the second")
+    env.Advance(1)
+    local new = ns.GetPlan()
+    H.eq(new ~= plan, true, "after it")
+    env.Advance(30)
+    H.eq(ns.GetPlan(), new, "no change")
+    env.Advance(31)
+    H.eq(ns.GetPlan() ~= new, true, "the waits get shorter")
+end)
