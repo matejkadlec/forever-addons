@@ -308,6 +308,18 @@ H.test("a loss from the scoreboard event alone; a hidden winner leaves the resul
     H.eq(Char(env).games[2].length, 777, "the duration from its function")
 end)
 
+H.test("the winner the match's end names counts more than one found before it", function()
+    local _, env = Started()
+    Enter(env)
+    env.winner = 0
+    env.FireEvent("UPDATE_BATTLEFIELD_SCORE")
+    H.eq(Char(env).game.result, "loss", "found early")
+    env.FireEvent("PVP_MATCH_COMPLETE", 1, 803)
+    H.eq(Char(env).game.result .. " " .. Char(env).game.length, "win 803", "as the event says")
+    env.FireEvent("UPDATE_BATTLEFIELD_SCORE")
+    H.eq(Char(env).game.result, "win", "and stays")
+end)
+
 H.test("the winner of the match before does not end a game whose gates are closed", function()
     local _, env = Started()
     env.winner = 1

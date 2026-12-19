@@ -147,10 +147,11 @@ local function ReadScore()
     end
 end
 
--- The match is over: keep the result and its length (winner and duration as the event gives them, if it was one)
+-- The match is over: keep the result and its length (winner and duration as the event gives them, if it was one). The
+-- event's winner counts more than a result found before it
 local function Complete(winner, duration)
-    local game = RunningGame()
-    if not game or (game.result and game.result ~= "unknown") then
+    local game, told = RunningGame(), ns.Number(winner) ~= nil
+    if not game or (game.result and game.result ~= "unknown" and not told) then
         return
     end
     local first = game.result == nil
