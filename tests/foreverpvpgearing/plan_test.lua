@@ -325,18 +325,23 @@ H.test("when a rank is reached: the weekly cap, the pace, the rest of this week"
     hours = ns.RankHours({ level = 5, total = 6140, weekLevel = 12 }, totals, 1000, 10, 1)
     H.eq(string.format("%.1f", hours[6]), "6.1", "610 Rank Points")
     H.eq(hours[5], 0, "held")
+    -- a new week just began: what its cap allows is not there before it is earned
+    hours = ns.RankHours({ level = 12, total = totals[12], weekLevel = 13 }, totals, nil, 10, 1)
+    H.eq(hours[12] .. " " .. tostring(hours[13] > 0), "0 true", "Rank 13 in a new week")
 end)
 
 H.test("the pace the plan counts on", function()
     local ns = Load()
     local none = ns.AllRates({})
-    local pace, estimate = ns.PlanPace(none, {}, 10, nil, 0)
+    local pace, estimate = ns.PlanPace(none, nil, 10, nil, 0)
     H.eq(pace .. " " .. tostring(estimate), "2312.5 true", "the estimate")
-    H.same({ ns.PlanPace(none, {}, 10, 1800, 2) }, { 1800, false }, "whole weeks")
-    H.eq(select(2, ns.PlanPace(none, {}, 10, 300, 0)), true, "not a week's beginning")
+    H.same({ ns.PlanPace(none, nil, 10, 1800, 2) }, { 1800, false }, "whole weeks")
+    H.eq(select(2, ns.PlanPace(none, nil, 10, 300, 0)), true, "not a week's beginning")
     local rates = { all = { known = true, winRate = 0.5, rank = { queued = 200 } } }
-    H.same({ ns.PlanPace(rates, { {} }, 10, 1800, 2) }, { 2000, false }, "the games")
-    H.same({ ns.PlanPace(rates, { { rankCapped = true } }, 10, 1800, 2) }, { nil, false }, "at the cap")
+    H.same({ ns.PlanPace(rates, { total = 18000, weekCap = 19100 }, 10, 1800, 2) }, { 2000, false }, "the games")
+    H.same({ ns.PlanPace(rates, { total = 19100, weekCap = 19100 }, 10, 1800, 2) }, { nil, false }, "at the cap")
+    H.same({ ns.PlanPace(rates, { total = 19100, weekCap = 21750 }, 10, 1800, 2) }, { 2000, false },
+        "the next week, its cap not reached")
 end)
 
 H.test("what the battlegrounds pay: an own rate, or the average and the estimate of marks", function()
@@ -494,6 +499,29 @@ H.test("items the game has not loaded are asked for, then the plan is printed", 
     Type("plan")
     env.Advance(10)
     Has(P.Plain(env), "Not counted, the game has not loaded them yet: 1 items")
+end)
+
+H.test("a reward whose rank the new week allows but the player lacks cannot be bought now", function()
+    -- the last game ended at last week's cap
+    local _, env, Type = Started(function(env)
+        env.honor, env.bags[3] = 25000, { B_HEAD, 1 }
+        env.C_MajorFactions.GetMajorFactionProgressionInfo = function()
+            return { renownLevel = 12, renownReputationEarned = 0, renownLevelThreshold = 1000,
+                currentWeekProgressiveMaxLevel = 13 }
+        end
+    end)
+    Char(env).games = { { battleground = "WSG", entered = 1, left = 2, result = "win", rankCapped = true } }
+    Type("pin " .. E_HEAD)
+    local text = Type("plan")
+    Has(text, "Needs Rank 13 (you are Rank 12)")
+    H.eq(text:find("You can buy it now"), nil, "not now")
+end)
+
+H.test("ranks the client has not loaded are not held", function()
+    local _, env, Type = Started()
+    env.C_MajorFactions.GetTotalReputationForRenownLevel = function() return 0 end
+    Type("pin " .. BOW)
+    Has(Type("plan"), "Needs Rank 14 (you are Rank 5): about 81.6 hours")
 end)
 
 H.test("pin, unpin and skip by a link, an ID or a name, saved per character", function()

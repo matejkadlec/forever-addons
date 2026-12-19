@@ -180,14 +180,15 @@ function ns.PlayRates(rates)
     return play
 end
 
--- The Rank Points a week the plan counts on, and whether they are the built-in estimate; nil: the player keeps up with
--- the weekly cap (the last game ended at it). Known are the games' Rank Points over the hours of a week, and what the
--- last whole weeks showed (pace over weeks of them, ns.RankPace), which has the weekly tasks in it: the higher counts.
--- The estimate: the Rank Points other players report for a win and a loss
+-- The Rank Points a week the plan counts on, and whether they are the built-in estimate; nil: the player is at this
+-- week's cap (rank: total and weekCap) and keeps up with it. A new week's cap has to be reached first, so a game that
+-- ended at the last one's tells nothing. Known are the games' Rank Points over the hours of a week, and what the last
+-- whole weeks showed (pace over weeks of them, ns.RankPace), which has the weekly tasks in it: the higher counts. The
+-- estimate: the Rank Points other players report for a win and a loss
 local GAMES_AN_HOUR, RANK_WIN, RANK_LOSS = 2.5, 150, 35
-function ns.PlanPace(rates, games, weekHours, pace, weeks)
-    local all, last = rates.all, games[#games]
-    if last and last.rankCapped then
+function ns.PlanPace(rates, rank, weekHours, pace, weeks)
+    local all = rates.all
+    if rank and rank.total and rank.weekCap and rank.total >= rank.weekCap then
         return nil, false
     end
     local measured = all.known and all.rank and all.rank.queued * weekHours or 0
@@ -203,7 +204,7 @@ end
 
 -- When each rank is reached, in hours of battlegrounds from now: { [rank] = hours, 0 for one held; nil for one the
 -- season's weeks or the pace do not reach }. rank: { level, total, weekLevel }, weekLeft: the share of the PvP week
--- still to come, pace: Rank Points a week (nil: the player keeps up with the weekly cap)
+-- still to come, pace: Rank Points a week (nil: the player is at this week's cap and keeps up with the next ones)
 function ns.RankHours(rank, totals, pace, weekHours, weekLeft)
     local hours, at, total = {}, 0, rank.total
     local level = rank.weekLevel or rank.level
@@ -216,7 +217,7 @@ function ns.RankHours(rank, totals, pace, weekHours, weekLeft)
     for ahead = 0, 60 do
         local reach = ahead == 0 and level or math_max(level, ns.RANK_WEEKS[math_min(week + ahead, #ns.RANK_WEEKS)])
         local left = ahead == 0 and weekLeft or 1
-        local most = math_min(totals[reach] or total, total + (pace and pace * left or math_huge))
+        local most = math_min(totals[reach] or total, total + (pace and pace * left or ahead > 0 and math_huge or 0))
         for i = 1, #totals do
             if not hours[i] and (totals[i] <= most or i <= rank.level) then
                 hours[i] = (at + (pace and pace > 0 and math_max(0, totals[i] - total) / pace or 0)) * weekHours

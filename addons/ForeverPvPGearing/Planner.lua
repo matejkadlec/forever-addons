@@ -248,7 +248,7 @@ local function State(char)
     local rates = ns.AllRates(games)
     local info = { weights = weights, rates = rates, loading = 0, weekHours = (ns.WeekHours(games, now)) }
     local pace, weeks = ns.CharacterPace(char)
-    info.pace, info.paceEstimate = ns.PlanPace(rates, games, info.weekHours, pace, weeks)
+    info.pace, info.paceEstimate = ns.PlanPace(rates, char.rank, info.weekHours, pace, weeks)
     local owned, held, reading = ns.OwnedRewards(char), ns.HeldItems(char), ns.GameReading(char)
     if char.pin and owned[char.pin] then
         char.pin = nil
@@ -278,8 +278,10 @@ local function State(char)
     if rank then
         state.rank, state.rankTotals = rank, {}
         for level, total in ipairs(ns.RANK_TOTALS) do
-            state.rankTotals[level] = ns.Number(ns.Ask(C_MajorFactions and C_MajorFactions.GetTotalReputationForRenownLevel,
-                ns.RANK_FACTION, level)) or total
+            local told = ns.Number(ns.Ask(C_MajorFactions and C_MajorFactions.GetTotalReputationForRenownLevel,
+                ns.RANK_FACTION, level))
+            -- 0: the client has not loaded the ranks yet
+            state.rankTotals[level] = told and told > 0 and told or total
         end
     end
     if weekEnd then
