@@ -105,6 +105,11 @@ local function Pending(kind, now)
     return not (s.answered and s.answered >= s.sent)
 end
 
+-- A bid was taken or refused (trade/Purchase.lua, FRV-735): no event of the "buy" kind names it
+function FM.AHBidAnswered()
+    state.buy.answered = GetTime()
+end
+
 for _, kind in ipairs(KINDS) do
     for _, event in ipairs(kind.answers) do
         FM.On(event, function() Answered(kind) end)

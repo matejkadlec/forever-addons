@@ -220,7 +220,9 @@ end
 -- own searches sorted by price (FRV-50, FRV-97). The plan shown hears of a full one (FM.FlipSearched, trade/Picks.lua).
 -- entry.list: every listing, yours too, cheapest first ({ unit, qty, own, left, link, auctionID, bonus }: an item's
 -- auction with its link and its "of the ...", FRV-97; the last two of others' auctions only, FRV-496), for the Buy tab's
--- listings panel and its purchases.
+-- listings panel and its purchases; each auction's next bid that counts (minBid) and whether yours is the highest (myBid).
+-- entry.bids: an item's auctions without a buyout (FRV-735), cheapest bid first ({ minBid, myBid, qty, own, left, link,
+-- auctionID, bonus }), apart from the list: no ladder, count or price of the item reads them.
 -- A partial answer sorted by price tells all listings under the dearest one it shows (entry.upTo, UpTo): flips are
 -- judged on those too (FRV-625, FM.FlipPartial in trade/Calc.lua), nothing else is
 
@@ -257,15 +259,17 @@ local function ListOf(rows)
         local unit = FM.UnitPrice(row.qty, row.buyout)
         if n > 0 then
             -- (its auction ID and its "of the ..." for a click that buys it, FRV-496)
-            list[#list + 1] = { unit = unit, qty = n, left = row.left, link = row.link, auctionID = row.auctionID, bonus = row.bonus }
+            list[#list + 1] = { unit = unit, qty = n, left = row.left, link = row.link, auctionID = row.auctionID, bonus = row.bonus,
+                minBid = row.minBid, myBid = row.myBid }
         end
-        if row.qty > n then list[#list + 1] = { unit = unit, qty = row.qty - n, own = true, left = row.left, link = row.link } end
+        if row.qty > n then list[#list + 1] = { unit = unit, qty = row.qty - n, own = true, left = row.left, link = row.link, minBid = row.minBid } end
     end
     return list
 end
 
--- The live entry of these listings ("i": an item sold per auction, "c": a stackable good) at time t
-local function EntryOf(list, kind, t)
+-- The live entry of these listings ("i": an item sold per auction, "c": a stackable good) at time t; bids: the item's
+-- auctions without a buyout (nil: none)
+local function EntryOf(list, kind, t, bids)
     table.sort(list, function(a, b)
         if a.unit ~= b.unit then return a.unit < b.unit end
         return (a.own and 1 or 0) < (b.own and 1 or 0)
@@ -295,6 +299,13 @@ local function EntryOf(list, kind, t)
     end
     local entry = { t = t, ladder = FM.SortedLevels(levels), qty = qty, aids = aids, own = own, ownMin = ownMin,
         kind = kind or "c", list = list }
+    if item and bids and bids[1] then
+        table.sort(bids, function(a, b)
+            if (a.minBid or 0) ~= (b.minBid or 0) then return (a.minBid or 0) < (b.minBid or 0) end
+            return (a.auctionID or 0) < (b.auctionID or 0)
+        end)
+        entry.bids = bids
+    end
     if item then
         entry.bonus = {}
         for bonus, of in pairs(byBonus) do entry.bonus[bonus] = FM.SortedLevels(of) end
@@ -303,8 +314,8 @@ local function EntryOf(list, kind, t)
     return entry
 end
 
-local function Live(key, rows, full, kind)
-    local entry = EntryOf(ListOf(rows), kind, FM.Now())
+local function Live(key, rows, full, kind, bids)
+    local entry = EntryOf(ListOf(rows), kind, FM.Now(), bids)
     if not full then
         -- the first batch of a longer answer: sorted by price it holds the cheapest listings, which the Sell tab prices
         -- from (FRV-50, review round 1 of PR 100)
@@ -361,8 +372,8 @@ local function BonusOf(e)
 end
 FM.ListingBonus = BonusOf
 
--- The entry was ({} of none) with these listings in place of the variant's: the rest stays
-local function WithVariant(was, list, bonus, t)
+-- The entry was ({} of none) with these listings (bids: those without a buyout) in place of the variant's: the rest stays
+local function WithVariant(was, list, bonus, t, bids)
     local ids, merged = {}, {}
     for i, e in ipairs(list) do
         merged[i] = e
@@ -372,30 +383,44 @@ local function WithVariant(was, list, bonus, t)
         -- (a listing whose variant was not read yet is the same auction)
         if BonusOf(e) ~= bonus and not (e.auctionID and ids[e.auctionID]) then merged[#merged + 1] = e end
     end
-    local entry = EntryOf(merged, "i", t)
+    local without = {}
+    for i, e in ipairs(bids) do
+        without[i] = e
+        if e.auctionID then ids[e.auctionID] = true end
+    end
+    for _, e in ipairs(type(was.bids) == "table" and was.bids or {}) do
+        if BonusOf(e) ~= bonus and not (e.auctionID and ids[e.auctionID]) then without[#without + 1] = e end
+    end
+    local entry = EntryOf(merged, "i", t, without)
     entry.bonusAt = {}
     for other, at in pairs(was.bonusAt or {}) do entry.bonusAt[other] = at end
     entry.bonusAt[bonus] = FM.Now()
     return entry
 end
 
--- rows: the answer's, {} for none listed. Nothing changes while it is not known which variant the key names
-local function LiveVariant(itemKey, rows, full)
+-- rows: the answer's, {} for none listed; bids: those without a buyout. Nothing changes while it is not known which
+-- variant the key names
+local function LiveVariant(itemKey, rows, full, bids)
     local key = FM.KeyFromItemKey(itemKey)
     local bonus
-    for _, row in ipairs(rows) do
-        if row.bonus and bonus and row.bonus ~= bonus then return end
-        bonus = bonus or row.bonus
+    bids = bids or {}
+    for _, of in ipairs({ rows, bids }) do
+        for _, row in ipairs(of) do
+            if row.bonus and bonus and row.bonus ~= bonus then return end
+            bonus = bonus or row.bonus
+        end
     end
     if bonus then LearnVariant(itemKey, bonus) else bonus = variantOf[Sig(itemKey)] end
     if not (full and key and bonus) or bonus == "" then return end
     local list = ListOf(rows)
-    for _, e in ipairs(list) do
-        if not e.own then e.bonus = bonus end
+    for _, of in ipairs({ list, bids }) do
+        for _, e in ipairs(of) do
+            if not e.own then e.bonus = bonus end
+        end
     end
     local live = FM.live[key]
     if type(live) == "table" and live.kind == "i" then
-        local entry = WithVariant(live, list, bonus, live.t)
+        local entry = WithVariant(live, list, bonus, live.t, bids)
         FM.live[key] = entry
         -- the other variants are as old as the entry: a later snapshot tells the item's cheapest better
         local last = FM.R().last
@@ -406,7 +431,7 @@ local function LiveVariant(itemKey, rows, full)
         FlipsFollow(key)
         if FM.SellSearched then FM.SellSearched(key) end
     else
-        local entry = WithVariant(FM.liveVariant[key] or {}, list, bonus, FM.Now())
+        local entry = WithVariant(FM.liveVariant[key] or {}, list, bonus, FM.Now(), bids)
         entry.only = true
         FM.liveVariant[key] = entry
     end
@@ -445,8 +470,9 @@ function FM.SearchKeyKnown(itemKey)
 end
 
 -- An item search answered with nothing listed: an empty live entry when the search is one that finds the item. found: it
--- found auctions of it, none with a buyout (FRV-625). One variant's key: that variant has nothing listed (FRV-727)
-local function EmptyItemAnswer(itemKey, found)
+-- found auctions of it, none with a buyout (FRV-625): bids, them (FRV-735). One variant's key: that variant has nothing
+-- listed (FRV-727)
+local function EmptyItemAnswer(itemKey, found, bids)
     local id = itemKey.itemID
     if not Number(id) then return end
     local whole = FM.WholeItemKey(itemKey)
@@ -463,10 +489,10 @@ local function EmptyItemAnswer(itemKey, found)
         stored = found or verdict == "both" or (asked and now - asked < ASKED_WAIT) or byKey and true or false
     end
     if not whole then
-        if stored then LiveVariant(itemKey, {}, true) end
+        if stored then LiveVariant(itemKey, {}, true, bids) end
         return
     end
-    if stored then Live(tostring(id), {}, true, "i") end
+    if stored then Live(tostring(id), {}, true, "i", bids) end
     if FM.SearchRead then FM.SearchRead(id, 0, full, stored) end
 end
 FM.SearchEmptyItem = EmptyItemAnswer -- for the tests
@@ -691,6 +717,26 @@ local function CaptureCommodity(itemID)
     end
 end
 
+-- The next bid that counts of an item search's row and whether the highest one is yours (FRV-735)
+local function BidOf(r)
+    local minBid, bidder, me = r.minBid, r.bidder, UnitGUID and UnitGUID("player")
+    if type(minBid) ~= "number" or FM.IsSecret(minBid) or minBid <= 0 then minBid = nil end
+    local mine = type(bidder) == "string" and not FM.IsSecret(bidder) and type(me) == "string" and not FM.IsSecret(me) and bidder == me
+    return minBid, mine or nil
+end
+
+-- A row without a buyout as a listing of entry.bids
+local function BidRow(r)
+    local link = type(r.itemLink) == "string" and not FM.IsSecret(r.itemLink) and r.itemLink or nil
+    local qty = type(r.quantity) == "number" and not FM.IsSecret(r.quantity) and r.quantity > 0 and r.quantity or 1
+    local own = not FM.IsSecret(r.containsOwnerItem) and r.containsOwnerItem or nil
+    local minBid, mine = BidOf(r)
+    return { minBid = minBid, myBid = mine, qty = qty, own = own, link = link,
+        left = r.timeLeftSeconds or FM.BAND_MIN_SECONDS[r.timeLeft or 0] or 0,
+        bonus = link and not FM.LinkNameless(link) and FM.GearBonusKey(FM.GearVariant(link)) or nil,
+        auctionID = not own and type(r.auctionID) == "number" and not FM.IsSecret(r.auctionID) and r.auctionID or nil }
+end
+
 local function CaptureItem(itemKey)
     local whole = FM.WholeItemKey(itemKey) -- else one "of the ..." variant's answer (FRV-727)
     local ah = C_AuctionHouse
@@ -699,13 +745,21 @@ local function CaptureItem(itemKey)
     if type(n) ~= "number" or FM.IsSecret(n) then return end
     if n <= 0 then return EmptyItemAnswer(itemKey) end -- nothing listed (FRV-391)
     local full = ah.HasFullItemSearchResults and ah.HasFullItemSearchResults(itemKey) or false
-    local byKey = {}
+    local byKey, bids = {}, {} -- [key] = the rows with a buyout, those without one
     local names = {}
     local unread = false -- a row whose buyout the client did not tell
     for i = 1, n do
         local r = ah.GetItemSearchResultInfo(itemKey, i)
         local buyout = type(r) == "table" and r.buyoutAmount
-        if type(r) ~= "table" or FM.IsSecret(buyout) then unread = true end
+        if type(r) ~= "table" or FM.IsSecret(buyout) then
+            unread = true
+        elseif type(buyout) ~= "number" or buyout <= 0 then
+            local key = FM.KeyFromLink(r.itemLink) or FM.KeyFromItemKey(itemKey)
+            if key then
+                bids[key] = bids[key] or {}
+                table.insert(bids[key], BidRow(r))
+            end
+        end
         if type(r) == "table" and type(r.buyoutAmount) == "number" and r.buyoutAmount > 0
             and not FM.IsSecret(r.buyoutAmount) then
             local key = FM.KeyFromLink(r.itemLink) or FM.KeyFromItemKey(itemKey)
@@ -741,9 +795,10 @@ local function CaptureItem(itemKey)
                 local owners = r.totalNumberOfOwners
                 if type(owners) ~= "number" or FM.IsSecret(owners) then owners = type(r.owners) == "table" and #r.owners or 1 end
                 local mixed = r.containsOwnerItem and owners > 1 and qty > 1
+                local minBid, myBid = BidOf(r)
                 rows[#rows + 1] = { aid = r.auctionID or i, qty = qty, buyout = r.buyoutAmount * qty, left = left,
                     owner = OwnerTag(r.owners, r.containsOwnerItem), bonus = bonus,
-                    othersQty = mixed and math.min(owners - 1, qty - 1) or nil,
+                    othersQty = mixed and math.min(owners - 1, qty - 1) or nil, minBid = minBid, myBid = myBid,
                     link = (type(link) == "string" and not FM.IsSecret(link)) and link or nil, -- the Buy tab's listing (FRV-97)
                     -- (which of a mixed row's auctions the ID names is not told: it may be yours)
                     auctionID = not mixed and type(r.auctionID) == "number" and not FM.IsSecret(r.auctionID) and r.auctionID or nil }
@@ -751,10 +806,10 @@ local function CaptureItem(itemKey)
         end
     end
     -- only auctions without a buyout (FRV-625): nothing to buy, the same news as none listed
-    if next(byKey) == nil and not unread then return EmptyItemAnswer(itemKey, true) end
+    if next(byKey) == nil and not unread then return EmptyItemAnswer(itemKey, true, bids[FM.KeyFromItemKey(itemKey)]) end
     if not whole then
-        local rows = byKey[FM.KeyFromItemKey(itemKey)]
-        if rows then LiveVariant(itemKey, rows, full == true) end
+        local key = FM.KeyFromItemKey(itemKey)
+        if byKey[key] then LiveVariant(itemKey, byKey[key], full == true, bids[key]) end
         return
     end
     for key, rows in pairs(byKey) do
@@ -765,7 +820,7 @@ local function CaptureItem(itemKey)
             if FM.FlipCheckSaved then FM.FlipCheckSaved(key) end
             if FM.SnipeCaptured then FM.SnipeCaptured(key) end
         end
-        Live(key, rows, full, "i")
+        Live(key, rows, full, "i", bids[key])
     end
     -- the search queue's request of the item is answered (FRV-726)
     local rows = Number(itemKey.itemID) and byKey[tostring(itemKey.itemID)]
@@ -891,18 +946,29 @@ end
 -- auction an item search showed (FM.live[key].aids); AUCTION_HOUSE_PURCHASE_COMPLETED with that auction ID makes it a
 -- purchase of one unit: Blizzard's buy list buys a row with PlaceBid(auctionID, buyoutAmount), one auction at the price
 -- of one, also when the row groups several (FRV-276). A flip pick counts them as its own (FM.ItemBoughtSince,
--- trade/Picks.lua)
+-- trade/Picks.lua). An amount under the auction's buyout, or on one without a buyout, is a bid (FRV-735): no purchase, its
+-- unit is bought when you win it and books its cost when its mail is read (FM.PoolMail, trade/Pool.lua)
 local bids, itemBuys, bidsHooked = {}, {}, false
+
+local function IsBid(e, auctionID, amount)
+    if type(amount) ~= "number" or FM.IsSecret(amount) then return false end
+    for _, a in ipairs(type(e.list) == "table" and e.list or {}) do
+        if a.auctionID == auctionID then return amount < a.unit end
+    end
+    return false
+end
 
 local function HookBids()
     if bidsHooked or not (C_AuctionHouse and C_AuctionHouse.PlaceBid and hooksecurefunc) then return end
     bidsHooked = true
     hooksecurefunc(C_AuctionHouse, "PlaceBid", function(auctionID, amount)
         if type(auctionID) ~= "number" or FM.IsSecret(auctionID) then return end
+        bids[auctionID] = nil
         -- a full answer's auctions, else those of a longer one's first batch (FRV-625)
         for _, answers in ipairs({ FM.live, FM.livePartial, FM.liveVariant }) do
             for key, e in pairs(answers) do
                 if type(e) == "table" and e.aids and e.aids[auctionID] then
+                    if IsBid(e, auctionID, amount) then return end
                     local known = type(amount) == "number" and not FM.IsSecret(amount)
                     bids[auctionID] = { key = key, qty = 1, unit = known and amount or nil }
                     return

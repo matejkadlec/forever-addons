@@ -11,6 +11,10 @@ local _, FM = ...
 --   * An item sold per auction (FM.PurchaseAuction): PlaceBid(auctionID, buyout), one auction per click. Its answer is
 --     AUCTION_HOUSE_PURCHASE_COMPLETED of that ID, or AUCTION_HOUSE_SHOW_ERROR; ItemNotFound: the server no longer has
 --     it while the AH's list may go on showing it (FRV-610), so its ID is remembered as gone for the session
+--   * A bid on such an auction (FM.PurchaseBid, FRV-735): PlaceBid(auctionID, bid) with less than its buyout, or on one
+--     without a buyout, one per click. It is no purchase: nothing is booked, the gold is bound until you are outbid or
+--     win. Its answer is the AH's notification BidPlaced, your bid in the client's list of your bids, or
+--     AUCTION_HOUSE_SHOW_ERROR. Until a newer answer lists the auction it counts as bid on (FM.BidState)
 --   * StartCommoditiesPurchase and PlaceBid have HasRestrictions: only from a click, never in combat. A call the game
 --     blocks (ADDON_ACTION_BLOCKED) ends buying from here until /reload
 --   * The quote and the answers name no item. They are ours while no other caller starts a purchase (FM.OnAHRequest
@@ -45,9 +49,12 @@ local BID_WAIT = 10      -- seconds for the answer to a PlaceBid
 local LOG_MAX = 100      -- R.buyLog keeps this many lines
 local LOG_ROWS = 12      -- the auctions of an answer a log line keeps
 local NOT_FOUND, DATABASE_ERROR = 4, 10 -- Enum.AuctionHouseError.ItemNotFound, DatabaseError
+local BID_PLACED = 0     -- Enum.AuctionHouseNotification.BidPlaced
+local BIDS_READ = 200    -- of the client's list of your bids
 
 -- result of a purchase that ended:
 --   "bought"
+--   bid: "placed"; "gone", "refused", "noanswer", ... as an auction
 --   commodity: "dearer" (above Up to), "gold", "noquote", "stray" (not this purchase's quote), "unavailable", "expired"
 --     (no second click in time), "failed" (the server refused the confirm), "other" (another purchase took its place),
 --     "left" (dearer than shown, and its row is not the one you see any more)
@@ -59,9 +66,10 @@ local NOT_FOUND, DATABASE_ERROR = 4, 10 -- Enum.AuctionHouseError.ItemNotFound, 
 -- quote may come; gone[auctionID] = "gone" or "noanswer"; bought[auctionID] =
 -- { n (auctions bought of the row), listed (its quantity then) }; taken[key] = { info, n }: the units of a commodity
 -- bought since the answer info; version counts the changes of the last three; watch[key]: the next answer's auction IDs go
--- into the log
+-- into the log; bidOn[auctionID] = { t, state }: your bid on it ended at t, "placed" or "unsure", newer than any answer up
+-- to then
 local P = { pending = nil, calling = nil, late = nil, quoteHold = 0, blocked = false, gone = {}, bought = {}, taken = {},
-    bids = {}, version = 0, watch = {}, id = 0 }
+    bids = {}, bidOn = {}, version = 0, watch = {}, id = 0 }
 FM.purchase = P -- for the tests
 
 local function IsNumber(v)
@@ -103,12 +111,16 @@ local function Ms(from, to)
 end
 
 -- "<time>,c,<key>,<units>,<total shown>,<cap>,<quote>,<its unit price>,<result>,<ms to the quote>,<ms from the confirm>" or
--- "<time>,i,<key>,<auction ID>,<buyout>,<auctions in its row>,<result>,<error>,<ms>"
+-- "<time>,i,<key>,<auction ID>,<buyout>,<auctions in its row>,<result>,<error>,<ms>", a bid
+-- "<time>,b,<key>,<auction ID>,<bid>,<lowest bid>,<buyout>,<result>,<error>,<ms>"
 local function LogEnd(p)
     local now = GetTime()
     if p.kind == "c" then
         AddLine(table_concat({ Num(FM.Now()), "c", p.key, Num(p.units), Num(p.shown), Num(p.cap), Num(p.quote), Num(p.unit),
             p.result, Ms(p.at, p.quoteAt), Ms(p.confirmAt, now) }, ","))
+    elseif p.bid then
+        AddLine(table_concat({ Num(FM.Now()), "b", p.key, Num(p.auctionID), Num(p.bid), Num(p.minBid), Num(p.buyout), p.result,
+            Num(p.detail), Ms(p.at, now) }, ","))
     else
         AddLine(table_concat({ Num(FM.Now()), "i", p.key, Num(p.auctionID), Num(p.buyout), Num(p.listed), p.result,
             Num(p.detail), Ms(p.at, now) }, ","))
@@ -235,6 +247,11 @@ local function Ended(p, result, detail)
             local was = P.taken[p.key]
             P.taken[p.key] = { info = p.info, n = (was and was.info == p.info and was.n or 0) + p.units }
         end
+    elseif p.bid then
+        -- (not taken: an answer of this second may tell already)
+        P.bidOn[p.auctionID] = { t = FM.Now() - (result == "placed" and 0 or 1), state = result == "placed" and "placed" or "unsure" }
+        if result == "gone" then P.gone[p.auctionID] = result end
+        P.version = P.version + 1
     elseif p.kind == "i" and (result == "gone" or result == "noanswer") then
         P.gone[p.auctionID] = result
         P.version = P.version + 1
@@ -363,15 +380,10 @@ function FM.PurchaseStop(result)
     if p and p.stage == "click" then Cancel(p, result or "stopped") end
 end
 
--- Buys one auction of an item sold per auction, from a click: p = { key, auctionID, buyout (the price of one), listed (the
--- auctions its row groups), owner, on }. true when the call went out
-function FM.PurchaseAuction(p)
-    local ah = C_AuctionHouse
-    if not (MayStart(p) and ah and ah.PlaceBid and IsNumber(p.auctionID) and IsNumber(p.buyout) and p.buyout > 0) then
-        return false
-    end
+-- The PlaceBid of a purchase or a bid
+local function PlaceBid(p, amount)
     Begin(p, "i", "bid")
-    local ok = Call("bid", ah.PlaceBid, p.auctionID, p.buyout)
+    local ok = Call("bid", C_AuctionHouse.PlaceBid, p.auctionID, amount)
     if p.result then return p.result ~= "blocked" end -- it ended during the call
     if not ok then
         Ended(p, "error")
@@ -383,6 +395,25 @@ function FM.PurchaseAuction(p)
     end)
     Tell(p)
     return true
+end
+
+-- Buys one auction of an item sold per auction, from a click: p = { key, auctionID, buyout (the price of one), listed (the
+-- auctions its row groups), owner, on }. true when the call went out
+function FM.PurchaseAuction(p)
+    local ah = C_AuctionHouse
+    if not (MayStart(p) and ah and ah.PlaceBid and IsNumber(p.auctionID) and IsNumber(p.buyout) and p.buyout > 0) then
+        return false
+    end
+    return PlaceBid(p, p.buyout)
+end
+
+-- Bids on one auction, from a click: p = { key, auctionID, bid, minBid (the lowest that counts), buyout (nil without one),
+-- owner, on }. true when the call went out
+function FM.PurchaseBid(p)
+    local ah = C_AuctionHouse
+    if not (MayStart(p) and ah and ah.PlaceBid and IsNumber(p.auctionID) and IsNumber(p.bid) and p.bid > 0) then return false end
+    if p.buyout and p.bid >= p.buyout then return false end -- that would buy it
+    return PlaceBid(p, p.bid)
 end
 
 ---------------------------------------------------------------- the server's answers
@@ -460,8 +491,55 @@ FM.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
         if not late or GetTime() - late.at > LATE_HOLD then return end
         p = late
     end
-    Ended(p, "bought")
+    Ended(p, p.bid and "placed" or "bought")
 end)
+
+-- The bid that waits for its answer, or whose answer is late; auctionID: the one the AH named, nil when it named none
+local function WaitingBid(auctionID)
+    local p = P.pending
+    if p and p.kind == "i" then return p.bid and (auctionID == nil or auctionID == p.auctionID) and p or nil end
+    local found
+    for id, late in pairs(P.bids) do
+        if late.bid and GetTime() - late.at <= LATE_HOLD and (auctionID == nil or auctionID == id) then
+            if found then return nil end
+            found = late
+        end
+    end
+    return found
+end
+
+local function Placed(p)
+    P.bids[p.auctionID] = nil
+    if FM.AHBidAnswered then FM.AHBidAnswered() end
+    Ended(p, "placed")
+end
+
+local function OnNotification(notification, _, auctionID)
+    if not IsNumber(notification) or notification ~= BID_PLACED then return end
+    local id = IsNumber(auctionID) and auctionID or nil
+    local p = WaitingBid(id)
+    -- one that names no auction is the waiting bid's only: after a refused or unanswered one it may be a bid you placed on
+    -- Blizzard's page, or the second answer to a later bid
+    if p and (id or p == P.pending) then Placed(p) end
+end
+FM.On("AUCTION_HOUSE_SHOW_NOTIFICATION", OnNotification)
+FM.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", OnNotification)
+
+-- The client's list of your bids changed: the bid on its way is in it
+local function OnBids()
+    local p, ah, me = WaitingBid(), C_AuctionHouse, UnitGUID and UnitGUID("player")
+    if not (p and ah and ah.GetNumBids and ah.GetBidInfo) or type(me) ~= "string" or FM.IsSecret(me) then return end
+    local ok, n = pcall(ah.GetNumBids)
+    for i = 1, ok and IsNumber(n) and math_min(n, BIDS_READ) or 0 do
+        local read, info = pcall(ah.GetBidInfo, i)
+        if read and type(info) == "table" and not FM.IsSecret(info.auctionID) and info.auctionID == p.auctionID
+            and not FM.IsSecret(info.bidder) and info.bidder == me and IsNumber(info.bidAmount) and info.bidAmount >= p.bid then
+            return Placed(p)
+        end
+    end
+end
+FM.On("BIDS_UPDATED", OnBids)
+FM.On("BID_ADDED", OnBids)
 
 -- The error names no auction: while a PlaceBid waits it is taken for its answer, as Blizzard's own buyout popup does.
 -- DatabaseError is not: it also answers a cancelled commodity purchase, the sniper's (FRV-617)
@@ -469,6 +547,7 @@ FM.On("AUCTION_HOUSE_SHOW_ERROR", function(err)
     local p = P.pending
     if not (p and p.kind == "i") or not IsNumber(err) or err == DATABASE_ERROR then return end
     P.bids[p.auctionID] = p -- the error may have been another action's: its own answer is still heard
+    if p.bid and FM.AHBidAnswered then FM.AHBidAnswered() end
     if err == NOT_FOUND then return Ended(p, "gone", err) end
     Ended(p, "refused", err)
 end)
@@ -524,6 +603,22 @@ end
 -- Whether a PlaceBid on the auction ended without it: the server no longer has it, or gave no answer
 function FM.AuctionGone(auctionID)
     return P.gone[auctionID] ~= nil
+end
+
+-- What became of your bid on an auction that the listings from time at (a price's) do not show yet: "placed", "unsure" (no
+-- answer, or refused), nil when there is none
+function FM.BidState(auctionID, at)
+    local on = auctionID and P.bidOn[auctionID]
+    return on and at and at <= on.t and on.state or nil
+end
+
+-- The auctions of others without a buyout of a price info, of the row's variant (bonus; nil: any), that can be bid on
+function FM.PurchaseBids(p, bonus)
+    local out = {}
+    for _, e in ipairs(type(p) == "table" and type(p.bids) == "table" and p.bids or {}) do
+        if not e.own and e.auctionID and not P.gone[e.auctionID] and (bonus == nil or e.bonus == bonus) then out[#out + 1] = e end
+    end
+    return out
 end
 
 -- A copy of a table with some fields changed: every other reader of an answer keeps it as it came
