@@ -349,8 +349,7 @@ H.test("farm pass: without Questie 1 to 4 skins do not count a special leather e
     H.same({ dino.skin, dino.skinSource, dino.perKill, dino.skinLeft }, { 0, nil, 100, { key = "15417", value = 20000 } },
         "a mob with coins: those alone, the leather named")
     dino = Dino(4, 20)["Devilsaur"]
-    H.same({ dino.skinSource, dino.skinLeft.key }, { "its level", "15417" }, "4 skins: the skin of its level")
-    Near(dino.skin, 500, "a Rugged Leather")
+    H.same({ dino.skinSource, dino.skin, dino.skinLeft.key }, { "its level", 500, "15417" }, "4 skins: the skin of its level, a Rugged Leather")
     dino = Dino(5, 20)["Devilsaur"]
     H.same({ dino.skinSource, dino.skin, dino.skinLeft }, { "ForeverArtisan", 40000, nil }, "5 skins: 2 leathers a skin")
 end)

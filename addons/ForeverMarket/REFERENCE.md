@@ -3584,7 +3584,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Special leathers (1.93, FRV-300, `KNOWN_SKINS`; FRV-761): the mobs known for one are Devilsaur Leather's Devilsaur,
     Ironhide Devilsaur and Tyrant Devilsaur (NPCs 6498, 6499, 6500: QuestieDB has no source for the leather) and, for
     Fel Leather, the mobs QuestieDB's `npcDrops` names for it (Hyjal Bear and Stag, ...).
-    **Nothing is assumed** (the maintainer's rule of 2026-12-19, in every row since 1.198.1; until then one unit a skin,
+    **Nothing is assumed** (the maintainer's rule of 2026-12-19, in every row since 1.198.3; until then one unit a skin,
     of Fel Leather 4.5% Fel Hide, and only a Route row left it out): the leather counts once it was counted, from 5 skins
     of the mob in ForeverArtisan's log or the farm log's own, from 50 of its kind (below) or from 10 skins of other
     players (`FM.FarmSkinSource`). Until then the mob has the skin of its level (below) and its tooltip names the leather
@@ -3600,7 +3600,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Fel Leather"
   * Skin of its level (1.190, FRV-695, `FM.FarmLevelSkins`; until 1.189 a beast you never skinned had no skin, so its
     row was worth its drops alone): a beast (Your average, above) with under 5 skins of its own in either log
-    (since 1.198.1, FRV-761, also one known for a special leather) counts what your skins of every other mob within 2 levels of it (`LEVEL_SKINS`; a mob's level is
+    (since 1.198.3, FRV-761, also one known for a special leather) counts what your skins of every other mob within 2 levels of it (`LEVEL_SKINS`; a mob's level is
     the mean over its skins in ForeverArtisan's log, else the farm log's) gave a skin, for a skinner whose skill may
     skin it. The mobs known for a leather (`KNOWN_SKINS`) are not in that pool, and an item it gave fewer than 3 times
     (`POOL_SEEN_FROM`) is left out; under 20 skins (`LEVEL_SKINS_FROM`) there is none. ForeverArtisan's skins of such a
