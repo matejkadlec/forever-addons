@@ -209,6 +209,8 @@ H.test("a mark at 28, and the week's cap of Rank Points", function()
     rank.weekCap, rank.total = 6240, 6240
     H.eq(Due(ns, full, plan, told, session), "rank", "the next week's")
     H.eq(Due(ns, full, plan, {}, {}, P.Settings(ns, { alertMarks = false, alertRank = false })), "", "off")
+    local unloaded = Status(ns, 0, {}, { level = 0, total = 0, weekLevel = 5, weekCap = 0 })
+    H.eq(Due(ns, unloaded, plan, {}, {}), "", "ranks the client has not loaded")
 end)
 
 --------------------------------------------------------------------------------

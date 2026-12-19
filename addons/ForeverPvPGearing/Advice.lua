@@ -320,7 +320,7 @@ function ns.DueAlerts(status, plan, settings, told, session)
         end
     end
     local rank = status.rank
-    if settings.alertRank and rank and rank.weekCap and rank.total >= rank.weekCap and told.weekCap ~= rank.weekCap then
+    if settings.alertRank and rank and (rank.weekCap or 0) > 0 and rank.total >= rank.weekCap and told.weekCap ~= rank.weekCap then
         told.weekCap = rank.weekCap
         due[#due + 1] = { kind = "rank" }
     end

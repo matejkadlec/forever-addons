@@ -219,6 +219,16 @@ H.test("a hidden, missing or failing answer leaves the last reading in place", f
     H.eq(ns.CharacterPace(char), nil, "no reset time")
 end)
 
+H.test("a week's cap the client has not loaded is none, on a character without a rank", function()
+    local _, env = Load({ alertAim = false }, nil, Client)
+    env.rank = { renownLevel = 0, renownReputationEarned = 0, currentWeekProgressiveMaxLevel = 5 }
+    env.C_MajorFactions.GetTotalReputationForRenownLevel = function() return 0 end
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.Advance(5)
+    H.eq(Saved(env).rank.total, 0, "no rank")
+    H.eq(Saved(env).rank.weekCap, nil, "no cap")
+end)
+
 H.test("gear not loaded at the first reading is no gear taken off", function()
     local _, env = Load({ alertAim = false }, { version = 1, characters = { ["6842-Elfiehu Ntress"] = { worn = { [10] = Link(HANDS) },
         bags = { [MARK] = 5 } } } }, Client)

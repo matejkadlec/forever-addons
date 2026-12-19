@@ -59,8 +59,8 @@ local function ReadCurrency(id, last)
 end
 
 -- The rank as the Character window's PvP page reads it (PVPRankFrame.lua): { level, points and needed = the Rank Points
--- into it and the ones it takes, total, weekLevel and weekCap = the rank and the total this week's cap reaches }; nil
--- while ranks are unavailable
+-- into it and the ones it takes, total, weekLevel and weekCap = the rank and the total this week's cap reaches, nil
+-- while that rank is not loaded }; nil while ranks are unavailable
 local function ReadRank()
     local api = C_MajorFactions
     local info = ns.Ask(api and api.GetMajorFactionProgressionInfo, ns.RANK_FACTION)
@@ -77,8 +77,9 @@ local function ReadRank()
         return nil
     end
     local weekLevel = ns.Number(info.currentWeekProgressiveMaxLevel)
+    local weekCap = Total(weekLevel)
     return { level = level, points = points, needed = ns.Number(info.renownLevelThreshold), total = base + points,
-        weekLevel = weekLevel, weekCap = Total(weekLevel) }
+        weekLevel = weekLevel, weekCap = weekCap ~= 0 and weekCap or nil }
 end
 
 -- The rewards, seals and marks in the containers first to last: { [item] = count }, whether they hold anything at all,
