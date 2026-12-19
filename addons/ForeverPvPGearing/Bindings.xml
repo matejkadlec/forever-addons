@@ -1,0 +1,6 @@
+<Bindings>
+	<!-- Options -> Keybindings -> Jim's Forever AddOns (name in ForeverPvPGearing.lua); no key is set by default -->
+	<Binding name="FOREVERPVPGEARING_TOGGLE" category="Jim's Forever AddOns">
+		ForeverPvPGearing_ToggleWindow();
+	</Binding>
+</Bindings>

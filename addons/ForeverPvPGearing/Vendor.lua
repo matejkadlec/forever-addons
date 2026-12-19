@@ -1,8 +1,9 @@
 local _, ns = ...
 
 -- The prices at the PvP vendors (FRV-677): while a merchant is open, every reward and seal it offers is read with its
--- price and saved for all characters (ForeverPvPGearingDB.prices), and /fpg prices lists what is known. It only reads:
--- nothing here buys. The merchant calls are in docs/forever-api-notes.md, Merchants.
+-- price and saved for all characters (ForeverPvPGearingDB.prices), and /fpg prices lists what is known. The aim's
+-- offers are highlighted there and the way to a vendor is shown (FRV-682). It only reads: nothing here buys. The
+-- merchant calls are in docs/forever-api-notes.md, Merchants.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -12,6 +13,7 @@ local ipairs = ipairs
 local pairs = pairs
 local pcall = pcall
 local print = print
+local select = select
 local tonumber = tonumber
 local type = type
 local string_format = string.format
@@ -165,6 +167,159 @@ function ns.ReadMerchant()
 end
 
 --------------------------------------------------------------------------------
+-- The aim's offers in the merchant window (FRV-682)
+--------------------------------------------------------------------------------
+
+-- Own frames over the offers of the page, made when one is needed: nothing is written on Blizzard's
+local highlights = {}
+
+local function Highlight(i)
+    local item = _G["MerchantItem" .. i]
+    if not highlights[i] and item then
+        local frame = CreateFrame("Frame", nil, MerchantFrame)
+        frame:SetPoint("TOPLEFT", item, "TOPLEFT", -3, 3)
+        frame:SetPoint("BOTTOMRIGHT", item, "BOTTOMRIGHT", 3, -3)
+        frame:SetFrameLevel(item:GetFrameLevel() + 10)
+        frame:EnableMouse(false)
+        local glow = frame:CreateTexture(nil, "BACKGROUND")
+        glow:SetAllPoints()
+        glow:SetColorTexture(1, 0.5, 0, 0.18)
+        for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" },
+            { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+            local line = frame:CreateTexture(nil, "OVERLAY")
+            line:SetColorTexture(1, 0.5, 0, 0.9)
+            line:SetPoint(side[1])
+            line:SetPoint(side[2])
+            line:SetSize(2, 2)
+        end
+        highlights[i] = frame
+    end
+    return highlights[i]
+end
+
+-- [item] = true: what the vendor sells for the aim, empty without one or with the highlight off
+local function AimOffers()
+    local offers, settings = {}, ns.GetDB()
+    local char = settings.enabled and settings.highlightAim and ns.GetCharacter()
+    local plan = char and ns.GetPlan()
+    if plan and plan.aim then
+        for _, id in ipairs(ns.OffersOf(plan.aim, ns.HeldItems(char))) do
+            offers[id] = true
+        end
+    end
+    return offers
+end
+
+-- Lay the highlight over the aim's offers on the page shown, as MerchantFrame_Update counts them
+function ns.UpdateHighlights()
+    if not (MerchantFrame and MerchantFrame:IsShown()) then
+        return
+    end
+    local offers = MerchantFrame.selectedTab == 1 and AimOffers() or {}
+    local page, size = ns.Number(MerchantFrame.page) or 1, ns.Number(MERCHANT_ITEMS_PER_PAGE) or 10
+    local count = ns.Number(ns.Ask(GetMerchantNumItems)) or 0
+    for i = 1, size do
+        local index = (page - 1) * size + i
+        local shown = index <= count and offers[OfferItem(index) or 0] == true
+        local frame = shown and Highlight(i) or highlights[i]
+        if frame then
+            frame:SetShown(shown)
+        end
+    end
+end
+
+-- The merchant window calls this function at every page and every change of its list
+if hooksecurefunc and type(MerchantFrame_Update) == "function" then
+    hooksecurefunc("MerchantFrame_Update", function()
+        ns.UpdateHighlights()
+    end)
+end
+
+--------------------------------------------------------------------------------
+-- The way to a vendor (FRV-682)
+--------------------------------------------------------------------------------
+
+-- The TomTom waypoint and the map pin this AddOn has set: { npc, uid } and { npc, map, x, y }
+local waypoint, pin
+
+-- Take back the waypoint or pin this AddOn has set (with npc: only the one to that vendor), never one of the player's
+local function ClearWay(npc)
+    if waypoint and (not npc or waypoint.npc == npc) then
+        local old = waypoint.uid
+        waypoint = nil
+        if TomTom and ns.Ask(TomTom.IsValidWaypoint, TomTom, old) then
+            pcall(TomTom.RemoveWaypoint, TomTom, old)
+        end
+    end
+    if pin and (not npc or pin.npc == npc) then
+        local mine, point = pin, ns.Ask(C_Map.GetUserWaypoint)
+        pin = nil
+        if type(point) == "table" and point.uiMapID == mine.map and point.position
+            and math.abs(point.position.x - mine.x) < 0.0005 and math.abs(point.position.y - mine.y) < 0.0005 then
+            pcall(C_Map.ClearUserWaypoint)
+        end
+    end
+end
+
+-- Whether TomTom has taken a waypoint to the vendor
+local function SetTomTom(npc, vendor, x, y)
+    if not (TomTom and TomTom.AddWaypoint) then
+        return false
+    elseif ns.Ask(TomTom.WaypointExists, TomTom, vendor.map, x, y, vendor.name) then
+        -- the player has set the same one: it stays theirs
+        return true
+    end
+    local uid = ns.Ask(TomTom.AddWaypoint, TomTom, vendor.map, x, y, { title = vendor.name, persistent = false,
+        minimap = true, world = true, crazy = true, from = "Forever PvP Gearing" })
+    waypoint = type(uid) == "table" and { npc = npc, uid = uid } or nil
+    return waypoint ~= nil
+end
+
+-- Whether the game's map has taken a pin at the vendor, which the game then points to
+local function SetPin(npc, vendor, x, y)
+    if not (C_Map and UiMapPoint and ns.Ask(C_Map.CanSetUserWaypointOnMap, vendor.map)) then
+        return false
+    end
+    local point = ns.Ask(UiMapPoint.CreateFromCoordinates, vendor.map, x, y)
+    if not point or ns.Ask(C_Map.SetUserWaypoint, point) ~= true then
+        return false
+    end
+    pin = { npc = npc, map = vendor.map, x = x, y = y }
+    pcall(C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+    return true
+end
+
+-- Show the way to a vendor: TomTom, else the map's pin, else its place in the chat. A pin of the player's own stays
+function ns.ShowWay(npc)
+    local vendor = ns.VENDORS[npc]
+    local x, y, text = vendor.x / 100, vendor.y / 100, ns.VendorPlace(vendor)
+    ClearWay()
+    if SetTomTom(npc, vendor, x, y) then
+        ns.Print(L.WAY_TOMTOM, text)
+    elseif C_Map and ns.Ask(C_Map.HasUserWaypoint) then
+        ns.Print(L.WAY_OWN_PIN, text)
+    elseif SetPin(npc, vendor, x, y) then
+        ns.Print(L.WAY_PIN, text)
+    else
+        ns.Print(L.WAY_CHAT, text)
+    end
+end
+
+-- /fpg way: to the vendor of the aim
+function ns.ShowAimWay()
+    local plan, info = ns.GetPlan()
+    local npc
+    if plan and plan.aim then
+        npc = select(2, ns.StepVendor(plan.aim, info.state.faction))
+    end
+    if npc then
+        ns.ShowWay(npc)
+    else
+        ns.Print(L.WAY_NONE)
+    end
+end
+
+--------------------------------------------------------------------------------
 -- When it reads
 --------------------------------------------------------------------------------
 
@@ -194,6 +349,11 @@ events:RegisterEvent("MERCHANT_CLOSED")
 events:SetScript("OnEvent", function(_, event)
     if event == "MERCHANT_SHOW" then
         open, visit = true, visit + 1
+        -- arrived: the way there is done
+        local npc = MerchantNPC()
+        if npc then
+            ClearWay(npc)
+        end
         Scan(READ_AGAIN)
     elseif event == "MERCHANT_CLOSED" then
         open = false

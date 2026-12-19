@@ -1,0 +1,166 @@
+local _, ns = ...
+
+-- The alerts (FRV-682): the aim can be bought (a chat line, a short text on the screen, a sound), Honor or a mark
+-- nearly full, the week's cap of Rank Points reached, and what is left for the aim after a battleground. Which are due
+-- is decided in Advice.lua (ns.DueAlerts). In a battleground and in a fight there is only the chat line: the text and
+-- the sound come after it.
+
+local L = ns.L
+local COLOR = ns.COLOR
+
+local ipairs = ipairs
+local type = type
+local string_format = string.format
+local CreateFrame = CreateFrame
+
+-- The text on the screen: how long it stays and fades, seconds, and its place above the middle, of the screen's height
+local TEXT_SHOW, TEXT_FADE = 6, 1.5
+local TEXT_PLACE = 0.2
+local TEXT_WIDTH = 700
+
+-- What this login was told already (ns.DueAlerts)
+local session = {}
+-- The aim whose text and sound wait for the end of a fight or battleground (ns.StepKey)
+local waiting
+
+local function IsBusy()
+    return InCombatLockdown() or ns.InBattleground()
+end
+
+--------------------------------------------------------------------------------
+-- The text on the screen and the sound
+--------------------------------------------------------------------------------
+
+local box
+
+local function CreateBox()
+    box = CreateFrame("Frame", "ForeverPvPGearingAlert", UIParent)
+    box:SetSize(TEXT_WIDTH, 60)
+    box:SetPoint("CENTER", UIParent, "CENTER", 0, UIParent:GetHeight() * TEXT_PLACE)
+    box:SetFrameStrata("HIGH")
+    box:EnableMouse(false)
+    box.text = box:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    box.text:SetPoint("CENTER")
+    box.text:SetWidth(TEXT_WIDTH)
+    box:SetScript("OnUpdate", function(self, elapsed)
+        self.left = self.left - elapsed
+        if self.left <= 0 then
+            self:Hide()
+        elseif self.left < TEXT_FADE then
+            self:SetAlpha(self.left / TEXT_FADE)
+        end
+    end)
+end
+
+local function ShowText(text)
+    if not box then
+        CreateBox()
+    end
+    box.text:SetText(text)
+    box.left = TEXT_SHOW + TEXT_FADE
+    box:SetAlpha(1)
+    box:Show()
+end
+
+-- The aim's text and sound, as the settings have them
+local function Announce(aim)
+    local settings = ns.GetDB()
+    if settings.alertText then
+        ShowText(string_format(L.ALERT_AIM_SCREEN, ns.ItemsText(aim, ns.ItemName)))
+    end
+    if settings.alertSound and PlaySound and SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_COMPLETE then
+        PlaySound(SOUNDKIT.IG_QUEST_LIST_COMPLETE, "Master")
+    end
+end
+
+-- Show what waited once nothing holds it back, if it is still true
+local function AnnounceWaiting(plan)
+    if not waiting or IsBusy() then
+        return
+    end
+    local aim, key = plan and plan.aim, waiting
+    waiting = nil
+    if aim and aim.now and ns.StepKey(aim) == key and ns.GetDB().enabled and ns.GetDB().alertAim then
+        Announce(aim)
+    end
+end
+
+--------------------------------------------------------------------------------
+-- The alerts
+--------------------------------------------------------------------------------
+
+-- An item's name inside a chat line's orange value
+local function Item(id)
+    return ns.ItemText(id) .. COLOR.ORANGE
+end
+
+-- "[Premier Chainmail Pauldrons], Captain Dirgehammer, Champion's Hall, Stormwind (75.9, 66.9)"
+local function WhatAndWhere(step, faction)
+    local vendor = ns.StepVendor(step, faction)
+    return ns.ItemsText(step, Item) .. (vendor and ", " .. ns.VendorPlace(vendor) or "")
+end
+
+local TELL = {
+    aim = function(due, plan, state)
+        ns.Print(L.ALERT_AIM, WhatAndWhere(due.step, state.faction))
+        waiting = ns.StepKey(due.step)
+        AnnounceWaiting(plan)
+    end,
+    honor = function(due, plan, state)
+        local text = L.ALERT_HONOR_NOTHING
+        if due.step then
+            text = string_format(L.ALERT_HONOR_BUY, WhatAndWhere(due.step, state.faction))
+        elseif plan.aim then
+            text = string_format(L.ALERT_HONOR_SAVE, ns.ItemsText(plan.aim, Item))
+        end
+        ns.Print(string_format(L.ALERT_HONOR, ns.Thousands(state.honor), ns.Thousands(state.honorCap)), text)
+    end,
+    marks = function(due)
+        ns.Print(string_format(L.ALERT_MARKS, L.BATTLEGROUNDS[due.mark.battleground]),
+            string_format(L.ALERT_MARKS_VALUE, due.mark.count, ns.MAX_MARKS))
+    end,
+    rank = function(_, _, state)
+        ns.Print(L.ALERT_RANK, string_format(L.ALERT_RANK_VALUE, state.rank.level))
+    end
+}
+
+-- A new plan: tell what is due. Not while the values of items are still missing: the aim may be another then
+ns.OnPlanChanged(function(plan, info, loading)
+    local char = ns.GetCharacter()
+    -- no Honor yet: nothing of this character has been read
+    if not (plan and char and char.honor) or loading or not ns.GetDB().enabled then
+        return
+    end
+    char.told = type(char.told) == "table" and char.told or {}
+    for _, due in ipairs(ns.DueAlerts(ns.StatusOf(char), plan, ns.GetDB(), char.told, session)) do
+        TELL[due.kind](due, plan, info.state)
+    end
+    AnnounceWaiting(plan)
+end)
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:SetScript("OnEvent", function()
+    if waiting then
+        AnnounceWaiting((ns.GetPlan()))
+    end
+end)
+
+-- What is left for the aim, for the line after a battleground; nil without an aim or while its items still load
+function ns.AimLeftText()
+    local plan, info = ns.GetPlan(true)
+    if not (plan and plan.aim) or info.loading > 0 then
+        return nil
+    end
+    return ns.ToGoText(plan.aim, ns.LineContext(info, Item))
+end
+
+-- Turn an alert's setting (a key of ns.ALERTS) on or off
+function ns.SetAlert(key, on)
+    ns.GetDB()[key] = on
+    ns.PlanChanged()
+    if ns.RefreshSettingsPanel then
+        ns.RefreshSettingsPanel()
+    end
+end

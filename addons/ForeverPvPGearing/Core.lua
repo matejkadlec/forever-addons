@@ -37,7 +37,16 @@ ns.COLOR = {
 ns.DEFAULTS = {
     enabled = true,
     -- the PvP trinket is the plan's aim until it is owned (FRV-680)
-    trinketFirst = true
+    trinketFirst = true,
+    -- the alerts (ns.ALERTS, FRV-682)
+    alertAim = true,
+    alertText = true,
+    alertSound = true,
+    alertGame = true,
+    alertHonor = true,
+    alertMarks = true,
+    alertRank = true,
+    highlightAim = true
 }
 
 -- The format of ForeverPvPGearingDB: { version, characters = { ["<realm>-<name>"] = {} }, prices = {} }; what a
@@ -742,12 +751,12 @@ end
 --------------------------------------------------------------------------------
 
 -- What a typed /fpg asks for: the subcommand's entry and its arguments, or nil with "unknown" or "arguments" and the
--- word typed. Nothing typed is the help. An entry's args: how many words it takes, "text" for one or more as one text,
+-- word typed. Nothing typed is the entry "". An entry's args: how many words it takes, "text" for one or more as one text,
 -- "any" for that or none
 function ns.ParseCommand(text, subcommands)
     text = string_lower(strtrim(text or ""))
     if text == "" then
-        return subcommands.help, ""
+        return subcommands[""], ""
     end
     local word, args = strsplit(" ", text, 2)
     args = strtrim(args or "")

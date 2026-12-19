@@ -1,0 +1,447 @@
+local H = require("harness")
+local P = require("pvp_client")
+
+-- ForeverPvPGearing's "what to do" line and its alerts (FRV-682, Advice.lua): each template from a step's numbers, the
+-- rounding of games and time, the battleground that pays best, the weeks to a rank; which alerts are due and that none
+-- comes twice; then Alerts.lua and Vendor.lua on a faked client: the chat, the text and sound that wait for the end of
+-- a fight or battleground, the way to the vendor, the aim's offer in the merchant window.
+
+local Load, Has = P.Load, P.Has
+local WARSONG, ARATHI, ALTERAC, DARKSPEAR = 20558, 20559, 20560, 274895
+local FEET, FEET_EPIC, FEET_SEAL = 272713, 272771, 275243
+local SHOULDER, HANDS, TRINKET, BOW = 272736, 272715, 274445, 272841
+local NAMES = { [FEET] = "Premier Chainmail Boots", [FEET_EPIC] = "Premier Knight-Champion's Chainmail Boots",
+    [FEET_SEAL] = "Premier Emboldened Feet Seal", [SHOULDER] = "Premier Chainmail Pauldrons",
+    [HANDS] = "Premier Chainmail Gauntlets", [TRINKET] = "Insignia of the Alliance", [BOW] = "Premier Marshal's Bullseye" }
+
+local function Name(id)
+    return NAMES[id] or "Item " .. id
+end
+
+-- The line's context, over: what differs. Warsong Gulch pays 1,530 Honor an hour, a game of Arathi Basin takes 17.5
+-- minutes; every price seen at the vendor
+local function Context(over)
+    local prices = {}
+    for id in pairs(NAMES) do prices[id] = { honor = 1 } end
+    local context = { name = Name, faction = "Alliance", prices = prices, weekHours = 10, weekLeft = 0.5,
+        rank = { level = 7, total = 5000, weekLevel = 8 }, rankTotals = { [8] = 5600, [9] = 6240 },
+        play = { best = 2, [1] = { hours = 0.5, honor = 400, marks = 2, estimate = true },
+            [2] = { hours = 0.25, honor = 382.5, marks = 1.8 }, [3] = { hours = 17.5 / 60, honor = 300, marks = 1.5 },
+            [1157] = { hours = 0.25, honor = 300, marks = 2, estimate = true } } }
+    for key, value in pairs(over or {}) do context[key] = value end
+    if over and over.play == false then context.play = nil end
+    if over and over.rank == false then context.rank = nil end
+    return context
+end
+
+-- A step for one item or more: honor and marks missing, over: what differs
+local function Step(items, honor, marks, over)
+    local step = { items = items, gain = 10, price = { honor = 6350, gold = 0, marks = { [ARATHI] = 10 } },
+        missing = { honor = honor, marks = marks or {} }, rank = 0, wait = 0, now = false, bonuses = {} }
+    for key, value in pairs(over or {}) do step[key] = value end
+    return step
+end
+
+H.test("Honor and marks missing: the games of those battlegrounds and their time", function()
+    local ns = Load()
+    local step = Step({ SHOULDER }, 3350, { [ARATHI] = 6 }, { earn = 4 * 17.5 / 60, games = { [3] = 4 } })
+    H.eq(ns.StepLine(step, Context()), "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to go, "
+        .. "about 4 Arathi Basin games (about 1 h 10 min at your rates)", "word for word")
+    step = Step({ SHOULDER }, 0, { [ARATHI] = 1 }, { earn = 0.3, games = { [3] = 1 } })
+    H.eq(ns.StepLine(step, Context()), "Premier Chainmail Pauldrons: 1 Arathi Basin mark to go, "
+        .. "about 1 Arathi Basin game (about 20 min at your rates)", "one of each")
+    -- the rest of the Honor comes from another battleground: half a game is one to play
+    step = Step({ SHOULDER, HANDS }, 5000.2, { [WARSONG] = 2, [ARATHI] = 6 }, { earn = 12.4, games = { [2] = 8.2, [3] = 4 } })
+    H.eq(ns.StepLine(step, Context()), "Premier Chainmail Pauldrons + Premier Chainmail Gauntlets: 5,001 Honor, "
+        .. "2 Warsong Gulch marks and 6 Arathi Basin marks to go, about 9 Warsong Gulch and 4 Arathi Basin games "
+        .. "(about 12 h at your rates)", "several")
+    step = Step({ SHOULDER }, 0, { [ALTERAC] = 4 }, { earn = 1, games = { [1] = 2.00001 } })
+    H.eq(ns.StepLine(step, Context()), "Premier Chainmail Pauldrons: 4 Alterac Valley marks to go, "
+        .. "about 2 Alterac Valley games (about 1 h, partly an estimate)", "an estimated rate")
+end)
+
+H.test("only Honor missing: the battleground that pays best", function()
+    local ns = Load()
+    H.eq(ns.StepLine(Step({ TRINKET }, 2100, nil, { earn = 2100 / 1530, games = { [2] = 5.5 } }), Context()),
+        "Insignia of the Alliance: 2,100 Honor to go: Warsong Gulch pays you best (about 1,530 an hour), about 1 h 20 min")
+end)
+
+H.test("the time: five minutes at least, whole hours from ten on", function()
+    local ns = Load()
+    for hours, text in pairs({ [0.01] = "5 min", [0.7] = "40 min", [0.99] = "1 h", [1.99] = "2 h", [9.5] = "9 h 30 min",
+        [9.98] = "10 h", [10.4] = "10 h", [26.6] = "27 h" }) do
+        H.eq(ns.TimeText(hours), text, hours .. " hours")
+    end
+end)
+
+H.test("no rates yet: how to get them", function()
+    local ns = Load()
+    H.eq(ns.StepLine(Step({ SHOULDER }, 3350, { [ARATHI] = 6 }), Context({ play = false })), "Premier Chainmail Pauldrons: "
+        .. "3,350 Honor and 6 Arathi Basin marks to go; play 3 games in a battleground and I can estimate the time")
+end)
+
+H.test("a rank missing: the Rank Points to it, this week's cap, the weeks", function()
+    local ns = Load()
+    local function Line(wait, over, step)
+        step = step or Step({ FEET_EPIC }, 0, nil, { price = { honor = 1500, gold = 0, marks = {} } })
+        step.rank, step.wait = 9, wait
+        return (ns.StepLine(step, Context(over)))
+    end
+    local start = "Premier Emboldened Feet Seal for your Premier Chainmail Boots needs Rank 9. You are Rank 7 with 1,240 "
+        .. "Rank Points to go; this week's cap allows Rank 8: "
+    H.eq(Line(21), start .. "about 2 weeks", "word for word")
+    H.eq(Line(4), start .. "this week", "before the reset")
+    H.eq(Line(5), start .. "about 1 week", "right after it")
+    H.eq(Line(21, { paceEstimate = true }), start .. "about 2 weeks (an estimate)", "the pace is not measured")
+    local step = Step({ BOW }, 3350, nil, { earn = 2, games = { [2] = 8 } })
+    H.eq(Line(21, nil, step), "Premier Marshal's Bullseye: 3,350 Honor to go: Warsong Gulch pays you best (about 1,530 an "
+        .. "hour), about 2 h. It also needs Rank 9. You are Rank 7 with 1,240 Rank Points to go; this week's cap allows "
+        .. "Rank 8: about 2 weeks", "Honor too")
+    step = Step({ BOW }, 0)
+    step.rank, step.wait = 9, nil
+    H.eq(ns.StepLine(step, Context()), "Premier Marshal's Bullseye needs Rank 9. You are Rank 7 with 1,240 Rank Points to "
+        .. "go; this week's cap allows Rank 8: not in sight", "never at this pace")
+    H.eq(ns.StepLine(step, Context({ rank = false })),
+        "Premier Marshal's Bullseye needs Rank 9. The game does not tell your rank now", "no rank told")
+end)
+
+H.test("it can be bought: the vendor and its place", function()
+    local ns = Load()
+    H.eq(ns.StepLine(Step({ SHOULDER }, 0, nil, { now = true }), Context()), "Premier Chainmail Pauldrons: you can buy it "
+        .. "now: Captain Dirgehammer, Champion's Hall, Stormwind (75.9, 66.9)", "one")
+    H.eq(ns.StepLine(Step({ FEET, HANDS }, 0, nil, { now = true }), Context()), "Premier Chainmail Boots + Premier Chainmail "
+        .. "Gauntlets: you can buy them now: Captain Dirgehammer, Champion's Hall, Stormwind (75.9, 66.9)", "two")
+    H.eq(ns.VendorPlace((ns.VendorOf("armor", "Horde"))), "Lady Palanseer, Hall of Legends, Orgrimmar (about 37.2, 64.6)",
+        "not seen in game")
+    for _, vendor in pairs(ns.VENDORS) do H.eq(type(ns.L.PLACES[vendor.map]), "string", vendor.name) end
+end)
+
+H.test("a seal: bought and used, or only used", function()
+    local ns = Load()
+    local step = Step({ FEET_EPIC }, 0, nil, { now = true, rank = 9, price = { honor = 1500, gold = 0, marks = {} } })
+    H.eq(ns.StepLine(step, Context()), "Buy the Premier Emboldened Feet Seal (1,500 Honor) and use it on your Premier "
+        .. "Chainmail Boots: Captain Dirgehammer, Champion's Hall, Stormwind (75.9, 66.9)", "to buy")
+    step.price.honor = 0
+    H.eq(ns.StepLine(step, Context()), "Use your Premier Emboldened Feet Seal on your Premier Chainmail Boots", "held")
+    H.eq(select(2, ns.StepLine(step, Context({ prices = {} }))), nil, "no price to confirm")
+    H.same(ns.OffersOf(step, {}), { FEET_SEAL }, "what the vendor sells for it")
+    H.same(ns.OffersOf(step, { [FEET_SEAL] = 1 }), {}, "nothing")
+    H.same(ns.OffersOf(Step({ FEET, FEET_EPIC, HANDS }, 0), {}), { FEET, FEET_SEAL, HANDS }, "with the blue piece")
+end)
+
+H.test("a price no vendor has shown is said", function()
+    local ns = Load()
+    local step = Step({ FEET, HANDS }, 0, nil, { now = true })
+    local _, warning = ns.StepLine(step, Context({ prices = { [FEET] = { honor = 1 } } }))
+    H.eq(warning, "This price is not confirmed at the vendor yet", "one of two")
+    H.eq(select(2, ns.StepLine(step, Context())), nil, "both seen")
+end)
+
+H.test("what is left after a battleground", function()
+    local ns = Load()
+    H.eq(ns.ToGoText(Step({ SHOULDER }, 2912), Context()), "2,912 Honor to go for Premier Chainmail Pauldrons", "Honor")
+    H.eq(ns.ToGoText(Step({ SHOULDER }, 0, nil, { now = true }), Context()), "you can buy Premier Chainmail Pauldrons now")
+    H.eq(ns.ToGoText(Step({ BOW }, 0, nil, { rank = 9, wait = 5 }), Context()),
+        "1,240 Rank Points to go for Premier Marshal's Bullseye", "a rank")
+    H.eq(ns.ToGoText(Step({ BOW }, 0, nil, { rank = 9 }), Context({ rank = false })),
+        "Rank 9 to go for Premier Marshal's Bullseye", "no rank told")
+end)
+
+--------------------------------------------------------------------------------
+-- Which alerts are due
+--------------------------------------------------------------------------------
+
+-- The kinds due, "honor 272736" with what to buy
+local function Due(ns, status, plan, told, session, settings)
+    local kinds = {}
+    for i, due in ipairs(ns.DueAlerts(status, plan, settings or ns.DEFAULTS, told, session)) do
+        kinds[i] = due.kind .. (due.step and " " .. ns.StepKey(due.step) or due.mark and " " .. due.mark.item or "")
+    end
+    return table.concat(kinds, ", ")
+end
+
+local function Status(ns, honor, marks, rank)
+    return ns.StatusOf({ honor = { amount = honor, cap = 25000 }, bags = marks, rank = rank })
+end
+
+H.test("the aim's alert comes once per aim, also over a login", function()
+    local ns = Load()
+    local low, told, session = Status(ns, 5000), {}, {}
+    local aim = Step({ SHOULDER }, 10)
+    local plan = { aim = aim, steps = { aim } }
+    H.eq(Due(ns, low, plan, told, session), "", "not yet")
+    aim.now = true
+    H.eq(Due(ns, low, plan, told, session, P.Settings(ns, { alertAim = false })), "", "switched off")
+    H.eq(Due(ns, low, plan, told, session), "aim 272736", "on again: it was not told")
+    H.eq(Due(ns, low, plan, told, session), "", "told")
+    H.eq(Due(ns, low, plan, told, {}), "", "the next login")
+    local other = Step({ FEET }, 0, nil, { now = true })
+    H.eq(Due(ns, low, { aim = other, steps = { other } }, told, session), "aim 272713", "another aim")
+    H.eq(Due(ns, low, plan, told, session), "", "the first one again")
+end)
+
+H.test("Honor nearly full: what to buy now, once per step and login", function()
+    local ns = Load()
+    local told, session = {}, {}
+    local aim, first = Step({ BOW }, 10, nil, { rank = 14 }), Step({ SHOULDER }, 0, nil, { now = true })
+    local plan = { aim = aim, steps = { first, aim } }
+    H.eq(Due(ns, Status(ns, 22499), plan, told, session), "", "below 90%")
+    H.eq(Due(ns, Status(ns, 22500), plan, told, session), "honor 272736", "at it")
+    H.eq(Due(ns, Status(ns, 25000), plan, told, session), "", "told")
+    H.eq(Due(ns, Status(ns, 25000), { aim = aim, steps = { aim } }, told, session), "honor", "nothing can be bought")
+    H.eq(Due(ns, Status(ns, 25000), { steps = {} }, told, session), "", "said once")
+    H.eq(Due(ns, Status(ns, 25000), plan, told, {}), "honor 272736", "the next login")
+    -- the aim's own alert names the purchase already
+    local now = { aim = first, steps = { first } }
+    H.eq(Due(ns, Status(ns, 25000), now, {}, {}), "aim 272736", "one line for both")
+    H.eq(Due(ns, Status(ns, 25000), now, {}, {}, P.Settings(ns, { alertAim = false, alertHonor = false })), "", "off")
+end)
+
+H.test("a mark at 28, and the week's cap of Rank Points", function()
+    local ns = Load()
+    local told, session, plan = {}, {}, { steps = {} }
+    local rank = { level = 7, total = 5599, weekLevel = 8, weekCap = 5600 }
+    local full = Status(ns, 0, { [WARSONG] = 28, [DARKSPEAR] = 30, [ARATHI] = 27 }, rank)
+    H.eq(Due(ns, full, plan, told, session), "marks 20558, marks 274895", "two marks")
+    rank.total = 5600
+    H.eq(Due(ns, full, plan, told, session), "rank", "the cap")
+    H.eq(Due(ns, full, plan, told, {}, P.Settings(ns, { alertMarks = false })), "", "once a week, not per login")
+    rank.weekCap, rank.total = 6240, 6240
+    H.eq(Due(ns, full, plan, told, session), "rank", "the next week's")
+    H.eq(Due(ns, full, plan, {}, {}, P.Settings(ns, { alertMarks = false, alertRank = false })), "", "off")
+end)
+
+--------------------------------------------------------------------------------
+-- On a faked client
+--------------------------------------------------------------------------------
+
+-- A hunter without gear whose aim is the PvP trinket; env.honor, env.bags = { { item, count }, ... }
+local function Client(env)
+    env.honor, env.bags, env.combat, env.instance = 5000, { { 6948, 1 } }, false, 0
+    env.InCombatLockdown = function() return env.combat end
+    env.GetInstanceInfo = function() return "", "", 0, "", 0, 0, false, env.instance end
+    env.C_Container = {
+        GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end,
+        GetContainerItemID = function(_, slot) return env.bags[slot] and env.bags[slot][1] end,
+        GetContainerItemInfo = function(_, slot) return { stackCount = env.bags[slot][2] } end
+    }
+    env.GetInventoryItemID = function() return nil end
+    env.C_CurrencyInfo = { GetCurrencyInfo = function(id)
+        return id == 1792 and { quantity = env.honor, maxQuantity = 25000 } or nil
+    end }
+    env.C_MajorFactions = {
+        GetMajorFactionProgressionInfo = function()
+            return { renownLevel = 5, renownReputationEarned = 300, renownLevelThreshold = 1500,
+                currentWeekProgressiveMaxLevel = 12 }
+        end,
+        GetTotalReputationForRenownLevel = function(_, level) return level * 1000 end
+    }
+    env.C_Item = {
+        GetItemInfo = function(id)
+            id = type(id) == "number" and id or tonumber(id:match("item:(%d+)"))
+            return Name(id), "|Hitem:" .. id .. "::::|h[" .. Name(id) .. "]|h", 3
+        end,
+        GetItemStats = function() return { ITEM_MOD_AGILITY_SHORT = 10 } end
+    }
+end
+
+local function Started(settings, data, before)
+    local ns, env = Load(settings, data, function(new)
+        Client(new)
+        if before then before(new) end
+    end)
+    env.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+    env.Advance(6)
+    local function Chat()
+        local text = P.Plain(env)
+        env.printed = {}
+        return text
+    end
+    local function Honor(amount)
+        env.honor = amount
+        env.FireEvent("CURRENCY_DISPLAY_UPDATE", 1792)
+        env.Advance(8)
+        return Chat()
+    end
+    return ns, env, Chat, Honor
+end
+
+local AIM = "[FPG] You can buy your PvP reward now: |Hitem:274445::::|h[Insignia of the Alliance]|h, Master Sergeant Biggins, "
+    .. "Champion's Hall, Stormwind (75.2, 67.3)"
+
+H.test("the aim can be bought: a chat line, a text that fades, a sound, once", function()
+    local _, env, Chat, Honor = Started()
+    H.eq(Chat(), "", "nothing yet")
+    H.eq(Honor(5250), AIM, "chat")
+    local box = env.ForeverPvPGearingAlert
+    H.eq(box:IsShown(), true, "the text")
+    H.eq(box.text:GetText(), "You can buy Insignia of the Alliance now", "what it says")
+    H.same(env.sounds, { 878 }, "the sound")
+    box.scripts.OnUpdate(box, 5)
+    H.eq(box:IsShown(), true, "still there")
+    box.scripts.OnUpdate(box, 5)
+    H.eq(box:IsShown(), false, "gone")
+    H.eq(Honor(5260), "", "once")
+    local _, _, Later = Started(nil, env.ForeverPvPGearingDB, function(new) new.honor = 5300 end)
+    H.eq(Later(), "", "not at the next login")
+end)
+
+H.test("in a fight or a battleground only the chat line; the text and the sound after it", function()
+    local _, env, _, Honor = Started(nil, nil, function(new) new.combat = true end)
+    H.eq(Honor(5250), AIM, "the chat line at once")
+    H.eq(env.ForeverPvPGearingAlert, nil, "no text in the fight")
+    H.eq(#env.sounds, 0, "no sound")
+    env.combat, env.instance = false, 489
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    H.eq(env.ForeverPvPGearingAlert, nil, "still in the battleground")
+    env.instance = 0
+    env.FireEvent("PLAYER_ENTERING_WORLD", false, false)
+    H.eq(env.ForeverPvPGearingAlert:IsShown(), true, "outside")
+    H.eq(#env.sounds, 1, "with its sound")
+    -- what waited and is no longer true stays away
+    _, env, _, Honor = Started({ alertSound = false }, nil, function(new) new.combat = true end)
+    Honor(5250)
+    env.honor, env.combat = 100, false
+    env.FireEvent("CURRENCY_DISPLAY_UPDATE", 1792)
+    env.Advance(8)
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    H.eq(env.ForeverPvPGearingAlert, nil, "spent meanwhile")
+end)
+
+H.test("the other alerts in the chat, and none while the AddOn is off", function()
+    local _, _, Chat = Started({ alertAim = false }, nil, function(new)
+        new.honor, new.bags[2] = 23000, { ARATHI, 29 }
+    end)
+    local text = Chat()
+    Has(text, "[FPG] Your Honor is nearly full (23,000 of 25,000). Buy now: |Hitem:274445")
+    Has(text, "[FPG] Your Arathi Basin marks are nearly full: 29 of 30")
+    local _, _, Off = Started({ enabled = false }, nil, function(new) new.honor = 25000 end)
+    H.eq(Off(), "", "off")
+end)
+
+-- A vendor at Captain Dirgehammer's with these offers, ten on a page
+local function Merchant(env, offers)
+    env.npcGUID = "Creature-0-6842-0-11-12781-00001234"
+    env.GetMerchantNumItems = function() return #offers end
+    env.GetMerchantItemID = function(i) return offers[i] end
+    env.MERCHANT_ITEMS_PER_PAGE = 10
+    env.MerchantFrame = env.CreateFrame()
+    env.MerchantFrame.page, env.MerchantFrame.selectedTab = 1, 1
+    for i = 1, 12 do env["MerchantItem" .. i] = env.CreateFrame() end
+    env.MerchantFrame_Update = function() end
+end
+
+H.test("the aim's offer is marked in the merchant window, on its page only", function()
+    local offers = {}
+    for i = 1, 13 do offers[i] = 6000 + i end
+    offers[12] = TRINKET
+    local ns, env
+    local made = {}
+    ns, env = Started(nil, nil, function(new)
+        Merchant(new, offers)
+        local create = new.CreateFrame
+        new.CreateFrame = function(kind, name, parent, template)
+            local frame = create(kind, name, parent, template)
+            if parent == new.MerchantFrame then made[#made + 1] = frame end
+            return frame
+        end
+    end)
+    env.MerchantFrame:Show()
+    env.FireEvent("MERCHANT_SHOW")
+    env.MerchantFrame_Update()
+    H.eq(#made, 0, "not on the first page")
+    env.MerchantFrame.page = 2
+    env.MerchantFrame_Update()
+    H.eq(#made, 1, "one mark")
+    H.eq(made[1]:IsShown(), true, "shown")
+    env.MerchantFrame.page = 1
+    env.MerchantFrame_Update()
+    H.eq(made[1]:IsShown(), false, "turned back")
+    env.MerchantFrame.page = 2
+    env.MerchantFrame_Update()
+    env.MerchantFrame.selectedTab = 2
+    env.MerchantFrame_Update()
+    H.eq(made[1]:IsShown(), false, "the buyback tab")
+    env.MerchantFrame.selectedTab = 1
+    ns.SetAlert("highlightAim", false)
+    env.Advance(1)
+    H.eq(made[1]:IsShown(), false, "switched off")
+end)
+
+-- TomTom as Vendor.lua uses it: its waypoints in env.ways
+local function TomTom(env)
+    env.ways = {}
+    local function Key(map, x, y, title) return map .. " " .. x .. " " .. y .. " " .. title end
+    env.TomTom = {
+        WaypointExists = function(_, map, x, y, title) return env.ways[Key(map, x, y, title)] ~= nil end,
+        AddWaypoint = function(_, map, x, y, options)
+            local uid = { map, x, y, title = options.title }
+            env.ways[Key(map, x, y, options.title)] = uid
+            return uid
+        end,
+        IsValidWaypoint = function(_, uid) return env.ways[Key(uid[1], uid[2], uid[3], uid.title)] ~= nil end,
+        RemoveWaypoint = function(_, uid) env.ways[Key(uid[1], uid[2], uid[3], uid.title)] = nil end
+    }
+end
+
+-- The game's own map pin in env.pin
+local function Pins(env)
+    env.UiMapPoint = { CreateFromCoordinates = function(map, x, y) return { uiMapID = map, position = { x = x, y = y } } end }
+    env.C_Map.CanSetUserWaypointOnMap = function(map) return map == 1453 end
+    env.C_Map.HasUserWaypoint = function() return env.pin ~= nil end
+    env.C_Map.GetUserWaypoint = function() return env.pin end
+    env.C_Map.ClearUserWaypoint = function() env.pin = nil end
+    env.C_Map.SetUserWaypoint = function(point)
+        env.pin = point
+        return true
+    end
+end
+
+local function Count(list)
+    local count = 0
+    for _ in pairs(list) do count = count + 1 end
+    return count
+end
+
+H.test("the way to the vendor with TomTom: one waypoint of its own, gone at the vendor", function()
+    local ns, env, Chat = Started(nil, nil, TomTom)
+    env.ways.mine = { 1453, 0.1, 0.1, title = "mine" }
+    env.SlashCmdList.FPG("way")
+    H.eq(Chat(), "[FPG] TomTom shows the way to Master Sergeant Biggins, Champion's Hall, Stormwind (75.2, 67.3)", "chat")
+    H.eq(Count(env.ways), 2, "set")
+    ns.ShowWay(12777)
+    H.eq(Count(env.ways), 2, "the earlier one is taken back")
+    env.npcGUID = "Creature-0-6842-0-11-1234-00001234"
+    env.FireEvent("MERCHANT_SHOW")
+    env.npcGUID = nil
+    env.FireEvent("MERCHANT_SHOW")
+    H.eq(Count(env.ways), 2, "another merchant, or one the game does not name")
+    env.npcGUID = "Creature-0-6842-0-11-12777-00001234"
+    env.FireEvent("MERCHANT_SHOW")
+    H.eq(Count(env.ways), 1, "there")
+    H.eq(env.ways.mine ~= nil, true, "the player's own stays")
+    -- the player has the same one already
+    local same = env.TomTom:AddWaypoint(1453, 0.759, 0.669, { title = "Captain Dirgehammer" })
+    ns.ShowWay(12777)
+    env.FireEvent("MERCHANT_SHOW")
+    H.eq(env.TomTom:IsValidWaypoint(same), true, "and stays theirs")
+end)
+
+H.test("the way without TomTom: the map's pin, never over the player's own, else the chat", function()
+    local ns, env, Chat = Started(nil, nil, Pins)
+    ns.ShowWay(12777)
+    H.eq(Chat(), "[FPG] A map pin shows the way to Captain Dirgehammer, Champion's Hall, Stormwind (75.9, 66.9)", "a pin")
+    ns.ShowWay(12781)
+    H.eq(env.pin.position.x, 0.752, "its own one moves")
+    local own = { uiMapID = 1453, position = { x = 0.2, y = 0.2 } }
+    env.pin = own
+    ns.ShowWay(12777)
+    Has(Chat(), "You have a map pin of your own, so I set none. Your vendor: Captain Dirgehammer")
+    H.eq(env.pin, own, "the player's pin stays")
+    env.npcGUID = "Creature-0-6842-0-11-12781-00001234"
+    env.FireEvent("MERCHANT_SHOW")
+    H.eq(env.pin, own, "also at the vendor")
+    env.pin = nil
+    ns.ShowWay(12792)
+    Has(Chat(), "[FPG] Your vendor: Lady Palanseer, Hall of Legends, Orgrimmar (about 37.2, 64.6)")
+end)

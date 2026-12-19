@@ -17,7 +17,8 @@ end
 
 H.test("a first login: the defaults, the version and the character's table", function()
     local ns, env = Load()
-    H.same(env.ForeverPvPGearingSettings, { enabled = true, trinketFirst = true }, "settings")
+    H.same(env.ForeverPvPGearingSettings, P.Settings(ns), "settings")
+    for _, alert in ipairs(ns.ALERTS) do H.eq(ns.DEFAULTS[alert.key], true, alert.name .. " is on") end
     H.same(env.ForeverPvPGearingDB, { version = 1, characters = { ["6842-Elfiehu Ntress"] = {} },
         prices = {} }, "data")
     H.eq(#env.printed, 0, "no loaded line of its own")
@@ -27,12 +28,13 @@ H.test("a first login: the defaults, the version and the character's table", fun
 end)
 
 H.test("the saved settings: a wrong value back to its default, an unknown one dropped, off stays off", function()
-    local _, env = Load({ enabled = "yes", old = 5 })
-    H.same(env.ForeverPvPGearingSettings, { enabled = true, trinketFirst = true }, "cleaned")
-    _, env = Load({ enabled = false, trinketFirst = false })
-    H.same(env.ForeverPvPGearingSettings, { enabled = false, trinketFirst = false }, "kept")
+    local ns, env = Load({ enabled = "yes", old = 5 })
+    H.same(env.ForeverPvPGearingSettings, P.Settings(ns), "cleaned")
+    _, env = Load({ enabled = false, trinketFirst = false, alertSound = false })
+    H.same(env.ForeverPvPGearingSettings, P.Settings(ns, { enabled = false, trinketFirst = false, alertSound = false }),
+        "kept")
     _, env = Load("broken", "broken")
-    H.same(env.ForeverPvPGearingSettings, { enabled = true, trinketFirst = true }, "no table")
+    H.same(env.ForeverPvPGearingSettings, P.Settings(ns), "no table")
     H.same(env.ForeverPvPGearingDB.version, 1, "no table of data")
 end)
 
@@ -74,7 +76,7 @@ H.test("/fpg on and off, help and the errors", function()
     H.eq(env.ForeverPvPGearingSettings.enabled, true, "on")
     local help = Type(env, "help")
     Has(help, "/fpg debug - ")
-    H.eq(help, Type(env, ""), "the bare command is the help")
+    H.eq(Type(env, ""), "", "the bare command is the window")
     Has(Type(env, "dance"), "[FPG] Failed to find subcommand 'dance'. Use /fpg help to see available commands")
     Has(Type(env, "on now"), "[FPG] Failed to execute command. Wrong number of arguments for 'on' (expected 0)")
     H.eq(env.ForeverPvPGearingSettings.enabled, true, "an error changes nothing")
@@ -160,9 +162,19 @@ H.test("the settings page's trinket checkbox, weights and Defaults", function()
     ns.SetWeights(ns.WeightsList()[5])
     H.same(ns.GetCharacter().weights, { profile = "healer" }, "picked in the menu")
     Type(env, "trinket")
+    -- an alert by its name, its checkbox, and what goes with the aim's alert
+    Has(Type(env, "alerts"), "aim - Your aim can be bought: on")
+    Has(Type(env, "alerts aim"), "[FPG] Your aim can be bought: off")
+    H.eq(env.ForeverPvPGearingSettings.alertAim, false, "switched")
+    H.eq(env.ForeverPvPGearingSettingsalertAim.checked, false, "its checkbox")
+    Has(Type(env, "alerts loud"), "Failed to find the alert 'loud'")
+    local marks = env.ForeverPvPGearingSettingsalertMarks
+    marks.checked = false
+    marks.scripts.OnClick(marks)
+    H.eq(env.ForeverPvPGearingSettings.alertMarks, false, "unticked")
     Type(env, "off")
     env.ForeverPvPGearingSettingsDefaults.scripts.OnClick()
-    H.same(env.ForeverPvPGearingSettings, { enabled = true, trinketFirst = true }, "Defaults")
+    H.same(env.ForeverPvPGearingSettings, P.Settings(ns), "Defaults")
     H.eq(ns.GetCharacter().weights, nil, "the default weights")
 end)
 

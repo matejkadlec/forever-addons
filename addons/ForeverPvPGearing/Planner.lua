@@ -2,8 +2,9 @@ local _, ns = ...
 
 -- The plan in the game (FRV-680): it gathers what Plan.lua works with (what the items are worth, by the Pawn AddOn's
 -- scale or the built-in weights, the character and its rates), makes the plan again when something changed, and has
--- /fpg plan, pin, unpin, skip, weights and trinket. Pawn's functions are looked up when they are called, each in
--- pcall: the AddOn works without Pawn.
+-- /fpg plan, pin, unpin, skip, weights and trinket. After a change it tells the window, the merchant's highlight and
+-- the alerts (ns.OnPlanChanged). Pawn's functions are looked up when they are called, each in pcall: the AddOn works
+-- without Pawn.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -26,6 +27,13 @@ local C_Timer = C_Timer
 
 -- The plan is made again when it is asked for after a change, and at least this often (its waits get shorter)
 local OLD = 60
+-- Those who show the plan are told this long after a change (the changes of a moment come together), in a fight and in
+-- a battleground not more often than this
+local TELL_AFTER, TELL_AFTER_BUSY = 0.5, 5
+-- A value that is still missing is asked for again after this many seconds, this many times
+local MISSING_AFTER, MISSING_TRIES = 1, 10
+-- An item the game fails to load this often is one it does not have
+local LOAD_FAILS = 3
 -- /fpg plan shows this many steps after the aim
 local SHOWN_STEPS = 5
 -- What the game has not loaded yet is asked for this often, then the plan goes without it
@@ -112,6 +120,13 @@ end
 local values, valuesOf = {}, nil
 -- [item] = true: asked of the game, not there yet
 local loading = {}
+-- [item] = how often the game failed to load it
+local failed = {}
+
+-- Whether an item without a value is one the game does not have
+local function IsGone(id)
+    return (failed[id] or 0) >= LOAD_FAILS
+end
 
 -- What an item is worth (a reward's ID or a link, its enchant not counted), nil while the game has not loaded it
 local function ValueOf(item, weights, ranged)
@@ -124,7 +139,7 @@ local function ValueOf(item, weights, ranged)
     end
     local ok, _, full = pcall(C_Item and C_Item.GetItemInfo, item)
     if not ok or IsSecret(full) or type(full) ~= "string" then
-        if not loading[id] then
+        if not loading[id] and not IsGone(id) then
             loading[id] = true
             ns.Ask(C_Item and C_Item.RequestLoadItemDataByID, id)
         end
@@ -233,7 +248,7 @@ local function HookPawn()
 end
 
 -- The state ns.MakePlan needs, nil while the game does not tell the class and faction. Also info = { weights, loading =
--- the items without a value yet, rates, paceEstimate, pace, weekHours }
+-- the items without a value yet, rates, paceEstimate, pace, weekHours, state = the first }
 local function State(char)
     if not (char.class and char.faction) then
         return nil
@@ -261,7 +276,7 @@ local function State(char)
     for id, item in pairs(ns.ITEMS) do
         if ns.IsForClass(id, char.class, char.faction) then
             local value = ValueOf(id, weights, item.slot == "ranged")
-            info.loading = info.loading + (value and 0 or 1)
+            info.loading = info.loading + ((value or IsGone(id)) and 0 or 1)
             -- the PvP trinket's stats do not count, it is only asked for: the plan names it
             if not item.essential then
                 state.values[id] = value
@@ -270,7 +285,7 @@ local function State(char)
     end
     state.worn = WornValues(char, weights)
     for _, worn in ipairs(state.worn) do
-        info.loading = info.loading + (worn.value and 0 or 1)
+        info.loading = info.loading + ((worn.value or IsGone(worn.item)) and 0 or 1)
     end
     for slot, seal in pairs(ns.SEALS) do
         state.seals[slot] = (held[seal.item] or 0) > 0 or nil
@@ -291,25 +306,62 @@ local function State(char)
     if weekEnd then
         state.weekLeft = math_min(1, (weekEnd - now) / WEEK)
     end
+    info.state = state
     return state, info
 end
 
 local plan, planInfo, made
 local changed = true
+-- Who is told after a change, whether that is due already, and how often missing values were asked for since one
+local listeners = {}
+local telling, missingTries = false, 0
 
--- Something the plan is made of changed: the next one asking for it gets a new one
+-- Call listener(plan, info, loading) some moments after every change of what the plan is made of, with the new plan (nil
+-- while there is none). loading: values are still missing and it will be called again
+function ns.OnPlanChanged(listener)
+    listeners[#listeners + 1] = listener
+end
+
+local Tell
+
+-- The merchant window is told too (Vendor.lua comes before this file)
+ns.OnPlanChanged(ns.UpdateHighlights)
+
+local function TellAfter(delay)
+    if not telling then
+        telling = true
+        C_Timer.After(delay, Tell)
+    end
+end
+
+Tell = function()
+    telling = false
+    local now, info = ns.GetPlan()
+    -- what Pawn has not read yet comes without an event
+    local again = info ~= nil and info.loading > 0 and missingTries < MISSING_TRIES
+    for _, listener in ipairs(listeners) do
+        listener(now, info, again)
+    end
+    if again then
+        missingTries, changed = missingTries + 1, true
+        TellAfter(MISSING_AFTER)
+    end
+end
+
+-- Something the plan is made of changed: the next one asking for it gets a new one, and those who show it are told
 function ns.PlanChanged()
-    changed = true
+    changed, missingTries = true, 0
+    TellAfter((InCombatLockdown() or ns.InBattleground()) and TELL_AFTER_BUSY or TELL_AFTER)
 end
 
 -- This character's plan (ns.MakePlan) and its info (State); nil while the game does not tell the class and faction.
--- It is made again after a change, at most once a second unless now is true
+-- It is made again after a change, after a minute, and always when now is true
 function ns.GetPlan(now)
     local char, time = ns.GetCharacter(), ns.Now()
     if not char then
         return nil
     end
-    if made and not now and (time == made or (not changed and time - made < OLD)) then
+    if made and not now and not changed and time - made < OLD then
         return plan, planInfo
     end
     local begun, state = ns.Ask(debugprofilestop), nil
@@ -339,10 +391,11 @@ end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ITEM_DATA_LOAD_RESULT")
-events:SetScript("OnEvent", function(_, _, item)
+events:SetScript("OnEvent", function(_, _, item, success)
     if not IsSecret(item) and loading[item] then
-        -- asked again at the next plan when it failed
+        -- asked again at the next plan when it failed, a few times
         loading[item] = nil
+        failed[item] = success == false and (failed[item] or 0) + 1 or nil
         ns.PlanChanged()
     end
 end)
@@ -360,13 +413,12 @@ local function Item(id)
     return ns.ItemText(id) .. COLOR.YELLOW
 end
 
--- "[boots] + [gauntlets]", an epic armor piece with its seal
-local function ItemsText(step)
-    local parts = {}
-    for _, id in ipairs(step.items) do
-        parts[#parts + 1] = ns.BLUE_OF[id] and string_format(L.PLAN_SEAL, Item(id)) or Item(id)
-    end
-    return table_concat(parts, " + ")
+-- What ns.StepLine and ns.ToGoText need besides the step, from a plan's info; name gives an item's name
+function ns.LineContext(info, name)
+    local state = info.state
+    return { play = state.play, rank = state.rank, rankTotals = state.rankTotals or ns.RANK_TOTALS,
+        weekHours = info.weekHours, weekLeft = state.weekLeft, paceEstimate = info.paceEstimate, prices = state.prices,
+        faction = state.faction, name = name }
 end
 
 local function Points(gain)
@@ -374,7 +426,7 @@ local function Points(gain)
 end
 
 -- "about 45 minutes", "about 12 hours"
-local function Hours(hours)
+function ns.HoursText(hours)
     if not hours then
         return L.PLAN_HOURS_UNKNOWN
     elseif hours < 1 then
@@ -389,8 +441,8 @@ local function AmountText(amount)
     return text ~= "" and text or L.PLAN_NOTHING
 end
 
--- Why a step stands where it does, nil when its worth an hour is all there is to it
-local function Reason(step, level)
+-- Why a step stands where it does, nil when its worth an hour is all there is to it (level: the rank held)
+function ns.StepReason(step, level)
     local parts = {}
     if step.why then
         parts[1] = L.PLAN_WHY[step.why]
@@ -404,22 +456,16 @@ local function Reason(step, level)
     return #parts > 0 and table_concat(parts, ", ") or nil
 end
 
--- The aim: its worth and price, then what is missing now
-local function PrintAim(aim, level)
-    ns.Print(L.PLAN_AIM, ItemsText(aim))
+-- The aim: its worth and price, then what to do for it
+local function PrintAim(aim, info, level)
+    ns.Print(L.PLAN_AIM, ns.ItemsText(aim, Item))
     Line(L.PLAN_WORTH, Points(aim.gain), AmountText(aim.price))
-    if aim.now then
-        Line(L.PLAN_NOW)
-    else
-        if aim.missing.honor > 0 or next(aim.missing.marks) then
-            Line(L.PLAN_MISSING, AmountText(aim.missing))
-        end
-        if aim.rank > level then
-            Line(L.PLAN_RANK, aim.rank, level, aim.wait and Hours(aim.wait) or L.PLAN_RANK_NEVER)
-        end
-        Line(L.PLAN_TIME, Hours(aim.hours))
+    local text, warning = ns.StepLine(aim, ns.LineContext(info, Item))
+    Line("%s", text)
+    if warning then
+        print(string_format("  %s%s|r", COLOR.ORANGE, warning))
     end
-    local reason = Reason(aim, level)
+    local reason = ns.StepReason(aim, level)
     if reason then
         Line(L.PLAN_REASON, reason)
     end
@@ -465,7 +511,7 @@ function ns.PrintPlan()
             PrintBasis(info, now.known)
             return
         end
-        PrintAim(now.aim, level)
+        PrintAim(now.aim, info, level)
         local first = now.steps[1].aim and 2 or 1
         local last = math_min(#now.steps, first + SHOWN_STEPS - 1)
         if last >= first then
@@ -473,12 +519,12 @@ function ns.PrintPlan()
         end
         for i = first, last do
             local step = now.steps[i]
-            local reason = Reason(step, level)
-            Line("%d. %s", i, string_format(L.PLAN_STEP, ItemsText(step), Points(step.gain), AmountText(step.price),
-                step.at and string_format(L.PLAN_FROM_NOW, Hours(step.at)) or L.PLAN_HOURS_UNKNOWN) .. (reason and "; " .. reason or ""))
+            local reason = ns.StepReason(step, level)
+            Line("%d. %s", i, string_format(L.PLAN_STEP, ns.ItemsText(step, Item), Points(step.gain), AmountText(step.price),
+                step.at and string_format(L.PLAN_FROM_NOW, ns.HoursText(step.at)) or L.PLAN_HOURS_UNKNOWN) .. (reason and "; " .. reason or ""))
         end
         local total = now.total
-        Line(L.PLAN_TOTAL, #now.steps, Points(total.gain), AmountText(total), Hours(total.hours))
+        Line(L.PLAN_TOTAL, #now.steps, Points(total.gain), AmountText(total), ns.HoursText(total.hours))
         PrintBasis(info, now.known)
     end)
 end
@@ -522,24 +568,47 @@ local function WithReward(text, done)
         local reward, why = FindReward(text, char)
         if reward then
             done(char, reward)
-            ns.PlanChanged()
         else
             ns.PrintError(why)
         end
     end)
 end
 
--- Make a reward the aim until it is bought
+-- Make a reward the aim until it is bought; nil: the plan chooses again
+function ns.SetPin(reward)
+    local char = ns.GetCharacter()
+    if not char then
+        return
+    end
+    char.pin = reward
+    if reward and type(char.skip) == "table" then
+        char.skip[reward], char.skip[ns.BLUE_OF[reward] or reward] = nil, nil
+    end
+    ns.PlanChanged()
+end
+
+-- Leave a reward out of the plan (on) or take it back in. One left out is no aim, nor the epic piece made of it
+function ns.SetSkipped(reward, on)
+    local char = ns.GetCharacter()
+    if not char then
+        return
+    end
+    char.skip = type(char.skip) == "table" and char.skip or {}
+    char.skip[reward] = on or nil
+    if on and (char.pin == reward or (char.pin and ns.BLUE_OF[char.pin] == reward)) then
+        char.pin = nil
+    end
+    ns.PlanChanged()
+end
+
+-- /fpg pin <item>
 function ns.PinReward(text)
     WithReward(text, function(char, reward)
         if ns.OwnedRewards(char)[reward] then
             ns.PrintError(string_format(L.ERROR_OWNED, ns.ItemText(reward) .. COLOR.RED))
             return
         end
-        char.pin = reward
-        if char.skip then
-            char.skip[reward], char.skip[ns.BLUE_OF[reward] or reward] = nil, nil
-        end
+        ns.SetPin(reward)
         ns.Print(L.PINNED, ns.ItemText(reward))
     end)
 end
@@ -551,8 +620,7 @@ function ns.UnpinReward()
         return
     end
     ns.Print(L.UNPINNED, ns.ItemText(char.pin))
-    char.pin = nil
-    ns.PlanChanged()
+    ns.SetPin(nil)
 end
 
 -- Leave a reward out of the plan, or take one left out back in; without a text the ones left out are listed
@@ -571,11 +639,7 @@ function ns.SkipReward(text)
         return
     end
     WithReward(text, function(own, reward)
-        own.skip = type(own.skip) == "table" and own.skip or {}
-        own.skip[reward] = not own.skip[reward] or nil
-        if own.skip[reward] and (own.pin == reward or (own.pin and ns.BLUE_OF[own.pin] == reward)) then
-            own.pin = nil
-        end
+        ns.SetSkipped(reward, not (type(own.skip) == "table" and own.skip[reward]))
         ns.Print(own.skip[reward] and L.SKIPPED or L.UNSKIPPED, ns.ItemText(reward))
     end)
 end

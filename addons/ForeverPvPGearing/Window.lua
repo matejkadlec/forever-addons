@@ -1,0 +1,816 @@
+local _, ns = ...
+
+-- The plan window (FRV-681): a status bar (Honor against its cap, rank, marks), the list of the plan on the left (the
+-- aim, the steps after it, the rewards owned, those left out) and the selected reward on the right. Opened by /fpg, the
+-- key binding and the Jim's Forever AddOns menu. It only draws what Planner.lua and Advice.lua say and holds nothing
+-- protected, so it may open in a fight. Tabs: one entry of TABS each, later tickets add theirs.
+
+local L = ns.L
+
+local ipairs = ipairs
+local math_max = math.max
+local math_min = math.min
+local pairs = pairs
+local pcall = pcall
+local type = type
+local string_format = string.format
+local table_concat = table.concat
+local table_sort = table.sort
+local CreateFrame = CreateFrame
+
+local FRAME_NAME = "ForeverPvPGearingFrame"
+local W, H = 780, 560
+-- The content of a tab, below the status bar
+local TOP, BOTTOM = -98, 12
+local LIST_W = 400
+local ROW_H, HEADER_H, ICON = 36, 24, 28
+local BAR_H = 16
+
+local ORANGE, RED, GREY = { 1, 0.5, 0 }, { 1, 0.1, 0.1 }, { 0.6, 0.6, 0.6 }
+local HONOR_COLOR, RANK_COLOR, MARK_COLOR = { 0.65, 0.1, 0.1 }, { 0.15, 0.35, 0.7 }, { 0.2, 0.5, 0.25 }
+
+local frame
+-- The reward the player clicked, nil: the aim
+local selected
+-- What the window shows now: { plan, info, char, held, level }, or { note } in place of a plan
+local shown = {}
+
+local Refresh
+
+--------------------------------------------------------------------------------
+-- Small parts
+--------------------------------------------------------------------------------
+
+local function Text(parent, font, width)
+    local text = parent:CreateFontString(nil, "ARTWORK", font)
+    text:SetJustifyH("LEFT")
+    if width then
+        text:SetWidth(width)
+    end
+    return text
+end
+
+-- A bar with its text in the middle
+local function CreateBar(parent, width, color)
+    local bar = CreateFrame("StatusBar", nil, parent)
+    bar:SetSize(width, BAR_H)
+    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar.color = color
+    local back = bar:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints()
+    back:SetColorTexture(0, 0, 0, 0.5)
+    bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    bar.text:SetPoint("CENTER")
+    return bar
+end
+
+-- Fill a bar; warn: orange instead of its own color
+local function SetBar(bar, have, need, text, warn)
+    local color = warn and ORANGE or bar.color
+    bar:SetMinMaxValues(0, math_max(1, need or 1))
+    bar:SetValue(math_min(have or 0, math_max(1, need or 1)))
+    bar:SetStatusBarColor(color[1], color[2], color[3])
+    bar.text:SetText(text)
+    bar:Show()
+end
+
+-- A line of plain text as the tooltip of a frame, none while text() gives nil
+local function SetTip(owner, text)
+    owner:EnableMouse(true)
+    owner:SetScript("OnEnter", function(self)
+        local tip = text()
+        if tip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(tip, nil, nil, nil, nil, true)
+            GameTooltip:Show()
+        end
+    end)
+    owner:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+end
+
+local function SetItemIcon(texture, id)
+    texture:SetTexture(ns.Ask(C_Item and C_Item.GetItemIconByID, id) or "Interface\\Icons\\INV_Misc_QuestionMark")
+end
+
+local function Points(gain)
+    return string_format("%.1f", gain)
+end
+
+local function WeightsText(weights)
+    return string_format(weights.scale and L.WINDOW_WEIGHTS_PAWN or L.WINDOW_WEIGHTS_BUILT_IN, weights.text)
+end
+
+--------------------------------------------------------------------------------
+-- The status bar
+--------------------------------------------------------------------------------
+
+local function CreateStatus(f)
+    local status = CreateFrame("Frame", nil, f)
+    status:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -32)
+    status:SetSize(W - 32, 60)
+    status.honor = CreateBar(status, 362, HONOR_COLOR)
+    status.honor:SetPoint("TOPLEFT")
+    SetTip(status.honor, function()
+        return shown.status and shown.status.honorFull and L.WINDOW_HONOR_FULL
+    end)
+    status.rank = CreateBar(status, 362, RANK_COLOR)
+    status.rank:SetPoint("TOPRIGHT")
+    status.marks = {}
+    for i, mark in ipairs(ns.MARKS) do
+        local cell = CreateFrame("Frame", nil, status)
+        cell:SetSize(180, 22)
+        cell:SetPoint("TOPLEFT", status, "TOPLEFT", (i - 1) * 187, -26)
+        cell.icon = cell:CreateTexture(nil, "ARTWORK")
+        cell.icon:SetSize(20, 20)
+        cell.icon:SetPoint("LEFT")
+        cell.text = Text(cell, "GameFontHighlightSmall", 155)
+        cell.text:SetPoint("LEFT", cell.icon, "RIGHT", 5, 0)
+        SetItemIcon(cell.icon, mark.item)
+        SetTip(cell, function()
+            return shown.status and shown.status.marks[i].full and string_format(L.WINDOW_MARKS_FULL, ns.MAX_MARKS)
+        end)
+        status.marks[i] = cell
+    end
+    return status
+end
+
+local function RefreshStatus(bar, status)
+    local honor = L.WINDOW_HONOR_UNKNOWN
+    if status.honor and (status.honorCap or 0) > 0 then
+        honor = string_format(L.WINDOW_HONOR, ns.Thousands(status.honor), ns.Thousands(status.honorCap))
+    elseif status.honor then
+        honor = string_format(L.WINDOW_HONOR_ONLY, ns.Thousands(status.honor))
+    end
+    SetBar(bar.honor, status.honor, status.honorCap, honor, status.honorFull)
+    local rank = status.rank
+    if rank and (rank.needed or 0) > 0 then
+        SetBar(bar.rank, rank.points, rank.needed, string_format(L.WINDOW_RANK, rank.level, ns.Thousands(rank.points),
+            ns.Thousands(rank.needed)))
+    elseif rank then
+        SetBar(bar.rank, 1, 1, string_format(L.WINDOW_RANK_ONLY, rank.level, ns.Thousands(rank.total)))
+    else
+        SetBar(bar.rank, 0, 1, L.WINDOW_RANK_UNKNOWN)
+    end
+    for i, mark in ipairs(status.marks) do
+        local text = bar.marks[i].text
+        text:SetText(L.BATTLEGROUNDS[mark.battleground] .. ": " .. string_format(L.WINDOW_MARKS, mark.count,
+            ns.MAX_MARKS))
+        if mark.full then
+            text:SetTextColor(ORANGE[1], ORANGE[2], ORANGE[3])
+        else
+            text:SetTextColor(1, 1, 1)
+        end
+    end
+end
+
+--------------------------------------------------------------------------------
+-- The list
+--------------------------------------------------------------------------------
+
+-- The lines of the list, top to bottom: { header }, { text, color } or an item's row { id, step (nil: not in the plan),
+-- first = the step's first row, number = its place in the plan, pinned, owned, skipped }
+local function ListLines()
+    local lines, plan, char = {}, shown.plan, shown.char
+    local function Add(line)
+        lines[#lines + 1] = line
+    end
+    local function AddStep(step, number)
+        for i, id in ipairs(step.items) do
+            Add({ id = id, step = step, first = i == 1, number = number })
+        end
+    end
+    if plan.aim then
+        Add({ header = char.pin and plan.aim.why == "pinned" and L.WINDOW_AIM_PINNED or L.WINDOW_AIM })
+        AddStep(plan.aim)
+        local text, warning = ns.StepLine(plan.aim, ns.LineContext(shown.info, ns.ItemName))
+        Add({ text = text })
+        if warning then
+            Add({ text = warning, color = ORANGE })
+        end
+    else
+        Add({ header = L.WINDOW_AIM })
+        Add({ text = L.WINDOW_ALL_OWNED })
+    end
+    if shown.info.loading > 0 then
+        Add({ text = string_format(L.WINDOW_LOADING, shown.info.loading), color = GREY })
+    end
+    if plan.aim and not shown.confirmed then
+        local vendor = ns.VendorOf("armor", char.faction)
+        Add({ text = string_format(L.WINDOW_UNCONFIRMED, vendor and vendor.name or L.WINDOW_QUARTERMASTER),
+            color = ORANGE })
+    end
+    -- the first step is the aim unless something is bought before it
+    local from = plan.steps[1] and plan.steps[1].aim and 2 or 1
+    if plan.steps[from] then
+        Add({ header = L.WINDOW_NEXT })
+        for i = from, #plan.steps do
+            AddStep(plan.steps[i], i)
+        end
+    end
+    local place, owned, skipped = {}, {}, {}
+    for i, slot in ipairs(ns.SLOT_ORDER) do
+        place[slot] = i
+    end
+    local function BySlot(a, b)
+        local placeA, placeB = place[ns.ITEMS[a].slot] or 0, place[ns.ITEMS[b].slot] or 0
+        return placeA < placeB or (placeA == placeB and a < b)
+    end
+    for id in pairs(shown.held) do
+        if ns.ITEMS[id] then
+            owned[#owned + 1] = id
+        end
+    end
+    for id in pairs(type(char.skip) == "table" and char.skip or {}) do
+        if ns.ITEMS[id] then
+            skipped[#skipped + 1] = id
+        end
+    end
+    for _, group in ipairs({ { owned, L.WINDOW_DONE, "owned" }, { skipped, L.WINDOW_SKIPPED, "skipped" } }) do
+        if #group[1] > 0 then
+            table_sort(group[1], BySlot)
+            Add({ header = group[2] })
+            for _, id in ipairs(group[1]) do
+                Add({ id = id, first = true, [group[3]] = true })
+            end
+        end
+    end
+    return lines
+end
+
+-- The second line of a row: the slot, then the step's rank and price on its first row
+local function RowNote(line)
+    local item = ns.ITEMS[line.id]
+    local parts = { L.SLOTS[item.slot] }
+    if line.step and line.first then
+        if line.step.rank > 0 then
+            parts[#parts + 1] = string_format(L.WINDOW_ROW_RANK, line.step.rank)
+        end
+        local price = ns.PriceText(line.step.price)
+        parts[#parts + 1] = price ~= "" and price or L.WINDOW_ROW_FREE
+    elseif line.step then
+        parts[#parts + 1] = L.WINDOW_ROW_WITH
+    end
+    if line.step and ns.BLUE_OF[line.id] then
+        parts[1] = parts[1] .. " " .. L.WINDOW_ROW_SEAL
+    end
+    return table_concat(parts, ", ")
+end
+
+local function OpenRowMenu(row)
+    local line = row.line
+    if line.owned or not (MenuUtil and MenuUtil.CreateContextMenu) then
+        return
+    end
+    local id = line.id
+    MenuUtil.CreateContextMenu(row, function(_, root)
+        root:CreateTitle(ns.ItemName(id))
+        local function Entry(text, action)
+            root:CreateButton(text, function()
+                action()
+                Refresh()
+            end)
+        end
+        if shown.char and shown.char.pin == id then
+            Entry(L.MENU_UNPIN, function() ns.SetPin(nil) end)
+        else
+            Entry(L.MENU_PIN, function() ns.SetPin(id) end)
+        end
+        if line.skipped then
+            Entry(L.MENU_UNSKIP, function() ns.SetSkipped(id, false) end)
+        else
+            Entry(L.MENU_SKIP, function() ns.SetSkipped(id, true) end)
+        end
+    end)
+end
+
+local function OnRowClick(row, button)
+    if not row.line or not row.line.id then
+        return
+    elseif button == "RightButton" then
+        OpenRowMenu(row)
+        return
+    end
+    if IsModifiedClick() then
+        local ok, _, link = pcall(C_Item.GetItemInfo, row.line.id)
+        if ok and not ns.IsSecret(link) and link then
+            -- the game's own clicks: Shift puts the link in the chat, Ctrl opens the Dressing Room
+            HandleModifiedItemClick(link)
+        end
+        return
+    end
+    selected = row.line.id
+    Refresh()
+end
+
+-- The item's own tooltip, and below it why its step stands there
+local function OnRowEnter(row)
+    local line = row.line
+    if not (line and line.id) then
+        return
+    end
+    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    GameTooltip:SetItemByID(line.id)
+    local reason = line.step and ns.StepReason(line.step, shown.level)
+    if reason then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(string_format(L.WINDOW_WHY, reason), 1, 1, 0, true)
+    end
+    GameTooltip:Show()
+end
+
+local function CreateRow(parent)
+    local row = CreateFrame("Button", nil, parent)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row:SetWidth(LIST_W - 30)
+    row.mark = row:CreateTexture(nil, "BACKGROUND")
+    row.mark:SetAllPoints()
+    row.mark:SetColorTexture(1, 0.82, 0, 0.15)
+    local over = row:CreateTexture(nil, "HIGHLIGHT")
+    over:SetAllPoints()
+    over:SetColorTexture(1, 1, 1, 0.08)
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(ICON, ICON)
+    row.icon:SetPoint("LEFT", row, "LEFT", 22, 0)
+    row.number = Text(row, "GameFontDisableSmall", 20)
+    row.number:SetPoint("LEFT", row, "LEFT", 2, 0)
+    row.name = Text(row, "GameFontHighlight", LIST_W - 92)
+    row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 6, 0)
+    row.name:SetWordWrap(false)
+    row.note = Text(row, "GameFontDisableSmall", LIST_W - 92)
+    row.note:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 6, 0)
+    row.note:SetWordWrap(false)
+    row.header = Text(row, "GameFontNormal")
+    row.header:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 2, 4)
+    row.text = Text(row, "GameFontHighlightSmall", LIST_W - 40)
+    row.text:SetPoint("TOPLEFT", row, "TOPLEFT", 4, -4)
+    row:SetScript("OnClick", OnRowClick)
+    row:SetScript("OnEnter", OnRowEnter)
+    row:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+    return row
+end
+
+-- Fill a row with a line of the list; returns its height
+local function SetRow(row, line)
+    row.line = line
+    local item = line.id ~= nil
+    for _, part in ipairs({ row.icon, row.name, row.note }) do
+        part:SetShown(item)
+    end
+    row:EnableMouse(item)
+    row.mark:SetShown(item and line.id == selected)
+    row.number:SetText(line.first and line.number and line.number .. "." or "")
+    row.header:SetText(line.header or "")
+    row.text:SetText(line.text or "")
+    if item then
+        SetItemIcon(row.icon, line.id)
+        row.icon:SetDesaturated(line.skipped == true)
+        row.name:SetText(ns.ItemName(line.id))
+        row.note:SetText(RowNote(line))
+        return ROW_H
+    elseif line.header then
+        return HEADER_H
+    end
+    local color = line.color or { 1, 1, 1 }
+    row.text:SetTextColor(color[1], color[2], color[3])
+    return row.text:GetStringHeight() + 10
+end
+
+local function RefreshList(tab)
+    local y = 0
+    local lines = ListLines()
+    for i, line in ipairs(lines) do
+        local row = tab.rows[i]
+        if not row then
+            row = CreateRow(tab.content)
+            tab.rows[i] = row
+        end
+        local height = SetRow(row, line)
+        row:SetHeight(height)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", tab.content, "TOPLEFT", 0, -y)
+        row:Show()
+        y = y + height
+    end
+    for i = #lines + 1, #tab.rows do
+        tab.rows[i].line = nil
+        tab.rows[i]:Hide()
+    end
+    tab.content:SetHeight(math_max(1, y))
+end
+
+--------------------------------------------------------------------------------
+-- The selected reward
+--------------------------------------------------------------------------------
+
+-- The step of the plan an item is in and the steps before it; the aim's before the list's
+local function StepOf(id)
+    local plan = shown.plan
+    for _, item in ipairs(plan.aim and plan.aim.items or {}) do
+        if item == id then
+            return plan.aim, {}
+        end
+    end
+    local before = {}
+    for _, step in ipairs(plan.steps) do
+        for _, item in ipairs(step.items) do
+            if item == id then
+                return step, before
+            end
+        end
+        before[#before + 1] = step
+    end
+    return nil, {}
+end
+
+-- A set's name as the game has it
+local function SetName(id)
+    local ok, name = pcall(C_Item and C_Item.GetItemSetInfo, ns.ITEMS[id].set)
+    return ok and not ns.IsSecret(name) and type(name) == "string" and name or L.WINDOW_PIECE_SET
+end
+
+-- The texts of the selected reward, top to bottom, as { text, color }
+local function DetailLines(id, step, before)
+    local lines = {}
+    local function Add(text, color)
+        lines[#lines + 1] = { text = text, color = color }
+    end
+    local count, of = ns.SetPiece(id, shown.held, before)
+    if count then
+        Add(string_format(L.WINDOW_PIECE, count, of, SetName(id)))
+    end
+    if not step then
+        local skip = type(shown.char.skip) == "table" and shown.char.skip[id]
+        Add(shown.held[id] and L.WINDOW_OWNED or skip and L.WINDOW_IS_SKIPPED or "")
+        return lines
+    end
+    for _, bonus in ipairs(step.bonuses) do
+        local text
+        for _, known in ipairs(ns.SETS[bonus.set].bonuses) do
+            if known.pieces == bonus.pieces then
+                text = ns.Ask(C_Spell and C_Spell.GetSpellDescription, known.spell)
+            end
+        end
+        if type(text) == "string" and text ~= "" then
+            Add(string_format(L.WINDOW_BONUS_TEXT, bonus.pieces, text), { 0.1, 1, 0.1 })
+        else
+            Add(string_format(L.WINDOW_BONUS, bonus.pieces), { 0.1, 1, 0.1 })
+        end
+    end
+    Add(string_format(#step.items > 1 and L.WINDOW_GAIN_GROUP or L.WINDOW_GAIN, Points(step.gain),
+        WeightsText(shown.info.weights)))
+    if step ~= shown.plan.aim and #before > 0 then
+        Add(string_format(L.WINDOW_LATER, step.at and string_format(L.PLAN_FROM_NOW, ns.HoursText(step.at))
+            or L.PLAN_HOURS_UNKNOWN), GREY)
+    else
+        local text, warning = ns.StepLine(step, ns.LineContext(shown.info, ns.ItemName))
+        Add(text)
+        if warning then
+            Add(warning, ORANGE)
+        end
+    end
+    if step.price.gold > 0 then
+        Add(string_format(L.WINDOW_GOLD, ns.PriceText({ gold = step.price.gold })))
+    end
+    return lines
+end
+
+-- What a step needs against what is there now, as bars: { name, have, need, color }
+local function Needs(step)
+    local needs, status = {}, shown.status
+    if step.price.honor > 0 then
+        needs[1] = { L.WINDOW_NEEDS_HONOR, status.honor or 0, step.price.honor, HONOR_COLOR }
+    end
+    for _, mark in ipairs(status.marks) do
+        local need = step.price.marks[mark.item]
+        if need then
+            needs[#needs + 1] = { string_format(L.WINDOW_NEEDS_MARKS, L.BATTLEGROUNDS[mark.battleground]), mark.count,
+                need, MARK_COLOR }
+        end
+    end
+    if step.rank > 0 then
+        needs[#needs + 1] = { L.WINDOW_NEEDS_RANK, shown.level, step.rank, RANK_COLOR }
+    end
+    return needs
+end
+
+local DETAIL_W = W - LIST_W - 50
+-- Honor, the four marks and the rank
+local MAX_NEEDS = 6
+
+local function CreateDetail(tab)
+    local detail = CreateFrame("Frame", nil, tab)
+    detail:SetPoint("TOPLEFT", tab, "TOPLEFT", LIST_W + 18, -4)
+    detail:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -16, 0)
+    detail.icon = detail:CreateTexture(nil, "ARTWORK")
+    detail.icon:SetSize(40, 40)
+    detail.icon:SetPoint("TOPLEFT")
+    detail.name = Text(detail, "GameFontNormalLarge", DETAIL_W - 50)
+    detail.name:SetPoint("TOPLEFT", detail.icon, "TOPRIGHT", 8, 0)
+    detail.slot = Text(detail, "GameFontHighlightSmall", DETAIL_W - 50)
+    detail.slot:SetPoint("BOTTOMLEFT", detail.icon, "BOTTOMRIGHT", 8, 0)
+    detail.needs, detail.lines = {}, {}
+    for i = 1, MAX_NEEDS do
+        local need = CreateFrame("Frame", nil, detail)
+        need:SetSize(DETAIL_W, BAR_H)
+        need.name = Text(need, "GameFontHighlightSmall", 130)
+        need.name:SetPoint("LEFT")
+        need.bar = CreateBar(need, DETAIL_W - 135, HONOR_COLOR)
+        need.bar:SetPoint("LEFT", need, "LEFT", 135, 0)
+        detail.needs[i] = need
+    end
+    detail.vendor = Text(detail, "GameFontHighlightSmall", DETAIL_W)
+    detail.way = CreateFrame("Button", FRAME_NAME .. "Way", detail, "UIPanelButtonTemplate")
+    detail.way:SetSize(130, 22)
+    detail.way:SetText(L.WINDOW_WAY)
+    detail.way:SetScript("OnClick", function(self)
+        ns.ShowWay(self.npc)
+    end)
+    return detail
+end
+
+local function RefreshDetail(tab)
+    local detail, id = tab.detail, selected
+    detail:SetShown(id ~= nil)
+    if not id then
+        return
+    end
+    local item = ns.ITEMS[id]
+    local step, before = StepOf(id)
+    SetItemIcon(detail.icon, id)
+    detail.name:SetText(ns.ItemName(id))
+    detail.slot:SetText(L.SLOTS[item.slot] .. ", " .. L.QUALITIES[item.quality])
+    -- the long name may take two lines
+    local y = math_max(40, detail.name:GetStringHeight() + 18) + 12
+    local lines = DetailLines(id, step, before)
+    for i, line in ipairs(lines) do
+        local text, color = detail.lines[i], line.color or { 1, 1, 1 }
+        if not text then
+            text = Text(detail, "GameFontHighlight", DETAIL_W)
+            detail.lines[i] = text
+        end
+        text:SetText(line.text)
+        text:SetTextColor(color[1], color[2], color[3])
+        text:ClearAllPoints()
+        text:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -y)
+        text:Show()
+        y = y + text:GetStringHeight() + 8
+    end
+    for i = #lines + 1, #detail.lines do
+        detail.lines[i]:Hide()
+    end
+    local needs = step and Needs(step) or {}
+    y = y + 4
+    for i, row in ipairs(detail.needs) do
+        local need = needs[i]
+        row:SetShown(need ~= nil)
+        if need then
+            row.name:SetText(need[1])
+            row.bar.color = need[4]
+            SetBar(row.bar, need[2], need[3], string_format(L.WINDOW_NEEDS, ns.Thousands(need[2]),
+                ns.Thousands(need[3])))
+            row:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -y)
+            y = y + BAR_H + 5
+        end
+    end
+    local vendor, npc
+    if step then
+        vendor, npc = ns.StepVendor(step, shown.char.faction)
+    end
+    detail.vendor:SetShown(vendor ~= nil)
+    detail.way:SetShown(vendor ~= nil)
+    if vendor then
+        y = y + 8
+        detail.vendor:SetText(L.WINDOW_VENDOR .. " " .. ns.VendorPlace(vendor))
+        detail.vendor:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -y)
+        y = y + detail.vendor:GetStringHeight() + 8
+        detail.way:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -y)
+        detail.way.npc = npc
+    end
+end
+
+--------------------------------------------------------------------------------
+-- The tabs
+--------------------------------------------------------------------------------
+
+local function CreatePlanTab(tab)
+    local scroll = CreateFrame("ScrollFrame", FRAME_NAME .. "Scroll", tab, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", tab, "TOPLEFT", 14, 0)
+    scroll:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 14, 20)
+    scroll:SetWidth(LIST_W - 26)
+    tab.content = CreateFrame("Frame", nil, scroll)
+    tab.content:SetSize(LIST_W - 28, 1)
+    scroll:SetScrollChild(tab.content)
+    tab.rows = {}
+    tab.detail = CreateDetail(tab)
+    tab.hint = Text(tab, "GameFontDisableSmall", W - 40)
+    tab.hint:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 16, 2)
+    tab.hint:SetText(L.WINDOW_HINT)
+end
+
+local function RefreshPlanTab(tab)
+    if selected and not StepOf(selected) and not shown.held[selected]
+        and not (type(shown.char.skip) == "table" and shown.char.skip[selected]) then
+        selected = nil
+    end
+    -- nothing clicked: the aim, also when it becomes another one
+    local clicked = selected
+    selected = clicked or (shown.plan.aim and shown.plan.aim.items[1]) or nil
+    RefreshList(tab)
+    RefreshDetail(tab)
+    selected = clicked
+end
+
+-- The tabs at the window's bottom edge, left to right: name, create(tab) once, refresh(tab) while it is shown and there
+-- is a plan
+local TABS = {
+    { name = L.TAB_PLAN, create = CreatePlanTab, refresh = RefreshPlanTab }
+}
+local current = 1
+
+local function SelectTab(index)
+    current = index
+    for i, tab in ipairs(frame.pages) do
+        tab:SetShown(i == index and not shown.note)
+    end
+    PanelTemplates_SetTab(frame, index)
+end
+
+local function CreateTabs(f)
+    f.pages, f.Tabs = {}, type(f.Tabs) == "table" and f.Tabs or {}
+    for i, entry in ipairs(TABS) do
+        local page = CreateFrame("Frame", nil, f)
+        page:SetPoint("TOPLEFT", f, "TOPLEFT", 0, TOP)
+        page:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, BOTTOM)
+        entry.create(page)
+        f.pages[i] = page
+        local button = CreateFrame("Button", FRAME_NAME .. "Tab" .. i, f, "PanelTabButtonTemplate")
+        if f.Tabs[i] ~= button then
+            f.Tabs[i] = button
+        end
+        button:SetID(i)
+        button:SetText(entry.name)
+        if i == 1 then
+            button:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 12, 2)
+        else
+            button:SetPoint("LEFT", f.Tabs[i - 1], "RIGHT", 3, 0)
+        end
+        button:SetScript("OnClick", function()
+            PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+            SelectTab(i)
+            Refresh()
+        end)
+    end
+    PanelTemplates_SetNumTabs(f, #TABS)
+end
+
+--------------------------------------------------------------------------------
+-- The window
+--------------------------------------------------------------------------------
+
+-- Whether a vendor has shown any price of this class yet
+local function AnyConfirmed(char)
+    for _, line in ipairs(ns.PriceList(ns.GetStore().prices, char.class, char.faction)) do
+        if line.confirmed > 0 then
+            return true
+        end
+    end
+    return false
+end
+
+Refresh = function()
+    if not (frame and frame:IsShown()) then
+        return
+    end
+    local char = ns.GetCharacter()
+    local plan, info = ns.GetPlan()
+    shown = { char = char, plan = plan, info = info }
+    if not ns.GetDB().enabled then
+        shown.note = L.WINDOW_OFF
+    elseif not plan then
+        shown.note = L.WINDOW_NO_PLAN
+    end
+    frame.status:SetShown(char ~= nil)
+    if char then
+        shown.status, shown.held = ns.StatusOf(char), ns.HeldItems(char)
+        shown.level = char.rank and char.rank.level or 0
+        RefreshStatus(frame.status, shown.status)
+    end
+    frame.note:SetText(shown.note or "")
+    local color = shown.note == L.WINDOW_NO_PLAN and RED or ORANGE
+    frame.note:SetTextColor(color[1], color[2], color[3])
+    SelectTab(current)
+    if not shown.note then
+        shown.confirmed = AnyConfirmed(char)
+        TABS[current].refresh(frame.pages[current])
+    end
+end
+
+-- The gear beside the close button: the settings page
+local function CreateGear(f)
+    local gear = CreateFrame("Button", nil, f)
+    gear:SetSize(20, 20)
+    if type(f.CloseButton) == "table" then
+        gear:SetPoint("RIGHT", f.CloseButton, "LEFT", -2, 0)
+        gear:SetFrameLevel(f.CloseButton:GetFrameLevel())
+    else
+        gear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -28, -2)
+    end
+    local icon = gear:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(16, 16)
+    icon:SetPoint("CENTER")
+    icon:SetAtlas("questlog-icon-setting")
+    gear:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    SetTip(gear, function()
+        return L.WINDOW_SETTINGS
+    end)
+    gear:SetScript("OnClick", function()
+        ns.OpenSettings()
+    end)
+end
+
+local function CreateWindow()
+    local ok, f = pcall(CreateFrame, "Frame", FRAME_NAME, UIParent, "BasicFrameTemplateWithInset")
+    if not ok or not f then
+        f = CreateFrame("Frame", FRAME_NAME, UIParent)
+        local background = f:CreateTexture(nil, "BACKGROUND")
+        background:SetAllPoints()
+        background:SetColorTexture(0, 0, 0, 0.88)
+        CreateFrame("Button", nil, f, "UIPanelCloseButton"):SetPoint("TOPRIGHT", 2, 2)
+    end
+    frame = f
+    f:SetSize(W, H)
+    f:SetFrameStrata("HIGH")
+    f:SetToplevel(true)
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:SetDontSavePosition(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, relPoint, x, y = self:GetPoint()
+        ns.GetStore().window = { point = point, relPoint = relPoint, x = x, y = y }
+    end)
+    f:SetScript("OnShow", function()
+        -- what the player has now, not what it was at the last event
+        ns.ReadCharacter()
+        Refresh()
+    end)
+    f:SetScript("OnHide", function()
+        selected = nil
+        GameTooltip:Hide()
+    end)
+    -- Escape closes it
+    tinsert(UISpecialFrames, FRAME_NAME)
+
+    local place = ns.GetStore().window
+    if type(place) == "table" and type(place.point) == "string" and type(place.relPoint) == "string"
+        and type(place.x) == "number" and type(place.y) == "number" then
+        f:SetPoint(place.point, UIParent, place.relPoint, place.x, place.y)
+    else
+        f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+    end
+
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOP", f, "TOP", 0, -6)
+    title:SetText(L.WINDOW_TITLE)
+    if type(f.TitleText) == "table" and f.TitleText.SetText then
+        f.TitleText:SetText("")
+    end
+    CreateGear(f)
+    f.status = CreateStatus(f)
+    f.note = Text(f, "GameFontNormal", W - 80)
+    f.note:SetPoint("TOP", f, "TOP", 0, TOP - 40)
+    f.note:SetJustifyH("CENTER")
+    CreateTabs(f)
+    f:Hide()
+end
+
+function ns.ShowWindow()
+    if not ns.GetStore() then
+        return
+    end
+    if not frame then
+        CreateWindow()
+    end
+    frame:Show()
+    frame:Raise()
+end
+
+-- /fpg, the key binding
+function ns.ToggleWindow()
+    if frame and frame:IsShown() then
+        frame:Hide()
+    else
+        ns.ShowWindow()
+    end
+end
+
+ns.OnPlanChanged(function()
+    Refresh()
+end)

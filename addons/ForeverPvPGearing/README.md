@@ -2,20 +2,46 @@
 
 For **WoW: Forever**. It picks the next PvP reward to aim for and tells you what is missing for it.
 
-**This version works in the chat only:** the window comes later.
-
-- `/fpg plan` shows your next PvP reward, what it costs, what is missing, about how long that takes, and the five purchases after it
+- `/fpg` opens and closes the window ([The window](#the-window)), and so do a key of your choice (`Esc -> Options -> Keybindings -> Jim's Forever AddOns`) and `PvP Gearing` in the menu of the Jim's Forever AddOns minimap button
+- One line says what to do for your next reward: "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to go, about 4 Arathi Basin games (about 1 h 10 min at your rates)". When only Honor is missing it names the battleground that pays you best, when a rank is missing the Rank Points and weeks to it, and when you can buy it, the vendor and where they stand
+- It speaks up when it matters ([Alerts](#alerts)), and shows the way to the vendor: `Show the way` in the window or `/fpg way`
+- At the PvP vendor your next reward is highlighted in the vendor's window
+- `/fpg plan` prints your next PvP reward, what it costs, the line above and the five purchases after it
 - `/fpg pin <item>` makes a reward your aim until you buy it, `/fpg unpin` lets the plan choose again, `/fpg skip <item>` leaves a reward out (again: brings it back). Write the item's name or a part of it, or Shift+click it into the chat
-- `/fpg games` lists your last battlegrounds and what each gave you, `/fpg rates` what each battleground gives you a game and an hour. After each battleground one line in the chat says what it gave
+- `/fpg games` lists your last battlegrounds and what each gave you, `/fpg rates` what each battleground gives you a game and an hour. After each battleground one line in the chat says what it gave and what is left for your next reward
 - `/fpg weights` lists what can value your items and chooses it, `/fpg trinket` turns "Buy the PvP trinket first" on or off (both are also in the settings)
 - `/fpg prices` lists what every PvP reward of your class costs, in Honor, marks and gold, and who sells it. The prices come with the AddOn and are confirmed at the vendor: open the PvP vendors of your faction once and the list says "confirmed". When a vendor asks another price, that one counts from then on, and the chat tells you once
 - It notices when you buy a PvP reward or use a seal, and tells you in the chat
 - It remembers for each character the Honor, marks, rank, PvP gear and last 500 battlegrounds you have. Open your bank once so that marks and gear kept there count too
 - `/fpg debug` prints your PvP rank and Rank Points, your Honor, your marks of honor (in your bags, and with your bank), the rewards you own, what the game tells about a battleground and which AddOn restrictions the game has in force
-- `/fpg on` and `/fpg off` enable and disable the AddOn, `/fpg` or `/fpg help` shows the commands
+- `/fpg on` and `/fpg off` enable and disable the AddOn, `/fpg help` shows the commands
 - Settings: `Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing`
 
 It only reads: it never buys, queues or uses an item for you.
+
+## The window
+
+- **At the top** are your Honor against its cap, your rank with the Rank Points in it, and your marks. They turn orange when they are nearly full (Honor from 90% of its cap, marks from 28 of 30)
+- **Your aim** is the reward to get next, with the line that says what to do for it. **Next** are the purchases after it in their order, each with its rank and price. **Done** is what you own already, **Left out** what you skipped
+- Point at an item for its tooltip and why it stands there. **Click** it to see it on the right: what it adds to your gear, the set bonus it completes, what you have of its price and rank, and who sells it
+- **Right-click** an item: `Pin as my next aim`, `Skip this item`, and `Remove pin` or `Remove skip` to take it back. **Shift+click** puts its link in the chat, **Ctrl+click** shows it in the Dressing Room
+- `Show the way` sets a TomTom waypoint when you have [TomTom](https://www.curseforge.com/wow/addons/tomtom), else a pin on the game's map, else it writes the place in the chat. It never replaces or removes a pin or waypoint of yours, and takes its own away when you open that vendor
+- The gear at the top opens the settings. Drag the window where you want it, Escape closes it
+
+## Alerts
+
+Each can be turned off in the settings or with `/fpg alerts <name>`; `/fpg alerts` lists them.
+
+| Name | When |
+| --- | --- |
+| `aim` | Your aim can be bought: one chat line with the vendor, a text on the screen (`text`) and a sound (`sound`), once for each aim |
+| `game` | After each battleground: what it gave and what is left for your aim |
+| `honor` | Your Honor reaches 90% of its cap: what to buy now, or that nothing can be bought yet |
+| `marks` | You have 28 or more of a mark (you can carry 30) |
+| `rank` | You reached this week's cap of Rank Points |
+| `vendor` | The highlight of your aim in the vendor's window |
+
+In a battleground and in a fight there is only the chat line; the text and the sound come afterwards.
 
 ## How the plan chooses
 

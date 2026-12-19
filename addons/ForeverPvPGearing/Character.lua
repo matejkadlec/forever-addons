@@ -13,6 +13,7 @@ local ipairs = ipairs
 local next = next
 local pairs = pairs
 local pcall = pcall
+local tostring = tostring
 local type = type
 local string_format = string.format
 local CreateFrame = CreateFrame
@@ -178,6 +179,16 @@ function ns.ItemText(id)
     return "item " .. id
 end
 
+-- An item's name in its quality's color, without the link's brackets
+function ns.ItemName(id)
+    local ok, name, _, quality = pcall(C_Item and C_Item.GetItemInfo, id)
+    if not ok or IsSecret(name) or type(name) ~= "string" then
+        return "item " .. id
+    end
+    local color = not IsSecret(quality) and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality or -1]
+    return color and color.hex and color.hex .. name .. "|r" or name
+end
+
 local function AddHistory(char, line)
     if type(char.history) ~= "table" then
         char.history = {}
@@ -218,6 +229,28 @@ end
 --------------------------------------------------------------------------------
 
 local Queue
+-- What the plan is made of at the last reading, as one text
+local lastReading
+
+-- Whether a reading differs from the last one in what the plan is made of
+local function IsNew(char)
+    local rank, parts = char.rank or {}, {}
+    for id, count in pairs(ns.HeldItems(char)) do
+        parts[#parts + 1] = id .. "x" .. count
+    end
+    for slot, link in pairs(char.worn or {}) do
+        parts[#parts + 1] = slot .. "=" .. link
+    end
+    table.sort(parts)
+    for _, value in ipairs({ char.class or "", char.faction or "", char.honor and char.honor.amount or "",
+        char.honor and char.honor.cap or "", rank.total or "", rank.weekCap or "" }) do
+        parts[#parts + 1] = tostring(value)
+    end
+    local reading = table.concat(parts, " ")
+    local new = reading ~= lastReading
+    lastReading = reading
+    return new
+end
 
 -- Read everything once (a hundred cheap calls) and compare it with the last reading
 function ns.ReadCharacter()
@@ -242,7 +275,9 @@ function ns.ReadCharacter()
     char.time = ns.Now()
     Notice(char)
     ns.NoteGame(char)
-    ns.PlanChanged()
+    if IsNew(char) then
+        ns.PlanChanged()
+    end
     -- half a purchase: look again when its wait is over, even if nothing happens until then
     if watch and watch.since then
         Queue(ns.PURCHASE_WAIT + 1)
@@ -276,7 +311,7 @@ local SOON = 0.5
 
 -- The AddOn was switched on or off: what happens while it is off is not noticed later
 function ns.RestartReadings()
-    readBags, readWorn, lastHeld, watch = false, false, nil, nil
+    readBags, readWorn, lastHeld, watch, lastReading = false, false, nil, nil, nil
     ns.StopGame()
     Queue(SOON)
 end

@@ -233,9 +233,10 @@ function ns.RankHours(rank, totals, pace, weekHours, weekLeft)
 end
 
 -- The hours until a price can be paid from what the player has then (have: honor, marks), and what those hours bring:
--- the games each missing mark needs, their Honor counted, and the rest of the Honor where it comes fastest
+-- the games each missing mark needs, their Honor counted, and the rest of the Honor where it comes fastest. The last is
+-- the games themselves, { [battleground] = how many }
 local function Earn(plan, have, price)
-    local hours, honor, marks = 0, 0, {}
+    local hours, honor, marks, played = 0, 0, {}, {}
     for _, mark in ipairs(ns.MARKS) do
         local missing = (price.marks[mark.item] or 0) - (have.marks[mark.item] or 0)
         if missing > 0 then
@@ -243,6 +244,7 @@ local function Earn(plan, have, price)
             local games = math_ceil(missing / one.marks - 0.0001)
             hours, honor = hours + games * one.hours, honor + games * one.honor
             marks[mark.item] = games * one.marks
+            played[mark.battleground] = games
         end
     end
     local rest = price.honor - have.honor - honor
@@ -251,8 +253,9 @@ local function Earn(plan, have, price)
         local games, mark = rest / best.honor, ns.BATTLEGROUND_MARK[plan.play.best]
         hours, honor = hours + games * best.hours, honor + rest
         marks[mark] = (marks[mark] or 0) + games * best.marks
+        played[plan.play.best] = (played[plan.play.best] or 0) + games
     end
-    return hours, honor, marks
+    return hours, honor, marks, played
 end
 
 -- Take an option's rewards into owned: an epic armor piece is made of its blue one, which is gone then
@@ -301,9 +304,9 @@ local function CostOf(plan, have, items)
     local reached = rank == 0 and 0 or plan.rankHours[rank]
     option.wait = reached and math_max(0, reached - have.at)
     option.now = option.now and option.wait == 0
-    if plan.play and option.wait then
-        option.earn, option.earned, option.marks = Earn(plan, have, price)
-        option.hours = math_max(option.earn, option.wait)
+    if plan.play then
+        option.earn, option.earned, option.marks, option.games = Earn(plan, have, price)
+        option.hours = option.wait and math_max(option.earn, option.wait)
     end
     return option
 end
@@ -579,7 +582,8 @@ end
 -- Returns { aim, steps, total = { hours, honor, gold, marks, gain }, known = the hours are }. The steps are in the order
 -- to buy them. A step (the aim is one too): items = the rewards in the order to buy them (an epic one: its seal), gain,
 -- price and missing = { honor, marks }, rank = the one needed (0: none), wait = hours until it, hours = until it is
--- bought from the step before, at = from now, now = it can be bought then at once, aim = it is the aim, and why it
+-- bought from the step before, earn = until it can be paid and games = { [battleground] = the games that takes } (with
+-- rates only), at = from now, now = it can be bought then at once, aim = it is the aim, and why it
 -- stands there: why = "pinned", "trinket", "cap", "before" (the aim waits) or nil, bonuses = { { set, pieces }, ... }
 function ns.MakePlan(state)
     local plan = Prepare(state)
@@ -599,6 +603,7 @@ function ns.MakePlan(state)
     local function Step(option)
         return { items = option.items, gain = option.gain, price = option.price, missing = option.missing,
             rank = option.rank, wait = option.wait, hours = option.hours, now = option.now, why = option.why,
+            earn = option.earn, games = option.games,
             at = option.hours and have.at + option.hours, bonuses = NewBonuses(plan, have, option) }
     end
     while #result.steps < MAX_STEPS do

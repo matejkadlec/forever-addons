@@ -402,11 +402,14 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 ### ForeverPvPGearing
 
-🏅 Picks the next PvP reward to aim for and tells you what is missing for it. **In the chat only so far:** the window comes later.
+🏅 Picks the next PvP reward to aim for and tells you what is missing for it.
 
-- `/fpg plan` shows your next PvP reward, its price, what is missing, about how many hours of battlegrounds that takes, and the five purchases after it. It weighs what a reward adds to your gear (Pawn's value by your own scale, else built-in weights; set bonuses counted) against the time until you can pay it and your rank allows it ([how it chooses](addons/ForeverPvPGearing/README.md#how-the-plan-chooses))
+- **The window** (`/fpg`, a key binding or the Jim's Forever AddOns menu) shows your Honor, rank and marks, your next PvP reward with one line that says what to do for it, the purchases after it and what you own already. Click an item for what it adds, what you have of its price and who sells it; right-click pins it as your aim or skips it, Shift+click links it, Ctrl+click opens the Dressing Room
+- **Alerts**, each with its own switch: your aim can be bought (chat, a text on the screen, a sound), what is left for it after each battleground, Honor or marks nearly full, the week's cap of Rank Points reached ([all of them](addons/ForeverPvPGearing/README.md#alerts))
+- **The way to the vendor** with TomTom, else a pin on the game's map; at the vendor your next reward is highlighted
+- It weighs what a reward adds to your gear (Pawn's value by your own scale, else built-in weights; set bonuses counted) against the time until you can pay it and your rank allows it ([how it chooses](addons/ForeverPvPGearing/README.md#how-the-plan-chooses))
 - `/fpg pin <item>` makes a reward your aim, `/fpg skip <item>` leaves one out, both saved per character
-- It records every battleground: won or lost, its length and queue, the Honor, marks and Rank Points it gave, and your own scoreboard row. One chat line after each game says what it gave, `/fpg games` lists the last ones and `/fpg rates` what each battleground gives you a game and an hour
+- It records every battleground: won or lost, its length and queue, the Honor, marks and Rank Points it gave, and your own scoreboard row. One chat line after each game says what it gave and what is left for your aim, `/fpg games` lists the last ones and `/fpg rates` what each battleground gives you a game and an hour
 - `/fpg prices` lists what every PvP reward of your class costs, in Honor, marks and gold, and who sells it. The prices come with the AddOn and are confirmed when you open the PvP vendor; a vendor that asks another price wins, and the chat tells you once
 - It notices when you buy a PvP reward or use a seal, says so in the chat and keeps it in a history
 - It keeps per character what you own: Honor, marks (bags and bank), rank, Rank Points per week and the PvP gear you wear or hold
@@ -414,13 +417,14 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - It ships the list of the Honor rewards of every class and both factions, which the plan is built on
 - It only reads: it never buys, queues or uses an item for you
 - Slash commands:
-  - `/fpg` shows help
+  - `/fpg` opens or closes the window
   - `/fpg on` and `/fpg off` enable/disable the AddOn without reloading the UI
-  - `/fpg plan`, `/fpg games`, `/fpg rates`, `/fpg prices` and `/fpg debug` print what is listed above
+  - `/fpg way` shows the way to the vendor of your aim, `/fpg alerts` lists the alerts and `/fpg alerts <name>` switches one
+  - `/fpg plan` (your next reward and the five purchases after it), `/fpg games`, `/fpg rates`, `/fpg prices` and `/fpg debug` print what is listed above
   - `/fpg pin <item>`, `/fpg unpin` and `/fpg skip <item>` change the plan (an item's link, ID or name)
   - `/fpg weights` lists or chooses what values the items, `/fpg trinket` turns "Buy the PvP trinket first" on or off
   - `/fpg help` shows help
-- Settings panel: `Jim's Forever AddOns -> PvP Gearing`: enable, "Buy the PvP trinket first", what values the items, and a `Defaults` button
+- Settings panel: `Jim's Forever AddOns -> PvP Gearing`: enable, "Buy the PvP trinket first", what values the items, the alerts, and a `Defaults` button
 
 ## 🧩 Backported AddOns
 

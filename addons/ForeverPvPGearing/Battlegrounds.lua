@@ -65,6 +65,10 @@ local function CurrentBattleground()
     return ns.MAP_BATTLEGROUND[map or 0]
 end
 
+function ns.InBattleground()
+    return CurrentBattleground() ~= nil
+end
+
 --------------------------------------------------------------------------------
 -- The queue's wait
 --------------------------------------------------------------------------------
@@ -247,8 +251,9 @@ local function End(char, gone)
         if late == mine then
             ns.ReadCharacter()
         end
-        if ns.GetDB().enabled then
-            ns.Print(ResultText(game) .. ":", GainsText(game))
+        if ns.GetDB().enabled and ns.GetDB().alertGame then
+            local left = ns.AimLeftText()
+            ns.Print(ResultText(game) .. ":", GainsText(game) .. (left and ": " .. left or ""))
         end
     end)
 end
