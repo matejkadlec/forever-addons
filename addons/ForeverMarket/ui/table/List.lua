@@ -10,8 +10,8 @@ local _, FM = ...
 -- Each tab keeps its place (view.scroll[tab id]: the first row in view by its id, how far into it, the height), so a
 -- new pass, a feed import, another tab and back keep the rows where they were: the list scrolls back to that row while
 -- it is still listed, else stays at the same height; a list at its top stays at its top (FRV-360). A search typed, a
--- sort and a filter change start the tab at its first row (ListForget; FM.TableFromTop in Render.lua, FRV-360); a
--- Ctrl+Alt+click scrolls Items to the item found (ListShowKey).
+-- sort and a filter change start the tab at its first row (ListForget; FM.TableFromTop in Render.lua, FRV-360);
+-- "Open item in Forever Marketplace" scrolls Items to the item found (ListShowKey).
 local T = FM.TableUI
 
 local type = type
@@ -123,7 +123,9 @@ local SHORT_X = 22
 -- row's tint (FRV-136), the icon, the text across the row (a section's heading, a pick's steps), the cells, the
 -- tooltip and the clicks, Auctions' ban icon (FRV-51), Picks' Amount (FRV-154, FRV-626) and status icon (FRV-188). Where
 -- the cells sit: LayoutRow (ui/table/Layout.lua)
+local isRow = setmetatable({}, { __mode = "k" }) -- the row frames, for FM.TableRowOf
 local function BuildRow(b)
+    isRow[b] = true
     b:RegisterForClicks("AnyUp") -- the middle and extra buttons too (FRV-709)
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     -- every second row lighter (FillRow); a pick, both its lines
@@ -265,6 +267,13 @@ local function BuildRow(b)
     b.status = status
 end
 
+-- Whether a frame is a row of the marketplace, and the row it shows now (nil: a section heading): what is under the
+-- mouse (ui/ItemClicks.lua)
+function FM.TableRowOf(frame)
+    if not isRow[frame] then return false end
+    return true, frame.row
+end
+
 -- A row frame filled for its element (the list's initializer, and every Render for the frames in view)
 FillRow = function(button, e)
     if not button.cells then BuildRow(button) end
@@ -280,7 +289,7 @@ FillRow = function(button, e)
     local highlight = button:GetHighlightTexture()
     if highlight then highlight:SetAlpha(row and 1 or 0) end
     -- the Sell tab's selected row stays lit (FRV-50: the post bar's row), so does the Items row of the item a
-    -- Ctrl+Alt+click found (FRV-77), whose numbers are worked out now when they are older than the data
+    -- click outside found (FRV-77), whose numbers are worked out now when they are older than the data
     if tab.database and row and FM.DatabaseFresh then FM.DatabaseFresh(row) end
     -- the Buy tab's selected row too (FRV-97: the bar's and the listings panel's row)
     if (tab.sell and row and FM.SellIsSelected and FM.SellIsSelected(row)) or (tab.database and row and view.found == row.key)
@@ -526,7 +535,7 @@ local function ListForget(tabId)
     view.scroll[tabId] = nil
 end
 
--- The row of an item scrolled to the top of the list, as far as the list allows (Ctrl+Alt+click, FRV-77)
+-- The row of an item scrolled to the top of the list, as far as the list allows (the item a click outside found, FRV-77)
 local function ListShowKey(key)
     local box = list.box
     if not box then return false end

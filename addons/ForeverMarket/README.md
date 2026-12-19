@@ -71,9 +71,14 @@ A row is a button. Its tooltip adds what the columns do not show; at the bottom 
 - **Middle click:** its price history
 - **Shift held:** the full tooltip, every section, also those you switched off in Settings > Tooltips (its checkbox "Show full tooltip while holding Shift")
 - **Right-click:** watch its price, add it to Favorites or ignore it, snipe its materials, add it to Picks, show what it buys on the Buy tab, track its vendor, its price history, link it to the chat and more
-- **Ctrl+Alt+click** any item in the game (bags, bank, a chat link, the Auction House): the Items tab with that item found
 
-The clicks on a row, except the plain right-click, are yours to change: **Settings > General > Keybinds**.
+On any item in the game (bags, bank, the character window, a chat link, the Auction House, the profession window):
+
+- **Ctrl+click:** the Items tab with that item found. On gear the Dressing Room closes again; uncheck "Also apply for gear items" to have the Dressing Room there instead
+- **Middle click:** its price history
+- **Add item to sniper** and **Open price watch** have no click until you give them one. Add item to sniper opens Snipe materials... for an item you can craft, else the sniper window with the item, for you to type its max price and units; two checkboxes under it choose when it takes the materials
+
+All of these clicks, except the plain right-click on a row, are yours to change: **Settings > General > Keybinds**. An orange text there says what else the game or another AddOn does with a click.
 
 The boxes, dropdowns and checkboxes of the window show their tooltips when you point at them; Settings > Tooltips > "Input tooltips only while Shift is held" keeps them out of the way until you hold Shift.
 
@@ -151,7 +156,7 @@ Right-click a row > Watch item price..., or `/fm watch <item>`: get told when an
 
 ## Keys and commands
 
-`U` opens the marketplace and `Y` the sniper window, given at your first login (also when another action had the key: the chat then names that action, so you can give it a new key). Change them in `Esc -> Options -> Keybindings -> Jim's Forever AddOns`.
+`U` opens the marketplace and `Y` the sniper window, given at your first login (also when another action had the key: the chat then names that action, so you can give it a new key). Change them in `Esc -> Options -> Keybindings -> Jim's Forever AddOns`. There you can also give a key to what the clicks on an item do, for the item under your mouse: open in Forever Marketplace, add to sniper, show price history, open price watch (no keys by default).
 
 | Command | What it does |
 | --- | --- |

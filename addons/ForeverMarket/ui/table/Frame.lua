@@ -199,7 +199,7 @@ local function CreateTable()
         local key = shown.gearOf or shown.id -- a list of Items (FRV-328) and a Gear view keep their own text
         if text == (view.search[key] or "") then return end -- Render showing the tab's own text
         view.search[key] = text ~= "" and text or nil
-        if key == "database" then view.found = nil end -- typed: the item a Ctrl+Alt+click found is no longer lit
+        if key == "database" then view.found = nil end -- typed: the item a click outside found is no longer lit
         ListForget(shown.id) -- the tab's rows from their top (FRV-27)
         FM.RefreshTable()
     end)

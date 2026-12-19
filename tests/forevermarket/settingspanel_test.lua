@@ -243,7 +243,8 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         windowMarket = "General > Windows", windowSniper = "General > Windows",
         scaleMarket = "General > Windows", scaleSniper = "General > Windows", -- FRV-597
         dateFormat = "General > Display", tableSellLength = "Marketplace > Table", -- FRV-600, FRV-599
-        tableNoOutliers = "Marketplace > Table", databaseClick = "Marketplace > Table",
+        tableNoOutliers = "Marketplace > Table",
+        clickFindGear = "General > Keybinds", clickSnipeMaterials = "General > Keybinds", clickSnipeCraftable = "General > Keybinds", -- FRV-711, FRV-712
         tableMatRefHours = "Marketplace > Advanced", tableTimePct = "Marketplace > Advanced",
         tablePicksOverGold = "Picks > Budget", tableInvestLogic = "Picks > Budget", tableProfitLogic = "Picks > Budget",
         tablePicksDynamic = "Picks > Plan size", tableCircPct = "Picks > Advanced", tableFirstPct = "Picks > Advanced",
@@ -501,7 +502,7 @@ H.test("settings page: General's switches in their order, with their defaults an
         if place and place:find("^General") then order[#order + 1] = key .. (f.checked and "" or " off") end
     end
     H.same(order, { "market", "sniper", "autoDeepScan", "rescanWhileOpen", "undercutOnOpen", "flipCheck", "ahButtons",
-        "openWithAH off", "closeWithAH off", "chatSummary", "chatLogin", "feedAuctionator" }, "top to bottom")
+        "openWithAH off", "closeWithAH off", "clickFindGear", "clickSnipeMaterials", "clickSnipeCraftable", "chatSummary", "chatLogin", "feedAuctionator" }, "top to bottom")
     local open, close = CheckOf(made, "openWithAH"), CheckOf(made, "closeWithAH")
     H.same({ close.point[4], close.enabled }, { 10 + 20, false }, "Close it with the AH: indented, greyed while its parent is off")
     open.checked = true
@@ -648,7 +649,7 @@ H.test("settings page: Defaults and Restore All Defaults reset every setting of 
         snipeThrFlipGlobal = false, snipeThrGlobalPct = 2.5, snipeOfferSound = true, snipePurchaseChannel = "Music",
         snipeOfferSoundKit = "RAID_WARNING", snipePurchaseGap = 9, tableCircPct = 40, tableMatRefHours = 3, tableInvestLogic = "either",
         windowMarket = "anything", tableNoOutliers = false, autoDeepScan = false, watchQuietMin = 5, watchSoundKit = "RAID_WARNING",
-        watchLiveCheck = false, databaseClick = false, sniperEnabled = false, tablePicksOverGold = true, tableInvestPct = 300 } }
+        watchLiveCheck = false, clickFindGear = false, sniperEnabled = false, tablePicksOverGold = true, tableInvestPct = 300 } }
     local FM, made, plans = Load(saved)
     FM.PicksPctMax = function(s) return s.tablePicksOverGold == true and 999 or 100 end
     Defaults(made, false)
@@ -1487,4 +1488,43 @@ H.test("settings page: Keybinds: Esc, a click elsewhere and leaving the page kee
     FM.SetPartEnabled("market", false)
     FM.RefreshSettingsPanel()
     H.eq(button.enabled, false, "greyed while the marketplace is off")
+end)
+
+-- FRV-711, FRV-712: the Inventory actions under Keybinds: their options under them, greyed without a click; the orange
+-- note of what else a click does
+H.test("settings page: Keybinds: the Inventory actions, their options and notes (FRV-711, FRV-712)", function()
+    local FM, made, _, env = Load(nil)
+    FM.ItemClickNotes = function(id) return FM.ClickBinding(id) == "SHIFT-BUTTON1" and { "link to chat", "more" } or {} end
+    env.IsAltKeyDown, env.IsControlKeyDown = function() return false end, function() return false end
+    env.IsShiftKeyDown = function() return true end
+    local function Of(id)
+        for _, b in ipairs(made.buttons) do if b.bindId == id then return b end end
+    end
+    local function Greyed()
+        local list = {}
+        for _, key in ipairs({ "clickFindGear", "clickSnipeMaterials", "clickSnipeCraftable" }) do
+            if not CheckOf(made, key).enabled then list[#list + 1] = key end
+        end
+        return table.concat(list, " ")
+    end
+    H.same({ Of("item.find").text, Of("item.snipe").text, Of("item.history").text, Of("item.watch").text },
+        { "Ctrl+Click", "Not bound", "Middle click", "Not bound" }, "the clicks in use")
+    H.eq(Greyed(), "clickSnipeMaterials clickSnipeCraftable", "Add item to sniper is not bound: its options are grey")
+    Of("item.snipe").scripts.OnClick(Of("item.snipe"), "LeftButton")
+    Of("item.snipe").scripts.OnClick(Of("item.snipe"), "LeftButton")
+    H.same({ Of("item.snipe").text, Greyed() }, { "Shift+Click", "" }, "bound: they are live")
+    local note
+    for _, f in ipairs(made.texts) do if type(f.text) == "string" and f.text:find("Also: link to chat; more", 1, true) then note = f end end
+    H.eq(note ~= nil, true, "the note beside it")
+    local materials = CheckOf(made, "clickSnipeMaterials")
+    materials.checked = false
+    materials.scripts.OnClick(materials)
+    H.eq(Greyed(), "clickSnipeCraftable", "the second option depends on the first")
+    Of("item.find").scripts.OnClick(Of("item.find"), "RightButton")
+    H.eq(Greyed(), "clickFindGear clickSnipeCraftable", "Open item without a click: its option is grey")
+    FM.SetPartEnabled("market", false)
+    FM.SetPartEnabled("sniper", false)
+    FM.RefreshSettingsPanel()
+    H.same({ Of("item.find").enabled, Of("item.snipe").enabled, Of("item.history").enabled ~= false, Of("item.watch").enabled },
+        { false, false, true, false }, "both parts off: only the price history, which opens all the same")
 end)

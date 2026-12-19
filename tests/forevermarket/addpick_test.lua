@@ -436,6 +436,31 @@ H.test("snipe materials: the sniper's budget left today, also before it started"
     H.eq(FM.SnipeBudgetLeft(), 30 * G, "the manual amount")
 end)
 
+-- FRV-712: what "Add item to sniper" takes for an item's craft is the row the row menu's Snipe materials... uses
+H.test("snipe materials: an item's craft for a click anywhere is its Craft or Learn row's, its recipe's before the rows are there", function()
+    local FM = Setup()
+    local known, unlearned = Craft("201", 16 * G), Craft("202", 16 * G)
+    unlearned.learned, unlearned.craft.learned = false, false
+    known.p1g, unlearned.p1g = 500, 400
+    FM.trade = { crafts = { known }, learn = { unlearned }, flips = { { key = "201", p1g = 9000 }, { key = "203", p1g = 100 } } }
+    local T = FM.TableUI
+    for _, case in ipairs({ { known, "craft", "latest" }, { unlearned, "learn", "learn" } }) do
+        local row = case[1]
+        local from, craft = FM.TableCraftUse(row.key)
+        H.same({ from, craft == row.craft }, { case[2], true }, row.key)
+        H.eq(from, FM.AddPickFrom(T.TAB_BY_ID[case[3]], row), "as its row's menu")
+    end
+    H.eq(T.RowSource({ key = "202" }, T.TAB_BY_ID.database).id, "learn", "and as the Items row's source")
+    H.eq((FM.TableCraftUse("203")), nil, "only a flip: no recipe")
+    H.eq((FM.TableCraftUse("999")), nil, "in no tab")
+    -- no pass in this session yet (or only the saved plan): the recipes
+    FM.sources = { byKey = { ["201"] = { learned = true }, ["202"] = { learned = false } } }
+    for _, trade in ipairs({ false, { empty = true }, { rowless = true, picks = {} } }) do
+        FM.trade = trade or nil
+        H.same({ (FM.TableCraftUse("201")), (FM.TableCraftUse("202")), (FM.TableCraftUse("203")) }, { "craft", "learn", nil }, "no rows yet")
+    end
+end)
+
 ---------------------------------------------------------------- the menu (FRV-383)
 
 -- The menu as the client builds it: a divider queued (QueueDivider, clearQueue) shows only once an entry follows it
