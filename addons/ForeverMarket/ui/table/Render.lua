@@ -579,7 +579,8 @@ function FM.TableTabShown()
     return tab.gearOf or tab.id
 end
 
--- Ctrl+Alt+click on an item anywhere (FRV-77, ui/Database.lua): the marketplace on its Items tab with the item found:
+-- "Open item in Forever Marketplace" on an item anywhere (FRV-77, FRV-711, ui/ItemClicks.lua): the marketplace on its Items tab
+-- with the item found:
 -- its name in the search box, its row lit and scrolled into view (an item without prices: the empty list says so).
 -- Returns true, or false with why (the marketplace is off: it says so in the chat)
 function FM.TableFind(key)
@@ -606,7 +607,7 @@ function FM.TableFind(key)
     return true
 end
 
--- The item a Ctrl+Alt+click found and the Items tab's search, for the tests
+-- The item a click outside found and the Items tab's search, for the tests
 function FM.TableFound()
     return view.found, view.search.database
 end

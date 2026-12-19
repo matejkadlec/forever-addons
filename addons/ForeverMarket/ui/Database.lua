@@ -15,10 +15,8 @@ local _, FM = ...
 --     nothing again
 --   * the list is never covered by the loader (FRV-485): its prices pass runs in the background (trade/Database.lua),
 --     the rows on screen are worked out when they are drawn, the footer says how far the pass is while it runs
---   * Ctrl+Alt+click on an item anywhere (bags, bank, chat links, the character window, loot, the AH's lists, the
---     profession window's product and reagents) opens the marketplace on this tab with the item found: its name in the
---     search box, its row lit and scrolled into view. Hooks only (hooksecurefunc, HookScript): the game's own clicks
---     and other AddOns' stay as they are. Setting databaseClick (on by default)
+--   * "Open item in Forever Marketplace" (FRV-711, Ctrl+Click by default, ui/ItemClicks.lua) on an item anywhere opens
+--     the marketplace on this tab with the item found: its name in the search box, its row lit and scrolled into view
 
 local type = type
 local ipairs = ipairs
@@ -167,7 +165,7 @@ FM.On("PLAYERBANKSLOTS_CHANGED", function() haveVersion = haveVersion + 1 end)
 
 local cache = {} -- the filtered and sorted rows: { sig, list }
 
--- What the kept list depends on: the filters, the item a Ctrl+Alt+click found, the sort levels and the versions of
+-- What the kept list depends on: the filters, the item a click outside found, the sort levels and the versions of
 -- what they read
 local function Signature(levels, columns, found)
     local version, nameVersion, infoVersion = FM.DatabaseVersion()
@@ -183,7 +181,7 @@ local function Signature(levels, columns, found)
 end
 
 -- Whether a row passes Rarities and Level (an item whose quality or level is not known yet passes); the item a
--- Ctrl+Alt+click found always does: you asked for it (review round 1 of PR 119: hidden, it read as "no prices")
+-- click outside found always does: you asked for it (review round 1 of PR 119: hidden, it read as "no prices")
 local function Passes(row, found)
     if row.key == found then return true end
     if FM.TableRarityHidden("database", row.key) then return false end
@@ -221,7 +219,7 @@ end
 
 -- The tab's rows (ui/table/Rows.lua BuildRows): every item with data through Rarities and Level, sorted by levels (the
 -- tab's sort), then those whose name holds needle (lower case, nil = all). lookup (a sticky window, FRV-80): the
--- filters without the search, the order does not matter. found: the key a Ctrl+Alt+click found, listed whatever
+-- filters without the search, the order does not matter. found: the key a click outside found, listed whatever
 -- Rarities and Level say
 function FM.DatabaseTabRows(needle, levels, columns, lookup, found)
     local rows = FM.DatabaseRows()
@@ -308,6 +306,12 @@ function FM.DatabaseTooltipLines(tip, row)
     if also then Line("Also on", also) end
 end
 
+-- How an item found elsewhere gets here: the click you gave it (FRV-711), nothing while it has none
+local function FindText()
+    local keys = FM.GuideKeys("item.find")
+    return keys and (" " .. keys .. " an item anywhere (bags, bank, a chat link, the profession window) to find it here.") or ""
+end
+
 -- What the list Items shows is, under the tab's own words (FRV-27)
 local LIST_TIPS = {
     watch = "Watchlist: your price watches. Right-click any row on any tab > Watch item price... adds one.",
@@ -319,7 +323,7 @@ local LIST_TIPS = {
 function FM.DatabaseTabTip(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Items")
-    GameTooltip:AddLine("Every item " .. FM.DISPLAY_NAME .. " has prices for, to look any of them up by name, whatever its profit. Ctrl+Alt+click an item anywhere (bags, bank, a chat link, the profession window) to find it here.", 1, 1, 1, true)
+    GameTooltip:AddLine("Every item " .. FM.DISPLAY_NAME .. " has prices for, to look any of them up by name, whatever its profit." .. FindText(), 1, 1, 1, true)
     GameTooltip:AddLine("The dropdown right of the search box shows your Watchlist, Favorites or Ignored items instead.", 1, 1, 1, true)
     -- the list shown (FRV-27: these were its footer's sentences until 1.97)
     local list = FM.TableItemsList and FM.TableItemsList()
@@ -375,7 +379,7 @@ end
 
 -- An entry's tooltip (the tabs' own tooltips until 1.88)
 local LIST_TIP = {
-    all = { "All items", "Every item " .. FM.DISPLAY_NAME .. " has prices for, to look any of them up by name, whatever its profit. Ctrl+Alt+click an item anywhere (bags, bank, a chat link, the profession window) to find it here." },
+    all = { "All items", "Every item " .. FM.DISPLAY_NAME .. " has prices for, to look any of them up by name, whatever its profit." },
     watch = { "Watchlist", "Your price watches, one row each; met ones first, in green. Right-click a row in any tab > Watch item price... adds one; here, Edit price watch... changes, pauses or removes it. They are checked after every " .. FM.IfFeed("deep scan, feed import and search", "deep scan and search") .. " of the item, and a met one says so in one chat line." },
     favs = { "Favorites", "Your favorite items, one row each with its best use among Craft, Flip and Learn (the highest PPG). Right-click a row in any tab > Add to Favorites adds one; here, Remove from Favorites takes it out. Search all at the AH searches every favorite at once; the dropdown left of Refresh shows their gear with the Upgrades tab's numbers." },
     ignored = { "Ignored", "Every item you ignored, a table like Favorites. Ignored items show in no other tab and never become picks. Right-click a row in any tab > Ignore this item adds it here; here, Stop ignoring this item brings it back. Also /fm exclude, /fm include, /fm excluded. The picks you hid (Hide plan from Picks) are listed here too, \"(hidden)\", until their time is over (Settings > Picks: Hide plan for); right-click > Show this pick again brings one back." },
@@ -383,7 +387,7 @@ local LIST_TIP = {
 function FM.ItemsListTip(tooltip, list)
     local tip = LIST_TIP[list] or LIST_TIP.all
     tooltip:AddLine(tip[1])
-    tooltip:AddLine(tip[2], 1, 1, 1, true)
+    tooltip:AddLine(tip[2] .. (tip == LIST_TIP.all and FindText() or ""), 1, 1, 1, true)
 end
 
 -- The dropdown (ui/table/Frame.lua CreateTable calls it once): a radio per list with its count and tooltip; a choice shows
@@ -425,7 +429,7 @@ function FM.DatabaseFooterNote()
     return string_format("  ·  prices of %s of %s items worked out...", FM.FormatCount(done), FM.FormatCount(total))
 end
 
--- Why the list is empty: an item a Ctrl+Alt+click found has no row only when Forever Marketplace has no data of it
+-- Why the list is empty: an item a click outside found has no row only when Forever Marketplace has no data of it
 function FM.DatabaseEmptyText(needle, found)
     if found and not (FM.DatabaseRow and FM.DatabaseRow(found)) then
         return FM.DISPLAY_NAME .. " has no prices for " .. FM.GetName(found) .. " yet: it was never seen on the Auction House."
@@ -504,118 +508,22 @@ function FM.DatabaseShowFilters(f, on)
     if not w.max:HasFocus() then w.max:SetText(tostring(max)) end
 end
 
----------------------------------------------------------------- Ctrl+Alt+click: find an item
+---------------------------------------------------------------- an item found from outside (ui/ItemClicks.lua)
 
--- Only Ctrl and Alt held (Shift free: Shift+click links), and the setting on
-local function FindClick()
-    if FM.GetSettings().databaseClick == false then return false end
-    return IsControlKeyDown and IsControlKeyDown() and IsAltKeyDown and IsAltKeyDown() -- guide: item.find
-        and not (IsShiftKeyDown and IsShiftKeyDown()) and true or false -- guide: item.find
-end
-FM.DatabaseFindClick = FindClick -- for the tests
-
--- The item ID of a link ("|Hitem:2592:..."), an item string, an item ID or a key
+-- The item ID of a link ("|Hitem:2592:..."), an item string, an item ID or a key, as a key; nil for anything else and
+-- for a secret value
 local function KeyOf(item)
+    if FM.IsSecret(item) then return nil end
     if type(item) == "number" then return tostring(math_floor(item)) end
-    if type(item) ~= "string" or FM.IsSecret(item) then return nil end
-    local id = item:match("|Hitem:(%d+)") or item:match("^item:(%d+)") or item:match("^(%d+)$")
-    return id
+    if type(item) ~= "string" then return nil end
+    return item:match("|Hitem:(%d+)") or item:match("^item:(%d+)") or item:match("^(%d+)$")
 end
-FM.DatabaseKeyOf = KeyOf -- for the tests
-
--- One find per click: two hooks seeing the same click (a bag AddOn's button and the game's) find once
-local lastFind = { key = nil, at = nil }
+FM.DatabaseKeyOf = KeyOf
 
 -- Opens the marketplace on the Items tab (All items) with the item found; false (with why) when nothing was opened
 function FM.DatabaseFind(item)
     local key = KeyOf(item)
     if not key then return false, "noitem" end
-    local now = GetTime and GetTime() or 0
-    if lastFind.key == key and lastFind.at == now then return true end
-    lastFind.key, lastFind.at = key, now
     if not FM.TableFind then return false, "notable" end
     return FM.TableFind(key)
 end
-
--- The game's modified item click (bags, bank, chat links, the character window, loot, the profession window's
--- product; bag AddOns whose buttons use it): after the game's own handling, with Ctrl+Alt only
-local function OnModifiedItemClick(link)
-    if not FindClick() then return end
-    -- a right-click with Ctrl+Alt is no find (GetMouseButtonClicked: the button of the click being handled)
-    if GetMouseButtonClicked then
-        local ok, button = pcall(GetMouseButtonClicked)
-        if ok and button == "RightButton" then return end -- guide: item.find
-    end
-    FM.DatabaseFind(link)
-end
-
--- The AH's own lists: its browse list (the item's row) and the item shown at the top of a Buy page
-local ahHooked = false
-local function HookAH()
-    local ah = _G.AuctionHouseFrame
-    if ahHooked or not ah then return end
-    ahHooked = true
-    local browse = ah.BrowseResultsFrame
-    if browse and browse.OnBrowseResultSelected then
-        hooksecurefunc(browse, "OnBrowseResultSelected", function(_, result)
-            if FindClick() and type(result) == "table" and type(result.itemKey) == "table" then
-                FM.DatabaseFind(result.itemKey.itemID)
-            end
-        end)
-    end
-    local displays = {
-        ah.ItemBuyFrame and ah.ItemBuyFrame.ItemDisplay,
-        ah.CommoditiesBuyFrame and ah.CommoditiesBuyFrame.BuyDisplay and ah.CommoditiesBuyFrame.BuyDisplay.ItemDisplay,
-    }
-    for _, display in pairs(displays) do
-        if display and display.HookScript then
-            local function Find(_, button)
-                if button ~= "LeftButton" or not FindClick() then return end
-                local ok, itemKey = pcall(display.GetItemKey, display)
-                if ok and type(itemKey) == "table" then FM.DatabaseFind(itemKey.itemID) end
-            end
-            display:HookScript("OnClick", Find)
-            -- its icon passes a click on as a method call (AuctionHouseItemDisplayItemButtonMixin:OnClick), which runs
-            -- no script of the display: hooked too (review round 2 of PR 119); one find per click either way
-            if display.ItemButton and display.ItemButton.HookScript then display.ItemButton:HookScript("OnClick", Find) end
-        end
-    end
-end
-
--- The profession window's reagents: their buttons link only on Shift (Professions.HandleFixedReagentLink), so each
--- gets its own hook once, on the mouse button's release (the form sets their OnClick again for every recipe)
-local reagentHooked = setmetatable({}, { __mode = "k" })
-local function HookReagent(button)
-    if not button or reagentHooked[button] or not button.HookScript then return end
-    reagentHooked[button] = true
-    button:HookScript("OnMouseUp", function(self, mouseButton)
-        if mouseButton ~= "LeftButton" or not FindClick() then return end
-        local ok, reagent = pcall(self.GetReagent, self)
-        if ok and type(reagent) == "table" and reagent.itemID then FM.DatabaseFind(reagent.itemID) end
-    end)
-end
-
-local professionsHooked = false
-local function HookProfessions()
-    local page = _G.ProfessionsFrame and _G.ProfessionsFrame.CraftingPage
-    local form = page and page.SchematicForm
-    if professionsHooked or not (form and form.Init and form.GetSlots) then return end
-    professionsHooked = true
-    hooksecurefunc(form, "Init", function(self)
-        local ok, slots = pcall(self.GetSlots, self)
-        if not ok or type(slots) ~= "table" then return end
-        for _, slot in ipairs(slots) do HookReagent(slot.Button) end
-    end)
-end
-
--- the game's function exists before any AddOn loads: hooked at once, so an AddOn that keeps it in a local later
--- calls the hooked one
-if type(_G.HandleModifiedItemClick) == "function" then hooksecurefunc("HandleModifiedItemClick", OnModifiedItemClick) end -- guide: item.find
-FM.On("PLAYER_LOGIN", function()
-    HookAH()
-    HookProfessions()
-end)
-FM.On("ADDON_LOADED", function(name)
-    if name == "Blizzard_AuctionHouseUI" then HookAH() end
-    if name == "Blizzard_Professions" then HookProfessions() end
-end)

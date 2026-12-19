@@ -1537,7 +1537,7 @@ local function CreateWindow()
 end
 
 -- Open the window (key: load that item into the add row; focus "units": its max units box gets the focus, FRV-506: an
--- item added without a plan); the sniper off (FRV-253): one line instead
+-- item added without a plan; "price": its price box, FRV-712: an item to add or edit); the sniper off (FRV-253): one line instead
 function FM.ShowSnipe(key, focus)
     if FM.SniperEnabled and not FM.SniperEnabled() then
         FM.PrintPartOff("sniper")
@@ -1545,7 +1545,7 @@ function FM.ShowSnipe(key, focus)
     end
     if not frame then CreateWindow() end
     if not frame:IsShown() then frame:Show() end
-    if key then Select(key) end
+    if key then Select(key, focus == "price") end
     if key and focus == "units" then frame.units:SetFocus() end
     FM.RefreshSnipe()
 end

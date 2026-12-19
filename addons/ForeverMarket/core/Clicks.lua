@@ -1,9 +1,10 @@
 local _, FM = ...
 
--- The clicks on the marketplace's rows (FRV-709): every action a click can do, the click it has by default and the one
--- you gave it (Settings > General > Keybinds, FRV-710; its Defaults clears the setting). A row's click asks here which actions hold it
--- (ui/table/Actions.lua OnRowClick); the row tooltips' hints, the help page and the tour read the click's name here
--- (core/Guide.lua FM.GuideKeys). Plain Lua: no frame and no client call when the file loads, so a test loads it alone.
+-- The clicks on the marketplace's rows (FRV-709) and on items anywhere in the game (FRV-711): every action a click can
+-- do, the click it has by default and the one you gave it (Settings > General > Keybinds, FRV-710; its Defaults clears
+-- the setting). A row's click asks here which actions hold it (ui/table/Actions.lua OnRowClick), an item's click too
+-- (ui/ItemClicks.lua); the row tooltips' hints, the help page and the tour read the click's name here (core/Guide.lua
+-- FM.GuideKeys). Plain Lua: no frame and no client call when the file loads, so a test loads it alone.
 --
 -- A binding is a string in the game's key format: the modifiers held, in this order, then the button:
 -- "ALT-CTRL-SHIFT-BUTTON1". BUTTON1 is the left button, BUTTON2 the right, BUTTON3 the middle one, BUTTON4 and more the
@@ -23,7 +24,7 @@ local ITEM_TABS = { "latest", "flips", "learn", "levelup", "database", "watch", 
 local SNIPE_TABS = { "picks", "latest", "flips", "learn", "levelup", "database", "watch", "favs", "ignored" }
 
 -- The actions in the order the settings page lists them. group: the actions that share their clicks ("market": a row of
--- the marketplace); tabs: the tabs it works on, nil for every row; guide = its entry of FM.GUIDE.clicks; on / does: how a
+-- the marketplace, "inventory": an item anywhere else; the two may hold the same click); tabs: the tabs it works on, nil for every row; guide = its entry of FM.GUIDE.clicks; on / does: how a
 -- tooltip names the tabs and the action when another action shares its click; tip: the settings tooltip
 FM.CLICK_ACTIONS = {
     { id = "pick.snipe", name = "Add plan to sniper", group = "market", tabs = { "picks" }, default = "SHIFT-BUTTON1",
@@ -65,6 +66,19 @@ FM.CLICK_ACTIONS = {
     { id = "upgrade.tryOn", name = "Try on", group = "market", tabs = { "upgrades" }, default = "CTRL-BUTTON1",
         guide = "upgrade.tryOn", on = "Upgrades", does = "tries the item on",
         tip = "On Upgrades: shows the item in the Dressing Room." },
+    -- an item anywhere but on the marketplace's rows (FRV-711, FRV-712; ui/ItemClicks.lua)
+    { id = "item.find", name = "Open item in Forever Marketplace", group = "inventory", default = "CTRL-BUTTON1",
+        guide = "item.find", does = "opens the item in the marketplace",
+        tip = "On an item anywhere (bags, bank, the character window, a chat link, the Auction House, the profession window): opens the marketplace on Items with that item found." },
+    { id = "item.snipe", name = "Add item to sniper", group = "inventory", default = NONE,
+        guide = "item.snipe", does = "adds the item to the sniper",
+        tip = "On an item anywhere: opens Snipe materials... for its recipe, or the sniper window with the item in its add row, as the two options below say. Nothing is added before you confirm it." },
+    { id = "item.history", name = "Show price history", group = "inventory", default = "BUTTON3",
+        guide = "item.history", does = "shows the item's price history",
+        tip = "On an item anywhere: opens the window with its prices over time." },
+    { id = "item.watch", name = "Open price watch", group = "inventory", default = NONE,
+        guide = "item.watch", does = "opens the item's price watch",
+        tip = "On an item anywhere: opens its price watch, as \"Watch item price...\" in a row's menu." },
 }
 
 local byId = {}
@@ -95,6 +109,16 @@ local function Parse(binding)
     return held, button
 end
 
+-- The clicks a group's actions never have, and why: the game's own plain clicks on an item, the row's menu
+local REFUSED = {
+    market = { BUTTON2 = "it opens the row menu" },
+    inventory = { BUTTON1 = "it picks the item up", BUTTON2 = "it uses the item" },
+}
+local function Refused(action, binding)
+    local list = REFUSED[action.group]
+    return list and list[binding] or nil
+end
+
 -- The binding of a click: button as OnClick names it ("LeftButton", "Button4"), the modifiers held. nil for a button the
 -- game names otherwise (a key)
 local BUTTONS = { LeftButton = 1, RightButton = 2, MiddleButton = 3 }
@@ -122,13 +146,13 @@ local function Saved()
     return type(saved) == "table" and saved or nil
 end
 
--- The binding of an action in use: yours, else its default (also for a saved value that is none)
+-- The binding of an action in use: yours, else its default (also for a saved value that is none or is refused)
 function FM.ClickBinding(id)
     local action = byId[id]
     if not action then return NONE end
     local saved = Saved()
     local own = saved and saved[id]
-    if own ~= nil and Parse(own) then return own end
+    if own ~= nil and Parse(own) and not Refused(action, own) then return own end
     return action.default
 end
 
@@ -225,7 +249,8 @@ function FM.SetClickBinding(id, binding)
     if not action then return false, "there is no such action" end
     local held, button = Parse(binding)
     if not held then return false, "this is no mouse click" end
-    if binding == "BUTTON2" then return false, "it opens the row menu" end
+    local why = Refused(action, binding)
+    if why then return false, why end
     local lost = {}
     if button > 0 then
         for _, other in ipairs(FM.CLICK_ACTIONS) do
@@ -234,5 +259,34 @@ function FM.SetClickBinding(id, binding)
     end
     for _, other in ipairs(lost) do Save(other.id, NONE) end
     Save(id, binding)
+    if FM.ItemClicksListen then FM.ItemClicksListen() end -- the mouse events follow the inventory's clicks (FRV-711)
     return true, lost
+end
+
+---------------------------------------------------------------- the game's chat link click
+
+-- The game's own click for a chat link ("CHATLINK", Shift and the left button by default; Blizzard's Bindings.xml):
+-- IsModifiedClick reads the click being handled
+function FM.ChatLinkClick()
+    return IsModifiedClick ~= nil and IsModifiedClick("CHATLINK") and true or false -- guide: row.link
+end
+
+-- Whether you are typing in the chat: that click is then the chat's alone
+function FM.ChatTyping()
+    local chat = _G.ChatFrameUtil
+    return chat and chat.GetActiveWindow and chat.GetActiveWindow() and true or false
+end
+
+---------------------------------------------------------------- a click on an item anywhere (FRV-711)
+
+-- What a click on an item does, from what is known of it. c: action = the Inventory action's id that has the click (nil:
+-- none); typing, chatLink: you are typing in the chat, it is the game's chat link click (the item's link, nothing of
+-- ours); dressUp: it is the game's Dressing Room click; dressable: the item can be tried on; gear: "Also apply for gear
+-- items"; opened: this click opened the Dressing Room; combat. Returns whether the action runs, and whether the Dressing
+-- Room closes again once the item is open (only for item.find, never in combat)
+function FM.ItemClickPlan(c)
+    if not c.action or (c.typing and c.chatLink) then return false, false end
+    if c.action ~= "item.find" or not c.dressUp then return true, false end
+    if c.dressable and not c.gear then return false, false end
+    return true, (c.opened and not c.combat) and true or false
 end

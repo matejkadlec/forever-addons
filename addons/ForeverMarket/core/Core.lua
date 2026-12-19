@@ -142,13 +142,15 @@ FM.DEFAULTS = {
     rowTips = true, -- "Enable row tooltips": off, no row tooltip on any tab (a sticky window still opens)
     rowTipSections = {}, -- [tabId][sectionId] = true / false: only the switches you changed; a missing one reads the
                          -- default of ui/RowTips.lua FM.ROW_TIP_TABS
-    clicks = {}, -- [action id] = binding ("CTRL-BUTTON1", "NONE"): the row clicks you changed (Settings > General >
+    clicks = {}, -- [action id] = binding ("CTRL-BUTTON1", "NONE"): the clicks you changed (Settings > General >
                  -- Keybinds, FRV-709); a missing one reads its default in core/Clicks.lua FM.CLICK_ACTIONS
     rowTipMaterialNotes = true, -- "Extended Materials tooltip": the grey notes under the material lines
     rowTipResultMore = false, -- "Extended Result tooltip": PPG, craft time, PPH, the max and min. prices in Result per craft
     rowTipHints = true, -- "Click hints" at the bottom of a row tooltip
     rowTipShiftFull = true, -- "Show full tooltip while holding Shift" (FRV-553): Shift held on a row, its full tooltip
-    databaseClick = true, -- Ctrl+Alt+click an item anywhere: the marketplace's Items tab with it found (FRV-77)
+    clickFindGear = true, -- "Also apply for gear items" (FRV-711): Open item in Forever Marketplace on the Dressing Room's click
+    clickSnipeMaterials = true, -- "Add craft materials to sniper instead" (FRV-712): what Add item to sniper adds
+    clickSnipeCraftable = true, -- "Only switch to materials if craftable", of the option above
     farmDropTables = true, -- "Use Forever Drop Tables Data" (Settings > Marketplace > Farm, FRV-699): with that AddOn
                            -- installed Farm reads other players' drops and skins of mobs you have not killed often
     stockOtherChars = true, -- "Count my other characters" (Settings > Marketplace, FRV-11): what your other characters
@@ -530,9 +532,10 @@ end
 -- game (FRV-85), the chat alerts for undercuts and buy prices (FRV-87), the Upgrades tab's "BiS" and "Owned" (1.154,
 -- FRV-605: BIS and BCS have keys of their own, so everyone starts on their defaults); retired without migration in
 -- 1.155: the one minimum profit of Craft and Flip (FRV-559) and the sniper's one sound switch (FRV-560); in 1.164 the
--- Continent and Zone of Picks and Flip (FRV-622: both always show every vendor)
+-- Continent and Zone of Picks and Flip (FRV-622: both always show every vendor); in 1.198 the Ctrl+Alt+click on an item
+-- (FRV-711, FM.MigrateItemClick)
 local REMOVED_SETTINGS = { "adviceLine", "reloadPopup", "alerts", "upgradeBestPerSlot", "upgradeOwned", "tableMinProfit",
-    "snipeSound", "tablePlace" }
+    "snipeSound", "tablePlace", "databaseClick" }
 
 -- The saved format's version (ForeverMarketDB.version, FRV-437): raised whenever a build changes the saved format in a
 -- way an older build must not touch. A build that loads a higher version than its own (a player who went back to an
@@ -613,6 +616,7 @@ function FM.InitializeSavedData()
     if convert then
         -- the four thresholds of "Exclude already listed items" (FRV-389): once, after the sets are in place
         FM.MigrateListedThresholds(db)
+        FM.MigrateItemClick(db)
         for _, key in ipairs(REMOVED_SETTINGS) do db.settings[key] = nil end
     end
     -- the dropdowns became inputs (1.32, FRV-86): a saved step stays, the old "Any" minimum profit (nothing saved)
@@ -1450,6 +1454,20 @@ function FM.MigrateListedThresholds(db)
     end
     ListedThresholdsOf(db.settings)
     db.listedThresholds = LISTED_THRESHOLDS
+end
+
+-- "Ctrl+Alt+click an item: find it in the Items tab" (databaseClick, until 1.197) became the action Open item in Forever
+-- Marketplace (FRV-711): an install that had it off gets that action without a click, once; a click you gave it stays.
+-- The old key goes with REMOVED_SETTINGS
+local ITEM_CLICK = 1
+function FM.MigrateItemClick(db)
+    if type(db) ~= "table" or type(db.settings) ~= "table" then return end
+    if (tonumber(db.itemClick) or 0) >= ITEM_CLICK then return end
+    if db.settings.databaseClick == false then
+        if type(db.settings.clicks) ~= "table" then db.settings.clicks = {} end
+        if db.settings.clicks["item.find"] == nil then db.settings.clicks["item.find"] = "NONE" end
+    end
+    db.itemClick = ITEM_CLICK
 end
 
 -- Whether a threshold of "Exclude already listed items" is in use (its box in the Picks Filters dialog, FRV-389); key = the

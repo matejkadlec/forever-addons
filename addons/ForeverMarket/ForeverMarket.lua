@@ -33,14 +33,35 @@ FM.On("ADDON_ACTION_BLOCKED", ReportBlocked)
 
 BINDING_NAME_FOREVERMARKET_TABLE = "Forever Marketplace: toggle marketplace window"
 BINDING_NAME_FOREVERMARKET_SNIPE = "Forever Marketplace: toggle sniper window"
+BINDING_NAME_FOREVERMARKET_ITEM_FIND = "Item under the mouse: open in Forever Marketplace"
+BINDING_NAME_FOREVERMARKET_ITEM_SNIPE = "Item under the mouse: add to sniper"
+BINDING_NAME_FOREVERMARKET_ITEM_HISTORY = "Item under the mouse: show price history"
+BINDING_NAME_FOREVERMARKET_ITEM_WATCH = "Item under the mouse: open price watch"
 
--- Bindings run as global code, so they reach the AddOn through these two functions
+-- Bindings run as global code, so they reach the AddOn through these functions
 function ForeverMarket_ToggleTable()
     FM.ToggleTable()
 end
 
 function ForeverMarket_ToggleSnipe()
     FM.ToggleSnipe()
+end
+
+-- The Inventory actions as keys (FRV-713, ui/ItemClicks.lua): no default key, none is taken from anything
+function ForeverMarket_ItemFind()
+    FM.ItemKeyAction("item.find") -- guide: key.itemFind
+end
+
+function ForeverMarket_ItemSnipe()
+    FM.ItemKeyAction("item.snipe") -- guide: key.itemSnipe
+end
+
+function ForeverMarket_ItemHistory()
+    FM.ItemKeyAction("item.history") -- guide: key.itemHistory
+end
+
+function ForeverMarket_ItemWatch()
+    FM.ItemKeyAction("item.watch") -- guide: key.itemWatch
 end
 
 -- The default keys, each given once per binding set and remembered in its own saved flag: U for the marketplace

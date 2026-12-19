@@ -830,3 +830,15 @@ H.test("sniper window: an item without max units reads \"set max units\"; opened
     H.eq(f.units:HasFocus(), true, "max units focused")
     H.eq(f.search:GetText(), "Heavy Hide", "with the item loaded")
 end)
+
+H.test("sniper window: opened for an item's price (Add item to sniper, FRV-712): the price box has the focus, nothing is added", function()
+    local FM, env = Load()
+    FM.SnipeSet(tostring(HIDE), 500, 20)
+    FM.ShowSnipe(tostring(LEATHER), "price")
+    local f = env.ForeverMarketSnipe
+    H.same({ f.search:GetText(), f.price.gold:HasFocus(), f.units:GetText() }, { "Heavy Leather", true, "" }, "in the add row, no number chosen")
+    H.eq(FM.IsSniped(tostring(LEATHER)) and true or false, false, "not added")
+    FM.ShowSnipe(tostring(HIDE), "price")
+    H.same({ f.search:GetText(), f.price.gold:HasFocus(), f.units:GetText(), f.add:GetText() }, { "Heavy Hide", true, "20", "Update" },
+        "an item sniped already: to edit")
+end)

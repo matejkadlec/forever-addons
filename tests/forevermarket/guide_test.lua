@@ -74,7 +74,7 @@ local function TabProblems(tabs, tabById, strip, guide)
 end
 
 -- Key bindings: the <Binding name="..."> entries of Bindings.xml (as text) against GUIDE.keys; each has its
--- BINDING_NAME_ global, a default key and a text
+-- BINDING_NAME_ global and a text; one with a default key the command that does the same
 local function KeyProblems(xml, guide, env)
     local names = {}
     for name in xml:gmatch('<Binding%s+name="([%w_]+)"') do names[name] = true end
@@ -82,9 +82,9 @@ local function KeyProblems(xml, guide, env)
     for _, name in ipairs(Sorted(guide.keys)) do
         local entry = guide.keys[name]
         if type(env["BINDING_NAME_" .. name]) ~= "string" then problems[#problems + 1] = name .. ": no BINDING_NAME_ global" end
-        if type(entry.key) ~= "string" or entry.key == "" then problems[#problems + 1] = name .. ": no default key" end
+        if entry.key ~= nil and (type(entry.key) ~= "string" or entry.key == "") then problems[#problems + 1] = name .. ": no default key" end
         if type(entry.text) ~= "string" then problems[#problems + 1] = name .. ": no text" end
-        if type(entry.command) ~= "string" then problems[#problems + 1] = name .. ": no command" end
+        if entry.key and type(entry.command) ~= "string" then problems[#problems + 1] = name .. ": no command" end
     end
     return problems
 end
@@ -134,7 +134,10 @@ local function ClickProblems(guide, tabIds, list)
             -- an action's keys are its binding's (FRV-709): none written down, and the action exists
             if entry.action and entry.keys then problems[#problems + 1] = "click " .. id .. ": keys beside its action" end
             if entry.action and not actions[entry.action] then problems[#problems + 1] = "click " .. id .. ": an unknown action" end
-            for _, field in ipairs({ "where", entry.action and "where" or "keys", "text" }) do
+            -- nor of a key binding without a default key (FRV-713)
+            local bound = entry.binding and guide.keys[entry.binding]
+            local live = entry.action or bound and not bound.key
+            for _, field in ipairs({ "where", live and "where" or "keys", "text" }) do
                 if type(entry[field]) ~= "string" or entry[field] == "" then
                     problems[#problems + 1] = "click " .. id .. ": no " .. field
                 end

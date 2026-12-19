@@ -423,6 +423,11 @@ end
 local function ShowBindings()
     for _, row in ipairs(bindRows) do
         row.button:SetText(row == listening and "Click now..." or FM.ClickText(row.id))
+        if row.note then
+            -- what else the click does on an item (FRV-711), as the game and your AddOns have it now
+            local notes = FM.ItemClickNotes and FM.ItemClickNotes(row.id) or {}
+            row.note:SetText(notes[1] and FM.COLOR.ORANGE .. "Also: " .. table.concat(notes, "; ") .. "|r" or "")
+        end
     end
 end
 
@@ -1158,11 +1163,12 @@ end
 
 local BUILD = {}
 
--- Keybinds (FRV-710): which click does what on a row of the marketplace (core/Clicks.lua). A button shows its action's
+-- Keybinds (FRV-710): which click does what on a row of the marketplace and on an item anywhere (core/Clicks.lua). A button shows its action's
 -- click; clicked, it listens, and the next mouse click on it, with the modifiers held, is the new one. One listens at a
 -- time; Esc, a click elsewhere or leaving the page keeps what it was. A right-click on a button that does not listen
 -- leaves the action without a click. Keyboard keys are Options > Keybindings' job
 local BIND_NAME_W, BIND_BUTTON_W = 162, 126
+local ITEM_NAME_W = 210 -- the Inventory actions' names; right of their buttons the orange notes
 local BIND_HOW = "Click, then click here again with the mouse button and the modifiers you want.\nRight-click: not bound."
 
 -- The button stops listening. Its other mouse buttons are no clicks then, as on any button
@@ -1203,7 +1209,7 @@ local function Bind(row, binding)
             .. "'s, which " .. (names[1] and "are" or "is") .. " not bound now."
     end
     bindMessage:SetText(text)
-    ShowBindings()
+    Refresh() -- an action without a click greys its options (FRV-711)
     if FM.RefreshTable and ok then FM.RefreshTable() end -- a completed pick's line names its click
 end
 
@@ -1219,8 +1225,9 @@ local function BindTip(row)
     return text
 end
 
--- One action's row: its name and its button, in the column given (2: right of the one before it)
-local function BindRow(g, action, col)
+-- One action's row: its name and its button, in the column given (2: right of the one before it). nameW: an Inventory
+-- action's, in one column with room for its note; part: what greys it (nil: the marketplace; false: nothing)
+local function BindRow(g, action, col, nameW, part)
     if col ~= 2 then
         g.lastY = g.y
         g.y = g.y - CHECK_ROW
@@ -1228,13 +1235,13 @@ local function BindRow(g, action, col)
     local x = col == 2 and COL2_X or 14
     local name = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     name:SetPoint("TOPLEFT", g.box, "TOPLEFT", x, g.lastY - 6)
-    name:SetWidth(BIND_NAME_W)
+    name:SetWidth(nameW or BIND_NAME_W)
     name:SetJustifyH("LEFT")
     name:SetWordWrap(false)
     name:SetText(action.name)
     local button = CreateFrame("Button", nil, g.box, "UIPanelButtonTemplate")
     button:SetSize(BIND_BUTTON_W, 22)
-    button:SetPoint("TOPLEFT", g.box, "TOPLEFT", x + BIND_NAME_W + 4, g.lastY - 1)
+    button:SetPoint("TOPLEFT", g.box, "TOPLEFT", x + (nameW or BIND_NAME_W) + 4, g.lastY - 1)
     local row = { button = button, id = action.id }
     button.bindId = action.id -- (the tests find it by this)
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -1252,8 +1259,15 @@ local function BindRow(g, action, col)
     end)
     button:SetScript("OnEnter", function(self) ShowTip(self, nil, action.name, BindTip(row)) end)
     button:SetScript("OnLeave", HideTip)
+    if nameW then
+        row.note = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        row.note:SetPoint("LEFT", button, "RIGHT", 8, 0)
+        row.note:SetPoint("RIGHT", g.box, "RIGHT", -8, 0)
+        row.note:SetJustifyH("LEFT")
+    end
     bindRows[#bindRows + 1] = row
-    dependents[#dependents + 1] = { controls = { button }, label = name, part = "market" }
+    if part == false then return end
+    dependents[#dependents + 1] = { controls = { button }, label = name, texts = { row.note }, part = part or "market" }
 end
 
 -- A sub-heading in a group's box
@@ -1275,6 +1289,30 @@ local function BindRows(g, groupId)
     end
 end
 
+local function Bound(id)
+    return function() return FM.ClickBinding(id) ~= FM.CLICK_NONE end
+end
+
+-- The Inventory actions (FRV-711, FRV-712): a row each, an action's options under it, greyed while it has no click. The
+-- price history's window opens with the marketplace off too, as from a chat link
+local function InventoryRows(g)
+    SubHead(g, "Inventory actions")
+    local function Row(id, part) BindRow(g, FM.ClickAction(id), 1, ITEM_NAME_W, part) end
+    Row("item.find", "market")
+    Check(g, { key = "clickFindGear", label = "Also apply for gear items", part = "market", indent = CHILD_INDENT,
+        needs = Bound("item.find"),
+        tip = "Matters while the click above is the game's Dressing Room click (Ctrl+Click). On (the default): on gear too the marketplace opens, and the Dressing Room the click opened closes again (in combat it stays open). Off: on gear the click only opens the Dressing Room." })
+    Row("item.snipe", "sniper")
+    Check(g, { key = "clickSnipeMaterials", label = "Add craft materials to sniper instead", part = "sniper",
+        indent = CHILD_INDENT, needs = Bound("item.snipe"),
+        tip = "On (the default): for an item with a recipe, Snipe materials... opens: how many to craft, and the materials you miss go to the sniper. Any other item opens in the sniper window's add row. Off: every item does." })
+    Check(g, { key = "clickSnipeCraftable", label = "Only switch to materials if craftable", part = "sniper",
+        parent = "clickSnipeMaterials", indent = 2 * CHILD_INDENT, needs = Bound("item.snipe"),
+        tip = "On (the default): the materials only when this character knows the recipe and, for one made at a crafting station, has the station or the skill to place a bought one. Off: also for a recipe not learned yet or known by another character." })
+    Row("item.history", false)
+    Row("item.watch", "market")
+end
+
 -- The button that listens now, its action's id (the tests)
 function FM.SettingsBindListening()
     return listening and listening.id or nil
@@ -1285,6 +1323,8 @@ local function Keybinds(tab)
     pageKeys.clicks = tab.name .. " > " .. g.title -- Defaults clears what you changed
     SubHead(g, "Marketplace actions")
     BindRows(g, "market")
+    g.y = g.y - 6
+    InventoryRows(g)
     bindMessage = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     bindMessage:SetPoint("TOPLEFT", g.box, "TOPLEFT", 14, g.y - 4)
     bindMessage:SetWidth(CONTENT_W - 2 * GROUP_X - 28)
@@ -1372,10 +1412,6 @@ function BUILD.Marketplace(tab)
     local g = Group(tab, "Table")
     Check(g, { key = "tableNoOutliers", part = "market", label = "Hide outlier rows (Craft, Flip)",
         tip = "Hides rows whose PPG (profit per 1g invested) is far off the rest of their tab, and vendor items listed at 10 times their price or more (default on)." })
-    -- the Items tab (FRV-77, "Database" until 1.88, FRV-328): Ctrl+Alt+click on an item in the bags, the bank, a chat
-    -- link, the profession window, ...
-    Check(g, { key = "databaseClick", part = "market", label = "Ctrl+Alt+click an item: find it in the Items tab",
-        tip = "On (the default): Ctrl+Alt+click on an item (bags, bank, a chat link, loot, the AH, the profession window) opens the marketplace on Items with that item found. Off: those clicks do only what the game and your other AddOns do." })
     DropdownRow(g, { key = "tableSellLength", choices = SELL_LENGTH_CHOICES, label = "Sell tab length", tip = SELL_LENGTH_TIP,
         part = "market" })
     EndGroup(g)

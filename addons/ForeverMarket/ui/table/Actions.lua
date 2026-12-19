@@ -677,12 +677,6 @@ local function MenuClick(button, row)
     ShowRowMenu(button, row)
 end
 
--- The game's own click for a chat link ("CHATLINK", Shift and the left button by default; Blizzard's
--- Bindings.xml): IsModifiedClick reads the click being handled
-local function ChatLinkClick()
-    return IsModifiedClick ~= nil and IsModifiedClick("CHATLINK") and true or false -- guide: row.link
-end
-
 -- A click on a row (FRV-709), the first rule that has something to do:
 --   1. a plain right-click: the row's menu, always
 --   2. you are typing in the chat and it is the game's click for a chat link: the item's link, nothing else
@@ -701,9 +695,8 @@ local function OnRowClick(button, mouseButton)
         if not gap then MenuClick(button, row) end
         return
     end
-    local link = not gap and ChatLinkClick()
-    local chat = _G.ChatFrameUtil
-    if link and chat and chat.GetActiveWindow and chat.GetActiveWindow() then return LinkRow(row) end
+    local link = not gap and FM.ChatLinkClick()
+    if link and FM.ChatTyping() then return LinkRow(row) end
     local action = FM.RowClickAction(click, row)
     if action then return RUN[action.id](row) end
     if gap then return end

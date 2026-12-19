@@ -6,4 +6,17 @@
 	<Binding name="FOREVERMARKET_SNIPE" category="Jim's Forever AddOns">
 		ForeverMarket_ToggleSnipe();
 	</Binding>
+	<!-- the Inventory actions on the item under the mouse (FRV-713), no default key -->
+	<Binding name="FOREVERMARKET_ITEM_FIND" category="Jim's Forever AddOns">
+		ForeverMarket_ItemFind();
+	</Binding>
+	<Binding name="FOREVERMARKET_ITEM_SNIPE" category="Jim's Forever AddOns">
+		ForeverMarket_ItemSnipe();
+	</Binding>
+	<Binding name="FOREVERMARKET_ITEM_HISTORY" category="Jim's Forever AddOns">
+		ForeverMarket_ItemHistory();
+	</Binding>
+	<Binding name="FOREVERMARKET_ITEM_WATCH" category="Jim's Forever AddOns">
+		ForeverMarket_ItemWatch();
+	</Binding>
 </Bindings>

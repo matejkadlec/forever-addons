@@ -66,11 +66,16 @@ GUIDE.groups = {
 
 ---------------------------------------------------------------- key bindings
 
--- One entry per <Binding> of Bindings.xml: key = the default key it is given (ForeverMarket.lua DEFAULT_KEYS), order =
--- its place in lists, command = the /fm word that does the same (the help page names it while no key is bound)
+-- One entry per <Binding> of Bindings.xml: key = the default key it is given (ForeverMarket.lua DEFAULT_KEYS), nil for one
+-- without a default, order = its place in lists, command = the /fm word that does the same (the help page names it while
+-- no key is bound), nil without one
 GUIDE.keys = {
     FOREVERMARKET_TABLE = { key = "U", order = 1, command = "", text = "Opens or closes the marketplace." },
     FOREVERMARKET_SNIPE = { key = "Y", order = 2, command = "snipe", text = "Opens or closes the sniper window." },
+    FOREVERMARKET_ITEM_FIND = { order = 3, text = "Opens the marketplace on Items with the item under the mouse." },
+    FOREVERMARKET_ITEM_SNIPE = { order = 4, text = "Adds the item under the mouse to the sniper." },
+    FOREVERMARKET_ITEM_HISTORY = { order = 5, text = "Shows the price history of the item under the mouse." },
+    FOREVERMARKET_ITEM_WATCH = { order = 6, text = "Opens the price watch of the item under the mouse." },
 }
 
 ---------------------------------------------------------------- clicks, gestures and keys
@@ -90,7 +95,7 @@ GUIDE.clickSections = {
 -- works on (ids of FM.TableTabs and lists of Items), where not every tab has it; binding: a key binding's entry, shown
 -- as it is bound now; shared: the shared file JimsForeverAddOns.lua reads it, not this AddOn's own code
 -- action (FRV-709): the click is one of FM.CLICK_ACTIONS (core/Clicks.lua), so its keys are the binding in use and none
--- stand here; click: a fixed click of the rows as a binding, whose hint goes when you gave that click to an action of
+-- stand here (nor for a key binding without a default key); click: a fixed click of the rows as a binding, whose hint goes when you gave that click to an action of
 -- every row
 GUIDE.clicks = {
     -- anywhere in the game
@@ -99,11 +104,25 @@ GUIDE.clicks = {
     { id = "key.snipe", section = "game", where = "Anywhere", keys = GUIDE.keys.FOREVERMARKET_SNIPE.key,
         binding = "FOREVERMARKET_SNIPE", text = "Opens or closes the sniper window." },
     { id = "item.find", section = "game", where = "Any item: bags, bank, a chat link, the Auction House, the profession window",
-        keys = "Ctrl+Alt+Click", text = "Opens the marketplace on Items with the item found (not with Shift held; Settings > Marketplace switches it off)." },
+        action = "item.find", text = "Opens the marketplace on Items with the item found. On gear the Dressing Room the click opens closes again; with \"Also apply for gear items\" unchecked it opens instead." },
+    { id = "item.snipe", section = "game", where = "Any item: bags, bank, a chat link, the Auction House, the profession window",
+        action = "item.snipe", text = "Opens Snipe materials... for an item you can craft, else the sniper window with the item, for you to type its max price and units." },
+    { id = "item.history", section = "game", where = "Any item: bags, bank, a chat link, the Auction House, the profession window",
+        action = "item.history", text = "Opens the window with its prices over time." },
+    { id = "item.watch", section = "game", where = "Any item: bags, bank, a chat link, the Auction House, the profession window",
+        action = "item.watch", text = "Opens its price watch." },
+    { id = "key.itemFind", section = "game", where = "An item under the mouse, a marketplace row's too", binding = "FOREVERMARKET_ITEM_FIND",
+        text = "A key of Options > Keybindings: opens the marketplace on Items with the item found." },
+    { id = "key.itemSnipe", section = "game", where = "An item under the mouse, a marketplace row's too", binding = "FOREVERMARKET_ITEM_SNIPE",
+        text = "A key of Options > Keybindings: adds the item to the sniper, as the click does." },
+    { id = "key.itemHistory", section = "game", where = "An item under the mouse, a marketplace row's too", binding = "FOREVERMARKET_ITEM_HISTORY",
+        text = "A key of Options > Keybindings: shows its price history." },
+    { id = "key.itemWatch", section = "game", where = "An item under the mouse, a marketplace row's too", binding = "FOREVERMARKET_ITEM_WATCH",
+        text = "A key of Options > Keybindings: opens its price watch." },
     { id = "ah.buttons", section = "game", where = "The Auction House's title bar", keys = "FM: table, FM: scan, FM: snipe",
         text = "Open or close the marketplace, start a deep scan by hand, open or close the sniper window. Settings > General hides them; the marketplace or the sniper switched off has no button." },
     { id = "settings.bind", section = "game", where = "Settings > General > Keybinds", keys = "Click, then the new click",
-        text = "Gives an action of the marketplace's rows another click: the next one on the button, with the modifiers held. Right-click leaves the action without one, Esc keeps the old one." },
+        text = "Gives an action of the marketplace's rows, or of an item anywhere, another click: the next one on the button, with the modifiers held. Right-click leaves the action without one, Esc keeps the old one." },
     { id = "window.esc", section = "game", where = "Every window of the AddOn", keys = "Esc",
         text = "Closes it (all sticky tooltips at once)." },
     { id = "window.drag", section = "game", where = "Every window of the AddOn", keys = "Left-drag",
@@ -429,7 +448,7 @@ GUIDE.settings = {
     { name = "Buy a material you could craft (Settings > Marketplace)",
         text = "The time that counts is the cast time plus 0.5 seconds between crafts, per unit. Craft, Picks and the item tooltips follow it. A material whose cast time is not known yet (its recipe not read in the profession window) takes the cheaper way." },
     { name = "Keybinds (Settings > General)",
-        text = "Click a button, then click it again with the mouse button and the modifiers you want: the next click on it is the new one. Right-click it for no click at all, Esc keeps what it was. A plain right-click always opens the row's menu. Two actions of the same rows cannot have the same click: the one that had it is not bound any more. An action of one tab and one of every row can: on that tab its own goes first. While you are typing in the chat, the game's click for a chat link (Shift+Click) always links the item." },
+        text = "Click a button, then click it again with the mouse button and the modifiers you want: the next click on it is the new one. Right-click it for no click at all, Esc keeps what it was. A plain right-click always opens the row's menu. Two actions of the same rows cannot have the same click: the one that had it is not bound any more. An action of one tab and one of every row can: on that tab its own goes first. The Inventory actions work on items everywhere else, so they may have a click of the rows too; a plain click and a plain right-click stay the game's there. Orange text names what else a click does on an item. Keys for the item under the mouse are in Options > Keybindings > Jim's Forever AddOns. While you are typing in the chat, the game's click for a chat link (Shift+Click) always links the item." },
     { name = "Chat lines for automatic scans (Settings > General)",
         text = "Off silences the deep scans that start by themselves, also one that closing the Auction House stopped, and the scans of other AddOns it reads along. A scan that failed always says so." },
     { name = "Count my other characters (Settings > Marketplace)",
