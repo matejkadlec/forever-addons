@@ -92,12 +92,10 @@ H.test("farm tooltip: the other loot says whose average it is, a kind's skins ho
     end
     local _, line = Find(With({}), "Other loot")
     H.eq(line:find("your average of all mobs at this level", 1, true) ~= nil, true, "no kind: " .. line)
-    local changes = { skinSource = "its kind", skinN = 94, skinMobs = 9, skinLeather = "248825", conf = "estimate", skinGuess = true }
-    local lines = With(changes)
+    local lines = With({ skinSource = "its kind", skinN = 94, skinMobs = 9, skinLeather = "248825" })
     H.eq(Find(lines, "your 94 skins of the 9 mobs known for ") ~= nil, true, "the kind's skins")
-    H.eq(Find(lines, "skins of its kind, until 5 of its own") ~= nil, true, "why it is an estimate")
-    changes.skinGuess = nil
-    H.eq(Find(With(changes), "skins of its kind, until 5 of its own"), nil, "no reason with 5 skins of its own")
+    local _, why = Find(lines, "Confidence")
+    H.eq(why:find("skin", 1, true), nil, "they are your own, no reason for an estimate (FRV-702): " .. why)
 end)
 
 H.test("scarce: a skin of one item names it on the Skin line, marked when it is Scarce", function()

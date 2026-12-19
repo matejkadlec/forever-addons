@@ -281,10 +281,10 @@ local FARM_COLUMNS = {
         end, sort = function(r) return r.minL end },
     { title = "Per kill", tip = "Per kill: what one kill brings without rare drops, on average over the mobs worth killing by how many of each stand there; on a herb node's or ore vein's row what one node brings.",
         width = 84, text = function(r) return Money(r.perKill) end, sort = function(r) return r.perKill end },
-    { title = "Kills/h", tip = "Kills/h: your own pace on mobs of that level after 30 minutes of kills there, else on the nearest levels that have them, else 60 (elites 25); slower where the mobs stand more than 30 yards apart or next to hostile elites, and at most 12 for each spawn point. On a herb node's or ore vein's row the nodes per hour of your own gathering or mining in that zone. The row's tooltip says which.",
+    { title = "Kills/h", tip = "Kills/h: your own pace in the area after 30 minutes of kills there. Until then your pace on mobs of that level after 30 minutes of kills, else on the nearest levels that have them, else 60 (elites 25); slower where the mobs stand more than 30 yards apart or next to hostile elites, and at most 12 for each spawn point. On a herb node's or ore vein's row the nodes per hour of your own gathering or mining in that zone. The row's tooltip says which.",
         width = 52, text = function(r) return r.noRate and "" or string_format("%.0f", r.kph or 0) end, sort = function(r) return r.kph end },
     -- where its numbers come from (FRV-551: the row tooltip's footnote until 1.152)
-    { title = "Gold/h", tip = "Gold/h: an ordinary hour, per kill x kills per hour; empty on a dungeon's row. Rare drops are not in it (Luck). By zone: the best area's, sorted by the zone's second-best spot. Drop rates: Questie, replaced by your own after 20 kills; a herb node's or ore vein's items from your own gathers, an item fewer than 1 in 10 gave at its rate over all you gathered of that node in every zone, a herb seed at its best use. Prices: the cheapest listing of the last deep scan or the usual price of the last 7 days, the lower one; an AH good counts at its price for a quarter of its buyers a day, the rest of what one session brings (2 hours, or what Filters > Session says) at the vendor's price.",
+    { title = "Gold/h", tip = "Gold/h: an ordinary hour, per kill x kills per hour; empty on a dungeon's row. Rare drops are not in it (Luck). By zone: the best area's, sorted by the zone's second-best spot. Drop rates: your own after 20 kills of a mob, before that other players' (Forever Drop Tables Data, when it is installed), else Questie's; a herb node's or ore vein's items from your own gathers, an item fewer than 1 in 10 gave at its rate over all you gathered of that node in every zone, a herb seed at its best use. Prices: the cheapest listing of the last deep scan or the usual price of the last 7 days, the lower one; an AH good counts at its price for a quarter of its buyers a day, the rest of what one session brings (2 hours, or what Filters > Session says) at the vendor's price.",
         width = 88, text = function(r) return r.noRate and "" or Money(r.gph, GREEN) end,
         sort = function(r) return r.zoneRow and r.second or r.gph end, default = true },
     { title = "Luck", tip = "Luck: what rare drops add per hour on average. Most hours bring nothing of it, so Gold/h leaves it out; the row's tooltip lists them.",
@@ -296,9 +296,11 @@ local FARM_COLUMNS = {
             if r.zoneRow then return string_format("%d%s of %d|r", r.near or 0, GREY, r.spots or 0) end
             return tostring(r.spots or 1)
         end, sort = function(r) return r.zoneRow and r.near or r.spots or 0 end },
-    { title = "Conf.", tip = "Confidence: the weakest source of the row's numbers. Yours: your own kills, loot and pace at each mob worth killing; on a herb node's or ore vein's row your own gathers and pace. Estimate: any of them comes from Questie's drop rates, from your average over other mobs or from the default pace. The row's tooltip says which.",
-        width = 64, text = function(r) return r.conf == "yours" and (GREEN .. "Yours|r") or (GREY .. "Estimate|r") end,
-        sort = function(r) return r.conf == "yours" and 2 or 1 end },
+    { title = "Conf.", tip = "Confidence: the weakest source of the row's numbers. Yours: your own loot of each mob worth killing and 30 minutes of your kills in the area; on a herb node's or ore vein's row your own gathers and pace. Players: the loot or the skin of a mob comes from other players' kills (Forever Drop Tables Data). Estimate: any of it comes from Questie's drop rates, from your average over other mobs or from the default pace, or your loot is known but not yet your pace in the area. The row's tooltip says which.",
+        width = 64, text = function(r)
+            if r.conf == "yours" then return GREEN .. "Yours|r" end
+            return r.conf == "players" and (BLUE .. "Players|r") or (GREY .. "Estimate|r")
+        end, sort = function(r) return FM.FARM_CONF[r.conf] or 1 end },
 }
 
 -- A pick's Type by FM.PickKind (trade/Picks.lua): craft = Craft and sell, wait = Craft and wait (FRV-103: make now, list

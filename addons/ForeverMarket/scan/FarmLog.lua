@@ -45,6 +45,7 @@ local SKIN_WINDOW = 2  -- seconds from the Skinning cast to its loot window: one
                        -- wait keeps a cast whose window never showed (auto loot) from taking a later corpse
 local KILL_WINDOW = 2  -- seconds between the kill event and the experience message of one kill: one server reply
 local GRID = 50        -- the cells of a map per side (FRV-696): about 100 yards a cell on a large zone
+FM.FARM_GRID = GRID    -- trade/FarmAreas.lua finds an area's cells with it (FRV-702)
 local SKIN_REPAIR = 1  -- R.farm.skinRepair once the skins booked until 1.85.7 are cleared
 FM.SKIN_REPAIR = SKIN_REPAIR -- the test of FRV-437 marks a bucket one above it
 

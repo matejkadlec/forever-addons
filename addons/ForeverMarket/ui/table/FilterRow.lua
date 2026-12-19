@@ -56,7 +56,7 @@ end
 -- list dropdown, FRV-539) where the tab has
 -- filters for the dialog, Rarities right of it on Picks, Craft, Flip and Learn (FRV-278, FRV-290; on Flip right of the
 -- search box), then the tab's own row filters (FRV-326, ui/Filters.lua: Craft's Profitable and Skill up, Learn's Is
--- profitable, Flip's Exclude dip / vendor / AH flips, Farm's Zone and By zone, FRV-701); the dropdowns of the recipe tabs line up from Refresh to the
+-- profitable, Flip's Exclude dip / vendor / AH flips, Farm's Zone, By zone and Only what I measured, FRV-701, FRV-702); the dropdowns of the recipe tabs line up from Refresh to the
 -- left: the character, the profession, on Picks the formula (FRV-622), on Level up the route's mode (FRV-629)
 local function LayoutFilters(f, tab)
     -- Items and Learn: their list's dropdown right of the search box (FRV-328, FRV-539), the rest of the row right of it

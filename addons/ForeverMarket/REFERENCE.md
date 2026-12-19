@@ -1627,7 +1627,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * **The filter row** (1.89, FRV-326, `FM.FILTER_ROW` and `FM.FilterRowCreate` in `ui/Filters.lua`): the filters a tab
     is used with most sit in the table's filter row, right of Rarities, in this order, and no longer in its dialog:
     Craft **Profitable** and **Skill up**, Learn **Profitable**, Flip **Exclude dip flips**, **Exclude vendor
-    flips** and **Exclude AH flips**, Farm **Zone** and **By zone** (1.192, FRV-701). The same keys and sets as the
+    flips** and **Exclude AH flips**, Farm **Zone**, **By zone** (1.192, FRV-701) and **Only what I measured** (1.195,
+    FRV-702). The same keys and sets as the
     dialog's options, the same tooltips, each label whole (the row measures them); a change
     applies at once, without a pass (they hide and show rows that are there). Flip has nothing else to filter, so it has no Filters button or dialog since. Picks keeps all of
     them in its dialog
@@ -1722,7 +1723,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     that tab has. Opaque, an X, movable anywhere; it opens where it was last closed
     (`settings.tableFiltersPos`, the screen position of its top left corner; the first time right of the table, or
     left of it when the screen ends there). A change starts no pass (1.175, FRV-673): Craft and Learn show it at
-    once, Picks and Farm with their next pass, for which Refresh glows (Farm's Zone and By zone at once). Switching tabs shows the new tab's set (a tab without filters hides it until you
+    once, Picks and Farm with their next pass, for which Refresh glows (Farm's Zone, By zone and Only what I measured at once). Switching tabs shows the new tab's set (a tab without filters hides it until you
     are back), closing the table closes it and opening the table again opens only the table, Esc closes it (with the
     table and every other ForeverMarket window, as Esc always does: they are all in `UISpecialFrames`). The
     button opens it, a click again closes it. A child option is greyed out and disabled while its parent is
@@ -2804,7 +2805,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       "Hide outliers", the two Min. profits, the lists and Level of Items, on Upgrades Slots, Spec, Upgrade, BIS and BCS
       (Level, Rarities and Set when the gear they take in is scored already) and on Level up a mode looked at before.
       Everything else is saved and waits: Picks' filters, Rarities, profession and character, its row and formula (they
-      decide what is planned), Farm's filters (which mobs and nodes are worked out; Zone and By zone show at once), the settings the rows are made with
+      decide what is planned), Farm's filters (which mobs and nodes are worked out; Zone, By zone and Only what I measured show at once), the settings the rows are made with
       (`FM.ROW_SETTINGS`), Level up's choices and gear not scored yet
     * **While something waits Refresh glows** (`f.refresh.waitGlow`) and its tooltip names it ("Waiting: settings
       changed."); on Picks the summary line starts with it in grey. What waits is read, not counted, for each tab its
@@ -2814,7 +2815,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       "the picks need more than the budget"; of Upgrades "filters changed", "your gear changed", "your level changed",
       "Pawn's scales changed"; without the trigger also "newer AH data", "your recipes changed" (Picks, Craft, Learn:
       they would show nothing of a recipe you learned else), "your specialization changed", "a character is gone"; "no
-      plan yet"; on Farm with Auto-refresh off "your level changed", "new gathers logged" and "new kills logged". Gear and a level that changed on Upgrades
+      plan yet"; on Farm "settings changed" (Use Forever Drop Tables Data, 1.195), with Auto-refresh off "your level changed", "new gathers logged" and "new kills logged". Gear and a level that changed on Upgrades
       while it was off are scored once it is on (`FM.UpgradesCatchUp`)
     * A plan without any pick is kept like any other (until 1.174 it counted as none, FRV-418)
     * **What you do to one pick changes its row alone** (1.172, FRV-646, with Auto-refresh off; since 1.175 always;
@@ -3351,19 +3352,22 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   8h, at least 2h covered): units that left the AH before their time ran out, bought or taken down (Forever hides
   sellers, so both look the same). One measured rate shown over both listing durations, so a row says straight away
   whether an 8h or a 24h listing sells. Grey = taken from the 3 day window.
-* **Farm** (trade/Farm.lua, trade/FarmAreas.lua, scan/FarmLog.lua, scan/GatherLog.lua) = **farming areas** (since
+* **Farm** (trade/Farm.lua, trade/FarmAreas.lua, trade/FarmPlayers.lua, scan/FarmLog.lua, scan/GatherLog.lua) = **farming areas** (since
   1.192, FRV-700, FRV-701; one row per mob until 1.191): places of a zone where many hostile mobs of the Mob level range
   stand, with the mobs worth killing there; and the herb nodes (since 1.146, FRV-525) and ore veins (since 1.161,
   FRV-538) of your own gathers, with Dungeons the mobs of dungeons. Ranked by gold per hour. Mobs, spawns and drop rates
   from Questie (its table from Wowhead for ~2000 items quests use: cloth, leather, meat), replaced by your own drops after
-  20 kills; coins from your kills after 5 (else your average at that level); skins from ForeverArtisan's skinning log, or
-  your own skins for a mob it has not, for a beast with under 5 of them the skins of its level (1.190, FRV-695, below);
+  20 kills, until then by other players' counts with the optional AddOn Forever Drop Tables Data (1.195, FRV-699, Other
+  players' counts below); coins from your kills after 5 (else your average at that level); skins from ForeverArtisan's
+  skinning log, or your own skins for a mob it has not, for a beast with under 5 of them the skins of its level (1.190,
+  FRV-695, below);
   prices: the lower of the last deep scan's (cheapest of others - 1c) and the item's usual price of 7 days, after the cut,
   or the vendor price when that is more (1.183, FRV-694, below). **Gold/h is an ordinary hour**: rare drops count apart,
-  as the row's Luck (1.183, FRV-693, below). Kills per hour: yours on mobs of their level after 30 minutes of kills there,
+  as the row's Luck (1.183, FRV-693, below). Kills per hour: your own in the area after 30 minutes of kills in it (1.195,
+  FRV-702, Your own pace in an area below), until then yours on mobs of their level after 30 minutes of kills there,
   else 60 (1.190, FRV-698, Pace below), less where the mobs stand far apart, have few spawn points or share the place with
   elites (Areas, below).
-  Columns (1.192): Area (the place in its zone: the subzone's name the farm log read there, else the direction on the map,
+  Columns (1.192): Area (the place in its zone: the subzone most of your kills there had, else the direction on the map,
   "north-east"; an orange "!" with hostile elites), Mobs (those worth killing, the ones with the most points first, up to
   three names, then "+2"), Lvl, Per kill, Kills/h, Gold/h, Luck (gold an hour on average), Spots (how many areas of
   this kind the zone has), Conf. The row of a dungeon's mob, a node or a vein has its zone in Area and its name in Mobs.
@@ -3400,17 +3404,31 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       among them, so only the share of the area's mobs that stand 40 yards clear of them counts for the pace, and it ranks
       below an equal area without; one whose every mob stands beside elites leaves nothing to pull and has no row. With
       the Elites filter on nothing is taken off, and the elites you farm are no warning
+    * **Your own pace in an area** (1.195, FRV-702, `FM.FarmAreaCells`): your kills and seconds of the farm log's cells
+      (`R.farm.cells`, FRV-696, Farm log below) whose middle lies inside the circle, of the mobs worth killing there
+      alone. From 30 minutes of them (`MEASURED_FROM`) kills / time is the row's Kills/h in place of the model: the walk,
+      the respawn, other players and the elites are all in it, so nothing is taken off. The set of mobs worth killing is
+      still chosen by the model. Under 30 minutes the model stays and the tooltip tells what there is so far. The subzone
+      most of all your kills there had is the area's name (of two with as many the first by name; until 1.194 the one most
+      of its points stood in)
     * **Rows:** areas of one zone with the same mobs worth killing are one row (a mob with under 1 in 10 of those points
-      makes no difference; areas with and without elites stay apart) with the best one's numbers, Spots and every centre
+      makes no difference; areas with and without elites stay apart) with the best one's numbers, Spots and every centre.
+      An area with your own pace is a row of its own (1.195, FRV-702), unless its gold an hour is within 1% (`ALIKE`) of
+      the others': then it stays in their row and is the one it shows
     * **Row tooltip:** level range, zone, place and coordinates of the best spot, "n in this zone with the same mobs", the
       elites, Confidence (an estimate only); the mobs with their share of the spawns, a kill's worth out of the corpse and
       the skin with the source of each, then the skipped ones with theirs; a kill there on average (coins, other loot, every item "units x
       value = per kill", with the market's depth and its trend); Kills per hour with what made it (your pace, the walk,
-      the spawn points, the elites), On paper, Luck
+      the spawn points, the elites), with your own pace there (1.195) "Measured: 72 kills an hour over 59 minutes here"
+      beside "Modelled: 70", under 30 minutes "Measured so far: 29 an hour over 12 minutes (not counted yet)" (from the
+      first minute on), On paper, Luck
   * **Zone** and **By zone** (1.192, FRV-701, `farmZone`, `farmByZone`, in the filter row right of Filters; they apply
     at once): Zone shows the rows of one zone. By zone puts the areas of a zone on one line, its best area's, with "6 of
     39" in Spots: 6 of its 39 spots come within 80% of the best. Sorted by the second-best spot (`FM.FarmZoneRows`,
-    `FM.FarmZoneBefore`): where somebody else may be at the best one, a zone with a second good one is worth more
+    `FM.FarmZoneBefore`): where somebody else may be at the best one, a zone with a second good one is worth more.
+    **Only what I measured** (1.195, FRV-702, `farmMeasured`, off by default, right of By zone) shows the rows with a pace
+    of yours at their very place (`FM.FarmMeasured`): areas with 30 minutes of your kills, herb nodes and ore veins with
+    your gathers an hour; no dungeon's mob (it has no pace) and no mob's row without Questie (its pace is your level's)
   * Filters (1.86, FRV-298, `tableFilters.farm`): **Mob level** from / to, two boxes on one row (`farmMinLevel`,
     `farmMaxLevel`; 0 or an emptied box follows your level: 15 below it, at least 1, to 2 above it, shown grey; a box
     left without typing keeps following it), so a 60 sees the Blasted Lands' 46 to 53; a mob shows when any of its
@@ -3441,6 +3459,28 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     that is over 5 times the median of the item's rates, for an item rated on 20 or more mobs, is one drop in a handful
     of kills Wowhead saw (a libram at 3.85% on Scarlet Medic, 0.06% on most others) and is left out of the mob's row;
     an item rated on fewer mobs (Vulture Gizzard, the quest items) keeps every rate
+  * Other players' counts (1.195, FRV-699, trade/FarmPlayers.lua): with the optional AddOn **Forever Drop Tables Data**
+    (folder `DropTables_Data`, github.com/valcheffnet/DropTables, data under CC BY-SA 4.0) installed and "Use Forever Drop
+    Tables Data" on (Settings > Marketplace > Farm, `farmDropTables`, on by default, greyed without the AddOn). It is read
+    in the game only (`DropTablesData.GetMob(npcID)`, while `DropTablesData.format` is 1); nothing of it is in this
+    repository, in the AddOn or in the saved data. Every field is checked: another layout, a missing field or an unknown
+    mob leaves the row as it is without the AddOn. A change of the setting waits for the next pass ("settings changed").
+    Most of its items are drops you never saw, and the client tells a vendor's price only for an item it has loaded: the
+    pass asks for the others (`FM.FarmPlayersLoad`, 100 every tenth of a second) and goes on once they are answered, after
+    8 seconds at most; one without an answer counts nothing until the next pass.
+    **The order of the sources:**
+    * **Corpse:** your own drops from 20 kills of the mob; else other players' from 20 looted corpses (`CORPSES_FROM`);
+      else Questie's rates with your average loot. Only kills of solo players count (a group shares coins and drops). A
+      kill = the share of the kills that left a lootable corpse x what a looted corpse held, coins and every drop. The
+      counts leave quest items out, so those Questie rates are added at its rates (`FM.FarmQuestItem`, the client's item
+      class); nothing of your average comes on top. Luck (above) is a drop seen on fewer than 3 corpses, or one that
+      falls less than once an hour
+    * **Skin:** your skins of the mob from 5; your skins of its kind once those are 50 (below); else other players' from
+      10 skins (`SKINS_FROM`), for a skinner whose skill may skin it; else the known leather, then the skins of its
+      level. Every item of them counts, also one seen once: on the 90 mobs with 80 or more shared skins 10 skins drawn at
+      random were 27% off what all of them say on average, and 33% with the items seen under 3 times left out
+    The tooltip names them: "79 corpses of other players, quest items at Questie's rates", "17 skins of other players",
+    and ends with "Drop chances from Forever Drop Tables, CC BY-SA 4.0"
   * Prices (1.183, FRV-694, `FM.FarmSellPrice`): a unit of a mob's, node's or vein's item counts at the lower of its
     listing price (one copper under the cheapest of others) and its usual price (`FM.UsualPrice`, the 7 days before
     today), after the cut, at least the vendor's price: a farm sells over days, not into one scan's spike. Without a
@@ -3494,11 +3534,15 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     mob's zone), and only of an NPC ID under 200000 (`SIGHTINGS_FROM`): those of Forever's new mobs are places where Questie's players saw one
     (128 for a Hyjal mob, 3 for another), not spawn points
   * Conf. (1.86, FRV-299; "Sure" until 1.173; `FM.FarmConf`): whose numbers a row has (1.192, FRV-701; until 1.191 yours,
-    rates or guess). **Yours** = drops and coins from 20+ of your kills of every mob worth killing there, at a pace of
-    yours, and no skin of other mobs; **Estimate** = any of it is Questie's rates, your average of other mobs, the default
-    pace or the skins of mobs like it (a known leather, its kind, its level; 1.93, FRV-300; 1.190, FRV-695). The tooltip's
-    Confidence line, only for an estimate, names which. An item without a buyers figure or cut by the market's depth no
-    longer makes a row a guess: its own line in the tooltip says it
+    rates or guess). **Yours** = drops and coins from 20+ of your kills of every mob worth killing there, a skin of your
+    own skins of it or of its kind (the mobs known for one leather, 1.195; until 1.194 only from 5 of its own), and, for an
+    area, your own pace in it (1.195, FRV-702; until 1.194 the pace of your level was enough, as it still is for a mob's
+    row). **Players** (1.195, FRV-699) = other players' counts give the corpse or the skin of any of them
+    (`FM.FarmWorth`, `FM.FarmWeaker`: the weakest source decides), at a pace of yours, there or of their level.
+    **Estimate** = any of it is Questie's rates, your average of other mobs, the default pace, a known leather or the
+    skins of its level (1.93, FRV-300; 1.190, FRV-695), or your own drops at a pace you have not measured in the area.
+    The tooltip's Confidence line, for Players and Estimate, names every reason. An item without a buyers figure or cut
+    by the market's depth no longer makes a row a guess: its own line in the tooltip says it
   * Row tooltip of a mob's row (a dungeon's, or without Questie): one line per part with its source (Coins, Other
     loot, each drop as "rate x value = per kill", the rest of the drops past 10 in one line, Skin, with each of a
     skin's items on a line of its own when it has several and a Scarce material marked "(Scarce)", 1.128, FRV-413:
@@ -3527,8 +3571,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     has 100 skins of its own (`POOL_OWN_FROM`: a Fel Hide is one skin in 30 and worth about 20 Fel Leathers, so a few
     skins of one mob say little). On the maintainer's 94 skins of 9 mobs (2026-12-16) that is 0.54 Fel Leather, 0.49
     Rugged Leather, 0.03 Fel Hide and 0.10 Pristine Hide a skin, where the estimate above says 0.955 Fel Leather. The
-    tooltip says "your 94 skins of the 9 mobs known for Fel Leather"; with under 5 skins of its own it stays an
-    estimate. Under 50 skins the estimate above stays. It is one without Bountiful Harvest, which raises only the nine
+    tooltip says "your 94 skins of the 9 mobs known for Fel Leather". Under 50 skins the estimate above stays. It is one without Bountiful Harvest, which raises only the nine
     Scarce materials: the tooltip's line names your rank and that the estimate leaves them out
   * Skin of its level (1.190, FRV-695, `FM.FarmLevelSkins`; until 1.189 a beast you never skinned had no skin, so its
     row was worth its drops alone): a beast (Your average, above) with under 5 skins of its own in either log and
@@ -3705,7 +3748,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (`tableMinCraftPctOn`, `tableMinCraftPct` / `tableMinFlip...`, 0 to 999), "[ ] [g] [s] [c] per item"
     (`...AmountOn`, `...Amount`) and "When both are checked:" Min. higher value / Min. lower value / Min. sum of values
     (`...Logic`: `higher`, `lower`, `sum`); an input greyed while its box is unchecked, the dropdown while not both
-    are (`FM.SettingPairLive`); under the Settings scope, no input of the plan; see Outliers and the minimum below; *Characters* (1.93, FRV-11, never greyed: the item tooltip uses it
+    are (`FM.SettingPairLive`); under the Settings scope, no input of the plan; see Outliers and the minimum below; *Farm* (1.195,
+    FRV-699) "Use Forever Drop Tables Data" (`farmDropTables`, default on, for every character; greyed without the AddOn; see Farm, Other
+    players' counts); *Characters* (1.93, FRV-11, never greyed: the item tooltip uses it
     too) "Count my other characters" (`stockOtherChars`, default on, under the Settings scope; see Characters; since 1.99,
     FRV-12, also their professions, see Your other characters' professions); *Advanced* (*Materials* until 1.172; never greyed: the item tooltips use them too)
     "Material price: average of the last [8] hours" (`tableMatRefHours`, 0 to 24) and "Buy a material you could craft:

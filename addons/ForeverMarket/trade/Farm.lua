@@ -11,6 +11,10 @@ local _, FM = ...
 --   * drops: Questie's drop rates (its Wowhead table, ~2000 items that quests use: cloth, leather, meat...), without
 --     those that rest on a handful of kills (FRV-697, FM.FarmRateArtifact), and, once you killed a mob 20+ times, what
 --     it really dropped for you (scan/FarmLog.lua)
+--   * other players' counts (FRV-699, trade/FarmPlayers.lua): with the optional AddOn Forever Drop Tables Data a mob you
+--     killed fewer than 20 times takes its coins and drops from their 20+ looted corpses, with Questie's quest items on
+--     top (their counts leave those out) and none of your average loot; one without 5 skins of yours its skin from their
+--     10+ skins, before the guesses below
 --   * coins: your own kills of that mob after 5, else your average at that level; other loot (FRV-299): while a row's
 --     drops are not your own, your average of every other item per corpse at that level (FM.FarmAverage), of mobs like
 --     the row's: a beast (no coins) takes the beasts' average, a mob with coins that of mobs with coins, any
@@ -18,8 +22,8 @@ local _, FM = ...
 --     world that of the open world's corpses, a dungeon's that of dungeons (FRV-693, FM.FarmDungeonCorpse)
 --   * luck (FRV-693): Gold/h is an ordinary hour. A rare drop is the row's luck, a number of its own (row.luck, gold an
 --     hour on average; row.luckParts): an item your average saw fewer than 3 times, a single drop of your own worth a
---     quarter or more of all the mob gave (FM.FarmLuckyDrop), a rated drop that falls less than once an hour at the
---     row's pace (FRV-697, FM.FarmRareDrop)
+--     quarter or more of all the mob gave (FM.FarmLuckyDrop), a drop other players' corpses held fewer than 3 times, a
+--     rated drop or one of theirs that falls less than once an hour at the row's pace (FRV-697, FM.FarmRareDrop)
 --   * skins: when you skin, from ForeverArtisan's skinning log (which mobs, what yield), else your farm log's skins;
 --     a beast known for its leather (Devilsaurs, Mount Hyjal's fel beasts; KNOWN_SKINS, FRV-300) what your skins of all
 --     the mobs known for that leather gave once they are 50 (FRV-664, FM.FarmSkinPool), before that one unit of it per
@@ -32,9 +36,10 @@ local _, FM = ...
 --   * kills per hour (FRV-698): yours on mobs of the row's 5 levels (56 to 60) once the farm log's cells hold 30 minutes
 --     of them, else of the nearest 5 levels that do (FM.FarmBands, FM.FarmBandPace), an elite's from elites alone; while
 --     no 5 levels do, the log's pace over every level (FM.FarmPace), else 60, an elite 25. An area's walk, its spawn
---     points (FM.FarmSpawnCap) and its elites come on top (FM.FarmAreaPlan)
---   * Conf. (confidence; FRV-299, FRV-701, FM.FarmConf): whose numbers a row has, "yours" or "estimate", an area's as weak
---     as the weakest of its mobs worth killing
+--     points (FM.FarmSpawnCap) and its elites come on top (FM.FarmAreaPlan). An area you killed in for 30 minutes has
+--     that pace in place of all of this (FRV-702)
+--   * Conf. (confidence; FRV-299, FRV-701, FRV-702; FM.FarmWorth, FM.FarmConf): whose numbers a row has, "yours", "players"
+--     or "estimate", an area's as weak as the weakest of its mobs worth killing
 --   * dungeons (FRV-303): with the Dungeons checkbox the mobs whose every spawn point is in a dungeon too, rank 0 or 1,
 --     with their value per kill and no rate (no Gold/h, no Kills/h: what you kill alone and how a group shares is yours
 --     to judge); sorted by Gold/h they stay below the rows with a rate (FM.FarmGphBefore)
@@ -258,13 +263,33 @@ function FM.FarmSpawnCap(npc, points)
     return points * RESPAWN_PER_HOUR
 end
 
--- Whose numbers a mob's are (FRV-701, the Conf. column; until 1.191 "yours", "rates" or "guess", FRV-299), p = { drops =
--- they come from 20+ of your kills, coins with them, paceOwn = the kills per hour are yours, skinGuess = the skin is the
--- leather the mob is known for, or your skins of its kind or its level, without 5 of its own (FRV-300, FRV-664, FRV-695),
--- noRate = a row without a pace (a dungeon's, FRV-303) }: "yours", or "estimate" as soon as one part is none of yours
+-- The Conf. column's answers, the weakest first (FRV-699; until 1.191 "yours", "rates" or "guess", FRV-299)
+local CONF = { estimate = 1, players = 2, yours = 3 }
+FM.FARM_CONF = CONF
+
+-- The weaker of two of them; none at all is an estimate
+function FM.FarmWeaker(a, b)
+    a, b = a or "estimate", b or "estimate"
+    return CONF[b] < CONF[a] and b or a
+end
+
+-- Whose numbers the worth of a kill is (FRV-699, FRV-702), from where its coins and drops come (a row's dropSource: "your
+-- kills" = 20+ of yours, "players" = other players' counts, anything else is an estimate) and its skin (FM.FarmSkinSource;
+-- nil: none): yours are also your skins of its kind, but not the leather it is known for nor the skin of its level
+local SKIN_WORTH = { players = "players", ["known skin"] = "estimate", ["its level"] = "estimate" }
+function FM.FarmWorth(drops, skin)
+    local worth = drops == "your kills" and "yours" or drops == "players" and "players" or "estimate"
+    return FM.FarmWeaker(worth, skin and SKIN_WORTH[skin] or "yours")
+end
+
+-- Whose numbers a row's are (the Conf. column), p = { worth = the weakest FM.FarmWorth of its kills, paceOwn = the kills
+-- per hour are yours at its level, paceHere = they are yours in this very area (FRV-702), area = the row is an area,
+-- noRate = it has no pace (a dungeon's, FRV-303) }. A pace that is not yours makes every row an estimate; an area is
+-- "yours" only with its own pace: your level's, with the walk and the spawn points worked out, is a model of it
 function FM.FarmConf(p)
-    if p.drops and (p.paceOwn or p.noRate) and not p.skinGuess then return "yours" end
-    return "estimate"
+    if not (p.paceHere or p.paceOwn or p.noRate) then return "estimate" end
+    if p.worth == "yours" then return p.area and not p.paceHere and "estimate" or "yours" end
+    return p.worth == "players" and "players" or "estimate"
 end
 
 -- What kind of loot a mob has (FRV-664): "coins" (humanoids and the like, with their cloth and gear), "beast" (no
@@ -421,15 +446,18 @@ end
 -- (ownN, from 5) or the leather the mob is known for (known = true); nil for none. Your own skins win: ForeverArtisan's
 -- from the first one, for a mob known for its leather from the first 5 (as the farm log's). Such a mob's kind (poolN =
 -- your skins of every mob known for that leather, its own with them, FM.FarmSkinPool) comes before its own skins from 50
--- until its own are 100 (FRV-664). A beast not known for a leather with a skin of its level (level = true,
--- FM.FarmLevelSkins, FRV-695) counts that until it has 5 skins of its own in either log
-function FM.FarmSkinSource(artisanN, ownN, known, poolN, level)
+-- until its own are 100 (FRV-664). Other players' skins of the mob (playersN, FRV-699) come after 5 of your own in either
+-- log and before every guess: the leather it is known for, and for a beast not known for one the skin of its level (level =
+-- true, FM.FarmLevelSkins, FRV-695)
+function FM.FarmSkinSource(artisanN, ownN, known, poolN, level, playersN)
     artisanN, ownN = tonumber(artisanN) or 0, tonumber(ownN) or 0
     if known and (tonumber(poolN) or 0) >= POOL_SKINS_FROM and math_max(artisanN, ownN) < POOL_OWN_FROM then
         return "its kind"
     end
-    if artisanN >= ((known or level) and OWN_SKINS_FROM or 1) then return "ForeverArtisan" end
+    local players = (tonumber(playersN) or 0) > 0
+    if artisanN >= ((known or level or players) and OWN_SKINS_FROM or 1) then return "ForeverArtisan" end
     if ownN >= OWN_SKINS_FROM then return "your skins" end
+    if players then return "players" end
     if known then return "known skin" end
     if level then return "its level" end
     return nil
@@ -796,6 +824,7 @@ function FM.ComputeFarm(onDone)
     local mineSkill = FM.GatherSkill and FM.GatherSkill(FM.GATHER_MINING) or 0    -- FRV-538: the vein rows'
     local gatherHead = GatherHead(r)
     local looted = FM.farmLooted or 0
+    local players = FM.FarmPlayersOn() -- FRV-699: other players' counts are there and used
     local skinByMob = SkinLog()
     local leatherOf = KnownSkins() -- FRV-300: the mobs known for their leather
     local knownSkin = skinSkill > 0 and leatherOf or {}
@@ -1109,8 +1138,8 @@ function FM.ComputeFarm(onDone)
             end
         end
         row.noBuyers, row.cutParts = noBuyers, cut -- the tooltip names them
-        row.conf = FM.FarmConf({ drops = row.dropSource == "your kills", paceOwn = row.paceOwn, noRate = row.noRate,
-            skinGuess = row.skinGuess })
+        row.worth = FM.FarmWorth(row.dropSource, row.skinSource)
+        row.conf = FM.FarmConf({ worth = row.worth, paceOwn = row.paceOwn, noRate = row.noRate })
     end
 
     -- the herb node rows (FRV-525): one per node and zone with 20+ gathers in the gather log (every character of the
@@ -1158,15 +1187,16 @@ function FM.ComputeFarm(onDone)
                 row.gph = pace and pace * items or nil
                 row.paperGph = pace and pace * paper or nil
                 row.noBuyers, row.cutParts = noBuyers, cut -- the tooltip names them
-                row.conf = FM.FarmConf({ drops = true, paceOwn = row.paceOwn, noRate = row.noRate })
+                row.conf = FM.FarmConf({ worth = "yours", paceOwn = row.paceOwn, noRate = row.noRate })
                 if row.perKill > 0 then rows[#rows + 1] = row end
             end
         end
     end
 
     -- one mob as the pass values it: its levels, drops, coins, other loot and skin per kill, its pace and what is luck. c =
-    -- { id = its NPC ID, q = its drops out of Questie's table or nil }. nil for a mob that is not listed: out of the level
-    -- range, friendly, of a rank or a place left out, or worth nothing
+    -- { id = its NPC ID, q = its drops out of Questie's table or nil, players = other players' counts of it or nil (FRV-699,
+    -- FM.FarmPlayersMob) }. nil for a mob that is not listed: out of the level range, friendly, of a rank or a place left
+    -- out, or worth nothing
     local function MobRow(c)
         local info = FM.QuestieNPC(c.id)
         local own = mobs[tostring(c.id)]
@@ -1208,10 +1238,12 @@ function FM.ComputeFarm(onDone)
             if n > 0 then row.x, row.y = sx / n, sy / n end
         end
         local rarePace = RowPace(row)
-        -- drops: yours after enough kills, else Questie's rates; each valued with the market's depth (a dungeon
-        -- row has no pace: its drops at their value, FRV-303). A lucky one (FRV-693, FRV-697) goes to luckParts
+        -- drops: yours after enough kills, else what other players' corpses held (FRV-699), else Questie's rates; each
+        -- valued with the market's depth (a dungeon row has no pace: its drops at their value, FRV-303). A lucky one
+        -- (FRV-693, FRV-697) goes to luckParts
         local pace = row.kph or 0
         row.kills, row.luckParts = kills, {}
+        local corpse, theirSkins = c.players and c.players.corpse, c.players and c.players.skins
         local items, paper, mainKey, mainValue = 0, 0, nil, 0
         local function AddPart(key, rate, lucky)
             local part = Part(key, rate, pace)
@@ -1231,18 +1263,35 @@ function FM.ComputeFarm(onDone)
             for key, n in pairs(own.d or {}) do
                 AddPart(key, n / kills, FM.FarmLuckyDrop(n, n * Value(key), gave))
             end
+        elseif corpse then
+            row.dropSource, row.dropCorpses, row.questItems = "players", corpse.corpses, 0
+            local held = {}
+            for _, d in ipairs(corpse.drops) do
+                held[d.key] = true
+                AddPart(d.key, d.rate, d.seen < POOL_SEEN_FROM or FM.FarmRareDrop(d.chance, rarePace))
+            end
+            -- their counts leave quest items out: those at Questie's rates
+            for _, d in ipairs(c.q and c.q.drops or {}) do
+                if not held[d.key] and FM.FarmQuestItem(d.key) then
+                    row.questItems = row.questItems + 1
+                    AddPart(d.key, d.rate, FM.FarmRareDrop(d.rate, rarePace))
+                end
+            end
         elseif c.q then
             row.dropSource = "Questie"
             for _, d in ipairs(c.q.drops) do AddPart(d.key, d.rate, FM.FarmRareDrop(d.rate, rarePace)) end
         end
-        -- coins: yours with this mob, else your average at its level; while the drops are not yours, your
-        -- average of the other loot at its level too (FRV-299), of mobs of its kind (FRV-664) in the open world
-        -- or, for a dungeon's mob, in dungeons; what it saw fewer than 3 times is luck (FRV-693)
+        -- coins: other players' with their drops, else yours with this mob, else your average at its level; while the
+        -- drops are neither yours nor theirs, your average of the other loot at its level too (FRV-299), of mobs of its
+        -- kind (FRV-664) in the open world or, for a dungeon's mob, in dungeons; what it saw fewer than 3 times is luck
+        -- (FRV-693)
         local coins, loot = 0, 0
-        if own and kills >= OWN_COINS_FROM then
+        if row.dropSource == "players" then
+            coins, row.coinsSource = corpse.coins, "players"
+        elseif own and kills >= OWN_COINS_FROM then
             coins, row.coinsSource = (own.c or 0) / kills, "your kills"
         end
-        if row.dropSource ~= "your kills" then
+        if row.dropSource ~= "your kills" and row.dropSource ~= "players" then
             local kind = KindOf(c.id, own, name)
             local avg = AverageAt(avgLevel, pace, kind, inDungeon)
             if avg then
@@ -1257,9 +1306,9 @@ function FM.ComputeFarm(onDone)
         end
         -- skins: ForeverArtisan's skinning log when it has the mob, your farm log's skins only otherwise
         -- (FRV-295: both tell a skin by the Skinning cast now, ForeverArtisan's holds the skins from before);
-        -- a beast known for its leather: your skins of every mob known for it from 50 (FRV-664), else, without 5
-        -- skins of yours, one unit of it a skin (FRV-300); any other beast without 5 skins of yours: the skin of
-        -- its level (FRV-695)
+        -- a beast known for its leather: your skins of every mob known for it from 50 (FRV-664); a mob without 5 skins
+        -- of yours: what it gave other players (FRV-699), else for a beast known for its leather one unit of it a skin
+        -- (FRV-300), for any other beast the skin of its level (FRV-695)
         local skin = 0
         if skinSkill > 0 and skinSkill >= SkinReq(maxL) then
             local log = skinByMob[name]
@@ -1268,8 +1317,11 @@ function FM.ComputeFarm(onDone)
             local skins = math_max(log and log.n or 0, own and own.s or 0)
             local atLevel = LevelSkins(c.id, own, name, avgLevel, skins)
             local source = FM.FarmSkinSource(log and log.n or 0, own and own.s or 0, known ~= nil, pool and pool.n,
-                atLevel ~= nil)
-            if source == "its level" then
+                atLevel ~= nil, theirSkins and theirSkins.n)
+            if source == "players" then
+                log = theirSkins
+                row.skinN = theirSkins.n
+            elseif source == "its level" then
                 log = atLevel
                 row.skinN, row.skinMobs = atLevel.n, atLevel.mobs
             elseif source == "its kind" then
@@ -1285,9 +1337,6 @@ function FM.ComputeFarm(onDone)
                 skin, skinPaper = SkinValue(log, row, pace)
                 paper = paper + skinPaper
                 row.skinSource = source
-                -- not from 5 skins of its own: a guess, also when your skins of its kind or its level say more
-                row.skinGuess = source == "known skin" or source == "its level"
-                    or (source == "its kind" and skins < OWN_SKINS_FROM)
             end
         end
         row.items, row.coins, row.loot, row.skin = items, coins, loot, skin
@@ -1411,6 +1460,38 @@ function FM.ComputeFarm(onDone)
         end)
     end
 
+    -- other players' counts of the mobs (FRV-699), and the prices of the items they name, once the client has those items'
+    -- data (a vendor's price is nothing before), read here over the frames and not all in the step of the mob that asks
+    -- first; nothing without the AddOn
+    local function ReadPlayers(candidates, from, to, next_)
+        if not players then return next_() end
+        local items, asked = {}, {}
+        local function Ask(key)
+            if asked[key] then return end
+            asked[key] = true
+            items[#items + 1] = key
+        end
+        local mid = (from + to) / 2
+        Sliced(candidates, 200, from, mid, function(c)
+            local minL, maxL = NpcField(c.id, "minLevel"), NpcField(c.id, "maxLevel")
+            if minL and not FM.FarmLevelFits(minL, maxL or minL, lo, hi) then return end -- MobRow has no row for it
+            c.players = FM.FarmPlayersMob(c.id)
+            if not c.players then return end
+            for _, d in ipairs(c.players.corpse and c.players.corpse.drops or {}) do Ask(d.key) end
+            for key in pairs(c.players.skins and c.players.skins.items or {}) do Ask(key) end
+        end, function()
+            FM.FarmPlayersLoad(items, function()
+                -- ReadDrops has asked for some of them before: one without a vendor's price then is asked again, also when
+                -- its data came by itself meanwhile
+                for _, key in ipairs(items) do
+                    local v = values[key]
+                    if v and v[3] == 0 then values[key], seedValues[key] = nil, nil end
+                end
+                Sliced(items, 150, mid, to, function(key) Value(key) end, next_)
+            end)
+        end)
+    end
+
     -- 3. what the mobs are worth: with Questie's map those of the areas, and of the others only a dungeon's get a row (the
     -- Dungeons checkbox); without it each one a row, as before the areas: the ones with enough drop value or 5 kills of
     -- yours, and the beasts known for their leather, for a skinner (FRV-300: Questie rates no drop of a Devilsaur)
@@ -1432,12 +1513,16 @@ function FM.ComputeFarm(onDone)
             end
             for id in pairs(knownSkin) do Add(id) end
         end
-        Sliced(candidates, 120, mapped and 0.8 or 0.5, mapped and 0.95 or 1, function(c)
-            local row = MobRow(c)
-            if not row then return end
-            valued[c.id] = row
-            if row.dungeon or not mapped then rows[#rows + 1] = row end
-        end, next_)
+        local from, to = mapped and 0.8 or 0.5, mapped and 0.95 or 1
+        local start = players and (from + to) / 2 or from
+        ReadPlayers(candidates, from, start, function()
+            Sliced(candidates, 120, start, to, function(c)
+                local row = MobRow(c)
+                if not row then return end
+                valued[c.id] = row
+                if row.dungeon or not mapped then rows[#rows + 1] = row end
+            end, next_)
+        end)
     end
 
     -- 4. what the areas bring, and their rows
@@ -1447,10 +1532,13 @@ function FM.ComputeFarm(onDone)
         for _, field in ipairs(kept.fields) do
             for _, area in ipairs(field.areas) do areas[#areas + 1] = area end
         end
+        -- what your kills there say (FRV-702): the farm log's cells and their subzone names
+        local cells = type(farm.cells) == "table" and farm.cells or {}
         local names = type(farm.cellNames) == "table" and farm.cellNames or {}
         local function MobOf(npc) return valued[npc] end
         Sliced(areas, 30, 0.95, 1, function(area)
-            plans[#plans + 1] = FM.FarmAreaPlan(area, MobOf, elites, names[area.field.map])
+            local map = area.field.map
+            plans[#plans + 1] = FM.FarmAreaPlan(area, MobOf, elites, { cells = cells[map], names = names[map] })
         end, function()
             for _, row in ipairs(FM.FarmAreaRows(plans, MobOf)) do
                 row.zone = AreaName(row.zoneId)
@@ -1492,7 +1580,7 @@ function FM.ComputeFarm(onDone)
                     math_max(log.n, own and own.s or 0))
                 if atLevel then
                     log = atLevel
-                    row.skinSource, row.skinGuess = "its level", true
+                    row.skinSource = "its level"
                     row.skinN, row.skinMobs = atLevel.n, atLevel.mobs
                 end
                 local skin, paper = SkinValue(log, row, row.kph)
@@ -1534,7 +1622,7 @@ function FM.ComputeFarm(onDone)
         state.level = level
         state.lo, state.hi, state.elites, state.dungeons, state.hours = lo, hi, elites, dungeons, hours
         state.nodes, state.herbSkill, state.mineSkill, state.gatherHead = nodes, herbSkill, mineSkill, gatherHead
-        state.skinSkill, state.looted = skinSkill, looted
+        state.skinSkill, state.looted, state.players = skinSkill, looted, players
         state.busy = false
         state.ended = GetTime and GetTime() or 0
         if FM.RefreshTable then FM.RefreshTable() end
@@ -1613,8 +1701,8 @@ function FM.EnsureFarm()
 end
 
 -- What waits for the next pass (FM.TabWaits): its filters choose which mobs and nodes it works out (the level range,
--- elites, dungeons, nodes: FRV-298, FRV-303, FRV-525) and what a session brings (FRV-599), so a changed one waits, either way; with Auto-refresh off the
--- data too
+-- elites, dungeons, nodes: FRV-298, FRV-303, FRV-525) and what a session brings (FRV-599), so a changed one waits, either
+-- way, as the setting "Use Forever Drop Tables Data" does (FRV-699); with Auto-refresh off the data too
 function FM.FarmWaits()
     if not state.rows or state.busy then return nil end
     local lo, hi, elites, dungeons, nodes, hours = FarmFilters(state.level or 1)
@@ -1622,6 +1710,7 @@ function FM.FarmWaits()
         or state.hours ~= hours then
         return "filters changed"
     end
+    if state.players ~= FM.FarmPlayersOn() then return "settings changed" end
     return not FM.AutoRefresh() and FarmDataMoved() or nil
 end
 

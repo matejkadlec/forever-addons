@@ -552,7 +552,8 @@ H.test("scope: every key of FM.DEFAULTS is the scope's, a character's filter or 
         -- what happens by itself at the Auction House (FRV-596), like autoDeepScan
         undercutOnOpen = true, flipCheck = true, ahButtons = true, openWithAH = true, closeWithAH = true, snipeReopen = true,
         -- the windows' scale (FRV-597), the Sell tab's length (FRV-599), the dates (FRV-600)
-        scaleMarket = true, scaleSniper = true, tableSellLength = true, dateFormat = true }
+        scaleMarket = true, scaleSniper = true, tableSellLength = true, dateFormat = true,
+        farmDropTables = true } -- "Use Forever Drop Tables Data" (FRV-699): what another AddOn adds, for every character
     local unsorted = {}
     for key in pairs(FM.DEFAULTS) do
         local sides = (FM.CHAR_SETTINGS[key] and 1 or 0) + (FM.CHAR_FILTERS[key] and 1 or 0) + (ACCOUNT[key] and 1 or 0)

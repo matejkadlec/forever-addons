@@ -258,6 +258,7 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         tableTabs = "Tabs", -- FRV-330
         tableTabSize = "Tabs > Tab buttons", tableTabFont = "Tabs > Tab buttons", -- FRV-332
         stockOtherChars = "Marketplace > Characters", -- FRV-11
+        farmDropTables = "Marketplace > Farm", -- FRV-699
     }
     -- FRV-558 to FRV-560: Min. Craft and Flip profit (in place of tableMinProfit), the sniper's sounds (in place of
     -- snipeSound) and its price thresholds
