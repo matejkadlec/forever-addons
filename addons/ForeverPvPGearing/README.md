@@ -5,7 +5,7 @@ For **WoW: Forever**. It picks the next PvP reward to aim for and tells you what
 - `/fpg` opens and closes the window ([The window](#the-window)), and so do a key of your choice (`Esc -> Options -> Keybindings -> Jim's Forever AddOns`) and `PvP Gearing` in the menu of the Jim's Forever AddOns minimap button
 - One line says what to do for your next reward: "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to go, about 4 Arathi Basin games (about 1 h 10 min at your rates)". When only Honor is missing it names the battleground that pays you best, when a rank is missing the Rank Points and weeks to it, and when you can buy it, the vendor and where they stand
 - It speaks up when it matters ([Alerts](#alerts)), and shows the way to the vendor: `Show the way` in the window or `/fpg way`
-- At the PvP vendor your next reward is highlighted in the vendor's window
+- At the PvP vendor your next reward is highlighted in the vendor's window, also with the AddOn Extended Vendor UI
 - `/fpg plan` prints your next PvP reward, what it costs, the line above and the five purchases after it
 - `/fpg pin <item>` makes a reward your aim until you buy it, `/fpg unpin` lets the plan choose again, `/fpg skip <item>` leaves a reward out (again: brings it back). Write the item's name or a part of it, or Shift+click it into the chat
 - `/fpg games` lists your last battlegrounds and what each gave you, `/fpg rates` what each battleground gives you a game and an hour. After each battleground one line in the chat says what it gave and what is left for your next reward

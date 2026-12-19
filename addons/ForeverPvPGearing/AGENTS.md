@@ -92,7 +92,7 @@ The rules, as FRV-680 and FRV-663 (part 2) define them, are in the comments of `
 - **One line per state** (`ns.StepLine`), made of the plan's numbers only; the texts are in `Locale.lua` and `line_test.lua` holds each word for word. A step's numbers count from the step before it, so the line is shown for what comes first (the aim, or the purchase before it); the window says of a later step only when it comes
 - **An alert is told once:** the aim's once per aim for good (`told.aims`), the week's cap once a week, Honor's once per purchase it names and marks' once per mark until the next `/reload`. One that is switched off is not taken as told. They wait until every item's value is there, since the aim may be another until then. `Alerts.lua` never reads the character: a reading is what calls it
 - **In a fight or battleground** only the chat line comes; the text and the sound wait for its end and stay away when the aim is no longer the same or can no longer be bought
-- **Blizzard's frames** are only read: the highlight is an own frame over `MerchantItem<i>`, placed after `MerchantFrame_Update` ran
+- **Blizzard's frames** are only read: the highlight is an own child frame of the offer's frame, shown or hidden after `MerchantFrame_Update` ran. Extended Vendor UI (Krowi), which the maintainer uses, hides `MerchantItem<i>` and pages its own slots: `Vendor.lua` is a plugin of it (`KrowiEVU.PluginsApi`, in `## OptionalDeps`) and marks those
 - **The way:** only a waypoint or pin this AddOn has set is moved or removed. A map pin of the player's own is never replaced: then the place goes to the chat
 
 ## `/fpg debug`

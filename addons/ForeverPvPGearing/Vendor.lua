@@ -170,16 +170,18 @@ end
 -- The aim's offers in the merchant window (FRV-682)
 --------------------------------------------------------------------------------
 
--- Own frames over the offers of the page, made when one is needed: nothing is written on Blizzard's
+-- [offer's frame] = our own frame over it, made when one is needed: nothing is written on Blizzard's. It is the offer
+-- frame's child, so it goes when that one is hidden
 local highlights = {}
+-- [offer's frame] = the offer's index, of an AddOn that lays out the vendor's offers itself
+local otherSlots = {}
 
-local function Highlight(i)
-    local item = _G["MerchantItem" .. i]
-    if not highlights[i] and item then
-        local frame = CreateFrame("Frame", nil, MerchantFrame)
-        frame:SetPoint("TOPLEFT", item, "TOPLEFT", -3, 3)
-        frame:SetPoint("BOTTOMRIGHT", item, "BOTTOMRIGHT", 3, -3)
-        frame:SetFrameLevel(item:GetFrameLevel() + 10)
+local function Highlight(slot)
+    if not highlights[slot] then
+        local frame = CreateFrame("Frame", nil, slot)
+        frame:SetPoint("TOPLEFT", slot, "TOPLEFT", -3, 3)
+        frame:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", 3, -3)
+        frame:SetFrameLevel(slot:GetFrameLevel() + 10)
         frame:EnableMouse(false)
         local glow = frame:CreateTexture(nil, "BACKGROUND")
         glow:SetAllPoints()
@@ -192,9 +194,9 @@ local function Highlight(i)
             line:SetPoint(side[2])
             line:SetSize(2, 2)
         end
-        highlights[i] = frame
+        highlights[slot] = frame
     end
-    return highlights[i]
+    return highlights[slot]
 end
 
 -- [item] = true: what the vendor sells for the aim, empty without one or with the highlight off
@@ -218,13 +220,21 @@ function ns.UpdateHighlights()
     local offers = MerchantFrame.selectedTab == 1 and AimOffers() or {}
     local page, size = ns.Number(MerchantFrame.page) or 1, ns.Number(MERCHANT_ITEMS_PER_PAGE) or 10
     local count = ns.Number(ns.Ask(GetMerchantNumItems)) or 0
-    for i = 1, size do
-        local index = (page - 1) * size + i
-        local shown = index <= count and offers[OfferItem(index) or 0] == true
-        local frame = shown and Highlight(i) or highlights[i]
+    local function Mark(slot, index)
+        local shown = index ~= nil and index <= count and offers[OfferItem(index) or 0] == true
+        local frame = shown and Highlight(slot) or highlights[slot]
         if frame then
             frame:SetShown(shown)
         end
+    end
+    for i = 1, size do
+        local slot = _G["MerchantItem" .. i]
+        if slot then
+            Mark(slot, (page - 1) * size + i)
+        end
+    end
+    for slot, index in pairs(otherSlots) do
+        Mark(slot, index or nil)
     end
 end
 
@@ -233,6 +243,20 @@ if hooksecurefunc and type(MerchantFrame_Update) == "function" then
     hooksecurefunc("MerchantFrame_Update", function()
         ns.UpdateHighlights()
     end)
+end
+
+-- Extended Vendor UI (Krowi) hides Blizzard's offers and draws its own, with its own pages and filters: its plugin calls
+-- (Api/PluginsApi.lua there) say which offer each of its slots shows (nil: an empty one)
+local krowi = type(KrowiEVU) == "table" and KrowiEVU.PluginsApi
+if type(krowi) == "table" and type(krowi.RegisterPlugin) == "function" then
+    krowi:RegisterPlugin("ForeverPvPGearing", {
+        OnItemSlotUpdated = function(_, slot, index)
+            otherSlots[slot] = index or false
+        end,
+        OnItemSlotsUpdated = function()
+            ns.UpdateHighlights()
+        end
+    })
 end
 
 --------------------------------------------------------------------------------

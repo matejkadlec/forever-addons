@@ -344,7 +344,7 @@ H.test("the aim's offer is marked in the merchant window, on its page only", fun
         local create = new.CreateFrame
         new.CreateFrame = function(kind, name, parent, template)
             local frame = create(kind, name, parent, template)
-            if parent == new.MerchantFrame then made[#made + 1] = frame end
+            if parent and parent == new.MerchantItem2 then made[#made + 1] = frame end
             return frame
         end
     end)
@@ -368,6 +368,39 @@ H.test("the aim's offer is marked in the merchant window, on its page only", fun
     ns.SetAlert("highlightAim", false)
     env.Advance(1)
     H.eq(made[1]:IsShown(), false, "switched off")
+end)
+
+H.test("Extended Vendor UI's slots are marked by the offer each one shows, on its own pages", function()
+    local offers, plugin, env = {}, nil, nil
+    for i = 1, 13 do offers[i] = 6000 + i end
+    offers[12] = TRINKET
+    local slots, made = {}, {}
+    env = select(2, Started(nil, nil, function(new)
+        Merchant(new, offers)
+        for i = 1, 2 do slots[i] = new.CreateFrame() end
+        local create = new.CreateFrame
+        new.CreateFrame = function(kind, name, parent, template)
+            local frame = create(kind, name, parent, template)
+            for i, slot in ipairs(slots) do
+                if parent == slot then made[i] = frame end
+            end
+            return frame
+        end
+        new.KrowiEVU = { PluginsApi = { RegisterPlugin = function(_, _, mine) plugin = mine end } }
+    end))
+    local function Draw(first, second)
+        plugin:OnItemSlotUpdated(slots[1], first)
+        plugin:OnItemSlotUpdated(slots[2], second)
+        plugin:OnItemSlotsUpdated()
+    end
+    env.MerchantFrame:Show()
+    Draw(1, 2)
+    H.eq(next(made), nil, "not on its first page")
+    Draw(11, 12)
+    H.eq(made[2]:IsShown(), true, "the aim")
+    Draw(12, nil)
+    H.eq(made[1]:IsShown(), true, "another slot shows it")
+    H.eq(made[2]:IsShown(), false, "an empty slot")
 end)
 
 -- TomTom as Vendor.lua uses it: its waypoints in env.ways
