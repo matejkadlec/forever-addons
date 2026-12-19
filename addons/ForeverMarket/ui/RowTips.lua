@@ -158,9 +158,9 @@ FM.ROW_TIP_TABS = {
     } },
     { id = "farm", label = "Farm", group = "character", sections = {
         { id = "kill", label = "Per kill", default = true,
-            tip = "An area's mobs with their share of the spawns and what a kill of each gives, those to skip too, then what a kill brings on average: coins, other loot, drops and skins; a herb node's or ore vein's row: what one node brings." },
+            tip = "An area's mobs with their share of the spawns and what a kill of each gives, those to skip too, then what a kill brings on average: coins, other loot, drops and skins; a herb node's or ore vein's row: what one node brings; your dungeon runs: an ordinary run and the last ones." },
         { id = "hour", label = "Per hour", default = true,
-            tip = "The kills or nodes per hour and why that pace, and the gold per hour with no cut by the market's depth." },
+            tip = "The kills, nodes or runs per hour and why that pace, and the gold per hour with no cut by the market's depth." },
         { id = "luck", label = "Luck", default = true,
             tip = "The rare drops: what they add per hour on average, how often each falls and its price. Gold/h leaves them out." },
     } },

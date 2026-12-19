@@ -532,7 +532,7 @@ end
 -- game (FRV-85), the chat alerts for undercuts and buy prices (FRV-87), the Upgrades tab's "BiS" and "Owned" (1.154,
 -- FRV-605: BIS and BCS have keys of their own, so everyone starts on their defaults); retired without migration in
 -- 1.155: the one minimum profit of Craft and Flip (FRV-559) and the sniper's one sound switch (FRV-560); in 1.164 the
--- Continent and Zone of Picks and Flip (FRV-622: both always show every vendor); in 1.197 the Ctrl+Alt+click on an item
+-- Continent and Zone of Picks and Flip (FRV-622: both always show every vendor); in 1.198 the Ctrl+Alt+click on an item
 -- (FRV-711, FM.MigrateItemClick)
 local REMOVED_SETTINGS = { "adviceLine", "reloadPopup", "alerts", "upgradeBestPerSlot", "upgradeOwned", "tableMinProfit",
     "snipeSound", "tablePlace", "databaseClick" }
@@ -1456,7 +1456,7 @@ function FM.MigrateListedThresholds(db)
     db.listedThresholds = LISTED_THRESHOLDS
 end
 
--- "Ctrl+Alt+click an item: find it in the Items tab" (databaseClick, until 1.196) became the action Open item in Forever
+-- "Ctrl+Alt+click an item: find it in the Items tab" (databaseClick, until 1.197) became the action Open item in Forever
 -- Marketplace (FRV-711): an install that had it off gets that action without a click, once; a click you gave it stays.
 -- The old key goes with REMOVED_SETTINGS
 local ITEM_CLICK = 1
@@ -1693,7 +1693,7 @@ local REALM_TABLES = { "scans", "items", "names", "quality", "depth", "posts", "
 
 -- What a stray bucket must not hold to be dropped: market data and logs that nothing else can bring back
 local STRAY_MARKET = { "items", "scans", "posts", "events", "invoices", "owned", "sent", "mailed", "crafts", "buys",
-    "deposits", "track", "depth", "mailSeen", "watchlist", "vendor", "gather", "seeds" }
+    "deposits", "track", "depth", "mailSeen", "watchlist", "vendor", "gather", "seeds", "runs" }
 
 local function HoldsMarketData(stray)
     for _, name in ipairs(STRAY_MARKET) do

@@ -155,10 +155,10 @@ local OPTIONS = {
         end,
         tip = "A mob shows when any of its levels is in this range. Grey numbers follow your level (default): 15 below it to 2 above it. Type a level to keep it, empty the box to follow your level again." },
     { key = "farmElites", label = "Elites",
-        tip = "Also the elites of the open world, at their own kills per hour: 25 until your farm log holds 30 minutes of your elite kills, then your pace. Rare mobs and bosses never show (default off)." },
-    -- FRV-303: dungeon mobs with their value per kill and no rate
+        tip = "Also the elites of the open world, at their own kills per hour: 25 until your farm log holds 30 minutes of your elite kills, then your pace. One that stands nowhere in numbers, as Un'Goro's devilsaurs, has a row of its own, a Route: its spawn points in the zone and at most the kills they give back. Rare mobs and bosses never show (default off)." },
+    -- FRV-303: dungeon mobs with their value per kill and no rate; FRV-704: your own runs, with one
     { key = "farmDungeons", label = "Dungeons",
-        tip = "Also the mobs of dungeons (never rare mobs or bosses), with the dungeon as their zone and their value per kill, but no Gold/h: how fast you kill there is yours to judge. Sorted by Gold/h they come last (default off)." },
+        tip = "Also the dungeons you ran alone twice or more, with the gold of an ordinary run and your runs per hour, and the mobs of dungeons (never rare mobs or bosses), with the dungeon as their zone and their value per kill, but no Gold/h: how fast you kill there is yours to judge. Sorted by Gold/h the mobs come last (default off)." },
     -- FRV-525, FRV-538: herb nodes and ore veins from your own gathers
     { key = "farmNodes", label = "Nodes",
         tip = "Also the herb nodes you gathered and the ore veins you mined 20 or more times in one zone, while your skill reaches them. Per kill is the value of one node, Kills/h your nodes per hour in that zone (default on)." },
@@ -172,7 +172,7 @@ local OPTIONS = {
         tip = "One line per zone: its best area, what that brings an hour, and under Spots how many of the zone's spots come within 80% of it. Sorted by the gold per hour of the zone's second-best spot, so a zone where you can move on when somebody else is there comes first (default off)." },
     -- FRV-702: the rows whose pace is measured at their very place, at once too
     { key = "farmMeasured", label = "Only what I measured",
-        tip = "Only the areas where you have killed for 30 minutes or more, with your own kills per hour there, and the herb nodes and ore veins with your gathers per hour (default off)." },
+        tip = "Only the areas where you have killed for 30 minutes or more, with your own kills per hour there, the herb nodes and ore veins with your gathers per hour, and your dungeon runs (default off)." },
 }
 
 -- Zone's choices (FRV-701): all, then the zones and dungeons of Farm's rows by name; the one chosen stays in the list

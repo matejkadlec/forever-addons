@@ -12,7 +12,8 @@ local _, FM = ...
 -- 2 seconds (TakeKill) and counts only when no event took it
 --
 -- The event also books where and how fast you kill (FRV-696): the kill and the seconds since the kill before it (at most
--- 5 minutes apart, as the pace below) go to the cell of a 50 x 50 grid over the map you stand on.
+-- 5 minutes apart, as the pace below) go to the cell of a 50 x 50 grid over the map you stand on. An elite's keep their
+-- times there too (FRV-703): how soon it stands at that place again.
 -- A skin is the loot window that follows your own Skinning cast (FRV-295): UNIT_SPELLCAST_SUCCEEDED of the player
 -- with a Skinning spell, at most SKIN_WINDOW seconds before LOOT_READY (ForeverArtisan_Skinning waits 6). A corpse
 -- opened again without that cast (loot left in it, a second LOOT_READY of one window) books nothing.
@@ -20,7 +21,8 @@ local _, FM = ...
 -- An elite's kill (QuestieDB's rank 1, FRV-298) counts apart: eliteKills and eliteActive; each kill's time since the
 -- last kill of either kind goes to the clock of its own kind, so no time counts twice. The Farm tab's elite rows take
 -- their pace from them, the other rows from kills and active, which no elite kill changes. A kill inside a dungeon or
--- raid (IsInInstance) is group play, where most mobs are elites: its loot is booked, no pace clock counts it.
+-- raid (IsInInstance) is group play, where most mobs are elites: its loot is booked, no pace clock counts it. What you loot
+-- in a dungeon alone goes to the run log too (FRV-704, scan/RunLog.lua), its chests, veins and herbs with it.
 --
 -- R.farm = { mobs = { [npcID] = { n = name, z = zone, lv = level, el = true for an elite the kill event saw, l =
 --   corpses looted, k = kills by the kill event or by experience, c = coins, s = skins, d = { [itemKey] = units },
@@ -28,9 +30,9 @@ local _, FM = ...
 --   names = { [mob name] = npcID }, active = seconds of farming, kills = kills (looted corpses) of mobs that are not
 --   elites, last = time of the last of them, eliteActive, eliteKills, eliteLast = the same for elites (FRV-298; since
 --   1.86 none of them counts a kill inside an instance),
---   cells = { [uiMapID] = { [cell] = { [npcID] = { k = kills, t = seconds } } } } (FRV-696; cell = row * 50 + column
---   from the map's top left, 0 to 2499), cellNames = { [uiMapID] = { [cell] = subzone } }, killLast = time of the last
---   kill of the event,
+--   cells = { [uiMapID] = { [cell] = { [npcID] = { k = kills, t = seconds, at = { the times of an elite's last 10 kills
+--   there } } } } } (FRV-696, at since FRV-703; cell = row * 50 + column from the map's top left, 0 to 2499),
+--   cellNames = { [uiMapID] = { [cell] = subzone } }, killLast = time of the last kill of the event,
 --   skinRepair = the version of the one-time repair of the skins (FM.RepairFarmSkins) }
 
 local type = type
@@ -44,6 +46,7 @@ local SEEN_MAX = 400   -- remembered corpse GUIDs (a corpse opened again books n
 local SKIN_WINDOW = 2  -- seconds from the Skinning cast to its loot window: one server reply brings both, and a short
                        -- wait keeps a cast whose window never showed (auto loot) from taking a later corpse
 local KILL_WINDOW = 2  -- seconds between the kill event and the experience message of one kill: one server reply
+local TIMES_MAX = 10   -- an elite's kills a cell keeps the times of (FRV-703): Farm's routes need 5 gaps between them
 local GRID = 50        -- the cells of a map per side (FRV-696): about 100 yards a cell on a large zone
 FM.FARM_GRID = GRID    -- trade/FarmAreas.lua finds an area's cells with it (FRV-702)
 local SKIN_REPAIR = 1  -- R.farm.skinRepair once the skins booked until 1.85.7 are cleared
@@ -180,22 +183,32 @@ local function SkinCastPending()
     return skinCastAt ~= nil and GetTime() - skinCastAt <= SKIN_WINDOW
 end
 
--- What one loot window gives: per corpse GUID { npc, coins, items }
+-- The object ID of a GameObject's GUID (a chest, a vein, an herb); nil for any other or a secret one
+local function ObjectOfGUID(guid)
+    if type(guid) ~= "string" or FM.IsSecret(guid) then return nil end
+    local f = FM.Split(guid, "-")
+    return f[1] == "GameObject" and f[6] or nil
+end
+
+-- What one loot window gives: per corpse GUID { npc, coins, items }, and the same per object { object = its ID, ... }
 local function ReadLoot(n)
-    local corpses = {}
+    local corpses, objects = {}, {}
     for slot = 1, n do
         local slotType = GetLootSlotType and GetLootSlotType(slot)
+        if FM.IsSecret(slotType) then slotType = nil end
         local link = GetLootSlotLink and GetLootSlotLink(slot)
-        local key = FM.KeyFromLink(link)
+        local key = not FM.IsSecret(link) and FM.KeyFromLink(link) or nil
         local sources = { GetLootSourceInfo(slot) }
         for i = 1, #sources, 2 do
             local guid, qty = sources[i], sources[i + 1]
             local npc = NpcOfGUID(guid)
-            if npc and type(qty) == "number" then
-                local c = corpses[guid]
+            local object = not npc and ObjectOfGUID(guid) or nil
+            if (npc or object) and not FM.IsSecret(qty) and type(qty) == "number" then
+                local list = npc and corpses or objects
+                local c = list[guid]
                 if not c then
-                    c = { npc = npc, coins = 0, items = {} }
-                    corpses[guid] = c
+                    c = { npc = npc, object = object, coins = 0, items = {} }
+                    list[guid] = c
                 end
                 if slotType == 2 or (Enum and Enum.LootSlotType and slotType == Enum.LootSlotType.Money) then
                     c.coins = c.coins + qty
@@ -205,20 +218,22 @@ local function ReadLoot(n)
             end
         end
     end
-    return corpses
+    return corpses, objects
 end
 
 -- One loot window. The first one after your Skinning cast is the skin's, whatever it holds, so the cast ends here (an
 -- empty one, auto loot, takes it too): it is a skin when it holds one corpse without coins (skin loot has none), else
 -- it is booked as any other. A corpse seen for the first time is a kill with its coins and items, one seen before
--- books nothing (opened again, or LOOT_READY once more)
+-- books nothing (opened again, or LOOT_READY once more). What it books goes to the run of a dungeon too, and what an
+-- object held, which is none of the farm log's (FRV-704)
 local function OnLootReady()
     if not (GetNumLootItems and GetLootSourceInfo) then return end
     local pending = SkinCastPending()
     skinCastAt = nil -- one cast, one window
     local n = GetNumLootItems()
-    if type(n) ~= "number" or n <= 0 then return end
-    local corpses = ReadLoot(n)
+    if FM.IsSecret(n) or type(n) ~= "number" or n <= 0 then return end
+    local corpses, objects = ReadLoot(n)
+    for guid, c in pairs(FM.RunObject and objects or {}) do FM.RunObject(guid, c.object, c.coins, c.items) end
     if next(corpses) == nil then return end
     local skinGuid
     if pending then
@@ -233,7 +248,10 @@ local function OnLootReady()
     for guid, c in pairs(corpses) do
         local again = Remember(seen, guid)
         -- what is booked this session, for the Farm tab (trade/Farm.lua FarmDataMoved)
-        if guid == skinGuid or not again then FM.farmLooted = (FM.farmLooted or 0) + 1 end
+        if guid == skinGuid or not again then
+            FM.farmLooted = (FM.farmLooted or 0) + 1
+            if FM.RunLoot then FM.RunLoot(c.coins, c.items) end
+        end
         if guid == skinGuid then
             local mob = Mob(c.npc)
             mob.s = mob.s + 1
@@ -342,8 +360,9 @@ function FM.FarmCell(x, y)
 end
 
 -- Books one kill of the event where you stand: the kill, the seconds since the one before it (more than 5 minutes: none,
--- as Activity) and the subzone's name. A place the client does not tell books nothing; the clock moves all the same
-local function BookPlace(npc)
+-- as Activity), for an elite when it was (FRV-703: its last 10 kills there), and the subzone's name. A place the client
+-- does not tell books nothing; the clock moves all the same
+local function BookPlace(npc, elite)
     local farm = Farm()
     local now = FM.Now()
     local gap = now - (tonumber(farm.killLast) or 0)
@@ -360,6 +379,11 @@ local function BookPlace(npc)
     local entry = cells[cell][npc] or { k = 0, t = 0 }
     cells[cell][npc] = entry
     entry.k, entry.t = entry.k + 1, entry.t + gap
+    if elite then
+        entry.at = type(entry.at) == "table" and entry.at or {}
+        entry.at[#entry.at + 1] = now
+        while #entry.at > TIMES_MAX do table.remove(entry.at, 1) end
+    end
     local subzone = GetSubZoneText and GetSubZoneText()
     if not FM.IsSecret(subzone) and type(subzone) == "string" and subzone ~= "" then
         farm.cellNames = farm.cellNames or {}
@@ -379,9 +403,10 @@ local function OnPartyKill(attacker, target)
     local mob = Mob(npc)
     mob.k = FM.FarmKills(mob) + 1
     if not TakeKill(byXP, mob.n) then WaitForOther(byEvent, { name = mob.n }) end
-    if IsElite(npc) then mob.el = true end
+    local elite = IsElite(npc)
+    if elite then mob.el = true end
     FM.farmLooted = (FM.farmLooted or 0) + 1 -- new data for the Farm tab, as a corpse looted
-    BookPlace(npc)
+    BookPlace(npc, elite)
 end
 
 FM.On("LOOT_READY", function()

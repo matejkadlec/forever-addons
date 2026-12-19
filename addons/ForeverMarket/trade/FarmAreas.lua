@@ -17,11 +17,13 @@ local _, FM = ...
 -- around it hold hostile elites. It stays listed, but its pace counts only the share of its mobs that stand clear of
 -- them, so it ranks below an equal area without any: below, not left out, because one elite at the edge must not hide a
 -- good place; only where every mob stands beside them is nothing left to pull and no row. With the Elites checkbox on you
--- came for them: nothing is taken off, the row only names them.
+-- came for them: nothing is taken off, the row only names them. One that stands nowhere in numbers is a route of its own
+-- then (FRV-703, trade/FarmRoutes.lua) and never one of the mobs worth killing in the areas it stands in.
 -- No frames and no other AddOn here: trade/Farm.lua reads Questie and the map sizes and hands them in.
 --   FM.FarmMapYards(map)            a map's width and height in yards, nil without them (the zone then has no area)
 --   FM.FarmField(zone, w, h)        a zone's points; FM.FarmFieldPoint, FM.FarmFieldElite add one
 --   FM.FarmFieldUnits(fields)       the search cut into steps for FM.RunSliced; each field then has its .areas
+--   FM.FarmCellsNear(field, x, y, cells, fn)   the farm log's cells around a place (also of trade/FarmRoutes.lua)
 --   FM.FarmAreaCells(area, log)     your kills in an area by mob and by subzone
 --   FM.FarmAreaPlan(area, mobOf, elites, log)   the mobs worth killing, pace, gold and place of one area
 --   FM.FarmAreaRows(plans, mobOf)   the rows
@@ -255,6 +257,20 @@ local function Spot(plan)
     return Percent(field, field.x[at], field.y[at])
 end
 
+-- fn(cell, its number, the x and y of its middle in yards) for every cell of the farm log (FRV-696; cells = a map's in
+-- R.farm.cells) whose middle lies within 150 yards of a place of the field, in yards
+function FM.FarmCellsNear(field, x, y, cells, fn)
+    local grid = FM.FARM_GRID
+    local w, h = field.w / grid, field.h / grid -- a cell's yards
+    for row = math_max(0, math_floor((y - YARDS) / h)), math_min(grid - 1, math_floor((y + YARDS) / h)) do
+        for col = math_max(0, math_floor((x - YARDS) / w)), math_min(grid - 1, math_floor((x + YARDS) / w)) do
+            local id = row * grid + col
+            local cell, cx, cy = cells[id], (col + 0.5) * w, (row + 0.5) * h
+            if type(cell) == "table" and (cx - x) ^ 2 + (cy - y) ^ 2 <= YARDS ^ 2 then fn(cell, id, cx, cy) end
+        end
+    end
+end
+
 -- Your kills in an area (FRV-702): the cells of the farm log (FRV-696) whose middle lies inside its circle. log = {
 -- cells = the zone's map in R.farm.cells, names = in R.farm.cellNames } or nil. Returns { [NPC ID] = { k = kills, t =
 -- seconds } } and the subzone most of all the kills there have (nil: none was named)
@@ -263,29 +279,21 @@ function FM.FarmAreaCells(area, log)
     local cells = type(log) == "table" and log.cells
     if type(cells) ~= "table" then return mobs, nil end
     local names = type(log.names) == "table" and log.names or {}
-    local field, grid = area.field, FM.FARM_GRID
-    local x, y = field.x[area.at], field.y[area.at]
-    local w, h = field.w / grid, field.h / grid -- a cell's yards
-    for row = math_max(0, math_floor((y - YARDS) / h)), math_min(grid - 1, math_floor((y + YARDS) / h)) do
-        for col = math_max(0, math_floor((x - YARDS) / w)), math_min(grid - 1, math_floor((x + YARDS) / w)) do
-            local id = row * grid + col
-            local cell = cells[id]
-            if type(cell) == "table" and ((col + 0.5) * w - x) ^ 2 + ((row + 0.5) * h - y) ^ 2 <= YARDS ^ 2 then
-                local text, kills = names[id], 0
-                for npc, entry in pairs(cell) do
-                    local key, k = tonumber(npc), type(entry) == "table" and tonumber(entry.k) or 0
-                    if key and k > 0 then
-                        local sum = mobs[key] or { k = 0, t = 0 }
-                        mobs[key] = sum
-                        sum.k, sum.t, kills = sum.k + k, sum.t + (tonumber(entry.t) or 0), kills + k
-                    end
-                end
-                if kills > 0 and type(text) == "string" and text ~= "" then
-                    byName[text] = (byName[text] or 0) + kills
-                end
+    local field = area.field
+    FM.FarmCellsNear(field, field.x[area.at], field.y[area.at], cells, function(cell, id)
+        local text, kills = names[id], 0
+        for npc, entry in pairs(cell) do
+            local key, k = tonumber(npc), type(entry) == "table" and tonumber(entry.k) or 0
+            if key and k > 0 then
+                local sum = mobs[key] or { k = 0, t = 0 }
+                mobs[key] = sum
+                sum.k, sum.t, kills = sum.k + k, sum.t + (tonumber(entry.t) or 0), kills + k
             end
         end
-    end
+        if kills > 0 and type(text) == "string" and text ~= "" then
+            byName[text] = (byName[text] or 0) + kills
+        end
+    end)
     for text, kills in pairs(byName) do
         if not best or kills > byName[best] or (kills == byName[best] and text < best) then best = text end
     end
@@ -293,7 +301,8 @@ function FM.FarmAreaCells(area, log)
 end
 
 -- The mobs worth killing in an area. mobOf(npc): what Farm's pass knows of a mob, { perKill, luckKill, kph = the pace at
--- its level } or nil (nothing: it counts as worth 0). The sets are the most valuable mob, the best two, ... until all;
+-- its level } or nil (nothing: it counts as worth 0, as one with a route of its own: route, FRV-703). The sets are the
+-- most valuable mob, the best two, ... until all;
 -- the most gold an hour decides, and the largest set within 10% of it is the one. A set's pace: the mean seconds a kill
 -- of its points at their mobs' own pace, the walk on top (over 30 yards to the nearest of its points on average, at 7
 -- yards a second), at most 12 kills an hour per point while every mob of it has real spawn points (FM.FarmSpawnCap).
@@ -312,6 +321,7 @@ function FM.FarmAreaPlan(area, mobOf, elites, log)
         local mob = by[npc]
         if not mob then
             local row = mobOf(npc)
+            if row and row.route then row = nil end
             mob = { npc = npc, n = 0, at = {}, value = row and row.perKill or 0, luck = row and row.luckKill or 0,
                 kph = row and row.kph or 0 }
             by[npc] = mob
@@ -524,7 +534,8 @@ end
 -- without stay apart: one is a warning, the other is not. mobOf as above. Returns the rows, most gold an hour first:
 -- { area = true, id, zoneId, uiMap, x, y (percent), place ("north-east" or the subzone), mainMob (the one with most
 -- points of those worth killing), mobName ("north-east, Wildbreath Chimaerok"), mobs = { { npc, n, share, killed, row =
--- the mob's and name = its name, both nil when it is worth nothing } ... } the most valuable first, killed, minL, maxL,
+-- the mob's and name = its name, both nil when it is worth nothing } ... } the most valuable first, those with a route of
+-- their own last, killed, minL, maxL,
 -- elite, perKill, luckKill, kph, gph, paperGph (with every unit at the AH price), luck (an hour), yards, spawnCapped,
 -- spots, centres = { { x, y, gph, place } ... } best first, kills (yours), worth, paceOwn, paceSame, paceFrom, paceTo,
 -- modelKph, measured, paceHere = your own pace there is the row's, conf, key (its best item), danger (the plan's) }
@@ -597,9 +608,9 @@ function FM.FarmZoneRows(rows)
 end
 
 -- Whether a row's pace is measured at its very place (FRV-702, the filter "Only what I measured"): an area with 30
--- minutes of your kills, a herb node or an ore vein with your gathers an hour
+-- minutes of your kills, a herb node or an ore vein with your gathers an hour, your runs of a dungeon (FRV-704)
 function FM.FarmMeasured(row)
-    return row.paceHere == true or (row.node ~= nil and not row.noRate)
+    return row.paceHere == true or (row.node ~= nil and not row.noRate) or row.run ~= nil
 end
 
 -- The order of two zones by Gold/h: the second-best spot's, then the best one's
