@@ -445,6 +445,14 @@ H.test("ledger: a read keeps the \"of the ...\" of each running auction whose li
     FM.MarkVariants(SWORD)
     local byAid = ByAid(FM)
     H.eq(byAid[B(31)].bonus, "12726", "the row's variant")
+    -- the keys the AH lists your auctions under are learned for Undercut scan's search (FRV-758)
+    local learned = {}
+    FM.LearnItemKey = function(itemKey) learned[#learned + 1] = itemKey.itemID .. ":" .. itemKey.itemLevel end
+    infos = { { auctionID = 35, itemKey = { itemID = 19043, itemLevel = 61, itemSuffix = 0 }, status = 0, quantity = 1,
+        buyoutAmount = 1500, timeLeftSeconds = 80000 } }
+    env.FireEvent("OWNED_AUCTIONS_UPDATED")
+    env.FlushTimers()
+    H.eq(learned[1], "19043:61", "its own key")
     H.eq(byAid[B(32)].bonus, nil, "not known")
 end)
 

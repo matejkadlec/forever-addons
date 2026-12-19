@@ -4428,12 +4428,22 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   sniped item is busy, FRV-615); while the sniper rests for one of Blizzard's pages an asked one goes out at once
   * **Which search fits an item** (1.182.2, FRV-726; `FM.SearchKind`): one rule for the Buy tab, the Sell tab, Undercut
     scan and the live check of flips. A stackable good (a commodity) is searched with `SendSearchQuery`, an item sold per
-    auction as Blizzard's own pages search one (1.191, FRV-744): sorted by Buyout, then Bid (`FM.ItemSearchSorts`), gear
-    with `SendSellSearchQuery(itemKey, sorts, false)` of its bare item ID (the Sell page's), any other with
-    `SendSearchQuery(itemKey, sorts, true)` of its item key (`GetItemKeyInfo`'s `isEquipment` tells, else its item class;
-    the key as the AH showed it: the bag item's, a browse row's) and, when that brings nothing, the sell search. Until
-    1.190 every item search asked for the price sort, with your auctions apart: 54 of the last 55 in the maintainer's
-    saved log (2026-12-18) got no answer at all, while Blizzard's Sell page was answered for the same items. The first source that tells decides: the
+    auction as Blizzard's own pages search one, sorted by Buyout, then Bid (`FM.ItemSearchSorts`, 1.191, FRV-744), in one
+    of three forms (1.196.5, FRV-758; `ItemForms` in `scan/SearchQueue.lua`). The second search of a request takes the
+    other form, and the form that brought listings last goes first for the rest of the session:
+    * `key`: the Buy page's `SendSearchQuery(itemKey, sorts, true)` of the item's own key, with its item level, as the AH
+      showed it (your auctions, the bag item, a browse row, an answer's rows); an item that is no gear
+      (`GetItemKeyInfo`'s `isEquipment`, else its item class) without such a key takes the bare item ID
+    * `level`: the same with a key made of the item's own item level (`GetDetailedItemLevelInfo`) while the AH showed none;
+      its empty answer does not count as "none listed". Gear the client has not loaded tells no item level: the request
+      asks for its data and waits for it, at most 2 s. An item that is no gear takes this form second, so a check of one
+      that nobody lists can end as "no answer" while the AH has not shown its key
+    * `item`: the Sell page's `SendSellSearchQuery(itemKey, sorts, false)` of the bare item ID. The only form for gear with
+      "of the ..." variants (each has a key of its own) and for an item the AH shows at several item levels
+    * Why not `item` first: in the maintainer's saved log of 2026-12-17 to 19 one of 66 such searches got an
+      answer, and that one may have been Blizzard's own page's, while a search by key was answered for one of the items in
+      the same minute. The same call was answered until the morning of 2026-12-15
+  * The first source that tells the kind decides: the
     AH's word for the item in your bags (`GetItemCommodityStatus`, at the AH), its stack size (`FM.ItemStacks`), gear and
     items with "of the ..." variants (sold per auction), the item's last saved search, the AH's info of the item key
     (`GetItemKeyInfo`, `isCommodity`)
@@ -4577,7 +4587,7 @@ them).
   `PostItem` from the Post button's click. Not yet verified in game: the confirm (`needsConfirmation`,
   `ConfirmPostCommodity` / `ConfirmPostItem`) with Blizzard's popup hidden, the multisell events of a post of several
   single auctions, what the checks before a post returned (`IsSellItemValid`, `GetItemCommodityStatus`,
-  `GetAvailablePostCount`), the item search in the form of 1.191 (`searchLog` tells) and the hook on `SetPostItem`
+  `GetAvailablePostCount`), the item search in the forms of 1.196.5 (`searchLog` tells) and the hook on `SetPostItem`
   (`docs/forever-api-notes.md`). Tests `sell_test.lua`, `selllistings_test.lua` (the panel and the bag click in the whole
   AddOn)
 
@@ -6867,10 +6877,14 @@ Picks skip).
   not the sniper's, read by nothing in the AddOn: `minute,key,asker,kind,told,call,end,rows,ms` (`minute` base36 as
   above; `asker` `buy`, `sell`, `undercut` or `flips`; `kind` `c` a stackable good, `i` sold per auction, `?` not known;
   `told` what told the kind: `ah`, `stack`, `gear`, `saved`, `key`, empty when nothing did; `call` `plain` =
-  a stackable good's `SendSearchQuery`, `item` = `SendSellSearchQuery`, `key` (1.191) = the `SendSearchQuery` of an item
-  sold per auction that is no gear; `end` `rows`, `empty`, `unread` (an answer whose rows could not be
-  read), `no answer` in 3 s, or `refused` by the client; `rows` the listings read, with `+` while the AH has more; `ms`
-  from the call to the answer)
+  a stackable good's `SendSearchQuery`, `item` = `SendSellSearchQuery`, `key` (1.191) = the `SendSearchQuery` of the item's
+  own key, `level` (1.196.5) = that of a key with the item's own item level; `end` `rows`, `empty`, `unread` (an answer
+  whose rows could not be read), `no answer` in 3 s, `late` (1.196.5: one that came after the request had ended, 30 s at
+  most after it went out), or `refused` by the client; `call` is `other` (1.196.5) when the answer read was that of
+  somebody else's search, under an item level ours did not ask for; `rows` the listings read, with `+` while the AH has more; `ms`
+  from the call to the answer), and since 1.196.5 a tenth field, what went on at the AH since the search went out: the
+  requests of anybody by kind (`search:2` = somebody else searched too), then the throttle events with their ms, as in
+  the sniper's timing log
 
 ## Analysis outside the game
 
