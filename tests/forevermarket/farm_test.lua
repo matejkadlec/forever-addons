@@ -1207,6 +1207,23 @@ H.test("farm pass: your runs of a dungeon are a row above its mobs with the Dung
     H.eq(said[2]:find("Stratholme (dungeon), its entrance in ", 1, true), 1, "its entrance: " .. said[2])
 end)
 
+H.test("farm pass: your runs' items the client has not loaded are waited for, 8 seconds at most (FRV-704)", function()
+    local function Runs(unloaded, filters)
+        local list = { { t = 1000, s = 720, c = 0, d = { ["2555"] = 10, ["4306"] = 4 } }, { t = 5000, s = 720, c = 0, d = { ["2555"] = 10, ["4306"] = 4 } } }
+        local _, FM, env = Pass60({}, { [4306] = { [99] = 1 } }, { runs = { Tester = { done = { [329] = { n = "Stratholme", l = list } } } },
+            vendor = { [2555] = 14, [4306] = 100 }, filters = filters or { farmDungeons = true }, sizes = {}, unloaded = unloaded })
+        table.sort(env.requested)
+        return FM.farm.rows[1] and FM.farm.rows[1].perKill, env.requested, env.seconds, FM.farm.busy
+    end
+    H.same({ Runs({}) }, { 540, {}, 0, false }, "all loaded: no request")
+    -- 4306 is also rated by Questie, so the pass has asked for its price before
+    local gold, requested, seconds = Runs({ [2555] = true, [4306] = true })
+    H.same({ gold, requested, seconds < 1 }, { 540, { 2555, 4306 }, true }, "a grey item and a cloth, each asked for once")
+    gold, requested, seconds = Runs({ [2555] = "never" })
+    H.same({ gold, requested, seconds >= 8 and seconds < 9 }, { 400, { 2555 }, true }, "without an answer it counts nothing")
+    H.same({ Runs({ [2555] = true }, {}) }, { nil, {}, 0, false }, "Dungeons off: nothing is asked for")
+end)
+
 H.test("farm pass: a new run computes the pass again only while Dungeons lists them (FRV-704)", function()
     local opts = { runs = {}, filters = { farmDungeons = true }, sizes = {} }
     local _, FM = Pass60({}, {}, opts)

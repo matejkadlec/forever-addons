@@ -1383,6 +1383,19 @@ function FM.ComputeFarm(onDone)
         return row
     end
 
+    -- the values of items you may not have seen this session, read over the frames: first the client loads their data, a
+    -- vendor's price is nothing before (FM.FarmPlayersLoad). One the pass has asked for already without a vendor's price is
+    -- asked again, also when its data came by itself meanwhile
+    local function ReadPrices(items, from, to, next_)
+        FM.FarmPlayersLoad(items, function()
+            for _, key in ipairs(items) do
+                local v = values[key]
+                if v and v[3] == 0 then values[key], seedValues[key] = nil, nil end
+            end
+            Sliced(items, 150, from, to, function(key) Value(key) end, next_)
+        end)
+    end
+
     -- 1. the drops per NPC from Questie's table, then next()
     local perNpc = {}
     local function ReadDrops(next_)
@@ -1400,17 +1413,6 @@ function FM.ComputeFarm(onDone)
         for _, mob in pairs(mobs) do
             if type(mob.lv) == "number" and mob.lv >= lo - AVERAGE_LEVELS and mob.lv <= hi + AVERAGE_LEVELS then
                 for key in pairs(type(mob.d) == "table" and mob.d or {}) do
-                    if not questieItems[key] and not asked[key] then
-                        asked[key] = true
-                        items[#items + 1] = key
-                    end
-                end
-            end
-        end
-        -- and what your dungeon runs brought (FRV-704), as many a run
-        for _, dungeon in pairs(type(myRuns) == "table" and type(myRuns.done) == "table" and myRuns.done or {}) do
-            for _, run in ipairs(dungeon.l or {}) do
-                for key in pairs(run.d or {}) do
                     if not questieItems[key] and not asked[key] then
                         asked[key] = true
                         items[#items + 1] = key
@@ -1509,9 +1511,8 @@ function FM.ComputeFarm(onDone)
         end)
     end
 
-    -- other players' counts of the mobs (FRV-699), and the prices of the items they name, once the client has those items'
-    -- data (a vendor's price is nothing before), read here over the frames and not all in the step of the mob that asks
-    -- first; nothing without the AddOn
+    -- other players' counts of the mobs (FRV-699), and the prices of the items they name, read here over the frames and not
+    -- all in the step of the mob that asks first; nothing without the AddOn
     local function ReadPlayers(candidates, from, to, next_)
         if not players then return next_() end
         local items, asked = {}, {}
@@ -1529,15 +1530,7 @@ function FM.ComputeFarm(onDone)
             for _, d in ipairs(c.players.corpse and c.players.corpse.drops or {}) do Ask(d.key) end
             for key in pairs(c.players.skins and c.players.skins.items or {}) do Ask(key) end
         end, function()
-            FM.FarmPlayersLoad(items, function()
-                -- ReadDrops has asked for some of them before: one without a vendor's price then is asked again, also when
-                -- its data came by itself meanwhile
-                for _, key in ipairs(items) do
-                    local v = values[key]
-                    if v and v[3] == 0 then values[key], seedValues[key] = nil, nil end
-                end
-                Sliced(items, 150, mid, to, function(key) Value(key) end, next_)
-            end)
+            ReadPrices(items, mid, to, next_)
         end)
     end
 
@@ -1645,7 +1638,24 @@ function FM.ComputeFarm(onDone)
         end
     end
 
-    -- 6. the pass is done: its rows and what they were made with
+    -- 6. your dungeon runs (FRV-704), from the run log alone: the prices of what they brought, then their rows
+    local function ReadRuns(next_)
+        local items, asked = {}, {}
+        for _, dungeon in pairs(type(myRuns) == "table" and type(myRuns.done) == "table" and myRuns.done or {}) do
+            for _, run in ipairs(dungeon.l or {}) do
+                for key in pairs(run.d or {}) do
+                    if not asked[key] then
+                        asked[key] = true
+                        items[#items + 1] = key
+                    end
+                end
+            end
+        end
+        if not items[1] then return next_() end
+        ReadPrices(items, 1, 1, next_)
+    end
+
+    -- 7. the pass is done: its rows and what they were made with
     local function Done()
         -- every area (the Zone filter and By zone look among all of them), every route (FRV-703) and every dungeon you run
         -- (FRV-704), the best 60 of the other rows with a rate and
@@ -1692,9 +1702,11 @@ function FM.ComputeFarm(onDone)
                             local okNodes, errNodes = pcall(NodeRows, veins)
                             if not okNodes and geterrorhandler then geterrorhandler()(errNodes) end
                         end
-                        local okRuns, errRuns = pcall(RunRows) -- and your dungeon runs (FRV-704), from the run log alone
-                        if not okRuns and geterrorhandler then geterrorhandler()(errRuns) end
-                        Done()
+                        ReadRuns(function()
+                            local okRuns, errRuns = pcall(RunRows)
+                            if not okRuns and geterrorhandler then geterrorhandler()(errRuns) end
+                            Done()
+                        end)
                     end)
                 end)
             end

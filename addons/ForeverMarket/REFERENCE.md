@@ -3632,8 +3632,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     character enter 5 instances an hour; Gold/h their product; Luck what the average run brought above the median one, an
     hour: one blue in ten runs; Conf. Yours. Of an even number of runs the two in the middle count half each. Tooltip: the
     median run's coins and best items, the 8 newest runs with their day, minutes and gold, "Runs per hour: 4.3  13
-    minutes a run (the median) and one to reset, 5 entries an hour at most". A finished run is new data for the pass. A
-    click goes to the dungeon's entrance, as from its mobs' rows
+    minutes a run (the median) and one to reset, 5 entries an hour at most". A finished run is new data for the pass. The pass
+    waits for the runs' items the client has not loaded yet, as for those of other players' counts (above): a vendor's price
+    is nothing before. A click goes to the dungeon's entrance, as from its mobs' rows
   * Herb nodes (1.146, FRV-525, the Farm filter **Nodes**, on by default; FRV-301's rule stands: nothing on a guess, a
     row only from your own gathers): one row per herb node and zone that the gather log (below) holds 20 or more
     gathers of, from every character of the realm (`FM.FarmNodeListed`), named by the item most of its gathers gave
