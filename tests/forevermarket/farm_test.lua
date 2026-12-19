@@ -102,7 +102,8 @@ end)
 -- (FRV-538; none without them);
 -- opts.usual[id] = the item's usual price, or { 7 days ago, now } (FRV-694; none without it);
 -- opts.players = other players' counts (FRV-699): [npcId] = a mob of DropTablesData, opts.format its layout (1); opts.quest
--- [id] = the item is a quest item;
+-- [id] = the item is a quest item; opts.unloaded = the items whose data the client has not loaded: [id] = true, its answer
+-- comes with the next frame, or "never";
 -- opts.seedFiles loads the seed log and the seed's worth too, opts.seeds = the seed log's lines (FRV-526, FRV-528)
 local function Pass(npcs, drops, opts)
     opts = opts or {}
@@ -121,6 +122,24 @@ local function Pass(npcs, drops, opts)
         env.DropTablesData = { format = opts.format or 1, GetMob = opts.getMob or function(id) return opts.players[id] end }
     end
     env.C_Item = { GetItemInfoInstant = function(id) return id, "", "", "", 1, (opts.quest or {})[id] and 12 or 7, 0 end }
+    if opts.unloaded then
+        local info = env.GetItemInfo
+        env.requested, env.seconds = {}, 0
+        env.GetTime = function() return env.seconds end
+        env.GetItemInfo = function(id) if not opts.unloaded[id] then return info(id) end end
+        env.C_Item.IsItemDataCachedByID = function(id) return not opts.unloaded[id] end
+        env.C_Item.RequestLoadItemDataByID = function(id)
+            env.requested[#env.requested + 1] = id
+            if opts.unloaded[id] == "never" then return end
+            env.C_Timer.After(0, function()
+                opts.unloaded[id] = nil
+                env.FireEvent("ITEM_DATA_LOAD_RESULT", id, true)
+                env.FireEvent("GET_ITEM_INFO_RECEIVED", id, true)
+            end)
+        end
+        local after = env.C_Timer.After -- a frame lasts a tenth of a second
+        env.C_Timer.After = function(s, fn) after(s, function() env.seconds = env.seconds + 0.1 fn() end) end
+    end
     local modules = {
         QuestieDB = { NPCPointers = npcs, GetNPC = function(_, id) return npcs[id] end,
             QueryItemSingle = function(id, field) return field == "npcDrops" and (opts.npcDrops or {})[id] or nil end },
@@ -1740,6 +1759,29 @@ H.test("farm pass: a mob you never killed takes corpse and skin from other playe
     H.same({ rows["Sand Wolf"].dropSource, rows["Sand Wolf"].skinSource, rows["Sand Wolf"].skin, rows["Sand Wolf"].conf },
         { "your kills", "players", 3000, "players" }, "your drops, their skins until 5 of yours")
     H.eq(PlayersPass({ skill = 0 })["Sand Scorpid"].skinSource, nil, "no skin without Skinning")
+end)
+
+H.test("farm pass: items of other players' counts the client has not loaded are waited for, 8 seconds at most (FRV-699)", function()
+    local all = PlayersPass()["Sand Scorpid"].items
+    -- 4306 is also rated by Questie, so the pass has asked for its price before
+    local rows, FM, env = PlayersPass({ unloaded = { [4306] = true, [8170] = true } })
+    table.sort(env.requested)
+    H.same(env.requested, { 4306, 8170 }, "each asked for once, none of the loaded ones")
+    Near(rows["Sand Scorpid"].items, all, "their prices are in the row")
+    H.eq(rows["Sand Scorpid"].skin, 1000, "the skin's too")
+    H.eq(env.seconds < 1, true, "no longer than the answers take")
+    H.eq(FM.farm.busy, false, "the pass is over")
+    local never, _, late = PlayersPass({ unloaded = { [4306] = "never" } })
+    Near(never["Sand Scorpid"].items, 0.5 * 100, "one without an answer counts nothing")
+    H.eq(late.seconds >= 8 and late.seconds < 9, true, "after 8 seconds")
+    local _, _, off = PlayersPass({ format = 2, unloaded = { [4306] = true } })
+    H.same(off.requested, {}, "without the counts nothing is asked for")
+    local _, _, many = PlayersPass({ unloaded = {}, players = { [11735] = Counts(100, 100, 100, 0, (function()
+        local items = {}
+        for id = 1001, 1250 do items[id] = { 10, 10 } end
+        return items
+    end)()) } })
+    H.same(many.requested, {}, "everything loaded: no request")
 end)
 
 H.test("farm pass: a drop of other players' counts that falls less than once an hour is luck (FRV-699)", function()

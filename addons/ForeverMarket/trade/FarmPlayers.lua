@@ -27,6 +27,8 @@ local SKINS_FROM = 10    -- skins from which they count: every item of them, als
                          -- the 90 mobs with 80 and more, that is 27% off on average; without the items seen once or twice
                          -- 33%, and too low
 local QUEST_CLASS = 12   -- the item class of quest items
+local LOADS_A_STEP = 100 -- item data requests every tenth of a second (FM.FarmPlayersLoad) ...
+local LOAD_WAIT = 8      -- ... and the seconds their answers may take, as for the deep scan's gear links (FRV-215)
 
 FM.FARM_PLAYERS_MISSING = "Forever Drop Tables Data is not installed."
 FM.FARM_PLAYERS_CREDIT = "Drop chances from Forever Drop Tables, CC BY-SA 4.0"
@@ -104,6 +106,51 @@ function FM.FarmPlayersMob(npcId)
     local out = { corpse = Corpse(mob), skins = Skins(mob) }
     return (out.corpse or out.skins) and out or nil
 end
+
+-- The vendor price of an item is unknown until the client has loaded its data, and most of these items are drops of mobs
+-- you never looted: a grey claw worth 14s would count as nothing for the whole pass. Asks for the ones it has not loaded,
+-- then onDone(waited) with those keys (an empty list: none), once every answer came (also "no such item") or after
+-- LOAD_WAIT seconds
+local open -- the wait under way: { ids = { [item ID] = true while its answer is out }, left = how many are }
+function FM.FarmPlayersLoad(keys, onDone)
+    local cached, request = C_Item and C_Item.IsItemDataCachedByID, C_Item and C_Item.RequestLoadItemDataByID
+    local queue, mine = {}, { ids = {}, left = 0 }
+    if cached and request then
+        for _, key in ipairs(keys) do
+            local id = tonumber(key)
+            if id and not mine.ids[id] then
+                local ok, loaded = pcall(cached, id)
+                if ok and not FM.IsSecret(loaded) and loaded == false then
+                    queue[#queue + 1] = key
+                    mine.ids[id], mine.left = true, mine.left + 1
+                end
+            end
+        end
+    end
+    if not queue[1] then return onDone(queue) end
+    open = mine -- before the first request: an answer can come within it
+    local sent, started = 0, GetTime()
+    local function Step()
+        local stop = math_min(#queue, sent + LOADS_A_STEP)
+        for i = sent + 1, stop do pcall(request, tonumber(queue[i])) end
+        sent = stop
+        if sent < #queue or (mine.left > 0 and GetTime() - started < LOAD_WAIT) then
+            C_Timer.After(0.1, Step)
+            return
+        end
+        if open == mine then open = nil end
+        onDone(queue)
+    end
+    Step()
+end
+
+-- The client has an item's data, or says there is none
+local function Answered(itemID)
+    if not open or FM.IsSecret(itemID) or not open.ids[itemID] then return end
+    open.ids[itemID], open.left = nil, open.left - 1
+end
+FM.On("ITEM_DATA_LOAD_RESULT", Answered)
+FM.On("GET_ITEM_INFO_RECEIVED", Answered)
 
 -- Whether an item is a quest item, which the AddOn never counts (the client tells without loading the item)
 function FM.FarmQuestItem(key)

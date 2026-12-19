@@ -3465,6 +3465,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     in the game only (`DropTablesData.GetMob(npcID)`, while `DropTablesData.format` is 1); nothing of it is in this
     repository, in the AddOn or in the saved data. Every field is checked: another layout, a missing field or an unknown
     mob leaves the row as it is without the AddOn. A change of the setting waits for the next pass ("settings changed").
+    Most of its items are drops you never saw, and the client tells a vendor's price only for an item it has loaded: the
+    pass asks for the others (`FM.FarmPlayersLoad`, 100 every tenth of a second) and goes on once they are answered, after
+    8 seconds at most; one without an answer counts nothing until the next pass.
     **The order of the sources:**
     * **Corpse:** your own drops from 20 kills of the mob; else other players' from 20 looted corpses (`CORPSES_FROM`);
       else Questie's rates with your average loot. Only kills of solo players count (a group shares coins and drops). A

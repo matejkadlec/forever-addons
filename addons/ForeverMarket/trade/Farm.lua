@@ -1460,8 +1460,9 @@ function FM.ComputeFarm(onDone)
         end)
     end
 
-    -- other players' counts of the mobs (FRV-699), and the prices of the items they name, read here over the frames and
-    -- not all in the step of the mob that asks first; nothing without the AddOn
+    -- other players' counts of the mobs (FRV-699), and the prices of the items they name, once the client has those items'
+    -- data (a vendor's price is nothing before), read here over the frames and not all in the step of the mob that asks
+    -- first; nothing without the AddOn
     local function ReadPlayers(candidates, from, to, next_)
         if not players then return next_() end
         local items, asked = {}, {}
@@ -1479,7 +1480,10 @@ function FM.ComputeFarm(onDone)
             for _, d in ipairs(c.players.corpse and c.players.corpse.drops or {}) do Ask(d.key) end
             for key in pairs(c.players.skins and c.players.skins.items or {}) do Ask(key) end
         end, function()
-            Sliced(items, 150, mid, to, function(key) Value(key) end, next_)
+            FM.FarmPlayersLoad(items, function(waited)
+                for _, key in ipairs(waited) do values[key], seedValues[key] = nil, nil end -- ReadDrops may have asked
+                Sliced(items, 150, mid, to, function(key) Value(key) end, next_)
+            end)
         end)
     end
 
