@@ -284,3 +284,120 @@ H.test("tab controls: with Auto-refresh off Refresh glows on Picks while a chang
     env.Settle()
     H.same({ FM.PlanWaits(), glow:IsShown() }, { nil, false }, "planned")
 end)
+
+-- FRV-765: "Filters changed" is the gate of what you set on every tab, not only on Picks
+H.test("tab controls: Filters changed ticked, a changed input of the tab shown is computed by itself (FRV-765)", function()
+    local FM, env = Load()
+    local s = FM.GetSettings()
+    local function Tick(...)
+        s.tablePicksLock = false
+        for _, trigger in ipairs(FM.AUTO_TRIGGERS) do s[trigger.key] = false end
+        for _, id in ipairs({ ... }) do
+            for _, trigger in ipairs(FM.AUTO_TRIGGERS) do if trigger.id == id then s[trigger.key] = true end end
+        end
+    end
+    local function After(seconds)
+        env.clock = env.clock + seconds
+        env.Settle()
+    end
+    local passes, farms, request, farm = {}, 0, FM.RequestPass, FM.ComputeFarm
+    FM.RequestPass = function(why, ...)
+        passes[#passes + 1] = why
+        return request(why, ...)
+    end
+    FM.ComputeFarm = function(...)
+        farms = farms + 1
+        return farm(...)
+    end
+    local function Ran()
+        local out = table.concat(passes, " ") .. (farms > 0 and (" farm" .. farms) or "")
+        passes, farms = {}, 0
+        return out
+    end
+    Tick("inputs")
+    FM.OpenTable("picks")
+    After(30)
+    local glow = FM.TableUI.frame.refresh.waitGlow
+    H.same({ Ran(), FM.trade.picks }, { "open" }, "opened without a plan: the rows alone")
+    H.eq(FM.PlanWaits(), "no plan yet", "nothing was changed: no plan")
+    -- Picks without a plan: a changed input makes the first one
+    s.tableProfitPct = 12
+    FM.TableFiltersChanged("picks")
+    After(1)
+    H.eq(Ran(), "", "a second after the change: not yet")
+    After(1)
+    After(30)
+    H.same({ Ran(), type(FM.trade.picks), FM.PlanWaits() }, { "inputs", "table" }, "then one plan")
+    -- Farm: its own filters
+    Select(FM, env, "farm")
+    After(30)
+    Ran()
+    local set = FM.FilterSet("farm")
+    set.farmElites = true
+    FM.TableFiltersChanged("farm")
+    H.same({ Ran(), glow:IsShown() }, { "", true }, "Farm's Elites: waits for the typing to end, Refresh glows")
+    After(2)
+    After(30)
+    H.same({ Ran(), FM.FarmWaits(), glow:IsShown() }, { " farm1", nil, false }, "one pass of Farm, none of the rest")
+    set.farmElites = false
+    FM.TableFiltersChanged("farm")
+    After(1)
+    set.farmElites = true
+    FM.TableFiltersChanged("farm")
+    After(30)
+    H.eq(Ran(), "", "put back: nothing")
+    set.farmZone = "Durotar"
+    FM.TableFiltersChanged("farm")
+    After(30)
+    H.eq(Ran(), "", "Zone hides and shows rows that are there: nothing")
+    -- left before it ran: computed when you are back
+    set.farmNodes = false
+    FM.TableFiltersChanged("farm")
+    Select(FM, env, "latest")
+    After(30)
+    H.eq(Ran(), "", "another tab shown: not now")
+    Select(FM, env, "farm")
+    After(2)
+    After(30)
+    H.eq(Ran(), " farm1", "back on Farm: then")
+    -- Craft: Profitable filters the rows at once; what its numbers lack of the data comes with it
+    Select(FM, env, "latest")
+    After(30)
+    Ran()
+    local craft = FM.FilterSet("latest")
+    craft.profitable = not craft.profitable
+    FM.TableFiltersChanged("latest")
+    After(30)
+    H.eq(Ran(), "", "Craft's Profitable on numbers that have all the data: nothing to compute")
+    env.FireEvent("NEW_RECIPE_LEARNED", 10509)
+    After(30)
+    H.same({ Ran(), FM.TabWaits(FM.TableUI.TAB_BY_ID.latest) }, { "", "your recipes changed" }, "a recipe, its trigger not ticked: it waits")
+    craft.profitable = not craft.profitable
+    FM.TableFiltersChanged("latest")
+    After(2)
+    After(30)
+    H.same({ Ran(), FM.TabWaits(FM.TableUI.TAB_BY_ID.latest) }, { "inputs" }, "Profitable changed: computed, the recipe too")
+    -- not ticked as it changed: it waits, whatever is ticked afterwards; the next change is followed
+    Select(FM, env, "farm")
+    After(30)
+    Tick("scan")
+    Ran()
+    set.farmElites = false
+    FM.TableFiltersChanged("farm")
+    After(30)
+    Tick("inputs")
+    FM.RefreshTable()
+    After(30)
+    H.same({ Ran(), FM.FarmWaits() }, { "", "filters changed" }, "changed while it was not ticked: it waits for Refresh")
+    set.farmDungeons = true
+    FM.TableFiltersChanged("farm")
+    After(2)
+    After(30)
+    H.same({ Ran(), FM.FarmWaits() }, { " farm1" }, "the next change: computed with both")
+    -- off: nothing of it
+    s.tablePicksLock = true
+    set.farmDungeons, s.tableProfitPct = false, 14
+    FM.TableFiltersChanged("farm")
+    After(60)
+    H.same({ Ran(), glow:IsShown() }, { "", true }, "Auto-refresh off: Refresh alone")
+end)

@@ -144,9 +144,9 @@ H.test("snipe offer: the hint says it cannot snipe; Shift+click and Shift+right-
     local FM, env, sent = Load({ ["105"] = "item" })
     local row = Flip("105")
     local lines = Hints(FM, env, row)
-    H.eq(HasLine(lines, "Shift+Click: cannot add plan to sniper, sold per auction"), true, "the grey hint")
-    H.eq(HasLine(lines, "Shift+Click: add plan to sniper,"), false, "no hint that would send it")
-    H.eq(HasLine(lines, "Shift+Right-click"), false, "no Shift+right-click hint")
+    H.eq(HasLine(lines, "Shift+LMB: cannot add plan to sniper, sold per auction"), true, "the grey hint")
+    H.eq(HasLine(lines, "Shift+LMB: add plan to sniper,"), false, "no hint that would send it")
+    H.eq(HasLine(lines, "Shift+RMB"), false, "no Shift+right-click hint")
     env.IsShiftKeyDown = function() return true end
     local printed = #env.printed
     FM.TableRowClick({ row = row }, "LeftButton")
@@ -156,7 +156,7 @@ H.test("snipe offer: the hint says it cannot snipe; Shift+click and Shift+right-
     H.eq(env.printed[#env.printed]:find("sold per auction", 1, true) ~= nil, true, env.printed[#env.printed])
     -- a commodity flip still snipes on Shift+click, and its hint says so
     lines = Hints(FM, env, Flip("106"))
-    H.eq(HasLine(lines, "Shift+Click: add plan to sniper (1 AH purchase)"), true, "the commodity's hint (FRV-547)")
+    H.eq(HasLine(lines, "Shift+LMB: add plan to sniper (1 AH purchase)"), true, "the commodity's hint (FRV-547)")
     FM.TableRowClick({ row = Flip("106") }, "LeftButton")
     H.eq(#sent, 1, "the commodity is sent")
 end)

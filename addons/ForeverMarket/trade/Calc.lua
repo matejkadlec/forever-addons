@@ -2506,8 +2506,10 @@ end
 -- in the title bar above Refresh (FM.AutoRefresh in core/Core.lua; Picks' own until 1.174, FRV-63, FRV-221), is one switch:
 --   * off (the default): only Refresh makes a Picks plan. No scan, AH visit, mail, craft, purchase, setting, login,
 --     /reload or timer does
---   * on: the causes ticked in Settings > Picks > "Auto-refresh triggers" (FM.AUTO_TRIGGERS; by default only a finished
---     deep scan) make one too, which keeps what you crafted of the picks before
+--   * on: the causes ticked in Settings > General > "Auto-refresh triggers" (FM.AUTO_TRIGGERS; by default a finished deep
+--     scan, a feed import, a changed filter and your recipes, FRV-765) make one too, which keeps what you crafted of the
+--     picks before. "Filters changed" is the one gate of what you change on every tab: the plan's inputs
+--     (FM.FollowInputs), and those of the tab shown that its numbers do not have yet (FM.FollowTabInputs)
 --   * what no trigger stands for waits for the next plan: Refresh glows (FM.TabWaits)
 --   * a pass without a plan makes the rows of the tabs alone, a plan shown stays as it is: when the marketplace opens and the
 --     session has no rows yet ("open"), and, with Auto-refresh on, for item data the client loaded late ("late"). Picks
@@ -2521,9 +2523,10 @@ do
     local last          -- when the last one came, whatever it was
     local due = {}      -- the causes whose trigger was ticked as they came, which no plan has read yet, in their order:
                         -- { cause, the number of its last change } each
-    local inputs        -- the settings a plan is waited for with (FM.PlanSettings), while its timer runs
-    local INPUTS_SETTLE = 1.5 -- seconds after the last changed input before the plan
-    local left          -- the settings as they were when their trigger last did not count: they wait for the next plan
+    local INPUTS_SETTLE = 1.5 -- seconds after the last changed input before the plan, or the tab's computing
+    local followed = {} -- what follows its inputs, by name: the plan ("plan"), a tab (its id). Each: left = the inputs as
+                        -- they were when nothing was owed for them (their trigger did not count, or the numbers had them):
+                        -- only a change from them is followed; waited = those its timer runs for
 
     local function Time()
         return GetTime and GetTime() or 0
@@ -2641,30 +2644,63 @@ do
         return true
     end
 
-    -- A changed input of the plan shown, with its trigger ticked: the plan once they stopped changing for a moment, while
-    -- the marketplace is open (a closed one: when it opens). Read after every change of a setting (FM.RefreshTable, open or
-    -- not) and at every draw of the table. What changed before the trigger was ticked, or before this session, waits for the
-    -- next plan as any other cause does
-    function FM.FollowInputs()
-        local now = FM.PlanSettings()
+    -- Computes again what a changed input is of, with the trigger "Filters changed" ticked, once the changes stopped for a
+    -- moment, while the marketplace is open (a closed one: when it opens). What changed before the trigger was ticked, or
+    -- before this session, waits for the next computing as any other cause does. f: its entry of followed; Read: its inputs
+    -- now as one value; Waits: whether the numbers shown were made with others; Busy: it is being computed (which reads
+    -- them, or is followed by a draw); Run: computes it; again: looks once more
+    local function Follow(f, Read, Waits, Busy, Run, again)
+        local now = Read()
         if not FM.AutoTrigger("inputs") then
-            left, inputs = now, nil
+            f.left, f.waited = now, nil
             return
         end
-        if now ~= left then left = nil end -- (changed since: also a value put back counts then)
-        -- (a plan that is being made reads them or is followed by a draw)
-        if left or now == inputs or FM.PlanPending() or not FM.PlanInputsMoved() or not (C_Timer and C_Timer.After) then return end
-        inputs = now
+        if now ~= f.left then f.left = nil end -- (changed since: also a value put back counts then)
+        if f.left ~= nil or now == f.waited or Busy() or not (C_Timer and C_Timer.After) then return end
+        if not Waits() then
+            f.left, f.waited = now, nil
+            return
+        end
+        f.waited = now
         C_Timer.After(INPUTS_SETTLE, function()
-            if inputs ~= now then return end -- a later change has its own
-            inputs = nil
-            if FM.PlanPending() or not (FM.TableShown and FM.TableShown()) then return end
-            if FM.PlanSettings() ~= now then return FM.FollowInputs() end
-            if FM.PlanInputsMoved() then FM.RequestPass("inputs") end
+            if f.waited ~= now then return end -- a later change has its own
+            f.waited = nil
+            if Busy() or not (FM.TableShown and FM.TableShown()) then return end
+            if Read() ~= now then return again() end
+            if not Waits() then return end
+            f.left = now -- taken: what it does not take waits for the next one, so nothing computes twice for one change
+            Run()
         end)
     end
 
-    FM.On("PLAYER_LOGIN", function() left = FM.PlanSettings and FM.PlanSettings() end)
+    -- The plan's inputs (FM.PlanSettings). Read after every change of a setting (FM.RefreshTable, open or not) and at every
+    -- draw of the table. Picks without a plan (that of another version is not shown) gets its first one the same way
+    followed.plan = {}
+    function FM.FollowInputs()
+        local f, missing = followed.plan, FM.PlanMissing()
+        if missing and not f.missing then f.left, f.waited = FM.PlanSettings(), nil end -- its first look without one
+        f.missing = missing
+        Follow(f, FM.PlanSettings, function() return FM.PlanMissing() or FM.PlanInputsMoved() end, FM.PlanPending,
+            function() FM.RequestPass("inputs") end, FM.FollowInputs)
+    end
+
+    -- The inputs of the tab shown that are none of the plan's (FRV-765): Farm's and Level up's choices, the gear a Level,
+    -- a rarity or Set takes in on Upgrades. The filters of Craft, Flip, Learn and Items hide and show rows that are there,
+    -- so one changes them at once; when the tab's numbers are older than the data (FM.TabWaits), it has them computed too.
+    -- Read at every draw of the table; FM.TableFollow (ui/table/Render.lua) computes the tab
+    function FM.FollowTabInputs(tab)
+        if tab.picks or not FM.TableComputes(tab) then return end
+        local f = followed[tab.id]
+        if not f then
+            f = { left = FM.TabInputs(tab) } -- its first look: nothing changed yet
+            followed[tab.id] = f
+        end
+        Follow(f, function() return FM.TabInputs(tab) end, function() return FM.TabWaits(tab) ~= nil end,
+            function() return FM.TabBusy(tab) or not FM.TableShows(tab) end, function() FM.TableFollow(tab) end,
+            function() FM.FollowTabInputs(tab) end)
+    end
+
+    FM.On("PLAYER_LOGIN", function() followed.plan.left = FM.PlanSettings and FM.PlanSettings() end)
 end
 
 -- "Let the plan choose the number of picks" (settings panel, per character, default on, FRV-268): each new plan chooses how many picks it

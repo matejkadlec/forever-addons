@@ -102,7 +102,7 @@ local function CreateTable()
     -- Auto-refresh (FRV-673): right above Refresh on every tab that computes (FM.TableComputes), its text first as
     -- every checkbox of the window. One switch for the whole marketplace; until 1.174 Picks' own, at the right end of
     -- its budget row (FRV-63, FRV-221). The saved setting is still tablePicksLock (FM.AutoRefresh, core/Core.lua). What
-    -- makes a new plan while it is on: Settings > Picks > Auto-refresh triggers (FRV-721)
+    -- makes a new plan while it is on: Settings > General > Auto-refresh triggers (FRV-721, FRV-765)
     f.autoRefresh = FM.TextCheck(f, "Auto-refresh", "GameFontHighlightSmall")
     f.autoRefresh:SetSize(20, 20)
     f.autoRefresh:SetFrameLevel(gear:GetFrameLevel())
@@ -115,8 +115,8 @@ local function CreateTable()
     FM.TableTip(f.autoRefresh, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
         GameTooltip:AddLine("Auto-refresh")
-        GameTooltip:AddLine("Unchecked (default): only Refresh makes a new Picks plan. No scan, Auction House visit, mail, login, /reload or setting does; what changed waits, and Refresh glows.", 1, 1, 1, true)
-        GameTooltip:AddLine("Checked: the triggers you ticked make one too, now: " .. FM.AutoTriggersText() .. ". Choose them in Settings > Picks > Auto-refresh triggers.", 1, 1, 1, true)
+        GameTooltip:AddLine("Unchecked (default): only Refresh makes a new Picks plan. No scan, Auction House visit, mail, login, /reload, filter or setting does; what changed waits, and Refresh glows.", 1, 1, 1, true)
+        GameTooltip:AddLine("Checked: the triggers you ticked make one too, now: " .. FM.AutoTriggersText() .. ". Choose them in Settings > General > Auto-refresh triggers.", 1, 1, 1, true)
         GameTooltip:AddLine("Craft, Flip, Learn and Items are computed together with the plan. Farm and Upgrades follow a new scan, your level and your gear while checked.", 1, 1, 1, true)
         GameTooltip:Show()
     end, "shift") -- a checkbox
@@ -470,20 +470,32 @@ local function CreateTable()
     refresh:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, FILTER_Y + 2)
     refresh:SetScript("OnClick", function() FM.TableRefresh() end) -- guide: table.refresh
     f.refresh = refresh -- the shown buttons line up from it to the left (LayoutFilters)
-    -- it glows while something waits for it on the tab shown (FRV-646, FRV-673: FM.TabWaits, FM.TableRefreshGlow)
-    local glow = refresh:CreateTexture(nil, "OVERLAY")
-    glow:SetTexture("Interface\\Buttons\\CheckButtonGlow")
-    glow:SetBlendMode("ADD")
-    glow:SetPoint("CENTER")
-    glow:SetSize(52, 52) -- the art's ring sits on the edge of a button half its size
+    -- the button itself glows and pulses while something waits for it on the tab shown (FRV-646, FRV-673, FRV-763:
+    -- FM.TabWaits, FM.TableRefreshGlow): its own art and a soft gold light inside it, added onto it and faded up and down by
+    -- one animation, 1.3 s a cycle; nothing is drawn around it (the ring until 1.198)
+    local glow = CreateFrame("Frame", nil, refresh)
+    glow:SetAllPoints(refresh)
     glow:Hide()
+    local function Light(layer, file, over)
+        local light = glow:CreateTexture(nil, layer)
+        light:SetTexture(file)
+        light:SetBlendMode("ADD")
+        light:SetAllPoints(over)
+        return light
+    end
+    Light("BACKGROUND", "Interface\\Buttons\\UI-SquareButton-Up", refresh)
+    local gold = Light("BORDER", "Interface\\Buttons\\UI-Common-MouseHilight", refresh)
+    gold:SetDesaturated(true) -- (the art is blue)
+    gold:SetVertexColor(1, 0.75, 0.2)
+    Light("ARTWORK", "Interface\\Buttons\\UI-RefreshButton", refresh.Icon or refresh) -- the arrow, also while it is pressed
     refresh.waitGlow = glow
     local pulse = glow:CreateAnimationGroup()
     pulse:SetLooping("BOUNCE")
     local fade = pulse:CreateAnimation("Alpha")
-    fade:SetFromAlpha(1)
-    fade:SetToAlpha(0.35)
-    fade:SetDuration(0.8)
+    fade:SetFromAlpha(0.1)
+    fade:SetToAlpha(1)
+    fade:SetDuration(0.65)
+    fade:SetSmoothing("IN_OUT")
     refresh.waitPulse = pulse
     FM.TourAnchor("table.refresh", refresh) -- the guided tour's picks-refresh step (core/Tour.lua, FRV-163)
     -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, BCS and Set (FRV-203, FRV-205, FRV-289, FRV-605; ui/Upgrades.lua)
@@ -516,8 +528,9 @@ local function CreateTable()
         if FM.TableComputes(tab) then
             local own = tab.farm or tab.upgrades
             GameTooltip:AddLine(not FM.AutoRefresh() and "Auto-refresh is off: nothing computes a new " .. (own and "list" or "plan") .. " until you press this."
-                or own and "Auto-refresh is on: a new scan, your level and your gear do it by themselves; a changed filter waits for this button."
-                or "Auto-refresh is on. What does it by itself: " .. FM.AutoTriggersText() .. " (Settings > Picks). Everything else waits for this button.", 1, 1, 1, true)
+                or own and "Auto-refresh is on: a new scan, your level and your gear do it by themselves" .. (FM.AutoTrigger("inputs") and ", and so does a changed filter."
+                    or "; a changed filter waits for this button (Settings > General: Filters changed).")
+                or "Auto-refresh is on. What does it by itself: " .. FM.AutoTriggersText() .. " (Settings > General). Everything else waits for this button.", 1, 1, 1, true)
             local waits = FM.TabWaits(tab)
             if waits then GameTooltip:AddLine("Waiting: " .. waits .. ".", 1, 0.82, 0, true) end
         end

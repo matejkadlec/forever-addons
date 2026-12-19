@@ -149,7 +149,7 @@ H.test("help: Clicks and keys lists every click under its section, the keys as t
     -- a row click names its tabs by their labels
     local found = false
     for _, line in ipairs(Of(lines, "line")) do
-        if line.term == "Ctrl+Click" and line.text:find("profession window on the recipe", 1, true) then
+        if line.term == "Ctrl+LMB" and line.text:find("profession window on the recipe", 1, true) then
             found = true
             H.eq(line.text:find("On Craft, Flip, Learn, Level up, Items, Watchlist, Favorites and Ignored.", 1, true) ~= nil,
                 true, "Ctrl+click's tabs")
@@ -162,10 +162,10 @@ H.test("help: Clicks and keys lists every click under its section, the keys as t
             if line.text:find(text, 1, true) then return line.term end
         end
     end
-    H.same({ TermOf("Opens the item's price watch"), TermOf("Freezes the pick's plan") }, { "not bound", "Alt+Click" }, "the defaults")
+    H.same({ TermOf("Opens the item's price watch"), TermOf("Freezes the pick's plan") }, { "not bound", "Alt+LMB" }, "the defaults")
     FM.SetClickBinding("row.watch", "ALT-BUTTON3")
     FM.SetClickBinding("pick.freeze", "NONE")
-    H.same({ TermOf("Opens the item's price watch"), TermOf("Freezes the pick's plan") }, { "Alt+Middle click", "not bound" },
+    H.same({ TermOf("Opens the item's price watch"), TermOf("Freezes the pick's plan") }, { "Alt+MMB", "not bound" },
         "as bound now")
 end)
 

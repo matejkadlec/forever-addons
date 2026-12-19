@@ -1747,7 +1747,8 @@ end
 
 -- What waits for the next pass (FM.TabWaits): its filters choose which mobs and nodes it works out (the level range,
 -- elites, dungeons, nodes: FRV-298, FRV-303, FRV-525) and what a session brings (FRV-599), so a changed one waits, either
--- way, as the setting "Use Forever Drop Tables Data" does (FRV-699); with Auto-refresh off the data too
+-- way, as the setting "Use Forever Drop Tables Data" does (FRV-699), unless the trigger "Filters changed" takes it
+-- (FRV-765, FM.FollowTabInputs); with Auto-refresh off the data too
 function FM.FarmWaits()
     if not state.rows or state.busy then return nil end
     local lo, hi, elites, dungeons, nodes, hours = FarmFilters(state.level or 1)

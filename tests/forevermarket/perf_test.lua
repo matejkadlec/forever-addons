@@ -209,7 +209,7 @@ H.test("perf: /fm perf prints the last pass, the last plan and the last scoring 
     -- what started the last passes, newest first (FRV-721)
     H.eq(lines[2], "  What started the last passes (newest first):", "their list")
     local at = FM.FormatDate(plan.at, true) .. " " .. os.date("%H:%M:%S", plan.at)
-    H.same({ lines[3], lines[4] }, { "    " .. at .. "  a changed Picks input: a new Picks plan, Auto-refresh on, the window was closed",
+    H.same({ lines[3], lines[4] }, { "    " .. at .. "  a changed filter: a new Picks plan, Auto-refresh on, the window was closed",
         "    " .. at .. "  Refresh: a new Picks plan, Auto-refresh on, the window was closed" }, "each with its cause")
     H.eq(lines[5], "  Last pass, " .. os.date("%H:%M", whole.at) .. " (version 0.0.0-test): everything computed for Refresh (the window was closed)",
         "the pass that computed everything")
@@ -218,7 +218,7 @@ H.test("perf: /fm perf prints the last pass, the last plan and the last scoring 
     H.eq(lines[21], string.format("    In all: %d frames, %d ms of work in 0.0 s, longest frame %d ms; the plan: %d planning %s, %d candidates judged",
         whole.frames, whole.work, whole.longest, whole.count.plans, whole.count.plans == 1 and "pass" or "passes", whole.count.evals),
         "its totals after the 15 steps")
-    H.eq(lines[22], string.format("  Last new plan, %s (version 0.0.0-test): on the rows shown, for a changed Picks input: %d frames, %d ms of work in 0.0 s, longest frame %d ms; %d candidates judged",
+    H.eq(lines[22], string.format("  Last new plan, %s (version 0.0.0-test): on the rows shown, for a changed filter: %d frames, %d ms of work in 0.0 s, longest frame %d ms; %d candidates judged",
         os.date("%H:%M", plan.at), plan.frames, plan.work, plan.longest, plan.count.evals), "the new plan")
     -- the chat line
     H.eq(FM.GetSettings().timingChat, false, "off by default")
@@ -228,7 +228,7 @@ H.test("perf: /fm perf prints the last pass, the last plan and the last scoring 
     FM.RequestPass("inputs")
     M.Settle(FM, env)
     plan = FM.TimingLast("pass")
-    H.eq(Plain(env.printed[from + 1]), string.format("[FM] A new plan on the rows shown for a changed Picks input: %d frames, %d ms of work in 0.0 s, longest frame %d ms",
+    H.eq(Plain(env.printed[from + 1]), string.format("[FM] A new plan on the rows shown for a changed filter: %d frames, %d ms of work in 0.0 s, longest frame %d ms",
         plan.frames, plan.work, plan.longest), "a line after it")
     FM.ReplanPicks(FM.trade.picks[1].key)
     M.Settle(FM, env)

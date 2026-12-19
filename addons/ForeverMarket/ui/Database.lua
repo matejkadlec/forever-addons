@@ -15,7 +15,7 @@ local _, FM = ...
 --     nothing again
 --   * the list is never covered by the loader (FRV-485): its prices pass runs in the background (trade/Database.lua),
 --     the rows on screen are worked out when they are drawn, the footer says how far the pass is while it runs
---   * "Open item in Forever Marketplace" (FRV-711, Ctrl+Click by default, ui/ItemClicks.lua) on an item anywhere opens
+--   * "Open item in Forever Marketplace" (FRV-711, Ctrl+LMB by default, ui/ItemClicks.lua) on an item anywhere opens
 --     the marketplace on this tab with the item found: its name in the search box, its row lit and scrolled into view
 
 local type = type
@@ -309,7 +309,7 @@ end
 -- How an item found elsewhere gets here: the click you gave it (FRV-711), nothing while it has none
 local function FindText()
     local keys = FM.GuideKeys("item.find")
-    return keys and (" " .. keys .. " an item anywhere (bags, bank, a chat link, the profession window) to find it here.") or ""
+    return keys and (" " .. keys .. " on an item anywhere (bags, bank, a chat link, the profession window) to find it here.") or ""
 end
 
 -- What the list Items shows is, under the tab's own words (FRV-27)

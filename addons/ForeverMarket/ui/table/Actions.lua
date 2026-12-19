@@ -349,7 +349,7 @@ local function ShowPickMenu(button, row)
             local again = FM.GuideKeys("row.snipeRestart") -- nil: that click is not bound (FRV-709)
             Disable(snipe, "Already added to the sniper",
                 "Every AH purchase of this plan is in the sniper already." .. (again and (" " .. again
-                    .. " the row to start its counts again.") or ""))
+                    .. " on the row to start its counts again.") or ""))
         end
         -- (the menu closes first: the input would lose its focus with it)
         -- while the row shows its progress ("8/15") both are about the second number

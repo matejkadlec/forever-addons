@@ -129,14 +129,14 @@ function FM.ClickOf(button, alt, ctrl, shift)
     return (alt and "ALT-" or "") .. (ctrl and "CTRL-" or "") .. (shift and "SHIFT-" or "") .. "BUTTON" .. n
 end
 
--- A binding as the player reads it: "Shift+Click", "Ctrl+Alt+Click", "Middle click", "Shift+Right-click", "Button 4",
--- "Not bound"
+-- A binding as the player reads it, short enough for its button in the settings (FRV-764): "LMB", "Shift+RMB",
+-- "Ctrl+Alt+MMB", "MB4" (the left, right and middle mouse button, the fourth one), "Not bound"
+local BUTTON_TEXT = { "LMB", "RMB", "MMB" }
 function FM.ClickBindingText(binding)
     local held, button = Parse(binding)
     if not held or button == 0 then return "Not bound" end
-    local text = button == 1 and "Click" or button == 2 and "Right-click" or button == 3 and "Middle click"
-        or "Button " .. button
-    return (held.CTRL and "Ctrl+" or "") .. (held.ALT and "Alt+" or "") .. (held.SHIFT and "Shift+" or "") .. text
+    return (held.CTRL and "Ctrl+" or "") .. (held.ALT and "Alt+" or "") .. (held.SHIFT and "Shift+" or "")
+        .. (BUTTON_TEXT[button] or "MB" .. button)
 end
 
 -- What you changed: settings.clicks, nil while nothing is saved (or no settings are there yet)

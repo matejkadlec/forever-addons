@@ -119,13 +119,13 @@ FM.TOUR_STEPS = {
     { id = "rows", chapter = "table", needs = { "table", "idle" }, advance = "next",
         anchor = "table.firstRow", missing = "float", sides = { "bottom", "top" }, align = "start",
         variants = { { when = "noRowTipsShift",
-            text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. {click:row.sticky} it for how its numbers were worked out; boxes and dropdowns show their tips while you hold Shift." },
+            text = "{click:row.search} on a row at the Auction House to search what it needs. {click:row.menu} on it for everything else: watch its price, make it a favorite, ignore it, see its price history. {click:row.sticky} on it for how its numbers were worked out; boxes and dropdowns show their tips while you hold Shift." },
             { when = "noRowTips",
-            text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. {click:row.sticky} it for how its numbers were worked out; boxes and dropdowns show their tips on hover." },
+            text = "{click:row.search} on a row at the Auction House to search what it needs. {click:row.menu} on it for everything else: watch its price, make it a favorite, ignore it, see its price history. {click:row.sticky} on it for how its numbers were worked out; boxes and dropdowns show their tips on hover." },
             { when = "shiftTips",
-            text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; boxes and dropdowns show their tips while you hold Shift." } },
+            text = "{click:row.search} on a row at the Auction House to search what it needs. {click:row.menu} on it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; boxes and dropdowns show their tips while you hold Shift." } },
         title = "Rows are buttons",
-        text = "{click:row.search} a row at the Auction House to search what it needs. {click:row.menu} it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; boxes and dropdowns show their tips on hover." },
+        text = "{click:row.search} on a row at the Auction House to search what it needs. {click:row.menu} on it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; boxes and dropdowns show their tips on hover." },
 
     -- Picks (FRV-163): the tour selects the tab when the chapter begins
     { id = "picks-plan", chapter = "picks", needs = { "table", "tab:picks", "idle" }, advance = "next",
@@ -143,7 +143,7 @@ FM.TOUR_STEPS = {
     { id = "picks-refresh", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
         anchor = "table.refresh", sides = { "bottom", "left" }, align = "end",
         title = "The plan waits for you",
-        text = "A plan stays as it is until you click Refresh. With Auto-refresh, the checkbox above it, a finished deep scan makes a new one by itself; Settings > Picks has more triggers, all off at first. Everything else waits for the next plan: Refresh glows until then." },
+        text = "A plan stays as it is until you click Refresh. With Auto-refresh, the checkbox above it, new Auction House data, a changed filter and a new recipe make a new one by themselves; Settings > General has more triggers. Everything else waits for the next plan: Refresh glows until then." },
 
     -- Buy (FRV-495): the strip shows the tab only at the Auction House, so away from it the first step waits there with a
     -- Skip, which passes the chapter (at the Auction House that step is passed unseen); its need of the marketplace makes
@@ -161,9 +161,9 @@ FM.TOUR_STEPS = {
     { id = "buy-listings", chapter = "buy", needs = { "table", "tab:buy" }, advance = "next",
         anchor = "table.buyPanel", sides = { "right", "left", "bottom" }, align = "start",
         variants = { { when = "noPicks",
-            text = "{click:buy.select} a row once the list has one, for example from a search: its listings show here, the cheapest first. In the bar below, set how many units you want and the most to pay for one: the listings they come from are marked, and the bar shows the total. {click:buy.buy} buys them: stackable goods all at once, gear one auction per click." } },
+            text = "{click:buy.select} on a row once the list has one, for example from a search: its listings show here, the cheapest first. In the bar below, set how many units you want and the most to pay for one: the listings they come from are marked, and the bar shows the total. {click:buy.buy} buys them: stackable goods all at once, gear one auction per click." } },
         title = "Its listings, and the bar",
-        text = "{click:buy.select} a row: its listings show here, the cheapest first. In the bar below, set how many units you want and the most to pay for one: the listings they come from are marked, and the bar shows the total. {click:buy.buy} buys them: stackable goods all at once, gear one auction per click." },
+        text = "{click:buy.select} on a row: its listings show here, the cheapest first. In the bar below, set how many units you want and the most to pay for one: the listings they come from are marked, and the bar shows the total. {click:buy.buy} buys them: stackable goods all at once, gear one auction per click." },
 
     -- Sniper (FRV-167): the tour never opens its window (at the Auction House that arms the wheel), the player does;
     -- Skip on sniper-open passes the chapter. The bubbles in the window sit beside it, never on its banner, list or a
@@ -332,7 +332,7 @@ end
 -- What a step says for a row's click that is not bound (FRV-709): the sticky tooltip's numbers show on Shift, the rest is
 -- in the row's right-click menu
 local function UnboundClick(id)
-    return id == "row.sticky" and "Hold Shift over" or FM.GuideKeys("row.menu")
+    return id == "row.sticky" and "Hold Shift" or FM.GuideKeys("row.menu")
 end
 
 local PLACEHOLDERS = {

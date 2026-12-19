@@ -372,7 +372,7 @@ H.test("tour anchors: the texts follow the settings as FM.TourWorld reads them: 
     H.same({ Says("rows", "Hover it for how"), Says("sniper-add", "without that number buys nothing") }, { true, true },
         "as installed")
     FM.GetSettings().rowTips, FM.GetSettings().snipeRequireUnits = false, false
-    H.same({ Says("rows", "Ctrl+Alt+Click it for how"), Says("rows", "Hover it for how") }, { true, false },
+    H.same({ Says("rows", "Ctrl+Alt+LMB on it for how"), Says("rows", "Hover it for how") }, { true, false },
         "Enable row tooltips off: the sticky window instead of a hover")
     H.same({ Says("sniper-add", "if you like, how many at most"), Says("sniper-add", "buys nothing") }, { true, false },
         "Every sniped item needs max units off: the number is the player's choice")
@@ -407,7 +407,7 @@ H.test("tour anchors: the sniper's add step names tabs whose rows Shift+click sn
     H.same({ view.anchor, view.text:find("empty until Picks has one", 1, true) ~= nil }, { "table.buyList", true },
         "a plan without a pick: how to fill the list")
     view = ViewAt(FM, "buy-listings")
-    H.same({ view.anchor, (view.text:find("Click a row once the list has one", 1, true)) }, { "table.buyPanel", 1 },
+    H.same({ view.anchor, (view.text:find("LMB on a row once the list has one", 1, true)) }, { "table.buyPanel", 1 },
         "its listings")
     local snipes = {}
     for _, id in ipairs(FM.GuideClick("row.snipe").tabs) do snipes[id] = true end

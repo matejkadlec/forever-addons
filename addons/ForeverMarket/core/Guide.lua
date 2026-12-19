@@ -90,7 +90,7 @@ GUIDE.clickSections = {
 }
 
 -- Every click, modified click, mouse gesture and key the AddOn reads, under the ids of the analysis's table "Clicks
--- and gestures". section: the help page's group; where: where it works; keys: the gesture ("Shift+click"); hint: the
+-- and gestures". section: the help page's group; where: where it works; keys: the gesture ("Shift+LMB", the names of FM.ClickBindingText); hint: the
 -- short text of a tooltip's hint line where one reads it; text: the help page's sentence; tabs: the tabs a row click
 -- works on (ids of FM.TableTabs and lists of Items), where not every tab has it; binding: a key binding's entry, shown
 -- as it is bound now; shared: the shared file JimsForeverAddOns.lua reads it, not this AddOn's own code
@@ -121,27 +121,27 @@ GUIDE.clicks = {
         text = "A key of Options > Keybindings: opens its price watch." },
     { id = "ah.buttons", section = "game", where = "The Auction House's title bar", keys = "FM: table, FM: scan, FM: snipe",
         text = "Open or close the marketplace, start a deep scan by hand, open or close the sniper window. Settings > General hides them; the marketplace or the sniper switched off has no button." },
-    { id = "settings.bind", section = "game", where = "Settings > General > Keybinds", keys = "Click, then the new click",
+    { id = "settings.bind", section = "game", where = "Settings > General > Keybinds", keys = "LMB, then the new click",
         text = "Gives an action of the marketplace's rows, or of an item anywhere, another click: the next one on the button, with the modifiers held. Right-click leaves the action without one, Esc keeps the old one." },
     { id = "window.esc", section = "game", where = "Every window of the AddOn", keys = "Esc",
         text = "Closes it (all sticky tooltips at once)." },
-    { id = "window.drag", section = "game", where = "Every window of the AddOn", keys = "Left-drag",
+    { id = "window.drag", section = "game", where = "Every window of the AddOn", keys = "Drag with LMB",
         text = "Moves it; not in combat." },
-    { id = "minimap.click", section = "game", where = "The Jim's Forever AddOns minimap button", keys = "Click",
+    { id = "minimap.click", section = "game", where = "The Jim's Forever AddOns minimap button", keys = "LMB",
         hint = "overview", text = "Opens the overview page of Jim's Forever AddOns.", shared = true },
-    { id = "minimap.menu", section = "game", where = "The Jim's Forever AddOns minimap button", keys = "Right-click",
+    { id = "minimap.menu", section = "game", where = "The Jim's Forever AddOns minimap button", keys = "RMB",
         hint = "open an AddOn's settings", text = "A menu of the AddOns' settings: Marketplace opens this AddOn's.", shared = true },
     { id = "minimap.drag", section = "game", where = "The Jim's Forever AddOns minimap button", keys = "Drag",
         text = "Moves it around the minimap.", shared = true },
 
     -- the marketplace
-    { id = "table.help", section = "market", where = "The ? left of the gear in the title bar", keys = "Click",
+    { id = "table.help", section = "market", where = "The ? left of the gear in the title bar", keys = "LMB",
         text = "Opens or closes this page." },
     { id = "table.wheel", section = "market", where = "The marketplace's list", keys = "Mouse wheel",
         text = "Scrolls the list." },
-    { id = "header.sort", section = "market", where = "A column header", keys = "Click", hint = "sort by this column",
+    { id = "header.sort", section = "market", where = "A column header", keys = "LMB", hint = "sort by this column",
         text = "Sorts by the column; a second click flips the direction." },
-    { id = "header.sortNext", section = "market", where = "A column header", keys = "Shift+Click",
+    { id = "header.sortNext", section = "market", where = "A column header", keys = "Shift+LMB",
         hint = "sort by it next (after the columns already sorted); again to flip it",
         text = "Adds the column as the next sort level, after the columns already sorted; again flips it." },
     { id = "tip.shift", section = "market", where = "The marketplace's boxes, dropdowns and checkboxes", keys = "Shift held",
@@ -149,14 +149,14 @@ GUIDE.clicks = {
     { id = "box.enter", section = "market", where = "Number and money boxes", keys = "Enter, Esc",
         text = "Enter or a click elsewhere applies the value, Esc puts the saved one back." },
     { id = "filters.open", section = "market", where = "The filter row of Picks, Craft, Learn and Farm", keys = "Filters",
-        text = "Opens or closes a window with the tab's other filters, each character's own. Craft and Learn follow a change at once, Picks and Farm the next time they compute." },
+        text = "Opens or closes a window with the tab's other filters, each character's own. Craft and Learn follow a change at once, Picks and Farm the next time they compute (Refresh, or by itself with Auto-refresh and its trigger Filters changed)." },
     { id = "table.refresh", section = "market", where = "The marketplace, right of its filters", keys = "Refresh",
         text = "Computes the tab shown again from the data, your filters and settings now: Picks (a new plan), Craft, Flip and Learn together, Farm, Upgrades and Items each on its own. It glows while something waits for it; its tooltip says what." },
     { id = "table.autoRefresh", section = "market", where = "The marketplace's title bar", keys = "Auto-refresh",
-        text = "Unchecked (the default), only Refresh makes a new Picks plan: no scan, Auction House visit, mail, login, /reload or setting does. Checked, what you tick in Settings > Picks > Auto-refresh triggers makes one too: a finished deep scan by default, and if you like a data feed import, your mail, a login, a changed Picks input, purchases, crafts, your auctions, your bags and your recipes. Everything else waits and Refresh glows; a filter of the rows shown applies at once. /fm perf lists what started the last plans." },
-    { id = "hidden.show", section = "market", where = "\"N hidden\" in Picks' footer", keys = "Click",
+        text = "Unchecked (the default), only Refresh makes a new Picks plan: no scan, Auction House visit, mail, login, /reload, filter or setting does. Checked, what you tick in Settings > General > Auto-refresh triggers makes one too, on every tab: by default a finished deep scan, a data feed import, a changed filter (of any tab: the Picks row, a level range, a dropdown) and your recipes, and if you like your mail, a login, purchases, crafts, your auctions and your bags. Everything else waits and Refresh glows; a filter that hides and shows rows applies at once either way. /fm perf lists what started the last plans." },
+    { id = "hidden.show", section = "market", where = "\"N hidden\" in Picks' footer", keys = "LMB",
         hint = "show them all again", text = "Ends the time of the picks you hid: the next plan looks at them again, a frozen one or one with your own amount is back at once." },
-    { id = "pick.amount", section = "market", where = "A pick's Amount on Picks", keys = "Click, type, Enter",
+    { id = "pick.amount", section = "market", where = "A pick's Amount on Picks", keys = "LMB, type, Enter",
         text = "Your own amount for the pick; the other picks stay until the next plan. On an accepted pick (\"3/10\") it is the new target, the progress stays. A Cooking recipe with Master Chef: what its crafts make for sure, the extra on top. Empty and Enter: the plan's number; Esc or a click elsewhere: the old one." },
     { id = "chart.dot", section = "market", where = "Profit and the price history", keys = "Hover a dot",
         text = "Shows the period's numbers; on Profit, Shift held lists every entry." },
@@ -168,23 +168,23 @@ GUIDE.clicks = {
         text = "Checks the price of every row of the list shown at the Auction House once, one after another; a second click stops it. Otherwise only the row you select is checked, nothing by itself." },
     { id = "buy.buy", section = "market", where = "Buy's bar", keys = "Buy",
         text = "Buys the selected row: a stackable item's units at one click (a second one confirms when the Auction House asks more than the total shown), an item sold per auction one auction per click, the cheapest first. Never above Up to, not in combat. With no price of the last minute the button reads Check price: the click checks it and buys nothing." },
-    { id = "buy.auction", section = "market", where = "An auction in Buy's listings panel", keys = "Click", hint = "Buy takes this auction",
+    { id = "buy.auction", section = "market", where = "An auction in Buy's listings panel", keys = "LMB", hint = "Buy takes this auction",
         text = "Selects this auction alone: it turns green and Buy buys it, also above Up to. With several selected, Buy takes one per click, the cheapest first. Nothing selected by you: Buy takes the cheapest at or under Up to, which are green too. The only auction selected that takes bids also gets its bid box beside Buy, one without a buyout only that. Yours, one that is gone and a snapshot's price take no click: the line's tooltip says so." },
-    { id = "buy.auctionAll", section = "market", where = "An auction in Buy's listings panel", keys = "Shift+Click", hint = "this auction and all above it",
+    { id = "buy.auctionAll", section = "market", where = "An auction in Buy's listings panel", keys = "Shift+LMB", hint = "this auction and all above it",
         text = "Selects this auction and every one above it." },
-    { id = "buy.unselect", section = "market", where = "A green line in Buy's listings panel", keys = "Right-click", hint = "while it is green, unselect it",
+    { id = "buy.unselect", section = "market", where = "A green line in Buy's listings panel", keys = "RMB", hint = "while it is green, unselect it",
         text = "Unselects an auction; the other green ones stay selected. A price of a stackable item goes together with the dearer ones below it: the Auction House always sells the cheapest units first, so one price cannot be left out." },
-    { id = "buy.unselectAll", section = "market", where = "A green auction in Buy's listings panel", keys = "Shift+Right-click", hint = "while it is green, unselect it and all below it",
+    { id = "buy.unselectAll", section = "market", where = "A green auction in Buy's listings panel", keys = "Shift+RMB", hint = "while it is green, unselect it and all below it",
         text = "Unselects this auction and every selected one below it." },
     { id = "buy.bid", section = "market", where = "Buy's bar, with one auction selected in the listings panel", keys = "Bid",
         text = "Places the bid in the box on that auction, one bid per click: at least its lowest bid, less than its buyout, never in combat and only with prices of the last minute. A bid is no purchase: the gold is bound until someone outbids you (it comes back by mail) or you win the item." },
-    { id = "buy.level", section = "market", where = "A price of a stackable item in Buy's listings panel", keys = "Click", hint = "buy down to this price",
+    { id = "buy.level", section = "market", where = "A price of a stackable item in Buy's listings panel", keys = "LMB", hint = "buy down to this price",
         text = "Sets the bar to buy down to this price: all units up to it, at most what the row still needs (Shift held: all of them), and the price as Up to." },
-    { id = "sell.bag", section = "market", where = "An item in your bags at the Auction House", keys = "Right-click",
+    { id = "sell.bag", section = "market", where = "An item in your bags at the Auction House", keys = "RMB",
         text = "Blizzard's Sell page takes the item as always, and its row on Sell is selected too, with its price checked." },
     { id = "sell.refresh", section = "market", where = "Sell's listings panel", keys = "Refresh",
         text = "Checks the selected item's price at the Auction House again now." },
-    { id = "sell.listing", section = "market", where = "A listing in Sell's listings panel", keys = "Click", hint = "list 1c under this price",
+    { id = "sell.listing", section = "market", where = "A listing in Sell's listings panel", keys = "LMB", hint = "list 1c under this price",
         text = "Sets the bar's price 1c under this listing, yours at its own price; the line under the list says where your price stands." },
     { id = "sell.post", section = "market", where = "Sell's post bar", keys = "Post",
         text = "Posts the auction; a price under half the cheapest listing, or an estimate you did not change, needs a second click." },
@@ -198,7 +198,7 @@ GUIDE.clicks = {
         text = "Checks that condition." },
 
     -- the marketplace's rows
-    { id = "row.search", section = "rows", where = "A row", keys = "Click", click = "BUTTON1", hint = "buy it on the Buy tab",
+    { id = "row.search", section = "rows", where = "A row", keys = "LMB", click = "BUTTON1", hint = "buy it on the Buy tab",
         hintNoBuy = "search it on the AH", -- the Buy tab hidden in Settings > Tabs (FRV-738)
         tabs = { "picks", "latest", "flips", "learn", "levelup", "upgrades", "auctions", "database", "watch", "favs", "ignored" },
         text = "At the Auction House: opens the Buy tab on what the row buys there, a pick on its group of the plan, with live prices and a Buy button. With the Buy tab hidden (Settings > Tabs) the Auction House's own window searches it. Away from the Auction House a line in the chat." },
@@ -221,7 +221,7 @@ GUIDE.clicks = {
     { id = "row.snipeRestart", section = "rows", where = "A row", action = "row.snipeRestart",
         tabs = { "picks", "latest", "flips", "learn", "levelup", "database", "watch", "favs", "ignored" },
         text = "Snipes the same with Bought now from 0." },
-    { id = "row.link", section = "rows", where = "A row", keys = "Shift+Click", click = "SHIFT-BUTTON1", hint = "link to chat",
+    { id = "row.link", section = "rows", where = "A row", keys = "Shift+LMB", click = "SHIFT-BUTTON1", hint = "link to chat",
         tabs = { "latest", "flips", "buy", "sell", "auctions", "learn", "levelup", "farm", "upgrades", "database", "watch", "favs", "ignored" },
         text = "Links the item in the chat, with the game's own click for a chat link: on every tab while you are typing in the chat, else on a row with nothing to snipe; on Buy, Sell and Auctions always; on Farm the best drop. Also Link item to chat in the row's menu." },
     { id = "row.recipe", section = "rows", where = "A row whose item this character can craft", action = "row.recipe",
@@ -244,10 +244,10 @@ GUIDE.clicks = {
         text = "Opens the item's price watch, as \"Watch item price...\" in the row's menu." },
     { id = "row.history", section = "rows", where = "A row with an item", action = "row.history", hint = "price history",
         text = "Opens the item's price history, as \"Show price history\" in the row's menu." },
-    { id = "row.menu", section = "rows", where = "A row", keys = "Right-click", hint = "for more options",
+    { id = "row.menu", section = "rows", where = "A row", keys = "RMB", hint = "for more options",
         tabs = { "picks", "latest", "flips", "buy", "sell", "auctions", "learn", "levelup", "upgrades", "database", "watch", "favs", "ignored" },
         text = "Opens the row's menu: add the item to Picks with your own amount and max prices, snipe its materials, show it on the Buy tab, watch its price, add it to Favorites or ignore it, its price history, link it to chat and more. On Picks: mark a pick as completed, hide it for a while, freeze its plan, add it to the craft queue or the sniper, change its amount and more." },
-    { id = "farm.waypoint", section = "rows", where = "A Farm row", keys = "Click", click = "BUTTON1", tabs = { "farm" },
+    { id = "farm.waypoint", section = "rows", where = "A Farm row", keys = "LMB", click = "BUTTON1", tabs = { "farm" },
         text = "A TomTom arrow to the area (of several spots, or a route's spawn points, the one nearest to you), the dungeon's entrance or where you gathered a herb node or mined a vein; without TomTom the place in the chat." },
     { id = "upgrade.buy", section = "rows", where = "An Upgrades row, at the Auction House", action = "upgrade.buy",
         hint = "find this listing and buy it", tabs = { "upgrades" },
@@ -256,9 +256,9 @@ GUIDE.clicks = {
         tabs = { "upgrades" }, text = "Shows it in the Dressing Room." },
     { id = "upgrade.compare", section = "rows", where = "An Upgrades row", keys = "Shift held", tabs = { "upgrades" },
         text = "Shows the item you wear beside the tooltip." },
-    { id = "buy.select", section = "rows", where = "A Buy row", keys = "Click", click = "BUTTON1", hint = "select it: its listings on the right, the bar under them",
+    { id = "buy.select", section = "rows", where = "A Buy row", keys = "LMB", click = "BUTTON1", hint = "select it: its listings on the right, the bar under them",
         tabs = { "buy" }, text = "Selects the row for the listings panel and the bar; at the Auction House its price is checked, unless it was within the last minute." },
-    { id = "sell.select", section = "rows", where = "A Sell row", keys = "Click", click = "BUTTON1", hint = "select it for the post bar",
+    { id = "sell.select", section = "rows", where = "A Sell row", keys = "LMB", click = "BUTTON1", hint = "select it for the post bar",
         tabs = { "sell" }, text = "Selects the row for the post bar and the listings panel; at the Auction House its price is checked, unless it was within the last minute." },
 
     -- the sniper
@@ -270,13 +270,13 @@ GUIDE.clicks = {
         text = "Never buys: scrolls and zooms as usual." },
     { id = "snipe.buy", section = "sniper", where = "A sniper row", keys = "Buy",
         text = "Buys that row's offer." },
-    { id = "snipe.edit", section = "sniper", where = "A sniper row", keys = "Click",
+    { id = "snipe.edit", section = "sniper", where = "A sniper row", keys = "LMB",
         text = "Loads the item into the add row." },
-    { id = "snipe.rowMenu", section = "sniper", where = "A sniper row", keys = "Right-click",
+    { id = "snipe.rowMenu", section = "sniper", where = "A sniper row", keys = "RMB",
         text = "Watch price instead: a price watch in place of the snipe." },
     { id = "snipe.drop", section = "sniper", where = "The sniper window", keys = "Drag an item onto it",
         text = "Puts the item into the add row." },
-    { id = "snipe.shiftClick", section = "sniper", where = "Bags, a chat link, an Auction House row", keys = "Shift+Click",
+    { id = "snipe.shiftClick", section = "sniper", where = "Bags, a chat link, an Auction House row", keys = "Shift+LMB",
         text = "Puts the item into the add row while its item box has the focus." },
     { id = "snipe.amount", section = "sniper", where = "The Amount dialog", keys = "Enter, Esc",
         text = "An item without a plan (sent without units, and not in the list with max units) asks for its max units here: Enter adds it with that number, Esc or an empty box adds nothing. Settings > Sniper > Max units." },
@@ -286,21 +286,21 @@ GUIDE.clicks = {
         text = "Empties the list: a second click within 3 seconds." },
     { id = "snipe.close", section = "sniper", where = "The sniper window", keys = "Its X, Esc or its key",
         text = "Closed by hand, it does not come back by itself when the Auction House opens." },
-    { id = "snipe.settings", section = "sniper", where = "The gear left of the sniper window's X", keys = "Click",
+    { id = "snipe.settings", section = "sniper", where = "The gear left of the sniper window's X", keys = "LMB",
         hint = "open the sniper's settings", text = "The settings page on its Sniper tab." },
-    { id = "snipe.help", section = "sniper", where = "The ? left of that gear", keys = "Click", hint = "open the help page",
+    { id = "snipe.help", section = "sniper", where = "The ? left of that gear", keys = "LMB", hint = "open the help page",
         text = "Opens or closes this page; pointing at it shows the sniper's rules." },
 
     -- item tooltips and chat
     { id = "item.shift", section = "items", where = "An item's tooltip", keys = "Shift held",
         text = "Adds the grey detail lines of its cost section: hold Shift, then point at the item." },
-    { id = "chat.history", section = "items", where = "A price watch's chat line", keys = "Click a price",
+    { id = "chat.history", section = "items", where = "A price watch's chat line", keys = "LMB on a price",
         text = "Opens the item's price history." },
-    { id = "chat.watchlist", section = "items", where = "A price watch's chat line", keys = "Click Watchlist",
+    { id = "chat.watchlist", section = "items", where = "A price watch's chat line", keys = "LMB on Watchlist",
         text = "Opens Items with its Watchlist." },
-    { id = "chat.undo", section = "items", where = "The chat line after Defaults in the settings", keys = "Click [Undo]",
+    { id = "chat.undo", section = "items", where = "The chat line after Defaults in the settings", keys = "LMB on [Undo]",
         text = "Brings back every setting that Defaults changed, until the next /reload." },
-    { id = "chat.versions", section = "items", where = "The [JFA] login line", keys = "Click [versions]",
+    { id = "chat.versions", section = "items", where = "The [JFA] login line", keys = "LMB on [versions]",
         text = "Lists the loaded Jim's Forever AddOns with their versions.", shared = true },
 }
 
@@ -359,7 +359,7 @@ GUIDE.sniper = {
     "Scroll the mouse wheel anywhere to buy the newest offer at or under your price, or click Buy in its row. Hold Shift to scroll a window instead: Shift + wheel never buys.",
     "Never pays more than your price or the budget: the server's price is checked before any gold leaves.",
     "Only stackable items; your own auctions are never bought.",
-    "Marketplace: Shift+click a row (Settings > General > Keybinds can change the click), or in its right-click menu Snipe materials... (Add plan to sniper on Picks). It goes in a little over the table's price: Settings > Sniper > Price thresholds.",
+    "Marketplace: Shift+LMB on a row (Settings > General > Keybinds can change the click), or in its right-click menu Snipe materials... (Add plan to sniper on Picks). It goes in a little over the table's price: Settings > Sniper > Price thresholds.",
     "Sounds for a new offer and for a purchase: Settings > Sniper > Purchases (off by default).",
     "Every item needs its max units (Settings > Sniper: Every sniped item needs max units): one without them buys nothing and its row says set max units; an item without a plan asks for them in the Amount dialog.",
 }
@@ -448,7 +448,7 @@ GUIDE.settings = {
     { name = "Buy a material you could craft (Settings > Marketplace)",
         text = "The time that counts is the cast time plus 0.5 seconds between crafts, per unit. Craft, Picks and the item tooltips follow it. A material whose cast time is not known yet (its recipe not read in the profession window) takes the cheaper way." },
     { name = "Keybinds (Settings > General)",
-        text = "Click a button, then click it again with the mouse button and the modifiers you want: the next click on it is the new one. Right-click it for no click at all, Esc keeps what it was. A plain right-click always opens the row's menu. Two actions of the same rows cannot have the same click: the one that had it is not bound any more. An action of one tab and one of every row can: on that tab its own goes first. The Inventory actions work on items everywhere else, so they may have a click of the rows too; a plain click and a plain right-click stay the game's there. Orange text names what else a click does on an item. Keys for the item under the mouse are in Options > Keybindings > Jim's Forever AddOns. While you are typing in the chat, the game's click for a chat link (Shift+Click) always links the item." },
+        text = "Click a button, then click it again with the mouse button and the modifiers you want: the next click on it is the new one. Right-click it for no click at all, Esc keeps what it was. A plain right-click always opens the row's menu. Two actions of the same rows cannot have the same click: the one that had it is not bound any more. An action of one tab and one of every row can: on that tab its own goes first. The Inventory actions work on items everywhere else, so they may have a click of the rows too; a plain click and a plain right-click stay the game's there. Orange text names what else a click does on an item. Keys for the item under the mouse are in Options > Keybindings > Jim's Forever AddOns. While you are typing in the chat, the game's click for a chat link (Shift+LMB) always links the item. LMB, RMB and MMB are the left, right and middle mouse button, MB4 and more the extra ones." },
     { name = "Chat lines for automatic scans (Settings > General)",
         text = "Off silences the deep scans that start by themselves, also one that closing the Auction House stopped, and the scans of other AddOns it reads along. A scan that failed always says so." },
     { name = "Count my other characters (Settings > Marketplace)",
@@ -523,9 +523,9 @@ local function Overruled(entry, row)
     return first ~= nil and first ~= action
 end
 
--- A tooltip's click hint (FRV-450): the entry's keys and its hint, "Ctrl+Alt+Click: make this tooltip sticky", or the
--- caller's text where the line depends on the row ("Shift+Click: snipe Heavy Leather x20"); a text that starts with
--- "for " follows the keys without a colon ("Right-click for more options"). nil for an action that is not bound, or
+-- A tooltip's click hint (FRV-450): the entry's keys and its hint, "Ctrl+Alt+LMB: make this tooltip sticky", or the
+-- caller's text where the line depends on the row ("Shift+LMB: snipe Heavy Leather x20"); a text that starts with
+-- "for " follows the keys without a colon ("RMB for more options"). nil for an action that is not bound, or
 -- whose click does something else on the tab shown, on that very row when the caller gives it (FRV-709): no line
 -- (FM.HintLine skips it). Every hint line of the
 -- AddOn is built here (tests/forevermarket/guide_test.lua finds a hand-written one), and an unknown id is an error

@@ -122,11 +122,12 @@ FM.DEFAULTS = {
     tablePicksLock = true, -- "Auto-refresh" off, on every tab that computes (FRV-673): only Refresh computes
                            -- (FM.AutoRefresh; Picks' own "Lock plan after refresh" until 1.58): the key and its values
                            -- stay, so a saved choice keeps its behaviour
-    -- what makes a new Picks plan while "Auto-refresh" is on (Settings > Picks > "Auto-refresh triggers", FRV-721;
-    -- FM.AUTO_TRIGGERS): a finished deep scan, nothing else until you tick it
-    tableAutoScan = true, tableAutoFeed = false, tableAutoMail = false, tableAutoLogin = false, tableAutoInputs = false,
+    -- what computes by itself while "Auto-refresh" is on (Settings > General > "Auto-refresh triggers", FRV-721;
+    -- FM.AUTO_TRIGGERS): new AH data, what you change on the tabs and your recipes; the rest once you tick it (FRV-765;
+    -- a deep scan alone until 1.198, FM.MigrateAutoTriggers)
+    tableAutoScan = true, tableAutoFeed = true, tableAutoMail = false, tableAutoLogin = false, tableAutoInputs = true,
     tableAutoBuy = false, tableAutoCraft = false, tableAutoAuctions = false, tableAutoStock = false,
-    tableAutoRecipes = false,
+    tableAutoRecipes = true,
     tablePicksLockManual = true, -- picks: "Keep edits" ("Lock manual plan changes" until 1.58): a new plan keeps the
     -- amounts you set (FRV-188)
     tablePicksHideMinutes = 120, -- picks: "Hide plan for" (Settings > Picks, FRV-627): how long "Hide plan from Picks"
@@ -582,6 +583,8 @@ function FM.InitializeSavedData()
     if convert and db.settings.tableInvestPctOn == nil and db.settings.tableInvestManual ~= nil then
         db.settings.tableInvestPctOn = db.settings.tableInvestManual ~= true
     end
+    -- the triggers' defaults of 1.199 (FRV-765): before the defaults fill what is missing
+    if convert then FM.MigrateAutoTriggers(db) end
     for key, value in pairs(FM.DEFAULTS) do
         -- a setting of the wrong kind (a table default saved as something else) gets the default too
         if db.settings[key] == nil or (type(value) == "table" and type(db.settings[key]) ~= "table") then
@@ -703,7 +706,7 @@ FM.CHAR_SETTINGS = {
     tableInvestPicks = true, tableInvestPct = true, tableInvestPctOn = true, tableInvestManual = true, tableInvestAmount = true,
     tableProfitPct = true, tableProfitPctOn = true, tableProfitAmount = true, tableProfitManual = true,
     tablePicksLock = true,
-    -- Settings > Picks: what makes a new plan while it is on (FRV-721)
+    -- Settings > General: what computes by itself while it is on (FRV-721)
     tableAutoScan = true, tableAutoFeed = true, tableAutoMail = true, tableAutoLogin = true, tableAutoInputs = true,
     tableAutoBuy = true, tableAutoCraft = true, tableAutoAuctions = true, tableAutoStock = true, tableAutoRecipes = true,
     -- Settings > Picks: how long a hidden pick stays away, completed picks that leave by themselves (FRV-626, FRV-627)
@@ -1131,8 +1134,9 @@ function FM.AutoRefresh()
     return FM.GetSettings().tablePicksLock == false
 end
 
--- "Auto-refresh triggers" (FRV-721, Settings > Picks): what makes a new plan while Auto-refresh is on, in the page's order.
--- key = its setting (FM.DEFAULTS: only the deep scan is ticked), why = the causes it stands for, as FM.RequestPass and
+-- "Auto-refresh triggers" (FRV-721, Settings > General; on Picks until 1.198, FRV-765): what computes by itself while
+-- Auto-refresh is on, in the page's order.
+-- key = its setting (FM.DEFAULTS: the scan, the feed, the filters and the recipes are ticked), why = the causes it stands for, as FM.RequestPass and
 -- FM.DataMoved name them (FM.TIMING_WHY), next = it in "Waiting for ... or Refresh"; every cause but "refresh", "open" and
 -- "late" belongs to one (tests/forevermarket/triggers_test.lua)
 FM.AUTO_TRIGGERS = {
@@ -1144,8 +1148,8 @@ FM.AUTO_TRIGGERS = {
         tip = "The mailbox shows new AH mail, or you took items or gold out of it." },
     { id = "login", key = "tableAutoLogin", label = "Game reload or login", next = "the next login", why = { "login" },
         tip = "A few seconds after login or /reload, in the background. The plan saved at logout stays while nothing changed since." },
-    { id = "inputs", key = "tableAutoInputs", label = "Picks inputs changed", next = "a changed input", why = { "inputs" },
-        tip = "Invest, Profit, the number of picks, the Picks formula, the profession and character dropdowns, Rarities, the Picks filters, an ignored item or a setting the plan is made with." },
+    { id = "inputs", key = "tableAutoInputs", label = "Filters changed", next = "a changed filter", why = { "inputs" },
+        tip = "You changed a filter or another input of a tab; about 2 seconds after the last change it is computed again:\n- Picks: Invest, Profit, the number of picks, the formula, its filters\n- Craft, Flip, Learn, Items: their filters (they hide and show rows at once either way)\n- Level up: target skill, vendor only, mode\n- Farm: mob level, elites, dungeons, nodes, session\n- Upgrades: level range, Set, Pawn's scales\n- Every tab: the profession and character dropdowns, Rarities, an ignored item, a setting the numbers are made with" },
     { id = "buy", key = "tableAutoBuy", label = "Purchases", next = "a purchase", why = { "buy" },
         tip = "You bought something at the Auction House, by hand or with the sniper." },
     { id = "craft", key = "tableAutoCraft", label = "Crafts", next = "a craft", why = { "craft" },
@@ -1468,6 +1472,44 @@ function FM.MigrateItemClick(db)
         if db.settings.clicks["item.find"] == nil then db.settings.clicks["item.find"] = "NONE" end
     end
     db.itemClick = ITEM_CLICK
+end
+
+-- 1.199 (FRV-765): the triggers of "Auto-refresh" that are ticked by default are four, until then a finished deep scan
+-- alone. Triggers that still are those old defaults get the new ones, once: the account's, and those of every character
+-- that holds its own (R.settings; one without any reads the account's). Triggers you changed stay as they are. A missing
+-- key reads as it did until then: the account's as the old default, a character's as the account's. Marked by
+-- db.autoTriggers
+local AUTO_TRIGGERS_MARK = 1
+local OLD_TRIGGERS = { tableAutoScan = true, tableAutoFeed = false, tableAutoMail = false, tableAutoLogin = false,
+    tableAutoInputs = false, tableAutoBuy = false, tableAutoCraft = false, tableAutoAuctions = false,
+    tableAutoStock = false, tableAutoRecipes = false }
+
+-- One table's triggers as they were read (base: what a missing one read), then as they are from now on
+local function TriggersOf(t, base)
+    local was, same = {}, true
+    for key, old in pairs(OLD_TRIGGERS) do
+        was[key] = t[key]
+        if was[key] == nil then was[key] = base[key] end
+        if was[key] ~= old then same = false end
+    end
+    for key in pairs(OLD_TRIGGERS) do
+        if same then t[key] = FM.DEFAULTS[key] else t[key] = was[key] end
+    end
+    return was
+end
+
+function FM.MigrateAutoTriggers(db)
+    if type(db) ~= "table" or type(db.settings) ~= "table" then return end
+    if (tonumber(db.autoTriggers) or 0) >= AUTO_TRIGGERS_MARK then return end
+    local account = TriggersOf(db.settings, OLD_TRIGGERS)
+    for _, r in pairs(type(db.realms) == "table" and db.realms or {}) do
+        for _, own in pairs(type(r) == "table" and type(r.settings) == "table" and r.settings or {}) do
+            local any = false
+            for key in pairs(OLD_TRIGGERS) do any = any or type(own) == "table" and own[key] ~= nil end
+            if any then TriggersOf(own, account) end
+        end
+    end
+    db.autoTriggers = AUTO_TRIGGERS_MARK
 end
 
 -- Whether a threshold of "Exclude already listed items" is in use (its box in the Picks Filters dialog, FRV-389); key = the

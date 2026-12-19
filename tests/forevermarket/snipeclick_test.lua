@@ -140,7 +140,7 @@ local function World()
     function w.Hint(row)
         local hint
         env.GameTooltip = setmetatable({ AddLine = function(_, text)
-            if Has(text, "Shift+Click") and not hint then hint = text end
+            if Has(text, "Shift+LMB") and not hint then hint = text end
         end }, { __index = function() return function() end end })
         FM.TableRowHints(row)
         return hint

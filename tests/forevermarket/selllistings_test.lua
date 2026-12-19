@@ -315,7 +315,7 @@ H.test("sell listings: an item's auctions, at least 1s; the tooltips say what th
         "its columns")
     local tips = {}
     for i, row in ipairs(w.Panel().box.rows) do tips[i] = w.FM.SellLineTip(row.line) end
-    H.same(tips, { "Click: list at this price", "Click: list 1c under this price", "Click: list at your own price" }, "the tooltips")
+    H.same(tips, { "LMB: list at this price", "LMB: list 1c under this price", "LMB: list at your own price" }, "the tooltips")
     w.Click(1)
     H.same({ w.FM.sellState.form.price, w.Foot() }, { 100, "None cheaper, 1 auction of others at your price" }, "never under 1s")
     w.Click(2)

@@ -35,9 +35,9 @@ H.test("clicks: the binding of a click and how it reads", function()
     H.eq(FM.ClickOf("MiddleButton", true, true, true), "ALT-CTRL-SHIFT-BUTTON3", "every modifier, in the game's order")
     H.eq(FM.ClickOf("Button5", nil, true), "CTRL-BUTTON5", "an extra button")
     H.eq(FM.ClickOf("ENTER"), nil, "no mouse button")
-    for binding, text in pairs({ ["BUTTON1"] = "Click", ["SHIFT-BUTTON1"] = "Shift+Click", ["ALT-CTRL-BUTTON1"] = "Ctrl+Alt+Click",
-        ["ALT-CTRL-SHIFT-BUTTON1"] = "Ctrl+Alt+Shift+Click", ["BUTTON3"] = "Middle click", ["SHIFT-BUTTON2"] = "Shift+Right-click",
-        ["BUTTON4"] = "Button 4", ["ALT-BUTTON12"] = "Alt+Button 12", ["NONE"] = "Not bound" }) do
+    for binding, text in pairs({ ["BUTTON1"] = "LMB", ["SHIFT-BUTTON1"] = "Shift+LMB", ["ALT-CTRL-BUTTON1"] = "Ctrl+Alt+LMB",
+        ["ALT-CTRL-SHIFT-BUTTON1"] = "Ctrl+Alt+Shift+LMB", ["BUTTON3"] = "MMB", ["SHIFT-BUTTON2"] = "Shift+RMB",
+        ["BUTTON4"] = "MB4", ["ALT-BUTTON12"] = "Alt+MB12", ["NONE"] = "Not bound" }) do
         H.eq(FM.ClickBindingText(binding), text, binding)
     end
 end)
@@ -52,11 +52,11 @@ H.test("clicks: the defaults, as the maintainer set them, share no click on the 
         H.eq((action.tabs == nil) == (action.on == nil), true, action.id .. ": the tabs' names with its tabs")
     end
     H.same(defaults, {
-        ["pick.snipe"] = "Shift+Click", ["row.snipe"] = "Shift+Click", ["row.snipeRestart"] = "Shift+Right-click",
-        ["pick.freeze"] = "Alt+Click", ["row.sticky"] = "Ctrl+Alt+Click", ["row.stickyFull"] = "Ctrl+Alt+Shift+Click",
-        ["row.watch"] = "Not bound", ["row.history"] = "Middle click", ["row.recipe"] = "Ctrl+Click",
-        ["pick.recipe"] = "Click", ["pick.queue"] = "Ctrl+Click", ["upgrade.buy"] = "Shift+Click", ["upgrade.tryOn"] = "Ctrl+Click",
-        ["item.find"] = "Ctrl+Click", ["item.snipe"] = "Not bound", ["item.history"] = "Middle click", ["item.watch"] = "Not bound",
+        ["pick.snipe"] = "Shift+LMB", ["row.snipe"] = "Shift+LMB", ["row.snipeRestart"] = "Shift+RMB",
+        ["pick.freeze"] = "Alt+LMB", ["row.sticky"] = "Ctrl+Alt+LMB", ["row.stickyFull"] = "Ctrl+Alt+Shift+LMB",
+        ["row.watch"] = "Not bound", ["row.history"] = "MMB", ["row.recipe"] = "Ctrl+LMB",
+        ["pick.recipe"] = "LMB", ["pick.queue"] = "Ctrl+LMB", ["upgrade.buy"] = "Shift+LMB", ["upgrade.tryOn"] = "Ctrl+LMB",
+        ["item.find"] = "Ctrl+LMB", ["item.snipe"] = "Not bound", ["item.history"] = "MMB", ["item.watch"] = "Not bound",
     }, "the defaults")
     -- setting each to what it has takes nothing from another
     for _, action in ipairs(FM.CLICK_ACTIONS) do
@@ -72,7 +72,7 @@ H.test("clicks: which actions a click asks for: the tab's own first, then those 
     H.eq(Ids(FM.ClickActions("SHIFT-BUTTON1", "market", "watch")), "row.snipe", "the Watchlist")
     H.eq(Ids(FM.ClickActions("SHIFT-BUTTON1", "market", "upgrades")), "upgrade.buy", "Upgrades")
     H.eq(Ids(FM.ClickActions("SHIFT-BUTTON1", "market", "sell")), "", "Sell: none")
-    H.eq(Ids(FM.ClickActions("ALT-BUTTON1", "market", "latest")), "", "Alt+Click outside Picks: none")
+    H.eq(Ids(FM.ClickActions("ALT-BUTTON1", "market", "latest")), "", "Alt+LMB outside Picks: none")
     H.eq(Ids(FM.ClickActions("NONE", "market", "picks")), "", "not bound is no click")
     FM.SetClickBinding("row.history", "CTRL-BUTTON1")
     H.eq(Ids(FM.ClickActions("CTRL-BUTTON1", "market", "picks")), "pick.queue row.history", "the tab's own first")
@@ -85,7 +85,7 @@ H.test("clicks: a click taken from another action of the same rows; a tab's and 
     local saved = function() return FM.GetSettings().clicks end
     -- every row's action takes it from every row's
     local ok, lost = FM.SetClickBinding("row.watch", "BUTTON3")
-    H.same({ ok, Ids(lost) }, { true, "row.history" }, "Middle click was the history's")
+    H.same({ ok, Ids(lost) }, { true, "row.history" }, "MMB was the history's")
     H.same(saved(), { ["row.watch"] = "BUTTON3", ["row.history"] = "NONE" }, "both saved")
     H.eq(FM.ClickText("row.history"), "Not bound", "not bound now")
     -- a tab's action beside one of every row: both keep it
@@ -96,7 +96,7 @@ H.test("clicks: a click taken from another action of the same rows; a tab's and 
     -- the tabs overlap: row.snipeRestart is on Picks and on the item rows, so both actions there lose it
     ok, lost = FM.SetClickBinding("row.snipeRestart", "SHIFT-BUTTON1")
     H.same({ ok, Ids(lost) }, { true, "pick.snipe row.snipe" }, "two lose it, Upgrades' Buy listing keeps its own")
-    H.eq(FM.ClickText("upgrade.buy"), "Shift+Click", "no tab in common")
+    H.eq(FM.ClickText("upgrade.buy"), "Shift+LMB", "no tab in common")
     -- back to its default, given up by nobody: nothing saved for it
     FM.SetClickBinding("row.snipeRestart", "SHIFT-BUTTON2")
     H.eq(saved()["row.snipeRestart"], nil, "the default is not saved")
@@ -116,9 +116,9 @@ H.test("clicks: what is refused, and a broken saved value", function()
     H.same(FM.GetSettings().clicks, {}, "nothing changed")
     FM.GetSettings().clicks = { ["row.sticky"] = "SHIFT-K", ["pick.freeze"] = 7, ["row.history"] = "BUTTON4" }
     H.same({ FM.ClickText("row.sticky"), FM.ClickText("pick.freeze"), FM.ClickText("row.history") },
-        { "Ctrl+Alt+Click", "Alt+Click", "Button 4" }, "a broken value reads as the default")
+        { "Ctrl+Alt+LMB", "Alt+LMB", "MB4" }, "a broken value reads as the default")
     FM.GetSettings().clicks = "gone"
-    H.eq(FM.ClickText("row.history"), "Middle click", "no table: the defaults")
+    H.eq(FM.ClickText("row.history"), "MMB", "no table: the defaults")
     H.eq((FM.SetClickBinding("row.history", "BUTTON5")), true, "and a change makes one")
     H.same(FM.GetSettings().clicks, { ["row.history"] = "BUTTON5" }, "saved")
 end)
@@ -127,18 +127,18 @@ H.test("clicks: a hint goes with its click, and when another action has it on th
     local FM = Registry()
     local tab = { id = "latest" }
     FM.TableUI = { CurrentTab = function() return tab end }
-    H.eq(FM.GuideHint("row.history"), "Middle click: price history", "the default")
+    H.eq(FM.GuideHint("row.history"), "MMB: price history", "the default")
     FM.SetClickBinding("row.history", "ALT-BUTTON3")
-    H.eq(FM.GuideHint("row.history"), "Alt+Middle click: price history", "your click")
+    H.eq(FM.GuideHint("row.history"), "Alt+MMB: price history", "your click")
     FM.SetClickBinding("row.history", "NONE")
     H.eq(FM.GuideHint("row.history"), nil, "not bound")
     -- Craft's own recipe click goes first on Craft, not on Sell
     FM.SetClickBinding("row.history", "CTRL-BUTTON1")
     H.eq(FM.GuideHint("row.history"), nil, "on Craft it opens the recipe")
     tab = { id = "sell" }
-    H.eq(FM.GuideHint("row.history"), "Ctrl+Click: price history", "on Sell the history")
+    H.eq(FM.GuideHint("row.history"), "Ctrl+LMB: price history", "on Sell the history")
     -- a fixed click given to an action of every row
-    H.eq(FM.GuideHint("sell.select"), "Click: select it for the post bar", "the plain click")
+    H.eq(FM.GuideHint("sell.select"), "LMB: select it for the post bar", "the plain click")
     FM.SetClickBinding("row.watch", "BUTTON1")
     H.eq(FM.GuideHint("sell.select"), nil, "it opens the price watch now")
 end)
@@ -209,16 +209,16 @@ H.test("row click: the defaults on Picks", function()
     local w = World()
     w.Tab("picks")
     local pick = Pick("106")
-    H.eq(w.Click(pick, "LeftButton", "shift"), "snipe 106 add", "Shift+Click: the plan to the sniper")
-    H.eq(w.Click(pick, "RightButton", "shift"), "snipe 106 restart", "Shift+Right-click: from 0")
-    H.eq(w.Click(pick, "LeftButton", "alt"), "freeze 106", "Alt+Click: frozen")
+    H.eq(w.Click(pick, "LeftButton", "shift"), "snipe 106 add", "Shift+LMB: the plan to the sniper")
+    H.eq(w.Click(pick, "RightButton", "shift"), "snipe 106 restart", "Shift+RMB: from 0")
+    H.eq(w.Click(pick, "LeftButton", "alt"), "freeze 106", "Alt+LMB: frozen")
     pick.frozen = true
     H.eq(w.Click(pick, "LeftButton", "alt"), "unfreeze 106; Failed to unfreeze", "again: unfrozen, a refusal in the chat")
     H.eq(w.Click({ key = "106", stepsOf = pick }, "LeftButton", "alt"), "unfreeze 106; Failed to unfreeze", "its steps line too")
-    H.eq(w.Click(pick, "LeftButton", "ctrl"), "queue 106", "Ctrl+Click: the craft queue")
-    H.eq(w.Click(pick, "LeftButton", "ctrl alt"), "sticky", "Ctrl+Alt+Click")
+    H.eq(w.Click(pick, "LeftButton", "ctrl"), "queue 106", "Ctrl+LMB: the craft queue")
+    H.eq(w.Click(pick, "LeftButton", "ctrl alt"), "sticky", "Ctrl+Alt+LMB")
     H.eq(w.Click(pick, "LeftButton", "ctrl alt shift"), "sticky full", "with Shift")
-    H.eq(w.Click(pick, "MiddleButton"), "history 106", "Middle click")
+    H.eq(w.Click(pick, "MiddleButton"), "history 106", "MMB")
     H.eq(w.Click(pick, "RightButton"), "menu", "a plain right-click")
     H.eq(w.Click(pick), "buy plan", "a click at the AH: the Buy tab")
     H.eq(w.Click(pick, "Button4"), "", "a button without an action: nothing")
@@ -239,23 +239,23 @@ H.test("row click: the defaults on the other tabs", function()
     local w = World()
     w.Tab("flips")
     local flip = { key = "106", kind = "under", top = 500, units = 3, buy = 500 }
-    H.eq(w.Click(flip, "LeftButton", "shift"), "snipe 106 add", "Flip: Shift+Click")
+    H.eq(w.Click(flip, "LeftButton", "shift"), "snipe 106 add", "Flip: Shift+LMB")
     w.FM.ahOpen = false
     H.eq(w.Click(flip, "LeftButton", "shift"), "snipe 106 add", "and away from the AH (FRV-709)")
     H.eq(w.Click({ key = "105", kind = "under", top = 500, units = 1 }, "LeftButton", "shift"), "Nothing to snipe", "sold per auction: why")
     H.eq(w.Click({ key = "109", kind = "vendor" }, "LeftButton", "shift"), "link 109", "nothing to snipe: the link")
     H.eq(w.Click({ key = "109", kind = "vendor" }, "RightButton", "shift"), "menu", "nothing to start again: the menu")
-    H.eq(w.Click(flip, "LeftButton", "alt"), "", "Alt+Click outside Picks: nothing")
-    H.eq(w.Click(flip, "LeftButton", "ctrl"), "recipe", "Ctrl+Click: the recipe")
+    H.eq(w.Click(flip, "LeftButton", "alt"), "", "Alt+LMB outside Picks: nothing")
+    H.eq(w.Click(flip, "LeftButton", "ctrl"), "recipe", "Ctrl+LMB: the recipe")
     flip.noCraft = true
     H.eq(w.Click(flip, "LeftButton", "ctrl"), "Failed to open", "without a craft: why")
     w.FM.ahOpen = true
     for _, tab in ipairs({ "sell", "buy", "auctions" }) do
         w.Tab(tab)
-        H.eq(w.Click({ key = "106" }, "LeftButton", "shift"), "link 106", tab .. ": Shift+Click links")
+        H.eq(w.Click({ key = "106" }, "LeftButton", "shift"), "link 106", tab .. ": Shift+LMB links")
         H.eq(w.Click({ key = "106", id = "106" }), tab == "sell" and "sell row 106" or tab == "buy" and "buy row 106" or "buy tab", tab .. ": its click")
         H.eq(w.Click({ key = "106" }, "MiddleButton"), "history 106", tab .. ": the history")
-        H.eq(w.Click({ key = "106" }, "LeftButton", "ctrl"), "", tab .. ": nothing on Ctrl+Click")
+        H.eq(w.Click({ key = "106" }, "LeftButton", "ctrl"), "", tab .. ": nothing on Ctrl+LMB")
     end
     w.Tab("farm")
     H.eq(w.Click({ key = "106" }), "waypoint", "Farm: its click")
@@ -326,32 +326,32 @@ H.test("row click: a tooltip names each click once, with what it runs on that ve
     local flip = { key = "106", kind = "under", top = 500, units = 3 }
     local vendor = { key = "109", kind = "vendor" }
     w.Tab("flips")
-    H.eq(Of("Shift+Click", flip):find("^snipe ") ~= nil, true, "the default: the snipe alone")
-    H.eq(Of("Shift+Click", vendor), "link to chat", "nothing to snipe: the link")
+    H.eq(Of("Shift+LMB", flip):find("^snipe ") ~= nil, true, "the default: the snipe alone")
+    H.eq(Of("Shift+LMB", vendor), "link to chat", "nothing to snipe: the link")
     -- Snipe item on a plain click: the Buy tab only where the click still opens it
     FM.SetClickBinding("row.snipe", "BUTTON1")
-    H.same({ Of("Click", flip):find("^snipe ") ~= nil, Of("Click", flip):find("Buy tab", 1, true) }, { true, nil }, "the snipe alone")
+    H.same({ Of("LMB", flip):find("^snipe ") ~= nil, Of("LMB", flip):find("Buy tab", 1, true) }, { true, nil }, "the snipe alone")
     H.eq(w.Click(flip), "snipe 106 add", "and the click does it")
-    H.eq(Of("Click", vendor), "buy it on the Buy tab", "nothing to snipe: the Buy tab")
+    H.eq(Of("LMB", vendor), "buy it on the Buy tab", "nothing to snipe: the Buy tab")
     H.eq(w.Click(vendor), "buy tab", "and the click does it")
-    H.eq(Of("Shift+Click", flip), "link to chat", "Shift+Click is the link again")
+    H.eq(Of("Shift+LMB", flip), "link to chat", "Shift+LMB is the link again")
     -- Freeze on Shift+click, which Add plan to sniper loses
     w.Tab("picks")
     FM.SetClickBinding("pick.freeze", "SHIFT-BUTTON1")
-    H.eq(Of("Shift+Click", Pick("106")), "freeze this plan", "no link beside it")
+    H.eq(Of("Shift+LMB", Pick("106")), "freeze this plan", "no link beside it")
     H.eq(w.Click(Pick("106"), "LeftButton", "shift"), "freeze 106", "and the click does it")
     -- Upgrades: Buy listing only at the AH, Try on always
     w.Tab("upgrades")
     local gear = { key = "7542:1", link = "item:7542" }
-    H.eq(FM.GuideHint("row.link", nil, gear), nil, "at the AH Buy listing has Shift+Click")
+    H.eq(FM.GuideHint("row.link", nil, gear), nil, "at the AH Buy listing has Shift+LMB")
     FM.ahOpen = false
-    H.eq(FM.GuideHint("row.link", nil, gear), "Shift+Click: link to chat", "away from it the link")
+    H.eq(FM.GuideHint("row.link", nil, gear), "Shift+LMB: link to chat", "away from it the link")
     FM.SetClickBinding("upgrade.tryOn", "SHIFT-BUTTON1")
     H.eq(FM.GuideHint("row.link", nil, gear), nil, "Try on has it everywhere")
     -- an action of every row behind one that passes the row over
     FM.SetClickBinding("upgrade.buy", "ALT-BUTTON1")
     FM.SetClickBinding("row.history", "ALT-BUTTON1")
-    H.eq(FM.GuideHint("row.history", nil, gear), "Alt+Click: price history", "away from the AH")
+    H.eq(FM.GuideHint("row.history", nil, gear), "Alt+LMB: price history", "away from the AH")
     FM.ahOpen = true
     H.eq(FM.GuideHint("row.history", nil, gear), nil, "at the AH it buys")
 end)

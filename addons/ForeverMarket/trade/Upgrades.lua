@@ -5,7 +5,8 @@ local _, FM = ...
 -- Nothing is saved: the scores depend on the character, its gear, its level and Pawn's scales, so they are made when
 -- the Upgrades tab asks for them and kept for the session. With Auto-refresh on (FRV-673) a new snapshot, the gear you
 -- own, an equipment change and a level-up score again, with it off only Refresh does; a Level, Rarities or Set that takes
--- in gear not scored yet and a change of Pawn's scales wait for one of them (FM.UpgradeWaits). Every visible scale's
+-- in gear not scored yet and a change of Pawn's scales wait for one of them (FM.UpgradeWaits) unless the trigger "Filters
+-- changed" takes them (FRV-765, FM.FollowTabInputs). Every visible scale's
 -- result is kept per row, so switching the scale in use scores nothing again.
 --
 -- A row (one per item and bonus key, FM.GearBonusKey): key, bonus, variant, id ("<key>:<bonus>"), itemID, equipLoc,
@@ -1049,6 +1050,11 @@ function FM.UpgradeWaits(filter)
         if not Resolved(row, filter) and not (run and not Resolved(row, applied)) then return "filters changed" end
     end
     return nil
+end
+
+-- What the scores are made of changed and waits for Refresh ("Pawn's scales changed"); nil: nothing
+function FM.UpgradesStaleWhy()
+    return U.stale
 end
 
 function FM.UpgradesBusy()

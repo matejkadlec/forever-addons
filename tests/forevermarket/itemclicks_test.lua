@@ -1,7 +1,7 @@
 -- ForeverMarket ui/ItemClicks.lua (the Inventory actions on an item anywhere: FRV-711, FRV-712, FRV-713), with the
 -- decisions in core/Clicks.lua (FM.ItemClickPlan) and trade/AddPick.lua (FM.ClickCraftable, FM.ClickSnipesMaterials).
 -- Rules:
---   * Ctrl+Click opens the item on Items, Middle click its price history; Add item to sniper and Open price watch have no
+--   * Ctrl+LMB opens the item on Items, MMB its price history; Add item to sniper and Open price watch have no
 --     click. The marketplace's rows may have the same clicks. A plain click and a plain right-click are refused
 --   * while you type in the chat the game's chat link click only links
 --   * gear on the Dressing Room's click: "Also apply for gear items" on, the action runs and a Dressing Room this click
@@ -28,7 +28,7 @@ local function World(saved)
     local FM, env = H.LoadAddon(ADDON, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/AddPick.lua" }, function(env)
         env.ForeverMarketDB = saved
         env.HandleModifiedItemClick = function(link)
-            -- the game's own handling first: the Dressing Room on Ctrl+Click
+            -- the game's own handling first: the Dressing Room on Ctrl+LMB
             if w.held.ctrl and not w.held.alt and w.dressable[tonumber(link:match("item:(%d+)"))] then env.DressUpFrame:Open() end
         end
     end)
@@ -118,18 +118,18 @@ H.test("item clicks: the defaults, a click shared with the marketplace's rows, t
             H.eq(type(FM.ItemClickRuns[action.id]), "function", action.id .. " has its function")
         end
     end
-    H.same(defaults, { ["item.find"] = "Ctrl+Click", ["item.snipe"] = "Not bound", ["item.history"] = "Middle click",
+    H.same(defaults, { ["item.find"] = "Ctrl+LMB", ["item.snipe"] = "Not bound", ["item.history"] = "MMB",
         ["item.watch"] = "Not bound" }, "as the maintainer set them")
-    H.eq(FM.ClickActions("CTRL-BUTTON1", "inventory")[1].id, "item.find", "Ctrl+Click on an item")
+    H.eq(FM.ClickActions("CTRL-BUTTON1", "inventory")[1].id, "item.find", "Ctrl+LMB on an item")
     H.eq(FM.ClickActions("CTRL-BUTTON1", "market", "latest")[1].id, "row.recipe", "and on a row of Craft")
     H.same({ FM.SetClickBinding("item.watch", "BUTTON1") }, { false, "it picks the item up" }, "a plain click")
     H.same({ FM.SetClickBinding("item.watch", "BUTTON2") }, { false, "it uses the item" }, "a plain right-click")
     FM.GetSettings().clicks = { ["item.history"] = "BUTTON1" }
-    H.eq(FM.ClickText("item.history"), "Middle click", "a saved one that is refused reads as the default")
+    H.eq(FM.ClickText("item.history"), "MMB", "a saved one that is refused reads as the default")
     FM.GetSettings().clicks = {}
     local ok, lost = FM.SetClickBinding("item.snipe", "CTRL-BUTTON1")
     H.same({ ok, #lost, lost[1].id, FM.ClickText("item.find"), FM.ClickText("row.recipe") },
-        { true, 1, "item.find", "Not bound", "Ctrl+Click" }, "taken within the group, the rows keep theirs")
+        { true, 1, "item.find", "Not bound", "Ctrl+LMB" }, "taken within the group, the rows keep theirs")
 end)
 
 H.test("item clicks: an install that had the Ctrl+Alt+click off has Open item without a click, once", function()
@@ -138,15 +138,15 @@ H.test("item clicks: an install that had the Ctrl+Alt+click off has Open item wi
     H.same({ FM.ClickText("item.find"), FM.GetSettings().databaseClick, db.itemClick }, { "Not bound", nil, 1 }, "off stays off, the key is gone")
     FM.SetClickBinding("item.find", "ALT-BUTTON1")
     FM.InitializeSavedData()
-    H.eq(FM.ClickText("item.find"), "Alt+Click", "a click given since stays at the next login")
+    H.eq(FM.ClickText("item.find"), "Alt+LMB", "a click given since stays at the next login")
     db.settings.databaseClick, db.settings.clicks, db.itemClick = false, {}, 2
     FM.InitializeSavedData()
-    H.eq(FM.ClickText("item.find"), "Ctrl+Click", "marked by a newer build: left alone")
+    H.eq(FM.ClickText("item.find"), "Ctrl+LMB", "marked by a newer build: left alone")
     for _, saved in ipairs({ { settings = { databaseClick = true } }, { settings = {} } }) do
-        H.eq(World(saved).FM.ClickText("item.find"), "Ctrl+Click", "on, or never changed: the default")
+        H.eq(World(saved).FM.ClickText("item.find"), "Ctrl+LMB", "on, or never changed: the default")
     end
     local own = World({ settings = { databaseClick = false, clicks = { ["item.find"] = "SHIFT-BUTTON4" } } })
-    H.eq(own.FM.ClickText("item.find"), "Shift+Button 4", "a click of its own stays")
+    H.eq(own.FM.ClickText("item.find"), "Shift+MB4", "a click of its own stays")
 end)
 
 ---------------------------------------------------------------- what a click does
@@ -172,15 +172,15 @@ H.test("item clicks: the plan: the chat, the gear option, the Dressing Room clos
     Is({ action = "item.watch", dressUp = true, dressable = true, opened = true }, true, false, "another action never closes it")
 end)
 
-H.test("item clicks: the game's modified item click, after its own handling: Ctrl+Click finds, Ctrl+Alt no longer", function()
+H.test("item clicks: the game's modified item click, after its own handling: Ctrl+LMB finds, Ctrl+Alt no longer", function()
     local w = World()
-    H.eq(Click(w, CLOTH, "ctrl"), "find 2592", "Ctrl+Click")
-    H.eq(Click(w, CLOTH, "ctrl alt"), "", "Ctrl+Alt+Click")
+    H.eq(Click(w, CLOTH, "ctrl"), "find 2592", "Ctrl+LMB")
+    H.eq(Click(w, CLOTH, "ctrl alt"), "", "Ctrl+Alt+LMB")
     H.eq(Click(w, CLOTH), "", "a plain click")
-    H.eq(Click(w, CLOTH, "ctrl", "RightButton"), "", "Ctrl+Right-click")
+    H.eq(Click(w, CLOTH, "ctrl", "RightButton"), "", "Ctrl+RMB")
     w.typing = true
     w.FM.SetClickBinding("item.watch", "SHIFT-BUTTON1")
-    H.eq(Click(w, CLOTH, "shift"), "", "Shift+Click while you type: the link only")
+    H.eq(Click(w, CLOTH, "shift"), "", "Shift+LMB while you type: the link only")
     H.eq(w.FM.ItemClickStatus():find("nothing, the click links it to the chat", 1, true) ~= nil, true, w.FM.ItemClickStatus())
     w.typing = false
     H.eq(Click(w, CLOTH, "shift"), "watch 2592", "without the chat")
@@ -268,7 +268,7 @@ H.test("item clicks: the middle button: the tooltip's item of the frame under th
     local icon = Frame(nil, slot)
     w.foci, w.tip = { slot }, { owner = slot, link = Link(CLOTH) }
     H.eq(Press(w, "MiddleButton"), "history 2592", "on the tooltip's button")
-    H.eq(w.FM.ItemClickStatus(), "Middle click (the mouse button), BagSlot1, item:2592: Show price history", "/fm status")
+    H.eq(w.FM.ItemClickStatus(), "MMB (the mouse button), BagSlot1, item:2592: Show price history", "/fm status")
     w.foci = { icon }
     H.eq(Press(w, "MiddleButton"), "history 2592", "on a part of it")
     w.foci = { bag }
@@ -280,7 +280,7 @@ H.test("item clicks: the middle button: the tooltip's item of the frame under th
     H.eq(Press(w, "MiddleButton"), "", "a tooltip of something else than what is under the mouse")
     w.foci, w.tip = { slot }, {}
     H.eq(Press(w, "MiddleButton"), "", "no tooltip")
-    H.eq(w.FM.ItemClickStatus(), "Middle click (the mouse button), no item: nothing, no tooltip is shown", "and /fm status says why")
+    H.eq(w.FM.ItemClickStatus(), "MMB (the mouse button), no item: nothing, no tooltip is shown", "and /fm status says why")
     w.tip = { owner = slot }
     H.eq(Press(w, "MiddleButton"), "", "a tooltip without an item")
     w.foci, w.tip = { w.env.UIParent }, { owner = w.env.UIParent, link = Link(CLOTH) }
@@ -316,7 +316,7 @@ end)
 H.test("item clicks: the mouse is listened to only while an action has the middle or an extra button", function()
     local w = World()
     local FM = w.FM
-    H.eq(FM.ItemClicksListen(), true, "Middle click is the default")
+    H.eq(FM.ItemClicksListen(), true, "MMB is the default")
     FM.SetClickBinding("item.history", "ALT-BUTTON1")
     H.eq(FM.ItemClicksListen(), false, "none has one")
     local slot = Frame("BagSlot1", w.env.UIParent)
@@ -457,7 +457,7 @@ H.test("item clicks: what else a click does on an item, as the game and the load
     H.eq(Notes("item.watch", "CTRL-BUTTON1"), "Dressing Room", "the others")
     H.eq(Notes("item.watch", "SHIFT-BUTTON1"), "link to chat, AH search, split a stack", "the chat link")
     H.eq(Notes("item.watch", "SHIFT-BUTTON2"), "the game's item details", "the item details")
-    H.eq(Notes("item.watch", "ALT-BUTTON1"), "", "Alt+Click, neither AddOn loaded")
+    H.eq(Notes("item.watch", "ALT-BUTTON1"), "", "Alt+LMB, neither AddOn loaded")
     loaded = { Auctionator = true, Bagnon = true }
     H.eq(Notes("item.watch", "ALT-BUTTON1"), "Auctionator posts a bag item at the AH; Bagnon flashes the same items", "both loaded")
     w.game.CHATLINK = "CTRL-SHIFT-BUTTON1"

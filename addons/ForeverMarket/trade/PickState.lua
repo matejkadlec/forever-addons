@@ -301,6 +301,12 @@ function FM.NoPlanText()
         .. " Press Refresh to make one" .. (FM.NextPlanText() ~= "Refresh" and ", or wait for " .. FM.NextPlanText():gsub(" or Refresh$", "") or "") .. "."
 end
 
+-- Whether Picks has numbers but no plan (that of another version is not shown, nothing made one yet)
+function FM.PlanMissing()
+    local trade = FM.trade
+    return type(trade) == "table" and not (trade.empty or trade.err or trade.picks) and not FM.PlanPending()
+end
+
 -- Whether the settings a plan made now would read are others than those the plan shown was made with
 function FM.PlanInputsMoved()
     local trade = FM.trade
@@ -321,6 +327,14 @@ function FM.TabWaits(tab)
     if type(trade) ~= "table" or trade.empty or trade.busy then return nil end
     if FM.RowSettingsChanged() or tab.levelUp and FM.LevelWaits and FM.LevelWaits() then return SETTINGS end
     return NewerData(trade.t, (tab.crafts or tab.learn or tab.levelUp) and trade.recipesVersion or nil)
+end
+
+-- Whether what a tab shows is being computed now (Upgrades takes a changed filter into the scoring that runs)
+function FM.TabBusy(tab)
+    if tab.upgrades then return false end
+    if tab.farm then return FM.FarmBusy and FM.FarmBusy() or false end
+    if tab.database then return FM.DatabaseBusy and FM.DatabaseBusy() or false end
+    return FM.TradeBusy() and true or false
 end
 
 -- The plan shown next gets what your frozen and added picks say (Settle), also key, which an earlier session took out of it
@@ -960,6 +974,19 @@ end
 -- The same as one number
 function FM.PlanSettings()
     return Sum(Inputs(), 0)
+end
+
+-- What you set on a tab beside the plan's inputs, as one number (FM.FollowTabInputs): its filters and rarities, and what
+-- its own computing reads
+function FM.TabInputs(tab)
+    local s, id = FM.GetSettings(), tab.listOf or tab.id
+    local read = { type(s.tableFilters) == "table" and s.tableFilters[id] or false,
+        type(s.tableRarities) == "table" and s.tableRarities[id] or false }
+    if tab.farm then read[3] = FM.FarmPlayersOn and FM.FarmPlayersOn() and true or false end
+    if tab.upgrades then read[3] = FM.UpgradesInputs and FM.UpgradesInputs(tab) or false end
+    if tab.levelUp then read[3] = FM.LevelInputs and FM.LevelInputs() or false end
+    if tab.database then read[3] = FM.DatabaseTypedRange and FM.DatabaseTypedRange() or false end
+    return Sum(read, 0)
 end
 
 -- A copy of them for the plan made with them (trade.pickInputs): one of its picks judged alone reads it

@@ -148,7 +148,7 @@ local function ClickProblems(guide, tabIds, list)
             end
             for _, tab in ipairs(entry.tabs or {}) do
                 if not tabIds[tab] then problems[#problems + 1] = "click " .. id .. ": an unknown tab " .. tab end
-                if entry.section == "rows" and entry.keys == "Click" then plain[tab] = true end
+                if entry.section == "rows" and entry.keys == "LMB" then plain[tab] = true end
             end
         end
     end
@@ -194,7 +194,7 @@ H.test("guide: the source loads alone, with nothing of the client", function()
         H.eq(type(FM.GUIDE[part]), "table", part)
     end
     H.eq(#FM.GUIDE.sniper, 7, "the sniper's seven lines (FRV-506: max units; FRV-558, FRV-560: price thresholds, sounds)")
-    H.eq(FM.GuideKeys("row.sticky"), "Ctrl+Alt+Click", "a click by its id")
+    H.eq(FM.GuideKeys("row.sticky"), "Ctrl+Alt+LMB", "a click by its id")
     H.eq(FM.GuideKeys("row.watch"), nil, "an action without a click")
     H.eq(FM.GuideClick("no.such"), nil, "an unknown id")
     -- the help page's First steps and Words (FRV-449): eight steps (the tour's the last, FRV-161), each word once with
@@ -404,9 +404,9 @@ local GESTURES = { "IsShiftKeyDown(", "IsControlKeyDown(", "IsAltKeyDown(", "IsM
     "SetOverrideBinding", "HandleModifiedItemClick", '"SetItemRef"', '"InsertLink"', "UISpecialFrames" }
 
 -- How a hint line starts: no string literal outside core/Guide.lua starts so (FM.GuideHint builds them)
-local HAND_HINTS = { "Click:", "Shift+Click:", "Shift+Right-click:", "Ctrl+Click:", "Alt+Click:", "Ctrl+Alt+Click:",
-    "Ctrl+Alt+Shift+Click:", "Middle click:", "Shift+click:", "Shift+right-click:", "Ctrl+click:", "Alt+click:", "Right-click:",
-    "Right-click for" }
+local HAND_HINTS = { "LMB:", "RMB:", "Click:", "Shift+LMB:", "Shift+RMB:", "Ctrl+LMB:", "Alt+LMB:", "Ctrl+Alt+LMB:",
+    "Ctrl+Alt+Shift+LMB:", "MMB:", "Shift+click:", "Shift+right-click:", "Ctrl+click:", "Alt+click:", "Right-click:",
+    "RMB for", "Right-click for" }
 
 -- The Lua files the .toc lists, as { name, text }: not Libs/ (third-party code) and not the shared JimsForeverAddOns.lua
 -- (the same file in every AddOn; its entries are marked shared)
@@ -501,11 +501,11 @@ end
 
 H.test("guide: every hint line comes from FM.GuideHint and reads as before", function()
     local FM = GuideAlone()
-    H.eq(FM.GuideHint("row.sticky"), "Ctrl+Alt+Click: make this tooltip sticky", "an entry's hint")
+    H.eq(FM.GuideHint("row.sticky"), "Ctrl+Alt+LMB: make this tooltip sticky", "an entry's hint")
     H.eq(FM.GuideHint("row.watch"), nil, "an action that is not bound: no hint")
-    H.eq(FM.GuideHint("row.menu"), "Right-click for more options", "a hint that starts with for: no colon")
-    H.eq(FM.GuideHint("row.menu", "menu"), "Right-click: menu", "the caller's text")
-    H.eq(FM.GuideHint("row.snipeRestart", "snipe with Bought now from 0"), "Shift+Right-click: snipe with Bought now from 0",
+    H.eq(FM.GuideHint("row.menu"), "RMB for more options", "a hint that starts with for: no colon")
+    H.eq(FM.GuideHint("row.menu", "menu"), "RMB: menu", "the caller's text")
+    H.eq(FM.GuideHint("row.snipeRestart", "snipe with Bought now from 0"), "Shift+RMB: snipe with Bought now from 0",
         "an entry without a hint of its own")
     H.eq(FM.GuideHint("auctions.cancel"), "Ban icon: cancel it at the AH", "the ban icon")
     H.eq(pcall(FM.GuideHint, "row.nosuch"), false, "an unknown id is an error")
@@ -537,8 +537,8 @@ H.test("guide: every modifier and gesture line has its marker, every id exists, 
         "a FM.GuideHint call with an unknown id")
     H.same(With('    tip:AddLine("Alt+click: make this tooltip sticky", r, g, b, true)'),
         { "ui/Doctored.lua:1: a hint line written by hand (Alt+click:)" }, "a hint written by hand")
-    H.same(With('    tip:AddLine("Right-click for more options") -- a comment: "Click: no"'),
-        { "ui/Doctored.lua:1: a hint line written by hand (Right-click for)" }, "in the code, not in the comment")
+    H.same(With('    tip:AddLine("RMB for more options") -- a comment: "LMB: no"'),
+        { "ui/Doctored.lua:1: a hint line written by hand (RMB for)" }, "in the code, not in the comment")
     -- an entry nothing names
     local guide = { clicks = {} }
     for i, entry in ipairs(FM.GUIDE.clicks) do guide.clicks[i] = entry end

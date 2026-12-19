@@ -714,7 +714,7 @@ One window with everything that can be listed, read from the help source (`core/
 never lists a tab, click or command the AddOn does not have:
 
 * **Ways in:** the `?` left of the gear in the marketplace's title bar (tooltip "Help" / "Every tab, click, key and
-  command."), a click on the sniper window's `?` (its hover keeps the sniper's seven lines and ends in "Click: open the
+  command."), a click on the sniper window's `?` (its hover keeps the sniper's seven lines and ends in "LMB: open the
   help page"; it opens on the Sniper section), `/fm help` (it still prints the command list in the chat; a word `/fm`
   does not know prints "Failed to find subcommand 'X'. Use /fm help to see available commands" since 1.123, FRV-427,
   the list until then) and **Open help** on the settings page's About tab. Each of them opens the page or closes it when it is open;
@@ -2415,7 +2415,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         (carried over by a new plan, or unfrozen) shows it too. The Amount tooltip names what it counts ("3 of 10
         crafted").
       * **Completed** ("10/10", `FM.PickDone`): the row and its steps line get a dark green ground, the steps line
-        starts with "Completed (Shift+click hides it):". It takes no gold, no units and no place in the plan any more
+        starts with "Completed (Shift+LMB hides it):". It takes no gold, no units and no place in the plan any more
         (`p.done`), and what you buy later of its materials is the other picks' (`doneAt`). It leaves at the next new plan
         (Refresh, or an automatic one; no deep scan needed) with **Hide completed plans automatically** on (Settings >
         Picks, `tablePicksHideDone`, on by default), and at once by Mark as completed or a Shift+click on it; there is no
@@ -2759,7 +2759,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     ticks; until 1.183 checked meant every change of the data, FRV-673; Picks' own from 1.22, FRV-63, "Lock plan after
     refresh" until 1.58, at the right end of the budget row until 1.174): one switch for the whole marketplace, in the
     title bar above Refresh, shown with it on every tab that computes (`FM.TableComputes`: Picks, Craft, Flip, Learn
-    with its Level up list, Farm, Upgrades, Items with its lists), and above its triggers in Settings > Picks.
+    with its Level up list, Farm, Upgrades, Items with its lists), and above its triggers in Settings > General
+    (on Picks until 1.198, FRV-765).
     **Unchecked by default**; the saved setting is still `tablePicksLock` (true or not set: off, `FM.AutoRefresh`), so a
     choice of an earlier version stays.
     * **Unchecked, only Refresh makes a plan.** No deep or normal scan, feed import, AH search, AH or mailbox visit,
@@ -2767,22 +2768,24 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       view of a tab or timer does. What came since waits (below). Picks shown without a plan makes none either (until
       1.183 its first view in a session did, with Auto-refresh off too): it says "No plan yet. Press Refresh to make
       one.", after an update of the AddOn also why
-    * **Checked, the ticked triggers make one too** (Settings > Picks > "Auto-refresh triggers", greyed while it is off;
-      `FM.AUTO_TRIGGERS` in core/Core.lua, each a setting of its own that follows the Settings scope; only the first is
-      ticked by default):
+    * **Checked, the ticked triggers make one too** (Settings > General > "Auto-refresh triggers", one set for all tabs,
+      greyed while it is off; `FM.AUTO_TRIGGERS` in core/Core.lua, each a setting of its own that follows the Settings
+      scope; the four in bold are ticked by default since 1.199, FRV-765, until 1.198 the deep scan alone: an install
+      whose triggers were still that gets the four, the account's and each character's own, once, `db.autoTriggers` = 1,
+      `FM.MigrateAutoTriggers`; changed ones stay):
 
       | Trigger | Setting | What it is |
       | --- | --- | --- |
       | **Deep scan** | `tableAutoScan` | a deep scan is saved; at once |
-      | Data feed import | `tableAutoFeed` | newer AH data came from the data feed; at once |
+      | **Data feed import** | `tableAutoFeed` | newer AH data came from the data feed; at once |
       | Mailbox opened or mail collected | `tableAutoMail` | the mailbox shows new AH mail, or items or gold were taken out of it |
       | Game reload or login | `tableAutoLogin` | 5 s after login or `/reload`, in the background (What a pass computes); the plan saved at logout stays while nothing it reads changed |
-      | Picks inputs changed | `tableAutoInputs` | Invest, Profit, the count, the formula, profession, character, Rarities, Picks' filters, an ignored item or a setting the plan is made with; 1.5 s after the last change, on the rows shown (`FM.FollowInputs`); what changed before it was ticked or before this session waits |
+      | **Filters changed** ("Picks inputs changed" until 1.198) | `tableAutoInputs` | what you set on a tab, 1.5 s after the last change: for Picks Invest, Profit, the count, the formula, profession, character, Rarities, its filters, an ignored item or a setting the plan is made with, on the rows shown (`FM.FollowInputs`); for the tab shown its own (`FM.FollowTabInputs`, below); what changed before it was ticked or before this session waits |
       | Purchases | `tableAutoBuy` | bought at the AH, by hand or with the sniper (what a vendor sold you counts as Bags and bank) |
       | Crafts | `tableAutoCraft` | a craft |
       | Your auctions | `tableAutoAuctions` | a post, a cancel, a sale or an ended auction; the AH's opening reads your auction list and can find one |
       | Bags and bank | `tableAutoStock` | units of an item the numbers read came or left |
-      | Recipes, skills and characters | `tableAutoRecipes` | a recipe, skill, reputation, specialization or Legacy perk, or a character forgotten; a layer change can make the game send your recipes again, which counts when they changed |
+      | **Recipes, skills and characters** | `tableAutoRecipes` | a recipe, skill, reputation, specialization or Legacy perk, or a character forgotten; a layer change can make the game send your recipes again, which counts when they changed |
     * **One gate**: `FM.RequestPass(cause)` (trade/Calc.lua) is the only way a pass starts. It knows the causes of
       `FM.TIMING_WHY`: "refresh" (every tab and a new plan), "open" and "late" (the rows of the other tabs, never a plan)
       and the triggers' (nothing unless ticked). What the game tells comes by `FM.DataMoved(why)`: its pass waits 10 s for
@@ -2790,17 +2793,25 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       closed it runs when it opens. A cause counts when its trigger was ticked as it came: ticking one later, or switching
       Auto-refresh on, computes nothing. `triggers_test.lua` reads every file for another way to a pass and for a cause
       without a trigger
+    * **"Filters changed" on every tab** (1.199, FRV-765): the tab shown is computed when one of its inputs changed
+      (`FM.TabInputs`: its filters and rarities, the Levels, Set, Level up's choices, Pawn's scales) and something waits
+      on it (`FM.TabWaits`), each by what it needs (`FM.TableFollow`): Farm its own pass, Upgrades the gear its Level,
+      Rarities or Set takes in or the new scales, Level up its route, none of which makes a plan; Craft, Flip, Learn and
+      Items filter the rows they have at once (Craft's "Profitable"), so they compute only when their numbers lack newer
+      data, with the pass they share (a plan too) or Items' own. A change put back starts nothing; left before it ran,
+      it runs when the tab shows again. With no plan shown yet (after an update) a changed input of Picks makes the first
+      one. Tests `tabcontrols_test.lua`, `upgradestab_test.lua`, `leveling_test.lua`. Not yet verified in game
     * A trigger's pass computes every tab with the plan, which keeps what you crafted of its picks (below). **Craft, Flip,
       Learn and Items' lists compute with it or with Refresh**, and in a session that has no rows yet when the marketplace
       opens: that pass makes no plan and never covers Picks, which shows the plan saved at logout at once
       (`FM.ShowSavedPlan`; an edit in those seconds is refused: "the prices of this session are still being read"). Item
       data the client loads late brings a pass for the rows alone while Auto-refresh is on (`FM.DataMoved(why, late)`).
-      Farm and Upgrades have their own passes, which make no plan and have no triggers: checked, Farm follows the prices,
+      Farm and Upgrades have their own passes, which make no plan and follow their data without a trigger: checked, Farm follows the prices,
       your level and gathers, and your kills once its rows are 10 minutes old (`FM.EnsureFarm`), Upgrades a new snapshot,
       a gear change and a level-up. An AH search is no new data: it changes only the flip pick it is about (below)
     * **What started a pass**: `/fm perf` lists the last eight, each with its time, cause, whether it made a new plan and
       whether Auto-refresh was on
-    * **What you change yourself starts nothing**, unless "Picks inputs changed" is ticked: a filter or dropdown, the Picks row and formula, Ignore,
+    * **What you change yourself starts nothing** unless "Filters changed" is ticked (until 1.198 that trigger was Picks' alone): a filter or dropdown, the Picks row and formula, Ignore,
       Favorites, Hide plan from Picks, an amount, a setting. A filter of rows that are there applies at once, without a
       pass: the search, the sort, every filter of Craft, Flip and Learn with their Rarities, profession and character,
       "Hide outliers", the two Min. profits, the lists and Level of Items, on Upgrades Slots, Spec, Upgrade, BIS and BCS
@@ -2808,7 +2819,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       Everything else is saved and waits: Picks' filters, Rarities, profession and character, its row and formula (they
       decide what is planned), Farm's filters (which mobs and nodes are worked out; Zone, By zone and Only what I measured show at once), the settings the rows are made with
       (`FM.ROW_SETTINGS`), Level up's choices and gear not scored yet
-    * **While something waits Refresh glows** (`f.refresh.waitGlow`) and its tooltip names it ("Waiting: settings
+    * **While something waits Refresh glows** (`f.refresh.waitGlow`; since 1.199, FRV-763, the button itself, its face and
+      arrow brighter and back in 1.3 s by three additive textures and one Alpha animation, no `OnUpdate`; until 1.198 a
+      pulsing border around it) and its tooltip names it ("Waiting: settings
       changed."); on Picks the summary line starts with it in grey. What waits is read, not counted, for each tab its
       own (`FM.TabWaits`, `FM.PlanWaits` in trade/PickState.lua): the settings a plan made now would read against
       those of the plan shown (`trade.pickSettings`), so a setting put back waits for nothing. Other reasons of Picks
@@ -3785,13 +3798,15 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     "Undercut scan when the AH opens" (`undercutOnOpen`, on), "Check the plan's flips at the AH" (`flipCheck`, on; 1.188,
     FRV-729: off, `FM.FlipCheckTick` asks for nothing), "Show the FM: buttons on the Auction House window"
     (`ahButtons`, on), "Open the marketplace when the AH opens" (`openWithAH`, off) and under it "Close it with the AH"
-    (`closeWithAH`, off; those but the flips' 1.173, FRV-596); *Keybinds* the clicks on the marketplace's rows (`clicks`,
+    (`closeWithAH`, off; those but the flips' 1.173, FRV-596); *Auto-refresh triggers* (on Picks until 1.198, FRV-765)
+    "Auto-refresh", the title bar's checkbox once more, and its ten triggers (the table under Auto-refresh, Picks);
+    *Keybinds* the clicks on the marketplace's rows (`clicks`,
     1.182, FRV-710, see The clicks on a row); *Windows* "Marketplace
     window priority" (`windowMarket`), "Sniper window priority" (`windowSniper`), each with "Scale [100] %" beside it
     (`scaleMarket`, `scaleSniper`, 70 to 130), the note "Same priority: the
     window you clicked last is on top." and "Reset window positions" (1.180, FRV-597, see Window scale and places);
     *Display* "Date format" (`dateFormat`, 1.180, FRV-600, see Dates); *Chat* "Chat lines for automatic scans" (`chatSummary`, on) and "Chat line at
-    login with the keys" (`chatLogin`, on, 1.173, FRV-595); *Other AddOns* "Feed Auctionator from Forever Marketplace"
+    login with the keys" (`chatLogin`, on, 1.173, FRV-595); *Integrations* (*Other AddOns* until 1.198) "Feed Auctionator from Forever Marketplace"
     (`feedAuctionator`; with Chat one group *Integration and display* until 1.172; "Show Forever Marketplace's lines on
     item tooltips", `tooltip`, there until 1.150)
   * **Marketplace**: *Table* "Hide outlier rows (Craft, Flip)" (`tableNoOutliers`; "Input tooltips only while Shift is held",
@@ -3988,19 +4003,19 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 
   | Action | Rows | Default |
   | --- | --- | --- |
-  | Add plan to sniper (on a completed pick: hide it) | Picks | Shift+Click |
-  | Snipe item | Craft, Flip, Learn, Level up, Items and its lists | Shift+Click |
-  | Snipe again from 0 | those and Picks | Shift+Right-click |
-  | Freeze or unfreeze plan | Picks | Alt+Click |
-  | Make tooltip sticky | every row | Ctrl+Alt+Click |
-  | Make full tooltip sticky | every row | Ctrl+Alt+Shift+Click |
+  | Add plan to sniper (on a completed pick: hide it) | Picks | Shift+LMB |
+  | Snipe item | Craft, Flip, Learn, Level up, Items and its lists | Shift+LMB |
+  | Snipe again from 0 | those and Picks | Shift+RMB |
+  | Freeze or unfreeze plan | Picks | Alt+LMB |
+  | Make tooltip sticky | every row | Ctrl+Alt+LMB |
+  | Make full tooltip sticky | every row | Ctrl+Alt+Shift+LMB |
   | Open price watch | every row with an item | not bound |
-  | Show price history | every row with an item | Middle click |
-  | Open recipe | Craft, Flip, Learn, Level up, Items and its lists | Ctrl+Click |
-  | Open pick's recipe (away from the AH) | Picks | Click |
-  | Add pick to craft queue | Picks | Ctrl+Click |
-  | Buy listing (at the AH) | Upgrades and the Gear views | Shift+Click |
-  | Try on | Upgrades and the Gear views | Ctrl+Click |
+  | Show price history | every row with an item | MMB |
+  | Open recipe | Craft, Flip, Learn, Level up, Items and its lists | Ctrl+LMB |
+  | Open pick's recipe (away from the AH) | Picks | LMB |
+  | Add pick to craft queue | Picks | Ctrl+LMB |
+  | Buy listing (at the AH) | Upgrades and the Gear views | Shift+LMB |
+  | Try on | Upgrades and the Gear views | Ctrl+LMB |
 
   * A click on a row does the first of these that applies: (1) a plain right-click opens the row's menu, always; (2)
     while a chat input is open, the game's chat link click (`IsModifiedClick("CHATLINK")`, Shift+click unless changed)
@@ -4009,6 +4024,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     selected row on Sell, TomTom on Farm). An action with nothing to do on the row is passed over (Buy listing away from
     the AH, a row with nothing to snipe, a pick without a craft); one that says why it cannot (sold per auction, a recipe
     not learned) has done its work. Any other click does nothing, only a right-click with a modifier nobody has opens the menu
+  * A click is written short, in the settings, every tooltip's hint, the help page and the tour alike (1.199, FRV-764;
+    "Click", "Right-click", "Middle click", "Button 4" until 1.198): LMB, RMB and MMB, the left, right and middle mouse
+    button, MB4 and more the extra ones, the modifiers before it ("Ctrl+Alt+Shift+LMB"; `FM.ClickBindingText`). The
+    settings' button is as wide as the longest of them (116 px in the game's font)
   * A binding is the mouse button (any, also the extra ones) with Shift, Ctrl and Alt exactly as held. Two actions of the
     same rows never have the same click: the one set last takes it and the other is not bound. An action of one tab and
     one of every row may share a click: on that tab its own goes first. The plain right-click is refused. Two actions can
@@ -4028,9 +4047,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 
   | Action | Does | Default |
   | --- | --- | --- |
-  | Open item in Forever Marketplace | Items with that item found ([Items tab](#items-tab-184-frv-77-tradedatabaselua-uidatabaselua-database-until-188)) | Ctrl+Click |
+  | Open item in Forever Marketplace | Items with that item found ([Items tab](#items-tab-184-frv-77-tradedatabaselua-uidatabaselua-database-until-188)) | Ctrl+LMB |
   | Add item to sniper | its craft materials or the item itself, below | not bound |
-  | Show price history | the history window, also with the marketplace off | Middle click |
+  | Show price history | the history window, also with the marketplace off | MMB |
   | Open price watch | the price watch dialog | not bound |
 
   * They share no click among themselves, but may have one of the Marketplace actions: those are for the marketplace's rows,
@@ -4046,7 +4065,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     `GLOBAL_MOUSE_UP`, listened to only while an Inventory action has such a button: the item is the one `GameTooltip` shows
     for the frame under the mouse (its owner, a part of it, or the frame it is a part of; never the world), at the press
     and with the mouse still there at the release. A frame without an item tooltip does nothing. A secret or missing answer
-    is no item. `/fm status` says what became of the last one: "Last item click: Middle click (the mouse button),
+    is no item. `/fm status` says what became of the last one: "Last item click: MMB (the mouse button),
     ContainerFrame1Item3, Linen Cloth: Show price history", or why nothing ran
   * While you type in the chat, the game's chat link click (`CHATLINK`, Shift+click) only links. One action per click and
     item, also when a bag AddOn's button and the game's both report it
@@ -4158,7 +4177,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     the same Sell and Market (an AH flip's Buyers stay in its Why), flip picks keep their own lines. Not yet verified
     in game
 * The click hints at the bottom of a row tooltip (1.28, FRV-81; the tooltip shows on hover, only 1.47 put it behind
-  Shift, FRV-155, FRV-186), one per line in light blue: "Click: search at the
+  Shift, FRV-155, FRV-186), one per line in light blue, the click in its short form since 1.199 (FRV-764: "LMB: search at the AH",
+  "Shift+LMB: link to chat", "RMB for more options"; below as they read until 1.198): "Click: search at the
   AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (where the row has something to snipe, until 1.181 only at the AH, "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends; on a pick, since 1.167 also away from the AH and "Shift+click: hide it" on a completed one, how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
   FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`; on a craft pick, since 1.172, FRV-647, "Click: open in the
@@ -4228,7 +4248,7 @@ cut into slices of a few milliseconds a frame (below): 1 the recipes, vendors an
 scan's history, 4 the history of scans no pass saw, 5 the past averages, 6 and 7 the sold rates, 8 Learn, 9 your other
 characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your set picks, 13 the deposits, 14 the plan.
 
-* **A plan on the rows shown** (FRV-565): a changed Picks input with its trigger ticked ("inputs", 1.184) needs a plan,
+* **A plan on the rows shown** (FRV-565): a changed input of Picks with its trigger ticked ("inputs", 1.184) needs a plan,
   not new rows: it keeps them and runs steps 12 to 14 only, 0.2 s instead of 4 s on the maintainer's data (60 frames a
   second), the same rows and the same plan as a whole pass at that moment. It is a plan like any other (`pickAt`, the plan log, the sniper follows it, Keep edits and frozen picks stay).
   * It does so while `FM.RowsStand` says the rows are what a pass would make again: they are at most 10 minutes old
@@ -4434,9 +4454,9 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
 
   | Line | Tooltip | Click |
   | ---- | ------- | ----- |
-  | An auction you can buy (`buy`) | "Click: Buy takes this auction" and its other three clicks | Selects auctions (Selecting, below): Buy takes the selected ones, also above Up to |
-  | An auction without a buyout (`bid`) | "Click: bid on this auction (it has no buyout)" and the other three | The same; its bid box shows beside Buy while it is the only one selected, and Buy is off for it |
-  | A live price of a stackable item (`level`) | "Click: buy down to this price" | Units = all of others down to it, at most the row's Need (Shift held: all), Up to = this price. A right-click on a green one, also with Shift: Units and Up to down to the price above it. Neither while a purchase is on its way |
+  | An auction you can buy (`buy`) | "LMB: Buy takes this auction" and its other three clicks | Selects auctions (Selecting, below): Buy takes the selected ones, also above Up to |
+  | An auction without a buyout (`bid`) | "LMB: bid on this auction (it has no buyout)" and the other three | The same; its bid box shows beside Buy while it is the only one selected, and Buy is off for it |
+  | A live price of a stackable item (`level`) | "LMB: buy down to this price" | Units = all of others down to it, at most the row's Need (Shift held: all), Up to = this price. A right-click on a green one, also with Shift: Units and Up to down to the price above it. Neither while a purchase is on its way |
   | Yours (`own`) | "Your own auction." | - |
   | Gone, dim (`gone`) | "Gone: bought or no longer there." | - |
   | A snapshot's price, dim (`old`) | "A snapshot's price. Refresh checks it live." | - |
@@ -4859,7 +4879,7 @@ Overview group; its tooltip says what it holds.
   all rows takes about 30 ms and is kept until the rows, levels, numbers or (for Bags) your bags change; typing
   filters the sorted list (2 ms). The required level and vendor price of items the game has not loaded are asked for
   25 per frame while the pass runs
-* **Open item in Forever Marketplace** (Ctrl+Click by default, 1.198; Ctrl+Alt+click until 1.197) on any item opens the
+* **Open item in Forever Marketplace** (Ctrl+LMB by default, 1.198; Ctrl+Alt+click until 1.197) on any item opens the
   marketplace on this tab with the item found: its name in the search box, its row lit and scrolled into view, listed
   whatever Rarities and Level say until you type in the search box (an item without prices: the empty list says so). Where it
   works and how it is changed: *The clicks on an item anywhere*, above. With Items hidden (Settings > Tabs) it opens nothing
@@ -6268,9 +6288,9 @@ per purchase.
   edit's, `FM.FlipBoughtFor`; the plan's crafts that buy the same item are served first, crafts out of scope after it).
   Craft and Learn: the main material at the max material price (the item keeps its number); Flip:
   its units at the buy up to price; Favorites: as in the tab of its best use. The row tooltip names what it snipes:
-  on Picks how many AH purchases ("Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)"
+  on Picks how many AH purchases ("Shift+LMB: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)"
   once some were bought; 1.151, FRV-547: until 1.150 with every purchase's units, "..., its 3 AH purchases: 31 Heavy
-  Leather, 12 Thick Leather and 5 Salt"), on the other tabs with the units ("Shift+click: snipe 144 Heavy Leather up
+  Leather, 12 Thick Leather and 5 Salt"), on the other tabs with the units ("Shift+LMB: snipe 144 Heavy Leather up
   to 2s 75c"); the menu's entry is the short "Add plan to sniper", 1.104, FRV-383).
   * How many units the click adds (1.158, FRV-608, `ClickUnits` in `ui/table/Tooltips.lua`; it replaced FRV-185's
     `TracedBought` and "the same pick of the same plan adds nothing"): after it the sniper still buys, for the picks of
@@ -6304,9 +6324,9 @@ per purchase.
     least a second after the plan before, so two plans of one second stay two). The same
     pick again tops it up (1.158, FRV-608): what its entry is short of what the pick still has to buy is added to its
     units, its `sent`, the item's ceiling and its limit (`Topped`), the count goes on (4/4 becomes 4/9, "(4 / 9
-    bought, 5 added)"), the hint reads "Shift+click: add plan to sniper (adds 5 Rune Thread)" and the pick's tooltip "5
+    bought, 5 added)"), the hint reads "Shift+LMB: add plan to sniper (adds 5 Rune Thread)" and the pick's tooltip "5
     not added yet". Only when nothing is short it adds nothing: "Already sniping 2 items for Deviate Scale Belt with
-    this plan, nothing added", the hint "Shift+click: already sniped for this plan, adds nothing". Until 1.157 the
+    this plan, nothing added", the hint "Shift+LMB: already sniped for this plan, adds nothing". Until 1.157 the
     plan's time alone decided it, so a pick the follow below had left short (a done row of 4 from the morning, the
     evening's plan needing 5 more; an amount you raised; a click while a plan was being made) got nothing from any
     click. Every new plan
@@ -6325,7 +6345,7 @@ per purchase.
     no Shift+right-click needed. Only the
     units follow, the price stays the one sniped at; a Shift-click on a pick with nothing short sets this plan's "up to"
     price where that differs
-    ("this plan's price, no units added", the hint "Shift+click: sniped for this plan, sets this plan's prices (adds
+    ("this plan's price, no units added", the hint "Shift+LMB: sniped for this plan, sets this plan's prices (adds
     no units)"; review round 4: before, the click could not change the price at all). A traced pick the follow did not
     reach (its follow did not run, after an error) is updated by the click the same way ("updated to the new plan");
     an item removed from the list and sent again starts from 0 with that pick alone.
@@ -6970,9 +6990,10 @@ Picks skip).
   the item's next search answer after an auction's purchase ended `t,l,key,auctionID:buyout:auctions/...` (the 12 cheapest of
   others: whether a refused auction stays listed, and which ID the rest of a row gets)
 * `searchLog` (1.182.2, FRV-726, optional, per realm and faction; `scan/SearchQueue.lua`): the last 100 searches the Buy
-  tab, the Sell tab, Undercut scan and (since 1.186) the live check of flips asked for, oldest first, a line each when its answer was read or its time was up;
+  tab, the Sell tab, Undercut scan and (since 1.186) the live check of flips asked for, and since 1.199 (FRV-762) the one a click sends to
+  Blizzard's own window (`FM.SearchAH`, `ui/AHButton.lua`), oldest first, a line each when its answer was read or its time was up;
   not the sniper's, read by nothing in the AddOn: `minute,key,asker,kind,told,call,end,rows,ms` (`minute` base36 as
-  above; `asker` `buy`, `sell`, `undercut` or `flips`; `kind` `c` a stackable good, `i` sold per auction, `?` not known;
+  above; `asker` `buy`, `sell`, `undercut`, `flips` or `click`; `kind` `c` a stackable good, `i` sold per auction, `?` not known;
   `told` what told the kind: `ah`, `stack`, `gear`, `saved`, `key`, empty when nothing did; `call` `plain` =
   a stackable good's `SendSearchQuery`, `item` = `SendSellSearchQuery`, `key` (1.191) = the `SendSearchQuery` of the item's
   own key, `level` (1.196.5) = that of a key with the item's own item level; `end` `rows`, `empty`, `unread` (an answer
@@ -6981,7 +7002,9 @@ Picks skip).
   somebody else's search, under an item level ours did not ask for; `rows` the listings read, with `+` while the AH has more; `ms`
   from the call to the answer), and since 1.196.5 a tenth field, what went on at the AH since the search went out: the
   requests of anybody by kind (`search:2` = somebody else searched too), then the throttle events with their ms, as in
-  the sniper's timing log
+  the sniper's timing log. A `click`'s `kind` is `b` (a browse search), its `call` `name` (one item, by its name) or `keys`
+  (several, or one without a known name, by item ID; `key` is the first one), its `end` also `dropped` (the AH's throttle
+  refused it); two lines with one key in a row are the search and its one repeat
 
 ## Analysis outside the game
 

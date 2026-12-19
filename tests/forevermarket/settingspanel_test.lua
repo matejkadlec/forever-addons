@@ -234,7 +234,7 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         ahButtons = "General > At the Auction House",
         openWithAH = "General > At the Auction House", closeWithAH = "General > At the Auction House",
         clicks = "General > Keybinds", -- FRV-710
-        feedAuctionator = "General > Other AddOns", chatSummary = "General > Chat", chatLogin = "General > Chat",
+        feedAuctionator = "General > Integrations", chatSummary = "General > Chat", chatLogin = "General > Chat",
         -- FRV-546: the two tooltip options moved with their keys, the row tooltips' new ones
         tooltip = "Tooltips > Other tooltips", tableShiftTips = "Tooltips > Other tooltips",
         rowTips = "Tooltips > Row tooltips", rowTipMaterialNotes = "Tooltips > Row tooltips",
@@ -267,9 +267,9 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         if key:find("^tableMinCraft") or key:find("^tableMinFlip") then PLACES[key] = "Marketplace > Rows" end
         if key:find("^snipeOffer") or key:find("^snipePurchase") then PLACES[key] = "Sniper > Purchases" end
         if key:find("^snipeThr") then PLACES[key] = "Sniper > Price thresholds" end
-        if key:find("^tableAuto") then PLACES[key] = "Picks > Auto-refresh triggers" end -- FRV-721, with the checkbox in the window
+        if key:find("^tableAuto") then PLACES[key] = "General > Auto-refresh triggers" end -- FRV-721, with the checkbox in the window
     end
-    PLACES.tablePicksLock = "Picks > Auto-refresh triggers"
+    PLACES.tablePicksLock = "General > Auto-refresh triggers"
     for key, place in pairs(PLACES) do H.eq(keys[key], place, key) end
     for key in pairs(keys) do H.eq(PLACES[key] ~= nil, true, "no setting the list does not know: " .. key) end
     H.eq(FM.SettingsTab(), "General", "General first")
@@ -288,14 +288,16 @@ H.test("settings page: Auto-refresh and its triggers: greyed while it is off, ea
         end
         return table.concat(out, ",")
     end
-    H.eq(State(), "x grey" .. (",- grey"):rep(9), "the deep scan ticked, all greyed")
+    local defaults = "x,x,-,-,x,-,-,-,-,x" -- the scan, the feed, the filters, the recipes (FRV-765)
+    local greyed = defaults:gsub("[x-]", "%0 grey")
+    H.eq(State(), greyed, "the four defaults ticked, all greyed")
     local function Click(check, on)
         check:SetChecked(on)
         check.scripts.OnClick(check)
     end
     Click(master, true)
     H.same({ s.tablePicksLock, FM.AutoRefresh() }, { false, true }, "ticked: Auto-refresh on")
-    H.eq(State(), "x" .. (",-"):rep(9), "the triggers can be ticked")
+    H.eq(State(), defaults, "the triggers can be ticked")
     for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
         local check = CheckOf(made, trigger.key)
         local was = s[trigger.key]
@@ -306,7 +308,7 @@ H.test("settings page: Auto-refresh and its triggers: greyed while it is off, ea
     end
     Click(master, false)
     H.same({ s.tablePicksLock, FM.AutoTrigger("scan") }, { true, false }, "unticked: off, no trigger counts")
-    H.eq(State(), "x grey" .. (",- grey"):rep(9), "greyed again, its choice kept")
+    H.eq(State(), greyed, "greyed again, its choice kept")
     H.eq(plans(), 0, "nothing computed by any of it")
 end)
 
@@ -502,7 +504,9 @@ H.test("settings page: General's switches in their order, with their defaults an
         if place and place:find("^General") then order[#order + 1] = key .. (f.checked and "" or " off") end
     end
     H.same(order, { "market", "sniper", "autoDeepScan", "rescanWhileOpen", "undercutOnOpen", "flipCheck", "ahButtons",
-        "openWithAH off", "closeWithAH off", "clickFindGear", "clickSnipeMaterials", "clickSnipeCraftable", "chatSummary", "chatLogin", "feedAuctionator" }, "top to bottom")
+        "openWithAH off", "closeWithAH off", "tablePicksLock off", "tableAutoScan", "tableAutoFeed", "tableAutoMail off",
+        "tableAutoLogin off", "tableAutoInputs", "tableAutoBuy off", "tableAutoCraft off", "tableAutoAuctions off",
+        "tableAutoStock off", "tableAutoRecipes", "clickFindGear", "clickSnipeMaterials", "clickSnipeCraftable", "chatSummary", "chatLogin", "feedAuctionator" }, "top to bottom")
     local open, close = CheckOf(made, "openWithAH"), CheckOf(made, "closeWithAH")
     H.same({ close.point[4], close.enabled }, { 10 + 20, false }, "Close it with the AH: indented, greyed while its parent is off")
     open.checked = true
@@ -1261,7 +1265,7 @@ H.test("settings defaults: the box resets the Picks row, every tab's filters and
     Defaults(made, true, true)
     WindowsAre(FM, true, "the box ticked")
     H.same({ s.tableCircPct, s.watchQuietMin }, { 25, 5 }, "with this tab's settings, no other tab's")
-    H.same({ s.tablePicksLock, s.tableSort }, { true, "kept" }, "Auto-refresh too (FRV-721: on the page now), what is no setting stays")
+    H.same({ s.tablePicksLock, s.tableSort }, { false, "kept" }, "Auto-refresh is General's (FRV-765), what is no setting stays")
     H.eq(next(FM.DEFAULTS.upgradeSlots), nil, "the defaults' own tables are not handed out")
     local link = UndoLink(env)
     H.eq(link ~= nil, true, "the chat line offers Undo: " .. env.printed[#env.printed])
@@ -1400,31 +1404,31 @@ H.test("settings page: Keybinds: a button per action, the next click with its mo
         end
         return ""
     end
-    H.same({ Of("row.sticky").text, Of("row.watch").text, Of("row.history").text }, { "Ctrl+Alt+Click", "Not bound", "Middle click" },
+    H.same({ Of("row.sticky").text, Of("row.watch").text, Of("row.history").text }, { "Ctrl+Alt+LMB", "Not bound", "MMB" },
         "the clicks in use")
     -- listening: the next click on the button, whatever was held for the first one
     Click("row.watch", "LeftButton")
     H.same({ Of("row.watch").text, FM.SettingsBindListening() }, { "Click now...", "row.watch" }, "it listens")
     Click("row.watch", "Button4", "shift")
-    H.same({ Of("row.watch").text, FM.SettingsBindListening() }, { "Shift+Button 4", nil }, "bound")
+    H.same({ Of("row.watch").text, FM.SettingsBindListening() }, { "Shift+MB4", nil }, "bound")
     H.eq(FM.ClickBinding("row.watch"), "SHIFT-BUTTON4", "saved")
     H.eq(Message(), "", "nobody lost it")
     -- one at a time
     Click("row.watch")
     Click("row.history")
-    H.same({ Of("row.watch").text, Of("row.history").text }, { "Shift+Button 4", "Click now..." }, "another one listens instead")
+    H.same({ Of("row.watch").text, Of("row.history").text }, { "Shift+MB4", "Click now..." }, "another one listens instead")
     -- taken from another action of the same rows
     Click("row.history", "LeftButton", "ctrl alt")
-    H.same({ Of("row.history").text, Of("row.sticky").text }, { "Ctrl+Alt+Click", "Not bound" }, "the sticky click moved")
-    H.eq(Message(), "Ctrl+Alt+Click was Make tooltip sticky's, which is not bound now.", "and the line says so")
+    H.same({ Of("row.history").text, Of("row.sticky").text }, { "Ctrl+Alt+LMB", "Not bound" }, "the sticky click moved")
+    H.eq(Message(), "Ctrl+Alt+LMB was Make tooltip sticky's, which is not bound now.", "and the line says so")
     Click("row.snipeRestart")
     H.eq(Message(), "", "cleared by the next change")
     Click("row.snipeRestart", "LeftButton", "shift")
-    H.eq(Message(), "Shift+Click was Add plan to sniper's and Snipe item's, which are not bound now.", "two lose it")
+    H.eq(Message(), "Shift+LMB was Add plan to sniper's and Snipe item's, which are not bound now.", "two lose it")
     -- refused, nothing changed
     Click("row.recipe")
     Click("row.recipe", "RightButton")
-    H.same({ Of("row.recipe").text, Message() }, { "Ctrl+Click", "Right-click cannot be used: it opens the row menu." }, "a plain right-click")
+    H.same({ Of("row.recipe").text, Message() }, { "Ctrl+LMB", "RMB cannot be used: it opens the row menu." }, "a plain right-click")
     -- a right-click while nothing listens: no click at all
     Click("row.recipe", "RightButton")
     H.same({ Of("row.recipe").text, FM.ClickBinding("row.recipe"), Message() }, { "Not bound", "NONE", "" }, "not bound")
@@ -1443,7 +1447,7 @@ H.test("settings page: Keybinds: a button per action, the next click with its mo
     H.eq(FM.SettingsResetCount("General", false), 7, "one per action changed")
     Defaults(made, true)
     for _, action in ipairs(FM.CLICK_ACTIONS) do H.eq(FM.ClickBinding(action.id), action.default, action.id) end
-    H.eq(Of("row.recipe").text, "Ctrl+Click", "the buttons follow")
+    H.eq(Of("row.recipe").text, "Ctrl+LMB", "the buttons follow")
     H.same(FM.DEFAULTS.clicks, {}, "the default's own table untouched")
 end)
 
@@ -1463,7 +1467,7 @@ H.test("settings page: Keybinds: Esc, a click elsewhere and leaving the page kee
     keys.scripts.OnKeyDown(keys, "W")
     H.eq(FM.SettingsBindListening(), "row.history", "another key changes nothing")
     keys.scripts.OnKeyDown(keys, "ESCAPE")
-    H.same({ FM.SettingsBindListening(), propagate[2], keys:IsShown(), button.text }, { nil, false, false, "Middle click" },
+    H.same({ FM.SettingsBindListening(), propagate[2], keys:IsShown(), button.text }, { nil, false, false, "MMB" },
         "Esc: the old click, and the settings stay open")
     -- the mouse pressed elsewhere; on the button itself it is the click to come
     Listen()
@@ -1476,13 +1480,13 @@ H.test("settings page: Keybinds: Esc, a click elsewhere and leaving the page kee
     -- the page or the tab left: the group's box is hidden
     Listen()
     for _, f in ipairs(made.frames) do if f.scripts.OnHide then f.scripts.OnHide(f) end end
-    H.same({ FM.SettingsBindListening(), button.text }, { nil, "Middle click" }, "the page left")
+    H.same({ FM.SettingsBindListening(), button.text }, { nil, "MMB" }, "the page left")
     -- in combat the keyboard stays the game's: no frame that could keep every key
     env.InCombatLockdown = function() return true end
     Listen()
     H.same({ FM.SettingsBindListening(), keys:IsShown() }, { "row.history", false }, "in combat: no Esc, the rest works")
     button.scripts.OnClick(button, "Button5")
-    H.eq(FM.ClickText("row.history"), "Button 5", "bound")
+    H.eq(FM.ClickText("row.history"), "MB5", "bound")
     env.InCombatLockdown = function() return false end
     -- the marketplace off greys them
     FM.SetPartEnabled("market", false)
@@ -1508,11 +1512,11 @@ H.test("settings page: Keybinds: the Inventory actions, their options and notes 
         return table.concat(list, " ")
     end
     H.same({ Of("item.find").text, Of("item.snipe").text, Of("item.history").text, Of("item.watch").text },
-        { "Ctrl+Click", "Not bound", "Middle click", "Not bound" }, "the clicks in use")
+        { "Ctrl+LMB", "Not bound", "MMB", "Not bound" }, "the clicks in use")
     H.eq(Greyed(), "clickSnipeMaterials clickSnipeCraftable", "Add item to sniper is not bound: its options are grey")
     Of("item.snipe").scripts.OnClick(Of("item.snipe"), "LeftButton")
     Of("item.snipe").scripts.OnClick(Of("item.snipe"), "LeftButton")
-    H.same({ Of("item.snipe").text, Greyed() }, { "Shift+Click", "" }, "bound: they are live")
+    H.same({ Of("item.snipe").text, Greyed() }, { "Shift+LMB", "" }, "bound: they are live")
     local note
     for _, f in ipairs(made.texts) do if type(f.text) == "string" and f.text:find("Also: link to chat; more", 1, true) then note = f end end
     H.eq(note ~= nil, true, "the note beside it")

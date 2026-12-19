@@ -1,6 +1,6 @@
 -- ForeverMarket trade/Calc.lua (FM.RequestPass, FM.DataMoved, FM.EnsureTrade, FM.ReplanPicks), trade/PickState.lua,
 -- ui/table/*.lua: what starts a pass and what leaves the Picks plan as it is (FRV-673; held without Auto-refresh since
--- FRV-646). Auto-refresh on means here: with every trigger but "Picks inputs changed"; each trigger alone and that one:
+-- FRV-646). Auto-refresh on means here: with every trigger but "Filters changed"; each trigger alone and that one:
 -- triggers_test.lua (FRV-721). Rules:
 --   * what you change starts nothing, Auto-refresh on or off: an input of the plan (the Picks row, its checkboxes, the
 --     count, the formula, the dropdowns, Rarities, the filters, a setting, an ignored item), a setting the other tabs'

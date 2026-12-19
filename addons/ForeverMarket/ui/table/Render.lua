@@ -329,6 +329,7 @@ Render = function()
     end
     local tab = CurrentTab()
     if FM.FollowInputs then FM.FollowInputs() end -- one that waits for this window to open (FRV-721)
+    if FM.FollowTabInputs then FM.FollowTabInputs(tab) end -- what you set on the tab shown (FRV-765)
     local graph = (tab.graph and FM.PerfShow) and true or false
     -- the tab's own search text (FRV-26); not while you type in it
     if not T.frame.search:HasFocus() and (T.frame.search:GetText() or "") ~= (view.search[tab.gearOf or tab.id] or "") then
@@ -472,9 +473,10 @@ end
 
 -- A filter of a tab changed (its filters dialog, FRV-89; its Rarities, FRV-278; the filter row, FRV-326; the Upgrades
 -- and Items filters): the table shows the current tab again from its first row (FRV-360; the tab of the set and the tab
--- shown: a list of Items has its own place). It starts no computing (FRV-673): a filter that hides and shows rows that
--- are there applies at once; an input of the Picks plan, of Farm's pass or of Pawn's scoring waits for the next one, and
--- Refresh glows (FM.TabWaits)
+-- shown: a list of Items has its own place). A filter that hides and shows rows that are there applies at once. It starts
+-- no computing itself (FRV-673): an input of the Picks plan, of Farm's pass or of Pawn's scoring waits for the next one
+-- and Refresh glows (FM.TabWaits), or the trigger "Filters changed" starts it (FRV-765: FM.FollowInputs,
+-- FM.FollowTabInputs)
 function FM.TableFiltersChanged(setName)
     FM.TableFromTop(setName, CurrentTab().id)
     FM.RefreshTable()
@@ -497,6 +499,28 @@ end
 -- Whether the filters dialog should be open (the table shows it on Picks, Craft, Flip, Learn and Farm)
 function FM.FiltersWanted()
     return view.filtersOpen and true or false
+end
+
+-- Whether the window shows this tab now
+function FM.TableShows(tab)
+    return FM.TableShown() and CurrentTab() == tab
+end
+
+-- A changed filter of the tab shown computes it (the trigger "Filters changed", FM.FollowTabInputs): Farm, Upgrades and
+-- Items by themselves, Level up's route from the numbers there are; a tab whose numbers are older than the data gets
+-- them with the pass it shares, which makes a plan as each trigger does
+function FM.TableFollow(tab)
+    if tab.farm then
+        FM.ComputeFarm()
+    elseif tab.upgrades then
+        FM.RefreshUpgrades()
+    elseif tab.database then
+        FM.DatabaseRefresh()
+    else
+        if tab.levelUp then FM.LevelRelease() end
+        if FM.TabWaits(tab) then FM.RequestPass("inputs") end
+    end
+    FM.RefreshTable()
 end
 
 -- The refresh button of the table and of every sticky window (tabId: its row's tab; the tab shown when nil): what the tab
@@ -529,7 +553,7 @@ function FM.StickyContent(tabId, id, full)
     return nil
 end
 
--- Refresh glows while something waits for it on the tab shown (FRV-646, FRV-673): drawn with the table
+-- Refresh glows and pulses while something waits for it on the tab shown (FRV-646, FRV-673, FRV-763): drawn with the table
 function FM.TableRefreshGlow(on)
     local refresh = T.frame and T.frame.refresh
     local glow = refresh and refresh.waitGlow

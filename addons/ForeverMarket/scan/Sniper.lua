@@ -1300,7 +1300,7 @@ local function WithoutPlan(key, price, units)
     return not FM.IsSniped(key) or (Left(key)) == nil
 end
 
--- " (Shift+Right-click starts the count again)" after a click that added nothing: that click as it is bound now, nothing
+-- " (Shift+RMB starts the count again)" after a click that added nothing: that click as it is bound now, nothing
 -- while it is not (FRV-709)
 local function RestartNote(text)
     local keys = FM.GuideKeys("row.snipeRestart")

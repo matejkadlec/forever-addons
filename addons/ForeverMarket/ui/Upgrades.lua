@@ -1113,10 +1113,18 @@ end
 
 -- What waits for Refresh on the tab, or on a Gear view of Favorites and Ignored (FM.TabWaits): gear of its Level,
 -- Rarities and Set that is not scored yet; there only the items' own listings count
-function FM.UpgradesWaits(tab)
+local function TabFilter(tab)
     local filter = FM.UpgradesFilter()
     if tab.gearView then filter.minLevel = math.huge else filter.keys = nil end
-    return FM.UpgradeWaits(filter)
+    return filter
+end
+function FM.UpgradesWaits(tab)
+    return FM.UpgradeWaits(TabFilter(tab))
+end
+
+-- What decides which gear it scores (FM.TabInputs, FRV-765): that filter and a change of Pawn's scales
+function FM.UpgradesInputs(tab)
+    return { TabFilter(tab), FM.UpgradesStaleWhy() or false }
 end
 
 -- The line above the header once the rows' snapshot is an hour old (nil before)
