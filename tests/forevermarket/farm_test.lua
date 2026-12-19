@@ -8,7 +8,7 @@
 --     one with no spawn at all only when you killed it. A row's zone is the one with the most spawn points outside
 --     dungeons
 --   * a row's skin comes from ForeverArtisan's skinning log when it has the mob, from the farm log's own skins otherwise
---   * the skin of its level (FRV-695): a beast that can be skinned, with under 5 skins in either log and no known leather,
+--   * the skin of its level (FRV-695): a beast that can be skinned, with under 5 skins in either log,
 --     gives what your skins of every other mob within 2 levels gave, from 20 of them, as a guess; not those of mobs
 --     known for a special leather, and no item they gave fewer than 3 times. A spider, a vulture, a silithid or a crab
 --     (its ID, or Questie names silk, a buzzard's wing or a Gorishi gland for it) has none unless you skinned it
@@ -25,12 +25,12 @@
 --     a dungeon's; without Questie your farm log's mobs and ForeverArtisan's beasts are rows
 --   * your average (FRV-299): coins and every item of your corpses within 3 levels, AH or vendor, not the items
 --     Questie's drop table rates; nil under 10 corpses
---   * known skins (FRV-300): a beast known for its leather (Devilsaur Leather's three Devilsaurs, the mobs QuestieDB's
---     npcDrops names for Fel Leather) gives a skinner who may skin it one unit of the leather a skin, of it 4.5% Fel
---     Hide for Fel Leather, as a guess; ForeverArtisan's skins of it or the farm log's own replace it from the first 5
+--   * special leathers (FRV-300, FRV-761): a beast known for one (Devilsaur Leather's three Devilsaurs, the mobs QuestieDB's
+--     npcDrops names for Fel Leather) counts it only once it was counted: 5 skins of its own, 50 of its kind, or other
+--     players' 10. Until then its skin is the one of its level and the row names the leather (row.skinLeft), in every row
 --   * kinds of loot (FRV-664): other loot and coins from mobs of the row's kind ("coins", "beast", "none"), told by your
 --     corpses (looted, or skinned when more), else Questie's cloth from 5%, else whether it is a beast; under 10
---     corpses a mob with coins takes every mob's average, the others none. Known skins: from 50 skins of all the mobs of one leather what those gave, until
+--     corpses a mob with coins takes every mob's average, the others none. Special leathers: from 50 skins of all the mobs of one leather what those gave, until
 --     100 skins of the mob's own
 --   * luck (FRV-693): Gold/h is an ordinary hour. An item your average saw fewer than 3 times, and a drop of your own that
 --     came once and is a quarter or more of all the mob's corpses gave (coins and drops), count in the row's luck; an
@@ -43,8 +43,7 @@
 --     1, with the dungeon as their zone, a value per kill and no rate (no Gold/h, no Kills/h), a guess; sorted by
 --     Gold/h they come after every row with a rate, the most per kill first
 --   * routes (FRV-703): with Elites an elite no area holds in numbers (farmareas_test.lua has that rule and the limit by
---     its points) has a row: its points in one zone, the elites' pace up to that limit; the leather it is known for is not
---     guessed but named, its skin the one of its level until it has its own, its kind's or other players' skins
+--     its points) has a row: its points in one zone, the elites' pace up to that limit
 --   * your dungeon runs (FRV-704; runlog_test.lua has their sums): with Dungeons one row per dungeon, above its mobs
 
 local H = require("harness")
@@ -381,12 +380,12 @@ H.test("farm conf: whose drops, whose skin and whose pace decide it, the weakest
     local FM = Load()
     local worth = {}
     for _, case in ipairs({ { "your kills" }, { "your kills", "ForeverArtisan" }, { "your kills", "your skins" },
-        { "your kills", "its kind" }, { "your kills", "players" }, { "your kills", "known skin" }, { "your kills", "its level" },
+        { "your kills", "its kind" }, { "your kills", "players" }, { "your kills", "its level" },
         { "players" }, { "players", "your skins" }, { "players", "its level" }, { "Questie", "your skins" }, { nil, "players" } }) do
         worth[#worth + 1] = FM.FarmWorth(case[1], case[2])
     end
-    H.same(worth, { "yours", "yours", "yours", "yours", "players", "estimate", "estimate", "players", "players", "estimate",
-        "estimate", "estimate" }, "what a kill is worth: your skins of its kind are yours, a known leather is a guess")
+    H.same(worth, { "yours", "yours", "yours", "yours", "players", "estimate", "players", "players", "estimate",
+        "estimate", "estimate" }, "what a kill is worth: your skins of its kind are yours, those of its level an estimate")
     H.eq(FM.FarmConf({ worth = "yours", paceOwn = true }), "yours", "a mob's row: your pace at its level is enough")
     H.eq(FM.FarmConf({ worth = "yours", paceOwn = false }), "estimate", "the default pace")
     H.eq(FM.FarmConf({ worth = "yours", noRate = true }), "yours", "a dungeon's mob has no pace to guess")
@@ -537,9 +536,9 @@ H.test("farm skin pool: the skins of every mob of a leather, none counted twice 
         {},
     })
     H.same({ pool.n, pool.mobs, pool.items }, { 60, 3, { a = 35, b = 25 } }, "the longer log of each mob")
-    H.same({ FM.FarmSkinSource(0, 0, true, 49), FM.FarmSkinSource(0, 0, true, 50), FM.FarmSkinSource(99, 12, true, 120),
+    H.same({ FM.FarmSkinSource(0, 0, true, 49) or "none", FM.FarmSkinSource(0, 0, true, 50), FM.FarmSkinSource(99, 12, true, 120),
         FM.FarmSkinSource(100, 0, true, 120), FM.FarmSkinSource(0, 100, true, 120) },
-        { "known skin", "its kind", "its kind", "ForeverArtisan", "your skins" }, "from 50 of the kind until 100 of its own")
+        { "none", "its kind", "its kind", "ForeverArtisan", "your skins" }, "from 50 of the kind until 100 of its own")
     H.eq(FM.FarmSkinSource(3, 0, false, 120), "ForeverArtisan", "a mob not known for a leather has no kind")
 end)
 
@@ -818,21 +817,13 @@ H.test("farm tooltip: the Luck section only with rare drops, a trend under the m
     H.eq(at ~= nil and lines[at + 1]:find("more per kill", 1, true) ~= nil, true, "a dungeon row: per kill")
 end)
 
----------------------------------------------------------------- known skins (FRV-300) and dungeons (FRV-303)
+---------------------------------------------------------------- special leathers (FRV-300, FRV-761) and dungeons (FRV-303)
 
-H.test("farm known skins: one unit of the leather a skin, of Fel Leather 4.5% Fel Hide; own skins win from 5", function()
+H.test("farm skin source: a mob known for a leather has no skin of its own until 5 were counted (FRV-761)", function()
     local FM = Load()
-    local devilsaur = { leather = "15417", npcs = { 6498 } }
-    local fel = { leather = "248825", hide = "248824", hideShare = 0.045 }
-    H.same(FM.FarmKnownSkinItems(devilsaur), { ["15417"] = 1 }, "one Devilsaur Leather a skin")
-    local items = FM.FarmKnownSkinItems(fel)
-    Near(items["248825"], 0.955, "Fel Leather")
-    Near(items["248824"], 0.045, "Fel Hide")
-    local values = { ["248825"] = 10000, ["248824"] = 50000 }
-    Near(FM.FarmKnownSkinValue(fel, function(key) return values[key] end), 11800, "0.955 x 1g + 0.045 x 5g")
-    H.same({ FM.FarmSkinSource(0, 0, true), FM.FarmSkinSource(4, 4, true), FM.FarmSkinSource(0, 5, true),
-        FM.FarmSkinSource(5, 0, true) }, { "known skin", "known skin", "your skins", "ForeverArtisan" },
-        "a known skin until 5 skins of yours")
+    H.same({ FM.FarmSkinSource(0, 0, true) or "none", FM.FarmSkinSource(4, 4, true) or "none", FM.FarmSkinSource(0, 5, true),
+        FM.FarmSkinSource(5, 0, true), FM.FarmSkinSource(4, 4, true, 49, true, 10) },
+        { "none", "none", "your skins", "ForeverArtisan", "players" }, "nothing assumed under 5 skins of yours, but other players'")
     H.same({ FM.FarmSkinSource(1, 0, false), FM.FarmSkinSource(0, 5, false), FM.FarmSkinSource(0, 4, false) },
         { "ForeverArtisan", "your skins", nil }, "without one as before: ForeverArtisan's from the first, the farm log's from 5")
 end)
@@ -862,50 +853,113 @@ H.test("farm order by Gold/h: the rows with a rate first by Gold/h, the dungeon 
     H.same(order, { "c", "a", "d", "b" }, "c, a by Gold/h; then d, b by Per kill")
 end)
 
-H.test("farm pass: a Devilsaur shows its leather for a skinner with Elites on, a guess; none without skinning (FRV-300)", function()
+H.test("farm pass: a Devilsaur without skins is worth its drops, the leather named for a skinner, never assumed (FRV-761)", function()
     local world = {}
     for i = 1, 20 do world[i] = { i, i } end
     world = { [490] = world } -- Un'Goro Crater, 20 spawn points
     local npcs = { [6498] = Npc("Devilsaur", nil, world, { minLevel = 50, maxLevel = 51, rank = 1 }),
         [6499] = Npc("Ironhide Devilsaur", nil, world, { minLevel = 52, maxLevel = 53, rank = 1 }) }
-    local vendor = { [15417] = 0 }
-    local opts = { vendor = vendor, ah = { [15417] = 50000 }, buyers = { [15417] = 1000 }, filters = { farmElites = true } }
-    local rows = Pass60(npcs, {}, opts)
+    local drops = { [12808] = { [6498] = 60 } } -- of the Devilsaur alone
+    local function Rows(extra)
+        local opts = { vendor = { [15417] = 0, [12808] = 400 }, ah = { [15417] = 50000 }, buyers = { [15417] = 1000 },
+            filters = { farmElites = true } }
+        for k, v in pairs(extra or {}) do opts[k] = v end
+        return Pass60(npcs, drops, opts)
+    end
+    local rows = Rows()
     local dino = rows["Devilsaur"]
-    H.eq(dino ~= nil, true, "a row without any drop rate")
-    H.same({ dino.skinSource, dino.skinKey, dino.conf, dino.elite }, { "known skin", "15417", "estimate", true },
-        "Devilsaur Leather, known skin, a guess")
-    Near(dino.skin, 49999 * 0.95, "one Devilsaur Leather a skin: 1c under the AH price, after the cut")
-    H.eq(rows["Ironhide Devilsaur"] ~= nil, true, "the Ironhide Devilsaur too")
-    H.eq(Pass60(npcs, {}, { vendor = vendor, ah = { [15417] = 50000 }, buyers = { [15417] = 1000 } })["Devilsaur"], nil,
-        "an elite: not without the checkbox")
-    H.eq(Pass60(npcs, {}, { vendor = vendor, ah = { [15417] = 50000 }, buyers = { [15417] = 1000 }, filters = { farmElites = true },
-        skill = 0 })["Devilsaur"], nil, "no skinning: none")
-    H.eq(Pass60(npcs, {}, { vendor = vendor, ah = { [15417] = 50000 }, buyers = { [15417] = 1000 }, filters = { farmElites = true },
-        skill = 250 })["Devilsaur"], nil, "skinning too low for level 51 (255): none")
+    H.same({ dino.skinSource, dino.skin, dino.perKill, dino.conf, dino.elite }, { nil, 0, 240, "estimate", true }, "its drops alone")
+    H.eq(dino.skinLeft.key, "15417", "Devilsaur Leather is named")
+    Near(dino.skinLeft.value, 49999 * 0.95, "with its price: 1c under the AH's, after the cut")
+    H.eq(rows["Ironhide Devilsaur"], nil, "nothing known of the Ironhide Devilsaur: no row")
+    H.eq(Rows({ filters = {} })["Devilsaur"], nil, "an elite: not without the checkbox")
+    H.eq(Rows({ skill = 0 })["Devilsaur"].skinLeft, nil, "no skinning: no leather named")
+    H.eq(Rows({ skill = 250 })["Devilsaur"].skinLeft, nil, "nor with a skill too low for level 51 (255)")
 end)
 
-H.test("farm pass: Mount Hyjal's beasts from Fel Leather's npcDrops, 4.5% Fel Hide; your 5 skins replace it (FRV-300)", function()
+H.test("farm pass: Mount Hyjal's beasts count Fel Leather only from your 5 skins of the mob (FRV-761)", function()
     local world = {}
     for i = 1, 20 do world[i] = { i, i } end
     world = { [616] = world } -- Mount Hyjal
     local npcs = { [99001] = Npc("Hyjal Bear", nil, world, { minLevel = 58, maxLevel = 60 }),
         [99002] = Npc("Hyjal Stag", nil, world, { minLevel = 58, maxLevel = 60 }) }
-    local opts = { vendor = { [248825] = 10000, [248824] = 50000 }, npcDrops = { [248825] = { 99001, 99002 } } }
-    local rows = Pass60(npcs, {}, opts)
-    local bear = rows["Hyjal Bear"]
-    H.same({ bear ~= nil, bear.skinSource, bear.skinKey, bear.conf }, { true, "known skin", "248825", "estimate" }, "Fel Leather, a guess")
-    Near(bear.skin, 11800, "0.955 Fel Leather and 0.045 Fel Hide a skin")
-    H.eq(rows["Hyjal Stag"] ~= nil, true, "the stag too")
-    -- 5 skins of your own: they count instead
+    local opts = { vendor = { [248825] = 10000, [248824] = 50000, [12808] = 400 }, npcDrops = { [248825] = { 99001, 99002 } } }
+    local drops = { [12808] = { [99001] = 50, [99002] = 50 } }
+    local rows = Pass60(npcs, drops, opts)
+    for _, name in ipairs({ "Hyjal Bear", "Hyjal Stag" }) do
+        local row = rows[name]
+        H.same({ row.skinSource, row.skin, row.perKill, row.skinLeft }, { nil, 0, 200, { key = "248825", value = 10000 } },
+            name .. ": its drops, Fel Leather named")
+    end
+    -- 5 skins of your own: they count
     local farm = { active = 1800, kills = 50, skinRepair = 1, mobs = {
         ["99001"] = { n = "Hyjal Bear", lv = 59, l = 5, k = 5, c = 0, s = 5, d = {}, sk = { ["248825"] = 10 } } } }
-    rows = Pass60(npcs, {}, { vendor = opts.vendor, npcDrops = opts.npcDrops, farm = farm })
-    H.same({ rows["Hyjal Bear"].skinSource, rows["Hyjal Bear"].skin }, { "your skins", 20000 }, "two Fel Leather a skin, yours")
-    H.eq(rows["Hyjal Stag"].skinSource, "known skin", "the stag you never skinned stays a known skin")
+    opts.farm = farm
+    rows = Pass60(npcs, drops, opts)
+    H.same({ rows["Hyjal Bear"].skinSource, rows["Hyjal Bear"].skin, rows["Hyjal Bear"].skinLeft }, { "your skins", 20000, nil },
+        "two Fel Leather a skin, yours")
+    H.same({ rows["Hyjal Stag"].skinSource, rows["Hyjal Stag"].skinLeft.key }, { nil, "248825" }, "not of the stag you never skinned")
     farm.mobs["99001"].s = 4
-    rows = Pass60(npcs, {}, { vendor = opts.vendor, npcDrops = opts.npcDrops, farm = farm })
-    H.eq(rows["Hyjal Bear"].skinSource, "known skin", "4 skins of yours: still the known skin")
+    rows = Pass60(npcs, drops, opts)
+    H.same({ rows["Hyjal Bear"].skinSource, rows["Hyjal Bear"].skinLeft.key }, { nil, "248825" }, "4 skins of yours: not yet")
+end)
+
+H.test("farm pass: an area of fel beasts takes the skin of its level and names Fel Leather; 50 skins of the kind count it (FRV-761)", function()
+    local function Field(x)
+        local list = {}
+        for i = 0, 9 do list[i + 1] = { x + i % 5, 40 + math.floor(i / 5) } end
+        return { [616] = list }
+    end
+    local at = { minLevel = 58, maxLevel = 60 }
+    local npcs = { [99001] = Npc("Hyjal Bear", nil, Field(20), at), [99002] = Npc("Hyjal Stag", nil, Field(21), at) }
+    local drops = { [12808] = { [99001] = 50, [99002] = 50 } }
+    local function Area(id, mob)
+        local _, FM = Pass60(npcs, drops, { sizes = { [616] = { 1452, 2000, 2000 } }, npcDrops = { [248825] = { 99001, 99002 } },
+            vendor = { [248825] = 10000, [8170] = 1000, [12808] = 400 }, farm = { skinRepair = 1, mobs = { [id] = mob } } })
+        local row = FM.farm.rows[1]
+        local names = {}
+        for i, m in ipairs(row.mobs) do names[i] = m.name end
+        table.sort(names)
+        local byName = {}
+        for _, m in ipairs(row.mobs) do byName[m.name] = m.row end
+        return row, byName, names
+    end
+    local function Mob(n, s, sk) return { n = n, lv = 59, l = 0, k = 0, c = 0, s = s, d = {}, sk = sk } end
+    local row, mobs, names = Area("1", Mob("Old Bear", 30, { ["8170"] = 30 }))
+    H.same({ row.area, names }, { true, { "Hyjal Bear", "Hyjal Stag" } }, "one area of both")
+    for _, name in ipairs(names) do
+        H.same({ mobs[name].skinSource, mobs[name].skin, mobs[name].skinLeft }, { "its level", 1000, { key = "248825", value = 10000 } },
+            name .. ": a Rugged Leather, as any beast of its level")
+    end
+    -- the tooltip's note: once per leather with its mobs
+    local FM = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
+        "trade/Places.lua", "trade/Legacy.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
+        "trade/Farm.lua", "trade/FarmAreas.lua", H.MARKET_TABLE })
+    FM.InitializeSavedData()
+    local function Notes(r)
+        local notes = {}
+        for _, line in ipairs(FM.TableUI.RowLines({ farm = true }, r)) do
+            local text = line.text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            if text:find("not counted", 1, true) then notes[#notes + 1] = text end
+        end
+        return notes
+    end
+    local notes = Notes(row)
+    H.eq(#notes, 1, "one line")
+    H.eq(notes[1]:find("each) of Hyjal Bear, Hyjal Stag is not counted until you have skinned 5 of a mob", 1, true) ~= nil
+        or notes[1]:find("each) of Hyjal Stag, Hyjal Bear is not counted until you have skinned 5 of a mob", 1, true) ~= nil, true, notes[1])
+    -- an elite with a Route row says it there; more than 3 mobs are counted, not named
+    for _, m in ipairs(row.mobs) do m.row.route = true end
+    H.eq(#Notes(row), 0, "not of a mob with a Route row")
+    local left = { key = "248825", value = 10000 }
+    for i, m in ipairs(row.mobs) do m.row.route = nil; m.name = "Mob " .. i end
+    for i = 3, 5 do row.mobs[i] = { name = "Mob " .. i, share = 0, row = { perKill = 5, skinLeft = left } } end
+    H.eq(Notes(row)[1]:find("of Mob 1, Mob 2, Mob 3 and 2 more is not counted", 1, true) ~= nil, true, "3 names and how many more")
+    -- 50 skins of the kind
+    row = Area("99001", Mob("Hyjal Bear", 50, { ["248825"] = 25, ["8170"] = 25 }))
+    for _, m in ipairs(row.mobs) do
+        H.same({ m.row.skinSource, m.row.skin, m.row.skinLeft }, { "its kind", 5500, nil }, m.name .. ": half a Fel and half a Rugged Leather")
+    end
 end)
 
 H.test("farm pass: a beast never killed is valued without humanoids' loot, its skin by its kind's measured shares (FRV-664)", function()
@@ -939,15 +993,17 @@ H.test("farm pass: a beast never killed is valued without humanoids' loot, its s
     local ravener = rows["Fleshflay Ravener"]
     H.same({ ravener.lootKind, ravener.coins, ravener.loot }, { "coins", 1000, 40000 }, "a humanoid keeps coins and gear, of humanoids")
     H.same({ rows["Ashen Acolyte"].coins, rows["Ashen Acolyte"].dropSource }, { 1000, "your kills" }, "your own kills as before")
-    -- 48 skins of the kind: one unit of the known leather a skin, as before
+    -- 48 skins of the kind: nothing is assumed for the stag (FRV-761)
     opts.farm = Farm(48)
     rows = Pass60(npcs, drops, opts)
-    H.same({ rows["Hyjal Stag"].skinSource, rows["Hyjal Bear"].skinSource }, { "known skin", "your skins" }, "under 50: the constants")
+    H.same({ rows["Hyjal Stag"].skinSource or "none", rows["Hyjal Bear"].skinSource }, { "none", "your skins" }, "under 50")
+    H.same({ rows["Hyjal Stag"].skin, rows["Hyjal Stag"].skinLeft.key }, { 0, "248825" }, "the leather is named")
     -- no corpse of a beast: no other loot rather than the humanoids'
     opts.farm = Farm(48)
     opts.farm.mobs["99001"] = nil
+    drops[12808] = { [99002] = 50 }
     stag = Pass60(npcs, drops, opts)["Hyjal Stag"]
-    H.same({ stag.loot, stag.lootKills, stag.conf }, { 0, nil, "estimate" }, "no average of beasts: only the skin")
+    H.same({ stag.loot, stag.lootKills, stag.conf }, { 0, nil, "estimate" }, "no average of beasts: only its drop")
 end)
 
 H.test("farm pass: a beast nobody skins is told by its drop or its ID, a mob nothing tells about keeps the average of all (FRV-664)", function()
@@ -1151,7 +1207,7 @@ H.test("farm pass: an elite that stands nowhere in numbers is a route row, never
     for i, mob in ipairs(FM.farm.rows[2].mobs) do mobs[i] = mob.name .. (mob.killed and "" or " (not counted)") end
     H.same(mobs, { "Ravasaur", "Devilsaur (not counted)" }, "the area of the ravasaurs without it")
     H.eq(FM.farm.rows[2].danger.names[1], "Devilsaur", "which it warns of")
-    -- the leather it is known for is not guessed, but named with its price
+    -- the leather it is known for is named with its price, not counted
     H.same({ dino.skinSource, dino.skin, dino.skinLeft }, { nil, 0, { key = "15417", value = 20000 } }, "no skin")
     local _, off = Pass60(Crater(), drops, Opts({ filters = {} }))
     H.same(Kinds(off), { "Ravasaur: area" }, "Elites off: no route")
@@ -1727,13 +1783,13 @@ H.test("farm level skins: every other mob within 2 levels, no special leather, n
     H.eq(FM.FarmLevelSkins({ Log("Bear", 50, 20, { ["9"] = 2 }) }, 50, "Raptor"), nil, "no item left: none")
 end)
 
-H.test("farm skin source: the level's skin after the known leather, until 5 skins of its own in either log (FRV-695)", function()
+H.test("farm skin source: the level's skin until 5 skins of its own in either log, after its kind's (FRV-695, FRV-761)", function()
     local FM = Load()
     H.same({ FM.FarmSkinSource(0, 0, false, nil, true), FM.FarmSkinSource(4, 4, false, nil, true),
         FM.FarmSkinSource(5, 0, false, nil, true), FM.FarmSkinSource(0, 5, false, nil, true) },
         { "its level", "its level", "ForeverArtisan", "your skins" }, "its own from 5")
-    H.same({ FM.FarmSkinSource(0, 0, true, nil, true), FM.FarmSkinSource(0, 0, true, 50, true) }, { "known skin", "its kind" },
-        "a known leather first")
+    H.same({ FM.FarmSkinSource(0, 0, true, nil, true), FM.FarmSkinSource(0, 0, true, 50, true) }, { "its level", "its kind" },
+        "a mob known for a leather too, until 50 skins of its kind")
     H.eq(FM.FarmSkinSource(0, 4, false, nil, false), nil, "no pool: no skin, as before")
 end)
 
@@ -1891,7 +1947,7 @@ end)
 H.test("farm skin source: other players' skins after 5 of your own and your skins of its kind, before every guess (FRV-699)", function()
     local FM = Load()
     H.same({ FM.FarmSkinSource(0, 0, false, nil, true, 12), FM.FarmSkinSource(4, 4, false, nil, false, 12),
-        FM.FarmSkinSource(0, 0, true, 10, false, 12) }, { "players", "players", "players" }, "before the level's and the known leather")
+        FM.FarmSkinSource(0, 0, true, 10, false, 12) }, { "players", "players", "players" }, "before the level's")
     H.same({ FM.FarmSkinSource(5, 0, false, nil, true, 12), FM.FarmSkinSource(0, 5, false, nil, true, 12),
         FM.FarmSkinSource(0, 0, true, 50, false, 12) }, { "ForeverArtisan", "your skins", "its kind" }, "your own first")
     H.eq(FM.FarmSkinSource(1, 0, false, nil, false, nil), "ForeverArtisan", "without them one skin counts, as before")

@@ -500,8 +500,7 @@ local function PaceLine(r)
 end
 
 -- Where a mob's drops and its skin come from, as an area's tooltip says it behind their value
-local SKIN_FROM = { ["known skin"] = "the leather it is known for", ["its kind"] = "your skins of its kind",
-    ["its level"] = "your skins of its level" }
+local SKIN_FROM = { ["its kind"] = "your skins of its kind", ["its level"] = "your skins of its level" }
 local function MobText(of)
     local corpse = (of.perKill or 0) - (of.skin or 0)
     local drops = of.dropSource == "your kills" and "your kills" or of.dropSource == "players" and PlayersText(of)
@@ -520,6 +519,29 @@ end
 -- gives, the ones not worth killing as skipped; what a kill brings on average, item by item; why that pace; its rare
 -- drops. By zone's row: the zone with what its other spots bring, then its best area the same way
 local AREA_MOBS, AREA_ITEMS = 10, 8
+
+-- The special leathers of an area's mobs that nobody has counted yet (FRV-761), a line per leather with the mobs known for
+-- it, skipped ones too; not of an elite with a Route row, which says it itself
+local function LeathersLeft(mobs)
+    local lines, byKey = {}, {}
+    for _, mob in ipairs(mobs) do
+        local left = mob.row and not mob.row.route and mob.row.skinLeft
+        if left then
+            local line = byKey[left.key]
+            if not line then
+                line = { key = left.key, value = left.value, names = {} }
+                byKey[left.key], lines[#lines + 1] = line, line
+            end
+            line.names[#line.names + 1] = mob.name or "?"
+        end
+    end
+    for _, line in ipairs(lines) do
+        local more = #line.names - 3
+        Note(string_format("  %s (", Name(line.key)) .. Money(line.value) .. GREY .. string_format(" each) of %s%s is not counted until you have skinned 5 of a mob",
+            table.concat(line.names, ", ", 1, math_min(3, #line.names)), more > 0 and string_format(" and %d more", more) or ""))
+    end
+end
+
 local function AreaTooltip(r)
     TT:AddLine(r.zoneRow and (r.zone or "?") or r.mobName or "?", 1, 0.82, 0)
     Note(string_format("%sLevel %s%s, %s%s (%.1f, %.1f)", r.zoneRow and "Its best area: " or "", FarmLevel(r), r.elite and " elite" or "",
@@ -583,6 +605,7 @@ local function AreaTooltip(r)
         end
     end
     if skipped > 0 then Note(string_format("  %d more mobs, skipped", skipped)) end
+    LeathersLeft(r.mobs)
     Header("A kill there on average")
     local coins, loot = FM.FarmAreaMean(r, "coins"), FM.FarmAreaMean(r, "loot")
     if coins >= 0.5 then Line("Coins", Money(coins)) end
@@ -690,7 +713,6 @@ local function FarmTooltip(r)
         elseif not r.noRate and not r.paceOwn then
             why[#why + 1] = "the default kills per hour"
         end
-        if r.skinSource == "known skin" then why[#why + 1] = "the leather it is known for, until 5 skins of yours" end
         if r.skinSource == "players" then why[#why + 1] = "other players' skins, until 5 of yours" end
         if r.skinSource == "its level" then why[#why + 1] = "skins of its level, until 5 of its own" end
         ConfidenceLine(r, why)
@@ -724,13 +746,10 @@ local function FarmTooltip(r)
     end
     if restN > 0 then TT:AddLine(string_format("  %s%d more drops = |r%s", GREY, restN, Money(rest)), 1, 1, 1, true) end
     if (r.skin or 0) > 0 then
-        -- a beast known for its leather counts one unit of it a skin until 5 skins of yours
-        -- (FRV-300), from 50 skins of all the mobs known for that leather what those gave (FRV-664); any other beast
-        -- what your skins of the mobs within 2 levels of it gave (FRV-695)
+        -- a beast known for its leather counts from 50 skins of all the mobs known for it what those gave (FRV-664); one
+        -- without 5 skins of its own what your skins of the mobs within 2 levels of it gave (FRV-695)
         local source = r.skinSource or ""
-        if source == "known skin" then
-            source = "known for it, one unit a skin"
-        elseif source == "its kind" then
+        if source == "its kind" then
             source = string_format("your %d skins of %s known for %s", r.skinN or 0,
                 r.skinMobs == 1 and "the 1 mob" or string_format("the %d mobs", r.skinMobs or 0), Name(r.skinLeather))
         elseif source == "its level" then
@@ -769,16 +788,15 @@ local function FarmTooltip(r)
             end
         end
     end
-    -- the leather a route's elite is known for, no guess of the row's (FRV-703)
+    -- the leather it is known for, which nobody has counted yet (FRV-761)
     if r.skinLeft then
         Note(string_format("  Its %s (", Name(r.skinLeft.key)) .. Money(r.skinLeft.value) .. GREY
             .. " each) is not counted until you have skinned 5 of them")
     end
     if (r.skin or 0) > 0 then
-        -- the Legacy perk Bountiful Harvest (FRV-413): your own skins hold what it found, a known skin's guess is one
-        -- without the perk (FRV-664), other players' skins (FRV-699) say nothing about yours
-        local harvest = r.skinSource ~= "players" and FM.BountifulHarvestText
-            and FM.BountifulHarvestText("skins", r.skinSource == "known skin")
+        -- the Legacy perk Bountiful Harvest (FRV-413): your own skins hold what it found, other players' skins (FRV-699)
+        -- say nothing about yours
+        local harvest = r.skinSource ~= "players" and FM.BountifulHarvestText and FM.BountifulHarvestText("skins")
         if harvest then Note(harvest) end
     end
     Sec("hour")
