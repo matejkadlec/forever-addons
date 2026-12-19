@@ -5,7 +5,8 @@
 --     click. The marketplace's rows may have the same clicks. A plain click and a plain right-click are refused
 --   * while you type in the chat the game's chat link click only links
 --   * gear on the Dressing Room's click: "Also apply for gear items" on, the action runs and a Dressing Room this click
---     opened closes again, never in combat, never one open before; off, only the Dressing Room
+--     opened closes again, never in combat, never one open before, never while the marketplace is off or Items hidden
+--     (nothing opened); off, only the Dressing Room
 --   * one action per click and item, whichever ways see the click
 --   * the middle and extra buttons: the item of the GameTooltip of the frame under the mouse, at the press and still
 --     there at the release, never a marketplace row; a secret answer is no item. Listened to only while such a click is bound
@@ -70,7 +71,13 @@ local function World(saved)
         chunk("ForeverMarket", FM)
     end
     local function Runs(name) return function(key) w.ran[#w.ran + 1] = name .. " " .. tostring(key) end end
-    FM.TableFind, FM.ShowPriceGraph, FM.WatchOpen = Runs("find"), Runs("history"), Runs("watch")
+    local find = Runs("find")
+    FM.TableFind = function(key) -- as ui/table/Render.lua: false while the marketplace is off or Items hidden (w.closed)
+        find(key)
+        if w.closed then return false, w.closed end
+        return true
+    end
+    FM.ShowPriceGraph, FM.WatchOpen = Runs("history"), Runs("watch")
     env.clock = 100
     env.FireEvent("PLAYER_LOGIN")
     return w
@@ -189,6 +196,15 @@ H.test("item clicks: the game's modified item click, after its own handling: Ctr
     w.FM.GetSettings().clickFindGear = false
     H.same({ Click(w, VEST, "ctrl"), w.env.DressUpFrame.shown }, { "", true }, "the option off: the Dressing Room only")
     H.eq(Click(w, CLOTH, "ctrl"), "find 2592", "other items as before")
+end)
+
+H.test("item clicks: the marketplace off or Items hidden: the Dressing Room of a click on gear stays (review round 1 of PR 288)", function()
+    local w = World()
+    for _, why in ipairs({ "off", "hidden", false }) do
+        w.closed, w.env.DressUpFrame.shown = why or nil, false
+        H.eq(Click(w, VEST, "ctrl"), "find 2470", "asked once")
+        H.eq(w.env.DressUpFrame.shown, why ~= false, tostring(why) .. ": open only when the item did not open")
+    end
 end)
 
 H.test("item clicks: one action per click and item", function()

@@ -4000,7 +4000,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     item, also when a bag AddOn's button and the game's both report it
   * **"Also apply for gear items"** (`clickFindGear`, on): matters while Open item has the game's Dressing Room click
     (`DRESSUP`, Ctrl+click) and the item can be tried on (`C_Item.IsDressableItemByID`). On: the item opens, and the Dressing
-    Room this click opened closes again (not in combat; one open before stays, showing the item). Off: only the Dressing Room
+    Room this click opened closes again (not in combat; one open before stays, showing the item; with the marketplace off
+    or Items hidden nothing opens, so the Dressing Room stays). Off: only the Dressing Room
   * **Add item to sniper** (FRV-712): with "Add craft materials to sniper instead" (`clickSnipeMaterials`, on) an item with a
     recipe (its Craft or Learn row's, `FM.TableCraftUse`) opens **Snipe materials...**; with "Only switch to materials if
     craftable" (`clickSnipeCraftable`, on) only when this character knows the recipe and has every crafting station it needs,

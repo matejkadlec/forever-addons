@@ -47,9 +47,10 @@ function FM.ItemSnipe(key)
     end
 end
 
--- item: { key = the item's key as its row has it, id = its item ID as a key }
+-- item: { key = the item's key as its row has it, id = its item ID as a key }. item.find returns whether the marketplace
+-- opened (not while it is off or Items is hidden)
 local RUN = {
-    ["item.find"] = function(item) FM.DatabaseFind(item.id) end, -- guide: item.find
+    ["item.find"] = function(item) return FM.DatabaseFind(item.id) end, -- guide: item.find
     ["item.snipe"] = function(item) FM.ItemSnipe(item.id) end, -- guide: item.snipe
     ["item.history"] = function(item) FM.ShowPriceGraph(item.key) end, -- guide: item.history
     ["item.watch"] = function(item) FM.WatchOpen(item.key) end, -- guide: item.watch
@@ -224,10 +225,11 @@ local function ItemClicked(click, action, key, hooked)
     })
     if not run then return false end
     if not Once(key) then return true end
-    if close then
+    local opened = RUN[action.id]({ key = key, id = key })
+    -- the marketplace off or Items hidden: nothing opened, so the Dressing Room stays (the chat says why)
+    if close and opened then
         for _, frame in ipairs(openedNow) do HideUIPanel(frame) end
     end
-    RUN[action.id]({ key = key, id = key })
     return true
 end
 

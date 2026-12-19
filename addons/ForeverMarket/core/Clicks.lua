@@ -283,7 +283,7 @@ end
 -- none); typing, chatLink: you are typing in the chat, it is the game's chat link click (the item's link, nothing of
 -- ours); dressUp: it is the game's Dressing Room click; dressable: the item can be tried on; gear: "Also apply for gear
 -- items"; opened: this click opened the Dressing Room; combat. Returns whether the action runs, and whether the Dressing
--- Room closes again (only for item.find, never in combat)
+-- Room closes again once the item is open (only for item.find, never in combat)
 function FM.ItemClickPlan(c)
     if not c.action or (c.typing and c.chatLink) then return false, false end
     if c.action ~= "item.find" or not c.dressUp then return true, false end
