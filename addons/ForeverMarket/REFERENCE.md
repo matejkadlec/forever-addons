@@ -3443,10 +3443,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       to 30 minutes between them the middle one is the point's (`FM.FarmRouteRespawn`); of several points the shortest:
       where you came back the soonest tells the most about the respawn. A longer gap was a break, a shorter one two mobs.
       Two of its points within 150 yards of each other take turns, so they tell nothing
-    * **Value:** a kill as any mob's. Of its skin only your own skins, those of its kind (from 50), other players' counts
-      or the skins of its level: a leather it is known for (Known skins, below) is not guessed, the whole row would hang on
-      it. The tooltip names it with its price: "Its Devilsaur Leather (78s 11c each) is not counted until you have skinned
-      5 of them"
+    * **Value:** a kill as any mob's, its skin too (Special leathers, below)
     * **Row tooltip:** "A route: 3 spawn points in the zone, shared by everyone on the realm. At most 18 kills an hour.",
       then a mob's, with the limit and whose respawn it is under Kills per hour. Conf. is Estimate while the limit is the
       assumed respawn's. The pass lists every route; By zone and Only what I measured (below) leave them out
@@ -3504,8 +3501,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       class); nothing of your average comes on top. Luck (above) is a drop seen on fewer than 3 corpses, or one that
       falls less than once an hour
     * **Skin:** your skins of the mob from 5; your skins of its kind once those are 50 (below); else other players' from
-      10 skins (`SKINS_FROM`), for a skinner whose skill may skin it; else the known leather, then the skins of its
-      level. Every item of them counts, also one seen once: on the 90 mobs with 80 or more shared skins 10 skins drawn at
+      10 skins (`SKINS_FROM`), for a skinner whose skill may skin it; else the skins of its level.
+      Every item of them counts, also one seen once: on the 90 mobs with 80 or more shared skins 10 skins drawn at
       random were 27% off what all of them say on average, and 33% with the items seen under 3 times left out
     The tooltip names them: "79 corpses of other players, quest items at Questie's rates", "17 skins of other players",
     and ends with "Drop chances from Forever Drop Tables, CC BY-SA 4.0"
@@ -3536,7 +3533,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     **Only of mobs like the row's** (1.174, FRV-664; until then of every mob at that level, so a beast got the coins,
     greens and cloth of humanoids and the average Hyjal beast was shown at twice its worth): `FM.FarmLootKind` tells three
     kinds. **coins**: a coin was in any of your corpses of it, or, under 3 corpses, Questie rates a cloth (Linen to Runecloth) at 5% or more for it (65 of the maintainer's
-    66 such mobs drop coins); **beast**: no coins, and skinned (your skins, a leather it is known for, or one from Light
+    66 such mobs drop coins); **beast**: no coins, and skinned (your skins, a special leather it is known for, or one from Light
     to Rugged Leather that Questie names for it) or with a drop of Questie's table that only beasts have (`BEAST_ITEMS`:
     spiders by Ironweb Spider Silk, scorpids by Glowing Scorpid Blood, buzzards and rocs by Buzzard Wing, gorillas by
     Gorilla Fang, Un'Goro's silithids by Gorishi Scent Gland, bats by Evil Bat Eye) or on the list of the other hostile beasts
@@ -3567,8 +3564,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     area, your own pace in it (1.195, FRV-702; until 1.194 the pace of your level was enough, as it still is for a mob's
     row). **Players** (1.195, FRV-699) = other players' counts give the corpse or the skin of any of them
     (`FM.FarmWorth`, `FM.FarmWeaker`: the weakest source decides), at a pace of yours, there or of their level.
-    **Estimate** = any of it is Questie's rates, your average of other mobs, the default pace, a known leather or the
-    skins of its level (1.93, FRV-300; 1.190, FRV-695), or your own drops at a pace you have not measured in the area.
+    **Estimate** = any of it is Questie's rates, your average of other mobs, the default pace or the skins of its
+    level (1.190, FRV-695), or your own drops at a pace you have not measured in the area.
     The tooltip's Confidence line, for Players and Estimate, names every reason. An item without a buyers figure or cut
     by the market's depth no longer makes a row a guess: its own line in the tooltip says it
   * Row tooltip of a mob's row (a dungeon's, or without Questie): one line per part with its source (Coins, Other
@@ -3584,29 +3581,30 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Where (1.85.10, FRV-296): only spawn points outside dungeons (Questie's dungeon zones) are in an area. Dungeon mobs
     are left out, also ones you killed (unless Dungeons is checked, below), and so is a mob Questie knows no spawn of. The
     tab lists every area, every route and every dungeon of your runs (1.197), and the best 60 of the other rows with a rate
-  * Known skins (1.93, FRV-300, `KNOWN_SKINS`): a beast known for its leather gives a skinner whose skill may skin
-    it one unit of that leather a skin before you have skinned it (one item a skin, as 1,926 of the maintainer's skins
-    measured): Devilsaur Leather for the Devilsaur, Ironhide Devilsaur and Tyrant Devilsaur (NPCs 6498, 6499, 6500:
-    QuestieDB has no source for the leather; they are elites, so they show with Elites, and since 1.197 as routes, whose
-    rows name the known leather but do not count it), Fel Leather for the mobs
-    QuestieDB's `npcDrops` names for it (Hyjal Bear and Stag, ...), of it 4.5% Fel Hide (`FEL_HIDE_SHARE`, the AH's
-    flow of 2026-12-02: 810 hides to 18,146 leathers a day). Such a mob is a candidate even without a drop rate; its
-    skin source reads "known for it, one unit a skin", and it is an estimate. ForeverArtisan's skins of it or the
-    farm log's own replace it from the first 5 (`FM.FarmSkinSource`); `FM.FarmKnownSkinItems`,
-    `FM.FarmKnownSkinValue` are its pure functions.
+  * Special leathers (1.93, FRV-300, `KNOWN_SKINS`; FRV-761): the mobs known for one are Devilsaur Leather's Devilsaur,
+    Ironhide Devilsaur and Tyrant Devilsaur (NPCs 6498, 6499, 6500: QuestieDB has no source for the leather) and, for
+    Fel Leather, the mobs QuestieDB's `npcDrops` names for it (Hyjal Bear and Stag, ...).
+    **Nothing is assumed** (the maintainer's rule of 2026-12-19, in every row since 1.198.4; until then one unit a skin,
+    of Fel Leather 4.5% Fel Hide, and only a Route row left it out): the leather counts once it was counted, from 5 skins
+    of the mob in ForeverArtisan's log or the farm log's own, from 50 of its kind (below) or from 10 skins of other
+    players (`FM.FarmSkinSource`). Until then the mob has the skin of its level (below) and its tooltip names the leather
+    with its price (`row.skinLeft`): "Its Devilsaur Leather (78s 11c each) is not counted until you have skinned 5 of
+    them", in an area's tooltip one line per leather with its mobs. Such a mob is a candidate even without a drop rate.
+    Without Questie nothing says which mobs those are: there a mob is known for a leather once a skin of it held it, in
+    either log, and everything here holds for it too; a mob the farm log has no name for is left out, its skins are in
+    ForeverArtisan's log under their name.
     **Skins of its kind** (1.174, FRV-664, `FM.FarmSkinPool`): once your skins of all the mobs known for one leather are
     50 (`POOL_SKINS_FROM`; per mob the longer of ForeverArtisan's log and the farm log, which book the same skins),
     every one of those mobs counts what they gave a skin, Rugged Leather, Hides and Scarce materials with it, until it
     has 100 skins of its own (`POOL_OWN_FROM`: a Fel Hide is one skin in 30 and worth about 20 Fel Leathers, so a few
     skins of one mob say little). On the maintainer's 94 skins of 9 mobs (2026-12-16) that is 0.54 Fel Leather, 0.49
-    Rugged Leather, 0.03 Fel Hide and 0.10 Pristine Hide a skin, where the estimate above says 0.955 Fel Leather. The
-    tooltip says "your 94 skins of the 9 mobs known for Fel Leather". Under 50 skins the estimate above stays. It is one without Bountiful Harvest, which raises only the nine
-    Scarce materials: the tooltip's line names your rank and that the estimate leaves them out
+    Rugged Leather, 0.03 Fel Hide and 0.10 Pristine Hide a skin. The tooltip says "your 94 skins of the 9 mobs known for
+    Fel Leather"
   * Skin of its level (1.190, FRV-695, `FM.FarmLevelSkins`; until 1.189 a beast you never skinned had no skin, so its
-    row was worth its drops alone): a beast (Your average, above) with under 5 skins of its own in either log and
-    no known leather counts what your skins of every other mob within 2 levels of it (`LEVEL_SKINS`; a mob's level is
-    the mean over its skins in ForeverArtisan's log, else the farm log's) gave a skin, for a skinner whose skill may
-    skin it. The mobs known for a leather (`KNOWN_SKINS`) are not in that pool, and an item it gave fewer than 3 times
+    row was worth its drops alone): a beast (Your average, above) with under 5 skins of its own in either log
+    (since 1.198.4, FRV-761, also one known for a special leather) counts what your skins of every other mob within 2
+    levels of it (`LEVEL_SKINS`; a mob's level is the mean over its skins in ForeverArtisan's log, else the farm log's)
+    gave a skin, for a skinner whose skill may skin it. The mobs known for a leather (`KNOWN_SKINS`) are not in that pool, and an item it gave fewer than 3 times
     (`POOL_SEEN_FROM`) is left out; under 20 skins (`LEVEL_SKINS_FROM`) there is none. ForeverArtisan's skins of such a
     beast count from the first 5 too, where they counted from the first until 1.189: on the maintainer's 27 mobs with 20+
     skins one to four skins of a mob's own were further off its value (typically x1.43 to x1.16 off, one in ten by

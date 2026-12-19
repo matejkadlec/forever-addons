@@ -4,8 +4,7 @@
 --   * the nine Scarce materials (Pristine Leather, Hide and Scale; Pyrite, Bauxite, Pitchblende; Frilled Lichen,
 --     Rosecap, Stranglevine) are marked "(Scarce)" where the tooltip names a skin's items
 --   * a skin of several items lists each (units a skin x value = per kill); one of a single item names it on the Skin line
---   * with Bountiful Harvest one grey line under the skin names the rank; none without the perk, on a known skin's
---     guess (the leather a beast is known for, FRV-300)
+--   * with Bountiful Harvest one grey line under the skin names the rank; none without the perk
 --   * no value changes: the lines read the row as the pass made it
 --   * a herb node's row (FRV-525): its items with their units per node, a Scarce one marked and a rare one "(all zones)",
 --     the gathers behind it and since when, the perk's line naming your gathers
@@ -67,12 +66,6 @@ H.test("scarce: a skin's items each on a line, the Scarce one marked; the perk's
     local perk = Find(lines, LINE)
     H.eq(perk ~= nil and perk > i, true, "the perk's line under the skin's items")
     H.eq(Find(Lines(Load(0), Row()), "Bountiful Harvest"), nil, "without the perk: no line")
-    -- FRV-664: a known skin's guess is one without the perk, its line names the rank you have
-    local known = Lines(FM, Row("known skin"))
-    H.eq(Find(known, "An estimate without Bountiful Harvest. Your Legacy perk Bountiful Harvest (5/5) raises only the chance of Scarce materials, which it leaves out")
-        ~= nil, true, "a known skin's guess: the rank, and that it is not in it")
-    H.eq(Find(known, LINE), nil, "not the line of your own skins")
-    H.eq(Find(Lines(Load(0), Row("known skin")), "Bountiful Harvest"), nil, "nor any without the perk")
 end)
 
 -- FRV-664: what a row's other loot and its skins are an average of
