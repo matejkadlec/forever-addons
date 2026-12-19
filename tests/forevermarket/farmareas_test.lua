@@ -13,13 +13,17 @@
 --   * your own kills in the farm log's cells whose middle is inside the circle (FRV-702): 30 minutes of the mobs worth
 --     killing there are the area's pace in place of all of the above; such an area leaves a row of several spots unless
 --     its gold an hour is within 1% of theirs; the subzone most of all the kills there have is the area's name
+--   * routes (FRV-703, trade/FarmRoutes.lua): an elite with real spawn points that no area's circle holds in numbers (8
+--     points of elites, its own among them) is no mob of the areas: a row of its own, in the zone with most of its points.
+--     Its pace is at most its points x what a respawn gives back: 10 minutes, or the middle one of 5+ gaps (1 to 30
+--     minutes) between your kills at one of its points, the shortest of them
 --   * By zone: one row per zone, its best area, ordered by the zone's second-best spot; the arrow goes to the nearest spot
 
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
     "scan/GatherLog.lua", "trade/MiningData.lua", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
-    "trade/Farm.lua" }
+    "trade/FarmRoutes.lua", "trade/Farm.lua" }
 
 local function Load(files)
     return (H.LoadAddon("addons/ForeverMarket", files or FILES))
@@ -133,6 +137,98 @@ H.test("farm areas: which elites are a danger (FRV-700)", function()
     FM.FarmFieldElite(field, COURIER, 700 / SIDE * 100, 300 / SIDE * 100)
     Search(FM, field)
     H.eq(Rows(FM, { field }, HYJAL)[1].danger, nil, "an elite 300 yards away")
+end)
+
+---------------------------------------------------------------- routes (FRV-703)
+
+local DEVILSAUR, GIANT, SHAMAN, SEEN = 6498, 7428, 7439, 230010
+local ELITES = { [DEVILSAUR] = true, [GIANT] = true, [SHAMAN] = true, [SEEN] = true }
+local function IsElite(npc) return ELITES[npc] == true end
+
+H.test("farm routes: an elite no area holds in numbers is a route, one whose points form an area is none (FRV-703)", function()
+    local FM = Load()
+    local field, other = Field(FM, 490), Field(FM, 618)
+    Put(FM, field, HOUND, 20, 300, 300, 20, 5)
+    Put(FM, field, DEVILSAUR, 1, 340, 340, 1, 1) -- one among the hounds, two where nothing else stands
+    Put(FM, field, DEVILSAUR, 1, 1000, 1000, 1, 1)
+    Put(FM, field, DEVILSAUR, 1, 1800, 300, 1, 1)
+    Put(FM, field, SEEN, 2, 1800, 1800, 20, 2) -- a new mob of Forever: somebody saw it there
+    Put(FM, other, DEVILSAUR, 2, 300, 1800, 300, 2)
+    Put(FM, other, GIANT, 5, 300, 300, 20, 5) -- a camp of two kinds, 5 and 3 points
+    Put(FM, other, SHAMAN, 3, 300, 340, 20, 5)
+    Put(FM, other, SHAMAN, 1, 1800, 1800, 20, 5)
+    Search(FM, field, other)
+    local routes = FM.FarmRoutes({ field, other }, IsElite)
+    local ids = {}
+    for npc in pairs(routes) do ids[#ids + 1] = npc end
+    H.same(ids, { DEVILSAUR }, "the giants' camp is an area, a mob only seen has no spawn points")
+    local route = routes[DEVILSAUR]
+    H.same({ route.zone, #route.points, route.field == field }, { 490, 3, true }, "where most of its points are")
+    local places = {}
+    for i, spot in ipairs(FM.FarmRouteSpots(route)) do places[i] = string.format("%.0f,%.0f %s", spot.x, spot.y, spot.place) end
+    H.same(places, { "17,17 north-west", "50,50 centre", "90,15 north-east" }, "its points")
+    -- the area it stands in farms the hounds alone, whatever a devilsaur is worth
+    local mobs = { [HOUND] = HYJAL[HOUND], [DEVILSAUR] = Mob("Devilsaur", 90000, { kph = 18, elite = true, route = true }) }
+    local row = Rows(FM, { field }, mobs, true)[1]
+    H.same({ Killed(row), row.gph, row.elite }, { "Defiling Hound", 127500, nil }, "no devilsaur among the mobs worth killing")
+    H.same({ row.mobs[2].name, row.mobs[2].killed, row.mobs[2].n }, { "Devilsaur", false, 1 }, "its tooltip still has it")
+    mobs[DEVILSAUR] = Mob("Devilsaur", 3000, { kph = 18, elite = true })
+    H.eq(Killed(Rows(FM, { field }, mobs, true)[1]), "Devilsaur, Defiling Hound", "an area's elite would be one of them")
+end)
+
+-- Your kills of the devilsaur at places of the field (yards), each with its times, as the farm log's cells of one map
+local function Kills(FM, places)
+    local cells = {}
+    for _, p in ipairs(places) do
+        local cell = FM.FarmCell(p[1] / SIDE * 1000, p[2] / SIDE * 1000)
+        cells[cell] = cells[cell] or {}
+        cells[cell][tostring(DEVILSAUR)] = { k = #p[3], t = 0, at = p[3] }
+    end
+    return cells
+end
+-- n times from t on, gap seconds apart
+local function Times(t, n, gap)
+    local out = {}
+    for i = 0, n - 1 do out[i + 1] = t + i * gap end
+    return out
+end
+
+H.test("farm routes: at most every point once in a respawn, 10 minutes or your usual gap at one of them (FRV-703)", function()
+    local FM = Load()
+    local field = Field(FM, 490)
+    Put(FM, field, DEVILSAUR, 1, 310, 310, 1, 1)
+    Put(FM, field, DEVILSAUR, 1, 1010, 1010, 1, 1)
+    Put(FM, field, DEVILSAUR, 1, 1810, 310, 1, 1)
+    Search(FM, field)
+    local route = FM.FarmRoutes({ field }, IsElite)[DEVILSAUR]
+    local function Pace(places, kph)
+        local row = { kph = kph or 60 }
+        FM.FarmRoutePace(row, route, places and Kills(FM, places))
+        return row
+    end
+    local row = Pace(nil)
+    H.same({ row.kph, row.routeMax, row.routeKph, row.routeCapped, row.respawn, row.respawnGaps }, { 18, 18, 60, true, 600, nil },
+        "3 points, each back after 10 minutes: 18 an hour")
+    row = Pace(nil, 12)
+    H.same({ row.kph, row.routeMax, row.routeCapped }, { 12, 18, nil }, "a slower pace of yours stays")
+    row = Pace({ { 310, 310, Times(1000, 6, 240) } })
+    H.same({ row.kph, row.respawn, row.respawnGaps, row.routeCapped }, { 45, 240, 5, true }, "5 gaps of 4 minutes: 45 an hour")
+    H.eq(Pace({ { 310, 310, Times(1000, 5, 240) } }).kph, 18, "4 gaps say nothing yet")
+    -- a walk of its own: killed in two cells near the point, one after the other
+    row = Pace({ { 290, 310, { 1000, 1480, 1960 } }, { 350, 330, { 1240, 1720, 2200 } } })
+    H.same({ row.respawn, row.respawnGaps }, { 240, 5 }, "two cells of one point")
+    H.eq(Pace({ { 310, 310, { 1000, 1480, 1960 } }, { 1010, 1010, { 1240, 1720, 2200 } } }).respawn, 600, "not two points' kills together")
+    -- an hour's pause and two kills in half a minute are no gaps; the middle of the others
+    row = Pace({ { 310, 310, { 1000, 1030, 1270, 1570, 5200, 5440, 5680, 6280 } } })
+    H.same({ row.respawn, row.respawnGaps }, { 240, 5 }, "240, 300, 240, 240 and 600 seconds: 240")
+    row = Pace({ { 310, 310, Times(1000, 7, 500) }, { 1010, 1010, Times(1000, 7, 300) } })
+    H.same({ row.respawn, row.respawnGaps, row.kph }, { 300, 6, 36 }, "the point where you came back the soonest")
+    H.eq(Pace({ { 700, 1500, Times(1000, 9, 240) } }).respawn, 600, "kills away from its points")
+    H.eq(Pace({ { 310, 310, { "x", 5, true } } }).respawn, 600, "a broken list")
+    -- two of its points beside each other take turns: their gaps are no respawn
+    Put(FM, field, DEVILSAUR, 1, 400, 310, 1, 1)
+    route = FM.FarmRoutes({ field }, IsElite)[DEVILSAUR]
+    H.same({ #route.points, Pace({ { 310, 310, Times(1000, 8, 120) } }).respawn }, { 4, 600 }, "two spawns in one place")
 end)
 
 ---------------------------------------------------------------- the search

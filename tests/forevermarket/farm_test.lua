@@ -42,17 +42,21 @@
 --   * Dungeons (FRV-303): with the checkbox, mobs whose every spawn point is in a dungeon (no battleground), rank 0 or
 --     1, with the dungeon as their zone, a value per kill and no rate (no Gold/h, no Kills/h), a guess; sorted by
 --     Gold/h they come after every row with a rate, the most per kill first
+--   * routes (FRV-703): with Elites an elite no area holds in numbers (farmareas_test.lua has that rule and the limit by
+--     its points) has a row: its points in one zone, the elites' pace up to that limit; the leather it is known for is not
+--     guessed but named, its skin the one of its level until it has its own, its kind's or other players' skins
+--   * your dungeon runs (FRV-704; runlog_test.lua has their sums): with Dungeons one row per dungeon, above its mobs
 
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
-    "scan/GatherLog.lua", "trade/MiningData.lua", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
-    "trade/Farm.lua" }
+    "scan/GatherLog.lua", "scan/RunLog.lua", "trade/MiningData.lua", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
+    "trade/FarmRoutes.lua", "trade/Farm.lua" }
 
 -- with the seed log and the seed's worth (FRV-526, FRV-528): a herb seed at its Best
 local SEED_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
     "scan/GatherLog.lua", "scan/SeedLog.lua", "trade/Seeds.lua", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
-    "trade/Farm.lua" }
+    "trade/FarmRoutes.lua", "trade/Farm.lua" }
 
 local function Load(files)
     local FM, env = H.LoadAddon("addons/ForeverMarket", files or FILES)
@@ -102,14 +106,14 @@ end)
 -- (FRV-538; none without them);
 -- opts.usual[id] = the item's usual price, or { 7 days ago, now } (FRV-694; none without it);
 -- opts.players = other players' counts (FRV-699): [npcId] = a mob of DropTablesData, opts.format its layout (1); opts.quest
--- [id] = the item is a quest item; opts.unloaded = the items whose data the client has not loaded: [id] = true, its answer
+-- [id] = the item is a quest item; opts.runs = the run log of the character "Tester" and others (FRV-704); opts.unloaded = the items whose data the client has not loaded: [id] = true, its answer
 -- comes with the next frame, "never", or "asked" = it comes as soon as its price was asked for (GetItemInfo loads too);
 -- opts.seedFiles loads the seed log and the seed's worth too, opts.seeds = the seed log's lines (FRV-526, FRV-528)
 local function Pass(npcs, drops, opts)
     opts = opts or {}
     local FM, env = Load(opts.seedFiles and SEED_FILES)
     env.ForeverMarketDB = { realms = { ["TestRealm-Alliance"] = { farm = opts.farm or {}, gather = opts.gather,
-        seeds = opts.seeds } } }
+        seeds = opts.seeds, runs = opts.runs } } }
     env.UnitGUID = function() return "Player-6842-00CB83C3" end
     env.UnitLevel = function() return opts.level or 55 end
     env.UnitFactionGroup = function() return opts.faction or "Alliance" end
@@ -1105,6 +1109,168 @@ H.test("farm table: sorted by Gold/h either way the dungeon rows stay last, the 
     s.tableMinCraftAmountOn, s.tableMinCraftAmount, s.tableMinFlipAmountOn, s.tableMinFlipAmount = true, 99999, true, 99999
     s.tableMinCraftPct, s.tableMinFlipPct = 999, 999
     H.eq(Order(), "Rated Low, Rated High, Zealot, Acolyte", "Farm's rows whatever the minimums")
+end)
+
+---------------------------------------------------------------- routes (FRV-703) and dungeon runs (FRV-704)
+
+-- Un'Goro, 2000 x 2000 yards: a field of 20 Ravasaurs with one of the Devilsaur's 3 points in it, a camp of 10 elites
+local UNGORO = { sizes = { [490] = { 1449, 2000, 2000 } } }
+local function Crater()
+    local function Group(n, x, y)
+        local list = {}
+        for i = 0, n - 1 do list[i + 1] = { x + i % 5, y + math.floor(i / 5) } end
+        return list
+    end
+    return { [6505] = Npc("Ravasaur", nil, { [490] = Group(20, 20, 20) }, { minLevel = 48, maxLevel = 49 }),
+        [6498] = Npc("Devilsaur", nil, { [490] = { { 21, 21 }, { 50, 50 }, { 80, 30 }, { -1, -1 } } }, { minLevel = 54, maxLevel = 55, rank = 1 }),
+        [6560] = Npc("Stone Guardian", nil, { [490] = Group(10, 20, 80) }, { minLevel = 55, maxLevel = 56, rank = 1 }) }
+end
+
+-- The rows as "name: kind", the best first
+local function Kinds(FM)
+    local out = {}
+    for i, row in ipairs(FM.farm.rows) do
+        out[i] = (row.mainMob or row.mobName) .. ": " .. (row.area and "area" or row.route and "route" or row.run and "run" or "mob")
+    end
+    return out
+end
+
+H.test("farm pass: an elite that stands nowhere in numbers is a route row, never an area's mob (FRV-703)", function()
+    local drops = { [12808] = { [6505] = 10, [6498] = 60, [6560] = 20 } }
+    local function Opts(extra)
+        local opts = { sizes = UNGORO.sizes, filters = { farmElites = true }, vendor = { [15417] = 20000, [8170] = 500 } }
+        for k, v in pairs(extra or {}) do opts[k] = v end
+        return opts
+    end
+    local rows, FM = Pass60(Crater(), drops, Opts())
+    H.same(Kinds(FM), { "Devilsaur: route", "Ravasaur: area", "Stone Guardian: area" }, "a route, the ravasaurs' area, the camp")
+    local dino = FM.farm.rows[1]
+    H.same({ dino.zoneId, dino.spawns, dino.uiMap, #dino.centres, dino.elite }, { 490, 3, 1449, 3, true }, "its 3 points in the zone")
+    H.same({ dino.kph, dino.routeCapped, dino.conf }, { 18, true, "estimate" }, "18 an hour, not the elites' 25")
+    local mobs = {}
+    for i, mob in ipairs(FM.farm.rows[2].mobs) do mobs[i] = mob.name .. (mob.killed and "" or " (not counted)") end
+    H.same(mobs, { "Ravasaur", "Devilsaur (not counted)" }, "the area of the ravasaurs without it")
+    H.eq(FM.farm.rows[2].danger.names[1], "Devilsaur", "which it warns of")
+    -- the leather it is known for is not guessed, but named with its price
+    H.same({ dino.skinSource, dino.skin, dino.skinLeft }, { nil, 0, { key = "15417", value = 20000 } }, "no skin")
+    local _, off = Pass60(Crater(), drops, Opts({ filters = {} }))
+    H.same(Kinds(off), { "Ravasaur: area" }, "Elites off: no route")
+    -- your elite pace of 60 an hour, and 5 gaps of 4 minutes at one of its points
+    local at = {}
+    for i = 0, 5 do at[i + 1] = 1000 + i * 240 end
+    local cell = FM.FarmCell(500, 500)
+    local farm = { mobs = { ["6560"] = { n = "Stone Guardian", lv = 55, el = true, l = 0, k = 30, c = 0, s = 0, d = {}, sk = {} } },
+        cells = { [1449] = { [cell] = { ["6498"] = { k = 6, t = 1200, at = at } }, [0] = { ["6560"] = { k = 60, t = 3600 } } } } }
+    _, FM = Pass60(Crater(), drops, Opts({ farm = farm }))
+    dino = FM.farm.rows[1]
+    H.same({ dino.mobName, dino.kph, dino.routeKph, dino.respawnGaps }, { "Devilsaur", 45, 60, 5 }, "45 an hour by your own kills")
+end)
+
+H.test("farm pass: a route's skin is its own, other players' or the one of its level, with the leather named until then (FRV-703)", function()
+    local drops = { [12808] = { [6498] = 60 } }
+    local function Dino(extra)
+        local opts = { sizes = UNGORO.sizes, filters = { farmElites = true }, vendor = { [15417] = 20000, [8170] = 500 } }
+        for k, v in pairs(extra) do opts[k] = v end
+        return Pass60(Crater(), drops, opts)["Devilsaur"]
+    end
+    local function Mob(n, lv, s, sk) return { n = n, lv = lv, l = 0, k = 0, c = 0, s = s, d = {}, sk = sk } end
+    local atLevel = Dino({ farm = { skinRepair = 1, mobs = { ["100"] = Mob("Old Bear", 55, 30, { ["8170"] = 30 }) } } })
+    H.same({ atLevel.skinSource, atLevel.skin, atLevel.skinLeft.key }, { "its level", 500, "15417" }, "Rugged Leather as any beast of its level")
+    local own = Dino({ farm = { skinRepair = 1, mobs = { ["6498"] = Mob("Devilsaur", 54, 10, { ["15417"] = 7 }) } } })
+    H.same({ own.skinSource, own.skin, own.skinLeft }, { "your skins", 14000, nil }, "7 leathers of your 10 skins")
+end)
+
+H.test("farm pass: your runs of a dungeon are a row above its mobs with the Dungeons checkbox (FRV-704)", function()
+    local npcs = { [10400] = Npc("Thuzadin Acolyte", nil, { [2017] = { { -1, -1 } } }, { minLevel = 58, maxLevel = 59, rank = 1 }) }
+    local drops = { [12808] = { [10400] = 40 } }
+    local runs = { Tester = { done = {
+        [329] = { n = "Stratholme", l = { { t = 1000, s = 720, c = 10000, d = { ["14047"] = 20 } }, { t = 5000, s = 840, c = 30000, d = {} } } },
+        [289] = { n = "Scholomance", l = { { t = 9000, s = 720, c = 10000, d = {} } } } } },
+        Alt = { done = { [230] = { n = "Blackrock Depths", l = { { t = 1, s = 600, c = 1, d = {} }, { t = 2, s = 600, c = 1, d = {} } } } } } }
+    local opts = { runs = runs, vendor = { [14047] = 500 }, filters = { farmDungeons = true }, sizes = {} }
+    local _, FM, env = Pass60(npcs, drops, opts)
+    H.same(Kinds(FM), { "your 2 runs: run", "Thuzadin Acolyte: mob" }, "Stratholme's two; one run and another character's are none")
+    local row = FM.farm.rows[1]
+    H.same({ row.zone, row.perKill, row.conf, FM.FarmMeasured(row) }, { "Stratholme", 25000, "yours", true }, "half of 2g and 3g")
+    Near(row.kph, 3600 / (780 + 60), "13 minutes and one to reset: 4.3 runs an hour")
+    Near(row.gph, 25000 * 3600 / 840, "an hour of it")
+    opts.filters = {}
+    local _, off = Pass60(npcs, drops, opts)
+    H.same(Kinds(off), {}, "not without the checkbox")
+    -- a click: the entrance where Questie knows it, else the name
+    local said = {}
+    FM.Print = function(text) said[#said + 1] = text end
+    FM.FarmWaypoint(row)
+    H.same(said, { "Stratholme (dungeon)" }, "no entrance known")
+    env.QuestieLoader.ImportModule(nil, "ZoneDB").GetDungeonLocation = function(_, id) return id == 2017 and { { 139, 31, 15.5 } } or nil end
+    FM.FarmWaypoint(row)
+    H.eq(said[2]:find("Stratholme (dungeon), its entrance in ", 1, true), 1, "its entrance: " .. said[2])
+end)
+
+H.test("farm pass: a new run computes the pass again only while Dungeons lists them (FRV-704)", function()
+    local opts = { runs = {}, filters = { farmDungeons = true }, sizes = {} }
+    local _, FM = Pass60({}, {}, opts)
+    H.AutoRefresh(FM, false)
+    H.eq(FM.FarmWaits(), nil, "nothing new")
+    FM.runsBooked = 1
+    H.eq(FM.FarmWaits(), "a new dungeon run logged", "the tab says it waits")
+    opts.filters = {}
+    _, FM = Pass60({}, {}, opts)
+    H.AutoRefresh(FM, false)
+    FM.runsBooked = 1
+    H.eq(FM.FarmWaits(), nil, "Dungeons off: no row of it")
+end)
+
+H.test("farm tooltip: a route's points, its limit and whose respawn; your runs (FRV-703, FRV-704)", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/RunLog.lua",
+        "trade/Places.lua", "trade/Legacy.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
+        "trade/FarmPlayers.lua", "trade/FarmAreas.lua", "trade/FarmRoutes.lua", "trade/Farm.lua", H.MARKET_TABLE })
+    FM.InitializeSavedData()
+    local function Text(row)
+        local out = {}
+        for i, line in ipairs(FM.TableUI.RowLines({ farm = true }, row)) do
+            out[i] = (line.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")
+        end
+        return table.concat(out, "\n")
+    end
+    local function Has(text, part, what) H.eq(text:find(part, 1, true) ~= nil, true, what .. ": " .. text) end
+    local function Cells(row)
+        local out = {}
+        for _, tab in ipairs(FM.TableUI.TABS) do
+            for i, col in ipairs(tab.id == "farm" and tab.columns or {}) do out[i] = col.text(row):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+        end
+        return out
+    end
+    local dino = { route = true, mobName = "Devilsaur", npc = 6498, minL = 54, maxL = 55, elite = true, zone = "Un'Goro Crater", x = 50, y = 50,
+        spawns = 3, centres = { {}, {}, {} }, conf = "estimate", dropSource = "Questie", paceOwn = false, kph = 18, routeKph = 25, routeMax = 18,
+        routeCapped = true, respawn = 600, perKill = 1000, gph = 18000, coins = 0, items = 1000, loot = 0, skin = 0, parts = {}, luck = 0,
+        luckKill = 0, luckParts = {}, skinLeft = { key = "15417", value = 7800 }, kills = 0, key = "0" }
+    local text = Text(dino)
+    Has(text, "A route: 3 spawn points in the zone, shared by everyone on the realm. At most 18 kills an hour.", "the ticket's line")
+    Has(text, "a respawn of 10 minutes, until you killed it 6 times at one of its points", "why it is an estimate")
+    Has(text, "(25), limited by its spawn points, each back after 10 minutes (assumed)", "the limit")
+    Has(text, "(78s", "the leather's price")
+    Has(text, "each) is not counted until you have skinned 5 of them", "and that it does not count")
+    local cells = Cells(dino)
+    H.same({ cells[1], cells[2], cells[5], cells[8] }, { "Route  Un'Goro Crater", "Devilsaur", "18", "3 points" }, "its columns")
+    dino.respawn, dino.respawnGaps, dino.kph = 270, 5, 25
+    Has(Text(dino), "each back after 4.5 minutes (5 of your waits at one of them)", "measured")
+    H.eq(Text(dino):find("a respawn of", 1, true), nil, "no reason for a guess any more")
+    dino.spawns = 1
+    H.eq(Cells(dino)[8], "1 point", "one")
+    local list = {}
+    for i = 1, 10 do list[i] = { t = i * 86400, s = 600 + i * 60, c = i * 1000, d = { ["50"] = i } } end
+    local run = FM.RunRows({ done = { [329] = { n = "Stratholme", l = list } } }, function() return 100 end)[1]
+    text = Text(run)
+    Has(text, "10 runs of this character alone", "how many")
+    Has(text, "Coins:  55s", "the median run's coins")
+    Has(text, "5.5 x 1s", "its items")
+    Has(text, "20 minutes  1g 10s", "the newest run")
+    Has(text, "2 more runs before", "the older ones counted")
+    Has(text, "Runs per hour:  3.6  16 minutes a run (the median) and one to reset, 5 entries an hour at most", "the pace")
+    H.eq(text:find("Luck", 1, true), nil, "nothing above the median on average")
+    cells = Cells(run)
+    H.same({ cells[1], cells[2], cells[3], cells[5], cells[8], cells[9] }, { "Stratholme", "your 10 runs", "", "3.6", "", "Yours" }, "its columns")
 end)
 
 ---------------------------------------------------------------- herb nodes (FRV-525)

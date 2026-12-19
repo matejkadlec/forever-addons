@@ -472,6 +472,13 @@ local function PaceLine(r)
     elseif r.yards and r.yards > FM.FARM_AREA.REACH then
         pace = pace .. string_format(", slowed by %d yards to the next mob on average", math_floor(r.yards + 0.5))
     end
+    -- an elite's route (FRV-703, trade/FarmRoutes.lua): how soon its points have it back
+    if r.routeCapped then
+        local minutes = r.respawn / 60
+        pace = pace .. string_format(" (%.0f), limited by its spawn points, each back after %s (%s)", r.routeKph,
+            minutes % 1 == 0 and Counted(minutes, "minute") or string_format("%.1f minutes", minutes),
+            r.respawnGaps and string_format("%d of your waits at one of them", r.respawnGaps) or "assumed")
+    end
     if r.danger and r.danger.clear < 1 then
         pace = pace .. string_format("; only for the %d%% of its mobs clear of the elites", math_floor(r.danger.clear * 100 + 0.5))
     end
@@ -566,6 +573,9 @@ local function AreaTooltip(r)
             local head = string_format("  %s%.0f%%  |r", GREY, (mob.share or 0) * 100)
             if mob.killed then
                 TT:AddLine(head .. WHITE .. (mob.name or "?") .. "|r  " .. MobText(mob.row), 1, 1, 1, true)
+            elseif mob.row and mob.row.route then
+                -- an elite with a row of its own (FRV-703): the area counts nothing of it
+                TT:AddLine(head .. GREY .. (mob.name or "?") .. "  not counted here, it has a Route row of its own|r", 1, 1, 1, true)
             else
                 TT:AddLine(head .. GREY .. (mob.name or "?") .. "  skipped" .. (mob.row and (", |r" .. Money(mob.row.perKill)) or ", no value known|r"),
                     1, 1, 1, true)
@@ -604,19 +614,65 @@ local function AreaTooltip(r)
     PlayersCredit(rows)
 end
 
+-- Your runs of a dungeon (FRV-704, scan/RunLog.lua): an ordinary one, the median, with its coins and best items, then
+-- your runs, the newest first; the runs an hour and why that many; what good runs bring more on average
+local RUN_LINES = 8
+local function RunTooltip(r)
+    local sums = r.run
+    TT:AddLine(r.zone or "?", 1, 0.82, 0)
+    Note(string_format("%d runs of this character alone, from the door back to the door", sums.n), LABEL)
+    Sec("kill")
+    Header("An ordinary run (the median, values after the 5% cut)")
+    if sums.coins >= 0.5 then Line("Coins", Money(sums.coins)) end
+    local rest, restN = 0, 0
+    for i, p in ipairs(r.parts) do
+        if i > AREA_ITEMS or p.per < 0.5 then
+            rest, restN = rest + p.per, restN + 1
+        else
+            TT:AddLine(string_format("  %s%s%s|r  %s%s x |r%s%s = |r%s", IconText(p.key), WHITE, Name(p.key), GREY,
+                p.rate % 1 == 0 and Count(p.rate) or string_format("%.1f", p.rate), Money(p.value), GREY, Money(p.per)), 1, 1, 1, true)
+        end
+    end
+    if restN > 0 then
+        TT:AddLine(string_format("  %s%s = |r%s", GREY, Counted(restN, "more item"), Money(rest)), 1, 1, 1, true)
+    end
+    Header("Your runs")
+    for i, run in ipairs(sums.runs) do
+        if i <= RUN_LINES then
+            Line(FM.FormatDate(run.t), string_format("%s%s  |r", GREY, Counted(math_floor(run.s / 60 + 0.5), "minute")) .. Money(run.value))
+        end
+    end
+    if sums.n > RUN_LINES then Note(string_format("  %s before", Counted(sums.n - RUN_LINES, "more run"))) end
+    Sec("hour")
+    Header("Per hour")
+    Line("Runs per hour", string_format("%.1f%s  %s a run (the median) and one to reset, %d entries an hour at most|r", r.kph, GREY,
+        Counted(math_floor(sums.seconds / 60 + 0.5), "minute"), FM.RUN_LOG.PER_HOUR))
+    if r.luck >= 0.5 then
+        Sec("luck")
+        Header("Luck (good runs, not in Gold/h)")
+        Line("On average", Money(r.luck) .. GREY .. " more per hour|r")
+    end
+end
+
 -- A Farm row (1.86): an estimate says why (FRV-299), one line per part of a kill with its source, which add up to the Per
 -- kill column (each drop as rate x value; a drop the market's depth cuts, FRV-297, says so under it and counts what
 -- sells; one whose usual price moved by a quarter in 7 days, FRV-694, says so too), then why that pace (FRV-298) and the
 -- value without the depth ("On paper"), last its rare drops (LuckSection, FRV-693); a dungeon row (FRV-303) has a grey
--- line in place of the rate; a herb node's and an ore vein's row (FRV-525, FRV-538) their own (NodeTooltip); one with other
+-- line in place of the rate; a herb node's and an ore vein's row (FRV-525, FRV-538) their own (NodeTooltip), your dungeon runs
+-- too (FRV-704, RunTooltip); an elite's route (FRV-703) how many spawn points it has and what they allow; one with other
 -- players' counts (FRV-699) ends with their credit. What its columns show (Conf.: yours or rates, Per kill, Gold/h) is not repeated, where the rates and prices come from is the
 -- Gold/h column's tooltip and the help's Farm (FRV-551)
 local function FarmTooltip(r)
     if r.node then return NodeTooltip(r) end -- a herb node's or ore vein's row (FRV-525, FRV-538)
     if r.area then return AreaTooltip(r) end -- a farming area's, the mobs' rows with Questie's map (FRV-701)
+    if r.run then return RunTooltip(r) end -- your runs of a dungeon (FRV-704)
     TT:AddLine(r.mobName or "?", 1, 0.82, 0)
     Note(string_format("Level %s%s, %s%s", FarmLevel(r), r.elite and " elite" or "", r.zone or "?",
-        r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or r.dungeon and " (dungeon)" or ""), LABEL)
+        r.route and "" or r.x and string_format(" (%.1f, %.1f)", r.x, r.y) or r.dungeon and " (dungeon)" or ""), LABEL)
+    if r.route then
+        Note(string_format("A route: %s in the zone, shared by everyone on the realm. At most %s an hour.",
+            Counted(r.spawns, "spawn point"), Counted(math_floor(r.routeMax + 0.5), "kill")), WHITE)
+    end
     -- an estimate: every part that is none of yours
     if r.conf ~= "yours" then
         local why = {}
@@ -626,7 +682,14 @@ local function FarmTooltip(r)
             why[#why + 1] = r.dropSource == "Questie" and "Questie's drop rates, until 20 kills of yours" or "no drop rates"
             if not r.lootKills then why[#why + 1] = "no average of your loot from mobs like it at this level" end
         end
-        if not r.noRate and not r.paceOwn then why[#why + 1] = "the default kills per hour" end
+        if r.routeCapped then
+            if not r.respawnGaps then
+                why[#why + 1] = string_format("a respawn of %d minutes, until you killed it %d times at one of its points",
+                    FM.FARM_ROUTE.RESPAWN / 60, FM.FARM_ROUTE.GAPS + 1)
+            end
+        elseif not r.noRate and not r.paceOwn then
+            why[#why + 1] = "the default kills per hour"
+        end
         if r.skinSource == "known skin" then why[#why + 1] = "the leather it is known for, until 5 skins of yours" end
         if r.skinSource == "players" then why[#why + 1] = "other players' skins, until 5 of yours" end
         if r.skinSource == "its level" then why[#why + 1] = "skins of its level, until 5 of its own" end
@@ -705,6 +768,13 @@ local function FarmTooltip(r)
                 TT:AddLine(string_format("  %s%d more items = |r%s", GREY, skinRestN, Money(skinRest)), 1, 1, 1, true)
             end
         end
+    end
+    -- the leather a route's elite is known for, no guess of the row's (FRV-703)
+    if r.skinLeft then
+        Note(string_format("  Its %s (", Name(r.skinLeft.key)) .. Money(r.skinLeft.value) .. GREY
+            .. " each) is not counted until you have skinned 5 of them")
+    end
+    if (r.skin or 0) > 0 then
         -- the Legacy perk Bountiful Harvest (FRV-413): your own skins hold what it found, a known skin's guess is one
         -- without the perk (FRV-664), other players' skins (FRV-699) say nothing about yours
         local harvest = r.skinSource ~= "players" and FM.BountifulHarvestText
@@ -1192,13 +1262,14 @@ local function TabHints(tab, row)
         -- the arrow only with TomTom (FRV-421); without it the click prints the place in the chat (FM.FarmWaypoint)
         local tomtom = _G.TomTom
         if type(tomtom) == "table" and tomtom.AddWaypoint then
-            FM.HintLine(GameTooltip, FM.GuideHint("farm.waypoint", row.dungeon and "TomTom arrow to the dungeon's entrance"
+            FM.HintLine(GameTooltip, FM.GuideHint("farm.waypoint", (row.dungeon or row.run) and "TomTom arrow to the dungeon's entrance"
                 or row.vein and "TomTom arrow to where you mined it"
                 or row.node and "TomTom arrow to where you gathered it"
                 or row.area and ((row.spots or 1) > 1 and not row.zoneRow and "TomTom arrow to the nearest of its spots" or "TomTom arrow to the area")
+                or row.route and "TomTom arrow to the nearest of its spawn points"
                 or "TomTom arrow to the spawns", row), HINT_R, HINT_G, HINT_B)
         else
-            FM.HintLine(GameTooltip, FM.GuideHint("farm.waypoint", row.dungeon and "the dungeon's entrance in the chat (an arrow needs TomTom)"
+            FM.HintLine(GameTooltip, FM.GuideHint("farm.waypoint", (row.dungeon or row.run) and "the dungeon's entrance in the chat (an arrow needs TomTom)"
                 or row.vein and "where you mined it in the chat (an arrow needs TomTom)"
                 or row.node and "where you gathered it in the chat (an arrow needs TomTom)"
                 or row.area and "the area's place in the chat (an arrow needs TomTom)"
@@ -1424,10 +1495,12 @@ local function RowLines(tab, row, full)
     return rec.lines
 end
 
--- One sticky window per item (an area or a zone on Farm, FRV-701; a mob, a herb node of one zone, FRV-525)
+-- One sticky window per item (an area or a zone on Farm, FRV-701; a mob, a herb node of one zone, FRV-525; your runs of
+-- a dungeon, FRV-704)
 local function RowId(tab, row)
     if tab.farm then
         if row.area then return "farm:" .. row.id end
+        if row.run then return "farm:run:" .. tostring(row.id) end
         if row.node then return "farm:node:" .. tostring(row.node) .. "@" .. tostring(row.uiMap) end
         return "farm:" .. tostring(row.npc or row.mobName)
     end

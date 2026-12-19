@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.196.5
+## Version: 1.197.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Required-Dependencies: foreverartisan
@@ -35,6 +35,7 @@ scan\Characters.lua
 scan\FarmLog.lua
 scan\GatherLog.lua
 scan\SeedLog.lua
+scan\RunLog.lua
 scan\Feed.lua
 scan\SearchQueue.lua
 scan\SniperQuote.lua
@@ -68,6 +69,7 @@ trade\AddPick.lua
 trade\Seeds.lua
 trade\FarmPlayers.lua
 trade\FarmAreas.lua
+trade\FarmRoutes.lua
 trade\Farm.lua
 trade\Crafts.lua
 trade\Cooldowns.lua

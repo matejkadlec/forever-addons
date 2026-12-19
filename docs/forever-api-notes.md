@@ -57,6 +57,11 @@ From the API documentation of the `forever` branch (1.60.1); not verified in gam
 - Use dedicated events instead, for example the swing timer below
 - A kill (FRV-696, ForeverMarket 1.190; checked against the source of 1.60.1.71542, not yet verified in game): `PARTY_KILL(attackerGUID, targetGUID)` (`UnitDocumentation.lua`, `SynchronousEvent`; both GUIDs `SecretWhenUnitIdentityRestricted`, so both are checked with `issecretvalue` before they are compared). It says who of the group killed what; ForeverMarket takes it when the attacker is `UnitGUID("player")` or `UnitGUID("pet")` (`UnitGUID` has the same secret flag) and the target a `Creature` GUID, and books nothing inside an instance (`IsInInstance`, `InstanceDocumentation.lua`, no secret flag). It is the only sign of a kill without loot at level 60, where no experience message comes
 
+## Instances
+
+- Where you are (FRV-704, ForeverMarket 1.197; checked against the source of 1.60.1.71427, not yet verified in game): `GetInstanceInfo()` (`InstanceDocumentation.lua`, no secret flag) returns `name, instanceType, difficultyID, difficultyName, maxPlayers, dynamicDifficulty, isDynamic, instanceID, ...`; `instanceType` and `IsInInstance()`'s second value are `"party"` in a dungeon, `"raid"`, `"pvp"`, ... and `"none"` outside. A dungeon with several wings (the Scarlet Monastery, Dire Maul) has one instance ID
+- Coming in and going out: `PLAYER_ENTERING_WORLD(isInitialLogin, isReloadingUi)` after every loading screen, also the one of a ghost who leaves a dungeon and comes back; `PLAYER_UNGHOST` and `PLAYER_ALIVE` tell the resurrection outside. `IsInGroup()` is not in the generated documentation, Blizzard's own Lua uses it
+
 ## Swing timer
 
 - `PLAYER_SWING(swingDuration, swingType)` with `Enum.PlayerSwingType`: `MainHand = 0`, `OffHand = 1`, `Ranged = 2`

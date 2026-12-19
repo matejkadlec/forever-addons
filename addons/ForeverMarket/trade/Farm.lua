@@ -4,6 +4,9 @@ local _, FM = ...
 --   * areas (FRV-700, FRV-701): the rows are farming areas, circles of a zone where many mobs worth killing stand
 --     (trade/FarmAreas.lua has the search, the mobs worth killing, the pace and the rows). This file reads what they need
 --     from Questie, values each mob and hands both over. A mob that stands in no area has no row
+--   * routes (FRV-703, trade/FarmRoutes.lua): with the Elites checkbox an elite no area holds in numbers (Un'Goro's
+--     devilsaurs) has a row of its own: its points in one zone, the elites' pace, at most what those points give back. Its
+--     skin never guesses the special leather it is known for; the areas it stands in do not count it
 --   * mobs: Questie's database (level, rank, spawns per zone); hostile to you (FM.FarmHostile) and no quest giver or
 --     town's guard whose faction Questie does not know (FM.FarmAreaMob); within the Mob level range of the Farm filters
 --     (your level -15 to +2 until you set one, FM.FarmLevelRange) and of rank 0, with the Elites checkbox also rank 1
@@ -42,7 +45,9 @@ local _, FM = ...
 --     or "estimate", an area's as weak as the weakest of its mobs worth killing
 --   * dungeons (FRV-303): with the Dungeons checkbox the mobs whose every spawn point is in a dungeon too, rank 0 or 1,
 --     with their value per kill and no rate (no Gold/h, no Kills/h: what you kill alone and how a group shares is yours
---     to judge); sorted by Gold/h they stay below the rows with a rate (FM.FarmGphBefore)
+--     to judge); sorted by Gold/h they stay below the rows with a rate (FM.FarmGphBefore). Above them your own runs of a
+--     dungeon alone (FRV-704, scan/RunLog.lua), one row per dungeon with 2 or more: the median run's gold times the runs
+--     an hour
 --   * herb nodes (FRV-525): with the Nodes checkbox (on by default) one row per herb node and zone with 20+ gathers in
 --     the gather log (scan/GatherLog.lua, every character of the realm; the lines the seed log marked a plant's result
 --     are no world node), named by the item most of its gathers gave, for a character whose Herbalism reaches the
@@ -825,6 +830,8 @@ function FM.ComputeFarm(onDone)
     local gatherHead = GatherHead(r)
     local looted = FM.farmLooted or 0
     local players = FM.FarmPlayersOn() -- FRV-699: other players' counts are there and used
+    local myRuns = dungeons and type(r.runs) == "table" and r.runs[FM.PlayerName()] or nil -- FRV-704: your dungeon runs
+    local runsBooked = FM.runsBooked or 0
     local skinByMob = SkinLog()
     local leatherOf = KnownSkins() -- FRV-300: the mobs known for their leather
     local knownSkin = skinSkill > 0 and leatherOf or {}
@@ -1044,12 +1051,13 @@ function FM.ComputeFarm(onDone)
         return levelLogs
     end
     -- the skin of its level for a beast with under 5 skins of its own (skins); nil for any other mob, one known for a
-    -- special leather and, until you skinned one, a beast without a skin (a spider, a vulture)
-    local function LevelSkins(npc, own, name, lv, skins)
+    -- special leather (but on a route: anyLeather, FRV-703) and, until you skinned one, a beast without a skin (a spider, a
+    -- vulture)
+    local function LevelSkins(npc, own, name, lv, skins, anyLeather)
         if skins >= OWN_SKINS_FROM or KindOf(npc, own, name) ~= "beast" then return nil end
         if skins == 0 and noSkin[tonumber(npc) or 0] then return nil end
         local logs = LevelLogs()
-        return not special[name] and FM.FarmLevelSkins(logs, lv, name) or nil
+        return (anyLeather or not special[name]) and FM.FarmLevelSkins(logs, lv, name) or nil
     end
 
     -- FRV-693: whether your corpses of a mob are a dungeon's, the open world's otherwise
@@ -1100,9 +1108,10 @@ function FM.ComputeFarm(onDone)
     end
 
     -- a mob's kills per hour: yours at its level or an elite's (paceFrom, paceTo: the levels it is from, FRV-698;
-    -- paceSame: they are the mob's); an area's walk and spawn points come on top (FM.FarmAreaPlan). A dungeon row has none
+    -- paceSame: they are the mob's); an area's walk and spawn points come on top (FM.FarmAreaPlan), a route's own points here
+    -- (FRV-703, FM.FarmRoutePace). A dungeon row has none
     -- (FRV-303). Returns the pace that tells which of its rated drops are rare (FRV-697), a dungeon row's that of its rank
-    local function RowPace(row)
+    local function RowPace(row, route)
         local rate, own, from, to, same = PaceAt(math_floor((row.minL + (row.maxL or row.minL)) / 2), row.elite)
         if row.noRate then
             row.paceOwn, row.kph = false, nil
@@ -1110,7 +1119,11 @@ function FM.ComputeFarm(onDone)
         end
         row.paceOwn, row.paceFrom, row.paceTo, row.paceSame = own, from, to, same
         row.kph = rate
-        return rate
+        if route then
+            local cells = type(farm.cells) == "table" and farm.cells or {}
+            FM.FarmRoutePace(row, route, cells[route.field.map])
+        end
+        return row.kph
     end
 
     -- a row's sums: per kill and per hour with the market's depth, the same without it (paper), what its rare drops add
@@ -1139,7 +1152,10 @@ function FM.ComputeFarm(onDone)
         end
         row.noBuyers, row.cutParts = noBuyers, cut -- the tooltip names them
         row.worth = FM.FarmWorth(row.dropSource, row.skinSource)
-        row.conf = FM.FarmConf({ worth = row.worth, paceOwn = row.paceOwn, noRate = row.noRate })
+        -- a route's kills an hour are its respawn's where that limits them, yours once you measured it (FRV-703)
+        local paceOwn = row.paceOwn
+        if row.routeCapped then paceOwn = row.respawnGaps ~= nil end
+        row.conf = FM.FarmConf({ worth = row.worth, paceOwn = paceOwn, noRate = row.noRate })
     end
 
     -- the herb node rows (FRV-525): one per node and zone with 20+ gathers in the gather log (every character of the
@@ -1193,6 +1209,13 @@ function FM.ComputeFarm(onDone)
         end
     end
 
+    -- your own runs of a dungeon alone (FRV-704, scan/RunLog.lua), with the Dungeons checkbox: one row per dungeon with 2 or
+    -- more of this character, its items at their value (no market depth: a run's are a few of each)
+    local function RunRows()
+        if not (dungeons and FM.RunRows) then return end
+        for _, row in ipairs(FM.RunRows(myRuns, function(key) return (Value(key)) end)) do rows[#rows + 1] = row end
+    end
+
     -- one mob as the pass values it: its levels, drops, coins, other loot and skin per kill, its pace and what is luck. c =
     -- { id = its NPC ID, q = its drops out of Questie's table or nil, players = other players' counts of it or nil (FRV-699,
     -- FM.FarmPlayersMob) }. nil for a mob that is not listed: out of the level range, friendly, of a rank or a place left
@@ -1222,9 +1245,12 @@ function FM.ComputeFarm(onDone)
             listed, _, bestZone, bestCount = FM.FarmSpawnsListed(info.spawns, IsDungeon, kills > 0)
             if not listed then return end
         end
+        -- an elite no area holds in numbers (FRV-703): its route in the zone with most of its points
+        local route = not inDungeon and kept.routes and kept.routes[c.id] or nil
+        if route then bestZone, bestCount = route.zone, #route.points end
         local avgLevel = (minL + maxL) / 2
         local row = { npc = c.id, mobName = name, minL = minL, maxL = maxL, parts = {},
-            elite = info ~= nil and info.rank == 1, noRate = inDungeon or nil, dungeon = inDungeon or nil }
+            elite = info ~= nil and info.rank == 1, noRate = inDungeon or nil, dungeon = inDungeon or nil, route = route and true }
         row.zone = (inDungeon and DungeonName(bestZone)) or (bestZone and AreaName(bestZone)) or (own and own.z) or "?"
         row.zoneId, row.spawns = bestZone, bestCount
         -- a dungeon row's spot is its entrance (FM.FarmWaypoint), never a point on the dungeon's own map
@@ -1237,7 +1263,11 @@ function FM.ComputeFarm(onDone)
             end
             if n > 0 then row.x, row.y = sx / n, sy / n end
         end
-        local rarePace = RowPace(row)
+        if route then -- its points, the arrow goes to the nearest one
+            row.centres = FM.FarmRouteSpots(route)
+            row.uiMap, row.x, row.y = route.field.map, row.centres[1].x, row.centres[1].y
+        end
+        local rarePace = RowPace(row, route)
         -- drops: yours after enough kills, else what other players' corpses held (FRV-699), else Questie's rates; each
         -- valued with the market's depth (a dungeon row has no pace: its drops at their value, FRV-303). A lucky one
         -- (FRV-693, FRV-697) goes to luckParts
@@ -1308,16 +1338,22 @@ function FM.ComputeFarm(onDone)
         -- (FRV-295: both tell a skin by the Skinning cast now, ForeverArtisan's holds the skins from before);
         -- a beast known for its leather: your skins of every mob known for it from 50 (FRV-664); a mob without 5 skins
         -- of yours: what it gave other players (FRV-699), else for a beast known for its leather one unit of it a skin
-        -- (FRV-300), for any other beast the skin of its level (FRV-695)
+        -- (FRV-300), for any other beast the skin of its level (FRV-695). On a route the leather it is known for is no guess
+        -- of the row's (FRV-703: the whole row would hang on it): the skin of its level until it has skins, and skinLeft
+        -- names the leather that does not count yet
         local skin = 0
         if skinSkill > 0 and skinSkill >= SkinReq(maxL) then
             local log = skinByMob[name]
             local known = knownSkin[c.id]
             local pool = known and SkinPool(known)
             local skins = math_max(log and log.n or 0, own and own.s or 0)
-            local atLevel = LevelSkins(c.id, own, name, avgLevel, skins)
+            local atLevel = LevelSkins(c.id, own, name, avgLevel, skins, route ~= nil)
             local source = FM.FarmSkinSource(log and log.n or 0, own and own.s or 0, known ~= nil, pool and pool.n,
                 atLevel ~= nil, theirSkins and theirSkins.n)
+            if route and source == "known skin" then
+                source = atLevel and "its level" or nil
+                row.skinLeft = { key = known.leather, value = (Value(known.leather)) }
+            end
             if source == "players" then
                 log = theirSkins
                 row.skinN = theirSkins.n
@@ -1364,6 +1400,17 @@ function FM.ComputeFarm(onDone)
         for _, mob in pairs(mobs) do
             if type(mob.lv) == "number" and mob.lv >= lo - AVERAGE_LEVELS and mob.lv <= hi + AVERAGE_LEVELS then
                 for key in pairs(type(mob.d) == "table" and mob.d or {}) do
+                    if not questieItems[key] and not asked[key] then
+                        asked[key] = true
+                        items[#items + 1] = key
+                    end
+                end
+            end
+        end
+        -- and what your dungeon runs brought (FRV-704), as many a run
+        for _, dungeon in pairs(type(myRuns) == "table" and type(myRuns.done) == "table" and myRuns.done or {}) do
+            for _, run in ipairs(dungeon.l or {}) do
+                for key in pairs(run.d or {}) do
                     if not questieItems[key] and not asked[key] then
                         asked[key] = true
                         items[#items + 1] = key
@@ -1423,6 +1470,8 @@ function FM.ComputeFarm(onDone)
             Sliced(FM.FarmFieldUnits(fields), 4, 0.65, 0.8, function(unit) unit() end, function()
                 -- not for the session while Questie still read: which mobs are known comes from its drop table too
                 kept.key, kept.fields, kept.mobs = all and not state.early and key or nil, fields, list
+                -- the elites that no area holds in numbers (FRV-703)
+                kept.routes = elites and FM.FarmRoutes(fields, function(id) return NpcField(id, "rank") == 1 end) or nil
                 next_()
             end)
         end
@@ -1493,8 +1542,8 @@ function FM.ComputeFarm(onDone)
     end
 
     -- 3. what the mobs are worth: with Questie's map those of the areas, and of the others only a dungeon's get a row (the
-    -- Dungeons checkbox); without it each one a row, as before the areas: the ones with enough drop value or 5 kills of
-    -- yours, and the beasts known for their leather, for a skinner (FRV-300: Questie rates no drop of a Devilsaur)
+    -- Dungeons checkbox) and an elite with a route (the Elites checkbox, FRV-703); without it each one a row, as before the
+    -- areas: the ones with enough drop value or 5 kills of yours, and the beasts known for their leather, for a skinner (FRV-300: Questie rates no drop of a Devilsaur)
     local function ReadMobs(next_)
         local candidates, seen = {}, {}
         local function Add(id)
@@ -1520,7 +1569,7 @@ function FM.ComputeFarm(onDone)
                 local row = MobRow(c)
                 if not row then return end
                 valued[c.id] = row
-                if row.dungeon or not mapped then rows[#rows + 1] = row end
+                if row.dungeon or row.route or not mapped then rows[#rows + 1] = row end
             end, next_)
         end)
     end
@@ -1598,12 +1647,13 @@ function FM.ComputeFarm(onDone)
 
     -- 6. the pass is done: its rows and what they were made with
     local function Done()
-        -- every area (the Zone filter and By zone look among all of them), the best 60 of the other rows with a rate and
+        -- every area (the Zone filter and By zone look among all of them), every route (FRV-703) and every dungeon you run
+        -- (FRV-704), the best 60 of the other rows with a rate and
         -- the best 60 without one by their value per kill (FRV-303: a dungeon's, a herb node's without a pace yet)
         table.sort(rows, FM.FarmGphBefore)
         local list, rated, unrated = {}, 0, 0
         for _, row in ipairs(rows) do
-            if row.area then
+            if row.area or row.route or row.run then
                 list[#list + 1] = row
             elseif row.gph ~= nil then
                 rated = rated + 1
@@ -1622,7 +1672,7 @@ function FM.ComputeFarm(onDone)
         state.level = level
         state.lo, state.hi, state.elites, state.dungeons, state.hours = lo, hi, elites, dungeons, hours
         state.nodes, state.herbSkill, state.mineSkill, state.gatherHead = nodes, herbSkill, mineSkill, gatherHead
-        state.skinSkill, state.looted, state.players = skinSkill, looted, players
+        state.skinSkill, state.looted, state.players, state.runs = skinSkill, looted, players, runsBooked
         state.busy = false
         state.ended = GetTime and GetTime() or 0
         if FM.RefreshTable then FM.RefreshTable() end
@@ -1642,6 +1692,8 @@ function FM.ComputeFarm(onDone)
                             local okNodes, errNodes = pcall(NodeRows, veins)
                             if not okNodes and geterrorhandler then geterrorhandler()(errNodes) end
                         end
+                        local okRuns, errRuns = pcall(RunRows) -- and your dungeon runs (FRV-704), from the run log alone
+                        if not okRuns and geterrorhandler then geterrorhandler()(errRuns) end
                         Done()
                     end)
                 end)
@@ -1682,14 +1734,15 @@ function FM.FarmPartTrend(part)
     return t[1], t[2], t[3]
 end
 
--- What changed of the data since the rows were made: a newer scan, your level, a new gather (FRV-525), and what you
--- killed, which counts once the rows are 10 minutes old (else every corpse would start a pass); nil: nothing
+-- What changed of the data since the rows were made: a newer scan, your level, a new gather (FRV-525), a dungeon run
+-- while the Dungeons checkbox lists them (FRV-704), and what you killed, which counts once the rows are 10 minutes old (else every corpse would start a pass); nil: nothing
 local KILLS_EVERY = 600
 local function FarmDataMoved()
     local r = FM.R()
     if state.t ~= (r.last and r.last.t) then return "newer AH data" end
     if state.level ~= PlayerLevel() then return "your level changed" end
     if state.gatherHead ~= GatherHead(r) then return "new gathers logged" end
+    if state.dungeons and state.runs ~= (FM.runsBooked or 0) then return "a new dungeon run logged" end
     if state.looted ~= (FM.farmLooted or 0) and FM.Now() - (state.at or 0) >= KILLS_EVERY then return "new kills logged" end
     return nil
 end
@@ -1726,13 +1779,26 @@ local function DungeonEntrance(areaId)
     return nil
 end
 
--- Click on a farm row: a TomTom arrow to the middle of the area (FRV-701: of several spots the nearest one), to the spot
--- of a herb node, an ore vein or a mob; on a dungeon row (FRV-303) to the dungeon's
+-- The area ID of one of Questie's dungeons by the name the client gives it (FRV-704); nil for one it does not know
+local function DungeonByName(name)
+    local zoneDB = Questie("ZoneDB")
+    if not (zoneDB and zoneDB.GetDungeons) then return nil end
+    local ok, list = pcall(zoneDB.GetDungeons, zoneDB)
+    local best
+    for areaId in pairs(ok and type(list) == "table" and list or {}) do
+        -- of several of one name the one whose entrance it knows
+        if type(areaId) == "number" and DungeonName(areaId) == name and (not best or DungeonEntrance(areaId)) then best = areaId end
+    end
+    return best
+end
+
+-- Click on a farm row: a TomTom arrow to the middle of the area (FRV-701: of several spots the nearest one), to the
+-- nearest point of a route (FRV-703), to the spot of a herb node, an ore vein or a mob; on a dungeon's mob (FRV-303) or your runs of one (FRV-704) to the dungeon's
 -- entrance where Questie knows it, else the dungeon's name in the chat
 function FM.FarmWaypoint(row)
     local tomtom = _G.TomTom
-    if row and row.dungeon then
-        local zone, x, y = DungeonEntrance(row.zoneId)
+    if row and (row.dungeon or row.run) then
+        local zone, x, y = DungeonEntrance(row.run and DungeonByName(row.zone) or row.zoneId)
         local map = zone and UiMap(zone)
         if zone and tomtom and tomtom.AddWaypoint and map then
             local ok = pcall(tomtom.AddWaypoint, tomtom, map, x / 100, y / 100,
@@ -1742,7 +1808,7 @@ function FM.FarmWaypoint(row)
                 return
             end
         end
-        FM.Print(string.format("%s: %s (dungeon)%s", row.mobName or "?", row.zone or "?",
+        FM.Print(string.format("%s%s (dungeon)%s", row.run and "" or (row.mobName or "?") .. ": ", row.zone or "?",
             zone and string.format(", its entrance in %s (%.1f, %.1f)", AreaName(zone), x, y) or ""))
         return
     end
@@ -1752,13 +1818,13 @@ function FM.FarmWaypoint(row)
     end
     local map = row.uiMap or UiMap(row.zoneId)
     local x, y, title = row.x, row.y, row.mobName
-    if row.area then
+    if row.centres then
         -- of several spots the one nearest to you while you are in their zone (FM.GatherWhere: tenths of a percent)
         local here, px, py = FM.GatherWhere()
         local w, h = FM.FarmMapYards(map)
         if here ~= map then px, py = nil, nil end
         local spot = FM.FarmNearestSpot(row, px and px / 10, py and py / 10, w, h)
-        x, y, title = spot.x, spot.y, spot.place .. ", " .. row.mainMob
+        x, y, title = spot.x, spot.y, spot.place .. ", " .. (row.mainMob or row.mobName)
     end
     if tomtom and tomtom.AddWaypoint and map then
         local ok = pcall(tomtom.AddWaypoint, tomtom, map, x / 100, y / 100, { title = title, persistent = false })

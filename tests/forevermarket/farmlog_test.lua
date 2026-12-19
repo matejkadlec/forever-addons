@@ -17,8 +17,9 @@
 --     seconds) and its loot do not count it again. A message or a corpse no event told counts as before. A secret GUID,
 --     another player's kill, a target that is no creature and anything inside an instance book nothing
 --   * the event's kill goes to a cell (a 50 x 50 grid over the map you stand on) per mob: kills and the seconds since
---     the event's kill before it, none when that is over 5 minutes ago; the cell keeps the subzone's name last read
---     there. A place the client does not tell, or a secret one, books no cell; the kill still counts
+--     the event's kill before it, none when that is over 5 minutes ago; an elite's entry keeps the times of its last 10
+--     kills there (FRV-703); the cell keeps the subzone's name last read there. A place the client does not tell, or a
+--     secret one, books no cell; the kill still counts
 
 local H = require("harness")
 
@@ -459,7 +460,8 @@ H.test("farm log: kills of one place share a cell with their seconds, a longer p
     env.place = { 1448, 0.505, 0.255, "" }
     env.clock = 1711
     FM.FarmPartyKill(ME, Guid("7428", "0006"))
-    H.same(r.farm.cells[1448][cell], { [NPC] = { k = 5, t = 400 }, ["7428"] = { k = 1, t = 10 } }, "an entry per mob")
+    H.same(r.farm.cells[1448][cell], { [NPC] = { k = 5, t = 400 }, ["7428"] = { k = 1, t = 10, at = { 1711 } } },
+        "an entry per mob, the elite's with when it was")
     H.eq(r.farm.cellNames[1448][cell], "Jadefire Glen", "an empty name does not replace it")
     env.place = { 1448, 0.521, 0.255, "Bloodvenom Post" }
     env.clock = 1731
@@ -468,6 +470,20 @@ H.test("farm log: kills of one place share a cell with their seconds, a longer p
     H.eq(r.farm.cellNames[1448][cell + 1], "Bloodvenom Post", "its subzone")
     -- the pace of the looted corpses stays the old log's
     H.same({ r.farm.kills, r.farm.active }, { 0, 0 }, "kills and active count corpses looted only")
+end)
+
+H.test("farm log: an elite's cell keeps the times of its last 10 kills there, an ordinary mob's none (FRV-703)", function()
+    local FM, env, r = LoadKills()
+    for i = 1, 12 do
+        env.clock = 1000 + i * 240
+        FM.FarmPartyKill(ME, Guid("7428", "01" .. i))
+        FM.FarmPartyKill(ME, Ghoul("02" .. i))
+    end
+    local cell = r.farm.cells[1448][12 * 50 + 25]
+    local times = {}
+    for i = 3, 12 do times[#times + 1] = 1000 + i * 240 end
+    H.same(cell["7428"], { k = 12, t = 11 * 240, at = times }, "12 kills, the last 10 times")
+    H.eq(cell[NPC].at, nil, "an ordinary mob's: none")
 end)
 
 H.test("farm log: no cell from a place the client does not tell or keeps secret, the kill still counts (FRV-696)", function()

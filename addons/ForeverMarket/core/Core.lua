@@ -1675,7 +1675,7 @@ local REALM_TABLES = { "scans", "items", "names", "quality", "depth", "posts", "
 
 -- What a stray bucket must not hold to be dropped: market data and logs that nothing else can bring back
 local STRAY_MARKET = { "items", "scans", "posts", "events", "invoices", "owned", "sent", "mailed", "crafts", "buys",
-    "deposits", "track", "depth", "mailSeen", "watchlist", "vendor", "gather", "seeds" }
+    "deposits", "track", "depth", "mailSeen", "watchlist", "vendor", "gather", "seeds", "runs" }
 
 local function HoldsMarketData(stray)
     for _, name in ipairs(STRAY_MARKET) do
