@@ -15,8 +15,8 @@
 --   * Rarities (the tab's own selection) and Level (1 to 60, this session) filter; an item whose quality or level is not
 --     known yet stays listed
 --   * sorted by name by default; typing in the search box filters the sorted list without sorting it again
---   * Ctrl+Alt+click (Shift up, the setting on) on an item link finds the item: the Database tab, its name in the
---     search box, its row lit
+--   * FM.DatabaseFind (the click on an item anywhere, itemclicks_test.lua) finds the item: the Database tab, its name in
+--     the search box, its row lit
 
 local H = require("harness")
 local F = require("fixtures")
@@ -454,25 +454,10 @@ H.test("database: the pass waits in combat and while another pass runs, and keep
     H.eq(row.price, 900, "the bolt on screen: worked out in combat")
 end)
 
----------------------------------------------------------------- Ctrl+Alt+click
+---------------------------------------------------------------- an item found from outside
 
-H.test("database: Ctrl+Alt+click finds the item: Ctrl and Alt only, the setting on; the link, an item ID or a key", function()
-    local FM, env = Setup()
-    local ctrl, alt, shift = true, true, false
-    env.IsControlKeyDown = function() return ctrl end
-    env.IsAltKeyDown = function() return alt end
-    env.IsShiftKeyDown = function() return shift end
-    H.eq(FM.DatabaseFindClick(), true, "Ctrl+Alt")
-    shift = true
-    H.eq(FM.DatabaseFindClick(), false, "with Shift: the link goes to the chat, not here")
-    shift, alt = false, false
-    H.eq(FM.DatabaseFindClick(), false, "Ctrl alone: the Dressing Room")
-    alt, ctrl = true, false
-    H.eq(FM.DatabaseFindClick(), false, "Alt alone: Auctionator's and bag AddOns' own")
-    ctrl = true
-    FM.GetSettings().databaseClick = false
-    H.eq(FM.DatabaseFindClick(), false, "the setting off")
-    FM.GetSettings().databaseClick = true
+H.test("database: an item found from outside: by its link, its item ID or its key", function()
+    local FM = Setup()
     H.eq(FM.DatabaseKeyOf("|cff1eff00|Hitem:2592::::::::25:::::|h[Wool Cloth]|h|r"), CLOTH, "a chat link")
     H.eq(FM.DatabaseKeyOf(2592), CLOTH, "an item ID")
     H.eq(FM.DatabaseKeyOf("item:2470:0:0"), CHEST, "an item string")
@@ -482,8 +467,8 @@ H.test("database: Ctrl+Alt+click finds the item: Ctrl and Alt only, the setting 
     H.same({ FM.TableFound() }, { CLOTH, "Wool Cloth" }, "found: its name in the search box, its row lit")
 end)
 
--- Review round 1 of PR 119: an item hidden by Rarities or Level read as "no prices" when Ctrl+Alt+click found it
-H.test("database: the item a Ctrl+Alt+click found is listed whatever Rarities and Level say; no prices only without data", function()
+-- Review round 1 of PR 119: an item hidden by Rarities or Level read as "no prices" when a click outside found it
+H.test("database: the item a click outside found is listed whatever Rarities and Level say; no prices only without data", function()
     local FM, env = Setup()
     FM.TableRowsOf("database", "")
     env.FlushTimers()
@@ -496,57 +481,4 @@ H.test("database: the item a Ctrl+Alt+click found is listed whatever Rarities an
     H.same(Keys(FM.TableRowsOf("database")), { PEBBLE }, "listed although Poor and level 1 are hidden")
     H.eq(Plain(FM.DatabaseEmptyText("shiny pebble", PEBBLE)):find("no prices", 1, true), nil, "an item with data never reads \"no prices\"")
     H.eq(Plain(FM.DatabaseEmptyText("thunderfury", "19019")):find("no prices for", 1, true) ~= nil, true, "an item without data does")
-end)
-
-H.test("database: the game's modified item click is hooked, after its own handling, with Ctrl+Alt only", function()
-    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua" })
-    FM.InitializeSavedData()
-    local handled = {}
-    env.HandleModifiedItemClick = function(link) handled[#handled + 1] = link return false end
-    -- ui/Database.lua runs after the game defined the function, as in the client
-    local chunk = assert(loadfile("addons/ForeverMarket/ui/Database.lua"))
-    setfenv(chunk, env)
-    chunk("ForeverMarket", FM)
-    local found = {}
-    FM.TableFind = function(key) found[#found + 1] = key return true end
-    local ctrl, alt = true, true
-    env.IsControlKeyDown = function() return ctrl end
-    env.IsAltKeyDown = function() return alt end
-    env.IsShiftKeyDown = function() return false end
-    env.clock = 100
-    env.HandleModifiedItemClick("|Hitem:2592:::|h[Wool Cloth]|h")
-    H.same({ handled[1] ~= nil, found[1] }, { true, CLOTH }, "the game's handling first, then the find")
-    env.clock = 101
-    alt = false
-    env.HandleModifiedItemClick("|Hitem:2470:::|h[Vest]|h")
-    H.same({ #handled, #found }, { 2, 1 }, "Ctrl alone: the game's only")
-    alt = true
-    env.HandleModifiedItemClick("|Hitem:2470:::|h[Vest]|h")
-    env.HandleModifiedItemClick("|Hitem:2470:::|h[Vest]|h") -- a second hook seeing the same click
-    H.same(found, { CLOTH, CHEST }, "one find per click")
-    env.clock = 102
-    env.GetMouseButtonClicked = function() return "RightButton" end
-    env.HandleModifiedItemClick("|Hitem:2592:::|h[Wool Cloth]|h")
-    H.same(found, { CLOTH, CHEST }, "a right-click finds nothing")
-
-    -- the AH's own lists, hooked when its UI loads: the browse list, a Buy page's item and its icon (review round 2 of
-    -- PR 119: the icon passes its click on as a method call, no script of the display runs)
-    local function Scripted()
-        local frame = { hooks = {} }
-        function frame:HookScript(name, fn) self.hooks[name] = fn end
-        return frame
-    end
-    local display = Scripted()
-    display.ItemButton = Scripted()
-    function display:GetItemKey() return { itemID = 4234 } end
-    local browse = { OnBrowseResultSelected = function() end }
-    env.AuctionHouseFrame = { BrowseResultsFrame = browse, ItemBuyFrame = { ItemDisplay = display } }
-    env.FireEvent("ADDON_LOADED", "Blizzard_AuctionHouseUI")
-    env.clock = 103
-    browse:OnBrowseResultSelected({ itemKey = { itemID = 2997 } })
-    env.clock = 104
-    display.ItemButton.hooks.OnClick(display.ItemButton, "LeftButton")
-    env.clock = 105
-    display.hooks.OnClick(display, "RightButton")
-    H.same(found, { CLOTH, CHEST, "2997", "4234" }, "the browse list's row and the icon find; a right-click on the item does not")
 end)

@@ -119,6 +119,7 @@ end
 local function Apply()
     if FM.LayersApply then FM.LayersApply() end
     if FM.UpdateAHButton then FM.UpdateAHButton() end -- the buttons on the AH window (FRV-596)
+    if FM.ItemClicksListen then FM.ItemClicksListen() end -- the clicks may be other ones (FRV-711)
     FM.ViewChanged()
     if FM.TableFromTop then
         FM.TableFromTop("picks", "latest", "flips", "learn", "levelup", "farm", "upgrades", "database", "buy")

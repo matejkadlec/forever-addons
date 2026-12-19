@@ -47,7 +47,8 @@ H.test("clicks: the defaults, as the maintainer set them, share no click on the 
     local defaults = {}
     for _, action in ipairs(FM.CLICK_ACTIONS) do
         defaults[action.id] = FM.ClickText(action.id)
-        H.same({ type(action.name), type(action.tip), type(action.does), action.group }, { "string", "string", "string", "market" }, action.id)
+        H.same({ type(action.name), type(action.tip), type(action.does), action.group }, { "string", "string", "string", action.id:find("^item%.") and "inventory" or "market" },
+            action.id)
         H.eq((action.tabs == nil) == (action.on == nil), true, action.id .. ": the tabs' names with its tabs")
     end
     H.same(defaults, {
@@ -55,6 +56,7 @@ H.test("clicks: the defaults, as the maintainer set them, share no click on the 
         ["pick.freeze"] = "Alt+Click", ["row.sticky"] = "Ctrl+Alt+Click", ["row.stickyFull"] = "Ctrl+Alt+Shift+Click",
         ["row.watch"] = "Not bound", ["row.history"] = "Middle click", ["row.recipe"] = "Ctrl+Click",
         ["pick.recipe"] = "Click", ["pick.queue"] = "Ctrl+Click", ["upgrade.buy"] = "Shift+Click", ["upgrade.tryOn"] = "Ctrl+Click",
+        ["item.find"] = "Ctrl+Click", ["item.snipe"] = "Not bound", ["item.history"] = "Middle click", ["item.watch"] = "Not bound",
     }, "the defaults")
     -- setting each to what it has takes nothing from another
     for _, action in ipairs(FM.CLICK_ACTIONS) do
@@ -354,10 +356,15 @@ H.test("row click: a tooltip names each click once, with what it runs on that ve
     H.eq(FM.GuideHint("row.history", nil, gear), nil, "at the AH it buys")
 end)
 
-H.test("row click: every action of the registry has its function", function()
+H.test("row click: every action of the rows has its function", function()
     local w = World()
-    for _, action in ipairs(w.FM.CLICK_ACTIONS) do H.eq(type(w.FM.TableClickRuns[action.id]), "function", action.id) end
-    local n = 0
+    local n, rows = 0, 0
+    for _, action in ipairs(w.FM.CLICK_ACTIONS) do
+        if action.group == "market" then -- (an item's: itemclicks_test.lua)
+            H.eq(type(w.FM.TableClickRuns[action.id]), "function", action.id)
+            rows = rows + 1
+        end
+    end
     for _ in pairs(w.FM.TableClickRuns) do n = n + 1 end
-    H.eq(n, #w.FM.CLICK_ACTIONS, "and none is left over")
+    H.eq(n, rows, "and none is left over")
 end)

@@ -95,6 +95,8 @@ local function Status()
     -- what the reads at the mail take-out calls saw (scan/Ledger.lua, FRV-108)
     local takes = FM.MailTakesText and FM.MailTakesText()
     if takes then FM.Print("AH mail:", takes) end
+    -- the last click on an item outside the marketplace and what became of it (ui/ItemClicks.lua, FRV-711)
+    if FM.ItemClickStatus then FM.Print("Last item click:", FM.ItemClickStatus()) end
 end
 
 local function ItemSummary(rest)

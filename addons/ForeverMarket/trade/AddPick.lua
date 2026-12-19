@@ -25,6 +25,24 @@ function FM.AddPickFrom(tab, row)
     return nil
 end
 
+-- Whether you can craft an item now (FRV-712, "Only switch to materials if craftable"): this character knows the recipe,
+-- which asks for no skill any more, and each station it needs is learned or held (have), or a bought one could be placed
+-- (gap 0: the skill it asks for is reached, or not known yet). Not whether one is for sale at the moment
+function FM.ClickCraftable(craft)
+    if type(craft) ~= "table" or not craft.learned or FM.CraftOtherChar(craft) then return false end
+    for _, station in ipairs(FM.CraftStations(craft)) do
+        if not station.have and station.gap ~= 0 then return false end
+    end
+    return true
+end
+
+-- Whether "Add item to sniper" snipes an item's craft materials instead of the item (FRV-712). craft: its recipe, nil
+-- without one; settings: "Add craft materials to sniper instead" and "Only switch to materials if craftable"
+function FM.ClickSnipesMaterials(craft, settings)
+    if not craft or settings.clickSnipeMaterials == false then return false end
+    return settings.clickSnipeCraftable == false or FM.ClickCraftable(craft)
+end
+
 -- The material lines of a preview (FM.PickPreview's result): a craft's materials in the recipe's order, under a material
 -- the plan crafts its own materials (depth 1), each item once; a flip its item bought on the AH; a vendor resell its
 -- item at the vendor. Each line: { key, depth, need = the units the plan uses (what you hold, then what it buys), held =

@@ -238,6 +238,28 @@ local function KeptRows(trade, set)
     return out
 end
 
+-- The craft of an item for "Add item to sniper" (FRV-712): from as FM.AddPickFrom names it ("craft", "learn") and the
+-- recipe, out of the rows KeptRows finds an Items row's craft use in; nil without one. No rows yet in this session: the
+-- recipes those rows are made of (FM.BuildSources)
+function FM.TableCraftUse(key)
+    local trade = FM.trade
+    if type(trade) == "table" and not trade.empty and not trade.rowless then
+        for _, id in ipairs({ "latest", "learn" }) do
+            for _, row in ipairs(trade[TAB_BY_ID[id].data] or {}) do
+                if row.key == key then
+                    local from = FM.AddPickFrom(TAB_BY_ID[id], row)
+                    if from then return from, row.craft end
+                end
+            end
+        end
+        return nil
+    end
+    local sources = FM.sources or FM.BuildSources()
+    local craft = sources and sources.byKey and sources.byKey[key]
+    if not craft then return nil end
+    return craft.learned and "craft" or "learn", craft
+end
+
 -- The rows of a tab (the current one when nil) as the table shows them. lookup: the rows a sticky window looks its
 -- row up in (FRV-80): the tab's filters, not the name search, unsorted, picks without sections
 -- BuildRows records for the table's empty text (FRV-27, ui/table/Render.lua EmptyText) what left out rows of the tab it
@@ -257,7 +279,7 @@ local function BuildRows(tab, lookup)
     -- there, on rows made once per data change (ignored items are listed too)
     if tab.database then
         local typed = not lookup and (view.search.database or "") or ""
-        -- the item a Ctrl+Alt+click found is listed whatever Rarities and Level say (review round 1 of PR 119)
+        -- the item a click outside found (ui/ItemClicks.lua) is listed whatever Rarities and Level say (review round 1 of PR 119)
         return FM.DatabaseTabRows(typed ~= "" and string_lower(typed) or nil, SortState(tab).list, tab.columns, lookup,
             not lookup and view.found or nil)
     end

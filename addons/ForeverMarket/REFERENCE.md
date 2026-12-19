@@ -524,7 +524,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   comes a moment later, still after the `[JFA]` line). "Chat line at login with the keys" off (Settings > General >
   Chat, `chatLogin`, 1.173, FRV-595): no such line; a key given or taken from another action still says so
 * Key bindings (`Bindings.xml`, Options → Keybindings → Jim's Forever AddOns): "Forever Marketplace: toggle
-  marketplace window" and "toggle sniper window". The marketplace gets `U` (1.34, FRV-94) and the sniper window `Y`
+  marketplace window" and "toggle sniper window", and four without a default key for the item under the mouse (1.198,
+  FRV-713, see The clicks on an item anywhere). The marketplace gets `U` (1.34, FRV-94) and the sniper window `Y`
   (1.50, FRV-1: `Z` until 1.49, a choice on a QWERTZ keyboard; `Y` on every layout, the client cannot tell the
   layout), both also over another action (1.119, FRV-414; from 1.50 to 1.118 `Y` only while it did nothing else),
   once per binding set (account, or a character with its own bindings). One chat line per key given: a free key "The
@@ -1146,7 +1147,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     that of the group holding the last ones) is greyed, its tooltip says why; Buy's, Sell's and Auctions' tooltips say they
     show only while the AH is open, so they never count as that tab. Saved data with no such tab on (an older build,
     an edit by hand) reads Picks as on (Craft without Picks). Opening a hidden tab (`/fm upgrades`, `/fm watchlist`,
-    Ctrl+Alt+click and a watch's chat link for Items) prints "<Tab> is hidden: Settings > Tabs" and opens nothing; a saved tab
+    a click on an item elsewhere and a watch's chat link for Items) prints "<Tab> is hidden: Settings > Tabs" and opens nothing; a saved tab
     that is hidden, or Buy / Sell / Auctions with the AH closed, gives way to the first tab shown without changing what is
     saved, so Sell comes back with the AH
   * **Settings > Tabs > Tab buttons** (1.91, FRV-332): **Tab size** and **Font size**, each Tiny, Small, Medium (the
@@ -1218,8 +1219,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   A search typed, a sort (a header click, `FM.TableSortClick`) and a filter change (the Filters dialog, the filter row,
   Rarities, the profession and character dropdowns, the settings page's Minimum profit and outliers option) start
   the tab at its first row with the bar at its top (1.99.6, FRV-360: `FM.TableFromTop(tab ids)` forgets the place; a
-  sort kept the first row in view until then, so "1-22 of 266" became "129-150 of 266"); a Ctrl+Alt+click scrolls Items
-  to the item found. Rows are filled for the element they show again on every Render, so frames are
+  sort kept the first row in view until then, so "1-22 of 266" became "129-150 of 266"); an item opened from outside scrolls Items
+  to it. Rows are filled for the element they show again on every Render, so frames are
   reused (`BuildRow` once, `FillRow` each time; the cells placed by `LayoutRow` in ui/table/Layout.lua). New rows let
   every frame go (a new data provider never reuses them): a pick's Amount you are typing in keeps its text and cursor
   in the frame that shows the pick afterwards (`ListUpdate`), and an input scrolled out of view ends without applying
@@ -3796,8 +3797,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (`feedAuctionator`; with Chat one group *Integration and display* until 1.172; "Show Forever Marketplace's lines on
     item tooltips", `tooltip`, there until 1.150)
   * **Marketplace**: *Table* "Hide outlier rows (Craft, Flip)" (`tableNoOutliers`; "Input tooltips only while Shift is held",
-    `tableShiftTips`, here until 1.150), "Ctrl+Alt+click an item: find it in the Items tab" (`databaseClick`; "... in the Database tab"
-    until 1.88), "Sell tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
+    `tableShiftTips`, here until 1.150; "Ctrl+Alt+click an item: find it in the Items tab", `databaseClick`, until 1.197: now an
+    Inventory action of General > Keybinds), ""Sell tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
     when "Profitable" is checked' and "Min. Flip profit", each "[x] [10] % of what one item costs"
     (`tableMinCraftPctOn`, `tableMinCraftPct` / `tableMinFlip...`, 0 to 999), "[ ] [g] [s] [c] per item"
     (`...AmountOn`, `...Amount`) and "When both are checked:" Min. higher value / Min. lower value / Min. sum of values
@@ -4015,7 +4016,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     one of every row may share a click: on that tab its own goes first. The plain right-click is refused. Two actions can
     both be without a click
   * Saved is what differs from the defaults, for all characters: `clicks[action id]` = `"ALT-CTRL-BUTTON1"` (the
-    modifiers in that order) or `"NONE"`; a saved value that is no binding reads as the default
+    modifiers in that order) or `"NONE"`; a saved value that is no binding, or one refused, reads as the default
   * **Settings**: under *Marketplace actions* a button per action with its click. Click it ("Click now..."), then click it
     again with the click you want; Esc (not in combat, where it opens the game's menu), a click elsewhere, another
     button or leaving the page keeps the old one; a right-click on a button that does not wait leaves the action without
@@ -4024,6 +4025,58 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     marketplace is off; Defaults puts all back
   * The tooltips' hints, the help page's Clicks and the tour name the clicks in use: a hint of an action without a click
     is left out, also one whose click does something else on that tab. Not yet verified in game
+* **The clicks on an item anywhere** (1.198, FRV-711 to FRV-713, designed in FRV-636; `ui/ItemClicks.lua`; Ctrl+Alt+click
+  opened the item on Items until 1.197): the *Inventory actions* of Settings > General > *Keybinds*:
+
+  | Action | Does | Default |
+  | --- | --- | --- |
+  | Open item in Forever Marketplace | Items with that item found ([Items tab](#items-tab-184-frv-77-tradedatabaselua-uidatabaselua-database-until-188)) | Ctrl+Click |
+  | Add item to sniper | its craft materials or the item itself, below | not bound |
+  | Show price history | the history window, also with the marketplace off | Middle click |
+  | Open price watch | the price watch dialog | not bound |
+
+  * They share no click among themselves, but may have one of the Marketplace actions: those are for the marketplace's rows,
+    these for every other item. A plain click and a plain right-click are refused (they pick the item up and use it). Saved
+    like the others in `clicks`
+  * **Left and right clicks** are seen where the game handles a modified item click, after its own handling:
+    `HandleModifiedItemClick` (hooked): bags, bank and account bank, chat links (`SetItemRef`), the character window's slots,
+    loot, the profession window's product, bag AddOns whose buttons use it (Bagnon); the AH's browse list
+    (`AuctionHouseFrame.BrowseResultsFrame:OnBrowseResultSelected`, hooked) and the item at the top of a Buy page (its
+    `ItemDisplay`'s and its icon's `OnClick`, hooked); the profession window's reagents (their buttons link only on Shift, so
+    each gets an `OnMouseUp` hook once, from a hook on `ProfessionsFrame.CraftingPage.SchematicForm:Init`)
+  * **The middle and extra buttons**, which the game's item buttons do not take, are seen by `GLOBAL_MOUSE_DOWN` and
+    `GLOBAL_MOUSE_UP`, listened to only while an Inventory action has such a button: the item is the one `GameTooltip` shows
+    for the frame under the mouse (its owner, a part of it, or the frame it is a part of; never the world), at the press
+    and with the mouse still there at the release. A frame without an item tooltip does nothing. A secret or missing answer
+    is no item. `/fm status` says what became of the last one: "Last item click: Middle click (the mouse button),
+    ContainerFrame1Item3, Linen Cloth: Show price history", or why nothing ran
+  * While you type in the chat, the game's chat link click (`CHATLINK`, Shift+click) only links. One action per click and
+    item, also when a bag AddOn's button and the game's both report it
+  * **"Also apply for gear items"** (`clickFindGear`, on): matters while Open item has the game's Dressing Room click
+    (`DRESSUP`, Ctrl+click) and the item can be tried on (`C_Item.IsDressableItemByID`). On: the item opens, and the Dressing
+    Room this click opened closes again (not in combat; one open before stays, showing the item; with the marketplace off
+    or Items hidden nothing opens, so the Dressing Room stays). Off: only the Dressing Room
+  * **Add item to sniper** (FRV-712): with "Add craft materials to sniper instead" (`clickSnipeMaterials`, on) an item with a
+    recipe (its Craft or Learn row's, `FM.TableCraftUse`) opens **Snipe materials...**; with "Only switch to materials if
+    craftable" (`clickSnipeCraftable`, on) only when this character knows the recipe and has every crafting station it needs,
+    or the skill to place a bought one (`FM.ClickCraftable`; a station whose skill is not known yet counts, whether one is for
+    sale does not). Every other item opens in the sniper window's add row with the cursor in the price, one sniped already
+    for editing: no price and no number is chosen for you, nothing is added before you confirm it. An item sold per auction
+    and the sniper switched off only say so in the chat. With no numbers in this session yet the dialog asks for them
+  * **Keys** (FRV-713): Options > Keybindings > Jim's Forever AddOns has "Item under the mouse: open in Forever Marketplace",
+    "... add to sniper", "... show price history", "... open price watch", without a default key. They take the item of the
+    marketplace's row under the mouse, else the tooltip's as above, else say "No item under the mouse." in the chat. The gear
+    option is no matter there: a key opens no Dressing Room
+  * An orange text right of a button says what else its click does on an item, read from the game's own clicks
+    (`GetModifiedClick`) and the loaded AddOns: link to chat, AH search, split a stack; Dressing Room (not on Open item, which
+    has its option); the game's item details; on Alt+Click Auctionator (posts a bag item at the AH) and Bagnon (flashes the
+    same items). A bag AddOn that acts on a click without checking the other modifiers acts on yours too, and ForeverMarket
+    cannot stop another AddOn's click: ForeverForge Bags destroys an item on Alt+click (not installed where this was
+    written), so try a click with Alt on an item you can spare
+  * An install that had "Ctrl+Alt+click an item: find it in the Items tab" off has Open item without a click, set once
+    (`db.itemClick` = 1, `FM.MigrateItemClick`)
+  * Not yet verified in game: which frames the middle click works on, the Dressing Room, a mouse button bound in Options >
+    Keybindings while the mouse is over a window
 * **A craft pick's clicks** (1.172, FRV-647): with the AH closed a click opens its recipe in the profession window (what
   Ctrl+click did until 1.171, next entry), with the AH open it searches as on every row. **Ctrl+click** adds it to
   Forever Craft Queue (`ui/CraftQueue.lua`, its `ForeverCraftQueueAPI`; an optional AddOn: without it the click only says
@@ -4764,7 +4817,7 @@ Overview group; its tooltip says what it holds.
   search text, tooltips, right-click actions, footer and Gear view; each entry's tooltip is the old tab's. The list
   shown is saved for the account (`settings.tableItemsList`, "all"); a change starts from the first row. What opened
   those tabs opens Items with that list: the Watchlist link of a watch's chat line, `/fm watchlist`, the old saved
-  tab. A Ctrl+Alt+click find always shows All items
+  tab. An item opened from outside always shows among All items
 
 * **Filters:** the search box (part of the name, any case), **Rarities** (the tab's own selection, saved like the other
   tabs' in `tableRarities.database`) and **Level** (the required level, 1 to 60 by default, for the session). An item
@@ -4808,25 +4861,12 @@ Overview group; its tooltip says what it holds.
   all rows takes about 30 ms and is kept until the rows, levels, numbers or (for Bags) your bags change; typing
   filters the sorted list (2 ms). The required level and vendor price of items the game has not loaded are asked for
   25 per frame while the pass runs
-* **Ctrl+Alt+click** on any item opens the marketplace on this tab with the item found: its name in the search box,
-  its row lit and scrolled into view, listed whatever Rarities and Level say until you type in the search box (an item
-  without prices: the empty list says so). Only Ctrl and Alt (with Shift it
-  is no find). Where it works: the game's modified item click, `HandleModifiedItemClick` (hooked, after the game's own
-  handling): bags, bank and account bank, chat links (`SetItemRef`), the character window's slots, loot, the profession
-  window's product, bag AddOns whose buttons use it (Bagnon); the AH's browse list
-  (`AuctionHouseFrame.BrowseResultsFrame:OnBrowseResultSelected`, hooked) and the item at the top of a Buy page (its
-  `ItemDisplay`'s and its icon's `OnClick`, hooked); the profession window's reagents (their buttons link only on Shift, so each gets
-  an `OnMouseUp` hook once, from a hook on `ProfessionsFrame.CraftingPage.SchematicForm:Init`).
-  On a row of the marketplace Ctrl+Alt+click is the sticky tooltip and Ctrl+click the recipe. The settings panel's "Ctrl+Alt+click an item: find it
-  in the Items tab" (`databaseClick`, on) turns it off. With Items hidden (Settings > Tabs) it opens nothing and
-  says so in chat ("Items is hidden: Settings > Tabs"). Auctionator's Alt+click (its sell shortcut) needs Ctrl up, so
-  it does not fire too; Bagnon's "flash find" (Alt+click, when switched on in Bagnon) does, which only flashes the
-  matching items. **A bag AddOn that acts on Alt+click without checking Ctrl acts on Ctrl+Alt+click too**, and
-  ForeverMarket cannot stop another AddOn's click: ForeverForge Bags destroys an item on Alt+click and was not checked
-  (it is not installed where this was written); with such an AddOn, turn "Ctrl+Alt+click an item: find it in the
-  Items tab" off or test it on an item you can spare first. Whether the game's own Ctrl click (`DRESSUP`, Dressing Room) also fires on Ctrl+Alt depends on
-  whether `IsModifiedClick` asks for the exact modifiers: not yet verified in game
-* SavedVariables: `settings.databaseClick`, `settings.tableRarities.database` and `settings.tableItemsList`; nothing
+* **Open item in Forever Marketplace** (Ctrl+Click by default, 1.198; Ctrl+Alt+click until 1.197) on any item opens the
+  marketplace on this tab with the item found: its name in the search box, its row lit and scrolled into view, listed
+  whatever Rarities and Level say until you type in the search box (an item without prices: the empty list says so). Where it
+  works and how it is changed: *The clicks on an item anywhere*, above. With Items hidden (Settings > Tabs) it opens nothing
+  and says so in chat ("Items is hidden: Settings > Tabs")
+* SavedVariables: `settings.tableRarities.database` and `settings.tableItemsList`; nothing
   else is saved
 
 ## Upgrades (1.53, FRV-202: trade/Upgrades.lua; the tab since 1.54)

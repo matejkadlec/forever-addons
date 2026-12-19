@@ -534,7 +534,7 @@ H.test("scope: every key of FM.DEFAULTS is the scope's, a character's filter or 
         -- the price watch (FRV-145) and how a met one says so (FRV-147)
         watchChat = true, watchMinUnits = true, watchChangePct = true, watchQuietMin = true, watchText = true,
         watchSound = true, watchSoundKit = true, watchFlash = true,
-        databaseClick = true, -- Ctrl+Alt+click: the Items tab (FRV-77)
+        clickFindGear = true, clickSnipeMaterials = true, clickSnipeCraftable = true, -- options of clicks (FRV-711, FRV-712)
         -- watched items in the sniper's search round (FRV-151)
         watchLiveCheck = true,
         -- the sniper's max units (FRV-506): its list is the realm's, as its other settings are the account's
@@ -546,7 +546,7 @@ H.test("scope: every key of FM.DEFAULTS is the scope's, a character's filter or 
         -- Settings > Tooltips (FRV-546): the row tooltips, account-wide like tooltip and tableShiftTips
         rowTips = true, rowTipSections = true, rowTipMaterialNotes = true, rowTipResultMore = true, rowTipHints = true,
         rowTipShiftFull = true, -- FRV-553
-        clicks = true, -- the row clicks you changed (FRV-709), like tableShiftTips
+        clicks = true, -- the clicks you changed (FRV-709), like tableShiftTips
         timingChat = true, -- /fm perf on (FRV-564)
         chatLogin = true, snipeChat = true, -- the login line, the sniper's chat lines (FRV-595), like chatSummary
         -- what happens by itself at the Auction House (FRV-596), like autoDeepScan
