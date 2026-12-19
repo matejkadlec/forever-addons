@@ -4429,7 +4429,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   * **Which search fits an item** (1.182.2, FRV-726; `FM.SearchKind`): one rule for the Buy tab, the Sell tab, Undercut
     scan and the live check of flips. A stackable good (a commodity) is searched with `SendSearchQuery`, an item sold per
     auction as Blizzard's own pages search one, sorted by Buyout, then Bid (`FM.ItemSearchSorts`, 1.191, FRV-744), in one
-    of three forms (1.196.4, FRV-758; `ItemForms` in `scan/SearchQueue.lua`). The second search of a request takes the
+    of three forms (1.196.5, FRV-758; `ItemForms` in `scan/SearchQueue.lua`). The second search of a request takes the
     other form, and the form that brought listings last goes first for the rest of the session:
     * `key`: the Buy page's `SendSearchQuery(itemKey, sorts, true)` of the item's own key, with its item level, as the AH
       showed it (your auctions, the bag item, a browse row, an answer's rows); an item that is no gear
@@ -4587,7 +4587,7 @@ them).
   `PostItem` from the Post button's click. Not yet verified in game: the confirm (`needsConfirmation`,
   `ConfirmPostCommodity` / `ConfirmPostItem`) with Blizzard's popup hidden, the multisell events of a post of several
   single auctions, what the checks before a post returned (`IsSellItemValid`, `GetItemCommodityStatus`,
-  `GetAvailablePostCount`), the item search in the forms of 1.196.4 (`searchLog` tells) and the hook on `SetPostItem`
+  `GetAvailablePostCount`), the item search in the forms of 1.196.5 (`searchLog` tells) and the hook on `SetPostItem`
   (`docs/forever-api-notes.md`). Tests `sell_test.lua`, `selllistings_test.lua` (the panel and the bag click in the whole
   AddOn)
 
@@ -6878,11 +6878,11 @@ Picks skip).
   above; `asker` `buy`, `sell`, `undercut` or `flips`; `kind` `c` a stackable good, `i` sold per auction, `?` not known;
   `told` what told the kind: `ah`, `stack`, `gear`, `saved`, `key`, empty when nothing did; `call` `plain` =
   a stackable good's `SendSearchQuery`, `item` = `SendSellSearchQuery`, `key` (1.191) = the `SendSearchQuery` of the item's
-  own key, `level` (1.196.4) = that of a key with the item's own item level; `end` `rows`, `empty`, `unread` (an answer
-  whose rows could not be read), `no answer` in 3 s, `late` (1.196.4: one that came after the request had ended, 30 s at
-  most after it went out), or `refused` by the client; `call` is `other` (1.196.4) when the answer read was that of
+  own key, `level` (1.196.5) = that of a key with the item's own item level; `end` `rows`, `empty`, `unread` (an answer
+  whose rows could not be read), `no answer` in 3 s, `late` (1.196.5: one that came after the request had ended, 30 s at
+  most after it went out), or `refused` by the client; `call` is `other` (1.196.5) when the answer read was that of
   somebody else's search, under an item level ours did not ask for; `rows` the listings read, with `+` while the AH has more; `ms`
-  from the call to the answer), and since 1.196.4 a tenth field, what went on at the AH since the search went out: the
+  from the call to the answer), and since 1.196.5 a tenth field, what went on at the AH since the search went out: the
   requests of anybody by kind (`search:2` = somebody else searched too), then the throttle events with their ms, as in
   the sniper's timing log
 

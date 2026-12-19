@@ -64,8 +64,8 @@ local LOG_MAX = 100       -- R.searchLog keeps this many lines
 -- (the asker named in the log), at (when), anew (the item's last answer is known to be outdated), tries (its searches so
 -- far), sent ([form] = true: the forms its searches took, ItemForms), form (the last one, "other": the answer read is that
 -- of somebody else's search), levels ([the key's item level] =
--- the form sent with it), mark (the AH's traffic before the last send), sentAt, answeredAt, loading (gear that waits for its
--- data, NeedsLevel), itemEmpty (unsure: the item
+-- the form sent with it), mark (the AH's traffic before the last send), sentAt, answeredAt, loadAt (when the item's data was asked for),
+-- loading (gear that waits for it, NeedsLevel), itemEmpty (unsure: the item
 -- search found nothing) }. requestSent: when the last of them went
 -- out; reading: [itemID] = an answered request whose rows are not read yet; ended: [key] = { [who] = { how, at } } of the
 -- asker's last request of the item; worked: the form of an item sold per auction that brought listings last, this session;
@@ -512,10 +512,15 @@ local function CallKnown(r)
         r.call, r.told = FM.SearchKind(r.key)
         if not r.call and waited then r.call, r.unsure = "i", true end
     end
-    if r.call == "i" and not r.unsure and r.tries == 0 and not waited and NeedsLevel(r.key) then
-        if not r.loading then FM.SearchLoadItem(r.key) end
-        r.loading = true
-        return false
+    if r.call == "i" and not r.unsure and r.tries == 0 and NeedsLevel(r.key) then
+        if not r.loadAt then -- (a kind told only now)
+            r.loadAt = GetTime()
+            FM.SearchLoadItem(r.key)
+        end
+        if GetTime() - r.loadAt < KIND_WAIT then
+            r.loading = true
+            return false
+        end
     end
     r.loading = nil
     return r.call ~= nil
@@ -684,9 +689,11 @@ function FM.SearchRequest(key, kind, who, asked, told, anew)
         was.askers[who] = was.askers[who] or false
         if kind and not was.unsure then was.call, was.told = kind, told end
     else
-        if not kind then FM.SearchLoadItem(key) end
+        -- asked for now, not at its turn: the time in the list loads it (review round 2 of PR 285)
+        local load = not kind or kind == "i" and NeedsLevel(key)
+        if load then FM.SearchLoadItem(key) end
         local r = { key = key, call = kind, told = told, askers = was and was.askers or {}, asked = asked, who = who,
-            at = was and was.at or GetTime(), anew = anew or was and was.anew, tries = 0 }
+            at = was and was.at or GetTime(), anew = anew or was and was.anew, tries = 0, loadAt = load and GetTime() or nil }
         r.askers[who] = asked
         if at then table_remove(list, at) end
         table_insert(list, asked and 1 or #list + 1, r)

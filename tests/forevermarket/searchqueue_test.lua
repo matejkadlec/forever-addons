@@ -659,6 +659,29 @@ H.test("search queue: gear the client has not loaded waits for its data, the sec
     H.same({ calls[3], calls[4] }, { "sell 8 0", "search 8 41" }, "loaded too late for the first search: the second one uses it")
 end)
 
+H.test("search queue: gear that waits behind another search has its data asked for at once (FRV-758, review round 2)", function()
+    local FM, env = Load()
+    local calls, levels, loaded = Calls(env), {}, {}
+    env.C_Item = env.C_Item or {}
+    env.C_Item.GetDetailedItemLevelInfo = function(id) return levels[id] end
+    env.C_Item.RequestLoadItemDataByID = function(id) loaded[#loaded + 1] = id end
+    FM.SearchRequest("2318", "c", "buy") -- no answer: 3 s and 3 s
+    FM.SearchRequest("9", "i", "buy")
+    H.same(loaded, { 9 }, "asked for while the other search is on its way")
+    Tick(env, 3.1)
+    Tick(env, 3.1)
+    H.same({ #calls, calls[3], #loaded }, { 3, "sell 9 0", 1 }, "its 2 s passed in the list: it goes at once, the data did not come")
+    AnswerItem(FM, env, 9, 0, 1)
+    Tick(env, 0.7)
+    FM.searchQueue.worked = nil
+    FM.SearchRequest("2318", "c", "buy")
+    FM.SearchRequest("10", "i", "buy")
+    levels[10] = 44 -- loaded meanwhile
+    Tick(env, 3.1)
+    Tick(env, 3.1)
+    H.same({ loaded[2], calls[6] }, { 10, "search 10 44" }, "by its item level at its turn")
+end)
+
 H.test("search queue: no gear is asked for by its bare key, then at its item level (FRV-758)", function()
     local FM, env = Load()
     local calls = Calls(env)
