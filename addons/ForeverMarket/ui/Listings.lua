@@ -51,7 +51,8 @@ local function MakeLine(frame, spec)
         GameTooltip:AddLine(spec.Tip(l), 0.4, 0.75, 1, true)
         GameTooltip:Show()
     end, "hover")
-    frame:SetScript("OnClick", function(self) spec.Click(self.line) end) -- guide: buy.auction, buy.level, sell.listing
+    if spec.rightClick then frame:RegisterForClicks("LeftButtonUp", "RightButtonUp") end -- guide: buy.unselect, buy.unselectAll
+    frame:SetScript("OnClick", function(self, button) spec.Click(self.line, button) end) -- guide: buy.auction, buy.level, sell.listing
 end
 
 -- An auction's line has columns of its own where the tab gives them (spec.itemCols, with the bid; FRV-735)
@@ -106,7 +107,7 @@ end
 -- The panel in the table window's frame f. geo: x, top, bottom, w in it. spec: cols = the lines' and headings' x; othersW =
 -- the width of the line of other variants; itemCols = those of an auction's line, whose second column is its bid (nil: cols,
 -- no bid column); takes = { [line.state] = true } of the lines whose click does something;
--- Click(line), Tip(line); Refresh() its button's click, refreshTip the button's tooltip; foot = the height left under the
+-- Click(line, button), Tip(line); rightClick = a right-click does something too; Refresh() its button's click, refreshTip the button's tooltip; foot = the height left under the
 -- list for panel.foot, a text of the tab
 function FM.ListingsPanel(f, geo, spec)
     local panel = CreateFrame("Frame", nil, f)

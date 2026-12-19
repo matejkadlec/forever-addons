@@ -4329,15 +4329,28 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
 
   | Line | Tooltip | Click |
   | ---- | ------- | ----- |
-  | An auction you can buy (`buy`) | "Click: Buy takes this auction" | The next one to buy, also above Up to: the box shows its price until it is bought, clicked again or no longer listed |
-  | An auction without a buyout (`bid`) | "Click: bid on this auction (it has no buyout)" | Its bid box shows beside Buy; Buy is off for it |
-  | A live price of a stackable item (`level`) | "Click: buy down to this price" | Units = all of others down to it, at most the row's Need (Shift held: all), Up to = this price; not while a purchase is on its way |
+  | An auction you can buy (`buy`) | "Click: Buy takes this auction" and its other three clicks | Selects auctions (Selecting, below): Buy takes the selected ones, also above Up to |
+  | An auction without a buyout (`bid`) | "Click: bid on this auction (it has no buyout)" and the other three | The same; its bid box shows beside Buy while it is the only one selected, and Buy is off for it |
+  | A live price of a stackable item (`level`) | "Click: buy down to this price" | Units = all of others down to it, at most the row's Need (Shift held: all), Up to = this price. A right-click on a green one, also with Shift: Units and Up to down to the price above it. Neither while a purchase is on its way |
   | Yours (`own`) | "Your own auction." | - |
   | Gone, dim (`gone`) | "Gone: bought or no longer there." | - |
   | A snapshot's price, dim (`old`) | "A snapshot's price. Refresh checks it live." | - |
 
   A row of one "of the ..." variant lists that variant's auctions only, with one last line "+ 12 auctions of other
   variants" (`others`); before a live check the snapshot's prices of that variant (`FM.GearListings`), else the row's own
+  * **Selecting** (1.196, FRV-756; `FM.BuyLineClick(line, button)`, `U.picked` in `ui/Buy.lua`). A selected line is green.
+    An item sold per auction: a click selects that auction alone, Shift+click it and every one above it, a right-click
+    unselects a green one, Shift+right-click it and every green one below it. Until you click one, the green ones are the
+    cheapest Buy would take (Need, Up to); a right-click on one of them keeps the others as your selection. Every one
+    unselected: Buy takes nothing. While some are selected Units counts them and Up to shows the dearest one's price.
+    A line that holds several auctions at one price (`quantity`) counts as many as the row still needs, at least one;
+    units you type are shared out over the selected lines (one each, the rest to the cheapest); a price typed under a
+    selected one drops it. One that is not listed any more leaves the selection, and Buy takes no click for half a second.
+    The selection ends when its last auction is bought (then the cheapest is next again, after half a second) or another
+    row is selected; its row stays in the list meanwhile, also at Need 0
+  * A stackable item cannot be bought by the line: the AH sells the cheapest units first, whatever is shown (a commodity
+    purchase names only the item and the units). So its prices are selected from the cheapest down, and one comes off
+    together with the dearer ones below it
 * **The bar:** the selected row's name, **Units** (its Need by default, 1 without one), **Up to** (gold / silver /
   copper, the row's Up to by default, else the cheapest price as it was checked, which only falls by itself:
   it rises with the answer to Refresh or Check price, with Buy off for half a second, and when you click the row again,
@@ -4359,9 +4372,9 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     dearer price. Not clicked before the price runs out (the server's time, `GetQuoteDurationRemaining`), above Up
     to, above your gold or without an answer in 5 s: nothing is bought, the line says why and the item is checked again
   * **An item sold per auction:** a click buys one auction at its buyout (`PlaceBid`): the cheapest of others at or under
-    Up to, or the one you clicked in the listings panel (marked, Up to raised to its price; clicked again: the cheapest one). After the answer the
-    next one is chosen, until Need is 0 or nothing is left under Up to. An auction without a buyout is never bought
-    (Bidding, below): with one clicked Buy is off and buys no other one instead
+    Up to, or those you selected in the listings panel, cheapest first (Selecting, above). After the answer the next one is
+    chosen, until Need is 0 or nothing is left under Up to, with a selection until all of it is bought. An auction without a buyout is never bought
+    (Bidding, below): with only such selected Buy is off and buys no other one instead
   * **"Item not found":** the AH goes on listing auctions its server no longer has (the sniper measured it for
     commodities, FRV-610). An auction refused so is greyed as "gone" for the session, also while a later search lists it,
     the next one is chosen and the item is checked again. So is one whose purchase got no answer in 10 s ("check your
@@ -4378,8 +4391,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   * The purchases are in the purchase log and on Profit as any other (a commodity by `trade/Cost.lua`, an auction by the
     `PlaceBid` hook and its mail); the sniper's budget is not touched. The last 100 attempts are kept for looking into a
     problem (`R.buyLog`, Data format)
-* **Bidding** (1.194, FRV-735; `FM.BuyBidClick`, `FM.PurchaseBid` in `trade/Purchase.lua`). An auction clicked in the panel
-  that takes bids shows a money box and **Bid** left of Buy. The box starts at the auction's lowest bid and follows it
+* **Bidding** (1.194, FRV-735; `FM.BuyBidClick`, `FM.PurchaseBid` in `trade/Purchase.lua`). The only auction selected in the panel,
+  when it takes bids, shows a money box and **Bid** left of Buy. The box starts at the auction's lowest bid and follows it
   until you type an amount. A click places that bid (`PlaceBid`), one per click, by Buy's rules: prices of the last
   minute, not in combat, never on your own auction, one purchase or bid at a time
   * The line under the bar says why Bid is off: under the lowest bid, at or above the buyout ("Use Buy: the bid reaches
