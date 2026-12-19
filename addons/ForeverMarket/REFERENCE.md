@@ -552,7 +552,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   its class color with the surname, gold as last recorded, last seen, how old their saved bags, bank and mailbox
   are); `/fm forget <name>` (since 1.171 also "Forget <name>..." in the character dropdowns, and by itself, below) removes a deleted, renamed or moved character: its entry, saved bags, bank, mailbox,
   auction list, inventory reading, last gold, its own settings and scope (FRV-228, FRV-254), its reactions to merchants
-  and its Legacy perk ranks (1.116), its reputation standings (1.142), its recipe cooldowns (1.145), its first held reading and held log, its last mailbox visit, its set and frozen
+  and its Legacy perk ranks (1.116), its reputation standings (1.142), its recipe cooldowns (1.145), its dungeon runs (1.197), its first held reading and held log, its last mailbox visit, its set and frozen
   picks, its saved plan (1.171) and its sniper budget (1.137, FRV-435), so it counts nowhere any more (its posts, invoices, events,
   purchases and Profit readings, the worth, expected and mailed history of the Profit tab, stay; the logged-in
   character is refused). Each character's bags are saved at
@@ -3352,10 +3352,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   8h, at least 2h covered): units that left the AH before their time ran out, bought or taken down (Forever hides
   sellers, so both look the same). One measured rate shown over both listing durations, so a row says straight away
   whether an 8h or a 24h listing sells. Grey = taken from the 3 day window.
-* **Farm** (trade/Farm.lua, trade/FarmAreas.lua, trade/FarmPlayers.lua, scan/FarmLog.lua, scan/GatherLog.lua) = **farming areas** (since
+* **Farm** (trade/Farm.lua, trade/FarmAreas.lua, trade/FarmRoutes.lua, trade/FarmPlayers.lua, scan/FarmLog.lua,
+  scan/GatherLog.lua, scan/RunLog.lua) = **farming areas** (since
   1.192, FRV-700, FRV-701; one row per mob until 1.191): places of a zone where many hostile mobs of the Mob level range
-  stand, with the mobs worth killing there; and the herb nodes (since 1.146, FRV-525) and ore veins (since 1.161,
-  FRV-538) of your own gathers, with Dungeons the mobs of dungeons. Ranked by gold per hour. Mobs, spawns and drop rates
+  stand, with the mobs worth killing there; with Elites the elites that stand nowhere in numbers (Routes, below; since
+  1.197, FRV-703); and the herb nodes (since 1.146, FRV-525) and ore veins (since 1.161,
+  FRV-538) of your own gathers, with Dungeons your own dungeon runs (since 1.197, FRV-704) and the mobs of dungeons. Ranked
+  by gold per hour. Mobs, spawns and drop rates
   from Questie (its table from Wowhead for ~2000 items quests use: cloth, leather, meat), replaced by your own drops after
   20 kills, until then by other players' counts with the optional AddOn Forever Drop Tables Data (1.195, FRV-699, Other
   players' counts below); coins from your kills after 5 (else your average at that level); skins from ForeverArtisan's
@@ -3370,10 +3373,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Columns (1.192): Area (the place in its zone: the subzone most of your kills there had, else the direction on the map,
   "north-east"; an orange "!" with hostile elites), Mobs (those worth killing, the ones with the most points first, up to
   three names, then "+2"), Lvl, Per kill, Kills/h, Gold/h, Luck (gold an hour on average), Spots (how many areas of
-  this kind the zone has), Conf. The row of a dungeon's mob, a node or a vein has its zone in Area and its name in Mobs.
+  this kind the zone has), Conf. The row of a dungeon's mob, a node or a vein has its zone in Area and its name in Mobs;
+  a route's (1.197) "Route" and its zone in Area and "3 points" in Spots; your runs' the dungeon in Area and "your 4 runs"
+  in Mobs.
   Until 1.191 Mob, Zone, Level, Gold/h, Per kill, Kills/h, Best drop, Conf. Click = TomTom arrow to the area, of several
-  spots the nearest one while you are in their zone, else the best (`FM.FarmNearestSpot`; a dungeon row: to the dungeon's
-  entrance); without TomTom the click prints the place in the chat and the row's hint says so (1.113, FRV-421).
+  spots or of a route's spawn points the nearest one while you are in their zone, else the best or first
+  (`FM.FarmNearestSpot`; a dungeon row and your runs: to the dungeon's entrance); without TomTom the click prints the place in the chat and the row's hint says so (1.113, FRV-421).
   **The areas need Questie** (its map of where mobs stand): without it the tab lists what your own logs know, the mobs of
   the farm log whose level it has (learned while Questie was there), the beasts of ForeverArtisan's skinning log, and herb
   nodes and ore veins, one row each, and says so above the list or in the empty one (`FM.FARM_NO_MAP`). With Questie and
@@ -3403,7 +3408,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       the list, their names and levels in the tooltip. One 10 or more levels below you is none. A solo player cannot stay
       among them, so only the share of the area's mobs that stand 40 yards clear of them counts for the pace, and it ranks
       below an equal area without; one whose every mob stands beside elites leaves nothing to pull and has no row. With
-      the Elites filter on nothing is taken off, and the elites you farm are no warning
+      the Elites filter on nothing is taken off, and the elites you farm are no warning; one with a route of its own
+      (below) is none of them: the area counts nothing of it and warns of it
     * **Your own pace in an area** (1.195, FRV-702, `FM.FarmAreaCells`): your kills and seconds of the farm log's cells
       (`R.farm.cells`, FRV-696, Farm log below) whose middle lies inside the circle, of the mobs worth killing there
       alone. From 30 minutes of them (`MEASURED_FROM`) kills / time is the row's Kills/h in place of the model: the walk,
@@ -3422,13 +3428,34 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       the spawn points, the elites), with your own pace there (1.195) "Measured: 72 kills an hour over 59 minutes here"
       beside "Modelled: 70", under 30 minutes "Measured so far: 29 an hour over 12 minutes (not counted yet)" (from the
       first minute on), On paper, Luck
+  * **Routes** (1.197, FRV-703, trade/FarmRoutes.lua, with the Elites filter only): an elite that walks alone, as
+    Un'Goro's devilsaurs with 3, 2 and 1 spawn points, has a row of its own instead of a place among the mobs of the areas
+    it walks through (until 1.196 a devilsaur in an area of dinosaurs was killed there at the elites' full pace).
+    * **Which elites** (`FM.FarmRoutes`): rank 1, in the level range, hostile, and in no area whose circle holds 8 or more
+      points of elites, its own among them: where elites stand in numbers the area is farmed as before. It needs real
+      spawn points (an NPC ID under 200000, Pace below). Its zone is the one with most of its points. Rank 2 and above
+      never show
+    * **Pace** (`FM.FarmRoutePace`): the elites' (Pace, below: yours after 30 minutes of elite kills, else 25), but at most
+      what its points give back: points x 3600 / respawn. A respawn is taken as **10 minutes**, 6 kills an hour a point.
+      Your own kills replace that: an elite's entry in the farm log's cells keeps the times of its last 10 kills there
+      (`at`, Farm log below), the kills within 150 yards of one of its points count to that point, and with 5 gaps of 1
+      to 30 minutes between them the middle one is the point's (`FM.FarmRouteRespawn`); of several points the shortest:
+      where you came back the soonest tells the most about the respawn. A longer gap was a break, a shorter one two mobs.
+      Two of its points within 150 yards of each other take turns, so they tell nothing
+    * **Value:** a kill as any mob's. Of its skin only your own skins, those of its kind (from 50), other players' counts
+      or the skins of its level: a leather it is known for (Known skins, below) is not guessed, the whole row would hang on
+      it. The tooltip names it with its price: "Its Devilsaur Leather (78s 11c each) is not counted until you have skinned
+      5 of them"
+    * **Row tooltip:** "A route: 3 spawn points in the zone, shared by everyone on the realm. At most 18 kills an hour.",
+      then a mob's, with the limit and whose respawn it is under Kills per hour. Conf. is Estimate while the limit is the
+      assumed respawn's. The pass lists every route; By zone and Only what I measured (below) leave them out
   * **Zone** and **By zone** (1.192, FRV-701, `farmZone`, `farmByZone`, in the filter row right of Filters; they apply
     at once): Zone shows the rows of one zone. By zone puts the areas of a zone on one line, its best area's, with "6 of
     39" in Spots: 6 of its 39 spots come within 80% of the best. Sorted by the second-best spot (`FM.FarmZoneRows`,
     `FM.FarmZoneBefore`): where somebody else may be at the best one, a zone with a second good one is worth more.
     **Only what I measured** (1.195, FRV-702, `farmMeasured`, off by default, right of By zone) shows the rows with a pace
     of yours at their very place (`FM.FarmMeasured`): areas with 30 minutes of your kills, herb nodes and ore veins with
-    your gathers an hour; no dungeon's mob (it has no pace) and no mob's row without Questie (its pace is your level's)
+    your gathers an hour, your dungeon runs (1.197); no route, no dungeon's mob (it has no pace) and no mob's row without Questie (its pace is your level's)
   * Filters (1.86, FRV-298, `tableFilters.farm`): **Mob level** from / to, two boxes on one row (`farmMinLevel`,
     `farmMaxLevel`; 0 or an emptied box follows your level: 15 below it, at least 1, to 2 above it, shown grey; a box
     left without typing keeps following it), so a 60 sees the Blasted Lands' 46 to 53; a mob shows when any of its
@@ -3555,11 +3582,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (`H` for an Alliance character, `A` for a Horde one); `AH` and your own faction's NPCs are left out
   * Where (1.85.10, FRV-296): only spawn points outside dungeons (Questie's dungeon zones) are in an area. Dungeon mobs
     are left out, also ones you killed (unless Dungeons is checked, below), and so is a mob Questie knows no spawn of. The
-    tab lists every area and the best 60 of the other rows with a rate
+    tab lists every area, every route and every dungeon of your runs (1.197), and the best 60 of the other rows with a rate
   * Known skins (1.93, FRV-300, `KNOWN_SKINS`): a beast known for its leather gives a skinner whose skill may skin
     it one unit of that leather a skin before you have skinned it (one item a skin, as 1,926 of the maintainer's skins
     measured): Devilsaur Leather for the Devilsaur, Ironhide Devilsaur and Tyrant Devilsaur (NPCs 6498, 6499, 6500:
-    QuestieDB has no source for the leather; they are elites, so they show with Elites), Fel Leather for the mobs
+    QuestieDB has no source for the leather; they are elites, so they show with Elites, and since 1.197 as routes, whose
+    rows name the known leather but do not count it), Fel Leather for the mobs
     QuestieDB's `npcDrops` names for it (Hyjal Bear and Stag, ...), of it 4.5% Fel Hide (`FEL_HIDE_SHARE`, the AH's
     flow of 2026-12-02: 810 hides to 18,146 leathers a day). Such a mob is a candidate even without a drop rate; its
     skin source reads "known for it, one unit a skin", and it is an estimate. ForeverArtisan's skins of it or the
@@ -3596,6 +3624,17 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     tie-break); the pass keeps the best 60 of each kind. A click sets a TomTom arrow to the dungeon's entrance where
     Questie knows it (`ZoneDB:GetDungeonLocation`), else prints the dungeon's name (and the entrance's place) in the
     chat
+  * Your dungeon runs (1.197, FRV-704, trade/Farm.lua `RunRows`, with the Dungeons filter, above the rows of the mobs):
+    what a dungeon brings you alone is a whole run's, not a kill's. One row per dungeon with 2 runs or more of the
+    logged-in character in the run log (below), whatever the level range: Area the dungeon, Mobs "your 4 runs", Per kill the
+    gold of the **median run** (coins and every item at the pass's value, AH after the cut or vendor, without the market's
+    depth), Kills/h the runs an hour, 60 / (the median run's minutes + 1 to reset), **at most 5**: the game lets a
+    character enter 5 instances an hour; Gold/h their product; Luck what the average run brought above the median one, an
+    hour: one blue in ten runs; Conf. Yours. Of an even number of runs the two in the middle count half each. Tooltip: the
+    median run's coins and best items, the 8 newest runs with their day, minutes and gold, "Runs per hour: 4.3  13
+    minutes a run (the median) and one to reset, 5 entries an hour at most". A finished run is new data for the pass. The pass
+    waits for the runs' items the client has not loaded yet, as for those of other players' counts (above): a vendor's price
+    is nothing before. A click goes to the dungeon's entrance, as from its mobs' rows
   * Herb nodes (1.146, FRV-525, the Farm filter **Nodes**, on by default; FRV-301's rule stands: nothing on a guess, a
     row only from your own gathers): one row per herb node and zone that the gather log (below) holds 20 or more
     gathers of, from every character of the realm (`FM.FarmNodeListed`), named by the item most of its gathers gave
@@ -3649,7 +3688,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     **Where and how fast** (1.190, FRV-696): each kill of the event goes to `R.farm.cells[uiMapID][cell][npcID] = { k =
     kills, t = seconds }`, the map you stand on in 50 x 50 cells (`FM.FarmCell`: row x 50 + column from the top left, 0 to
     2499), with the seconds since the event's kill before it (`R.farm.killLast`), none when that is over 5 minutes ago;
-    `R.farm.cellNames[uiMapID][cell]` is the subzone's name last read there. No cell from a place the client does not
+    `R.farm.cellNames[uiMapID][cell]` is the subzone's name last read there. An elite's entry also keeps `at`, the times
+    of its last 10 kills in that cell (1.197, FRV-703), from which a route's respawn is read. No cell from a place the client does not
     tell or keeps secret; at most one entry per cell and mob. Farm's pace by level reads them (above). `PARTY_KILL` is
     not yet verified in game. The pace over every level: `R.farm.active`
     (seconds of farming: the gaps of up to 5 minutes between kills), `kills` and `last`; since 1.86 (FRV-298) an
@@ -3664,6 +3704,20 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     of the skins were such); the one-time repair of 1.85.10 (`R.farm.skinRepair` = 1) clears every mob's skins (`s`,
     `sk`) and keeps kills, coins and drops, and a chat line says how many went. ForeverArtisan's log keeps the real
     ones.
+  * Run log (1.197, FRV-704, scan/RunLog.lua, `R.runs`, format in Data format): the dungeon runs you make alone, per
+    character. A run starts when you come into a dungeon (`PLAYER_ENTERING_WORLD`; instance type "party" of
+    `GetInstanceInfo`, so no raid and no battleground) without a group, and ends when you leave it: its seconds from door
+    to door, the coins and items looted inside. The loot is what the farm log books, each corpse and skin once, and what
+    it leaves out: chests and herbs once, an ore vein with every hit.
+    * A death does not end it: out as a ghost and in again is the same run, the way back in its time. A spirit healer ends
+      it at the moment you left the dungeon (known 2 seconds after the loading screen or the resurrection)
+    * Somebody in your group at any moment of the stay makes it no run; so does a stay under 3 minutes
+    * A `/reload` inside goes on with it. Logging out inside drops it, and the stay you log in to is none: it is not from
+      the door
+    * The newest 20 runs per dungeon count; a dungeon with several wings (the Scarlet Monastery, Dire Maul) is one to the
+      client, so their runs are one list
+    Nothing is saved before the first run. It calls nothing that moves gold or items and does not reset instances. Not yet
+    verified in game
   * Gather log (1.146, FRV-524, scan/GatherLog.lua, `R.gather`, format in Data format): every herb pick and ore vein
     hit of the player's own. A gather is your own cast of a gather spell (`UNIT_SPELLCAST_SUCCEEDED` on a frame of its
     own for "player"; a secret spell ID is skipped): Herbalism's "Herb Gathering" (1235236, 2366) or Mining's "Mining"
@@ -6788,6 +6842,11 @@ Picks skip).
 * `seedPlants` `t,tier,map,x,y,char` (1.147, FRV-526, optional, made by the first plant): the open plants of the seed
   log, map and place as the gather log saves them ("" when unknown); each leaves when its result comes or after 16
   minutes as one that gave nothing
+* `runs[char]` (1.197, FRV-704, optional, made by the first run) `{ open = { id, n, t, left, c, d }, done = { [instance ID] = {
+  n = name, l = { { t, s, c, d } } } } }`: the run log, plain tables. `open` = the run you are on: instance ID, the
+  dungeon's name, `t` its start (epoch seconds), `left` when you left it as a ghost (absent inside), `c` copper, `d` =
+  `{ [itemKey] = units }`; absent without one. `done` = the finished runs per dungeon, `s` their seconds, newest last, 20 at
+  most. `/fm forget` removes a character's
 * `hiddenPicks[key] = { t, till }` (1.167, FRV-627, optional, made by the first Hide plan from Picks): a pick you hid,
   when and until when (epoch seconds); dropped once its time is over; a click on the Picks footer's "n hidden" drops them
   all, the Ignored list's "Show this pick again" one (FRV-218). An entry of 1.51 to 1.166 (FRV-193: `{ t, top, levels }`, a
