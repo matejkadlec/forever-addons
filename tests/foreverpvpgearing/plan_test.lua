@@ -344,6 +344,13 @@ H.test("the pace the plan counts on", function()
         "the next week, its cap not reached")
 end)
 
+H.test("a pinned reward the game has not loaded, in a slot that holds nothing", function()
+    local ns = Load()
+    local plan = ns.MakePlan(Hunter(ns, { pin = NECK, values = {}, worn = {} }))
+    H.same(plan.aim.items, { NECK }, "still the aim")
+    H.eq(plan.aim.gain, 0, "its worth is not known")
+end)
+
 H.test("what the battlegrounds pay: an own rate, or the average and the estimate of marks", function()
     local ns = Load()
     H.eq(ns.PlayRates(ns.AllRates({})), nil, "no game")
@@ -499,6 +506,15 @@ H.test("items the game has not loaded are asked for, then the plan is printed", 
     Type("plan")
     env.Advance(10)
     Has(P.Plain(env), "Not counted, the game has not loaded them yet: 1 items")
+end)
+
+H.test("the PvP trinket is asked for too: the plan names it", function()
+    local _, env, Type = Started(function(env) env.notLoaded[TRINKET] = true end)
+    H.eq(Type("plan"), "", "it waits")
+    H.eq(env.asked[TRINKET], 1, "asked")
+    env.notLoaded[TRINKET] = nil
+    env.Advance(1)
+    Has(P.Plain(env), "Your next PvP reward: |Hitem:274445")
 end)
 
 H.test("a reward whose rank the new week allows but the player lacks cannot be bought now", function()

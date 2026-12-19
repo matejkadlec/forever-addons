@@ -259,9 +259,13 @@ local function State(char)
         trinketFirst = ns.GetDB().trinketFirst, pin = char.pin, skip = char.skip,
         dual = ns.Ask(CanDualWield) == true }
     for id, item in pairs(ns.ITEMS) do
-        if not item.essential and ns.IsForClass(id, char.class, char.faction) then
-            state.values[id] = ValueOf(id, weights, item.slot == "ranged")
-            info.loading = info.loading + (state.values[id] and 0 or 1)
+        if ns.IsForClass(id, char.class, char.faction) then
+            local value = ValueOf(id, weights, item.slot == "ranged")
+            info.loading = info.loading + (value and 0 or 1)
+            -- the PvP trinket's stats do not count, it is only asked for: the plan names it
+            if not item.essential then
+                state.values[id] = value
+            end
         end
     end
     state.worn = WornValues(char, weights)

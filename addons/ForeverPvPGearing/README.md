@@ -23,7 +23,7 @@ It only reads: it never buys, queues or uses an item for you.
 2. **What it adds.** Its worth less that of the item you wear in that slot. A set bonus it completes counts too, and one you lose by replacing a piece is taken off. An epic piece is the blue one and its seal
 3. **What it takes.** The hours of battlegrounds until you can pay it, from what your own games gave you, or until your rank allows it, whichever is longer. Queues count
 4. **The aim** is what adds the most for its time. Up to three pieces of a set are also weighed together, because two pieces and their bonus can beat each one alone, and so is a blue piece with its seal
-5. **The PvP trinket comes first**, because no stats show what it is worth. You can turn that off
+5. **The PvP trinket comes first**, because no stats show what it is worth. With that setting off the plan leaves the trinket out, unless you pin it
 6. **While the aim waits for a rank**, something else goes first if it is worth more than the delay it causes. When your Honor is nearly full and would be lost, the best thing you can buy now goes first
 
 Until you have played three battlegrounds to their end with the AddOn the times are not known, and the order goes by what a reward adds for its Honor. A battleground you have not played three times yet counts with the average of your games and an estimate of its marks.

@@ -120,7 +120,8 @@ local function GainOf(plan, owned, gear, slots)
     local gain, change = 0, {}
     for slot in pairs(slots) do
         local value, reward = SlotValue(plan, owned, slot)
-        gain = gain + value - gear.parts[slot]
+        -- a pinned reward the game has not loaded can be the only one of its slot
+        gain = gain + value - (gear.parts[slot] or 0)
         local old = gear.worn[slot]
         if reward ~= old then
             local lost, won = old and ns.ITEMS[old].set, reward and ns.ITEMS[reward].set
