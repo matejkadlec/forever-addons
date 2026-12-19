@@ -332,6 +332,29 @@ H.test("farm pass: without Questie your farm log's mobs and the beasts of Foreve
     H.eq(FM.farm.questie, true, "and nothing is missing")
 end)
 
+H.test("farm pass: without Questie 1 to 4 skins do not count a special leather either, 5 do (FRV-761)", function()
+    local function Dino(skins, bears, coins)
+        local raw = {}
+        for i = 1, skins do raw[#raw + 1] = { mob = "Devilsaur", level = 55, items = { { id = 15417, n = 2 } } } end
+        for i = 1, bears do raw[#raw + 1] = { mob = "Plain Beast", level = 55, items = { { id = 8170, n = 1 } } } end
+        local zones = { { zone = "Un'Goro Crater", mobs = { Devilsaur = { n = skins, minL = 55, maxL = 55 }, ["Plain Beast"] = { n = bears, minL = 55, maxL = 55 } } } }
+        return Pass({}, {}, { skins = { raw = raw, zones = zones }, noQuestie = true, vendor = { [15417] = 20000, [8170] = 500 },
+            farm = { skinRepair = 1, names = { Devilsaur = "6498" },
+                mobs = { ["6498"] = { n = "Devilsaur", lv = 55, l = 5, k = 5, c = coins or 0, s = 0, d = {}, sk = {} } } } })
+    end
+    local rows = Dino(1, 1)
+    H.eq(rows["Devilsaur"], nil, "one skin and nothing else: worth nothing yet, no row")
+    H.same({ rows["Plain Beast"].skin, rows["Plain Beast"].skinLeft }, { 500, nil }, "a beast without one counts from the first skin as before")
+    local dino = Dino(1, 1, 500)["Devilsaur"]
+    H.same({ dino.skin, dino.skinSource, dino.perKill, dino.skinLeft }, { 0, nil, 100, { key = "15417", value = 20000 } },
+        "a mob with coins: those alone, the leather named")
+    dino = Dino(4, 20)["Devilsaur"]
+    H.same({ dino.skinSource, dino.skinLeft.key }, { "its level", "15417" }, "4 skins: the skin of its level")
+    Near(dino.skin, 500, "a Rugged Leather")
+    dino = Dino(5, 20)["Devilsaur"]
+    H.same({ dino.skinSource, dino.skin, dino.skinLeft }, { "ForeverArtisan", 40000, nil }, "5 skins: 2 leathers a skin")
+end)
+
 H.test("farm depth: a session's units sell at the AH price up to a quarter of the buyers a day, the rest at the vendor's", function()
     local FM = Load()
     -- under the share: 5 units, 23 buyers (5.75 sell)

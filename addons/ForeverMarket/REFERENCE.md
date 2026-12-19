@@ -3590,6 +3590,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     players (`FM.FarmSkinSource`). Until then the mob has the skin of its level (below) and its tooltip names the leather
     with its price (`row.skinLeft`): "Its Devilsaur Leather (78s 11c each) is not counted until you have skinned 5 of
     them", in an area's tooltip one line per leather with its mobs. Such a mob is a candidate even without a drop rate.
+    Without Questie no mob has an ID: there one whose fewer than 5 skins held a special leather is taken as known for it.
     **Skins of its kind** (1.174, FRV-664, `FM.FarmSkinPool`): once your skins of all the mobs known for one leather are
     50 (`POOL_SKINS_FROM`; per mob the longer of ForeverArtisan's log and the farm log, which book the same skins),
     every one of those mobs counts what they gave a skin, Rugged Leather, Hides and Scarce materials with it, until it

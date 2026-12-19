@@ -1592,13 +1592,21 @@ function FM.ComputeFarm(onDone)
                     uiMap = m.map, x = m.x, y = m.y, parts = {}, items = 0, loot = 0,
                     skinSource = "ForeverArtisan", dropSource = "-", kills = kills }
                 RowPace(row)
-                -- under 5 skins of it: the skin of its level (FRV-695)
-                local atLevel = LevelSkins(ownId, own, name, (m.minL + m.maxL) / 2,
-                    math_max(log.n, own and own.s or 0))
+                -- under 5 skins of it: the skin of its level (FRV-695). A special leather among them is named, not counted
+                -- (FRV-761): without Questie no ID says which mobs are known for one, their skins do
+                local skins = math_max(log.n, own and own.s or 0)
+                local atLevel = LevelSkins(ownId, own, name, (m.minL + m.maxL) / 2, skins)
+                for _, entry in ipairs(skins < OWN_SKINS_FROM and KNOWN_SKINS or {}) do
+                    if log.items[entry.leather] or (own and own.sk and own.sk[entry.leather]) then
+                        row.skinLeft = { key = entry.leather, value = (Value(entry.leather)) }
+                    end
+                end
                 if atLevel then
                     log = atLevel
                     row.skinSource = "its level"
                     row.skinN, row.skinMobs = atLevel.n, atLevel.mobs
+                elseif row.skinLeft then
+                    log, row.skinSource = { n = 1, items = {} }, nil
                 end
                 local skin, paper = SkinValue(log, row, row.kph)
                 row.coins = (own and kills >= OWN_COINS_FROM) and (own.c or 0) / kills or 0
