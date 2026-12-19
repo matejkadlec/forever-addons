@@ -109,8 +109,7 @@ end
 
 -- The vendor price of an item is unknown until the client has loaded its data, and most of these items are drops of mobs
 -- you never looted: a grey claw worth 14s would count as nothing for the whole pass. Asks for the ones it has not loaded,
--- then onDone(waited) with those keys (an empty list: none), once every answer came (also "no such item") or after
--- LOAD_WAIT seconds
+-- then onDone() once every answer came (also "no such item") or after LOAD_WAIT seconds, at once when all are loaded
 local open -- the wait under way: { ids = { [item ID] = true while its answer is out }, left = how many are }
 function FM.FarmPlayersLoad(keys, onDone)
     local cached, request = C_Item and C_Item.IsItemDataCachedByID, C_Item and C_Item.RequestLoadItemDataByID
@@ -121,25 +120,25 @@ function FM.FarmPlayersLoad(keys, onDone)
             if id and not mine.ids[id] then
                 local ok, loaded = pcall(cached, id)
                 if ok and not FM.IsSecret(loaded) and loaded == false then
-                    queue[#queue + 1] = key
+                    queue[#queue + 1] = id
                     mine.ids[id], mine.left = true, mine.left + 1
                 end
             end
         end
     end
-    if not queue[1] then return onDone(queue) end
+    if not queue[1] then return onDone() end
     open = mine -- before the first request: an answer can come within it
     local sent, started = 0, GetTime()
     local function Step()
         local stop = math_min(#queue, sent + LOADS_A_STEP)
-        for i = sent + 1, stop do pcall(request, tonumber(queue[i])) end
+        for i = sent + 1, stop do pcall(request, queue[i]) end
         sent = stop
         if sent < #queue or (mine.left > 0 and GetTime() - started < LOAD_WAIT) then
             C_Timer.After(0.1, Step)
             return
         end
         if open == mine then open = nil end
-        onDone(queue)
+        onDone()
     end
     Step()
 end

@@ -103,7 +103,7 @@ end)
 -- opts.usual[id] = the item's usual price, or { 7 days ago, now } (FRV-694; none without it);
 -- opts.players = other players' counts (FRV-699): [npcId] = a mob of DropTablesData, opts.format its layout (1); opts.quest
 -- [id] = the item is a quest item; opts.unloaded = the items whose data the client has not loaded: [id] = true, its answer
--- comes with the next frame, or "never";
+-- comes with the next frame, "never", or "asked" = it comes as soon as its price was asked for (GetItemInfo loads too);
 -- opts.seedFiles loads the seed log and the seed's worth too, opts.seeds = the seed log's lines (FRV-526, FRV-528)
 local function Pass(npcs, drops, opts)
     opts = opts or {}
@@ -126,7 +126,10 @@ local function Pass(npcs, drops, opts)
         local info = env.GetItemInfo
         env.requested, env.seconds = {}, 0
         env.GetTime = function() return env.seconds end
-        env.GetItemInfo = function(id) if not opts.unloaded[id] then return info(id) end end
+        env.GetItemInfo = function(id)
+            if not opts.unloaded[id] then return info(id) end
+            if opts.unloaded[id] == "asked" then opts.unloaded[id] = nil end
+        end
         env.C_Item.IsItemDataCachedByID = function(id) return not opts.unloaded[id] end
         env.C_Item.RequestLoadItemDataByID = function(id)
             env.requested[#env.requested + 1] = id
@@ -1771,6 +1774,10 @@ H.test("farm pass: items of other players' counts the client has not loaded are 
     H.eq(rows["Sand Scorpid"].skin, 1000, "the skin's too")
     H.eq(env.seconds < 1, true, "no longer than the answers take")
     H.eq(FM.farm.busy, false, "the pass is over")
+    -- 4306 comes by itself after the pass asked for its price and before it waits: not asked for again, but its price is
+    local early, _, came = PlayersPass({ unloaded = { [4306] = "asked", [8170] = true } })
+    H.same(came.requested, { 8170 }, "one that came meanwhile needs no request")
+    Near(early["Sand Scorpid"].items, all, "its price is in the row all the same")
     local never, _, late = PlayersPass({ unloaded = { [4306] = "never" } })
     Near(never["Sand Scorpid"].items, 0.5 * 100, "one without an answer counts nothing")
     H.eq(late.seconds >= 8 and late.seconds < 9, true, "after 8 seconds")

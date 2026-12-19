@@ -1480,8 +1480,13 @@ function FM.ComputeFarm(onDone)
             for _, d in ipairs(c.players.corpse and c.players.corpse.drops or {}) do Ask(d.key) end
             for key in pairs(c.players.skins and c.players.skins.items or {}) do Ask(key) end
         end, function()
-            FM.FarmPlayersLoad(items, function(waited)
-                for _, key in ipairs(waited) do values[key], seedValues[key] = nil, nil end -- ReadDrops may have asked
+            FM.FarmPlayersLoad(items, function()
+                -- ReadDrops has asked for some of them before: one without a vendor's price then is asked again, also when
+                -- its data came by itself meanwhile
+                for _, key in ipairs(items) do
+                    local v = values[key]
+                    if v and v[3] == 0 then values[key], seedValues[key] = nil, nil end
+                end
                 Sliced(items, 150, mid, to, function(key) Value(key) end, next_)
             end)
         end)
