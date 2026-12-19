@@ -5,7 +5,7 @@ local _, FM = ...
 -- not over, the tooltip says why), "FM: table" opens the market table. A part that is off has no button, and
 -- "Show the FM: buttons on the Auction House window" off hides all three (FRV-596, FM.AHButtonShown).
 -- The marketplace's search in Blizzard's own Auction House window (FM.SearchAtAH), where a click on a row goes while the
--- Buy tab is hidden (FRV-738; the search of every click until FRV-503).
+-- Buy tab is hidden (FRV-738; the search of every click until FRV-503): the query Enter in its search box sends (FRV-762).
 
 ---------------------------------------------------------------- the search in Blizzard's window
 
@@ -61,6 +61,113 @@ local function ShowBrowse(text)
     if frame.SetSearchText then pcall(frame.SetSearchText, frame, text) end
 end
 
+-- The search of the last click until Blizzard's list has its answer (FRV-762): { call (sends it), key, form ("name" or
+-- "keys", for the log), tries, at (since when it waits to go out), sentAt, answeredAt, mark }. It goes out at once, or
+-- as soon as the AH's message throttle is free: in the maintainer's log the marketplace's own checks right after the
+-- opening of the AH kept it busy for seconds. One that gets no answer, or an answer without a single row, goes out once
+-- more. Until it is over the marketplace's other searches wait (FM.AHSearchWaits; scan/SearchQueue.lua)
+local SEARCHES = 2    -- how often it goes out at most
+local READY_WAIT = 3  -- it waits this long at most for the throttle, then goes out all the same
+local ANSWER_WAIT = 3 -- no answer after this long: it is lost
+local asked
+local sending = false -- our own browse search is on the stack (the hooks below tell ours from anyone else's)
+
+function FM.AHSearchWaits()
+    return asked ~= nil
+end
+
+local function Throttled()
+    local ready = C_AuctionHouse.IsThrottledMessageSystemReady
+    if not ready then return false end
+    local ok, is = pcall(ready)
+    return ok and not FM.IsSecret(is) and is == false
+end
+
+local function Send(search)
+    search.tries, search.sentAt, search.answeredAt = search.tries + 1, GetTime(), nil
+    search.mark = FM.AHTrafficMark and FM.AHTrafficMark() or nil
+    sending = true
+    local ok, err = pcall(search.call)
+    sending = false
+    return ok, err
+end
+
+-- One search of it is over: "rows" and how many, "empty", "no answer", "dropped" (by the AH's throttle) or "refused", a
+-- line of R.searchLog each (asker "click"); without a row it goes out once more
+local function Ended(search, how, rows, full)
+    if FM.SearchLog then
+        FM.SearchLog({ key = search.key, who = "click", call = "b", form = search.form, sentAt = search.sentAt,
+            answeredAt = search.answeredAt, mark = search.mark }, how, rows, full)
+    end
+    search.sentAt, search.at = nil, GetTime()
+    if how == "rows" or search.tries >= SEARCHES then asked = nil end
+end
+
+local function Step()
+    local search = asked
+    if not search then return end
+    if not FM.ahOpen then
+        asked = nil
+        return
+    end
+    local now = GetTime()
+    if search.sentAt then
+        if now - search.sentAt < ANSWER_WAIT then return end
+        Ended(search, "no answer")
+        if not asked then return end
+    end
+    if Throttled() and now - search.at < READY_WAIT then return end
+    if not Send(search) then Ended(search, "refused") end
+end
+
+local ticker
+local function Watch()
+    if ticker or not (C_Timer and C_Timer.NewTicker) then return end
+    ticker = C_Timer.NewTicker(0.2, function()
+        Step()
+        if not asked and ticker then
+            ticker:Cancel()
+            ticker = nil
+        end
+    end)
+end
+
+-- The answer of a browse search: Blizzard's list reads it by itself, this only whether there was one
+local function Answered()
+    local search = asked
+    if not (search and search.sentAt) then return end
+    local ah = C_AuctionHouse
+    local ok, rows = pcall(ah.GetBrowseResults)
+    if not ok or type(rows) ~= "table" then return end
+    local okFull, full = pcall(ah.HasFullBrowseResults)
+    full = okFull and not FM.IsSecret(full) and full == true
+    if not rows[1] and not full then return end -- its rows are still to come
+    search.answeredAt = GetTime()
+    Ended(search, rows[1] and "rows" or "empty", #rows, full)
+    Step()
+end
+
+-- Another browse search (Blizzard's search box, its favorites, another AddOn): the list is that one's now
+local hooked = false
+local function HookBrowse()
+    local ah = C_AuctionHouse
+    if hooked or not (ah and hooksecurefunc) then return end
+    hooked = true
+    for _, name in ipairs({ "SendBrowseQuery", "SearchForFavorites", "SearchForItemKeys" }) do
+        if ah[name] then
+            hooksecurefunc(ah, name, function()
+                if not sending then asked = nil end
+            end)
+        end
+    end
+end
+
+FM.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", Answered)
+FM.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", Step)
+FM.On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
+    if asked and asked.sentAt then Ended(asked, "dropped") end
+end)
+
 -- Searches these entries (EntryKey) in Blizzard's own Auction House window and shows its Buy list.
 -- One item: the search of its name, as typed into the search box, which shows it (none of the player's filters, which
 -- could hide it). Several, or one without a known name: one search by item ID for all of them (C_AuctionHouse.
@@ -79,22 +186,29 @@ function FM.SearchAH(entries)
     end
     if not ids[1] then return 0 end
     local name = not entries[2] and EntryName(entries[1]) or nil
-    local ok, err
+    local search = { key = tostring(ids[1]), tries = 0, at = GetTime() }
     if name and api and api.SendBrowseQuery then
-        ok, err = pcall(api.SendBrowseQuery, { searchString = name, sorts = BrowseSorts() })
+        search.form = "name"
+        search.call = function() api.SendBrowseQuery(FM.BrowseQuery(name, BrowseSorts())) end
     elseif api and api.SearchForItemKeys and api.MakeItemKey then
         local itemKeys = {}
         for _, id in ipairs(ids) do
-            local made, itemKey = pcall(api.MakeItemKey, id)
-            if made and type(itemKey) == "table" then itemKeys[#itemKeys + 1] = itemKey end
+            for _, itemKey in ipairs(FM.BrowseKeys(id)) do itemKeys[#itemKeys + 1] = itemKey end
         end
         if not itemKeys[1] then return 0 end
-        ok, err = pcall(api.SearchForItemKeys, itemKeys, BrowseSorts())
+        search.form = "keys"
+        search.call = function() api.SearchForItemKeys(itemKeys, BrowseSorts()) end
         name = nil
     else
         return nil, "this client has no such search"
     end
-    if not ok then return nil, tostring(err) end
+    HookBrowse()
+    if not Throttled() then
+        local ok, err = Send(search)
+        if not ok then return nil, tostring(err) end
+    end
+    asked = search
+    Watch()
     ShowBrowse(name or "")
     return #ids
 end
@@ -237,7 +351,7 @@ local function CreateButton()
             .. (key and (" or the key " .. GetBindingText(key)) or "") .. ".", 1, 1, 1, true)
         GameTooltip:AddLine(FM.BuyTabOn() and "Click a row (AH open): what it buys at the AH opens on the Buy tab, with live prices and a Buy button."
             or "Click a row (AH open): what it buys is searched here, in the Auction House's own window.", 0.6, 0.8, 1, true)
-        GameTooltip:AddLine((FM.GuideKeys("row.snipe") and (FM.GuideKeys("row.snipe") .. " a row: snipe") or "Snipe") .. " what it buys at the AH at the table's prices (a pick: what is still to buy of every AH purchase of its plan). Its right-click menu: Snipe materials... (how many items, what is still missing) or, on Picks, Add plan to sniper.", 0.6, 0.8, 1, true)
+        GameTooltip:AddLine((FM.GuideKeys("row.snipe") and (FM.GuideKeys("row.snipe") .. " on a row: snipe") or "Snipe") .. " what it buys at the AH at the table's prices (a pick: what is still to buy of every AH purchase of its plan). Its right-click menu: Snipe materials... (how many items, what is still missing) or, on Picks, Add plan to sniper.", 0.6, 0.8, 1, true)
         GameTooltip:Show()
     end)
     tableButton:SetScript("OnLeave", function() GameTooltip:Hide() end)

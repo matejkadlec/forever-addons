@@ -157,7 +157,7 @@ end
 
 -- What the route shown is made for: the choices when the marketplace's pass last ran ({ trade = its numbers, p = the
 -- profession's entry, target, vendorOnly, mode }). Another choice waits for the next pass (FRV-673: new data or
--- Refresh), only a mode whose route is there already shows at once
+-- Refresh) unless the trigger "Filters changed" takes it (FRV-765, FM.FollowTabInputs), only a mode whose route is there already shows at once
 local held
 
 local function SameBut(a, b, mode)
@@ -186,6 +186,16 @@ end
 function FM.LevelWaits()
     local choices, waits = Choices()
     return choices ~= nil and waits
+end
+
+-- The choices now (FM.TabInputs), and the route made for them from now on (FM.TableFollow, FRV-765): its search is its
+-- own, no pass is needed for it
+function FM.LevelInputs()
+    local p = ChosenProf()
+    return { FM.LevelUpTarget(), FM.LevelUpVendorOnly(), FM.LevelUpMode(), p and p.char or false, p and p.value or false }
+end
+function FM.LevelRelease()
+    held = nil
 end
 
 -- The route shown: route, profession entry, why there is none ("prof", "char": Choices, "busy": being worked out), the

@@ -452,6 +452,73 @@ H.test("settings: the update covers each character's own table by its own set, o
     H.eq(env.ForeverMarketDB.listedThresholds, 1, "the mark")
 end)
 
+-- FRV-765: the triggers ticked by default are four; until 1.198 a finished deep scan alone
+local TRIGGERS = { "Scan", "Feed", "Mail", "Login", "Inputs", "Buy", "Craft", "Auctions", "Stock", "Recipes" }
+local NEW_TRIGGERS = "Scan Feed Inputs Recipes"
+
+-- Settings with these triggers ticked and the others not, as 1.184 to 1.198 saved them (every key is there)
+local function Ticked(text, into)
+    local t = into or {}
+    for _, id in ipairs(TRIGGERS) do t["tableAuto" .. id] = (" " .. text .. " "):find(" " .. id .. " ", 1, true) ~= nil end
+    return t
+end
+
+-- The ticked ones of a table; ?: no value saved
+local function TickedOf(t)
+    local out = {}
+    for _, id in ipairs(TRIGGERS) do
+        local value = t["tableAuto" .. id]
+        if value == nil then out[#out + 1] = "?" .. id elseif value then out[#out + 1] = id end
+    end
+    return table.concat(out, " ")
+end
+
+H.test("settings: the old default triggers of Auto-refresh get the new ones once, changed ones stay (FRV-765)", function()
+    H.eq(TickedOf(Load(nil).GetSettings()), NEW_TRIGGERS, "a new install")
+    H.eq(TickedOf(Load({ settings = {} }).GetSettings()), NEW_TRIGGERS, "data of before the triggers")
+    H.eq(TickedOf(Load({ settings = Ticked("Scan") }).GetSettings()), NEW_TRIGGERS, "the old defaults")
+    for _, yours in ipairs({ "", "Scan Feed", "Scan Buy", "Feed", "Scan Feed Inputs Recipes", "Scan Feed Mail Login Inputs Buy Craft Auctions Stock Recipes" }) do
+        H.eq(TickedOf(Load({ settings = Ticked(yours) }).GetSettings()), yours, "changed ones stay: " .. yours)
+    end
+    -- a key missing of changed ones read as the old default, and does so still
+    local lost = Ticked("Scan Buy")
+    lost.tableAutoFeed = nil
+    H.eq(TickedOf(Load({ settings = lost }).GetSettings()), "Scan Buy", "a missing key of changed triggers")
+    H.eq(Load({ settings = { tablePicksLock = false, tableAutoScan = true } }).GetSettings().tablePicksLock, false, "Auto-refresh itself stays")
+    -- once: the old defaults chosen again stay
+    local FM, env = Load({ settings = Ticked("Scan") })
+    H.eq(env.ForeverMarketDB.autoTriggers, 1, "the mark")
+    Ticked("Scan", env.ForeverMarketDB.settings)
+    FM.InitializeSavedData()
+    H.eq(TickedOf(FM.GetSettings()), "Scan", "a deep scan alone, chosen after the update, stays")
+    -- data a newer build converted is left alone
+    H.eq(TickedOf(Load({ autoTriggers = 2, settings = Ticked("Scan") }).GetSettings()), "Scan", "a higher mark")
+end)
+
+H.test("settings: each character's own triggers are converted by themselves, against what the account had (FRV-765)", function()
+    local function Realm()
+        return { settings = {
+            Ada = Ticked("Scan", { tableInvestPicks = 5 }), -- her own, the old defaults
+            Bee = Ticked("Scan Mail"), -- her own, changed
+            Cid = { tableAutoScan = true }, -- one key of his own, the rest read as the account's
+            Dee = { tableInvestPicks = 4 }, -- none of her own
+            Eve = "broken",
+        } }
+    end
+    local _, env = Load({ settings = Ticked("Scan"), realms = { ["Realm-Alliance"] = Realm(), ["Realm-Horde"] = { settings = "broken" } } })
+    local own = env.ForeverMarketDB.realms["Realm-Alliance"].settings
+    H.same({ TickedOf(own.Ada), own.Ada.tableInvestPicks }, { NEW_TRIGGERS, 5 }, "Ada: the new defaults, the rest untouched")
+    H.eq(TickedOf(own.Bee), "Scan Mail", "Bee's choice stays")
+    H.eq(TickedOf(own.Cid), NEW_TRIGGERS, "Cid read the old defaults")
+    H.same(own.Dee, { tableInvestPicks = 4 }, "Dee: nothing written, she reads the account's")
+    H.same({ own.Eve, TickedOf(env.ForeverMarketDB.settings) }, { "broken", NEW_TRIGGERS }, "the account's")
+    -- the account's changed: a character's old defaults are converted, what he read of the account's is kept
+    _, env = Load({ settings = Ticked("Feed Buy"), realms = { ["Realm-Alliance"] = Realm() } })
+    own = env.ForeverMarketDB.realms["Realm-Alliance"].settings
+    H.same({ TickedOf(env.ForeverMarketDB.settings), TickedOf(own.Ada), TickedOf(own.Cid) }, { "Feed Buy", NEW_TRIGGERS, "Scan Feed Buy" },
+        "Cid: his own scan, the account's feed and purchases")
+end)
+
 -- FRV-126: the Picks row's Profit (the % of a unit's cost, default 10 and checked; the amount, default 1g, unchecked)
 -- and the two dropdowns of the settings panel (Invest: "both" by default, Profit: "either")
 H.test("settings: Profit and the two logic settings start at their defaults", function()

@@ -117,13 +117,13 @@ H.test("open recipe: which rows craft, and why the others do not", function()
     local noSpell = { key = BELT, profName = "Leatherworking", learned = true }
     H.eq((select(2, FM.CraftTarget(CRAFT, { craft = noSpell }))):find("open Leatherworking once", 1, true) ~= nil, true,
         "no recipe ID yet: open the profession once")
-    H.eq(FM.CraftHint(PICKS, { key = BELT, kind = "craft", runs = 2 }), "Click: open in the profession window",
+    H.eq(FM.CraftHint(PICKS, { key = BELT, kind = "craft", runs = 2 }), "LMB: open in the profession window",
         "a pick's hint: a click away from the AH (FRV-647)")
     FM.ahOpen = true
     H.eq(FM.CraftHint(PICKS, { key = BELT, kind = "craft", runs = 2 }), nil, "at the AH a click searches")
     FM.ahOpen = false
     H.eq(FM.CraftHint(CRAFT, { craft = { key = BELT, profName = "Leatherworking", learned = true, spell = BELT_SPELL } }),
-        "Ctrl+Click: open in Leatherworking", "a Craft row's hint")
+        "Ctrl+LMB: open in Leatherworking", "a Craft row's hint")
     H.eq(FM.CraftHint(VENDOR, { key = BELT }), nil, "no hint where it does not work")
 end)
 

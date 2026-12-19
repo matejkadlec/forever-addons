@@ -61,21 +61,21 @@ Only prices of your own realm and faction are used, and only what the AddOn saw 
 | Overview | **Profit** | A graph of your Auction House result: sales after the cut, less what the sold items cost you | With your sales and purchases at the Auction House |
 | Overview | **Items** | Every item with its prices; its dropdown shows your Watchlist, Favorites or Ignored items instead | After the first scan |
 
-A row is a button. Its tooltip adds what the columns do not show; at the bottom it lists what the clicks do:
+A row is a button. Its tooltip adds what the columns do not show; at the bottom it lists what the clicks do (LMB, RMB and MMB are the left, right and middle mouse button, as everywhere in the AddOn):
 
-- **Click:** search what the row buys at the Auction House
-- **Shift+click:** snipe what it buys, at the Auction House or not (see The sniper); a pick on Picks: its plan goes to the sniper. A row with nothing to snipe, and every row while you are typing in the chat: link the item in the chat
-- **Ctrl+click:** open the profession window on its recipe
-- **Alt+click** a pick: freeze its plan, or unfreeze it
-- **Ctrl+Alt+click:** keep the tooltip open as a window of its own; its **All** checkbox shows the full tooltip there, and **Ctrl+Alt+Shift+click** opens it full
-- **Middle click:** its price history
+- **LMB** (click): search what the row buys at the Auction House
+- **Shift+LMB:** snipe what it buys, at the Auction House or not (see The sniper); a pick on Picks: its plan goes to the sniper. A row with nothing to snipe, and every row while you are typing in the chat: link the item in the chat
+- **Ctrl+LMB:** open the profession window on its recipe
+- **Alt+LMB** on a pick: freeze its plan, or unfreeze it
+- **Ctrl+Alt+LMB:** keep the tooltip open as a window of its own; its **All** checkbox shows the full tooltip there, and **Ctrl+Alt+Shift+LMB** opens it full
+- **MMB** (middle click): its price history
 - **Shift held:** the full tooltip, every section, also those you switched off in Settings > Tooltips (its checkbox "Show full tooltip while holding Shift")
-- **Right-click:** watch its price, add it to Favorites or ignore it, snipe its materials, add it to Picks, show what it buys on the Buy tab, track its vendor, its price history, link it to the chat and more
+- **RMB** (right-click): watch its price, add it to Favorites or ignore it, snipe its materials, add it to Picks, show what it buys on the Buy tab, track its vendor, its price history, link it to the chat and more
 
 On any item in the game (bags, bank, the character window, a chat link, the Auction House, the profession window):
 
-- **Ctrl+click:** the Items tab with that item found. On gear the Dressing Room closes again; uncheck "Also apply for gear items" to have the Dressing Room there instead
-- **Middle click:** its price history
+- **Ctrl+LMB:** the Items tab with that item found. On gear the Dressing Room closes again; uncheck "Also apply for gear items" to have the Dressing Room there instead
+- **MMB** (middle click): its price history
 - **Add item to sniper** and **Open price watch** have no click until you give them one. Add item to sniper opens Snipe materials... for an item you can craft, else the sniper window with the item, for you to type its max price and units; two checkboxes under it choose when it takes the materials
 
 All of these clicks, except the plain right-click on a row, are yours to change: **Settings > General > Keybinds**. An orange text there says what else the game or another AddOn does with a click.
@@ -88,7 +88,7 @@ Picks, Craft, Learn and Farm have a **Filters** button that opens the tab's filt
 
 ### Picks
 
-Picks makes a plan for your budget (90% of your gold by default) of picks, each one 8 hour listing of an item. By default the plan chooses how many picks it has, from your budget and what the Auction House offers; with "Let the plan choose the number of picks" off (Settings > Picks) it has the number you set, 3 at first. Each pick says what to learn, use, buy, craft, wait for and list, in that order. What comes from a vendor is bought at the one nearest to you ("buy 15 Heavy Silken Thread at Edna Mullby (Trade District, 18s each)"; after you moved, a Refresh names another); without Questie only the vendors you opened are known, and where none is it says "at vendor". A pick's Expected is the profit of that listing, counting the share of it that sells, measured on your own listings once you have some. The plan uses the materials of the character that crafts first (with "Stock of all characters" in the Filters also those of your other characters: a step says who mails what to whom), and stays as it is while you carry it out: Refresh makes a new one. Check "Auto-refresh" in the title bar and a finished deep scan makes a new one by itself; Settings > Picks > "Auto-refresh triggers" has more to tick (your mail, a login, purchases, crafts, your auctions, a changed Picks input and others), and nothing else ever makes one. A filter or setting you change waits for the next plan (Refresh glows), and a pick's Amount you type changes that pick alone. When one pick makes a material another one needs, the other uses it before it buys the rest ("use 1 Refined Deeprock Salt you make (pick #1)"), and the first lists only what is left. The dropdown left of the profession picks what the plan optimizes: profit for your gold and time (the default), profit per gold, or profit per hour.
+Picks makes a plan for your budget (90% of your gold by default) of picks, each one 8 hour listing of an item. By default the plan chooses how many picks it has, from your budget and what the Auction House offers; with "Let the plan choose the number of picks" off (Settings > Picks) it has the number you set, 3 at first. Each pick says what to learn, use, buy, craft, wait for and list, in that order. What comes from a vendor is bought at the one nearest to you ("buy 15 Heavy Silken Thread at Edna Mullby (Trade District, 18s each)"; after you moved, a Refresh names another); without Questie only the vendors you opened are known, and where none is it says "at vendor". A pick's Expected is the profit of that listing, counting the share of it that sells, measured on your own listings once you have some. The plan uses the materials of the character that crafts first (with "Stock of all characters" in the Filters also those of your other characters: a step says who mails what to whom), and stays as it is while you carry it out: Refresh makes a new one. Check "Auto-refresh" in the title bar and a finished deep scan, a data feed import, a changed filter or setting, and a recipe, skill or character that came or went make a new one by themselves; Settings > General > "Auto-refresh triggers" has more to tick (your mail, a login, purchases, crafts, your auctions, your bags), and nothing else ever makes one. While something waits for Refresh, the button glows; a pick's Amount you type changes that pick alone. When one pick makes a material another one needs, the other uses it before it buys the rest ("use 1 Refined Deeprock Salt you make (pick #1)"), and the first lists only what is left. The dropdown left of the profession picks what the plan optimizes: profit for your gold and time (the default), profit per gold, or profit per hour.
 
 Once you act on a pick (add it to the sniper, search it at the Auction House, buy what it needs, craft it, learn its recipe) it is **accepted**: its target stays while the rest of the plan may change, and its Amount shows how far you are, "3/10" (what you buy at a vendor counts too). The plan stays as it is over a `/reload`, a layer swap and a restart, until you press Refresh or a trigger you ticked makes a new one. At "10/10" its row turns green; it leaves at the next new plan, or at once with a Shift+click. A pick's right-click menu can also freeze it without acting on it, hide it for a while ("Hide plan from Picks", 2 hours unless you choose another time in the settings) or mark it as completed.
 

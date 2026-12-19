@@ -483,6 +483,29 @@ end)
 -- The marketplace's next pass, with the same numbers (new data or Refresh: only then a changed choice counts, FRV-673)
 local function NextPass(FM) FM.trade = setmetatable({}, { __index = FM.trade }) end
 
+-- FRV-765: Level up's choices go through "Filters changed", the trigger of what you set on every tab
+H.test("level up list: with Filters changed ticked a choice makes the route again without a pass (FRV-765)", function()
+    for _, on in ipairs({ true, false }) do
+        local FM, env = Table()
+        local tab, s = FM.TableUI.TAB_BY_ID.levelup, FM.GetSettings()
+        s.tablePicksLock, s.tableAutoInputs = false, on
+        local shown, passes = true, 0
+        FM.TableShown = function() return shown end
+        FM.TableShows = FM.TableShown
+        FM.RequestPass = function() passes = passes + 1 end
+        local what = on and "ticked: " or "not ticked: "
+        local function Draw()
+            FM.FollowTabInputs(tab)
+            return FM.TableTabRows("levelup")
+        end
+        local before = Draw()[1].stretch
+        s.levelUpVendorOnly = true
+        H.same({ Draw()[1].stretch == before, FM.LevelWaits() }, { true, true }, what .. "Vendor only checked: not yet")
+        env.FlushTimers()
+        H.same({ Draw()[1].stretch == before, FM.LevelWaits(), passes }, { not on, not on, 0 }, what .. "once it settled")
+    end
+end)
+
 H.test("level up list: Vendor only, Target skill, no profession, and the route at your skill", function()
     local FM = Table()
     local before = FM.TableTabRows("levelup")[1].stretch

@@ -462,7 +462,9 @@ H.test("empty states: Picks without a plan names what makes one, a plan without 
     FM.trade = { t = 2000 }
     H.eq(FM.TableEmptyText("picks"), "No plan yet. Press Refresh to make one.", "Auto-refresh off")
     FM.GetSettings().tablePicksLock = false
-    H.eq(FM.TableEmptyText("picks"), "No plan yet. Press Refresh to make one, or wait for a deep scan.", "on, the default trigger")
+    H.eq(FM.TableEmptyText("picks"), "No plan yet. Press Refresh to make one, or wait for an Auto-refresh trigger.", "on, the default triggers")
+    for _, trigger in ipairs(FM.AUTO_TRIGGERS) do FM.GetSettings()[trigger.key] = trigger.id == "scan" end
+    H.eq(FM.TableEmptyText("picks"), "No plan yet. Press Refresh to make one, or wait for a deep scan.", "on, one trigger")
     FM.GetSettings().tableAutoBuy = true
     H.eq(FM.TableEmptyText("picks"), "No plan yet. Press Refresh to make one, or wait for a deep scan or a purchase.", "two")
     FM.GetSettings().tableAutoCraft = true

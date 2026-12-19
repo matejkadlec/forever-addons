@@ -202,6 +202,28 @@ local function LevelKey(itemID)
     return okKey and type(itemKey) == "table" and itemKey or nil
 end
 
+-- The item keys a browse search by item ID asks for (C_AuctionHouse.SearchForItemKeys): the bare one, and for gear beside
+-- it the key its auctions have, the AH's own or one of its own item level (FRV-762: by the bare key alone the AH hardly
+-- ever answered for gear, FRV-758). Empty when the client makes none
+function FM.BrowseKeys(itemID)
+    local ok, bare = pcall(C_AuctionHouse.MakeItemKey, itemID)
+    if not ok or type(bare) ~= "table" then return {} end
+    local own = itemKeys[itemID]
+    if not (own and own.itemLevel > 0) then own = Equipment(itemID, bare) and LevelKey(itemID) or nil end
+    return { bare, own }
+end
+
+-- The browse query of a text as Blizzard's own search box sends it on Enter with its filters untouched
+-- (AuctionHouseSearchBarMixin:StartSearch, AUCTION_HOUSE_DEFAULT_FILTERS): no level range and every quality, each named.
+-- Until 1.198 ours named neither, and a click's search of an item Enter found came back empty (FRV-762)
+local QUALITIES = { "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Artifact" }
+function FM.BrowseQuery(text, sorts)
+    local enum = Enum and Enum.AuctionHouseFilter or {}
+    local filters = {}
+    for i, name in ipairs(QUALITIES) do filters[i] = enum[name .. "Quality"] or 5 + i end
+    return { searchString = text, sorts = sorts, minLevel = 0, maxLevel = 0, filters = filters }
+end
+
 -- The deep scan reads or saves its list, or its request waits for a free AH or the server's answer (FRV-130: the
 -- searches hold back so that the AH gets free for it)
 function FM.SearchDeepScanBusy()
@@ -223,6 +245,7 @@ local function Log(r, how, rows, full)
         r.mark and FM.AHTrafficRequests(r.mark) .. " " .. FM.AHTrafficEvents(r.mark) or "" }, ",")
     while #log > LOG_MAX do table_remove(log, 1) end
 end
+FM.SearchLog = Log -- a click's search in Blizzard's window (ui/AHButton.lua, FRV-762)
 
 -- A request's class and the asker the log names, from the askers it has now
 local function Settle(r)
@@ -297,9 +320,10 @@ local function Expire()
 end
 
 -- A search of another asker than who is on its way or went out less than GAP seconds ago (the sniper checks its own
--- searches itself)
+-- searches itself), or a click's search in Blizzard's window waits for its turn or its answer
 function FM.SearchBusy(who)
     Expire()
+    if FM.AHSearchWaits and FM.AHSearchWaits() then return true end
     local now = GetTime()
     local w = Q.waiting
     if w and w.who ~= who then return true end
@@ -357,7 +381,7 @@ local function Purchasing()
 end
 
 -- Why no search may go out now (nil = it may): "closed" (the AH), "combat", "scan" (a deep scan), "purchase", "answer"
--- (one is on its way, or went out less than gap seconds ago), "throttle" (the AH's), "none" (no such call)
+-- (one is on its way, or went out less than gap seconds ago; a click's search in Blizzard's window), "throttle" (the AH's), "none" (no such call)
 function FM.SearchHeld(gap)
     Expire()
     if not FM.ahOpen then return "closed" end
@@ -365,6 +389,7 @@ function FM.SearchHeld(gap)
     if FM.SearchDeepScanBusy() then return "scan" end
     if Purchasing() then return "purchase" end
     if Q.waiting or GetTime() - Q.lastSent < (gap or GAP) then return "answer" end
+    if FM.AHSearchWaits and FM.AHSearchWaits() then return "answer" end -- a click's (ui/AHButton.lua)
     local ah = C_AuctionHouse
     if not (ah and ah.SendSearchQuery and ah.MakeItemKey) then return "none" end
     if ah.IsThrottledMessageSystemReady and not ah.IsThrottledMessageSystemReady() then return "throttle" end

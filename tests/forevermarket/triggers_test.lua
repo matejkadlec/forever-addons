@@ -2,8 +2,11 @@
 -- (FM.AUTO_TRIGGERS), core/Timing.lua: what starts a new Picks plan (FRV-721). Rules:
 --   * Auto-refresh off: Refresh alone. No scan, import, AH visit, mail, purchase, craft, auction, bag change, recipe,
 --     skill, setting, Picks input, login, /reload, view of a tab or timer; Picks never shows that it computes
---   * Auto-refresh on: also the causes whose trigger is ticked, by default a finished deep scan alone. Each trigger
---     answers its own causes only
+--   * Auto-refresh on: also the causes whose trigger is ticked, by default a finished deep scan, a feed import, a changed
+--     filter and the recipes (FRV-765). Each trigger answers its own causes only
+--   * "Filters changed" is the gate of what you change on every tab, not only on Picks (FRV-765): Farm, Upgrades and Level
+--     up compute what they lack, a tab with older data than there is has it read; a filter of rows that are there runs
+--     nothing
 --   * a change whose trigger was not ticked as it came waits for the next plan; ticking it later computes nothing
 --   * FM.RequestPass is the one way a pass starts: the sources have no other, every cause has a text and, apart from
 --     Refresh and the passes that make no plan ("open", "late"), a trigger
@@ -89,6 +92,9 @@ local function NewSnapshot(FM, env)
     FM.R().last = { t = env.clock, fp = FM.R().last.fp }
 end
 
+-- The triggers ticked by default
+local DEFAULT = { scan = true, feed = true, inputs = true, recipes = true }
+
 -- What happens in the game as the AddOn's own code tells it: { cause, its trigger, how }
 local EVENTS = {
     { "scan", "scan", function(FM, env) NewSnapshot(FM, env) FM.OnDeepScanSaved("scan") end },
@@ -171,7 +177,7 @@ H.test("triggers: the sources start a pass through FM.RequestPass alone, with a 
             H.eq(known[cause], nil, cause .. " belongs to one trigger")
             known[cause] = true
         end
-        H.eq(FM.DEFAULTS[trigger.key], trigger.id == "scan", trigger.label .. ": the default")
+        H.eq(FM.DEFAULTS[trigger.key], DEFAULT[trigger.id] == true, trigger.label .. ": the default")
     end
     for cause, file in pairs(causes) do
         H.eq(type(FM.TIMING_WHY[cause]), "string", cause .. " (" .. file .. ") has a text for /fm perf")
@@ -304,16 +310,19 @@ H.test("triggers: Auto-refresh on, each trigger makes one plan for its own cause
     end
 end)
 
-H.test("triggers: switched on as it comes, a finished deep scan alone makes a plan", function()
+H.test("triggers: switched on as it comes, new AH data, a changed filter and the recipes make a plan (FRV-765)", function()
     local FM, env, w = Load(nil)
     FM.GetSettings().tablePicksLock = false
     for _, trigger in ipairs(FM.AUTO_TRIGGERS) do FM.GetSettings()[trigger.key] = FM.DEFAULTS[trigger.key] end
+    local plans = 0
     for i = #EVENTS, 1, -1 do
         EVENTS[i][3](FM, env)
         Settle(FM, env, w)
-        H.eq(w.plans, EVENTS[i][1] == "scan" and 1 or 0, EVENTS[i][1])
+        plans = plans + (DEFAULT[EVENTS[i][2]] and 1 or 0)
+        H.eq(w.plans, plans, EVENTS[i][1])
     end
-    H.eq(FM.PlanWaits(), nil, "its plan has all of it")
+    H.eq(FM.PlanWaits(), nil, "the last plan has all of it")
+    w.plans = 1
     -- a scan with the marketplace closed computes in the background, as before
     FM.TableShown = function() return false end
     EVENTS[1][3](FM, env)

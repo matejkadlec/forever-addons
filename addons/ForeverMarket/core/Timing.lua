@@ -41,7 +41,7 @@ FM.TIMING_STEPS = { "Recipes, vendors, material prices", "Craft rows", "Price ca
 -- caller does (FRV-673). Never again (records of before 1.175: input, dropdown, auto, edit and questie; of before 1.184:
 -- first, FRV-721)
 FM.TIMING_WHY = { open = "the marketplace opened", late = "item data that came late", scan = "a deep scan",
-    feed = "a feed import", refresh = "Refresh", inputs = "a changed Picks input", reputation = "your reputation",
+    feed = "a feed import", refresh = "Refresh", inputs = "a changed filter", reputation = "your reputation",
     skill = "your skill", recipes = "your recipes", legacy = "your Legacy perks", spec = "your specialization",
     forget = "a character you forgot", buy = "a purchase", craft = "a craft", post = "a post", cancel = "a cancelled auction",
     sale = "a sale or an ended auction", mail = "your mail", stock = "your bags or bank", login = "the login",
@@ -288,7 +288,7 @@ local function Has(record, flag)
     return record.flags:find(flag, 1, true) ~= nil
 end
 
--- "started again for Questie's data", "took along a Picks input": the requests that came while a pass ran, added to list
+-- "started again for Questie's data", "took along a changed filter": the requests that came while a pass ran, added to list
 local function Requests(record, list)
     if record.again ~= "" then list[#list + 1] = "started again for " .. WhyText(record.again) end
     if record.took ~= "" then list[#list + 1] = "took along " .. WhyText(record.took) end

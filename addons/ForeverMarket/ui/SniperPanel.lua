@@ -479,7 +479,7 @@ local function SubmitSnipe(restart)
     if key and text ~= selectedText and string_lower(Name(key)) ~= string_lower(text) then key = nil end
     if not key then key = ExactKey(text) end
     if not key then
-        Message("Pick an item from the suggestions, Shift+click one or drag it here.", RED)
+        Message("Pick an item from the suggestions, Shift+LMB on one or drag it here.", RED)
         return
     end
     if FM.SnipeKind(key) == "item" then
@@ -1288,7 +1288,7 @@ local function CreateList(f)
 
     f.empty = Text(f, "GameFontDisable", "CENTER", 0, 0, box, "CENTER")
     f.empty:SetWidth(LIST_W - 40)
-    f.empty:SetText("No items yet. Add one above, or send a row of the marketplace here (its right-click menu, or Shift+click).")
+    f.empty:SetText("No items yet. Add one above, or send a row of the marketplace here (its right-click menu, or Shift+LMB).")
 end
 
 -- The budget at the bottom (FRV-94): "Automatically refresh budget", the budget row, "Set budget manually"

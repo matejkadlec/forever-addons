@@ -325,7 +325,7 @@ function FM.BuyBrowse(text)
     if why then return false, why end
     B.browse = { text = string_lower(text), at = GetTime(), mine = true, keys = {} }
     sending = true
-    local ok = pcall(C_AuctionHouse.SendBrowseQuery, { searchString = text, sorts = Sorts() })
+    local ok = pcall(C_AuctionHouse.SendBrowseQuery, FM.BrowseQuery(text, Sorts()))
     sending = false
     if not ok then
         B.browse = nil
@@ -392,15 +392,15 @@ FM.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function(added)
     FM.BuyBrowseRows(added, false)
 end)
 
--- One item on Blizzard's own Buy page: C_AuctionHouse.SearchForItemKeys with its bare item ID, whose answer Blizzard's
--- browse list shows (seen in game, FRV-47). Nothing of AuctionHouseFrame is called, so the player opens that page
--- themselves. true when the search went out
+-- One item on Blizzard's own Buy page: C_AuctionHouse.SearchForItemKeys with its item keys (FM.BrowseKeys), whose answer
+-- Blizzard's browse list shows (seen in game, FRV-47). Nothing of AuctionHouseFrame is called, so the player opens that
+-- page themselves. true when the search went out
 function FM.BuyOpenInAH(key)
     local ah = C_AuctionHouse
     local id = FM.ItemIDFromKey(key)
     if not (id and FM.ahOpen and ah and ah.SearchForItemKeys and ah.MakeItemKey) then return false end
-    local ok, itemKey = pcall(ah.MakeItemKey, id)
-    return ok and type(itemKey) == "table" and (pcall(ah.SearchForItemKeys, { itemKey }, Sorts())) or false
+    local itemKeys = FM.BrowseKeys(id)
+    return itemKeys[1] ~= nil and (pcall(ah.SearchForItemKeys, itemKeys, Sorts())) or false
 end
 
 ---------------------------------------------------------------- the bar and the queue

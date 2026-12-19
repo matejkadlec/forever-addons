@@ -164,6 +164,8 @@ H.test("Search: names that hold the text in any case, by name; the browse query'
     H.same({ FM.BuyBrowse(" Leather ") }, { true }, "it goes out")
     H.same({ sent[1].searchString, sent[1].sorts[1].sortOrder, sent[1].sorts[2].sortOrder }, { "Leather", 0, 1 },
         "the text, by price then name")
+    H.same({ sent[1].minLevel, sent[1].maxLevel, sent[1].filters }, { 0, 0, { 6, 7, 8, 9, 10, 11, 12 } },
+        "no level range, every quality, as Blizzard's search box sends it (FRV-762)")
     local added = FM.BuyBrowseRows({ { itemKey = { itemID = 4304 }, minPrice = 900, totalQuantity = 40 },
         { itemKey = { itemID = 4304, itemSuffix = 0 }, minPrice = 800, totalQuantity = 2 },
         { itemKey = { itemID = 2318 }, minPrice = 50, totalQuantity = 300 } }, true)

@@ -388,8 +388,8 @@ H.test("pass: /fm perf says what it started again for and what it took along", f
     FM.RequestPass("inputs")
     End(FM, env)
     local line = FM.TimingLines()[2]
-    H.eq(line:find("started again for your recipes, took along a changed Picks input", 1, true) ~= nil, true, line)
-    H.eq(Plain(env.printed[from + 1]):find("[FM] Everything computed for Refresh (started again for your recipes, took along a changed Picks input): ",
+    H.eq(line:find("started again for your recipes, took along a changed filter", 1, true) ~= nil, true, line)
+    H.eq(Plain(env.printed[from + 1]):find("[FM] Everything computed for Refresh (started again for your recipes, took along a changed filter): ",
         1, true), 1, "the chat line")
     -- a plan alone
     FM.RequestPass("inputs")
@@ -398,7 +398,7 @@ H.test("pass: /fm perf says what it started again for and what it took along", f
     for _, text in ipairs(FM.TimingLines()) do
         if text:find("Last new plan", 1, true) then line = text end
     end
-    H.eq(line:find("for a changed Picks input (took along a changed Picks input): ", 1, true) ~= nil, true, line)
+    H.eq(line:find("for a changed filter (took along a changed filter): ", 1, true) ~= nil, true, line)
     -- a line of 1.169, without the two fields
     env.ForeverMarketDB.timings[#env.ForeverMarketDB.timings + 1] = "pass,1,1.169.0,open,w,1,2,0.10,2,,1:1:2"
     local old = FM.TimingLast("pass")

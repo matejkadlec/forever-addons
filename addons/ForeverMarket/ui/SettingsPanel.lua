@@ -352,7 +352,8 @@ local function ValueOf(settingKey)
 end
 
 -- After a change of the settings the plan or the windows read: the item tooltips (FM.dataVersion), the price watches, and
--- the market table, whose rows and plan have the new value with the next pass (Refresh glows until then, FRV-673)
+-- the market table, whose rows and plan have the new value with the next pass (Refresh glows until then, FRV-673, or the
+-- trigger "Filters changed" starts it, FRV-721)
 local function Changed(settingKey)
     -- a window's scale: the windows alone (FRV-597)
     if settingKey == "scaleMarket" or settingKey == "scaleSniper" then
@@ -1167,9 +1168,11 @@ local BUILD = {}
 -- click; clicked, it listens, and the next mouse click on it, with the modifiers held, is the new one. One listens at a
 -- time; Esc, a click elsewhere or leaving the page keeps what it was. A right-click on a button that does not listen
 -- leaves the action without a click. Keyboard keys are Options > Keybindings' job
-local BIND_NAME_W, BIND_BUTTON_W = 162, 126
-local ITEM_NAME_W = 210 -- the Inventory actions' names; right of their buttons the orange notes
-local BIND_HOW = "Click, then click here again with the mouse button and the modifiers you want.\nRight-click: not bound."
+-- The button holds the longest click ("Ctrl+Alt+Shift+MMB", 116 px in the game's font, FRV-764), the name the longest
+-- name ("Add pick to craft queue", 133 px)
+local BIND_NAME_W, BIND_BUTTON_W = 142, 146
+local ITEM_NAME_W = 200 -- the Inventory actions' names; right of their buttons the orange notes
+local BIND_HOW = "Click, then click here again with the mouse button and the modifiers you want.\nRight-click: not bound.\nLMB, RMB, MMB: the left, right and middle mouse button."
 
 -- The button stops listening. Its other mouse buttons are no clicks then, as on any button
 local function StopListening()
@@ -1301,7 +1304,7 @@ local function InventoryRows(g)
     Row("item.find", "market")
     Check(g, { key = "clickFindGear", label = "Also apply for gear items", part = "market", indent = CHILD_INDENT,
         needs = Bound("item.find"),
-        tip = "Matters while the click above is the game's Dressing Room click (Ctrl+Click). On (the default): on gear too the marketplace opens, and the Dressing Room the click opened closes again (in combat it stays open). Off: on gear the click only opens the Dressing Room." })
+        tip = "Matters while the click above is the game's Dressing Room click (Ctrl+LMB). On (the default): on gear too the marketplace opens, and the Dressing Room the click opened closes again (in combat it stays open). Off: on gear the click only opens the Dressing Room." })
     Row("item.snipe", "sniper")
     Check(g, { key = "clickSnipeMaterials", label = "Add craft materials to sniper instead", part = "sniper",
         indent = CHILD_INDENT, needs = Bound("item.snipe"),
@@ -1379,6 +1382,17 @@ function BUILD.General(tab)
         tip = "On: the marketplace closes with the Auction House when it had opened by itself; one you opened stays. Off (the default): it stays open. Greyed while Open the marketplace when the AH opens is off, its own choice kept." })
     EndGroup(g)
 
+    -- what computes by itself (FRV-721; on the Picks tab until 1.198, FRV-765): Auto-refresh, the title bar's checkbox once
+    -- more, and its triggers for every tab, greyed while it is off (FM.AUTO_TRIGGERS)
+    g = Group(tab, "Auto-refresh triggers")
+    Check(g, { key = "tablePicksLock", inverted = true, part = "market", label = "Auto-refresh",
+        tip = "The checkbox above Refresh in the marketplace, for all of its tabs. Off (the default): only the Refresh button makes a new Picks plan and computes the tabs, nothing else does. On: what you tick below does it too; everything else waits for Refresh, which glows." })
+    for i, trigger in ipairs(FM.AUTO_TRIGGERS) do
+        Check(g, { key = trigger.key, part = "market", needs = FM.AutoRefresh, indent = CHILD_INDENT, label = trigger.label,
+            tip = trigger.tip .. (FM.DEFAULTS[trigger.key] and "\nTicked by default." or "") }, i % 2 == 0 and 2 or nil)
+    end
+    EndGroup(g)
+
     Keybinds(tab)
 
     g = Group(tab, "Windows")
@@ -1401,7 +1415,7 @@ function BUILD.General(tab)
         tip = "The line at every login and /reload that names the keys of the marketplace and the sniper (default on). Off: no line, but a key this AddOn takes from another action is always named." })
     EndGroup(g)
 
-    g = Group(tab, "Other AddOns")
+    g = Group(tab, "Integrations")
     -- the label of FRV-251; the old one is the tooltip
     Check(g, { key = "feedAuctionator", label = "Feed Auctionator from Forever Marketplace", tip = AuctionatorTip,
         needs = FM.AuctionatorInstalled })
@@ -1592,17 +1606,6 @@ function BUILD.Picks(tab)
     -- Picks (FRV-268): each new plan chooses how many picks it has; off, the Picks row's [N] sets it as before
     Check(g, { key = "tablePicksDynamic", part = "market", replan = true, label = "Let the plan choose the number of picks",
         tip = "On (the default): each new plan chooses how many picks it has, from the budget, the Profit and what the AH offers; the Picks row shows the number, greyed. Off: you set it in the Picks row; your last number is kept." })
-    EndGroup(g)
-
-    -- what makes a new plan by itself (FRV-721): Auto-refresh, the title bar's checkbox once more, and its triggers,
-    -- greyed while it is off (FM.AUTO_TRIGGERS)
-    g = Group(tab, "Auto-refresh triggers")
-    Check(g, { key = "tablePicksLock", inverted = true, part = "market", label = "Auto-refresh",
-        tip = "The checkbox above Refresh in the marketplace. Off (the default): only the Refresh button makes a new Picks plan, nothing else does. On: what you tick below makes one too; everything else waits for Refresh, which glows." })
-    for i, trigger in ipairs(FM.AUTO_TRIGGERS) do
-        Check(g, { key = trigger.key, part = "market", needs = FM.AutoRefresh, indent = CHILD_INDENT, label = trigger.label,
-            tip = trigger.tip .. (FM.DEFAULTS[trigger.key] and " Ticked by default." or "") }, i % 2 == 0 and 2 or nil)
-    end
     EndGroup(g)
 
     -- what leaves the list: completed picks (FRV-626), and how long "Hide plan from Picks" keeps one away (FRV-627)

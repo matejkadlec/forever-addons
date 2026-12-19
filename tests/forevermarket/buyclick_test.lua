@@ -337,7 +337,7 @@ H.test("the Buy tab hidden: a click searches what the row buys in Blizzard's own
     FM.TableUI.SearchFavorites()
     H.same({ ids, w.Tab() }, { { 900, 901 }, "upgrades" }, "Favorites' Search all at the AH")
     -- the row's hint says so
-    H.same({ FM.GuideHint("row.search"), FM.GuideHint("row.snipe", "snipe") }, { "Click: search it on the AH", "Shift+Click: snipe" }, "the hints")
+    H.same({ FM.GuideHint("row.search"), FM.GuideHint("row.snipe", "snipe") }, { "LMB: search it on the AH", "Shift+LMB: snipe" }, "the hints")
     -- nothing to buy, and away from the AH: the chat says so, never that Buy is hidden
     H.eq(w.ClickOn("latest", { key = "801", craft = { makes = 1, prof = "lw", reagents = {} }, parts = { { key = "900", src = "vendor" } } })
         :find("Nothing to buy on the AH for Hillman's Cloak", 1, true) ~= nil, true, "vendor materials only")
@@ -350,7 +350,7 @@ H.test("the Buy tab hidden: a click searches what the row buys in Blizzard's own
     H.same(Errors(w), {}, "no error")
     -- shown again: the Buy tab's hint is back
     FM.SetTableTabChecked("buy", true)
-    H.eq(FM.GuideHint("row.search"), "Click: buy it on the Buy tab", "the tab shown")
+    H.eq(FM.GuideHint("row.search"), "LMB: buy it on the Buy tab", "the tab shown")
 end)
 
 H.test("the Buy button: a commodity at one click, a second one when dearer; then the next pick's row", function()
@@ -673,7 +673,7 @@ H.test("a click on a line of the panel: a price level sets Units and Up to, an a
     H.eq(Form().upTo, 650, "typed")
     -- lines that take no click say why; those that do, what it does
     for state, text in pairs({ own = "Your own auction.", gone = "Gone: bought or no longer there.", old = "A snapshot's price. Refresh checks it live.",
-        buy = "Shift+Right-click: while it is green", level = "Click: buy down to this price", others = "not what this row buys" }) do
+        buy = "Shift+RMB: while it is green", level = "LMB: buy down to this price", others = "not what this row buys" }) do
         H.eq((FM.BuyLineTip({ state = state }) or ""):find(text, 1, true) ~= nil, true, state .. ": " .. tostring(FM.BuyLineTip({ state = state })))
         if state ~= "buy" and state ~= "level" then H.eq(FM.BuyLineClick({ state = state }), false, state .. " takes no click") end
     end

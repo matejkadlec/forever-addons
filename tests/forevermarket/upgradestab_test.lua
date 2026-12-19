@@ -316,6 +316,57 @@ H.test("upgrades tab: upgrades only, Cost-Benefit over level and rarities, the s
     H.eq(Sorted(Rows(FM, env)):find("2826:", 1, true), nil, "an ignored item is not listed")
 end)
 
+-- FRV-765: the level range goes through "Filters changed", the trigger of what you set on every tab
+H.test("upgrades tab: with Filters changed ticked a wider level range is scored by itself, else it waits (FRV-765)", function()
+    local HELM = "13128:"
+    for _, on in ipairs({ true, false }) do
+        local FM, env, pawn = Load({ [MM] = true })
+        local tab, s = FM.TableUI.TAB_BY_ID.upgrades, FM.GetSettings()
+        s.tablePicksLock, s.tableAutoInputs = false, on
+        local shown = true
+        FM.TableShown = function() return shown end
+        FM.TableShows = FM.TableShown
+        local what = on and "ticked: " or "not ticked: "
+        -- what a draw of the table does
+        local function Draw()
+            FM.FollowTabInputs(tab)
+            return FM.TableRowsOf("upgrades")
+        end
+        local function After(seconds)
+            env.clock = env.clock + seconds
+            env.Run()
+        end
+        Draw()
+        env.Run()
+        local calls = pawn.calls
+        FM.UpgradesSetLevelRange(39, 60)
+        Draw()
+        After(1)
+        H.same({ pawn.calls, FM.UpgradesWaits(tab) }, { calls, "filters changed" }, what .. "a second later nothing is scored")
+        After(1)
+        Draw()
+        After(1)
+        H.same({ Sorted(Draw()):find(HELM, 1, true) ~= nil, FM.UpgradesWaits(tab) }, { on, not on and "filters changed" or nil },
+            what .. "two seconds later")
+        -- a range whose gear is scored shows at once and asks for nothing
+        calls = pawn.calls
+        FM.UpgradesSetLevelRange(39, 45)
+        H.eq(Sorted(Draw()):find(HELM, 1, true), nil, what .. "narrower: at once")
+        After(5)
+        Draw()
+        After(5)
+        H.eq(pawn.calls, calls, what .. "and nothing is scored")
+        -- Pawn's scales are set by you too
+        env.FireEvent("ADDON_LOADED", "Pawn")
+        env.PawnResetTooltips()
+        Draw()
+        After(5)
+        Draw()
+        After(5)
+        H.same({ pawn.calls > calls, FM.UpgradesWaits(tab) }, { on, not on and "Pawn's scales changed" or nil }, what .. "Pawn's scales")
+    end
+end)
+
 H.test("upgrades tab: Slots removes rows, BCS keeps the best deal of each and two rings, the numbers stay", function()
     local FM, env = Load({ [MM] = true })
     local all = Rows(FM, env)
@@ -640,13 +691,13 @@ H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shif
     env.GameTooltip_ShowCompareItem = function() compared = compared + 1 end
     env.IsShiftKeyDown = function() return false end
     FM.TableRowHints(greaves)
-    H.eq(table.concat(hints, " | ", #hints - 5), "Click: buy it on the Buy tab | Shift+Click: link to chat | Ctrl+Click: try it on | "
-        .. "Ctrl+Alt+Click: make this tooltip sticky | Middle click: price history | Right-click for more options", "the hints away from the AH")
+    H.eq(table.concat(hints, " | ", #hints - 5), "LMB: buy it on the Buy tab | Shift+LMB: link to chat | Ctrl+LMB: try it on | "
+        .. "Ctrl+Alt+LMB: make this tooltip sticky | MMB: price history | RMB for more options", "the hints away from the AH")
     hints = {}
     FM.ahOpen = true
     FM.UpgradeBuyOpen = function() end
     FM.TableRowHints(greaves)
-    H.eq(hints[3], "Shift+Click: find this listing and buy it", "at the AH: the buy window (FRV-204)")
+    H.eq(hints[3], "Shift+LMB: find this listing and buy it", "at the AH: the buy window (FRV-204)")
     FM.UpgradeRowTooltip({}, greaves, nil)
     H.eq(hyperlink, greaves.link, "the item's own tooltip, with its suffix")
     H.eq(compared, 0, "without Shift: no comparison")
