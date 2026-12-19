@@ -48,6 +48,12 @@ function P.Load(settings, data, before)
         env.CreateFrame = function(...)
             local frame = create(...)
             frame.Text = create()
+            -- as in the client: showing a hidden frame runs its OnShow
+            function frame:Show()
+                local was = self.shown
+                self.shown = true
+                if not was and self.scripts.OnShow then self.scripts.OnShow(self) end
+            end
             function frame:SetChecked(on) self.checked = on end
             function frame:GetChecked() return self.checked end
             return frame
@@ -61,11 +67,38 @@ function P.Load(settings, data, before)
             end,
             RegisterAddOnCategory = function() end
         }
+        env.UIParent.GetHeight = function() return 768 end
+        env.SOUNDKIT = { IG_QUEST_LIST_COMPLETE = 878, IG_CHARACTER_INFO_TAB = 841 }
+        env.sounds = {}
+        env.PlaySound = function(id) env.sounds[#env.sounds + 1] = id end
+        -- the window: its tooltips as a list of lines, its menu as { [text] = its click }
+        env.GameTooltip = env.CreateFrame()
+        env.tip = {}
+        function env.GameTooltip:SetOwner() env.tip = {} end
+        function env.GameTooltip:SetText(text) env.tip = { text } end
+        function env.GameTooltip:AddLine(text) env.tip[#env.tip + 1] = text end
+        function env.GameTooltip:SetItemByID(id) env.tip = { "item " .. id } end
+        env.PanelTemplates_SetNumTabs = function() end
+        env.PanelTemplates_SetTab = function(frame, index) frame.selectedTab = index end
+        env.MenuUtil = { CreateContextMenu = function(owner, build)
+            env.menu = {}
+            build(owner, { CreateTitle = function() end, CreateButton = function(_, text, click)
+                env.menu[text] = click
+            end })
+        end }
         if before then before(env) end
     end)
     env.FireEvent("ADDON_LOADED", "ForeverPvPGearing")
     env.FireEvent("PLAYER_LOGIN")
     return ns, env
+end
+
+-- The settings with these set, the others at their defaults
+function P.Settings(ns, over)
+    local settings = {}
+    for key, value in pairs(ns.DEFAULTS) do settings[key] = value end
+    for key, value in pairs(over or {}) do settings[key] = value end
+    return settings
 end
 
 function P.Plain(env)

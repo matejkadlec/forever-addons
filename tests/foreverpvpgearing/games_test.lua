@@ -358,7 +358,7 @@ H.test("a /reload inside goes on with the game; a login elsewhere ends it as las
     again.honor = 1400
     again.FireEvent("CURRENCY_DISPLAY_UPDATE", 1792)
     again.Advance(5)
-    local _, later = Load(nil, again.ForeverPvPGearingDB, function(new)
+    local _, later = Load({ alertAim = false }, again.ForeverPvPGearingDB, function(new)
         Client(new)
         new.honor, new.clock = 9000, again.clock + 86400
     end)

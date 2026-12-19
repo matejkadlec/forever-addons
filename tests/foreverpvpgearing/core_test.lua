@@ -147,7 +147,7 @@ local function Saved(env)
 end
 
 H.test("what a login saves of the character", function()
-    local _, env = Load(nil, nil, Client)
+    local _, env = Load({ alertAim = false }, nil, Client)
     env.FireEvent("PLAYER_ENTERING_WORLD")
     env.Advance(5)
     local char = Saved(env)
@@ -156,7 +156,8 @@ H.test("what a login saves of the character", function()
         honor = { amount = 9000, cap = 25000 }, real = { amount = 34, cap = 165 },
         rank = { level = 4, points = 300, needed = 1200, total = 4300, weekLevel = 5, weekCap = 5000 },
         weeks = { [1797600000] = { start = 4300, last = 4300, partial = true } },
-        worn = { [1] = Link(6948, 904), [10] = Link(HANDS, 904) }, bags = { [MARK] = 12 }
+        worn = { [1] = Link(6948, 904), [10] = Link(HANDS, 904) }, bags = { [MARK] = 12 },
+        told = { aims = {} }
     }, "saved")
     H.eq(#env.printed, 0, "what is owned already is no purchase")
 end)
@@ -218,8 +219,18 @@ H.test("a hidden, missing or failing answer leaves the last reading in place", f
     H.eq(ns.CharacterPace(char), nil, "no reset time")
 end)
 
+H.test("a week's cap the client has not loaded is none, on a character without a rank", function()
+    local _, env = Load({ alertAim = false }, nil, Client)
+    env.rank = { renownLevel = 0, renownReputationEarned = 0, currentWeekProgressiveMaxLevel = 5 }
+    env.C_MajorFactions.GetTotalReputationForRenownLevel = function() return 0 end
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.Advance(5)
+    H.eq(Saved(env).rank.total, 0, "no rank")
+    H.eq(Saved(env).rank.weekCap, nil, "no cap")
+end)
+
 H.test("gear not loaded at the first reading is no gear taken off", function()
-    local _, env = Load(nil, { version = 1, characters = { ["6842-Elfiehu Ntress"] = { worn = { [10] = Link(HANDS) },
+    local _, env = Load({ alertAim = false }, { version = 1, characters = { ["6842-Elfiehu Ntress"] = { worn = { [10] = Link(HANDS) },
         bags = { [MARK] = 5 } } } }, Client)
     env.worn, env.bags = {}, {}
     env.FireEvent("PLAYER_ENTERING_WORLD")
@@ -239,7 +250,7 @@ H.test("gear not loaded at the first reading is no gear taken off", function()
 end)
 
 H.test("a purchase at a merchant: a history line and one in the chat", function()
-    local _, env = Load(nil, nil, Client)
+    local _, env = Load({ alertAim = false }, nil, Client)
     env.FireEvent("PLAYER_ENTERING_WORLD")
     env.Advance(5)
     env.FireEvent("MERCHANT_SHOW")
@@ -315,4 +326,31 @@ H.test("/fpg debug shows what is saved", function()
     Has(text, "rewards and seals owned: |Hitem:272715")
     Has(text, "purchases and seals noticed: 0")
     Has(text, "prices read at vendors: 0; with a rank line 0 (0 of them not purchasable), without 0 (0 not purchasable)")
+end)
+
+H.test("the status bar: Honor near its cap, a mark near the most one can carry, what the game does not tell", function()
+    local ns = Load()
+    local function Status(honor, cap, marks)
+        return ns.StatusOf({ honor = { amount = honor, cap = cap }, bags = marks, rank = { level = 3 } })
+    end
+    local status = Status(22500, 25000, { [274895] = 27, [20558] = 28 })
+    H.eq(status.honorFull, true, "90% of the cap")
+    H.eq(status.rank.level, 3, "the rank")
+    H.same(status.marks, { { item = 20558, battleground = 2, count = 28, full = true },
+        { item = 20559, battleground = 3, count = 0, full = false },
+        { item = 20560, battleground = 1, count = 0, full = false },
+        { item = 274895, battleground = 1157, count = 27, full = false } }, "the marks")
+    H.eq(Status(22499, 25000).honorFull, false, "below it")
+    H.eq(Status(22500, 0).honorFull, false, "no cap told")
+    H.eq(ns.StatusOf({}).honorFull, false, "nothing read")
+    H.eq(ns.StatusOf({}).honor, nil, "no Honor")
+end)
+
+H.test("which piece of its set an item is, the steps before it counted", function()
+    local ns = Load()
+    H.same({ ns.SetPiece(FEET, {}, {}) }, { 1, 6 }, "the first")
+    H.same({ ns.SetPiece(FEET, { [HANDS] = 1, [272734] = 1 }, { { items = { 272735 } } }) }, { 4, 6 }, "two held, one before")
+    -- an epic piece made of a blue one leaves the blue set
+    H.same({ ns.SetPiece(FEET, { [HANDS] = 1 }, { { items = { HANDS_EPIC } } }) }, { 1, 6 }, "the gauntlets gone")
+    H.eq(ns.SetPiece(274445, {}, {}), nil, "the trinket has no set")
 end)

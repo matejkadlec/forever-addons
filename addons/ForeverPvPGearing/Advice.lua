@@ -1,0 +1,328 @@
+local _, ns = ...
+
+-- What the plan means for the player (FRV-681, FRV-682), pure logic without game calls (tested in
+-- tests/foreverpvpgearing/line_test.lua and core_test.lua): the status bar's numbers and warnings, a set's progress,
+-- the line that says what to do for a step ("3,350 Honor and 6 Arathi Basin marks to go, ..."), where its offers are
+-- sold, and which alerts are due. Window.lua, Alerts.lua, Vendor.lua and /fpg plan show them.
+
+local ipairs = ipairs
+local next = next
+local pairs = pairs
+local select = select
+local type = type
+local math_ceil = math.ceil
+local math_floor = math.floor
+local math_max = math.max
+local string_format = string.format
+local table_concat = table.concat
+
+-- The marks of one battleground are nearly full from here on (of ns.MAX_MARKS)
+ns.MARKS_WARNING = 28
+
+--------------------------------------------------------------------------------
+-- The status bar
+--------------------------------------------------------------------------------
+
+-- What the status bar shows of a character: { honor, honorCap, honorFull = nearly at the cap (ns.CAP_WARNING), marks =
+-- { { item, battleground, count, full = nearly at the most one can carry }, ... }, rank (as saved; nil: the game does
+-- not tell) }
+function ns.StatusOf(char)
+    local reading = ns.GameReading(char)
+    local status = { honor = reading.honor, honorCap = reading.honorCap, marks = {}, rank = char.rank }
+    status.honorFull = reading.honor ~= nil and (reading.honorCap or 0) > 0
+        and reading.honor >= ns.CAP_WARNING * reading.honorCap
+    for i, mark in ipairs(ns.MARKS) do
+        local count = reading.marks[mark.item]
+        status.marks[i] = { item = mark.item, battleground = mark.battleground, count = count,
+            full = count >= ns.MARKS_WARNING }
+    end
+    return status
+end
+
+-- Which piece of its set an item is once it is bought, and how many the set has: the pieces held (ns.HeldItems) and
+-- those of the steps before it count, a blue piece made epic no longer. nil for an item of no set
+function ns.SetPiece(id, held, steps)
+    local set = ns.ITEMS[id].set
+    if not set then
+        return nil
+    end
+    local have, count = {}, 0
+    for item in pairs(held) do
+        have[item] = true
+    end
+    for _, step in ipairs(steps) do
+        for _, item in ipairs(step.items) do
+            have[item] = true
+            if ns.BLUE_OF[item] then
+                have[ns.BLUE_OF[item]] = nil
+            end
+        end
+    end
+    have[id] = true
+    for _, piece in ipairs(ns.SETS[set].pieces) do
+        count = count + (have[piece] and 1 or 0)
+    end
+    return count, #ns.SETS[set].pieces
+end
+
+--------------------------------------------------------------------------------
+-- What to do for a step
+--------------------------------------------------------------------------------
+
+-- The line's context (Planner.lua, ns.LineContext): play (ns.PlayRates), rank, rankTotals, weekHours, weekLeft,
+-- paceEstimate, prices, faction, and name = a function that gives an item's name or link
+
+-- "a", "a and b", "a, b and c"
+local function Join(parts)
+    if #parts < 2 then
+        return parts[1] or ""
+    end
+    return string_format(ns.L.LINE_AND, table_concat(parts, ", ", 1, #parts - 1), parts[#parts])
+end
+
+-- "3,350 Honor and 6 Arathi Basin marks", nil when nothing is missing
+function ns.MissingText(missing)
+    local L, parts = ns.L, {}
+    if missing.honor > 0 then
+        parts[1] = string_format(L.PRICE_HONOR, ns.Thousands(math_ceil(missing.honor)))
+    end
+    for _, mark in ipairs(ns.MARKS) do
+        local count = missing.marks[mark.item]
+        if count then
+            parts[#parts + 1] = string_format(count == 1 and L.LINE_MARK or L.PRICE_MARKS, count,
+                L.BATTLEGROUNDS[mark.battleground])
+        end
+    end
+    return #parts > 0 and Join(parts) or nil
+end
+
+-- "25 min", "1 h 10 min", "12 h": to five minutes, from ten hours on to the hour
+function ns.TimeText(hours)
+    local L, minutes = ns.L, math_max(5, math_floor(hours * 12 + 0.5) * 5)
+    if minutes < 60 then
+        return string_format(L.MINUTES, minutes)
+    elseif hours >= 10 or minutes % 60 == 0 then
+        return string_format(L.LINE_HOURS, math_floor(hours + 0.5))
+    end
+    return string_format(L.LINE_HOURS_MINUTES, math_floor(minutes / 60), minutes % 60)
+end
+
+-- "4 Arathi Basin games", "4 Arathi Basin and 1 Warsong Gulch games": whole games, each begun one counted
+local function GamesText(games)
+    local L, parts, total = ns.L, {}, 0
+    for _, mark in ipairs(ns.MARKS) do
+        local count = math_ceil((games[mark.battleground] or 0) - 0.0001)
+        if count > 0 then
+            total = total + count
+            parts[#parts + 1] = string_format(L.LINE_GAMES_OF, count, L.BATTLEGROUNDS[mark.battleground])
+        end
+    end
+    return string_format(total == 1 and L.LINE_GAME or L.LINE_GAMES, Join(parts))
+end
+
+-- What is missing to pay for a step and how long that takes, nil when nothing is
+local function PayText(step, context)
+    local L, missing, play = ns.L, ns.MissingText(step.missing), context.play
+    if not missing then
+        return nil
+    elseif not play then
+        return string_format(L.LINE_NO_RATES, missing, ns.RATE_KNOWN)
+    end
+    if not next(step.missing.marks) then
+        local best = play[play.best]
+        return string_format(L.LINE_HONOR, missing, L.BATTLEGROUNDS[play.best], ns.Thousands(best.honor / best.hours),
+            ns.TimeText(step.earn))
+    end
+    local estimate = false
+    for battleground in pairs(step.games) do
+        estimate = estimate or play[battleground].estimate
+    end
+    return string_format(estimate and L.LINE_MARKS_ESTIMATE or L.LINE_MARKS, missing, GamesText(step.games),
+        ns.TimeText(step.earn))
+end
+
+-- When a rank is reached at the player's pace: "this week", "about 2 weeks", "not in sight"
+local function WeeksText(step, context)
+    local L, text = ns.L, nil
+    if not step.wait then
+        return L.PLAN_RANK_NEVER
+    end
+    local weeks = step.wait / context.weekHours
+    if weeks < context.weekLeft - 0.001 then
+        text = L.LINE_THIS_WEEK
+    else
+        weeks = math_max(1, math_floor(weeks + 0.5))
+        text = string_format(weeks == 1 and L.LINE_WEEK or L.LINE_WEEKS, weeks)
+    end
+    return context.paceEstimate and text .. L.LINE_ESTIMATE or text
+end
+
+-- "needs Rank 9. You are Rank 7 with 1,240 Rank Points to go; ...", nil while the rank does not keep the step waiting
+local function RankText(step, context)
+    local L, rank = ns.L, context.rank
+    if step.rank == 0 or step.wait == 0 then
+        return nil
+    elseif not rank then
+        return string_format(L.LINE_RANK_UNKNOWN, step.rank)
+    end
+    local points = math_max(0, (context.rankTotals[step.rank] or rank.total) - rank.total)
+    local cap = rank.weekLevel and string_format(L.LINE_RANK_CAP, rank.weekLevel) or ""
+    return string_format(L.LINE_RANK, step.rank, rank.level, ns.Thousands(points), cap, WeeksText(step, context))
+end
+
+-- The epic piece a step makes of a blue one the player already has, nil for any other step
+local function SealStep(step)
+    return #step.items == 1 and ns.BLUE_OF[step.items[1]] and step.items[1] or nil
+end
+
+-- "[boots] + [gauntlets]", an epic armor piece with its seal; name gives an item's name or link
+function ns.ItemsText(step, name)
+    local parts = {}
+    for i, id in ipairs(step.items) do
+        parts[i] = ns.BLUE_OF[id] and string_format(ns.L.PLAN_SEAL, name(id)) or name(id)
+    end
+    return table_concat(parts, " + ")
+end
+
+-- The items a vendor sells for a step: an epic armor piece is its slot's seal, none for a seal already held (held: as
+-- ns.HeldItems gives them)
+function ns.OffersOf(step, held)
+    local offers = {}
+    for _, id in ipairs(step.items) do
+        local seal = ns.BLUE_OF[id] and ns.SEALS[ns.ITEMS[id].slot].item
+        if not seal then
+            offers[#offers + 1] = id
+        elseif (held[seal] or 0) == 0 then
+            offers[#offers + 1] = seal
+        end
+    end
+    return offers
+end
+
+-- The vendor that sells a step, and its NPC ID (one step's items are all one vendor's)
+function ns.StepVendor(step, faction)
+    local id = step.items[1]
+    return ns.VendorOf(ns.BLUE_OF[id] and "seal" or ns.KindOf(id), faction)
+end
+
+-- "Captain Dirgehammer, Champion's Hall, Stormwind (75.9, 66.9)"
+function ns.VendorPlace(vendor)
+    local L = ns.L
+    return string_format(vendor.unverified and L.PLACE_UNVERIFIED or L.PLACE, vendor.name, L.PLACES[vendor.map] or "?",
+        vendor.x, vendor.y)
+end
+
+-- Whether a vendor has shown every price of a step
+function ns.IsConfirmed(step, prices)
+    for _, id in ipairs(ns.OffersOf(step, {})) do
+        if not select(2, ns.PriceOf(prices, id)) then
+            return false
+        end
+    end
+    return true
+end
+
+-- What to do for a step, one line, and a second text when one of its prices is not confirmed
+function ns.StepLine(step, context)
+    local L, name = ns.L, context.name
+    local vendor = ns.StepVendor(step, context.faction)
+    local place = vendor and ": " .. ns.VendorPlace(vendor) or ""
+    local free = step.price.honor == 0 and not next(step.price.marks) and step.price.gold == 0
+    local warning = not free and not ns.IsConfirmed(step, context.prices) and L.LINE_UNCONFIRMED or nil
+    local made, subject = SealStep(step), nil
+    if made then
+        local seal, blue = name(ns.SEALS[ns.ITEMS[made].slot].item), name(ns.BLUE_OF[made])
+        if free then
+            return string_format(L.LINE_SEAL_USE, seal, blue)
+        elseif step.now then
+            return string_format(L.LINE_SEAL_BUY, seal, ns.PriceText(step.price), blue) .. place, warning
+        end
+        subject = string_format(L.LINE_SEAL_FOR, seal, blue)
+    else
+        subject = ns.ItemsText(step, name)
+        if step.now then
+            return string_format(#step.items > 1 and L.LINE_NOW_SEVERAL or L.LINE_NOW, subject) .. place, warning
+        end
+    end
+    local pay, rank = PayText(step, context), RankText(step, context)
+    if pay and rank then
+        return string_format(L.LINE_BOTH, subject, pay, rank), warning
+    elseif pay then
+        return string_format(L.LINE_PAY, subject, pay), warning
+    end
+    return string_format(L.LINE_ONLY_RANK, subject, rank or ""), warning
+end
+
+-- What is left for a step after a battleground: "2,912 Honor to go for Premier Chainmail Pauldrons"
+function ns.ToGoText(step, context)
+    local L, subject = ns.L, ns.ItemsText(step, context.name)
+    local missing, rank = ns.MissingText(step.missing), context.rank
+    if step.now then
+        return string_format(L.TO_GO_NOW, subject)
+    elseif missing then
+        return string_format(L.TO_GO, missing, subject)
+    elseif not rank then
+        return string_format(L.TO_GO_RANK, step.rank, subject)
+    end
+    local points = math_max(0, (context.rankTotals[step.rank] or rank.total) - rank.total)
+    return string_format(L.TO_GO, string_format(L.TO_GO_POINTS, ns.Thousands(points)), subject)
+end
+
+--------------------------------------------------------------------------------
+-- Alerts
+--------------------------------------------------------------------------------
+
+-- The alerts' names in /fpg alerts and on the settings page, with their saved setting. text and sound go with aim
+ns.ALERTS = {
+    { name = "aim", key = "alertAim" },
+    { name = "text", key = "alertText", of = "alertAim" },
+    { name = "sound", key = "alertSound", of = "alertAim" },
+    { name = "game", key = "alertGame" },
+    { name = "honor", key = "alertHonor" },
+    { name = "marks", key = "alertMarks" },
+    { name = "rank", key = "alertRank" },
+    { name = "vendor", key = "highlightAim" }
+}
+
+-- A step's name for what was told about it
+function ns.StepKey(step)
+    return table_concat(step.items, ",")
+end
+
+-- The alerts due now, in the order to tell them: { { kind = "aim", "honor", "marks" or "rank", step (aim: the aim; honor:
+-- what to buy now, nil for nothing), mark (marks: an entry of status.marks) }, ... }. status: ns.StatusOf, plan:
+-- ns.MakePlan, settings: an alert that is off is not due and not taken as told. told is saved per character ({ aims = {
+-- [step] = true }, weekCap = the week's Rank Point cap told }), session is this login's: { honor = { [step] = true },
+-- marks = { [mark] = true } }. What is returned is told from then on
+function ns.DueAlerts(status, plan, settings, told, session)
+    local due = {}
+    local aim, first = plan.aim, plan.steps[1]
+    session.honor, session.marks = session.honor or {}, session.marks or {}
+    told.aims = type(told.aims) == "table" and told.aims or {}
+    if settings.alertAim and aim and aim.now and not told.aims[ns.StepKey(aim)] then
+        told.aims[ns.StepKey(aim)] = true
+        -- the Honor warning would name the same purchase once more
+        session.honor[ns.StepKey(aim)] = true
+        due[1] = { kind = "aim", step = aim }
+    end
+    if settings.alertHonor and status.honorFull then
+        local buy = first and first.now and first or nil
+        local key = buy and ns.StepKey(buy) or "nothing"
+        if not session.honor[key] then
+            session.honor[key] = true
+            due[#due + 1] = { kind = "honor", step = buy }
+        end
+    end
+    for _, mark in ipairs(settings.alertMarks and status.marks or {}) do
+        if mark.full and not session.marks[mark.item] then
+            session.marks[mark.item] = true
+            due[#due + 1] = { kind = "marks", mark = mark }
+        end
+    end
+    local rank = status.rank
+    if settings.alertRank and rank and (rank.weekCap or 0) > 0 and rank.total >= rank.weekCap and told.weekCap ~= rank.weekCap then
+        told.weekCap = rank.weekCap
+        due[#due + 1] = { kind = "rank" }
+    end
+    return due
+end

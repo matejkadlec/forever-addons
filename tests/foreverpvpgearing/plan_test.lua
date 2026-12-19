@@ -453,7 +453,8 @@ H.test("/fpg plan: the aim, what comes after and what it rests on", function()
     local text = Type("plan")
     Has(text, "[FPG] Your next PvP reward: |Hitem:274445")
     Has(text, "Worth 60.0 points more than your gear, costs 5,250 Honor + 1g 50s")
-    Has(text, "You can buy it now")
+    Has(text, "|h[274445]|h: you can buy it now: Master Sergeant Biggins, Champion's Hall, Stormwind (75.2, 67.3)")
+    Has(text, "This price is not confirmed at the vendor yet")
     Has(text, "Why now: the PvP trinket comes first")
     Has(text, "After it:")
     Has(text, "2. |Hitem:272713::::::|h[Premier Chainmail Boots]|h + |Hitem:272715::::::|h[Premier Chainmail Gauntlets]|h: "
@@ -478,9 +479,8 @@ H.test("/fpg plan with rates: the hours, the rank and what is missing", function
     Char(env).games = games
     env.honor = 1250
     local text = Type("plan")
-    Has(text, "Missing: 4,000 Honor")
     -- 1,200 Honor in an hour with the queue
-    Has(text, "Time until you can buy it: about 3.3 hours")
+    Has(text, "4,000 Honor to go: Warsong Gulch pays you best (about 1,200 an hour), about 3 h 20 min")
     Has(text, "from now; completes a set's bonus for 2 pieces")
     Has(text, "Times are hours in battlegrounds and their queues, at 10 a week")
     Has(text, "Marks are still an estimate for: Arathi Basin, Alterac Valley, Darkspear Islands")
@@ -529,15 +529,17 @@ H.test("a reward whose rank the new week allows but the player lacks cannot be b
     Char(env).games = { { battleground = "WSG", entered = 1, left = 2, result = "win", rankCapped = true } }
     Type("pin " .. E_HEAD)
     local text = Type("plan")
-    Has(text, "Needs Rank 13 (you are Rank 12)")
-    H.eq(text:find("You can buy it now"), nil, "not now")
+    Has(text, "needs Rank 13. You are Rank 12 with 1,000 Rank Points to go; this week's cap allows Rank 13")
+    H.eq(text:find("you can buy it now"), nil, "not now")
 end)
 
 H.test("ranks the client has not loaded are not held", function()
     local _, env, Type = Started()
     env.C_MajorFactions.GetTotalReputationForRenownLevel = function() return 0 end
     Type("pin " .. BOW)
-    Has(Type("plan"), "Needs Rank 14 (you are Rank 5): about 81.6 hours")
+    -- 81.6 hours at 10 a week
+    Has(Type("plan"), "It also needs Rank 14. You are Rank 5 with 18,860 Rank Points to go; this week's cap allows Rank 12: "
+        .. "about 8 weeks (an estimate)")
 end)
 
 H.test("pin, unpin and skip by a link, an ID or a name, saved per character", function()
@@ -644,17 +646,51 @@ H.test("hidden and missing answers leave a plan or an error, never a Lua error",
     Has(Type("debug"), "plan: the game does not tell your class and faction now")
 end)
 
-H.test("the plan is made again only after a change, at most once a second", function()
+H.test("the plan is made again only after a change or a minute", function()
     local ns, env = Started()
     local plan = ns.GetPlan(true)
     H.eq(ns.GetPlan(), plan, "nothing changed")
     ns.PlanChanged()
-    H.eq(ns.GetPlan(), plan, "within the second")
-    env.Advance(1)
     local new = ns.GetPlan()
-    H.eq(new ~= plan, true, "after it")
+    H.eq(new ~= plan, true, "after a change")
+    local told = 0
+    ns.OnPlanChanged(function(now)
+        told = told + 1
+        H.eq(now, ns.GetPlan(), "the new plan is told")
+    end)
+    env.Advance(1)
+    H.eq(told, 1, "one change, told once")
+    new = ns.GetPlan()
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    env.Advance(2)
+    H.eq(told, 1, "a reading that brings nothing new is no change")
+    for _ = 1, 3 do ns.PlanChanged() end
+    env.Advance(2)
+    H.eq(told, 2, "the changes of a moment are told once")
+    new = ns.GetPlan()
     env.Advance(30)
     H.eq(ns.GetPlan(), new, "no change")
     env.Advance(31)
     H.eq(ns.GetPlan() ~= new, true, "the waits get shorter")
+end)
+
+H.test("an item the game does not have is asked for three times, then it no longer counts as loading", function()
+    local ns, env = Started(function(new) new.notLoaded[BOW] = true end)
+    for _ = 1, 5 do
+        env.FireEvent("ITEM_DATA_LOAD_RESULT", BOW, false)
+        env.Advance(2)
+    end
+    H.eq(env.asked[BOW], 3, "asked")
+    H.eq(select(2, ns.GetPlan(true)).loading, 0, "loading")
+    -- one that comes at the second try counts
+    env.notLoaded = { [NECK] = true }
+    ns.SetWeights({ profile = "caster" })
+    env.Advance(1)
+    H.eq(select(2, ns.GetPlan()).loading, 1, "its value is missing")
+    env.FireEvent("ITEM_DATA_LOAD_RESULT", NECK, false)
+    env.Advance(1)
+    env.notLoaded = {}
+    env.FireEvent("ITEM_DATA_LOAD_RESULT", NECK, true)
+    env.Advance(1)
+    H.eq(select(2, ns.GetPlan()).loading, 0, "there")
 end)

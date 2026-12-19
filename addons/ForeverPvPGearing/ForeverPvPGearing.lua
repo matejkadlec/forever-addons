@@ -1,11 +1,12 @@
 local addonName, ns = ...
 
 -- ForeverPvPGearing: picks the next PvP reward to aim for and says how to get it (designed in FRV-663). This file is
--- the groundwork (FRV-675): the messages, the saved settings and data, /fpg, and /fpg debug, which prints what the game
--- tells about rank, Rank Points, Honor and marks. It only reads: it never buys, queues or uses an item.
--- Core.lua holds the pure logic and Plan.lua the plan's, Data/ the rewards, prices, vendors, ranks and stat weights;
--- Vendor.lua reads the prices at the vendors, Character.lua what the character has, Battlegrounds.lua the games, and
--- Planner.lua makes the plan from all of it.
+-- the groundwork (FRV-675): the messages, the saved settings and data, /fpg, the key binding, and /fpg debug, which
+-- prints what the game tells about rank, Rank Points, Honor and marks. It only reads: it never buys, queues or uses an
+-- item. Core.lua holds the pure logic, Plan.lua the plan's and Advice.lua that of what it means for the player, Data/
+-- the rewards, prices, vendors, ranks and stat weights; Vendor.lua reads the prices at the vendors, Character.lua what
+-- the character has, Battlegrounds.lua the games, and Planner.lua makes the plan from all of it; Window.lua shows it
+-- and Alerts.lua speaks up.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -164,6 +165,7 @@ function ns.SetAddonEnabled(enabled)
     db.enabled = enabled
     ns.Print(string_format(enabled and L.ENABLED or L.DISABLED, ADDON_DISPLAY_NAME))
     ns.RestartReadings()
+    ns.PlanChanged()
     if ns.RefreshSettingsPanel then
         ns.RefreshSettingsPanel()
     end
@@ -281,7 +283,27 @@ end
 -- Slash commands
 --------------------------------------------------------------------------------
 
--- Print the help text (also the bare command)
+-- Turn one alert (or what goes with it) on or off by its name; without a name they are listed
+local function SwitchAlert(name)
+    for _, alert in ipairs(ns.ALERTS) do
+        if alert.name == name then
+            ns.SetAlert(alert.key, not db[alert.key])
+            ns.Print(L.ALERT_NAMES[name] .. ":", db[alert.key] and L.ON or L.OFF)
+            return
+        end
+    end
+    if name ~= "" then
+        ns.PrintError(string_format(L.ERROR_ALERT, name))
+        return
+    end
+    ns.Print(L.ALERTS_HEADER)
+    for _, alert in ipairs(ns.ALERTS) do
+        print(string_format("  %s%s %s- %s: %s%s|r", COLOR.ORANGE, alert.name, COLOR.YELLOW, L.ALERT_NAMES[alert.name],
+            COLOR.ORANGE, db[alert.key] and L.ON or L.OFF))
+    end
+end
+
+-- Print the help text
 local function PrintHelp()
     ns.Print(L.HELP_HEADER)
     for _, line in ipairs({
@@ -294,6 +316,8 @@ local function PrintHelp()
         { " skip <item>", L.HELP_SKIP },
         { " weights <name>", L.HELP_WEIGHTS },
         { " trinket", L.HELP_TRINKET },
+        { " way", L.HELP_WAY },
+        { " alerts <name>", L.HELP_ALERTS },
         { " games", L.HELP_GAMES },
         { " rates", L.HELP_RATES },
         { " prices", L.HELP_PRICES },
@@ -305,6 +329,7 @@ local function PrintHelp()
 end
 
 local SUBCOMMANDS = {
+    [""] = { handler = function() ns.ToggleWindow() end, args = 0 },
     ["on"] = { handler = function() ns.SetAddonEnabled(true) end, args = 0 },
     ["off"] = { handler = function() ns.SetAddonEnabled(false) end, args = 0 },
     ["plan"] = { handler = function() ns.PrintPlan() end, args = 0 },
@@ -313,12 +338,22 @@ local SUBCOMMANDS = {
     ["skip"] = { handler = function(text) ns.SkipReward(text) end, args = "any" },
     ["weights"] = { handler = function(text) ns.ChooseWeights(text) end, args = "any" },
     ["trinket"] = { handler = function() ns.ToggleTrinketFirst() end, args = 0 },
+    ["way"] = { handler = function() ns.ShowAimWay() end, args = 0 },
+    ["alerts"] = { handler = SwitchAlert, args = "any" },
     ["games"] = { handler = function() ns.PrintGames() end, args = 0 },
     ["rates"] = { handler = function() ns.PrintRates() end, args = 0 },
     ["prices"] = { handler = function() ns.PrintPrices() end, args = 0 },
     ["debug"] = { handler = PrintDebug, args = 0 },
     ["help"] = { handler = PrintHelp, args = 0 }
 }
+
+-- The key binding (Bindings.xml)
+BINDING_NAME_FOREVERPVPGEARING_TOGGLE = L.BINDING_TOGGLE
+function ForeverPvPGearing_ToggleWindow()
+    if db then
+        ns.ToggleWindow()
+    end
+end
 
 SLASH_FPG1 = SLASH_COMMAND
 SlashCmdList["FPG"] = function(msg)

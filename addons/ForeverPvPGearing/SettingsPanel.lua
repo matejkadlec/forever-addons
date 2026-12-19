@@ -2,8 +2,8 @@ local _, ns = ...
 
 local L = ns.L
 
--- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing: enable, and the two settings of the
--- plan (the PvP trinket first, what values the items). The whole page is FRV-688
+-- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing: enable, the two settings of the plan
+-- (the PvP trinket first, what values the items) and the alerts. The whole page is FRV-688
 
 local ipairs = ipairs
 local CreateFrame = CreateFrame
@@ -14,9 +14,11 @@ local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 local panel
 local category
 local enabledBox, trinketBox, weightsLabel, weightsDropdown
+-- [an alert's setting] = its checkbox
+local alertBoxes = {}
 
 -- Open this AddOn's page (not possible in combat)
-local function OpenSettings()
+function ns.OpenSettings()
     if InCombatLockdown() then
         ns.PrintError(L.ERROR_SETTINGS_COMBAT)
         return
@@ -50,14 +52,17 @@ local function EnsureForeverAddOnsCategory()
     return parentPanel
 end
 
--- Add this AddOn's button to the shared overview page (the minimap button's menu clicks it too)
+-- Add this AddOn's button to the shared overview page (the minimap button's menu clicks it too): it opens the window,
+-- whose gear opens this page
 local function AddOverviewEntry(parentPanel)
     local index = #parentPanel.foreverEntries + 1
     local button = CreateFrame("Button", nil, parentPanel, "UIPanelButtonTemplate")
     button:SetSize(140, 22)
     button:SetPoint("TOPLEFT", parentPanel, "TOPLEFT", 16, -64 - (index - 1) * 30)
     button:SetText(L.SETTINGS_NAME)
-    button:SetScript("OnClick", OpenSettings)
+    button:SetScript("OnClick", function()
+        ns.ShowWindow()
+    end)
 
     local description = parentPanel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     description:SetPoint("LEFT", button, "RIGHT", 12, 0)
@@ -92,6 +97,13 @@ local function RefreshSettingsPanel()
     local weights = ns.CurrentWeights()
     -- the saved choice; the dropdown never works it out itself
     weightsDropdown:OverrideText(weights and weights.text or "")
+    for _, alert in ipairs(ns.ALERTS) do
+        local box = alertBoxes[alert.key]
+        local usable = enabled and (not alert.of or ns.GetDB()[alert.of])
+        box:SetChecked(ns.GetDB()[alert.key])
+        box:SetEnabled(usable)
+        box.Text:SetFontObject(usable and "GameFontHighlight" or "GameFontDisable")
+    end
 end
 
 -- Everything back to its default: "Defaults" and the Settings panel's "Restore All Defaults"
@@ -100,6 +112,9 @@ local function RestoreDefaults()
         ns.SetAddonEnabled(ns.DEFAULTS.enabled)
     end
     ns.SetTrinketFirst(ns.DEFAULTS.trinketFirst)
+    for _, alert in ipairs(ns.ALERTS) do
+        ns.SetAlert(alert.key, ns.DEFAULTS[alert.key])
+    end
     ns.SetWeights(nil)
 end
 
@@ -154,6 +169,16 @@ local function RegisterSettingsPanel()
     weightsDropdown:SetPoint("LEFT", weightsLabel, "RIGHT", 10, 0)
     weightsDropdown:SetWidth(220)
     SetupWeightsMenu()
+
+    local alerts = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalMed3")
+    alerts:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -186)
+    alerts:SetText(L.SETTINGS_ALERTS)
+    for i, alert in ipairs(ns.ALERTS) do
+        alertBoxes[alert.key] = CreateCheckbox("ForeverPvPGearingSettings" .. alert.key, alert.of and 50 or 32,
+            -182 - i * 28, L.ALERT_NAMES[alert.name], function(on)
+                ns.SetAlert(alert.key, on)
+            end)
+    end
 
     -- optional Settings callbacks: refresh when shown, "Restore All Defaults"
     panel.OnRefresh = RefreshSettingsPanel

@@ -40,6 +40,10 @@ L.SLOTS = {
     shield = "Shield",
     held = "Held in off-hand"
 }
+L.QUALITIES = {
+    [3] = "Blue",
+    [4] = "Epic"
+}
 
 -- Chat
 L.FAILED_TO = "Failed to"
@@ -118,11 +122,7 @@ L.PLAN_AIM = "Your next PvP reward:"
 L.PLAN_DONE = "No PvP reward left that would improve your gear"
 L.PLAN_SEAL = "%s (with its seal)"
 L.PLAN_WORTH = "Worth %s points more than your gear, costs %s"
-L.PLAN_NOW = "You can buy it now"
-L.PLAN_MISSING = "Missing: %s"
-L.PLAN_RANK = "Needs Rank %d (you are Rank %d): %s"
 L.PLAN_RANK_NEVER = "not in sight"
-L.PLAN_TIME = "Time until you can buy it: %s"
 L.PLAN_REASON = "Why now: %s"
 L.PLAN_NOTHING = "nothing"
 L.PLAN_MINUTES = "about %d minutes"
@@ -150,6 +150,133 @@ L.PLAN_TIMES = "Times are hours in battlegrounds and their queues, at %s a week"
 L.PLAN_ESTIMATED = "Marks are still an estimate for: %s"
 L.PLAN_RANK_ESTIMATED = "The time to a rank is still an estimate"
 L.PLAN_LOADING = "Not counted, the game has not loaded them yet: %d items. Try again in a moment"
+
+-- What to do for a step, one line (Advice.lua). An item's name is first
+L.LINE_AND = "%s and %s"
+L.LINE_MARK = "%d %s mark"
+L.LINE_PAY = "%s: %s"
+L.LINE_MARKS = "%s to go, about %s (about %s at your rates)"
+L.LINE_MARKS_ESTIMATE = "%s to go, about %s (about %s, partly an estimate)"
+L.LINE_HONOR = "%s to go: %s pays you best (about %s an hour), about %s"
+L.LINE_NO_RATES = "%s to go; play %d games in a battleground and I can estimate the time"
+L.LINE_GAMES_OF = "%d %s"
+L.LINE_GAME = "%s game"
+L.LINE_GAMES = "%s games"
+L.LINE_HOURS = "%d h"
+L.LINE_HOURS_MINUTES = "%d h %d min"
+L.LINE_RANK = "needs Rank %d. You are Rank %d with %s Rank Points to go%s: %s"
+L.LINE_RANK_CAP = "; this week's cap allows Rank %d"
+L.LINE_RANK_UNKNOWN = "needs Rank %d. The game does not tell your rank now"
+L.LINE_ONLY_RANK = "%s %s"
+L.LINE_BOTH = "%s: %s. It also %s"
+L.LINE_THIS_WEEK = "this week"
+L.LINE_WEEK = "about %d week"
+L.LINE_WEEKS = "about %d weeks"
+L.LINE_ESTIMATE = " (an estimate)"
+L.LINE_NOW = "%s: you can buy it now"
+L.LINE_NOW_SEVERAL = "%s: you can buy them now"
+L.LINE_SEAL_BUY = "Buy the %s (%s) and use it on your %s"
+L.LINE_SEAL_USE = "Use your %s on your %s"
+L.LINE_SEAL_FOR = "%s for your %s"
+L.LINE_UNCONFIRMED = "This price is not confirmed at the vendor yet"
+L.TO_GO = "%s to go for %s"
+L.TO_GO_NOW = "you can buy %s now"
+L.TO_GO_RANK = "Rank %d to go for %s"
+L.TO_GO_POINTS = "%s Rank Points"
+-- Where the vendors stand, by their map
+L.PLACES = {
+    [1453] = "Champion's Hall, Stormwind",
+    [1454] = "Hall of Legends, Orgrimmar",
+    [1434] = "Booty Bay, Stranglethorn Vale"
+}
+L.PLACE = "%s, %s (%.1f, %.1f)"
+L.PLACE_UNVERIFIED = "%s, %s (about %.1f, %.1f)"
+
+-- The way to the vendor
+L.WAY_TOMTOM = "TomTom shows the way to"
+L.WAY_PIN = "A map pin shows the way to"
+L.WAY_CHAT = "Your vendor:"
+L.WAY_OWN_PIN = "You have a map pin of your own, so I set none. Your vendor:"
+L.WAY_NONE = "No PvP reward to buy, so there is no vendor to go to"
+
+-- Alerts
+L.ALERT_AIM = "You can buy your PvP reward now:"
+L.ALERT_AIM_SCREEN = "You can buy %s now"
+L.ALERT_HONOR = "Your Honor is nearly full (%s of %s)."
+L.ALERT_HONOR_BUY = "Buy now: %s"
+L.ALERT_HONOR_SAVE = "Nothing in the plan can be bought yet, it saves for %s"
+L.ALERT_HONOR_NOTHING = "The plan has nothing left to buy"
+L.ALERT_MARKS = "Your %s marks are nearly full:"
+L.ALERT_MARKS_VALUE = "%d of %d"
+L.ALERT_RANK = "You reached this week's cap of Rank Points:"
+L.ALERT_RANK_VALUE = "Rank %d, more from the weekly reset on"
+L.ALERTS_HEADER = "Alerts (name one to switch it):"
+L.ALERT_NAMES = {
+    aim = "Your aim can be bought",
+    text = "Text on the screen for it",
+    sound = "Sound for it",
+    game = "Gains after a battleground",
+    honor = "Honor nearly full",
+    marks = "Marks nearly full",
+    rank = "Weekly Rank Point cap reached",
+    vendor = "Highlight your aim at the vendor"
+}
+
+-- The window
+L.WINDOW_TITLE = "Forever PvP Gearing"
+L.TAB_PLAN = "Plan"
+L.WINDOW_HONOR = "Honor %s of %s"
+L.WINDOW_HONOR_ONLY = "Honor %s"
+L.WINDOW_HONOR_UNKNOWN = "Honor not known now"
+L.WINDOW_RANK = "Rank %d: %s of %s Rank Points"
+L.WINDOW_RANK_ONLY = "Rank %d: %s Rank Points"
+L.WINDOW_RANK_UNKNOWN = "Rank not available now"
+L.WINDOW_MARKS = "%d of %d"
+L.WINDOW_HONOR_FULL = "Your Honor is nearly full: what you earn above the cap is lost"
+L.WINDOW_MARKS_FULL = "Nearly full: you cannot carry more than %d"
+L.WINDOW_AIM = "Your aim"
+L.WINDOW_AIM_PINNED = "Your aim (pinned)"
+L.WINDOW_NEXT = "Next"
+L.WINDOW_DONE = "Done"
+L.WINDOW_SKIPPED = "Left out"
+L.WINDOW_OFF = "Forever PvP Gearing is off. Switch it on with /fpg on or in the settings"
+L.WINDOW_NO_PLAN = "The game does not tell your class and faction now"
+L.WINDOW_LOADING = "The game is still loading %d items, the plan may change in a moment"
+L.WINDOW_ALL_OWNED = "You have every PvP reward that would improve your gear"
+L.WINDOW_UNCONFIRMED = "No price of your class is confirmed yet: the plan uses the ones that come with the AddOn. Visit %s to confirm them"
+L.WINDOW_QUARTERMASTER = "your PvP quartermaster"
+L.WINDOW_ROW_RANK = "Rank %d"
+L.WINDOW_ROW_SEAL = "with its seal"
+L.WINDOW_ROW_WITH = "bought together"
+L.WINDOW_ROW_FREE = "you hold its seal"
+L.WINDOW_PIECE = "Piece %d of %d of %s"
+L.WINDOW_PIECE_SET = "its set"
+L.WINDOW_BONUS = "Completes the bonus for %d pieces"
+L.WINDOW_BONUS_TEXT = "Completes the bonus for %d pieces: %s"
+L.WINDOW_GAIN = "Adds %s points to your gear (%s)"
+L.WINDOW_GAIN_GROUP = "Adds %s points to your gear with what is bought with it (%s)"
+L.WINDOW_WEIGHTS_PAWN = "Pawn's scale %s"
+L.WINDOW_WEIGHTS_BUILT_IN = "built-in weights %s"
+L.WINDOW_NEEDS_HONOR = "Honor"
+L.WINDOW_NEEDS_MARKS = "%s marks"
+L.WINDOW_NEEDS_RANK = "Rank"
+L.WINDOW_NEEDS = "%s of %s"
+L.WINDOW_GOLD = "Also costs %s"
+L.WINDOW_LATER = "It comes after the purchases above it in the list: %s"
+L.WINDOW_OWNED = "You have it"
+L.WINDOW_IS_SKIPPED = "You left it out of the plan. Right-click it in the list to bring it back"
+L.WINDOW_VENDOR = "Sold by"
+L.WINDOW_WAY = "Show the way"
+L.WINDOW_SETTINGS = "Settings"
+L.WINDOW_WHY = "Why now: %s"
+L.WINDOW_HINT = "Right-click: pin or skip. Shift+click: link in chat. Ctrl+click: Dressing Room"
+L.MENU_PIN = "Pin as my next aim"
+L.MENU_UNPIN = "Remove pin"
+L.MENU_SKIP = "Skip this item"
+L.MENU_UNSKIP = "Remove skip"
+L.BINDING_TOGGLE = "Open or close Forever PvP Gearing"
+
+-- What values the items
 L.PROFILES = {
     ranged = "Ranged physical",
     agility = "Melee Agility",
@@ -180,12 +307,13 @@ L.ERROR_NO_REWARD = "find this PvP reward of your class. Use its link, its ID or
 L.ERROR_REWARDS = "find one reward. %d of your class's rewards have '%s' in their name"
 L.ERROR_OWNED = "pin %s. You already have it"
 L.ERROR_WEIGHTS = "find '%s'. Use its number or its name from /fpg weights"
+L.ERROR_ALERT = "find the alert '%s'. Use /fpg alerts to see their names"
 L.ERROR_PRICES = "list the prices. The game does not tell your class and faction now"
 L.ERROR_SETTINGS_COMBAT = "open settings. Not available in combat"
 
 -- Slash command help
 L.HELP_HEADER = "Commands:"
-L.HELP_BARE = "Show this help"
+L.HELP_BARE = "Open or close the window"
 L.HELP_ON = "Enable Forever PvP Gearing"
 L.HELP_OFF = "Disable Forever PvP Gearing"
 L.HELP_PLAN = "Show the next PvP reward to aim for, what is missing for it and what comes after"
@@ -194,6 +322,8 @@ L.HELP_UNPIN = "Let the plan choose the aim again"
 L.HELP_SKIP = "Leave a reward out of the plan or bring it back (without one: list those left out)"
 L.HELP_WEIGHTS = "List or choose what values the items: a Pawn scale or built-in weights"
 L.HELP_TRINKET = "Turn \"Buy the PvP trinket first\" on or off (off: the plan leaves the trinket out)"
+L.HELP_WAY = "Show the way to the vendor of your aim"
+L.HELP_ALERTS = "Turn an alert on or off by its name (without one: list them)"
 L.HELP_GAMES = "List your last battlegrounds and what each gave"
 L.HELP_RATES = "Show what each battleground gives you a game and an hour"
 L.HELP_PRICES = "List what every PvP reward of your class costs and whether a vendor has confirmed it"
@@ -207,10 +337,11 @@ L.DEBUG_HEADER = "%s v%s is"
 
 -- Settings panel
 L.SETTINGS_NAME = "PvP Gearing"
-L.SETTINGS_DESCRIPTION = "Picks your next PvP reward from your gear, Honor, marks, rank and battlegrounds (/fpg plan)"
+L.SETTINGS_DESCRIPTION = "Picks your next PvP reward from your gear, Honor, marks, rank and battlegrounds (/fpg)"
 L.SETTINGS_TITLE = "|cFFFF8000Forever|r PvP Gearing"
 L.SETTINGS_USER = "User Settings"
 L.SETTINGS_ENABLE = "Enable PvP Gearing"
 L.SETTINGS_TRINKET = "Buy the PvP trinket first"
 L.SETTINGS_WEIGHTS = "Items are valued by"
+L.SETTINGS_ALERTS = "Alerts"
 L.SETTINGS_DEFAULTS = "Defaults"
