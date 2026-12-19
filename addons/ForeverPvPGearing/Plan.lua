@@ -1,0 +1,625 @@
+local _, ns = ...
+
+-- The plan (FRV-680): which PvP reward to buy next, and after it. Pure logic, no game calls: what items are worth, the
+-- prices, the player's rates and what the character has come in as one table (ns.MakePlan; Planner.lua fills it), so
+-- tests/foreverpvpgearing/plan_test.lua runs it. The rule was designed and simulated in FRV-663:
+--   * a purchase is worth what it adds to the gear: its value against the best item of its slot, and the set bonuses
+--   * it costs the hours until it can be paid and its rank is reached; the best is the most worth an hour
+--   * pieces of one set (up to three) are also weighed together, and a blue piece with the seal that makes it epic
+-- The hours are hours of battlegrounds with their queues, at the player's own rates.
+
+local ipairs = ipairs
+local pairs = pairs
+local setmetatable = setmetatable
+local math_ceil = math.ceil
+local math_huge = math.huge
+local math_max = math.max
+local math_min = math.min
+local table_sort = table.sort
+
+-- A purchase that can be made at once counts as this many hours, so it does not win by a division
+local LEAST_HOURS = 0.25
+-- Less than this is no gain
+local LEAST_GAIN = 0.05
+-- From this share of the Honor cap on the plan spends before Honor is lost
+ns.CAP_WARNING = 0.9
+local HONOR_CAP = 25000
+-- The plan ends after this many purchases
+local MAX_STEPS = 40
+-- Slots that hold two items: a new one takes the place of the weaker
+local TWO_OF = { finger = true, trinket = true }
+local HANDS = { onehand = true, mainhand = true, offhand = true, twohand = true, shield = true, held = true }
+
+--------------------------------------------------------------------------------
+-- What an item is worth
+--------------------------------------------------------------------------------
+
+-- The worth of stats (as C_Item.GetItemStats gives them) by a profile's weights. ranged: they are a ranged weapon's
+function ns.StatsValue(stats, weights, ranged)
+    local total = 0
+    for name, amount in pairs(stats) do
+        local stat = name:match("^ITEM_MOD_(.+)_SHORT$") or name
+        if stat == "DAMAGE_PER_SECOND" then
+            stat = ranged and "RANGED_DPS" or "MELEE_DPS"
+        elseif stat == "RESISTANCE0_NAME" or stat == "EXTRA_ARMOR" then
+            stat = "ARMOR"
+        end
+        stat = ns.RATING_OF[stat] or stat
+        total = total + amount / (ns.RATINGS[stat] or 1) * (weights[stat] or 0)
+    end
+    return total
+end
+
+-- The best and the second of what is in a slot: what is worn there (base) and the rewards owned. third: the reward
+-- that is the best one, nil when another item is
+local function BestOf(plan, owned, slot)
+    local best, second, reward = 0, 0, nil
+    for _, value in ipairs(plan.base[slot] or {}) do
+        if value > best then
+            best, second = value, best
+        else
+            second = math_max(second, value)
+        end
+    end
+    for _, id in ipairs(plan.slots[slot] or {}) do
+        if owned[id] then
+            local value = plan.values[id]
+            if value >= best then
+                best, second, reward = value, best, id
+            else
+                second = math_max(second, value)
+            end
+        end
+    end
+    return best, second, reward
+end
+
+-- What the hands hold at best: a two-hander, or one weapon with a shield, an item held or a second weapon
+local function HandsValue(plan, owned)
+    local one, other = BestOf(plan, owned, "onehand")
+    local main = BestOf(plan, owned, "mainhand")
+    local off = math_max((BestOf(plan, owned, "shield")), (BestOf(plan, owned, "held")))
+    if plan.dual then
+        off = math_max(off, (BestOf(plan, owned, "offhand")))
+        one, main = one + math_max(off, other), main + math_max(off, one)
+    else
+        one, main = one + off, main + off
+    end
+    return math_max(one, main, (BestOf(plan, owned, "twohand")))
+end
+
+-- What a slot of the gear is worth, and the reward that is worn there. HELD stands for what both hands hold
+local HELD = {}
+local function SlotValue(plan, owned, slot)
+    if slot == HELD then
+        return HandsValue(plan, owned)
+    end
+    local best, second, reward = BestOf(plan, owned, slot)
+    return best + (TWO_OF[slot] and second or 0), reward
+end
+
+-- The gear with these rewards owned: { parts = { [slot] = worth }, worn = { [slot] = the reward worn }, counts =
+-- { [set] = its pieces worn } }
+local function GearOf(plan, owned)
+    local gear = { parts = {}, worn = {}, counts = {} }
+    for _, slot in ipairs(plan.slotList) do
+        local reward
+        gear.parts[slot], reward = SlotValue(plan, owned, slot)
+        gear.worn[slot] = reward
+        local set = reward and ns.ITEMS[reward].set
+        if set then
+            gear.counts[set] = (gear.counts[set] or 0) + 1
+        end
+    end
+    return gear
+end
+
+-- What the gear gains when these rewards are owned: the slots that change, and the set bonuses won and lost with them.
+-- gear is the one without them, slots = { [slot] = true } the ones that can change
+local function GainOf(plan, owned, gear, slots)
+    local gain, change = 0, {}
+    for slot in pairs(slots) do
+        local value, reward = SlotValue(plan, owned, slot)
+        -- a pinned reward the game has not loaded can be the only one of its slot
+        gain = gain + value - (gear.parts[slot] or 0)
+        local old = gear.worn[slot]
+        if reward ~= old then
+            local lost, won = old and ns.ITEMS[old].set, reward and ns.ITEMS[reward].set
+            if lost then
+                change[lost] = (change[lost] or 0) - 1
+            end
+            if won then
+                change[won] = (change[won] or 0) + 1
+            end
+        end
+    end
+    for set, more in pairs(change) do
+        local count = gear.counts[set] or 0
+        for _, bonus in ipairs(ns.SETS[set].bonuses) do
+            local worth = plan.bonus[bonus.spell] or 0
+            if count >= bonus.pieces then
+                gain = gain - worth
+            end
+            if count + more >= bonus.pieces then
+                gain = gain + worth
+            end
+        end
+    end
+    return gain
+end
+
+--------------------------------------------------------------------------------
+-- What a purchase takes
+--------------------------------------------------------------------------------
+
+-- How the player's battlegrounds pay, queues counted, from ns.AllRates: { [battleground] = { hours, honor, marks = a
+-- game's, estimate = true when its own games do not tell yet }, best = the one with the most Honor an hour }; nil while
+-- no three games tell anything
+function ns.PlayRates(rates)
+    local all = rates.all
+    if not (all.known and all.honor and all.honor.queued > 0) then
+        return nil
+    end
+    local play, most = {}, 0
+    for _, mark in ipairs(ns.MARKS) do
+        local one = rates[mark.battleground]
+        local own = one.known and one.honor ~= nil
+        local from = own and one or all
+        local hours = (from.minutes + (from.wait or all.wait or 0)) / 60
+        local entry = { hours = hours, honor = from.honor.queued * hours, marks = one.estimate }
+        if one.known and one.marks and one.marks.game > 0 then
+            entry.marks = one.marks.game
+        end
+        entry.estimate = not own or nil
+        play[mark.battleground] = entry
+        -- one whose own games tell comes before one that only has the average
+        local pays = from.honor.queued + (own and 0.001 or 0)
+        if pays > most then
+            most, play.best = pays, mark.battleground
+        end
+    end
+    return play
+end
+
+-- The Rank Points a week the plan counts on, and whether they are the built-in estimate; nil: the player is at this
+-- week's cap (rank: total and weekCap) and keeps up with it. A new week's cap has to be reached first, so a game that
+-- ended at the last one's tells nothing. Known are the games' Rank Points over the hours of a week, and what the last
+-- whole weeks showed (pace over weeks of them, ns.RankPace), which has the weekly tasks in it: the higher counts. The
+-- estimate: the Rank Points other players report for a win and a loss
+local GAMES_AN_HOUR, RANK_WIN, RANK_LOSS = 2.5, 150, 35
+function ns.PlanPace(rates, rank, weekHours, pace, weeks)
+    local all = rates.all
+    if rank and rank.total and rank.weekCap and rank.total >= rank.weekCap then
+        return nil, false
+    end
+    local measured = all.known and all.rank and all.rank.queued * weekHours or 0
+    if pace and weeks > 0 then
+        measured = math_max(measured, pace)
+    end
+    if measured > 0 then
+        return measured, false
+    end
+    local share = all.known and all.winRate or 0.5
+    return weekHours * GAMES_AN_HOUR * (RANK_WIN * share + RANK_LOSS * (1 - share)), true
+end
+
+-- When each rank is reached, in hours of battlegrounds from now: { [rank] = hours, 0 for one held; nil for one the
+-- season's weeks or the pace do not reach }. rank: { level, total, weekLevel }, weekLeft: the share of the PvP week
+-- still to come, pace: Rank Points a week (nil: the player is at this week's cap and keeps up with the next ones)
+function ns.RankHours(rank, totals, pace, weekHours, weekLeft)
+    local hours, at, total = {}, 0, rank.total
+    local level = rank.weekLevel or rank.level
+    local week = #ns.RANK_WEEKS
+    for i = #ns.RANK_WEEKS, 1, -1 do
+        if ns.RANK_WEEKS[i] >= level then
+            week = i
+        end
+    end
+    for ahead = 0, 60 do
+        local reach = ahead == 0 and level or math_max(level, ns.RANK_WEEKS[math_min(week + ahead, #ns.RANK_WEEKS)])
+        local left = ahead == 0 and weekLeft or 1
+        local most = math_min(totals[reach] or total, total + (pace and pace * left or ahead > 0 and math_huge or 0))
+        for i = 1, #totals do
+            if not hours[i] and (totals[i] <= most or i <= rank.level) then
+                hours[i] = (at + (pace and pace > 0 and math_max(0, totals[i] - total) / pace or 0)) * weekHours
+            end
+        end
+        if hours[#totals] then
+            break
+        end
+        total, at = math_max(total, most), at + left
+    end
+    return hours
+end
+
+-- The hours until a price can be paid from what the player has then (have: honor, marks), and what those hours bring:
+-- the games each missing mark needs, their Honor counted, and the rest of the Honor where it comes fastest
+local function Earn(plan, have, price)
+    local hours, honor, marks = 0, 0, {}
+    for _, mark in ipairs(ns.MARKS) do
+        local missing = (price.marks[mark.item] or 0) - (have.marks[mark.item] or 0)
+        if missing > 0 then
+            local one = plan.play[mark.battleground]
+            local games = math_ceil(missing / one.marks - 0.0001)
+            hours, honor = hours + games * one.hours, honor + games * one.honor
+            marks[mark.item] = games * one.marks
+        end
+    end
+    local rest = price.honor - have.honor - honor
+    if rest > 0 then
+        local best = plan.play[plan.play.best]
+        local games, mark = rest / best.honor, ns.BATTLEGROUND_MARK[plan.play.best]
+        hours, honor = hours + games * best.hours, honor + rest
+        marks[mark] = (marks[mark] or 0) + games * best.marks
+    end
+    return hours, honor, marks
+end
+
+-- Take an option's rewards into owned: an epic armor piece is made of its blue one, which is gone then
+local function Take(owned, items)
+    for _, id in ipairs(items) do
+        owned[id] = true
+        if ns.BLUE_OF[id] then
+            owned[ns.BLUE_OF[id]] = nil
+        end
+    end
+end
+
+-- What these rewards cost together and when they can be bought, from what the player has then (have: honor, marks,
+-- owned, seals, at). nil for a reward without a price
+local function CostOf(plan, have, items)
+    local price, rank = { honor = 0, gold = 0, marks = {} }, 0
+    local function Pay(cost)
+        price.honor, price.gold = price.honor + (cost.honor or 0), price.gold + (cost.gold or 0)
+        for mark, count in pairs(cost.marks or {}) do
+            price.marks[mark] = (price.marks[mark] or 0) + count
+        end
+    end
+    for _, id in ipairs(items) do
+        local slot = ns.ITEMS[id].slot
+        if not ns.BLUE_OF[id] then
+            local cost = ns.PriceOf(plan.prices, id)
+            if not cost then
+                return nil
+            end
+            rank = math_max(rank, ns.RANKS[slot] or 0)
+            Pay(cost)
+        elseif not have.seals[slot] then
+            rank = math_max(rank, ns.SEALS[slot].rank)
+            Pay(ns.PriceOf(plan.prices, ns.SEALS[slot].item))
+        end
+    end
+    -- what is missing now, and whether nothing is
+    local missing = { honor = math_max(0, price.honor - have.honor), marks = {} }
+    local option = { items = items, price = price, rank = rank, missing = missing, now = missing.honor == 0 }
+    for mark, count in pairs(price.marks) do
+        local lack = count - (have.marks[mark] or 0)
+        if lack > 0.0001 then
+            missing.marks[mark], option.now = math_ceil(lack - 0.0001), false
+        end
+    end
+    local reached = rank == 0 and 0 or plan.rankHours[rank]
+    option.wait = reached and math_max(0, reached - have.at)
+    option.now = option.now and option.wait == 0
+    if plan.play and option.wait then
+        option.earn, option.earned, option.marks = Earn(plan, have, price)
+        option.hours = math_max(option.earn, option.wait)
+    end
+    return option
+end
+
+-- One option: these rewards bought together, with what they add to the gear the player has then (GearOf) and how much
+-- that is for its time
+local function Option(plan, have, items, gear)
+    local option = CostOf(plan, have, items)
+    if not option then
+        return nil
+    end
+    if items[1] == plan.trinket then
+        option.gain = plan.trinketValue
+    else
+        local owned, slots = setmetatable({}, { __index = have.owned }), {}
+        for _, id in ipairs(items) do
+            owned[id] = true
+            if ns.BLUE_OF[id] then
+                owned[ns.BLUE_OF[id]] = false
+            end
+            local slot = ns.ITEMS[id].slot
+            slots[HANDS[slot] and HELD or slot] = true
+        end
+        option.gain = GainOf(plan, owned, gear, slots)
+    end
+    if option.hours then
+        option.score, option.tier = option.gain / math_max(option.hours, LEAST_HOURS), 0
+    else
+        -- no rates: the most worth for its Honor, of the rewards whose rank is reached first
+        option.score = option.gain / math_max(option.price.honor, 1)
+        option.tier = option.wait == 0 and 0 or option.rank
+    end
+    return option
+end
+
+-- What the player has after an option: the time until it is bought, what it brought, and the price paid
+local function After(plan, have, option)
+    local after = { at = have.at + (option.hours or 0), honor = have.honor, marks = {}, owned = {}, seals = {} }
+    for id in pairs(have.owned) do
+        after.owned[id] = true
+    end
+    Take(after.owned, option.items)
+    for mark, count in pairs(have.marks) do
+        after.marks[mark] = count
+    end
+    for slot in pairs(have.seals) do
+        after.seals[slot] = true
+    end
+    if option.hours then
+        local idle, best = option.hours - option.earn, plan.play[plan.play.best]
+        after.honor = after.honor + option.earned
+        if idle > 0 then
+            -- waiting for the rank: Honor above the cap is lost
+            after.honor = math_min(math_max(plan.cap, option.price.honor), after.honor + idle / best.hours * best.honor)
+        end
+        local mark = ns.BATTLEGROUND_MARK[plan.play.best]
+        after.marks[mark] = (after.marks[mark] or 0) + math_max(0, idle) / best.hours * best.marks
+        for item, count in pairs(option.marks) do
+            after.marks[item] = (after.marks[item] or 0) + count
+        end
+    end
+    after.honor = math_max(0, after.honor - option.price.honor)
+    for mark, count in pairs(after.marks) do
+        after.marks[mark] = math_max(0, math_min(ns.MAX_MARKS, count) - (option.price.marks[mark] or 0))
+    end
+    for _, id in ipairs(option.items) do
+        if ns.BLUE_OF[id] then
+            after.seals[ns.ITEMS[id].slot] = nil
+        end
+    end
+    return after
+end
+
+--------------------------------------------------------------------------------
+-- The options and the choice
+--------------------------------------------------------------------------------
+
+-- The pieces one purchase of a reward takes: itself, or its blue piece and itself. nil when it cannot be bought
+local function PiecesOf(plan, have, id)
+    local blue = ns.BLUE_OF[id]
+    if have.owned[id] or (ns.ITEMS[id].epic and have.owned[ns.ITEMS[id].epic]) then
+        return nil
+    elseif not blue or have.owned[blue] then
+        return { id }
+    elseif plan.values[blue] and not plan.skip[blue] then
+        return { blue, id }
+    end
+    return nil
+end
+
+-- Every option that is a gain, the best first
+local function Options(plan, have)
+    local gear, options, bySet = GearOf(plan, have.owned), {}, {}
+    local function Try(items)
+        local option = Option(plan, have, items, gear)
+        if option and option.gain >= LEAST_GAIN then
+            options[#options + 1] = option
+        end
+    end
+    for _, id in ipairs(plan.rewards) do
+        local items = not plan.skip[id] and PiecesOf(plan, have, id)
+        if items then
+            Try(items)
+            local set = ns.ITEMS[id].set
+            if set and #items == 1 then
+                bySet[set] = bySet[set] or {}
+                bySet[set][#bySet[set] + 1] = id
+            end
+        end
+    end
+    for _, set in ipairs(plan.sets) do
+        local pieces = bySet[set] or {}
+        for i = 1, #pieces do
+            for j = i + 1, #pieces do
+                -- two pieces of one slot are never worn together (a class has one per slot and set)
+                Try({ pieces[i], pieces[j] })
+                for k = j + 1, #pieces do
+                    Try({ pieces[i], pieces[j], pieces[k] })
+                end
+            end
+        end
+    end
+    table_sort(options, function(a, b)
+        if a.tier ~= b.tier then
+            return a.tier < b.tier
+        elseif a.score ~= b.score then
+            return a.score > b.score
+        elseif #a.items ~= #b.items then
+            return #a.items < #b.items
+        end
+        return a.items[1] < b.items[1]
+    end)
+    return options, gear
+end
+
+local function Overlap(a, b)
+    for _, id in ipairs(a.items) do
+        for _, other in ipairs(b.items) do
+            if id == other then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- The next purchase and the aim, most often the same. Returns option, aim and why the option goes before the aim
+-- ("cap" or "before"); nil when nothing is left to gain
+local function Pick(plan, have)
+    local options, gear = Options(plan, have)
+    local aim, why
+    local pinned = plan.pin and PiecesOf(plan, have, plan.pin)
+    local trinket = plan.trinketFirst and plan.trinket and not plan.skip[plan.trinket]
+        and PiecesOf(plan, have, plan.trinket)
+    if pinned then
+        aim, why = Option(plan, have, pinned, gear), "pinned"
+    end
+    if not aim and trinket then
+        aim, why = Option(plan, have, trinket, gear), "trinket"
+    end
+    aim = aim or options[1]
+    if not aim then
+        return nil
+    end
+    aim.why = why
+    if aim.now then
+        return aim, aim
+    end
+    local best = plan.play and plan.play[plan.play.best]
+    -- The cap rule: with the Honor nearly full, what can be bought now goes first when waiting for the aim loses Honor.
+    -- It never spends the Honor of a pinned aim
+    if have.honor >= ns.CAP_WARNING * plan.cap and why ~= "pinned"
+        and (not (best and aim.hours) or have.honor + aim.hours / best.hours * best.honor > plan.cap) then
+        for _, option in ipairs(options) do
+            if option.now then
+                return option, aim, "cap"
+            end
+        end
+    end
+    -- The saving rule: while the aim waits for its rank, another purchase goes first when what it adds over the hours it
+    -- comes earlier is more than the aim loses by coming later. What the cap would eat costs the aim nothing
+    if aim.hours and aim.wait > 0 then
+        for _, option in ipairs(options) do
+            if option.hours and option.wait == 0 and option.hours < aim.hours and not Overlap(option, aim) then
+                local after = After(plan, have, option)
+                local later = CostOf(plan, after, aim.items)
+                local delay = math_max(0, option.hours + later.hours - aim.hours)
+                if delay < 0.001 or (why ~= "pinned"
+                    and option.gain * (aim.hours - option.hours) > aim.gain * delay) then
+                    return option, aim, "before"
+                end
+            end
+        end
+    end
+    return aim, aim
+end
+
+--------------------------------------------------------------------------------
+-- The plan
+--------------------------------------------------------------------------------
+
+-- What ns.MakePlan works with, from its state
+local function Prepare(state)
+    local plan = { values = state.values, bonus = state.bonus, prices = state.prices, play = state.play,
+        cap = state.honorCap or HONOR_CAP, pin = state.pin, skip = state.skip or {}, dual = state.dual,
+        trinketFirst = state.trinketFirst, trinketValue = state.trinketValue or ns.TRINKET_VALUE,
+        rewards = {}, slots = {}, base = {}, slotList = { HELD }, sets = {} }
+    local isSlot = {}
+    local function Slot(slot)
+        if not isSlot[slot] and not HANDS[slot] then
+            isSlot[slot], plan.slotList[#plan.slotList + 1] = true, slot
+        end
+    end
+    for id, item in pairs(ns.ITEMS) do
+        if ns.IsForClass(id, state.class, state.faction) then
+            if item.essential then
+                plan.trinket = id
+            elseif state.values[id] then
+                plan.rewards[#plan.rewards + 1] = id
+                plan.slots[item.slot] = plan.slots[item.slot] or {}
+                Slot(item.slot)
+            end
+        end
+    end
+    table_sort(plan.rewards)
+    for _, id in ipairs(plan.rewards) do
+        local slot = plan.slots[ns.ITEMS[id].slot]
+        slot[#slot + 1] = id
+    end
+    for _, worn in ipairs(state.worn or {}) do
+        -- a reward that is worn is one of those owned
+        if not (ns.ITEMS[worn.item] and state.owned[worn.item] and state.values[worn.item]) then
+            plan.base[worn.slot] = plan.base[worn.slot] or {}
+            plan.base[worn.slot][#plan.base[worn.slot] + 1] = worn.value or 0
+            Slot(worn.slot)
+        end
+    end
+    for set, data in pairs(ns.SETS) do
+        if ns.IsForClass(data.pieces[1], state.class, state.faction) then
+            plan.sets[#plan.sets + 1] = set
+        end
+    end
+    table_sort(plan.sets)
+    plan.rankHours = state.rank and ns.RankHours(state.rank, state.rankTotals or ns.RANK_TOTALS, state.pace,
+        state.weekHours, state.weekLeft) or {}
+    return plan
+end
+
+-- The bonus steps an option completes: { { set, pieces }, ... }
+local function NewBonuses(plan, have, option)
+    local owned, steps = {}, {}
+    for id in pairs(have.owned) do
+        owned[id] = true
+    end
+    Take(owned, option.items)
+    local old, new = GearOf(plan, have.owned).counts, GearOf(plan, owned).counts
+    for _, set in ipairs(plan.sets) do
+        for _, bonus in ipairs(ns.SETS[set].bonuses) do
+            if (new[set] or 0) >= bonus.pieces and (old[set] or 0) < bonus.pieces then
+                steps[#steps + 1] = { set = set, pieces = bonus.pieces }
+            end
+        end
+    end
+    return steps
+end
+
+-- The plan from a state:
+--   class, faction; values = { [reward] = its worth, nil while not known }; bonus = { [spell] = a set bonus's worth }
+--   worn = { { slot (as Data/Items.lua names it, "finger" for a ring), item, value }, ... }; owned = { [reward] = true }
+--   seals = { [slot] = true } for a seal held; honor, honorCap, marks = { [mark item] = count }
+--   rank = { level, total, weekLevel }, rankTotals, weekLeft, pace, weekHours (ns.RankHours); play (ns.PlayRates or nil)
+--   prices; trinketFirst, trinketValue, pin = a reward, skip = { [reward] = true }, dual = two weapons can be held
+-- Returns { aim, steps, total = { hours, honor, gold, marks, gain }, known = the hours are }. The steps are in the order
+-- to buy them. A step (the aim is one too): items = the rewards in the order to buy them (an epic one: its seal), gain,
+-- price and missing = { honor, marks }, rank = the one needed (0: none), wait = hours until it, hours = until it is
+-- bought from the step before, at = from now, now = it can be bought then at once, aim = it is the aim, and why it
+-- stands there: why = "pinned", "trinket", "cap", "before" (the aim waits) or nil, bonuses = { { set, pieces }, ... }
+function ns.MakePlan(state)
+    local plan = Prepare(state)
+    local have = { at = 0, honor = state.honor or 0, marks = {}, owned = {}, seals = {} }
+    for mark, count in pairs(state.marks or {}) do
+        have.marks[mark] = count
+    end
+    for id in pairs(state.owned) do
+        have.owned[id] = true
+    end
+    for slot in pairs(state.seals or {}) do
+        have.seals[slot] = true
+    end
+    local result = { steps = {}, known = plan.play ~= nil,
+        total = { hours = 0, honor = 0, gold = 0, marks = {}, gain = 0 } }
+    local total = result.total
+    local function Step(option)
+        return { items = option.items, gain = option.gain, price = option.price, missing = option.missing,
+            rank = option.rank, wait = option.wait, hours = option.hours, now = option.now, why = option.why,
+            at = option.hours and have.at + option.hours, bonuses = NewBonuses(plan, have, option) }
+    end
+    while #result.steps < MAX_STEPS do
+        local option, aim, before = Pick(plan, have)
+        if not option then
+            break
+        end
+        local step = Step(option)
+        step.why = before or step.why
+        step.aim = option == aim or nil
+        if not result.aim then
+            result.aim = option == aim and step or Step(aim)
+        end
+        result.steps[#result.steps + 1] = step
+        total.hours = total.hours and option.hours and total.hours + option.hours
+        total.honor, total.gold = total.honor + option.price.honor, total.gold + option.price.gold
+        for mark, count in pairs(option.price.marks) do
+            total.marks[mark] = (total.marks[mark] or 0) + count
+        end
+        total.gain = total.gain + option.gain
+        have = After(plan, have, option)
+    end
+    return result
+end

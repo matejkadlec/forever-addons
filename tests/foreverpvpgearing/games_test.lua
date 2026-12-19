@@ -1,0 +1,443 @@
+local H = require("harness")
+local P = require("pvp_client")
+
+-- ForeverPvPGearing's battleground log (FRV-679): a game's record from the readings before and after it, the result from
+-- the sides the client names, the scoreboard's hidden fields, the rates per battleground; and Battlegrounds.lua on a
+-- faked client: a game played to its end, one left early, a /reload inside, the queue's wait and the chat line.
+
+local Load, Has, SECRET = P.Load, P.Has, P.SECRET
+local WARSONG, ARATHI, ALTERAC, DARKSPEAR = 20558, 20559, 20560, 274895
+local WSG, AB, AV = 2, 3, 1
+local START = 1797500000
+
+-- A reading with these marks (none of the others)
+local function Reading(honor, rank, marks, more)
+    local reading = { honor = honor, honorCap = 25000, rank = rank, rankCap = 19100,
+        marks = { [WARSONG] = 0, [ARATHI] = 0, [ALTERAC] = 0, [DARKSPEAR] = 0 } }
+    for mark, count in pairs(marks or {}) do reading.marks[mark] = count end
+    for key, value in pairs(more or {}) do reading[key] = value end
+    return reading
+end
+
+H.test("a game's record: what is there after it against before", function()
+    local ns = Load()
+    local games = {}
+    local game = ns.StartGame(WSG, START, Reading(1000, 500, { [WARSONG] = 4, [ARATHI] = 2 }))
+    H.eq(ns.ReadGame(game, Reading(1300, 500, { [WARSONG] = 4, [ARATHI] = 2 }), START + 600), true, "read inside")
+    H.eq(game.seen, START + 600, "when it was read")
+    game.result = "win"
+    local rest
+    game, rest = ns.EndGame(games, game, START + 900)
+    H.eq(games[1], game, "saved")
+    H.same(game, { battleground = WSG, entered = START, left = START + 900, result = "win", honor = 300, rank = 0 },
+        "before the last reward")
+    -- the marks and the end's Honor come late
+    H.eq(ns.ReadGameLate(game, rest, Reading(1588, 650, { [WARSONG] = 7, [ARATHI] = 2 })), true, "late")
+    H.same(game, { battleground = WSG, entered = START, left = START + 900, result = "win", honor = 588, rank = 150,
+        marks = { [WARSONG] = 3 } }, "with them")
+    -- a purchase is no part of the game, and ends its readings
+    H.eq(ns.ReadGameLate(game, rest, Reading(88, 650, { [WARSONG] = 7, [ARATHI] = 2 })), false, "Honor spent")
+    H.eq(ns.ReadGameLate(game, rest, Reading(1588, 650, { [WARSONG] = 1, [ARATHI] = 2 })), false, "marks spent")
+    H.eq(game.honor, 588, "left as it was")
+end)
+
+H.test("a game left early, and values the client does not tell", function()
+    local ns = Load()
+    local games = {}
+    local game = ns.StartGame(AB, START, Reading(nil, nil))
+    ns.ReadGame(game, Reading(500, 900), START + 60)
+    H.eq(game.honor, nil, "no Honor to compare with")
+    game = ns.EndGame(games, game, START + 120)
+    H.same(game, { battleground = AB, entered = START, left = START + 120, result = "left" }, "left")
+    -- Rank Points below the ones before have not loaded
+    game = ns.StartGame(AB, START, Reading(0, 900))
+    ns.ReadGame(game, Reading(0, 0), START + 60)
+    H.eq(game.rank, nil, "not loaded")
+end)
+
+H.test("the caps are flagged: Honor, the week's Rank Points, the marks", function()
+    local ns = Load()
+    local game = ns.StartGame(WSG, START, Reading(24800, 19000, { [WARSONG] = 28 }))
+    ns.ReadGame(game, Reading(25000, 19100, { [WARSONG] = 30 }), START + 60)
+    H.eq(game.capped, true, "Honor")
+    H.eq(game.rankCapped, true, "Rank Points")
+    H.eq(game.marksFull, true, "marks")
+    H.eq(game.honor, 200, "what it still gave")
+    game = ns.StartGame(WSG, START, Reading(100, 100, { [ARATHI] = 30 }))
+    ns.ReadGame(game, Reading(200, 200, { [ARATHI] = 30 }), START + 60)
+    H.eq(game.capped, nil, "no cap")
+    H.eq(game.marksFull, nil, "another battleground's marks")
+end)
+
+H.test("the result from the sides the client names", function()
+    local ns = Load()
+    H.eq(ns.GameResult({ 1, false, false }, { 1 }), "win", "won")
+    H.eq(ns.GameResult({ 0 }, { 1 }), "loss", "lost")
+    H.eq(ns.GameResult({ false, 0, 1 }, { false, 0 }), "win", "the first that tells counts")
+    H.eq(ns.GameResult({ 255, false, false }, { 1 }), "draw", "no side won")
+    H.eq(ns.GameResult({ 255, 0, 0 }, { 1 }), "loss", "another answer names the winner")
+    H.eq(ns.GameResult({ false, false, false }, { 1 }), "unknown", "no answer")
+    H.eq(ns.GameResult({ 1 }, { false, false, false }), "unknown", "the player's side is not known")
+end)
+
+H.test("the scoreboard row: a hidden or missing field stays empty", function()
+    local ns = Load()
+    local function Hidden(value) return value == SECRET end
+    local game = {}
+    H.eq(ns.KeepScore(game, { killingBlows = 3, honorableKills = SECRET, deaths = 2, damageDone = SECRET }, Hidden), false,
+        "not all")
+    H.same(game, { kills = 3, deaths = 2 }, "the readable ones")
+    H.eq(ns.KeepScore(game, { killingBlows = 4, honorableKills = 20, deaths = 2, damageDone = 51000, healingDone = 0 },
+        Hidden), true, "all")
+    H.same(game, { kills = 4, honorable = 20, deaths = 2, damage = 51000, healing = 0 }, "read again")
+end)
+
+H.test("the newest 500 games are kept", function()
+    local ns = Load()
+    local games = {}
+    for i = 1, 503 do
+        ns.EndGame(games, ns.StartGame(WSG, START + i * 1000, Reading(0, 0)), START + i * 1000 + 500)
+    end
+    H.eq(#games, 500, "games")
+    H.eq(games[1].entered, START + 4000, "the oldest gone")
+    H.eq(games[500].entered, START + 503000, "the newest there")
+end)
+
+-- Games one after the other, from a short form: { battleground, result, minutes, honor, marks, more }
+local function Games(list)
+    local games, at = {}, START
+    for _, entry in ipairs(list) do
+        local game = { battleground = entry[1], result = entry[2], entered = at, left = at + entry[3] * 60,
+            honor = entry[4], marks = entry[5] and { [WARSONG] = entry[5] }, rank = 100 }
+        for key, value in pairs(entry[6] or {}) do game[key] = value end
+        games[#games + 1] = game
+        at = game.left + 600
+    end
+    return games
+end
+
+H.test("the rates of a battleground, with and without its queue", function()
+    local ns = Load()
+    local games = Games({ { WSG, "win", 15, 600, 3, { queue = 300 } }, { AB, "loss", 30, 100, 0 },
+        { WSG, "loss", 15, 300, 1, { queue = 300 } }, { WSG, "loss", 30, 300, 1, { queue = 300 } } })
+    local rates = ns.GameRates(games, WSG)
+    H.eq(rates.games .. "," .. rates.wins .. "," .. rates.losses .. "," .. rates.left, "3,1,2,0", "counted")
+    H.eq(rates.known, true, "known from three on")
+    H.eq(string.format("%.3f", rates.winRate), "0.333", "win rate")
+    H.eq(rates.minutes, 20, "length")
+    H.eq(rates.wait, 5, "queue")
+    H.same(rates.honor, { game = 400, hour = 1200, queued = 960 }, "Honor: 1200 in an hour, 75 minutes with the queues")
+    H.eq(string.format("%.2f %.2f %.2f", rates.marks.game, rates.marks.hour, rates.marks.queued), "1.67 5.00 4.00", "marks")
+    H.same(rates.rank, { game = 100, hour = 300, queued = 240 }, "Rank Points")
+    H.same(ns.GameRates(games).games, 4, "all battlegrounds")
+end)
+
+H.test("a queue that ran during the game before counts only from its end", function()
+    local ns = Load()
+    local games = Games({ { WSG, "win", 10, 100, 3, { queue = 120 } }, { WSG, "win", 10, 100, 3, { queue = 1000 } },
+        { WSG, "win", 10, 100, 3 } })
+    -- 2 minutes, then 10 of the 1000 seconds; the third was not read
+    H.eq(string.format("%.3f", ns.GameRates(games, WSG).wait), "6.000", "the two that were read")
+end)
+
+H.test("a capped game is out of the Honor average, one at the mark limit out of the marks'", function()
+    local ns = Load()
+    local rates = ns.GameRates(Games({ { WSG, "win", 20, 600, 3 }, { WSG, "win", 20, 600, 3 },
+        { WSG, "win", 20, 50, 1, { capped = true, marksFull = true, rankCapped = true, rank = 10 } } }), WSG)
+    H.eq(rates.games, 3, "games")
+    H.eq(rates.honor.game, 600, "Honor")
+    H.eq(rates.marks.game, 3, "marks")
+    H.eq(rates.rank.game, 100, "Rank Points")
+end)
+
+H.test("not known under three games played to their end; the estimate of marks until then", function()
+    local ns = Load()
+    local rates = ns.AllRates({})
+    H.same(rates.all, { games = 0, wins = 0, losses = 0, draws = 0, left = 0, known = false }, "no game")
+    H.eq(rates[WSG].estimate, 2, "half of the games won")
+    rates = ns.AllRates(Games({ { WSG, "win", 10, 100, 3 }, { WSG, "left", 5, 0, 0 }, { WSG, "loss", 10, 100, 1 } }))
+    H.eq(rates[WSG].known, false, "one was left")
+    rates = ns.AllRates(Games({ { WSG, "win", 10, 100, 3 }, { WSG, "loss", 10, 100, 1 }, { AB, "loss", 10, 100, 0 },
+        { AB, "loss", 10, 100, 0 } }))
+    H.eq(rates[WSG].known, false, "two each")
+    H.eq(rates[AV].estimate, 1.5, "a quarter of all games won")
+end)
+
+H.test("only the newest 20 games count", function()
+    local ns = Load()
+    local list = {}
+    for i = 1, 25 do list[i] = { WSG, i <= 5 and "win" or "loss", 10, i <= 5 and 9000 or 100, 1 } end
+    local rates = ns.GameRates(Games(list), WSG)
+    H.eq(rates.games .. "," .. rates.wins .. "," .. rates.honor.game, "20,0,100", "the first five are too old")
+end)
+
+H.test("the hours a week: the built-in ten until a week is over, then measured", function()
+    local ns = Load()
+    H.same({ ns.WeekHours({}, START) }, { 10, false }, "no game")
+    local games = Games({ { WSG, "win", 60, 1, 1 }, { WSG, "win", 60, 1, 1 } })
+    H.same({ ns.WeekHours(games, START + 86400) }, { 10, false }, "the first day")
+    H.same({ ns.WeekHours(games, START + 7 * 86400) }, { 2, true }, "a week later")
+    H.same({ ns.WeekHours(games, START + 14 * 86400) }, { 1, true }, "two")
+    H.same({ ns.WeekHours(games, START + 60 * 86400) }, { 1, true }, "long ago: never less than one")
+end)
+
+-- A client in the world or a battleground: env.map = the instance map, env.honor, env.bags (marks), env.rankPoints,
+-- env.queues = { { status, waited in ms } }, env.winner, env.state, env.row
+local function Client(env)
+    env.map, env.honor, env.bags, env.rankPoints, env.queues = 0, 1000, { { WARSONG, 4 }, { 6948, 1 } }, 300, {}
+    env.UnitFactionGroup = function() return "Alliance" end
+    env.GetInstanceInfo = function() return "Place", env.map == 0 and "none" or "pvp", 0, "", 0, 0, false, env.map end
+    env.GetMaxBattlefieldID = function() return 3 end
+    env.GetBattlefieldStatus = function(i) return env.queues[i] and env.queues[i][1] or "none", "Warsong Gulch" end
+    env.GetBattlefieldTimeWaited = function(i) return env.queues[i] and env.queues[i][2] or 0 end
+    env.GetNumGroupMembers = function() return env.group or 0 end
+    env.GetBattlefieldWinner = function() return env.winner end
+    env.GetBattlefieldArenaFaction = function() return 1 end
+    env.C_PvP = {
+        GetActiveMatchWinner = function() return env.winner or 0 end,
+        GetActiveMatchDuration = function() return 777 end,
+        GetActiveMatchState = function() return env.state end,
+        GetScoreInfoByPlayerGuid = function(guid) return guid == "Player-6842-0B57A1" and env.row or nil end
+    }
+    env.C_Container = {
+        GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end,
+        GetContainerItemID = function(_, slot) return env.bags[slot] and env.bags[slot][1] end,
+        GetContainerItemInfo = function(_, slot) return { stackCount = env.bags[slot][2] } end
+    }
+    env.GetInventoryItemID = function() return nil end
+    env.C_CurrencyInfo = { GetCurrencyInfo = function(id)
+        return id == 1792 and { quantity = env.honor, maxQuantity = 25000 } or nil
+    end }
+    env.C_MajorFactions = {
+        GetMajorFactionProgressionInfo = function()
+            return { renownLevel = 4, renownReputationEarned = env.rankPoints, renownLevelThreshold = 1350,
+                currentWeekProgressiveMaxLevel = 12 }
+        end,
+        GetTotalReputationForRenownLevel = function(_, level) return level * 1000 end
+    }
+    env.C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 1797998400 - env.clock end }
+end
+
+local function Started(data)
+    local ns, env = Load(nil, data, Client)
+    env.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+    env.Advance(10)
+    return ns, env
+end
+
+local function Char(env)
+    return env.ForeverPvPGearingDB.characters["6842-Elfiehu Ntress"]
+end
+
+-- Queue, wait and enter Warsong Gulch
+local function Enter(env)
+    env.queues[1] = { "queued", 20000 }
+    env.FireEvent("UPDATE_BATTLEFIELD_STATUS", 1)
+    env.Advance(100)
+    env.queues[1] = { "confirm", 120000 }
+    env.FireEvent("UPDATE_BATTLEFIELD_STATUS", 1)
+    env.Advance(30)
+    env.queues[1], env.map, env.state = { "active", 0 }, 489, 3
+    env.FireEvent("PLAYER_ENTERING_WORLD", false, false)
+    env.FireEvent("UPDATE_BATTLEFIELD_STATUS", 1)
+end
+
+local function Leave(env)
+    env.queues, env.map, env.state = {}, 0, 0
+    env.FireEvent("PVP_MATCH_INACTIVE")
+    env.FireEvent("PLAYER_ENTERING_WORLD", false, false)
+end
+
+H.test("a game to its end: the record and one line in the chat", function()
+    local _, env = Started()
+    env.group = 3
+    Enter(env)
+    local entered = env.clock
+    env.Advance(700)
+    env.honor = 1200
+    env.FireEvent("CURRENCY_DISPLAY_UPDATE", 1792)
+    env.Advance(100)
+    -- damage is hidden right after the end, a second later it is told
+    env.winner, env.state = 1, 5
+    env.row = { faction = 1, killingBlows = 3, honorableKills = 20, deaths = 2, damageDone = SECRET, healingDone = 0 }
+    env.FireEvent("PVP_MATCH_COMPLETE", 1, 803)
+    env.row.damageDone = 51000
+    env.Advance(20)
+    Leave(env)
+    env.Advance(4)
+    H.eq(#env.printed, 0, "the line waits for the late rewards")
+    env.honor, env.bags[1], env.rankPoints = 1588, { WARSONG, 7 }, 450
+    env.FireEvent("BAG_UPDATE_DELAYED")
+    env.Advance(10)
+    H.same(Char(env).games, { { battleground = WSG, entered = entered, left = entered + 820, length = 803, queue = 120,
+        group = 3, result = "win", honor = 588, rank = 150, marks = { [WARSONG] = 3 }, kills = 3, honorable = 20, deaths = 2,
+        damage = 51000, healing = 0 } }, "games")
+    H.eq(Char(env).game, nil, "no game runs")
+    H.eq(P.Plain(env), "[FPG] Won Warsong Gulch: +588 Honor, +3 marks, +150 Rank Points", "chat")
+end)
+
+H.test("a game left before its end", function()
+    local _, env = Started()
+    Enter(env)
+    env.Advance(60)
+    Leave(env)
+    env.Advance(10)
+    local game = Char(env).games[1]
+    H.eq(game.result, "left", "result")
+    H.eq(game.length, nil, "no match length")
+    H.eq(game.left - game.entered, 60, "time inside")
+    H.eq(P.Plain(env), "[FPG] Left Warsong Gulch early: nothing gained", "chat")
+end)
+
+H.test("a loss from the scoreboard event alone; a hidden winner leaves the result open", function()
+    local _, env = Started()
+    Enter(env)
+    env.winner = 0
+    env.C_PvP.GetActiveMatchWinner = nil
+    env.FireEvent("UPDATE_BATTLEFIELD_SCORE")
+    env.Advance(5)
+    Leave(env)
+    env.Advance(10)
+    H.eq(Char(env).games[1].result, "loss", "from GetBattlefieldWinner")
+    Enter(env)
+    env.winner = SECRET
+    env.FireEvent("PVP_MATCH_COMPLETE", SECRET, SECRET)
+    Leave(env)
+    env.Advance(10)
+    H.eq(Char(env).games[2].result, "unknown", "nobody tells")
+    H.eq(Char(env).games[2].length, 777, "the duration from its function")
+end)
+
+H.test("the winner the match's end names counts more than one found before it", function()
+    local _, env = Started()
+    Enter(env)
+    env.winner = 0
+    env.FireEvent("UPDATE_BATTLEFIELD_SCORE")
+    H.eq(Char(env).game.result, "loss", "found early")
+    env.FireEvent("PVP_MATCH_COMPLETE", 1, 803)
+    H.eq(Char(env).game.result .. " " .. Char(env).game.length, "win 803", "as the event says")
+    env.FireEvent("UPDATE_BATTLEFIELD_SCORE")
+    H.eq(Char(env).game.result, "win", "and stays")
+end)
+
+H.test("the winner of the match before does not end a game whose gates are closed", function()
+    local _, env = Started()
+    env.winner = 1
+    Enter(env)
+    env.state = 2
+    env.FireEvent("UPDATE_BATTLEFIELD_SCORE")
+    H.eq(Char(env).game.result, nil, "still open")
+    env.winner, env.state = nil, 3
+    env.FireEvent("UPDATE_BATTLEFIELD_SCORE")
+    H.eq(Char(env).game.result, nil, "and while it runs")
+end)
+
+H.test("a /reload inside goes on with the game; a login elsewhere ends it as last seen", function()
+    local _, env = Started()
+    Enter(env)
+    env.Advance(60)
+    env.honor = 1100
+    env.FireEvent("CURRENCY_DISPLAY_UPDATE", 1792)
+    env.Advance(5)
+    local saved = env.ForeverPvPGearingDB
+    local entered = Char(env).game.entered
+    local _, again = Load(nil, saved, function(new)
+        Client(new)
+        new.map, new.honor, new.clock, new.state, new.winner = 489, 1100, env.clock, 5, 1
+    end)
+    again.FireEvent("PLAYER_ENTERING_WORLD", false, true)
+    again.Advance(10)
+    again.honor = 1300
+    Leave(again)
+    again.Advance(10)
+    local game = Char(again).games[1]
+    H.eq(game.entered .. " " .. game.honor .. " " .. game.result, entered .. " 300 win", "one game")
+    -- logged out inside, back outside the next day: what was last read, without today's Honor
+    Enter(again)
+    again.Advance(60)
+    again.honor = 1400
+    again.FireEvent("CURRENCY_DISPLAY_UPDATE", 1792)
+    again.Advance(5)
+    local _, later = Load(nil, again.ForeverPvPGearingDB, function(new)
+        Client(new)
+        new.honor, new.clock = 9000, again.clock + 86400
+    end)
+    later.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+    later.Advance(40)
+    game = Char(later).games[2]
+    H.eq(game.honor .. " " .. game.result, "100 left", "as last seen")
+    H.eq(game.left < again.clock + 1, true, "left then")
+    H.eq(#later.printed, 0, "no line for it")
+end)
+
+H.test("no game without its first reading, and none while the AddOn is off", function()
+    local _, env = Load(nil, nil, function(new)
+        Client(new)
+        new.map = 489
+    end)
+    env.FireEvent("PLAYER_ENTERING_WORLD", false, true)
+    env.Advance(10)
+    H.eq(Char(env).game, nil, "installed inside")
+    Leave(env)
+    env.Advance(10)
+    H.eq(Char(env).games, nil, "nothing recorded")
+    Enter(env)
+    env.SlashCmdList.FPG("off")
+    H.eq(Char(env).game, nil, "switched off inside")
+    env.SlashCmdList.FPG("on")
+    Leave(env)
+    env.Advance(10)
+    H.eq(Char(env).games, nil, "a half game is none")
+end)
+
+H.test("what is bought after a game is not taken off it", function()
+    local _, env = Started()
+    Enter(env)
+    env.honor = 8000
+    Leave(env)
+    env.Advance(4)
+    env.honor = 500
+    env.FireEvent("CURRENCY_DISPLAY_UPDATE", 1792)
+    env.Advance(40)
+    H.eq(Char(env).games[1].honor, 7000, "the game's")
+end)
+
+H.test("/fpg games and /fpg rates", function()
+    local _, env = Started()
+    local function Type(text)
+        env.printed = {}
+        env.SlashCmdList.FPG(text)
+        return P.Plain(env)
+    end
+    Has(Type("games"), "No battleground recorded yet")
+    Has(Type("rates"), "Warsong Gulch: not known yet (0 of 3 games played to the end), estimate: 2 marks a game")
+    env.date = os.date
+    Char(env).games = Games({ { WSG, "win", 15, 600, 3, { queue = 300, group = 2, kills = 4, deaths = 1 } },
+        { WSG, "loss", 15, 300, 1, { queue = 300 } }, { WSG, "loss", 30, 300, 1, { queue = 300, capped = true } } })
+    local text = Type("games")
+    Has(text, "Your last battlegrounds: 3 of 3")
+    Has(text, "Won Warsong Gulch: +600 Honor, +3 marks, +100 Rank Points; 15 min (queue 5 min); group of 2; "
+        .. "killing blows 4, deaths 1")
+    H.eq(text:find("Honor cap reached") < text:find("Won Warsong Gulch"), true, "the newest first")
+    text = Type("rates")
+    Has(text, "Warsong Gulch: games 3 (won 1, lost 2, draws 0, left early 0), win rate 33%, 20 min a game and "
+        .. "5 min in the queue")
+    Has(text, "a game: 450 Honor, 1.7 marks, 100 Rank Points")
+    Has(text, "an hour: 1,800 Honor, 5 marks, 300 Rank Points")
+    Has(text, "an hour with the queue: 1,350 Honor, 4 marks, 240 Rank Points")
+    Has(text, "Alterac Valley: not known yet (0 of 3 games played to the end), estimate: 1.7 marks a game")
+end)
+
+H.test("/fpg debug names what the client answers about the match", function()
+    local _, env = Started()
+    Enter(env)
+    env.winner, env.row = 1, { faction = 1, killingBlows = 2, damageDone = SECRET }
+    env.printed = {}
+    env.SlashCmdList.FPG("debug")
+    local text = P.Plain(env)
+    Has(text, "battleground: 2, match state 3, games recorded 0")
+    Has(text, "winner (event, GetActiveMatchWinner, GetBattlefieldWinner): none, 1, 1")
+    Has(text, "your side (scoreboard row, GetBattlefieldArenaFaction, your faction): 1, 1, 1")
+    Has(text, "damageDone secret")
+    Has(text, "queue 120 s")
+end)

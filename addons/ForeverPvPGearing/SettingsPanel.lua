@@ -2,9 +2,10 @@ local _, ns = ...
 
 local L = ns.L
 
--- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing. Only the enable checkbox so far:
--- the whole page is FRV-688
+-- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing: enable, and the two settings of the
+-- plan (the PvP trinket first, what values the items). The whole page is FRV-688
 
+local ipairs = ipairs
 local CreateFrame = CreateFrame
 
 local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
@@ -12,7 +13,7 @@ local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 
 local panel
 local category
-local enabledBox
+local enabledBox, trinketBox, weightsLabel, weightsDropdown
 
 -- Open this AddOn's page (not possible in combat)
 local function OpenSettings()
@@ -65,16 +66,55 @@ local function AddOverviewEntry(parentPanel)
     parentPanel.foreverEntries[index] = { name = L.SETTINGS_NAME, button = button }
 end
 
--- Sync the checkbox with the saved settings
-local function RefreshSettingsPanel()
-    enabledBox:SetChecked(ns.GetDB().enabled)
+-- Create a checkbox with its text
+local function CreateCheckbox(name, x, y, text, onClick)
+    local checkbox = CreateFrame("CheckButton", name, panel, "UICheckButtonTemplate")
+    checkbox:SetSize(26, 26)
+    checkbox:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y)
+    checkbox.Text:SetFontObject("GameFontHighlight")
+    checkbox.Text:SetText(text)
+    checkbox:SetScript("OnClick", function(self)
+        onClick(self:GetChecked() and true or false)
+    end)
+    return checkbox
 end
 
--- "Restore All Defaults" of the Settings panel
+-- Sync every control with the saved settings
+local function RefreshSettingsPanel()
+    local enabled = ns.GetDB().enabled
+    local font = enabled and "GameFontHighlight" or "GameFontDisable"
+    enabledBox:SetChecked(enabled)
+    trinketBox:SetChecked(ns.GetDB().trinketFirst)
+    trinketBox:SetEnabled(enabled)
+    trinketBox.Text:SetFontObject(font)
+    weightsLabel:SetFontObject(font)
+    weightsDropdown:SetEnabled(enabled)
+    local weights = ns.CurrentWeights()
+    -- the saved choice; the dropdown never works it out itself
+    weightsDropdown:OverrideText(weights and weights.text or "")
+end
+
+-- Everything back to its default: "Defaults" and the Settings panel's "Restore All Defaults"
 local function RestoreDefaults()
     if ns.GetDB().enabled ~= ns.DEFAULTS.enabled then
         ns.SetAddonEnabled(ns.DEFAULTS.enabled)
     end
+    ns.SetTrinketFirst(ns.DEFAULTS.trinketFirst)
+    ns.SetWeights(nil)
+end
+
+-- The menu of what can value the items: Pawn's visible scales and the built-in weights
+local function SetupWeightsMenu()
+    local function IsSelected(weights)
+        local now = ns.CurrentWeights()
+        return now ~= nil and now.scale == weights.scale and now.profile == weights.profile
+    end
+    weightsDropdown:SetupMenu(function(_, root)
+        for _, weights in ipairs(ns.WeightsList()) do
+            root:CreateRadio(string.format(weights.scale and L.WEIGHTS_PAWN or L.WEIGHTS_BUILT_IN, weights.text),
+                IsSelected, ns.SetWeights, weights)
+        end
+    end)
 end
 
 -- Build the panel and register it under "Jim's Forever AddOns"
@@ -97,14 +137,23 @@ local function RegisterSettingsPanel()
     header:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -52)
     header:SetText(L.SETTINGS_USER)
 
-    enabledBox = CreateFrame("CheckButton", "ForeverPvPGearingSettingsEnabled", panel, "UICheckButtonTemplate")
-    enabledBox:SetSize(26, 26)
-    enabledBox:SetPoint("TOPLEFT", panel, "TOPLEFT", 14, -76)
-    enabledBox.Text:SetFontObject("GameFontHighlight")
-    enabledBox.Text:SetText(L.SETTINGS_ENABLE)
-    enabledBox:SetScript("OnClick", function(self)
-        ns.SetAddonEnabled(self:GetChecked() and true or false)
-    end)
+    -- canvas pages get no Blizzard "Defaults" button, so the panel has its own
+    local defaults = CreateFrame("Button", "ForeverPvPGearingSettingsDefaults", panel, "UIPanelButtonTemplate")
+    defaults:SetSize(110, 22)
+    defaults:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -16)
+    defaults:SetText(L.SETTINGS_DEFAULTS)
+    defaults:SetScript("OnClick", RestoreDefaults)
+
+    enabledBox = CreateCheckbox("ForeverPvPGearingSettingsEnabled", 14, -76, L.SETTINGS_ENABLE, ns.SetAddonEnabled)
+    trinketBox = CreateCheckbox("ForeverPvPGearingSettingsTrinketFirst", 32, -106, L.SETTINGS_TRINKET, ns.SetTrinketFirst)
+
+    weightsLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    weightsLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 38, -146)
+    weightsLabel:SetText(L.SETTINGS_WEIGHTS)
+    weightsDropdown = CreateFrame("DropdownButton", "ForeverPvPGearingSettingsWeights", panel, "WowStyle1DropdownTemplate")
+    weightsDropdown:SetPoint("LEFT", weightsLabel, "RIGHT", 10, 0)
+    weightsDropdown:SetWidth(220)
+    SetupWeightsMenu()
 
     -- optional Settings callbacks: refresh when shown, "Restore All Defaults"
     panel.OnRefresh = RefreshSettingsPanel

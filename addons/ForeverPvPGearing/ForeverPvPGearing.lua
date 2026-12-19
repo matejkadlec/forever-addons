@@ -3,8 +3,9 @@ local addonName, ns = ...
 -- ForeverPvPGearing: picks the next PvP reward to aim for and says how to get it (designed in FRV-663). This file is
 -- the groundwork (FRV-675): the messages, the saved settings and data, /fpg, and /fpg debug, which prints what the game
 -- tells about rank, Rank Points, Honor and marks. It only reads: it never buys, queues or uses an item.
--- Core.lua holds the pure logic, Data/ the rewards, prices and vendors, Vendor.lua reads the prices at the vendors,
--- Character.lua what the character has.
+-- Core.lua holds the pure logic and Plan.lua the plan's, Data/ the rewards, prices, vendors, ranks and stat weights;
+-- Vendor.lua reads the prices at the vendors, Character.lua what the character has, Battlegrounds.lua the games, and
+-- Planner.lua makes the plan from all of it.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -264,6 +265,11 @@ local function PrintDebug()
     for _, line in ipairs(ns.CharacterDebugLines()) do
         lines[#lines + 1] = line
     end
+    for _, read in ipairs({ ns.GamesDebugLines, ns.PlanDebugLines }) do
+        for _, line in ipairs(read()) do
+            lines[#lines + 1] = line
+        end
+    end
     lines[#lines + 1] = ns.PricesDebugText()
     lines[#lines + 1] = "reward data: build " .. ns.DATA_BUILD
     for _, line in ipairs(lines) do
@@ -282,6 +288,14 @@ local function PrintHelp()
         { "", L.HELP_BARE },
         { " on", L.HELP_ON },
         { " off", L.HELP_OFF },
+        { " plan", L.HELP_PLAN },
+        { " pin <item>", L.HELP_PIN },
+        { " unpin", L.HELP_UNPIN },
+        { " skip <item>", L.HELP_SKIP },
+        { " weights <name>", L.HELP_WEIGHTS },
+        { " trinket", L.HELP_TRINKET },
+        { " games", L.HELP_GAMES },
+        { " rates", L.HELP_RATES },
         { " prices", L.HELP_PRICES },
         { " debug", L.HELP_DEBUG },
         { " help", L.HELP_HELP }
@@ -293,6 +307,14 @@ end
 local SUBCOMMANDS = {
     ["on"] = { handler = function() ns.SetAddonEnabled(true) end, args = 0 },
     ["off"] = { handler = function() ns.SetAddonEnabled(false) end, args = 0 },
+    ["plan"] = { handler = function() ns.PrintPlan() end, args = 0 },
+    ["pin"] = { handler = function(text) ns.PinReward(text) end, args = "text" },
+    ["unpin"] = { handler = function() ns.UnpinReward() end, args = 0 },
+    ["skip"] = { handler = function(text) ns.SkipReward(text) end, args = "any" },
+    ["weights"] = { handler = function(text) ns.ChooseWeights(text) end, args = "any" },
+    ["trinket"] = { handler = function() ns.ToggleTrinketFirst() end, args = 0 },
+    ["games"] = { handler = function() ns.PrintGames() end, args = 0 },
+    ["rates"] = { handler = function() ns.PrintRates() end, args = 0 },
     ["prices"] = { handler = function() ns.PrintPrices() end, args = 0 },
     ["debug"] = { handler = PrintDebug, args = 0 },
     ["help"] = { handler = PrintHelp, args = 0 }
@@ -309,6 +331,7 @@ SlashCmdList["FPG"] = function(msg)
     elseif args == "unknown" then
         ns.PrintError(string_format(L.ERROR_UNKNOWN_COMMAND, word, SLASH_COMMAND))
     else
-        ns.PrintError(string_format(L.ERROR_ARGUMENT_COUNT, word, tostring(SUBCOMMANDS[word].args)))
+        local takes = SUBCOMMANDS[word].args
+        ns.PrintError(string_format(L.ERROR_ARGUMENT_COUNT, word, takes == "text" and L.ARGUMENT_TEXT or tostring(takes)))
     end
 end

@@ -1,0 +1,441 @@
+local _, ns = ...
+
+-- The battleground log (FRV-679): every game from the moment the player enters to the one they leave, with what it
+-- gave, read from the Honor, marks and Rank Points before and after it. No event tells an AddOn what a game paid in a
+-- form it may read, and chat is never read for it. The records and the rates made of them are in Core.lua; here are
+-- the events, the queue's wait, the result, the player's scoreboard row, the chat line after a game, /fpg games and
+-- /fpg rates. The calls are in docs/forever-api-notes.md, PvP: no one of them is restricted, every answer can be
+-- hidden (the scoreboard is while a match runs).
+
+local L = ns.L
+local COLOR = ns.COLOR
+local IsSecret = ns.IsSecret
+
+local date = date
+local ipairs = ipairs
+local pairs = pairs
+local pcall = pcall
+local print = print
+local tostring = tostring
+local type = type
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local string_format = string.format
+local table_concat = table.concat
+local CreateFrame = CreateFrame
+local C_Timer = C_Timer
+
+-- Marks and the end's Honor can come late: readings go on this many seconds after the player has left
+local LATE = 30
+-- Seconds after leaving: a reading, then the last one before the chat line
+local READ_AFTER, LINE_AFTER = 3, 6
+-- A game found at a login or /reload goes on when its last reading is not older than this
+local SAME_GAME = 3600
+-- /fpg games shows this many
+local SHOWN_GAMES = 10
+-- Enum.PvPMatchState, should the client not have it
+local ENGAGED, COMPLETE = 3, 5
+
+-- Whether the player is in the battleground of the running game (this character's char.game)
+local inside = false
+-- The game just left, while late readings still count: { game, rest = what ns.ReadGameLate compares with, stop }
+local late
+-- The queues by their index: { since = when it began, wait = seconds, once it popped }
+local queues = {}
+-- The wait of the queue the player enters a battleground from
+local entering
+
+-- This character's table while the AddOn is on
+local function Character()
+    return ns.GetDB().enabled and ns.GetCharacter() or nil
+end
+
+local function RunningGame()
+    local char = inside and Character()
+    return char and char.game or nil
+end
+
+-- The battleground the player is in (its BattlemasterList ID), nil outside one
+local function CurrentBattleground()
+    local ok, _, _, _, _, _, _, _, map = pcall(GetInstanceInfo)
+    if not ok or IsSecret(map) then
+        return nil
+    end
+    return ns.MAP_BATTLEGROUND[map or 0]
+end
+
+--------------------------------------------------------------------------------
+-- The queue's wait
+--------------------------------------------------------------------------------
+
+local function ReadQueues()
+    local now = ns.Now()
+    for index = 1, ns.Number(ns.Ask(GetMaxBattlefieldID)) or 0 do
+        local status, queue = ns.Ask(GetBattlefieldStatus, index), queues[index]
+        local waited = (ns.Number(ns.Ask(GetBattlefieldTimeWaited, index)) or 0) / 1000
+        if status == "queued" then
+            if not queue or queue.wait then
+                queue = { since = now }
+                queues[index] = queue
+            end
+            if waited > 0 then
+                queue.since = now - waited
+            end
+        elseif status == "confirm" then
+            queue = queue or { since = now - waited }
+            queue.wait = queue.wait or (waited > 0 and waited or now - queue.since)
+            queues[index] = queue
+        elseif status == "active" and queue then
+            -- the player goes in: told right before or right after the battleground is entered
+            local wait, game = math_floor((queue.wait or now - queue.since) + 0.5), RunningGame()
+            queues[index] = nil
+            if game and not game.queue and now - game.entered < LATE then
+                game.queue = wait
+            else
+                entering = wait
+            end
+        elseif status ~= "active" then
+            queues[index] = nil
+        end
+    end
+end
+
+--------------------------------------------------------------------------------
+-- The result and the scoreboard
+--------------------------------------------------------------------------------
+
+-- The player's own row of the scoreboard, nil while the client has none. Its fields can still be hidden
+local function OwnRow()
+    local api, guid = C_PvP, ns.Ask(UnitGUID, "player")
+    if not (api and guid) then
+        return nil
+    end
+    local row = ns.Ask(api.GetScoreInfoByPlayerGuid, guid)
+    if type(row) == "table" then
+        return row
+    end
+    for index = 1, ns.Number(ns.Ask(GetNumBattlefieldScores)) or 0 do
+        row = ns.Ask(api.GetScoreInfo, index)
+        if type(row) == "table" and not IsSecret(row.guid) and row.guid == guid then
+            return row
+        end
+    end
+    return nil
+end
+
+-- The answers that tell who won, and those that tell the player's side (0 Horde, 1 Alliance)
+local function WinnerAnswers(winner)
+    return { ns.Number(winner) or false, ns.Number(ns.Ask(C_PvP and C_PvP.GetActiveMatchWinner)) or false,
+        ns.Number(ns.Ask(GetBattlefieldWinner)) or false }
+end
+local function SideAnswers(row)
+    local _, faction = ns.ClassAndFaction()
+    return { row and ns.Number(row.faction) or false, ns.Number(ns.Ask(GetBattlefieldArenaFaction)) or false,
+        faction == "Alliance" and 1 or faction == "Horde" and 0 }
+end
+
+-- Read the player's row once the match is over. It may be hidden a moment longer, so it is read again until all is told
+local function ReadScore()
+    local game = RunningGame()
+    if not game or not game.result or game.scored then
+        return
+    end
+    local row = OwnRow()
+    if row and ns.KeepScore(game, row, IsSecret) then
+        game.scored = true
+    end
+end
+
+-- The match is over: keep the result and its length (winner and duration as the event gives them, if it was one). The
+-- event's winner counts more than a result found before it
+local function Complete(winner, duration)
+    local game, told = RunningGame(), ns.Number(winner) ~= nil
+    if not game or (game.result and game.result ~= "unknown" and not told) then
+        return
+    end
+    local first = game.result == nil
+    game.result = ns.GameResult(WinnerAnswers(winner), SideAnswers(OwnRow()))
+    duration = ns.Number(duration) or ns.Number(ns.Ask(C_PvP and C_PvP.GetActiveMatchDuration))
+    if duration and duration > 0 then
+        game.length = math_floor(duration + 0.5)
+    end
+    if first then
+        for _, delay in ipairs({ 1, READ_AFTER }) do
+            C_Timer.After(delay, ReadScore)
+        end
+    end
+    ReadScore()
+end
+
+-- Whether the match is over, for the moments its event does not tell (a /reload after the end)
+local function CheckComplete()
+    if not RunningGame() then
+        return
+    end
+    local state = ns.Number(ns.Ask(C_PvP and C_PvP.GetActiveMatchState))
+    local winner = ns.Number(ns.Ask(GetBattlefieldWinner))
+    -- before the gates open the winner may still be the last match's
+    if state == COMPLETE or ((winner == 0 or winner == 1) and (not state or state >= ENGAGED)) then
+        Complete()
+    end
+    ReadScore()
+end
+
+--------------------------------------------------------------------------------
+-- A game from entering to leaving
+--------------------------------------------------------------------------------
+
+-- "+588 Honor, +3 marks, +150 Rank Points"
+local function GainsText(game)
+    local parts, marks = {}, 0
+    for _, count in pairs(game.marks or {}) do
+        marks = marks + count
+    end
+    for _, gain in ipairs({ { game.honor or 0, L.GAIN_HONOR }, { marks, marks == 1 and L.GAIN_MARK or L.GAIN_MARKS },
+        { game.rank or 0, L.GAIN_RANK } }) do
+        if gain[1] > 0 then
+            parts[#parts + 1] = string_format(gain[2], ns.Thousands(gain[1]))
+        end
+    end
+    if #parts == 0 then
+        parts[1] = L.GAIN_NOTHING
+    end
+    if game.capped then
+        parts[#parts + 1] = L.GAIN_CAPPED
+    end
+    return table_concat(parts, ", ")
+end
+
+local function ResultText(game)
+    return string_format(L.RESULTS[game.result] or L.RESULTS.unknown, L.BATTLEGROUNDS[game.battleground] or "?")
+end
+
+local function Start(char, battleground)
+    -- as it was before the loading screen: right after it a rank may not be loaded yet
+    local rank = char.rank and char.rank.total
+    ns.ReadCharacter()
+    late = nil
+    local before = ns.GameReading(char)
+    if rank and before.rank then
+        before.rank = math_max(before.rank, rank)
+    end
+    char.game = ns.StartGame(battleground, ns.Now(), before)
+    char.game.queue, entering = entering, nil
+    char.game.group = math_max(1, ns.Number(ns.Ask(GetNumGroupMembers, LE_PARTY_CATEGORY_HOME or 1)) or 1)
+    inside = true
+end
+
+-- The running game is over for the player. gone: found so at a login, its last reading is all there is to it
+local function End(char, gone)
+    if type(char.games) ~= "table" then
+        char.games = {}
+    end
+    local game = char.game
+    game.scored = nil
+    local rest
+    game, rest = ns.EndGame(char.games, game, gone and game.seen or ns.Now())
+    char.game, inside = nil, false
+    ns.PlanChanged()
+    if gone then
+        return
+    end
+    local mine = { game = game, rest = rest, stop = ns.Now() + LATE }
+    late = mine
+    C_Timer.After(READ_AFTER, ns.ReadCharacter)
+    C_Timer.After(LINE_AFTER, function()
+        if late == mine then
+            ns.ReadCharacter()
+        end
+        if ns.GetDB().enabled then
+            ns.Print(ResultText(game) .. ":", GainsText(game))
+        end
+    end)
+end
+
+-- Every reading of the character is also one of the running game, or of the one just left (called by ns.ReadCharacter)
+function ns.NoteGame(char)
+    local now = ns.Now()
+    if inside and char.game then
+        ns.ReadGame(char.game, ns.GameReading(char), now)
+    elseif late and (now > late.stop or not ns.ReadGameLate(late.game, late.rest, ns.GameReading(char))) then
+        late = nil
+    end
+end
+
+-- The AddOn was switched on or off: a game is recorded from its start or not at all
+function ns.StopGame()
+    local char = ns.GetCharacter()
+    if char then
+        char.game = nil
+    end
+    inside, late, entering, queues = false, nil, nil, {}
+end
+
+-- login, reload: the player was not outside before, so a game without its first reading is not recorded
+local function EnteringWorld(login, reload)
+    local char = Character()
+    if not char then
+        return
+    end
+    local battleground, game, back = CurrentBattleground(), char.game, login or reload
+    if game and back and game.battleground == battleground and ns.Now() - game.seen < SAME_GAME then
+        inside = true
+        CheckComplete()
+        return
+    end
+    if game then
+        End(char, back)
+    end
+    inside = false
+    if battleground and not back then
+        Start(char, battleground)
+    end
+end
+
+local HANDLERS = {
+    PLAYER_ENTERING_WORLD = function(login, reload)
+        ReadQueues()
+        EnteringWorld(login, reload)
+    end,
+    UPDATE_BATTLEFIELD_STATUS = ReadQueues,
+    PVP_MATCH_COMPLETE = Complete,
+    PVP_MATCH_STATE_CHANGED = CheckComplete,
+    UPDATE_BATTLEFIELD_SCORE = CheckComplete,
+    PVP_MATCH_INACTIVE = function()
+        C_Timer.After(READ_AFTER, ns.ReadCharacter)
+    end
+}
+local events = CreateFrame("Frame")
+for event in pairs(HANDLERS) do
+    events:RegisterEvent(event)
+end
+events:SetScript("OnEvent", function(_, event, ...)
+    if ns.GetDB().enabled then
+        HANDLERS[event](...)
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- /fpg games, /fpg rates
+--------------------------------------------------------------------------------
+
+-- 0.5 as "0.5", 12.34 as "12"
+local function Short(number)
+    return number < 10 and (string_format("%.1f", number):gsub("%.0$", "")) or ns.Thousands(number)
+end
+
+local function Minutes(seconds)
+    return string_format(L.MINUTES, math_floor(seconds / 60 + 0.5))
+end
+
+-- The fields of the scoreboard that were readable: "5 killing blows, 1 death"
+local function ScoreText(game)
+    local parts = {}
+    for _, name in ipairs({ "kills", "honorable", "deaths", "damage", "healing" }) do
+        if game[name] then
+            parts[#parts + 1] = string_format(L.SCORE[name], ns.Thousands(game[name]))
+        end
+    end
+    return table_concat(parts, ", ")
+end
+
+local function Games()
+    local char = ns.GetCharacter()
+    return char and type(char.games) == "table" and char.games or {}
+end
+ns.Games = Games
+
+-- Print the last games, the newest first
+function ns.PrintGames()
+    local games = Games()
+    if #games == 0 then
+        ns.Print(L.GAMES_NONE)
+        return
+    end
+    local shown = math_min(#games, SHOWN_GAMES)
+    ns.Print(L.GAMES_HEADER, string_format(L.GAMES_SHOWN, shown, #games))
+    for i = #games, #games - shown + 1, -1 do
+        local game = games[i]
+        local parts = { GainsText(game), Minutes(game.left - game.entered) }
+        if game.queue then
+            parts[2] = parts[2] .. string_format(L.GAME_QUEUE, Minutes(game.queue))
+        end
+        if (game.group or 1) > 1 then
+            parts[#parts + 1] = string_format(L.GAME_GROUP, game.group)
+        end
+        local score = ScoreText(game)
+        parts[#parts + 1] = score ~= "" and score or nil
+        print(string_format("  %s%s %s%s: %s%s|r", COLOR.YELLOW, date(L.GAME_DATE, game.entered), COLOR.ORANGE,
+            ResultText(game), COLOR.YELLOW, table_concat(parts, "; ")))
+    end
+end
+
+-- "382 Honor, 2.3 marks, 110 Rank Points" of one kind of the rates (game, hour or queued), "?" for what is not known
+local function RateText(rates, kind)
+    local parts = {}
+    for _, name in ipairs({ "honor", "marks", "rank" }) do
+        parts[#parts + 1] = string_format(L.RATE[name], rates[name] and Short(rates[name][kind]) or "?")
+    end
+    return table_concat(parts, ", ")
+end
+
+-- Print what each battleground gives a game and an hour
+function ns.PrintRates()
+    local rates = ns.AllRates(Games())
+    ns.Print(L.RATES_HEADER, string_format(L.RATES_OF, ns.RATE_GAMES))
+    for _, mark in ipairs(ns.MARKS) do
+        local one, name = rates[mark.battleground], L.BATTLEGROUNDS[mark.battleground]
+        if one.known then
+            local length = string_format(L.RATE_LENGTH, Short(one.minutes))
+            if one.wait then
+                length = length .. string_format(L.RATE_WAIT, Short(one.wait))
+            end
+            print(string_format("  %s%s: %s%s, %s|r", COLOR.ORANGE, name, COLOR.YELLOW,
+                string_format(L.RATE_GAMES, one.games, one.wins, one.losses, one.draws, one.left,
+                    one.winRate and math_floor(one.winRate * 100 + 0.5) .. "%" or "?"), length))
+            for _, kind in ipairs({ "game", "hour", one.wait and "queued" or nil }) do
+                print(string_format("    %s%s: %s|r", COLOR.YELLOW, L.RATE_KINDS[kind], RateText(one, kind)))
+            end
+        else
+            print(string_format("  %s%s: %s%s|r", COLOR.ORANGE, name, COLOR.YELLOW, string_format(L.RATE_UNKNOWN,
+                one.games - one.left, ns.RATE_KNOWN, Short(one.estimate))))
+        end
+    end
+end
+
+--------------------------------------------------------------------------------
+-- /fpg debug
+--------------------------------------------------------------------------------
+
+-- What the client answers about the match now, and what is recorded, as lines of plain text
+function ns.GamesDebugLines()
+    local function List(answers)
+        for i, answer in ipairs(answers) do
+            answers[i] = tostring(answer or "none")
+        end
+        return table_concat(answers, ", ")
+    end
+    local row, running = OwnRow(), RunningGame()
+    local state = ns.Number(ns.Ask(C_PvP and C_PvP.GetActiveMatchState))
+    local lines = {
+        string_format("battleground: %s, match state %s, games recorded %d", tostring(CurrentBattleground() or "none"),
+            tostring(state or "none"), #Games()),
+        "winner (event, GetActiveMatchWinner, GetBattlefieldWinner): " .. List(WinnerAnswers()),
+        "your side (scoreboard row, GetBattlefieldArenaFaction, your faction): " .. List(SideAnswers(row))
+    }
+    if row then
+        local parts = {}
+        for field in pairs(ns.SCORE_FIELDS) do
+            parts[#parts + 1] = field .. " " .. (IsSecret(row[field]) and "secret" or tostring(row[field]))
+        end
+        table.sort(parts)
+        lines[#lines + 1] = "your scoreboard row: " .. table_concat(parts, ", ")
+    end
+    if running then
+        lines[#lines + 1] = string_format("this game so far: Honor %s, Rank Points %s, queue %s s, group %s, result %s",
+            tostring(running.honor), tostring(running.rank), tostring(running.queue), tostring(running.group),
+            tostring(running.result))
+    end
+    return lines
+end

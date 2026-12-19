@@ -1,0 +1,11 @@
+local _, ns = ...
+
+-- The PvP ranks over a season (FRV-680), written by hand from the client's tables (the curves 103650 and 102601 of
+-- faction 2800, build 1.60.1.71427; docs/forever-api-notes.md, PvP)
+
+-- [rank] = the Rank Points it takes in total. The game's own answer counts when it gives one
+-- (C_MajorFactions.GetTotalReputationForRenownLevel)
+ns.RANK_TOTALS = { 750, 1650, 2700, 3900, 5250, 6750, 8400, 10200, 12150, 14250, 16600, 19100, 21750, 24750 }
+
+-- [season week] = the rank that week's Rank Point cap reaches. The game tells only the running week's
+ns.RANK_WEEKS = { 3, 5, 6, 7, 8, 9, 11, 12, 13, 14 }

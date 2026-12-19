@@ -4,7 +4,7 @@
 >
 > **Maintenance:** update this guide when a file, the reward data or its generator, the saved data, a slash command or the game facts it rests on change; the user-facing description lives in the root [`README.md`](../../README.md) and in this folder's [`README.md`](README.md).
 
-An AddOn that will pick the next PvP reward to aim for and say how to get it (designed in FRV-663; label `forever-pvp-gearing`, shortname FPG, `/fpg`). So far it holds the groundwork (FRV-675), the reward data (FRV-676), the prices with their confirmation at the vendor (FRV-677) and the readings of what a character has (FRV-678); the plan that uses them comes next (FRV-680). The game facts it rests on are in [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md#pvp-honor-ranks-marks-and-battlegrounds).
+An AddOn that picks the next PvP reward to aim for and says what is missing for it (designed in FRV-663; label `forever-pvp-gearing`, shortname FPG, `/fpg`). It holds the groundwork (FRV-675), the reward data (FRV-676), the prices with their confirmation at the vendor (FRV-677), the readings of what a character has (FRV-678), the battleground log (FRV-679) and the plan (FRV-680), in the chat so far; the window is FRV-681. The game facts it rests on are in [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md#pvp-honor-ranks-marks-and-battlegrounds).
 
 **It only reads.** It never buys, queues or uses an item: no code here calls a function that spends Honor, marks or gold.
 
@@ -13,27 +13,33 @@ An AddOn that will pick the next PvP reward to aim for and say how to get it (de
 | File | Holds |
 | --- | --- |
 | `JimsForeverAddOns.lua`, `Media/JimsForeverAddOns.tga` | The shared file of every first-party AddOn and its icon: identical copies, never edited here alone ([`addons/AGENTS.md`](../AGENTS.md#shared-file-jimsforeveraddonslua)) |
-| `Locale.lua` | Every shown text (`ns.L`), the battlegrounds' names by their `BattlemasterList` ID. `/fpg debug`'s lines are plain English in `ForeverPvPGearing.lua` |
+| `Locale.lua` | Every shown text (`ns.L`), the battlegrounds' names by their `BattlemasterList` ID. `/fpg debug`'s lines are plain English in the files that make them |
 | `Data/Items.lua` | The reward data, generated: never edited by hand ([The data](#the-data)) |
 | `Data/Prices.lua`, `Data/Vendors.lua` | Written by hand: the price per kind (`armor`, `seal`, `accessory`, `weapon`) and slot, and the vendors with their place and what they sell |
-| `Core.lua` | Pure logic, no game calls: the settings' defaults and cleanup (`ns.CleanSettings`), the saved data (`ns.CleanDB`, `ns.CharacterKey`, `ns.CharacterTable`), prices (`ns.PriceOf`, `ns.PriceFromCost`, `ns.RecordPrice`, `ns.PriceText`, `ns.PriceList`, `ns.VendorOf`), what a character owns (`ns.HeldItems`, `ns.OwnedRewards`), purchases and seals from two readings (`ns.StartWatch`, `ns.StepWatch`, `ns.SealsUsed`), Rank Points a week (`ns.NoteWeek`, `ns.RankPace`), the parsing of `/fpg` (`ns.ParseCommand`) |
+| `Data/Ranks.lua`, `Data/Weights.lua` | Written by hand: the Rank Points of each rank and the rank each season week's cap reaches; the built-in stat weights (`ns.WEIGHTS`, only `ranged` measured, the others `estimate = true`), each class's profile, how much of a rating is 1%, the flat worth of a set bonus without stats and of the trinket |
+| `Core.lua` | Pure logic, no game calls: the settings' defaults and cleanup (`ns.CleanSettings`), the saved data (`ns.CleanDB`, `ns.CharacterKey`, `ns.CharacterTable`), prices (`ns.PriceOf`, `ns.PriceFromCost`, `ns.RecordPrice`, `ns.PriceText`, `ns.PriceList`, `ns.VendorOf`), what a character owns (`ns.HeldItems`, `ns.OwnedRewards`), purchases and seals from two readings (`ns.StartWatch`, `ns.StepWatch`, `ns.SealsUsed`), Rank Points a week (`ns.NoteWeek`, `ns.RankPace`), a battleground's record (`ns.StartGame`, `ns.ReadGame`, `ns.GameResult`, `ns.KeepScore`, `ns.EndGame`, `ns.ReadGameLate`) and the rates (`ns.GameRates`, `ns.AllRates`, `ns.WeekHours`), the parsing of `/fpg` (`ns.ParseCommand`) |
+| `Plan.lua` | The plan's logic, no game calls: `ns.MakePlan(state)` (the state and the result are described above it), `ns.StatsValue`, `ns.PlayRates` (what battlegrounds pay), `ns.RankHours` and `ns.PlanPace` (when a rank is reached) |
 | `ForeverPvPGearing.lua` | Messages, the guards for what the client answers (`ns.Ask`, `ns.Number`, `ns.IsSecret`), events, `ns.GetDB`, `ns.GetStore`, `ns.GetCharacter`, `ns.SetAddonEnabled`, `/fpg` and `/fpg debug` |
 | `Character.lua` | Reads what the character has and saves it (`ns.ReadCharacter`), notices purchases and seals, `ns.CharacterPace`, `ns.ClassAndFaction` |
 | `Vendor.lua` | Reads the open merchant's prices (`ns.ReadMerchant`), `/fpg prices` |
-| `SettingsPanel.lua` | `Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing`: only the enable checkbox (the whole page is FRV-688) |
+| `Battlegrounds.lua` | The battleground log's events: entering, the result, the scoreboard row, leaving, the queue's wait (`ns.NoteGame`, `ns.StopGame`, `ns.Games`), the chat line after a game, `/fpg games`, `/fpg rates` |
+| `Planner.lua` | The plan in the game: the items' values (Pawn or the item's stats), the state for `ns.MakePlan`, `ns.GetPlan` and `ns.PlanChanged`, `/fpg plan`, `pin`, `unpin`, `skip`, `weights`, `trinket` |
+| `SettingsPanel.lua` | `Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing`: enable, the PvP trinket first, what values the items, `Defaults` (the whole page is FRV-688) |
 | `tools/build_data.py` | The generator of `Data/Items.lua`; left out of the release zip (`## X-Release-Exclude:`) |
 | `README.md` | The player's short description, for a later release |
 
-Tests, on the faked client of `tests/lib/pvp_client.lua`: `tests/foreverpvpgearing/addon_test.lua` (the AddOn's groundwork, the shipped data), `prices_test.lua` (prices and the vendor), `core_test.lua` (what a character has), and `tests/tools/test_build_data.py` (the generator on small tables).
+Tests, on the faked client of `tests/lib/pvp_client.lua`: `tests/foreverpvpgearing/addon_test.lua` (the AddOn's groundwork, the shipped data), `prices_test.lua` (prices and the vendor), `core_test.lua` (what a character has), `games_test.lua` (the battleground log and the rates), `plan_test.lua` (the plan, with FRV-663's hunter as the fixture), and `tests/tools/test_build_data.py` (the generator on small tables).
 
 ## Saved data
 
-- `ForeverPvPGearingSettings`: the options; a missing or wrong value gets its default at load, an unknown key is dropped
+- `ForeverPvPGearingSettings`: the options (`enabled`, `trinketFirst`); a missing or wrong value gets its default at load, an unknown key is dropped
 - `ForeverPvPGearingDB`: `{ version = 1, characters = { ["<realm>-<name>"] = {} }, prices = {} }`. A migration compares `version` with `>=` (the root guide's Coding Rules)
   - The realm is the server's number in the character's GUID, for example `6842-Elfiehu Ntress`: `GetRealmName()` is empty on Forever. The name is the first name and the surname
   - `ns.GetCharacter()` gives this character's table and creates it once; nil while the client does not tell who the character is, so check it
   - `prices[item ID]`, for all characters: `{ honor, marks = { [mark item] = count }, gold (copper), vendor (NPC ID), time }` as a vendor showed it, and for the open question of the rank lock `purchasable` (`isPurchasable`), `rankLine` (the rank the offer's tooltip asks for, 0 without such a line, nil while the item was not loaded) and `myRank` (the character's rank then)
   - A character: `class`, `faction`, `time` (of the last reading), `honor` and `real` (`{ amount, cap }`), `rank` (`{ level, points, needed, total, weekLevel, weekCap }`), `weeks` (`{ [the week's end] = { start, last, partial, drop } }`, Rank Points in total), `worn` (`{ [slot] = link }`), `bags` and `bank` (`{ [item] = count }` of rewards, seals and marks; `bankTime`), `history` (`{ item, count, honor, marks, gold, time }` for a purchase, `{ item, from, time }` for a seal)
+  - Also a character's: `pin` (the reward pinned), `skip` (`{ [reward] = true }`), `weights` (`{ scale = Pawn's name }` or `{ profile = a key of ns.WEIGHTS }`, nil for the default)
+  - `games`, oldest first, the newest 500: `{ battleground, entered, left, length (the match's seconds), queue (seconds), group (size of the own group), result ("win", "loss", "draw", "left", "unknown"), honor, rank, marks = { [mark item] = count }, capped, rankCapped, marksFull, kills, honorable, deaths, damage, healing }`; what was not told is missing. `game` is the one running: the same with `before`, `last` (readings) and `seen`
 
 ## The data
 
@@ -57,6 +63,25 @@ Tests, on the faked client of `tests/lib/pvp_client.lua`: `tests/foreverpvpgeari
 - **A purchase** is a reward or seal more (worn, bags and bank together) and less Honor while a merchant is open or just closed. The half that the game tells first waits 5 s for the other. Its price in the history is `ns.PriceOf`'s. **A seal** is a blue piece gone and its epic one there between two readings. Nothing is noticed before the session has read both bags and gear, so what changed while the AddOn was off is owned without a history line
 - **Rank Points a week** are the average of at most the last four whole weeks; a week without a reading counts as 0. A total below the week's start is a new season only when a second reading confirms it. The week ends at the weekly reset (`C_DateAndTime.GetSecondsUntilWeeklyReset`)
 
+## The battleground log
+
+- **What a game gave** is the reading after it against the one as the player entered (`ns.GameReading`: Honor, the Rank Points in total, marks in bags and bank), never a chat line. Readings go on for 30 s after leaving, since marks come late, and stop when Honor or a mark gets less (spent). The chat line waits 6 s
+- **From entering to leaving**, by the instance map at `PLAYER_ENTERING_WORLD`. A `/reload` or a login inside goes on with the saved `game`; a login elsewhere ends it as it was last read; a game without its first reading (the AddOn installed or switched on inside) is not recorded
+- **The result** comes when the match is complete; left before that it is "left". `GetBattlefieldWinner` counts only from `Engaged` on: while the gates are closed it can still be the last match's
+- **The scoreboard row** is read at the end and again 1 and 3 s later: every field of it can be hidden, each is kept only when `issecretvalue` lets it
+- **Rates** are made of the newest 20 games of a battleground and known from 3 played to their end; games at a cap are left out of that average (`capped`, `rankCapped`, `marksFull`). An hour is an hour inside, "with the queue" adds the wait, of which only the part after the game before counts
+
+## The plan
+
+The rules, as FRV-680 and FRV-663 (part 2) define them, are in the comments of `Plan.lua`; `README.md` tells them to the player. What to know before changing them:
+
+- **A state goes in, a plan comes out** (`ns.MakePlan`): it picks the next purchase, lets the time pass that it takes, and picks again until nothing is a gain. The fixture in `plan_test.lua` gives the same order as FRV-663's simulation (`week 1, 10 hours` and `week 7 with the gauntlets`)
+- **Worth** is on Pawn's scale or the built-in weights; `ns.FLAT_BONUS` and `ns.TRINKET_VALUE` are points of the class's built-in profile and are turned into Pawn's by the set bonuses both can value. An item the game has not loaded has no worth: it is left out, asked for, and `/fpg plan` waits up to 5 s for it
+- **The gear** is what is worn and the PvP rewards held. A worn reward is one of those owned, never both. An epic piece held counts as its blue one too, for what can still be bought; only the better of the two is worn
+- **The cap rule** (from 90% of the Honor cap) rests while the aim can be paid before Honor is lost, and never spends a pinned aim's Honor
+- **Hours** are hours of battlegrounds with their queues. A week has as many as the log shows, 10 until it is a week old. Rank Points a week: the games' or the last whole weeks', whichever is more; at the weekly cap, the cap's; nothing known yet, an estimate, and the plan says so
+- **Cost:** 4 ms on average and up to 22 ms for a class with three set lines (Lua 5.1 on the maintainer's PC). `ns.GetPlan` makes it only when asked after `ns.PlanChanged()`, at most once a second
+
 ## `/fpg debug`
 
-Prints what the client answers now: rank and Rank Points (`C_MajorFactions.GetMajorFactionProgressionInfo`, the numbers of the Character window's PvP page), Honor, the marks in the bags and with the bank, the AddOn restrictions in force (`C_RestrictedActions.IsAddOnRestrictionActive`), what is saved of the character after a fresh reading, and how many offers with and without a rank line the vendors showed as not purchasable (the question of the rank lock). Every value goes through `issecretvalue` and prints as `secret` when hidden. None of it is verified in game yet.
+Prints what the client answers now: rank and Rank Points (`C_MajorFactions.GetMajorFactionProgressionInfo`, the numbers of the Character window's PvP page), Honor, the marks in the bags and with the bank, the AddOn restrictions in force (`C_RestrictedActions.IsAddOnRestrictionActive`), what is saved of the character after a fresh reading, the match's state, winner and side by every function that tells them with the own scoreboard row, what the plan is made of and how long it took, and how many offers with and without a rank line the vendors showed as not purchasable (the question of the rank lock). Every value goes through `issecretvalue` and prints as `secret` when hidden. The character's readings are seen in game (2026-12-19), the vendors' and the battlegrounds' not yet.

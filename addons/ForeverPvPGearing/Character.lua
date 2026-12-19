@@ -241,11 +241,15 @@ function ns.ReadCharacter()
     ReadWorn(char)
     char.time = ns.Now()
     Notice(char)
+    ns.NoteGame(char)
+    ns.PlanChanged()
     -- half a purchase: look again when its wait is over, even if nothing happens until then
     if watch and watch.since then
         Queue(ns.PURCHASE_WAIT + 1)
     end
 end
+
+ns.WeekEnd = WeekEnd
 
 -- The Rank Points a week the saved weeks show (ns.RankPace)
 function ns.CharacterPace(char)
@@ -273,6 +277,7 @@ local SOON = 0.5
 -- The AddOn was switched on or off: what happens while it is off is not noticed later
 function ns.RestartReadings()
     readBags, readWorn, lastHeld, watch = false, false, nil, nil
+    ns.StopGame()
     Queue(SOON)
 end
 
