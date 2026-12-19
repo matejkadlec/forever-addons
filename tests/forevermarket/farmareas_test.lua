@@ -10,12 +10,16 @@
 --     an elite 10 levels below you is none
 --   * areas of a zone with the same mobs worth killing are one row (a mob with under 1 in 10 of those points makes no
 --     difference), with and without elites apart
+--   * your own kills in the farm log's cells whose middle is inside the circle (FRV-702): 30 minutes of the mobs worth
+--     killing there are the area's pace in place of all of the above; such an area leaves a row of several spots unless
+--     its gold an hour is within 1% of theirs; the subzone most of all the kills there have is the area's name
 --   * By zone: one row per zone, its best area, ordered by the zone's second-best spot; the arrow goes to the nearest spot
 
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
-    "scan/GatherLog.lua", "trade/MiningData.lua", "trade/FarmAreas.lua", "trade/Farm.lua" }
+    "scan/GatherLog.lua", "trade/MiningData.lua", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
+    "trade/Farm.lua" }
 
 local function Load(files)
     return (H.LoadAddon("addons/ForeverMarket", files or FILES))
@@ -43,17 +47,17 @@ end
 
 -- What the pass knows of a mob: 75 kills an hour unless given
 local function Mob(name, value, extra)
-    local row = { mobName = name, perKill = value, luckKill = 0, kph = 75, minL = 57, maxL = 58, conf = "estimate", kills = 0,
+    local row = { mobName = name, perKill = value, luckKill = 0, kph = 75, minL = 57, maxL = 58, worth = "estimate", kills = 0,
         parts = {}, skinParts = {}, luckParts = {}, paceOwn = true, paceKill = value, paperKill = value, key = "1" }
     for k, v in pairs(extra or {}) do row[k] = v end
     return row
 end
 
-local function Rows(FM, fields, mobs, elites)
+local function Rows(FM, fields, mobs, elites, log)
     local function MobOf(npc) return mobs[npc] end
     local plans = {}
     for _, field in ipairs(fields) do
-        for _, area in ipairs(field.areas) do plans[#plans + 1] = FM.FarmAreaPlan(area, MobOf, elites) end
+        for _, area in ipairs(field.areas) do plans[#plans + 1] = FM.FarmAreaPlan(area, MobOf, elites, log) end
     end
     return FM.FarmAreaRows(plans, MobOf), plans
 end
@@ -258,8 +262,17 @@ H.test("farm areas: an area is named by its part of the map or by the subzone of
     Put(FM, field, FEL, 20, 300, 300, 20, 5)
     Search(FM, field)
     local function MobOf(npc) return HYJAL[npc] end
-    local plan = FM.FarmAreaPlan(field.areas[1], MobOf, false, { [FM.FarmCell(160, 160)] = "Shrine of Aessina" })
-    H.eq(plan.place, "Shrine of Aessina", "the subzone the farm log has for a cell there")
+    -- (FRV-702: the text most of the kills there have, until 1.193 the one most spawn points have)
+    local north, south, far = FM.FarmCell(165, 165), FM.FarmCell(165, 185), FM.FarmCell(500, 500)
+    local log = { cells = { [north] = { [FEL .. ""] = { k = 5, t = 200 } }, [south] = { ["77"] = { k = 9, t = 300 } },
+        [far] = { [FEL .. ""] = { k = 90, t = 3000 } } },
+        names = { [north] = "Shrine of Aessina", [south] = "The Scorched Grove", [far] = "Elsewhere" } }
+    local plan = FM.FarmAreaPlan(field.areas[1], MobOf, false, log)
+    H.eq(plan.place, "The Scorched Grove", "the subzone most of your kills there have, whatever you killed")
+    log.cells[north][FEL .. ""].k = 9
+    H.eq(FM.FarmAreaPlan(field.areas[1], MobOf, false, log).place, "Shrine of Aessina", "of two with as many the first by name")
+    log.names = { [far] = "Elsewhere" }
+    H.eq(FM.FarmAreaPlan(field.areas[1], MobOf, false, log).place, "north-west", "kills without a name: the compass")
     Near(plan.x, 17, "its middle mob, in percent", 1)
     H.eq(FM.FarmAreaPlan(field.areas[1], MobOf, false, {}).place, "north-west", "without one the compass")
 end)
@@ -291,7 +304,7 @@ H.test("farm areas: a row's items and sums are its mobs' by their points, its so
         return part
     end
     local mobs = {
-        [FEL] = Mob("Fel Beast", 2000, { conf = "yours", kills = 40, coins = 100, parts = { Part("8170", 1, 1000), Part("7", 0.1, 500) },
+        [FEL] = Mob("Fel Beast", 2000, { worth = "yours", kills = 40, coins = 100, parts = { Part("8170", 1, 1000), Part("7", 0.1, 500) },
             luckKill = 400, luckParts = { Part("50", 0.004, 100000) } }),
         [STALKER] = Mob("Fel Stalker", 2000, { coins = 500, minL = 55, parts = { Part("8170", 2, 1000, { cut = true, perDay = 40, hours = 2, units = 300 }) },
             luckKill = 0 }) }
@@ -306,6 +319,102 @@ H.test("farm areas: a row's items and sums are its mobs' by their points, its so
     Near(FM.FarmAreaParts(row, "luckParts")[1].rate, 0.003, "the rare drop's chance a kill there")
     H.eq(FM.FarmMobsText(row, 40), "Fel Beast, Fel Stalker", "the most common first")
     H.eq(FM.FarmMobsText(row, 15), "Fel Beast, +1", "a name that does not fit is counted")
+end)
+
+---------------------------------------------------------------- your own kills in an area (FRV-702)
+
+-- A meadow of 20 beasts worth 2000 (and 5 hounds worth 100) around (350, 350) yards, its model 75 kills an hour; a cell is
+-- 40 yards wide. Kills(list): the farm log's cells out of { x, y (yards), npc, kills, seconds }
+local function Meadow(FM, field, x, y)
+    Put(FM, field, FEL, 20, x, y, 20, 5)
+    Put(FM, field, HOUND, 5, x, y + 90, 20, 5)
+end
+local MEADOW_MOBS = { [FEL] = Mob("Fel Beast", 2000, { worth = "yours" }), [HOUND] = Mob("Hound", 100, { worth = "yours" }) }
+local function Kills(FM, list)
+    local cells = {}
+    for _, e in ipairs(list) do
+        local cell = FM.FarmCell(e[1] / SIDE * 1000, e[2] / SIDE * 1000)
+        cells[cell] = cells[cell] or {}
+        cells[cell][tostring(e[3])] = { k = e[4], t = e[5] }
+    end
+    return { cells = cells }
+end
+
+H.test("farm areas: your kills of the cells inside the circle, by mob (FRV-702)", function()
+    local FM = Load()
+    local field = Field(FM)
+    Meadow(FM, field, 300, 300)
+    Search(FM, field)
+    H.eq(#field.areas, 1, "one area")
+    local area = field.areas[1]
+    local cx, cy = field.x[area.at], field.y[area.at]
+    -- the cells around the centre: one whose middle is 120 yards away, one 170 yards away but with a corner inside
+    local function Middle(v) return (math.floor(v / 40) + 0.5) * 40 end
+    local near, out = { Middle(cx + 100), Middle(cy) }, { Middle(cx), Middle(cy + 172) }
+    H.eq(((near[1] - cx) ^ 2 + (near[2] - cy) ^ 2) ^ 0.5 <= 150, true, "inside")
+    H.eq(((out[1] - cx) ^ 2 + (out[2] - cy) ^ 2) ^ 0.5 > 150 and ((out[2] - 20 - cy) ^ 2) ^ 0.5 < 150, true, "its middle outside, an edge inside")
+    local mobs = FM.FarmAreaCells(area, Kills(FM, { { cx, cy, FEL, 30, 1000 }, { near[1], near[2], FEL, 10, 500 },
+        { near[1], near[2], HOUND, 4, 100 }, { out[1], out[2], FEL, 500, 9000 }, { 1900, 1900, FEL, 500, 9000 } }))
+    H.same(mobs, { [FEL] = { k = 40, t = 1500 }, [HOUND] = { k = 4, t = 100 } }, "summed over its cells alone")
+    H.same({ FM.FarmAreaCells(area, nil), FM.FarmAreaCells(area, {}), FM.FarmAreaCells(area, { cells = "broken" }) }, { {}, {}, {} },
+        "nothing logged, or nothing to read")
+    H.same({ FM.FarmAreaCells(area, { cells = { [FM.FarmCell(cx / 2, cy / 2)] = { [tostring(FEL)] = "x", a = { k = 1 }, ["5"] = { t = 3 } } } }) },
+        { {} }, "broken entries")
+end)
+
+H.test("farm areas: 30 minutes of the mobs worth killing are the area's pace, less are only told (FRV-702)", function()
+    local FM = Load()
+    local field = Field(FM)
+    Meadow(FM, field, 300, 300)
+    Search(FM, field)
+    local function Row(list, elites) return (Rows(FM, { field }, MEADOW_MOBS, elites, Kills(FM, list))[1]) end
+    local row = Row({ { 350, 350, FEL, 72, 3540 }, { 350, 350, HOUND, 300, 600 } })
+    H.eq(row.killed, 1, "the hounds are skipped")
+    Near(row.kph, 72 / 3540 * 3600, "72 kills in 59 minutes, the skipped hounds not among them")
+    Near(row.gph, row.kph * 2000, "its gold an hour at that pace")
+    Near(row.modelKph, 75, "and the modelled pace beside it")
+    H.same({ row.paceHere, row.measured.k, row.measured.t, row.conf }, { true, 72, 3540, "yours" }, "yours")
+    row = Row({ { 350, 350, FEL, 29, 720 } })
+    Near(row.kph, 75, "12 minutes: the model")
+    H.same({ row.paceHere, row.measured.counts, row.conf }, { nil, false, "estimate" }, "an estimate with what it has so far")
+    Near(row.measured.kph, 145, "29 kills in 12 minutes")
+    row = Row({ { 1500, 1500, FEL, 72, 3540 } })
+    H.same({ row.kph, row.measured }, { 75, nil }, "kills elsewhere: nothing")
+    Near(Row({ { 350, 350, FEL, 30, 1800 } }).kph, 60, "from 30 minutes on")
+    -- the elites beside it take their share of the model only: your pace was measured among them
+    for i = 0, 4 do FM.FarmFieldElite(field, 900, (300 + i * 20) / SIDE * 100, 470 / SIDE * 100) end
+    field.areas = {}
+    Search(FM, field)
+    row = Row({ { 350, 350, FEL, 72, 3540 } })
+    H.eq(row.danger ~= nil and row.danger.clear < 1, true, "elites at its edge")
+    Near(row.kph, 72 / 3540 * 3600, "the measured pace as it is")
+    Near(row.modelKph, 75 * row.danger.clear, "the model with their share off")
+end)
+
+H.test("farm areas: a measured spot leaves the row of several spots unless it brings as much (FRV-702)", function()
+    local FM = Load()
+    local field = Field(FM)
+    for i = 0, 2 do Meadow(FM, field, 300 + i * 600, 300) end -- three meadows alike
+    Search(FM, field)
+    local function Shown(list)
+        local out = {}
+        for i, row in ipairs(Rows(FM, { field }, MEADOW_MOBS, false, Kills(FM, list))) do
+            out[i] = string.format("%d spots, %.0f an hour%s", row.spots, row.kph, row.paceHere and ", measured" or "")
+        end
+        return table.concat(out, "; ")
+    end
+    H.eq(Shown({}), "3 spots, 75 an hour", "one row for the three")
+    H.eq(Shown({ { 350, 350, FEL, 50, 3600 } }), "2 spots, 75 an hour; 1 spots, 50 an hour, measured", "a slower one is a row of its own")
+    H.eq(Shown({ { 350, 350, FEL, 100, 3600 } }), "1 spots, 100 an hour, measured; 2 spots, 75 an hour", "so is a faster one")
+    H.eq(Shown({ { 350, 350, FEL, 75, 3600 } }), "3 spots, 75 an hour, measured", "one that brings as much stays, and shows first")
+    H.eq(Shown({ { 350, 350, FEL, 50, 3600 }, { 950, 350, FEL, 100, 3600 }, { 1550, 350, FEL, 100, 3600 } }),
+        "2 spots, 100 an hour, measured; 1 spots, 50 an hour, measured", "two measured alike are one row")
+    local ids = {}
+    for _, row in ipairs(Rows(FM, { field }, MEADOW_MOBS, false, Kills(FM, { { 350, 350, FEL, 50, 3600 }, { 950, 350, FEL, 100, 3600 } }))) do
+        H.eq(ids[row.id], nil, "each row an ID of its own")
+        ids[row.id] = true
+    end
+    H.eq(ids["616:" .. FEL], true, "the spots without a pace of yours keep the row's")
 end)
 
 ---------------------------------------------------------------- the tab's views (FRV-701)
@@ -380,6 +489,17 @@ H.test("farm table: Zone, By zone and the search over the rows (FRV-701)", funct
     local names = {}
     for i, c in ipairs(FM.FarmZoneChoices()) do names[i] = c.text end
     H.same(names, { "All zones", "Blasted Lands", "Elwynn Forest", "Mount Hyjal", "Scholomance" }, "the choices")
+    -- only the rows with your own pace at their place (FRV-702)
+    set.farmZone, set.farmMeasured = "", true
+    H.eq(Order(), "Elwynn Forest", "a herb node's is yours, no area's yet")
+    FM.farm.rows[2].paceHere = true
+    H.eq(Order(), "Elwynn Forest, Mount Hyjal", "the area you farmed for 30 minutes")
+    set.farmByZone = true
+    H.eq(Order(), "Mount Hyjal", "by zone: its zone")
+    set.farmByZone, FM.farm.rows[2].paceHere, FM.farm.rows[3].noRate = false, nil, true
+    H.eq(Order(), "", "a node without a pace is not measured either")
+    H.eq(FM.TableEmptyText("farm"), "Everything here is hidden by your filters: Only what I measured.", "which the empty list says")
+    set.farmMeasured, FM.farm.rows[3].noRate = false, nil
     set.farmZone = "Winterspring"
     H.eq(#FM.FarmZoneChoices(), 6, "the zone chosen stays a choice without a row")
     H.eq(Order(), "", "and hides the others")
@@ -388,4 +508,35 @@ H.test("farm table: Zone, By zone and the search over the rows (FRV-701)", funct
     local ids = {}
     for _, row in ipairs(FM.TableTabRows("farm")) do ids[row.id or row.zone] = true end
     H.same({ ids["616:centre"], ids["zone:616"], ids["Elwynn Forest"] }, { true, true, true }, "areas, zones and the others")
+end)
+
+H.test("farm tooltip: an area's measured and modelled pace, or what it has so far (FRV-702)", function()
+    local FM = Load({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Legacy.lua",
+        "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
+        "trade/Farm.lua", H.MARKET_TABLE })
+    FM.InitializeSavedData()
+    local function Text(fields)
+        local r = AreaRow("Mount Hyjal", 616, "centre", { 150000 }, { "Hyjal Bear" })
+        r.mobs[1].row = Mob("Hyjal Bear", 2000, { dropSource = "your kills", coins = 0, loot = 0 })
+        r.minL, r.maxL, r.perKill, r.kph, r.modelKph, r.paceOwn, r.paceSame = 57, 58, 2000, 70, 70, true, true
+        r.paceFrom, r.paceTo, r.conf, r.luck, r.mobName = 56, 60, "estimate", 0, "centre, Hyjal Bear"
+        for k, v in pairs(fields or {}) do r[k] = v end
+        local out = {}
+        for i, line in ipairs(FM.TableUI.RowLines({ farm = true }, r)) do
+            out[i] = (line.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        end
+        return table.concat(out, "\n")
+    end
+    local function Has(text, part, what) H.eq(text:find(part, 1, true) ~= nil, true, what .. ": " .. text) end
+    local here = Text({ kph = 73.2, paceHere = true, conf = "yours", measured = { k = 72, t = 3540, kph = 73.2, counts = true } })
+    Has(here, "Measured:  73 kills an hour over 59 minutes here", "your pace there")
+    Has(here, "Modelled:  70  your pace for level 56 to 60", "beside the model and what it is made of")
+    H.eq(here:find("Confidence", 1, true), nil, "your own numbers need no word")
+    H.eq(here:find("Kills per hour", 1, true), nil, "no third pace")
+    local few = Text({ measured = { k = 6, t = 749, kph = 28.8, counts = false } })
+    Has(few, "Kills per hour:  70  your pace for level 56 to 60", "the model")
+    Has(few, "Measured so far:  29 an hour over 12 minutes (not counted yet)", "what it has so far")
+    Has(few, "Confidence:  Estimate  your pace at their level, until 30 minutes of kills here", "your drops at a modelled pace")
+    H.eq(Text({ measured = { k = 1, t = 20, kph = 180, counts = false } }):find("Measured", 1, true), nil, "a first kill is no pace")
+    H.eq(Text():find("Measured", 1, true), nil, "none")
 end)

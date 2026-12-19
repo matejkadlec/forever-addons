@@ -46,11 +46,13 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
-    "scan/GatherLog.lua", "trade/MiningData.lua", "trade/FarmAreas.lua", "trade/Farm.lua" }
+    "scan/GatherLog.lua", "trade/MiningData.lua", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
+    "trade/Farm.lua" }
 
 -- with the seed log and the seed's worth (FRV-526, FRV-528): a herb seed at its Best
 local SEED_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "scan/FarmLog.lua",
-    "scan/GatherLog.lua", "scan/SeedLog.lua", "trade/Seeds.lua", "trade/FarmAreas.lua", "trade/Farm.lua" }
+    "scan/GatherLog.lua", "scan/SeedLog.lua", "trade/Seeds.lua", "trade/FarmPlayers.lua", "trade/FarmAreas.lua",
+    "trade/Farm.lua" }
 
 local function Load(files)
     local FM, env = H.LoadAddon("addons/ForeverMarket", files or FILES)
@@ -99,6 +101,8 @@ end)
 -- opts.gather = the gather log's lines (FRV-525), opts.herb the character's Herbalism and opts.mine its Mining
 -- (FRV-538; none without them);
 -- opts.usual[id] = the item's usual price, or { 7 days ago, now } (FRV-694; none without it);
+-- opts.players = other players' counts (FRV-699): [npcId] = a mob of DropTablesData, opts.format its layout (1); opts.quest
+-- [id] = the item is a quest item;
 -- opts.seedFiles loads the seed log and the seed's worth too, opts.seeds = the seed log's lines (FRV-526, FRV-528)
 local function Pass(npcs, drops, opts)
     opts = opts or {}
@@ -113,6 +117,10 @@ local function Pass(npcs, drops, opts)
         return "Item", nil, nil, nil, nil, nil, nil, nil, nil, nil, vendor
     end
     env.ForeverArtisanSkinningDB = opts.skins
+    if opts.players then
+        env.DropTablesData = { format = opts.format or 1, GetMob = opts.getMob or function(id) return opts.players[id] end }
+    end
+    env.C_Item = { GetItemInfoInstant = function(id) return id, "", "", "", 1, (opts.quest or {})[id] and 12 or 7, 0 end }
     local modules = {
         QuestieDB = { NPCPointers = npcs, GetNPC = function(_, id) return npcs[id] end,
             QueryItemSingle = function(id, field) return field == "npcDrops" and (opts.npcDrops or {})[id] or nil end },
@@ -343,13 +351,27 @@ H.test("farm pace: yours after 30 minutes of farming with a kill, else the defau
     H.same({ FM.FarmPace(nil, nil, 25) }, { 25, false }, "nothing logged")
 end)
 
-H.test("farm conf: yours from your own drops, pace and skins, else an estimate (FRV-701)", function()
+H.test("farm conf: whose drops, whose skin and whose pace decide it, the weakest of them (FRV-699, FRV-702)", function()
     local FM = Load()
-    H.eq(FM.FarmConf({ drops = true, paceOwn = true }), "yours", "20+ of your kills at your pace")
-    H.eq(FM.FarmConf({ drops = false, paceOwn = true }), "estimate", "Questie's rates or an average")
-    H.eq(FM.FarmConf({ drops = true, paceOwn = false }), "estimate", "the default pace")
-    H.eq(FM.FarmConf({ drops = true, paceOwn = true, skinGuess = true }), "estimate", "a skin of other mobs")
-    H.eq(FM.FarmConf({ drops = true, noRate = true }), "yours", "a dungeon's mob has no pace to guess")
+    local worth = {}
+    for _, case in ipairs({ { "your kills" }, { "your kills", "ForeverArtisan" }, { "your kills", "your skins" },
+        { "your kills", "its kind" }, { "your kills", "players" }, { "your kills", "known skin" }, { "your kills", "its level" },
+        { "players" }, { "players", "your skins" }, { "players", "its level" }, { "Questie", "your skins" }, { nil, "players" } }) do
+        worth[#worth + 1] = FM.FarmWorth(case[1], case[2])
+    end
+    H.same(worth, { "yours", "yours", "yours", "yours", "players", "estimate", "estimate", "players", "players", "estimate",
+        "estimate", "estimate" }, "what a kill is worth: your skins of its kind are yours, a known leather is a guess")
+    H.eq(FM.FarmConf({ worth = "yours", paceOwn = true }), "yours", "a mob's row: your pace at its level is enough")
+    H.eq(FM.FarmConf({ worth = "yours", paceOwn = false }), "estimate", "the default pace")
+    H.eq(FM.FarmConf({ worth = "yours", noRate = true }), "yours", "a dungeon's mob has no pace to guess")
+    H.eq(FM.FarmConf({ worth = "players", paceOwn = true }), "players", "other players' drops")
+    H.eq(FM.FarmConf({ worth = "estimate", paceOwn = true }), "estimate", "Questie's rates or an average")
+    -- an area's row (FRV-702)
+    H.eq(FM.FarmConf({ worth = "yours", area = true, paceOwn = true }), "estimate", "an area whose pace is worked out")
+    H.eq(FM.FarmConf({ worth = "yours", area = true, paceHere = true }), "yours", "and one you measured there")
+    H.eq(FM.FarmConf({ worth = "players", area = true, paceOwn = true }), "players", "other players' drops at your level's pace")
+    H.eq(FM.FarmConf({ worth = "players", area = true, paceHere = true }), "players", "or at your own pace there")
+    H.eq(FM.FarmConf({ worth = "players", area = true }), "estimate", "never at the default pace")
 end)
 
 H.test("farm average: every item of your corpses within 3 levels, AH-priced gear too, not Questie's rated items", function()
@@ -884,7 +906,7 @@ H.test("farm pass: a beast never killed is valued without humanoids' loot, its s
     H.same({ stag.lootKind, stag.coins, stag.coinsSource, stag.lootKills, stag.conf }, { "beast", 0, nil, 60, "estimate" },
         "the beasts' average, no coins, a guess")
     Near(stag.loot, 100, "half a fang a kill, no green")
-    H.same({ stag.skinSource, stag.skinN, stag.skinMobs, stag.skinLeather, stag.skinGuess }, { "its kind", 60, 1, "248825", true },
+    H.same({ stag.skinSource, stag.skinN, stag.skinMobs, stag.skinLeather }, { "its kind", 60, 1, "248825" },
         "the skins of its kind")
     Near(stag.skin, 0.5 * 10000 + 0.05 * 50000 + 0.45 * 1000, "by the measured shares")
     H.eq(rows["Hyjal Bear"].skinSource, "its kind", "the bear's own 60 skins are in it")
@@ -1528,7 +1550,7 @@ H.test("farm pass: a beast you never skinned gets the skin of its level, a spide
         filters = { farmMinLevel = 45, farmMaxLevel = 62 } }
     local rows = Pass60(npcs, drops, opts)
     local bear = rows["Shardtooth Mauler"]
-    H.same({ bear.skinSource, bear.skinN, bear.skinMobs, bear.skinGuess, bear.conf }, { "its level", 20, 1, true, "estimate" },
+    H.same({ bear.skinSource, bear.skinN, bear.skinMobs, bear.conf }, { "its level", 20, 1, "estimate" },
         "the wolf's 20 skins, a guess; not the Fel Leather of Hyjal's bear")
     Near(bear.skin, 0.5 * 1000 + 1 * 100, "half a Rugged and one Thick Leather a skin")
     H.same({ rows["Skinned Wolf"].skinSource, rows["Hyjal Bear"].skinSource }, { "your skins", "its kind" }, "the others as before")
@@ -1566,7 +1588,7 @@ H.test("farm tooltip: whose pace and which skins a row counts (FRV-695, FRV-698)
     FM.InitializeSavedData()
     local row = { mobName = "Shardtooth Mauler", minL = 56, maxL = 57, zone = "Winterspring", conf = "estimate", dropSource = "Questie",
         kph = 55, gph = 100000, perKill = 2000, coins = 0, items = 0, loot = 0, parts = {}, skin = 2000, luck = 0, luckKill = 0,
-        luckParts = {}, skinSource = "its level", skinGuess = true, skinN = 152, skinMobs = 19, skinKey = "8170",
+        luckParts = {}, skinSource = "its level", skinN = 152, skinMobs = 19, skinKey = "8170",
         skinParts = { { key = "8170", rate = 0.5, value = 900, per = 450, ah = true } } }
     local function Text(fields)
         local r = {}
@@ -1590,4 +1612,212 @@ H.test("farm tooltip: whose pace and which skins a row counts (FRV-695, FRV-698)
     Has(Text({ paceOwn = true }), "your pace over all levels", "every level's")
     Has(Text({ paceOwn = false }), "default, until 30 minutes of your kills", "the default")
     H.eq(Text({ paceOwn = true, conf = "yours" }):find("Confidence", 1, true), nil, "your own numbers need no word")
+end)
+
+---------------------------------------------------------------- other players' counts (FRV-699, trade/FarmPlayers.lua)
+
+-- A mob as Forever Drop Tables Data has it (made-up numbers): what a solo player's kills gave, items = { [id] = { corpses
+-- that held it, units } }, skins = { skins, { [id] = { corpses, units } } }
+local function Counts(kills, lootable, opened, copper, items, skins)
+    local function Items(list)
+        local out = {}
+        for id, n in pairs(list or {}) do out[id] = { drops = n[1], qty = n[2] } end
+        return out
+    end
+    return { name = "Sand Scorpid", buckets = { [1] = { kills = kills, lootable = lootable, opened = opened, money = { copper = copper, drops = 5 },
+        items = Items(items) } }, skins = skins and { skinned = skins[1], items = Items(skins[2]) } or nil }
+end
+
+H.test("farm players: per kill = the share of kills that left loot x what a looted corpse held, solo kills only", function()
+    local _, FM, env = Pass({}, {}, { players = {} })
+    local mobs = {
+        [1] = Counts(200, 100, 50, 10000, { [4306] = { 10, 25 }, [99] = { 2, 2 } }, { 20, { [8170] = { 10, 15 }, [15408] = { 1, 1 } } }),
+        [2] = Counts(40, 40, 19, 500, { [4306] = { 10, 10 } }, { 9, { [8170] = { 9, 9 } } }),
+        [3] = { buckets = { [5] = Counts(900, 900, 900, 90000, {}).buckets[1] } },
+    }
+    env.DropTablesData.GetMob = function(id) return mobs[id] end
+    local mob = FM.FarmPlayersMob(1)
+    H.same({ mob.corpse.corpses, mob.corpse.coins }, { 50, 100 }, "half of the kills left loot, 200 copper a looted corpse")
+    H.same(mob.corpse.drops, { { key = "99", rate = 0.02, chance = 0.02, seen = 2 }, { key = "4306", rate = 0.25, chance = 0.1, seen = 10 } },
+        "units and chance a kill")
+    H.same(mob.skins, { n = 20, items = { ["8170"] = 15, ["15408"] = 1 } }, "its skins, the one seen once too")
+    H.eq(FM.FarmPlayersMob(2), nil, "under 20 looted corpses and under 10 skins: nothing")
+    H.eq(FM.FarmPlayersMob(3), nil, "a group's kills are no measure for one player")
+    H.eq(FM.FarmPlayersMob(4), nil, "a mob it does not know")
+end)
+
+H.test("farm players: another layout, a missing or broken field or an error gives nothing and no error", function()
+    local _, FM, env = Pass({}, {}, { players = {} })
+    local mob
+    env.DropTablesData.GetMob = function() return mob end
+    local function Broken(change)
+        mob = Counts(50, 40, 30, 600, { [4306] = { 10, 10 } }, { 12, { [8170] = { 9, 9 } } })
+        change(mob, mob.buckets[1])
+        local out = FM.FarmPlayersMob(1)
+        return out and ((out.corpse and "corpse" or "") .. (out.skins and "skins" or "")) or "nothing"
+    end
+    H.eq(Broken(function() end), "corpseskins", "whole")
+    H.eq(Broken(function(_, solo) solo.opened = nil end), "skins", "no looted corpses")
+    H.eq(Broken(function(_, solo) solo.lootable = "40" end), "skins", "a text for a number")
+    H.eq(Broken(function(_, solo) solo.money = nil end), "skins", "no money")
+    H.eq(Broken(function(_, solo) solo.items = nil end), "skins", "no items")
+    H.eq(Broken(function(_, solo) solo.items[4306] = 10 end), "skins", "an item that is a number")
+    H.eq(Broken(function(_, solo) solo.items[4306].qty = {} end), "skins", "units that are none")
+    H.eq(Broken(function(m) m.buckets = nil end), "skins", "no kills")
+    H.eq(Broken(function(m) m.skins.skinned = nil end), "corpse", "no number of skins")
+    H.eq(Broken(function(m) m.skins.items = {} end), "corpse", "skins that gave nothing")
+    H.eq(Broken(function(m) m.buckets, m.skins = 1, 1 end), "nothing", "neither")
+    mob = "a text"
+    H.eq(FM.FarmPlayersMob(1), nil, "no table")
+    env.DropTablesData.GetMob = function() error("broken") end
+    H.eq(FM.FarmPlayersMob(1), nil, "an error in the other AddOn")
+    H.same({ FM.FarmPlayersInstalled(), FM.FarmPlayersOn() }, { true, true }, "it is there")
+    FM.GetSettings().farmDropTables = false
+    H.same({ FM.FarmPlayersInstalled(), FM.FarmPlayersOn() }, { true, false }, "the setting")
+    FM.GetSettings().farmDropTables = true
+    env.DropTablesData.format = 2
+    H.same({ FM.FarmPlayersInstalled(), FM.FarmPlayersOn(), FM.FarmPlayersMob(1) }, { false, false }, "another layout")
+    env.DropTablesData = { format = 1 }
+    H.eq(FM.FarmPlayersInstalled(), false, "no GetMob")
+    env.DropTablesData = nil
+    H.same({ FM.FarmPlayersInstalled(), FM.FarmPlayersOn(), FM.FarmPlayersMob(1) }, { false, false }, "not installed")
+end)
+
+H.test("farm skin source: other players' skins after 5 of your own and your skins of its kind, before every guess (FRV-699)", function()
+    local FM = Load()
+    H.same({ FM.FarmSkinSource(0, 0, false, nil, true, 12), FM.FarmSkinSource(4, 4, false, nil, false, 12),
+        FM.FarmSkinSource(0, 0, true, 10, false, 12) }, { "players", "players", "players" }, "before the level's and the known leather")
+    H.same({ FM.FarmSkinSource(5, 0, false, nil, true, 12), FM.FarmSkinSource(0, 5, false, nil, true, 12),
+        FM.FarmSkinSource(0, 0, true, 50, false, 12) }, { "ForeverArtisan", "your skins", "its kind" }, "your own first")
+    H.eq(FM.FarmSkinSource(1, 0, false, nil, false, nil), "ForeverArtisan", "without them one skin counts, as before")
+end)
+
+-- A scorpid nobody here killed, an ogre with 20 kills and one with 19, a beast with 3 skins of yours
+local PLAYER_NPCS, PLAYER_DROPS, PLAYER_OPTS
+do
+    local world = {}
+    for i = 1, 20 do world[i] = { i, i } end
+    world = { [1377] = world }
+    PLAYER_NPCS = { [11735] = Npc("Sand Scorpid", nil, world), [60] = Npc("Plain Ogre", nil, world), [61] = Npc("New Ogre", nil, world),
+        [62] = Npc("Sand Wolf", nil, world) }
+    -- 20401: a quest item Questie rates at 50%; 4306 cloth, which other players' counts know better
+    PLAYER_DROPS = { [20401] = { [11735] = 50 }, [4306] = { [11735] = 1, [61] = 40 } }
+    local function Own(n, kills, skins)
+        return { n = n, lv = 55, l = kills, k = kills, c = kills * 100, s = skins or 0, d = { ["777"] = kills }, sk = skins and { ["8170"] = skins } or {} }
+    end
+    PLAYER_OPTS = { quest = { [20401] = true }, vendor = { [777] = 10, [20401] = 100, [4306] = 400, [8170] = 1000, [500] = 50000 },
+        farm = { active = 1800, kills = 50, skinRepair = 1, mobs = { ["60"] = Own("Plain Ogre", 20), ["61"] = Own("New Ogre", 19),
+            ["62"] = Own("Sand Wolf", 20, 3) } },
+        players = {
+            [11735] = Counts(100, 50, 40, 8000, { [4306] = { 20, 40 }, [500] = { 2, 2 } }, { 10, { [8170] = { 5, 10 } } }),
+            [60] = Counts(100, 100, 100, 100000, {}), [61] = Counts(100, 100, 100, 100000, {}),
+            [62] = Counts(100, 100, 100, 100000, {}, { 10, { [8170] = { 10, 30 } } }) } }
+end
+
+local function PlayersPass(change)
+    local opts = {}
+    for k, v in pairs(PLAYER_OPTS) do opts[k] = v end
+    for k, v in pairs(change or {}) do opts[k] = v end
+    return Pass(PLAYER_NPCS, PLAYER_DROPS, opts)
+end
+
+H.test("farm pass: a mob you never killed takes corpse and skin from other players' counts, with Questie's quest items (FRV-699)", function()
+    local rows = PlayersPass()
+    local scorpid = rows["Sand Scorpid"]
+    H.same({ scorpid.dropSource, scorpid.dropCorpses, scorpid.coinsSource, scorpid.questItems }, { "players", 40, "players", 1 }, "the source")
+    Near(scorpid.coins, 100, "200 copper a looted corpse, half of the kills left one")
+    local rates = {}
+    for _, part in ipairs(scorpid.parts) do rates[part.key] = part.rate end
+    H.same(rates, { ["4306"] = 0.5, ["20401"] = 0.5 }, "their cloth, not Questie's 1%; the quest item at Questie's rate")
+    Near(scorpid.items, 0.5 * 400 + 0.5 * 100, "what they are worth")
+    H.same({ #scorpid.luckParts, scorpid.luckParts[1].key, scorpid.luckParts[1].rate }, { 1, "500", 0.025 }, "a drop seen twice is luck")
+    H.same({ scorpid.loot, scorpid.lootKills }, { 0, nil }, "none of your average on top")
+    H.same({ scorpid.skinSource, scorpid.skinN, scorpid.skin }, { "players", 10, 1000 }, "2 leathers in 2 skins")
+    H.same({ scorpid.worth, scorpid.conf }, { "players", "players" }, "Conf.: Players")
+    local ogre = rows["Plain Ogre"]
+    H.same({ ogre.dropSource, ogre.coins, ogre.conf }, { "your kills", 100, "yours" }, "20 kills of yours keep their own")
+    H.same({ rows["New Ogre"].dropSource, rows["New Ogre"].coins }, { "players", 1000 }, "19 do not")
+    H.same({ rows["Sand Wolf"].dropSource, rows["Sand Wolf"].skinSource, rows["Sand Wolf"].skin, rows["Sand Wolf"].conf },
+        { "your kills", "players", 3000, "players" }, "your drops, their skins until 5 of yours")
+    H.eq(PlayersPass({ skill = 0 })["Sand Scorpid"].skinSource, nil, "no skin without Skinning")
+end)
+
+H.test("farm pass: a drop of other players' counts that falls less than once an hour is luck (FRV-699)", function()
+    -- 100 kills an hour: 3 of 400 corpses are 0.75 an hour, 5 of them 1.25
+    local scorpid = PlayersPass({ players = { [11735] = Counts(400, 400, 400, 0, { [500] = { 3, 3 }, [4306] = { 5, 5 } }) } })["Sand Scorpid"]
+    H.same({ #scorpid.luckParts, scorpid.luckParts[1].key }, { 1, "500" }, "the rarer one")
+    H.eq(scorpid.parts[1].key, "20401", "the quest item ...")
+    H.eq(scorpid.parts[2].key, "4306", "... and the one more common than once an hour are in Gold/h")
+end)
+
+H.test("farm pass: without the counts, with another layout or the setting off the rows are the estimates as before (FRV-699)", function()
+    local function Sum(rows)
+        local out = {}
+        for _, name in ipairs({ "Sand Scorpid", "Plain Ogre", "New Ogre", "Sand Wolf" }) do
+            local r = rows[name]
+            out[#out + 1] = string.format("%s %s %s %s %.2f %.2f", name, r.dropSource, tostring(r.skinSource), r.conf, r.perKill, r.luck)
+        end
+        return table.concat(out, "; ")
+    end
+    local rows, plain, env = Pass(PLAYER_NPCS, PLAYER_DROPS, (function()
+        local opts = {}
+        for k, v in pairs(PLAYER_OPTS) do opts[k] = v end
+        opts.players = nil
+        return opts
+    end)())
+    local before = Sum(rows)
+    H.eq(rows["Sand Scorpid"].dropSource, "Questie", "Questie's rates")
+    H.eq(Sum((PlayersPass({ format = 2 }))), before, "another layout")
+    H.eq(Sum((PlayersPass({ players = {} }))), before, "a mob they do not know")
+    H.eq(Sum((PlayersPass({ getMob = function() error("broken") end }))), before, "an error in the other AddOn")
+    H.eq(Sum((PlayersPass({ players = { [11735] = { buckets = { [1] = { kills = 100 } } } } }))), before, "missing fields")
+    H.same({ plain.FarmWaits(), env.DropTablesData }, {}, "nothing waits")
+    -- the setting: a change waits for Refresh (FRV-673)
+    local _, FM = PlayersPass()
+    FM.AutoRefresh = function() return true end
+    H.eq(FM.FarmWaits(), nil, "nothing changed")
+    FM.GetSettings().farmDropTables = false
+    H.eq(FM.FarmWaits(), "settings changed", "switched off: it waits")
+    FM.ComputeFarm()
+    local off = {}
+    for _, row in pairs(FM.farm.mobs) do off[row.mobName] = row end
+    H.eq(Sum(off), before, "off: as without the AddOn")
+    H.eq(FM.FarmWaits(), nil, "and nothing waits any more")
+end)
+
+H.test("farm tooltip: other players' corpses and skins with their numbers, once the credit (FRV-699)", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
+        "trade/Places.lua", "trade/Legacy.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua",
+        "trade/FarmPlayers.lua", "trade/FarmAreas.lua", "trade/Farm.lua", H.MARKET_TABLE })
+    FM.InitializeSavedData()
+    local CREDIT = "Drop chances from Forever Drop Tables, CC BY-SA 4.0"
+    local function Text(r)
+        local out = {}
+        for i, line in ipairs(FM.TableUI.RowLines({ farm = true }, r)) do
+            out[i] = (line.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        end
+        return table.concat(out, "\n")
+    end
+    local function Has(text, part, what) H.eq(text:find(part, 1, true) ~= nil, true, what .. ": " .. text) end
+    local mob = { npc = 11735, mobName = "Sand Scorpid", minL = 54, maxL = 56, zone = "Silithus", conf = "players", worth = "players",
+        dropSource = "players", dropCorpses = 79, questItems = 1, coinsSource = "players", kills = 0, kph = 60, gph = 60000, perKill = 1000,
+        coins = 0, items = 500, loot = 0, parts = {}, skin = 500, skinSource = "players", skinN = 17, skinKey = "8170", luck = 0, luckKill = 0,
+        luckParts = {}, skinParts = { { key = "8170", rate = 0.5, value = 1000, per = 500 } }, paceOwn = true }
+    local own = Text(mob)
+    Has(own, "Confidence:  Players", "Conf.'s word")
+    Has(own, "as the drops from 79 corpses of other players, quest items at Questie's rates", "the corpses")
+    Has(own, "17 skins of other players", "the skins")
+    local _, n = own:gsub(CREDIT:gsub("%p", "%%%0"), "")
+    H.eq(n, 1, "the credit once")
+    local area = { area = true, id = "1377:11735", zoneId = 1377, zone = "Silithus", place = "north", mainMob = "Sand Scorpid",
+        mobName = "north, Sand Scorpid", x = 50, y = 20, minL = 54, maxL = 56, perKill = 1000, kph = 60, gph = 60000, conf = "players",
+        worth = "players", killed = 1, spots = 1, centres = {}, luck = 0, paceOwn = true,
+        mobs = { { npc = 11735, name = "Sand Scorpid", n = 10, share = 1, killed = true, row = mob } } }
+    local text = Text(area)
+    Has(text, "(79 corpses of other players, quest items at Questie's rates)", "an area's mob")
+    Has(text, "(17 skins of other players)", "and its skin")
+    Has(text, "Confidence:  Players  other players' drops, until 20 kills of yours; other players' skins, until 5 of yours", "why")
+    Has(text, CREDIT, "the credit")
+    mob.dropSource, mob.skinSource, mob.coinsSource = "your kills", "your skins", "your kills"
+    H.eq(Text(area):find("Forever Drop Tables", 1, true), nil, "none without their numbers")
 end)

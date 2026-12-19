@@ -149,6 +149,8 @@ FM.DEFAULTS = {
     rowTipHints = true, -- "Click hints" at the bottom of a row tooltip
     rowTipShiftFull = true, -- "Show full tooltip while holding Shift" (FRV-553): Shift held on a row, its full tooltip
     databaseClick = true, -- Ctrl+Alt+click an item anywhere: the marketplace's Items tab with it found (FRV-77)
+    farmDropTables = true, -- "Use Forever Drop Tables Data" (Settings > Marketplace > Farm, FRV-699): with that AddOn
+                           -- installed Farm reads other players' drops and skins of mobs you have not killed often
     stockOtherChars = true, -- "Count my other characters" (Settings > Marketplace, FRV-11): what your other characters
                             -- hold shows in the item and row tooltips ("Also on") and counts in Picks (scan/Characters.lua)
     -- Upgrades tab (FRV-203, FRV-205): the rarities listed (item quality -> checked), the slots (an equipLoc set to false
@@ -1281,6 +1283,7 @@ FM.FILTER_DEFAULTS = {
                           -- against the item's buyers (FM.FarmDepthValue)
     farmZone = "",        -- Zone (Farm, FRV-701): the rows of this zone or dungeon only, by the name they show; "" = all
     farmByZone = false,   -- By zone (Farm, FRV-701): one row per zone instead of its areas (FM.FarmZoneRows)
+    farmMeasured = false, -- Only what I measured (Farm, FRV-702): the rows with your own pace there (FM.FarmMeasured)
 }
 FM.FILTER_SETS = { "picks", "latest", "flips", "learn", "farm" }
 
@@ -1300,7 +1303,7 @@ FM.FILTER_TABS = {
     profitable = { latest = true }, learnProfitable = { learn = true }, skillUp = { picks = true, latest = true },
     farmMinLevel = { farm = true }, farmMaxLevel = { farm = true }, farmElites = { farm = true },
     farmDungeons = { farm = true }, farmNodes = { farm = true }, farmSession = { farm = true },
-    farmZone = { farm = true }, farmByZone = { farm = true },
+    farmZone = { farm = true }, farmByZone = { farm = true }, farmMeasured = { farm = true },
 }
 
 -- Whole numbers within each box's range: the caps from 0, the thresholds from 1 (0 or empty becomes 1; the shares are

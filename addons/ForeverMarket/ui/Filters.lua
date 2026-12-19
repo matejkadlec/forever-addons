@@ -170,6 +170,9 @@ local OPTIONS = {
         tip = "Only what is in this zone or dungeon (default: all zones)." },
     { key = "farmByZone", label = "By zone",
         tip = "One line per zone: its best area, what that brings an hour, and under Spots how many of the zone's spots come within 80% of it. Sorted by the gold per hour of the zone's second-best spot, so a zone where you can move on when somebody else is there comes first (default off)." },
+    -- FRV-702: the rows whose pace is measured at their very place, at once too
+    { key = "farmMeasured", label = "Only what I measured",
+        tip = "Only the areas where you have killed for 30 minutes or more, with your own kills per hour there, and the herb nodes and ore veins with your gathers per hour (default off)." },
 }
 
 -- Zone's choices (FRV-701): all, then the zones and dungeons of Farm's rows by name; the one chosen stays in the list
@@ -198,13 +201,14 @@ for _, opt in ipairs(OPTIONS) do OPTION_BY_KEY[opt.key] = opt end
 -- and not in its dialog: Craft's Profitable and Skill up, Learn's Profitable, Flip's three exclusions (Flip has
 -- no dialog since then; FRV-327 brought Exclude vendor flips and Exclude AH flips with the Vendor tab's rows). The same
 -- keys, values, defaults and storage as in the dialog (the tab's set, FM.TableFilters); a change applies at once. Farm's
--- Zone and By zone (FRV-701) sit right of its Filters button, whose dialog keeps what its pass reads.
+-- Zone, By zone (FRV-701) and Only what I measured (FRV-702) sit right of its Filters button, whose dialog keeps what
+-- its pass reads.
 -- Picks keeps all of its filters in the dialog: its row is full
 FM.FILTER_ROW = {
     latest = { "profitable", "skillUp" },
     learn = { "learnProfitable" },
     flips = { "noDip", "noVendor", "noFlip" },
-    farm = { "farmZone", "farmByZone" },
+    farm = { "farmZone", "farmByZone", "farmMeasured" },
 }
 -- A row option's tooltip where the dialog's words fit another tab (Picks): Flip's own
 local ROW_TIP = {

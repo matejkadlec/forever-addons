@@ -181,6 +181,13 @@ local function AuctionatorTip()
     return FM.AUCTIONATOR_MISSING .. "\n\n" .. text
 end
 
+-- Farm's third source (FRV-699, trade/FarmPlayers.lua): greyed without the AddOn, and why
+local function DropTablesTip()
+    local text = "On (the default): until you have killed a mob 20 times, Farm takes its coins and drops from the kills other players sent to Forever Drop Tables, and its skin until you have 5 of your own; Conf. says \"Players\" there. Off: Questie's drop rates and your averages, as without that AddOn. A change counts at the next Refresh of Farm."
+    if FM.FarmPlayersInstalled() then return text end
+    return FM.FARM_PLAYERS_MISSING .. "\n\n" .. text
+end
+
 -- "Deep scan when the AH opens": how you start one yourself, the button only while it shows (FRV-596)
 local function AutoScanTip()
     return "A deep scan of the whole Auction House each time you open it, every 15 minutes at most (the AH allows one per 15 minutes). Off: only when you start one ("
@@ -1377,6 +1384,11 @@ function BUILD.Marketplace(tab)
     g = Group(tab, "Rows")
     MinProfitRows(g, "tableMinCraft", "Min. Craft profit when \"Profitable\" is checked", "Min. Craft profit")
     MinProfitRows(g, "tableMinFlip", "Min. Flip profit", "Min. Flip profit")
+    EndGroup(g)
+
+    g = Group(tab, "Farm")
+    Check(g, { key = "farmDropTables", part = "market", label = "Use Forever Drop Tables Data", tip = DropTablesTip,
+        needs = FM.FarmPlayersInstalled })
     EndGroup(g)
 
     -- FRV-11: what your other characters hold, in the tooltips ("Also on") and in Picks; FRV-12: their professions on

@@ -353,7 +353,8 @@ local function BuildRows(tab, lookup)
     if not lookup then view.outliers = 0 end
     -- Flip: Exclude dip flips of its filters (FRV-259, on by default)
     local noDip = tab.id == "flips" and FM.TableFilters("flips").noDip == true
-    -- Farm (FRV-701): the zone chosen, and one line per zone; a sticky window finds its row with every choice of them
+    -- Farm (FRV-701): the zone chosen, only the rows with a measured pace (FRV-702), and one line per zone; a sticky window
+    -- finds its row with every choice of them
     local farmSet = tab.farm and not lookup and FM.TableFilters("farm") or nil
     local zoneOnly = farmSet and farmSet.farmZone ~= "" and farmSet.farmZone or nil
     for _, row in ipairs(source) do
@@ -370,6 +371,9 @@ local function BuildRows(tab, lookup)
             if zoneOnly and row.zone ~= zoneOnly then
                 keep = false
                 Drop("Zone")
+            elseif farmSet and farmSet.farmMeasured and not FM.FarmMeasured(row) then
+                keep = false
+                Drop("Only what I measured")
             elseif needle and not string_find(string_lower(FM.FarmRowText(row)), needle, 1, true) then
                 keep = false
                 dropped.search = dropped.search + 1

@@ -250,7 +250,8 @@ local DEFAULTS = { learn = true, overLevel = false, overLevelCap = 5, overSkill 
     farmDungeons = false, -- no dungeon mobs (FRV-303)
     farmNodes = true, -- herb nodes from your own gathers (FRV-525)
     farmSession = 2, -- a session of 2 hours (FRV-599)
-    farmZone = "", farmByZone = false } -- every zone, its areas one by one (FRV-701)
+    farmZone = "", farmByZone = false, -- every zone, its areas one by one (FRV-701)
+    farmMeasured = false } -- measured or not (FRV-702)
 
 local function With(changes)
     local set = {}

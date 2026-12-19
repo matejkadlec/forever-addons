@@ -420,7 +420,38 @@ local function FarmAverageOf(r)
         r.dungeon and " in dungeons" or "", r.lootKills == 1 and "1 corpse" or string_format("%d corpses", r.lootKills or 0))
 end
 
--- The kills per hour of an area's or a mob's row and why that many, with the value without the market's depth
+-- A number of things in words: "1 corpse", "79 corpses"
+local function Counted(n, what)
+    return string_format("%s %s%s", Count(n or 0), what, n == 1 and "" or "s")
+end
+
+-- Where a mob's coins and drops come from when other players' counts give them (FRV-699, trade/FarmPlayers.lua)
+local function PlayersText(of)
+    return Counted(of.dropCorpses, "corpse") .. " of other players"
+        .. ((of.questItems or 0) > 0 and ", quest items at Questie's rates" or "")
+end
+
+-- The credit their licence asks for, once under a row that shows any of them
+local function PlayersCredit(rows)
+    for _, of in ipairs(rows) do
+        if of.dropSource == "players" or of.skinSource == "players" then
+            Sec(nil) -- the footnote: under every tooltip of the tab
+            TT:AddLine(" ")
+            Note(FM.FARM_PLAYERS_CREDIT)
+            return
+        end
+    end
+end
+
+-- A row's Confidence line (FRV-299, FRV-702): "Players" or "Estimate" and the reasons, nothing for "Yours"
+local function ConfidenceLine(r, why)
+    if r.conf == "yours" then return end
+    Line("Confidence", GREY .. (r.conf == "players" and "Players  " or "Estimate  ") .. table.concat(why, "; ") .. "|r")
+end
+
+-- The kills per hour of an area's or a mob's row and why that many, with the value without the market's depth. An area
+-- you killed in for 30 minutes shows both its paces, the measured one the row counts and the modelled one; one you began
+-- to farm what it has so far (FRV-702)
 local function PaceLine(r)
     Header("Per hour")
     -- whose pace (FRV-698): yours on mobs of the row's 5 levels or the nearest that hold 30 minutes of your kills, yours
@@ -444,7 +475,17 @@ local function PaceLine(r)
     if r.danger and r.danger.clear < 1 then
         pace = pace .. string_format("; only for the %d%% of its mobs clear of the elites", math_floor(r.danger.clear * 100 + 0.5))
     end
-    Line("Kills per hour", string_format("%.0f", r.kph or 0) .. GREY .. "  " .. pace .. "|r")
+    local m = r.measured
+    if r.paceHere then
+        Line("Measured", string_format("%.0f kills an hour over %s here", m.kph, Counted(math_floor(m.t / 60), "minute")))
+        Line("Modelled", string_format("%.0f", r.modelKph or 0) .. GREY .. "  " .. pace .. "|r")
+    else
+        Line("Kills per hour", string_format("%.0f", r.kph or 0) .. GREY .. "  " .. pace .. "|r")
+        if m and m.t >= 60 then
+            Line("Measured so far", string_format("%.0f an hour over %s", m.kph, Counted(math_floor(m.t / 60), "minute"))
+                .. GREY .. " (not counted yet)|r")
+        end
+    end
     -- the market's depth cut a part: the row's value without it
     if r.paperGph and r.paperGph - (r.gph or 0) >= 0.5 then
         Line("On paper", Money(r.paperGph) .. GREY .. " per hour, every unit at the AH price|r")
@@ -456,12 +497,13 @@ local SKIN_FROM = { ["known skin"] = "the leather it is known for", ["its kind"]
     ["its level"] = "your skins of its level" }
 local function MobText(of)
     local corpse = (of.perKill or 0) - (of.skin or 0)
-    local drops = of.dropSource == "your kills" and "your kills"
+    local drops = of.dropSource == "your kills" and "your kills" or of.dropSource == "players" and PlayersText(of)
         or of.dropSource == "Questie" and (of.lootKills and "Questie's rates, your average loot" or "Questie's rates")
         or "your average loot"
     local text = Money(of.perKill) .. GREY .. "  corpse |r" .. Money(corpse) .. GREY .. " (" .. drops .. ")"
     if (of.skin or 0) > 0 then
-        text = text .. ", skin |r" .. Money(of.skin) .. GREY .. " (" .. (SKIN_FROM[of.skinSource] or "your skins") .. ")"
+        text = text .. ", skin |r" .. Money(of.skin) .. GREY .. " (" .. (of.skinSource == "players"
+            and Counted(of.skinN, "skin") .. " of other players" or SKIN_FROM[of.skinSource] or "your skins") .. ")"
     end
     return text .. "|r"
 end
@@ -500,13 +542,19 @@ local function AreaTooltip(r)
         end
         for _, mob in ipairs(r.mobs) do
             if mob.killed then
-                if mob.row.dropSource == "Questie" then Why("Questie's drop rates, until 20 kills of yours")
-                elseif mob.row.dropSource ~= "your kills" then Why("your average loot, until 20 kills of a mob") end
-                if mob.row.skinGuess then Why("skins of mobs like them, until 5 of their own") end
+                local drops, skin = mob.row.dropSource, mob.row.skinSource
+                if drops == "Questie" then Why("Questie's drop rates, until 20 kills of yours")
+                elseif drops == "players" then Why("other players' drops, until 20 kills of yours")
+                elseif drops ~= "your kills" then Why("your average loot, until 20 kills of a mob") end
+                if skin == "players" then Why("other players' skins, until 5 of yours")
+                elseif FM.FarmWorth("your kills", skin) ~= "yours" then Why("skins of mobs like them, until 5 of their own") end
             end
         end
-        if not r.paceOwn then Why("the default kills per hour") end
-        Line("Confidence", GREY .. "Estimate  " .. table.concat(why, "; ") .. "|r")
+        -- the pace: no 30 minutes of kills in the area itself (FRV-702)
+        if not r.paceHere then
+            Why(r.paceOwn and "your pace at their level, until 30 minutes of kills here" or "the default kills per hour")
+        end
+        ConfidenceLine(r, why)
     end
     Sec("kill")
     Header("Mobs (share of the spawns, value of a kill after the 5% cut)")
@@ -551,14 +599,17 @@ local function AreaTooltip(r)
     Sec("hour")
     PaceLine(r)
     LuckSection(r, FM.FarmAreaParts(r, "luckParts"))
+    local rows = {}
+    for _, mob in ipairs(r.mobs) do rows[#rows + 1] = mob.row end -- a skipped one shows its value too
+    PlayersCredit(rows)
 end
 
 -- A Farm row (1.86): an estimate says why (FRV-299), one line per part of a kill with its source, which add up to the Per
 -- kill column (each drop as rate x value; a drop the market's depth cuts, FRV-297, says so under it and counts what
 -- sells; one whose usual price moved by a quarter in 7 days, FRV-694, says so too), then why that pace (FRV-298) and the
 -- value without the depth ("On paper"), last its rare drops (LuckSection, FRV-693); a dungeon row (FRV-303) has a grey
--- line in place of the rate; a herb node's and an ore vein's row (FRV-525, FRV-538) their own (NodeTooltip). What its
--- columns show (Conf.: yours or rates, Per kill, Gold/h) is not repeated, where the rates and prices come from is the
+-- line in place of the rate; a herb node's and an ore vein's row (FRV-525, FRV-538) their own (NodeTooltip); one with other
+-- players' counts (FRV-699) ends with their credit. What its columns show (Conf.: yours or rates, Per kill, Gold/h) is not repeated, where the rates and prices come from is the
 -- Gold/h column's tooltip and the help's Farm (FRV-551)
 local function FarmTooltip(r)
     if r.node then return NodeTooltip(r) end -- a herb node's or ore vein's row (FRV-525, FRV-538)
@@ -569,22 +620,24 @@ local function FarmTooltip(r)
     -- an estimate: every part that is none of yours
     if r.conf ~= "yours" then
         local why = {}
-        if r.dropSource ~= "your kills" then
+        if r.dropSource == "players" then
+            why[#why + 1] = "other players' drops, until 20 kills of yours"
+        elseif r.dropSource ~= "your kills" then
             why[#why + 1] = r.dropSource == "Questie" and "Questie's drop rates, until 20 kills of yours" or "no drop rates"
             if not r.lootKills then why[#why + 1] = "no average of your loot from mobs like it at this level" end
         end
         if not r.noRate and not r.paceOwn then why[#why + 1] = "the default kills per hour" end
         if r.skinSource == "known skin" then why[#why + 1] = "the leather it is known for, until 5 skins of yours" end
-        if r.skinSource == "its kind" and r.skinGuess then why[#why + 1] = "skins of its kind, until 5 of its own" end
+        if r.skinSource == "players" then why[#why + 1] = "other players' skins, until 5 of yours" end
         if r.skinSource == "its level" then why[#why + 1] = "skins of its level, until 5 of its own" end
-        Line("Confidence", GREY .. "Estimate  " .. table.concat(why, ", ") .. "|r")
+        ConfidenceLine(r, why)
     end
     MarketNote(r)
     Sec("kill")
     Header("Per kill (values after the 5% cut)")
     if (r.coins or 0) > 0 or r.coinsSource then
         Line("Coins", Money(r.coins) .. GREY .. "  " .. (r.coinsSource == "your kills" and string_format("your %d kills", r.kills or 0)
-            or FarmAverageOf(r)) .. "|r")
+            or r.coinsSource == "players" and "as the drops from " .. PlayersText(r) or FarmAverageOf(r)) .. "|r")
     end
     if r.lootKills then
         Line("Other loot", Money(r.loot) .. GREY .. "  " .. FarmAverageOf(r)
@@ -620,6 +673,8 @@ local function FarmTooltip(r)
         elseif source == "its level" then
             source = string_format("skins of its level, your %d of %s within 2 levels", r.skinN or 0,
                 r.skinMobs == 1 and "the 1 mob" or string_format("the %d mobs", r.skinMobs or 0))
+        elseif source == "players" then
+            source = Counted(r.skinN, "skin") .. " of other players" -- FRV-699
         end
         local skinParts = r.skinParts or {}
         -- a Scarce material (FRV-413) is marked after its name
@@ -651,8 +706,9 @@ local function FarmTooltip(r)
             end
         end
         -- the Legacy perk Bountiful Harvest (FRV-413): your own skins hold what it found, a known skin's guess is one
-        -- without the perk (FRV-664)
-        local harvest = FM.BountifulHarvestText and FM.BountifulHarvestText("skins", r.skinSource == "known skin")
+        -- without the perk (FRV-664), other players' skins (FRV-699) say nothing about yours
+        local harvest = r.skinSource ~= "players" and FM.BountifulHarvestText
+            and FM.BountifulHarvestText("skins", r.skinSource == "known skin")
         if harvest then Note(harvest) end
     end
     Sec("hour")
@@ -660,11 +716,11 @@ local function FarmTooltip(r)
         -- a dungeon row (FRV-303): no kills per hour, so no gold per hour
         TT:AddLine(" ")
         Note("A dungeon row has no rate per hour: what you can kill alone and how a group shares the loot is yours to judge.")
-        LuckSection(r)
-        return
+    else
+        PaceLine(r)
     end
-    PaceLine(r)
     LuckSection(r)
+    PlayersCredit({ r })
 end
 
 -- Why a row is (not) in the Picks tab
