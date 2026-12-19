@@ -483,7 +483,9 @@ local function EmptyItemAnswer(itemKey, found, bids)
     local stored = false
     if full and verdict ~= "hold" then
         local sig, now = KeySig(itemKey), GetTime()
-        local asked = sellAsked[whole and id or sig]
+        -- (a sell search is answered under its bare key: an answer with an item level is another search's, FRV-758)
+        local bare = not whole or (itemKey.itemLevel or 0) == 0
+        local asked = bare and sellAsked[whole and id or sig]
         local search = keyAsked[sig]
         local byKey = browseKeys[sig] and search and now - search.at < ASKED_WAIT and not search.levels
         stored = found or verdict == "both" or (asked and now - asked < ASKED_WAIT) or byKey and true or false

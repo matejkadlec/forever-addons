@@ -14,9 +14,9 @@
 --     AH's throttle is not ready
 --   * a background request waits while Blizzard shows a page whose list a search would replace; an asked one goes out,
 --     and one of the page's own item is answered by its fresh entry, without a search (FRV-728)
---   * an item sold per auction is searched as Blizzard's pages search one (FRV-744): sorted by Buyout and Bid, gear with
---     SendSellSearchQuery of its item ID, any other with SendSearchQuery of the AH's own key of it, the second try with
---     the sell search; a commodity with SendSearchQuery sorted by Price; a background item search also waits while Blizzard shows an item's Buy or Sell page
+--   * an item sold per auction is searched as Blizzard's pages search one (FRV-744): sorted by Buyout and Bid, with
+--     SendSearchQuery of the AH's own key of it (gear without one: of a key with its item level) or SendSellSearchQuery of
+--     its item ID, the second try with the other, the form that worked last first (FRV-758); a commodity with SendSearchQuery sorted by Price; a background item search also waits while Blizzard shows an item's Buy or Sell page
 --   * a background request also waits while Blizzard shows any commodity Buy page, a sniped item's too (the sniper's own
 --     pause lets that page be; review round 1 of PR 100), in the queue's tick and in the sniper's slot
 --   * which search fits an item: one rule for every asker (FM.SearchKind, FRV-726), the sources in their order
@@ -527,8 +527,8 @@ H.test("search queue: R.searchLog keeps a line per search of the requests, the l
     Tick(env, 0.7)
     FM.SearchRequest("4234", "c", "buy", nil, "saved")
     Tick(env, 3.1)
-    H.same(FM.R().searchLog, { "10,2318,sell,c,ah,plain,rows,12,250", "10,2488,undercut,i,gear,item,rows,50+,500",
-        "10,2589,buy,c,stack,plain,empty,0,400", "10,4234,buy,c,saved,plain,no answer,," }, "minute, item, asker, kind, what told it, call, end, rows, ms")
+    H.same(FM.R().searchLog, { "10,2318,sell,c,ah,plain,rows,12,250,", "10,2488,undercut,i,gear,item,rows,50+,500,",
+        "10,2589,buy,c,stack,plain,empty,0,400,", "10,4234,buy,c,saved,plain,no answer,,," }, "minute, item, asker, kind, what told it, call, end, rows, ms")
     Answer(FM, env, 4234)
     Tick(env, 1)
     H.eq(FM.SearchSend("2318", "sniper") ~= nil, true, "the sniper's own search")
@@ -572,4 +572,117 @@ H.test("search queue: an item search goes out as Blizzard's pages send theirs: s
     H.same(calls, { { "search", 2318, 0, "0", false } }, "a commodity as before")
     local log = FM.R().searchLog
     H.same({ FM.Split(log[1], ",")[6], FM.Split(log[3], ",")[6], FM.Split(log[4], ",")[6] }, { "item", "key", "item" }, "the log names the form")
+end)
+
+-- The searches sent, as "call item level"
+local function Calls(env)
+    local calls = {}
+    local function Take(name) return function(itemKey) calls[#calls + 1] = name .. " " .. itemKey.itemID .. " " .. (itemKey.itemLevel or 0) end end
+    env.C_AuctionHouse.SendSearchQuery, env.C_AuctionHouse.SendSellSearchQuery = Take("search"), Take("sell")
+    env.C_AuctionHouse.MakeItemKey = function(id, level) return { itemID = id, itemLevel = level or 0, itemSuffix = 0 } end
+    return calls
+end
+
+local function AnswerItem(FM, env, id, level, rows, stored)
+    env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = id, itemLevel = level, itemSuffix = 0 })
+    FM.SearchRead(id, rows, true, stored ~= false)
+end
+
+H.test("search queue: gear is asked for by the key the AH showed, then by its bare item ID (FRV-758)", function()
+    local FM, env = Load()
+    local calls = Calls(env)
+    FM.LearnItemKey({ itemID = 19043, itemLevel = 61, itemSuffix = 0 })
+    FM.LearnItemKey({ itemID = 19043, itemLevel = 0, itemSuffix = 0 }) -- tells less than the one known
+    FM.SearchRequest("19043", "i", "undercut")
+    Tick(env, 3.1)
+    H.same(calls, { "search 19043 61", "sell 19043 0" }, "its own key first")
+    Tick(env, 3.1)
+    H.eq(FM.SearchRequestEnded("19043", "undercut").how, "silent", "two searches, then it ends")
+    -- one the AH showed at two item levels has no one key
+    FM.LearnItemKey({ itemID = 19044, itemLevel = 60, itemSuffix = 0 })
+    FM.LearnItemKey({ itemID = 19044, itemLevel = 65, itemSuffix = 0 })
+    FM.HasVariants = function(key) return key == "9779" end
+    FM.LearnItemKey({ itemID = 9779, itemLevel = 24, itemSuffix = 0 })
+    FM.SearchRequest("19044", "i", "undercut")
+    Tick(env, 3.1)
+    Tick(env, 3.1)
+    FM.SearchRequest("9779", "i", "undercut") -- "of the ..." variants: neither
+    H.same({ calls[3], calls[4], calls[5] }, { "sell 19044 0", "sell 19044 0", "sell 9779 0" }, "the search that lists all of them")
+end)
+
+H.test("search queue: without a key from the AH gear is asked for at its own item level; the form that works goes first (FRV-758)", function()
+    local FM, env = Load()
+    local calls = Calls(env)
+    env.C_Item = env.C_Item or {}
+    env.C_Item.GetDetailedItemLevelInfo = function(id) return id ~= 4 and 20 + id or nil end
+    FM.SearchRequest("1", "i", "undercut")
+    AnswerItem(FM, env, 1, 21, 0, false) -- an empty answer to a guessed key proves nothing
+    Tick(env, 0.7)
+    H.same(calls, { "search 1 21", "sell 1 0" }, "its item level, then the bare item ID")
+    AnswerItem(FM, env, 1, 0, 5)
+    Tick(env, 0.7)
+    FM.SearchRequest("2", "i", "undercut")
+    Tick(env, 3.1)
+    H.same({ calls[3], calls[4] }, { "sell 2 0", "search 2 22" }, "the bare item ID brought listings: it goes first now")
+    AnswerItem(FM, env, 2, 22, 3)
+    Tick(env, 0.7)
+    FM.SearchRequest("3", "i", "undercut")
+    H.eq(calls[5], "search 3 23", "and the other way round")
+    AnswerItem(FM, env, 3, 23, 3)
+    Tick(env, 0.7)
+    FM.SearchRequest("4", "i", "undercut") -- the client tells no item level
+    H.eq(calls[6], "sell 4 0")
+end)
+
+H.test("search queue: a late answer is credited to the search it answers, one after the end is logged (FRV-758)", function()
+    local FM, env = Load()
+    Calls(env)
+    env.clock = FM.EPOCH + 60 * 36
+    FM.AHTrafficMark = function() return {} end
+    FM.AHTrafficRequests, FM.AHTrafficEvents = function() return "search:1" end, function() return "s10/r90" end
+    FM.LearnItemKey({ itemID = 19043, itemLevel = 61, itemSuffix = 0 })
+    FM.SearchRequest("19043", "i", "undercut")
+    Tick(env, 3.1) -- the second search is on its way
+    AnswerItem(FM, env, 19043, 61, 4)
+    local log = FM.R().searchLog
+    H.eq(log[1], "10,19043,undercut,i,,key,no answer,,,search:1 s10/r90", "what else went on at the AH")
+    H.eq(FM.Split(log[2], ",")[6], "key", "the answer is the first search's")
+    Tick(env, 0.7)
+    FM.SearchRequest("19043", "i", "undercut")
+    Tick(env, 3.1)
+    Tick(env, 3.1)
+    H.eq(#log, 4, "ended")
+    Tick(env, 2)
+    env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 19043, itemLevel = 61, itemSuffix = 0 })
+    H.same({ FM.Split(log[5], ",")[6], FM.Split(log[5], ",")[7] }, { "key", "late" }, "8 s after it went out")
+    env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 19043, itemLevel = 61, itemSuffix = 0 })
+    H.eq(#log, 5, "once")
+end)
+
+H.test("search queue: an empty answer under a guessed key is no word that nothing is listed, whatever went out before (FRV-758)", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Search.lua", "scan/SearchQueue.lua" })
+    FM.InitializeSavedData()
+    env.clock = FM.EPOCH + 60 * 5000
+    local ah = {
+        MakeItemKey = function(id, level) return { itemID = id, itemLevel = level or 0, itemSuffix = 0 } end,
+        SendSearchQuery = function() end, SendSellSearchQuery = function() end,
+        GetNumItemSearchResults = function() return 0 end, HasFullItemSearchResults = function() return true end
+    }
+    env.C_AuctionHouse = ah
+    env.hooksecurefunc = function(t, name, fn)
+        local was = t[name]
+        t[name] = function(...) was(...) fn(...) end
+    end
+    FM.SearchHook()
+    ah.SendSellSearchQuery(ah.MakeItemKey(19043), {}, false)
+    env.clock = env.clock + 3
+    FM.SearchEmptyItem(ah.MakeItemKey(19043, 61))
+    H.eq(FM.live["19043"], nil, "the sell search went out 3 s ago, but this answer is another's")
+    FM.SearchEmptyItem(ah.MakeItemKey(19043))
+    H.eq(FM.live["19043"] and #FM.live["19043"].ladder, 0, "its own answer tells")
+    -- a key the AH showed finds the item
+    FM.SearchKeyKnown(ah.MakeItemKey(19044, 60))
+    ah.SendSearchQuery(ah.MakeItemKey(19044, 60), {}, true)
+    FM.SearchEmptyItem(ah.MakeItemKey(19044, 60))
+    H.eq(FM.live["19044"] and #FM.live["19044"].ladder, 0, "none listed")
 end)
