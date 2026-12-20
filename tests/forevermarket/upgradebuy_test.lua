@@ -1,16 +1,16 @@
 -- ForeverMarket ui/UpgradeBuy.lua: the Upgrades tab's buy window (FRV-204), with a stubbed C_AuctionHouse. Rules:
---   * opening it at the AH sends one search by the item ID (SendSellSearchQuery with MakeItemKey(itemID), your own
---     auctions apart); not away from the AH, not in combat, not while the AH is busy (FM.AHBusyReason)
---   * of the results the cheapest auction whose link has the row's bonus IDs, with a buyout, not yours; a long list:
---     more results while none matches; results of another item key are not read
---   * none: "gone", the row marked gone (grey in the tab until the next snapshot), Buy off
+--   * opening it at the AH asks the search queue once for the row's variant, as somebody waiting for it (FRV-759; the
+--     searches themselves: buycheck_test.lua); not away from the AH, not in combat; while it waits it says for what
+--   * of the answer the cheapest auction with the row's bonus IDs, with a buyout, not yours
+--   * none: "gone", the row marked gone (grey in the tab until the next snapshot), Buy off; not when an auction's variant,
+--     the row's, or the rest of a longer answer is not known
 --   * found dearer than at the scan: both prices, Buy on; above your gold: red, your gold, Buy off
 --   * Buy calls PlaceBid exactly once with that auction's ID and its buyout; a second click before the answer does
 --     nothing; AUCTION_HOUSE_PURCHASE_COMPLETED for it: "Bought", the row gone; no answer in 10 s says to check the mail
 --   * ItemNotFound: the window says the AH no longer has it, and that auction is never offered again, also while the AH
 --     still lists it (FRV-496)
 --   * the game blocking PlaceBid turns Buy off for the session and offers the item on the Buy tab (FRV-503)
---   * no answer to the search in 10 s says so; closing the AH closes the window
+--   * no answer to the search says so; the window closed, its request is dropped; closing the AH closes the window
 -- Whether the client takes Buy's click for PlaceBid is the in-game test's job.
 
 local H = require("harness")
@@ -48,18 +48,23 @@ local function Load()
     env.combat = false
     env.InCombatLockdown = function() return env.combat end
     FM.ahOpen = true
-    env.busy = nil
-    FM.AHBusyReason = function() return env.busy end
     env.refreshed = 0
     FM.RefreshTable = function() env.refreshed = env.refreshed + 1 end
-    local ah = { sent = {}, results = {}, bids = {}, more = 0, full = true }
+    local ah = { sent = {}, results = {}, bids = {} }
+    -- the search queue (scan/SearchQueue.lua) and what its answer left in the store (core/Store.lua)
+    FM.SearchKind = function() return "i", true end
+    FM.SearchRequest = function(key, kind, who, asked, told, anew, bonus)
+        ah.sent[#ah.sent + 1] = { key = key, kind = kind, who = who, asked = asked, told = told, anew = anew, bonus = bonus }
+        ah.waits, ah.ended = true, nil
+        return true
+    end
+    FM.SearchRequestText = function() return ah.waits and "Checking the price..." or nil end
+    FM.SearchRequestEnded = function() return ah.ended end
+    FM.SearchRequestDrop = function(who) if who == "upgrade" then ah.waits = nil end end
+    FM.LiveAnswer = function(_, _, since)
+        if ah.answer and ah.answer.t >= since then return ah.answer, ah.answer.t end
+    end
     env.C_AuctionHouse = {
-        MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end,
-        SendSellSearchQuery = function(key, sorts, separate) ah.sent[#ah.sent + 1] = { key = key, sorts = sorts, separate = separate } end,
-        GetNumItemSearchResults = function() return #ah.results end,
-        GetItemSearchResultInfo = function(_, i) return ah.results[i] end,
-        HasFullItemSearchResults = function() return ah.full end,
-        RequestMoreItemSearchResults = function() ah.more = ah.more + 1 return false end,
         PlaceBid = function(id, amount)
             ah.bids[#ah.bids + 1] = { id, amount }
             if ah.block then env.FireEvent("ADDON_ACTION_BLOCKED", "ForeverMarket", "C_AuctionHouse.PlaceBid()") end
@@ -68,12 +73,9 @@ local function Load()
     return FM, env, ah
 end
 
--- An auction of the greaves: its variant's bonus IDs, buyout (nil: bid only), whether it is yours
-local function Auction(FM, id, bonus, buyout, own)
-    local variant = bonus and (":1:" .. bonus) or ""
-    return { auctionID = id, buyoutAmount = buyout, containsOwnerItem = own or false, quantity = 1, timeLeft = 2,
-        itemLink = "|cff1eff00|H" .. FM.GearLink("7542", variant, 44) .. "|h[Champion's Greaves]|h|r",
-        itemKey = { itemID = 7542, itemLevel = 40, itemSuffix = 0, battlePetSpeciesID = 0 } }
+-- A listing of the greaves as an answer's price info has it: its variant (bonus IDs, nil: not told), buyout, yours or not
+local function Auction(id, bonus, buyout, own)
+    return { auctionID = id, bonus = bonus, unit = buyout, qty = 1, own = own or nil }
 end
 
 -- The Upgrades row of the greaves "of Power" (bonus 12733), 90s when scanned
@@ -86,30 +88,32 @@ local function Plain(text)
     return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 
-local function Answer(env, ah, event)
-    env.FireEvent(event or "ITEM_SEARCH_RESULTS_UPDATED", ah.sent[#ah.sent].key)
+-- The request ends: how (nil: "answered"), its listings ah.results, part: the cheapest ones of a longer answer
+local function Answer(FM, env, ah, how, part)
+    local last = ah.sent[#ah.sent]
+    ah.waits, ah.ended = nil, { how = how or "answered", t = env.clock }
+    if how ~= "silent" and how ~= "refused" then ah.answer = { t = env.clock, list = ah.results, partial = part } end
+    FM.UpgradeCheckEnded(last.key, last.bonus)
 end
 
-H.test("upgrade buy: one search by the item ID, the cheapest auction of the row's variant with a buyout, not yours", function()
+H.test("upgrade buy: one request of the queue, the cheapest auction of the row's variant with a buyout, not yours", function()
     local FM, env, ah = Load()
     local row = Row(FM)
     ah.results = {
-        Auction(FM, 1, "12733", 9500),
-        Auction(FM, 2, "12724", 5000),       -- another suffix, cheaper
-        Auction(FM, 3, "12733", 8800),
-        Auction(FM, 4, "12733", nil),        -- bid only
-        Auction(FM, 5, "12733", 100, true),  -- yours
+        Auction(5, "12733", 100, true), -- yours
+        Auction(2, "12724", 5000),      -- another variant, cheaper
+        Auction(3, "12733", 8800),
+        Auction(1, "12733", 9500),
     }
     FM.UpgradeBuyOpen(row)
-    H.eq(#ah.sent, 1, "one search")
-    H.same(ah.sent[1].key, { itemID = 7542, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }, "by the item ID alone")
-    H.eq(ah.sent[1].separate, true, "your own auctions apart")
+    H.same(ah.sent, { { key = "7542", kind = "i", who = "upgrade", asked = true, told = true, anew = true, bonus = "12733" } },
+        "one request for the row's variant, a new answer asked for")
     H.eq(FM.UpgradeBuyState().state, "searching", "waiting for the answer")
+    H.eq(Plain(FM.UpgradeBuyState().line2), "Checking the price...", "what for")
     H.eq(FM.UpgradeBuyState().buy, false, "Buy off meanwhile")
-    -- an answer for another item key (another item level) is not this search's
-    env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 7542, itemLevel = 40, itemSuffix = 0, battlePetSpeciesID = 0 })
-    H.eq(FM.UpgradeBuyState().state, "searching", "another key: not read")
-    Answer(env, ah)
+    FM.UpgradeCheckEnded("7542", "12724")
+    H.eq(FM.UpgradeBuyState().state, "searching", "another variant's check: not this one")
+    Answer(FM, env, ah)
     local state = FM.UpgradeBuyState()
     H.eq(state.state, "found", "found")
     H.same(state.found, { auctionID = 3, buyout = 8800, listed = 1 }, "the cheapest auction of the row's suffix")
@@ -119,24 +123,22 @@ H.test("upgrade buy: one search by the item ID, the cheapest auction of the row'
     H.eq(Plain(env.ForeverMarketUpgradeBuy.name:GetText()), "Champion's Greaves of Power", "the item with its suffix")
 end)
 
-H.test("upgrade buy: none of the row's variant: gone, the row grey, Buy off; more results while none matches", function()
+H.test("upgrade buy: none of the row's variant: gone, the row grey, Buy off; not after a part of a longer answer", function()
     local FM, env, ah = Load()
     local row = Row(FM)
-    ah.results = { Auction(FM, 2, "12724", 5000), Auction(FM, 4, "12733", nil) }
-    ah.full = false
+    ah.results = { Auction(2, "12724", 5000) }
     FM.UpgradeBuyOpen(row)
-    Answer(env, ah)
-    H.eq(ah.more, 1, "the list is not complete: the next batch")
-    H.eq(FM.UpgradeBuyState().state, "searching", "still looking")
-    ah.full = true
-    Answer(env, ah, "ITEM_SEARCH_RESULTS_ADDED")
+    Answer(FM, env, ah, nil, true)
+    H.eq(FM.UpgradeBuyState().state, "unknown", "the rest of the list may have it")
+    H.eq(FM.UpgradeGone(row), false, "not marked gone")
+    FM.UpgradeBuyOpen(row)
+    Answer(FM, env, ah, "empty")
     local state = FM.UpgradeBuyState()
     H.eq(state.state, "gone", "gone")
     H.eq(Plain(state.line1), "This listing is gone (sold, cancelled or expired).", "says so")
     H.eq(state.buy, false, "Buy off")
     H.eq(FM.UpgradeGone(row), true, "the row marked gone")
     H.eq(env.refreshed, 1, "the tab draws it grey")
-    H.eq(#ah.sent, 1, "one search")
 end)
 
 H.test("upgrade buy: a listing that cannot be told apart is not called gone: the Buy tab instead (review round 2)", function()
@@ -144,9 +146,9 @@ H.test("upgrade buy: a listing that cannot be told apart is not called gone: the
     -- a row the deep scan could not read the suffix of (variant ""), while the AH lists the item's suffixes
     local row = Row(FM)
     row.id, row.bonus, row.name = "7542:", "", "Champion's Greaves"
-    ah.results = { Auction(FM, 1, "12733", 9500), Auction(FM, 2, "12724", 5000) }
+    ah.results = { Auction(1, "12733", 9500), Auction(2, "12724", 5000) }
     FM.UpgradeBuyOpen(row)
-    Answer(env, ah)
+    Answer(FM, env, ah)
     local state = FM.UpgradeBuyState()
     H.eq(state.state, "unknown", "not known which of them it is")
     H.eq(Plain(state.line1), "This listing cannot be told apart from the item's other suffixes: look for it on the Buy tab.", "says so")
@@ -154,38 +156,37 @@ H.test("upgrade buy: a listing that cannot be told apart is not called gone: the
     H.eq(env.ForeverMarketUpgradeBuy.search:IsShown(), true, "the plain search offered")
     H.eq(FM.UpgradeGone(row), false, "the row is not marked gone")
     -- an item without suffixes: its row's "" matches the listings, found as usual
-    ah.results = { Auction(FM, 3, nil, 4000) }
+    ah.results = { Auction(3, "", 4000) }
     FM.UpgradeBuyOpen(row)
-    Answer(env, ah)
+    Answer(FM, env, ah)
     H.same(FM.UpgradeBuyState().found, { auctionID = 3, buyout = 4000, listed = 1 }, "no bonus IDs on either side: found")
     -- a result whose link the client cannot read yet is never bought, and leaves the row's listing unclear
-    local unreadable = Auction(FM, 4, "12733", 100)
-    unreadable.itemLink = unreadable.itemLink:gsub("%[Champion's Greaves%]", "[]")
+    local unreadable = Auction(4, nil, 100)
     ah.results = { unreadable }
     local power = Row(FM)
     FM.UpgradeBuyOpen(power)
-    Answer(env, ah)
+    Answer(FM, env, ah)
     H.eq(FM.UpgradeBuyState().state, "unknown", "an unreadable link: unclear, not found and not gone")
     H.eq(FM.UpgradeGone(power), false, "not marked gone")
-    ah.results = { unreadable, Auction(FM, 5, "12733", 9000) }
+    ah.results = { unreadable, Auction(5, "12733", 9000) }
     FM.UpgradeBuyOpen(power)
-    Answer(env, ah)
+    Answer(FM, env, ah)
     H.same(FM.UpgradeBuyState().found, { auctionID = 5, buyout = 9000, listed = 1 }, "the readable listing of the row's suffix, not the cheaper unreadable one")
 end)
 
 H.test("upgrade buy: dearer than at the scan shows both prices; above your gold red, your gold, Buy off", function()
     local FM, env, ah = Load()
     local row = Row(FM)
-    ah.results = { Auction(FM, 1, "12733", 9500) }
+    ah.results = { Auction(1, "12733", 9500) }
     FM.UpgradeBuyOpen(row)
-    Answer(env, ah)
+    Answer(FM, env, ah)
     local state = FM.UpgradeBuyState()
     H.eq(state.line1:find("|cFFFF9933", 1, true) ~= nil, true, "the price now in orange")
     H.eq(Plain(state.line2), "was 90s 00c when scanned", "the scanned price")
     H.eq(state.buy, true, "Buy on")
     env.money = 5000
     FM.UpgradeBuyOpen(row)
-    Answer(env, ah)
+    Answer(FM, env, ah)
     state = FM.UpgradeBuyState()
     H.eq(state.line1:find("|cFFFF5555", 1, true) ~= nil, true, "red above your gold")
     H.eq(Plain(state.line2), "was 90s 00c when scanned. You have 50s 00c", "your gold")
@@ -197,9 +198,9 @@ end)
 H.test("upgrade buy: Buy calls PlaceBid once with the auction's ID and buyout, then the purchase's answer", function()
     local FM, env, ah = Load()
     local row = Row(FM)
-    ah.results = { Auction(FM, 3, "12733", 8800) }
+    ah.results = { Auction(3, "12733", 8800) }
     FM.UpgradeBuyOpen(row)
-    Answer(env, ah)
+    Answer(FM, env, ah)
     H.eq(FM.UpgradeBuyClick(), true, "the call went out")
     H.same(ah.bids, { { 3, 8800 } }, "PlaceBid(auctionID, buyout)")
     H.eq(FM.UpgradeBuyState().state, "buying", "waiting for the answer")
@@ -214,18 +215,18 @@ H.test("upgrade buy: Buy calls PlaceBid once with the auction's ID and buyout, t
     H.eq(FM.UpgradeBuyState().buy, false, "Buy stays off")
     -- the AH no longer has it: its list may go on showing it
     FM.UpgradeBuyOpen(row)
-    ah.results = { Auction(FM, 5, "12733", 8700), Auction(FM, 3, "12733", 8800) }
-    Answer(env, ah)
+    ah.results = { Auction(5, "12733", 8700), Auction(3, "12733", 8800) }
+    Answer(FM, env, ah)
     FM.UpgradeBuyClick()
     H.eq(ah.bids[2][1], 5, "the cheapest")
     env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 4)
     H.eq(Plain(FM.UpgradeBuyState().line1), "Not bought: the Auction House no longer has this listing. Look it up again for the next one.", "refused")
     FM.UpgradeBuyOpen(row)
-    Answer(env, ah)
+    Answer(FM, env, ah)
     H.eq(FM.UpgradeBuyState().found.auctionID, 3, "looked up again: not the refused one")
     -- no answer in 10 s
     FM.UpgradeBuyOpen(row)
-    Answer(env, ah)
+    Answer(FM, env, ah)
     FM.UpgradeBuyClick()
     env.clock = env.clock + 10
     env.Run()
@@ -236,10 +237,10 @@ end)
 H.test("upgrade buy: a blocked PlaceBid turns Buy off for the session and offers the Buy tab", function()
     local FM, env, ah = Load()
     local row = Row(FM)
-    ah.results = { Auction(FM, 3, "12733", 8800) }
+    ah.results = { Auction(3, "12733", 8800) }
     ah.block = true
     FM.UpgradeBuyOpen(row)
-    Answer(env, ah)
+    Answer(FM, env, ah)
     H.eq(FM.UpgradeBuyClick(), false, "blocked during the call")
     local state = FM.UpgradeBuyState()
     H.eq(state.state, "blocked", "blocked")
@@ -268,14 +269,9 @@ H.test("upgrade buy: a blocked PlaceBid turns Buy off for the session and offers
     H.same({ shown, FM.UpgradeBuyState().shown }, { { { key = "7542" } }, false }, "the item searched, the window makes room")
 end)
 
-H.test("upgrade buy: a busy AH, combat, no answer, away from the AH, the AH closing", function()
+H.test("upgrade buy: combat, no answer, the window closed, away from the AH, the AH closing", function()
     local FM, env, ah = Load()
     local row = Row(FM)
-    env.busy = "waiting for the answer to an item search"
-    FM.UpgradeBuyOpen(row)
-    H.eq(#ah.sent, 0, "a busy AH: no search")
-    H.eq(Plain(FM.UpgradeBuyState().line1), "The Auction House is busy (waiting for the answer to an item search): try again in a moment.", "says why")
-    env.busy = nil
     env.combat = true
     FM.UpgradeBuyOpen(row)
     H.eq(#ah.sent, 0, "in combat: no search")
@@ -283,15 +279,19 @@ H.test("upgrade buy: a busy AH, combat, no answer, away from the AH, the AH clos
     env.combat = false
     FM.UpgradeBuyOpen(row)
     H.eq(#ah.sent, 1, "free: the search")
-    env.clock = env.clock + 10
-    env.Run()
-    H.eq(Plain(FM.UpgradeBuyState().line1), "No answer from the Auction House: try again in a moment.", "no answer in 10 s")
-    Answer(env, ah)
-    H.eq(FM.UpgradeBuyState().state, "noanswer", "a late answer is not read")
-    -- found, then a fight: Buy off until it ends
-    ah.results = { Auction(FM, 3, "12733", 8800) }
+    Answer(FM, env, ah, "silent")
+    H.eq(Plain(FM.UpgradeBuyState().line1), "No answer from the Auction House: try again in a moment.", "no answer")
+    H.eq(FM.UpgradeGone(row), false, "not called gone")
     FM.UpgradeBuyOpen(row)
-    Answer(env, ah)
+    env.ForeverMarketUpgradeBuy:Hide()
+    H.eq(ah.waits, nil, "closed: the request is dropped")
+    ah.results = { Auction(3, "12733", 8800) }
+    Answer(FM, env, ah)
+    H.eq(FM.UpgradeBuyState().found, nil, "a late answer is not read")
+    -- found, then a fight: Buy off until it ends
+    ah.results = { Auction(3, "12733", 8800) }
+    FM.UpgradeBuyOpen(row)
+    Answer(FM, env, ah)
     env.combat = true
     env.FireEvent("PLAYER_REGEN_DISABLED")
     H.eq(FM.UpgradeBuyState().buy, false, "in combat: Buy off")

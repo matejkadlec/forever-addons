@@ -4,13 +4,12 @@ local _, FM = ...
 -- its menu's "Buy this listing") looks the row's listing up live and offers it; the purchase happens on your click on
 -- Buy, one auction per click. Not the sniper (it buys commodities only) and not Blizzard's Buy page (calls into
 -- AuctionHouseFrame run tainted, docs/forever-api-notes.md).
---   * The lookup: while the AH is free (FM.AHBusyReason), one search by the item ID (C_AuctionHouse.SendSellSearchQuery
---     with MakeItemKey(itemID), the search Blizzard's sell page sends for equipment, so every variant is listed); of
---     its results the cheapest auction whose link has the row's bonus IDs (FM.GearBonusKey), with a buyout, not yours
---     (containsOwnerItem). A long list comes in batches: more are asked for while none matches. A result whose link the
---     client cannot read yet is never bought; when it, or a row without bonus IDs among other variants (a deep scan
---     stores "" for a link it could not read), leaves the listing unclear, the window offers the plain search instead
---     of calling it gone
+--   * The lookup: a request of the search queue somebody waits for (scan/SearchQueue.lua, asker "upgrade"; FRV-759, until
+--     1.200 a search of its own by the bare item ID, which the AH leaves unanswered), of the row's "of the ..." variant by
+--     the variant's own key. Of its answer the cheapest auction with the row's bonus IDs (FM.GearBonusKey), with a buyout,
+--     not yours. An auction whose variant is not told is never bought; when one, or a row without bonus IDs among other
+--     variants (a deep scan stores "" for a link it could not read), leaves the listing unclear, the window offers the
+--     plain search instead of calling it gone
 --   * Buy calls C_AuctionHouse.PlaceBid(auctionID, buyout) from its OnClick (HasRestrictions: a click, never in combat),
 --     once, through the step the Buy tab shares (FM.PurchaseAuction, trade/Purchase.lua, FRV-496); it stays off until
 --     AUCTION_HOUSE_PURCHASE_COMPLETED for that auction, the AH's error or 10 s without either. An auction the server no
@@ -20,18 +19,14 @@ local _, FM = ...
 --     FRV-738), as a listing that cannot be told apart does
 --   * No log line of its own: the "Auction won" mail books the purchase (scan/Ledger.lua), equipping it marks it as
 --     your gear (scan/Worth.lua FM.CheckGear)
--- Calling SendSellSearchQuery and PlaceBid from ForeverMarket is verified in game (FRV-204, docs/forever-api-notes.md).
+-- Calling PlaceBid from ForeverMarket is verified in game (FRV-204, docs/forever-api-notes.md).
 
 local type = type
 local ipairs = ipairs
 local pcall = pcall
 local tostring = tostring
-local string_format = string.format
-local string_find = string.find
 
 local NAME = "ForeverMarketUpgradeBuy"
-local SEARCH_WAIT = 10 -- seconds without the search's answer: the window says so
-local MORE_MAX = 5     -- result batches asked for at most while no auction matches
 local W, H = 380, 190
 
 local HINT = FM.COLOR.HINT
@@ -96,8 +91,9 @@ local function Render()
     local line1, line2 = "", ""
     if B.state == "found" then
         line1, line2 = FoundLines()
-    elseif B.state == "busy" then
-        line1 = ORANGE .. "The Auction House is busy (" .. tostring(B.why or "?") .. "): try again in a moment.|r"
+    elseif B.state == "searching" then
+        -- (what the request waits for: a deep scan, the sniper's turn, the item's data, ...)
+        line1, line2 = STATE_TEXT.searching, HINT .. (FM.SearchRequestText(B.row.key, "upgrade", B.row.bonus) or "") .. "|r"
     else
         -- the two that send you to the Buy tab have a text for that tab hidden (FRV-738)
         line1 = not FM.BuyTabOn() and STATE_TEXT[tostring(B.state) .. "NoBuy"] or STATE_TEXT[B.state] or ""
@@ -111,8 +107,8 @@ local function Render()
     window.search:SetShown(FM.PurchaseBlocked() or B.state == "unknown")
 end
 
-local function SetState(state, why)
-    B.state, B.why = state, why
+local function SetState(state)
+    B.state = state
     Render()
 end
 
@@ -213,114 +209,80 @@ local function Build()
         if ok then f:Hide() end
     end)
     f.search:Hide()
-    -- closed: a search still on its way is no longer listened to (a purchase on its way still is)
-    f:SetScript("OnHide", function() B.search = nil end)
+    -- closed: nobody waits for the lookup any more (a purchase on its way still is listened to)
+    f:SetScript("OnHide", function()
+        B.search = nil
+        FM.SearchRequestDrop("upgrade")
+    end)
+    -- what the lookup waits for, as long as it waits
+    local elapsed = 0
+    f:SetScript("OnUpdate", function(_, dt)
+        elapsed = elapsed + dt
+        if elapsed < 0.5 then return end
+        elapsed = 0
+        if B.state == "searching" then Render() end
+    end)
     f:Hide()
     if FM.LayerRegister then FM.LayerRegister(f, "market", false, Place) end
 end
 
 ---------------------------------------------------------------- the lookup
 
-local function SameKey(a, b)
-    if type(a) ~= "table" or type(b) ~= "table" then return false end
-    for _, field in ipairs({ "itemID", "itemLevel", "itemSuffix", "battlePetSpeciesID" }) do
-        local x, y = a[field], b[field]
-        if FM.IsSecret(x) or FM.IsSecret(y) or (x or 0) ~= (y or 0) then return false end
-    end
-    return true
-end
-
--- The cheapest auction of the results that is the row's variant, has a buyout and is not yours: { auctionID, buyout };
--- second, whether it cannot be told apart: a buyable auction whose link the client cannot read yet (an empty name: its
--- suffix is not known) was left out, or the row itself has no bonus IDs while other buyable variants are listed (a
--- deep scan stores "" for an auction whose link it could not read, FRV-200; review round 2)
-local function Cheapest(key, row)
-    local ah = C_AuctionHouse
-    local okN, n = pcall(ah.GetNumItemSearchResults, key)
-    if not okN or FM.IsSecret(n) or type(n) ~= "number" then return nil, false end
+-- The cheapest auction of an answer (scan/Search.lua: entry.list, cheapest first) that is the row's variant, has a buyout
+-- and is not yours: { auctionID, buyout, listed }; second, whether the row's listing cannot be told: an auction whose
+-- variant is not known was left out, the answer is only the cheapest part of a longer one, or the row itself has no bonus
+-- IDs while other variants are listed (a deep scan stores "" for an auction whose link it could not read, FRV-200; review
+-- round 2)
+local function Cheapest(live, row)
     local bonus = row.bonus or ""
-    local best, unreadable, others = nil, false, false
-    for i = 1, n do
-        local ok, info = pcall(ah.GetItemSearchResultInfo, key, i)
-        if ok and type(info) == "table" then
-            local buyout, id, link, own = info.buyoutAmount, info.auctionID, info.itemLink, info.containsOwnerItem
-            if not (FM.IsSecret(buyout) or FM.IsSecret(id) or FM.IsSecret(link) or FM.IsSecret(own))
-                and type(buyout) == "number" and buyout > 0 and type(id) == "number" and own ~= true and type(link) == "string"
-                and not FM.AuctionGone(id) then -- (one the server no longer has may stay listed)
-                if string_find(link, "|h[]|h", 1, true) then
-                    unreadable = true -- never bought: which variant it is is not known
-                elseif FM.GearBonusKey(FM.GearVariant(link)) == bonus then
-                    if not best or buyout < best.buyout then
-                        best = { auctionID = id, buyout = buyout, listed = type(info.quantity) == "number" and not FM.IsSecret(info.quantity) and info.quantity or 1 }
-                    end
-                else
-                    others = true
-                end
+    local unsure = live.partial == true
+    for _, e in ipairs(live.list or {}) do
+        if not e.own and not FM.AuctionGone(e.auctionID) then -- (one the server no longer has may stay listed)
+            if e.bonus == bonus and e.auctionID then
+                return { auctionID = e.auctionID, buyout = e.unit, listed = e.qty }, false
+            elseif e.bonus == nil or bonus == "" then
+                unsure = true -- never bought: which variant it is is not known
             end
         end
     end
-    return best, unreadable or (bonus == "" and others)
+    return nil, unsure
 end
 
--- The search's answer (ITEM_SEARCH_RESULTS_UPDATED, ITEM_SEARCH_RESULTS_ADDED): the listing found, more results asked
--- for while none matches and the list is not complete, else the listing is gone (or, when it cannot be told apart from
--- the item's other variants, the plain search is offered and the row stays as it is)
-local function OnResults(itemKey)
-    local s = B.search
-    if not s or not SameKey(itemKey, s.key) then return end
-    local ah = C_AuctionHouse
-    local found, unsure = Cheapest(s.key, B.row)
-    if not found and s.batches < MORE_MAX and ah.HasFullItemSearchResults and ah.RequestMoreItemSearchResults then
-        local ok, full = pcall(ah.HasFullItemSearchResults, s.key)
-        if ok and full == false then
-            s.batches = s.batches + 1
-            pcall(ah.RequestMoreItemSearchResults, s.key)
-            return
-        end
-    end
+-- The lookup's request ended (scan/SearchQueue.lua): the listing found, else it is gone (or, when it cannot be told apart
+-- from the item's other variants, the plain search is offered and the row stays as it is)
+function FM.UpgradeCheckEnded(key, bonus)
+    local at, row = B.search, B.row
+    if not at or row.key ~= key or (row.bonus or "") ~= (bonus or "") then return end
+    local ended = FM.SearchRequestEnded(key, "upgrade", bonus)
+    if not ended then return end
     B.search = nil
+    local live, t = FM.LiveAnswer(key, bonus, at)
+    if ended.how == "silent" or ended.how == "refused" or not live or t < at then return SetState("noanswer") end
+    local found, unsure = Cheapest(live, row)
     if found then
         B.found = found
-        SetState("found")
-        return
+        return SetState("found")
     end
     if unsure then return SetState("unknown") end -- maybe still listed: not marked gone
-    FM.UpgradeMarkGone(B.row)
+    FM.UpgradeMarkGone(row)
     SetState("gone")
     if FM.RefreshTable then FM.RefreshTable() end -- the row turns grey
 end
 
-FM.On("ITEM_SEARCH_RESULTS_UPDATED", OnResults)
-FM.On("ITEM_SEARCH_RESULTS_ADDED", OnResults)
-
 local function Search(row)
-    local ah = C_AuctionHouse
-    if not (ah and ah.MakeItemKey and ah.SendSellSearchQuery and ah.GetNumItemSearchResults and ah.GetItemSearchResultInfo) then
-        return SetState("failed")
-    end
-    local ok, key = pcall(ah.MakeItemKey, row.itemID)
-    if not ok or type(key) ~= "table" then return SetState("failed") end
-    local order = Enum and Enum.AuctionHouseSortOrder
-    local sorts = { { sortOrder = order and order.Price or 0, reverseSort = false } }
-    local search = { key = key, batches = 1 }
-    B.search = search
-    SetState("searching")
-    -- separateOwnerItems: your own auctions come apart, marked containsOwnerItem
-    if not pcall(ah.SendSellSearchQuery, key, sorts, true) then
+    local bonus = row.bonus ~= "" and row.bonus or nil
+    local kind, told = FM.SearchKind(row.key, nil, bonus ~= nil)
+    B.search = FM.Now()
+    B.state = "searching"
+    if not FM.SearchRequest(row.key, kind, "upgrade", true, told, true, bonus) then
         B.search = nil
         return SetState("failed")
     end
-    local token = B.token
-    C_Timer.After(SEARCH_WAIT, function()
-        if B.token == token and B.search == search then
-            B.search = nil
-            SetState("noanswer")
-        end
-    end)
+    Render()
 end
 
 -- Shift+click on an Upgrades row at the AH, or its menu's "Buy this listing": the window on the row, the listing
--- looked up (not in combat, not while the AH is busy, not after a blocked purchase). Gear you own (a set bundle's piece:
+-- looked up (not in combat, not after a blocked purchase). Gear you own (a set bundle's piece:
 -- the tab lists no such row since FRV-605, and a bundle offers only its listings) buys nothing: one chat line says where
 -- it is
 function FM.UpgradeBuyOpen(row)
@@ -341,8 +303,6 @@ function FM.UpgradeBuyOpen(row)
     window:Show()
     if FM.PurchaseBlocked() then return SetState("blocked") end
     if InCombat() then return SetState("combat") end
-    local busy = FM.AHBusyReason and FM.AHBusyReason()
-    if busy then return SetState("busy", busy) end
     Search(row)
 end
 

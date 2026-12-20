@@ -314,12 +314,13 @@ local function EntryOf(list, kind, t, bids)
     return entry
 end
 
-local function Live(key, rows, full, kind, bids)
+-- upTo: the price up to which a partial answer shows every listing, where the caller knows it (nil: read from the rows)
+local function Live(key, rows, full, kind, bids, upTo)
     local entry = EntryOf(ListOf(rows), kind, FM.Now(), bids)
     if not full then
         -- the first batch of a longer answer: sorted by price it holds the cheapest listings, which the Sell tab prices
         -- from (FRV-50, review round 1 of PR 100)
-        entry.partial, entry.upTo = true, UpTo(rows, kind)
+        entry.partial, entry.upTo = true, upTo or UpTo(rows, kind)
         FM.livePartial[key] = entry
         if entry.upTo then FlipsFollow(key) end
         if FM.SellSearched then FM.SellSearched(key) end
@@ -342,28 +343,6 @@ local function Live(key, rows, full, kind, bids)
     if FM.AuctionsChanged then FM.AuctionsChanged(key) end -- Undercut and Ahead of your auctions of it (FRV-136)
 end
 FM.SearchLive = Live -- for the tests
-
--- One variant's answer (FRV-727): Blizzard's Buy page of "Gladius of the Boar" searches that variant alone, its answer
--- says nothing of "of the Gorilla". Its rows take the place of the variant's in the item's live entry, whose own time
--- stays (entry.bonusAt[bonus]: when a variant was searched after it). Without such an entry the variant
--- goes into FM.liveVariant[key] (entry.only: no word of any other variant), which only readers of one variant look at
--- (FM.LiveAnswer, core/Store.lua): nothing there is judged as the item's listings. No record is saved of either. The
--- first batch of a longer answer changes nothing: that search may be sorted by something else than the price
-local variantOf = {} -- ["itemID:itemSuffix"] = the variant's bonus IDs as entry.bonus has them, false: not told apart
-
-local function Sig(itemKey)
-    return tostring(itemKey.itemID) .. ":" .. tostring(itemKey.itemSuffix)
-end
-
--- An answer's row told which bonus IDs a suffix has: what an empty answer of that suffix is about
-local function LearnVariant(itemKey, bonus)
-    if not bonus or bonus == "" or type(itemKey) ~= "table" or FM.IsSecret(itemKey.itemID) or FM.WholeItemKey(itemKey) or FM.IsSecret(itemKey.itemSuffix) then
-        return
-    end
-    local sig = Sig(itemKey)
-    if variantOf[sig] ~= nil and variantOf[sig] ~= bonus then bonus = false end
-    variantOf[sig] = bonus
-end
 
 -- The bonus IDs of a listing: of others as read, of yours from its link (nil: not told)
 local function BonusOf(e)
@@ -398,24 +377,48 @@ local function WithVariant(was, list, bonus, t, bids)
     return entry
 end
 
--- rows: the answer's, {} for none listed; bids: those without a buyout. Nothing changes while it is not known which
--- variant the key names
-local function LiveVariant(itemKey, rows, full, bids)
-    local key = FM.KeyFromItemKey(itemKey)
+-- The one bonus the rows' links tell, nil without any; second value whether they tell several
+local function ToldBonus(rows, bids)
     local bonus
-    bids = bids or {}
     for _, of in ipairs({ rows, bids }) do
         for _, row in ipairs(of) do
-            if row.bonus and bonus and row.bonus ~= bonus then return end
+            if row.bonus and bonus and row.bonus ~= bonus then return nil, true end
             bonus = bonus or row.bonus
         end
     end
-    if bonus then LearnVariant(itemKey, bonus) else bonus = variantOf[Sig(itemKey)] end
-    if not (full and key and bonus) or bonus == "" then return end
-    local list = ListOf(rows)
+    return bonus, false
+end
+
+-- One variant's answer (FRV-727): a search of "Gladius of the Boar" by its own key, the search queue's or Blizzard's Buy
+-- page's, says nothing of "of the Gorilla". Its rows take the place of the variant's in the item's live entry, whose own
+-- time stays (entry.bonusAt[bonus]: when a variant was searched after it). Without such an entry the variant goes into
+-- FM.liveVariant[key] (entry.only: no word of any other variant), which only readers of one variant look at
+-- (FM.LiveAnswer, core/Store.lua): nothing there is judged as the item's listings. No record is saved of either. The
+-- first batch of a longer answer changes nothing: that search may be sorted by something else than the price.
+-- rows: the answer's, {} for none listed; bids: those without a buyout. Returns whether the answer is kept: nothing
+-- changes while it is not known which variant the key names. The search queue knows it of its own searches (FM.SearchWants,
+-- FRV-759): a row of that key whose link tells nothing is the variant it asked for
+local function LiveVariant(itemKey, rows, full, bids)
+    local key = FM.KeyFromItemKey(itemKey)
+    bids = bids or {}
+    local bonus, several = ToldBonus(rows, bids)
+    if bonus then FM.LearnVariantKey(itemKey, bonus) end
+    local waits, want = false, nil
+    if FM.SearchWants then waits, want = FM.SearchWants(itemKey) end
+    if want or (several and waits) then
+        bonus = want or FM.VariantBonus(itemKey)
+    elseif several then
+        return false
+    elseif not bonus then
+        bonus = FM.VariantBonus(itemKey)
+        if bonus and bonus:find("^s") and not waits then bonus = nil end -- (its stand-in: only for the queue's own)
+    end
+    if not (full and key and bonus) or bonus == "" then return false end
+    local list, standIn = ListOf(rows), bonus:find("^s") ~= nil
     for _, of in ipairs({ list, bids }) do
         for _, e in ipairs(of) do
-            if not e.own then e.bonus = bonus end
+            -- (a link that tells another variant is believed: Buy must never offer it as this one)
+            if not e.own and (standIn or not e.bonus) then e.bonus = bonus end
         end
     end
     local live = FM.live[key]
@@ -434,7 +437,36 @@ local function LiveVariant(itemKey, rows, full, bids)
         local entry = WithVariant(FM.liveVariant[key] or {}, list, bonus, FM.Now(), bids)
         entry.only = true
         FM.liveVariant[key] = entry
+        if FM.SellSearched then FM.SellSearched(key) end
     end
+    if FM.BuySearched then FM.BuySearched(key, bonus) end
+    if FM.AuctionsChanged then FM.AuctionsChanged(key) end
+    return true
+end
+
+-- What the search queue put together from the answers of an item's variants (FRV-759): rows and bids of them all. upTo nil:
+-- every variant listed was read, so it is the item's whole list; else every listing up to that price is in it. No record
+-- is saved: the answers came one after another. Returns how many of the rows tell a price (0 with upTo: nothing is kept)
+function FM.SearchUnion(key, rows, bids, upTo)
+    if upTo then
+        local kept = {}
+        for _, row in ipairs(rows) do
+            if FM.UnitPrice(row.qty, row.buyout) <= upTo then kept[#kept + 1] = row end
+        end
+        rows = kept
+        if not rows[1] then return 0 end
+    end
+    Live(key, rows, upTo == nil, "i", bids, upTo)
+    return #rows
+end
+
+-- A complete browse answer of the item's name did not list this variant: none of it is listed (FRV-759)
+function FM.SearchVariantAbsent(key, bonus)
+    local into = type(FM.live[key]) == "table" and FM.live[key].kind == "i" and FM.live or FM.liveVariant
+    local was = into[key]
+    local entry = WithVariant(was or {}, {}, bonus, into == FM.live and was.t or FM.Now(), {})
+    entry.only = into == FM.liveVariant or nil
+    into[key] = entry
     if FM.BuySearched then FM.BuySearched(key, bonus) end
     if FM.AuctionsChanged then FM.AuctionsChanged(key) end
 end
@@ -491,11 +523,14 @@ local function EmptyItemAnswer(itemKey, found, bids)
         stored = found or verdict == "both" or (asked and now - asked < ASKED_WAIT) or byKey and true or false
     end
     if not whole then
-        if stored then LiveVariant(itemKey, {}, true, bids) end
+        stored = stored and LiveVariant(itemKey, {}, true, bids)
+        if FM.SearchRead then FM.SearchRead(itemKey, 0, full, stored, {}, bids) end
         return
     end
-    if stored then Live(tostring(id), {}, true, "i", bids) end
-    if FM.SearchRead then FM.SearchRead(id, 0, full, stored) end
+    -- (the key without a suffix of an item with variants: one part of the queue's check, not the item)
+    local part = FM.SearchPart and FM.SearchPart(id)
+    if stored and not part then Live(tostring(id), {}, true, "i", bids) end
+    if FM.SearchRead then FM.SearchRead(id, 0, full, stored, {}, bids) end
 end
 FM.SearchEmptyItem = EmptyItemAnswer -- for the tests
 
@@ -569,6 +604,7 @@ local function BrowseRows(rows)
             browseKeys[KeySig(itemKey)] = true
             FM.LearnItemKey(itemKey)
             local price, qty = row.minPrice, row.totalQuantity
+            FM.VariantSeen(itemKey, price, qty)
             if FM.WholeItemKey(itemKey) and Number(price) and price > 0 then
                 local key = tostring(id)
                 if not mins[key] then keys[#keys + 1] = key end
@@ -609,6 +645,7 @@ local function OnBrowse(rows)
     for _, key in ipairs(BrowseAbsent()) do
         Live(key, {}, true, FM.SearchKind and FM.SearchKind(key) or "i")
     end
+    if FM.SearchBrowsed then FM.SearchBrowsed() end -- the search queue's own query (FRV-759)
     if not keys[1] then return end
     -- the Flip tab's rows and the plan's flip picks of these items follow (a cheapest listing above a flip's price)
     FlipsFollow(keys)
@@ -663,11 +700,15 @@ local function HookSearches()
     if ah.SendBrowseQuery then
         hooksecurefunc(ah, "SendBrowseQuery", function(query)
             browse.query, browse.seen, browse.judged = ExactQuery(query), {}, false
+            FM.VariantBrowse()
         end)
     end
     for _, name in ipairs({ "SearchForFavorites", "SearchForItemKeys" }) do
         if ah[name] then
-            hooksecurefunc(ah, name, function() browse.query, browse.seen, browse.judged = nil, {}, true end)
+            hooksecurefunc(ah, name, function()
+                browse.query, browse.seen, browse.judged = nil, {}, true
+                FM.VariantBrowse()
+            end)
         end
     end
 end
@@ -789,8 +830,7 @@ local function CaptureItem(itemKey)
                 local bonus = (type(link) == "string" and not FM.IsSecret(link) and not FM.LinkNameless(link))
                     and FM.GearBonusKey(FM.GearVariant(link)) or nil
                 if type(r.itemKey) == "table" then
-                    LearnVariant(r.itemKey, bonus)
-                    FM.LearnItemKey(r.itemKey)
+                    FM.LearnItemKey(r.itemKey, bonus)
                 end
                 -- one row of yours and others' at one price (a search that does not ask for yours apart, FRV-744): at least
                 -- one unit per other seller is theirs
@@ -811,7 +851,14 @@ local function CaptureItem(itemKey)
     if next(byKey) == nil and not unread then return EmptyItemAnswer(itemKey, true, bids[FM.KeyFromItemKey(itemKey)]) end
     if not whole then
         local key = FM.KeyFromItemKey(itemKey)
-        if byKey[key] then LiveVariant(itemKey, byKey[key], full == true, bids[key]) end
+        local rows = byKey[key]
+        local stored = rows and LiveVariant(itemKey, rows, full == true, bids[key]) or false
+        if FM.SearchRead then FM.SearchRead(itemKey, rows and #rows or 0, full == true, stored, rows or {}, bids[key]) end
+        return
+    end
+    local own = Number(itemKey.itemID) and tostring(itemKey.itemID)
+    if own and byKey[own] and FM.SearchPart and FM.SearchPart(itemKey.itemID) then
+        FM.SearchRead(itemKey.itemID, #byKey[own], full == true, full == true, byKey[own], bids[own])
         return
     end
     for key, rows in pairs(byKey) do
@@ -825,7 +872,7 @@ local function CaptureItem(itemKey)
         Live(key, rows, full, "i", bids[key])
     end
     -- the search queue's request of the item is answered (FRV-726)
-    local rows = Number(itemKey.itemID) and byKey[tostring(itemKey.itemID)]
+    local rows = own and byKey[own]
     if rows and FM.SearchRead then FM.SearchRead(itemKey.itemID, #rows, full, true) end
 end
 

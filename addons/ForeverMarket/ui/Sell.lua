@@ -589,9 +589,10 @@ local function PostState()
         -- Blizzard's Sell page is asking for it (FRV-733)
         if S.await and S.await.id == id then return "check", "Check price", "Checking the price at the AH..." end
         -- the button stays on while a check waits: a click puts it first again (FRV-728)
-        local text = FM.SearchRequestText and FM.SearchRequestText(key, "sell")
+        local bonus = row.variants and row.bonus or nil
+        local text = FM.SearchRequestText and FM.SearchRequestText(key, "sell", bonus)
         if text then return "check", "Check price", text end
-        if FM.SearchRequestFailed and FM.SearchRequestFailed(key, "sell") then
+        if FM.SearchRequestFailed and FM.SearchRequestFailed(key, "sell", bonus) then
             return "check", "Check price", "The AH did not answer the check of this item. Check price tries again."
         end
         return "check", "Check price", "The price is older than a minute: check it at the AH first."
@@ -817,13 +818,15 @@ local function Check(id, anew)
     local keep = anew and since and part and part.t >= since and FreshAge(id) ~= nil
     S.asked, S.await = { key = key, t = keep and part.t or FM.Now() }, nil
     local kind, told = FM.SearchKind(key, loc)
-    -- the AH's own key of the bag item, which its search of an item that is no gear asks for (FRV-744)
+    -- the AH's own key of the bag item, which its search asks for (FRV-744); a variant's is the only one the AH answers
+    -- (FRV-759)
+    local bonus = h.variants and h.bonus or nil
     local ah = C_AuctionHouse
-    if not h.variants and loc and ah and ah.GetItemKeyFromItem and FM.LearnItemKey then
+    if loc and ah and ah.GetItemKeyFromItem and FM.LearnItemKey then
         local ok, itemKey = pcall(ah.GetItemKeyFromItem, loc)
-        if ok then FM.LearnItemKey(itemKey) end
+        if ok then FM.LearnItemKey(itemKey, h.bonus) end
     end
-    FM.SearchRequest(key, kind, "sell", true, told, anew and not FM.SearchRequestState(key, "sell")) -- the row looked at goes first (FRV-97)
+    FM.SearchRequest(key, kind, "sell", true, told, anew and not FM.SearchRequestState(key, "sell", bonus), bonus) -- the row looked at goes first (FRV-97)
 end
 
 -- Another row is the bar's: its form, and what waited for the old one, start again

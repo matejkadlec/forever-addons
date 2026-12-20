@@ -15,6 +15,11 @@
 --   * an answer of one "of the ..." variant alone (FRV-727: Blizzard's Buy page of it; its item key has a suffix) changes
 --     that variant only: the others keep their listings and the item its time; without an answer of the whole item it
 --     prices that variant's row and nothing else; its empty answer removes its listings; no search record is saved
+--   * gear with variants as the AH answers it (FRV-759; World(true)): the sell search by the bare item ID gets no answer. A
+--     row of one variant: a browse search of the item's name once, then the search of the variant's own key; the next
+--     variant of the item needs no browse search. The client's names of the keys, else the links of their answers, tell
+--     which key is the variant's. One a complete browse answer does not list reads "none listed", a part of one tells
+--     nothing. The item as a whole: its three cheapest variants, its listings known up to the first one left out
 --   * only an answer the tab can use spares an item its own check: not the first batch another asker's search brought
 -- Whether the client answers the calls like this is the in-game test's job.
 
@@ -42,12 +47,17 @@ local function Link(id, name, bonusID)
 end
 local GORILLA, BOAR = Link(SWORD, "Gladius of the Gorilla", 6660), Link(SWORD, "Gladius of the Boar", 6661)
 local SUFFIX = { [GORILLA] = 60, [BOAR] = 61 } -- their item keys' suffixes
+local OF = { [60] = "Gladius of the Gorilla", [61] = "Gladius of the Boar", [62] = "Gladius of the Whale", [63] = "Gladius of Power" }
+for suffix = 62, 63 do SUFFIX[Link(SWORD, OF[suffix], 6600 + suffix)] = suffix end
+local WHALE, POWER = Link(SWORD, OF[62], 6662), Link(SWORD, OF[63], 6663)
 
 -- At the AH with the marketplace open. w.ah.stack[id] = the stack size the client tells (nil: it tells none),
 -- w.ah.auctions[id] = an item's auctions, w.ah.units[id] = a commodity's rows, w.ah.part = an answer is only the first
 -- batch of a longer one, w.ah.silent / w.ah.refuse = no answer / an error from the call; w.ah.sent = the calls ("item
--- 2488", "plain 2488")
-local function World()
+-- 2488", "plain 2488", one variant's key "plain 2488:60", "browse Gladius", "more" of its rows).
+-- browses: the AH as it answers gear with variants (FRV-759): no word to the item search, a browse search lists each key;
+-- w.ah.unnamed = the client has no names of the keys, w.ah.page = the rows of a browse answer's first batch
+local function World(browses)
     local FM, env = H.LoadAddon(ADDON, {})
     UI.Install(env)
     local w = { FM = FM, env = env, ah = { stack = {}, auctions = {}, units = {}, sent = {} } }
@@ -97,9 +107,10 @@ local function World()
     local function Search(call)
         return function(itemKey)
             local id = itemKey.itemID
-            ah.sent[#ah.sent + 1] = call .. " " .. id
+            local suffix = itemKey.itemSuffix or 0
+            ah.sent[#ah.sent + 1] = call .. " " .. id .. (suffix ~= 0 and ":" .. suffix or "")
             if ah.refuse then error("refused") end
-            if ah.silent then return end
+            if ah.silent or ah.deaf and ah.deaf[suffix] or browses and call == "item" then return end
             env.C_Timer.After(0.4, function()
                 if call == "plain" and ah.units[id] then
                     results[id] = ah.units[id]
@@ -125,10 +136,55 @@ local function World()
     api.GetNumCommoditySearchResults = function(id) return #(results[id] or {}) end
     api.GetCommoditySearchResultInfo = function(id, i) return results[id][i] end
     api.HasFullCommoditySearchResults = function() return not ah.part end
+    api.PlaceBid = function() end
     api.StartCommoditiesPurchase = function(id, qty) w.started[#w.started + 1] = id .. "x" .. qty end
     api.ConfirmCommoditiesPurchase, api.CancelCommoditiesPurchase = function() end, function() end
     api.GetBrowseResults = function() return ah.browsed end
     api.HasFullBrowseResults = function() return false end
+    if browses then
+        local rows, shown = {}, 0
+        env.C_Item.GetItemNameByID = function(id) return NAMES[tostring(id)] end
+        env.C_Item.GetItemInfo = function(item) -- an item string with bonus IDs, as the client names it
+            local suffix = type(item) == "string" and tonumber(item:match(":1:66(%d%d)"))
+            return suffix and OF[suffix] or nil
+        end
+        api.GetItemKeyInfo = function(itemKey)
+            return not ah.unnamed and { itemName = OF[itemKey.itemSuffix] or NAMES[tostring(itemKey.itemID)], isEquipment = true } or nil
+        end
+        local function Shows(event)
+            local from = shown
+            shown = math.min(#rows, shown + (ah.page or #rows))
+            ah.browsed = {}
+            for i = 1, shown do ah.browsed[i] = rows[i] end
+            if event == "ADDED" then
+                env.FireEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", { unpack(rows, from + 1, shown) })
+            else
+                env.FireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+            end
+        end
+        api.SendBrowseQuery = function(query)
+            ah.sent[#ah.sent + 1] = "browse " .. query.searchString
+            if ah.silent then return end
+            local at = {}
+            rows, shown = {}, 0
+            for _, a in ipairs(ah.auctions[SWORD]) do
+                local row = at[a.itemKey.itemSuffix]
+                if not row then
+                    row = { itemKey = a.itemKey, minPrice = a.buyoutAmount, totalQuantity = 0 }
+                    at[a.itemKey.itemSuffix] = row
+                    rows[#rows + 1] = row
+                end
+                row.minPrice, row.totalQuantity = math.min(row.minPrice, a.buyoutAmount), row.totalQuantity + 1
+            end
+            table.sort(rows, function(a, b) return a.minPrice < b.minPrice end)
+            env.C_Timer.After(0.4, function() Shows("UPDATED") end)
+        end
+        api.RequestMoreBrowseResults = function()
+            ah.sent[#ah.sent + 1] = "more"
+            env.C_Timer.After(0.4, function() Shows("ADDED") end)
+        end
+        api.HasFullBrowseResults = function() return shown >= #rows end
+    end
     function w.Auction(id, price, link)
         return { auctionID = id, buyoutAmount = price, itemLink = link, quantity = 1, timeLeftSeconds = 7200, owners = { "Someone" },
             containsOwnerItem = false, itemKey = { itemID = SWORD, itemLevel = 24, itemSuffix = SUFFIX[link] } }
@@ -586,7 +642,7 @@ H.test("what the tab's check waits for shows in the bar; Refresh stays on and pu
     w.Send(Gear(w, GORILLA))
     w.Wait(1)
     H.same({ w.Sent(), w.Refresh().enabled }, { "", true }, "in combat nothing goes")
-    H.eq(w.FM.SearchRequestText(tostring(SWORD), "buy"), "In combat: the check waits.", "why")
+    H.eq(w.FM.SearchRequestText(tostring(SWORD), "buy", Gear(w, GORILLA).bonus), "In combat: the check waits.", "why")
     w.FM.SearchRequest("2589", "c", "sell", true)
     UI.Fire(w.Refresh(), "OnClick")
     H.eq(w.FM.searchQueue.requests[1].key, tostring(SWORD), "first again")
@@ -688,5 +744,145 @@ H.test("a variant's answer does not end the tab's own check of the item", functi
     H.eq(w.Sent(), "item 2488", "(asked)")
     w.env.FireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = SWORD, itemLevel = 24, itemSuffix = 61 })
     w.Wait(0.5)
-    H.eq(w.FM.SearchRequestState(tostring(SWORD), "buy"), "sent", "still waiting for its answer")
+    H.eq(w.FM.SearchRequestState(tostring(SWORD), "buy", Gear(w, GORILLA).bonus), "sent", "still waiting for its answer")
+end)
+
+---------------------------------------------------------------- variants searched by their own keys (FRV-759)
+
+H.test("a variant's row: the item's name browsed once, then the variant's own key; the next variant needs no browse", function()
+    local w = World(true)
+    w.Send(Gear(w, GORILLA))
+    w.Wait(4)
+    H.eq(w.Sent(), "browse Gladius, plain 2488:60", "the keys, then the Gorilla's")
+    H.same({ w.Row().live, w.Row().cheapest, w.Row().listed, w.Button() }, { true, 5200, 2, "Buy 1" }, "live")
+    H.eq(w.Ends(), "browse rows, variant rows", "the trace")
+    local live, at = w.FM.LiveAnswer(tostring(SWORD), Gear(w, BOAR).bonus, 0)
+    H.same({ live, at, w.FM.live[tostring(SWORD)] }, { nil, nil, nil }, "no word of the Boar nor of the item")
+    local boar = Gear(w, BOAR)
+    boar.price = 5150
+    w.Send(boar)
+    H.eq(w.Cheapest(), "~ 51s 50c", "the Boar's row keeps the scan's price")
+    w.Wait(3)
+    H.eq(w.Sent(), "browse Gladius, plain 2488:60, plain 2488:61", "its key is known")
+    H.same({ w.Row().live, w.Row().cheapest, w.Row().listed }, { true, 5100, 1 }, "live too")
+end)
+
+H.test("a variant's row whose key no name tells: the links of the answers do, the cheapest key first", function()
+    local w = World(true)
+    w.ah.unnamed = true
+    w.Send(Gear(w, GORILLA))
+    w.Wait(8)
+    H.eq(w.Sent(), "browse Gladius, plain 2488:61, plain 2488:60", "the Boar's answer is another variant's")
+    H.same({ w.Row().live, w.Row().cheapest, w.Row().listed }, { true, 5200, 2 }, "the Gorilla's")
+    local boar = w.FM.LiveAnswer(tostring(SWORD), Gear(w, BOAR).bonus, 0)
+    H.same(boar.bonus[Gear(w, BOAR).bonus], { { 5100, 1 } }, "what the first answer told counts for the Boar")
+end)
+
+H.test("a variant's answer with a listing whose link tells another variant: never offered as the one asked for", function()
+    local w = World(true)
+    local stray = w.Auction(104, 100, WHALE)
+    stray.itemKey.itemSuffix = SUFFIX[GORILLA] -- (cheap, and under the Gorilla's key)
+    w.ah.auctions[SWORD][4] = stray
+    w.Send(Gear(w, GORILLA))
+    w.Wait(4)
+    H.same({ w.Row().live, w.Row().cheapest, w.Row().listed }, { true, 5200, 2 }, "the Gorilla's own")
+    H.eq(w.FM.BuyClick(), true, "a click buys")
+    H.eq(w.FM.PurchasePending().auctionID, 102, "the Gorilla's cheapest")
+end)
+
+H.test("a variant nobody lists: none listed after a complete browse answer, not checked after a part of one", function()
+    local w = World(true)
+    w.Send(Gear(w, WHALE))
+    w.Wait(6)
+    H.same({ w.Sent(), w.Row().live, w.Cheapest() }, { "browse Gladius", true, "none listed" }, "not among the keys")
+    H.same({ w.FM.live[tostring(SWORD)], w.FM.LiveAnswer(tostring(SWORD), nil, 0) }, { nil, nil }, "the item itself is not called unlisted")
+    w = World(true)
+    w.ah.page = 1
+    w.env.C_AuctionHouse.HasFullBrowseResults = function() return false end -- (its end never comes)
+    w.Send(Gear(w, WHALE))
+    w.Wait(12)
+    H.same({ w.Sent(), w.Row().live, w.Line() }, { "browse Gladius, more, more, more", false, NOT_ANSWERED }, "four batches at most")
+end)
+
+H.test("a long browse answer: more is asked for only until the variant's key is there", function()
+    local w = World(true)
+    w.ah.auctions[SWORD][4] = w.Auction(104, 9000, WHALE)
+    w.ah.page = 1
+    w.Send(Gear(w, GORILLA))
+    w.Wait(5)
+    H.eq(w.Sent(), "browse Gladius, more, plain 2488:60", "the Gorilla's is the second row")
+    H.eq(w.Row().live, true, "live")
+end)
+
+H.test("no answer to a variant's key: once more, then the bar says so; Refresh asks again", function()
+    local w = World(true)
+    w.ah.deaf = { [60] = true }
+    w.Send(Gear(w, GORILLA))
+    w.Wait(9)
+    H.same({ w.Sent(), w.Row().live, w.Line() }, { "browse Gladius, plain 2488:60, plain 2488:60", false, NOT_ANSWERED }, "twice")
+    w.ah.deaf = nil
+    UI.Fire(w.Refresh(), "OnClick")
+    w.Wait(2)
+    H.eq(w.Row().live, true, "answered")
+end)
+
+H.test("the item as a whole: its variants' answers together; the cheapest three tell the listings up to the fourth", function()
+    local w = World(true)
+    local key = tostring(SWORD)
+    w.Send(Gear(w))
+    w.Wait(6)
+    H.eq(w.Sent(), "browse Gladius, plain 2488:61, plain 2488:60", "each key, the cheapest first")
+    H.same({ w.Row().live, w.Row().cheapest, w.Row().listed }, { true, 5100, 3 }, "all of them")
+    H.same(w.FM.live[key].ladder, { { 5100, 1 }, { 5200, 1 }, { 5300, 1 } }, "a full answer")
+    H.eq(w.FM.R().items[key] and w.FM.R().items[key].s, nil, "no search record of answers put together")
+    w = World(true)
+    local list = w.ah.auctions[SWORD]
+    list[4], list[5], list[6] = w.Auction(104, 5250, WHALE), w.Auction(105, 5280, POWER), w.Auction(106, 5290, BOAR)
+    w.Send(Gear(w))
+    w.Wait(8)
+    H.eq(w.Sent(), "browse Gladius, plain 2488:61, plain 2488:60, plain 2488:62", "three keys")
+    H.eq(w.FM.live[key], nil, "not the item's whole list")
+    local part = w.FM.livePartial[key]
+    H.same({ part.ladder, part.partial, part.upTo }, { { { 5100, 1 }, { 5200, 1 }, { 5250, 1 } }, true, 5279 }, "every listing under Power's")
+    H.same({ w.Row().live, w.Row().cheapest }, { true, 5100 }, "enough for the row")
+end)
+
+H.test("the item as a whole: a variant that does not answer ends what is known at its price, the cheapest one everything", function()
+    local w = World(true)
+    local key = tostring(SWORD)
+    w.ah.deaf = { [60] = true }
+    w.Send(Gear(w))
+    w.Wait(10)
+    H.same({ w.FM.live[key], w.FM.livePartial[key].upTo, w.Row().cheapest }, { nil, 5199, 5100 }, "up to the Gorilla's")
+    w = World(true)
+    w.ah.deaf = { [61] = true }
+    w.Send(Gear(w))
+    w.Wait(10)
+    H.same({ w.FM.live[key], w.FM.livePartial[key], w.Row().live, w.Line() }, { nil, nil, false, NOT_ANSWERED }, "nothing under the Boar's is known")
+end)
+
+H.test("Check all: two variants of one item are two checks, one browse search", function()
+    local w = World(true)
+    H.eq(w.FM.BuyShowSelection("Gladius", { Gear(w, GORILLA), Gear(w, BOAR) }), true, "two rows")
+    w.Wait(0)
+    w.FM.BuyCheckAll()
+    w.Wait(8)
+    H.eq(w.Note(), "2 of 2 checked live", "both")
+    H.eq(#w.ah.sent, 3, w.Sent())
+    H.eq(w.Sent():find("browse.*browse"), nil, "one browse search")
+end)
+
+H.test("the Upgrades buy window finds its listing by the variant's key (FRV-759)", function()
+    local w = World(true)
+    local row = { id = "x", key = tostring(SWORD), itemID = SWORD, bonus = Gear(w, GORILLA).bonus, name = OF[60], price = 5200 }
+    w.FM.UpgradeBuyOpen(row)
+    H.eq(w.FM.UpgradeBuyState().state, "searching", "it looks")
+    w.Wait(4)
+    H.eq(w.Sent(), "browse Gladius, plain 2488:60", "by the queue")
+    local state = w.FM.UpgradeBuyState()
+    H.same({ state.state, state.found }, { "found", { auctionID = 102, buyout = 5200, listed = 1 } }, "the cheapest Gorilla")
+    w.ah.auctions[SWORD] = { w.Auction(101, 5100, BOAR) }
+    w.FM.UpgradeBuyOpen(row)
+    w.Wait(4)
+    H.same({ w.FM.UpgradeBuyState().state, w.FM.UpgradeGone(row) }, { "gone", true }, "sold meanwhile: its key's answer is empty")
 end)

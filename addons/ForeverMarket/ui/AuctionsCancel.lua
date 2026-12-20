@@ -195,50 +195,55 @@ FM.AuctionsNextUndercut = NextUndercut -- for the tests
 
 ---------------------------------------------------------------- Undercut scan
 
--- The items of your running auctions, once each
+-- The "of the ..." a row's search asks for (FRV-759), nil for the whole item
+local function RowBonus(row)
+    return row.variants and row.bonus ~= "" and row.bonus or nil
+end
+
+local function RowId(row)
+    return row.key .. "|" .. (RowBonus(row) or "")
+end
+
+-- The items of your running auctions, once each, each "of the ..." of one apart: { { key, bonus, id }, ... }
 local function ScanKeys()
     local keys, seen = {}, {}
     for _, row in ipairs((FM.AuctionsRows())) do
-        if row.state == "run" and not seen[row.key] then
-            seen[row.key] = true
-            keys[#keys + 1] = row.key
+        local id = row.state == "run" and RowId(row)
+        if id and not seen[id] then
+            seen[id] = true
+            keys[#keys + 1] = { key = row.key, bonus = RowBonus(row), id = id }
         end
     end
     return keys
 end
 
--- Whether a search of this item answered at or after t (scan/Search.lua: a full answer in FM.live, or the first batch
--- of a longer one in FM.livePartial)
-local function AnsweredSince(key, t)
-    for _, list in ipairs({ FM.live, FM.livePartial }) do
-        local e = type(list) == "table" and list[key]
-        if type(e) == "table" and IsNumber(e.t) and e.t >= t then return true end
-    end
-    return false
+-- Whether a search of this item, or of this variant, answered at or after t: a full answer, or the first batch of a
+-- longer one (FM.LiveAnswer, core/Store.lua)
+local function AnsweredSince(key, bonus, t)
+    local _, at = FM.LiveAnswer(key, bonus, 0)
+    return at ~= nil and at >= t
 end
 
 -- The scan ended (stopped: why, nil when it went through): its result for the tooltip. items = the items asked whose
 -- answer gives every auction of them its Undercut and Ahead; short = the items whose answer came as the first batch of
 -- a longer one that ends under the price of an auction of theirs (Ahead counts that batch only, FRV-315); missed = the
--- items asked that got no answer (the queue gave them up): both keep the view they had and are named
+-- items asked that got no answer (the queue gave them up): both keep the view they had, their names are in the lists
 local function ScanEnded(stopped)
     local c = S.scan
     S.scan = nil
     if not c then return end
     local asked, n = {}, math_min(c.i, #c.keys)
-    for i = 1, n do asked[c.keys[i]] = true end
+    for i = 1, n do asked[c.keys[i].id] = true end
     local undercut, short, missed, named = 0, {}, {}, {}
     for _, row in ipairs((FM.AuctionsRows())) do
         if row.state == "run" then
             if row.undercut then undercut = undercut + 1 end
-            local key = row.key
-            if asked[key] and not named[key] then
-                if not AnsweredSince(key, c.at) then
-                    named[key] = true
-                    missed[#missed + 1] = key
-                elseif row.firstBatch then
-                    named[key] = true
-                    short[#short + 1] = key
+            local id = RowId(row)
+            if asked[id] and not named[id] then
+                local into = not AnsweredSince(row.key, RowBonus(row), c.at) and missed or row.firstBatch and short
+                if into then
+                    named[id] = true
+                    into[#into + 1] = RowBonus(row) and row.name or Name(row.key)
                 end
             end
         end
@@ -259,7 +264,7 @@ local function Step()
     end
     -- queued or on its way: the queue sends it when the sniper, a deep scan, combat and the throttle let it ("reading":
     -- answered, the next one may go)
-    local state = c.i > 0 and FM.SearchRequestState and FM.SearchRequestState(c.keys[c.i], "undercut")
+    local state = c.i > 0 and FM.SearchRequestState and FM.SearchRequestState(c.keys[c.i].key, "undercut", c.keys[c.i].bonus)
     if state and state ~= "reading" then return false end
     if c.i >= #c.keys then
         -- the queue's wait ends at the answer's event, scan/Search.lua stores the answer 0.6 s later (its debounce): the
@@ -267,7 +272,7 @@ local function Step()
         c.doneAt = c.doneAt or GetTime()
         if GetTime() - c.doneAt < ANSWER_WAIT then
             for i = 1, c.i do
-                if not AnsweredSince(c.keys[i], c.at) then return false end
+                if not AnsweredSince(c.keys[i].key, c.keys[i].bonus, c.at) then return false end
             end
         end
         ScanEnded(nil)
@@ -275,9 +280,9 @@ local function Step()
     end
     -- background work of the queue (FRV-728): the rows you look at on Buy and Sell go first
     c.i = c.i + 1
-    local key = c.keys[c.i]
-    local kind, told = FM.SearchKind(key)
-    if not (FM.SearchRequest and FM.SearchRequest(key, kind, "undercut", nil, told)) then
+    local key, bonus = c.keys[c.i].key, c.keys[c.i].bonus
+    local kind, told = FM.SearchKind(key, nil, bonus ~= nil)
+    if not (FM.SearchRequest and FM.SearchRequest(key, kind, "undercut", nil, told, nil, bonus)) then
         ScanEnded("the search queue did not take " .. Name(key))
     end
     return true
@@ -497,11 +502,9 @@ local function Seconds(s)
 end
 
 -- Item names for a tooltip line: the first three, then how many more
-local function Names(keys)
-    local out = {}
-    for i = 1, math_min(#keys, 3) do out[i] = Name(keys[i]) end
-    local text = table.concat(out, ", ")
-    if #keys > 3 then text = text .. " and " .. (#keys - 3) .. " more" end
+local function Names(names)
+    local text = table.concat(names, ", ", 1, math_min(#names, 3))
+    if #names > 3 then text = text .. " and " .. (#names - 3) .. " more" end
     return text
 end
 

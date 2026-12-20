@@ -76,6 +76,7 @@ function FM.VariantName(key, bonus)
     if type(bonus) ~= "string" or bonus == "" then return nil end
     local id = tostring(key) .. "/" .. bonus
     if names[id] then return names[id] end
+    if bonus:find("^s") then return FM.VariantStandInName(FM.ItemIDFromKey(key), bonus) end -- (scan/VariantKeys.lua)
     local getInfo = C_Item and C_Item.GetItemInfo
     if not getInfo then return nil end
     local ids = FM.Split(bonus, ".")
