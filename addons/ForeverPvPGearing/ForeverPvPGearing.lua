@@ -3,10 +3,11 @@ local addonName, ns = ...
 -- ForeverPvPGearing: picks the next PvP reward to aim for and says how to get it (designed in FRV-663). This file is
 -- the groundwork (FRV-675): the messages, the saved settings and data, /fpg, the key binding, and /fpg debug, which
 -- prints what the game tells about rank, Rank Points, Honor and marks. It only reads: it never buys, queues or uses an
--- item. Core.lua holds the pure logic, Plan.lua the plan's and Advice.lua that of what it means for the player, Data/
--- the rewards, prices, vendors, ranks and stat weights; Vendor.lua reads the prices at the vendors, Character.lua what
--- the character has, Battlegrounds.lua the games, and Planner.lua makes the plan from all of it; Window.lua shows it
--- and Alerts.lua speaks up; Tooltip.lua tells on a PvP item's tooltip where it is sold.
+-- item. Core.lua holds the pure logic, Plan.lua the plan's, Picks.lua that of the picks Honor does not buy and
+-- Advice.lua that of what the plan means for the player, Data/ the rewards, prices, vendors, ranks, stat weights,
+-- enchants and picks; Vendor.lua reads the prices at the vendors, Character.lua what the character has,
+-- Battlegrounds.lua the games, and Planner.lua makes the plan from all of it; Window.lua shows it and Alerts.lua speaks
+-- up; Tooltip.lua tells on a PvP item's tooltip where it is sold.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -316,6 +317,8 @@ local function PrintHelp()
         { " skip <item>", L.HELP_SKIP },
         { " weights <name>", L.HELP_WEIGHTS },
         { " trinket", L.HELP_TRINKET },
+        { " picks", L.HELP_PICKS },
+        { " enchants <slot>", L.HELP_ENCHANTS },
         { " way", L.HELP_WAY },
         { " alerts <name>", L.HELP_ALERTS },
         { " games", L.HELP_GAMES },
@@ -338,6 +341,8 @@ local SUBCOMMANDS = {
     ["skip"] = { handler = function(text) ns.SkipReward(text) end, args = "any" },
     ["weights"] = { handler = function(text) ns.ChooseWeights(text) end, args = "any" },
     ["trinket"] = { handler = function() ns.ToggleTrinketFirst() end, args = 0 },
+    ["picks"] = { handler = function() ns.ToggleIncludePicks() end, args = 0 },
+    ["enchants"] = { handler = function(text) ns.PrintEnchants(text) end, args = "any" },
     ["way"] = { handler = function() ns.ShowAimWay() end, args = 0 },
     ["alerts"] = { handler = SwitchAlert, args = "any" },
     ["games"] = { handler = function() ns.PrintGames() end, args = 0 },

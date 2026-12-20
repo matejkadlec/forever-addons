@@ -251,7 +251,7 @@ H.test("notes in place of a plan: off, no class told, everything owned", functio
     for id in pairs(ns.ITEMS) do char.skip[id] = true end
     ns.PlanChanged()
     env.Advance(1)
-    H.eq(Rows(env)[2], "You have every PvP reward that would improve your gear")
+    H.eq(Rows(env)[2], "No PvP reward left that would improve your gear")
     _, env = Started(nil, function(new) new.UnitClass = function() return nil end end)
     env.SlashCmdList.FPG("")
     H.eq(env.ForeverPvPGearingFrame.note:GetText(), "The game does not tell your class and faction now")

@@ -2,9 +2,9 @@ local _, ns = ...
 
 -- The plan in the game (FRV-680): it gathers what Plan.lua works with (what the items are worth, by the Pawn AddOn's
 -- scale or the built-in weights, the character and its rates), makes the plan again when something changed, and has
--- /fpg plan, pin, unpin, skip, weights and trinket. After a change it tells the window, the merchant's highlight and
--- the alerts (ns.OnPlanChanged). Pawn's functions are looked up when they are called, each in pcall: the AddOn works
--- without Pawn.
+-- /fpg plan, pin, unpin, skip, weights, trinket, picks and enchants. After a change it tells the window, the merchant's
+-- highlight and the alerts (ns.OnPlanChanged). Pawn's functions are looked up when they are called, each in pcall: the
+-- AddOn works without Pawn.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -36,6 +36,8 @@ local MISSING_AFTER, MISSING_TRIES = 1, 10
 local LOAD_FAILS = 3
 -- /fpg plan shows this many steps after the aim
 local SHOWN_STEPS = 5
+-- and this many of the picks not bought with Honor
+local SHOWN_PICKS = 5
 -- What the game has not loaded yet is asked for this often, then the plan goes without it
 local LOAD_TRIES, LOAD_WAIT = 10, 0.5
 local WEEK = 7 * 24 * 3600
@@ -46,10 +48,17 @@ local WORN_SLOTS = { "head", "neck", "shoulder", nil, "chest", "waist", "legs", 
 WORN_SLOTS[18] = "ranged"
 local HAND_SLOTS = { INVTYPE_2HWEAPON = "twohand", INVTYPE_WEAPON = "onehand", INVTYPE_WEAPONMAINHAND = "mainhand",
     INVTYPE_WEAPONOFFHAND = "offhand", INVTYPE_SHIELD = "shield", INVTYPE_HOLDABLE = "held" }
--- [a set bonus's stat] = Pawn's name for it
+-- [a set bonus's or an enchant's stat] = Pawn's name for it
 local PAWN_STATS = { ITEM_MOD_AGILITY_SHORT = "Agility", ITEM_MOD_STAMINA_SHORT = "Stamina",
     ITEM_MOD_ATTACK_POWER_SHORT = "Ap", ITEM_MOD_SPELL_POWER_SHORT = "SpellPower",
-    ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = "SpellDamage", ITEM_MOD_SPELL_HEALING_DONE_SHORT = "Healing" }
+    ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = "SpellDamage", ITEM_MOD_SPELL_HEALING_DONE_SHORT = "Healing",
+    STRENGTH = "Strength", AGILITY = "Agility", STAMINA = "Stamina", INTELLECT = "Intellect", SPIRIT = "Spirit",
+    ARMOR = "Armor", ATTACK_POWER = "Ap", RANGED_ATTACK_POWER = "Rap", SPELL_POWER = "SpellPower",
+    SPELL_DAMAGE_DONE = "SpellDamage", SPELL_HEALING_DONE = "Healing", MANA_REGENERATION = "Mp5",
+    RANGED_DPS = "RangedDps", MELEE_DPS = "MeleeDps", CRIT_RATING = "CritRating", HIT_RATING = "HitRating",
+    HASTE_RATING = "HasteRating", DODGE_RATING = "DodgeRating", FIRE_RESISTANCE = "FireResist",
+    FROST_RESISTANCE = "FrostResist", NATURE_RESISTANCE = "NatureResist", SHADOW_RESISTANCE = "ShadowResist",
+    ARCANE_RESISTANCE = "ArcaneResist" }
 
 --------------------------------------------------------------------------------
 -- What values the items: a Pawn scale or a built-in profile
@@ -166,7 +175,7 @@ local function ValueOf(item, weights, ranged)
     return value
 end
 
--- What stats are worth, for the set bonuses
+-- What stats are worth, for the set bonuses and the enchants
 local function StatsWorth(stats, weights)
     if weights.profile then
         return ns.StatsValue(stats, ns.WEIGHTS[weights.profile].stats)
@@ -174,6 +183,8 @@ local function StatsWorth(stats, weights)
     local named, split = {}, {}
     for stat, amount in pairs(stats) do
         local name = PAWN_STATS[stat]
+        -- Pawn counts a rating by the percent here, as the items' tooltips do
+        amount = amount / (ns.RATINGS[stat] or 1)
         if name then
             named[name] = amount
             -- a scale may know spell power only as its two halves
@@ -214,6 +225,19 @@ local function BonusWorth(weights, class, faction)
     return worth, factor
 end
 
+-- What ns.RankEnchants needs to value enchants for this character with the weights in use, and those weights; nil while
+-- the game does not tell the class and faction
+function ns.EnchantBasis()
+    local char = ns.GetCharacter()
+    if not (char and char.class and char.faction) then
+        return nil
+    end
+    local weights = Weights(char)
+    local _, factor = BonusWorth(weights, char.class, char.faction)
+    return { class = char.class, profile = weights.profile or ns.CLASS_WEIGHTS[char.class], factor = factor,
+        worth = weights.scale and function(stats) return StatsWorth(stats, weights) end or nil }, weights
+end
+
 --------------------------------------------------------------------------------
 -- The plan of this character
 --------------------------------------------------------------------------------
@@ -247,8 +271,28 @@ local function HookPawn()
     end
 end
 
+-- The character's picks not bought with Honor (FRV-683) as ns.MakePlan takes them, without those the game does not know,
+-- and how many of them still load. factor: as BonusWorth gives it
+local function PickList(char, held, weights, factor)
+    local picks, pending = {}, 0
+    local profile = weights.profile or ns.CLASS_WEIGHTS[char.class]
+    for _, id in ipairs(ns.PicksOf(char.class, char.faction)) do
+        local pick = ns.PICKS[id]
+        local value = ValueOf(id, weights, pick.slot == "ranged")
+        if value then
+            picks[#picks + 1] = { id = id, slot = pick.slot, value = value + ns.PickFlat(id, profile) * factor,
+                owned = (held[id] or 0) > 0, unique = pick.unique or (pick.quest and pick.quest[char.faction]),
+                progress = ns.PickProgress(id, char.faction, char, held) }
+        elseif not IsGone(id) then
+            pending = pending + 1
+        end
+    end
+    return picks, pending
+end
+
 -- The state ns.MakePlan needs, nil while the game does not tell the class and faction. Also info = { weights, loading =
--- the items without a value yet, rates, paceEstimate, pace, weekHours, state = the first }
+-- the items without a value yet, pending = the picks without one, rates, paceEstimate, pace, weekHours, state = the
+-- first }
 local function State(char)
     if not (char.class and char.faction) then
         return nil
@@ -261,7 +305,8 @@ local function State(char)
     end
     local games, now = ns.Games(), ns.Now()
     local rates = ns.AllRates(games)
-    local info = { weights = weights, rates = rates, loading = 0, weekHours = (ns.WeekHours(games, now)) }
+    local info = { weights = weights, rates = rates, loading = 0, pending = 0,
+        weekHours = (ns.WeekHours(games, now)) }
     local pace, weeks = ns.CharacterPace(char)
     info.pace, info.paceEstimate = ns.PlanPace(rates, char.rank, info.weekHours, pace, weeks)
     local owned, held, reading = ns.OwnedRewards(char), ns.HeldItems(char), ns.GameReading(char)
@@ -293,6 +338,16 @@ local function State(char)
     local factor
     state.bonus, factor = BonusWorth(weights, char.class, char.faction)
     state.trinketValue = ns.TRINKET_VALUE * factor
+    if ns.GetDB().includePicks then
+        state.picks, info.pending = PickList(char, held, weights, factor)
+        local profile = weights.profile or ns.CLASS_WEIGHTS[char.class]
+        for _, worn in ipairs(state.worn) do
+            -- one that is worn is worth as much as in the list
+            if ns.PICKS[worn.item] and worn.value then
+                worn.value = worn.value + ns.PickFlat(worn.item, profile) * factor
+            end
+        end
+    end
     local rank, weekEnd = char.rank, ns.WeekEnd()
     if rank then
         state.rank, state.rankTotals = rank, {}
@@ -338,7 +393,7 @@ Tell = function()
     telling = false
     local now, info = ns.GetPlan()
     -- what Pawn has not read yet comes without an event
-    local again = info ~= nil and info.loading > 0 and missingTries < MISSING_TRIES
+    local again = info ~= nil and info.loading + info.pending > 0 and missingTries < MISSING_TRIES
     for _, listener in ipairs(listeners) do
         listener(now, info, again)
     end
@@ -378,7 +433,7 @@ end
 local function WhenLoaded(done, tries)
     ns.ReadCharacter()
     local now, info = ns.GetPlan(true)
-    if info and info.loading > 0 and (tries or 1) < LOAD_TRIES then
+    if info and info.loading + info.pending > 0 and (tries or 1) < LOAD_TRIES then
         C_Timer.After(LOAD_WAIT, function()
             WhenLoaded(done, (tries or 1) + 1)
         end)
@@ -502,12 +557,30 @@ local function PrintBasis(info, known)
     end
 end
 
+-- What else is worth getting: the picks not bought with Honor, and the rewards that left the plan for one
+local function PrintPicks(now)
+    local shown = 0
+    for _, entry in ipairs(now.picks) do
+        if entry.state == "get" and shown < SHOWN_PICKS then
+            if shown == 0 then
+                Line("%s", L.PLAN_PICKS)
+            end
+            shown = shown + 1
+            Line(L.PLAN_PICK, Points(entry.gain), ns.PickLine(entry, Item))
+        end
+    end
+    for _, beaten in ipairs(now.beaten) do
+        Line(L.PLAN_BEATEN, Item(beaten.id), ns.BetterText(beaten.pick, Item))
+    end
+end
+
 function ns.PrintPlan()
     WhenLoaded(function(now, info)
         local char = ns.GetCharacter()
         local level = char.rank and char.rank.level or 0
         if not now.aim then
             ns.Print(L.PLAN_DONE)
+            PrintPicks(now)
             PrintBasis(info, now.known)
             return
         end
@@ -525,34 +598,40 @@ function ns.PrintPlan()
         end
         local total = now.total
         Line(L.PLAN_TOTAL, #now.steps, Points(total.gain), AmountText(total), ns.HoursText(total.hours))
+        PrintPicks(now)
         PrintBasis(info, now.known)
     end)
 end
 
 --------------------------------------------------------------------------------
--- /fpg pin, unpin, skip, weights, trinket
+-- /fpg pin, unpin, skip, weights, trinket, picks
 --------------------------------------------------------------------------------
 
 -- The reward a typed text means, by its link, its ID or a part of its name that fits only one. Nothing and an error's
--- text otherwise
-local function FindReward(text, char)
+-- text otherwise. picks: a pick not bought with Honor is meant too
+local function FindReward(text, char, picks)
+    local rewards = {}
+    for reward in pairs(ns.ITEMS) do
+        rewards[reward] = ns.IsForClass(reward, char.class, char.faction) or nil
+    end
+    for _, pick in ipairs(picks and ns.PicksOf(char.class, char.faction) or {}) do
+        rewards[pick] = true
+    end
     local id = ns.LinkItem(text) or tonumber(text)
     if id then
-        if ns.IsForClass(id, char.class, char.faction) then
+        if rewards[id] then
             return id
         end
         return nil, L.ERROR_NO_REWARD
     end
     local found, count = nil, 0
-    for reward in pairs(ns.ITEMS) do
-        if ns.IsForClass(reward, char.class, char.faction) then
-            local name = ns.Ask(C_Item and C_Item.GetItemInfo, reward)
-            name = type(name) == "string" and name:lower() or ""
-            if name == text then
-                return reward
-            elseif name:find(text, 1, true) then
-                found, count = reward, count + 1
-            end
+    for reward in pairs(rewards) do
+        local name = ns.Ask(C_Item and C_Item.GetItemInfo, reward)
+        name = type(name) == "string" and name:lower() or ""
+        if name == text then
+            return reward
+        elseif name:find(text, 1, true) then
+            found, count = reward, count + 1
         end
     end
     if count > 1 then
@@ -562,10 +641,10 @@ local function FindReward(text, char)
 end
 
 -- Call done(char, reward) with the reward a typed text means, or print why there is none
-local function WithReward(text, done)
+local function WithReward(text, done, picks)
     WhenLoaded(function()
         local char = ns.GetCharacter()
-        local reward, why = FindReward(text, char)
+        local reward, why = FindReward(text, char, picks)
         if reward then
             done(char, reward)
         else
@@ -587,7 +666,7 @@ function ns.SetPin(reward)
     ns.PlanChanged()
 end
 
--- Leave a reward out of the plan (on) or take it back in. One left out is no aim, nor the epic piece made of it
+-- Leave a reward or a pick out of the plan (on) or take it back in. One left out is no aim, nor the epic piece made of it
 function ns.SetSkipped(reward, on)
     local char = ns.GetCharacter()
     if not char then
@@ -623,7 +702,7 @@ function ns.UnpinReward()
     ns.SetPin(nil)
 end
 
--- Leave a reward out of the plan, or take one left out back in; without a text the ones left out are listed
+-- Leave a reward or a pick out of the plan, or take one left out back in; without a text the ones left out are listed
 function ns.SkipReward(text)
     local char = ns.GetCharacter()
     if text == "" then
@@ -641,7 +720,7 @@ function ns.SkipReward(text)
     WithReward(text, function(own, reward)
         ns.SetSkipped(reward, not (type(own.skip) == "table" and own.skip[reward]))
         ns.Print(own.skip[reward] and L.SKIPPED or L.UNSKIPPED, ns.ItemText(reward))
-    end)
+    end, true)
 end
 
 -- The settings page shows what a command changed
@@ -699,6 +778,73 @@ function ns.ToggleTrinketFirst()
     ns.Print(L.TRINKET_FIRST, ns.GetDB().trinketFirst and L.ON or L.OFF)
 end
 
+-- Whether the picks not bought with Honor compete in the plan
+function ns.SetIncludePicks(on)
+    ns.GetDB().includePicks = on
+    Refresh()
+end
+
+function ns.ToggleIncludePicks()
+    ns.SetIncludePicks(not ns.GetDB().includePicks)
+    ns.Print(L.INCLUDE_PICKS, ns.GetDB().includePicks and L.ON or L.OFF)
+end
+
+--------------------------------------------------------------------------------
+-- /fpg enchants (FRV-684)
+--------------------------------------------------------------------------------
+
+-- Who puts an enchant on and the skill it takes, or that its item is from a quest or a drop
+local function EnchantSource(enchant)
+    if not enchant.profession then
+        return L.ENCHANT_FOUND
+    end
+    return string_format(enchant.yellow and L.ENCHANT_SKILL_ABOUT or L.ENCHANT_SKILL, enchant.profession, enchant.skill)
+end
+
+-- The best enchants of a slot typed by its name; without one, or with one that takes none, the slots are listed
+function ns.PrintEnchants(text)
+    local slot
+    local names = {}
+    for i, name in ipairs(ns.ENCHANT_SLOTS) do
+        names[i] = name
+        if text == name or text == L.SLOTS[name]:lower() then
+            slot = name
+        end
+    end
+    local list = table_concat(names, ", ")
+    if not slot then
+        if text == "" then
+            ns.Print(L.ENCHANT_SLOTS, list)
+        else
+            ns.PrintError(string_format(L.ERROR_ENCHANT_SLOT, text, list))
+        end
+        return
+    end
+    local by, weights = ns.EnchantBasis()
+    if not by then
+        ns.PrintError(L.ERROR_ENCHANTS)
+        return
+    end
+    local shown, unknown = 0, {}
+    ns.Print(L.ENCHANTS_HEADER, L.SLOTS[slot])
+    for _, entry in ipairs(ns.RankEnchants(slot, by)) do
+        local enchant = ns.ENCHANTS[entry.spell]
+        if not entry.value then
+            unknown[#unknown + 1] = enchant.name
+        elseif shown < ns.TOP_ENCHANTS then
+            shown = shown + 1
+            Line(L.ENCHANT_LINE, shown, enchant.name, enchant.text, Points(entry.value), EnchantSource(enchant))
+        end
+    end
+    if shown == 0 then
+        Line(L.ENCHANTS_NONE)
+    end
+    if #unknown > 0 then
+        Line(L.ENCHANTS_UNKNOWN, table_concat(unknown, ", "))
+    end
+    Line(weights.scale and L.PLAN_PAWN or L.PLAN_PROFILE, weights.text)
+end
+
 --------------------------------------------------------------------------------
 -- /fpg debug
 --------------------------------------------------------------------------------
@@ -719,7 +865,9 @@ function ns.PlanDebugLines()
             weights.text, known, info.loading),
         string_format("plan's pace: %s Rank Points a week%s, %.1f hours of battlegrounds a week",
             info.pace and ns.Thousands(info.pace) or "the cap's", info.paceEstimate and " (estimate)" or "",
-            info.weekHours)
+            info.weekHours),
+        string_format("picks not bought with Honor: %d listed, %d still loading, %d rewards left the plan for one",
+            #now.picks, info.pending, #now.beaten)
     }
     if info.took then
         lines[#lines + 1] = string_format("plan made in %.1f ms", info.took)

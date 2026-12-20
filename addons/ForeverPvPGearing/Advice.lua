@@ -25,11 +25,16 @@ ns.MARKS_WARNING = 28
 --------------------------------------------------------------------------------
 
 -- What the status bar shows of a character: { honor, honorCap, honorFull = nearly at the cap (ns.CAP_WARNING), marks =
--- { { item, battleground, count, full = nearly at the most one can carry }, ... }, rank (as saved; nil: the game does
--- not tell) }
+-- { { item, battleground, count, full = nearly at the most one can carry }, ... }, real = { amount, cap, full } of the
+-- Tarnished Undermine Reals (nil: not read yet), rank (as saved; nil: the game does not tell) }
 function ns.StatusOf(char)
     local reading = ns.GameReading(char)
     local status = { honor = reading.honor, honorCap = reading.honorCap, marks = {}, rank = char.rank }
+    local real = char.real
+    if real and real.amount then
+        status.real = { amount = real.amount, cap = real.cap,
+            full = (real.cap or 0) > 0 and real.amount >= ns.CAP_WARNING * real.cap }
+    end
     status.honorFull = reading.honor ~= nil and (reading.honorCap or 0) > 0
         and reading.honor >= ns.CAP_WARNING * reading.honorCap
     for i, mark in ipairs(ns.MARKS) do
@@ -312,11 +317,12 @@ function ns.StepKey(step)
     return table_concat(step.items, ",")
 end
 
--- The alerts due now, in the order to tell them: { { kind = "aim", "honor", "marks" or "rank", step (aim: the aim; honor:
--- what to buy now, nil for nothing), mark (marks: an entry of status.marks) }, ... }. status: ns.StatusOf, plan:
+-- The alerts due now, in the order to tell them: { { kind = "aim", "honor", "real", "marks" or "rank", step (aim: the
+-- aim; honor: what to buy now, nil for nothing), pick (real: what to buy for them), mark (marks: an entry of
+-- status.marks) }, ... }. status: ns.StatusOf, plan:
 -- ns.MakePlan, settings: an alert that is off is not due and not taken as told. told is saved per character ({ aims = {
 -- [step] = true }, weekCap = the week's Rank Point cap told }), session is this login's: { honor = { [step] = true },
--- marks = { [mark] = true } }. What is returned is told from then on
+-- marks = { [mark] = true }, real = the pick told for the Reals }. What is returned is told from then on
 function ns.DueAlerts(status, plan, settings, told, session)
     local due = {}
     local aim, first = plan.aim, plan.steps[1]
@@ -335,6 +341,11 @@ function ns.DueAlerts(status, plan, settings, told, session)
             session.honor[key] = true
             due[#due + 1] = { kind = "honor", step = buy }
         end
+    end
+    local pick = settings.alertHonor and status.real and status.real.full and ns.RealPick(plan.picks)
+    if pick and session.real ~= pick.id then
+        session.real = pick.id
+        due[#due + 1] = { kind = "real", pick = pick }
     end
     for _, mark in ipairs(settings.alertMarks and status.marks or {}) do
         if mark.full and not session.marks[mark.item] then
