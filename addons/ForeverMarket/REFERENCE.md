@@ -555,7 +555,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   its class color with the surname, gold as last recorded, last seen, how old their saved bags, bank and mailbox
   are); `/fm forget <name>` (since 1.171 also "Forget <name>..." in the character dropdowns, and by itself, below) removes a deleted, renamed or moved character: its entry, saved bags, bank, mailbox,
   auction list, inventory reading, last gold, its own settings and scope (FRV-228, FRV-254), its reactions to merchants
-  and its Legacy perk ranks (1.116), its reputation standings (1.142), its recipe cooldowns (1.145), its dungeon runs (1.197), its first held reading and held log, its last mailbox visit, its set and frozen
+  and its Legacy perk ranks (1.116), its reputation standings (1.142), its recipe cooldowns (1.145), its dungeon runs (1.197), when it placed its crafting stations (1.201), its first held reading and held log, its last mailbox visit, its set and frozen
   picks, its saved plan (1.171) and its sniper budget (1.137, FRV-435), so it counts nowhere any more (its posts, invoices, events,
   purchases and Profit readings, the worth, expected and mailed history of the Profit tab, stay; the logged-in
   character is refused). Each character's bags are saved at
@@ -971,7 +971,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   station its recipe needs a pick has a step right before its make step and a "Station" line under its materials:
   * **Yours** (bags, bank or mail, at the skill it asks for): "use your Tanning Rack"; "Station: Tanning Rack, in your
     bags" ("in your bank", "in your mailbox"; for another character's pick "you hold one"). Nothing is bought
-  * **One you placed** (your own cast of it, `FM.CAMP_USE`; kept until a `/reload`) counts for its 15 minutes: "use the
+  * **One you placed** (your own cast of it, `FM.CAMP_USE`; `stationPlaced` in Data format) counts for its 15 minutes: "use the
     Tanning Rack you placed"; "placed, it stands until 14:35". Such a station gets no cooldown note (One camp feature at
     a time below). One that somebody else placed is not seen
   * **None of yours:** the cheaper of one on the AH, "buy a Tanning Rack up to 2g 10s 0c and use it", and, with its
@@ -979,11 +979,19 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     price too). Its price comes out of the pick's Expected and goes into its Invest, as before. The one it buys is a
     purchase of the plan: 1 unit at its price for Shift+click, Snipe materials... and the Buy tab's Plan list, and it
     accepts the pick like a material. It is not among the materials its crafts use up (`pick.buys`), so no other pick
-    and no frozen number counts it as one. It is bought once a plan: one bought since, on its way, held or standing
-    leaves nothing to buy, and the one a later batch needs comes with the next plan
+    and no frozen number counts it as one. One bought since the plan, on its
+    way, held or standing leaves nothing to buy. Once that one is used up (its 15 minutes over) and the pick is not
+    completed, it is to buy again, "buy a Tanning Rack up to ..." (a pick of an accepted plan too, whose gold still
+    needed and what its station gives other picks follow the same); the sniper buys it only after another click
+    * One serves every pick that needs it, so while the sniper still buys one for this character, for whatever pick, a Shift+click or
+      Snipe materials... on another pick sends its materials alone; with nothing else to send it says "the sniper
+      already buys the crafting station it needs, one is enough" (`FM.StationSniped`)
+    * The materials of a station the pick crafts are in its shopping list, not among what it sends to the sniper
   * **Another pick's** (One station for several picks below): "use the Sewing Machine of pick #1"; "pick #1 gets one"
   * The step and the line follow what you hold, like the buy step: bought, "use your Sewing Machine"; placed, "use the
-    Sewing Machine you placed"; over, "used up, you have none now". A station your skill cannot place is red ("you hold
+    Sewing Machine you placed"; over, a pick that bought it buys
+    another, one that had its own says "used up, you have none now", and one that was to use another pick's says that
+    you have none once that pick is completed or out of the plan. A station your skill cannot place is red ("you hold
     one. It needs Leatherworking 300 to be placed, you have 297."), also one with none on the AH and no recipe ("you
     have none, and none is on the AH now")
   * Craft, Learn and Level up, where no plan buys one, have the line for a station you hold, placed or can craft ("you
@@ -1117,7 +1125,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   fallback was Auctionator's own cache of vendor prices ("a vendor (Auctionator saw it)").
   **Sold out at your visit** (1.201, FRV-714): Trade Contacts save the units left when you opened the vendor
   (`limited`; none or a negative number: no limit). 0 stays a limited offer with nothing in stock (`FM.SoldOut`), until
-  1.199.0 it counted as no limit: it is no vendor price, no Vendor flip and no vendor pick (a set one ends), a vendor
+  1.200 it counted as no limit: it is no vendor price, no Vendor flip and no vendor pick (a set one ends), a vendor
   with stock counts instead even when it asks more, and its vendor is never named as the nearest. For the flip rule
   (`FM.VendorSold`) vendors still sell the item with limited stock. Track leads there only when every other offer is
   sold out too; a pattern sold out there stays a way to learn, its line says ", sold out at your visit".
@@ -2475,7 +2483,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       14:05 (right-click: Unfreeze this plan)" (one line since 1.151, FRV-547) and in red what the AH can no longer give
       it. In every new plan it keeps its place, its item is
       no choice of the plan's (one pick per item), and it counts against the budget like a set pick: it takes the gold
-      it still needs (its Invest less what was bought for it at its prices, and less what the crafts you already made
+      it still needs (its Invest less what was bought for it at its prices, its crafting station too, and less what the crafts you already made
       no longer need), the AH units it still buys and your units its crafts left to make use first, and the plan's
       other picks are chosen for what is left; it counts in "Picks N". Its progress counts as before ("make 31 more",
       "buy 1 more ..."): what its plan had given it of your purchases when you froze it stays its own (freezing
@@ -6976,6 +6984,10 @@ Picks skip).
   character's own cast and by each read of its profession window (the Salt Shaker's by each read of the item), an end
   in the past dropped at the next write. `/fm forget` drops the character's, `/fm wipe
   confirm` keeps it
+* `stationPlaced[char][key]` (1.201, FRV-740, optional, made at the first one placed): when the character last placed a
+  camp feature (epoch seconds), key = its item: a station stands 15 minutes from then, and the ones a pick bought before
+  it are used up after them. One entry per item, written by the character's own cast. `/fm forget` drops the character's,
+  `/fm wipe confirm` all
 * `standings[char][factionID]` (1.142, FRV-509, optional, made at the first read): a character's reputation value with
   each faction of a reputation route (`FM.REP_ROUTES`: 576 Timbermaw Hold, 609 Cenarion Circle, 59 Thorium
   Brotherhood), the client's `currentStanding` (-42000 Hated to 42000 Exalted), written when a read differs (at

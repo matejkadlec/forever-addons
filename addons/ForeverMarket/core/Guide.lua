@@ -215,7 +215,7 @@ GUIDE.clicks = {
     -- a pick's, with the Auction House open or not (FRV-626); pick.done is the same click on a completed one
     { id = "pick.snipe", section = "rows", where = "A pick on Picks", action = "pick.snipe", hint = "add plan to sniper",
         tabs = { "picks" },
-        text = "Sends every AH purchase of its plan, a crafting station it needs too, to the sniper (clicked again, only what the sniper is short of) and accepts the pick: its plan freezes and Amount shows your progress, \"3/10\". The price sent is the table's plus the Picks price threshold (Settings > Sniper > Price thresholds)." },
+        text = "Sends every AH purchase of its plan, also the crafting station it buys, to the sniper (clicked again, only what the sniper is short of) and accepts the pick: its plan freezes and Amount shows your progress, \"3/10\". The price sent is the table's plus the Picks price threshold (Settings > Sniper > Price thresholds)." },
     { id = "pick.done", section = "rows", where = "A completed pick (green) on Picks", action = "pick.snipe", hint = "hide it",
         tabs = { "picks" }, text = "Hides the completed pick; so does Mark as completed in its menu, and the next new plan (Settings > Picks: Hide completed plans automatically)." },
     { id = "row.snipeRestart", section = "rows", where = "A row", action = "row.snipeRestart",

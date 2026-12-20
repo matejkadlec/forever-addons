@@ -6,7 +6,8 @@ local _, FM = ...
 --
 -- A station is used up when you place it (the client's ItemEffect: one charge, as a potion's) and then stands 15 minutes
 -- for every recipe that needs it (docs/forever-api-notes.md, Camping). So one is enough for a batch, its price is the
--- plan's once and no craft's, and one you placed is there although you hold none.
+-- plan's once and no craft's, and one you placed is there although you hold none. Once its 15 minutes are over a pick
+-- with crafts left needs another: what was bought before counts no more.
 --
 -- pick.stations = the stations of a pick, in the recipe's order, as its plan saw them: { key, name, how, price, from,
 -- shared, ah, learn, short, gap } each. how:
@@ -26,6 +27,7 @@ local type = type
 local ipairs = ipairs
 local tonumber = tonumber
 local tostring = tostring
+local math_max = math.max
 local string_format = string.format
 
 local EMPTY = {}
@@ -36,11 +38,23 @@ local function M(copper) return FM.FormatMoney(copper) end
 
 ---------------------------------------------------------------- the station you placed
 
-local placed = {} -- [item key] = when you placed one this session
+-- When each character placed its last station of an item: R.stationPlaced[char][item key] = epoch seconds. Saved, so a
+-- /reload forgets no station that still stands, and the purchases for one already used up stay known as such
+local function Placed(char, create)
+    local r = FM.db and FM.R and FM.R()
+    char = char or FM.PlayerName and FM.PlayerName()
+    if type(r) ~= "table" or type(char) ~= "string" then return EMPTY end
+    if create then
+        r.stationPlaced = type(r.stationPlaced) == "table" and r.stationPlaced or {}
+        r.stationPlaced[char] = type(r.stationPlaced[char]) == "table" and r.stationPlaced[char] or {}
+    end
+    local all = r.stationPlaced
+    return type(all) == "table" and type(all[char]) == "table" and all[char] or EMPTY
+end
 
 -- Until when the station of an item stands that you placed, nil when none does
 function FM.StationPlaced(key)
-    local at = placed[key]
+    local at = tonumber(Placed()[key])
     if not at or at + STANDS <= FM.Now() then return nil end
     return at + STANDS
 end
@@ -49,7 +63,8 @@ end
 function FM.StationCast(spell)
     local item = type(FM.CAMP_USE) == "table" and FM.CAMP_USE[spell]
     if not item then return false end
-    placed[tostring(item)] = FM.Now()
+    local mine = Placed(nil, true)
+    if mine ~= EMPTY then mine[tostring(item)] = FM.Now() end
     if FM.trade and FM.TableShown and FM.TableShown() and FM.RefreshTable then FM.RefreshTable() end
     return true
 end
@@ -84,14 +99,19 @@ local function Where(key)
     return bags > 0 and "in your bags" or all > 0 and "in your bank" or "in your mailbox"
 end
 
--- Stations bought at the AH since a pick's plan, without those after upTo
+-- Stations bought at the AH for a pick, without those after upTo: since its plan, or since its character placed the last
+-- one when that one's 15 minutes are over (it is used up, so are those bought before it)
 local function Bought(pick, key, upTo)
     if not (FM.BoughtSince and type(pick.planAt) == "number") then return 0 end
-    return (FM.BoughtSince(key, pick.planAt) or 0) - (upTo and FM.BoughtSince(key, upTo) or 0)
+    local since = pick.planAt
+    local at = tonumber(Placed(pick.char)[key])
+    if at and at > since and at + STANDS <= FM.Now() then since = at end
+    return (FM.BoughtSince(key, since) or 0) - (upTo and FM.BoughtSince(key, math_max(since, upTo)) or 0)
 end
 
 -- Whether a pick still has to buy a station of its plan at the AH: 1 or 0. Not once one was bought for it, is yours or
--- stands already; another one after that is the next plan's. logged, upTo: as FM.PickBuysLeft's (the purchase log alone)
+-- stands already; again when that one is used up and the pick is not completed (FM.PickBuysLeft asks FM.PickDone). logged,
+-- upTo: as FM.PickBuysLeft's (the purchase log alone)
 function FM.StationToBuy(pick, s, logged, upTo)
     if s.how ~= "buy" or Bought(pick, s.key, upTo) > 0 then return 0 end
     if logged or upTo then return 1 end
@@ -100,8 +120,17 @@ function FM.StationToBuy(pick, s, logged, upTo)
     return all + mail <= 0 and (pick.char or not FM.StationPlaced(s.key)) and 1 or 0
 end
 
+-- The pick of the plan shown with this item that has a place in it
+local function PlanPick(key)
+    for _, p in ipairs(key and type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
+        if p.key == key and p.rank then return p end
+    end
+    return nil
+end
+
 -- How a pick's station is now: as its plan saw it (how), or what became of it since: held, placed, "bought" (on its way),
--- "gone" (you had or bought one, and it is neither yours nor standing any more)
+-- "gone" (you had or bought one, and it is neither yours nor standing any more), "left" (the pick that was to get it is
+-- completed or no pick of the plan shown any more). One it bought and you used up after that is to buy again ("buy")
 local function Now(pick, s)
     if not pick.char and FM.StationPlaced(s.key) then return "placed" end
     local all, _, mail = Yours(s.key)
@@ -111,16 +140,63 @@ local function Now(pick, s)
         if Bought(pick, s.key) > 0 then return "gone" end
     elseif s.how == "held" or s.how == "placed" or s.how == "short" then
         return "gone"
+    elseif s.how == "ride" and s.from and type(FM.trade) == "table" and type(FM.trade.picks) == "table" then
+        local of = PlanPick(s.from)
+        if not of or FM.PickDone and FM.PickDone(of) then return "left" end
     end
     return s.how
 end
 
+-- Whether the sniper still buys one of a station for this character (for whatever pick, or your own number): one is enough
+-- for all that need it, so a second click adds none (ui/table/Tooltips.lua ClickUnits, trade/AddPick.lua). Those sent for
+-- picks of your other characters are theirs
+function FM.StationSniped(key)
+    if not (FM.IsSniped and FM.IsSniped(key)) then return false end
+    local saved = FM.SnipeSaved and FM.SnipeSaved(key)
+    local n = saved and tonumber(saved.n)
+    if not n then return true end
+    local left = n - (tonumber(saved.got) or 0)
+    for _, e in ipairs(FM.SnipeTrace and FM.SnipeTrace(key) or EMPTY) do
+        if not e.mine then left = left - (tonumber(e.left) or 0) end
+    end
+    return left >= 1
+end
+
+-- The tools a pick gets that a later pick of the plan can use, of the names in tools (its took.tools): without a station
+-- it has not, as nobody gets one (none, short), another pick gets it (ride, left), or its own is used up (gone)
+function FM.PickBrings(pick, tools)
+    local how, out = {}, {}
+    for _, s in ipairs(type(pick.stations) == "table" and pick.stations or EMPTY) do how[s.name] = Now(pick, s) end
+    local known = not FM.StockKnown or FM.StockKnown() -- (bags that read empty after a login are no station gone)
+    for _, name in ipairs(type(tools) == "table" and tools or EMPTY) do
+        local h = how[name]
+        local other = h == "none" or h == "short" or h == "ride" or h == "left"
+        if not (other or (h == "gone" and known)) then out[#out + 1] = name end
+    end
+    return out
+end
+
+-- The gold of a pick's Invest that its stations need no more: one bought (by the purchase log, as of upTo), one it has
+-- (a crafted one: not when it was crafted after upTo)
+function FM.StationsPaid(pick, upTo)
+    local gold = 0
+    for _, s in ipairs(type(pick.stations) == "table" and pick.kind ~= "level" and pick.stations or EMPTY) do
+        local now = Now(pick, s)
+        local have = not upTo and (now == "held" or now == "placed")
+        if s.how == "buy" and (have or FM.StationToBuy(pick, s, true, upTo) == 0) then
+            gold = gold + (tonumber(s.price) or 0)
+        elseif (s.how == "craft" or s.how == "blueprint") and (now == "held" or now == "placed")
+            and not (upTo and FM.CraftedSince and (FM.CraftedSince(s.key, upTo) or 0) > 0) then
+            gold = gold + (tonumber(s.price) or 0) + (tonumber(s.learn) or 0)
+        end
+    end
+    return gold
+end
+
 -- The number of the pick of the plan shown with this item
 local function RankOf(key)
-    for _, p in ipairs(key and type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
-        if p.key == key and p.rank then return p.rank end
-    end
-    return nil
+    local pick = PlanPick(key)
+    return pick and pick.rank
 end
 
 local function StepOf(s, how)
@@ -135,7 +211,7 @@ local function StepOf(s, how)
         if rank then return string_format("use the %s of pick #%d", s.name, rank) end
         return string_format("use the %s of another pick", s.name)
     end
-    if how == "gone" then return "use " .. a end
+    if how == "gone" or how == "left" then return "use " .. a end
     return nil -- none, short: the tooltip says what is missing
 end
 
@@ -164,6 +240,8 @@ function FM.PickStationText(pick, s)
         text, color = "bought", nil
     elseif how == "gone" then
         text = "used up, you have none now"
+    elseif how == "left" then
+        text = "you have none now, the pick that was to get one is completed or gone"
     elseif how == "buy" then
         text = "buy one on the AH up to " .. price
     elseif how == "craft" then

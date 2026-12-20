@@ -1092,11 +1092,11 @@ H.test("stations in the plan: with none the plan buys one, a station entry for t
     FM.SnipeInFlight = function(key) return key == SEWING and 1 or 0 end
     H.same({ ToBuy(FM, pick)[1], (StationLine(pick)) }, { 0, "Sewing Machine, bought" }, "on its way")
     FM.SnipeInFlight = nil
-    -- bought for this plan and used up by placing it: another one is the next plan's
+    -- bought for this plan, then neither yours nor placed by you
     local since = FM.BoughtSince
     FM.BoughtSince = function(key, ...) return key == SEWING and 1 or since and since(key, ...) or 0 end
     H.same(ToBuy(FM, pick), { 0, 46900, true }, "bought since the plan: none to buy")
-    H.same({ StationLine(pick) }, { "Sewing Machine, used up, you have none now", ORANGE }, "used up")
+    H.same({ StationLine(pick) }, { "Sewing Machine, used up, you have none now", ORANGE }, "bought and gone, nobody saw it placed")
     FM.BoughtSince = since
     -- a completed pick buys nothing more
     local done = FM.PickDone
@@ -1276,4 +1276,205 @@ H.test("stations in the plan: Snipe materials... has the station it buys, Add it
     lines = FM.AddPickLines(preview)
     H.same({ lines[2].ah, lines[2].text }, { 0, "in your bags" }, "held: nothing to buy")
     H.eq(#FM.SnipeNeeds(lines, function() return 0 end).buys, 1, "the material alone")
+end)
+
+-- A bought station is used up with its 15 minutes: an accepted pick with crafts left buys another, and nothing counts the
+-- old one any more (review round 1 of PR 293)
+H.test("stations in the plan: one bought, placed and over is to buy again for an accepted pick with crafts left (FRV-740)", function()
+    local FM, env = SetupPicks()
+    FM.CAMP_USE = { [SEWING_SPELL] = tonumber(SEWING) }
+    local log = {} -- the purchases of Sewing Machines
+    FM.BoughtSince = function(key, t)
+        local n = 0
+        for _, at in ipairs(key == SEWING and log or {}) do if at >= t then n = n + 1 end end
+        return n
+    end
+    local pick = Shown(FM, env, false)
+    pick.planAt = env.clock
+    local function Need()
+        FM.FrozenNeeds({ pick })
+        return pick.frozenNeed
+    end
+    local function Tools() return FM.PickBrings(pick, pick.tools) end
+    local full = Need()
+    H.eq(full, pick.invest, "nothing bought yet: its whole Invest")
+    H.same(Tools(), { "Sewing Machine" }, "the one it is to buy serves the picks after it")
+    -- bought, on its way to the mailbox: its gold is spent
+    env.clock = env.clock + 60
+    log[1] = env.clock
+    H.eq(Need(), full - 46900, "bought: its price is needed no more")
+    -- placed: still the one it bought
+    env.clock = env.clock + 60
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", SEWING_SPELL)
+    H.same({ ToBuy(FM, pick)[1], Need(), Tools() }, { 0, full - 46900, { "Sewing Machine" } }, "standing: none to buy, others use it")
+    -- its 15 minutes are over
+    env.clock = env.clock + 901
+    H.eq(ToBuy(FM, pick)[1], 1, "over: another one to buy")
+    H.eq(Plain(FM.PickStationStep(pick)), "buy a Sewing Machine up to 4g 69s 0c and use it", "its step")
+    H.eq(Need(), full, "its gold is needed again")
+    H.same(Tools(), { "Sewing Machine" }, "the picks after it use the one it buys")
+    for _, b in ipairs(FM.PickBuysLeft(pick, true)) do
+        if b.key == SEWING then H.eq(b.ah, 1, "by the purchase log too: a click on it is this pick's") end
+    end
+    -- the second one
+    log[2] = env.clock
+    H.same({ ToBuy(FM, pick)[1], Need() }, { 0, full - 46900 }, "bought again")
+    -- saved per character: a /reload forgets neither
+    H.eq(FM.R().stationPlaced[FM.PlayerName()][SEWING], env.clock - 901, "when it was placed")
+end)
+
+H.test("stations in the plan: a station an accepted pick had and used up serves no other pick (FRV-740)", function()
+    local FM, env, held = SetupPicks()
+    local known = true
+    FM.StockKnown = function() return known end
+    local station = { key = SEWING, name = "Sewing Machine", how = "held" }
+    local pick = { key = "811", kind = "craft", stations = { station } }
+    held[SEWING] = 1
+    H.same(FM.PickBrings(pick, { "Sewing Machine", "Anvil" }), { "Sewing Machine", "Anvil" }, "in your bags")
+    held[SEWING] = nil
+    H.same(FM.PickBrings(pick, { "Sewing Machine", "Anvil" }), { "Anvil" }, "used up: the other tools stay")
+    known = false
+    H.same(FM.PickBrings(pick, { "Sewing Machine" }), { "Sewing Machine" }, "bags not read yet: as it was")
+    known = true
+    station.how = "none"
+    H.same(FM.PickBrings(pick, { "Sewing Machine" }), {}, "none to be had: it brings none")
+    -- one that another pick was to get
+    station.how, station.from, station.price = "ride", "812", 46900
+    local other = { key = "812", rank = 1 }
+    FM.trade = { picks = { other, pick } }
+    H.eq(Plain(FM.PickStationStep(pick)), "use the Sewing Machine of pick #1", "the other pick gets it")
+    local done = FM.PickDone
+    FM.PickDone = function(p) return p == other end
+    H.eq(Plain(FM.PickStationStep(pick)), "use a Sewing Machine", "completed: no more")
+    H.eq((select(3, FM.PickStationText(pick, station))), "you have none now, the pick that was to get one is completed or gone", "its line")
+    FM.PickDone = done
+    FM.trade.picks = { pick }
+    H.eq(Plain(FM.PickStationStep(pick)), "use a Sewing Machine", "out of the plan: no more")
+    H.same(FM.PickBrings(pick, { "Sewing Machine" }), {}, "it brings none")
+end)
+
+H.test("stations in the plan: the gold of one an accepted pick crafts is needed until it has it (FRV-740)", function()
+    local FM, env, held = SetupPicks()
+    local pick = Shown(FM, env, true, 46900, { OwnRecipe(2100) })
+    H.same(pick.stationsMade, { "Sewing Machine" }, "it crafts one")
+    FM.FrozenNeeds({ pick })
+    H.eq(pick.frozenNeed, pick.invest, "to craft: its whole Invest")
+    held[SEWING] = 1
+    FM.FrozenNeeds({ pick })
+    H.eq(pick.frozenNeed, pick.invest - 2100, "crafted: without its materials")
+    H.eq(FM.StationsPaid(pick, env.clock), 2100, "as of now")
+    FM.CraftedSince = function(key) return key == SEWING and 1 or 0 end
+    H.eq(FM.StationsPaid(pick, env.clock - 60), 0, "as of a moment before it was crafted: to pay")
+end)
+
+-- One station serves every pick that needs it: a click on a second pick sends no second one (review round 1 of PR 293)
+H.test("stations in the plan: a Shift+click on two picks that need the same station sends one (FRV-740)", function()
+    local FM, env = LoadTable()
+    Stub(FM, env)
+    FM.SnipeKind = function() return "commodity" end
+    FM.GetSettings().tableTab = "picks"
+    FM.TableUI.view.tab = "picks"
+    local function Pick(key, rank, mats)
+        return { key = key, kind = "craft", rank = rank, extra = not rank or nil, amount = 4, listUnits = 4, planAt = env.clock, makeStep = 1,
+            stations = { { key = SEWING, name = "Sewing Machine", how = "buy", price = 46900 } }, steps = { "make 4" }, reasons = {},
+            buys = mats and { { key = "900", top = 1000, ah = 4 } } or {}, purchases = mats and { { key = "900", top = 1000, ah = 4, vendor = 0 } } or {} }
+    end
+    local first, second, alone = Pick("811", 1, true), Pick("812", nil, true), Pick("813", nil, false)
+    FM.trade = { picks = { first, second, alone }, pickAt = env.clock, crafts = {} }
+    -- the sniper's list: the station's entry
+    local entry, traces
+    FM.IsSniped = function(key) return key == SEWING and entry ~= nil end
+    FM.SnipeSaved = function(key) return key == SEWING and entry or nil end
+    FM.SnipeTrace = function(key) return key == SEWING and traces or nil end
+    local function Sent(pick)
+        local sent = {}
+        local list, _, _, status = FM.TableSnipeTargets(pick)
+        for _, t in ipairs(list or {}) do sent[#sent + 1] = { t.key, t.units } end
+        return sent, status
+    end
+    local both, mats = { { "900", 4 }, { SEWING, 1 } }, { { "900", 4 } }
+    H.same((Sent(second)), both, "nothing sniped: the material and the station")
+    -- the first pick's click sent one
+    entry, traces = { n = 1, got = 0, p = 46900 }, { { pick = "811", left = 1, at = env.clock, mine = true, sent = 1 } }
+    H.same((Sent(second)), mats, "the sniper buys one for the first pick: the second one's material alone")
+    H.same({ Sent(alone) }, { {}, "shared" }, "nothing else to send: the click says why")
+    local again = FM.TableSnipeTargets(first)
+    H.same({ again[2].key, again[2].add, again[2].traced }, { SEWING, 0, true }, "the first pick again: nothing to add")
+    -- one of your own number
+    entry, traces = { n = 2, got = 1, p = 46900 }, nil
+    H.same((Sent(second)), mats, "one you sent yourself is enough too")
+    -- all it was to buy is bought, or it was sent for a pick of another character
+    entry = { n = 1, got = 1, p = 46900 }
+    H.same((Sent(second)), both, "the sniper has none left to buy: one to send")
+    entry, traces = { n = 1, got = 0, p = 46900 }, { { pick = "811", left = 1, at = env.clock, mine = false, char = "Alt", sent = 1 } }
+    H.same((Sent(second)), both, "one for another character is not yours")
+    -- the click on the pick with nothing else to send says it in the chat
+    entry, traces = { n = 1, got = 0, p = 46900 }, { { pick = "811", left = 1, at = env.clock, mine = true, sent = 1 } }
+    H.eq(FM.StationSniped(SEWING), true, "still to buy")
+end)
+
+H.test("stations in the plan: Snipe materials... sends no second station while the sniper buys one (FRV-740)", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
+        "trade/Sources.lua", "trade/Stations.lua", "trade/AddPick.lua" })
+    FM.InitializeSavedData()
+    Stub(FM, env)
+    FM.IsSniped = function(key) return key == SEWING end
+    FM.SnipeSaved = function(key) return key == SEWING and { n = 1, got = 0 } or nil end
+    local pick = { key = "811", kind = "craft", mats = { ["900"] = { ah = 4, top = 1000 } },
+        stations = { { key = SEWING, name = "Sewing Machine", how = "buy", price = 46900 } } }
+    local none = function() return 0 end
+    local needs = FM.SnipeNeeds(FM.AddPickLines({ pick = pick, row = { parts = { { key = "900", n = 1 } } } }), none)
+    H.same(needs.buys, { { key = "900", price = 1000, units = 4 } }, "the material alone")
+    H.same({ needs.gold, needs.list[2].sniped, needs.list[2].missing }, { 4000, true, 0 }, "its gold, and the station's line")
+    needs = FM.SnipeNeeds(FM.AddPickLines({ pick = { key = "811", kind = "craft", stations = pick.stations }, row = {} }), none)
+    H.same({ FM.SnipeCheck(needs) }, { false, "nothing left to buy: the sniper already buys its crafting station" }, "nothing else")
+end)
+
+H.test("stations in the plan: a new plan beside an accepted pick whose station is used up gets one, not none (FRV-740)", function()
+    local FM, env = SetupPicks()
+    FM.CAMP_USE = { [SEWING_SPELL] = tonumber(SEWING) }
+    FM.StockKnown = function() return true end
+    local log = {}
+    FM.BoughtSince = function(key, t)
+        local n = 0
+        for _, at in ipairs(key == SEWING and log or {}) do if at >= t then n = n + 1 end end
+        return n
+    end
+    local rows = { SewRow(FM, "811", 10000), SewRow(FM, "812", 16000) }
+    local _, out = PlanRows(FM, env, { rows[1] }, 10000)
+    FM.trade, out.pickAt = out, env.clock
+    H.eq(out.picks[1] and out.picks[1].toolsToBuy[1], "Sewing Machine", "the first plan buys one")
+    H.same({ FM.FreezePick("811") }, { true }, "accepted")
+    local function Next()
+        local ctx = { view = View(10000, { ["811"] = 10000, ["812"] = 16000 }), sources = { profs = { { short = "lw", skill = 300 } } },
+            now = env.clock, nowMinutes = NOW_MINUTES, frozen = FM.KeptFrozenPicks() }
+        local new = { crafts = rows }
+        FM.ComputePicks(new, ctx, function() end)
+        env.FlushTimers()
+        local by = {}
+        for _, p in ipairs(new.picks) do by[p.key] = p end
+        FM.trade, new.pickAt = new, env.clock
+        return by["811"], by["812"]
+    end
+    local function Lines(a, b) return { Plain(FM.PickStationStep(a)), Plain(FM.PickStationStep(b)) } end
+    local a, b = Next()
+    H.same(Lines(a, b), { "buy a Sewing Machine up to 1g 0s 0c and use it", "use the Sewing Machine of pick #" .. a.rank }, "to buy: one for both")
+    local need = a.frozenNeed
+    -- bought, placed and its 15 minutes over, crafts left: one of the two buys the next one
+    env.clock = env.clock + 60
+    log[1] = env.clock
+    env.clock = env.clock + 1
+    a = Next()
+    H.eq(a.frozenNeed, need - 10000, "bought: the new plan has its gold")
+    env.clock = env.clock + 60
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", SEWING_SPELL)
+    env.clock = env.clock + 901
+    a, b = Next()
+    H.same(Lines(a, b), { "buy a Sewing Machine up to 1g 0s 0c and use it", "use the Sewing Machine of pick #" .. a.rank }, "over: to buy again")
+    H.eq(a.frozenNeed, need, "with its gold")
+    -- one bought again that nobody saw placed (used while the AddOn was off): the new pick buys its own
+    log[2] = env.clock
+    env.clock = env.clock + 1
+    a, b = Next()
+    H.same(Lines(a, b), { "use a Sewing Machine", "buy a Sewing Machine up to 1g 0s 0c and use it" }, "gone: the new pick gets its own")
 end)

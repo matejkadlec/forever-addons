@@ -4027,7 +4027,7 @@ local function Commit(pick, rank)
     local trial = pick.trial
     local took = { used = {}, stock = {}, made = {}, invest = pick.invest or 0, deposit = pick.deposit or 0,
         held = ((pick.held or 0) > 0 and not P.noStock) and pick.held or 0,
-        tools = (pick.toolCost or 0) > 0 and pick.tools or nil }
+        tools = (pick.toolCost or 0) > 0 and FM.PickBrings(pick, pick.tools) or nil }
     -- the units no listing holds at your max price (FRV-381) leave the AH's listings to the picks after it
     for key, n in pairs(trial.used) do took.used[key] = n - (trial.short[key] or 0) end
     for key, n in pairs(trial.stock) do took.stock[key] = n end
@@ -5373,7 +5373,7 @@ end
 -- from the other picks, which bought them again). frozenLeft = per AH purchase { key, ah = units still to buy, now = the
 -- same as of now (its red note), top, keep = your units it holds back }, frozenKeep = your units it holds back of
 -- materials it buys none of at the AH, frozenNeed = its Invest less the purchases it needs no more (bought for it, or
--- for crafts made) at their prices, those at a vendor too (FRV-634: what a vendor sold you for it is bought and held back),
+-- for crafts made) at their prices, its crafting station too (FRV-740), those at a vendor too (FRV-634: what a vendor sold you for it is bought and held back),
 -- frozenSpent = { [item] = units of its AH purchases not bought for it that its crafts need no more } (FRV-722: they used
 -- what your other picks made, trade/PickLinks.lua). Units of its own that are not there any more it holds back none of: it
 -- buys them again (FRV-739: in ah and now, their gold is counted with the links, FM.SettleLinks)
@@ -5412,7 +5412,7 @@ function FM.FrozenNeeds(list)
             local m = not asOf and links.missing[p] and links.missing[p][key]
             return m and m.gone or 0
         end
-        local need = tonumber(p.invest) or 0
+        local need = (tonumber(p.invest) or 0) - FM.StationsPaid(p, boughtTo) -- (its station: bought or there, FRV-740)
         local left, seen, keep, spent = {}, {}, {}, {}
         -- what it buys of each item at a vendor, and what of it is bought
         local sold = {}
@@ -5499,7 +5499,8 @@ end
 function FM.FrozenTake(p)
     local took = type(p.took) == "table" and p.took or EMPTY
     local apply = { used = {}, stock = {}, made = {}, invest = p.frozenNeed or 0, deposit = math_max(0, tonumber(p.deposit) or 0),
-        held = math_max(0, math_floor(tonumber(took.held) or 0)), tools = type(took.tools) == "table" and took.tools or nil }
+        held = math_max(0, math_floor(tonumber(took.held) or 0)),
+        tools = FM.PickBrings(p, took.tools) } -- (a station it used up serves no other pick, FRV-740)
     local short
     for _, b in ipairs(p.frozenLeft or EMPTY) do
         local left = math_max(0, math_floor(tonumber(b.ah) or 0))
@@ -5529,6 +5530,12 @@ function FM.FrozenTake(p)
     local before = {}
     for k, list in pairs(P.taken) do before[k] = #list end
     Apply(apply, p.key, p.frozenPos or 1, p.char)
+    -- the station it gets (FRV-740): the plan's next picks that need it ride on this one
+    for _, name in ipairs(apply.tools) do
+        for _, s in ipairs(type(p.stations) == "table" and p.stations or EMPTY) do
+            if s.name == name and s.how ~= "held" and s.how ~= "placed" then P.stationBuyer[name] = P.stationBuyer[name] or p.key end
+        end
+    end
     local entries = {}
     for k, list in pairs(P.taken) do
         for j = (before[k] or 0) + 1, #list do entries[#entries + 1] = list[j] end
@@ -7140,10 +7147,13 @@ function FM.ApplyShown(out, ctx, key, last)
                 f.frozenPos = i
                 FM.FrozenTake(f)
             elseif type(p.took) == "table" then
-                Apply(p.took, p.key, i, p.char)
+                -- (without a station it used up since, FRV-740)
+                Apply(setmetatable({ tools = FM.PickBrings(p, p.took.tools) }, { __index = p.took }), p.key, i, p.char)
             end
             for _, list in ipairs({ p.toolsToBuy or EMPTY, p.stationsMade or EMPTY }) do
-                for _, name in ipairs(list) do P.stationBuyer[name] = P.stationBuyer[name] or p.key end
+                for _, name in ipairs(list) do
+                    if P.toolsBought[name] then P.stationBuyer[name] = P.stationBuyer[name] or p.key end -- (none it used up)
+                end
             end
             local craft = (p.kind == "craft" or p.kind == "wait" or p.kind == "learn") and p.row and p.row.craft
             local owner = craft and FM.CooldownOwner and FM.CooldownOwner(craft)
