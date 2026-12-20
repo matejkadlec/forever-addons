@@ -31,6 +31,8 @@ local ADDON_DISPLAY_NAME = "Forever Gamepad Rebind"
 local SLASH_COMMAND = "/fgr"
 -- Seconds between two looks whether the override keybindings still fit (the hooks see most changes at once)
 local CHECK_INTERVAL = 0.5
+-- Blizzard's AddOn that holds the Gamepad UI's binding stack from client 1.60.2 on
+local STACK_ADDON = "Blizzard_GamepadInputStack"
 -- The Gamepad UI's own actions on the triggers and shoulders (Blizzard_Gamepad/Bindings.xml), for /fgr debug
 local GAMEPAD_UI_ACTIONS = { "GAMEPADLEFTMOD", "GAMEPADRIGHTMOD", "GAMEPADLEFTTARGETMODIFIER",
     "GAMEPADRIGHTTARGETMODIFIER" }
@@ -338,15 +340,60 @@ local function GamepadUIOn()
 end
 ns.GamepadUIOn = GamepadUIOn
 
--- A gamepad menu has the pad (a window the Gamepad UI navigates: its binding stack holds more than its core set)
-local function GamepadMenuOpen()
+-- The Gamepad UI's binding stack up to client 1.60.1: a manager object in a global, else nil
+local function StackManager()
     local shared = GamepadSharedUtility
     local manager = type(shared) == "table" and shared.InputBindingManager
-    if type(manager) ~= "table" or type(manager.IsOnlyCoreBindingSetActive) ~= "function" then
-        return false
+    if type(manager) == "table" and type(manager.IsOnlyCoreBindingSetActive) == "function" then
+        return manager
     end
-    local ok, coreOnly = pcall(manager.IsOnlyCoreBindingSetActive, manager)
-    return ok and not IsSecret(coreOnly) and coreOnly == false
+    return nil
+end
+
+-- The binding stack from client 1.60.2 on: the module Blizzard_GamepadInputStack, which has no global and is reached
+-- with import (FRV-745), else nil. Looked up once; never asked for while the old manager exists
+local stackModule
+local function StackModule()
+    if stackModule == nil then
+        stackModule = false
+        if not StackManager() and type(import) == "function" then
+            local ok, module = pcall(import, STACK_ADDON)
+            if ok and type(module) == "table" and type(module.IsOnlyCoreBindingSetActive) == "function" then
+                stackModule = module
+            end
+        end
+    end
+    return stackModule or nil
+end
+
+-- The Gamepad UI's list of the windows it navigates (both clients), else nil
+local function FrameControls()
+    local controls = type(GamepadMode) == "table" and GamepadMode.FrameControlsManager
+    if type(controls) == "table" and type(controls.GetShownFrameCount) == "function" then
+        return controls
+    end
+    return nil
+end
+
+-- A gamepad menu has the pad (a window the Gamepad UI navigates: its binding stack holds more than its core set), and
+-- what told so (/fgr debug). Without a stack to ask, a window shown in the Gamepad UI's list counts as one
+local function GamepadMenuOpen()
+    local manager, module = StackManager(), StackModule()
+    if manager or module then
+        local ok, coreOnly
+        if manager then
+            ok, coreOnly = pcall(manager.IsOnlyCoreBindingSetActive, manager)
+        else
+            ok, coreOnly = pcall(module.IsOnlyCoreBindingSetActive)
+        end
+        return ok and not IsSecret(coreOnly) and coreOnly == false, manager and "InputBindingManager" or STACK_ADDON
+    end
+    local controls = FrameControls()
+    if controls then
+        local ok, count = pcall(controls.GetShownFrameCount, controls)
+        return ok and not IsSecret(count) and type(count) == "number" and count > 0, "FrameControlsManager"
+    end
+    return false, L.MISSING
 end
 ns.GamepadMenuOpen = GamepadMenuOpen
 
@@ -417,21 +464,23 @@ function ns.OverrideState()
 end
 
 -- Watch the Gamepad UI's binding stack: its menus take the pad, the table gives it back when they close
+-- (hooks on the old manager, the module's own callback from 1.60.2 on; without either the ticker sees the change)
 local hooked = false
 local function HookGamepadUI()
     if hooked then
         return
     end
-    local shared = GamepadSharedUtility
-    local manager = type(shared) == "table" and shared.InputBindingManager
-    if type(manager) ~= "table" then
-        return
-    end
-    hooked = true
-    for _, method in ipairs({ "AddBindingSet", "RemoveSet", "ClearBindings", "AssumeCoreBindingsAreUsable" }) do
-        if type(manager[method]) == "function" then
-            hooksecurefunc(manager, method, ns.RefreshOverrides)
+    local manager, module = StackManager(), StackModule()
+    if manager then
+        hooked = true
+        for _, method in ipairs({ "AddBindingSet", "RemoveSet", "ClearBindings", "AssumeCoreBindingsAreUsable" }) do
+            if type(manager[method]) == "function" then
+                hooksecurefunc(manager, method, ns.RefreshOverrides)
+            end
         end
+    elseif module and type(module.RegisterCoreBindingsActiveCallback) == "function" then
+        hooked = true
+        pcall(module.RegisterCoreBindingsActiveCallback, ns.RefreshOverrides, {})
     end
 end
 
@@ -439,12 +488,12 @@ end
 -- Save and the removal
 --------------------------------------------------------------------------------
 
--- The rows waiting for the end of combat to be saved, and whether the keybindings wait for it after /fgr on or off
-local pendingRows
+-- Whether the keybindings wait for the end of combat: after a Save, after /fgr on or off
+local saveWaiting = false
 local syncWaiting = false
 
 function ns.SavePending()
-    return pendingRows ~= nil or syncWaiting
+    return saveWaiting or syncWaiting
 end
 
 -- Carry out a plan: remove, forget, write, then save the keybinding set in use
@@ -507,19 +556,20 @@ local function Sync()
     return true, tostring(#plan.remove)
 end
 
--- Save the table from the window: saved rows, then written into the keybindings (in combat: when it ends)
+-- Save the table from the window: saved rows, then written into the keybindings (in combat: when it ends; the rows
+-- are kept at once, so a /reload or logout during the fight loses no edit)
 function ns.Save(rows)
     if not db then
         return
     end
+    db.rows = ns.CleanRows(rows)
     if InCombatLockdown() then
-        pendingRows = ns.CleanRows(rows)
+        saveWaiting = true
         ns.Print(L.SAVE_COMBAT)
         RefreshWindow()
         return
     end
-    pendingRows = nil
-    db.rows = ns.CleanRows(rows)
+    saveWaiting = false
     if not db.enabled then
         ns.Print(string_format(L.SAVED_OFF, ADDON_DISPLAY_NAME))
         RefreshWindow()
@@ -529,9 +579,9 @@ function ns.Save(rows)
     ns.Print(L.SAVED, text)
 end
 
--- The saved rows, or those waiting for the end of combat (the window shows them)
+-- The saved rows (the window shows them)
 function ns.SavedRows()
-    return pendingRows or (db and db.rows) or ns.DefaultRows()
+    return (db and db.rows) or ns.DefaultRows()
 end
 
 --------------------------------------------------------------------------------
@@ -659,10 +709,11 @@ local function PrintState()
     lines[#lines + 1] = string_format("interface style %s (Gamepad UI %s), GamepadModeInGameCore active %s, gamepad "
         .. "enabled %s, device %s", ShowValue(style), tostring(GamepadUIOn()), ShowValue(contextActive),
         ShowValue(enabledPad), type(state) == "table" and ShowValue(state.name) or L.MISSING)
+    local menuOpen, menuSource = GamepadMenuOpen()
     lines[#lines + 1] = string_format("keybindings in use: %s; overrides %d, blocked keys %d (%s), why none: %s; "
-        .. "gamepad menu open %s, in combat %s", CharacterSet() and "character" or "account", #applied.overrides,
-        #applied.blocks, #applied.blocks > 0 and table_concat(applied.blocks, ", ") or "-",
-        ns.OverrideState() or "-", tostring(GamepadMenuOpen()), tostring(InCombatLockdown() == true))
+        .. "gamepad menu open %s (from %s), in combat %s", CharacterSet() and "character" or "account",
+        #applied.overrides, #applied.blocks, #applied.blocks > 0 and table_concat(applied.blocks, ", ") or "-",
+        ns.OverrideState() or "-", tostring(menuOpen), menuSource, tostring(InCombatLockdown() == true))
     local cvars = {}
     for _, name in ipairs(DEBUG_CVARS) do
         cvars[#cvars + 1] = name .. " " .. ShowValue(C_CVar and C_CVar.GetCVar and C_CVar.GetCVar(name))
@@ -743,8 +794,8 @@ engine:SetScript("OnEvent", function(self, event, ...)
         ns.RefreshOverrides()
     elseif event == "PLAYER_REGEN_ENABLED" then
         -- what waited for the end of combat: a Save, /fgr on or off, the overrides
-        if pendingRows then
-            ns.Save(pendingRows)
+        if saveWaiting then
+            ns.Save(db.rows)
         end
         if syncWaiting then
             Sync()

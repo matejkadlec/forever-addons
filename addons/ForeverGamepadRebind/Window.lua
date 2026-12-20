@@ -341,7 +341,7 @@ Refresh = function()
     if ns.SavePending() then
         parts[#parts + 1] = COLOR.ORANGE .. L.STATE_PENDING .. "|r"
     elseif IsDirty() then
-        parts[#parts + 1] = COLOR.ORANGE .. L.STATE_UNSAVED .. "|r"
+        parts[#parts + 1] = COLOR.ORANGE .. (InCombatLockdown() and L.STATE_UNSAVED_COMBAT or L.STATE_UNSAVED) .. "|r"
     end
     if not ns.IsEnabled() then
         parts[#parts + 1] = COLOR.ORANGE .. string_format(L.STATE_OFF, ns.SLASH_COMMAND) .. "|r"

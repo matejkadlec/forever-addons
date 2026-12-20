@@ -6,8 +6,9 @@ local H = require("harness")
 -- keybindings follow the bound rows (priority, this AddOn's own frame) and step aside while a gamepad menu is open,
 -- the trigger keys are blocked only with the Gamepad UI on, a cleared row and /fgr off remove only what the AddOn
 -- wrote, Save in combat waits for its end, the window's cells (a press on the pad with LT held, Save, Revert,
--- Reset), /fgr and its subcommands, the saved settings cleaned at load. Whether the live client answers like this
--- is the in-game test's job.
+-- Reset), /fgr and its subcommands, the Gamepad UI's binding stack of both clients (the manager of 1.60.1, the module
+-- of 1.60.2, FRV-745), the saved settings cleaned at load. Whether the live client answers like this is the in-game
+-- test's job.
 
 local FOLDER = "addons/ForeverGamepadRebind"
 local FILES = { "Locale.lua", "Core.lua", "ForeverGamepadRebind.lua", "Window.lua", "SettingsPanel.lua" }
@@ -27,7 +28,9 @@ local function Printed(env, text)
 end
 
 -- A fake keybinding store: key -> action, and each action's keys in the order they were bound
-local function InstallBindings(env, initial)
+-- client: nil for 1.60.1 (the Gamepad UI's binding stack is a global manager), "module" for 1.60.2 (the stack is the
+-- module Blizzard_GamepadInputStack, reached with import), "noimport" for 1.60.2 when import gives AddOns nothing
+local function InstallBindings(env, initial, client)
     local store = { map = {}, order = {}, saves = {}, overrides = {}, gamepadUI = true, menuOpen = false,
         combat = false, set = 1 }
     local function Unbind(key)
@@ -124,7 +127,25 @@ local function InstallBindings(env, initial)
     function manager:RemoveSet() store.menuOpen = false end
     function manager:ClearBindings() store.menuOpen = false end
     function manager:AssumeCoreBindingsAreUsable() end
-    env.GamepadSharedUtility = { InputBindingManager = manager }
+    store.imports = 0
+    env.import = function(name)
+        store.imports = store.imports + 1
+        assert(client == "module" and name == "Blizzard_GamepadInputStack", "no such module")
+        -- plain functions without a self, as Blizzard_GamepadInputStack/Secure.lua has them
+        return {
+            IsOnlyCoreBindingSetActive = function(...)
+                assert(select("#", ...) == 0, "the module's function takes no argument")
+                return not store.menuOpen
+            end,
+            RegisterCoreBindingsActiveCallback = function(callback, owner)
+                assert(type(callback) == "function" and type(owner) == "table", "a callback and its owner")
+                store.coreCallback = function() callback(owner, not store.menuOpen) end
+                return owner
+            end
+        }
+    end
+    env.GamepadMode = { FrameControlsManager = { GetShownFrameCount = function() return store.menuOpen and 1 or 0 end } }
+    env.GamepadSharedUtility = client and { BindingStack = {} } or { InputBindingManager = manager }
     env.C_Timer.NewTicker = function(_, callback) store.tick = callback end
     env.IsAltKeyDown = function() return false end
     env.IsShiftKeyDown = function() return false end
@@ -135,10 +156,10 @@ local function InstallBindings(env, initial)
 end
 
 -- The AddOn loaded and logged in over a keybinding store with these keybindings
-local function Load(initial, saved)
+local function Load(initial, saved, client)
     local ns, env = H.LoadAddon(FOLDER, { "Locale.lua", "Core.lua" })
     -- load the rest into the same environment after the fakes are in place
-    local store = InstallBindings(env, initial)
+    local store = InstallBindings(env, initial, client)
     env.ForeverGamepadRebindSettings = saved
     for _, file in ipairs({ "ForeverGamepadRebind.lua", "Window.lua", "SettingsPanel.lua" }) do
         local chunk = assert(loadfile(FOLDER .. "/" .. file))
@@ -218,6 +239,7 @@ end)
 H.test("a gamepad menu takes the pad and gives it back when it closes", function()
     local ns, env, store = Load(KeyboardBindings())
     ns.Save(ns.DefaultRows())
+    H.eq(store.imports, 0, "the old manager answers: no module asked for")
     local manager = env.GamepadSharedUtility.InputBindingManager
     manager:AddBindingSet({})
     H.eq(store.overrides.PAD2, nil, "a menu open: no override")
@@ -233,6 +255,34 @@ H.test("a gamepad menu takes the pad and gives it back when it closes", function
     store.combat = false
     env.FireEvent("PLAYER_REGEN_ENABLED")
     H.eq(store.overrides.PAD2, nil, "after combat the menu has the pad")
+end)
+
+H.test("client 1.60.2: the binding stack's module tells when a gamepad menu has the pad", function()
+    local ns, env, store = Load(KeyboardBindings(), nil, "module")
+    ns.Save(ns.DefaultRows())
+    H.eq(store.overrides.PAD2.action, "ACTION_3")
+    store.menuOpen = true
+    store.coreCallback()
+    H.eq(store.overrides.PAD2, nil, "a menu open: no override")
+    H.eq(ns.OverrideState(), "menu")
+    store.menuOpen = false
+    store.coreCallback()
+    H.eq(store.overrides.PAD2.action, "ACTION_3", "the menu closed: back")
+    H.eq(store.imports, 1, "the module is looked up once")
+end)
+
+H.test("client 1.60.2 without the module for AddOns: the Gamepad UI's shown windows tell it", function()
+    local ns, env, store = Load(KeyboardBindings(), nil, "noimport")
+    ns.Save(ns.DefaultRows())
+    H.eq(store.overrides.PAD2.action, "ACTION_3")
+    store.menuOpen = true
+    store.tick()
+    H.eq(store.overrides.PAD2, nil, "a window shown: no override")
+    store.menuOpen = false
+    store.tick()
+    H.eq(store.overrides.PAD2.action, "ACTION_3", "none shown: back")
+    env.SlashCmdList.FGR("debug")
+    H.eq(#Printed(env, "gamepad menu open false (from FrameControlsManager)"), 1, "the debug line names the source")
 end)
 
 H.test("a cleared row and /fgr off remove only what the AddOn wrote", function()
@@ -268,14 +318,22 @@ end)
 
 H.test("Save in combat waits for its end and says so", function()
     local ns, env, store = Load(KeyboardBindings())
+    env.SlashCmdList.FGR("")
+    local frame = env.ForeverGamepadRebindFrame
     store.combat = true
-    ns.Save(ns.DefaultRows())
+    -- F's row cleared in the window during the fight
+    env.ForeverGamepadRebindFrameClear22.scripts.OnClick()
+    H.eq(Plain(frame.state:GetText()):find("they apply after combat", 1, true) ~= nil, true, "the edit says so")
+    env.ForeverGamepadRebindFrameSave.scripts.OnClick()
+    H.eq(Plain(frame.state:GetText()):find("Saved: applies after combat", 1, true) ~= nil, true, "and the Save")
+    H.eq(env.ForeverGamepadRebindSettings.rows.F, "", "kept at once: a /reload in the fight loses no edit")
     H.eq(store.map.PAD2, nil, "nothing written in combat")
     H.eq(#Printed(env, "as soon as the fight ends"), 1)
     H.eq(ns.SavePending(), true)
     store.combat = false
     env.FireEvent("PLAYER_REGEN_ENABLED")
     H.eq(store.map.PAD2, "ACTION_3", "written when the fight ended")
+    H.eq(store.map["SHIFT-PADDDOWN"], nil, "without the row cleared in the fight")
     H.eq(ns.SavePending(), false)
     -- /fgr off in combat: removed when it ends
     store.combat = true
