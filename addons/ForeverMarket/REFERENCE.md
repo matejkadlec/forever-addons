@@ -2735,8 +2735,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     made, also with every place filled, each item refused for its share is judged again with all the gold left: one
     Crafting diversity keeps out says so ("you list 11 crafted items and the plan crafts 1 new one (Crafting diversity
     12)", also while the gold left does not pay for it either), one another rule refuses names that rule and the gold
-    ("with all 669g 28s left: the recipe would not pay back within 3 days of sales"). The share stays the reason of one
-    that would be a pick with the gold left, or that costs more than that. The plan itself does not change.
+    ("with all 669g 28s left: the recipe would not pay back within 3 days of sales"). One already judged with the gold
+    of the empty places keeps what it was refused for then, with that gold, when a later pick took it (1.204.2). The
+    share stays the reason of one that would be a pick with the gold left or with that of the empty places, or that costs
+    more than that. The plan itself does not change.
     **How many picks** (1.76, FRV-268, `FM.PicksCount` in trade/Picks.lua; the rule, its constants and why are on the
     formula page, section 6): with "Let the plan choose the number of picks" on, a new plan first reads every candidate of its own (not
     removed, not an item with an amount you set, not a recipe to level for) on its own with the whole budget your set
