@@ -644,7 +644,7 @@ function FM.TipLearn(tt, row)
             if route.unvisited then
                 text = text .. (route.kind == "trainer" and ", not opened yet" or ", not visited yet (QuestieDB)")
             end
-            if route.limited then text = text .. ", limited stock" end
+            if route.limited then text = text .. (FM.SoldOut(route) and ", sold out at your visit" or ", limited stock") end
             if route.rep and not repShown and not locked then text = text .. ", needs reputation" end
             Line(tt, route.kind == "trainer" and "Trainer" or "Vendor", text .. "|r" .. lockText)
         end

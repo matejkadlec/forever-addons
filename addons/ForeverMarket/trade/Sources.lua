@@ -1264,6 +1264,11 @@ function FM.UnpricedRouteText(craft, route)
     return string.format("its %s only drops: %s", word, text)
 end
 
+-- Whether a vendor offer was sold out when you opened the vendor (FRV-714): limited, with nothing in stock
+function FM.SoldOut(offer)
+    return type(offer) == "table" and offer.limited == 0
+end
+
 -- Contacts: vendor offers per item and the ways to learn a recipe (trainer / vendor pattern), at any
 -- skill of your professions (BuildSources tells "learnable now" from "at a higher skill"). Each way to learn
 -- carries the level needed to learn it (level, 0 = none, nil = not known yet): a trainer's from ForeverArtisan's
@@ -1284,6 +1289,8 @@ end
 -- partial: an item missing there says nothing), and an offer's id, sub, side, by
 -- and reaction (its NPC ID, its subzone, the visitor's faction and first name, its reaction to it): for the nearest
 -- vendor of an item (FRV-650, trade/Places.lua)
+-- An offer with a stock limit that was sold out at your visit (limited 0, FRV-714) is in offers, never in unlimited, and
+-- best only when the item has no other
 local function ReadContacts(profSkill, keyOf)
     local vendors, routes, opened = {}, {}, {}
     local db = _G.ForeverArtisanContactsDB
@@ -1322,8 +1329,10 @@ local function ReadContacts(profSkill, keyOf)
                 local gold = type(price) == "number" and price > 0
                 local paid = gold and not hasCurrency -- for gold alone
                 local key = id and tostring(id) or nil
+                -- the units left at the visit: 0 = sold out then, still a limited offer (FRV-714); only none saved or a
+                -- negative number is no limit
                 local limited = it.limited
-                if type(limited) ~= "number" or limited <= 0 then limited = nil end
+                if type(limited) ~= "number" or limited < 0 then limited = nil end
                 if gold then price = price * mul / div end
                 if id and paid then
                     local stack = (type(it.stack) == "number" and it.stack > 0) and it.stack or 1
@@ -1338,7 +1347,11 @@ local function ReadContacts(profSkill, keyOf)
                         vendors[key] = v
                     end
                     v.offers[#v.offers + 1] = offer
-                    if not v.best or offer.unit < v.best.unit or (v.best.limited and not limited and offer.unit <= v.best.unit) then
+                    -- the cheapest one; one that was sold out only while every other was too (FRV-714)
+                    local best = v.best
+                    if best and FM.SoldOut(best) ~= FM.SoldOut(offer) then
+                        if FM.SoldOut(best) then v.best = offer end
+                    elseif not best or offer.unit < best.unit or (best.limited and not limited and offer.unit <= best.unit) then
                         v.best = offer
                     end
                     if not limited and (not v.unlimited or offer.unit < v.unlimited.unit) then
@@ -3102,10 +3115,10 @@ end)
 -- Cheapest vendor price per unit of an item: (unit, offer) or nil. Material costs leave out offers
 -- with limited stock (allowLimited false): those cannot supply a batch of crafts. ForeverArtisan's Trade Contacts
 -- first (they know the place); where they have no such offer, what a merchant was seen selling it for without limit
--- (FRV-48, R.vendorSeen)
+-- (FRV-48, R.vendorSeen). One that was sold out at your visit is no price (FRV-714)
 function FM.VendorUnit(key, allowLimited)
     local v = FM.Sources().vendors[key]
-    local offer = v and (allowLimited ~= false and v.best or v.unlimited)
+    local offer = v and (allowLimited ~= false and not FM.SoldOut(v.best) and v.best or v.unlimited)
     if offer then return offer.unit, offer end
     local seen = SeenOffer(key)
     if seen then return seen.unit, seen end
@@ -3116,14 +3129,18 @@ end
 --   "unlimited", unit   a vendor sells it without a stock limit: ForeverArtisan's Trade Contacts, a merchant you saw
 --                       selling it (R.vendorSeen), or a vendor QuestieDB names that nobody opened yet (no unit then:
 --                       "not visited yet" has no price, and QuestieDB does not say whether its stock is limited)
---   "limited", unit     every offer known has limited stock: unit is the cheapest of them
+--   "limited", unit     every offer known has limited stock: unit is the cheapest of them, sold out at your visit or not
 --   nil                 no vendor is known to sell it
 function FM.VendorSold(key)
     local v = FM.Sources().vendors[key]
     if v and v.unlimited then return "unlimited", v.unlimited.unit end
     local seen = SeenOffer(key)
     if seen then return "unlimited", seen.unit end
-    if v and v.best then return "limited", v.best.unit end
+    if v and v.best then
+        local unit = v.best.unit
+        for _, offer in ipairs(v.offers or {}) do unit = math.min(unit, offer.unit) end
+        return "limited", unit
+    end
     if FM.QuestieSells and FM.QuestieSells(key) then return "unlimited" end
     return nil
 end
@@ -3172,13 +3189,17 @@ function FM.SetFavorite(key, on)
     s.favorites[key] = on and true or nil
 end
 
--- The vendor offer of an item that has a place on the map (the cheapest one), or nil
+-- The vendor offer of an item that has a place on the map (the cheapest one; one sold out at your visit only when every
+-- other is too, FRV-714), or nil
 function FM.VendorWithPlace(key)
     local v = FM.Sources().vendors[key]
     if not v then return nil end
     local best
     for _, offer in ipairs(v.offers or {}) do
-        if offer.mapID and offer.x and offer.y and (not best or offer.unit < best.unit) then best = offer end
+        if offer.mapID and offer.x and offer.y then
+            local out, bestOut = FM.SoldOut(offer), FM.SoldOut(best)
+            if not best or (bestOut and not out) or (bestOut == out and offer.unit < best.unit) then best = offer end
+        end
     end
     return best
 end

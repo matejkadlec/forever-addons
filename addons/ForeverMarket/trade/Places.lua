@@ -373,7 +373,8 @@ function FM.VendorsNear(key, char)
             local e = { npc = s.npc, offer = s.offer, place = s.place or s.offer or s.quest, id = s.id or 0 }
             local here = at and s.zone == at.zone
             e.label = here and s.sub or s.zone and FM.MapName(s.zone) or e.place.zone
-            out.only = out.count == 1 and e or nil
+            -- (never one that was sold out at your visit, FRV-714)
+            out.only = out.count == 1 and not (s.offer and s.offer.limited == 0) and e or nil
             if at and s.place then
                 e.rank = here and 1 or s.land == at.land and 2 or 3
                 e.yards = Yards(at, s)

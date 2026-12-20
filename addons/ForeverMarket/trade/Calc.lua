@@ -3008,7 +3008,7 @@ function FM.StartTrade(planOnly)
             if p and p.ladder[1] and e.from == "vendor" then
                 local v = sources.vendors[e.key]
                 local offer = v and v.best
-                if offer then
+                if offer and not FM.SoldOut(offer) then -- (sold out at your visit: nothing to buy, FRV-714)
                     local floor = FM.MinListPrice(e.key, p)
                     row = { key = e.key, offer = offer, offers = v.offers, floor = floor, vendorUnit = offer.unit, qty = p.qty,
                         own = p.own, sell = math_max(floor, p.ladder[1][1] - 1), sellSrc = "ah", atFloor = p.ladder[1][1] - 1 < floor,
@@ -3210,7 +3210,7 @@ function FM.StartTrade(planOnly)
             for key, v in pairs(sources.vendors) do
                 local offer = v.best
                 local p = view.Get(key)
-                if offer and p and p.ladder[1] then
+                if offer and not FM.SoldOut(offer) and p and p.ladder[1] then
                     local floor = FM.MinListPrice(key, p)
                     local sell = math_max(floor, p.ladder[1][1] - 1)
                     local profit = sell * (1 - AH_CUT) - offer.unit

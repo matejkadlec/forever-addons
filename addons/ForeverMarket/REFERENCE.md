@@ -1090,6 +1090,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `currencyID`; `price` is for `stackCount` units) is kept with the NPC's name (`UnitName("npc")`, kept without it
   when secret); a visit replaces what it saw; the material line names it "a vendor (seen at <npc>)". Until 1.32 the
   fallback was Auctionator's own cache of vendor prices ("a vendor (Auctionator saw it)").
+  **Sold out at your visit** (1.199.1, FRV-714): Trade Contacts save the units left when you opened the vendor
+  (`limited`; none or a negative number: no limit). 0 stays a limited offer with nothing in stock (`FM.SoldOut`), until
+  1.199.0 it counted as no limit: it is no vendor price, no Vendor flip and no vendor pick (a set one ends), a vendor
+  with stock counts instead even when it asks more, and its vendor is never named as the nearest. For the flip rule
+  (`FM.VendorSold`) vendors still sell the item with limited stock. Track leads there only when every other offer is
+  sold out too; a pattern sold out there stays a way to learn, its line says ", sold out at your visit".
   Every vendor price is the logged-in character's (1.116, FRV-409): a merchant takes 10% off at Honored and above
   (nothing at Friendly on Forever), and a price was seen by one character at its own reputation. So a visit keeps who
   saw it and their reaction (`UnitReaction("npc", "player")`, 4 Neutral to 8 Exalted; Trade Contacts keep
