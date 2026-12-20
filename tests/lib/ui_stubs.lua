@@ -131,6 +131,8 @@ local function Frames(env)
             parent.Tabs[#parent.Tabs + 1] = f
         end
         if template == "SearchBoxTemplate" then f.Instructions = Make() end
+        -- Blizzard's multi-line input box (Blizzard_SharedXML, InputBoxTemplates.xml)
+        if template == "InputScrollFrameTemplate" then f.EditBox, f.CharCount = Make("EditBox", nil, f), Make("FontString", nil, f) end
         -- a dropdown keeps what fills its menu
         if template == "WowStyle1DropdownTemplate" then function f:SetupMenu(fill) self.fillMenu = fill end end
         if template == "MoneyInputFrameTemplate" then

@@ -26,7 +26,8 @@ local _, FM = ...
 --     long answer goes on while the list is at its end (Drive), one batch at a time
 --   * The filter row: the search box (typing shows the Search list; Enter also asks the AH, one browse query, and keeps
 --     the search in the history), Recent (the last 30 searches), List (Plan, Flips, Favorites, Watchlist,
---     Selection, Search), "Only what is left to buy" (hides the rows whose Need is 0) and Check all
+--     Selection, Search, then your named lists with New, Import, Rename, Export and Delete, FRV-500, ui/BuyLists.lua),
+--     "Only what is left to buy" (hides the rows whose Need is 0) and Check all
 --   * Rows: Item, Need, Up to, Cheapest (of others: green at or under Up to, orange above it; "~" before it while the
 --     price is the latest snapshot's or a browse search's, not checked live yet), Listed; each column sorts, a group
 --     stays together
@@ -120,10 +121,10 @@ local function Settings()
     return FM.GetSettings()
 end
 
--- The list shown (settings.buyList, account-wide), Plan when none or an unknown one is saved
+-- The list shown (settings.buyList, account-wide), Plan when none or one that is gone is saved
 local function ListId()
     local id = Settings().buyList
-    return FM.BUY_LIST_NAMES[id] and id or "plan"
+    return FM.BuyListName(id) and id or "plan"
 end
 
 -- The search box's text of the tab (the table's own: FM.TableUI.view.search.buy)
@@ -213,7 +214,7 @@ local function Row(group, item)
     local p, at = PriceOf(key, bonus)
     local row = { key = key, buy = true, id = RowId(group, item), group = group.id,
         groupTitle = group.title, need = item.need, upTo = item.upTo, at = at, live = at ~= nil, p = p, bonus = bonus,
-        name = item.name }
+        name = item.name, saved = item.saved }
     if bonus then
         -- one variant of an item ("of the ...", an Upgrades row): its own listings, before a search its scanned price or
         -- what the browse search said of it
@@ -391,10 +392,10 @@ FM.BUY_COLUMNS = {
     { title = "Item", width = 220, align = "LEFT",
         text = function(r) return QualityName(r.key, r.name) .. (FM.WatchMark and FM.WatchMark(r.key) or "") end,
         sort = function(r) return r.name or Name(r.key) end },
-    { title = "Need", tip = "Need: the units still to buy; a purchase counts at once. Plan: what the pick's plan buys at the AH less what you bought for it since; Flips: the flip's units. \"-\": a list without a number (Favorites, Watchlist, Search).",
+    { title = "Need", tip = "Need: the units still to buy; a purchase counts at once. Plan: what the pick's plan buys at the AH less what you bought for it since; Flips: the flip's units; a list of yours: the number you typed below, less what you bought from it since you logged in. \"-\": a list without a number (Favorites, Watchlist, Search).",
         width = 70, text = function(r) return IsNumber(r.need) and Count(r.need) or (GREY .. "-|r") end,
         sort = function(r) return r.need end },
-    { title = "Up to", tip = "Up to: the most to pay per unit. Plan: the plan's max price; Flips: the price the flip buys up to; else the \"Drops to\" price of the item's price watch.",
+    { title = "Up to", tip = "Up to: the most to pay per unit. Plan: the plan's max price; Flips: the price the flip buys up to; a list of yours: the price you typed; else the \"Drops to\" price of the item's price watch.",
         width = 95, text = function(r) return Money(r.upTo) end, sort = function(r) return r.upTo end },
     { title = "Cheapest", tip = "Cheapest: the cheapest unit of others now. Green: at or under Up to; orange: above it. \"~\": not checked live, the latest snapshot's price or the search's. Select the row, or use Check all.",
         width = 95, text = CheapestText, sort = function(r) return r.cheapest end },
@@ -577,7 +578,7 @@ end
 -- The row tooltip's lines (also a sticky window's)
 function FM.BuyTooltipLines(tip, row)
     tip:AddLine(QualityName(row.key, row.name))
-    if row.groupTitle and row.group ~= "favs" and row.group ~= "watch" and row.group ~= "search" then
+    if row.groupTitle and not row.saved and row.group ~= "favs" and row.group ~= "watch" and row.group ~= "search" then
         tip:AddLine(GREY .. row.groupTitle .. "|r", 1, 1, 1, true)
     end
     -- Need, Up to and Listed are the columns' (FRV-551): the tooltip holds what no column shows
@@ -629,6 +630,7 @@ function FM.BuyEmptyText()
     if id == "favs" then return "No favorites yet: right-click a row in any tab > Add to Favorites." end
     if id == "watch" then return "No price watches yet: right-click a row in any tab > Watch item price..." end
     if id == "selection" then return "Nothing sent here yet: click a row in any tab, or right-click it > Show on Buy tab." end
+    if id ~= "search" then return "Nothing on this list yet: right-click a row in any tab > Add to list." end
     local text = SearchText()
     local state = FM.BuyBrowseState(text)
     if state == "asked" then return "The Auction House is asked. Nothing comes? Press Search again." end
@@ -792,14 +794,22 @@ local function ListChanged()
 end
 
 local function SetList(id)
-    if not FM.BUY_LIST_NAMES[id] then return end
+    if not FM.BuyListName(id) then return end
     Settings().buyList = id
     -- another list than Search: the search box empties (its text would show Search again)
     local T = FM.TableUI
     if id ~= "search" and T and T.view and T.view.search then T.view.search.buy = nil end
     ListChanged()
 end
-FM.BuySetList = SetList -- for the tests
+FM.BuySetList = SetList
+
+-- What you type on the bar for a row of a named list is kept with the list (FRV-500): field "need" or "upTo"
+local function KeepWithList(field, value)
+    local row = SelectedRow()
+    if not (row and row.saved) then return end
+    FM.BuyListSet(row.saved, field, value)
+    if FM.RefreshTable then FM.RefreshTable() end
+end
 
 -- A row was clicked: it is the bar's and the panel's row; at the AH it is checked unless it was within a minute
 function FM.BuySelect(row)
@@ -1149,7 +1159,7 @@ local function OnPurchase(p)
     local of = p.result ~= "bought" and p.result ~= "placed" and not Seen(p) and (What(p) .. ": ") or "" -- not the row you see
     U.said = text and { text = of .. text(p), t = GetTime() } or nil
     if p.result == "bought" then
-        FM.BuyBought(p.key, p.units, p.bonus)
+        FM.BuyBought(p.key, p.units, p.bonus, type(p.id_row) == "string" and p.id_row:match("^[^|]+") or nil)
         local form = U.form
         if form and form.id == p.id_row and form.unitsSet then
             form.units = (form.units or 0) - p.units
@@ -1476,10 +1486,11 @@ local function CreateControls(f, lineY)
             local function IsSelected(id) return ListId() == id end
             local function SetSelected(id) if ListId() ~= id then SetList(id) end end
             for _, id in ipairs(FM.BUY_LISTS) do root:CreateRadio(FM.BUY_LIST_NAMES[id], IsSelected, SetSelected, id) end
+            FM.BuyListMenu(root, IsSelected, SetSelected, ListId())
         end)
-        if list.SetSelectionText then list:SetSelectionText(function() return FM.BUY_LIST_NAMES[ListId()] end) end
+        if list.SetSelectionText then list:SetSelectionText(function() return FM.BuyListName(ListId()) end) end
     end
-    Tip(list, "List", "What the tab lists. Plan: what the plan's picks buy at the AH, one group per pick, with what is still to buy and the plan's max price. Flips: the Flip tab's AH flips. Favorites and Watchlist: your lists (a watch's Drops to as Up to). Selection: what a row's menu sent with Show on Buy tab. Search: what the search box found.", "shift")
+    Tip(list, "List", "What the tab lists. Plan: what the plan's picks buy at the AH, one group per pick, with what is still to buy and the plan's max price. Flips: the Flip tab's AH flips. Favorites and Watchlist: your lists (a watch's Drops to as Up to). Selection: what a row's menu sent with Show on Buy tab. Search: what the search box found. Under them your own lists: New list... makes one, a row's menu > Add to list fills it.", "shift")
     list:Hide()
     c.list = list
     FM.TourAnchor("table.buyList", list)
@@ -1707,6 +1718,7 @@ local function CreateBar(f, geo)
         else
             U.picked, U.pickedTo = nil, nil
             U.form.units, U.form.unitsSet, U.form.cleared = typed, true, nil
+            KeepWithList("need", typed)
         end
         UpdateBar()
     end)
@@ -1726,6 +1738,7 @@ local function CreateBar(f, geo)
             if value == UpTo(U.form) then return end
             U.form.upTo, U.form.upToSet = value, true
             U.pickedTo = U.picked and value -- (none of the dearer ones you selected)
+            if not U.picked then KeepWithList("upTo", value) end
             UpdateBar()
         end)
     end
@@ -1782,9 +1795,9 @@ local function CreateBar(f, geo)
     bar.line:SetPoint("LEFT", bar, "TOPLEFT", 4, -33)
     bar.line:SetPoint("RIGHT", bar, "TOPRIGHT", -184, -33)
 
-    Tip(units, "Units", "How many units to buy: the row's Need by default (1 without one). The listings they take up to Up to are marked on the right.", "shift")
+    Tip(units, "Units", "How many units to buy: the row's Need by default (1 without one). On a list of yours the number you type is kept with it. The listings they take up to Up to are marked on the right.", "shift")
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(upTo) or {}) do
-        Tip(box, "Up to", "The most to pay per unit: the row's Up to by default, else the cheapest price as it was checked; empty, any price.", "shift")
+        Tip(box, "Up to", "The most to pay per unit: the row's Up to by default, else the cheapest price as it was checked; empty, any price. On a list of yours the price you type is kept with it.", "shift")
     end
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(bidBox) or {}) do
         Tip(box, "Bid", "Your bid on the auction you selected on the right: at least its lowest bid, less than its buyout.", "shift")

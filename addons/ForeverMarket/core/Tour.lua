@@ -157,7 +157,7 @@ FM.TOUR_STEPS = {
         variants = { { when = "noPicks",
             text = "What to buy now. The first list is the plan's: what its picks need, empty until Picks has one. Until then type an item's name in the search box and press Enter: the list shows what it finds. Select a row to check its price live, or check all of them with Check all; the list stays while you buy." } },
         title = "Buy: your shopping list",
-        text = "What to buy now: at first what the plan's picks need, each with the units still to buy and the most to pay. Choose another list here (Flips, Favorites, Watchlist), or type an item's name in the search box. Select a row to check its price live, or check all of them with Check all; the list stays while you buy." },
+        text = "What to buy now: at first what the plan's picks need, each with the units still to buy and the most to pay. Choose another list here (Flips, Favorites, Watchlist, lists of your own), or type an item's name in the search box. Select a row to check its price live, or check all of them with Check all; the list stays while you buy." },
     { id = "buy-listings", chapter = "buy", needs = { "table", "tab:buy" }, advance = "next",
         anchor = "table.buyPanel", sides = { "right", "left", "bottom" }, align = "start",
         variants = { { when = "noPicks",

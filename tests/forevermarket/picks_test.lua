@@ -4413,6 +4413,168 @@ H.test("dearer than one share: the share stays the reason of one that only needs
     H.eq((DearThird({ sell = 400000, material = 250000 })), SHARE, "more than all the gold left")
 end)
 
+---------------------------------------------------------------- the gold left once a dynamic count's places are filled (FRV-751)
+-- Rule: the plan has the picks its count chose and gold is left. A candidate refused for its share (one piece dearer than
+-- the budget over the places) is judged with that gold, at most half of the budget; the best by the Picks formula takes
+-- one more place after the others, again while gold is left and one passes, up to 12 picks. The count is not chosen
+-- again: the picks before keep their places and their gold. One whose single piece costs more than half of the budget
+-- stays out and says so. A count set by hand stays your number
+
+-- Six crafts held at 1g by their room (601 to 606, the better the lower) and the dear crafts: dear = { [key] = { cost of one,
+-- its price, recipe = to learn for, stock = units of its material } }. The count is the small ones' six: chosen before the
+-- dear ones are known (FM.PicksCount's own rule is pickscount_test.lua's), as a budget with many small picks has it
+local function LeftPlan(budget, dear, with)
+    with = with or {}
+    local buyers, ladders, list = {}, {}, {}
+    for i = 1, 6 do
+        local key = tostring(600 + i)
+        buyers[key] = 600
+        list[i] = Craft(key, 40, 1, 32000 - i * 1000)
+    end
+    local keys = {}
+    for key in pairs(dear) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        local e = dear[key]
+        buyers[key] = e.buyers or 600
+        local craft, material = Craft(key, e.circ or 40, 1, e[2]), "9" .. key
+        craft.cost, craft.parts[1].key, craft.parts[1].unit = e[1], material, e[1]
+        ladders[material] = { ladder = { { e[1], e.stock or 1000 } }, qty = e.stock or 1000, own = 0 }
+        if e.recipe then
+            craft.learned = false
+            craft.craft.learn = { { kind = "trainer", req = 0, price = e.recipe, level = 0, where = "Bob, Town" } }
+        end
+        list[#list + 1] = craft
+    end
+    local FM, env, r = Setup(buyers, Budget(budget, with.settings), with.gold or 10000000)
+    if with.crafted then ListCrafted(FM, r, with.crafted) end
+    FM.PicksCount = function() return with.count or 6, "small" end
+    if with.before then with.before(FM, env) end
+    local out = { crafts = list }
+    local picks = Compute(FM, env, out, View(ladders))
+    return picks, out, FM, env, list, View(ladders)
+end
+
+-- The plan's picks in their order, each with its gold: "601 1g, ..."
+local function Order(out)
+    local list = {}
+    for _, p in ipairs(out.picks) do
+        if not p.extra then list[#list + 1] = p.key .. " " .. p.invest / 10000 end
+    end
+    return table.concat(list, ", ")
+end
+local SMALL = "601 1, 602 1, 603 1, 604 1, 605 1, 606 1"
+
+H.test("gold left: a craft one share does not pay for takes one more place after the count's picks", function()
+    -- 60g over 6 places: a share of 10g. The small ones take 6g, 54g are left; 701 costs 25g a piece, at most 30g of it
+    local picks, out = LeftPlan(60, { ["701"] = { 250000, 300000 } })
+    H.eq(Order(out), SMALL .. ", 701 25", "the small picks as they were, the dear one last, one piece of it")
+    H.same({ out.pickPlan, out.pickSlots, out.pickCountWhy }, { 7, 6, "small" }, "the count chosen stays 6, and why")
+    H.same({ out.pickWide.got["701"], out.pickWide.more["701"] }, { 100000, 250000 }, "the summary: the share that did not pay, the gold it got")
+    H.eq(out.pickWhy["701"], nil, "no reason for no pick")
+    -- more gold left: more than one piece of it, never more than half of the budget
+    picks = LeftPlan(120, { ["701"] = { 250000, 300000 } })
+    H.eq(picks["701"].invest, 500000, "120g: two pieces of 25g, a third is over half of the budget")
+end)
+
+H.test("gold left: one whose single piece costs more than half of the budget stays out and says so", function()
+    local picks, out, FM = LeftPlan(60, { ["701"] = { 310000, 400000 } })
+    H.eq(Order(out), SMALL, "54g are left, one piece costs 31g: no place")
+    H.eq(picks["701"], nil, "nor out of scope")
+    H.eq(Uncolored(out.pickWhy["701"]), "one piece costs " .. Uncolored(FM.FormatMoney(310000)) .. ": more than half your budget", "why")
+    -- with its recipe: 20g a piece and 15g to learn it
+    _, out, FM = LeftPlan(60, { ["701"] = { 200000, 400000, recipe = 150000 } })
+    H.eq(Order(out), SMALL, "with its recipe it is dearer too")
+    H.eq(Uncolored(out.pickWhy["701"]), "one piece costs " .. Uncolored(FM.FormatMoney(350000)) .. ": more than half your budget",
+        "the recipe is part of it")
+    _, out = LeftPlan(60, { ["701"] = { 120000, 400000, recipe = 150000 } })
+    H.eq(Order(out), SMALL .. ", 701 27", "27g with its recipe: a pick")
+end)
+
+H.test("gold left: one more place while gold is left, the next judged with what the one before leaves", function()
+    local more = { ["701"] = { 250000, 300000, stock = 1 }, ["702"] = { 200000, 235000, stock = 1 }, ["703"] = { 150000, 175000, stock = 1 } }
+    local _, out = LeftPlan(60, more)
+    H.eq(Order(out), SMALL .. ", 701 25, 702 20", "45g of the 54g; 9g do not pay for the third")
+    H.eq(Uncolored(out.pickWhy["703"]):find("^one pick's share %(") ~= nil, true,
+        "a bigger budget helps the third one, not " .. tostring(out.pickWhy["703"]))
+    -- eight of 70g a piece and a budget of 600g over 11 places (a share of 54g): the six small ones and one more place
+    -- each while the gold lasts, at most 12 picks
+    local many = {}
+    for i = 1, 8 do many[tostring(700 + i)] = { 700000, 900000, stock = 1 } end
+    _, out = LeftPlan(400, many)
+    H.eq(out.pickPlan, 11, "400g: 70g each of the 394g left pay for five")
+    _, out = LeftPlan(600, many, { count = 9 })
+    H.eq(out.pickPlan, 12, "600g would pay for all eight: 12 picks are the most")
+end)
+
+H.test("gold left: no gold left, or no pick even with it: the plan is as before", function()
+    local _, out = LeftPlan(7, { ["701"] = { 30000, 40000 } })
+    H.eq(Order(out), SMALL, "1g left is less than one share")
+    H.eq(out.pickWide, nil, "nothing for the summary")
+    _, out = LeftPlan(60, { ["701"] = { 250000, 260000 } })
+    H.eq(Order(out), SMALL, "a craft at a loss after the cut stays out")
+    _, out = LeftPlan(60, { ["701"] = { 120000, 150000, recipe = 150000, stock = 1 } })
+    H.eq(Order(out), SMALL, "a recipe that does not pay back stays out")
+    H.eq(Uncolored(out.pickWhy["701"]):find("the recipe would not pay back within 3 days of sales", 1, true) ~= nil, true,
+        "its reason, not " .. tostring(out.pickWhy["701"]))
+end)
+
+H.test("gold left: Crafting diversity keeps a new craft out of it as of any place", function()
+    local _, out = LeftPlan(60, { ["701"] = { 250000, 300000 } }, { crafted = Keys(501, 502) })
+    H.eq(Order(out), SMALL, "2 listed and the 6 small ones: the limit of 8 is full")
+    H.eq(out.pickWhy["701"], "you list 2 crafted items and the plan crafts 6 new ones (Crafting diversity 8)", "its reason")
+    _, out = LeftPlan(60, { ["701"] = { 250000, 300000, stock = 1 }, ["702"] = { 200000, 235000 } }, { crafted = Keys(501, 501) })
+    H.eq(Order(out), SMALL .. ", 701 25", "one place free: the best one takes it, the next is kept out")
+end)
+
+H.test("gold left: a count set by hand stays your number", function()
+    local _, out = LeftPlan(60, { ["701"] = { 250000, 300000 } }, { settings = { tablePicksDynamic = false, tableInvestPicks = 6 } })
+    H.eq(Order(out), SMALL, "6 picks")
+end)
+
+H.test("gold left: a plan planned again (FRV-240) keeps the pick, after its picks", function()
+    -- 607 ranks first and can use 20g (2g a piece, room for 10) where its share is 12g: the plan is planned again for it
+    local passes = 0
+    local _, out = LeftPlan(84, { ["607"] = { 20000, 700000 }, ["701"] = { 300000, 360000 } }, { count = 7, before = function(FM)
+        local pass = FM.PlanPass
+        FM.PlanPass = function(...) passes = passes + 1 return pass(...) end
+    end })
+    H.eq(passes > 1, true, "planned again")
+    H.eq(Order(out):find("607 20", 1, true) ~= nil, true, "607 got the gold it can use: " .. Order(out))
+    H.eq(Order(out):sub(-6), "701 30", "then the dear one")
+    H.eq(out.pickWide.more["701"], 300000, "named in the summary")
+end)
+
+H.test("gold left: an automatic plan carries the pick with its target", function()
+    local _, out, FM, env, list, view = LeftPlan(60, { ["701"] = { 250000, 300000 } })
+    local carry = FM.PickCarry(out.picks)
+    H.eq(carry["701"].target, 1, "one to make")
+    local again, done = { crafts = list }, false
+    FM.ComputePicks(again, { view = view, sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES, carry = carry },
+        function() done = true end)
+    env.FlushTimers()
+    H.eq(done, true, "made")
+    H.eq(Order(again), Order(out), "the same plan")
+end)
+
+H.test("gold left: each Picks formula orders the dear ones by its own rate", function()
+    -- 701 earns more for its gold, 702 (dearer) more in all and so more per hour (the same two steps); one place is free
+    local function First(formula)
+        local _, out = LeftPlan(100, { ["701"] = { 180000, 230000, stock = 1 }, ["702"] = { 480000, 580000, stock = 1 } },
+            { crafted = Keys(501, 501), settings = { tablePicksFormula = formula } })
+        return out.picks[7] and not out.picks[7].extra and out.picks[7].key or nil, out
+    end
+    local first, rate = {}, {}
+    for _, formula in ipairs({ "ppg", "optimized", "pph" }) do
+        local key, out = First(formula)
+        H.eq(out.pickPlan, 7, formula .. ": one of the two")
+        first[formula], rate[formula] = key, out.pickFormula
+    end
+    H.same(rate, { ppg = "ppg", optimized = "optimized", pph = "pph" }, "each plan by its formula")
+    H.same({ first.ppg, first.pph }, { "701", "702" }, "per gold the cheaper one, per hour the dearer one")
+    H.eq(first.optimized, "702", "for the gold and the time")
+end)
+
 H.test("dynamic count: dynamic count, FRV-243's case, Truesilver Champion's flip alone with a budget of 27g 31s, is a pick", function()
     local pick, out = FlipToday(TRUESILVER, 108900, TRUESILVER_DAY, { tablePicksDynamic = true }, 303400)
     H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["500"]))

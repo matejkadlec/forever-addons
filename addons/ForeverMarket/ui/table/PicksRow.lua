@@ -103,11 +103,24 @@ function FM.PICKS_COUNT_UI.Left(trade)
     if n == 1 then return n, string_format("%s: %s, %s", head, FM.GetName(left[1].key) or left[1].key, tostring(left[1].why)) end
     return n, head .. ": " .. (same or "each for its own reason")
 end
--- The plan's picks that took the gold of its empty places (FRV-243, trade.pickWide.got): how many, for the line
+-- The plan's picks that took the gold of its empty places (FRV-243, trade.pickWide.got): how many, for the line; second:
+-- those that took the gold its picks left once every place was filled (FRV-751, trade.pickWide.more; of got too)
 function FM.PICKS_COUNT_UI.Wide(trade)
-    local n = 0
-    for _ in pairs(type(trade.pickWide) == "table" and trade.pickWide.got or {}) do n = n + 1 end
-    return n
+    local wide = type(trade.pickWide) == "table" and trade.pickWide or {}
+    local n, more = 0, 0
+    for key in pairs(wide.got or {}) do
+        if wide.more and wide.more[key] then more = more + 1 else n = n + 1 end
+    end
+    return n, more
+end
+-- The summary tooltip's line of such a pick: what it took, and the share (one pick's) that did not pay for it
+function FM.PICKS_COUNT_UI.WideText(wide, key, share)
+    local name, gold = FM.GetName(key) or key, wide.more and wide.more[key]
+    if gold then
+        return string_format("%s got %s of the gold the other picks leave: one pick's share (%s) did not pay for it.", name,
+            Money(gold), Money(share))
+    end
+    return string_format("%s took the gold of the empty places: one pick's share (%s) did not pay for it.", name, Money(share))
 end
 
 -- A time in words (FRV-417): "40 minutes", "1 hour", "1 hour 10 minutes"
@@ -244,9 +257,11 @@ local function PickSummary(short)
         return text .. GREY .. "no pick fits these parameters now" .. (why and (" (" .. why .. ")") or "") .. "|r" .. leftText
     end
     local count = string_format("%d pick%s", n, n == 1 and "" or "s")
-    -- FRV-243: picks that took the gold of the empty places, named in the tooltip
-    local wide = FM.PICKS_COUNT_UI.Wide(trade)
-    wide = wide > 0 and string_format("; %d with the empty places' gold", wide) or ""
+    -- FRV-243: picks that took the gold of the empty places, FRV-751: those that took what the others leave, named in
+    -- the tooltip
+    local wide, more = FM.PICKS_COUNT_UI.Wide(trade)
+    wide = (wide > 0 and string_format("; %d with the empty places' gold", wide) or "")
+        .. (more > 0 and string_format("; %d more with the gold left", more) or "")
     if trade.pickDynamic then
         -- a dynamic count (FRV-268): "N picks (why)", never "n of Y"
         local why = FM.PICKS_COUNT_UI.Text(trade.pickCountWhy, n)

@@ -2128,7 +2128,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `pickExpected`; "Plan for your 10g 22s: ..." until 1.34). A plan with fewer picks than "Picks [Y]" says why (1.42,
   FRV-133, `pickShort`): "3 of 5 picks (nothing else earns enough after these)", "(the budget ends here)", "(no other
   candidate)"; a pick that took the gold of the empty places (FRV-243, below) adds "; 1 with the empty places' gold"
-  and the tooltip names it (and up to 3 candidates that are no pick even with that gold). With "Let the plan choose
+  and the tooltip names it (and up to 3 candidates that are no pick even with that gold); picks that took the gold left
+  once a chosen count's places were filled (FRV-751, below) add "; 1 more with the gold left". With "Let the plan choose
   the number of picks" (1.76, FRV-268, below; "Dynamic picks count" until 1.163) the line reads "N picks (why)" and never "n of Y": "(every good candidate is in)", "(they use
   the budget)" ("it uses" for one pick), "(one more would add under 5%)", "(spread, not all into one pick)", "(the most
   a plan has)", or FRV-133's reasons when the plan itself found fewer than the count it chose (`pickCountWhy`); its
@@ -2760,6 +2761,16 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     ("with all 669g 28s left: the recipe would not pay back within 3 days of sales"). When the plan had empty
     places, their gold counts as left, also when a later pick or the plan made again took it (1.204.3). The share stays
     the reason of one that would be a pick with that gold, or that costs more than that. The plan itself does not change.
+    **Gold left once the places are full** (1.206, FRV-751, `MorePicks` in trade/Picks.lua): while the plan chooses its own
+    count, after its last pass, each candidate refused for its share is judged with the gold left, at most half of the
+    budget (`COUNT.MORE_SHARE`: dear crafts that did not sell were the costly mistakes), by every rule a pick has
+    (Crafting diversity, the minimum profit, payback); the best by the Picks formula takes one more place after the others,
+    again while gold is left and one passes, up to 12 picks in all. The count is not chosen again: the picks before it
+    keep their places, their order and their gold. One whose single piece (its craft with its pattern and station, or
+    one unit) costs more than half of the budget stays out: "one piece costs 214g: more than half your budget". A plan
+    planned again by FRV-240's pass remembers the candidates whose single piece was dearer than the first pass's share. The summary's
+    tooltip names each with the gold it got (`out.pickWide.more`). With a count set by hand nothing is added: that number is
+    yours.
     **How many picks** (1.76, FRV-268, `FM.PicksCount` in trade/Picks.lua; the rule, its constants and why are on the
     formula page, section 6): with "Let the plan choose the number of picks" on, a new plan first reads every candidate of its own (not
     removed, not an item with an amount you set, not a recipe to level for) on its own with the whole budget your set
@@ -4487,6 +4498,20 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     several as one list, the Buy tab shown. The menu's entry is greyed away from the AH, with the
     Buy tab hidden, or with nothing to buy at the AH. Two "of the ..." variants of one item are two rows, each with its
     own listings
+  * **Your own lists** (1.206, FRV-500; `trade/BuyLists.lua`, `ui/BuyLists.lua`): under the tab's own lists, by name with their
+    number of items; saved for the account (`buyLists`: `{ id, name, items = { { key, need, upTo, bonus, name } } }`, shown
+    by `buyList` = "list:<id>", an ID never given twice). **Add to list** in every row's menu offers them (one that has the item greyed) and
+    **New list...**; an Upgrades row or a variant's row adds that "of the ..." variant, a row of its own. The same menu of
+    a row of the list shown has **Remove from list**. The units and the price typed in the bar are kept with the row
+    (emptied or 0: none; units and prices selected in the listings are not kept); without a price the item's watch
+    price counts. What you buy from a row leaves its Need until you log out or reload, the number saved stays, so a list can be bought
+    again. An ignored item stays on it. The dropdown also has **Import list...** and for the list shown **Rename
+    list...**, **Export list...** and **Delete list**, which asks once. A name is given once (any case) and is none of the tab's own
+    * Export: one line per item, `<item ID>, <number>, <price>, <name>` ("2318, 20, 1g 50s, Light Leather"; a variant's ID
+      is `<item ID>/<bonus>`). Import always makes a new list: commas, semicolons or tabs between the fields, the number
+      and the price may be missing, the name is only read for a variant; an item that comes twice stands once with its last line's
+      numbers; a line that cannot be read (no item ID, an item the client does not know, a number that is none) is
+      skipped and counted in the answer; with no readable line no list is made
   * **Search**: typing into the search box shows it: the items whose name holds the text (any case) from the names
     Forever Marketplace knows, at once, sorted by name (at most 200). **Enter** or **Search** also asks the AH: one
     `C_AuctionHouse.SendBrowseQuery` (`FM.BuyQuery`; by price, then name) (`SecretArguments` AllowedWhenUntainted,
