@@ -285,11 +285,13 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - Three red buttons in two rows above Create All in the profession window, the queue's counterparts of Blizzard's Create All and Create:
   - **Add All to Queue** (the upper row) queues the selected recipe with the count Create All shows ("Create All [19]" queues 19: what your bags hold the materials for)
   - **Add to Queue** (the lower row, level with the Track Recipe checkbox) queues it with the number in the box next to Create All ("< 13 >" queues 13: what Create would make)
-  - Both start at Create All's left edge, one width for both; a recipe already in the queue is set to their count, not added on top. With materials for none both are off, and their tooltips say why
+  - Both start at Create All's left edge, one width for both; a recipe already in the queue is set to their count, not added on top. With materials for none both are off, and their tooltips say why, unless the rows in the queue make what is missing: then Add All to Queue takes the count they cover
   - **Open Queue**, at the right end of the upper row above the Track Recipe checkbox, opens the queue panel
 - **The queue panel** opens when you ask for it: Open Queue, `/fcq` or a key binding; with "Open queue window automatically" on (off by default) it also opens with the profession window and when you add a recipe. While the profession window is open it docks to its right (past its side tabs) and closes with it; without the window it is a free window you drag by its title
   - One list across every profession (10x Dusky Boots, 10x Hillman's Cloak, 60x Smoked Bear Meat, ...): icon, name, profession, the count (type a new one and press Enter), up / down and remove
-  - A row whose materials are short says for how many crafts your bags hold them, in red; its tooltip lists each material with what your bags hold and what all of the row's crafts need
+  - Each row counts the materials it will have when its turn comes: what your bags hold, without what the rows above it use, plus what they make. Its tooltip lists each material with what there is and what all of the row's crafts need, and where it comes from: "8 in your bags + 2 from Cured Thick Hide (row 1)"
+    - Red: materials are missing, and the row says for how many crafts they last
+    - Orange: you can craft what is missing from your bags. The tooltip says with what ("2 more can be crafted: Thick Hide, Deeprock Salt in your bags"), and a click on the row queues it right above. The queue knows the recipes of a profession once you have opened its window with this version
   - **Bag space:** a line under the list tells you when your bags lack room for what the queue makes. The queue is played through craft by craft, the slots that used up materials free included, so a queue that fits shows nothing
     - Orange: you can make the room yourself, and the line says how: "Not enough bag space: stack Wool Cloth to make room.", "Not enough bag space: move 2 stacks of Silk Cloth to the Reagent Bag.", or both. It names as few items as it takes; hover it for the whole list
     - Red: that is not enough, with the number of slots missing

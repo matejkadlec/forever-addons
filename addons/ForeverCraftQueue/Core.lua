@@ -3,12 +3,14 @@ local _, ns = ...
 local L = ns.L
 
 -- Pure queue logic without game calls (tests/forevercraftqueue/ runs it outside the client): the rows and their
--- saved form, queueing and merging, moving, counts, what the bags allow, the next step of Process queue, the crafts
--- that leave the queue, the "done" summary and the run of the queue (one press, every next row by itself: what to
+-- saved form, queueing and merging, moving, counts, what the bags allow, the queue played through (what each row has
+-- when Process queue comes to it, what could be crafted first), the next step of Process queue, the crafts that leave
+-- the queue, the "done" summary and the run of the queue (one press, every next row by itself: what to
 -- do when a batch ends, a profession opens, the game refuses a start). Bag counts come in as countOf(itemID), the
 -- open profession as its skill line ID.
 
 local ipairs = ipairs
+local math_ceil = math.ceil
 local math_floor = math.floor
 local math_min = math.min
 local pairs = pairs
@@ -196,8 +198,8 @@ end
 -- Materials
 --------------------------------------------------------------------------------
 
--- How many crafts of a row the materials in your bags allow (countOf(itemID) -> units); a row without recorded
--- materials is never short
+-- How many crafts of a row the materials at hand allow (countOf(itemID) -> units); a row without recorded materials is
+-- never short
 function ns.Craftable(row, countOf)
     local best
     for _, reagent in ipairs(row.reagents) do
@@ -213,17 +215,6 @@ function ns.Craftable(row, countOf)
     return best
 end
 
--- The materials of a row's remaining crafts: { itemID, name, have, need (for every craft left), short }
-function ns.ReagentLines(row, countOf)
-    local lines = {}
-    for _, reagent in ipairs(row.reagents) do
-        local have = countOf(reagent.itemID) or 0
-        local need = reagent.need * row.count
-        lines[#lines + 1] = { itemID = reagent.itemID, name = reagent.name, have = have, need = need, short = have < need }
-    end
-    return lines
-end
-
 -- The materials a row lacks for all its crafts left, as "3 Salt, 2 Light Hide" (nameOf(itemID) names an item
 -- without a recorded name); "" when it lacks none
 function ns.ShortText(row, countOf, nameOf)
@@ -236,6 +227,241 @@ function ns.ShortText(row, countOf, nameOf)
         end
     end
     return table.concat(parts, ", ")
+end
+
+--------------------------------------------------------------------------------
+-- The queue played through (FRV-653, FRV-789)
+--------------------------------------------------------------------------------
+
+-- Take units of a material: what the bags held first, then what the rows made, in their order
+local function TakeUnits(entry, count)
+    entry.units = entry.units - count
+    local fromBags = math_min(entry.bags, count)
+    entry.bags = entry.bags - fromBags
+    count = count - fromBags
+    while count > 0 and entry.made[1] do
+        local lot = entry.made[1]
+        local taken = math_min(lot.units, count)
+        lot.units = lot.units - taken
+        count = count - taken
+        if lot.units <= 0 then
+            table_remove(entry.made, 1)
+        end
+    end
+end
+
+-- Add units a row made
+local function AddUnits(entry, count, index)
+    entry.units = entry.units + count
+    local last = entry.made[#entry.made]
+    if last and last.index == index then
+        last.units = last.units + count
+    else
+        entry.made[#entry.made + 1] = { index = index, units = count }
+    end
+end
+
+-- The queue played through in the order Process queue crafts it: products count as materials of the rows after them, a
+-- row on cooldown or out of materials is passed over, and every batch starts again at the first row. game holds the
+-- game's facts as functions: countOf(itemID), productOf(recipeID) -> itemID, units per craft (nil: makes no item),
+-- cooldownOf(recipeID, skillLine) (nil: ready). Returns
+--   batches: { row, casts, product, count } in their order
+--   places: by queue index, what there is when the play first comes to that row, so after the rows above it:
+--     units[itemID] (all of it), bags[itemID] (the part of it your bags hold now), and for the row's own materials
+--     held[itemID] (what your bags hold before anything is crafted) and made[itemID] = { { index, units }, ... } (by
+--     which row). An item missing in units and bags was not touched yet
+--   left(itemID): the units after the last batch
+function ns.PlayQueue(queue, game)
+    local stock, left, batches, places = {}, {}, {}, {}
+    local function StockOf(itemID)
+        local entry = stock[itemID]
+        if not entry then
+            local units = game.countOf(itemID) or 0
+            entry = { units = units, bags = units, held = units, made = {} }
+            stock[itemID] = entry
+        end
+        return entry
+    end
+    local function UnitsOf(itemID)
+        return StockOf(itemID).units
+    end
+    local function PlaceOf(row)
+        local place = { units = {}, bags = {}, held = {}, made = {} }
+        for _, reagent in ipairs(row.reagents) do
+            local entry, made = StockOf(reagent.itemID), {}
+            for index, lot in ipairs(entry.made) do
+                made[index] = { index = lot.index, units = lot.units }
+            end
+            place.held[reagent.itemID], place.made[reagent.itemID] = entry.held, made
+        end
+        for itemID, entry in pairs(stock) do
+            place.units[itemID], place.bags[itemID] = entry.units, entry.bags
+        end
+        return place
+    end
+    for index, row in ipairs(queue) do
+        left[index] = not (game.cooldownOf and game.cooldownOf(row.recipeID, row.skillLine)) and row.count or 0
+    end
+    while true do
+        local batch
+        for index, row in ipairs(queue) do
+            places[index] = places[index] or PlaceOf(row)
+            local casts = left[index] > 0 and math_min(left[index], ns.Craftable(row, UnitsOf)) or 0
+            if casts >= 1 then
+                left[index] = left[index] - casts
+                batch = { row = row, casts = casts }
+                for _, reagent in ipairs(row.reagents) do
+                    TakeUnits(StockOf(reagent.itemID), reagent.need * casts)
+                end
+                local product, count = game.productOf(row.recipeID)
+                if product then
+                    batch.product, batch.count = product, count
+                    AddUnits(StockOf(product), count * casts, index)
+                end
+                break
+            end
+        end
+        if not batch then
+            return { batches = batches, places = places, left = UnitsOf }
+        end
+        batches[#batches + 1] = batch
+    end
+end
+
+-- The materials of a row's crafts left at its place in the queue: { itemID, name, need, have, short, bags (units of your
+-- bags left for it), held (what your bags hold), from = { { index, units }, ... } }. from names the rows that make
+-- what the bags lack; have then stops at what the row needs
+local function MaterialLines(row, place)
+    local lines = {}
+    for _, reagent in ipairs(row.reagents) do
+        local itemID, need = reagent.itemID, reagent.need * row.count
+        local bags, from = place.bags[itemID], {}
+        local have = bags
+        for _, lot in ipairs(place.made[itemID]) do
+            local units = math_min(lot.units, need - have)
+            if units > 0 then
+                from[#from + 1] = { index = lot.index, units = units }
+                have = have + units
+            end
+        end
+        lines[#lines + 1] = { itemID = itemID, name = reagent.name, need = need, have = have, short = have < need,
+            bags = bags, held = place.held[itemID], from = from }
+    end
+    return lines
+end
+
+-- For every short material of a row, the recipe you know that makes the most of what is missing from what your bags
+-- hold at the row's place, without the units the row itself needs (one level deep): line.offer = { maker, crafts,
+-- units (of the missing ones) }. Returns the offers and whether they cover everything the row lacks
+local function FindOffers(row, lines, place, game)
+    local offers, covered, free = {}, true, {}
+    local function FreeOf(itemID)
+        if not free[itemID] then
+            local units = place.bags[itemID] or game.countOf(itemID) or 0
+            for _, reagent in ipairs(row.reagents) do
+                if reagent.itemID == itemID then
+                    units = units - reagent.need * row.count
+                end
+            end
+            free[itemID] = units > 0 and units or 0
+        end
+        return free[itemID]
+    end
+    for _, line in ipairs(lines) do
+        if line.short then
+            local missing, best = line.need - line.have, nil
+            for _, maker in ipairs(game.makersOf and game.makersOf(line.itemID) or {}) do
+                if maker.recipeID ~= row.recipeID and #maker.reagents > 0
+                    and not (game.cooldownOf and game.cooldownOf(maker.recipeID, maker.skillLine)) then
+                    local crafts = math_min(math_ceil(missing / maker.count), ns.Craftable(maker, FreeOf))
+                    local units = math_min(missing, crafts * maker.count)
+                    if crafts >= 1 and (not best or units > best.units) then
+                        best = { maker = maker, crafts = crafts, units = units }
+                    end
+                end
+            end
+            if best then
+                for _, reagent in ipairs(best.maker.reagents) do
+                    free[reagent.itemID] = FreeOf(reagent.itemID) - reagent.need * best.crafts
+                end
+                line.offer = best
+                offers[#offers + 1] = best
+            end
+            if not best or best.units < missing then
+                covered = false
+            end
+        end
+    end
+    return offers, covered
+end
+
+-- What every row of the queue has when Process queue comes to it: rows[recipeID] = { craftable (crafts the materials
+-- allow), status ("ready", "craft": what it lacks can be crafted from your bags, "short"), lines, offers, unitsOf },
+-- and left(itemID), the units the whole queue leaves. game as in ns.PlayQueue, and makersOf(itemID): the recipes you
+-- know that make an item, { { recipeID, skillLine, count (units per craft), reagents, ... }, ... }
+function ns.QueueMaterials(queue, game)
+    local play = ns.PlayQueue(queue, game)
+    local rows = {}
+    for index, row in ipairs(queue) do
+        local place = play.places[index]
+        local function UnitsOf(itemID)
+            return place.units[itemID] or game.countOf(itemID) or 0
+        end
+        local lines = MaterialLines(row, place)
+        local offers, covered = FindOffers(row, lines, place, game)
+        local craftable = ns.Craftable(row, UnitsOf)
+        local status = "ready"
+        if craftable < row.count then
+            status = covered and "craft" or "short"
+        end
+        rows[row.recipeID] = { craftable = craftable, status = status, lines = lines, offers = offers, unitsOf = UnitsOf }
+    end
+    return { rows = rows, left = play.left }
+end
+
+-- How many crafts of a recipe the queue's products cover where your bags alone hold the materials for none (0: none):
+-- at its row's place when it is queued, else after the whole queue
+function ns.CoveredCrafts(materials, info, countOf)
+    if #info.reagents == 0 or ns.Craftable(info, countOf) >= 1 then
+        return 0
+    end
+    local own = materials.rows[info.recipeID]
+    return ns.Craftable(info, own and own.unitsOf or materials.left)
+end
+
+-- The count an offered recipe's row gets when it goes before another recipe's row: a row before it already makes its
+-- crafts on top, one that comes after it moves up with its own count when that is enough
+function ns.OfferCount(queue, offer, otherID)
+    local index = ns.FindRow(queue, offer.maker.recipeID)
+    if not index then
+        return offer.crafts
+    end
+    local count = queue[index].count
+    if index < (ns.FindRow(queue, otherID) or 0) then
+        return count + offer.crafts
+    end
+    return count > offer.crafts and count or offer.crafts
+end
+
+-- The recipes you know that make something, as saved per character: { [skillLine] = { name (the profession's), recipes =
+-- { [recipeID] = true } } }, cleaned up (SavedVariables can hold anything)
+function ns.CleanKnown(saved)
+    local known = {}
+    if type(saved) ~= "table" then
+        return known
+    end
+    for skillLine, profession in pairs(saved) do
+        if IsPositiveInteger(skillLine) and type(profession) == "table" and type(profession.recipes) == "table" then
+            local recipes = {}
+            for recipeID in pairs(profession.recipes) do
+                if IsPositiveInteger(recipeID) then
+                    recipes[recipeID] = true
+                end
+            end
+            known[skillLine] = { name = CleanString(profession.name), recipes = recipes }
+        end
+    end
+    return known
 end
 
 --------------------------------------------------------------------------------

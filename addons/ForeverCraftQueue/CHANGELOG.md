@@ -1,5 +1,12 @@
 # Changelog: Forever Craft Queue
 
+## 1.7.0
+
+- Fixed: a row no longer says that materials are missing when a row above it makes them. Its tooltip shows where they come from: "8 in your bags + 2 from Cured Thick Hide (row 1)"
+- Fixed: two rows that need the same material no longer both count all of it. The lower row shows what the rows above leave for it
+- New: a row is orange when you can craft what it lacks from your bags. Its tooltip says what, and a click on the row queues it right above. Open each of your professions once so the queue knows your recipes
+- New: Add to Queue and Add All to Queue also work when your bags hold nothing for a recipe yet but the queue makes its materials
+
 ## 1.6.1
 
 - New: the queue panel tells you when your bags lack room for what the queue makes. It plays the queue through craft by craft and counts the slots that used up materials free, so it only speaks up when the room really runs out
