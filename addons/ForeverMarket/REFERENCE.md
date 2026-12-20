@@ -1455,11 +1455,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   red when not; a grey "*" after it when the skill is estimated, 1.99.6, FRV-359, below), **Cost** (the cheapest route, `row.learnCost`; grey = the last seen price of a pattern that is not
   on the AH now; with a reputation route the route plus the recipe, below; a vendor paid in items their price on the
   AH, or "30 Merchant's Favor" when they have none, 1.157, FRV-533, below), **Pays back** (crafts until the recipe has
-  paid for itself at the profit per craft now, `row.payback`, and after it in grey the days that takes, "(4 d)",
+  paid for itself at the profit per craft of its weighted week, below, and after it in grey the days that takes, "(4 d)",
   `row.paybackDays`, below; "never" without a profit, grey when from a last seen price), **PPH** (1.99.6, FRV-361: Craft's profit
-  per hour of crafting, the same column function: the profit of one craft at the prices now x the crafts that fit in
+  per hour of crafting, the same column function: the profit of one craft, the week's too, x the crafts that fit in
   an hour, each its cast time + 0.5s plus the time to craft the materials it makes itself; grey "?" without a profit
-  or a craft time), PPG now (as in Craft; PPG 7d, the PPG over the last 7 days `row.p1g7`, until 1.99.5, still computed
+  or a craft time), PPG of the week (PPG 7d, the PPG over the last 7 days `row.p1g7`, until 1.99.5, still computed
   for the row tooltip), Where to get (a way with a price now beats one without, then a trainer or vendor beats a pattern on the AH, then the
   cheapest; a pattern shows "Pattern on the AH", its price is Cost; a pattern that only drops what drops it, 1.157,
   FRV-535, below), then **Profession**, only while the dropdown says "All professions", and
@@ -1468,7 +1468,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   sort: PPH, the most first, then the lowest skill (1.99.6, FRV-361; `sortVersion = 1` drops a sort saved before once;
   PPG now until 1.99.5); a row without PPH sorts last both ways.
   Its filters (Filters below): **Profitable** first (1.80, FRV-290; unchecked by default, the list until then;
-  checked, only the recipes whose craft earns, a PPG of at least 1c at the prices now; unchecked, the footer says
+  checked, only the recipes whose craft earns, `FM.LearnPays`: a PPG of at least 1c by the numbers shown and, with a
+  week, a profit on 80% of its weighted days; unchecked, the footer says
   "losing ones too", 1.98, FRV-27; then the recipes of trainers not opened yet, below, 1.153, FRV-534), then "Over skill level" and "Over character level" with their caps
   and "Over reputation level" (checked by default: recipes whose every way needs a standing you do not have are listed,
   their requirement red in Where to get; FRV-325), at the top level (the tab holds only recipes still to learn). **Rarities** right of Filters (1.80, FRV-290), as on
@@ -1489,7 +1490,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Until 1.203 a material a vendor sells always counted at the vendor's price, and one you can craft at its AH price:
     Black Dragonscale Helm read 591g of materials for the 91g it cost (Pristine Scale: 50g at the vendor, under 1g on
     the AH)
-  * Nothing is recommended by it: Picks, Pays back and Learn's order use this hour's prices as before
+  * Learn's own numbers come from it since 1.205 (FRV-749, below); Picks, Craft and Level up use this hour's prices
 
   **Blueprints** (1.126, FRV-454): the Camping recipes you have not learned (a crafting station's Blueprint, such as
   Blueprint: Sewing Machine) are listed like any recipe to learn: the product is the station item at its AH price,
@@ -1535,7 +1536,28 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * The days (`FM.PaybackDays`, every Learn row with a payback): the crafts x the units a craft makes / (0.375 x the
     made item's buyers a day, `FM.Buyers`): three listings a day of half the 8h buyers, 75% of each sold
     (`FM.PAYBACK_PACE`, FRV-494, measured on the maintainer's sales); none without buyers. In the tooltip's Cheapest
-    line too, "pays back after 4 crafts (about 8 days)"
+    line too, "pays back after 4 crafts (about 8 days)". Times your own pace where it is known (below)
+  **The week, not the hour** (FRV-749): learning a recipe pays over days, so a row with a weighted week
+  (`row.week`, `FM.RecipeWeek`) takes Pays back, PPH, PPG, "Adds per day" and Profitable from the week's profit a piece
+  (`FM.LearnProfit`, x `FM.CraftYield` per craft), and the sorts follow; one without a week (under 3 days of prices)
+  from the price now. Craft (its tooltip of the same recipe too), Picks and Level up keep the price now: `row.profit`,
+  `row.p1g` and `row.payback` stay it.
+  * The tooltip's Result per craft has both: "Profit: 10g 07s (last 7 days) · now -5g 05s", so do PPG and PPH with
+    Extended Result tooltip
+  * The price now 5% or more under the week's sale price (`FM.LEARN_PRICE`), in green: "Price now is 19% under its week:
+    make now, list later"; more than 30% under, in orange: "...: it may have fallen for good" (FRV-724: such a price came
+    back within 5 days in 34% of the cases, one at 70 to 95% in 72 to 79%)
+  * In profit on under 80% of the weighted days (`FM.WEEK.SHARE`), in orange: "In profit on 3 of 7 days (weighted 43%):
+    under 80%, not counted as profitable"
+  **Your own pace** (FRV-752): `FM.PAYBACK_PACE` is the pace of a seller who is always listed. `FM.OwnPace` measures which
+  part of it you reach: over the last 14 days, of the items a character of yours has a recipe for and posted 3 times or
+  more (single auctions; a stacking product's buyers would drown the gear's), the units you sold over those the rule
+  counts from each item's first post in the window to now; nothing with fewer than 5 such items or 50 units sold, 10% to
+  100% (`FM.OWN_PACE`). The pass measures it at most once an hour (`FM.OwnPaceNow`, `FM.trade.ownPace`, `row.ownPace`).
+  The days of Pays back (and of a reputation route) are the rule's over that factor; the crafts do not change, nor does
+  Picks' own 3 days. The tooltip's Learn it says both: "Adds per day: 3g 10s at your pace (38% of always listed: 8g
+  15s)", "8g 15s if always listed" while it is not known. Measured on the maintainer's data: 38% since 15 Nov (FRV-724),
+  32% of 27 items on 2026-12-20
   Recipes only a vendor's pattern tells of (1.52, FRV-199, `trade/QuestieVendors.lua`, `trade/Sources.lua`):
   * ForeverArtisan lists the recipes its profession window showed, and on Forever that window leaves some out while
     they are unlearned (Turtle Scale Gloves: sold by Pratt McGrubben and Jangdor Swiftstrider, in no list, learned or

@@ -410,8 +410,9 @@ local function BuildRows(tab, lookup)
                 keep = false
                 Drop("Exclude dip flips")
             end
-            -- Learn's Profitable (FRV-290, unchecked by default): only recipes whose craft earns, a PPG of at least 1c
-            if keep and tab.learn and filters.learnProfitable and not (type(row.p1g) == "number" and row.p1g >= 0.5) then
+            -- Learn's Profitable (FRV-290, unchecked by default): only recipes whose craft earns, a PPG of at least 1c, by
+            -- the numbers the row shows (its week where it has one, in profit on 80% of the weighted days; FRV-749)
+            if keep and tab.learn and filters.learnProfitable and not FM.LearnPays(row) then
                 keep = false
                 Drop("Profitable")
             end

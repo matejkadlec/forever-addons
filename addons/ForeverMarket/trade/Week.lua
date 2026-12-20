@@ -12,7 +12,7 @@ local _, FM = ...
 --   the day                 the sale after the AH cut less the materials, per piece at the craft's average yield. A day
 --                           on which the product or a material has no price does not count
 --
--- The constants of the rule; SHARE: the part of the weighted days a good recipe earns on (no rule reads it yet)
+-- The constants of the rule; SHARE: the part of the weighted days a good recipe earns on (Learn's Profitable, FM.LearnPays)
 FM.WEEK = {
     DAYS = 7, -- the days before today it reads: at most the 7 of FM.DayPrices
     RECENT_DAYS = 3, -- the newest of them weigh RECENT, the others OLDER

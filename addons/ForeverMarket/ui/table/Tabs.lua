@@ -656,6 +656,7 @@ local TAB_TIPS = {
     learn = function()
         local lines = { "Every recipe you can still learn, with what it costs, after how many crafts it pays back and where to get it; a green arrow marks those the picks would take once you can learn them.",
             "Sorted by PPH, the most profit per hour of crafting first. Profitable lists only the recipes whose craft earns.",
+            "Pays back, PPH and PPG count the average of the last 7 days (the last 3 count double), not this hour's price; the row's tooltip has both.",
             -- FRV-539: the dropdown right of the search box
             "The dropdown right of the search box shows Level up instead: a route from your skill in the profession chosen to Target skill, stretch by stretch, as profitable, cheap, balanced or fast as its dropdown says.",
             -- FRV-424: what a new player has not seen yet; FRV-534: a trainer's recipes are listed before, without a price

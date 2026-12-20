@@ -79,7 +79,7 @@ local OPTIONS = {
         tip = string_format(PROFITABLE_TIP, "crafts that earn, at least 1c per item and the settings page's Min. Craft profit (Marketplace tab, Rows: a % of what one item costs and / or an amount) (default on).",
             "", "every craft, losing ones too, their PPH and PPG in red: sorted by PPH or PPG the smallest loss comes right after the crafts that earn.") },
     { key = "learnProfitable", label = "Profitable",
-        tip = string_format(PROFITABLE_TIP, "recipes whose craft earns, a PPG above 0 at the prices now (default off).",
+        tip = string_format(PROFITABLE_TIP, "recipes whose craft earns: a PPG above 0 over the last 7 days, and a profit on 80% of those days (the last 3 count double); with fewer than 3 days of prices, a PPG above 0 at the prices now (default off).",
             " (default)", "every recipe you can still learn, losing ones too.") },
     { key = "learn", label = "Include not learned recipes", craftOnly = true,
         tip = "Recipes you have not learned yet: the ones you can learn now, and with the options below also those above your level or skill (default on)." },

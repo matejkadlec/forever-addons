@@ -89,7 +89,7 @@ local TIP_MATERIALS = "Each material per craft with its price and source, and wh
 local TIP_RESULT = "One craft's cost, what it brings after the AH's 5% cut and its profit; Extended Result tooltip adds the rest."
 local TIP_SELL = "The price to list at, how it was worked out, and its range in the last 3 days."
 local TIP_MARKET = "What is listed (yours in it), what circulates in 8h and 24h, the buyers a day and your sales."
-local TIP_LEARN = "A recipe you have not learned: every way to learn it, the cheapest, and when it pays back."
+local TIP_LEARN = "A recipe you have not learned: every way to learn it, the cheapest, when it pays back and, on Learn, what it adds a day."
 FM.ROW_TIP_TABS = {
     { id = "picks", label = "Picks", group = "market", sections = {
         { id = "listing", label = "One listing", default = true,
@@ -517,7 +517,8 @@ local function Place(where)
 end
 
 -- The steps of a route in the wording of a pick's steps: buy > turn in > the standing > buy the recipe > paid back
-local function RouteSteps(row, route)
+-- (hour: at the prices now, Craft's tooltip; Learn's by the recipe's week, FM.LearnPayback, FRV-749)
+local function RouteSteps(row, route, hour)
     local parts = {}
     for _, s in ipairs(route.steps) do
         if s.buy > 0 then
@@ -536,12 +537,14 @@ local function RouteSteps(row, route)
     local at = (way and way.kind ~= "ah" and way.where) and ("at " .. Place(way.where)) or "on the AH"
     parts[#parts + 1] = string_format("%s %s %s (%s)", way and way.kind == "trainer" and "learn" or "buy", what, at,
         Money(row.routeRecipe))
-    local crafts = row.payback and math_max(1, math_ceil(row.payback - 1e-9))
+    local payback = FM.LearnPayback(row, hour)
+    local crafts = payback and math_max(1, math_ceil(payback - 1e-9))
     if crafts then
         parts[#parts + 1] = string_format("paid back after %s craft%s%s", FM.FormatCount(crafts), crafts == 1 and "" or "s",
             AboutDays(crafts, row, " (about %d days)"))
     else
-        parts[#parts + 1] = "not paid back at the profit per craft now"
+        local _, _, week = FM.LearnProfit(row, hour)
+        parts[#parts + 1] = "not paid back at the profit per craft " .. (week and "of the last 7 days" or "now")
     end
     local text = table.concat(parts, " > ")
     return (text:gsub("^%l", string.upper))
@@ -552,11 +555,11 @@ FM.RepRouteStepsText = RouteSteps -- for the tests
 -- the steps, the standing and what is missing, the turn-ins, what the route and the recipe cost, the other recipes it
 -- unlocks; an orange line when the AH lists fewer units than the route buys, a red one under the quest's level, a grey
 -- last line when its numbers are not confirmed on Forever
-function FM.TipRepRoute(tt, row)
+function FM.TipRepRoute(tt, row, hour)
     local route = type(row) == "table" and row.repRoute
     if not route then return end
     Header(tt, "Reputation route")
-    tt:AddLine(RouteSteps(row, route), 1, 1, 1, true)
+    tt:AddLine(RouteSteps(row, route, hour), 1, 1, 1, true)
     Line(tt, tostring(route.factionName), string_format("%s, %s to %s", StandingNumbers(route.now),
         FM.FormatCount(route.missing), FM.StandingName(route.standing)))
     local turnIns, listed, cheapest, first = {}, {}, 0, nil
@@ -570,7 +573,7 @@ function FM.TipRepRoute(tt, row)
     Line(tt, "Route", Money(route.cost) .. GREY .. " (at the cheapest " .. Money(cheapest) .. GREY .. "; "
         .. table.concat(listed, " and ") .. " listed)|r")
     Line(tt, "Recipe", Money(row.routeRecipe))
-    local also = FM.RouteAlsoUnlocks and FM.RouteAlsoUnlocks(row, FM.trade and FM.trade.learn)
+    local also = FM.RouteAlsoUnlocks and FM.RouteAlsoUnlocks(row, FM.trade and FM.trade.learn, hour)
     if also then
         local names = {}
         for i, other in ipairs(also.rows) do names[i] = (other.craft and other.craft.recipe) or Name(other.key) end
@@ -607,8 +610,9 @@ local function TipDrops(tt, craft, route)
 end
 
 -- Craft's "Learn it": every way to learn the recipe (up to 4), the cheapest and when it pays back. A pick has its own
--- (the way its plan takes, trade/Picks.lua). Returns true when it wrote the Bartering line (FM.TipCraft, FRV-452)
-function FM.TipLearn(tt, row)
+-- (the way its plan takes, trade/Picks.lua). hour: at the prices now (Craft's tooltip), else by the recipe's week where
+-- it has one (FRV-749). Returns true when it wrote the Bartering line (FM.TipCraft, FRV-452)
+function FM.TipLearn(tt, row, hour)
     local craft = row.craft
     FM.TipSection(tt, "learn")
     Header(tt, "Learn it")
@@ -651,9 +655,17 @@ function FM.TipLearn(tt, row)
     end
     if row.learnCost then
         -- with a reputation route the payback counts the route too, and every payback its days (FRV-510)
-        local crafts = row.payback and math_max(1, math_ceil(row.payback - 1e-9))
+        local payback = FM.LearnPayback(row, hour)
+        local crafts = payback and math_max(1, math_ceil(payback - 1e-9))
         Line(tt, "Cheapest", Money(row.learnCost) .. (crafts and (GREY .. string_format("  pays back after %d crafts%s%s",
             crafts, row.repRoute and " with the reputation route" or "", AboutDays(crafts, row, " (about %d days)")) .. "|r") or ""))
+    end
+    -- what the recipe adds a day, on Learn: at your own pace beside the rule's, a seller who is always listed (FRV-752)
+    local perDay, always = 0, 0
+    if not hour then perDay, always = FM.LearnPerDay(row) end
+    if always > 0 then
+        Line(tt, "Adds per day", row.ownPace and Money(perDay) .. GREY .. string_format(" at your pace (%d%% of always listed: ",
+            math_floor(row.ownPace * 100 + 0.5)) .. "|r" .. Money(always) .. GREY .. ")|r" or Money(always) .. GREY .. " if always listed|r")
     end
     -- a crafting station's Blueprint (FRV-454): what the station is for, and whether buying one is cheaper now
     if craft.camping then
@@ -671,7 +683,7 @@ function FM.TipLearn(tt, row)
     end
     if rep then Note(tt, rep) end
     if barter then Note(tt, barter) end
-    FM.TipRepRoute(tt, row)
+    FM.TipRepRoute(tt, row, hour)
     return barter ~= nil
 end
 
@@ -1009,8 +1021,9 @@ end
 -- material may cost, the lowest price that pays. Extended Result tooltip off (FRV-546, the default): the cost, after the
 -- cut, the profit and the estimates' note only. pick: a pick's, whose Cost, After the cut, Profit and Craft time carry
 -- the plan's total, the value times its crafts (FRV-547: pick.matRuns, the "for 7 crafts" of Materials); a Craft or
--- Learn row has no plan and no totals
-function FM.TipResult(tt, row, pick)
+-- Learn row has no plan and no totals. learn: a Learn row's, whose Profit, PPG and PPH are its week's with the price now
+-- beside them, and what the price now means against the week (FRV-749)
+function FM.TipResult(tt, row, pick, learn)
     local view = FM.TipView(tt)
     local more = not view or view.resultMore
     local runs = type(pick) == "table" and tonumber(pick.matRuns) or nil
@@ -1020,13 +1033,33 @@ function FM.TipResult(tt, row, pick)
         if not runs then return "" end
         return GREY .. "  (|r" .. Format(value * runs) .. GREY .. " total)|r"
     end
+    local profit, p1g, week = row.profit, row.p1g, nil
+    if learn then profit, p1g, week = FM.LearnProfit(row) end
+    -- "10g 07s (last 7 days) · now -5g 05s" of a number with a week, else the number
+    local function Both(value, now, approx)
+        if not week then return P1g(now, approx) end
+        return P1g(value) .. GREY .. " (last 7 days)" .. (type(now) == "number" and (" · now |r" .. P1g(now, approx)) or "|r")
+    end
     FM.TipSection(tt, "result")
     Header(tt, "Result per craft")
     if row.cost then Line(tt, "Cost", Money(row.cost) .. Total(row.cost, Money)) end
     if row.net then
         Line(tt, "After the 5% AH cut", Money(row.net) .. Total(row.net, Money))
-        Line(tt, "Profit", P1g(row.profit) .. Total(row.profit, P1g))
-        if more then Line(tt, "PPG", P1g(row.p1g, row.approx)) end
+    end
+    if row.net or week then
+        Line(tt, "Profit", Both(profit, row.profit) .. Total(row.profit, P1g))
+        if more then Line(tt, "PPG", Both(p1g, row.p1g, row.approx)) end
+    end
+    if week then
+        local under = FM.LearnPriceUnder(row)
+        if under then
+            local fell = under > FM.LEARN_PRICE.FELL + 1e-9
+            Note(tt, string_format("Price now is %d%% under its week: %s", math_floor(under * 100 + 0.5),
+                fell and "it may have fallen for good" or "make now, list later"), fell and ORANGE or GREEN)
+        end
+        if FM.WeekTooFew(week) then
+            Note(tt, FM.WeekShareText(week) .. string_format(": under %d%%, not counted as profitable", FM.WEEK.SHARE * 100 + 0.5), ORANGE)
+        end
     end
     if not more then
         if row.approx then Note(tt, "* some material prices are estimates (short or stored ladders).") end
@@ -1046,7 +1079,8 @@ function FM.TipResult(tt, row, pick)
         Line(tt, "Craft time", string_format("%.1fs", seconds) .. GREY .. incl .. "|r"
             .. (per1g and (GREY .. "  ·  |r" .. Duration(per1g) .. GREY .. " per 1g of materials|r") or ""))
         local perHour = FM.CraftProfitPerHour and FM.CraftProfitPerHour(row)
-        if perHour then Line(tt, "PPH", P1g(perHour, row.approx) .. GREY .. "  of crafting|r") end
+        local weekHour = week and FM.CraftProfitPerHour and FM.CraftProfitPerHour(row, profit)
+        if perHour or weekHour then Line(tt, "PPH", Both(weekHour, perHour, row.approx) .. GREY .. "  of crafting|r") end
     else
         Line(tt, "PPH", GREY .. "? (craft time unknown until the recipe is read in the profession window)|r")
     end
@@ -1167,14 +1201,14 @@ end
 function FM.TipCraft(tt, row, tabId)
     FM.TipRecipe(tt, row.craft, row.key, FM.RowCrafters and FM.RowCrafters(row, tabId))
     -- the Bartering line once per tooltip (FRV-452): under Learn it when it wrote it, else under the materials
-    local barterShown = row.learned == false and FM.TipLearn(tt, row)
+    local barterShown = row.learned == false and FM.TipLearn(tt, row, tabId == "latest")
     FM.TipMaterials(tt, row, nil, barterShown)
     FM.TipStations(tt, row.craft)
     if row.missing then
         Note(tt, FM.NoPriceText(row.missing), RED)
         return
     end
-    FM.TipResult(tt, row)
+    FM.TipResult(tt, row, nil, tabId == "learn")
     FM.TipSell(tt, row)
     FM.TipMarket(tt, row)
 end
