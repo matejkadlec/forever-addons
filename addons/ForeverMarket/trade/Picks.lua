@@ -6717,13 +6717,15 @@ function FM.PlanPass(out, ctx)
     -- share (one craft, or a flip that must buy whole price levels, costs more) is judged again with the gold of all the
     -- empty places; the best score per gold takes the next place as before, but only over the plan's own picks that
     -- could still use that gold (FRV-240 plans again to give it to them when they earn more per gold). pickWide: what got
-    -- its place this way, and what is no pick even with that gold (the summary says so); why (FRV-747, Finished): what
-    -- stops such a one then, when it is not the gold; false: it would be a pick with it
-    local wide = { got = {}, no = {}, why = {} }
+    -- its place this way, and what is no pick even with that gold (the summary says so). gold: the most gold the empty
+    -- places had, an earlier pass's too (FRV-747, Finished)
+    local before = ctx.again and ctx.again.wide
+    local wide = { got = {}, no = {}, gold = before and before.gold or 0 }
     local function WideLook(gold)
         local share = P.perPick
         local all = math_max(0, P.budgetLeft - gold)
         if all <= share + 0.5 then return nil end -- one place left: no larger share
+        wide.gold = math_max(wide.gold, all)
         -- which were refused for their share, read with the share they were refused with (NoGold names it)
         local again, refused = {}, {}
         for i, c in ipairs(candidates) do
@@ -6743,14 +6745,13 @@ function FM.PlanPass(out, ctx)
         P.perPick = all
         local best
         -- judged first: of the recipes that share a cooldown only the best stays (FRV-521)
-        local picks, oks, tried, keptOut, reasons = {}, {}, {}, {}, {}
+        local picks, oks, tried, keptOut = {}, {}, {}, {}
         for _, i in ipairs(again) do
             local c = candidates[i]
             Break()
-            local ok, pick, reason = pcall(Evaluate, c)
+            local ok, pick = pcall(Evaluate, c)
             if not ok and geterrorhandler then geterrorhandler()(pick) end
             pick = ok and pick or nil
-            reasons[i] = ok and not pick and reason or nil
             -- with more gold it may craft an item new (FRV-364): no place free, it is no candidate here (FRV-453: unless
             -- your materials cover it, crafting what they cover); judged before the cooldown choice
             local kept = pick and DiversityOut(pick)
@@ -6778,15 +6779,6 @@ function FM.PlanPass(out, ctx)
                 end
             elseif refused[i] and not lost[i] and not wide.no[c.row.key] then
                 wide.no[c.row.key] = all
-            end
-            -- the first verdict of an item counts, judged with the most gold; one that would be a pick always does
-            if refused[i] and not kept then
-                local key, reason = c.row.key, lost[i] or reasons[i]
-                if ok and pick then
-                    wide.why[key] = false
-                elseif reason and wide.why[key] == nil and not ShareRefused(reason) then
-                    wide.why[key] = string_format("with all %s left: %s", M(all), reason)
-                end
             end
         end
         P.perPick = share
@@ -6917,11 +6909,6 @@ function FM.PlanPass(out, ctx)
         -- while the count is dynamic (FRV-268) gold also flows back when every place is filled: one of its own picks
         -- could not use more (its gold stays its own) while another could; with the count set by hand it stays as it is
         if not changed and P.dynamic and P.pass == 1 and next(P.limited) ~= nil then changed = true end
-        -- what an earlier pass found with its empty places' gold holds where this one's wide look did not judge (FRV-747)
-        local before = ctx.again and ctx.again.wide
-        for key, reason in pairs(before and before.why or EMPTY) do
-            if wide.why[key] == nil then wide.why[key] = reason end
-        end
         if P.pass < 4 and own > 0 and more and changed and P.budgetLeft > 0 and P.budgetLeft >= 0.01 * P.budget then
             local short = ctx.again and ctx.again.short or ShortReason(candidates, taken, chosen, why)
             local again = setmetatable({ funds = funds, owned = P.owned, counted = P.counted, listed = out.pickListed,
@@ -7007,11 +6994,13 @@ function FM.PlanPass(out, ctx)
         -- FRV-747: a candidate refused for its share in the first look names the rule that really stops it, where a
         -- bigger budget would not help: it is judged again after the plan's picks with all the gold left. Kept out by
         -- Crafting diversity: that (also while even that gold does not pay for it); refused for another reason: that one,
-        -- with the gold it was judged with. A later pick may have taken the gold the wide look judged it with: what it
-        -- found then counts where the gold left now is too little. The share stays the reason of one that would be a pick
-        -- with the gold left (one candidate of the item is enough), or that needs more than that
-        local share, triedWas, real = P.perPick, P.tried, {}
-        P.perPick = math_max(0, P.budgetLeft)
+        -- with the gold it was judged with. All the gold left is also what the empty places had (wide.gold) when a later
+        -- pick, or the plan made again, took it: judged in the finished plan, so what its picks took counts too (the
+        -- limit's places, a cooldown, materials). The share stays the reason of one that would be a pick with that gold
+        -- (one candidate of the item is enough), or that needs more than that
+        local share, triedWas, left, goldLeft, real = P.perPick, P.tried, P.budgetLeft, P.goldLeft, {}
+        P.perPick = math_max(0, left, wide.gold)
+        P.budgetLeft, P.goldLeft = P.perPick, goldLeft + P.perPick - left
         for i, c in ipairs(candidates) do
             local key = c.row.key
             if c.shareShort and not taken[i] and not shown[key] and real[key] ~= false and ShareRefused(why[key]) then
@@ -7038,16 +7027,12 @@ function FM.PlanPass(out, ctx)
                     real[key] = kept
                 elseif pick then
                     real[key] = false
-                elseif wide.why[key] == false then
-                    real[key] = false -- it would have been one with the empty places' gold: more gold does help it
                 elseif reason and not ShareRefused(reason) then
                     real[key] = real[key] or string_format("with all %s left: %s", M(P.perPick), reason)
-                else
-                    real[key] = real[key] or wide.why[key]
                 end
             end
         end
-        P.perPick, P.tried = share, triedWas
+        P.perPick, P.tried, P.budgetLeft, P.goldLeft = share, triedWas, left, goldLeft
         for key, reason in pairs(real) do
             if reason then why[key] = reason end
         end

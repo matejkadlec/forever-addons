@@ -4314,16 +4314,17 @@ H.test("dearer than one share: refused with all the gold left for another reason
         "its payback, judged with the 18g the plan leaves")
 end)
 
--- Review round 1 of PR 296: the empty places' gold judged a candidate, then another pick took that gold, so the gold left
--- at the end pays for nothing more: its row names what it was refused for then, with that gold.
--- Picks 5; crafts = { [key] = { cost of one, its price, recipe = to learn for, stock = units of its material } }
-local function DearPlan(budget, crafts)
+-- Review rounds 1 and 2 of PR 296: places stay empty, then a later pick (or the plan made again) takes their gold, so the
+-- gold left at the end pays for nothing more. A dear one is judged with the gold the empty places had, in the finished
+-- plan. Picks 5; crafts = { [key] = { cost of one, its price, recipe = to learn for, stock = units of its material,
+-- of = the item whose material it uses } }; crafted: the crafted items you list; gold: yours, 100g
+local function DearPlan(budget, crafts, crafted, gold)
     local buyers, ladders, list = {}, {}, {}
     for key, e in pairs(crafts) do
         buyers[key] = 600
-        local craft, material = Craft(key, 40, 1, e[2]), "9" .. key
+        local craft, material = Craft(key, 40, 1, e[2]), "9" .. (e.of or key)
         craft.cost, craft.parts[1].key, craft.parts[1].unit = e[1], material, e[1]
-        ladders[material] = { ladder = { { e[1], e.stock or 1000 } }, qty = e.stock or 1000, own = 0 }
+        if not e.of then ladders[material] = { ladder = { { e[1], e.stock or 1000 } }, qty = e.stock or 1000, own = 0 } end
         if e.recipe then
             craft.learned = false
             craft.craft.learn = { { kind = "trainer", req = 0, price = e.recipe, level = 0, where = "Bob, Town" } }
@@ -4331,8 +4332,9 @@ local function DearPlan(budget, crafts)
         list[#list + 1] = craft
     end
     table.sort(list, function(a, b) return a.key < b.key end)
-    local FM, env = Setup(buyers,
-        { tableInvestPicks = 5, tableInvestManual = true, tableInvestPctOn = false, tableInvestAmount = budget }, 1000000)
+    local FM, env, r = Setup(buyers,
+        { tableInvestPicks = 5, tableInvestManual = true, tableInvestPctOn = false, tableInvestAmount = budget }, gold or 1000000)
+    if crafted then ListCrafted(FM, r, crafted) end
     local out = { crafts = list }
     local picks = Compute(FM, env, out, View(ladders))
     local function Left(copper) return "with all " .. Uncolored(FM.FormatMoney(copper)) .. " left: " end
@@ -4358,13 +4360,28 @@ H.test("dearer than one share: judged with the empty places' gold the plan made 
     H.eq(why, Left(200000) .. PAYBACK, "what the first pass found")
 end)
 
-H.test("dearer than one share: one more gold made a pick keeps the share, also when the gold left then refuses it", function()
+H.test("dearer than one share: a pick with the empty places' gold, refused with what a later pick leaves", function()
     -- with 40g 704 makes two pieces, which pay its recipe back; 703 earns more and takes 14g (one unit of its material),
-    -- and with the 26g left 704 makes one
-    local picks, _, why = DearPlan(420000, { ["701"] = { 1000, 30000 }, ["702"] = { 1000, 25000 },
-        ["703"] = { 140000, 200000, stock = 1 }, ["704"] = { 150000, 175000, recipe = 50000 } })
-    H.same({ picks["703"] and picks["703"].invest, picks["704"] }, { 140000 }, "703 takes 14g, 704 is no pick")
+    -- and with the 26g left 704 makes one, which does not
+    local function Plan(crafted, gold)
+        local picks, _, why = DearPlan(420000, { ["701"] = { 1000, 30000 }, ["702"] = { 1000, 25000 },
+            ["703"] = { 140000, 200000, stock = 1 }, ["704"] = { 150000, 175000, recipe = 50000 } }, crafted, gold)
+        H.same({ picks["703"] and picks["703"].invest, picks["704"] }, { 140000 }, "703 takes 14g, 704 is no pick")
+        return why
+    end
+    local why = Plan()
     H.eq(why:find("^one pick's share %(") ~= nil, true, "a bigger budget helps it, not " .. why)
+    H.eq(Plan(nil, 420000), why, "the same with the budget all your gold (the deposits)")
+    H.eq(Plan(Keys(501, 505)), "you list 5 crafted items and the plan crafts 3 new ones (Crafting diversity 8)",
+        "703 took the last place of Crafting diversity: no budget helps it")
+end)
+
+H.test("dearer than one share: a later pick took the material it needs: that, not the budget", function()
+    -- one unit of the material of 703 and 704: 703 earns more on it
+    local picks, _, why, Left = DearPlan(420000, { ["701"] = { 1000, 30000 }, ["702"] = { 1000, 25000 },
+        ["703"] = { 140000, 200000, stock = 1 }, ["704"] = { 140000, 190000, of = "703" } })
+    H.same({ picks["703"] and picks["703"].invest, picks["704"] }, { 140000 }, "703 takes the one unit, 704 is no pick")
+    H.eq(why, Left(400000) .. "no craft earns its margin with the materials on the AH now", "in the finished plan")
 end)
 
 H.test("dearer than one share: units you hold whose deposit you cannot pay never blame Crafting diversity", function()
