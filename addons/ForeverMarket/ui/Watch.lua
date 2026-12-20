@@ -71,8 +71,9 @@ end
 function FM.WatchInfoText(key, now)
     local cheapest, known = CheapestNow(key)
     local parts = { "Cheapest now " .. (cheapest and FM.WatchMoney(cheapest) or (known and "none listed" or "not scanned yet")) }
-    local usual = FM.UsualPrice and FM.UsualPrice(key, now)
-    if usual then parts[#parts + 1] = "usual " .. FM.WatchMoney(usual) end
+    local usual, usualDays, _
+    if FM.UsualPrice then usual, _, _, usualDays = FM.UsualPrice(key, now) end
+    if usual then parts[#parts + 1] = "usual " .. FM.WatchMoney(usual) .. FM.UsualDaysText(usualDays) end
     -- both returns of the call (a call inside "and" would give only its first one)
     local lo, hi
     if FM.PriceRange3d then lo, hi = FM.PriceRange3d(key, now) end

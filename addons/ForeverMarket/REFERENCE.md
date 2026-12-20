@@ -2294,8 +2294,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     makes none says so ("your 10 held cost 1g each (you paid): listed with the new ones they lose more than the new
     ones earn"), not that the deposits eat it. Until 1.39: what buyers take of one 8h or 24h listing at the rate above, the better of the two.
   * **Craft and wait** and **Stock, wait** (1.40, FRV-103, `WaitInfo`): when the cheapest price of others is at most
-    85% of the usual price (median daily low, last week), a scan of the last 24h saw it at 95% of usual or more (the
-    dip is new) and the wait table of the analysis says it comes back (the chance within 2 days and the hours it
+    85% of the usual price (median daily low, last week, with a price on each of its 7 days since 1.207, FRV-781: an
+    item first listed this week has no usual price to come back to), a scan of the last 24h saw it at 95% of usual or
+    more (the dip is new) and the wait table of the analysis says it comes back (the chance within 2 days and the hours it
     takes, by how much of what is listed sits at the low price and whether more is listed than usual; it waits when
     that earns at least 5% more than listing now, after the risk), a learned craft is made now only when its
     materials cost at most 15% over their usual cost (at the usual price, or the vendor's when that is lower; 1.97,
@@ -2355,7 +2356,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     middle of the fits' 87 to 290 s). Stock and Stock, wait: the listing fixed, the mails grow; a flip and a vendor
     resell: the buy and the listing fixed, the mails grow; Craft and sell, Craft and wait: the AH materials, 95 s and the
     listing fixed, the casts and the mails grow; Learn: as its craft, + 60 s. Confidence (1.40): buyers estimated from older records behind a first batch x 0.6, little price history
-    x 0.7, listings at 125%+ of usual ("maybe cornered") x 0.6, estimated prices x 0.8, a tool that cannot be
+    x 0.7, listings at 125%+ of usual ("maybe cornered, counted at ...") x 0.6, estimated prices x 0.8, a tool that cannot be
     checked x 0.8, stock listed by others over 4 days of buyers x 0.85 (over 7 no pick), a material of the plan with
     under 10 units within 5% of its cheapest price x 0.9 ("few Heavy Leather at this price"); a price swing over 30%
     is a note only. Until 1.39 also the price swing, a falling price today and measured buyers (x 0.9) counted, and
@@ -3065,8 +3066,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     and the time it saves: ", buying 4% dearer, saves 3s per unit"), "no Heavy Hide left to craft it", "recipe not
     learned", "no price for ..."; for the units it crafts how much dearer buying them would be (the newest crafted
     run, `craftWhy`); the materials of a crafted one are listed under it.
-  * No loss: profit at the usual price (median daily low of the last week) when that is under the sell
-    price, minus deposits lost on relists (share from your invoices, else 12%), must stay positive. Confidence
+  * No loss: profit at the average price of the item's last 7 days (its history, Usual price below; since 1.207,
+    FRV-780; without one its usual price, the only one read until 1.206) when that is under the sell price, minus
+    deposits lost on relists (share from your invoices, else 12%), must stay positive. Confidence
     (demand evidence, 3 day swing of uncapped prices, falling price today, cornered market, days of stock
     listed, estimates) scales the score; a pick needs at least max(2s, 1% of one pick's share of the plan's gold) expected (1.20; 1% of the plan's gold before, which a
     share of a third or a tenth of it could hardly earn).
@@ -3208,9 +3210,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 * Lowest price of an auction: single (non-stacking) items need at least 1s, Forever's server silently drops
   cheaper posts and the AH hangs ("Creating 0/15", throttled system never ready). Every sell price respects it;
   rows at that floor say so (no undercut possible, you queue behind the others).
-* Crafts: sell = cheapest listing of others - 1c, capped at the usual price (median daily low of the last
-  week) when that listing is over 125% of it; none listed by others: your own price; none listed at all: the last
-  price (below). Material cost = cheapest of vendor (unlimited stock), the AH
+* Crafts: sell = cheapest listing of others - 1c, judged against the item's last days (**The judged price**, below);
+  none listed by others: your own price; none listed at all: the last price (below). Material cost = cheapest of vendor (unlimited stock), the AH
   ladder for 5 crafts, or crafting it yourself (learned recipes, 2 levels deep; bought instead within the
   allowance of the crafting time it saves, FRV-69, see Picks); none of these: the last price. PPG = profit / cost,
   max mat buy = main AH material price that still leaves 10% profit, min. price = the price that still
@@ -3221,9 +3222,32 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   the per-scan records of 72 hours first, then the daily rollups of 60 days; nothing in 60 days = no price. It is
   marked "last" (an estimate, counted as today's) for a craft's list price and a material. Until 1.32 it was
   Auctionator's last price, mostly a copy of our own data since 1.16.
+* **The judged price** (1.207, FRV-780, the rule of FRV-776; `FM.JudgedPrice` in trade/Week.lua, its numbers in
+  `FM.WEEK`): what a unit is counted at when its price now is over its last days. Crafts (so Picks, Craft, Learn's price
+  now and Level up), the Sell tab's and Auctions' List at and a variant's price all ask this one function
+  * **Its history** = the average of the item's prices of the 7 days before today, the last 3 counting double, each day
+    between 50% and 125% of the usual price (`FM.WeighDays`, the weights and the clip of Learn's week). Prices of fewer
+    than 3 days make none: then the price now counts
+  * The price now at or under the history: the price now counts, as it stands
+  * Over it: history + 0.5 x guard x (now - history), at most 150% of the history. The guard is the units bought in the
+    last 8 hours per unit judged: 30 or more 1, 10 or more 0.7, 5 or more 0.4, 2 or more 0.2, under 2 none of the rise.
+    It is judged for one unit (a pick's batch follows with FRV-784) and never falls when the price now rises
+  * The tooltips say it: "5g 22s  its average of 5 of the last 7 days (cheapest now 7g 29s, 1 bought in 8h)", "1g 25s
+    between its average of the last 7 days, 1g 00s, and the cheapest now, 1g 50s (30 bought in 8h)"; with none listed
+    "(last seen at 7g 29s, none listed now, ...)" (`FM.JudgedText`). The list price is the judged price too
+  * An older scan the pass estimates for the 3 day history counts the buyers of the 8 hours before that scan
+  * Until 1.206 the price now counted in full up to 125% of the usual price and the usual price over it: with a usual
+    price of 1g an item counted at 1g 24s fell to 1g when its price rose to 1g 26s
 * Usual price (`FM.UsualPrice`): the median of the daily lows of the last 7 days (today left out; 8 days until 1.139,
   FRV-487: `USUAL_DAYS` in trade/Calc.lua, also the flip rule's 7 days' price `u7d`, `u8d` until then, and
-  `tools/fm_analyze.py`'s `USUAL_DAYS`) from our own scans, else the day's rollup; since 1.33 (FRV-48) nothing else,
+  `tools/fm_analyze.py`'s `USUAL_DAYS`), of an even number of days the lower one in the middle (since 1.207, FRV-781:
+  the upper one of 4 days made 7g 28s of the Gloves of the Greatfather's 4g 70s, 5g, 7g 28s and 10g 64s), prices of 3
+  days at least; its 4th value is how many days, and the tooltips say it under 7: "Usual price: 5g (from 4 days)"
+  (`FM.UsualDaysText`). Only one with all 7 makes a dip Picks waits for (`FM.UsualFullWeek`). The Flip tab's Dip and
+  the price watches' "usual" have their own (`FM.FlipUsual`): the lower of the median robust price of the last 72 hours
+  and the median of the 7 days' robust prices, from 3 days on, of an even number the mean of the two in the middle;
+  units of a flip you hold wait by Picks' own rule only when all 7 days have a price, whichever of the two is lower.
+  It comes from our own scans, else the day's rollup; since 1.33 (FRV-48) nothing else,
   before Auctionator's daily lows filled the days without either, so the usual price is the same with and without
   Auctionator.
 * 3 day history (`r.track.h`, one line per scan `<t>|<flag>|key:cost:sell:maxMat:onAH;...`, flag `~` = estimated
@@ -4777,7 +4801,8 @@ them).
   loss; "-" when what they cost is not known)
   * List at = the marketplace's one rule (`FM.SellListAt`, `trade/Calc.lua`): `SellPrice` (1c under the cheapest
     auction of others, never under the 1s floor of an item that does not stack; with none listed your own price, else
-    the last seen) and the Craft tab's cap (the usual price when the price is over 125% of it); your own cheapest
+    the last seen), judged against the item's last days as a craft's (The judged price, Price rules: a price over the
+    average of its last 7 days counts in part, by its buyers; until 1.206 the usual price when over 125% of it); your own cheapest
     auction is never undercut: under the price it is the price ("own"). Priced from the newest search of the item when
     it is newer than the latest snapshot (`FM.live`, which keeps your own units and cheapest price too since 1.72),
     else from the latest snapshot. Orange: the cheapest listing is under 80% of the usual price (the market is low
@@ -4863,8 +4888,9 @@ them).
   of its own with prices of its own. A variant is told by the bonus IDs of the link (`FM.LinkBonus`)
   * **List at**, the best source first, never empty (`FM.VariantPrice`):
     1. the variant's auctions in a search newer than the latest snapshot, else in that snapshot: 1c under the cheapest of
-       others, at least 1s, its usual price when that is over 125% of it (with prices of 3 days at least), never under
-       your own cheapest auction of it. A search's first batch without the variant proves nothing: the snapshot's
+       others, at least 1s, judged against the variant's own prices of its last 7 days (The judged price, of 3 days at
+       least; the buyers are the whole item's, no variant's are known; until 1.206 its usual price when over 125% of it),
+       never under your own cheapest auction of it. A search's first batch without the variant proves nothing: the snapshot's
        listings count on
     2. none listed: your own auction's price
     3. its usual price: the median of its daily prices of the last 7 days (`r.gearDays`, Data format)

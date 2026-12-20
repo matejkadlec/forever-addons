@@ -149,8 +149,8 @@ function FM.LevelCandidate(craft, row, nowMinutes)
         learnCost = way.cost, way = way, cost = row.cost, makes = makes, vendor = type(vendor) == "number" and vendor or 0,
         vendorKnown = type(vendor) == "number", seconds = FM.CraftSeconds and FM.CraftSeconds(craft) or nil }
     -- the AH: a product with buyers enough for its kind (a stack, or gear sold unit by unit), at its price after the
-    -- cut, when that beats the vendor; the price Craft and Picks count (row.sell): one odd listing far above the usual
-    -- price (row.capped, CapSell) is not it. Whether it stacks is not known yet: the vendor
+    -- cut, when that beats the vendor; the price Craft and Picks count (row.sell): one odd listing far above its last
+    -- days (row.capped, trade/Calc.lua JudgeSell) is not it. Whether it stacks is not known yet: the vendor
     local sell = row.sell
     local stacks = FM.ItemStacks and FM.ItemStacks(key)
     if type(sell) == "number" and type(stacks) == "boolean" then

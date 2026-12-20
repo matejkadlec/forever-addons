@@ -13,8 +13,10 @@
 --     to 2s 29c", "buy 84 at 45c", "craft 28", what an earlier pick takes of yours; the reasons go under the line
 --   * a plan cell that would make its line wider than FM.TIP_FIT_MAX goes on in lines that start at the plan column,
 --     the line before ending with ",", every line within FM.TIP_FIT_MAX and nothing of the cell left out (FRV-343)
---   * Sell's "usual price" names the AH's price it was capped from (a craft's capped, a vendor row's ahSell) and
---     leaves "(cheapest now ...)" out when neither is known, never "-" (FRV-343)
+--   * Sell's "usual price" names the AH's price a vendor row was capped from (its ahSell) and leaves "(cheapest now ...)"
+--     out when it is not known, never "-" (FRV-343)
+--   * a craft whose price now is over its last days says what it counts at and why: their average, the cheapest now and
+--     the units bought in 8h (FRV-780), and of how many days the average is (FRV-781)
 --   * a craft whose material has no price says to open a vendor of it once, "a vendor sells it" where QuestieDB names
 --     one (FRV-424)
 --   * FRV-547: a pick's Cost, After the 5% AH cut and Profit carry the plan's total (the value times pick.matRuns, the
@@ -26,7 +28,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE, "ui/RowTips.lua" }
 
 local GREEN = "|cFF33FF66"
@@ -281,9 +283,6 @@ end)
 H.test("row tooltips: Sell's usual price names the AH price it was capped from, or none, never \"-\"", function()
     local FM = Load()
     local M = function(c) return Uncolored(FM.MoneyShort(c)) end
-    -- a craft capped at its usual price (trade/Calc.lua CapSell: row.capped)
-    H.eq(Uncolored(FM.TipSellText({ sell = 900, sellSrc = "usual", capped = 1200 })),
-        M(900) .. "  usual price (cheapest now " .. M(1200) .. ")", "a craft: the AH's price before the cap")
     -- a vendor row capped at its usual price (the vendor resell pick, a Vendor flip: row.ahSell)
     H.eq(Uncolored(FM.TipSellText({ sell = 900, sellSrc = "usual", ahSell = 1500, vendorUnit = 500 })),
         M(900) .. "  usual price (cheapest now " .. M(1500) .. ")", "a vendor row: the AH's price before the cap")
@@ -291,6 +290,23 @@ H.test("row tooltips: Sell's usual price names the AH price it was capped from, 
     local none = Uncolored(FM.TipSellText({ sell = 900, sellSrc = "usual" }))
     H.eq(none, M(900) .. "  usual price", "no AH price known: the usual price alone")
     H.eq(none:find("-", 1, true), nil, "never \"-\"")
+end)
+
+H.test("row tooltips: a craft over its last days says what it counts at and why (FRV-780, FRV-781)", function()
+    local FM = Load()
+    local M = function(c) return Uncolored(FM.MoneyShort(c)) end
+    local function Text(row)
+        row.sellSrc = "blend"
+        return Uncolored(FM.TipSellText(row))
+    end
+    H.eq(Text({ sell = 12500, capped = 15000, history = 10000, buyers8 = 30, usualDays = 7 }), M(12500)
+        .. "  between its average of the last 7 days, 1g 00s, and the cheapest now, 1g 50s (30 bought in 8h)", "enough buyers")
+    H.eq(Text({ sell = 52252, capped = 72982, history = 52252, buyers8 = 1, usualDays = 5 }), M(52252)
+        .. "  its average of 5 of the last 7 days (cheapest now 7g 29s, 1 bought in 8h)", "too few, from 5 days")
+    H.eq(Text({ sell = 10000, capped = 15000, history = 10000, buyers8 = 0, usualDays = 7, unlisted = true }), M(10000)
+        .. "  its average of the last 7 days (last seen at 1g 50s, none listed now, 0 bought in 8h)", "nobody lists it")
+    H.same({ FM.UsualDaysText(4), FM.UsualDaysText(1), FM.UsualDaysText(7), FM.UsualDaysText(nil) },
+        { " (from 4 days)", " (from 1 day)", "", "" }, "a usual price of fewer than 7 days")
 end)
 
 -- The headers of a recorded tooltip in order

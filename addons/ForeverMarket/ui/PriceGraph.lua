@@ -236,13 +236,13 @@ end
 
 -- Under the chart: the item now (others' cheapest and the units listed in the latest record), the usual price, the
 -- 3 day range, C/8h and C/24h
-local function InfoText(key, usual)
+local function InfoText(key, usual, usualDays)
     local parts = {}
     local f = FM.LatestRecord(key)
     local now = f and FM.OthersMin(f, key)
     local listed = f and FM.Dec(f[3])
     parts[#parts + 1] = "Now " .. (now and Coins(now) or "-") .. (listed and (GREY .. ", " .. Count(listed) .. " listed|r") or "")
-    parts[#parts + 1] = "Usual " .. (usual and Coins(usual) or (GREY .. "-|r"))
+    parts[#parts + 1] = "Usual " .. (usual and (Coins(usual) .. GREY .. FM.UsualDaysText(usualDays) .. "|r") or (GREY .. "-|r"))
     local lo, hi, n = FM.PriceRange3d(key)
     parts[#parts + 1] = "3 days " .. (lo and (Coins(lo) .. " - " .. Coins(hi) .. GREY .. string_format(" (%d scan%s)", n, n == 1 and "" or "s") .. "|r") or (GREY .. "-|r"))
     local c8, c24 = Circulation(key)
@@ -288,7 +288,8 @@ local function Render()
     series = FM.PriceSeries(key, mode)
     local periods = series.periods
     local breakEven, label = FM.PriceBreakEven(key)
-    local usual = FM.UsualPrice and FM.UsualPrice(key, FM.Now()) or nil
+    local usual, usualDays, _
+    if FM.UsualPrice then usual, _, _, usualDays = FM.UsualPrice(key, FM.Now()) end
     local activity = FM.ItemActivity(key)
     shown.mode, shown.version, shown.breakEven, shown.logs = mode, FM.dataVersion, breakEven, LogsSig()
     shown.watch = WatchSig(key)
@@ -342,7 +343,7 @@ local function Render()
         maxValue = math_max(maxValue, p.value)
         bars[i] = p.goneKnown and p.gone or nil
     end
-    window.info:SetText(InfoText(key, usual))
+    window.info:SetText(InfoText(key, usual, usualDays))
     ListActivity(activity)
     -- the usual price, then the watch's levels (FRV-148)
     local refs = {}

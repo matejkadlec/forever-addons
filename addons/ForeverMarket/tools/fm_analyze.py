@@ -3828,8 +3828,8 @@ def _upper_median(vals):
 
 def usual_price(recs, rolls, t):
     """FM.UsualPrice at the moment t (epoch seconds): per local day of the USUAL_DAYS (7) before t's day, the median of
-    its records' minimums, else that day's rollup (its average cheapest price); the median of those days, None under
-    USUAL_MIN_DAYS (3) of them. recs: [{'t' (epoch seconds), 'min'}] (Market.records), rolls: [{'day', 'avgMin'}]
+    its records' minimums, else that day's rollup (its average cheapest price); the median of those days (the lower one
+    of an even number), None under USUAL_MIN_DAYS (3) of them. recs: [{'t' (epoch seconds), 'min'}] (Market.records), rolls: [{'day', 'avgMin'}]
     (Market.rollups)"""
     today = _day_index(t)
     ours = {}
@@ -3847,7 +3847,8 @@ def usual_price(recs, rolls, t):
         v = _upper_median(ours[d]) if d in ours else rolled.get(d)
         if v is not None:
             vals.append(v)
-    return _upper_median(vals) if len(vals) >= USUAL_MIN_DAYS else None
+    # an even number of days takes the lower of the two in the middle (FRV-781)
+    return sorted(vals)[(len(vals) - 1) // 2] if len(vals) >= USUAL_MIN_DAYS else None
 
 
 def share_batches(rows, now):

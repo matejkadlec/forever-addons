@@ -10,7 +10,8 @@ local _, FM = ...
 --     row tooltip: they can't be posted from there
 --   * List at: the table's one rule (FM.SellListAt, trade/Calc.lua) on the newest search of the item (FM.live, when
 --     it is newer than the latest snapshot), else on the latest snapshot; your own cheapest auction is never
---     undercut. Orange: the cheapest listing is under 80% of the usual price (the market is low today). A variant's:
+--     undercut. Over the item's last 7 days it is judged down (FM.JudgedPrice, FRV-780; the tooltip says why).
+--     Orange: the cheapest listing is under 80% of the usual price (the market is low today). A variant's:
 --     the same rule on the listings of that variant alone (FM.VariantPrice); with none, its usual price, else an
 --     estimate from the other variants (orange, the tooltip says so): never empty
 --   * Length: 8h when 100+ units circulate in 24h, else 24h, or the one length of Settings > Marketplace > "Sell tab
@@ -277,19 +278,20 @@ end
 -- One row: what you hold of an item (or of one variant of it) and what listing it pays
 local function Row(h)
     local key = h.key
-    local p, at, listAt, src, usual, floor
+    local p, at, listAt, src, usual, floor, usualDays, why
     if h.variants then
         local price = FM.VariantPrice(key, h.bonus, AskedSince(key))
         p, at, listAt, src, usual, floor = price, price.at, price.listAt, price.src, price.usual, price.floor
+        usualDays, why = price.days, price.why
     else
         p, at = PriceOf(key)
-        listAt, src, usual, floor = FM.SellListAt(key, p)
+        listAt, src, usual, floor, usualDays, why = FM.SellListAt(key, p)
     end
     local duration, rate = FM.SellLength(key)
     local kind = FM.SearchKind(key)
     local units = h.units
     local row = { id = h.id, key = key, sell = true, units = units, slots = h.slots, p = p, at = at, listAt = listAt, src = src,
-        usual = usual, floor = floor, duration = duration, rate = rate, kind = kind, variants = h.variants, bonus = h.bonus,
+        usual = usual, usualDays = usualDays, why = why, floor = floor, duration = duration, rate = rate, kind = kind, variants = h.variants, bonus = h.bonus,
         name = h.name, link = h.slots[1] and h.slots[1].link or nil }
     local _, sellable, sellableBags = FM.Owned(key)
     row.bank = math_max(0, (sellable or 0) - (sellableBags or 0))
@@ -326,7 +328,7 @@ FM.SELL_COLUMNS = {
         sort = function(r) return r.name or Name(r.key) end },
     { title = "Units", tip = "Units: what you hold of it in your bags (the bank's in the row tooltip: they can't be posted from there).",
         width = 52, text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
-    { title = "List at", tip = "List at: the price per unit to list at, the marketplace's rule in every tab: 1c under the cheapest auction of others (never under 1s for an item that does not stack), the usual price when the cheapest listing is over 125% of it, never under your own cheapest auction. An \"of the ...\" variant: the same on its own listings. Orange: the cheapest listing is under 80% of the usual price, the market is low today, or an estimate from the other variants (the row tooltip tells which). Selecting a row at the AH checks its price.",
+    { title = "List at", tip = "List at: the price per unit to list at, the marketplace's rule in every tab: 1c under the cheapest auction of others (never under 1s for an item that does not stack), never under your own cheapest auction. A price over the item's average of the last 7 days counts only in part: the more units were bought in the last 8 hours, the closer to the cheapest auction (at most half way, never over 150% of that average). An \"of the ...\" variant: the same on its own listings. Orange: the cheapest listing is under 80% of the usual price, the market is low today, or an estimate from the other variants (the row tooltip tells which). Selecting a row at the AH checks its price.",
         width = 92, text = function(r)
             return Money(r.listAt, (r.low or r.estimate) and ORANGE or nil)
         end, sort = function(r) return r.listAt end },
@@ -354,7 +356,8 @@ local function Header(tip, text)
     tip:AddLine(HEAD .. text .. "|r")
 end
 
-local SRC_TEXT = { ah = "1c under the cheapest auction of others", usual = "the usual price (the cheapest listing is over 125% of it)",
+-- (a "blend" has its own text, row.why: FM.JudgedText)
+local SRC_TEXT = { ah = "1c under the cheapest auction of others",
     own = "your own cheapest auction (never undercut)",
     history = "its usual price (no listing of it seen now)", est = "an estimate from the other \"of the ...\" variants", last = "the last price seen (nothing listed now)" }
 
@@ -403,7 +406,7 @@ function FM.SellTooltipLines(tip, row)
     else
         Line(tip, "Others now", GREY .. (row.p and row.p.short and "none in the part the AH sent|r" or "none listed|r"))
     end
-    Line(tip, "Usual price", Money(row.usual))
+    Line(tip, "Usual price", Money(row.usual) .. GREY .. FM.UsualDaysText(row.usualDays) .. "|r")
     -- a variant: what the others of the item ask, and the listings that count for none
     local sisters = row.variants and row.p.sisters
     if sisters then
@@ -427,7 +430,7 @@ function FM.SellTooltipLines(tip, row)
         or "Prices of the latest snapshot; selecting the row at the AH checks them.") .. "|r", 1, 1, 1, true)
     if FM.TipSection then FM.TipSection(tip, "listing") end
     Header(tip, "Listing")
-    Line(tip, "List at", Money(row.listAt, (row.low or row.estimate) and ORANGE or nil) .. (row.src and (GREY .. "  " .. SRC_TEXT[row.src] .. "|r") or ""))
+    Line(tip, "List at", Money(row.listAt, (row.low or row.estimate) and ORANGE or nil) .. (row.src and (GREY .. "  " .. (row.why or SRC_TEXT[row.src]) .. "|r") or ""))
     if row.low then tip:AddLine(ORANGE .. "The cheapest listing is under 80% of the usual price: the market is low today.|r", 1, 1, 1, true) end
     if row.estimate then
         tip:AddLine(ORANGE .. EstimateWhy(row) .. ": the price is an estimate from the other variants, look at it before you post.|r", 1, 1, 1, true)
