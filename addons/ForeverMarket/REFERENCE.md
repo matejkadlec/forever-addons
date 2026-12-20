@@ -4419,7 +4419,8 @@ numbers and the order of Check all; `ui/Buy.lua` the tab's columns, rows, row to
 listings panel and the bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the
 branches that call them); the panel's frames are the Sell tab's too (`ui/Listings.lua`, FRV-734). No call into `AuctionHouseFrame`: only `C_AuctionHouse` functions and events.
 
-* **Layout:** the list on the left (540 px, `FM.BUY_LIST_W`), the selected row's listings on the right, the bar under
+* **Layout:** the filter row, under it the search's line (1.202, FRV-732; the header, the list and the panel start one row
+  lower for it, `ListShift`), then the list on the left (540 px, `FM.BUY_LIST_W`), the selected row's listings on the right, the bar under
   both (the last two rows, as Sell's post bar)
 * **Lists** (the List dropdown right of the search box, saved for the account as `buyList`, Plan by default):
   * **Plan**: one group per pick of the plan shown (not the picks out of its scope, `pick.extra`, or hidden for now),
@@ -4438,18 +4439,37 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     Buy tab hidden, or with nothing to buy at the AH. Two "of the ..." variants of one item are two rows, each with its
     own listings
   * **Search**: typing into the search box shows it: the items whose name holds the text (any case) from the names
-    Forever Marketplace knows, at once, sorted by name (at most 200). **Enter** also asks the AH: one
-    `C_AuctionHouse.SendBrowseQuery({ searchString, sorts = { Price, Name } })` (`SecretArguments` AllowedWhenUntainted,
+    Forever Marketplace knows, at once, sorted by name (at most 200). **Enter** or **Search** also asks the AH: one
+    `C_AuctionHouse.SendBrowseQuery` (`FM.BuyQuery`; by price, then name) (`SecretArguments` AllowedWhenUntainted,
     no `HasRestrictions`; Blizzard's search bar builds the same query), its answer from
     `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` (`GetBrowseResults`) and `_ADDED`: every row of an item ID is one key (its
-    cheapest `minPrice`, all its `totalQuantity`), added after the known names. A browse query anyone else sends after
+    cheapest `minPrice`, all its `totalQuantity`), added after the known names; an item with "of the ..." variants is one
+    row per variant instead (1.202, FRV-732: the item key's `itemSuffix`, `scan/VariantKeys.lua`), with the variant's name,
+    price and units. The rows keep the browse's prices ("~") until one is selected. A browse query anyone else sends after
     ours (Blizzard's search bar, another AddOn: `hooksecurefunc` on `SendBrowseQuery`) makes its answer not ours. The
-    text searched goes into **Recent** (the dropdown left of List): the last 30, newest first, the same text in
+    search goes into **Recent** (the dropdown left of List): the last 30, newest first, the same one in
     another case once, saved for the account as `buyHistory`; a click searches it again, "Clear the history" empties it
+* **The search's line** (1.202, FRV-732), under the search box, for the session (`FM.BuyFilter()`): nothing in it asks the
+  AH before Enter or Search
+  * **Category**: "All categories", then Blizzard's own `AuctionCategories` as they are at that moment, with their
+    subcategories as submenus; each level can be chosen itself. Read only, without the WoW Token's; off while the AH is
+    closed. A category needs no text
+  * **Level** from and to: empty is no limit, a range the wrong way round is turned
+  * **Filter**: Usable only (off) and the qualities Poor to Epic (all on; "Epic and better" stands for Legendary and
+    Artifact too). "Filter (2)" counts what differs from that. With no quality checked nothing is asked, and the chat says so
+  * A search with any of them lists the AH's answer alone, in no way the names Forever Marketplace knows: those tell no
+    category
+  * **Long answers** come in batches (`HasFullBrowseResults`): while the list is at its end the tab's loop asks for the
+    next one (`FM.BuyBrowseMore`, `RequestMoreBrowseResults`; one at a time, again after 5 s without it, and not while the
+    throttle is busy). The footer reads "120 items, more on scrolling", then "All 342 items". Once another browse query
+    was sent (Blizzard's search bar, a check that looks for an item's variants) the rest cannot come any more
+  * **Recent** keeps the category, the levels and the filters with the text, as "Armor > Plate: silver" or "Armor (level 20
+    to 30, usable only, no Poor)": a table in `buyHistory` (`{ text, path, min, max, usable, off }`), a plain text a string
+    as before
 * **Only what is left to buy** (a checkbox, on by default, `buyLeftOnly`): hides the rows whose Need is 0
 * **Columns:** Item (its quality's color, the watch eye) | Need (the units still to buy; "-" on a list without a number)
   | Up to (the most to pay per unit) | Cheapest (the cheapest unit of others now: green at or under Up to, orange above
-  it; a grey "~" before it while the price is the latest snapshot's, not checked live) | Listed (the units of others;
+  it; a grey "~" before it while the price is the latest snapshot's or a search's, not checked live) | Listed (the units of others;
   yours in the row tooltip, which holds what no column shows: the listings of others now, yours, the units at or under
   Up to and where the prices are from; Need, Up to and Listed lines until 1.151, FRV-551; no sections of its own in
   Settings > Tooltips: one Market block, the master switches it). Each column sorts; a group stays together under its heading (Plan, and a list of more than one group), its
@@ -4468,14 +4488,14 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     meant for the check does not buy
   * **a purchase**: the item bought once more, 1.5 s after it (one that failed: at once). The row the selection moves on
     to is not checked by itself
-  * **Enter** in the search box: the browse query; its rows keep that price until you select one
+  * **Enter** or **Search**: the browse query; its rows keep that price until you select one
 
   Nothing starts by time, when the AH opens or when the tab shows again. Which search fits the item is the search
   queue's rule (below). The answers (`FM.live`, scan/Search.lua, which calls `FM.BuySearched`) price the rows and the
   panel at once; a price newer than the latest snapshot wins. The tab hidden, another list or a selection sent: its
   requests that have not gone out leave the queue (`FM.SearchRequestDrop("buy")`)
 * **One variant's answer** (1.186, FRV-727): Blizzard's own Buy page of "Gladius of the Boar" searches that variant alone.
-  Its answer changes that variant's listings only; until 1.185 it replaced the item's, and a row of "of the Gorilla" read
+  Its answer, and since 1.201 (FRV-759) that of the tab's own check of a variant's row, changes that variant's listings only; until 1.185 it replaced the item's, and a row of "of the Gorilla" read
   "none listed". A variant's row counts as checked at the newer of the two times, and the panel counts the listings of
   the row's variant ("3 listed"), as the row does. An item no full search of this visit told: the answer prices that
   variant's row and says nothing of the others (no price watch, no Undercut, no saved search record)
@@ -4609,11 +4629,26 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
       its empty answer does not count as "none listed". Gear the client has not loaded tells no item level: the request
       asks for its data and waits for it, at most 2 s. An item that is no gear takes this form second, so a check of one
       that nobody lists can end as "no answer" while the AH has not shown its key
-    * `item`: the Sell page's `SendSellSearchQuery(itemKey, sorts, false)` of the bare item ID. The only form for gear with
-      "of the ..." variants (each has a key of its own) and for an item the AH shows at several item levels
-    * Why not `item` first: in the maintainer's saved log of 2026-12-17 to 19 one of 66 such searches got an
-      answer, and that one may have been Blizzard's own page's, while a search by key was answered for one of the items in
-      the same minute. The same call was answered until the morning of 2026-12-15
+    * `item`: the Sell page's `SendSellSearchQuery(itemKey, sorts, false)` of the bare item ID. The last resort: for an
+      item the AH shows at several item levels, and where nothing tells a key and no browse search may go out
+    * Why not `item` first: in the maintainer's saved log of 2026-12-19 (ForeverMarket 1.196.5 and later) none of 42 such searches got an answer, while
+      7 of 8 searches by key did. The same call was answered until the morning of 2026-12-15
+  * **Gear with "of the ..." variants** (1.201, FRV-759; `NextSearch` in `scan/SearchQueue.lua`, the keys in
+    `scan/VariantKeys.lua`): the AH lists each variant under a key of its own (`itemSuffix`), so a check of a row of one
+    variant searches that variant alone, and two variants of one item are two checks:
+    1. its key is known (your auctions, the bag item, a browse search or an answer showed it): the search by it
+    2. else a browse search of the item's name, whose rows show every key listed, read on for up to 4 batches until the
+       variant's is there. It replaces the list of Blizzard's Browse page, so only a check you asked for sends one (a row
+       selected, Refresh, Check price, Check all, the Upgrades buy window), never Undercut scan or the check of flips
+    3. the client's name of a key tells which variant it is. Where it does not, up to 3 of the untold keys are searched,
+       the cheapest first: the links of their answers tell
+    4. a browse answer read to its end without the variant: "none listed"
+  * Gear nothing tells a key of at all takes the browse search too
+  * **The item as a whole** (a row without a variant): its variants are searched by their keys, the cheapest 3, and their
+    listings put together. With more variants, or one that did not answer, that is the cheapest part of a longer list: it
+    is known up to the price of the cheapest variant not read, as the first part of a long answer is. No search record is
+    saved of it
+  * One variant's answer is never the item's: the others keep their prices, and none of them reads "none listed" by it
   * The first source that tells the kind decides: the
     AH's word for the item in your bags (`GetItemCommodityStatus`, at the AH), its stack size (`FM.ItemStacks`), gear and
     items with "of the ..." variants (sold per auction), the item's last saved search, the AH's info of the item key
@@ -5238,14 +5273,15 @@ them; unchecked it shows the rows and numbers of before.
 ### Buying a listing (1.54, FRV-204: ui/UpgradeBuy.lua)
 
 Shift+click on an Upgrades row at the Auction House (or its menu's Buy this listing) opens a small window with the
-item. It looks the listing up live with one search by the item ID (the search Blizzard's sell page sends for gear, so
-every suffix is listed), only while the AH is free (it says what keeps it busy otherwise) and never in combat, and
-offers the cheapest auction of the row's suffix with a buyout that is not yours:
+item. It looks the listing up live as a check of the search queue somebody waits for (since 1.201, FRV-759: the variant by
+its own key, see [Buy tab](#buy-tab-1148-frv-97-tradebuylua-uibuylua-scansearchqueuelua); until 1.200 one search by the
+bare item ID, which the AH answers no more), says what the check waits for, never starts in combat, and offers the cheapest
+auction of the row's suffix with a buyout that is not yours:
 
 * found at the scanned price or below: "Buyout: 1g 33s 15c", Buy on; found only dearer: the price in orange and "was
   1g 33s 15c when scanned", Buy on; above your gold: the price in red and "You have 4g 02s 62c", Buy off
 * not found: "This listing is gone (sold, cancelled or expired).", Buy off, and the row is grey with "(gone)" in the tab
-  until the next snapshot; no answer in 10 s: it says so
+  until the next snapshot; no answer after two searches: it says so
 * not to be told apart (1.54.2, review round 2): a listing whose suffix the client cannot read yet is never bought, and
   when it, or a row whose suffix the deep scan could not read while the AH lists other suffixes, leaves the row's listing
   unclear, the window says so and offers "Show on Buy tab" (1.181, FRV-503; the row is not greyed)
@@ -7065,13 +7101,14 @@ Picks skip).
   the item's next search answer after an auction's purchase ended `t,l,key,auctionID:buyout:auctions/...` (the 12 cheapest of
   others: whether a refused auction stays listed, and which ID the rest of a row gets)
 * `searchLog` (1.182.2, FRV-726, optional, per realm and faction; `scan/SearchQueue.lua`): the last 100 searches the Buy
-  tab, the Sell tab, Undercut scan and (since 1.186) the live check of flips asked for, and since 1.199 (FRV-762) the one a click sends to
+  tab, the Sell tab, Undercut scan, (since 1.186) the live check of flips and (since 1.201) the Upgrades buy window asked for, and since 1.199 (FRV-762) the one a click sends to
   Blizzard's own window (`FM.SearchAH`, `ui/AHButton.lua`), oldest first, a line each when its answer was read or its time was up;
   not the sniper's, read by nothing in the AddOn: `minute,key,asker,kind,told,call,end,rows,ms` (`minute` base36 as
-  above; `asker` `buy`, `sell`, `undercut`, `flips` or `click`; `kind` `c` a stackable good, `i` sold per auction, `?` not known;
+  above; `asker` `buy`, `sell`, `undercut`, `flips`, `upgrade` or `click`; `kind` `c` a stackable good, `i` sold per auction, `?` not known;
   `told` what told the kind: `ah`, `stack`, `gear`, `saved`, `key`, empty when nothing did; `call` `plain` =
   a stackable good's `SendSearchQuery`, `item` = `SendSellSearchQuery`, `key` (1.191) = the `SendSearchQuery` of the item's
-  own key, `level` (1.196.5) = that of a key with the item's own item level; `end` `rows`, `empty`, `unread` (an answer
+  own key, `level` (1.196.5) = that of a key with the item's own item level, `variant` (1.201, FRV-759) = that of one "of the ..."
+  variant's key, `browse` (1.201) = the browse search of the item's name that shows its variants' keys; `end` `rows`, `empty`, `unread` (an answer
   whose rows could not be read), `no answer` in 3 s, `late` (1.196.5: one that came after the request had ended, 30 s at
   most after it went out), or `refused` by the client; `call` is `other` (1.196.5) when the answer read was that of
   somebody else's search, under an item level ours did not ask for; `rows` the listings read, with `+` while the AH has more; `ms`

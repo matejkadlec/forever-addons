@@ -3,7 +3,8 @@ local _, ns = ...
 local L = ns.L
 
 -- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing: enable, the two settings of the plan
--- (the PvP trinket first, what values the items) and the alerts. The whole page is FRV-688
+-- (the PvP trinket first, what values the items), where to buy an item on its tooltip, and the alerts. The whole page is
+-- FRV-688
 
 local ipairs = ipairs
 local CreateFrame = CreateFrame
@@ -13,7 +14,7 @@ local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 
 local panel
 local category
-local enabledBox, trinketBox, weightsLabel, weightsDropdown
+local enabledBox, trinketBox, soldByBox, weightsLabel, weightsDropdown
 -- [an alert's setting] = its checkbox
 local alertBoxes = {}
 
@@ -92,6 +93,9 @@ local function RefreshSettingsPanel()
     trinketBox:SetChecked(ns.GetDB().trinketFirst)
     trinketBox:SetEnabled(enabled)
     trinketBox.Text:SetFontObject(font)
+    soldByBox:SetChecked(ns.GetDB().soldByTooltip)
+    soldByBox:SetEnabled(enabled)
+    soldByBox.Text:SetFontObject(font)
     weightsLabel:SetFontObject(font)
     weightsDropdown:SetEnabled(enabled)
     local weights = ns.CurrentWeights()
@@ -112,6 +116,7 @@ local function RestoreDefaults()
         ns.SetAddonEnabled(ns.DEFAULTS.enabled)
     end
     ns.SetTrinketFirst(ns.DEFAULTS.trinketFirst)
+    ns.SetSoldByTooltip(ns.DEFAULTS.soldByTooltip)
     for _, alert in ipairs(ns.ALERTS) do
         ns.SetAlert(alert.key, ns.DEFAULTS[alert.key])
     end
@@ -161,9 +166,10 @@ local function RegisterSettingsPanel()
 
     enabledBox = CreateCheckbox("ForeverPvPGearingSettingsEnabled", 14, -76, L.SETTINGS_ENABLE, ns.SetAddonEnabled)
     trinketBox = CreateCheckbox("ForeverPvPGearingSettingsTrinketFirst", 32, -106, L.SETTINGS_TRINKET, ns.SetTrinketFirst)
+    soldByBox = CreateCheckbox("ForeverPvPGearingSettingsSoldBy", 32, -134, L.SETTINGS_SOLD_BY, ns.SetSoldByTooltip)
 
     weightsLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    weightsLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 38, -146)
+    weightsLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", 38, -174)
     weightsLabel:SetText(L.SETTINGS_WEIGHTS)
     weightsDropdown = CreateFrame("DropdownButton", "ForeverPvPGearingSettingsWeights", panel, "WowStyle1DropdownTemplate")
     weightsDropdown:SetPoint("LEFT", weightsLabel, "RIGHT", 10, 0)
@@ -171,11 +177,11 @@ local function RegisterSettingsPanel()
     SetupWeightsMenu()
 
     local alerts = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalMed3")
-    alerts:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -186)
+    alerts:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -214)
     alerts:SetText(L.SETTINGS_ALERTS)
     for i, alert in ipairs(ns.ALERTS) do
         alertBoxes[alert.key] = CreateCheckbox("ForeverPvPGearingSettings" .. alert.key, alert.of and 50 or 32,
-            -182 - i * 28, L.ALERT_NAMES[alert.name], function(on)
+            -210 - i * 28, L.ALERT_NAMES[alert.name], function(on)
                 ns.SetAlert(alert.key, on)
             end)
     end

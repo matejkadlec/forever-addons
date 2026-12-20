@@ -57,7 +57,9 @@ local OWNERS = {
     ["databaseFilters.max"] = "database",
     buyPanel = "buy", buyBar = "buy", sellPanel = "sell", ["buyControls.recent"] = "buy", ["buyControls.list"] = "buy",
     ["buyControls.leftOnly"] = "buy", ["buyControls.leftOnly.label"] = "buy",
-    ["buyControls.checkAll"] = "buy",
+    ["buyControls.checkAll"] = "buy", ["buyControls.category"] = "buy", ["buyControls.levelLabel"] = "buy",
+    ["buyControls.min"] = "buy", ["buyControls.dash"] = "buy", ["buyControls.max"] = "buy", ["buyControls.filter"] = "buy",
+    ["buyControls.searchButton"] = "buy",
     summary = false, empty = false, status = false, footer = false, gear = false, help = false, tabZone = false,
     CloseButton = false, TitleText = false, busyOverlay = false, tabs = false,
     -- inside the budget row

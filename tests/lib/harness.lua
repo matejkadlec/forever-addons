@@ -57,10 +57,12 @@ end
 -- plan, and the table's snipe targets read them; a pick's crafting stations (trade/Stations.lua, FRV-740) follow those,
 -- and the plan and the picks' steps read them; what a refused quote tells the sniper (scan/SniperQuote.lua, FRV-614)
 -- follows the search queue, and the sniper reads it; what the marketplace's own work costs (core/Timing.lua, FRV-564)
--- follows the tour, and the passes it times read it
+-- follows the tour, and the passes it times read it; the keys of gear's variants (scan/VariantKeys.lua, FRV-759) follow
+-- the store, and the AH searches' files read them
 local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.lua", ["core/Guide.lua"] = "core/Clicks.lua",
     ["core/Clicks.lua"] = "core/Tour.lua",
     ["core/Tour.lua"] = "core/Timing.lua",
+    ["core/Store.lua"] = "scan/VariantKeys.lua",
     ["scan/SearchQueue.lua"] = "scan/SniperQuote.lua",
     ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/Picks.lua"] = "trade/PickLinks.lua",
     ["trade/PickLinks.lua"] = "trade/PickState.lua",

@@ -114,7 +114,9 @@ At the Auction House, the Buy tab lists what to buy. Its List dropdown picks the
 - **Flips:** the Flip tab's Auction House flips
 - **Favorites** and **Watchlist:** your lists; a watch's "Drops to" price is the most to pay
 - **Selection:** what you sent from any tab with a row's right-click > Show on Buy tab
-- **Search:** type a name into the search box; Enter also asks the Auction House, and Recent keeps your last 30 searches
+- **Search:** type a name into the search box; Enter or the Search button also asks the Auction House, and Recent keeps your last 30 searches
+
+The line under the search box narrows what Search asks for: a **category** of the Auction House's own (Armor > Plate, also without any name), a **Level** range, and **Filter** (only what you can use, and the qualities). Each "of the ..." variant found is a row of its own. A long list loads more as you scroll to its end; the line at the bottom of the window says when you have all of it.
 
 Cheapest is green at or under the most to pay, orange above it, and has a grey "~" until it was checked live. Click a row: its price is checked at the Auction House, its listings show on the right, cheapest first, and the bar under them adds up what your units cost. **Check all** checks every row of the list once, **Refresh** the selected one again; nothing is checked by itself. A click on a price of a stackable item on the right sets the bar to buy down to it, a click on an auction selects it to buy or bid on; any other line says in its tooltip why it takes no click. At the Auction House a click on a row of any other tab opens what it buys here too (with the Buy tab hidden in Settings > Tabs, it searches it on the Auction House's own Buy tab).
 

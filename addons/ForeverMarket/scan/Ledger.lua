@@ -433,7 +433,8 @@ local function SnapshotOwned(full)
     for i = 1, n do
         local info = ah.GetOwnedAuctionInfo(i)
         if type(info) == "table" and info.auctionID then
-            if FM.LearnItemKey then FM.LearnItemKey(info.itemKey) end -- Undercut scan asks for it by this key (FRV-758)
+            -- Undercut scan asks for it by this key (FRV-758, one variant's: FRV-759)
+            if FM.LearnItemKey then FM.LearnItemKey(info.itemKey, FM.LinkBonus and FM.LinkBonus(info.itemLink)) end
             local key = FM.KeyFromLink(info.itemLink) or FM.KeyFromItemKey(info.itemKey)
             if key then
                 local aid = Enc(info.auctionID)

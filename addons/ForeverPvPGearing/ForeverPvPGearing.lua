@@ -6,7 +6,7 @@ local addonName, ns = ...
 -- item. Core.lua holds the pure logic, Plan.lua the plan's and Advice.lua that of what it means for the player, Data/
 -- the rewards, prices, vendors, ranks and stat weights; Vendor.lua reads the prices at the vendors, Character.lua what
 -- the character has, Battlegrounds.lua the games, and Planner.lua makes the plan from all of it; Window.lua shows it
--- and Alerts.lua speaks up.
+-- and Alerts.lua speaks up; Tooltip.lua tells on a PvP item's tooltip where it is sold.
 
 local L = ns.L
 local COLOR = ns.COLOR
