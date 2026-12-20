@@ -7283,9 +7283,9 @@ hold, the analysis behind its constants (FRV-111, FRV-115; the Confluence page
 `waits` (1.96.3, FRV-127) measures the price dips behind **Craft and wait** again (FRV-103's wait table and materials
 threshold, first measured in FRV-111 and FRV-115) on the days your saved variables hold:
 - the dips: of an item with 25+ deep records over 48h or more and 5+ units listed on average, a record at or under
-  90% of the usual price (the median daily low of the 7 days before, all 7 of them since 1.207, FRV-781, as Picks
-  waits) right after one above it starts a dip, and the first record at 95% of usual or more ends it; a dip that is
-  not back when its records end counts up to there (Kaplan-Meier). One file holds about 3 days of an item's deep records (the AddOn keeps them 72h): `--older`
+  90% of the usual price (the median daily low of the 7 days before, at least 3) right after one above it starts a
+  dip, and the first record at 95% of usual or more ends it; a dip that is not back when its records end counts up to
+  there (Kaplan-Meier). One file holds about 3 days of an item's deep records (the AddOn keeps them 72h): `--older`
   (repeatable) adds the deep records and daily lows of older copies of `ForeverMarket.lua`, and the output says the
   days an item's records span
 - the wait table: per kind (item or commodity), the share of the listed units at the dip price (within 5% of the

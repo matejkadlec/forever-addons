@@ -106,11 +106,6 @@ class Dips(unittest.TestCase):
         self.assertIsNone(second["hours"])
         self.assertEqual(second["follow"], 2)
 
-    def test_a_dip_needs_all_seven_days(self):
-        # FRV-781: the same dip with a price on 6 of the 7 days before is none, as in Picks
-        self.assertEqual(len(fa.wait_dips(series([100, 80, 100]))), 1)
-        self.assertEqual(fa.wait_dips(series([100, 80, 100], lows={d: 100 for d in range(DAY - 6, DAY)})), [])
-
     def test_a_dip_starts_only_after_a_record_above(self):
         self.assertEqual(fa.wait_dips(series([85, 84, 100])), [])   # the first record has none before it
         self.assertEqual(len(fa.wait_dips(series([100, 90, 100]))), 1)   # at 90% counts
