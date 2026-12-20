@@ -3,7 +3,7 @@ local addonName, FM = ...
 -- Sniper (/fm snipe, the "FM: snipe" button at the Auction House, Shift-click or the row menu in the market table).
 --
 -- While the snipe window is open at the AH, the sniped commodities are searched one after another
--- (C_AuctionHouse.SendSearchQuery, at most ~90 per minute and paced by the AH's own throttle). Units of other
+-- (C_AuctionHouse.SendSearchQuery, the next one as soon as the AH's own throttle is ready again, FRV-715). Units of other
 -- sellers at or under an item's price that fit the budget (and its "buy at most") become a "hit"; a hit lives until
 -- its item's next search result replaces or clears it, at most 30 s (FRV-40), one that came without a search (below) at
 -- most 10 s. Every mouse wheel step anywhere on
@@ -34,10 +34,15 @@ local addonName, FM = ...
 -- A failure prints its line once per item, reason and offer (FRV-373). Nothing pauses an item by itself (FRV-482), and
 -- no offer is left out for longer than its note lasts (FRV-616: the ghost listings of 1.139 to 1.167 are gone).
 -- Every failure, and the AH's error events while sniping, go into R.snipe.log (the last 100) with the
--- quote's numbers; every purchase attempt, the ones that bought too, into R.snipe.times (the last 400, FRV-611) with the
--- time of each of its steps
--- Which item is searched next (FRV-615): the client sends the AH about one message a second, purchases and searches
--- together. A hot item (a hit, a purchase or a refused quote of it within HOT_KEEP) gets every second search, several of
+-- quote's numbers; every purchase attempt, the ones that bought too, into R.snipe.times (FRV-611) with the time of each of
+-- its steps, next to what the searches after it listed (FRV-716) and the pace of the searches (FRV-715)
+-- The search pace (FRV-715): the AH takes the next message a fixed wait after its last answer, 0.32 to 0.52 s in the
+-- measured bursts (FRV-617), so one message takes about 0.45 to 0.75 s. IsThrottledMessageSystemReady and
+-- AUCTION_HOUSE_THROTTLED_SYSTEM_READY say when that is over, and the next search leaves then; SEARCH_GAP is only a floor
+-- under the shortest wait. Blizzard's documentation restricts search queries to 100 calls a minute, so a row of fast ones
+-- goes over to one every 0.63 s (FM.SearchAllowed, scan/SearchQueue.lua). When the AH objects (a message dropped, its
+-- error IsBusy) searches are SLOW_GAP apart, as they were until 1.199, until the AH closes
+-- Which item is searched next (FRV-615): purchases and searches share those messages. A hot item (a hit, a purchase or a refused quote of it within HOT_KEEP) gets every second search, several of
 -- them in turn, and the one right after its purchase unless a hit of it is ready; the other sniped items share the rest.
 -- Watched items and the Sell tab's search wait while an item is hot, as do the other sniped items while purchases follow
 -- each other without a break, each at most HOT_HOLD at a time. And when a hit appeared less than HIT_YIELD ago while you
@@ -152,10 +157,11 @@ local addonName, FM = ...
 --            commas: the rest of the line), "t,e,browse" AUCTION_HOUSE_BROWSE_FAILURE, "t,e,error,<n>"
 --            AUCTION_HOUSE_SHOW_ERROR (Enum.AuctionHouseError); "t,g,..." and "t,r,..." are ghost listings found and
 --            judged again by 1.139 to 1.167 (FRV-482), nothing writes them any more (FRV-616)
---   times  = { line, ... }  the last TIMES_MAX purchase attempts, successes too, and AH errors while sniping (FRV-611),
---            oldest first; a field is empty when its step did not happen:
+--   times  = { line, ... }  the timing log (FRV-611), its last TIMES_MAX lines, oldest first: purchase attempts, successes
+--            too, AH errors while sniping, the answers after a purchase or a refusal (FRV-716) and the search pace (FRV-715);
+--            a field is empty when its step did not happen:
 --            "t,a,key,qty,price,expected,cap,unit,total,result,from,searchMs,hitMs,quoteMs,confirmMs,answerMs,quoteEvents,
---            answerEvents,requests,sinceBought" an attempt, written when it ends (t epoch seconds then)
+--            answerEvents,requests,sinceBought,between" an attempt, written when it ends (t epoch seconds then)
 --              qty the units asked, price your price per unit, expected what the hit's rows cost, cap the most a quote
 --              for them may cost unless all its units cost one price at or under yours (FRV-620: a "bought" line may have
 --              a total above its cap), unit and total the server's quote
@@ -172,8 +178,26 @@ local addonName, FM = ...
 --              the answer (or to the attempt's end), "q0/s310/r880": q queued, s sent, d dropped, r response received,
 --              y system ready, each with its milliseconds
 --              requests every AH request that went out during the attempt, whoever sent it, by kind, "search:1/buy:2"
---              (KINDS in scan/AHTraffic.lua; the sniper's own start and confirm count as buy)
+--              (KINDS in scan/AHTraffic.lua; the sniper's own start and confirm count as buy). The sniper's cancel that
+--              ends an attempt comes after it: the next attempt's between has it
 --              sinceBought seconds from the sniper's last purchase of the item to this start, empty beyond SINCE_MAX
+--              between (1.200, FRV-716; a line before it ends with sinceBought) what went on from the end of the attempt
+--              before, of any item, to this start, "requests;events" in the form of those two fields, the milliseconds since
+--              that end: "search:1/cancelBuy:1;r101/q374"; ";" alone = nothing, empty = no attempt ended in the BETWEEN_MAX
+--              before this start
+--            "t,l,key,what,ms,prices,listed,before,bought,shadow,note,own" (1.200, FRV-716) a search answer of an item within
+--            SINCE_MAX of the sniper's last purchase of it or the server's last refusal, whichever came later:
+--              what "bought", or the refusal: "dearer" (a refused quote), "gone", "noValid", "failed", "faster" (WHY), ms the
+--              milliseconds since
+--              prices the unit prices of the units it bought or asked for, cheapest first ("90/95"); in the same order, one
+--              number per price: listed the units of others this answer lists there, before those the answer it was made from
+--              listed, shadow those StillListed took off as just bought (FRV-613)
+--              bought all units bought, empty for a refusal; note 1 while the item's note of a refused quote holds (FRV-614),
+--              else 0; own 1 for the answer to the sniper's own search, 0 for another caller's
+--            "t,p,searches,gapMs,answerMs,dropped,busy,slow" (1.200, FRV-715) the sniper's searches since the last such line,
+--            watched items' too, written when sniping stops and as the next search leaves after PACE_SEARCHES of them: how
+--            many, the median milliseconds from one leaving to the next (whatever came between them) and from one leaving to
+--            its answer, the messages the AH dropped and its IsBusy errors meanwhile, slow 1 while searches are SLOW_GAP apart
 --            "t,e,browse,kind,ms" and "t,e,error,<n>,kind,ms" the two errors of log, with the kind of the last request
 --            before it (empty for none) and the milliseconds since
 -- }
@@ -195,7 +219,9 @@ local table_sort = table.sort
 local DEFAULT_PCT = 50
 local MAX_UNITS = 99999        -- the largest "buy at most" (the window's box takes 5 digits)
 local TICK = 0.1               -- seconds between two looks at the search queue
-local SEARCH_GAP = 0.65        -- at least this long between two searches (the AH allows 100 per minute)
+local SEARCH_GAP = 0.3         -- at least this long between two searches: under the AH's shortest wait, which paces them up to FM.SearchAllowed (FRV-715)
+local SLOW_GAP = 0.65          -- the same once the AH dropped a message or was busy, until it closes
+local PACE_SEARCHES = 200      -- the timing log gets a line of the search pace after this many searches
 local PAGE_SEARCH_GAP = 2      -- on Blizzard's Buy page of a sniped item: its list jumps to the top on every search
 local RESULT_TIMEOUT = 3       -- a search without results in time is given up
 local HIT_MAX_AGE = 30         -- an older hit is not bought (FRV-40, 8 s before): the next search of its item replaces it
@@ -213,14 +239,17 @@ local PAIR_GAP = 0.25          -- a binding can send down and up for one wheel s
 local WATCH_IDLE_GAP = 2       -- with nothing to snipe, a watched item about this often (FRV-151)
 local SHADOW_KEEP = 10         -- this long after a purchase the AH's answers may still list its units (FRV-613)
 local READY_KEEP = 10          -- a hit made from a refused quote or after a purchase lives this long (FRV-614, FRV-615)
-local HIT_YIELD = 0.3          -- no search this long after a hit appeared while you scroll: the purchase goes first (FRV-615)
+local HIT_YIELD = 0.6          -- no search this long after a hit appeared while you scroll: the purchase goes first (FRV-615)
 local WHEEL_RECENT = 1         -- you scroll: the last wheel step was at most this long ago
 local HOT_KEEP = 10            -- an item is searched first this long after its last hit, purchase or refusal (FRV-615)
 local HOT_HOLD = 30            -- what waits while an item is searched first gets a turn after this long
 local LOG_MAX = 100            -- R.snipe.log keeps this many lines (FRV-373)
 local LOG_SEARCH_ROWS = 5      -- the rows of the search answer a log line keeps
-local TIMES_MAX = 400          -- R.snipe.times keeps this many lines (FRV-611)
-local SINCE_MAX = 60           -- a line there names the item's last purchase when it is at most this old
+-- R.snipe.times keeps this many lines: about 400 attempts (FRV-611) with the answers after them (FRV-716; in the bursts of
+-- FRV-617 at most 18 searches per attempt fell within SINCE_MAX of one, not all of them of its item)
+local TIMES_MAX = 6000
+local SINCE_MAX = 60           -- a line there names the item's last purchase or refusal when it is at most this old
+local BETWEEN_MAX = 10         -- and what went on since the attempt before when that ended at most this long ago (FRV-716)
 local BUTTON_NAME = "ForeverMarketSnipeBuyButton"
 
 -- Why a purchase did not happen, as its chat line says it; its key is the attempt's result in R.snipe.times (FRV-611)
@@ -251,6 +280,14 @@ for result, text in pairs(WHY) do RESULT[text] = result end
 -- purchase's or "no price from the server" (which has MAX_NO_QUOTE)
 local REFUSED = { [WHY.noValid] = true, [WHY.dearer] = true, [WHY.gone] = true, [WHY.failed] = true,
     [WHY.faster] = true }
+-- The AH's error for too many messages (FRV-715)
+local IS_BUSY = Enum and Enum.AuctionHouseError and Enum.AuctionHouseError.IsBusy or 7
+
+-- The sniper's searches since the last line of their pace (FRV-715): n sent, last = when the last one left, gaps and
+-- answers in seconds, the AH's dropped messages and IsBusy errors
+local function NewPace()
+    return { n = 0, gaps = {}, answers = {}, dropped = 0, busy = 0 }
+end
 
 local S = {
     active = false,  -- the window is open at the AH
@@ -271,6 +308,10 @@ local S = {
     shadow = {},     -- [key] = { [unit] = { n = units bought there, shown = units listed there before, t } }: what the AH's
                      -- answers may still list (FRV-613)
     boughtAt = {},   -- [key] = GetTime() of the sniper's last purchase of it (R.snipe.times)
+    deal = {},       -- [key] = { t, what, rows, qty } its last purchase or refusal, for the answers after it (R.snipe.times)
+    ended = nil,     -- { at, mark } when the last attempt ended, for what went on until the next (R.snipe.times)
+    pace = NewPace(), -- the searches for the pace line (R.snipe.times)
+    slow = nil,      -- true once the AH objected to the pace: searches SLOW_GAP apart until it closes (FRV-715)
     hot = {},        -- [key] = GetTime() of its last hit, purchase or refusal: searched first for HOT_KEEP (FRV-615)
     first = nil,     -- the item whose purchase just ended: the next search is its own
     lastKey = nil,   -- the sniped item searched last: while it is hot one other search goes now
@@ -1684,12 +1725,55 @@ local function NextSniped(b, hot)
     return best
 end
 
+-- The median of a list of numbers (sorted by it) in whole milliseconds, for the log
+local function MedianMs(list)
+    local n = #list
+    if n == 0 then return "" end
+    table_sort(list)
+    local mid = math_floor(n / 2)
+    return LogNumber((n % 2 == 1 and list[mid + 1] or (list[mid] + list[mid + 1]) / 2) * 1000 + 0.5)
+end
+
+-- The line of the search pace (FRV-715), none when there is nothing to tell; the count starts again
+local function WritePace()
+    local p = S.pace
+    S.pace = NewPace()
+    if p.n == 0 and p.dropped == 0 and p.busy == 0 then return end
+    AddLine("times", TIMES_MAX, table_concat({ LogNumber(time()), "p", p.n, MedianMs(p.gaps), MedianMs(p.answers), p.dropped,
+        p.busy, S.slow and 1 or 0 }, ","))
+end
+
+-- A search of the sniper left (sent = when)
+local function PaceSent(sent)
+    if S.pace.last then S.pace.gaps[#S.pace.gaps + 1] = sent - S.pace.last end
+    if S.pace.n >= PACE_SEARCHES then WritePace() end -- with the last one's answer
+    S.pace.n, S.pace.last = S.pace.n + 1, sent
+end
+
+-- The answer to the search the sniper waits for came
+local function PaceAnswered(waiting)
+    S.pace.answers[#S.pace.answers + 1] = GetTime() - waiting.sent
+end
+
+-- The AH objects while sniping (FRV-715): what = "dropped" (a message) or "busy" (its error IsBusy). Searches keep SLOW_GAP
+-- until it closes, said once
+local function AHObjects(what)
+    if not S.active then return end
+    S.pace[what] = S.pace[what] + 1
+    if S.slow then return end
+    S.slow = true
+    FM.Print("The AH could not keep up with the sniper's searches. Until you close it they go out at most every", SLOW_GAP .. " s")
+end
+
 local function SendSearch(key)
     if not FM.ItemIDFromKey(key) then return end
     S.lastSent = GetTime()
     S.searchedAt[key] = S.lastSent
     local itemID, sent = FM.SearchSend(key, "sniper")
-    if itemID then S.waiting = { itemID = itemID, key = key, sent = sent } end
+    if itemID then
+        S.waiting = { itemID = itemID, key = key, sent = sent }
+        PaceSent(sent)
+    end
 end
 
 -- Items sniping searches now (not sold per auction, with a price, not paused, not waiting for its max units, not done,
@@ -1782,6 +1866,7 @@ local function SendWatchSearch(key)
     local itemID, sent = FM.SearchSend(key, "sniper", Kind(key) == "item" and "i" or nil)
     if itemID then
         S.waiting = { itemID = itemID, key = key, sent = sent, watch = true }
+        PaceSent(sent)
         S.watchAsked[itemID] = now
     end
 end
@@ -1816,7 +1901,8 @@ local function ExpireHits()
 end
 
 -- A hit just appeared and you scroll (FRV-615): the search waits HIT_YIELD, so that the wheel step's purchase is the next
--- message to the AH (the client sends about one a second: behind a search the purchase waits for its turn)
+-- message to the AH (behind a search it waits that one out: its answer and the AH's wait after it, about 0.45 to 0.75 s,
+-- FRV-617)
 local function Yields()
     local now = GetTime()
     if not S.wheelAt or now - S.wheelAt > WHEEL_RECENT or HoldReason() then return false end
@@ -1842,7 +1928,8 @@ local function Tick()
     if Yields() then return end
     -- the Buy page of a sniped item: only that item (the page keeps it), and less often
     local pageItem = BuyPageItem()
-    if now - S.lastSent < (pageItem and PAGE_SEARCH_GAP or SEARCH_GAP) then return end
+    if now - S.lastSent < (pageItem and PAGE_SEARCH_GAP or S.slow and SLOW_GAP or SEARCH_GAP) then return end
+    if not FM.SearchAllowed() then return end -- 100 searches a minute is the documented limit (FRV-715)
     if FM.SearchBusy("sniper") then return end -- the Sell tab's search is on its way, or went out just now
     local ah = C_AuctionHouse
     if not (ah and ah.SendSearchQuery and ah.MakeItemKey) then return end
@@ -2137,6 +2224,32 @@ function FM.SnipeCaptured(key)
     if S.active and (FM.IsSniped(key) or AskedAsWatch(key)) then S.lastSave[key] = GetTime() end
 end
 
+-- An answer (just evaluated) of an item the sniper bought, or the server refused, at most SINCE_MAX ago: its line in
+-- R.snipe.times (FRV-716), what it lists at the prices that purchase took or asked for. Only reads
+local function LogListed(itemID)
+    local key = tostring(itemID)
+    local deal, pic = S.deal[key], S.picture[key]
+    if not deal then return end
+    local ago = GetTime() - deal.t
+    if ago > SINCE_MAX then
+        S.deal[key] = nil
+        return
+    end
+    if not pic or pic.no ~= S.answerNo[itemID] then return end -- not evaluated: no longer sniped
+    local at, shadow = {}, S.shadow[key] or {} -- the notes this answer left (StillListed)
+    for _, row in ipairs(pic.rows) do at[row[1]] = row[2] end
+    local prices, listed, before, off = {}, {}, {}, {}
+    for i, row in ipairs(deal.rows) do
+        local unit = row[1]
+        local n, note = at[unit] or 0, shadow[unit]
+        prices[i], listed[i], before[i] = LogNumber(unit), LogNumber(n), LogNumber(row[3] or row[2])
+        off[i] = LogNumber(note and math_min(note.n, n) or 0)
+    end
+    AddLine("times", TIMES_MAX, table_concat({ LogNumber(time()), "l", key, deal.what, LogNumber(ago * 1000 + 0.5),
+        table_concat(prices, "/"), table_concat(listed, "/"), table_concat(before, "/"), LogNumber(deal.qty),
+        table_concat(off, "/"), FM.SnipeNoteLives(key) and 1 or 0, S.answer[itemID] and 1 or 0 }, ","))
+end
+
 FM.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
     if not IsNumber(itemID) then return end
     local waiting = S.waiting
@@ -2146,8 +2259,14 @@ FM.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
     S.answeredAt[itemID] = GetTime()
     S.answerNo[itemID] = (S.answerNo[itemID] or 0) + 1
     S.stale[tostring(itemID)] = nil
-    if waiting and waiting.itemID == itemID then S.waiting = nil end
-    if S.active then Evaluate(itemID) end
+    if waiting and waiting.itemID == itemID then
+        S.waiting = nil
+        PaceAnswered(waiting)
+    end
+    if S.active then
+        Evaluate(itemID)
+        LogListed(itemID)
+    end
 end)
 
 -- A sniped item that comes back as per-auction results is not a commodity
@@ -2157,6 +2276,7 @@ FM.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
     local itemID = itemKey.itemID
     if not IsNumber(itemID) or itemID ~= waiting.itemID then return end
     S.waiting = nil
+    PaceAnswered(waiting)
     if waiting.watch then return end -- a watched item sold per auction (FRV-151): scan/Search.lua reads its answer
     if S.kind[waiting.key] ~= "item" then
         S.kind[waiting.key] = "item"
@@ -2167,6 +2287,10 @@ end)
 
 FM.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
     if S.active then SafeTick() end
+end)
+
+FM.On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
+    AHObjects("dropped")
 end)
 
 ---------------------------------------------------------------- buying
@@ -2273,6 +2397,11 @@ local function TooDear(buy)
         .. (hit.qty < n and (FM.FormatCount(hit.qty) .. " of them") or n == 1 and "it" or "them")
 end
 
+-- The item's last purchase (what = "bought") or refusal (a key of WHY), for the answers after it (LogListed, FRV-716)
+local function NoteDeal(buy, what)
+    S.deal[buy.key] = { t = GetTime(), what = what, rows = buy.rows or {}, qty = what == "bought" and buy.qty or nil }
+end
+
 -- A purchase failed (FRV-373). The log gets a line every time; the chat only when the item's reason or offer (the units
 -- and what the search showed for them) changed since its last failure, so a wheel step that meets the same refusal
 -- says nothing new; a purchase that succeeds forgets it. Nothing pauses the item. A quote that got dearer tells what is
@@ -2291,7 +2420,10 @@ local function Failed(buy, why, verb)
         S.fails[key] = { qty = buy.qty, expected = buy.expected, said = said }
         FM.Print("Snipe of " .. Name(key) .. " " .. (verb or "cancelled") .. ":", said)
     end
-    if REFUSED[why] then S.hot[key], S.first = GetTime(), key end
+    if REFUSED[why] then
+        S.hot[key], S.first = GetTime(), key
+        NoteDeal(buy, RESULT[why])
+    end
 end
 
 -- The milliseconds between two GetTime()s of a timing line, empty when one of them is missing
@@ -2304,18 +2436,28 @@ local function Mark()
     return FM.AHTrafficMark and FM.AHTrafficMark() or nil
 end
 
+-- What went on at the AH between two marks (FRV-716): "requests;events"
+local function Between(from, to)
+    if not (FM.AHTrafficRequests and FM.AHTrafficEvents) then return nil end
+    return FM.AHTrafficRequests(from, to) .. ";" .. FM.AHTrafficEvents(from, to)
+end
+
 -- An attempt ended (FRV-611): its line in R.snipe.times, once. result: a key of WHY, "bought", "noAnswer", "blocked",
 -- "error" or "stopped"; answered: the server answered its confirm. Only reads, nothing is decided by it
 local function Ended(buy, result, answered)
     if buy.ended then return end
     buy.ended = true
     local Events = FM.AHTrafficEvents
+    -- a cancel ends it before its own call: what that sends and gets is the next attempt's between (FRV-716)
+    local mark = buy.endMark or Mark()
+    S.ended = { at = GetTime(), mark = mark }
     AddLine("times", TIMES_MAX, table_concat({ LogNumber(time()), "a", buy.key, LogNumber(buy.qty), LogNumber(buy.price),
         LogNumber(buy.expected), LogNumber(buy.cap), LogNumber(buy.unit), LogNumber(buy.quote), result, buy.from,
         Ms(buy.sent, buy.answeredAt), Ms(buy.answeredAt, buy.startAt), Ms(buy.startAt, buy.quoteAt),
         Ms(buy.quoteAt, buy.confirmAt), answered and Ms(buy.confirmAt, GetTime()) or "",
-        Events and Events(buy.startMark, buy.quoteMark) or "", Events and Events(buy.confirmMark) or "",
-        FM.AHTrafficRequests and FM.AHTrafficRequests(buy.startMark) or "", LogNumber(buy.sinceBought, "%.1f") }, ","))
+        Events and Events(buy.startMark, buy.quoteMark) or "", Events and Events(buy.confirmMark, mark) or "",
+        FM.AHTrafficRequests and FM.AHTrafficRequests(buy.startMark, mark) or "", LogNumber(buy.sinceBought, "%.1f"),
+        buy.between or "" }, ","))
 end
 
 -- The AH's own errors while sniping go into the logs next to the failures (FRV-373: "Internal auction error." on
@@ -2335,6 +2477,7 @@ end)
 
 FM.On("AUCTION_HOUSE_SHOW_ERROR", function(err)
     LogAHError("error," .. LogNumber(err))
+    if IsNumber(err) and err == IS_BUSY then AHObjects("busy") end
 end)
 
 -- reason: why, for the chat (once per item, reason and offer) and the log (Failed); nil cancels quietly (a change of
@@ -2347,6 +2490,7 @@ CancelBuy = function(reason, result)
     -- another purchase's)
     if not buy.quote or buy.stray then S.quoteHold = GetTime() + QUOTE_HOLD end
     local ah = C_AuctionHouse
+    buy.endMark = Mark()
     if ah and ah.CancelCommoditiesPurchase then pcall(ah.CancelCommoditiesPurchase) end
     Ended(buy, result or RESULT[reason] or "stopped")
     if reason then Failed(buy, reason) end
@@ -2500,13 +2644,15 @@ function FM.SnipeBuyClick(key)
     -- cap = the most the quote may cost (FRV-612) unless all its units cost one price at or under yours (FRV-620), reach
     -- the dearest price it counts and possible for the note of a refused quote (FRV-614); rows, search, foundAt and
     -- startAt are for the log of a purchase that fails (FRV-373), rows for the units it took (FRV-613); price, from,
-    -- sent, answeredAt, startMark and sinceBought for the timing log (FRV-611)
+    -- sent, answeredAt, startMark, sinceBought and between for the timing log (FRV-611, FRV-716)
     buy = { id = S.buyId, key = hit.key, itemID = hit.itemID, qty = hit.qty, expected = hit.total, cap = hit.cap,
         reach = hit.reach, possible = hit.possible, stage = "quote", minUnit = hit.rows[1][1], t = now, budget = b,
         rows = hit.rows, search = hit.search, foundAt = hit.foundAt, startAt = now, sent = hit.sent, price = Limit(hit.key),
         from = hit.from, answeredAt = hit.answeredAt, startMark = Mark() }
     local boughtAt = S.boughtAt[hit.key]
     if boughtAt and now - boughtAt <= SINCE_MAX then buy.sinceBought = now - boughtAt end
+    local ended = S.ended
+    if ended and now - ended.at <= BETWEEN_MAX then buy.between = Between(ended.mark, buy.startMark) end
     S.buy = buy
     local ok, err = Call("start", ah.StartCommoditiesPurchase, hit.itemID, hit.qty)
     if not ok then
@@ -2602,6 +2748,7 @@ FM.On("COMMODITY_PURCHASE_SUCCEEDED", function()
     Ended(buy, "bought", true)
     local now = GetTime()
     S.boughtAt[buy.key] = now
+    NoteDeal(buy, "bought")
     S.hits[buy.key] = nil -- found before the purchase, the next search sizes it again
     -- the AH's next answers may still list its units; which rows it took is known when it paid what they cost (FRV-613)
     local placed = buy.reserved == buy.expected
@@ -2951,6 +3098,7 @@ function FM.SnipeStop()
     S.wheelAt = nil -- the window's light is off, also when sniping starts again within its half second (FRV-128)
     wipe(S.hits)
     if S.buy and S.buy.stage ~= "confirm" then CancelBuy() end
+    WritePace()
     Refresh()
 end
 
@@ -2960,6 +3108,7 @@ end)
 
 FM.On("AUCTION_HOUSE_CLOSED", function()
     FM.SnipeStop()
+    S.slow = nil -- the next visit starts at the AH's own pace again (FRV-715)
 end)
 
 FM.On("PLAYER_REGEN_DISABLED", function()

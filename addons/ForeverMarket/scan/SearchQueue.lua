@@ -3,10 +3,15 @@ local _, FM = ...
 -- One search queue for the sniper, the Sell tab and the Buy tab (FRV-50, FRV-97; until 1.71 the sniper's own pacing in
 -- scan/Sniper.lua). Every search of any of them goes out through FM.SearchSend: C_AuctionHouse.SendSearchQuery of one
 -- item (no HasRestrictions; an item sold per auction is searched as Blizzard's own pages search one, ItemForms below,
--- FRV-744, FRV-758), one at a time (the next waits for the answer, at most RESULT_TIMEOUT), at least GAP seconds apart (the AH allows 100 a minute), only while the AH's throttle is ready, never
+-- FRV-744, FRV-758), one at a time (the next waits for the answer, at most RESULT_TIMEOUT), at least GAP seconds apart (the
+-- sniper's own follow each other at the pace of the AH's throttle, FRV-715), only while the AH's throttle is ready, never
 -- in combat, never while a deep scan wants the AH or reads it (FRV-130), and never while a purchase is on its way: the
 -- Buy tab's, the sniper's or one in Blizzard's buy window.
 --   * the sniper asks from its own tick while it snipes; its searches come first
+--   * Blizzard's documentation restricts search queries to 100 calls a minute (AuctionHouseDocumentation.lua). GAP keeps
+--     the other askers under it; the sniper, which is faster in the hours the AH answers quickly, searches only while
+--     FM.SearchAllowed says so (FRV-715): BURST searches in a row, then one every STEADY seconds, so at most 99 in any
+--     minute and never a long pause. Every caller's searches count
 --   * every other check is a request for one item in one list, never an item twice, and has one of two classes (FRV-728):
 --     asked: somebody waits for this price (a row selected on Buy or Sell, Refresh, Check price). Asked requests go
 --     first, the newest of them first; an asker's newer one replaces its older one that has not gone out. Background: the
@@ -42,11 +47,14 @@ local tostring = tostring
 local pairs = pairs
 local math_floor = math.floor
 local math_max = math.max
+local math_min = math.min
 local table_concat = table.concat
 local table_insert = table.insert
 local table_remove = table.remove
 
-local GAP = 0.65          -- at least this long between two searches
+local GAP = 0.65          -- at least this long between two searches (the sniper's own: its SEARCH_GAP and FM.SearchAllowed)
+local STEADY = 0.63       -- the sniper may search once more after this long ...
+local BURST = 4           -- ... and saves up at most this many searches: 60 / STEADY + BURST stays under 100 a minute
 local RESULT_TIMEOUT = 3  -- a search without results in time is given up
 local REQUEST_WAIT = 2    -- while sniping, a request takes the sniper's slot after waiting this long
 local TICK = 0.2
@@ -70,8 +78,27 @@ local LOG_MAX = 100       -- R.searchLog keeps this many lines
 -- out; reading: [itemID] = an answered request whose rows are not read yet; ended: [key] = { [who] = { how, at } } of the
 -- asker's last request of the item; worked: the form of an item sold per auction that brought listings last, this session;
 -- over: [itemID] = the request that ended without an answer, for one that comes later still (LATE_WAIT)
-local Q = { lastSent = 0, waiting = nil, requests = {}, requestSent = 0, ticker = nil, reading = {}, ended = {}, worked = nil, over = {} }
+local Q = { lastSent = 0, waiting = nil, requests = {}, requestSent = 0, ticker = nil, reading = {}, ended = {}, worked = nil, over = {},
+    credit = BURST, creditAt = 0 } -- credit: the searches saved up at creditAt (FM.SearchAllowed)
 FM.searchQueue = Q -- for the tests
+
+-- The searches saved up by now, under 0 after a row of other callers' searches
+local function Credit()
+    return math_min(BURST, Q.credit + (GetTime() - Q.creditAt) / STEADY)
+end
+
+-- Every search query counts, whoever sends it (the two calls whose documentation names the limit)
+if FM.OnAHRequest then
+    FM.OnAHRequest(function(_, call)
+        if call ~= "SendSearchQuery" and call ~= "SendSellSearchQuery" then return end
+        Q.credit, Q.creditAt = Credit() - 1, GetTime()
+    end)
+end
+
+-- Whether the sniper may search now without passing 100 searches a minute (FRV-715)
+function FM.SearchAllowed()
+    return Credit() >= 1 - 1e-6 -- (the sums of GetTime differences are not exact)
+end
 
 ---------------------------------------------------------------- which search fits an item (FRV-726)
 
