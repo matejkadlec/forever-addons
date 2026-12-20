@@ -819,6 +819,27 @@ H.test("links: the plan spends the gold they save", function()
     H.same({ b and b.made, a and a.made }, { 1, 2 }, "10s and 2g 10s of 3g 20s: the 1g saved makes one more")
 end)
 
+H.test("links: a recipe to learn that waits and gives its units away still pays for the recipe (FRV-748)", function()
+    local w = World()
+    local FM, now = w.FM, w.env.clock
+    -- one listing brings 1000, the recipe costs 300 of it: Expected 700
+    local function Expected(units, more)
+        local giver = Pick(now, SALT, units, {}, { kind = "learn", wait = { T = 10000 }, expected = 700, waitListing = 1000 })
+        for k, v in pairs(more or {}) do giver[k] = v end
+        local picks = { giver, Pick(now, LEGS, 1, { { SALT, 1, 10000 } }) }
+        for i, p in ipairs(picks) do p.rank = i end
+        FM.trade = { picks = picks }
+        FM.LinksStale()
+        local links = FM.PickLinks(picks)
+        H.eq(FM.KeptUnits(giver, links), 1, "one unit kept")
+        return FM.PickExpected(giver, links)
+    end
+    -- the unit kept saves 1g and cost 5s
+    Near(Expected(1), 10000 - 500 - 300, "all kept: no listing, the recipe still paid")
+    Near(Expected(2), 1000 / 2 + 10000 - 500 - 300, "half kept")
+    Near(Expected(1, { kind = "wait", expected = 1000 }), 10000 - 500, "a learned craft that waits")
+end)
+
 H.test("links: who gives and what is worth giving", function()
     local w = World()
     local FM, now = w.FM, w.env.clock

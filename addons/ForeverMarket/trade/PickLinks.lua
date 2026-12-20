@@ -1079,7 +1079,9 @@ function FM.PickExpected(pick, links)
     local net, unit = (tonumber(pick.listAt) or 0) * (1 - AH_CUT), tonumber(pick.unitProfit) or 0
     -- what its listing brings: Expected before a recipe's or a station's price, which stays whole
     local listing = expected
-    if (pick.kind == "learn" or pick.stationCost) and not pick.wait then
+    if pick.wait then
+        listing = tonumber(pick.waitListing) or expected -- (a recipe to learn may wait too, FRV-748)
+    elseif pick.kind == "learn" or pick.stationCost then
         local q = tonumber(pick.sellShare) or 0
         listing = (tonumber(pick.conf) or 1) * (q * units * unit - (1 - q) * (tonumber(pick.deposit) or 0))
     end

@@ -2313,7 +2313,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     from 1.131 to 1.150, FRV-428, FRV-547), the materials now against their usual cost, what listing now would earn and
     until when it waits ("Waits until 04:37 tomorrow at the latest, then it is judged again."; a Dip's "A Dip: judged
     again by each plan until the price is back."): a day after the scan that last saw 95% of usual; then the pick is judged again at that moment's price, as Craft and sell or a held stock, and stays no pick
-    while that price is under what its units cost. A recipe still to learn never waits. `tools/fm_analyze.py waits`
+    while that price is under what its units cost. Until 1.207 a recipe still to learn never waited; now it can, as a
+    wait alone (below). `tools/fm_analyze.py waits`
     measures the wait table and the materials threshold again on your saved variables (1.96.3, FRV-127). Its run on
     20 days (15.11. to 05.12., 39,293 dips) set both in 1.97 (FRV-346): crafting at the dip and waiting earned more
     than waiting to craft once the price was back also with materials at their usual cost (+5% of the usual price)
@@ -2323,6 +2324,32 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     units at the dip price and a flood: an item under 5% 90%, 4h (a flood 89%, 8h), 5 to 25% 84%, 10h (81%, 15h),
     25%+ 80%, 16h (73%, 23h); a commodity under 5% 96%, 2h (94%, 3h), 5 to 25% 92%, 5h (89%, 9h), 25%+ 83%, 13h
     (78%, 19h).
+  * **A pick only as a wait** (1.208, FRV-748, measured in FRV-724): a learned craft, and now also a **recipe to learn**,
+    that earns too little at the price now waits already from 95% of the usual price down, and is judged on the wait
+    alone, by its weighted week (`FM.RecipeWeek`, "Last 7 days" of Learn):
+    * the price now is at least 70% of the week's price, else it is no dip: "the price fell to 65% of its week: no dip, a
+      new level"
+    * the week is in profit on 80% of its weighted days or more, and its price after the cut earns your minimum profit at
+      what the materials cost now
+    * the materials cost at most 15% over their usual cost, as above
+    * both outcomes together earn your minimum profit: chance x (the target after the cut - the cost) + (1 - chance) x
+      (the price now after the cut - the cost). What does not come back sells at the price now; the upside need not
+      outweigh the downside three times
+    * a refused one names its rule after the usual reason ("...; no wait: in profit on only 60% of the last week"). A
+      learned craft without a week keeps the 85% and the rules above; a recipe to learn without one never waits
+    * these rules say whether to make more of it: units you hold already stay **Stock, wait** by the rules above
+    * a recipe to learn stays a **Learn** pick (its goal is the recipe): "learn ... > buy ... > make ... > wait until ... >
+      list at ...", with "Why wait" in its tooltip; its price counts over 3 days of sales, the hours it waits in what is
+      left. One only to level for never waits
+    * a craft or a recipe to learn that earns your minimum now still waits only at 85% or less
+  * The chance of any wait by the price class (1.208, FRV-748), in place of the wait table's: back at 95% of usual within
+    2 days and the median hours:
+
+    | Price now against usual | Usual price 10g or more | Cheaper |
+    | --- | --- | --- |
+    | 90 to 95% | 69%, 3h | 89%, 3h |
+    | 85 to 90% | 63%, 9h | 83%, 4h |
+    | 85% or less | 62%, 12h | the wait table |
   * The order (1.40, FRV-103; the Picks formula since 1.103, FRV-368): `pick.rate` = score / (gold^(1 - θ) x
     seconds^θ), where gold is Invest and a pick needing less than a quarter of one pick's share counts as needing that
     quarter, seconds the pick's time (below) and θ the formula's: **Maximize PPG** θ = 0, the best expected profit per
@@ -2358,8 +2385,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     listing fixed, the casts and the mails grow; Learn: as its craft, + 60 s. Confidence (1.40): buyers estimated from older records behind a first batch x 0.6, little price history
     x 0.7, listings at 125%+ of usual ("maybe cornered, counted at ...") x 0.6, estimated prices x 0.8, a tool that cannot be
     checked x 0.8, stock listed by others over 4 days of buyers x 0.85 (over 7 no pick), a material of the plan with
-    under 10 units within 5% of its cheapest price x 0.9 ("few Heavy Leather at this price"); a price swing over 30%
-    is a note only. Until 1.39 also the price swing, a falling price today and measured buyers (x 0.9) counted, and
+    under 10 units within 5% of its cheapest price x 0.9 ("few Heavy Leather at this price"), a learned craft in profit on
+    less than 80% of its weighted week x 0.85 (1.208, FRV-750: "in profit on only 57% of the last week"; without a week
+    nothing changes); a price swing over 30% is a note only. A recipe to learn under the 80% is no pick ("in profit on
+    only 57% of the last week: no recipe to buy"), unless you set it yourself: then its status says so. Measured in
+    FRV-724 on 16,584 recipe-days: of those Picks' rule took, 3% sold under cost when the week was in profit too (1,534
+    days, +2.52g median), 18% when it was not (324 days, +0.41g); crafts that cost 10g or more: 5% against 34%. Until 1.39 also the price swing, a falling price today and measured buyers (x 0.9) counted, and
     3 days of stock listed x 0.5.
   * The plan log (1.40, FRV-103): every plan's picks go to `plans` (Data format), so the order and the plan can be
     measured later against what sold (FRV-125, the `listings` report of tools/fm_analyze.py); since 1.103 each line
@@ -2637,7 +2668,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     numbers stay where they are and the icon sits to their right (18 px, from On AH, C/8h and C/24h). A warning sign
     (the dialogs' alert, `Interface\DialogFrame\UI-Dialog-Icon-AlertNew`): the pick earns less than your
     minimum profit (the Profit of the budget row); hover: "Below your min. profit setting." (the % on a unit, the amount
-    on the whole pick, FRV-635). A red cross (the ready
+    on the whole pick, FRV-635), or a recipe to learn you set is in profit on less than 80% of its last week (1.208,
+    FRV-750): "In profit on only 57% of the last week." A red cross (the ready
     check's `UI-LFG-DeclineMark` atlas, the loot roll's Pass where the client has none): the pick loses money now, its
     Expected under 0 ("-26s 09c 8h", the minus in red; for a held plan's pick the Expected at the price now shows
     then); hover: "Is not profitable as of now." A set pick can get either;

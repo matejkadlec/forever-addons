@@ -260,7 +260,9 @@ local function BuildRow(b)
         if self.kind == "loss" then
             GameTooltip:AddLine("Is not profitable as of now.", 1, 0.33, 0.33, true)
         else
-            GameTooltip:AddLine("Below your min. profit setting.", 1, 0.82, 0, true)
+            -- (a recipe to learn you set whose week is short, FRV-750: "In profit on only 57% of the last week.")
+            GameTooltip:AddLine(self.why and (self.why:gsub("^%l", string.upper) .. ".") or "Below your min. profit setting.",
+                1, 0.82, 0, true)
         end
         GameTooltip:Show()
     end, "hover")
@@ -305,7 +307,7 @@ FillRow = function(button, e)
     if tint then button.tint:SetColorTexture(tint[1], tint[2], tint[3], tint[4]) end
     button.tint:SetShown(tint ~= nil)
     local amountRow, amountCell -- the pick whose amount can be set here, and its number's cell
-    local statusKind -- the status icon of this row's pick (FRV-188): "warn", "loss" or nil
+    local statusKind, statusWhy -- the status icon of this row's pick (FRV-188): "warn", "loss" or nil; its own words
     if not row then
         button.icon:Hide()
         for _, cell in ipairs(button.cells) do cell:Hide() end
@@ -325,8 +327,8 @@ FillRow = function(button, e)
             local col = c <= shown and tab.columns[c] or nil
             cell:SetShown(col ~= nil)
             if col and col.status then
-                local ok, kind = pcall(FM.TablePickStatus, row)
-                statusKind = ok and kind or nil
+                local ok, kind, _, _, why = pcall(FM.TablePickStatus, row)
+                statusKind, statusWhy = ok and kind or nil, ok and why or nil
             end
             if col then
                 local ok, text = pcall(col.text, row)
@@ -354,7 +356,7 @@ FillRow = function(button, e)
     -- a running auction's ban icon (FRV-51, ui/AuctionsCancel.lua), on the Auctions tab only
     if FM.AuctionsShowRowButton then FM.AuctionsShowRowButton(button, tab.auctions and row or nil) end
     local status = button.status
-    status.kind = statusKind
+    status.kind, status.why = statusKind, statusWhy
     status.warn:SetShown(statusKind == "warn")
     status.loss:SetShown(statusKind == "loss")
     status:SetShown(statusKind ~= nil)

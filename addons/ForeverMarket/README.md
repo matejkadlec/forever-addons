@@ -92,7 +92,7 @@ Picks makes a plan for your budget (90% of your gold by default) of picks, each 
 
 Once you act on a pick (add it to the sniper, search it at the Auction House, buy what it needs, craft it, learn its recipe) it is **accepted**: its target stays while the rest of the plan may change, and its Amount shows how far you are, "3/10" (what you buy at a vendor counts too). The plan stays as it is over a `/reload`, a layer swap and a restart, until you press Refresh or a trigger you ticked makes a new one. At "10/10" its row turns green; it leaves at the next new plan, or at once with a Shift+click. A pick's right-click menu can also freeze it without acting on it, hide it for a while ("Hide plan from Picks", 2 hours unless you choose another time in the settings) or mark it as completed.
 
-When a price is well under its usual level and should come back, a craft becomes **Craft and wait** (craft now, list once the price is back) and units you hold **Stock, wait**.
+When a price is well under its usual level and should come back, a craft becomes **Craft and wait** (craft now, list once the price is back), a recipe worth learning can wait the same way, and units you hold **Stock, wait**.
 
 ### Flip
 

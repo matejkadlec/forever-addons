@@ -33,6 +33,12 @@ local _, FM = ...
 --     24h, and the wait table says it comes back: make now only with materials at most 15% over their usual cost
 --     (FRV-346) and list later at 95% of the usual price. Only a usual price from all 7 days makes a dip (FRV-781); units you hold wait as "Stock, wait" (a Dip's units with the
 --     Dip's own count, FRV-344). The gold is tied up longer: the score counts 8 / (8 + the hours it takes)
+--   * a pick only as a wait (FRV-748, measured in FRV-724): a craft or a recipe to learn that earns too little now waits
+--     from 95% of its usual price down, judged on the wait alone: the price at least 70% of its weighted week's
+--     (FM.RecipeWeek; under it a new level, no dip), the week in profit on 80% and earning your minimum at the cost now,
+--     and chance x target + (1 - chance) x the price now earning it too. An item of 10g and more comes back less often
+--   * the weighted week (FRV-750, measured in FRV-724): a learned craft in profit on under 80% of it counts x 0.85, a
+--     recipe to learn under it is no pick (one you set stays, its status warns)
 --   * one plan for a budget: "Picks [Y] Invest [X] % [ ] | [g] [s] [c] [ ] Profit [P] % [ ] | [g] [s] [c] [ ]" (1.20;
 --     1.35, FRV-95: Y = its picks at most, default 3; the budget X % of your gold, default 90 and at most 100 (90 until
 --     1.75, FRV-250), or an amount set by hand, capped at your gold unless "Allow a budget over your gold"
@@ -217,6 +223,18 @@ local UPSIDE = 3                -- the chance of the upside must outweigh the do
 local WAIT_TABLE = {
     item = { { 0.90, 4 }, { 0.89, 8 }, { 0.84, 10 }, { 0.81, 15 }, { 0.80, 16 }, { 0.73, 23 } },
     commodity = { { 0.96, 2 }, { 0.94, 3 }, { 0.92, 5 }, { 0.89, 9 }, { 0.83, 13 }, { 0.78, 19 } },
+    -- by price class (FRV-748, measured in FRV-724 on hourly records of crafted gear): how far the price fell, at 90% of
+    -- its usual and more, over DIP, and down to it and under; an item whose usual price is DEAR or more has the smaller of
+    -- the cell above and dear, a cheaper one cheap (none: the cell above)
+    DEAR = 100000,
+    HIGH = { cheap = { 0.89, 3 }, dear = { 0.69, 3 } },
+    MID = { cheap = { 0.83, 4 }, dear = { 0.63, 9 } },
+    DEEP = { dear = { 0.62, 12 } },
+    HIGH_FROM = 0.90,
+    -- a pick only as a wait (FRV-748): the price at most SHALLOW of its usual one, at least FLOOR of its week's (under it
+    -- 34% came back within 5 days, 22% sold under cost: a real fall)
+    SHALLOW = 0.95,
+    FLOOR = 0.70,
 }
 local FLOOD = 1.5
 local RATE_FLOOR = 0.25         -- the order's gold (Rate): a pick needing less counts as a quarter of one share
@@ -1527,7 +1545,8 @@ end
 -- How far a pick's numbers can be trusted (FRV-103): buyers estimated from older records behind a first batch x 0.6,
 -- little price history x 0.7, listings over 125% of usual ("maybe cornered") x 0.6, estimated prices x 0.8, stock
 -- listed by others over 4 days of buyers x 0.85, a material of the plan with under 10 units within 5% of its
--- cheapest price x 0.9 (trial: the plan's purchases). A price swing over 30% is a note, no factor: the share that
+-- cheapest price x 0.9 (trial: the plan's purchases), a learned craft it makes (trial) in profit on under 80% of its
+-- weighted week x 0.85 (FRV-750; without a week nothing). A price swing over 30% is a note, no factor: the share that
 -- sells in Expected and the batch carry what your own record says
 local function Confidence(row, d, b, saturation, notes, trial)
     local c = 1
@@ -1565,6 +1584,11 @@ local function Confidence(row, d, b, saturation, notes, trial)
             table_sort(few)
             c = c * 0.9
             notes[#notes + 1] = string_format("few %s at this price", table_concat(few, ", "))
+        end
+        local short = row.learned and FM.RecipeWeek and FM.WeekShort(FM.RecipeWeek(row))
+        if short then
+            c = c * FM.WEEK.CONF
+            notes[#notes + 1] = short
         end
     end
     return c
@@ -1823,17 +1847,30 @@ end
 -- Whether waiting for the price beats listing now (FRV-103). The cheapest price of others p is at most 85% of the
 -- usual price U (row.usual), a record of the last 24h saw it at 95% of U or more ("fresh": waiting holds until 24h
 -- after that record, freshUntil), and the wait table gives the chance P48 that it is back within 2 days and the hours
--- that takes, by the share of the listed units at the dip price (dipShare) and a flood of listings. gain = what
--- listing later at T (95% of U) earns over listing now, less the risk that the price does not come back.
--- Returns { pays, U, p, T, P48, hours, gain, dipShare, flood, freshUntil, stale }, or nil (no usual price from all 7
--- days, FRV-781; nothing listed)
-local function WaitInfo(row, d)
+-- that takes, by the share of the listed units at the dip price (dipShare) and a flood of listings, an item of 10g and
+-- more by how far it fell (WAIT_TABLE.DEAR, FRV-748). gain = what listing later at T (95% of U) earns over listing now,
+-- less the risk that the price does not come back.
+-- alone (FRV-748): the cost per unit now of a craft or a recipe to learn that earns too little now, so there is no
+-- listing now to weigh the wait against. With a weighted week it may wait from 95% of U down, while p is at least 70% of
+-- the week's price, the week is in profit on 80% and its price earns your minimum at that cost; a miss then sells at p
+-- (miss 1, w.alone), and EvaluateCraft asks the minimum of the two outcomes. Without a week a learned craft keeps the
+-- rule above, a recipe to learn never waits
+-- Returns { pays, U, p, T, P48, hours, gain, dipShare, flood, freshUntil, stale, miss, alone, week, why (why a wait alone
+-- is none), also (the same, behind the reason that it earns too little now) }, or nil (no usual price from all 7 days, FRV-781;
+-- nothing listed)
+local function WaitInfo(row, d, alone)
     local U = row.usual
     local ladder = Ladder(row.key)
     if not U or U <= 0 or not FM.UsualFullWeek(row) or not ladder[1] then return nil end
     local p = ladder[1][1]
-    local w = { U = U, p = p, T = math_floor(TARGET * U) }
-    if p > DIP * U then return w end
+    local w = { U = U, p = p, T = math_floor(TARGET * U), miss = MISS_PRICE }
+    local week = alone and FM.RecipeWeek and FM.RecipeWeek(row) or nil
+    if alone and not week and not row.learned then return w end
+    if p > (week and WAIT_TABLE.SHALLOW or DIP) * U then return w end
+    if week and p < WAIT_TABLE.FLOOR * week.sell then
+        w.why = string_format("the price fell to %d%% of its week: no dip, a new level", math_floor(p / week.sell * 100))
+        return w
+    end
     local freshAt = FM.SeenAt(d.day, FRESH * U)
     if not freshAt then
         w.stale = true
@@ -1845,7 +1882,17 @@ local function WaitInfo(row, d)
     w.flood = (d.avgQty and listed >= FLOOD * d.avgQty) and true or false
     local band = w.dipShare < 0.05 and 0 or (w.dipShare < 0.25 and 1 or 2)
     local cell = WAIT_TABLE[d.commodity and "commodity" or "item"][band * 2 + (w.flood and 2 or 1)]
+    local fell = p > DIP * U and (p >= WAIT_TABLE.HIGH_FROM * U - 1e-6 and WAIT_TABLE.HIGH or WAIT_TABLE.MID) or WAIT_TABLE.DEEP
+    local class = fell[U >= WAIT_TABLE.DEAR and "dear" or "cheap"]
+    if class and (fell ~= WAIT_TABLE.DEEP or class[1] < cell[1]) then cell = class end
     w.P48, w.hours = cell[1], cell[2]
+    if week then
+        w.alone, w.miss, w.week = true, 1, week
+        w.also = FM.WeekShort(week) or not Earns(week.sell * (1 - AH_CUT) - alone, alone)
+            and "its price of the last week earns too little too" or nil
+        w.pays = not w.also
+        return w
+    end
     w.gain = w.P48 * (w.T / p - 1) - (1 - w.P48) * MISS_LOSS
     w.pays = w.gain >= MIN_GAIN
     return w
@@ -2028,9 +2075,10 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
             shallow = w.shallow }, commodity, b.dep, n, n * paidUnit)
         listAt = w.T
     elseif w then
-        -- the price is back at T (P48), or it is not and the units sell at 85% of the price now
+        -- the price is back at T (P48), or it is not and the units sell at 85% of the price now (a wait alone, FRV-748:
+        -- at the price now, as the pick that made them counted)
         m = w.T * (1 - AH_CUT) - paidUnit
-        expected = n * (q * (w.P48 * w.T + (1 - w.P48) * w.p * MISS_PRICE) * (1 - AH_CUT) - q * paidUnit - (1 - q) * b.dep)
+        expected = n * (q * (w.P48 * w.T + (1 - w.P48) * w.p * (w.miss or MISS_PRICE)) * (1 - AH_CUT) - q * paidUnit - (1 - q) * b.dep)
         listAt = w.T
     else
         m = sellNet - paidUnit
@@ -2111,7 +2159,8 @@ end
 -- A craft (learned, or learn = the recipe price goes into the plan, or level = info only). Units of it you hold are
 -- the pick's own: it makes only the rest of the batch and lists them all. A learned craft in a dip of its price is
 -- "Craft and wait" (kind wait) when its materials cost at most 15% over their usual cost now (CHEAP_MATERIALS), else no
--- pick; units you hold of it are "Stock, wait"
+-- pick; units you hold of it are "Stock, wait". A recipe to learn waits by the same rules (FRV-748): its kind stays learn,
+-- pick.wait says that it waits
 local function EvaluateCraft(c)
     local row = c.row
     local makes = row.craft.makes or 1 -- for sure: the room and the batch must hold one craft
@@ -2132,11 +2181,25 @@ local function EvaluateCraft(c)
     local look = P.heldLook
     local tableCost = look and look.cost or row.cost / yield
     local dep = Deposit8(row.key, row.sell)
-    -- waiting: a learned craft and what you hold of it; a recipe still to learn (or to level for) never waits
-    local w = c.kind == "craft" and WaitInfo(row, d) or nil
+    -- a recipe is bought for what it earns on most days, not at this hour's price (FRV-750); your own number stays, its
+    -- status says so (FM.PickStatus)
+    local weekShort = c.kind == "learn" and FM.RecipeWeek and FM.WeekShort(FM.RecipeWeek(row)) or nil
+    if weekShort and not want then return nil, weekShort .. ": no recipe to buy" end
+    -- waiting: a craft, what you hold of it and a recipe to learn (FRV-748); one to level for never waits. One that earns
+    -- too little at the price now (dipOnly) is a pick only as a wait, judged alone; the look at held materials (FRV-782)
+    -- and your own number fall back to the wait weighed against listing now
+    local waits = c.kind == "craft" or c.kind == "learn"
+    local w = waits and WaitInfo(row, d, c.dipOnly and not look and tableCost or nil) or nil
+    if want and c.dipOnly and not (w and w.pays) and waits then w = WaitInfo(row, d) end
     local waiting = w and w.pays and w or nil
-    -- a craft that earns too little at the price now is a pick only as a wait
-    if c.dipOnly and not waiting and not look then return nil, UnderProfit(sellNet - tableCost, tableCost) end
+    local onlyHeldWhy -- why no more of it is made, while the units you hold still wait
+    if c.dipOnly and not waiting and not look and not want then
+        local why = w and w.why or UnderProfit(sellNet - tableCost, tableCost) .. (w and w.also and ("; no wait: " .. w.also) or "")
+        -- the week says whether to make more of it: units you hold already wait by the rule of every held stock
+        local keeps = c.kind == "craft" and HeldOf(row.key) > 0 and WaitInfo(row, d) or nil
+        if not (keeps and keeps.pays) then return nil, why end
+        waiting, onlyHeldWhy = keeps, why
+    end
     -- the batch's margin is the one of the price it lists at (a wait lists at its target)
     local b, noBatch = Batch(row, d, (waiting and waiting.T * (1 - AH_CUT) or sellNet) - tableCost, dep, room, want)
     if not b then return nil, noBatch end
@@ -2228,6 +2291,7 @@ local function EvaluateCraft(c)
     -- Exclude crafting (FRV-209, review round 3) or a recipe under Skill up's color (FRV-291): only the units you hold,
     -- as a Stock pick
     if c.stockOnly then return OnlyHeld(c.stockWhy or "crafting is off (Exclude crafting)") end
+    if onlyHeldWhy then return OnlyHeld(onlyHeldWhy) end
     local runsMax = math_floor((batch - held) / makes)
     if carry then runsMax = math_ceil(math_max(0, carry.target - crafted) / makes) end
     if want then runsMax = math_ceil(want / makes) end
@@ -2271,19 +2335,25 @@ local function EvaluateCraft(c)
     local m, expected, pessProfit, pessSell, costUsual, evu
     if waiting then
         -- craft now only with materials at most 15% over their usual cost (FRV-346: crafting at the dip earned more than
-        -- waiting up to there), and only when the upside outweighs the downside three times
+        -- waiting up to there), and only when the upside outweighs the downside three times. A wait alone (FRV-748): when
+        -- the two outcomes together, and the week's price, earn your minimum at what the plan pays; a miss sells at the
+        -- price now
         costUsual = CostUsual(row)
         -- both per unit at the average yield (FRV-412): costPerItem counts the extra results' whole units only (FRV-477),
         -- which the average exceeds; at a sure yield the two are the same
         local cheap = plan.value / (plan.runs * yield) <= CHEAP_MATERIALS * costUsual
         local up = waiting.T * (1 - AH_CUT) - costPerItem
-        local down = waiting.p * MISS_PRICE * (1 - AH_CUT) - costPerItem
+        local down = waiting.p * waiting.miss * (1 - AH_CUT) - costPerItem
         evu = waiting.P48 * up + (1 - waiting.P48) * down
         local earns = Earns(evu, costPerItem, items + gone, evu * (items + gone) + heldGain)
-        if not want and (not cheap or not earns
-            or waiting.P48 * up < UPSIDE * (1 - waiting.P48) * math_max(0, -down)) then
+        local safe = waiting.P48 * up >= UPSIDE * (1 - waiting.P48) * math_max(0, -down)
+        if waiting.alone then
+            local unit = waiting.week.sell * (1 - AH_CUT) - costPerItem
+            safe = Earns(unit, costPerItem, items + gone, unit * (items + gone) + heldGain)
+        end
+        if not want and (not cheap or not earns or not safe) then
             if held > 0 then return OnlyHeld() end
-            if cheap and not earns and P.profit.amount then
+            if cheap and not earns and (P.profit.amount or waiting.alone) then
                 return nil, UnderProfit(evu, costPerItem, items + gone, evu * (items + gone) + heldGain)
                     .. FM.PickShareNote(plan.stop == "gold")
             end
@@ -2312,14 +2382,17 @@ local function EvaluateCraft(c)
         expected = expected + q * heldGain
     end
     if expected <= 0 and not want then return nil, NoExpected(q, expected, q * heldGain, held, heldKnown, heldUnit) end
-    local score = expected * conf * (waiting and LISTING_HOURS / (LISTING_HOURS + waiting.hours) or 1)
+    local slower = waiting and LISTING_HOURS / (LISTING_HOURS + waiting.hours) or 1 -- the hours a wait adds
+    local score = expected * conf * slower
     if c.kind == "learn" then
         -- the recipe pays only through what you make: back within 3 days of their sales (a recipe you added to Picks with
         -- your number, FRV-381: your choice, as the minimum profit)
         if not want and (m <= 0 or learnCost / m > LEARN_DAYS * (made + bonus)) then
             return nil, "the recipe would not pay back within 3 days of sales"
         end
+        -- (a listing a day, which a wait and its listing fit into too: its hours count in what the recipe leaves)
         score = (LEARN_DAYS * expected * conf - learnCost) / LEARN_DAYS
+        if score > 0 then score = score * slower end
     end
     -- a station from its Blueprint (FRV-454): the Blueprint pays back as a recipe to learn, within 3 days of sales;
     -- else (none on the AH) the recipe stays information only, as before
@@ -2344,7 +2417,9 @@ local function EvaluateCraft(c)
         return nil, TooSmall(own, conf)
     end
 
-    local pick = { key = row.key, kind = waiting and "wait" or c.kind, wait = waiting, score = score, conf = conf,
+    -- a recipe to learn that waits stays kind learn (FRV-748): its goal is the recipe (FM.PickGoal), learned it is planned
+    -- again as a craft
+    local pick = { key = row.key, kind = waiting and c.kind == "craft" and "wait" or c.kind, wait = waiting, score = score, conf = conf,
         listAt = waiting and waiting.T or row.sell,
         -- a recipe to level for: what learning it and the stations it lacks would cost (FRV-362: a learned recipe whose
         -- station asks for more skill than yours learns nothing)
@@ -2366,6 +2441,10 @@ local function EvaluateCraft(c)
         char = FM.CraftOtherChar(row.craft), charClass = row.craft.other and row.craft.charClass or nil }
     -- one 8h listing of the crafts and what you hold, at your confidence; a recipe to learn pays its price over 3 days
     pick.expected = expected * conf - (c.kind == "learn" and learnCost / LEARN_DAYS or 0) - stationCost
+    -- what a wait's listing brings, before those prices (FM.PickExpected; any other pick's is worked out from its numbers)
+    pick.waitListing = waiting and expected * conf or nil
+    pick.weekShort = weekShort -- a recipe you set whose week is short: its status warns (FM.PickStatus, FRV-750)
+    if weekShort then notes[#notes + 1] = weekShort end
     -- FRV-407: the station's price (or share) it pays; one an earlier pick buys that it would not pay for alone ties it
     -- to that pick ("Only do with Pick #1.", stationWith: the items of the picks it needs, FM.PickOnlyWithText)
     pick.stationCost = stationCost > 0 and stationCost or nil
@@ -3407,11 +3486,12 @@ local function ListedOut(row)
         from[1] and (": from " .. table_concat(from, " and ")) or "")
 end
 
--- A learned craft whose price is in a dip (the price now at most 85% of the usual one, which has a price on all 7 days:
--- FRV-781) that would earn your minimum profit per item (FRV-126) listed at 95% of the usual price: Craft and wait may
--- make it a pick although it earns too little now
+-- A craft or a recipe to learn (FRV-748) whose price now is at most 95% of the usual one, which has a price on all 7 days
+-- (FRV-781), and that would earn your minimum profit per item (FRV-126) listed at 95% of the usual price: a wait may make
+-- it a pick although it earns too little now (WaitInfo says whether it does)
 local function MayWait(row)
-    if not (row.usual and row.sell and row.cost) or not FM.UsualFullWeek(row) or (row.capped or row.sell) > DIP * row.usual then
+    if not (row.usual and row.sell and row.cost) or not FM.UsualFullWeek(row)
+        or (row.capped or row.sell) > WAIT_TABLE.SHALLOW * row.usual then
         return false
     end
     local unit = row.cost / FM.CraftYield(row.craft) -- per unit at the average yield (FRV-412)
@@ -3556,7 +3636,7 @@ local function Candidates(out, why, Break)
             return nil, "a material has no price"
         end
         if TooLittle(row) then heldLook = HeldLook(row, foreign, stationsOk and not stationOver and not stationNone) end
-        if TooLittle(row) and not heldLook and not (row.learned and MayWait(row)) then
+        if TooLittle(row) and not heldLook and not MayWait(row) then
             local makes = FM.CraftYield(row.craft)
             return nil, UnderProfit((row.profit or 0) / makes, row.cost / makes)
         elseif not FM.CraftInProf(row.craft, P.prof) then
@@ -3624,7 +3704,7 @@ local function Candidates(out, why, Break)
                 -- a station over your skill (FRV-362), or one with none on the AH (FRV-407), makes a recipe you could learn
                 -- now information only too
                 local info = stationOver or stationNone
-                return { kind = info and "level" or l.kind, row = row, learnCost = l.price, req = l.req,
+                return { kind = info and "level" or l.kind, row = row, dipOnly = TooLittle(row) or nil, learnCost = l.price, req = l.req,
                     skill = l.skill, level = l.level, charLevel = l.charLevel,
                     where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter,
                     costs = l.costs, paidIn = l.paidIn, station = stationOver,
@@ -3644,6 +3724,12 @@ local function Candidates(out, why, Break)
         local best, group, byRow, first, stock = nil, {}, {}, nil, nil
         local function Take(row, foreign)
             local c, notWhy = Judge(row, foreign)
+            -- a recipe not learned that earns too little now is a candidate only to learn it and wait (FRV-748): none to
+            -- level for, and the units held of it are no Stock pick, as before
+            if c and not row.learned and c.kind ~= "learn" and TooLittle(row) then
+                local makes = FM.CraftYield(row.craft)
+                c, notWhy = nil, UnderProfit((row.profit or 0) / makes, row.cost / makes)
+            end
             if c then
                 -- (a craft judged from held materials alone, FRV-782, after every other use of the item: the look may
                 -- give no pick, and then nothing else may be lost for it)
@@ -3673,7 +3759,15 @@ local function Candidates(out, why, Break)
         local c = byRow[group[1]]
         if group[2] then
             local sorted, entries = FM.SortCrafters(group, function(row) return byRow[row].route end)
+            -- (one who earns now, with a better yield, before one who could only wait: FRV-748)
             c = byRow[sorted[1]]
+            for i, row in ipairs(sorted) do
+                if not byRow[row].dipOnly then
+                    c = byRow[row]
+                    table.insert(entries, 1, table.remove(entries, i)) -- the Character column names the pick's one first
+                    break
+                end
+            end
             if best ~= 3 then c.crafters = entries end
         end
         -- a recipe to learn one of them knows already: when learning it gives no pick (it does not pay back), the units
@@ -4878,13 +4972,13 @@ local function SetCandidate(out, e)
     if not can[1] and not learn[1] then Read(FM.CrafterRows(found)) end
     if can[1] then
         local sorted, entries = FM.SortCrafters(can)
-        return { kind = "craft", row = sorted[1], crafters = entries }
+        return { kind = "craft", row = sorted[1], crafters = entries, dipOnly = TooLittle(sorted[1]) or nil }
     end
     if learn[1] then
         local sorted, entries = FM.SortCrafters(learn, function(row) return ways[row].route end)
         local row = sorted[1]
         local l = ways[row]
-        return { kind = "learn", row = row, crafters = entries, learnCost = l.price, req = l.req, skill = l.skill, level = l.level,
+        return { kind = "learn", row = row, crafters = entries, dipOnly = TooLittle(row) or nil, learnCost = l.price, req = l.req, skill = l.skill, level = l.level,
             charLevel = l.charLevel, where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter,
             costs = l.costs, paidIn = l.paidIn }
     end
@@ -4893,7 +4987,8 @@ end
 
 -- A pick's status as of now (FRV-188, the Picks tab's column after Expected): "loss" when it loses money (Expected
 -- under 0), "warn" when it earns less than your minimum profit (rule: the plan's Profit; its amount on all the pick's
--- units, FRV-635), else nil. sellNow: the
+-- units, FRV-635) or is a recipe to learn you set whose weighted week is short (pick.weekShort, FRV-750; the fourth
+-- value says why), else nil. sellNow: the
 -- price its item lists at in the pass shown when that pass is newer than the plan (a plan held by "Lock plan after
 -- refresh" after a scan): a craft, a vendor resell or a Stock pick reads its unit profit and Expected at it (a flip has
 -- its own AH check, a wait lists later). Of a pick that keeps units for other picks (FRV-722) only what it lists moves
@@ -4918,6 +5013,7 @@ function FM.PickStatus(pick, sellNow, rule)
         and not FM.PickEarns(rule, unit, pick.unitCost, units, total) then
         return "warn", expected, unit
     end
+    if type(pick.weekShort) == "string" then return "warn", expected, unit, pick.weekShort end
     return nil, expected, unit
 end
 
