@@ -20,6 +20,8 @@
 --     variant of the item needs no browse search. The client's names of the keys, else the links of their answers, tell
 --     which key is the variant's. One a complete browse answer does not list reads "none listed", a part of one tells
 --     nothing. The item as a whole: its three cheapest variants, its listings known up to the first one left out
+--   * a search of a category (FRV-732; World(true)): each variant the AH lists is a row with its name and the browse's price
+--     until it is selected, its own search needs no browse search first; more rows come while the list is at its end
 --   * only an answer the tab can use spares an item its own check: not the first batch another asker's search brought
 -- Whether the client answers the calls like this is the in-game test's job.
 
@@ -885,4 +887,78 @@ H.test("the Upgrades buy window finds its listing by the variant's key (FRV-759)
     w.FM.UpgradeBuyOpen(row)
     w.Wait(4)
     H.same({ w.FM.UpgradeBuyState().state, w.FM.UpgradeGone(row) }, { "gone", true }, "sold meanwhile: its key's answer is empty")
+end)
+
+H.test("a category searched: its variants as rows at the browse's prices, one selected turns live, more at the list's end (FRV-732)", function()
+    local w = World(true)
+    local FM = w.FM
+    local HEAD = { classID = 2, subClassID = 7 }
+    w.env.AuctionCategories = { { name = "Weapons", filters = { { classID = 2 } }, subCategories = { { name = "Sword", filters = { HEAD } } } },
+        { name = "Armor", filters = { { classID = 4 } } } }
+    local queries, send = {}, w.env.C_AuctionHouse.SendBrowseQuery
+    w.env.C_AuctionHouse.SendBrowseQuery = function(q)
+        queries[#queries + 1] = q
+        return send(q)
+    end
+    FM.GetSettings().buyList = "search"
+    FM.OpenTable("buy")
+    w.Wait(1)
+    local f = FM.TableUI.frame
+    local c = f.buyControls
+    H.same({ c.category.enabled, c.searchButton.enabled }, { true, true }, "on at the AH")
+    -- the category menu's entries by name, two levels
+    local entries = {}
+    local function Menu()
+        return { CreateRadio = function(_, name, isSelected, choose, data)
+            entries[#entries + 1] = { name = name, on = function() return isSelected(data) end, pick = function() choose(data) end }
+            return Menu()
+        end }
+    end
+    c.category.fillMenu(c.category, Menu())
+    local names = {}
+    for i, e in ipairs(entries) do names[i] = e.name .. (e.on() and "*" or "") end
+    H.eq(table.concat(names, ", "), "All categories*, Weapons, Sword, Armor", "every level, none chosen")
+    entries[3].pick()
+    H.same({ FM.BuyFilter().path, entries[3].on(), entries[1].on() }, { { "Weapons", "Sword" }, true, false }, "chosen")
+    H.eq(#queries, 0, "choosing asks for nothing")
+    c.min:SetText("30")
+    c.max:SetText("20")
+    w.ah.page = 1
+    UI.Fire(c.searchButton, "OnClick")
+    H.same({ #queries, queries[1].searchString, queries[1].minLevel, queries[1].maxLevel, queries[1].itemClassFilters },
+        { 1, "", 20, 30, { HEAD } }, "one query, without a text")
+    w.Wait(0)
+    H.eq(FM.BuyEmptyText(), "The Auction House is asked. Nothing comes? Press Search again.", "on its way")
+    w.Wait(0.4)
+    w.Wait(0.1) -- (under half a second each: the tab's loop has not asked for more)
+    H.eq(#FM.TableRowsOf("buy"), 1, "its first batch")
+    H.eq(FM.BuyFooterCount(1), "1 item, more on scrolling", "there is more")
+    w.Wait(2)
+    H.eq(w.Sent(), "browse , more", "asked for, as the list is at its end")
+    local rows = {}
+    for i, row in ipairs(FM.TableRowsOf("buy")) do
+        rows[i] = row.name .. " " .. tostring(row.cheapest) .. " " .. tostring(row.listed) .. " " .. Plain(FM.BUY_COLUMNS[4].text(row)):sub(1, 1)
+    end
+    H.same(rows, { "Gladius of the Boar 5100 1 ~", "Gladius of the Gorilla 5200 2 ~" }, "a row per variant, the browse's prices")
+    H.eq(FM.BuyFooterCount(2), "All 2 items", "all of it")
+    -- one row selected: its own key searched, the other row as it was
+    FM.BuySelect(FM.TableRowsOf("buy")[2])
+    w.Wait(2)
+    local boar, gorilla = unpack(FM.TableRowsOf("buy"))
+    H.eq(w.Sent(), "browse , more, plain 2488:60", "its key is known: no other browse search")
+    H.same({ gorilla.live, gorilla.cheapest, gorilla.listed, boar.live, boar.cheapest }, { true, 5200, 2, false, 5100 }, "live, the other not")
+    H.eq(w.Button(), "Buy 1", "as any row of the tab")
+    -- Recent
+    H.eq(FM.BuySearchText(FM.BuyHistory()[1]), "Weapons > Sword (level 20 to 30)", "kept")
+    local again
+    local root = { CreateButton = function(_, text, fn) again = again or { text = text, fn = fn } end, CreateDivider = function() end,
+        SetScrollMode = function() end, CreateTitle = function() end }
+    FM.BuySetFilter({})
+    c.recent.fillMenu(c.recent, root)
+    again.fn()
+    H.same({ #queries, queries[2].minLevel, queries[2].itemClassFilters, #FM.BuyHistory() }, { 2, 20, { HEAD }, 1 }, "picked: searched again")
+    -- away from the AH
+    w.env.FireEvent("AUCTION_HOUSE_CLOSED")
+    FM.BuyShow(f, true)
+    H.same({ c.category.enabled, c.searchButton.enabled }, { false, false }, "off")
 end)

@@ -14,8 +14,15 @@ local _, FM = ...
 --         flip's with its units and price, an Upgrades row's one piece of its variant, FRV-503)
 --       Search: the items whose name holds the search box's text, from the names Forever Marketplace knows (at once),
 --         and what one browse query of the AH found (FM.BuyBrowse: C_AuctionHouse.SendBrowseQuery, its answer by
---         AUCTION_HOUSE_BROWSE_RESULTS_UPDATED / _ADDED and GetBrowseResults)
---   * The search history: the last HISTORY_MAX texts searched, newest first, for the account (settings.buyHistory)
+--         AUCTION_HOUSE_BROWSE_RESULTS_UPDATED / _ADDED and GetBrowseResults). A search narrowed by a category, a level
+--         range or a filter (FRV-732) lists the AH's answer alone: the names known tell none of that. Each "of the ..."
+--         variant the AH answers is an item of its own (its key's bonus, scan/VariantKeys.lua)
+--   * The search's filter (B.filter, this session): { path = the category's names from the top ({ "Armor", "Plate" }; nil:
+--     all), min, max (levels, 0: none), usable, off = { [quality] = true } (0 to 4; 4, Epic, stands for the better ones
+--     too) }. The category is looked up by its names in Blizzard's AuctionCategories whenever it is needed, read only
+--   * A long answer comes in batches: the rest is asked for as the list is scrolled to its end (FM.BuyBrowseMore)
+--   * The search history: the last HISTORY_MAX searches, newest first, for the account (settings.buyHistory): the text, or
+--     for a narrowed one a filter's table with its text
 --   * FM.BuyTake: what the bar's units take from a ladder of others, cheapest first, up to its price and your gold
 --   * FM.BuyBought: units you just bought leave the Need of Selection and Flips (the plan's picks count their own)
 --   * FM.BuyOpenInAH: the item on Blizzard's own Buy page, after the game blocked a purchase from here (FRV-496)
@@ -41,10 +48,12 @@ FM.BUY_LISTS, FM.BUY_LIST_NAMES = LISTS, LIST_NAMES
 local HISTORY_MAX = 30 -- the search texts kept
 local SEARCH_MAX = 200 -- the most items the name search lists
 
--- selection = { title, items } sent from a row's menu; browse = the browse query sent last ({ text, at, mine, keys =
--- { [key] = { min, qty } } }): mine = no other browse query came after it; flips[key] = { n, live, part }: units bought since
+-- selection = { title, items } sent from a row's menu; browse = the browse query sent last ({ text, narrow (it had a filter),
+-- at, t, mine, keys = { [key] = { min, qty } }, rows = { { key, bonus, itemKey, min, qty }, ... } in the AH's order, byId =
+-- these by key and bonus, full (all of it came), asked (when more was asked for), answered }): mine = no other browse query came
+-- after it; filter: above; flips[key] = { n, live, part }: units bought since
 -- those answers, which the Flip tab's units do not know of yet
-local B = { selection = nil, browse = nil, flips = {} }
+local B = { selection = nil, browse = nil, filter = {}, flips = {} }
 FM.buyData = B -- for the tests
 
 local function IsNumber(v)
@@ -178,25 +187,44 @@ function FM.BuyNameSearch(text)
     return found
 end
 
--- The Search list: the name search, then what the browse query of this text found that it lacks
-local function SearchGroups(text)
-    local keys, seen = {}, {}
-    for _, key in ipairs(FM.BuyNameSearch(text)) do
-        seen[key] = true
-        keys[#keys + 1] = key
+-- A row of the browse answer as an item of the list: one variant with the name the client gives its key
+local function BrowseItem(row)
+    local item = { key = row.key, upTo = DropsTo(row.key) }
+    if row.bonus then
+        item.bonus, item.price = row.bonus, row.min
+        item.name = FM.ItemKeyName(row.itemKey) or Name(row.key)
     end
-    local browse = B.browse
+    return item
+end
+
+-- The Search list: of a narrowed search what the AH answered; else the name search, then what the browse query of this
+-- text found that it lacks. An item whose variants the AH answered is listed by them
+local function SearchGroups(text)
     local needle = type(text) == "string" and string_lower(strtrim and strtrim(text) or text) or ""
-    if browse and needle ~= "" and browse.text == needle and type(browse.keys) == "table" then
-        local more = {}
-        for key in pairs(browse.keys) do
+    local browse = B.browse
+    if not (browse and browse.text == needle) then browse = nil end
+    local items = {}
+    if browse and browse.narrow then
+        for _, row in ipairs(browse.rows) do items[#items + 1] = BrowseItem(row) end
+    elseif browse or not FM.BuyNarrow(B.filter) then
+        local variants, more, seen = {}, {}, {}
+        for _, row in ipairs(browse and browse.rows or {}) do
+            if row.bonus then variants[row.key] = {} end
+        end
+        for _, row in ipairs(browse and browse.rows or {}) do
+            if variants[row.key] then table.insert(variants[row.key], row) end
+        end
+        local keys = FM.BuyNameSearch(text)
+        for _, key in ipairs(keys) do seen[key] = true end
+        for key in pairs(browse and needle ~= "" and browse.keys or {}) do
             if not seen[key] then more[#more + 1] = key end
         end
         table_sort(more, function(a, b) return Name(a) < Name(b) end)
         for _, key in ipairs(more) do keys[#keys + 1] = key end
+        for _, key in ipairs(keys) do
+            for _, row in ipairs(variants[key] or { { key = key } }) do items[#items + 1] = BrowseItem(row) end
+        end
     end
-    local items = {}
-    for _, key in ipairs(keys) do items[#items + 1] = { key = key, upTo = DropsTo(key) } end
     return items[1] and { { id = "search", title = "Search", items = items } } or {}
 end
 
@@ -264,9 +292,136 @@ function FM.BuyBought(key, units, bonus)
     B.flips[key] = { n = n + units, live = live, part = part }
 end
 
+---------------------------------------------------------------- the search's category and filters (FRV-732)
+
+local QUALITIES = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic" }
+local BEST = 4 -- Epic: Legendary and Artifact go with it
+
+-- The filter of the search as the controls have it (the table itself)
+function FM.BuyFilter()
+    return B.filter
+end
+
+-- Whether a filter leaves anything out
+function FM.BuyNarrow(filter)
+    return filter.path ~= nil or (filter.min or 0) > 0 or (filter.max or 0) > 0 or filter.usable == true
+        or filter.off ~= nil and next(filter.off) ~= nil
+end
+
+-- A copy with only what a filter holds (a saved one may be of anybody's making)
+local function CopyFilter(from)
+    local out = {}
+    if type(from) ~= "table" then return out end
+    for _, name in ipairs(type(from.path) == "table" and from.path or {}) do
+        if type(name) ~= "string" then break end
+        out.path = out.path or {}
+        out.path[#out.path + 1] = name
+    end
+    for _, field in ipairs({ "min", "max" }) do
+        if IsNumber(from[field]) and from[field] > 0 then out[field] = math_floor(from[field]) end
+    end
+    if from.usable == true then out.usable = true end
+    for quality = 0, BEST do
+        if type(from.off) == "table" and from.off[quality] == true then
+            out.off = out.off or {}
+            out.off[quality] = true
+        end
+    end
+    return out
+end
+
+function FM.BuySetFilter(filter)
+    B.filter = CopyFilter(filter)
+end
+
+-- Blizzard's categories as they are now ({} while its Auction House is not loaded), without the WoW Token's, which no
+-- browse query asks for. Read only: nothing is written into them or kept of them
+local function Categories(of)
+    local list = of and of.subCategories
+    if not of then list = _G.AuctionCategories end
+    local out = {}
+    for _, category in ipairs(type(list) == "table" and list or {}) do
+        local token = type(category.flags) == "table" and category.flags.WOW_TOKEN_FLAG
+        if type(category.name) == "string" and not token then out[#out + 1] = category end
+    end
+    return out
+end
+FM.BuyCategories = Categories
+
+-- The category of these names from the top, nil when there is none now
+local function CategoryOf(path)
+    local category
+    for _, name in ipairs(path) do
+        local found
+        for _, sub in ipairs(Categories(category)) do
+            if sub.name == name then
+                found = sub
+                break
+            end
+        end
+        if not found then return nil end
+        category = found
+    end
+    return category
+end
+
+-- The browse query of a text and a filter, built as Blizzard's does (AuctionHouseFrameMixin:SendBrowseQueryInternal): the
+-- category's item classes, its implicit filter after the checked ones, the level range. nil and why when it asks for nothing
+function FM.BuyQuery(text, filter, sorts)
+    if text == "" and not filter.path then return nil, "type a name or choose a category" end
+    local query = FM.BrowseQuery(text, sorts)
+    local enum = Enum and Enum.AuctionHouseFilter or {}
+    local filters = {}
+    if filter.usable then filters[1] = enum.UsableOnly or 2 end
+    for i, quality in ipairs(query.filters) do -- (Poor is the first)
+        if not (filter.off and filter.off[math_min(i - 1, BEST)]) then filters[#filters + 1] = quality end
+    end
+    if #filters == (filter.usable and 1 or 0) then return nil, "no quality is checked in Filter" end
+    query.filters = filters
+    local min, max = filter.min or 0, filter.max or 0
+    if max > 0 and min > max then min, max = max, min end
+    query.minLevel, query.maxLevel = min, max
+    if filter.path then
+        local category = CategoryOf(filter.path)
+        if not category then return nil, "it has no category " .. table.concat(filter.path, " > ") .. " now" end
+        if category.implicitFilter then filters[#filters + 1] = category.implicitFilter end
+        if type(category.filters) == "table" then
+            query.itemClassFilters = {}
+            for i, of in ipairs(category.filters) do
+                query.itemClassFilters[i] = { classID = of.classID, subClassID = of.subClassID, inventoryType = of.inventoryType }
+            end
+        end
+    end
+    return query
+end
+
+-- A filter's levels, "level 20 to 30", "level 20 and up", "up to level 30"; nil without any
+local function LevelText(filter)
+    local min, max = filter.min or 0, filter.max or 0
+    if max > 0 and min > max then min, max = max, min end
+    if min > 0 and max > 0 then return "level " .. min .. " to " .. max end
+    if min > 0 then return "level " .. min .. " and up" end
+    return max > 0 and "up to level " .. max or nil
+end
+
+-- A search as Recent shows it: "silver", "Armor > Plate: silver", "Armor > Plate (level 20 to 30, usable only, no Poor)"
+function FM.BuySearchText(search)
+    if type(search) == "string" then return search end
+    local text, filter = type(search.text) == "string" and search.text or "", CopyFilter(search)
+    local path = filter.path and table.concat(filter.path, " > ")
+    local out = path and (text ~= "" and path .. ": " .. text or path) or text
+    local more = { LevelText(filter) }
+    if filter.usable then more[#more + 1] = "usable only" end
+    for quality = 0, BEST do
+        if filter.off and filter.off[quality] then more[#more + 1] = "no " .. QUALITIES[quality] end
+    end
+    return out .. (more[1] and " (" .. table.concat(more, ", ") .. ")" or "")
+end
+FM.BUY_QUALITIES = QUALITIES
+
 ---------------------------------------------------------------- the search history
 
--- The saved texts, newest first (a table, never nil)
+-- The saved searches, newest first (a table, never nil): texts, and tables { text, path, min, max, usable, off }
 function FM.BuyHistory()
     local s = FM.GetSettings()
     if not FM.db then
@@ -277,17 +432,24 @@ function FM.BuyHistory()
     return s.buyHistory
 end
 
--- A text searched goes first in the history (the same text in another case once), at most HISTORY_MAX kept
-function FM.BuyRemember(text)
+-- A search goes first in the history (the same one in another case once), at most HISTORY_MAX kept; filter: nil for none
+function FM.BuyRemember(text, filter)
     if type(text) ~= "string" then return false end
     text = strtrim and strtrim(text) or text
-    if text == "" then return false end
-    local list = FM.BuyHistory()
-    local lower = string_lower(text)
-    for i = #list, 1, -1 do
-        if type(list[i]) ~= "string" or string_lower(list[i]) == lower then table.remove(list, i) end
+    filter = CopyFilter(filter)
+    if text == "" and not filter.path then return false end
+    local search = text
+    if FM.BuyNarrow(filter) then
+        filter.text = text
+        search = filter
     end
-    table.insert(list, 1, text)
+    local list = FM.BuyHistory()
+    local lower = string_lower(FM.BuySearchText(search))
+    for i = #list, 1, -1 do
+        local old = list[i]
+        if type(old) ~= "string" and type(old) ~= "table" or string_lower(FM.BuySearchText(old)) == lower then table.remove(list, i) end
+    end
+    table.insert(list, 1, search)
     for i = #list, HISTORY_MAX + 1, -1 do list[i] = nil end
     return true
 end
@@ -315,17 +477,19 @@ function FM.BuyBrowseHeld()
     return nil
 end
 
--- One browse query of the AH for the text (the item names that hold it, every quality, no level range), its answer
--- added to the Search list; true when it went out, else false and why
+-- One browse query of the AH for the text (the item names that hold it) and the filter, its answer added to the Search
+-- list; true when it went out, else false and why
 function FM.BuyBrowse(text)
     if type(text) ~= "string" then return false, "no text" end
     text = strtrim and strtrim(text) or text
-    if text == "" then return false, "no text" end
+    local query, no = FM.BuyQuery(text, B.filter, Sorts())
+    if not query then return false, no end
     local why = FM.BuyBrowseHeld()
     if why then return false, why end
-    B.browse = { text = string_lower(text), at = GetTime(), mine = true, keys = {} }
+    B.browse = { text = string_lower(text), narrow = FM.BuyNarrow(B.filter), at = GetTime(), t = FM.Now(), mine = true, keys = {},
+        rows = {}, byId = {} }
     sending = true
-    local ok = pcall(C_AuctionHouse.SendBrowseQuery, FM.BrowseQuery(text, Sorts()))
+    local ok = pcall(C_AuctionHouse.SendBrowseQuery, query)
     sending = false
     if not ok then
         B.browse = nil
@@ -334,13 +498,27 @@ function FM.BuyBrowse(text)
     return true
 end
 
+-- A row added to what the list shows of the answer: each variant by itself, the same one at two item levels once
+local function AddRow(browse, key, itemKey, min, qty)
+    local bonus = FM.VariantBonus and FM.VariantBonus(itemKey) or nil
+    local id = key .. "|" .. (bonus or "")
+    local row = browse.byId[id]
+    if not row then
+        row = { key = key, bonus = bonus, itemKey = itemKey, qty = 0 }
+        browse.byId[id] = row
+        browse.rows[#browse.rows + 1] = row
+    end
+    if min and (not row.min or min < row.min) then row.min = min end
+    row.qty = row.qty + qty
+end
+
 -- The rows of a browse answer into the browse query's keys: every quality and variant of an item ID is one key, its
--- cheapest listing and all its units. full: every row so far (GetBrowseResults; the keys start again), else the rows
--- a later batch added (AUCTION_HOUSE_BROWSE_RESULTS_ADDED). Returns how many new keys it added
+-- cheapest listing and all its units; and into its rows, one per variant. full: every row so far (GetBrowseResults; the keys
+-- start again), else the rows a later batch added (AUCTION_HOUSE_BROWSE_RESULTS_ADDED). Returns how many new keys it added
 function FM.BuyBrowseRows(rows, full)
     local browse = B.browse
     if not (browse and browse.mine) then return 0 end
-    if full then browse.keys = {} end
+    if full then browse.keys, browse.rows, browse.byId = {}, {}, {} end
     local n = 0
     for _, row in ipairs(type(rows) == "table" and rows or {}) do
         local itemKey = type(row) == "table" and row.itemKey
@@ -353,18 +531,52 @@ function FM.BuyBrowseRows(rows, full)
                 browse.keys[key] = e
                 n = n + 1
             end
-            if IsNumber(row.minPrice) and row.minPrice > 0 and (not e.min or row.minPrice < e.min) then e.min = row.minPrice end
-            if IsNumber(row.totalQuantity) then e.qty = e.qty + row.totalQuantity end
+            local min = IsNumber(row.minPrice) and row.minPrice > 0 and row.minPrice or nil
+            local qty = IsNumber(row.totalQuantity) and row.totalQuantity or 0
+            if min and (not e.min or min < e.min) then e.min = min end
+            e.qty = e.qty + qty
+            AddRow(browse, key, itemKey, min, qty)
         end
     end
-    if (n > 0 or full) and FM.BuyBrowsed then FM.BuyBrowsed() end
+    browse.answered, browse.asked = true, nil
+    local ok, all = pcall(function() return C_AuctionHouse.HasFullBrowseResults() end)
+    browse.full = not ok or FM.IsSecret(all) or all ~= false -- (not told: nothing more is asked for)
+    if FM.BuyBrowsed then FM.BuyBrowsed() end
     return n
 end
 
--- What the browse answer said of an item: { min, qty }, nil when it did not list it
-function FM.BuyBrowseOf(key)
+-- What the browse answer said of an item, or of one variant of it (bonus): { min, qty }, nil when it did not list it; second
+-- value when the search went out
+function FM.BuyBrowseOf(key, bonus)
     local browse = B.browse
-    return browse and browse.keys and browse.keys[key] or nil
+    if not browse then return nil end
+    return bonus and browse.byId[key .. "|" .. bonus] or not bonus and browse.keys[key] or nil, browse.t
+end
+
+-- How the answer of the list's search stands: "asked" (on its way), "more" (longer than what came), "all"; nil without
+-- one for this text, or once another browse query took its place before its end
+function FM.BuyBrowseState(text)
+    local browse = B.browse
+    if not browse or browse.text ~= string_lower(strtrim and strtrim(text) or text) then return nil end
+    if browse.full then return "all" end
+    if not browse.mine then return nil end
+    return browse.answered and "more" or "asked"
+end
+
+-- Whether the list's answer is a narrowed search's: the list is it alone
+function FM.BuyBrowseNarrow()
+    return B.browse ~= nil and B.browse.narrow
+end
+
+local MORE_WAIT = 5 -- seconds without the next batch: it may be asked for again
+
+-- The list is scrolled to its end: the next batch of a longer answer, as Blizzard's list asks for it. true when it went out
+function FM.BuyBrowseMore()
+    local browse, ah = B.browse, C_AuctionHouse
+    if not (browse and browse.mine and browse.answered and not browse.full and ah.RequestMoreBrowseResults) then return false end
+    if browse.asked and GetTime() - browse.asked < MORE_WAIT or FM.BuyBrowseHeld() then return false end
+    browse.asked = GetTime()
+    return (pcall(ah.RequestMoreBrowseResults))
 end
 
 local browseHooked = false
@@ -372,10 +584,14 @@ local function HookBrowse()
     local ah = C_AuctionHouse
     if browseHooked or not (ah and ah.SendBrowseQuery and hooksecurefunc) then return end
     browseHooked = true
-    -- anyone else's browse query (Blizzard's search bar, another AddOn): its answer is not ours
-    hooksecurefunc(ah, "SendBrowseQuery", function()
-        if not sending and B.browse then B.browse.mine = false end
-    end)
+    -- anyone else's browse query (Blizzard's search bar, another AddOn, the search queue's): its answer is not ours
+    for _, name in ipairs({ "SendBrowseQuery", "SearchForFavorites", "SearchForItemKeys" }) do
+        if ah[name] then
+            hooksecurefunc(ah, name, function()
+                if not sending and B.browse then B.browse.mine = false end
+            end)
+        end
+    end
 end
 
 FM.On("AUCTION_HOUSE_SHOW", HookBrowse)
@@ -390,6 +606,12 @@ end)
 
 FM.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function(added)
     FM.BuyBrowseRows(added, false)
+end)
+
+-- The client loaded a key's data: a variant's row gets its name
+FM.On("ITEM_KEY_ITEM_INFO_RECEIVED", function(itemID)
+    local browse = B.browse
+    if browse and IsNumber(itemID) and browse.keys[tostring(itemID)] and FM.BuyBrowsed then FM.BuyBrowsed() end
 end)
 
 -- One item on Blizzard's own Buy page: C_AuctionHouse.SearchForItemKeys with its item keys (FM.BrowseKeys), whose answer

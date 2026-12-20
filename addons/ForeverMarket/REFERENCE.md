@@ -4375,7 +4375,8 @@ numbers and the order of Check all; `ui/Buy.lua` the tab's columns, rows, row to
 listings panel and the bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the
 branches that call them); the panel's frames are the Sell tab's too (`ui/Listings.lua`, FRV-734). No call into `AuctionHouseFrame`: only `C_AuctionHouse` functions and events.
 
-* **Layout:** the list on the left (540 px, `FM.BUY_LIST_W`), the selected row's listings on the right, the bar under
+* **Layout:** the filter row, under it the search's line (1.202, FRV-732; the header, the list and the panel start one row
+  lower for it, `ListShift`), then the list on the left (540 px, `FM.BUY_LIST_W`), the selected row's listings on the right, the bar under
   both (the last two rows, as Sell's post bar)
 * **Lists** (the List dropdown right of the search box, saved for the account as `buyList`, Plan by default):
   * **Plan**: one group per pick of the plan shown (not the picks out of its scope, `pick.extra`, or hidden for now),
@@ -4394,18 +4395,37 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     Buy tab hidden, or with nothing to buy at the AH. Two "of the ..." variants of one item are two rows, each with its
     own listings
   * **Search**: typing into the search box shows it: the items whose name holds the text (any case) from the names
-    Forever Marketplace knows, at once, sorted by name (at most 200). **Enter** also asks the AH: one
-    `C_AuctionHouse.SendBrowseQuery({ searchString, sorts = { Price, Name } })` (`SecretArguments` AllowedWhenUntainted,
+    Forever Marketplace knows, at once, sorted by name (at most 200). **Enter** or **Search** also asks the AH: one
+    `C_AuctionHouse.SendBrowseQuery` (`FM.BuyQuery`; by price, then name) (`SecretArguments` AllowedWhenUntainted,
     no `HasRestrictions`; Blizzard's search bar builds the same query), its answer from
     `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` (`GetBrowseResults`) and `_ADDED`: every row of an item ID is one key (its
-    cheapest `minPrice`, all its `totalQuantity`), added after the known names. A browse query anyone else sends after
+    cheapest `minPrice`, all its `totalQuantity`), added after the known names; an item with "of the ..." variants is one
+    row per variant instead (1.202, FRV-732: the item key's `itemSuffix`, `scan/VariantKeys.lua`), with the variant's name,
+    price and units. The rows keep the browse's prices ("~") until one is selected. A browse query anyone else sends after
     ours (Blizzard's search bar, another AddOn: `hooksecurefunc` on `SendBrowseQuery`) makes its answer not ours. The
-    text searched goes into **Recent** (the dropdown left of List): the last 30, newest first, the same text in
+    search goes into **Recent** (the dropdown left of List): the last 30, newest first, the same one in
     another case once, saved for the account as `buyHistory`; a click searches it again, "Clear the history" empties it
+* **The search's line** (1.202, FRV-732), under the search box, for the session (`FM.BuyFilter()`): nothing in it asks the
+  AH before Enter or Search
+  * **Category**: "All categories", then Blizzard's own `AuctionCategories` as they are at that moment, with their
+    subcategories as submenus; each level can be chosen itself. Read only, without the WoW Token's; off while the AH is
+    closed. A category needs no text
+  * **Level** from and to: empty is no limit, a range the wrong way round is turned
+  * **Filter**: Usable only (off) and the qualities Poor to Epic (all on; "Epic and better" stands for Legendary and
+    Artifact too). "Filter (2)" counts what differs from that. With no quality checked nothing is asked, and the chat says so
+  * A search with any of them lists the AH's answer alone, in no way the names Forever Marketplace knows: those tell no
+    category
+  * **Long answers** come in batches (`HasFullBrowseResults`): while the list is at its end the tab's loop asks for the
+    next one (`FM.BuyBrowseMore`, `RequestMoreBrowseResults`; one at a time, again after 5 s without it, and not while the
+    throttle is busy). The footer reads "120 items, more on scrolling", then "All 342 items". Once another browse query
+    was sent (Blizzard's search bar, a check that looks for an item's variants) the rest cannot come any more
+  * **Recent** keeps the category, the levels and the filters with the text, as "Armor > Plate: silver" or "Armor (level 20
+    to 30, usable only, no Poor)": a table in `buyHistory` (`{ text, path, min, max, usable, off }`), a plain text a string
+    as before
 * **Only what is left to buy** (a checkbox, on by default, `buyLeftOnly`): hides the rows whose Need is 0
 * **Columns:** Item (its quality's color, the watch eye) | Need (the units still to buy; "-" on a list without a number)
   | Up to (the most to pay per unit) | Cheapest (the cheapest unit of others now: green at or under Up to, orange above
-  it; a grey "~" before it while the price is the latest snapshot's, not checked live) | Listed (the units of others;
+  it; a grey "~" before it while the price is the latest snapshot's or a search's, not checked live) | Listed (the units of others;
   yours in the row tooltip, which holds what no column shows: the listings of others now, yours, the units at or under
   Up to and where the prices are from; Need, Up to and Listed lines until 1.151, FRV-551; no sections of its own in
   Settings > Tooltips: one Market block, the master switches it). Each column sorts; a group stays together under its heading (Plan, and a list of more than one group), its
@@ -4424,7 +4444,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     meant for the check does not buy
   * **a purchase**: the item bought once more, 1.5 s after it (one that failed: at once). The row the selection moves on
     to is not checked by itself
-  * **Enter** in the search box: the browse query; its rows keep that price until you select one
+  * **Enter** or **Search**: the browse query; its rows keep that price until you select one
 
   Nothing starts by time, when the AH opens or when the tab shows again. Which search fits the item is the search
   queue's rule (below). The answers (`FM.live`, scan/Search.lua, which calls `FM.BuySearched`) price the rows and the

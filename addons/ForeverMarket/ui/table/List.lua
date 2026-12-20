@@ -445,7 +445,7 @@ end
 
 -- From Render: the list where the tab's rows go, its rows (new ones at the tab's place), the frames in view filled
 -- again. The rows run from under the header (Picks: under its budget row and summary; Flip and Upgrades with their age
--- line, Auctions with its bar) to the window's last row line (Sell and Buy: above their bar); the bar right of them,
+-- line, Auctions with its bar, Buy with its search line) to the window's last row line (Sell and Buy: above their bar); the bar right of them,
 -- inside the window's inset (Buy and Sell: left of their listings panel)
 local function ListUpdate(tab)
     local box = list.box
@@ -587,6 +587,12 @@ local function AmountEditKey(key)
     return Open()
 end
 T.AmountEditKey = AmountEditKey
+
+-- Whether the tab's list is scrolled to its end (Buy asks the AH for more then, FRV-732); also while all of it fits
+function T.ListAtEnd(tab)
+    if not (list.box and list.tab and list.tab.id == tab.id and list.holder:IsShown()) then return false end
+    return (list.last or 0) >= #list.elements
+end
 
 -- Handed on to the files after this one
 T.CreateList, T.ListUpdate, T.ListShow, T.ListRange, T.ListForget = CreateList, ListUpdate, ListShow, ListRange, ListForget

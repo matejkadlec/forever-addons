@@ -26,10 +26,10 @@ end
 -- Picks: its budget row (FRV-95) and its summary line take the header's place, the header and the list move down two
 -- rows (Flip and Upgrades: their age line when the listings are old, view.stale: one row; Auctions: the bar of
 -- Undercut scan and Cancel undercut, one row, FRV-51; Level up: its route's summary line, one row, FRV-539; Farm: its
--- line while its numbers are not yours yet, FRV-701)
+-- line while its numbers are not yours yet, FRV-701; Buy: its search line, FRV-732)
 local function ListShift(tab)
     if tab.picks then return 2 * ROW_H end
-    if tab.auctions or tab.levelUp then return ROW_H end -- Level up: its route's summary line (FRV-539)
+    if tab.auctions or tab.levelUp or tab.buy then return ROW_H end -- Level up: its route's summary line (FRV-539)
     return ((tab.id == "flips" or tab.upgrades or tab.farm) and view.stale) and ROW_H or 0
 end
 
@@ -446,7 +446,9 @@ local function FooterText(total, tab)
         text = text .. (count == 1 and " item" or " items") -- "1-20 of 34 items" (FRV-50)
     elseif tab.buy then
         -- "1-20 of 34 items  ·  12 of 34 checked live" (FRV-97, ui/Buy.lua)
-        text = text .. (count == 1 and " item" or " items") .. (FM.BuyFooterNote and FM.BuyFooterNote() or "")
+        -- a search of the AH (FRV-732): "120 items, more on scrolling", "All 342 items"
+        text = FM.BuyFooterCount and FM.BuyFooterCount(count) or text .. (count == 1 and " item" or " items")
+        text = text .. (FM.BuyFooterNote and FM.BuyFooterNote() or "")
     elseif tab.auctions then
         -- "1-20 of 34 auctions  ·  30 running (...), 4 undercut, ..." (FRV-136, ui/Auctions.lua)
         text = text .. (count == 1 and " auction" or " auctions") .. (FM.AuctionsFooterNote and FM.AuctionsFooterNote() or "")

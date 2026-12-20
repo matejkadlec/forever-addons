@@ -8,6 +8,8 @@
 --   * Favorites and Watchlist: no number; a watch's "Drops to" price is Up to
 --   * Search: the items whose name holds the text, any case, sorted by name, then what the browse query of that text
 --     found; a browse answer after another query of anyone else is not ours
+--   * a search with a category, levels or filters (FRV-732): its query as Blizzard builds it, the AH's answer alone, the
+--     next batch only once the one before came; Recent keeps them, reads as one line, takes the texts of before
 --   * the history: the newest text first, the same text in another case once, at most 30
 --   * the bar: its units take the cheapest listings of others up to its price and your gold; what is short is said
 --   * Selection keeps the units and price sent with an item, two "of the ..." variants of one item are two rows; what you
@@ -195,6 +197,112 @@ H.test("the history: newest first, a text in another case once, at most 30", fun
     local list = FM.BuyHistory()
     H.same({ #list, list[1], list[30] }, { 30, "text 40", "text 11" }, "30 kept")
     H.eq(FM.GetSettings().buyHistory, list, "saved for the account")
+end)
+
+-- Blizzard's categories as its file makes them: names, filters, subcategories, an implicit filter, the WoW Token's flag
+local PLATE = { { classID = 4, subClassID = 4, inventoryType = 1 }, { classID = 4, subClassID = 4, inventoryType = 5 } }
+local function Categories()
+    return {
+        { name = "Weapons", filters = { { classID = 2 } } },
+        { name = "Armor", filters = { { classID = 4 } }, subCategories = {
+            { name = "Plate", filters = PLATE, subCategories = { { name = "Head", filters = { PLATE[1] } } } },
+            { name = "Old", filters = { { classID = 4, subClassID = 9 } }, implicitFilter = 4 } } },
+        { name = "WoW Token", flags = { WOW_TOKEN_FLAG = true } },
+    }
+end
+
+-- The AH for browse searches: sent = its queries, more = how often more was asked for, full = whether all of it came
+local function Browser(FM, env)
+    local ah = { sent = {}, more = 0, full = true, rows = {} }
+    env.Enum = env.Enum or {}
+    env.Enum.AuctionHouseSortOrder = { Price = 0, Name = 1 }
+    env.C_AuctionHouse = { SendBrowseQuery = function(q) ah.sent[#ah.sent + 1] = q end, GetBrowseResults = function() return ah.rows end,
+        HasFullBrowseResults = function() return ah.full end, RequestMoreBrowseResults = function() ah.more = ah.more + 1 end }
+    FM.ahOpen = true
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    return ah
+end
+
+H.test("Search: the query of a category, levels and filters, as Blizzard's browse query (FRV-732)", function()
+    local FM, env = Load()
+    env.AuctionCategories = Categories()
+    local function Query(text, filter) return FM.BuyQuery(text, filter, {}) end
+    local all = { 6, 7, 8, 9, 10, 11, 12 }
+    local q = Query("", { path = { "Armor", "Plate" } })
+    H.same(q, { searchString = "", sorts = {}, minLevel = 0, maxLevel = 0, filters = all, itemClassFilters = PLATE }, "a category alone")
+    H.eq(q.itemClassFilters ~= PLATE and q.itemClassFilters[1] ~= PLATE[1], true, "a copy: Blizzard's table is never handed on")
+    H.same(Query("", { path = { "Armor", "Plate", "Head" } }).itemClassFilters, { PLATE[1] }, "its last level")
+    H.same(Query("silver", { path = { "Armor", "Old" }, usable = true }).filters, { 2, 6, 7, 8, 9, 10, 11, 12, 4 },
+        "Usable only, the qualities, the category's implicit filter last")
+    q = Query("silver", { min = 30, max = 20, off = { [0] = true, [4] = true } })
+    H.same({ q.minLevel, q.maxLevel, q.filters, q.itemClassFilters == nil }, { 20, 30, { 7, 8, 9 }, true },
+        "a range the wrong way round, no Poor, no Epic nor better; no category")
+    q = Query("silver", { min = 30 })
+    H.same({ q.minLevel, q.maxLevel }, { 30, 0 }, "from 30 on")
+    H.same({ Query("", {}) }, { nil, "type a name or choose a category" }, "nothing to ask for")
+    H.same({ Query("", { min = 20 }) }, { nil, "type a name or choose a category" }, "a level alone is no search")
+    H.same({ Query("a", { off = { [0] = true, true, true, true, true } }) }, { nil, "no quality is checked in Filter" }, "no quality")
+    H.same({ Query("", { path = { "Armor", "Cloth" } }) }, { nil, "it has no category Armor > Cloth now" }, "a category that is gone")
+    env.AuctionCategories = nil
+    H.same({ FM.BuyCategories(), Query("", { path = { "Armor" } }) }, { {}, nil, "it has no category Armor now" }, "the AH not loaded")
+    env.AuctionCategories = Categories()
+    local names = {}
+    for i, category in ipairs(FM.BuyCategories()) do names[i] = category.name end
+    H.same(names, { "Weapons", "Armor" }, "without the WoW Token")
+    H.same(env.AuctionCategories, Categories(), "and nothing written into them")
+end)
+
+H.test("Search: a narrowed one lists the AH's answer alone, more of it as it is asked for (FRV-732)", function()
+    local FM, env = Load()
+    env.AuctionCategories = Categories()
+    local ah = Browser(FM, env)
+    FM.BuySetFilter({ path = { "Armor", "Plate" } })
+    H.same(FM.BuyGroups("search", "leather"), {}, "the names known tell no category: nothing before the answer")
+    H.eq(FM.BuyBrowseState(""), nil, "nothing asked")
+    H.same({ FM.BuyBrowse("") }, { true }, "asked without a text")
+    H.same({ FM.BuyBrowseState(""), FM.BuyBrowseMore(), ah.more }, { "asked", false, 0 }, "no more before its first rows")
+    ah.full = false
+    ah.rows = { { itemKey = { itemID = 4234 }, minPrice = 900, totalQuantity = 1 }, { itemKey = { itemID = 2318 }, minPrice = 50, totalQuantity = 2 } }
+    env.FireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    H.eq(Keys(FM.BuyGroups("search", "")[1]), "4234=nil@nil 2318=nil@nil", "the AH's, in its order")
+    H.same(FM.BuyGroups("search", "x"), {}, "another text is another search")
+    H.same({ FM.BuyBrowseState(""), FM.BuyBrowseMore(), FM.BuyBrowseMore(), ah.more }, { "more", true, false, 1 }, "one batch at a time")
+    env.clock = env.clock + 6
+    H.same({ FM.BuyBrowseMore(), ah.more }, { true, 2 }, "one that never came is asked for again")
+    ah.full = true
+    env.FireEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", { { itemKey = { itemID = 2589 }, minPrice = 10, totalQuantity = 5 } })
+    H.eq(Keys(FM.BuyGroups("search", "")[1]), "4234=nil@nil 2318=nil@nil 2589=nil@nil", "added to the rows")
+    H.same({ FM.BuyBrowseState(""), FM.BuyBrowseMore(), ah.more }, { "all", false, 2 }, "all of it came: no more")
+    -- another browse query took its place: no more rows of ours can come
+    ah.full = false
+    FM.BuyBrowse("")
+    env.FireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    env.C_AuctionHouse.SendBrowseQuery({ searchString = "Wool" })
+    H.same({ FM.BuyBrowseState(""), FM.BuyBrowseMore(), ah.more }, { nil, false, 2 }, "its rest is gone")
+    H.eq(#FM.BuyGroups("search", "")[1].items, 2, "its rows stay")
+end)
+
+H.test("Recent: a search keeps its category and filters, reads as one line, stands once; texts of before stay (FRV-732)", function()
+    local FM = Load()
+    FM.GetSettings().buyHistory = { "leather", 5, { text = "silver", path = { "Armor", "Plate" } } }
+    H.eq(FM.BuySearchText(FM.BuyHistory()[3]), "Armor > Plate: silver", "a category and a text")
+    FM.BuyRemember("Silver", { path = { "Armor", "Plate" } })
+    FM.BuyRemember("", { path = { "Armor" }, min = 20, max = 30, usable = true, off = { [0] = true } })
+    FM.BuyRemember("silver", {})
+    FM.BuyRemember("wool", { min = 40 })
+    FM.BuyRemember("wool", { max = 40 })
+    H.eq(FM.BuyRemember("", { min = 20 }), false, "no text and no category: no search")
+    local texts = {}
+    for i, search in ipairs(FM.BuyHistory()) do texts[i] = FM.BuySearchText(search) end
+    H.eq(table.concat(texts, " | "), "wool (up to level 40) | wool (level 40 and up) | silver"
+        .. " | Armor (level 20 to 30, usable only, no Poor) | Armor > Plate: Silver | leather", "newest first, each once")
+    local saved = FM.BuyHistory()[4]
+    FM.BuySetFilter(saved)
+    H.same(FM.BuyFilter(), { path = { "Armor" }, min = 20, max = 30, usable = true, off = { [0] = true } }, "picked: its filter again")
+    FM.BuyFilter().path[1] = "Weapons"
+    H.eq(saved.path[1], "Armor", "a copy: the saved search stays")
+    FM.BuySetFilter("leather")
+    H.eq(FM.BuyNarrow(FM.BuyFilter()), false, "a text alone: every filter off")
 end)
 
 H.test("the bar: its units take the cheapest listings of others up to its price", function()
