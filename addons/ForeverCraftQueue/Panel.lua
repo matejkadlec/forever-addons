@@ -2,7 +2,7 @@ local _, ns = ...
 
 local L = ns.L
 
--- The queue panel: every queued row across your professions (icon, name, profession and what the bags allow, the
+-- The queue panel: every queued row across your professions (icon, name, profession and what its materials allow, the
 -- count box, up / down / remove), Process queue (Stop while a run goes, Continue while it waits for a key press) and
 -- Clear queue with its confirmation, the status of the run or the next step, and above it a line when your bags lack
 -- room for the queue's products (ns.Space, FRV-653). Docked to the right of the
@@ -38,20 +38,68 @@ local SWITCH_TIME = 3
 local frame
 -- The rows the list was built for (recipe IDs in order); the same list only refills its rows
 local listSig
+-- What each row has when Process queue comes to it (ns.Materials), as of the last redraw
+local materials
 -- GetTime() of the moment the profession window's hiding closed the docked panel, else nil
 local hiddenAt
 
 -- Colors of the second line of a row
 local GREY = { 0.62, 0.62, 0.62 }
 local RED = { 1, 0.3, 0.3 }
--- The bag space line when you can make the room yourself
+-- The bag space line when you can make the room yourself, and a row whose missing materials you can craft
 local ORANGE = { 1, 0.6, 0.1 }
 
 --------------------------------------------------------------------------------
 -- Rows
 --------------------------------------------------------------------------------
 
--- Show a row's materials (have / needed for every craft left) in the tooltip
+-- A row's materials as of the last redraw (ns.QueueMaterials)
+local function MaterialOf(row)
+    local material = materials and materials.rows[row.recipeID]
+    if not material then
+        materials = ns.Materials()
+        material = materials.rows[row.recipeID]
+    end
+    return material
+end
+
+local function ItemName(itemID, name)
+    return name or ns.NameOf(itemID) or string_format(L.UNKNOWN_ITEM, itemID)
+end
+
+-- One material in the row's tooltip: what there is for it when the queue comes to the row / what it needs, under it
+-- where the units come from, what the rows above take of a short one and what you could craft of it
+local function AddMaterial(line)
+    local crafted = line.offer and line.have + line.offer.units >= line.need
+    local color = line.short and (crafted and ORANGE or RED) or { 1, 1, 1 }
+    GameTooltip:AddDoubleLine(ItemName(line.itemID, line.name), string_format("%d / %d", line.have, line.need), 1, 1, 1,
+        color[1], color[2], color[3])
+    if #line.from > 0 then
+        local parts = {}
+        if line.bags > 0 then
+            parts[1] = string_format(line.bags < line.held and L.ROW_TOOLTIP_LEFT or L.ROW_TOOLTIP_IN_BAGS, line.bags)
+        end
+        for _, source in ipairs(line.from) do
+            local row = ns.Queue()[source.index]
+            parts[#parts + 1] = string_format(L.ROW_TOOLTIP_FROM, source.units, row and row.name or "?", source.index)
+        end
+        GameTooltip:AddLine("  " .. table_concat(parts, " + "), GREY[1], GREY[2], GREY[3], true)
+    end
+    if line.short and line.bags < line.held then
+        GameTooltip:AddLine("  " .. string_format(L.ROW_TOOLTIP_USED, line.held - line.bags, line.held),
+            GREY[1], GREY[2], GREY[3], true)
+    end
+    if line.offer then
+        local names = {}
+        for index, reagent in ipairs(line.offer.maker.reagents) do
+            names[index] = ItemName(reagent.itemID, reagent.name)
+        end
+        GameTooltip:AddLine("  " .. string_format(L.ROW_TOOLTIP_CRAFTABLE, line.offer.units, table_concat(names, ", ")),
+            ORANGE[1], ORANGE[2], ORANGE[3], true)
+    end
+end
+
+-- Show a row's materials (there / needed for every craft left) in the tooltip
 local function ShowRowTooltip(rowFrame)
     local row = ns.Queue()[rowFrame.index]
     if not row then
@@ -65,24 +113,29 @@ local function ShowRowTooltip(rowFrame)
         GameTooltip:AddLine(string_format(L.ROW_TOOLTIP_COOLDOWN, ns.FormatDuration(cooldown)), RED[1], RED[2], RED[3],
             true)
     end
-    local lines = ns.ReagentLines(row, ns.CountOf)
+    local material = MaterialOf(row)
+    local lines = material.lines
     if #lines == 0 then
         GameTooltip:AddLine(L.ROW_TOOLTIP_NO_REAGENTS, GREY[1], GREY[2], GREY[3], true)
     else
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(string_format(L.ROW_TOOLTIP_MATERIALS, row.count))
+        -- whether the rows above have a part in it: they make a material or take some of it
+        local shared = false
         for _, line in ipairs(lines) do
-            local name = line.name or ns.NameOf(line.itemID) or string_format(L.UNKNOWN_ITEM, line.itemID)
-            local color = line.short and RED or { 1, 1, 1 }
-            GameTooltip:AddDoubleLine(name, string_format("%d / %d", line.have, line.need), 1, 1, 1,
-                color[1], color[2], color[3])
+            AddMaterial(line)
+            shared = shared or #line.from > 0 or line.bags < line.held
         end
-        local craftable = ns.Craftable(row, ns.CountOf)
         GameTooltip:AddLine(" ")
-        if craftable < row.count then
-            GameTooltip:AddLine(string_format(L.ROW_TOOLTIP_CAN_MAKE, craftable, row.count), RED[1], RED[2], RED[3])
+        if material.craftable < row.count then
+            local color = material.status == "craft" and ORANGE or RED
+            GameTooltip:AddLine(string_format(shared and L.ROW_TOOLTIP_CAN_MAKE_QUEUE or L.ROW_TOOLTIP_CAN_MAKE,
+                material.craftable, row.count), color[1], color[2], color[3], true)
         else
-            GameTooltip:AddLine(L.ROW_TOOLTIP_ALL, 0.3, 1, 0.3)
+            GameTooltip:AddLine(shared and L.ROW_TOOLTIP_ALL_QUEUE or L.ROW_TOOLTIP_ALL, 0.3, 1, 0.3, true)
+        end
+        for _, offer in ipairs(material.offers) do
+            GameTooltip:AddLine(string_format(L.ROW_TOOLTIP_OFFER, offer.crafts, offer.maker.name or "?"), 0.3, 1, 0.3, true)
         end
     end
     GameTooltip:AddLine(L.ROW_TOOLTIP_HINT, GREY[1], GREY[2], GREY[3], true)
@@ -199,6 +252,13 @@ local function BuildRow(rowFrame)
     sub:SetWordWrap(false)
     rowFrame.sub = sub
 
+    -- a click queues what the row lacks and you can craft (the tooltip says what)
+    rowFrame:SetScript("OnClick", function(self)
+        local row = ns.Queue()[self.index]
+        if row then
+            ns.QueueOffers(row.recipeID)
+        end
+    end)
     rowFrame:SetScript("OnEnter", ShowRowTooltip)
     rowFrame:SetScript("OnLeave", HideTooltip)
 end
@@ -212,7 +272,8 @@ local function FillRow(rowFrame)
     end
     rowFrame.icon:SetTexture(row.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
     rowFrame.name:SetText(row.name)
-    local craftable = ns.Craftable(row, ns.CountOf)
+    local material = MaterialOf(row)
+    local craftable = material.craftable
     local cooldown = ns.CooldownOf(row.recipeID, row.skillLine)
     if cooldown then
         rowFrame.sub:SetText(string_format(L.ROW_COOLDOWN, row.profession, ns.FormatDuration(cooldown)))
@@ -220,6 +281,9 @@ local function FillRow(rowFrame)
     elseif craftable >= row.count then
         rowFrame.sub:SetText(row.profession)
         rowFrame.sub:SetTextColor(GREY[1], GREY[2], GREY[3])
+    elseif material.status == "craft" then
+        rowFrame.sub:SetText(string_format(L.ROW_CRAFT_FIRST, row.profession))
+        rowFrame.sub:SetTextColor(ORANGE[1], ORANGE[2], ORANGE[3])
     elseif craftable >= 1 then
         rowFrame.sub:SetText(string_format(L.ROW_CAN_MAKE, row.profession, craftable, row.count))
         rowFrame.sub:SetTextColor(RED[1], RED[2], RED[3])
@@ -234,6 +298,10 @@ local function FillRow(rowFrame)
     end
     rowFrame.up:SetEnabled(rowFrame.index > 1)
     rowFrame.down:SetEnabled(rowFrame.index < #queue)
+    -- an open tooltip follows
+    if GameTooltip:IsOwned(rowFrame) then
+        ShowRowTooltip(rowFrame)
+    end
 end
 
 -- The list's element initializer: data = { index }
@@ -361,6 +429,7 @@ function ns.UpdatePanel()
         return
     end
     local queue = ns.Queue()
+    materials = ns.Materials()
     local ids = {}
     for index, row in ipairs(queue) do
         ids[index] = row.recipeID

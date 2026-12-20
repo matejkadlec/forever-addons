@@ -2,10 +2,13 @@ local _, ns = ...
 
 -- Your bags as the bag space check reads them (FRV-653; the check itself is Space.lua, without game calls): the normal
 -- bags, the Reagent Bag and other special bags (a herb bag, a quiver), each recipe's product, stack sizes, and the last
--- answer, worked out again only when your bags or the queue changed. The bank is never counted.
+-- answer, worked out again only when your bags or the queue changed. The bank is never counted. Also what the rows'
+-- materials need of the client (FRV-789; the count is Core.lua's): the recipes you know and each row's materials.
 
 local ipairs = ipairs
+local pairs = pairs
 local pcall = pcall
+local select = select
 local type = type
 local string_format = string.format
 local table_concat = table.concat
@@ -50,11 +53,11 @@ end
 
 local products = {}
 
--- What one craft of a recipe makes: itemID, units (the most it can make); nil for an enchantment or an unknown recipe
+-- What one craft of a recipe makes: itemID, the most units and the least; nil for an enchantment or an unknown recipe
 local function ProductOf(recipeID)
     local product = products[recipeID]
     if product then
-        return product.itemID, product.count
+        return product.itemID, product.count, product.least
     end
     local api = C_TradeSkillUI
     if not (api and api.GetRecipeSchematic) then
@@ -69,10 +72,10 @@ local function ProductOf(recipeID)
     if not itemID or itemID < 1 or (enchant and schematic.recipeType == enchant) then
         return nil
     end
-    local count = Num(schematic.quantityMax) or 1
-    product = { itemID = itemID, count = count >= 1 and count or 1 }
+    local count, least = Num(schematic.quantityMax) or 1, Num(schematic.quantityMin) or 1
+    product = { itemID = itemID, count = count >= 1 and count or 1, least = least >= 1 and least or 1 }
     products[recipeID] = product
-    return product.itemID, product.count
+    return product.itemID, product.count, product.least
 end
 
 -- True for an item the Reagent Bag takes: the client marks it as a crafting reagent
@@ -98,6 +101,149 @@ local function FitsFamily(itemID, family)
         return false
     end
     return bit.band(itemFamily, family) ~= 0
+end
+
+--------------------------------------------------------------------------------
+-- Recipes you know (FRV-789)
+--------------------------------------------------------------------------------
+
+-- The game lists recipes only for the profession window that is open (GetFilteredRecipeIDs, narrowed by the window's
+-- search and filters), so the learned ones seen there are kept per character (ForeverCraftQueueDB.known) and only
+-- added to. What each makes and needs is read from its schematic when a row asks for it.
+
+-- Seconds after the window's events before its list is read (they come in bursts)
+local WINDOW_SETTLE = 0.5
+
+-- itemID -> the known recipes that make it ({ recipeID, skillLine, profession, count }), nil until a row asks or after a
+-- new recipe
+local makers
+
+-- A recipe's name and icon: the profession window's, else its spell's
+local function RecipeLook(recipeID)
+    local api = C_TradeSkillUI
+    local ok, info
+    if api and api.GetRecipeInfo then
+        ok, info = pcall(api.GetRecipeInfo, recipeID)
+    end
+    info = ok and type(info) == "table" and info or {}
+    local name, icon = info.name, info.icon
+    if ns.IsSecret(name) or type(name) ~= "string" or name == "" then
+        name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(recipeID)
+    end
+    if not Num(icon) then
+        icon = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(recipeID)
+    end
+    if ns.IsSecret(name) or type(name) ~= "string" then
+        name = nil
+    end
+    return name, Num(icon)
+end
+
+-- The skill lines of the professions you have now as a set, nil when the client does not tell (a profession you gave
+-- up keeps its saved recipes, but they are not offered)
+local function YourSkillLines()
+    if not (GetProfessions and GetProfessionInfo) then
+        return nil
+    end
+    local lines
+    local indexes = { GetProfessions() }
+    for position = 1, 10 do
+        local index = Num(indexes[position])
+        local skillLine = index and Num((select(7, GetProfessionInfo(index))))
+        if skillLine then
+            lines = lines or {}
+            lines[skillLine] = true
+        end
+    end
+    return lines
+end
+
+-- The recipes you know that make an item, with their materials (Core.lua's makersOf); one whose materials the client
+-- does not tell is left out
+local function MakersOf(itemID)
+    if not makers then
+        makers = {}
+        for skillLine, profession in pairs(ns.KnownRecipes()) do
+            for recipeID in pairs(profession.recipes) do
+                local product, _, least = ProductOf(recipeID)
+                if product then
+                    local list = makers[product] or {}
+                    makers[product] = list
+                    list[#list + 1] = { recipeID = recipeID, skillLine = skillLine, profession = profession.name, count = least }
+                end
+            end
+        end
+        for _, list in pairs(makers) do
+            table.sort(list, function(a, b) return a.recipeID < b.recipeID end)
+        end
+    end
+    local yours
+    local found = {}
+    for _, maker in ipairs(makers[itemID] or {}) do
+        yours = yours or YourSkillLines() or false
+        if not yours or yours[maker.skillLine] then
+            if not maker.reagents or #maker.reagents == 0 then
+                maker.reagents = ns.ReadReagents(maker.recipeID)
+                maker.name, maker.icon = RecipeLook(maker.recipeID)
+                maker.name = maker.name or ns.NameOf(itemID)
+            end
+            if #maker.reagents > 0 then
+                found[#found + 1] = maker
+            end
+        end
+    end
+    return found
+end
+
+-- Keep the learned recipes the open profession window lists (your own window only)
+local function ReadWindow()
+    local api = C_TradeSkillUI
+    local skillLine = ns.OpenSkillLine()
+    if not (skillLine and api.GetFilteredRecipeIDs and api.GetRecipeInfo)
+        or (api.IsTradeSkillGuildMember and api.IsTradeSkillGuildMember() == true) then
+        return
+    end
+    local ok, ids = pcall(api.GetFilteredRecipeIDs)
+    if not ok or type(ids) ~= "table" then
+        return
+    end
+    local known = ns.KnownRecipes()
+    local profession = known[skillLine]
+    local added = false
+    for _, recipeID in ipairs(ids) do
+        if not ns.IsSecret(recipeID) and ns.IsPositiveInteger(recipeID)
+            and not (profession and profession.recipes[recipeID]) then
+            local okInfo, info = pcall(api.GetRecipeInfo, recipeID)
+            if okInfo and type(info) == "table" and not ns.IsSecret(info.learned) and info.learned == true then
+                if not profession then
+                    local base = api.GetBaseProfessionInfo()
+                    local name = type(base) == "table" and base.professionName
+                    profession = { name = not ns.IsSecret(name) and type(name) == "string" and name or nil, recipes = {} }
+                    known[skillLine] = profession
+                end
+                profession.recipes[recipeID] = true
+                added = true
+            end
+        end
+    end
+    if added then
+        makers = nil
+        ns.RequestRefresh()
+    end
+end
+
+local windowQueued = false
+
+-- The profession window opened or its list changed: read it in a moment
+function ns.WindowRecipesSoon()
+    if windowQueued then
+        return
+    end
+    windowQueued = true
+    C_Timer.After(WINDOW_SETTLE, function()
+        windowQueued = false
+        ReadWindow()
+    end)
 end
 
 --------------------------------------------------------------------------------
@@ -261,4 +407,40 @@ function ns.SpaceDebug()
         parts[#parts + 1] = string_format("missing %d", answer.missing)
     end
     return table_concat(parts, ", ")
+end
+
+--------------------------------------------------------------------------------
+-- Each row's materials (FRV-789)
+--------------------------------------------------------------------------------
+
+-- What the play of the materials asks the game: of a product only the units a craft makes for sure count
+local MATERIALS_GAME = {
+    countOf = ns.CountOf,
+    cooldownOf = ns.CooldownOf,
+    makersOf = MakersOf,
+    productOf = function(recipeID)
+        local itemID, _, least = ProductOf(recipeID)
+        return itemID, least
+    end
+}
+
+local materials
+
+-- What every row of the queue has when Process queue comes to it (Core.lua: ns.QueueMaterials). For a moment after a
+-- craft the last answer stays, as for the bag space: the craft has left the queue and its product is not in the bags
+-- yet. fresh: of this very moment in any case
+function ns.Materials(fresh)
+    local queue = ns.Queue()
+    if fresh then
+        return ns.QueueMaterials(queue, MATERIALS_GAME)
+    end
+    local keep = materials ~= nil and GetTime() < holdUntil
+    for _, row in ipairs(queue) do
+        -- a row added in that moment is not in it
+        keep = keep and materials.rows[row.recipeID] ~= nil
+    end
+    if not keep then
+        materials = ns.QueueMaterials(queue, MATERIALS_GAME)
+    end
+    return materials
 end

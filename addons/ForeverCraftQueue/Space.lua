@@ -42,48 +42,6 @@ local NO_LIMIT = 10000
 local SMALL = 0.01
 
 --------------------------------------------------------------------------------
--- The crafts ahead
---------------------------------------------------------------------------------
-
--- The batches the queue makes with the materials at hand, in the order Process queue crafts them: { row, casts }. Products
--- count as materials of the rows after them; a row on cooldown or out of materials is passed over
-local function Batches(queue, game)
-    local units, left, batches = {}, {}, {}
-    local function CountOf(itemID)
-        if not units[itemID] then
-            units[itemID] = game.countOf(itemID) or 0
-        end
-        return units[itemID]
-    end
-    for index, row in ipairs(queue) do
-        left[index] = not (game.cooldownOf and game.cooldownOf(row.recipeID, row.skillLine)) and row.count or 0
-    end
-    while true do
-        local batch
-        for index, row in ipairs(queue) do
-            local casts = left[index] > 0 and math_min(left[index], ns.Craftable(row, CountOf)) or 0
-            if casts >= 1 then
-                left[index] = left[index] - casts
-                batch = { row = row, casts = casts }
-                break
-            end
-        end
-        if not batch then
-            return batches
-        end
-        for _, reagent in ipairs(batch.row.reagents) do
-            units[reagent.itemID] = CountOf(reagent.itemID) - reagent.need * batch.casts
-        end
-        local product, count = game.productOf(batch.row.recipeID)
-        if product then
-            batch.product, batch.count = product, count
-            units[product] = CountOf(product) + count * batch.casts
-        end
-        batches[#batches + 1] = batch
-    end
-end
-
---------------------------------------------------------------------------------
 -- Playing the crafts through
 --------------------------------------------------------------------------------
 
@@ -627,7 +585,7 @@ end
 -- Of several ways the one with the fewest items wins, then stacking (it takes no room of the Reagent Bag); both together
 -- only when neither is enough alone.
 function ns.CheckSpace(queue, bags, game)
-    local batches = Batches(queue, game)
+    local batches = ns.PlayQueue(queue, game).batches
     if #batches == 0 then
         return nil
     end

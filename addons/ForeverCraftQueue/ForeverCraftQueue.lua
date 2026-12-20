@@ -209,6 +209,7 @@ local function InitializeSavedData()
     end
     queue = ns.CleanQueue(ForeverCraftQueueDB.queue)
     ForeverCraftQueueDB.queue = queue
+    ForeverCraftQueueDB.known = ns.CleanKnown(ForeverCraftQueueDB.known)
     ForeverCraftQueueDB.trace = CleanTrace(ForeverCraftQueueDB.trace)
 end
 
@@ -220,6 +221,11 @@ end
 -- This character's queue (empty before ADDON_LOADED)
 function ns.Queue()
     return queue
+end
+
+-- The recipes this character is known to have learned, per profession (Core.lua: ns.CleanKnown)
+function ns.KnownRecipes()
+    return type(ForeverCraftQueueDB) == "table" and ForeverCraftQueueDB.known or {}
 end
 
 -- True while the AddOn is on (and its saved data is loaded)
@@ -576,14 +582,14 @@ function ns.PutRecipe(info, count, beforeID)
     return row, before
 end
 
--- Queue count crafts of a recipe read from the profession window (ProfessionButton.lua); a queued recipe's row is set
--- to count
-function ns.AddRecipe(info, count)
+-- Queue count crafts of a recipe read from the profession window (ProfessionButton.lua) or offered for a row
+-- (ns.QueueOffers; beforeID: that row's recipe, its material goes right before it); a queued recipe's row is set to count
+function ns.AddRecipe(info, count, beforeID)
     if not ns.IsEnabled() then
         ns.PrintError(string_format(L.ERROR_ADD_DISABLED, ADDON_DISPLAY_NAME, SLASH_COMMAND))
         return
     end
-    local row, before = ns.PutRecipe(info, count)
+    local row, before = ns.PutRecipe(info, count, beforeID)
     if not row then
         ns.PrintError(L.ERROR_ADD)
         return
@@ -593,6 +599,14 @@ function ns.AddRecipe(info, count)
         ns.Print(L.UPDATED, queued .. string_format(L.UPDATED_BEFORE, before))
     else
         ns.Print(L.ADDED, queued)
+    end
+end
+
+-- A click on a row: queue what it lacks and you can craft from your bags, right above it (nothing when there is none)
+function ns.QueueOffers(recipeID)
+    local material = ns.Materials(true).rows[recipeID]
+    for _, offer in ipairs(material and material.offers or {}) do
+        ns.AddRecipe(offer.maker, ns.OfferCount(queue, offer, recipeID), recipeID)
     end
 end
 
@@ -753,7 +767,12 @@ local function HaltText(action)
     -- the game's own words for it, when it gave any
     local said = text and string_format(" (%s)", text) or ""
     if reason == "missing" then
-        return string_format(L.WHY_MISSING, ns.ShortText(row, CountOf, NameOf), name)
+        local material = ns.Materials(true).rows[row.recipeID]
+        local short = ns.ShortText(row, material and material.unitsOf or CountOf, NameOf)
+        if material and material.status == "craft" then
+            return string_format(L.WHY_CRAFT_FIRST, name, short)
+        end
+        return string_format(L.WHY_MISSING, short, name)
     elseif reason == "cooldown" then
         return string_format(L.WHY_COOLDOWN, name, ns.FormatDuration(action.cooldown))
     elseif reason == "early" then
@@ -1128,6 +1147,7 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
     elseif event == "TRADE_SKILL_SHOW" then
         tradeSkillOpen = true
         closedAt = nil
+        ns.WindowRecipesSoon()
         if runner.active then
             Trace("TRADE_SKILL_SHOW")
         end
@@ -1190,6 +1210,8 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
             castAt = GetTime()
         elseif event == "BAG_UPDATE_DELAYED" then
             ns.SpaceBagsChanged()
+        elseif event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
+            ns.WindowRecipesSoon()
         end
         -- the recipe list, your bags, a fight or a cast changed what the next step is
         ns.RequestRefresh()
@@ -1292,10 +1314,12 @@ local function PrintDebug()
         lines[#lines + 1] = string_format("next step: %s row %d (%s)%s", step.action, step.index, step.row.name,
             step.casts and (" x" .. step.casts) or "")
     end
+    local materials = ns.Materials(true)
     for index, row in ipairs(queue) do
         local cooldown = CooldownOf(row.recipeID, row.skillLine)
-        lines[#lines + 1] = string_format("%d. %s x%d (recipe %d, %s %d), materials for %d%s", index, row.name,
-            row.count, row.recipeID, row.profession, row.skillLine, ns.Craftable(row, CountOf),
+        local material = materials.rows[row.recipeID]
+        lines[#lines + 1] = string_format("%d. %s x%d (recipe %d, %s %d), materials for %d (%s)%s", index, row.name,
+            row.count, row.recipeID, row.profession, row.skillLine, material.craftable, material.status,
             cooldown and (", cooldown " .. ns.FormatDuration(cooldown)) or "")
     end
     -- the end of the run's trace (the whole of it is in the saved file)

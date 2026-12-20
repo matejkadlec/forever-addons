@@ -21,6 +21,7 @@ local pcall = pcall
 local type = type
 local math_floor = math.floor
 local math_max = math.max
+local string_format = string.format
 local CreateFrame = CreateFrame
 
 -- The tooltip's red line, Blizzard's red font color when it is there
@@ -70,6 +71,7 @@ local function ReadReagents(recipeID)
     end
     return reagents
 end
+ns.ReadReagents = ReadReagents
 
 -- The recipe the crafting page shows, as the queue's row data ({ recipeID, name, icon, skillLine, profession,
 -- reagents }), or nil when there is none or it cannot be crafted from your own window
@@ -140,14 +142,29 @@ local function BoxCount()
     return 1
 end
 
--- A button's tooltip: its title and what it does, and for the add buttons in red why they are off while the bags
--- hold the materials for none
+-- How many crafts of the selected recipe the queue's products cover while Create All shows 0 (the rows in the queue make
+-- what your bags lack, FRV-789); 0 when they do not. info: the recipe, read when not given
+local function CoveredByQueue(info)
+    if #ns.Queue() == 0 then
+        return 0
+    end
+    info = info or ns.ReadSelectedRecipe()
+    return info and ns.CoveredCrafts(ns.Materials(), info, ns.CountOf) or 0
+end
+
+-- A button's tooltip: its title and what it does, and for the add buttons, while the bags hold the materials for none,
+-- that the queue makes them or in red why the buttons are off
 local function ShowTooltip(owner, title, text, needsMaterials)
     GameTooltip:SetOwner(owner, "ANCHOR_TOP")
     GameTooltip:SetText(title, 1, 1, 1)
     GameTooltip:AddLine(text, nil, nil, nil, true)
     if needsMaterials and CraftableCount() < 1 then
-        GameTooltip:AddLine(L.ADD_TOOLTIP_NONE, RED_R, RED_G, RED_B, true)
+        local covered = CoveredByQueue()
+        if covered >= 1 then
+            GameTooltip:AddLine(string_format(L.ADD_TOOLTIP_COVERED, covered), 0.3, 1, 0.3, true)
+        else
+            GameTooltip:AddLine(L.ADD_TOOLTIP_NONE, RED_R, RED_G, RED_B, true)
+        end
     end
     GameTooltip:Show()
 end
@@ -167,8 +184,9 @@ local function ShowOpenTooltip(self)
     ShowTooltip(self, L.OPEN_TOOLTIP_TITLE, L.OPEN_TOOLTIP, false)
 end
 
--- Queue the selected recipe while the bags hold the materials for at least one craft: with the count Create All
--- shows (all) or the count box's number; a queued recipe is set to it
+-- Queue the selected recipe while the bags, or the queue's products, hold the materials for at least one craft: with the
+-- count Create All shows (all; where it shows 0, what the queue's products cover) or the count box's number; a queued
+-- recipe is set to it
 local function QueueSelected(all)
     local info = ns.ReadSelectedRecipe()
     if not info then
@@ -176,6 +194,9 @@ local function QueueSelected(all)
         return
     end
     local craftable = CraftableCount()
+    if craftable < 1 then
+        craftable = CoveredByQueue(info)
+    end
     if craftable < 1 then
         ns.PrintError(L.ERROR_ADD_NONE)
         return
@@ -244,7 +265,7 @@ local function TextWidth(button)
 end
 
 -- Show both add buttons while the page shows a recipe you can craft (Blizzard shows its Create button then), usable
--- while the bags hold the materials for at least one, and Open Queue whenever the AddOn is on
+-- while the bags or the queue's products hold the materials for at least one, and Open Queue whenever the AddOn is on
 function ns.UpdateAddButton()
     if not addButton then
         return
@@ -271,7 +292,7 @@ function ns.UpdateAddButton()
     width = math_max(width, TextWidth(allButton), TextWidth(addButton))
     allButton:SetWidth(width)
     addButton:SetWidth(width)
-    local usable = CraftableCount() >= 1
+    local usable = CraftableCount() >= 1 or CoveredByQueue() >= 1
     allButton:SetEnabled(usable)
     addButton:SetEnabled(usable)
     -- a tooltip open on a button follows the bags

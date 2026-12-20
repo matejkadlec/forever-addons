@@ -4,7 +4,7 @@ local H = require("harness")
 -- queue as one press that crafts row after row and across two professions (FRV-220), Stop, a batch that ends early,
 -- a craft started outside the queue, a game that wants a key press for a craft or for opening a profession (the wait
 -- for a press, the mouse wheel, what is remembered), blocked calls, crafts leaving the queue on
--- UNIT_SPELLCAST_SUCCEEDED, short materials, combat, requirements, cooldowns, Clear queue with its confirmation, the
+-- UNIT_SPELLCAST_SUCCEEDED, short materials, each row's materials in the panel (FRV-789), combat, requirements, cooldowns, Clear queue with its confirmation, the
 -- saved queue at load and the slash commands. The client's answers are faked here; whether the live client gives them
 -- like this is the in-game test's job.
 
@@ -13,16 +13,23 @@ local FILES = { "Locale.lua", "Core.lua", "Space.lua", "ForeverCraftQueue.lua", 
 
 local LEATHERWORKING, COOKING = 165, 185
 local BOOTS, CLOAK, MEAT = 9207, 3760, 6680
+local HIDE, HELMET = 10482, 10546
 local LIGHT_LEATHER, THREAD, BEAR_FLANK = 2318, 2320, 3173
+local THICK_HIDE, SALT, CURED = 8169, 8150, 8172
 
 local PROFESSION_NAMES = { [LEATHERWORKING] = "Leatherworking", [COOKING] = "Cooking" }
 local RECIPES = {
     [BOOTS] = { name = "Dusky Boots", skillLine = LEATHERWORKING,
         reagents = { { LIGHT_LEATHER, 8 }, { THREAD, 2 } } },
     [CLOAK] = { name = "Hillman's Cloak", skillLine = LEATHERWORKING, reagents = { { LIGHT_LEATHER, 4 } } },
-    [MEAT] = { name = "Smoked Bear Meat", skillLine = COOKING, reagents = { { BEAR_FLANK, 1 } } }
+    [MEAT] = { name = "Smoked Bear Meat", skillLine = COOKING, reagents = { { BEAR_FLANK, 1 } } },
+    -- output: the item it makes, for the tests that need to know (FRV-789)
+    [HIDE] = { name = "Cured Thick Hide", skillLine = LEATHERWORKING, output = CURED,
+        reagents = { { THICK_HIDE, 1 }, { SALT, 1 } } },
+    [HELMET] = { name = "Wild Leather Helmet", skillLine = LEATHERWORKING, reagents = { { CURED, 1 } } }
 }
-local ITEM_NAMES = { [LIGHT_LEATHER] = "Light Leather", [THREAD] = "Coarse Thread", [BEAR_FLANK] = "Bear Meat" }
+local ITEM_NAMES = { [LIGHT_LEATHER] = "Light Leather", [THREAD] = "Coarse Thread", [BEAR_FLANK] = "Bear Meat",
+    [THICK_HIDE] = "Thick Hide", [SALT] = "Deeprock Salt", [CURED] = "Cured Thick Hide" }
 
 -- Load the AddOn with the faked client; returns ns, env and what the fakes recorded
 local function Load(options)
@@ -65,7 +72,13 @@ local function Load(options)
             end
             -- a slot of another type (a finishing reagent) is not a normal material
             slots[#slots + 1] = { reagentType = 2, quantityRequired = 1, reagents = { { itemID = 99999 } } }
-            return { reagentSlotSchematics = slots }
+            local output = RECIPES[id].output
+            return { reagentSlotSchematics = slots, outputItemID = output, quantityMin = output and 1, quantityMax = output and 1 }
+        end,
+        -- the window's list (env.listed, every one learned but env.unlearned)
+        GetFilteredRecipeIDs = function() return env.listed or {} end,
+        GetRecipeInfo = function(id)
+            return { recipeID = id, name = RECIPES[id].name, icon = 132539, learned = env.unlearned ~= id }
         end,
         -- the faked game opens a profession inside the call (the old one closes, the new one shows), unless
         -- env.openLater (the test opens it), options.openFails (it answers false) or env.openNeedsPress outside a
@@ -1499,6 +1512,169 @@ H.test("an item the client has not loaded is asked for once, its answer brings t
     env.FireEvent("ITEM_DATA_LOAD_RESULT", CLOTH, true)
     env.FlushTimers()
     H.same(ns.Space(), { missing = 1, stack = { CLOTH }, move = {} }, "then stack it")
+end)
+
+--------------------------------------------------------------------------------
+-- Each row's materials in the panel (FRV-789)
+--------------------------------------------------------------------------------
+
+-- The panel with its rows built: rows[index] is a row's frame, filled anew by each redraw; tip holds the lines of the
+-- tooltip shown last ("left   right" for a double line)
+local function ShowRows(ns, env)
+    local rows, tip, init = {}, {}, nil
+    env.CreateScrollBoxListLinearView = function()
+        local view = env.CreateFrame()
+        view.SetElementInitializer = function(_, _, fn) init = fn end
+        return view
+    end
+    env.GameTooltip.SetText = function(_, text) tip = { text } end
+    env.GameTooltip.AddLine = function(_, text) tip[#tip + 1] = text end
+    env.GameTooltip.AddDoubleLine = function(_, left, right) tip[#tip + 1] = left .. "   " .. right end
+    ns.ShowPanel()
+    local scrollBox = env.ForeverCraftQueueFrame.scrollBox
+    scrollBox.SetDataProvider = function(_, data)
+        rows = {}
+        for index, entry in ipairs(data) do
+            rows[index] = env.CreateFrame("Button")
+            rows[index].HasFocus = function() return false end
+            init(rows[index], entry)
+            rows[index].count.HasFocus = function() return false end
+        end
+    end
+    scrollBox.ForEachFrame = function(_, fn) for _, row in ipairs(rows) do fn(row) end end
+    local function Sub(index) return rows[index].sub:GetText() end
+    local function Tip(index)
+        rows[index].scripts.OnEnter(rows[index])
+        return table.concat(tip, "\n")
+    end
+    local function Click(index) rows[index].scripts.OnClick(rows[index]) end
+    return Sub, Tip, Click
+end
+
+local function Has(text, part, what)
+    H.eq(text:find(part, 1, true) ~= nil, true, (what or part) .. " in:\n" .. text)
+end
+
+H.test("the ticket's queue: the helmets count the hides the row above still makes", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    local Sub, Tip = ShowRows(ns, env)
+    env.bags = { [CURED] = 8, [THICK_HIDE] = 3, [SALT] = 3 }
+    Queue(ns, env, HIDE, 3)
+    Queue(ns, env, HELMET, 10)
+    H.eq(Sub(2), "Leatherworking", "not short")
+    local tip = Tip(2)
+    Has(tip, "Cured Thick Hide   10 / 10")
+    Has(tip, "8 in your bags + 2 from Cured Thick Hide (row 1)")
+    Has(tip, "Your bags and the rows above cover every craft.")
+    -- a craft leaves the queue before its product is in the bags: no moment of "missing"
+    ns.SetQueueCount(1, 2)
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", HIDE, 1)
+    ns.Refresh()
+    H.eq(Sub(2), "Leatherworking", "the last answer stays")
+    env.bags = { [CURED] = 9, [THICK_HIDE] = 2, [SALT] = 2 }
+    env.clock = env.clock + 1
+    ns.Refresh()
+    H.eq(Sub(2), "Leatherworking", "and the product is there")
+    Has(Tip(2), "9 in your bags + 1 from Cured Thick Hide (row 1)")
+    -- the row below makes them too late
+    ns.MoveQueueRow(2, -1)
+    H.eq(Sub(1), "Leatherworking: materials for 9 of 10", "above the hides")
+end)
+
+H.test("two rows share a material: the tooltip says what the rows above take, /fcq debug counts the same", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    local Sub, Tip = ShowRows(ns, env)
+    env.bags = { [LIGHT_LEATHER] = 20, [THREAD] = 4 }
+    Queue(ns, env, BOOTS, 2)
+    Queue(ns, env, CLOAK, 3)
+    H.eq(Sub(1), "Leatherworking", "the boots have theirs")
+    H.eq(Sub(2), "Leatherworking: materials for 1 of 3", "the cloaks the rest")
+    local tip = Tip(2)
+    Has(tip, "Light Leather   4 / 12")
+    Has(tip, "16 of your 20 go to the rows above")
+    Has(tip, "Your bags and the rows above allow 1 of 3 crafts.")
+    env.printed = {}
+    env.SlashCmdList.FCQ("debug")
+    H.eq(#Printed(env, "materials for 1 (short)"), 1, "debug")
+end)
+
+H.test("a material you can craft from your bags: orange, and a click queues it above the row", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    local Sub, Tip, Click = ShowRows(ns, env)
+    env.bags = { [CURED] = 8, [THICK_HIDE] = 5, [SALT] = 5, [BEAR_FLANK] = 1 }
+    Queue(ns, env, MEAT, 1)
+    Queue(ns, env, HELMET, 10)
+    H.eq(Sub(2), "Leatherworking: materials for 8 of 10", "the recipe was not seen yet")
+    -- the profession window lists what you know; a recipe you have not learned is no offer
+    env.listed = { HIDE, HELMET }
+    env.unlearned = HIDE
+    env.FireEvent("TRADE_SKILL_LIST_UPDATE")
+    env.FlushTimers()
+    env.FlushTimers()
+    H.eq(Sub(2), "Leatherworking: materials for 8 of 10", "not learned")
+    env.unlearned = nil
+    env.FireEvent("TRADE_SKILL_LIST_UPDATE")
+    env.FlushTimers()
+    env.FlushTimers()
+    H.same(env.ForeverCraftQueueDB.known, { [LEATHERWORKING] = { name = "Leatherworking",
+        recipes = { [HIDE] = true, [HELMET] = true } } }, "kept per character")
+    H.eq(Sub(2), "Leatherworking: craft materials first", "orange")
+    local tip = Tip(2)
+    Has(tip, "Cured Thick Hide   8 / 10")
+    Has(tip, "2 more can be crafted: Thick Hide, Deeprock Salt in your bags")
+    Has(tip, "Click: queue 2 Cured Thick Hide above this row")
+    env.printed = {}
+    Click(2)
+    H.eq(Rows(ns), "Smoked Bear Meat x1, Cured Thick Hide x2, Wild Leather Helmet x10", "right above it")
+    H.eq(ns.Queue()[2].skillLine, LEATHERWORKING, "a whole row")
+    H.eq(#ns.Queue()[2].reagents, 2, "with its materials")
+    H.eq(#Printed(env, "Added to the craft queue: |cFFFF8000Cured Thick Hide x2"), 1, "said in the chat")
+    H.eq(Sub(3), "Leatherworking", "nothing missing now")
+    Click(3)
+    H.eq(#ns.Queue(), 3, "nothing left to offer")
+end)
+
+H.test("a run that ends for a material you can craft says so instead of missing; a profession given up offers nothing", function()
+    local known = { [LEATHERWORKING] = { name = "Leatherworking", recipes = { [HIDE] = true } } }
+    local ns, env = Load({ saved = { known = known } })
+    LoadProfessionWindow(env)
+    env.bags = { [THICK_HIDE] = 5, [SALT] = 5 }
+    Queue(ns, env, HELMET, 2)
+    env.printed = {}
+    Press(ns, env)
+    H.eq(#Printed(env, "Wild Leather Helmet needs 2 Cured Thick Hide first. You can craft that"), 1, "chat")
+    -- the client names your professions: Cooking alone
+    env.GetProfessions = function() return nil, nil, nil, nil, 7 end
+    env.GetProfessionInfo = function() return "Cooking", 1, 1, 300, 1, 1, COOKING end
+    env.printed = {}
+    Press(ns, env)
+    H.eq(#Printed(env, "missing 2 Cured Thick Hide for Wild Leather Helmet"), 1, "not yours any more")
+end)
+
+H.test("the add buttons work for a recipe only the queue's products cover", function()
+    local ns, env = Load()
+    local page = LoadProfessionWindow(env)
+    local button = env.ForeverCraftQueueAddAllButton
+    button.SetEnabled = function(self, on) self.enabled = on end
+    local lines = {}
+    env.GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
+    env.bags = { [THICK_HIDE] = 4, [SALT] = 4 }
+    Queue(ns, env, HIDE, 4)
+    env.selected, env.craftable, env.countBox = HELMET, 0, 0
+    page:ValidateControls()
+    H.eq(button.enabled, true, "usable")
+    button.scripts.OnEnter(button)
+    H.eq(lines[2], "Your bags hold the materials for none yet, but the queue makes them for 4.", "the tooltip")
+    button.scripts.OnClick()
+    H.eq(Rows(ns), "Cured Thick Hide x4, Wild Leather Helmet x4", "Add All: what the hides make")
+    env.ForeverCraftQueueAddButton.scripts.OnClick()
+    H.eq(Rows(ns), "Cured Thick Hide x4, Wild Leather Helmet x1", "Add to Queue: one, the box has no number")
+    ns.RemoveQueueRow(1)
+    page:ValidateControls()
+    H.eq(button.enabled, false, "off without the hides")
 end)
 
 H.test("the saved queue is cleaned at load and stays the saved table", function()

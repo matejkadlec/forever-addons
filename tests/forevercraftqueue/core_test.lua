@@ -1,7 +1,7 @@
 local H = require("harness")
 
 -- ForeverCraftQueue's queue logic without the client (Core.lua, Locale.lua): the saved rows and their cleanup,
--- adding and merging, moving, counts, what the bags allow, the next step of Process queue, crafts leaving the queue
+-- adding and merging, moving, counts, what the bags allow, the queue played through (FRV-789), the next step of Process queue, crafts leaving the queue
 -- and the summaries.
 
 local FOLDER = "addons/ForeverCraftQueue"
@@ -190,16 +190,6 @@ H.test("a row without recorded materials is never short", function()
     H.eq(ns.Craftable(row, Bags({})), 4, "its count")
 end)
 
-H.test("the material lines count every craft left and mark the short ones", function()
-    local ns = Load()
-    local queue = {}
-    local row = ns.QueueRecipe(queue, BOOTS, 10)
-    H.same(ns.ReagentLines(row, Bags({ [LIGHT_LEATHER] = 40, [THREAD] = 25 })), {
-        { itemID = LIGHT_LEATHER, name = "Light Leather", have = 40, need = 80, short = true },
-        { itemID = THREAD, name = "Coarse Thread", have = 25, need = 20, short = false }
-    }, "lines")
-end)
-
 H.test("the short text names what a row lacks for all its crafts left", function()
     local ns = Load()
     local queue = {}
@@ -210,6 +200,184 @@ H.test("the short text names what a row lacks for all its crafts left", function
     local cloak = ns.QueueRecipe(queue, CLOAK, 1)
     H.eq(ns.ShortText(cloak, Bags({}), function() return "Leather" end), "4 Leather", "named by the client")
     H.eq(ns.ShortText(cloak, Bags({})), "4 Item 2318", "no name known")
+end)
+
+--------------------------------------------------------------------------------
+-- The queue played through: what each row has when Process queue comes to it (FRV-789)
+--------------------------------------------------------------------------------
+
+local THICK_HIDE, SALT, CURED, LEATHER = 8169, 8150, 8172, 4304
+local HIDE_RECIPE, HELMET, SHOULDERS, SALT_RECIPE, OTHER_HIDE = 10482, 10546, 19085, 11, 12
+
+-- Cured Thick Hide, what it makes in the fakes: one hide a craft
+local HIDE = Info(HIDE_RECIPE, "Cured Thick Hide", LEATHERWORKING, "Leatherworking",
+    { { itemID = THICK_HIDE, need = 1, name = "Thick Hide" }, { itemID = SALT, need = 1, name = "Deeprock Salt" } })
+local HELM = Info(HELMET, "Wild Leather Helmet", LEATHERWORKING, "Leatherworking",
+    { { itemID = CURED, need = 1, name = "Cured Thick Hide" } })
+
+-- A queue of { info, count } rows
+local function Rows(ns, rows)
+    local queue = {}
+    for _, row in ipairs(rows) do ns.QueueRecipe(queue, row[1], row[2]) end
+    return queue
+end
+
+-- The game's facts: bags, the units of Cured Thick Hide a craft makes, rows on cooldown, the recipes you know
+local function Game(units, options)
+    options = options or {}
+    return {
+        countOf = Bags(units),
+        productOf = function(recipeID)
+            if recipeID == HIDE_RECIPE then return CURED, options.makes or 1 end
+        end,
+        cooldownOf = function(recipeID) return options.cooldown == recipeID and 3600 or nil end,
+        makersOf = function(itemID) return options.makers and options.makers[itemID] or {} end
+    }
+end
+
+-- A known recipe as the client's side gives it
+local function Maker(info, count)
+    return { recipeID = info.recipeID, name = info.name, skillLine = info.skillLine, profession = info.profession,
+        reagents = info.reagents, count = count or 1 }
+end
+
+H.test("the product of an earlier row counts: 8 in the bags and 2 of the row above are 10 / 10, not short", function()
+    local ns = Load()
+    local queue = Rows(ns, { { HIDE, 5 }, { HELM, 10 } })
+    local row = ns.QueueMaterials(queue, Game({ [CURED] = 8, [THICK_HIDE] = 5, [SALT] = 5 })).rows[HELMET]
+    H.eq(row.craftable >= 10, true, "every craft")
+    H.eq(row.status, "ready", "nothing missing")
+    local line = row.lines[1]
+    H.same({ line.have, line.need, line.short, line.bags, line.held }, { 10, 10, false, 8, 8 }, "10 / 10")
+    H.same(line.from, { { index = 1, units = 2 } }, "2 of the row above, not its 5")
+    -- one hide left to make: 9 of 10
+    queue[1].count = 1
+    row = ns.QueueMaterials(queue, Game({ [CURED] = 8, [THICK_HIDE] = 5, [SALT] = 5 })).rows[HELMET]
+    H.same({ row.craftable, row.status, row.lines[1].have, row.lines[1].short }, { 9, "short", 9, true }, "one short")
+end)
+
+H.test("an earlier row makes only what its own materials allow, and several units a craft count", function()
+    local ns = Load()
+    local queue = Rows(ns, { { HIDE, 5 }, { HELM, 10 } })
+    local row = ns.QueueMaterials(queue, Game({ [CURED] = 8, [THICK_HIDE] = 1, [SALT] = 5 })).rows[HELMET]
+    H.same({ row.craftable, row.status }, { 9, "short" }, "one hide, one helmet more")
+    row = ns.QueueMaterials(queue, Game({ [CURED] = 8, [THICK_HIDE] = 1, [SALT] = 5 }, { makes = 2 })).rows[HELMET]
+    H.same({ row.craftable, row.status }, { 10, "ready" }, "two a craft")
+end)
+
+H.test("two rows sharing a material: the later one is short by what the earlier one uses", function()
+    local ns = Load()
+    local queue = Rows(ns, { { BOOTS, 2 }, { CLOAK, 3 } })
+    local rows = ns.QueueMaterials(queue, Game({ [LIGHT_LEATHER] = 20, [THREAD] = 4 })).rows
+    H.eq(rows[BOOTS.recipeID].status, "ready", "16 leather for the boots")
+    local line = rows[CLOAK.recipeID].lines[1]
+    H.same({ line.have, line.need, line.short, line.held }, { 4, 12, true, 20 }, "4 of the 20 are left")
+    H.eq(rows[CLOAK.recipeID].craftable, 1, "one cloak")
+    -- a row above that cannot craft uses nothing
+    rows = ns.QueueMaterials(queue, Game({ [LIGHT_LEATHER] = 20 })).rows
+    H.eq(rows[CLOAK.recipeID].craftable, 5, "no thread, no boots: all the leather")
+end)
+
+H.test("a row below makes the material too late; the rows after both see what is left", function()
+    local ns = Load()
+    local shoulders = Info(SHOULDERS, "Dark Leather Shoulders", LEATHERWORKING, "Leatherworking", { { itemID = CURED, need = 1 } })
+    local queue = Rows(ns, { { HELM, 10 }, { HIDE, 5 }, { shoulders, 4 } })
+    local materials = ns.QueueMaterials(queue, Game({ [CURED] = 8, [THICK_HIDE] = 5, [SALT] = 5 }))
+    H.same({ materials.rows[HELMET].craftable, materials.rows[HELMET].status }, { 8, "short" }, "8 of 10 when it is reached")
+    -- Process queue goes back to the helmets with the new hides, so 3 of the 5 are left
+    H.same({ materials.rows[SHOULDERS].craftable, materials.rows[SHOULDERS].lines[1].have }, { 3, 3 }, "what the helmets leave")
+    H.same(materials.rows[SHOULDERS].lines[1].from, { { index = 2, units = 3 } }, "from the second row")
+    H.eq(materials.left(CURED), 0, "nothing left at the end")
+end)
+
+H.test("a row on cooldown is passed over: it makes nothing and uses nothing", function()
+    local ns = Load()
+    local queue = Rows(ns, { { HIDE, 5 }, { HELM, 10 } })
+    local materials = ns.QueueMaterials(queue, Game({ [CURED] = 8, [THICK_HIDE] = 5, [SALT] = 5 }, { cooldown = HIDE_RECIPE }))
+    H.same({ materials.rows[HELMET].craftable, materials.rows[HELMET].status }, { 8, "short" }, "its product is not counted")
+    H.eq(materials.left(THICK_HIDE), 5, "its materials stay")
+end)
+
+H.test("a short material you can craft from your bags: an offer, orange when it covers all that is missing", function()
+    local ns = Load()
+    local queue = Rows(ns, { { HELM, 10 } })
+    local makers = { [CURED] = { Maker(HIDE) } }
+    local row = ns.QueueMaterials(queue, Game({ [CURED] = 8, [THICK_HIDE] = 5, [SALT] = 5 }, { makers = makers })).rows[HELMET]
+    H.same({ row.craftable, row.status, #row.offers }, { 8, "craft", 1 }, "craft the rest first")
+    H.same({ row.offers[1].maker.recipeID, row.offers[1].crafts, row.offers[1].units }, { HIDE_RECIPE, 2, 2 }, "the 2 missing")
+    H.eq(row.lines[1].offer, row.offers[1], "on its line")
+    -- two a craft: one craft is enough
+    makers[CURED][1].count = 2
+    row = ns.QueueMaterials(queue, Game({ [CURED] = 8, [THICK_HIDE] = 5, [SALT] = 5 }, { makers = makers })).rows[HELMET]
+    H.same({ row.offers[1].crafts, row.offers[1].units }, { 1, 2 }, "one craft")
+    makers[CURED][1].count = 1
+    -- materials for one only: still short, the one is offered
+    row = ns.QueueMaterials(queue, Game({ [CURED] = 8, [THICK_HIDE] = 1, [SALT] = 5 }, { makers = makers })).rows[HELMET]
+    H.same({ row.status, row.offers[1].crafts }, { "short", 1 }, "one of two")
+    -- for none, or on cooldown: no offer
+    row = ns.QueueMaterials(queue, Game({ [CURED] = 8, [THICK_HIDE] = 5 }, { makers = makers })).rows[HELMET]
+    H.same({ row.status, #row.offers }, { "short", 0 }, "no salt")
+    row = ns.QueueMaterials(queue, Game({ [CURED] = 8, [THICK_HIDE] = 5, [SALT] = 5 },
+        { makers = makers, cooldown = HIDE_RECIPE })).rows[HELMET]
+    H.same({ row.status, #row.offers }, { "short", 0 }, "on cooldown")
+end)
+
+H.test("an offer takes neither what the row itself needs nor what another offer of the row takes", function()
+    local ns = Load()
+    local helm = Info(HELMET, "Wild Leather Helmet", LEATHERWORKING, "Leatherworking",
+        { { itemID = CURED, need = 1 }, { itemID = SALT, need = 1 }, { itemID = LEATHER, need = 1 } })
+    local queue = Rows(ns, { { helm, 4 } })
+    local leather = Info(SALT_RECIPE, "Thick Leather", LEATHERWORKING, "Leatherworking", { { itemID = THICK_HIDE, need = 1 } })
+    local makers = { [CURED] = { Maker(HIDE) }, [LEATHER] = { Maker(leather) } }
+    local units = { [CURED] = 2, [SALT] = 5, [THICK_HIDE] = 9, [LEATHER] = 4 }
+    local row = ns.QueueMaterials(queue, Game(units, { makers = makers })).rows[HELMET]
+    H.same({ row.status, row.offers[1].crafts }, { "short", 1 }, "4 of the 5 salt are the helmets' own")
+    units = { [CURED] = 2, [SALT] = 9, [THICK_HIDE] = 3, [LEATHER] = 2 }
+    row = ns.QueueMaterials(queue, Game(units, { makers = makers })).rows[HELMET]
+    H.same({ row.status, row.offers[1].crafts, row.offers[2].crafts }, { "short", 2, 1 }, "three hides for both")
+    units[THICK_HIDE] = 4
+    H.eq(ns.QueueMaterials(queue, Game(units, { makers = makers })).rows[HELMET].status, "craft", "four are enough")
+end)
+
+H.test("of several recipes for a material the one that makes the most of what is missing is offered", function()
+    local ns = Load()
+    local queue = Rows(ns, { { HELM, 10 } })
+    local other = Info(OTHER_HIDE, "Other Hide", LEATHERWORKING, "Leatherworking", { { itemID = LEATHER, need = 1 } })
+    local makers = { [CURED] = { Maker(HIDE), Maker(other) } }
+    local row = ns.QueueMaterials(queue, Game({ [CURED] = 8, [THICK_HIDE] = 1, [SALT] = 1, [LEATHER] = 2 },
+        { makers = makers })).rows[HELMET]
+    H.same({ row.status, row.offers[1].maker.recipeID }, { "craft", OTHER_HIDE }, "the leather makes both")
+end)
+
+H.test("the count an offer's row gets: new, on top of a row above, a row below moves up with its own count", function()
+    local ns = Load()
+    local offer = { maker = Maker(HIDE), crafts = 2 }
+    H.eq(ns.OfferCount(Rows(ns, { { HELM, 10 } }), offer, HELMET), 2, "a new row")
+    H.eq(ns.OfferCount(Rows(ns, { { HIDE, 3 }, { HELM, 10 } }), offer, HELMET), 5, "3 above are counted already")
+    H.eq(ns.OfferCount(Rows(ns, { { HELM, 10 }, { HIDE, 5 } }), offer, HELMET), 5, "5 below are enough")
+    H.eq(ns.OfferCount(Rows(ns, { { HELM, 10 }, { HIDE, 1 } }), offer, HELMET), 2, "1 below is not")
+end)
+
+H.test("what the queue's products cover of a recipe your bags hold nothing for", function()
+    local ns = Load()
+    local queue = Rows(ns, { { HIDE, 5 } })
+    local units = { [THICK_HIDE] = 5, [SALT] = 5 }
+    local materials = ns.QueueMaterials(queue, Game(units))
+    H.eq(ns.CoveredCrafts(materials, HELM, Bags(units)), 5, "the five hides")
+    H.eq(ns.CoveredCrafts(materials, MEAT, Bags(units)), 0, "no meat")
+    H.eq(ns.CoveredCrafts(materials, Info(1, "Something", COOKING, "Cooking"), Bags(units)), 0, "no materials known")
+    H.eq(ns.CoveredCrafts(materials, HELM, Bags({ [CURED] = 1 })), 0, "the bags hold them: the game's own count decides")
+    -- queued already: what its own row has, not what it leaves
+    ns.QueueRecipe(queue, HELM, 3)
+    H.eq(ns.CoveredCrafts(ns.QueueMaterials(queue, Game(units)), HELM, Bags(units)), 5, "its own crafts are no loss")
+end)
+
+H.test("the saved recipes you know are cleaned at load", function()
+    local ns = Load()
+    H.same(ns.CleanKnown(nil), {}, "nothing saved")
+    H.same(ns.CleanKnown({ [LEATHERWORKING] = { name = "Leatherworking", recipes = { [HIDE_RECIPE] = true, x = true, [0] = true } },
+        [COOKING] = "broken", x = { recipes = {} }, [186] = { recipes = 3 } }),
+        { [LEATHERWORKING] = { name = "Leatherworking", recipes = { [HIDE_RECIPE] = true } } }, "only what can be used")
 end)
 
 --------------------------------------------------------------------------------
