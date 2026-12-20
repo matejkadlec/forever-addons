@@ -69,6 +69,6 @@ In a battleground and in a fight there is only the chat line; the text and the s
 
 Until you have played three battlegrounds to their end with the AddOn the times are not known, and the order goes by what a reward adds for its Honor. A battleground you have not played three times yet counts with the average of your games and an estimate of its marks.
 
-Not counted: gear in your bags other than PvP rewards, the set bonuses of other gear you wear, and limits such as the most hit that is useful.
+Not counted: gear in your bags other than PvP rewards and what "Also worth getting" knows, the set bonuses of other gear you wear, and limits such as the most hit that is useful.
 
 Bugs and ideas: [GitHub issues](https://github.com/matejkadlec/forever-addons/issues). All Rights Reserved, see `LICENSE`.

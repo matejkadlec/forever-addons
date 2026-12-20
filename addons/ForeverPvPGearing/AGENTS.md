@@ -84,9 +84,9 @@ Tests, on the faked client of `tests/lib/pvp_client.lua`: `tests/foreverpvpgeari
 
 - **A pick competes for its slot** (`AddPicks` in `Plan.lua`) with the best that Honor can buy there. One that is better counts as worn from then on, so the reward it beats is no gain, leaves the plan and is named with the reason (`plan.beaten`). A weaker one is only listed, at most two for a slot. Picks are never weighed by their hours: nobody knows how long a Real or a quest takes
 - A pinned reward's slot and the PvP trinket's are not touched; a skipped pick gives the slot back
-- `flat` is what a Use or a relic is worth besides its stats, an estimate in points of the class's built-in profile. `unique` names items of which only one can be had or worn
+- `flat` is what a Use or a relic is worth besides its stats, an estimate in points of the class's built-in profile. `unique` names items of which only one can be had or worn: one that is held is replaced by the other, whose gain is only the difference, and of those to get only the best is listed
 - **One purchase for Reals at a time** (`entry.after`): the cap of 165 does not let two be saved for
-- A pick the game does not know (`C_Item.GetItemInfo` stays nil) is hidden; while one loads it is counted in `info.pending`, not `info.loading`, so the alerts do not wait for it
+- A pick the game does not know (`C_Item.GetItemInfo` stays nil) is hidden; while one loads it is counted in `info.pending`, not `info.loading`: the window does not say that a reward loads. The alerts wait for both, since a pick can change the aim, until the tries are used up ([The plan](#the-plan))
 - The gold of a reputation reward is the vendor's price in the tables and changes with the standing, so the texts say "about"
 
 ## Prices and the character's readings

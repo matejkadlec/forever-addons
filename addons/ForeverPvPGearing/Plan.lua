@@ -15,6 +15,7 @@ local math_ceil = math.ceil
 local math_huge = math.huge
 local math_max = math.max
 local math_min = math.min
+local table_remove = table.remove
 local table_sort = table.sort
 
 -- A purchase that can be made at once counts as this many hours, so it does not win by a division
@@ -579,17 +580,36 @@ local function GearValue(plan, owned)
     return total, gear
 end
 
--- Count a pick as worn in its slot, from now on
+-- Count a pick as worn in its slot, from now on. One that cannot be worn together with one held (plan.only = { [unique]
+-- = the worth of that one }) takes its place
 local function AddPick(plan, pick)
-    plan.base[pick.slot] = plan.base[pick.slot] or {}
-    plan.base[pick.slot][#plan.base[pick.slot] + 1] = pick.value
+    local base = plan.base[pick.slot] or {}
+    plan.base[pick.slot] = base
+    local old = pick.unique and plan.only[pick.unique]
+    if old then
+        for i, value in ipairs(base) do
+            if value == old then
+                table_remove(base, i)
+                break
+            end
+        end
+        plan.only[pick.unique] = pick.value
+    end
+    base[#base + 1] = pick.value
 end
 
 -- What the gear with these rewards gains from a pick (before: GearValue without it)
 local function PickGain(plan, owned, pick, before)
+    local base, old = {}, pick.unique and plan.only[pick.unique]
+    for i, value in ipairs(plan.base[pick.slot] or {}) do
+        base[i] = value
+    end
     AddPick(plan, pick)
     local after = GearValue(plan, owned)
-    plan.base[pick.slot][#plan.base[pick.slot]] = nil
+    plan.base[pick.slot] = base
+    if old then
+        plan.only[pick.unique] = old
+    end
     return after - before
 end
 
@@ -641,8 +661,9 @@ local function AddPicks(plan, state)
         return entries, beaten
     end
     for _, item in ipairs(state.worn or {}) do
-        worn[item.item] = true
+        worn[item.item] = item.value or 0
     end
+    plan.only = {}
     if plan.trinket and (state.owned[plan.trinket] or (plan.trinketFirst and not plan.skip[plan.trinket])) then
         AddPick(plan, { slot = "trinket", value = KEPT })
     end
@@ -653,21 +674,17 @@ local function AddPicks(plan, state)
         entry.state = pick.owned and "owned" or pick.progress.done and "done" or plan.skip[pick.id] and "skipped" or "get"
         entries[#entries + 1] = entry
         if worn[pick.id] and pick.unique then
-            unique[pick.unique] = true
-        end
-    end
-    local function IsFree(entry)
-        return not (entry.unique and unique[entry.unique])
-    end
-    local function Take(entry)
-        if entry.unique then
-            unique[entry.unique] = true
+            plan.only[pick.unique] = worn[pick.id]
         end
     end
     -- a pick in the bags is as good as one worn
     TakePicks(plan, state.owned, entries, function(entry)
-        return entry.state == "owned" and not worn[entry.id] and IsFree(entry)
-    end, Take)
+        return entry.state == "owned" and not worn[entry.id]
+    end, function(entry)
+        if entry.unique then
+            plan.only[entry.unique] = entry.value
+        end
+    end)
     local now = GearValue(plan, state.owned)
     for _, entry in ipairs(entries) do
         entry.gain = entry.state == "get" and PickGain(plan, state.owned, entry, now) or 0
@@ -680,9 +697,11 @@ local function AddPicks(plan, state)
     local pinned = plan.pin and ns.ITEMS[plan.pin] and ns.ITEMS[plan.pin].slot
     pinned = HANDS[pinned] and HELD or pinned
     TakePicks(plan, all, entries, function(entry)
-        return entry.state == "get" and IsFree(entry) and (HANDS[entry.slot] and HELD or entry.slot) ~= pinned
+        return entry.state == "get" and not (entry.unique and unique[entry.unique]) and (HANDS[entry.slot] and HELD or entry.slot) ~= pinned
     end, function(entry, gear)
-        Take(entry)
+        if entry.unique then
+            unique[entry.unique] = true
+        end
         entry.wanted = true
         local reward = BeatenBy(plan, gear, all, entry)
         if reward and not state.owned[reward] then
@@ -693,7 +712,7 @@ local function AddPicks(plan, state)
 end
 
 -- The picks in the order they are listed: the ones better than the rewards, then the others that are a gain (a few for
--- each slot), by their gain; the rest of the list are those owned, done and left out. Of those for Reals one is bought
+-- each slot, and the best of those that exclude each other), by their gain; the rest of the list are those owned, done and left out. Of those for Reals one is bought
 -- at a time, the others come after it
 local function ListPicks(entries)
     table_sort(entries, function(a, b)
@@ -704,13 +723,17 @@ local function ListPicks(entries)
         end
         return a.id < b.id
     end)
-    local list, count, real = {}, {}, nil
+    local list, count, unique, real = {}, {}, {}, nil
     for _, entry in ipairs(entries) do
         local get = entry.state == "get"
-        if get and not entry.wanted then
+        local other = get and entry.unique and unique[entry.unique]
+        if get and not entry.wanted and not other then
             count[entry.slot] = (count[entry.slot] or 0) + 1
         end
-        if not get or entry.wanted or (entry.gain >= LEAST_GAIN and count[entry.slot] <= LISTED) then
+        if not get or entry.wanted or (not other and entry.gain >= LEAST_GAIN and count[entry.slot] <= LISTED) then
+            if get and entry.unique then
+                unique[entry.unique] = true
+            end
             if get and entry.progress.source == "real" then
                 entry.after, real = real, real or entry.id
             end

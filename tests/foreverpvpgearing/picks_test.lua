@@ -187,11 +187,33 @@ H.test("rings: both slots, one of those that exclude each other, the trinket's s
         { worn = rings }))
     H.eq(Entry(plan, JULIO).wanted, true)
     H.eq(Entry(plan, SIGNET).wanted, true)
-    H.eq(Entry(plan, 21563).wanted, nil, "the other Band of Don")
+    H.eq(Entry(plan, 21563), nil, "the other Band of Don cannot be worn with it")
     H.eq(string.format("%.1f", Entry(plan, JULIO).gain), "20.0", "over the weaker ring")
     local worn = { { slot = "trinket", item = TRINKET, value = 0 }, { slot = "trinket", item = 5, value = 10 } }
     plan = ns.MakePlan(Hunter({ Pick(ns, ASSISTANT, 15) }, { worn = worn, owned = { [TRINKET] = true } }))
     H.eq(string.format("%.1f", Entry(plan, ASSISTANT).gain), "5.0", "over the other trinket")
+end)
+
+H.test("a pick that cannot be worn with one that is held only replaces it", function()
+    local ns = Load()
+    local RODRIGO, OTHER = 21563, 272440
+    local function Rings(julio, rodrigo, inBags)
+        local rings = { { slot = "finger", item = 3, value = 10 },
+            { slot = "finger", item = inBags and 4 or JULIO, value = inBags and 5 or julio } }
+        return ns.MakePlan(Hunter({ Pick(ns, JULIO, julio, nil, { owned = true }), Pick(ns, RODRIGO, rodrigo) },
+            { worn = rings }))
+    end
+    H.eq(Entry(Rings(30, 28), RODRIGO), nil, "the weaker one is no gain over the other ring")
+    H.eq(Entry(Rings(30, 28, true), RODRIGO), nil, "also while the better one is in the bags")
+    local better = Entry(Rings(30, 34), RODRIGO)
+    H.eq(string.format("%.1f", better.gain), "4.0", "the better one gains the difference")
+    H.eq(better.wanted, true)
+    -- the trinkets for Reals: with one worn no other is named as the purchase for Reals
+    local worn = { { slot = "trinket", item = ASSISTANT, value = 15 }, { slot = "trinket", item = 5, value = 2 } }
+    local plan = ns.MakePlan(Hunter({ Pick(ns, ASSISTANT, 15, nil, { owned = true }), Pick(ns, OTHER, 12) },
+        { worn = worn }))
+    H.eq(Entry(plan, OTHER), nil)
+    H.eq(ns.RealPick(plan.picks), nil)
 end)
 
 H.test("one purchase for Reals at a time", function()
