@@ -367,6 +367,31 @@ H.test("window scale: 100% by default, 70 to 130, the marketplace's for its othe
     H.eq(w.market:GetScale(), 1, "never under 100% for that")
 end)
 
+-- FRV-720: the marketplace is made when it first opens; its item history can open before it
+H.test("window scale: before the marketplace was opened its other windows fit the screen too", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
+        "scan/Snapshot.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
+        "trade/Picks.lua", "trade/Upgrades.lua", "ui/Layers.lua", "ui/Upgrades.lua", "ui/Chart.lua", "ui/Database.lua",
+        H.MARKET_TABLE })
+    env.ForeverMarketDB = { settings = { scaleMarket = 130 } }
+    FM.InitializeSavedData()
+    Sized(env.UIParent, 1366, 768)
+    H.same({ FM.TableSize() }, { 960, 618, 32 }, "the marketplace's size and its tabs")
+    local history = Sized(env.CreateFrame("Frame", "History", env.UIParent), 760, 640)
+    FM.LayerRegister(history, "market")
+    local scale = history:GetScale()
+    H.eq(math.floor(scale * 1000 + 0.5), 1182, "as far as the marketplace fits: 768 / 650")
+    H.eq(640 * scale <= 768, true, "the item history within the screen")
+    local market = Sized(env.CreateFrame("Frame", "Market", env.UIParent), 960, 618, 32)
+    FM.LayerRegister(market, "market", true)
+    H.same({ history:GetScale(), market:GetScale() }, { scale, scale }, "the same once the marketplace is there")
+    FM.GetSettings().tableTabSize = "tiny"
+    H.same({ FM.TableSize() }, { 960, 618, 24 }, "smaller tabs hang less")
+    FM.GetSettings().scaleMarket = 100
+    FM.LayersApply()
+    H.same({ history:GetScale(), market:GetScale() }, { 1, 1 }, "100% stays 100%")
+end)
+
 H.test("window scale: a window stays where it is, its saved place is the same at every scale", function()
     local FM, w = Scaled({ tablePos = { "TOPLEFT", "TOPLEFT", 130, -260 } })
     FM.WindowRestore(w.market, FM.GetSettings().tablePos, 0, 40)

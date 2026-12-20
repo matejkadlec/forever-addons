@@ -13,8 +13,9 @@ local _, FM = ...
 -- The sniper reads more of them (FRV-611, its timing log): the throttle events and the requests between two marks
 -- (FM.AHTrafficMark, FM.AHTrafficEvents, FM.AHTrafficRequests), the last request (FM.AHTrafficLast); and it hears of
 -- every request as it goes out (FM.OnAHRequest), to know another caller's purchase from its own (FRV-612).
--- Every function and event here is documented on the forever branch (AuctionHouseDocumentation.lua); hooking the
--- request functions other than PostItem / PostCommodity is not yet verified in game (docs/forever-api-notes.md).
+-- Every function and event here is documented on the forever branch (AuctionHouseDocumentation.lua). Seen in game
+-- (docs/forever-api-notes.md): the hooks on PostItem / PostCommodity and on StartCommoditiesPurchase /
+-- ConfirmCommoditiesPurchase; those on the other request functions are not yet verified in game.
 
 local GetTime = GetTime
 local ipairs = ipairs

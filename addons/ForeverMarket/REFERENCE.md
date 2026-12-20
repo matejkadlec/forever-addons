@@ -6762,12 +6762,13 @@ Picks skip).
   you froze it. An entry goes when you unfreeze it, mark it as completed or ignore its item, a completed one before the
   next plan (Hide completed plans automatically), a flip with nothing left to buy and nothing bought (1.167, FRV-625), a
   malformed one at the next plan; the tables go once empty. Older builds ignore it
-* `savedPlans` (1.171, FRV-633) `{ [character] = { v, t, was, settings, hidden, stock, recipes, plan } }`: the Picks plan shown at
+* `savedPlans` (1.171, FRV-633) `{ [character] = { v, t, was, hidden, stock, recipes, moved, elsewhere, plan } }`: the Picks plan shown at
   the character's last logout, about 200 KB, written at each logout and dropped once a new plan is shown: `v` the AddOn's
   version, `t` the snapshot it was made of, `was` a digest of the saved data it depends on (`SavedState` in
-  trade/PickState.lua), `settings` one of the Picks settings, `hidden` whether a pick was hidden, `stock` and `recipes` how
-  many changes of your stock and recipes it had not taken in, `moved` whether any data had changed since the plan,
-  `elsewhere` (1.172) that other characters changed its data since, so the login's trigger makes a new one, `plan` its `pick*` fields with each row by its key. Anything
+  trade/PickState.lua), `hidden` the picks hidden then, `stock` and `recipes` whether your stock or your recipes had
+  changed since the plan, `moved` (1.175) whether the data it reads had (`FM.DataUnread`), `elsewhere` (1.172) that other
+  characters changed its data since; with either of these two the login's trigger makes a new one. `plan` its `pick*` fields
+  (`FM.PICK_FIELDS`, the Picks settings it was made with among them) with each row by its key. Anything
   that does not fit any more only ends it (Picks then waits for Refresh). Older builds ignore it
 * `events` `t,char,kind,...`: owned `osold|opart|ocancel|ogone,key,qty,buyout,auctionID,prev` (prev = the list
   before, 1.15.14 on; buyout is the unit price for commodities; an `osold` line written from a sold row before 1.38
