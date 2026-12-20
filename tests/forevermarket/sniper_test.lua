@@ -44,7 +44,8 @@
 --     while sniping are lines of R.snipe.log, the last 100
 --   * FRV-611: every purchase attempt, one that bought too, is a line of R.snipe.times with the time of each of its steps,
 --     the AH's throttle events and every caller's requests meanwhile; the AH's errors too, with the request before them;
---     the last 400
+--     the last 6000 lines. The answers after a purchase, what went on between two attempts and the search pace:
+--     sniperpace_test.lua
 --   * FRV-613: for 10 s after a purchase the units it took come off an answer that still shows its prices with the units
 --     they had before it; a price with another number, or none, is taken as it is. Only the hit: the cheapest price and
 --     the units at your price stay as the AH shows them. A new price, a pause and a removal forget what was bought
@@ -61,8 +62,8 @@
 --   * FRV-615: after a purchase the units left in the item's last answer are a hit at once (purchases_test.lua). An item
 --     with a hit, a purchase or a refused quote in the last 10 s gets every second search, several of them in turn, and
 --     the first one after its purchase ends unless a hit of it is ready; the other snipes share the rest, one of them goes
---     at least every 30 s. A hit that appeared less than 0.3 s ago holds the search while the wheel moved within the last
---     second. The banner's round time counts until every item was searched
+--     at least every 30 s. A hit that appeared less than 0.6 s ago (0.3 s until 1.199, FRV-715) holds the search while
+--     the wheel moved within the last second. The banner's round time counts until every item was searched
 --   * FRV-374: with Shift held neither the catcher nor the bindings' button starts or confirms a purchase (a row's
 --     Buy button still buys); the catcher hides while Shift is held, only while sniping, also by the tick when the
 --     event was missed; Shift + wheel without a keybinding of its own gets the plain wheel's action, a keybinding of
@@ -1424,8 +1425,10 @@ H.test("sniper: a hit that just appeared while you scroll holds the search, so i
     local n = #asked
     Tick(rows, 0.2)
     H.eq(#asked, n, "0.2 s after the hit: no search")
-    Tick(rows, 0.11)
-    H.eq(#asked, n + 1, "0.3 s after it: the search")
+    Tick(rows, 0.35)
+    H.eq(#asked, n, "0.55 s after it: none")
+    Tick(rows, 0.06)
+    H.eq(#asked, n + 1, "0.6 s after it: the search")
     env.clock = env.clock + 2
     Offers(env, ah, A, { { 90, 14 } })
     n = #asked
@@ -1924,7 +1927,7 @@ H.test("sniper: a new price, a pause and a removal forget what was just bought; 
 end)
 
 -- FRV-611: R.snipe.times, "t,a,key,qty,price,expected,cap,unit,total,result,from,searchMs,hitMs,quoteMs,confirmMs,answerMs,
--- quoteEvents,answerEvents,requests,sinceBought"
+-- quoteEvents,answerEvents,requests,sinceBought,between" (between: sniperpace_test.lua)
 H.test("sniper: every purchase attempt is a line of the timing log, with its steps, the AH's events and every request (FRV-611)", function()
     local FM, env, ah = Load()
     local key = tostring(LEATHER)
@@ -1948,7 +1951,7 @@ H.test("sniper: every purchase attempt is a line of the timing log, with its ste
     env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
     times = FM.SnipeData().times
     H.eq(#times, 1, "one line")
-    H.eq(times[1], math.floor(env.clock) .. ",a," .. key .. ",15,100,1375,1375,91,1375,bought,s,300,200,880,0,450,q0/s310/r880,y450,search:1/buy:2,",
+    H.eq(times[1], math.floor(env.clock) .. ",a," .. key .. ",15,100,1375,1375,91,1375,bought,s,300,200,880,0,450,q0/s310/r880,y450,search:1/buy:2,,",
         "bought: every step's milliseconds")
     H.eq(FM.SnipeData().log, nil, "the failures' log has no line of it")
     -- a refused quote 3 s later, from an answer to a search that was not the sniper's
@@ -1958,38 +1961,38 @@ H.test("sniper: every purchase attempt is a line of the timing log, with its ste
     FM.SnipeBuyClick()
     env.clock = env.clock + 0.25
     env.FireEvent("COMMODITY_PRICE_UPDATED", 99, 695)
-    H.eq(Line(), "a," .. key .. ",7,100,644,644,99,695,dearer,s,,1000,250,,,,,buy:1,3.0", "refused: no confirm, the last purchase 3 s before")
+    H.eq(Line(), "a," .. key .. ",7,100,644,644,99,695,dearer,s,,1000,250,,,,,buy:1,3.0,;", "refused: no confirm, the last purchase 3 s before")
     H.eq(#FM.SnipeData().log, 1, "in the failures' log too")
     -- no quote at all
     env.clock = env.clock + 60
     Offer(env, ah, LEATHER, 92, 7)
     FM.SnipeBuyClick()
     env.FlushTimers()
-    H.eq(Line(), "a," .. key .. ",7,100,644,644,,,noQuote,s,,0,,,,,,buy:1,", "no price from the server: the fields after the start empty")
+    H.eq(Line(), "a," .. key .. ",7,100,644,644,,,noQuote,s,,0,,,,,,buy:1,,", "no price from the server: the fields after the start empty")
     env.FireEvent("COMMODITY_PRICE_UNAVAILABLE") -- the late answer
     -- confirmed and not answered, confirmed and failed, ended by your change, by another caller
     Offer(env, ah, LEATHER, 92, 7)
     Buy(FM, env, ah, 92)
     env.FireEvent("COMMODITY_PURCHASE_FAILED")
-    H.eq(Line(), "a," .. key .. ",7,100,644,644,92,644,faster,s,,0,0,0,0,,,buy:2,", "failed after the confirm")
+    H.eq(Line(), "a," .. key .. ",7,100,644,644,92,644,faster,s,,0,0,0,0,,,buy:2,,cancelBuy:1;", "failed after the confirm")
     Offer(env, ah, LEATHER, 92, 7)
     FM.SnipeBuyClick()
     FM.SnipeSet(key, 101)
-    H.eq(Line(), "a," .. key .. ",7,100,644,644,,,stopped,s,,0,,,,,,buy:1,", "a new price stops it")
+    H.eq(Line(), "a," .. key .. ",7,100,644,644,,,stopped,s,,0,,,,,,buy:1,,;", "a new price stops it")
     env.FireEvent("COMMODITY_PRICE_UPDATED", 92, 644) -- its late quote
     Offer(env, ah, LEATHER, 92, 7)
     FM.SnipeBuyClick()
     env.C_AuctionHouse.StartCommoditiesPurchase(THICK, 1)
-    H.eq(Line(), "a," .. key .. ",7,101,644,644,,,other,s,,0,,,,,,buy:2,", "another caller's purchase")
+    H.eq(Line(), "a," .. key .. ",7,101,644,644,,,other,s,,0,,,,,,buy:2,,cancelBuy:1;", "another caller's purchase")
     env.FireEvent("COMMODITY_PRICE_UPDATED", 92, 644)
     env.FireEvent("COMMODITY_PRICE_UPDATED", 400, 400)
     Offer(env, ah, LEATHER, 92, 7)
     Buy(FM, env, ah, 92)
     env.FlushTimers()
-    H.eq(Line(), "a," .. key .. ",7,101,644,644,92,644,noAnswer,s,,0,0,0,,,,buy:2,", "no answer to its confirm")
+    H.eq(Line(), "a," .. key .. ",7,101,644,644,92,644,noAnswer,s,,0,0,0,,,,buy:2,,;", "no answer to its confirm")
 end)
 
-H.test("sniper: the timing log has the AH's errors with the request before them, and keeps 400 lines (FRV-611)", function()
+H.test("sniper: the timing log has the AH's errors with the request before them, and keeps 6000 lines (FRV-611, FRV-716)", function()
     local FM, env, ah = Load()
     local key = tostring(LEATHER)
     local now = tostring(math.floor(env.clock))
@@ -2004,17 +2007,17 @@ H.test("sniper: the timing log has the AH's errors with the request before them,
     H.eq(FM.SnipeData().times[2], now .. ",e,error,3,buy,250", "250 ms after the sniper's start")
     H.eq(FM.SnipeData().log[2], now .. ",e,error,3", "the failures' log as before")
     env.FireEvent("COMMODITY_PRICE_UNAVAILABLE")
-    for i = 1, 410 do
+    for i = 1, 3010 do -- each an answer after a refusal (FRV-716) and an attempt
         Offer(env, ah, LEATHER, 90, 5 + i % 2)
         FM.SnipeBuyClick()
         env.FireEvent("COMMODITY_PRICE_UNAVAILABLE")
     end
     local times = FM.SnipeData().times
-    H.eq(#times, 400, "400 kept")
-    H.eq(times[400]:find(",a," .. key .. ",5,100,450,450,,0,gone,", 1, true) ~= nil, true, "the newest last")
+    H.eq(#times, 6000, "6000 kept")
+    H.eq(times[6000]:find(",a," .. key .. ",5,100,450,450,,0,gone,", 1, true) ~= nil, true, "the newest last")
     FM.SnipeStop()
     env.FireEvent("AUCTION_HOUSE_BROWSE_FAILURE")
-    H.eq(times[400]:find(",a,", 1, true) ~= nil, true, "no error line while sniping is off")
+    H.eq(times[6000]:find(",a,", 1, true) ~= nil, true, "no error line while sniping is off")
 end)
 
 -- FRV-374: Shift + wheel scrolls the window under the cursor and never buys

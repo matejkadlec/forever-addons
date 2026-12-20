@@ -139,10 +139,12 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
 
 * **A free AH first.** The request is queued until the AH is free (`FM.AHBusyReason`): the message throttle is
   ready (`IsThrottledMessageSystemReady`), no item search (also Blizzard's refresh of one), browse search, query of
-  your auctions, bids or a bidder's name, post, purchase or cancel waits for its answer, no post of several auctions
+  your auctions, bids or a bidder's name, post, purchase or cancel of an auction waits for its answer, no post of several auctions
   runs, the list of your auctions is not still loading (`FM.OwnedListLoading`, scan/Ledger.lua) and nothing went out
   in the last second. scan/AHTraffic.lua follows every such request of any code (`hooksecurefunc` on the `C_AuctionHouse` functions that send them, which
-  changes nothing) until one of its answer events, or for 5 to 10 s when none comes. The automatic scan is queued as
+  changes nothing) until one of its answer events, or for 5 to 10 s when none comes; the cancel of a commodity purchase
+  (`CancelCommoditiesPurchase`, kind `cancelBuy`, 1.200, FRV-716) has no answer event, so it is only counted and never keeps
+  the AH busy. The automatic scan is queued as
   the AH opens and may go 4 s later (Auctionator may start its own scan then); while it waits past that, and while
   it waits for the server, the query of your auctions and the sniper's searches hold back (`FM.DeepScanWantsAH`),
   so it goes first. A click on "FM: scan" or `/fm scan` that has to wait says why in the chat, the button's tooltip
@@ -6051,11 +6053,16 @@ per purchase.
 * Runs only while the window is open at the AH: the sniped items are searched round robin with
   `C_AuctionHouse.SendSearchQuery` through the search queue the Sell tab shares (1.72, FRV-50, `scan/SearchQueue.lua`:
   one search at a time, the sniper's first; a Sell tab search takes the sniper's slot when it has nothing to search or
-  after waiting 2 s, up to 30 s while an item is busy, Search order below) (0.65 s apart at least, the AH allows 100 searches per minute; waits for the
-  AH throttle; pauses in combat, while a deep scan runs or its request waits for a free AH (1.41), on Blizzard's
+  after waiting 2 s, up to 30 s while an item is busy, Search order below). The AH's throttle sets the pace (1.200, FRV-715): the next search leaves
+  as soon as the AH is ready again after the last answer (`IsThrottledMessageSystemReady`,
+  `AUCTION_HOUSE_THROTTLED_SYSTEM_READY`), measured 0.46 to 0.76 s after the search before it (FRV-617), never sooner than
+  0.3 s after it (`SEARCH_GAP`; until 1.199 0.65 s, longer than the AH's own wait in the early hours). When the AH drops a
+  message or answers "busy" (`AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED`, `AUCTION_HOUSE_SHOW_ERROR` 7) while sniping, the
+  0.65 s are back until you close the AH, said once in the chat ("The AH could not keep up with the sniper's
+  searches. Until you close it they go out at most every 0.65 s"). Searching pauses in combat, while a deep scan runs or its request waits for a free AH (1.41), on Blizzard's
   commodity Sell page and on the Buy page of
   an item you don't snipe: those pages read the results of their own item and reset on every new result, so a
-  search of another item would empty them). On the Buy page of a sniped item (1.17.2, before it paused there
+  search of another item would empty them. On the Buy page of a sniped item (1.17.2, before it paused there
   too) only that item is searched, every 2 s (its list jumps to the top on every result), and its hits are
   bought with the wheel like any other: the page itself never takes a quote, only its buy window does. Setting
   or changing a snipe looks at the results the client already holds for the item, so its offers become a hit
@@ -6063,15 +6070,15 @@ per purchase.
   the budget and the item's units still to buy become a hit (sound). Your own units are subtracted
   (`numOwnerItems`), like Blizzard's buy page does; units of your other characters count as offers (the server
   sells them like any other).
-* **Search order** (1.168, FRV-615): the client sends the AH about one message a second, purchases and searches together,
-  so a search of another item between two purchases costs an offer of the busy one. An item is busy (hot) for 10 s after
+* **Search order** (1.168, FRV-615): purchases and searches share the AH's messages, and each takes the AH's wait plus its
+  answer, about 0.45 to 0.75 s (measured in FRV-617; a purchase is two of them), so a search of another item between two purchases costs an offer of the busy one. An item is busy (hot) for 10 s after
   a hit, a purchase or a refused quote of it:
   * every second search is the busy item's, several of them in turn, and the first search after its purchase ends is its
     own, unless a hit of it is ready already (below); the other sniped items share the rest, and one of them goes at
     least every 30 s, also while purchases follow each other without a break
   * watched items and the search queue's other askers (the Sell tab, the Buy tab, Undercut scan) wait meanwhile, at most
     30 s each time, and then go also while a hit waits for the wheel
-  * when a hit appeared less than 0.3 s ago and the wheel moved within the last second, no search goes out: the purchase
+  * when a hit appeared less than 0.6 s ago (0.3 s until 1.199, when the next search left later; FRV-715) and the wheel moved within the last second, no search goes out: the purchase
     of the next wheel step is the client's next message
   * the banner's "a round takes about" is the time until every item (and the round's watched one) was searched; a busy
     item searched more often makes it longer
@@ -6080,7 +6087,7 @@ per purchase.
   open" (`watchLiveCheck`, on; the settings page's Watchlist tab) is on, the items with a price watch join the round,
   so a watch is checked within about a minute instead of at the next deep scan (Price watch above):
   * one watched item per round, after the round's sniped items, the next one in the following round (sorted by key,
-    `FM.WatchKeys`): the snipes keep their pace and a round grows by one search (0.65 s); with nothing to snipe (an
+    `FM.WatchKeys`): the snipes keep their pace and a round grows by one search (about 0.5 to 0.75 s); with nothing to snipe (an
     empty list, or every row paused, done or without budget) one watched item about every 2 s. In numbers: about 30
     watched items are checked within a minute beside two snipes, more of them more slowly, and the deep scan covers
     all of them every 15 minutes anyway
@@ -6256,12 +6263,15 @@ per purchase.
 * The log (1.102, FRV-373, `R.snipe.log`): every failure is one line, with the quote's numbers next to what the search
   showed, and AH errors while sniping (`AUCTION_HOUSE_BROWSE_FAILURE`, "Internal auction error." on Blizzard's browse
   list; `AUCTION_HOUSE_SHOW_ERROR`); the last 100 lines are kept, for an analysis outside the game (Data format)
-* The timing log (1.165, FRV-611, `R.snipe.times`, the last 400 lines, Data format): one line per purchase attempt, a
+* The timing log (1.165, FRV-611, `R.snipe.times`, the last 6000 lines, 400 until 1.199, Data format): one line per purchase attempt, a
   purchase that went through too: what was asked, the cap, the quote and the result; the milliseconds of each step (the
   search's answer, the wheel step, the quote, the confirm, the server's answer); the AH's throttle events between start
   and quote and between confirm and answer; and every AH request that went out meanwhile, also another AddOn's. An AH
-  error while sniping is a line with the kind of the last request before it. It only writes: nothing the sniper does
-  reads it
+  error while sniping is a line with the kind of the last request before it. Since 1.200 also (FRV-716) what went on at
+  the AH between two attempts at most 10 s apart (a cancelled purchase's cancel and what it got included), and a line for
+  every search answer of an item within 60 s of the sniper's purchase of it or the server's refusal: how many units the AH still
+  lists at those prices; and (FRV-715) a line of the search pace when sniping stops and after every 200 searches. It only
+  writes: nothing the sniper does reads it
 * Right-click a row (1.82, FRV-149): a menu with **Watch price instead**: the item paused and its price watched at
   its buyout (see Price watch, The sniper); resume the row to snipe it again.
 * Marketplace: Shift-click a row (until 1.181 only with the AH open), or a pick's right-click menu entry **Add plan to sniper**
@@ -6966,8 +6976,8 @@ Picks skip).
   listing found `t,g,key,unit,qty` or judged again `t,r,key,unit,qty,shown` (its unit price and units; shown = the units
   a search showed at that price, 0 for none). `ghosts` (1.139 to 1.167, FRV-482) is gone, dropped at the first read since
   1.168 (FRV-616). `times` (1.165, FRV-611,
-  optional): the last 400 lines, oldest first, plain numbers, an empty field = its step did not happen: an attempt
-  `t,a,key,qty,price,expected,cap,unit,total,result,from,searchMs,hitMs,quoteMs,confirmMs,answerMs,quoteEvents,answerEvents,requests,sinceBought`
+  optional): the last 6000 lines (400 until 1.199), oldest first, plain numbers, an empty field = its step did not happen: an attempt
+  `t,a,key,qty,price,expected,cap,unit,total,result,from,searchMs,hitMs,quoteMs,confirmMs,answerMs,quoteEvents,answerEvents,requests,sinceBought,between`
   (`t` epoch seconds when it ended; `price` your price, `expected` what the hit's rows cost, `cap` the most a quote may
   cost unless all its units cost one price, `unit` and `total` the quote; `result` `bought`, a reason's key (`dearer`,
   `gone`, `faster`, `noQuote`, `other`, ...: `WHY` in `scan/Sniper.lua`), `noAnswer`, `blocked`, `error` or `stopped`; `from` `s` = a search answer,
@@ -6976,9 +6986,22 @@ Picks skip).
   moment their hit was made) until the start, `quoteMs` start until quote,
   `confirmMs` quote until confirm, `answerMs` confirm until the server's answer; the two event fields `q0/s310/r880` =
   queued, sent, response with their milliseconds, also `d` dropped and `y` system ready; `requests` `search:1/buy:2` =
-  every caller's requests by kind, the sniper's own start and confirm counted as buy; `sinceBought` seconds since its
-  last purchase of the item, empty beyond 60), and an AH error `t,e,browse,kind,ms` or `t,e,error,<n>,kind,ms` (the
-  kind of the last request before it and the milliseconds since)
+  every caller's requests by kind, the sniper's own start and confirm counted as buy, the cancel that ends an attempt not in
+  it; `sinceBought` seconds since its last purchase of the item, empty beyond 60; `between` (1.200, FRV-716; a line before it
+  ends with `sinceBought`) `requests;events` in the form of those fields, from the end of the attempt before, of any
+  item, to this start, its cancel included, the milliseconds since that end: `search:1/cancelBuy:1;r101/q374`; `;` alone =
+  nothing went on, empty = no attempt ended in the 10 s before), an AH error `t,e,browse,kind,ms` or
+  `t,e,error,<n>,kind,ms` (the kind of the last request before it and the milliseconds since), a search answer (1.200,
+  FRV-716) of an item within 60 s of the sniper's last purchase of it or the server's last refusal, whichever came later
+  `t,l,key,what,ms,prices,listed,before,bought,shadow,note,own` (`what` `bought`, or the refusal: `dearer` = a refused quote,
+  `gone`, `noValid`, `failed`, `faster`; `ms` since then; `prices` the unit prices of the units bought or asked for, cheapest first,
+  `90/95`, and in the same order, one number per price, `listed` the units of others this answer lists there, `before`
+  those the answer it was made from listed, `shadow` those taken off as just bought; `bought` all units bought,
+  empty for a refusal; `note` 1 while the item's note of a refused quote holds, else 0; `own` 1 for the answer to the sniper's own
+  search, 0 for another caller's), and the search pace (1.200, FRV-715) `t,p,searches,gapMs,answerMs,dropped,busy,slow`,
+  written when sniping stops and, after every 200 searches, as the next one leaves (the sniper's `searches` since the
+  last such line, watched items' too; `gapMs` the median from one leaving to the next, whatever came between them, `answerMs`
+  from one leaving to its answer; `dropped` messages and `busy` errors of the AH meanwhile; `slow` 1 while searches keep the 0.65 s)
 * `buyLog` (1.181, FRV-496, optional, per realm and faction; `trade/Purchase.lua`): the last 100 lines about your own clicks
   on Buy, oldest first, plain numbers, an empty field = its step did not happen; read by nothing in the AddOn. A
   commodity `t,c,key,units,shown,cap,quote,unit,result,quoteMs,confirmMs` (`t` epoch seconds when it ended; `shown` the total you

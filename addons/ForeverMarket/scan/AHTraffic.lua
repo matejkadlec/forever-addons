@@ -8,6 +8,8 @@ local _, FM = ...
 -- its time runs out. ReplicateItems itself is hooked by scan/DeepScan.lua.
 -- FM.AHBusyReason says what keeps the AH busy (nil = free). The AH's throttle events and errors are only counted for
 -- the deep scan's attempt log (/fm scanlog): what they mean for ReplicateItems on Forever is not yet verified in game.
+-- A kind without answer events (cancelBuy, FRV-716: CancelCommoditiesPurchase) is only counted and named: it never waits
+-- for an answer and never makes the AH count as busy.
 -- The sniper reads more of them (FRV-611, its timing log): the throttle events and the requests between two marks
 -- (FM.AHTrafficMark, FM.AHTrafficEvents, FM.AHTrafficRequests), the last request (FM.AHTrafficLast); and it hears of
 -- every request as it goes out (FM.OnAHRequest), to know another caller's purchase from its own (FRV-612).
@@ -52,6 +54,8 @@ local KINDS = {
       answers = { "COMMODITY_PRICE_UPDATED", "COMMODITY_PRICE_UNAVAILABLE", "COMMODITY_PURCHASE_SUCCEEDED",
           "COMMODITY_PURCHASE_FAILED", "AUCTION_HOUSE_PURCHASE_COMPLETED" } },
     { id = "cancel", label = "a cancel", timeout = 10, calls = { "CancelAuction" }, answers = { "AUCTION_CANCELED" } },
+    -- a commodity purchase given up before its confirm (FRV-716): no event answers it
+    { id = "cancelBuy", calls = { "CancelCommoditiesPurchase" } },
 }
 
 -- The AH's throttle events, counted for the attempt log (short names in it); code = its letter in the sniper's timing
@@ -75,6 +79,7 @@ local listeners = {} -- functions called after every request (FM.OnAHRequest)
 local errors = {}    -- the AH's errors this session: { at = GetTime(), code }, the last 20
 local lastRequest    -- GetTime of the last request of any kind
 local lastKind       -- and its kind's id
+local lastAsked      -- GetTime of the last request that gets an answer (FM.AHBusyReason's quiet second)
 local multisell      -- { at = GetTime of its last step } while a post of several auctions runs
 
 local function Sent(kind, call)
@@ -82,6 +87,7 @@ local function Sent(kind, call)
     local s = state[kind.id]
     s.sent, s.at, s.n = now, FM.Now(), s.n + 1
     lastRequest, lastKind = now, kind.id
+    if kind.answers then lastAsked = now end
     for _, fn in ipairs(listeners) do
         local ok, err = pcall(fn, kind.id, call)
         if not ok and geterrorhandler then geterrorhandler()(err) end
@@ -98,10 +104,10 @@ local function Answered(kind)
     state[kind.id].answered = GetTime()
 end
 
--- Still waiting for the answer to this kind's last request
+-- Still waiting for the answer to this kind's last request (never for a kind that gets none)
 local function Pending(kind, now)
     local s = state[kind.id]
-    if not s.sent or now - s.sent >= kind.timeout then return false end
+    if not kind.answers or not s.sent or now - s.sent >= kind.timeout then return false end
     return not (s.answered and s.answered >= s.sent)
 end
 
@@ -111,7 +117,7 @@ function FM.AHBidAnswered()
 end
 
 for _, kind in ipairs(KINDS) do
-    for _, event in ipairs(kind.answers) do
+    for _, event in ipairs(kind.answers or {}) do
         FM.On(event, function() Answered(kind) end)
     end
 end
@@ -196,7 +202,7 @@ function FM.AHBusyReason()
         multisell = nil
     end
     if FM.OwnedListLoading and FM.OwnedListLoading() then return "the list of your auctions is still loading" end
-    if lastRequest and now - lastRequest < QUIET then return "a request went out a moment ago" end
+    if lastAsked and now - lastAsked < QUIET then return "a request went out a moment ago" end
     return nil
 end
 
@@ -237,12 +243,13 @@ function FM.AHTrafficEvents(from, to)
     return table_concat(out, "/")
 end
 
--- The requests of any caller since a mark, by kind, for the same log: "search:1/buy:2"; "" without any
-function FM.AHTrafficRequests(from)
+-- The requests of any caller between two marks (to nil = until now), by kind, for the same log: "search:1/buy:2"; ""
+-- without any
+function FM.AHTrafficRequests(from, to)
     if type(from) ~= "table" then return "" end
     local out = {}
     for _, kind in ipairs(KINDS) do
-        local n = state[kind.id].n - (from.counts[kind.id] or 0)
+        local n = (to and to.counts[kind.id] or state[kind.id].n) - (from.counts[kind.id] or 0)
         if n > 0 then out[#out + 1] = kind.id .. ":" .. n end
     end
     return table_concat(out, "/")
@@ -293,7 +300,7 @@ function FM.AHTrafficRecent()
     for _, kind in ipairs(KINDS) do
         local s = state[kind.id]
         if s.sent and now - s.sent <= RECENT then
-            local answered = s.answered and s.answered >= s.sent
+            local answered = not kind.answers or (s.answered and s.answered >= s.sent)
             list[#list + 1] = string_format("%s %.1fs%s", kind.id, now - s.sent, answered and "" or " (no answer)")
         end
     end
