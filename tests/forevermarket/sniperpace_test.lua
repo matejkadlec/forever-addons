@@ -4,6 +4,8 @@
 --   * FRV-715: the next search leaves as soon as the AH is ready again after the last answer, at the earliest 0.3 s after
 --     the last search (until 1.199 0.65 s); while the AH is not ready none leaves. A dropped message or the AH's error
 --     IsBusy while sniping brings the 0.65 s back until the AH closes, said once in the chat; the next visit starts fresh
+--   * FRV-715: never more than 100 searches in any minute (the limit in Blizzard's documentation), every caller's counted:
+--     4 saved up may follow each other at the AH's pace, then one every 0.63 s, without a longer pause
 --   * FRV-715: "t,p,searches,gapMs,answerMs,dropped,busy,slow" when sniping stops and after every 200 searches (as the next
 --     one leaves), no line when there is nothing to tell
 --   * FRV-716: "t,l,key,what,ms,prices,listed,before,bought,shadow,note,own" for every answer of an item within 60 s of the
@@ -128,6 +130,52 @@ H.test("sniper pace: the next search leaves when the AH is ready again, not 0.65
     H.eq(w.Tick(1), 4, "no answer yet: none")
 end)
 
+-- The searches of 5 minutes at an AH that is ready 0.46 s after each of the sniper's; otherEvery: another AddOn's search
+-- every so many ticks. The times of every search and how many of them are another AddOn's
+local function FastHours(otherEvery)
+    local w = World()
+    local times, others, last = {}, 0, nil
+    for i = 1, 3000 do
+        local n = #w.asked
+        w.Tick(0.1)
+        if #w.asked > n then
+            last = w.env.clock
+            times[#times + 1] = last
+            w.Answer(A)
+        end
+        if otherEvery and i % otherEvery == 0 then
+            w.env.C_AuctionHouse.SendSearchQuery({ itemID = B })
+            times[#times + 1], others = w.env.clock, others + 1
+        end
+        w.ready = not last or w.env.clock - last >= 0.36 -- at the next tick
+    end
+    return times, others
+end
+
+-- The most of them in any 60 s, and the longest wait between two
+local function Busiest(times)
+    local most, wait, first = 0, 0, 1
+    for i, t in ipairs(times) do
+        while t - times[first] >= 60 do first = first + 1 end
+        most = math.max(most, i - first + 1)
+        if i > 1 then wait = math.max(wait, t - times[i - 1]) end
+    end
+    return most, wait
+end
+
+H.test("sniper pace: at most 100 searches in any minute, without a long pause (FRV-715)", function()
+    local times = FastHours()
+    local most, wait = Busiest(times)
+    H.eq(most <= 100 and most >= 95, true, "the busiest minute: " .. most)
+    H.eq(wait < 0.75, true, "the longest wait between two: " .. wait)
+    H.eq(times[4] - times[1] < 1.6, true, "the first ones at the AH's pace: " .. times[4] - times[1])
+    -- another AddOn searches every 3 s: its searches count too
+    local all, others = FastHours(30)
+    most = Busiest(all)
+    H.eq(others, 100, "the other AddOn's")
+    H.eq(most <= 100 and most >= 95, true, "the busiest minute with them: " .. most)
+end)
+
 H.test("sniper pace: a hit that just appeared while you scroll holds the search for 0.6 s (FRV-715)", function()
     for _, scrolls in ipairs({ true, false }) do
         local w = World(true)
@@ -201,13 +249,13 @@ H.test("sniper pace: a line of the searches' pace when sniping stops and after 2
     H.eq(#w.Lines("p"), 1, "stopped already: no second line")
     w.env.FireEvent("AUCTION_HOUSE_CLOSED")
     w.env.FireEvent("AUCTION_HOUSE_SHOW")
-    for _ = 1, 200 do w.Search(A, nil, 0.5) end
+    for _ = 1, 200 do w.Search(A, nil, 0.64) end
     H.eq(#w.Lines("p"), 1, "200 searches: the line waits for the last answer")
-    w.Search(A, nil, 0.5)
-    H.eq(w.Lines("p")[2], "p,200,500,0,0,0,0", "written as the next one leaves, counted anew after the close")
-    w.Tick(0.5) -- not answered
+    w.Search(A, nil, 0.64)
+    H.eq(w.Lines("p")[2], "p,200,640,0,0,0,0", "written as the next one leaves, counted anew after the close")
+    w.Tick(0.64) -- not answered
     w.env.FireEvent("AUCTION_HOUSE_CLOSED")
-    H.eq(w.Lines("p")[3], "p,2,500,0,0,0,0", "the AH closes: the rest")
+    H.eq(w.Lines("p")[3], "p,2,640,0,0,0,0", "the AH closes: the rest")
 end)
 
 H.test("sniper log: the answers after a purchase tell what the AH still lists, for 60 s (FRV-716)", function()

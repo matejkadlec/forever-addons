@@ -39,8 +39,9 @@ local addonName, FM = ...
 -- The search pace (FRV-715): the AH takes the next message a fixed wait after its last answer, 0.32 to 0.52 s in the
 -- measured bursts (FRV-617), so one message takes about 0.45 to 0.75 s. IsThrottledMessageSystemReady and
 -- AUCTION_HOUSE_THROTTLED_SYSTEM_READY say when that is over, and the next search leaves then; SEARCH_GAP is only a floor
--- under the shortest wait. When the AH objects (a message dropped, its error IsBusy) searches are SLOW_GAP apart, as they
--- were until 1.199, until the AH closes
+-- under the shortest wait. Blizzard's documentation restricts search queries to 100 calls a minute, so a row of fast ones
+-- goes over to one every 0.63 s (FM.SearchAllowed, scan/SearchQueue.lua). When the AH objects (a message dropped, its
+-- error IsBusy) searches are SLOW_GAP apart, as they were until 1.199, until the AH closes
 -- Which item is searched next (FRV-615): purchases and searches share those messages. A hot item (a hit, a purchase or a refused quote of it within HOT_KEEP) gets every second search, several of
 -- them in turn, and the one right after its purchase unless a hit of it is ready; the other sniped items share the rest.
 -- Watched items and the Sell tab's search wait while an item is hot, as do the other sniped items while purchases follow
@@ -218,7 +219,7 @@ local table_sort = table.sort
 local DEFAULT_PCT = 50
 local MAX_UNITS = 99999        -- the largest "buy at most" (the window's box takes 5 digits)
 local TICK = 0.1               -- seconds between two looks at the search queue
-local SEARCH_GAP = 0.3         -- at least this long between two searches: under the AH's shortest wait, which paces them (FRV-715)
+local SEARCH_GAP = 0.3         -- at least this long between two searches: under the AH's shortest wait, which paces them up to FM.SearchAllowed (FRV-715)
 local SLOW_GAP = 0.65          -- the same once the AH dropped a message or was busy, until it closes
 local PACE_SEARCHES = 200      -- the timing log gets a line of the search pace after this many searches
 local PAGE_SEARCH_GAP = 2      -- on Blizzard's Buy page of a sniped item: its list jumps to the top on every search
@@ -1928,6 +1929,7 @@ local function Tick()
     -- the Buy page of a sniped item: only that item (the page keeps it), and less often
     local pageItem = BuyPageItem()
     if now - S.lastSent < (pageItem and PAGE_SEARCH_GAP or S.slow and SLOW_GAP or SEARCH_GAP) then return end
+    if not FM.SearchAllowed() then return end -- 100 searches a minute is the documented limit (FRV-715)
     if FM.SearchBusy("sniper") then return end -- the Sell tab's search is on its way, or went out just now
     local ah = C_AuctionHouse
     if not (ah and ah.SendSearchQuery and ah.MakeItemKey) then return end

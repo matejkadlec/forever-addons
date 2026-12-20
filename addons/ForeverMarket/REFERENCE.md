@@ -4678,7 +4678,8 @@ them).
   typed price under half the fresh cheapest listing, or an estimate nobody changed, needs a second click on "Post at <price>?" (within 10 s, with the
   same units, price and length)
 * **The search queue** (`scan/SearchQueue.lua`): the sniper's paced search became a module both use: one search at a
-  time (the next waits for the answer, at most 3 s), at least 0.65 s apart, only with the AH's throttle ready, never
+  time (the next waits for the answer, at most 3 s), at least 0.65 s apart (since 1.200 the sniper's own follow the AH's
+  pace, see Sniper), only with the AH's throttle ready, never
   in combat, for a deep scan or during a purchase, and over Blizzard's commodity Sell page and the Buy page of an item
   not sniped only for the row you look at (1.186; see Buy tab). While the sniper snipes its searches come first: a Sell tab
   search goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s (since
@@ -6056,7 +6057,10 @@ per purchase.
   after waiting 2 s, up to 30 s while an item is busy, Search order below). The AH's throttle sets the pace (1.200, FRV-715): the next search leaves
   as soon as the AH is ready again after the last answer (`IsThrottledMessageSystemReady`,
   `AUCTION_HOUSE_THROTTLED_SYSTEM_READY`), measured 0.46 to 0.76 s after the search before it (FRV-617), never sooner than
-  0.3 s after it (`SEARCH_GAP`; until 1.199 0.65 s, longer than the AH's own wait in the early hours). When the AH drops a
+  0.3 s after it (`SEARCH_GAP`; until 1.199 0.65 s, longer than the AH's own wait in the early hours). Blizzard's
+  documentation restricts search queries to 100 calls a minute, so only a few follow each other that fast: up to 4 saved up
+  while none went out, then one every 0.63 s, every caller's counted (`FM.SearchAllowed`, `scan/SearchQueue.lua`), which is
+  at most 99 in any minute. When the AH drops a
   message or answers "busy" (`AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED`, `AUCTION_HOUSE_SHOW_ERROR` 7) while sniping, the
   0.65 s are back until you close the AH, said once in the chat ("The AH could not keep up with the sniper's
   searches. Until you close it they go out at most every 0.65 s"). Searching pauses in combat, while a deep scan runs or its request waits for a free AH (1.41), on Blizzard's
