@@ -3900,7 +3900,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (`scaleMarket`, `scaleSniper`, 70 to 130), the note "Same priority: the
     window you clicked last is on top." and "Reset window positions" (1.180, FRV-597, see Window scale and places);
     *Display* "Date format" (`dateFormat`, 1.180, FRV-600, see Dates); *Chat* "Chat lines for automatic scans" (`chatSummary`, on) and "Chat line at
-    login with the keys" (`chatLogin`, on, 1.173, FRV-595); *Integrations* (*Other AddOns* until 1.198) "Feed Auctionator from Forever Marketplace"
+    login with the keys" (`chatLogin`, on, 1.173, FRV-595) and "Chat line after each computing" (`timingChat`, off, 1.205.2,
+    FRV-637: what `/fm perf on` sets); *Integrations* (*Other AddOns* until 1.198) "Feed Auctionator from Forever Marketplace"
     (`feedAuctionator`; with Chat one group *Integration and display* until 1.172; "Show Forever Marketplace's lines on
     item tooltips", `tooltip`, there until 1.150)
   * **Marketplace**: *Table* "Hide outlier rows (Craft, Flip)" (`tableNoOutliers`; "Input tooltips only while Shift is held",
@@ -4453,8 +4454,8 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   on the rows shown (each with what it started again for and what it took along, 1.170), and the last
   scoring run of Upgrades (its rows, those inside the filters, the item data asked for, loaded per second and left out,
   the loaded ones of items whose variants differ in level or rarity, 1.176, the calls and time of `C_Item.GetItemInfo`
-  and of Pawn). **`/fm perf on`** / **`off`** (account-wide `timingChat`,
-  off by default) adds a chat line after each of them. Work is read with
+  and of Pawn). **`/fm perf on`** / **`off`**, or "Chat line after each computing" in
+  Settings > General > Chat (1.205.2, FRV-637; account-wide `timingChat`, off by default), adds a chat line after each of them. Work is read with
   `debugprofilestop()`, wall time with `GetTime()`, twice per frame of work; without `debugprofilestop` nothing is timed.
   Nothing else reads the records (`timings`, below). Not yet verified in game
 
@@ -4707,8 +4708,10 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   * The last 100 searches of the list are kept for looking into a problem (`R.searchLog`, Data format)
 * Tests `buy_test.lua`, `searchqueue_test.lua`, `buycheck_test.lua` (a live check from the tab's loop to the row and the
   bar), `purchase_test.lua` (the rules and steps of a purchase) and
-  `buyclick_test.lua` (the whole tab: what a click opens and buys), `buybid_test.lua` (bids, end to end, with a random test). Buying from the Buy button was seen in game (the
-  maintainer's test of 1.181.3, 2026-12-17). Not yet verified in game: `SendBrowseQuery` from AddOn code and the browse
+  `buyclick_test.lua` (the whole tab: what a click opens and buys), `buybid_test.lua` (bids, end to end, with a random test). The maintainer's in-game test of the Buy button passed
+  (1.181.3, 2026-12-17; no detail beyond the pass was recorded). His `R.buyLog` of 2026-12-20 holds one auction bought with a
+  click (that day, 1.181.5; here or in the Upgrades buy window, the log does not say which) and no commodity, no second click
+  on a dearer price and no refused auction. Not yet verified in game: `SendBrowseQuery` from AddOn code and the browse
   events (`docs/forever-api-notes.md`)
 
 ## Sell tab (1.72, FRV-50: ui/Sell.lua, ui/Listings.lua, scan/SearchQueue.lua, trade/Variants.lua)
@@ -6246,8 +6249,10 @@ per purchase.
   the newest hit (a hit lives until the next search result of its item replaces or clears it, at most 30 s, FRV-40;
   8 s before 1.34, which let a list of 13+ items drop a hit before its item was searched again; shrunk to the budget
   and the units left when another purchase came since). A row's Buy button (1.34, FRV-40) does the same for that
-  row's hit (`FM.SnipeBuyRow`), with every check of a wheel step; a click on it is a hardware event like the click the
-  binding sends to the hidden button (not yet verified in game). When the game blocks a purchase call from it, the
+  row's hit (`FM.SnipeBuyRow`), with every check of a wheel step; a click on it should count as a hardware event like the
+  click the binding sends to the hidden button: the maintainer's test of the Buy tab's button, which makes the same call, passed
+  (1.181.3, 2026-12-17; no such purchase is in his `R.buyLog`), this button was not looked at on its own (FRV-439,
+  scene 3). When the game blocks a purchase call from it, the
   buttons go until `/reload`, the chat says so and the wheel buys as before. The quote (`COMMODITY_PRICE_UPDATED`) is confirmed
   at its own total when that is at most the hit's cap or all its units cost one price (below), its unit price not
   above your price, its units not more than the item still has to buy, it is this purchase's quote (below), and it fits

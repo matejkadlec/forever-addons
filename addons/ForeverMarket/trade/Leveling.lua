@@ -667,6 +667,14 @@ end
 -- that runs: { mode, next = the recipe to read, search, since }
 local shown = { sig = nil, routes = {}, mode = nil, job = nil }
 
+-- A mode's route when it is there, with the rank of Working Overtime its footer names (FM.LevelRoute gives routes out only
+-- through here: the two Balanced starts from are kept before it is ready, FRV-630)
+local function Kept(mode)
+    local route = shown.routes[mode]
+    if route then route.rank = shown.rank end
+    return route
+end
+
 -- The route of a character's profession (p: an entry of FM.sources.profs) to a target skill in a mode (FM.LEVEL_MODES,
 -- Cheapest by default): the route when it is ready, else nil and "busy" while it is worked out in slices (the table is
 -- drawn again when it is ready). Every mode's route is kept until the marketplace's pass (which reads the recipes and the
@@ -687,7 +695,8 @@ function FM.LevelRoute(p, target, vendorOnly, mode)
         shown.next = 1
     end
     shown.mode = mode
-    if shown.routes[mode] then return shown.routes[mode] end
+    local kept = Kept(mode)
+    if kept then return kept end
     if shown.job and shown.job.mode == mode then return nil, "busy" end
     local state = shown
     local job = { mode = mode, since = GetTime and GetTime() or 0 }
@@ -713,7 +722,6 @@ function FM.LevelRoute(p, target, vendorOnly, mode)
             if FM.LevelSearchStep(job.search, budget) then
                 state.routes[mode] = job.search.route
                 state.job = nil
-                for _, route in pairs(state.routes) do route.rank = state.rank end
                 if not inline and state.mode == mode and FM.RefreshTable then FM.RefreshTable() end
                 return
             end
@@ -722,7 +730,8 @@ function FM.LevelRoute(p, target, vendorOnly, mode)
     end
     Step()
     inline = false
-    if state.routes[mode] then return state.routes[mode] end
+    kept = Kept(mode)
+    if kept then return kept end
     return nil, "busy"
 end
 

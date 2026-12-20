@@ -223,6 +223,7 @@ local function Perf(arg)
     end
     if arg ~= "" then
         FM.GetSettings().timingChat = arg == "on"
+        if FM.RefreshSettingsPanel then FM.RefreshSettingsPanel() end -- its checkbox on an open settings page (FRV-637)
         FM.Print("Chat line after each computing:", arg)
         return
     end

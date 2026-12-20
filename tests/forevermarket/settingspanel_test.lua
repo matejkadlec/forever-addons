@@ -235,6 +235,7 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         openWithAH = "General > At the Auction House", closeWithAH = "General > At the Auction House",
         clicks = "General > Keybinds", -- FRV-710
         feedAuctionator = "General > Integrations", chatSummary = "General > Chat", chatLogin = "General > Chat",
+        timingChat = "General > Chat", -- FRV-637
         -- FRV-546: the two tooltip options moved with their keys, the row tooltips' new ones
         tooltip = "Tooltips > Other tooltips", tableShiftTips = "Tooltips > Other tooltips",
         rowTips = "Tooltips > Row tooltips", rowTipMaterialNotes = "Tooltips > Row tooltips",
@@ -506,7 +507,8 @@ H.test("settings page: General's switches in their order, with their defaults an
     H.same(order, { "market", "sniper", "autoDeepScan", "rescanWhileOpen", "undercutOnOpen", "flipCheck", "ahButtons",
         "openWithAH off", "closeWithAH off", "tablePicksLock off", "tableAutoScan", "tableAutoFeed", "tableAutoMail off",
         "tableAutoLogin off", "tableAutoInputs", "tableAutoBuy off", "tableAutoCraft off", "tableAutoAuctions off",
-        "tableAutoStock off", "tableAutoRecipes", "clickFindGear", "clickSnipeMaterials", "clickSnipeCraftable", "chatSummary", "chatLogin", "feedAuctionator" }, "top to bottom")
+        "tableAutoStock off", "tableAutoRecipes", "clickFindGear", "clickSnipeMaterials", "clickSnipeCraftable", "chatSummary", "chatLogin", "timingChat off",
+        "feedAuctionator" }, "top to bottom")
     local open, close = CheckOf(made, "openWithAH"), CheckOf(made, "closeWithAH")
     H.same({ close.point[4], close.enabled }, { 10 + 20, false }, "Close it with the AH: indented, greyed while its parent is off")
     open.checked = true
@@ -519,6 +521,23 @@ H.test("settings page: General's switches in their order, with their defaults an
     H.same({ close.enabled, close.checked, FM.GetSettings().closeWithAH }, { false, true, true }, "greyed again, its value kept")
     H.same({ CheckOf(made, "snipeChat").checked, CheckOf(made, "snipeReopen").checked }, { true, true }, "Sniper's two, on")
     H.eq(plans(), 0, "none is an input of the plan")
+end)
+
+-- FRV-637: "Chat line after each computing" is /fm perf on and off; Defaults switches it off
+H.test("settings page: the chat line after each computing is the one of /fm perf on", function()
+    local FM, made, plans, env = Load(nil)
+    FM.RegisterSlashCommands()
+    local slash, box = env.SlashCmdList.FOREVERMARKET, CheckOf(made, "timingChat")
+    slash("perf on")
+    H.same({ box.checked, FM.GetSettings().timingChat }, { true, true }, "/fm perf on: ticked at once")
+    slash("perf off")
+    H.same({ box.checked, FM.GetSettings().timingChat }, { false, false }, "/fm perf off: unticked")
+    box.checked = true
+    box.scripts.OnClick(box)
+    H.eq(FM.GetSettings().timingChat, true, "ticked: on")
+    H.eq(plans(), 0, "no input of the plan")
+    Defaults(made, false)
+    H.same({ box.checked, FM.GetSettings().timingChat }, { false, false }, "Defaults: off")
 end)
 
 -- FRV-587: the key that opens each window beside its switch, as it is bound now

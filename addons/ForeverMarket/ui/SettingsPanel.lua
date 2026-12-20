@@ -1413,6 +1413,9 @@ function BUILD.General(tab)
     Check(g, { key = "chatSummary", label = "Chat lines for automatic scans", tip = AutoChatTip })
     Check(g, { key = "chatLogin", label = "Chat line at login with the keys",
         tip = "The line at every login and /reload that names the keys of the marketplace and the sniper (default on). Off: no line, but a key this AddOn takes from another action is always named." })
+    -- /fm perf on and off set the same (FRV-637)
+    Check(g, { key = "timingChat", label = "Chat line after each computing",
+        tip = "One line with how long the marketplace's computing took after each pass, and one after each gear scoring of Upgrades: for reports of a slow window (default off; the same as " .. FM.SLASH_COMMAND .. " perf on). " .. FM.SLASH_COMMAND .. " perf prints the last ones step by step." })
     EndGroup(g)
 
     g = Group(tab, "Integrations")
