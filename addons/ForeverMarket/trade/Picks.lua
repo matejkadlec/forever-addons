@@ -2441,6 +2441,8 @@ local function EvaluateCraft(c)
         char = FM.CraftOtherChar(row.craft), charClass = row.craft.other and row.craft.charClass or nil }
     -- one 8h listing of the crafts and what you hold, at your confidence; a recipe to learn pays its price over 3 days
     pick.expected = expected * conf - (c.kind == "learn" and learnCost / LEARN_DAYS or 0) - stationCost
+    -- what a wait's listing brings, before those prices (FM.PickExpected; any other pick's is worked out from its numbers)
+    pick.waitListing = waiting and expected * conf or nil
     pick.weekShort = weekShort -- a recipe you set whose week is short: its status warns (FM.PickStatus, FRV-750)
     if weekShort then notes[#notes + 1] = weekShort end
     -- FRV-407: the station's price (or share) it pays; one an earlier pick buys that it would not pay for alone ties it
