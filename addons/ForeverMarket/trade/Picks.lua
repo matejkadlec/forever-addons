@@ -6460,6 +6460,7 @@ function FM.PlanPass(out, ctx)
                     if not c.keptOut then
                         first[i] = pick -- judged on its own, with one pick's share of the plan's gold
                         if pick then c.valid = true elseif reason then why[c.row.key] = reason end
+                        c.shareShort = not pick and ShareRefused(reason) or nil -- Finished: what really stops it
                     end
                 elseif c.valid and c.kind ~= "level" then
                     -- a good candidate that is no pick after the plan's picks so far (FRV-133): the step it dropped
@@ -6987,6 +6988,48 @@ function FM.PlanPass(out, ctx)
         -- why the plan has fewer picks than Y: as its first pass found it (FRV-240: a pass planned again with the places
         -- the first one filled fills them, the reason stays)
         out.pickShort = ctx.again and ctx.again.short or ShortReason(candidates, taken, chosen, why)
+        -- FRV-747: a candidate refused for its share in the first look names the rule that really stops it, where a
+        -- bigger budget would not help: it is judged again after the plan's picks with all the gold left. Kept out by
+        -- Crafting diversity: that (also while even that gold does not pay for it); refused for another reason: that one,
+        -- with the gold it was judged with. The share stays the reason of one that would be a pick with the gold left
+        -- (one candidate of the item is enough), or that needs more than that
+        local share, triedWas, real = P.perPick, P.tried, {}
+        P.perPick = math_max(0, P.budgetLeft)
+        for i, c in ipairs(candidates) do
+            local key = c.row.key
+            if c.shareShort and not taken[i] and not shown[key] and real[key] ~= false and ShareRefused(why[key]) then
+                local pick, reason = nil, why[key]
+                -- with no more gold left than its share it would only be refused for that again
+                if P.perPick > (P.readShare or 0) + 0.5 then
+                    Break()
+                    local ok, now, whyNot = pcall(Evaluate, c)
+                    if ok then
+                        pick, reason = now, whyNot
+                    elseif geterrorhandler then
+                        geterrorhandler()(now)
+                    end
+                end
+                -- the limit is about what the plan would craft new, never about units you hold whose deposit is too dear
+                local kept
+                if pick then
+                    kept = DiversityOut(pick)
+                    if kept and HeldCraft(c, pick) then kept = nil end
+                elseif ShareRefused(reason) and not c.stockOnly and string_sub(reason, 1, #DEPOSIT_SHORT) ~= DEPOSIT_SHORT then
+                    kept = DiversityOut({ key = key, kind = c.kind })
+                end
+                if kept then
+                    real[key] = kept
+                elseif pick then
+                    real[key] = false
+                elseif reason and not ShareRefused(reason) then
+                    real[key] = real[key] or string_format("with all %s left: %s", M(P.perPick), reason)
+                end
+            end
+        end
+        P.perPick, P.tried = share, triedWas
+        for key, reason in pairs(real) do
+            if reason then why[key] = reason end
+        end
         local levelTop = {}
         for _, p in ipairs(levels) do levelTop[p.key] = true end
         for _, c in ipairs(candidates) do

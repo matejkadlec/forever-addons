@@ -2730,6 +2730,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     FRV-547; Picks 5, budget 27g 31s, the Truesilver Champion flip of
     19g 1s 78c alone: a pick; two crafts held at 1g and the flip: the crafts first, the flip the third place). A plan
     whose places all fill is the plan of before.
+    **What really stops one refused for its share** (1.204.1, FRV-747): "one pick's share (...) does not pay for it: a
+    bigger budget in the Picks row" is the reason of an item left out only where a bigger budget helps. Once the plan is
+    made, also with every place filled, each item refused for its share is judged again with all the gold left: one
+    Crafting diversity keeps out says so ("you list 11 crafted items and the plan crafts 1 new one (Crafting diversity
+    12)", also while the gold left does not pay for it either), one another rule refuses names that rule and the gold
+    ("with all 669g 28s left: the recipe would not pay back within 3 days of sales"). The share stays the reason of one
+    that would be a pick with the gold left, or that costs more than that. The plan itself does not change.
     **How many picks** (1.76, FRV-268, `FM.PicksCount` in trade/Picks.lua; the rule, its constants and why are on the
     formula page, section 6): with "Let the plan choose the number of picks" on, a new plan first reads every candidate of its own (not
     removed, not an item with an amount you set, not a recipe to level for) on its own with the whole budget your set

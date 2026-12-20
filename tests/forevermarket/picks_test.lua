@@ -3236,7 +3236,9 @@ H.test("picks: units you hold of another character's craft stay a Stock pick whi
     Stock(Run(0, Dear), "learning it does not pay back")
     pick, out = Run(0, function(_, mine) mine.craft.learn[1].price = 400000 end, false)
     H.eq(pick, nil, "over one pick's share, no units: no pick")
-    H.eq(out.pickWhy["136"]:find("^one pick's share %(") ~= nil, true, "the reason is the recipe's: " .. out.pickWhy["136"])
+    -- (with all the gold left it would not pay back either: that is what stops it, FRV-747)
+    H.eq(Uncolored(out.pickWhy["136"]), "with all 90g 0s 0c left: the recipe would not pay back within 3 days of sales",
+        "the reason is the recipe's")
     -- nobody else knows it: as before, no pick
     H.eq(Run(0, function(_, mine) Dear(nil, mine) mine.variants[2] = nil end), nil, "no other character knows it")
 end)
@@ -4272,6 +4274,63 @@ H.test("empty places' gold: a flip the empty places' gold does not pay for eithe
 end)
 
 
+---------------------------------------------------------------- what really stops one refused for its share (FRV-747)
+-- Rule: a candidate one share does not pay for is judged again after the plan's picks with all the gold left, also when
+-- every place is filled. Kept out by Crafting diversity: that is its reason, also while even that gold does not pay for
+-- it; refused for another reason: that one with the gold; a pick, or too dear even then: the share stays its reason
+
+-- Picks 2 of 20g (a share of 10g) filled by two crafts held at about 1g each, 18g left; dear: what the third candidate changes
+local function DearThird(dear, crafted)
+    local material = dear.material or 120000
+    local FM, env, r = Setup({ ["501"] = 600, ["502"] = 600, ["703"] = 600 },
+        { tableInvestPicks = 2, tableInvestManual = true, tableInvestPctOn = false, tableInvestAmount = 200000 }, 1000000)
+    if crafted then ListCrafted(FM, r, crafted) end
+    local third = Craft("703", 40, 1, dear.sell)
+    third.cost, third.parts[1].key, third.parts[1].unit = material, "903", material
+    if dear.recipe then
+        third.learned = false
+        third.craft.learn = { { kind = "trainer", req = 0, price = dear.recipe, level = 0, where = "Bob, Town" } }
+    end
+    local out = { crafts = { Craft("501", 40, 1, 50000), Craft("502", 40, 1, 45000), third } }
+    local picks = Compute(FM, env, out, View({ ["903"] = { ladder = { { material, 1000 } }, qty = 1000, own = 0 } }))
+    H.same({ picks["501"].extra, picks["502"].extra, out.pickPlan, picks["703"] }, { nil, nil, 2 }, "the two crafts fill the plan")
+    H.eq(out.pickWide, nil, "no place left for the empty places' gold")
+    return Uncolored(out.pickWhy["703"]), FM, out
+end
+
+H.test("dearer than one share: kept out by Crafting diversity it says so, not that the budget is too small", function()
+    local why = DearThird({ sell = 160000 }, Keys(501, 508))
+    H.eq(why, "you list 8 crafted items already (Crafting diversity 8)", "the limit is full")
+    why = DearThird({ sell = 400000, material = 250000 }, Keys(501, 508))
+    H.eq(why, "you list 8 crafted items already (Crafting diversity 8)", "also while not even the gold left pays for it")
+    why = DearThird({ sell = 160000, recipe = 10000 }, Keys(501, 508))
+    H.eq(why, "you list 8 crafted items already (Crafting diversity 8)", "a recipe to learn the same")
+end)
+
+H.test("dearer than one share: refused with all the gold left for another reason, that reason and the gold", function()
+    -- the recipe costs 5g, the one piece the gold pays for earns 1g 30s: 3 days of it do not bring the 5g back
+    local why, FM = DearThird({ sell = 140000, recipe = 50000 })
+    H.eq(why, "with all " .. Uncolored(FM.FormatMoney(180000)) .. " left: the recipe would not pay back within 3 days of sales",
+        "its payback, judged with the 18g the plan leaves")
+end)
+
+H.test("dearer than one share: units you hold whose deposit you cannot pay never blame Crafting diversity", function()
+    local FM, env, r = Setup({ ["132"] = 27 }, { tableInvestPicks = 2 }, 2)
+    ListCrafted(FM, r, Keys(501, 508))
+    Own(FM, { ["132"] = { 3, 3, 3, 3 } })
+    local out = { crafts = { Craft("132", 400) } }
+    local picks = Compute(FM, env, out)
+    H.eq(picks["132"], nil, "2c do not pay the 3c of its deposit")
+    H.eq(Uncolored(out.pickWhy["132"]):find("^your gold left %(2c%) does not pay for it with the deposit") ~= nil, true,
+        "the deposit stays the reason, not " .. tostring(out.pickWhy["132"]))
+end)
+
+H.test("dearer than one share: the share stays the reason of one that only needs more gold", function()
+    local SHARE = "one pick's share (10g 0s 0c) does not pay for it: fewer picks or a bigger budget in the Picks row"
+    H.eq((DearThird({ sell = 160000 })), SHARE, "a pick with the gold left")
+    H.eq((DearThird({ sell = 160000 }, Keys(501, 505))), SHARE, "Crafting diversity with places free")
+    H.eq((DearThird({ sell = 400000, material = 250000 })), SHARE, "more than all the gold left")
+end)
 
 H.test("dynamic count: dynamic count, FRV-243's case, Truesilver Champion's flip alone with a budget of 27g 31s, is a pick", function()
     local pick, out = FlipToday(TRUESILVER, 108900, TRUESILVER_DAY, { tablePicksDynamic = true }, 303400)
