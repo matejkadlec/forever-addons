@@ -625,6 +625,28 @@ H.test("level up list: another mode with a new pass while a route is worked out 
     H.eq(#FM.TableTabRows("levelup") > 0, true, "and is there")
 end)
 
+-- FRV-630: Cheapest and Fastest are kept while Balanced, which starts from them, is still worked out
+H.test("level up list: every mode's route has Working Overtime's rank, also one taken while Balanced is worked out", function()
+    local FM, env = Table()
+    FM.LegacyRankNow = function(key) return key == "workingOvertime" and 3 or 0 end
+    FM.LEVEL_BUDGET = 1
+    FM.trade = setmetatable({}, { __index = FM.trade }) -- a new pass
+    FM.RefreshTable = function() end
+    local timers = {}
+    env.C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+    local p = FM.sources.profs[1]
+    H.eq(FM.LevelRoute(p, 80, false, "balanced"), nil, "Balanced is worked out")
+    while #timers > 0 and not (FM.LevelRouteKept("cheapest") and FM.LevelRouteKept("fastest")) do table.remove(timers, 1)() end
+    H.same({ FM.LevelRouteKept("cheapest"), FM.LevelRouteKept("fastest"), FM.LevelRouteKept("balanced") }, { true, true, false },
+        "its two ends are there, Balanced is not")
+    for _, mode in ipairs({ "cheapest", "fastest" }) do
+        H.eq((FM.LevelRoute(p, 80, false, mode) or {}).rank, 3, mode .. ": 3/5 for the footer")
+    end
+    FM.LevelRoute(p, 80, false, "balanced")
+    while #timers > 0 do table.remove(timers, 1)() end
+    H.eq((FM.LevelRoute(p, 80, false, "balanced") or {}).rank, 3, "Balanced once it is ready")
+end)
+
 H.test("level up list: the route is worked out in slices and the table drawn again when it is ready", function()
     local FM, env = Table()
     FM.LEVEL_BUDGET = 10

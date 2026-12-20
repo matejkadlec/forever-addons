@@ -248,7 +248,6 @@ local function UseRecipe(id, d)
         learned = true, makes = d.makes, reagents = d.reagents, tools = { { name = tool } }, useItem = id }
 end
 
--- Whether the client holds an item's data (C_Item.IsItemDataCachedByID): its tooltip is complete then, in any language
 -- Items whose data the rows needed and the client had not loaded (FM.AwaitItem: a recipe's level, a deposit, whether an
 -- item stacks): once the data of one is there the rows are no longer what a pass makes, so a new plan computes them
 -- again (FM.itemsVersion, FRV-565). An item the client does not have never counts
@@ -266,6 +265,7 @@ end
 FM.On("GET_ITEM_INFO_RECEIVED", ItemThere)
 FM.On("ITEM_DATA_LOAD_RESULT", ItemThere)
 
+-- Whether the client holds an item's data (C_Item.IsItemDataCachedByID): its tooltip is complete then, in any language
 local function ItemCached(id)
     local api = C_Item and C_Item.IsItemDataCachedByID
     id = tonumber(id)
@@ -2934,7 +2934,8 @@ FM.On("SKILL_LINES_CHANGED", SkillChanged)
 FM.On("CHAT_MSG_SKILL", SkillChanged)
 
 ---------------------------------------------------------------- your recipes changed (FRV-208)
--- Every pass of the table builds the sources again (trade/Calc.lua), so learning a recipe needs a pass: a recipe
+-- A pass that computes everything builds the sources again (trade/Calc.lua; one whose rows still stand only plans anew,
+-- FRV-565), so learning a recipe needs such a pass, which FM.recipesVersion brings (FM.RowsSignature): a recipe
 -- learned (NEW_RECIPE_LEARNED), a profession window after which ForeverArtisan lists more learned recipes than before
 -- (it reads the window: its lists in memory are what FM.BuildSources reads) or that lists a learned recipe
 -- ForeverArtisan does not (ReadWindow, kept in WindowRecipes), and a pattern item a "known" check waited for, when its
