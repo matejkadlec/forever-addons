@@ -26,7 +26,8 @@ local table_sort = table.sort
 ns.COLOR = {
     ORANGE = "|cFFFF8000",
     YELLOW = "|cFFFFFF00",
-    RED = "|cFFFF0000"
+    RED = "|cFFFF0000",
+    GREY = "|cFF999999"
 }
 
 --------------------------------------------------------------------------------
@@ -38,6 +39,8 @@ ns.DEFAULTS = {
     enabled = true,
     -- the PvP trinket is the plan's aim until it is owned (FRV-680)
     trinketFirst = true,
+    -- where a PvP item is sold, on its tooltip (FRV-775)
+    soldByTooltip = true,
     -- the alerts (ns.ALERTS, FRV-682)
     alertAim = true,
     alertText = true,
@@ -249,6 +252,19 @@ function ns.Thousands(number)
     return text
 end
 
+-- Copper as text: "1g 50s"
+local function CoinsText(copper)
+    local coins = {}
+    for _, coin in ipairs({ { 10000, "g" }, { 100, "s" }, { 1, "c" } }) do
+        local count = math_floor(copper / coin[1])
+        copper = copper - count * coin[1]
+        if count > 0 then
+            coins[#coins + 1] = ns.Thousands(count) .. coin[2]
+        end
+    end
+    return table_concat(coins, " ")
+end
+
 -- A price as text: "4,500 Honor + 10 Warsong Gulch marks + 1g 50s"
 function ns.PriceText(price)
     local L, parts = ns.L, {}
@@ -261,17 +277,27 @@ function ns.PriceText(price)
             parts[#parts + 1] = string_format(L.PRICE_MARKS, count, L.BATTLEGROUNDS[mark.battleground])
         end
     end
-    local gold = price.gold or 0
-    if gold > 0 then
-        local coins = {}
-        for _, coin in ipairs({ { 10000, "g" }, { 100, "s" }, { 1, "c" } }) do
-            local count = math_floor(gold / coin[1])
-            gold = gold - count * coin[1]
-            if count > 0 then
-                coins[#coins + 1] = ns.Thousands(count) .. coin[2]
-            end
+    if (price.gold or 0) > 0 then
+        parts[#parts + 1] = CoinsText(price.gold)
+    end
+    return table_concat(parts, " + ")
+end
+
+-- A price as short text, for a tooltip: "10 WSG Marks + 7,500 Honor"
+function ns.ShortPriceText(price)
+    local L, parts = ns.L, {}
+    for _, mark in ipairs(ns.MARKS) do
+        local count = (price.marks or {})[mark.item]
+        if count then
+            parts[#parts + 1] = string_format(count == 1 and L.SHORT_MARK or L.SHORT_MARKS, count,
+                L.BATTLEGROUNDS_SHORT[mark.battleground])
         end
-        parts[#parts + 1] = table_concat(coins, " ")
+    end
+    if (price.honor or 0) > 0 then
+        parts[#parts + 1] = string_format(L.PRICE_HONOR, ns.Thousands(price.honor))
+    end
+    if (price.gold or 0) > 0 then
+        parts[#parts + 1] = CoinsText(price.gold)
     end
     return table_concat(parts, " + ")
 end
