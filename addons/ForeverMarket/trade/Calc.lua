@@ -2580,7 +2580,8 @@ end
 -- places its last pass shared the budget over and the share its picks out of scope were judged with, FRV-240;
 -- pickFrozenNeed: the gold its frozen and accepted picks need, FRV-627;
 -- pickDynamic, pickCountWhy: a plan whose count the plan chose and why it chose that many, FRV-268; pickWide: the picks
--- that took the gold of the empty places and the candidates no pick even with it, FRV-243; pickMinSlots: the places a
+-- that took the gold of the empty places, or what was left once all were filled (more, FRV-751), and the candidates no
+-- pick even with it, FRV-243; pickMinSlots: the places a
 -- dynamic count's minimum score is counted over when more than its picks, pickLeft: the picks of the plan before that
 -- this one dropped and why, FRV-282; pickFormula: the Picks formula it was made with, FRV-368; pickMoved: the last change
 -- of the data it read, FM.DataUnread, FRV-721; pickLinked: the links between its picks its totals count, FRV-722)

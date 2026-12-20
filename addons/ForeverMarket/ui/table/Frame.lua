@@ -640,8 +640,7 @@ local function CreateTable()
         local wide = type(FM.trade.pickWide) == "table" and FM.trade.pickWide or nil
         if wide then
             for key, share in pairs(wide.got or {}) do
-                GameTooltip:AddLine(string_format("%s took the gold of the empty places: one pick's share (%s) did not pay for it.",
-                    FM.GetName(key) or key, Money(share)), 1, 1, 1, true)
+                GameTooltip:AddLine(FM.PICKS_COUNT_UI.WideText(wide, key, share), 1, 1, 1, true)
             end
             local shown = 0
             for key, gold in pairs(wide.no or {}) do

@@ -193,6 +193,7 @@ FM.DEFAULTS = {
     buyList = "plan",
     buyLeftOnly = true,
     buyHistory = {},
+    buyLists = {}, -- the named lists (FRV-500, trade/BuyLists.lua), shown by buyList "list:<id>"
     snipeUniversalPct = 50, -- sniper: the budget, % of your gold when it was last refreshed that all items may spend together
     snipeReopen = true, -- sniper: "Reopen it with the Auction House" (FRV-596, ui/SniperPanel.lua)
     snipeChat = true, -- sniper: "Chat lines for purchases and plan changes" (FRV-595); errors and stops always print

@@ -261,14 +261,20 @@ local function AddShowOnBuy(add, title, keys, pick)
     end
 end
 
--- Favorites, Ignore: the same two entries in every row's menu
-local function AddFavoriteIgnore(add, key)
+-- Favorites, the named lists (FRV-500, ui/BuyLists.lua; a row of one "of the ..." variant: that variant), Ignore: the
+-- same entries in every row's menu
+local function AddFavoriteIgnore(add, key, row)
     local favorite = FM.IsFavorite(key)
     add(favorite and "Remove from Favorites" or "Add to Favorites", function()
         FM.SetFavorite(key, not favorite)
         FM.Print(Name(key) .. (favorite and " removed from the favorites." or " added to the favorites."))
         FM.RefreshTable()
     end)
+    if FM.BuyListAddMenu then
+        local saved = row and CurrentTab().buy and row.saved or nil
+        local bonus = saved and saved.bonus or row and row.bonus or nil
+        FM.BuyListAddMenu(add, key, bonus, bonus and row.name, saved)
+    end
     local ignored = FM.IsExcluded(key)
     add(ignored and "Stop ignoring this item" or "Ignore this item", function()
         FM.SetExcluded(key, not ignored)
@@ -289,7 +295,7 @@ end
 --     shows its progress, "8/15", FRV-652), then what only some picks have: Edit pick... (one you added,
 --     FRV-381), Remove from Picks (one whose amount you set, FRV-188), Track <NPC>, Snipe at <price> (FRV-149); Watch
 --     item price...
---   * Add to Favorites, Ignore this item, Show price history, Link item to chat
+--   * Add to Favorites, Add to list, Ignore this item, Show price history, Link item to chat
 local function ShowPickMenu(button, row)
     local pick = row.stepsOf or row
     local key = pick.key
@@ -412,7 +418,8 @@ end
 --   * "Add item to Picks..." in green (Craft, Learn, Flip, an Items row with a craft or flip use; greyed for an item you
 --     ignore, FRV-381) and "Snipe materials..." ("Snipe this item..." on a Flip row, FRV-382): their dialogs
 --     (ui/AddPick.lua). Then "Snipe at <price>" for an item with a Drops to watch (FRV-149) and the price watch (FRV-145)
---   * Add to Favorites or Remove from Favorites, Ignore or Stop ignoring
+--   * Add to Favorites or Remove from Favorites, Add to list (FRV-500; on a row of a named list on Buy also Remove from
+--     list), Ignore or Stop ignoring
 --   * Track <NPC> (AddTrack), Show price history (FRV-76's price graph, FRV-52's history) and Link item to chat (FRV-627)
 -- A set bundle has its own menu (ShowBundleMenu)
 local function ShowRowMenu(button, row)
@@ -480,7 +487,7 @@ local function ShowRowMenu(button, row)
             Add(FM.Watched(key) and "Edit price watch..." or "Watch item price...", function() FM.WatchOpen(key) end)
         end
         Group()
-        AddFavoriteIgnore(Add, key)
+        AddFavoriteIgnore(Add, key, row)
         Group()
         -- a Vendor flip goes to its own vendor; gear from the AH has no vendor or trainer to walk to
         if not gear then AddTrack(root, Add, key, row.offer) end

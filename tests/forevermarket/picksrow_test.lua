@@ -144,6 +144,16 @@ H.test("picks row: a dynamic count reads \"N picks (why)\" for each reason, neve
     FM.trade.pickPlan, FM.trade.pickShort, FM.trade.pickWide = 1, "none", { got = { ["500"] = 54612 }, no = {} }
     H.eq(Plain(FM.TablePickSummary()):find("1 of 5 picks (no other candidate; 1 with the empty places' gold)", 1, true) ~= nil,
         true, "the empty places' gold: " .. Plain(FM.TablePickSummary()))
+    -- FRV-751: one that took the gold left once every place was filled is counted apart, and named with the gold it got
+    local wide = { got = { ["500"] = 54612, ["501"] = 33300 }, no = {}, more = { ["501"] = 1500000 } }
+    FM.trade.pickWide, FM.trade.pickDynamic, FM.trade.pickCountWhy, FM.trade.pickPlan = wide, true, "small", 4
+    H.eq(Plain(FM.TablePickSummary()):find("4 picks (one more would add under 5%; 1 with the empty places' gold; 1 more with the gold left)",
+        1, true) ~= nil, true, "both: " .. Plain(FM.TablePickSummary()))
+    FM.GetName = function(key) return key == "501" and "Glimmering Mithril" or "Champion" end
+    H.eq(Plain(FM.PICKS_COUNT_UI.WideText(wide, "501", 33300)),
+        "Glimmering Mithril got 150g 00s of the gold the other picks leave: one pick's share (3g 33s) did not pay for it.", "the tooltip's line")
+    H.eq(Plain(FM.PICKS_COUNT_UI.WideText(wide, "500", 54612)),
+        "Champion took the gold of the empty places: one pick's share (5g 46s) did not pay for it.", "FRV-243's as before")
 end)
 
 -- FRV-282: a plan made again that dropped picks of the plan before says so on the line, and why in one line of its

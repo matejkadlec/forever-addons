@@ -1331,3 +1331,197 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
         end
     end
 end)
+
+---------------------------------------------------------------- the named lists (FRV-500; their data: buylists_test.lua)
+
+-- A menu's entries as they are made: { label, fn, enabled, sub = its own entries }; find(label, ...) goes down by labels
+local function MenuRoot()
+    local root = { entries = {} }
+    local function Entry(self, label, fn)
+        local e = MenuRoot()
+        e.label, e.fn, e.enabled = (label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), fn, true
+        self.entries[#self.entries + 1] = e
+        return e
+    end
+    root.CreateButton, root.CreateTitle = Entry, function(self, label) Entry(self, label).title = true end
+    function root:CreateRadio(label, IsSelected, SetSelected, value)
+        local e = Entry(self, label, function() SetSelected(value) end)
+        e.radio = IsSelected(value)
+        return e
+    end
+    function root:CreateDivider() end
+    function root:QueueDivider() end
+    function root:SetScrollMode() end
+    function root:SetTooltip() end
+    function root:SetEnabled(on) self.enabled = on end
+    function root:Labels()
+        local out = {}
+        for i, e in ipairs(self.entries) do out[i] = e.label .. (e.enabled and "" or " (off)") end
+        return table.concat(out, "|")
+    end
+    function root:Find(label, ...)
+        for _, e in ipairs(self.entries) do
+            if e.label == label then return (...) and e:Find(...) or e end
+        end
+        error("no entry " .. label .. " in " .. self:Labels())
+    end
+    return root
+end
+
+-- w.RowMenu(tab, row): that row's right-click menu; w.ListMenu(): the List dropdown's; w.Said(): the chat since the last call
+local function Lists()
+    local w = World()
+    local FM, env = w.FM, w.env
+    function w.RowMenu(tab, row)
+        FM.OpenTable(tab)
+        w.Settle()
+        local root = MenuRoot()
+        env.MenuUtil = { CreateContextMenu = function(owner, generate) generate(owner, root) end }
+        FM.TableRowClick({ row = row }, "RightButton")
+        return root
+    end
+    function w.ListMenu()
+        local root = MenuRoot()
+        local function Set(id) if FM.GetSettings().buyList ~= id then FM.BuySetList(id) end end
+        FM.BuyListMenu(root, function(id) return FM.GetSettings().buyList == id end, Set, FM.GetSettings().buyList)
+        return root
+    end
+    function w.Said()
+        local lines = {}
+        for i = (w.from or 0) + 1, #env.printed do lines[#lines + 1] = (env.printed[i]:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+        w.from = #env.printed
+        return table.concat(lines, "\n")
+    end
+    function w.Type(box, text)
+        box:SetText(text)
+        UI.Fire(box, "OnTextChanged", true)
+        w.Settle()
+    end
+    function w.Ok()
+        UI.Fire(env.ForeverMarketBuyList.ok, "OnClick")
+        w.Settle()
+    end
+    function w.Note() return (env.ForeverMarketBuyList.note:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+    w.Said()
+    return w
+end
+
+H.test("named lists: New list from a row's menu, filled from two tabs, shown on Buy; Remove from list (FRV-500)", function()
+    local w = Lists()
+    local FM, env = w.FM, w.env
+    local menu = w.RowMenu("latest", Craft("801"))
+    H.eq(menu:Find("Add to list"):Labels(), "New list...", "no list yet")
+    menu:Find("Add to list", "New list...").fn()
+    w.Settle()
+    local dialog = env.ForeverMarketBuyList
+    H.eq(dialog:IsShown(), true, "its name is asked for")
+    w.Ok()
+    H.same({ dialog:IsShown(), w.Note() }, { true, "Enter a name." }, "no name: it says so and stays")
+    dialog.nameBox:SetText("Raid")
+    w.Ok()
+    H.eq(dialog:IsShown(), false, "done")
+    H.eq(w.Said():find("Hillman's Cloak added to the new list Raid.", 1, true) ~= nil, true, "said")
+    local row = { key = "2488", bonus = "12.7", name = "Gladius of the Bear", id = "2488:12.7", price = 900, slot = 16 }
+    w.RowMenu("upgrades", row):Find("Add to list", "Raid").fn()
+    H.eq(w.Said():find("Gladius of the Bear added to the list Raid.", 1, true) ~= nil, true, "the variant, from another tab")
+    H.eq(w.RowMenu("latest", Craft("801")):Find("Add to list"):Labels(), "Raid (off)|New list...", "there already: greyed")
+    -- on the Buy tab
+    FM.OpenTable("buy")
+    w.Settle()
+    H.eq(w.ListMenu():Labels(), "Raid (2)|New list...|Import list...", "under the tab's own lists")
+    w.ListMenu():Find("Raid (2)").fn()
+    w.Draw()
+    H.eq((w.Rows()), "2488:nil:nil 801:nil:nil", "its rows, no number")
+    H.eq(w.ListMenu():Labels(), "Raid (2)|New list...|Import list...|Rename list...|Export list...|Delete list", "and what is done with the one shown")
+    menu = w.RowMenu("buy", FM.TableUI.rowsCache[1])
+    H.eq(menu:Find("Remove from list").enabled, true, "a row's own entry there")
+    menu:Find("Remove from list").fn()
+    w.Draw()
+    H.eq((w.Rows()), "801:nil:nil", "the variant is off it")
+    H.eq(w.RowMenu("latest", Craft("801")):Labels():find("Remove from list", 1, true), nil, "not on another tab")
+    H.same(Errors(w), {}, "no error")
+end)
+
+H.test("named lists: the number and price typed on the bar are kept, what you buy counts; another list keeps its own (FRV-500)", function()
+    local w = Lists()
+    local FM = w.FM
+    local id, other = FM.BuyListCreate("Raid"), FM.BuyListCreate("Alts")
+    for _, list in ipairs({ id, other }) do FM.BuyListAdd(list, "900") FM.BuyListAdd(list, "901") end
+    FM.BuyShowList(id)
+    w.Settle()
+    w.Live("900", { { 80, 500 } })
+    w.Live("901", { { 40, 500 } })
+    w.Select("900")
+    w.Type(w.bar.units, "2")
+    w.Type(w.bar.units, "20")
+    FM.MoneyInput.Write(w.bar.upTo, 95)
+    w.UpToChanged()
+    w.Settle(0.6)
+    H.eq((w.Rows()), "900:20:95 901:nil:nil", "kept with the row at once")
+    H.eq(w.Button(), "Buy 20", "and what the bar buys")
+    w.Press()
+    w.Quote(1600, 20)
+    w.env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+    w.Draw()
+    H.eq((FM.BuyGroups(id)[1].items[1].need), 0, "bought: nothing left for now")
+    H.eq(FM.GetSettings().buyLists[1].items[1].need, 20, "the list still says 20")
+    FM.BuySetList(other)
+    w.Draw()
+    H.eq((w.Rows()), "900:nil:nil 901:nil:nil", "the other list has none of it")
+    -- an emptied box takes the number away; a price of the listings chosen is not typed, so it is not kept
+    w.Select("901")
+    w.Live("901", { { 40, 500 }, { 45, 10 } })
+    w.Type(w.bar.units, "7")
+    H.eq((w.Rows()), "900:nil:nil 901:7:nil", "7")
+    FM.BuyLineClick(FM.buyState.lines[2], "LeftButton")
+    w.Draw()
+    H.eq((w.Rows()), "900:nil:nil 901:7:nil", "a price level clicked sets the bar alone")
+    w.Type(w.bar.units, "")
+    H.eq((w.Rows()), "900:nil:nil 901:nil:nil", "none")
+end)
+
+H.test("named lists: rename, export, import and delete from the List menu; delete asks once (FRV-500)", function()
+    local w = Lists()
+    local FM, env = w.FM, w.env
+    local id = FM.BuyListCreate("Raid")
+    FM.BuyListAdd(id, "900")
+    FM.BuyListSet(FM.BuyGroups(id)[1].items[1].saved, "need", 20)
+    FM.BuyShowList(id)
+    w.Settle()
+    w.ListMenu():Find("Rename list...").fn()
+    w.Settle()
+    local dialog = env.ForeverMarketBuyList
+    H.eq(dialog.nameBox:GetText(), "Raid", "its name to change")
+    dialog.nameBox:SetText("Plan")
+    w.Ok()
+    H.eq(w.Note(), "The Buy tab has a list of this name already.", "not one of the tab's own")
+    dialog.nameBox:SetText("Tuesday")
+    w.Ok()
+    H.eq(FM.BuyListName(id), "Tuesday", "renamed")
+    w.ListMenu():Find("Export list...").fn()
+    w.Settle()
+    local text = dialog.text.EditBox:GetText()
+    H.eq(text, "900, 20, , Heavy Leather", "its text")
+    w.Ok()
+    w.ListMenu():Find("Import list...").fn()
+    w.Settle()
+    H.same({ dialog.text.EditBox:GetText(), dialog.nameBox:GetText() }, { "", "" }, "empty boxes")
+    w.Ok()
+    H.eq(w.Note(), "Paste a list first.", "nothing pasted")
+    dialog.text.EditBox:SetText("leather\ncloth")
+    dialog.nameBox:SetText("Copy")
+    w.Ok()
+    H.eq(w.Note(), "Nothing imported: 2 lines could not be read.", "nothing readable: no list is made")
+    dialog.text.EditBox:SetText(text .. "\n901, x\n901, 5")
+    w.Said()
+    w.Ok()
+    H.eq(w.Said():find("List Copy: 2 items imported, 1 line could not be read and was skipped.", 1, true) ~= nil, true, "what came, and what not")
+    w.Draw()
+    H.same({ FM.GetSettings().buyList, (w.Rows()) }, { "list:2", "900:20:nil 901:5:nil" }, "the new list shows")
+    local ask = w.ListMenu():Find("Delete list")
+    H.eq(ask:Labels(), "Delete Copy?|Its items and their numbers go with it.|Yes, delete it", "it asks")
+    ask:Find("Yes, delete it").fn()
+    w.Draw()
+    H.same({ #FM.BuyLists(), FM.GetSettings().buyList }, { 1, "plan" }, "gone, the tab on Plan")
+    H.eq(FM.BuyEmptyText ~= nil and Errors(w)[1], nil, "no error")
+end)

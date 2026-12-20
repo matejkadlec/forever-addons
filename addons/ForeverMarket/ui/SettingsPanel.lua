@@ -1605,7 +1605,7 @@ function BUILD.Picks(tab)
     g = Group(tab, "Plan size")
     -- Picks (FRV-268): each new plan chooses how many picks it has; off, the Picks row's [N] sets it as before
     Check(g, { key = "tablePicksDynamic", part = "market", replan = true, label = "Let the plan choose the number of picks",
-        tip = "On (the default): each new plan chooses how many picks it has, from the budget, the Profit and what the AH offers; the Picks row shows the number, greyed. Off: you set it in the Picks row; your last number is kept." })
+        tip = "On (the default): each new plan chooses how many picks it has, from the budget, the Profit and what the AH offers; the Picks row shows the number, greyed. Gold left once it is reached can still buy one more: an item too dear for one pick's share, for at most half the budget. Off: you set it in the Picks row; your last number is kept." })
     EndGroup(g)
 
     -- what leaves the list: completed picks (FRV-626), and how long "Hide plan from Picks" keeps one away (FRV-627)

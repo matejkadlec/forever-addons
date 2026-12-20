@@ -53,6 +53,11 @@ local _, FM = ...
 --     3 places while it keeps 75%), each set pick one place more; Y is then that count, the Picks input shows it
 --     greyed, an edit keeps it and the formula. While the count is dynamic, gold a pick cannot use goes to the picks
 --     that can, also when every place is filled (FRV-240's pass). Off, the count is Y and the formula still orders
+--   * gold left once a dynamic count's places are filled (FRV-751, MorePicks): a candidate refused for its share (one
+--     piece dearer than the budget over the places) is judged with that gold, at most half of the budget, and the best by
+--     the formula takes one more place after the others, again while gold is left, up to 12 picks in all. The count is not
+--     chosen again: the picks before it keep their places and their gold. One whose single piece costs more than half of
+--     the budget stays out and says so
 --   * your position first: units you already list count against the buyers; units of the pick's item you hold are
 --     the pick's own (1.29, FRV-89: it makes or buys only the rest and lists them all; when they cover it, the pick
 --     stays as "Stock": list them); your own materials are used first unless "Exclude stock for crafting" (FRV-90;
@@ -146,6 +151,8 @@ local COUNT = {
     SPREAD_STEP = 0.10, -- and the largest pick takes at least a tenth of the budget less: a few silver off the largest
                         -- one spread nothing (a choice)
     USED_UP = 0.01,     -- under 1% of the budget left counts as used up (the threshold of FRV-240's passes)
+    MORE_SHARE = 0.5,   -- a pick beyond the count, of the gold the others leave (FRV-751), takes at most half of the budget:
+                        -- dear crafts that did not sell were the costly mistakes (FRV-366), so one never takes it all
     -- the Picks formula (FRV-368, FM.PicksFormula): how much a pick's time counts against its gold, in the order (Rate)
     -- and the count (FM.PicksCount). A further pick is worth its place when it raises the plan's profit by more than
     -- theta times what it adds to the plan's time, both in percent
@@ -4129,7 +4136,9 @@ FM.PICK_OUT_TIP = "Judged on its own with one pick's share of the gold, as if th
 local function OutsideNote(p, drop, chosen)
     if not drop then
         if #chosen >= P.places then
-            return string_format("Not in the plan: its %d pick%s %s.", #chosen, #chosen == 1 and " earns" or "s earn",
+            -- (a pick of the gold left after the count's own, FRV-751, took no place from it)
+            local n = math_min(#chosen, P.places)
+            return string_format("Not in the plan: its %s%d pick%s %s.", n < #chosen and "first " or "", n, n == 1 and " earns" or "s earn",
                 COUNT.EARN[P.formula] or COUNT.EARN.ppg)
         end
         return "Not in the plan: its picks use up the budget."
@@ -6720,7 +6729,9 @@ function FM.PlanPass(out, ctx)
     -- its place this way, and what is no pick even with that gold (the summary says so). gold: the most gold the empty
     -- places had, an earlier pass's too (FRV-747, Finished)
     local before = ctx.again and ctx.again.wide
-    local wide = { got = {}, no = {}, gold = before and before.gold or 0 }
+    -- refused, share: the candidates the first pass refused for its share, and that share (FRV-751, MorePicks)
+    local wide = { got = {}, no = {}, gold = before and before.gold or 0, refused = before and before.refused,
+        share = before and before.share }
     local function WideLook(gold)
         local share = P.perPick
         local all = math_max(0, P.budgetLeft - gold)
@@ -6795,6 +6806,103 @@ function FM.PlanPass(out, ctx)
             if not p.frozen then list[#list + 1] = p end
         end
         return FM.SettleLinks(list)
+    end
+
+    -- A candidate in every pass of the plan (each pass makes its own list)
+    local function CandId(c)
+        return c.kind .. ":" .. c.row.key .. ":" .. tostring(c.row.craft and c.row.craft.recipe)
+    end
+
+    -- FRV-751: whether a candidate was refused for its share: in the first look of this pass (c.shareShort) or at a later
+    -- step of it, or by the first pass (RefusedFirst)
+    local function Refused(c)
+        return c.shareShort or ShareRefused(c.drop and c.drop.why)
+            or wide.refused ~= nil and wide.refused[CandId(c)] == true
+    end
+
+    -- What one piece of a candidate costs whatever the gold (FRV-751): its craft with its pattern and the station it
+    -- needs, or one unit of it, judged as a pick of your number 1; nil when it is none
+    local function PieceCost(c)
+        if c.stockOnly then return nil end
+        Break()
+        local key, perPick, left, goldLeft, tried = c.row.key, P.perPick, P.budgetLeft, P.goldLeft, P.tried
+        local want = P.want[key]
+        P.want[key], P.perPick, P.budgetLeft, P.goldLeft = 1, math.huge, math.huge, math.huge
+        local ok, pick = pcall(Evaluate, c)
+        P.want[key], P.perPick, P.budgetLeft, P.goldLeft, P.tried = want, perPick, left, goldLeft, tried
+        if not ok and geterrorhandler then geterrorhandler()(pick) end
+        return ok and pick and pick.invest or nil
+    end
+
+    -- The first pass, before the plan is planned again: the candidates whose single piece is dearer than its share. The
+    -- next pass gives all the gold its held picks leave to one place, so its first look may well pay for one of them,
+    -- which then ranks behind the count's picks and would be forgotten. One the share only bought too few of had its say
+    local function RefusedFirst()
+        if wide.refused then return end
+        wide.refused, wide.share = {}, P.readShare or P.perPick
+        for _, c in ipairs(P.dynamic and candidates or EMPTY) do
+            if c.kind ~= "level" and Refused(c) and (PieceCost(c) or 0) > wide.share then wide.refused[CandId(c)] = true end
+        end
+    end
+
+    -- FRV-751: the plan has the picks its dynamic count chose and gold is left. A candidate refused for its share (Refused)
+    -- is judged with that gold, at most COUNT.MORE_SHARE of the budget, by every rule a pick has; the best by the Picks
+    -- formula (Rate, its floor one share of the count's places) takes one more place after the others, again while one
+    -- passes, up to MAX_PICKS in all. It runs after the plan's last pass (FRV-240), so the picks before it keep their
+    -- places and their gold. A count set by hand stays your number.
+    -- Returns how many places it added, and whether it judged any candidate with that gold
+    local function MorePicks()
+        if not P.dynamic or #chosen < P.places then return 0, false end
+        local share, rateShare, added, looked = P.perPick, P.rateShare, 0, false
+        local first = wide.share or P.readShare or share -- the share they were refused for
+        wide.gold = math_max(wide.gold, P.budgetLeft) -- why one is none is judged with the gold before these picks (FRV-747)
+        local again = {}
+        for i, c in ipairs(candidates) do
+            if not taken[i] and c.kind ~= "level" and Refused(c) then again[#again + 1] = i end
+        end
+        P.goldAhead, P.rateShare = 0, P.budget / P.slots
+        while again[1] and #chosen < MAX_PICKS do
+            P.perPick = math_min(P.budgetLeft, COUNT.MORE_SHARE * P.budget)
+            if P.perPick <= first + 0.5 then break end -- no more than the share that did not pay for it
+            looked = true
+            local picks, lost, left, best = {}, {}, {}, nil
+            for _, i in ipairs(again) do
+                if not taken[i] then
+                    Break()
+                    local ok, pick = pcall(Evaluate, candidates[i])
+                    if not ok and geterrorhandler then geterrorhandler()(pick) end
+                    -- no pick with this gold is none with less, and Crafting diversity once full stays full (FRV-364)
+                    if ok and pick and not DiversityOut(pick) then
+                        picks[i] = pick
+                        left[#left + 1] = i
+                    end
+                end
+            end
+            FM.PicksCooldownChoice(candidates, picks, lost) -- of the recipes that share a cooldown only the best (FRV-521)
+            for _, i in ipairs(left) do
+                local pick = picks[i]
+                if pick then
+                    pick.rate = Rate(pick)
+                    if pick.rate > 0 and (not best or pick.rate > picks[best].rate) then best = i end
+                end
+            end
+            if not best then break end
+            local pick = picks[best]
+            for i, d in ipairs(candidates) do
+                if d.row.key == pick.key then taken[i] = true end -- one pick per item
+            end
+            why[pick.key] = nil
+            pick.wideShare, pick.moreGold = first, true -- the summary names it and the gold it got
+            Commit(pick, ShownRank(#chosen + 1))
+            TakePlace(pick)
+            chosen[#chosen + 1] = pick
+            chosenKey[pick.key] = true
+            added = added + 1
+            Settle()
+            again = left
+        end
+        P.perPick, P.rateShare = share, rateShare
+        return added, looked
     end
 
     local Finished
@@ -6910,6 +7018,7 @@ function FM.PlanPass(out, ctx)
         -- could not use more (its gold stays its own) while another could; with the count set by hand it stays as it is
         if not changed and P.dynamic and P.pass == 1 and next(P.limited) ~= nil then changed = true end
         if P.pass < 4 and own > 0 and more and changed and P.budgetLeft > 0 and P.budgetLeft >= 0.01 * P.budget then
+            RefusedFirst()
             local short = ctx.again and ctx.again.short or ShortReason(candidates, taken, chosen, why)
             local again = setmetatable({ funds = funds, owned = P.owned, counted = P.counted, listed = out.pickListed,
                 dynamic = P.dynamic == true, slots = P.slots, countWhy = P.countWhy, minSlots = P.minSlots, formula = P.formula,
@@ -6917,6 +7026,8 @@ function FM.PlanPass(out, ctx)
             P = nil
             return NextStep(function() return FM.PlanPass(out, again) end)
         end
+        -- the gold its picks leave goes to dearer ones, one more place each (FRV-751)
+        local more, looked = MorePicks()
         -- done: the plan (your set picks in their places), then further good picks outside it (each on its own);
         -- recipes to level for are kept apart (out.pickLevels), they are nothing to do now
         local plan = chosen
@@ -6997,7 +7108,13 @@ function FM.PlanPass(out, ctx)
         -- with the gold it was judged with. All the gold left is also what the empty places had (wide.gold) when a later
         -- pick, or the plan made again, took it: judged in the finished plan, so what its picks took counts too (the
         -- limit's places, a cooldown, materials). The share stays the reason of one that would be a pick with that gold
-        -- (one candidate of the item is enough), or that needs more than that
+        -- (one candidate of the item is enough), or that needs more than that; with the gold left offered to it (FRV-751),
+        -- one whose single piece costs more than half of the budget, the most such a pick takes, says that
+        local half = looked and COUNT.MORE_SHARE * P.budget or nil
+        local function TooDear(c)
+            local cost = half and PieceCost(c)
+            return cost and cost > half and string_format("one piece costs %s: more than half your budget", M(cost)) or nil
+        end
         local share, triedWas, left, goldLeft, real = P.perPick, P.tried, P.budgetLeft, P.goldLeft, {}
         P.perPick = math_max(0, left, wide.gold)
         P.budgetLeft, P.goldLeft = P.perPick, goldLeft + P.perPick - left
@@ -7026,9 +7143,11 @@ function FM.PlanPass(out, ctx)
                 if kept then
                     real[key] = kept
                 elseif pick then
-                    real[key] = false
+                    real[key] = TooDear(c) or false
                 elseif reason and not ShareRefused(reason) then
                     real[key] = real[key] or string_format("with all %s left: %s", M(P.perPick), reason)
+                elseif reason then
+                    real[key] = real[key] or TooDear(c)
                 end
             end
         end
@@ -7091,7 +7210,8 @@ function FM.PlanPass(out, ctx)
         -- a dynamic count (FRV-268): why the plan has this many picks; fewer than the count chose = why the plan itself
         -- found fewer (each reading was on its own: FRV-133's reasons)
         out.pickDynamic = P.dynamic or nil
-        out.pickCountWhy = P.dynamic and (#plan < P.slots and out.pickShort or P.countWhy) or nil
+        -- (the count's own picks: without those of the gold left, FRV-751)
+        out.pickCountWhy = P.dynamic and (#plan - more < P.slots and out.pickShort or P.countWhy) or nil
         -- the Picks formula it was made with (FRV-368): a plan made again after an edit keeps it
         out.pickFormula = P.formula
         -- the places the last pass shared the budget over and the share the picks out of scope were judged with (FRV-240:
@@ -7125,15 +7245,17 @@ function FM.PlanPass(out, ctx)
         -- pass carries the first pass's on
         -- got: the plan's picks that took their place so in this pass (their tooltip says so); no: never a plan pick
         -- (review round 1 of PR 109: one judged so in an earlier pass can be an ordinary pick of this one)
-        local got, no = {}, {}
+        -- more: of those got the gold left once the count's places were filled (FRV-751), with the gold each got
+        local got, no, moreGot = {}, {}, {}
         for key, g in pairs(wide.no) do no[key] = g end
         local carried = ctx.again and ctx.again.wide
         for key, g in pairs(carried and carried.no or EMPTY) do if not no[key] then no[key] = g end end
         for _, p in ipairs(plan) do
             no[p.key] = nil
             if p.wideShare then got[p.key] = p.wideShare end
+            if p.moreGold then moreGot[p.key] = p.invest or 0 end
         end
-        out.pickWide = (next(got) or next(no)) and { got = got, no = no } or nil
+        out.pickWide = (next(got) or next(no)) and { got = got, no = no, more = next(moreGot) and moreGot or nil } or nil
         out.pickRank, out.pickExtra = {}, {}
         for _, p in ipairs(picks) do
             out.pickRank[p.key] = p.rank

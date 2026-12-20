@@ -12,6 +12,8 @@ local _, FM = ...
 --       Favorites, Watchlist: no number; an item's price watch gives its "Drops to" price as Up to
 --       Selection: what a click on a row or its menu's "Show on Buy tab" sent (that row's shopping list; a pick's and a
 --         flip's with its units and price, an Upgrades row's one piece of its variant, FRV-503)
+--       A named list ("list:<id>", FRV-500, trade/BuyLists.lua): its items with the numbers and prices saved with them,
+--         else an item's watch price as Up to; an ignored item stays in it
 --       Search: the items whose name holds the search box's text, from the names Forever Marketplace knows (at once),
 --         and what one browse query of the AH found (FM.BuyBrowse: C_AuctionHouse.SendBrowseQuery, its answer by
 --         AUCTION_HOUSE_BROWSE_RESULTS_UPDATED / _ADDED and GetBrowseResults). A search narrowed by a category, a level
@@ -156,6 +158,13 @@ local function SetGroup(id, title, set, keepIgnored)
     return items[1] and { { id = id, title = title, items = items } } or {}
 end
 
+-- A named list (FRV-500): its items with their own numbers, a watch's Drops to as Up to where none is saved
+local function NamedGroup(id)
+    local items = FM.BuyListItems(id)
+    for _, item in ipairs(items) do item.upTo = item.upTo or DropsTo(item.key) end
+    return items[1] and { { id = id, title = FM.BuyListName(id), items = items } } or {}
+end
+
 local function WatchSet()
     local r = FM.R and FM.R()
     local set = {}
@@ -240,7 +249,7 @@ function FM.BuyGroups(listId, text)
         return { { id = "selection", title = sel.title or "Selection", items = sel.items } }
     end
     if listId == "search" then return SearchGroups(text) end
-    return {}
+    return NamedGroup(listId)
 end
 
 -- A row sent here (a click at the AH or "Show on Buy tab", ui/table/Actions.lua): keys (item keys or { key, name, need,
@@ -280,9 +289,10 @@ function FM.BuySetSelection(title, keys, pick)
     return #items
 end
 
--- Units of an item (of this variant) just bought on the tab: Selection's and Flips' Need follow at once. The plan's groups
--- count the purchase log themselves (FM.PickBuysLeft)
-function FM.BuyBought(key, units, bonus)
+-- Units of an item (of this variant) just bought on the tab: Selection's and Flips' Need follow at once, and that of the
+-- named list they were bought from (group: the row's). The plan's groups count the purchase log themselves (FM.PickBuysLeft)
+function FM.BuyBought(key, units, bonus, group)
+    if group then FM.BuyListBought(group, key, units, bonus) end
     for _, item in ipairs(B.selection and B.selection.items or {}) do
         if item.key == key and item.bonus == bonus and item.need then item.need = math_max(0, item.need - units) end
     end
