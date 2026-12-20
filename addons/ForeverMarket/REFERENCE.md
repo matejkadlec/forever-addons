@@ -555,7 +555,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   its class color with the surname, gold as last recorded, last seen, how old their saved bags, bank and mailbox
   are); `/fm forget <name>` (since 1.171 also "Forget <name>..." in the character dropdowns, and by itself, below) removes a deleted, renamed or moved character: its entry, saved bags, bank, mailbox,
   auction list, inventory reading, last gold, its own settings and scope (FRV-228, FRV-254), its reactions to merchants
-  and its Legacy perk ranks (1.116), its reputation standings (1.142), its recipe cooldowns (1.145), its dungeon runs (1.197), when it placed its crafting stations (1.201), its first held reading and held log, its last mailbox visit, its set and frozen
+  and its Legacy perk ranks (1.116), its reputation standings (1.142), its recipe cooldowns (1.145), its dungeon runs (1.197), when it placed its crafting stations (1.203), its first held reading and held log, its last mailbox visit, its set and frozen
   picks, its saved plan (1.171) and its sniper budget (1.137, FRV-435), so it counts nowhere any more (its posts, invoices, events,
   purchases and Profit readings, the worth, expected and mailed history of the Profit tab, stay; the logged-in
   character is refused). Each character's bags are saved at
@@ -964,10 +964,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   A tool that is no station and that Picks cannot check stays orange:
   "Needs Radiant Forge (could not check if you have one)." (tools by their items, a Philosopher's Stone, and the
   world's anvils and forges are checked: Requirements by ID and World focuses below). Not yet verified in game
-* **Stations in the plan** (1.201, FRV-740; `trade/Stations.lua`, `Tools` and `FM.PicksStationPrice` in trade/Picks.lua):
+* **Stations in the plan** (1.203, FRV-740; `trade/Stations.lua`, `Tools` and `FM.PicksStationPrice` in trade/Picks.lua):
   placing a station uses it up (the client's tables give each of the 36 camp features one charge) and it then stands 15
   minutes for every recipe that needs it. So a plan needs one for a pick, whatever its number of crafts, its price is
-  charged once, and a learned Blueprint alone is no station for a plan (until 1.200 it was taken for a free one). For each
+  charged once, and a learned Blueprint alone is no station for a plan (until 1.202 it was taken for a free one). For each
   station its recipe needs a pick has a step right before its make step and a "Station" line under its materials:
   * **Yours** (bags, bank or mail, at the skill it asks for): "use your Tanning Rack"; "Station: Tanning Rack, in your
     bags" ("in your bank", "in your mailbox"; for another character's pick "you hold one"). Nothing is bought
@@ -984,8 +984,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     completed, it is to buy again, "buy a Tanning Rack up to ..." (a pick of an accepted plan too, whose gold still
     needed and what its station gives other picks follow the same); the sniper buys it only after another click
     * One serves every pick that needs it, so while the sniper still buys one for this character, for whatever pick, a Shift+click or
-      Snipe materials... on another pick sends its materials alone, and the chat line ends with "Tanning Rack not added:
-      the sniper already buys one"; with nothing else to send it says "the sniper already buys the crafting station it
+      Snipe materials... on another pick sends its materials alone: the Shift+click's chat line ends with "Tanning Rack
+      not added: the sniper already buys one", the dialog says it on the station's line; with nothing else to send it says "the sniper already buys the crafting station it
       needs, one is enough" (`FM.StationSniped`). A paused entry counts too, as resuming it buys the one, and the texts
       say that it is paused; one that waits for its max units (Every sniped item needs max units) buys none, so the
       click sends the station and so gives it its number
@@ -993,13 +993,14 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * **Another pick's** (One station for several picks below): "use the Sewing Machine of pick #1"; "pick #1 gets one"
   * The step and the line follow what you hold, like the buy step: bought, "use your Sewing Machine"; placed, "use the
     Sewing Machine you placed"; over, a pick that bought it buys
-    another, one that had its own says "used up, you have none now", and one that was to use another pick's says that
-    you have none once that pick is completed, hidden or out of the plan (out of scope too). A station your skill cannot place is red ("you hold
+    another, one that had its own says "used up, you have none now". One that was to use another pick's names the pick of
+    the plan shown that gets one now; when none does (that pick is completed, hidden, out of scope, or only lists units
+    you hold), it says "you have none now, and no pick of the plan gets one" (`Provider`). A station your skill cannot place is red ("you hold
     one. It needs Leatherworking 300 to be placed, you have 297."), also one with none on the AH and no recipe ("you
     have none, and none is on the AH now")
   * Craft, Learn and Level up, where no plan buys one, have the line for a station you hold, placed or can craft ("you
     have none: craft one or buy one on the AH (from 4g 69s 0c)"). A recipe without a station has none of this. A pick
-    frozen before 1.201 keeps its old texts. Not yet verified in game
+    frozen before 1.203 keeps its old texts. Not yet verified in game
 * **One station for several picks** (1.112, FRV-407; `Groups` in trade/Picks.lua `FM.ComputePicks`,
   `FM.PickOnlyWithText`): picks that need the same station you do not have share it, and the plan buys it once. In
   each look the planner also judges, for each such station on the AH, the candidates that need it as if it were
@@ -1078,7 +1079,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   running), the first station's picks
   say "Your camp features are on cooldown for 37 min: use a placed Tanning Rack, or wait." (the minutes as of the
   plan). A note only: amounts, order and confidence stay, since someone else's station nearby is common. A station you
-  placed that still stands needs none (1.201, FRV-740). Only the
+  placed that still stands needs none (1.203, FRV-740). Only the
   plan's picks that craft get it (not a Stock pick, a flip, a resell or a pick out of scope). Not yet verified in game
 * Skill-up colors (1.80, FRV-291, `trade/SkillUp.lua`): a recipe's color at your skill now, as the profession window
   colors it: **Orange** (every craft a skill-up) below its yellow point, **Yellow** (usually) from it, **Green**
@@ -1126,9 +1127,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `currencyID`; `price` is for `stackCount` units) is kept with the NPC's name (`UnitName("npc")`, kept without it
   when secret); a visit replaces what it saw; the material line names it "a vendor (seen at <npc>)". Until 1.32 the
   fallback was Auctionator's own cache of vendor prices ("a vendor (Auctionator saw it)").
-  **Sold out at your visit** (1.201, FRV-714): Trade Contacts save the units left when you opened the vendor
+  **Sold out at your visit** (1.203, FRV-714): Trade Contacts save the units left when you opened the vendor
   (`limited`; none or a negative number: no limit). 0 stays a limited offer with nothing in stock (`FM.SoldOut`), until
-  1.200 it counted as no limit: it is no vendor price, no Vendor flip and no vendor pick (a set one ends), a vendor
+  1.202 it counted as no limit: it is no vendor price, no Vendor flip and no vendor pick (a set one ends), a vendor
   with stock counts instead even when it asks more, and its vendor is never named as the nearest. For the flip rule
   (`FM.VendorSold`) vendors still sell the item with limited stock. Track leads there only when every other offer is
   sold out too; a pattern sold out there stays a way to learn, its line says ", sold out at your visit".
@@ -2010,7 +2011,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `FM.SnipeCheck` in trade/AddPick.lua, `FM.SnipeBudgetLeft` in scan/Sniper.lua): **Amount** = how many items to make
   (or buy); per AH material, read only, the units still missing (the plan's need less what you hold in bags, bank and
   mail; units on your other characters count as missing; a flip all the units it buys) and the max price (the same
-  prefill as Add item to Picks); last the crafting station the plan buys (1.201, FRV-740; in Add item to Picks a line
+  prefill as Add item to Picks); last the crafting station the plan buys (1.203, FRV-740; in Add item to Picks a line
   without price boxes: the plan's price); a material sold per auction reads "sold per auction: not sniped". A line "Needs 42g ·
   sniper budget left today 120g" (the budget's remaining, or before today's budget started what it would start with).
   **Confirm** sends each material to the sniper with its price and "buy at most N units" added to what it holds of it
@@ -3001,7 +3002,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     price is in the plan and must pay back within 3 days of sales. Missing tools (Tanning Rack) are bought into
     the plan; a crafting station when one is on the AH, whatever "Include not learned crafting stations" says, its
     price out of the pick's profit and shared by the picks that need it (1.112, FRV-407; 1.99.8 to 1.111 only with
-    the filter checked, FRV-362; Crafting stations above), or crafted by its learned recipe when that is cheaper (1.201,
+    the filter checked, FRV-362; Crafting stations above), or crafted by its learned recipe when that is cheaper (1.203,
     FRV-740; Stations in the plan above); with the filter checked also the station's Blueprint and
     one station's materials, when cheaper or the only way (1.126, FRV-454). Underpriced flips skip falling prices and floods (listed over 2x the 3 day average; a Dip has its own
     rule for both, and a Buy-out passed the Dip's), an item vendors sell is never a Flip pick (1.63, FRV-233, see Flip
@@ -6361,7 +6362,7 @@ per purchase.
 * Marketplace: Shift-click a row (until 1.181 only with the AH open), or a pick's right-click menu entry **Add plan to sniper**
   (1.25, FRV-44, "Snipe its 3 AH purchases" until 1.103, and until then the other rows' "Snipe <item> up to <price>",
   now the dialog Snipe materials..., see Market table; away from the AH the items wait in the sniper and are sniped
-  once its window is open at the AH), to snipe what it buys at the AH at the table's prices. Picks: every AH purchase of the plan (`pick.buys`, and the crafting station it buys, 1.201, FRV-740), each at its "up to"
+  once its window is open at the AH), to snipe what it buys at the AH at the table's prices. Picks: every AH purchase of the plan (`pick.buys`, and the crafting station it buys, 1.203, FRV-740), each at its "up to"
   price with what is still to buy of it as its number (1.48, FRV-185, `FM.PickBuysLeft`: the plan's units less what
   was bought for the pick since the plan, by hand or by the sniper, from the purchase log, shared with the other
   picks of the plan in their order as the buy step counts it, so a pick whose steps line reads "buy 31 more Heavy
@@ -7023,7 +7024,7 @@ Picks skip).
   character's own cast and by each read of its profession window (the Salt Shaker's by each read of the item), an end
   in the past dropped at the next write. `/fm forget` drops the character's, `/fm wipe
   confirm` keeps it
-* `stationPlaced[char][key]` (1.201, FRV-740, optional, made at the first one placed): when the character last placed a
+* `stationPlaced[char][key]` (1.203, FRV-740, optional, made at the first one placed): when the character last placed a
   camp feature (epoch seconds), key = its item: a station stands 15 minutes from then, and the ones a pick bought before
   it are used up after them. One entry per item, written by the character's own cast. `/fm forget` drops the character's,
   `/fm wipe confirm` all

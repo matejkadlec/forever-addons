@@ -1340,13 +1340,15 @@ H.test("stations in the plan: a station an accepted pick had and used up serves 
     H.same(FM.PickBrings(pick, { "Sewing Machine" }), {}, "none to be had: it brings none")
     -- one that another pick was to get
     station.how, station.from, station.price = "ride", "812", 46900
-    local other = { key = "812", rank = 1 }
+    local its = { key = SEWING, name = "Sewing Machine", how = "buy", price = 46900 }
+    local other = { key = "812", rank = 1, stations = { its } }
+    pick.rank = 2
     FM.trade = { picks = { other, pick } }
     H.eq(Plain(FM.PickStationStep(pick)), "use the Sewing Machine of pick #1", "the other pick gets it")
     local done = FM.PickDone
     FM.PickDone = function(p) return p == other end
     H.eq(Plain(FM.PickStationStep(pick)), "use a Sewing Machine", "completed: no more")
-    H.eq((select(3, FM.PickStationText(pick, station))), "you have none now, the pick that was to get one is completed or gone", "its line")
+    H.eq((select(3, FM.PickStationText(pick, station))), "you have none now, and no pick of the plan gets one", "its line")
     FM.PickDone = done
     -- out of scope in a later plan (it has a number there too): nobody buys it one
     other.extra = true
@@ -1356,6 +1358,37 @@ H.test("stations in the plan: a station an accepted pick had and used up serves 
     other.extra, pick.extra = nil, nil
     other.hiddenNow = true
     H.eq(Plain(FM.PickStationStep(pick)), "use a Sewing Machine", "hidden: no more")
+    other.hiddenNow = nil
+    -- still in the plan, but it gets none itself any more (review round 3 of PR 293)
+    local USE, NONE = "use the Sewing Machine of pick #1", "use a Sewing Machine"
+    for how, step in pairs({ buy = USE, craft = USE, blueprint = USE, make = USE, none = NONE, short = NONE, held = NONE, placed = NONE,
+        ride = NONE }) do
+        its.how = how
+        H.eq(Plain(FM.PickStationStep(pick)), step, "the other pick's own: " .. how)
+    end
+    its.how, its.from = "ride", "811"
+    H.eq(Plain(FM.PickStationStep(pick)), NONE, "each was to use the other's: nobody gets one")
+    its.how, its.from = "buy", nil
+    local since = FM.BoughtSince
+    other.planAt = env.clock
+    FM.BoughtSince = function(key) return key == SEWING and 1 or 0 end
+    H.eq(Plain(FM.PickStationStep(pick)), NONE, "bought, and neither yours nor standing: gone")
+    FM.SnipeInFlight = function(key) return key == SEWING and 1 or 0 end
+    H.eq(Plain(FM.PickStationStep(pick)), USE, "bought and on its way")
+    FM.BoughtSince, FM.SnipeInFlight, other.planAt = since, nil, nil
+    other.stations, other.kind = nil, "stock"
+    H.eq(Plain(FM.PickStationStep(pick)), NONE, "a Stock pick: it only lists what you hold")
+    other.toolsToBuy = { "Sewing Machine" }
+    H.eq(Plain(FM.PickStationStep(pick)), USE, "frozen before 1.203: the tools its plan buys")
+    other.toolsToBuy = nil
+    -- another pick of the plan gets one now: that one is named, one of another character not
+    local third = { key = "813", rank = 3, stations = { { key = SEWING, name = "Sewing Machine", how = "craft", price = 2100 } } }
+    FM.trade.picks = { other, pick, third }
+    H.eq(Plain(FM.PickStationStep(pick)), "use the Sewing Machine of pick #3", "the pick that crafts one now")
+    H.eq(Plain((select(3, FM.PickStationText(pick, station)))), "pick #3 gets one", "its line, without the price of the other pick's")
+    H.eq(Plain(FM.PickStationStep(pick, true)), USE, "as its plan saw it: the pick it named")
+    third.char = "Alt"
+    H.eq(Plain(FM.PickStationStep(pick)), NONE, "one that Alt crafts stands where Alt is")
     FM.trade.picks = { pick }
     H.eq(Plain(FM.PickStationStep(pick)), "use a Sewing Machine", "out of the plan: no more")
     H.same(FM.PickBrings(pick, { "Sewing Machine" }), {}, "it brings none")
@@ -1544,4 +1577,35 @@ H.test("stations in the plan: a new plan beside an accepted pick whose station i
     env.clock = env.clock + 1
     a, b = Next()
     H.same(Lines(a, b), { "use a Sewing Machine", "buy a Sewing Machine up to 1g 0s 0c and use it" }, "gone: the new pick gets its own")
+end)
+
+-- Review round 3 of PR 293: the pick that bought the station stays in the plan, but only lists the units it holds
+H.test("stations in the plan: an accepted pick names no pick that gets no station any more (FRV-740)", function()
+    local FM, env, held = SetupPicks()
+    FM.StockKnown = function() return true end
+    local rows = { SewRow(FM, "811", 10000), SewRow(FM, "812", 16000) }
+    local by, out = PlanRows(FM, env, rows, 10000)
+    FM.trade, out.pickAt = out, env.clock
+    local buyer = #by["811"].toolsToBuy > 0 and by["811"] or by["812"]
+    local rider = buyer == by["811"] and by["812"] or by["811"]
+    H.eq(Plain(FM.PickStationStep(rider)), "use the Sewing Machine of pick #" .. buyer.rank, "one plan: the other pick's")
+    H.same({ FM.FreezePick(rider.key) }, { true }, "accepted")
+    local function Next(price)
+        local new = { crafts = rows }
+        FM.ComputePicks(new, { view = View(price, { ["811"] = 10000, ["812"] = 16000 }), sources = { profs = { { short = "lw", skill = 300 } } },
+            now = env.clock, nowMinutes = NOW_MINUTES, frozen = FM.KeptFrozenPicks() }, function() end)
+        env.FlushTimers()
+        FM.trade, new.pickAt = new, env.clock
+        local picks = {}
+        for _, p in ipairs(new.picks) do picks[p.key] = p end
+        return picks[rider.key], picks[buyer.key]
+    end
+    held[buyer.key] = 10
+    local mine, other = Next(false)
+    H.same({ other and other.kind, other and other.extra }, { "stock" }, "no station on the AH: the other pick lists the 10 you hold")
+    H.eq(Plain(FM.PickStationStep(mine)), "use a Sewing Machine", "nobody gets one: its step names no pick")
+    H.same({ StationLine(mine) }, { "Sewing Machine, you have none now, and no pick of the plan gets one", ORANGE }, "its line says so")
+    held[buyer.key] = nil
+    mine, other = Next(10000)
+    H.eq(Plain(FM.PickStationStep(mine)), "use the Sewing Machine of pick #" .. other.rank, "one on the AH again: the other pick buys it")
 end)

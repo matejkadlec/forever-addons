@@ -21,7 +21,7 @@ local _, FM = ...
 --   none       none of yours and none to be had now
 --   short      you hold one but your skill cannot place it (`short`: the text that says so, gap: the points missing)
 -- shared: the number of picks its price is shared by (FRV-407). Plain data: a frozen pick is saved with it. A pick frozen
--- before 1.201 has none: its station is among the tools of its buy step.
+-- before 1.203 has none: its station is among the tools of its buy step.
 
 local type = type
 local ipairs = ipairs
@@ -120,24 +120,48 @@ function FM.StationToBuy(pick, s, logged, upTo)
     return all + mail <= 0 and (pick.char or not FM.StationPlaced(s.key)) and 1 or 0
 end
 
--- The pick shown with this item, one out of scope too (it has a number as well)
-local function ShownPick(key)
-    for _, p in ipairs(key and type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
-        if p.key == key and p.rank then return p end
-    end
-    return nil
+-- The picks shown, nil before the first plan
+local function ShownPicks()
+    return type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or nil
 end
 
--- Whether the pick that is to get a station for this one still does: shown, not hidden, not completed, and no pick out
--- of scope unless this one is out of scope too (a group out of scope shares its own)
-local function Gets(pick, s)
-    local of = ShownPick(s.from)
-    return of ~= nil and not of.hiddenNow and (not of.extra or pick.extra == true) and not (FM.PickDone and FM.PickDone(of))
+-- Whether a pick gets a station (s) by itself: it buys one or crafts one. Not one whose own is used up, that has none to
+-- be had, that uses another pick's, or that needs none now (a Stock pick only lists what you hold). One frozen before
+-- 1.203 has no stations: the names its plan bought or crafted
+local function Gets(of, s)
+    if type(of.stations) ~= "table" then
+        for _, list in ipairs({ of.toolsToBuy or EMPTY, of.stationsMade or EMPTY }) do
+            for _, name in ipairs(list) do if name == s.name then return true end end
+        end
+        return false
+    end
+    for _, o in ipairs(of.stations) do
+        if o.key == s.key then
+            if o.how == "buy" then return Bought(of, o.key) <= 0 or (FM.SnipeInFlight and FM.SnipeInFlight(o.key) or 0) > 0 end
+            return o.how == "craft" or o.how == "blueprint" or o.how == "make"
+        end
+    end
+    return false
+end
+
+-- The pick of the plan shown that gets the station this one is to use: the one its plan named (s.from), else another one
+-- of the same character; nil when none does. Not a pick that is hidden or completed, nor one out of scope unless this
+-- one is out of scope too (a group out of scope shares its own)
+local function Provider(pick, s)
+    local other
+    for _, of in ipairs(ShownPicks() or EMPTY) do
+        if of.rank and of.key ~= pick.key and of.kind ~= "level" and not of.hiddenNow and (not of.extra or pick.extra == true)
+            and not (FM.PickDone and FM.PickDone(of)) and Gets(of, s) then
+            if of.key == s.from then return of end
+            if of.char == pick.char then other = other or of end
+        end
+    end
+    return other
 end
 
 -- How a pick's station is now: as its plan saw it (how), or what became of it since: held, placed, "bought" (on its way),
--- "gone" (you had or bought one, and it is neither yours nor standing any more), "left" (the pick that was to get it is
--- completed or no pick of the plan any more: Gets). One it bought and you used up after that is to buy again ("buy")
+-- "gone" (you had or bought one, and it is neither yours nor standing any more), "left" (it was to use another pick's, and
+-- no pick of the plan shown gets one any more: Provider). One it bought and you used up after that is to buy again ("buy")
 local function Now(pick, s)
     if not pick.char and FM.StationPlaced(s.key) then return "placed" end
     local all, _, mail = Yours(s.key)
@@ -147,8 +171,8 @@ local function Now(pick, s)
         if Bought(pick, s.key) > 0 then return "gone" end
     elseif s.how == "held" or s.how == "placed" or s.how == "short" then
         return "gone"
-    elseif s.how == "ride" and s.from and type(FM.trade) == "table" and type(FM.trade.picks) == "table" then
-        if not Gets(pick, s) then return "left" end
+    elseif s.how == "ride" and ShownPicks() and not Provider(pick, s) then
+        return "left"
     end
     return s.how
 end
@@ -207,13 +231,16 @@ function FM.StationsPaid(pick, upTo)
     return gold
 end
 
--- The number of the pick of the plan shown with this item
+-- The number of the pick shown that a plan named (s.from), whatever became of it
 local function RankOf(key)
-    local pick = ShownPick(key)
-    return pick and pick.rank
+    for _, p in ipairs(key and ShownPicks() or EMPTY) do
+        if p.key == key and p.rank then return p.rank end
+    end
+    return nil
 end
 
-local function StepOf(s, how)
+-- planned: as its plan saw it, for a text saved while the plan is made ("Add item to Picks..." shows it as it is)
+local function StepOf(pick, s, how, planned)
     local a = FM.StationName(s.name)
     if how == "held" or how == "bought" or how == "blueprint" then return "use your " .. s.name end
     if how == "placed" then return string_format("use the %s you placed", s.name) end
@@ -221,7 +248,8 @@ local function StepOf(s, how)
     if how == "craft" then return string_format("craft %s (materials %s) and use it", a, M(s.price)) end
     if how == "make" then return string_format("craft %s and use it", a) end
     if how == "ride" then
-        local rank = RankOf(s.from)
+        local of = not planned and Provider(pick, s)
+        local rank = planned and RankOf(s.from) or of and of.rank
         if rank then return string_format("use the %s of pick #%d", s.name, rank) end
         return string_format("use the %s of another pick", s.name)
     end
@@ -234,7 +262,7 @@ end
 function FM.PickStationStep(pick, planned)
     local parts = {}
     for _, s in ipairs(type(pick) == "table" and type(pick.stations) == "table" and pick.stations or EMPTY) do
-        parts[#parts + 1] = StepOf(s, planned and s.how or Now(pick, s))
+        parts[#parts + 1] = StepOf(pick, s, planned and s.how or Now(pick, s), planned)
     end
     return parts[1] and table.concat(parts, ", ") or nil
 end
@@ -255,7 +283,7 @@ function FM.PickStationText(pick, s)
     elseif how == "gone" then
         text = "used up, you have none now"
     elseif how == "left" then
-        text = "you have none now, the pick that was to get one is completed or gone"
+        text = "you have none now, and no pick of the plan gets one"
     elseif how == "buy" then
         text = "buy one on the AH up to " .. price
     elseif how == "craft" then
@@ -266,7 +294,9 @@ function FM.PickStationText(pick, s)
         text = string_format("learn its Blueprint (%s) and craft one (materials %s)", M(s.learn), M(s.price))
             .. (s.ah and string_format(", less for this pick than one on the AH (%s)", M(s.ah)) or "")
     elseif how == "ride" then
-        local rank = RankOf(s.from)
+        local of = Provider(pick, s)
+        local rank = of and of.rank
+        if of and of.key ~= s.from then price = nil end -- (the price its plan saw was the named pick's)
         text = (rank and string_format("pick #%d gets one", rank) or "another pick of the plan gets one")
             .. (price and " (" .. price .. ")" or "")
     elseif how == "short" then
