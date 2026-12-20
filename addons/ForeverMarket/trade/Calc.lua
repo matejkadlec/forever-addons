@@ -826,16 +826,14 @@ local function Median(list)
     return list[math_floor(#list / 2) + 1]
 end
 
--- Median of the daily lowest prices of the last 7 days (today left out) and of the last 2 of them, and today's: the
--- median of today's scans' minimums so far (FRV-214, nil before today's first scan; it never counts for the usual).
--- Per day: our scans (median of their minimums), else the daily rollup; no other source (FRV-48: Auctionator's daily
--- lows filled the days without either until 1.32)
-local function UsualPrice(key, now, records)
+-- What an item's records and rollups say of its cheapest price by local day: { today, ours = { [day] = our scans'
+-- minimums }, rolled = { [day] = the daily rollup's average }, todays = today's scans' minimums }, the days before today
+-- as far as the usual price reads. records: FM.DetailRecords(item) when the caller has it already
+local function DayLows(key, now, records)
     local today = DayOf(now)
     local ours = {}
     local todays = {}
     local item = FM.R().items[key]
-    -- records: FM.DetailRecords(item) when the caller has it already (the Items tab, FRV-77)
     for _, f in ipairs(records or FM.DetailRecords(item)) do
         local minutes = Dec(string_sub(f[1], 2))
         local minPrice = Dec(f[2])
@@ -858,6 +856,32 @@ local function UsualPrice(key, now, records)
             rolled[DayOf(FM.EPOCH + utcDay * 86400 + 43200)] = sumMin / nMin
         end
     end
+    return { today = today, ours = ours, rolled = rolled, todays = todays }
+end
+
+-- The average cheapest price of each of those days that has one, { [day] = copper }: the daily rollup's, a day without
+-- one the mean of its scans' minimums (FRV-746: the weighted week of a recipe, trade/Week.lua)
+local function DayAverages(lows)
+    local averages = {}
+    for day = lows.today - USUAL_DAYS, lows.today - 1 do
+        local list = lows.ours[day]
+        if lows.rolled[day] then
+            averages[day] = lows.rolled[day]
+        elseif list then
+            local sum = 0
+            for _, v in ipairs(list) do sum = sum + v end
+            averages[day] = sum / #list
+        end
+    end
+    return averages
+end
+
+-- Median of the daily lowest prices of the last 7 days (today left out) and of the last 2 of them, and today's: the
+-- median of today's scans' minimums so far (FRV-214, nil before today's first scan; it never counts for the usual).
+-- Per day: our scans (median of their minimums), else the daily rollup; no other source (FRV-48: Auctionator's daily
+-- lows filled the days without either until 1.32)
+local function UsualOf(lows)
+    local today, ours, rolled, todays = lows.today, lows.ours, lows.rolled, lows.todays
     local values, recent = {}, {}
     for day = today - USUAL_DAYS, today - 1 do
         local v
@@ -873,6 +897,12 @@ local function UsualPrice(key, now, records)
     end
     if #values < USUAL_MIN_DAYS then return nil end
     return Median(values), Median(recent), todays[1] and Median(todays) or nil
+end
+
+-- The usual price of an item at now (UsualOf); records: its FM.DetailRecords when the caller has them already (the Items
+-- tab, FRV-77)
+local function UsualPrice(key, now, records)
+    return UsualOf(DayLows(key, now, records))
 end
 FM.UsualPrice = UsualPrice
 
@@ -1712,7 +1742,7 @@ end
 -- one item the flips parsed last, whose row asks for the rest
 
 -- The numbers of an item in the pass that runs: { ref (RefOf, false: none), last (NewestPrice, false), usual
--- (UsualPrice, false), sold12, soldWide (SoldLatest), demand (DemandOf) }, its flip signals kept with FlipSignalsOf; nil
+-- (UsualPrice, false), days (DayAverages), sold12, soldWide (SoldLatest), demand (DemandOf) }, its flip signals kept with FlipSignalsOf; nil
 -- between passes. endT, hours: the snapshot's time and the window of the reference price asked for, nil too when they
 -- are not the pass's. An item whose records change while the pass runs is read again. "Past 3 days" after scans the pass
 -- never saw (Backfill) reads whole records once more
@@ -1727,7 +1757,9 @@ Reading = function(key, endT, hours)
     e = { d = d, r = rolls }
     e.ref = pr.hours > 0 and RefOf(key, pr.view.t, pr.hours, records) or false
     e.last = NewestPrice(records, key) or false
-    e.usual = UsualPrice(key, pr.now, records) or false
+    local lows = DayLows(key, pr.now, records)
+    e.usual = UsualOf(lows) or false
+    e.days = DayAverages(lows)
     e.sold12, e.soldWide = SoldLatest(key, pr.nowMinutes, records)
     e.demand = DemandOf(records, pr.nowMinutes)
     local p = pr.view.Get(key)
@@ -1750,6 +1782,14 @@ local function UsualNow(key, now)
     return (FM.UsualPrice(key, now))
 end
 FM.UsualNow = UsualNow
+
+-- An item's average cheapest price on each of the 7 days before today that has one (DayAverages) at now, { [FM.UsualDay]
+-- = copper }: the pass's when that is the one running
+function FM.DayPrices(key, now)
+    local e = reader and reader.now == now and Reading(key)
+    if e then return e.days end
+    return DayAverages(DayLows(key, now))
+end
 
 -- A row of the Flip tab: the flip rule on the item's whole ladder (FM.FlipOf: FM.FlipRule, and never an item vendors
 -- sell, FRV-233), with the signals of its records. t = the snapshot's time (how old the prices are). any: a flip whose
@@ -2130,8 +2170,8 @@ end
 FM.LearnRoutePrice = LearnRoutePrice -- trade/Picks.lua, ui/RowTips.lua, ui/table/Columns.lua
 
 -- Learn tab: the lowest skill and character level any known way teaches it at (minSkillEst: that skill is only an
--- estimate, FRV-359), where to learn it (cheapest place first), and the profit per 1g at last week's usual prices
--- (median daily lows; vendor materials at the vendor)
+-- estimate, FRV-359), where to learn it (cheapest place first), and what a piece sold for, cost and earned over the last
+-- 7 days (row.week, the weighted week of FRV-746: FM.RecipeWeek, trade/Week.lua; nil with too few days)
 local function LearnInfo(row)
     local craft = row.craft
     local minSkill, minEst, minLevel, route
@@ -2163,27 +2203,11 @@ local function LearnInfo(row)
     end
     row.minSkill, row.minSkillEst, row.minLevel, row.route = minSkill, minEst or nil, minLevel, route
     row.skillNow = craft.skillNow
-    local function Usual(key)
-        local usual = usualCache[key]
-        if usual == nil then
-            usual = UsualNow(key, usualNow) or false
-            usualCache[key] = usual
-        end
-        return usual or nil
-    end
-    local sell7 = Usual(row.key)
-    if not sell7 then return end
-    local cost7 = 0
-    for _, g in ipairs(craft.reagents) do
-        local unit = FM.VendorUnit(g.key, false) or Usual(g.key)
-        if not unit then return end
-        cost7 = cost7 + unit * g.n
-    end
-    cost7 = cost7 / FM.CraftYield(craft) -- per unit, at the average yield (FRV-412)
-    if cost7 <= 0 then return end
-    row.sell7, row.cost7 = sell7, cost7
-    row.profit7 = sell7 * (1 - AH_CUT) - cost7
-    row.p1g7 = row.profit7 / cost7 * 10000
+    local week = FM.RecipeWeek and FM.RecipeWeek(row)
+    row.week = week
+    if not week or week.cost <= 0 then return end
+    row.sell7, row.cost7, row.profit7 = week.sell, week.cost, week.profit
+    row.p1g7 = week.profit / week.cost * 10000
 end
 
 ---------------------------------------------------------------- Learn: the route to a standing and the days (FRV-510)
@@ -3072,6 +3096,7 @@ function FM.StartTrade(planOnly)
             -- one odd listing far above the usual price (the only one left) is not what it sells for:
             -- list at the usual price then (median daily low of the last week)
             usualCache, usualNow = {}, now
+            if FM.ResetWeeks then FM.ResetWeeks(now) end
             Sliced(out.crafts, 30, Safe(CapSell), function()
                 AddHistory(latestMinutes, "", LadderRows(out.crafts, view))
                 done()

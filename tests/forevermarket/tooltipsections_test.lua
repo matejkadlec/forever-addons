@@ -30,8 +30,8 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
-    "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE, "ui/RowTips.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua",
+    "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE, "ui/RowTips.lua" }
 
 local function Uncolored(text)
     return (tostring(text):gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
@@ -305,6 +305,28 @@ H.test("tooltip sections: Extended Materials off keeps the red notes and the one
     H.eq(texts:find("average of the cheapest", 1, true), nil, "off: no reference price note")
     texts = PlanTexts({ ["910"] = { ah = 10, top = 1766, buyWhy = { at = 1477, vs = 1766 } }, ["913"] = { ah = 5, top = 500 } })
     H.eq(texts:find("bought: crafting costs", 1, true), nil, "off: no \"bought: crafting costs\"")
+end)
+
+H.test("tooltip sections: Learn's Last 7 days shows the weighted week, or that there are too few days (FRV-746)", function()
+    local FM, env = Load()
+    for _, id in ipairs({ "learn", "materials", "result", "sell", "market", "picks" }) do FM.SetRowTipSection("learn", id, false) end
+    local row = CraftRow()
+    row.learned, row.craft.learned = false, false
+    local function Block()
+        local out, on = {}, false
+        for _, text in ipairs(Texts(Hover(FM, env, "learn", row).lines)) do
+            if text == "Last 7 days" then on = true elseif text == " " then on = false elseif on then out[#out + 1] = text end
+        end
+        return out
+    end
+    H.same(Block(), { "Not enough price history yet (3 days of the product and every AH material)." }, "no week: no numbers")
+    local days = {}
+    for i = 1, 7 do days[i] = { profit = i == 1 and -5 or 5 } end
+    row.week = { sell = 1064400, cost = 910500, profit = 100700, share = 0.9, days = 7, perDay = days }
+    row.sell7, row.cost7, row.profit7, row.p1g7 = 1064400, 910500, 100700, 1106
+    local block = Block()
+    H.same({ block[1], block[2], block[3] }, { "Sells for:  106g 44s", "Materials:  91g 05s", "Profit:  +10g 07s" }, "Sell, Cost, Profit")
+    H.same({ block[4]:match("^PPG:"), block[5], #block }, { "PPG:", "In profit on 6 of 7 days (weighted 90%)", 5 }, "PPG and the days")
 end)
 
 H.test("tooltip sections: Extended Result off shows Cost, After the 5% AH cut and Profit; on as before", function()

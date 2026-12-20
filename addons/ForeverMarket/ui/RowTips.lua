@@ -152,7 +152,7 @@ FM.ROW_TIP_TABS = {
         { id = "sell", label = "Sell", default = true, tip = TIP_SELL },
         { id = "market", label = "Market", default = true, tip = TIP_MARKET },
         { id = "week", label = "Last 7 days", default = true,
-            tip = "The usual sell price, the material cost and the PPG of the last 7 days." },
+            tip = "What a piece sold for, cost and earned on the last 7 days, the last 3 counting double, and on how many of them it made a profit." },
         { id = "picks", label = "Picks", default = true,
             tip = "Whether the recipe is in the picks or one of the best to level for, and why not." },
     } },

@@ -1459,8 +1459,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `row.paybackDays`, below; "never" without a profit, grey when from a last seen price), **PPH** (1.99.6, FRV-361: Craft's profit
   per hour of crafting, the same column function: the profit of one craft at the prices now x the crafts that fit in
   an hour, each its cast time + 0.5s plus the time to craft the materials it makes itself; grey "?" without a profit
-  or a craft time), PPG now (as in Craft; PPG 7d, the usual-price PPG `row.p1g7`, until 1.99.5, still computed for the
-  row tooltip), Where to get (a way with a price now beats one without, then a trainer or vendor beats a pattern on the AH, then the
+  or a craft time), PPG now (as in Craft; PPG 7d, the PPG over the last 7 days `row.p1g7`, until 1.99.5, still computed
+  for the row tooltip), Where to get (a way with a price now beats one without, then a trainer or vendor beats a pattern on the AH, then the
   cheapest; a pattern shows "Pattern on the AH", its price is Cost; a pattern that only drops what drops it, 1.157,
   FRV-535, below), then **Profession**, only while the dropdown says "All professions", and
   **Character** last (1.99, FRV-12, below); Where to get takes the width of the hidden ones. A green arrow marks the recipes the picks would take once you have the
@@ -1474,6 +1474,23 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   their requirement red in Where to get; FRV-325), at the top level (the tab holds only recipes still to learn). **Rarities** right of Filters (1.80, FRV-290), as on
   Craft: by the quality of the item the recipe makes. Hover = the craft tooltip with every route (its skill, and the character level
   it needs, red above yours) and the 7 days; right-click = the menu below (Track leads to the teacher).
+  **Last 7 days** (1.204, FRV-746, measured in FRV-724: `trade/Week.lua`, `FM.RecipeWeek`), the tooltip's block: what a
+  piece sold for, its materials, the profit after the AH cut, the PPG, and "In profit on 6 of 7 days (weighted 90%)".
+  It is one **weighted week**, the averages of the 7 days before today in which the last 3 count double:
+  * Each day is worked out with that day's own prices. The product's and a material's price of a day is the average of
+    the cheapest price over that day's scans. A material counts at the cheapest of a vendor that always has it, the AH
+    that day and crafting it with a recipe one of your characters has learned (from bought materials, one level, never
+    an item with a cooldown such as the Salt Shaker). All per piece, at what one craft makes on average
+  * One odd listing does not make a good day: a day's price of the product counts between 50% and 125% of its usual price
+    (FRV-776: an item first listed at 40g whose buyers pay 5g)
+  * A day on which the product or one material has no price does not count. With fewer than 3 days that count the block
+    says "Not enough price history yet (3 days of the product and every AH material)."
+  * The percentage is the share of the weighted days that made a profit: a loss yesterday costs 20%, one a week ago 10%
+  * Until 1.203 a material a vendor sells always counted at the vendor's price, and one you can craft at its AH price:
+    Black Dragonscale Helm read 591g of materials for the 91g it cost (Pristine Scale: 50g at the vendor, under 1g on
+    the AH)
+  * Nothing is recommended by it: Picks, Pays back and Learn's order use this hour's prices as before
+
   **Blueprints** (1.126, FRV-454): the Camping recipes you have not learned (a crafting station's Blueprint, such as
   Blueprint: Sewing Machine) are listed like any recipe to learn: the product is the station item at its AH price,
   its materials priced as for every recipe, Pays back the Blueprint's price over the profit per craft ("never" when
@@ -4395,7 +4412,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
     An error in one of its later frames ends the pass, as one in its first frame does.
 * **One parse per item** (FRV-566): an item's records are one text (`d`, below). The first step that needs a number of them
   splits them and works out every number a pass may ask for (`Reading`: the reference price, the last price, the usual
-  price, the sold rates, the buyers and the units listed, the flip signals); the later steps and the plan find them. The
+  price and the price of each day of the last week, the sold rates, the buyers and the units listed, the flip signals); the later steps and the plan find them. The
   numbers are kept while the pass runs, the split records never (about 7,800 items). Only "Past 3 days" after scans no
   pass saw (step 4) reads whole records once more. `FM.Split` splits a text of at most 1,000 characters with the client's
   `strsplit`, a longer one (a list that grows with the data) with a loop. Together 38% less work in a first pass on
