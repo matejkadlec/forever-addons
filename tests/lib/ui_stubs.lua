@@ -131,6 +131,8 @@ local function Frames(env)
             parent.Tabs[#parent.Tabs + 1] = f
         end
         if template == "SearchBoxTemplate" then f.Instructions = Make() end
+        -- a dropdown keeps what fills its menu
+        if template == "WowStyle1DropdownTemplate" then function f:SetupMenu(fill) self.fillMenu = fill end end
         if template == "MoneyInputFrameTemplate" then
             f.gold, f.silver, f.copper = Make("EditBox", nil, f), Make("EditBox", nil, f), Make("EditBox", nil, f)
         end

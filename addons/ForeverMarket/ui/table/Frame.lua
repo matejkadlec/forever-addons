@@ -511,9 +511,10 @@ local function CreateTable()
         f.sellPanel = FM.SellCreatePanel(f, { x = x, top = TOP + 24, bottom = barY - 4, w = W - 14 - x })
     end
     -- Buy: Recent, List and Only what is left to buy in the filter row, the listings panel right of the list from the
-    -- header row down, the bar in the last two rows (FRV-97, ui/Buy.lua)
+    -- header row down, the bar in the last two rows (FRV-97, ui/Buy.lua); the search's line (category, level, filter,
+    -- Search; FRV-732) above the header, which is one row lower for it
     if FM.BuyCreate then
-        FM.BuyCreate(f, { listW = FM.BUY_LIST_W, top = TOP + 24, barY = TOP - (ROWS - 2) * ROW_H - 2, w = W - 28 })
+        FM.BuyCreate(f, { listW = FM.BUY_LIST_W, lineY = LINE_Y, top = TOP + 24 - T.ROW_H, barY = TOP - (ROWS - 2) * ROW_H - 2, w = W - 28 })
     end
     -- Auctions: Undercut scan and Cancel undercut in the line above its header (FRV-51, ui/AuctionsCancel.lua)
     if FM.AuctionsCreateBar then FM.AuctionsCreateBar(f, { x = 14, y = LINE_Y, w = W - 28 }) end
