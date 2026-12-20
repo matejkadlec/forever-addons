@@ -16,7 +16,9 @@ local _, FM = ...
 -- everything that lists an item is judged at (FRV-780, measured in FRV-776): FM.JudgedPrice, for the craft rows
 -- (trade/Calc.lua JudgeSell), the Sell tab (FM.SellListAt) and one "of the ..." variant (trade/Variants.lua)
 --
--- The constants of the rule; SHARE: the part of the weighted days a good recipe earns on (Learn's Profitable, FM.LearnPays)
+-- The constants of the rule; SHARE: the part of the weighted days a good recipe earns on (Learn's Profitable,
+-- FM.LearnPays; in Picks a recipe to learn under it is no pick, a learned craft counts with CONF, and a pick that earns
+-- only once its price is back needs it: FRV-748, FRV-750)
 FM.WEEK = {
     DAYS = 7, -- the days before today it reads: at most the 7 of FM.DayPrices
     RECENT_DAYS = 3, -- the newest of them weigh RECENT, the others OLDER
@@ -24,6 +26,8 @@ FM.WEEK = {
     OLDER = 50,
     MIN_DAYS = 3, -- fewer days that count: no week
     SHARE = 0.8,
+    CONF = 0.85, -- Picks' confidence in a learned craft in profit on less than SHARE (FRV-750, measured in FRV-724: 18%
+    -- of such recipe-days sold under cost, 3% of the others)
     DAY_CLIP = 1.25, -- the product's price of a day: at most this much of its usual price,
     DAY_FLOOR = 0.5, -- and at least this much
     -- the price now over the history (FM.JudgedPrice)
@@ -166,6 +170,13 @@ function FM.RecipeWeek(row)
         cache.rows[row] = week
     end
     return week or nil
+end
+
+-- Why a week is under SHARE, "in profit on only 57% of the last week" (rounded down, so 79.6% never reads as the 80% it
+-- misses); nil for a week that has it, or without a week
+function FM.WeekShort(week)
+    if not week or week.share >= WEEK.SHARE then return nil end
+    return string_format("in profit on only %d%% of the last week", math_floor(week.share * 100 + 1e-9))
 end
 
 -- "In profit on 6 of 7 days (weighted 86%)": the days that count, and their share by weight

@@ -413,3 +413,14 @@ H.test("judged price: an older scan the pass estimates is judged by the buyers o
     local sell = FM.Dec(line:match("[|;]" .. M.BELT .. ":[^:]*:([^:]*):"))
     H.eq(sell, 2280, "21s + 0.5 x 0.4 x (29s 99c - 21s)")
 end)
+
+-- FRV-750: the words of a week in profit on less than 80% of its weighted days, the percent never rounded up to the 80
+H.test("recipe week: a short week says on how much of it the recipe is in profit", function()
+    local FM = Load()
+    H.eq(FM.WeekShort(nil), nil, "no week")
+    H.eq(FM.WeekShort({ share = 1 }), nil, "all of it")
+    H.eq(FM.WeekShort({ share = 0.8 }), nil, "80%")
+    H.eq(FM.WeekShort({ share = 0.7999 }), "in profit on only 79% of the last week", "just under")
+    H.eq(FM.WeekShort({ share = 0.57 }), "in profit on only 57% of the last week", "57%")
+    H.eq(FM.WeekShort({ share = 0 }), "in profit on only 0% of the last week", "never")
+end)

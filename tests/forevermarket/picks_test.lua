@@ -4891,3 +4891,195 @@ H.test("picks: Skill up leaves out a recipe to learn above your skill, a color n
     H.eq(picks["100"] and picks["100"].kind, "stock", "the gray craft you hold is still a Stock pick")
     H.eq(picks["100"].makeStep, nil, "it makes nothing")
 end)
+
+---------------------------------------------------------------- a pick only as a wait, the weighted week (FRV-748, FRV-750)
+-- Rules: a craft or a recipe to learn that earns too little now waits from 95% of its usual price down when the price is at
+-- least 70% of its weighted week's, the week is in profit on 80% and its price earns the minimum at the cost now, the
+-- materials are cheap enough, and chance x target + (1 - chance) x the price now earns the minimum. The chance: an item of
+-- 10g and more 69% (90 to 95% of usual), 63% (85 to 90%), 62% (85% or less), a cheaper one 89%, 83% and the wait table's.
+-- A learned craft in profit on under 80% of its week counts x 0.85; a recipe to learn under it is no pick
+
+-- Black Dragonscale Helm on 17 December: 85.99g, usual 107.88g, the materials 86.74g, the pattern 7.01g, 16 buyers a day, the
+-- week 106.45g. o: price, sell (of the week), share, usual, cost, learned, settings, noWeek, costUsual, gold, change
+local function Helm(o)
+    local settings = { tableProfitManual = true, tableProfitAmount = 10000 } -- 10% or 1g a pick, the lower
+    for k, v in pairs(o.settings or {}) do settings[k] = v end
+    local FM, env, r = Setup({ ["850"] = 4 }, settings, o.gold or 20000000) -- 2000g: a share pays for several
+    local price, usual, cost = o.price or 859900, o.usual or 1078800, o.cost or 867400
+    r.items["850"] = { d = PricedRecords(4, { { 1080, usual }, { 720, usual }, { 360, usual }, { 0, price } }) }
+    FM.UsualPrice = function(k) if k == "900" then return o.costUsual or cost end return nil end
+    if not o.noWeek then
+        FM.RecipeWeek = function() return { sell = o.sell or 1064500, share = o.share or 1, days = 7 } end
+    end
+    local row = Craft("850", 60, 1, price - 1)
+    row.usual, row.cost, row.parts[1].unit, row.profit = usual, cost, cost, (price - 1) * 0.95 - cost
+    row.avgN, row.rawMin, row.rawMax, row.usualDays = 5, usual, usual, 7 -- a price history, of all 7 days
+    if not o.learned then
+        row.learned = false
+        row.craft.learn = { { kind = "trainer", req = 0, price = 70100, where = "Bob, Town" } }
+    end
+    if o.change then o.change(FM, r, row) end
+    local out = { crafts = { row } }
+    local view = View({ ["850"] = { ladder = { { price, 6 }, { math.floor(usual * 1.05), 14 } }, qty = 20, own = 0 },
+        ["900"] = { ladder = { { cost, 1000 } }, qty = 1000, own = 0 } })
+    FM.ItemStacks = function(key) return key == "900" end -- gear sells one by one
+    local pick = Compute(FM, env, out, view)["850"]
+    return pick, out.pickWhy and out.pickWhy["850"], FM, out
+end
+
+local function HasNote(pick, text)
+    for _, l in ipairs(pick.reasons) do if l[1] == "n" and l[2] == text then return true end end
+    return false
+end
+
+H.test("wait alone: the helm of 17 December is a recipe to learn that waits, at 62% (FRV-748)", function()
+    local pick, why, FM = Helm({})
+    H.eq(pick ~= nil and pick.kind, "learn", "a recipe to learn, not " .. tostring(why))
+    H.eq(pick.wait ~= nil, true, "it waits")
+    H.same({ pick.listAt, pick.wait.P48, pick.wait.hours }, { 1024860, 0.62, 12 }, "at 95% of usual, 62% within 2 days, 12h")
+    H.eq(math.floor(pick.unitProfit + 0.5), 1024860 * 0.95 - 867400, "10.62g a piece")
+    H.eq(Steps(pick):gsub("^learn at Bob.- > buy .- > make ", "make ", 1), "make " .. pick.made .. " > "
+        .. WaitText(FM, pick.wait, "estimated 12h, 62% within 2 days") .. " > list at " .. Mo(FM, 1024860) .. " for 8h",
+        "learn, buy, make, wait, list")
+    -- a miss sells at the price now, and the score counts the hours it waits and the recipe's price over 3 days
+    local evu = 0.62 * (1024860 * 0.95 - 867400) + 0.38 * (859900 * 0.95 - 867400)
+    local n, q = pick.listUnits, pick.sellShare
+    H.eq(math.abs(pick.expected - (n * (q * evu - (1 - q)) * pick.conf - 70100 / 3)) < 1, true, "Expected")
+    H.eq(math.abs(pick.score - pick.expected * 8 / 20) < 1, true, "the score")
+    local header
+    for _, l in ipairs(pick.reasons) do if l[1] == "h" and l[2] == "Why wait" then header = true end end
+    H.eq(header, true, "the tooltip says why it waits")
+    H.eq(LineOf(pick, "Back at " .. Mo(FM, 1024860)), "estimated 12h, about 62% within 2 days", "with the chance used")
+end)
+
+H.test("wait alone: the week read from the saved days, not a given one (FRV-748)", function()
+    local pick, why = Helm({ noWeek = true, change = function(FM, r, row)
+        local function Week(price)
+            local lines = {}
+            for ago = 7, 1, -1 do
+                lines[#lines + 1] = table.concat({ "D" .. B(math.floor(NOW_MINUTES / 1440) - ago), B(4), B(4), B(price), B(price * 4),
+                    B(40), "", "", "", "" }, ",")
+            end
+            return table.concat(lines, ";")
+        end
+        r.items["850"].r, r.items["900"] = Week(1064500), { r = Week(867400) }
+        row.craft.reagents = { { key = "900", n = 1 } }
+        FM.Sources = function() return { byKey = {} } end
+    end })
+    H.eq(pick ~= nil and pick.wait ~= nil and pick.wait.alone, true, "it waits, not " .. tostring(why))
+    H.same({ pick.wait.week.sell, pick.wait.week.share }, { 1064500, 1 }, "106.45g, in profit on all of it")
+end)
+
+H.test("wait alone: under 70% of the week it is a new level, a week that does not earn is no wait (FRV-748)", function()
+    -- 65% of the week
+    local pick, why = Helm({ price = 691925 })
+    H.same({ pick, why }, { nil, "the price fell to 65% of its week: no dip, a new level" }, "the floor")
+    pick, why = Helm({ price = 691925, learned = true })
+    H.same({ pick, why }, { nil, "the price fell to 65% of its week: no dip, a new level" }, "a learned craft too")
+    pick, why = Helm({ share = 0.6 })
+    H.same({ pick, why }, { nil, "in profit on only 60% of the last week: no recipe to buy" }, "60% of the week")
+    pick, why = Helm({ share = 0.6, learned = true })
+    H.eq(pick, nil, "a learned craft does not wait on it")
+    H.eq(why:find("; no wait: in profit on only 60% of the last week", 1, true) ~= nil, true, why)
+    -- the week's price at 91g brings less than the materials cost
+    pick, why = Helm({ sell = 910000 })
+    H.eq(pick, nil, "the week earns nothing at the cost now")
+    H.eq(why:find("; no wait: its price of the last week earns too little too", 1, true) ~= nil, true, why)
+    H.eq((Helm({ noWeek = true })), nil, "no week: a recipe to learn never waits")
+    H.eq((Helm({ costUsual = 700000 })), nil, "materials 24% over their usual cost")
+end)
+
+H.test("wait alone: both outcomes together must earn your minimum profit (FRV-748)", function()
+    -- 4.67g a piece on 86.74g: over 1g a pick, under 10% per item
+    local pick, why = Helm({ settings = { tableProfitManual = false } })
+    H.eq(pick, nil, "10% per item alone")
+    H.eq(why:find("under your minimum profit per item, 10% = ", 1, true), 1, why)
+    H.eq((Helm({ settings = { tableProfitPct = 5, tableProfitManual = false } })) ~= nil, true, "5% per item")
+end)
+
+H.test("wait alone: a shallow fall, the chance by price class (FRV-748)", function()
+    local function Wait(price, usual, cost, learned)
+        local pick, why = Helm({ price = price, usual = usual, cost = cost, sell = usual, learned = learned,
+            gold = usual < 200000 and 2000000 or nil })
+        H.eq(pick ~= nil and pick.wait ~= nil, true, "it waits, not " .. tostring(why))
+        return { pick.kind, pick.wait.P48, pick.wait.hours }
+    end
+    H.same(Wait(900000, 1000000, 855000, true), { "wait", 0.69, 3 }, "100g at 90%")
+    H.same(Wait(880000, 1000000, 836000, true), { "wait", 0.63, 9 }, "100g at 88%")
+    H.same(Wait(900000, 1000000, 855000), { "learn", 0.69, 3 }, "a recipe to learn")
+    H.same(Wait(81000, 90000, 76950, true), { "wait", 0.89, 3 }, "9g at 90%")
+    H.same(Wait(79200, 90000, 75240, true), { "wait", 0.83, 4 }, "9g at 88%")
+    H.same(Wait(76500, 90000, 72675, true), { "wait", 0.8, 16 }, "9g at 85%: the wait table")
+    H.same(Wait(90000, 100000, 85500, true), { "wait", 0.69, 3 }, "10g counts as dear")
+    H.eq((Helm({ price = 960000, usual = 1000000, cost = 912000, sell = 1000000, learned = true })), nil, "96% of usual: no fall")
+    H.eq((Helm({ price = 900000, usual = 1000000, cost = 855000, learned = true, noWeek = true })), nil,
+        "without a week only a dip of 15% counts")
+end)
+
+H.test("wait alone: a craft that earns its minimum now at 90% of usual stays an ordinary pick (FRV-748)", function()
+    local pick = Helm({ price = 900000, usual = 1000000, cost = 600000, sell = 1000000, learned = true })
+    H.same({ pick.kind, pick.wait, pick.listAt }, { "craft", nil, 899999 }, "Craft and sell")
+    pick = Helm({ price = 900000, usual = 1000000, cost = 600000, sell = 1000000 })
+    H.same({ pick.kind, pick.wait, pick.listAt }, { "learn", nil, 899999 }, "Learn")
+end)
+
+H.test("wait alone: the piece you crafted for it waits on, judged as the pick was (FRV-748)", function()
+    local pick, why, FM = Helm({ learned = true, change = function(FM) Hold(FM, "850", 20) end })
+    H.eq(pick ~= nil and FM.PickKind(pick), "swait", "Stock, wait, not " .. tostring(why))
+    local n, q = pick.listUnits, pick.sellShare
+    H.eq(Raw(pick), math.floor(n * (q * (0.62 * 1024860 + 0.38 * 859900) * 0.95 - q * 867400 - (1 - q)) + 0.5),
+        "a miss sells at the price now")
+end)
+
+H.test("wait alone: a recipe to level for, and one whose learning is off, are none (FRV-748)", function()
+    local pick, why, _, out = Helm({ change = function(FM, _, row)
+        local set = FM.FilterSet("picks")
+        set.overSkill, set.overSkillCap = true, 300
+        row.craft.learn[1].req = 100
+    end })
+    H.eq(pick, nil, "no pick")
+    H.eq(HasLevel(out, "850"), false, "no Level for row of a recipe that earns too little now")
+    H.eq(why:find("under ", 1, true) ~= nil, true, why)
+    pick, why = Helm({ change = function(FM) FM.FilterSet("picks").learn = false end })
+    H.same({ pick, why }, { nil, "recipes to learn are off (Include not learned recipes)" }, "off")
+end)
+
+H.test("recipe week in Picks: a learned craft under 80% of its week counts x 0.85 (FRV-750)", function()
+    local function Pick(share, learned)
+        return (Helm({ price = 1000000, usual = 1000000, cost = 600000, sell = 1000000, share = share, learned = learned,
+            noWeek = share == nil }))
+    end
+    local full = Pick(0.8, true)
+    H.eq(HasNote(full, "in profit on only 80% of the last week"), false, "80%: no note")
+    H.eq(Pick(nil, true).conf, full.conf, "without a week unchanged")
+    local short = Pick(0.79, true)
+    H.eq(math.abs(short.conf - full.conf * 0.85) < 1e-9, true, "79%: x 0.85")
+    H.eq(HasNote(short, "in profit on only 79% of the last week"), true, "its note")
+    H.eq(HasNote(Pick(0.7999, true), "in profit on only 79% of the last week"), true, "never shown as the 80% it misses")
+end)
+
+H.test("recipe week in Picks: a recipe to learn under 80% of its week is no pick, one you set stays (FRV-750)", function()
+    local o = { price = 1000000, usual = 1000000, cost = 600000, sell = 1000000, share = 0.6 }
+    local pick, why = Helm(o)
+    H.same({ pick, why }, { nil, "in profit on only 60% of the last week: no recipe to buy" }, "60%")
+    o.share = 0.8
+    H.eq((Helm(o)) ~= nil, true, "80%")
+    o.noWeek = true
+    H.eq((Helm(o)) ~= nil, true, "without a week as before")
+    -- your number
+    local FM, env = Setup({ ["850"] = 4 }, nil, 6000000)
+    FM.RecipeWeek = function() return { sell = 1000000, share = 0.6, days = 7 } end
+    local row = Craft("850", 60, 1, 1000000)
+    row.cost, row.parts[1].unit, row.profit, row.learned = 600000, 600000, 350000, false
+    row.craft.learn = { { kind = "trainer", req = 0, price = 70100, where = "Bob, Town" } }
+    FM.SaveSetPick("850", { n = 1, from = "learn", pos = 1, since = env.clock, at = env.clock })
+    local out = { crafts = { row } }
+    FM.ComputePicks(out, { view = View({ ["900"] = { ladder = { { 600000, 1000 } }, qty = 1000, own = 0 } }), sources = { profs = {} },
+        now = env.clock, nowMinutes = NOW_MINUTES, set = FM.SetPickList() }, function() end)
+    env.FlushTimers()
+    pick = out.picks[1]
+    H.same({ pick and pick.kind, pick and pick.amountSet }, { "learn", true }, "your pick stays, not " .. tostring(out.pickWhy["850"]))
+    local status, _, _, words = FM.PickStatus(pick, nil, out.pickProfit)
+    H.same({ status, words }, { "warn", "in profit on only 60% of the last week" }, "its status says so")
+    H.eq(HasNote(pick, "in profit on only 60% of the last week"), true, "and its tooltip")
+end)
