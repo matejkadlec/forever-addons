@@ -5051,6 +5051,37 @@ H.test("wait alone: units you hold keep their wait when the week refuses to make
     end
 end)
 
+H.test("wait alone: of two characters the one who earns now makes it, and is named first (FRV-748)", function()
+    local function Crafters(mineCost)
+        local FM, env, r = Setup({ ["850"] = 4 }, { tableProfitManual = true, tableProfitAmount = 10000 }, 20000000)
+        r.items["850"] = { d = PricedRecords(4, { { 1080, 1000000 }, { 720, 1000000 }, { 360, 1000000 }, { 0, 900000 } }) }
+        FM.ItemStacks = function(key) return key == "900" end
+        FM.UsualPrice = function(k) if k == "900" then return 600000 end return nil end
+        FM.RecipeWeek = function() return { sell = 1000000, share = 1, days = 7 } end
+        local function Row(cost)
+            local row = Craft("850", 60, 1, 899999)
+            row.usual, row.usualDays, row.avgN, row.rawMin, row.rawMax = 1000000, 7, 5, 1000000, 1000000
+            row.cost, row.parts[1].n, row.parts[1].unit, row.profit = cost, cost / 1000, 1000, 899999 * 0.95 - cost
+            return row
+        end
+        local mine, theirs = Row(mineCost), Row(600000)
+        theirs.craft.other, theirs.craft.char, theirs.craft.charName = true, "Bankalt", "Bankalt"
+        mine.variants = { mine, theirs }
+        theirs.variants = mine.variants
+        FM.GetSettings().tableChar = "all"
+        local out = { crafts = { mine } }
+        local pick = Compute(FM, env, out, View({ ["850"] = { ladder = { { 900000, 6 }, { 1050000, 14 } }, qty = 20, own = 0 },
+            ["900"] = { ladder = { { 1000, 100000 } }, qty = 100000, own = 0 } }))["850"]
+        H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy["850"]))
+        return pick, pick.crafters[1].name, #pick.crafters, FM.PlayerName()
+    end
+    local pick, first, count = Crafters(855000) -- yours earns nothing now
+    H.same({ pick.char, pick.wait, first, count }, { "Bankalt", nil, "Bankalt", 2 }, "Bankalt, who earns now")
+    local me
+    pick, first, count, me = Crafters(600000)
+    H.same({ pick.char, first, count }, { nil, me, 2 }, "both earn now: yours first, as before")
+end)
+
 H.test("wait alone: a recipe to level for, and one whose learning is off, are none (FRV-748)", function()
     local pick, why, _, out = Helm({ change = function(FM, _, row)
         local set = FM.FilterSet("picks")

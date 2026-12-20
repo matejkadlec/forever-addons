@@ -3759,9 +3759,10 @@ local function Candidates(out, why, Break)
             local sorted, entries = FM.SortCrafters(group, function(row) return byRow[row].route end)
             -- (one who earns now, with a better yield, before one who could only wait: FRV-748)
             c = byRow[sorted[1]]
-            for _, row in ipairs(sorted) do
+            for i, row in ipairs(sorted) do
                 if not byRow[row].dipOnly then
                     c = byRow[row]
+                    table.insert(entries, 1, table.remove(entries, i)) -- the Character column names the pick's one first
                     break
                 end
             end
