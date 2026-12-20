@@ -336,12 +336,13 @@ Refresh = function()
         UpdateRow(rowFrames[index], r, removing, saved)
     end
 
-    -- the state line: pending, off, unsaved, a gamepad menu, combat, and where Save writes
+    -- the state line: unsaved (also edits made after a Save that still waits), a Save waiting, off, a gamepad menu,
+    -- combat, and where Save writes
     local parts = {}
-    if ns.SavePending() then
-        parts[#parts + 1] = COLOR.ORANGE .. L.STATE_PENDING .. "|r"
-    elseif IsDirty() then
+    if IsDirty() then
         parts[#parts + 1] = COLOR.ORANGE .. (InCombatLockdown() and L.STATE_UNSAVED_COMBAT or L.STATE_UNSAVED) .. "|r"
+    elseif ns.SavePending() then
+        parts[#parts + 1] = COLOR.ORANGE .. L.STATE_PENDING .. "|r"
     end
     if not ns.IsEnabled() then
         parts[#parts + 1] = COLOR.ORANGE .. string_format(L.STATE_OFF, ns.SLASH_COMMAND) .. "|r"

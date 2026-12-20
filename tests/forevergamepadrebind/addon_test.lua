@@ -144,7 +144,14 @@ local function InstallBindings(env, initial, client)
             end
         }
     end
-    env.GamepadMode = { FrameControlsManager = { GetShownFrameCount = function() return store.menuOpen and 1 or 0 end } }
+    -- unfocused: windows left open while the player has the pad back (Blizzard keeps them in the list)
+    env.GamepadMode = { FrameControlsManager = setmetatable({
+        GetShownFrameCount = function() return (store.menuOpen or store.unfocused) and 1 or 0 end
+    }, { __index = function(_, key)
+        if key == "isUIFocused" then
+            return store.menuOpen == true
+        end
+    end }) }
     env.GamepadSharedUtility = client and { BindingStack = {} } or { InputBindingManager = manager }
     env.C_Timer.NewTicker = function(_, callback) store.tick = callback end
     env.IsAltKeyDown = function() return false end
@@ -281,6 +288,9 @@ H.test("client 1.60.2 without the module for AddOns: the Gamepad UI's shown wind
     store.menuOpen = false
     store.tick()
     H.eq(store.overrides.PAD2.action, "ACTION_3", "none shown: back")
+    store.unfocused = true
+    store.tick()
+    H.eq(store.overrides.PAD2.action, "ACTION_3", "bags left open without the focus: the table keeps the pad")
     env.SlashCmdList.FGR("debug")
     H.eq(#Printed(env, "gamepad menu open false (from FrameControlsManager)"), 1, "the debug line names the source")
 end)
@@ -330,6 +340,13 @@ H.test("Save in combat waits for its end and says so", function()
     H.eq(store.map.PAD2, nil, "nothing written in combat")
     H.eq(#Printed(env, "as soon as the fight ends"), 1)
     H.eq(ns.SavePending(), true)
+    -- one more edit while that Save waits: not saved, and the line says so
+    env.ForeverGamepadRebindFrameClear21.scripts.OnClick()
+    local state = Plain(frame.state:GetText())
+    H.eq(state:find("they apply after combat", 1, true) ~= nil, true, "the later edit is unsaved")
+    H.eq(state:find("Saved: applies after combat", 1, true), nil, "and not called saved")
+    env.ForeverGamepadRebindFrameRevert.scripts.OnClick()
+    H.eq(Plain(frame.state:GetText()):find("Saved: applies after combat", 1, true) ~= nil, true, "reverted: the Save waits")
     store.combat = false
     env.FireEvent("PLAYER_REGEN_ENABLED")
     H.eq(store.map.PAD2, "ACTION_3", "written when the fight ended")

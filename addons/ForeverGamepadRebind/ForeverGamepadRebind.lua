@@ -376,7 +376,8 @@ local function FrameControls()
 end
 
 -- A gamepad menu has the pad (a window the Gamepad UI navigates: its binding stack holds more than its core set), and
--- what told so (/fgr debug). Without a stack to ask, a window shown in the Gamepad UI's list counts as one
+-- what told so (/fgr debug). Without a stack to ask, a window in the Gamepad UI's list counts while the UI has the
+-- focus: windows left open after the player took the pad back to the game stay in that list (read only)
 local function GamepadMenuOpen()
     local manager, module = StackManager(), StackModule()
     if manager or module then
@@ -391,7 +392,9 @@ local function GamepadMenuOpen()
     local controls = FrameControls()
     if controls then
         local ok, count = pcall(controls.GetShownFrameCount, controls)
-        return ok and not IsSecret(count) and type(count) == "number" and count > 0, "FrameControlsManager"
+        local focused = controls.isUIFocused
+        local shown = ok and not IsSecret(count) and type(count) == "number" and count > 0
+        return shown and not IsSecret(focused) and focused == true, "FrameControlsManager"
     end
     return false, L.MISSING
 end
