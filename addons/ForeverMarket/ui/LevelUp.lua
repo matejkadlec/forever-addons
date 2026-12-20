@@ -455,6 +455,8 @@ function FM.LevelUpTooltipLines(tip, row)
         Line(Name(m.key), string_format("%s x %s", FM.FormatCount(m.n or 0), Money(m.unit)) .. GREY .. "  " .. how .. "|r")
     end
     Line("Materials", Money(c.cost))
+    -- its crafting stations (FRV-740, trade/Stations.lua)
+    for _, l in ipairs(FM.CraftStationTexts and FM.CraftStationTexts(c.craft) or {}) do Line("Station", (l[2] or WHITE) .. l[1] .. "|r") end
     Header("The products")
     local units = (st.crafts or 0) * (c.makes or 1)
     local sold = st.sold or 0

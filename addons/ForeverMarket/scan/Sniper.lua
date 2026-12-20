@@ -1322,13 +1322,17 @@ end
 
 -- The end of a pick's chat line (FRV-608): its AH purchases the click left out, bought in full since the plan (trace.bought
 -- = { { key, units }, ... }, ui/table/Tooltips.lua SnipeTargets): "; bought since the plan: 64 Turtle Scale, 8 Heavy
--- Silken Thread". Without it a click named only the rest, as if the bought ones had never been sent
+-- Silken Thread". Without it a click named only the rest, as if the bought ones had never been sent. Then the crafting
+-- stations it left out because the sniper has one (trace.shared, FRV-740)
 local function BoughtText(trace)
-    local list = trace and type(trace.bought) == "table" and trace.bought or nil
-    if not (list and list[1]) then return "" end
-    local parts = {}
+    local list = trace and type(trace.bought) == "table" and trace.bought or {}
+    local parts, text = {}, ""
     for i, b in ipairs(list) do parts[i] = FM.FormatCount(b.units) .. " " .. Name(b.key) end
-    return "; bought since the plan: " .. table_concat(parts, ", ")
+    if parts[1] then text = "; bought since the plan: " .. table_concat(parts, ", ") end
+    for _, s in ipairs(trace and type(trace.shared) == "table" and trace.shared or {}) do
+        text = text .. "; " .. Name(s.key) .. " not added: " .. (s.paused and "in the sniper already, paused" or "the sniper already buys one")
+    end
+    return text
 end
 
 -- An item sent without a plan (FRV-506): no units, no number of its own (an item that is not in the list has none, also
@@ -1429,7 +1433,8 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace)
             end
         end
         buys = merged
-        trace = { pick = trace.pick, at = trace.at, name = name, bought = trace.bought, lost = trace.lost }
+        trace = { pick = trace.pick, at = trace.at, name = name, bought = trace.bought, lost = trace.lost,
+            shared = trace.shared }
     end
     if type(buys) ~= "table" or #buys <= 1 then
         local b = type(buys) == "table" and buys[1]

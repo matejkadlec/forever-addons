@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds trade/RequirementData.lua: what a recipe needs besides its materials, by ID (FRV-522, FRV-523, FRV-532,
-FRV-545), so it holds in any client language where a match by name cannot.
+FRV-545, FRV-740), so it holds in any client language where a match by name cannot.
 
 The WoW: Forever client's own tables: SkillLineAbility keeps the spells of the professions ForeverMarket reads;
 SpellCastingRequirements (RequiresSpellFocus) the object a recipe must be cast near, SpellFocusObject its name: the
@@ -10,7 +10,7 @@ Blackrock Depths), which win over a camp feature of the same name (a placed Anvi
 (RequiredTotemCategoryID, Totem) the tools a recipe needs, TotemCategory and ItemSparse (TotemCategoryID, Bonding,
 BuyPrice) the items that are such a tool and what a vendor asks for them, SpellEffect (Effect 24: create item) whether
 a recipe makes them; ItemEffect / ItemXItemEffect (SpellCategoryID 97 "Camping Feature") the camp features, which
-share one cooldown. wago.tools serves the client's tables as CSV, its builds as product "wowf". Standard library only,
+share one cooldown, and the spell that places each (SpellID). wago.tools serves the client's tables as CSV, its builds as product "wowf". Standard library only,
 Python 3.8+.
 
 Every tool gets its items (FRV-532: any Blacksmith Hammer serves, the Gnomish Army Knife too), and the ones none of
@@ -156,6 +156,19 @@ def camp_items(t):
     return items
 
 
+def camp_spells(t):
+    """[use spell ID] = the camp feature it places (ItemEffect SpellID), for the cast that tells you placed one."""
+    effects = {int(r["ID"]): int(r["SpellID"]) for r in t["ItemEffect"] if int(r["SpellCategoryID"]) == CAMP_CATEGORY}
+    out = {}
+    for r in t["ItemXItemEffect"]:
+        spell, item = effects.get(int(r["ItemEffectID"])), int(r["ItemID"])
+        if spell:
+            if out.get(spell, item) != item:
+                sys.exit("use spell %d places the camp features %d and %d" % (spell, out[spell], item))
+            out[spell] = item
+    return out
+
+
 def focus_items(t, spells, camps, made):
     """[focus ID] = the item ID of the camp feature that serves it (FRV-545), for the focuses the recipes need: the one
     of the focus' own name (SpellFocusObject, ItemSparse: English) that a recipe makes, or the one ALIASES names. None
@@ -274,17 +287,17 @@ def tool_local(tool):
 
 
 def render(build, station, tools, camps, spell_names, item_names, world=None, prices=None, cat_names=None,
-           focuses=None):
+           focuses=None, uses=None):
     """The Lua file's lines. tools: (by spell, by tool) as tool_items returns them; focuses: focus_items', listed in the
-    header."""
+    header; uses: camp_spells'."""
     by_spell, tool_set = tools
     world, prices, cat_names = world or {}, prices or {}, cat_names or {}
     out = [
         "local _, FM = ...",
         "",
-        "-- What a recipe needs besides its materials, by ID (FRV-522, FRV-523, FRV-532, FRV-545), from the WoW: Forever",
-        "-- client's own tables (build %s, read through wago.tools, product wowf), so it holds in any client" % build,
-        "-- language.",
+        "-- What a recipe needs besides its materials, by ID (FRV-522, FRV-523, FRV-532, FRV-545, FRV-740), from the WoW:",
+        "-- Forever client's own tables (build %s, read through wago.tools, product wowf), so it holds in any" % build,
+        "-- client language.",
         "-- Made by tools/build_requirements.py: never edit by hand, run it again after a client patch.",
         "",
         "-- The camp feature that serves a recipe's spell focus by ID (SpellCastingRequirements), the Camping recipe",
@@ -353,6 +366,15 @@ def render(build, station, tools, camps, spell_names, item_names, world=None, pr
     ]
     for item in sorted(camps):
         out.append("    [%d] = true, -- %s" % (item, item_names.get(item, "?")))
+    out += [
+        "}",
+        "",
+        "-- The spell that places a camp feature (ItemEffect SpellID), by which trade/Stations.lua knows that you placed one",
+        "-- (FRV-740): [use spell ID] = its item ID",
+        "FM.CAMP_USE = {",
+    ]
+    for spell, item in sorted((uses or {}).items(), key=lambda e: (e[1], e[0])):
+        out.append("    [%d] = %d, -- %s" % (spell, item, item_names.get(item, "?")))
     out.append("}")
     return out
 
@@ -375,7 +397,8 @@ def main():
     spell_names = {int(r["ID"]): r["Name_lang"] for r in t["SpellName"]}
     item_names = {int(r["ID"]): r["Display_lang"] for r in t["ItemSparse"]}
     cat_names = {int(r["ID"]): r["Name_lang"] for r in t["TotemCategory"]}
-    lines = render(build, station, tools, camps, spell_names, item_names, focus, prices, cat_names, focuses)
+    lines = render(build, station, tools, camps, spell_names, item_names, focus, prices, cat_names, focuses,
+                   camp_spells(t))
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
     print("%d recipes with a station, %d world focuses, %d recipes with tools (%d tools), %d camp features of build %s -> %s"

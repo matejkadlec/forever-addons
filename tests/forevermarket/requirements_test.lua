@@ -204,8 +204,10 @@ local function Records(perInterval)
     return table.concat(list, ";")
 end
 
+local loaded -- the namespace of the last SetupPicks, for Lines
 local function SetupPicks()
     local FM, env = H.LoadAddon("addons/ForeverMarket", PICK_FILES)
+    loaded = FM
     FM.InitializeSavedData()
     local held = Stub(FM, env)
     FM.GetSettings().tablePicksDynamic = false
@@ -250,36 +252,42 @@ end
 local function Lines(pick, text)
     local found = {}
     for _, r in ipairs(pick and pick.reasons or {}) do
+        -- (a crafting station's line is written when the tooltip shows it, FRV-740)
+        if r[1] == "t" then
+            local line, color = loaded.PickStationText(pick, pick.stations[r[2]])
+            r = { "n", line, color }
+        end
         if r[1] == "n" and Plain(r[2]):find(text, 1, true) then found[#found + 1] = { Plain(r[2]), r[3] } end
     end
     return found
 end
 
-H.test("requirements by ID: a flask's plan buys one Alchemy Laboratory and counts it, none when you have its Blueprint", function()
-    local FM, env = SetupPicks()
+H.test("requirements by ID: a flask's plan buys one Alchemy Laboratory and counts it, none when you hold one", function()
+    local FM, env, held = SetupPicks()
     local function Flask(learned)
         Alchemist(env, { ["Flask of the Titans"] = Recipe(17635, 13510, "Alchemy Lab"), ["Alchemy Laboratory"] = LabRecipe(learned) })
         return FM.BuildSources().byKey["13510"]
     end
-    -- its Blueprint learned: the Laboratory is yours, no line
-    local by = PlanRows(FM, env, { Row("13510", Flask(true), 100000) }, "Alch", 21600)
+    -- one held: nothing to buy
+    held[LAB] = 1
+    local by = PlanRows(FM, env, { Row("13510", Flask(false), 100000) }, "Alch", 21600)
     local free = by["13510"]
     H.eq(free and free.kind, "craft", "a pick")
-    H.same(Lines(free, "Alchemy La"), {}, "no line about the Laboratory")
+    H.same(Lines(free, "Alchemy La"), { { "Alchemy Laboratory, in your bags" } }, "its line")
+    H.same(free.toolsToBuy, {}, "nothing to buy")
+    held[LAB] = nil
     H.same(Lines(free, "could not check"), {}, "no could not check")
     -- none: the plan buys one on the AH (2g 16s) and the pick pays it
     by = PlanRows(FM, env, { Row("13510", Flask(false), 100000) }, "Alch", 21600)
     local pick = by["13510"]
     H.eq(pick and pick.kind, "craft", "still a pick")
     H.same(pick.toolsToBuy, { "Alchemy Laboratory" }, "the plan buys the Laboratory")
-    H.same(Lines(pick, "Alchemy La"), { { "Needs an Alchemy Laboratory: you have none, one is in the plan (2g 16s 0c).", ORANGE } },
+    H.same(Lines(pick, "Alchemy La"), { { "Alchemy Laboratory, buy one on the AH up to 2g 16s 0c", ORANGE } },
         "its line names the Laboratory")
     H.eq(math.abs(pick.expected - (free.expected - 21600)) <= 1, true, "Expected after the Laboratory's price")
-    -- one held at the skill it asks for: no line
-    local held = Stub(FM, env)
-    held[LAB] = 1
-    by = PlanRows(FM, env, { Row("13510", Flask(false), 100000) }, "Alch", 21600)
-    H.same(Lines(by["13510"], "Alchemy La"), {}, "one held: no line")
+    -- its Blueprint learned and none held (FRV-740): placing one uses it up, so the plan still gets one
+    pick = PlanRows(FM, env, { Row("13510", Flask(true), 100000) }, "Alch", 21600)["13510"]
+    H.same(pick.toolsToBuy, { "Alchemy Laboratory" }, "its Blueprint learned: one to buy")
 end)
 
 ---------------------------------------------------------------- the tool by its items (FRV-522)
@@ -337,7 +345,7 @@ H.test("requirements by ID: Flask of Petrification's plan buys one Laboratory an
     local pick = PlanRows(FM, env, { Row("13506", craft, 100000) }, "Alch", 21600)["13506"]
     H.eq(pick and pick.kind, "craft", "a pick")
     H.same(pick.toolsToBuy, { "Alchemy Laboratory" }, "one Laboratory to buy")
-    H.same(Lines(pick, "Alchemy La"), { { "Needs an Alchemy Laboratory: you have none, one is in the plan (2g 16s 0c).", ORANGE } },
+    H.same(Lines(pick, "Alchemy La"), { { "Alchemy Laboratory, buy one on the AH up to 2g 16s 0c", ORANGE } },
         "one line about the Laboratory")
     H.same(Lines(pick, "Philosopher's Stone"), { { "Needs a Philosopher's Stone: craft it once.", RED } }, "the Stone's red line")
     -- a Stone held: no line about it
@@ -553,21 +561,21 @@ H.test("station without named tools: an Iron Oven recipe has its station, a Cook
     H.eq(salmon.stations, nil, "no Camping recipe: no station")
 end)
 
-H.test("station without named tools: the plan of an Iron Oven recipe buys one, none once its Blueprint is learned", function()
+H.test("station without named tools: the plan of an Iron Oven recipe buys one, none once you hold one", function()
     local FM, env, held = SetupPicks()
     StubOven(env)
     local function Plan(learned)
         Cook(env, 300, learned)
         return PlanRows(FM, env, { Row("13932", FM.BuildSources().byKey["13932"], 100000) }, "Cook")["13932"]
     end
-    local pick = Plan(true)
-    H.eq(pick and pick.kind, "craft", "a pick")
-    H.same(Lines(pick, "Iron Oven"), {}, "learned: no line")
-    pick = Plan(false)
-    H.same(pick.toolsToBuy, { "Iron Oven" }, "not learned: the plan buys one")
-    H.eq(#Lines(pick, "Needs an Iron Oven: you have none, one is in the plan"), 1, "its line")
+    for _, learned in ipairs({ false, true }) do
+        local pick = Plan(learned)
+        H.eq(pick and pick.kind, "craft", "a pick")
+        H.same(pick.toolsToBuy, { "Iron Oven" }, "the plan buys one")
+        H.eq(#Lines(pick, "Iron Oven, buy one on the AH up to"), 1, "its line")
+    end
     held[OVEN] = 1
-    H.same(Lines(Plan(false), "Iron Oven"), {}, "one held: no line")
+    H.same(Lines(Plan(false), "Iron Oven"), { { "Iron Oven, in your bags" } }, "one held: nothing to buy")
 end)
 
 H.test("station by the data: a name that is the station already changes nothing, also next to a tool not known by name", function()
@@ -732,4 +740,32 @@ H.test("camp cooldown: a plan with a Tanning Rack and a Sewing Machine recipe: t
     first = by["811"].rank < by["812"].rank and by["811"] or by["812"]
     H.same(Lines(first, "Your camp features"), { { string.format("Your camp features are on cooldown for 37 min: use a placed %s, or wait.",
         first.key == "811" and "Tanning Rack" or "Sewing Machine"), ORANGE } }, "the minutes left")
+end)
+
+---------------------------------------------------------------- every station in the data (FRV-740)
+
+H.test("stations by ID: every crafting station is in the data, each a camp feature with the spell that places it (FRV-740)", function()
+    local FM = H.LoadAddon("addons/ForeverMarket", SOURCE_FILES)
+    local served = {}
+    for _, item in pairs(FM.CRAFT_STATION) do served[item] = (served[item] or 0) + 1 end
+    local known = { ["Alchemy Laboratory"] = 279990, ["Anarchist's Workbench"] = 279989, Fermenter = 279970,
+        ["Iron Oven"] = 279982, Loom = 279959, ["Master Forge"] = 279955, ["Molten Foundry"] = 279952,
+        ["Sewing Machine"] = 279945, ["Spinning Wheel"] = 279943, ["Tanning Rack"] = 279941 }
+    for name, item in pairs(known) do
+        H.eq((served[item] or 0) > 0, true, name .. ": recipes that need it")
+        served[item] = nil
+    end
+    H.eq(next(served), nil, "no station the list above does not name")
+    -- each camp feature is placed by one spell: the cast that tells the plan one stands
+    local placed, n = {}, 0
+    for spell, item in pairs(FM.CAMP_USE) do
+        H.eq(FM.CAMP_ITEMS[item], true, "spell " .. spell .. " places a camp feature")
+        H.eq(placed[item], nil, "item " .. item .. ": one spell")
+        placed[item] = spell
+    end
+    for item in pairs(FM.CAMP_ITEMS) do
+        n = n + 1
+        H.eq(type(placed[item]), "number", "item " .. item .. ": its spell")
+    end
+    H.eq(n, 36, "36 camp features")
 end)

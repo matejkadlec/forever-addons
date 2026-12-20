@@ -1,8 +1,8 @@
 local _, FM = ...
 
--- What a recipe needs besides its materials, by ID (FRV-522, FRV-523, FRV-532, FRV-545), from the WoW: Forever
--- client's own tables (build 1.60.1.71346, read through wago.tools, product wowf), so it holds in any client
--- language.
+-- What a recipe needs besides its materials, by ID (FRV-522, FRV-523, FRV-532, FRV-545, FRV-740), from the WoW:
+-- Forever client's own tables (build 1.60.1.71346, read through wago.tools, product wowf), so it holds in any
+-- client language.
 -- Made by tools/build_requirements.py: never edit by hand, run it again after a client patch.
 
 -- The camp feature that serves a recipe's spell focus by ID (SpellCastingRequirements), the Camping recipe
@@ -1893,4 +1893,45 @@ FM.CAMP_ITEMS = {
     [279988] = true, -- Anvil
     [279989] = true, -- Anarchist's Workbench
     [279990] = true, -- Alchemy Laboratory
+}
+
+-- The spell that places a camp feature (ItemEffect SpellID), by which trade/Stations.lua knows that you placed one
+-- (FRV-740): [use spell ID] = its item ID
+FM.CAMP_USE = {
+    [1307397] = 279938, -- Trapper's Workbench
+    [1307396] = 279940, -- Toxin Study
+    [1307395] = 279941, -- Tanning Rack
+    [1307393] = 279943, -- Spinning Wheel
+    [1307392] = 279944, -- Sharpening Wheel
+    [1307391] = 279945, -- Sewing Machine
+    [1307387] = 279947, -- Seed Hybridizer
+    [1307386] = 279948, -- Rock Garden
+    [1307385] = 279949, -- Repair Bot
+    [1307266] = 279950, -- Reagent Bot
+    [1307265] = 279951, -- Plague Doctor's Laboratory
+    [1307264] = 279952, -- Molten Foundry
+    [1307261] = 279955, -- Master Forge
+    [1307259] = 279956, -- Mana Well
+    [1307257] = 279957, -- Cookie's Feast
+    [1307255] = 279959, -- Loom
+    [1307254] = 279960, -- Lodestone
+    [1307251] = 279962, -- Incense Candle
+    [1307248] = 279964, -- Greenhouse
+    [1307247] = 279965, -- Fishing Rack
+    [1307246] = 279966, -- Fishing Hut
+    [1307245] = 279967, -- Fish Bowl
+    [1307244] = 279968, -- First Aid Kit
+    [1307243] = 279969, -- Field Guide
+    [1307242] = 279970, -- Fermenter
+    [1307240] = 279972, -- Faction Banner
+    [1307239] = 279973, -- Faction Banner
+    [1307234] = 279976, -- Enchanted Lute
+    [1307230] = 279978, -- Camp Tent
+    [1307229] = 279979, -- Camp Chair
+    [1307226] = 279982, -- Iron Oven
+    [1307223] = 279985, -- Arcane Salvager
+    [1307176] = 279987, -- Arcane Forge
+    [1307175] = 279988, -- Anvil
+    [1307174] = 279989, -- Anarchist's Workbench
+    [1307172] = 279990, -- Alchemy Laboratory
 }

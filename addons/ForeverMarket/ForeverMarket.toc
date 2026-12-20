@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.202.1
+## Version: 1.203.1
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Required-Dependencies: foreverartisan
@@ -66,6 +66,7 @@ trade\Picks.lua
 trade\PickLinks.lua
 trade\PickState.lua
 trade\SnipePrice.lua
+trade\Stations.lua
 trade\AddPick.lua
 trade\Seeds.lua
 trade\FarmPlayers.lua

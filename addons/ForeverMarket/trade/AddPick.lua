@@ -48,7 +48,9 @@ end
 -- item at the vendor. Each line: { key, depth, need = the units the plan uses (what you hold, then what it buys), held =
 -- the units of yours it uses (bags, bank, mail, other characters), ah = units it buys on the AH, top = their "up to",
 -- short = those not listed at or under your max price now, vendor = units at a vendor, vendorUnit, craft = units it
--- crafts, own = all you hold of it, flip = true for a flip's item }
+-- crafts, own = all you hold of it, flip = true for a flip's item }. Last its crafting stations (FRV-740, trade/Stations.lua):
+-- station = true, text = its line without the name, color; one it buys has ah = 1 and its price as top, sniped = true while
+-- the sniper has one to buy already, paused = true when it is paused there
 function FM.AddPickLines(preview)
     local lines = {}
     local pick = type(preview) == "table" and preview.pick
@@ -85,6 +87,14 @@ function FM.AddPickLines(preview)
             for _, sub in ipairs(craft.parts) do add(sub.key, 1) end
         end
     end
+    for _, s in ipairs(type(pick.stations) == "table" and pick.stations or {}) do
+        local _, color, text = FM.PickStationText(pick, s)
+        local buys = s.how == "buy" and FM.StationToBuy(pick, s) or 0
+        local sniped, paused = false, false
+        if buys > 0 then sniped, paused = FM.StationSniped(s.key) end
+        lines[#lines + 1] = { key = s.key, depth = 0, need = 1, held = 0, ah = buys, top = buys > 0 and s.price or nil, vendor = 0,
+            station = true, sniped = sniped or nil, paused = paused or nil, text = text, color = color }
+    end
     return lines
 end
 
@@ -110,11 +120,12 @@ function FM.SnipeNeeds(lines, heldOf, auctioned)
         if (tonumber(l.ah) or 0) > 0 and type(l.top) == "number" and l.top >= 1 then
             local need = math_max(0, math_floor(tonumber(l.need) or 0))
             local have = l.flip and 0 or math_max(0, math_floor(tonumber(heldOf and heldOf(l.key)) or 0))
-            local missing = l.flip and math_floor(l.ah) or math_max(0, need - have)
+            local missing = l.flip and math_floor(l.ah) or l.sniped and 0 or math_max(0, need - have)
             local price = math_floor(l.top)
             local auction = auctioned and auctioned(l.key) and true or nil
             out.list[#out.list + 1] = { key = l.key, depth = l.depth or 0, need = need, have = have, missing = missing,
-                price = price, auction = auction, flip = l.flip }
+                price = price, auction = auction, flip = l.flip, sniped = l.sniped, paused = l.paused }
+            if l.sniped then out.sniped, out.paused = true, l.paused end
             if auction then
                 out.auction = true
             elseif missing > 0 then
@@ -132,6 +143,7 @@ end
 function FM.SnipeCheck(needs, left)
     if type(needs) ~= "table" or not (needs.buys and needs.buys[1]) then
         if needs and needs.auction then return false, "nothing to snipe: what is missing is sold per auction" end
+        if needs and needs.sniped then return false, "nothing left to buy: " .. FM.StationSnipedText(needs.paused) end
         return false, "nothing left to buy: you hold every unit it needs"
     end
     left = tonumber(left)

@@ -644,7 +644,7 @@ function FM.TipLearn(tt, row)
             if route.unvisited then
                 text = text .. (route.kind == "trainer" and ", not opened yet" or ", not visited yet (QuestieDB)")
             end
-            if route.limited then text = text .. ", limited stock" end
+            if route.limited then text = text .. (FM.SoldOut(route) and ", sold out at your visit" or ", limited stock") end
             if route.rep and not repShown and not locked then text = text .. ", needs reputation" end
             Line(tt, route.kind == "trainer" and "Trainer" or "Vendor", text .. "|r" .. lockText)
         end
@@ -1129,9 +1129,13 @@ end
 
 -- Under the materials of a Craft row: each crafting station it needs that you do not have (FRV-362), in red as on
 -- Picks (its Tools lines in trade/Picks.lua, without a plan): "Needs a Sewing Machine: you have none (on the AH from
--- 4g 69s). It needs Leatherworking 300 to be placed, you have 297."; one you hold without the skill: "you hold one"
+-- 4g 69s). It needs Leatherworking 300 to be placed, you have 297."; one you hold without the skill: "you hold one".
+-- First those you have or can craft (FRV-740, trade/Stations.lua): "Station: Tanning Rack, in your bags"
 function FM.TipStations(tt, craft)
     if not FM.CraftStations then return end
+    for _, l in ipairs(FM.CraftStationTexts and FM.CraftStationTexts(craft) or {}) do
+        Line(tt, "Station", (l[2] or WHITE) .. l[1] .. "|r")
+    end
     for _, s in ipairs(FM.CraftStations(craft)) do
         if not s.have then
             local state

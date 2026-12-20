@@ -258,7 +258,8 @@ end
 -- a vendor flip buys at, written now (the nearest one as of the last plan pass, FRV-650), { "p", label }
 -- the Make line of a craft pick, written now from what you crafted since its plan (FRV-104: "20 / 51"; FRV-547: only
 -- once some are crafted), { "c", expected } the Confidence line, written from pick.conf (FRV-547: "85% of the expected
--- 69s 85c = 59s 37c"; the section is left out at 100% without a note), { "s", id } a section every row tooltip shares
+-- 69s 85c = 59s 37c"; the section is left out at 100% without a note), { "t", n } the Station line of pick.stations[n],
+-- written from what became of it (FRV-740, trade/Stations.lua), { "s", id } a section every row tooltip shares
 -- (FRV-68, ui/RowTips.lua: recipe, materials, result, sell, market; each sets its own section), from the pick's row
 -- and the data its plan handed over
 local function PickTooltip(pick)
@@ -300,6 +301,13 @@ local function PickTooltip(pick)
             local e = tonumber(r[2]) or 0
             Note(string_format("%d%% of the expected %s = %s", math_floor((pick.conf or 0) * 100 + 0.5), Money(e),
                 Money(math_floor(e * (pick.conf or 0) + 0.5))), WHITE)
+        elseif r[1] == "t" then
+            -- its crafting station as it is now (FRV-740, trade/Stations.lua)
+            local station = type(pick.stations) == "table" and pick.stations[r[2]]
+            if station then
+                local text, color = FM.PickStationText(pick, station)
+                Line("Station", (color or WHITE) .. text .. "|r")
+            end
         elseif r[1] == "s" then
             FM.TipPickSection(TT, r[2], pick)
         else
@@ -860,13 +868,14 @@ end
 
 -- What a pick of the plan shown still has to buy of one item (FM.PickBuysLeft; a material listed twice summed up, at its
 -- dearer price), what its plan buys of it in all (buysOff: what a set flip had bought already, trade/Picks.lua ShowSet;
--- without what your other picks make for it, FRV-722; with what it buys again, FRV-739), the price and the units it buys
--- again because they are gone from your bags
+-- without what your other picks make for it, FRV-722; with what it buys again, FRV-739), the price, the units it buys
+-- again because they are gone from your bags, and whether it is its crafting station (FRV-740)
 local function BuysOf(pick, key)
-    local need, planned, top, lost = 0, 0, nil, 0
+    local need, planned, top, lost, station = 0, 0, nil, 0, false
     for _, b in ipairs(FM.PickBuysLeft and FM.PickBuysLeft(pick) or pick.buys or {}) do
         if b.key == key then
             need, lost = need + (b.ah or 0), lost + (b.lost or 0)
+            if b.station then planned, station = planned + 1, true end
             if type(b.top) == "number" and (not top or b.top > top) then top = b.top end
         end
     end
@@ -875,7 +884,7 @@ local function BuysOf(pick, key)
     end
     if key == pick.key then planned = planned + (tonumber(pick.buysOff) or 0) end
     if FM.LinkedUnits then planned = planned - FM.LinkedUnits(pick, key) end
-    return need, math_max(need, planned + lost), top, lost
+    return need, math_max(need, planned + lost), top, lost, station
 end
 
 -- The items a pick buys at the AH, each once: those of its plan, then those it buys only because units of yours it was to
@@ -909,10 +918,24 @@ end
 --     bought again
 -- A pick the item is not traced for is sent with what it still has to buy at least. An entry of an older plan (no follow
 -- came yet) is replaced: it counts as none. Only this character's entries count (FRV-169)
+-- A crafting station (FRV-740): one serves every pick that needs it, so while the sniper still buys one that was not sent
+-- for this pick, the click adds none (shared = true, paused = true for a paused entry)
 local function ClickUnits(pick, key, at)
-    local need, planned, top, lost = BuysOf(pick, key)
+    local need, planned, top, lost, station = BuysOf(pick, key)
     local click = { units = need, add = need, need = need, planned = planned, top = top, lost = lost, traced = false, over = false }
     local trace = at and FM.SnipeTrace and FM.IsSniped and FM.IsSniped(key) and FM.SnipeTrace(key) or nil
+    local sniped, paused = false, false
+    if station and need >= 1 then sniped, paused = FM.StationSniped(key) end
+    if sniped then
+        local mine = 0
+        for _, e in ipairs(trace or {}) do
+            if e.mine and e.pick == pick.key then mine = mine + (tonumber(e.left) or 0) end
+        end
+        if mine < 1 then
+            click.units, click.add, click.shared, click.paused = 0, 0, true, paused
+            return click
+        end
+    end
     if not trace then return click end
     local byKey = {}
     for _, p in ipairs(FM.trade and FM.trade.picks or {}) do
@@ -956,10 +979,12 @@ end
 -- and traced, over as ClickUnits has them, FRV-608), the row it is for, for a pick its
 -- trace { pick, at, bought, lost } (FRV-143: the sniper remembers the pick and its plan; bought = { { key, units }, ... } the
 -- purchases left out because they were bought in full since the plan, which the chat line names, FRV-608; lost = { [key] =
--- the units it buys again because they are gone from your bags }, FRV-739; nil for none),
+-- the units it buys again because they are gone from your bags }, FRV-739; shared = { { key, paused }, ... }, the
+-- crafting stations left out because the sniper has one, FRV-740; nil for none),
 -- and "left" when a pick sends less than its plan's units; nil where there is nothing to snipe, with
 -- the row and "bought" for a pick whose AH purchases were all bought since the plan ("linked": your other picks make
--- them all, FRV-722), with the row and "auction" when
+-- them all, FRV-722; "shared": all that is left is a crafting station the sniper has already, FRV-740, the fifth value
+-- true when it is paused there), with the row and "auction" when
 -- all it would snipe is sold per auction (FRV-192: the sniper takes stackable items only, so such an item is never
 -- offered; a pick with both kinds sends its stackable ones). mode: "add" (the default) or
 -- "restart" (Shift+right-click: the item's count starts again with this pick alone, so only its own units count). The prices are the ones sent: the table's with the price
@@ -973,7 +998,7 @@ local function SnipeTargets(row, mode)
     -- an Upgrades row is one gear listing: never the commodity sniper (FRV-203; its own buy window, FRV-204); a Sell
     -- row is what you hold (FRV-50), an Auctions row what you list (FRV-136)
     if not tab or tab.upgrades or tab.sell or tab.buy or tab.auctions then return nil end
-    local list, done, lost, status, perAuction = {}, {}, {}, nil, false
+    local list, done, lost, status, perAuction, shared = {}, {}, {}, nil, false, {}
     -- an item sold per auction (stack size 1); one the client has not loaded yet ("unknown", its data asked for) stays
     -- in, the sniper still refuses it safely
     local function auctioned(key)
@@ -1002,6 +1027,8 @@ local function SnipeTargets(row, mode)
                 if auctioned(key) then
                     -- never sent (FRV-192): it counts neither as still to buy nor as bought
                     if click.units >= 1 then perAuction = true end
+                elseif click.shared then
+                    shared[#shared + 1], status = { key = key, paused = click.paused }, "left"
                 else
                     if click.units < click.planned then status = "left" end
                     if click.lost > 0 then lost[key] = click.lost end
@@ -1018,6 +1045,7 @@ local function SnipeTargets(row, mode)
                 end
             end
             if perAuction and not list[1] then return nil, row, nil, "auction" end
+            if shared[1] and not list[1] then return nil, row, nil, "shared", shared[1].paused end
             if keys[1] and not list[1] then
                 return nil, row, nil, not done[1] and FM.LinkedUnits and FM.LinkedUnits(row, keys[1], true) > 0 and "linked" or "bought"
             end
@@ -1036,7 +1064,7 @@ local function SnipeTargets(row, mode)
     end
     if FM.SnipeThrTargets then FM.SnipeThrTargets(list, clicked and clicked.id, tab.picks and row or nil) end
     local trace = tab.picks and FM.trade and FM.trade.pickAt and { pick = row.key, at = FM.trade.pickAt, bought = done[1] and done,
-        lost = next(lost) and lost } or nil
+        lost = next(lost) and lost, shared = shared[1] and shared } or nil
     return list, row, trace, status
 end
 
@@ -1331,7 +1359,7 @@ local function TabHints(tab, row)
     FM.HintLine(GameTooltip, openHint, HINT_R, HINT_G, HINT_B)
     FM.HintLine(GameTooltip, FM.GuideHint("row.search", nil, row), HINT_R, HINT_G, HINT_B)
     -- what the row buys at the AH to the sniper (a pick: every AH purchase of its plan), the AH open or not (FRV-709)
-    local targets, _, trace, status = SnipeTargets(row)
+    local targets, _, trace, status, paused = SnipeTargets(row)
     local sniped, repriced
     if targets then sniped, repriced = SnipedForPlan(targets, trace) end
     local partly = false -- the sniper has some of a pick's purchases for this plan (FRV-608)
@@ -1345,6 +1373,9 @@ local function TabHints(tab, row)
     elseif status == "linked" then
         FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "add plan to sniper, your other picks make what it needs, adds nothing"),
             HINT_R, HINT_G, HINT_B)
+    elseif status == "shared" then
+        FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", paused and "add plan to sniper, its crafting station is paused there, adds nothing"
+            or "add plan to sniper, it buys the crafting station already, adds nothing"), HINT_R, HINT_G, HINT_B)
     elseif status == "auction" then
         -- all it buys at the AH is sold per auction (FRV-192): the click says so in the chat, grey as a hint that does nothing
         FM.HintLine(GameTooltip, FM.GuideHint(snipeId, "cannot " .. verb .. ", sold per auction"), 0.62, 0.62, 0.62)
