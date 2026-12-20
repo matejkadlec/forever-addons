@@ -37,6 +37,10 @@ local _, FM = ...
 --     several searches, one after another (NextSearch): the known key of the variant, else a browse search of the item's
 --     name, which lists the key of every variant. A check of the whole item searches its cheapest PARTS variants and
 --     knows the item's listings up to the price of the first one it left out
+--   * a watched piece of gear with variants (FRV-778) is checked the same way while the sniper window is open, but outside
+--     the list: each of its searches takes one turn of a watched item in the sniper's tick (FM.SearchWatchSend), so it waits
+--     for hits and purchases as any watched item does and keeps the sniper's pace. Its browse search leaves the list of
+--     Blizzard's Browse page alone for LIST_KEEP seconds after anybody else's browse query
 --   * every request ends (FRV-726; FM.SearchRequestEnded): answered, nothing listed, no answer, or refused by the
 --     client. One without an answer goes out once more by itself (TRIES). FM.SearchRequestState names where a running one
 --     is. R.searchLog keeps the last LOG_MAX searches of the requests for looking into a problem (REFERENCE.md, Data
@@ -72,6 +76,10 @@ local LATE_WAIT = 30      -- an answer this long after the request's end is stil
 local LOG_MAX = 100       -- R.searchLog keeps this many lines
 local PARTS = 3           -- the variants one request searches at most, the cheapest first
 local BROWSE_PAGES = 4    -- the batches of rows a browse search of a request asks for at most
+local LIST_KEEP = 300     -- a watched item's browse search waits this long after anybody else's browse query (your list)
+local WATCH_KEEP = 300    -- a watched item's check that took longer than this starts over: its first prices are old
+local WATCH_AGAIN = 30    -- a watched item is checked again this long after its check ended (each fills that list anew) ...
+local WATCH_REST = 120    -- ... and this long after one that got no answer
 
 -- requests: the list, first to go first (the asked ones, then the background). A request: { key, call ("i" the item
 -- search, "c" the plain one; nil while the item's data loads), unsure (its kind stayed unknown), told (what told the
@@ -85,12 +93,15 @@ local BROWSE_PAGES = 4    -- the batches of rows a browse search of a request as
 -- last search asked for, Sig), suffix (that search was of this suffix's key), past ([suffix] = true: searched), browsed
 -- (when a browse search of its name was read to its end), seen (what that listed of the item), plain (no variant was among
 -- it), union (a whole item's check of its variants: { rows, bids, bound (the price up to which every listing is in them),
--- read (how many parts) }) }. requestSent: when the last of them went
+-- read (how many parts) }), turn (a watched item's check, askers { watch = false }: never in the list, ready = its next
+-- search waits for a turn, more = that search asks for the next rows of its browse answer, pages = how many batches) }.
+-- watch: that check, one at a time; listAt: the last browse query of anybody but it; logged: [key] = a watched item whose
+-- check is in the log already, this AH visit. requestSent: when the last of them went
 -- out; reading: [sig] = an answered request whose rows are not read yet; ended: [id] = { [who] = { how, at } } of the
 -- asker's last request of the item; worked: the form of an item sold per auction that brought listings last, this session;
 -- over: [sig] = the request that ended without an answer, for one that comes later still (LATE_WAIT)
 local Q = { lastSent = 0, waiting = nil, requests = {}, requestSent = 0, ticker = nil, reading = {}, ended = {}, worked = nil, over = {},
-    credit = BURST, creditAt = 0 } -- credit: the searches saved up at creditAt (FM.SearchAllowed)
+    watch = nil, listAt = nil, logged = {}, credit = BURST, creditAt = 0 } -- credit: the searches saved up at creditAt (FM.SearchAllowed)
 FM.searchQueue = Q -- for the tests
 
 -- The searches saved up by now, under 0 after a row of other callers' searches
@@ -98,9 +109,12 @@ local function Credit()
     return math_min(BURST, Q.credit + (GetTime() - Q.creditAt) / STEADY)
 end
 
+local BROWSE_CALLS = { SendBrowseQuery = true, SearchForFavorites = true, SearchForItemKeys = true, RequestMoreBrowseResults = true }
+
 -- Every search query counts, whoever sends it (the two calls whose documentation names the limit)
 if FM.OnAHRequest then
     FM.OnAHRequest(function(_, call)
+        if BROWSE_CALLS[call] and not Q.watchBrowses then Q.listAt = GetTime() end
         if call ~= "SendSearchQuery" and call ~= "SendSellSearchQuery" then return end
         Q.credit, Q.creditAt = Credit() - 1, GetTime()
     end)
@@ -287,6 +301,7 @@ end
 -- One line of R.searchLog per search of a request: "<minute>,<key>,<asker>,<kind>,<told>,<call>,<end>,<rows>,<ms>,
 -- <traffic>" (the requests of anybody since it went out and the AH's throttle events, scan/AHTraffic.lua)
 local function Log(r, how, rows, full)
+    if r.turn and not r.log then return end -- (a watched item's first check of the visit only: it is checked all the time)
     local data = FM.R and FM.R()
     if type(data) ~= "table" then return end
     if type(data.searchLog) ~= "table" then data.searchLog = {} end
@@ -324,8 +339,13 @@ local function EndFor(r, how, askedOnly)
     end
 end
 
--- Back into the list for its next search, right after the asked requests that wait (the rows looked at)
+-- Back into the list for its next search, right after the asked requests that wait (the rows looked at); a watched item's
+-- waits for its next turn
 local function Requeue(r)
+    if r.turn then
+        r.ready = true
+        return
+    end
     for i, other in ipairs(Q.requests) do
         if other.id == r.id then -- asked anew meanwhile: that request goes on, for these askers too
             for who, asked in pairs(r.askers) do other.askers[who] = other.askers[who] or asked end
@@ -344,6 +364,7 @@ end
 -- The request is over
 local function End(r, how)
     EndFor(r, how)
+    if Q.watch == r then Q.watch = nil end
     if how == "silent" and r.sig then Q.over[r.sig] = r end
     if FM.BuyCheckEnded then FM.BuyCheckEnded(r.key, r.bonus) end -- the Buy tab's bar (ui/Buy.lua)
     if FM.UpgradeCheckEnded then FM.UpgradeCheckEnded(r.key, r.bonus) end -- the Upgrades buy window (ui/UpgradeBuy.lua)
@@ -351,11 +372,16 @@ end
 
 ---------------------------------------------------------------- the searches of gear with variants (FRV-759)
 
+-- Nobody else's browse query of the last LIST_KEEP seconds filled the list of Blizzard's Browse page
+local function ListFree()
+    return not Q.listAt or GetTime() - Q.listAt >= LIST_KEEP
+end
+
 -- A browse search replaces the list of Blizzard's Browse page: only for a price somebody waits for, the Buy tab's Check
--- all included, never for the checks that run by themselves
+-- all included, and for a watched item while that list is nobody's; never for the other checks that run by themselves
 local function MayBrowse(r)
     local ah = C_AuctionHouse
-    return (r.asked or r.askers.buy ~= nil) and ah.SendBrowseQuery ~= nil and ah.GetBrowseResults ~= nil
+    return (r.asked or r.askers.buy ~= nil or r.turn and ListFree()) and ah.SendBrowseQuery ~= nil and ah.GetBrowseResults ~= nil
 end
 
 -- Gear whose key nothing tells yet: not shown by the AH, no item level from the client. Only the search of the bare item ID
@@ -405,7 +431,8 @@ local function NextSearch(r)
         if r.browsed and not untold[1] then return "none" end
         return (r.browsed or r.past) and "silent" or "item"
     end
-    if not r.browsed then return "plain" end -- (nobody waits for it)
+    -- (nobody waits for it; a watched item's check never ends in the search the AH leaves unanswered)
+    if not r.browsed then return r.turn and "silent" or "plain" end
     if not r.seen[1] then return "none" end
     local variants = false
     for _, e in ipairs(r.seen) do variants = variants or e.suffix ~= 0 end
@@ -703,6 +730,13 @@ function FM.SearchPart(itemID)
     return r ~= nil and r.suffix == 0
 end
 
+-- Whether an answer of this variant's key is one part of a check of the item as a whole: its price watch waits for what the
+-- check puts together (FM.SearchUnion), as the live entry may still hold listings of the variants not read yet (FRV-778)
+function FM.SearchPartOfItem(itemKey)
+    local r = Q.reading[Sig(itemKey)]
+    return r ~= nil and r.union ~= nil
+end
+
 -- What an answer of this item held (scan/Search.lua, once it is kept): rows, whether that is all of them, and whether
 -- it is the item's newest live entry now (stored: an empty one counts only where it proves that nothing is listed).
 -- item: its ID, or one variant's item key, then with the answer's rows and those without a buyout
@@ -755,6 +789,10 @@ function FM.SearchBrowsed()
         if rows == 0 then return end -- (its rows are still to come)
         w.sent = GetTime()
         if w.pages < BROWSE_PAGES and ah.RequestMoreBrowseResults then
+            if r.turn then -- (its next rows take a turn of their own)
+                Q.waiting, r.more, r.pages = nil, true, w.pages + 1
+                return Requeue(r)
+            end
             w.pages, w.more = w.pages + 1, true
             return
         end
@@ -831,17 +869,16 @@ local function AnswerFromPage()
     end
 end
 
-local function SendRequest(i)
-    local r = table_remove(Q.requests, i)
-    if not r then return end
+local function Send(r)
     local form, variantKey
     if Varied(r) then
         form, variantKey = NextSearch(r)
         if ENDS[form] then return ENDS[form](r) end
         if form == "plain" then form = nil end
     end
-    Q.requestSent = GetTime()
-    r.tries, r.sentAt, r.answeredAt = r.tries + 1, Q.requestSent, nil
+    local now = GetTime()
+    if not r.turn then Q.requestSent = now end -- (a watched item's turn takes none of the list's)
+    r.tries, r.sentAt, r.answeredAt = r.tries + 1, now, nil
     r.mark = FM.AHTrafficMark and FM.AHTrafficMark() or nil
     r.suffix = variantKey and variantKey.itemSuffix or nil
     if r.call == "i" and not form then
@@ -873,6 +910,71 @@ local function SendRequest(i)
         Log(r, "refused")
         SearchOver(r, "refused")
     end
+end
+
+local function SendRequest(i)
+    local r = table_remove(Q.requests, i)
+    if r then Send(r) end
+end
+
+---------------------------------------------------------------- a watched item's check by its variants (FRV-778)
+
+-- The next rows of the browse answer of a watched item's check; false when that answer is not the newest any more
+local function SendMore(r)
+    r.more = nil
+    if r.number ~= FM.VariantAnswer() or not pcall(C_AuctionHouse.RequestMoreBrowseResults) then return false end
+    local now = GetTime()
+    Q.lastSent, Q.by, r.sentAt = now, r.who, now
+    Q.waiting = { itemID = FM.ItemIDFromKey(r.key), sig = "browse", number = r.number, pages = r.pages, key = r.key, sent = now,
+        who = r.who, request = r }
+    return true
+end
+
+-- Whether a watched item sold per auction is checked by its variants' own keys, the only search the AH answers for it;
+-- second value whether its check may start now: the list of Blizzard's Browse page is free, its name is loaded (else the
+-- client loads it), nobody else's check of it runs (that answer reaches the watch too), and its last one is over for a
+-- while
+function FM.SearchWatchVaried(key)
+    local itemID = FM.ItemIDFromKey(key)
+    if not (FM.HasVariants and FM.HasVariants(key) or FM.VariantsKnown and FM.VariantsKnown(itemID)) then return false, false end
+    local ended = FM.SearchRequestEnded(key, "watch")
+    local rest = ended and (ended.how == "silent" or ended.how == "refused") and WATCH_REST or WATCH_AGAIN
+    if ended and GetTime() - ended.at < rest or not ListFree() or FM.SearchRequestState(key) then return true, false end
+    if not FM.ItemBaseName(itemID) then
+        FM.SearchLoadItem(key)
+        return true, false
+    end
+    return true, true
+end
+
+-- The watched item whose check by its variants is not over, and whether its next search waits for a turn; nil without one
+function FM.SearchWatchGoing()
+    local r = Q.watch
+    if r and GetTime() - r.at >= WATCH_KEEP then r, Q.watch = nil, nil end
+    if not r then return nil, false end
+    return r.key, r.ready == true
+end
+
+-- The next search of a watched item's check by its variants, the first one of a new check when none of it runs: the
+-- sniper's turn for watched items (its tick passed every check of its own). Returns the item ID and when it went out, nil
+-- when nothing did
+function FM.SearchWatchSend(key)
+    local r = Q.watch
+    if not (r and r.key == key) then
+        r = { key = key, id = key, call = "i", told = "gear", askers = { watch = false }, asked = false, who = "watch",
+            at = GetTime(), tries = 0, turn = true, log = not Q.logged[key] }
+        Q.watch, Q.logged[key] = r, true
+    end
+    r.ready = nil
+    Q.watchBrowses = true -- (its own browse query: the list stays nobody's)
+    local ok, err = pcall(function()
+        if not (r.more and SendMore(r)) then Send(r) end
+    end)
+    Q.watchBrowses = nil
+    if not ok then error(err, 0) end
+    local w = Q.waiting
+    if not (w and w.request == r) then return nil end
+    return w.itemID, w.sent
 end
 
 -- In the sniper's slot (its tick, every check of its own passed): the first request goes now when the sniper has
@@ -922,6 +1024,19 @@ local function Running(id)
     return nil
 end
 
+-- Somebody else asks for the item whose check for its watch is not over (FRV-778): their check is the watch's too (its
+-- answer reaches it) and takes no turn of the sniper's, which a hit, a page of Blizzard's or the window's end would stop.
+-- running: the search on its way that becomes theirs, an ordinary request then
+local function TakeFromWatch(id, running)
+    local r = Q.watch
+    if r and r.id == id then
+        Q.watch = nil
+        Q.ended[id] = Q.ended[id] or {}
+        Q.ended[id].watch = { how = "answered", at = GetTime() }
+    end
+    if running and running.turn then running.turn, running.ready, running.askers.watch = nil, nil, nil end
+end
+
 -- who no longer waits for the list's i-th request: it goes when nobody else wants it, else it keeps their class
 local function Leave(i, who)
     local r = Q.requests[i]
@@ -954,6 +1069,7 @@ function FM.SearchRequest(key, kind, who, asked, told, anew, bonus)
     local was = at and list[at]
     if not (asked or running or was) and #list >= MAX_REQUESTS then return false end
     if Q.ended[id] then Q.ended[id][who] = nil end -- a new check: how the last one ended counts no more
+    TakeFromWatch(id, running)
     if asked then
         for i = #list, 1, -1 do
             if list[i].id ~= id and list[i].askers[who] then Leave(i, who) end
@@ -1114,6 +1230,7 @@ end)
 
 FM.On("AUCTION_HOUSE_CLOSED", function()
     Q.requests, Q.waiting, Q.reading, Q.ended, Q.over = {}, nil, {}, {}, {}
+    Q.watch, Q.listAt, Q.logged = nil, nil, {}
     if Q.ticker then
         Q.ticker:Cancel()
         Q.ticker = nil

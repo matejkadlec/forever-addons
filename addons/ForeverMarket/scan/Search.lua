@@ -427,7 +427,9 @@ local function LiveVariant(itemKey, rows, full, bids)
         FM.live[key] = entry
         -- the other variants are as old as the entry: a later snapshot tells the item's cheapest better
         local last = FM.R().last
-        if FM.WatchOf and FM.WatchOf(key) and not (last and last.t and last.t > live.t) then
+        -- (one part of a check of the whole item tells the watch nothing by itself, FM.SearchUnion does at its end)
+        local part = FM.SearchPartOfItem and FM.SearchPartOfItem(itemKey)
+        if not part and FM.WatchOf and FM.WatchOf(key) and not (last and last.t and last.t > live.t) then
             local ok, err = pcall(FM.WatchSearched, key, entry.ladder)
             if not ok and geterrorhandler then geterrorhandler()(err) end
         end
@@ -446,7 +448,8 @@ end
 
 -- What the search queue put together from the answers of an item's variants (FRV-759): rows and bids of them all. upTo nil:
 -- every variant listed was read, so it is the item's whole list; else every listing up to that price is in it. No record
--- is saved: the answers came one after another. Returns how many of the rows tell a price (0 with upTo: nothing is kept)
+-- is saved: the answers came one after another. The item's price watch reads such a part too (FRV-778): its cheapest
+-- listings are there. Returns how many of the rows tell a price (0 with upTo: nothing is kept)
 function FM.SearchUnion(key, rows, bids, upTo)
     if upTo then
         local kept = {}
@@ -457,6 +460,10 @@ function FM.SearchUnion(key, rows, bids, upTo)
         if not rows[1] then return 0 end
     end
     Live(key, rows, upTo == nil, "i", bids, upTo)
+    if upTo and FM.WatchOf and FM.WatchOf(key) then
+        local ok, err = pcall(FM.WatchSearched, key, FM.livePartial[key].ladder, nil, true)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
     return #rows
 end
 

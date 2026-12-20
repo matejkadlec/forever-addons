@@ -3027,6 +3027,23 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     earlier ones left on the AH, craft by craft up the ladder, using your own materials first (valued at what
     they would sell for), never buying what you list. Crafting stops when a craft earns under the Profit of the budget
     row (max(10c, 3%) until 1.41).
+  * **Materials you hold for a craft the AH's prices rule out** (1.206.1, FRV-782): a craft you know that earns under your
+    minimum with its materials at AH prices is looked at once more when you hold all the materials of at least one craft
+    of it (bags, bank and mail, those at a vendor too). They count at what they bring sold back on the AH after the cut
+    (the cheapest listing of others less 1c, less 5%, never more than buying them costs); what you paid for them decides
+    nothing. Until 1.206.0 such a pick left the plan without a word while the bought materials stayed in your bags
+    * It earns your minimum that way: a pick of at most the crafts your materials cover, after the picks before it took
+      theirs, that buys nothing; its tooltip opens with "Crafted from the materials you hold, counted at what they bring
+      sold back: ...". A pick in progress goes on from them: its target becomes what is made plus what they cover
+    * It does not: no pick, and its Craft row's tooltip says so with both numbers: "Not in the picks: You hold materials
+      for 9: sold back they bring 5g 07s a craft, crafted 4g 96s after the cut". Where crafting brings more but less than
+      your minimum, the minimum it misses follows
+    * Example, the Gloves of 2026-12-20: 5g 34s 47c a craft on the AH, yours for 9 bring 5g 07s 62c a craft sold back. At a
+      price of 5g 22s 52c (4g 96s 39c after the cut) no pick: selling the materials brings more. At 6g (5g 70s) a pick of 9
+    * Nothing held, or not enough for one craft: judged as before, a pick in progress too. Never with "Exclude stock for
+      crafting" or "Exclude crafting", for a recipe to learn, nor where a tool or a station would have to be bought. The
+      same in a plan you ask for and one that is made by itself. `HeldLook` in `Candidates` and `EvaluateKind`
+      (`trade/Picks.lua`), tests `picks_test.lua`
   * A material you can craft yourself (Cured Heavy Hide from Heavy Hide + Salt) is bought or crafted craft run by
     craft run (1.27, FRV-78): one run crafted, its materials from what is
     left of their ladders, against buying the units still needed next on the AH or at the vendor, per unit (a
@@ -6255,6 +6272,25 @@ per purchase.
     searched once, by its snipe); an item the client does not know yet waits for a later turn
   * an item sold per auction (gear, a recipe) too: nothing is bought, so the sniper's limit to commodities does not
     apply; it is searched as the Sell tab's (`SendSellSearchQuery`), and its answer is no "cannot be sniped" error
+  * **gear with "of the ..." variants** (1.206.1, FRV-778) is checked by its variants' own keys, as the Buy tab checks the
+    item as a whole (Live prices, above): the AH leaves the search by the bare item ID unanswered for it, so until 1.206.0
+    such a watch was never checked here. A browse search of the item's name shows the keys, then the cheapest 3 variants
+    are searched and their listings put together
+    * each of these searches takes one turn of a watched item and counts in the sniper's pace: a check is 2 to 7 turns (up
+      to 4 batches of rows, up to 3 variants), and no other watched item is searched until it is over. A hit and a purchase
+      go first, as before every turn
+    * with more variants listed than were read, the watch knows the listings up to the price of the cheapest one left out.
+      Enough units for its Min. units in them: checked as by any search, except "N % under its usual price",
+      which needs the whole list. Too few: nothing changes. Only a browse answer read to its end without the item says "none listed"
+    * the answer of one variant alone tells the watch nothing, only what the check put together at its end (1.206.2): the
+      item's live list may still hold listings of variants not read yet, also ones sold since
+    * somebody else asks for the item while its check runs (its row on the Buy tab, Check all, Undercut scan): the check is
+      theirs and goes on in the search queue, without the sniper's turns (1.206.2); its answer reaches the watch too
+    * the browse search fills the list of Blizzard's Browse page, so it waits until 5 minutes after the last browse search of
+      anybody else (yours above all). The same item is checked again 30 s after its check ended, 2 minutes after one the AH
+      did not answer
+    * not yet verified in game that a search by a variant's key is answered: the maintainer's `searchLog` of 2026-12-20 holds
+      none. The first such check of an item per visit is in that log (`asker` `watch`)
   * they wait wherever the sniper's searches wait (combat, a deep scan, a stop, Blizzard's buy window), and also while
     a hit waits for the wheel (a search of another item must never delay or replace it; one goes after 30 s all the same
     since 1.168, FRV-615, Search order above), on any Blizzard Buy or Sell
@@ -7180,10 +7216,10 @@ Picks skip).
   the item's next search answer after an auction's purchase ended `t,l,key,auctionID:buyout:auctions/...` (the 12 cheapest of
   others: whether a refused auction stays listed, and which ID the rest of a row gets)
 * `searchLog` (1.182.2, FRV-726, optional, per realm and faction; `scan/SearchQueue.lua`): the last 100 searches the Buy
-  tab, the Sell tab, Undercut scan, (since 1.186) the live check of flips and (since 1.201) the Upgrades buy window asked for, and since 1.199 (FRV-762) the one a click sends to
+  tab, the Sell tab, Undercut scan, (since 1.186) the live check of flips and (since 1.201) the Upgrades buy window asked for, (since 1.206.1) the first check of a watched item by its variants per AH visit, and since 1.199 (FRV-762) the one a click sends to
   Blizzard's own window (`FM.SearchAH`, `ui/AHButton.lua`), oldest first, a line each when its answer was read or its time was up;
   not the sniper's, read by nothing in the AddOn: `minute,key,asker,kind,told,call,end,rows,ms` (`minute` base36 as
-  above; `asker` `buy`, `sell`, `undercut`, `flips`, `upgrade` or `click`; `kind` `c` a stackable good, `i` sold per auction, `?` not known;
+  above; `asker` `buy`, `sell`, `undercut`, `flips`, `upgrade`, `watch` or `click`; `kind` `c` a stackable good, `i` sold per auction, `?` not known;
   `told` what told the kind: `ah`, `stack`, `gear`, `saved`, `key`, empty when nothing did; `call` `plain` =
   a stackable good's `SendSearchQuery`, `item` = `SendSellSearchQuery`, `key` (1.191) = the `SendSearchQuery` of the item's
   own key, `level` (1.196.5) = that of a key with the item's own item level, `variant` (1.201, FRV-759) = that of one "of the ..."

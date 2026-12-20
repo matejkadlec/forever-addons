@@ -1845,9 +1845,12 @@ end
 -- The next watched item to search (round robin), nil when none may go now: a hit waits for the wheel (a search of
 -- another item must never delay or replace it; waited = they waited HOT_HOLD for hot items, FRV-615: one goes), a
 -- Blizzard page is in the way, or none is left. An item the client does not know yet waits for a later turn (Kind asks
--- for its data)
+-- for its data), and so does gear with "of the ..." variants whose check may not start now (FM.SearchWatchVaried). Such a
+-- check takes a turn per search (FRV-778): the item keeps the turns until it is over, and no other goes while one is read
 local function NextWatch(b, waited)
     if not WatchChecksOn() or (next(S.hits) ~= nil and not waited) or WatchPageShown() then return nil end
+    local going, ready = FM.SearchWatchGoing()
+    if going and WatchCheckable(going, b) then return ready and going or nil end
     local keys = FM.WatchKeys()
     local n = #keys
     if n == 0 then return nil end
@@ -1855,7 +1858,10 @@ local function NextWatch(b, waited)
     for step = 0, n - 1 do
         local i = ((S.watchNext - 1 + step) % n) + 1
         local key = keys[i]
-        if WatchCheckable(key, b) and Kind(key) ~= "unknown" and FM.ItemIDFromKey(key) then
+        local kind = WatchCheckable(key, b) and FM.ItemIDFromKey(key) and Kind(key) or "unknown"
+        local varied, may
+        if kind == "item" then varied, may = FM.SearchWatchVaried(key) end
+        if kind ~= "unknown" and (may or not varied) then
             S.watchNext = (i % n) + 1
             return key
         end
@@ -1864,10 +1870,20 @@ local function NextWatch(b, waited)
 end
 
 -- The search of a watched item: a commodity's as the sniper's own, an item sold per auction's as the Sell tab's (its
--- answer is an item search, which scan/Search.lua reads; the sniper only ends its wait)
+-- answer is an item search, which scan/Search.lua reads; the sniper only ends its wait). The AH leaves that one unanswered
+-- for gear with "of the ..." variants: the search queue checks those by their variants' own keys and waits for each answer
+-- itself (FRV-778, FM.SearchBusy holds the sniper's next search meanwhile)
 local function SendWatchSearch(key)
     local now = GetTime()
     S.lastSent, S.watchSent = now, now
+    if Kind(key) == "item" and FM.SearchWatchVaried(key) then
+        local itemID, sent = FM.SearchWatchSend(key)
+        if itemID then
+            PaceSent(sent)
+            S.watchAsked[itemID] = now
+        end
+        return
+    end
     local itemID, sent = FM.SearchSend(key, "sniper", Kind(key) == "item" and "i" or nil)
     if itemID then
         S.waiting = { itemID = itemID, key = key, sent = sent, watch = true }

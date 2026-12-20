@@ -3023,6 +3023,137 @@ H.test("crafting diversity: Exclude stock for crafting lets no held craft in; th
     H.same({ picks["601"].extra, picks["602"].extra }, { true, true }, "your stock counts for no craft: both out of scope")
 end)
 
+-- FRV-782: a craft that earns too little at the AH's material prices while you hold materials for at least one of it is
+-- judged from those alone, at what they bring sold back after the cut. The Gloves: 5g 34s 47c a craft on the AH, yours
+-- bring 5g 07s 61c a craft sold back
+local GLOVES_VIEW = { ["900"] = { ladder = { { 53434, 100000 } }, qty = 100000, own = 0 } }
+
+local function Gloves(sell, key)
+    local row = Craft(key or "711", 400, 1, sell)
+    row.cost, row.parts[1].unit, row.profit = 53447, 53447, sell * 0.95 - 53447
+    return row
+end
+
+-- The plan of one Gloves row at `sell` with `n` of its material in your bags. opts: settings, filters, carry, crafted (the
+-- units its carry has made), rows (more craft rows), ladder (the Gloves' listings)
+local function GlovesPlan(sell, n, opts)
+    opts = opts or {}
+    local FM, env = Setup({ ["711"] = 600, ["712"] = 600 }, opts.settings)
+    for k, v in pairs(opts.filters or {}) do FM.FilterSet("picks")[k] = v end
+    Own(FM, { ["900"] = { n, n, n, n } })
+    if opts.crafted then FM.CraftedSince = function(key) return key == "711" and opts.crafted or 0 end end
+    local row = Gloves(sell)
+    if opts.change then opts.change(row, FM) end
+    local out, done = { crafts = { row } }, false
+    for _, r in ipairs(opts.rows or {}) do table.insert(out.crafts, r) end
+    FM.ComputePicks(out, { view = View(GLOVES_VIEW), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES,
+        carry = opts.carry }, function() done = true end)
+    env.FlushTimers()
+    H.eq(done, true, "the pass finished")
+    local byKey = {}
+    for _, pick in ipairs(out.picks) do byKey[pick.key] = pick end
+    return byKey["711"], out.pickWhy["711"], out, byKey
+end
+
+local function Summary(pick)
+    return { pick and pick.kind, pick and pick.extra, pick and pick.made, pick and pick.invest, pick and pick.fromHeld }
+end
+
+H.test("held materials: under the minimum at the AH's prices, they earn it sold back: a pick of the crafts you hold", function()
+    local pick = GlovesPlan(60000, 9)
+    H.same(Summary(pick), { "craft", nil, 9, 0, true }, "9 from your materials, nothing bought")
+    H.eq(Uncolored(pick.reasons[1][2]), "Crafted from the materials you hold, counted at what they bring sold back: at the "
+        .. "AH's material prices it would not earn your minimum profit.", "its tooltip says why")
+    H.eq(math.floor(pick.unitCost), 50761, "at what they bring sold back")
+    H.eq(StepStarting(pick, "buy"), nil, "no buy step")
+    -- the batch stays the limit: 400 circulate a day, 100 at most
+    pick = GlovesPlan(60000, 500)
+    H.same(Summary(pick), { "craft", nil, 100, 0, true }, "never more than the batch")
+end)
+
+H.test("held materials: they bring more sold back: no pick, the reason names the crafts and both numbers", function()
+    local pick, why = GlovesPlan(52252, 9)
+    H.eq(pick, nil, "no pick")
+    H.eq(Uncolored(why), "You hold materials for 9: sold back they bring 5g 7s 61c a craft, crafted 4g 96s 39c after the cut", "the reason")
+    -- crafting brings more, but not your minimum: the reason adds it
+    pick, why = GlovesPlan(56000, 9)
+    H.eq(pick, nil, "no pick")
+    H.eq(Uncolored(why), "You hold materials for 9: sold back they bring 5g 7s 61c a craft, crafted 5g 32s 0c after the cut; "
+        .. "under your minimum profit per item, 10% = 50s 76c", "both numbers and the minimum")
+end)
+
+H.test("held materials: nothing held (or stock excluded, another profession, crafting off) is dropped as before", function()
+    local _, today = GlovesPlan(60000, 0)
+    H.eq(Uncolored(today), "under your minimum profit per item, 10% = 53s 45c", "nothing held")
+    local pick, why = GlovesPlan(60000, 9, { filters = { noStock = true } })
+    H.same({ pick, why }, { nil, today }, "Exclude stock for crafting")
+    pick, why = GlovesPlan(60000, 9, { filters = { noCraft = true } })
+    H.eq(pick, nil, "Exclude crafting")
+    H.eq(Uncolored(why), "crafting is off (Exclude crafting)", "its reason")
+    pick, why = GlovesPlan(60000, 9, { change = function(row) row.learned = false end })
+    H.eq(pick, nil, "a recipe to learn is never judged from held materials")
+    -- two a craft and one held: no whole craft
+    pick, why = GlovesPlan(60000, 1, { change = function(row)
+        row.parts[1].n, row.parts[1].unit = 2, 26723
+    end })
+    H.same({ pick, why }, { nil, today }, "materials for less than one craft")
+end)
+
+H.test("held materials: a carried pick goes on from them, without them it is judged as before", function()
+    local carry = { ["711"] = { target = 9, since = 1, held = 0 } }
+    local pick = GlovesPlan(60000, 5, { carry = carry, crafted = 4 })
+    H.same({ pick and pick.made, pick and pick.target, pick and pick.invest }, { 5, 9, 0 }, "4 made, 5 to go")
+    -- fewer than its target asks for: the target is what they cover, the make step asks for no more
+    pick = GlovesPlan(60000, 3, { carry = carry, crafted = 4 })
+    H.same({ pick and pick.made, pick and pick.target }, { 3, 7 }, "3 more, of 7")
+    local none, why = GlovesPlan(60000, 0, { carry = carry, crafted = 4 })
+    H.same({ none, Uncolored(why) }, { nil, "under your minimum profit per item, 10% = 53s 45c" }, "nothing held: as before")
+end)
+
+H.test("held materials: a better craft takes them first", function()
+    -- 712 earns at the AH's prices too and uses the same material: its batch takes all 9, nothing is left for 711
+    local better = Gloves(90000, "712")
+    local pick, _, _, byKey = GlovesPlan(60000, 9, { rows = { better }, settings = { tableInvestPicks = 1 } })
+    H.eq(byKey["712"] and byKey["712"].extra, nil, "the better one is in the plan")
+    H.eq(pick and not pick.extra or false, false, "the other is not")
+end)
+
+H.test("held materials: the Profit's amount is of the whole pick of the crafts they cover", function()
+    local both = { tableProfitManual = true, tableProfitAmount = 10000, tableProfitLogic = "both" }
+    local pick = GlovesPlan(60000, 9, { settings = both })
+    H.same(Summary(pick), { "craft", nil, 9, 0, true }, "9 crafts earn over 1g together")
+    local none, why = GlovesPlan(60000, 1, { settings = both })
+    H.eq(none, nil, "one craft earns 62s")
+    H.eq(Uncolored(why), "You hold materials for 1: sold back they bring 5g 7s 61c a craft, crafted 5g 70s 0c after the cut; it "
+        .. "earns 62s 39c on its 1 unit, under 1g 0s 0c per pick", "the reason")
+end)
+
+H.test("held materials: a craft in a dip whose wait gives no pick is judged from them too", function()
+    -- 24% under usual, but the price was never back in the last days: no wait; the material costs 13s 57c, yours bring
+    -- `back` a craft sold back, crafted 13s 28c after the cut
+    local function Dip(ladder, n)
+        local FM, env, r = Setup({ ["820"] = 30 }, nil, 100000)
+        r.items["820"] = { d = PricedRecords(30, { { 1440, 1398 }, { 1080, 1398 }, { 720, 1398 }, { 360, 1398 } }) }
+        local craft, view = DipMarket(FM, "820", 1357, 1328)
+        local get = view.Get
+        view.Get = function(key)
+            if key == "900" then return { ladder = { { ladder, 100000 } }, qty = 100000, own = 0 } end
+            return get(key)
+        end
+        Own(FM, { ["900"] = { n, n, n, n } })
+        local out = { crafts = { craft } }
+        return Compute(FM, env, out, view)["820"], out.pickWhy["820"]
+    end
+    H.same(Summary((Dip(1250, 9))), { "craft", nil, 9, 0, true }, "11s 86c sold back: a pick of 9")
+    local none, why = Dip(1350, 9)
+    H.eq(none, nil, "12s 82c sold back: under the minimum")
+    H.eq(Uncolored(why):find("You hold materials for 9: sold back they bring 12s 82c a craft, crafted 13s 28c", 1, true), 1,
+        "the reason: " .. tostring(why))
+    none, why = Dip(1250, 0)
+    H.eq(none, nil, "nothing held")
+    H.eq(Uncolored(why):find("under your minimum", 1, true), 1, "as before: " .. tostring(why))
+end)
+
 -- FRV-91: a recipe above your character level is no candidate unless "Over character level" allows it; then it is
 -- "Level for" information (never a step of the plan): it cannot be learned yet. Learned recipes never are affected.
 local function LevelRecipe(key, level, req)
