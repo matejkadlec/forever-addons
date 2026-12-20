@@ -427,7 +427,9 @@ local function LiveVariant(itemKey, rows, full, bids)
         FM.live[key] = entry
         -- the other variants are as old as the entry: a later snapshot tells the item's cheapest better
         local last = FM.R().last
-        if FM.WatchOf and FM.WatchOf(key) and not (last and last.t and last.t > live.t) then
+        -- (one part of a check of the whole item tells the watch nothing by itself, FM.SearchUnion does at its end)
+        local part = FM.SearchPartOfItem and FM.SearchPartOfItem(itemKey)
+        if not part and FM.WatchOf and FM.WatchOf(key) and not (last and last.t and last.t > live.t) then
             local ok, err = pcall(FM.WatchSearched, key, entry.ladder)
             if not ok and geterrorhandler then geterrorhandler()(err) end
         end

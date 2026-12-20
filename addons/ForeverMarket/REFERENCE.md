@@ -6282,6 +6282,10 @@ per purchase.
     * with more variants listed than were read, the watch knows the listings up to the price of the cheapest one left out.
       Enough units for its Min. units in them: checked as by any search, except "N % under its usual price",
       which needs the whole list. Too few: nothing changes. Only a browse answer read to its end without the item says "none listed"
+    * the answer of one variant alone tells the watch nothing, only what the check put together at its end (1.206.2): the
+      item's live list may still hold listings of variants not read yet, also ones sold since
+    * somebody else asks for the item while its check runs (its row on the Buy tab, Check all, Undercut scan): the check is
+      theirs and goes on in the search queue, without the sniper's turns (1.206.2); its answer reaches the watch too
     * the browse search fills the list of Blizzard's Browse page, so it waits until 5 minutes after the last browse search of
       anybody else (yours above all). The same item is checked again 30 s after its check ended, 2 minutes after one the AH
       did not answer

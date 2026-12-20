@@ -926,6 +926,60 @@ H.test("a watched item with more variants than a check reads: the cheapest of th
     H.same({ w.FM.live[tostring(SWORD)], w.Watch().pr, w.Watch().m.d ~= nil, w.Watch().m.u ~= nil }, { nil, 5100, true, true }, "a part of the item's list")
 end)
 
+H.test("a watched item: listings of an earlier check that are gone never meet it again while its variants are read", function()
+    local w = WatchWorld({ d = 5150, u = 7000 })
+    local seen, Searched = {}, w.FM.WatchSearched
+    w.FM.WatchSearched = function(key, ladder, ...)
+        seen[#seen + 1] = ladder[1] and ladder[1][1] or "none"
+        return Searched(key, ladder, ...)
+    end
+    w.Start()
+    w.Wait(8)
+    H.same({ seen, w.FM.live[tostring(SWORD)] ~= nil, w.Watch().m.d ~= nil }, { { 5100 }, true, true }, "the whole list, told once")
+    -- all sold, four other listings at 80s and more: a check reads three of the four variants
+    w.ah.auctions[SWORD] = { w.Auction(111, 8000, WHALE), w.Auction(112, 8100, POWER), w.Auction(113, 8200, BOAR),
+        w.Auction(114, 8300, GORILLA) }
+    w.Wait(45)
+    H.same({ seen, w.Watch().pr, w.Watch().m.d }, { { 5100, 8000 }, 8000, nil }, "only what the check put together: " .. w.Sent())
+    -- the one variant known sells before its own search, another one is listed: never "none listed"
+    w = WatchWorld({ a = true })
+    w.ah.auctions[SWORD] = { w.Auction(101, 5100, BOAR) }
+    w.Start()
+    w.Wait(8)
+    H.eq(w.Watch().pr, 5100, "the Boar's alone")
+    w.ah.auctions[SWORD] = { w.Auction(101, 5100, BOAR), w.Auction(102, 9000, GORILLA) }
+    for _ = 1, 400 do
+        if select(2, w.Sent():gsub("browse", "")) == 2 then break end
+        w.Wait(0.1)
+    end
+    w.Wait(0.5)
+    w.ah.auctions[SWORD] = { w.Auction(102, 9000, GORILLA) }
+    w.Wait(8)
+    H.same({ w.Watch().pr, w.Watch().ag }, { 9000, nil }, "the other one is listed: " .. w.Sent())
+end)
+
+H.test("a watched item checked on the Buy tab meanwhile: that check is an ordinary one, it ends without the sniper", function()
+    local key = tostring(SWORD)
+    -- during the watch's browse search, and between two of its turns
+    for _, wait in ipairs({ "sent", "turn" }) do
+        local w = WatchWorld({ d = 5150 })
+        local q = w.FM.searchQueue
+        w.Start()
+        for _ = 1, 100 do
+            if wait == "sent" and q.waiting or wait == "turn" and q.watch and q.watch.ready then break end
+            w.Wait(0.05)
+        end
+        H.eq(q.watch ~= nil, true, wait .. ": the watch's check runs")
+        w.Send(Gear(w))
+        w.FM.BuyDrive() -- (the tab asks at its half second)
+        w.FM.SnipeStop()
+        H.eq(q.watch, nil, wait .. ": it is the Buy tab's now")
+        H.eq(w.FM.SearchRequestState(key, "buy") ~= nil, true, wait .. ": the bar has a state to show")
+        w.Wait(10)
+        H.same({ w.Row().live, w.Row().cheapest, w.Watch().pr }, { true, 5100, 5100 }, wait .. ": live, the watch knows it: " .. w.Sent())
+    end
+end)
+
 H.test("a watched item: an answer that is not complete never says that nothing is listed", function()
     -- fewer units known than the watch counts
     local w = WatchWorld({ u = 90000, a = true, n = 4 })

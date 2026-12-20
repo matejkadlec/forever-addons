@@ -730,6 +730,13 @@ function FM.SearchPart(itemID)
     return r ~= nil and r.suffix == 0
 end
 
+-- Whether an answer of this variant's key is one part of a check of the item as a whole: its price watch waits for what the
+-- check puts together (FM.SearchUnion), as the live entry may still hold listings of the variants not read yet (FRV-778)
+function FM.SearchPartOfItem(itemKey)
+    local r = Q.reading[Sig(itemKey)]
+    return r ~= nil and r.union ~= nil
+end
+
 -- What an answer of this item held (scan/Search.lua, once it is kept): rows, whether that is all of them, and whether
 -- it is the item's newest live entry now (stored: an empty one counts only where it proves that nothing is listed).
 -- item: its ID, or one variant's item key, then with the answer's rows and those without a buyout
@@ -1017,6 +1024,19 @@ local function Running(id)
     return nil
 end
 
+-- Somebody else asks for the item whose check for its watch is not over (FRV-778): their check is the watch's too (its
+-- answer reaches it) and takes no turn of the sniper's, which a hit, a page of Blizzard's or the window's end would stop.
+-- running: the search on its way that becomes theirs, an ordinary request then
+local function TakeFromWatch(id, running)
+    local r = Q.watch
+    if r and r.id == id then
+        Q.watch = nil
+        Q.ended[id] = Q.ended[id] or {}
+        Q.ended[id].watch = { how = "answered", at = GetTime() }
+    end
+    if running and running.turn then running.turn, running.ready, running.askers.watch = nil, nil, nil end
+end
+
 -- who no longer waits for the list's i-th request: it goes when nobody else wants it, else it keeps their class
 local function Leave(i, who)
     local r = Q.requests[i]
@@ -1049,6 +1069,7 @@ function FM.SearchRequest(key, kind, who, asked, told, anew, bonus)
     local was = at and list[at]
     if not (asked or running or was) and #list >= MAX_REQUESTS then return false end
     if Q.ended[id] then Q.ended[id][who] = nil end -- a new check: how the last one ended counts no more
+    TakeFromWatch(id, running)
     if asked then
         for i = #list, 1, -1 do
             if list[i].id ~= id and list[i].askers[who] then Leave(i, who) end
