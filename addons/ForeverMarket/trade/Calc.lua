@@ -2217,20 +2217,115 @@ end
 -- back. row.learnCost keeps the recipe's own price: Picks' learn candidates and Craft's name cell are as before. Every
 -- Learn row also gets the days its payback takes at the pace you sell (FRV-494): three listings a day of half the 8h
 -- buyers, 75% of each sold, measured on the maintainer's own sales (5.6 and 5.5 units a day against 4.9 and 6.3 by
--- this rule)
+-- this rule). That is the pace of a seller who is always listed; FM.OwnPace says which part of it you reach (FRV-752)
 FM.PAYBACK_PACE = 0.375
+
+---------------------------------------------------------------- Learn: the week's numbers and your own pace
+-- A recipe pays over days, so a Learn row shows its weighted week (row.week, FM.RecipeWeek, FRV-749) where it has one:
+-- Profit, PPG, PPH, Pays back and "Adds per day"; a row without a week the price now. The row is the same table as
+-- Craft's and Picks' (row.profit, row.p1g and row.payback stay the price now), so Learn asks these functions. hour =
+-- true: the price now whatever the week says (Craft's tooltip)
+-- UNDER: the price now this far under the week's sale price is named in the tooltip; FELL: this far, it may have
+-- fallen for good (FRV-724: from 70% to 95% of the week it came back within 5 days in 72 to 79% of the cases, under
+-- 70% in 34%)
+FM.LEARN_PRICE = { UNDER = 0.05, FELL = 0.3 }
+
+-- The profit per craft and per 1g a Learn row shows, and its week when they are the week's
+function FM.LearnProfit(row, hour)
+    local w = not hour and row.week
+    if type(w) == "table" and type(w.profit) == "number" then
+        local p1g = type(w.cost) == "number" and w.cost > 0 and w.profit / w.cost * 10000 or nil
+        return w.profit * FM.CraftYield(row.craft), p1g, w
+    end
+    return row.profit, row.p1g, nil
+end
+
+-- Whether a week was in profit on too few of its weighted days (FM.WEEK.SHARE)
+function FM.WeekTooFew(w)
+    return type(w) == "table" and type(w.share) == "number" and w.share < FM.WEEK.SHARE - 1e-9
+end
+
+-- Learn's Profitable: a PPG of at least 1c, and a row with a week in profit on FM.WEEK.SHARE of its weighted days
+function FM.LearnPays(row)
+    local _, p1g, w = FM.LearnProfit(row)
+    return type(p1g) == "number" and p1g >= 0.5 and not FM.WeekTooFew(w)
+end
+
+-- Crafts (not rounded) until the recipe, and the reputation route it needs, is back; nil without a profit or a cost
+function FM.LearnPayback(row, hour)
+    local profit, _, w = FM.LearnProfit(row, hour)
+    if not w then return row.payback end
+    local cost = row.repRoute and row.routeCost and row.routeRecipe and (row.routeCost + row.routeRecipe) or row.learnCost
+    if type(cost) ~= "number" or profit <= 0 then return nil end
+    return cost / profit
+end
+
+-- How far the price now is under the week's sale price, as a share of it (0.19: 19% under); nil when it is not
+-- FM.LEARN_PRICE.UNDER under it, without a week or without a price now
+function FM.LearnPriceUnder(row)
+    local w = row.week
+    if type(w) ~= "table" or type(w.sell) ~= "number" or w.sell <= 0 or type(row.sell) ~= "number" then return nil end
+    local under = 1 - row.sell / w.sell
+    return under >= FM.LEARN_PRICE.UNDER - 1e-9 and under or nil
+end
+
+-- Your own pace (FRV-752): which part of FM.PAYBACK_PACE you reach on the gear you craft, over the last DAYS days. The
+-- pieces you sold of every item posted POSTS times or more in them, over the pieces the rule counts for the same items
+-- from each one's first post in the window to now (an item you stopped listing counts on: you did not list it). Nothing
+-- with fewer than ITEMS such items or SOLD pieces; MIN to MAX. Measured in FRV-724: 38% (32 items, 1,983 of 5,265)
+FM.OWN_PACE = { DAYS = 14, POSTS = 3, ITEMS = 5, SOLD = 50, MIN = 0.1, MAX = 1 }
+
+-- crafted[key] = true: the items you know a recipe for. Returns the factor (nil when not known) and what it was
+-- measured on { items, sold, rule }. Reads the logs, writes nothing
+function FM.OwnPace(crafted, nowMinutes)
+    local P = FM.OWN_PACE
+    local since = nowMinutes - P.DAYS * 1440
+    local book = FM.ListingsRecord(nowMinutes, { r = FM.R(), from = since, noBatches = true })
+    local seen = { items = 0, sold = 0, rule = 0 }
+    for key, list in pairs(book.byKey) do
+        -- single items only: a stacking product's buyers (potions, thousands a day) would drown the gear's, and no
+        -- listing of yours could ever reach the rule there
+        if crafted[key] and #list >= P.POSTS and list[1].kind == "i" then
+            local perDay = FM.ItemDemand(key, nowMinutes).buyers.perDay
+            if type(perDay) == "number" and perDay > 0 then
+                local first = nowMinutes
+                for _, L in ipairs(list) do first = math_min(first, L.t) end
+                seen.items = seen.items + 1
+                seen.sold = seen.sold + book.SoldIn(key, since, nowMinutes)
+                seen.rule = seen.rule + FM.PAYBACK_PACE * perDay * (nowMinutes - first) / 1440
+            end
+        end
+    end
+    if seen.items < P.ITEMS or seen.sold < P.SOLD or seen.rule <= 0 then return nil, seen end
+    return math_max(P.MIN, math_min(P.MAX, seen.sold / seen.rule)), seen
+end
+
+-- The pass's own pace (its Learn step): measured at most once an hour while the same items are crafted, as 14 days of
+-- logs take about 30 ms to read and one hour hardly moves them. Returns what FM.OwnPace does
+local paceKept = {}
+function FM.OwnPaceNow(crafted, nowMinutes)
+    local r, hour, n = FM.R(), math_floor(nowMinutes / 60), 0
+    for _ in pairs(crafted) do n = n + 1 end
+    local k = paceKept
+    if k.r ~= r or k.hour ~= hour or k.n ~= n then
+        local ok, pace, seen = pcall(FM.OwnPace, crafted, nowMinutes)
+        k = { r = r, hour = hour, n = n, pace = ok and pace or nil, seen = ok and seen or nil }
+        paceKept = k
+    end
+    return k.pace, k.seen
+end
 
 -- The character a recipe's route counts for: another character's key (FRV-12), nil for the logged-in one
 local function RouteChar(craft)
     return type(craft) == "table" and craft.other and craft.char or nil
 end
 
--- The days n crafts of a row take to sell at FM.PAYBACK_PACE of its made item's buyers a day (row.buyersDay); nil when
--- the buyers are not known
+-- The days n crafts of a row take to sell at FM.PAYBACK_PACE of its made item's buyers a day (row.buyersDay), times
+-- your own pace where it is known (row.ownPace, FRV-752); nil when the buyers are not known
 function FM.PaybackDays(crafts, row)
     local perDay = type(row) == "table" and row.buyersDay
     if type(crafts) ~= "number" or type(perDay) ~= "number" or perDay <= 0 then return nil end
-    return crafts * FM.CraftYield(row.craft) / (FM.PAYBACK_PACE * perDay)
+    return crafts * FM.CraftYield(row.craft) / (FM.PAYBACK_PACE * perDay * (row.ownPace or 1))
 end
 
 -- What a row's way to learn (row.route, Learn's choice) costs at a standing with its vendor; a pattern on the AH and
@@ -2243,15 +2338,19 @@ local function RecipeAt(row, standing)
     return row.learnCost
 end
 
--- The profit a row makes a day at FM.PAYBACK_PACE of its buyers a day: 0 when it makes none or the buyers are not known
-local function ProfitPerDay(row)
-    if type(row.profit) ~= "number" or row.profit <= 0 or type(row.buyersDay) ~= "number" then return 0 end
-    return row.profit * FM.PAYBACK_PACE * row.buyersDay / FM.CraftYield(row.craft)
+-- What a Learn row's recipe adds a day (FRV-752): at your own pace (row.ownPace; without one as the second), and if
+-- always listed, FM.PAYBACK_PACE of its buyers a day; 0, 0 when it earns nothing or the buyers are not known
+function FM.LearnPerDay(row, hour)
+    local profit = FM.LearnProfit(row, hour)
+    if type(profit) ~= "number" or profit <= 0 or type(row.buyersDay) ~= "number" then return 0, 0 end
+    local always = profit * FM.PAYBACK_PACE * row.buyersDay / FM.CraftYield(row.craft)
+    return always * (row.ownPace or 1), always
 end
 
 -- A Learn row's route and days (in the pass, after LearnInfo): row.repRoute, row.routeCost and row.routeRecipe (the
 -- recipe at the standing reached) for a row with a route, row.payback counting them; row.buyersDay (FM.Buyers of the
--- made item) and row.paybackDays for every row with a payback. view: the pass's prices; nowMinutes: the pass's time
+-- made item) and row.paybackDays (of the payback Learn shows, FM.LearnPayback) for every row with one. view: the pass's
+-- prices; nowMinutes: the pass's time
 function FM.LearnRoute(row, view, nowMinutes)
     row.repRoute, row.routeCost, row.routeRecipe, row.paybackDays = nil, nil, nil, nil
     local craft = row.craft
@@ -2267,23 +2366,25 @@ function FM.LearnRoute(row, view, nowMinutes)
         row.payback = nil
         if type(row.profit) == "number" and row.profit > 0 then row.payback = (route.cost + recipe) / row.profit end
     end
-    if type(row.payback) == "number" and row.payback > 0 then
-        row.paybackDays = FM.PaybackDays(math_max(1, math.ceil(row.payback - 1e-9)), row)
+    local payback = FM.LearnPayback(row)
+    if type(payback) == "number" and payback > 0 then
+        row.paybackDays = FM.PaybackDays(math_max(1, math.ceil(payback - 1e-9)), row)
     end
 end
 
 -- The other recipes a row's route also unlocks (the tooltip's "Also unlocks"): the Learn rows (rows: FM.trade.learn) of
 -- the same character that the same faction locks at the route's standing or a lower one and that earn something; and
 -- the days the route and all their recipes (this row's too, each at the standing reached) take to come back from their
--- profit a day together. nil without a route or without such a row; days nil when no profit a day is known
-function FM.RouteAlsoUnlocks(row, rows)
+-- profit a day together (hour: at the prices now). nil without a route or without such a row; days nil when no profit a
+-- day is known
+function FM.RouteAlsoUnlocks(row, rows, hour)
     local route = type(row) == "table" and row.repRoute
     if not route then return nil end
     local char = RouteChar(row.craft)
     local list = {}
     FM.EachCrafterRow(rows, function(other) -- (another character's rows among them, FRV-622)
         if other ~= row and other.learned == false and type(other.craft) == "table" and RouteChar(other.craft) == char
-            and type(other.profit) == "number" and other.profit > 0 then
+            and (FM.LearnProfit(other, hour) or 0) > 0 then
             local lock = FM.RepLocked and FM.RepLocked(other.craft)
             if lock and lock.standing <= route.standing and FM.RepFactionID(lock.faction) == route.faction then
                 list[#list + 1] = other
@@ -2291,10 +2392,10 @@ function FM.RouteAlsoUnlocks(row, rows)
         end
     end)
     if not list[1] then return nil end
-    local gold, perDay = route.cost + (row.routeRecipe or RecipeAt(row, route.standing) or 0), ProfitPerDay(row)
+    local gold, perDay = route.cost + (row.routeRecipe or RecipeAt(row, route.standing) or 0), (FM.LearnPerDay(row, hour))
     for _, other in ipairs(list) do
         gold = gold + (RecipeAt(other, route.standing) or 0)
-        perDay = perDay + ProfitPerDay(other)
+        perDay = perDay + (FM.LearnPerDay(other, hour))
     end
     return { rows = list, days = perDay > 0 and gold / perDay or nil }
 end
@@ -3175,8 +3276,20 @@ function FM.StartTrade(planOnly)
                 rows[#rows + 1] = row
             end
             usualNow = now
+            -- your own pace on the gear any of your characters crafts (FRV-752)
+            local crafted = {}
+            for _, craft in ipairs(sources.crafts) do
+                if craft.learned then crafted[craft.key] = true end
+            end
+            for key, crafts in pairs(sources.variants or {}) do
+                for _, craft in ipairs(crafts) do
+                    if craft.learned then crafted[key] = true end
+                end
+            end
+            out.ownPace, out.ownPaceOf = FM.OwnPaceNow(crafted, nowMinutes)
             Sliced(rows, 20, Safe(function(row)
                 LearnInfo(row)
+                row.ownPace = out.ownPace
                 -- a recipe behind a reputation counts the route that buys it; the days of every payback (FRV-510)
                 FM.LearnRoute(row, view, nowMinutes)
                 if not row.sold12 then row.sold12, row.soldWide = Sold(row.key, WINDOW_12H) end
@@ -3215,6 +3328,7 @@ function FM.StartTrade(planOnly)
                 end
                 if row.learned == false then
                     LearnInfo(row)
+                    row.ownPace = out.ownPace
                     FM.LearnRoute(row, view, nowMinutes)
                 end
                 job.slots[job.i] = row
