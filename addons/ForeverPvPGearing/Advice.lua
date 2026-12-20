@@ -3,7 +3,8 @@ local _, ns = ...
 -- What the plan means for the player (FRV-681, FRV-682), pure logic without game calls (tested in
 -- tests/foreverpvpgearing/line_test.lua and core_test.lua): the status bar's numbers and warnings, a set's progress,
 -- the line that says what to do for a step ("3,350 Honor and 6 Arathi Basin marks to go, ..."), where its offers are
--- sold, and which alerts are due. Window.lua, Alerts.lua, Vendor.lua and /fpg plan show them.
+-- sold, what an item's tooltip says of its vendor (FRV-775), and which alerts are due. Window.lua, Alerts.lua,
+-- Vendor.lua, Tooltip.lua and /fpg plan show them.
 
 local ipairs = ipairs
 local next = next
@@ -210,6 +211,28 @@ function ns.VendorPlace(vendor)
     local L = ns.L
     return string_format(vendor.unverified and L.PLACE_UNVERIFIED or L.PLACE, vendor.name, L.PLACES[vendor.map] or "?",
         vendor.x, vendor.y)
+end
+
+-- Where a PvP item is sold and for what, as the lines of its tooltip: "Sold by: Captain Dirgehammer", "Champion's Hall,
+-- Stormwind", "10 WSG Marks + 7,500 Honor". nil for an item no vendor sells for Honor or marks, an epic armor piece (the
+-- blue one and its seal) among them. faction: the player's, for a seal; a reward has the vendor of its own faction. The
+-- price is "not confirmed" until a vendor showed it, and with a vendor not seen in game until that one did
+function ns.SoldByLines(id, faction, prices)
+    local L, item = ns.L, ns.ITEMS[id]
+    local kind = ns.KindOf(id)
+    if not kind then
+        return nil
+    end
+    local vendor, npc = ns.VendorOf(kind, item and item.faction or faction)
+    if not vendor then
+        return nil
+    end
+    local price, seen = ns.PriceOf(prices, id)
+    local cost = ns.ShortPriceText(price)
+    if not seen or (vendor.unverified and price.vendor ~= npc) then
+        cost = string_format("%s %s(%s)|r", cost, ns.COLOR.GREY, L.NOT_CONFIRMED)
+    end
+    return { string_format(L.TIP_SOLD_BY, vendor.name), L.PLACES[vendor.map] or "?", cost }
 end
 
 -- Whether a vendor has shown every price of a step

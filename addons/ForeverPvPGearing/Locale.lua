@@ -12,6 +12,13 @@ L.BATTLEGROUNDS = {
     [3] = "Arathi Basin",
     [1157] = "Darkspear Islands"
 }
+-- Short, for a tooltip's narrow line
+L.BATTLEGROUNDS_SHORT = {
+    [1] = "AV",
+    [2] = "WSG",
+    [3] = "AB",
+    [1157] = "DI"
+}
 
 -- The kinds and slots of the rewards (Data/Prices.lua)
 L.KINDS = {
@@ -55,6 +62,8 @@ L.ALREADY_DISABLED = "%s is already disabled"
 -- Prices
 L.PRICE_HONOR = "%s Honor"
 L.PRICE_MARKS = "%d %s marks"
+L.SHORT_MARK = "%d %s Mark"
+L.SHORT_MARKS = "%d %s Marks"
 L.PRICE_CHANGED = "The vendor asks another price now:"
 L.PRICE_CHANGED_TO = "%s, %s: %s (was %s)"
 L.PRICES_HEADER = "Prices of your class's PvP rewards:"
@@ -191,6 +200,9 @@ L.PLACES = {
 }
 L.PLACE = "%s, %s (%.1f, %.1f)"
 L.PLACE_UNVERIFIED = "%s, %s (about %.1f, %.1f)"
+
+-- A PvP item's tooltip
+L.TIP_SOLD_BY = "Sold by: %s"
 
 -- The way to the vendor
 L.WAY_TOMTOM = "TomTom shows the way to"
@@ -342,6 +354,7 @@ L.SETTINGS_TITLE = "|cFFFF8000Forever|r PvP Gearing"
 L.SETTINGS_USER = "User Settings"
 L.SETTINGS_ENABLE = "Enable PvP Gearing"
 L.SETTINGS_TRINKET = "Buy the PvP trinket first"
+L.SETTINGS_SOLD_BY = "Show where to buy PvP items on their tooltips"
 L.SETTINGS_WEIGHTS = "Items are valued by"
 L.SETTINGS_ALERTS = "Alerts"
 L.SETTINGS_DEFAULTS = "Defaults"
