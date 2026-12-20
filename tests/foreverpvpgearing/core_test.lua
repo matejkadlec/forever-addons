@@ -154,6 +154,7 @@ H.test("what a login saves of the character", function()
     H.same(char, {
         class = "HUNTER", faction = "Alliance", time = 1797500003,
         honor = { amount = 9000, cap = 25000 }, real = { amount = 34, cap = 165 },
+        quests = {}, standings = {},
         rank = { level = 4, points = 300, needed = 1200, total = 4300, weekLevel = 5, weekCap = 5000 },
         weeks = { [1797600000] = { start = 4300, last = 4300, partial = true } },
         worn = { [1] = Link(6948, 904), [10] = Link(HANDS, 904) }, bags = { [MARK] = 12 },

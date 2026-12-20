@@ -3,7 +3,7 @@ local _, ns = ...
 -- The pure logic, no game calls (tested in tests/foreverpvpgearing/): the saved settings' defaults and cleanup, the
 -- saved data with its table per character, what a reward is and costs (FRV-677), what a character owns, its purchases
 -- and seals from two readings and its Rank Points per week (FRV-678), the battleground games and what they pay
--- (FRV-679), and the parsing of /fpg. The plan is in Plan.lua.
+-- (FRV-679), the enchants of a slot by their worth (FRV-684), and the parsing of /fpg. The plan is in Plan.lua.
 
 local ipairs = ipairs
 local pairs = pairs
@@ -15,6 +15,7 @@ local strsplit = strsplit
 local strtrim = strtrim
 local math_abs = math.abs
 local math_floor = math.floor
+local math_huge = math.huge
 local math_max = math.max
 local math_min = math.min
 local string_format = string.format
@@ -39,6 +40,8 @@ ns.DEFAULTS = {
     enabled = true,
     -- the PvP trinket is the plan's aim until it is owned (FRV-680)
     trinketFirst = true,
+    -- picks not bought with Honor compete in the plan (FRV-683)
+    includePicks = true,
     -- where a PvP item is sold, on its tooltip (FRV-775)
     soldByTooltip = true,
     -- the alerts (ns.ALERTS, FRV-682)
@@ -144,9 +147,9 @@ for id, item in pairs(ns.ITEMS) do
     end
 end
 
--- The items a reading of the bags counts: rewards, seals and marks
+-- The items a reading of the bags counts: rewards, seals, marks, the picks Honor does not buy and what their quests ask
 function ns.IsTracked(id)
-    return (ns.ITEMS[id] or ns.SEAL_SLOT[id] or ns.MARK_BATTLEGROUND[id]) ~= nil
+    return (ns.ITEMS[id] or ns.SEAL_SLOT[id] or ns.MARK_BATTLEGROUND[id] or ns.PICKS[id] or ns.QUEST_ITEMS[id]) ~= nil
 end
 
 -- What an item is at the vendor: its kind (a key of ns.PRICES) and slot; nil for an item no vendor sells, an epic armor
@@ -372,7 +375,7 @@ end
 -- A character's gear, purchases and seals (FRV-678)
 --------------------------------------------------------------------------------
 
--- What a character holds: { [item] = how many } of the rewards, seals and marks worn, in the bags and in the bank
+-- What a character holds: { [item] = how many } of the items tracked (ns.IsTracked) worn, in the bags and in the bank
 -- (as last read)
 function ns.HeldItems(char)
     local held = {}
@@ -770,6 +773,147 @@ function ns.WeekHours(games, now)
         return math_max(WEEK_HOURS, hours), false
     end
     return math_max(LEAST_WEEK_HOURS, hours / weeks), true
+end
+
+--------------------------------------------------------------------------------
+-- Enchants (FRV-684)
+--------------------------------------------------------------------------------
+
+-- The best enchants of a slot that are shown
+ns.TOP_ENCHANTS = 3
+
+-- [enchantment] = the first of its spells in ns.ENCHANTS (the amounts are the enchantment's, so any of them will do)
+ns.ENCHANT_SPELL = {}
+for spell, enchant in pairs(ns.ENCHANTS) do
+    ns.ENCHANT_SPELL[enchant.enchant] = math_min(ns.ENCHANT_SPELL[enchant.enchant] or spell, spell)
+end
+
+-- [slot of Data/Items.lua] = the one Data/Enchants.lua names it by, where the two differ
+local ENCHANT_SLOT = { mainhand = "onehand", offhand = "onehand" }
+-- The slots an enchant goes on, in the order they are listed
+ns.ENCHANT_SLOTS = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet", "onehand",
+    "twohand", "ranged", "shield", "held" }
+
+-- How a profile fights: "ranged", "magic" or "melee"
+local function FighterOf(profile)
+    local weights = ns.WEIGHTS[profile].stats
+    return weights.RANGED_DPS and "ranged" or weights.SPELL_POWER and "magic" or "melee"
+end
+
+-- [a chance or speed of one kind of attack] = the stat it is, and who has it
+local PERCENTS = {
+    CRIT_PERCENT = { "CRIT_RATING", melee = true, ranged = true },
+    SPELL_CRIT_PERCENT = { "CRIT_RATING", magic = true },
+    HIT_PERCENT = { "HIT_RATING", melee = true, ranged = true },
+    SPELL_HIT_PERCENT = { "HIT_RATING", magic = true },
+    HASTE_PERCENT = { "HASTE_RATING", melee = true, ranged = true },
+    MELEE_HASTE_PERCENT = { "HASTE_RATING", melee = true },
+    RANGED_HASTE_PERCENT = { "HASTE_RATING", ranged = true },
+    SPELL_HASTE_PERCENT = { "HASTE_RATING", magic = true },
+    DODGE_PERCENT = { "DODGE_RATING", melee = true, ranged = true, magic = true }
+}
+
+-- An enchant's stats as ns.StatsValue knows them, for a profile and class: a percent as its rating, weapon damage as
+-- damage per second, health and mana as the stat that gives them, a school only for who uses it
+function ns.EnchantStats(spell, slot, profile, class)
+    local stats, fighter = {}, FighterOf(profile)
+    local function Add(stat, amount)
+        stats[stat] = (stats[stat] or 0) + amount
+    end
+    for stat, amount in pairs(ns.ENCHANTS[spell].stats) do
+        local percent, school = PERCENTS[stat], stat:match("^(%u+)_DAMAGE$")
+        if percent then
+            if percent[fighter] then
+                Add(percent[1], amount * ns.RATINGS[percent[1]])
+            end
+        elseif stat == "WEAPON_DAMAGE" then
+            Add(slot == "ranged" and "RANGED_DPS" or "MELEE_DPS", amount / (ns.WEAPON_SPEEDS[slot] or 1))
+        elseif school then
+            if (ns.CLASS_SCHOOLS[class] or {})[school] then
+                Add("SPELL_DAMAGE_DONE", amount)
+            end
+        elseif ns.STAT_AS[stat] then
+            Add(ns.STAT_AS[stat][1], amount / ns.STAT_AS[stat][2])
+        else
+            Add(stat, amount)
+        end
+    end
+    return stats
+end
+
+-- What an enchant is worth in a slot, nil while its amount is not known. by: { profile = the built-in one, class,
+-- worth = a function giving stats their points (nil: the profile's), factor = how those points compare with the
+-- profile's (nil: 1) }
+function ns.EnchantValue(spell, slot, by)
+    local enchant = ns.ENCHANTS[spell]
+    local flat = ns.ENCHANT_VALUES[enchant.enchant]
+    if enchant.unknown and not flat then
+        return nil
+    end
+    local stats = ns.EnchantStats(spell, slot, by.profile, by.class)
+    local value = by.worth and by.worth(stats) or ns.StatsValue(stats, ns.WEIGHTS[by.profile].stats)
+    if type(flat) == "table" then
+        flat = flat[by.profile]
+    end
+    return value + (flat or 0) * (by.factor or 1)
+end
+
+-- Two values this close are the same
+local SAME_VALUE = 0.001
+
+-- The enchants of a slot for a class, the best first: { { spell, value }, ... }; of the same worth the lower skill
+-- comes first, one from a quest or a drop last. Those whose amount is not known follow without a value, those worth
+-- nothing are left out. kind: the weapon's subclass (nil: any)
+function ns.RankEnchants(slot, by, kind)
+    slot = ENCHANT_SLOT[slot] or slot
+    local list, bit = {}, ns.CLASS_BITS[by.class]
+    for spell, enchant in pairs(ns.ENCHANTS) do
+        local fits = HasClass(enchant.classes, bit or 1) and (not (enchant.kinds and kind) or enchant.kinds[kind])
+        for _, place in ipairs(fits and enchant.slots or {}) do
+            if place == slot then
+                local value = ns.EnchantValue(spell, slot, by)
+                if not value or value > SAME_VALUE then
+                    -- whole steps, so that the order is one
+                    list[#list + 1] = { spell = spell, value = value, skill = enchant.skill or math_huge,
+                        step = value and math_floor(value / SAME_VALUE + 0.5) or -1 }
+                end
+            end
+        end
+    end
+    table_sort(list, function(a, b)
+        if a.step ~= b.step then
+            return a.step > b.step
+        elseif a.skill ~= b.skill then
+            return a.skill < b.skill
+        end
+        return a.spell < b.spell
+    end)
+    for _, entry in ipairs(list) do
+        entry.skill, entry.step = nil, nil
+    end
+    return list
+end
+
+-- The enchantment an item's link carries, nil for none
+function ns.LinkEnchant(link)
+    local enchant = type(link) == "string" and tonumber(link:match("item:%d+:(%d+)"))
+    return enchant and enchant > 0 and enchant or nil
+end
+
+-- The best enchant of a slot ({ spell, value }) when it is worth more than the one on the item, nil when it is not, or
+-- when nobody knows what the one on it is worth
+function ns.BetterEnchant(link, slot, by, kind)
+    local best = ns.RankEnchants(slot, by, kind)[1]
+    if not (best and best.value) then
+        return nil
+    end
+    local enchant = ns.LinkEnchant(link)
+    if not enchant then
+        return best
+    end
+    local spell = ns.ENCHANT_SPELL[enchant]
+    local value = spell and ns.EnchantValue(spell, ENCHANT_SLOT[slot] or slot, by)
+    return value and best.value > value + SAME_VALUE and best or nil
 end
 
 --------------------------------------------------------------------------------

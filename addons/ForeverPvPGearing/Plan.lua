@@ -508,18 +508,19 @@ end
 -- The plan
 --------------------------------------------------------------------------------
 
+-- Make a slot one of the plan's, the hands apart (HELD)
+local function AddSlot(plan, slot)
+    if not plan.isSlot[slot] and not HANDS[slot] then
+        plan.isSlot[slot], plan.slotList[#plan.slotList + 1] = true, slot
+    end
+end
+
 -- What ns.MakePlan works with, from its state
 local function Prepare(state)
     local plan = { values = state.values, bonus = state.bonus, prices = state.prices, play = state.play,
         cap = state.honorCap or HONOR_CAP, pin = state.pin, skip = state.skip or {}, dual = state.dual,
         trinketFirst = state.trinketFirst, trinketValue = state.trinketValue or ns.TRINKET_VALUE,
-        rewards = {}, slots = {}, base = {}, slotList = { HELD }, sets = {} }
-    local isSlot = {}
-    local function Slot(slot)
-        if not isSlot[slot] and not HANDS[slot] then
-            isSlot[slot], plan.slotList[#plan.slotList + 1] = true, slot
-        end
-    end
+        rewards = {}, slots = {}, base = {}, slotList = { HELD }, isSlot = {}, sets = {} }
     for id, item in pairs(ns.ITEMS) do
         if ns.IsForClass(id, state.class, state.faction) then
             if item.essential then
@@ -527,7 +528,7 @@ local function Prepare(state)
             elseif state.values[id] then
                 plan.rewards[#plan.rewards + 1] = id
                 plan.slots[item.slot] = plan.slots[item.slot] or {}
-                Slot(item.slot)
+                AddSlot(plan, item.slot)
             end
         end
     end
@@ -541,7 +542,7 @@ local function Prepare(state)
         if not (ns.ITEMS[worn.item] and state.owned[worn.item] and state.values[worn.item]) then
             plan.base[worn.slot] = plan.base[worn.slot] or {}
             plan.base[worn.slot][#plan.base[worn.slot] + 1] = worn.value or 0
-            Slot(worn.slot)
+            AddSlot(plan, worn.slot)
         end
     end
     for set, data in pairs(ns.SETS) do
@@ -553,6 +554,170 @@ local function Prepare(state)
     plan.rankHours = state.rank and ns.RankHours(state.rank, state.rankTotals or ns.RANK_TOTALS, state.pace,
         state.weekHours, state.weekLeft) or {}
     return plan
+end
+
+--------------------------------------------------------------------------------
+-- The picks Honor does not buy (FRV-683)
+--------------------------------------------------------------------------------
+
+-- Of the picks that are not better than the rewards, this many are listed for a slot
+local LISTED = 2
+-- What the PvP trinket counts in its slot when picks are weighed: nothing takes its place
+local KEPT = 100000
+
+-- What all the gear is worth with these rewards owned, the set bonuses counted, and the gear (GearOf)
+local function GearValue(plan, owned)
+    local gear, total = GearOf(plan, owned), 0
+    for _, value in pairs(gear.parts) do
+        total = total + value
+    end
+    for set, count in pairs(gear.counts) do
+        for _, bonus in ipairs(ns.SETS[set].bonuses) do
+            total = total + (count >= bonus.pieces and plan.bonus[bonus.spell] or 0)
+        end
+    end
+    return total, gear
+end
+
+-- Count a pick as worn in its slot, from now on
+local function AddPick(plan, pick)
+    plan.base[pick.slot] = plan.base[pick.slot] or {}
+    plan.base[pick.slot][#plan.base[pick.slot] + 1] = pick.value
+end
+
+-- What the gear with these rewards gains from a pick (before: GearValue without it)
+local function PickGain(plan, owned, pick, before)
+    AddPick(plan, pick)
+    local after = GearValue(plan, owned)
+    plan.base[pick.slot][#plan.base[pick.slot]] = nil
+    return after - before
+end
+
+-- Take the picks that are better than what these rewards leave in their slots, the best first; Fits(pick) = whether one
+-- may be taken. Done(pick, gear) is called for each, with the gear before it
+local function TakePicks(plan, owned, picks, Fits, Done)
+    local taken = {}
+    while true do
+        local before, gear = GearValue(plan, owned)
+        local best, most = nil, LEAST_GAIN
+        for _, pick in ipairs(picks) do
+            local gain = not taken[pick] and Fits(pick) and PickGain(plan, owned, pick, before) or 0
+            if gain > most then
+                best, most = pick, gain
+            end
+        end
+        if not best then
+            return
+        end
+        taken[best] = true
+        AddPick(plan, best)
+        Done(best, gear)
+    end
+end
+
+-- The reward that would be worn in a pick's slot without it, nil for none; gear: the one with every reward. What the
+-- hands hold is not told apart there: the best reward of the pick's own slot, else of the hands
+local function BeatenBy(plan, gear, rewards, pick)
+    if not HANDS[pick.slot] then
+        return gear.worn[pick.slot]
+    end
+    local best, most, same = nil, 0, false
+    for _, id in ipairs(plan.rewards) do
+        local slot, value = ns.ITEMS[id].slot, plan.values[id]
+        local own = slot == pick.slot
+        if rewards[id] and HANDS[slot] and (own or not same) and (value > most or (own and not same)) then
+            best, most, same = id, value, own
+        end
+    end
+    return best
+end
+
+-- Let the picks compete with the rewards for their slots. One that is better than all that Honor can buy for its slot
+-- counts as worn from now on, so what it beats is no gain any more and leaves the plan; not in the slot of the pinned
+-- reward. Returns the list for ns.MakePlan's picks, and beaten = { { id = a reward, pick = the entry that beats it } }
+local function AddPicks(plan, state)
+    local entries, beaten, unique, worn = {}, {}, {}, {}
+    if not state.picks then
+        return entries, beaten
+    end
+    for _, item in ipairs(state.worn or {}) do
+        worn[item.item] = true
+    end
+    if plan.trinket and (state.owned[plan.trinket] or (plan.trinketFirst and not plan.skip[plan.trinket])) then
+        AddPick(plan, { slot = "trinket", value = KEPT })
+    end
+    for _, pick in ipairs(state.picks) do
+        AddSlot(plan, pick.slot)
+        local entry = { id = pick.id, slot = pick.slot, value = pick.value, unique = pick.unique,
+            progress = pick.progress }
+        entry.state = pick.owned and "owned" or pick.progress.done and "done" or plan.skip[pick.id] and "skipped" or "get"
+        entries[#entries + 1] = entry
+        if worn[pick.id] and pick.unique then
+            unique[pick.unique] = true
+        end
+    end
+    local function IsFree(entry)
+        return not (entry.unique and unique[entry.unique])
+    end
+    local function Take(entry)
+        if entry.unique then
+            unique[entry.unique] = true
+        end
+    end
+    -- a pick in the bags is as good as one worn
+    TakePicks(plan, state.owned, entries, function(entry)
+        return entry.state == "owned" and not worn[entry.id] and IsFree(entry)
+    end, Take)
+    local now = GearValue(plan, state.owned)
+    for _, entry in ipairs(entries) do
+        entry.gain = entry.state == "get" and PickGain(plan, state.owned, entry, now) or 0
+    end
+    local all = {}
+    for _, id in ipairs(plan.rewards) do
+        local blue = ns.BLUE_OF[id]
+        all[id] = state.owned[id] or not (plan.skip[id] or (blue and plan.skip[blue] and not state.owned[blue])) or nil
+    end
+    local pinned = plan.pin and ns.ITEMS[plan.pin] and ns.ITEMS[plan.pin].slot
+    pinned = HANDS[pinned] and HELD or pinned
+    TakePicks(plan, all, entries, function(entry)
+        return entry.state == "get" and IsFree(entry) and (HANDS[entry.slot] and HELD or entry.slot) ~= pinned
+    end, function(entry, gear)
+        Take(entry)
+        entry.wanted = true
+        local reward = BeatenBy(plan, gear, all, entry)
+        if reward and not state.owned[reward] then
+            beaten[#beaten + 1] = { id = reward, pick = entry }
+        end
+    end)
+    return entries, beaten
+end
+
+-- The picks in the order they are listed: the ones better than the rewards, then the others that are a gain (a few for
+-- each slot), by their gain; the rest of the list are those owned, done and left out. Of those for Reals one is bought
+-- at a time, the others come after it
+local function ListPicks(entries)
+    table_sort(entries, function(a, b)
+        if (a.wanted or false) ~= (b.wanted or false) then
+            return a.wanted == true
+        elseif a.gain ~= b.gain then
+            return a.gain > b.gain
+        end
+        return a.id < b.id
+    end)
+    local list, count, real = {}, {}, nil
+    for _, entry in ipairs(entries) do
+        local get = entry.state == "get"
+        if get and not entry.wanted then
+            count[entry.slot] = (count[entry.slot] or 0) + 1
+        end
+        if not get or entry.wanted or (entry.gain >= LEAST_GAIN and count[entry.slot] <= LISTED) then
+            if get and entry.progress.source == "real" then
+                entry.after, real = real, real or entry.id
+            end
+            list[#list + 1] = entry
+        end
+    end
+    return list
 end
 
 -- The bonus steps an option completes: { { set, pieces }, ... }
@@ -578,8 +743,13 @@ end
 --   worn = { { slot (as Data/Items.lua names it, "finger" for a ring), item, value }, ... }; owned = { [reward] = true }
 --   seals = { [slot] = true } for a seal held; honor, honorCap, marks = { [mark item] = count }
 --   rank = { level, total, weekLevel }, rankTotals, weekLeft, pace, weekHours (ns.RankHours); play (ns.PlayRates or nil)
---   prices; trinketFirst, trinketValue, pin = a reward, skip = { [reward] = true }, dual = two weapons can be held
--- Returns { aim, steps, total = { hours, honor, gold, marks, gain }, known = the hours are }. The steps are in the order
+--   prices; trinketFirst, trinketValue, pin = a reward, skip = { [reward or pick] = true }, dual = two weapons can be held
+--   picks = { { id, slot, value, owned, unique = only one of these can be had, progress (ns.PickProgress) }, ... } (nil:
+--   the plan goes without them)
+-- Returns { aim, steps, total = { hours, honor, gold, marks, gain }, known = the hours are, picks, beaten }. picks = { {
+-- id, slot, progress, state = "get", "owned", "done" (its quest is) or "skipped", gain = over the gear there is now,
+-- wanted = it is better than the rewards of its slot, after = the pick that the Reals are saved for before it }, ... }
+-- (ListPicks), beaten = { { id = a reward that left the plan, pick = the entry that is better }, ... }. The steps are in the order
 -- to buy them. A step (the aim is one too): items = the rewards in the order to buy them (an epic one: its seal), gain,
 -- price and missing = { honor, marks }, rank = the one needed (0: none), wait = hours until it, hours = until it is
 -- bought from the step before, earn = until it can be paid and games = { [battleground] = the games that takes } (with
@@ -587,6 +757,7 @@ end
 -- stands there: why = "pinned", "trinket", "cap", "before" (the aim waits) or nil, bonuses = { { set, pieces }, ... }
 function ns.MakePlan(state)
     local plan = Prepare(state)
+    local picks, beaten = AddPicks(plan, state)
     local have = { at = 0, honor = state.honor or 0, marks = {}, owned = {}, seals = {} }
     for mark, count in pairs(state.marks or {}) do
         have.marks[mark] = count
@@ -597,7 +768,7 @@ function ns.MakePlan(state)
     for slot in pairs(state.seals or {}) do
         have.seals[slot] = true
     end
-    local result = { steps = {}, known = plan.play ~= nil,
+    local result = { steps = {}, known = plan.play ~= nil, picks = ListPicks(picks), beaten = {},
         total = { hours = 0, honor = 0, gold = 0, marks = {}, gain = 0 } }
     local total = result.total
     local function Step(option)
@@ -625,6 +796,12 @@ function ns.MakePlan(state)
         end
         total.gain = total.gain + option.gain
         have = After(plan, have, option)
+    end
+    for _, entry in ipairs(beaten) do
+        -- one that is still a gain (the other hand's) has not left the plan
+        if not have.owned[entry.id] then
+            result.beaten[#result.beaten + 1] = entry
+        end
     end
     return result
 end

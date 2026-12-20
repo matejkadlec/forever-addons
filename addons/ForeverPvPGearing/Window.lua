@@ -1,9 +1,10 @@
 local _, ns = ...
 
 -- The plan window (FRV-681): a status bar (Honor against its cap, rank, marks), the list of the plan on the left (the
--- aim, the steps after it, the rewards owned, those left out) and the selected reward on the right. Opened by /fpg, the
--- key binding and the Jim's Forever AddOns menu. It only draws what Planner.lua and Advice.lua say and holds nothing
--- protected, so it may open in a fight. Tabs: one entry of TABS each, later tickets add theirs.
+-- aim, the steps after it, the picks not bought with Honor, the rewards owned, those left out) and the selected reward
+-- on the right. Opened by /fpg, the key binding and the Jim's Forever AddOns menu. It only draws what Planner.lua and
+-- Advice.lua say and holds nothing protected, so it may open in a fight. Tabs: one entry of TABS each, later tickets
+-- add theirs.
 
 local L = ns.L
 
@@ -170,7 +171,8 @@ end
 --------------------------------------------------------------------------------
 
 -- The lines of the list, top to bottom: { header }, { text, color } or an item's row { id, step (nil: not in the plan),
--- first = the step's first row, number = its place in the plan, pinned, owned, skipped }
+-- first = the step's first row, number = its place in the plan, pinned, owned, skipped, pick = the entry of a pick not
+-- bought with Honor, beaten = the entry of the pick that is better than this reward }
 local function ListLines()
     local lines, plan, char = {}, shown.plan, shown.char
     local function Add(line)
@@ -209,12 +211,30 @@ local function ListLines()
             AddStep(plan.steps[i], i)
         end
     end
+    local picks = { get = {}, owned = {}, done = {}, skipped = {} }
+    for _, entry in ipairs(plan.picks) do
+        picks[entry.state][#picks[entry.state] + 1] = entry
+    end
+    if #picks.get > 0 then
+        local real, text = ns.RealPick(plan.picks) and shown.status.real, L.WINDOW_PICKS
+        if real then
+            text = string_format(L.WINDOW_PICKS_REALS, (real.cap or 0) > 0 and string_format(L.WINDOW_NEEDS, real.amount,
+                real.cap) or real.amount)
+        end
+        Add({ header = text })
+        if real and real.full then
+            Add({ text = L.WINDOW_REALS_FULL, color = ORANGE })
+        end
+        for _, entry in ipairs(picks.get) do
+            Add({ id = entry.id, pick = entry })
+        end
+    end
     local place, owned, skipped = {}, {}, {}
     for i, slot in ipairs(ns.SLOT_ORDER) do
         place[slot] = i
     end
     local function BySlot(a, b)
-        local placeA, placeB = place[ns.ITEMS[a].slot] or 0, place[ns.ITEMS[b].slot] or 0
+        local placeA, placeB = place[ns.SlotOf(a)] or 0, place[ns.SlotOf(b)] or 0
         return placeA < placeB or (placeA == placeB and a < b)
     end
     for id in pairs(shown.held) do
@@ -227,12 +247,21 @@ local function ListLines()
             skipped[#skipped + 1] = id
         end
     end
+    local picked, beaten = {}, {}
+    for state, list in pairs({ owned = owned, done = owned, skipped = skipped }) do
+        for _, entry in ipairs(picks[state]) do
+            picked[entry.id], list[#list + 1] = entry, entry.id
+        end
+    end
+    for _, entry in ipairs(plan.beaten) do
+        beaten[entry.id], skipped[#skipped + 1] = entry.pick, entry.id
+    end
     for _, group in ipairs({ { owned, L.WINDOW_DONE, "owned" }, { skipped, L.WINDOW_SKIPPED, "skipped" } }) do
         if #group[1] > 0 then
             table_sort(group[1], BySlot)
             Add({ header = group[2] })
             for _, id in ipairs(group[1]) do
-                Add({ id = id, first = true, [group[3]] = true })
+                Add({ id = id, first = true, [group[3]] = true, pick = picked[id], beaten = beaten[id] })
             end
         end
     end
@@ -241,8 +270,15 @@ end
 
 -- The second line of a row: the slot, then the step's rank and price on its first row
 local function RowNote(line)
-    local item = ns.ITEMS[line.id]
-    local parts = { L.SLOTS[item.slot] }
+    local parts = { ns.SlotText(line.id) }
+    if line.pick and line.pick.state == "get" then
+        parts[2] = string_format(L.WINDOW_ROW_GAIN, Points(line.pick.gain))
+        parts[3] = ns.PickLeft(line.pick, ns.ItemName)
+    elseif line.pick and line.pick.state == "done" then
+        parts[2] = ns.PickLeft(line.pick, ns.ItemName)
+    elseif line.beaten then
+        parts[2] = ns.BetterText(line.beaten, ns.ItemName)
+    end
     if line.step and line.first then
         if line.step.rank > 0 then
             parts[#parts + 1] = string_format(L.WINDOW_ROW_RANK, line.step.rank)
@@ -272,12 +308,17 @@ local function OpenRowMenu(row)
                 Refresh()
             end)
         end
-        if shown.char and shown.char.pin == id then
+        if line.pick then
+            Entry(line.skipped and L.MENU_PICK_UNSKIP or L.MENU_PICK_SKIP, function()
+                ns.SetSkipped(id, not line.skipped)
+            end)
+            return
+        elseif shown.char and shown.char.pin == id then
             Entry(L.MENU_UNPIN, function() ns.SetPin(nil) end)
         else
             Entry(L.MENU_PIN, function() ns.SetPin(id) end)
         end
-        if line.skipped then
+        if line.skipped and not line.beaten then
             Entry(L.MENU_UNSKIP, function() ns.SetSkipped(id, false) end)
         else
             Entry(L.MENU_SKIP, function() ns.SetSkipped(id, true) end)
@@ -313,9 +354,12 @@ local function OnRowEnter(row)
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     GameTooltip:SetItemByID(line.id)
     local reason = line.step and ns.StepReason(line.step, shown.level)
-    if reason then
+    local text = reason and string_format(L.WINDOW_WHY, reason)
+        or line.pick and line.pick.state == "get" and ns.PickLine(line.pick, ns.ItemName)
+        or line.beaten and ns.BetterText(line.beaten, ns.ItemName)
+    if text then
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(string_format(L.WINDOW_WHY, reason), 1, 1, 0, true)
+        GameTooltip:AddLine(text, 1, 1, 0, true)
     end
     GameTooltip:Show()
 end
@@ -426,6 +470,41 @@ local function StepOf(id)
     return nil, {}
 end
 
+-- The entry of a pick not bought with Honor, and that of the pick a reward left the plan for
+local function PickOf(id)
+    local pick, better
+    for _, entry in ipairs(shown.plan.picks) do
+        pick = entry.id == id and entry or pick
+    end
+    for _, beaten in ipairs(shown.plan.beaten) do
+        better = beaten.id == id and beaten.pick or better
+    end
+    return pick, better
+end
+
+-- The texts of a selected pick
+local function PickLines(pick)
+    local lines = {}
+    local function Add(text, color)
+        lines[#lines + 1] = { text = text, color = color }
+    end
+    if pick.state == "owned" then
+        Add(L.WINDOW_OWNED)
+        return lines
+    elseif pick.state == "skipped" then
+        Add(L.WINDOW_IS_SKIPPED)
+    elseif pick.state == "get" then
+        Add(string_format(L.WINDOW_GAIN, Points(pick.gain), WeightsText(shown.info.weights)))
+        for _, beaten in ipairs(shown.plan.beaten) do
+            if beaten.pick == pick then
+                Add(string_format(L.WINDOW_PICK_BEATS, ns.ItemName(beaten.id)))
+            end
+        end
+    end
+    Add(ns.PickLine(pick, ns.ItemName))
+    return lines
+end
+
 -- A set's name as the game has it
 local function SetName(id)
     local ok, name = pcall(C_Item and C_Item.GetItemSetInfo, ns.ITEMS[id].set)
@@ -444,6 +523,11 @@ local function DetailLines(id, step, before)
     end
     if not step then
         local skip = type(shown.char.skip) == "table" and shown.char.skip[id]
+        local _, better = PickOf(id)
+        if better then
+            Add(string_format(L.WINDOW_BEATEN, ns.BetterText(better, ns.ItemName)))
+            return lines
+        end
         Add(shown.held[id] and L.WINDOW_OWNED or skip and L.WINDOW_IS_SKIPPED or "")
         return lines
     end
@@ -497,6 +581,21 @@ local function Needs(step)
     return needs
 end
 
+-- The same for a pick not bought with Honor
+local function PickNeeds(pick)
+    local progress = pick.progress
+    if pick.state == "owned" or progress.done or progress.need == 0 then
+        return {}
+    end
+    local name, color = L.WINDOW_NEEDS_REPUTATION, HONOR_COLOR
+    if progress.source == "real" then
+        name, color = L.WINDOW_NEEDS_REALS, MARK_COLOR
+    elseif progress.quest then
+        name, color = progress.quest.itemName, MARK_COLOR
+    end
+    return { { name, progress.have, progress.need, color } }
+end
+
 local DETAIL_W = W - LIST_W - 50
 -- Honor, the four marks and the rank
 local MAX_NEEDS = 6
@@ -538,14 +637,15 @@ local function RefreshDetail(tab)
     if not id then
         return
     end
-    local item = ns.ITEMS[id]
+    local pick = PickOf(id)
     local step, before = StepOf(id)
     SetItemIcon(detail.icon, id)
     detail.name:SetText(ns.ItemName(id))
-    detail.slot:SetText(L.SLOTS[item.slot] .. ", " .. L.QUALITIES[item.quality])
+    detail.slot:SetText(ns.SlotText(id) .. ", " .. (pick and L.WINDOW_PICK_SOURCES[pick.progress.source]
+        or L.QUALITIES[ns.ITEMS[id].quality]))
     -- the long name may take two lines
     local y = math_max(40, detail.name:GetStringHeight() + 18) + 12
-    local lines = DetailLines(id, step, before)
+    local lines = pick and PickLines(pick) or DetailLines(id, step, before)
     for i, line in ipairs(lines) do
         local text, color = detail.lines[i], line.color or { 1, 1, 1 }
         if not text then
@@ -562,7 +662,7 @@ local function RefreshDetail(tab)
     for i = #lines + 1, #detail.lines do
         detail.lines[i]:Hide()
     end
-    local needs = step and Needs(step) or {}
+    local needs = pick and PickNeeds(pick) or step and Needs(step) or {}
     y = y + 4
     for i, row in ipairs(detail.needs) do
         local need = needs[i]
@@ -579,6 +679,8 @@ local function RefreshDetail(tab)
     local vendor, npc
     if step then
         vendor, npc = ns.StepVendor(step, shown.char.faction)
+    elseif pick and pick.state ~= "owned" and pick.progress.source == "real" then
+        vendor, npc = ns.VendorOf("real", shown.char.faction)
     end
     detail.vendor:SetShown(vendor ~= nil)
     detail.way:SetShown(vendor ~= nil)
@@ -612,9 +714,14 @@ local function CreatePlanTab(tab)
 end
 
 local function RefreshPlanTab(tab)
-    if selected and not StepOf(selected) and not shown.held[selected]
-        and not (type(shown.char.skip) == "table" and shown.char.skip[selected]) then
-        selected = nil
+    if selected then
+        local pick, better = PickOf(selected)
+        local skipped = type(shown.char.skip) == "table" and shown.char.skip[selected]
+        -- a pick only while the plan has it: the option may be off
+        if not (pick or better or StepOf(selected)
+            or (ns.ITEMS[selected] and (shown.held[selected] or skipped))) then
+            selected = nil
+        end
     end
     -- nothing clicked: the aim, also when it becomes another one
     local clicked = selected

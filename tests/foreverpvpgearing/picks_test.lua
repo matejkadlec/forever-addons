@@ -1,0 +1,439 @@
+local H = require("harness")
+local P = require("pvp_client")
+
+-- ForeverPvPGearing's picks not bought with Honor (FRV-683): the data's entries, how a pick competes with the rewards of
+-- its slot (Plan.lua), what is left for one and its line (Picks.lua), and the whole way on a faked client: what
+-- Character.lua reads, /fpg plan, skip and picks, the window's list and the alert for the Reals.
+
+local Load, Has = P.Load, P.Has
+local CLOAK, NECK, TRINKET = 272698, 274969, 274445
+local FURS, SIGNET, STALWART, BEADS, MOJO = 272414, 272408, 272415, 22150, 22149
+local PENDANT, JULIO, ASSISTANT = 19097, 19325, 272437
+local FALRIN, WARBEADS, STORMPIKE = 8949, 21982, 730
+
+local NAMES = { [FURS] = "Howler's Furs", [BEADS] = "Beads of Ogre Might", [PENDANT] = "Stormpike Soldier's Pendant",
+    [SIGNET] = "Cutthroat's Signet", [JULIO] = "Don Julio's Band" }
+local function Truthy(value, what)
+    H.eq(not not value, true, what)
+end
+
+local function Name(id)
+    return NAMES[id] or "item " .. id
+end
+
+-- A pick of a state with its worth, over: what differs
+local function Pick(ns, id, value, char, over)
+    local pick = ns.PICKS[id]
+    local entry = { id = id, slot = pick.slot, value = value, owned = false, unique = pick.unique,
+        progress = ns.PickProgress(id, "Alliance", char or {}, {}) }
+    for key, field in pairs(over or {}) do entry[key] = field end
+    return entry
+end
+
+-- A hunter who wears a cloak and a neck and may buy the Honor ones
+local function Hunter(picks, over)
+    local state = { class = "HUNTER", faction = "Alliance", values = { [CLOAK] = 18.8, [NECK] = 20 }, bonus = {},
+        worn = { { slot = "back", item = 1, value = 15 }, { slot = "neck", item = 2, value = 10 } }, owned = {},
+        seals = {}, honor = 25000, honorCap = 25000, marks = { [20558] = 30, [20559] = 30, [20560] = 30,
+        [274895] = 30 }, rank = { level = 14, total = 100000, weekLevel = 14 }, weekLeft = 1, weekHours = 10,
+        prices = {}, trinketFirst = false, skip = { [TRINKET] = true }, picks = picks }
+    for key, value in pairs(over or {}) do state[key] = value end
+    return state
+end
+
+local function InPlan(plan, id)
+    for _, step in ipairs(plan.steps) do
+        for _, item in ipairs(step.items) do
+            if item == id then return true end
+        end
+    end
+    return false
+end
+
+local function Entry(plan, id)
+    for _, entry in ipairs(plan.picks) do
+        if entry.id == id then return entry end
+    end
+    return nil
+end
+
+H.test("every pick has an item, a source and what that source needs", function()
+    local ns = Load()
+    local count = 0
+    for id, pick in pairs(ns.PICKS) do
+        count = count + 1
+        local at = "pick " .. tostring(id) .. ": "
+        Truthy(type(id) == "number" and id > 0, at .. "its item ID")
+        Truthy(ns.ITEMS[id] == nil, at .. "no reward of Honor")
+        Truthy(type(pick.slot) == "string" and ns.L.SLOTS[pick.slot], at .. "its slot")
+        Truthy(next(pick.classes or {}) ~= nil, at .. "its classes")
+        for class in pairs(pick.classes) do Truthy(ns.CLASS_BITS[class], at .. tostring(class)) end
+        Truthy(pick.faction == nil or pick.faction == "Alliance" or pick.faction == "Horde", at .. "its faction")
+        Truthy(ns.L.WINDOW_PICK_SOURCES[pick.source], at .. "its source")
+        if pick.source == "real" then
+            Truthy(pick.reals and pick.reals > 0, at .. "its price in Reals")
+        elseif pick.source == "quest" then
+            for _, faction in ipairs({ "Alliance", "Horde" }) do
+                local quest = ns.QUESTS[pick.quest[faction]]
+                Truthy(quest and quest.name and quest.place, at .. "its quest")
+                Truthy(not quest.item or (quest.itemName and quest.count), at .. "what its quest asks for")
+            end
+        else
+            Truthy(ns.STANDING_STARTS[pick.standing] and ns.L.STANDINGS[pick.standing], at .. "its standing")
+            Truthy(pick.gold and pick.gold > 0, at .. "its price")
+            for _, faction in ipairs({ "Alliance", "Horde" }) do
+                local reputation = ns.REPUTATIONS[pick.reputation][faction]
+                Truthy(reputation and reputation.id and reputation.name, at .. "its faction")
+            end
+        end
+    end
+    Truthy(count > 150, "the picks")
+    -- every class has a belt for Reals, and both factions the battlegrounds' rewards
+    for class in pairs(ns.CLASS_BITS) do
+        for _, faction in ipairs({ "Alliance", "Horde" }) do
+            local belt, standing = false, false
+            for _, id in ipairs(ns.PicksOf(class, faction)) do
+                local pick = ns.PICKS[id]
+                belt = belt or (pick.source == "real" and pick.slot == "waist")
+                standing = standing or pick.faction == faction
+            end
+            Truthy(belt and standing, class .. " " .. faction)
+        end
+    end
+end)
+
+H.test("a pick that beats the Honor reward of its slot takes it out of the plan, with the reason", function()
+    local ns = Load()
+    local char = { real = { amount = 32, cap = 165 } }
+    local plan = ns.MakePlan(Hunter({ Pick(ns, FURS, 26.3, char) }))
+    H.eq(InPlan(plan, CLOAK), false, "the cloak has left")
+    H.eq(InPlan(plan, NECK), true, "the neck stays")
+    H.eq(#plan.beaten, 1)
+    H.eq(plan.beaten[1].id, CLOAK)
+    H.eq(ns.BetterText(plan.beaten[1].pick, Name), "Howler's Furs is better: 43 Reals to go")
+    H.eq(Entry(plan, FURS).wanted, true)
+    H.eq(string.format("%.1f", Entry(plan, FURS).gain), "11.3", "over what is worn")
+end)
+
+H.test("\"I will not get this\" brings the Honor reward back", function()
+    local ns = Load()
+    local plan = ns.MakePlan(Hunter({ Pick(ns, FURS, 26.3) }, { skip = { [TRINKET] = true, [FURS] = true } }))
+    H.eq(InPlan(plan, CLOAK), true)
+    H.eq(#plan.beaten, 0)
+    H.eq(Entry(plan, FURS).state, "skipped")
+end)
+
+H.test("a pinned reward is not beaten", function()
+    local ns = Load()
+    local plan = ns.MakePlan(Hunter({ Pick(ns, FURS, 26.3) }, { pin = CLOAK }))
+    H.eq(plan.aim.items[1], CLOAK)
+    H.eq(#plan.beaten, 0)
+    Truthy(Entry(plan, FURS), "the pick is still listed")
+end)
+
+H.test("a weaker pick is listed and changes nothing, one that is no gain is not listed", function()
+    local ns = Load()
+    local before = ns.MakePlan(Hunter(nil))
+    local plan = ns.MakePlan(Hunter({ Pick(ns, STALWART, 17), Pick(ns, PENDANT, 9) }))
+    H.eq(#plan.steps, #before.steps)
+    H.eq(plan.aim.items[1], before.aim.items[1])
+    H.eq(plan.total.gain, before.total.gain)
+    H.eq(Entry(plan, STALWART).wanted, nil)
+    H.eq(string.format("%.1f", Entry(plan, STALWART).gain), "2.0")
+    H.eq(Entry(plan, PENDANT), nil)
+end)
+
+H.test("without the picks the plan is as before", function()
+    local ns = Load()
+    local plan = ns.MakePlan(Hunter(nil))
+    H.eq(InPlan(plan, CLOAK), true)
+    H.eq(InPlan(plan, NECK), true)
+    H.eq(#plan.picks, 0)
+    H.eq(#plan.beaten, 0)
+end)
+
+H.test("a set bonus a pick would break counts against it", function()
+    local ns = Load()
+    -- the blue Premier shoulders and feet with the bonus for two pieces, all owned
+    local shoulder, feet = 272736, 272713
+    local two
+    for _, bonus in ipairs(ns.SETS[ns.ITEMS[shoulder].set].bonuses) do
+        if bonus.pieces == 2 then two = bonus.spell end
+    end
+    local function Plan(value)
+        return ns.MakePlan(Hunter({ Pick(ns, 271956, value) }, { values = { [shoulder] = 30, [feet] = 20 },
+            owned = { [shoulder] = true, [feet] = true }, bonus = { [two] = 20 } }))
+    end
+    H.eq(Entry(Plan(45), 271956), nil, "15 more, 20 lost")
+    H.eq(string.format("%.1f", Entry(Plan(55), 271956).gain), "5.0")
+    H.eq(#Plan(55).beaten, 0, "an owned reward does not leave a plan")
+end)
+
+H.test("a weapon not bought with Honor takes the best weapon of its kind out of the plan", function()
+    local ns = Load()
+    local twohand
+    for id, item in pairs(ns.ITEMS) do
+        if item.slot == "twohand" and ns.IsForClass(id, "HUNTER", "Alliance") then twohand = math.min(twohand or id, id) end
+    end
+    local plan = ns.MakePlan(Hunter({ Pick(ns, 274419, 90) }, { values = { [twohand] = 80 } }))
+    H.eq(InPlan(plan, twohand), false)
+    H.eq(plan.beaten[1].id, twohand)
+end)
+
+H.test("rings: both slots, one of those that exclude each other, the trinket's slot kept for the PvP trinket", function()
+    local ns = Load()
+    local rings = { { slot = "finger", item = 3, value = 10 }, { slot = "finger", item = 4, value = 12 } }
+    local plan = ns.MakePlan(Hunter({ Pick(ns, JULIO, 30), Pick(ns, 21563, 28), Pick(ns, SIGNET, 25) },
+        { worn = rings }))
+    H.eq(Entry(plan, JULIO).wanted, true)
+    H.eq(Entry(plan, SIGNET).wanted, true)
+    H.eq(Entry(plan, 21563).wanted, nil, "the other Band of Don")
+    H.eq(string.format("%.1f", Entry(plan, JULIO).gain), "20.0", "over the weaker ring")
+    local worn = { { slot = "trinket", item = TRINKET, value = 0 }, { slot = "trinket", item = 5, value = 10 } }
+    plan = ns.MakePlan(Hunter({ Pick(ns, ASSISTANT, 15) }, { worn = worn, owned = { [TRINKET] = true } }))
+    H.eq(string.format("%.1f", Entry(plan, ASSISTANT).gain), "5.0", "over the other trinket")
+end)
+
+H.test("one purchase for Reals at a time", function()
+    local ns = Load()
+    local char = { real = { amount = 80, cap = 165 } }
+    local plan = ns.MakePlan(Hunter({ Pick(ns, SIGNET, 14, char), Pick(ns, FURS, 40, char) }))
+    H.eq(ns.RealPick(plan.picks).id, FURS)
+    H.eq(Entry(plan, SIGNET).after, FURS)
+    Has(ns.PickLine(Entry(plan, FURS), Name), "Howler's Furs: you can buy it now for 75 Tarnished Undermine Real (you have 80)")
+    H.eq(ns.PickLine(Entry(plan, SIGNET), Name),
+        "Cutthroat's Signet: 75 Tarnished Undermine Real. Save for Howler's Furs first")
+    H.eq(ns.PickLeft(Entry(plan, SIGNET), Name), "75 Reals, after Howler's Furs")
+end)
+
+H.test("the lines from their numbers", function()
+    local ns = Load()
+    local char = { real = { amount = 32, cap = 165 }, quests = { [FALRIN] = "on" }, standings = { [STORMPIKE] = 6850 } }
+    local held = { [WARBEADS] = 11 }
+    local function Line(id)
+        return ns.PickLine({ id = id, state = "get", progress = ns.PickProgress(id, "Alliance", char, held) }, Name)
+    end
+    H.eq(Line(FURS), "Howler's Furs: 43 Tarnished Undermine Real to go: 1 per boss in level 55+ dungeons, once a day "
+        .. "per boss; Pix Xizzix, Booty Bay")
+    H.eq(Line(BEADS), "Beads of Ogre Might: quest Falrin's Vendetta in Dire Maul: 25 Ogre Warbeads, you have 11")
+    H.eq(Line(PENDANT), "Stormpike Soldier's Pendant: Honored with the Stormpike Guard, 2,150 reputation to go")
+    char.quests[FALRIN] = "off"
+    Has(Line(BEADS), "you have 11. You do not have the quest yet")
+    -- nothing read yet: everything is to go
+    char = {}
+    Has(Line(FURS), "75 Tarnished Undermine Real to go")
+    Has(Line(PENDANT), "9,000 reputation to go")
+    H.eq(Line(BEADS):find("do not have the quest", 1, true), nil, "not known is not said")
+end)
+
+H.test("a completed quest, a reached standing and an owned pick are shown as done", function()
+    local ns = Load()
+    local char = { quests = { [FALRIN] = "done" }, standings = { [STORMPIKE] = 9000 } }
+    local plan = ns.MakePlan(Hunter({ Pick(ns, BEADS, 30, char), Pick(ns, PENDANT, 25, char),
+        Pick(ns, FURS, 26.3, char, { owned = true }) }))
+    H.eq(Entry(plan, BEADS).state, "done")
+    Has(ns.PickLine(Entry(plan, BEADS), Name), "quest Falrin's Vendetta in Dire Maul is done")
+    H.eq(Entry(plan, PENDANT).progress.ready, true)
+    Has(ns.PickLine(Entry(plan, PENDANT), Name),
+        "Honored with the Stormpike Guard: reached, you can buy it for about 7g 16s")
+    H.eq(plan.beaten[1].pick.id, PENDANT, "a done quest beats nothing")
+    H.eq(Entry(plan, FURS).state, "owned")
+    H.eq(InPlan(plan, CLOAK), false, "the better cloak is in the bags")
+    H.eq(#plan.beaten, 1, "what is owned needs no reason")
+end)
+
+-- The client of a hunter: the values by each item's Agility, 32 Reals, the quest with 11 Warbeads, 6,850 Stormpike
+local AGILITY = { [FURS] = 26, [CLOAK] = 18, [NECK] = 12, [BEADS] = 24, [PENDANT] = 16 }
+local function Client(env)
+    env.UnitFactionGroup = function() return "Alliance" end
+    env.C_Item = {
+        GetItemInfo = function(item)
+            local id = type(item) == "number" and item or tonumber(item:match("item:(%d+)"))
+            if not AGILITY[id] then return nil end
+            return Name(id), "|Hitem:" .. id .. "::|h[" .. Name(id) .. "]|h", 3
+        end,
+        GetItemStats = function(link)
+            return { ITEM_MOD_AGILITY_SHORT = AGILITY[tonumber(link:match("item:(%d+)"))] }
+        end,
+        RequestLoadItemDataByID = function(id) env.asked[#env.asked + 1] = id end
+    }
+    env.asked = {}
+    env.reals, env.standing, env.quest = 32, 6850, "on"
+    env.C_CurrencyInfo = { GetCurrencyInfo = function(id)
+        return id == 3469 and { quantity = env.reals, maxQuantity = 165 } or { quantity = 5000, maxQuantity = 25000 }
+    end }
+    env.C_QuestLog = {
+        IsQuestFlaggedCompleted = function(id) return id == FALRIN and env.quest == "done" end,
+        IsOnQuest = function(id) return id == FALRIN and env.quest == "on" end
+    }
+    env.C_Reputation = { GetFactionDataByID = function(id)
+        return id == STORMPIKE and { currentStanding = env.standing } or nil
+    end }
+    env.C_Container = {
+        GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end,
+        GetContainerItemID = function(_, slot) return slot == 1 and WARBEADS or nil end,
+        GetContainerItemInfo = function() return { stackCount = 11 } end
+    }
+    env.GetInventoryItemID = function() return nil end
+end
+
+-- The game says it does not have what it was asked for
+local function FailLoads(env)
+    for _ = 1, 4 do
+        local asked = env.asked
+        env.asked = {}
+        for _, id in ipairs(asked) do env.FireEvent("ITEM_DATA_LOAD_RESULT", id, false) end
+        env.Advance(2)
+    end
+end
+
+H.test("read from the game, listed by /fpg plan, left out by /fpg skip, switched by /fpg picks", function()
+    local ns, env = Load(nil, nil, Client)
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.Advance(4)
+    FailLoads(env)
+    local char = ns.GetCharacter()
+    H.eq(char.quests[FALRIN], "on")
+    H.eq(char.standings[STORMPIKE], 6850)
+    H.eq(char.bags[WARBEADS], 11)
+    local function Plan()
+        env.printed = {}
+        env.SlashCmdList.FPG("plan")
+        env.Advance(10)
+        return P.Plain(env)
+    end
+    local text = Plan()
+    Has(text, "Also worth getting, not bought with Honor")
+    Has(text, "43 Tarnished Undermine Real to go")
+    Has(text, "25 Ogre Warbeads, you have 11")
+    H.eq(text:find("Stormpike Guard", 1, true) ~= nil, true)
+    Has(text, "is better: 43 Reals to go")
+    H.eq(ns.PICKS[JULIO] ~= nil and text:find("Don Julio", 1, true), nil, "an item the game does not know is hidden")
+    env.SlashCmdList.FPG("skip Howler's Furs")
+    env.Advance(10)
+    H.eq(char.skip[FURS], true)
+    H.eq(Plan():find("is better: 43 Reals to go", 1, true), nil)
+    env.SlashCmdList.FPG("pin Howler's Furs")
+    env.Advance(10)
+    H.eq(char.pin, nil, "a pick is no aim")
+    env.SlashCmdList.FPG("picks")
+    H.eq(ns.GetDB().includePicks, false)
+    H.eq(Plan():find("Also worth getting", 1, true), nil)
+end)
+
+H.test("a standing or Reals gained make the plan again", function()
+    local ns, env = Load(nil, nil, Client)
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.Advance(4)
+    FailLoads(env)
+    env.standing, env.reals = 9100, 80
+    env.FireEvent("UPDATE_FACTION")
+    env.Advance(1)
+    local plan = ns.GetPlan()
+    H.eq(Entry(plan, PENDANT).progress.ready, true)
+    H.eq(Entry(plan, FURS).progress.ready, true)
+    env.quest = "done"
+    env.FireEvent("QUEST_TURNED_IN")
+    env.Advance(1)
+    H.eq(Entry(ns.GetPlan(), BEADS).state, "done")
+end)
+
+H.test("the Reals nearly full are told once, with what to buy", function()
+    local ns = Load()
+    local char = { real = { amount = 148, cap = 165 } }
+    local status = ns.StatusOf(char)
+    H.eq(status.real.full, false)
+    char.real.amount = 149
+    status = ns.StatusOf(char)
+    H.eq(status.real.full, true, "from 90% of the cap on")
+    local plan = ns.MakePlan(Hunter({ Pick(ns, FURS, 26.3, char) }))
+    local session = {}
+    local due = ns.DueAlerts(status, plan, P.Settings(ns, { alertAim = false, alertRank = false }), {}, session)
+    H.eq(#due, 1)
+    H.eq(due[1].kind, "real")
+    H.eq(due[1].pick.id, FURS)
+    H.eq(#ns.DueAlerts(status, plan, P.Settings(ns, { alertAim = false }), {}, session), 0, "once")
+    H.eq(#ns.DueAlerts(status, ns.MakePlan(Hunter(nil)), P.Settings(ns, { alertAim = false }), {}, {}), 0,
+        "nothing to buy for them")
+    H.eq(#ns.DueAlerts(status, plan, P.Settings(ns, { alertAim = false, alertHonor = false }), {}, {}), 0)
+end)
+
+H.test("the window: listed with the Reals, selected, left out by the row's menu and back, off by the option", function()
+    local made = {}
+    local ns, env = Load(nil, nil, function(new)
+        Client(new)
+        local create = new.CreateFrame
+        new.CreateFrame = function(...)
+            made[#made + 1] = create(...)
+            return made[#made]
+        end
+    end)
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.Advance(4)
+    FailLoads(env)
+    env.SlashCmdList.FPG("")
+    -- the list as text, an item's row and the detail side's texts
+    local function List()
+        local lines, rows = {}, {}
+        for _, frame in ipairs(made) do
+            if frame.line and frame:IsShown() then
+                local line = frame.line
+                lines[#lines + 1] = line.header and "# " .. line.header or line.text
+                    or frame.name:GetText() .. " | " .. frame.note:GetText()
+                if line.id and not rows[line.id] then rows[line.id] = frame end
+            end
+        end
+        return table.concat(lines, "\n"), rows
+    end
+    local function Detail()
+        for _, frame in ipairs(made) do
+            if frame.needs and frame.lines then
+                local parts = { frame.slot:GetText() }
+                for _, line in ipairs(frame.lines) do
+                    if line:IsShown() then parts[#parts + 1] = line:GetText() end
+                end
+                for _, need in ipairs(frame.needs) do
+                    if need:IsShown() then
+                        parts[#parts + 1] = need.name:GetText() .. " " .. need.bar.text:GetText()
+                    end
+                end
+                if frame.vendor:IsShown() then parts[#parts + 1] = frame.vendor:GetText() end
+                return table.concat(parts, "\n")
+            end
+        end
+    end
+    local text, rows = List()
+    Has(text, "# Also worth getting (you have 32 of 165 Reals)")
+    Has(text, "Howler's Furs | Back, +")
+    Has(text, "43 Reals to go")
+    Has(text, "# Left out")
+    Has(text, "Howler's Furs is better: 43 Reals to go")
+    rows[FURS].scripts.OnEnter(rows[FURS])
+    Has(table.concat(env.tip, "\n"), "Howler's Furs: 43 Tarnished Undermine Real to go")
+    rows[FURS].scripts.OnClick(rows[FURS], "LeftButton")
+    text = Detail()
+    Has(text, "Back, Tarnished Undermine Reals")
+    Has(text, "so that left the plan")
+    Has(text, "Reals 32 of 75")
+    Has(text, "Pix Xizzix")
+    rows[CLOAK].scripts.OnClick(rows[CLOAK], "LeftButton")
+    Has(Detail(), "It left the plan: Howler's Furs is better")
+    rows[FURS].scripts.OnClick(rows[FURS], "RightButton")
+    H.eq(env.menu["Pin as my next aim"], nil, "a pick is no aim")
+    env.menu["I will not get this"]()
+    env.Advance(2)
+    text, rows = List()
+    H.eq(text:find("is better: 43 Reals", 1, true), nil, "the Honor cloak is back")
+    Has(text:match("# Left out.*"), "Howler's Furs")
+    rows[FURS].scripts.OnClick(rows[FURS], "RightButton")
+    env.menu["I may get this"]()
+    env.Advance(2)
+    Has((List()), "is better: 43 Reals to go")
+    env.reals = 150
+    env.FireEvent("CURRENCY_DISPLAY_UPDATE")
+    env.Advance(2)
+    Has((List()), "Your Tarnished Undermine Reals are nearly full")
+    ns.SetIncludePicks(false)
+    env.Advance(2)
+    H.eq((List()):find("Also worth getting", 1, true), nil)
+end)
