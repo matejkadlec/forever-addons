@@ -206,7 +206,7 @@ local function SnipeLine(line, e)
     elseif e.flip then
         line.note:SetText(WHITE .. string_format("buys %s", Count(e.missing)) .. "|r" .. HINT .. ", max. price " .. Money(e.price) .. "|r")
     elseif e.sniped then -- (a crafting station, FRV-740)
-        line.note:SetText(HINT .. "the sniper already buys one|r")
+        line.note:SetText(HINT .. (e.paused and "in the sniper already, paused|r" or "the sniper already buys one|r"))
     elseif e.missing <= 0 then
         line.note:SetText(HINT .. string_format("you hold all %s", Count(e.need)) .. "|r")
     else

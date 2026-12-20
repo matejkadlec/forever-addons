@@ -919,18 +919,20 @@ end
 -- A pick the item is not traced for is sent with what it still has to buy at least. An entry of an older plan (no follow
 -- came yet) is replaced: it counts as none. Only this character's entries count (FRV-169)
 -- A crafting station (FRV-740): one serves every pick that needs it, so while the sniper still buys one that was not sent
--- for this pick, the click adds none (shared = true)
+-- for this pick, the click adds none (shared = true, paused = true for a paused entry)
 local function ClickUnits(pick, key, at)
     local need, planned, top, lost, station = BuysOf(pick, key)
     local click = { units = need, add = need, need = need, planned = planned, top = top, lost = lost, traced = false, over = false }
     local trace = at and FM.SnipeTrace and FM.IsSniped and FM.IsSniped(key) and FM.SnipeTrace(key) or nil
-    if station and need >= 1 and FM.StationSniped(key) then
+    local sniped, paused = false, false
+    if station and need >= 1 then sniped, paused = FM.StationSniped(key) end
+    if sniped then
         local mine = 0
         for _, e in ipairs(trace or {}) do
             if e.mine and e.pick == pick.key then mine = mine + (tonumber(e.left) or 0) end
         end
         if mine < 1 then
-            click.units, click.add, click.shared = 0, 0, true
+            click.units, click.add, click.shared, click.paused = 0, 0, true, paused
             return click
         end
     end
@@ -977,11 +979,12 @@ end
 -- and traced, over as ClickUnits has them, FRV-608), the row it is for, for a pick its
 -- trace { pick, at, bought, lost } (FRV-143: the sniper remembers the pick and its plan; bought = { { key, units }, ... } the
 -- purchases left out because they were bought in full since the plan, which the chat line names, FRV-608; lost = { [key] =
--- the units it buys again because they are gone from your bags }, FRV-739; nil for none),
+-- the units it buys again because they are gone from your bags }, FRV-739; shared = { { key, paused }, ... }, the
+-- crafting stations left out because the sniper has one, FRV-740; nil for none),
 -- and "left" when a pick sends less than its plan's units; nil where there is nothing to snipe, with
 -- the row and "bought" for a pick whose AH purchases were all bought since the plan ("linked": your other picks make
--- them all, FRV-722; "shared": all that is left is a crafting station the sniper buys already, FRV-740), with the row and
--- "auction" when
+-- them all, FRV-722; "shared": all that is left is a crafting station the sniper has already, FRV-740, the fifth value
+-- true when it is paused there), with the row and "auction" when
 -- all it would snipe is sold per auction (FRV-192: the sniper takes stackable items only, so such an item is never
 -- offered; a pick with both kinds sends its stackable ones). mode: "add" (the default) or
 -- "restart" (Shift+right-click: the item's count starts again with this pick alone, so only its own units count). The prices are the ones sent: the table's with the price
@@ -995,7 +998,7 @@ local function SnipeTargets(row, mode)
     -- an Upgrades row is one gear listing: never the commodity sniper (FRV-203; its own buy window, FRV-204); a Sell
     -- row is what you hold (FRV-50), an Auctions row what you list (FRV-136)
     if not tab or tab.upgrades or tab.sell or tab.buy or tab.auctions then return nil end
-    local list, done, lost, status, perAuction, shared = {}, {}, {}, nil, false, false
+    local list, done, lost, status, perAuction, shared = {}, {}, {}, nil, false, {}
     -- an item sold per auction (stack size 1); one the client has not loaded yet ("unknown", its data asked for) stays
     -- in, the sniper still refuses it safely
     local function auctioned(key)
@@ -1025,7 +1028,7 @@ local function SnipeTargets(row, mode)
                     -- never sent (FRV-192): it counts neither as still to buy nor as bought
                     if click.units >= 1 then perAuction = true end
                 elseif click.shared then
-                    shared, status = true, "left"
+                    shared[#shared + 1], status = { key = key, paused = click.paused }, "left"
                 else
                     if click.units < click.planned then status = "left" end
                     if click.lost > 0 then lost[key] = click.lost end
@@ -1042,7 +1045,7 @@ local function SnipeTargets(row, mode)
                 end
             end
             if perAuction and not list[1] then return nil, row, nil, "auction" end
-            if shared and not list[1] then return nil, row, nil, "shared" end
+            if shared[1] and not list[1] then return nil, row, nil, "shared", shared[1].paused end
             if keys[1] and not list[1] then
                 return nil, row, nil, not done[1] and FM.LinkedUnits and FM.LinkedUnits(row, keys[1], true) > 0 and "linked" or "bought"
             end
@@ -1061,7 +1064,7 @@ local function SnipeTargets(row, mode)
     end
     if FM.SnipeThrTargets then FM.SnipeThrTargets(list, clicked and clicked.id, tab.picks and row or nil) end
     local trace = tab.picks and FM.trade and FM.trade.pickAt and { pick = row.key, at = FM.trade.pickAt, bought = done[1] and done,
-        lost = next(lost) and lost } or nil
+        lost = next(lost) and lost, shared = shared[1] and shared } or nil
     return list, row, trace, status
 end
 
@@ -1356,7 +1359,7 @@ local function TabHints(tab, row)
     FM.HintLine(GameTooltip, openHint, HINT_R, HINT_G, HINT_B)
     FM.HintLine(GameTooltip, FM.GuideHint("row.search", nil, row), HINT_R, HINT_G, HINT_B)
     -- what the row buys at the AH to the sniper (a pick: every AH purchase of its plan), the AH open or not (FRV-709)
-    local targets, _, trace, status = SnipeTargets(row)
+    local targets, _, trace, status, paused = SnipeTargets(row)
     local sniped, repriced
     if targets then sniped, repriced = SnipedForPlan(targets, trace) end
     local partly = false -- the sniper has some of a pick's purchases for this plan (FRV-608)
@@ -1371,8 +1374,8 @@ local function TabHints(tab, row)
         FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "add plan to sniper, your other picks make what it needs, adds nothing"),
             HINT_R, HINT_G, HINT_B)
     elseif status == "shared" then
-        FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "add plan to sniper, it buys the crafting station already, adds nothing"),
-            HINT_R, HINT_G, HINT_B)
+        FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", paused and "add plan to sniper, its crafting station is paused there, adds nothing"
+            or "add plan to sniper, it buys the crafting station already, adds nothing"), HINT_R, HINT_G, HINT_B)
     elseif status == "auction" then
         -- all it buys at the AH is sold per auction (FRV-192): the click says so in the chat, grey as a hint that does nothing
         FM.HintLine(GameTooltip, FM.GuideHint(snipeId, "cannot " .. verb .. ", sold per auction"), 0.62, 0.62, 0.62)

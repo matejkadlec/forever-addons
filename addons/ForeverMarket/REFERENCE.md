@@ -984,14 +984,17 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     completed, it is to buy again, "buy a Tanning Rack up to ..." (a pick of an accepted plan too, whose gold still
     needed and what its station gives other picks follow the same); the sniper buys it only after another click
     * One serves every pick that needs it, so while the sniper still buys one for this character, for whatever pick, a Shift+click or
-      Snipe materials... on another pick sends its materials alone; with nothing else to send it says "the sniper
-      already buys the crafting station it needs, one is enough" (`FM.StationSniped`)
+      Snipe materials... on another pick sends its materials alone, and the chat line ends with "Tanning Rack not added:
+      the sniper already buys one"; with nothing else to send it says "the sniper already buys the crafting station it
+      needs, one is enough" (`FM.StationSniped`). A paused entry counts too, as resuming it buys the one, and the texts
+      say that it is paused; one that waits for its max units (Every sniped item needs max units) buys none, so the
+      click sends the station and so gives it its number
     * The materials of a station the pick crafts are in its shopping list, not among what it sends to the sniper
   * **Another pick's** (One station for several picks below): "use the Sewing Machine of pick #1"; "pick #1 gets one"
   * The step and the line follow what you hold, like the buy step: bought, "use your Sewing Machine"; placed, "use the
     Sewing Machine you placed"; over, a pick that bought it buys
     another, one that had its own says "used up, you have none now", and one that was to use another pick's says that
-    you have none once that pick is completed or out of the plan. A station your skill cannot place is red ("you hold
+    you have none once that pick is completed, hidden or out of the plan (out of scope too). A station your skill cannot place is red ("you hold
     one. It needs Leatherworking 300 to be placed, you have 297."), also one with none on the AH and no recipe ("you
     have none, and none is on the AH now")
   * Craft, Learn and Level up, where no plan buys one, have the line for a station you hold, placed or can craft ("you

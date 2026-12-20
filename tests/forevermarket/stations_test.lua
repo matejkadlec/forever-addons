@@ -1348,6 +1348,14 @@ H.test("stations in the plan: a station an accepted pick had and used up serves 
     H.eq(Plain(FM.PickStationStep(pick)), "use a Sewing Machine", "completed: no more")
     H.eq((select(3, FM.PickStationText(pick, station))), "you have none now, the pick that was to get one is completed or gone", "its line")
     FM.PickDone = done
+    -- out of scope in a later plan (it has a number there too): nobody buys it one
+    other.extra = true
+    H.eq(Plain(FM.PickStationStep(pick)), "use a Sewing Machine", "out of scope: no more")
+    pick.extra = true
+    H.eq(Plain(FM.PickStationStep(pick)), "use the Sewing Machine of pick #1", "both out of scope, a group: the other one's")
+    other.extra, pick.extra = nil, nil
+    other.hiddenNow = true
+    H.eq(Plain(FM.PickStationStep(pick)), "use a Sewing Machine", "hidden: no more")
     FM.trade.picks = { pick }
     H.eq(Plain(FM.PickStationStep(pick)), "use a Sewing Machine", "out of the plan: no more")
     H.same(FM.PickBrings(pick, { "Sewing Machine" }), {}, "it brings none")
@@ -1413,7 +1421,53 @@ H.test("stations in the plan: a Shift+click on two picks that need the same stat
     again = FM.TableSnipeTargets(first)
     H.same({ again[2].key, again[2].units, again[2].add }, { SEWING, 1, 1 }, "to buy again: one more")
     entry, traces = { n = 1, got = 0, p = 46900 }, { { pick = "811", left = 1, at = env.clock, mine = true, sent = 1 } }
-    H.eq(FM.StationSniped(SEWING), true, "still to buy")
+    H.same({ FM.StationSniped(SEWING) }, { true, false }, "still to buy")
+    -- the entry paused: another one would be two once it is resumed, so none is sent, and the click says it is paused
+    entry.paused = true
+    local list, _, trace = FM.TableSnipeTargets(second)
+    H.same({ #list, trace.shared }, { 1, { { key = SEWING, paused = true } } }, "paused: the material, the chat line names the station")
+    H.same({ select(4, FM.TableSnipeTargets(alone)) }, { "shared", true }, "nothing else to send: paused")
+    -- an entry that waits for its max units buys none: the click sends one (and so gives it its number)
+    entry, traces = { got = 0, p = 46900 }, nil
+    FM.SnipeNeedsUnits = function(key) return key == SEWING end
+    H.same((Sent(second)), both, "without max units: the station too")
+    FM.SnipeNeedsUnits = function() return false end
+    H.same((Sent(second)), mats, "max units not needed: it buys as many as it finds")
+end)
+
+H.test("stations in the plan: the chat line of a click names the station it left out (FRV-740)", function()
+    local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua",
+        "trade/Places.lua", "trade/Calc.lua", "trade/Picks.lua", "scan/SniperQuote.lua", "scan/Sniper.lua" })
+    env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+    FM.InitializeSavedData()
+    Stub(FM, env)
+    FM.SnipeKind = function() return "commodity" end
+    FM.R().names[SEWING], FM.R().names["900"] = "Sewing Machine", "Hide"
+    local function Click(paused)
+        FM.SnipeFromPlan("Leggings", { { key = "900", price = 1000, units = 4 } }, "900", "add",
+            { pick = "812", at = env.clock, shared = { { key = SEWING, paused = paused } } })
+        return Plain(env.printed[#env.printed])
+    end
+    local line = Click(false)
+    H.eq(line:find("; Sewing Machine not added: the sniper already buys one", 1, true) ~= nil, true, line)
+    line = Click(true)
+    H.eq(line:find("; Sewing Machine not added: in the sniper already, paused", 1, true) ~= nil, true, line)
+end)
+
+H.test("stations in the plan: Change amount on an accepted pick knows which pick gets its station (FRV-740)", function()
+    local FM, env = SetupPicks()
+    local rows = { SewRow(FM, "811", 10000), SewRow(FM, "812", 16000) }
+    local by, out = PlanRows(FM, env, rows, 10000)
+    FM.trade, out.pickAt = out, env.clock
+    local buyer = #by["811"].toolsToBuy > 0 and by["811"] or by["812"]
+    local rider = buyer == by["811"] and by["812"] or by["811"]
+    H.same({ FM.FreezePick(rider.key) }, { true }, "the one that uses the other's station is accepted")
+    local ctx = { view = View(10000, { ["811"] = 10000, ["812"] = 16000 }), sources = { profs = { { short = "lw", skill = 300 } } },
+        now = env.clock, nowMinutes = NOW_MINUTES, frozen = FM.KeptFrozenPicks() }
+    local old = { key = rider.key, from = "craft", since = rider.since }
+    local pick, why = FM.RemakeFrozen(out, ctx, old, 0, 2)
+    H.eq(pick and pick.stations[1].from, buyer.key, "the pick that buys it; " .. tostring(why))
+    H.eq(pick and Plain(FM.PickStationStep(pick)), "use the Sewing Machine of pick #" .. buyer.rank, "its step")
 end)
 
 H.test("stations in the plan: Snipe materials... sends no second station while the sniper buys one (FRV-740)", function()
@@ -1430,7 +1484,17 @@ H.test("stations in the plan: Snipe materials... sends no second station while t
     H.same(needs.buys, { { key = "900", price = 1000, units = 4 } }, "the material alone")
     H.same({ needs.gold, needs.list[2].sniped, needs.list[2].missing }, { 4000, true, 0 }, "its gold, and the station's line")
     needs = FM.SnipeNeeds(FM.AddPickLines({ pick = { key = "811", kind = "craft", stations = pick.stations }, row = {} }), none)
-    H.same({ FM.SnipeCheck(needs) }, { false, "nothing left to buy: the sniper already buys its crafting station" }, "nothing else")
+    H.same({ FM.SnipeCheck(needs) }, { false, "nothing left to buy: the sniper already buys the crafting station it needs, "
+        .. "one is enough" }, "nothing else")
+    -- paused in the sniper: still none sent, and it says so
+    FM.SnipeSaved = function(key) return key == SEWING and { n = 1, got = 0, paused = true } or nil end
+    needs = FM.SnipeNeeds(FM.AddPickLines({ pick = { key = "811", kind = "craft", stations = pick.stations }, row = {} }), none)
+    H.same({ needs.list[1].paused, FM.SnipeCheck(needs) }, { true, false, "nothing left to buy: the sniper has the crafting station it "
+        .. "needs, paused: resume it there" }, "paused")
+    -- waiting for its max units it buys none: one is sent
+    FM.SnipeNeedsUnits = function(key) return key == SEWING end
+    needs = FM.SnipeNeeds(FM.AddPickLines({ pick = pick, row = { parts = { { key = "900", n = 1 } } } }), none)
+    H.eq(#needs.buys, 2, "without max units: the station too")
 end)
 
 H.test("stations in the plan: a new plan beside an accepted pick whose station is used up gets one, not none (FRV-740)", function()

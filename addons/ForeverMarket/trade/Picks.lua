@@ -5490,6 +5490,25 @@ function FM.FrozenNeeds(list)
     end
 end
 
+-- The stations a pick gets that is in the pass already (FRV-407, FRV-740): the picks after it that need one ride on it.
+-- None it used up (FM.PickBrings left it out of P.toolsBought)
+function FM.StationFrom(p)
+    for _, list in ipairs({ p.toolsToBuy or EMPTY, p.stationsMade or EMPTY }) do
+        for _, name in ipairs(list) do
+            if P.toolsBought[name] then P.stationBuyer[name] = P.stationBuyer[name] or p.key end
+        end
+    end
+end
+
+-- A pick of the plan shown that stays as it is takes what it was planned with from the pass, at its place (rank), without
+-- a station it used up since
+function FM.KeepTaken(p, rank)
+    if type(p.took) == "table" then
+        Apply(setmetatable({ tools = FM.PickBrings(p, p.took.tools) }, { __index = p.took }), p.key, rank, p.char)
+    end
+    FM.StationFrom(p)
+end
+
 -- A frozen pick takes what it still needs from the pass first (FM.ComputePicks, before the plan's own picks): its gold
 -- (frozenNeed) and its listing's deposit, the AH units it still buys (the plan's other picks buy from the listings
 -- after them), your units its crafts left to make use and those bought for it (they wait in your bags or mail for it)
@@ -5530,12 +5549,7 @@ function FM.FrozenTake(p)
     local before = {}
     for k, list in pairs(P.taken) do before[k] = #list end
     Apply(apply, p.key, p.frozenPos or 1, p.char)
-    -- the station it gets (FRV-740): the plan's next picks that need it ride on this one
-    for _, name in ipairs(apply.tools) do
-        for _, s in ipairs(type(p.stations) == "table" and p.stations or EMPTY) do
-            if s.name == name and s.how ~= "held" and s.how ~= "placed" then P.stationBuyer[name] = P.stationBuyer[name] or p.key end
-        end
-    end
+    FM.StationFrom(p)
     local entries = {}
     for k, list in pairs(P.taken) do
         for j = (before[k] or 0) + 1, #list do entries[#entries + 1] = list[j] end
@@ -7146,14 +7160,8 @@ function FM.ApplyShown(out, ctx, key, last)
             elseif f then
                 f.frozenPos = i
                 FM.FrozenTake(f)
-            elseif type(p.took) == "table" then
-                -- (without a station it used up since, FRV-740)
-                Apply(setmetatable({ tools = FM.PickBrings(p, p.took.tools) }, { __index = p.took }), p.key, i, p.char)
-            end
-            for _, list in ipairs({ p.toolsToBuy or EMPTY, p.stationsMade or EMPTY }) do
-                for _, name in ipairs(list) do
-                    if P.toolsBought[name] then P.stationBuyer[name] = P.stationBuyer[name] or p.key end -- (none it used up)
-                end
+            else
+                FM.KeepTaken(p, i)
             end
             local craft = (p.kind == "craft" or p.kind == "wait" or p.kind == "learn") and p.row and p.row.craft
             local owner = craft and FM.CooldownOwner and FM.CooldownOwner(craft)
@@ -7346,7 +7354,7 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
         -- the plan's other picks stay as they are (FRV-646): they keep what they were planned with
         for i, p in ipairs(out.picks or EMPTY) do
             if not p.extra and not p.frozen and not p.hiddenNow and p.key ~= old.key and type(p.took) == "table" then
-                Apply(p.took, p.key, i, p.char)
+                FM.KeepTaken(p, i)
             end
         end
         -- the materials it has for its crafts still to make are its own: at least those, also while a purchase is on its

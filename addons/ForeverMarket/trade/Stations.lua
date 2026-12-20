@@ -120,17 +120,24 @@ function FM.StationToBuy(pick, s, logged, upTo)
     return all + mail <= 0 and (pick.char or not FM.StationPlaced(s.key)) and 1 or 0
 end
 
--- The pick of the plan shown with this item that has a place in it
-local function PlanPick(key)
+-- The pick shown with this item, one out of scope too (it has a number as well)
+local function ShownPick(key)
     for _, p in ipairs(key and type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
         if p.key == key and p.rank then return p end
     end
     return nil
 end
 
+-- Whether the pick that is to get a station for this one still does: shown, not hidden, not completed, and no pick out
+-- of scope unless this one is out of scope too (a group out of scope shares its own)
+local function Gets(pick, s)
+    local of = ShownPick(s.from)
+    return of ~= nil and not of.hiddenNow and (not of.extra or pick.extra == true) and not (FM.PickDone and FM.PickDone(of))
+end
+
 -- How a pick's station is now: as its plan saw it (how), or what became of it since: held, placed, "bought" (on its way),
 -- "gone" (you had or bought one, and it is neither yours nor standing any more), "left" (the pick that was to get it is
--- completed or no pick of the plan shown any more). One it bought and you used up after that is to buy again ("buy")
+-- completed or no pick of the plan any more: Gets). One it bought and you used up after that is to buy again ("buy")
 local function Now(pick, s)
     if not pick.char and FM.StationPlaced(s.key) then return "placed" end
     local all, _, mail = Yours(s.key)
@@ -141,25 +148,32 @@ local function Now(pick, s)
     elseif s.how == "held" or s.how == "placed" or s.how == "short" then
         return "gone"
     elseif s.how == "ride" and s.from and type(FM.trade) == "table" and type(FM.trade.picks) == "table" then
-        local of = PlanPick(s.from)
-        if not of or FM.PickDone and FM.PickDone(of) then return "left" end
+        if not Gets(pick, s) then return "left" end
     end
     return s.how
 end
 
 -- Whether the sniper still buys one of a station for this character (for whatever pick, or your own number): one is enough
 -- for all that need it, so a second click adds none (ui/table/Tooltips.lua ClickUnits, trade/AddPick.lua). Those sent for
--- picks of your other characters are theirs
+-- picks of your other characters are theirs, and an entry that waits for its max units (FRV-506) buys none: a click gives
+-- it its number. The second value: true for a paused entry, which buys it once you resume it (another one would be two)
 function FM.StationSniped(key)
-    if not (FM.IsSniped and FM.IsSniped(key)) then return false end
+    if not (FM.IsSniped and FM.IsSniped(key)) or (FM.SnipeNeedsUnits and FM.SnipeNeedsUnits(key)) then return false end
     local saved = FM.SnipeSaved and FM.SnipeSaved(key)
+    local paused = saved ~= nil and saved.paused == true
     local n = saved and tonumber(saved.n)
-    if not n then return true end
+    if not n then return true, paused end
     local left = n - (tonumber(saved.got) or 0)
     for _, e in ipairs(FM.SnipeTrace and FM.SnipeTrace(key) or EMPTY) do
         if not e.mine then left = left - (tonumber(e.left) or 0) end
     end
-    return left >= 1
+    return left >= 1, left >= 1 and paused
+end
+
+-- Why a click sends no station of a pick whose station the sniper has (FM.StationSniped)
+function FM.StationSnipedText(paused)
+    return paused and "the sniper has the crafting station it needs, paused: resume it there"
+        or "the sniper already buys the crafting station it needs, one is enough"
 end
 
 -- The tools a pick gets that a later pick of the plan can use, of the names in tools (its took.tools): without a station
@@ -195,7 +209,7 @@ end
 
 -- The number of the pick of the plan shown with this item
 local function RankOf(key)
-    local pick = PlanPick(key)
+    local pick = ShownPick(key)
     return pick and pick.rank
 end
 
