@@ -1408,7 +1408,10 @@ H.test("stations in the plan: a Shift+click on two picks that need the same stat
     H.same((Sent(second)), both, "the sniper has none left to buy: one to send")
     entry, traces = { n = 1, got = 0, p = 46900 }, { { pick = "811", left = 1, at = env.clock, mine = false, char = "Alt", sent = 1 } }
     H.same((Sent(second)), both, "one for another character is not yours")
-    -- the click on the pick with nothing else to send says it in the chat
+    -- the one it bought for the first pick is used up and the pick needs another: a click on it adds one
+    entry, traces = { n = 1, got = 1, p = 46900 }, { { pick = "811", left = 0, at = env.clock, mine = true, sent = 1 } }
+    again = FM.TableSnipeTargets(first)
+    H.same({ again[2].key, again[2].units, again[2].add }, { SEWING, 1, 1 }, "to buy again: one more")
     entry, traces = { n = 1, got = 0, p = 46900 }, { { pick = "811", left = 1, at = env.clock, mine = true, sent = 1 } }
     H.eq(FM.StationSniped(SEWING), true, "still to buy")
 end)
