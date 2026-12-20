@@ -130,21 +130,32 @@ local function ScaleOf(frame)
     return scale > 0 and scale or 1
 end
 
--- The scale of a group's windows: its setting, over 100% only as far as its main window (the largest one, with the tabs
--- that hang under the marketplace) still fits the screen, so a window never grows past it
-function FM.WindowScale(which)
-    local key = SCALE_KEY[which]
-    local scale = (FM.SettingClamp(key, FM.GetSettings()[key]) or 100) / 100
+-- The size of a group's main window, unscaled, and how far its tabs hang under it. The marketplace is made when it first
+-- opens, and its other windows (the item history, the help page) can open before it: until then the size it will have
+-- (FM.TableSize, ui/table/Tabs.lua; FRV-720). nil while nothing tells it
+local function MainSize(which)
     local window = main[which]
-    if scale <= 1 or not window then return scale end
-    local width, height = Number(window:GetWidth()), Number(window:GetHeight())
-    local screenW, screenH = Number(UIParent:GetWidth()), Number(UIParent:GetHeight())
-    if not (width and height and screenW and screenH) or width <= 0 or height <= 0 then return scale end
+    if not window then
+        if which == "market" and FM.TableSize then return FM.TableSize() end
+        return nil
+    end
     local hang = 0
     if window.GetClampRectInsets then
         local _, _, _, bottom = window:GetClampRectInsets()
         hang = math_max(0, -(Number(bottom) or 0))
     end
+    return Number(window:GetWidth()), Number(window:GetHeight()), hang
+end
+
+-- The scale of a group's windows: its setting, over 100% only as far as its main window (the largest one, with the tabs
+-- that hang under the marketplace) still fits the screen, so a window never grows past it
+function FM.WindowScale(which)
+    local key = SCALE_KEY[which]
+    local scale = (FM.SettingClamp(key, FM.GetSettings()[key]) or 100) / 100
+    if scale <= 1 then return scale end
+    local width, height, hang = MainSize(which)
+    local screenW, screenH = Number(UIParent:GetWidth()), Number(UIParent:GetHeight())
+    if not (width and height and screenW and screenH) or width <= 0 or height <= 0 then return scale end
     return math_max(1, math_min(scale, screenW / width, screenH / (height + hang)))
 end
 

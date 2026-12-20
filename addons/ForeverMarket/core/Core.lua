@@ -203,7 +203,7 @@ FM.DEFAULTS = {
     snipeOfferSound = false, snipeOfferSoundKit = "MAP_PING", snipeOfferChannel = "SFX", snipeOfferGap = 1,
     snipePurchaseSound = false, snipePurchaseSoundKit = "LOOT_WINDOW_COIN_SOUND", snipePurchaseChannel = "SFX",
     snipePurchaseGap = 1,
-    snipeOfferFlash = false, -- "Flash the taskbar icon on an offer" (FRV-599): as often as the offer's sound
+    snipeOfferFlash = false, -- "Flash the taskbar icon on an offer" (FRV-599): at each new offer, the sound on or off
     -- sniper: Settings > Sniper > Price thresholds (FRV-558, trade/SnipePrice.lua): what a snipe from the marketplace's
     -- table adds to the table's price, one section per tab the click comes from (FM.SNIPE_THR_SECTIONS), each a % of
     -- the price (PctOn, Pct: one decimal) and / or an amount in copper (AmountOn, Amount), with both checked combined by

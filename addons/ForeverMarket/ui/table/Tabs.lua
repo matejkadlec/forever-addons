@@ -536,6 +536,12 @@ function TAB_STRIP.SizeFonts(px)
     end
 end
 
+-- The window's size, unscaled, and how far its tabs hang under it, also before it was made (FM.WindowScale in
+-- ui/Layers.lua, FRV-720): as deep as TAB_STRIP.Apply clamps it
+function FM.TableSize()
+    return W, T.H, math.ceil(TAB_STRIP.hang * TAB_STRIP.sizes[TAB_STRIP.InUse()].scale)
+end
+
 -- The tab size and font in use on every tab of f: its scale, its labels' fonts (TAB_STRIP.SizeFonts), the label's
 -- region as high as its font (the template's is 10 px), the join line 1 px wide on the screen, and the window's clamp
 -- to the screen as deep as the tabs reach. Returns the scale
