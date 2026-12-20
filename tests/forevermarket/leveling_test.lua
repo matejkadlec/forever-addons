@@ -381,11 +381,11 @@ H.test("level up: the candidates: a known recipe costs nothing to learn, a way's
     Read()
     H.eq(byKey["101"].ahNet, nil, "not known: the vendor")
     FM.ItemStacks = stacks
-    -- one odd listing far above the usual price (CapSell: capped the listing, sell the usual): the usual price counts
+    -- one odd listing far above its last days (JudgeSell: capped the listing, sell what it counts at): the lower one counts
     rows[3].buyersDay, rows[3].sell, rows[3].capped = 60, 100, 800
     cands = FM.LevelCandidates({ char = CHAR, name = "Blacksmithing", skill = 1, current = true })
     for _, c in ipairs(cands) do byKey[c.key] = c end
-    H.eq(byKey["103"].ahNet, 95, "a cornered listing: the usual price after the cut")
+    H.eq(byKey["103"].ahNet, 95, "a cornered listing: what it counts at, after the cut")
     -- the route over them starts at the character's skill and buys 102's recipe once
     local route = FM.LevelPlan(cands, 1, 60)
     H.eq(route.from, 1, "from skill 1")

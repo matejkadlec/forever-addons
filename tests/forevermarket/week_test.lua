@@ -10,6 +10,14 @@
 --     price does not count; fewer than 3 days that count: no week
 --   * share: the weight of the days in profit over the weight of all that count
 --   * Learn's row reads sell7, cost7, profit7 and p1g7 from it (row.week); with too few days it has none of them
+-- The price an item is judged at (FRV-780, FM.JudgedPrice):
+--   * its history: the same weights on the product's days alone (FM.WeighDays), none with fewer than 3
+--   * a price now at or under it, or without one: the price now. Over it: history + 0.5 x guard x (now - history), at most
+--     1.5 x history; the guard by the units bought in the last 8 hours per unit judged: 30 and more 1, 10 0.7, 5 0.4, 2
+--     0.2, under 2 none. It never falls when the price now rises
+--   * the craft rows of a pass, an older scan it estimates and the Sell tab all ask it (a variant: sell_test.lua)
+-- The usual price (FRV-781, FM.UsualPrice): the median of the days with a price, of an even number the lower one in the
+--   middle; its 4th value is how many days, 3 at least
 
 local H = require("harness")
 local F = require("fixtures")
@@ -263,4 +271,145 @@ H.test("recipe week: a Learn row with fewer than 3 days has no week and no numbe
     local row = LearnRow(FM)
     H.eq(row ~= nil, true, "still on the Learn tab")
     H.same({ row.week, row.sell7, row.cost7, row.profit7, row.p1g7 }, {}, "nothing to show")
+end)
+
+---------------------------------------------------------------- the usual price of a short history (FRV-781)
+
+H.test("usual price: the lower median of an even number of days, the days counted", function()
+    local FM, r = Load()
+    local function Usual(prices)
+        r.items["1"] = Days(prices)
+        local usual, _, _, days = FM.UsualPrice("1", FM.Now())
+        return { usual, days }
+    end
+    H.same(Usual({ 400, 100 }), {}, "2 days: none")
+    H.same(Usual({ 300, 100, 200 }), { 200, 3 }, "3 days")
+    H.same(Usual({ 400, 100, 300, 200 }), { 200, 4 }, "4 days: the lower of 200 and 300")
+    H.same(Usual({ 500, 400, 100, 300, 200 }), { 300, 5 }, "5 days")
+    H.same(Usual({ 600, 500, 400, 100, 300, 200 }), { 300, 6 }, "6 days: the lower of 300 and 400")
+    H.same(Usual({ 700, 600, 500, 400, 100, 300, 200 }), { 400, 7 }, "7 days")
+    -- the Gloves of the Greatfather on 19 December 2026 (oldest first: 10g 64s 49c, 5g, 4g 69s 98c, 7g 28s)
+    H.same(Usual({ 72800, 46998, 50000, 106449 }), { 50000, 4 }, "the Gloves: 5g, not 7g 28s")
+    H.same({ FM.UsualFullWeek({ usualDays = 4 }), FM.UsualFullWeek({ usualDays = 7 }), FM.UsualFullWeek({}) }, { false, true, false },
+        "only 7 days make a dip")
+end)
+
+---------------------------------------------------------------- the price an item is judged at (FRV-780)
+
+H.test("judged price: the price now under its history, part of the rise over it, by its buyers", function()
+    local FM = Load()
+    local function Judged(now, history, buyers, units) return (FM.JudgedPrice(now, history, buyers, units)) end
+    H.same({ Judged(9000, 10000, 0), Judged(10000, 10000, 0), Judged(15000, nil, 0) }, { 9000, 10000, 15000 },
+        "under it, at it, and without a history: the price now")
+    H.same({ Judged(15000, 10000, 30), Judged(15000, 10000, 10), Judged(15000, 10000, 5), Judged(15000, 10000, 2), Judged(15000, 10000, 1) },
+        { 12500, 11750, 11000, 10500, 10000 }, "30, 10, 5, 2 and 1 bought")
+    H.eq(Judged(50000, 10000, 30), 15000, "at most 150% of the history")
+    H.same({ Judged(15000, 10000, 30, 3), select(2, FM.JudgedPrice(15000, 10000, 30, 3)) }, { 11750, 0.7 }, "3 units for 30 buyers: 10 each")
+    H.eq((FM.JudgedPrice(300, 50, 0, 1, 100)), 100, "never under what an auction of it must ask")
+end)
+
+H.test("judged price: it never falls when the price now rises", function()
+    local FM = Load()
+    for _, buyers in ipairs({ 0, 1, 2, 5, 10, 30, 500 }) do
+        local before = 0
+        for now = 10000, 40000, 50 do -- 100% to 400% of the history, over 125% of any usual price too
+            local judged = FM.JudgedPrice(now, 10000, buyers, 1)
+            H.eq(judged >= before and judged <= now and judged >= 10000, true, buyers .. " buyers, " .. now .. " now: " .. judged)
+            before = judged
+        end
+    end
+end)
+
+-- The maintainer's case (FRV-776), 20 December 2026: the cheapest 7g 29s 83c, 1 bought in 8 hours
+H.test("judged price: the Gloves of the Greatfather at 5g 22s 52c, the Sell tab's List at too", function()
+    local FM, r = Load()
+    r.items["17721"] = Days({ 42547, 72800, 46998, 50300, 106449 })
+    H.eq((FM.UsualPrice("17721", FM.Now())), 50300, "usual 5g 3s")
+    local today = FM.UsualDay(FM.Now())
+    local prices = FM.DayPrices("17721", FM.Now())
+    local history, days = FM.WeighDays(prices, 50300, today)
+    H.same({ history, days }, { 52252, 5 }, "the two dear days count 6g 28s 75c, the last 3 days double")
+    H.eq((FM.JudgedPrice(72982, history, 1)), 52252, "1 buyer: nothing of the rise")
+    local sell, src, usual, _, from, why = FM.SellListAt("17721", { ladder = { { 72983, 1 }, { 80000, 2 } }, qty = 3 })
+    H.same({ sell, src, usual, from }, { 52252, "blend", 50300, 5 }, "List at")
+    H.eq((why:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")),
+        "its average of 5 of the last 7 days (cheapest now 7g 29s 82c, 0 bought in 8h)", "and why")
+    sell, src, _, _, _, why = FM.SellListAt("17721", { ladder = { { 72983, 1 } }, qty = 2, own = 1, ownMin = 40000 })
+    H.same({ sell, src, why }, { 40000, "own", nil }, "your own cheaper auction is not undercut")
+    sell, src = FM.SellListAt("17721", { ladder = { { 45000, 1 } }, qty = 1 })
+    H.same({ sell, src }, { 44999, "ah" }, "under its last days: 1c under the cheapest")
+    -- too few days: no history
+    H.same({ FM.WeighDays({ [today - 1] = 100, [today - 2] = 100 }, nil, today) }, { nil, 2 }, "2 days: none")
+    H.eq((FM.WeighDays({ [today - 1] = 100, [today - 2] = 100, [today - 5] = 400 }, 100, today)), 105, "400 counts 125, half as much")
+end)
+
+H.test("judged price: an item nobody lists is judged at its last price, and the words do not call it listed", function()
+    local FM, r = Load()
+    r.items["1"] = Days({ 42547, 72800, 46998, 50300, 106449 })
+    local sell, src, _, _, _, why = FM.SellListAt("1", nil)
+    H.same({ sell, src, why }, { 42547, "last", nil }, "the last price, under its last days")
+    r.items["2"] = Days({ 72983, 42547, 72800, 46998, 50300 })
+    sell, src, _, _, _, why = FM.SellListAt("2", nil)
+    H.same({ sell, src }, { 54237, "blend" }, "over them")
+    H.eq((why:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")),
+        "its average of 5 of the last 7 days (last seen at 7g 29s 83c, none listed now, 0 bought in 8h)", "and why")
+end)
+
+-- The belt's records of 5 days, 4 hours apart at 21s, with `rise` = { [scans ago] = { price, units bought } } for the newest
+local function BeltRecords(rise)
+    local list = {}
+    for i = 29, 0, -1 do
+        local f, at = {}, rise[i] or { 2100, 40 }
+        for k = 1, 22 do f[k] = "" end
+        f[1], f[2], f[3], f[7], f[9] = "r" .. B(NOW_MINUTES - i * 240), B(at[1]), B(60), B(at[1]), B(240)
+        f[10], f[11], f[12], f[22] = B(at[2]), B(3), B(at[2] * at[1]), B(at[2])
+        list[#list + 1] = table.concat(f, ",")
+    end
+    return table.concat(list, ";")
+end
+
+-- A pass with the belt listed at `price`
+local function BeltRow(price, rise, scans)
+    local FM, env = M.Load()
+    local r = FM.R()
+    r.items[M.BELT].d = BeltRecords(rise)
+    r.last.fp[M.BELT] = F.Fingerprint({ owner = "x1", count = 30, buyout = price * 30, band = 3 })
+    if scans then r.scans = scans end
+    FM.RequestPass("refresh")
+    M.Settle(FM, env)
+    for _, row in ipairs(FM.trade.crafts) do
+        if row.key == M.BELT and not (row.craft and row.craft.other) then return row, FM, env end
+    end
+end
+
+H.test("judged price: a craft row of the pass keeps the price now, its history and why", function()
+    -- 60 bought in the last 8 hours (the scans now and 4 hours ago)
+    local row = BeltRow(3000, { [0] = { 3000, 30 }, [1] = { 3000, 30 }, [2] = { 2100, 500 } })
+    H.same({ row.sell, row.sellSrc, row.capped, row.history, row.usual, row.usualDays, row.buyers8 },
+        { 2550, "blend", 2999, 2100, 2100, row.usualDays, 60 }, "half way from 21s to 29s 99c")
+    H.eq(row.usualDays >= 3 and row.usualDays < 7, true, "from the days of its records")
+    Near(row.profit, 2550 * 0.95 - row.cost, "Profit at the judged price")
+    -- 2 bought: a fifth of the half
+    row = BeltRow(3000, { [0] = { 3000, 1 }, [1] = { 3000, 1 } })
+    H.same({ row.sell, row.buyers8 }, { 2190, 2 }, "2 bought")
+    -- just over 125% of the usual price it was 21s until 1.206, just under it the price now
+    local under = BeltRow(2620, { [0] = { 2620, 10 }, [1] = { 2620, 0 } }).sell
+    local over = BeltRow(2640, { [0] = { 2640, 10 }, [1] = { 2640, 0 } }).sell
+    H.eq(over >= under and under > 2100, true, "no fall at 125%: " .. under .. ", " .. over)
+    -- under its last days: the price now, nothing kept
+    row = BeltRow(2000, { [0] = { 2000, 40 } })
+    H.same({ row.sell, row.sellSrc, row.capped, row.history }, { 1999, "ah", nil, 2100 }, "19s 99c")
+end)
+
+H.test("judged price: an older scan the pass estimates is judged by the buyers of its own 8 hours", function()
+    local stamp = "r" .. B(NOW_MINUTES - 240)
+    -- 4 hours ago: 30s, 5 bought then and none 4 hours before; since then 500
+    local _, FM = BeltRow(2000, { [0] = { 2000, 500 }, [1] = { 3000, 5 }, [2] = { 2100, 0 } }, { stamp .. ",fm" })
+    local line
+    for _, entry in ipairs(FM.R().track.h) do
+        if entry:find("^" .. B(NOW_MINUTES - 240) .. "|~|") then line = entry end
+    end
+    H.eq(line ~= nil, true, "a line for the older scan")
+    local sell = FM.Dec(line:match("[|;]" .. M.BELT .. ":[^:]*:([^:]*):"))
+    H.eq(sell, 2280, "21s + 0.5 x 0.4 x (29s 99c - 21s)")
 end)

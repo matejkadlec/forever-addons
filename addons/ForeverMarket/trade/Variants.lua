@@ -25,7 +25,6 @@ local table_sort = table.sort
 
 local SINGLE_FLOOR = 100 -- 1s: the least an auction of an item that does not stack may ask (trade/Sources.lua)
 local CUT = 0.05         -- the AH's cut of a sale
-local SELL_CAP = 1.25    -- List at stays under this share of the usual price, as FM.SellListAt's
 local SLICE_MS = 4       -- work of one frame while a day is recorded
 
 local function IsNumber(v)
@@ -97,7 +96,8 @@ local function Days()
     return rules.USUAL_DAYS or 7, rules.USUAL_MIN_DAYS or 3
 end
 
-local history, historyOf, historyDay = {}, nil, nil -- [key] = { [bonus] = { the days' prices }, today = { [bonus] = price } }
+-- [key] = { days = { [bonus] = { the days' prices } }, byDay = { [bonus] = { [FM.UsualDay] = price } }, today = { [bonus] = price } }
+local history, historyOf, historyDay = {}, nil, nil
 
 local function Forget()
     history, historyOf = {}, nil
@@ -111,7 +111,7 @@ local function History(key)
     if historyOf ~= all or historyDay ~= today then history, historyOf, historyDay = {}, all, today end
     local h = history[key]
     if h then return h end
-    h = { days = {}, today = {} }
+    h = { days = {}, byDay = {}, today = {} }
     history[key] = h
     local back = Days()
     for day, items in pairs(all) do
@@ -123,8 +123,9 @@ local function History(key)
                 if ago == 0 then
                     h.today[bonus] = price
                 else
-                    h.days[bonus] = h.days[bonus] or {}
+                    h.days[bonus], h.byDay[bonus] = h.days[bonus] or {}, h.byDay[bonus] or {}
                     table.insert(h.days[bonus], price)
+                    h.byDay[bonus][today - ago] = price
                 end
             end
         end
@@ -133,12 +134,12 @@ local function History(key)
 end
 
 -- What a variant usually costs: the median of its days before today, today's price while there is no earlier day; second
--- value on how many of those days it was listed
+-- value on how many of those days it was listed, third its price on each ({ [FM.UsualDay] = copper }, nil without one)
 function FM.VariantUsual(key, bonus)
     local h = bonus and History(key)
     if not h then return nil, 0 end
     local days = h.days[bonus]
-    if days and days[1] then return Median(days), #days end
+    if days and days[1] then return Median(days), #days, h.byDay[bonus] end
     return h.today[bonus], 0
 end
 
@@ -316,9 +317,9 @@ end
 
 -- The price of one variant (bonus nil: an item whose "of the ..." is not told, "": one that has none): { listAt, src,
 -- usual, days, floor, ladder, ownMin, at (of the search, nil: the snapshot), unread, sisters, short (the search brought
--- only the cheapest part of a longer list, without the variant: it may be listed further on) }. src as FM.SellListAt's ("ah" 1c under the cheapest
--- auction of others of this variant, "usual", "own"), "history" = none listed, its usual price, "est" = an estimate from
--- the other variants; listAt is never nil. partSince: FM.LiveAnswer's
+-- only the cheapest part of a longer list, without the variant: it may be listed further on), why }. src as FM.SellListAt's ("ah" 1c under the cheapest
+-- auction of others of this variant, "blend" with why, "own"), "history" = none listed, its usual price, "est" = an
+-- estimate from the other variants; listAt is never nil. partSince: FM.LiveAnswer's
 function FM.VariantPrice(key, bonus, partSince)
     local found = Searched(key, bonus, partSince)
     local upTo = found and not found.told and found.upTo or nil -- the variant is not listed under this price
@@ -334,13 +335,22 @@ function FM.VariantPrice(key, bonus, partSince)
     -- auctions whether one of yours is further on
     if short and scanned and scanned.sisters then out.sisters = scanned.sisters end
     if bonus and (short or not out.at) then out.ownMin = out.ownMin or OwnCheapest(key, bonus, upTo) end
-    local usual, days = FM.VariantUsual(key, bonus)
+    local usual, days, byDay = FM.VariantUsual(key, bonus)
     out.usual, out.days, out.floor = usual, days, SINGLE_FLOOR
-    local _, minDays = Days()
     local sell, src
     if from.ladder[1] then
         sell, src = math_max(SINGLE_FLOOR, from.ladder[1][1] - 1), "ah"
-        if usual and days >= minDays and sell > usual * SELL_CAP then sell, src = math_max(SINGLE_FLOOR, math_floor(usual)), "usual" end
+        -- over the variant's own last days it is judged as an item is (FM.JudgedPrice), by the buyers of the item: its
+        -- records do not tell which variant was bought
+        local past = byDay and FM.WeighDays(byDay, usual, FM.UsualDay(FM.Now()))
+        if past and sell > past then
+            local bought = FM.ItemDemand(key, math_floor((FM.Now() - FM.EPOCH) / 60)).buyers.last8
+            local judged = FM.JudgedPrice(sell, past, bought, 1, SINGLE_FLOOR)
+            if judged < sell then
+                out.why = FM.JudgedText(judged, sell, past, bought, days)
+                sell, src = judged, "blend"
+            end
+        end
     elseif not out.ownMin then
         if usual then
             sell, src = math_max(SINGLE_FLOOR, math_floor(usual)), "history"
@@ -352,7 +362,7 @@ function FM.VariantPrice(key, bonus, partSince)
     -- own price is taken for yours
     local mine = out.ownMin and not out.at and (FM.R().last or {}).source == "api" and from.ladder[1]
         and from.ladder[1][1] == out.ownMin
-    if out.ownMin and (not sell or mine or out.ownMin < sell) then sell, src = out.ownMin, "own" end
+    if out.ownMin and (not sell or mine or out.ownMin < sell) then sell, src, out.why = out.ownMin, "own", nil end
     out.listAt, out.src = sell, src
     return out
 end

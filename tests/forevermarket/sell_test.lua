@@ -3,8 +3,8 @@
 --   * one row per item of your bags that can go to the AH: soulbound, bind on pickup and quest items never show; the
 --     units of all its stacks summed, the bank's in the row tooltip
 --   * List at is the table's rule: 1c under the cheapest auction of others (the latest snapshot, or a search newer than
---     it), at least 1s for an item that does not stack, the usual price when the price is over 125% of it, never under
---     your own cheapest auction; Length 8h when 100+ units circulate in 24h, else 24h; You get = all units after 5%
+--     it), at least 1s for an item that does not stack, a price over its last days in part (FM.JudgedPrice, FRV-780;
+--     week_test.lua), never under your own cheapest auction; Length 8h when 100+ units circulate in 24h, else 24h; You get = all units after 5%
 --   * at the AH a selected row is searched through the shared queue and priced from the answer; Post is enabled only
 --     while that answer is younger than 60 s, else the button reads "Check price"
 --   * Post calls PostCommodity(location, duration, units, unit price) or PostItem(location, duration, units, nil,
@@ -35,7 +35,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "scan/Search.lua",
-    "scan/SearchQueue.lua", "trade/Sources.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Crafts.lua", "trade/Cost.lua",
+    "scan/SearchQueue.lua", "trade/Sources.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Crafts.lua", "trade/Cost.lua",
     "trade/Variants.lua", "ui/Filters.lua", "ui/Sell.lua" }
 local LEATHER, SWORD, HEARTH, BOP, LINEN = 2318, 2488, 6948, 9999, 2589
 local NOW_MINUTES = 400000
@@ -715,9 +715,23 @@ H.test("sell tab: a variant nobody lists: its usual price, else an estimate from
     Gear(FM, { { 1002, 1400 }, { 1003, 1200 } })
     local row = RowsById(FM)[E_ID]
     H.same({ row.listAt, row.src, row.usual, row.estimate }, { 6500, "history", 6500, nil }, "the median of its days")
-    -- a dear listing is capped at the usual price
+    -- a dear listing nobody buys counts at the average of its days (FRV-780), and the tooltip says so
     Gear(FM, { { 1001, 20000 } })
-    H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 6500, "usual" }, "over 125% of it: the usual price")
+    row = RowsById(FM)[E_ID]
+    H.same({ row.listAt, row.src, row.usual, row.usualDays }, { 6833, "blend", 6500, 3 }, "60s, 80s and 65s, not the 2g asked now")
+    local dear = Tip(FM, row)
+    H.eq(dear:find("its average of 3 of the last 7 days (cheapest now 1g 99s 99c, 0 bought in 8h)", 1, true) ~= nil, true, dear)
+    H.eq(dear:find("Usual price:  65s 0c (from 3 days)", 1, true) ~= nil, true, dear)
+    -- 30 of the item bought in the last 8 hours: half the rise counts, at most 150% of the average
+    local demand = FM.ItemDemand
+    FM.ItemDemand = function() return { buyers = { last8 = 30 } } end
+    H.same({ FM.VariantPrice(key, "1001").listAt, FM.VariantPrice(key, "1001").src }, { 10250, "blend" }, "at most 150%")
+    Gear(FM, { { 1001, 8001 } })
+    H.eq(FM.VariantPrice(key, "1001").listAt, 7417, "half way from 68s 33c to 80s")
+    Gear(FM, { { 1001, 6801 } })
+    H.same({ FM.VariantPrice(key, "1001").listAt, FM.VariantPrice(key, "1001").src }, { 6800, "ah" }, "under the average: the price now")
+    FM.ItemDemand = demand
+    Gear(FM, { { 1001, 20000 } })
     -- no day of its own: the median of the others' cheapest
     FM.R().gearDays = nil
     H.same({ FM.VariantPrice(key, "").listAt, FM.VariantPrice(key, "").src }, { 20000, "est" }, "one without a suffix: an estimate")

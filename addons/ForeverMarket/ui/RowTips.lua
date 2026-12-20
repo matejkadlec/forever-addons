@@ -359,9 +359,14 @@ function FM.TipSellText(row)
     if not row.sell then return RED .. "no price yet|r" .. GREY .. " (nobody lists it)|r" end
     if row.sellSrc == "own" then return Money(row.sell) .. GREY .. "  only yours are listed|r" end
     if row.sellSrc == "last" then return Money(row.sell) .. GREY .. "  last seen, none listed now|r" end
+    if row.sellSrc == "blend" then
+        -- a craft whose price now is over its last days (FRV-780, trade/Calc.lua JudgeSell): what it counts at and why
+        return Money(row.sell) .. GREY .. "  " .. FM.JudgedText(row.sell, row.capped, row.history, row.buyers8,
+            row.usualDays, row.unlisted) .. "|r"
+    end
     if row.sellSrc == "usual" then
-        -- the AH's price it was capped from: a craft's row.capped, a vendor row's row.ahSell (FRV-343); none known, no "now"
-        local now = row.capped or row.ahSell
+        -- a vendor row: the AH's price it was capped from (row.ahSell, FRV-343); none known, no "now"
+        local now = row.ahSell
         if type(now) ~= "number" then return Money(row.sell) .. GREY .. "  usual price|r" end
         return Money(row.sell) .. GREY .. "  usual price (cheapest now " .. Money(now) .. GREY .. ")|r"
     end

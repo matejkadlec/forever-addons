@@ -12,6 +12,10 @@ local _, FM = ...
 --   the day                 the sale after the AH cut less the materials, per piece at the craft's average yield. A day
 --                           on which the product or a material has no price does not count
 --
+-- The same weights give an item's history, the weighted week of its price alone (FM.WeighDays), and with it the one price
+-- everything that lists an item is judged at (FRV-780, measured in FRV-776): FM.JudgedPrice, for the craft rows
+-- (trade/Calc.lua JudgeSell), the Sell tab (FM.SellListAt) and one "of the ..." variant (trade/Variants.lua)
+--
 -- The constants of the rule; SHARE: the part of the weighted days a good recipe earns on (Learn's Profitable, FM.LearnPays)
 FM.WEEK = {
     DAYS = 7, -- the days before today it reads: at most the 7 of FM.DayPrices
@@ -22,6 +26,13 @@ FM.WEEK = {
     SHARE = 0.8,
     DAY_CLIP = 1.25, -- the product's price of a day: at most this much of its usual price,
     DAY_FLOOR = 0.5, -- and at least this much
+    -- the price now over the history (FM.JudgedPrice)
+    NOW = 0.5, -- how much of the rise counts with buyers enough: the price now then weighs 50%, the last 3 days 30%,
+    -- the 4 before 20%
+    CAP = 1.5, -- at most this much of the history, whatever is asked now
+    GUARD = { { 30, 1 }, { 10, 0.7 }, { 5, 0.4 }, { 2, 0.2 } }, -- { the buyers of the last 8 hours per unit judged
+    -- (FM.Buyers' last8), at least; the part of NOW that counts }; with fewer none of the rise
+    CORNERED = 1.25, -- listings now over this much of the usual price: Picks trusts the pick less ("maybe cornered")
 }
 local WEEK = FM.WEEK
 
@@ -109,6 +120,16 @@ local function MaterialDay(key, day)
     return best
 end
 
+-- A day's price held within DAY_FLOOR to DAY_CLIP of the usual price (none known: as it is)
+local function Clipped(price, usual)
+    if not usual then return price end
+    return math_max(usual * WEEK.DAY_FLOOR, math_min(usual * WEEK.DAY_CLIP, price))
+end
+
+local function DayWeight(day, today)
+    return day >= today - WEEK.RECENT_DAYS and WEEK.RECENT or WEEK.OLDER
+end
+
 local function Week(key, craft)
     local prices, yield = DayPrices(key), FM.CraftYield(craft)
     local usual = FM.UsualNow(key, cache.now)
@@ -118,9 +139,7 @@ local function Week(key, craft)
         local price = prices[day]
         local materials = price and MaterialsCost(craft, day, MaterialDay)
         if materials then
-            if usual then price = math_max(usual * WEEK.DAY_FLOOR, math_min(usual * WEEK.DAY_CLIP, price)) end
-            local d = { day = day, sell = price, cost = materials / yield,
-                weight = day >= cache.today - WEEK.RECENT_DAYS and WEEK.RECENT or WEEK.OLDER }
+            local d = { day = day, sell = Clipped(price, usual), cost = materials / yield, weight = DayWeight(day, cache.today) }
             d.profit = d.sell * (1 - FM.TRADE.AH_CUT) - d.cost
             perDay[#perDay + 1] = d
             weights, sell, cost = weights + d.weight, sell + d.weight * d.sell, cost + d.weight * d.cost
@@ -156,4 +175,55 @@ function FM.WeekShareText(week)
         if d.profit > 0 then won = won + 1 end
     end
     return string_format("In profit on %d of %d days (weighted %d%%)", won, week.days, math_floor(week.share * 100 + 0.5))
+end
+
+---------------------------------------------------------------- the price an item is judged at (FRV-780)
+
+-- An item's history: the weighted average of its prices on the days before today ({ [FM.UsualDay] = copper }), each held
+-- to its usual price as in the week above. Every day with a price counts, also one on which a material has none. Second
+-- value on how many days; nil with fewer than FM.WEEK.MIN_DAYS
+function FM.WeighDays(prices, usual, today)
+    local weights, sum, days = 0, 0, 0
+    for day = today - WEEK.DAYS, today - 1 do
+        local price = prices[day]
+        if price then
+            local weight = DayWeight(day, today)
+            weights, sum, days = weights + weight, sum + weight * Clipped(price, usual), days + 1
+        end
+    end
+    if days < WEEK.MIN_DAYS then return nil, days end
+    return math_floor(sum / weights + 0.5), days
+end
+
+-- The price an item is judged at: the price now (1c under the cheapest listing of others) while it is not over the
+-- item's history, or without one. Over it the rise counts in part, as far as somebody buys at it (a listing at 40g that
+-- nobody takes is no price): history + NOW x guard x (now - history), at most CAP x history. buyers = the units bought
+-- in the last 8 hours, units = how many are judged (1 outside a pick), floor = the least an auction of it may ask.
+-- It never falls when the price now rises. Second value the guard, nil when the price now counts
+function FM.JudgedPrice(now, history, buyers, units, floor)
+    if not history or now <= history then return now, nil end
+    local perUnit, guard = (buyers or 0) / math_max(1, units or 1), 0
+    for _, step in ipairs(WEEK.GUARD) do
+        if perUnit >= step[1] - 1e-9 then
+            guard = step[2]
+            break
+        end
+    end
+    local judged = math_min(history + WEEK.NOW * guard * (now - history), WEEK.CAP * history)
+    return math_min(now, math_max(floor or 1, math_floor(judged + 0.5))), guard
+end
+
+-- Why an item counts under its price now, for the tooltips: "its average of the last 7 days (cheapest now 7g 29s, 1
+-- bought in 8h)", "between its average of the last 7 days, 1g, and the cheapest now, 1g 50s (30 bought in 8h)"; days =
+-- how many of them have a price ("its average of 5 of the last 7 days"); unlisted = nobody lists it, now is the last
+-- price seen ("last seen at 7g 29s, none listed now")
+function FM.JudgedText(judged, now, history, buyers, days, unlisted)
+    local M = FM.MoneyShort or FM.FormatMoney -- as the tooltips write the price it counts at (ui/table/Base.lua)
+    local average = "its average of " .. (days and days < WEEK.DAYS and days .. " of " or "") .. "the last " .. WEEK.DAYS .. " days"
+    local bought = FM.FormatCount(math_floor((buyers or 0) + 0.5)) .. " bought in 8h"
+    if judged <= history then
+        return string_format(unlisted and "%s (last seen at %s, none listed now, %s)" or "%s (cheapest now %s, %s)", average, M(now), bought)
+    end
+    return string_format(unlisted and "between %s, %s, and the last price seen, %s (none listed now, %s)"
+        or "between %s, %s, and the cheapest now, %s (%s)", average, M(history), M(now), bought)
 end

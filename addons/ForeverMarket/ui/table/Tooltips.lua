@@ -132,7 +132,9 @@ local function VendorTooltip(row, onList)
     Line("Profit per unit", P1g(row.unitProfit))
     Line("Min. price", Money(row.minSell) .. GREY .. "  break-even|r" .. FM.TipDepNote(row))
     FM.TipSell(TT, row, FM.TipSellText(row) .. GREY .. "  now, 8h|r")
-    if row.usual then Line("Usual price", Money(row.usual) .. GREY .. "  median daily low, last week|r") end
+    if row.usual then
+        Line("Usual price", Money(row.usual) .. GREY .. "  median daily low, last week" .. FM.UsualDaysText(row.usualDays) .. "|r")
+    end
     FM.TipMarket(TT, row)
 end
 
@@ -185,7 +187,7 @@ local function FlipTooltip(row, onList)
     end
     Sec("why")
     Header("Why")
-    Line("Usual price", Money(row.usual))
+    Line("Usual price", Money(row.usual) .. GREY .. FM.UsualDaysText(row.usualDays) .. "|r")
     local inDip = row.kind ~= "under" -- a Buy-out and a Dip: the whole market under its usual price
     local now = inDip and row.rp or row.top
     if now and row.usual and row.usual > 0 then

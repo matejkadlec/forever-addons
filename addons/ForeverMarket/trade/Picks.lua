@@ -31,7 +31,7 @@ local _, FM = ...
 --     60 s for a recipe to learn; 240 s per plan (the way to the AH and the mailbox, the scan) in the count
 --   * Craft and wait (WaitInfo): the price is 15%+ under its usual level, it was back at 95% of it within the last
 --     24h, and the wait table says it comes back: make now only with materials at most 15% over their usual cost
---     (FRV-346) and list later at 95% of the usual price; units you hold wait as "Stock, wait" (a Dip's units with the
+--     (FRV-346) and list later at 95% of the usual price. Only a usual price from all 7 days makes a dip (FRV-781); units you hold wait as "Stock, wait" (a Dip's units with the
 --     Dip's own count, FRV-344). The gold is tied up longer: the score counts 8 / (8 + the hours it takes)
 --   * one plan for a budget: "Picks [Y] Invest [X] % [ ] | [g] [s] [c] [ ] Profit [P] % [ ] | [g] [s] [c] [ ]" (1.20;
 --     1.35, FRV-95: Y = its picks at most, default 3; the budget X % of your gold, default 90 and at most 100 (90 until
@@ -65,7 +65,11 @@ local _, FM = ...
 --   * linked picks (FRV-722, trade/PickLinks.lua): a pick of the plan that makes a material another pick buys gives it its
 --     units before they are listed. Each pick is judged as if there were no link (its score and place); the gold that
 --     saves goes to the picks after them (FM.SettleLinks), and the plan's totals count each unit once
---   * no loss: at the usual low price (or the lowest of the last 3 days) still a profit
+--   * the sell price (FRV-780, measured in FRV-776; FM.JudgedPrice, trade/Week.lua): the price now while it is not over
+--     the item's history (its last 3 days weigh 100, the 4 before 50, each held to 50% to 125% of its usual price); over
+--     it history + 0.5 x guard x (now - history), at most 1.5 x history, the guard by the units bought in the last 8
+--     hours: 30 and more 1, 10 0.7, 5 0.4, 2 0.2, under 2 none
+--   * no loss: at its history (without one its usual price, else the lowest of the last 3 days) still a profit
 --   * the minimum profit (1.42, FRV-126): the Profit of the Picks row, P % of what one unit costs you (default 10)
 --     and / or an amount of the whole pick, all its units together (1.172, FRV-635; per unit until then; default 1g,
 --     unchecked), both checked the lower by default (a setting); 10c and 3% of the cost were built in before. The amount
@@ -1518,7 +1522,7 @@ end
 ---------------------------------------------------------------- confidence
 
 -- How far a pick's numbers can be trusted (FRV-103): buyers estimated from older records behind a first batch x 0.6,
--- little price history x 0.7, listings at 125%+ of usual ("maybe cornered") x 0.6, estimated prices x 0.8, stock
+-- little price history x 0.7, listings over 125% of usual ("maybe cornered") x 0.6, estimated prices x 0.8, stock
 -- listed by others over 4 days of buyers x 0.85, a material of the plan with under 10 units within 5% of its
 -- cheapest price x 0.9 (trial: the plan's purchases). A price swing over 30% is a note, no factor: the share that
 -- sells in Expected and the batch carry what your own record says
@@ -1536,9 +1540,10 @@ local function Confidence(row, d, b, saturation, notes, trial)
         c = c * 0.7
         notes[#notes + 1] = "little price history"
     end
-    if row.capped then
+    if row.capped and row.usual and row.capped > FM.WEEK.CORNERED * row.usual then
         c = c * 0.6
-        notes[#notes + 1] = string_format("listings now at %s+, usual %s: maybe cornered", M(row.capped), M(row.usual))
+        notes[#notes + 1] = string_format("listings now at %s+, usual %s: maybe cornered, counted at %s", M(row.capped),
+            M(row.usual), M(row.sell))
     end
     if saturation > STOCK_DAYS then
         c = c * 0.85
@@ -1817,12 +1822,12 @@ end
 -- after that record, freshUntil), and the wait table gives the chance P48 that it is back within 2 days and the hours
 -- that takes, by the share of the listed units at the dip price (dipShare) and a flood of listings. gain = what
 -- listing later at T (95% of U) earns over listing now, less the risk that the price does not come back.
--- Returns { pays, U, p, T, P48, hours, gain, dipShare, flood, freshUntil, stale }, or nil (no usual price, nothing
--- listed)
+-- Returns { pays, U, p, T, P48, hours, gain, dipShare, flood, freshUntil, stale }, or nil (no usual price from all 7
+-- days, FRV-781; nothing listed)
 local function WaitInfo(row, d)
     local U = row.usual
     local ladder = Ladder(row.key)
-    if not U or U <= 0 or not ladder[1] then return nil end
+    if not U or U <= 0 or not FM.UsualFullWeek(row) or not ladder[1] then return nil end
     local p = ladder[1][1]
     local w = { U = U, p = p, T = math_floor(TARGET * U) }
     if p > DIP * U then return w end
@@ -2278,11 +2283,15 @@ local function EvaluateCraft(c)
         m = up
         expected = items * (q * evu - (1 - q) * dep) + q * heldGain
     else
-        -- worst case: selling at the usual low (median daily low, last week) when that is under the price now; one
-        -- dip in a scan is not the price you must take, you can wait it out
-        pessSell = math_min(row.sell, row.usual or row.sellMin or row.sell)
+        -- worst case: selling at the price of its last days (row.history, FRV-780; without it the usual price) when that
+        -- is under the price it is judged at: a rise that ends must not make a loss. One dip in a scan is not the price
+        -- you must take, you can wait it out
+        pessSell = math_min(row.sell, row.history or row.usual or row.sellMin or row.sell)
         pessProfit = pessSell * (1 - AH_CUT) - costPerItem
-        if pessProfit <= 0 and not want then return nil, "could lose money at its usual low price" end
+        if pessProfit <= 0 and not want then
+            return nil, row.history and string_format("could lose money at its average price of the last 7 days (%s)", M(row.history))
+                or "could lose money at its usual low price"
+        end
         m = sellNet - costPerItem
         -- the Profit of the Picks row: its amount on all the units the pick sells, what its plan listed already too
         if not want and not Earns(m, costPerItem, items + gone, m * (items + gone) + heldGain) then
@@ -2648,7 +2657,7 @@ local function EvaluateVendor(c)
     -- Sell and Market as on the Vendor flips (FRV-68, ui/RowTips.lua)
     list[#list + 1] = { "s", "sell" }
     SellAtLeastNote(list, row.key, held, heldUnit, heldKnown, row.sell)
-    if row.usual then list[#list + 1] = { "l", "Usual price", M(row.usual) } end
+    if row.usual then list[#list + 1] = { "l", "Usual price", M(row.usual) .. FM.UsualDaysText(row.usualDays) } end
     pick.demand = { perDay = d.perDay, estimated = d.source == "estimated" or nil, sold72 = b.own.sold72 }
     list[#list + 1] = { "s", "market" }
     SellsLine(list, q, share)
@@ -3194,7 +3203,7 @@ local function EvaluateFlip(c)
             or ("  what does not sell, later at 85%" .. (overOne and "; beyond one listing at half" or ""))) .. "|r" },
         { "l", "Profit per item", M(m) .. GREY .. "  at the list price|r" },
         { "h", "Market", "market" },
-        { "l", "Usual price", M(row.usual) .. GREY .. "  the lower of 72h and 7 days|r" },
+        { "l", "Usual price", M(row.usual) .. FM.UsualDaysText(row.usualDays) .. GREY .. "  the lower of 72h and 7 days|r" },
         { "l", "Today", d.todayMedian and M(d.todayMedian) or "?" },
         { "l", "Buyers", d.perDay and string_format("%s per day", Count(d.perDay)) or "?" },
     }) do pick.reasons[#pick.reasons + 1] = line end
@@ -3388,11 +3397,13 @@ local function ListedOut(row)
         from[1] and (": from " .. table_concat(from, " and ")) or "")
 end
 
--- A learned craft whose price is in a dip (its sell price at most 85% of the usual one) that would earn your minimum
--- profit per item (FRV-126) listed at 95% of the usual price: Craft and wait may make it a pick although it earns too
--- little now
+-- A learned craft whose price is in a dip (the price now at most 85% of the usual one, which has a price on all 7 days:
+-- FRV-781) that would earn your minimum profit per item (FRV-126) listed at 95% of the usual price: Craft and wait may
+-- make it a pick although it earns too little now
 local function MayWait(row)
-    if not (row.usual and row.sell and row.cost) or row.sell > DIP * row.usual then return false end
+    if not (row.usual and row.sell and row.cost) or not FM.UsualFullWeek(row) or (row.capped or row.sell) > DIP * row.usual then
+        return false
+    end
     local unit = row.cost / FM.CraftYield(row.craft) -- per unit at the average yield (FRV-412)
     return Earns(math_floor(TARGET * row.usual) * (1 - AH_CUT) - unit, unit)
 end

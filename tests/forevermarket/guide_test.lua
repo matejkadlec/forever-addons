@@ -208,7 +208,7 @@ H.test("guide: the source loads alone, with nothing of the client", function()
         seen[entry.id] = true
     end
     H.eq(FM.GuideWordTip("ppg"), "PPG: profit per 1g invested (materials, or what you buy to resell).", "a word's tooltip")
-    H.eq(FM.GuideWordTip("listAt", "More."), "List at: the price per unit to list at now. More.", "with more after it")
+    H.eq(FM.GuideWordTip("perAuction", "More."), "Sold per auction: only stackable items can be sniped. More.", "with more after it")
 end)
 
 H.test("guide: every tab and list of Items has its entry, every group its line, and no entry is left over", function()

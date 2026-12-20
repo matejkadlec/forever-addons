@@ -39,7 +39,6 @@ local WINDOW_12H = 12 * 60
 local CLEAN_GAP = 480    -- only scan intervals up to 8h tell sales apart from expiries
 local MIN_COVER = 120    -- a sales rate needs at least 2h of such intervals
 local VENDOR_MIN_PROFIT = 10
-local SELL_CAP = 1.25    -- a craft's list price above 125% of its usual price falls back to the usual price
 local FLIP_SLICE = 60    -- items per frame of the flip pass without the client's clock (FRV-567): each parses its records (FM.FlipSignals)
 
 FM.TRADE = { AH_CUT = AH_CUT, MARGIN = MARGIN, BATCH = BATCH }
@@ -181,14 +180,14 @@ local function RecordView(stamp, recordsOf)
 end
 
 -- Stored deep records of an item indexed by stamp ("r..." -> expanded fields), and the older scans its merged records
--- hold (held: stamp -> the merged record, FM.HeldScans from the scan log), cached per pass
+-- hold (held: stamp -> the merged record, FM.HeldScans from the scan log), all of them in order (list), cached per pass
 local function RecordIndex()
     local cache, own = {}, nil
     return function(key)
         local idx = cache[key]
         if idx then return idx end
-        idx = { held = {} }
-        for _, f in ipairs(FM.DetailRecords(FM.R().items[key])) do
+        idx = { held = {}, list = FM.DetailRecords(FM.R().items[key]) }
+        for _, f in ipairs(idx.list) do
             if string_byte(f[1], 1) == 114 then -- "r"
                 idx[f[1]] = f
                 local scans = FM.RecordScans(f)
@@ -876,8 +875,10 @@ local function DayAverages(lows)
     return averages
 end
 
--- Median of the daily lowest prices of the last 7 days (today left out) and of the last 2 of them, and today's: the
--- median of today's scans' minimums so far (FRV-214, nil before today's first scan; it never counts for the usual).
+-- Median of the daily lowest prices of the last 7 days (today left out; of an even number of days the lower of the two
+-- in the middle: an item's first days are its dear ones, FRV-781) and of the last 2 of them, and today's: the median of
+-- today's scans' minimums so far (FRV-214, nil before today's first scan; it never counts for the usual). The 4th value:
+-- on how many of the 7 days it has a price; nil for all four under 3 of them.
 -- Per day: our scans (median of their minimums), else the daily rollup; no other source (FRV-48: Auctionator's daily
 -- lows filled the days without either until 1.32)
 local function UsualOf(lows)
@@ -896,7 +897,8 @@ local function UsualOf(lows)
         end
     end
     if #values < USUAL_MIN_DAYS then return nil end
-    return Median(values), Median(recent), todays[1] and Median(todays) or nil
+    table_sort(values)
+    return values[math_floor((#values + 1) / 2)], Median(recent), todays[1] and Median(todays) or nil, #values
 end
 
 -- The usual price of an item at now (UsualOf); records: its FM.DetailRecords when the caller has them already (the Items
@@ -905,6 +907,23 @@ local function UsualPrice(key, now, records)
     return UsualOf(DayLows(key, now, records))
 end
 FM.UsualPrice = UsualPrice
+
+-- Whether a row's usual price comes from all 7 days. Only then is a price under it a dip that Picks may wait for
+-- (FRV-781): from 3 to 6 days it is about a third too high at the median, so an ordinary price looks like a dip
+function FM.UsualFullWeek(row)
+    return (row.usualDays or 0) >= USUAL_DAYS
+end
+
+-- " (from 4 days)" after a usual price that comes from fewer than 7 days, else ""
+function FM.UsualDaysText(days)
+    if not days or days < 1 or days >= USUAL_DAYS then return "" end
+    return string_format(" (from %d day%s)", days, days == 1 and "" or "s")
+end
+
+-- An item's history at its daily averages (FM.WeighDays, trade/Week.lua), nil with too few days
+local function HistoryOf(averages, usual, today)
+    return FM.WeighDays and (FM.WeighDays(averages, usual, today)) or nil
+end
 
 -- On how many of the USUAL_DAYS days before today a deep scan or a feed import was saved (FRV-419: the Flip tab's
 -- empty text; a usual price needs USUAL_MIN_DAYS of them). The answer is kept while the scan log and the day stay
@@ -1108,12 +1127,14 @@ end
 -- flip rule): the units each record's buyers took (FM.BoughtUnits, core/Store.lua: soldLow, field 22, a relist burst
 -- capped; one copy for this and the merge of records, FRV-436) over the minutes of scan intervals up to 8h. records =
 -- FM.DetailRecords. Returns { perDay (nil under 2h of such intervals), intervals (scans with a buy: a merged record's
--- field 24), auctions (their auctions), oldStyle (a record without soldLow counted) }
+-- field 24), auctions (their auctions), oldStyle (a record without soldLow counted), last8 (the units bought in the
+-- scans of the last 8 hours: who buys at the price now, the guard of FM.JudgedPrice) }
 local BUYERS_WINDOW = 72 * 60
+local BUYERS_NOW = 8 * 60
 function FM.Buyers(records, nowMinutes)
     local since = nowMinutes - BUYERS_WINDOW
     local bought, cover, prevQty, oldStyle = 0, 0, nil, false
-    local out = { intervals = 0, auctions = 0 }
+    local out = { intervals = 0, auctions = 0, last8 = 0 }
     for _, f in ipairs(records) do
         local isDeep = string_byte(f[1], 1) == 114 -- "r"
         local minutes = Dec(string_sub(f[1], 2))
@@ -1127,6 +1148,7 @@ function FM.Buyers(records, nowMinutes)
                     if old then oldStyle = true end
                     if units > 0 then
                         bought = bought + units
+                        if minutes > nowMinutes - BUYERS_NOW then out.last8 = out.last8 + units end
                         out.intervals = out.intervals + (FM.RecordScans(f) > 1 and (Dec(f[24]) or 1) or 1)
                         out.auctions = out.auctions + (Dec(f[11]) or 0)
                     end
@@ -1364,7 +1386,7 @@ function FM.FlipSignals(key, now, p, records)
         if type(v) == "table" then v = FlipMedian(v) end
         if v then values[#values + 1] = v end
     end
-    if #values >= USUAL_MIN_DAYS then st.u7d = FlipMedian(values) end
+    if #values >= USUAL_MIN_DAYS then st.u7d, st.u7dDays = FlipMedian(values), #values end
     st.today = FlipMedian(todays)
     local U = FM.FlipUsual(st)
     if U then
@@ -1742,7 +1764,8 @@ end
 -- one item the flips parsed last, whose row asks for the rest
 
 -- The numbers of an item in the pass that runs: { ref (RefOf, false: none), last (NewestPrice, false), usual
--- (UsualPrice, false), days (DayAverages), sold12, soldWide (SoldLatest), demand (DemandOf) }, its flip signals kept with FlipSignalsOf; nil
+-- (UsualPrice, false), usualDays (the days it comes from), days (DayAverages), history (HistoryOf), sold12, soldWide
+-- (SoldLatest), demand (DemandOf) }, its flip signals kept with FlipSignalsOf; nil
 -- between passes. endT, hours: the snapshot's time and the window of the reference price asked for, nil too when they
 -- are not the pass's. An item whose records change while the pass runs is read again. "Past 3 days" after scans the pass
 -- never saw (Backfill) reads whole records once more
@@ -1758,8 +1781,10 @@ Reading = function(key, endT, hours)
     e.ref = pr.hours > 0 and RefOf(key, pr.view.t, pr.hours, records) or false
     e.last = NewestPrice(records, key) or false
     local lows = DayLows(key, pr.now, records)
-    e.usual = UsualOf(lows) or false
+    local usual, _, _, usualDays = UsualOf(lows)
+    e.usual, e.usualDays = usual or false, usualDays
     e.days = DayAverages(lows)
+    e.history = HistoryOf(e.days, usual, lows.today)
     e.sold12, e.soldWide = SoldLatest(key, pr.nowMinutes, records)
     e.demand = DemandOf(records, pr.nowMinutes)
     local p = pr.view.Get(key)
@@ -1775,13 +1800,26 @@ function FM.ItemDemand(key, nowMinutes)
     return e and e.demand or DemandOf(FM.DetailRecords(FM.R().items[key]), nowMinutes)
 end
 
--- The usual price of an item (UsualPrice's first value) at now: the pass's when that is the one running
+-- The usual price of an item at now and the days it comes from (UsualPrice's first and 4th value): the pass's when that
+-- is the one running
 local function UsualNow(key, now)
     local e = reader and reader.now == now and Reading(key)
-    if e then return e.usual or nil end
-    return (FM.UsualPrice(key, now))
+    if e then return e.usual or nil, e.usualDays end
+    local usual, _, _, days = FM.UsualPrice(key, now)
+    return usual, days
 end
 FM.UsualNow = UsualNow
+
+-- What the price of an item at now is judged by (FM.JudgedPrice): its usual price, the days that comes from, its history
+-- and the units bought in the last 8 hours; the pass's numbers when that is the one running
+local function JudgedBy(key, now)
+    local e = reader and reader.now == now and Reading(key)
+    if e then return e.usual or nil, e.usualDays, e.history, e.demand.buyers.last8 end
+    local records = FM.DetailRecords(FM.R().items[key])
+    local lows = DayLows(key, now, records)
+    local usual, _, _, days = UsualOf(lows)
+    return usual, days, HistoryOf(DayAverages(lows), usual, lows.today), FM.Buyers(records, Minutes(now)).last8
+end
 
 -- An item's average cheapest price on each of the 7 days before today that has one (DayAverages) at now, { [FM.UsualDay]
 -- = copper }: the pass's when that is the one running
@@ -1807,6 +1845,7 @@ local function FlipRow(key, p, now, t, any, ladder, live)
     f.live = live and live.t or nil
     f.strategy = FLIP.NAME[f.kind]
     f.usual, f.u72, f.u7d, f.today = f.U, st.u72, st.u7d, st.today
+    f.usualDays = f.U == st.u7d and st.u7dDays or nil -- (for its tooltip; the 72h median counts no days)
     f.buyers, f.qty, f.own, f.under = st.buyers, p.qty, p.own, under
     -- On AH from the search: its units of others and yours
     if live and not live.partial then
@@ -2081,7 +2120,7 @@ local function Chain(steps, onDone, first)
     run()
 end
 
-local CapSell
+local JudgeSell
 
 local function Backfill(sources, latestMinutes, nowMinutes, done)
     local r = FM.R()
@@ -2110,31 +2149,34 @@ local function Backfill(sources, latestMinutes, nowMinutes, done)
     local recordsOf = RecordIndex()
     Sliced(stamps, 1, Safe(function(stamp)
         local view = RecordView(stamp, recordsOf)
-        local rows = {}
+        local rows, minutes = {}, Dec(string_sub(stamp, 2))
+        local function BoughtThen(key) return FM.Buyers(recordsOf(key).list, minutes).last8 end
         for _, craft in ipairs(sources.crafts) do
             local row = CraftRow(craft, view)
-            CapSell(row)
+            JudgeSell(row, BoughtThen)
             rows[#rows + 1] = row
         end
-        AddHistory(Dec(string_sub(stamp, 2)), "~", rows)
+        AddHistory(minutes, "~", rows)
     end), done)
 end
 
--- One odd listing far above the usual price (the only one left) is not what an item sells for:
--- list at the usual price then (median daily low of the last week). Usual prices are cached per pass.
-local usualCache, usualNow = {}, 0
-CapSell = function(row)
+-- The price a craft row is judged at (FM.JudgedPrice, FRV-780; until 1.206 the price now up to 125% of the usual price,
+-- the usual price over it): a price now over the item's last days counts as far as it finds buyers. The row keeps its
+-- usual price with the days it comes from (row.usual, row.usualDays), its history (row.history) and, judged lower than the
+-- price now, that price (row.capped), the units bought in the last 8 hours (row.buyers8) and row.sellSrc = "blend". Your
+-- own listing's price stays. judgeNow: the pass's time. boughtThen(key): those units at an older scan (Backfill), whose
+-- row is judged against the history of now, as the rows of the pass
+local judgeNow = 0
+JudgeSell = function(row, boughtThen)
     if not row.sell or row.sellSrc == "own" then return end
-    local usual = usualCache[row.key]
-    if usual == nil then
-        usual = UsualNow(row.key, usualNow) or false
-        usualCache[row.key] = usual
-    end
-    row.usual = usual or nil
-    if usual and row.sell > usual * SELL_CAP then
-        row.capped = row.sell
-        row.sell = math_max(row.floor or 1, math_floor(usual))
-        row.sellSrc = "usual"
+    local bought
+    row.usual, row.usualDays, row.history, bought = JudgedBy(row.key, judgeNow)
+    if not row.history or row.sell <= row.history then return end
+    if boughtThen then bought = boughtThen(row.key) end
+    local judged = FM.JudgedPrice(row.sell, row.history, bought, 1, row.floor)
+    if judged < row.sell then
+        row.unlisted = row.sellSrc == "last" or nil -- (for the tooltip: the price now is the last one seen)
+        row.capped, row.sell, row.sellSrc, row.buyers8 = row.sell, judged, "blend", bought
         row.profit, row.p1g, row.maxMat, row.mainKey, row.payback = nil, nil, nil, nil, nil
         FM.DeriveCraft(row)
     end
@@ -2593,7 +2635,7 @@ local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy
 FM.PICK_FIELDS = PICK_FIELDS
 
 -- The craft numbers "Past 3 days" averages stay the latest scan's alone (FRV-196): a row a material's reference
--- price raised is priced again without references for the history line (the same sell price cap)
+-- price raised is priced again without references for the history line (its sell price judged the same way)
 local function LadderRows(rows, view)
     local ladderView
     local out = {}
@@ -2601,7 +2643,7 @@ local function LadderRows(rows, view)
         if row.refUsed and row.craft then
             ladderView = ladderView or setmetatable({ noRef = true }, { __index = view })
             local again = CraftRow(row.craft, ladderView)
-            CapSell(again)
+            JudgeSell(again)
             out[i] = again
         else
             out[i] = row
@@ -3139,7 +3181,7 @@ function FM.StartTrade(planOnly)
                     row = { key = e.key, offer = offer, offers = v.offers, floor = floor, vendorUnit = offer.unit, qty = p.qty,
                         own = p.own, sell = math_max(floor, p.ladder[1][1] - 1), sellSrc = "ah", atFloor = p.ladder[1][1] - 1 < floor,
                         minSell = offer.unit / (1 - AH_CUT) }
-                    row.usual = UsualNow(e.key, now)
+                    row.usual, row.usualDays = UsualNow(e.key, now)
                     if row.usual and row.usual < row.sell then
                         -- the AH's price it is capped from, for the Sell line (FRV-343)
                         row.ahSell, row.sell, row.sellSrc = row.sell, math_max(floor, math_floor(row.usual)), "usual"
@@ -3195,11 +3237,10 @@ function FM.StartTrade(planOnly)
             done()
         end,
         function(done)
-            -- one odd listing far above the usual price (the only one left) is not what it sells for:
-            -- list at the usual price then (median daily low of the last week)
-            usualCache, usualNow = {}, now
+            -- a price now over the item's last days counts as far as it finds buyers
+            judgeNow = now
             if FM.ResetWeeks then FM.ResetWeeks(now) end
-            Sliced(out.crafts, 30, Safe(CapSell), function()
+            Sliced(out.crafts, 30, Safe(function(row) JudgeSell(row) end), function()
                 AddHistory(latestMinutes, "", LadderRows(out.crafts, view))
                 done()
             end)
@@ -3273,10 +3314,9 @@ function FM.StartTrade(planOnly)
             end
             for _, craft in ipairs(sources.later or {}) do
                 local row = CraftRow(craft, view)
-                CapSell(row)
+                JudgeSell(row)
                 rows[#rows + 1] = row
             end
-            usualNow = now
             -- your own pace on the gear any of your characters crafts (FRV-752)
             local crafted = {}
             for _, craft in ipairs(sources.crafts) do
@@ -3323,7 +3363,7 @@ function FM.StartTrade(planOnly)
             end
             Sliced(jobs, 20, Safe(function(job)
                 local row, base = CraftRow(job.craft, view), job.base
-                CapSell(row)
+                JudgeSell(row)
                 for _, field in ipairs({ "sellMin", "sellMax", "avgN", "rawMin", "rawMax", "avgQty", "sold12", "soldWide", "sold3d" }) do
                     row[field] = base[field]
                 end
@@ -3368,9 +3408,9 @@ function FM.StartTrade(planOnly)
                 if not row.sold3d or row.sold3d < 0.5 then return end
                 -- one odd listing far above the usual price is no market: list at most at the usual price,
                 -- and only items with a price history of 3+ days
-                local usual = UsualNow(row.key, now)
+                local usual, usualDays = UsualNow(row.key, now)
                 if not usual then return end
-                row.usual = usual
+                row.usual, row.usualDays = usual, usualDays
                 if usual < row.sell then
                     -- the AH's price it is capped from, for the Sell line (FRV-343; not row.capped, which Picks reads)
                     row.ahSell = row.sell
@@ -4076,19 +4116,24 @@ end
 
 -- The price to list at on the Sell tab, the table's one rule: SellPrice (1c under the cheapest auction of others,
 -- never under the floor of an item that does not stack; with none listed your own price or the last seen), then
--- CapSell's (at most the usual price when the price is over 125% of it). p = the price info of a fresh search
--- (FM.live) or of the latest snapshot (FM.FpView). Your own cheapest auction is never undercut: under the price, it
--- is the price. Returns the price per unit (nil without any), its source ("ah", "usual", "own", "last"), the usual
--- price and the floor
+-- JudgeSell's (FM.JudgedPrice for one unit: a price over the item's last days counts in part). p = the price info of a
+-- fresh search (FM.live) or of the latest snapshot (FM.FpView). Your own cheapest auction is never undercut: under the
+-- price, it is the price. Returns the price per unit (nil without any), its source ("ah", "blend", "own", "last"), the
+-- usual price, the floor, the days the usual price comes from and for "blend" why (FM.JudgedText)
 function FM.SellListAt(key, p)
     local sell, src = SellPrice(key, { Get = function() return p end })
-    local usual = UsualPrice(key, FM.Now())
+    local usual, days, history, bought = JudgedBy(key, FM.Now())
     local floor = FM.MinListPrice(key, p)
-    if sell and src ~= "own" and usual and sell > usual * SELL_CAP then
-        sell, src = math_max(floor or 1, math_floor(usual)), "usual"
+    local why
+    if sell and src ~= "own" then
+        local judged = history and FM.JudgedPrice(sell, history, bought, 1, floor) or sell
+        if judged < sell then
+            why = FM.JudgedText(judged, sell, history, bought, days, src == "last")
+            sell, src = judged, "blend"
+        end
     end
-    if sell and p and type(p.ownMin) == "number" and p.ownMin < sell then sell, src = p.ownMin, "own" end
-    return sell, src, usual, floor
+    if sell and p and type(p.ownMin) == "number" and p.ownMin < sell then sell, src, why = p.ownMin, "own", nil end
+    return sell, src, usual, floor, days, why
 end
 
 -- An item's usual listing length, the rule of Min. price (AddDeposit): 8h (index 2) when 100+ units circulate in 24h (C/24h =

@@ -16,7 +16,7 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Picks.lua", "ui/RowTips.lua" }
 local B = F.Base36
 local NOW_MINUTES = 400000 -- minutes since FM.EPOCH
@@ -1628,7 +1628,8 @@ end)
 -- Rule: the cheapest price of others p at most 85% of the usual price U, a record of the last 24h at 95% of U or more
 -- (fresh), and waiting pays (gain = P48 x (T / p - 1) - (1 - P48) x 0.15 >= 0.05, T = 95% of U): units you hold are
 -- "Stock, wait"; with materials at most 15% over their usual cost (FRV-346), and when the upside outweighs the downside
--- 3 times, "Craft and wait" (make now, list at T later); else no pick. The score counts 8 / (8 + hours)
+-- 3 times, "Craft and wait" (make now, list at T later); else no pick. The score counts 8 / (8 + hours). Only a usual
+-- price with a price on all 7 of its days makes a dip (FRV-781)
 
 -- Deep scan records at `points` = { { minutes ago, the lowest price } }, perInterval bought each
 local function PricedRecords(perInterval, points)
@@ -1654,7 +1655,7 @@ local function DipMarket(FM, key, cost, usualCost, ladder, sell)
     FM.UsualPrice = function(k) if k == "900" then return usualCost end return nil end
     sell = sell or 1398
     local craft = Craft(key, 400, 1, sell)
-    craft.usual = 1845
+    craft.usual, craft.usualDays = 1845, 7
     craft.cost, craft.parts[1].unit = cost, cost
     craft.profit = sell * 0.95 - cost
     ladder = ladder or { { 1399, 8 }, { 1600, 52 } }
@@ -1694,6 +1695,70 @@ H.test("wait: nothing held, the materials 20% over their usual cost: no pick, wa
     H.eq(picks["821"], nil, "no pick")
     H.eq(out.pickWhy["821"], "wait, craft later: the price is 24% under usual and comes back in about 10h (about 84% within 2 "
         .. "days, measured on the author's realm); the materials cost more than 15% over their usual cost now", "the reason")
+end)
+
+H.test("wait: a usual price from fewer than 7 days makes no dip (FRV-781)", function()
+    -- the same dip: with 7 days it waits (the tests around this one), with 6 it is judged at the price now
+    local FM, env = Setup({ ["832"] = 30 }, nil, 100000)
+    local craft, view = DipMarket(FM, "832", 1100, 1000)
+    craft.usualDays = 6
+    local out = { crafts = { craft } }
+    local pick = Compute(FM, env, out, view)["832"]
+    H.same({ pick.kind, pick.listAt, pick.wait }, { "craft", 1398, nil }, "6 days: Craft and sell at the price now")
+    -- too little earned now: 7 days make it a wait, 6 no pick and no wait
+    for _, days in ipairs({ 7, 6 }) do
+        FM, env = Setup({ ["833"] = 30 }, nil, 100000)
+        craft, view = DipMarket(FM, "833", 1300, 1300)
+        craft.usualDays = days
+        out = { crafts = { craft } }
+        pick = Compute(FM, env, out, view)["833"]
+        H.eq(pick and pick.kind, days == 7 and "wait" or nil, days .. " days: " .. tostring(out.pickWhy and out.pickWhy["833"]))
+    end
+    H.eq(out.pickWhy["833"]:find("under your minimum profit", 1, true) ~= nil, true, out.pickWhy["833"])
+    -- units you hold
+    FM, env = Setup({ ["834"] = 30 }, nil, 100000)
+    craft, view = DipMarket(FM, "834", 1357, 1328)
+    craft.usualDays = 4
+    Hold(FM, "834", 20)
+    out = { crafts = { craft } }
+    pick = Compute(FM, env, out, view)["834"]
+    H.eq(pick and pick.wait, nil, "4 days: no Stock, wait")
+    -- the Gloves of the Greatfather, 19 December 2026: usual 5g from 4 days, the cheapest 4g 25s 47c, materials 2g 94s
+    FM, env = Setup({ ["17721"] = 2 }, nil, 10000000)
+    craft, view = DipMarket(FM, "17721", 29400, 29400, { { 42547, 3 }, { 50000, 5 } }, 42546)
+    craft.usual, craft.usualDays = 50000, 4
+    out = { crafts = { craft } }
+    pick = Compute(FM, env, out, view)["17721"]
+    H.eq(pick and pick.wait, nil, "the Gloves: no wait pick")
+end)
+
+H.test("no loss: a risen price is checked at the average of the last days (FRV-780)", function()
+    local function Risen(history, usual, capped)
+        local FM, env = Setup({ ["835"] = 30 }, nil, 100000)
+        local craft, view = DipMarket(FM, "835", 1100, 1100, { { (capped or 2000) + 1, 60 } }, 1500)
+        craft.history, craft.usual, craft.capped, craft.sellSrc = history, usual, capped or 2000, "blend"
+        local out = { crafts = { craft } }
+        return Compute(FM, env, out, view)["835"], out.pickWhy and out.pickWhy["835"]
+    end
+    local pick, why = Risen(1000, 1600)
+    H.same({ pick, why and Uncolored(why) }, { nil, "could lose money at its average price of the last 7 days (10s 0c)" },
+        "9s 50c for what costs 11s, whatever its usual price says")
+    pick, why = Risen(1400, 1000)
+    H.eq(pick ~= nil and pick.kind, "craft", "13s 30c for it: kept, not " .. tostring(why))
+    H.eq(LineOf(pick, "Worst case per item"):find("at 14s 0c", 1, true) ~= nil, true, LineOf(pick, "Worst case per item"))
+    -- "maybe cornered" only for listings over 125% of the usual price, with what it counts at
+    local function Notes(p)
+        local out = {}
+        for _, l in ipairs(p.reasons) do if l[1] == "n" then out[#out + 1] = Uncolored(l[2]) end end
+        return table.concat(out, "\n")
+    end
+    local cornered = "listings now at 20s 0c+, usual 15s 0c: maybe cornered, counted at 15s 0c"
+    pick = Risen(1400, 1500)
+    H.eq(Notes(pick):find(cornered, 1, true) ~= nil, true, Notes(pick))
+    local low = pick.conf
+    pick = Risen(1400, 1700)
+    H.eq(Notes(pick):find("cornered", 1, true), nil, "118% of usual")
+    H.eq(math.abs(low - pick.conf * 0.6) < 1e-9, true, "x 0.6")
 end)
 
 H.test("wait: the materials 10% over their usual cost: Craft and wait (FRV-346)", function()

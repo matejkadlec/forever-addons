@@ -159,7 +159,7 @@ local function LastSeen(item, records)
     return best
 end
 
--- The numbers of one item as of now: { price, usual, usualThen, trend, qty, own, sold12, soldWide, seen }. One parse
+-- The numbers of one item as of now: { price, usual, usualDays, usualThen, trend, qty, own, sold12, soldWide, seen }. One parse
 -- of its records; the same functions as the other tabs and the item tooltip. trend = the usual price against the one
 -- of 7 days before, in % (nil without both)
 function FM.DatabaseNumbers(key, now, view)
@@ -170,7 +170,8 @@ function FM.DatabaseNumbers(key, now, view)
     local records = FM.DetailRecords(item)
     out.price = FM.FreshUnitPrice and FM.FreshUnitPrice(key, records) or nil
     if FM.UsualPrice then
-        out.usual = FM.UsualPrice(key, now, records)
+        local _
+        out.usual, _, _, out.usualDays = FM.UsualPrice(key, now, records)
         out.usualThen = FM.UsualPrice(key, now - WEEK, records)
     end
     if out.usual and out.usualThen and out.usualThen > 0 then
@@ -194,7 +195,7 @@ function FM.DatabaseNumbers(key, now, view)
     return out
 end
 
-local NUMBERS = { "price", "usual", "usualThen", "trend", "qty", "own", "sold12", "soldWide", "seen" }
+local NUMBERS = { "price", "usual", "usualDays", "usualThen", "trend", "qty", "own", "sold12", "soldWide", "seen" }
 
 -- The snapshot's market view, made again when the snapshot changes
 local viewOf, viewNow
