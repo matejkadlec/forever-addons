@@ -48,7 +48,8 @@ end
 -- item at the vendor. Each line: { key, depth, need = the units the plan uses (what you hold, then what it buys), held =
 -- the units of yours it uses (bags, bank, mail, other characters), ah = units it buys on the AH, top = their "up to",
 -- short = those not listed at or under your max price now, vendor = units at a vendor, vendorUnit, craft = units it
--- crafts, own = all you hold of it, flip = true for a flip's item }
+-- crafts, own = all you hold of it, flip = true for a flip's item }. Last its crafting stations (FRV-740, trade/Stations.lua):
+-- station = true, text = its line without the name, color; one it buys has ah = 1 and its price as top
 function FM.AddPickLines(preview)
     local lines = {}
     local pick = type(preview) == "table" and preview.pick
@@ -84,6 +85,12 @@ function FM.AddPickLines(preview)
         if e and (tonumber(e.craft) or 0) > 0 and type(craft) == "table" and type(craft.parts) == "table" then
             for _, sub in ipairs(craft.parts) do add(sub.key, 1) end
         end
+    end
+    for _, s in ipairs(type(pick.stations) == "table" and pick.stations or {}) do
+        local _, color, text = FM.PickStationText(pick, s)
+        local buys = s.how == "buy" and FM.StationToBuy(pick, s) or 0
+        lines[#lines + 1] = { key = s.key, depth = 0, need = 1, held = 0, ah = buys, top = buys > 0 and s.price or nil, vendor = 0,
+            station = true, text = text, color = color }
     end
     return lines
 end

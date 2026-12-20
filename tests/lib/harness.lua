@@ -54,7 +54,8 @@ end
 -- the row clicks (core/Clicks.lua, FRV-709) follow it, whose names of the clicks they give; the guided tour's tables (core/Tour.lua, FRV-159) follow them, and the UI files register the tour's anchors with it;
 -- the row tooltips' shared sections and their switches (ui/RowTips.lua, FRV-546) follow the marketplace window's last
 -- file, and its row tooltips read them; the sniper's price thresholds (trade/SnipePrice.lua, FRV-558) follow the Picks
--- plan, and the table's snipe targets read them; what a refused quote tells the sniper (scan/SniperQuote.lua, FRV-614)
+-- plan, and the table's snipe targets read them; a pick's crafting stations (trade/Stations.lua, FRV-740) follow those,
+-- and the plan and the picks' steps read them; what a refused quote tells the sniper (scan/SniperQuote.lua, FRV-614)
 -- follows the search queue, and the sniper reads it; what the marketplace's own work costs (core/Timing.lua, FRV-564)
 -- follows the tour, and the passes it times read it
 local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.lua", ["core/Guide.lua"] = "core/Clicks.lua",
@@ -63,7 +64,8 @@ local FOLLOWS = { ["addons/ForeverMarket"] = { ["core/Core.lua"] = "core/Guide.l
     ["scan/SearchQueue.lua"] = "scan/SniperQuote.lua",
     ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/Picks.lua"] = "trade/PickLinks.lua",
     ["trade/PickLinks.lua"] = "trade/PickState.lua",
-    ["trade/PickState.lua"] = "trade/SnipePrice.lua" } }
+    ["trade/PickState.lua"] = "trade/SnipePrice.lua",
+    ["trade/SnipePrice.lua"] = "trade/Stations.lua" } }
 
 -- Load AddOn files the way the client does: each file gets (addonName, namespace) as its varargs. An entry of files
 -- that is a list (H.MARKET_TABLE) loads its files in its order; a file of FOLLOWS brings the ones after it.

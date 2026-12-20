@@ -6,7 +6,7 @@ spell focus a camp feature serves, of the same name (the Iron Oven, the Molten F
 Depths, the Moonwell; never a camp feature's), every tool's items (by the tool category's type and mask, or the one item required), crafted
 when every item is bound on pickup and made by a recipe (the Philosopher's Stone; never the Blacksmith Hammer, which a
 vendor sells), what a vendor asks for a tool's item that is not bound, the camp features (spell category 97, one
-cooldown of 1 hour), Mining's recipes (FRV-537: its smelts and camp features, never its gathering spells), the checks that stop it, and the Lua it writes. Standard library only; run from the repository
+cooldown of 1 hour) and the spell that places each, Mining's recipes (FRV-537: its smelts and camp features, never its gathering spells), the checks that stop it, and the Lua it writes. Standard library only; run from the repository
 root (tests/run.sh).
 """
 import importlib.util
@@ -101,12 +101,12 @@ def tables():
                             {"SpellID": 1263071, "Effect": 24, "EffectItemType": 279952},
                             {"SpellID": 1263067, "Effect": 24, "EffectItemType": 279982},
                             {"SpellID": 1263041, "Effect": 24, "EffectItemType": 279988}),
-        "ItemEffect": rows({"ID": 1, "SpellCategoryID": 97, "CategoryCoolDownMSec": 3600000},
-                           {"ID": 2, "SpellCategoryID": 97, "CategoryCoolDownMSec": 3600000},
-                           {"ID": 3, "SpellCategoryID": 4, "CategoryCoolDownMSec": 120000},
-                           {"ID": 4, "SpellCategoryID": 97, "CategoryCoolDownMSec": 3600000},
-                           {"ID": 5, "SpellCategoryID": 97, "CategoryCoolDownMSec": 3600000},
-                           {"ID": 6, "SpellCategoryID": 97, "CategoryCoolDownMSec": 3600000}),
+        "ItemEffect": rows({"ID": 1, "SpellID": 1307172, "SpellCategoryID": 97, "CategoryCoolDownMSec": 3600000},
+                           {"ID": 2, "SpellID": 1307395, "SpellCategoryID": 97, "CategoryCoolDownMSec": 3600000},
+                           {"ID": 3, "SpellCategoryID": 4, "CategoryCoolDownMSec": 120000, "SpellID": 11},
+                           {"ID": 4, "SpellID": 1307264, "SpellCategoryID": 97, "CategoryCoolDownMSec": 3600000},
+                           {"ID": 5, "SpellID": 1307226, "SpellCategoryID": 97, "CategoryCoolDownMSec": 3600000},
+                           {"ID": 6, "SpellID": 1307175, "SpellCategoryID": 97, "CategoryCoolDownMSec": 3600000}),
         "ItemXItemEffect": rows({"ItemID": 279990, "ItemEffectID": 1}, {"ItemID": 279941, "ItemEffectID": 2},
                                 {"ItemID": 118, "ItemEffectID": 3}, {"ItemID": 279952, "ItemEffectID": 4},
                                 {"ItemID": 279982, "ItemEffectID": 5}, {"ItemID": 279988, "ItemEffectID": 6}),
@@ -187,6 +187,14 @@ class BuildRequirements(unittest.TestCase):
         _, _, camps, _, _ = build(tables())
         self.assertEqual(camps, {279990, 279941, 279952, 279982, 279988})
 
+    def test_the_spell_that_places_a_camp_feature(self):
+        t = tables()
+        self.assertEqual(br.camp_spells(t), {1307172: 279990, 1307395: 279941, 1307264: 279952, 1307226: 279982,
+                                             1307175: 279988})
+        t["ItemEffect"][1]["SpellID"] = "1307172"
+        with self.assertRaises(SystemExit):
+            br.camp_spells(t)  # one spell for two camp features: the cast would not tell which stands
+
     def test_checks_that_stop_it(self):
         t = tables()
         t["ItemXItemEffect"] = [r for r in t["ItemXItemEffect"] if r["ItemID"] != "279990"]
@@ -221,7 +229,7 @@ class BuildRequirements(unittest.TestCase):
         cats = {int(r["ID"]): r["Name_lang"] for r in t["TotemCategory"]}
         world = br.world_focuses(t, spells)
         lines = br.render("1.60.1.71346", station, tools, camps, names, items, world, br.tool_prices(t, tools[1]), cats,
-                          br.focus_items(t, spells, camps, made))
+                          br.focus_items(t, spells, camps, made), br.camp_spells(t))
         self.assertEqual(lines[0], "local _, FM = ...")
         self.assertIn("FM.CRAFT_STATION = {", lines)
         self.assertIn("    [17635] = 279990, -- Flask of the Titans", lines)
@@ -240,6 +248,7 @@ class BuildRequirements(unittest.TestCase):
         # the tools' tables come before the table that names them
         self.assertLess(lines.index("local T162 = { 5956, 260811, 285281 } -- Blacksmith Hammer"), lines.index("FM.CRAFT_TOOL = {"))
         self.assertIn("    [279941] = true, -- Tanning Rack", lines)
+        self.assertIn("    [1307395] = 279941, -- Tanning Rack", lines)
         self.assertTrue(any("focus 663 -> item 279990" in line for line in lines), "the alias and its evidence")
         self.assertIn("--   focus 2257 -> item 279982, Iron Oven", lines)
         self.assertIn("    [18244] = 279982, -- ?", lines)

@@ -404,7 +404,7 @@ local function StepsText(p)
         parts[#parts + 1] = done and (GREY .. step .. "|r") or step
     end
     local use = FM.PickLinkStep and FM.PickLinkStep(p)
-    local useAt = p.buyStep or p.makeStep or 1
+    local useAt = p.buyStep or p.stationStep or p.makeStep or 1
     -- your units as they are there now (FRV-739): the steps that name them in place of the planned ones
     local stock = FM.PickStockSteps and FM.PickStockSteps(p)
     local stockAt = p.useStep or p.takeStep or p.mailStep
@@ -416,7 +416,9 @@ local function StepsText(p)
         end
         if stock and (i == p.useStep or i == p.takeStep or i == p.mailStep) then step = "" end
         if use and i == useAt then Add(use) end
-        if not p.buyStep and i == p.makeStep and buyText and buyText ~= "" then Add(buyText) end
+        if not p.buyStep and i == (p.stationStep or p.makeStep) and buyText and buyText ~= "" then Add(buyText) end
+        -- its crafting stations as they are now (FRV-740, trade/Stations.lua)
+        if i == p.stationStep and FM.PickStationStep then step = FM.PickStationStep(p) or step end
         if i == p.makeStep and makeText then step = makeText end
         if i == p.buyStep and buyText then step = buyText end
         -- a vendor flip's: the nearest vendor as of the last plan pass (FRV-650)

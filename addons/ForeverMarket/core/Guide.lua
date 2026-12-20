@@ -215,7 +215,7 @@ GUIDE.clicks = {
     -- a pick's, with the Auction House open or not (FRV-626); pick.done is the same click on a completed one
     { id = "pick.snipe", section = "rows", where = "A pick on Picks", action = "pick.snipe", hint = "add plan to sniper",
         tabs = { "picks" },
-        text = "Sends every AH purchase of its plan to the sniper (clicked again, only what the sniper is short of) and accepts the pick: its plan freezes and Amount shows your progress, \"3/10\". The price sent is the table's plus the Picks price threshold (Settings > Sniper > Price thresholds)." },
+        text = "Sends every AH purchase of its plan, a crafting station it needs too, to the sniper (clicked again, only what the sniper is short of) and accepts the pick: its plan freezes and Amount shows your progress, \"3/10\". The price sent is the table's plus the Picks price threshold (Settings > Sniper > Price thresholds)." },
     { id = "pick.done", section = "rows", where = "A completed pick (green) on Picks", action = "pick.snipe", hint = "hide it",
         tabs = { "picks" }, text = "Hides the completed pick; so does Mark as completed in its menu, and the next new plan (Settings > Picks: Hide completed plans automatically)." },
     { id = "row.snipeRestart", section = "rows", where = "A row", action = "row.snipeRestart",
@@ -462,7 +462,7 @@ GUIDE.settings = {
     { name = "Let the plan choose the number of picks (Settings > Picks)",
         text = "Gold a pick cannot use goes to the picks that can." },
     { name = "Include not learned crafting stations (Filters)",
-        text = "You have a station when you learned its Blueprint, or when you hold one in your bags, bank or mail and your skill reaches what it needs to be placed. Picks buys a station that is on the AH into the plan whatever the filter says. Checked, it also buys and learns a Blueprint and crafts the station when none is on the AH or that costs the pick less, and the Blueprint pays back within 3 days of its sales; otherwise a recipe with no station on the AH is information only." },
+        text = "You have a station when you learned its Blueprint, or when you hold one in your bags, bank or mail and your skill reaches what it needs to be placed. A station is used up when you place it and stands 15 minutes, so a pick uses one of yours, or buys one on the AH whatever the filter says (with its Blueprint learned it crafts one when that is cheaper); its steps and its tooltip's Station line say which. Checked, it also buys and learns a Blueprint and crafts the station when none is on the AH or that costs the pick less, and the Blueprint pays back within 3 days of its sales; otherwise a recipe with no station on the AH is information only." },
     { name = "Crafting diversity (Picks > Filters)",
         text = "Flips, vendor resells and items you bought or gathered do not count, nor does listing crafted units you hold (a Stock pick), nor a craft whose materials you hold (it buys nothing)." },
     { name = "Skill up (Filters)",

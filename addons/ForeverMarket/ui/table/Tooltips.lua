@@ -258,7 +258,8 @@ end
 -- a vendor flip buys at, written now (the nearest one as of the last plan pass, FRV-650), { "p", label }
 -- the Make line of a craft pick, written now from what you crafted since its plan (FRV-104: "20 / 51"; FRV-547: only
 -- once some are crafted), { "c", expected } the Confidence line, written from pick.conf (FRV-547: "85% of the expected
--- 69s 85c = 59s 37c"; the section is left out at 100% without a note), { "s", id } a section every row tooltip shares
+-- 69s 85c = 59s 37c"; the section is left out at 100% without a note), { "t", n } the Station line of pick.stations[n],
+-- written from what became of it (FRV-740, trade/Stations.lua), { "s", id } a section every row tooltip shares
 -- (FRV-68, ui/RowTips.lua: recipe, materials, result, sell, market; each sets its own section), from the pick's row
 -- and the data its plan handed over
 local function PickTooltip(pick)
@@ -300,6 +301,13 @@ local function PickTooltip(pick)
             local e = tonumber(r[2]) or 0
             Note(string_format("%d%% of the expected %s = %s", math_floor((pick.conf or 0) * 100 + 0.5), Money(e),
                 Money(math_floor(e * (pick.conf or 0) + 0.5))), WHITE)
+        elseif r[1] == "t" then
+            -- its crafting station as it is now (FRV-740, trade/Stations.lua)
+            local station = type(pick.stations) == "table" and pick.stations[r[2]]
+            if station then
+                local text, color = FM.PickStationText(pick, station)
+                Line("Station", (color or WHITE) .. text .. "|r")
+            end
         elseif r[1] == "s" then
             FM.TipPickSection(TT, r[2], pick)
         else
@@ -867,6 +875,7 @@ local function BuysOf(pick, key)
     for _, b in ipairs(FM.PickBuysLeft and FM.PickBuysLeft(pick) or pick.buys or {}) do
         if b.key == key then
             need, lost = need + (b.ah or 0), lost + (b.lost or 0)
+            if b.station then planned = planned + 1 end -- its crafting station (FRV-740)
             if type(b.top) == "number" and (not top or b.top > top) then top = b.top end
         end
     end

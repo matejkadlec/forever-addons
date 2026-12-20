@@ -944,8 +944,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   none on the AH now, and its Blueprint (43g) with one's materials (21s) does not pay off with this recipe"); with one
   on the AH the plan takes the cheaper of the two for the pick, the Blueprint counted as its price over 3 days plus
   one station's materials. The pick pays that out of its profit, its steps start "buy Blueprint: Sewing Machine on
-  the AH (3g), learn it, buy its materials (21s) and craft a Sewing Machine", its line says "the plan learns its
-  Blueprint (3g) and crafts one (its materials 21s)", and a later pick that needs the station rides on it. When the
+  the AH (3g), learn it, buy its materials (21s) and craft a Sewing Machine", its line says "Sewing Machine, learn its
+  Blueprint (3g) and craft one (materials 21s)", and a later pick that needs the station rides on it. When the
   Blueprint was taken over one on the AH and does not pay off or your gold is short for it, the pick is judged again
   buying the one on the AH (when neither route crafts and your gold was short for at least one of them, the units of
   the item you hold stay a Stock pick; when neither pays off, no pick); with none on the AH, the units you hold stay a
@@ -958,13 +958,37 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   297)"). Units of it you already hold stay a Stock pick either way: listing them needs no station. A recipe that
   needs several stations: each must pass. The reason of a recipe left out names the station: "needs a Sewing Machine
   (Leatherworking 300, you have 297; Over skill level for crafting stations is off)", Craft's "needs a Sewing Machine
-  you do not have (Include not learned crafting stations)". The pick tooltip's "Needs a Sewing Machine: you have
-  none, one is in the plan (4g 69s)." is orange (an extra purchase, 1.112; red until then), red with "It needs
-  Leatherworking 300 to be placed, you have 297." when your skill is short, and a "Station  -4g 69s  out of Expected"
-  line stands in its One listing; Craft's row tooltip shows a red "Needs a Sewing Machine: you have none (on the AH
-  from 4g 69s)." for each station you lack. A tool that is no station and that Picks cannot check stays orange:
+  you do not have (Include not learned crafting stations)". What a pick does about its station stands in its steps and
+  its tooltip (Stations in the plan below), and a "Station  -4g 69s  out of Expected" line in its One listing; Craft's
+  row tooltip shows a red "Needs a Sewing Machine: you have none (on the AH from 4g 69s)." for each station you lack.
+  A tool that is no station and that Picks cannot check stays orange:
   "Needs Radiant Forge (could not check if you have one)." (tools by their items, a Philosopher's Stone, and the
   world's anvils and forges are checked: Requirements by ID and World focuses below). Not yet verified in game
+* **Stations in the plan** (1.201, FRV-740; `trade/Stations.lua`, `Tools` and `FM.PicksStationPrice` in trade/Picks.lua):
+  placing a station uses it up (the client's tables give each of the 36 camp features one charge) and it then stands 15
+  minutes for every recipe that needs it. So a plan needs one for a pick, whatever its number of crafts, its price is
+  charged once, and a learned Blueprint alone is no station for a plan (until 1.200 it was taken for a free one). For each
+  station its recipe needs a pick has a step right before its make step and a "Station" line under its materials:
+  * **Yours** (bags, bank or mail, at the skill it asks for): "use your Tanning Rack"; "Station: Tanning Rack, in your
+    bags" ("in your bank", "in your mailbox"; for another character's pick "you hold one"). Nothing is bought
+  * **One you placed** (your own cast of it, `FM.CAMP_USE`; kept until a `/reload`) counts for its 15 minutes: "use the
+    Tanning Rack you placed"; "placed, it stands until 14:35". Such a station gets no cooldown note (One camp feature at
+    a time below). One that somebody else placed is not seen
+  * **None of yours:** the cheaper of one on the AH, "buy a Tanning Rack up to 2g 10s 0c and use it", and, with its
+    Blueprint learned, one crafted, "craft a Tanning Rack (materials 1g 20s 0c) and use it" (the line then names the AH's
+    price too). Its price comes out of the pick's Expected and goes into its Invest, as before. The one it buys is a
+    purchase of the plan: 1 unit at its price for Shift+click, Snipe materials... and the Buy tab's Plan list, and it
+    accepts the pick like a material. It is not among the materials its crafts use up (`pick.buys`), so no other pick
+    and no frozen number counts it as one. It is bought once a plan: one bought since, on its way, held or standing
+    leaves nothing to buy, and the one a later batch needs comes with the next plan
+  * **Another pick's** (One station for several picks below): "use the Sewing Machine of pick #1"; "pick #1 gets one"
+  * The step and the line follow what you hold, like the buy step: bought, "use your Sewing Machine"; placed, "use the
+    Sewing Machine you placed"; over, "used up, you have none now". A station your skill cannot place is red ("you hold
+    one. It needs Leatherworking 300 to be placed, you have 297."), also one with none on the AH and no recipe ("you
+    have none, and none is on the AH now")
+  * Craft, Learn and Level up, where no plan buys one, have the line for a station you hold, placed or can craft ("you
+    have none: craft one or buy one on the AH (from 4g 69s 0c)"). A recipe without a station has none of this. A pick
+    frozen before 1.201 keeps its old texts. Not yet verified in game
 * **One station for several picks** (1.112, FRV-407; `Groups` in trade/Picks.lua `FM.ComputePicks`,
   `FM.PickOnlyWithText`): picks that need the same station you do not have share it, and the plan buys it once. In
   each look the planner also judges, for each such station on the AH, the candidates that need it as if it were
@@ -981,8 +1005,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   the group that would not pay for the station alone starts its steps line with "Only do with Pick #2." in orange
   ("Only do with Picks #2 and #5.", "Only do with Picks #2, #3 and #5."): the pick that pays for it alone, else every
   other pick of the group, by the numbers the table shows. A pick that pays for the station alone can also take a
-  place on its own as before; a later pick that needs the station then gets it free ("Needs a Sewing Machine: you
-  have none, another pick of the plan buys one (4g 69s).", orange) and starts with "Only do with Pick #1." when it
+  place on its own as before; a later pick that needs the station then gets it free ("Sewing Machine, pick #1
+  gets one (4g 69s)", orange) and starts with "Only do with Pick #1." when it
   would not pay for the station alone. Craft is unchanged. Not yet verified in game
 * **Requirements by ID** (1.144, FRV-522; `trade/RequirementData.lua`, made by `tools/build_requirements.py` from the
   game's own tables, build 1.60.1.71346): what a recipe needs besides its materials, by the recipe's spell, so it holds
@@ -990,8 +1014,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Alchemist's Stone) have the camp feature Alchemy Laboratory (item 279990) as their crafting station, as the wiki's
   Camping page says ("crafting station for recipes requiring an Alchemy Lab"; the generator lists each such alias with
   its evidence). The flask's tool is then named "Alchemy Laboratory", and the rules of Crafting stations and One station
-  for several picks apply: a plan buys one Laboratory and counts it ("Needs an Alchemy Laboratory: you have none, one
-  is in the plan (2g 16s)."), no line when you have one. Without the Camping recipe in ForeverArtisan's data the tool
+  for several picks apply: a plan buys one Laboratory and counts it ("buy an Alchemy Laboratory up to 2g 16s 0c and
+  use it"). Without the Camping recipe in ForeverArtisan's data the tool
   stays "Alchemy Lab", as before. **A station no tool names** (1.160, FRV-545): the same table holds the station of every
   recipe whose spell focus a camp feature of its own name serves (379 recipes: Iron Oven, Tanning Rack, Spinning Wheel,
   Loom, Sewing Machine, Master Forge, Fermenter, Anarchist's Workbench, Molten Foundry and the Laboratory's). It is
@@ -1042,7 +1066,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   (`C_Container.GetItemCooldown`; none held, no clear answer, or only the global cooldown of a cast, counts as not
   running), the first station's picks
   say "Your camp features are on cooldown for 37 min: use a placed Tanning Rack, or wait." (the minutes as of the
-  plan). A note only: amounts, order and confidence stay, since someone else's station nearby is common. Only the
+  plan). A note only: amounts, order and confidence stay, since someone else's station nearby is common. A station you
+  placed that still stands needs none (1.201, FRV-740). Only the
   plan's picks that craft get it (not a Stock pick, a flip, a resell or a pick out of scope). Not yet verified in game
 * Skill-up colors (1.80, FRV-291, `trade/SkillUp.lua`): a recipe's color at your skill now, as the profession window
   colors it: **Orange** (every craft a skill-up) below its yellow point, **Yellow** (usually) from it, **Green**
@@ -1090,7 +1115,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `currencyID`; `price` is for `stackCount` units) is kept with the NPC's name (`UnitName("npc")`, kept without it
   when secret); a visit replaces what it saw; the material line names it "a vendor (seen at <npc>)". Until 1.32 the
   fallback was Auctionator's own cache of vendor prices ("a vendor (Auctionator saw it)").
-  **Sold out at your visit** (1.199.1, FRV-714): Trade Contacts save the units left when you opened the vendor
+  **Sold out at your visit** (1.201, FRV-714): Trade Contacts save the units left when you opened the vendor
   (`limited`; none or a negative number: no limit). 0 stays a limited offer with nothing in stock (`FM.SoldOut`), until
   1.199.0 it counted as no limit: it is no vendor price, no Vendor flip and no vendor pick (a set one ends), a vendor
   with stock counts instead even when it asks more, and its vendor is never named as the nearest. For the flip rule
@@ -1974,7 +1999,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `FM.SnipeCheck` in trade/AddPick.lua, `FM.SnipeBudgetLeft` in scan/Sniper.lua): **Amount** = how many items to make
   (or buy); per AH material, read only, the units still missing (the plan's need less what you hold in bags, bank and
   mail; units on your other characters count as missing; a flip all the units it buys) and the max price (the same
-  prefill as Add item to Picks); a material sold per auction reads "sold per auction: not sniped". A line "Needs 42g ·
+  prefill as Add item to Picks); last the crafting station the plan buys (1.201, FRV-740; in Add item to Picks a line
+  without price boxes: the plan's price); a material sold per auction reads "sold per auction: not sniped". A line "Needs 42g ·
   sniper budget left today 120g" (the budget's remaining, or before today's budget started what it would start with).
   **Confirm** sends each material to the sniper with its price and "buy at most N units" added to what it holds of it
   (`FM.SnipeFromPlan`, mode "add"); sniping starts at once where the sniper runs, else the items wait. Confirm is
@@ -2964,7 +2990,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     price is in the plan and must pay back within 3 days of sales. Missing tools (Tanning Rack) are bought into
     the plan; a crafting station when one is on the AH, whatever "Include not learned crafting stations" says, its
     price out of the pick's profit and shared by the picks that need it (1.112, FRV-407; 1.99.8 to 1.111 only with
-    the filter checked, FRV-362; Crafting stations above); with the filter checked also the station's Blueprint and
+    the filter checked, FRV-362; Crafting stations above), or crafted by its learned recipe when that is cheaper (1.201,
+    FRV-740; Stations in the plan above); with the filter checked also the station's Blueprint and
     one station's materials, when cheaper or the only way (1.126, FRV-454). Underpriced flips skip falling prices and floods (listed over 2x the 3 day average; a Dip has its own
     rule for both, and a Buy-out passed the Dip's), an item vendors sell is never a Flip pick (1.63, FRV-233, see Flip
     below), and a flip row whose prices are old (1.73, FRV-135: 15 minutes for Underpriced and a Buy-out, an hour for
@@ -4386,8 +4413,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
 * **Lists** (the List dropdown right of the search box, saved for the account as `buyList`, Plan by default):
   * **Plan**: one group per pick of the plan shown (not the picks out of its scope, `pick.extra`, or hidden for now),
     headed "Pick 2: Heavy Leather": its AH purchases with what is still to buy (`FM.PickBuysLeft`: what you bought
-    since the plan goes to the plan's picks in their order) and the plan's max price as Up to; vendor and bag materials
-    are none of them. A material two picks share is in both groups, each with its own units
+    since the plan goes to the plan's picks in their order) and the plan's max price as Up to, last a crafting station it
+    buys (FRV-740); vendor and bag materials are none of them. A material two picks share is in both groups, each with its own units
   * **Flips**: the Flip tab's AH flips as it lists them (its filters too, `FM.TableTabRows("flips")`), their units and
     the price they buy up to; Vendor flips and ignored items are none of them
   * **Favorites**, **Watchlist**: no number; an item's price watch gives its "Drops to" price as Up to
@@ -6287,7 +6314,7 @@ per purchase.
 * Marketplace: Shift-click a row (until 1.181 only with the AH open), or a pick's right-click menu entry **Add plan to sniper**
   (1.25, FRV-44, "Snipe its 3 AH purchases" until 1.103, and until then the other rows' "Snipe <item> up to <price>",
   now the dialog Snipe materials..., see Market table; away from the AH the items wait in the sniper and are sniped
-  once its window is open at the AH), to snipe what it buys at the AH at the table's prices. Picks: every AH purchase of the plan (`pick.buys`), each at its "up to"
+  once its window is open at the AH), to snipe what it buys at the AH at the table's prices. Picks: every AH purchase of the plan (`pick.buys`, and the crafting station it buys, 1.201, FRV-740), each at its "up to"
   price with what is still to buy of it as its number (1.48, FRV-185, `FM.PickBuysLeft`: the plan's units less what
   was bought for the pick since the plan, by hand or by the sniper, from the purchase log, shared with the other
   picks of the plan in their order as the buy step counts it, so a pick whose steps line reads "buy 31 more Heavy

@@ -1699,21 +1699,25 @@ function FM.StationName(name)
     return (string_find(name, "^[AEIOUaeiou]") and "an " or "a ") .. name
 end
 
--- Where you stand with each station a craft needs: { name, key, prof, learned, held, req, skill, gap, have }. held:
--- its units in your bags, bank and mail, one more when the plan buys one before (bought[name], Picks); req: the skill
--- it asks for to be placed (nil: not known yet, no shortfall then); skill: yours in its profession (the craft's
+-- Where you stand with each station a craft needs: { name, key, prof, learned, own, held, placed, req, skill, gap, have }.
+-- own: its units in your bags, bank and mail; held: one more when the plan buys one before (bought[name], Picks); placed:
+-- until when one you placed stands (trade/Stations.lua, FRV-740; not for another character's craft); req: the skill it
+-- asks for to be placed (nil: not known yet, no shortfall then); skill: yours in its profession (the craft's
 -- character's); gap: the points you miss. have: you learned its Blueprint (its recipe is among your learned ones), or
--- you hold one and your skill reaches what it asks for
+-- you hold or placed one and your skill reaches what it asks for. Only own and placed need no purchase (FRV-740): one is
+-- used up when it is placed, so with its Blueprint learned alone a plan still gets one
 function FM.CraftStations(craft, bought)
     local out = {}
     for _, s in ipairs(type(craft) == "table" and type(craft.stations) == "table" and craft.stations or {}) do
-        local held = (FM.Owned and FM.Owned(s.key) or 0) + (FM.InMail and FM.InMail(s.key) or 0)
-        if bought and bought[s.name] then held = held + 1 end
+        local own = (FM.Owned and FM.Owned(s.key) or 0) + (FM.InMail and FM.InMail(s.key) or 0)
+        local held = own + (bought and bought[s.name] and 1 or 0)
+        local placed = not craft.other and FM.StationPlaced and FM.StationPlaced(s.key) or nil
         local req = FM.StationSkill(s)
         local skill = tonumber(s.skill) or 0
         local gap = req and math.max(0, req - skill) or 0
-        out[#out + 1] = { name = s.name, key = s.key, prof = s.prof, learned = s.learned, held = held, req = req,
-            skill = skill, gap = gap, have = (s.learned or (held > 0 and gap == 0)) and true or false }
+        out[#out + 1] = { name = s.name, key = s.key, prof = s.prof, learned = s.learned, own = own, held = held,
+            placed = placed, req = req, skill = skill, gap = gap,
+            have = (s.learned or ((held > 0 or placed ~= nil) and gap == 0)) and true or false }
     end
     return out
 end
@@ -1847,7 +1851,9 @@ function FM.AddCampNotes(picks, left)
         local craft = type(p.row) == "table" and p.row.craft
         if not p.extra and (p.kind == "craft" or p.kind == "wait" or p.kind == "learn") and type(craft) == "table" then
             for _, s in ipairs(type(craft.stations) == "table" and craft.stations or {}) do
-                if type(s) == "table" and type(s.name) == "string" then names[#names + 1] = s.name end
+                -- (one you placed that still stands needs no cooldown, FRV-740)
+                local stands = not craft.other and FM.StationPlaced and type(s) == "table" and FM.StationPlaced(s.key)
+                if type(s) == "table" and type(s.name) == "string" and not stands then names[#names + 1] = s.name end
             end
         end
         list[i] = names
@@ -3888,6 +3894,7 @@ local function StockReads()
             reads[row.key or ""] = true
             for _, g in ipairs(type(row.craft) == "table" and row.craft.reagents or {}) do reads[g.key] = true end
             for _, b in ipairs(type(row.buys) == "table" and row.buys or {}) do reads[b.key or ""] = true end
+            for _, s in ipairs(type(row.stations) == "table" and row.stations or {}) do reads[s.key or ""] = true end -- FRV-740
         end
     end
     return reads

@@ -545,6 +545,9 @@ local function LeftOf(p, key, links)
             n = (n or 0) + (FM.PickDone(p) and 0 or math_max(0, (b.ah or 0) - FM.UnitsBought(p, key, true)))
         end
     end
+    for _, s in ipairs(type(p.stations) == "table" and p.kind ~= "level" and p.stations or EMPTY) do -- its station (FRV-740)
+        if s.how == "buy" and s.key == key then n = (n or 0) + (FM.PickDone(p) and 0 or FM.StationToBuy(p, s, true)) end
+    end
     local lost = p.kind ~= "flip" and not FM.PickDone(p) and FM.LostUnits(p, key, links) or 0
     return lost > 0 and not FM.PickRebuy(p, key).vendor and (n or 0) + lost or n
 end
@@ -739,7 +742,7 @@ function FM.SetFrozenAmount(key, amount)
             local before = FM.PickBuysLeft(pick, true, now)
             for i, b in ipairs(FM.PickBuysLeft(pick, true)) do
                 local n = math_max(0, before[i].ah - b.ah)
-                if n > 0 then moved[b.key] = n end
+                if n > 0 and not b.station then moved[b.key] = n end -- (a station is no material, FRV-740)
             end
             copy.frozenBought = FM.FrozenCopy(moved)
             copy.boughtIn[1] = { at = now, to = now, n = FM.FrozenCopy(moved), skip = FM.FrozenCopy(copy.boughtIn.skip.n) }

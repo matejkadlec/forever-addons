@@ -4,10 +4,12 @@ local _, FM = ...
 --   * "Add item to Picks..." (Craft, Learn, Flip and Items rows, FRV-381) and "Edit pick..." (a pick added this way, on
 --     Picks): Amount (the plan's own number at first, 1 at least), one line per material (an AH material with its max
 --     price in gold, silver and copper boxes, prefilled with the "up to" of Picks' plan for that amount; what you hold,
---     a vendor's and a crafted material read-only, a crafted one with its own materials under it), a live line (gold
+--     a vendor's and a crafted material read-only, a crafted one with its own materials under it; last its crafting
+--     stations, read-only, FRV-740), a live line (gold
 --     needed, profit per item and in %, red at 0 or less), Cancel and Confirm: a set pick with your max prices
 --     (FM.AddSetPick)
---   * "Snipe materials..." (a Flip row: "Snipe this item...", FRV-382): Amount (items to make), per AH material the units
+--   * "Snipe materials..." (a Flip row: "Snipe this item...", FRV-382): Amount (items to make), per AH material (and the
+--     crafting station its plan buys, FRV-740) the units
 --     still missing and its max price (the same prefill), "Needs <gold> · sniper budget left today <gold>", Cancel and
 --     Confirm (greyed with why: over the budget left today, nothing left to buy): each material into the sniper with its
 --     price, its units added to what it holds (FM.SnipeFromPlan)
@@ -170,6 +172,10 @@ end
 -- A material line of "Add item to Picks...": an AH material with its max price boxes and what it buys, the others read
 -- only. Returns whether it has boxes
 local function PickLine(w, line, l)
+    if l.station then -- a crafting station (FRV-740): the plan's price, no max price of yours
+        line.note:SetText((l.color or HINT) .. l.text .. "|r")
+        return false
+    end
     local bits = {}
     if l.ah > 0 then
         bits[#bits + 1] = string_format("buys %s", Count(l.ah))
@@ -355,7 +361,7 @@ local function Confirm(w)
     local prices = {}
     for _, l in ipairs(w.shown) do
         local line = w.lines[l.key]
-        local v = line and (l.ah or 0) > 0 and line.money.Read() or nil
+        local v = line and not l.station and (l.ah or 0) > 0 and line.money.Read() or nil
         if v and v >= 1 then prices[l.key] = v end
     end
     local ok, why = FM.AddSetPick(w.key, w.from, preview.n, prices, preview.pick.heldOwn)
