@@ -256,7 +256,7 @@ function FM.UpgradeCheckEnded(key, bonus)
     local ended = FM.SearchRequestEnded(key, "upgrade", bonus)
     if not ended then return end
     B.search = nil
-    local live, t = FM.LiveAnswer(key, bonus, at)
+    local live, t = FM.LiveAnswer(key, bonus, at, true)
     if ended.how == "silent" or ended.how == "refused" or not live or t < at then return SetState("noanswer") end
     local found, unsure = Cheapest(live, row)
     if found then

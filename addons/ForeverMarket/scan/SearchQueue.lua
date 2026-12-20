@@ -1096,7 +1096,7 @@ end
 function FM.SearchRequestFailed(key, who, bonus)
     local e = FM.SearchRequestEnded(key, who, bonus)
     if not (e and (e.how == "silent" or e.how == "refused")) then return false end
-    local _, t = FM.LiveAnswer(key, bonus ~= "" and bonus or nil, 0)
+    local _, t = FM.LiveAnswer(key, bonus ~= "" and bonus or nil, 0, true)
     return not (t and FM.Now() - t < GetTime() - e.at)
 end
 

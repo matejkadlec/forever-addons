@@ -863,6 +863,26 @@ H.test("the item as a whole: a variant that does not answer ends what is known a
     H.same({ w.FM.live[key], w.FM.livePartial[key], w.Row().live, w.Line() }, { nil, nil, false, NOT_ANSWERED }, "nothing under the Boar's is known")
 end)
 
+H.test("a part of the item's variants put together says nothing of one it leaves out: its row keeps its own answer", function()
+    local w = World(true)
+    local list = w.ah.auctions[SWORD]
+    list[4], list[5] = w.Auction(104, 5250, WHALE), w.Auction(105, 5280, POWER)
+    local key, power = tostring(SWORD), Gear(w, POWER)
+    power.name, power.price = OF[63], 5000
+    w.Send(power)
+    w.Wait(4)
+    H.same({ w.Row().live, w.Row().cheapest }, { true, 5280 }, "checked")
+    w.Send(Gear(w))
+    w.Wait(8)
+    H.eq(w.FM.livePartial[key].upTo, 5279, "the item as a whole: every listing under Power's")
+    w.Send(power)
+    H.same({ w.Row().live, w.Row().cheapest, w.Cheapest():find("none") }, { true, 5280, nil }, "still its own price")
+    -- no answer of its own: not live, never "none listed"
+    w.FM.liveVariant[key] = nil
+    H.same({ w.Row().live, w.Cheapest():find("none") }, { false, nil }, "not told")
+    H.eq(w.FM.LiveAnswer(key, Gear(w, BOAR).bonus, 0, true), w.FM.livePartial[key], "one it lists is told")
+end)
+
 H.test("Check all: two variants of one item are two checks, one browse search", function()
     local w = World(true)
     H.eq(w.FM.BuyShowSelection("Gladius", { Gear(w, GORILLA), Gear(w, BOAR) }), true, "two rows")

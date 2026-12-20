@@ -150,7 +150,7 @@ end
 -- The newest search answer of the item: a full one (FM.live) or the first batch of the tab's own search, sorted by price
 -- (FM.livePartial), and its time; nil without any. bonus: what tells that variant's listings (FRV-727)
 local function Searched(key, bonus)
-    return FM.LiveAnswer(key, bonus, U.askedT[AskId(key, bonus)])
+    return FM.LiveAnswer(key, bonus, U.askedT[AskId(key, bonus)], true)
 end
 
 -- The price info of an item: the newest search answer when it is newer than the latest snapshot (second value its

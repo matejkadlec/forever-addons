@@ -1099,8 +1099,10 @@ FM.PRICE_FRESH = 60
 -- The newest answer of an AH search that tells an item's listings and its time (scan/Search.lua), nil without one. The
 -- item as a whole: the last full one (FM.live) or, partSince given, the first batch of a longer one (FM.livePartial) that
 -- came at partSince or later. bonus: the listings of that "of the ..." variant, which a search of the variant alone tells
--- too (FRV-727: entry.bonusAt, FM.liveVariant); entry.bonus[bonus] without listings then means none listed
-function FM.LiveAnswer(key, bonus, partSince)
+-- too (FRV-727: entry.bonusAt, FM.liveVariant); entry.bonus[bonus] without listings then means none listed.
+-- listed: a part of a longer answer that lists nothing of the variant does not count (it may be listed further on); without
+-- it the reader looks at entry.partial itself
+function FM.LiveAnswer(key, bonus, partSince, listed)
     local best, bestAt
     local function Try(e, since)
         if type(e) ~= "table" then return end
@@ -1111,7 +1113,10 @@ function FM.LiveAnswer(key, bonus, partSince)
         best, bestAt = e, at
     end
     Try(FM.live and FM.live[key])
-    if partSince then Try(FM.livePartial and FM.livePartial[key], partSince) end
+    local part = partSince and FM.livePartial and FM.livePartial[key]
+    if part and listed and bonus and not (type(part.bonus) == "table" and part.bonus[bonus] and part.bonus[bonus][1])
+        and not (type(part.bonusAt) == "table" and part.bonusAt[bonus]) then part = nil end
+    if part then Try(part, partSince) end
     if bonus then Try(FM.liveVariant and FM.liveVariant[key]) end
     return best, bestAt
 end

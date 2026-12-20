@@ -467,6 +467,7 @@ function FM.SearchVariantAbsent(key, bonus)
     local entry = WithVariant(was or {}, {}, bonus, into == FM.live and was.t or FM.Now(), {})
     entry.only = into == FM.liveVariant or nil
     into[key] = entry
+    if FM.SellSearched then FM.SellSearched(key) end
     if FM.BuySearched then FM.BuySearched(key, bonus) end
     if FM.AuctionsChanged then FM.AuctionsChanged(key) end
 end
