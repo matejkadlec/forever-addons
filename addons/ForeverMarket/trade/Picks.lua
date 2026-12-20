@@ -102,6 +102,9 @@ local _, FM = ...
 --     no tool, no station) after the plan's picks before it took theirs joins whatever the limit says, crafting only what
 --     your materials cover (P.heldOnly: Buy buys nothing); it still takes a place. A recipe to learn never, nothing with
 --     "Exclude stock for crafting"
+--   * a craft that earns too little at the AH's material prices while you hold materials for at least one of it (FRV-782:
+--     heldLook, the HeldLook of Candidates and EvaluateKind) is judged from those alone, at what they bring sold back
+--     (StockValue): a pick of at most the crafts they cover when it earns your minimum, else its reason names both numbers
 --   * room on the AH (1.19): a batch is at most a share of what circulates of the item in 24h (the table's
 --     C/24h, default 25%); what you already list on all your characters (FM.OwnListings: the auction lists and the
 --     posts since) comes off the batch. No room for one craft or one unit = no pick. Your bags and bank do not touch it
@@ -2125,13 +2128,15 @@ local function EvaluateCraft(c)
     if not room then return nil, noRoom end
     local others = row.qty - (row.own or 0)
     local sellNet = row.sell * (1 - AH_CUT)
-    local tableCost = row.cost / yield
+    -- judged from the materials you hold alone (FRV-782, EvaluateKind): they count at what they bring sold back
+    local look = P.heldLook
+    local tableCost = look and look.cost or row.cost / yield
     local dep = Deposit8(row.key, row.sell)
     -- waiting: a learned craft and what you hold of it; a recipe still to learn (or to level for) never waits
     local w = c.kind == "craft" and WaitInfo(row, d) or nil
     local waiting = w and w.pays and w or nil
     -- a craft that earns too little at the price now is a pick only as a wait
-    if c.dipOnly and not waiting then return nil, UnderProfit(sellNet - tableCost, tableCost) end
+    if c.dipOnly and not waiting and not look then return nil, UnderProfit(sellNet - tableCost, tableCost) end
     -- the batch's margin is the one of the price it lists at (a wait lists at its target)
     local b, noBatch = Batch(row, d, (waiting and waiting.T * (1 - AH_CUT) or sellNet) - tableCost, dep, room, want)
     if not b then return nil, noBatch end
@@ -2170,7 +2175,9 @@ local function EvaluateCraft(c)
     -- (a plan made again after an edit counts from its own moment, P.asOf, FRV-188: what happened since is progress)
     local function Track(pick, made)
         if carry then
-            pick.target, pick.since, pick.base = carry.target, carry.since, crafted
+            -- (from held materials alone, FRV-782: no more than they cover, the make step reads the target)
+            pick.target = look and math_min(carry.target, crafted + made) or carry.target
+            pick.since, pick.base = carry.since, crafted
         else
             pick.target, pick.since, pick.base = made, P.asOf or P.now, 0
         end
@@ -2200,6 +2207,7 @@ local function EvaluateCraft(c)
     -- a Stock pick when what you hold covers the batch or nothing more can be made ("Stock, wait" in a dip); a carried
     -- pick keeps its progress there: the make step comes first, done once its target is reached (FRV-104)
     local function OnlyHeld(why)
+        if look then return nil, why end -- (FRV-782) no Stock pick: the look is about a craft of held materials
         if held <= 0 then
             if carry and crafted >= carry.target then
                 return nil, string_format("the %s of its plan are made, none left in your bags, bank or mail to list", Count(carry.target))
@@ -2238,6 +2246,7 @@ local function EvaluateCraft(c)
     P.tried = plan.tried or plan.trial -- what the materials would cost, for the reason of a later drop (FRV-133)
     if plan.runs == 0 then
         if plan.stop == "gold" then return OnlyHeld(NoGold()) end
+        if look and plan.stop == "margin" then return nil, look.Why(UnderProfit(sellNet - tableCost, tableCost)) end
         local rule = P.profit
         return OnlyHeld(plan.stop == "margin" and (rule.pct and (not rule.amount or rule.logic == "both")
             and string_format("no craft earns your minimum profit per item (%d%%) with the materials on the AH now", rule.pct)
@@ -2295,6 +2304,7 @@ local function EvaluateCraft(c)
         m = sellNet - costPerItem
         -- the Profit of the Picks row: its amount on all the units the pick sells, what its plan listed already too
         if not want and not Earns(m, costPerItem, items + gone, m * (items + gone) + heldGain) then
+            if look then return nil, look.Why(UnderProfit(m, costPerItem, items + gone, m * (items + gone) + heldGain)) end
             return nil, UnderProfit(m, costPerItem, items + gone, m * (items + gone) + heldGain)
                 .. FM.PickShareNote(plan.stop == "gold")
         end
@@ -3486,12 +3496,32 @@ local function Candidates(out, why, Break)
         end
         return nil
     end
+    -- A learned craft that earns too little at the AH's material prices while you hold all the materials of at least one
+    -- craft of it (FRV-782): kept for a second look that counts them at what they bring sold back (EvaluateKind), when the
+    -- filters let it be crafted. Returns why it is no pick at the AH's prices (the reason when the look finds nothing held
+    -- any more), or nil: then it is judged as without them, a carried pick with nothing held too
+    local function HeldLook(row, foreign, stationsOk)
+        local craft = row.craft
+        if not row.learned or foreign or P.noStock or P.filters.noCraft or not stationsOk or not FM.CraftInProf(craft, P.prof)
+            or ((P.filters.skillUp or 0) > 0 and not FM.SkillUpPasses(craft, P.filters.skillUp)) then
+            return nil
+        end
+        FM.PicksHolder(craft.other and craft.char or nil)
+        P.heldOnly = true
+        local ok, plan = pcall(PlanCraft, row, math.huge, craft.makes or 1, nil, true, 0, 0)
+        P.heldOnly = nil
+        if not ok then error(plan, 0) end
+        if plan.runs < 1 then return nil end
+        local makes = FM.CraftYield(craft)
+        return UnderProfit((row.profit or 0) / makes, row.cost / makes)
+    end
     -- One character's craft or recipe judged by Picks' filters at its own skill, level and reputation: its candidate, or
     -- nil and why. foreign: none of the characters that count has the recipe (the character dropdown, FRV-622): only
     -- units of its item the character chosen holds, a Stock pick
     local function Judge(row, foreign)
         local listedWhy = ListedOut(row)
         local holder = Holder(row, foreign)
+        local heldLook -- (FRV-782) the craft earns too little, but you hold its materials
         -- its crafting stations (FRV-362): whether the Picks filters let them count (else why not), the first one over
         -- your skill that they let count, and (FRV-407) the first you lack with none on the AH that they let count; one
         -- on the AH counts whatever they say
@@ -3524,7 +3554,9 @@ local function Candidates(out, why, Break)
             return nil, "no price to sell at"
         elseif row.missing or not row.cost or not row.parts then
             return nil, "a material has no price"
-        elseif TooLittle(row) and not (row.learned and MayWait(row)) then
+        end
+        if TooLittle(row) then heldLook = HeldLook(row, foreign, stationsOk and not stationOver and not stationNone) end
+        if TooLittle(row) and not heldLook and not (row.learned and MayWait(row)) then
             local makes = FM.CraftYield(row.craft)
             return nil, UnderProfit((row.profit or 0) / makes, row.cost / makes)
         elseif not FM.CraftInProf(row.craft, P.prof) then
@@ -3567,8 +3599,12 @@ local function Candidates(out, why, Break)
             -- too little now, but listed later at 95% of its usual price it would earn: only a wait can make it a pick.
             -- buyStation: the station the plan buys for it (FRV-407: picks that need the same one share it)
             -- blueprintNone (FRV-454): a station it lacks with none on the AH comes from its Blueprint
-            return { kind = "craft", row = row, dipOnly = TooLittle(row) or nil, buyStation = BuyStation(row.craft),
-                blueprintNone = viaBlueprint }
+            -- heldLook, heldOnly (FRV-782): judged from the materials you hold too, or (no wait could earn) from them alone;
+            -- that look buys no station
+            local heldOnly = heldLook and not MayWait(row) or nil
+            return { kind = "craft", row = row, dipOnly = TooLittle(row) or nil,
+                buyStation = not heldOnly and BuyStation(row.craft) or nil, blueprintNone = viaBlueprint,
+                heldLook = heldLook, heldOnly = heldOnly }
         elseif not P.filters.learn then
             return nil, "recipes to learn are off (Include not learned recipes)"
         elseif row.craft.camping and not P.filters.stations then
@@ -3609,7 +3645,9 @@ local function Candidates(out, why, Break)
         local function Take(row, foreign)
             local c, notWhy = Judge(row, foreign)
             if c then
-                local tier = c.stockOnly and 3 or (c.kind == "craft" and 1 or c.kind == "learn" and 2 or 4)
+                -- (a craft judged from held materials alone, FRV-782, after every other use of the item: the look may
+                -- give no pick, and then nothing else may be lost for it)
+                local tier = c.heldOnly and 5 or c.stockOnly and 3 or (c.kind == "craft" and 1 or c.kind == "learn" and 2 or 4)
                 if tier == 3 then stock = stock or c end
                 if not best or tier < best then best, group = tier, {} end
                 if tier == best then group[#group + 1], byRow[row] = row, c end
@@ -3750,7 +3788,55 @@ local function EvaluateKind(c)
         end
         return pick, why
     end
+    -- (FRV-782) The look at a craft that earns too little at the AH's material prices while you hold materials of it: judged
+    -- from those alone (P.heldOnly: nothing is bought), at what they bring sold back after the cut (StockValue); what you
+    -- paid decides nothing. A pick only when it buys nothing (fromHeld), of at most the crafts they cover. The reason when
+    -- they bring more sold back: both numbers (c.heldWhy, kept: each later look of the plan would count them again)
+    local function HeldLook()
+        local row = c.row
+        local yield, sure = FM.CraftYield(row.craft), row.craft.makes or 1
+        local function Why(under)
+            if not c.heldWhy then
+                local most = 500 -- crafts counted
+                local plan = PlanCraft(row, math.huge, most * sure, nil, true, 0, 0)
+                local brings, sells = plan.value / math_max(1, plan.runs), row.sell * (1 - AH_CUT) * yield
+                c.heldWhy = string_format("You hold materials for %s: sold back they bring %s a craft, crafted %s after the cut",
+                    Count(plan.runs) .. (plan.runs >= most and "+" or ""), M(brings), M(sells))
+                    .. (sells > brings and "; " .. under or "")
+            end
+            return c.heldWhy
+        end
+        local function Judge()
+            local one = PlanCraft(row, math.huge, sure, nil, true, 0, 0)
+            if one.runs < 1 then return nil, c.heldLook end -- an earlier pick of the plan uses them
+            local cost = one.value / yield
+            local unit = row.sell * (1 - AH_CUT) - cost
+            local w = WaitInfo(row, Demand(row.key))
+            if not (w and w.pays) and not Earns(unit, cost) then return nil, Why(UnderProfit(unit, cost)) end
+            P.heldLook = { cost = cost, Why = Why }
+            local pick, why = Craft()
+            if pick and pick.fromHeld then
+                table.insert(pick.reasons, 1, { "n", "Crafted from the materials you hold, counted at what they bring sold back: "
+                    .. "at the AH's material prices it would not earn your minimum profit.", GREY })
+                return pick
+            end
+            return nil, not pick and why or c.heldLook -- (one that still buys a tool or a station is none)
+        end
+        local was = P.heldOnly
+        P.heldOnly = true
+        local ok, pick, why = pcall(Judge)
+        P.heldOnly, P.heldLook = was, nil
+        if not ok then error(pick, 0) end
+        return pick, why
+    end
+    if c.heldOnly then return HeldLook() end
     local pick, why = Craft()
+    if not pick and c.heldLook then
+        -- it could wait, but that gives no pick: what you hold may earn now
+        local held, heldWhy = HeldLook()
+        if held then return held end
+        why = c.heldWhy and heldWhy or why
+    end
     if (not pick or (pick.kind == "stock" and not c.stockOnly)) and P.blueprintOverAH and not c.blueprintNone
         and not P.noBlueprint then
         P.noBlueprint = true

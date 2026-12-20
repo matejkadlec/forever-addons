@@ -397,12 +397,15 @@ function FM.WatchLow(key, days, beforeT, now)
 end
 
 -- One check of one watch against a ladder of others (nil: nobody else lists the item) from data of time dataT; returns
--- its notification { key, price, conds } or nil. Data older than what the watch was last checked with changes nothing
-function FM.WatchCheck(key, w, ladder, dataT, source, now, quiet)
+-- its notification { key, price, conds } or nil. Data older than what the watch was last checked with changes nothing.
+-- part: the ladder holds every listing of others up to its dearest price only (gear checked by its cheapest variants,
+-- FRV-778): with too few units in it nothing is known, so nothing changes, and it tells no dip (that test reads the ladder)
+function FM.WatchCheck(key, w, ladder, dataT, source, now, quiet, part)
     if type(w) ~= "table" then return nil end
     dataT = tonumber(dataT) or now
     if tonumber(w.ct) and dataT < w.ct then return nil end
     local price = FM.WatchNthPrice(ladder, w.n)
+    if part and not price then return nil end
     w.pr = price or false
     w.un = w.d and FM.WatchUnitsUnder(ladder, w.d) or nil
     -- the conditions that follow the market (FRV-150): the usual price and the low at the data's moment; Listed again
@@ -413,7 +416,9 @@ function FM.WatchCheck(key, w, ladder, dataT, source, now, quiet)
         local st = FM.FlipSignals and FM.FlipSignals(key, dataT)
         local usual = FM.FlipUsual and FM.FlipUsual(st)
         w.us = usual or false
-        if usual and FM.FlipDip then
+        if usual and part then
+            if price <= DipPrice(w) then w.dw = "only its cheapest variants were checked" end
+        elseif usual and FM.FlipDip then
             local _, why, robust = FM.FlipDip(ladder, st, usual, 1 - w.b / 100)
             w.dr, w.dw = robust, why
         end
@@ -480,14 +485,14 @@ end
 
 -- After every full search of one item (scan/Search.lua), the sniper's own searches too (FRV-149): its watch against
 -- that search's ladder of others. The sniper searches an item every few seconds, so the marketplace and the dialog are
--- shown again only when the watch's price, its units or its met marks changed
-function FM.WatchSearched(key, ladder, now)
+-- shown again only when the watch's price, its units or its met marks changed. part: WatchCheck's
+function FM.WatchSearched(key, ladder, now, part)
     if FM.MarketEnabled and not FM.MarketEnabled() then return nil end
     local w = FM.WatchOf(key)
     if not w then return nil end
     now = now or FM.Now()
     local before = tostring(w.pr) .. ":" .. tostring(w.un) .. ":" .. tostring(MetAt(w))
-    local hit = FM.WatchCheck(key, w, ladder, now, "search", now, Quiet())
+    local hit = FM.WatchCheck(key, w, ladder, now, "search", now, Quiet(), part)
     FM.WatchNotify(hit and { hit } or {}, "search", now, now)
     local after = tostring(w.pr) .. ":" .. tostring(w.un) .. ":" .. tostring(MetAt(w))
     if FM.WatchChanged and (hit or after ~= before) then FM.WatchChanged() end

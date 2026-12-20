@@ -391,7 +391,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - **Removes only its own:** clearing a row, or `/fgr off`, takes out only the keybindings this AddOn wrote, and only while they still run what it wrote. Your keyboard keys always stay the first keybinding
 - **Gamepad UI:** the Gamepad UI normally keeps the pad's buttons for itself (that is why a second keybinding on X did nothing). While no gamepad menu is open, the table's buttons win over the Gamepad UI's own ones, and LT and RT no longer switch its action sets while a chord uses them. When a window the Gamepad UI navigates is open (bags, a vendor), the pad works that window as usual. Both are options in the settings
 - **The right mouse button's row** (LT + X) runs **Interact With Mouseover**: it talks to, loots or attacks what is under the cursor (or your soft target) in the world. A keybinding cannot click a mouse button, so it does not right-click the interface (an item in your bags)
-- Keybindings cannot change in combat: Save waits for the fight to end and says so
+- Keybindings cannot change in combat: you can edit and Save during a fight, the table is kept at once and the keybindings change when the fight ends; the window says "applies after combat"
 - It changes no game setting (CVar)
 - Slash commands:
   - `/fgr` shows or hides the table
