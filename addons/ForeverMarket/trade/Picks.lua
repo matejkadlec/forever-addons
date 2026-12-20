@@ -6724,8 +6724,8 @@ function FM.PlanPass(out, ctx)
     local function WideLook(gold)
         local share = P.perPick
         local all = math_max(0, P.budgetLeft - gold)
-        if all <= share + 0.5 then return nil end -- one place left: no larger share
         wide.gold = math_max(wide.gold, all)
+        if all <= share + 0.5 then return nil end -- one place left: no larger share
         -- which were refused for their share, read with the share they were refused with (NoGold names it)
         local again, refused = {}, {}
         for i, c in ipairs(candidates) do
