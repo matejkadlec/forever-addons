@@ -5031,6 +5031,26 @@ H.test("wait alone: the piece you crafted for it waits on, judged as the pick wa
         "a miss sells at the price now")
 end)
 
+H.test("wait alone: units you hold keep their wait when the week refuses to make more (FRV-748)", function()
+    local function Pants(held, week)
+        local FM, env = Setup({ ["820"] = 30 }, nil, 100000)
+        local craft, view = DipMarket(FM, "820", 1357, 1328)
+        FM.RecipeWeek = function() return week end
+        if held then Hold(FM, "820", held) end
+        local out = { crafts = { craft } }
+        return Compute(FM, env, out, view)["820"], out.pickWhy["820"], FM
+    end
+    for what, week in pairs({ ["60% of the week"] = { sell = 1800, share = 0.6, days = 7 },
+        ["a week that earns too little"] = { sell = 1400, share = 1, days = 7 }, ["65% of the week"] = { sell = 2150, share = 1, days = 7 } }) do
+        local pick, why, FM = Pants(20, week)
+        H.eq(pick ~= nil and FM.PickKind(pick), "swait", what .. ": Stock, wait, not " .. tostring(why))
+        H.same({ pick.listUnits, pick.listAt, pick.wait.P48, pick.made or 0 }, { 20, 1752, 0.84, 0 }, what .. ": your 20, none made")
+        pick, why = Pants(nil, week)
+        H.eq(pick, nil, what .. ": none held, no pick")
+        H.eq(why:find(week.sell > 2000 and "no dip, a new level" or "; no wait: ", 1, true) ~= nil, true, why)
+    end
+end)
+
 H.test("wait alone: a recipe to level for, and one whose learning is off, are none (FRV-748)", function()
     local pick, why, _, out = Helm({ change = function(FM, _, row)
         local set = FM.FilterSet("picks")

@@ -2337,6 +2337,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       outweigh the downside three times
     * a refused one names its rule after the usual reason ("...; no wait: in profit on only 60% of the last week"). A
       learned craft without a week keeps the 85% and the rules above; a recipe to learn without one never waits
+    * these rules say whether to make more of it: units you hold already stay **Stock, wait** by the rules above
     * a recipe to learn stays a **Learn** pick (its goal is the recipe): "learn ... > buy ... > make ... > wait until ... >
       list at ...", with "Why wait" in its tooltip; its price counts over 3 days of sales, the hours it waits in what is
       left. One only to level for never waits

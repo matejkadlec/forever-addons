@@ -2192,9 +2192,13 @@ local function EvaluateCraft(c)
     local w = waits and WaitInfo(row, d, c.dipOnly and not look and tableCost or nil) or nil
     if want and c.dipOnly and not (w and w.pays) and waits then w = WaitInfo(row, d) end
     local waiting = w and w.pays and w or nil
+    local onlyHeldWhy -- why no more of it is made, while the units you hold still wait
     if c.dipOnly and not waiting and not look and not want then
-        if w and w.why then return nil, w.why end
-        return nil, UnderProfit(sellNet - tableCost, tableCost) .. (w and w.also and ("; no wait: " .. w.also) or "")
+        local why = w and w.why or UnderProfit(sellNet - tableCost, tableCost) .. (w and w.also and ("; no wait: " .. w.also) or "")
+        -- the week says whether to make more of it: units you hold already wait by the rule of every held stock
+        local keeps = c.kind == "craft" and HeldOf(row.key) > 0 and WaitInfo(row, d) or nil
+        if not (keeps and keeps.pays) then return nil, why end
+        waiting, onlyHeldWhy = keeps, why
     end
     -- the batch's margin is the one of the price it lists at (a wait lists at its target)
     local b, noBatch = Batch(row, d, (waiting and waiting.T * (1 - AH_CUT) or sellNet) - tableCost, dep, room, want)
@@ -2287,6 +2291,7 @@ local function EvaluateCraft(c)
     -- Exclude crafting (FRV-209, review round 3) or a recipe under Skill up's color (FRV-291): only the units you hold,
     -- as a Stock pick
     if c.stockOnly then return OnlyHeld(c.stockWhy or "crafting is off (Exclude crafting)") end
+    if onlyHeldWhy then return OnlyHeld(onlyHeldWhy) end
     local runsMax = math_floor((batch - held) / makes)
     if carry then runsMax = math_ceil(math_max(0, carry.target - crafted) / makes) end
     if want then runsMax = math_ceil(want / makes) end
