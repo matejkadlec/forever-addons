@@ -4262,6 +4262,11 @@ class WaitSeries:
             self._usual[day] = statistics.median(vals) if len(vals) >= USUAL_MIN_DAYS else None
         return self._usual[day]
 
+    def full_week(self, t):
+        """whether all USUAL_DAYS (7) days before t's day have a price: only then Picks waits for a dip (FRV-781)"""
+        day = int((t - EPOCH) // 86400)
+        return all(d in self.days for d in range(day - USUAL_DAYS, day))
+
     def at(self, t):
         """the index of the last record at or before t, -1 before the first"""
         return bisect.bisect_right(self.T, t) - 1
@@ -4276,14 +4281,15 @@ class WaitSeries:
 def wait_dips(s):
     """FRV-111's dips of one series: a record at or under WAIT_START of usual right after one above it starts a dip (one
     at a time: the next starts after a record back at WAIT_BACK), followed with the usual price of its start to the
-    first record back at WAIT_BACK of it, else to the end of the records (censored). Each dip: its depth (1 - price /
+    first record back at WAIT_BACK of it, else to the end of the records (censored). Only days whose usual price comes
+    from all 7 days count, as in Picks (FRV-781). Each dip: its depth (1 - price /
     usual), back, hours (to back), follow (hours of records after it), the units listed, those within 5% of the
     cheapest and the units against the mean of the WAIT_BEFORE records before"""
     out, in_dip = [], False
     T, P, Q = s.T, s.P, s.Q
     for i in range(len(T)):
         u = s.usual(T[i])
-        if not u:
+        if not u or not s.full_week(T[i]):
             continue
         ratio = P[i] / u
         if not in_dip and i > 0 and ratio <= WAIT_START and P[i - 1] / u > WAIT_START:
@@ -4486,8 +4492,8 @@ def cmd_waits(m, args):
         print('  (trade/Picks.lua\'s WAIT_TABLE was not found next to the tool: its values are left out)')
     dips = [x for s in counted for x in wait_dips(s)]
     print('Dips (a record at or under %d%% of usual right after one above it; usual = the median of the daily average '
-          'lows of the %d days before, at least %d; back = a record at %d%% of usual or more, else followed to the end '
-          'of the records): %d of %d items' % (100 * WAIT_START, USUAL_DAYS, USUAL_MIN_DAYS, 100 * WAIT_BACK, len(dips),
+          'lows of the %d days before, all of them; back = a record at %d%% of usual or more, else followed to the end '
+          'of the records): %d of %d items' % (100 * WAIT_START, USUAL_DAYS, 100 * WAIT_BACK, len(dips),
                                                len({x['key'] for x in dips})))
     rnd = random.Random(4)
 

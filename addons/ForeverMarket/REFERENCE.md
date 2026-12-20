@@ -3226,8 +3226,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `tools/fm_analyze.py`'s `USUAL_DAYS`), of an even number of days the lower one in the middle (since 1.207, FRV-781:
   the upper one of 4 days made 7g 28s of the Gloves of the Greatfather's 4g 70s, 5g, 7g 28s and 10g 64s), prices of 3
   days at least; its 4th value is how many days, and the tooltips say it under 7: "Usual price: 5g (from 4 days)"
-  (`FM.UsualDaysText`). Only one with all 7 makes a dip Picks waits for (`FM.UsualFullWeek`); the Flip tab's Dip and
-  the price watches' "usual" are the lower of it and the median price of the last 72 hours and read it from 3 days on.
+  (`FM.UsualDaysText`). Only one with all 7 makes a dip Picks waits for (`FM.UsualFullWeek`). The Flip tab's Dip and
+  the price watches' "usual" have their own (`FM.FlipUsual`): the lower of the median robust price of the last 72 hours
+  and the median of the 7 days' robust prices, from 3 days on, of an even number the mean of the two in the middle;
+  units of a flip you hold wait by Picks' own rule only when all 7 days have a price, whichever of the two is lower.
   It comes from our own scans, else the day's rollup; since 1.33 (FRV-48) nothing else,
   before Auctionator's daily lows filled the days without either, so the usual price is the same with and without
   Auctionator.
@@ -7281,9 +7283,9 @@ hold, the analysis behind its constants (FRV-111, FRV-115; the Confluence page
 `waits` (1.96.3, FRV-127) measures the price dips behind **Craft and wait** again (FRV-103's wait table and materials
 threshold, first measured in FRV-111 and FRV-115) on the days your saved variables hold:
 - the dips: of an item with 25+ deep records over 48h or more and 5+ units listed on average, a record at or under
-  90% of the usual price (the median daily low of the 7 days before, at least 3) right after one above it starts a
-  dip, and the first record at 95% of usual or more ends it; a dip that is not back when its records end counts up to
-  there (Kaplan-Meier). One file holds about 3 days of an item's deep records (the AddOn keeps them 72h): `--older`
+  90% of the usual price (the median daily low of the 7 days before, all 7 of them since 1.207, FRV-781, as Picks
+  waits) right after one above it starts a dip, and the first record at 95% of usual or more ends it; a dip that is
+  not back when its records end counts up to there (Kaplan-Meier). One file holds about 3 days of an item's deep records (the AddOn keeps them 72h): `--older`
   (repeatable) adds the deep records and daily lows of older copies of `ForeverMarket.lua`, and the output says the
   days an item's records span
 - the wait table: per kind (item or commodity), the share of the listed units at the dip price (within 5% of the

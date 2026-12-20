@@ -124,6 +124,37 @@ H.test("flip tab: without a newer search the row is the snapshot's, old after 15
     H.eq((FM.FlipStale(RowOf(FM))), true, "15 minutes later: old")
 end)
 
+-- FRV-781, review round 1 of PR 305: units you hold of a flip this plan's gold cannot pay for wait by Picks' own rule,
+-- which wants a price on all 7 days. The flip's usual price may be the 72h median, which counts no days: that takes the
+-- week's days from no row
+H.test("flip rows: units you hold wait with a price on all 7 days, whichever usual price is the lower (FRV-781)", function()
+    for _, case in ipairs({
+        -- the 7 days' price, its days, whether the 5 held wait, the days the tooltip names
+        { "the 72h median is lower, 7 days", 10200, 7, true, nil },
+        { "the 72h median is lower, 4 days", 10200, 4, false, nil },
+        { "the 7 days' price is lower, 7 days", 9900, 7, true, 7 },
+        { "the 7 days' price is lower, 6 days", 9900, 6, false, 6 },
+        { "the 72h median alone, under 3 days", nil, nil, false, nil },
+    }) do
+        local FM, env = Setup()
+        -- 2 at 70s under 40 at 99s, the usual price 1g: an Underpriced flip of the 2 for 1g 40s; the plan has 1g
+        FM.R().last.fp[KEY] = Fp({ { 7000, 2 }, { 9900, 40 } })
+        FM.FlipSignals = function()
+            return { u72 = 10000, u7d = case[2], u7dDays = case[3], buyers = 108, listed72 = 42, swing = 0.2, fresh = true }
+        end
+        FM.Owned = function(key)
+            if key == KEY then return 5, 5, 5, 5 end
+            return 0, 0, 0, 0
+        end
+        env.GetMoney = function() return 10000 end
+        Pass(FM, env)
+        local row, pick = RowOf(FM), PickOf(FM)
+        H.same({ row and row.kind, row and row.cost, row and row.usualDays }, { "under", 14000, case[5] }, case[1] .. ": the row")
+        H.eq(pick and FM.PickKind(pick) == "swait" or false, case[4], case[1] .. ": Stock, wait, not "
+            .. tostring(pick and FM.PickKind(pick) or FM.trade.pickWhy and FM.trade.pickWhy[KEY]))
+    end
+end)
+
 -- FRV-673: with Auto-refresh off a newer snapshot makes no pass, so the rows stay of the one before until Refresh
 H.test("flip tab: a search after a newer snapshot no pass has read still judges its item (FRV-673)", function()
     for _, case in ipairs({

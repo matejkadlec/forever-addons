@@ -84,6 +84,11 @@ class UsualPriceTest(unittest.TestCase):
         recs = self.recs((9, [100, 300, 200]), (8, [150]), (5, [400, 100]))
         self.assertEqual(fa.usual_price(recs, [], self.T), 200)
 
+    def test_an_even_number_of_days_takes_the_lower_middle(self):
+        # FRV-781, the Gloves of the Greatfather (tests/forevermarket/week_test.lua's case): 4 days
+        recs = self.recs((6, [106449]), (7, [50000]), (8, [46998]), (9, [72800]))
+        self.assertEqual(fa.usual_price(recs, [], self.T), 50000)
+
     def test_three_days_at_least_and_only_the_7_days_before(self):
         # today's, 1 and 2 December's records do not count: two days are left
         recs = self.recs((10, [50]), (1, [60]), (2, [70]), (9, [100]), (8, [200]))

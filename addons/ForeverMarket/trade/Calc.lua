@@ -909,9 +909,10 @@ end
 FM.UsualPrice = UsualPrice
 
 -- Whether a row's usual price comes from all 7 days. Only then is a price under it a dip that Picks may wait for
--- (FRV-781): from 3 to 6 days it is about a third too high at the median, so an ordinary price looks like a dip
+-- (FRV-781): from 3 to 6 days it is about a third too high at the median, so an ordinary price looks like a dip. A flip
+-- row has the days of its 7 days' price apart (weekDays): its usual price may be the 72h median, which counts no days
 function FM.UsualFullWeek(row)
-    return (row.usualDays or 0) >= USUAL_DAYS
+    return (row.weekDays or row.usualDays or 0) >= USUAL_DAYS
 end
 
 -- " (from 4 days)" after a usual price that comes from fewer than 7 days, else ""
@@ -1846,6 +1847,7 @@ local function FlipRow(key, p, now, t, any, ladder, live)
     f.strategy = FLIP.NAME[f.kind]
     f.usual, f.u72, f.u7d, f.today = f.U, st.u72, st.u7d, st.today
     f.usualDays = f.U == st.u7d and st.u7dDays or nil -- (for its tooltip; the 72h median counts no days)
+    f.weekDays = st.u7dDays -- (for Picks' wait with units you hold, FM.UsualFullWeek: also when the 72h median is lower)
     f.buyers, f.qty, f.own, f.under = st.buyers, p.qty, p.own, under
     -- On AH from the search: its units of others and yours
     if live and not live.partial then
