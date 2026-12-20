@@ -20,6 +20,9 @@
 --     variant of the item needs no browse search. The client's names of the keys, else the links of their answers, tell
 --     which key is the variant's. One a complete browse answer does not list reads "none listed", a part of one tells
 --     nothing. The item as a whole: its three cheapest variants, its listings known up to the first one left out
+--   * a watched piece of gear with variants while the sniper window is open (FRV-778; WatchWorld): the same searches, one
+--     per turn of a watched item; a part of its variants meets a watch, and never tells that nothing is listed; a hit stops
+--     it; your own browse list is left alone for 5 minutes
 --   * a search of a category (FRV-732; World(true)): each variant the AH lists is a row with its name and the browse's price
 --     until it is selected, its own search needs no browse search first; more rows come while the list is at its end
 --   * only an answer the tab can use spares an item its own check: not the first batch another asker's search brought
@@ -881,6 +884,144 @@ H.test("a part of the item's variants put together says nothing of one it leaves
     w.FM.liveVariant[key] = nil
     H.same({ w.Row().live, w.Cheapest():find("none") }, { false, nil }, "not told")
     H.eq(w.FM.LiveAnswer(key, Gear(w, BOAR).bonus, 0, true), w.FM.livePartial[key], "one it lists is told")
+end)
+
+---------------------------------------------------------------- a watched item with variants, the sniper window open (FRV-778)
+
+-- The world with the sniper window open and a watch on the sword (spec), the marketplace's Buy tab without a check of its own
+local function WatchWorld(spec)
+    local w = World(true)
+    local FM, env = w.FM, w.env
+    w.ah.stack[SWORD], w.ah.stack[CLOTH] = 1, 20
+    FM.MarkVariants(tostring(SWORD))
+    H.eq(FM.WatchSave(tostring(SWORD), spec, env.clock), true, "the watch is saved")
+    FM.GetSettings().snipeRequireUnits = false
+    FM.snipeWindowShown = true
+    function w.Start() FM.SnipeStart() end
+    function w.Watch() return FM.WatchOf(tostring(SWORD)) end
+    return w
+end
+
+H.test("a watched item with variants: its variants' own keys while the sniper window is open, never the bare item ID", function()
+    local w = WatchWorld({ d = 5150 })
+    w.Start()
+    w.Wait(8)
+    H.eq(w.Sent(), "browse Gladius, plain 2488:61, plain 2488:60", "one search a turn, the cheapest variant first")
+    H.same({ w.Watch().pr, w.Watch().un, w.Watch().cs, w.Watch().m.d ~= nil }, { 5100, 1, "search", true }, "Drops to 51s 50c is met")
+    H.eq(w.Ends(), "browse rows, variant rows, variant rows", "the first check of the visit is in the search log")
+    w.Wait(20)
+    H.eq(#w.ah.sent, 3, "not again at once")
+    w.Wait(20)
+    H.eq(select(2, w.Sent():gsub("browse Gladius", "")), 2, "checked again half a minute later: " .. w.Sent())
+    H.eq(select(2, w.Ends():gsub("browse", "")), 1, "not logged again")
+    H.eq(w.Sent():find("item ", 1, true), nil, "the bare item ID is never searched")
+end)
+
+H.test("a watched item with more variants than a check reads: the cheapest of them meets the watch", function()
+    local w = WatchWorld({ d = 5150, u = 5000 })
+    local list = w.ah.auctions[SWORD]
+    list[4], list[5] = w.Auction(104, 5250, WHALE), w.Auction(105, 5280, POWER)
+    w.Start()
+    w.Wait(11)
+    H.same({ w.FM.live[tostring(SWORD)], w.Watch().pr, w.Watch().m.d ~= nil, w.Watch().m.u ~= nil }, { nil, 5100, true, true }, "a part of the item's list")
+end)
+
+H.test("a watched item: an answer that is not complete never says that nothing is listed", function()
+    -- fewer units known than the watch counts
+    local w = WatchWorld({ u = 90000, a = true, n = 4 })
+    local list = w.ah.auctions[SWORD]
+    list[4], list[5] = w.Auction(104, 5250, WHALE), w.Auction(105, 5280, POWER)
+    list[3] = w.Auction(103, 5300, GORILLA)
+    w.Start()
+    w.Wait(11)
+    H.same({ w.FM.livePartial[tostring(SWORD)].qty, w.Watch().pr, w.Watch().ct, w.Watch().ag, w.Watch().at }, { 3, nil, nil, nil, nil },
+        "3 units known, 4 asked for: nothing told")
+    -- the cheapest variant does not answer
+    w = WatchWorld({ u = 90000, a = true })
+    w.ah.deaf = { [61] = true }
+    w.Start()
+    w.Wait(30)
+    H.same({ w.Watch().pr, w.Watch().ct, w.Watch().ag }, { nil, nil, nil }, "nothing told")
+    H.eq(w.Sent(), "browse Gladius, plain 2488:61, plain 2488:61, plain 2488:60", "once more, then it rests")
+    w.ah.deaf = nil
+    w.Wait(120)
+    H.eq(w.Watch().pr, 5100, "checked again 2 minutes later")
+    -- no answer to the browse search
+    w = WatchWorld({ a = true })
+    w.ah.silent = true
+    w.Start()
+    w.Wait(20)
+    H.same({ w.Sent(), w.Watch().pr, w.Watch().ag }, { "browse Gladius, browse Gladius", nil, nil }, "nothing told")
+end)
+
+H.test("a watched item a complete browse answer does not list: none listed", function()
+    local w = WatchWorld({ a = true })
+    w.ah.auctions[SWORD] = {}
+    w.Start()
+    w.Wait(4)
+    H.same({ w.Sent():match("^browse Gladius"), w.Watch().pr, w.Watch().ag }, { "browse Gladius", false, true }, "gone")
+end)
+
+H.test("a watched item's browse answer in several batches: each takes a turn", function()
+    local w = WatchWorld({ d = 5150 })
+    w.ah.page = 1
+    w.Start()
+    w.Wait(3)
+    H.eq(w.Sent(), "browse Gladius, more", "the next rows 2 s later, not at once")
+    w.Wait(6)
+    H.eq(w.Sent(), "browse Gladius, more, plain 2488:61, plain 2488:60", "then its variants")
+    H.eq(w.Watch().pr, 5100, "checked")
+end)
+
+H.test("a watched item's browse search leaves the list of your own search alone for 5 minutes", function()
+    local w = WatchWorld({ d = 5150 })
+    w.env.C_AuctionHouse.SendBrowseQuery({ searchString = "Linen" })
+    w.Start()
+    w.Wait(290)
+    H.eq(w.Sent(), "browse Linen", "nothing of the watch goes out, also not the search nobody answers")
+    w.Wait(20)
+    H.eq(w.Sent(), "browse Linen, browse Gladius, plain 2488:61, plain 2488:60", "then it is checked")
+    -- your search in the middle of a check: the check ends, your list stays
+    w = WatchWorld({ d = 5150 })
+    w.ah.silent = true
+    w.Start()
+    w.Wait(1)
+    w.ah.silent = nil
+    w.env.C_AuctionHouse.SendBrowseQuery({ searchString = "Linen" })
+    w.Wait(60)
+    H.eq(w.Sent(), "browse Gladius, browse Linen", "no second one over yours")
+end)
+
+H.test("a watched item with variants keeps to the sniper's round and waits for a hit", function()
+    local w = WatchWorld({ d = 5150 })
+    local FM = w.FM
+    w.ah.units[CLOTH] = { { unitPrice = 500, quantity = 5, numOwnerItems = 0 } }
+    FM.SnipeSet(tostring(CLOTH), 100)
+    w.Start()
+    w.Wait(12)
+    local searches, row = {}, 0
+    for i, sent in ipairs(w.ah.sent) do
+        row = sent == "plain 2589" and 0 or row + 1
+        searches[i] = row
+    end
+    H.eq(math.max(unpack(searches)), 1, "never two searches of the watch in a row: " .. w.Sent())
+    H.eq(w.Sent():find("plain 2488:60", 1, true) ~= nil, true, "its check gets through")
+    -- a hit in the middle of a check
+    w = WatchWorld({ d = 5150 })
+    FM = w.FM
+    w.ah.units[CLOTH] = { { unitPrice = 500, quantity = 5, numOwnerItems = 0 } }
+    FM.SnipeSet(tostring(CLOTH), 100)
+    w.Start()
+    for _ = 1, 50 do
+        if w.Sent():find("browse", 1, true) then break end
+        w.Wait(0.1)
+    end
+    w.ah.units[CLOTH] = { { unitPrice = 90, quantity = 5, numOwnerItems = 0 } }
+    w.Wait(15)
+    H.eq(next(FM.snipeState.hits), tostring(CLOTH), "a hit waits for the wheel")
+    H.eq(w.Sent():find("2488:", 1, true), nil, "the check goes no further: " .. w.Sent())
+    FM.SnipeBuyClick()
+    H.eq(w.started[1], "2589x5", "the hit is bought")
 end)
 
 H.test("Check all: two variants of one item are two checks, one browse search", function()

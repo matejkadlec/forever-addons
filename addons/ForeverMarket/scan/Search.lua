@@ -446,7 +446,8 @@ end
 
 -- What the search queue put together from the answers of an item's variants (FRV-759): rows and bids of them all. upTo nil:
 -- every variant listed was read, so it is the item's whole list; else every listing up to that price is in it. No record
--- is saved: the answers came one after another. Returns how many of the rows tell a price (0 with upTo: nothing is kept)
+-- is saved: the answers came one after another. The item's price watch reads such a part too (FRV-778): its cheapest
+-- listings are there. Returns how many of the rows tell a price (0 with upTo: nothing is kept)
 function FM.SearchUnion(key, rows, bids, upTo)
     if upTo then
         local kept = {}
@@ -457,6 +458,10 @@ function FM.SearchUnion(key, rows, bids, upTo)
         if not rows[1] then return 0 end
     end
     Live(key, rows, upTo == nil, "i", bids, upTo)
+    if upTo and FM.WatchOf and FM.WatchOf(key) then
+        local ok, err = pcall(FM.WatchSearched, key, FM.livePartial[key].ladder, nil, true)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end
     return #rows
 end
 
