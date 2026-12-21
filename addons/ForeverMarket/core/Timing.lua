@@ -13,8 +13,9 @@ local _, FM = ...
 --     drawn and what follows a pass). A slice counts as a frame of the step it ends in, so the steps' frames and work add
 --     up to the run's; a short step done in the frame of the ones around it has no frame of its own (FRV-567)
 --   * FM.TimingDone(run) ends it: its record (a line of text, below) joins ForeverMarketDB.timings, which keeps the last
---     50; /fm perf prints the last pass, the last new plan and the last scoring run from there, also after a /reload.
---     Nothing else reads them: no row, price, plan or score depends on the timing
+--     ones of each kind (KEEP; the passes are three kinds, FRV-772), so many light passes push no whole one out; /fm perf
+--     prints the last pass, the last new plan and the last scoring run from there, then the passes counted, also after a
+--     /reload. Nothing else reads them: no row, price, plan or score depends on the timing
 --   * Without debugprofilestop nothing is timed: FM.TimingStart returns nil, and every other function takes nil
 
 local type = type
@@ -28,7 +29,9 @@ local string_format = string.format
 local string_gmatch = string.gmatch
 local table_concat = table.concat
 
-local KEEP = 50 -- records kept, the oldest goes
+-- Records kept of each kind (KindOf), its oldest goes. Light passes come with every purchase, mail, craft and loot: more
+-- of them, whose lines are short
+local KEEP, KEEP_LIGHT = 50, 200
 
 -- The steps of a pass in their order (trade/Calc.lua), the last one everything around them: the table drawn at its
 -- start and its end, the AH searches and the sniper that follow it
@@ -58,6 +61,14 @@ local COUNTS = { "plans", "evals", "cands", "rows", "inside", "asked", "loaded",
 
 local function Clock()
     return GetTime and GetTime() or 0
+end
+
+-- What a record is kept and counted as (FRV-772): a pass is "light" (the plan shown read again), "plan" (a new plan on the
+-- rows shown; until 1.174 also the kind of one made again after an edit) or "whole" (everything computed), any other run
+-- its own kind
+local function KindOf(kind, flags)
+    if kind ~= "pass" then return kind end
+    return flags:find("l", 1, true) and "light" or flags:find("k", 1, true) and "plan" or "whole"
 end
 
 ---------------------------------------------------------------- the frame's time (FRV-567)
@@ -221,7 +232,9 @@ end
 -- was shown, b = it started right behind another pass, q = asked for while another ran, a = Auto-refresh was on as it
 -- started, k = the rows were kept and only the plan made, p = it made a new Picks plan, e = it ended with an error; a and p
 -- since 1.184; l = a light pass: the plan shown was only read again, x = and it ended in a new plan or gave way to a pass,
--- both since 1.210, FRV-768; c, g, r or n behind them = the rule that asked for the new plan, FM.TIMING_BROKE, FRV-769),
+-- both since 1.210, FRV-768; behind them c, g, r or n = the rule that asked for the new plan, FM.TIMING_BROKE, FRV-769, or
+-- since 1.213 o = it gave way to another pass, FRV-772; neither = the plan shown could not be read again, in records of
+-- before 1.213 also that it gave way, of 1.210 any reason),
 -- frames, work (ms), wall (seconds), longest (ms), count = { [name] = n },
 -- steps = { { step, frames, work, longest }, ... }, again and took = the requests that came while it ran (FM.TimingNote;
 -- words as why has them, "" for none): it started again for those of again and took those of took along (FRV-568). The
@@ -257,8 +270,22 @@ function FM.TimingLast(kind)
     return nil
 end
 
--- Ends a run: its record is kept (the last KEEP), and with /fm perf on a pass or a scoring run says in the chat what
--- it took. flags: more of them
+-- Drops what a kind has past its number (KEEP), its oldest first, and every line that is no record (as Record reads it)
+local function Trim(log, mine)
+    local n, keep = 0, mine == "light" and KEEP_LIGHT or KEEP
+    for i = #log, 1, -1 do
+        local kind, flags
+        if type(log[i]) == "string" then
+            kind, flags = log[i]:match("^([^,]*),[^,]*,[^,]*,[^,]*,([^,]*),[^,]*,[^,]*,[^,]*,[^,]*,[^,]*,")
+        end
+        kind = kind and KindOf(kind, flags)
+        if kind == mine then n = n + 1 end
+        if not kind or kind == mine and n > keep then table.remove(log, i) end
+    end
+end
+
+-- Ends a run: its record is kept (the last ones of its kind, Trim), and with /fm perf on a pass or a scoring run says in
+-- the chat what it took. flags: more of them
 function FM.TimingDone(run, flags)
     if not run or run.done then return end
     FM.TimingOut(run)
@@ -268,7 +295,7 @@ function FM.TimingDone(run, flags)
     if type(FM.db.timings) ~= "table" then FM.db.timings = {} end
     local log, line = FM.db.timings, Line(run)
     log[#log + 1] = line
-    while #log > KEEP do table.remove(log, 1) end
+    Trim(log, KindOf(run.kind, run.flags))
     if (run.kind == "pass" or run.kind == "upgrades") and FM.GetSettings().timingChat == true then
         FM.Print(FM.TimingSummary(Record(line)))
     end
@@ -321,26 +348,36 @@ end
 FM.TIMING_BROKE = { c = "a pick can't keep its number", g = "the gold doesn't fit", r = "there is room for another pick",
     n = "something new to sell or make" }
 
+-- How a light pass ended: nil = the plan was held, a letter of FM.TIMING_BROKE, "o" = it gave way to another pass (the
+-- plan is read by that one or the next), "" = the plan shown could not be read again (it changed meanwhile, an error)
+local function Broke(record)
+    return record.flags:match("x(%a?)")
+end
+
 -- "the plan shown read again, then a new one was needed: there is room for another pick"
 local function LightText(record)
-    local text = "the plan shown read again"
-    if not Has(record, "x") then return text end
-    text = text .. ", then a new one was needed"
-    for letter, why in pairs(FM.TIMING_BROKE) do
-        if Has(record, letter) then text = text .. ": " .. why end
-    end
-    return text
+    local text, broke = "the plan shown read again", Broke(record)
+    if not broke then return text end
+    if broke == "o" then return text .. ", given up for another pass" end
+    local why = FM.TIMING_BROKE[broke]
+    return text .. ", then a new one was needed" .. (why and ": " .. why or "")
 end
 
 -- The last passes, newest first: when, what asked for each, whether it made a new Picks plan and whether Auto-refresh was
--- on (FRV-721): what started a plan you did not expect
-local PASSES = 8
+-- on (FRV-721): what started a plan you did not expect. Then the whole passes before those (FRV-772): a mailbox and a few
+-- crafts are eight light ones
+local PASSES, WHOLE = 8, 5
 local function PassLines(records, Add)
-    local n = 0
+    local n, whole = 0, 0
     for i = #records, 1, -1 do
         local record = records[i]
-        if record.kind == "pass" and n < PASSES then
+        local older = n >= PASSES
+        if record.kind == "pass" and (not older or whole < WHOLE and KindOf(record.kind, record.flags) == "whole") then
             if n == 0 then Add("What started the last passes (newest first):") end
+            if older then
+                if whole == 0 then Add("And the last ones before them that computed everything:") end
+                whole = whole + 1
+            end
             n = n + 1
             local said = { Has(record, "l") and LightText(record)
                 or (Has(record, "p") or (record.count.plans or 0) > 0) and "a new Picks plan" or "no new plan" }
@@ -352,8 +389,87 @@ local function PassLines(records, Add)
     end
 end
 
+-- The passes kept, counted by kind and by what started them (FRV-772): one line each with how many, the median and the most
+-- of their work and of the time until they were done, and the longest frame; then what became of the light ones
+local KINDS = { { "light", "Light pass" }, { "plan", "New plan on the rows shown" }, { "whole", "Everything computed" } }
+local RULES = { "c", "g", "r", "n", "" } -- how a light pass ends in a new plan (Broke), in the order of the line
+
+-- What a pass counts under: the triggers its causes belong to (FM.AUTO_TRIGGERS), a cause without one by its own words
+local function TriggerText(why)
+    local names, seen = {}, {}
+    for word in string_gmatch(why, "[^+]+") do
+        local name = FM.TIMING_WHY[word] or word
+        for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
+            for _, cause in ipairs(trigger.why) do
+                if cause == word then name = trigger.label end
+            end
+        end
+        if not seen[name] then
+            seen[name] = true
+            names[#names + 1] = name
+        end
+    end
+    table.sort(names)
+    return names[1] and table_concat(names, " + ") or "no cause kept"
+end
+
+-- The median of a list of numbers and its highest (the list is sorted)
+local function Median(list)
+    table.sort(list)
+    return (list[math_floor((#list + 1) / 2)] + list[math_floor(#list / 2) + 1]) / 2, list[#list]
+end
+
+local function CountLines(records, Add)
+    local by, ended, light = {}, {}, 0
+    for _, record in ipairs(records) do
+        local kind = KindOf(record.kind, record.flags)
+        if record.kind == "pass" or kind == "plan" then
+            by[kind] = by[kind] or {}
+            local trigger = TriggerText(record.why)
+            local of = by[kind][trigger] or { trigger = trigger, work = {}, wall = {}, longest = 0 }
+            by[kind][trigger] = of
+            of.work[#of.work + 1], of.wall[#of.wall + 1] = record.work, record.wall
+            of.longest = math.max(of.longest, record.longest)
+        end
+        if kind == "light" then
+            light = light + 1
+            local broke = Broke(record)
+            if broke and broke ~= "o" and not FM.TIMING_BROKE[broke] then broke = "" end
+            if broke then ended[broke] = (ended[broke] or 0) + 1 end
+        end
+    end
+    if not next(by) then return end
+    Add("The passes counted (the last %d light ones, %d of each other kind), the median and the most:", KEEP_LIGHT, KEEP)
+    for _, kind in ipairs(KINDS) do
+        local list = {}
+        for _, of in pairs(by[kind[1]] or {}) do list[#list + 1] = of end
+        table.sort(list, function(a, b)
+            if #a.work ~= #b.work then return #a.work > #b.work end
+            return a.trigger < b.trigger
+        end)
+        for _, of in ipairs(list) do
+            local work, mostWork = Median(of.work)
+            local wall, mostWall = Median(of.wall)
+            Add("  %s, %s: %s %s, %s ms of work (most %s), done in %.2f s (most %.2f), longest frame %s ms", kind[2], of.trigger,
+                Count(#of.work), #of.work == 1 and "time" or "times", Ms(work), Ms(mostWork), wall, mostWall, Ms(of.longest))
+        end
+    end
+    if light == 0 then return end
+    local whys, new = {}, 0
+    for _, letter in ipairs(RULES) do
+        if ended[letter] then
+            new = new + ended[letter]
+            whys[#whys + 1] = (FM.TIMING_BROKE[letter] or "the plan shown couldn't be read again") .. ": " .. Count(ended[letter])
+        end
+    end
+    Add("  Of %s light %s %s became a new plan%s%s", Count(light), light == 1 and "pass" or "passes", new > 0 and Count(new) or "none",
+        whys[1] and " (" .. table_concat(whys, "; ") .. ")" or "",
+        ended.o and "; " .. Count(ended.o) .. " gave way to another pass" or "")
+end
+
 -- The lines of /fm perf: the last passes and what started each, the last one that computed everything (one per step that
--- took over 1 ms, then its totals), the last new plan made on the rows shown, the last light pass, the last scoring run
+-- took over 1 ms, then its totals), the last new plan made on the rows shown, the last light pass, the last scoring run,
+-- then the passes counted
 function FM.TimingLines()
     local lines = {}
     local function Add(text, ...)
@@ -424,5 +540,6 @@ function FM.TimingLines()
     else
         Add("No scoring run of Upgrades timed yet: open the Upgrades tab (it needs Pawn).")
     end
+    CountLines(records, Add)
     return lines
 end

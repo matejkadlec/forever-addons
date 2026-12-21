@@ -2925,21 +2925,23 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       one.", after an update of the AddOn also why
     * **Checked, the ticked triggers make one too** (Settings > General > "Auto-refresh triggers", one set for all tabs,
       greyed while it is off; `FM.AUTO_TRIGGERS` in core/Core.lua, each a setting of its own that follows the Settings
-      scope; the four in bold are ticked by default since 1.199, FRV-765, until 1.198 the deep scan alone: an install
-      whose triggers were still that gets the four, the account's and each character's own, once, `db.autoTriggers` = 1,
+      scope; the eight in bold are ticked by default since 1.213, FRV-771: what you hold only has the plan read again
+      since 1.210. Until 1.212 four were (the scan, the feed, the filters, the recipes; FRV-765), until 1.198 the deep scan
+      alone. An install whose triggers were still the defaults of its version gets the eight, the account's and each
+      character's own, once, `db.autoTriggers` = 2 (1 = it had the four, none = the deep scan alone),
       `FM.MigrateAutoTriggers`; changed ones stay):
 
       | Trigger | Setting | What it is |
       | --- | --- | --- |
       | **Deep scan** | `tableAutoScan` | a deep scan is saved; at once |
       | **Data feed import** | `tableAutoFeed` | newer AH data came from the data feed; at once |
-      | Mailbox opened or mail collected (holds the plan) | `tableAutoMail` | the mailbox shows new AH mail, or items or gold were taken out of it |
+      | **Mailbox opened or mail collected** (holds the plan) | `tableAutoMail` | the mailbox shows new AH mail, or items or gold were taken out of it |
       | Game reload or login | `tableAutoLogin` | 5 s after login or `/reload`, in the background (What a pass computes); the plan saved at logout stays while nothing it reads changed |
       | **Filters changed** ("Picks inputs changed" until 1.198) | `tableAutoInputs` | what you set on a tab, 1.5 s after the last change: for Picks Invest, Profit, the count, the formula, profession, character, Rarities, its filters, an ignored item or a setting the plan is made with, on the rows shown (`FM.FollowInputs`); for the tab shown its own (`FM.FollowTabInputs`, below); what changed before it was ticked or before this session waits |
-      | Purchases (holds the plan) | `tableAutoBuy` | bought at the AH, by hand or with the sniper (what a vendor sold you counts as Bags and bank) |
-      | Crafts (holds the plan) | `tableAutoCraft` | a craft |
+      | **Purchases** (holds the plan) | `tableAutoBuy` | bought at the AH, by hand or with the sniper (what a vendor sold you counts as Bags and bank) |
+      | **Crafts** (holds the plan) | `tableAutoCraft` | a craft |
       | Your auctions | `tableAutoAuctions` | a post, a cancel, a sale or an ended auction; the AH's opening reads your auction list and can find one |
-      | Bags and bank (holds the plan) | `tableAutoStock` | units of an item the numbers read came or left, or your gold changed alone (1.211, FRV-769: a vendor sale, a repair, a quest reward, loot, a trade; not at the AH or the mailbox, those have their own) |
+      | **Bags and bank** (holds the plan) | `tableAutoStock` | units of an item the numbers read came or left, or your gold changed alone (1.211, FRV-769: a vendor sale, a repair, a quest reward, loot, a trade; not at the AH or the mailbox, those have their own) |
       | **Recipes, skills and characters** | `tableAutoRecipes` | a recipe, skill, reputation, specialization or Legacy perk, or a character forgotten; a layer change can make the game send your recipes again, which counts when they changed |
     * **What only changes what you hold keeps the plan** (1.210, FRV-767, FRV-768, the maintainer: "hold the plan, just
       update the text from e.g. 'buy X' to 'use X from your bags'"; until 1.209 each made a whole new plan). After mail, a
@@ -2994,7 +2996,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       your level and gathers, and your kills once its rows are 10 minutes old (`FM.EnsureFarm`), Upgrades a new snapshot,
       a gear change and a level-up. An AH search is no new data: it changes only the flip pick it is about (below)
     * **What started a pass**: `/fm perf` lists the last eight, each with its time, cause, whether it made a new plan and
-      whether Auto-refresh was on
+      whether Auto-refresh was on, and counts all it keeps by kind and trigger (1.213, FRV-772; What a pass computes)
     * **What you change yourself starts nothing** unless "Filters changed" is ticked (until 1.198 that trigger was Picks' alone): a filter or dropdown, the Picks row and formula, Ignore,
       Favorites, Hide plan from Picks, an amount, a setting. A filter of rows that are there applies at once, without a
       pass: the search, the sort, every filter of Craft, Flip and Learn with their Rarities, profession and character,
@@ -3044,8 +3046,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       empties silently
     * Until 1.171 a changed Picks input made a new plan at once, until 1.174 with Auto-refresh on; from 1.126 (FRV-455)
       it followed only new AH data by itself; in 1.172 to 1.174 a deep scan made a new plan with it off too. Tests
-      `triggers_test.lua`, `heldplan_test.lua`, `lightplan_test.lua`, `holdingsplan_test.lua`, `view_test.lua`,
-      `tabcontrols_test.lua`
+      `triggers_test.lua`, `heldplan_test.lua`, `lightplan_test.lua`, `lightsession_test.lua`, `holdingsplan_test.lua`,
+      `view_test.lua`, `tabcontrols_test.lua`
   * **Which vendor a step names** (1.177, FRV-649, FRV-650; `trade/Places.lua` `FM.VendorsNear`, `FM.VendorFor`,
     `FM.AtVendor`): the one nearest to the character that buys, "buy 15 Heavy Silken Thread at Edna Mullby (Trade
     District, 18s each)", until 1.176 the one whose price the plan counted, wherever it stood. Nearest: first a vendor
@@ -4653,13 +4655,20 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   the maintainer's data (3.8 to 2.3 s), the same rows and plan.
 * **`/fm perf`** (FRV-564) prints what started the last eight passes (1.184, FRV-721: the time, the cause, whether it made
   a new Picks plan or, 1.210, read the plan shown again and whether a new one was needed then, 1.211 by which of the four
-  rules (`FM.TIMING_BROKE`, a letter in the record's flags), whether Auto-refresh was
-  on), what the last pass that computed everything took (a line per step over 1 ms, then the
+  rules (`FM.TIMING_BROKE`, a letter in the record's flags), or, 1.213, whether it gave way to another pass, whether
+  Auto-refresh was on) and up to five older ones that computed everything (1.213, FRV-772), what the last pass that computed everything took (a line per step over 1 ms, then the
   frames, the work, the wall time, the longest frame, the planning passes and the candidates judged), the last new plan
   on the rows shown (each with what it started again for and what it took along, 1.170), the last light pass, and the last
   scoring run of Upgrades (its rows, those inside the filters, the item data asked for, loaded per second and left out,
   the loaded ones of items whose variants differ in level or rarity, 1.176, the calls and time of `C_Item.GetItemInfo`
-  and of Pawn). **`/fm perf on`** / **`off`**, or "Chat line after each computing" in
+  and of Pawn). It ends with **the passes counted** (1.213, FRV-772): a line per kind (light pass, new plan on the rows
+  shown, everything computed) and trigger (`FM.AUTO_TRIGGERS`; a cause without one by its own words, "Refresh"), the most
+  frequent first: how many, the median and the most of their work and of the time until they were done, their longest
+  frame; then how many light passes became a new plan, with a number per rule, and how many gave way to another pass. Each
+  kind keeps its own last records (`KEEP`: 200 light passes, 50 of each other kind), so an evening of light passes pushes
+  no whole one out. `lightsession_test.lua` plays such an evening with the default triggers and checks counts, never times:
+  no pass computes a row, a light pass judges the picks shown and the rows whose units moved alone, at most two of its
+  17 events make a new plan. **`/fm perf on`** / **`off`**, or "Chat line after each computing" in
   Settings > General > Chat (1.205.2, FRV-637; account-wide `timingChat`, off by default), adds a chat line after each of them. Work is read with
   `debugprofilestop()`, wall time with `GetTime()`, twice per frame of work; without `debugprofilestop` nothing is timed.
   Nothing else reads the records (`timings`, below). Not yet verified in game
@@ -7226,18 +7235,24 @@ Picks skip).
   item was sold on the AH after it (read that way, the line stays)
 * `bankBagSlots[char]` (1.65, FRV-222, optional, made at the first look at the bank) `t|id:n,...`: the bags in the
   character's bank bag slots at the last look with the bank open; `/fm forget` removes it
-* `ForeverMarketDB.timings` (1.169, FRV-564; account-wide, next to `settings`, not in a realm) the last 50 records of
-  `/fm perf`, oldest first, about 100 to 230 characters each:
+* `ForeverMarketDB.timings` (1.169, FRV-564; account-wide, next to `settings`, not in a realm) the records of
+  `/fm perf`, oldest first, about 100 to 230 characters each: since 1.213 (FRV-772) the last 200 light passes (`l` in the
+  flags) and the last 50 of each other kind (new plans on the rows shown, `k`, with the old `plan`; whole passes; `save`;
+  `items`; `upgrades`), at most 450 lines, until 1.212 the last 50 of all together:
   `kind,at,version,why,flags,frames,work,wall,longest,counts,steps[,again,took]`. `kind` = `pass`, `plan` (made again after an edit, until 1.174),
   `save` (a deep scan saved), `items` (the Items tab's pass), `upgrades` (a scoring run); `at` in seconds; `version` the
   AddOn's; `why` = what asked for it (the words of `FM.TIMING_WHY`, several joined by `+`); `flags` `w` the window was
   shown, `b` right behind another one, `q` asked for while another ran, `k` the rows were kept (a plan alone), `e`
-  stopped by an error, since 1.184 `a` Auto-refresh was on, `p` a new Picks plan was made; `work` and `longest` (one frame) in ms, `wall` in seconds; `counts` `name=value` separated by
+  stopped by an error, since 1.184 `a` Auto-refresh was on, `p` a new Picks plan was made, since 1.210 `l` a light pass, `x`
+  it ended in a new plan, right behind it the rule's letter (`c`, `g`, `r`, `n`, 1.211; none: the plan shown could not be
+  read again, in records of before 1.213 also that it gave way, of 1.210 any reason; `/fm perf` counts them all as "couldn't
+  be read again") or `o` (1.213): it gave way to another pass; `work` and `longest` (one frame) in ms, `wall` in seconds; `counts` `name=value` separated by
   spaces (`plans`, `evals`; a scoring run `rows`, `inside`, `asked`, `loaded`, `varies` (1.176), `nodata`, `scored`,
   `info`, `infoms`, `pawn`, `pawnms`); `steps` `step:frames:ms:longest` separated by spaces (no `longest` when it is the step's `ms`, no
   step under 0.05 ms; 0 frames since 1.170: done in the frames of the steps around it), step 15 = the table drawn and what
   follows a pass; `again`, `took` (1.170, FRV-568, only on a record that has one) = the requests that came while it ran,
-  words as in `why`: it started again for the first and took the second along. No migration: a file without it starts one, a line that does not read as a record is left out
+  words as in `why`: it started again for the first and took the second along. No migration: a file without it starts one, a line that does not read as a record is left out and
+  goes with the next record
 * `ForeverMarketDB.gearInfo` (1.176, FRV-571; account-wide, next to `timings`) `{ build = "<version>.<build>", items = {
   [itemID] = value } }`: what the client said of the gear it loaded, value = required level * 10 + rarity, or -1 when
   its variants differ in one of them. At load (`FM.GearInfoInit`) another client build, or a field that does not read as this,

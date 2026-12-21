@@ -2706,10 +2706,11 @@ end
 -- in the title bar above Refresh (FM.AutoRefresh in core/Core.lua; Picks' own until 1.174, FRV-63, FRV-221), is one switch:
 --   * off (the default): only Refresh makes a Picks plan. No scan, AH visit, mail, craft, purchase, setting, login,
 --     /reload or timer does
---   * on: the causes ticked in Settings > General > "Auto-refresh triggers" (FM.AUTO_TRIGGERS; by default a finished deep
---     scan, a feed import, a changed filter and your recipes, FRV-765) make one too, which keeps what you crafted of the
---     picks before. "Filters changed" is the one gate of what you change on every tab: the plan's inputs
---     (FM.FollowInputs), and those of the tab shown that its numbers do not have yet (FM.FollowTabInputs)
+--   * on: the causes ticked in Settings > General > "Auto-refresh triggers" (FM.AUTO_TRIGGERS; by default all but a login
+--     and your auctions, FRV-771) make one too, which keeps what you crafted of the picks before, or, what changes only
+--     what you hold, have the plan shown read again (FM.LightPass). "Filters changed" is the one gate of what you change on
+--     every tab: the plan's inputs (FM.FollowInputs), and those of the tab shown that its numbers do not have yet
+--     (FM.FollowTabInputs)
 --   * what no trigger stands for waits for the next plan: Refresh glows (FM.TabWaits)
 --   * a pass without a plan makes the rows of the tabs alone, a plan shown stays as it is: when the marketplace opens and the
 --     session has no rows yet ("open"), and, with Auto-refresh on, for item data the client loaded late ("late"). Picks
@@ -4039,7 +4040,7 @@ do
         if not run then return {} end
         light = nil
         FM.PassOwed(run.cause)
-        FM.TimingDone(run.timing, "lx")
+        FM.TimingDone(run.timing, "lxo")
         return run.dones
     end
 

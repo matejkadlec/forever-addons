@@ -456,6 +456,7 @@ H.test("light pass: a pass that starts takes its place, its cause waits until a 
     env.clock = env.clock + 60
     FM.RequestPass("refresh")
     H.eq(FM.LightBusy(), false, "it is given up")
+    H.eq(FM.TimingLast("pass").flags:match("lx%a?"), "lxo", "its record says that it gave way, not that it needed a new plan (FRV-772)")
     w.End()
     H.same({ w.plans, done, FM.trade.pickAt > at }, { 1, 1, true }, "Refresh: a new plan, what was to run after it ran")
     H.eq(Row(FM, M.VEST):match("^Use %d+"), "Use 65", "with the leather")

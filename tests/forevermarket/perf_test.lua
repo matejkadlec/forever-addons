@@ -7,9 +7,12 @@
 --     candidates judged; a scoring run its rows, those inside the filters, the items asked for, loaded and left out
 --     without data, the rows scored, and calls and time of C_Item.GetItemInfo and of Pawn
 --   * the steps' frames and work add up to the pass's
---   * the last 50 are kept in ForeverMarketDB.timings, the oldest goes
+--   * the last ones of each kind are kept in ForeverMarketDB.timings, its oldest goes: 200 light passes and 50 of every other
+--     kind (a new plan on the rows shown, everything computed, a snapshot saved, the Items tab, a scoring run), so no kind
+--     pushes another one out; records of an earlier version are read as they are, what is no record goes (FRV-772)
 --   * /fm perf prints what started the last passes (triggers_test.lua), the last pass that computed everything (a line per step over 1 ms, then the totals), the last new
---     plan and the last scoring run; /fm perf on and off (saved, off by default) a chat line after every pass and scoring
+--     plan and the last scoring run, then the passes counted by kind and trigger and why light ones became a new plan
+--     (FRV-772; a session of them: lightsession_test.lua); /fm perf on and off (saved, off by default) a chat line after every pass and scoring
 --     run
 --   * the same rows and plan with and without it; without debugprofilestop nothing is timed and nothing fails
 
@@ -164,16 +167,23 @@ H.test("perf: a snapshot saved and the Items tab's pass", function()
     H.eq(record.frames >= 1 and record.work >= 1 and record.longest <= record.work, true, "the Items pass")
 end)
 
-H.test("perf: the last 50 records are kept, also over a reload; an unreadable line is left out", function()
+-- The AddOn's core alone, for records made up; Run(kind, flags, ended) leaves one, each a second after the last
+local function Records()
     local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua" })
     FM.InitializeSavedData()
     Clock(env)
-    for i = 1, 53 do
-        env.clock = 1000000 + i
-        local run = FM.TimingStart("pass", "input", "k")
+    env.clock = 1000000
+    return FM, env, function(kind, flags, ended)
+        env.clock = env.clock + 1
+        local run = FM.TimingStart(kind, "stock", flags)
         FM.TimingIn(run)
-        FM.TimingDone(run)
+        FM.TimingDone(run, ended)
     end
+end
+
+H.test("perf: the last 50 records of a kind are kept, also over a reload; an unreadable line is left out and goes", function()
+    local FM, env, Run = Records()
+    for _ = 1, 53 do Run("pass", "k") end
     local records = FM.TimingRecords()
     H.same({ #records, records[1].at, records[50].at }, { 50, 1000004, 1000053 }, "the oldest three are gone")
     local saved = env.ForeverMarketDB
@@ -181,6 +191,141 @@ H.test("perf: the last 50 records are kept, also over a reload; an unreadable li
     table.insert(saved.timings, "nonsense")
     table.insert(saved.timings, 5)
     H.eq(FM.TimingLast("pass").at, 1000053, "what is no record is left out")
+    Run("save", "")
+    H.same({ #saved.timings, #FM.TimingRecords() }, { 51, 51 }, "and gone with the next record")
+end)
+
+H.test("perf: each kind keeps its own last records, light passes push no other out (FRV-772)", function()
+    local FM, env, Run = Records()
+    -- 60 of each other kind, the light ones between them: flags as trade/Calc.lua gives them
+    for _ = 1, 60 do
+        Run("pass", "wa", "p")
+        Run("pass", "wa", "kp")
+        Run("save", "")
+        Run("items", "")
+        Run("upgrades", "")
+        for _, ended in ipairs({ "l", "l", "lx", "lxr", "lxo" }) do Run("pass", "wa", ended) end
+    end
+    local function Kept()
+        local n, first = {}, {}
+        for _, r in ipairs(FM.TimingRecords()) do
+            local kind = r.kind ~= "pass" and r.kind or r.flags:find("l") and "light" or r.flags:find("k") and "plan" or "whole"
+            n[kind], first[kind] = (n[kind] or 0) + 1, first[kind] or r.at
+        end
+        return n, first
+    end
+    local n, first = Kept()
+    H.same(n, { whole = 50, plan = 50, save = 50, items = 50, upgrades = 50, light = 200 }, "the last ones of each")
+    H.same({ first.whole, first.light }, { 1000101, 1000206 }, "the oldest of each went")
+    for _ = 1, 500 do Run("pass", "wa", "l") end
+    n, first = Kept()
+    H.same(n, { whole = 50, plan = 50, save = 50, items = 50, upgrades = 50, light = 200 }, "500 light ones more: the same number")
+    H.same({ first.whole, first.light }, { 1000101, 1000901 }, "they pushed out light ones only")
+    local at = 0
+    for _, r in ipairs(FM.TimingRecords()) do
+        H.eq(r.at > at, true, "in the order they ran")
+        at = r.at
+    end
+    H.eq(#env.ForeverMarketDB.timings, 450, "never more than this in the saved data")
+end)
+
+-- A saved line: a pass (or another kind) with what /fm perf counts of it
+local function Saved(at, why, flags, work, wall, longest, kind)
+    return string.format("%s,%d,1.211.1,%s,%s,3,%s,%s,%s,evals=3,14:3:%s:%s", kind or "pass", at, why, flags, work, wall, longest, work, longest)
+end
+
+-- The lines /fm perf ends with, from the passes counted on
+local function Counted(FM)
+    local lines
+    for _, line in ipairs(FM.TimingLines()) do
+        if line:find("The passes counted", 1, true) then lines = {} end
+        if lines then lines[#lines + 1] = line end
+    end
+    return lines
+end
+
+H.test("perf: /fm perf counts the passes by kind and trigger, and says why light ones became a new plan (FRV-772)", function()
+    local FM, env = Records()
+    H.eq(Counted(FM), nil, "no pass: nothing counted")
+    env.ForeverMarketDB.timings = {
+        Saved(1, "stock", "wal", 10, "0.10", 8),
+        Saved(2, "stock", "wal", 40, "0.40", 9),
+        Saved(3, "stock", "alxr", 20, "0.20", 8),
+        Saved(4, "stock", "kbap", 500, "2.00", 12),
+        Saved(5, "buy", "walxc", 30, "0.30", 8),
+        Saved(6, "buy", "walxr", 32, "0.50", 8),
+        Saved(7, "mail", "walxo", 5, "0.05", 5),
+        Saved(8, "craft", "walxg", 5, "0.05", 5),
+        Saved(9, "craft", "walxn", 5, "0.05", 5),
+        Saved(10, "craft", "walx", 5, "0.05", 5),
+        Saved(11, "scan", "wap", 4000, "9.00", 30),
+        Saved(12, "refresh", "wap", 5000, "8.00", 20),
+        Saved(13, "scan", "wap", 4400, "10.00", 25),
+        Saved(14, "skill+spec+scan", "wakp", 600, "2.50", 11), -- two causes of one trigger, one of another
+        Saved(15, "", "", 1, "0.01", 1, "items"), -- no pass
+    }
+    H.same(Counted(FM), {
+        "The passes counted (the last 200 light ones, 50 of each other kind), the median and the most:",
+        "  Light pass, Bags and bank: 3 times, 20 ms of work (most 40), done in 0.20 s (most 0.40), longest frame 9 ms",
+        "  Light pass, Crafts: 3 times, 5 ms of work (most 5), done in 0.05 s (most 0.05), longest frame 5 ms",
+        "  Light pass, Purchases: 2 times, 31 ms of work (most 32), done in 0.40 s (most 0.50), longest frame 8 ms",
+        "  Light pass, Mailbox opened or mail collected: 1 time, 5 ms of work (most 5), done in 0.05 s (most 0.05), longest frame 5 ms",
+        "  New plan on the rows shown, Bags and bank: 1 time, 500 ms of work (most 500), done in 2.00 s (most 2.00), longest frame 12 ms",
+        "  New plan on the rows shown, Deep scan + Recipes, skills and characters: 1 time, 600 ms of work (most 600), done in 2.50 s (most 2.50), longest frame 11 ms",
+        "  Everything computed, Deep scan: 2 times, 4200 ms of work (most 4400), done in 9.50 s (most 10.00), longest frame 30 ms",
+        "  Everything computed, Refresh: 1 time, 5000 ms of work (most 5000), done in 8.00 s (most 8.00), longest frame 20 ms",
+        "  Of 9 light passes 6 became a new plan (a pick can't keep its number: 1; the gold doesn't fit: 1; there is room for another pick: 2; "
+            .. "something new to sell or make: 1; the plan shown couldn't be read again: 1); 1 gave way to another pass",
+    }, "a line for each kind and trigger, the most frequent first, then the light ones that became a new plan")
+    env.ForeverMarketDB.timings = { Saved(1, "stock", "wal", 10, "0.10", 8) }
+    H.eq(Counted(FM)[3], "  Of 1 light pass none became a new plan", "one that held the plan")
+    env.ForeverMarketDB.timings = { Saved(1, "scan", "wap", 10, "0.10", 8) }
+    H.eq(#Counted(FM), 2, "no light one: no such line")
+end)
+
+H.test("perf: the passes listed name a light one's end, and the whole ones before the last eight (FRV-772)", function()
+    local FM, env = Records()
+    local log = {}
+    for at = 1, 7 do log[at] = Saved(at, "scan", "wap", 4000, "9.00", 30) end
+    for at = 8, 16 do log[at] = Saved(at, "stock", "wal", 10, "0.10", 8) end
+    log[15], log[16] = Saved(15, "mail", "walxo", 5, "0.05", 5), Saved(16, "buy", "walxc", 5, "0.05", 5)
+    env.ForeverMarketDB.timings = log
+    local function At(at) return "  " .. FM.FormatDate(at, true) .. " " .. os.date("%H:%M:%S", at) .. "  " end
+    local held = ": the plan shown read again, Auto-refresh on"
+    local lines, want = FM.TimingLines(), { "What started the last passes (newest first):",
+        At(16) .. "a purchase: the plan shown read again, then a new one was needed: a pick can't keep its number, Auto-refresh on",
+        At(15) .. "your mail: the plan shown read again, given up for another pass, Auto-refresh on" }
+    for at = 14, 9, -1 do want[#want + 1] = At(at) .. FM.TIMING_WHY.stock .. held end
+    want[#want + 1] = "And the last ones before them that computed everything:"
+    for at = 7, 3, -1 do want[#want + 1] = At(at) .. FM.TIMING_WHY.scan .. ": a new Picks plan, Auto-refresh on" end
+    H.same({ (table.unpack or unpack)(lines, 1, #want) }, want, "eight, then five of the whole ones")
+    H.eq(lines[#want + 1]:find("^Last pass, ") ~= nil, true, "then the last one's steps")
+end)
+
+H.test("perf: records of an earlier version are read or dropped, never an error (FRV-772)", function()
+    local FM, env, Run = Records()
+    env.ForeverMarketDB.timings = {
+        "pass,1,1.150.0,scan,w,220,4458,5.20,80,plans=1 evals=300,1:3:12 14:200:4400:80", -- before the requests of FRV-568
+        "plan,2,1.150.0,edit,,20,300,0.40,20,evals=90,12:20:300:20", -- an edit's own kind, until 1.174
+        "pass,3,1.209.0,inputs,wakp,20,300,0.40,20,evals=90,12:20:300:20,,",
+        "pass,4,1.180.0,stock", -- cut off
+        "", 7, false, {},
+        "pass,x,?,,,x,y,z,?,?,?", -- fields that are no numbers
+    }
+    H.eq(#FM.TimingRecords(), 4, "the four that are records")
+    H.same(Counted(FM), {
+        "The passes counted (the last 200 light ones, 50 of each other kind), the median and the most:",
+        "  New plan on the rows shown, Filters changed: 1 time, 300 ms of work (most 300), done in 0.40 s (most 0.40), longest frame 20 ms",
+        "  New plan on the rows shown, " .. FM.TIMING_WHY.edit .. ": 1 time, 300 ms of work (most 300), done in 0.40 s (most 0.40), longest frame 20 ms",
+        "  Everything computed, Deep scan: 1 time, 4458 ms of work (most 4458), done in 5.20 s (most 5.20), longest frame 80 ms",
+        "  Everything computed, no cause kept: 1 time, 0 ms of work (most 0), done in 0.00 s (most 0.00), longest frame 0 ms",
+    }, "counted with the others")
+    Run("pass", "wa", "l")
+    H.eq(#env.ForeverMarketDB.timings, 5, "what is no record is gone, the others stay")
+    env.ForeverMarketDB.timings = "nonsense"
+    H.same({ #FM.TimingRecords(), Counted(FM) }, { 0 }, "no list at all")
+    Run("pass", "wa", "l")
+    H.eq(#env.ForeverMarketDB.timings, 1, "a new one")
 end)
 
 H.test("perf: /fm perf prints the last pass, the last plan and the last scoring run; on and off are saved", function()
