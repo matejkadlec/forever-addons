@@ -362,7 +362,7 @@ local function MarketRow(w, label, y, digits, unit, tip)
     row.note:SetPoint("LEFT", anchor, "RIGHT", 12, 0)
     row.note:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
     row.note:SetJustifyH("LEFT")
-    row.note:SetWordWrap(false)
+    if row.note.SetMaxLines then row.note:SetMaxLines(3) end -- the room its row has; a longer one is cut, whole in its tooltip
     FM.FitTip(row.note)
     return row
 end
