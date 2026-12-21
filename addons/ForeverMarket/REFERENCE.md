@@ -7314,6 +7314,9 @@ python3 tools/fm_analyze.py listings [--rows 40] [--resamples 1000] [--plans 5] 
 python3 tools/fm_analyze.py waits [--resamples 300] [--older <ForeverMarket.lua copy> ...]
 python3 tools/fm_analyze.py holds [--draws 2000] [--feed <Feed.lua>] [--older <ForeverMarket.lua copy> ...]
 python3 tools/fm_analyze.py levels --items <ItemSparse.csv> <Item.csv> [--older <ForeverMarket.lua copy> ...]
+python3 tools/fm_analyze.py weeks [--weights 100 50] [--share 0.8] [--min-profit 50s] [--rows 30]
+                                  [--older <ForeverMarket.lua copy> ...]
+python3 tools/fm_analyze.py rises [<ForeverMarket.lua> [<older copy> ...]]
 ```
 
 The plan's settings (the shares of C/24h, the Profit rule) are saved per character since 1.68 (FRV-228): the tool reads
@@ -7413,6 +7416,39 @@ item level, from the client's item tables, which the tool does not ship: `ItemSp
 game's build from wago.tools (product `wowf`, `https://wago.tools/db2/ItemSparse/csv?build=<build>` and
 `https://wago.tools/db2/Item/csv?build=<build>`), given with `--items`. Days with under half the items of the fullest
 day are left out and named; `--older` and `--feed` as for `holds`.
+
+`weeks` (1.208.5, FRV-753) measures the weighted week of a recipe (`FM.WEEK`, FRV-746) against today's price again,
+FRV-724's analysis, on the file and its `--older` copies (joined by day and record time, a newer copy wins). It needs
+the `ForeverArtisan_*.lua` files next to the file, as `craft` does:
+- the rules: per recipe and day of the daily rollups with 3+ sales seen in the 7 days before, the verdict of today (the
+  minimum profit at the day's price, no loss at the lower of it and the usual price) and of the week (the weights, the
+  share of them in profit, the week's sale price over the day's cost), each with the share sold under cost at the prices
+  of the next 3 days, the median result a piece, and both for a listing at the week's price for 5 days; split at a cost
+  of 10g, and what the week adds by the day's price against the week's and by its share. A material is the cheapest of
+  the vendor, the day's average cheapest listing and crafting it one level down. The product's price of a day is not
+  held to the usual price here (the AddOn's `DAY_CLIP`)
+- the falls: a crafted item that is no stack under 95% of its usual price after it stood there within a day: back at 95%
+  within 8, 24 and 48 hours and the median hours, by the depth and the usual price
+- the pace: what your crafted items posted 3+ times over 3+ days sold against 0.375 x their buyers a day, with the share
+  of the time they were listed (the posts of the file's own logs; the market at a post from every copy)
+- `--weights`, `--share` and `--min-profit` try other values; without them the first two come from `trade/Week.lua`
+
+`rises` (1.208.5, FRV-785) measures what a craft brings while its cheapest listing stands over its usual price again,
+FRV-776's analysis behind `FM.JudgedPrice` (FRV-780). The first path is the file (default: the one found), the others
+older copies of it, joined as above, the lines of the craft history (`track.h`) too; `ForeverArtisan_*.lua` lie next to
+the file:
+- the rises: how often a product's cheapest price is over 125% of its usual price, how long a rise lasts, the price 8, 24
+  and 72 hours later, the share that held and that fell back, by the size of the rise
+- the list prices: what 1, 3 and 10 units brought listed at the usual price, 25, 50, 75 and 90% of the way to the
+  cheapest and 1c under it, by the cheapest against usual and by the buyers of 8 hours: the strict count of `flips` with
+  the units already under the price in front (what is left at half), and marked (what is left at the market's price then)
+- the rule: `FM.JudgedPrice` with the constants of `trade/Week.lua` against the cap at 125% it replaced: the picks of
+  your Profit rule, their gold, the new and the dropped ones, and what a unit counts at against what it brought; the
+  rule's picks also listed halfway to the cheapest whoever buys. The history and the buyers of 8 hours are the AddOn's
+  (each day's average low, `FM.Buyers`' `last8`); FRV-776 took the last 3 days' median lows and a third of a day's
+  buyers, so its table differs a little
+- the usual price against the median cheapest price of the next 72 hours, by the days of history, also as the upper
+  middle day it took until 1.206 (FRV-781)
 
 `room` (1.22, FRV-56) puts Picks' room on the AH next to your real sales: per item you listed in the window, your
 listings as Picks counts them (auction lists + posts since, and their age), C/24h, the cap and the room, your sales
