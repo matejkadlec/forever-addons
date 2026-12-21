@@ -1,5 +1,9 @@
 # Changelog: Forever Camp Features
 
+## 1.8.2
+
+- The minimap button's tooltip names its clicks LMB and RMB
+
 ## 1.8.1
 
 - Your own camp feature stays quiet also when another one of the same kind stands close to it, and the other one still alerts you

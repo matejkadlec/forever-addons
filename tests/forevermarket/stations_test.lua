@@ -31,6 +31,8 @@
 --     orange; the group passes the minimum one pick must, after the price once, in every Picks formula and with Dynamic
 --     picks count, and stays in one section (the plan, or "Also good, but out of scope"), never split; each pays the
 --     part of the price its profit is of the group's (none at a loss); units you hold (a Stock pick) join no group
+--   * FRV-779: an accepted pick that uses another pick's station names the pick that gets one now, also in "Only do with
+--     Pick #1."; with none it names nobody, and the shared price is told only of the pick its plan named
 -- Whether ForeverArtisan names the tools and the station's tooltip reads like this in the game is the in-game test's.
 
 local H = require("harness")
@@ -1608,4 +1610,67 @@ H.test("stations in the plan: an accepted pick names no pick that gets no statio
     held[buyer.key] = nil
     mine, other = Next(10000)
     H.eq(Plain(FM.PickStationStep(mine)), "use the Sewing Machine of pick #" .. other.rank, "one on the AH again: the other pick buys it")
+end)
+
+-- FRV-779: "Only do with Pick #..." and the shared price follow the pick that gets the station now, as its step does
+H.test("stations in the plan: Only do with and the shared price of an accepted pick follow who gets its station now (FRV-779)", function()
+    local FM = LoadTable()
+    local WITH = "Only do with Pick #"
+    local mine = { key = SEWING, name = "Sewing Machine", how = "ride", from = "812", price = 46900, shared = 2 }
+    local its = { key = SEWING, name = "Sewing Machine", how = "buy", price = 46900, shared = 2 }
+    local other = { key = "812", rank = 1, stations = { its }, stationWith = { "811" }, steps = {} }
+    local pick = { key = "811", rank = 2, frozen = true, stations = { mine }, stationWith = { "812" }, steps = { "make 4" } }
+    local third = { key = "813", rank = 3, steps = {}, stations = { { key = SEWING, name = "Sewing Machine", how = "craft", price = 2100 } } }
+    local function Shows(...)
+        FM.trade = { picks = { ... } }
+        FM.PicksOnlyWith(FM.trade.picks)
+        return { Plain(FM.PickStepsText(pick)), Plain((select(3, FM.PickStationText(pick, mine)))) }
+    end
+    local SHARED = "pick #1 gets one (4g 69s 0c), its price shared by the 2 picks that need it"
+    H.same(Shows(other, pick), { "Frozen: " .. WITH .. "1. Make 4", SHARED }, "as planned")
+    H.eq(FM.PickOnlyWith(other), WITH .. "2.", "the pick that buys it: as its plan has it")
+    -- pick #1 only lists the units you hold now
+    other.kind, other.stations = "stock", nil
+    H.same(Shows(other, pick), { "Frozen: make 4", "you have none now, and no pick of the plan gets one" }, "nobody gets one")
+    H.same(Shows(other, pick, third), { "Frozen: " .. WITH .. "3. Make 4", "pick #3 gets one" }, "pick #3 gets it now: that one alone")
+    H.same(Shows(third, pick), { "Frozen: " .. WITH .. "3. Make 4", "pick #3 gets one" }, "the pick it named left the plan")
+    -- a group of three: the picks its plan named while one of them still gets the station, else as above
+    pick.stationWith, mine.shared = { "812", "813" }, 3
+    third.stations[1].how, third.stations[1].from = "ride", "812"
+    H.eq(Shows(other, pick, third)[1], "Frozen: make 4", "three: nobody gets one")
+    third.stations[1].how, third.stations[1].from = "buy", nil
+    H.same(Shows(other, pick, third), { "Frozen: " .. WITH .. "3. Make 4", "pick #3 gets one" }, "three: pick #3 alone")
+    other.kind, other.stations = nil, { its }
+    H.eq(Shows(other, pick, third)[1], "Frozen: Only do with Picks #1 and #3. Make 4", "three: as planned")
+    -- without a plan shown nothing is known of the others
+    FM.trade = nil
+    H.eq(FM.PickOnlyWith(pick), "Only do with Picks #1 and #3.", "no plan shown: as it was")
+end)
+
+H.test("stations in the plan: of a pair that pays off only together the accepted one names no pick once the other only lists units (FRV-779)", function()
+    local FM, env, held = SetupPicks()
+    FM.StockKnown = function() return true end
+    local a, b, _, least = FreeScores(FM, env)
+    local price = math.floor(math.max(a, b)) + 100
+    H.eq(a + b - price >= least, true, "together they pay")
+    local rows = { SewRow(FM, "811", 10000), SewRow(FM, "812", 10000) }
+    local by, out = PlanRows(FM, env, rows, price)
+    FM.trade, out.pickAt = out, env.clock
+    local buyer = #by["811"].toolsToBuy > 0 and by["811"] or by["812"]
+    local rider = buyer == by["811"] and by["812"] or by["811"]
+    H.eq(FM.PickOnlyWith(rider), "Only do with Pick #" .. buyer.rank .. ".", "one plan: with the other")
+    H.eq((StationLine(rider)):find("its price shared by the 2 picks that need it", 1, true) ~= nil, true, "and its shared price")
+    H.same({ FM.FreezePick(rider.key) }, { true }, "accepted")
+    held[buyer.key] = 10
+    local new = { crafts = rows }
+    FM.ComputePicks(new, { view = View(false, { ["811"] = 10000, ["812"] = 10000 }), sources = { profs = { { short = "lw", skill = 300 } } },
+        now = env.clock, nowMinutes = NOW_MINUTES, frozen = FM.KeptFrozenPicks() }, function() end)
+    env.FlushTimers()
+    FM.trade, new.pickAt = new, env.clock
+    local picks = {}
+    for _, p in ipairs(new.picks) do picks[p.key] = p end
+    local mine, other = picks[rider.key], picks[buyer.key]
+    H.eq(other and other.kind, "stock", "the other pick lists the 10 you hold")
+    H.eq(mine and mine.onlyWith, "Only do with Pick #" .. other.rank .. ".", "it is still in the plan")
+    H.eq(FM.PickOnlyWith(mine), nil, "but gets no station: not named")
 end)

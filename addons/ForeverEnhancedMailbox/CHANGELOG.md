@@ -1,5 +1,9 @@
 # Changelog: Forever Enhanced Mailbox
 
+## 1.5.1
+
+- The minimap button's tooltip names its clicks LMB and RMB
+
 ## 1.5.0
 
 - New: a mail with gold and nothing else gets the subject "gold" by itself, so you can send it at once. A subject you typed is never changed, and an item you attach later still gives the mail its name. Switch it off on the Send Mail tab of the settings

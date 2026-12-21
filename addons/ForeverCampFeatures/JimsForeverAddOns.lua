@@ -21,7 +21,7 @@
 local addonName = ...
 
 -- Raise on every change of this file: the newest copy present runs
-local VERSION = 3
+local VERSION = 4
 
 local JFA = _G.JimsForeverAddOns
 if type(JFA) ~= "table" then
@@ -399,8 +399,8 @@ end
 function JFA:ShowButtonTooltip(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
     GameTooltip:SetText(NAME, 1, 0.82, 0)
-    GameTooltip:AddLine("Click: overview", 1, 1, 1)
-    GameTooltip:AddLine("Right-click: open an AddOn's settings", 1, 1, 1)
+    GameTooltip:AddLine("LMB: overview", 1, 1, 1)
+    GameTooltip:AddLine("RMB: open an AddOn's settings", 1, 1, 1)
     GameTooltip:Show()
 end
 

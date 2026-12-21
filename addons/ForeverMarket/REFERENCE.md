@@ -995,7 +995,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Sewing Machine you placed"; over, a pick that bought it buys
     another, one that had its own says "used up, you have none now". One that was to use another pick's names the pick of
     the plan shown that gets one now; when none does (that pick is completed, hidden, out of scope, or only lists units
-    you hold), it says "you have none now, and no pick of the plan gets one" (`Provider`). A station your skill cannot place is red ("you hold
+    you hold), it says "you have none now, and no pick of the plan gets one" (`Provider`). Its "Only do with Pick #1."
+    follows the same pick (1.208.4, FRV-779, `FM.PickOnlyWith`): as planned while the pick its plan named gets the
+    station, else the one that gets it now alone, or nobody; "its price shared by the 2 picks that need it" is told only
+    of the pick its plan named. A station your skill cannot place is red ("you hold
     one. It needs Leatherworking 300 to be placed, you have 297."), also one with none on the AH and no recipe ("you
     have none, and none is on the AH now")
   * Craft, Learn and Level up, where no plan buys one, have the line for a station you hold, placed or can craft ("you
@@ -4587,7 +4590,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
       skipped and counted in the answer; with no readable line no list is made
   * **Search**: typing into the search box shows it: the items whose name holds the text (any case) from the names
     Forever Marketplace knows, at once, sorted by name (at most 200). **Enter** or **Search** also asks the AH: one
-    `C_AuctionHouse.SendBrowseQuery` (`FM.BuyQuery`; by price, then name) (`SecretArguments` AllowedWhenUntainted,
+    `C_AuctionHouse.SendBrowseQuery` (`FM.BuyQuery`; by price, then name; since 1.199 always with the level range, 0 to 0
+    for none, and the qualities, every one unless Filter says less) (`SecretArguments` AllowedWhenUntainted,
     no `HasRestrictions`; Blizzard's search bar builds the same query), its answer from
     `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED` (`GetBrowseResults`) and `_ADDED`: every row of an item ID is one key (its
     cheapest `minPrice`, all its `totalQuantity`), added after the known names; an item with "of the ..." variants is one

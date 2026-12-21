@@ -51,7 +51,8 @@ local function Load()
     env.refreshed = 0
     FM.RefreshTable = function() env.refreshed = env.refreshed + 1 end
     local ah = { sent = {}, results = {}, bids = {} }
-    -- the search queue (scan/SearchQueue.lua) and what its answer left in the store (core/Store.lua)
+    -- the search queue (scan/SearchQueue.lua); what its answer leaves for FM.LiveAnswer (core/Store.lua): Answer below
+    FM.live, FM.livePartial, FM.liveVariant = {}, {}, {}
     FM.SearchKind = function() return "i", true end
     FM.SearchRequest = function(key, kind, who, asked, told, anew, bonus)
         ah.sent[#ah.sent + 1] = { key = key, kind = kind, who = who, asked = asked, told = told, anew = anew, bonus = bonus }
@@ -61,9 +62,6 @@ local function Load()
     FM.SearchRequestText = function() return ah.waits and "Checking the price..." or nil end
     FM.SearchRequestEnded = function() return ah.ended end
     FM.SearchRequestDrop = function(who) if who == "upgrade" then ah.waits = nil end end
-    FM.LiveAnswer = function(_, _, since)
-        if ah.answer and ah.answer.t >= since then return ah.answer, ah.answer.t end
-    end
     env.C_AuctionHouse = {
         PlaceBid = function(id, amount)
             ah.bids[#ah.bids + 1] = { id, amount }
@@ -92,7 +90,16 @@ end
 local function Answer(FM, env, ah, how, part)
     local last = ah.sent[#ah.sent]
     ah.waits, ah.ended = nil, { how = how or "answered", t = env.clock }
-    if how ~= "silent" and how ~= "refused" then ah.answer = { t = env.clock, list = ah.results, partial = part } end
+    if how ~= "silent" and how ~= "refused" then
+        local entry = { t = env.clock, list = ah.results, partial = part, bonus = {} }
+        for _, e in ipairs(ah.results) do
+            if e.bonus then
+                entry.bonus[e.bonus] = entry.bonus[e.bonus] or {}
+                table.insert(entry.bonus[e.bonus], { e.unit, 1 })
+            end
+        end
+        FM.live[last.key], FM.livePartial[last.key] = not part and entry or nil, part and entry or nil
+    end
     FM.UpgradeCheckEnded(last.key, last.bonus)
 end
 
@@ -131,6 +138,29 @@ H.test("upgrade buy: none of the row's variant: gone, the row grey, Buy off; not
     Answer(FM, env, ah, nil, true)
     H.eq(FM.UpgradeBuyState().state, "unknown", "the rest of the list may have it")
     H.eq(FM.UpgradeGone(row), false, "not marked gone")
+    H.eq(env.ForeverMarketUpgradeBuy.search:IsShown(), true, "the Buy tab offered (FRV-777)")
+    -- a part whose only listing has an unreadable link, and one that lists the variant
+    ah.results = { Auction(4, nil, 100) }
+    FM.UpgradeBuyOpen(row)
+    Answer(FM, env, ah, nil, true)
+    H.same({ FM.UpgradeBuyState().state, FM.UpgradeGone(row) }, { "unknown", false }, "an unreadable link in a part: unclear")
+    ah.results = { Auction(2, "12724", 5000), Auction(3, "12733", 8800) }
+    FM.UpgradeBuyOpen(row)
+    Answer(FM, env, ah, nil, true)
+    H.same(FM.UpgradeBuyState().found, { auctionID = 3, buyout = 8800, listed = 1 }, "a part that lists the variant: found")
+    -- the variant's own answer counts before a part of the item's that came with it
+    ah.results = { Auction(2, "12724", 5000) }
+    FM.liveVariant["7542"] = { t = env.clock, only = true, bonusAt = { ["12733"] = env.clock }, bonus = { ["12733"] = { { 8700, 1 } } },
+        list = { Auction(6, "12733", 8700) } }
+    FM.UpgradeBuyOpen(row)
+    Answer(FM, env, ah, nil, true)
+    H.same(FM.UpgradeBuyState().found, { auctionID = 6, buyout = 8700, listed = 1 }, "the variant's own answer: found")
+    FM.liveVariant = {}
+    -- a part from before the lookup says nothing
+    env.clock = env.clock + 60
+    FM.UpgradeBuyOpen(row)
+    Answer(FM, env, ah, "silent")
+    H.eq(FM.UpgradeBuyState().state, "noanswer", "no answer, an older part: no answer")
     FM.UpgradeBuyOpen(row)
     Answer(FM, env, ah, "empty")
     local state = FM.UpgradeBuyState()
