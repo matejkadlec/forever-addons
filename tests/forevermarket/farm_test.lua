@@ -2080,14 +2080,109 @@ H.test("farm pass: items of other players' counts the client has not loaded are 
     local never, _, late = PlayersPass({ unloaded = { [4306] = "never" } })
     Near(never["Sand Scorpid"].items, 0.5 * 100, "one without an answer counts nothing")
     H.eq(late.seconds >= 8 and late.seconds < 9, true, "after 8 seconds")
-    local _, _, off = PlayersPass({ format = 2, unloaded = { [4306] = true } })
-    H.same(off.requested, {}, "without the counts nothing is asked for")
+    local _, _, off = PlayersPass({ format = 2, unloaded = { [4306] = true, [500] = true } })
+    H.same(off.requested, { 4306 }, "without the counts none of theirs, only what Questie rates (FRV-757)")
     local _, _, many = PlayersPass({ unloaded = {}, players = { [11735] = Counts(100, 100, 100, 0, (function()
         local items = {}
         for id = 1001, 1250 do items[id] = { 10, 10 } end
         return items
     end)()) } })
     H.same(many.requested, {}, "everything loaded: no request")
+end)
+
+-- The rows of a pass by mob: what a kill gives, its drops
+local function Worth(FM)
+    local out = {}
+    for _, row in pairs(FM.farm.mobs) do out[row.mobName] = { row.perKill, Keys(row.parts) } end
+    return out
+end
+
+-- 777 is a drop of your own kills, 20401 and 4306 are Questie's; no other AddOn's counts
+H.test("farm pass: your own and Questie's drops the client had not loaded count in a second pass, the rows wait for none (FRV-757)", function()
+    local function Late(unloaded, change)
+        local opts = { format = 2, unloaded = unloaded, usual = {} }
+        for k, v in pairs(change or {}) do opts[k] = v end
+        local rowsAt
+        local _, FM, env = PlayersPass(opts)
+        local first, late, seconds = Worth(FM), FM.farm.late, env.seconds
+        local runs, compute = 0, FM.ComputeFarm
+        FM.ComputeFarm = function(...) runs = runs + 1 return compute(...) end
+        FM.EnsureFarm()
+        env.FlushTimers()
+        FM.EnsureFarm()
+        env.FlushTimers()
+        table.sort(env.requested)
+        return { first = first, late = late, seconds = seconds, runs = runs, last = Worth(FM), requested = env.requested, FM = FM }
+    end
+    local all = Late({})
+    H.same({ all.late, all.runs, all.requested }, { nil, 0, {} }, "all loaded: one pass, no request")
+    local r = Late({ [777] = true, [20401] = true })
+    H.eq(r.first["Sand Scorpid"] == nil or r.first["Sand Scorpid"][1] < all.first["Sand Scorpid"][1], true, "the first pass counts them as nothing")
+    H.same({ r.late, r.runs, r.requested }, { true, 1, { 777, 20401 } }, "each asked for once, one more pass")
+    H.same(r.last, all.first, "which gives the rows of a pass with everything loaded")
+    H.eq(r.FM.farm.late, nil, "and is the last word")
+    -- loaded by the price's own question before the pass was over
+    r = Late({ [777] = "asked", [20401] = "asked" })
+    H.same({ r.late, r.runs, r.requested, r.last }, { true, 1, {}, all.first }, "no request, one more pass")
+    -- what changes no row starts none
+    r = Late({ [20401] = "never" })
+    H.same({ r.late, r.runs, r.seconds >= 8 and r.seconds < 9 }, { nil, 0, true }, "no answer: no pass, not waited for longer than 8 seconds")
+    r = Late({ [4306] = true }, { ah = { [4306] = 100000 } })
+    H.same({ r.late, r.runs, r.requested }, { nil, 0, { 4306 } }, "the AH pays more than its vendor: the rows were right")
+end)
+
+H.test("farm pass: an item the pass waits for itself is late too for the mobs valued before that wait (FRV-757)", function()
+    -- first and last rows of a pass and of the ones the open tab adds, against a pass with all loaded
+    local function Check(pass, name, what)
+        local _, all = pass({})
+        local _, FM, env = pass({ [4306] = true })
+        local first = Worth(FM)[name]
+        H.same({ #env.requested, FM.farm.late }, { 1, true }, what .. ": asked for once, its answer changes a row")
+        H.eq((first and first[1] or 0) < Worth(all)[name][1], true, what .. ": the mob lacks it at first")
+        FM.EnsureFarm()
+        env.FlushTimers()
+        H.same({ Worth(FM), FM.farm.late, #env.requested }, { Worth(all), nil, 1 }, what .. ": then as with everything loaded")
+    end
+    -- other players' counts wait for the cloth, an ogre without counts has it from Questie
+    local npcs, drops = {}, { [20401] = PLAYER_DROPS[20401], [4306] = { [11735] = 1, [61] = 40, [63] = 40 } }
+    for id, npc in pairs(PLAYER_NPCS) do npcs[id] = npc end
+    local world = {}
+    for i = 1, 20 do world[i] = { i, i } end
+    npcs[63] = Npc("Quiet Ogre", nil, { [1377] = world })
+    Check(function(unloaded)
+        local opts = { unloaded = unloaded }
+        for k, v in pairs(PLAYER_OPTS) do opts[k] = v end
+        return Pass(npcs, drops, opts)
+    end, "Quiet Ogre", "players' counts")
+    -- your dungeon runs wait for it, last of all
+    local runs = { { t = 1000, s = 720, c = 0, d = { ["4306"] = 4 } }, { t = 5000, s = 720, c = 0, d = { ["4306"] = 4 } } }
+    Check(function(unloaded)
+        return Pass({ [63] = npcs[63] }, { [4306] = { [63] = 40 } }, { vendor = { [4306] = 100 }, filters = { farmDungeons = true },
+            runs = { Tester = { done = { [329] = { n = "Stratholme", l = runs } } } }, unloaded = unloaded })
+    end, "Quiet Ogre", "dungeon runs")
+end)
+
+H.test("farm pass: Refresh while the late items load leaves no second pass behind, and the areas are read anew (FRV-757)", function()
+    local function Around(x)
+        local list = {}
+        for i = 1, 10 do list[i] = { x + i / 10, 50 } end
+        return { [616] = list }
+    end
+    -- a quest giver's mob is in the areas only because Questie rates a drop worth something for it
+    local npcs = { [230001] = Npc("Fel Beast", nil, Around(10)), [230002] = Npc("Named Fel Beast", nil, Around(60), { questStarts = { 1 } }) }
+    local drops = { [12808] = { [230001] = 40 }, [12809] = { [230002] = 50 } }
+    local unloaded = { [12809] = true }
+    local _, FM, env = Pass(npcs, drops, { sizes = { [616] = { 1234, 2000, 2000 } }, unloaded = unloaded })
+    H.same({ #FM.farm.rows, FM.farm.late }, { 1, true }, "the named one is missing")
+    FM.EnsureFarm()
+    env.FlushTimers()
+    H.same({ #FM.farm.rows, FM.farm.late }, { 2, nil }, "with its drop's price it has its area: the ones read before were not kept")
+    unloaded[12809] = true
+    FM.ComputeFarm()
+    unloaded[12809] = nil -- it came by itself
+    FM.ComputeFarm()
+    env.FlushTimers()
+    H.same({ #FM.farm.rows, FM.farm.late, FM.farm.busy }, { 2, nil, false }, "a newer pass counted it: nothing waits")
 end)
 
 H.test("farm pass: a drop of other players' counts that falls less than once an hour is luck (FRV-699)", function()

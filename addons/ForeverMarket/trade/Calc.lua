@@ -4453,14 +4453,16 @@ end
 -- The price to list at on the Sell tab, the table's one rule: SellPrice (1c under the cheapest auction of others,
 -- never under the floor of an item that does not stack; with none listed your own price or the last seen); over the
 -- item's last days half way back to them (FM.RisenListPrice, FRV-783), as a craft row's row.listAt. p = the price info of
--- a fresh search (FM.live) or of the latest snapshot (FM.FpView). Your own cheapest auction is never undercut: under the
--- price, it is the price. Returns the price per unit (nil without any), its source ("ah", "blend", "own", "last"), the
--- usual price, the floor, the days the usual price comes from and for "blend" why (FM.RisenText)
-function FM.SellListAt(key, p)
+-- a fresh search (FM.live) or of the latest snapshot (FM.FpView). Your own cheapest auction is never undercut: while no
+-- other is cheaper, it is the price, also where the way back to the last days ends under it. own = your cheapest of a read
+-- of your auctions newer than that search (FM.OwnCheapest, FRV-755), which p cannot have. Returns the price per unit (nil
+-- without any), its source ("ah", "blend", "own", "last"), the usual price, the floor, the days the usual price comes from
+-- and for "blend" why (FM.RisenText)
+function FM.SellListAt(key, p, own)
     local sell, src = SellPrice(key, { Get = function() return p end })
     local usual, days, history, bought = JudgedBy(key, FM.Now())
     local floor = FM.MinListPrice(key, p)
-    local why
+    local under, why = sell, nil
     if sell and src ~= "own" then
         local list = FM.RisenListPrice(sell, history, floor)
         if list < sell then
@@ -4468,7 +4470,12 @@ function FM.SellListAt(key, p)
             sell, src = list, "blend"
         end
     end
-    if sell and p and type(p.ownMin) == "number" and p.ownMin < sell then sell, src, why = p.ownMin, "own", nil end
+    local mine = p and type(p.ownMin) == "number" and p.ownMin or nil
+    if own and (not mine or own < mine) then mine = own end
+    if mine then
+        local alone = not (p and p.ladder and p.ladder[1]) -- nobody else lists it
+        if not sell or alone or mine < sell or (src == "blend" and mine <= under) then sell, src, why = mine, "own", nil end
+    end
     return sell, src, usual, floor, days, why
 end
 
