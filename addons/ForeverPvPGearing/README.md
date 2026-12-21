@@ -11,7 +11,7 @@ For **WoW: Forever**. It picks the next PvP reward to aim for and tells you what
 - An item of your plan also says on its tooltip where it stands there: "PvP Gearing: step 3 of your plan, 3,350 Honor and 6 Arathi Basin marks to go", or "your aim". For a later step that is what is left to earn once the steps before it are bought. What you own already says nothing. `Show the place in your plan on tooltips` in the settings, or `/fpg tooltip`, turns it off
 - `/fpg plan` prints your next PvP reward, what it costs, the line above and the five purchases after it
 - It also knows gear that Honor does not buy: for Tarnished Undermine Reals, from quests and for reputation ([Also worth getting](#also-worth-getting)). `/fpg picks` turns that on or off
-- `/fpg enchants <slot>` lists the three best enchants for a slot (`feet`, `hands`, `onehand`, ...) by the same values as your gear, with what they do and where they come from. Armor kits and scopes count too. `/fpg enchants` alone lists the slots
+- `/fpg enchants <slot>` lists the three best enchants for a slot (`feet`, `hands`, `onehand`, ...) by the same values as your gear, with what they do and where they come from. Armor kits and scopes count too. `/fpg enchants` alone lists the slots. The window shows them with materials and cost ([The enchants](#the-enchants))
 - `/fpg pin <item>` makes a reward your aim until you buy it, `/fpg unpin` lets the plan choose again, `/fpg skip <item>` leaves a reward or a pick out (again: brings it back). Write the item's name or a part of it, or Shift+click it into the chat
 - `/fpg games` lists your last battlegrounds and what each gave you, `/fpg rates` what each battleground gives you a game and an hour. After each battleground one line in the chat says what it gave and what is left for your next reward
 - `/fpg weights` lists what can value your items and chooses it, `/fpg trinket` turns "Buy the PvP trinket first" on or off (both are also in the settings)
@@ -48,6 +48,18 @@ The second tab at the bottom of the window, made of the battlegrounds the AddOn 
 - **Your last 20 games:** when, where, the result, the length, the wait in the queue, what it gave, and your killing blows (KB), honorable kills (HK), deaths, damage and healing. The last five are empty where the game did not tell them
 - Click a column's name to sort by it, again for the other way round
 - `Reset statistics` deletes the recorded battlegrounds of this character after you confirm it. The plan's times start again too, since they come from the same games. Your other characters keep theirs
+
+## The enchants
+
+Select an item in the plan and **Enchants for this slot**, below its details, lists the three best enchants for you: what each does, its materials, what they cost, and who can make it.
+
+The **Enchants tab** has a row for each piece you wear that takes an enchant: the enchant it has now ("no enchant" in orange), the best one and its cost, or "done" when it has the best one. Click a row for that slot's three best.
+
+- **The cost** is the sum of the materials at the prices of the [Auctionator](https://www.curseforge.com/wow/addons/auctionator) AddOn: what a vendor sells without limit at the vendor's price, the rest at the Auction House's. "At least" means that a material has no price yet, and names it. Without Auctionator it says "price unknown"
+- **Who can make it:** open the profession window once on each character who crafts. From then on it says "Elfiehu can make it", else what the recipe needs, for example "needs Enchanting 280, from a formula". Only your characters of the same realm and faction count, and a search or filter in the profession window hides recipes from the AddOn too. A profession you give up is not forgotten
+- **"Enchant after the seal"** stands beside a blue piece whose seal is in your plan: it is not known yet whether the seal keeps the enchant
+- Point at a material for its tooltip. **Shift+click** an enchant puts its materials into the open chat box
+- In the settings: `Show enchant advice` (`/fpg enchants advice`), and `Only enchants my characters can make` (`/fpg enchants mine`, off at first), which also counts for `/fpg enchants <slot>`
 
 ## The tracker
 

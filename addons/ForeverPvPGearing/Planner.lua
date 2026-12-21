@@ -242,17 +242,23 @@ end
 -- The plan of this character
 --------------------------------------------------------------------------------
 
+-- The name in Data/Items.lua of the slot an item is worn in, nil for one without (the shirt)
+function ns.WornSlot(slot, item)
+    local name = WORN_SLOTS[slot]
+    if not name then
+        local ok, _, _, _, place = pcall(C_Item and C_Item.GetItemInfoInstant, item)
+        name = ok and not IsSecret(place) and HAND_SLOTS[place or ""] or nil
+    end
+    return name
+end
+
 -- What is worn, each with its slot and value; nil for one still loading
 local function WornValues(char, weights)
     local worn = {}
     for slot, link in pairs(char.worn or {}) do
         local item = ns.LinkItem(link)
-        local name = WORN_SLOTS[slot]
-        if not name and item then
-            local ok, _, _, _, place = pcall(C_Item and C_Item.GetItemInfoInstant, item)
-            name = ok and not IsSecret(place) and HAND_SLOTS[place or ""]
-        end
-        if name and item then
+        local name = item and ns.WornSlot(slot, item)
+        if name then
             worn[#worn + 1] = { slot = name, item = item, value = ValueOf(link, weights, name == "ranged") }
         end
     end
@@ -793,14 +799,6 @@ end
 -- /fpg enchants (FRV-684)
 --------------------------------------------------------------------------------
 
--- Who puts an enchant on and the skill it takes, or that its item is from a quest or a drop
-local function EnchantSource(enchant)
-    if not enchant.profession then
-        return L.ENCHANT_FOUND
-    end
-    return string_format(enchant.yellow and L.ENCHANT_SKILL_ABOUT or L.ENCHANT_SKILL, enchant.profession, enchant.skill)
-end
-
 -- The best enchants of a slot typed by its name; without one, or with one that takes none, the slots are listed
 function ns.PrintEnchants(text)
     local slot
@@ -827,17 +825,17 @@ function ns.PrintEnchants(text)
     end
     local shown, unknown = 0, {}
     ns.Print(L.ENCHANTS_HEADER, L.SLOTS[slot])
-    for _, entry in ipairs(ns.RankEnchants(slot, by)) do
+    for _, entry in ipairs(ns.RankEnchants(slot, by, nil, ns.EnchantFilter())) do
         local enchant = ns.ENCHANTS[entry.spell]
         if not entry.value then
             unknown[#unknown + 1] = enchant.name
         elseif shown < ns.TOP_ENCHANTS then
             shown = shown + 1
-            Line(L.ENCHANT_LINE, shown, enchant.name, enchant.text, Points(entry.value), EnchantSource(enchant))
+            Line(L.ENCHANT_LINE, shown, enchant.name, enchant.text, Points(entry.value), ns.EnchantSource(entry.spell))
         end
     end
     if shown == 0 then
-        Line(L.ENCHANTS_NONE)
+        Line(ns.GetDB().onlyMyEnchants and L.ENCHANTS_NONE_MINE or L.ENCHANTS_NONE)
     end
     if #unknown > 0 then
         Line(L.ENCHANTS_UNKNOWN, table_concat(unknown, ", "))

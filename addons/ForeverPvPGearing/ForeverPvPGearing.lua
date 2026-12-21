@@ -8,7 +8,8 @@ local addonName, ns = ...
 -- enchants and picks; Vendor.lua reads the prices at the vendors, Character.lua what the character has,
 -- Battlegrounds.lua the games, and Planner.lua makes the plan from all of it; Window.lua shows it and Alerts.lua speaks
 -- up; Tooltip.lua tells on a PvP item's tooltip where it is sold and its place in the plan; Stats.lua and StatsTab.lua
--- are the window's Battlegrounds tab, Tracker.lua the small frame on the screen.
+-- are the window's Battlegrounds tab, Tracker.lua the small frame on the screen; EnchantAdvice.lua, Recipes.lua and
+-- EnchantsTab.lua are the enchants with their materials, cost and makers.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -175,7 +176,8 @@ function ns.SetAddonEnabled(enabled)
     end
 end
 
--- Set an option that changes only what is shown, not the plan: the tracker's, the tooltip's line, the queue in the rates
+-- Set an option that changes only what is shown, not the plan: the tracker's, the tooltip's line, the queue in the
+-- rates, the enchant advice
 function ns.SetOption(key, value)
     if not db then
         return
@@ -351,6 +353,16 @@ local function SwitchTracker(text)
     ns.Print(L.OPTION_NAMES[key] .. ":", db[key] .. "%")
 end
 
+-- /fpg enchants: one of its options, "advice" and "mine", else the best enchants of a slot
+local ENCHANT_SWITCHES = { advice = "enchantAdvice", mine = "onlyMyEnchants" }
+local function Enchants(text)
+    if ENCHANT_SWITCHES[text] then
+        SwitchOption(ENCHANT_SWITCHES[text])
+    else
+        ns.PrintEnchants(text)
+    end
+end
+
 -- Print the help text
 local function PrintHelp()
     ns.Print(L.HELP_HEADER)
@@ -366,6 +378,8 @@ local function PrintHelp()
         { " trinket", L.HELP_TRINKET },
         { " picks", L.HELP_PICKS },
         { " enchants <slot>", L.HELP_ENCHANTS },
+        { " enchants advice", L.HELP_ENCHANTS_ADVICE },
+        { " enchants mine", L.HELP_ENCHANTS_MINE },
         { " way", L.HELP_WAY },
         { " alerts <name>", L.HELP_ALERTS },
         { " tracker", L.HELP_TRACKER },
@@ -398,7 +412,7 @@ local SUBCOMMANDS = {
     ["weights"] = { handler = function(text) ns.ChooseWeights(text) end, args = "any" },
     ["trinket"] = { handler = function() ns.ToggleTrinketFirst() end, args = 0 },
     ["picks"] = { handler = function() ns.ToggleIncludePicks() end, args = 0 },
-    ["enchants"] = { handler = function(text) ns.PrintEnchants(text) end, args = "any" },
+    ["enchants"] = { handler = Enchants, args = "any" },
     ["way"] = { handler = function() ns.ShowAimWay() end, args = 0 },
     ["alerts"] = { handler = SwitchAlert, args = "any" },
     ["tracker"] = { handler = SwitchTracker, args = "any" },

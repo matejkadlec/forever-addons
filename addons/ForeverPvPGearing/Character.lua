@@ -405,6 +405,9 @@ local events = CreateFrame("Frame")
 for event in pairs(HANDLERS) do
     events:RegisterEvent(event)
 end
+-- a worn piece was enchanted
+HANDLERS.UNIT_INVENTORY_CHANGED = function() Queue(SOON) end
+events:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
 events:SetScript("OnEvent", function(_, event)
     HANDLERS[event]()
 end)

@@ -411,7 +411,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - **The tracker**, a small frame you place on the screen: your aim, how far your Honor and marks are, and what to do next in a few words. It turns green when you can buy it ([more](addons/ForeverPvPGearing/README.md#the-tracker))
 - **Alerts**, each with its own switch: your aim can be bought (chat, a text on the screen, a sound), what is left for it after each battleground, Honor or marks nearly full, the week's cap of Rank Points reached ([all of them](addons/ForeverPvPGearing/README.md#alerts))
 - **Also worth getting:** gear that Honor does not buy, for Tarnished Undermine Reals, from quests and for reputation, with what is left for each. One that beats the Honor reward of its slot takes that out of the plan, unless you say "I will not get this" ([more](addons/ForeverPvPGearing/README.md#also-worth-getting))
-- **The best enchants** for a slot: `/fpg enchants feet` lists the top three by the values your gear is judged by
+- **The best enchants** for each slot by the values your gear is judged by, with their materials and cost: beside the selected item, and in the Enchants tab for everything you wear. The prices come from the Auctionator AddOn (without it: "price unknown"). Open a profession window once on each of your characters and it also says who can make an enchant ([more](addons/ForeverPvPGearing/README.md#the-enchants)). `/fpg enchants feet` lists the top three in the chat
 - **The way to the vendor** with TomTom, else a pin on the game's map; at the vendor your next reward is highlighted
 - **Where to buy it** on the tooltip of every PvP item sold for Honor or marks: the vendor, their place and the price in three short lines. They take the place of ForeverArtisan's long "Sold by" line on these items only. An item of your plan also says its place in it and what is left for it
 - It weighs what a reward adds to your gear (Pawn's value by your own scale, else built-in weights; set bonuses counted) against the time until you can pay it and your rank allows it ([how it chooses](addons/ForeverPvPGearing/README.md#how-the-plan-chooses))
@@ -430,11 +430,11 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fpg plan` (your next reward and the five purchases after it), `/fpg games`, `/fpg rates`, `/fpg prices` and `/fpg debug` print what is listed above
   - `/fpg pin <item>`, `/fpg unpin` and `/fpg skip <item>` change the plan (an item's link, ID or name)
   - `/fpg weights` lists or chooses what values the items, `/fpg trinket` turns "Buy the PvP trinket first" on or off, `/fpg picks` the gear not bought with Honor
-  - `/fpg enchants <slot>` lists the best enchants of a slot
+  - `/fpg enchants <slot>` lists the best enchants of a slot, `/fpg enchants advice` turns the enchants in the window on or off, `/fpg enchants mine` shows only those your characters can make
   - `/fpg tracker` shows or hides the tracker, `/fpg tracker lock`, `combat`, `scale <50-200>` and `opacity <20-100>` set it up
   - `/fpg tooltip` turns the plan's line on item tooltips on or off, `/fpg queue` the queue time in the Battlegrounds tab's Honor an hour
   - `/fpg help` shows help
-- Settings panel: `Jim's Forever AddOns -> PvP Gearing`: enable, "Buy the PvP trinket first", "Include picks not bought with Honor", what values the items, "Show where to buy PvP items on their tooltips", the alerts, the tracker (show, lock, hide in combat, scale, opacity), "Show the place in your plan on tooltips", "Count queue time in Honor an hour", and a `Defaults` button
+- Settings panel: `Jim's Forever AddOns -> PvP Gearing`: enable, "Buy the PvP trinket first", "Include picks not bought with Honor", what values the items, "Show where to buy PvP items on their tooltips", the alerts, the tracker (show, lock, hide in combat, scale, opacity), "Show the place in your plan on tooltips", "Count queue time in Honor an hour", "Show enchant advice", "Only enchants my characters can make", and a `Defaults` button
 
 ## 🧩 Backported AddOns
 

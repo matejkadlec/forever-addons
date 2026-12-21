@@ -4,7 +4,8 @@ local L = ns.L
 
 -- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing: enable, the settings of the plan
 -- (the PvP trinket first, the picks not bought with Honor, what values the items), where to buy an item on its tooltip,
--- the alerts, the tracker, the plan's line on tooltips and the queue in the statistics. The whole page is FRV-688
+-- the alerts, the enchant advice, the tracker, the plan's line on tooltips and the queue in the statistics. The whole
+-- page is FRV-688
 
 local ipairs = ipairs
 local CreateFrame = CreateFrame
@@ -17,8 +18,11 @@ local category
 local enabledBox, trinketBox, picksBox, soldByBox, weightsLabel, weightsDropdown
 -- [an alert's setting] = its checkbox
 local alertBoxes = {}
--- The options of ns.SetOption, top to bottom, of = the one it goes with; [setting] = its checkbox or slider
+-- The options of ns.SetOption, top to bottom, of = the one it goes with, y = its own height beside the plan's settings
+-- (nil: below the one before it); [setting] = its checkbox or slider
 local OPTIONS = {
+    { key = "enchantAdvice", y = -106 },
+    { key = "onlyMyEnchants", of = "enchantAdvice", y = -134 },
     { key = "showTracker" },
     { key = "lockTracker", of = "showTracker" },
     { key = "hideTrackerInCombat", of = "showTracker" },
@@ -256,10 +260,10 @@ local function RegisterSettingsPanel()
             optionControls[option.key] = CreateSlider(name, x + 6, y - 20, option.key)
             y = y - 56
         else
-            optionControls[option.key] = CreateCheckbox(name, x, y, L.OPTION_NAMES[option.key], function(on)
+            optionControls[option.key] = CreateCheckbox(name, x, option.y or y, L.OPTION_NAMES[option.key], function(on)
                 ns.SetOption(option.key, on)
             end)
-            y = y - 28
+            y = option.y and y or y - 28
         end
     end
 

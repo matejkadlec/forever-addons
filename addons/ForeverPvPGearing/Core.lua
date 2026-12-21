@@ -54,6 +54,10 @@ ns.DEFAULTS = {
     trackerOpacity = 100,
     -- the Battlegrounds tab's Honor an hour counts the queues' wait (FRV-686)
     queueTime = true,
+    -- the best enchants beside a reward and in their own tab, and only those a character of the player's can make
+    -- (FRV-685)
+    enchantAdvice = true,
+    onlyMyEnchants = false,
     -- the alerts (ns.ALERTS, FRV-682)
     alertAim = true,
     alertText = true,
@@ -815,6 +819,9 @@ end
 
 -- [slot of Data/Items.lua] = the one Data/Enchants.lua names it by, where the two differ
 local ENCHANT_SLOT = { mainhand = "onehand", offhand = "onehand" }
+function ns.EnchantSlot(slot)
+    return ENCHANT_SLOT[slot] or slot
+end
 -- The slots an enchant goes on, in the order they are listed
 ns.ENCHANT_SLOTS = { "head", "neck", "shoulder", "back", "chest", "wrist", "hands", "waist", "legs", "feet", "onehand",
     "twohand", "ranged", "shield", "held" }
@@ -888,14 +895,14 @@ local SAME_VALUE = 0.001
 
 -- The enchants of a slot for a class, the best first: { { spell, value }, ... }; of the same worth the lower skill
 -- comes first, one from a quest or a drop last. Those whose amount is not known follow without a value, those worth
--- nothing are left out. kind: the weapon's subclass (nil: any)
-function ns.RankEnchants(slot, by, kind)
-    slot = ENCHANT_SLOT[slot] or slot
+-- nothing are left out. kind: the weapon's subclass (nil: any); allowed(spell): whether one may be listed (nil: all)
+function ns.RankEnchants(slot, by, kind, allowed)
+    slot = ns.EnchantSlot(slot)
     local list, bit = {}, ns.CLASS_BITS[by.class]
     for spell, enchant in pairs(ns.ENCHANTS) do
         local fits = HasClass(enchant.classes, bit or 1) and (not (enchant.kinds and kind) or enchant.kinds[kind])
         for _, place in ipairs(fits and enchant.slots or {}) do
-            if place == slot then
+            if place == slot and (not allowed or allowed(spell)) then
                 local value = ns.EnchantValue(spell, slot, by)
                 if not value or value > SAME_VALUE then
                     -- whole steps, so that the order is one
@@ -925,20 +932,31 @@ function ns.LinkEnchant(link)
     return enchant and enchant > 0 and enchant or nil
 end
 
--- The best enchant of a slot ({ spell, value }) when it is worth more than the one on the item, nil when it is not, or
--- when nobody knows what the one on it is worth
-function ns.BetterEnchant(link, slot, by, kind)
-    local best = ns.RankEnchants(slot, by, kind)[1]
-    if not (best and best.value) then
-        return nil
+-- How a worn piece stands: "none" (no enchant on it), "better" (there is a better one), "done" (it has the best one), or
+-- "unknown" (nobody knows what the one on it is worth, or there is none to compare it with). Also the slot's best
+-- enchant ({ spell, value }), nil for none
+function ns.EnchantStatus(link, slot, by, kind, allowed)
+    local best = ns.RankEnchants(slot, by, kind, allowed)[1]
+    if best and not best.value then
+        best = nil
     end
     local enchant = ns.LinkEnchant(link)
     if not enchant then
-        return best
+        return "none", best
     end
     local spell = ns.ENCHANT_SPELL[enchant]
-    local value = spell and ns.EnchantValue(spell, ENCHANT_SLOT[slot] or slot, by)
-    return value and best.value > value + SAME_VALUE and best or nil
+    local value = spell and ns.EnchantValue(spell, ns.EnchantSlot(slot), by)
+    if not (value and best) then
+        return "unknown", best
+    end
+    return best.value > value + SAME_VALUE and "better" or "done", best
+end
+
+-- The best enchant of a slot when it is worth more than the one on the item, nil when it is not, or when nobody knows
+-- what the one on it is worth
+function ns.BetterEnchant(link, slot, by, kind, allowed)
+    local status, best = ns.EnchantStatus(link, slot, by, kind, allowed)
+    return (status == "none" or status == "better") and best or nil
 end
 
 --------------------------------------------------------------------------------

@@ -145,6 +145,9 @@ class BuildEnchants(unittest.TestCase):
                          (279258, "Leatherworking", 300, 279307, [(248825, 22)], 4))
         self.assertEqual(kit["slots"], ["chest", "hands", "feet"])
         self.assertNotIn(300, found)
+        # a character knows the recipe, not the item's Use
+        self.assertEqual(kit["recipe"], 300)
+        self.assertNotIn("recipe", found[100])
 
     def test_weapons_and_shields(self):
         w = World()
