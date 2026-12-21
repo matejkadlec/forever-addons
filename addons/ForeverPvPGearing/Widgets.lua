@@ -4,6 +4,7 @@ local _, ns = ...
 
 local math_max = math.max
 local math_min = math.min
+local type = type
 local CreateFrame = CreateFrame
 
 -- { r, g, b }: orange is a warning, green what can be done now
@@ -59,6 +60,22 @@ function ns.SetTip(owner, text)
     owner:SetScript("OnLeave", function()
         GameTooltip:Hide()
     end)
+end
+
+-- A scroll frame of this width with the frame it scrolls; its bar, right of it, is there only when it is needed
+function ns.CreateScroll(parent, name, width)
+    local scroll = CreateFrame("ScrollFrame", name, parent, "UIPanelScrollFrameTemplate")
+    scroll.scrollBarHideable = true
+    -- the template hides it only once the range has changed
+    local bar = _G[name .. "ScrollBar"]
+    if type(bar) == "table" then
+        bar:Hide()
+    end
+    scroll:SetWidth(width)
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(width, 1)
+    scroll:SetScrollChild(content)
+    return scroll, content
 end
 
 function ns.SetItemIcon(texture, id)

@@ -327,6 +327,7 @@ def enchants(tables):
             if maker:
                 one["profession"] = t.skills[int(t.abilities[maker][0]["SkillLine"])]
                 learned(t, maker, one)
+                one["recipe"] = maker
             out[spell] = one
     if not out:
         sys.exit("no enchant found: are the CSVs of the Forever client?")
@@ -347,8 +348,9 @@ def build_lua(tables, build):
              "-- not every kind of them), text = the game's, stats = { [stat] = amount }, unknown = true: the text's",
              "-- amount is not known, item = the one used, classes = a mask when not every class can use it, profession,",
              "-- skill = the one to learn it, yellow = true: the one at which a trainer's recipe turns yellow, the tables",
-             "-- do not hold more, formula = the item that teaches it, reagents = { { item, count }, ... } }. An item",
-             "-- without a profession is from a quest or a drop",
+             "-- do not hold more, formula = the item that teaches it, recipe = the spell that makes the item (without",
+             "-- one the enchant's own spell is the recipe), reagents = { { item, count }, ... } }. An item without a",
+             "-- profession is from a quest or a drop",
              "ns.ENCHANTS = {"]
     for spell in sorted(found):
         e = found[spell]
@@ -361,7 +363,7 @@ def build_lua(tables, build):
                      if e["stats"] else "stats = {}")
         if e["unknown"]:
             parts.append("unknown = true")
-        for key in ("item", "classes", "profession", "skill", "yellow", "formula"):
+        for key in ("item", "classes", "profession", "skill", "yellow", "formula", "recipe"):
             if key in e:
                 value = e[key]
                 parts.append("%s = %s" % (key, "true" if value is True else lua_string(value)

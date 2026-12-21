@@ -4,7 +4,7 @@ local _, ns = ...
 -- aim, the steps after it, the picks not bought with Honor, the rewards owned, those left out) and the selected reward
 -- on the right. Opened by /fpg, the key binding and the Jim's Forever AddOns menu. It only draws what Planner.lua and
 -- Advice.lua say and holds nothing protected, so it may open in a fight. Tabs: one entry of TABS each; the
--- Battlegrounds tab is StatsTab.lua.
+-- Battlegrounds tab is StatsTab.lua, the Enchants tab and the enchants of the selected reward's slot EnchantsTab.lua.
 
 local L = ns.L
 
@@ -524,14 +524,15 @@ local function PickNeeds(pick)
     return { { kind = kind, name = name, have = progress.have, need = progress.need } }
 end
 
-local DETAIL_W = W - LIST_W - 50
+local DETAIL_W = W - LIST_W - 64
 -- Honor, the four marks and the rank
 local MAX_NEEDS = 6
 
 local function CreateDetail(tab)
-    local detail = CreateFrame("Frame", nil, tab)
-    detail:SetPoint("TOPLEFT", tab, "TOPLEFT", LIST_W + 18, -4)
-    detail:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -16, 0)
+    local scroll, detail = ns.CreateScroll(tab, FRAME_NAME .. "Detail", DETAIL_W)
+    scroll:SetPoint("TOPLEFT", tab, "TOPLEFT", LIST_W + 18, -4)
+    scroll:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", LIST_W + 18, 6)
+    detail.scroll = scroll
     detail.icon = detail:CreateTexture(nil, "ARTWORK")
     detail.icon:SetSize(40, 40)
     detail.icon:SetPoint("TOPLEFT")
@@ -556,6 +557,7 @@ local function CreateDetail(tab)
     detail.way:SetScript("OnClick", function(self)
         ns.ShowWay(self.npc)
     end)
+    detail.enchants = ns.CreateEnchants(detail, DETAIL_W)
     return detail
 end
 
@@ -619,6 +621,21 @@ local function RefreshDetail(tab)
         y = y + detail.vendor:GetStringHeight() + 8
         detail.way:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -y)
         detail.way.npc = npc
+        y = y + 22
+    end
+    local slot = ns.SlotOf(id)
+    local takes, kind = ns.TakesEnchant(id, slot)
+    if ns.GetDB().enchantAdvice and takes then
+        y = y + 14
+        detail.enchants:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -y)
+        y = y + ns.RefreshEnchants(detail.enchants, slot, kind, ns.SealInPlan(shown.plan, id))
+    else
+        detail.enchants:Hide()
+    end
+    detail:SetHeight(y)
+    if detail.id ~= id then
+        detail.id = id
+        detail.scroll:SetVerticalScroll(0)
     end
 end
 
@@ -660,12 +677,15 @@ local function RefreshPlanTab(tab)
 end
 
 -- The tabs at the window's bottom edge, left to right: name, create(tab) once, refresh(tab) while it is shown and there
--- is a plan
+-- is a plan, option = the setting without which the tab is not there (only the last one can have it)
 local TABS = {
     { name = L.TAB_PLAN, create = CreatePlanTab, refresh = RefreshPlanTab },
     { name = L.TAB_BATTLEGROUNDS, create = ns.CreateStatsTab, refresh = function(tab)
         ns.RefreshStatsTab(tab, shown)
-    end }
+    end },
+    { name = L.TAB_ENCHANTS, create = ns.CreateEnchantsTab, refresh = function(tab)
+        ns.RefreshEnchantsTab(tab, shown)
+    end, option = "enchantAdvice" }
 }
 local current = 1
 
@@ -740,6 +760,11 @@ Refresh = function()
     frame.note:SetText(shown.note or "")
     local color = shown.note == L.WINDOW_NO_PLAN and RED or ORANGE
     frame.note:SetTextColor(color[1], color[2], color[3])
+    for i, entry in ipairs(TABS) do
+        local there = not entry.option or ns.GetDB()[entry.option]
+        frame.Tabs[i]:SetShown(there)
+        current = (there or current ~= i) and current or 1
+    end
     SelectTab(current)
     if not shown.note then
         shown.confirmed = AnyConfirmed(char)

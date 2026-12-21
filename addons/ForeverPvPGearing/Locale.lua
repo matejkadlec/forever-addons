@@ -61,7 +61,7 @@ L.DISABLED = "%s disabled"
 L.ALREADY_ENABLED = "%s is already enabled"
 L.ALREADY_DISABLED = "%s is already disabled"
 
--- The options by their setting (/fpg tracker, tooltip and queue; the settings page)
+-- The options by their setting (/fpg tracker, tooltip, queue and enchants; the settings page)
 L.OPTION_NAMES = {
     showTracker = "Show the tracker",
     lockTracker = "Lock the tracker",
@@ -69,7 +69,9 @@ L.OPTION_NAMES = {
     trackerScale = "Scale of the tracker",
     trackerOpacity = "Opacity of the tracker",
     planTooltip = "Show the place in your plan on tooltips",
-    queueTime = "Count queue time in Honor an hour"
+    queueTime = "Count queue time in Honor an hour",
+    enchantAdvice = "Show enchant advice",
+    onlyMyEnchants = "Only enchants my characters can make"
 }
 
 -- Prices
@@ -301,6 +303,7 @@ L.ALERT_NAMES = {
 L.WINDOW_TITLE = "Forever PvP Gearing"
 L.TAB_PLAN = "Plan"
 L.TAB_BATTLEGROUNDS = "Battlegrounds"
+L.TAB_ENCHANTS = "Enchants"
 L.WINDOW_HONOR = "Honor %s of %s"
 L.WINDOW_HONOR_ONLY = "Honor %s"
 L.WINDOW_HONOR_UNKNOWN = "Honor not known now"
@@ -492,11 +495,47 @@ L.INCLUDE_PICKS = "Include picks not bought with Honor:"
 L.ENCHANT_SLOTS = "Name a slot to see its best enchants:"
 L.ENCHANTS_HEADER = "The best enchants for"
 L.ENCHANT_LINE = "%d. %s: %s, worth %s points (%s)"
-L.ENCHANT_SKILL = "%s %d"
-L.ENCHANT_SKILL_ABOUT = "%s about %d, from a trainer"
+L.ENCHANT_SKILL = "%s %d, %s"
+L.ENCHANT_SKILL_ABOUT = "%s about %d, %s"
+L.ENCHANT_TRAINER = "from a trainer"
 L.ENCHANT_FOUND = "from a quest or a drop"
+-- What teaches a recipe that no trainer does
+L.ENCHANT_TAUGHT = {
+    Enchanting = "from a formula",
+    Leatherworking = "from a pattern",
+    Blacksmithing = "from plans",
+    Engineering = "from a schematic"
+}
 L.ENCHANTS_NONE = "No enchant for this slot is worth anything to you"
 L.ENCHANTS_UNKNOWN = "Not ranked, what they give is not known as a number: %s"
+L.ENCHANTS_NONE_MINE = "None of your characters can make an enchant for this slot that is worth anything to you. /fpg enchants mine shows the others too"
+
+-- Enchants in the window
+L.ENCHANTS_SECTION = "Enchants for this slot"
+L.ENCHANT_TITLE = "%d. %s: %s"
+L.ENCHANT_MATERIAL = "%dx %s"
+L.ENCHANT_COST = "Materials: %s"
+L.COST_UNKNOWN = "price unknown"
+L.COST_AT_LEAST = "at least %s"
+L.COST_MISSING = "(no price for %s)"
+L.ENCHANT_YOU = "You"
+L.ENCHANT_MAKERS = "%s can make it (%s)"
+L.ENCHANT_NEEDS = "needs %s"
+L.ENCHANT_AFTER_SEAL = "Enchant after the seal when the seal is close: it is not known whether the seal keeps the enchant"
+L.ENCHANTS_NO_PRICES = "Prices come from the Auctionator AddOn, which is not loaded"
+L.ENCHANTS_WORN = "You wear"
+L.ENCHANTS_BEST = "Best enchant"
+L.ENCHANTS_NO_GEAR = "You wear nothing that takes an enchant"
+L.ENCHANT_NO = "no enchant"
+L.ENCHANT_NOT_KNOWN = "an enchant this AddOn does not know"
+L.ENCHANT_DONE = "done"
+L.ENCHANT_NOTHING = "none to recommend"
+L.ENCHANT_BEST = "%s (%s)"
+L.ENCHANT_NOW = "%s: %s"
+L.ENCHANTS_HINT = "Click a piece for its best enchants. Shift+click an enchant: its materials into the open chat box"
+L.ENCHANTS_HINT_LEARN = "Open the profession window once on each character who crafts: then this tab says who can make what"
+L.ENCHANT_NO_MATERIALS = "This one has no materials, it is from a quest or a drop"
+L.ENCHANT_NO_CHAT = "Open a chat box first (Enter), then Shift+click the enchant to put its materials into it"
 
 -- Errors (after "Failed to")
 L.ERROR_UNKNOWN_COMMAND = "find subcommand '%s'. Use %s help to see available commands"
@@ -529,6 +568,8 @@ L.HELP_WEIGHTS = "List or choose what values the items: a Pawn scale or built-in
 L.HELP_TRINKET = "Turn \"Buy the PvP trinket first\" on or off (off: the plan leaves the trinket out)"
 L.HELP_PICKS = "Turn \"Include picks not bought with Honor\" on or off (Reals, quests, reputation)"
 L.HELP_ENCHANTS = "Show the best enchants for a slot (without one: list the slots)"
+L.HELP_ENCHANTS_ADVICE = "Turn the enchant advice in the window on or off"
+L.HELP_ENCHANTS_MINE = "Turn showing only enchants your characters can make on or off"
 L.HELP_WAY = "Show the way to the vendor of your aim"
 L.HELP_ALERTS = "Turn an alert on or off by its name (without one: list them)"
 L.HELP_TRACKER = "Show or hide the tracker, the small frame with your aim"
