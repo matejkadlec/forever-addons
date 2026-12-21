@@ -58,7 +58,7 @@ ns.CYCLE_SEALS = {
 -- The pair for a weapon's base speed, the slowest first: stack `target` times with one seal, release with the other
 local SEAL_PAIRS = {
     { minSpeed = 3.3, stack = "command", target = 3, release = "righteousness" },
-    { minSpeed = 2.6, stack = "righteousness", target = 2, release = "command" },
+    { minSpeed = 2.6, stack = "righteousness", target = 3, release = "command" },
     { minSpeed = 0, stack = "righteousness", target = 3, release = "fury" }
 }
 
@@ -112,9 +112,9 @@ end
 --------------------------------------------------------------------------------
 
 -- echoes: [seal key] = { stacks, expires }
--- swings: the last swings, { at, seal, landed, avoided, told, toldAfter } each: whether a hit or a miss was told in
--- time, and the first thing told with its delay (for /fst debug); pending: the one not counted yet
--- landedAt, avoidedAt: the last outcomes told while no swing waited for one
+-- swings: the last swings, { at, seal, landed, avoided, told, toldAt } each: whether a hit or a miss was told in time,
+-- and the first thing told with its time (for /fst debug); pending: the one not counted yet
+-- lastLanded, lastAvoided: the last outcomes told while no swing waited for one, { event, at }
 function ns.NewSealCycle()
     return { echoes = {}, swings = {} }
 end
@@ -149,9 +149,19 @@ function ns.SetEchoes(cycle, echoes, now, inFight)
     return true
 end
 
--- True if a time lies just before a swing
-local function IsJustBefore(time, swingAt)
-    return time ~= nil and swingAt - time <= OUTCOME_LEAD
+-- Give a swing an outcome that was told just before it; returns whether there was one
+local function TakeEarlyOutcome(swing, previous, outcome)
+    if not outcome or swing.at - outcome.at > OUTCOME_LEAD then
+        return false
+    end
+    if previous and previous.toldAt == outcome.at then
+        -- it was noted for the swing before, which was the last one then
+        previous.told, previous.toldAt = nil, nil
+    end
+    if not swing.told then
+        swing.told, swing.toldAt = outcome.event, outcome.at
+    end
+    return true
 end
 
 -- The player's main hand swung with this seal active (nil: none)
@@ -166,8 +176,8 @@ function ns.OnSwing(cycle, sealKey, now)
     -- the swing before this one, if it was not counted yet
     ns.SettleSwing(cycle, now, true)
     local swing = { at = now, seal = sealKey }
-    swing.landed = IsJustBefore(cycle.landedAt, now)
-    swing.avoided = IsJustBefore(cycle.avoidedAt, now)
+    swing.landed = TakeEarlyOutcome(swing, last, cycle.lastLanded)
+    swing.avoided = TakeEarlyOutcome(swing, last, cycle.lastAvoided)
     cycle.pending = swing
     swings[#swings + 1] = swing
     if #swings > KEPT_SWINGS then
@@ -186,11 +196,11 @@ function ns.OnHitOutcome(cycle, event, isPhysical, now)
     end
     local last = cycle.swings[#cycle.swings]
     if last and not last.told then
-        last.told, last.toldAfter = event, now - last.at
+        last.told, last.toldAt = event, now
     end
     local pending = cycle.pending
     if not pending or now - pending.at > OUTCOME_WINDOW then
-        cycle[hasLanded and "landedAt" or "avoidedAt"] = now
+        cycle[hasLanded and "lastLanded" or "lastAvoided"] = { event = event, at = now }
         return false
     end
     pending[hasLanded and "landed" or "avoided"] = true
@@ -218,11 +228,11 @@ function ns.SettleSwing(cycle, now, isOver)
     end
 end
 
--- The last swings for /fst debug, the newest last: "WOUND +0.31 s, DODGE +0.28 s, nothing told"
+-- The last swings for /fst debug, the newest last: "WOUND +0.31 s, DODGE -0.02 s, nothing told"
 function ns.DescribeSwings(cycle)
     local list = {}
     for i, swing in ipairs(cycle.swings) do
-        list[i] = swing.told and string_format("%s %+.2f s", swing.told, swing.toldAfter) or "nothing told"
+        list[i] = swing.told and string_format("%s %+.2f s", swing.told, swing.toldAt - swing.at) or "nothing told"
     end
     return #list > 0 and table_concat(list, ", ") or "none"
 end

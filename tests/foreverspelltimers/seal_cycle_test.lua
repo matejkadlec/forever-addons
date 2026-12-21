@@ -24,10 +24,10 @@ H.test("the pair follows the weapon's base speed", function()
     local ns = Load()
     for _, case in ipairs({
         { 3.8, "command", 3, "righteousness" }, { 3.3, "command", 3, "righteousness" },
-        { 3.2, "righteousness", 2, "command" }, { 2.6, "righteousness", 2, "command" },
+        { 3.2, "righteousness", 3, "command" }, { 2.6, "righteousness", 3, "command" },
         { 2.5, "righteousness", 3, "fury" }, { 1.5, "righteousness", 3, "fury" },
         -- a float next to a limit is that limit
-        { 3.2999999, "command", 3, "righteousness" }, { 2.5999999, "righteousness", 2, "command" }
+        { 3.2999999, "command", 3, "righteousness" }, { 2.5999999, "righteousness", 3, "command" }
     }) do
         local pair = ns.PickSealPair(case[1])
         H.same({ pair.stack, pair.target, pair.release }, { case[2], case[3], case[4] }, "speed " .. case[1])
@@ -66,17 +66,18 @@ end)
 H.test("a whole cycle: stack, switch, release, start again", function()
     local ns = Load()
     local cycle, pair = ns.NewSealCycle(), ns.PickSealPair(2.8)
-    H.eq(Step(ns, cycle, pair, nil, 0), "start righteousness 0/2", "no seal yet")
-    H.eq(Step(ns, cycle, pair, "righteousness", 0), "stack righteousness 0/2", "the seal is up")
+    H.eq(Step(ns, cycle, pair, nil, 0), "start righteousness 0/3", "no seal yet")
+    H.eq(Step(ns, cycle, pair, "righteousness", 0), "stack righteousness 0/3", "the seal is up")
     Swing(ns, cycle, "righteousness", 1, "WOUND")
-    H.eq(Step(ns, cycle, pair, "righteousness", 1.2), "stack righteousness 1/2", "one stack")
+    H.eq(Step(ns, cycle, pair, "righteousness", 1.7), "stack righteousness 1/3", "one stack")
+    Swing(ns, cycle, "righteousness", 2, "WOUND")
     Swing(ns, cycle, "righteousness", 4, "WOUND")
-    H.eq(Step(ns, cycle, pair, "righteousness", 4.2), "switch command 2/2", "enough stacks")
-    H.eq(Step(ns, cycle, pair, "command", 5), "release command 2/2", "the other seal is up")
+    H.eq(Step(ns, cycle, pair, "righteousness", 4.7), "switch command 3/3", "enough stacks")
+    H.eq(Step(ns, cycle, pair, "command", 5), "release command 3/3", "the other seal is up")
     Swing(ns, cycle, "command", 7, "DODGE")
-    H.eq(Step(ns, cycle, pair, "command", 7.2), "release command 2/2", "a dodge releases nothing")
+    H.eq(Step(ns, cycle, pair, "command", 7.7), "release command 3/3", "a dodge releases nothing")
     Swing(ns, cycle, "command", 10, "WOUND")
-    H.eq(Step(ns, cycle, pair, "command", 10.2), "start righteousness 0/2", "released")
+    H.eq(Step(ns, cycle, pair, "command", 10.7), "start righteousness 0/3", "released")
     H.eq(ns.GetEchoStacks(cycle, "command", 10.2), 1, "and that hit stored the other seal")
 end)
 
@@ -131,7 +132,7 @@ H.test("outcomes: told late or just before the swing; a hit counts at once, sile
     H.eq(Stacks(7), 2, "counts at once too")
     Swing(ns, cycle, "command", 10)
     H.eq(Stacks(10.7), 3, "nothing told: most swings land")
-    H.eq(ns.DescribeSwings(cycle), "WOUND +0.50 s, DODGE +0.50 s, nothing told, nothing told", "for /fst debug")
+    H.eq(ns.DescribeSwings(cycle), "WOUND +0.50 s, DODGE +0.50 s, WOUND -0.05 s, nothing told", "for /fst debug")
     H.eq(ns.DescribeSwings(ns.NewSealCycle()), "none", "no swing yet")
 end)
 
@@ -142,7 +143,26 @@ H.test("a client that tells nothing for the swings: a special attack that hits n
     ns.OnHitOutcome(cycle, "WOUND", true, 1.02)
     ns.SettleSwing(cycle, 1.62)
     Swing(ns, cycle, "righteousness", 4)
-    H.eq(Step(ns, cycle, pair, "righteousness", 4.7), "switch command 2/2", "the next swing still counts")
+    H.eq(Step(ns, cycle, pair, "righteousness", 4.7), "stack righteousness 2/3", "the next swing still counts")
+end)
+
+H.test("/fst debug: an outcome told just before a swing is that swing's, not the one's before it", function()
+    local ns = Load()
+    local cycle = ns.NewSealCycle()
+    for _, at in ipairs({ 1, 3.5, 6 }) do
+        ns.OnHitOutcome(cycle, "WOUND", true, at - 0.02)
+        ns.OnSwing(cycle, "command", at)
+        ns.SettleSwing(cycle, at)
+    end
+    H.eq(ns.DescribeSwings(cycle), "WOUND -0.02 s, WOUND -0.02 s, WOUND -0.02 s", "every swing its own")
+    ns.OnHitOutcome(cycle, "DODGE", true, 8.48)
+    ns.OnSwing(cycle, "command", 8.5)
+    ns.SettleSwing(cycle, 9.12)
+    H.eq(ns.GetEchoStacks(cycle, "command", 9.2), 3, "a dodge told early adds nothing")
+    ns.OnSwing(cycle, "command", 11)
+    ns.OnHitOutcome(cycle, "WOUND", true, 11.9)
+    H.eq(ns.DescribeSwings(cycle), "WOUND -0.02 s, WOUND -0.02 s, WOUND -0.02 s, DODGE -0.02 s, WOUND +0.90 s",
+        "one that comes too late to count still shows")
 end)
 
 H.test("in a group: a hit and a miss told for one swing count as a hit, in either order", function()
@@ -202,15 +222,14 @@ H.test("a readable buff wins over the count and is not counted twice", function(
     H.eq(ns.GetEchoStacks(cycle, "command", 8.2), 2, "the buff did not have it yet")
 end)
 
-H.test("steps: other seals, too many or too few stacks, the texts", function()
+H.test("steps: other seals, too few stacks, the texts", function()
     local ns = Load()
     local cycle, pair = ns.NewSealCycle(), ns.PickSealPair(2.8)
     ns.SetEchoes(cycle, { righteousness = { stacks = 3, expires = 100 } }, 0)
-    H.eq(Step(ns, cycle, pair, "righteousness", 1), "switch command 3/2", "one more than needed")
-    H.eq(Step(ns, cycle, pair, nil, 1), "switch command 3/2", "the seal ran out, the stacks are there")
+    H.eq(Step(ns, cycle, pair, nil, 1), "switch command 3/3", "the seal ran out, the stacks are there")
     ns.SetEchoes(cycle, { righteousness = { stacks = 1, expires = 100 } }, 0)
-    H.eq(Step(ns, cycle, pair, "other", 1), "start righteousness 1/2", "another seal")
-    H.eq(Step(ns, cycle, pair, "command", 1), "release command 1/2", "switched early: the next hit uses it up anyway")
+    H.eq(Step(ns, cycle, pair, "other", 1), "start righteousness 1/3", "another seal")
+    H.eq(Step(ns, cycle, pair, "command", 1), "release command 1/3", "switched early: the next hit uses it up anyway")
 
     local function Text(action, stacks, target)
         return ns.DescribeSealStep({ action = action, stacks = stacks, target = target }, "Seal of X")

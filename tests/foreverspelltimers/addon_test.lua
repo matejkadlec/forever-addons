@@ -287,26 +287,27 @@ H.test("Unsealed Wrath: the next step through a fight with hidden buffs, the buf
     H.eq(Helper(env), "Cast Seal of Righteousness", "a fight without a seal")
     H.eq(env.ForeverSpellTimersSealHelper.icon.texture, "icon" .. RIGHTEOUSNESS, "its icon")
     CastSeal(env, RIGHTEOUSNESS)
-    H.eq(Helper(env), "Keep hitting 0/2", "the seal is up")
+    H.eq(Helper(env), "Keep hitting 0/3", "the seal is up")
     Swing(env, "WOUND")
-    H.eq(Helper(env), "Keep hitting 1/2", "a hit")
+    H.eq(Helper(env), "Keep hitting 1/3", "a hit")
     Swing(env, "PARRY")
-    H.eq(Helper(env), "Keep hitting 1/2", "a parry")
+    H.eq(Helper(env), "Keep hitting 1/3", "a parry")
     env.FireEvent("PLAYER_SWING", 3, 1)
     env.FireEvent("PLAYER_SWING", 3, SECRET)
-    H.eq(Helper(env), "Keep hitting 1/2", "the off hand and a hidden swing do not count")
+    H.eq(Helper(env), "Keep hitting 1/3", "the off hand and a hidden swing do not count")
+    Swing(env, "WOUND")
     Swing(env, "WOUND")
     H.eq(Helper(env), "Cast Seal of Command", "enough stacks")
     CastSeal(env, COMMAND)
-    H.eq(Helper(env), "Hit to release 2", "the other seal")
+    H.eq(Helper(env), "Hit to release 3", "the other seal")
     Swing(env, "WOUND")
     H.eq(Helper(env), "Cast Seal of Righteousness", "released")
     CastSeal(env, RIGHTEOUSNESS)
     Swing(env, "WOUND")
-    H.eq(Helper(env), "Keep hitting 1/2", "the next round")
+    H.eq(Helper(env), "Keep hitting 1/3", "the next round")
 
     env.buffs = { { 9, RIGHTEOUSNESS, env.clock + 20, 30 } }
-    env.echo = { 2, env.clock + 10 }
+    env.echo = { 3, env.clock + 10 }
     Fight(env, false)
     H.eq(Helper(env), "Cast Seal of Command", "after the fight the buff's own stacks")
     env.echo, env.buffs = nil, {}
@@ -325,17 +326,18 @@ H.test("Unsealed Wrath: the count when the client shows no buff in a fight or te
         env.FireEvent("UNIT_COMBAT", "target", "WOUND", "", SECRET, 1)
         Swing(env, case[1])
         env.FireEvent("UNIT_AURA", "player", SECRET)
-        H.eq(Helper(env), "Keep hitting 1/2", name)
+        H.eq(Helper(env), "Keep hitting 1/3", name)
+        Swing(env, case[1])
         Swing(env, case[1])
         env.FireEvent("UNIT_AURA", "player", SECRET)
-        H.eq(Helper(env), "Cast Seal of Command", name .. ", the second hit")
+        H.eq(Helper(env), "Cast Seal of Command", name .. ", the third hit")
         env.printed = {}
         env.C_Secrets.ShouldAurasBeSecret = nil
         env.SlashCmdList.FST("debug")
         local text = table.concat(env.printed, "\n")
-        for _, part in ipairs({ case[2] and "2, counted, the client shows no buff" or "2, counted, the client hides the buff",
-            case[1] and "WOUND +0.30 s, WOUND +0.30 s; last hit on the target: WOUND, school 1"
-                or "nothing told, nothing told; last hit on the target: WOUND, school 1" }) do
+        for _, part in ipairs({ case[2] and "3, counted, the client shows no buff" or "3, counted, the client hides the buff",
+            case[1] and "WOUND +0.30 s, WOUND +0.30 s, WOUND +0.30 s; last hit on the target: WOUND, school 1"
+                or "nothing told, nothing told, nothing told; last hit on the target: WOUND, school 1" }) do
             H.eq(text:find(part, 1, true) ~= nil, true, name .. ": " .. part .. " in " .. text)
         end
     end

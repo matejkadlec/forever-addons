@@ -142,7 +142,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     | Weapon speed | Stack with | Stacks | Release with |
     | ------------ | ---------- | ------ | ------------ |
     | 3.3 or slower | Seal of Command | 3 | Seal of Righteousness |
-    | 2.6 to 3.2 | Seal of Righteousness | 2 | Seal of Command |
+    | 2.6 to 3.2 | Seal of Righteousness | 3 | Seal of Command |
     | 2.5 or faster | Seal of Righteousness | 3 | Seal of Fury |
 
   - Shown in a fight and while a seal runs; it comes and goes with the talent (respec, dual spec) and follows a weapon change
