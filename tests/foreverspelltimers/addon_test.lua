@@ -74,6 +74,9 @@ local function Load(class, saved, prepare)
         AddWidgets(env)
         env.ForeverSpellTimersSettings = saved
         env.clock = 100
+        env.GetTimePreciseSec = function() return env.clock end
+        env.GetNetStats = function() return 0, 0, 20, 30 end
+        env.GetFramerate = function() return 60 end
         env.buffs, env.known = {}, {}
         if prepare then prepare(env) end
         env.UnitClass = function() return class, class end
@@ -284,17 +287,26 @@ H.test("/fst: test, debug in and out of combat, help and errors", function()
     H.eq(env.printed[1]:find("Real bars are running", 1, true) ~= nil, true, "no test over a real seal")
     env.printed = {}
     slash("")
-    H.eq(#env.printed, 7, "help")
+    H.eq(#env.printed, 8, "help")
     env.printed = {}
     slash("dance")
     H.eq(env.printed[1]:find("find subcommand 'dance'", 1, true) ~= nil, true, "an unknown subcommand")
+    env.printed = {}
+    slash("debug dance")
+    H.eq(#env.printed == 1 and env.printed[1]:find("'dance' for 'debug'", 1, true) ~= nil, true, "nor an unknown debug")
 end)
 
 -- The helper's line, nil while it is hidden
-local function Helper(env)
+local function FullHelper(env)
     env.FlushTimers()
     local helper = env.ForeverSpellTimersSealHelper
     return helper:IsShown() and helper.line.shownText or nil
+end
+
+-- The same without the time left at its end
+local function Helper(env)
+    local text = FullHelper(env)
+    return text and (text:gsub(" %(%d+ seconds? left%)$", ""))
 end
 
 -- A Paladin with the talent and a weapon of this speed
@@ -360,6 +372,87 @@ H.test("Unsealed Wrath: the next step through a fight with hidden buffs, the buf
     env.fighting = false
     env.FireEvent("PLAYER_REGEN_DISABLED")
     H.eq(Helper(env), "Cast Seal of Command", "a new fight starts with the buff's own stacks")
+end)
+
+H.test("Unsealed Wrath: the time left counts down on its own, without starting the text's effect again (FRV-846)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    ns.SetTextOption("swing", "effect", "pulse")
+    ns.SetTextOption("swing", "repeatMode", "once")
+    -- what the next frame shows, with the seal's bar and without it
+    local function At(clock)
+        env.clock = clock
+        env.ForeverSpellTimersFrame.scripts.OnUpdate()
+        env.ForeverSpellTimersSealHelper.scripts.OnUpdate()
+        return FullHelper(env)
+    end
+    Fight(env, true)
+    CastSeal(env, RIGHTEOUSNESS)
+    H.eq(FullHelper(env), "Keep hitting 0/3", "no stacks, no time")
+    Swing(env, "WOUND")
+    local hit = env.clock - 0.62
+    H.eq(FullHelper(env), "Keep hitting 1/3 (15 seconds left)", "the first stack")
+    local group = env.ForeverSpellTimersSealHelper.line.group
+    local played = group.count
+    H.eq(At(hit + 3.5), "Keep hitting 1/3 (12 seconds left)", "3 seconds later")
+    H.eq(At(hit + 6.5), "Keep hitting 1/3 (9 seconds left)", "6 seconds later")
+    H.eq(group.count, played, "the effect did not start again")
+    env.clock = hit + 5
+    for _ = 1, 2 do Swing(env, "WOUND") end
+    H.eq(FullHelper(env), "Cast Seal of Command", "a cast has no time")
+    hit = env.clock - 0.62
+    CastSeal(env, COMMAND)
+    H.eq(At(hit + 13.5), "Hit to release 3 (2 seconds left)", "the releasing swing")
+    H.eq(At(hit + 14.5), "Hit to release 3 (1 second left)", "the last second")
+    H.eq(At(hit + 15.1), "Cast Seal of Righteousness", "too late")
+end)
+
+H.test("/fst debug timing: what the client tells and when the text follows, without a secret in it (FRV-846)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    local slash = env.SlashCmdList.FST
+    slash("debug timing")
+    env.printed = {}
+    Fight(env, true)
+    env.FireEvent("UNIT_SPELLCAST_SENT", "player", "Target", "Cast-1", RIGHTEOUSNESS)
+    CastSeal(env, RIGHTEOUSNESS)
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.eq(Helper(env), "Keep hitting 0/3", "the next frame")
+    Swing(env, "WOUND")
+    H.eq(Helper(env), "Keep hitting 1/3", "the helper goes on")
+    env.FireEvent("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 7, SECRET }, addedAuras = { { hidden = true } } })
+    env.FireEvent("UNIT_COMBAT", "target", SECRET, SECRET, SECRET, SECRET)
+    env.FireEvent("PLAYER_SWING", SECRET, SECRET)
+    Cast(env, SECRET)
+    local log = env.ForeverSpellTimersSettings.timingLog
+    local text = table.concat(log, "\n")
+    for _, part in ipairs({ "0.0 0.0 START version 0.0.0-test, latency 20 / 30 ms, 60 frames per second, weapon speed 2.8, "
+        .. "righteousness then command", "PLAYER_REGEN_DISABLED", "UNIT_SPELLCAST_SENT 21084 Seal of Righteousness, seal righteousness",
+        "UNIT_SPELLCAST_SUCCEEDED 21084 Seal of Righteousness, seal righteousness",
+        "UNIT_AURA payload hidden; buffs +100; Echo hidden",
+        "3000.0 3000.0 PLAYER_SWING type 0, next in 3 s, seal righteousness", "3300.0 3300.0 UNIT_COMBAT WOUND, flag '', school 1",
+        "3300.0 3300.0 TEXT Keep hitting 1/3 (15 seconds left); stacks counted", "WINDOW nothing left to count",
+        "addedAuras hidden, updatedAuraInstanceIDs 7, updatedAuraInstanceIDs secret; same buffs",
+        "UNIT_COMBAT secret, flag 'secret', school secret", "PLAYER_SWING type secret, next in secret s",
+        "UNIT_SPELLCAST_SUCCEEDED secret ?" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, part .. " in " .. text)
+    end
+    for i, line in ipairs(log) do H.eq(type(line), "string", "line " .. i) end
+
+    slash("debug timing")
+    local count = #log
+    H.eq(env.printed[#env.printed]:find(count .. " lines", 1, true) ~= nil, true, "off: " .. env.printed[#env.printed])
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    H.eq(#log, count, "nothing more is written")
+    H.eq(ns.CleanSettings(env.ForeverSpellTimersSettings, ns.SPELLS).timingLog, log, "a /reload keeps it")
+    slash("debug timing")
+    H.eq(#env.ForeverSpellTimersSettings.timingLog, 1, "a new one starts empty")
+    for _ = 1, 5000 do env.FireEvent("PLAYER_SWING", 3, 1) end
+    H.eq(#env.ForeverSpellTimersSettings.timingLog, 4000, "it has an end")
+
+    local _, hunter = Load("HUNTER")
+    hunter.printed = {}
+    hunter.SlashCmdList.FST("debug timing")
+    H.eq(hunter.printed[1]:find("follows the Unsealed Wrath helper", 1, true) ~= nil, true, "nothing to follow")
+    H.eq(hunter.ForeverSpellTimersSettings.timingLog, nil, "no log")
 end)
 
 H.test("Unsealed Wrath: \"Pre-cast\" out of a fight when it is on and no seal is active", function()

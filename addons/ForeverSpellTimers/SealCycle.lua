@@ -8,6 +8,7 @@ local _, ns = ...
 -- the player's swings and what came of them; a buff that can be read always wins over the count.
 
 local ipairs = ipairs
+local math_ceil = math.ceil
 local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
@@ -124,6 +125,15 @@ end
 function ns.GetEchoStacks(cycle, sealKey, now)
     local echo = cycle.echoes[sealKey]
     return echo and echo.expires > now and echo.stacks or 0
+end
+
+-- How long the stacks of one seal's Echo still last: whole seconds, the last one is 1; nil without stacks
+function ns.GetEchoSecondsLeft(cycle, sealKey, now)
+    if ns.GetEchoStacks(cycle, sealKey, now) == 0 then
+        return nil
+    end
+    -- the sum of a float and 15 can end a hair past 15 seconds from now
+    return math_min(ECHO_DURATION, math_ceil(cycle.echoes[sealKey].expires - now))
 end
 
 -- Forget the stacks (the player died)
@@ -258,15 +268,17 @@ local function RunsOut(cycle, sealKey, swings, now, speed)
     return doneAt > echo.expires and nextAt <= echo.expires
 end
 
--- The next step for a pair and the active seal: { action, seal, stacks, target, swings }
+-- The next step for a pair and the active seal: { action, seal, stacks, target, swings, secondsLeft }
 --   "start"    cast the seal to stack
 --   "stack"    it is active: `swings` more hits
 --   "switch"   enough stacks, or they would end before there are enough: cast the seal that releases them
 --   "release"  it is active and the stacks are still there: the next hit releases them
+-- secondsLeft: how long the stacks still last, nil without any
 -- weaponSpeed: the weapon's speed, for as long as no swing told the real one
 function ns.NextSealStep(cycle, pair, activeSeal, now, weaponSpeed)
     local stacks = ns.GetEchoStacks(cycle, pair.stack, now)
-    local step = { stacks = stacks, target = pair.target, swings = math_max(1, pair.target - stacks) }
+    local step = { stacks = stacks, target = pair.target, swings = math_max(1, pair.target - stacks),
+        secondsLeft = ns.GetEchoSecondsLeft(cycle, pair.stack, now) }
     if activeSeal == pair.release and stacks > 0 then
         step.action, step.seal, step.swings = "release", pair.release, 1
     elseif stacks >= pair.target or (stacks > 0 and activeSeal == pair.stack

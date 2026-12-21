@@ -115,6 +115,9 @@ function ns.CleanSettings(db, spells)
     db.x = ns.NormalizePosition(db.x) or ns.DEFAULTS.x
     db.y = ns.NormalizePosition(db.y) or ns.DEFAULTS.y
     db.wrathHelper = ns.CleanSealHelper(db.wrathHelper)
+    if type(db.timingLog) ~= "table" then
+        db.timingLog = nil -- the last timing log (/fst debug timing), nil without one
+    end
     db.sealHelper = nil -- 2.2.0 saved its big, animated default looks here (never released, FRV-834)
 
     if type(db.spells) ~= "table" then

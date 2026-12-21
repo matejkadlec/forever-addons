@@ -515,8 +515,8 @@ end
 -- What the samples of the three kinds of text say, and the seal of their icon
 local SAMPLES = {
     cast = { text = "Cast Seal of Command", seal = "command" },
-    swing = { text = "Keep hitting 1/3", seal = "righteousness" },
-    last = { text = "Keep hitting 2/3", seal = "righteousness" }
+    swing = { text = "Keep hitting 1/3" .. ns.DescribeTimeLeft(12), seal = "righteousness" },
+    last = { text = "Keep hitting 2/3" .. ns.DescribeTimeLeft(9), seal = "righteousness" }
 }
 
 -- True where the card does something

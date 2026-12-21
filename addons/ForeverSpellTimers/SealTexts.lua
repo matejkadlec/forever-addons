@@ -172,13 +172,23 @@ end
 -- The texts
 --------------------------------------------------------------------------------
 
--- The text of a step (ns.NextSealStep) and its kind; sealName: the seal's name in the client's language
+-- How long stacks still last, as the end of a text about them: " (12 seconds left)"; "" without a time (nil)
+function ns.DescribeTimeLeft(seconds)
+    if not seconds then
+        return ""
+    end
+    return string_format(seconds == 1 and " (%d second left)" or " (%d seconds left)", seconds)
+end
+
+-- The text of a step (ns.NextSealStep), its kind and the end that tells the stacks' time left ("" without one: it
+-- changes every second, the text does not); sealName: the seal's name in the client's language
 function ns.DescribeSealStep(step, sealName, inFight)
     if step.action == "start" or step.action == "switch" then
-        return (inFight and "Cast " or "Pre-cast ") .. sealName, "cast"
+        return (inFight and "Cast " or "Pre-cast ") .. sealName, "cast", ""
     end
+    local timeLeft = ns.DescribeTimeLeft(step.secondsLeft)
     if step.action == "release" then
-        return string_format("Hit to release %d", step.stacks), "last"
+        return string_format("Hit to release %d", step.stacks), "last", timeLeft
     end
-    return string_format("Keep hitting %d/%d", step.stacks, step.target), step.swings == 1 and "last" or "swing"
+    return string_format("Keep hitting %d/%d", step.stacks, step.target), step.swings == 1 and "last" or "swing", timeLeft
 end

@@ -140,6 +140,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `Cast Seal of ...`: no seal is active, or it is time for the other one; the icon gets a green edge
   - `Keep hitting 1/3`: the stacks you have with this seal and how many you need
   - `Hit to release 3` with the other seal: the next hit releases the stacks
+  - While you have stacks, these two end with how long the stacks last: `Keep hitting 1/3 (12 seconds left)`. Every hit that adds a stack starts the 15 seconds again
   - When the stacks would run out before you have them all, it tells you to cast the other seal while a swing can still release them
   - `Pre-cast Seal of ...` out of a fight while no seal is active, when you switch `Show cast text out of combat` on
   - The two seals follow the base speed of your main-hand weapon (the item's own speed, without haste):
@@ -166,6 +167,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fst on` and `/fst off` enable/disable the bars without reloading the UI
   - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them)
   - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, stacks, what the game told about your last swings)
+  - `/fst debug timing` records, to the millisecond, when the game tells what in a fight and when the Unsealed Wrath helper's text follows; again to stop, a `/reload` saves the record and stops it too
   - `/fst help` shows help
 - Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset Position`, `Test Bars`) and one per class (`Hunter`, `Paladin`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent. A `Defaults` button resets everything
 

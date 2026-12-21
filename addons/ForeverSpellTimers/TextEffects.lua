@@ -231,7 +231,13 @@ function Styled:Show(text, style, icon)
     self:Play()
 end
 
--- A text at the left end of a frame: :Show(text, look, icon), :Stop(); .line is its font string, .icon the icon
+-- Change only the words of the text that is shown; its effect plays on
+function Styled:SetText(text)
+    self.line:SetText(text)
+end
+
+-- A text at the left end of a frame: :Show(text, look, icon), :SetText(text), :Stop(); .line is its font string, .icon
+-- the icon
 function ns.CreateStyledText(frame)
     local styled = { frame = frame, groups = {} }
     for name, method in pairs(Styled) do

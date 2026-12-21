@@ -111,6 +111,30 @@ H.test("what adds a stack: only a swing that landed, at most 3, for 15 seconds",
     H.eq(Stacks(56.2), 0, "death")
 end)
 
+H.test("the time left: whole seconds from the last hit that added a stack, 1 in the last one, nil without stacks", function()
+    local ns = Load()
+    local cycle, pair = ns.NewSealCycle(), ns.PickSealPair(2.8)
+    local function Left(now) return ns.GetEchoSecondsLeft(cycle, "righteousness", now) end
+    H.eq(Left(1), nil, "no stack yet")
+    Swing(ns, cycle, "righteousness", 1.1, "WOUND")
+    for _, case in ipairs({ { 1.1, 15 }, { 1.4, 15 }, { 2.2, 14 }, { 4.2, 12 }, { 15, 2 }, { 15.2, 1 }, { 16, 1 } }) do
+        H.eq(Left(case[1]), case[2], "at " .. case[1])
+    end
+    H.eq(Left(16.2), nil, "run out")
+    Swing(ns, cycle, "righteousness", 4.1, "DODGE")
+    H.eq(Left(5.2), 11, "a dodge does not start it again")
+    Swing(ns, cycle, "righteousness", 7.1, "WOUND")
+    H.eq(Left(8.2), 14, "a hit does")
+    H.eq(ns.NextSealStep(cycle, pair, "command", 8.2).secondsLeft, 14, "the releasing swing: the time of what it releases")
+    Swing(ns, cycle, "command", 10.1, "WOUND")
+    H.eq(ns.NextSealStep(cycle, pair, "command", 11).secondsLeft, nil, "released: the other seal's Echo is not meant")
+    -- sums of floats must not show 16
+    for i = 1, 200 do
+        ns.SetEchoes(cycle, { righteousness = { stacks = 1, expires = i * 1234.567 + 15 } }, 0)
+        H.eq(Left(i * 1234.567), 15, "right after a hit, " .. i)
+    end
+end)
+
 H.test("outcomes: told late or just before the swing; a hit counts at once, silence counts as a hit", function()
     local ns = Load()
     local cycle = ns.NewSealCycle()

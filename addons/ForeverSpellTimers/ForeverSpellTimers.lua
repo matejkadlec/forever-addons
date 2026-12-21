@@ -912,6 +912,7 @@ local function PrintHelp()
     print("  |cFFFF8000/fst off |cFFFFFF00- Disable the spell timer bars|r")
     print("  |cFFFF8000/fst test |cFFFFFF00- Show sample bars of your class's spells|r")
     print("  |cFFFF8000/fst debug |cFFFFFF00- Print the tracked spells, the running bars and what the client tells about your buffs|r")
+    print("  |cFFFF8000/fst debug timing |cFFFFFF00- Record when the game tells what in a fight and when the Unsealed Wrath text follows; again to stop|r")
     print("  |cFFFF8000/fst help |cFFFFFF00- Show this help|r")
 end
 
@@ -1014,6 +1015,18 @@ local function PrintDebug()
     print(FormatMessage(ADDON_PREFIX, "Casts hidden by the client:", tostring(hiddenCastCount)))
 end
 
+-- /fst debug, or /fst debug timing
+local function RunDebug(what)
+    if what == "" then
+        PrintDebug()
+    elseif string_lower(what) == "timing" then
+        ns.ToggleTimingLog()
+    else
+        print(FormatErrorMessage(ADDON_PREFIX, string_format("find '%s' for 'debug'. Use %s debug or %s debug timing", what,
+            SLASH_COMMAND, SLASH_COMMAND)))
+    end
+end
+
 local function EnableAddon()
     SetAddonEnabled(true)
 end
@@ -1026,7 +1039,7 @@ local SUBCOMMANDS = {
     ["on"] = { handler = EnableAddon, args = 0 },
     ["off"] = { handler = DisableAddon, args = 0 },
     ["test"] = { handler = StartTest, args = 0 },
-    ["debug"] = { handler = PrintDebug, args = 0 },
+    ["debug"] = { handler = RunDebug, args = 1 },
     ["help"] = { handler = PrintHelp, args = 0 }
 }
 
