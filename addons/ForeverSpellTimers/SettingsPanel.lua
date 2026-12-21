@@ -7,11 +7,13 @@ local _, ns = ...
 
 local CreateFrame = CreateFrame
 local ipairs = ipairs
+local pairs = pairs
 local tonumber = tonumber
 local tostring = tostring
 local type = type
 local math_ceil = math.ceil
 local math_floor = math.floor
+local string_format = string.format
 local string_lower = string.lower
 
 local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
@@ -31,9 +33,11 @@ local CHECK_ROW = 32       -- a checkbox's row
 local CHECK_SIZE = 28
 local VALUE_ROW = 38       -- the row of a label and what sets its value
 local LINE_ROW = 24        -- a card's line of text
-local VALUE_X = 300        -- where a row's slider or color starts
+local SAMPLE_ROW = 50      -- the row that shows a text as it looks in play
+local VALUE_X = 300        -- where a row's slider, dropdown or colors start
 local SLIDER_WIDTH = 220
-local SWATCH = 20
+local SWATCH, SWATCH_GAP = 20, 4
+local MENU_HEIGHT = 300    -- a longer menu scrolls
 -- One size up from the game's usual 12 px: normal, title, greyed
 local FONT, FONT_TITLE, FONT_OFF = "GameFontHighlightMed2", "GameFontNormalMed2", "GameFontDisableMed2"
 -- A card's background: the tooltip's thin border on a dark, see-through ground
@@ -300,6 +304,35 @@ local function NumberRow(card, def)
     })
 end
 
+-- A choice. def: name, label, tip, Choices() (a list of { value, name }), Name() (of the saved one), Get(),
+-- Set(value), needs; returns the dropdown
+local function DropdownRow(card, def)
+    local label, middle = ValueLabel(card, def)
+    local dropdown = CreateFrame("DropdownButton", NAME .. def.name, card.box, "WowStyle1DropdownTemplate")
+    dropdown:SetPoint("LEFT", card.box, "TOPLEFT", VALUE_X, middle)
+    dropdown:SetWidth(SLIDER_WIDTH)
+    dropdown:SetupMenu(function(_, root)
+        for _, choice in ipairs(def.Choices()) do
+            root:CreateRadio(choice.name, function(value)
+                return def.Get() == value
+            end, def.Set, choice.value)
+        end
+        root:SetScrollMode(MENU_HEIGHT)
+    end)
+    AddTip(dropdown, def.label, def.tip)
+    AddControl({
+        needs = def.needs,
+        Show = function()
+            dropdown:OverrideText(def.Name())
+        end,
+        Enable = function(on)
+            dropdown:SetEnabled(on)
+            label:SetFontObject(on and FONT or FONT_OFF)
+        end
+    })
+    return dropdown
+end
+
 -- Open Blizzard's color picker on a color; every change shows at once, Cancel brings the old one back
 local function OpenColorPicker(color, Set)
     if not (ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow) then
@@ -321,39 +354,82 @@ local function OpenColorPicker(color, Set)
     })
 end
 
--- A color: a square that shows it and opens the color picker. def: label, tip, Get(), Set(color), needs
-local function ColorRow(card, def)
-    local label, middle = ValueLabel(card, def)
+-- A square that shows a color; its edge is gold while it is the chosen one
+local function Swatch(card, x, middle)
     local swatch = CreateFrame("Button", nil, card.box)
     swatch:SetSize(SWATCH, SWATCH)
-    swatch:SetPoint("LEFT", card.box, "TOPLEFT", VALUE_X, middle)
+    swatch:SetPoint("LEFT", card.box, "TOPLEFT", x, middle)
     local edge = swatch:CreateTexture(nil, "BACKGROUND")
     edge:SetAllPoints()
-    edge:SetColorTexture(0.1, 0.1, 0.1, 0.9)
     local preview = swatch:CreateTexture(nil, "ARTWORK")
     preview:SetPoint("CENTER")
     preview:SetSize(SWATCH - 4, SWATCH - 4)
     local highlight = swatch:CreateTexture(nil, "HIGHLIGHT")
     highlight:SetAllPoints()
     highlight:SetColorTexture(1, 1, 1, 0.2)
-    swatch:SetScript("OnClick", function()
+    function swatch.ShowColor(color, isChosen)
+        preview:SetColorTexture(color.r, color.g, color.b, 1)
+        if isChosen then
+            edge:SetColorTexture(1, 0.82, 0, 1)
+        else
+            edge:SetColorTexture(0.1, 0.1, 0.1, 0.9)
+        end
+    end
+    return swatch
+end
+
+-- True for the same color, as the color picker rounds it
+local function IsSameColor(a, b)
+    for _, channel in ipairs({ "r", "g", "b" }) do
+        if math_floor(a[channel] * 255 + 0.5) ~= math_floor(b[channel] * 255 + 0.5) then
+            return false
+        end
+    end
+    return true
+end
+
+-- A color: presets to click (def.presets, a list of { name, r, g, b }, nil for none) and a last square that opens the
+-- color picker. def: label, tip, Get(), Set(color), needs
+local function ColorRow(card, def)
+    local label, middle = ValueLabel(card, def)
+    local swatches = {}
+    local presets = def.presets or {}
+    for index, preset in ipairs(presets) do
+        local swatch = Swatch(card, VALUE_X + (index - 1) * (SWATCH + SWATCH_GAP), middle)
+        swatch:SetScript("OnClick", function()
+            def.Set(preset)
+        end)
+        AddTip(swatch, preset.name, def.tip)
+        swatches[index] = swatch
+    end
+    local custom = Swatch(card, VALUE_X + #presets * (SWATCH + SWATCH_GAP) + (#presets > 0 and 10 or 0), middle)
+    custom:SetScript("OnClick", function()
         OpenColorPicker(def.Get(), def.Set)
     end)
-    AddTip(swatch, def.label, def.tip .. " A click opens the color picker.")
-    local hint = card.box:CreateFontString(nil, "ARTWORK", FONT)
-    hint:SetPoint("LEFT", swatch, "RIGHT", 6, 0)
-    hint:SetText("Change")
+    AddTip(custom, "Any color", "Opens the color picker. " .. def.tip)
+    local customLabel = card.box:CreateFontString(nil, "ARTWORK", FONT)
+    customLabel:SetPoint("LEFT", custom, "RIGHT", 6, 0)
+    customLabel:SetText(#presets > 0 and "Custom" or "Change")
     AddControl({
         needs = def.needs,
         Show = function()
-            local color = def.Get()
-            preview:SetColorTexture(color.r, color.g, color.b, 1)
+            local color, isPreset = def.Get(), false
+            for index, preset in ipairs(presets) do
+                local isChosen = IsSameColor(preset, color)
+                isPreset = isPreset or isChosen
+                swatches[index].ShowColor(preset, isChosen)
+            end
+            custom.ShowColor(color, #presets > 0 and not isPreset)
         end,
         Enable = function(on)
-            swatch:SetEnabled(on)
-            swatch:SetAlpha(on and 1 or 0.35)
+            for _, swatch in ipairs(swatches) do
+                swatch:SetEnabled(on)
+                swatch:SetAlpha(on and 1 or 0.35)
+            end
+            custom:SetEnabled(on)
+            custom:SetAlpha(on and 1 or 0.35)
             label:SetFontObject(on and FONT or FONT_OFF)
-            hint:SetFontObject(on and FONT or FONT_OFF)
+            customLabel:SetFontObject(on and FONT or FONT_OFF)
         end
     })
 end
@@ -436,6 +512,171 @@ end
 -- The Unsealed Wrath card
 --------------------------------------------------------------------------------
 
+-- What the samples of the three kinds of text say, and the seal of their icon
+local SAMPLES = {
+    cast = { text = "Cast Seal of Command", seal = "command" },
+    swing = { text = "Keep hitting 1/3", seal = "righteousness" },
+    last = { text = "Keep hitting 2/3", seal = "righteousness" }
+}
+
+-- True where the card does something
+local function IsCardUsable(db)
+    return db.enabled and ns.GetSealHelperProblem() == nil
+end
+
+local function IsHelperOn(db)
+    return IsCardUsable(db) and db.unsealedWrath
+end
+
+-- A row that shows a text as it looks in play; a click plays its effect again
+local function SampleRow(card, kind)
+    local frame = CreateFrame("Frame", nil, card.box)
+    frame:SetPoint("TOPLEFT", card.box, "TOPLEFT", 16, card.y)
+    frame:SetPoint("TOPRIGHT", card.box, "TOPRIGHT", -16, card.y)
+    frame:SetHeight(SAMPLE_ROW)
+    frame:SetClipsChildren(true)
+    frame:EnableMouse(true)
+    card.y = card.y - SAMPLE_ROW
+    -- on a frame of its own, so the row cuts off a text that is too big for it
+    local inner = CreateFrame("Frame", nil, frame)
+    inner:SetAllPoints()
+    local text = ns.CreateStyledText(inner)
+    local shown = nil -- the look that is shown, so another setting's change does not start the effect again
+
+    local function Show()
+        if not frame:IsVisible() then
+            return
+        end
+        local db = ns.GetDB()
+        local style = db.wrathHelper[kind]
+        local size = db.wrathHelper.showIcon and ns.SealIconSize(db.height, style.size) or 0
+        local look = string_format("%s %d %.3f %.3f %.3f %s %s %d %s %d", style.font, style.size, style.color.r,
+            style.color.g, style.color.b, style.effect, style.repeatMode, style.repeatCount, style.speed, size)
+        if look ~= shown then
+            shown = look
+            local seal = ns.CYCLE_SEALS[SAMPLES[kind].seal]
+            text:Show(SAMPLES[kind].text, style, size > 0
+                and { texture = ns.GetSpellIcon(seal.spellIDs[1], seal), size = size, isCast = kind == "cast" } or nil)
+        end
+    end
+    frame:SetScript("OnShow", Show)
+    frame:SetScript("OnHide", function()
+        text:Stop()
+        shown = nil
+    end)
+    frame:SetScript("OnMouseUp", function()
+        shown = nil
+        Show()
+    end)
+    AddTip(frame, "Sample", "How the text looks in a fight. Click it to play its effect again.")
+    AddControl({
+        needs = IsHelperOn, Show = Show,
+        Enable = function(on)
+            frame:SetAlpha(on and 1 or 0.35)
+        end
+    })
+end
+
+-- The settings of one kind of text
+local function BuildTextGroup(card, kind, title)
+    -- a line and the group's name
+    local line = card.box:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(0.4, 0.4, 0.4, 0.6)
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", card.box, "TOPLEFT", 12, card.y - 6)
+    line:SetPoint("TOPRIGHT", card.box, "TOPRIGHT", -12, card.y - 6)
+    card.y = card.y - 12
+    local header = RowLabel(card, title, card.y - LINE_ROW / 2, FONT_TITLE)
+    card.y = card.y - LINE_ROW
+    AddControl({
+        needs = IsHelperOn, Show = function() end,
+        Enable = function(on)
+            header:SetFontObject(on and FONT_TITLE or FONT_OFF)
+        end
+    })
+    SampleRow(card, kind)
+
+    local function Style()
+        return ns.GetDB().wrathHelper[kind]
+    end
+    local function HasEffect(db)
+        return IsHelperOn(db) and Style().effect ~= "none"
+    end
+    -- the row of one setting of this text; more: what the row needs besides
+    local function Option(key, label, tip, more)
+        local def = {
+            name = kind .. key, label = label, tip = tip, needs = IsHelperOn,
+            Get = function() return Style()[key] end,
+            Set = function(value) ns.SetTextOption(kind, key, value) end
+        }
+        for field, value in pairs(more) do
+            def[field] = value
+        end
+        return def
+    end
+    -- the choices of a list of SealTexts.lua
+    local function Choices(key, list, needs)
+        return {
+            needs = needs,
+            Choices = function() return list end,
+            Name = function()
+                for _, choice in ipairs(list) do
+                    if choice.value == Style()[key] then
+                        return choice.name
+                    end
+                end
+            end
+        }
+    end
+
+    DropdownRow(card, Option("font", "Font family", "The text's font. With LibSharedMedia the fonts of your other "
+        .. "AddOns are in the list too.", {
+        Choices = function()
+            local list = {}
+            for index, font in ipairs(ns.FontChoices()) do
+                list[index] = { value = font.path, name = font.name }
+            end
+            return list
+        end,
+        Name = function() return ns.FontName(Style().font) end
+    }))
+    NumberRow(card, Option("size", "Font size", "The height of the text in pixels. The seal's icon is never "
+        .. "smaller than the text.", { limit = ns.TEXT_SIZE }))
+    ColorRow(card, Option("color", "Text color", "The color of the text.", { presets = ns.TEXT_COLORS }))
+    DropdownRow(card, Option("effect", "Effect", "How the text moves when it comes up.",
+        Choices("effect", ns.TEXT_EFFECTS)))
+    local dropdown = DropdownRow(card, Option("repeatMode", "Repeat", "How often the effect plays for each new text: "
+        .. "on and on, once, or as often as you set (1 to 99).", Choices("repeatMode", ns.TEXT_REPEATS, HasEffect)))
+    local box = NumberBox(card, Option("repeatCount", "Custom", "How often the effect plays: 1 to 99.", {}))
+    box:SetPoint("LEFT", dropdown, "RIGHT", 14, 0)
+    AddControl({
+        needs = HasEffect,
+        Show = function()
+            box:SetShown(Style().repeatMode == "custom")
+            box.Refill()
+        end,
+        Enable = function(on)
+            box:SetEnabled(on)
+            box:SetAlpha(on and 1 or 0.45)
+        end
+    })
+    DropdownRow(card, Option("speed", "Speed", "How fast the effect plays.",
+        Choices("speed", ns.TEXT_SPEEDS, HasEffect)))
+end
+
+-- Ask before the card's settings go back to their defaults
+local function AskReset()
+    if StaticPopup_ShowCustomGenericConfirmation then
+        StaticPopup_ShowCustomGenericConfirmation({
+            text = "Reset every Unsealed Wrath setting to its default?",
+            callback = ns.ResetSealHelper,
+            acceptText = "Confirm",
+            cancelText = "Cancel",
+            referenceKey = NAME
+        })
+    end
+end
+
 local function BuildSealHelper(tab)
     local card = Card(tab, "Unsealed Wrath")
     -- what the card is for, or why it does nothing here
@@ -444,17 +685,35 @@ local function BuildSealHelper(tab)
     AddControl({
         Show = function()
             local problem = ns.GetSealHelperProblem()
-            line:SetText(problem or "Your next step in the seal cycle, right above the seal bar.")
+            line:SetText(problem or "Your next step in the seal cycle, above the place of the seal bar.")
             line:SetTextColor(1, problem and 0.5 or 1, problem and 0.25 or 1)
         end,
         Enable = function() end
     })
     Check(card, {
         name = "UnsealedWrath", label = "Enable Unsealed Wrath swing timer",
-        tip = "Which seal to cast and when to keep hitting. The two seals follow your weapon's speed.",
-        needs = function(db) return db.enabled and ns.GetSealHelperProblem() == nil end,
-        Get = function() return ns.GetDB().unsealedWrath end, Set = ns.SetUnsealedWrath
+        tip = "In a fight: which seal to cast, and when to keep hitting. The two seals follow your "
+            .. "weapon's speed.",
+        needs = IsCardUsable, Get = function() return ns.GetDB().unsealedWrath end, Set = ns.SetUnsealedWrath
     })
+    Check(card, {
+        name = "PreCast", label = "Show cast text out of combat",
+        tip = "Out of a fight, while no seal is active: \"Pre-cast\" and the seal to start with.",
+        needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.preCast end, Set = ns.SetPreCast
+    })
+    Check(card, {
+        name = "SealIcon", label = "Enable seal icon",
+        tip = "The icon of the seal at the left of the text. Its edge is green when it is time to cast.",
+        needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.showIcon end, Set = ns.SetSealIcon
+    })
+    for _, kind in ipairs(ns.TEXT_KINDS) do
+        BuildTextGroup(card, kind.key, kind.name)
+    end
+    RowButton(card, 16, {
+        name = "ResetUnsealedWrath", label = "Reset to default", width = 150, OnClick = AskReset, needs = IsCardUsable,
+        tip = "Resets the settings of this card only, after you confirm it."
+    })
+    card.y = card.y - VALUE_ROW
     EndCard(card)
 end
 

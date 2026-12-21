@@ -8,7 +8,7 @@ local HAWK, HAWK_4 = 1293241, 1293527
 local COMMAND, FURY, COMMAND_HIT = 20375, 1311649, 20424
 
 local function Load()
-    return (H.LoadAddon("addons/ForeverSpellTimers", { "Spells.lua", "Core.lua" }))
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "Spells.lua", "Core.lua", "SealTexts.lua" }))
 end
 
 -- A state that tracks the spells of one class
@@ -63,13 +63,16 @@ H.test("the registry: every entry complete, keys and spell IDs unique", function
         end
     end
     H.eq(#ns.SpellsOfClass(ns.SPELLS, "MAGE"), 0, "a class without tracked spells")
-    H.eq(ns.CountBars(ns.SpellsOfClass(ns.SPELLS, "HUNTER")), 2, "a Hunter's bars")
-    H.eq(ns.CountBars(ns.SpellsOfClass(ns.SPELLS, "PALADIN")), 1, "a Paladin's bars")
+    H.eq(ns.CountBars((NewState(ns, "HUNTER"))), 2, "a Hunter's bars")
+    H.eq(ns.CountBars((NewState(ns, "PALADIN"))), 1, "a Paladin's bars")
 end)
 
 H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved to Summon Hawk once", function()
     local ns = Load()
+    -- the Unsealed Wrath helper's own settings have their tests in seal_texts_test.lua
     local fresh = ns.CleanSettings(nil, ns.SPELLS)
+    H.same(fresh.wrathHelper, ns.DefaultSealHelper(), "the helper's settings")
+    fresh.wrathHelper = nil
     H.same(fresh, { enabled = true, width = 200, height = 16, showIcon = true, unsealedWrath = true, x = 0, y = -120, spells = {
         summonHawk = { enabled = true, color = { r = 0, g = 1, b = 1 } },
         paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } } } }, "a new install")
@@ -79,13 +82,12 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
     local old = { enabled = false, width = 260, height = 20, showIcon = false, x = 5, y = -200,
         color = { r = 1, g = 0.5, b = 0 } }
     local db = ns.CleanSettings(old, ns.SPELLS)
+    db.wrathHelper = nil
     H.same(db, { enabled = false, width = 260, height = 20, showIcon = false, unsealedWrath = true, x = 5, y = -200, spells = {
         summonHawk = { enabled = true, color = { r = 1, g = 0.5, b = 0 } },
         paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } } } }, "ForeverHawkTimer's settings")
     db.spells.summonHawk.color = { r = 0, g = 0, b = 1 }
-    db.sealHelper = { preCast = true, cast = { size = 39 } }
     ns.CleanSettings(db, ns.SPELLS)
-    H.eq(db.sealHelper, nil, "the text looks of 2.2.0 are gone")
     H.same(db.spells.summonHawk.color, { r = 0, g = 0, b = 1 }, "a color chosen since stays")
 
     db = ns.CleanSettings({ enabled = "yes", width = 9999, height = 0 / 0, x = math.huge, spells = {
@@ -310,4 +312,18 @@ H.test("buffs that do not end, spells switched off, test and sample bars", funct
     shown = {}
     for i, bar in ipairs(ns.ListBars(hunter, 103, true)) do shown[i] = bar.remaining end
     H.same(shown, { 6, 12 }, "samples alone")
+end)
+
+H.test("an entry tracked without bars: its timer runs, but no bar, sample or test bar shows it", function()
+    local ns = Load()
+    local state, seals = NewState(ns, "PALADIN")
+    ns.SetEntries(state, state.entries, { [seals] = true })
+    H.eq(ns.CountBars(state), 0, "no bar")
+    ns.OnAuras(state, Buffs({ 2, COMMAND, 110 }), 90)
+    H.eq(Timers(state), "20375@110", "the seal is followed")
+    H.eq(#ns.ListBars(state, 90, true), 0, "not shown, nor a sample in Edit Mode")
+    ns.AddTestTimers(state, 90)
+    H.eq(#state.timers, 0, "no test bar")
+    ns.SetEntries(state, state.entries)
+    H.eq(#ns.ListBars(state, 90, true), 1, "with its bar again")
 end)
