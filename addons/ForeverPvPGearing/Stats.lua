@@ -1,0 +1,293 @@
+local _, ns = ...
+
+-- The battlegrounds' statistics (FRV-686), pure logic without game calls (tested in tests/foreverpvpgearing/
+-- stats_test.lua): the games of a period by battleground, their order by a column, the line that says what to queue for,
+-- the Rank Points of the week with the weeks to the next rank, and the reset. StatsTab.lua shows them.
+
+local ipairs = ipairs
+local pairs = pairs
+local type = type
+local date = date
+local math_abs = math.abs
+local math_ceil = math.ceil
+local math_floor = math.floor
+local math_max = math.max
+local string_format = string.format
+local table_concat = table.concat
+local table_sort = table.sort
+
+local WEEK = 7 * 24 * 3600
+
+-- The table's periods, in the order of their switch (L.PERIODS)
+ns.PERIODS = { "week", "days", "all" }
+-- The list below the table has this many games
+ns.LAST_GAMES = 20
+
+-- 0.5 as "0.5", 12.34 as "12"
+function ns.ShortNumber(number)
+    return number < 10 and (string_format("%.1f", number):gsub("%.0$", "")) or ns.Thousands(number)
+end
+
+--------------------------------------------------------------------------------
+-- The table
+--------------------------------------------------------------------------------
+
+-- When a period begins (epoch seconds): "week" the PvP week that ends at weekEnd (nil: the game does not tell the reset
+-- now, then as "days"), "days" the last 7 days, "all" everything. A game belongs to the period it was entered in
+function ns.PeriodStart(period, now, weekEnd)
+    if period == "all" then
+        return 0
+    end
+    return period == "week" and weekEnd and weekEnd - WEEK or now - WEEK
+end
+
+-- The table's rows: one per battleground in the order of ns.MARKS and one of all (total = true), each as ns.GameRates
+-- gives it for the games entered from since on
+function ns.StatRows(games, since)
+    local rows = {}
+    for i, mark in ipairs(ns.MARKS) do
+        rows[i] = ns.GameRates(games, mark.battleground, since)
+        rows[i].battleground = mark.battleground
+    end
+    rows[#rows + 1] = ns.GameRates(games, nil, since)
+    rows[#rows].total = true
+    return rows
+end
+
+-- An average of a row (rate: honor, rank or marks; kind: game, hour or queued), nil when fewer than three games tell it
+local function Average(row, rate, kind)
+    local known = row[rate]
+    return known and known.count >= ns.RATE_KNOWN and known[kind] or nil
+end
+
+-- The table's columns, left to right: value(row, queue) = its number (or text) to sort by, nil for "?", show(value) =
+-- the number as text; queue: the hours count the queues' wait
+ns.STAT_COLUMNS = {
+    { key = "battleground", text = true, value = function(row)
+        return ns.L.BATTLEGROUNDS[row.battleground] or ns.L.STATS_TOTAL
+    end },
+    { key = "games", value = function(row) return row.games end },
+    { key = "wins", value = function(row) return row.wins end },
+    { key = "losses", value = function(row) return row.losses end },
+    { key = "winRate", value = function(row)
+        return row.wins + row.losses + row.draws >= ns.RATE_KNOWN and row.winRate or nil
+    end, show = function(value) return math_floor(value * 100 + 0.5) .. "%" end },
+    { key = "minutes", value = function(row) return row.games >= ns.RATE_KNOWN and row.minutes or nil end,
+        show = function(value) return string_format(ns.L.MINUTES, math_floor(value + 0.5)) end },
+    { key = "honor", value = function(row) return Average(row, "honor", "game") end, show = ns.Thousands },
+    { key = "hour", value = function(row, queue) return Average(row, "honor", queue and "queued" or "hour") end,
+        show = ns.Thousands },
+    { key = "rank", value = function(row) return Average(row, "rank", "game") end, show = ns.Thousands },
+    { key = "marks", value = function(row) return Average(row, "marks", "game") end, show = ns.ShortNumber }
+}
+
+--------------------------------------------------------------------------------
+-- The last games
+--------------------------------------------------------------------------------
+
+-- The newest games, the newest first
+function ns.LastGames(games, count)
+    local last = {}
+    for i = #games, math_max(1, #games - count + 1), -1 do
+        last[#last + 1] = games[i]
+    end
+    return last
+end
+
+local function Minutes(seconds)
+    return string_format(ns.L.MINUTES, math_floor(seconds / 60 + 0.5))
+end
+
+-- The columns of the last games: as ns.STAT_COLUMNS, nil is an empty cell
+ns.GAME_COLUMNS = {
+    { key = "entered", value = function(game) return game.entered end,
+        show = function(value) return date(ns.L.GAME_DATE, value) end },
+    { key = "battleground", text = true, value = function(game) return ns.L.BATTLEGROUNDS[game.battleground] or "?" end },
+    { key = "result", text = true, value = function(game) return ns.L.RESULTS_SHORT[game.result] end },
+    { key = "minutes", value = function(game) return game.left - game.entered end, show = Minutes },
+    { key = "queue", value = function(game) return game.queue end, show = Minutes },
+    { key = "honor", value = function(game) return game.honor end, show = ns.Thousands },
+    { key = "marks", value = function(game)
+        local marks = 0
+        for _, count in pairs(game.marks or {}) do
+            marks = marks + count
+        end
+        return marks
+    end },
+    { key = "rank", value = function(game) return game.rank end, show = ns.Thousands }
+}
+-- the own row of the scoreboard, where the client let it be read
+for _, field in ipairs({ "kills", "honorable", "deaths", "damage", "healing" }) do
+    ns.GAME_COLUMNS[#ns.GAME_COLUMNS + 1] = { key = field, value = function(game) return game[field] end,
+        show = ns.Thousands }
+end
+
+-- What a cell says: its value as text, unknown without one
+function ns.CellText(column, entry, unknown, queue)
+    local value = column.value(entry, queue)
+    if value == nil then
+        return unknown
+    end
+    return column.show and column.show(value) or value
+end
+
+-- A list put in the order of a column's values; one without a value is last either way, equal ones stay as they were
+function ns.SortBy(list, column, descending, queue)
+    local place, values = {}, {}
+    for i, entry in ipairs(list) do
+        place[entry], values[entry] = i, column.value(entry, queue)
+    end
+    table_sort(list, function(a, b)
+        local valueA, valueB = values[a], values[b]
+        if valueA == valueB then
+            return place[a] < place[b]
+        elseif valueA == nil or valueB == nil then
+            return valueB == nil
+        elseif descending then
+            return valueA > valueB
+        end
+        return valueA < valueB
+    end)
+    return list
+end
+
+--------------------------------------------------------------------------------
+-- What to queue for
+--------------------------------------------------------------------------------
+
+-- The battleground whose marks the aim lacks: { battleground, count, games = in about how many they are won, estimate =
+-- by the built-in estimate }; of several the one that takes the most games. nil when it lacks none
+local function LackedMarks(aim, rates)
+    local lacked
+    for _, mark in ipairs(ns.MARKS) do
+        local count = aim and aim.missing.marks[mark.item]
+        if count then
+            local one = rates[mark.battleground]
+            local own = one.known and one.marks and one.marks.game > 0
+            local games = math_ceil(count / (own and one.marks.game or one.estimate) - 0.0001)
+            if not lacked or games > lacked.games then
+                lacked = { battleground = mark.battleground, count = count, games = games, estimate = not own }
+            end
+        end
+    end
+    return lacked
+end
+
+-- The rates of the battleground that pays the most Honor an hour, queues counted, and its ID; nil while none is known
+local function BestPaid(rates)
+    local best, battleground
+    for _, mark in ipairs(ns.MARKS) do
+        local one = rates[mark.battleground]
+        local pays = one.known and Average(one, "honor", "queued")
+        if pays and (not best or pays > best.honor.queued) then
+            best, battleground = one, mark.battleground
+        end
+    end
+    return best, battleground
+end
+
+-- The line above the table: "Queue Arathi Basin: you need 6 of its marks (about 4 games)" while the aim (nil: none) lacks
+-- marks, else the battleground that pays the most Honor an hour, else what is not known yet; and at the week's cap of
+-- Rank Points, that more games give none. rates: ns.AllRates, rank: the character's, nil when it is not told
+function ns.QueueAdvice(aim, rates, rank)
+    local L, text = ns.L, nil
+    local lacked = LackedMarks(aim, rates)
+    local best, battleground = BestPaid(rates)
+    if lacked then
+        text = string_format(L.ADVICE_MARKS, L.BATTLEGROUNDS[lacked.battleground], lacked.count,
+            string_format(lacked.games == 1 and L.ADVICE_GAME or L.ADVICE_GAMES, lacked.games)
+                .. (lacked.estimate and L.ADVICE_ESTIMATE or ""))
+    elseif best then
+        text = string_format(L.ADVICE_BEST, L.BATTLEGROUNDS[battleground], ns.Thousands(best.honor.queued),
+            best.honor.count)
+    else
+        local played = {}
+        for _, mark in ipairs(ns.MARKS) do
+            local one = rates[mark.battleground]
+            if one.games > one.left then
+                played[#played + 1] = L.BATTLEGROUNDS[mark.battleground] .. " " .. one.games - one.left
+            end
+        end
+        text = string_format(L.ADVICE_UNKNOWN, ns.RATE_KNOWN,
+            #played > 0 and table_concat(played, ", ") or L.ADVICE_NONE)
+    end
+    if rank and (rank.weekCap or 0) > 0 and rank.total >= rank.weekCap then
+        text = text .. ". " .. L.ADVICE_CAP
+    end
+    return text
+end
+
+--------------------------------------------------------------------------------
+-- The Rank Points of the week
+--------------------------------------------------------------------------------
+
+-- The rank the pace line speaks of: the next one the plan waits for, else the one after the rank held; nil at the last
+local function NextRank(plan, level, ranks)
+    for _, step in ipairs(plan and plan.steps or {}) do
+        if step.rank > level then
+            return step.rank
+        end
+    end
+    return level < ranks and level + 1 or nil
+end
+
+-- What the running week (as ns.NoteWeek keeps it, nil: not known) has brought against its cap
+local function WeekText(week, rank)
+    local L = ns.L
+    if not week then
+        return L.PACE_UNKNOWN
+    end
+    local gained = ns.Thousands((week.last or week.start) - week.start)
+    local cap = (rank.weekCap or 0) > 0 and rank.weekLevel and rank.weekCap or nil
+    if cap and not week.partial then
+        return string_format(L.PACE_OF, gained, ns.Thousands(math_max(0, cap - week.start)), rank.weekLevel)
+    end
+    -- partial: the week had begun before the first reading, so it may have brought more
+    local text = week.partial and string_format(L.PACE_SINCE, gained) or gained
+    if cap then
+        text = text .. string_format(L.PACE_TO_CAP, ns.Thousands(math_max(0, cap - rank.total)), rank.weekLevel)
+    end
+    return text
+end
+
+-- "Rank Points this week: 620 of 2,370 (cap: Rank 8). Rank 9 in about 2 weeks at your pace". weeks: the character's
+-- (ns.NoteWeek), weekEnd: the running one's end (nil: not told), context: ns.LineContext
+function ns.PaceLine(plan, weeks, weekEnd, context)
+    local L, rank = ns.L, context.rank
+    if not rank then
+        return L.PACE_NO_RANK
+    end
+    local week
+    for at, known in pairs(weekEnd and weeks or {}) do
+        -- the end is worked out anew each time and may be a second off
+        if math_abs(at - weekEnd) < WEEK / 2 then
+            week = known
+        end
+    end
+    local text = string_format(L.PACE_WEEK, WeekText(week, rank)) .. ". "
+    local target = NextRank(plan, rank.level, #context.rankTotals)
+    if not target then
+        return text .. L.PACE_LAST_RANK
+    end
+    local ahead = ns.WeeksAhead(ns.RankHours(rank, context.rankTotals, context.pace, context.weekHours,
+        context.weekLeft)[target], context)
+    if not ahead then
+        text = text .. string_format(L.PACE_NEVER, target)
+    elseif ahead == 0 then
+        text = text .. string_format(L.PACE_THIS_WEEK, target)
+    else
+        text = text .. string_format(ahead == 1 and L.PACE_IN_WEEK or L.PACE_IN_WEEKS, target, ahead)
+    end
+    return context.paceEstimate and text .. L.LINE_ESTIMATE or text
+end
+
+--------------------------------------------------------------------------------
+-- The reset
+--------------------------------------------------------------------------------
+
+-- Forget a character's recorded games (the one running stays, it is not over); returns how many there were
+function ns.ResetGames(char)
+    local count = type(char.games) == "table" and #char.games or 0
+    char.games = {}
+    return count
+end

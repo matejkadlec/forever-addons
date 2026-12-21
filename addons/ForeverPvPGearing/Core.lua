@@ -44,6 +44,16 @@ ns.DEFAULTS = {
     includePicks = true,
     -- where a PvP item is sold, on its tooltip (FRV-775)
     soldByTooltip = true,
+    -- an item's place in the plan, on its tooltip (FRV-687)
+    planTooltip = true,
+    -- the tracker (FRV-687); its scale and opacity in percent (ns.LIMITS)
+    showTracker = true,
+    lockTracker = false,
+    hideTrackerInCombat = false,
+    trackerScale = 100,
+    trackerOpacity = 100,
+    -- the Battlegrounds tab's Honor an hour counts the queues' wait (FRV-686)
+    queueTime = true,
     -- the alerts (ns.ALERTS, FRV-682)
     alertAim = true,
     alertText = true,
@@ -55,12 +65,24 @@ ns.DEFAULTS = {
     highlightAim = true
 }
 
+-- The settings that are a number: the lowest and the highest one, and the step of its slider
+ns.LIMITS = {
+    trackerScale = { min = 50, max = 200, step = 5 },
+    trackerOpacity = { min = 20, max = 100, step = 5 }
+}
+
+-- A number as the setting key takes it: whole and within its limits
+function ns.ClampNumber(key, value)
+    local limit = ns.LIMITS[key]
+    return math_max(limit.min, math_min(limit.max, math_floor(value + 0.5)))
+end
+
 -- The format of ForeverPvPGearingDB: { version, characters = { ["<realm>-<name>"] = {} }, prices = {} }; what a
 -- character's table and a price hold: AGENTS.md, Saved data
 ns.DB_VERSION = 1
 
--- The saved settings with the defaults filled in, a value of another type put back to its default and what is no
--- setting dropped (a saved file can hold anything after an edit)
+-- The saved settings with the defaults filled in, a value of another type put back to its default, a number brought into
+-- its limits and what is no setting dropped (a saved file can hold anything after an edit)
 function ns.CleanSettings(saved)
     if type(saved) ~= "table" then
         saved = {}
@@ -69,6 +91,9 @@ function ns.CleanSettings(saved)
         if type(saved[key]) ~= type(value) then
             saved[key] = value
         end
+    end
+    for key in pairs(ns.LIMITS) do
+        saved[key] = ns.ClampNumber(key, saved[key])
     end
     local unknown = {}
     for key in pairs(saved) do
@@ -682,12 +707,12 @@ local function GameWait(games, i)
     return math_max(0, math_min(game.queue, before and game.entered - before.left or game.queue))
 end
 
--- What the newest games of a battleground (nil: of all) gave: { games, wins, losses, draws, left, known, winRate (nil
--- without a result), minutes = in a game, wait = minutes in its queue (nil when never read), honor, rank, marks }, the
--- last three { game = a game's average, hour, queued = an hour with the queue's wait }, nil when no game tells it.
--- Games at the Honor cap do not count for Honor, those at the week's Rank Point cap not for Rank Points, and those
--- that filled the marks not for marks
-function ns.GameRates(games, battleground)
+-- What the newest games of a battleground (nil: of all) gave, or with since (epoch seconds) every one entered from then
+-- on: { games, wins, losses, draws, left, known, winRate (nil without a result), minutes = in a game, wait = minutes in
+-- its queue (nil when never read), honor, rank, marks }, the last three { game = a game's average, hour, queued = an hour
+-- with the queue's wait, count = the games it is made of }, nil when no game tells it. Games at the Honor cap do not
+-- count for Honor, those at the week's Rank Point cap not for Rank Points, and those that filled the marks not for marks
+function ns.GameRates(games, battleground, since)
     local rates = { games = 0, wins = 0, losses = 0, draws = 0, left = 0 }
     local sums = { honor = { 0, 0, 0 }, rank = { 0, 0, 0 }, marks = { 0, 0, 0 } }
     local hours, wait, waits = 0, 0, 0
@@ -696,7 +721,7 @@ function ns.GameRates(games, battleground)
     end
     for i = #games, 1, -1 do
         local game = games[i]
-        if not battleground or game.battleground == battleground then
+        if (not battleground or game.battleground == battleground) and game.entered >= (since or 0) then
             rates.games = rates.games + 1
             local result = ({ win = "wins", loss = "losses", draw = "draws", left = "left" })[game.result]
             if result then
@@ -720,7 +745,7 @@ function ns.GameRates(games, battleground)
                 end
                 Add(sums.marks, marks, time)
             end
-            if rates.games == ns.RATE_GAMES then
+            if not since and rates.games == ns.RATE_GAMES then
                 break
             end
         end
@@ -737,7 +762,7 @@ function ns.GameRates(games, battleground)
         local amount, time, count = sum[1], sum[2], sum[3]
         if count > 0 and time > 0 then
             rates[name] = { game = amount / count, hour = amount / time,
-                queued = amount / (time + count * (waitHours or 0)) }
+                queued = amount / (time + count * (waitHours or 0)), count = count }
         end
     end
     return rates

@@ -7,7 +7,8 @@ local addonName, ns = ...
 -- Advice.lua that of what the plan means for the player, Data/ the rewards, prices, vendors, ranks, stat weights,
 -- enchants and picks; Vendor.lua reads the prices at the vendors, Character.lua what the character has,
 -- Battlegrounds.lua the games, and Planner.lua makes the plan from all of it; Window.lua shows it and Alerts.lua speaks
--- up; Tooltip.lua tells on a PvP item's tooltip where it is sold.
+-- up; Tooltip.lua tells on a PvP item's tooltip where it is sold and its place in the plan; Stats.lua and StatsTab.lua
+-- are the window's Battlegrounds tab, Tracker.lua the small frame on the screen.
 
 local L = ns.L
 local COLOR = ns.COLOR
@@ -18,6 +19,7 @@ local pairs = pairs
 local pcall = pcall
 local time = time
 local type = type
+local tonumber = tonumber
 local tostring = tostring
 local string_format = string.format
 local table_concat = table.concat
@@ -167,6 +169,20 @@ function ns.SetAddonEnabled(enabled)
     ns.Print(string_format(enabled and L.ENABLED or L.DISABLED, ADDON_DISPLAY_NAME))
     ns.RestartReadings()
     ns.PlanChanged()
+    ns.RefreshTracker()
+    if ns.RefreshSettingsPanel then
+        ns.RefreshSettingsPanel()
+    end
+end
+
+-- Set an option that changes only what is shown, not the plan: the tracker's, the tooltip's line, the queue in the rates
+function ns.SetOption(key, value)
+    if not db then
+        return
+    end
+    db[key] = ns.LIMITS[key] and ns.ClampNumber(key, value) or value
+    ns.RefreshTracker()
+    ns.RefreshWindow()
     if ns.RefreshSettingsPanel then
         ns.RefreshSettingsPanel()
     end
@@ -304,6 +320,37 @@ local function SwitchAlert(name)
     end
 end
 
+-- Turn one of those options on or off
+local function SwitchOption(key)
+    ns.SetOption(key, not db[key])
+    ns.Print(L.OPTION_NAMES[key] .. ":", db[key] and L.ON or L.OFF)
+end
+
+-- /fpg tracker: show or hide it, or one of its options, "lock", "combat", "scale <number>" and "opacity <number>"
+local TRACKER_SWITCHES = { [""] = "showTracker", lock = "lockTracker", combat = "hideTrackerInCombat" }
+local TRACKER_NUMBERS = { scale = "trackerScale", opacity = "trackerOpacity" }
+local function SwitchTracker(text)
+    if TRACKER_SWITCHES[text] then
+        SwitchOption(TRACKER_SWITCHES[text])
+        return
+    end
+    local word, number = text:match("^(%S+)%s*(%S*)$")
+    local key = TRACKER_NUMBERS[word or ""]
+    if not key then
+        ns.PrintError(string_format(L.ERROR_TRACKER, text))
+        return
+    end
+    local limit = ns.LIMITS[key]
+    -- "120%" is as good as "120"
+    number = tonumber((number:gsub("%%$", "")))
+    if not number or not (number >= limit.min and number <= limit.max) then
+        ns.PrintError(string_format(L.ERROR_TRACKER_NUMBER, word, limit.min, limit.max))
+        return
+    end
+    ns.SetOption(key, number)
+    ns.Print(L.OPTION_NAMES[key] .. ":", db[key] .. "%")
+end
+
 -- Print the help text
 local function PrintHelp()
     ns.Print(L.HELP_HEADER)
@@ -321,6 +368,15 @@ local function PrintHelp()
         { " enchants <slot>", L.HELP_ENCHANTS },
         { " way", L.HELP_WAY },
         { " alerts <name>", L.HELP_ALERTS },
+        { " tracker", L.HELP_TRACKER },
+        { " tracker lock", L.HELP_TRACKER_LOCK },
+        { " tracker combat", L.HELP_TRACKER_COMBAT },
+        { " tracker scale <number>", string_format(L.HELP_TRACKER_SCALE, ns.LIMITS.trackerScale.min,
+            ns.LIMITS.trackerScale.max) },
+        { " tracker opacity <number>", string_format(L.HELP_TRACKER_OPACITY, ns.LIMITS.trackerOpacity.min,
+            ns.LIMITS.trackerOpacity.max) },
+        { " tooltip", L.HELP_TOOLTIP },
+        { " queue", L.HELP_QUEUE },
         { " games", L.HELP_GAMES },
         { " rates", L.HELP_RATES },
         { " prices", L.HELP_PRICES },
@@ -345,6 +401,9 @@ local SUBCOMMANDS = {
     ["enchants"] = { handler = function(text) ns.PrintEnchants(text) end, args = "any" },
     ["way"] = { handler = function() ns.ShowAimWay() end, args = 0 },
     ["alerts"] = { handler = SwitchAlert, args = "any" },
+    ["tracker"] = { handler = SwitchTracker, args = "any" },
+    ["tooltip"] = { handler = function() SwitchOption("planTooltip") end, args = 0 },
+    ["queue"] = { handler = function() SwitchOption("queueTime") end, args = 0 },
     ["games"] = { handler = function() ns.PrintGames() end, args = 0 },
     ["rates"] = { handler = function() ns.PrintRates() end, args = 0 },
     ["prices"] = { handler = function() ns.PrintPrices() end, args = 0 },

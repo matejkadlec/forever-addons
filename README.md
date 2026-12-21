@@ -407,11 +407,13 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 🏅 Picks the next PvP reward to aim for and tells you what is missing for it.
 
 - **The window** (`/fpg`, a key binding or the Jim's Forever AddOns menu) shows your Honor, rank and marks, your next PvP reward with one line that says what to do for it, the purchases after it and what you own already. Click an item for what it adds, what you have of its price and who sells it; right-click pins it as your aim or skips it, Shift+click links it, Ctrl+click opens the Dressing Room
+- **The Battlegrounds tab** of the window says what to queue for ("Queue Arathi Basin: you need 6 of its marks (about 4 games)", else the battleground that pays you the most Honor an hour), how far this week's Rank Points are from the cap and when the next rank comes at your pace, and shows your win rate, Honor, Rank Points and marks for each battleground this week, in the last 7 days or in all time, with your last 20 games below ([what the numbers mean](addons/ForeverPvPGearing/README.md#the-battlegrounds-tab))
+- **The tracker**, a small frame you place on the screen: your aim, how far your Honor and marks are, and what to do next in a few words. It turns green when you can buy it ([more](addons/ForeverPvPGearing/README.md#the-tracker))
 - **Alerts**, each with its own switch: your aim can be bought (chat, a text on the screen, a sound), what is left for it after each battleground, Honor or marks nearly full, the week's cap of Rank Points reached ([all of them](addons/ForeverPvPGearing/README.md#alerts))
 - **Also worth getting:** gear that Honor does not buy, for Tarnished Undermine Reals, from quests and for reputation, with what is left for each. One that beats the Honor reward of its slot takes that out of the plan, unless you say "I will not get this" ([more](addons/ForeverPvPGearing/README.md#also-worth-getting))
 - **The best enchants** for a slot: `/fpg enchants feet` lists the top three by the values your gear is judged by
 - **The way to the vendor** with TomTom, else a pin on the game's map; at the vendor your next reward is highlighted
-- **Where to buy it** on the tooltip of every PvP item sold for Honor or marks: the vendor, their place and the price in three short lines. They take the place of ForeverArtisan's long "Sold by" line on these items only
+- **Where to buy it** on the tooltip of every PvP item sold for Honor or marks: the vendor, their place and the price in three short lines. They take the place of ForeverArtisan's long "Sold by" line on these items only. An item of your plan also says its place in it and what is left for it
 - It weighs what a reward adds to your gear (Pawn's value by your own scale, else built-in weights; set bonuses counted) against the time until you can pay it and your rank allows it ([how it chooses](addons/ForeverPvPGearing/README.md#how-the-plan-chooses))
 - `/fpg pin <item>` makes a reward your aim, `/fpg skip <item>` leaves one out, both saved per character
 - It records every battleground: won or lost, its length and queue, the Honor, marks and Rank Points it gave, and your own scoreboard row. One chat line after each game says what it gave and what is left for your aim, `/fpg games` lists the last ones and `/fpg rates` what each battleground gives you a game and an hour
@@ -429,8 +431,10 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fpg pin <item>`, `/fpg unpin` and `/fpg skip <item>` change the plan (an item's link, ID or name)
   - `/fpg weights` lists or chooses what values the items, `/fpg trinket` turns "Buy the PvP trinket first" on or off, `/fpg picks` the gear not bought with Honor
   - `/fpg enchants <slot>` lists the best enchants of a slot
+  - `/fpg tracker` shows or hides the tracker, `/fpg tracker lock`, `combat`, `scale <50-200>` and `opacity <20-100>` set it up
+  - `/fpg tooltip` turns the plan's line on item tooltips on or off, `/fpg queue` the queue time in the Battlegrounds tab's Honor an hour
   - `/fpg help` shows help
-- Settings panel: `Jim's Forever AddOns -> PvP Gearing`: enable, "Buy the PvP trinket first", "Include picks not bought with Honor", what values the items, "Show where to buy PvP items on their tooltips", the alerts, and a `Defaults` button
+- Settings panel: `Jim's Forever AddOns -> PvP Gearing`: enable, "Buy the PvP trinket first", "Include picks not bought with Honor", what values the items, "Show where to buy PvP items on their tooltips", the alerts, the tracker (show, lock, hide in combat, scale, opacity), "Show the place in your plan on tooltips", "Count queue time in Honor an hour", and a `Defaults` button
 
 ## 🧩 Backported AddOns
 

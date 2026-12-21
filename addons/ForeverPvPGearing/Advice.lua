@@ -1,10 +1,10 @@
 local _, ns = ...
 
--- What the plan means for the player (FRV-681, FRV-682), pure logic without game calls (tested in
+-- What the plan means for the player (FRV-681, FRV-682, FRV-687), pure logic without game calls (tested in
 -- tests/foreverpvpgearing/line_test.lua and core_test.lua): the status bar's numbers and warnings, a set's progress,
 -- the line that says what to do for a step ("3,350 Honor and 6 Arathi Basin marks to go, ..."), where its offers are
--- sold, what an item's tooltip says of its vendor (FRV-775), and which alerts are due. Window.lua, Alerts.lua,
--- Vendor.lua, Tooltip.lua and /fpg plan show them.
+-- sold, what an item's tooltip says of its vendor (FRV-775) and of its place in the plan, what the tracker shows, and
+-- which alerts are due. Window.lua, Tracker.lua, Alerts.lua, Vendor.lua, Tooltip.lua and /fpg plan show them.
 
 local ipairs = ipairs
 local next = next
@@ -71,11 +71,32 @@ function ns.SetPiece(id, held, steps)
     return count, #ns.SETS[set].pieces
 end
 
+-- What a step needs against what is there now, for its bars: { { kind = "honor", "mark" or "rank" (ns.BAR_COLORS), name,
+-- have, need }, ... }
+function ns.StepNeeds(step, status)
+    local L, needs = ns.L, {}
+    if step.price.honor > 0 then
+        needs[1] = { kind = "honor", name = L.WINDOW_NEEDS_HONOR, have = status.honor or 0, need = step.price.honor }
+    end
+    for _, mark in ipairs(status.marks) do
+        local need = step.price.marks[mark.item]
+        if need then
+            needs[#needs + 1] = { kind = "mark", name = string_format(L.WINDOW_NEEDS_MARKS,
+                L.BATTLEGROUNDS[mark.battleground]), have = mark.count, need = need }
+        end
+    end
+    if step.rank > 0 then
+        needs[#needs + 1] = { kind = "rank", name = L.WINDOW_NEEDS_RANK, have = status.rank and status.rank.level or 0,
+            need = step.rank }
+    end
+    return needs
+end
+
 --------------------------------------------------------------------------------
 -- What to do for a step
 --------------------------------------------------------------------------------
 
--- The line's context (Planner.lua, ns.LineContext): play (ns.PlayRates), rank, rankTotals, weekHours, weekLeft,
+-- The line's context (Planner.lua, ns.LineContext): play (ns.PlayRates), rank, rankTotals, weekHours, weekLeft, pace,
 -- paceEstimate, prices, faction, and name = a function that gives an item's name or link
 
 -- "a", "a and b", "a, b and c"
@@ -147,19 +168,22 @@ local function PayText(step, context)
         ns.TimeText(step.earn))
 end
 
+-- The whole weeks until something that many hours of battlegrounds ahead: 0 before the weekly reset, nil when never
+function ns.WeeksAhead(hours, context)
+    if not hours then
+        return nil
+    end
+    local weeks = hours / context.weekHours
+    return weeks < context.weekLeft - 0.001 and 0 or math_max(1, math_floor(weeks + 0.5))
+end
+
 -- When a rank is reached at the player's pace: "this week", "about 2 weeks", "not in sight"
 local function WeeksText(step, context)
-    local L, text = ns.L, nil
-    if not step.wait then
+    local L, weeks = ns.L, ns.WeeksAhead(step.wait, context)
+    if not weeks then
         return L.PLAN_RANK_NEVER
     end
-    local weeks = step.wait / context.weekHours
-    if weeks < context.weekLeft - 0.001 then
-        text = L.LINE_THIS_WEEK
-    else
-        weeks = math_max(1, math_floor(weeks + 0.5))
-        text = string_format(weeks == 1 and L.LINE_WEEK or L.LINE_WEEKS, weeks)
-    end
+    local text = weeks == 0 and L.LINE_THIS_WEEK or string_format(weeks == 1 and L.LINE_WEEK or L.LINE_WEEKS, weeks)
     return context.paceEstimate and text .. L.LINE_ESTIMATE or text
 end
 
@@ -250,12 +274,17 @@ function ns.IsConfirmed(step, prices)
     return true
 end
 
+-- Whether nothing has to be paid for a step: its seal is held already
+local function IsFree(step)
+    return step.price.honor == 0 and not next(step.price.marks) and step.price.gold == 0
+end
+
 -- What to do for a step, one line, and a second text when one of its prices is not confirmed
 function ns.StepLine(step, context)
     local L, name = ns.L, context.name
     local vendor = ns.StepVendor(step, context.faction)
     local place = vendor and ": " .. ns.VendorPlace(vendor) or ""
-    local free = step.price.honor == 0 and not next(step.price.marks) and step.price.gold == 0
+    local free = IsFree(step)
     local warning = not free and not ns.IsConfirmed(step, context.prices) and L.LINE_UNCONFIRMED or nil
     local made, subject = SealStep(step), nil
     if made then
@@ -279,6 +308,94 @@ function ns.StepLine(step, context)
         return string_format(L.LINE_PAY, subject, pay), warning
     end
     return string_format(L.LINE_ONLY_RANK, subject, rank or ""), warning
+end
+
+-- A step that waits for nothing: "you can buy it now"
+local function NowText(step)
+    local L = ns.L
+    if SealStep(step) and IsFree(step) then
+        return L.SHORT_SEAL
+    end
+    return #step.items > 1 and L.SHORT_NOW_SEVERAL or L.SHORT_NOW
+end
+
+-- The line's short form, for the tracker: "you can buy it now", "about 4 Arathi Basin games", "needs Rank 9", or the
+-- games and the rank. Before the games tell anything it is what is missing
+function ns.ShortLine(step, context)
+    local L, parts = ns.L, {}
+    if step.now then
+        return NowText(step)
+    end
+    local missing = ns.MissingText(step.missing)
+    if missing and context.play then
+        parts[1] = string_format(L.SHORT_GAMES, GamesText(step.games))
+    elseif missing then
+        parts[1] = string_format(L.SHORT_TO_GO, missing)
+    end
+    if step.rank > 0 and step.wait ~= 0 then
+        parts[#parts + 1] = string_format(L.SHORT_RANK, step.rank)
+    end
+    return table_concat(parts, ", ")
+end
+
+-- What the tracker shows: { item, name, needs = the bars of ns.StepNeeds but the rank's, line, state = "now" for an aim
+-- that can be bought, "full" for Honor nearly at its cap }. nil without an aim, or while the game tells no rank
+function ns.TrackerView(plan, status, context)
+    local aim = plan.aim
+    if not aim or not status.rank then
+        return nil
+    end
+    local view = { item = aim.items[1], name = ns.ItemsText(aim, context.name), needs = {},
+        line = ns.ShortLine(aim, context), state = aim.now and "now" or status.honorFull and "full" or nil }
+    for _, need in ipairs(ns.StepNeeds(aim, status)) do
+        if need.kind ~= "rank" then
+            view.needs[#view.needs + 1] = need
+        end
+    end
+    return view
+end
+
+-- An item's place in the plan, the line of its tooltip: "PvP Gearing: step 3 of your plan, 3,350 Honor and 6 Arathi Basin
+-- marks to go", or "your aim". A later step's numbers are what is to go once the steps before it are bought. nil for an
+-- item that is held or not in the plan; a seal stands for the epic piece it makes
+function ns.PlanTipLine(id, plan, char)
+    local L, held = ns.L, ns.HeldItems(char)
+    if (held[id] or 0) > 0 or ns.OwnedRewards(char)[id] then
+        return nil
+    end
+    local function Has(step)
+        for _, items in ipairs({ step.items, ns.OffersOf(step, held) }) do
+            for _, item in ipairs(items) do
+                if item == id then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+    local found, first = plan.aim and Has(plan.aim) and plan.aim or nil, true
+    local parts = { L.TIP_AIM }
+    if not found then
+        for i, step in ipairs(plan.steps) do
+            if Has(step) then
+                found, first, parts[1] = step, i == 1, string_format(L.TIP_STEP, i)
+                break
+            end
+        end
+    end
+    if not found then
+        return nil
+    end
+    local missing = ns.MissingText(found.missing)
+    if found.now and first then
+        parts[2] = NowText(found)
+    elseif missing then
+        parts[2] = string_format(L.SHORT_TO_GO, missing)
+    end
+    if found.rank > (char.rank and char.rank.level or 0) then
+        parts[#parts + 1] = string_format(L.SHORT_RANK, found.rank)
+    end
+    return string_format(L.TIP_PLAN, table_concat(parts, ", "))
 end
 
 -- What is left for a step after a battleground: "2,912 Honor to go for Premier Chainmail Pauldrons"
