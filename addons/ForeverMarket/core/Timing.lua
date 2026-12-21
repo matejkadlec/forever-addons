@@ -44,15 +44,16 @@ FM.TIMING_WHY = { open = "the marketplace opened", late = "item data that came l
     feed = "a feed import", refresh = "Refresh", inputs = "a changed filter", reputation = "your reputation",
     skill = "your skill", recipes = "your recipes", legacy = "your Legacy perks", spec = "your specialization",
     forget = "a character you forgot", buy = "a purchase", craft = "a craft", post = "a post", cancel = "a cancelled auction",
-    sale = "a sale or an ended auction", mail = "your mail", stock = "your bags or bank", login = "the login",
+    sale = "a sale or an ended auction", mail = "your mail", stock = "your bags, bank or gold", login = "the login",
     first = "Picks shown", input = "a Picks input", dropdown = "the profession or character dropdown", auto = "Auto-refresh",
     edit = "an amount you changed", questie = "Questie's data" }
 
--- The counts of a record in their order: the plan's planning passes and candidate evaluations; the scoring run's rows,
+-- The counts of a record in their order: the plan's planning passes, candidate evaluations and the crafts its candidates
+-- were made of (what the plan before kept is in neither, FRV-770); the scoring run's rows,
 -- those inside its filter, the rows whose item was asked for, loaded and left out without data, the rows scored, then the
 -- calls and milliseconds of C_Item.GetItemInfo and of Pawn's functions; varies = the rows loaded of items whose "of the
 -- ..." variants differ in required level or rarity (FRV-571)
-local COUNTS = { "plans", "evals", "rows", "inside", "asked", "loaded", "nodata", "scored", "info", "infoms", "pawn", "pawnms",
+local COUNTS = { "plans", "evals", "cands", "rows", "inside", "asked", "loaded", "nodata", "scored", "info", "infoms", "pawn", "pawnms",
     "varies" }
 
 local function Clock()
@@ -220,7 +221,8 @@ end
 -- was shown, b = it started right behind another pass, q = asked for while another ran, a = Auto-refresh was on as it
 -- started, k = the rows were kept and only the plan made, p = it made a new Picks plan, e = it ended with an error; a and p
 -- since 1.184; l = a light pass: the plan shown was only read again, x = and it ended in a new plan or gave way to a pass,
--- both since 1.210, FRV-768), frames, work (ms), wall (seconds), longest (ms), count = { [name] = n },
+-- both since 1.210, FRV-768; c, g, r or n behind them = the rule that asked for the new plan, FM.TIMING_BROKE, FRV-769),
+-- frames, work (ms), wall (seconds), longest (ms), count = { [name] = n },
 -- steps = { { step, frames, work, longest }, ... }, again and took = the requests that came while it ran (FM.TimingNote;
 -- words as why has them, "" for none): it started again for those of again and took those of took along (FRV-568). The
 -- frames and the work are those of all its starts
@@ -315,6 +317,21 @@ function FM.TimingSummary(record)
         why ~= "" and " for " .. why or "", came[1] and " (" .. table_concat(came, ", ") .. ")" or "", Totals(record))
 end
 
+-- Why a light pass ended in a new plan (FRV-769, the rules of trade/Calc.lua), by the letter in its flags
+FM.TIMING_BROKE = { c = "a pick can't keep its number", g = "the gold doesn't fit", r = "there is room for another pick",
+    n = "something new to sell or make" }
+
+-- "the plan shown read again, then a new one was needed: there is room for another pick"
+local function LightText(record)
+    local text = "the plan shown read again"
+    if not Has(record, "x") then return text end
+    text = text .. ", then a new one was needed"
+    for letter, why in pairs(FM.TIMING_BROKE) do
+        if Has(record, letter) then text = text .. ": " .. why end
+    end
+    return text
+end
+
 -- The last passes, newest first: when, what asked for each, whether it made a new Picks plan and whether Auto-refresh was
 -- on (FRV-721): what started a plan you did not expect
 local PASSES = 8
@@ -325,7 +342,7 @@ local function PassLines(records, Add)
         if record.kind == "pass" and n < PASSES then
             if n == 0 then Add("What started the last passes (newest first):") end
             n = n + 1
-            local said = { Has(record, "l") and "the plan shown read again" .. (Has(record, "x") and ", then a new one was needed" or "")
+            local said = { Has(record, "l") and LightText(record)
                 or (Has(record, "p") or (record.count.plans or 0) > 0) and "a new Picks plan" or "no new plan" }
             if Has(record, "a") then said[2] = "Auto-refresh on" end
             if not Has(record, "w") then said[#said + 1] = "the window was closed" end

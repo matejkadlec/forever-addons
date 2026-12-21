@@ -1148,6 +1148,54 @@ function FM.Log(listName, record, max)
     FM.CapList(list, max)
 end
 
+---------------------------------------------------------------- what is kept between plans (FRV-770)
+-- What a plan reads that a change of your bags, mail or gold leaves as it was is kept from one plan to the next, each piece
+-- with what it was made of, and made again only once that is another one: the lines of the auction logs (FM.LogLines), your
+-- auction lists (FM.KeptOf), the record of your listings (trade/Listings.lua), the deposits, the candidates and the picks
+-- judged on their own (trade/Picks.lua). Never saved. Without a piece a plan makes it: FM.kept = {} forgets them all
+FM.kept = {}
+
+-- What fn makes of a text, kept by name and id while the text stays the same. Shared: nobody writes into it
+function FM.KeptOf(name, id, text, fn)
+    local of = FM.kept[name] or {}
+    FM.kept[name] = of
+    local k = of[id]
+    if not k or k.text ~= text then
+        k = { text = text, made = fn(text) }
+        of[id] = k
+    end
+    return k.made
+end
+
+-- The lines of a log newer than `from` (a minute), read and split: { i = its place, t = its minute, f = its fields } each, in
+-- the log's order. The minute is read first: most lines of the logs are older and need no split (FRV-570)
+function FM.ReadLog(list, from)
+    local lines = {}
+    for i, line in ipairs(type(list) == "table" and list or {}) do
+        local t = FM.Dec(line:match("^[^,]*"))
+        if t and t > from then lines[#lines + 1] = { i = i, t = t, f = FM.Split(line, ",") } end
+    end
+    return lines
+end
+
+-- The same of one of the realm's auction logs ("posts", "events", "invoices"), kept until the log changes: a line more, the
+-- oldest gone, or one written again in its place (FM.postsVersion, FM.listingsVersion). Lines of an earlier `from` can be
+-- among them: the caller asks each for its minute. Shared: nobody writes into them
+function FM.LogLines(r, name, from)
+    local list = type(r[name]) == "table" and r[name] or nil
+    if not list then return {} end
+    local logs = FM.kept.logs or {}
+    FM.kept.logs = logs
+    local k = logs[name]
+    if not (k and k.list == list and k.n == #list and k.first == list[1] and k.last == list[#list]
+        and k.posts == FM.postsVersion and k.listings == FM.listingsVersion and k.from <= from) then
+        k = { list = list, n = #list, first = list[1], last = list[#list], posts = FM.postsVersion,
+            listings = FM.listingsVersion, from = from, lines = FM.ReadLog(list, from) }
+        logs[name] = k
+    end
+    return k.lines
+end
+
 -- The mails of one purchase (FRV-113). A mail holds at most ATTACHMENTS_MAX_RECEIVE (16, Blizzard_MailFrame) stacks:
 -- a commodity purchase of more units arrives as several "buyer" mails sent together, the first ones full, each with
 -- its part of the total (seen in the maintainer's mail of 2026-11-20 and 21: 480 Ruined Leather Scraps as 320 + 160,

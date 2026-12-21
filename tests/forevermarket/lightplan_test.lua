@@ -5,11 +5,16 @@
 --     their steps, Invest, Expected and the summary's numbers are those of now
 --   * each pick is what the planner gives with that number set by you (no second copy of the sourcing rules), your
 --     frozen, accepted and set picks are as in every plan; what is saved of them does not change, no pick shows as edited
---   * it computes no row and judges no candidate but the plan's picks and those out of scope; no plan is logged
+--   * it computes no row and judges no candidate but the plan's picks, those out of scope and, once, those of the rows with
+--     units that came or left (FRV-769); no plan is logged
 --   * no loader, nothing is refused while it runs; another such trigger and an edit start it again, a pass that starts
 --     takes its place and its cause waits for a plan
---   * a new plan follows when a pick then has fewer units than the plan gave it, or the plan's picks need more than the
---     budget; and there is a new plan at once where no plan can be held (none, a change waits, other rows, newer data)
+--   * a new plan follows by one of four rules, and /fm perf says which (FRV-769): a pick then has fewer units than the plan
+--     gave it (c), the plan's picks need more than the budget (g), the budget the plan leaves grew by a pick's share since it
+--     was made (r; never by a purchase for a pick), a row outside the plan with units that came or left now is a pick for a
+--     free place or beats the weakest pick of the plan's own choice (n)
+--   * gold that changes alone (a vendor sale, a repair, a quest reward) is a change of "Bags and bank"
+--   * there is a new plan at once where no plan can be held (none, a change waits, other rows, newer data)
 --   * what would only make other rows ends no held plan: a vendor or trainer visited, reputation and its turn-ins, a skill-up,
 --     an item's late data, the hour
 --   * the sniper keeps what it buys again for units that are gone (FRV-739)
@@ -78,6 +83,30 @@ end
 -- The last event made a new plan
 local function New(w, at, what)
     H.eq(w.FM.trade.pickAt ~= at and not Flag(w, "l"), true, what .. ": a new plan")
+end
+
+-- The rule the last light pass ended by, its letter; nil: the plan was held, or that pass is not the last but one
+local function Rule(w)
+    local records = w.FM.TimingRecords()
+    for i = #records, 1, -1 do
+        if records[i].flags:find("l", 1, true) then return records[i].flags:match("x(%a?)") end
+    end
+end
+
+-- The last event made a new plan by this rule
+local function Renewed(w, at, letter, what)
+    New(w, at, what)
+    H.eq(Rule(w), letter, what .. ": by its rule")
+    local found
+    for _, line in ipairs(w.FM.TimingLines()) do found = found or line:find(w.FM.TIMING_BROKE[letter], 1, true) end
+    H.eq(found ~= nil, true, what .. ": /fm perf names it")
+end
+
+-- Gold that comes or leaves, as the client tells it
+local function Gold(w, n)
+    w.gold = w.gold + n
+    w.env.FireEvent("PLAYER_MONEY")
+    W.Settle(w)
 end
 
 ---------------------------------------------------------------- what it shows
@@ -288,7 +317,7 @@ end
 
 ---------------------------------------------------------------- what it computes
 
-H.test("light pass: no row step runs, no candidate but the plan's picks and those out of scope is judged", function()
+H.test("light pass: no row step runs, no candidate but the plan's picks, those out of scope and the rows whose units changed is judged", function()
     local w = Load()
     local FM = w.FM
     local first = W.LastPass(w).record
@@ -321,13 +350,28 @@ H.test("light pass: no row step runs, no candidate but the plan's picks and thos
     end
     H.eq(others > 0, true, "(rows no pick is of)")
     local plan, at, rows = Plan(FM), FM.trade.pickAt, FM.trade.crafts
-    W.Loot(w, M.LEATHER, 10)
-    H.eq(table.concat(read, " "), "", "none was read")
-    Held(w, "stock", plan, at, "10 leather looted")
-    H.eq(FM.trade.crafts, rows, "the rows shown")
-    local record = W.LastPass(w).record
-    H.eq((record.count.evals or 0) <= #FM.trade.picks and record.count.evals < first.count.evals, true,
-        "judged: " .. tostring(record.count.evals) .. " of " .. tostring(first.count.evals))
+    for _, key in ipairs({ M.LEATHER, M.CLOTH }) do
+        read = {}
+        W.Loot(w, key, 10)
+        for _, field in ipairs(read) do
+            local of, uses = field:match("^[^.]+"), false
+            for _, row in ipairs(rows) do
+                for _, g in ipairs(row.key == of and row.craft.reagents or {}) do uses = uses or g.key == key end
+            end
+            H.eq(uses or of == key, true, field .. " was read for units of " .. key)
+        end
+        Held(w, "stock", plan, at, "10 of " .. key .. " looted")
+        H.eq(FM.trade.crafts, rows, "the rows shown")
+        local record = W.LastPass(w).record
+        H.eq((record.count.evals or 0) < first.count.evals, true,
+            "judged: " .. tostring(record.count.evals) .. " of " .. tostring(first.count.evals))
+    end
+    w.gold = w.gold - 100
+    read = {}
+    w.env.FireEvent("PLAYER_MONEY")
+    W.Settle(w)
+    H.eq(table.concat(read, " "), "", "no units changed: no other row is read")
+    Held(w, "stock", plan, at, "a small repair")
 end)
 
 ---------------------------------------------------------------- while it runs
@@ -509,6 +553,180 @@ H.test("light pass: a new plan follows when the plan's picks need more than the 
     W.Loot(w, M.CLOTH, 1)
     New(w, at, "too little")
     H.eq(FM.trade.pickNeed <= FM.trade.pickBudget, true, "one within it")
+end)
+
+H.test("light pass: gold that makes room for another pick gives a new plan, what you buy for a pick never", function()
+    local w = Load()
+    local FM = w.FM
+    local trade, plan, at = FM.trade, Plan(FM), FM.trade.pickAt
+    local share = trade.pickBudget / trade.pickSlots
+    local part = trade.pickBudget / trade.pickGold -- (the Invest share)
+    w.env.clock = w.env.clock + 60
+    -- sales collected at the mailbox: not enough for a pick, then enough together
+    W.Mailbox(w, { money = math.floor(0.6 * share / part), subject = "Auction successful" })
+    W.TakeMail(w)
+    Held(w, "mail", plan, at, "gold for half a pick")
+    W.Mailbox(w, { money = math.floor(0.6 * share / part), subject = "Auction successful" })
+    H.same({ Plan(FM), FM.trade.pickAt }, { plan, at }, "in the mailbox it is not yours yet")
+    W.TakeMail(w)
+    Renewed(w, at, "r", "with what came before it is a pick's share")
+    -- the plan that has it: the same gold is no room again, more loot that needs no gold neither
+    plan, at = Plan(FM), FM.trade.pickAt
+    w.env.clock = w.env.clock + 60
+    Gold(w, 1000)
+    Held(w, "stock", plan, at, "a quest reward")
+    Gold(w, math.floor(1.1 * FM.trade.pickBudget / FM.trade.pickSlots / part))
+    Renewed(w, at, "r", "a big one")
+
+    -- every purchase the plan still names, at its price: the need falls by all of it, the budget by a part
+    w = Load()
+    FM = w.FM
+    FM.GetSettings().tableInvestPct = 40
+    FM.RequestPass("refresh")
+    W.Settle(w)
+    plan, at = Plan(FM), FM.trade.pickAt
+    H.eq(FM.trade.pickNeed > 0, true, "(it buys)")
+    local bought, need = 0, FM.trade.pickNeed
+    for _, p in ipairs(FM.trade.picks) do
+        for _, b in ipairs(not p.extra and FM.PickBuysLeft(p) or {}) do
+            if (b.ah or 0) > 0 then
+                local unit = FM.FpView(FM.R().last).Get(b.key).ladder[1][1]
+                bought = bought + b.ah * unit
+                W.Buy(w, b.key, b.ah, unit)
+                H.same({ FM.trade.pickAt, W.LastPass(w).why, Rule(w) }, { at, "buy" }, b.ah .. " x " .. b.key .. " bought")
+            end
+        end
+    end
+    H.eq(bought > 0 and FM.trade.pickNeed < need, true, "bought for " .. bought .. ", the plan needs less")
+    -- at a vendor: no purchase log has it, the gold and the need fall together
+    plan, at = Plan(FM), FM.trade.pickAt
+    W.Loot(w, M.THREAD, 60)
+    w.gold = w.gold - 60 * 100
+    w.env.FireEvent("PLAYER_MONEY")
+    W.Settle(w)
+    H.same({ Plan(FM), FM.trade.pickAt }, { plan, at }, "thread bought at a vendor")
+end)
+
+H.test("light pass: something new to sell or make gives a new plan with it, a little more of a pick's material does not", function()
+    local w = Load()
+    local FM = w.FM
+    local plan, at = Plan(FM), FM.trade.pickAt
+    H.eq(PickOf(FM, M.HAT) == nil or PickOf(FM, M.HAT).extra == true, true, "(no hats in the plan)")
+    w.env.clock = w.env.clock + 60
+    W.Loot(w, M.CURED, 2)
+    Held(w, "stock", plan, at, "2 looted units of a pick's material")
+    W.Mailbox(w, { id = tonumber(M.HAT), n = 30, sender = "Bankalt", subject = "for you" })
+    Renewed(w, at, "n", "30 hats from an alt")
+    local hats = PickOf(FM, M.HAT)
+    H.same({ hats.extra, hats.kind, hats.amount }, { nil, "stock", 30 }, "they are in the plan")
+    H.eq(Row(FM, M.HAT):lower():find("list your 30", 1, true) ~= nil, true, Row(FM, M.HAT))
+    -- the rest of what you do with them: held again
+    plan, at = Plan(FM), FM.trade.pickAt
+    w.env.clock = w.env.clock + 60
+    W.TakeMail(w)
+    Held(w, "mail", plan, at, "taken out")
+end)
+
+H.test("light pass: gold alone is a change of your bags and bank, settled like units", function()
+    local w = Load()
+    local FM, env = w.FM, w.env
+    local plan, at, gold, budget = Plan(FM), FM.trade.pickAt, FM.trade.pickGold, FM.trade.pickBudget
+    env.FireEvent("PLAYER_MONEY") -- (the session's first look at your gold)
+    env.clock = env.clock + 60
+    Gold(w, -5000)
+    Held(w, "stock", plan, at, "a repair")
+    H.same({ FM.trade.pickGold, FM.trade.pickBudget < budget }, { gold - 5000, true }, "the summary line of now")
+    local function Passes() return #FM.TimingRecords() end
+    local n = Passes()
+    env.clock = env.clock + 60
+    for _ = 1, 5 do -- a merchant's window: many sales
+        w.gold = w.gold + 700
+        env.FireEvent("PLAYER_MONEY")
+    end
+    W.Settle(w)
+    H.same({ Passes(), FM.trade.pickGold }, { n + 1, gold - 1500 }, "a burst is one pass")
+    env.FireEvent("PLAYER_MONEY")
+    W.Settle(w)
+    H.eq(Passes(), n + 1, "the same gold is no change")
+    -- what a purchase, a post or a mail explains has its own trigger
+    FM.ahOpen = true
+    Gold(w, -300)
+    FM.ahOpen = false
+    H.eq(Passes(), n + 1, "at the Auction House")
+    FM.GetSettings().tableAutoMail = false
+    env.FireEvent("MAIL_SHOW")
+    Gold(w, -30)
+    H.eq(Passes(), n + 1, "postage")
+    env.FireEvent("MAIL_CLOSED")
+    env.clock = env.clock + 60
+    W.Settle(w)
+    -- in a fight it waits for its end
+    n = Passes()
+    env.InCombatLockdown = function() return true end
+    Gold(w, 40)
+    H.eq(Passes(), n, "gold looted in a fight")
+    env.InCombatLockdown = function() return false end
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    W.Settle(w)
+    H.eq(Passes(), n + 1, "once it is over")
+    -- not ticked: nothing, and nothing waits
+    FM.GetSettings().tableAutoStock = false
+    Gold(w, 5000)
+    H.same({ Passes(), FM.PlanWaits() }, { n + 1 }, "not ticked")
+end)
+
+H.test("light pass: over random sessions a held plan has every number and fits the budget, a new one says its rule", function()
+    local rules = {}
+    for seed = 11, 16 do
+        local w = W.Load(nil, seed % 2 == 0 and { [M.HAT] = 12 } or nil)
+        local FM, next, held = w.FM, W.Random(seed), 0
+        for i = 1, 16 do
+            local event = W.Event(next)
+            if i % 4 == 0 then
+                local n = next(12) * (next(2) == 1 and 15000 or -9000)
+                event = { "gold " .. n, function() Gold(w, math.max(n, 5000 - w.gold)) end }
+            elseif i % 7 == 0 then
+                event = { "hats from an alt", function() W.Mailbox(w, { id = tonumber(M.HAT), n = next(30), sender = "Bankalt", subject = "for you" }) end }
+            end
+            w.env.clock = w.env.clock + next(20) * 60
+            local trade, was = FM.trade, {}
+            for _, p in ipairs(trade.picks) do
+                if not p.extra then was[#was + 1] = { p.key, p.kind, p.amount, p } end
+            end
+            local at, unused, mark = trade.pickAt, trade.pickUnused, #FM.db.timings
+            event[2](w)
+            local what = string.format("seed %d, event %d (%s)", seed, i, event[1])
+            local records = FM.TimingRecords()
+            local light = nil
+            for k = mark + 1, #records do
+                if records[k].flags:find("l", 1, true) then light = records[k] end
+            end
+            if light and FM.trade.pickAt == at then
+                held = held + 1
+                trade = FM.trade
+                H.eq(light.flags:find("x", 1, true), nil, what .. ": held")
+                for k, p in ipairs(was) do
+                    local q = trade.picks[k]
+                    H.same({ q.key, q.kind, q.amount }, { p[1], p[2], p[3] }, what .. ": pick " .. k)
+                end
+                local own = 0
+                for _, p in ipairs(trade.picks) do
+                    if not p.extra and not p.frozen and not p.done then own = own + (p.invest or 0) end
+                end
+                H.eq(own <= 0.5 or trade.pickNeed <= trade.pickBudget + 0.5, true, what .. ": it fits the budget")
+                local spent = FM.SpentSince(unused.now)
+                local budget = FM.PicksBudget(trade.pickGold + spent).budget
+                H.eq(budget - trade.pickNeed - spent - unused.left < math.max(1, unused.share), true, what .. ": no room for a pick")
+            elseif light then
+                local letter = light.flags:match("x(%a?)")
+                H.eq(FM.TIMING_BROKE[letter] ~= nil, true, what .. ": a new plan by a rule: " .. light.flags)
+                rules[letter] = (rules[letter] or 0) + 1
+            end
+        end
+        H.eq(held >= 5, true, "held in seed " .. seed .. ": " .. held)
+    end
+    H.eq(rules.r ~= nil and rules.n ~= nil and (rules.c or rules.g) ~= nil, true,
+        string.format("the rules met: c %s, g %s, r %s, n %s", tostring(rules.c), tostring(rules.g), tostring(rules.r), tostring(rules.n)))
 end)
 
 H.test("light pass: no plan to hold, a change that waits or other rows: a new plan at once", function()

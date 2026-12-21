@@ -3909,6 +3909,12 @@ local function HeldUnits()
     return units
 end
 
+-- Your units by item ID as they are now, nil while the bags are not loaded: which came or left between two passes (FRV-769)
+function FM.UnitsHeld()
+    local ok, units = pcall(HeldUnits)
+    return ok and units or nil
+end
+
 -- The items whose units the numbers shown read: what your recipes make and need, the resells, the flips and the picks
 local readsOf, reads
 local function StockReads()
@@ -3953,6 +3959,8 @@ end
 function FM.CheckStock()
     local ok, sig = pcall(StockSignature)
     if not ok then return false end
+    local gold = FM.goldMoved
+    FM.goldMoved = nil
     local unitsMoved = ReadUnitsMoved()
     -- your mail (FRV-309): a change of it alone moves the plan, never your pools (they follow your bags and bank)
     local mailOk, mailSig = pcall(MailSignature)
@@ -3962,6 +3970,9 @@ function FM.CheckStock()
     local atMail = FM.MailOpen ~= nil and FM.MailOpen()
     if FM.DataMoved and (unitsMoved or atMail and mailMoved and stockMailSig ~= nil and FM.AutoTrigger("mail")) then
         FM.DataMoved(atMail and "mail" or "stock")
+    elseif FM.DataMoved and gold and FM.AutoTrigger("stock") then
+        -- gold alone (FRV-769): the plan has more or less to spend; where the trigger is not ticked nothing waits for it
+        FM.DataMoved("stock")
     end
     local first = stockSig == nil
     if mailOk then stockMailSig = mailSig end
@@ -4016,6 +4027,12 @@ local function StockMoved()
     end)
 end
 FM.On("BAG_UPDATE_DELAYED", StockMoved)
+-- Gold that came or left by a vendor sale, a repair, a quest reward, loot, a trade (scan/Ledger.lua): looked at with your bags
+-- (FM.goldMoved: since their last look)
+function FM.GoldMoved()
+    FM.goldMoved = true
+    StockMoved()
+end
 FM.On("PLAYERBANKSLOTS_CHANGED", StockMoved)
 -- a look into the mailbox (FRV-309): scan/Worth.lua saves it 1 s after the event, the look comes after that
 FM.On("MAIL_INBOX_UPDATE", StockMoved)

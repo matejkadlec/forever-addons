@@ -217,6 +217,8 @@ FM.On("PLAYER_MONEY", function()
     -- gold you took out of your mail: a new plan has it to spend, where its trigger is ticked (FRV-721)
     if fall < 0 and FM.MailOpen() and FM.DataMoved and FM.AutoTrigger("mail") then FM.DataMoved("mail") end
     local p = openPost
+    -- gold alone (FRV-769): no purchase or post (the AH is closed) and no mail explains it
+    if fall ~= 0 and not (p or FM.ahOpen or FM.MailOpen()) and FM.GoldMoved then FM.GoldMoved() end
     if not p or fall <= 0 then return end
     if not PostTakes(p) then
         ClosePost()
@@ -768,6 +770,11 @@ function FM.OwnedRowEnds(listT, left, postT, hours)
     return listT + LONGEST_LISTING
 end
 
+-- The minute FM.LogLines reads a log from, for lines at most `ago` seconds old
+local function MinuteBefore(now, ago)
+    return math_floor((now - ago - FM.EPOCH) / 60) - 1
+end
+
 -- A lookup of the posts of the last 2 days by character and the auction ID their line holds ("char:aid" -> { t,
 -- hours }), read from the log at its first use
 local function PostsLookup(r, now)
@@ -775,10 +782,10 @@ local function PostsLookup(r, now)
     return function()
         if byAid then return byAid end
         byAid = {}
-        for i = #r.posts, 1, -1 do
-            local f = FM.Split(r.posts[i], ",")
-            local t = FM.Unstamp(f[1])
-            if not t or now - t > 2 * 86400 then break end
+        local lines = FM.LogLines(r, "posts", MinuteBefore(now, 2 * 86400))
+        for i = #lines, 1, -1 do
+            local f, t = lines[i].f, FM.EPOCH + lines[i].t * 60
+            if now - t > 2 * 86400 then break end
             if f[2] and f[8] and f[8] ~= "" and not byAid[f[2] .. ":" .. f[8]] then
                 byAid[f[2] .. ":" .. f[8]] = { t = t, hours = DURATION_HOURS[f[6]] or 24 }
             end
@@ -884,10 +891,10 @@ function FM.OwnListings(cutT)
     -- the posts of the last 24h (the longest listing), newest first; those without a buyout by auction ID:
     -- the auction list does not tell a bid from a buyout
     local posts, bidOnly, commodity = {}, {}, {}
-    for i = #r.posts, 1, -1 do
-        local f = FM.Split(r.posts[i], ",")
-        local t = FM.Unstamp(f[1])
-        if not t or now - t > LONGEST_LISTING then break end
+    local lines = FM.LogLines(r, "posts", MinuteBefore(now, LONGEST_LISTING))
+    for i = #lines, 1, -1 do
+        local f, t = lines[i].f, FM.EPOCH + lines[i].t * 60
+        if now - t > LONGEST_LISTING then break end
         posts[#posts + 1] = { t = t, f = f }
         -- with its bid: the value of the auction list's entry, which has no buyout (FRV-89)
         if f[7] == "b" and f[8] then bidOnly[f[2] .. ":" .. f[8]] = Dec(f[5]) or true end
@@ -896,11 +903,11 @@ function FM.OwnListings(cutT)
     end
     -- the auctions the AH said sold in that time: [auction ID] = when (an auction's ID is its own)
     local soldAt = {}
-    for i = #(type(r.events) == "table" and r.events or {}), 1, -1 do
-        local f = FM.Split(r.events[i], ",")
-        local t = FM.Unstamp(f[1])
-        if t and now - t > LONGEST_LISTING then break end
-        if t and f[3] == "nsold" and f[5] and f[5] ~= "" then soldAt[f[5]] = t end
+    lines = FM.LogLines(r, "events", MinuteBefore(now, LONGEST_LISTING))
+    for i = #lines, 1, -1 do
+        local f, t = lines[i].f, FM.EPOCH + lines[i].t * 60
+        if now - t > LONGEST_LISTING then break end
+        if f[3] == "nsold" and f[5] and f[5] ~= "" then soldAt[f[5]] = t end
     end
     local since, inList = {}, {}
     local lookup = PostsLookup(r, now)
@@ -911,7 +918,7 @@ function FM.OwnListings(cutT)
             if not info.newest or snap.t > info.newest then info.newest = snap.t end
             local aids = {}
             inList[char] = aids
-            for aid, e in pairs(ParseOwned(snap.list)) do
+            for aid, e in pairs(FM.KeptOf("owned", char, snap.list or "", ParseOwned)) do
                 aids[aid] = true
                 local qty = Dec(e.qty) or 1
                 -- (a notice's stamp has minute precision: one of the list's own minute counts too)
@@ -1645,6 +1652,8 @@ FM.On("PLAYER_LOGIN", function()
     if UnitClass then _, class = UnitClass("player") end
     r.chars[FM.PlayerName()] = (not FM.IsSecret(class) and type(class) == "string") and class or true
     HookPosting()
+    local money = Money()
+    if money ~= 0 then moneyLast = money end -- (0: not known yet, the first PLAYER_MONEY tells it)
     FM.loginAt = FM.Now()
     C_Timer.After(5, function() FM.RecordGold(true) end)
 end)
