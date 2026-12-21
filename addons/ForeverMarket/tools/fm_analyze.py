@@ -18,6 +18,9 @@ Usage (from anywhere):
   python3 fm_analyze.py waits [--resamples 300] [--older <ForeverMarket.lua copy> ...]
   python3 fm_analyze.py holds [--draws 2000] [--feed <Feed.lua>] [--older <ForeverMarket.lua copy> ...]
   python3 fm_analyze.py levels --items <ItemSparse.csv> <Item.csv> [--older <ForeverMarket.lua copy> ...]
+  python3 fm_analyze.py weeks [--weights 100 50] [--share 0.8] [--min-profit 50s] [--rows 30]
+                              [--older <ForeverMarket.lua copy> ...]
+  python3 fm_analyze.py rises [<ForeverMarket.lua> [<older copy> ...]]
 
 Paths are found automatically (the game's WTF folder next to the AddOns folder, or one mounted at
 ~/mnt/WTF); override with --sv <ForeverMarket.lua> and --addon <AddOns/ForeverMarket folder>.
@@ -1842,16 +1845,16 @@ class FlipSeries:
         """n units listed at z at t0 for `hours`, nothing of others in front: the units sold (listing's first value)"""
         return self.listing(t0, n, z, hours, covered)[0]
 
-    def listing(self, t0, n, z, hours=8, covered=True):
-        """n units listed at z at t0 for `hours`, nothing of others in front: (the units sold, the moment the listing
-        ended, the hours it ran). covered (FRV-355): its clock runs only inside clean record intervals, so it ends
+    def listing(self, t0, n, z, hours=8, covered=True, ahead=0.0):
+        """n units listed at z at t0 for `hours`, `ahead` units of others in front of them (read on covered hours
+        only): (the units sold, the moment the listing ended, the hours it ran). covered (FRV-355): its clock runs only inside clean record intervals, so it ends
         after `hours` covered hours (a night without scans gives it no time and no buyers), or earlier when it sold
         out or the records end; else by the clock (the count until 1.100: no buyer at all in those hours)"""
         if not covered:
             return self._by_clock(t0, n, z, hours), t0 + hours * 3600, float(hours)
         if self.idx(t0) < 0:
             return 0.0, t0, 0.0
-        need, run, ahead, left, t_end = hours * 3600.0, 0.0, 0.0, float(n), t0
+        need, run, left, t_end = hours * 3600.0, 0.0, float(n), t0
         for j in range(self.idx(t0) + 1, len(self.T)):
             if not self.clean(j):
                 continue
@@ -3977,7 +3980,8 @@ def _share_report(m, rows, now, older=()):
           ['', 'units', "Picks' share", 'the flat 75% / 40%'])
 
 
-def cmd_listings(m, args):
+def listings_book(m):
+    """the ListingsBook of the saved file, from where its logs tell each post's outcome"""
     now = minutes_of(m.saved_at)
     # commodity posts before LST_COMMODITY_FROM have no auction ID: their outcome cannot be read, so they stay out of
     # the book itself (as in the reference), not only out of the tables; ListingsBook's rules stay the AddOn's
@@ -3994,7 +3998,12 @@ def cmd_listings(m, args):
         if len(f) > 2 and f[2] in ('osold', 'opart', 'ocancel', 'ogone', 'oexpire') and b36(f[0]) is not None:
             start = b36(f[0])
             break
-    book = ListingsBook(realm, now, since=start)
+    return ListingsBook(realm, now, since=start)
+
+
+def cmd_listings(m, args):
+    book = listings_book(m)
+    now = book.now
     older = []
     for path in sorted(args.older or [], key=os.path.getmtime, reverse=True):
         # only their deep records are read: no character is asked of an older copy (it may hold settings of
@@ -4715,29 +4724,35 @@ def _quantile(vals, p):
     return vals[min(len(vals) - 1, int(p * (len(vals) - 1) + 0.5))] if vals else None
 
 
+def saved_copies(m, older=()):
+    """the file and its older copies as Markets, newest first, each read when it is asked for; a copy is read once: the
+    same size and saved time is the same copy (FRV-308's rule)"""
+    seen = set()
+    for path in [m.sv_path] + sorted(older or [], key=os.path.getmtime, reverse=True):
+        ident = (os.path.getsize(path), int(os.path.getmtime(path)))
+        if ident not in seen:
+            seen.add(ident)
+            yield m if path == m.sv_path else Market(path, m.realm_key)
+
+
 class HoldData:
     """every item's deep records and daily rollups over the file and its older copies, newest first (a record or a
     rollup a newer copy has wins, as _flip_data merges them), a record kept as a tuple of HOLD_FIELDS so that 60+
-    copies fit in memory. series() builds each item's FlipSeries in turn, once"""
+    copies fit in memory. series() builds each item's FlipSeries in turn, once. keys: only these items (None: all)"""
 
-    def __init__(self, m, older=(), feed=None):
-        self.recs, self.rolls, self.copies, self.skipped = {}, {}, 0, 0
-        seen = set()
-        for path in [m.sv_path] + sorted(older or [], key=os.path.getmtime, reverse=True):
-            # a copy is read once: the same size and saved time is the same copy (FRV-308's rule)
-            ident = (os.path.getsize(path), int(os.path.getmtime(path)))
-            if ident in seen:
-                continue
-            seen.add(ident)
-            c = m if path == m.sv_path else Market(path, m.realm_key)
+    def __init__(self, m, older=(), feed=None, keys=None):
+        self.recs, self.rolls, self.copies, self.skipped, self.keys = {}, {}, 0, 0, keys
+        for c in saved_copies(m, older):
             self._take(c)
             self.copies += 1
-            del c
+            del c   # before the next copy is read
         self.deposits = m.r.get('deposits') or {}
         self.variants = _flip_variants(m, feed)
 
     def _take(self, c):
         for key, item in c.items.items():
+            if self.keys is not None and key not in self.keys:
+                continue
             got = self.recs.setdefault(key, {})
             for rec in c.records(key):
                 t = rec['t']
@@ -5591,6 +5606,864 @@ def cmd_levels(m, args):
                'share of the gold'])
 
 
+# --------------------------------------------------------------------------- weeks (FRV-753) and rises (FRV-785)
+# weeks is the analysis FRV-724 (a recipe's weighted week against today's price, how a crafted item's price comes back
+# after a fall, how fast your crafted gear sells) and rises FRV-776 (what a craft brings while its cheapest listing
+# stands over its usual price) as commands, so the constants of FM.WEEK can be measured again on more days. Both read
+# those constants from the AddOn's trade/Week.lua.
+
+WEEK_CONSTANTS = ('DAYS', 'RECENT_DAYS', 'RECENT', 'OLDER', 'MIN_DAYS', 'SHARE', 'DAY_CLIP', 'DAY_FLOOR', 'NOW', 'CAP')
+
+
+def week_constants(addon):
+    """FM.WEEK as trade/Week.lua has it: {'DAYS': 7, ..., 'GUARD': [(30.0, 1.0), ...]}; None when the file or one of
+    the constants the reports use cannot be read"""
+    try:
+        with open(os.path.join(addon, 'trade', 'Week.lua'), encoding='utf-8') as fh:
+            text = fh.read()
+    except OSError:
+        return None
+    block = re.search(r'^FM\.WEEK = \{\n(.*?)^\}', text, re.M | re.S)
+    if not block:
+        return None
+    body = re.sub(r'--[^\n]*', '', block.group(1))
+    out = {name: float(v) for name, v in re.findall(r'\b([A-Z_]+)\s*=\s*([\d.]+)', body)}
+    guard = re.search(r'\bGUARD\s*=\s*\{((?:\s*\{[^{}]*\}\s*,?)*)\s*\}', body)
+    out['GUARD'] = [(float(a), float(b)) for a, b in
+                    re.findall(r'\{\s*([\d.]+)\s*,\s*([\d.]+)\s*\}', guard.group(1))] if guard else []
+    if not out['GUARD'] or any(name not in out for name in WEEK_CONSTANTS):
+        return None
+    for name in ('DAYS', 'RECENT_DAYS', 'MIN_DAYS'):
+        out[name] = int(out[name])
+    return out
+
+
+def _week_or_exit(args):
+    week = week_constants(args.addon)
+    if not week:
+        sys.exit('The constants of FM.WEEK were not found in trade/Week.lua (pass --addon <AddOns/ForeverMarket folder>)')
+    return week
+
+
+# ---- weeks
+WEEKS_MIN_PROFIT = 5000        # a piece's profit a recipe-day needs, copper (--min-profit)
+WEEKS_SALES = 3                # sales seen in the days before a recipe-day
+WEEKS_AHEAD, WEEKS_WAIT = 3, 5   # sold at the prices of the next 3 days; listed at the week's price for 5 days
+WEEKS_WAIT_SOLD = 0.97         # listed at the week's price: sold on the first day at 97% of it or more
+WEEKS_DEAR = 100000            # 10g: the split by cost and by usual price
+FALL_LINE = 0.95               # a fall: under 95% of usual; back: at 95% or more
+FALL_STOOD_H = 24              # ... after it stood at 95%+ at most this long before
+FALL_DEPTH_H = 3               # its depth: the lowest price of its first 3 hours
+FALL_HOURS = (8, 24, 48)       # back within; an item's falls count once in the last of them
+FALL_COVER_H, FALL_GAP_H = 40, 6   # ... with records for 40 of those 48 hours and no gap over 6 hours
+FALL_RECORDS = 50              # an item with fewer records is left out
+FALL_BANDS = (('90-95%', 0.90, 0.95), ('85-90%', 0.85, 0.90), ('70-85%', 0.70, 0.85), ('under 70%', 0, 0.70))
+PACE_SHARE = 0.375             # Learn's pace: this share of an item's buyers a day buy from you
+PACE_POSTS, PACE_DAYS = 3, 3   # items posted 3+ times over 3+ days
+
+
+class CraftDays:
+    """What an item cost on a day, from the daily rollups: days = {key: {day: (average cheapest listing, sold)}}, the
+    vendor prices {key: copper} and the recipes of _recipes"""
+
+    def __init__(self, days, vendor, recipes):
+        self.days, self.vendor, self.recipes, self._material = days, vendor, recipes, {}
+
+    def price(self, key, day):
+        got = self.days.get(key, {}).get(day)
+        return got[0] if got else None
+
+    def sold(self, key, day):
+        got = self.days.get(key, {}).get(day)
+        return got[1] if got else 0
+
+    def buy(self, key, day):
+        """a unit bought: the cheaper of the vendor and the day's average cheapest listing"""
+        known = [p for p in (self.vendor.get(key), self.price(key, day)) if p]
+        return min(known) if known else None
+
+    def _craft(self, key, day, unit):
+        total = 0.0
+        for mat, n in self.recipes[key]['mats']:
+            p = unit(mat, day)
+            if p is None:
+                return None
+            total += n * p
+        return total / self.recipes[key]['makes']
+
+    def material(self, key, day):
+        """a unit of a material: bought, or crafted from bought materials (one level down) where that is cheaper"""
+        if (key, day) not in self._material:
+            known = [self.buy(key, day), self._craft(key, day, self.buy) if key in self.recipes else None]
+            known = [p for p in known if p is not None]
+            self._material[(key, day)] = min(known) if known else None
+        return self._material[(key, day)]
+
+    def cost(self, key, day):
+        """the materials of one piece of a recipe; None when one has no price that day"""
+        return self._craft(key, day, self.material)
+
+
+def weighted_week(days, week):
+    """the weighted week of a recipe: days = [(days ago, price, cost)] of the days that count -> (the sale price, the
+    profit after the cut, the share of the weight in profit); None under MIN_DAYS of them"""
+    if len(days) < week['MIN_DAYS']:
+        return None
+    weight = [week['RECENT'] if ago <= week['RECENT_DAYS'] else week['OLDER'] for ago, _, _ in days]
+    total = sum(weight)
+    if total <= 0:
+        return None
+    profit = [p * (1 - AH_CUT) - c for _, p, c in days]
+    return (sum(w * p for w, (_, p, _) in zip(weight, days)) / total,
+            sum(w * x for w, x in zip(weight, profit)) / total,
+            sum(w for w, x in zip(weight, profit) if x > 0) / total)
+
+
+def recipe_days(book, week, min_profit=WEEKS_MIN_PROFIT):
+    """one row per recipe and day with a price now, MIN_DAYS of the week before it, 3+ prices of the WEEKS_WAIT days
+    after it and WEEKS_SALES sales seen in the week before: the verdicts today (the profit at the day's price reaches
+    the minimum and the lower of the day's and the usual price covers the cost) and week (SHARE of the weighted days in
+    profit, their average profit and the week's sale price over the day's cost both reaching the minimum), and what a
+    piece earned: ahead (sold at the mean of the next days' prices) and wait (listed at the week's price)"""
+    every = [d for v in book.days.values() for d in v]
+    if not every:
+        return []
+    first, last = min(every), max(every)
+    cut, rows = 1 - AH_CUT, []
+    for key in sorted(book.recipes, key=_key_order):
+        if key not in book.days:
+            continue
+        price = {d: book.price(key, d) for d in range(first, last + 1)}
+        cost = {d: book.cost(key, d) if price[d] else None for d in price}
+        # the last day may be half recorded: 3 whole days follow every row
+        for day in range(first + week['DAYS'], last - WEEKS_AHEAD):
+            if price[day] is None or cost[day] is None:
+                continue
+            before = range(1, week['DAYS'] + 1)
+            wk = weighted_week([(b, price[day - b], cost[day - b]) for b in before if cost[day - b] is not None], week)
+            usual = [price[day - b] for b in before if price[day - b] is not None]
+            after = [price[day + f] for f in range(1, WEEKS_WAIT + 1) if price.get(day + f) is not None]
+            if not wk or len(usual) < USUAL_MIN_DAYS or len(after) < 3 \
+                    or sum(book.sold(key, day - b) for b in before) < WEEKS_SALES:
+                continue
+            usual = sorted(usual)[(len(usual) - 1) // 2]   # FM.UsualPrice's middle
+            p, c = price[day], cost[day]
+            sell, profit, share = wk
+            back = next((x for x in after if x >= WEEKS_WAIT_SOLD * sell), None)
+            rows.append({'key': key, 'day': day, 'price': p, 'cost': c, 'usual': usual, 'weekSell': sell,
+                         'weekProfit': profit, 'weekShare': share,
+                         'today': p * cut - c >= min_profit and min(p, usual) * cut - c > 0,
+                         'week': share >= week['SHARE'] - 1e-9 and profit >= min_profit and sell * cut - c >= min_profit,
+                         'ahead': statistics.mean(after[:WEEKS_AHEAD]) * cut - c,
+                         'wait': (after[-1] if back is None else sell) * cut - c})
+    return rows
+
+
+def _week_line(name, rows):
+    if not rows:
+        return [name, 0, 0, '-', '-', '-', '-']
+
+    def under(k):
+        return '%.0f%%' % (100 * sum(1 for x in rows if x[k] < 0) / len(rows))
+    return [name, len(rows), len({x['key'] for x in rows}), under('ahead'),
+            money(statistics.median(x['ahead'] for x in rows)), under('wait'),
+            money(statistics.median(x['wait'] for x in rows))]
+
+
+def week_tables(rows):
+    """[(title, lines)] of the rules' table: every recipe-day, then split at a cost of 10g"""
+    out = []
+    for title, rs in (('every cost', rows), ('cost 10g or more', [x for x in rows if x['cost'] >= WEEKS_DEAR]),
+                      ('cost under 10g', [x for x in rows if x['cost'] < WEEKS_DEAR])):
+        adds = [x for x in rs if x['week'] and not x['today']]
+
+        def at(lo, hi):
+            return [x for x in adds if lo * x['weekSell'] <= x['price'] < hi * x['weekSell']]
+        out.append((title, [
+            _week_line('today yes, week yes', [x for x in rs if x['today'] and x['week']]),
+            _week_line('today yes, week no', [x for x in rs if x['today'] and not x['week']]),
+            _week_line('today no, week yes', adds),
+            _week_line("  price 95%+ of the week's", at(0.95, math.inf)),
+            _week_line('  price 85-95%', at(0.85, 0.95)),
+            _week_line('  price 70-85%', at(0.70, 0.85)),
+            _week_line('  price under 70%', at(0, 0.70)),
+            _week_line('  in profit on the whole week', [x for x in adds if x['weekShare'] >= 1 - 1e-9]),
+            _week_line('  in profit on part of it', [x for x in adds if x['weekShare'] < 1 - 1e-9]),
+            _week_line('today no, week no', [x for x in rs if not x['today'] and not x['week']])]))
+    return out
+
+
+def price_falls(s):
+    """the falls of one item (a WaitSeries): [{'usual', 'depth' (the lowest of its first hours against usual), 'back'
+    (hours until 95% of usual again, None: not within 48)}]. A fall starts at a record under 95% of usual whose record
+    before stood at 95%+ at most FALL_STOOD_H earlier; one fall in 48 hours, and only where the records follow it"""
+    out, busy = [], -math.inf
+    for i in range(1, len(s.T)):
+        t = s.T[i]
+        usual = s.usual(t)
+        if not usual or t < busy or s.P[i] >= FALL_LINE * usual or s.P[i - 1] < FALL_LINE * usual \
+                or t - s.T[i - 1] > FALL_STOOD_H * 3600:
+            continue
+        end = s.at(t + FALL_HOURS[-1] * 3600)
+        if s.T[end] - t < FALL_COVER_H * 3600 \
+                or max(s.T[k + 1] - s.T[k] for k in range(i, end)) > FALL_GAP_H * 3600:
+            continue
+        busy = t + FALL_HOURS[-1] * 3600
+        low = min(s.P[i:s.at(t + FALL_DEPTH_H * 3600) + 1])
+        back = next((s.T[k] - t for k in range(i + 1, end + 1) if s.P[k] >= FALL_LINE * usual), None)
+        out.append({'usual': usual, 'depth': low / usual, 'back': None if back is None else back / 3600})
+    return out
+
+
+def craft_pace(rows):
+    """your crafted items against Learn's pace, from the closed listings of _listing_rows: one line per item posted
+    PACE_POSTS times over PACE_DAYS days, {'name', 'posts', 'days', 'sold', 'rule' (PACE_SHARE x buyers a day x the
+    days), 'listed' (the share of the time a unit of yours was up), 'price'}, the dearest first"""
+    by = {}
+    for x in rows:
+        if x['kind'] == 'i' and not x['open'] and x['cost_src'] in ('craft', 'recipe'):
+            by.setdefault(x['key'], []).append(x)
+    out = []
+    for ls in by.values():
+        ls = sorted(ls, key=lambda x: x['t'])
+        start, end = ls[0]['t'], max(x['finish'] for x in ls)
+        buyers = [x['buyers'] for x in ls if x['buyers'] is not None]
+        buyers = statistics.mean(buyers) if buyers else 0
+        if len(ls) < PACE_POSTS or end - start < PACE_DAYS * 1440 or buyers <= 0:
+            continue
+        up, until = 0, start
+        for x in ls:
+            # a listing that sold out was up until its last sale
+            gone = x['finish']
+            if x['sold'] >= x['n'] and x['times']:
+                gone = min(max(x['times'][-1][0], x['t'] + 1), gone)
+            up += max(0, gone - max(until, x['t']))
+            until = max(until, gone)
+        days = (end - start) / 1440
+        out.append({'name': ls[0]['name'], 'posts': len(ls), 'days': days, 'sold': sum(x['sold'] for x in ls),
+                    'rule': PACE_SHARE * buyers * days, 'listed': up / (end - start),
+                    'price': statistics.mean(x['unit'] for x in ls)})
+    return sorted(out, key=lambda x: -x['price'])
+
+
+class WeekData:
+    """what weeks reads of the file and its older copies, joined as waits joins them (a day or a record of a newer copy
+    wins): the daily rollups of the recipes' products and materials, the products' cheapest prices, and the whole
+    records of the items you posted with their materials (the market at a post)"""
+
+    def __init__(self, m, older=()):
+        self.recipes = _recipes(m)
+        self.days, self.prices, self.stacks, self.posted, self.copies = {}, {}, set(), {}, 0
+        wanted = set(self.recipes) | {k for e in self.recipes.values() for k, _ in e['mats']}
+        posts = {f[2] for f in (str(line).split(',') for line in as_list(m.r.get('posts'))) if len(f) > 6 and f[6] == 'i'}
+        posts |= {k for p in posts if p in self.recipes for k, _ in self.recipes[p]['mats']}
+        for c in saved_copies(m, older):
+            self.copies += 1
+            for key in wanted:
+                days = self.days.setdefault(key, {})
+                for roll in c.rollups(key):
+                    if roll['avgMin'] and roll['day'] not in days:
+                        days[roll['day']] = (roll['avgMin'], roll['sold'])
+            for key in set(self.recipes) | posts:
+                for rec in c.records(key):
+                    if rec['kind'] != 'r' or not rec['t']:
+                        continue
+                    if key in posts:
+                        self.posted.setdefault(key, {}).setdefault(rec['t'], rec)
+                    if key in self.recipes:
+                        if (rec.get('qty') or 0) > (rec.get('n') or 0):
+                            self.stacks.add(key)
+                        price = rec.get('minOther') or rec.get('min')
+                        if price:
+                            self.prices.setdefault(key, {}).setdefault(rec['t'], (price, 0, 0))
+            del c   # before the next copy is read
+        self.days = {k: v for k, v in self.days.items() if v}
+
+    def records(self, key):
+        """as Market.records: _listing_rows reads the joined records as those of one older copy"""
+        got = self.posted.get(str(key)) or {}
+        return [got[t] for t in sorted(got)]
+
+    def series(self):
+        """the WaitSeries of each crafted item that is no stack and has FALL_RECORDS records"""
+        for key in sorted(self.prices, key=_key_order):
+            if key not in self.stacks and len(self.prices[key]) >= FALL_RECORDS:
+                yield WaitSeries(key, self.prices[key], {d: v[0] for d, v in self.days.get(key, {}).items()}, False)
+
+
+def cmd_weeks(m, args):
+    week = _week_or_exit(args)
+    if args.weights:
+        week['RECENT'], week['OLDER'] = args.weights
+    if args.share is not None:
+        week['SHARE'] = args.share
+    if min(week['RECENT'], week['OLDER']) < 0 or week['RECENT'] + week['OLDER'] <= 0 or not 0 <= week['SHARE'] <= 1:
+        sys.exit('--weights takes two weights of 0 or more, not both 0, and --share a share from 0 to 1')
+    least = WEEKS_MIN_PROFIT
+    if args.min_profit is not None:
+        if not re.fullmatch(r'\d+|(\d+[gsc])+', args.min_profit.replace(' ', '').lower()):
+            sys.exit('--min-profit takes an amount such as 50s or 1g20s')
+        least = parse_money(args.min_profit)
+    data = WeekData(m, args.older)
+    if not data.recipes:
+        sys.exit('No recipes found: ForeverArtisan_*.lua must lie next to %s.' % m.sv_path)
+    rows = recipe_days(CraftDays(data.days, _vendor_prices(m.r), data.recipes), week, least)
+    print('%d saved cop%s, %d recipes' % (data.copies, 'y' if data.copies == 1 else 'ies', len(data.recipes)))
+
+    def day(d):
+        return time.strftime('%Y-%m-%d', time.gmtime(EPOCH + d * 86400))
+    print('\n== The rules: %d recipe-days of %d recipes%s' % (
+        len(rows), len({x['key'] for x in rows}),
+        ', %s to %s' % (day(min(x['day'] for x in rows)), day(max(x['day'] for x in rows))) if rows else ''))
+    _say('A recipe on a day with %d+ sales seen in the %d days before. Its price is the day\'s average cheapest listing, '
+         'each material the cheapest of the vendor, that price and crafting it one level down. Today: %s a piece at the '
+         'day\'s price, and no loss at the lower of it and the usual price. Week: the %d days before, the last %d '
+         'weighing %g and the others %g, in profit on %.0f%% of the weight, %s a piece on average and at the week\'s '
+         'sale price against the day\'s cost.'
+         % (WEEKS_SALES, week['DAYS'], money(least), week['DAYS'], week['RECENT_DAYS'], week['RECENT'], week['OLDER'],
+            100 * week['SHARE'], money(least)))
+    for title, lines in week_tables(rows):
+        print('\n%s' % title)
+        table(lines, ['verdict', 'recipe-days', 'recipes', 'under cost', 'median a piece',
+                      "at the week's price: under cost", 'median'])
+    print()
+    _say('Under cost, median: sold at the mean price of the next %d days with one. At the week\'s price: listed there '
+         'for %d days, sold on the first day at %.0f%% of it or more, else at the last day\'s price.'
+         % (WEEKS_AHEAD, WEEKS_WAIT, 100 * WEEKS_WAIT_SOLD))
+
+    items = falls = 0
+    cells = {}
+    for s in data.series():
+        items += 1
+        for f in price_falls(s):
+            falls += 1
+            band = next(name for name, lo, hi in FALL_BANDS if lo <= f['depth'] < hi)
+            cells.setdefault((band, f['usual'] >= WEEKS_DEAR), []).append(f['back'])
+    print('\n== Falls: %d of %d crafted items that are no stacks' % (falls, items))
+    _say('A fall under %.0f%% of the usual price (the median of the daily average lows of the %d days before) after it '
+         'stood there at most %d hours before; its depth is the lowest price of its first %d hours. Back: at %.0f%% '
+         'again.' % (100 * FALL_LINE, USUAL_DAYS, FALL_STOOD_H, FALL_DEPTH_H, 100 * FALL_LINE))
+    out = []
+    for band, _, _ in FALL_BANDS:
+        for dear in (False, True):
+            back = cells.get((band, dear)) or []
+            hit = [h for h in back if h is not None]
+            out.append([band, '10g+' if dear else 'under 10g', len(back)]
+                       + ['%.0f%%' % (100 * sum(1 for x in hit if x <= h) / len(back)) if back else '-' for h in FALL_HOURS]
+                       + ['%.1f' % statistics.median(hit) if hit else '-'])
+    table(out, ['depth', 'usual price', 'falls'] + ['back in %dh' % h for h in FALL_HOURS] + ['median hours of those back'])
+
+    lines = craft_pace(_listing_rows(m, listings_book(m), m.settings or {}, [data]))
+    print('\n== Pace: your crafted items against %g x their buyers a day' % PACE_SHARE)
+    _say('Your closed listings of items (no stacks) in the logs of the newest file, posted %d+ times over %d+ days.'
+         % (PACE_POSTS, PACE_DAYS))
+    if not lines:
+        print('No such item.')
+        return
+
+    def pct(a, b):
+        return '%.0f%%' % (100 * a / b) if b else '-'
+    out = [[x['name'][:32], x['posts'], '%.1f' % x['days'], money(x['price']), '%.0f' % x['sold'], '%.1f' % x['rule'],
+            pct(x['sold'], x['rule']), pct(x['listed'], 1), pct(x['sold'], x['rule'] * x['listed'])]
+           for x in lines[:args.rows]]
+    for name, ls in (('all %d items' % len(lines), lines),
+                     ('listed at 10g+', [x for x in lines if x['price'] >= WEEKS_DEAR]),
+                     ('listed under 10g', [x for x in lines if x['price'] < WEEKS_DEAR])):
+        if ls:
+            sold, rule = sum(x['sold'] for x in ls), sum(x['rule'] for x in ls)
+            up = sum(x['rule'] * x['listed'] for x in ls)
+            out.append([name, sum(x['posts'] for x in ls), '', '', '%.0f' % sold, '%.1f' % rule, pct(sold, rule),
+                        pct(up, rule), pct(sold, up)])
+    table(out, ['item', 'posts', 'days', 'listed at', 'sold', 'the rule', 'of the rule', 'time listed', 'while listed'])
+
+
+# ---- rises
+RISE_OVER = 1.25               # over this much of the usual price a craft counted at the usual price until FRV-780
+RISE_LEAST = 1.05              # under this there is nothing between the usual price and the cheapest to list at
+RISE_LEVELS = ((0, 'at usual'), (0.25, '25%'), (0.5, 'halfway'), (0.75, '75%'), (0.9, '90%'), (1, '1c under'))
+RISE_UNITS = (1, 3, 10)
+RISE_RECORDS = 24              # a product with fewer records is left out
+RISE_NEAR = 90 * 60            # a moment: a scan of the craft history with a record at most 90 minutes older
+RISE_PRICES = 6                # ... and 6 prices in the 72 hours before it
+RISE_EVERY = 4 * 3600          # one moment of a product in 4 hours is simulated
+RISE_BACK = 1.10               # a rise fell back: at 110% of usual or under
+RISE_GAP = 6 * 3600            # a rise's length ends at a gap over 6 hours
+RISE_GOLD_MOST = 350000        # the gold of the picks counts those of 35g or less, so no single dear craft decides
+RISE_FEWEST = 25               # fewer moments print no number
+RISE_KEPT = 3                  # the AddOn keeps an item's records 72 hours: the days before count at their average
+RISE_SIZES = (('105-125%', 1.05, 1.25), ('125-200%', 1.25, 2), ('over 200%', 2, math.inf))
+RISE_STEPS = (('105-125%', 1.05, 1.25), ('125-150%', 1.25, 1.5), ('150-200%', 1.5, 2), ('200-300%', 2, 3),
+              ('over 300%', 3, math.inf))
+RISE_BUYERS = (('under 1', 0, 1), ('1-3', 1, 3), ('3-6', 3, 6), ('6-10', 6, 10), ('10-20', 10, 20), ('20-50', 20, 50),
+               ('50+', 50, math.inf))
+
+
+def _b36_signed(s):
+    if s and s[0] == '-':
+        v = b36(s[1:])
+        return -v if v is not None else None
+    return b36(s)
+
+
+def track_line(line):
+    """a line of the craft history R.track.h (trade/Calc.lua AddHistory) -> (minute, flag, {key: (cost of a craft, the
+    price 1c under the cheapest of others or None before it was saved)}), the crafts with a cost and a sell price; None
+    for anything else"""
+    head = line.split('|', 2) if isinstance(line, str) else ()
+    minute = b36(head[0]) if len(head) == 3 else None
+    if minute is None:
+        return None
+    rows = {}
+    for part in head[2].split(';'):
+        f = part.split(':')
+        if len(f) < 5:
+            continue
+        cost, sell = _b36_signed(f[1]), _b36_signed(f[2])
+        if cost and cost > 0 and sell is not None:
+            rows[f[0]] = (cost, _b36_signed(f[5]) if len(f) > 5 else None)
+    return minute, head[1], rows
+
+
+class RiseData(HoldData):
+    """HoldData of the crafted products, with the craft history of the copies (scans: {minute: (flag, rows)}; a newer
+    copy's line stays unless it was an estimate, "~", and an older copy has the scan's own) and each product's rollups
+    as FM.UsualPrice reads them (lows: {key: {local day: average low}})"""
+
+    def __init__(self, m, older=()):
+        self.recipes, self.scans = _recipes(m), {}
+        super().__init__(m, older, keys=set(self.recipes))
+        self.lows = {key: {_day_index(EPOCH + d * 86400 + 43200): r['sumMin'] / r['nMin'] for d, r in rolls.items()
+                           if r['nMin'] and r['sumMin'] is not None} for key, rolls in self.rolls.items()}
+
+    def _take(self, c):
+        super()._take(c)
+        for line in as_list((c.r.get('track') or {}).get('h')):
+            got = track_line(line)
+            if got:
+                minute, flag, rows = got
+                have = self.scans.get(minute)
+                if have is None or (have[0] == '~' and flag == ''):
+                    self.scans[minute] = (flag, rows)
+
+    def crafts(self):
+        """(a RiseSeries, its moments [(t, cost of a piece, price now or None)]) per product of the craft history"""
+        by = {}
+        for minute in sorted(self.scans):
+            for key, (cost, now) in self.scans[minute][1].items():
+                if key in self.recipes:
+                    by.setdefault(key, []).append((EPOCH + minute * 60, cost / self.recipes[key]['makes'], now))
+        for s in self.series():
+            key = str(s.key)
+            if key in by and len(s.T) >= RISE_RECORDS:
+                yield RiseSeries(s, self.lows.get(key, {})), by[key]
+
+
+class RiseSeries:
+    """a product's FlipSeries with the cheapest price of others at each record (P, None: none listed) and the prices of
+    its local days as the AddOn reads them"""
+
+    def __init__(self, s, lows):
+        self.s, self.lows, self._usual, self._day = s, lows, {}, {}
+        self.P = [(r.get('minOther') or r.get('min')) if q > 0 else None for r, q in zip(s.recs, s.Q)]
+        self.mins = {}
+        for t, r, q in zip(s.T, s.recs, s.Q):
+            if r.get('min') and q > 0:
+                self.mins.setdefault(_day_of(t), []).append(r['min'])
+
+    def day_low(self, d):
+        """FM.UsualPrice's price of a day: the median of its records' minimums, else its rollup's average"""
+        if d not in self._day:
+            self._day[d] = _upper_median(self.mins[d]) if d in self.mins else self.lows.get(d)
+        return self._day[d]
+
+    def day_average(self, d):
+        """a day's average cheapest listing (DayAverages of trade/Calc.lua): its rollup, else the mean of its records"""
+        return self.lows.get(d) or (statistics.mean(self.mins[d]) if d in self.mins else None)
+
+    def usual_days(self, t, kept=USUAL_DAYS):
+        """the prices of the USUAL_DAYS days before t's day that have one, the lowest first; the days before the last
+        `kept` at their average, as the AddOn reads a day whose records it no longer keeps"""
+        today = _day_of(t)
+        return sorted(v for v in (self.day_low(d) if d >= today - kept else self.day_average(d)
+                                  for d in range(today - USUAL_DAYS, today)) if v)
+
+    def usual(self, t):
+        """FM.UsualPrice at t (as usual_price reads it), each day's answer kept"""
+        today = _day_of(t)
+        if today not in self._usual:
+            v = self.usual_days(t)
+            self._usual[today] = v[(len(v) - 1) // 2] if len(v) >= USUAL_MIN_DAYS else None
+        return self._usual[today]
+
+    def history(self, t, week):
+        """FM.WeighDays: the weighted average of the days before, each at its average low (DayAverages) held within
+        DAY_FLOOR to DAY_CLIP of the usual price; None under MIN_DAYS"""
+        today, usual, weights, total, days = _day_of(t), self.usual(t), 0, 0.0, 0
+        for d in range(today - week['DAYS'], today):
+            v = self.day_average(d)
+            if v:
+                w = week['RECENT'] if d >= today - week['RECENT_DAYS'] else week['OLDER']
+                if usual:
+                    v = max(usual * week['DAY_FLOOR'], min(usual * week['DAY_CLIP'], v))
+                weights, total, days = weights + w, total + w * v, days + 1
+        return math.floor(total / weights + 0.5) if days >= week['MIN_DAYS'] and weights else None
+
+    def bought8(self, i):
+        """FM.Buyers' last8 at record i: the units bought in the scans of the last 8 hours"""
+        return sum(self.s.B[j] for j in range(self.s.lo(i, 8), i + 1) if self.s.clean(j))
+
+
+def judged_price(now, history, bought, units, week):
+    """FM.JudgedPrice (trade/Week.lua): the price an item counts at"""
+    if not history or now <= history:
+        return now
+    per, guard = bought / max(1, units), 0
+    for least, part in week['GUARD']:
+        if per >= least - 1e-9:
+            guard = part
+            break
+    judged = min(history + week['NOW'] * guard * (now - history), week['CAP'] * history)
+    return min(now, max(1, math.floor(judged + 0.5)))
+
+
+def halfway_price(now, history, week):
+    """the list price FRV-776 found best over the history: NOW of the way to the cheapest whoever buys, at most CAP x"""
+    if not history or now <= history:
+        return now
+    return min(now, max(1, math.floor(min(history + week['NOW'] * (now - history), week['CAP'] * history) + 0.5)))
+
+
+def price_rises(c):
+    """a product's hours over RISE_OVER of its usual price: (records with a price and a usual price, those over it, the
+    rises [{'t', 'usual', 'ratio', 'empty' (nothing listed before), 'hours' (how long it stayed over, None: the records
+    end in it), 8, 24, 72: the price so many hours later against the usual price of its start (0: none listed)}])"""
+    s, hours, above, rises = c.s, 0, 0, []
+    before = None   # whether the record before stood over it (None: not known yet)
+    for i, t in enumerate(s.T):
+        p = c.P[i]
+        if not p:
+            before = None if before is None else False
+            continue
+        usual = c.usual(t)
+        if not usual:
+            continue
+        over = p > RISE_OVER * usual
+        hours, above = hours + 1, above + over
+        if over and before is False:
+            j = i
+            while j + 1 < len(s.T) and s.T[j + 1] - s.T[j] <= RISE_GAP \
+                    and (c.P[j + 1] is None or c.P[j + 1] > RISE_OVER * usual):
+                j += 1
+            e = {'t': t, 'usual': usual, 'ratio': p / usual, 'empty': c.P[i - 1] is None,
+                 'hours': (s.T[j] - t) / 3600 if j + 1 < len(s.T) else None}
+            for h in (8, 24, 72):
+                k = s.fwd(i, h)
+                e[h] = None if k is None else (c.P[k] or 0) / usual
+            rises.append(e)
+        before = over
+    return hours, above, rises
+
+
+def level_prices(now, usual):
+    """the list prices of a moment: {the way from the usual price to the cheapest: copper}; only the cheapest (1: 1c
+    under it) while it is not over RISE_LEAST of usual"""
+    out = {1: now}
+    if now > RISE_LEAST * usual:
+        for way, _ in RISE_LEVELS:
+            z = max(1, int(usual + way * (now - usual)))
+            if way < 1 and z < now:
+                out[way] = z
+    return out
+
+
+def level_sale(s, t, units, price, dep_unit):
+    """what `units` listed at `price` at t brought a unit after the cut: (strict, marked, the share sold), None without
+    FLIP_ROUNDS x 8 covered hours of records after t. The strict sale of flips, with the units others list under the
+    price in front of the first listing: FLIP_ROUNDS listings of 8 covered hours, each later one 1c under the robust
+    price and never above the one before, a unit left losing its deposit; what is left at the end counts at
+    FLIP_HAIRCUT of the last price (strict) or at the market's robust price then, at most the last price (marked)"""
+    if s.covered_hours(t, FLIP_ROUNDS * 8) < FLIP_ROUNDS * 8 - 1e-6:
+        return None
+    left, gold, z, start = float(units), 0.0, price, t
+    ahead = sum(q for u, q in s.ladder(s.idx(t)) if u < price)
+    for k in range(FLIP_ROUNDS):
+        if k:
+            start = s.next_covered(start)
+            if start is None:
+                return None
+            rp, ahead = s.RP[s.idx(start)], 0.0
+            if rp:
+                z = max(1, min(z, int(rp) - 1))
+        sold, start, _ = s.listing(start, left, z, ahead=ahead)
+        gold += sold * z * (1 - AH_CUT)
+        left -= sold
+        if left <= 1e-6:
+            left = 0.0
+            break
+        gold -= dep_unit * left * (z / price)
+    strict = z * FLIP_HAIRCUT
+    rp = s.RP[s.idx(start)]
+    marked = min(z, rp) if rp else strict
+    return ((gold + left * strict * (1 - AH_CUT)) / units, (gold + left * marked * (1 - AH_CUT)) / units,
+            1 - left / units)
+
+
+def craft_moments(c, scans):
+    """the moments of a product: its scans with a record near them, a usual price and RISE_PRICES prices in 72 hours:
+    [{'t', 'i' (the record), 'cost', 'now' (1c under the cheapest of others), 'usual'}]"""
+    s, out = c.s, []
+    for t, cost, now in scans:
+        i = s.idx(t)
+        if i < 0 or t - s.T[i] > RISE_NEAR or not c.P[i] or not c.usual(t):
+            continue
+        if sum(1 for p in c.P[bisect.bisect_right(s.T, t - 72 * 3600):i + 1] if p) < RISE_PRICES:
+            continue
+        now = c.P[i] - 1 if now is None else now
+        if now > 0:
+            out.append({'key': str(s.key), 't': t, 'i': i, 'cost': cost, 'now': now, 'usual': c.usual(t)})
+    return out
+
+
+def listed_moments(c, moments, week):
+    """the moments at least RISE_EVERY apart with covered hours enough after them, each with its simulated sales
+    ({(way, units): level_sale}), its buyers of 8 hours (a third of those a day), the AddOn's history and the units
+    bought in the last 8 hours"""
+    s, out, last = c.s, [], -math.inf
+    for e in moments:
+        if e['t'] - last < RISE_EVERY:
+            continue
+        sales = {}
+        for way, z in level_prices(e['now'], e['usual']).items():
+            for n in RISE_UNITS:
+                sales[(way, n)] = level_sale(s, e['t'], n, z, _hold_dep(s, n, z, e['t']))
+        if any(sales[(1, n)] is None for n in RISE_UNITS):
+            continue
+        last = e['t']
+        out.append(dict(e, sales=sales, buyers=(s.signals(e['i'])['buyers'] or 0) / 3, bought=c.bought8(e['i']),
+                        history=c.history(e['t'], week)))
+    return out
+
+
+def sale_at(e, price, units, which):
+    """what a unit of a simulated moment brought (which 0: strict, 1: marked) listed at any price: between two simulated
+    levels in proportion, under the usual price in proportion to it"""
+    top = e['sales'][(1, units)][which]
+    if e['now'] <= RISE_LEAST * e['usual'] or price >= e['now']:
+        return top
+
+    def at(way):
+        return (e['sales'].get((way, units)) or e['sales'][(1, units)])[which]
+    if price < e['usual']:
+        return at(0) * price / e['usual']
+    way = (price - e['usual']) / (e['now'] - e['usual'])
+    for (a, _), (b, _) in zip(RISE_LEVELS, RISE_LEVELS[1:]):
+        if way <= b:
+            return at(a) + (way - a) / (b - a) * (at(b) - at(a))
+    return top
+
+
+def rule_prices(e, units, week):
+    """{'cap': the price a craft counted and was listed at until FRV-780 (the usual price over RISE_OVER of it), 'rule':
+    the price of FM.JudgedPrice, 'half': halfway_price}"""
+    return {'cap': math.floor(e['usual']) if e['now'] > RISE_OVER * e['usual'] else e['now'],
+            'rule': judged_price(e['now'], e['history'], e['bought'], units, week),
+            'half': halfway_price(e['now'], e['history'], week)}
+
+
+def rise_pick(e, price, floor, units, profit):
+    """whether a pick of `units` counted at `price` passes the Profit rule and loses nothing at `floor`"""
+    margin = price * (1 - AH_CUT) - e['cost']
+    return margin > 0 and _min_profit({'unit': price, 'margin': margin}, profit, units) \
+        and floor * (1 - AH_CUT) - e['cost'] > 0
+
+
+def _pick_stats(moments, which, units):
+    """(picks, strict gold, marked gold of those of RISE_GOLD_MOST or less, the median return, the share that lost),
+    the strict count for the last two; which: the list price of rule_prices, kept in e['prices']"""
+    strict = marked = 0.0
+    back = []
+    for e in moments:
+        a, b = (sale_at(e, e['prices'][units][which], units, w) - e['cost'] for w in (0, 1))
+        back.append(a / e['cost'])
+        if e['cost'] * units <= RISE_GOLD_MOST:
+            strict, marked = strict + a * units, marked + b * units
+    if not back:
+        return 0, 0.0, 0.0, None, None
+    return len(back), strict, marked, statistics.median(back), sum(1 for x in back if x < 0) / len(back)
+
+
+def usual_fit(c, moments):
+    """how far the usual price lies over the median price of the next 72 hours: one (days of history, the usual price of
+    the AddOn against it, the one that took the upper middle of an even number of days (until FRV-781) against it) per
+    day of a product, from what the AddOn still knows of the days (RISE_KEPT)"""
+    s, out, seen = c.s, [], set()
+    for e in moments:
+        day, end = _day_of(e['t']), s.T[e['i']] + 72 * 3600
+        if day in seen or s.T[-1] < end:
+            continue
+        after = [p for p in c.P[e['i'] + 1:bisect.bisect_right(s.T, end)] if p]
+        if after:
+            seen.add(day)
+            v, target = c.usual_days(e['t'], RISE_KEPT), statistics.median(after)
+            out.append((len(v), v[(len(v) - 1) // 2] / target, v[len(v) // 2] / target))
+    return out
+
+
+def _rise_rows(rises):
+    """the table of the rises: all, by size, by what stood before, by the usual price"""
+    def size(lo, hi):
+        return [e for e in rises if lo < e['ratio'] <= hi]
+
+    def usual(lo, hi):
+        return [e for e in rises if lo <= e['usual'] < hi]
+
+    def med(v):
+        return '%.0f%%' % (100 * statistics.median(v)) if v else '-'
+
+    def share(v, f):
+        return '%.0f%%' % (100 * sum(1 for x in v if f(x)) / len(v)) if v else '-'
+    out = []
+    for name, es in (('all', rises), ('125-150%', size(0, 1.5)), ('150-200%', size(1.5, 2)), ('200-400%', size(2, 4)),
+                     ('over 400%', size(4, math.inf)), ('nothing listed before', [e for e in rises if e['empty']]),
+                     ('a cheaper listing before', [e for e in rises if not e['empty']]),
+                     ('usual under 1g', usual(0, 10000)), ('usual 1g-10g', usual(10000, WEEKS_DEAR)),
+                     ('usual 10g+', usual(WEEKS_DEAR, math.inf))):
+        day = [e[24] for e in es if e[24] is not None]
+        ended = [e['hours'] for e in es if e['hours'] is not None]
+        out.append([name, len(es), med([e['ratio'] for e in es]), '%.1f' % statistics.median(ended) if ended else '-']
+                   + [med([e[h] for e in es if e[h] is not None]) for h in (8, 24, 72)]
+                   + [share(day, lambda x: x > RISE_OVER), share(day, lambda x: x <= RISE_BACK)])
+    return out
+
+
+def _level_row(name, units, moments):
+    """a row of the list price tables: what a unit brought at each level in % of usual before the cut"""
+    es = [e for e in moments if all(e['sales'].get((w, units)) for w, _ in RISE_LEVELS)]
+    if len(es) < RISE_FEWEST:
+        return [name, units, len(es)] + ['-'] * len(RISE_LEVELS)
+    out = [name, units, len(es)]
+    for way, _ in RISE_LEVELS:
+        strict, marked = ([e['sales'][(way, units)][w] / (1 - AH_CUT) / e['usual'] for e in es] for w in (0, 1))
+        out.append('%.0f / %.0f / %.0f' % (100 * statistics.mean(strict), 100 * statistics.mean(marked),
+                                           100 * statistics.median(marked)))
+    return out
+
+
+def _step_row(name, units, moments):
+    """a row of the calibration: what each rule counts a unit at and what the unit brought (marked), in % of usual"""
+    if len(moments) < RISE_FEWEST:
+        return [name, units, len(moments)] + ['-'] * 5
+
+    def counts(which):
+        return '%.0f%%' % (100 * statistics.mean(e['prices'][units][which] / e['usual'] for e in moments))
+
+    def brought(which):
+        return '%.0f%%' % (100 * statistics.mean(sale_at(e, e['prices'][units][which], units, 1) / (1 - AH_CUT) / e['usual']
+                                                 for e in moments))
+    return [name, units, len(moments), counts('cap'), brought('cap'), counts('rule'), brought('rule'), brought('half')]
+
+
+def rise_picks(moments, units, profit):
+    """(the moments the cap at RISE_OVER picks, those the rule of FM.WEEK picks)"""
+    cap, rule = [], []
+    for e in moments:
+        p = e['prices'][units]
+        if rise_pick(e, p['cap'], min(p['cap'], e['usual']), units, profit):
+            cap.append(e)
+        if rise_pick(e, p['rule'], min(p['rule'], e['history'] or math.inf), units, profit):
+            rule.append(e)
+    return cap, rule
+
+
+def cmd_rises(m, args):
+    week = _week_or_exit(args)
+    data = RiseData(m, args.older)
+    if not data.recipes:
+        sys.exit('No recipes found: ForeverArtisan_*.lua must lie next to %s.' % m.sv_path)
+    items = hours = above = ever = 0
+    rises, moments, fit = [], [], []
+    for c, scans in data.crafts():
+        h, a, r = price_rises(c)
+        items, hours, above, ever = items + 1, hours + h, above + a, ever + (a > 0)
+        rises += r
+        seen = craft_moments(c, scans)
+        fit += usual_fit(c, seen)
+        moments += listed_moments(c, seen, week)
+    if not hours:
+        print('No crafted product with a usual price and %d records.' % RISE_RECORDS)
+        return
+    print('%d saved cop%s, %d craft scans, %d crafted products' % (data.copies, 'y' if data.copies == 1 else 'ies',
+                                                                 len(data.scans), items))
+    print('\n== Rises over %.0f%% of the usual price' % (100 * RISE_OVER))
+    _say('%d of %d product-hours (records with a listing and a usual price) stood over it: %.1f%%, on %d products. %d '
+         'rises from under it.' % (above, hours, 100 * above / hours, ever, len(rises)))
+    table(_rise_rows(rises), ['rises', 'n', 'price', 'hours over it', 'after 8h', 'after 24h', 'after 72h', 'held 24h',
+                              'fell back'])
+    _say('Medians, in %% of the usual price of the rise\'s start. Held: still over %.0f%% a day later; fell back: at '
+         '%.0f%% or under.' % (100 * RISE_OVER, 100 * RISE_BACK))
+
+    def over(lo, hi):
+        return [e for e in moments if lo * e['usual'] < e['now'] <= hi * e['usual']]
+    print('\n== What a unit brought by its list price: %d moments of %d products' % (len(moments),
+                                                                                 len({e['key'] for e in moments})))
+    _say('One moment in %d hours per product; each cell strict mean / marked mean / marked median in %% of the usual '
+         'price, before the AH cut. Listed at the usual price, part of the way from it to the cheapest and 1c under it, '
+         'behind the units already under that price; %d listings of 8 covered hours, relisted 1c under the market, each '
+         'unit left losing its deposit. What is left counts at %.0f%% of its price (strict) or at the market\'s price '
+         'then (marked).' % (RISE_EVERY // 3600, FLIP_ROUNDS, 100 * FLIP_HAIRCUT))
+    levels = [name for _, name in RISE_LEVELS]
+    table([_level_row(name, n, over(lo, hi)) for name, lo, hi in RISE_SIZES for n in RISE_UNITS],
+          ['cheapest now', 'units', 'moments'] + levels)
+    name, lo, hi = RISE_SIZES[1]
+    print('\nThe cheapest at %s of usual, by the buyers of 8 hours:' % name)
+    risen = over(lo, hi)
+    table([_level_row(name, n, [e for e in risen if a <= e['buyers'] < b]) for name, a, b in RISE_BUYERS
+           for n in RISE_UNITS], ['buyers', 'units', 'moments'] + levels)
+
+    print('\n== The price a craft counts at: FM.WEEK against the cap at %.0f%%' % (100 * RISE_OVER))
+    _say('The picks your Profit rule takes at the scan\'s material cost, without a loss at the usual price (cap) or at '
+         'the history (rule). Cap: a craft over %.0f%% of usual counts and is listed at the usual price. Rule: '
+         'FM.JudgedPrice with the constants of trade/Week.lua (%.0f%% of the rise over the history by the units bought '
+         'in 8 hours, at most %.0f%% of it), listed at the price it counts at; halfway: listed as if buyers were '
+         'enough. Gold: the picks of %s or less. Return and lose: the strict count.'
+         % (100 * RISE_OVER, 100 * week['NOW'], 100 * week['CAP'], money(RISE_GOLD_MOST)))
+    profit = _profit_rule(m.settings)
+    for e in moments:
+        e['prices'] = {n: rule_prices(e, n, week) for n in RISE_UNITS}
+
+    def cell(es, which, n):
+        k, _, _, back, lose = _pick_stats(es, which, n)
+        return '%d, %s, %.0f%%' % (k, _ratio(back), 100 * lose) if k else '0'
+    out = []
+    for n in RISE_UNITS:
+        cap, rule = rise_picks(moments, n, profit)
+        both = {id(e) for e in cap} & {id(e) for e in rule}
+        new, dropped = ([e for e in es if id(e) not in both] for es in (rule, cap))
+        for name, es, which in (('cap', cap, 'cap'), ('rule', rule, 'rule'), ('rule, listed halfway', rule, 'half')):
+            k, strict, marked, back, lose = _pick_stats(es, which, n)
+            out.append([name, n, k, '%+.0fg' % (strict / 10000), '%+.0fg' % (marked / 10000), _ratio(back),
+                        '%.0f%%' % (100 * lose) if k else '-', cell(new, which, n) if which != 'cap' else '',
+                        cell(dropped, 'cap', n) if which != 'cap' else ''])
+    table(out, ['counted by', 'units', 'picks', 'gold strict', 'gold marked', 'median return', 'lose',
+                'new picks: n, median, lose', 'dropped picks: n, median, lose'])
+    print('\nWhat a unit counts at against what it brought (marked), means in % of the usual price:')
+    table([_step_row(name, n, over(lo, hi)) for n in RISE_UNITS for name, lo, hi in RISE_STEPS],
+          ['cheapest now', 'units', 'moments', 'cap counts', 'brought', 'rule counts', 'brought', 'halfway brought'])
+
+    print('\n== The usual price against the median cheapest price of the next 72 hours')
+    out = []
+    for name, lo, hi in [('%d' % d, d, d) for d in range(USUAL_MIN_DAYS, USUAL_DAYS + 1)] + [('all', 0, USUAL_DAYS)]:
+        rs = [r for r in fit if lo <= r[0] <= hi]
+        out.append([name, len(rs)] + ([x for col in (1, 2) for x in (
+            _ratio(statistics.median(r[col] for r in rs) - 1),
+            '%.0f%%' % (100 * sum(1 for r in rs if r[col] > RISE_OVER) / len(rs)))] if rs else ['-'] * 4))
+    far = 'over %.0f%%' % (100 * RISE_OVER)
+    table(out, ['days of history', 'product-days', 'usual price', far, 'the upper middle day', far])
+    _say('Medians of how far it lay off, one moment a day per product, the days before the last %d at their average '
+         'cheapest listing as in the game, which keeps an item\'s records 72 hours. The usual price takes the lower one in the middle '
+         'of an even number of days since FRV-781; the upper middle day is what it took before.' % RISE_KEPT)
+
+
 # --------------------------------------------------------------------------- main
 
 
@@ -5673,14 +6546,34 @@ def main(argv=None):
     p.add_argument('--older', action='extend', nargs='+', metavar='PATH', help=older_help)
     p.add_argument('--feed', help="ForeverMarket_Feed's Feed.lua: its list of random suffix items (default: the feed "
                                   'AddOn next to --addon)')
+    p = sub.add_parser('weeks', help="a recipe's weighted week (FM.WEEK) against today's price, how a crafted item's "
+                                     'price comes back after a fall, and your pace on crafted gear (FRV-724, FRV-753)')
+    p.add_argument('--weights', type=float, nargs=2, metavar=('RECENT', 'OLDER'),
+                   help="the weights of the last 3 days and of the 4 before (default: FM.WEEK's, 100 50)")
+    p.add_argument('--share', type=float, help="the share of the weighted days in profit (default: FM.WEEK's, 0.8)")
+    p.add_argument('--min-profit', dest='min_profit', metavar='MONEY', help='the least profit of a piece (default 50s)')
+    p.add_argument('--rows', type=int, default=30, help='items in the pace table')
+    p.add_argument('--older', action='extend', nargs='+', metavar='PATH', help=older_help)
+    p = sub.add_parser('rises', help="a craft's price over its usual one (FRV-776, FRV-785): how long a rise lasts, "
+                                     'what units listed into it brought by their list price, the rule of FM.WEEK '
+                                     'against the cap at 125%%, and how well the usual price fits the next 3 days')
+    p.add_argument('files', nargs='*', metavar='PATH',
+                   help='ForeverMarket.lua (default: --sv, else the one found), then older copies of it')
+    p.add_argument('--older', action='extend', nargs='+', metavar='PATH', help=older_help)
     args = ap.parse_args(argv)
+    if getattr(args, 'files', None):
+        # the first file is the one to read unless --sv names it
+        files = list(args.files)
+        args.sv = args.sv or files.pop(0)
+        args.older = files + (args.older or [])
 
     addon, sv = find_paths(args)
     args.addon, args.sv = addon, sv
     market = Market(sv, args.realm, args.char)
     {'summary': cmd_summary, 'item': cmd_item, 'price': cmd_price, 'movers': cmd_movers, 'sales': cmd_sales,
      'craft': cmd_craft, 'flips': cmd_flips, 'room': cmd_room, 'listings': cmd_listings,
-     'waits': cmd_waits, 'holds': cmd_holds, 'levels': cmd_levels}[args.cmd](market, args)
+     'waits': cmd_waits, 'holds': cmd_holds, 'levels': cmd_levels, 'weeks': cmd_weeks,
+     'rises': cmd_rises}[args.cmd](market, args)
 
 
 if __name__ == '__main__':
