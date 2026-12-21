@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tools/fm_analyze.py's `waits` (FRV-127), the price dips behind Picks' Craft and wait measured again: Picks.lua's wait
 table read from the file, the dips of a made-up series (one at a time, back at 95% of usual, a dip not back censored
-where its records end), the cell of a dip in Picks' order, the Kaplan-Meier chance and median with censoring, the
+where its records end, only with a price on all 7 days before, the newest days' from their records: FRV-795), the cell of a dip in Picks' order, the Kaplan-Meier chance and median with censoring, the
 materials' price at a moment (the vendor's when cheaper, the usual price for a thin cheapest, none from a stale record)
 and the three ways a dip of a crafted product earned. Standard library only; run from the repository root
 (tests/run.sh).
@@ -112,6 +112,37 @@ class Dips(unittest.TestCase):
         self.assertEqual(fa.wait_dips(series([100, 91, 100])), [])
         self.assertEqual(fa.wait_dips(series([100, 80], lows={})), [])   # no usual price, no dip
         self.assertEqual(fa.wait_dips(series([100, 80], commodity=True))[0]["kind"], "c")
+
+    def newest_days(self, first, lows):
+        """hourly records at 100 of the days `first` to DAY, on DAY a dip to 80 at its third hour; lows: the rolled up days"""
+        start = fa.EPOCH + first * 86400
+        n = (DAY - first) * 24 + 5
+        recs = {start + i * 3600: (100, 20, 2) for i in range(n)}
+        self.at = start + (n - 3) * 3600
+        recs[self.at] = (80, 20, 2)
+        return fa.WaitSeries("1", recs, {d: 100 for d in lows}, False)
+
+    def test_a_dip_of_the_newest_day(self):
+        # FRV-795: the AddOn has no rollup of the last 3 days yet, their records are their price
+        s = self.newest_days(DAY - 3, range(DAY - 7, DAY - 3))
+        self.assertTrue(s.full_week(self.at))
+        got = fa.wait_dips(s)
+        self.assertEqual([x["t"] for x in got], [self.at])
+        self.assertAlmostEqual(got[0]["depth"], 0.2)
+        # the same dip with a price on 6 of the 7 days: Picks would not wait for it
+        s = self.newest_days(DAY - 3, range(DAY - 6, DAY - 3))
+        self.assertFalse(s.full_week(self.at))
+        self.assertEqual(fa.wait_dips(s), [])
+        self.assertEqual(s.usual(self.at), 100)          # a material's usual price needs 3 days as before
+
+    def test_a_day_of_records_alone(self):
+        # its price is the median of its records (the upper of two), a rollup of the day goes first
+        recs = {fa.EPOCH + 9 * 86400 + h * 3600: (p, 20, 2) for h, p in enumerate((90, 120, 100, 300))}
+        self.assertEqual(fa.WaitSeries("1", recs, {}, False).days, {9: 120})
+        self.assertEqual(fa.WaitSeries("1", recs, {9: 50, 8: 60}, False).days, {8: 60, 9: 50})
+        rolled = {8: 60}
+        fa.WaitSeries("1", recs, rolled, False)
+        self.assertEqual(rolled, {8: 60})                # the caller's rollups stay as they were
 
     def test_cell(self):
         def cell(q5, qty, ratio):

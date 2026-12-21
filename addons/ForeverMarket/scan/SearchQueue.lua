@@ -99,9 +99,12 @@ local WATCH_REST = 120    -- ... and this long after one that got no answer
 -- check is in the log already, this AH visit. requestSent: when the last of them went
 -- out; reading: [sig] = an answered request whose rows are not read yet; ended: [id] = { [who] = { how, at } } of the
 -- asker's last request of the item; worked: the form of an item sold per auction that brought listings last, this session;
--- over: [sig] = the request that ended without an answer, for one that comes later still (LATE_WAIT)
+-- over: [sig] = the request that ended without an answer, for one that comes later still (LATE_WAIT); parts: [sig] = the
+-- searches of one variant for a check of the whole item that brought no answer yet: { of = the check, at = when the last one
+-- went out, n = how many, suffix, level (of its key) }; lone: [sig] = { of = the check while it runs, else nil, suffix }: such
+-- an answer came late, and its rows are not read yet (FRV-792)
 local Q = { lastSent = 0, waiting = nil, requests = {}, requestSent = 0, ticker = nil, reading = {}, ended = {}, worked = nil, over = {},
-    watch = nil, listAt = nil, logged = {}, credit = BURST, creditAt = 0 } -- credit: the searches saved up at creditAt (FM.SearchAllowed)
+    parts = {}, lone = {}, watch = nil, listAt = nil, logged = {}, credit = BURST, creditAt = 0 } -- credit: the searches saved up at creditAt (FM.SearchAllowed)
 FM.searchQueue = Q -- for the tests
 
 -- The searches saved up by now, under 0 after a row of other callers' searches
@@ -674,15 +677,41 @@ function FM.SearchSend(key, who, kind, form, variantKey)
     return itemID, now, form, itemKey.itemLevel or 0
 end
 
+-- The search of one variant for a check of the whole item that this answer is of: one that brought none yet, of the last
+-- LATE_WAIT seconds; nil without one
+local function PartOf(sig, level)
+    local part = Q.parts[sig]
+    if not part or GetTime() - part.at > LATE_WAIT or (level and part.level and level ~= part.level) then return nil end
+    part.n = part.n - 1
+    if part.n < 1 then Q.parts[sig] = nil end
+    return part
+end
+
+-- Whether a check is not over: it waits for its turn, its search is on its way or an answer of it is read next
+local function Goes(r)
+    if r == Q.watch or Q.waiting and Q.waiting.request == r then return true end
+    for _, waiting in ipairs(Q.requests) do
+        if waiting == r then return true end
+    end
+    for _, read in pairs(Q.reading) do
+        if read == r then return true end
+    end
+    return false
+end
+
 -- A result of this item came in: its wait is over, its rows are read next (scan/Search.lua). An answer that comes after
--- its time, while the request waits to go out once more, is taken too; one after the request's end is only logged ("late").
+-- its time, while the request waits to go out once more, is taken too, also for a watched item's check, which waits for its
+-- turn (FRV-792); one after the request's end is only logged ("late"). A check of the whole item that went on to another
+-- variant meanwhile takes the listings of the late one all the same (Q.lone, FM.SearchRead)
 -- item: its ID, or the item key of one variant's answer. level: the item level of the answer's key (an item sold per
 -- auction), which tells the search it answers
 function FM.SearchAnswered(item, level)
     local w, sig = Q.waiting, Sig(item)
+    local part = PartOf(sig, level)
     local r
     if w and w.sig == sig then
         Q.waiting, r = nil, w.request
+        part = nil
     else
         for i, waiting in ipairs(Q.requests) do
             if waiting.tries > 0 and waiting.sig == sig then
@@ -690,7 +719,14 @@ function FM.SearchAnswered(item, level)
                 break
             end
         end
+        local watch = Q.watch
+        if not r and watch and watch.ready and watch.tries > 0 and watch.sig == sig then
+            r = watch
+            r.ready = nil
+        end
     end
+    -- (by itself it says nothing of the whole item: FM.SearchPart, FM.SearchPartOfItem)
+    Q.lone[sig] = part and not r and { of = Goes(part.of) and part.of or nil, suffix = part.suffix } or nil
     local over = Q.over[sig]
     Q.over[sig] = nil
     if r then
@@ -719,22 +755,43 @@ end
 -- variant's (scan/Search.lua, before it keeps the answer)
 function FM.SearchWants(itemKey)
     local r = Q.reading[Sig(itemKey)]
+    if not r and Q.lone[Sig(itemKey)] then return Q.lone[Sig(itemKey)].of ~= nil, nil end
     if not (r and r.suffix) then return false, nil end
     local known = r.bonus and FM.VariantKeyOf(FM.ItemIDFromKey(r.key), r.bonus)
     return true, known and known.suffix == r.suffix and r.bonus or nil
 end
 
--- Whether an answer of the item's key without a suffix is only one part of a check of its variants (FRV-759)
+-- Whether an answer of the item's key without a suffix is only one part of a check of its variants (FRV-759), also one that
+-- came too late for that check (FRV-792)
 function FM.SearchPart(itemID)
     local r = Q.reading[itemID]
-    return r ~= nil and r.suffix == 0
+    if not r then return Q.lone[itemID] ~= nil end
+    return r.suffix == 0
 end
 
 -- Whether an answer of this variant's key is one part of a check of the item as a whole: its price watch waits for what the
--- check puts together (FM.SearchUnion), as the live entry may still hold listings of the variants not read yet (FRV-778)
+-- check puts together (FM.SearchUnion), as the live entry may still hold listings of the variants not read yet (FRV-778);
+-- one that came too late for its check tells the watch nothing either (FRV-792)
 function FM.SearchPartOfItem(itemKey)
-    local r = Q.reading[Sig(itemKey)]
-    return r ~= nil and r.union ~= nil
+    local sig = Sig(itemKey)
+    local r = Q.reading[sig]
+    if not r then return Q.lone[sig] ~= nil end
+    return r.union ~= nil
+end
+
+-- The listings of one variant's answer (item: its key or the item's ID, list, bids) join the check of the whole item
+local function AddPart(r, suffix, item, list, bids)
+    local u = r.union
+    local bonus = type(item) == "table" and FM.VariantBonus(item) or ""
+    for from, into in pairs({ [list or {}] = u.rows, [bids or {}] = u.bids }) do
+        for _, row in ipairs(from) do
+            row.bonus = row.bonus or bonus
+            into[#into + 1] = row
+        end
+    end
+    u.read = u.read + 1
+    r.past = r.past or {}
+    r.past[suffix] = "read"
 end
 
 -- What an answer of this item held (scan/Search.lua, once it is kept): rows, whether that is all of them, and whether
@@ -743,24 +800,19 @@ end
 function FM.SearchRead(item, rows, full, stored, list, bids)
     local sig = Sig(item)
     local r = Q.reading[sig]
-    if not r then return end
+    local lone = Q.lone[sig]
+    Q.lone[sig] = nil
+    if not r then
+        -- (a late one, FRV-792: never twice in one check)
+        local of = lone and lone.of
+        if of and stored and not (of.past and of.past[lone.suffix] == "read") then AddPart(of, lone.suffix, item, list, bids) end
+        return
+    end
     Q.reading[sig] = nil
     Log(r, rows > 0 and "rows" or "empty", rows, full)
     if r.call == "i" and rows > 0 and r.form ~= "other" and not r.suffix then Q.worked = r.form end
     if rows == 0 and full and r.call == "i" then r.itemEmpty = true end
-    local u = r.union
-    if u and stored then
-        local bonus = type(item) == "table" and FM.VariantBonus(item) or ""
-        for from, into in pairs({ [list or {}] = u.rows, [bids or {}] = u.bids }) do
-            for _, row in ipairs(from) do
-                row.bonus = row.bonus or bonus
-                into[#into + 1] = row
-            end
-        end
-        u.read = u.read + 1
-        r.past = r.past or {}
-        r.past[r.suffix] = "read"
-    end
+    if r.union and stored then AddPart(r, r.suffix, item, list, bids) end
     SearchOver(r, not stored and "silent" or rows > 0 and "answered" or "empty")
 end
 
@@ -903,6 +955,10 @@ local function Send(r)
     if level then
         r.levels = r.levels or {}
         r.levels[level] = went
+    end
+    if sent and r.union then
+        local part = Q.parts[r.sig]
+        Q.parts[r.sig] = { of = r, at = now, n = (part and now - part.at <= LATE_WAIT and part.n or 0) + 1, suffix = r.suffix, level = level }
     end
     if sent then
         Q.waiting.request = r
@@ -1230,7 +1286,7 @@ end)
 
 FM.On("AUCTION_HOUSE_CLOSED", function()
     Q.requests, Q.waiting, Q.reading, Q.ended, Q.over = {}, nil, {}, {}, {}
-    Q.watch, Q.listAt, Q.logged = nil, nil, {}
+    Q.watch, Q.listAt, Q.logged, Q.parts, Q.lone = nil, nil, {}, {}, {}
     if Q.ticker then
         Q.ticker:Cancel()
         Q.ticker = nil

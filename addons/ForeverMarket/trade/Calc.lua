@@ -2657,12 +2657,13 @@ end
 -- pick even with it, FRV-243; pickMinSlots: the places a
 -- dynamic count's minimum score is counted over when more than its picks, pickLeft: the picks of the plan before that
 -- this one dropped and why, FRV-282; pickFormula: the Picks formula it was made with, FRV-368; pickMoved: the last change
--- of the data it read, FM.DataUnread, FRV-721; pickLinked: the links between its picks its totals count, FRV-722)
+-- of the data it read, FM.DataUnread, FRV-721; pickLinked: the links between its picks its totals count, FRV-722;
+-- pickSoldBack: its crafts from held materials alone, whose finished units the next plans still list, FRV-792)
 local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy", "pickRank", "pickExtra", "pickPlan",
     "pickNeed", "pickDeposits", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
     "pickStock", "pickRecipes", "pickEdit", "pickOwned", "pickFrozenNeed", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
     "pickSpent", "pickPlaces", "pickShare", "pickDynamic", "pickCountWhy", "pickWide", "pickMinSlots", "pickLeft", "pickFormula",
-    "pickSettings", "pickInputs", "pickWait", "pickMoved", "pickLinked" }
+    "pickSettings", "pickInputs", "pickWait", "pickMoved", "pickLinked", "pickSoldBack" }
 FM.PICK_FIELDS = PICK_FIELDS
 
 -- The craft numbers "Past 3 days" averages stay the latest scan's alone (FRV-196): a row a material's reference
@@ -3625,7 +3626,7 @@ function FM.StartTrade(planOnly)
             for _, key in ipairs(completed or {}) do pass.completed[#pass.completed + 1] = key end
             local units = FM.UnitsHeld and FM.UnitsHeld() or nil -- yours as it begins (a light pass: what came since)
             FM.ComputePicks(out, { view = view, sources = sources, now = now, nowMinutes = nowMinutes, carry = carry,
-                set = FM.KeptSetPicks(), frozen = frozen, onStep = PassPart, timing = timing,
+                set = FM.KeptSetPicks(), frozen = frozen, soldBack = held and held.pickSoldBack, onStep = PassPart, timing = timing,
                 alive = function() return GoesOn(mine) end }, function(err)
                 if err then return fail(err) end
                 -- when, and with which snapshot, listings and stock, this plan was made (the summary line, Refresh's
@@ -3861,7 +3862,7 @@ local function ReplanContext(trade, r, view)
     return { view = view or PlanView(r.last), sources = FM.sources or FM.BuildSources(), now = now, nowMinutes = Minutes(now),
         carry = next(carry) and carry or nil, set = FM.SetPickList and FM.SetPickList() or nil, owned = trade.pickOwned,
         frozen = FM.FrozenPickList and FM.FrozenPickList() or nil, -- your frozen picks keep their places (FRV-404)
-        asOf = asOf, funds = trade.pickFunds, removed = trade.pickRemoved, listed = trade.pickListed,
+        asOf = asOf, funds = trade.pickFunds, removed = trade.pickRemoved, listed = trade.pickListed, soldBack = trade.pickSoldBack,
         -- an edit keeps the plan's count, like its budget and moment (FRV-268): only a new plan chooses it anew
         dynamic = trade.pickDynamic == true, slots = trade.pickSlots,
         countWhy = trade.pickDynamic == true and trade.pickCountWhy or nil,
@@ -4188,7 +4189,7 @@ do
             return a.pos < b.pos
         end)
         return { view = PlanView(r.last), sources = trade.rowsOf.sources, now = now, nowMinutes = Minutes(now), carry = trade.pickCarry,
-            set = set, frozen = frozen, removed = trade.pickRemoved, beforePicks = false,
+            set = set, frozen = frozen, removed = trade.pickRemoved, beforePicks = false, soldBack = trade.pickSoldBack,
             dynamic = trade.pickDynamic == true, slots = trade.pickSlots, countWhy = trade.pickCountWhy,
             minSlots = trade.pickMinSlots, formula = trade.pickFormula,
             light = { only = only, stock = stock, after = after, share = trade.pickShare, places = trade.pickPlaces,

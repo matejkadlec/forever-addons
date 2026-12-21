@@ -115,7 +115,8 @@ local _, FM = ...
 --     "Exclude stock for crafting"
 --   * a craft that earns too little at the AH's material prices while you hold materials for at least one of it (FRV-782:
 --     heldLook, the HeldLook of Candidates and EvaluateKind) is judged from those alone, at what they bring sold back
---     (StockValue): a pick of at most the crafts they cover when it earns your minimum, else its reason names both numbers
+--     (StockValue): a pick of at most the crafts they cover when it earns your minimum, else its reason names both numbers.
+--     Its finished units are a Stock pick at that cost once no materials are left for another craft (FRV-792: P.soldBack)
 --   * room on the AH (1.19): a batch is at most a share of what circulates of the item in 24h (the table's
 --     C/24h, default 25%); what you already list on all your characters (FM.OwnListings: the auction lists and the
 --     posts since) comes off the batch. No room for one craft or one unit = no pick. Your bags and bank do not touch it
@@ -2108,6 +2109,8 @@ end
 -- tied up longer, the score counts 8 / (8 + the hours). The units of a Dip (w.dip: bought for a Dip pick, held of a
 -- Dip or of a Buy-out the gold cannot pay for) count their listing as the Dip's own Expected does (FRV-344)
 -- gone: units its plan crafted that are no longer here (listed or sold): they count in the pick's profit (FRV-635)
+-- Units of a craft a plan made from held materials alone (P.soldBack, FRV-792) cost what those brought sold back, as in
+-- the pick that made them: neither what you paid for the materials nor what one more would cost now
 -- In a risen market its units count at the price for that many (FRV-784) and list at row.listAt (FRV-783)
 local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, w, gone)
     local commodity = d.commodity
@@ -2116,6 +2119,10 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
     local q, share = Share(row, d, n, b.listed, (w and not w.dip) and w.T or row.listAt or sell)
     local sellNet = sell * (1 - AH_CUT)
     local paidUnit, known = HeldUnit(row.key, n, unitCost)
+    local sold = c.stockOnly and P.soldBack[row.key] or nil
+    if sold then
+        paidUnit, known, gone = sold.cost, 0, math_max(0, sold.units - n)
+    end
     local m, expected, listAt
     if w and w.dip then
         -- FM.FlipOutcome's Dip (FRV-341): with P48 each unit of its one listing brings what such listings brought once the
@@ -2170,7 +2177,7 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
     if not (w and w.dip) then list[#list + 1] = { "l", "Sells", string_format("about %d%% in 8h", Pct(q)) } end
     if risen then list[#list + 1] = { "l", "Price risen", risen } end
     list[#list + 1] = { "l", "Profit per item", M(m) .. GREY .. "  against " .. M(paidUnit) .. (known > 0 and (": "
-        .. HeldBasisText(n, known)) or " for one more now") .. "|r" }
+        .. HeldBasisText(n, known)) or sold and ": what the materials you held brought sold back" or " for one more now") .. "|r" }
     -- (the listing now: its share at the price now)
     if w then WaitLines(list, row, w, nil, nil, (ListingExpected(n, sellNet - paidUnit, b.dep,
         (Share(row, d, n, b.listed, row.listAt or row.sell))))) end
@@ -3735,7 +3742,10 @@ local function Candidates(out, why, Break, only)
             return nil, "a material has no price"
         end
         if TooLittle(row) then heldLook = HeldLook(row, foreign, stationsOk and not stationOver and not stationNone) end
-        if TooLittle(row) and not heldLook and not MayWait(row) then
+        -- (FRV-792) units you still hold of a craft a plan made from held materials alone: their listing stays the pick
+        -- once no materials are left for another one
+        local finished = holder and row.learned and not foreign and P.soldBack[row.key] ~= nil
+        if TooLittle(row) and not heldLook and not finished and not MayWait(row) then
             local makes = FM.CraftYield(row.craft)
             return nil, UnderProfit((row.profit or 0) / makes, row.cost / makes)
         elseif not FM.CraftInProf(row.craft, P.prof) then
@@ -3774,6 +3784,10 @@ local function Candidates(out, why, Break, only)
             else
                 return { kind = "level", row = row, learnCost = 0, station = stationOver, none = stationNone }
             end
+        elseif finished and TooLittle(row) and not heldLook and not MayWait(row) then
+            local makes = FM.CraftYield(row.craft)
+            return { kind = "craft", row = row, stockOnly = true, stockOf = holder,
+                stockWhy = UnderProfit((row.profit or 0) / makes, row.cost / makes) }
         elseif row.learned then
             -- too little now, but listed later at 95% of its usual price it would earn: only a wait can make it a pick.
             -- buyStation: the station the plan buys for it (FRV-407: picks that need the same one share it)
@@ -4057,7 +4071,20 @@ local function EvaluateKind(c)
         if not ok then error(pick, 0) end
         return pick, why
     end
-    if c.heldOnly then return HeldLook() end
+    -- (FRV-792) No pick of a craft a plan made from held materials alone (the look above finds none left, or they bring more
+    -- sold back; no wait either): the units of it you still hold are listed, without them the reason stays
+    local function Finished(pick, why)
+        if pick or c.kind ~= "craft" or c.stockOnly or c.set or not P.soldBack[c.row.key] or HeldOf(c.row.key) <= 0 then
+            return pick, why
+        end
+        local dipOnly = c.dipOnly
+        c.stockOnly, c.stockWhy, c.dipOnly = true, why, nil
+        local ok, held = pcall(Craft)
+        c.stockOnly, c.stockWhy, c.dipOnly = nil, nil, dipOnly
+        if not ok then error(held, 0) end
+        return held, why
+    end
+    if c.heldOnly then return Finished(HeldLook()) end
     local pick, why = Craft()
     if not pick and c.heldLook then
         -- it could wait, but that gives no pick: what you hold may earn now
@@ -4090,7 +4117,7 @@ local function EvaluateKind(c)
         FM.PicksHolder(c.orStock.stockOf)
         pick = Craft(c.orStock)
     end
-    return pick, why
+    return Finished(pick, why)
 end
 
 -- The deposit of a pick's listing (FRV-250): its units for 8h, as Deposit8 reads them (the deposits you paid, else the
@@ -4284,6 +4311,12 @@ do
         return P.rest
     end
 
+    -- What the plan before noted of a craft made from held materials alone (P.soldBack, FRV-792)
+    local function SoldBack(key)
+        local e = P.soldBack[key]
+        return e and " sold back " .. e.cost .. " " .. e.units or ""
+    end
+
     -- What an item (sk, as noted in P.asked) answers now, in one text: your units and where they are, what the plan so far
     -- took of them and of its listings; the item itself also what you list of it, sold, paid and pay as deposit. The first
     -- part is the same for the whole plan (P.answers). A table: the vendor a step names (FM.PicksAtVendor)
@@ -4393,7 +4426,7 @@ do
     -- The candidate of a craft's row, or nil and why none is: make(base) makes it
     function FM.PicksCandidate(out, base, make)
         local e = FM.PicksKept(out, base)
-        local rest = Rest() .. (FM.IsExcluded(base.key) and " x " or " ") .. tostring((FM.TableRarityHidden("picks", base.key)))
+        local rest = Rest() .. SoldBack(base.key) .. (FM.IsExcluded(base.key) and " x " or " ") .. tostring((FM.TableRarityHidden("picks", base.key)))
         if not (e.asked and e.rest == rest and SameAnswers(e.asked)) then
             FM.TimingCount(P.timing, "cands")
             local c, why, asked = Noted(make, base, { base })
@@ -4409,7 +4442,7 @@ do
     -- What judging reads of the plan's state: the gold and what one pick may take of it, the tools and stations bought
     local function State(c)
         local list = { Rest(), P.perPick, P.budget, P.budgetLeft, P.goldLeft, P.goldAhead, P.places, P.slots, P.minScore,
-            tostring(P.heldOnly), tostring(c.heldWhy) }
+            tostring(P.heldOnly), tostring(c.heldWhy), SoldBack(c.row.key) }
         local tools = {}
         for name in pairs(P.toolsBought) do tools[#tools + 1] = name .. "=" .. tostring(P.stationBuyer[name]) end
         table_sort(tools)
@@ -6442,6 +6475,7 @@ local function StartPass(ctx)
         least = {}, -- the item tooltip's cost info of an item you hold (SellAtLeastNote, FRV-134)
         want = {}, -- what each set pick still makes or buys of your number, by key (FRV-188)
         removed = {}, -- the items you removed from this plan (FRV-188, Remove from Picks)
+        soldBack = type(ctx.soldBack) == "table" and ctx.soldBack or {}, -- FM.PicksSoldBack of the plan before (FRV-792)
         answers = {}, -- what your items answer, by stock key (FRV-770)
         timing = ctx.timing } -- the run its evaluations are counted in (/fm perf, FRV-564)
     for key in pairs(type(ctx.removed) == "table" and ctx.removed or EMPTY) do P.removed[key] = true end
@@ -6634,8 +6668,28 @@ function FM.ComputePicks(out, ctx, done)
     FM.NextFrame(Later, ctx.timing, ctx.alive)
 end
 
+-- The crafts whose finished units a later plan still lists (FRV-792, out.pickSoldBack, passed on as ctx.soldBack): { [key] =
+-- { cost = what the materials of one unit brought sold back, units = of its whole pick, char = its crafter } } of the
+-- picks made from held materials alone (one out of scope too: you may craft it all the same), and those of the plan
+-- before while you hold or list units of them
+function FM.PicksSoldBack(picks)
+    local out = {}
+    for key, e in pairs(P.soldBack) do
+        FM.PicksHolder(e.char)
+        if SellableOf(key) > 0 or Yours(key) > 0 then out[key] = e end
+    end
+    FM.PicksHolder(nil)
+    for _, p in ipairs(picks) do
+        if p.soldBack and p.unitCost then
+            out[p.key] = { cost = p.unitCost, units = p.profitUnits or p.target or 0, char = p.char }
+        end
+    end
+    return out
+end
+
 -- The work of a plan (FM.ComputePicks runs it, as a coroutine).
--- ctx = { view, sources, now, nowMinutes, carry (FRV-104), set = FM.SetPickList() (FRV-188), and for a plan made again
+-- ctx = { view, sources, now, nowMinutes, carry (FRV-104), set = FM.SetPickList() (FRV-188), soldBack = the pickSoldBack of
+-- the plan before (FRV-792), and for a plan made again
 -- after an edit asOf, owned, funds, removed; light: a plan that is held is read again (FRV-768, FM.PlanPin) }. A plan that fills fewer places than Y with gold left is planned again
 -- (FRV-240): this function once more, as a step of its own, with ctx.again = { pass, places (the places it filled), keep
 -- (its picks that could not use more), short (why the first pass had fewer picks than Y) }; out has the last pass's picks
@@ -7964,6 +8018,7 @@ function FM.PlanPass(out, ctx)
         FM.PicksOnlyWith(picks)
         for _, p in ipairs(levels) do Finish(p) end
         out.picks = picks
+        out.pickSoldBack = FM.PicksSoldBack(picks)
         -- your bags and bank as this plan read them, for the plan made again after an edit (FRV-154, FRV-188)
         out.pickOwned = P.owned
         Totals(out) -- the plan's totals for the summary line: its picks, the gold it needs, the sum of its Expected

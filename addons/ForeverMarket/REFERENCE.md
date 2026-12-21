@@ -3122,7 +3122,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       your minimum, the minimum it misses follows
     * Example, the Gloves of 2026-12-20: 5g 34s 47c a craft on the AH, yours for 9 bring 5g 07s 62c a craft sold back. At a
       price of 5g 22s 52c (4g 96s 39c after the cut) no pick: selling the materials brings more. At 6g (5g 70s) a pick of 9
-    * Nothing held, or not enough for one craft: judged as before, a pick in progress too. Never with "Exclude stock for
+    * All crafted (1.212, FRV-792): while you hold finished units of such a pick they stay in the plan as a Stock pick, at
+      what their materials brought sold back ("Profit per item: 62s 39c against 5g 7s 61c: what the materials you held
+      brought sold back"), so by the same numbers as the pick that made them. Until 1.211 the next plan dropped them with
+      "under your minimum profit per item". The plan keeps that cost and the pick's units in `pickSoldBack`
+      (`FM.PicksSoldBack`), passes it to the next plan, and forgets it once you neither hold nor list a unit
+    * Neither materials for a craft nor finished units held: judged as before, a pick in progress too. Never with "Exclude stock for
       crafting" or "Exclude crafting", for a recipe to learn, nor where a tool or a station would have to be bought. The
       same in a plan you ask for and one that is made by itself. `HeldLook` in `Candidates` and `EvaluateKind`
       (`trade/Picks.lua`), tests `picks_test.lua`
@@ -3735,7 +3740,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 
     The tooltip's last section "Luck (rare drops, not in Gold/h)", only with a rare drop: what they add an hour on
     average (a dungeon row: a kill), then the five that add the most with "about 1 in N kills" and their price, then how
-    many more there are; a checkbox in the settings' Tooltips tab. The market's depth applies to both parts. An area's
+    many more there are; a rate that is your average's, not the mob's own, reads "about 1 in N kills (your average)" (since
+    1.212, FRV-741; an area's when none of its mobs has a rate of its own for the item); a checkbox in the settings' Tooltips tab. The market's depth applies to both parts. An area's
     luck is its mobs' by their share of the points. A mob that gives nothing but rare drops is not listed. Skins and node rows have no luck
     (a node's rare item is rated over every zone instead)
   * Questie's rates without artifacts (1.183, FRV-697, `FM.FarmRateMedian`, `FM.FarmRateArtifact`): a rate of 1% or more
@@ -6465,6 +6471,9 @@ per purchase.
       which needs the whole list. Too few: nothing changes. Only a browse answer read to its end without the item says "none listed"
     * the answer of one variant alone tells the watch nothing, only what the check put together at its end (1.206.2): the
       item's live list may still hold listings of variants not read yet, also ones sold since
+    * a variant's answer that comes after the 3 s its search is waited for (1.212, FRV-792) is still that check's, for 30 s and
+      while the check runs: its listings join it and the variant is not searched again. One that comes after the check's end
+      updates the item's live list, but alone it tells the watch nothing either
     * somebody else asks for the item while its check runs (its row on the Buy tab, Check all, Undercut scan): the check is
       theirs and goes on in the search queue, without the sniper's turns (1.206.2); its answer reaches the watch too
     * the browse search fills the list of Blizzard's Browse page, so it waits until 5 minutes after the last browse search of
@@ -7478,8 +7487,11 @@ hold, the analysis behind its constants (FRV-111, FRV-115; the Confluence page
 `waits` (1.96.3, FRV-127) measures the price dips behind **Craft and wait** again (FRV-103's wait table and materials
 threshold, first measured in FRV-111 and FRV-115) on the days your saved variables hold:
 - the dips: of an item with 25+ deep records over 48h or more and 5+ units listed on average, a record at or under
-  90% of the usual price (the median daily low of the 7 days before, at least 3) right after one above it starts a
-  dip, and the first record at 95% of usual or more ends it; a dip that is not back when its records end counts up to
+  90% of the usual price (the median daily low of the 7 days before) right after one above it starts a
+  dip, and the first record at 95% of usual or more ends it. Only a dip with a price on all 7 days before it counts, as
+  Picks waits for no other (since 1.212, FRV-795; 3 of them were enough before): a day's price is its rollup, and of a day
+  not rolled up yet (the newest 3 days exist only as deep records) the median of its records. A material's usual price
+  is still one from 3 days on. A dip that is not back when its records end counts up to
   there (Kaplan-Meier). One file holds about 3 days of an item's deep records (the AddOn keeps them 72h): `--older`
   (repeatable) adds the deep records and daily lows of older copies of `ForeverMarket.lua`, and the output says the
   days an item's records span

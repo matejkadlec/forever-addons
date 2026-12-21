@@ -20,6 +20,7 @@
 --     variant of the item needs no browse search. The client's names of the keys, else the links of their answers, tell
 --     which key is the variant's. One a complete browse answer does not list reads "none listed", a part of one tells
 --     nothing. The item as a whole: its three cheapest variants, its listings known up to the first one left out
+--   * a variant's answer slower than the queue waits (FRV-792; SlowWorld): the check's while it runs, alone no news
 --   * a watched piece of gear with variants while the sniper window is open (FRV-778; WatchWorld): the same searches, one
 --     per turn of a watched item; a part of its variants meets a watch, and never tells that nothing is listed; a hit stops
 --     it; your own browse list is left alone for 5 minutes
@@ -102,7 +103,7 @@ local function World(browses)
     env.C_Item.GetItemInfo, env.GetItemInfo = nil, function() return nil end
     env.C_Item.GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id == SWORD and 2 or 1 end
 
-    -- the AH: a search answers 0.4 s later
+    -- the AH: a search answers 0.4 s later; ah.slow[suffix]: the seconds each of the next answers of that suffix takes
     local results = {}
     local function Sig(itemKey) return itemKey.itemID .. ":" .. (itemKey.itemSuffix or 0) end
     local api = env.C_AuctionHouse or {}
@@ -116,7 +117,7 @@ local function World(browses)
             ah.sent[#ah.sent + 1] = call .. " " .. id .. (suffix ~= 0 and ":" .. suffix or "")
             if ah.refuse then error("refused") end
             if ah.silent or ah.deaf and ah.deaf[suffix] or browses and call == "item" then return end
-            env.C_Timer.After(0.4, function()
+            env.C_Timer.After(ah.slow and ah.slow[suffix] and table.remove(ah.slow[suffix], 1) or 0.4, function()
                 if call == "plain" and ah.units[id] then
                     results[id] = ah.units[id]
                     env.FireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", id)
@@ -1006,6 +1007,93 @@ H.test("a watched item: an answer that is not complete never says that nothing i
     w.Start()
     w.Wait(20)
     H.same({ w.Sent(), w.Watch().pr, w.Watch().ag }, { "browse Gladius, browse Gladius", nil, nil }, "nothing told")
+end)
+
+-- FRV-792: the sword was checked (the Boar at 51s), then everything sold and one Boar and one Gorilla came at 80s and 82s;
+-- the next check's searches of the Boar take slow seconds each. seen: the cheapest price of every list the watch was told
+local function SlowWorld(slow)
+    local w = WatchWorld({ d = 5150 })
+    w.seen = {}
+    local Searched = w.FM.WatchSearched
+    w.FM.WatchSearched = function(key, ladder, ...)
+        w.seen[#w.seen + 1] = ladder[1] and ladder[1][1] or "none"
+        return Searched(key, ladder, ...)
+    end
+    w.env.C_AuctionHouse.IsThrottledMessageSystemReady = function() return not w.hold end
+    w.Start()
+    w.Wait(8)
+    H.same({ w.seen, w.Watch().pr }, { { 5100 }, 5100 }, "the first check")
+    w.ah.auctions[SWORD] = { w.Auction(111, 8000, BOAR), w.Auction(112, 8200, GORILLA) }
+    w.ah.slow, w.ah.sent = { [61] = slow }, {}
+    -- until the search `n` of the check went out
+    function w.Until(n)
+        for _ = 1, 600 do
+            if #w.ah.sent >= n then return end
+            w.Wait(0.1)
+        end
+        error("never sent: " .. w.Sent())
+    end
+    return w
+end
+
+H.test("a watched item: a variant's answer that comes late, before the search goes out again, is the check's (FRV-792)", function()
+    local w = SlowWorld({ 4 })
+    w.Until(2)
+    w.hold = true -- (the AH's throttle keeps the next search back)
+    w.Wait(3.5)
+    H.same({ w.FM.searchQueue.watch.ready, w.FM.searchQueue.watch.tries }, { true, 1 }, "given up, it waits to go out again")
+    w.Wait(1.5)
+    H.same({ w.seen, w.Watch().pr }, { { 5100 }, 5100 }, "the answer alone tells the watch nothing")
+    w.hold = false
+    w.Wait(8)
+    H.eq(w.Sent(), "browse Gladius, plain 2488:61, plain 2488:60", "no second search of it")
+    H.same({ w.seen, w.Watch().pr, w.Watch().m.d }, { { 5100, 8000 }, 8000, nil }, "what the check put together, told once")
+end)
+
+H.test("a watched item: a variant given up is still the check's when its answer comes between two turns (FRV-792)", function()
+    local w = SlowWorld({ 13, 60 })
+    w.Until(3)
+    w.Wait(2.5)
+    w.hold = true
+    w.Wait(4)
+    H.same({ w.FM.searchQueue.watch.ready, w.FM.searchQueue.watch.tries }, { true, 0 }, "searched twice, the next variant is due")
+    H.eq(w.Sent(), "browse Gladius, plain 2488:61, plain 2488:61", "(both of the Boar)")
+    w.Wait(4)
+    w.hold = false
+    w.Wait(4)
+    H.same({ w.seen, w.Watch().pr }, { { 5100, 8000 }, 8000 }, "its listings are in the check: " .. w.Sent())
+end)
+
+H.test("a watched item: a variant's late answer while the check waits for the next one's (FRV-792)", function()
+    local w = SlowWorld({ 7.5, 60 })
+    w.ah.slow[60] = { 2.8 }
+    w.Until(4)
+    for _ = 1, 100 do -- until the Boar's came, the Gorilla's still on its way
+        if w.FM.live[tostring(SWORD)].ladder[1][1] ~= 5100 then break end
+        w.Wait(0.1)
+    end
+    H.same({ w.FM.searchQueue.waiting ~= nil, w.seen }, { true, { 5100 } }, "the check runs, nothing told yet")
+    w.Wait(8)
+    H.same({ w.seen, w.Watch().pr }, { { 5100, 8000 }, 8000 }, "both variants are in the check: " .. w.Sent())
+end)
+
+H.test("a watched item: a variant's answer no check can take any more tells the watch nothing (FRV-792)", function()
+    -- the Boar never answers in time: the check ends knowing nothing under its price, then both answers come
+    local w = SlowWorld({ 14, 14 })
+    w.Until(4)
+    w.Wait(4)
+    H.eq(w.FM.searchQueue.watch, nil, "the check is over")
+    w.Wait(12)
+    H.same({ w.seen, w.Watch().pr, w.Watch().m.d ~= nil }, { { 5100 }, 5100, true }, "nothing told: " .. w.Sent())
+    H.eq(w.FM.live[tostring(SWORD)].ladder[1][1], 8000, "the item's live list has the Boar's own listing now")
+    H.eq(next(w.FM.searchQueue.lone), nil, "nothing left over")
+    -- somebody's search of the variant afterwards tells the watch, as before
+    w.ah.slow = nil
+    w.Wait(35)
+    local told = #w.seen
+    w.env.C_AuctionHouse.SendSearchQuery({ itemID = SWORD, itemLevel = 24, itemSuffix = 61 }, {}, true)
+    w.Wait(1.2)
+    H.eq(#w.seen > told, true, "Blizzard's Buy page of the Boar")
 end)
 
 H.test("a watched item a complete browse answer does not list: none listed", function()

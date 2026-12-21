@@ -442,13 +442,14 @@ function FM.FarmAreaParts(row, list)
         for _, part in ipairs(mob.killed and mob.row[list] or {}) do
             local e = byKey[part.key]
             if not e then
-                e = { key = part.key, rate = 0, per = 0, most = -1 }
+                e = { key = part.key, rate = 0, per = 0, most = -1, average = true } -- average: of no mob's own rate
                 byKey[part.key] = e
                 out[#out + 1] = e
             end
             local per = part.per * mob.n / all
             e.rate, e.per = e.rate + part.rate * mob.n / all, e.per + per
             if per > e.most then e.most, e.part, e.value = per, part, part.value end
+            e.average = e.average and part.average or nil
             if part.cut then e.cut, e.perDay, e.hours = true, part.perDay, part.hours end
         end
     end
