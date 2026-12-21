@@ -413,6 +413,12 @@ H.test("farm areas: a row's items and sums are its mobs' by their points, its so
     H.eq(parts[2].cut, nil, "the other one is not cut")
     Near(row.luck, 400 * 0.75 * 75, "the luck of an hour")
     Near(FM.FarmAreaParts(row, "luckParts")[1].rate, 0.003, "the rare drop's chance a kill there")
+    -- of your average only when no mob there has a rate of its own for it (FRV-741)
+    H.eq(FM.FarmAreaParts(row, "luckParts")[1].average, nil, "a mob's own rate")
+    for _, mob in ipairs(row.mobs) do
+        for _, part in ipairs(mob.row.luckParts) do part.average = true end
+    end
+    H.eq(FM.FarmAreaParts(row, "luckParts")[1].average, true, "your average's")
     H.eq(FM.FarmMobsText(row, 40), "Fel Beast, Fel Stalker", "the most common first")
     H.eq(FM.FarmMobsText(row, 15), "Fel Beast, +1", "a name that does not fit is counted")
 end)

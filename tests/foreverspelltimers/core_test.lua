@@ -70,7 +70,7 @@ end)
 H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved to Summon Hawk once", function()
     local ns = Load()
     local fresh = ns.CleanSettings(nil, ns.SPELLS)
-    H.same(fresh, { enabled = true, width = 200, height = 16, showIcon = true, x = 0, y = -120, spells = {
+    H.same(fresh, { enabled = true, width = 200, height = 16, showIcon = true, unsealedWrath = true, x = 0, y = -120, spells = {
         summonHawk = { enabled = true, color = { r = 0, g = 1, b = 1 } },
         paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } } } }, "a new install")
     fresh.spells.summonHawk.color.r = 1
@@ -79,7 +79,7 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
     local old = { enabled = false, width = 260, height = 20, showIcon = false, x = 5, y = -200,
         color = { r = 1, g = 0.5, b = 0 } }
     local db = ns.CleanSettings(old, ns.SPELLS)
-    H.same(db, { enabled = false, width = 260, height = 20, showIcon = false, x = 5, y = -200, spells = {
+    H.same(db, { enabled = false, width = 260, height = 20, showIcon = false, unsealedWrath = true, x = 5, y = -200, spells = {
         summonHawk = { enabled = true, color = { r = 1, g = 0.5, b = 0 } },
         paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } } } }, "ForeverHawkTimer's settings")
     db.spells.summonHawk.color = { r = 0, g = 0, b = 1 }

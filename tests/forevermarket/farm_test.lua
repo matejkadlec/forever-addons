@@ -35,6 +35,9 @@
 --   * luck (FRV-693): Gold/h is an ordinary hour. An item your average saw fewer than 3 times, and a drop of your own that
 --     came once and is a quarter or more of all the mob's corpses gave (coins and drops), count in the row's luck; an
 --     open-world row averages the open world's corpses only, a dungeon row the dungeons' only
+--     A rare drop's rate that is your average's reads "(your average)" (FRV-741)
+--   * a mob with 5 or more of your kills is valued whatever its rated drops are worth (FRV-741); one that stands in an
+--     area always is
 --   * Questie's rates (FRV-697): one of 1% or more and over 5 times the median of the item's rates over 20+ mobs is left
 --     out; a drop that falls less than once an hour at the row's pace (a dungeon row: at the pace of its rank) is luck
 --   * prices (FRV-694): the lower of the listing price and the usual price, after the cut, the vendor's when that is
@@ -756,6 +759,7 @@ H.test("farm pass: a lucky ring of your own kills is not in Gold/h but in the ro
     H.eq(ravener.perKill, 1000 + 500 + 250, "coins, the grey and the belt (once, but 1% of it all)")
     H.eq(ravener.gph, 175000, "100 kills an hour")
     H.same(Keys(ravener.luckParts), { "50" }, "the ring is its luck")
+    H.eq(ravener.luckParts[1].average, nil, "by your own kills of it")
     H.same({ ravener.luckKill, ravener.luck }, { 25000, 2500000 }, "100g in 40 kills: 250g an hour on average, apart")
     H.same(Keys(ravener.parts), { "999", "51" }, "its ordinary drops, the ring not among them")
     H.same({ ghoul.perKill, #ghoul.luckParts, ghoul.luck }, { 1400 + 500 + 500, 0, 0 }, "dropped twice: ordinary, no luck")
@@ -782,6 +786,7 @@ H.test("farm pass: your average without single drops and, in the open world, wit
     H.same({ medic.coins, medic.loot, medic.lootKills }, { 1000, 500, 19 }, "the ghouls' coins and greys, no dungeon corpse")
     Near(medic.luckKill, 2 * 1000000 / 19, "the two single drops are its luck")
     H.same(Keys(medic.luckParts), { "50", "51" }, "both named")
+    H.same({ medic.luckParts[1].average, medic.luckParts[2].average }, { true, true }, "as your average's, not the Medic's own (FRV-741)")
     H.eq(medic.perKill, 1000 + 500 + 30, "Gold/h gets only the rest")
     -- the dungeon row: the dungeons' 20 corpses, a boss' and those of a mob Questie does not know told by the log's zone
     local student = rows["Scholomance Student"]
@@ -868,7 +873,11 @@ H.test("farm tooltip: the Luck section only with rare drops, a trend under the m
     H.eq(at ~= nil and at > Find(lines, "Per hour"), true, "the last section")
     H.eq(lines[at + 1]:find("On average:", 1, true) ~= nil and lines[at + 1]:find("more per hour", 1, true) ~= nil, true, lines[at + 1])
     H.eq(lines[at + 2]:find("about 1 in 35 kills, 80g", 1, true) ~= nil, true, "the first: " .. lines[at + 2])
+    H.eq(lines[at + 2]:find("your average", 1, true), nil, "the mob's own rate: no word of your average")
     H.eq(lines[at + 7], "  2 more rare drops", "the rest counted")
+    row.luckParts[1].average = true
+    H.eq(Lines(row)[at + 2]:find("about 1 in 35 kills (your average), 80g", 1, true) ~= nil, true, "your average's rate says so (FRV-741)")
+    row.luckParts[1].average = nil
     H.eq(select(2, table.concat(lines, "\n"):gsub("rising", "")), 1, "no trend for a rare drop")
     -- a dungeon's row: per kill, after its note
     row.noRate, row.dungeon, row.luck, row.gph, row.kph = true, true, nil, nil, nil
@@ -1900,6 +1909,35 @@ H.test("farm pass: ForeverArtisan's skins of a beast count from 5 where its leve
     H.same({ bear.skinSource, bear.skin, bear.skinN }, { "its level", 100, 20 }, "4 of its own: the level's 20, none of them its own")
     bear = Pass(npcs, drops, { skins = Skins(5), vendor = vendor })["Shardtooth Mauler"]
     H.same({ bear.skinSource, bear.skin }, { "ForeverArtisan", 1000 }, "5 of its own")
+end)
+
+H.test("farm pass: a mob you killed 5 times is looked at whatever its rated drops are worth (FRV-741)", function()
+    local npcs = {
+        [10487] = Npc("Risen Protector", nil, { [2057] = Spots(3) }, { minLevel = 59, maxLevel = 60, rank = 1 }),
+        [10488] = Npc("Risen Construct", nil, { [2057] = Spots(3) }, { minLevel = 59, maxLevel = 60, rank = 1 }),
+    }
+    -- Questie rates a grey of 40c at 5% on both: 2c a kill
+    local function Rows(kills)
+        return Pass60(npcs, { [3300] = { [10487] = 5, [10488] = 5 } }, { filters = { farmDungeons = true }, vendor = { [3300] = 40 },
+            farm = { mobs = { ["10487"] = { n = "Risen Protector", z = "Scholomance", lv = 60, el = true, l = kills, k = kills,
+                c = kills * 2000, s = 0, d = {}, sk = {} } } } })
+    end
+    local rows = Rows(5)
+    H.same({ rows["Risen Protector"] and rows["Risen Protector"].coins, rows["Risen Protector"] and rows["Risen Protector"].coinsSource },
+        { 2000, "your kills" }, "20s of coins a kill")
+    H.eq(rows["Risen Construct"], nil, "never killed: under 5c a kill, not looked at")
+    H.eq(Rows(4)["Risen Protector"], nil, "4 kills are too few")
+end)
+
+H.test("farm pass: a beast Questie rates no drop of has its place's row for a skinner (FRV-741)", function()
+    local points = {}
+    for i = 1, 20 do points[i] = { 40 + i % 5, 40 + math.floor(i / 5) } end
+    local _, FM = Pass60({ [2926] = Npc("Silvermane Stalker", nil, { [618] = points }, { minLevel = 57, maxLevel = 58 }) },
+        { [12808] = { [1] = 10 } }, { sizes = { [618] = { 1452, 1000, 1000 } }, vendor = { [8170] = 500 },
+            farm = { skinRepair = 1, mobs = { ["100"] = { n = "Old Bear", lv = 57, l = 0, k = 0, c = 0, s = 30, d = {}, sk = { ["8170"] = 30 } } } } })
+    local row = FM.farm.rows[1]
+    H.eq(row and row.mobs[1].name, "Silvermane Stalker", "its area")
+    H.eq(row.perKill, 500, "worth the skin of its level")
 end)
 
 H.test("farm tooltip: whose pace and which skins a row counts (FRV-695, FRV-698)", function()

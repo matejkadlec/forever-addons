@@ -3233,19 +3233,20 @@ local function Gloves(sell, key)
 end
 
 -- The plan of one Gloves row at `sell` with `n` of its material in your bags. opts: settings, filters, carry, crafted (the
--- units its carry has made), rows (more craft rows), ladder (the Gloves' listings)
+-- units its carry has made), rows (more craft rows), finished (Gloves you hold), soldBack (pickSoldBack of the plan before)
 local function GlovesPlan(sell, n, opts)
     opts = opts or {}
     local FM, env = Setup({ ["711"] = 600, ["712"] = 600 }, opts.settings)
     for k, v in pairs(opts.filters or {}) do FM.FilterSet("picks")[k] = v end
-    Own(FM, { ["900"] = { n, n, n, n } })
+    local made = opts.finished or 0
+    Own(FM, { ["900"] = { n, n, n, n }, ["711"] = { made, made, made, made } })
     if opts.crafted then FM.CraftedSince = function(key) return key == "711" and opts.crafted or 0 end end
     local row = Gloves(sell)
     if opts.change then opts.change(row, FM) end
     local out, done = { crafts = { row } }, false
     for _, r in ipairs(opts.rows or {}) do table.insert(out.crafts, r) end
     FM.ComputePicks(out, { view = View(GLOVES_VIEW), sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES,
-        carry = opts.carry }, function() done = true end)
+        carry = opts.carry, soldBack = opts.soldBack }, function() done = true end)
     env.FlushTimers()
     H.eq(done, true, "the pass finished")
     local byKey = {}
@@ -3306,6 +3307,50 @@ H.test("held materials: a carried pick goes on from them, without them it is jud
     H.same({ pick and pick.made, pick and pick.target }, { 3, 7 }, "3 more, of 7")
     local none, why = GlovesPlan(60000, 0, { carry = carry, crafted = 4 })
     H.same({ none, Uncolored(why) }, { nil, "under your minimum profit per item, 10% = 53s 45c" }, "nothing held: as before")
+end)
+
+H.test("held materials: all crafted: the plan still lists the units you hold, at what the materials brought (FRV-792)", function()
+    local pick, _, out = GlovesPlan(60000, 9)
+    local soldBack = out.pickSoldBack
+    H.same({ soldBack["711"].cost, soldBack["711"].units }, { pick.unitCost, 9 }, "the plan keeps what its Gloves cost")
+    pick, _, out = GlovesPlan(60000, 0, { finished = 9, soldBack = soldBack })
+    H.same({ pick and pick.kind, pick and pick.extra, pick and pick.listUnits, pick and pick.invest }, { "stock", nil, 9, 0 }, "a Stock pick")
+    H.same({ math.floor(pick.unitCost), pick.profitUnits }, { 50761, 9 }, "at the cost of the pick that made them")
+    local text = ""
+    for _, line in ipairs(pick.reasons) do
+        if line[2] == "Profit per item" then text = Uncolored(line[3]) end
+    end
+    H.eq(text, "62s 39c  against 5g 7s 61c: what the materials you held brought sold back", "its tooltip")
+    -- some of them listed or sold: the pick's profit is still of all 9, and it goes on in the plan after
+    pick, _, out = GlovesPlan(60000, 0, { finished = 4, soldBack = out.pickSoldBack })
+    H.same({ pick and pick.listUnits, pick and pick.profitUnits, out.pickSoldBack["711"].units }, { 4, 9, 9 }, "4 left to list")
+    -- the last one gone: forgotten, judged as before
+    local none, why
+    none, why, out = GlovesPlan(60000, 0, { soldBack = out.pickSoldBack })
+    H.same({ none, Uncolored(why), next(out.pickSoldBack) }, { nil, "under your minimum profit per item, 10% = 53s 45c" }, "none held")
+    -- units you hold that no such pick made: no pick, as before
+    none, why = GlovesPlan(60000, 0, { finished = 9 })
+    H.same({ none, Uncolored(why) }, { nil, "under your minimum profit per item, 10% = 53s 45c" }, "bought Gloves")
+end)
+
+H.test("held materials: finished units with some materials left or in progress (FRV-792)", function()
+    local soldBack = { ["711"] = { cost = 50761, units = 9 } }
+    -- materials for 3 more: the craft goes on and lists the finished ones with them
+    local pick = GlovesPlan(60000, 3, { finished = 6, soldBack = soldBack })
+    H.same({ pick and pick.kind, pick and pick.made, pick and pick.listUnits }, { "craft", 3, 9 }, "3 more, all 9 listed")
+    -- the price fell and the materials bring more sold back than crafted: no craft, and the finished ones earn less than
+    -- your minimum. Made of cheaper materials the finished ones reach it
+    local none, why = GlovesPlan(55000, 3, { finished = 6, soldBack = soldBack })
+    H.eq(none, nil, "under your minimum for them too")
+    H.eq(Uncolored(why):find("You hold materials for 3", 1, true), 1, "the reason is the craft's: " .. tostring(why))
+    pick = GlovesPlan(55000, 3, { finished = 6, soldBack = { ["711"] = { cost = 45000, units = 9 } } })
+    H.same({ pick and pick.kind, pick and pick.listUnits }, { "stock", 6 }, "made when the materials were cheaper: listed")
+    -- a pick in progress whose materials you sold: the 4 made are listed
+    pick = GlovesPlan(60000, 0, { finished = 4, crafted = 4, carry = { ["711"] = { target = 9, since = 1, held = 0 } }, soldBack = soldBack })
+    H.same({ pick and pick.kind, pick and pick.listUnits }, { "stock", 4 }, "the 4 made")
+    -- Exclude crafting: units to list stay a pick
+    pick = GlovesPlan(60000, 0, { finished = 9, soldBack = soldBack, filters = { noCraft = true } })
+    H.same({ pick and pick.kind, pick and pick.listUnits }, { "stock", 9 }, "Exclude crafting")
 end)
 
 H.test("held materials: in a risen market a pick of as many as earn (FRV-784)", function()

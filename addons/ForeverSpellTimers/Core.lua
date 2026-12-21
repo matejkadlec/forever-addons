@@ -33,6 +33,7 @@ ns.DEFAULTS = {
     width = 200,
     height = 16,
     showIcon = true,
+    unsealedWrath = true, -- the Unsealed Wrath helper above the seal bar
     x = 0,
     y = -120
 }
@@ -103,7 +104,7 @@ function ns.CleanSettings(db, spells)
     if type(db) ~= "table" then
         db = {}
     end
-    for _, key in ipairs({ "enabled", "showIcon" }) do
+    for _, key in ipairs({ "enabled", "showIcon", "unsealedWrath" }) do
         if type(db[key]) ~= "boolean" then
             db[key] = ns.DEFAULTS[key]
         end

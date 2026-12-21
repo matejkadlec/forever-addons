@@ -102,6 +102,7 @@ ns.FormatErrorMessage = FormatErrorMessage
 local function IsSecret(value)
     return issecretvalue ~= nil and issecretvalue(value) == true
 end
+ns.IsSecret = IsSecret
 
 -- Read the AddOn version from the .toc file
 local function GetVersion()
@@ -151,6 +152,7 @@ local function GetSpellName(spellID)
     end
     return spellNames[spellID]
 end
+ns.GetSpellName = GetSpellName
 
 -- Icon of a spell, the icon of the entry's first spell if the client does not tell
 local function GetSpellIcon(spellID, entry)
@@ -167,6 +169,7 @@ local function GetSpellIcon(spellID, entry)
     end
     return FALLBACK_ICON
 end
+ns.GetSpellIcon = GetSpellIcon
 
 -- Text on the bar of a spell
 local function GetBarLabel(spellID, entry)
@@ -186,14 +189,21 @@ container:SetMovable(true)
 container:SetClampedToScreen(true)
 container:SetDontSavePosition(true)
 container:Hide()
+ns.container = container
 
 local bars = {}
 local state = ns.NewState() -- the tracked spells and the running timers (Core.lua)
+ns.state = state
 local classSpells = {} -- the registry's entries of the player's class
 ns.classSpells = classSpells
 local active = false
 local editModeActive = false -- between the EditMode.Enter and EditMode.Exit callbacks
 local editModeShown = false -- Edit Mode open and not hidden for a moment (Quick Keybind mode, ...)
+
+-- True while the sample bars of Edit Mode are shown
+function ns.IsEditModeShown()
+    return editModeShown
+end
 
 -- For /fst debug
 local lastTrackedCast = nil
@@ -279,6 +289,7 @@ local function ApplyLayout()
         bar.label:SetShown(showLabel)
         bar.timeText:SetShown(showTime)
     end
+    ns.LayoutSealHelper()
 end
 
 -- Show one bar: { entry, spellID, remaining, duration }
@@ -304,6 +315,7 @@ end
 local function UpdateBars()
     if not active then
         container:Hide()
+        ns.UpdateSealHelper()
         return
     end
 
@@ -318,6 +330,7 @@ local function UpdateBars()
         end
     end
     container:SetShown(#list > 0)
+    ns.UpdateSealHelper()
 end
 
 -- Smooth countdown while a bar is shown (OnUpdate only runs on shown frames)
@@ -520,6 +533,8 @@ local function RefreshEditMode()
         overlay:Hide()
     end
     UpdateBars()
+    -- the name goes above the Unsealed Wrath helper when that is shown
+    overlayLabel:SetPoint("BOTTOM", overlay, "TOP", 0, 6 + ns.GetSealHelperHeight())
 end
 
 -- Edit Mode callbacks (EventRegistry runs every callback in its own secure call)
@@ -712,6 +727,7 @@ local function RefreshActivation()
     end
     RefreshEvents()
     ApplyLayout()
+    ns.RefreshSealHelper()
     RefreshEditMode()
     QueueAuraScan()
 end
@@ -966,6 +982,7 @@ local function PrintDebug()
     if HasAuraSpells() then
         PrintAuraDebug(now)
     end
+    ns.PrintSealHelperDebug()
 
     ns.DropFinished(state, now)
     print(FormatMessage(ADDON_PREFIX, "Running bars:", tostring(#state.timers)))

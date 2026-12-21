@@ -272,6 +272,20 @@ local function CreateSpellRow(entry, y)
     return y - 60
 end
 
+-- Create the row of the Unsealed Wrath helper; returns the y below it
+local function CreateSealHelperRow(y)
+    controls.unsealedWrath = CreateCheckbox("ForeverSpellTimersSettingsUnsealedWrath", 32, y,
+        "Unsealed Wrath helper", true, ns.SetUnsealedWrath)
+
+    local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    note:SetPoint("TOPLEFT", panel, "TOPLEFT", 58, y - 24)
+    note:SetWidth(520)
+    note:SetJustifyH("LEFT")
+    note:SetText("With the talent Unsealed Wrath: the next step of your seal cycle above the seal bar. The two seals "
+        .. "follow your weapon's speed. Needs the Seals bar.")
+    return y - 60
+end
+
 -- Enable or disable a control and grey out its texts
 local function SetControlEnabled(control, enabled)
     if not control then
@@ -336,6 +350,11 @@ local function RefreshSettingsPanel()
         anySpell = anySpell or saved.enabled
     end
 
+    if controls.unsealedWrath then
+        controls.unsealedWrath:SetChecked(db.unsealedWrath)
+        SetControlEnabled(controls.unsealedWrath, enabled and db.spells.paladinSeals.enabled)
+    end
+
     SetControlEnabled(controls.resetPosition, enabled)
     SetControlEnabled(controls.test, enabled and anySpell)
     controls.positionText:SetFontObject(enabled and "GameFontHighlightSmall" or "GameFontDisableSmall")
@@ -388,6 +407,9 @@ function ns.BuildSettingsPanel()
     local y = -272
     for _, entry in ipairs(ns.classSpells) do
         y = CreateSpellRow(entry, y)
+    end
+    if ns.HasSealHelper() then
+        y = CreateSealHelperRow(y)
     end
     if #ns.classSpells == 0 then
         local none = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
