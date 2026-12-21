@@ -278,14 +278,18 @@ end
 -- One row: what you hold of an item (or of one variant of it) and what listing it pays
 local function Row(h)
     local key = h.key
-    local p, at, listAt, src, usual, floor, usualDays, why
+    local p, at, listAt, src, usual, floor, usualDays, why, ownMin
     if h.variants then
         local price = FM.VariantPrice(key, h.bonus, AskedSince(key))
         p, at, listAt, src, usual, floor = price, price.at, price.listAt, price.src, price.usual, price.floor
-        usualDays, why = price.days, price.why
+        usualDays, why, ownMin = price.days, price.why, price.ownMin
     else
         p, at = PriceOf(key)
-        listAt, src, usual, floor, usualDays, why = FM.SellListAt(key, p)
+        -- what you posted since the search that prices it (FRV-755)
+        local own = at and FM.OwnCheapest(key, nil, at) or nil
+        listAt, src, usual, floor, usualDays, why = FM.SellListAt(key, p, own)
+        ownMin = p and p.ownMin
+        if own and not (IsNumber(ownMin) and ownMin <= own) then ownMin = own end
     end
     local duration, rate = FM.SellLength(key)
     local kind = FM.SearchKind(key)
@@ -293,6 +297,7 @@ local function Row(h)
     local row = { id = h.id, key = key, sell = true, units = units, slots = h.slots, p = p, at = at, listAt = listAt, src = src,
         usual = usual, usualDays = usualDays, why = why, floor = floor, duration = duration, rate = rate, kind = kind, variants = h.variants, bonus = h.bonus,
         name = h.name, link = h.slots[1] and h.slots[1].link or nil }
+    row.ownMin = ownMin
     local _, sellable, sellableBags = FM.Owned(key)
     row.bank = math_max(0, (sellable or 0) - (sellableBags or 0))
     local cheapest = p and p.ladder and p.ladder[1] and p.ladder[1][1]
@@ -418,7 +423,7 @@ function FM.SellTooltipLines(tip, row)
         tip:AddLine(GREY .. FM.FormatCount(row.p.unread) .. (row.p.unread == 1 and " listing" or " listings")
             .. " left out: the AH did not tell their variant.|r", 1, 1, 1, true)
     end
-    if row.p and IsNumber(row.p.ownMin) then Line(tip, "Your cheapest", Money(row.p.ownMin)) end
+    if IsNumber(row.ownMin) then Line(tip, "Your cheapest", Money(row.ownMin)) end
     if row.listAt then
         local atYours = 0
         for _, level in ipairs(ladder) do

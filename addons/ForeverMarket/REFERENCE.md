@@ -2605,7 +2605,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         its plan's units again. The plan log marks it "e" (set by you) and the picks around it "r".
     * **Linked picks** (1.187, FRV-722; `trade/PickLinks.lua`): when one pick of the plan makes an item another pick buys
       at the AH as a material (Refined Deeprock Salt, pick #1, for Devilsaur Leggings, pick #2), the two stay two picks,
-      but the second takes the first one's units before it buys any. Until 1.184 the salt went on the AH while the
+      but the second takes the first one's units before it buys any. Until 1.186 the salt went on the AH while the
       leggings bought the same salt there: a plan looked only at your own stock and at what an earlier pick crafted too
       many of as a material, never at what a pick makes to list.
       * **The steps**: the pick that needs it reads "use 1 Refined Deeprock Salt you make (pick #1)" before "buy 1
@@ -3630,7 +3630,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   nodes and ore veins, one row each, and says so above the list or in the empty one (`FM.FARM_NO_MAP`). With Questie and
   no area for the level range: "No area for these levels. Widen Mob level or switch on Elites in Filters.". In the seconds
   after a login, before Questie has read its mobs and its drop table, the pass is not the last word (`state.early`): an
-  empty tab says so, and the open tab computes again within 15 seconds of Questie being ready. While the farm log has no
+  empty tab says so, and the open tab computes again within 15 seconds of Questie being ready. The client, too, tells a
+  vendor's price only for an item it has loaded, which after a login most of Questie's 1,200 rated items and of your farm
+  log's are not (1.210.4, FRV-757): the rows do not wait for them. Once they show, the pass asks for what it counted
+  without its data, and when an answer brings a vendor's price over what the item counted at (`state.late`), the open tab
+  computes once more within 15 seconds; until 1.210.3 only the next pass counted them. While the farm log has no
   pace of yours yet, the line above the list says "These are estimates. Kill and loot, and the rows learn your pace and
   your drops."
   * **Areas** (1.192, FRV-700, trade/FarmAreas.lua, pure logic; Farm's pass hands it Questie's points):
@@ -3737,7 +3741,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     mob leaves the row as it is without the AddOn. A change of the setting waits for the next pass ("settings changed").
     Most of its items are drops you never saw, and the client tells a vendor's price only for an item it has loaded: the
     pass asks for the others (`FM.FarmPlayersLoad`, 100 every tenth of a second) and goes on once they are answered, after
-    8 seconds at most; one without an answer counts nothing until the next pass.
+    8 seconds at most; one without an answer counts nothing until the next pass. The items of your dungeon runs are
+    waited for the same way, all others are asked for once the rows show (Farm, above).
     **The order of the sources:**
     * **Corpse:** your own drops from 20 kills of the mob; else other players' from 20 looted corpses (`CORPSES_FROM`);
       else Questie's rates with your average loot. Only kills of solo players count (a group shares coins and drops). A
@@ -4917,10 +4922,15 @@ them).
     auction of others, never under the 1s floor of an item that does not stack; with none listed your own price, else
     the last seen); over the average of the item's last 7 days half way back to it, at most 150% of it (the list price,
     Price rules, The judged price; You get and Profit are at List at; in 1.207 and 1.208 by its buyers, until 1.206 the
-    usual price when over 125% of it); your own cheapest auction is never undercut: under the price it is the price ("own"). Priced from the newest search of the item when
-    it is newer than the latest snapshot (`FM.live`, which keeps your own units and cheapest price too since 1.72),
-    else from the latest snapshot. Orange: the cheapest listing is under 80% of the usual price (the market is low
-    today)
+    usual price when over 125% of it); your own cheapest auction is never undercut: while no other is cheaper it is the
+    price ("own"), also where the way back to the average ends under it (1.210.4). Priced from the newest search of the
+    item when it is newer than the latest snapshot (`FM.live`, which keeps your own units and cheapest price too since
+    1.72), else from the latest snapshot.
+    **Which read of your auctions counts** (1.210.4, FRV-755, `FM.OwnCheapest`, for an item and an "of the ..." variant
+    alike): beside your auctions in the search, those of a read of your auctions made after it, so one you posted since is
+    not undercut either (the AH lists it a few seconds after the post). A read from before the search counts only for a
+    variant the search's first part did not show, from that part's last price up.
+    Orange: the cheapest listing is under 80% of the usual price (the market is low today)
   * Length = the rule of Min. price (`FM.SellDuration`): 8h when 100+ units circulate in 24h (C/24h), else 24h; or the
     one length of Settings > Marketplace > "Sell tab length" for every item (`tableSellLength`, `FM.SellLength`, 1.180,
     FRV-599: Automatic, the default, or 2, 8 or 24 hours). Only the Sell tab reads it: Min. price, the plan and Expected
@@ -5015,9 +5025,9 @@ them).
        at an untouched estimate takes a second click ("Post at 47s 0c?")
   * A long list comes cheapest first and its first part may lack a dear variant, which proves only that it is not listed
     under the part's last price: an estimate is then never lower than that price and takes the other variants from the
-    snapshot, your own auction of the variant counts as your auctions' last read has it, and no text says that nobody
-    lists it. A listing of the variant in the snapshot or an own auction in an older read under that price is gone and
-    counts for nothing
+    snapshot, your own auction of the variant counts as your auctions' last read has it (List at, above), and no text says
+    that nobody lists it. A listing of the variant in the snapshot or an own auction in a read from before the search
+    under that price is gone and counts for nothing
   * The row tooltip's Market part is the variant's: its Others now, usual price, the range of the other variants ("19
     other variants list from 13s 64c to 80s 0c.") and how many listings are left out because the AH did not tell their
     variant (a link whose name the client had not loaded)

@@ -823,6 +823,67 @@ H.test("sell tab: a short answer without a variant nobody's scan saw: no price u
     H.eq(Tip(FM, row):find("none listed", 1, true), nil, "without saying that none is listed")
 end)
 
+-- Your running auctions as a read of them t seconds after now has them: { { key, price, bonus }, ... }
+local function Owned(FM, t, list)
+    local rows, bonus = {}, {}
+    for i, a in ipairs(list) do
+        rows[i] = table.concat({ "p" .. i, a[1], "1", FM.Enc(a[2]), "a", FM.Enc(86400) }, ":")
+        if a[3] then bonus[#bonus + 1] = "p" .. i .. "=" .. a[3] end
+    end
+    FM.R().owned = { me = { t = FM.Now() + t, v = 2, list = table.concat(rows, ","), bonus = table.concat(bonus, ",") } }
+end
+
+-- Eagles usually at 8s, one posted at a typed 14s after the answer
+H.test("sell tab: List at knows your auctions read after the answer, one rule for a part, a full answer and a plain item (FRV-755)", function()
+    local FM, env = Variants()
+    local key, day = tostring(SWORD), FM.UsualDay(FM.Now())
+    FM.ahOpen = true
+    FM.R().gearDays = {}
+    for i = 1, 3 do FM.R().gearDays[tostring(day - i)] = { [key] = "1001:" .. FM.Enc(800) } end
+    local function Eagle()
+        local row = RowsById(FM)[E_ID]
+        return { row.listAt, row.src }
+    end
+    -- the AH sent the cheapest part of a long list, up to 15s, without an Eagle
+    FM.SellSelect(E_ID)
+    Listed(FM, { { WHALE, 700 }, { MONKEY, 1500 } }, false)
+    H.same(Eagle(), { 800, "history" }, "a part: none of yours known")
+    Owned(FM, -5, { { key, 1400, 1001 } })
+    H.same(Eagle(), { 800, "history" }, "a part: read before it, an auction under 15s is gone")
+    Owned(FM, 5, { { key, 1400, 1001 }, { key, 300, 1002 } })
+    H.same(Eagle(), { 1400, "own" }, "a part: read after it, yours at 14s, not the Monkey's 3s")
+    -- all of the list, with no Eagle
+    Listed(FM, { { WHALE, 700 }, { MONKEY, 1500 } })
+    H.same(Eagle(), { 1400, "own" }, "a full answer: read after it")
+    Owned(FM, -5, { { key, 1400, 1001 } })
+    H.same(Eagle(), { 800, "history" }, "a full answer: read before it")
+    -- another seller's Eagle at 15s, half way back to the usual 8s: under yours, though nobody is cheaper than you
+    Listed(FM, { { WHALE, 700 }, { EAGLE, 1501 } })
+    local blend = Eagle()
+    H.same({ blend[1] < 1400, blend[2] }, { true, "blend" }, "a full answer: over its last days")
+    Owned(FM, 5, { { key, 1400, 1001 } })
+    H.same(Eagle(), { 1400, "own" }, "never under yours while yours is the cheapest")
+    H.eq(Tip(FM, RowsById(FM)[E_ID]):find("Your cheapest:  14s 0c", 1, true) ~= nil, true, "the tooltip names it")
+    Listed(FM, { { WHALE, 700 }, { EAGLE, 701 } })
+    H.same(Eagle(), { 700, "ah" }, "another seller is cheaper: 1c under that one")
+    -- an item without variants
+    local plain = Load(BAGS())
+    local leather = tostring(LEATHER)
+    local function Leather()
+        local row = RowsByKey(plain)[leather]
+        return { row.listAt, row.src, row.ownMin }
+    end
+    Answer(plain, LEATHER, { { 190, 50 } })
+    Owned(plain, -5, { { leather, 150 } })
+    H.same(Leather(), { 189, "ah", nil }, "a plain item: read before the answer, which shows none of yours")
+    Owned(plain, 5, { { leather, 150 } })
+    H.same(Leather(), { 150, "own", 150 }, "a plain item: read after it")
+    Owned(plain, 5, { { leather, 250 } })
+    H.same(Leather(), { 189, "ah", 250 }, "a dearer one of yours changes nothing")
+    Answer(plain, LEATHER, {})
+    H.same(Leather(), { 250, "own", 250 }, "nobody else lists it: at your price, not at the last one seen")
+end)
+
 H.test("sell tab: a variant is checked, priced and posted on its own (FRV-504)", function()
     local FM, env = Variants()
     FM.ahOpen = true

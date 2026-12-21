@@ -108,8 +108,10 @@ function FM.FarmPlayersMob(npcId)
 end
 
 -- The vendor price of an item is unknown until the client has loaded its data, and most of these items are drops of mobs
--- you never looted: a grey claw worth 14s would count as nothing for the whole pass. Asks for the ones it has not loaded,
--- then onDone() once every answer came (also "no such item") or after LOAD_WAIT seconds, at once when all are loaded
+-- you never looted: a grey claw worth 14s would count as nothing for the whole pass. The pass waits for the items of other
+-- players' counts and of your dungeon runs here, and asks for all others once its rows show (FRV-757). Asks for the ones it
+-- has not loaded, then onDone() once every answer came (also "no such item") or after LOAD_WAIT seconds, at once when all
+-- are loaded
 local open -- the wait under way: { ids = { [item ID] = true while its answer is out }, left = how many are }
 function FM.FarmPlayersLoad(keys, onDone)
     local cached, request = C_Item and C_Item.IsItemDataCachedByID, C_Item and C_Item.RequestLoadItemDataByID

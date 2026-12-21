@@ -678,12 +678,13 @@ local function UiMap(areaId)
     return nil
 end
 
+-- What a vendor pays for an item, nil for nothing; second value: whether the client has not loaded the item, so cannot tell
 local function VendorSell(key)
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     local id = tonumber(key)
     if not (getInfo and id) then return nil end
-    local ok, _, _, _, _, _, _, _, _, _, _, price = pcall(getInfo, id)
-    return (ok and type(price) == "number" and price > 0) and price or nil
+    local ok, name, _, _, _, _, _, _, _, _, _, price = pcall(getInfo, id)
+    return (ok and type(price) == "number" and price > 0) and price or nil, ok and name == nil
 end
 
 -- Skinnable mobs and what one skin gives, from ForeverArtisan's skinning log: { [mob] = { n = skins, items = { [key] =
@@ -797,6 +798,11 @@ function FM.ComputeFarm(onDone)
     local now = GetTime and GetTime() or 0
     if state.ended ~= now then state.since = now end
     state.share, state.ended = 0, nil
+    -- a pass that counted items before the client had them may have left mobs out of the areas (ReadFields' known): read anew
+    if state.unsure then kept.key = nil end
+    state.unsure, state.late = nil, nil
+    state.run = (state.run or 0) + 1
+    local run = state.run
     local r = FM.R()
     local view = FM.FpView(r.last)
     local now = FM.Now()
@@ -843,7 +849,9 @@ function FM.ComputeFarm(onDone)
     -- what selling one unit of an item brings: the value, where it sells ("AH" or "vendor") and the vendor's price. On
     -- the AH the lower of its listing price and its usual price (FRV-694; until 1.182 the usual one only for an item with
     -- under 3 listed): a farm sells over days, not into one scan's spike
-    local values = {}
+    -- An item whose data the client has not loaded has no vendor's price: it counts at its AH value or as nothing, and is
+    -- noted in `unloaded` for the end of the pass (LoadLate, FRV-757)
+    local values, unloaded = {}, {}
     local function SellValue(key)
         local v = values[key]
         if v then return v[1], v[2], v[3] end
@@ -854,7 +862,9 @@ function FM.ComputeFarm(onDone)
             local sell = FM.FarmSellPrice(listing, Usual(key))
             value, src = sell * (1 - AH_CUT), "AH"
         end
-        local vendor = VendorSell(key) or 0
+        local vendor, notLoaded = VendorSell(key)
+        vendor = vendor or 0
+        if notLoaded then unloaded[key] = true end
         if vendor > value then value, src = vendor, "vendor" end
         values[key] = { value, src, vendor }
         return value, src, vendor
@@ -1373,9 +1383,11 @@ function FM.ComputeFarm(onDone)
     -- the values of items you may not have seen this session, read over the frames: first the client loads their data, a
     -- vendor's price is nothing before (FM.FarmPlayersLoad). One the pass has asked for already without a vendor's price is
     -- asked again, also when its data came by itself meanwhile
+    local waited = {} -- asked for and waited for here: not asked for again at the end of the pass
     local function ReadPrices(items, from, to, next_)
         FM.FarmPlayersLoad(items, function()
             for _, key in ipairs(items) do
+                waited[key] = true
                 local v = values[key]
                 if v and v[3] == 0 then values[key], seedValues[key] = nil, nil end
             end
@@ -1635,6 +1647,29 @@ function FM.ComputeFarm(onDone)
         ReadPrices(items, 1, 1, next_)
     end
 
+    -- FRV-757: what the pass counted before the client had it (after a login most of Questie's 1,200 rated items and of your
+    -- farm log's) is asked for once the rows show: waiting for it first would hold them back by seconds. When an answer
+    -- brings a vendor's price over what the item counted at, the tab runs the pass once more (state.late, FM.EnsureFarm).
+    -- state.unsure: not known yet
+    local function LoadLate()
+        local keys = {}
+        for key in pairs(unloaded) do
+            if not waited[key] then keys[#keys + 1] = key end
+        end
+        if not keys[1] then return end
+        state.unsure = true
+        FM.FarmPlayersLoad(keys, function()
+            if state.run ~= run then return end -- a newer pass counted them itself
+            for _, key in ipairs(keys) do
+                if (VendorSell(key) or 0) > values[key][1] then
+                    state.late = true
+                    return
+                end
+            end
+            state.unsure = nil
+        end)
+    end
+
     -- 7. the pass is done: its rows and what they were made with
     local function Done()
         -- every area (the Zone filter and By zone look among all of them), every route (FRV-703) and every dungeon you run
@@ -1667,6 +1702,7 @@ function FM.ComputeFarm(onDone)
         state.ended = GetTime and GetTime() or 0
         if FM.RefreshTable then FM.RefreshTable() end
         if onDone then onDone() end
+        LoadLate()
         -- Refresh while it ran: once more
         if state.again then FM.ComputeFarm() end
     end
@@ -1739,10 +1775,11 @@ local function FarmDataMoved()
     return nil
 end
 
--- The Farm tab is shown: computed when it has no rows yet, and with Auto-refresh on when the data changed (FRV-673)
+-- The Farm tab is shown: computed when it has no rows yet or they were made too early after a login (Questie still read its
+-- data, the client had not loaded an item that counts: FRV-757), and with Auto-refresh on when the data changed (FRV-673)
 function FM.EnsureFarm()
     if state.busy then return end
-    if not state.rows or state.early and QuestieReady() or FM.AutoRefresh() and FarmDataMoved() then FM.ComputeFarm() end
+    if not state.rows or state.late or state.early and QuestieReady() or FM.AutoRefresh() and FarmDataMoved() then FM.ComputeFarm() end
 end
 
 -- What waits for the next pass (FM.TabWaits): its filters choose which mobs and nodes it works out (the level range,

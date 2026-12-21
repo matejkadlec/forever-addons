@@ -231,19 +231,25 @@ local function Searched(key, bonus, partSince)
     return out
 end
 
--- Your cheapest running auction of the variant, as the last reads of your auctions have it (scan/Ledger.lua). atLeast: a
--- search showed every listing under that price, so a cheaper auction is gone (another character's read may be days old)
-local function OwnCheapest(key, bonus, atLeast)
+-- Your cheapest running auction of an item (bonus: of that variant), as the last reads of your auctions have it
+-- (scan/Ledger.lua). at = when the AH's answer that prices it came: a read of your auctions after it counts whole, it has
+-- what you posted since (FRV-755). A read before it, or any read without at, counts from the price `from` up: the answer
+-- showed every listing under that, so a cheaper auction is gone (another character's read may be days old); from nil: the
+-- answer showed them all, so such a read counts for nothing
+function FM.OwnCheapest(key, bonus, at, from)
     local owned = FM.R().owned
     local best
     for _, snap in pairs(type(owned) == "table" and owned or {}) do
-        if type(snap) == "table" and type(snap.list) == "string" and type(snap.bonus) == "string" and IsNumber(snap.t) then
+        local read = type(snap) == "table" and type(snap.list) == "string" and IsNumber(snap.t)
+        local least = read and (at and snap.t > at and 0 or from)
+        if least and (not bonus or type(snap.bonus) == "string") then
             local of = {}
-            for aid, b in string_gmatch(snap.bonus, "([^,=]+)=([^,]*)") do of[aid] = b end
+            for aid, b in string_gmatch(bonus and snap.bonus or "", "([^,=]+)=([^,]*)") do of[aid] = b end
             for aid, k, _, buyout, status, left in string_gmatch(snap.list, "([^:,]+):([^:,]+):([^:,]*):([^:,]*):(%a):([^:,]*)") do
-                if k == key and status == "a" and of[aid] == bonus and snap.t + (FM.Dec(left) or 0) > FM.Now() then
+                if k == key and status == "a" and (not bonus or of[aid] == bonus)
+                    and FM.OwnedRowEnds(snap.t, FM.Dec(left)) > FM.Now() then
                     local price = FM.Dec(buyout)
-                    if price and price > 0 and price >= (atLeast or 0) and (not best or price < best) then best = price end
+                    if price and price > 0 and price >= least and (not best or price < best) then best = price end
                 end
             end
         end
@@ -251,8 +257,8 @@ local function OwnCheapest(key, bonus, atLeast)
     return best
 end
 
--- What the latest snapshot tells, as Searched (nil without gear data of the item). atLeast: as OwnCheapest's, a listing
--- of the variant under it is gone
+-- What the latest snapshot tells, as Searched (nil without gear data of the item). atLeast: a listing of the variant
+-- under it is gone (a search showed every listing under that price)
 local function Scanned(key, bonus, atLeast)
     local listings = FM.GearListings(key)
     if not listings then return nil end
@@ -334,12 +340,17 @@ function FM.VariantPrice(key, bonus, partSince)
     -- a short answer has the cheapest variants only: the snapshot tells what the others cost, the last read of your
     -- auctions whether one of yours is further on
     if short and scanned and scanned.sisters then out.sisters = scanned.sisters end
-    if bonus and (short or not out.at) then out.ownMin = out.ownMin or OwnCheapest(key, bonus, upTo) end
+    -- ... and what you posted since the answer is in no answer: a newer read of your auctions tells (FRV-755)
+    if bonus then
+        local own = FM.OwnCheapest(key, bonus, found and found.at, (short or not out.at) and (upTo or 0) or nil)
+        if own and (not out.ownMin or own < out.ownMin) then out.ownMin = own end
+    end
     local usual, days, byDay = FM.VariantUsual(key, bonus)
     out.usual, out.days, out.floor = usual, days, SINGLE_FLOOR
-    local sell, src
+    local sell, src, under
     if from.ladder[1] then
         sell, src = math_max(SINGLE_FLOOR, from.ladder[1][1] - 1), "ah"
+        under = sell
         -- over the variant's own last days it lists as an item does (FM.RisenListPrice, FRV-783); why names the buyers of
         -- the item: its records do not tell which variant was bought
         local past = byDay and FM.WeighDays(byDay, usual, FM.UsualDay(FM.Now()))
@@ -360,7 +371,9 @@ function FM.VariantPrice(key, bonus, partSince)
     -- own price is taken for yours
     local mine = out.ownMin and not out.at and (FM.R().last or {}).source == "api" and from.ladder[1]
         and from.ladder[1][1] == out.ownMin
-    if out.ownMin and (not sell or mine or out.ownMin < sell) then sell, src, out.why = out.ownMin, "own", nil end
+    -- (nor does the way back to the last days go under yours while yours is the cheapest, as FM.SellListAt)
+    local cheapest = out.ownMin and src == "blend" and out.ownMin <= under
+    if out.ownMin and (not sell or mine or cheapest or out.ownMin < sell) then sell, src, out.why = out.ownMin, "own", nil end
     out.listAt, out.src = sell, src
     return out
 end
