@@ -7147,11 +7147,11 @@ function FM.PlanPass(out, ctx)
     -- empty places; the best score per gold takes the next place as before, but only over the plan's own picks that
     -- could still use that gold (FRV-240 plans again to give it to them when they earn more per gold). pickWide: what got
     -- its place this way, and what is no pick even with that gold (the summary says so). gold: the most gold the empty
-    -- places had, an earlier pass's too (FRV-747, Finished)
+    -- places had, look: the largest share a place was looked for with (FRV-786), an earlier pass's too (FRV-747, Finished)
     local before = ctx.again and ctx.again.wide
     -- refused, share: the candidates the first pass refused for its share, and that share (FRV-751, MorePicks)
-    local wide = { got = {}, no = {}, gold = before and before.gold or 0, refused = before and before.refused,
-        share = before and before.share }
+    local wide = { got = {}, no = {}, gold = before and before.gold or 0, look = before and before.look or 0,
+        refused = before and before.refused, share = before and before.share }
     local function WideLook(gold)
         local share = P.perPick
         local all = math_max(0, P.budgetLeft - gold)
@@ -7343,6 +7343,8 @@ function FM.PlanPass(out, ctx)
         local gold, ahead = Ahead()
         Shares(gold, ahead)
         P.goldAhead = AheadGold()
+        -- a later place's share can be larger than the first look's: gold the plan had for one pick (FRV-786, Finished)
+        if #chosen + ahead < P.places then wide.look = math_max(wide.look, P.perPick) end
         local best = Look(P.places - #chosen - ahead)
         -- picks that share a crafting station take their places together (FRV-407)
         local g = group
@@ -7553,8 +7555,9 @@ function FM.PlanPass(out, ctx)
         -- bigger budget would not help: it is judged again after the plan's picks with all the gold left. Kept out by
         -- Crafting diversity: that (also while even that gold does not pay for it); refused for another reason: that one,
         -- with the gold it was judged with. All the gold left is also what the empty places had (wide.gold) when a later
-        -- pick, or the plan made again, took it: judged in the finished plan, so what its picks took counts too (the
-        -- limit's places, a cooldown, materials). The share stays the reason of one that would be a pick with that gold
+        -- pick, or the plan made again, took it, and, where that is still too little, the largest share of a later place
+        -- (wide.look, FRV-786: every place filled, so none was ever empty): judged in the finished plan, so what its picks
+        -- took counts too (the limit's places, a cooldown, materials). The share stays the reason of one that would be a pick with that gold
         -- (one candidate of the item is enough), or that needs more than that; with the gold left offered to it (FRV-751),
         -- one whose single piece costs more than half of the budget, the most such a pick takes, says that
         local half = looked and COUNT.MORE_SHARE * P.budget or nil
@@ -7563,20 +7566,24 @@ function FM.PlanPass(out, ctx)
             return cost and cost > half and string_format("one piece costs %s: more than half your budget", M(cost)) or nil
         end
         local share, triedWas, left, goldLeft, real = P.perPick, P.tried, P.budgetLeft, P.goldLeft, {}
-        P.perPick = math_max(0, left, wide.gold)
-        P.budgetLeft, P.goldLeft = P.perPick, goldLeft + P.perPick - left
+        local golds = { math_max(0, left, wide.gold) }
+        if wide.look > golds[1] then golds[2] = wide.look end
         for i, c in ipairs(candidates) do
             local key = c.row.key
             if c.shareShort and not taken[i] and not shown[key] and real[key] ~= false and ShareRefused(why[key]) then
                 local pick, reason = nil, why[key]
-                -- with no more gold left than its share it would only be refused for that again
-                if P.perPick > (P.readShare or 0) + 0.5 then
-                    Break()
-                    local ok, now, whyNot = pcall(Evaluate, c)
-                    if ok then
-                        pick, reason = now, whyNot
-                    elseif geterrorhandler then
-                        geterrorhandler()(now)
+                for _, gold in ipairs(golds) do
+                    if pick or not ShareRefused(reason) then break end
+                    P.perPick, P.budgetLeft, P.goldLeft = gold, gold, goldLeft + gold - left
+                    -- with no more gold left than its share it would only be refused for that again
+                    if gold > (P.readShare or 0) + 0.5 then
+                        Break()
+                        local ok, now, whyNot = pcall(Evaluate, c)
+                        if ok then
+                            pick, reason = now, whyNot
+                        elseif geterrorhandler then
+                            geterrorhandler()(now)
+                        end
                     end
                 end
                 -- the limit is about what the plan would craft new, never about units you hold whose deposit is too dear

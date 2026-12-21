@@ -835,12 +835,15 @@ local function Median(list)
 end
 
 -- What an item's records and rollups say of its cheapest price by local day: { today, ours = { [day] = our scans'
--- minimums }, rolled = { [day] = the daily rollup's average }, todays = today's scans' minimums }, the days before today
--- as far as the usual price reads. records: FM.DetailRecords(item) when the caller has it already
+-- minimums }, rolled = { [day] = the daily rollup's average }, todays = today's scans' minimums, sums, counts = { [day] =
+-- the sum of all its scans' minimums and their number, of the rollup and the records alike } }, the days before today
+-- as far as the usual price reads. The day the 72 hours of the records end in has both: folding takes a record out of
+-- them (FM.PruneDetail), so no scan counts twice (FRV-786). records: FM.DetailRecords(item) when the caller has it already
 local function DayLows(key, now, records)
     local today = DayOf(now)
     local ours = {}
     local todays = {}
+    local sums, counts = {}, {}
     local item = FM.R().items[key]
     for _, f in ipairs(records or FM.DetailRecords(item)) do
         local minutes = Dec(string_sub(f[1], 2))
@@ -851,6 +854,9 @@ local function DayLows(key, now, records)
                 local list = ours[day] or {}
                 ours[day] = list
                 list[#list + 1] = minPrice
+                -- a merged record counts once per scan it holds, as in the rollup (FRV-436)
+                local scans = FM.RecordScans(f)
+                sums[day], counts[day] = (sums[day] or 0) + scans * minPrice, (counts[day] or 0) + scans
             elseif day == today then
                 todays[#todays + 1] = minPrice
             end
@@ -861,26 +867,21 @@ local function DayLows(key, now, records)
         local f = FM.Split(roll, ",")
         local utcDay, nMin, sumMin = Dec(string_sub(f[1], 2)), Dec(f[3]), Dec(f[5])
         if utcDay and nMin and nMin > 0 and sumMin then
-            rolled[DayOf(FM.EPOCH + utcDay * 86400 + 43200)] = sumMin / nMin
+            local day = DayOf(FM.EPOCH + utcDay * 86400 + 43200)
+            rolled[day] = sumMin / nMin
+            if day >= today - USUAL_DAYS and day < today then
+                sums[day], counts[day] = (sums[day] or 0) + sumMin, (counts[day] or 0) + nMin
+            end
         end
     end
-    return { today = today, ours = ours, rolled = rolled, todays = todays }
+    return { today = today, ours = ours, rolled = rolled, todays = todays, sums = sums, counts = counts }
 end
 
--- The average cheapest price of each of those days that has one, { [day] = copper }: the daily rollup's, a day without
--- one the mean of its scans' minimums (FRV-746: the weighted week of a recipe, trade/Week.lua)
+-- The average cheapest price of each of those days that has one over all its scans, folded into its rollup or not,
+-- { [day] = copper } (FRV-746: the weighted week of a recipe, trade/Week.lua; FRV-786)
 local function DayAverages(lows)
     local averages = {}
-    for day = lows.today - USUAL_DAYS, lows.today - 1 do
-        local list = lows.ours[day]
-        if lows.rolled[day] then
-            averages[day] = lows.rolled[day]
-        elseif list then
-            local sum = 0
-            for _, v in ipairs(list) do sum = sum + v end
-            averages[day] = sum / #list
-        end
-    end
+    for day, sum in pairs(lows.sums) do averages[day] = sum / lows.counts[day] end
     return averages
 end
 
@@ -2965,7 +2966,7 @@ FM.ROW_SETTINGS = { "stockOtherChars", "tableMatRefHours", "tableTimePct", "tabl
 
 -- What a pass writes before its plan, and what tells whether that still holds
 local ROW_FIELDS = { "crafts", "past", "pastScans", "pastEstimated", "pastSince", "learn", "vendor", "flips",
-    "flipVendorWhy", "flipGoneWhy", "rowsAt", "rowsOf" }
+    "flipVendorWhy", "flipGoneWhy", "ownPace", "ownPaceOf", "rowsAt", "rowsOf" }
 
 -- The step of the time the rows are made at (FRV-767). They count sales, buyers, prices and averages over the scans of the
 -- last 8, 12, 24 and 72 hours and over whole days, each by the scan's minute. So the minutes that pass change nothing until

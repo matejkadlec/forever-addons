@@ -6030,13 +6030,28 @@ class RiseData(HoldData):
     as FM.UsualPrice reads them (lows: {key: {local day: average low}})"""
 
     def __init__(self, m, older=()):
-        self.recipes, self.scans = _recipes(m), {}
+        self.recipes, self.scans, self.rest = _recipes(m), {}, {}
         super().__init__(m, older, keys=set(self.recipes))
-        self.lows = {key: {_day_index(EPOCH + d * 86400 + 43200): r['sumMin'] / r['nMin'] for d, r in rolls.items()
-                           if r['nMin'] and r['sumMin'] is not None} for key, rolls in self.rolls.items()}
+        self.lows = {}
+        for key, rolls in self.rolls.items():
+            lows = self.lows[key] = {}
+            for d, r in rolls.items():
+                if r['nMin'] and r['sumMin'] is not None:
+                    more, scans = self.rest.get((key, d), (0, 0))
+                    lows[_day_index(EPOCH + d * 86400 + 43200)] = (r['sumMin'] + more) / (r['nMin'] + scans)
 
     def _take(self, c):
+        had = {key: set(days) for key, days in self.rolls.items()}
         super()._take(c)
+        # the scans of a rollup's day that the same copy still has as records: no scan is in both (DayAverages, FRV-786)
+        for key, days in self.rolls.items():
+            fresh = {_day_index(EPOCH + d * 86400 + 43200): d for d in days if d not in had.get(key, ())}
+            for rec in c.records(key) if fresh else ():
+                d = fresh.get(_day_of(rec['t'])) if rec['t'] and rec.get('min') else None
+                if d is not None:
+                    more, scans = self.rest.get((key, d), (0, 0))
+                    n = rec.get('scans') or 1
+                    self.rest[(key, d)] = (more + n * rec['min'], scans + n)
         for line in as_list((c.r.get('track') or {}).get('h')):
             got = track_line(line)
             if got:
@@ -6065,10 +6080,11 @@ class RiseSeries:
     def __init__(self, s, lows):
         self.s, self.lows, self._usual, self._day = s, lows, {}, {}
         self.P = [(r.get('minOther') or r.get('min')) if q > 0 else None for r, q in zip(s.recs, s.Q)]
-        self.mins = {}
+        self.mins, self.scans = {}, {}
         for t, r, q in zip(s.T, s.recs, s.Q):
             if r.get('min') and q > 0:
                 self.mins.setdefault(_day_of(t), []).append(r['min'])
+                self.scans.setdefault(_day_of(t), []).append(r.get('scans') or 1)
 
     def day_low(self, d):
         """FM.UsualPrice's price of a day: the median of its records' minimums, else its rollup's average"""
@@ -6077,8 +6093,11 @@ class RiseSeries:
         return self._day[d]
 
     def day_average(self, d):
-        """a day's average cheapest listing (DayAverages of trade/Calc.lua): its rollup, else the mean of its records"""
-        return self.lows.get(d) or (statistics.mean(self.mins[d]) if d in self.mins else None)
+        """a day's average cheapest listing (DayAverages of trade/Calc.lua): its rollup with the scans not
+        folded into it (RiseData), else the mean of its records, each once per scan it holds"""
+        if self.lows.get(d) or d not in self.mins:
+            return self.lows.get(d)
+        return sum(v * n for v, n in zip(self.mins[d], self.scans[d])) / sum(self.scans[d])
 
     def usual_days(self, t, kept=USUAL_DAYS):
         """the prices of the USUAL_DAYS days before t's day that have one, the lowest first; the days before the last

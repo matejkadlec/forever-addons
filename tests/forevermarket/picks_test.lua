@@ -4730,6 +4730,15 @@ H.test("dearer than one share: a pick with the empty places' gold, refused with 
         "703 took the last place of Crafting diversity: no budget helps it")
 end)
 
+H.test("dearer than one share: every place filled, refused for another reason with the last place's larger share", function()
+    -- a share of 15g: 701 takes 11g, the last place looks with 19g, enough for 704 (17g 50s): one unit of its material is
+    -- all there is, so no budget pays its recipe back. 702 takes that place, no place was ever empty (FRV-786)
+    local picks, out, why, Left = DearPlan(300000, { ["701"] = { 55000, 66000 }, ["702"] = { 65000, 75400 },
+        ["704"] = { 120000, 140000, recipe = 55000, stock = 1 } }, { picks = 2 })
+    H.same({ out.pickPlaces, out.pickPlan, picks["704"] }, { 2, 2 }, "both places filled")
+    H.eq(why, Left(190000) .. PAYBACK, "judged with the last place's share")
+end)
+
 H.test("dearer than one share: a later pick took the material it needs: that, not the budget", function()
     -- one unit of the material of 703 and 704: 703 earns more on it
     local picks, _, why, Left = DearPlan(420000, { ["701"] = { 1000, 30000 }, ["702"] = { 1000, 25000 },

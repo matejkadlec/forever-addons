@@ -123,6 +123,21 @@ H.test("plan on kept rows: one input after another, unfrozen and added picks, th
     H.same(texts[1], texts[2], "the rows")
 end)
 
+H.test("plan on kept rows: your own pace stays with the rows it is on (FRV-787)", function()
+    local FM, env = Load()
+    local seen = { items = 6, sold = 60, rule = 120 }
+    FM.OwnPaceNow = function() return 0.5, seen end
+    FM.RequestPass("refresh")
+    M.Settle(FM, env)
+    H.same({ FM.trade.ownPace, FM.trade.ownPaceOf }, { 0.5, seen }, "measured by a whole pass")
+    env.clock = env.clock + 60
+    FM.GetSettings().tableInvestPct = 5
+    FM.RequestPass("inputs")
+    M.Settle(FM, env)
+    Kept(FM, "a new plan")
+    H.same({ FM.trade.ownPace, FM.trade.ownPaceOf }, { 0.5, seen }, "kept by a plan alone")
+end)
+
 H.test("plan on kept rows: the plan is one like any other", function()
     local FM, env = Load()
     local before, plans = FM.trade, #(FM.R().plans or {})

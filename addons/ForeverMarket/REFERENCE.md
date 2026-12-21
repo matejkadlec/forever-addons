@@ -1489,8 +1489,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   piece sold for, its materials, the profit after the AH cut, the PPG, and "In profit on 6 of 7 days (weighted 90%)".
   It is one **weighted week**, the averages of the 7 days before today in which the last 3 count double:
   * Each day is worked out with that day's own prices. The product's and a material's price of a day is the average of
-    the cheapest price over that day's scans. A material counts at the cheapest of a vendor that always has it, the AH
-    that day and crafting it with a recipe one of your characters has learned (from bought materials, one level, never
+    the cheapest price over that day's scans (until 1.210.2 the day three days ago, whose older scans are already in its
+    daily rollup, counted only those: one odd night scan could be its price, FRV-786). A material counts at the cheapest
+    of a vendor that always has it, the AH that day and crafting it with a recipe one of your characters has learned (from bought materials, one level, never
     an item with a cooldown such as the Salt Shaker). All per piece, at what one craft makes on average
   * One odd listing does not make a good day: a day's price of the product counts between 50% and 125% of its usual price
     (FRV-776: an item first listed at 40g whose buyers pay 5g)
@@ -1532,8 +1533,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     character's visit saw the price; `FM.RoutePriceAt`), Pays back the crafts until both are back, and Where to get
     the requirement in orange with what is still to buy, "needs Honored with Timbermaw Hold: 205 x Blackmaw Pouch".
     `row.learnCost` stays the recipe's own price, so Picks plans and Craft's columns are as before (Craft's row tooltip
-    of the same recipe, listed while its "Over reputation level" is checked, is the same row and shows the same Learn
-    it with the route, one layout for a craft's row tooltip); a recipe whose standing has no numbers, or whose turn-in
+    of the same recipe, listed while its "Over reputation level" is checked, is the same row and shows Learn it with the
+    same route, but counts the payback at the price now and has no "Adds per day", where Learn's counts the week,
+    FRV-749); a recipe whose standing has no numbers, or whose turn-in
     item is not on the AH, stays as before (red, today's Cost)
   * The tooltip's **Reputation route**, under Learn it: the steps ("Buy 205 x Blackmaw Pouch up to 44s 30c (90g 82s) >
     turn in 5 at a time at Ekkal, Ruins of Eldarath, Azshara (41 turn-ins) > Timbermaw Hold Honored > buy Pattern: ...
@@ -1564,7 +1566,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   more (single auctions; a stacking product's buyers would drown the gear's), the units you sold over those the rule
   counts from each item's first post in the window to now; nothing with fewer than 5 such items or 50 units sold, 10% to
   100% (`FM.OWN_PACE`). The pass measures it once per step of the rows' time (`FM.OwnPaceNow`, `FM.RowsStep`, What a pass
-  computes; once an hour until 1.209; `FM.trade.ownPace`, `row.ownPace`).
+  computes; once an hour until 1.209; `FM.trade.ownPace`, `row.ownPace`,
+  both kept with the rows by a pass that makes only the plan).
   The days of Pays back (and of a reputation route) are the rule's over that factor; the crafts do not change, nor does
   Picks' own 3 days. The tooltip's Learn it says both: "Adds per day: 3g 10s at your pace (38% of always listed: 8g
   15s)", "8g 15s if always listed" while it is not known. Measured on the maintainer's data: 38% since 15 Nov (FRV-724),
@@ -2806,8 +2809,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Crafting diversity keeps out says so ("you list 11 crafted items and the plan crafts 1 new one (Crafting diversity
     12)", also while the gold left does not pay for it either), one another rule refuses names that rule and the gold
     ("with all 669g 28s left: the recipe would not pay back within 3 days of sales"). When the plan had empty
-    places, their gold counts as left, also when a later pick or the plan made again took it (1.204.3). The share stays
-    the reason of one that would be a pick with that gold, or that costs more than that. The plan itself does not change.
+    places, their gold counts as left, also when a later pick or the plan made again took it (1.204.3). So does the share
+    of a later place, larger than the first one's when the picks before it took less than theirs (1.210.3, FRV-786). The
+    share stays the reason of one that would be a pick with that gold, or that costs more than that. The plan itself does not change.
     **Gold left once the places are full** (1.206, FRV-751, `MorePicks` in trade/Picks.lua): while the plan chooses its own
     count, after its last pass, each candidate refused for its share is judged with the gold left, at most half of the
     budget (`COUNT.MORE_SHARE`: dear crafts that did not sell were the costly mistakes), by every rule a pick has
