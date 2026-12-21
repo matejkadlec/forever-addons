@@ -200,11 +200,6 @@ local active = false
 local editModeActive = false -- between the EditMode.Enter and EditMode.Exit callbacks
 local editModeShown = false -- Edit Mode open and not hidden for a moment (Quick Keybind mode, ...)
 
--- True while the sample bars of Edit Mode are shown
-function ns.IsEditModeShown()
-    return editModeShown
-end
-
 -- For /fst debug
 local lastTrackedCast = nil
 local hiddenCastCount = 0
@@ -261,7 +256,7 @@ local function ApplyLayout()
     local showTime = height >= MIN_TEXT_HEIGHT and statusWidth >= fontSize * 2 + 6
     local showLabel = showTime and statusWidth >= fontSize * 5 + 6
 
-    local count = ns.CountBars(state.entries)
+    local count = ns.CountBars(state)
     for index = #bars + 1, count do
         bars[index] = CreateBar(index)
     end
@@ -329,7 +324,8 @@ local function UpdateBars()
             bar:Hide()
         end
     end
-    container:SetShown(#list > 0)
+    -- in Edit Mode also without a bar: the texts of the Unsealed Wrath helper stand above its place
+    container:SetShown(#list > 0 or editModeShown)
     ns.UpdateSealHelper()
 end
 
@@ -533,8 +529,6 @@ local function RefreshEditMode()
         overlay:Hide()
     end
     UpdateBars()
-    -- the name goes above the Unsealed Wrath helper when that is shown
-    overlayLabel:SetPoint("BOTTOM", overlay, "TOP", 0, 6 + ns.GetSealHelperHeight())
 end
 
 -- Edit Mode callbacks (EventRegistry runs every callback in its own secure call)
@@ -714,13 +708,16 @@ end
 -- Follow the settings: track the class's spells that are on, or nothing while the AddOn is off
 local function RefreshActivation()
     local db = GetDB()
-    local entries = {}
+    local entries, hidden = {}, {}
     for _, entry in ipairs(classSpells) do
-        if db.enabled and db.spells[entry.key].enabled then
+        local hasBar = db.spells[entry.key].enabled
+        -- the Unsealed Wrath helper follows the seals without their bar too
+        if db.enabled and (hasBar or (db.unsealedWrath and entry.key == ns.SEALS_KEY)) then
             entries[#entries + 1] = entry
+            hidden[entry] = not hasBar or nil
         end
     end
-    ns.SetEntries(state, entries)
+    ns.SetEntries(state, entries, hidden)
     active = #entries > 0
     if active then
         editModeActive = editModeActive or IsEditModeOpen()
@@ -731,6 +728,7 @@ local function RefreshActivation()
     RefreshEditMode()
     QueueAuraScan()
 end
+ns.RefreshActivation = RefreshActivation
 
 -- Re-apply the settings to the bars (called by the setters)
 local function ApplySettings()
@@ -868,6 +866,7 @@ end
 -- Show sample bars of the tracked spells, never over real ones
 local function StartTest()
     local reason = GetInactiveReason()
+        or (ns.CountBars(state) == 0 and "Every bar of your class is switched off in the settings")
     if reason then
         print(FormatErrorMessage(ADDON_PREFIX, "show test bars. " .. reason))
         return
@@ -893,6 +892,7 @@ function ns.ResetToDefaults()
     for _, entry in ipairs(ns.SPELLS) do
         db.spells[entry.key] = ns.DefaultSpellSettings(entry)
     end
+    db.sealHelper = ns.DefaultSealHelper()
     RefreshActivation()
     ApplySettings()
     print(FormatMessage(ADDON_PREFIX, "Settings reset to defaults."))
