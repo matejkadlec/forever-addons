@@ -138,6 +138,7 @@ local UI_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/P
 
 H.test("item history window: the item now, your last posts, sales and purchases, and an item never seen", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", UI_FILES)
+    FM.TableTip = function() end -- (ui/Filters.lua)
     env.clock = T(2026, 11, 22, 18)
     FM.InitializeSavedData()
     env.GetCursorPosition = function() return 0, 0 end

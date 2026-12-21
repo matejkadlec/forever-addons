@@ -151,6 +151,7 @@ local function LineOf(w, key)
     line.name:SetWidth(BOX_X - 6)
     line.name:SetJustifyH("LEFT")
     line.name:SetWordWrap(false)
+    FM.FitTip(line.name)
     line.money = MoneyBoxes(w, line, function()
         -- your max price: kept while the boxes hold one, an emptied one gets the plan's again
         w.caps[key] = line.money.Read()
@@ -160,6 +161,7 @@ local function LineOf(w, key)
     line.note:SetJustifyH("LEFT")
     line.note:SetWordWrap(true)
     if line.note.SetMaxLines then line.note:SetMaxLines(2) end -- a line's height holds two
+    FM.FitTip(line.note)
     for _, b in ipairs(line.money.boxes) do
         Tip(b, function() return Name(key) .. ": max. price" end, "The most the pick pays for one unit on the AH. Prefilled with "
             .. "the price Picks' plan buys it up to for this amount; its buy step and the sniper go by it. Empty it for the plan's "
@@ -407,6 +409,8 @@ local function Create()
     w.title:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -11)
     w.title:SetPoint("RIGHT", close, "LEFT", -4, 0)
     w.title:SetJustifyH("LEFT")
+    w.title:SetWordWrap(false) -- (cut at the X, whole in its tooltip: FRV-793)
+    FM.FitTip(w.title)
     -- its steps as Picks would show them, with your max prices
     w.info = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     w.info:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -32)
@@ -414,6 +418,7 @@ local function Create()
     w.info:SetJustifyH("LEFT")
     w.info:SetWordWrap(true)
     if w.info.SetMaxLines then w.info:SetMaxLines(2) end
+    FM.FitTip(w.info)
 
     -- Amount [  3]  items to make (the plan's own number: 3)
     local amountLabel = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -432,6 +437,8 @@ local function Create()
     w.amountNote:SetPoint("LEFT", w.amount, "RIGHT", 10, 0)
     w.amountNote:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
     w.amountNote:SetJustifyH("LEFT")
+    w.amountNote:SetWordWrap(false)
+    FM.FitTip(w.amountNote)
 
     w.header = w:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     w.header:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -102)

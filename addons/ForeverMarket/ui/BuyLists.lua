@@ -104,6 +104,8 @@ local function Create()
     w.title:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -11)
     w.title:SetPoint("RIGHT", close, "LEFT", -4, 0)
     w.title:SetJustifyH("LEFT")
+    w.title:SetWordWrap(false) -- (cut at the X, whole in its tooltip: FRV-793)
+    FM.FitTip(w.title)
 
     w.nameLabel = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     w.nameLabel:SetPoint("LEFT", w, "TOPLEFT", PAD, -42)

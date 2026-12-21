@@ -117,7 +117,7 @@ local function Layout(w)
     for i = #lines + 1, #w.fonts do w.fonts[i]:Hide() end
     w.child:SetSize(width, math_max(1, y))
     -- the title row, and the note of a row that is gone under it
-    w.asOf:SetText(HINT .. "as of " .. date("%H:%M", w.at or time()) .. "|r")
+    FM.FitText(w.asOf, HINT .. "as of " .. date("%H:%M", w.at or time()) .. "|r", width - 90) -- left of All, Refresh and the X
     local top = TOP
     if w.goneAt then
         w.gone:SetWidth(width)
@@ -231,6 +231,7 @@ local function CreateWindow()
     w.gone:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -TOP)
     w.gone:SetJustifyH("LEFT")
     w.gone:SetWordWrap(true)
+    w.gone:SetWidth(ContentWidth())
     w.gone:Hide()
     -- the lines in a scroll frame: Blizzard's template with its MinimalScrollBar, hidden while nothing scrolls
     w.scroll = CreateFrame("ScrollFrame", nil, w, "ScrollFrameTemplate")

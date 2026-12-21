@@ -22,7 +22,7 @@ local Settings, CurrentTab = T.Settings, T.CurrentTab
 local HINT_R, HINT_G, HINT_B, TabTip = T.HINT_R, T.HINT_G, T.HINT_B, T.TabTip
 local SearchFavorites = T.SearchFavorites
 local Text, Button, FormulaDropdown = T.Text, T.Button, T.FormulaDropdown
-local FlipStaleText, StatusText = T.FlipStaleText, T.StatusText
+local FlipStaleText = T.FlipStaleText
 local SHORT_TEXT, SHORT_TIP, ProfitTooltip, BudgetTooltip = T.SHORT_TEXT, T.SHORT_TIP, T.ProfitTooltip, T.BudgetTooltip
 local SincePlan = T.SincePlan
 local Render, SelectTab, Scroll = T.Render, T.SelectTab, T.Scroll
@@ -59,10 +59,10 @@ local function CreateTable()
     tinsert(UISpecialFrames, FRAME_NAME) -- guide: window.esc
 
     local title = Text(f, "GameFontNormal", "TOP", 0, -6)
-    title:SetText("|cFFFF8000Forever|r Marketplace")
+    FM.FitText(title, "|cFFFF8000Forever|r Marketplace", 160)
     if type(f.TitleText) == "table" and f.TitleText.SetText then f.TitleText:SetText("") end
     local version = Text(f, "GameFontDisableSmall", "TOPLEFT", 12, -9)
-    version:SetText("v" .. FM.GetVersion())
+    FM.FitText(version, "v" .. FM.GetVersion(), 120)
 
     -- title bar, right: the gear left of the X (FRV-249) opens the Marketplace settings (ui/SettingsPanel.lua)
     local gear = FM.SettingsGear(f, "market")
@@ -123,11 +123,9 @@ local function CreateTable()
     f.autoRefresh:Hide()
     f.autoRefresh.label:Hide()
 
-    -- how old the market data is, left of Auto-refresh: its age white, yellow from 2 hours, red from 8 (FRV-27,
-    -- ui/table/Layout.lua StatusText); on hover why the colors
+    -- how old the market data is, left of Auto-refresh or of the ? (ShowStatus, ui/table/Render.lua): its age white, yellow
+    -- from 2 hours, red from 8 (FRV-27, ui/table/Layout.lua StatusText); on hover why the colors
     f.status = Text(f, "GameFontDisableSmall", "TOPRIGHT", -32, -9)
-    f.status:ClearAllPoints()
-    f.status:SetPoint("RIGHT", f.autoRefresh.label, "LEFT", -12, 0) -- the same place on every tab
     f.status:SetJustifyH("RIGHT")
     local statusZone = CreateFrame("Frame", nil, f)
     statusZone:SetPoint("TOPLEFT", f.status, "TOPLEFT", -2, 3)
@@ -147,6 +145,7 @@ local function CreateTable()
             GameTooltip:AddLine(string_format("Yellow from %d hours: cheap listings go within minutes, so some of what the tabs count on is sold by now.", FM.SNAPSHOT_OLD / 3600), 1, 0.82, 0, true)
             GameTooltip:AddLine(string_format("Red from %d hours: even the shortest listings (8 hours) may have run out since, so the prices are a guess. A deep scan brings fresh ones.", FM.SNAPSHOT_STALE / 3600), 1, 0.33, 0.33, true)
         end
+        FM.AddCutText(GameTooltip, f.status)
         GameTooltip:Show()
     end, "hover") -- a text: on hover (FRV-186)
 
@@ -589,8 +588,8 @@ local function CreateTable()
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         BudgetTooltip(funds, "The plan's budget")
         ProfitTooltip(FM.trade.pickProfit)
-        -- the plan's totals too: with both boxes of a pair checked and a short plan the line can run past the window's
-        -- width and lose its end (FRV-126, FRV-133)
+        -- the plan's totals too: with both boxes of a pair checked and a short plan the line can be longer than the window
+        -- and lose its end (FRV-126, FRV-133)
         if (FM.trade.pickPlan or 0) > 0 then
             GameTooltip:AddDoubleLine("Needs", Money(FM.trade.pickNeed), 1, 0.82, 0, 1, 1, 1)
             -- the deposits of its listings, paid from your gold too (FRV-250)
@@ -654,10 +653,12 @@ local function CreateTable()
             GameTooltip:AddLine(string_format("Planned at %s: the plan keeps this gold and budget until %s.",
                 date("%H:%M", FM.trade.pickAt), FM.NextPlanText()), 0.6, 0.6, 0.6, true)
         end
+        FM.AddCutText(GameTooltip, f.summary) -- (the line itself, whole)
         GameTooltip:Show()
     end, "hover")
     summaryZone:Hide()
     f.summaryZone = summaryZone
+    f.summaryTip = FM.FitTip(f.summary) -- Flip's, Upgrades' and Level up's line where it is cut
     FM.TourAnchor("table.summary", summaryZone) -- the guided tour's picks-plan step (core/Tour.lua, FRV-163)
     -- the rows: Blizzard's scroll list with its bar (FRV-27, ui/table/List.lua); the wheel anywhere over the window
     -- scrolls it
@@ -670,12 +671,14 @@ local function CreateTable()
     f.empty:SetWordWrap(true)
     f.footer = Text(f, "GameFontHighlightSmall", "BOTTOMLEFT", 16, 14)
     f.footer:SetJustifyH("LEFT")
+    FM.FitTip(f.footer) -- cut at the window's edge (T.ShowFooter): the whole text in its tooltip (FRV-793)
     -- Picks: "  ·  2 hidden" after the footer's line (FRV-193, FRV-627): the picks you hid; a click ends their time (they
     -- come back with the next plan), its tooltip lists them
     local hiddenPicks = CreateFrame("Button", nil, f)
     hiddenPicks:SetHeight(14)
     hiddenPicks:SetPoint("LEFT", f.footer, "RIGHT", 0, 0)
     hiddenPicks.text = Text(hiddenPicks, "GameFontHighlightSmall", "LEFT", 0, 0)
+    FM.FitText(hiddenPicks.text, "", 1)
     hiddenPicks.text:SetTextColor(HINT_R, HINT_G, HINT_B) -- the light blue of the click hints: it can be clicked
     hiddenPicks:SetScript("OnClick", function()
         local n = FM.ShowHiddenPicks()
@@ -705,7 +708,7 @@ local function CreateTable()
             elapsed = 0
             -- a ticked trigger of Auto-refresh that is due (returns at once when none is)
             FM.TableEnsure(true)
-            f.status:SetText(StatusText())
+            T.ShowStatus()
             -- Flip and Upgrades: the age line comes, goes and counts up with the latest snapshot; every tab: what waits
             -- for Refresh (its glow, the text of an empty list) also when no event draws the table (FRV-673: your kills
             -- and your level on Farm)

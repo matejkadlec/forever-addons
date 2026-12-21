@@ -120,6 +120,7 @@ end
 
 local function Load(visible)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    FM.TableTip = function() end -- (ui/Filters.lua)
     FM.InitializeSavedData()
     env.UnitGUID = function() return "Player-1-00000001" end
     FM.R()

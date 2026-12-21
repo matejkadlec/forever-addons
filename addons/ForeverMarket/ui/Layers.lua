@@ -351,6 +351,7 @@ function FM.LayerRegister(frame, which, isMain, place)
     group[frame] = which
     placing[frame] = place
     if isMain then main[which] = frame else stack[#stack + 1] = frame end
+    FM.LayoutWindow(frame) -- its texts are looked at by /fm debug layout (core/FitText.lua)
     frame:SetToplevel(true)
     frame:SetFrameStrata(Strata(which))
     if isMain then FM.WindowScalesApply() else FM.WindowScaleApply(frame, which) end -- a main one's size is the group's limit

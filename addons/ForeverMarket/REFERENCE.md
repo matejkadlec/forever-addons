@@ -517,7 +517,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   written into the AddOn's `data/` folder, the reload offer after the AH closed, `/fm save`, the bag counts of the
   items with full depth `inv`) and the chat alerts for undercuts and buy prices (`/fm popup`, `/fm alerts`); their saved keys go at
   load
-* `/fm` or the key `U` opens the marketplace (`/fm help` for commands and the help page, below; `/fm held` prints what the Profit tab's "Held from the AH" is made of; `/fm scanlog [n]` the last deep scan attempts, below; `/fm perf` how long computing took, "What a pass computes" below), settings under Options → AddOns → Jim's Forever AddOns → Marketplace ("Market" until 1.49)
+* `/fm` or the key `U` opens the marketplace (`/fm help` for commands and the help page, below; `/fm held` prints what the Profit tab's "Held from the AH" is made of; `/fm scanlog [n]` the last deep scan attempts, below; `/fm perf` how long computing took, "What a pass computes" below; `/fm debug layout` the texts outside a window), settings under Options → AddOns → Jim's Forever AddOns → Marketplace ("Market" until 1.49)
 * No loading line of its own since 1.50 (FRV-176): the shared `[JFA] Jim's Forever AddOns: ...` line of all of Jim's
   Forever AddOns names it, and right under it, at every login and `/reload`, its key line from your current key
   bindings, in its own chat style: "[FM] Forever Marketplace: press U to open the marketplace, Y to open the sniper
@@ -1246,8 +1246,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   their two dropdowns), Learn's Level up "· hold Shift over inputs, dropdowns and the checkbox for their tips", Items'
   Watchlist "· hold Shift over the search box and the dropdown for their tips", its Favorites and Ignored "... and the
   dropdowns ...", the others "· hold Shift over the search box for its tip". Since 1.98 (FRV-27) the footer says only
-  the state and is never cut short (`FooterText(total, tab)`; until 1.97 a line too long for the window took a shorter
-  form). The settings' "Input tooltips
+  the state (`FooterText(total, tab)`; until 1.97 a line too long for the window took a shorter
+  form); since 1.209.4 (FRV-793) one too long for the window is cut at its edge (below). The settings' "Input tooltips
   only while Shift is held" (Tooltips tab since 1.151, FRV-546; Marketplace tab until 1.150; "Marketplace: tooltips of inputs, dropdowns and checkboxes only while
   Shift is held" until 1.84) (`tableShiftTips`, off by default since 1.164, FRV-604; on until then) switches
   this on (off: everything on hover, and the footer has no hint). One helper holds the
@@ -1255,6 +1255,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `ui/Filters.lua`, the kind `"hover"` or `"shift"` named by every call (none is an error, so a new element has to
   choose): apart from the graph's dots no tooltip of the window has an `OnEnter` script of its own. Not yet verified
   in game
+* Texts stay inside their window (1.209.4, FRV-793, core/FitText.lua): a footer, title, summary, status or note longer
+  than its room ends with "...", in the marketplace, its dialogs, the item history and the sniper window; hovering over
+  it shows the whole of it, wrapped (while Shift is held with "Input tooltips only while Shift is held" on). Where the
+  line has a tooltip of its own, the whole text stands under it; a row's cut cells and steps come under its tooltip
+  while Shift is held, also with the row tooltips off. Until 1.209.3 the Profit tab's footer ran 875 px and more past
+  the window. `/fm debug layout` prints every text past an open window's edge, "no text past ..." without one. Not yet
+  verified in game
 * The list (1.98, FRV-27, ui/table/List.lua): the rows are Blizzard's scroll list (a `WowScrollBoxList` with a
   `MinimalScrollBar` right of it, a linear view, `ScrollUtil.InitScrollBoxListWithScrollBar`, `CreateDataProvider`) in
   place of 22 fixed row buttons. One element per line, each with its own height: a row and a section heading of Picks
@@ -1959,7 +1966,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 * Title bar, right: "Latest snapshot Xh Ym ago" (deep scan or Battle.net snapshot, whichever is newer; 1.98, FRV-27:
   the age white, yellow from 2 hours, red from 8, `FM.SNAPSHOT_OLD` / `FM.SNAPSHOT_STALE` in ui/table/Layout.lua, and
   a tooltip on hover over the line that says what that age means for the prices; on the Watchlist its own status
-  line), then a gear
+  line), right next to the first control there: Auto-refresh, or the `?` on a tab without it (1.209.4, FRV-794; until
+  1.209.3 always where Auto-refresh stands, with a gap on the others), then a gear
   left of the close X (1.75, FRV-249): a gold gear on Blizzard's grey square button, the X's size and height, over the
   window's edge like it; a click opens the Marketplace settings (`/fm options`; in combat a chat line says they cannot
   open then; with the window priority Above all windows the window closes first, since it would cover them), its tooltip

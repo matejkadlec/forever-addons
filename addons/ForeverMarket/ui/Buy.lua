@@ -1794,6 +1794,7 @@ local function CreateBar(f, geo)
     bar.line = Text(bar)
     bar.line:SetPoint("LEFT", bar, "TOPLEFT", 4, -33)
     bar.line:SetPoint("RIGHT", bar, "TOPRIGHT", -184, -33)
+    for _, fs in ipairs({ bar.title, bar.total, bar.line }) do FM.FitTip(fs) end
 
     Tip(units, "Units", "How many units to buy: the row's Need by default (1 without one). On a list of yours the number you type is kept with it. The listings they take up to Up to are marked on the right.", "shift")
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(upTo) or {}) do

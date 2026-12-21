@@ -231,6 +231,19 @@ local function Perf(arg)
     for _, line in ipairs(FM.TimingLines()) do print("  " .. ORANGE .. line .. "|r") end
 end
 
+-- /fm debug layout: texts that reach past their window's edge (FRV-793, core/FitText.lua)
+local function Debug(arg)
+    if (arg or "") == "" then
+        FM.PrintError("Failed to execute command. Wrong number of arguments for 'debug' (expected 1: layout)")
+        return
+    end
+    if arg ~= "layout" then
+        FM.PrintError("Failed to execute command. Invalid argument '" .. arg .. "' for 'debug' (expected layout)")
+        return
+    end
+    FM.PrintLayout()
+end
+
 -- One handler per word /fm takes (the SUBCOMMANDS rule of addons/AGENTS.md, FRV-448; until then an if / elseif chain).
 -- Every word has its entry in the help source (FM.GUIDE.commands, core/Guide.lua), which builds the help list; each
 -- handler checks its own arguments, as /fm did before the rule. handler(command, arg, rest): the word, the rest of
@@ -267,6 +280,7 @@ local SUBCOMMANDS = {
     scan = { handler = function() FM.StartDeepScan(true) end },
     scanlog = { handler = function(_, arg) FM.PrintScanLog(tonumber(arg)) end },
     perf = { handler = function(_, arg) Perf(arg) end },
+    debug = { handler = function(_, arg) Debug(arg) end },
     exclude = { handler = function(command, _, rest) Exclude(command, rest) end },
     include = { handler = function(command, _, rest) Exclude(command, rest) end },
     excluded = { handler = function()

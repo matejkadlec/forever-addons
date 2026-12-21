@@ -8,7 +8,7 @@ local tostring = tostring
 local math_min = math.min
 local string_format = string.format
 
-local ROW_H, ROWS, TOP, FLIP_STALE, GREY, YELLOW = T.ROW_H, T.ROWS, T.TOP, T.FLIP_STALE, T.GREY, T.YELLOW
+local W, ROW_H, ROWS, TOP, FLIP_STALE, GREY, YELLOW = T.W, T.ROW_H, T.ROWS, T.TOP, T.FLIP_STALE, T.GREY, T.YELLOW
 local ORANGE, WHITE, RED, view = T.ORANGE, T.WHITE, T.RED, T.view
 local Age = T.Age
 local TAB_BY_ID = T.TAB_BY_ID
@@ -123,8 +123,10 @@ local function LayoutColumns()
             header.text:SetJustifyH(align)
             local sorted = level ~= nil
             -- with more sort levels, each sorted header shows its place
-            header.text:SetText((sorted and WHITE or YELLOW) .. col.title .. "|r"
-                .. ((sorted and #levels > 1) and (GREY .. " " .. order .. "|r") or ""))
+            -- a little over its column rather than cut (its neighbor's text ends at the other side), inside the window
+            local room = math_min(width + 10, align == "LEFT" and W - 16 - x or x + width - 14)
+            FM.FitText(header.text, (sorted and WHITE or YELLOW) .. col.title .. "|r"
+                .. ((sorted and #levels > 1) and (GREY .. " " .. order .. "|r") or ""), room)
             header.arrow:ClearAllPoints()
             if align == "LEFT" then
                 header.arrow:SetPoint("LEFT", header.text, "RIGHT", 2, 0)
@@ -469,6 +471,16 @@ local function FooterText(total, tab)
     -- before the hint
     return GREY .. text .. FM.TableRaritiesNote(tab.id) .. hint .. "|r"
 end
+
+-- The window's footer (FRV-793): one line that ends inside the window, before Picks' "2 hidden" while that shows; a longer
+-- one is cut, its whole text in its tooltip
+local function ShowFooter(text)
+    local f = T.frame
+    local hidden = f.hiddenPicks
+    FM.FitText(f.footer, text, W - 32 - (hidden and hidden:IsShown() and hidden.fitWidth or 0))
+end
+T.ShowFooter = ShowFooter
+
 -- the footer of the tab shown, or of the tab with that id
 function FM.TableFooterText(total, tabId)
     return FooterText(total, tabId and TAB_BY_ID[tabId] or nil)

@@ -10,6 +10,7 @@
 --   * answers a method it does not keep (a name that starts with a verb: SetMovable, RegisterForDrag, ...) with a
 --     no-op; any other capitalized field (CloseButton, TitleText, Tabs) is nil unless its template stand-in sets it
 -- A font string measures charWidth px per letter (env.charWidth, 0 when unset), color codes not counted.
+-- With UI.Install(env, { geometry = true }) the frames get real places instead (tests/lib/geometry.lua, FRV-793).
 -- What the frames look like, where they sit on the screen and what the client does with these calls stays in-game QA.
 
 local UI = {}
@@ -40,7 +41,7 @@ function UI.Type(box, text)
 end
 
 -- The richer frames and the templates' children
-local function Frames(env)
+local function Frames(env, place)
     local create = env.CreateFrame
     local function Make(kind, name, parent, template)
         local f = create(kind, name, parent, template)
@@ -114,11 +115,16 @@ local function Frames(env)
         end
         -- its textures and font strings are its children
         function f:CreateTexture() return Make("Texture", nil, self) end
-        function f:CreateFontString() return Make("FontString", nil, self) end
+        function f:CreateFontString(_, _, font)
+            local fs = Make("FontString", nil, self)
+            fs.font = font
+            return fs
+        end
         function f:CreateAnimationGroup()
             return { CreateAnimation = function() return Make() end, Play = function() end, Stop = function() end,
                 SetLooping = function() end }
         end
+        if place then place(f, parent) end -- real places (tests/lib/geometry.lua)
         if kind == "EditBox" then env.focusable[#env.focusable + 1] = f end
         -- the templates' children the AddOn reads (Blizzard_UIPanelTemplates, Blizzard_SharedXML)
         if template == "BasicFrameTemplateWithInset" or template == "PortraitFrameTemplate" then
@@ -137,6 +143,14 @@ local function Frames(env)
         if template == "WowStyle1DropdownTemplate" then function f:SetupMenu(fill) self.fillMenu = fill end end
         if template == "MoneyInputFrameTemplate" then
             f.gold, f.silver, f.copper = Make("EditBox", nil, f), Make("EditBox", nil, f), Make("EditBox", nil, f)
+            if place then
+                f.gold:SetPoint("LEFT", f, "LEFT", 0, 0)
+                f.silver:SetPoint("LEFT", f.gold, "RIGHT", 10, 0)
+                f.copper:SetPoint("LEFT", f.silver, "RIGHT", 10, 0)
+                f.gold:SetWidth(70)
+                f.silver:SetWidth(35)
+                f.copper:SetWidth(35)
+            end
         end
         if template == "WowScrollBoxList" then
             -- a row frame per element, each placed in the list and knowing its element; scrolled by offset (px),
@@ -149,6 +163,7 @@ local function Frames(env)
                     row.elementData = element
                     function row:GetElementData() return self.elementData end
                     row:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -self.extent)
+                    if place then row:SetPoint("TOPRIGHT", self, "TOPRIGHT", 0, -self.extent) end -- as wide as its list
                     self.extent = self.extent + (self.view.extentOf and self.view.extentOf(nil, element) or 0)
                     self.view.initializer(row, element)
                     self.rows[i] = row
@@ -167,10 +182,11 @@ local function Frames(env)
     env.focusable = {}
     env.CreateFrame = Make
     env.UIParent = Make()
+    env.UIParent.isScreen = true
 end
 
 -- Blizzard's functions for the templates above, modeled on what the AddOn calls
-local function Templates(env)
+local function Templates(env, place)
     -- MoneyInputFrameTemplate's functions, as Blizzard_MoneyFrame/Mainline/MoneyInputFrame.lua has them
     env.MoneyInputFrame_GetCopper = function(m)
         return (tonumber(m.gold:GetText()) or 0) * 10000 + (tonumber(m.silver:GetText()) or 0) * 100 + (tonumber(m.copper:GetText()) or 0)
@@ -202,6 +218,7 @@ local function Templates(env)
         InitScrollBoxListWithScrollBar = function(box, _, view) box.view = view end,
         AddManagedScrollBarVisibilityBehavior = function(box, _, withBar, withoutBar)
             box.anchorsWithBar, box.anchors = withBar, withoutBar
+            for _, a in ipairs(place and withoutBar or {}) do box:SetPoint(a.point, a.relativeTo, a.relativePoint, a.x, a.y) end
         end,
     }
     env.CreateDataProvider = function(data) return data end
@@ -222,10 +239,12 @@ local function Templates(env)
     env.ClearOverrideBindings = function() end
 end
 
--- The richer frames, the templates and their functions in env (a test's environment from H.LoadAddon)
-function UI.Install(env)
-    Frames(env)
-    Templates(env)
+-- The richer frames, the templates and their functions in env (a test's environment from H.LoadAddon); options.geometry:
+-- with real places (tests/lib/geometry.lua)
+function UI.Install(env, options)
+    local place = options and options.geometry and require("geometry").Install(env) or nil
+    Frames(env, place)
+    Templates(env, place)
 end
 
 return UI

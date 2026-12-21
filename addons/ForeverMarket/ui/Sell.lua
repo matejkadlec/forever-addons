@@ -1178,6 +1178,8 @@ function FM.SellCreateBar(f, geo)
     bar.line = Text(bar)
     bar.line:SetPoint("LEFT", bar, "TOPLEFT", 4, -33)
     bar.line:SetPoint("RIGHT", depositCell, "LEFT", -8, 0)
+    FM.FitTip(bar.title)
+    FM.FitTip(bar.line)
 
     -- tooltips: the inputs and the dropdown with Shift (FRV-186), the button on hover
     local function Tip(widget, title, text, kind)

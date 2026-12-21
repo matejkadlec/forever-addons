@@ -867,6 +867,9 @@ local function Layout(w, tabId, setName)
     width = math_max(width, PAD + w.title:GetStringWidth() + 8 + (w.restoreW or 0) + RESTORE_GAP + CLOSE_W + 3)
     width = math_max(width, PAD + w.note:GetStringWidth() + PAD)
     w:SetSize(math_floor(width + 0.5), TOP + rows * ROW_H + NOTE_H + PAD - 4)
+    -- both have their room above: they never reach past it (FRV-793)
+    FM.FitText(w.title, w.title:GetText(), width - PAD - (w.restoreW or 0) - RESTORE_GAP - CLOSE_W - 3)
+    FM.FitText(w.note, w.note:GetText(), width - 2 * PAD)
 end
 
 -- The values of the set shown, children greyed out while a parent is unchecked (and in Picks' set the options for

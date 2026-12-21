@@ -141,11 +141,14 @@ local function BuildRow(b)
     b.wide = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     b.wide:SetJustifyH("LEFT")
     b.wide:SetWordWrap(false)
+    b.wide:SetPoint("LEFT", b, "LEFT", 4, 0) -- both sides held from the start (FRV-793); FillRow moves them
+    b.wide:SetPoint("RIGHT", b, "RIGHT", -4, 0)
     b.wide:Hide()
     b.cells = {}
     for c = 1, MAX_COLUMNS do
         local cell = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         cell:SetWordWrap(false)
+        cell:SetWidth(1) -- its column's: LayoutRow
         b.cells[c] = cell
     end
     FM.TableTip(b, ShowRowTooltip, "hover") -- a row: on hover (FRV-186), its Amount input below only with Shift; guide: row.hover
@@ -397,7 +400,7 @@ local function OnScroll()
     -- the footer of the tab the list holds (not the Profit graph's, whose footer is its own)
     local tab = T.frame and T.frame:IsShown() and CurrentTab()
     if tab and list.tab and tab.id == list.tab.id and list.holder:IsShown() then
-        T.frame.footer:SetText(FooterText(#(list.rows or {})))
+        T.ShowFooter(FooterText(#(list.rows or {})))
     end
 end
 

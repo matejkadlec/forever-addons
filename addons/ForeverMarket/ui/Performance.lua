@@ -28,6 +28,8 @@ local GREY_RGB = { 0.62, 0.62, 0.62 }
 local HEADER_H = 52 -- the result and what you hold above the chart
 local AXIS_H = 18 -- date labels under the chart
 local PAD_LEFT, PAD_RIGHT = 84, 18
+-- the header's texts end in their own room (FRV-793): what you hold and your gold on the right, the result left of it
+local SPLIT_W, HEAD_GAP = 540, 16
 local TOP = 3 -- rows per list in a tooltip (all of them with Shift)
 local LABEL_RGB = { 1, 0.82, 0 }
 
@@ -231,6 +233,7 @@ local function ShowSource(self)
             GameTooltip:AddLine("Gold as last recorded, " .. FM.FormatAge(math.max(0, FM.Now() - c.goldT)) .. " ago.", 1, 0.82, 0, true)
         end
     end
+    FM.AddCutText(GameTooltip, panel.split, panel.splitNote)
     GameTooltip:Show()
 end
 
@@ -301,11 +304,17 @@ local function CreatePanel(parent, geo)
     p.split = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     p.split:SetPoint("TOPRIGHT", p, "TOPRIGHT", -4, -4)
     p.split:SetJustifyH("RIGHT")
+    p.splitNote = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall") -- what "Held from the AH" counts, under it
+    p.splitNote:SetPoint("TOPRIGHT", p.split, "BOTTOMRIGHT", 0, -2)
+    p.splitNote:SetJustifyH("RIGHT")
+    p.headW = geo.w - 8 - SPLIT_W - HEAD_GAP
+    FM.FitTip(p.title)
+    FM.FitTip(p.change)
 
     -- over the header's right-hand text: where its two numbers come from (the age of another character's reading)
     p.source = CreateFrame("Frame", nil, p)
     p.source:SetPoint("TOPRIGHT", p, "TOPRIGHT", -4, -2)
-    p.source:SetSize(420, 28)
+    p.source:SetSize(SPLIT_W, 28)
     p.source:EnableMouse(true)
     FM.TableTip(p.source, ShowSource, "hover")
 
@@ -370,14 +379,14 @@ local function Render()
 
     -- header: the result over the dots shown, what you hold from the AH and your gold
     local c = ChangeColor(total)
-    p.value:SetText(Signed(total))
+    local valueW = FM.FitText(p.value, Signed(total), 220)
     p.value:SetTextColor(c[1], c[2], c[3])
-    p.change:SetText(GREY .. "over the " .. #periods .. " " .. (mode == "day" and "day" or mode) .. (#periods == 1 and "" or "s")
-        .. " shown" .. (series.updating and "  ·  updating..." or "") .. "|r")
+    FM.FitText(p.change, GREY .. "over the " .. #periods .. " " .. (mode == "day" and "day" or mode) .. (#periods == 1 and "" or "s")
+        .. " shown" .. (series.updating and "  ·  updating..." or "") .. "|r", p.headW - valueW - 12)
     -- unchecked "Ignore non-profit purchases" (FRV-467): the title says that every purchase counts
     local name = VIEW_LABEL[view] .. " result"
-    p.title:SetText((series.all and (name .. ", all characters") or (name .. ", " .. CharacterName(series.char)))
-        .. (series.ignoreOwn and "" or ", every purchase"))
+    FM.FitText(p.title, (series.all and (name .. ", all characters") or (name .. ", " .. CharacterName(series.char)))
+        .. (series.ignoreOwn and "" or ", every purchase"), p.headW)
     -- another character's numbers are its last saved ones: the second line says so, the tooltip how old they are
     local what = FM.GuideWord("held").text -- the word of the help page (core/Guide.lua, FRV-449)
     if series.all then
@@ -388,8 +397,9 @@ local function Render()
     -- Expected: what you hold is expected to bring (the last dot's part, FRV-474)
     local bring = ""
     if expected and #periods > 0 then bring = " (expected to bring " .. Signed(expected.gains[#periods]) .. ")" end
-    p.split:SetText(string_format("Held from the AH %s%s  ·  Gold %s|n%s%s|r",
-        series.heldNow and Coins(series.heldNow) or "-", bring, series.goldNow and Coins(series.goldNow) or "-", GREY, what))
+    FM.FitText(p.split, string_format("Held from the AH %s%s  ·  Gold %s",
+        series.heldNow and Coins(series.heldNow) or "-", bring, series.goldNow and Coins(series.goldNow) or "-"), SPLIT_W)
+    FM.FitText(p.splitNote, GREY .. what .. "|r", SPLIT_W)
     -- nothing logged at the AH yet (FRV-425): what the tab counts in the graph's place, no lone dot at 0
     local quiet = not series.activity
     p.chart.frame:SetShown(not quiet)
