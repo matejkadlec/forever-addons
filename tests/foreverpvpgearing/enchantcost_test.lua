@@ -100,6 +100,7 @@ H.test("a worn piece's status", function()
     H.same({ Status(0, nil, Only(GREATER_AGILITY)) }, { "none", GREATER_AGILITY })
     H.same({ Status(1887, nil, Only(GREATER_AGILITY)) }, { "done", GREATER_AGILITY })
     H.same({ Status(0, nil, function() return false end) }, { "none" })
+    H.same({ Status(904, nil, function() return false end) }, { "unknown" }, "none to compare with is not done")
 end)
 
 H.test("the seal's advice: a blue piece whose epic one is the aim or a step", function()
@@ -252,6 +253,10 @@ H.test("the selected reward's section on the plan's tab, and the switches", func
     _, texts = Section(env, 1)
     H.eq(#texts, 1)
     Has(texts[1], "Enchant Boots - Greater Agility")
+    -- nobody can enchant the boots: their weak enchant is not the best one
+    ns.GetStore().characters[OTHER].recipes = nil
+    OpenTab(env, 3)
+    H.eq(Rows(env)[2], "Item 272713 | Agility +5 | none to recommend | ")
     env.printed = {}
     env.SlashCmdList.FPG("enchants feet")
     H.eq(P.Plain(env):find("Boots - Speed", 1, true), nil, "/fpg enchants too")

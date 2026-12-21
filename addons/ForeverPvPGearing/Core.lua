@@ -932,8 +932,9 @@ function ns.LinkEnchant(link)
     return enchant and enchant > 0 and enchant or nil
 end
 
--- How a worn piece stands: "none" (no enchant on it), "better" (there is a better one), "done", or "unknown" (nobody
--- knows what the one on it is worth). Also the slot's best enchant ({ spell, value }), nil for none
+-- How a worn piece stands: "none" (no enchant on it), "better" (there is a better one), "done" (it has the best one), or
+-- "unknown" (nobody knows what the one on it is worth, or there is none to compare it with). Also the slot's best
+-- enchant ({ spell, value }), nil for none
 function ns.EnchantStatus(link, slot, by, kind, allowed)
     local best = ns.RankEnchants(slot, by, kind, allowed)[1]
     if best and not best.value then
@@ -945,10 +946,10 @@ function ns.EnchantStatus(link, slot, by, kind, allowed)
     end
     local spell = ns.ENCHANT_SPELL[enchant]
     local value = spell and ns.EnchantValue(spell, ns.EnchantSlot(slot), by)
-    if not value then
+    if not (value and best) then
         return "unknown", best
     end
-    return best and best.value > value + SAME_VALUE and "better" or "done", best
+    return best.value > value + SAME_VALUE and "better" or "done", best
 end
 
 -- The best enchant of a slot when it is worth more than the one on the item, nil when it is not, or when nobody knows
