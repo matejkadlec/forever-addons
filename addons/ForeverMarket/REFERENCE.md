@@ -2939,7 +2939,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       | Purchases (holds the plan) | `tableAutoBuy` | bought at the AH, by hand or with the sniper (what a vendor sold you counts as Bags and bank) |
       | Crafts (holds the plan) | `tableAutoCraft` | a craft |
       | Your auctions | `tableAutoAuctions` | a post, a cancel, a sale or an ended auction; the AH's opening reads your auction list and can find one |
-      | Bags and bank (holds the plan) | `tableAutoStock` | units of an item the numbers read came or left |
+      | Bags and bank (holds the plan) | `tableAutoStock` | units of an item the numbers read came or left, or your gold changed alone (1.211, FRV-769: a vendor sale, a repair, a quest reward, loot, a trade; not at the AH or the mailbox, those have their own) |
       | **Recipes, skills and characters** | `tableAutoRecipes` | a recipe, skill, reputation, specialization or Legacy perk, or a character forgotten; a layer change can make the game send your recipes again, which counts when they changed |
     * **What only changes what you hold keeps the plan** (1.210, FRV-767, FRV-768, the maintainer: "hold the plan, just
       update the text from e.g. 'buy X' to 'use X from your bags'"; until 1.209 each made a whole new plan). After mail, a
@@ -2950,17 +2950,26 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         Expected and price to list at, the summary's gold, budget and needs, and the picks out of scope. No pick shows as
         edited, no loader comes up, nothing is refused meanwhile. A frozen or accepted pick, and one with your number, is
         as in every plan; a completed one stays until the next new plan
-      * A **new plan** follows by itself, for the same trigger, when a pick then has fewer units than the plan gave it (a
-        Stock pick whose units left, materials the AH no longer has) or none without being completed, or when the plan
-        needs more than the budget
+      * A **new plan** follows by itself, for the same trigger, by one of four rules (1.211, FRV-769; `/fm perf` says which):
+        1. **A pick can't keep its number**: it has fewer units than the plan gave it (a Stock pick whose units left,
+           materials the AH no longer has), or none without being completed
+        2. **The gold doesn't fit**: the plan needs more than the budget
+        3. **Room for another pick**: the budget the plan leaves unused grew by at least one pick's share since the plan was
+           made (its budget over its number of picks, `ROOM`): gold collected, a pick sold, materials that arrived for
+           free. What you bought since counts as still in your gold and still needed, so a purchase for a pick never does it
+        4. **Something new to sell or make**: units of an item came or left since the last pass, and a row outside the plan
+           that is of this item, or needs it as a material, is a pick now. Each is judged once, after the plan's picks took
+           theirs, with the gold they leave, by all the rules a pick of the plan passes. It is worth a new plan when the plan
+           has a free place, or when it beats (`BEATS`), by the Picks formula, the plan's weakest pick that is not frozen,
+           accepted or with your number
       * A new plan at once where no plan can be held: none is shown or it has no pick, something else waits for one (a
         changed setting, a pick that left), the rows are others than the plan was made on (after a `/reload`, a pass
         without a plan), the market's data is newer, or another ticked trigger came with it (a skill-up or a recipe with
         "Recipes, skills and characters"). It is made on the rows shown while they stand, else with everything
       * What would only make other rows ends no held plan: a vendor or trainer you visited, reputation and its turn-ins, a
         skill-up whose trigger is not ticked, item data that came late, the hour. The next new plan computes them anew
-      * What it does not do yet: room for another pick, or something new to sell or make, brings no new plan (FRV-769).
-        A pick out of scope that would fit now says so in its tooltip
+      * The two sizes are a first guess: by an estimate on random sessions with the maintainer's data (FRV-766) 99 of 118
+        events keep the plan. A pick out of scope that would fit now, by none of the four, says so in its tooltip
     * **One gate**: `FM.RequestPass(cause)` (trade/Calc.lua) is the only way a pass starts. It knows the causes of
       `FM.TIMING_WHY`: "refresh" (every tab and a new plan), "open" and "late" (the rows of the other tabs, never a plan)
       and the triggers' (nothing unless ticked). What the game tells comes by `FM.DataMoved(why)`: its pass waits 10 s for
@@ -4517,8 +4526,12 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   (`FM.PlanPass` with `ctx.light`), so there is no second copy of the sourcing rules: each pick of the plan is handed to it
   as a pick with a number you set would be (`FM.PlanPin`: `pick.amount` = its number, its kind, its rank), for this one
   time. `r.setPicks` and `r.frozenPicks` are not written, no plan is logged.
-  * It runs no step of the rows and judges only the plan's picks and those out of scope: some 5 to 20 candidates instead
-    of 230 to 1,200. Sliced like every work (`FM.FRAME_BUDGET`).
+  * It runs no step of the rows and judges only the plan's picks, those out of scope and, last, the rows outside the plan
+    with units that came or left (rule 4, 1.211): some 5 to 50 candidates instead of 230 to 1,200. Sliced like every work
+    (`FM.FRAME_BUDGET`).
+  * Rules 3 and 4 need the plan's start: `FM.PlanMade` keeps with `trade.pickRows` what the plan left unused
+    (`trade.pickUnused`) and your units then (`trade.pickUnits`, anew after each light pass). None is a field of the plan
+    (`FM.PICK_FIELDS`), so a plan shown with other rows or after a login starts without them, and cannot be held anyway.
   * It is no pass to the table: `FM.TradeBusy` and `FM.PlanPending` say no, so edits are taken. An edit of the plan or
     another such trigger while it runs starts it again (3 times at most, then a new plan); a pass that starts meanwhile
     ends it, and its cause waits for the next plan (`FM.PassOwed`).
@@ -4528,6 +4541,21 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
     are built again first, in a frame of their own.
   * The sniper follows it within the plan. Units it buys again for some that are gone (FRV-739) are among the pick's
     purchases after a light pass and no longer named lost: its limit keeps them (`FM.SnipeFollowPlan`'s `reread`).
+* **What a plan keeps for the next one** (1.211, FRV-770, `FM.kept`: this session only, never saved; tests
+  `keptpieces_test.lua`: after random events the same plan with and without it). A whole pass, a new plan on the rows shown
+  and a light pass use the same pieces, each made again only when what it is made from changed:
+  * Your posts, auction events and sale mails split into fields (`FM.LogLines`: until the log, `FM.postsVersion` or
+    `FM.listingsVersion` changes), your auction lists (`FM.KeptOf`), the deposit shares, the prices of the snapshot, and
+    for the minute they are made in the record of your listings (`FM.ListingsRecord`).
+  * The candidate of each craft's row, and the picks judged of a candidate (the last 4). While one is made, what it asks is
+    noted (`P.asked`): your units, sales, listings and deposits of an item, the vendor a step names. It is used again
+    while each of these has the same answer and the rest is the same: the rows, snapshot, settings, recipes, skills and the
+    step of the time; for a judged pick also the gold and the tools the plan has at that point. A flip, a wait, a pick with
+    your number and one carried from the plan before are judged each time.
+  * A light pass so asks only for the picks out of scope whose items changed, or all of them when the gold the plan leaves
+    changed. On the maintainer's data (work, the old and the new code measured in turn): some looted units 75 to 35 ms,
+    nothing changed 75 to 30 ms, a unit bought for a pick 74 to 58 ms (the gold changes for every pick), a new plan on the
+    rows shown 760 to 695 ms.
 * **What is asked for while a pass runs** (1.170, FRV-568; until 1.169 it waited and became a second pass, a whole one for
   most events: "Computing again..." from 0, several seconds more). What the running pass is made of is compared by the
   signature above, taken at its start, when the request comes; tests `tradequeue_test.lua`:
@@ -4613,7 +4641,8 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   `strsplit`, a longer one (a list that grows with the data) with a loop. Together 38% less work in a first pass on
   the maintainer's data (3.8 to 2.3 s), the same rows and plan.
 * **`/fm perf`** (FRV-564) prints what started the last eight passes (1.184, FRV-721: the time, the cause, whether it made
-  a new Picks plan or, 1.210, read the plan shown again and whether a new one was needed then, whether Auto-refresh was
+  a new Picks plan or, 1.210, read the plan shown again and whether a new one was needed then, 1.211 by which of the four
+  rules (`FM.TIMING_BROKE`, a letter in the record's flags), whether Auto-refresh was
   on), what the last pass that computed everything took (a line per step over 1 ms, then the
   frames, the work, the wall time, the longest frame, the planning passes and the candidates judged), the last new plan
   on the rows shown (each with what it started again for and what it took along, 1.170), the last light pass, and the last

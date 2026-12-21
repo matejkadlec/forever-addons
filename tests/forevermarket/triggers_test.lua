@@ -496,7 +496,8 @@ H.test("triggers: an input changed while its trigger was not ticked waits, whate
     end
 end)
 
-H.test("triggers: gold taken out of the mail is a change of the mail, gold that comes from elsewhere is none", function()
+-- (gold from elsewhere is a change of "Bags and bank", FRV-769: lightplan_test.lua)
+H.test("triggers: gold taken out of the mail is a change of the mail, gold that comes from elsewhere is none of it", function()
     local FM, env, w = Load({ "mail" })
     local gold = 500000
     env.GetMoney = function() return gold end

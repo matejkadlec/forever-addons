@@ -161,6 +161,7 @@ H.test("own batches: the 11th batch drops the oldest; a record goes 60 days afte
     -- a record whose newest batch is 61 days old goes at the next build
     r.batches["900"] = B(NOW_MINUTES - 61 * 1440) .. ",5,2,"
     r.batches["901"] = B(NOW_MINUTES - 59 * 1440) .. ",5,2,"
+    FM.kept.book = nil -- (written here by hand, in the minute of the build before, whose record is kept: FRV-770)
     Build(FM)
     H.eq(r.batches["900"], nil, "61 days: gone")
     H.eq(r.batches["901"] ~= nil, true, "59 days: kept")

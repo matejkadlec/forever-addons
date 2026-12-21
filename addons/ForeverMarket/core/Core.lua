@@ -1159,7 +1159,7 @@ FM.AUTO_TRIGGERS = {
     { id = "auctions", key = "tableAutoAuctions", label = "Your auctions", next = "a change of your auctions", why = { "post", "cancel", "sale" },
         tip = "You posted or cancelled an auction, or one sold or ended. The list of your auctions is also read when you open the Auction House." },
     { id = "stock", key = "tableAutoStock", label = "Bags and bank", next = "a change of your bags", why = { "stock" }, holds = true,
-        tip = "Units of an item the marketplace counts came into your bags or bank or left them, whatever the reason: looted, crafted, posted, bought from a vendor, traded. Mail has its own." },
+        tip = "Units of an item the marketplace counts came into your bags or bank or left them, whatever the reason: looted, crafted, posted, bought from a vendor, traded. Or your gold changed on its own: a vendor sale, a repair, a quest reward, a trade. Mail has its own." },
     { id = "recipes", key = "tableAutoRecipes", label = "Recipes, skills and characters",
         next = "a change of your recipes", why = { "recipes", "skill", "spec", "reputation", "legacy", "forget" },
         tip = "You learned a recipe or a specialization, your skill, a reputation or a Legacy perk changed, or you removed a character from the data. A layer change can count as one when the game reads your recipes again." },

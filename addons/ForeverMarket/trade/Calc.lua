@@ -102,6 +102,16 @@ local function FpView(last)
 end
 FM.FpView = FpView
 
+-- The same for a plan on the rows shown, kept with what it parsed until the next snapshot (FRV-770)
+local function PlanView(last)
+    local kept = FM.kept.view
+    if not (kept and kept.last == last and kept.t == last.t and kept.fp == last.fp) then
+        kept = { last = last, t = last.t, fp = last.fp, view = FpView(last) }
+        FM.kept.view = kept
+    end
+    return kept.view
+end
+
 local function ParseLadderField(s)
     local out = {}
     for u, q in string_gmatch(s, "([^:/]+):([^:/]+)") do
@@ -3613,6 +3623,7 @@ function FM.StartTrade(planOnly)
             local frozen, completed
             frozen, completed, out.pickSpent = FM.KeptFrozenPicks()
             for _, key in ipairs(completed or {}) do pass.completed[#pass.completed + 1] = key end
+            local units = FM.UnitsHeld and FM.UnitsHeld() or nil -- yours as it begins (a light pass: what came since)
             FM.ComputePicks(out, { view = view, sources = sources, now = now, nowMinutes = nowMinutes, carry = carry,
                 set = FM.KeptSetPicks(), frozen = frozen, onStep = PassPart, timing = timing,
                 alive = function() return GoesOn(mine) end }, function(err)
@@ -3625,8 +3636,8 @@ function FM.StartTrade(planOnly)
                 out.pickAt, out.pickT, out.pickListings, out.pickStock = at, out.t, out.listingsVersion, out.stockVersion
                 out.pickRecipes, out.pickMoved = out.recipesVersion, out.movedReal
                 out.pickSettings, out.pickInputs, out.pickWait = settings, inputs, nil
-                out.pickRows = out.rowsOf -- (no field of the plan: it is of these rows, FM.LightStands)
                 FM.DropFailedSetPicks(out)
+                FM.PlanMade(out, units) -- (it is of these rows, FM.LightStands)
                 done()
             end)
         end
@@ -3847,7 +3858,7 @@ local function ReplanContext(trade, r, view)
         end
     end
     local now = FM.Now()
-    return { view = view or FpView(r.last), sources = FM.sources or FM.BuildSources(), now = now, nowMinutes = Minutes(now),
+    return { view = view or PlanView(r.last), sources = FM.sources or FM.BuildSources(), now = now, nowMinutes = Minutes(now),
         carry = next(carry) and carry or nil, set = FM.SetPickList and FM.SetPickList() or nil, owned = trade.pickOwned,
         frozen = FM.FrozenPickList and FM.FrozenPickList() or nil, -- your frozen picks keep their places (FRV-404)
         asOf = asOf, funds = trade.pickFunds, removed = trade.pickRemoved, listed = trade.pickListed,
@@ -3996,9 +4007,18 @@ end
 --   * another such trigger, or a change of the plan shown (an amount, a pick frozen, hidden or added), while it runs: it
 --     starts again
 --   * a pass that starts meanwhile: it gives way, its cause is owed again until a plan reads it (FM.PassOwed)
---   * it ends in a new plan (FM.RequestPass with newPlan) when a pick then has fewer units than the plan gave it or is none
---     any more without being completed, or the plan's own picks need more than the budget
+--   * it ends in a new plan (FM.RequestPass with newPlan) by one of four rules (Breaks; /fm perf keeps its letter, FRV-769):
+--       c  a pick then has fewer units than the plan gave it, or is none any more without being completed
+--       g  the plan's own picks need more than the budget
+--       r  room for another pick: the budget the plan leaves unused grew by ROOM of a pick's share since the plan was made
+--          (gold collected, a pick sold, materials that came for free; never by what you bought, Room)
+--       n  something new: units of an item came or left since the last pass, and a row outside the plan that is of it or needs
+--          it now is a pick with the gold the plan leaves, for a free place or better than the weakest pick (Changed, the
+--          planner's last look in trade/Picks.lua)
 do
+    -- (both sizes are a first guess, measured on the maintainer's data in FRV-766)
+    local ROOM = 1  -- of one pick's share (the budget over the plan's number of picks, both as it was made)
+    local BEATS = 1 -- times the rate of the weakest pick, by the Picks formula in use
     local STARTS = 3 -- how often a change of the plan shown starts it again; then a new plan is made, which nothing disturbs
     -- where a pick's own number can come from (pick.from); a Stock pick is held as it is
     local FROM = { craft = true, learn = true, vendor = true, flip = true }
@@ -4081,9 +4101,59 @@ do
         return table_concat(list, " ")
     end
 
+    -- What a plan leaves unused, for a later light pass (FM.PlanMade): its moment, your gold, what its picks need, the rest of
+    -- its budget and one pick's share of it
+    local function Unused(out)
+        local budget = out.pickBudget or 0
+        return { now = out.pickNow, gold = out.pickGold, need = out.pickNeed, left = math.max(0, budget - (out.pickNeed or 0)),
+            share = budget / math.max(1, out.pickSlots or 1) }
+    end
+
+    -- A new plan is there (ComputeTrade), units: yours when it began. Both are no fields of the plan (PICK_FIELDS): like
+    -- pickRows they are for the light passes on it, and one shown with other rows or after a login gets none
+    function FM.PlanMade(out, units)
+        out.pickRows, out.pickUnused, out.pickUnits = out.rowsOf, Unused(out), units
+    end
+
+    -- Whether the budget the plan leaves unused grew by ROOM since it was made. What you bought since is counted as still in
+    -- your gold and still needed: a purchase for a pick takes all of its price off what the plan needs, but only the Invest
+    -- part of it off the budget. AH purchases are in the log; at a vendor it is what your gold and the need both fell by
+    local function Room(trade, out)
+        local was = trade.pickUnused
+        if not was then return false end
+        local bought = FM.SpentSince(was.now) - FM.SpentSince(out.pickNow) -- (out.pickGold counts those since its own start)
+        bought = math.max(0, bought, math.min(was.need - out.pickNeed, was.gold - out.pickGold))
+        local left = FM.PicksBudget(out.pickGold + bought).budget - (out.pickNeed + bought)
+        return left - was.left >= math.max(1, ROOM * was.share)
+    end
+
+    -- The items of the rows outside the plan that are of an item whose units changed since the last pass, or need it as a
+    -- material: { [key] = true }
+    local function Changed(trade, units)
+        local was, moved, rows = trade.pickUnits, {}, {}
+        if not (was and units) then return rows end
+        for _, pair in ipairs({ { units, was }, { was, units } }) do
+            for id, n in pairs(pair[1]) do
+                if n ~= (pair[2][id] or 0) then moved[tostring(id)] = true end
+            end
+        end
+        if not next(moved) then return rows end
+        for _, list in ipairs({ trade.crafts or {}, trade.vendor or {}, trade.flips or {} }) do
+            for _, row in ipairs(list) do
+                local mine = moved[row.key]
+                for _, g in ipairs(not mine and row.craft and row.craft.reagents or {}) do mine = mine or moved[g.key] end
+                if mine then rows[row.key] = true end
+            end
+        end
+        for _, p in ipairs(trade.picks) do
+            if not p.extra then rows[p.key] = nil end
+        end
+        return rows
+    end
+
     -- What the planner reads the plan again from (FM.PlanPass): its count, formula and share as the plan had them, your
-    -- gold, bags, listings and prices of now
-    local function Context(trade, now)
+    -- gold, bags, listings and prices of now; units: yours now
+    local function Context(trade, now, units)
         local r, last, place = FM.R(), PlanLast(trade), {}
         local set, only, stock, after, own = {}, {}, {}, {}, {}
         for i, p in ipairs(trade.picks) do place[p.key] = i end
@@ -4117,29 +4187,31 @@ do
             if (a.extra or false) ~= (b.extra or false) then return not a.extra end
             return a.pos < b.pos
         end)
-        return { view = FpView(r.last), sources = trade.rowsOf.sources, now = now, nowMinutes = Minutes(now), carry = trade.pickCarry,
+        return { view = PlanView(r.last), sources = trade.rowsOf.sources, now = now, nowMinutes = Minutes(now), carry = trade.pickCarry,
             set = set, frozen = frozen, removed = trade.pickRemoved, beforePicks = false,
             dynamic = trade.pickDynamic == true, slots = trade.pickSlots, countWhy = trade.pickCountWhy,
             minSlots = trade.pickMinSlots, formula = trade.pickFormula,
-            light = { only = only, stock = stock, after = after, share = trade.pickShare, places = trade.pickPlaces } }
+            light = { only = only, stock = stock, after = after, share = trade.pickShare, places = trade.pickPlaces,
+                changed = Changed(trade, units), beats = BEATS } }
     end
 
-    -- Whether the plan cannot be held as it was read again (out)
-    local function Breaks(trade, out)
-        if next(out.pickSetDropped) then return true end
+    -- Why the plan cannot be held as it was read again (out; light: the planner's last look), the letter of the rule; nil: it is
+    local function Breaks(trade, out, light)
+        if next(out.pickSetDropped) then return "c" end
         local has, over = {}, (out.pickNeed or 0) > (tonumber(out.pickBudget) or math.huge) + 0.5
         for _, p in ipairs(out.picks) do
             if not p.extra then has[p.key] = true end
             -- (more than the budget for your own picks alone is none of the plan's: a new one gives them the same)
-            if over and not (p.extra or p.frozen or p.amountSet) and (p.invest or 0) > 0 then return true end
+            if over and not (p.extra or p.frozen or p.amountSet) and (p.invest or 0) > 0 then return "g" end
         end
         for _, p in ipairs(trade.picks) do
             if not p.extra and not has[p.key] then
                 local done, target = FM.PickGoal(p)
-                if not (done and target >= 1 and done >= target) then return true end
+                if not (done and target >= 1 and done >= target) then return "c" end
             end
         end
-        return false
+        if Room(trade, out) then return "r" end
+        return light.new and "n" or nil
     end
 
     -- The plan read again is the one shown now: the same plan (its time, pickAt, stays; the sniper's trace goes by it)
@@ -4150,6 +4222,7 @@ do
         for key in pairs(only) do why[key] = out.pickWhy[key] end
         for key in pairs(out.pickRank) do why[key] = nil end
         trade.pickWhy = why
+        trade.pickUnits = out.pickUnits
         trade.pickStock, trade.pickListings, trade.pickMoved = out.stockVersion, out.listingsVersion, out.movedReal
         for _, field in ipairs({ "stockVersion", "listingsVersion", "nowMinutes", "moved", "movedReal" }) do trade[field] = out[field] end
         trade.pickEdit = (trade.pickEdit or 0) + 1
@@ -4162,10 +4235,11 @@ do
         if FM.RefreshTable then FM.RefreshTable() end
     end
 
-    -- A new plan in its place, for the same cause
-    local function NewPlan(run)
+    -- A new plan in its place, for the same cause; why: the letter of the rule that asks for it (Breaks), nil: it could not
+    -- be read again
+    local function NewPlan(run, why)
         light = nil
-        FM.TimingDone(run.timing, "lx")
+        FM.TimingDone(run.timing, "lx" .. (why or ""))
         local dones = run.dones
         local function After() RunDones(dones) end
         if not FM.RequestPass(run.cause, After, true) then After() end
@@ -4190,7 +4264,8 @@ do
         local out = { t = trade.t, listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion or 0, nowMinutes = Minutes(now) }
         for _, field in ipairs(ROW_FIELDS) do out[field] = trade[field] end
         out.moved, out.movedReal = FM.DataSeen(true)
-        local stamp, ctx = Stamp(trade), Context(trade, now)
+        out.pickUnits = FM.UnitsHeld()
+        local stamp, ctx = Stamp(trade), Context(trade, now, out.pickUnits)
         ctx.timing, ctx.alive = run.timing, Alive
         local ok, err = pcall(FM.ComputePicks, out, ctx, function(failed)
             if not Alive() then return end
@@ -4198,7 +4273,8 @@ do
             if FM.trade ~= trade or Stamp(trade) ~= stamp or not FM.LightStands() then
                 return FM.NextFrame(function() Start(run) end, run.timing, Alive)
             end
-            if Breaks(trade, out) then return NewPlan(run) end
+            local why = Breaks(trade, out, ctx.light)
+            if why then return NewPlan(run, why) end
             light = nil
             FM.TimingStep(run.timing, #FM.TIMING_STEPS)
             Show(trade, out, ctx.light.only)

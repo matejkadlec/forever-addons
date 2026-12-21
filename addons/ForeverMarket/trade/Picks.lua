@@ -424,6 +424,7 @@ end
 -- pass, as OwnedOf's: a plan takes several frames (FRV-570)
 local function ItemCount(key)
     local counted = P.counted
+    if P.asked then P.asked[key] = true end
     if not counted[key] then counted[key] = (FM.Owned(key) or 0) + (FM.InMail and FM.InMail(key) or 0) end
     return counted[key]
 end
@@ -454,13 +455,20 @@ end
 
 -- Your own record of an item (trade/Listings.lua, FRV-103): { proven, ranOut, at, sold72, pace }
 local function OwnRecord(key)
+    if P.asked then P.asked[key] = true end
     return P.book.Proven(key)
 end
 
--- Deposit as a share of the sale, from your invoices of the item (deposit / sale total)
+-- Deposit as a share of the sale, from your invoices of the item (deposit / sale total); kept until a sale mail comes
+-- (FRV-770)
 local function DepositShares()
+    local list = FM.R().invoices or EMPTY
+    local kept = FM.kept.deposits
+    if kept and kept.list == list and kept.n == #list and kept.first == list[1] and kept.last == list[#list] then
+        return kept.shares
+    end
     local sums = {}
-    for _, inv in ipairs(FM.R().invoices or EMPTY) do
+    for _, inv in ipairs(list) do
         local f = FM.Split(inv, ",")
         local bid, deposit = Dec(f[7]), Dec(f[9])
         if f[3] == "seller" and f[4] and bid and bid > 0 and deposit then
@@ -471,6 +479,7 @@ local function DepositShares()
     end
     local out = {}
     for name, s in pairs(sums) do out[name] = s[1] / s[2] end
+    FM.kept.deposits = { list = list, n = #list, first = list[1], last = list[#list], shares = out }
     return out
 end
 
@@ -482,6 +491,7 @@ end
 -- Units listed in the last minutes before the snapshot count in full: whether it has them is not known, and
 -- counting too many shows in the reason, too few would plan against your own auctions.
 local function Yours(key)
+    if P.asked then P.asked[key] = true end
     local e = P.listings[key]
     if not e then return 0 end
     if e.old == 0 then return e.n end
@@ -509,6 +519,7 @@ local function ListingSeen(key, listed)
     local e = P.listings[key]
     if not e then return "none known" end
     if listed < e.n then return string_format("%s of %s can still be in the latest snapshot", Count(listed), Count(e.n)) end
+    if P.asked then P.asked.clock = true end
     return string_format("last seen %s ago", FM.FormatAge(P.now - e.t))
 end
 
@@ -772,7 +783,8 @@ local function RoomLines(list, row, room, b, verb, n)
     list[#list + 1] = { "n", string_format("C/24h %s%s, cap %s (%d%%)%s, you list %s -> %s %s", Count(room.circ),
         room.own and " (your own sales: the AH's are not known yet)" or row.soldWide and " (3 day rate)" or "",
         Count(room.cap), room.pct, limit, Count(b.listed), verb, Count(n)), WHITE }
-    list[#list + 1] = { "n", ListingNote(row.key, b.listed) }
+    local note, color = ListingNote(row.key, b.listed)
+    list[#list + 1] = { "n", note, color, seen = b.listed } -- (seen: it names an age, written anew for a pick that is kept)
 end
 
 -- Buyers per day of an item for the stock check: the market's, or your own pace without them (over the time you had
@@ -802,6 +814,7 @@ end
 
 local function OwnedOf(key)
     local sk = FM.PicksStockKey(key)
+    if P.asked then P.asked[sk] = true end
     local o = P.owned[sk]
     if not o and P.holder then
         -- another character's units alone (no purchase of yours is in them)
@@ -1112,6 +1125,7 @@ function FM.PicksCooldownWhy(craft, trial, key)
     if not FM.CraftCooldown then return nil end
     local secs, _, left = FM.CraftCooldown(craft, P.now)
     if not secs then return nil end
+    if P.asked then P.asked.clock = true end
     if left > 0 then return FM.CooldownReadyText(left) end
     local owner = FM.CooldownOwner(craft)
     local used = P.cooldownUsed and P.cooldownUsed[owner]
@@ -1783,6 +1797,13 @@ function FM.ShoppingList(kind, row)
     return list
 end
 
+-- FM.AtVendor (trade/Places.lua) for a pick's step. Which vendor is the nearest changes with where you are: noted, so a pick
+-- kept from an earlier plan names the one of now (FRV-770)
+function FM.PicksAtVendor(...)
+    if P and P.asked then P.asked[{ ... }] = true end
+    return FM.AtVendor(...)
+end
+
 -- One purchase as a step: "buy 144 Heavy Leather up to 2s 75c", "buy 20 Salt at Tamar (Trade District, 5c each)": the
 -- vendor nearest to the character that buys (char; nil: the logged-in one), "at vendor (5c each)" when none is known
 -- (FRV-649, FRV-650: FM.AtVendor, trade/Places.lua)
@@ -1790,7 +1811,7 @@ local function BuyText(e, char)
     local text = string_format("buy %s %s", Count(e.ah + e.vendor), Name(e.key))
     if e.vendor <= 0 then return text .. (e.top and " up to " .. M(e.top) or "") end
     local unit, offer = FM.VendorUnit(e.key, false)
-    local atVendor = FM.AtVendor(e.key, unit, offer, char)
+    local atVendor = FM.PicksAtVendor(e.key, unit, offer, char)
     if e.ah > 0 then
         return text .. string_format(": %s up to %s, %s %s", Count(e.ah), M(e.top), Count(e.vendor), atVendor)
     end
@@ -1916,6 +1937,7 @@ end
 
 -- When waiting ends at the latest: "06:52 today", "06:52 tomorrow", "06:52 on 11/25"
 local function WhenText(t)
+    if P.asked then P.asked.clock = true end
     local days = DayOf(t) - P.today
     local clock = date("%H:%M", t)
     if days == 0 then return clock .. " today" end
@@ -3792,9 +3814,8 @@ local function Candidates(out, why, Break, only)
     end
     -- One candidate per product (FRV-622): of the characters that count those whose own numbers pass, a craft one of them
     -- knows before a recipe to learn, then units to list, then a recipe to level for; the first in their order
-    -- (FM.SortCrafters) crafts or learns it, the others are named with it (crafters)
-    for _, base in ipairs(Rows(out.crafts)) do
-        Break()
+    -- (FM.SortCrafters) crafts or learns it, the others are named with it (crafters). Returns it, or nil and why none is
+    local function Crafted(base)
         local rows = FM.CrafterRows(base, P.char)
         local best, group, byRow, first, stock = nil, {}, {}, nil, nil
         local function Take(row, foreign)
@@ -3833,6 +3854,7 @@ local function Candidates(out, why, Break, only)
         end
         local c = byRow[group[1]]
         if group[2] then
+            if P.asked then P.asked.clock = true end -- (their order goes by where they are)
             local sorted, entries = FM.SortCrafters(group, function(row) return byRow[row].route end)
             -- (one who earns now, with a better yield, before one who could only wait: FRV-748)
             c = byRow[sorted[1]]
@@ -3848,10 +3870,15 @@ local function Candidates(out, why, Break, only)
         -- a recipe to learn one of them knows already: when learning it gives no pick (it does not pay back), the units
         -- held are the pick (EvaluateKind; review round 2 of PR 231)
         if best == 2 then c.orStock = stock end
+        return c, not c and (first or OUT_OF_SCOPE) or nil
+    end
+    for _, base in ipairs(Rows(out.crafts)) do
+        Break()
+        local c, notWhy = FM.PicksCandidate(out, base, Crafted)
         if c then
             list[#list + 1] = c
         else
-            why[base.key] = first or OUT_OF_SCOPE
+            why[base.key] = notWhy
         end
     end
     FM.PicksHolder(nil) -- vendor resells and flips: the logged-in character's stock
@@ -3869,7 +3896,7 @@ local function Candidates(out, why, Break, only)
         elseif not row.sell or row.sell > 10 * row.vendorUnit then
             why[row.key] = "AH price over 10x the vendor price looks like an outlier"
         else
-            list[#list + 1] = { kind = "vendor", row = row }
+            list[#list + 1] = { kind = "vendor", row = row, kept = FM.PicksKept(out, row) }
         end
     end
     for _, row in ipairs(Rows(out.flips)) do
@@ -4218,6 +4245,227 @@ local function Evaluate(c)
         end
     end
     return pick, reason
+end
+
+---------------------------------------------------------------- what a plan keeps of its candidates and picks (FRV-770)
+-- Making a candidate of a craft and judging one on its own notes what it asks (P.asked): the items whose units, sales or
+-- listings it read, each by the character whose stock it was (FM.PicksStockKey). While every one of them has the same
+-- answer (Answer) and the rest it can read is the same (Rest; judging: also the gold and the tools of the plan so far,
+-- State), the same comes out again, so it is not made again. Kept in FM.kept.picks = { of = the crafts of the rows it is
+-- about, by = { [row] = its entry } }, an entry = { rest, out, asked = { item, answer, ... } (nil: it read the clock or
+-- where your characters are, made each time), c = the candidate as made, why, looks = the picks judged of it, newest first }.
+-- What a plan writes into a candidate or a pick it writes into its own copy. Not kept: flips and waits (they go by the
+-- clock), a pick with an amount of yours or carried by its plan. New code that judges a pick and reads something of yours
+-- notes the item (P.asked), and what else it reads belongs into Rest or State: else an old reading comes back
+do
+    local LOOKS = 4 -- of one candidate: on its own and after the plan's picks, both again from what you hold alone
+
+    local function Copy(t)
+        if type(t) ~= "table" then return t end
+        local c = {}
+        for k, v in pairs(t) do c[k] = v end
+        return c
+    end
+
+    -- What every item's judging reads besides the item and the plan's state, once per plan
+    local function Rest()
+        if P.rest then return P.rest end
+        local sources = FM.kept.sources
+        if not sources or sources.of ~= P.sources then
+            sources = { of = P.sources, n = (sources and sources.n or 0) + 1 }
+            FM.kept.sources = sources
+        end
+        P.rest = table_concat({ sources.n, tostring(P.view.t), tostring(FM.RowsVersion and FM.RowsVersion()), FM.RowsStep and FM.RowsStep(P.nowMinutes) or P.nowMinutes, P.today,
+            tostring(P.me), tostring(P.level), tostring(P.asOf), tostring(P.formula), tostring(P.dynamic),
+            tostring(FM.recipesVersion), tostring(FM.visitsVersion), tostring(FM.reputationVersion), tostring(FM.specVersion),
+            tostring(FM.itemsVersion), tostring(FM.PlanSettings and FM.PlanSettings()) }, " ")
+        return P.rest
+    end
+
+    -- What an item (sk, as noted in P.asked) answers now, in one text: your units and where they are, what the plan so far
+    -- took of them and of its listings; the item itself also what you list of it, sold, paid and pay as deposit. The first
+    -- part is the same for the whole plan (P.answers). A table: the vendor a step names (FM.PicksAtVendor)
+    local function Answer(sk)
+        if type(sk) == "table" then return FM.AtVendor(unpack(sk, 1, 5)) end
+        local at = sk:find("@", 1, true)
+        local key, holder = at and sk:sub(1, at - 1) or sk, at and sk:sub(at + 1) or nil
+        local still = P.answers[sk]
+        if not still then
+            local list, was = {}, P.holder
+            P.holder = holder
+            local o = OwnedOf(key)
+            for i = 1, 8 do list[i] = tostring(o[i]) end
+            for _, c in ipairs(o[9] or EMPTY) do
+                list[#list + 1] = tostring(c.char) .. ":" .. tostring(c.all) .. ":" .. tostring(c.free)
+                for _, place in ipairs({ "bags", "bank", "mailbox" }) do list[#list + 1] = tostring((c.places or EMPTY)[place]) end
+            end
+            P.holder = was
+            if not holder then
+                local r, e, own = FM.R(), P.listings[key] or EMPTY, P.book.Proven(key)
+                local pool = type(r.pool) == "table" and r.pool[P.me] or EMPTY
+                for _, v in ipairs({ ItemCount(key), Yours(key), tostring(e.n), tostring(e.list), tostring(e.posts), tostring(e.old),
+                    tostring(e.value), own.proven, tostring(own.ranOut), tostring(own.at), own.sold72, tostring(own.pace),
+                    tostring(P.deposits[Name(key)]), tostring(FM.Deposit and FM.Deposit(key, 1, 2)), tostring((pool.items or EMPTY)[key]),
+                    tostring((pool.out or EMPTY)[key]), tostring((r.batches or EMPTY)[key]),
+                    tostring(FM.StationPlaced and FM.StationPlaced(key)) }) do
+                    list[#list + 1] = v
+                end
+            end
+            still = table_concat(list, " ")
+            P.answers[sk] = still
+        end
+        if not (P.stockLeft[sk] or P.used[key] or P.taken[sk]) then return still end
+        local list = { still, tostring(P.stockLeft[sk]), tostring(P.used[key]) }
+        for _, t in ipairs(P.taken[sk] or EMPTY) do list[#list + 1] = t.rank .. ":" .. t.n .. ":" .. tostring(t.char) end
+        return table_concat(list, " ")
+    end
+
+    -- Runs fn(arg) noting what it asks; rows: the crafts it is about, whose stations FM.CraftStations counts itself. Returns
+    -- its results (an error is the caller's) and the answers; nil: not to be kept
+    local function Noted(fn, arg, rows)
+        local asked = {}
+        for _, row in ipairs(rows) do
+            for _, s in ipairs(row.craft and type(row.craft.stations) == "table" and row.craft.stations or EMPTY) do
+                if s.key then asked[s.key] = true end
+            end
+        end
+        P.asked = asked
+        local ok, a, b = pcall(fn, arg)
+        P.asked = nil
+        if not ok then error(a, 0) end
+        if asked.clock then return a, b end
+        local answers = {}
+        for sk in pairs(asked) do answers[#answers + 1], answers[#answers + 2] = sk, Answer(sk) end
+        return a, b, answers
+    end
+
+    -- Whether all of them answer as they did. If not, the units read only to compare are forgotten: what a plan made anew
+    -- does not ask for is no part of what it read (out.pickOwned)
+    local function SameAnswers(answers)
+        local read = {}
+        for i = 1, #answers, 2 do
+            local sk = answers[i]
+            if type(sk) == "string" and not P.answers[sk] then
+                read[#read + 1] = { sk, owned = not P.owned[sk], counted = not P.counted[sk] }
+            end
+            if Answer(sk) ~= answers[i + 1] then
+                for _, r in ipairs(read) do
+                    P.answers[r[1]] = nil
+                    if r.owned then P.owned[r[1]] = nil end
+                    if r.counted then P.counted[r[1]] = nil end
+                end
+                return false
+            end
+        end
+        return true
+    end
+
+    -- Whether two candidates of a row are alike: a new one is then the one before, and what was judged of it stays
+    local function Alike(a, b, depth)
+        if a == b then return true end
+        if type(a) ~= "table" or type(b) ~= "table" or depth > 3 then return false end
+        for k, v in pairs(a) do
+            if not Alike(v, b[k], depth + 1) then return false end
+        end
+        for k in pairs(b) do
+            if a[k] == nil then return false end
+        end
+        return true
+    end
+
+    -- The entry of a row of out
+    function FM.PicksKept(out, row)
+        local kept = FM.kept.picks
+        if not kept or kept.of ~= out.crafts then
+            kept = { of = out.crafts, by = {} }
+            FM.kept.picks = kept
+        end
+        local e = kept.by[row]
+        if not e then
+            e = { looks = {} }
+            kept.by[row] = e
+        end
+        return e
+    end
+
+    -- The candidate of a craft's row, or nil and why none is: make(base) makes it
+    function FM.PicksCandidate(out, base, make)
+        local e = FM.PicksKept(out, base)
+        local rest = Rest() .. (FM.IsExcluded(base.key) and " x " or " ") .. tostring((FM.TableRarityHidden("picks", base.key)))
+        if not (e.asked and e.rest == rest and SameAnswers(e.asked)) then
+            FM.TimingCount(P.timing, "cands")
+            local c, why, asked = Noted(make, base, { base })
+            if not (c and e.c and Alike(c, e.c, 1)) then e.c, e.looks = c, {} end
+            e.rest, e.why, e.asked = rest, why, asked
+        end
+        if not e.c then return nil, e.why end
+        local c = Copy(e.c)
+        c.orStock, c.kept = Copy(c.orStock), e
+        return c
+    end
+
+    -- What judging reads of the plan's state: the gold and what one pick may take of it, the tools and stations bought
+    local function State(c)
+        local list = { Rest(), P.perPick, P.budget, P.budgetLeft, P.goldLeft, P.goldAhead, P.places, P.slots, P.minScore,
+            tostring(P.heldOnly), tostring(c.heldWhy) }
+        local tools = {}
+        for name in pairs(P.toolsBought) do tools[#tools + 1] = name .. "=" .. tostring(P.stationBuyer[name]) end
+        table_sort(tools)
+        return table_concat(list, " ") .. table_concat(tools, " ")
+    end
+
+    -- A pick judged before as the plan's own: counted from this plan's moment, its listings' age as of now, c its candidate
+    local function Again(look, c)
+        local pick = Copy(look.pick)
+        for _, field in ipairs({ "since", "planAt", "goalFrom", "buysAt" }) do
+            if pick[field] == look.now then pick[field] = P.now end
+        end
+        pick.steps, pick.reasons = Copy(pick.steps), Copy(pick.reasons)
+        for i, line in ipairs(pick.reasons or EMPTY) do
+            if line.seen then
+                local note, color = ListingNote(pick.key, line.seen)
+                pick.reasons[i] = { "n", note, color, seen = line.seen }
+            end
+        end
+        pick.cand = look.stock and c.orStock or c
+        if look.stock then c.orStock.of = c end
+        return pick
+    end
+
+    -- A candidate judged in the plan's state now (Evaluate), or what that gave before in the same state
+    function FM.PicksJudge(c)
+        local e, key = c.kept, c.row.key
+        if not e or c.set or P.stationGroup or P.want[key] or P.carry and P.carry[key] then return Evaluate(c) end
+        local state = State(c)
+        for _, look in ipairs(e.looks) do
+            if look.state == state and SameAnswers(look.asked) then
+                P.tried, c.heldWhy = look.tried, look.heldWhy
+                if not look.pick then return nil, look.why end
+                return Again(look, c), look.why
+            end
+        end
+        local pick, why, asked = Noted(Evaluate, c, { c.row, c.orStock and c.orStock.row })
+        if asked and not (pick and pick.wait) then
+            local look = { state = state, asked = asked, why = why, tried = P.tried, heldWhy = c.heldWhy, now = P.asOf or P.now,
+                pick = pick, stock = pick and pick.cand ~= c }
+            table.insert(e.looks, 1, look)
+            e.looks[LOOKS + 1] = nil
+            if pick then pick = Again(look, c) end
+        end
+        return pick, why
+    end
+
+    -- A new plan is made: of the picks judged only those it shows out of scope are asked for again (a light pass)
+    function FM.PicksKeepLooks(picks)
+        local mine = {}
+        for _, p in ipairs(picks) do
+            local c = p.cand and (p.cand.of or p.cand)
+            if p.extra and c and c.kept then mine[c.kept] = true end
+        end
+        for _, e in pairs(FM.kept.picks and FM.kept.picks.by or EMPTY) do
+            if not mine[e] then e.looks = {} end
+        end
+    end
 end
 
 -- The order of the plan (FRV-103): the score per gold the pick puts in; one that needs less than a quarter of one
@@ -4816,7 +5064,7 @@ end
 -- nearest vendor that asks no more than its plan counts, one with limited stock the plan's own (FRV-649, FRV-650)
 function FM.VendorFlipStep(pick)
     local n = (tonumber(pick.listUnits) or 0) - (tonumber(pick.held) or 0)
-    return string_format("buy %s %s", Count(n), FM.AtVendor(pick.key, pick.unitCost, pick.offer, nil, pick.unitCost))
+    return string_format("buy %s %s", Count(n), FM.PicksAtVendor(pick.key, pick.unitCost, pick.offer, nil, pick.unitCost))
 end
 
 -- A pick that shares a crafting station (FRV-407): the picks it needs, by their numbers, at the start of its steps line
@@ -5166,6 +5414,8 @@ end
 -- A light pass (trade/Calc.lua, FM.LightStands) reads the plan shown again from what you hold now: the planner judges the
 -- plan's items alone, each pick with the number the plan gave it, by the rules of a pick of your number. ctx.light of
 -- FM.PlanPass: { only = the items Candidates makes candidates for (those out of scope, the Stock picks, your frozen picks),
+-- changed = those of the rows outside the plan with units that came or left, beats (FRV-769; new: the planner names the one
+-- that is worth a new plan, SomethingNew),
 -- stock = { { key, pos, was }, ... } the plan's Stock picks, after = { [key] = the plan's picks before the step a pick out of
 -- scope dropped out at }, share, places = trade.pickShare, trade.pickPlaces }. ctx.set has your set picks and the plan's own
 -- (FM.PlanPin), each with was = the pick shown. Those are temporary: nothing of them is saved
@@ -6190,6 +6440,7 @@ local function StartPass(ctx)
         least = {}, -- the item tooltip's cost info of an item you hold (SellAtLeastNote, FRV-134)
         want = {}, -- what each set pick still makes or buys of your number, by key (FRV-188)
         removed = {}, -- the items you removed from this plan (FRV-188, Remove from Picks)
+        answers = {}, -- what your items answer, by stock key (FRV-770)
         timing = ctx.timing } -- the run its evaluations are counted in (/fm perf, FRV-564)
     for key in pairs(type(ctx.removed) == "table" and ctx.removed or EMPTY) do P.removed[key] = true end
     -- a plan made again as of its own moment (FRV-188): its reads of your bags and bank (an item it never read is read
@@ -6430,7 +6681,23 @@ function FM.PlanPass(out, ctx)
     if light then P.light, P.places = true, light.places or P.places end
 
     local why = {}
-    local candidates = Candidates(out, why, Break, light and light.only)
+    -- a plan that is held judges its picks out of scope again only where what they read changed (FRV-770)
+    local Judged = light and FM.PicksJudge or Evaluate
+    local candidates, fresh = nil, {}
+    if light then
+        -- (FRV-769) those of the rows outside the plan whose units changed wait for the last look (SomethingNew)
+        local asks = {}
+        for _, keys in ipairs({ light.only, light.changed }) do
+            for key in pairs(keys) do asks[key] = true end
+        end
+        candidates = {}
+        for _, c in ipairs(Candidates(out, why, Break, asks)) do
+            local list = light.only[c.row.key] and candidates or fresh
+            list[#list + 1] = c
+        end
+    else
+        candidates = Candidates(out, why, Break)
+    end
     local cache, first = {}, {}
     local chosen, levels = {}, {}
     local taken = {}
@@ -6485,7 +6752,7 @@ function FM.PlanPass(out, ctx)
         if not held then
             Break()
             P.heldOnly = true
-            local ok, again = pcall(Evaluate, c)
+            local ok, again = pcall(Judged, c)
             P.heldOnly = nil
             if not ok then
                 if geterrorhandler then geterrorhandler()(again) end
@@ -6623,7 +6890,7 @@ function FM.PlanPass(out, ctx)
             P.toolsBought[name] = true
             for _, i in ipairs(need[name]) do
                 Break()
-                local ok, pick = pcall(Evaluate, candidates[i])
+                local ok, pick = pcall(Judged, candidates[i])
                 if not ok and geterrorhandler then geterrorhandler()(pick) end
                 -- (only a pick that makes it: a Stock pick lists what you hold and needs no station, review round 1)
                 if ok and pick and pick.kind ~= "stock" then
@@ -6820,7 +7087,8 @@ function FM.PlanPass(out, ctx)
         for i, c in ipairs(candidates) do
             if not taken[i] and (not Asks or Asks(c)) then
                 Break()
-                local ok, pick, reason = pcall(Evaluate, c)
+                -- (each on its own: a light pass asks for it again, FRV-770)
+                local ok, pick, reason = pcall(reading and FM.PicksJudge or Judged, c)
                 if not ok then
                     if geterrorhandler then geterrorhandler()(pick) end
                     pick, reason = nil, nil
@@ -7399,6 +7667,44 @@ function FM.PlanPass(out, ctx)
         Finished()
     end
 
+    -- The last look of a light pass (FRV-769): the rows outside the plan with units that came or left since the last pass, those
+    -- shown out of scope too, each judged on its own after the plan's picks took theirs, with the gold they leave. One that
+    -- is a pick goes into light.new when a place is free, or when it beats (by light.beats) the weakest pick of the plan's own
+    -- choice: accepted and frozen picks and the numbers you set stay in every plan. Then a new plan is made
+    local function SomethingNew()
+        for i, c in ipairs(candidates) do
+            if light.changed[c.row.key] and not taken[i] then fresh[#fresh + 1] = c end
+        end
+        if not fresh[1] then return end
+        local share, rateShare, goldAhead, tried = P.perPick, P.rateShare, P.goldAhead, P.tried
+        Shares(0, 0)
+        P.goldAhead = 0
+        P.rateShare = P.budget / P.slots -- (the order's floor of the first pick: the same for all of them)
+        local weakest
+        for _, p in ipairs(chosen) do
+            local set = p.cand and p.cand.set
+            if not p.frozen and (not set or set.pin) then weakest = math_min(weakest or math.huge, Rate(p)) end
+        end
+        local free = #chosen < P.slots
+        for _, c in ipairs(fresh) do
+            local key = c.row.key
+            if c.kind ~= "level" and not (P.hidden[key] or P.removed[key] or P.want[key]) and (free or weakest) then
+                Break()
+                local ok, pick = pcall(Judged, c)
+                if not ok then
+                    if geterrorhandler then geterrorhandler()(pick) end
+                    pick = nil
+                end
+                if DiversityOut(pick) then pick = HeldCraft(c, pick) end
+                if pick and (free or Rate(pick) > light.beats * weakest) then
+                    light.new = key
+                    break
+                end
+            end
+        end
+        P.perPick, P.rateShare, P.goldAhead, P.tried = share, rateShare, goldAhead, tried
+    end
+
     -- The steps of a light pass (FRV-768): the picks of the plan in their order, and nothing is chosen. A pick out of scope is
     -- judged again after the pick its plan dropped it at, those that drop there no more after the last one (with a place and
     -- gold left; a full plan ends before it looks)
@@ -7418,6 +7724,7 @@ function FM.PlanPass(out, ctx)
             P.goldAhead = 0
             Look(0, function(d) return d.valid and not d.drop end)
         end
+        if not next(out.pickSetDropped) then SomethingNew() end
         Finished()
     end
 
@@ -7487,7 +7794,7 @@ function FM.PlanPass(out, ctx)
             local p = first[i]
             if p and p.fromHeld and not c.drop and not shown[p.key] then
                 Break()
-                local ok, now = pcall(Evaluate, c)
+                local ok, now = pcall(Judged, c)
                 local kept = ok and now and DiversityOut(now)
                 if kept and not HeldCraft(c, now) then c.drop = { why = kept, after = #chosen, tried = P.tried, gold = false } end
             end
@@ -7578,7 +7885,7 @@ function FM.PlanPass(out, ctx)
                     -- with no more gold left than its share it would only be refused for that again
                     if gold > (P.readShare or 0) + 0.5 then
                         Break()
-                        local ok, now, whyNot = pcall(Evaluate, c)
+                        local ok, now, whyNot = pcall(Judged, c)
                         if ok then
                             pick, reason = now, whyNot
                         elseif geterrorhandler then
@@ -7640,6 +7947,7 @@ function FM.PlanPass(out, ctx)
                 end
             end
         end
+        if not light then FM.PicksKeepLooks(picks) end
         for i, p in ipairs(picks) do
             p.rank = i
             Finish(p)

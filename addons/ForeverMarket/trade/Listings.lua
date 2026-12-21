@@ -36,7 +36,6 @@ local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
 local table_sort = table.sort
-local string_match = string.match
 
 local DURATION_HOURS = { ["1"] = 2, ["2"] = 8, ["3"] = 24 } -- Blizzard's duration menu on Forever (scan/Ledger.lua)
 local WINDOW = 72 * 60       -- the record: your posts of the last 72 hours
@@ -204,24 +203,78 @@ end
 
 local RecordBatches -- below: your batches per item (FRV-442)
 
+-- An auction list's rows: aid:key:qty:buyout:status:left, read from the end (keys before 1.1.1 could contain ":")
+local function ListRows(list)
+    local rows = {}
+    for entry in list:gmatch("[^,]+") do
+        local f = FM.Split(entry, ":")
+        if #f >= 6 then
+            rows[#rows + 1] = { aid = f[1], key = table.concat(f, ":", 2, #f - 4), qty = Dec(f[#f - 3]) or 1,
+                buyout = Dec(f[#f - 2]) or 0, sold = f[#f - 1] == "s" }
+        end
+    end
+    return rows
+end
+
+-- What a record was made of besides the logs (FRV-770): your characters' auction lists and the names of your items, and
+-- whether they are still the same
+local function ListsRead(owned)
+    local read = {}
+    for char, snap in pairs(type(owned) == "table" and owned or {}) do
+        if type(snap) == "table" then read[char] = { t = snap.t, list = snap.list } end
+    end
+    return read
+end
+
+local function SameLists(was, owned)
+    local is = ListsRead(owned)
+    for char, e in pairs(is) do
+        local w = was[char]
+        if not w or w.t ~= e.t or w.list ~= e.list then return false end
+    end
+    for char in pairs(was) do
+        if not is[char] then return false end
+    end
+    return true
+end
+
+local function NamesRead(byKey)
+    local read = {}
+    for key in pairs(byKey) do read[key] = FM.GetName(key) or false end
+    return read
+end
+
+local function SameNames(was)
+    for key, name in pairs(was) do
+        if (FM.GetName(key) or false) ~= name then return false end
+    end
+    return true
+end
+
 -- The record of your listings at minute now: { listings, byKey = { [key] = { listing, ... } } } and the questions
 -- Picks asks of it (Proven, SoldIn). Each listing: t, finish, key, n, unit, hours, kind, aid, char, sold, times
 -- ({ minute, units }), cancelled, expired, open. Building it records your closed batches per item (R.batches,
 -- FRV-442). fill (FM.FillOwnBatches, FM.FillExpected): { r = the realm bucket, from = the minute the logs are read
--- from } in place of the last 96 hours, its batches without a counted share; fill.noBatches (FRV-473) records none
+-- from } in place of the last 96 hours, its batches without a counted share; fill.noBatches (FRV-473) records none.
+-- The logs' lines are kept between the calls (FM.LogLines, FRV-770) and so is the record: the same one again at the same
+-- minute while the logs, your auction lists and your items' names are as they were. Nobody writes into it
 function FM.ListingsRecord(now, fill)
     local r = fill and fill.r or FM.R()
     local since = fill and fill.from or (now - WINDOW - LONGEST)
-    -- A line's minute when it is after `from`: read first, most lines of the logs are older and need no split (FRV-570)
-    local function After(line, from)
-        local t = Dec(string_match(line, "^[^,]*"))
-        return t and t > from and t or nil
+    local function Lines(name, from)
+        if fill then return FM.ReadLog(r[name], from) end
+        return FM.LogLines(r, name, from)
+    end
+    local postLines, saleLines, eventLines = Lines("posts", since), Lines("invoices", since - SLACK), Lines("events", since)
+    local was = not fill and FM.kept.book or nil
+    if was and was.now == now and was.posts == postLines and was.sales == saleLines and was.events == eventLines
+        and SameLists(was.lists, r.owned) and SameNames(was.names) then
+        return was.book
     end
     local posts, byKey, names = {}, {}, {}
-    for i, line in ipairs(type(r.posts) == "table" and r.posts or {}) do
-        local t = After(line, since)
-        local f = t and FM.Split(line, ",")
-        if t and t <= now and f[3] and (f[7] == "i" or f[7] == "c") then
+    for _, line in ipairs(postLines) do
+        local i, t, f = line.i, line.t, line.f
+        if t > since and t <= now and f[3] and (f[7] == "i" or f[7] == "c") then
             local hours = DURATION_HOURS[f[6]] or 24
             local L = { i = i, t = t, char = f[2], key = f[3], n = Dec(f[4]) or 1, unit = Dec(f[5]) or 0, hours = hours,
                 kind = f[7], aid = (f[8] and f[8] ~= "") and f[8] or nil, finish = t + hours * 60, sold = 0, times = {},
@@ -256,10 +309,9 @@ function FM.ListingsRecord(now, fill)
         return nil
     end
     local sales = {}
-    for i, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
-        local t = After(line, since - SLACK)
-        local f = t and FM.Split(line, ",")
-        if t and f[3] == "seller" then
+    for _, line in ipairs(saleLines) do
+        local i, t, f = line.i, line.t, line.f
+        if t > since - SLACK and f[3] == "seller" then
             local key = KeyOfName(f[4])
             if key then
                 sales[key] = sales[key] or {}
@@ -272,18 +324,12 @@ function FM.ListingsRecord(now, fill)
     -- (aid:key:qty:buyout:status:left), and the units each auction was posted with
     -- (running: the one unit auctions a list shows as still up, for the AH's word that one sold, FRV-638)
     local inList, posted, running = {}, {}, {}
-    for _, snap in pairs(type(r.owned) == "table" and r.owned or {}) do
+    for char, snap in pairs(type(r.owned) == "table" and r.owned or {}) do
         if type(snap) == "table" and type(snap.list) == "string" then
             local read = type(snap.t) == "number" and math_floor((snap.t - FM.EPOCH) / 60) or 0
-            for entry in snap.list:gmatch("[^,]+") do
-                local f = FM.Split(entry, ":")
-                if #f >= 6 then
-                    local qty = Dec(f[#f - 3]) or 1
-                    inList[f[1]] = (inList[f[1]] or 0) + qty
-                    if qty == 1 and f[#f - 1] ~= "s" then
-                        running[f[1]] = { key = table.concat(f, ":", 2, #f - 4), buyout = Dec(f[#f - 2]) or 0, read = read }
-                    end
-                end
+            for _, e in ipairs(fill and ListRows(snap.list) or FM.KeptOf("lists", char, snap.list, ListRows)) do
+                inList[e.aid] = (inList[e.aid] or 0) + e.qty
+                if e.qty == 1 and not e.sold then running[e.aid] = { key = e.key, buyout = e.buyout, read = read } end
             end
         end
     end
@@ -295,11 +341,10 @@ function FM.ListingsRecord(now, fill)
     end
     local events, byAid, expiries = {}, {}, {}
     local notices = {} -- the AH's word that an auction sold, by auction (FRV-638)
-    for i, line in ipairs(type(r.events) == "table" and r.events or {}) do
-        local t = After(line, since)
-        local f = t and FM.Split(line, ",")
-        local kind = f and f[3]
-        if t then
+    for _, line in ipairs(eventLines) do
+        local i, t, f = line.i, line.t, line.f
+        local kind = f[3]
+        if t > since then
             if kind == "osold" or kind == "opart" or kind == "ocancel" or kind == "ogone" or kind == "oexpire" then
                 local e = { i = i, t = t, kind = kind, key = f[4], qty = Dec(f[5]) or 1, buyout = Dec(f[6]) or 0,
                     aid = (f[7] and f[7] ~= "") and f[7] or nil, prev = Dec(f[8]) }
@@ -428,6 +473,10 @@ function FM.ListingsRecord(now, fill)
     end
 
     if not (fill and fill.noBatches) then RecordBatches(book, r, fill ~= nil) end
+    if not fill then
+        FM.kept.book = { now = now, posts = postLines, sales = saleLines, events = eventLines, lists = ListsRead(r.owned),
+            names = NamesRead(byKey), book = book }
+    end
     return book
 end
 
