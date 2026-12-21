@@ -8,6 +8,7 @@
 --   * your listings, posts and sale mails make the rows anew for them only while "Your auctions" is ticked
 --   * a pattern or a crafting station in your bags is no part of the rows: the plan reads what is in your bags itself
 --   * rows that do not stand, and every other trigger: a whole pass
+--   * finished units of a pick made from held materials alone stay in the next plans as a Stock pick until none is left (FRV-792)
 -- (After such a trigger the plan is held, and only read again, when it can be: lightplan_test.lua. Here it never can.)
 
 local H = require("harness")
@@ -138,4 +139,37 @@ H.test("plan after a trigger: rows that do not stand and the other triggers comp
     w.FM.recipesVersion = (w.FM.recipesVersion or 0) + 1
     W.Loot(w, M.CLOTH, 1)
     Whole(w, "stock", "a recipe learned with it")
+end)
+
+H.test("plan after the last craft of a pick from held materials: its finished units are still listed (FRV-792)", function()
+    local w = W.Load()
+    local FM, KEY = w.FM, M.BELT
+    local function Refresh()
+        FM.RequestPass("refresh")
+        W.Settle(w)
+    end
+    local function Pick()
+        for _, p in ipairs(FM.trade.picks) do
+            if p.key == KEY then return p end
+        end
+    end
+    -- a minimum the item misses at the AH's prices and reaches at what its materials bring sold back
+    FM.GetSettings().tableProfitPct = 720
+    for _, g in ipairs(FM.Sources().byKey[KEY].reagents) do W.Loot(w, g.key, g.n * 9) end
+    Refresh()
+    local pick = Pick()
+    H.same({ pick and pick.kind, pick and pick.soldBack }, { "craft", true }, "a pick from what you hold")
+    local made, cost = pick.made, pick.unitCost
+    H.eq(W.Craft(w, KEY, made), made, "all of it crafted")
+    Refresh()
+    pick = Pick()
+    H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.unitCost }, { "stock", made, cost }, "all of them to list, at the same cost")
+    W.Loot(w, KEY, -4)
+    Refresh()
+    pick = Pick()
+    H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.profitUnits }, { "stock", made - 4, made }, "the rest, in a later plan")
+    W.Loot(w, KEY, 4 - made)
+    Refresh()
+    H.same({ Pick() == nil, FM.trade.pickSoldBack[KEY] }, { true, nil }, "none left: no pick, nothing kept of it")
+    H.eq(FM.trade.pickWhy[KEY]:find("under your minimum profit per item", 1, true), 1, "as before")
 end)

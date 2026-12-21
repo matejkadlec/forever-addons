@@ -4252,20 +4252,38 @@ def _wait_take(m, raw):
 
 
 class WaitSeries:
-    """one item's records over the copies (oldest first) and its daily average lows (FRV-111's series)"""
+    """one item's records over the copies (oldest first) and its daily average lows (FRV-111's series). A day without a
+    rollup has the price of its own records, as in usual_price: the AddOn rolls a day up once its records are over 72
+    hours old, so the newest 3 days of a file are records only (FRV-795)"""
 
     def __init__(self, key, recs, days, commodity):
-        self.key, self.days, self.commodity = key, days, commodity
+        self.key, self.days, self.commodity = key, dict(days), commodity
         self.T = sorted(recs)
         self.P = [recs[t][0] for t in self.T]
         self.Q = [recs[t][1] for t in self.T]
         self.Q5 = [recs[t][2] for t in self.T]
         self._usual = {}
+        ours = {}
+        for t, p in zip(self.T, self.P):
+            ours.setdefault(self.day(t), []).append(p)
+        for day, prices in ours.items():
+            self.days.setdefault(day, _upper_median(prices))
+
+    @staticmethod
+    def day(t):
+        """the day of a moment, counted as the rollups count theirs"""
+        return int((t - EPOCH) // 86400)
+
+    def full_week(self, t):
+        """whether every one of the USUAL_DAYS (7) days before t's day has a price: only then Picks waits for a dip
+        (FM.UsualFullWeek, FRV-781)"""
+        day = self.day(t)
+        return all(d in self.days for d in range(day - USUAL_DAYS, day))
 
     def usual(self, t):
         """the usual price before t: the median of the daily average lows of up to USUAL_DAYS (7) days before t's day,
         at least USUAL_MIN_DAYS (3)"""
-        day = int((t - EPOCH) // 86400)
+        day = self.day(t)
         if day not in self._usual:
             vals = [self.days[d] for d in range(day - USUAL_DAYS, day) if d in self.days]
             self._usual[day] = statistics.median(vals) if len(vals) >= USUAL_MIN_DAYS else None
@@ -4285,14 +4303,15 @@ class WaitSeries:
 def wait_dips(s):
     """FRV-111's dips of one series: a record at or under WAIT_START of usual right after one above it starts a dip (one
     at a time: the next starts after a record back at WAIT_BACK), followed with the usual price of its start to the
-    first record back at WAIT_BACK of it, else to the end of the records (censored). Each dip: its depth (1 - price /
+    first record back at WAIT_BACK of it, else to the end of the records (censored). Only a dip with a price on all 7
+    days before it counts, as Picks waits for no other (FRV-795). Each dip: its depth (1 - price /
     usual), back, hours (to back), follow (hours of records after it), the units listed, those within 5% of the
     cheapest and the units against the mean of the WAIT_BEFORE records before"""
     out, in_dip = [], False
     T, P, Q = s.T, s.P, s.Q
     for i in range(len(T)):
         u = s.usual(T[i])
-        if not u:
+        if not u or not s.full_week(T[i]):
             continue
         ratio = P[i] / u
         if not in_dip and i > 0 and ratio <= WAIT_START and P[i - 1] / u > WAIT_START:
@@ -4495,9 +4514,9 @@ def cmd_waits(m, args):
         print('  (trade/Picks.lua\'s WAIT_TABLE was not found next to the tool: its values are left out)')
     dips = [x for s in counted for x in wait_dips(s)]
     print('Dips (a record at or under %d%% of usual right after one above it; usual = the median of the daily average '
-          'lows of the %d days before, at least %d; back = a record at %d%% of usual or more, else followed to the end '
-          'of the records): %d of %d items' % (100 * WAIT_START, USUAL_DAYS, USUAL_MIN_DAYS, 100 * WAIT_BACK, len(dips),
-                                               len({x['key'] for x in dips})))
+          'lows of the %d days before, all of them, a day not rolled up yet by its records; back = a record at %d%% of '
+          'usual or more, else followed to the end of the records): %d of %d items' % (
+              100 * WAIT_START, USUAL_DAYS, 100 * WAIT_BACK, len(dips), len({x['key'] for x in dips})))
     rnd = random.Random(4)
 
     def p48(ds):

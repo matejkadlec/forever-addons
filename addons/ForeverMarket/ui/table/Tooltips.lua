@@ -347,8 +347,9 @@ local function LuckSection(r, parts)
     Line("On average", r.luck and (Money(r.luck) .. GREY .. " more per hour|r") or (Money(r.luckKill) .. GREY .. " more per kill|r"))
     for i, p in ipairs(parts) do
         if i > LUCK_LINES then break end
-        TT:AddLine(string_format("  %s%s%s|r  %sabout 1 in %s kills, |r%s", IconText(p.key), WHITE, Name(p.key), GREY,
-            Count(1 / p.rate), Money(p.value)), 1, 1, 1, true)
+        -- (your average: the rate over your kills of every mob of its level, not of this one, FRV-741)
+        TT:AddLine(string_format("  %s%s%s|r  %sabout 1 in %s kills%s, |r%s", IconText(p.key), WHITE, Name(p.key), GREY,
+            Count(1 / p.rate), p.average and " (your average)" or "", Money(p.value)), 1, 1, 1, true)
         DepthNote(p)
     end
     if #parts > LUCK_LINES then Note(string_format("  %d more rare drops", #parts - LUCK_LINES)) end

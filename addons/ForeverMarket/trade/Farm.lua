@@ -26,7 +26,8 @@ local _, FM = ...
 --   * luck (FRV-693): Gold/h is an ordinary hour. A rare drop is the row's luck, a number of its own (row.luck, gold an
 --     hour on average; row.luckParts): an item your average saw fewer than 3 times, a single drop of your own worth a
 --     quarter or more of all the mob gave (FM.FarmLuckyDrop), a drop other players' corpses held fewer than 3 times, a
---     rated drop or one of theirs that falls less than once an hour at the row's pace (FRV-697, FM.FarmRareDrop)
+--     rated drop or one of theirs that falls less than once an hour at the row's pace (FRV-697, FM.FarmRareDrop). A
+--     part of your average carries `average`: its rate is not the mob's own (FRV-741)
 --   * skins: when you skin, from ForeverArtisan's skinning log (which mobs, what yield), else your farm log's skins;
 --     a beast known for its leather (Devilsaurs, Mount Hyjal's fel beasts; KNOWN_SKINS, FRV-300) what your skins of all
 --     the mobs known for that leather gave once they are 50 (FRV-664, FM.FarmSkinPool); a beast without 5 skins of its
@@ -1132,6 +1133,7 @@ function FM.ComputeFarm(onDone)
         local luck = {}
         for key, n in pairs(a.luck) do
             local part = Part(key, n / a.kills, pace)
+            part.average = true -- (its rate is of all those mobs, not of this one: the tooltip says so, FRV-741)
             if part.paper > 0 then luck[#luck + 1] = part end
         end
         v = { coins = a.coins, loot = loot, paper = paper, kills = a.kills, cut = cut, kind = kind, luck = luck }
@@ -1551,7 +1553,7 @@ function FM.ComputeFarm(onDone)
             end
             for npc, mob in pairs(mobs) do
                 local id = tonumber(npc)
-                if id and not perNpc[id] and FM.FarmKills(mob) >= OWN_COINS_FROM then Add(id) end
+                if id and FM.FarmKills(mob) >= OWN_COINS_FROM then Add(id) end -- (whatever its rated drops are worth, FRV-741)
             end
             for id in pairs(knownSkin) do Add(id) end
         end
