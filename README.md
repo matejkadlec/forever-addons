@@ -136,7 +136,12 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - **Paladin: seals.** One bar for your active seal with its icon, its name and the time left
   - Every seal and every rank counts; the bar leaves when the seal ends, a new seal replaces it, and casting the same seal again starts the time over
   - In combat the game hides from AddOns how long your buffs last: a seal you cast in a fight is timed from the cast. A seal that is up when you `/reload` in a fight gets its bar after the fight
-- **Paladin: Unsealed Wrath helper** (only with that talent). Right above the seal bar you see the next step of your seal cycle, so you do not have to watch the Echo buff's stacks: `Cast Seal of ...` in green, `Keep hitting 1/3` or `Hit to release 3`, with the seal's icon
+- **Paladin: Unsealed Wrath helper** (only with that talent). In a fight a line above the seal bar tells the next step of your seal cycle, with the seal's icon, so you do not have to watch the Echo buff's stacks
+  - `Cast Seal of ...`: no seal is active, or it is time for the other one; the icon gets a green edge
+  - `Keep hitting 1/3`: the stacks you have with this seal and how many you need
+  - `Hit to release 3` with the other seal: the next hit releases the stacks
+  - When the stacks would run out before you have them all, it tells you to cast the other seal while a swing can still release them
+  - `Pre-cast Seal of ...` out of a fight while no seal is active, when you switch `Show cast text out of combat` on
   - The two seals follow the base speed of your main-hand weapon (the item's own speed, without haste):
 
     | Weapon speed | Stack with | Stacks | Release with |
@@ -145,9 +150,10 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     | 2.6 to 3.2 | Seal of Righteousness | 3 | Seal of Command |
     | 2.5 or faster | Seal of Righteousness | 3 | Seal of Fury |
 
-  - Shown in a fight and while a seal runs; it comes and goes with the talent (respec, dual spec) and follows a weapon change
+  - Small white texts by default; `Enable seal icon` shows or hides the icon
+  - The cast text, the swing text and the last swing's text each have their own font, size (8 - 80), color (9 to click or any from the color picker) and effect: pulse, fade, blink, glow, bounce, shake or zoom in, on and on, once or 1 to 99 times, at five speeds. The settings show each text as it looks in a fight, `Reset to default` resets only these settings, after you confirm it
+  - It comes and goes with the talent (respec, dual spec), follows a weapon change and works with the seal bar switched off too
   - In combat the game hides the Echo buff from AddOns, so there the helper counts your own swings that land (a miss, dodge or parry adds nothing). In a group a dodged swing can count as a hit when someone else hits your target at about the same moment; after the fight the buff itself is read again
-  - Switch it off in the settings; it needs the seal bar
 - **Hunter: Summon Hawk** (Beast Mastery talent). Up to 2 bars (only 2 hawks can be active at once), 18 seconds each
   - A third cast replaces the bar of the oldest hawk; the bars are cleared when you die
   - The bars follow your casts, not the hawks themselves, so a hawk that leaves early keeps its bar until the time runs out
@@ -161,11 +167,11 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them)
   - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, stacks, what the game told about your last swings)
   - `/fst help` shows help
-- Settings panel: `Jim's Forever AddOns -> Spell Timers` with every option above, `Reset Position`, `Test Bars` and a `Defaults` button
+- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset Position`, `Test Bars`) and one per class (`Hunter`, `Paladin`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent. A `Defaults` button resets everything
 
-> ℹ️ On a class without tracked spells the AddOn does nothing, its settings page says so.
+> ℹ️ On a class without tracked spells the AddOn does nothing, `/fst test` says so.
 
-**Adding a spell** (for developers): one new entry in [`Spells.lua`](addons/ForeverSpellTimers/Spells.lua), nothing else. Its fields are explained at the top of the file: the class, the spell IDs of every rank, `track = "aura"` for a buff on yourself or `"cast"` for a spell without one (a fixed time from the cast), the duration, how many can run at once, the default color and the texts of its settings row.
+**Adding a spell** (for developers): one new entry in [`Spells.lua`](addons/ForeverSpellTimers/Spells.lua), nothing else. Its fields are explained at the top of the file: the class, the spell IDs of every rank, `track = "aura"` for a buff on yourself or `"cast"` for a spell without one (a fixed time from the cast), the duration, how many can run at once, the default color and the texts of its card on the class's settings tab.
 
 ### ForeverMarket
 

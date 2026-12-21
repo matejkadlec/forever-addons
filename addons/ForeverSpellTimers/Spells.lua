@@ -1,12 +1,12 @@
 local _, ns = ...
 
 -- The tracked spells: one entry each. A new spell is one new entry here (its texts included) and nothing else: the
--- tracking, the bars, the settings row, /fst test and /fst debug all read this table.
+-- tracking, the bars, the settings card, /fst test and /fst debug all read this table.
 --
 --   key        its name in the saved settings, never changed once released
 --   class      the class token whose characters track it (UnitClass: "HUNTER", "PALADIN", ...)
 --   name       what the settings page and /fst debug call it
---   note       the line below its settings row
+--   note       the tooltip of its checkbox on the settings page
 --   label      the text on its bars (nil: the name of the spell that runs, in the client's language)
 --   track      "aura": a buff on the player, the time left comes from the buff itself where the client shows it
 --              "cast": no buff, every cast starts a bar of `duration` seconds

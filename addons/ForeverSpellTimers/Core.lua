@@ -33,7 +33,7 @@ ns.DEFAULTS = {
     width = 200,
     height = 16,
     showIcon = true,
-    unsealedWrath = true, -- the Unsealed Wrath helper above the seal bar
+    unsealedWrath = true, -- the Unsealed Wrath helper; its other settings are wrathHelper (SealTexts.lua)
     x = 0,
     y = -120
 }
@@ -114,6 +114,8 @@ function ns.CleanSettings(db, spells)
     end
     db.x = ns.NormalizePosition(db.x) or ns.DEFAULTS.x
     db.y = ns.NormalizePosition(db.y) or ns.DEFAULTS.y
+    db.wrathHelper = ns.CleanSealHelper(db.wrathHelper)
+    db.sealHelper = nil -- 2.2.0 saved its big, animated default looks here (never released, FRV-834)
 
     if type(db.spells) ~= "table" then
         db.spells = {}
@@ -155,11 +157,13 @@ function ns.SpellsOfClass(spells, class)
     return list
 end
 
--- How many bars the entries can show at once
-function ns.CountBars(entries)
+-- How many bars the tracked entries can show at once
+function ns.CountBars(state)
     local count = 0
-    for _, entry in ipairs(entries) do
-        count = count + entry.max
+    for _, entry in ipairs(state.entries) do
+        if not state.hidden[entry] then
+            count = count + entry.max
+        end
     end
     return count
 end
@@ -171,6 +175,7 @@ end
 function ns.NewState()
     return {
         entries = {},
+        hidden = {}, -- entry -> true: tracked without bars (the seals of the Unsealed Wrath helper)
         byID = {}, -- spell ID -> entry
         timers = {},
         lastCast = {}, -- entry key -> time of the last counted cast
@@ -197,9 +202,10 @@ local function ForgetBuffs(state)
     state.hasList = false
 end
 
--- Set which entries are tracked; bars of the others leave
-function ns.SetEntries(state, entries)
+-- Set which entries are tracked, and which of them without bars ([entry] = true); bars of the others leave
+function ns.SetEntries(state, entries, hidden)
     state.entries = entries
+    state.hidden = hidden or {}
     -- a buff that was not tracked before can be tracked now
     ForgetBuffs(state)
     state.byID = {}
@@ -294,7 +300,7 @@ end
 function ns.AddTestTimers(state, now)
     ns.ClearTimers(state)
     for _, entry in ipairs(state.entries) do
-        for index = 1, entry.max do
+        for index = 1, state.hidden[entry] and 0 or entry.max do
             local remaining = entry.duration * (index + 1) / (entry.max + 1)
             ns.AddTimer(state, { entry = entry, spellID = entry.spellIDs[1], expires = now + remaining,
                 duration = entry.duration, isTest = true }, now)
@@ -307,14 +313,16 @@ end
 function ns.ListBars(state, now, withSamples)
     local list, running = {}, {}
     for _, timer in ipairs(state.timers) do
-        list[#list + 1] = { entry = timer.entry, spellID = timer.spellID, remaining = timer.expires - now,
-            duration = timer.duration }
-        running[timer.entry] = (running[timer.entry] or 0) + 1
+        if not state.hidden[timer.entry] then
+            list[#list + 1] = { entry = timer.entry, spellID = timer.spellID, remaining = timer.expires - now,
+                duration = timer.duration }
+            running[timer.entry] = (running[timer.entry] or 0) + 1
+        end
     end
     if withSamples then
         local samples = {}
         for _, entry in ipairs(state.entries) do
-            for index = (running[entry] or 0) + 1, entry.max do
+            for index = (running[entry] or 0) + 1, state.hidden[entry] and 0 or entry.max do
                 samples[#samples + 1] = { entry = entry, spellID = entry.spellIDs[1],
                     remaining = entry.duration * index / (entry.max + 1), duration = entry.duration }
             end

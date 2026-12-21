@@ -1,7 +1,7 @@
 local H = require("harness")
 
 -- The Unsealed Wrath seal cycle without the client (FRV-833): the seal pair for a weapon's base speed, the Echo stacks
--- counted from swings and their outcomes or taken from the buffs, and the next step.
+-- counted from swings and their outcomes or taken from the buffs, and the next step with the swings it takes.
 
 local function Load()
     return (H.LoadAddon("addons/ForeverSpellTimers", { "Spells.lua", "Core.lua", "SealCycle.lua" }))
@@ -222,7 +222,7 @@ H.test("a readable buff wins over the count and is not counted twice", function(
     H.eq(ns.GetEchoStacks(cycle, "command", 8.2), 2, "the buff did not have it yet")
 end)
 
-H.test("steps: other seals, too few stacks, the texts", function()
+H.test("steps: other seals, too few stacks", function()
     local ns = Load()
     local cycle, pair = ns.NewSealCycle(), ns.PickSealPair(2.8)
     ns.SetEchoes(cycle, { righteousness = { stacks = 3, expires = 100 } }, 0)
@@ -230,13 +230,55 @@ H.test("steps: other seals, too few stacks, the texts", function()
     ns.SetEchoes(cycle, { righteousness = { stacks = 1, expires = 100 } }, 0)
     H.eq(Step(ns, cycle, pair, "other", 1), "start righteousness 1/3", "another seal")
     H.eq(Step(ns, cycle, pair, "command", 1), "release command 1/3", "switched early: the next hit uses it up anyway")
+end)
 
-    local function Text(action, stacks, target)
-        return ns.DescribeSealStep({ action = action, stacks = stacks, target = target }, "Seal of X")
+H.test("steps: how many swings are left", function()
+    local ns = Load()
+    local cycle, pair = ns.NewSealCycle(), ns.PickSealPair(2.8)
+    local function Left(active, now) return ns.NextSealStep(cycle, pair, active, now).swings end
+    for stacks = 0, 2 do
+        ns.SetEchoes(cycle, { righteousness = stacks > 0 and { stacks = stacks, expires = 100 } or nil }, 0)
+        H.eq(Left("righteousness", 1), 3 - stacks, stacks .. " stacks")
     end
-    H.eq(Text("start", 0, 3), "Cast Seal of X", "start")
-    H.eq(Text("switch", 3, 3), "Cast Seal of X", "switch")
-    H.eq(Text("stack", 1, 3), "Keep hitting 1/3", "stack")
-    H.eq(Text("release", 3, 3), "Hit to release 3", "release")
-    H.eq(ns.IsCastStep({ action = "switch" }) and not ns.IsCastStep({ action = "stack" }), true, "what is a cast")
+    H.eq(Left("command", 1), 1, "the releasing swing")
+end)
+
+H.test("steps: stacks that would end before the rest of the swings are released, if a swing still can", function()
+    local ns = Load()
+    local pair = ns.PickSealPair(3.8)
+    -- a hit at 0 stores the first stack, it ends at 15; the swings come every 3.8 seconds
+    local function Start(speed)
+        local cycle = ns.NewSealCycle()
+        ns.OnSwing(cycle, "command", 0, speed)
+        ns.OnHitOutcome(cycle, "WOUND", true, 0.3)
+        ns.SettleSwing(cycle, 0.3)
+        return cycle
+    end
+    local cycle = Start(3.8)
+    H.eq(Step(ns, cycle, pair, "command", 1), "stack command 1/3", "swings at 3.8 and 7.6 are in time")
+    for i = 1, 2 do Swing(ns, cycle, "command", i * 3.8, "DODGE") end
+    H.eq(Step(ns, cycle, pair, "command", 8.3), "switch righteousness 1/3", "two dodges: 11.4 is in time, 15.2 is not")
+    H.eq(Step(ns, cycle, pair, "righteousness", 9), "release righteousness 1/3", "the other seal is up")
+    H.eq(Step(ns, cycle, pair, nil, 9), "start command 1/3", "without a seal there is nothing to hold on to")
+    Swing(ns, cycle, "command", 11.4, "DODGE")
+    H.eq(Step(ns, cycle, pair, "command", 12.1), "stack command 1/3", "no swing left that could release it")
+
+    cycle = Start(3.8)
+    H.eq(Step(ns, cycle, pair, "command", 11), "stack command 1/3", "out of reach: two swings from now on are in time")
+    H.eq(Step(ns, cycle, pair, "command", 11.3), "switch righteousness 1/3", "and now they are not")
+
+    -- the client hides the time to the next swing: the weapon's speed stands for it
+    cycle = Start(nil)
+    H.eq(ns.NextSealStep(cycle, pair, "command", 11.3, 3.8).action, "switch", "the weapon's speed")
+    H.eq(ns.NextSealStep(cycle, pair, "command", 11.3).action, "stack", "no speed at all")
+    -- haste: the swing's own time counts, not the weapon's
+    cycle = Start(2)
+    H.eq(ns.NextSealStep(cycle, pair, "command", 11.3, 3.8).action, "stack", "a faster swing")
+
+    -- the swing that waits for its outcome is one of the two that are needed
+    cycle = Start(3.8)
+    ns.OnSwing(cycle, "command", 11.1, 3.8)
+    H.eq(Step(ns, cycle, pair, "command", 11.2), "stack command 1/3", "11.1 and 14.9")
+    ns.OnHitOutcome(cycle, "DODGE", true, 11.4)
+    H.eq(Step(ns, cycle, pair, "command", 11.5), "switch righteousness 1/3", "a dodge: 14.9 and 18.7")
 end)

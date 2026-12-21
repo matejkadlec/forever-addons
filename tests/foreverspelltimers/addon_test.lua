@@ -1,20 +1,38 @@
 local H = require("harness")
 
 -- ForeverSpellTimers loaded whole on stubs (FRV-644): what the bars show for a Hunter's casts and a Paladin's seal,
--- out of combat and with buffs the client hides, buff lists it refuses, on / off, the settings rows per class and
--- the slash command, and the Unsealed Wrath helper (FRV-833). The client's answers are faked here; whether the live
+-- out of combat and with buffs the client hides, buff lists it refuses, on / off, the settings page with a tab per
+-- class and the slash command, and the Unsealed Wrath helper (FRV-833, FRV-834). The client's answers are faked here; whether the live
 -- client gives them like this is the in-game test's job.
 
-local FILES = { "Spells.lua", "Core.lua", "SealCycle.lua", "ForeverSpellTimers.lua", "SealHelper.lua",
-    "SettingsPanel.lua" }
+local FILES = { "Spells.lua", "Core.lua", "SealCycle.lua", "SealTexts.lua", "TextEffects.lua",
+    "ForeverSpellTimers.lua", "SealHelper.lua", "SettingsPanel.lua" }
 local HAWK, COMMAND, MIGHT = 1293241, 20375, 19740
 local NAMES = { [HAWK] = "Summon Hawk", [COMMAND] = "Seal of Command", [MIGHT] = "Blessing of Might",
     [21084] = "Seal of Righteousness", [1311649] = "Seal of Fury" }
 local SECRET = { "secret" }
 local RIGHTEOUSNESS, FURY, TALENT, ECHO = 21084, 1311649, 1310735, 1311704
 
+-- An animation group that remembers its animations and how often it was played
+local function AnimationGroup()
+    local group = { count = 0, scripts = {}, animations = {} }
+    local function Nothing() end
+    function group:SetScript(name, script) self.scripts[name] = script end
+    function group:SetLooping(looping) self.looping = looping end
+    function group:Play() self.isPlaying, self.count = true, self.count + 1 end
+    function group:Stop() self.isPlaying = false end
+    function group:CreateAnimation(kind)
+        local animation = setmetatable({ kind = kind }, { __index = function() return Nothing end })
+        function animation:SetDuration(duration) self.duration = duration end
+        self.animations[#self.animations + 1] = animation
+        return animation
+    end
+    return group
+end
+
 -- Frames whose bar contents and controls the tests read
 local function AddWidgets(env)
+    env.MinimalSliderWithSteppersMixin = { Event = { OnValueChanged = "OnValueChanged" } }
     local create = env.CreateFrame
     env.CreateFrame = function(kind, name, parent)
         local frame = create(kind, name, parent)
@@ -29,9 +47,19 @@ local function AddWidgets(env)
         function frame:GetChecked() return self.checked end
         function frame:HasFocus() return false end
         function frame:GetObjectType() return kind end
-        if kind == "CheckButton" or kind == "Slider" then
+        function frame:SetTextColor(r, g, b) self.color = { r, g, b } end
+        function frame:SetFont(font, size) self.font, self.size = font, size return true end
+        function frame:SetEnabled(on) self.isOn = on end
+        function frame:OverrideText(text) self.choice = text end
+        function frame:CreateAnimationGroup()
+            self.group = AnimationGroup()
+            return self.group
+        end
+        if kind == "CheckButton" then
             frame.Text = env.CreateFrame()
-            frame.Low, frame.High = env.CreateFrame(), env.CreateFrame()
+        end
+        if name and name:find("Slider$") then
+            frame.Slider = env.CreateFrame()
         end
         return frame
     end
@@ -50,6 +78,7 @@ local function Load(class, saved, prepare)
         if prepare then prepare(env) end
         env.UnitClass = function() return class, class end
         env.issecretvalue = function(value) return value == SECRET end
+        env.StaticPopup_ShowCustomGenericConfirmation = function(data) env.popup = data end
         env.issecrettable = function(value) return value.hidden == true end
         env.C_Spell = {
             GetSpellName = function(id) return NAMES[id] end,
@@ -188,7 +217,7 @@ H.test("on and off: the AddOn and one spell; what is saved stays", function()
     H.same(Bars(env), {}, "the seals off")
     env.printed = {}
     slash("test")
-    H.eq(env.printed[1]:find("switched off", 1, true) ~= nil, true, "no test bars then")
+    H.eq(env.printed[1]:find("switched off", 1, true) ~= nil, true, "no test bars then: " .. env.printed[1])
     ns.SetSpellEnabled("paladinSeals", true)
     ns.SetSpellColor("paladinSeals", 0, 0, 1)
     H.same(Bars(env), { "Seal of Command 30.0" }, "on again")
@@ -196,19 +225,36 @@ H.test("on and off: the AddOn and one spell; what is saved stays", function()
     H.eq(env.ForeverSpellTimersSettings.width, 300, "saved width")
 end)
 
-H.test("settings rows: only the class's spells; a class without any sees a line that says so", function()
-    local none = "No spells of your class are tracked yet."
-    local _, _, paladin = Load("PALADIN")
-    H.eq(paladin["Seals"] and not paladin["Summon Hawk"] and not paladin[none], true, "a Paladin")
-    local _, _, hunter = Load("HUNTER")
-    H.eq(hunter["Summon Hawk"] and not hunter["Seals"], true, "a Hunter")
-    local _, env, mage = Load("MAGE")
-    H.eq(mage[none] and not mage["Seals"] and not mage["Summon Hawk"], true, "a Mage")
+-- A control of the settings page by the end of its name
+local function Control(env, name)
+    return env["ForeverSpellTimersSettings" .. name]
+end
+
+H.test("the settings page: a tab per class on every character, each class's spells editable", function()
+    local ns, env, texts = Load("MAGE")
+    for index, name in ipairs({ "General", "Hunter", "Paladin" }) do
+        H.eq(Control(env, "Tab" .. index).shownText, name, "tab " .. index)
+    end
+    H.eq(Control(env, "Tab4"), nil, "no more tabs")
+    H.eq(texts["Summon Hawk"] and texts["Seals"], true, "a card per spell")
+    for _, key in ipairs({ "summonHawk", "paladinSeals" }) do
+        H.eq(Control(env, key).isOn, true, key .. " can be set by a Mage")
+        Control(env, key).checked = false
+        Control(env, key).scripts.OnClick(Control(env, key))
+        H.eq(ns.GetDB().spells[key].enabled, false, key .. " is saved")
+    end
+    Control(env, "Tab3").scripts.OnClick()
+    H.eq(Control(env, "Scroll3"):IsShown() and not Control(env, "Scroll1"):IsShown(), true, "a click shows its tab")
+
     Cast(env, HAWK)
     H.same(Bars(env), {}, "a Mage has no bars")
+    H.eq(Control(env, "Test").isOn, false, "nor test bars")
     env.printed = {}
     env.SlashCmdList.FST("test")
-    H.eq(env.printed[1]:find("No spells of your class", 1, true) ~= nil, true, "nor test bars")
+    H.eq(env.printed[1]:find("No spells of your class", 1, true) ~= nil, true, "/fst test says why")
+    ns.SetAddonEnabled(false)
+    H.eq(Control(env, "WidthInput").isOn or Control(env, "summonHawk").isOn, false, "greyed while it is off")
+    H.eq(Control(env, "Enabled").isOn, true, "but for the switch itself")
 end)
 
 H.test("/fst: test, debug in and out of combat, help and errors", function()
@@ -296,6 +342,7 @@ H.test("Unsealed Wrath: the next step through a fight with hidden buffs, the buf
     env.FireEvent("PLAYER_SWING", 3, SECRET)
     H.eq(Helper(env), "Keep hitting 1/3", "the off hand and a hidden swing do not count")
     Swing(env, "WOUND")
+    H.eq(Helper(env), "Keep hitting 2/3", "two hits")
     Swing(env, "WOUND")
     H.eq(Helper(env), "Cast Seal of Command", "enough stacks")
     CastSeal(env, COMMAND)
@@ -309,11 +356,30 @@ H.test("Unsealed Wrath: the next step through a fight with hidden buffs, the buf
     env.buffs = { { 9, RIGHTEOUSNESS, env.clock + 20, 30 } }
     env.echo = { 3, env.clock + 10 }
     Fight(env, false)
-    H.eq(Helper(env), "Cast Seal of Command", "after the fight the buff's own stacks")
-    env.echo, env.buffs = nil, {}
-    env.clock = env.clock + 2
+    H.eq(Helper(env), nil, "nothing out of a fight, also while a seal runs")
+    env.fighting = false
+    env.FireEvent("PLAYER_REGEN_DISABLED")
+    H.eq(Helper(env), "Cast Seal of Command", "a new fight starts with the buff's own stacks")
+end)
+
+H.test("Unsealed Wrath: \"Pre-cast\" out of a fight when it is on and no seal is active", function()
+    local ns, env = LoadRet("Speed 3.50")
+    ns.SetPreCast(true)
+    H.eq(Helper(env), "Pre-cast Seal of Command", "the seal to start with")
+    env.echo = { 3, env.clock + 10 }
     env.FireEvent("UNIT_AURA", "player", SECRET)
-    H.eq(Helper(env), nil, "no seal and no fight")
+    H.eq(Helper(env), "Pre-cast Seal of Command", "also with stacks left from the last fight")
+    CastSeal(env, COMMAND)
+    H.eq(Helper(env), nil, "the seal is up")
+    Fight(env, true)
+    H.eq(Helper(env), "Keep hitting 0/3", "the fight")
+    env.buffs = {}
+    Fight(env, false)
+    env.clock = env.clock + 31
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.eq(Helper(env), "Pre-cast Seal of Command", "the seal has ended")
+    ns.SetPreCast(false)
+    H.eq(Helper(env), nil, "switched off")
 end)
 
 H.test("Unsealed Wrath: the count when the client shows no buff in a fight or tells nothing (FRV-839)", function()
@@ -373,30 +439,155 @@ H.test("Unsealed Wrath: only with the talent, on a Paladin, with a weapon; each 
     ns.SetUnsealedWrath(true)
     H.eq(Helper(env), "Cast Seal of Command", "on again: the slow weapon's pair")
     ns.SetSpellEnabled("paladinSeals", false)
-    H.eq(Helper(env), nil, "it needs the seal bar")
+    CastSeal(env, COMMAND)
+    H.eq(Helper(env), "Keep hitting 0/3", "it knows the seal without its bar")
+    H.same(Bars(env), {}, "which stays hidden")
 
     local _, hunter = Load("HUNTER", nil, function(other) other.known[TALENT], other.weapon = true, "Speed 3.50" end)
     Fight(hunter, true)
     H.eq(Helper(hunter), nil, "a Hunter")
 end)
 
-H.test("Unsealed Wrath: a weapon whose tooltip comes late, test bars, the settings row and /fst debug", function()
-    local _, env, texts = LoadRet("")
-    H.eq(texts["Unsealed Wrath helper"], true, "a Paladin's settings row")
+H.test("Unsealed Wrath: a weapon whose tooltip comes late, and /fst debug", function()
+    local _, env = LoadRet("")
     Fight(env, true)
     H.eq(Helper(env), nil, "the speed is not known yet")
     env.weapon = "Speed 2.40"
     Fight(env, false)
     env.SlashCmdList.FST("test")
-    H.eq(Helper(env), "Cast Seal of Fury", "read after the fight; a sample over the test bar")
+    H.eq(Helper(env), nil, "no text over test bars: it is there in a fight only")
+    Fight(env, true)
+    H.eq(Helper(env), "Cast Seal of Righteousness", "read after the first fight")
+    Fight(env, false)
     env.printed = {}
     env.C_Secrets.ShouldAurasBeSecret = nil
     env.SlashCmdList.FST("debug")
     local text = table.concat(env.printed, "\n")
     for _, part in ipairs({ "talent known, weapon speed 2.4", "3x Seal of Righteousness, then Seal of Fury",
-        "read from the buff" }) do
+        "next: Cast Seal of Righteousness", "read from the buff" }) do
         H.eq(text:find(part, 1, true) ~= nil, true, part)
     end
-    local _, _, hunter = Load("HUNTER")
-    H.eq(hunter["Unsealed Wrath helper"], nil, "no row for a Hunter")
+end)
+
+H.test("Unsealed Wrath: the looks of the three texts, and an effect once, more often or on and on", function()
+    local ns, env = LoadRet("Speed 3.50")
+    local line = env.ForeverSpellTimersSealHelper.line
+    ns.SetTextOption("cast", "effect", "pulse")
+    ns.SetTextOption("swing", "size", 20)
+    ns.SetTextOption("last", "color", { r = 1, g = 0, b = 0 })
+    ns.SetTextOption("last", "font", "Fonts\\MORPHEUS.TTF")
+    Fight(env, true)
+    H.eq(Helper(env), "Cast Seal of Command", "a cast")
+    H.eq(line.size, 15, "its size")
+    H.same(line.color, { 1, 1, 1 }, "white")
+    local pulse = line.group
+    H.eq(pulse.isPlaying and pulse.looping, "REPEAT", "it pulses on and on")
+    local slowest = pulse.animations[1].duration
+    ns.SetTextOption("cast", "speed", "veryFast")
+    H.eq(pulse.animations[1].duration < slowest, true, "faster")
+
+    CastSeal(env, COMMAND)
+    H.eq(Helper(env), "Keep hitting 0/3", "a swing text")
+    H.eq(line.size, 20, "its own size")
+    H.same(line.color, { 1, 1, 1 }, "white")
+    H.eq(pulse.isPlaying, false, "without an effect it stands still")
+    Swing(env, "WOUND")
+    Swing(env, "WOUND")
+    H.eq(Helper(env), "Keep hitting 2/3", "the last swing")
+    H.same(line.color, { 1, 0, 0 }, "its own color")
+    H.eq(line.font, "Fonts\\MORPHEUS.TTF", "its own font")
+
+    for _, case in ipairs({ { "once", 1 }, { "custom", 4 } }) do
+        ns.SetTextOption("last", "effect", "none")
+        ns.SetTextOption("last", "repeatMode", case[1])
+        ns.SetTextOption("last", "repeatCount", 4)
+        ns.SetTextOption("last", "effect", "bounce")
+        local group = line.group
+        local before = group.count - 1
+        H.eq(group.looping, "NONE", case[1] .. ": no loop")
+        for _ = 1, 10 do
+            if group.isPlaying then
+                group.isPlaying = false
+                group.scripts.OnFinished(group)
+            end
+        end
+        H.eq(group.count - before, case[2], case[1] .. ": how often it played")
+    end
+    Fight(env, false)
+    H.eq(Helper(env), nil, "the fight is over")
+end)
+
+H.test("Enable seal icon: next to the text by default, gone when it is off", function()
+    local ns, env = LoadRet("Speed 3.50")
+    local icon = env.ForeverSpellTimersSealHelper.icon
+    Fight(env, true)
+    H.eq(Helper(env), "Cast Seal of Command", "a cast")
+    H.eq(icon:IsShown() and icon.texture, "icon" .. COMMAND, "the seal to cast")
+    H.eq(Control(env, "SealIcon").checked, true, "on by default")
+    Control(env, "SealIcon").checked = false
+    Control(env, "SealIcon").scripts.OnClick(Control(env, "SealIcon"))
+    H.eq(ns.GetDB().wrathHelper.showIcon, false, "saved")
+    H.eq(icon:IsShown(), false, "gone at once, in the same fight")
+    H.eq(Helper(env), "Cast Seal of Command", "the text stays")
+    ns.ResetSealHelper()
+    H.eq(icon:IsShown() and Control(env, "SealIcon").checked, true, "Reset to default brings it back")
+end)
+
+H.test("the Unsealed Wrath card: greyed with its reason, alive once the talent is learned", function()
+    local mage = select(2, Load("MAGE"))
+    for _, name in ipairs({ "UnsealedWrath", "PreCast", "SealIcon", "castfont", "swingsizeInput", "ResetUnsealedWrath" }) do
+        H.eq(Control(mage, name).isOn, false, "a Mage: " .. name)
+    end
+    local ns, env, texts = Load("PALADIN", nil, function(env) env.weapon = "Speed 3.50" end)
+    H.eq(ns.GetSealHelperProblem():find("talent Unsealed Wrath", 1, true) ~= nil, true, "the reason")
+    H.eq(texts[ns.GetSealHelperProblem()], true, "stands on the page")
+    H.eq(Control(env, "UnsealedWrath").isOn, false, "no talent")
+    env.known[TALENT] = true
+    env.FireEvent("SPELLS_CHANGED")
+    H.eq(Control(env, "UnsealedWrath").isOn and Control(env, "castfont").isOn, true, "learned, without a /reload")
+
+    ns.SetUnsealedWrath(false)
+    H.eq(Control(env, "UnsealedWrath").isOn and not Control(env, "castfont").isOn, true, "switched off: only its switch")
+    env.known[TALENT] = nil
+    env.FireEvent("PLAYER_TALENT_UPDATE")
+    H.eq(Control(env, "UnsealedWrath").isOn, false, "the talent is gone while the helper is off")
+end)
+
+H.test("the Unsealed Wrath card: Repeat and Speed need an effect, the number box needs Custom", function()
+    local ns, env = LoadRet("Speed 3.50")
+    ns.SetTextOption("cast", "effect", "pulse")
+    H.eq(Control(env, "castrepeatMode").isOn and Control(env, "castspeed").isOn, true, "Pulse is on for the cast text")
+    H.eq(Control(env, "swingrepeatMode").isOn or Control(env, "swingspeed").isOn, false, "None for the swing text")
+    H.eq(Control(env, "castrepeatMode").choice, "Loop", "the saved choice")
+    H.eq(Control(env, "castrepeatCountInput"):IsShown(), false, "no number box")
+    ns.SetTextOption("cast", "repeatMode", "custom")
+    H.eq(Control(env, "castrepeatCountInput"):IsShown(), true, "Custom has one")
+    ns.SetTextOption("cast", "effect", "none")
+    H.eq(Control(env, "castrepeatMode").isOn or Control(env, "castspeed").isOn or Control(env, "castrepeatCountInput").isOn,
+        false, "greyed without an effect")
+end)
+
+H.test("Reset to default asks first and resets only the Unsealed Wrath card; Defaults resets it too", function()
+    local ns, env = LoadRet("Speed 3.50")
+    local function Change()
+        ns.SetNumber("width", 300)
+        ns.SetSpellEnabled("paladinSeals", false)
+        ns.SetPreCast(true)
+        ns.SetTextOption("swing", "effect", "shake")
+        ns.SetUnsealedWrath(false)
+    end
+    Change()
+    Control(env, "ResetUnsealedWrath").scripts.OnClick()
+    H.eq(ns.GetDB().wrathHelper.preCast, true, "nothing happens before the answer")
+    H.same({ env.popup.acceptText, env.popup.cancelText }, { "Confirm", "Cancel" }, "the buttons")
+    env.popup.callback()
+    local db = ns.GetDB()
+    H.same(db.wrathHelper, ns.DefaultSealHelper(), "the card's settings")
+    H.eq(db.unsealedWrath, true, "and its switch")
+    H.eq(db.width, 300, "the bars' width stays")
+    H.eq(db.spells.paladinSeals.enabled, false, "the seal bar too")
+    Change()
+    ns.ResetToDefaults()
+    H.same(db.wrathHelper, ns.DefaultSealHelper(), "Defaults: the card")
+    H.eq(db.unsealedWrath and db.spells.paladinSeals.enabled and db.width, 200, "and everything else")
 end)
