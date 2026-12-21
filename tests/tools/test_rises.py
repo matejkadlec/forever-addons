@@ -114,6 +114,37 @@ class CopiesTest(unittest.TestCase):
         self.assertEqual({d: v[0] for d, v in weeks.days["1"].items()}, {1: 11, 2: 20, 3: 30})
         self.assertEqual([p[0] for _, p in sorted(weeks.prices["1"].items())], [3, 90, 100, 110])
 
+    def test_a_day_half_folded_counts_the_scans_its_copy_still_has(self):
+        def deep(t, price, scans=""):
+            f = [""] * 23
+            f[0:5] = ["r" + b36((t - fa.EPOCH) // 60), b36(price), "5", "5", "5"]
+            f[8], f[22] = b36(60), scans
+            return ",".join(f)
+        day = (NOON - fa.EPOCH) // 86400
+        local = fa._day_index(fa.EPOCH + day * 86400 + 43200)
+
+        def save(folder, mtime, recs, roll):
+            path = os.path.join(folder, "ForeverMarket.lua")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write('ForeverMarketDB = { ["realms"] = { ["Realm"] = { ["scans"] = { "r1" }, ["items"] = { ["1"] = { '
+                         '["d"] = "%s", ["r"] = "%s" } } } } }\n' % (";".join(recs), roll))
+            os.utime(path, (mtime, mtime))
+            return path
+        with tempfile.TemporaryDirectory() as new, tempfile.TemporaryDirectory() as old:
+            # the newer copy folded the day's first scan (1600), the older one has it as a record still
+            first = save(new, 2000, [deep(NOON, 1000), deep(NOON + HOUR, 900, "2"), deep(NOON + 86400, 5000)],
+                         "D%s,1,1,%s,%s,5,,,," % (b36(day), b36(1600), b36(1600)))
+            older = [save(old, 1000, [deep(NOON - HOUR, 1600), deep(NOON, 1000)], "")]
+            with open(os.path.join(new, "ForeverArtisan_Smithing.lua"), "w", encoding="utf-8") as fh:
+                fh.write('ForeverArtisanSmithingDB = { ["chars"] = { ["Me"] = { ["recipes"] = { { ["itemId"] = 1, '
+                         '["makes"] = 1, ["reagents"] = { { ["id"] = 2, ["n"] = 1 } } } } } } }\n')
+            data = fa.RiseData(fa.Market(first), older)
+        self.assertEqual(data.lows["1"], {local: (1600 + 1000 + 2 * 900) / 4})
+        # without a rollup: the records, each once per scan it holds
+        s = fa.FlipSeries("1", [record(NOON - 86400, 1000), record(NOON - 82800, 700, scans=2)], [], False,
+                          lambda units, price, t=None: DEPOSIT)
+        self.assertEqual(fa.RiseSeries(s, {}).day_average(D0 - 1), 800)
+
     def test_the_first_path_is_the_file_and_the_others_are_older(self):
         def run(argv):
             with mock.patch.object(fa, "Market"), mock.patch.object(fa, "cmd_rises") as cmd:

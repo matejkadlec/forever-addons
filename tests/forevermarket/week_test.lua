@@ -1,8 +1,8 @@
 -- ForeverMarket trade/Week.lua: the weighted week of a recipe (FRV-746) and the Learn tab's "Last 7 days", which reads it.
 -- Rules:
 --   * the 7 local days before today; the newest 3 weigh 100, the others 50 (FM.WEEK)
---   * the product on a day: its daily rollup's average cheapest price, a day without one the mean of its scans' cheapest
---     prices; held within 50% to 125% of the usual price (FRV-776: a day's average is fooled by odd listings)
+--   * the product on a day: the mean of that day's scans' cheapest prices, those folded into its daily rollup and those
+--     still in the detailed records together (FRV-786), a merged record once per scan it holds; held within 50% to 125% of the usual price (FRV-776: a day's average is fooled by odd listings)
 --   * a material on a day: the cheapest of its vendor price, its own price of that day and crafting it one level down
 --     with a recipe one of your characters has learned; never a recipe to learn, one made by using an item, or a second
 --     level; a vendor with limited stock is no price
@@ -105,6 +105,40 @@ H.test("recipe week: a day without a rollup is read from that day's scans, today
     H.eq(week.days, 7, "7 days, without today")
     Near(week.perDay[6].sell, 9500, "two days ago: the mean of its scans' cheapest prices")
     Near(week.sell, (2 * 100 * 10000 + 100 * 9500 + 4 * 50 * 10000) / 500, "Sell")
+end)
+
+H.test("recipe week: a day whose older scans are in its rollup counts all of its scans", function()
+    local FM, r = Load()
+    -- the day the 72 hours end in: one odd night scan folded at 1g 60s, three scans still in the records
+    local product = Days({ 10000, 10000, false, 10000, 10000, 10000, 10000 })
+    product.r = product.r .. ";" .. table.concat({ "D" .. B(math.floor(NOW_MINUTES / DAY) - 3), B(1), B(1), B(16000), B(16000), B(5),
+        "", "", "", "" }, ",")
+    product.d = table.concat({ Record(3 * DAY + 60, 10000), Record(3 * DAY, 9000), Record(3 * DAY - 60, 9000) }, ";")
+    r.items["1"], r.items["2"] = product, Flat(1000)
+    local before = { FM.UsualPrice("1", FM.Now()) }
+    H.eq(FM.DayPrices("1", FM.Now())[FM.UsualDay(FM.Now()) - 3], 11000, "the average of the four scans")
+    Near(FM.RecipeWeek({ key = "1", craft = Craft(1, "2", 1) }).perDay[5].sell, 11000, "and the week reads it")
+    H.same(before, { 10000, 10000, nil, 7 }, "the usual price reads the day's records as before")
+    -- a merged record of 5 scans counts 5 times, as its fold would
+    local merged = Record(3 * DAY, 9000) .. ",," .. B(5)
+    H.eq(FM.RecordScans(FM.Split(merged, ",")), 5, "(a record of 5 scans)")
+    product.d = merged
+    H.eq(FM.DayPrices("1", FM.Now())[FM.UsualDay(FM.Now()) - 3], (16000 + 5 * 9000) / 6, "one scan and five")
+end)
+
+H.test("recipe week: folding a day's records into its rollup does not move its price", function()
+    local FM, r = Load()
+    local records, now = {}, FM.Now()
+    for i = 1, 12 do records[i] = Record(3 * DAY + 260 - i * 20, 8000 + i * 100) end
+    r.items["1"] = { d = table.concat(records, ";") }
+    local day = FM.UsualDay(now) - 3
+    local want = FM.DayPrices("1", now)[day]
+    Near(want, 8650, "the mean of the 12 scans")
+    for hours = 1, 3 do
+        FM.PruneDetail(r.items["1"], NOW_MINUTES - 240 + hours * 60, "1")
+        Near(FM.DayPrices("1", now)[day], want, "after " .. hours .. " hours")
+    end
+    H.eq(r.items["1"].r ~= nil and r.items["1"].d ~= "", true, "(split between the two)")
 end)
 
 H.test("recipe week: a day on which the product or a material has no price is left out", function()
