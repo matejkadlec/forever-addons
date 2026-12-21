@@ -168,7 +168,7 @@ local function ClosePost(final)
     if waiting then table.remove(pendingPosts, waiting) end
     posts[i] = posts[i] .. (commas == 6 and "," or "") .. "," .. (paid and Enc(paid) or "") .. "," .. (p.calc and Enc(p.calc) or "")
     FM.postsVersion = (FM.postsVersion or 0) + 1
-    FM.dataVersion = (FM.dataVersion or 0) + 1
+    FM.ViewChanged() -- (the rows count your posts by that number, FRV-767)
     if FM.PerfChanged then FM.PerfChanged() end
 end
 FM.ClosePost = ClosePost

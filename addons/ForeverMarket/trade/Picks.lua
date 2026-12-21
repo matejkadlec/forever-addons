@@ -1512,7 +1512,7 @@ local function Tools(craft, reasons, c)
             elseif buyer then
                 st.ride, st.price, st.name = buyer, price or 0, name
             end
-            Station(s, "ride", { price = price, from = buyer or nil, shared = shared and group.n or nil })
+            Station(s, "ride", { price = price, from = buyer or nil, shared = shared and group.n or nil, part = part or nil })
         elseif s then
             local price, how, ahPrice = FM.PicksStationPrice(s, craft)
             local bp = not shared and Blueprint(s)
@@ -1525,7 +1525,8 @@ local function Tools(craft, reasons, c)
                 -- a station's price comes out of the profit (FRV-407): all of it, or its group's share
                 st.cost = st.cost + (shared and part or price)
                 st.price, st.name = price, name
-                Station(s, how, { price = price, ah = how == "craft" and ahPrice or nil, shared = shared and group.n or nil })
+                Station(s, how, { price = price, ah = how == "craft" and ahPrice or nil, shared = shared and group.n or nil,
+                    part = part or nil })
             elseif s.learned then
                 Station(s, "make")
             else
@@ -2640,10 +2641,12 @@ local function EvaluateCraft(c)
     if pessProfit then
         list[#list + 1] = { "l", "Worst case per item", M(pessProfit) .. GREY .. "  at " .. M(pessSell) .. "|r" }
     end
-    if plan.stop then
+    -- (a pick a light pass holds, FRV-768: its number is the plan's, so is what ended it)
+    pick.stopWhy = plan.stop or c.set and c.set.pin and c.set.was.stopWhy or nil
+    if pick.stopWhy then
         local stops = { margin = "the next craft would earn too little", gold = "your gold share ends there",
             materials = "no more materials at a usable price" }
-        list[#list + 1] = { "n", "Stops there: " .. (stops[plan.stop] or plan.stop) .. ".", GREY }
+        list[#list + 1] = { "n", "Stops there: " .. (stops[pick.stopWhy] or pick.stopWhy) .. ".", GREY }
     end
     if waiting then
         WaitLines(list, row, waiting, plan.value / (plan.runs * yield), costUsual,
@@ -3359,7 +3362,7 @@ local function EvaluateFlip(c)
         { "l", "Today", d.todayMedian and M(d.todayMedian) or "?" },
         { "l", "Buyers", d.perDay and string_format("%s per day", Count(d.perDay)) or "?" },
     }) do pick.reasons[#pick.reasons + 1] = line end
-    SizeLines(pick.reasons, row, f, st, n, b, want)
+    SizeLines(pick.reasons, row, f, st, n, b, not (c.set and c.set.pin) and want)
     -- its own section (FRV-546), so Market off does not hide the confidence and the notes on it
     pick.reasons[#pick.reasons + 1] = { "h", "Confidence", "conf" }
     pick.reasons[#pick.reasons + 1] = { "c", expected } -- "85% of the expected X = Y" (FRV-547, PickTooltip)
@@ -3569,9 +3572,18 @@ local function TooLittle(row)
     return not row.profit or not Earns(row.profit / makes, row.cost / makes)
 end
 
--- Break: called between two rows by a plan, which goes on in the next frame there (FM.PlanBreak, FRV-570)
-local function Candidates(out, why, Break)
+-- Break: called between two rows by a plan, which goes on in the next frame there (FM.PlanBreak, FRV-570). only: the items
+-- to make candidates for, { [key] = true } (a light pass, FRV-768), nil: every row's
+local function Candidates(out, why, Break, only)
     Break = Break or function() end
+    local function Rows(rows)
+        if not only then return rows or EMPTY end
+        local mine = {}
+        for _, row in ipairs(rows or EMPTY) do
+            if only[row.key] then mine[#mine + 1] = row end
+        end
+        return mine
+    end
     local list = {}
     local OUT_OF_SCOPE = "a recipe of another of your characters (Character)"
     -- Picks' Rarities (FRV-278): an item of an unchecked quality is no candidate (the crafted, resold or listed item;
@@ -3781,7 +3793,7 @@ local function Candidates(out, why, Break)
     -- One candidate per product (FRV-622): of the characters that count those whose own numbers pass, a craft one of them
     -- knows before a recipe to learn, then units to list, then a recipe to level for; the first in their order
     -- (FM.SortCrafters) crafts or learns it, the others are named with it (crafters)
-    for _, base in ipairs(out.crafts or EMPTY) do
+    for _, base in ipairs(Rows(out.crafts)) do
         Break()
         local rows = FM.CrafterRows(base, P.char)
         local best, group, byRow, first, stock = nil, {}, {}, nil, nil
@@ -3843,7 +3855,7 @@ local function Candidates(out, why, Break)
         end
     end
     FM.PicksHolder(nil) -- vendor resells and flips: the logged-in character's stock
-    for _, row in ipairs(out.vendor or EMPTY) do
+    for _, row in ipairs(Rows(out.vendor)) do
         Break()
         local listedWhy = ListedOut(row)
         if FM.IsExcluded(row.key) then
@@ -3860,7 +3872,7 @@ local function Candidates(out, why, Break)
             list[#list + 1] = { kind = "vendor", row = row }
         end
     end
-    for _, row in ipairs(out.flips or EMPTY) do
+    for _, row in ipairs(Rows(out.flips)) do
         Break()
         local listedWhy = ListedOut(row)
         if FM.IsExcluded(row.key) then
@@ -3896,7 +3908,7 @@ local function Candidates(out, why, Break)
     local me = FM.PlayerName()
     for _, e in pairs(type(dips) == "table" and not P.filters.noFlip and dips or EMPTY) do
         local key = type(e) == "table" and e.k or nil
-        if type(key) == "string" and not flipRow[key] and e.c == me and type(e.t) == "number" and type(e.z) == "number"
+        if type(key) == "string" and (not only or only[key]) and not flipRow[key] and e.c == me and type(e.t) == "number" and type(e.z) == "number"
             and P.now - e.t < 48 * 3600 and not FM.IsExcluded(key) and not FM.TableRarityHidden("picks", key)
             and Yours(key) <= 0 and HeldOf(key) > 0
             and (e.b or BoughtSince(key, e.t) > 0) then
@@ -4002,6 +4014,7 @@ local function EvaluateKind(c)
             P.heldLook = { cost = cost, Why = Why }
             local pick, why = Craft()
             if pick and pick.fromHeld then
+                pick.soldBack = true -- judged this way again while its plan is held (FRV-768)
                 table.insert(pick.reasons, 1, { "n", "Crafted from the materials you hold, counted at what they bring sold back: "
                     .. "at the AH's material prices it would not earn your minimum profit.", GREY })
                 return pick
@@ -4423,6 +4436,9 @@ local function OutsideNote(p, drop, chosen)
             local n = math_min(#chosen, P.places)
             return string_format("Not in the plan: its %s%d pick%s %s.", n < #chosen and "first " or "", n, n == 1 and " earns" or "s earn",
                 COUNT.EARN[P.formula] or COUNT.EARN.ppg)
+        end
+        if P.light and P.budgetLeft > 0 then -- (FRV-768) a plan that is held takes no pick more
+            return "Not in the plan: there is room for it now, the next new plan can take it."
         end
         return "Not in the plan: its picks use up the budget."
     end
@@ -5024,7 +5040,9 @@ end
 -- The candidate of a set pick from the rows of the pass (the tab's filters do not drop it): a learned craft, a vendor
 -- resell, a flip, a recipe to learn you can learn now
 -- (FRV-381: its craft once you learned it); nil while the pass has none
+-- A pick of the plan a light pass holds (e.pin, FRV-768): the recipe and the character its plan chose (its row)
 local function SetCandidate(out, e)
+    local own = e.pin and type(e.was.row) == "table" and e.was.row.craft and e.was.row or nil
     local rows = e.from == "vendor" and out.vendor or (e.from == "flip" and out.flips or out.crafts)
     local found
     for _, row in ipairs(rows or EMPTY) do
@@ -5060,7 +5078,8 @@ local function SetCandidate(out, e)
             end
         end
     end
-    Read(FM.CrafterRows(found, P.char))
+    if own then Read({ own }) end
+    if not can[1] and not learn[1] then Read(FM.CrafterRows(found, P.char)) end
     if not can[1] and not learn[1] then Read(FM.CrafterRows(found)) end
     if can[1] then
         local sorted, entries = FM.SortCrafters(can)
@@ -5141,6 +5160,82 @@ local function ShowSet(p, c)
             end
         end
     end
+end
+
+---------------------------------------------------------------- a plan that is held (FRV-768)
+-- A light pass (trade/Calc.lua, FM.LightStands) reads the plan shown again from what you hold now: the planner judges the
+-- plan's items alone, each pick with the number the plan gave it, by the rules of a pick of your number. ctx.light of
+-- FM.PlanPass: { only = the items Candidates makes candidates for (those out of scope, the Stock picks, your frozen picks),
+-- stock = { { key, pos, was }, ... } the plan's Stock picks, after = { [key] = the plan's picks before the step a pick out of
+-- scope dropped out at }, share, places = trade.pickShare, trade.pickPlaces }. ctx.set has your set picks and the plan's own
+-- (FM.PlanPin), each with was = the pick shown. Those are temporary: nothing of them is saved
+
+-- A pick of the plan's own (no Stock pick) as an entry of ctx.set, in its place; now: the moment of its plan
+function FM.PlanPin(p, pos, now)
+    local n = tonumber(p.amount) or tonumber(p.made) or 0
+    if p.amountSet then
+        n = tonumber(p.amountWant) or n
+    elseif (p.from == "craft" or p.from == "learn") and p.target ~= n then
+        n = n + (tonumber(p.base) or 0) -- one a plan carried (FM.PickCarry) has the rest as its amount
+    end
+    return { pin = true, was = p, key = p.key, from = p.from, pos = pos,
+        -- its whole number since its count began (pinN: as the light pass before had it)
+        n = not p.amountSet and tonumber(p.pinN) or n,
+        -- a number you set that is saved nowhere any more (Keep edits off, then unfrozen) shows as yours still
+        mark = p.amountSet, planAmount = p.planAmount,
+        since = tonumber(p.since) or now, at = tonumber(p.goalStart) or tonumber(p.buysAt) or now,
+        held = math_max(0, math_floor(tonumber(p.heldOwn) or 0)), got = p.kind == "vendor" and FM.PickGoal(p) or 0,
+        prices = p.ownPrices }
+end
+
+-- What a pick read again (p, after ShowSet) keeps of the one shown: set.was, a set pick's or one of FM.PlanPin's, which
+-- shows no mark of an amount you set. Returns whether it has fewer units than its number
+function FM.PinShown(p, set)
+    local was, short = set.was, false
+    p.wideShare, p.moreGold, p.listPos = was.wideShare, was.moreGold, was.listPos
+    if not set.pin or set.mark then
+        p.planInvest = was.planInvest
+        return false
+    end
+    -- (a craft that makes several can make more than its number: it is no other pick for that)
+    local less = math_max(0, set.n - (p.amount or 0))
+    short = less > 0
+    p.pinN, p.amount = set.n, was.amount and was.amount - less
+    if not was.amount then p.amountEdit, p.amountStep = nil, nil end -- (a recipe to learn has none)
+    p.amountSet, p.amountWant, p.amountNote, p.amountWhy, p.planAmount, p.overBudget = nil, nil, nil, nil, nil, nil
+    p.target, p.crafters = was.target, was.crafters
+    if p.kind == "flip" then p.goalStart = set.at end -- (its count goes on from where it began)
+    for _, s in ipairs(was.stations or EMPTY) do
+        if s.shared then p.stationWith = was.stationWith end
+    end
+    return short
+end
+
+-- A Stock pick of a plan that is held, whose units read again are others than its number: as it was, with where they are
+-- now; nil once you hold fewer than it still lists. rank: its place
+function FM.PinStock(was, rank)
+    FM.PicksHolder(was.char)
+    local n = math_floor(tonumber(was.listUnits) or 0)
+    local posted = was.goalFrom and FM.PostedSince and FM.PostedSince(was.key, was.goalFrom, was.char) or 0
+    local left, all = n - posted, HeldOf(was.key)
+    if left < 1 or all < left then return nil end
+    local p = FM.FrozenCopy(was)
+    p.row, p.extra = was.row, nil
+    for _, line in ipairs(p.reasons) do
+        if line[1] == "l" and line[2] == "You hold" then
+            line[3] = string_format("%s in %s%s", Count(all), (StockWhere(all, p.key, true)), n < all and ", list " .. Count(n) or "")
+        end
+    end
+    local _, _, _, onChars, chars = StockWhere(left, p.key, true, nil, p.char)
+    for i = #p.steps - 1, 1, -1 do -- (Evaluate's step of the units on your other characters, anew)
+        if p.steps[i]:find("^mail ") then table.remove(p.steps, i) end
+    end
+    if onChars > 0 then
+        table.insert(p.steps, #p.steps, string_format("mail %s %s from %s to %s", Count(onChars), Name(p.key), chars,
+            tostring(p.char or FM.PlayerName())))
+    end
+    FM.KeepTaken(p, rank)
+    return p
 end
 
 ---------------------------------------------------------------- frozen plans (FRV-404)
@@ -6288,11 +6383,11 @@ end
 
 -- The work of a plan (FM.ComputePicks runs it, as a coroutine).
 -- ctx = { view, sources, now, nowMinutes, carry (FRV-104), set = FM.SetPickList() (FRV-188), and for a plan made again
--- after an edit asOf, owned, funds, removed }. A plan that fills fewer places than Y with gold left is planned again
+-- after an edit asOf, owned, funds, removed; light: a plan that is held is read again (FRV-768, FM.PlanPin) }. A plan that fills fewer places than Y with gold left is planned again
 -- (FRV-240): this function once more, as a step of its own, with ctx.again = { pass, places (the places it filled), keep
 -- (its picks that could not use more), short (why the first pass had fewer picks than Y) }; out has the last pass's picks
 function FM.PlanPass(out, ctx)
-    local Break = FM.PlanBreak
+    local Break, light = FM.PlanBreak, ctx.light
     FM.VendorsNewPass() -- its steps name the vendors nearest to where you are now (FRV-650)
     -- FRV-282: the plan picks of the plan shown (FM.trade) before this plan is made, for out.pickLeft; read once, in the
     -- first pass (a later pass's ctx inherits it), and copied: a plan made again after an edit writes into FM.trade
@@ -6307,7 +6402,7 @@ function FM.PlanPass(out, ctx)
         ctx.beforePicks = shown and list or false
     end
     -- the plan's frames belong to the run of the pass that makes it (ctx.timing: core/Timing.lua, /fm perf, FRV-564)
-    FM.TimingCount(ctx.timing, "plans")
+    if not light then FM.TimingCount(ctx.timing, "plans") end
     -- the next step in the same frame while it has time left (FRV-567)
     local function NextStep(fn)
         Break(true)
@@ -6332,9 +6427,10 @@ function FM.PlanPass(out, ctx)
     out.pickListed = { listings = P.listings, info = P.listInfo, yours = P.yours } -- your listings as this plan read them
     -- the set picks this pass could not plan at all: their numbers end (trade/Calc.lua drops them and says why)
     out.pickSetDropped = {}
+    if light then P.light, P.places = true, light.places or P.places end
 
     local why = {}
-    local candidates = Candidates(out, why, Break)
+    local candidates = Candidates(out, why, Break, light and light.only)
     local cache, first = {}, {}
     local chosen, levels = {}, {}
     local taken = {}
@@ -6654,6 +6750,7 @@ function FM.PlanPass(out, ctx)
             if c then
                 setItem[e.key] = true
                 c.set, c.left = e, left
+                if e.pin and e.was.soldBack then c.heldOnly, c.heldLook = true, "you hold none of its materials" end -- (FRV-782)
                 P.want[e.key] = left
                 -- a craft's crafts since you set it count toward your number (FRV-104's carry: listed with it); what it
                 -- carried before is kept for the plan's own pick of it, should your number give none (a recipe to learn
@@ -6668,8 +6765,12 @@ function FM.PlanPass(out, ctx)
             end
         end
     end
+    -- the Stock picks of a plan that is held (FRV-768)
+    local keptIn, keptNext, keptOf = light and light.stock or EMPTY, 1, {}
+    for _, e in ipairs(keptIn) do keptOf[e.key] = false end
     for i, c in ipairs(candidates) do
         if setItem[c.row.key] or frozenItem[c.row.key] then taken[i] = true end
+        if keptOf[c.row.key] ~= nil then taken[i], keptOf[c.row.key] = true, keptOf[c.row.key] or c end
     end
     -- recipe cooldowns (FRV-520): your set picks in the plan and your frozen picks keep the casts of theirs, no pick of
     -- the plan's own casts them (two of yours in one cooldown: the first keeps it, the other's number ends)
@@ -6707,8 +6808,9 @@ function FM.PlanPass(out, ctx)
 
     -- One look at every candidate left, in the plan's state now; returns the index of the best. The first look takes
     -- the readings (each on its own: the picks "Also good, but out of scope", why one is none, the recipes to level for);
-    -- a later one keeps the step a good candidate dropped out at (FRV-133)
-    local function Look(open)
+    -- a later one keeps the step a good candidate dropped out at (FRV-133). Asks: only the candidates it says so of (a
+    -- light pass, FRV-768)
+    local function Look(open, Asks)
         local reading = not judged
         if reading then P.readShare = P.perPick end -- the share the picks out of scope are judged with
         local best
@@ -6716,7 +6818,7 @@ function FM.PlanPass(out, ctx)
         -- FM.PicksCooldownChoice); tried: what each one's materials would cost (P.tried, FRV-133)
         local picks, reasons, tried, keptOut = {}, {}, {}, {}
         for i, c in ipairs(candidates) do
-            if not taken[i] then
+            if not taken[i] and (not Asks or Asks(c)) then
                 Break()
                 local ok, pick, reason = pcall(Evaluate, c)
                 if not ok then
@@ -6737,7 +6839,7 @@ function FM.PlanPass(out, ctx)
         end
         FM.PicksCooldownChoice(candidates, picks, reasons, keptOut)
         for i, c in ipairs(candidates) do
-            if not taken[i] then
+            if not taken[i] and (not Asks or Asks(c)) then
                 local pick, reason = picks[i], reasons[i]
                 P.tried = tried[i]
                 if c.keptOut then
@@ -6784,6 +6886,7 @@ function FM.PlanPass(out, ctx)
         end
         -- the best group that fits the places still open and beats the best single pick (FRV-407)
         group = nil
+        if light then return nil end -- (nothing is chosen)
         for _, g in ipairs(Groups(open)) do
             if (not best or g.rate > cache[best].rate) and (not group or g.rate > group.rate) then group = g end
         end
@@ -6809,7 +6912,14 @@ function FM.PlanPass(out, ctx)
     -- A set pick for your number: nil and why when it is none (or only lists what you hold: nothing to set)
     local function SetPick(c)
         Break()
+        -- a pick of a plan that is held pays its share of a station it buys with others, as its plan had it (FRV-768)
+        for _, s in ipairs(c.set.pin and c.row.craft and c.set.was.stations or EMPTY) do
+            if s.shared and s.part then
+                P.stationGroup = { name = s.name, price = s.price, n = s.shared, share = { [c.row.craft] = s.part } }
+            end
+        end
         local ok, pick, reason = pcall(Evaluate, c)
+        P.stationGroup = nil
         if not ok then
             if geterrorhandler then geterrorhandler()(pick) end
             return nil, "an error stopped it"
@@ -6826,8 +6936,9 @@ function FM.PlanPass(out, ctx)
     local setChosen, setExtra, reserved, setNext = {}, {}, {}, 1
     local reservedGold = {} -- the same with its listing's deposit: the gold the plan's own picks leave it (FRV-250)
     local function Reserve()
-        if not (setIn[1] or setOut[1]) then return end
+        if not (setIn[1] or setOut[1] or light) then return end
         Shares(0, 0)
+        if light then P.perPick = light.share or P.perPick end
         Look()
         for _, c in ipairs(setOut) do
             local pick, reason = SetPick(c)
@@ -6838,7 +6949,8 @@ function FM.PlanPass(out, ctx)
             end
         end
         for i, c in ipairs(setIn) do
-            local pick = SetPick(c)
+            -- (of a plan that is held: as it was shown)
+            local pick = light and c.set.was or not light and SetPick(c)
             reserved[i] = pick and math_max(0, pick.invest or 0) or 0
             reservedGold[i] = pick and math_max(0, (pick.invest or 0) + (pick.deposit or 0)) or 0
         end
@@ -6959,7 +7071,7 @@ function FM.PlanPass(out, ctx)
     local function Ahead()
         local gold = 0
         for i = setNext, #setIn do gold = gold + reserved[i] end
-        return gold, #setIn - setNext + 1 + #frozenIn - frozenNext + 1
+        return gold, #setIn - setNext + 1 + #frozenIn - frozenNext + 1 + #keptIn - keptNext + 1
     end
     -- the gold they need with their deposits, which the plan's own picks before them leave (FRV-250)
     local function AheadGold()
@@ -7006,6 +7118,28 @@ function FM.PlanPass(out, ctx)
     local function PlaceNext()
         local c, f = setIn[setNext], frozenIn[frozenNext]
         if f and (not c or f.frozenPos <= c.set.pos) then PlaceFrozen() else PlaceSet() end
+    end
+    -- the next Stock pick of a plan that is held (FRV-768): judged again while that gives its number, else as it was
+    local function PlaceKept()
+        local e = keptIn[keptNext]
+        local c, rank = keptOf[e.key], ShownRank(#chosen + 1)
+        keptNext = keptNext + 1
+        Break()
+        local ok, pick = true, nil
+        if c then ok, pick = pcall(Evaluate, c) end
+        if not ok and geterrorhandler then geterrorhandler()(pick) end
+        if ok and pick and pick.kind == "stock" and pick.listUnits == e.was.listUnits and (pick.wait ~= nil) == (e.was.wait ~= nil) then
+            pick.rate, pick.listPos = Rate(pick), e.was.listPos
+            Commit(pick, rank)
+        else
+            pick = FM.PinStock(e.was, rank)
+        end
+        if not pick then
+            out.pickSetDropped[e.key] = "you hold fewer units of it than it lists"
+            return
+        end
+        chosen[#chosen + 1] = pick
+        chosenKey[pick.key] = true
     end
 
     -- FRV-243: no candidate is a pick with one share while places are empty and gold is left. A candidate refused for its
@@ -7263,6 +7397,28 @@ function FM.PlanPass(out, ctx)
         Finished()
     end
 
+    -- The steps of a light pass (FRV-768): the picks of the plan in their order, and nothing is chosen. A pick out of scope is
+    -- judged again after the pick its plan dropped it at, those that drop there no more after the last one (with a place and
+    -- gold left; a full plan ends before it looks)
+    local function LightStep()
+        local c, f, k = setIn[setNext], frozenIn[frozenNext], keptIn[keptNext]
+        if c or f or k then
+            if k and not (c and c.set.pos < k.pos) and not (f and f.frozenPos < k.pos) then PlaceKept() else PlaceNext() end
+            Settle()
+            local gold, ahead = Ahead()
+            Shares(gold, ahead)
+            P.goldAhead = AheadGold()
+            Look(0, function(d) return d.valid and not d.drop and light.after[d.row.key] == #chosen end)
+            return NextStep(LightStep)
+        end
+        if #chosen < P.places and P.budgetLeft > 0 then
+            Shares(0, 0)
+            P.goldAhead = 0
+            Look(0, function(d) return d.valid and not d.drop end)
+        end
+        Finished()
+    end
+
     -- picks a and b merged: b's picks (your set picks out of scope, in their order) in their places pos, a's in the
     -- places between
     local function Placed(a, b)
@@ -7303,7 +7459,7 @@ function FM.PlanPass(out, ctx)
         -- while the count is dynamic (FRV-268) gold also flows back when every place is filled: one of its own picks
         -- could not use more (its gold stays its own) while another could; with the count set by hand it stays as it is
         if not changed and P.dynamic and P.pass == 1 and next(P.limited) ~= nil then changed = true end
-        if P.pass < 4 and own > 0 and more and changed and P.budgetLeft > 0 and P.budgetLeft >= 0.01 * P.budget then
+        if not light and P.pass < 4 and own > 0 and more and changed and P.budgetLeft > 0 and P.budgetLeft >= 0.01 * P.budget then
             RefusedFirst()
             local short = ctx.again and ctx.again.short or ShortReason(candidates, taken, chosen, why)
             local again = setmetatable({ funds = funds, owned = P.owned, counted = P.counted, listed = out.pickListed,
@@ -7313,7 +7469,8 @@ function FM.PlanPass(out, ctx)
             return NextStep(function() return FM.PlanPass(out, again) end)
         end
         -- the gold its picks leave goes to dearer ones, one more place each (FRV-751)
-        local more, looked = MorePicks()
+        local more, looked = 0, false
+        if not light then more, looked = MorePicks() end
         -- done: the plan (your set picks in their places), then further good picks outside it (each on its own);
         -- recipes to level for are kept apart (out.pickLevels), they are nothing to do now
         local plan = chosen
@@ -7354,7 +7511,9 @@ function FM.PlanPass(out, ctx)
                 p.extra = true
                 outside[#outside + 1] = p
                 -- why it is not in the plan, and its use step marking your units the plan's picks take (FRV-133)
-                local ok, note = pcall(OutsideNote, p, p.cand and (p.cand.of or p.cand).drop, chosen)
+                local drop = p.cand and (p.cand.of or p.cand).drop
+                local ok, note = pcall(OutsideNote, p, drop, chosen)
+                p.outAfter = drop and drop.after or nil -- (a light pass looks there again, FRV-768)
                 if not ok and geterrorhandler then geterrorhandler()(note) end
                 -- (what out of scope means is the tooltip of the heading row "Also good, but out of scope", FRV-547)
                 p.reasons = p.reasons or {}
@@ -7383,7 +7542,9 @@ function FM.PlanPass(out, ctx)
         for _, p in ipairs(Placed(outside, setExtra)) do picks[#picks + 1] = p end
         -- a set pick shows your number (FRV-188, ShowSet)
         for _, p in ipairs(picks) do
-            if p.cand and p.cand.set then ShowSet(p, p.cand) end
+            local set = p.cand and p.cand.set
+            if set then ShowSet(p, p.cand) end
+            if set and set.was and FM.PinShown(p, set) then out.pickSetDropped[p.key] = "fewer units of it than the plan gave it" end
         end
         -- why the plan has fewer picks than Y: as its first pass found it (FRV-240: a pass planned again with the places
         -- the first one filled fills them, the reason stays)
@@ -7554,7 +7715,7 @@ function FM.PlanPass(out, ctx)
         -- scan/Search.lua, whose count lasts only the session; a commodity's purchases are in R.buys }), so units bought
         -- for one still wait at its target once the item is no Flip row. A Dip pick again keeps the entry's time while
         -- units were bought since it; entries 48 hours old go
-        local remembered, rememberErr = pcall(function()
+        local remembered, rememberErr = light and true or pcall(function()
             local r, me = FM.R(), FM.PlayerName()
             local dips = type(r.dipWaits) == "table" and r.dipWaits or {}
             FM.MendDipWaits(dips)
@@ -7578,7 +7739,8 @@ function FM.PlanPass(out, ctx)
         if not remembered and geterrorhandler then geterrorhandler()(rememberErr) end
         -- the plan log marks the picks planned around your set picks, your removals or an edit (FRV-188): a plan made
         -- again after one (P.asOf) is no choice of the formula's own
-        local ok, err = pcall(LogPlan, picks, P.asOf ~= nil or setChosen[1] ~= nil or next(P.removed) ~= nil)
+        -- (a plan read again, FRV-768, is the one logged)
+        local ok, err = light and true or pcall(LogPlan, picks, P.asOf ~= nil or setChosen[1] ~= nil or next(P.removed) ~= nil)
         if not ok and geterrorhandler then geterrorhandler()(err) end
         P = nil
     end
@@ -7587,6 +7749,7 @@ function FM.PlanPass(out, ctx)
         for _, p in ipairs(frozenIn) do p.frozenTaken = FM.FrozenTake(p) end
         FM.ReserveLinks(Settle())
         Reserve()
+        if light then return LightStep() end
         Step()
     end
     if ChooseCount() then return NextStep(Begin) end

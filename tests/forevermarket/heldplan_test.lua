@@ -6,9 +6,9 @@
 --     count, the formula, the dropdowns, Rarities, the filters, a setting, an ignored item), a setting the other tabs'
 --     rows are made with. No pass runs, nothing is covered by a loader, the rows stay
 --   * while a change waits Refresh glows and the summary starts with what waits; a setting put back waits for nothing
---   * Auto-refresh on: changed data makes one pass, which plans Picks again: a deep scan, a feed import, a purchase, a
---     craft, a post, a cancel, a sale, AH mail, units that count, your skill, recipes, standing, specialization. A burst
---     makes one pass
+--   * Auto-refresh on: changed data makes one pass, which plans Picks again: a deep scan, a feed import, a post, a cancel,
+--     a sale, your skill, recipes, standing, specialization. A burst makes one pass. A purchase, a craft, AH mail and units
+--     that count read the plan shown again, once, and make no pass (FRV-768, lightplan_test.lua)
 --   * Auto-refresh off: none of it does; it waits for Refresh
 --   * Refresh makes exactly one new plan, with what waited
 --   * an action on one pick changes its row alone: its amount, freeze, hide, Mark as completed, Add item to Picks...,
@@ -53,13 +53,17 @@ end
 -- What a tab waits for (Refresh glows on it)
 local function Waits(FM, id) return FM.TabWaits(FM.TableUI.TAB_BY_ID[id]) end
 
--- w.plans counts the plans made, w.passes the passes
+-- w.plans counts the plans made, w.passes the passes, w.light the plans shown read again (FRV-768)
 local function Watch(FM, auto)
     Auto(FM, auto)
-    local w = { plans = 0, passes = 0 }
+    local w = { plans = 0, passes = 0, light = 0 }
     local compute, start = FM.ComputePicks, FM.StartTrade
     FM.ComputePicks = function(out, ctx, done)
-        if not ctx.again then w.plans = w.plans + 1 end
+        if ctx.light then
+            w.light = w.light + 1
+        elseif not ctx.again then
+            w.plans = w.plans + 1
+        end
         return compute(out, ctx, done)
     end
     FM.StartTrade = function(...)
@@ -188,7 +192,7 @@ H.test("held plan: a setting the other tabs' rows read starts nothing either, ev
     end)
 end)
 
--- What happens in the game, each as the AddOn's own code tells it; the last: whether it is in the plan's data
+-- What happens in the game, each as the AddOn's own code tells it; the last: it changes only what you hold (FRV-768)
 local DATA = {
     { "a deep scan", function(FM, env)
         env.clock = env.clock + 600
@@ -200,12 +204,12 @@ local DATA = {
         FM.R().last = { t = env.clock, fp = FM.R().last.fp }
         FM.OnDeepScanSaved("feed")
     end },
-    { "a purchase", function(FM) FM.LogPurchase(M.LEATHER, 10, 900) end },
+    { "a purchase", function(FM) FM.LogPurchase(M.LEATHER, 10, 900) end, true },
     { "a post", function(FM) FM.DataMoved("post") end },
     { "a cancelled auction", function(FM) FM.DataMoved("cancel") end },
     { "a sale", function(FM) FM.DataMoved("sale") end },
-    { "AH mail", function(FM) FM.DataMoved("mail") end },
-    { "a craft", function(FM) FM.DataMoved("craft") end },
+    { "AH mail", function(FM) FM.DataMoved("mail") end, true },
+    { "a craft", function(FM) FM.DataMoved("craft") end, true },
     { "your skill", function(FM) FM.sources = nil FM.DataMoved("skill") end },
     { "recipes read", function(FM) FM.sources = nil FM.DataMoved("recipes") end },
     { "your reputation", function(FM) FM.DataMoved("reputation") end },
@@ -220,15 +224,16 @@ H.test("held plan: changed data makes one pass and one plan with Auto-refresh on
             event[2](FM, env)
             Look(FM)
             M.Settle(FM, env)
-            local n = auto and 1 or 0
-            H.same({ w.passes, w.plans, FM.trade.picks == picks }, { n, n, not auto }, name .. ": the passes and plans it makes")
+            local light = auto and event[3] and 1 or 0
+            local n = (auto and 1 or 0) - light
+            H.same({ w.passes, w.plans, w.light, FM.trade.picks == picks }, { n, n, light, not auto }, name .. ": the passes and plans it makes")
             if not auto then H.same(Rows(FM), rows, name .. ": the rows stay") end
             Look(FM)
             M.Settle(FM, env)
-            H.same({ w.passes, w.plans }, { n, n }, name .. ": once")
+            H.same({ w.passes, w.plans, w.light }, { n, n, light }, name .. ": once")
             FM.TableRefresh("picks")
             M.Settle(FM, env)
-            H.same({ w.passes, w.plans }, { n + 1, n + 1 }, name .. ": Refresh makes one")
+            H.same({ w.passes, w.plans, w.light }, { n + 1, n + 1, light }, name .. ": Refresh makes one")
         end
         -- a burst: one pass for all of it
         local FM, env, w = Load(nil, auto)

@@ -1138,26 +1138,27 @@ end
 -- "Auto-refresh triggers" (FRV-721, Settings > General; on Picks until 1.198, FRV-765): what computes by itself while
 -- Auto-refresh is on, in the page's order.
 -- key = its setting (FM.DEFAULTS: the scan, the feed, the filters and the recipes are ticked), why = the causes it stands for, as FM.RequestPass and
--- FM.DataMoved name them (FM.TIMING_WHY), next = it in "Waiting for ... or Refresh"; every cause but "refresh", "open" and
+-- FM.DataMoved name them (FM.TIMING_WHY), holds = they change only what you hold, so the plan shown is held and read again
+-- (FM.LightPass in trade/Calc.lua, FRV-768), next = it in "Waiting for ... or Refresh"; every cause but "refresh", "open" and
 -- "late" belongs to one (tests/forevermarket/triggers_test.lua)
 FM.AUTO_TRIGGERS = {
     { id = "scan", key = "tableAutoScan", label = "Deep scan", next = "a deep scan", why = { "scan" },
         tip = "A deep scan of the Auction House has finished and is saved." },
     { id = "feed", key = "tableAutoFeed", label = "Data feed import", next = "a data import", why = { "feed" },
         tip = "Newer AH data came in from the data feed." },
-    { id = "mail", key = "tableAutoMail", label = "Mailbox opened or mail collected", next = "your mail", why = { "mail" },
+    { id = "mail", key = "tableAutoMail", label = "Mailbox opened or mail collected", next = "your mail", why = { "mail" }, holds = true,
         tip = "The mailbox shows new AH mail, or you took items or gold out of it." },
     { id = "login", key = "tableAutoLogin", label = "Game reload or login", next = "the next login", why = { "login" },
         tip = "A few seconds after login or /reload, in the background. The plan saved at logout stays while nothing changed since." },
     { id = "inputs", key = "tableAutoInputs", label = "Filters changed", next = "a changed filter", why = { "inputs" },
         tip = "You changed a filter or another input of a tab; about 2 seconds after the last change it is computed again:\n- Picks: Invest, Profit, the number of picks, the formula, its filters\n- Craft, Flip, Learn, Items: their filters (they hide and show rows at once either way)\n- Level up: target skill, vendor only, mode\n- Farm: mob level, elites, dungeons, nodes, session\n- Upgrades: level range, Set, Pawn's scales\n- Every tab: the profession and character dropdowns, Rarities, an ignored item, a setting the numbers are made with" },
-    { id = "buy", key = "tableAutoBuy", label = "Purchases", next = "a purchase", why = { "buy" },
+    { id = "buy", key = "tableAutoBuy", label = "Purchases", next = "a purchase", why = { "buy" }, holds = true,
         tip = "You bought something at the Auction House, by hand or with the sniper." },
-    { id = "craft", key = "tableAutoCraft", label = "Crafts", next = "a craft", why = { "craft" },
+    { id = "craft", key = "tableAutoCraft", label = "Crafts", next = "a craft", why = { "craft" }, holds = true,
         tip = "You crafted something." },
     { id = "auctions", key = "tableAutoAuctions", label = "Your auctions", next = "a change of your auctions", why = { "post", "cancel", "sale" },
         tip = "You posted or cancelled an auction, or one sold or ended. The list of your auctions is also read when you open the Auction House." },
-    { id = "stock", key = "tableAutoStock", label = "Bags and bank", next = "a change of your bags", why = { "stock" },
+    { id = "stock", key = "tableAutoStock", label = "Bags and bank", next = "a change of your bags", why = { "stock" }, holds = true,
         tip = "Units of an item the marketplace counts came into your bags or bank or left them, whatever the reason: looted, crafted, posted, bought from a vendor, traded. Mail has its own." },
     { id = "recipes", key = "tableAutoRecipes", label = "Recipes, skills and characters",
         next = "a change of your recipes", why = { "recipes", "skill", "spec", "reputation", "legacy", "forget" },

@@ -219,7 +219,8 @@ end
 -- at (FM.Now() at its start), version, why (a word of FM.TIMING_WHY or several joined by "+"), flags (w = the window
 -- was shown, b = it started right behind another pass, q = asked for while another ran, a = Auto-refresh was on as it
 -- started, k = the rows were kept and only the plan made, p = it made a new Picks plan, e = it ended with an error; a and p
--- since 1.184), frames, work (ms), wall (seconds), longest (ms), count = { [name] = n },
+-- since 1.184; l = a light pass: the plan shown was only read again, x = and it ended in a new plan or gave way to a pass,
+-- both since 1.210, FRV-768), frames, work (ms), wall (seconds), longest (ms), count = { [name] = n },
 -- steps = { { step, frames, work, longest }, ... }, again and took = the requests that came while it ran (FM.TimingNote;
 -- words as why has them, "" for none): it started again for those of again and took those of took along (FRV-568). The
 -- frames and the work are those of all its starts
@@ -309,7 +310,8 @@ function FM.TimingSummary(record)
             Count(c.rows or 0), Totals(record), Ms(c.pawnms or 0), Ms(c.infoms or 0))
     end
     local why, came = WhyText(record.why), Requests(record, {})
-    return string_format("%s%s%s: %s", Has(record, "k") and "A new plan on the rows shown" or "Everything computed",
+    return string_format("%s%s%s: %s", Has(record, "l") and "The plan shown read again"
+        or Has(record, "k") and "A new plan on the rows shown" or "Everything computed",
         why ~= "" and " for " .. why or "", came[1] and " (" .. table_concat(came, ", ") .. ")" or "", Totals(record))
 end
 
@@ -323,7 +325,8 @@ local function PassLines(records, Add)
         if record.kind == "pass" and n < PASSES then
             if n == 0 then Add("What started the last passes (newest first):") end
             n = n + 1
-            local said = { (Has(record, "p") or (record.count.plans or 0) > 0) and "a new Picks plan" or "no new plan" }
+            local said = { Has(record, "l") and "the plan shown read again" .. (Has(record, "x") and ", then a new one was needed" or "")
+                or (Has(record, "p") or (record.count.plans or 0) > 0) and "a new Picks plan" or "no new plan" }
             if Has(record, "a") then said[2] = "Auto-refresh on" end
             if not Has(record, "w") then said[#said + 1] = "the window was closed" end
             Add("  %s %s  %s: %s", FM.FormatDate(record.at, true), date("%H:%M:%S", record.at), WhyText(record.why),
@@ -333,7 +336,7 @@ local function PassLines(records, Add)
 end
 
 -- The lines of /fm perf: the last passes and what started each, the last one that computed everything (one per step that
--- took over 1 ms, then its totals), the last new plan made on the rows shown, the last scoring run
+-- took over 1 ms, then its totals), the last new plan made on the rows shown, the last light pass, the last scoring run
 function FM.TimingLines()
     local lines = {}
     local function Add(text, ...)
@@ -343,12 +346,14 @@ function FM.TimingLines()
         Add("The client's profiling clock is missing: nothing is timed.")
         return lines
     end
-    local whole, plan, scoring
+    local whole, plan, light, scoring
     local records = FM.TimingRecords()
     PassLines(records, Add)
     for _, record in ipairs(records) do
         if record.kind == "upgrades" then
             scoring = record
+        elseif Has(record, "l") then
+            light = record
         elseif record.kind == "plan" or Has(record, "k") then
             plan = record
         elseif record.kind == "pass" then
@@ -381,6 +386,12 @@ function FM.TimingLines()
         Add("Last new plan, %s (version %s): on the rows shown, for %s%s: %s; %s candidates judged", date("%H:%M", plan.at),
             plan.version, WhyText(plan.why), came[1] and " (" .. table_concat(came, ", ") .. ")" or "", Totals(plan),
             Count(plan.count.evals or 0))
+    end
+    if light then
+        local came = Requests(light, {})
+        Add("Last light pass, %s (version %s): the plan shown read again, for %s%s: %s; %s candidates judged", date("%H:%M", light.at),
+            light.version, WhyText(light.why), came[1] and " (" .. table_concat(came, ", ") .. ")" or "", Totals(light),
+            Count(light.count.evals or 0))
     end
     if scoring then
         local c = scoring.count

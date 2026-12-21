@@ -838,7 +838,7 @@ end
 
 -- Units of an item a route's character holds: the logged-in one's bags, bank and mail (FM.Owned + FM.InMail), another
 -- character's as last read (FM.OtherCharsStock)
-local function HeldFor(key, char)
+local function UnitsHeld(key, char)
     if IsMe(char) then
         return (FM.Owned and FM.Owned(key) or 0) + (FM.InMail and FM.InMail(key) or 0)
     end
@@ -846,6 +846,32 @@ local function HeldFor(key, char)
         if c.char == char then return c.all or 0 end
     end
     return 0
+end
+
+-- What a pass's rows asked of your stock (FRV-767): the turn-ins of their reputation routes are all they read of it, so
+-- only a change of one of those makes the rows anew. FM.AskHeld(into): from now on each question is written there,
+-- into["<character>|<item key>"] = the units, false when two answers differed; nil: no pass asks any more
+local asked
+function FM.AskHeld(into)
+    asked = into
+end
+
+local function HeldFor(key, char)
+    local n = UnitsHeld(key, char)
+    if asked then
+        local id = (char or "") .. "|" .. tostring(key)
+        if asked[id] == nil then asked[id] = n elseif asked[id] ~= n then asked[id] = false end
+    end
+    return n
+end
+
+-- Whether every one of those questions has the same answer now
+function FM.HeldAsAsked(was)
+    for id, n in pairs(was) do
+        local char, key = string.match(id, "^(.-)|(.*)$")
+        if UnitsHeld(key, char ~= "" and char or nil) ~= n then return false end
+    end
+    return true
 end
 
 -- Whether the logged-in character has still to do a row's one-time first turn-in (C_QuestLog.IsQuestFlaggedCompleted);

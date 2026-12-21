@@ -2355,16 +2355,17 @@ function FM.OwnPace(crafted, nowMinutes)
     return math_max(P.MIN, math_min(P.MAX, seen.sold / seen.rule)), seen
 end
 
--- The pass's own pace (its Learn step): measured at most once an hour while the same items are crafted, as 14 days of
--- logs take about 30 ms to read and one hour hardly moves them. Returns what FM.OwnPace does
+-- The pass's own pace (its Learn step): measured once per step of the rows' time (FM.RowsStep) while the same items are
+-- crafted, as 14 days of logs take about 30 ms to read and one step hardly moves them; so rows kept have the pace a whole
+-- pass would give them (FRV-767). Returns what FM.OwnPace does
 local paceKept = {}
 function FM.OwnPaceNow(crafted, nowMinutes)
-    local r, hour, n = FM.R(), math_floor(nowMinutes / 60), 0
+    local r, step, n = FM.R(), FM.RowsStep(nowMinutes), 0
     for _ in pairs(crafted) do n = n + 1 end
     local k = paceKept
-    if k.r ~= r or k.hour ~= hour or k.n ~= n then
+    if k.r ~= r or k.step ~= step or k.n ~= n then
         local ok, pace, seen = pcall(FM.OwnPace, crafted, nowMinutes)
-        k = { r = r, hour = hour, n = n, pace = ok and pace or nil, seen = ok and seen or nil }
+        k = { r = r, step = step, n = n, pace = ok and pace or nil, seen = ok and seen or nil }
         paceKept = k
     end
     return k.pace, k.seen
@@ -2525,6 +2526,12 @@ local queued
 local planRequested = false -- you asked for it: Refresh, or a changed input with its trigger ticked
 local planAuto = nil        -- the ticked trigger of "Auto-refresh triggers" that does ("login" only while no other does)
 local ComputeTrade          -- the pass (below); only FM.RequestPass starts one, and RunQueued the one it made wait
+-- The causes that change only what you hold (your bags, mail and gold), not what the tabs' rows are made of (FRV-767):
+-- those of the triggers with holds, { mail, stock, buy, craft = true }
+local HOLDINGS = {}
+for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
+    for _, why in ipairs(trigger.holds and trigger.why or {}) do HOLDINGS[why] = true end
+end
 
 ---------------------------------------------------------------- the Flip tab after an AH search (FRV-390, FRV-391)
 -- A search answer (scan/Search.lua: a full or empty one, FM.live, or a browse search's cheapest listings, FM.liveMin)
@@ -2606,6 +2613,8 @@ function FM.FlipFollowSearch(keys)
         for _, key in ipairs(keys) do followLater[key] = true end
         return false
     end
+    -- (a light pass can have read its picks' listings before: it looks at them again once it is done, FRV-768)
+    for _, key in ipairs(FM.LightBusy() and keys or {}) do followLater[key] = true end
     local changed = FollowRows(FM.trade, keys)
     if changed and FM.RefreshTable then FM.RefreshTable() end
     return changed
@@ -2743,6 +2752,19 @@ do
         if not due[1] then first, last = nil, nil end
     end
 
+    -- A cause a light pass had read (FM.LightPass) is owed its plan again: that pass gave way before its end
+    function FM.PassOwed(cause)
+        if FM.AutoTrigger(cause) then AddDue(cause) end
+    end
+
+    -- Whether every cause a plan is owed to changes only what you hold (HOLDINGS)
+    local function OnlyHoldings()
+        for _, d in ipairs(due) do
+            if not HOLDINGS[d[1]] and FM.AutoTrigger(d[1]) then return false end
+        end
+        return true
+    end
+
     -- Whether data that came late is all the numbers shown lack
     local function LateOnly()
         local trade = type(FM.trade) == "table" and FM.trade or nil
@@ -2802,10 +2824,13 @@ do
     -- A new pass, or the pass that runs takes it along; the only way one starts. cause (a word of FM.TIMING_WHY):
     --   * "refresh": every tab and a new plan
     --   * "open", "late": the rows of the tabs, no plan
-    --   * any other: one of FM.AUTO_TRIGGERS, does nothing unless it is ticked and Auto-refresh on. "inputs" makes a plan
-    --     on the rows shown while they stand (FM.RowsStand, FRV-565), any other computes every tab and the plan
-    -- onDone runs once, after the pass that serves it. Returns whether one does
-    function FM.RequestPass(cause, onDone)
+    --   * any other: one of FM.AUTO_TRIGGERS, does nothing unless it is ticked and Auto-refresh on. What changes only what
+    --     you hold (HOLDINGS) keeps the plan shown and reads it again (a light pass, FM.LightPass, FRV-768); where that
+    --     cannot be, it makes a new plan on the rows shown while they stand (FM.RowsStand, FRV-767), as "inputs" does
+    --     (FRV-565). Any other computes every tab and the plan
+    -- onDone runs once, after the pass that serves it. newPlan: no light pass (one that ended in a new plan asks so).
+    -- Returns whether one does
+    function FM.RequestPass(cause, onDone, newPlan)
         local rows = cause == "open" or cause == "late"
         if not rows and cause ~= "refresh" and not FM.AutoTrigger(cause) then return false end
         -- the marketplace off (FRV-253): nothing of it runs, no plan in the background; a trigger plans once it is on and
@@ -2814,12 +2839,13 @@ do
             if not rows and cause ~= "refresh" then AddDue(cause) end
             return false
         end
+        if HOLDINGS[cause] and not newPlan and not running and OnlyHoldings() and FM.LightPass(cause, onDone) then return true end
         if cause == "refresh" or cause == "inputs" then
             planRequested = true
         elseif not rows and (not planAuto or planAuto == "login") then
             planAuto = cause
         end
-        ComputeTrade(onDone, cause, cause == "inputs")
+        ComputeTrade(onDone, cause, cause == "inputs" or HOLDINGS[cause] == true)
         return true
     end
 
@@ -2926,12 +2952,11 @@ function FM.KeptSetPicks()
 end
 
 ---------------------------------------------------------------- a new plan on the rows shown (FRV-565)
--- A plan alone (a changed input with its trigger ticked, FM.RequestPass "inputs") needs the rows it is made
--- of, not new ones: the crafts, the recipes to learn, the vendor resells and the flips (the pass's steps before your set
--- picks' rows). So such a pass keeps the rows shown and makes only the rest, while all those steps read is as it was at
--- the start of the pass that made the rows (FM.RowsSignature) and the rows are at most ROWS_AGE old (the steps count
--- sales and averages up to now). Refresh and new data always compute everything
-local ROWS_AGE = 10 * 60
+-- A plan alone (a changed input with its trigger ticked, FM.RequestPass "inputs"; mail, bags, a purchase or a craft with
+-- theirs, FRV-767) needs the rows it is made of, not new ones: the crafts, the recipes to learn, the vendor resells and
+-- the flips (the pass's steps before your set picks' rows). So such a pass keeps the rows shown and makes only the rest,
+-- while all those steps read is as it was at the start of the pass that made the rows (FM.RowsSignature). Refresh and new
+-- data always compute everything
 local PLAN_STEP = 12 -- the first step of a plan: your set picks' rows, then the deposits, the plan
 
 -- The settings the steps before the plan read (REFERENCE.md, Marketplace). One more there needs its name here: a test
@@ -2942,18 +2967,50 @@ FM.ROW_SETTINGS = { "stockOtherChars", "tableMatRefHours", "tableTimePct", "tabl
 local ROW_FIELDS = { "crafts", "past", "pastScans", "pastEstimated", "pastSince", "learn", "vendor", "flips",
     "flipVendorWhy", "flipGoneWhy", "rowsAt", "rowsOf" }
 
+-- The step of the time the rows are made at (FRV-767). They count sales, buyers, prices and averages over the scans of the
+-- last 8, 12, 24 and 72 hours and over whole days, each by the scan's minute. So the minutes that pass change nothing until
+-- a scan leaves one of those windows or a day begins: with a data import an hour that is a few minutes of each hour. The
+-- step names the newest scan that has left each window, the day, and how many scans are still to come (a clock set back)
+local ROW_WINDOWS = { BUYERS_NOW, WINDOW_12H, FRESH_MINUTES, HISTORY_MIN, HISTORY_MIN + 1 } -- (+ 1: Averages counts 72h whole)
+local rowsStep = {}
+function FM.RowsStep(nowMinutes)
+    local scans = FM.R().scans
+    scans = type(scans) == "table" and scans or {}
+    local memo = rowsStep
+    if memo.scans == scans and memo.count == #scans and memo.last == scans[#scans] and memo.now == nowMinutes then
+        return memo.step
+    end
+    local left, ahead = {}, 0
+    for i = 1, #ROW_WINDOWS do left[i] = 0 end
+    for _, scan in ipairs(scans) do
+        local minutes = type(scan) == "string" and Dec(scan:match("^%a([^,]*)"))
+        if minutes and minutes > nowMinutes then
+            ahead = ahead + 1
+        elseif minutes then
+            for i, window in ipairs(ROW_WINDOWS) do
+                if minutes <= nowMinutes - window and minutes > left[i] then left[i] = minutes end
+            end
+        end
+    end
+    local step = DayOf(FM.EPOCH + nowMinutes * 60) .. ":" .. ahead .. ":" .. table_concat(left, ":")
+    rowsStep = { scans = scans, count = #scans, last = scans[#scans], now = nowMinutes, step = step }
+    return step
+end
+
 -- What the steps before the plan read, by name: the realm's data and its newest snapshot, the character, the recipes and
--- vendors (FM.sources), the counters of what changes behind them and the settings. The Flip rows follow the AH searches
+-- vendors (FM.sources), the counters of what changes behind them, the step of the time (now, nil: this moment) and the
+-- settings. held: what they asked of your stock, filled while they run (FM.AskHeld). The Flip rows follow the AH searches
 -- since the snapshot on their own (FM.FlipFollowSearch)
-function FM.RowsSignature()
+function FM.RowsSignature(now)
     local r = FM.R()
     local sales = type(r.invoices) == "table" and r.invoices or {}
     local sig = { realm = r, last = r.last, t = r.last and r.last.t, char = FM.PlayerName(), sources = FM.sources,
+        held = {}, step = FM.RowsStep(Minutes(now or FM.Now())),
         data = FM.RowsVersion(),            -- the items' records and everything else saved of the market
         listings = FM.listingsVersion or 0, -- your posts and auction lists
         posts = FM.postsVersion or 0,       -- what a post turned out to be (its auction ID, its deposit)
         sales = #sales .. "|" .. tostring(sales[#sales]), -- your sale mails
-        stock = FM.stockVersion or 0, recipes = FM.recipesVersion or 0,
+        recipes = FM.recipesVersion or 0,
         visits = FM.visitsVersion or 0,     -- vendors and trainers you opened (their prices, what they teach)
         reputation = FM.reputationVersion or 0,
         spec = FM.specVersion or 0,         -- the character's specializations (what it can learn)
@@ -2963,24 +3020,36 @@ function FM.RowsSignature()
     return sig
 end
 
--- Whether what rows are made of is now as it was (an FM.RowsSignature); but: a name that does not count
-local function Unchanged(was, but)
-    local is = FM.RowsSignature()
-    for name, value in pairs(is) do
-        if was[name] ~= value and name ~= but then return false end
-    end
-    for name in pairs(was) do
-        if is[name] == nil and name ~= but then return false end
-    end
-    return true
+-- Of your auctions the rows read how fast your pieces sell (FM.OwnPaceNow, once per step) and how many units a vendor flip
+-- still has room for (FM.VendorFlipSizer): numbers Learn and Flip show and no plan reads. So for a plan after your mail,
+-- bags, a purchase or a craft they do not count (FRV-767), unless "Your auctions" is ticked: its changes compute everything
+local YOURS = { listings = true, posts = true, sales = true }
+local function YoursCount(why)
+    return not HOLDINGS[why] or FM.AutoTrigger("sale")
 end
 
--- Whether the rows of a pass's result (trade) are what a pass at now would make again
-function FM.RowsStand(trade, now)
+-- Whether what rows are made of is as it was (an FM.RowsSignature) at a moment (now). but: a name that does not count;
+-- yours: whether your auctions do
+local function Unchanged(was, now, yours, but)
+    local is = FM.RowsSignature(now)
+    local function Counts(name)
+        return name ~= "held" and name ~= but and (yours or not YOURS[name])
+    end
+    for name, value in pairs(is) do
+        if was[name] ~= value and Counts(name) then return false end
+    end
+    for name in pairs(was) do
+        if is[name] == nil and Counts(name) then return false end
+    end
+    return not FM.HeldAsAsked or FM.HeldAsAsked(was.held)
+end
+
+-- Whether the rows of a pass's result (trade) are what a pass at now would make again, for a plan asked for by why (nil:
+-- you, or a changed input)
+function FM.RowsStand(trade, now, why)
     if type(trade) ~= "table" or trade.empty or trade.err or type(trade.rowsOf) ~= "table" then return false end
-    local age = now - (trade.rowsAt or 0)
-    if age < 0 or age > ROWS_AGE then return false end
-    return Unchanged(trade.rowsOf)
+    if now < (trade.rowsAt or 0) then return false end
+    return Unchanged(trade.rowsOf, now, YoursCount(why))
 end
 
 ---------------------------------------------------------------- a request while a pass runs (FRV-568)
@@ -3042,7 +3111,8 @@ local function Join(onDone, why, planOnly)
     local reads = not pass.rowsOf or pass.due -- it reads everything still
     -- (items: what the client did not know of one when the pass asked arrives while it runs, in most first passes of a
     -- session. Its rows have what they have with or without this request; the next pass reads it)
-    local changed = not reads and not Unchanged(pass.rowsOf, "items")
+    -- (the time counts as of its start: its rows are those of that moment)
+    local changed = not reads and not Unchanged(pass.rowsOf, pass.plan, YoursCount(why), "items")
     if changed and pass.restarts >= RESTARTS then return Queue(onDone, why, true) end
     if not reads and not changed and pass.planning and (planRequested or planAuto) then return Queue(onDone, why, false) end
     if onDone then pass.dones[#pass.dones + 1] = onDone end
@@ -3090,14 +3160,15 @@ end
 -- onDone runs once, after the pass that serves the request. Whether it makes a plan: planRequested, planAuto
 ComputeTrade = function(onDone, why, planOnly, waited)
     if running then return Join(onDone, why, planOnly) end
+    local dones = FM.StopLight() -- (a light pass gives way, FRV-768; what waits for it waits for this one)
+    dones[#dones + 1] = onDone
     if not HasSnapshot() then
         NoNumbers()
-        if onDone then onDone() end
-        return
+        return RunDones(dones)
     end
     running = true
     PassStart() -- the loader over the tables follows it (FRV-406)
-    pass.dones[1], pass.quiet = onDone, why == "login" or why == "late"
+    pass.dones, pass.quiet = dones, why == "login" or why == "late"
     local timing = FM.TimingStart("pass", why, (FM.TableShown and FM.TableShown() and "w" or "") .. (pass.again and "b" or "")
         .. (waited and "q" or "") .. (FM.AutoRefresh() and "a" or ""))
     pass.timing = timing
@@ -3129,7 +3200,9 @@ function FM.StartTrade(planOnly)
         return RunQueued()
     end
     local held, now, timing = FM.trade, FM.Now(), pass.timing
-    local kept = planOnly and not pass.everything and planRequested and FM.ComputePicks and FM.RowsStand(held, now) or false
+    local auto = not planRequested and planAuto or nil
+    local kept = planOnly and not pass.everything and (planRequested or HOLDINGS[auto]) and FM.ComputePicks
+        and FM.RowsStand(held, now, auto) or false
     pass.run, pass.alone = {}, kept
     local mine = pass.run
     FM.TimingStep(timing, #FM.TIMING_STEPS) -- the table drawn with the numbers before
@@ -3160,7 +3233,8 @@ function FM.StartTrade(planOnly)
         for _, field in ipairs(ROW_FIELDS) do out[field] = held[field] end
         sources = out.rowsOf.sources
     else
-        out.rowsAt, out.rowsOf = now, FM.RowsSignature() -- (its sources once they are built)
+        out.rowsAt, out.rowsOf = now, FM.RowsSignature(now) -- (its sources once they are built)
+        if FM.AskHeld then FM.AskHeld(out.rowsOf.held) end
     end
     pass.rowsOf = out.rowsOf
     reader = { now = now, nowMinutes = nowMinutes, view = view, items = {},
@@ -3550,6 +3624,7 @@ function FM.StartTrade(planOnly)
                 out.pickAt, out.pickT, out.pickListings, out.pickStock = at, out.t, out.listingsVersion, out.stockVersion
                 out.pickRecipes, out.pickMoved = out.recipesVersion, out.movedReal
                 out.pickSettings, out.pickInputs, out.pickWait = settings, inputs, nil
+                out.pickRows = out.rowsOf -- (no field of the plan: it is of these rows, FM.LightStands)
                 FM.DropFailedSetPicks(out)
                 done()
             end)
@@ -3562,6 +3637,7 @@ function FM.StartTrade(planOnly)
     Chain(steps, function(err)
         FM.TimingStep(timing, #FM.TIMING_STEPS)
         running, reader = false, nil
+        if FM.AskHeld then FM.AskHeld(nil) end
         PassEnd()
         local dones, completed = pass.dones, pass.completed -- (a pass the table starts below has its own)
         if err then planRequested, planAuto = false, nil end -- no plan came of it, as for one that failed itself
@@ -3905,6 +3981,227 @@ function FM.ReplanPicks(edited, view, extra, place)
     end
     if FM.RefreshTable then FM.RefreshTable() end
     return true
+end
+
+---------------------------------------------------------------- the light pass (FRV-768)
+-- Your mail, bags, a purchase or a craft (HOLDINGS) change what you hold, not what is worth doing. So the plan shown is held:
+-- its picks, their order and numbers stay, and it is read again from what you hold now: where each pick's units come from
+-- (use yours, in the mail, at another character, buy, craft the rest), its steps, Invest, Expected, price to list at, the
+-- summary line, then the picks out of scope. The planner does it by its own rules (FM.PlanPass with ctx.light in
+-- trade/Picks.lua): each pick of the plan gets its own number as if you had set it, for this one time (nothing of it is
+-- saved, no pick shows as edited), your frozen and accepted picks and your set picks are as in every plan.
+-- It computes no row and is no pass for the table: no loader, nothing is refused meanwhile, the plan stays as shown until
+-- it is done, the frames share the time as every sliced work (FM.FRAME_BUDGET).
+--   * another such trigger, or a change of the plan shown (an amount, a pick frozen, hidden or added), while it runs: it
+--     starts again
+--   * a pass that starts meanwhile: it gives way, its cause is owed again until a plan reads it (FM.PassOwed)
+--   * it ends in a new plan (FM.RequestPass with newPlan) when a pick then has fewer units than the plan gave it or is none
+--     any more without being completed, or the plan's own picks need more than the budget
+do
+    local STARTS = 3 -- how often a change of the plan shown starts it again; then a new plan is made, which nothing disturbs
+    -- where a pick's own number can come from (pick.from); a Stock pick is held as it is
+    local FROM = { craft = true, learn = true, vendor = true, flip = true }
+    -- What it makes anew of trade.PICK_FIELDS; the others are the held plan's: what it was made from and with, why it has
+    -- so many picks (and pickLevels: no recipe to level for is judged)
+    local NEW = { "picks", "pickNow", "pickOwned", "pickListed", "pickFunds", "pickBudget", "pickGold", "pickProfit", "pickNeed",
+        "pickDeposits", "pickExpected", "pickFrozenNeed", "pickLinked", "pickPlan", "pickRank", "pickExtra" }
+    -- The one that runs: { cause, timing, dones, starts = how often it started since the last trigger, token = its work that
+    -- counts }, nil: none
+    local light
+
+    function FM.LightBusy() return light ~= nil end
+
+    -- A pass starts (ComputeTrade): the light pass that runs gives way. Returns what was to run after it
+    function FM.StopLight()
+        local run = light
+        if not run then return {} end
+        light = nil
+        FM.PassOwed(run.cause)
+        FM.TimingDone(run.timing, "lx")
+        return run.dones
+    end
+
+    -- Whether a light pass can hold the plan shown: it was made on the rows shown and they stand for this trigger, nothing
+    -- waits for the next plan (FM.PlanWaits), and it has every pick you froze or set, as you did
+    function FM.LightStands(cause)
+        local trade = FM.trade
+        if running or type(trade) ~= "table" or trade.empty or trade.err or trade.rowless or type(trade.picks) ~= "table" then
+            return false
+        end
+        if not trade.pickRows or trade.pickRows ~= trade.rowsOf or PlanLast(trade) < 1 then return false end
+        if FM.PlanWaits() or not FM.RowsStand(trade, FM.Now(), cause) then return false end
+        local shown, hidden = {}, FM.HiddenPicks()
+        for _, p in ipairs(trade.picks) do
+            if p.hiddenNow or hidden[p.key] or p.frozen and not FM.FrozenPickEntry(p.key)
+                or not p.frozen and p.kind ~= "stock" and not FROM[p.from] then
+                return false
+            end
+            shown[p.key] = p
+        end
+        local function Out(key) return hidden[key] or FM.IsExcluded(key) or trade.pickRemoved and trade.pickRemoved[key] end
+        for _, e in ipairs(FM.FrozenPickList()) do
+            local p = shown[e.key]
+            if not Out(e.key) and not (p and p.frozen and not p.extra) then return false end
+        end
+        for _, e in ipairs(FM.SetPickList()) do
+            local p = shown[e.key]
+            if not Out(e.key) and not (p and (p.frozen or p.amountSet)) then return false end
+        end
+        return true
+    end
+
+    -- The plan shown as its result depends on it, in one text: what is another one after an edit, a pick frozen, accepted,
+    -- cut or hidden
+    local function Stamp(trade)
+        local list = { tostring(trade.picks), tostring(trade.pickEdit) }
+        local function Add(...)
+            for i = 1, select("#", ...) do list[#list + 1] = tostring((select(i, ...))) end
+        end
+        for _, p in ipairs(trade.picks) do Add(p, p.frozen, p.hiddenNow, p.gone, p.amount) end
+        for _, e in ipairs(FM.FrozenPickList()) do Add(e.key, e.pos, e.pick.amount, e.pick.boughtAt, e.pick.doneAt) end
+        for _, e in ipairs(FM.SetPickList()) do Add(e.key, e.pos, e.n, e.at) end
+        return table_concat(list, " ")
+    end
+
+    -- What the planner reads the plan again from (FM.PlanPass): its count, formula and share as the plan had them, your
+    -- gold, bags, listings and prices of now
+    local function Context(trade, now)
+        local r, last, place = FM.R(), PlanLast(trade), {}
+        local set, only, stock, after, own = {}, {}, {}, {}, {}
+        for i, p in ipairs(trade.picks) do place[p.key] = i end
+        for _, e in ipairs(FM.SetPickList()) do
+            local i = place[e.key]
+            local p = i and trade.picks[i]
+            if p then
+                e.was, e.extra, e.pos = p, p.extra, p.extra and i - last or i
+                set[#set + 1] = e
+                own[e.key] = true
+            end
+        end
+        local frozen = FM.FrozenPickList()
+        for _, e in ipairs(frozen) do
+            e.pos = place[e.key] or e.pos
+            only[e.key], own[e.key] = true, true
+        end
+        for i, p in ipairs(trade.picks) do
+            if own[p.key] then
+                -- yours: as in every plan
+            elseif p.extra then
+                only[p.key], after[p.key] = true, p.outAfter
+            elseif p.kind == "stock" then
+                only[p.key] = true
+                stock[#stock + 1] = { key = p.key, pos = i, was = p }
+            else
+                set[#set + 1] = FM.PlanPin(p, i, trade.pickNow or trade.pickAt or now)
+            end
+        end
+        table.sort(set, function(a, b)
+            if (a.extra or false) ~= (b.extra or false) then return not a.extra end
+            return a.pos < b.pos
+        end)
+        return { view = FpView(r.last), sources = trade.rowsOf.sources, now = now, nowMinutes = Minutes(now), carry = trade.pickCarry,
+            set = set, frozen = frozen, removed = trade.pickRemoved, beforePicks = false,
+            dynamic = trade.pickDynamic == true, slots = trade.pickSlots, countWhy = trade.pickCountWhy,
+            minSlots = trade.pickMinSlots, formula = trade.pickFormula,
+            light = { only = only, stock = stock, after = after, share = trade.pickShare, places = trade.pickPlaces } }
+    end
+
+    -- Whether the plan cannot be held as it was read again (out)
+    local function Breaks(trade, out)
+        if next(out.pickSetDropped) then return true end
+        local has, over = {}, (out.pickNeed or 0) > (tonumber(out.pickBudget) or math.huge) + 0.5
+        for _, p in ipairs(out.picks) do
+            if not p.extra then has[p.key] = true end
+            -- (more than the budget for your own picks alone is none of the plan's: a new one gives them the same)
+            if over and not (p.extra or p.frozen or p.amountSet) and (p.invest or 0) > 0 then return true end
+        end
+        for _, p in ipairs(trade.picks) do
+            if not p.extra and not has[p.key] then
+                local done, target = FM.PickGoal(p)
+                if not (done and target >= 1 and done >= target) then return true end
+            end
+        end
+        return false
+    end
+
+    -- The plan read again is the one shown now: the same plan (its time, pickAt, stays; the sniper's trace goes by it)
+    local function Show(trade, out, only)
+        for _, field in ipairs(NEW) do trade[field] = out[field] end
+        local why = {}
+        for key, text in pairs(trade.pickWhy or {}) do why[key] = text end
+        for key in pairs(only) do why[key] = out.pickWhy[key] end
+        for key in pairs(out.pickRank) do why[key] = nil end
+        trade.pickWhy = why
+        trade.pickStock, trade.pickListings, trade.pickMoved = out.stockVersion, out.listingsVersion, out.movedReal
+        for _, field in ipairs({ "stockVersion", "listingsVersion", "nowMinutes", "moved", "movedReal" }) do trade[field] = out[field] end
+        trade.pickEdit = (trade.pickEdit or 0) + 1
+        FM.LinksStale()
+        FollowLater(trade)
+        if trade.pickAt and FM.SnipeFollowPlan then
+            local ok, err = pcall(FM.SnipeFollowPlan, ShownBuysLeft(trade), trade.pickAt, true)
+            if not ok and geterrorhandler then geterrorhandler()(err) end
+        end
+        if FM.RefreshTable then FM.RefreshTable() end
+    end
+
+    -- A new plan in its place, for the same cause
+    local function NewPlan(run)
+        light = nil
+        FM.TimingDone(run.timing, "lx")
+        local dones = run.dones
+        local function After() RunDones(dones) end
+        if not FM.RequestPass(run.cause, After, true) then After() end
+    end
+
+    local function Start(run)
+        if run.starts >= STARTS or not FM.LightStands(run.cause) then return NewPlan(run) end
+        local trade, now, token = FM.trade, FM.Now(), {}
+        run.starts, run.token = run.starts + 1, token
+        FM.TimingStep(run.timing, PLAN_STEP + 2)
+        local function Alive() return light == run and run.token == token end
+        local out = { t = trade.t, listingsVersion = FM.listingsVersion or 0, stockVersion = FM.stockVersion or 0, nowMinutes = Minutes(now) }
+        for _, field in ipairs(ROW_FIELDS) do out[field] = trade[field] end
+        out.moved, out.movedReal = FM.DataSeen(true)
+        local stamp, ctx = Stamp(trade), Context(trade, now)
+        ctx.timing, ctx.alive = run.timing, Alive
+        local ok, err = pcall(FM.ComputePicks, out, ctx, function(failed)
+            if not Alive() then return end
+            if failed then return NewPlan(run) end
+            if FM.trade ~= trade or Stamp(trade) ~= stamp or not FM.LightStands(run.cause) then
+                return FM.NextFrame(function() Start(run) end, run.timing, Alive)
+            end
+            if Breaks(trade, out) then return NewPlan(run) end
+            light = nil
+            FM.TimingStep(run.timing, #FM.TIMING_STEPS)
+            Show(trade, out, ctx.light.only)
+            RunDones(run.dones)
+            FM.TimingDone(run.timing, "l")
+            FM.DataAfterPass()
+        end)
+        if not ok then
+            if geterrorhandler then geterrorhandler()(err) end
+            if Alive() then NewPlan(run) end
+        end
+    end
+
+    -- A light pass for a trigger of what you hold, or the one that runs starts again for it (FM.RequestPass asks). Returns
+    -- whether there is one: the plan shown can be held
+    function FM.LightPass(cause, onDone)
+        if not FM.LightStands(cause) then return false end
+        local run = light
+        if run then
+            FM.TimingNote(run.timing, "again", cause)
+        else
+            run = { dones = {}, timing = FM.TimingStart("pass", cause, (FM.TableShown and FM.TableShown() and "w" or "")
+                .. (FM.AutoRefresh() and "a" or "")) }
+            light = run
+        end
+        run.cause, run.starts, run.dones[#run.dones + 1] = cause, 0, onDone
+        local opened = FM.TimingIn(run.timing)
+        Start(run)
+        if opened then FM.TimingOut(run.timing) end
+        return true
+    end
 end
 
 -- The plan's own total of an item for a number you set (FRV-652): the one kept with your number before (old, the set

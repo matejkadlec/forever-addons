@@ -117,6 +117,7 @@ local function CreateTable()
         GameTooltip:AddLine("Auto-refresh")
         GameTooltip:AddLine("Unchecked (default): only Refresh makes a new Picks plan. No scan, Auction House visit, mail, login, /reload, filter or setting does; what changed waits, and Refresh glows.", 1, 1, 1, true)
         GameTooltip:AddLine("Checked: the triggers you ticked make one too, now: " .. FM.AutoTriggersText() .. ". Choose them in Settings > General > Auto-refresh triggers.", 1, 1, 1, true)
+        GameTooltip:AddLine("Your mail, bags, purchases and crafts keep the plan and read its steps and gold again, while it still works out.", 1, 1, 1, true)
         GameTooltip:AddLine("Craft, Flip, Learn and Items are computed together with the plan. Farm and Upgrades follow a new scan, your level and your gear while checked.", 1, 1, 1, true)
         GameTooltip:Show()
     end, "shift") -- a checkbox
