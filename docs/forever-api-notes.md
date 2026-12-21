@@ -51,6 +51,15 @@ From the API documentation of the `forever` branch (1.60.1); not verified in gam
 - `ADDON_RESTRICTION_STATE_CHANGED` fires before a restriction starts and after it ends: read the auras again on the next frame
 - ForeverSpellTimers' way for a buff: the time from the buff itself while it is readable; a cast in combat (`UNIT_SPELLCAST_SUCCEEDED`) starts the known duration, and the instance IDs that appeared with the cast (0.5 s before to 1 s after) stand for the buff until they are gone or readable again. When none appeared, the cast renewed a buff under its old ID: then every hidden buff that was never read as something else stands for it. A buff that was up before a `/reload` in combat stays unknown until the fight ends
 
+### Unsealed Wrath and the Echo buffs (FRV-833)
+
+- The Paladin talent **Unsealed Wrath** is one passive spell, 1310735 (client tables, build 1.60.1.71346): every melee swing that lands (`SpellAuraOptions.ProcTypeMask` 4, at most one per 100 ms) stores a copy of the active seal as an Echo buff, up to 3 stacks (`CumulativeAura`) for 15 s; its tooltip: an attack that lands with a different seal uses up all stacks. The Echo's own tooltip says "next melee attack without Seal of ... active", so a swing with no seal should use them up too (not verified in game)
+- The Echo buffs: Fury 1311701, Command 1311703, Righteousness 1311704, Justice 1311705, Light 1328198, Wisdom 1328206
+- Seen in game (the maintainer, 2026-12-21, out of combat): `C_Secrets.GetSpellAuraSecrecy(1311704)` is 2, `ContextuallySecret`: the Echo and its stacks are readable out of combat and can be hidden in a fight. `C_Secrets.ShouldSpellAuraBeSecret(spellID)` tells which holds right now; ask it before `GetPlayerAuraBySpellID`, whose empty answer for a hidden buff looks like "no buff"
+- ForeverSpellTimers 2.1.0 counts the stacks in a fight itself, **not yet verified in game** (`/fst debug` prints the counted swings): `PLAYER_SWING` of the main hand is a swing, `UNIT_COMBAT` for `target` within 0.1 s says what came of it (`WOUND` or `BLOCK` with the physical school: landed; `MISS`, `DODGE`, `PARRY`, `IMMUNE`, ...: not). By `UnitDocumentation.lua` only the event's `amount` is secret. It does not say who hit, so in a group another player's hit can hide a dodge
+- Talent check: `C_SpellBook.IsSpellKnown(1310735)`, again on `SPELLS_CHANGED`, `PLAYER_TALENT_UPDATE`, `TRAIT_CONFIG_UPDATED` and `ACTIVE_PLAYER_SPECIALIZATION_CHANGED` (documented events; which of them a respec fires is not verified in game)
+- A weapon's base speed: no documented function returns it (`UnitAttackSpeed` includes haste and is secret while restricted), so it is read from the right half of the damage line of `C_TooltipInfo.GetInventoryItem("player", 16)` ("Speed 3.30"), the only right text of a weapon with a decimal number; not verified in game
+
 ## No combat log
 
 - `C_CombatLog.GetCurrentEventInfo` is not exposed to AddOns, so `COMBAT_LOG_EVENT_UNFILTERED` is useless

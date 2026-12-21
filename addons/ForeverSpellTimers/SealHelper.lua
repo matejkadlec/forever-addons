@@ -1,0 +1,439 @@
+local _, ns = ...
+
+-- The Unsealed Wrath helper: the next step of the seal cycle right above the seal bar. This file holds its frame and
+-- its game calls (talent, weapon, swings, Echo buffs); what the next step is gets decided in SealCycle.lua
+
+-- Cache frequently used functions
+local print = print
+local select = select
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local pcall = pcall
+local tostring = tostring
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local string_format = string.format
+local CreateFrame = CreateFrame
+local GetTime = GetTime
+local UnitClass = UnitClass
+
+local IsSecret = ns.IsSecret
+
+local SEALS_KEY = "paladinSeals" -- the Seals entry of Spells.lua
+local MAIN_HAND_SLOT = INVSLOT_MAINHAND or 16
+local MAIN_HAND_SWING = Enum and Enum.PlayerSwingType and Enum.PlayerSwingType.MainHand or 0
+local PHYSICAL = Enum and Enum.Damageclass and Enum.Damageclass.MaskPhysical or 1
+-- A weapon's tooltip can come in later than the weapon: tries, one second apart
+local WEAPON_TRIES = 10
+
+-- Look: a cast to make now stands out, "keep hitting" stays calm
+local HELPER_FONT = "Fonts\\ARIALN.TTF"
+local GAP = 4
+local MIN_WIDTH = 180
+local CAST_COLOR = { 0.2, 1, 0.2 }
+local HIT_COLOR = { 1, 1, 1 }
+
+local helper = CreateFrame("Frame", "ForeverSpellTimersSealHelper", UIParent)
+helper:SetFrameStrata("MEDIUM")
+helper:SetClampedToScreen(true)
+helper:Hide()
+
+local border = helper:CreateTexture(nil, "BACKGROUND")
+local icon = helper:CreateTexture(nil, "ARTWORK")
+-- cut off the icon border like on the bars
+icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+border:SetPoint("TOPLEFT", icon, "TOPLEFT", -2, 2)
+border:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 2, -2)
+helper.icon = icon
+
+local text = helper:CreateFontString(nil, "OVERLAY")
+text:SetFont(HELPER_FONT, 14, "OUTLINE")
+text:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+text:SetPoint("RIGHT", helper, "RIGHT", 0, 0)
+text:SetJustifyH("LEFT")
+text:SetWordWrap(false)
+helper.line = text
+
+local cycle = ns.NewSealCycle()
+local isPaladin = false
+local hasTalent = false
+local inCombat = false
+local weaponSpeed = nil
+local weaponUnread = false -- a weapon is there but its speed could not be read yet
+local weaponCheck = 0 -- number of the newest check, older retries stop
+local pair = nil
+local helperHeight = 0
+local isEchoReadable = false -- for /fst debug
+
+--------------------------------------------------------------------------------
+-- What the client tells
+--------------------------------------------------------------------------------
+
+-- True for a table whose fields the client shows
+local function IsReadableTable(value)
+    return not IsSecret(value) and type(value) == "table" and not (issecrettable and issecrettable(value))
+end
+
+-- True while the character has the talent (it comes and goes with a respec or the other spec)
+local function ReadTalent()
+    local known = C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(ns.UNSEALED_WRATH)
+    return not IsSecret(known) and known == true
+end
+
+-- The base speed of the main hand from its tooltip (UnitAttackSpeed includes haste), nil when it cannot be read
+local function ReadWeaponSpeed()
+    if not (C_TooltipInfo and C_TooltipInfo.GetInventoryItem) then
+        return nil
+    end
+    local ok, data = pcall(C_TooltipInfo.GetInventoryItem, "player", MAIN_HAND_SLOT)
+    if not ok or not IsReadableTable(data) or not IsReadableTable(data.lines) then
+        return nil
+    end
+    for _, line in ipairs(data.lines) do
+        if IsReadableTable(line) and not IsSecret(line.rightText) then
+            local speed = ns.ParseWeaponSpeed(line.rightText)
+            if speed then
+                return speed
+            end
+        end
+    end
+    return nil
+end
+
+-- The Echo buffs that are up as { [seal key] = { stacks, expires } }, nil while the client hides them
+local function ReadEchoes()
+    if not (C_Secrets and C_Secrets.ShouldSpellAuraBeSecret and C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then
+        return nil
+    end
+    local echoes = {}
+    for key, seal in pairs(ns.CYCLE_SEALS) do
+        -- a hidden buff reads like one that is not there, so ask first
+        local isHidden = C_Secrets.ShouldSpellAuraBeSecret(seal.echo)
+        if IsSecret(isHidden) or isHidden then
+            return nil
+        end
+        local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, seal.echo)
+        if not ok then
+            return nil
+        end
+        if type(aura) ~= "nil" then
+            if not IsReadableTable(aura) then
+                return nil
+            end
+            local stacks, expires = aura.applications, aura.expirationTime
+            if IsSecret(stacks) or IsSecret(expires) or type(stacks) ~= "number" or type(expires) ~= "number" then
+                return nil
+            end
+            -- a buff with a single stack can count 0
+            echoes[key] = { stacks = math_max(1, stacks), expires = expires }
+        end
+    end
+    return echoes
+end
+
+-- The running seal, nil without one
+local function GetActiveSeal(now)
+    for _, timer in ipairs(ns.state.timers) do
+        if timer.entry.key == SEALS_KEY and not timer.isTest and timer.expires > now then
+            return ns.SealKey(timer.spellID)
+        end
+    end
+    return nil
+end
+
+--------------------------------------------------------------------------------
+-- The display
+--------------------------------------------------------------------------------
+
+-- True if the settings ask for the helper: it needs the seal bar, which tells the active seal
+local function IsWanted()
+    local db = ns.GetDB()
+    return isPaladin and db.enabled and db.unsealedWrath and db.spells[SEALS_KEY].enabled
+end
+
+-- True if there is a cycle to help with
+local function IsAvailable()
+    return IsWanted() and hasTalent and pair ~= nil
+end
+
+-- True while a test bar runs
+local function HasTestBar()
+    return ns.state.timers[1] ~= nil and not ns.HasRealTimers(ns.state)
+end
+
+-- The step to show, nil for nothing
+local function GetStep()
+    if not IsAvailable() then
+        return nil
+    end
+    local now = GetTime()
+    local activeSeal = GetActiveSeal(now)
+    if inCombat or activeSeal then
+        return ns.NextSealStep(cycle, pair, activeSeal, now)
+    elseif ns.IsEditModeShown() or HasTestBar() then
+        return { action = "switch", seal = pair.release, stacks = pair.target, target = pair.target }
+    end
+    return nil
+end
+
+-- Show the next step or hide the helper
+function ns.UpdateSealHelper()
+    local step = GetStep()
+    if not step then
+        helper:Hide()
+        return
+    end
+    local seal = ns.CYCLE_SEALS[step.seal]
+    local line = ns.DescribeSealStep(step, ns.GetSpellName(seal.spellIDs[1]) or seal.name)
+    if helper.shownSeal ~= step.seal or helper.shownLine ~= line then
+        helper.shownSeal, helper.shownLine = step.seal, line
+        local isCast = ns.IsCastStep(step)
+        local color = isCast and CAST_COLOR or HIT_COLOR
+        icon:SetTexture(ns.GetSpellIcon(seal.spellIDs[1], seal))
+        text:SetText(line)
+        text:SetTextColor(color[1], color[2], color[3])
+        if isCast then
+            border:SetColorTexture(color[1], color[2], color[3], 1)
+        else
+            border:SetColorTexture(0, 0, 0, 1)
+        end
+    end
+    helper:Show()
+end
+
+-- Follow the bars' size; the bars' frame keeps its place while it is hidden, so the helper stays above it
+function ns.LayoutSealHelper()
+    local db = ns.GetDB()
+    local size = math_max(22, math_min(48, math_floor(db.height * 1.75 + 0.5)))
+    helperHeight = size + 4
+    helper:SetSize(math_max(MIN_WIDTH, db.width), helperHeight)
+    helper:ClearAllPoints()
+    helper:SetPoint("BOTTOM", ns.container, "TOP", 0, GAP)
+    icon:SetSize(size, size)
+    icon:ClearAllPoints()
+    icon:SetPoint("LEFT", helper, "LEFT", 2, 0)
+    text:SetFont(HELPER_FONT, math_max(12, math_min(20, math_floor(size * 0.55 + 0.5))), "OUTLINE")
+end
+
+-- The room the helper takes above the bars, 0 while it is hidden
+function ns.GetSealHelperHeight()
+    return helper:IsShown() and helperHeight + GAP or 0
+end
+
+-- The stacks run out by time; while bars are shown they refresh the helper
+helper:SetScript("OnUpdate", function()
+    if not ns.container:IsShown() then
+        ns.UpdateSealHelper()
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- Tracking
+--------------------------------------------------------------------------------
+
+local COMBAT_EVENTS = { "PLAYER_SWING", "PLAYER_REGEN_DISABLED", "PLAYER_DEAD", "ADDON_RESTRICTION_STATE_CHANGED" }
+-- Needed also without a pair: a weapon that could not be read in a fight is read at its end
+local CHECK_EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED",
+    "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED", "ACTIVE_PLAYER_SPECIALIZATION_CHANGED" }
+
+-- Take the stacks from the buffs if the client shows them; returns whether it did
+local function TakeEchoes(now)
+    local echoes = ReadEchoes()
+    isEchoReadable = echoes ~= nil
+    if echoes then
+        ns.SetEchoes(cycle, echoes, now)
+    end
+    return isEchoReadable
+end
+
+local readQueued = false
+
+-- Read the Echo buffs once on the next frame, however many events ask for it
+local function QueueEchoRead()
+    if readQueued then
+        return
+    end
+    readQueued = true
+    C_Timer.After(0, function()
+        readQueued = false
+        if IsAvailable() then
+            TakeEchoes(GetTime())
+        end
+        ns.UpdateSealHelper()
+    end)
+end
+
+-- Register the events that the helper needs right now
+local function RefreshEvents()
+    for _, event in ipairs(COMBAT_EVENTS) do
+        helper:UnregisterEvent(event)
+    end
+    for _, event in ipairs(CHECK_EVENTS) do
+        helper:UnregisterEvent(event)
+    end
+    helper:UnregisterEvent("UNIT_COMBAT")
+    helper:UnregisterEvent("UNIT_AURA")
+    if not IsWanted() then
+        return
+    end
+    for _, event in ipairs(CHECK_EVENTS) do
+        helper:RegisterEvent(event)
+    end
+    if IsAvailable() then
+        for _, event in ipairs(COMBAT_EVENTS) do
+            helper:RegisterEvent(event)
+        end
+        helper:RegisterUnitEvent("UNIT_COMBAT", "target")
+        helper:RegisterUnitEvent("UNIT_AURA", "player")
+    end
+end
+
+-- Bring the events and the display in step after the talent, the weapon or a setting changed
+local function Apply()
+    RefreshEvents()
+    if IsAvailable() then
+        -- the fight's start and end are not followed while there is nothing to help with
+        inCombat = InCombatLockdown() == true
+        QueueEchoRead()
+    end
+    ns.UpdateSealHelper()
+end
+
+-- Read the main hand and pick its seals; a weapon that cannot be read yet leaves the last pair and is tried again
+local function CheckWeapon(triesLeft)
+    weaponCheck = weaponCheck + 1
+    local check = weaponCheck
+    local itemID = GetInventoryItemID("player", MAIN_HAND_SLOT)
+    local speed = nil
+    weaponUnread = false
+    if IsSecret(itemID) or itemID then
+        speed = ReadWeaponSpeed()
+        if not speed then
+            weaponUnread = true
+            if triesLeft > 0 then
+                C_Timer.After(1, function()
+                    if check == weaponCheck and CheckWeapon(triesLeft - 1) then
+                        Apply()
+                    end
+                end)
+            end
+            return false
+        end
+    end
+    local hadPair = pair
+    weaponSpeed = speed
+    pair = ns.PickSealPair(speed)
+    return pair ~= hadPair
+end
+
+-- Follow the settings, the talent and the weapon (login, a changed setting)
+function ns.RefreshSealHelper()
+    isPaladin = select(2, UnitClass("player")) == "PALADIN"
+    if IsWanted() then
+        hasTalent = ReadTalent()
+        CheckWeapon(WEAPON_TRIES)
+    end
+    Apply()
+end
+
+-- Count the last swing once its outcome is known
+local function SettleSwing()
+    local now = GetTime()
+    if TakeEchoes(now) then
+        -- the buffs already say what the swing did
+        cycle.pending = nil
+    else
+        ns.SettleSwing(cycle, now)
+    end
+    ns.UpdateSealHelper()
+end
+
+helper:SetScript("OnEvent", function(_, event, ...)
+    if event == "PLAYER_SWING" then
+        local _, swingType = ...
+        if not IsSecret(swingType) and swingType == MAIN_HAND_SWING then
+            local now = GetTime()
+            ns.OnSwing(cycle, GetActiveSeal(now), now)
+            C_Timer.After(ns.OUTCOME_WINDOW + 0.02, SettleSwing)
+        end
+    elseif event == "UNIT_COMBAT" then
+        -- the amount is always secret and is not read
+        local _, outcome, _, _, school = ...
+        if not IsSecret(outcome) and not IsSecret(school) then
+            ns.OnHitOutcome(cycle, outcome, school == PHYSICAL, GetTime())
+        end
+    elseif event == "UNIT_AURA" or event == "ADDON_RESTRICTION_STATE_CHANGED" then
+        QueueEchoRead()
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        inCombat = true
+        ns.UpdateSealHelper()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        inCombat = false
+        if weaponUnread and CheckWeapon(WEAPON_TRIES) then
+            Apply()
+        end
+        QueueEchoRead()
+        ns.UpdateSealHelper()
+    elseif event == "PLAYER_DEAD" then
+        ns.ClearEchoes(cycle)
+        ns.UpdateSealHelper()
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+        if ... == MAIN_HAND_SLOT and CheckWeapon(WEAPON_TRIES) then
+            Apply()
+        end
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        hasTalent = ReadTalent()
+        CheckWeapon(WEAPON_TRIES)
+        Apply()
+    else
+        -- a spell, talent or spec change
+        local known = ReadTalent()
+        if known ~= hasTalent then
+            hasTalent = known
+            Apply()
+        end
+    end
+end)
+
+--------------------------------------------------------------------------------
+-- Settings and debug
+--------------------------------------------------------------------------------
+
+-- True if the settings page has a row for the helper
+function ns.HasSealHelper()
+    return select(2, UnitClass("player")) == "PALADIN"
+end
+
+-- Switch the helper on or off
+function ns.SetUnsealedWrath(enabled)
+    ns.GetDB().unsealedWrath = enabled and true or false
+    ns.RefreshSealHelper()
+    if ns.RefreshSettingsPanel then
+        ns.RefreshSettingsPanel()
+    end
+end
+
+-- Print what the helper is based on (/fst debug)
+function ns.PrintSealHelperDebug()
+    if not isPaladin then
+        return
+    end
+    local function Print(label, value)
+        print(ns.FormatMessage(ns.ADDON_PREFIX, label, value))
+    end
+    Print("Unsealed Wrath helper:", string_format("%s, talent %s, weapon speed %s",
+        IsWanted() and "on" or "off", hasTalent and "known" or "not known", tostring(weaponSpeed or "unknown")))
+    if not IsAvailable() then
+        return
+    end
+    local now = GetTime()
+    TakeEchoes(now)
+    local step = ns.NextSealStep(cycle, pair, GetActiveSeal(now), now)
+    Print("Seal cycle:", string_format("%dx %s, then %s; next: %s", pair.target, ns.CYCLE_SEALS[pair.stack].name,
+        ns.CYCLE_SEALS[pair.release].name, ns.DescribeSealStep(step, ns.CYCLE_SEALS[step.seal].name)))
+    Print("Echo stacks:", string_format("%d, %s; swings counted: %d landed, %d avoided, %d without an outcome",
+        step.stacks, isEchoReadable and "read from the buff" or "counted, the client hides the buff",
+        cycle.landed, cycle.avoided, cycle.silent))
+end

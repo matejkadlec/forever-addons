@@ -136,6 +136,18 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - **Paladin: seals.** One bar for your active seal with its icon, its name and the time left
   - Every seal and every rank counts; the bar leaves when the seal ends, a new seal replaces it, and casting the same seal again starts the time over
   - In combat the game hides from AddOns how long your buffs last: a seal you cast in a fight is timed from the cast. A seal that is up when you `/reload` in a fight gets its bar after the fight
+- **Paladin: Unsealed Wrath helper** (only with that talent). Right above the seal bar you see the next step of your seal cycle, so you do not have to watch the Echo buff's stacks: `Cast Seal of ...` in green, `Keep hitting 1/3` or `Hit to release 3`, with the seal's icon
+  - The two seals follow the base speed of your main-hand weapon (the item's own speed, without haste):
+
+    | Weapon speed | Stack with | Stacks | Release with |
+    | ------------ | ---------- | ------ | ------------ |
+    | 3.3 or slower | Seal of Command | 3 | Seal of Righteousness |
+    | 2.6 to 3.2 | Seal of Righteousness | 2 | Seal of Command |
+    | 2.5 or faster | Seal of Righteousness | 3 | Seal of Fury |
+
+  - Shown in a fight and while a seal runs; it comes and goes with the talent (respec, dual spec) and follows a weapon change
+  - In combat the game hides the Echo buff from AddOns, so there the helper counts your own swings that land (a miss, dodge or parry adds nothing). In a group a dodged swing can count as a hit when someone else hits your target at the same moment; after the fight the buff itself is read again
+  - Switch it off in the settings; it needs the seal bar
 - **Hunter: Summon Hawk** (Beast Mastery talent). Up to 2 bars (only 2 hawks can be active at once), 18 seconds each
   - A third cast replaces the bar of the oldest hawk; the bars are cleared when you die
   - The bars follow your casts, not the hawks themselves, so a hawk that leaves early keeps its bar until the time runs out
@@ -147,7 +159,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fst` shows help
   - `/fst on` and `/fst off` enable/disable the bars without reloading the UI
   - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them)
-  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events
+  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, stacks, swings counted)
   - `/fst help` shows help
 - Settings panel: `Jim's Forever AddOns -> Spell Timers` with every option above, `Reset Position`, `Test Bars` and a `Defaults` button
 

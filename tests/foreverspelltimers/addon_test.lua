@@ -2,14 +2,16 @@ local H = require("harness")
 
 -- ForeverSpellTimers loaded whole on stubs (FRV-644): what the bars show for a Hunter's casts and a Paladin's seal,
 -- out of combat and with buffs the client hides, buff lists it refuses, on / off, the settings rows per class and
--- the slash command. The client's answers are faked here; whether the live client gives them like this is the
--- in-game test's job.
+-- the slash command, and the Unsealed Wrath helper (FRV-833). The client's answers are faked here; whether the live
+-- client gives them like this is the in-game test's job.
 
-local FILES = { "Spells.lua", "Core.lua", "ForeverSpellTimers.lua", "SettingsPanel.lua" }
+local FILES = { "Spells.lua", "Core.lua", "SealCycle.lua", "ForeverSpellTimers.lua", "SealHelper.lua",
+    "SettingsPanel.lua" }
 local HAWK, COMMAND, MIGHT = 1293241, 20375, 19740
 local NAMES = { [HAWK] = "Summon Hawk", [COMMAND] = "Seal of Command", [MIGHT] = "Blessing of Might",
-    [21084] = "Seal of Righteousness" }
+    [21084] = "Seal of Righteousness", [1311649] = "Seal of Fury" }
 local SECRET = { "secret" }
+local RIGHTEOUSNESS, FURY, TALENT, ECHO = 21084, 1311649, 1310735, 1311704
 
 -- Frames whose bar contents and controls the tests read
 local function AddWidgets(env)
@@ -36,13 +38,16 @@ local function AddWidgets(env)
 end
 
 -- Load the AddOn for one class; env.buffs: { id, spellID, expires, duration } each, hidden while env.fighting
-local function Load(class, saved)
+-- env.known[spell ID]: the talent; env.weapon: the tooltip text of the main hand's speed ("" while it loads), nil
+-- without a weapon; env.echo: { stacks, expires } of Echo of Righteousness
+local function Load(class, saved, prepare)
     local texts = {}
     local ns, env = H.LoadAddon("addons/ForeverSpellTimers", FILES, function(env)
         AddWidgets(env)
         env.ForeverSpellTimersSettings = saved
         env.clock = 100
-        env.buffs = {}
+        env.buffs, env.known = {}, {}
+        if prepare then prepare(env) end
         env.UnitClass = function() return class, class end
         env.issecretvalue = function(value) return value == SECRET end
         env.issecrettable = function(value) return value.hidden == true end
@@ -68,6 +73,18 @@ local function Load(class, saved)
                 end
             end
         }
+        env.C_UnitAuras.GetPlayerAuraBySpellID = function(id)
+            if env.fighting then error("a hidden buff must not be asked for") end
+            return id == ECHO and env.echo and { applications = env.echo[1], expirationTime = env.echo[2] } or nil
+        end
+        env.InCombatLockdown = function() return env.fighting == true end
+        env.C_Secrets = { ShouldSpellAuraBeSecret = function() return env.fighting == true end }
+        env.C_SpellBook = { IsSpellKnown = function(id) return env.known[id] == true end }
+        env.GetInventoryItemID = function(_, slot) return slot == 16 and env.weapon and 1 or nil end
+        env.C_TooltipInfo = { GetInventoryItem = function()
+            return { lines = { { leftText = "Hammer" }, { leftText = "Two-Hand", rightText = "Mace" },
+                { leftText = "100 - 150 Damage", rightText = env.weapon } } }
+        end }
         local category = { GetID = function() return 1 end }
         env.Settings = {
             RegisterCanvasLayoutCategory = function() return category end,
@@ -223,4 +240,132 @@ H.test("/fst: test, debug in and out of combat, help and errors", function()
     env.printed = {}
     slash("dance")
     H.eq(env.printed[1]:find("find subcommand 'dance'", 1, true) ~= nil, true, "an unknown subcommand")
+end)
+
+-- The helper's line, nil while it is hidden
+local function Helper(env)
+    env.FlushTimers()
+    local helper = env.ForeverSpellTimersSealHelper
+    return helper:IsShown() and helper.line.shownText or nil
+end
+
+-- A Paladin with the talent and a weapon of this speed
+local function LoadRet(speed)
+    return Load("PALADIN", nil, function(env)
+        env.known[TALENT] = true
+        env.weapon = speed
+    end)
+end
+
+-- Start or end a fight, with the client hiding the buffs meanwhile
+local function Fight(env, on)
+    env.fighting = on
+    env.FireEvent(on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+end
+
+-- Cast a seal; its buff is there from then on
+local function CastSeal(env, spellID)
+    env.buffs = { { env.clock, spellID, env.clock + 30, 30 } }
+    Cast(env, spellID)
+end
+
+-- A swing of the main hand and what came of it
+local function Swing(env, outcome)
+    env.clock = env.clock + 3
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    env.FireEvent("UNIT_COMBAT", "target", outcome, "", SECRET, 1)
+    env.clock = env.clock + 0.12
+end
+
+H.test("Unsealed Wrath: the next step through a fight with hidden buffs, the buff's word after it", function()
+    local _, env = LoadRet("Speed 2.80")
+    H.eq(Helper(env), nil, "nothing to do out of a fight")
+    Fight(env, true)
+    H.eq(Helper(env), "Cast Seal of Righteousness", "a fight without a seal")
+    H.eq(env.ForeverSpellTimersSealHelper.icon.texture, "icon" .. RIGHTEOUSNESS, "its icon")
+    CastSeal(env, RIGHTEOUSNESS)
+    H.eq(Helper(env), "Keep hitting 0/2", "the seal is up")
+    Swing(env, "WOUND")
+    H.eq(Helper(env), "Keep hitting 1/2", "a hit")
+    Swing(env, "PARRY")
+    H.eq(Helper(env), "Keep hitting 1/2", "a parry")
+    env.FireEvent("PLAYER_SWING", 3, 1)
+    env.FireEvent("PLAYER_SWING", 3, SECRET)
+    H.eq(Helper(env), "Keep hitting 1/2", "the off hand and a hidden swing do not count")
+    Swing(env, "WOUND")
+    H.eq(Helper(env), "Cast Seal of Command", "enough stacks")
+    CastSeal(env, COMMAND)
+    H.eq(Helper(env), "Hit to release 2", "the other seal")
+    Swing(env, "WOUND")
+    H.eq(Helper(env), "Cast Seal of Righteousness", "released")
+    CastSeal(env, RIGHTEOUSNESS)
+    Swing(env, "WOUND")
+    H.eq(Helper(env), "Keep hitting 1/2", "the next round")
+
+    env.buffs = { { 9, RIGHTEOUSNESS, env.clock + 20, 30 } }
+    env.echo = { 2, env.clock + 10 }
+    Fight(env, false)
+    H.eq(Helper(env), "Cast Seal of Command", "after the fight the buff's own stacks")
+    env.echo, env.buffs = nil, {}
+    env.clock = env.clock + 2
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.eq(Helper(env), nil, "no seal and no fight")
+end)
+
+H.test("Unsealed Wrath: only with the talent, on a Paladin, with a weapon; each can change in play", function()
+    local ns, env = LoadRet("Speed 3.50")
+    Fight(env, true)
+    H.eq(Helper(env), "Cast Seal of Command", "a slow weapon")
+    env.known[TALENT] = nil
+    env.FireEvent("PLAYER_TALENT_UPDATE")
+    H.eq(Helper(env), nil, "the talent is gone")
+    env.known[TALENT] = true
+    env.FireEvent("SPELLS_CHANGED")
+    H.eq(Helper(env), "Cast Seal of Command", "the talent is back, in the same fight")
+
+    env.weapon = "Tempo 2,10"
+    env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 13)
+    H.eq(Helper(env), "Cast Seal of Command", "a trinket")
+    env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 16)
+    H.eq(Helper(env), "Cast Seal of Righteousness", "a fast weapon")
+    CastSeal(env, RIGHTEOUSNESS)
+    for _ = 1, 3 do Swing(env, "WOUND") end
+    H.eq(Helper(env), "Cast Seal of Fury", "3 stacks, then Fury")
+    env.weapon = nil
+    env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 16)
+    H.eq(Helper(env), nil, "no weapon")
+
+    ns.SetUnsealedWrath(false)
+    env.weapon = "Speed 3.50"
+    env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 16)
+    H.eq(Helper(env), nil, "switched off")
+    ns.SetUnsealedWrath(true)
+    H.eq(Helper(env), "Cast Seal of Command", "on again: the slow weapon's pair")
+    ns.SetSpellEnabled("paladinSeals", false)
+    H.eq(Helper(env), nil, "it needs the seal bar")
+
+    local _, hunter = Load("HUNTER", nil, function(other) other.known[TALENT], other.weapon = true, "Speed 3.50" end)
+    Fight(hunter, true)
+    H.eq(Helper(hunter), nil, "a Hunter")
+end)
+
+H.test("Unsealed Wrath: a weapon whose tooltip comes late, test bars, the settings row and /fst debug", function()
+    local _, env, texts = LoadRet("")
+    H.eq(texts["Unsealed Wrath helper"], true, "a Paladin's settings row")
+    Fight(env, true)
+    H.eq(Helper(env), nil, "the speed is not known yet")
+    env.weapon = "Speed 2.40"
+    Fight(env, false)
+    env.SlashCmdList.FST("test")
+    H.eq(Helper(env), "Cast Seal of Fury", "read after the fight; a sample over the test bar")
+    env.printed = {}
+    env.C_Secrets.ShouldAurasBeSecret = nil
+    env.SlashCmdList.FST("debug")
+    local text = table.concat(env.printed, "\n")
+    for _, part in ipairs({ "talent known, weapon speed 2.4", "3x Seal of Righteousness, then Seal of Fury",
+        "read from the buff" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, part)
+    end
+    local _, _, hunter = Load("HUNTER")
+    H.eq(hunter["Unsealed Wrath helper"], nil, "no row for a Hunter")
 end)
