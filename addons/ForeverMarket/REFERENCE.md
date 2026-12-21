@@ -7236,7 +7236,8 @@ Picks skip).
   shown, `b` right behind another one, `q` asked for while another ran, `k` the rows were kept (a plan alone), `e`
   stopped by an error, since 1.184 `a` Auto-refresh was on, `p` a new Picks plan was made, since 1.210 `l` a light pass, `x`
   it ended in a new plan, right behind it the rule's letter (`c`, `g`, `r`, `n`, 1.211; none: the plan shown could not be
-  read again) or `o` (1.212): it gave way to another pass; `work` and `longest` (one frame) in ms, `wall` in seconds; `counts` `name=value` separated by
+  read again, in records of before 1.212 also that it gave way, of 1.210 any reason; `/fm perf` counts them all as "couldn't
+  be read again") or `o` (1.212): it gave way to another pass; `work` and `longest` (one frame) in ms, `wall` in seconds; `counts` `name=value` separated by
   spaces (`plans`, `evals`; a scoring run `rows`, `inside`, `asked`, `loaded`, `varies` (1.176), `nodata`, `scored`,
   `info`, `infoms`, `pawn`, `pawnms`); `steps` `step:frames:ms:longest` separated by spaces (no `longest` when it is the step's `ms`, no
   step under 0.05 ms; 0 frames since 1.170: done in the frames of the steps around it), step 15 = the table drawn and what

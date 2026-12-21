@@ -143,7 +143,7 @@ FM.TOUR_STEPS = {
     { id = "picks-refresh", chapter = "picks", needs = { "table", "tab:picks" }, advance = "next",
         anchor = "table.refresh", sides = { "bottom", "left" }, align = "end",
         title = "The plan waits for you",
-        text = "A plan stays as it is until you click Refresh. With Auto-refresh, the checkbox above it, new Auction House data, a changed filter and a new recipe make a new one by themselves; Settings > General has more triggers. Everything else waits for the next plan: Refresh glows until then." },
+        text = "A plan stays as it is until you click Refresh. With Auto-refresh, the checkbox above it, new Auction House data, a changed filter and a new recipe make a new one by themselves; your mail, purchases, crafts and bags keep it and update its steps, unless your gold or items call for a new one. Settings > General has each of them. Everything else waits: Refresh glows until then." },
 
     -- Buy (FRV-495): the strip shows the tab only at the Auction House, so away from it the first step waits there with a
     -- Skip, which passes the chapter (at the Auction House that step is passed unseen); its need of the marketplace makes
