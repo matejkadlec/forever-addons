@@ -31,7 +31,6 @@ local WEAPON_TRIES = 10
 -- Look: a cast to make now stands out, "keep hitting" stays calm
 local HELPER_FONT = "Fonts\\ARIALN.TTF"
 local GAP = 4
-local MIN_WIDTH = 180
 local CAST_COLOR = { 0.2, 1, 0.2 }
 local HIT_COLOR = { 1, 1, 1 }
 
@@ -50,8 +49,8 @@ helper.icon = icon
 
 local text = helper:CreateFontString(nil, "OVERLAY")
 text:SetFont(HELPER_FONT, 14, "OUTLINE")
+-- no right end: a long seal name goes on past a narrow bar and is never cut
 text:SetPoint("LEFT", icon, "RIGHT", 8, 0)
-text:SetPoint("RIGHT", helper, "RIGHT", 0, 0)
 text:SetJustifyH("LEFT")
 text:SetWordWrap(false)
 helper.line = text
@@ -208,7 +207,7 @@ function ns.LayoutSealHelper()
     local db = ns.GetDB()
     local size = math_max(22, math_min(48, math_floor(db.height * 1.75 + 0.5)))
     helperHeight = size + 4
-    helper:SetSize(math_max(MIN_WIDTH, db.width), helperHeight)
+    helper:SetSize(db.width, helperHeight)
     helper:ClearAllPoints()
     helper:SetPoint("BOTTOM", ns.container, "TOP", 0, GAP)
     icon:SetSize(size, size)

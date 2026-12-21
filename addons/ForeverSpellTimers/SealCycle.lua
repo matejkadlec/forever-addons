@@ -55,7 +55,7 @@ local SEAL_PAIRS = {
 
 -- What the client says about a hit on the target when it did not land (UNIT_COMBAT)
 local AVOIDED = { MISS = true, DODGE = true, PARRY = true, EVADE = true, IMMUNE = true, DEFLECT = true, REFLECT = true }
-local LANDED = { WOUND = true, BLOCK = true }
+local LANDED = { WOUND = true, BLOCK = true, ABSORB = true }
 
 --------------------------------------------------------------------------------
 -- The weapon and the seals
@@ -145,19 +145,24 @@ function ns.OnSwing(cycle, sealKey, now)
     cycle.pending = { at = now, seal = sealKey }
 end
 
--- The client told what came of a hit on the target: event as UNIT_COMBAT names it
-function ns.OnHitOutcome(cycle, event, isPhysical, now)
-    if AVOIDED[event] then
-        cycle.avoidedAt = now
-    elseif LANDED[event] and isPhysical then
-        -- the holy damage of a seal is no swing
-        cycle.landedAt = now
-    end
-end
-
 -- True if a time belongs to a swing
 local function IsNear(time, swingAt)
     return time ~= nil and math_abs(time - swingAt) <= OUTCOME_WINDOW
+end
+
+-- The time to keep for an outcome: one that belongs to the swing not counted yet stays, whoever hits after it
+local function KeepOutcome(cycle, last, now)
+    return cycle.pending and IsNear(last, cycle.pending.at) and last or now
+end
+
+-- The client told what came of a hit on the target: event as UNIT_COMBAT names it
+function ns.OnHitOutcome(cycle, event, isPhysical, now)
+    if AVOIDED[event] then
+        cycle.avoidedAt = KeepOutcome(cycle, cycle.avoidedAt, now)
+    elseif LANDED[event] and isPhysical then
+        -- the holy damage of a seal is no swing
+        cycle.landedAt = KeepOutcome(cycle, cycle.landedAt, now)
+    end
 end
 
 -- Whether the pending swing landed. In a group others hit the target at the same moment: then it counts as landed

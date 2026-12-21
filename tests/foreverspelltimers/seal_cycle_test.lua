@@ -90,8 +90,10 @@ H.test("what adds a stack: only a swing that landed, at most 3, for 15 seconds",
     end
     Swing(ns, cycle, "command", 20, "WOUND", false)
     H.eq(Stacks(20.2), 0, "holy damage alone is no hit of the weapon")
-    Swing(ns, cycle, "command", 23, "BLOCK")
-    H.eq(Stacks(23.2), 1, "a blocked hit lands")
+    Swing(ns, cycle, "command", 22, "BLOCK")
+    H.eq(Stacks(22.2), 1, "a blocked hit lands")
+    Swing(ns, cycle, "command", 23, "ABSORB")
+    H.eq(Stacks(23.2), 2, "so does an absorbed one")
     for i = 1, 3 do Swing(ns, cycle, "command", 23 + i, "WOUND") end
     H.eq(Stacks(26.2), 3, "never more than 3")
     H.eq(Stacks(40.9), 3, "15 seconds from the last hit")
@@ -125,6 +127,20 @@ H.test("outcomes: near the swing on either side; silence counts only until the c
     ns.SettleSwing(cycle, 10.12)
     H.eq(Stacks(10.2), 2, "a hit and a dodge at once count as a hit")
     H.same({ cycle.landed, cycle.avoided, cycle.silent }, { 1, 1, 2 }, "for /fst debug")
+end)
+
+H.test("in a group: someone else's hit or dodge just after a swing takes nothing from it", function()
+    local ns = Load()
+    for _, case in ipairs({ { "WOUND", 2 }, { "DODGE", 1 } }) do
+        local cycle = ns.NewSealCycle()
+        Swing(ns, cycle, "command", 1, "WOUND")
+        ns.OnSwing(cycle, "command", 4)
+        ns.OnHitOutcome(cycle, case[1], true, 4)
+        ns.OnHitOutcome(cycle, case[1], true, 4.11)
+        ns.SettleSwing(cycle, 4.12)
+        H.eq(ns.GetEchoStacks(cycle, "command", 4.2), case[2], case[1])
+        H.eq(cycle.silent, 0, case[1] .. ": its outcome is known")
+    end
 end)
 
 H.test("two swings close together: an extra attack stores nothing, a late count loses nothing", function()
