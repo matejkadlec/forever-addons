@@ -1451,6 +1451,26 @@ end
 
 local hover = {} -- the row the pointer rests on: { button, row }, so Shift can draw its tooltip again (FRV-553)
 
+-- Shift held: the whole text of the row's cells and steps that are cut, under what the tooltip says; with nothing said
+-- there (the row tooltips are off) a tooltip of these texts alone (FRV-793)
+local function ShowRowCut(button, alone)
+    if not (button.cells and IsShiftKeyDown and IsShiftKeyDown()) then return end -- guide: row.cut
+    if alone then GameTooltip:SetOwner(button, "ANCHOR_CURSOR_RIGHT", 16, 0) end
+    if FM.AddCutText(GameTooltip, button.wide, unpack(button.cells)) then
+        if alone then FM.RowTipWidth(GameTooltip) end
+        GameTooltip:Show()
+    end
+end
+
+local function RowIsCut(button)
+    if not button.cells then return false end
+    if button.wide:IsShown() and FM.CutText(button.wide) then return true end
+    for _, cell in ipairs(button.cells) do
+        if cell:IsShown() and FM.CutText(cell) then return true end
+    end
+    return false
+end
+
 local function ShowRowTooltip(button)
     local row = button.row
     if not row then
@@ -1471,13 +1491,14 @@ local function ShowRowTooltip(button)
     -- show is off; Click hints off: no hints. Shift held with its checkbox on (FRV-553): the full tooltip, whatever
     -- they say
     local full = FM.RowTipShiftHeld()
-    if not (full or FM.RowTipsOn()) then return end
+    if not (full or FM.RowTipsOn()) then return ShowRowCut(button, true) end
     local view, watch, any, short = RowViews(tab, row, full)
-    if not any then return end
+    if not any then return ShowRowCut(button, true) end
     local hints = view.hints and function() RowHints(tab, row, short) end or nil
     if tab.upgrades then
         -- the item's own tooltip (Pawn's lines in it), the tab's lines, the hints; the worn item beside it with Shift
         FM.UpgradeRowTooltip(button, row, hints)
+        ShowRowCut(button)
         return
     end
     -- next to the pointer (FRV-27: right of the row it went half off the window on the wide tabs), kept on the screen
@@ -1487,11 +1508,13 @@ local function ShowRowTooltip(button)
     RowTooltipLines(GameTooltip, tab, row, view, watch)
     if hints then hints() end
     GameTooltip:Show()
+    ShowRowCut(button)
 end
 
 -- Shift pressed or released while the pointer rests on a row (FRV-553): its tooltip drawn again, full or as the
 -- switches say; with the checkbox off only on Upgrades and its Gear views, for the worn item beside it (one handler for
--- both, ui/Upgrades.lua has none). Not while you type in the marketplace (a capital letter), as on hover
+-- both, ui/Upgrades.lua has none), and on a row with a cut text, for its whole text (FRV-793). Not
+-- while you type in the marketplace (a capital letter), as on hover
 FM.On("MODIFIER_STATE_CHANGED", function(key)
     if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
     local button, row = hover.button, hover.row
@@ -1508,7 +1531,7 @@ FM.On("MODIFIER_STATE_CHANGED", function(key)
         hover.button, hover.row = nil, nil
         return
     end
-    if not (FM.RowTipShiftOn() or CurrentTab().upgrades) then return end
+    if not (FM.RowTipShiftOn() or CurrentTab().upgrades or RowIsCut(button)) then return end
     if FM.TableTipWanted and not FM.TableTipWanted("hover") then return end
     GameTooltip:Hide() -- the worn item's tooltips go with it
     ShowRowTooltip(button)

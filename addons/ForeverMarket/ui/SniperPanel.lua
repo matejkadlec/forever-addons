@@ -401,7 +401,7 @@ local function ShowHints(text)
             hintKeys[i] = f.key
             b.icon:SetTexture(ItemIcon(f.key))
             b.text:SetText(f.name .. ((FM.IsSniped(f.key) and (GREY .. "  sniped|r")) or (f.earlier and (GREY .. "  earlier|r")) or ""))
-            b.price:SetText(IsNumber(f.price) and FM.FormatMoney(f.price) or "")
+            FM.FitText(b.price, IsNumber(f.price) and FM.FormatMoney(f.price) or "", 120)
             b:Show()
         else
             b:Hide()
@@ -611,6 +611,7 @@ local function RowTooltip(self)
         local own = state.left and math_max(0, state.left - sum) or 0
         if own > 0 then GameTooltip:AddDoubleLine("  Set by you", FM.FormatCount(own), 0.7, 0.7, 0.7, 0.7, 0.7, 0.7) end
     end
+    FM.AddCutText(GameTooltip, self.name, self.price, self.cheap, self.now, self.today, self.state)
     GameTooltip:Show()
 end
 
@@ -1177,6 +1178,7 @@ local function CreateAddRow(f)
     f.note:SetWidth(W - 48)
     f.note:SetJustifyH("LEFT")
     f.note:SetWordWrap(false)
+    FM.FitTip(f.note)
 
     -- suggestions under the item box, above everything else
     local hints = Panel(f)
@@ -1195,11 +1197,13 @@ local function CreateAddRow(f)
         b.price = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         b.price:SetPoint("RIGHT", b, "RIGHT", -4, 0)
         b.price:SetJustifyH("RIGHT")
+        b.price:SetWidth(1) -- FM.FitText gives it its own once it has a price
         b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         b.text:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
         b.text:SetPoint("RIGHT", b.price, "LEFT", -8, 0)
         b.text:SetJustifyH("LEFT")
         b.text:SetWordWrap(false)
+        FM.CutTip(b, b.text)
         b:SetScript("OnClick", function() if hintKeys[i] then Select(hintKeys[i], true) end end)
         hints.rows[i] = b
     end
@@ -1440,7 +1444,7 @@ local function CreateWindow()
     tinsert(UISpecialFrames, FRAME_NAME) -- guide: window.esc, snipe.close
 
     local title = Text(f, "GameFontNormal", "TOP", 0, -6)
-    title:SetText("|cFFFF8000Forever|r Marketplace Sniper")
+    FM.FitText(title, "|cFFFF8000Forever|r Marketplace Sniper", 240)
     if type(f.TitleText) == "table" and f.TitleText.SetText then f.TitleText:SetText("") end
 
     -- the gear left of the X (FRV-597), the marketplace's (FRV-249): Settings > Sniper
@@ -1480,6 +1484,7 @@ local function CreateWindow()
     banner.text:SetJustifyH("LEFT")
     banner.text:SetJustifyV("MIDDLE")
     banner.text:SetHeight(36)
+    FM.FitTip(banner.text) -- (two lines, then it is cut)
     -- the wheel light at the banner's right end, above Add (FRV-128); "Try again" left of it
     local light = CreateFrame("Frame", nil, banner)
     light:SetSize(36, 22)
@@ -1613,6 +1618,7 @@ local function CreateAmount()
     f.title = Text(f, "GameFontNormal", "TOP", 0, -6)
     f.title:SetWidth(196)
     if f.title.SetWordWrap then f.title:SetWordWrap(false) end
+    FM.FitTip(f.title)
     local label = Text(f, "GameFontHighlight", "BOTTOMLEFT", 22, 20)
     label:SetText("Amount")
     local box = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
@@ -1629,6 +1635,7 @@ local function CreateAmount()
     f:SetScript("OnHide", function(self) self.ask = nil end)
     -- Esc closes it also when the box lost its focus
     tinsert(UISpecialFrames, AMOUNT_NAME) -- guide: snipe.amount
+    FM.LayoutWindow(f)
     f:Hide()
     return f
 end

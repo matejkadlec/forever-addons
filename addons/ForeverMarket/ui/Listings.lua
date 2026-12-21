@@ -49,6 +49,7 @@ local function MakeLine(frame, spec)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         if type(l.link) == "string" then pcall(GameTooltip.SetHyperlink, GameTooltip, l.link) end
         GameTooltip:AddLine(spec.Tip(l), 0.4, 0.75, 1, true)
+        FM.AddCutText(GameTooltip, unpack(self.cells))
         GameTooltip:Show()
     end, "hover")
     if spec.rightClick then frame:RegisterForClicks("LeftButtonUp", "RightButtonUp") end -- guide: buy.unselect, buy.unselectAll
@@ -70,7 +71,11 @@ local function FillLine(frame, line, spec)
     if frame.cols ~= cols then
         frame.cols = cols
         for i, cell in ipairs(cells) do cell:SetPoint("LEFT", frame, "LEFT", cols[i], 0) end
-        for i = 2, #cells do cells[i]:SetWidth(cols == spec.itemCols and cols[i + 1] and cols[i + 1] - cols[i] - 4 or 0) end
+        -- each up to the next column, the last one to the line's end (FRV-793)
+        for i = 2, #cells do
+            local room = (cols[i + 1] or spec.lineW) - cols[i] - 4
+            cells[i]:SetWidth(room)
+        end
     end
     local state = line.state
     frame.tint:SetShown(line.mark ~= nil or line.next == true or line.best == true)
@@ -112,6 +117,7 @@ end
 function FM.ListingsPanel(f, geo, spec)
     local panel = CreateFrame("Frame", nil, f)
     panel.spec = spec
+    spec.lineW = geo.w - 12 -- the scroll bar right of the lines
     panel:SetPoint("TOPLEFT", f, "TOPLEFT", geo.x, geo.top)
     panel:SetPoint("BOTTOMRIGHT", f, "TOPLEFT", geo.x + geo.w, geo.bottom)
     local edge = panel:CreateTexture(nil, "ARTWORK")
@@ -144,11 +150,14 @@ function FM.ListingsPanel(f, geo, spec)
     panel.info = Text(panel)
     panel.info:SetPoint("TOPLEFT", panel, "TOPLEFT", 2, -28)
     panel.info:SetPoint("RIGHT", panel, "TOPRIGHT", -2, -34)
+    FM.FitTip(panel.title)
+    FM.FitTip(panel.info)
 
     panel.heads = {}
     for i, x in ipairs(spec.cols) do
         local fs = Text(panel, "GameFontNormalSmall")
         fs:SetPoint("TOPLEFT", panel, "TOPLEFT", x, -48)
+        FM.FitText(fs, "", 1)
         panel.heads[i] = fs
     end
     local line = panel:CreateTexture(nil, "ARTWORK")
@@ -162,6 +171,7 @@ function FM.ListingsPanel(f, geo, spec)
         panel.foot = Text(panel)
         panel.foot:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 4, 4)
         panel.foot:SetPoint("RIGHT", panel, "RIGHT", -4, 0)
+        FM.FitTip(panel.foot)
     end
 
     local box = CreateFrame("Frame", nil, panel, "WowScrollBoxList")
@@ -198,7 +208,7 @@ function FM.ListingsShow(panel, d)
     local cols = Columns(panel.spec, d.item)
     for i, fs in ipairs(panel.heads) do
         fs:SetPoint("TOPLEFT", panel, "TOPLEFT", cols[i], -48)
-        fs:SetText(d.heads[i] or "")
+        FM.FitText(fs, d.heads[i] or "", (cols[i + 1] or panel.spec.lineW + 12) - cols[i] - 4)
     end
     panel.info:SetText(GREY .. tostring(d.info or "") .. "|r")
     if panel.sig ~= d.sig then

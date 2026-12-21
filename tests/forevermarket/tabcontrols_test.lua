@@ -43,7 +43,7 @@ local COMPUTED = RECIPES .. " flips farm upgrades " .. ITEMS
 -- something else than the tab: the loader, the text of an empty list, the line of a stale Flip list)
 local OWNERS = {
     search = TABLES, refresh = TABLES, headerLine = TABLES,
-    budget = "picks", summaryZone = "picks", autoRefresh = COMPUTED, ["autoRefresh.label"] = COMPUTED,
+    budget = "picks", summaryZone = "picks", summaryTip = "learn:levelup", autoRefresh = COMPUTED, ["autoRefresh.label"] = COMPUTED,
     formula = "picks", hiddenPicks = "",
     prof = RECIPES, char = RECIPES,
     filtersButton = "picks latest learn farm",

@@ -39,6 +39,7 @@ local CONTROLS = {
     -- in sum (FRV-539)
     summary = function(tab) return tab.picks or view.stale or tab.levelUp end,
     summaryZone = function(tab) return tab.picks end,
+    summaryTip = function(tab) return not tab.picks and (view.stale or tab.levelUp) end, -- its whole text where it is cut (FRV-793)
     budget = function(tab) return tab.picks end, -- the budget row (FRV-95)
     autoRefresh = function(tab) return FM.TableComputes(tab) end, -- in the title bar, over Refresh (FRV-673)
     -- Picks: the picks you hid (FRV-193, FRV-627)
@@ -108,6 +109,19 @@ local function ShowControls(tab)
     LayoutFilters(f, tab)
 end
 
+-- The age of the data in the title bar, left of the first control there (FRV-794): Auto-refresh where the tab shows it,
+-- else the ?; it ends before the window's title (FRV-793)
+local STATUS_GAP = 12
+local STATUS_W, STATUS_W_ALONE = 236, 320
+local function ShowStatus()
+    local f = T.frame
+    local auto = f.autoRefresh:IsShown()
+    f.status:ClearAllPoints()
+    f.status:SetPoint("RIGHT", auto and f.autoRefresh.label or f.help, "LEFT", -STATUS_GAP, 0)
+    FM.FitText(f.status, StatusText(), auto and STATUS_W or STATUS_W_ALONE)
+end
+T.ShowStatus = ShowStatus
+
 -- The Profit tab: no table, the graph panel instead
 local function RenderGraph(tab)
     for _, header in ipairs(T.frame.headers) do header:Hide() end
@@ -118,8 +132,8 @@ local function RenderGraph(tab)
     ShowControls(tab)
     TAB_STRIP.Select(T.frame)
     FM.PerfShow(T.frame, true, GRAPH_GEO)
-    T.frame.status:SetText(StatusText())
-    T.frame.footer:SetText(FM.PerfFooter())
+    ShowStatus()
+    T.ShowFooter(FM.PerfFooter())
 end
 
 -- Favorites holds no item at all (not: none that the search or the view leaves)
@@ -305,7 +319,7 @@ local function FirstScanTick()
     local empty = EmptyText(tab, total)
     T.frame.empty:SetText(empty and (GREY .. empty .. "|r") or "")
     T.frame.empty:SetShown(empty ~= nil)
-    T.frame.footer:SetText(FooterText(total))
+    T.ShowFooter(FooterText(total))
     FirstScanSchedule()
 end
 FirstScanSchedule = function()
@@ -350,26 +364,18 @@ Render = function()
     ShowControls(tab)
     -- the line above the header, on the tabs that have one (CONTROLS)
     T.frame.summary:ClearAllPoints()
+    -- never past the edge (FM.FitText); Picks' summary has its whole line (FRV-221: both checkboxes sit in the budget row)
     T.frame.summary:SetPoint("LEFT", T.frame, "TOPLEFT", 18, tab.picks and SUMMARY_Y or LINE_Y)
-    -- never past the edge; Picks' summary has its whole line (FRV-221: both checkboxes sit in the budget row)
-    T.frame.summary:SetPoint("RIGHT", T.frame, "TOPRIGHT", -18, tab.picks and SUMMARY_Y or LINE_Y)
     if tab.picks then
         if FM.LinksFollow then FM.LinksFollow() end -- a unit one pick makes for another came or went (FRV-722)
-        T.frame.summary:SetText(PickSummary())
-        -- a line too long for the window is cut off at its end ("expected ..."): the budget in its short form then
-        -- (the width is documented SecretWhenAnchoringSecret: guarded, though nothing here is anchored to a secret)
-        local width = T.frame.summary.GetUnboundedStringWidth and T.frame.summary:GetUnboundedStringWidth()
-        if width and not FM.IsSecret(width) and type(width) == "number" and width > W - 36 then
-            T.frame.summary:SetText(PickSummary(true))
-        end
+        -- a line too long for the window: the budget in its short form
+        FM.FitText(T.frame.summary, PickSummary(), W - 36, function() return PickSummary(true) end)
     elseif tab.levelUp then
-        T.frame.summary:SetText(FM.LevelUpSummary and FM.LevelUpSummary() or "")
-        local width = T.frame.summary.GetUnboundedStringWidth and T.frame.summary:GetUnboundedStringWidth()
-        if width and not FM.IsSecret(width) and type(width) == "number" and width > W - 36 then
-            T.frame.summary:SetText(FM.LevelUpSummary(true)) -- too long for the window: without the sums of its columns
-        end
+        -- too long for the window: without the sums of its columns
+        FM.FitText(T.frame.summary, FM.LevelUpSummary and FM.LevelUpSummary() or "", W - 36,
+            function() return FM.LevelUpSummary(true) end)
     elseif view.stale then
-        T.frame.summary:SetText(view.stale)
+        FM.FitText(T.frame.summary, view.stale, W - 36)
     end
     T.frame.autoRefresh:SetChecked(FM.AutoRefresh())
     -- the budget row (FRV-95, FRV-126): the saved values (not in a box you type in), the checked boxes' inputs on, an
@@ -396,14 +402,14 @@ Render = function()
             if money then money.Enabled(w.manual, manualOn) end
         end
     end
-    T.frame.status:SetText(StatusText())
-    T.frame.footer:SetText(FooterText(total)) -- never cut short (FRV-27): the hint is its end
-    -- Picks: the picks you hid (FRV-193, FRV-627), "  ·  2 hidden" right after the line; a click shows them again
+    ShowStatus()
+    -- Picks: the picks you hid (FRV-193, FRV-627), "  ·  2 hidden" right after the footer's line; a click shows them again
     local hidden = T.frame.hiddenPicks
     if tab.picks and #FM.TableHiddenPicks() > 0 then
-        hidden.text:SetText(string_format("  ·  %d hidden", #FM.TableHiddenPicks()))
-        hidden:SetWidth(hidden.text.GetUnboundedStringWidth and hidden.text:GetUnboundedStringWidth() or 60)
+        hidden.fitWidth = FM.FitText(hidden.text, string_format("  ·  %d hidden", #FM.TableHiddenPicks()), 100)
+        hidden:SetWidth(hidden.fitWidth)
     end
+    T.ShowFooter(FooterText(total)) -- after them: it leaves them their room
     local empty = EmptyText(tab, total)
     T.frame.empty:SetText(empty and (GREY .. empty .. "|r") or "")
     T.frame.empty:SetShown(empty ~= nil)

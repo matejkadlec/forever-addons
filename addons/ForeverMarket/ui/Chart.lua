@@ -211,6 +211,7 @@ function FM.CreateChart(parent, geo, onHover)
     f:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
     f:SetSize(geo.w, geo.h)
     local c = setmetatable({ frame = f, onHover = onHover, axisY = geo.axisY, dotX = {} }, Chart)
+    c.w = geo.w
     c.plotLeft, c.plotRight = geo.left, geo.w - geo.right
     c.plotBottom, c.plotTop = geo.bottom, geo.h - geo.top
 
@@ -295,7 +296,9 @@ function Chart:Label(text, x, y, anchor)
     local fs = Take(self.labels)
     fs:ClearAllPoints()
     fs:SetPoint(anchor, self.frame, "BOTTOMLEFT", x, y)
-    fs:SetText(text)
+    -- it ends at the chart's edge (FRV-793)
+    local room = anchor:find("RIGHT") and x or anchor:find("LEFT") and self.w - x or 2 * math_min(x, self.w - x)
+    FM.FitText(fs, text, room)
     fs:SetTextColor(1, 1, 1) -- a pooled label may have been the dashed line's
     return fs
 end

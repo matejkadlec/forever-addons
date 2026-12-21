@@ -180,6 +180,7 @@ Right-click a row > Watch item price..., or `/fm watch <item>`: get told when an
 | `/fm help` | The commands, and the help page |
 | `/fm status`, `/fm scanlog`, `/fm held` | What is stored, the last scans and what the Profit tab holds (for bug reports) |
 | `/fm perf`, `/fm perf <on\|off>` | How long the marketplace's last computing and the last gear scoring took, step by step (for reports of a slow window); `on`: a chat line after each one (also Settings > General > Chat > "Chat line after each computing") |
+| `/fm debug layout` | Lists every text that reaches past the edge of a window you have open (for a report of a text outside its window) |
 
 **The help page** (the `?` in the marketplace's title bar, or `/fm help`) lists the first steps, every tab with what it needs, every click and key, the sniper's rules, every command and the words the AddOn uses.
 

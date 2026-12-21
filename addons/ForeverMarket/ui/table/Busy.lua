@@ -141,7 +141,7 @@ end
 -- The bar and its text at the progress now; no progress known: the block runs across the bar
 local function Fill(o, busy)
     local share, text = busy.Progress()
-    o.text:SetText(text or "Computing...")
+    FM.FitText(o.text, text or "Computing...", o.barWidth or 400)
     o.indeterminate = type(share) ~= "number"
     o.bar:SetShown(not o.indeterminate)
     o.sweep:SetShown(o.indeterminate)
@@ -210,6 +210,8 @@ local function Create(f)
     sweep:Hide()
     local text = o:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     text:SetPoint("BOTTOM", edge, "TOP", 0, 4)
+    FM.FitText(text, "", 1)
+    FM.FitTip(text)
     o.edge, o.bar, o.sweep, o.text = edge, bar, sweep, text
     -- the driver: shown while a table shows (the overlay itself stays hidden until it is due), it looks every BUSY_TICK;
     -- a child of the window, so it rests while the window is closed

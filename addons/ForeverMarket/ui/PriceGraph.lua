@@ -28,6 +28,7 @@ local LIST_Y = INFO_Y - 22 -- your posts, sales and purchases
 local LIST_ROWS, LIST_ROW_H = 10, 14
 local PAD_LEFT, PAD_RIGHT = 84, 18
 local AXIS_H = 18
+local SPAN_W = 300 -- the span and the break-even, right of the watch button (FRV-793)
 
 local GREY, HINT = "|cFF9D9D9D", FM.COLOR.HINT
 local ORANGE = "|cFFFF9933"
@@ -283,7 +284,7 @@ local function Render()
     local mode = Settings().priceMode
     if not FM.PERF_MODES[mode] then mode = "day" end
     FM.ChartShowMode(window.modes, mode)
-    window.title:SetText(FM.ItemTitle and FM.ItemTitle(key) or FM.GetName(key))
+    FM.FitText(window.title, FM.ItemTitle and FM.ItemTitle(key) or FM.GetName(key), W - 80)
 
     series = FM.PriceSeries(key, mode)
     local periods = series.periods
@@ -309,32 +310,34 @@ local function Render()
         end
     end
 
-    -- header: the latest price and how it moved over the dots shown, the span, the break-even
+    -- header: the latest price and how it moved over the dots shown, the span, the break-even; each ends in its room
+    -- (FRV-793): the span right of the watch button, the note right of the change
     local last = periods[#periods]
+    local breakText = breakEven and (ORANGE .. "Break-even (" .. label .. ") " .. Coins(breakEven, nil, true) .. "|r") or ""
+    local room = W - 32 - FM.FitText(window.value, last and Coins(last.value) or "-", 220) - 12
     if last then
-        window.value:SetText(Coins(last.value))
         local first = periods[1]
         local change = last.value - first.value
         local c = ChangeColor(#periods > 1 and change or nil)
-        window.change:SetText(#periods > 1 and (Signed(change) .. Percent(first.value > 0 and change / first.value * 100 or nil)
-            .. GREY .. string_format(" over the %d %ss shown|r", #periods, mode)) or "")
+        room = room - FM.FitText(window.change, #periods > 1 and (Signed(change) .. Percent(first.value > 0 and change / first.value * 100 or nil)
+            .. GREY .. string_format(" over the %d %ss shown|r", #periods, mode)) or "", room)
         window.change:SetTextColor(c[1], c[2], c[3])
-        window.span:SetText(GREY .. "Seen " .. FM.FormatDate(series.first) .. " to "
-            .. When(series.last, series.lastPrecision) .. "|r"
-            .. (breakEven and ("|n" .. ORANGE .. "Break-even (" .. label .. ") " .. Coins(breakEven, nil, true) .. "|r") or ""))
+        FM.FitText(window.span, GREY .. "Seen " .. FM.FormatDate(series.first) .. " to "
+            .. When(series.last, series.lastPrecision) .. "|r", SPAN_W)
+        FM.FitText(window.spanNote, breakText, SPAN_W)
         window.empty:Hide()
     else
-        window.value:SetText("-")
-        window.change:SetText("")
-        window.span:SetText(breakEven and (ORANGE .. "Break-even (" .. label .. ") " .. Coins(breakEven, nil, true) .. "|r") or "")
+        FM.FitText(window.change, "", 1)
+        FM.FitText(window.span, breakText, SPAN_W)
+        FM.FitText(window.spanNote, "", 1)
         window.empty:SetText("No scan has seen this item listed by others yet.")
         window.empty:Show()
     end
     if series.notListed then
-        window.note:SetText(ORANGE .. "Not listed by others since " .. When(series.notListed, series.lastPrecision)
-            .. ": the line ends at the last scan that had it|r")
+        FM.FitText(window.note, ORANGE .. "Not listed by others since " .. When(series.notListed, series.lastPrecision)
+            .. ": the line ends at the last scan that had it|r", math_max(60, room - 16))
     else
-        window.note:SetText("")
+        FM.FitText(window.note, "", 1)
     end
 
     local values, maxValue, bars = {}, 0, {}
@@ -419,6 +422,7 @@ local function CreateWindow()
     if type(f.TitleText) == "table" and f.TitleText.SetText then f.TitleText:SetText("") end
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.title:SetPoint("TOP", f, "TOP", 0, -5)
+    FM.FitTip(f.title)
 
     -- Daily / Weekly / Monthly, like the Profit tab
     f.modes = FM.ChartModeButtons(f, f, 14, -30, SetMode)
@@ -448,10 +452,14 @@ local function CreateWindow()
     f.span = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.span:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, -36)
     f.span:SetJustifyH("RIGHT")
+    f.spanNote = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") -- the break-even under it
+    f.spanNote:SetPoint("TOPRIGHT", f.span, "BOTTOMRIGHT", 0, -2)
+    f.spanNote:SetJustifyH("RIGHT")
     -- above the chart: not listed since
     f.note = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     f.note:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, -84)
     f.note:SetJustifyH("RIGHT")
+    for _, fs in ipairs({ f.change, f.span, f.spanNote, f.note }) do FM.FitTip(fs) end
 
     -- the chart, from under the header
     local area = CreateFrame("Frame", nil, f)
@@ -461,6 +469,7 @@ local function CreateWindow()
         top = 10, bottom = AXIS_H + 8, axisY = AXIS_H }, OnHover)
     f.empty = area:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     f.empty:SetPoint("CENTER", area, "CENTER", 0, 0)
+    f.empty:SetWidth(W - 60)
 
     -- under the chart: the item now (FRV-52)
     f.info = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -468,10 +477,11 @@ local function CreateWindow()
     f.info:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, INFO_Y)
     f.info:SetJustifyH("LEFT")
     f.info:SetWordWrap(false)
+    FM.FitTip(f.info)
     -- your last posts, sales and purchases of it: date, what, units, price per unit, character
     local head = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     head:SetPoint("TOPLEFT", f, "TOPLEFT", 16, LIST_Y)
-    head:SetText(string_format("Your last %d posts, sales and purchases", LIST_ROWS))
+    FM.FitText(head, string_format("Your last %d posts, sales and purchases", LIST_ROWS), W - 32)
     f.rows = {}
     local columns = { { "when", 0, 90, "LEFT" }, { "kind", 96, 70, "LEFT" }, { "units", 170, 60, "RIGHT" },
         { "unit", 240, 140, "RIGHT" }, { "who", 396, 200, "LEFT" } }
@@ -503,6 +513,8 @@ local function CreateWindow()
     f.footer:SetPoint("BOTTOMRIGHT", f.legend, "TOPRIGHT", 0, 3)
     f.footer:SetJustifyH("LEFT")
     f.footer:SetWordWrap(false)
+    FM.FitTip(f.legend)
+    FM.FitTip(f.footer)
     if FM.LayerRegister then FM.LayerRegister(f, "market", false, Place) end
     return f
 end

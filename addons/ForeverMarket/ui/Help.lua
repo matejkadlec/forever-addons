@@ -328,7 +328,7 @@ local function CreateWindow()
     if type(f.TitleText) == "table" and f.TitleText.SetText then f.TitleText:SetText("") end
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     title:SetPoint("TOP", f, "TOP", 0, -6)
-    title:SetText(C.ORANGE .. "Forever|r Marketplace Help")
+    FM.FitText(title, C.ORANGE .. "Forever|r Marketplace Help", W - 80)
 
     -- left: one button per section
     f.buttons, f.names = {}, {}
