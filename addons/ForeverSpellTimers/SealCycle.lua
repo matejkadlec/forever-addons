@@ -8,21 +8,30 @@ local _, ns = ...
 -- the player's swings and what came of them; a buff that can be read always wins over the count.
 
 local ipairs = ipairs
-local math_abs = math.abs
 local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
+local next = next
 local pairs = pairs
+local string_format = string.format
 local string_match = string.match
+local table_concat = table.concat
+local table_remove = table.remove
 local tonumber = tonumber
 local type = type
 
 -- An Echo buff in the client's data (build 1.60.1.71346): 15 seconds, at most 3 stacks
 local ECHO_DURATION = 15
 local ECHO_MAX_STACKS = 3
--- What came of a swing is told at most this many seconds before or after the swing itself
-local OUTCOME_WINDOW = 0.1
+-- What came of a swing is told with its hit on the screen, some tenths of a second later (FRV-839): it belongs to the
+-- swing for this many seconds, or when it came just before the swing's own event
+local OUTCOME_WINDOW = 0.6
+local OUTCOME_LEAD = 0.1
 ns.OUTCOME_WINDOW = OUTCOME_WINDOW
+-- The talent stores at most one copy in this time
+local PROC_GAP = 0.1
+-- The last swings kept for /fst debug
+local KEPT_SWINGS = 6
 
 -- The talent, a passive spell with one rank
 ns.UNSEALED_WRATH = 1310735
@@ -49,7 +58,7 @@ ns.CYCLE_SEALS = {
 -- The pair for a weapon's base speed, the slowest first: stack `target` times with one seal, release with the other
 local SEAL_PAIRS = {
     { minSpeed = 3.3, stack = "command", target = 3, release = "righteousness" },
-    { minSpeed = 2.6, stack = "righteousness", target = 2, release = "command" },
+    { minSpeed = 2.6, stack = "righteousness", target = 3, release = "command" },
     { minSpeed = 0, stack = "righteousness", target = 3, release = "fury" }
 }
 
@@ -103,10 +112,11 @@ end
 --------------------------------------------------------------------------------
 
 -- echoes: [seal key] = { stacks, expires }
--- pending: { at, seal }, a swing whose outcome is not known yet; landedAt, avoidedAt: the last outcomes told
--- hasOutcomes: the client has told what came of a swing at least once
+-- swings: the last swings, { at, seal, landed, avoided, told, toldAt } each: whether a hit or a miss was told in time,
+-- and the first thing told with its time (for /fst debug); pending: the one not counted yet
+-- lastLanded, lastAvoided: the last outcomes told while no swing waited for one, { event, at }
 function ns.NewSealCycle()
-    return { echoes = {}, hasOutcomes = false, landed = 0, avoided = 0, silent = 0 }
+    return { echoes = {}, swings = {} }
 end
 
 -- The stacks of one seal's Echo
@@ -121,8 +131,12 @@ function ns.ClearEchoes(cycle)
     cycle.pending = nil
 end
 
--- Take over the Echo buffs as the client shows them; echoes: [seal key] = { stacks, expires } of every one that is up
-function ns.SetEchoes(cycle, echoes, now)
+-- Take over the Echo buffs as the client shows them; echoes: [seal key] = { stacks, expires } of every one that is up.
+-- Returns false for an empty answer in a fight: it can mean a hidden buff, so the count goes on
+function ns.SetEchoes(cycle, echoes, now, inFight)
+    if inFight and next(echoes) == nil then
+        return false
+    end
     local pending = cycle.pending
     if pending and pending.seal then
         local stacks = echoes[pending.seal] and echoes[pending.seal].stacks or 0
@@ -132,63 +146,77 @@ function ns.SetEchoes(cycle, echoes, now)
         end
     end
     cycle.echoes = echoes
+    return true
+end
+
+-- Give a swing an outcome that was told just before it; returns whether there was one
+local function TakeEarlyOutcome(swing, previous, outcome)
+    if not outcome or swing.at - outcome.at > OUTCOME_LEAD then
+        return false
+    end
+    if previous and previous.toldAt == outcome.at then
+        -- it was noted for the swing before, which was the last one then
+        previous.told, previous.toldAt = nil, nil
+    end
+    if not swing.told then
+        swing.told, swing.toldAt = outcome.event, outcome.at
+    end
+    return true
 end
 
 -- The player's main hand swung with this seal active (nil: none)
+-- Returns true if it is known to have landed, so it can be counted at once
 function ns.OnSwing(cycle, sealKey, now)
-    if cycle.pending and now - cycle.pending.at <= OUTCOME_WINDOW then
-        -- an extra attack: the talent stores one copy within 0.1 seconds
-        return
+    local swings = cycle.swings
+    local last = swings[#swings]
+    if last and now - last.at <= PROC_GAP then
+        -- an extra attack stores no second copy
+        return false
     end
     -- the swing before this one, if it was not counted yet
-    ns.SettleSwing(cycle, now)
-    cycle.pending = { at = now, seal = sealKey }
-end
-
--- True if a time belongs to a swing
-local function IsNear(time, swingAt)
-    return time ~= nil and math_abs(time - swingAt) <= OUTCOME_WINDOW
-end
-
--- The time to keep for an outcome: one that belongs to the swing not counted yet stays, whoever hits after it
-local function KeepOutcome(cycle, last, now)
-    return cycle.pending and IsNear(last, cycle.pending.at) and last or now
+    ns.SettleSwing(cycle, now, true)
+    local swing = { at = now, seal = sealKey }
+    swing.landed = TakeEarlyOutcome(swing, last, cycle.lastLanded)
+    swing.avoided = TakeEarlyOutcome(swing, last, cycle.lastAvoided)
+    cycle.pending = swing
+    swings[#swings + 1] = swing
+    if #swings > KEPT_SWINGS then
+        table_remove(swings, 1)
+    end
+    return swing.landed
 end
 
 -- The client told what came of a hit on the target: event as UNIT_COMBAT names it
+-- Returns true if the swing that waits is known to have landed, so it can be counted at once
 function ns.OnHitOutcome(cycle, event, isPhysical, now)
-    if AVOIDED[event] then
-        cycle.avoidedAt = KeepOutcome(cycle, cycle.avoidedAt, now)
-    elseif LANDED[event] and isPhysical then
-        -- the holy damage of a seal is no swing
-        cycle.landedAt = KeepOutcome(cycle, cycle.landedAt, now)
-    end
-end
-
--- Whether the pending swing landed. In a group others hit the target at the same moment: then it counts as landed
-local function HasLanded(cycle, swingAt)
-    if IsNear(cycle.landedAt, swingAt) then
-        cycle.hasOutcomes = true
-        cycle.landed = cycle.landed + 1
-        return true
-    elseif IsNear(cycle.avoidedAt, swingAt) then
-        cycle.hasOutcomes = true
-        cycle.avoided = cycle.avoided + 1
+    -- the holy damage of a seal is no swing
+    local hasLanded = LANDED[event] and isPhysical
+    if not hasLanded and not AVOIDED[event] then
         return false
     end
-    -- silence says that nothing was hit only on a client that tells the outcomes
-    cycle.silent = cycle.silent + 1
-    return not cycle.hasOutcomes
+    local last = cycle.swings[#cycle.swings]
+    if last and not last.told then
+        last.told, last.toldAt = event, now
+    end
+    local pending = cycle.pending
+    if not pending or now - pending.at > OUTCOME_WINDOW then
+        cycle[hasLanded and "lastLanded" or "lastAvoided"] = { event = event, at = now }
+        return false
+    end
+    pending[hasLanded and "landed" or "avoided"] = true
+    return pending.landed
 end
 
--- Count the pending swing; before OUTCOME_WINDOW is over it stays pending
-function ns.SettleSwing(cycle, now)
+-- Count the swing that waits; before OUTCOME_WINDOW is over only one that is known to have landed, unless isOver
+function ns.SettleSwing(cycle, now, isOver)
     local pending = cycle.pending
-    if not pending or now - pending.at < OUTCOME_WINDOW then
+    if not pending or not (pending.landed or isOver or now - pending.at >= OUTCOME_WINDOW) then
         return
     end
     cycle.pending = nil
-    if not HasLanded(cycle, pending.at) then
+    -- Only a miss that was told is one: most swings land, and the client can tell nothing at all. With a hit and a miss
+    -- told, one of them is someone else's: that counts as landed too
+    if pending.avoided and not pending.landed then
         return
     end
     -- the stacks of every other seal are used up
@@ -198,6 +226,15 @@ function ns.SettleSwing(cycle, now)
         stacks = math_min(stacks + 1, ECHO_MAX_STACKS)
         cycle.echoes[pending.seal] = { stacks = stacks, expires = pending.at + ECHO_DURATION }
     end
+end
+
+-- The last swings for /fst debug, the newest last: "WOUND +0.31 s, DODGE -0.02 s, nothing told"
+function ns.DescribeSwings(cycle)
+    local list = {}
+    for i, swing in ipairs(cycle.swings) do
+        list[i] = swing.told and string_format("%s %+.2f s", swing.told, swing.toldAt - swing.at) or "nothing told"
+    end
+    return #list > 0 and table_concat(list, ", ") or "none"
 end
 
 --------------------------------------------------------------------------------
