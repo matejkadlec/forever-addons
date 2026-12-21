@@ -2951,8 +2951,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         needs more than the budget
       * A new plan at once where no plan can be held: none is shown or it has no pick, something else waits for one (a
         changed setting, a pick that left), the rows are others than the plan was made on (after a `/reload`, a pass
-        without a plan, their time made a step), or another ticked trigger came with it. It is made on the rows shown
-        while they stand, else with everything
+        without a plan), the market's data is newer, or another ticked trigger came with it (a skill-up or a recipe with
+        "Recipes, skills and characters"). It is made on the rows shown while they stand, else with everything
+      * What would only make other rows ends no held plan: a vendor or trainer you visited, reputation and its turn-ins, a
+        skill-up whose trigger is not ticked, item data that came late, the hour. The next new plan computes them anew
       * What it does not do yet: room for another pick, or something new to sell or make, brings no new plan (FRV-769).
         A pick out of scope that would fit now says so in its tooltip
     * **One gate**: `FM.RequestPass(cause)` (trade/Calc.lua) is the only way a pass starts. It knows the causes of
@@ -4517,6 +4519,9 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
     another such trigger while it runs starts it again (3 times at most, then a new plan); a pass that starts meanwhile
     ends it, and its cause waits for the next plan (`FM.PassOwed`).
   * A Stock pick is not judged again: it stays with its units while you hold them (`FM.PinStock`).
+  * It rests on the realm, the snapshot, the market's data, the character and `FM.ROW_SETTINGS` of the signature above, not
+    on the rest of it (`FM.LightStands`): it computes no row. Recipes and vendors dropped since (`FM.sources`, a skill-up)
+    are built again first, in a frame of their own.
 * **What is asked for while a pass runs** (1.170, FRV-568; until 1.169 it waited and became a second pass, a whole one for
   most events: "Computing again..." from 0, several seconds more). What the running pass is made of is compared by the
   signature above, taken at its start, when the request comes; tests `tradequeue_test.lua`:

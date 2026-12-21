@@ -9,7 +9,9 @@
 --   * no loader, nothing is refused while it runs; another such trigger and an edit start it again, a pass that starts
 --     takes its place and its cause waits for a plan
 --   * a new plan follows when a pick then has fewer units than the plan gave it, or the plan's picks need more than the
---     budget; and there is a new plan at once where no plan can be held (none, a change waits, other rows)
+--     budget; and there is a new plan at once where no plan can be held (none, a change waits, other rows, newer data)
+--   * what would only make other rows ends no held plan: a vendor or trainer visited, reputation and its turn-ins, a skill-up,
+--     an item's late data, the hour
 
 local H = require("harness")
 local M = require("passmarket")
@@ -17,10 +19,11 @@ local W = require("holdings")
 local Frames = require("frames")
 
 -- The market with its first plan and the table's files (FM.PickStepsText)
-local function Load(bags)
+local function Load(bags, more)
     local files = {}
     for i, file in ipairs(W.FILES) do files[i] = file end
     files[#files + 1] = H.MARKET_TABLE
+    for _, file in ipairs(more or {}) do files[#files + 1] = file end
     return W.Load(files, bags)
 end
 
@@ -165,7 +168,7 @@ local function Watch(w)
     FM.LightPass = function(...)
         local trade = FM.trade
         w.asked = nil
-        if FM.LightStands((...)) then
+        if FM.LightStands() then
             local place, set, frozen, own, plan = {}, {}, FM.FrozenPickList(), {}, {}
             for i, p in ipairs(trade.picks) do place[p.key] = i end
             for _, e in ipairs(FM.SetPickList()) do
@@ -265,6 +268,11 @@ for _, market in ipairs(MARKETS) do
             local event, wait = W.Event(next), next(20) * 60
             local what = string.format("event %d (%s)", i, event[1])
             w.env.clock = w.env.clock + wait
+            if i % 3 == 0 then -- (beside it: what only other rows would be made of)
+                local aside = W.ASIDE[(market.seed + i / 3) % #W.ASIDE + 1]
+                aside[2](w)
+                what = what .. " after " .. aside[1]
+            end
             local at = FM.trade.pickAt
             w.asked = nil
             event[2](w)
@@ -421,6 +429,30 @@ H.test("light pass: a pass that starts takes its place, its cause waits until a 
     H.same({ w.plans, FM.PassDue(), Row(FM, M.VEST):match("^Use %d+") }, { 1, nil, "Use 70" }, "then a plan on them")
 end)
 
+---------------------------------------------------------------- what is beside it
+
+H.test("light pass: a vendor, a trainer, reputation, turn-ins, a skill-up, late item data and the hour end no held plan", function()
+    local w = Load()
+    local FM = w.FM
+    local plan, at, rows = Plan(FM), FM.trade.pickAt, FM.trade.crafts
+    for _, aside in ipairs(W.ASIDE) do
+        W.Loot(w, M.CLOTH, 1)
+        w.env.clock = w.env.clock + 60
+        aside[2](w)
+        H.eq(FM.RowsStand(FM.trade, FM.Now(), "stock"), false, "(" .. aside[1] .. ": a pass would make the rows anew)")
+        W.Loot(w, M.LEATHER, 1)
+        H.same({ Flag(w, "l"), Flag(w, "x"), Plan(FM), FM.trade.pickAt }, { true, false, plan, at }, aside[1] .. ": the plan is held")
+        H.eq(FM.sources ~= nil, true, aside[1] .. ": the recipes are there")
+    end
+    H.eq(Row(FM, M.VEST):match("^Use %d+"), "Use 32", "read again each time")
+    H.eq(FM.trade.crafts, rows, "on the rows of the plan")
+    -- the plan that then is needed computes the rows anew
+    w.gold = 20000
+    W.Loot(w, M.CLOTH, 1)
+    New(w, at, "too little gold")
+    H.eq(W.LastPass(w).first, 1, "with everything")
+end)
+
 ---------------------------------------------------------------- where the plan cannot be held
 
 H.test("light pass: a new plan follows when a pick then has fewer units than the plan gave it", function()
@@ -471,6 +503,10 @@ H.test("light pass: no plan to hold, a change that waits or other rows: a new pl
     FM.RequestPass("open")
     W.Settle(w)
     Event("rows made since the plan")
+    FM.dataVersion = FM.dataVersion + 1
+    Event("newer data of the market")
+    FM.GetSettings().tableCircPct = 40
+    Event("a setting the rows are made with")
     for _, p in ipairs(FM.trade.picks) do p.extra = true end
     Event("a plan without a pick")
 end)

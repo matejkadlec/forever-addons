@@ -164,7 +164,7 @@ end
 
 -- runs crafts of an item, as many as the materials in the bags allow: the craft log's line, then the bags. How many it made
 function W.Craft(w, key, runs)
-    local craft = w.FM.sources.byKey[key]
+    local craft = w.FM.Sources().byKey[key]
     for _, g in ipairs(craft.reagents) do runs = math.min(runs, math.floor((w.bags[tonumber(g.key)] or 0) / g.n)) end
     if runs < 1 then return 0 end
     local parts = {}
@@ -214,6 +214,17 @@ function W.Random(seed)
         return math.floor(state / 65536) % n + 1
     end
 end
+
+-- What happens beside a plan and changes nothing it rests on, only what its rows were made of: { name, fn(w) } each
+W.ASIDE = {
+    { "a vendor visited", function(w) w.FM.ReadMerchant() w.env.FireEvent("MERCHANT_CLOSED") end },
+    { "a trainer visited", function(w) w.env.FireEvent("TRAINER_SHOW") w.env.FireEvent("TRAINER_CLOSED") end },
+    { "reputation gained", function(w) w.env.FireEvent("UPDATE_FACTION") end },
+    { "turn-ins of a reputation route", function(w) W.Loot(w, W.POUCH, 5) end },
+    { "a skill-up", function(w) w.FM.sources = nil end }, -- (its trigger not ticked)
+    { "an item's data that came late", function(w) w.FM.itemsVersion = w.FM.itemsVersion + 1 end },
+    { "4 hours", function(w) w.env.clock = w.env.clock + 4 * 3600 end },
+}
 
 -- One random event, the same for the same numbers: { name, fn(w) }
 function W.Event(next)
