@@ -452,9 +452,12 @@ H.test("settings: the update covers each character's own table by its own set, o
     H.eq(env.ForeverMarketDB.listedThresholds, 1, "the mark")
 end)
 
--- FRV-765: the triggers ticked by default are four; until 1.198 a finished deep scan alone
+-- The triggers ticked by default: all but the login and your auctions (FRV-771); four from 1.199 to 1.211 (FRV-765, the
+-- mark 1); until 1.198 a finished deep scan alone (no mark)
 local TRIGGERS = { "Scan", "Feed", "Mail", "Login", "Inputs", "Buy", "Craft", "Auctions", "Stock", "Recipes" }
-local NEW_TRIGGERS = "Scan Feed Inputs Recipes"
+local NEW_TRIGGERS = "Scan Feed Mail Inputs Buy Craft Stock Recipes"
+local FOUR_TRIGGERS = "Scan Feed Inputs Recipes"
+local ALL_TRIGGERS = table.concat(TRIGGERS, " ")
 
 -- Settings with these triggers ticked and the others not, as 1.184 to 1.198 saved them (every key is there)
 local function Ticked(text, into)
@@ -473,26 +476,41 @@ local function TickedOf(t)
     return table.concat(out, " ")
 end
 
-H.test("settings: the old default triggers of Auto-refresh get the new ones once, changed ones stay (FRV-765)", function()
+H.test("settings: the default triggers of an earlier version get the new ones once, changed ones stay (FRV-765, FRV-771)", function()
     H.eq(TickedOf(Load(nil).GetSettings()), NEW_TRIGGERS, "a new install")
     H.eq(TickedOf(Load({ settings = {} }).GetSettings()), NEW_TRIGGERS, "data of before the triggers")
-    H.eq(TickedOf(Load({ settings = Ticked("Scan") }).GetSettings()), NEW_TRIGGERS, "the old defaults")
-    for _, yours in ipairs({ "", "Scan Feed", "Scan Buy", "Feed", "Scan Feed Inputs Recipes", "Scan Feed Mail Login Inputs Buy Craft Auctions Stock Recipes" }) do
+    H.eq(TickedOf(Load({ settings = Ticked("Scan") }).GetSettings()), NEW_TRIGGERS, "the defaults until 1.198")
+    H.eq(TickedOf(Load({ autoTriggers = 1, settings = Ticked(FOUR_TRIGGERS) }).GetSettings()), NEW_TRIGGERS, "the defaults of 1.199 to 1.211")
+    -- each set is a choice of yours where it was not the default: the four before 1.199, the scan alone since
+    for _, yours in ipairs({ "", "Scan Feed", "Scan Buy", "Feed", FOUR_TRIGGERS, ALL_TRIGGERS }) do
         H.eq(TickedOf(Load({ settings = Ticked(yours) }).GetSettings()), yours, "changed ones stay: " .. yours)
+    end
+    for _, yours in ipairs({ "", "Scan", "Scan Feed Inputs", FOUR_TRIGGERS:gsub("Inputs", "Mail Inputs"), ALL_TRIGGERS }) do
+        H.eq(TickedOf(Load({ autoTriggers = 1, settings = Ticked(yours) }).GetSettings()), yours, "changed ones of 1.199 on stay: " .. yours)
     end
     -- a key missing of changed ones read as the old default, and does so still
     local lost = Ticked("Scan Buy")
     lost.tableAutoFeed = nil
     H.eq(TickedOf(Load({ settings = lost }).GetSettings()), "Scan Buy", "a missing key of changed triggers")
+    lost = Ticked("Scan Feed Buy Recipes")
+    lost.tableAutoInputs = nil
+    H.eq(TickedOf(Load({ autoTriggers = 1, settings = lost }).GetSettings()), "Scan Feed Inputs Buy Recipes", "and of 1.199 on")
     H.eq(Load({ settings = { tablePicksLock = false, tableAutoScan = true } }).GetSettings().tablePicksLock, false, "Auto-refresh itself stays")
     -- once: the old defaults chosen again stay
-    local FM, env = Load({ settings = Ticked("Scan") })
-    H.eq(env.ForeverMarketDB.autoTriggers, 1, "the mark")
-    Ticked("Scan", env.ForeverMarketDB.settings)
-    FM.InitializeSavedData()
-    H.eq(TickedOf(FM.GetSettings()), "Scan", "a deep scan alone, chosen after the update, stays")
-    -- data a newer build converted is left alone
-    H.eq(TickedOf(Load({ autoTriggers = 2, settings = Ticked("Scan") }).GetSettings()), "Scan", "a higher mark")
+    for mark, yours in pairs({ [0] = "Scan", [1] = FOUR_TRIGGERS }) do
+        local FM, env = Load({ autoTriggers = mark > 0 and mark or nil, settings = Ticked(yours) })
+        H.eq(env.ForeverMarketDB.autoTriggers, 2, "the mark")
+        Ticked(yours, env.ForeverMarketDB.settings)
+        FM.InitializeSavedData()
+        H.eq(TickedOf(FM.GetSettings()), yours, yours .. ", chosen after the update, stays")
+    end
+    -- data at this mark, or converted by a newer build, is left alone
+    for _, mark in ipairs({ 2, 3 }) do
+        for _, yours in ipairs({ "Scan", FOUR_TRIGGERS }) do
+            local FM, env = Load({ autoTriggers = mark, settings = Ticked(yours) })
+            H.same({ TickedOf(FM.GetSettings()), env.ForeverMarketDB.autoTriggers }, { yours, mark }, "mark " .. mark)
+        end
+    end
 end)
 
 H.test("settings: each character's own triggers are converted by themselves, against what the account had (FRV-765)", function()
@@ -517,6 +535,22 @@ H.test("settings: each character's own triggers are converted by themselves, aga
     own = env.ForeverMarketDB.realms["Realm-Alliance"].settings
     H.same({ TickedOf(env.ForeverMarketDB.settings), TickedOf(own.Ada), TickedOf(own.Cid) }, { "Feed Buy", NEW_TRIGGERS, "Scan Feed Buy" },
         "Cid: his own scan, the account's feed and purchases")
+end)
+
+H.test("settings: each character's own triggers of 1.199 on are converted by the four of then (FRV-771)", function()
+    local realm = { settings = {
+        Ada = Ticked(FOUR_TRIGGERS, { tableInvestPicks = 5 }), -- her own, the defaults
+        Bee = Ticked("Scan"), -- her own, changed: the defaults of before
+        Cid = { tableAutoFeed = true }, -- one key of his own, the rest read as the account's
+        Dee = { tableInvestPicks = 4 }, -- none of her own
+    } }
+    local _, env = Load({ autoTriggers = 1, settings = Ticked(FOUR_TRIGGERS), realms = { ["Realm-Alliance"] = realm } })
+    local own = env.ForeverMarketDB.realms["Realm-Alliance"].settings
+    H.same({ TickedOf(own.Ada), own.Ada.tableInvestPicks }, { NEW_TRIGGERS, 5 }, "Ada: the new defaults, the rest untouched")
+    H.eq(TickedOf(own.Bee), "Scan", "Bee's choice stays")
+    H.eq(TickedOf(own.Cid), NEW_TRIGGERS, "Cid read the four")
+    H.same(own.Dee, { tableInvestPicks = 4 }, "Dee: nothing written, she reads the account's")
+    H.eq(TickedOf(env.ForeverMarketDB.settings), NEW_TRIGGERS, "the account's")
 end)
 
 -- FRV-126: the Picks row's Profit (the % of a unit's cost, default 10 and checked; the amount, default 1g, unchecked)

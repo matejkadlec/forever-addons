@@ -98,7 +98,7 @@ Paths are relative to `addons/ForeverMarket/` unless they start with `tests/` or
 | "Invest" | The budget: a share of your gold (90%) or an amount |
 | "Profit" | The least a pick must earn: a share of each unit's cost (10%) or an amount for the whole pick |
 | "Keep edits" | On: amounts you typed survive a new plan |
-| "Auto-refresh" | Off (the default): the plan stays as it is until Refresh; a changed Picks setting waits for it too (Refresh glows). On: also the triggers ticked in Settings > General (a deep scan, a data feed import, changed filters, recipes and skills at first) |
+| "Auto-refresh" | Off (the default): the plan stays as it is until Refresh; a changed Picks setting waits for it too (Refresh glows). On: also the triggers ticked in Settings > General (at first all but a login and your auctions; your mail, purchases, crafts and bags keep the plan and update its steps) |
 | Picks formula | "Optimized profit", "Maximize PPG", "Maximize PPH": how the plan weighs gold against time |
 | The list | Two sections, "Plan, fitting parameters" ("Plan, over your budget" when your own picks need more than it) and "Also good, but out of scope"; each pick is a row and a second line with its steps ("Buy 144 Heavy Leather up to 2s 75c  >  make 12  >  list at 1g 09s for 24h") |
 | Amount box in a row | Click the number, type yours, Enter: that pick changes, the others stay until the next plan. White = the plan's number, light blue = yours, red = unmet |
@@ -283,7 +283,7 @@ Every click, modified click and mouse gesture the AddOn reads, with the hint the
 | `/fm chars`, `/fm forget <name>` | Your characters on this realm; forget a deleted one | Later |
 | `/fm tooltip`, `/fm autoscan`, `/fm rescan`, `/fm auctionator` `<on\|off>` | Four settings of the General tab | Later (the settings page does the same) |
 | `/fm status`, `/fm scanlog [n]`, `/fm held` | What is stored; the last scan attempts; what "Held from the AH" is made of | Diagnosis |
-| `/fm perf [on\|off]` | How long the last computing took, step by step | Diagnosis |
+| `/fm perf [on\|off]` | How long the last computing took, step by step, and the last ones by kind and by what started them | Diagnosis |
 | `/fm debug layout` | Every text that reaches past the edge of an open window | Diagnosis |
 | `/fm wipe confirm` | Deletes all market data of this realm and faction | Dangerous; its help line is one of FRV-427's texts |
 

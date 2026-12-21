@@ -123,10 +123,11 @@ FM.DEFAULTS = {
                            -- (FM.AutoRefresh; Picks' own "Lock plan after refresh" until 1.58): the key and its values
                            -- stay, so a saved choice keeps its behaviour
     -- what computes by itself while "Auto-refresh" is on (Settings > General > "Auto-refresh triggers", FRV-721;
-    -- FM.AUTO_TRIGGERS): new AH data, what you change on the tabs and your recipes; the rest once you tick it (FRV-765;
-    -- a deep scan alone until 1.198, FM.MigrateAutoTriggers)
-    tableAutoScan = true, tableAutoFeed = true, tableAutoMail = false, tableAutoLogin = false, tableAutoInputs = true,
-    tableAutoBuy = false, tableAutoCraft = false, tableAutoAuctions = false, tableAutoStock = false,
+    -- FM.AUTO_TRIGGERS): all but a login and your auctions, which compute everything again for little (FRV-771: what you
+    -- hold only has the plan shown read again; 1.199 to 1.211 without those four, FRV-765; a deep scan alone until 1.198;
+    -- FM.MigrateAutoTriggers)
+    tableAutoScan = true, tableAutoFeed = true, tableAutoMail = true, tableAutoLogin = false, tableAutoInputs = true,
+    tableAutoBuy = true, tableAutoCraft = true, tableAutoAuctions = false, tableAutoStock = true,
     tableAutoRecipes = true,
     tablePicksLockManual = true, -- picks: "Keep edits" ("Lock manual plan changes" until 1.58): a new plan keeps the
     -- amounts you set (FRV-188)
@@ -584,7 +585,7 @@ function FM.InitializeSavedData()
     if convert and db.settings.tableInvestPctOn == nil and db.settings.tableInvestManual ~= nil then
         db.settings.tableInvestPctOn = db.settings.tableInvestManual ~= true
     end
-    -- the triggers' defaults of 1.199 (FRV-765): before the defaults fill what is missing
+    -- the triggers' defaults of 1.212 (FRV-771): before the defaults fill what is missing
     if convert then FM.MigrateAutoTriggers(db) end
     for key, value in pairs(FM.DEFAULTS) do
         -- a setting of the wrong kind (a table default saved as something else) gets the default too
@@ -1137,9 +1138,9 @@ end
 
 -- "Auto-refresh triggers" (FRV-721, Settings > General; on Picks until 1.198, FRV-765): what computes by itself while
 -- Auto-refresh is on, in the page's order.
--- key = its setting (FM.DEFAULTS: the scan, the feed, the filters and the recipes are ticked), why = the causes it stands for, as FM.RequestPass and
--- FM.DataMoved name them (FM.TIMING_WHY), holds = they change only what you hold, so the plan shown is held and read again
--- (FM.LightPass in trade/Calc.lua, FRV-768), next = it in "Waiting for ... or Refresh"; every cause but "refresh", "open" and
+-- key = its setting (FM.DEFAULTS: all but the login and your auctions are ticked, FRV-771), why = the causes it stands for,
+-- as FM.RequestPass and FM.DataMoved name them (FM.TIMING_WHY), holds = they change only what you hold, so the plan shown is
+-- held and read again (FM.LightPass in trade/Calc.lua, FRV-768), next = it in "Waiting for ... or Refresh"; every cause but "refresh", "open" and
 -- "late" belongs to one (tests/forevermarket/triggers_test.lua)
 FM.AUTO_TRIGGERS = {
     { id = "scan", key = "tableAutoScan", label = "Deep scan", next = "a deep scan", why = { "scan" },
@@ -1476,25 +1477,32 @@ function FM.MigrateItemClick(db)
     db.itemClick = ITEM_CLICK
 end
 
--- 1.199 (FRV-765): the triggers of "Auto-refresh" that are ticked by default are four, until then a finished deep scan
--- alone. Triggers that still are those old defaults get the new ones, once: the account's, and those of every character
+-- 1.212 (FRV-771): the triggers of "Auto-refresh" ticked by default are all but the login and your auctions. Triggers that
+-- still are the defaults of the version that saved them get the new ones, once: the account's, and those of every character
 -- that holds its own (R.settings; one without any reads the account's). Triggers you changed stay as they are. A missing
--- key reads as it did until then: the account's as the old default, a character's as the account's. Marked by
--- db.autoTriggers
-local AUTO_TRIGGERS_MARK = 1
-local OLD_TRIGGERS = { tableAutoScan = true, tableAutoFeed = false, tableAutoMail = false, tableAutoLogin = false,
-    tableAutoInputs = false, tableAutoBuy = false, tableAutoCraft = false, tableAutoAuctions = false,
-    tableAutoStock = false, tableAutoRecipes = false }
+-- key reads as it did until then: the account's as the old default, a character's as the account's.
+-- db.autoTriggers says whose defaults they are, by the last such change: none = until 1.198, a finished deep scan alone;
+-- 1 = 1.199 to 1.211, four (FRV-765); 2 = these
+local AUTO_TRIGGERS_MARK = 2
+local OLD_TRIGGERS = {
+    [0] = { tableAutoScan = true, tableAutoFeed = false, tableAutoMail = false, tableAutoLogin = false,
+        tableAutoInputs = false, tableAutoBuy = false, tableAutoCraft = false, tableAutoAuctions = false,
+        tableAutoStock = false, tableAutoRecipes = false },
+    [1] = { tableAutoScan = true, tableAutoFeed = true, tableAutoMail = false, tableAutoLogin = false,
+        tableAutoInputs = true, tableAutoBuy = false, tableAutoCraft = false, tableAutoAuctions = false,
+        tableAutoStock = false, tableAutoRecipes = true },
+}
 
--- One table's triggers as they were read (base: what a missing one read), then as they are from now on
-local function TriggersOf(t, base)
+-- One table's triggers as they were read (base: what a missing one read), then as they are from now on; defaults: those of
+-- the version that saved them
+local function TriggersOf(t, base, defaults)
     local was, same = {}, true
-    for key, old in pairs(OLD_TRIGGERS) do
+    for key, old in pairs(defaults) do
         was[key] = t[key]
         if was[key] == nil then was[key] = base[key] end
         if was[key] ~= old then same = false end
     end
-    for key in pairs(OLD_TRIGGERS) do
+    for key in pairs(defaults) do
         if same then t[key] = FM.DEFAULTS[key] else t[key] = was[key] end
     end
     return was
@@ -1502,13 +1510,15 @@ end
 
 function FM.MigrateAutoTriggers(db)
     if type(db) ~= "table" or type(db.settings) ~= "table" then return end
-    if (tonumber(db.autoTriggers) or 0) >= AUTO_TRIGGERS_MARK then return end
-    local account = TriggersOf(db.settings, OLD_TRIGGERS)
+    local mark = tonumber(db.autoTriggers) or 0
+    if mark >= AUTO_TRIGGERS_MARK then return end
+    local defaults = OLD_TRIGGERS[mark >= 1 and 1 or 0]
+    local account = TriggersOf(db.settings, defaults, defaults)
     for _, r in pairs(type(db.realms) == "table" and db.realms or {}) do
         for _, own in pairs(type(r) == "table" and type(r.settings) == "table" and r.settings or {}) do
             local any = false
-            for key in pairs(OLD_TRIGGERS) do any = any or type(own) == "table" and own[key] ~= nil end
-            if any then TriggersOf(own, account) end
+            for key in pairs(defaults) do any = any or type(own) == "table" and own[key] ~= nil end
+            if any then TriggersOf(own, account, defaults) end
         end
     end
     db.autoTriggers = AUTO_TRIGGERS_MARK
