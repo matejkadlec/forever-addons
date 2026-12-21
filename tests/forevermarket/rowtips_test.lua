@@ -408,6 +408,39 @@ H.test("row tooltips: a pick into a risen market lists over what its units count
     H.same({ row.sell, row.net }, { 56000, 47500 }, "the row is left as it was")
 end)
 
+H.test("row tooltips: a pick into a risen market keeps the lost deposit in its break-even (FRV-784)", function()
+    local FM = Load()
+    local row = CraftRow()
+    row.sellSrc, row.capped, row.history, row.buyers8, row.sell, row.listAt = "blend", 80000, 50000, 6, 56000, 65000
+    row.depUnit, row.depHours = 950, 8
+    local tt = Recorder()
+    FM.TipPickSection(tt, "result", { row = row, countAt = 53000, listAt = 65000, listUnits = 3 })
+    local lines = {}
+    for _, line in ipairs(tt.lines) do lines[#lines + 1] = Uncolored(line.text or "") end
+    local text = table.concat(lines, "\n")
+    -- its cost after the cut and the deposit after the cut: 4000 / 0.95 + 950 / 0.95
+    local want = "Break-even today:  " .. Uncolored(FM.MoneyShort(4000 / 0.95 + 1000))
+    H.eq(text:find(want, 1, true) ~= nil, true, want .. " in " .. text)
+end)
+
+H.test("row tooltips: Last 3 days says so where it is not the list price's range (FRV-783)", function()
+    local FM = Load()
+    local function Last(change)
+        local row, tt = CraftRow(), Recorder()
+        if change then change(row) end
+        FM.TipSell(tt, row)
+        for _, line in ipairs(tt.lines) do
+            local text = Uncolored(line.text or "")
+            if text:find("Last 3 days", 1, true) then return text end
+        end
+    end
+    local range = "Last 3 days:  " .. Uncolored(FM.MoneyShort(48000)) .. " - " .. Uncolored(FM.MoneyShort(52000))
+    H.eq(Last(), range, "the list price's")
+    H.eq(Last(function(row)
+        row.sellSrc, row.capped, row.history, row.buyers8, row.listAt = "blend", 80000, 50000, 0, 65000
+    end), range .. "  what a unit counted at", "in a risen market")
+end)
+
 -- FRV-424: a craft whose material has no price says what to do: no vendor of it was opened yet, or, where QuestieDB names
 -- a vendor that sells it, that one exists and opening it once reads its price
 H.test("row tooltips: a material without a price says to open a vendor of it once (FRV-424)", function()

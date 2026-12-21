@@ -99,7 +99,7 @@ function FM.AddPickLines(preview)
 end
 
 -- The dialog's live line (FRV-381): the gold the pick needs (its purchases, a recipe's price, the tools it buys), its
--- profit per item (unitProfit: a craft's at the price it lists at, a flip's expected) and that in % of what an item
+-- profit per item (unitProfit: a craft's at the price a unit counts at, a flip's expected) and that in % of what an item
 -- costs; bad when the profit is 0 or less (the line is red)
 function FM.AddPickSummary(pick)
     if type(pick) ~= "table" then return nil end

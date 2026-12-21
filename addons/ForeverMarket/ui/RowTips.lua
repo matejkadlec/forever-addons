@@ -1106,14 +1106,15 @@ function FM.TipResult(tt, row, pick, learn)
 end
 
 -- Sell: the price to list at and how it was worked out (listText: a tooltip's own, else the row's), the range of the
--- list price in the last 3 days
+-- price a unit counted at in the last 3 days: the list price's, but in a risen market, where the line says so (FRV-783)
 function FM.TipSell(tt, row, listText)
     FM.TipSection(tt, "sell")
     Header(tt, "Sell")
     Line(tt, "List at", listText or FM.TipSellText(row))
     if row.sellMin and row.sellMax and (row.avgN or 0) > 1 then
         -- (without its scans' count since FRV-547)
-        Line(tt, "Last 3 days", Money(row.sellMin) .. " - " .. Money(row.sellMax))
+        Line(tt, "Last 3 days", Money(row.sellMin) .. " - " .. Money(row.sellMax)
+            .. (row.listAt and row.listAt ~= row.sell and GREY .. "  what a unit counted at|r" or ""))
     end
 end
 

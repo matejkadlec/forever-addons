@@ -4357,7 +4357,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   **Result per craft** (Cost, After the 5% AH cut, Profit, on Picks each with the plan's total, the value times its
   crafts: "Cost:  66s 15c  (4g 63s total)", 1.151, FRV-547; then PPG, Craft time (on Picks "1m 14s  (8m 35s total)"),
   PPH, Max <main material>, Min. price), **Sell** (List at and how it was worked out, a wait's target; Last 3 days,
-  with its scans until 1.150), **Market** (On AH with yours, C/8h, C/24h, C/24h over 3 days, Buyers, Your sales; on
+  with its scans until 1.150, "what a unit counted at" behind it in a risen market, 1.209, FRV-783), **Market** (On AH with yours, C/8h, C/24h, C/24h over 3 days, Buyers, Your sales; on
   Picks then "Sells: 58% of one listing (22 units for 30 buyers in 8h, listed 12% over its usual price)"); then Picks'
   Room on the AH and Confidence ("85% of the expected 69s 85c = 59s 37c", then the notes that lower it; left out at
   100% with no note, 1.151, FRV-547), Craft's picks status.

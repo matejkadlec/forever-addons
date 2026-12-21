@@ -606,6 +606,14 @@ local function CraftRow(craft, view)
     return FM.DeriveCraft(row)
 end
 
+-- A row's lost deposit per unit (row.depUnit, AddDeposit) in its min item sell and today's break-even
+local function AddLostDeposit(row)
+    if not row.depUnit then return end
+    local add = row.depUnit / (1 - AH_CUT)
+    row.minSell = row.minSell + add
+    if row.breakEven then row.breakEven = row.breakEven + add end
+end
+
 -- Everything that follows from the sell price (again after the sell price was capped)
 function FM.DeriveCraft(row)
     local craft, sell, cost, parts = row.craft, row.sell, row.cost, row.parts
@@ -630,6 +638,7 @@ function FM.DeriveCraft(row)
         row.breakEven = row.minSell
         if row.maxMat > main.unit then row.minSell = math_max(row.minSell, sell / MARGIN) end
     end
+    AddLostDeposit(row) -- (a row worked out again that has its deposit: a pick's Result per craft, FRV-784)
     -- recipe still to learn: after how many crafts it pays back
     if row.learnCost and row.profit > 0 then row.payback = row.learnCost / row.profit end
     return row
@@ -2457,9 +2466,7 @@ local function AddDeposit(row)
     local deposit = FM.Deposit(row.key, stack, duration)
     if not deposit then return end
     row.depUnit, row.depHours = deposit / stack, duration == 2 and 8 or 24
-    local add = row.depUnit / (1 - AH_CUT)
-    row.minSell = row.minSell + add
-    if row.breakEven then row.breakEven = row.breakEven + add end
+    AddLostDeposit(row)
 end
 
 -- A Vendor flip of the Flip tab (FRV-327: the Vendor tab's rows since 1.89): a vendor row with the Flip columns' numbers. Buy = its units at the vendor's price
