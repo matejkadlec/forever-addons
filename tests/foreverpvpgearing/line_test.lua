@@ -105,6 +105,69 @@ H.test("a rank missing: the Rank Points to it, this week's cap, the weeks", func
         "Premier Marshal's Bullseye needs Rank 9. The game does not tell your rank now", "no rank told")
 end)
 
+H.test("the short form in each state", function()
+    local ns = Load()
+    local function Short(step, over) return ns.ShortLine(step, Context(over)) end
+    local marks = Step({ SHOULDER }, 3350, { [ARATHI] = 6 }, { earn = 1, games = { [3] = 4 } })
+    H.eq(Short(marks), "about 4 Arathi Basin games", "marks to go")
+    H.eq(Short(Step({ TRINKET }, 2100, nil, { earn = 1, games = { [2] = 5.5 } })), "about 6 Warsong Gulch games", "Honor")
+    H.eq(Short(marks, { play = false }), "3,350 Honor and 6 Arathi Basin marks to go", "no rates yet")
+    local rank = Step({ BOW }, 0, nil, { rank = 9, wait = 21 })
+    H.eq(Short(rank), "needs Rank 9", "a rank")
+    rank.wait = nil
+    H.eq(Short(rank, { rank = false }), "needs Rank 9", "a rank not in sight or not told")
+    marks.rank, marks.wait = 9, 21
+    H.eq(Short(marks), "about 4 Arathi Basin games, needs Rank 9", "both")
+    H.eq(Short(Step({ SHOULDER }, 0, nil, { now = true })), "you can buy it now", "affordable")
+    H.eq(Short(Step({ SHOULDER, HANDS }, 0, nil, { now = true })), "you can buy them now", "several")
+    H.eq(Short(Step({ FEET_EPIC }, 0, nil, { now = true, rank = 9 })), "you can buy it now", "a seal")
+    H.eq(Short(Step({ FEET_EPIC }, 0, nil, { now = true, price = { honor = 0, gold = 0, marks = {} } })),
+        "use the seal you have", "a seal held")
+end)
+
+H.test("the tracker's view: the aim with its bars, green when it can be bought, orange near the Honor cap", function()
+    local ns = Load()
+    local status = { honor = 3000, honorCap = 25000, honorFull = false, rank = { level = 7 },
+        marks = { { item = WARSONG, battleground = 2, count = 9 }, { item = ARATHI, battleground = 3, count = 4 } } }
+    local aim = Step({ SHOULDER, HANDS }, 3350, { [ARATHI] = 6 }, { earn = 1, games = { [3] = 4 }, rank = 5 })
+    local view = ns.TrackerView({ aim = aim }, status, Context())
+    H.same(view, { item = SHOULDER, name = "Premier Chainmail Pauldrons + Premier Chainmail Gauntlets",
+        needs = { { kind = "honor", name = "Honor", have = 3000, need = 6350 },
+            { kind = "mark", name = "Arathi Basin marks", have = 4, need = 10 } },
+        line = "about 4 Arathi Basin games" }, "no bar for the rank")
+    status.honorFull = true
+    H.eq(ns.TrackerView({ aim = aim }, status, Context()).state, "full", "near the cap")
+    aim.now = true
+    H.eq(ns.TrackerView({ aim = aim }, status, Context()).state, "now", "it can be bought: that comes first")
+    H.eq(ns.TrackerView({ steps = {} }, status, Context()), nil, "no aim")
+    status.rank = nil
+    H.eq(ns.TrackerView({ aim = aim }, status, Context()), nil, "no rank told")
+end)
+
+H.test("an item's place in the plan on its tooltip", function()
+    local ns = Load()
+    local char = { rank = { level = 7 }, bags = {}, worn = {} }
+    local aim = Step({ SHOULDER }, 3350, { [ARATHI] = 6 }, { aim = true })
+    local epic = Step({ FEET_EPIC }, 1500, nil, { rank = 9, price = { honor = 1500, gold = 0, marks = {} } })
+    local plan = { aim = aim, steps = { Step({ TRINKET }, 0, nil, { now = true }), aim, epic, Step({ BOW }, 0, nil,
+        { now = true, rank = 7 }) } }
+    H.eq(ns.PlanTipLine(SHOULDER, plan, char), "PvP Gearing: your aim, 3,350 Honor and 6 Arathi Basin marks to go", "aim")
+    H.eq(ns.PlanTipLine(TRINKET, plan, char), "PvP Gearing: step 1 of your plan, you can buy it now", "bought before it")
+    H.eq(ns.PlanTipLine(FEET_EPIC, plan, char), "PvP Gearing: step 3 of your plan, 1,500 Honor to go, needs Rank 9", "a step")
+    H.eq(ns.PlanTipLine(FEET_SEAL, plan, char), "PvP Gearing: step 3 of your plan, 1,500 Honor to go, needs Rank 9",
+        "the seal it is bought with")
+    H.eq(ns.PlanTipLine(BOW, plan, char), "PvP Gearing: step 4 of your plan", "paid from what is left: not yet to buy")
+    aim.now = true
+    H.eq(ns.PlanTipLine(SHOULDER, plan, char), "PvP Gearing: your aim, you can buy it now", "the aim affordable")
+    H.eq(ns.PlanTipLine(HANDS, plan, char), nil, "a reward outside the plan")
+    H.eq(ns.PlanTipLine(2589, plan, char), nil, "any other item")
+    char.bags = { [SHOULDER] = 1, [FEET_SEAL] = 1, [BOW] = 1 }
+    H.eq(ns.PlanTipLine(SHOULDER, plan, char), nil, "owned")
+    H.eq(ns.PlanTipLine(FEET_SEAL, plan, char), nil, "a seal held")
+    char.bags = { [FEET_EPIC] = 1 }
+    H.eq(ns.PlanTipLine(FEET, { steps = { Step({ FEET }, 1) } }, char), nil, "the blue piece of an epic one owned")
+end)
+
 H.test("it can be bought: the vendor and its place", function()
     local ns = Load()
     H.eq(ns.StepLine(Step({ SHOULDER }, 0, nil, { now = true }), Context()), "Premier Chainmail Pauldrons: you can buy it "

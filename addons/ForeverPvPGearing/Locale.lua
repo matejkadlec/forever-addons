@@ -61,6 +61,17 @@ L.DISABLED = "%s disabled"
 L.ALREADY_ENABLED = "%s is already enabled"
 L.ALREADY_DISABLED = "%s is already disabled"
 
+-- The options by their setting (/fpg tracker, tooltip and queue; the settings page)
+L.OPTION_NAMES = {
+    showTracker = "Show the tracker",
+    lockTracker = "Lock the tracker",
+    hideTrackerInCombat = "Hide the tracker in combat",
+    trackerScale = "Scale of the tracker",
+    trackerOpacity = "Opacity of the tracker",
+    planTooltip = "Show the place in your plan on tooltips",
+    queueTime = "Count queue time in Honor an hour"
+}
+
 -- Prices
 L.PRICE_HONOR = "%s Honor"
 L.PRICE_MARKS = "%d %s marks"
@@ -90,6 +101,14 @@ L.RESULTS = {
     draw = "Draw in %s",
     left = "Left %s early",
     unknown = "Played %s"
+}
+-- The same in a table's cell
+L.RESULTS_SHORT = {
+    win = "Won",
+    loss = "Lost",
+    draw = "Draw",
+    left = "Left",
+    unknown = "?"
 }
 L.GAIN_HONOR = "+%s Honor"
 L.GAIN_MARK = "+%s mark"
@@ -221,6 +240,13 @@ L.LINE_SEAL_BUY = "Buy the %s (%s) and use it on your %s"
 L.LINE_SEAL_USE = "Use your %s on your %s"
 L.LINE_SEAL_FOR = "%s for your %s"
 L.LINE_UNCONFIRMED = "This price is not confirmed at the vendor yet"
+-- The line's short form: the tracker's, and what an item's tooltip says of the plan
+L.SHORT_NOW = "you can buy it now"
+L.SHORT_NOW_SEVERAL = "you can buy them now"
+L.SHORT_SEAL = "use the seal you have"
+L.SHORT_GAMES = "about %s"
+L.SHORT_TO_GO = "%s to go"
+L.SHORT_RANK = "needs Rank %d"
 L.TO_GO = "%s to go for %s"
 L.TO_GO_NOW = "you can buy %s now"
 L.TO_GO_RANK = "Rank %d to go for %s"
@@ -236,6 +262,9 @@ L.PLACE_UNVERIFIED = "%s, %s (about %.1f, %.1f)"
 
 -- A PvP item's tooltip
 L.TIP_SOLD_BY = "Sold by: %s"
+L.TIP_PLAN = "PvP Gearing: %s"
+L.TIP_AIM = "your aim"
+L.TIP_STEP = "step %d of your plan"
 
 -- The way to the vendor
 L.WAY_TOMTOM = "TomTom shows the way to"
@@ -271,6 +300,7 @@ L.ALERT_NAMES = {
 -- The window
 L.WINDOW_TITLE = "Forever PvP Gearing"
 L.TAB_PLAN = "Plan"
+L.TAB_BATTLEGROUNDS = "Battlegrounds"
 L.WINDOW_HONOR = "Honor %s of %s"
 L.WINDOW_HONOR_ONLY = "Honor %s"
 L.WINDOW_HONOR_UNKNOWN = "Honor not known now"
@@ -337,6 +367,105 @@ L.MENU_PICK_SKIP = "I will not get this"
 L.MENU_PICK_UNSKIP = "I may get this"
 L.BINDING_TOGGLE = "Open or close Forever PvP Gearing"
 
+-- The Battlegrounds tab
+L.PERIODS = {
+    week = "This week",
+    days = "Last 7 days",
+    all = "All time"
+}
+L.STATS_QUEUE = "With queue time"
+L.STATS_QUEUE_TIP = "Honor an hour counts the time you waited in the queue, where it was read"
+L.STATS_TOTAL = "All battlegrounds"
+L.STATS_COLUMNS = {
+    battleground = "Battleground",
+    games = "Games",
+    wins = "Won",
+    losses = "Lost",
+    winRate = "Win rate",
+    minutes = "Length",
+    honor = "Honor",
+    hour = "Honor/h",
+    rank = "Rank Pts",
+    marks = "Marks"
+}
+L.STATS_TIPS = {
+    battleground = "Click a column to sort by it. This week is the PvP week, from one weekly reset to the next. A ? stands where fewer than 3 games tell the number",
+    games = "Every battleground recorded, those you left early too",
+    wins = "Games won",
+    losses = "Games lost",
+    winRate = "Games won of those played to the end with a result",
+    minutes = "Average time from entering to leaving",
+    honor = "Average Honor of a game. Games that ended at the Honor cap are left out",
+    hour = "Honor an hour, with or without the time in the queue (the switch above). Games that ended at the Honor cap are left out",
+    rank = "Average Rank Points of a game. Games that ended at the week's cap are left out",
+    marks = "Average marks of a game. Games that filled your marks are left out"
+}
+L.STATS_ROW_TIP = "Draws: %d, left early: %d. The Honor comes from %d of %d games"
+L.STATS_LAST = "Your last %d games"
+L.GAMES_COLUMNS = {
+    entered = "Time",
+    battleground = "Battleground",
+    result = "Result",
+    minutes = "Length",
+    queue = "Queue",
+    honor = "Honor",
+    marks = "Marks",
+    rank = "Rank P.",
+    kills = "KB",
+    honorable = "HK",
+    deaths = "Deaths",
+    damage = "Damage",
+    healing = "Healing"
+}
+L.GAMES_TIPS = {
+    entered = "When you entered. Click a column to sort by it",
+    battleground = "The battleground",
+    result = "Left: you left before the end",
+    minutes = "Time from entering to leaving",
+    queue = "How long you waited in the queue",
+    honor = "Honor gained",
+    marks = "Marks of honor gained",
+    rank = "Rank Points gained",
+    kills = "Your killing blows. Empty where the game did not tell them",
+    honorable = "Your honorable kills. Empty where the game did not tell them",
+    deaths = "Your deaths. Empty where the game did not tell them",
+    damage = "Your damage. Empty where the game did not tell it",
+    healing = "Your healing. Empty where the game did not tell it"
+}
+L.STATS_RESET = "Reset statistics"
+L.STATS_CONFIRM = "Delete the %d battlegrounds recorded for this character? This cannot be undone"
+L.STATS_DELETE = "Delete"
+L.STATS_KEEP = "Keep"
+L.STATS_DELETED = "Battlegrounds deleted for this character:"
+L.ADVICE_MARKS = "Queue %s: you need %d of its marks (%s)"
+L.ADVICE_GAME = "about %d game"
+L.ADVICE_GAMES = "about %d games"
+L.ADVICE_ESTIMATE = ", an estimate"
+L.ADVICE_BEST = "%s pays you best: %s Honor an hour over your last %d games"
+L.ADVICE_UNKNOWN = "Which battleground pays you best is not known yet: play %d games of one to the end, below the Honor cap (so far: %s)"
+L.ADVICE_NONE = "none"
+L.ADVICE_CAP = "You reached this week's cap of Rank Points: more games give Honor and marks only"
+L.PACE_WEEK = "Rank Points this week: %s"
+L.PACE_OF = "%s of %s (cap: Rank %d)"
+L.PACE_SINCE = "%s or more"
+L.PACE_TO_CAP = ", %s to the cap (Rank %d)"
+L.PACE_UNKNOWN = "not known now"
+L.PACE_NO_RANK = "The game does not tell your rank now"
+L.PACE_LAST_RANK = "You have the highest rank"
+L.PACE_THIS_WEEK = "Rank %d this week at your pace"
+L.PACE_IN_WEEK = "Rank %d in about %d week at your pace"
+L.PACE_IN_WEEKS = "Rank %d in about %d weeks at your pace"
+L.PACE_NEVER = "Rank %d is not in sight at your pace"
+
+-- The tracker
+L.TRACKER_BAR = "%s: %s of %s"
+L.TRACKER_TIP = "LMB: open the window. RMB: menu. Drag: move it"
+L.TRACKER_WAY = "Show the way to the vendor"
+L.TRACKER_LOCK = "Lock"
+L.TRACKER_UNLOCK = "Unlock"
+L.TRACKER_HIDE = "Hide the tracker"
+L.TRACKER_HIDDEN = "The tracker is hidden. Bring it back in the settings or with"
+
 -- What values the items
 L.PROFILES = {
     ranged = "Ranged physical",
@@ -380,6 +509,8 @@ L.ERROR_REWARDS = "find one reward. %d of your class's rewards have '%s' in thei
 L.ERROR_OWNED = "pin %s. You already have it"
 L.ERROR_WEIGHTS = "find '%s'. Use its number or its name from /fpg weights"
 L.ERROR_ALERT = "find the alert '%s'. Use /fpg alerts to see their names"
+L.ERROR_TRACKER = "find the tracker option '%s'. Use lock, combat, scale or opacity"
+L.ERROR_TRACKER_NUMBER = "set the tracker's %s. Use a number from %d to %d"
 L.ERROR_ENCHANTS = "list the enchants. The game does not tell your class and faction now"
 L.ERROR_ENCHANT_SLOT = "find the slot '%s'. Use one of: %s"
 L.ERROR_PRICES = "list the prices. The game does not tell your class and faction now"
@@ -400,6 +531,13 @@ L.HELP_PICKS = "Turn \"Include picks not bought with Honor\" on or off (Reals, q
 L.HELP_ENCHANTS = "Show the best enchants for a slot (without one: list the slots)"
 L.HELP_WAY = "Show the way to the vendor of your aim"
 L.HELP_ALERTS = "Turn an alert on or off by its name (without one: list them)"
+L.HELP_TRACKER = "Show or hide the tracker, the small frame with your aim"
+L.HELP_TRACKER_LOCK = "Lock or unlock the tracker's place"
+L.HELP_TRACKER_COMBAT = "Turn hiding the tracker in combat on or off"
+L.HELP_TRACKER_SCALE = "Set the tracker's scale (%d-%d, default 100)"
+L.HELP_TRACKER_OPACITY = "Set the tracker's opacity (%d-%d, default 100)"
+L.HELP_TOOLTIP = "Turn the line about your plan on item tooltips on or off"
+L.HELP_QUEUE = "Turn counting the queue time in the Battlegrounds tab's Honor an hour on or off"
 L.HELP_GAMES = "List your last battlegrounds and what each gave"
 L.HELP_RATES = "Show what each battleground gives you a game and an hour"
 L.HELP_PRICES = "List what every PvP reward of your class costs and whether a vendor has confirmed it"
@@ -422,4 +560,6 @@ L.SETTINGS_PICKS = "Include picks not bought with Honor"
 L.SETTINGS_SOLD_BY = "Show where to buy PvP items on their tooltips"
 L.SETTINGS_WEIGHTS = "Items are valued by"
 L.SETTINGS_ALERTS = "Alerts"
+L.SETTINGS_DISPLAY = "Tracker, tooltips and statistics"
+L.SETTINGS_PERCENT = "%s: %d%%"
 L.SETTINGS_DEFAULTS = "Defaults"

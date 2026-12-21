@@ -468,12 +468,12 @@ local function Item(id)
     return ns.ItemText(id) .. COLOR.YELLOW
 end
 
--- What ns.StepLine and ns.ToGoText need besides the step, from a plan's info; name gives an item's name
+-- What ns.StepLine and the other texts of Advice.lua and Stats.lua need besides the step, from a plan's info; name gives an item's name
 function ns.LineContext(info, name)
     local state = info.state
     return { play = state.play, rank = state.rank, rankTotals = state.rankTotals or ns.RANK_TOTALS,
-        weekHours = info.weekHours, weekLeft = state.weekLeft, paceEstimate = info.paceEstimate, prices = state.prices,
-        faction = state.faction, name = name }
+        weekHours = info.weekHours, weekLeft = state.weekLeft, pace = info.pace, paceEstimate = info.paceEstimate,
+        prices = state.prices, faction = state.faction, name = name }
 end
 
 local function Points(gain)

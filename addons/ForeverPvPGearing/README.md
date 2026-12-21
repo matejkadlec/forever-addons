@@ -5,8 +5,10 @@ For **WoW: Forever**. It picks the next PvP reward to aim for and tells you what
 - `/fpg` opens and closes the window ([The window](#the-window)), and so do a key of your choice (`Esc -> Options -> Keybindings -> Jim's Forever AddOns`) and `PvP Gearing` in the menu of the Jim's Forever AddOns minimap button
 - One line says what to do for your next reward: "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to go, about 4 Arathi Basin games (about 1 h 10 min at your rates)". When only Honor is missing it names the battleground that pays you best, when a rank is missing the Rank Points and weeks to it, and when you can buy it, the vendor and where they stand
 - It speaks up when it matters ([Alerts](#alerts)), and shows the way to the vendor: `Show the way` in the window or `/fpg way`
+- A small tracker on the screen shows your aim and how far you are while you play ([The tracker](#the-tracker)), and the window's second tab what each battleground gives you ([The Battlegrounds tab](#the-battlegrounds-tab))
 - At the PvP vendor your next reward is highlighted in the vendor's window, also with the AddOn Extended Vendor UI
 - The tooltip of every PvP item sold for Honor or marks says where to buy it: "Sold by: Captain Dirgehammer", "Champion's Hall, Stormwind", "10 WSG Marks + 7,500 Honor" (WSG: Warsong Gulch, AB: Arathi Basin, AV: Alterac Valley, DI: Darkspear Islands). "(not confirmed)" stands behind a price you have not seen at that vendor yet. With ForeverArtisan its own long "Sold by" line stays away from these items, and only from these. `Show where to buy PvP items on their tooltips` in the settings turns it off
+- An item of your plan also says on its tooltip where it stands there: "PvP Gearing: step 3 of your plan, 3,350 Honor and 6 Arathi Basin marks to go", or "your aim". For a later step that is what is left to earn once the steps before it are bought. What you own already says nothing. `Show the place in your plan on tooltips` in the settings, or `/fpg tooltip`, turns it off
 - `/fpg plan` prints your next PvP reward, what it costs, the line above and the five purchases after it
 - It also knows gear that Honor does not buy: for Tarnished Undermine Reals, from quests and for reputation ([Also worth getting](#also-worth-getting)). `/fpg picks` turns that on or off
 - `/fpg enchants <slot>` lists the three best enchants for a slot (`feet`, `hands`, `onehand`, ...) by the same values as your gear, with what they do and where they come from. Armor kits and scopes count too. `/fpg enchants` alone lists the slots
@@ -30,6 +32,31 @@ It only reads: it never buys, queues or uses an item for you.
 - **Right-click** an item: `Pin as my next aim`, `Skip this item`, and `Remove pin` or `Remove skip` to take it back. **Shift+click** puts its link in the chat, **Ctrl+click** shows it in the Dressing Room
 - `Show the way` sets a TomTom waypoint when you have [TomTom](https://www.curseforge.com/wow/addons/tomtom), else a pin on the game's map, else it writes the place in the chat. It never replaces or removes a pin or waypoint of yours, and takes its own away when you open that vendor
 - The gear at the top opens the settings. Drag the window where you want it, Escape closes it
+
+## The Battlegrounds tab
+
+The second tab at the bottom of the window, made of the battlegrounds the AddOn has recorded for this character (the last 500).
+
+- **What to queue for.** While your aim lacks marks, the battleground that gives them: "Queue Arathi Basin: you need 6 of its marks (about 4 games)". Else the one that pays you the most Honor an hour, the queue counted: "Warsong Gulch pays you best: 1,530 Honor an hour over your last 9 games". "An estimate" stands where you have not played that battleground three times yet. When you have reached this week's cap of Rank Points it says that more games give Honor and marks only
+- **Your Rank Points this week** against what the week's cap leaves room for, and when the next rank comes at your pace: the next one your plan waits for, else the one after yours. In your first week with the AddOn it says "or more", since it did not see how the week began
+- **The table** has a row for each battleground and one for all of them, for **This week** (the PvP week, from one weekly reset to the next), the **Last 7 days** or **All time**
+  - A `?` stands where fewer than 3 games tell the number
+  - `Length` is the time from entering to leaving. `Honor`, `Rank Pts` and `Marks` are what one game gives on average, games you left early included
+  - `Honor/h` is Honor an hour. `With queue time` counts your waiting too, where the game told it; without it only the time inside counts
+  - Games that ended at the Honor cap are left out of both Honor numbers, those that ended at the week's cap of Rank Points or with full marks out of those: they would make a battleground look worse than it is
+  - Point at a row for its draws, the games you left early and how many games the Honor comes from
+- **Your last 20 games:** when, where, the result, the length, the wait in the queue, what it gave, and your killing blows (KB), honorable kills (HK), deaths, damage and healing. The last five are empty where the game did not tell them
+- Click a column's name to sort by it, again for the other way round
+- `Reset statistics` deletes the recorded battlegrounds of this character after you confirm it. The plan's times start again too, since they come from the same games. Your other characters keep theirs
+
+## The tracker
+
+A small frame with your aim, a bar for its Honor and one for each kind of mark it needs, and what to do in a few words: "about 4 Arathi Basin games", "needs Rank 9", "you can buy it now".
+
+- It is **green** when you can buy your aim, **orange** when your Honor has reached 90% of its cap
+- **Drag** it where you want it. **Click** it for the window. **Right-click** it for `Show the way to the vendor`, `Lock` and `Hide the tracker`
+- In the settings, or with `/fpg tracker` (shows or hides it), `/fpg tracker lock`, `/fpg tracker combat` (hides it in a fight, off at first), `/fpg tracker scale 120` (50 to 200) and `/fpg tracker opacity 80` (20 to 100)
+- It is not there when there is nothing to aim for, or while the game does not tell your PvP rank
 
 ## Also worth getting
 
