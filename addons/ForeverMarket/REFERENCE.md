@@ -2274,7 +2274,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     a commodity's until then): its load is the listing's units and yours of the item already listed against the item's
     buyers of 8h (a day's / 3). An item sells 0.90 / (1 + load / 2.5) of it, times (usual price / list price)^2 at most
     1.25, at most 95%: a first batch of half the buyers of 8h at the usual price 75%, a batch of twice the buyers 50%,
-    a list price 20% over the usual price 31% less; no usual price, no price factor; buyers not known 50%. A commodity
+    a list price 20% over the usual price 31% less (in a risen market the half way list price, not the lower price a
+    unit counts at, 1.209, FRV-783); no usual price, no price factor; buyers not known 50%. A commodity
     sells 90% of a small lot (a load up to 0.05), 40% of a larger one or when its buyers are not known; its price
     adds nothing. An item's own listings correct it (1.125, FRV-444, as FRV-399 measured it: 2.5% less error over
     all batches, 6% for items with 6 or more): over its last 10 closed listings that carry the share counted at their

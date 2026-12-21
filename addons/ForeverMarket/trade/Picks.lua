@@ -588,7 +588,8 @@ local function ListingExpected(n, m, dep, q)
     return sold * m - (n - sold) * dep, sold
 end
 
--- The share q of one 8h listing of n units of row's item at price that sells (FM.SellShare, FRV-441): with your listed
+-- The share q of one 8h listing of n units of row's item listed at price that sells (FM.SellShare, FRV-441; in a risen
+-- market the price it is listed at, not the lower one its units count at, FRV-783): with your listed
 -- units of it (Batch's b.listed) against its buyers a day (Demand's d.perDay, trusted or not) and the price against
 -- row.usual, an item's corrected by its own listings (FM.OwnShareCorrection, FRV-444). Returns q and how it came about
 -- (FM.SellShareText). A pick that is no flip only: flips keep FLIP's shares
@@ -2086,8 +2087,8 @@ end
 local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, w, gone)
     local commodity = d.commodity
     local sell = w and row.sell or FM.CountAt(row, n)
-    -- the share of its listing that sells, at the price it counts at (FRV-441; a wait's at its target)
-    local q, share = Share(row, d, n, b.listed, (w and not w.dip) and w.T or sell)
+    -- the share of its listing that sells, at the price it lists at (FRV-441; a wait's at its target)
+    local q, share = Share(row, d, n, b.listed, (w and not w.dip) and w.T or row.listAt or sell)
     local sellNet = sell * (1 - AH_CUT)
     local paidUnit, known = HeldUnit(row.key, n, unitCost)
     local m, expected, listAt
@@ -2147,7 +2148,7 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         .. HeldBasisText(n, known)) or " for one more now") .. "|r" }
     -- (the listing now: its share at the price now)
     if w then WaitLines(list, row, w, nil, nil, (ListingExpected(n, sellNet - paidUnit, b.dep,
-        (Share(row, d, n, b.listed, row.sell))))) end
+        (Share(row, d, n, b.listed, row.listAt or row.sell))))) end
     -- the Sells line: a Dip's units by what a Dip's listing brought once the price was back (FRV-344: never the share
     -- of a listing made now, which its Expected does not count), the others by the share that sells
     local function Sells()
@@ -2386,8 +2387,8 @@ local function EvaluateCraft(c)
     local heldUnit, heldKnown = HeldUnit(row.key, held, costPerItem)
     local heldGain = held * (costPerItem - heldUnit)
     -- the share of its listing that sells (FRV-441): its units (your number's, FRV-188) and yours listed against its
-    -- buyers, at the price they count at (a wait's at its target)
-    local q, share = Share(row, d, items, b.listed, waiting and waiting.T or sell)
+    -- buyers, at the price they are listed at (a wait's at its target)
+    local q, share = Share(row, d, items, b.listed, waiting and waiting.T or row.listAt or sell)
     local notes = {}
     local conf = FM.PickRisenConf(row, Confidence(row, d, b, saturation, notes, plan.trial, sell) * toolConf, notes)
     local m, expected, pessProfit, pessSell, costUsual, evu
@@ -2644,7 +2645,7 @@ local function EvaluateCraft(c)
     end
     if waiting then
         WaitLines(list, row, waiting, plan.value / (plan.runs * yield), costUsual,
-            (ListingExpected(items, sellNet - costPerItem, dep, (Share(row, d, items, b.listed, sell)))))
+            (ListingExpected(items, sellNet - costPerItem, dep, (Share(row, d, items, b.listed, row.listAt or sell)))))
     end
     -- what the plan does with each material, for plan.runs crafts (a recipe to level for: what it would do)
     pick.mats, pick.matRuns = MaterialPlan(row, plan.trial, pick.char), plan.runs

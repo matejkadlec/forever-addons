@@ -1841,6 +1841,26 @@ H.test("risen market: its confidence is at most what the buyers of the last 8 ho
     H.eq(select(2, Conf(9)), "the price has risen and 9 bought in the last 8 hours: at most 75%", "its Confidence section says why")
 end)
 
+H.test("risen market: the share that sells is the one at the list price, not at the price it counts at (FRV-783)", function()
+    -- usual 20s, now 30s: listed at 25s; with 300 buyers for 10 units each counts at 25s too, with 9 at 20s
+    local function Sells(buyers, held)
+        local pick, why = RisenPlan(buyers, { held = held, change = function(row, FM)
+            row.history, row.usual, row.capped = 2000, 2000, 3000
+            row.sell, row.listAt = FM.CountAt(row, 1), FM.RisenListPrice(3000, 2000)
+        end })
+        H.eq(pick ~= nil and pick.listAt, 2500, buyers .. " buyers: listed at 25s " .. why)
+        return pick, LastLineOf(pick, "Sells")
+    end
+    local dear, dearText = Sells(300)
+    local cheap, cheapText = Sells(9)
+    H.same({ dear.countAt, cheap.countAt }, { 2500, 2000 }, "what a unit counts at")
+    H.eq(dearText:find("listed 25% over its usual price", 1, true) ~= nil, true, dearText)
+    H.eq(cheapText, dearText, "the same listing sells the same share")
+    H.eq(cheap.sellShare, dear.sellShare, "in its Expected too")
+    local _, stockText = Sells(9, 10)
+    H.eq(stockText, dearText, "units you hold")
+end)
+
 H.test("risen market: units you hold are listed as many as earn, at the list price", function()
     local pick, why = RisenPlan(9, { held = 10 })
     H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.countAt, pick and pick.listAt }, { "stock", 3, 1260, 1650 },
