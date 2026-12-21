@@ -2925,8 +2925,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       one.", after an update of the AddOn also why
     * **Checked, the ticked triggers make one too** (Settings > General > "Auto-refresh triggers", one set for all tabs,
       greyed while it is off; `FM.AUTO_TRIGGERS` in core/Core.lua, each a setting of its own that follows the Settings
-      scope; the eight in bold are ticked by default since 1.212, FRV-771: what you hold only has the plan read again
-      since 1.210. Until 1.211 four were (the scan, the feed, the filters, the recipes; FRV-765), until 1.198 the deep scan
+      scope; the eight in bold are ticked by default since 1.213, FRV-771: what you hold only has the plan read again
+      since 1.210. Until 1.212 four were (the scan, the feed, the filters, the recipes; FRV-765), until 1.198 the deep scan
       alone. An install whose triggers were still the defaults of its version gets the eight, the account's and each
       character's own, once, `db.autoTriggers` = 2 (1 = it had the four, none = the deep scan alone),
       `FM.MigrateAutoTriggers`; changed ones stay):
@@ -2996,7 +2996,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       your level and gathers, and your kills once its rows are 10 minutes old (`FM.EnsureFarm`), Upgrades a new snapshot,
       a gear change and a level-up. An AH search is no new data: it changes only the flip pick it is about (below)
     * **What started a pass**: `/fm perf` lists the last eight, each with its time, cause, whether it made a new plan and
-      whether Auto-refresh was on, and counts all it keeps by kind and trigger (1.212, FRV-772; What a pass computes)
+      whether Auto-refresh was on, and counts all it keeps by kind and trigger (1.213, FRV-772; What a pass computes)
     * **What you change yourself starts nothing** unless "Filters changed" is ticked (until 1.198 that trigger was Picks' alone): a filter or dropdown, the Picks row and formula, Ignore,
       Favorites, Hide plan from Picks, an amount, a setting. A filter of rows that are there applies at once, without a
       pass: the search, the sort, every filter of Craft, Flip and Learn with their Rarities, profession and character,
@@ -4655,13 +4655,13 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   the maintainer's data (3.8 to 2.3 s), the same rows and plan.
 * **`/fm perf`** (FRV-564) prints what started the last eight passes (1.184, FRV-721: the time, the cause, whether it made
   a new Picks plan or, 1.210, read the plan shown again and whether a new one was needed then, 1.211 by which of the four
-  rules (`FM.TIMING_BROKE`, a letter in the record's flags), or, 1.212, whether it gave way to another pass, whether
-  Auto-refresh was on) and up to five older ones that computed everything (1.212, FRV-772), what the last pass that computed everything took (a line per step over 1 ms, then the
+  rules (`FM.TIMING_BROKE`, a letter in the record's flags), or, 1.213, whether it gave way to another pass, whether
+  Auto-refresh was on) and up to five older ones that computed everything (1.213, FRV-772), what the last pass that computed everything took (a line per step over 1 ms, then the
   frames, the work, the wall time, the longest frame, the planning passes and the candidates judged), the last new plan
   on the rows shown (each with what it started again for and what it took along, 1.170), the last light pass, and the last
   scoring run of Upgrades (its rows, those inside the filters, the item data asked for, loaded per second and left out,
   the loaded ones of items whose variants differ in level or rarity, 1.176, the calls and time of `C_Item.GetItemInfo`
-  and of Pawn). It ends with **the passes counted** (1.212, FRV-772): a line per kind (light pass, new plan on the rows
+  and of Pawn). It ends with **the passes counted** (1.213, FRV-772): a line per kind (light pass, new plan on the rows
   shown, everything computed) and trigger (`FM.AUTO_TRIGGERS`; a cause without one by its own words, "Refresh"), the most
   frequent first: how many, the median and the most of their work and of the time until they were done, their longest
   frame; then how many light passes became a new plan, with a number per rule, and how many gave way to another pass. Each
@@ -7236,17 +7236,17 @@ Picks skip).
 * `bankBagSlots[char]` (1.65, FRV-222, optional, made at the first look at the bank) `t|id:n,...`: the bags in the
   character's bank bag slots at the last look with the bank open; `/fm forget` removes it
 * `ForeverMarketDB.timings` (1.169, FRV-564; account-wide, next to `settings`, not in a realm) the records of
-  `/fm perf`, oldest first, about 100 to 230 characters each: since 1.212 (FRV-772) the last 200 light passes (`l` in the
+  `/fm perf`, oldest first, about 100 to 230 characters each: since 1.213 (FRV-772) the last 200 light passes (`l` in the
   flags) and the last 50 of each other kind (new plans on the rows shown, `k`, with the old `plan`; whole passes; `save`;
-  `items`; `upgrades`), at most 450 lines, until 1.211 the last 50 of all together:
+  `items`; `upgrades`), at most 450 lines, until 1.212 the last 50 of all together:
   `kind,at,version,why,flags,frames,work,wall,longest,counts,steps[,again,took]`. `kind` = `pass`, `plan` (made again after an edit, until 1.174),
   `save` (a deep scan saved), `items` (the Items tab's pass), `upgrades` (a scoring run); `at` in seconds; `version` the
   AddOn's; `why` = what asked for it (the words of `FM.TIMING_WHY`, several joined by `+`); `flags` `w` the window was
   shown, `b` right behind another one, `q` asked for while another ran, `k` the rows were kept (a plan alone), `e`
   stopped by an error, since 1.184 `a` Auto-refresh was on, `p` a new Picks plan was made, since 1.210 `l` a light pass, `x`
   it ended in a new plan, right behind it the rule's letter (`c`, `g`, `r`, `n`, 1.211; none: the plan shown could not be
-  read again, in records of before 1.212 also that it gave way, of 1.210 any reason; `/fm perf` counts them all as "couldn't
-  be read again") or `o` (1.212): it gave way to another pass; `work` and `longest` (one frame) in ms, `wall` in seconds; `counts` `name=value` separated by
+  read again, in records of before 1.213 also that it gave way, of 1.210 any reason; `/fm perf` counts them all as "couldn't
+  be read again") or `o` (1.213): it gave way to another pass; `work` and `longest` (one frame) in ms, `wall` in seconds; `counts` `name=value` separated by
   spaces (`plans`, `evals`; a scoring run `rows`, `inside`, `asked`, `loaded`, `varies` (1.176), `nodata`, `scored`,
   `info`, `infoms`, `pawn`, `pawnms`); `steps` `step:frames:ms:longest` separated by spaces (no `longest` when it is the step's `ms`, no
   step under 0.05 ms; 0 frames since 1.170: done in the frames of the steps around it), step 15 = the table drawn and what

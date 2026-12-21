@@ -452,7 +452,7 @@ H.test("settings: the update covers each character's own table by its own set, o
     H.eq(env.ForeverMarketDB.listedThresholds, 1, "the mark")
 end)
 
--- The triggers ticked by default: all but the login and your auctions (FRV-771); four from 1.199 to 1.211 (FRV-765, the
+-- The triggers ticked by default: all but the login and your auctions (FRV-771); four from 1.199 to 1.212 (FRV-765, the
 -- mark 1); until 1.198 a finished deep scan alone (no mark)
 local TRIGGERS = { "Scan", "Feed", "Mail", "Login", "Inputs", "Buy", "Craft", "Auctions", "Stock", "Recipes" }
 local NEW_TRIGGERS = "Scan Feed Mail Inputs Buy Craft Stock Recipes"
@@ -480,7 +480,7 @@ H.test("settings: the default triggers of an earlier version get the new ones on
     H.eq(TickedOf(Load(nil).GetSettings()), NEW_TRIGGERS, "a new install")
     H.eq(TickedOf(Load({ settings = {} }).GetSettings()), NEW_TRIGGERS, "data of before the triggers")
     H.eq(TickedOf(Load({ settings = Ticked("Scan") }).GetSettings()), NEW_TRIGGERS, "the defaults until 1.198")
-    H.eq(TickedOf(Load({ autoTriggers = 1, settings = Ticked(FOUR_TRIGGERS) }).GetSettings()), NEW_TRIGGERS, "the defaults of 1.199 to 1.211")
+    H.eq(TickedOf(Load({ autoTriggers = 1, settings = Ticked(FOUR_TRIGGERS) }).GetSettings()), NEW_TRIGGERS, "the defaults of 1.199 to 1.212")
     -- each set is a choice of yours where it was not the default: the four before 1.199, the scan alone since
     for _, yours in ipairs({ "", "Scan Feed", "Scan Buy", "Feed", FOUR_TRIGGERS, ALL_TRIGGERS }) do
         H.eq(TickedOf(Load({ settings = Ticked(yours) }).GetSettings()), yours, "changed ones stay: " .. yours)

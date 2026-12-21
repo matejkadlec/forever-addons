@@ -233,8 +233,8 @@ end
 -- started, k = the rows were kept and only the plan made, p = it made a new Picks plan, e = it ended with an error; a and p
 -- since 1.184; l = a light pass: the plan shown was only read again, x = and it ended in a new plan or gave way to a pass,
 -- both since 1.210, FRV-768; behind them c, g, r or n = the rule that asked for the new plan, FM.TIMING_BROKE, FRV-769, or
--- since 1.212 o = it gave way to another pass, FRV-772; neither = the plan shown could not be read again, in records of
--- before 1.212 also that it gave way, of 1.210 any reason),
+-- since 1.213 o = it gave way to another pass, FRV-772; neither = the plan shown could not be read again, in records of
+-- before 1.213 also that it gave way, of 1.210 any reason),
 -- frames, work (ms), wall (seconds), longest (ms), count = { [name] = n },
 -- steps = { { step, frames, work, longest }, ... }, again and took = the requests that came while it ran (FM.TimingNote;
 -- words as why has them, "" for none): it started again for those of again and took those of took along (FRV-568). The

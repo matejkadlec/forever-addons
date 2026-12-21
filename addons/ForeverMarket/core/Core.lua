@@ -124,7 +124,7 @@ FM.DEFAULTS = {
                            -- stay, so a saved choice keeps its behaviour
     -- what computes by itself while "Auto-refresh" is on (Settings > General > "Auto-refresh triggers", FRV-721;
     -- FM.AUTO_TRIGGERS): all but a login and your auctions, which compute everything again for little (FRV-771: what you
-    -- hold only has the plan shown read again; 1.199 to 1.211 without those four, FRV-765; a deep scan alone until 1.198;
+    -- hold only has the plan shown read again; 1.199 to 1.212 without those four, FRV-765; a deep scan alone until 1.198;
     -- FM.MigrateAutoTriggers)
     tableAutoScan = true, tableAutoFeed = true, tableAutoMail = true, tableAutoLogin = false, tableAutoInputs = true,
     tableAutoBuy = true, tableAutoCraft = true, tableAutoAuctions = false, tableAutoStock = true,
@@ -585,7 +585,7 @@ function FM.InitializeSavedData()
     if convert and db.settings.tableInvestPctOn == nil and db.settings.tableInvestManual ~= nil then
         db.settings.tableInvestPctOn = db.settings.tableInvestManual ~= true
     end
-    -- the triggers' defaults of 1.212 (FRV-771): before the defaults fill what is missing
+    -- the triggers' defaults of 1.213 (FRV-771): before the defaults fill what is missing
     if convert then FM.MigrateAutoTriggers(db) end
     for key, value in pairs(FM.DEFAULTS) do
         -- a setting of the wrong kind (a table default saved as something else) gets the default too
@@ -1477,12 +1477,12 @@ function FM.MigrateItemClick(db)
     db.itemClick = ITEM_CLICK
 end
 
--- 1.212 (FRV-771): the triggers of "Auto-refresh" ticked by default are all but the login and your auctions. Triggers that
+-- 1.213 (FRV-771): the triggers of "Auto-refresh" ticked by default are all but the login and your auctions. Triggers that
 -- still are the defaults of the version that saved them get the new ones, once: the account's, and those of every character
 -- that holds its own (R.settings; one without any reads the account's). Triggers you changed stay as they are. A missing
 -- key reads as it did until then: the account's as the old default, a character's as the account's.
 -- db.autoTriggers says whose defaults they are, by the last such change: none = until 1.198, a finished deep scan alone;
--- 1 = 1.199 to 1.211, four (FRV-765); 2 = these
+-- 1 = 1.199 to 1.212, four (FRV-765); 2 = these
 local AUTO_TRIGGERS_MARK = 2
 local OLD_TRIGGERS = {
     [0] = { tableAutoScan = true, tableAutoFeed = false, tableAutoMail = false, tableAutoLogin = false,
