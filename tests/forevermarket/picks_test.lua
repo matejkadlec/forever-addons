@@ -1876,6 +1876,11 @@ H.test("risen market: a carried pick keeps no more of its target than earns, you
     local carry = { ["836"] = { target = 10, since = 1, held = 0 } }
     local pick, why = RisenPlan(9, { carry = carry, crafted = 4 })
     H.same({ pick and pick.made, pick and pick.target }, { 3, 7 }, "4 made, 3 more " .. why)
+    -- (5s asked of the whole pick: 10 units at their week earn 4s 50c, the 3 held alone 5s 91c)
+    local settings = { tableProfitPctOn = false, tableProfitManual = true, tableProfitAmount = 500 }
+    pick, why = RisenPlan(9, { carry = { ["836"] = { target = 7, since = 1, held = 3 } }, held = 3, settings = settings })
+    H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.target, pick and pick.makeStep }, { "stock", 3 },
+        "3 held and none crafted: only those to list, no make step that is done " .. why)
     local out, FM
     pick, why, FM, out = RisenPlan(9, { set = 10 })
     H.same({ pick and pick.made, pick and pick.countAt }, { 10, 1100 }, "10 as you set it, counted at the price for 10 " .. why)

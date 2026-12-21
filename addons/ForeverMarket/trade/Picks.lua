@@ -2328,7 +2328,9 @@ local function EvaluateCraft(c)
         end
         local conf = FM.PickRisenConf(row, Confidence(row, d, b, saturation, notes, nil, sell), notes)
         local pick, reason = StockPick(c, row, held, heldAll, d, room, b, tableCost, conf, notes, waiting, gone)
-        if pick and carry then
+        -- (a smaller try of a risen market, FRV-784, that makes none before its first craft: a plain Stock pick. A target
+        -- of 0 would read as made and be carried on, and nothing more was made once the buyers came back)
+        if pick and carry and (not most or crafted > 0) then
             Track(pick, 0)
             table.insert(pick.steps, 1, "make") -- written by FM.PickMakeStep
             pick.makeStep = 1
