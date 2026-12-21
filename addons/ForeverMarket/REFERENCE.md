@@ -4522,6 +4522,8 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   * It rests on the realm, the snapshot, the market's data, the character and `FM.ROW_SETTINGS` of the signature above, not
     on the rest of it (`FM.LightStands`): it computes no row. Recipes and vendors dropped since (`FM.sources`, a skill-up)
     are built again first, in a frame of their own.
+  * The sniper follows it within the plan. Units it buys again for some that are gone (FRV-739) are among the pick's
+    purchases after a light pass and no longer named lost: its limit keeps them (`FM.SnipeFollowPlan`'s `reread`).
 * **What is asked for while a pass runs** (1.170, FRV-568; until 1.169 it waited and became a second pass, a whole one for
   most events: "Computing again..." from 0, several seconds more). What the running pass is made of is compared by the
   signature above, taken at its start, when the request comes; tests `tradequeue_test.lua`:

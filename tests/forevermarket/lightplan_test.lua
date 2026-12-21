@@ -12,6 +12,7 @@
 --     budget; and there is a new plan at once where no plan can be held (none, a change waits, other rows, newer data)
 --   * what would only make other rows ends no held plan: a vendor or trainer visited, reputation and its turn-ins, a skill-up,
 --     an item's late data, the hour
+--   * the sniper keeps what it buys again for units that are gone (FRV-739)
 
 local H = require("harness")
 local M = require("passmarket")
@@ -451,6 +452,32 @@ H.test("light pass: a vendor, a trainer, reputation, turn-ins, a skill-up, late 
     W.Loot(w, M.CLOTH, 1)
     New(w, at, "too little gold")
     H.eq(W.LastPass(w).first, 1, "with everything")
+end)
+
+H.test("light pass: the sniper keeps what it buys again for units that are gone, and no more once they are back", function()
+    local w = Load(nil, { "scan/SearchQueue.lua", "scan/Sniper.lua" })
+    local FM = w.FM
+    FM.ahOpen = true
+    local leather
+    for _, b in ipairs(FM.PickBuysLeft(PickOf(FM, M.VEST))) do
+        if b.key == M.LEATHER then leather = b.ah end
+    end
+    H.eq(leather, 65, "(the vests buy 65 leather)")
+    H.eq(FM.SnipeFromTable(M.LEATHER, 90, leather, "add", { pick = M.VEST, at = FM.trade.pickAt }), true, "sniped for them")
+    H.eq(PickOf(FM, M.VEST).frozen, nil, "(no accepted pick)")
+    local function Limit() return FM.SnipeSaved(M.LEATHER).n end
+    H.eq(Limit(), 65, "its limit")
+    local plan, at = Plan(FM), FM.trade.pickAt
+    w.env.clock = w.env.clock + 60
+    W.Loot(w, M.LEATHER, -20)
+    Held(w, "stock", plan, at, "20 leather gone")
+    H.eq(Row(FM, M.VEST):match("^Use %d+"), "Use 5", "the vests use the 5 left")
+    H.eq(Limit(), 85, "the sniper buys the 20 again")
+    W.Loot(w, M.CLOTH, 1)
+    H.eq(Limit(), 85, "and still after another light pass")
+    W.Loot(w, M.LEATHER, 20)
+    Held(w, "stock", plan, at, "they are back")
+    H.eq(Limit(), 65, "no more once they are back")
 end)
 
 ---------------------------------------------------------------- where the plan cannot be held

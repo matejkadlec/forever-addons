@@ -4155,7 +4155,7 @@ do
         FM.LinksStale()
         FollowLater(trade)
         if trade.pickAt and FM.SnipeFollowPlan then
-            local ok, err = pcall(FM.SnipeFollowPlan, ShownBuysLeft(trade), trade.pickAt, true)
+            local ok, err = pcall(FM.SnipeFollowPlan, ShownBuysLeft(trade), trade.pickAt, true, true)
             if not ok and geterrorhandler then geterrorhandler()(err) end
         end
         if FM.RefreshTable then FM.RefreshTable() end

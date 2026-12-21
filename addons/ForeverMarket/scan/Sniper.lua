@@ -1514,8 +1514,10 @@ end
 -- round 7). A frozen pick in a new plan (FRV-404: its units are still its own older plan's) gives what it still has to
 -- buy (FM.PickBuysLeft), never its plan's units again.
 -- Units of a pick's that are gone from your bags (sold, used by another craft; FRV-739: b.lost of its purchases) are bought
--- again on top of what you clicked for, and no more once they are back (Retrace): FM.SnipeFollowStock, after your bags changed
-function FM.SnipeFollowPlan(picks, at, changed)
+-- again on top of what you clicked for, and no more once they are back (Retrace): FM.SnipeFollowStock, after your bags changed.
+-- reread = true: the plan shown was read again from what you hold (a light pass, FRV-768): units bought again are among a
+-- pick's purchases from then on and no longer named lost, which does not mean that they are back
+function FM.SnipeFollowPlan(picks, at, changed, reread)
     local s = Data()
     if not s or type(at) ~= "number" then return end
     local plan, lostOf = {}, {}
@@ -1552,7 +1554,7 @@ function FM.SnipeFollowPlan(picks, at, changed)
         end
         if follow then
             local before = Left(key)
-            local limit = Retrace(saved, shares, at, keep, lost, changed ~= nil)
+            local limit = Retrace(saved, shares, at, keep, lost, changed ~= nil and not reread)
             if limit < 1 then
                 FM.SnipeRemove(key) -- no pick needs it and nothing was bought: it leaves the list
                 removed[#removed + 1] = Name(key)
