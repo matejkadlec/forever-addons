@@ -74,11 +74,13 @@ local function Load(class, saved, prepare)
             end
         }
         env.C_UnitAuras.GetPlayerAuraBySpellID = function(id)
-            if env.fighting then error("a hidden buff must not be asked for") end
+            if env.fighting and not env.isSilent then error("a hidden buff must not be asked for") end
+            if env.fighting then return nil end
             return id == ECHO and env.echo and { applications = env.echo[1], expirationTime = env.echo[2] } or nil
         end
         env.InCombatLockdown = function() return env.fighting == true end
-        env.C_Secrets = { ShouldSpellAuraBeSecret = function() return env.fighting == true end }
+        -- env.isSilent: a client that does not call the buff hidden and yet shows none
+        env.C_Secrets = { ShouldSpellAuraBeSecret = function() return env.fighting == true and not env.isSilent end }
         env.C_SpellBook = { IsSpellKnown = function(id) return env.known[id] == true end }
         env.GetInventoryItemID = function(_, slot) return slot == 16 and env.weapon and 1 or nil end
         env.C_TooltipInfo = { GetInventoryItem = function()
@@ -269,12 +271,13 @@ local function CastSeal(env, spellID)
     Cast(env, spellID)
 end
 
--- A swing of the main hand and what came of it
+-- A swing of the main hand and what came of it, told with the hit on the screen (nil: nothing told)
 local function Swing(env, outcome)
     env.clock = env.clock + 3
     env.FireEvent("PLAYER_SWING", 3, 0)
-    env.FireEvent("UNIT_COMBAT", "target", outcome, "", SECRET, 1)
-    env.clock = env.clock + 0.12
+    env.clock = env.clock + 0.3
+    if outcome then env.FireEvent("UNIT_COMBAT", "target", outcome, "", SECRET, 1) end
+    env.clock = env.clock + 0.32
 end
 
 H.test("Unsealed Wrath: the next step through a fight with hidden buffs, the buff's word after it", function()
@@ -310,6 +313,32 @@ H.test("Unsealed Wrath: the next step through a fight with hidden buffs, the buf
     env.clock = env.clock + 2
     env.FireEvent("UNIT_AURA", "player", SECRET)
     H.eq(Helper(env), nil, "no seal and no fight")
+end)
+
+H.test("Unsealed Wrath: the count when the client shows no buff in a fight or tells nothing (FRV-839)", function()
+    for _, case in ipairs({ { "WOUND", true }, { "WOUND", false }, { nil, true }, { nil, false } }) do
+        local name = (case[1] or "nothing told") .. (case[2] and ", an empty buff answer" or ", a hidden buff")
+        local _, env = LoadRet("Speed 2.80")
+        env.isSilent = case[2]
+        Fight(env, true)
+        CastSeal(env, RIGHTEOUSNESS)
+        env.FireEvent("UNIT_COMBAT", "target", "WOUND", "", SECRET, 1)
+        Swing(env, case[1])
+        env.FireEvent("UNIT_AURA", "player", SECRET)
+        H.eq(Helper(env), "Keep hitting 1/2", name)
+        Swing(env, case[1])
+        env.FireEvent("UNIT_AURA", "player", SECRET)
+        H.eq(Helper(env), "Cast Seal of Command", name .. ", the second hit")
+        env.printed = {}
+        env.C_Secrets.ShouldAurasBeSecret = nil
+        env.SlashCmdList.FST("debug")
+        local text = table.concat(env.printed, "\n")
+        for _, part in ipairs({ case[2] and "2, counted, the client shows no buff" or "2, counted, the client hides the buff",
+            case[1] and "WOUND +0.30 s, WOUND +0.30 s; last hit on the target: WOUND, school 1"
+                or "nothing told, nothing told; last hit on the target: WOUND, school 1" }) do
+            H.eq(text:find(part, 1, true) ~= nil, true, name .. ": " .. part .. " in " .. text)
+        end
+    end
 end)
 
 H.test("Unsealed Wrath: only with the talent, on a Paladin, with a weapon; each can change in play", function()

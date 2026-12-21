@@ -146,7 +146,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     | 2.5 or faster | Seal of Righteousness | 3 | Seal of Fury |
 
   - Shown in a fight and while a seal runs; it comes and goes with the talent (respec, dual spec) and follows a weapon change
-  - In combat the game hides the Echo buff from AddOns, so there the helper counts your own swings that land (a miss, dodge or parry adds nothing). In a group a dodged swing can count as a hit when someone else hits your target at the same moment; after the fight the buff itself is read again
+  - In combat the game hides the Echo buff from AddOns, so there the helper counts your own swings that land (a miss, dodge or parry adds nothing). In a group a dodged swing can count as a hit when someone else hits your target at about the same moment; after the fight the buff itself is read again
   - Switch it off in the settings; it needs the seal bar
 - **Hunter: Summon Hawk** (Beast Mastery talent). Up to 2 bars (only 2 hawks can be active at once), 18 seconds each
   - A third cast replaces the bar of the oldest hawk; the bars are cleared when you die
@@ -159,7 +159,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fst` shows help
   - `/fst on` and `/fst off` enable/disable the bars without reloading the UI
   - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them)
-  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, stacks, swings counted)
+  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, stacks, what the game told about your last swings)
   - `/fst help` shows help
 - Settings panel: `Jim's Forever AddOns -> Spell Timers` with every option above, `Reset Position`, `Test Bars` and a `Defaults` button
 

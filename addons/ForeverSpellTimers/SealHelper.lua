@@ -64,7 +64,9 @@ local weaponUnread = false -- a weapon is there but its speed could not be read 
 local weaponCheck = 0 -- number of the newest check, older retries stop
 local pair = nil
 local helperHeight = 0
-local isEchoReadable = false -- for /fst debug
+local isEchoRead = false -- the last look at the Echo buffs gave their stacks
+local echoSource = "not read yet" -- for /fst debug: where the stacks come from
+local lastHit, lastSchool = "none", "-" -- for /fst debug: the last hit on the target that the client told
 
 --------------------------------------------------------------------------------
 -- What the client tells
@@ -240,11 +242,10 @@ local CHECK_EVENTS = { "PLAYER_ENTERING_WORLD", "PLAYER_EQUIPMENT_CHANGED", "PLA
 -- Take the stacks from the buffs if the client shows them; returns whether it did
 local function TakeEchoes(now)
     local echoes = ReadEchoes()
-    isEchoReadable = echoes ~= nil
-    if echoes then
-        ns.SetEchoes(cycle, echoes, now)
-    end
-    return isEchoReadable
+    isEchoRead = echoes ~= nil and ns.SetEchoes(cycle, echoes, now, inCombat)
+    echoSource = isEchoRead and "read from the buff"
+        or echoes and "counted, the client shows no buff" or "counted, the client hides the buff"
+    return isEchoRead
 end
 
 local readQueued = false
@@ -337,7 +338,7 @@ function ns.RefreshSealHelper()
     Apply()
 end
 
--- Count the last swing once its outcome is known
+-- Count the last swing once its time for an outcome is over
 local function SettleSwing()
     local now = GetTime()
     if TakeEchoes(now) then
@@ -349,19 +350,29 @@ local function SettleSwing()
     ns.UpdateSealHelper()
 end
 
+-- Count a swing that is known to have landed at once; a buff that can be read tells it itself
+local function CountLanded(hasLanded, now)
+    if hasLanded and not isEchoRead then
+        ns.SettleSwing(cycle, now)
+        ns.UpdateSealHelper()
+    end
+end
+
 helper:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_SWING" then
         local _, swingType = ...
         if not IsSecret(swingType) and swingType == MAIN_HAND_SWING then
             local now = GetTime()
-            ns.OnSwing(cycle, GetActiveSeal(now), now)
+            CountLanded(ns.OnSwing(cycle, GetActiveSeal(now), now), now)
             C_Timer.After(ns.OUTCOME_WINDOW + 0.02, SettleSwing)
         end
     elseif event == "UNIT_COMBAT" then
         -- the amount is always secret and is not read
         local _, outcome, _, _, school = ...
         if not IsSecret(outcome) and not IsSecret(school) then
-            ns.OnHitOutcome(cycle, outcome, school == PHYSICAL, GetTime())
+            local now = GetTime()
+            lastHit, lastSchool = outcome, school
+            CountLanded(ns.OnHitOutcome(cycle, outcome, school == PHYSICAL, now), now)
         end
     elseif event == "UNIT_AURA" or event == "ADDON_RESTRICTION_STATE_CHANGED" then
         QueueEchoRead()
@@ -432,7 +443,7 @@ function ns.PrintSealHelperDebug()
     local step = ns.NextSealStep(cycle, pair, GetActiveSeal(now), now)
     Print("Seal cycle:", string_format("%dx %s, then %s; next: %s", pair.target, ns.CYCLE_SEALS[pair.stack].name,
         ns.CYCLE_SEALS[pair.release].name, ns.DescribeSealStep(step, ns.CYCLE_SEALS[step.seal].name)))
-    Print("Echo stacks:", string_format("%d, %s; swings counted: %d landed, %d avoided, %d without an outcome",
-        step.stacks, isEchoReadable and "read from the buff" or "counted, the client hides the buff",
-        cycle.landed, cycle.avoided, cycle.silent))
+    Print("Echo stacks:", string_format("%d, %s", step.stacks, echoSource))
+    Print("Last swings:", string_format("%s; last hit on the target: %s, school %s", ns.DescribeSwings(cycle),
+        tostring(lastHit), tostring(lastSchool)))
 end
