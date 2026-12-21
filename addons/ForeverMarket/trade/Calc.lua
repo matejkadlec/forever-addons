@@ -2165,9 +2165,10 @@ end
 -- The price a craft row is judged at (FM.JudgedPrice, FRV-780; until 1.206 the price now up to 125% of the usual price,
 -- the usual price over it): a price now over the item's last days counts as far as it finds buyers. The row keeps its
 -- usual price with the days it comes from (row.usual, row.usualDays), its history (row.history) and, judged lower than the
--- price now, that price (row.capped), the units bought in the last 8 hours (row.buyers8) and row.sellSrc = "blend". Your
--- own listing's price stays. judgeNow: the pass's time. boughtThen(key): those units at an older scan (Backfill), whose
--- row is judged against the history of now, as the rows of the pass
+-- price now, that price (row.capped), the units bought in the last 8 hours (row.buyers8), row.sellSrc = "blend" and the
+-- price to list it at (row.listAt, FM.RisenListPrice, FRV-783: any other row lists at row.sell). Your own listing's price
+-- stays. judgeNow: the pass's time. boughtThen(key): those units at an older scan (Backfill), whose row is judged against
+-- the history of now, as the rows of the pass
 local judgeNow = 0
 JudgeSell = function(row, boughtThen)
     if not row.sell or row.sellSrc == "own" then return end
@@ -2178,6 +2179,7 @@ JudgeSell = function(row, boughtThen)
     local judged = FM.JudgedPrice(row.sell, row.history, bought, 1, row.floor)
     if judged < row.sell then
         row.unlisted = row.sellSrc == "last" or nil -- (for the tooltip: the price now is the last one seen)
+        row.listAt = FM.RisenListPrice(row.sell, row.history, row.floor)
         row.capped, row.sell, row.sellSrc, row.buyers8 = row.sell, judged, "blend", bought
         row.profit, row.p1g, row.maxMat, row.mainKey, row.payback = nil, nil, nil, nil, nil
         FM.DeriveCraft(row)
@@ -4117,21 +4119,21 @@ end
 ---------------------------------------------------------------- the Sell tab (FRV-50, ui/Sell.lua)
 
 -- The price to list at on the Sell tab, the table's one rule: SellPrice (1c under the cheapest auction of others,
--- never under the floor of an item that does not stack; with none listed your own price or the last seen), then
--- JudgeSell's (FM.JudgedPrice for one unit: a price over the item's last days counts in part). p = the price info of a
--- fresh search (FM.live) or of the latest snapshot (FM.FpView). Your own cheapest auction is never undercut: under the
+-- never under the floor of an item that does not stack; with none listed your own price or the last seen); over the
+-- item's last days half way back to them (FM.RisenListPrice, FRV-783), as a craft row's row.listAt. p = the price info of
+-- a fresh search (FM.live) or of the latest snapshot (FM.FpView). Your own cheapest auction is never undercut: under the
 -- price, it is the price. Returns the price per unit (nil without any), its source ("ah", "blend", "own", "last"), the
--- usual price, the floor, the days the usual price comes from and for "blend" why (FM.JudgedText)
+-- usual price, the floor, the days the usual price comes from and for "blend" why (FM.RisenText)
 function FM.SellListAt(key, p)
     local sell, src = SellPrice(key, { Get = function() return p end })
     local usual, days, history, bought = JudgedBy(key, FM.Now())
     local floor = FM.MinListPrice(key, p)
     local why
     if sell and src ~= "own" then
-        local judged = history and FM.JudgedPrice(sell, history, bought, 1, floor) or sell
-        if judged < sell then
-            why = FM.JudgedText(judged, sell, history, bought, days, src == "last")
-            sell, src = judged, "blend"
+        local list = FM.RisenListPrice(sell, history, floor)
+        if list < sell then
+            why = FM.RisenText(sell, history, bought, days, src == "last")
+            sell, src = list, "blend"
         end
     end
     if sell and p and type(p.ownMin) == "number" and p.ownMin < sell then sell, src, why = p.ownMin, "own", nil end

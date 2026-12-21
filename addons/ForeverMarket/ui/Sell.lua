@@ -10,7 +10,7 @@ local _, FM = ...
 --     row tooltip: they can't be posted from there
 --   * List at: the table's one rule (FM.SellListAt, trade/Calc.lua) on the newest search of the item (FM.live, when
 --     it is newer than the latest snapshot), else on the latest snapshot; your own cheapest auction is never
---     undercut. Over the item's last 7 days it is judged down (FM.JudgedPrice, FRV-780; the tooltip says why).
+--     undercut. Over the item's last 7 days it is half way back to them (FM.RisenListPrice, FRV-783; the tooltip says why).
 --     Orange: the cheapest listing is under 80% of the usual price (the market is low today). A variant's:
 --     the same rule on the listings of that variant alone (FM.VariantPrice); with none, its usual price, else an
 --     estimate from the other variants (orange, the tooltip says so): never empty
@@ -328,7 +328,7 @@ FM.SELL_COLUMNS = {
         sort = function(r) return r.name or Name(r.key) end },
     { title = "Units", tip = "Units: what you hold of it in your bags (the bank's in the row tooltip: they can't be posted from there).",
         width = 52, text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
-    { title = "List at", tip = "List at: the price per unit to list at, the marketplace's rule in every tab: 1c under the cheapest auction of others (never under 1s for an item that does not stack), never under your own cheapest auction. A price over the item's average of the last 7 days counts only in part: the more units were bought in the last 8 hours, the closer to the cheapest auction (at most half way, never over 150% of that average). An \"of the ...\" variant: the same on its own listings. Orange: the cheapest listing is under 80% of the usual price, the market is low today, or an estimate from the other variants (the row tooltip tells which). Selecting a row at the AH checks its price.",
+    { title = "List at", tip = "List at: the price per unit to list at, the marketplace's rule in every tab: 1c under the cheapest auction of others (never under 1s for an item that does not stack), never under your own cheapest auction. In a risen market, with the cheapest auction over the item's average of the last 7 days: half way between the two, never over 150% of that average. An \"of the ...\" variant: the same on its own listings. Orange: the cheapest listing is under 80% of the usual price, the market is low today, or an estimate from the other variants (the row tooltip tells which). Selecting a row at the AH checks its price.",
         width = 92, text = function(r)
             return Money(r.listAt, (r.low or r.estimate) and ORANGE or nil)
         end, sort = function(r) return r.listAt end },
@@ -356,7 +356,7 @@ local function Header(tip, text)
     tip:AddLine(HEAD .. text .. "|r")
 end
 
--- (a "blend" has its own text, row.why: FM.JudgedText)
+-- (a "blend" has its own text, row.why: FM.RisenText)
 local SRC_TEXT = { ah = "1c under the cheapest auction of others",
     own = "your own cheapest auction (never undercut)",
     history = "its usual price (no listing of it seen now)", est = "an estimate from the other \"of the ...\" variants", last = "the last price seen (nothing listed now)" }

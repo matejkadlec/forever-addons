@@ -340,16 +340,14 @@ function FM.VariantPrice(key, bonus, partSince)
     local sell, src
     if from.ladder[1] then
         sell, src = math_max(SINGLE_FLOOR, from.ladder[1][1] - 1), "ah"
-        -- over the variant's own last days it is judged as an item is (FM.JudgedPrice), by the buyers of the item: its
-        -- records do not tell which variant was bought
+        -- over the variant's own last days it lists as an item does (FM.RisenListPrice, FRV-783); why names the buyers of
+        -- the item: its records do not tell which variant was bought
         local past = byDay and FM.WeighDays(byDay, usual, FM.UsualDay(FM.Now()))
-        if past and sell > past then
+        local list = FM.RisenListPrice(sell, past, SINGLE_FLOOR)
+        if list < sell then
             local bought = FM.ItemDemand(key, math_floor((FM.Now() - FM.EPOCH) / 60)).buyers.last8
-            local judged = FM.JudgedPrice(sell, past, bought, 1, SINGLE_FLOOR)
-            if judged < sell then
-                out.why = FM.JudgedText(judged, sell, past, bought, days)
-                sell, src = judged, "blend"
-            end
+            out.why = FM.RisenText(sell, past, bought, days)
+            sell, src = list, "blend"
         end
     elseif not out.ownMin then
         if usual then

@@ -219,8 +219,9 @@ local function KeptRows(trade, set)
             if type(row.p1g) == "number" and (not fav.p1g or row.p1g > fav.p1g) then
                 fav.use, fav.src, fav.p1g = hit.id, row, row.p1g
             end
-            -- an AH flip's sell is its relist price; a Vendor flip's is the item's List at
-            if (hit.id ~= "flips" or row.kind == "vendor") and not fav.sell then fav.sell = row.sell end
+            -- an AH flip's sell is its relist price; a Vendor flip's is the item's List at; a craft's in a risen market
+            -- (FRV-783) is what it counts at, its List at row.listAt
+            if (hit.id ~= "flips" or row.kind == "vendor") and not fav.sell then fav.sell = row.listAt or row.sell end
             if not fav.qty then fav.qty, fav.own = row.qty, row.own end
             if not fav.sold12 then fav.sold12, fav.soldWide = row.sold12, row.soldWide end
         end

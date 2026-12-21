@@ -2388,7 +2388,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     listing fixed, the casts and the mails grow; Learn: as its craft, + 60 s. Confidence (1.40): buyers estimated from older records behind a first batch x 0.6, little price history
     x 0.7, listings at 125%+ of usual ("maybe cornered, counted at ...") x 0.6, estimated prices x 0.8, a tool that cannot be
     checked x 0.8, stock listed by others over 4 days of buyers x 0.85 (over 7 no pick), a material of the plan with
-    under 10 units within 5% of its cheapest price x 0.9 ("few Heavy Leather at this price"), a learned craft in profit on
+    under 10 units within 5% of its cheapest price x 0.9 ("few Heavy Leather at this price"), a craft in a risen market at
+    most 35% to 90% by its buyers (1.209, FRV-784; The judged price, Price rules), a learned craft in profit on
     less than 80% of its weighted week x 0.85 (1.208, FRV-750: "in profit on only 57% of the last week"; without a week
     nothing changes); a price swing over 30% is a note only. A recipe to learn under the 80% is no pick ("in profit on
     only 57% of the last week: no recipe to buy"), unless you set it yourself: then its status says so. Measured in
@@ -3070,7 +3071,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     nothing. Until 1.206.0 such a pick left the plan without a word while the bought materials stayed in your bags
     * It earns your minimum that way: a pick of at most the crafts your materials cover, after the picks before it took
       theirs, that buys nothing; its tooltip opens with "Crafted from the materials you hold, counted at what they bring
-      sold back: ...". A pick in progress goes on from them: its target becomes what is made plus what they cover
+      sold back: ...". A pick in progress goes on from them: its target becomes what is made plus what they cover. In a
+      risen market it is judged for the crafts they cover, then for 3 units, then for 1 (1.209, FRV-784)
     * It does not: no pick, and its Craft row's tooltip says so with both numbers: "Not in the picks: You hold materials
       for 9: sold back they bring 5g 07s a craft, crafted 4g 96s after the cut". Where crafting brings more but less than
       your minimum, the minimum it misses follows
@@ -3258,18 +3260,32 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   marked "last" (an estimate, counted as today's) for a craft's list price and a material. Until 1.32 it was
   Auctionator's last price, mostly a copy of our own data since 1.16.
 * **The judged price** (1.207, FRV-780, the rule of FRV-776; `FM.JudgedPrice` in trade/Week.lua, its numbers in
-  `FM.WEEK`): what a unit is counted at when its price now is over its last days. Crafts (so Picks, Craft, Learn's price
-  now and Level up), the Sell tab's and Auctions' List at and a variant's price all ask this one function
+  `FM.WEEK`): what a unit is counted at when its price now is over its last days (a risen market). Crafts ask it, so
+  Picks, Craft, Learn's price now and Level up; what to list at is the list price, below
   * **Its history** = the average of the item's prices of the 7 days before today, the last 3 counting double, each day
     between 50% and 125% of the usual price (`FM.WeighDays`, the weights and the clip of Learn's week). Prices of fewer
     than 3 days make none: then the price now counts
   * The price now at or under the history: the price now counts, as it stands
   * Over it: history + 0.5 x guard x (now - history), at most 150% of the history. The guard is the units bought in the
     last 8 hours per unit judged: 30 or more 1, 10 or more 0.7, 5 or more 0.4, 2 or more 0.2, under 2 none of the rise.
-    It is judged for one unit (a pick's batch follows with FRV-784) and never falls when the price now rises
-  * The tooltips say it: "5g 22s  its average of 5 of the last 7 days (cheapest now 7g 29s, 1 bought in 8h)", "1g 25s
-    between its average of the last 7 days, 1g 00s, and the cheapest now, 1g 50s (30 bought in 8h)"; with none listed
-    "(last seen at 7g 29s, none listed now, ...)" (`FM.JudgedText`). The list price is the judged price too
+    A row is judged for one unit, a pick for its batch (`FM.CountAt(row, units)`). It never falls when the price now rises
+  * **The list price** in a risen market (1.209, FRV-783, `FM.RisenListPrice`; in 1.207 and 1.208 the judged price too):
+    half way from the history to the price now, at most 150% of the history, whoever buys at it. The Gloves of the
+    Greatfather with a week of 5g 22s 52c and 7g 29s 82c now: list at 6g 26s 17c. The tooltips' List at, the Sell tab,
+    Auctions' Repost at, a variant and a pick's steps show it; every profit of a craft or a pick stays counted at the
+    judged price, never over it
+  * The tooltips name both where they differ (`FM.RisenText`): "6g 26s  (cheapest now 7g 29s, its week 5g 22s from 5 days);
+    counted at 5g 22s: 1 buyer in 8 hours", else the one: "1g 25s  (cheapest now 1g 50s, its week 1g 00s, 30 buyers in 8
+    hours)"; with none listed "(last seen at 7g 29s, none listed now, its week ...)"
+  * **A pick into a risen market** (1.209, FRV-784) is judged at the batch the plan would take; when that does not earn
+    your minimum profit, or fails another check of a pick, at 3 units, then at 1 (`FM.WEEK.TRIES`, at least one craft):
+    fewer units have more buyers each, so each counts at more. The first that earns is the pick; none: no pick, with the
+    usual reason. Budget, stock and what one listing sells hold for each. Units you hold (Stock) and the crafts your
+    materials cover are tried the same way; an amount you set is judged at that amount alone. Its tooltip: "Price risen:
+    counted at 12s 60c for 3 units (cheapest now 27s 0c, its week 11s 0c, 9 buyers in 8 hours)"
+  * Its confidence is capped by the buyers of the last 8 hours (`FM.WEEK.RISEN_CONF`): under 1 at most 35%, under 3 60%,
+    under 10 75%, under 50 90%, from 50 no cap ("the price has risen and 9 bought in the last 8 hours: at most 75%"). A
+    pick that waits for its price counts at its target as before, capped too
   * An older scan the pass estimates for the 3 day history counts the buyers of the 8 hours before that scan
   * Until 1.206 the price now counted in full up to 125% of the usual price and the usual price over it: with a usual
     price of 1g an item counted at 1g 24s fell to 1g when its price rose to 1g 26s
@@ -4837,9 +4853,9 @@ them).
   loss; "-" when what they cost is not known)
   * List at = the marketplace's one rule (`FM.SellListAt`, `trade/Calc.lua`): `SellPrice` (1c under the cheapest
     auction of others, never under the 1s floor of an item that does not stack; with none listed your own price, else
-    the last seen), judged against the item's last days as a craft's (The judged price, Price rules: a price over the
-    average of its last 7 days counts in part, by its buyers; until 1.206 the usual price when over 125% of it); your own cheapest
-    auction is never undercut: under the price it is the price ("own"). Priced from the newest search of the item when
+    the last seen); over the average of the item's last 7 days half way back to it, at most 150% of it (the list price,
+    Price rules, The judged price; You get and Profit are at List at; in 1.207 and 1.208 by its buyers, until 1.206 the
+    usual price when over 125% of it); your own cheapest auction is never undercut: under the price it is the price ("own"). Priced from the newest search of the item when
     it is newer than the latest snapshot (`FM.live`, which keeps your own units and cheapest price too since 1.72),
     else from the latest snapshot. Orange: the cheapest listing is under 80% of the usual price (the market is low
     today)
@@ -4924,8 +4940,8 @@ them).
   of its own with prices of its own. A variant is told by the bonus IDs of the link (`FM.LinkBonus`)
   * **List at**, the best source first, never empty (`FM.VariantPrice`):
     1. the variant's auctions in a search newer than the latest snapshot, else in that snapshot: 1c under the cheapest of
-       others, at least 1s, judged against the variant's own prices of its last 7 days (The judged price, of 3 days at
-       least; the buyers are the whole item's, no variant's are known; until 1.206 its usual price when over 125% of it),
+       others, at least 1s, over the average of the variant's own prices of its last 7 days half way back to it (the list
+       price, Price rules, The judged price, of 3 days at least; until 1.206 its usual price when over 125% of it),
        never under your own cheapest auction of it. A search's first batch without the variant proves nothing: the snapshot's
        listings count on
     2. none listed: your own auction's price

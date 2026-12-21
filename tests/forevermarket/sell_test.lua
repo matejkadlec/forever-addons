@@ -3,7 +3,7 @@
 --   * one row per item of your bags that can go to the AH: soulbound, bind on pickup and quest items never show; the
 --     units of all its stacks summed, the bank's in the row tooltip
 --   * List at is the table's rule: 1c under the cheapest auction of others (the latest snapshot, or a search newer than
---     it), at least 1s for an item that does not stack, a price over its last days in part (FM.JudgedPrice, FRV-780;
+--     it), at least 1s for an item that does not stack, over its last days half way back (FM.RisenListPrice, FRV-783;
 --     week_test.lua), never under your own cheapest auction; Length 8h when 100+ units circulate in 24h, else 24h; You get = all units after 5%
 --   * at the AH a selected row is searched through the shared queue and priced from the answer; Post is enabled only
 --     while that answer is younger than 60 s, else the button reads "Check price"
@@ -715,14 +715,15 @@ H.test("sell tab: a variant nobody lists: its usual price, else an estimate from
     Gear(FM, { { 1002, 1400 }, { 1003, 1200 } })
     local row = RowsById(FM)[E_ID]
     H.same({ row.listAt, row.src, row.usual, row.estimate }, { 6500, "history", 6500, nil }, "the median of its days")
-    -- a dear listing nobody buys counts at the average of its days (FRV-780), and the tooltip says so
+    -- a dear listing: 150% of the average of its days (68s 33c) at most (FRV-783), and the tooltip says so
     Gear(FM, { { 1001, 20000 } })
     row = RowsById(FM)[E_ID]
-    H.same({ row.listAt, row.src, row.usual, row.usualDays }, { 6833, "blend", 6500, 3 }, "60s, 80s and 65s, not the 2g asked now")
+    H.same({ row.listAt, row.src, row.usual, row.usualDays }, { 10250, "blend", 6500, 3 }, "60s, 80s and 65s, not the 2g asked now")
     local dear = Tip(FM, row)
-    H.eq(dear:find("its average of 3 of the last 7 days (cheapest now 1g 99s 99c, 0 bought in 8h)", 1, true) ~= nil, true, dear)
+    H.eq(dear:find("(cheapest now 1g 99s 99c, its week 68s 33c from 3 days, 0 buyers in 8 hours)", 1, true) ~= nil, true, dear)
     H.eq(dear:find("Usual price:  65s 0c (from 3 days)", 1, true) ~= nil, true, dear)
-    -- 30 of the item bought in the last 8 hours: half the rise counts, at most 150% of the average
+    H.eq(row.youGet, math.floor(10250 * row.units * 0.95), "You get at List at")
+    -- the buyers of the item's last 8 hours do not move it
     local demand = FM.ItemDemand
     FM.ItemDemand = function() return { buyers = { last8 = 30 } } end
     H.same({ FM.VariantPrice(key, "1001").listAt, FM.VariantPrice(key, "1001").src }, { 10250, "blend" }, "at most 150%")

@@ -378,7 +378,8 @@ function FM.TablePickStatus(p)
     local planT = p.frozen and p.frozenT or (trade and trade.pickT)
     local newer = trade and trade.t and planT and trade.t ~= planT
     local row = newer and MarketRow(p) or nil
-    return FM.PickStatus(p, row and row ~= p and row.sell or nil, trade and trade.pickProfit)
+    -- (in a risen market the price for the pick's units, FRV-784)
+    return FM.PickStatus(p, row and row ~= p and FM.CountAt(row, p.listUnits) or nil, trade and trade.pickProfit)
 end
 
 -- 11 columns in 932 px (FRV-67, FRV-154, FRV-188): the steps line under a pick spans the whole row, so the Pick column gave up

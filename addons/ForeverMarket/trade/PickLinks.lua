@@ -1076,7 +1076,8 @@ function FM.PickExpected(pick, links)
     local _, out = Of(pick, links)
     if not out[1] then return expected end
     local units, kept = math_max(1, Int(pick.listUnits)), FM.KeptUnits(pick, links)
-    local net, unit = (tonumber(pick.listAt) or 0) * (1 - AH_CUT), tonumber(pick.unitProfit) or 0
+    -- (its profit is of the price it counts at, in a risen market under its list price: FRV-784)
+    local net, unit = (tonumber(pick.countAt) or tonumber(pick.listAt) or 0) * (1 - AH_CUT), tonumber(pick.unitProfit) or 0
     -- what its listing brings: Expected before a recipe's or a station's price, which stays whole
     local listing = expected
     if pick.wait then
