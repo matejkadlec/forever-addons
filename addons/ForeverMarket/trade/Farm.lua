@@ -849,8 +849,8 @@ function FM.ComputeFarm(onDone)
     -- what selling one unit of an item brings: the value, where it sells ("AH" or "vendor") and the vendor's price. On
     -- the AH the lower of its listing price and its usual price (FRV-694; until 1.182 the usual one only for an item with
     -- under 3 listed): a farm sells over days, not into one scan's spike
-    -- An item whose data the client has not loaded has no vendor's price: it counts at its AH value or as nothing, and is
-    -- noted in `unloaded` for the end of the pass (LoadLate, FRV-757)
+    -- An item whose data the client has not loaded has no vendor's price: it counts at its AH value or as nothing, and
+    -- `unloaded` keeps what it counted at first for the end of the pass (LoadLate, FRV-757)
     local values, unloaded = {}, {}
     local function SellValue(key)
         local v = values[key]
@@ -864,8 +864,8 @@ function FM.ComputeFarm(onDone)
         end
         local vendor, notLoaded = VendorSell(key)
         vendor = vendor or 0
-        if notLoaded then unloaded[key] = true end
         if vendor > value then value, src = vendor, "vendor" end
+        if notLoaded and not unloaded[key] then unloaded[key] = value end
         values[key] = { value, src, vendor }
         return value, src, vendor
     end
@@ -1650,18 +1650,19 @@ function FM.ComputeFarm(onDone)
     -- FRV-757: what the pass counted before the client had it (after a login most of Questie's 1,200 rated items and of your
     -- farm log's) is asked for once the rows show: waiting for it first would hold them back by seconds. When an answer
     -- brings a vendor's price over what the item counted at, the tab runs the pass once more (state.late, FM.EnsureFarm).
-    -- state.unsure: not known yet
+    -- One the pass waited for itself is not asked for again, but the mobs valued before that wait had it without its price
+    -- too. state.unsure: not known yet
     local function LoadLate()
+        if not next(unloaded) then return end
         local keys = {}
         for key in pairs(unloaded) do
             if not waited[key] then keys[#keys + 1] = key end
         end
-        if not keys[1] then return end
         state.unsure = true
         FM.FarmPlayersLoad(keys, function()
             if state.run ~= run then return end -- a newer pass counted them itself
-            for _, key in ipairs(keys) do
-                if (VendorSell(key) or 0) > values[key][1] then
+            for key, counted in pairs(unloaded) do
+                if (VendorSell(key) or 0) > counted then
                     state.late = true
                     return
                 end

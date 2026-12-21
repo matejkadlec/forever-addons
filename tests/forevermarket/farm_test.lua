@@ -2131,6 +2131,37 @@ H.test("farm pass: your own and Questie's drops the client had not loaded count 
     H.same({ r.late, r.runs, r.requested }, { nil, 0, { 4306 } }, "the AH pays more than its vendor: the rows were right")
 end)
 
+H.test("farm pass: an item the pass waits for itself is late too for the mobs valued before that wait (FRV-757)", function()
+    -- first and last rows of a pass and of the ones the open tab adds, against a pass with all loaded
+    local function Check(pass, name, what)
+        local _, all = pass({})
+        local _, FM, env = pass({ [4306] = true })
+        local first = Worth(FM)[name]
+        H.same({ #env.requested, FM.farm.late }, { 1, true }, what .. ": asked for once, its answer changes a row")
+        H.eq((first and first[1] or 0) < Worth(all)[name][1], true, what .. ": the mob lacks it at first")
+        FM.EnsureFarm()
+        env.FlushTimers()
+        H.same({ Worth(FM), FM.farm.late, #env.requested }, { Worth(all), nil, 1 }, what .. ": then as with everything loaded")
+    end
+    -- other players' counts wait for the cloth, an ogre without counts has it from Questie
+    local npcs, drops = {}, { [20401] = PLAYER_DROPS[20401], [4306] = { [11735] = 1, [61] = 40, [63] = 40 } }
+    for id, npc in pairs(PLAYER_NPCS) do npcs[id] = npc end
+    local world = {}
+    for i = 1, 20 do world[i] = { i, i } end
+    npcs[63] = Npc("Quiet Ogre", nil, { [1377] = world })
+    Check(function(unloaded)
+        local opts = { unloaded = unloaded }
+        for k, v in pairs(PLAYER_OPTS) do opts[k] = v end
+        return Pass(npcs, drops, opts)
+    end, "Quiet Ogre", "players' counts")
+    -- your dungeon runs wait for it, last of all
+    local runs = { { t = 1000, s = 720, c = 0, d = { ["4306"] = 4 } }, { t = 5000, s = 720, c = 0, d = { ["4306"] = 4 } } }
+    Check(function(unloaded)
+        return Pass({ [63] = npcs[63] }, { [4306] = { [63] = 40 } }, { vendor = { [4306] = 100 }, filters = { farmDungeons = true },
+            runs = { Tester = { done = { [329] = { n = "Stratholme", l = runs } } } }, unloaded = unloaded })
+    end, "Quiet Ogre", "dungeon runs")
+end)
+
 H.test("farm pass: Refresh while the late items load leaves no second pass behind, and the areas are read anew (FRV-757)", function()
     local function Around(x)
         local list = {}

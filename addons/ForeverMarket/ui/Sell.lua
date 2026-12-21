@@ -286,7 +286,7 @@ local function Row(h)
     else
         p, at = PriceOf(key)
         -- what you posted since the search that prices it (FRV-755)
-        local own = at and FM.OwnCheapest(key, nil, at) or nil
+        local own = FM.OwnCheapest(key, nil, at)
         listAt, src, usual, floor, usualDays, why = FM.SellListAt(key, p, own)
         ownMin = p and p.ownMin
         if own and not (IsNumber(ownMin) and ownMin <= own) then ownMin = own end
@@ -944,6 +944,9 @@ local function PostEnded(ok, why)
     local p = S.post
     S.post, S.confirm = nil, nil
     if not p then return end
+    -- List at never goes under what was just posted, also before the AH tells of it (FRV-755); a post of several items may
+    -- have failed after its first ones
+    if ok or (p.created or 0) > 0 then FM.OwnPosted(p.key, p.bonus, p.price) end
     if ok then
         Note(string_format("Posted %s %s at %s for %s.", FM.FormatCount(p.units), p.name, FM.FormatMoney(p.price),
             Hours(p.duration)), GREEN)
@@ -1048,7 +1051,7 @@ local function PostClicked()
         return
     end
     local after, before = Neighbours(id)
-    local post = { id = id, key = key, name = name, after = after, before = before, link = variantLink, bag = stack.bag, slot = stack.slot,
+    local post = { id = id, key = key, bonus = held.variants and held.bonus or nil, name = name, after = after, before = before, link = variantLink, bag = stack.bag, slot = stack.slot,
         kind = itemKind, args = args, n = n, units = units, price = form.price, duration = form.duration,
         at = GetTime(), created = 0, total = itemKind == "i" and units or 1 }
     if needs then
@@ -1251,6 +1254,11 @@ function FM.SellSearched(key)
             return
         end
     end
+end
+
+-- A read of your auctions came in (scan/Ledger.lua): List at follows it
+function FM.SellOwnedRead()
+    if not S.post and FM.TableTabShown and FM.TableTabShown() == "sell" and FM.RefreshTable then FM.RefreshTable() end
 end
 
 local function Refresh()

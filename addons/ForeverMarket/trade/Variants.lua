@@ -235,7 +235,16 @@ end
 -- (scan/Ledger.lua). at = when the AH's answer that prices it came: a read of your auctions after it counts whole, it has
 -- what you posted since (FRV-755). A read before it, or any read without at, counts from the price `from` up: the answer
 -- showed every listing under that, so a cheaper auction is gone (another character's read may be days old); from nil: the
--- answer showed them all, so such a read counts for nothing
+-- answer showed them all, so such a read counts for nothing. An auction without a buyout (snap.bids) has no price here.
+-- What you just posted on the Sell tab counts at once (FM.OwnPosted)
+local posted = {} -- { { key, bonus, unit, t }, ... }: the Sell tab's posts no read of your auctions tells of yet
+local LISTED = 2 -- seconds: a read asked for this long after a post holds it (scan/Ledger.lua asks 3 s after the last one)
+
+-- The Sell tab posted units of an item (bonus: of that variant) at a price per unit
+function FM.OwnPosted(key, bonus, unit)
+    posted[#posted + 1] = { key = key, bonus = bonus, unit = unit, t = FM.Now() }
+end
+
 function FM.OwnCheapest(key, bonus, at, from)
     local owned = FM.R().owned
     local best
@@ -243,14 +252,28 @@ function FM.OwnCheapest(key, bonus, at, from)
         local read = type(snap) == "table" and type(snap.list) == "string" and IsNumber(snap.t)
         local least = read and (at and snap.t > at and 0 or from)
         if least and (not bonus or type(snap.bonus) == "string") then
-            local of = {}
+            local of, bids = {}, {}
+            for aid in string_gmatch(type(snap.bids) == "string" and snap.bids or "", "[^,]+") do bids[aid] = true end
             for aid, b in string_gmatch(bonus and snap.bonus or "", "([^,=]+)=([^,]*)") do of[aid] = b end
             for aid, k, _, buyout, status, left in string_gmatch(snap.list, "([^:,]+):([^:,]+):([^:,]*):([^:,]*):(%a):([^:,]*)") do
-                if k == key and status == "a" and (not bonus or of[aid] == bonus)
+                if k == key and status == "a" and not bids[aid] and (not bonus or of[aid] == bonus)
                     and FM.OwnedRowEnds(snap.t, FM.Dec(left)) > FM.Now() then
                     local price = FM.Dec(buyout)
                     if price and price > 0 and price >= least and (not best or price < best) then best = price end
                 end
+            end
+        end
+    end
+    if posted[1] then
+        local mine = type(owned) == "table" and owned[FM.PlayerName()]
+        local asked = type(mine) == "table" and mine.full ~= 0 and IsNumber(mine.q) and mine.q or 0
+        for i = #posted, 1, -1 do
+            local p = posted[i]
+            -- told by a read asked for since; after a minute the item's price is checked again, and that search shows it
+            if asked - p.t >= LISTED or FM.Now() - p.t >= FM.PRICE_FRESH then
+                table.remove(posted, i)
+            elseif p.key == key and (not bonus or p.bonus == bonus) and (not best or p.unit < best) then
+                best = p.unit
             end
         end
     end

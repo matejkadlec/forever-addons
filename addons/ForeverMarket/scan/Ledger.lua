@@ -55,7 +55,9 @@ local _, FM = ...
 --            ForeverMarket or Blizzard's Auctions tab; seconds, 0 when none went out this session): the list holds
 --            what you posted before then, so a post made later that it lacks has not ended (scan/Worth.lua). A list
 --            without q (before 1.132) counts as asked for when it was read. secondsLeft 0 = the client gave none
---            (timeLeftSeconds is nilable): FM.OwnedRowEnds says how long such a row runs
+--            (timeLeftSeconds is nilable): FM.OwnedRowEnds says how long such a row runs. bids (1.210.5, FRV-755) =
+--            "aid,..." the running auctions without a buyout, whose row holds the bid: no price of yours to list at
+--            (FM.OwnCheapest); missing when there are none
 -- R.mailVisit[char] (1.88.1, FRV-51) = when the character last opened a mailbox: AH mail that came before is taken
 
 local Enc, Dec = FM.Enc, FM.Dec
@@ -429,6 +431,7 @@ local function SnapshotOwned(full)
     local stamp = FM.Stamp(now)
     local entries = {}
     local bonus = {} -- "aid=bonusKey" of each auction whose link is loaded (its "of the ...", FRV-51)
+    local bids = {} -- the running auctions without a buyout: the list holds their bid as the price (FRV-755)
     local current, currentSold = {}, {}
     for i = 1, n do
         local info = ah.GetOwnedAuctionInfo(i)
@@ -454,7 +457,11 @@ local function SnapshotOwned(full)
                     status = status,
                     left = info.timeLeftSeconds or 0
                 }
-                if status == "s" then currentSold[#currentSold + 1] = entry end
+                if status == "s" then
+                    currentSold[#currentSold + 1] = entry
+                elseif info.buyoutAmount == nil then
+                    bids[#bids + 1] = aid
+                end
                 if not current[aid] or (current[aid].status == "s" and status ~= "s") then current[aid] = entry end
                 entries[#entries + 1] = table_concat({ aid, key, entry.qty, entry.buyout, status, Enc(entry.left) }, ":")
                 -- the auction's variant ("of the Owl"): a link whose name is empty (not loaded yet) tells nothing
@@ -558,10 +565,11 @@ local function SnapshotOwned(full)
     -- keeps the time of the query before it, so a post made since is not taken for ended
     local asked = FM.AHTrafficSentAt and FM.AHTrafficSentAt("owned") or 0
     r.owned[char] = { t = now, list = table_concat(entries, ","), v = 2, full = full, bonus = table_concat(bonus, ","),
-        q = math.min(asked, now) }
+        q = math.min(asked, now), bids = bids[1] and table_concat(bids, ",") or nil }
     FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- your listings changed (an input of the picks)
     if moved and FM.DataMoved then FM.DataMoved("sale") end
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- and the Auctions tab shows the read (FRV-136)
+    if FM.SellOwnedRead then FM.SellOwnedRead() end -- the Sell tab's List at knows it (FRV-755)
 end
 
 ---------------------------------------------------------------- asking for your auctions (FRV-57)

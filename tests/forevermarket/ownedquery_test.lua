@@ -161,6 +161,28 @@ H.test("owned query: a second list in one visit logs a run-out auction as gone, 
     H.eq(kinds[2], "ocancel", "22 h left: you cancelled it")
 end)
 
+H.test("owned list: the running auctions without a buyout are noted, their row holds the bid (FRV-755)", function()
+    local FM, env, ah = Load()
+    local link = "|cffffffff|Hitem:4306:0|h[Silk Cloth]|h|r"
+    local list = { { auctionID = 1, itemLink = link, status = 0, quantity = 1, buyoutAmount = 1000, bidAmount = 500, timeLeftSeconds = 80000 },
+        { auctionID = 2, itemLink = link, status = 0, quantity = 1, bidAmount = 600, timeLeftSeconds = 80000 },
+        { auctionID = 3, itemLink = link, status = 1, quantity = 1, bidAmount = 700, timeLeftSeconds = 3000 } }
+    ah.GetNumOwnedAuctions = function() return #list end
+    ah.GetOwnedAuctionInfo = function(i) return list[i] end
+    local read = 0
+    FM.SellOwnedRead = function() read = read + 1 end
+    OpenAH(FM, env)
+    env.FireEvent("OWNED_AUCTIONS_UPDATED")
+    env.FlushTimers()
+    local snap = FM.R().owned[FM.PlayerName()]
+    H.same({ snap.bids, FM.Dec(snap.list:match(FM.Enc(2) .. ":4306:[^:]*:([^:]*)")), read }, { FM.Enc(2), 600, 1 }, "the second one; the Sell tab told")
+    list[2] = nil
+    list[3] = nil
+    env.FireEvent("OWNED_AUCTIONS_UPDATED")
+    env.FlushTimers()
+    H.eq(FM.R().owned[FM.PlayerName()].bids, nil, "none, no field")
+end)
+
 -- The client's list of your auctions for the tests below (Silk Cloth, a commodity at 1s a unit): rows of
 -- { id, qty, sold, left }; a sold row holds its sale's total, as the client gives it, and its mail goes out in left
 -- seconds (3000 when not given). full = what HasFullOwnedAuctionResults answers, onAsk(n) runs before its n-th answer

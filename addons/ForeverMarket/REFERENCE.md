@@ -3632,7 +3632,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   after a login, before Questie has read its mobs and its drop table, the pass is not the last word (`state.early`): an
   empty tab says so, and the open tab computes again within 15 seconds of Questie being ready. The client, too, tells a
   vendor's price only for an item it has loaded, which after a login most of Questie's 1,200 rated items and of your farm
-  log's are not (1.210.4, FRV-757): the rows do not wait for them. Once they show, the pass asks for what it counted
+  log's are not (1.210.5, FRV-757): the rows do not wait for them. Once they show, the pass asks for what it counted
   without its data, and when an answer brings a vendor's price over what the item counted at (`state.late`), the open tab
   computes once more within 15 seconds; until 1.210.3 only the next pass counted them. While the farm log has no
   pace of yours yet, the line above the list says "These are estimates. Kill and loot, and the rows learn your pace and
@@ -4923,13 +4923,15 @@ them).
     the last seen); over the average of the item's last 7 days half way back to it, at most 150% of it (the list price,
     Price rules, The judged price; You get and Profit are at List at; in 1.207 and 1.208 by its buyers, until 1.206 the
     usual price when over 125% of it); your own cheapest auction is never undercut: while no other is cheaper it is the
-    price ("own"), also where the way back to the average ends under it (1.210.4). Priced from the newest search of the
+    price ("own"), also where the way back to the average ends under it (1.210.5). Priced from the newest search of the
     item when it is newer than the latest snapshot (`FM.live`, which keeps your own units and cheapest price too since
     1.72), else from the latest snapshot.
-    **Which read of your auctions counts** (1.210.4, FRV-755, `FM.OwnCheapest`, for an item and an "of the ..." variant
+    **Which read of your auctions counts** (1.210.5, FRV-755, `FM.OwnCheapest`, for an item and an "of the ..." variant
     alike): beside your auctions in the search, those of a read of your auctions made after it, so one you posted since is
-    not undercut either (the AH lists it a few seconds after the post). A read from before the search counts only for a
-    variant the search's first part did not show, from that part's last price up.
+    not undercut either. The addon asks for that read 3 seconds after your last post; until it is in, a minute at most, what
+    you posted on this tab counts at its price (`FM.OwnPosted`). A read from before the search counts only for a
+    variant the search's first part did not show, from that part's last price up. An auction of yours with a bid price
+    alone counts for nothing.
     Orange: the cheapest listing is under 80% of the usual price (the market is low today)
   * Length = the rule of Min. price (`FM.SellDuration`): 8h when 100+ units circulate in 24h (C/24h), else 24h; or the
     one length of Settings > Marketplace > "Sell tab length" for every item (`tableSellLength`, `FM.SellLength`, 1.180,
@@ -7027,14 +7029,15 @@ Picks skip).
   nameless one logged first, the second goes and the first gets its name; lines sent in the same minute pair first,
   then lines a minute apart; `mailSeen` is made again from the mended log. A bucket that 1.38.0 to 1.38.2 mended
   keeps its log and only gets its `mailSeen` made again
-* `owned[char]` = `{ t, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2, full, bonus, q }`: status `s` = sold, its
+* `owned[char]` = `{ t, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2, full, bonus, q, bids }`: status `s` = sold, its
   mail not sent yet (a stack sold in parts: a sold row per part, all with the auction's ID, next to its running
   rest); `v = 2` (1.38): a sold row's buyout per unit, like a running row's (lists without `v` hold the sale's total
   there); `full` (1.38.5): what `C_AuctionHouse.HasFullOwnedAuctionResults()` said of the list, 1 complete, 0 taken
   as it was after 5 s of no, missing when the client cannot tell; `bonus` (1.88.1, FRV-51) = `aid=bonusKey,...`: the
   "of the ..." of each running auction whose link was loaded (its sorted bonus IDs, "" for none); `q` (1.132,
   FRV-470) = when the last query of the list went out before it was read (0: none this session, missing before
-  1.132); secondsLeft 0 = the client did not tell
+  1.132); `bids` (1.210.5, FRV-755) = `aid,...`: the running auctions without a buyout, whose row holds the bid (missing
+  without any); secondsLeft 0 = the client did not tell
 * `mailTakes` (1.39.1, FRV-108) `{ since, calls, ah, logged, gone }`: what the reads at the take-out calls saw since
   the first one, for checking in game that a call still finds its mail listed: the calls with the mailbox open, those
   on an AH mail, the AH mails first logged by the read at their own call, and the calls whose mail had already left the
