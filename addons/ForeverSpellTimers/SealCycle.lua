@@ -115,7 +115,6 @@ end
 -- swings: the last swings, { at, seal, landed, avoided, told, toldAt } each: whether a hit or a miss was told in time,
 -- and the first thing told with its time (for /fst debug); pending: the one not counted yet
 -- lastLanded, lastAvoided: the last outcomes told while no swing waited for one, { event, at }
--- speed: seconds from one swing to the next, as the last swing told it
 function ns.NewSealCycle()
     return { echoes = {}, swings = {} }
 end
@@ -165,10 +164,9 @@ local function TakeEarlyOutcome(swing, previous, outcome)
     return true
 end
 
--- The player's main hand swung with this seal active (nil: none); speed: seconds until the next swing, if known
+-- The player's main hand swung with this seal active (nil: none)
 -- Returns true if it is known to have landed, so it can be counted at once
-function ns.OnSwing(cycle, sealKey, now, speed)
-    cycle.speed = speed or cycle.speed
+function ns.OnSwing(cycle, sealKey, now)
     local swings = cycle.swings
     local last = swings[#swings]
     if last and now - last.at <= PROC_GAP then
@@ -243,34 +241,17 @@ end
 -- What to do next
 --------------------------------------------------------------------------------
 
--- True if the stacks end before the swings that are still needed for the target have landed, while the next swing can
--- still release them; speed: seconds from one swing to the next
-local function RunsOut(cycle, sealKey, swings, now, speed)
-    local echo = cycle.echoes[sealKey]
-    if not speed or not echo then
-        return false
-    end
-    local last = cycle.swings[#cycle.swings]
-    local nextAt = last and math_max(now, last.at + speed) or now
-    -- a swing whose outcome is not known yet is one of those that are needed
-    local isCounting = cycle.pending and not cycle.pending.avoided
-    local doneAt = (isCounting and cycle.pending.at or nextAt) + (swings - 1) * speed
-    return doneAt > echo.expires and nextAt <= echo.expires
-end
-
--- The next step for a pair and the active seal: { action, seal, stacks, target, swings }
+-- The next step for a pair and the active seal: { action, seal, stacks, target }
 --   "start"    cast the seal to stack
---   "stack"    it is active: `swings` more hits
---   "switch"   enough stacks, or they would end before there are enough: cast the seal that releases them
+--   "stack"    it is active: keep hitting
+--   "switch"   enough stacks: cast the seal that releases them
 --   "release"  it is active and the stacks are still there: the next hit releases them
--- weaponSpeed: the weapon's speed, for as long as no swing told the real one
-function ns.NextSealStep(cycle, pair, activeSeal, now, weaponSpeed)
+function ns.NextSealStep(cycle, pair, activeSeal, now)
     local stacks = ns.GetEchoStacks(cycle, pair.stack, now)
-    local step = { stacks = stacks, target = pair.target, swings = math_max(1, pair.target - stacks) }
+    local step = { stacks = stacks, target = pair.target }
     if activeSeal == pair.release and stacks > 0 then
-        step.action, step.seal, step.swings = "release", pair.release, 1
-    elseif stacks >= pair.target or (stacks > 0 and activeSeal == pair.stack
-        and RunsOut(cycle, pair.stack, step.swings, now, cycle.speed or weaponSpeed)) then
+        step.action, step.seal = "release", pair.release
+    elseif stacks >= pair.target then
         step.action, step.seal = "switch", pair.release
     elseif activeSeal == pair.stack then
         step.action, step.seal = "stack", pair.stack
@@ -278,4 +259,19 @@ function ns.NextSealStep(cycle, pair, activeSeal, now, weaponSpeed)
         step.action, step.seal = "start", pair.stack
     end
     return step
+end
+
+-- The line for a step; sealName: the seal's name in the client's language
+function ns.DescribeSealStep(step, sealName)
+    if step.action == "stack" then
+        return "Keep hitting " .. step.stacks .. "/" .. math_max(step.target, step.stacks)
+    elseif step.action == "release" then
+        return "Hit to release " .. step.stacks
+    end
+    return "Cast " .. sealName
+end
+
+-- True if the step asks for a cast
+function ns.IsCastStep(step)
+    return step.action == "start" or step.action == "switch"
 end
