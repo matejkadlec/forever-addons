@@ -1,5 +1,9 @@
 # Changelog: Forever Craft Queue
 
+## 1.7.1
+
+- The minimap button's tooltip names its clicks LMB and RMB
+
 ## 1.7.0
 
 - Fixed: a row no longer says that materials are missing when a row above it makes them. Its tooltip shows where they come from: "8 in your bags + 2 from Cured Thick Hide (row 1)"

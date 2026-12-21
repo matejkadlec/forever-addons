@@ -257,6 +257,8 @@ function FM.UpgradeCheckEnded(key, bonus)
     if not ended then return end
     B.search = nil
     local live, t = FM.LiveAnswer(key, bonus, at, true)
+    -- only the first part of a longer answer that does not list the variant: it may be further on (FRV-777, Cheapest)
+    if not live or t < at then live, t = FM.LiveAnswer(key, bonus, at) end
     if ended.how == "silent" or ended.how == "refused" or not live or t < at then return SetState("noanswer") end
     local found, unsure = Cheapest(live, row)
     if found then

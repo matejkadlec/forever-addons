@@ -267,12 +267,29 @@ function FM.PickStationStep(pick, planned)
     return parts[1] and table.concat(parts, ", ") or nil
 end
 
+-- The start of a pick's steps line that names the picks it needs for its station ("Only do with Pick #2.", FRV-407), now
+-- (FRV-779): as its plan has it (FM.PicksOnlyWith) while the pick it named still gets the station it is to use; the one
+-- pick that gets it now when that is another (Provider); nil when none does
+function FM.PickOnlyWith(pick)
+    local with = {}
+    for _, key in ipairs(type(pick.stationWith) == "table" and ShownPicks() and pick.stationWith or EMPTY) do with[key] = true end
+    for _, s in ipairs(type(pick.stations) == "table" and pick.stations or EMPTY) do
+        if s.how == "ride" and s.from and with[s.from] then
+            local of = Provider(pick, s)
+            if not of then return nil end
+            if of.key ~= s.from then return FM.PickOnlyWithText({ of.rank }) end
+        end
+    end
+    return pick.onlyWith
+end
+
 -- A station's line under a pick's materials, after "Station:", and its color (nil: none, you have it; orange: what it
 -- costs; red: what is missing): "Tanning Rack, in your bags", "Sewing Machine, buy one on the AH up to 4g 69s 0c"; the
 -- third value: the text without its name
 function FM.PickStationText(pick, s)
     local how, text = Now(pick, s), nil
     local price = (tonumber(s.price) or 0) > 0 and M(s.price) or nil
+    local shared = s.shared
     local color = ORANGE
     if how == "held" then
         text, color = pick.char and "you hold one" or Where(s.key), nil
@@ -296,7 +313,8 @@ function FM.PickStationText(pick, s)
     elseif how == "ride" then
         local of = Provider(pick, s)
         local rank = of and of.rank
-        if of and of.key ~= s.from then price = nil end -- (the price its plan saw was the named pick's)
+        -- (the price its plan saw, and how many share it, were the named pick's)
+        if of and of.key ~= s.from then price, shared = nil, nil end
         text = (rank and string_format("pick #%d gets one", rank) or "another pick of the plan gets one")
             .. (price and " (" .. price .. ")" or "")
     elseif how == "short" then
@@ -304,8 +322,8 @@ function FM.PickStationText(pick, s)
     else
         text, color = "you have none, and none is on the AH now", RED
     end
-    if s.shared and (how == "buy" or how == "craft" or how == "ride") then
-        text = text .. string_format(", its price shared by the %d picks that need it", s.shared)
+    if shared and (how == "buy" or how == "craft" or how == "ride") then
+        text = text .. string_format(", its price shared by the %d picks that need it", shared)
     end
     if s.short then text, color = text .. "." .. s.short, RED end
     return s.name .. ", " .. text, color, text

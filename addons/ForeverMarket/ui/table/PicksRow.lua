@@ -400,8 +400,11 @@ end
 local function StepsText(p)
     local completed = FM.PickDone and FM.PickDone(p)
     local hides = completed and FM.GuideKeys("pick.done") -- nil: that click is not bound (FRV-709)
+    -- the picks it needs for its crafting station as they are now (FRV-779, trade/Stations.lua)
+    local onlyWith = p.onlyWith
+    if FM.PickOnlyWith then onlyWith = FM.PickOnlyWith(p) end
     local frozen = (completed and (hides and (GREEN .. "Completed|r " .. GREY .. "(" .. hides .. " hides it):|r ") or (GREEN .. "Completed:|r "))
-        or p.frozen and (BLUE .. "Frozen:|r ") or "") .. (p.onlyWith and (ORANGE .. p.onlyWith .. "|r ") or "")
+        or p.frozen and (BLUE .. "Frozen:|r ") or "") .. (onlyWith and (ORANGE .. onlyWith .. "|r ") or "")
     -- a flip pick whose cheap listings an AH search found gone (FRV-214): it leaves, or shrinks to what is left, a
     -- second later (FRV-625, FM.PicksSettle)
     if p.gone and not completed then
@@ -415,7 +418,7 @@ local function StepsText(p)
     -- (one that buys again what is gone has a buy step its plan did not, FRV-739)
     if FM.PickBuyStep then buyText, bought = FM.PickBuyStep(p) end
     local function Add(step, done)
-        if #parts == 0 and not p.char and (not p.frozen or p.onlyWith) then step = string.upper(step:sub(1, 1)) .. step:sub(2) end
+        if #parts == 0 and not p.char and (not p.frozen or onlyWith) then step = string.upper(step:sub(1, 1)) .. step:sub(2) end
         parts[#parts + 1] = done and (GREY .. step .. "|r") or step
     end
     local use = FM.PickLinkStep and FM.PickLinkStep(p)
