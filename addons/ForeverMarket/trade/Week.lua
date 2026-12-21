@@ -12,9 +12,11 @@ local _, FM = ...
 --   the day                 the sale after the AH cut less the materials, per piece at the craft's average yield. A day
 --                           on which the product or a material has no price does not count
 --
--- The same weights give an item's history, the weighted week of its price alone (FM.WeighDays), and with it the one price
--- everything that lists an item is judged at (FRV-780, measured in FRV-776): FM.JudgedPrice, for the craft rows
--- (trade/Calc.lua JudgeSell), the Sell tab (FM.SellListAt) and one "of the ..." variant (trade/Variants.lua)
+-- The same weights give an item's history, the weighted week of its price alone (FM.WeighDays), and with it the two
+-- prices of an item whose price now is over its last days (a risen market; FRV-780, measured in FRV-776): what a unit of
+-- it counts at (FM.JudgedPrice: the craft rows, trade/Calc.lua JudgeSell, and Picks' batches, FM.CountAt) and what to
+-- list it at (FM.RisenListPrice, FRV-783: those rows, the Sell tab's FM.SellListAt and one "of the ..." variant,
+-- trade/Variants.lua)
 --
 -- The constants of the rule; SHARE: the part of the weighted days a good recipe earns on (Learn's Profitable,
 -- FM.LearnPays; in Picks a recipe to learn under it is no pick, a learned craft counts with CONF, and a pick that earns
@@ -30,13 +32,16 @@ FM.WEEK = {
     -- of such recipe-days sold under cost, 3% of the others)
     DAY_CLIP = 1.25, -- the product's price of a day: at most this much of its usual price,
     DAY_FLOOR = 0.5, -- and at least this much
-    -- the price now over the history (FM.JudgedPrice)
+    -- the price now over the history (FM.JudgedPrice, FM.RisenListPrice)
     NOW = 0.5, -- how much of the rise counts with buyers enough: the price now then weighs 50%, the last 3 days 30%,
     -- the 4 before 20%
     CAP = 1.5, -- at most this much of the history, whatever is asked now
     GUARD = { { 30, 1 }, { 10, 0.7 }, { 5, 0.4 }, { 2, 0.2 } }, -- { the buyers of the last 8 hours per unit judged
     -- (FM.Buyers' last8), at least; the part of NOW that counts }; with fewer none of the rise
     CORNERED = 1.25, -- listings now over this much of the usual price: Picks trusts the pick less ("maybe cornered")
+    TRIES = { 3, 1 }, -- a pick into a risen market that is none at the plan's batch: the units it is judged at next (FRV-784)
+    RISEN_CONF = { { 1, 0.35 }, { 3, 0.6 }, { 10, 0.75 }, { 50, 0.9 } }, -- { under this many buyers of the last 8 hours,
+    -- the most such a pick's confidence is }; from the last on no cap
 }
 local WEEK = FM.WEEK
 
@@ -206,6 +211,12 @@ function FM.WeighDays(prices, usual, today)
     return math_floor(sum / weights + 0.5), days
 end
 
+-- history + NOW x part x (now - history), at most CAP x history and the price now, at least floor
+local function Between(now, history, part, floor)
+    local price = math_min(history + WEEK.NOW * part * (now - history), WEEK.CAP * history)
+    return math_min(now, math_max(floor or 1, math_floor(price + 0.5)))
+end
+
 -- The price an item is judged at: the price now (1c under the cheapest listing of others) while it is not over the
 -- item's history, or without one. Over it the rise counts in part, as far as somebody buys at it (a listing at 40g that
 -- nobody takes is no price): history + NOW x guard x (now - history), at most CAP x history. buyers = the units bought
@@ -220,21 +231,51 @@ function FM.JudgedPrice(now, history, buyers, units, floor)
             break
         end
     end
-    local judged = math_min(history + WEEK.NOW * guard * (now - history), WEEK.CAP * history)
-    return math_min(now, math_max(floor or 1, math_floor(judged + 0.5))), guard
+    return Between(now, history, guard, floor), guard
 end
 
--- Why an item counts under its price now, for the tooltips: "its average of the last 7 days (cheapest now 7g 29s, 1
--- bought in 8h)", "between its average of the last 7 days, 1g, and the cheapest now, 1g 50s (30 bought in 8h)"; days =
--- how many of them have a price ("its average of 5 of the last 7 days"); unlisted = nobody lists it, now is the last
--- price seen ("last seen at 7g 29s, none listed now")
-function FM.JudgedText(judged, now, history, buyers, days, unlisted)
-    local M = FM.MoneyShort or FM.FormatMoney -- as the tooltips write the price it counts at (ui/table/Base.lua)
-    local average = "its average of " .. (days and days < WEEK.DAYS and days .. " of " or "") .. "the last " .. WEEK.DAYS .. " days"
-    local bought = FM.FormatCount(math_floor((buyers or 0) + 0.5)) .. " bought in 8h"
-    if judged <= history then
-        return string_format(unlisted and "%s (last seen at %s, none listed now, %s)" or "%s (cheapest now %s, %s)", average, M(now), bought)
+-- The price to list an item at (FRV-783): the price now while it is not over the item's history, or without one; over it
+-- half way from the history to the price now, at most CAP x history, however few buy at it. The guard lowers what a unit
+-- counts at, not what is asked for it: a price nobody pays yet costs a deposit, a low one the whole rise
+function FM.RisenListPrice(now, history, floor)
+    if not history or now <= history then return now end
+    return Between(now, history, 1, floor)
+end
+
+-- What each of `units` of a craft row counts at (FRV-784): FM.JudgedPrice for that many, where the row is judged under its
+-- price now (sellSrc "blend", trade/Calc.lua JudgeSell: row.sell is the price for one), else the row's price
+function FM.CountAt(row, units)
+    if row.sellSrc ~= "blend" or not row.capped or not row.history then return row.sell end
+    return (FM.JudgedPrice(row.capped, row.history, row.buyers8, units, row.floor))
+end
+
+-- The most the confidence of a pick into a risen market is, by the units bought in the last 8 hours; 1: no cap
+function FM.RisenConf(buyers)
+    for _, step in ipairs(WEEK.RISEN_CONF) do
+        if (buyers or 0) < step[1] then return step[2] end
     end
-    return string_format(unlisted and "between %s, %s, and the last price seen, %s (none listed now, %s)"
-        or "between %s, %s, and the cheapest now, %s (%s)", average, M(history), M(now), bought)
+    return 1
+end
+
+-- "1 buyer in 8 hours", "9 buyers in 8 hours"
+local function BuyersText(buyers)
+    local n = math_floor((buyers or 0) + 0.5)
+    return FM.FormatCount(n) .. (n == 1 and " buyer" or " buyers") .. " in 8 hours"
+end
+
+-- Where a list price over the item's last days comes from, for the tooltips, behind that price: "(cheapest now 7g 29s,
+-- its week 5g 22s, 1 buyer in 8 hours)"; countAt = what a unit counts at, when that is less: "(cheapest now 7g 29s, its
+-- week 5g 22s); counted at 5g 22s: 1 buyer in 8 hours". days = how many of the 7 have a price ("its week 5g 22s from 5
+-- days"); unlisted = nobody lists it, now is the last price seen. units: Picks' line of a pick of that many, without the
+-- list price: "counted at 5g 22s for 3 units (cheapest now 7g 29s, its week 5g 22s, 9 buyers in 8 hours)"
+function FM.RisenText(now, history, buyers, days, unlisted, countAt, units)
+    local M = FM.MoneyShort or FM.FormatMoney -- as the tooltips write their prices (ui/table/Base.lua)
+    local facts = string_format(unlisted and "last seen at %s, none listed now, its week %s%s" or "cheapest now %s, its week %s%s",
+        M(now), M(history), days and days < WEEK.DAYS and string_format(" from %d days", days) or "")
+    if units then
+        return string_format("counted at %s for %s (%s, %s)", M(countAt),
+            FM.FormatCount(units) .. (units == 1 and " unit" or " units"), facts, BuyersText(buyers))
+    end
+    if not countAt then return string_format("(%s, %s)", facts, BuyersText(buyers)) end
+    return string_format("(%s); counted at %s: %s", facts, M(countAt), BuyersText(buyers))
 end

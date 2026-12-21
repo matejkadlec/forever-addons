@@ -1736,7 +1736,10 @@ H.test("no loss: a risen price is checked at the average of the last days (FRV-7
     local function Risen(history, usual, capped)
         local FM, env = Setup({ ["835"] = 30 }, nil, 100000)
         local craft, view = DipMarket(FM, "835", 1100, 1100, { { (capped or 2000) + 1, 60 } }, 1500)
-        craft.history, craft.usual, craft.capped, craft.sellSrc = history, usual, capped or 2000, "blend"
+        -- (buyers enough for half the rise to count, whatever the batch: FRV-784)
+        craft.history, craft.usual, craft.capped, craft.sellSrc, craft.buyers8 = history, usual, capped or 2000, "blend", 1000
+        craft.sell = FM.CountAt(craft, 1)
+        craft.profit = craft.sell * 0.95 - craft.cost
         local out = { crafts = { craft } }
         return Compute(FM, env, out, view)["835"], out.pickWhy and out.pickWhy["835"]
     end
@@ -1745,6 +1748,7 @@ H.test("no loss: a risen price is checked at the average of the last days (FRV-7
         "9s 50c for what costs 11s, whatever its usual price says")
     pick, why = Risen(1400, 1000)
     H.eq(pick ~= nil and pick.kind, "craft", "13s 30c for it: kept, not " .. tostring(why))
+    H.same({ pick.countAt, pick.listAt }, { 1700, 1700 }, "half way from 14s to 20s")
     H.eq(LineOf(pick, "Worst case per item"):find("at 14s 0c", 1, true) ~= nil, true, LineOf(pick, "Worst case per item"))
     -- "maybe cornered" only for listings over 125% of the usual price, with what it counts at
     local function Notes(p)
@@ -1752,13 +1756,142 @@ H.test("no loss: a risen price is checked at the average of the last days (FRV-7
         for _, l in ipairs(p.reasons) do if l[1] == "n" then out[#out + 1] = Uncolored(l[2]) end end
         return table.concat(out, "\n")
     end
-    local cornered = "listings now at 20s 0c+, usual 15s 0c: maybe cornered, counted at 15s 0c"
+    local cornered = "listings now at 20s 0c+, usual 15s 0c: maybe cornered, counted at 17s 0c"
     pick = Risen(1400, 1500)
     H.eq(Notes(pick):find(cornered, 1, true) ~= nil, true, Notes(pick))
     local low = pick.conf
     pick = Risen(1400, 1700)
     H.eq(Notes(pick):find("cornered", 1, true), nil, "118% of usual")
     H.eq(math.abs(low - pick.conf * 0.6) < 1e-9, true, "x 0.6")
+end)
+
+-- FRV-784: a pick into a risen market. Materials of 10s, the price now 27s, its last days 11s, a first batch of 10, your
+-- minimum 10%: a unit counts at 11s + 0.5 x guard x 16s, the guard by `buyers` (the units bought in the last 8 hours) per
+-- unit of the pick. opts: change(row, FM), gold, held (units you hold), set (your number), carry, crafted
+local function RisenPlan(buyers, opts)
+    opts = opts or {}
+    local FM, env = Setup({ ["836"] = 10 }, opts.settings, opts.gold or 60000)
+    if opts.held then Hold(FM, "836", opts.held) end
+    if opts.crafted then FM.CraftedSince = function(key) return key == "836" and opts.crafted or 0 end end
+    local row = Craft("836", 400, 1, 1100)
+    row.usual, row.usualDays, row.history, row.avgN, row.rawMin, row.rawMax = 2200, 7, 1100, 4, 1100, 1200
+    row.capped, row.buyers8, row.sellSrc = 2700, buyers, "blend"
+    row.sell, row.listAt = FM.CountAt(row, 1), FM.RisenListPrice(2700, 1100)
+    if opts.change then opts.change(row, FM) end
+    row.profit = row.sell * 0.95 - row.cost
+    if opts.set then FM.SaveSetPick("836", { n = opts.set, from = "craft", pos = 1, at = env.clock }) end
+    local out, done = { crafts = { row } }, false
+    FM.ComputePicks(out, { view = View({ ["836"] = { ladder = { { 2701, 20 } }, qty = 20, own = 0 } }), sources = { profs = {} },
+        now = env.clock, nowMinutes = NOW_MINUTES, carry = opts.carry, set = opts.set and FM.SetPickList() or nil },
+        function() done = true end)
+    env.FlushTimers()
+    H.eq(done, true, "the pass finished")
+    local pick
+    for _, p in ipairs(out.picks) do if p.key == "836" then pick = p end end
+    return pick, Uncolored(out.pickWhy["836"] or ""), FM, out
+end
+
+H.test("risen market: a pick at the first of the plan's batch, 3 units and 1 that earns the minimum (FRV-784)", function()
+    -- { units made, what each counts at, what it lists at }
+    local function Size(pick) return { pick and pick.made, pick and pick.countAt, pick and pick.listAt } end
+    local pick, why = RisenPlan(20)
+    H.same(Size(pick), { 10, 1260, 1650 }, "20 buyers, 2 a unit: the batch of 10 " .. why)
+    pick, why = RisenPlan(9)
+    H.same(Size(pick), { 3, 1260, 1650 }, "9 buyers: 10 units count at 11s and earn too little, 3 of them do " .. why)
+    H.eq(LineOf(pick, "Price risen"), "counted at 12s 60c for 3 units (cheapest now 27s 0c, its week 11s 0c, 9 buyers in 8 hours)", "the tooltip")
+    H.eq(Uncolored(Steps(pick)), "buy 3 item:900 up to 10s 0c > make 3 > list at 16s 50c for 8h", "its steps")
+    H.eq(math.abs(pick.unitProfit - (1260 * 0.95 - 1000)) < 1e-6, true, "its profit at the price it counts at")
+    pick, why = RisenPlan(5)
+    H.same(Size(pick), { 1, 1420, 1650 }, "5 buyers: only 1 " .. why)
+    H.eq(LineOf(pick, "Price risen"), "counted at 14s 20c for 1 unit (cheapest now 27s 0c, its week 11s 0c, 5 buyers in 8 hours)", "the tooltip")
+    -- 2 buyers: 1 unit counts at 12s 60c, too small a pick at 60%; 1 buyer: nothing of the rise counts
+    pick, why = RisenPlan(2)
+    H.same({ pick, why }, { nil, "expected profit too small (1s 12c for one 8h listing at 60% confidence)" }, "2 buyers")
+    pick, why = RisenPlan(1)
+    H.same({ pick, why }, { nil, "under your minimum profit per item, 10% = 1s 0c" }, "1 buyer: the usual reason")
+end)
+
+H.test("risen market: at or under its last days a pick is sized as before", function()
+    local pick, why = RisenPlan(0, { change = function(row)
+        row.capped, row.buyers8, row.listAt, row.sellSrc, row.sell, row.history = nil, nil, nil, "ah", 1260, 1300
+    end })
+    H.same({ pick and pick.made, pick and pick.countAt, pick and pick.listAt }, { 10, nil, 1260 }, "the batch at its price now " .. why)
+    H.same({ pick.conf, LineOf(pick, "Price risen") }, { 1, nil }, "no cap, no line")
+end)
+
+H.test("risen market: the gold bounds the first try, it is judged at the units it can pay for", function()
+    -- 40s of materials for one pick: 4 units, 2.25 buyers for each
+    local pick, why = RisenPlan(9, { gold = 4100, settings = { tableInvestPicks = 1, tableInvestPct = 100 } })
+    H.same({ pick and pick.made, pick and pick.countAt }, { 4, 1260 }, "4 units, not 3 " .. why)
+end)
+
+H.test("risen market: its confidence is at most what the buyers of the last 8 hours bear out", function()
+    local function Conf(buyers)
+        -- (a dear rise: it earns with nothing of it, so every step gives a pick)
+        local pick, why = RisenPlan(buyers, { change = function(row, FM)
+            row.history, row.usual, row.capped = 2000, 2500, 3000
+            row.sell, row.listAt = FM.CountAt(row, 1), FM.RisenListPrice(3000, 2000)
+        end })
+        H.eq(pick ~= nil and pick.made, 10, buyers .. " buyers: a pick " .. why)
+        return pick.conf, Uncolored(pick.reasons[#pick.reasons][2])
+    end
+    local caps = {}
+    for i, buyers in ipairs({ 0, 1, 3, 10, 50 }) do caps[i] = (Conf(buyers)) end
+    H.same(caps, { 0.35, 0.6, 0.75, 0.9, 1 }, "under 1, 3, 10 and 50 buyers")
+    H.eq(select(2, Conf(9)), "the price has risen and 9 bought in the last 8 hours: at most 75%", "its Confidence section says why")
+end)
+
+H.test("risen market: the share that sells is the one at the list price, not at the price it counts at (FRV-783)", function()
+    -- usual 20s, now 30s: listed at 25s; with 300 buyers for 10 units each counts at 25s too, with 9 at 20s
+    local function Sells(buyers, held)
+        local pick, why = RisenPlan(buyers, { held = held, change = function(row, FM)
+            row.history, row.usual, row.capped = 2000, 2000, 3000
+            row.sell, row.listAt = FM.CountAt(row, 1), FM.RisenListPrice(3000, 2000)
+        end })
+        H.eq(pick ~= nil and pick.listAt, 2500, buyers .. " buyers: listed at 25s " .. why)
+        return pick, LastLineOf(pick, "Sells")
+    end
+    local dear, dearText = Sells(300)
+    local cheap, cheapText = Sells(9)
+    H.same({ dear.countAt, cheap.countAt }, { 2500, 2000 }, "what a unit counts at")
+    H.eq(dearText:find("listed 25% over its usual price", 1, true) ~= nil, true, dearText)
+    H.eq(cheapText, dearText, "the same listing sells the same share")
+    H.eq(cheap.sellShare, dear.sellShare, "in its Expected too")
+    local _, stockText = Sells(9, 10)
+    H.eq(stockText, dearText, "units you hold")
+end)
+
+H.test("risen market: units you hold are listed as many as earn, at the list price", function()
+    local pick, why = RisenPlan(9, { held = 10 })
+    H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.countAt, pick and pick.listAt }, { "stock", 3, 1260, 1650 },
+        "3 of the 10 " .. why)
+    H.eq(LineOf(pick, "Price risen"), "counted at 12s 60c for 3 units (cheapest now 27s 0c, its week 11s 0c, 9 buyers in 8 hours)", "the tooltip")
+    H.eq(Uncolored(Steps(pick)), "list your 3 at 16s 50c for 8h", "its step")
+    -- 2 held: with 1 more they are the 3
+    pick, why = RisenPlan(9, { held = 2 })
+    H.same({ pick and pick.kind, pick and pick.made, pick and pick.listUnits }, { "craft", 1, 3 }, "1 more " .. why)
+end)
+
+H.test("risen market: a carried pick keeps no more of its target than earns, your number stays yours", function()
+    local carry = { ["836"] = { target = 10, since = 1, held = 0 } }
+    local pick, why = RisenPlan(9, { carry = carry, crafted = 4 })
+    H.same({ pick and pick.made, pick and pick.target }, { 3, 7 }, "4 made, 3 more " .. why)
+    -- (5s asked of the whole pick: 10 units at their week earn 4s 50c, the 3 held alone 5s 91c)
+    local settings = { tableProfitPctOn = false, tableProfitManual = true, tableProfitAmount = 500 }
+    pick, why = RisenPlan(9, { carry = { ["836"] = { target = 7, since = 1, held = 3 } }, held = 3, settings = settings })
+    H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.target, pick and pick.makeStep }, { "stock", 3 },
+        "3 held and none crafted: only those to list, no make step that is done " .. why)
+    local out, FM
+    pick, why, FM, out = RisenPlan(9, { set = 10 })
+    H.same({ pick and pick.made, pick and pick.countAt }, { 10, 1100 }, "10 as you set it, counted at the price for 10 " .. why)
+    H.eq(FM.PickStatus(pick, nil, out.pickProfit), "warn", "its status warns")
+end)
+
+H.test("risen market: the status and the units kept for other picks read the price it counts at", function()
+    local pick, _, FM, out = RisenPlan(9)
+    local status, expected, unit = FM.PickStatus(pick, 1260, out.pickProfit)
+    H.same({ status, expected, unit }, { nil, pick.expected, pick.unitProfit }, "a newer scan at the same price moves nothing")
+    H.eq((FM.PickStatus(pick, 1100, out.pickProfit)), "warn", "back at its week: under the minimum")
 end)
 
 H.test("wait: the materials 10% over their usual cost: Craft and wait (FRV-346)", function()
@@ -3173,6 +3306,20 @@ H.test("held materials: a carried pick goes on from them, without them it is jud
     H.same({ pick and pick.made, pick and pick.target }, { 3, 7 }, "3 more, of 7")
     local none, why = GlovesPlan(60000, 0, { carry = carry, crafted = 4 })
     H.same({ none, Uncolored(why) }, { nil, "under your minimum profit per item, 10% = 53s 45c" }, "nothing held: as before")
+end)
+
+H.test("held materials: in a risen market a pick of as many as earn (FRV-784)", function()
+    -- its week 5g 75s, the cheapest now 7g 25s, 9 buyers: 9 crafts count at 5g 75s, 3 at 5g 90s, 1 at 6g 5s
+    local function Risen(row, FM)
+        row.history, row.usual, row.capped, row.buyers8, row.sellSrc = 57500, 70000, 72500, 9, "blend"
+        row.sell, row.listAt = FM.CountAt(row, 1), FM.RisenListPrice(72500, 57500)
+        row.profit = row.sell * 0.95 - row.cost
+    end
+    local pick, why = GlovesPlan(60500, 9, { change = Risen })
+    H.same(Summary(pick), { "craft", nil, 3, 0, true }, "3 of the 9 " .. Uncolored(why or ""))
+    H.same({ pick.countAt, pick.listAt }, { 59000, 65000 }, "counted at 5g 90s, listed at 6g 50s")
+    pick = GlovesPlan(60500, 2, { change = Risen })
+    H.same(Summary(pick), { "craft", nil, 2, 0, true }, "materials for 2: both")
 end)
 
 H.test("held materials: a better craft takes them first", function()

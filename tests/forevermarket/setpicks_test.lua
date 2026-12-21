@@ -34,7 +34,7 @@ local function PlanField(line, i)
     return fields[i]
 end
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 local B = F.Base36
 local NOW_MINUTES = 400000
@@ -388,12 +388,18 @@ H.test("set picks: the status after Expected, a warning under your minimum profi
     H.eq(FM.TablePickStatus(x), nil, "the plan's pick earns what it should: no icon")
     -- a plan held by Lock plan after refresh, and a newer scan: X lists at 11g now (a unit earns 45s, under the 1g of
     -- your 10%), then at 9g (it loses money)
-    local function Pass(sellX)
+    local function Pass(sellX, risen)
+        local row = Craft("201", sellX)
+        for k, v in pairs(risen or {}) do row[k] = v end
         FM.trade = { t = env.clock + 600, pickT = out.pickT, picks = out.picks, pickProfit = out.pickProfit,
-            crafts = { Craft("201", sellX), Craft("202", 155000), Craft("203", 15 * G) } }
+            crafts = { row, Craft("202", 155000), Craft("203", 15 * G) } }
     end
     Pass(11 * G)
     H.eq(FM.TablePickStatus(x), "warn", "11g: below your min. profit setting")
+    -- a risen market (FRV-784): 15g for one unit, 11g for as many as the pick lists
+    H.eq(x.listUnits > 1, true, "more than one unit")
+    Pass(15 * G, { sellSrc = "blend", capped = 19 * G, history = 11 * G, buyers8 = x.listUnits })
+    H.eq(FM.TablePickStatus(x), "warn", "judged at the price for its units")
     Pass(9 * G)
     H.eq(FM.TablePickStatus(x), "loss", "9g: not profitable as of now")
     local status, expected = FM.PickStatus(x, 9 * G, out.pickProfit)
@@ -405,7 +411,7 @@ end)
 
 -- Review round 2 of pull request 90: a set vendor resell or flip whose price moved under the tabs' cuts keeps its number
 local PASS_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
+    "scan/Ledger.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
 
 H.test("set picks: a vendor resell the Vendor tab leaves out (no profit now) gets a row of its own in the pass", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", PASS_FILES)

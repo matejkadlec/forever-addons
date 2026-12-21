@@ -292,19 +292,21 @@ H.test("row tooltips: Sell's usual price names the AH price it was capped from, 
     H.eq(none:find("-", 1, true), nil, "never \"-\"")
 end)
 
-H.test("row tooltips: a craft over its last days says what it counts at and why (FRV-780, FRV-781)", function()
+H.test("row tooltips: a craft over its last days says what to list it at and what it counts at (FRV-780, FRV-783)", function()
     local FM = Load()
     local M = function(c) return Uncolored(FM.MoneyShort(c)) end
     local function Text(row)
         row.sellSrc = "blend"
         return Uncolored(FM.TipSellText(row))
     end
-    H.eq(Text({ sell = 12500, capped = 15000, history = 10000, buyers8 = 30, usualDays = 7 }), M(12500)
-        .. "  between its average of the last 7 days, 1g 00s, and the cheapest now, 1g 50s (30 bought in 8h)", "enough buyers")
-    H.eq(Text({ sell = 52252, capped = 72982, history = 52252, buyers8 = 1, usualDays = 5 }), M(52252)
-        .. "  its average of 5 of the last 7 days (cheapest now 7g 29s, 1 bought in 8h)", "too few, from 5 days")
-    H.eq(Text({ sell = 10000, capped = 15000, history = 10000, buyers8 = 0, usualDays = 7, unlisted = true }), M(10000)
-        .. "  its average of the last 7 days (last seen at 1g 50s, none listed now, 0 bought in 8h)", "nobody lists it")
+    H.eq(Text({ sell = 12500, listAt = 12500, capped = 15000, history = 10000, buyers8 = 30, usualDays = 7 }), M(12500)
+        .. "  (cheapest now 1g 50s, its week 1g 00s, 30 buyers in 8 hours)", "enough buyers: one number")
+    H.eq(Text({ sell = 52252, listAt = 62617, capped = 72982, history = 52252, buyers8 = 1, usualDays = 7 }), M(62617)
+        .. "  (cheapest now 7g 29s, its week 5g 22s); counted at 5g 22s: 1 buyer in 8 hours", "too few: both")
+    H.eq(Text({ sell = 52252, listAt = 62617, capped = 72982, history = 52252, buyers8 = 1, usualDays = 5 }), M(62617)
+        .. "  (cheapest now 7g 29s, its week 5g 22s from 5 days); counted at 5g 22s: 1 buyer in 8 hours", "from 5 days")
+    H.eq(Text({ sell = 10000, listAt = 12500, capped = 15000, history = 10000, buyers8 = 0, usualDays = 7, unlisted = true }), M(12500)
+        .. "  (last seen at 1g 50s, none listed now, its week 1g 00s); counted at 1g 00s: 0 buyers in 8 hours", "nobody lists it")
     H.same({ FM.UsualDaysText(4), FM.UsualDaysText(1), FM.UsualDaysText(7), FM.UsualDaysText(nil) },
         { " (from 4 days)", " (from 1 day)", "", "" }, "a usual price of fewer than 7 days")
 end)
@@ -389,6 +391,54 @@ H.test("row tooltips: a wait lists at its target in Sell", function()
     tt = Recorder()
     FM.TipPickSection(tt, "sell", { row = row, listAt = 50000 })
     H.eq(Uncolored(tt.lines[3].text), "List at:  " .. Uncolored(FM.MoneyShort(50000)) .. "  cheapest of others - 1c", "as on Craft")
+end)
+
+H.test("row tooltips: a pick into a risen market lists over what its units count at (FRV-783, FRV-784)", function()
+    local FM = Load()
+    local row = CraftRow()
+    -- the row's price for one unit, 5g + 0.5 x 0.4 x 3g; 3 units: 2 buyers for each, 0.2
+    row.sellSrc, row.capped, row.history, row.buyers8, row.sell, row.listAt = "blend", 80000, 50000, 6, 56000, 65000
+    local pick = { row = row, countAt = 53000, listAt = 65000, listUnits = 3 }
+    local tt = Recorder()
+    FM.TipPickSection(tt, "sell", pick)
+    H.eq(Uncolored(tt.lines[3].text), "List at:  " .. Uncolored(FM.MoneyShort(65000)) .. "  between its week and the cheapest now", "Sell")
+    tt = Recorder()
+    FM.TipPickSection(tt, "result", pick)
+    H.eq(Uncolored(tt.lines[4].text), "After the 5% AH cut:  " .. Uncolored(FM.MoneyShort(50350)), "Result per craft at 5g 30s")
+    H.same({ row.sell, row.net }, { 56000, 47500 }, "the row is left as it was")
+end)
+
+H.test("row tooltips: a pick into a risen market keeps the lost deposit in its break-even (FRV-784)", function()
+    local FM = Load()
+    local row = CraftRow()
+    row.sellSrc, row.capped, row.history, row.buyers8, row.sell, row.listAt = "blend", 80000, 50000, 6, 56000, 65000
+    row.depUnit, row.depHours = 950, 8
+    local tt = Recorder()
+    FM.TipPickSection(tt, "result", { row = row, countAt = 53000, listAt = 65000, listUnits = 3 })
+    local lines = {}
+    for _, line in ipairs(tt.lines) do lines[#lines + 1] = Uncolored(line.text or "") end
+    local text = table.concat(lines, "\n")
+    -- its cost after the cut and the deposit after the cut: 4000 / 0.95 + 950 / 0.95
+    local want = "Break-even today:  " .. Uncolored(FM.MoneyShort(4000 / 0.95 + 1000))
+    H.eq(text:find(want, 1, true) ~= nil, true, want .. " in " .. text)
+end)
+
+H.test("row tooltips: Last 3 days says so where it is not the list price's range (FRV-783)", function()
+    local FM = Load()
+    local function Last(change)
+        local row, tt = CraftRow(), Recorder()
+        if change then change(row) end
+        FM.TipSell(tt, row)
+        for _, line in ipairs(tt.lines) do
+            local text = Uncolored(line.text or "")
+            if text:find("Last 3 days", 1, true) then return text end
+        end
+    end
+    local range = "Last 3 days:  " .. Uncolored(FM.MoneyShort(48000)) .. " - " .. Uncolored(FM.MoneyShort(52000))
+    H.eq(Last(), range, "the list price's")
+    H.eq(Last(function(row)
+        row.sellSrc, row.capped, row.history, row.buyers8, row.listAt = "blend", 80000, 50000, 0, 65000
+    end), range .. "  what a unit counted at", "in a risen market")
 end)
 
 -- FRV-424: a craft whose material has no price says what to do: no vendor of it was opened yet, or, where QuestieDB names

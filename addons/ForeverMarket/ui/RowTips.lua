@@ -354,15 +354,17 @@ function FM.RefNote(m)
     return string_format(" (%dh average; now %s%s)", math_ceil(m.refHours - 0.01), Money(m.now), GREY)
 end
 
--- The list price of a row and how it was worked out
+-- The price a row's item is listed at and how it was worked out
 function FM.TipSellText(row)
     if not row.sell then return RED .. "no price yet|r" .. GREY .. " (nobody lists it)|r" end
     if row.sellSrc == "own" then return Money(row.sell) .. GREY .. "  only yours are listed|r" end
     if row.sellSrc == "last" then return Money(row.sell) .. GREY .. "  last seen, none listed now|r" end
     if row.sellSrc == "blend" then
-        -- a craft whose price now is over its last days (FRV-780, trade/Calc.lua JudgeSell): what it counts at and why
-        return Money(row.sell) .. GREY .. "  " .. FM.JudgedText(row.sell, row.capped, row.history, row.buyers8,
-            row.usualDays, row.unlisted) .. "|r"
+        -- a craft whose price now is over its last days (trade/Calc.lua JudgeSell): what to list it at (FRV-783) and,
+        -- where that is less, what its profit counts it at (FRV-780)
+        local listAt = row.listAt or row.sell
+        return Money(listAt) .. GREY .. "  " .. FM.RisenText(row.capped, row.history, row.buyers8, row.usualDays, row.unlisted,
+            row.sell < listAt and row.sell or nil) .. "|r"
     end
     if row.sellSrc == "usual" then
         -- a vendor row: the AH's price it was capped from (row.ahSell, FRV-343); none known, no "now"
@@ -1104,14 +1106,15 @@ function FM.TipResult(tt, row, pick, learn)
 end
 
 -- Sell: the price to list at and how it was worked out (listText: a tooltip's own, else the row's), the range of the
--- list price in the last 3 days
+-- price a unit counted at in the last 3 days: the list price's, but in a risen market, where the line says so (FRV-783)
 function FM.TipSell(tt, row, listText)
     FM.TipSection(tt, "sell")
     Header(tt, "Sell")
     Line(tt, "List at", listText or FM.TipSellText(row))
     if row.sellMin and row.sellMax and (row.avgN or 0) > 1 then
         -- (without its scans' count since FRV-547)
-        Line(tt, "Last 3 days", Money(row.sellMin) .. " - " .. Money(row.sellMax))
+        Line(tt, "Last 3 days", Money(row.sellMin) .. " - " .. Money(row.sellMax)
+            .. (row.listAt and row.listAt ~= row.sell and GREY .. "  what a unit counted at|r" or ""))
     end
 end
 
@@ -1228,11 +1231,22 @@ function FM.TipPickSection(tt, id, pick)
     elseif id == "materials" then
         FM.TipMaterials(tt, row, pick)
     elseif id == "result" then
+        -- a pick into a risen market counts at the price for its units (FRV-784), its row at the price for one
+        local countAt = not pick.wait and row.craft and row.parts and FM.CountAt(row, pick.listUnits) or row.sell
+        if countAt ~= row.sell then
+            local counted = {}
+            for k, v in pairs(row) do counted[k] = v end
+            counted.sell, counted.payback = countAt, nil
+            row = FM.DeriveCraft(counted)
+        end
         FM.TipResult(tt, row, pick)
     elseif id == "sell" then
-        -- a wait lists at its target price once the price is back (its Why wait says when)
+        -- a wait lists at its target price once the price is back (its Why wait says when); a pick into a risen market
+        -- over what it counts at (its Price risen line names the numbers)
         local listText
-        if pick.listAt and pick.listAt ~= row.sell then
+        if pick.countAt then
+            listText = Money(pick.listAt) .. GREY .. (pick.listAt > pick.countAt and "  between its week and the cheapest now" or "") .. "|r"
+        elseif pick.listAt and pick.listAt ~= row.sell then
             listText = Money(pick.listAt) .. GREY .. (pick.wait and "  the target, once the price is back" or "") .. "|r"
         end
         FM.TipSell(tt, row, listText)
