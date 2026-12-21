@@ -3,14 +3,13 @@ local _, ns = ...
 -- The plan window (FRV-681): a status bar (Honor against its cap, rank, marks), the list of the plan on the left (the
 -- aim, the steps after it, the picks not bought with Honor, the rewards owned, those left out) and the selected reward
 -- on the right. Opened by /fpg, the key binding and the Jim's Forever AddOns menu. It only draws what Planner.lua and
--- Advice.lua say and holds nothing protected, so it may open in a fight. Tabs: one entry of TABS each, later tickets
--- add theirs.
+-- Advice.lua say and holds nothing protected, so it may open in a fight. Tabs: one entry of TABS each; the
+-- Battlegrounds tab is StatsTab.lua.
 
 local L = ns.L
 
 local ipairs = ipairs
 local math_max = math.max
-local math_min = math.min
 local pairs = pairs
 local pcall = pcall
 local type = type
@@ -27,8 +26,9 @@ local LIST_W = 400
 local ROW_H, HEADER_H, ICON = 36, 24, 28
 local BAR_H = 16
 
-local ORANGE, RED, GREY = { 1, 0.5, 0 }, { 1, 0.1, 0.1 }, { 0.6, 0.6, 0.6 }
-local HONOR_COLOR, RANK_COLOR, MARK_COLOR = { 0.65, 0.1, 0.1 }, { 0.15, 0.35, 0.7 }, { 0.2, 0.5, 0.25 }
+local ORANGE, RED, GREY = ns.TEXT_COLORS.ORANGE, ns.TEXT_COLORS.RED, ns.TEXT_COLORS.GREY
+-- The parts of Widgets.lua
+local Text, CreateBar, SetBar, SetTip, SetItemIcon = ns.CreateText, ns.CreateBar, ns.SetBar, ns.SetTip, ns.SetItemIcon
 
 local frame
 -- The reward the player clicked, nil: the aim
@@ -41,59 +41,6 @@ local Refresh
 --------------------------------------------------------------------------------
 -- Small parts
 --------------------------------------------------------------------------------
-
-local function Text(parent, font, width)
-    local text = parent:CreateFontString(nil, "ARTWORK", font)
-    text:SetJustifyH("LEFT")
-    if width then
-        text:SetWidth(width)
-    end
-    return text
-end
-
--- A bar with its text in the middle
-local function CreateBar(parent, width, color)
-    local bar = CreateFrame("StatusBar", nil, parent)
-    bar:SetSize(width, BAR_H)
-    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-    bar.color = color
-    local back = bar:CreateTexture(nil, "BACKGROUND")
-    back:SetAllPoints()
-    back:SetColorTexture(0, 0, 0, 0.5)
-    bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    bar.text:SetPoint("CENTER")
-    return bar
-end
-
--- Fill a bar; warn: orange instead of its own color
-local function SetBar(bar, have, need, text, warn)
-    local color = warn and ORANGE or bar.color
-    bar:SetMinMaxValues(0, math_max(1, need or 1))
-    bar:SetValue(math_min(have or 0, math_max(1, need or 1)))
-    bar:SetStatusBarColor(color[1], color[2], color[3])
-    bar.text:SetText(text)
-    bar:Show()
-end
-
--- A line of plain text as the tooltip of a frame, none while text() gives nil
-local function SetTip(owner, text)
-    owner:EnableMouse(true)
-    owner:SetScript("OnEnter", function(self)
-        local tip = text()
-        if tip then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(tip, nil, nil, nil, nil, true)
-            GameTooltip:Show()
-        end
-    end)
-    owner:SetScript("OnLeave", function()
-        GameTooltip:Hide()
-    end)
-end
-
-local function SetItemIcon(texture, id)
-    texture:SetTexture(ns.Ask(C_Item and C_Item.GetItemIconByID, id) or "Interface\\Icons\\INV_Misc_QuestionMark")
-end
 
 local function Points(gain)
     return string_format("%.1f", gain)
@@ -111,12 +58,12 @@ local function CreateStatus(f)
     local status = CreateFrame("Frame", nil, f)
     status:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -32)
     status:SetSize(W - 32, 60)
-    status.honor = CreateBar(status, 362, HONOR_COLOR)
+    status.honor = CreateBar(status, 362, BAR_H, ns.BAR_COLORS.honor)
     status.honor:SetPoint("TOPLEFT")
     SetTip(status.honor, function()
         return shown.status and shown.status.honorFull and L.WINDOW_HONOR_FULL
     end)
-    status.rank = CreateBar(status, 362, RANK_COLOR)
+    status.rank = CreateBar(status, 362, BAR_H, ns.BAR_COLORS.rank)
     status.rank:SetPoint("TOPRIGHT")
     status.marks = {}
     for i, mark in ipairs(ns.MARKS) do
@@ -562,38 +509,19 @@ local function DetailLines(id, step, before)
     return lines
 end
 
--- What a step needs against what is there now, as bars: { name, have, need, color }
-local function Needs(step)
-    local needs, status = {}, shown.status
-    if step.price.honor > 0 then
-        needs[1] = { L.WINDOW_NEEDS_HONOR, status.honor or 0, step.price.honor, HONOR_COLOR }
-    end
-    for _, mark in ipairs(status.marks) do
-        local need = step.price.marks[mark.item]
-        if need then
-            needs[#needs + 1] = { string_format(L.WINDOW_NEEDS_MARKS, L.BATTLEGROUNDS[mark.battleground]), mark.count,
-                need, MARK_COLOR }
-        end
-    end
-    if step.rank > 0 then
-        needs[#needs + 1] = { L.WINDOW_NEEDS_RANK, shown.level, step.rank, RANK_COLOR }
-    end
-    return needs
-end
-
--- The same for a pick not bought with Honor
+-- What a pick not bought with Honor needs, as ns.StepNeeds has it for a step
 local function PickNeeds(pick)
     local progress = pick.progress
     if pick.state == "owned" or progress.done or progress.need == 0 then
         return {}
     end
-    local name, color = L.WINDOW_NEEDS_REPUTATION, HONOR_COLOR
+    local name, kind = L.WINDOW_NEEDS_REPUTATION, "honor"
     if progress.source == "real" then
-        name, color = L.WINDOW_NEEDS_REALS, MARK_COLOR
+        name, kind = L.WINDOW_NEEDS_REALS, "mark"
     elseif progress.quest then
-        name, color = progress.quest.itemName, MARK_COLOR
+        name, kind = progress.quest.itemName, "mark"
     end
-    return { { name, progress.have, progress.need, color } }
+    return { { kind = kind, name = name, have = progress.have, need = progress.need } }
 end
 
 local DETAIL_W = W - LIST_W - 50
@@ -617,7 +545,7 @@ local function CreateDetail(tab)
         need:SetSize(DETAIL_W, BAR_H)
         need.name = Text(need, "GameFontHighlightSmall", 130)
         need.name:SetPoint("LEFT")
-        need.bar = CreateBar(need, DETAIL_W - 135, HONOR_COLOR)
+        need.bar = CreateBar(need, DETAIL_W - 135, BAR_H, ns.BAR_COLORS.honor)
         need.bar:SetPoint("LEFT", need, "LEFT", 135, 0)
         detail.needs[i] = need
     end
@@ -662,16 +590,16 @@ local function RefreshDetail(tab)
     for i = #lines + 1, #detail.lines do
         detail.lines[i]:Hide()
     end
-    local needs = pick and PickNeeds(pick) or step and Needs(step) or {}
+    local needs = pick and PickNeeds(pick) or step and ns.StepNeeds(step, shown.status) or {}
     y = y + 4
     for i, row in ipairs(detail.needs) do
         local need = needs[i]
         row:SetShown(need ~= nil)
         if need then
-            row.name:SetText(need[1])
-            row.bar.color = need[4]
-            SetBar(row.bar, need[2], need[3], string_format(L.WINDOW_NEEDS, ns.Thousands(need[2]),
-                ns.Thousands(need[3])))
+            row.name:SetText(need.name)
+            row.bar.color = ns.BAR_COLORS[need.kind]
+            SetBar(row.bar, need.have, need.need, string_format(L.WINDOW_NEEDS, ns.Thousands(need.have),
+                ns.Thousands(need.need)))
             row:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, -y)
             y = y + BAR_H + 5
         end
@@ -734,7 +662,10 @@ end
 -- The tabs at the window's bottom edge, left to right: name, create(tab) once, refresh(tab) while it is shown and there
 -- is a plan
 local TABS = {
-    { name = L.TAB_PLAN, create = CreatePlanTab, refresh = RefreshPlanTab }
+    { name = L.TAB_PLAN, create = CreatePlanTab, refresh = RefreshPlanTab },
+    { name = L.TAB_BATTLEGROUNDS, create = ns.CreateStatsTab, refresh = function(tab)
+        ns.RefreshStatsTab(tab, shown)
+    end }
 }
 local current = 1
 
@@ -814,6 +745,11 @@ Refresh = function()
         shown.confirmed = AnyConfirmed(char)
         TABS[current].refresh(frame.pages[current])
     end
+end
+
+-- Draw the window again, if it is open
+function ns.RefreshWindow()
+    Refresh()
 end
 
 -- The gear beside the close button: the settings page

@@ -4,7 +4,7 @@ local L = ns.L
 
 -- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> PvP Gearing: enable, the settings of the plan
 -- (the PvP trinket first, the picks not bought with Honor, what values the items), where to buy an item on its tooltip,
--- and the alerts. The whole page is FRV-688
+-- the alerts, the tracker, the plan's line on tooltips and the queue in the statistics. The whole page is FRV-688
 
 local ipairs = ipairs
 local CreateFrame = CreateFrame
@@ -17,6 +17,19 @@ local category
 local enabledBox, trinketBox, picksBox, soldByBox, weightsLabel, weightsDropdown
 -- [an alert's setting] = its checkbox
 local alertBoxes = {}
+-- The options of ns.SetOption, top to bottom, of = the one it goes with; [setting] = its checkbox or slider
+local OPTIONS = {
+    { key = "showTracker" },
+    { key = "lockTracker", of = "showTracker" },
+    { key = "hideTrackerInCombat", of = "showTracker" },
+    { key = "trackerScale", of = "showTracker" },
+    { key = "trackerOpacity", of = "showTracker" },
+    { key = "planTooltip" },
+    { key = "queueTime" }
+}
+local optionControls = {}
+-- True while the saved values are written into the sliders, which is no change by the player
+local refreshing = false
 
 -- Open this AddOn's page (not possible in combat)
 function ns.OpenSettings()
@@ -85,6 +98,44 @@ local function CreateCheckbox(name, x, y, text, onClick)
     return checkbox
 end
 
+-- Create a slider for a setting of ns.LIMITS, its name and value above it
+local function CreateSlider(name, x, y, key)
+    local limit = ns.LIMITS[key]
+    local slider = CreateFrame("Slider", name, panel, "UISliderTemplateWithLabels")
+    slider:SetSize(190, 17)
+    slider:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y)
+    slider:SetMinMaxValues(limit.min, limit.max)
+    slider:SetValueStep(limit.step)
+    slider:SetObeyStepOnDrag(true)
+    slider.Low:SetText(limit.min .. "%")
+    slider.High:SetText(limit.max .. "%")
+    slider:SetScript("OnValueChanged", function(_, value)
+        if not refreshing then
+            ns.SetOption(key, value)
+        end
+    end)
+    return slider
+end
+
+local function RefreshOptions(enabled)
+    local db = ns.GetDB()
+    refreshing = true
+    for _, option in ipairs(OPTIONS) do
+        local control = optionControls[option.key]
+        local usable = enabled and (not option.of or db[option.of])
+        if ns.LIMITS[option.key] then
+            control:SetValue(db[option.key])
+            -- the saved number: one typed in the chat may lie between two of the slider's steps
+            control.Text:SetText(string.format(L.SETTINGS_PERCENT, L.OPTION_NAMES[option.key], db[option.key]))
+        else
+            control:SetChecked(db[option.key])
+        end
+        control:SetEnabled(usable)
+        control.Text:SetFontObject(usable and "GameFontHighlight" or "GameFontDisable")
+    end
+    refreshing = false
+end
+
 -- Sync every control with the saved settings
 local function RefreshSettingsPanel()
     local enabled = ns.GetDB().enabled
@@ -111,6 +162,7 @@ local function RefreshSettingsPanel()
         box:SetEnabled(usable)
         box.Text:SetFontObject(usable and "GameFontHighlight" or "GameFontDisable")
     end
+    RefreshOptions(enabled)
 end
 
 -- Everything back to its default: "Defaults" and the Settings panel's "Restore All Defaults"
@@ -123,6 +175,9 @@ local function RestoreDefaults()
     ns.SetSoldByTooltip(ns.DEFAULTS.soldByTooltip)
     for _, alert in ipairs(ns.ALERTS) do
         ns.SetAlert(alert.key, ns.DEFAULTS[alert.key])
+    end
+    for _, option in ipairs(OPTIONS) do
+        ns.SetOption(option.key, ns.DEFAULTS[option.key])
     end
     ns.SetWeights(nil)
 end
@@ -189,6 +244,23 @@ local function RegisterSettingsPanel()
             -238 - i * 28, L.ALERT_NAMES[alert.name], function(on)
                 ns.SetAlert(alert.key, on)
             end)
+    end
+
+    -- the second column, beside the alerts
+    local display, y = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalMed3"), -266
+    display:SetPoint("TOPLEFT", panel, "TOPLEFT", 322, -242)
+    display:SetText(L.SETTINGS_DISPLAY)
+    for _, option in ipairs(OPTIONS) do
+        local name, x = "ForeverPvPGearingSettings" .. option.key, option.of and 350 or 332
+        if ns.LIMITS[option.key] then
+            optionControls[option.key] = CreateSlider(name, x + 6, y - 20, option.key)
+            y = y - 56
+        else
+            optionControls[option.key] = CreateCheckbox(name, x, y, L.OPTION_NAMES[option.key], function(on)
+                ns.SetOption(option.key, on)
+            end)
+            y = y - 28
+        end
     end
 
     -- optional Settings callbacks: refresh when shown, "Restore All Defaults"

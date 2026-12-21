@@ -10,6 +10,7 @@ local _, ns = ...
 local L = ns.L
 local COLOR = ns.COLOR
 local IsSecret = ns.IsSecret
+local Short = ns.ShortNumber
 
 local date = date
 local ipairs = ipairs
@@ -324,11 +325,6 @@ end)
 --------------------------------------------------------------------------------
 -- /fpg games, /fpg rates
 --------------------------------------------------------------------------------
-
--- 0.5 as "0.5", 12.34 as "12"
-local function Short(number)
-    return number < 10 and (string_format("%.1f", number):gsub("%.0$", "")) or ns.Thousands(number)
-end
 
 local function Minutes(seconds)
     return string_format(L.MINUTES, math_floor(seconds / 60 + 0.5))

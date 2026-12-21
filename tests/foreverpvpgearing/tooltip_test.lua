@@ -3,7 +3,8 @@ local P = require("pvp_client")
 
 -- ForeverPvPGearing's "Sold by" block on a PvP item's tooltip (FRV-775): its lines (ns.SoldByLines, Advice.lua), short
 -- for every item, then Tooltip.lua on a client that builds item tooltips as TooltipDataHandler.lua does (the pre-calls,
--- the lines, the post-calls), with and without a ForeverArtisan that adds its own "Sold by" as its Finder.lua does.
+-- the lines, the post-calls), with and without a ForeverArtisan that adds its own "Sold by" as its Finder.lua does; and
+-- the item's place in the plan below it (FRV-687).
 
 local ARATHI = 20559
 local HANDS, HANDS_EPIC, TRINKET, BOW, HANDS_SEAL = 272715, 272772, 274445, 272841, 275239
@@ -176,6 +177,39 @@ H.test("the setting off, or the AddOn: no block, and ForeverArtisan's line stays
     env.ForeverPvPGearingSettingsDefaults.scripts.OnClick()
     H.eq(box.checked, true, "Defaults")
     H.same(env.Build(env.GameTooltip, HANDS), BLOCK, "on again")
+    env.SlashCmdList["FPG"]("off")
+    H.same(env.Build(env.GameTooltip, HANDS), { "Sold by FA" }, "the AddOn off")
+end)
+
+H.test("the item's place in the plan stands below the block, for items of the plan only", function()
+    local me = "6842-Elfiehu Ntress"
+    local ns, env = P.Load(nil, { characters = { [me] = { pin = HANDS } } }, function(client)
+        Client(true)(client)
+        client.C_CurrencyInfo = { GetCurrencyInfo = function(id)
+            return id == 1792 and { quantity = 5300, maxQuantity = 25000 } or nil
+        end }
+        client.C_Item = {
+            GetItemInfo = function(id) return "Item " .. id, "|Hitem:" .. id .. "::::|h[Item]|h", 3 end,
+            GetItemStats = function() return { ITEM_MOD_AGILITY_SHORT = 5 } end
+        }
+    end)
+    H.same(env.Build(env.GameTooltip, HANDS), BLOCK, "no plan yet")
+    env.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+    env.Advance(12)
+    local line = "PvP Gearing: your aim, 2,200 Honor and 10 Warsong Gulch marks to go"
+    H.same(env.Build(env.GameTooltip, HANDS), { BLOCK[1], BLOCK[2], BLOCK[3], line }, "the aim")
+    H.eq(env.GameTooltip.wraps, true, "it wraps")
+    H.same(env.Build(env.ItemRefTooltip, HANDS), { BLOCK[1], BLOCK[2], BLOCK[3], line }, "its link in the chat")
+    H.same(env.Build(env.ShoppingTooltip1, HANDS), {}, "the worn item's tooltip")
+    H.same(env.Build(env.GameTooltip, LINEN), { "Sold by FA" }, "a normal item")
+    H.same(env.Build(env.GameTooltip, P.SECRET), { "Sold by FA" }, "a hidden item")
+    -- each switch turns off its own lines
+    ns.SetSoldByTooltip(false)
+    H.same(env.Build(env.GameTooltip, HANDS), { "Sold by FA", line }, "without the block")
+    ns.SetSoldByTooltip(true)
+    env.SlashCmdList["FPG"]("tooltip")
+    H.same(env.Build(env.GameTooltip, HANDS), BLOCK, "without the line")
+    env.SlashCmdList["FPG"]("tooltip")
     env.SlashCmdList["FPG"]("off")
     H.same(env.Build(env.GameTooltip, HANDS), { "Sold by FA" }, "the AddOn off")
 end)

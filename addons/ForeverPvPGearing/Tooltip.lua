@@ -3,6 +3,7 @@ local _, ns = ...
 -- Where a PvP item is sold and for what, on its tooltip (FRV-775): the lines of ns.SoldByLines (Advice.lua) on the game's
 -- tooltip and on that of a link in the chat. ForeverArtisan (its Trade Contacts) says the same of a vendor the player has
 -- met in one line so long that it stretches the tooltip: for these items, and only these, its "Sold by" stays away.
+-- Below it stands the item's place in the plan (FRV-687, ns.PlanTipLine), on the epic pieces too, which nobody sells.
 
 local ipairs = ipairs
 local type = type
@@ -31,6 +32,26 @@ local function LinesOf(data)
     return ns.SoldByLines(id, faction, store and store.prices)
 end
 
+-- The plan as it was told last: a tooltip never has it made, also not in a fight
+local plan
+ns.OnPlanChanged(function(now)
+    plan = now
+end)
+
+-- The line of the item's place in the plan, nil for any other item, for one that is owned, and while the setting or the
+-- AddOn is off
+local function PlanLineOf(data)
+    local db = ns.GetDB()
+    if not (plan and db.enabled and db.planTooltip) or ns.IsSecret(data) or type(data) ~= "table" then
+        return nil
+    end
+    local id, char = ns.Number(data.id), ns.GetCharacter()
+    if not (id and char) or not (ns.ITEMS[id] or ns.KindOf(id)) then
+        return nil
+    end
+    return ns.PlanTipLine(id, plan, char)
+end
+
 -- Before a tooltip's lines: is it one of ours? Returns nothing, a true would stop the tooltip
 local function OnBeforeItem(tooltip, data)
     if IsItemTooltip(tooltip) then
@@ -40,7 +61,14 @@ end
 
 -- After the item's own lines. They wrap, so none makes the tooltip wider
 local function OnAfterItem(tooltip, data)
-    for _, line in ipairs(IsItemTooltip(tooltip) and LinesOf(data) or {}) do
+    if not IsItemTooltip(tooltip) then
+        return
+    end
+    for _, line in ipairs(LinesOf(data) or {}) do
+        tooltip:AddLine(line, 1, 1, 0, true)
+    end
+    local line = PlanLineOf(data)
+    if line then
         tooltip:AddLine(line, 1, 1, 0, true)
     end
 end

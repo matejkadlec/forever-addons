@@ -47,7 +47,7 @@ function P.Load(settings, data, before)
         local create = env.CreateFrame
         env.CreateFrame = function(...)
             local frame = create(...)
-            frame.Text = create()
+            frame.Text, frame.Low, frame.High = create(), create(), create()
             -- as in the client: showing a hidden frame runs its OnShow
             function frame:Show()
                 local was = self.shown
