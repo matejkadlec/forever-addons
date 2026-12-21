@@ -169,6 +169,32 @@ for _, market in ipairs(MARKETS) do
     end)
 end
 
+-- One place for a new craft (Crafting diversity 1): the belts take leather from your bags, and what they leave decides whether
+-- the cured leather comes in as a craft of what you hold. No pick while too little is left, it is one once more arrives
+-- (review round 1 of PR 316: a material the belts had taken from was not noted, so the old "no pick" came back)
+for _, scene in ipairs({ { picks = 2, leather = 87 }, { picks = 3, leather = 87 }, { picks = 2, leather = 54 }, { picks = 1, leather = 60 } }) do
+    H.test(string.format("kept pieces: what the plan's picks leave of a material, %d picks, %d leather", scene.picks, scene.leather), function()
+        local worlds, new = {}, 0
+        for i = 1, 2 do
+            local w = W.Load(nil, { [M.LEATHER] = scene.leather })
+            if i == 2 then Forget(w.FM) end
+            local s = w.FM.GetSettings()
+            s.tablePicksDynamic, s.tableInvestPicks = false, scene.picks
+            s.craftDiversity, w.FM.TableFilters("picks").craftDiversity = 1, 1
+            w.FM.RequestPass("refresh")
+            W.Settle(w)
+            worlds[i] = w
+        end
+        for i, n in ipairs({ 1, 2, 30, 3, 60 }) do
+            for _, w in ipairs(worlds) do W.Loot(w, M.LEATHER, n) end
+            H.eq(Differ(Plan(worlds[1]), Plan(worlds[2])), nil, "loot " .. i .. ", " .. n .. " leather")
+            H.eq(W.LastPass(worlds[1]).flags, W.LastPass(worlds[2]).flags, "loot " .. i .. ": held or a new plan")
+            if W.LastPass(worlds[1]).flags:find("p", 1, true) then new = new + 1 end
+        end
+        if scene.picks > 1 then H.eq(new >= 1, true, "a new plan once enough is left") end
+    end)
+end
+
 H.test("kept pieces: fewer candidates are judged with them", function()
     H.eq(judged[1] < judged[2], true, judged[1] .. " of " .. judged[2])
 end)

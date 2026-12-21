@@ -1245,7 +1245,9 @@ end
 local function Take(key, n, part, trial, depth)
     local value, capital = 0, 0
     local spare = Sum(trial, "made", key) - Sum(trial, "fromMade", key)
-    local have = (P.stockLeft[FM.PicksStockKey(key)] or StockOf(key)) - Sum(trial, "stock", key) + Sum(trial, "made", key)
+    local sk = FM.PicksStockKey(key)
+    if P.asked then P.asked[sk] = true end -- (what the plan's picks left of it too, which StockOf is not asked for)
+    local have = (P.stockLeft[sk] or StockOf(key)) - Sum(trial, "stock", key) + Sum(trial, "made", key)
     if have > 0 then
         local take = math_min(have, n)
         trial.stock[key] = (trial.stock[key] or 0) + take
