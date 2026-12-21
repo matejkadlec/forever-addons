@@ -2,14 +2,16 @@
 -- Rules:
 --   * a plan asked for alone (the first view of Picks; until FRV-673 a changed input, too) makes only the plan: the pass
 --     starts at your set picks' rows (step 12) and keeps the rows of the pass before, while everything those rows are made
---     of is as it was at that pass's start and they are at most 10 minutes old. Its rows and its plan are those of a whole
---     pass at the same moment
+--     of is as it was at that pass's start. Its rows and its plan are those of a whole pass at the same moment
 --   * what the rows are made of (FM.RowsSignature): the realm's data and its snapshot, the character, the recipes and
---     vendors, the counters of your listings, posts, sale mails, bags, recipes, visits, reputation, the market's data and
---     the item data the client had not loaded, and the settings of FM.ROW_SETTINGS, by value. One of them changed: the
---     whole pass
+--     vendors, the counters of your listings, posts, sale mails, recipes, visits, reputation, the market's data and
+--     the item data the client had not loaded, the units of yours the rows asked for (the turn-ins of a reputation route),
+--     the step of the time and the settings of FM.ROW_SETTINGS, by value. One of them changed: the whole pass
+--   * the step of the time (FM.RowsStep, FRV-767; until 1.209 the rows stood 10 minutes): it changes when a scan leaves one
+--     of the windows the rows count over (8, 12, 24, 72 hours) and with the day
 --   * the steps before the plan read no other setting than those of FM.ROW_SETTINGS, and each of those
---   * Refresh, a new snapshot and what a game event asks for compute everything, whatever changed
+--   * Refresh, a new snapshot and what a game event asks for compute everything, whatever changed (mail, bags, a purchase
+--     and a craft: holdingsplan_test.lua)
 --   * a request while a pass runs: tradequeue_test.lua
 --   * a setting the rows do not read and an AH search raise FM.dataVersion (the tooltips' and windows' caches) but not
 --     FM.RowsVersion
@@ -37,6 +39,11 @@ local function Ran(FM)
     local first
     for _, s in ipairs(record.steps) do first = math.min(first or s[1], s[1]) end
     return first, record.flags:find("k", 1, true) ~= nil
+end
+
+-- The minute the AddOn counts a moment as
+local function Minutes(FM, seconds)
+    return math.floor((seconds - FM.EPOCH) / 60)
 end
 
 local function Kept(FM, what)
@@ -153,7 +160,8 @@ local PARTS = {
     listings = function(FM) FM.listingsVersion = (FM.listingsVersion or 0) + 1 end,
     posts = function(FM) FM.postsVersion = (FM.postsVersion or 0) + 1 end,
     sales = function(FM) FM.R().invoices = { "a sale mail" } end,
-    stock = function(FM) FM.stockVersion = (FM.stockVersion or 0) + 1 end,
+    held = function(FM) FM.trade.rowsOf.held["|" .. M.LEATHER] = 7 end, -- the rows asked for a leather you held 7 of
+    step = function(FM) FM.R().scans = { "r" .. FM.Stamp(FM.Now() - 80 * 3600) .. ",fm" } end, -- a scan out of every window
     recipes = function(FM) FM.recipesVersion = (FM.recipesVersion or 0) + 1 end,
     visits = function(_, env) env.FireEvent("TRAINER_SHOW") end,
     reputation = function(_, env) env.FireEvent("UPDATE_FACTION") end,
@@ -183,7 +191,7 @@ H.test("plan on kept rows: any part of what the rows are made of changed compute
         H.eq(type(PARTS[name]), "function", "a change for the part " .. name)
         n = n + 1
     end
-    H.eq(n, 20, "every part (one that is nil counts as missing)")
+    H.eq(n, 21, "every part (one that is nil counts as missing)")
     for name, change in pairs(PARTS) do
         local FM, env = Load()
         H.eq(FM.RowsStand(FM.trade, env.clock), true, "the rows stand")
@@ -198,20 +206,50 @@ H.test("plan on kept rows: any part of what the rows are made of changed compute
     end
 end)
 
-H.test("plan on kept rows: rows of over 10 minutes, of a clock set back or of a failed pass are made again", function()
+H.test("plan on kept rows: the rows stand until a scan leaves a window they count over or a day begins", function()
     local FM, env = Load()
-    env.clock = env.clock + 600
-    H.eq(FM.RowsStand(FM.trade, env.clock), true, "10 minutes")
-    -- a plan on them does not make them younger
+    -- the realm's scans, by their minutes ago
+    local function Scans(...)
+        local scans = {}
+        for i, ago in ipairs({ ... }) do scans[i] = "r" .. FM.Stamp(env.clock - ago * 60) .. ",fm" end
+        FM.R().scans = scans
+    end
+    local start = env.clock
+    Scans(73 * 60, 72 * 60 - 30, 24 * 60 - 50, 12 * 60 - 70, 8 * 60 - 90, 10)
+    FM.RequestPass("refresh")
+    M.Settle(FM, env)
+    -- each minute of two hours: the rows stand exactly while no scan crosses a window's edge
+    local steps, was = {}, FM.RowsStep(Minutes(FM, env.clock))
+    for minute = 1, 120 do
+        local step = FM.RowsStep(Minutes(FM, start + minute * 60))
+        if step ~= was then steps[#steps + 1] = minute end
+        was = step
+    end
+    H.same(steps, { 30, 31, 50, 70, 90 }, "the 72 hours (their last minute counts whole), 24, 12 and 8 hours")
+    env.clock = start + 29 * 60 + 59
+    H.eq(FM.RowsStand(FM.trade, env.clock), true, "just under half an hour")
     FM.RequestPass("inputs")
     M.Settle(FM, env)
-    Kept(FM, "at 10 minutes")
-    env.clock = env.clock + 1
-    H.eq(FM.RowsStand(FM.trade, env.clock), false, "10 minutes and a second")
+    Kept(FM, "half an hour old")
+    env.clock = start + 30 * 60
+    H.eq(FM.RowsStand(FM.trade, env.clock), false, "a scan left the 72 hours")
     FM.RequestPass("inputs")
     M.Settle(FM, env)
-    Whole(FM, "over 10 minutes")
+    Whole(FM, "after it")
     H.eq(FM.RowsStand(FM.trade, env.clock - 1), false, "a clock set back")
+    H.eq(FM.RowsStep(Minutes(FM, start - 11 * 60)) ~= FM.RowsStep(Minutes(FM, start - 10 * 60)), true, "a scan still to come")
+    -- without a scan the day alone counts
+    FM.R().scans = nil
+    local day = FM.UsualDay(start)
+    local midnight = start
+    while FM.UsualDay(midnight) == day do midnight = midnight + 60 end
+    H.eq(FM.RowsStep(Minutes(FM, midnight - 60)) == FM.RowsStep(Minutes(FM, start)), true, "the same day")
+    H.eq(FM.RowsStep(Minutes(FM, midnight)) ~= FM.RowsStep(Minutes(FM, midnight - 60)), true, "the next one")
+end)
+
+H.test("plan on kept rows: rows of a failed pass, of none or of an empty one do not stand", function()
+    local FM, env = Load()
+    H.eq(FM.RowsStand(FM.trade, env.clock), true, "the rows")
     FM.trade.err = "an error"
     H.eq(FM.RowsStand(FM.trade, env.clock), false, "a pass that failed")
     H.eq(FM.RowsStand({ empty = true }, env.clock), false, "no numbers")

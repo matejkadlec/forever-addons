@@ -1346,7 +1346,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   computing has run 0.2 s (`BUSY_DELAY`: a quick one shows nothing; 0.5 s for a plan alone, made on the rows shown, so it
   does not flash up for one, 1.169, FRV-565, `FM.TradeBusyDelay`) and goes as soon as the table is ready; a pass behind
   it in the same frame keeps it up. What brings it up: Refresh, a ticked trigger of
-  Auto-refresh and, on every tab but Picks, the first view of a session; on Picks only a plan being made (1.184, FRV-721,
+  Auto-refresh (not one that only reads the plan shown again, 1.210, FRV-768) and, on every tab but Picks, the first view of a session; on Picks only a plan being made (1.184, FRV-721,
   `FM.PlanPending`). What it follows: Picks, Craft, Flip, Learn and Items'
   Watchlist, Favorites and Ignored lists the pass of trade/Calc.lua ("Computing... 43%", `FM.TradeProgress`: its steps and the share of the one it is in, `FM.TradeBusySince`); Upgrades and the Gear views
   Pawn's scoring ("Scoring gear with Pawn... 611 / 3,338", "Waiting for the game's item data... 611 / 3,338" while only
@@ -1563,7 +1563,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   part of it you reach: over the last 14 days, of the items a character of yours has a recipe for and posted 3 times or
   more (single auctions; a stacking product's buyers would drown the gear's), the units you sold over those the rule
   counts from each item's first post in the window to now; nothing with fewer than 5 such items or 50 units sold, 10% to
-  100% (`FM.OWN_PACE`). The pass measures it at most once an hour (`FM.OwnPaceNow`, `FM.trade.ownPace`, `row.ownPace`).
+  100% (`FM.OWN_PACE`). The pass measures it once per step of the rows' time (`FM.OwnPaceNow`, `FM.RowsStep`, What a pass
+  computes; once an hour until 1.209; `FM.trade.ownPace`, `row.ownPace`).
   The days of Pays back (and of a reputation route) are the rule's over that factor; the crafts do not change, nor does
   Picks' own 3 days. The tooltip's Learn it says both: "Adds per day: 3g 10s at your pace (38% of always listed: 8g
   15s)", "8g 15s if always listed" while it is not known. Measured on the maintainer's data: 38% since 15 Nov (FRV-724),
@@ -2928,14 +2929,34 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       | --- | --- | --- |
       | **Deep scan** | `tableAutoScan` | a deep scan is saved; at once |
       | **Data feed import** | `tableAutoFeed` | newer AH data came from the data feed; at once |
-      | Mailbox opened or mail collected | `tableAutoMail` | the mailbox shows new AH mail, or items or gold were taken out of it |
+      | Mailbox opened or mail collected (holds the plan) | `tableAutoMail` | the mailbox shows new AH mail, or items or gold were taken out of it |
       | Game reload or login | `tableAutoLogin` | 5 s after login or `/reload`, in the background (What a pass computes); the plan saved at logout stays while nothing it reads changed |
       | **Filters changed** ("Picks inputs changed" until 1.198) | `tableAutoInputs` | what you set on a tab, 1.5 s after the last change: for Picks Invest, Profit, the count, the formula, profession, character, Rarities, its filters, an ignored item or a setting the plan is made with, on the rows shown (`FM.FollowInputs`); for the tab shown its own (`FM.FollowTabInputs`, below); what changed before it was ticked or before this session waits |
-      | Purchases | `tableAutoBuy` | bought at the AH, by hand or with the sniper (what a vendor sold you counts as Bags and bank) |
-      | Crafts | `tableAutoCraft` | a craft |
+      | Purchases (holds the plan) | `tableAutoBuy` | bought at the AH, by hand or with the sniper (what a vendor sold you counts as Bags and bank) |
+      | Crafts (holds the plan) | `tableAutoCraft` | a craft |
       | Your auctions | `tableAutoAuctions` | a post, a cancel, a sale or an ended auction; the AH's opening reads your auction list and can find one |
-      | Bags and bank | `tableAutoStock` | units of an item the numbers read came or left |
+      | Bags and bank (holds the plan) | `tableAutoStock` | units of an item the numbers read came or left |
       | **Recipes, skills and characters** | `tableAutoRecipes` | a recipe, skill, reputation, specialization or Legacy perk, or a character forgotten; a layer change can make the game send your recipes again, which counts when they changed |
+    * **What only changes what you hold keeps the plan** (1.210, FRV-767, FRV-768, the maintainer: "hold the plan, just
+      update the text from e.g. 'buy X' to 'use X from your bags'"; until 1.209 each made a whole new plan). After mail, a
+      change of your bags or bank, a purchase or a craft the plan shown is read again, a **light pass** (`FM.LightPass`,
+      What a pass computes):
+      * Its picks, their order, their numbers and the plan's time stay. Read again from what you have now: where each
+        pick's units come from (from your bags, in the mail, at another character, bought, crafted), its steps, Invest,
+        Expected and price to list at, the summary's gold, budget and needs, and the picks out of scope. No pick shows as
+        edited, no loader comes up, nothing is refused meanwhile. A frozen or accepted pick, and one with your number, is
+        as in every plan; a completed one stays until the next new plan
+      * A **new plan** follows by itself, for the same trigger, when a pick then has fewer units than the plan gave it (a
+        Stock pick whose units left, materials the AH no longer has) or none without being completed, or when the plan
+        needs more than the budget
+      * A new plan at once where no plan can be held: none is shown or it has no pick, something else waits for one (a
+        changed setting, a pick that left), the rows are others than the plan was made on (after a `/reload`, a pass
+        without a plan), the market's data is newer, or another ticked trigger came with it (a skill-up or a recipe with
+        "Recipes, skills and characters"). It is made on the rows shown while they stand, else with everything
+      * What would only make other rows ends no held plan: a vendor or trainer you visited, reputation and its turn-ins, a
+        skill-up whose trigger is not ticked, item data that came late, the hour. The next new plan computes them anew
+      * What it does not do yet: room for another pick, or something new to sell or make, brings no new plan (FRV-769).
+        A pick out of scope that would fit now says so in its tooltip
     * **One gate**: `FM.RequestPass(cause)` (trade/Calc.lua) is the only way a pass starts. It knows the causes of
       `FM.TIMING_WHY`: "refresh" (every tab and a new plan), "open" and "late" (the rows of the other tabs, never a plan)
       and the triggers' (nothing unless ticked). What the game tells comes by `FM.DataMoved(why)`: its pass waits 10 s for
@@ -2951,7 +2972,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       data, with the pass they share (a plan too) or Items' own. A change put back starts nothing; left before it ran,
       it runs when the tab shows again. With no plan shown yet (after an update) a changed input of Picks makes the first
       one. Tests `tabcontrols_test.lua`, `upgradestab_test.lua`, `leveling_test.lua`. Not yet verified in game
-    * A trigger's pass computes every tab with the plan, which keeps what you crafted of its picks (below). **Craft, Flip,
+    * Any other trigger's pass computes every tab with the plan, which keeps what you crafted of its picks (below). **Craft, Flip,
       Learn and Items' lists compute with it or with Refresh**, and in a session that has no rows yet when the marketplace
       opens: that pass makes no plan and never covers Picks, which shows the plan saved at logout at once
       (`FM.ShowSavedPlan`; an edit in those seconds is refused: "the prices of this session are still being read"). Item
@@ -3010,7 +3031,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       empties silently
     * Until 1.171 a changed Picks input made a new plan at once, until 1.174 with Auto-refresh on; from 1.126 (FRV-455)
       it followed only new AH data by itself; in 1.172 to 1.174 a deep scan made a new plan with it off too. Tests
-      `triggers_test.lua`, `heldplan_test.lua`, `view_test.lua`, `tabcontrols_test.lua`
+      `triggers_test.lua`, `heldplan_test.lua`, `lightplan_test.lua`, `holdingsplan_test.lua`, `view_test.lua`,
+      `tabcontrols_test.lua`
   * **Which vendor a step names** (1.177, FRV-649, FRV-650; `trade/Places.lua` `FM.VendorsNear`, `FM.VendorFor`,
     `FM.AtVendor`): the one nearest to the character that buys, "buy 15 Heavy Silken Thread at Edna Mullby (Trade
     District, 18s each)", until 1.176 the one whose price the plan counted, wherever it stood. Nearest: first a vendor
@@ -4455,20 +4477,30 @@ cut into slices of a few milliseconds a frame (below): 1 the recipes, vendors an
 scan's history, 4 the history of scans no pass saw, 5 the past averages, 6 and 7 the sold rates, 8 Learn, 9 your other
 characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your set picks, 13 the deposits, 14 the plan.
 
-* **A plan on the rows shown** (FRV-565): a changed input of Picks with its trigger ticked ("inputs", 1.184) needs a plan,
+* **A plan on the rows shown** (FRV-565): a changed input of Picks with its trigger ticked ("inputs", 1.184), and since
+  1.210 (FRV-767) a new plan after your mail, bags, a purchase or a craft, needs a plan,
   not new rows: it keeps them and runs steps 12 to 14 only, 0.2 s instead of 4 s on the maintainer's data (60 frames a
   second), the same rows and the same plan as a whole pass at that moment. It is a plan like any other (`pickAt`, the plan log, the sniper follows it, Keep edits and frozen picks stay).
-  * It does so while `FM.RowsStand` says the rows are what a pass would make again: they are at most 10 minutes old
-    (`ROWS_AGE`, the steps count sales and averages up to now), of a pass without an error, and their signature
-    (`FM.RowsSignature`, taken at that pass's start, kept as `trade.rowsOf`) is unchanged. Else everything is computed.
+  * It does so while `FM.RowsStand` says the rows are what a pass would make again: they are of a pass without an error,
+    and their signature (`FM.RowsSignature`, taken at that pass's start, kept as `trade.rowsOf`) is unchanged. Else
+    everything is computed.
+  * The rows' time (`step`, `FM.RowsStep`, 1.210; until 1.209 rows older than 10 minutes were made anew): they count sales,
+    buyers, prices and averages over the scans of the last 8, 12, 24 and 72 hours and over whole days, by the scans'
+    times. So the minutes that pass change nothing until a scan leaves one of those windows or a day begins, with a data
+    import an hour a few minutes of each hour.
   * The signature, by name: the realm's saved data (`realm`), its newest snapshot (`last`, `t`), the character (`char`),
     the recipes and vendors (`sources`), and the counters of what changes behind them: the market's records and all other
     saved data (`data`, `FM.RowsVersion`), your posts and auction lists (`listings`), what a post turned out to be
-    (`posts`), your sale mails (`sales`), bags, bank and mail (`stock`), known recipes (`recipes`), vendors and trainers
+    (`posts`), your sale mails (`sales`), what the rows asked of your stock with the units it was then (`held`, 1.210,
+    `FM.AskHeld`: only the turn-ins of a reputation route; your other units are no part of the rows, and no row reads a
+    pattern or a crafting station you carry, the plan does), known recipes (`recipes`), vendors and trainers
     opened (`visits`), reputation (`reputation`), item data the client had not loaded when a row asked for it (`items`,
     `FM.AwaitItem`); and the settings those steps read, by value (`FM.ROW_SETTINGS`): `stockOtherChars`,
     `tableMatRefHours`, `tableTimePct`, `tableCircPct`, `tableFirstPct`. **A step before the plan that reads one more
     setting needs its name there**: a test reads what they ask for and fails while one is missing.
+  * After your mail, bags, a purchase or a craft `listings`, `posts` and `sales` do not count (1.210): of your auctions the
+    rows read only how fast your pieces sell (Learn) and a vendor flip's room, which no plan reads. With "Your auctions"
+    ticked they do.
   * Kept current another way: the Flip rows follow your AH searches since the newest snapshot (`FM.FlipFollowSearch`;
     with Auto-refresh off also while the other rows are of an older one, FRV-673), and so
     does a plan made on kept rows; a craft's cast time is known once per session and stays. A purchase since the snapshot
@@ -4476,6 +4508,22 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   * `FM.dataVersion` still rises with every change the windows and tooltips read; a change only of the view (a setting the
     rows do not read, an AH search) goes through `FM.ViewChanged()`, which `FM.RowsVersion()` leaves out.
   * Everything is computed, whatever changed, for Refresh and every other trigger. What is asked for while a pass runs: next.
+* **A light pass: the plan shown read again** (1.210, FRV-768, `FM.LightPass` in trade/Calc.lua; tests
+  `lightplan_test.lua`): what it shows and when it is a new plan instead stands under Auto-refresh. It is the planner itself
+  (`FM.PlanPass` with `ctx.light`), so there is no second copy of the sourcing rules: each pick of the plan is handed to it
+  as a pick with a number you set would be (`FM.PlanPin`: `pick.amount` = its number, its kind, its rank), for this one
+  time. `r.setPicks` and `r.frozenPicks` are not written, no plan is logged.
+  * It runs no step of the rows and judges only the plan's picks and those out of scope: some 5 to 20 candidates instead
+    of 230 to 1,200. Sliced like every work (`FM.FRAME_BUDGET`).
+  * It is no pass to the table: `FM.TradeBusy` and `FM.PlanPending` say no, so edits are taken. An edit of the plan or
+    another such trigger while it runs starts it again (3 times at most, then a new plan); a pass that starts meanwhile
+    ends it, and its cause waits for the next plan (`FM.PassOwed`).
+  * A Stock pick is not judged again: it stays with its units while you hold them (`FM.PinStock`).
+  * It rests on the realm, the snapshot, the market's data, the character and `FM.ROW_SETTINGS` of the signature above, not
+    on the rest of it (`FM.LightStands`): it computes no row. Recipes and vendors dropped since (`FM.sources`, a skill-up)
+    are built again first, in a frame of their own.
+  * The sniper follows it within the plan. Units it buys again for some that are gone (FRV-739) are among the pick's
+    purchases after a light pass and no longer named lost: its limit keeps them (`FM.SnipeFollowPlan`'s `reread`).
 * **What is asked for while a pass runs** (1.170, FRV-568; until 1.169 it waited and became a second pass, a whole one for
   most events: "Computing again..." from 0, several seconds more). What the running pass is made of is compared by the
   signature above, taken at its start, when the request comes; tests `tradequeue_test.lua`:
@@ -4561,9 +4609,10 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   `strsplit`, a longer one (a list that grows with the data) with a loop. Together 38% less work in a first pass on
   the maintainer's data (3.8 to 2.3 s), the same rows and plan.
 * **`/fm perf`** (FRV-564) prints what started the last eight passes (1.184, FRV-721: the time, the cause, whether it made
-  a new Picks plan, whether Auto-refresh was on), what the last pass that computed everything took (a line per step over 1 ms, then the
+  a new Picks plan or, 1.210, read the plan shown again and whether a new one was needed then, whether Auto-refresh was
+  on), what the last pass that computed everything took (a line per step over 1 ms, then the
   frames, the work, the wall time, the longest frame, the planning passes and the candidates judged), the last new plan
-  on the rows shown (each with what it started again for and what it took along, 1.170), and the last
+  on the rows shown (each with what it started again for and what it took along, 1.170), the last light pass, and the last
   scoring run of Upgrades (its rows, those inside the filters, the item data asked for, loaded per second and left out,
   the loaded ones of items whose variants differ in level or rarity, 1.176, the calls and time of `C_Item.GetItemInfo`
   and of Pawn). **`/fm perf on`** / **`off`**, or "Chat line after each computing" in

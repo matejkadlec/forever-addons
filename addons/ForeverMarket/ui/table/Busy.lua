@@ -15,7 +15,8 @@ local _, FM = ...
 --     the plan's planning passes each fill their own slice of its step); a pass that follows the one before in the same
 --     frame (queued behind it) starts from 0 again and says so, "Computing again... 5%". What starts one: trade/Calc.lua
 --     (FM.RequestPass, FRV-721). Over Picks only for a new plan (FM.PlanPending): a pass for the other tabs' rows leaves
---     the plan shown as it is and covers nothing
+--     the plan shown as it is and covers nothing. A light pass (FM.LightPass, FRV-768: the plan shown read again after
+--     your mail, bags, a purchase or a craft) covers nothing either
 --   * Upgrades and the Gear views of Favorites and Ignored: Pawn's scoring (trade/Upgrades.lua), "Scoring gear with
 --     Pawn... 611 / 28,111"
 --   * Farm: its pass (trade/Farm.lua), "Computing farm spots... 43%"

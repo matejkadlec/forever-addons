@@ -3,7 +3,8 @@
 --   * Auto-refresh off: Refresh alone. No scan, import, AH visit, mail, purchase, craft, auction, bag change, recipe,
 --     skill, setting, Picks input, login, /reload, view of a tab or timer; Picks never shows that it computes
 --   * Auto-refresh on: also the causes whose trigger is ticked, by default a finished deep scan, a feed import, a changed
---     filter and the recipes (FRV-765). Each trigger answers its own causes only
+--     filter and the recipes (FRV-765). Each trigger answers its own causes only. What changes only what you hold (mail,
+--     bags, a purchase, a craft) reads the plan shown again and makes no new one (FRV-768, lightplan_test.lua)
 --   * "Filters changed" is the gate of what you change on every tab, not only on Picks (FRV-765): Farm, Upgrades and Level
 --     up compute what they lack, a tab with older data than there is has it read; a filter of rows that are there runs
 --     nothing
@@ -32,12 +33,17 @@ local function Tick(FM, ids)
     for _, trigger in ipairs(FM.AUTO_TRIGGERS) do s[trigger.key] = on[trigger.id] == true end
 end
 
--- w.plans counts the plans made, w.passes the passes; w.computing: a plan was being made at some look at Picks
+-- w.plans counts the plans made, w.light the plans shown read again (a light pass, FRV-768), w.passes the passes;
+-- w.computing: a plan was being made at some look at Picks
 local function Watch(FM)
-    local w = { plans = 0, passes = 0, computing = false }
+    local w = { plans = 0, light = 0, passes = 0, computing = false }
     local compute, start = FM.ComputePicks, FM.StartTrade
     FM.ComputePicks = function(out, ctx, done)
-        if not ctx.again then w.plans = w.plans + 1 end
+        if ctx.light then
+            w.light = w.light + 1
+        elseif not ctx.again then
+            w.plans = w.plans + 1
+        end
         w.pending = FM.PlanPending()
         return compute(out, ctx, done)
     end
@@ -118,6 +124,8 @@ local EVENTS = {
     { "legacy", "recipes", function(FM) FM.DataMoved("legacy") end },
     { "forget", "recipes", function(FM) FM.DataMoved("forget") end },
 }
+-- The causes that change only what you hold: the plan shown is read again (FRV-768)
+local HOLDINGS = { mail = true, stock = true, buy = true, craft = true }
 
 -- Events of the game that tell nothing new of the data by themselves
 local BARE = { "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED",
@@ -291,7 +299,7 @@ end)
 
 ---------------------------------------------------------------- on
 
-H.test("triggers: Auto-refresh on, each trigger makes one plan for its own causes and none for another's", function()
+H.test("triggers: Auto-refresh on, each trigger makes one plan, or reads it again once, for its own causes and none for another's", function()
     local probe = M.Load()
     for _, trigger in ipairs(probe.AUTO_TRIGGERS) do
         for _, event in ipairs(EVENTS) do
@@ -300,7 +308,8 @@ H.test("triggers: Auto-refresh on, each trigger makes one plan for its own cause
             event[3](FM, env)
             Settle(FM, env, w)
             local n = event[2] == trigger.id and 1 or 0
-            H.same({ w.passes, w.plans }, { n, n }, what)
+            local light = HOLDINGS[event[1]] and n or 0
+            H.same({ w.passes, w.plans, w.light }, { n - light, n - light, light }, what)
             if n == 1 then
                 local record = FM.TimingLast("pass")
                 H.eq(record.why, event[1], what .. ": its record names it")
@@ -340,17 +349,17 @@ H.test("triggers: several ticked: a burst makes one plan; unticked or ticked aft
     FM.DataMoved("craft")
     Tick(FM, { "craft" })
     Settle(FM, env, w)
-    H.eq(w.plans, 1, "ticked afterwards: it waits for the next plan")
+    H.same({ w.plans, w.light }, { 1, 0 }, "ticked afterwards: it waits for the next plan")
     -- ticked as it came, unticked before its plan began
     FM.DataMoved("craft")
     Tick(FM, { "scan" })
     Settle(FM, env, w)
-    H.eq(w.plans, 1, "unticked again: none")
+    H.same({ w.plans, w.light }, { 1, 0 }, "unticked again: none")
     Tick(FM, { "craft" })
     FM.DataMoved("craft")
     FM.GetSettings().tablePicksLock = true
     Settle(FM, env, w)
-    H.eq(w.plans, 1, "Auto-refresh switched off: none")
+    H.same({ w.plans, w.light }, { 1, 0 }, "Auto-refresh switched off: none")
 end)
 
 H.test("triggers: the two minutes a burst waits at most count from its own first change, not from one not ticked", function()
@@ -377,25 +386,25 @@ H.test("triggers: the two minutes a burst waits at most count from its own first
     end
     FM.DataMoved("stock")
     To(now + 270)
-    H.eq(w.passes, 0, "not ticked: none")
+    H.same({ w.passes, w.light }, { 0, 0 }, "not ticked: none")
     Burst(20)
-    H.eq(w.passes, 0, "none while the burst goes on")
+    H.same({ w.passes, w.light }, { 0, 0 }, "none while the burst goes on")
     To(now + 30)
-    H.eq(w.plans, 1, "one after it")
+    H.same({ w.passes, w.light }, { 0, 1 }, "one after it, that reads the plan shown again")
     -- one longer than two minutes does not wait for its end
     Burst(50)
-    H.eq(w.plans, 2, "two minutes after its first change")
+    H.eq(w.light, 2, "two minutes after its first change")
     To(now + 60)
     -- item data that came late, then a change not ticked: nothing is owed for them
-    local plans = w.plans
+    local plans = w.plans + w.light
     FM.DataMoved("recipes", true)
     To(now + 5)
     FM.DataMoved("stock")
     To(now + 600)
     Burst(20)
-    H.eq(w.plans, plans, "after late data: none while the burst goes on")
+    H.eq(w.plans + w.light, plans, "after late data: none while the burst goes on")
     To(now + 30)
-    H.eq(w.plans, plans + 1, "after late data: one after it")
+    H.eq(w.plans + w.light, plans + 1, "after late data: one after it")
 end)
 
 H.test("triggers: the inputs' trigger plans once the typing is over, on the rows there are, not for a value put back", function()
@@ -497,14 +506,14 @@ H.test("triggers: gold taken out of the mail is a change of the mail, gold that 
     end
     local function Plans(n, what)
         Settle(FM, env, w)
-        H.eq(w.plans, n, what)
+        H.same({ w.plans, w.light }, { 0, n }, what) -- (the plan shown read again, FRV-768)
     end
     Gold(1000)
     Plans(0, "a quest reward")
     env.FireEvent("MAIL_SHOW")
     Plans(0, "a mailbox without new mail")
     for _ = 1, 5 do Gold(300000) end
-    Plans(1, "sales that were read before collected: one plan")
+    Plans(1, "sales that were read before collected: once")
     H.eq(FM.TimingLast("pass").why, "mail", "its record names it")
     Gold(-30)
     Plans(1, "postage paid")

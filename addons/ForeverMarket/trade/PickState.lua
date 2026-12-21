@@ -710,6 +710,7 @@ function FM.SetFrozenAmount(key, amount)
         copy.amount, copy.amountSet, copy.amountWant, copy.amountNote, copy.amountWhy = amount, true, amount, nil, nil
         if reset then copy.amountSet, copy.amountWant, copy.ownPrices = nil, nil, nil end
         if type(copy.target) == "number" then copy.target = amount end
+        copy.pinN = nil -- (FRV-768)
     else
         local ctx, why = FM.PicksNow(trade)
         if not ctx then return false, why end

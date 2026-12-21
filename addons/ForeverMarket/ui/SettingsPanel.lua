@@ -1384,12 +1384,14 @@ function BUILD.General(tab)
 
     -- what computes by itself (FRV-721; on the Picks tab until 1.198, FRV-765): Auto-refresh, the title bar's checkbox once
     -- more, and its triggers for every tab, greyed while it is off (FM.AUTO_TRIGGERS)
+    local HOLDS_TIP = "\nThe plan shown on Picks stays; its steps, its gold and what it brings are read again from what you have now. A new plan comes only when this one no longer works out."
     g = Group(tab, "Auto-refresh triggers")
     Check(g, { key = "tablePicksLock", inverted = true, part = "market", label = "Auto-refresh",
         tip = "The checkbox above Refresh in the marketplace, for all of its tabs. Off (the default): only the Refresh button makes a new Picks plan and computes the tabs, nothing else does. On: what you tick below does it too; everything else waits for Refresh, which glows." })
     for i, trigger in ipairs(FM.AUTO_TRIGGERS) do
         Check(g, { key = trigger.key, part = "market", needs = FM.AutoRefresh, indent = CHILD_INDENT, label = trigger.label,
-            tip = trigger.tip .. (FM.DEFAULTS[trigger.key] and "\nTicked by default." or "") }, i % 2 == 0 and 2 or nil)
+            tip = trigger.tip .. (trigger.holds and HOLDS_TIP or "") .. (FM.DEFAULTS[trigger.key] and "\nTicked by default." or "") },
+            i % 2 == 0 and 2 or nil)
     end
     EndGroup(g)
 
