@@ -96,7 +96,7 @@ end
 
 -- Whether a snapshot is saved for this realm and faction (r.last, what the marketplace computes from)
 local function HasSnapshot()
-    local last = FM.R().last
+    local last = FM.HouseR().last -- the open Auction House's (FRV-896)
     return type(last) == "table" and last.t ~= nil and type(last.fp) == "table"
 end
 
@@ -134,7 +134,7 @@ end
 -- its updates passed over while the attempt waited for its list; how = old (out = old) logs, once per list, its first
 -- update after the 15 minutes, of = when that list was read or first seen (REFERENCE.md, Data format)
 local function LogAttempt(a)
-    local r = FM.R()
+    local r = FM.HouseR()
     if type(r.scanLog) ~= "table" then r.scanLog = {} end
     local log = r.scanLog
     log[#log + 1] = a
@@ -231,20 +231,24 @@ local function SeeList(n, read)
 end
 
 -- After a /reload FM.deep starts empty while the client may still hold the list it read: the newest attempt of the
--- scan log that counted a list names it, once per session (an old list gone since has another count)
+-- scan log that counted a list names it, once per session (an old list gone since has another count). The newest of both
+-- logs: the client may hold the list of the other Auction House (FRV-896)
 local function KnownList()
     local deep = FM.deep
     if deep.listN ~= nil or deep.listFromLog then return end
     deep.listFromLog = true
-    local log = FM.R().scanLog
-    if type(log) ~= "table" then return end
-    for i = #log, 1, -1 do
-        local e = log[i]
-        if type(e) == "table" and type(e.n) == "number" then
-            deep.listN, deep.listT = e.n, e.of or e.t
-            return
+    local newest
+    local neutral = FM.NeutralBucket()
+    for _, log in ipairs({ FM.InHouse(nil, FM.R).scanLog or false, neutral and neutral.scanLog or false }) do
+        for i = type(log) == "table" and #log or 0, 1, -1 do
+            local e = log[i]
+            if type(e) == "table" and type(e.n) == "number" then
+                if not newest or (tonumber(e.t) or 0) > (tonumber(newest.t) or 0) then newest = e end
+                break
+            end
         end
     end
+    if newest then deep.listN, deep.listT = newest.n, newest.of or newest.t end
 end
 
 -- true when an update with n auctions belongs to the list the client held already: a new list has another count
@@ -548,9 +552,11 @@ local function Walk(cut)
         end
         local stop = math_min(total, index + WALK_PER_FRAME)
         local started = clock and clock()
-        for i = index, stop - 1 do
-            if ReadEntry(snap, i) then read = read + 1 end
-        end
+        FM.InHouse(snap.house, function()
+            for i = index, stop - 1 do
+                if ReadEntry(snap, i) then read = read + 1 end
+            end
+        end)
         if started then readMs = readMs + (clock() - started) end
         index = stop
         deep.progress = index / total
@@ -1051,7 +1057,7 @@ end
 
 -- The last count attempts (10 without a number), newest last, and what the deep scan does right now
 function FM.PrintScanLog(count)
-    local log = FM.R().scanLog
+    local log = FM.HouseR().scanLog -- the open Auction House's (FRV-896)
     count = math_max(1, math_floor(tonumber(count) or 10))
     if type(log) ~= "table" or #log == 0 then
         FM.Print("No deep scan attempts logged yet.")

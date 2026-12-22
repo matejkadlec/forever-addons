@@ -1564,11 +1564,20 @@ end
 -- A crafting station is one of Forever's camp objects a recipe needs nearby (Sewing Machine, Tanning Rack, Iron Oven,
 -- ...): an item you place, made by a recipe its Blueprint teaches, that asks for a skill to be placed ("Requires
 -- Leatherworking (300)") and is sold on the AH too. ForeverArtisan names it among a recipe's tools and lists it as a
--- recipe of its profession in the group "Camping" (FM.BuildSources: craft.stations). A tool without such a recipe (an
+-- recipe of its profession (FM.IsCampRecipe; FM.BuildSources: craft.stations). A tool without such a recipe (an
 -- Enchanting rod, the Black Forge) is no station: Picks keeps its plain check for it (trade/Picks.lua Tools). A spell
 -- focus that a camp feature of another name serves ("Alchemy Lab": the Alchemy Laboratory, FRV-522), or that
 -- ForeverArtisan names no tool for (Cooking's Iron Oven, FRV-545), is found by the recipe's spell in the client's data
 -- (trade/RequirementData.lua FM.CRAFT_STATION) and named as that station.
+
+-- Whether a recipe makes a camp object (a crafting station, another camp feature, a campfire kit): its product's item ID
+-- says so (trade/RequirementData.lua). Its group in ForeverArtisan is the client's own word for "Camping" (FRV-895)
+FM.CAMPFIRE_KITS = { [279981] = true, [279961] = true, [279974] = true } -- Cooking's Basic, Journeyman and Expert one: not
+-- among FM.CAMP_ITEMS, since they do not share the camp features' cooldown
+function FM.IsCampRecipe(r)
+    local id = tonumber(r.itemId)
+    return id ~= nil and (FM.CAMPFIRE_KITS[id] or (FM.CAMP_ITEMS or {})[id]) == true
+end
 
 -- A recipe's tools (FM.BuildSources; FRV-362, FRV-522, FRV-532): spell, the recipe's; names, the tool names
 -- ForeverArtisan read for it, in the client's order (the spell focus first, then the tools you carry: "Alchemy Lab,
@@ -2521,8 +2530,8 @@ function FM.BuildSources()
     end
     local function SoldSpell(e) return e.spell end
 
-    -- the crafting stations of each character (FRV-362): ForeverArtisan lists a station as a recipe of its profession in
-    -- the group "Camping", learned or not: [char key][name] = { name, key, prof, learned, skill }, learned when its
+    -- the crafting stations of each character (FRV-362): ForeverArtisan lists a station as a recipe of its profession
+    -- (FM.IsCampRecipe), learned or not: [char key][name] = { name, key, prof, learned, skill }, learned when its
     -- window or this session's NEW_RECIPE_LEARNED says so too (a learned one wins over another profession's)
     local stationsOf = {}
     for _, entry in ipairs(charRecipes) do
@@ -2531,7 +2540,7 @@ function FM.BuildSources()
         stationsOf[c.key] = own
         local windowKnown = WindowRecipes(false, not c.current and c.key or nil) or {}
         for recipeName, r in pairs(data.recipes) do
-            if type(r) == "table" and r.group == "Camping" and r.itemId then
+            if type(r) == "table" and FM.IsCampRecipe(r) then
                 local name = type(r.name) == "string" and r.name or recipeName
                 local learned = (r.learned or windowKnown[name] or (c.current and learnedNow[name])) and true or false
                 if not own[name] or (learned and not own[name].learned) then
@@ -2688,7 +2697,7 @@ function FM.BuildSources()
                             useItem = r.useItem and tostring(r.useItem) or nil, useName = r.useItem and names[1] or nil,
                             drop = drop, -- its one way to learn is the kind "drop" (FRV-535)
                             -- a Camping recipe (FRV-454): it makes a crafting station, its Blueprint teaches it
-                            camping = r.group == "Camping" or nil,
+                            camping = FM.IsCampRecipe(r) or nil,
                             -- whose recipe (FRV-12): the character's key, name, class; other = not the logged-in one,
                             -- its level as last saved and when ForeverArtisan read its recipes
                             char = c.key, charName = c.name, charClass = c.class, other = not c.current or nil,

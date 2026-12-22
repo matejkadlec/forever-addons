@@ -225,6 +225,8 @@ local function StatusText()
         or (FM.UpgradesBusy and FM.UpgradesBusy()) then
         parts[#parts + 1] = YELLOW .. "computing...|r"
     end
+    -- a neutral Auction House is open: the tabs here stay your faction's (FRV-896, core/House.lua)
+    if FM.HouseText() then parts[#parts + 1] = YELLOW .. FM.HomeFaction() .. " prices, not the neutral house's|r" end
     return table.concat(parts, GREY .. "  ·  |r")
 end
 FM.TableStatusText = StatusText -- for the tests
@@ -451,6 +453,8 @@ local function FooterText(total, tab, v)
         text = text .. (items and (count == 1 and " item" or " items") or (count == 1 and " upgrade" or " upgrades"))
             .. (FM.UpgradesFooterNote and FM.UpgradesFooterNote() or "")
     end
+    -- the pages in the Auction House window: whose listings these are at a neutral one (FRV-896)
+    if (tab.sell or tab.buy or tab.auctions) and FM.HouseText() then text = FM.HouseText() .. "  ·  " .. text end
     -- Skill up of Picks and Craft (FRV-291): "  ·  skill up Yellow and up"
     local skillUp = (tab.picks or tab.crafts) and FM.TableFilters(tab.id).skillUp or 0
     if skillUp > 0 and FM.SKILL_UP_NAMES then text = text .. "  ·  skill up " .. FM.SKILL_UP_NAMES[skillUp] .. (skillUp < 3 and " and up" or "") end

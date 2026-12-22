@@ -16,6 +16,9 @@ FM.On("PLAYER_LOGIN", function()
     FM.R()
 end)
 
+-- The last of the AddOn's handlers of it: the others end the visit's work in the bucket of the open house (core/House.lua)
+FM.On("AUCTION_HOUSE_CLOSED", FM.LeaveHouse)
+
 -- If the game ever blocks something because of this AddOn, say which function it was (once per function)
 local reportedBlocks = {}
 local function ReportBlocked(addon, func)

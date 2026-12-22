@@ -641,9 +641,10 @@ local function Measure(id)
     return entry
 end
 
--- At the AH: measure the deposits of the stackable items in your bags (once a week per item)
+-- At the AH: measure the deposits of the stackable items in your bags (once a week per item); your faction's, a neutral
+-- Auction House may take others (FRV-896)
 local function MeasureBags()
-    if not FM.ahOpen or not FM.BagIndex then return end
+    if not FM.ahOpen or FM.openHouse or not FM.BagIndex then return end
     local deposits = Deposits()
     local now = FM.Now()
     local ids = {}
@@ -656,7 +657,7 @@ local function MeasureBags()
         end
     end
     FM.RunSliced(ids, 10, function(id)
-        if not FM.ahOpen then return end
+        if not FM.ahOpen or FM.openHouse then return end
         local ok, entry = pcall(Measure, id)
         if ok and entry then
             deposits[tostring(id)] = entry

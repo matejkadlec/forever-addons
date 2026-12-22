@@ -226,6 +226,9 @@ end
 -- A partial answer sorted by price tells all listings under the dearest one it shows (entry.upTo, UpTo): flips are
 -- judged on those too (FRV-625, FM.FlipPartial in trade/Calc.lua), nothing else is
 
+-- Into the bucket of the open Auction House (FRV-896)
+Save = FM.AtHouse(Save)
+
 -- The unit price up to which a partial answer shows every listing: the price of its last row when its rows are in
 -- ascending order of price (an item's, whose list can be sorted by other columns: with two prices at least), else nil
 local function UpTo(rows, kind)
@@ -242,6 +245,7 @@ end
 -- The Flip tab's rows and the plan's flip picks of an item (or several, a browse answer) follow an answer; an error
 -- there leaves the rest of the capture going
 local function FlipsFollow(keys)
+    if FM.openHouse then return end -- they are your faction's listings (FRV-896)
     if FM.FlipFollowSearch then
         local ok, err = pcall(FM.FlipFollowSearch, keys)
         if not ok and geterrorhandler then geterrorhandler()(err) end
@@ -314,6 +318,13 @@ local function EntryOf(list, kind, t, bids)
     return entry
 end
 
+-- The price watch of an item on what an answer listed; a neutral Auction House's prices are not the ones it watches (FRV-896)
+local function Watched(key, ...)
+    if FM.openHouse or not (FM.WatchOf and FM.WatchOf(key)) then return end
+    local ok, err = pcall(FM.WatchSearched, key, ...)
+    if not ok and geterrorhandler then geterrorhandler()(err) end
+end
+
 -- upTo: the price up to which a partial answer shows every listing, where the caller knows it (nil: read from the rows)
 local function Live(key, rows, full, kind, bids, upTo)
     local entry = EntryOf(ListOf(rows), kind, FM.Now(), bids)
@@ -332,10 +343,7 @@ local function Live(key, rows, full, kind, bids, upTo)
     FM.live[key] = entry
     -- the item's price watch (FRV-145, trade/Watch.lua) on the ladder of others of every full search, also the sniper's
     -- searches that are logged only once per 10 minutes (FRV-149); a partial one may lack the cheapest units
-    if FM.WatchOf and FM.WatchOf(key) then
-        local ok, err = pcall(FM.WatchSearched, key, entry.ladder)
-        if not ok and geterrorhandler then geterrorhandler()(err) end
-    end
+    Watched(key, entry.ladder)
     -- the Flip tab's row of the item is judged on it at once, as Picks judges it (FRV-390, trade/Calc.lua)
     FlipsFollow(key)
     if FM.SellSearched then FM.SellSearched(key) end -- the Sell tab prices the item from it (FRV-50, ui/Sell.lua)
@@ -426,13 +434,10 @@ local function LiveVariant(itemKey, rows, full, bids)
         local entry = WithVariant(live, list, bonus, live.t, bids)
         FM.live[key] = entry
         -- the other variants are as old as the entry: a later snapshot tells the item's cheapest better
-        local last = FM.R().last
+        local last = FM.HouseR().last
         -- (one part of a check of the whole item tells the watch nothing by itself, FM.SearchUnion does at its end)
         local part = FM.SearchPartOfItem and FM.SearchPartOfItem(itemKey)
-        if not part and FM.WatchOf and FM.WatchOf(key) and not (last and last.t and last.t > live.t) then
-            local ok, err = pcall(FM.WatchSearched, key, entry.ladder)
-            if not ok and geterrorhandler then geterrorhandler()(err) end
-        end
+        if not part and not (last and last.t and last.t > live.t) then Watched(key, entry.ladder) end
         FlipsFollow(key)
         if FM.SellSearched then FM.SellSearched(key) end
     else
@@ -460,10 +465,7 @@ function FM.SearchUnion(key, rows, bids, upTo)
         if not rows[1] then return 0 end
     end
     Live(key, rows, upTo == nil, "i", bids, upTo)
-    if upTo and FM.WatchOf and FM.WatchOf(key) then
-        local ok, err = pcall(FM.WatchSearched, key, FM.livePartial[key].ladder, nil, true)
-        if not ok and geterrorhandler then geterrorhandler()(err) end
-    end
+    if upTo then Watched(key, FM.livePartial[key].ladder, nil, true) end
     return #rows
 end
 
@@ -887,8 +889,10 @@ end
 local function Debounced(id, fn, arg)
     if pending[id] then return end
     pending[id] = true
+    local house = FM.openHouse
     C_Timer.After(DEBOUNCE, function()
         pending[id] = nil
+        if FM.openHouse ~= house then return end -- the answer of a neutral house that closed since, or the one before it
         local ok, err = pcall(fn, arg)
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end)
@@ -981,8 +985,8 @@ end
 function FM.FlipCheckTick()
     if not FM.ahOpen then return nil end
     -- the marketplace off (FRV-253), its window closed or the check switched off (FRV-729): its plan's flips are not
-    -- checked; nor while the sniper searches
-    if (FM.MarketEnabled and not FM.MarketEnabled()) or not FM.GetSettings().flipCheck or not (FM.TableShown and FM.TableShown())
+    -- checked; nor while the sniper searches, nor at a neutral Auction House, which lists others (FRV-896)
+    if FM.openHouse or (FM.MarketEnabled and not FM.MarketEnabled()) or not FM.GetSettings().flipCheck or not (FM.TableShown and FM.TableShown())
         or (FM.SnipeIsActive and FM.SnipeIsActive()) then
         FM.SearchRequestDrop("flips")
         return nil

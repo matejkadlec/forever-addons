@@ -213,8 +213,7 @@ end
 
 -- Your posts since from, of char or without one of all your characters, by character and item:
 -- who -> key -> { { t, qty, duration, kind }, ... } (an expired mail belongs to a post of its own character)
-local function Posts(r, char, from)
-    local byChar = {}
+local function PostsOf(r, char, from, byChar)
     for index, line in ipairs(type(r.posts) == "table" and r.posts or {}) do
         local f = FM.Split(line, ",")
         if f[2] and f[3] and (not char or f[2] == char) then
@@ -230,6 +229,12 @@ local function Posts(r, char, from)
             end
         end
     end
+end
+
+-- At your faction's Auction House, then at the neutral ones (FRV-896)
+local function Posts(r, char, from)
+    local byChar = {}
+    for _, ledger in ipairs(FM.Ledgers(r)) do PostsOf(ledger, char, from, byChar) end
     return byChar
 end
 
@@ -282,6 +287,8 @@ local function Signature(r, char, mode, lastStart)
         for _, who in ipairs(names) do parts[#parts + 1] = who .. "=" .. Tail(worth[who]) end
     end
     for _, name in ipairs({ "gold", "invoices", "buys", "events", "posts", "gear", "crafts", "vendor" }) do parts[#parts + 1] = Tail(r[name]) end
+    local neutral = FM.NeutralBucket()
+    if neutral then parts[#parts + 1] = Tail(neutral.posts) end
     return table.concat(parts, "|")
 end
 

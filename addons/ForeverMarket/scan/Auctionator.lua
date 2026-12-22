@@ -98,8 +98,9 @@ end
 -- feeds it (deep scans, Battle.net feed imports, item searches), so Auctionator never shows a stale
 -- price next to ours. Auctionator's own scans are left alone: it already stored them itself.
 -- SetPrice is called directly (not Database:ProcessScan, whose shared ticker another search could cancel).
+-- Not at a neutral Auction House: its database knows one market per realm and faction, yours (FRV-896)
 local function PriceDB()
-    if not FM.GetSettings().feedAuctionator then return nil end
+    if FM.houseScope or FM.openHouse or not FM.GetSettings().feedAuctionator then return nil end
     local auctionator = _G.Auctionator
     local db = type(auctionator) == "table" and auctionator.Database
     if type(db) ~= "table" or type(db.SetPrice) ~= "function" then return nil end
@@ -142,7 +143,7 @@ end
 -- A finished deep scan of our own
 function FM.FeedAuctionator(snap, onDone)
     -- ours and another AddOn's list read by the deep scan ("rep", FRV-130); Auctionator stored its own scans itself
-    if (snap.source ~= "fm" and snap.source ~= "rep") or not PriceDB() then -- checked before the merge pass
+    if (snap.source ~= "fm" and snap.source ~= "rep") or snap.house or not PriceDB() then -- checked before the merge pass
         onDone(0)
         return
     end

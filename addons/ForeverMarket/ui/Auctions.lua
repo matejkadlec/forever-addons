@@ -164,7 +164,7 @@ local function ViewOf(row, r, cache)
         if not (snapT and FM.GearListings) then return nil end
         local hasGear = type(r.last.gear) == "table" and type(r.last.gear[key]) == "string"
         local levels, unread = {}, nil
-        for _, g in ipairs(FM.GearListings(key) or {}) do
+        for _, g in ipairs(FM.HouseListings(key) or {}) do
             if IsNumber(g.buyout) then
                 -- no variant read for it (or the snapshot read none of the item): not known whose variant it is
                 if not hasGear or g.variant == "" then
@@ -280,7 +280,7 @@ end
 -- expired, undercut, toCancel (what Cancel undercut takes), readT = the last read of your auctions, viewT = the latest
 -- snapshot's time }. now: seconds (FM.Now() by default)
 function FM.AuctionsRows(now)
-    local r = FM.R()
+    local r = FM.HouseR() -- at the open Auction House (FRV-896)
     now = now or FM.Now()
     local char = FM.PlayerName()
     local since = now - KEEP - LONGEST

@@ -2,8 +2,8 @@
 -- FM.GatherBagUpdate), its limits, and the shared functions its readers use (FM.GatherSums, FM.GatherNewest,
 -- FM.GatherVeins, FM.VeinSums). FRV-524, with the ore veins of FRV-531 and their sums of FRV-538.
 -- Rules:
---   * a gather is the player's own cast of a gather spell (Herbalism 1235236 or 2366, Mining 1235230, 2575, 2576, 3564,
---     10248, or a spell with the client's name of one of them); a secret spell ID and someone else's cast are none
+--   * a gather is the player's own cast of a gather spell (Herbalism 1235236, 2366, 2368, 3570, 11993 (FRV-917), Mining
+--     1235230, 2575, 2576, 3564, 10248, or a spell with the client's name of any of them); a secret spell ID and someone else's cast are none
 --   * its loot within 3 s: the loot window's items of a GameObject source (the node its object ID, the mark the end
 --     of its spawn part), else, with an empty window (auto loot), the rise of the bag counts at the first
 --     BAG_UPDATE_DELAYED that shows one (the node "i" and the main item). One cast books one line; a cast without
@@ -95,6 +95,39 @@ H.test("gather log: a herb pick with its loot window books one line with the nod
         436, 709, 40, "" }, "its fields")
     H.same(g.items, { ["2447"] = 3, ["268415"] = 1 }, "its items")
     H.same(r.farm.mobs or {}, {}, "the farm log's mobs untouched")
+end)
+
+-- How many lines a cast of the spell with this node's loot books
+local function Booked(FM, env, r, spell, node, item)
+    local before = #r.gather
+    env.clock = env.clock + 100
+    Gather(FM, env, spell, { { guid = node, item = item, qty = 2 } })
+    return #r.gather - before
+end
+
+-- FRV-917: with 2366 alone no pick past Apprentice was booked
+H.test("gather log: every rank of Herb Gathering is a herb pick, as every rank of Mining is a vein hit", function()
+    local FM, env, r = Load()
+    env.C_Spell.GetSpellName = function() return nil end -- the IDs alone decide
+    for _, spell in ipairs({ 1235236, 2366, 2368, 3570, 11993 }) do
+        H.eq(Booked(FM, env, r, spell, PEACEBLOOM_NODE, 2447), 1, "Herb Gathering " .. spell)
+        H.eq(FM.ParseGather(r.gather[#r.gather]).line, 182, "Herbalism's line")
+    end
+    for _, spell in ipairs({ 1235230, 2575, 2576, 3564, 10248 }) do
+        H.eq(Booked(FM, env, r, spell, COPPER_VEIN, 2770), 1, "Mining " .. spell)
+        H.eq(FM.ParseGather(r.gather[#r.gather]).line, 186, "Mining's line")
+    end
+end)
+
+H.test("gather log: a spell with the client's name of any listed gather spell counts, not only the first one's", function()
+    local FM, env, r = Load()
+    local names = { [1235236] = "Kräuterkunde", [2368] = "Kräutersammeln", [1299001] = "Kräutersammeln",
+        [1299002] = "Kräuterkunde", [1299003] = "Herb Gathering", [1235230] = "Bergbau", [1299004] = "Bergbau" }
+    env.C_Spell.GetSpellName = function(id) return names[id] end
+    H.eq(Booked(FM, env, r, 1299001, PEACEBLOOM_NODE, 2447), 1, "the name of 2368")
+    H.eq(Booked(FM, env, r, 1299002, PEACEBLOOM_NODE, 2447), 1, "the name of 1235236")
+    H.eq(Booked(FM, env, r, 1299004, COPPER_VEIN, 2770), 1, "Mining's name")
+    H.eq(Booked(FM, env, r, 1299003, PEACEBLOOM_NODE, 2447), 0, "the English name only when the client names none")
 end)
 
 H.test("gather log: with auto loot the bags' rise at the first update that shows one books it, the main item its node", function()

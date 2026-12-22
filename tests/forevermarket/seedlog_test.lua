@@ -336,3 +336,20 @@ H.test("seed log: a stray bucket of the realm's own character gives its seed lin
     H.same(r.seeds, { "p,100,1,A,2447:1", "p,200,1,A,2447:2", "c,300,2,A,268417:1" }, "joined in time order")
     H.eq(env.ForeverMarketDB.realms["-Alliance"], nil, "the stray bucket is gone")
 end)
+
+-- FRV-917: a pick past Apprentice was no gather, so its plant closed as one that gave nothing
+H.test("seed log: a planted seed's herb picked with a later rank of Herb Gathering is the plant's result", function()
+    for _, spell in ipairs({ 2366, 2368, 3570, 11993 }) do
+        local FM, env, r = Load()
+        env.C_Spell.GetSpellName = function() return nil end -- the IDs alone decide
+        Plant(FM, PLANT_UNCOMMON)
+        env.clock = T0 + 9 * 60
+        FM.GatherSpellCast("player", "Cast-H", spell)
+        env.clock = env.clock + 0.5
+        env.loot = { { guid = MAGEROYAL_NODE, item = 785, qty = 3 } }
+        FM.GatherLootReady()
+        env.clock = T0 + 17 * 60
+        FM.SeedCheck(env.clock) -- past 16 minutes an open plant closes with nothing
+        H.same(r.seeds, { "p," .. T0 .. ",2," .. FM.PlayerName() .. ",785:3" }, "the herbs of the pick with " .. spell)
+    end
+end)

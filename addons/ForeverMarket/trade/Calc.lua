@@ -1990,7 +1990,7 @@ end
 
 -- The live listings of others of an item newer than `since` (a snapshot's time), or nil (FRV-214)
 function FM.FlipLive(key, since)
-    local e = FM.live and FM.live[key]
+    local e = (FM.HomeLive("live") or {})[key]
     if type(e) == "table" and type(e.t) == "number" and e.t > (since or 0) then return e end
     return nil
 end
@@ -1998,7 +1998,7 @@ end
 -- The first batch of a longer answer newer than `since` and than the newest full one, when it is sorted by price
 -- (entry.upTo, scan/Search.lua): every listing under upTo is in it, at upTo there can be more (FRV-625); else nil
 function FM.FlipPartial(key, since)
-    local e = FM.livePartial and FM.livePartial[key]
+    local e = (FM.HomeLive("livePartial") or {})[key]
     if type(e) ~= "table" or type(e.t) ~= "number" or type(e.upTo) ~= "number" or e.t <= (since or 0) then return nil end
     local live = FM.FlipLive(key, since)
     if live and live.t > e.t then return nil end
@@ -2030,7 +2030,7 @@ end
 -- included) is above top, the flip's "up to" price: none of the units it buys is listed any more. Returns that answer
 -- ({ t, min, qty }), else nil
 function FM.FlipBrowseGone(key, since, top)
-    local b = FM.liveMin and FM.liveMin[key]
+    local b = (FM.HomeLive("liveMin") or {})[key]
     if type(b) ~= "table" or type(b.t) ~= "number" or type(b.min) ~= "number" or type(top) ~= "number" then return nil end
     if b.t <= (since or 0) then return nil end
     local live = FM.FlipLive(key, since)

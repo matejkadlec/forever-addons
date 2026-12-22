@@ -114,6 +114,17 @@ class CopiesTest(unittest.TestCase):
         self.assertEqual({d: v[0] for d, v in weeks.days["1"].items()}, {1: 11, 2: 20, 3: 30})
         self.assertEqual([p[0] for _, p in sorted(weeks.prices["1"].items())], [3, 90, 100, 110])
 
+    def test_the_neutral_house_is_read_only_when_named(self):
+        def bucket(minute):
+            return '{ ["scans"] = { "r%s" }, ["items"] = {} }' % b36(minute)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "ForeverMarket.lua")
+            with open(path, "w", encoding="utf-8") as fh:   # scanned last at the neutral Auction House (FRV-896)
+                fh.write('ForeverMarketDB = { ["realms"] = { ["Realm-Neutral"] = %s, ["Realm-Alliance"] = %s } }\n'
+                         % (bucket(900), bucket(60)))
+            keys = [fa.Market(path, realm).realm_key for realm in (None, "realm", "neutral")]
+        self.assertEqual(keys, ["Realm-Alliance", "Realm-Alliance", "Realm-Neutral"])
+
     def test_a_day_half_folded_counts_the_scans_its_copy_still_has(self):
         def deep(t, price, scans=""):
             f = [""] * 23
