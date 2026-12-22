@@ -3765,13 +3765,15 @@ end
 -- What waits in your mail is yours to a Picks plan, as your bags and bank are: the logged-in character's mailbox as
 -- last seen (scan/Worth.lua reads it at every MAIL_INBOX_UPDATE; cash on delivery mail is not yours until paid and
 -- never counts) plus its AH purchases after that look (the purchase log, trade/Cost.lua: they wait in the mail;
--- without any reading the purchases since login, as scan/Worth.lua counts them). A mail taken out leaves the reading
+-- without any reading the purchases since login, as scan/Worth.lua counts them) and what your other characters mailed
+-- to it (R.sent, FRV-907: until 1.224 those units were in nobody's stock until the mailbox was opened, and a plan made
+-- before bought them again). A mail taken out leaves the reading
 -- at the MAIL_INBOX_UPDATE that comes with it while its units enter your bags, so no unit counts in both; a purchase
 -- counts once, on its way, until a look finds it in the mailbox.
 local MAIL_LIFE = 30 * 86400 -- a purchase older than a mail's life is no longer on its way
 local mailMemo -- the last read and what it was read from
 
--- { [item ID] = { units in the mailbox reading, units bought since it } }, read again when either changes
+-- { [item ID] = { units in the mailbox reading, units bought or mailed to you since it } }, read again when one changes
 local function MailIndex()
     local r = FM.R()
     local char = FM.PlayerName()
@@ -3781,8 +3783,11 @@ local function MailIndex()
     local n = buys and #buys or 0
     local last = buys and buys[n] or nil
     local lateText = type(r.mailboxLate) == "table" and r.mailboxLate[char] or nil
+    local sent = type(r.sent) == "table" and type(r.sent[char]) == "table" and r.sent[char] or nil
+    local sentN = sent and #sent or 0
     local m = mailMemo
     if m and m.r == r and m.char == char and m.text == text and m.lateText == lateText and m.n == n and m.last == last
+        and m.sent == sent and m.sentN == sentN
         and m.readAt == FM.mailboxReadAt and m.loginAt == FM.loginAt then
         return m.units
     end
@@ -3814,9 +3819,22 @@ local function MailIndex()
             if at and id and count and since and at <= since and FM.Now() - at <= MAIL_LIFE then add(id, 2, count) end
         end
     end
+    local now = FM.Now()
+    -- a look at the whole mailbox ends these lines (scan/Worth.lua SaveMailbox): one that is left came after it. After a
+    -- look that showed only a part of the mail, those of before it may be in the reading: they do not count twice
+    local part = text and not (type(r.mailboxFull) == "table" and r.mailboxFull[char])
+    for _, line in ipairs(sent or {}) do
+        local stamp, items = line:match("^(%w+)|(.*)$")
+        local t = FM.Unstamp(stamp)
+        if t and now - t < MAIL_LIFE and not (part and since and t <= since) then
+            for id, count in items:gmatch("(%w+):(%w+)") do
+                id, count = FM.Dec(id), FM.Dec(count)
+                if id and count and count > 0 then add(id, 2, count) end
+            end
+        end
+    end
     since = since or FM.loginAt
     if type(since) == "number" and buys then
-        local now = FM.Now()
         -- newest last: the walk ends at the first purchase made before the look
         for i = n, 1, -1 do
             local t, key, qty, who = buys[i]:match("^(%d+),([^,]+),(%d+),%d+,?([^,]*)$")
@@ -3843,12 +3861,13 @@ local function MailIndex()
             end
         end
     end
-    mailMemo = { r = r, char = char, text = text, lateText = lateText, n = n, last = last, readAt = FM.mailboxReadAt,
+    mailMemo = { r = r, char = char, text = text, lateText = lateText, n = n, last = last, sent = sent, sentN = sentN, readAt = FM.mailboxReadAt,
         loginAt = FM.loginAt, units = units, whole = whole }
     return units
 end
 
--- Units of an item waiting in your mail (FRV-309): all (the mailbox as last seen and the AH purchases since), the
+-- Units of an item waiting in your mail (FRV-309): all (the mailbox as last seen, the AH purchases since and the mail your
+-- other characters sent), the
 -- sellable ones (bind on pickup and quest items never go to the AH) and of all, the ones the mailbox reading showed
 function FM.InMail(key)
     local id = FM.ItemIDFromKey(key)

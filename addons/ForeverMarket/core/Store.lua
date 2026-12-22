@@ -1099,6 +1099,43 @@ function FM.GetName(key)
     return "item:" .. tostring(key)
 end
 
+-- Item name -> key, from the saved names; an AH mail's name is read with FM.MailKey
+function FM.NameKeys(r)
+    local map = {}
+    for key, name in pairs(type(r.names) == "table" and r.names or {}) do
+        if type(name) == "string" and not map[name] then map[name] = key end
+    end
+    return map
+end
+
+-- Whether an item can carry a random suffix: a weapon (item class 2) or armor (4). An item the client tells nothing of
+-- counts as one
+local function CanVary(key)
+    local id = FM.ItemIDFromKey(key)
+    local instant = C_Item and C_Item.GetItemInfoInstant
+    if not (id and instant) then return true end
+    local ok, _, _, _, _, _, class = pcall(instant, id)
+    if not ok or type(class) ~= "number" or FM.IsSecret(class) then return true end
+    return class == 2 or class == 4
+end
+
+-- The key of the item an AH mail names (FRV-929). The mail of gear with a random suffix has the variant's name ("Wild
+-- Leather Helmet of the Owl"), the saved names the item's ("Wild Leather Helmet", FM.LearnName). keys = name -> key
+-- (FM.NameKeys). An item's own name comes first, so no item is taken for a variant of another; else the longest saved name
+-- the mail's name goes on from after a space, of an item that can have a suffix ("Runecloth Bag", not saved yet, is no
+-- Runecloth). The suffix is told by no word of it: it is in the client's language. nil without an item
+function FM.MailKey(keys, name)
+    if type(name) ~= "string" then return nil end
+    if keys[name] then return keys[name] end
+    for at = #name, 2, -1 do
+        if name:byte(at) == 32 then
+            local key = keys[name:sub(1, at - 1)]
+            if key and CanVary(key) then return key end
+        end
+    end
+    return nil
+end
+
 -- An AH search's answer this young tells the item's price: a click on a row of Buying or Selling checks an older one first
 -- (seconds). Checked once, the price is good for as long as the row stays selected, as on Blizzard's pages (FRV-933, FRV-934)
 FM.PRICE_FRESH = 60

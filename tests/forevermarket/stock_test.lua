@@ -8,6 +8,8 @@
 --   * a change of what you hold counts once, 2 s after the last BAG_UPDATE_DELAYED (or bank slot change): several
 --     events in a row are one change, a move that changes no unit (sorting) none (FM.stockVersion); in combat (arrows,
 --     reagents) the look waits for its end: the fight is one change
+--   * what another of your characters mailed to you (R.sent) is yours before the mailbox is opened, and once after a look
+--     showed it (FRV-907)
 --   * the numbers (FRV-673): with Auto-refresh on a change is data for a new pass only when it changes the units of an
 --     item they read, over your bags, bank and mail together (FM.DataMoved "stock"); off, nothing is computed. The plan
 --     keeps the version it was made with, Refresh's tooltip compares them
@@ -253,4 +255,46 @@ H.test("stock: a saved bank reading without any item leaves the bank to the clie
     state.api = 0 -- a client that cannot see the closed bank: 0 either way
     env.FireEvent("BAG_UPDATE_DELAYED")
     H.eq(Units(FM), 0, "nothing known of the bank")
+end)
+
+---------------------------------------------------------------- mail from your other characters (FRV-907)
+
+H.test("stock: what an alt mailed to you counts as yours before you open the mailbox, once after (FRV-907)", function()
+    local state = { bags = 5, bank = 0, api = 0 }
+    local FM, env = Load(state)
+    local r, me, now = FM.R(), FM.PlayerName(), env.clock
+    local key = tostring(LEATHER)
+    local function Mail(t, n) return FM.Stamp(t) .. "|" .. B(LEATHER) .. ":" .. B(n) end
+    local function Mailbox(t, n, whole)
+        r.mailbox[me] = FM.Stamp(t) .. "|0|" .. (n > 0 and B(LEATHER) .. ":" .. B(n) or "")
+        r.mailboxFull = { [me] = whole and t or nil }
+        FM.mailboxReadAt = nil
+    end
+    H.same({ FM.InMail(key) }, { 0, 0, 0 }, "nothing in the mail")
+    -- no look into the mailbox yet
+    r.sent = { [me] = { Mail(now - 31 * 86400, 7), Mail(now - 600, 40) } }
+    H.same({ FM.InMail(key) }, { 40, 40, 0 }, "on its way; a mail older than 30 days went back")
+    H.eq(FM.StockKnown(), true, "and all of it is known")
+    -- a look an hour ago that showed all mail, the alt's mail after it (also in the look's own minute)
+    Mailbox(now - 3600, 3, true)
+    r.sent[me] = { Mail(now - 3600, 2), Mail(now - 600, 40) }
+    H.same({ FM.InMail(key) }, { 45, 45, 3 }, "3 in the mailbox, 42 on their way")
+    -- one more mail comes on the same list
+    r.sent[me][3] = Mail(now - 60, 1)
+    H.eq((FM.InMail(key)), 46, "read again when the list grew")
+    -- the look at them ends the list (scan/Worth.lua SaveMailbox)
+    Mailbox(now, 46, true)
+    r.sent[me] = nil
+    H.same({ FM.InMail(key) }, { 46, 46, 46 }, "in the mailbox, once")
+    -- a look that showed only a part of the mail keeps the list: mail of before it does not count twice
+    Mailbox(now - 300, 40, false)
+    r.sent[me] = { Mail(now - 600, 40), Mail(now - 60, 5) }
+    H.same({ FM.InMail(key) }, { 45, 45, 40 }, "40 shown, 5 sent after the look")
+    H.eq(FM.StockKnown(), false, "more may wait")
+end)
+
+H.test("stock: mail to another of your characters is not yours, nor counted by both (FRV-907)", function()
+    local FM, env = Load({ bags = 5, bank = 0, api = 0 })
+    FM.R().sent = { Alt = { FM.Stamp(env.clock - 600) .. "|" .. B(LEATHER) .. ":" .. B(40) } }
+    H.same({ FM.InMail(tostring(LEATHER)) }, { 0, 0, 0 }, "the alt's")
 end)

@@ -1431,9 +1431,10 @@ local mailOpen = false   -- between MAIL_SHOW and MAIL_CLOSED
 local mailListed = false -- a read of this visit to the mailbox found mail: its list is loaded
 local mailClosedAt       -- GetTime() when it closed
 
--- Whether the mailbox is open, or closed so lately that a settled look at your units still tells of it (FM.CheckStock)
-function FM.MailOpen()
-    return mailOpen or mailClosedAt ~= nil and GetTime ~= nil and GetTime() - mailClosedAt < 5
+-- Whether the mailbox is open, or closed so lately that a settled look at your units still tells of it (FM.CheckStock);
+-- grace = the seconds after the close that count (the craft log's look comes with the bags' own event: 2)
+function FM.MailOpen(grace)
+    return mailOpen or mailClosedAt ~= nil and GetTime ~= nil and GetTime() - mailClosedAt < (grace or 5)
 end
 
 -- The time an inbox read counts from. The days a mail has left are the server's, of the moment it sent the list: they

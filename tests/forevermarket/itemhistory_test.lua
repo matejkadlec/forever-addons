@@ -119,6 +119,27 @@ H.test("item history: your posts, sales and purchases of it, newest first, of ev
     H.same(FM.ItemActivity("9999"), {}, "an item you never touched: nothing")
 end)
 
+-- Rule (FRV-929): the AH's mails name gear by its variant, the saved names by its item
+H.test("item history: the sales and won auctions of an item's variants with a suffix are its own (FRV-929)", function()
+    local FM, _, r = Load()
+    r.names["7443"], r.names["7444"] = "Sentinel Gloves", "Sentinel Gloves of the Boar" -- (an item of its own by that name)
+    local function Mail(t, kind, name, money)
+        r.invoices[#r.invoices + 1] = table.concat({ B(Minutes(t)), "Elfiehu", kind, name, "X", "1", B(money), B(money), "0", "0", "" }, ",")
+    end
+    Mail(T(2026, 11, 20, 8), "buyer", "Sentinel Gloves of the Falcon", 5000)
+    Mail(T(2026, 11, 21, 8), "seller", "Sentinel Gloves of the Falcon", 9000)
+    Mail(T(2026, 11, 21, 9), "seller", "Sentinel Gloves", 7000)
+    Mail(T(2026, 11, 21, 10), "seller", "Sentinel Gloves of the Boar", 8000)
+    Mail(T(2026, 11, 21, 11), "seller", "Sentinel Glovesmith", 1)
+    local function Got(key)
+        local got = {}
+        for i, e in ipairs(FM.ItemActivity(key)) do got[i] = e.kind .. " " .. e.unit end
+        return got
+    end
+    H.same(Got("7443"), { "sale 7000", "sale 9000", "buy 5000" }, "the plain gloves and the Falcon's")
+    H.same(Got("7444"), { "sale 8000" }, "an item's own name is no variant of another")
+end)
+
 H.test("item history: the 3 day range is others' cheapest over the per-scan records of the last 72 hours", function()
     local FM, _, _, item = Load(T(2026, 11, 22, 18))
     item.d = table.concat({

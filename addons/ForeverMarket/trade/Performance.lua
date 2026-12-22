@@ -310,7 +310,9 @@ local function Intake(r, char, cover)
         local sent = FM.Unstamp(f[1])
         local t = FM.Unstamp(f[11]) or sent
         if f[2] and (all or f[2] == char) and t and t >= cover then
-            invoices[#invoices + 1] = { t = t, sent = sent, stamp = f[1], who = f[2], kind = f[3], name = f[4] or "?", id = "i" .. index,
+            -- key: the mail's item, nil while its name tells none (FM.MailKey: a variant's mail is its item's, FRV-929)
+            invoices[#invoices + 1] = { t = t, sent = sent, stamp = f[1], who = f[2], kind = f[3], name = f[4] or "?",
+                key = FM.MailKey(nameKeys, f[4]), id = "i" .. index,
                 qty = Dec(f[6]) or 1, money = Dec(f[7]) or 0, deposit = Dec(f[9]) or 0, cut = Dec(f[10]) or 0 }
         end
     end
@@ -333,8 +335,7 @@ local function Intake(r, char, cover)
     -- won auctions from your mail; a commodity purchase is in the purchase log already (its mail is skipped)
     for _, inv in ipairs(invoices) do
         if inv.kind == "buyer" then
-            local key = nameKeys[inv.name]
-            for _, b in ipairs(key and buysByKey[key] or {}) do
+            for _, b in ipairs(inv.key and buysByKey[inv.key] or {}) do
                 if not b.mailed and b.qty == inv.qty and (b.who == "" or b.who == inv.who)
                     and math_abs(b.t - inv.sent) <= MAIL_MATCH then
                     b.mailed, inv.logged = true, true
@@ -347,7 +348,7 @@ local function Intake(r, char, cover)
     -- them, until 1.40.6 each counted as a won auction and the purchase twice
     local open = {} -- key -> the buyer mails no line took
     for _, inv in ipairs(invoices) do
-        local key = inv.kind == "buyer" and not inv.logged and nameKeys[inv.name]
+        local key = inv.kind == "buyer" and not inv.logged and inv.key
         if key then
             open[key] = open[key] or {}
             table_insert(open[key], inv)
@@ -370,7 +371,7 @@ local function Intake(r, char, cover)
     end
     for _, inv in ipairs(invoices) do
         if inv.kind == "buyer" then
-            local key = nameKeys[inv.name]
+            local key = inv.key
             local logged = inv.logged
             local own = not logged and inv.stamp and Own(FM.GearRef("i", inv.stamp, inv.who), inv.name, inv.qty, inv.t, inv.who) or 0
             if own > 0 then
@@ -576,7 +577,7 @@ function FM.OwnUse(r, now, held)
     end
     for _, b in ipairs(intake.buys) do Judge(b, b.key, nil, b.t, b.qty, b.total) end
     for _, inv in ipairs(intake.invoices) do
-        if inv.won then Judge(inv, nameKeys[inv.name], inv.name, inv.t, inv.qty, inv.money) end
+        if inv.won then Judge(inv, inv.key, inv.name, inv.t, inv.qty, inv.money) end
     end
     table_sort(out.list, function(a, b) return a.t < b.t end)
     return out
@@ -608,7 +609,7 @@ local function MailedOut(r, char, intake, own)
     end
     for _, b in ipairs(intake.buys) do Add(b, b.key, b.t, b.qty) end
     for _, inv in ipairs(intake.invoices) do
-        if inv.won then Add(inv, intake.nameKeys[inv.name], inv.t, inv.qty) end
+        if inv.won then Add(inv, inv.key, inv.t, inv.qty) end
     end
     for _, line in ipairs(type(r.crafts) == "table" and r.crafts or {}) do
         local c = FM.ParseCraft and FM.ParseCraft(line)
@@ -969,7 +970,7 @@ local function Build(r, char, mode, now, own)
                 -- the mail's subject names a stack as "Light Leather (20)"
                 local name, count = f[4]:match("^(.-) %((%d+)%)$")
                 name, count = name or f[4], tonumber(count)
-                local key = nameKeys[name]
+                local key = FM.MailKey(nameKeys, name)
                 local post = key and posts[f[2]] and MatchPost(posts[f[2]][key], t, count)
                 local qty = count or (post and post.qty) or 0
                 local deposit = post and post.deposit * math_min(qty, post.qty) / math_max(post.qty, 1)

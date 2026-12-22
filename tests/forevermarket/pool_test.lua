@@ -31,7 +31,9 @@
 --   * one-time repairs (r.poolRepair, each step once): 1 sets the cost of every looted part saved before to 0; 2
 --     makes the units of a vendor part beyond the character's own recorded purchases of the item and what the other
 --     characters' purchases of it leave (units mailed between them keep their origin) looted at no cost, for parts
---     that took a unit after vendor purchases began to be recorded (FRV-492)
+--     that took a unit after vendor purchases began to be recorded (FRV-492); 3 takes units that can no longer be on the
+--     AH out of the out book (FRV-929)
+--   * an AH mail of gear with a random suffix ("Wild Leather Helmet of the Owl") is its item's (FM.MailKey, FRV-929)
 --   * arrival by the mailbox reading (FRV-397): of an item's waiting lines as old as the last complete reading or
 --     older, all units but those it still holds can have arrived; a rise takes waiting lines only up to that number,
 --     wherever the look runs, and lines that can have arrived and no rise took enter at their price and leave again
@@ -1141,7 +1143,7 @@ H.test("pool: the repair sets every looted part to no cost, once, in every chara
     r.pool.Bee = { t = NOW, items = { ["2318"] = "4|1400|b:1796657503:2:800;l:1796657600:2:600" }, wait = {}, out = {}, crafts = {} }
     r.poolRepair = nil -- FM.R() marked the new bucket
     H.eq(FM.RepairPool(r), 3, "three pools mended")
-    H.eq(r.poolRepair, 2, "marked with both steps")
+    H.eq(r.poolRepair, 3, "marked with every step")
     H.eq(r.pool.Ada.items["12345"], "10|5813.765|c:1796077444:7.725:5813.765;l:1796309286:2.275:0",
         "10 units at 5813.765c: the crafted part as it was, the looted part at 0")
     H.eq(r.pool.Ada.items["2318"], "12|0|l:1796657503:12:0", "12 looted units at no cost")
@@ -1187,7 +1189,7 @@ H.test("pool: the repair makes the vendor parts no recorded purchase explains lo
     }, out = { [CHEESE] = "6|150|1796860000|v:1796855553:6:150" }, wait = {}, crafts = {} }
     r.poolRepair = 1 -- the looted parts were mended in 1.105
     H.eq(FM.RepairPool(r), 5, "five lines mended")
-    H.eq(r.poolRepair, 2, "marked")
+    H.eq(r.poolRepair, 3, "marked")
     H.eq(r.pool.Elfiehu.items[QUAIL], "17|0|l:1796932213:17:0", "17 Roasted Quail looted at no cost")
     H.eq(r.pool.Elfiehu.out[LOTUS], "1|0|1796938000|l:1796936000:1:0", "the Black Lotus on the AH: looted at no cost")
     H.eq(r.pool.Elfiehu.items[DEW], "11|7927.007|v:1796933848:11:7927.007", "11 dew of the 75 bought: as it was")
@@ -1213,25 +1215,25 @@ H.test("pool: without a vendor log line the vendor parts stay as they are", func
     r.pool.Ada.items["8952"] = "17|12888.715|v:1796932213:17:12888.715"
     r.poolRepair = 1
     H.eq(FM.RepairPool(r), 0, "nothing mended")
-    H.eq(r.poolRepair, 2, "marked")
+    H.eq(r.poolRepair, 3, "marked")
     H.eq(r.pool.Ada.items["8952"], "17|12888.715|v:1796932213:17:12888.715", "no purchase was recorded yet: as it was")
 end)
 
 H.test("pool: the repair runs when the saved data loads, a new bucket is marked without one", function()
     local FM, _, _, r = Started()
-    H.eq(r.poolRepair, 2, "a new bucket: marked at once")
+    H.eq(r.poolRepair, 3, "a new bucket: marked at once")
     -- saved data of 1.104: no mark, a looted part at the AH price of then; the next session mends it as it loads
     r.poolRepair = nil
     r.pool.Ada.items["2318"] = "12|18456|l:1796657503:12:18456"
     local _, _, _, r2 = Session(FM.db)
-    H.eq(r2.poolRepair, 2, "marked")
+    H.eq(r2.poolRepair, 3, "marked")
     H.eq(r2.pool.Ada.items["2318"], "12|0|l:1796657503:12:0", "mended")
     -- saved data of 1.140.0: marked 1, a vendor part no purchase explains; mended as it loads
     r2.poolRepair = 1
     r2.vendor = { "1796847869,s,2222,1,1005,Ada" }
     r2.pool.Ada.items[LOTUS] = "1|500000|v:1796936000:1:500000"
     local _, _, _, r3 = Session(FM.db)
-    H.eq(r3.poolRepair, 2, "marked")
+    H.eq(r3.poolRepair, 3, "marked")
     H.eq(r3.pool.Ada.items[LOTUS], "1|0|l:1796936000:1:0", "the Black Lotus looted at no cost")
 end)
 
@@ -1290,4 +1292,185 @@ H.test("pool: an item on the AH counts as crafted by its out lines' origins, els
     H.eq(FM.CraftedKeys()["7005"], true, "crafted: in the set")
     H.eq(FM.CraftedKeys()["7006"], nil, "a craft that made nothing: not")
     H.eq(FM.PostedCrafted("7005"), true, "the craft log read when none is passed")
+end)
+
+---------------------------------------------------------------- gear with a random suffix (FRV-929)
+
+local HELMET, CLOAK = "8214", "6593"
+
+local function SaleMail(FM, name)
+    FM.PoolMail({ "Ada", "seller", name, "Buyer", FM.Enc(1), FM.Enc(9000), FM.Enc(9000), FM.Enc(18), FM.Enc(450) })
+end
+
+-- 2 helmets that cost 10s each, both posted
+local function HelmetsPosted()
+    local FM, env, state, r, Look = Started()
+    r.names[HELMET] = "Wild Leather Helmet" -- the saved names hold no suffix
+    FM.LogPurchase(HELMET, 2, 2000)
+    state.Collect(HELMET, 2)
+    H.eq(Pool(FM, HELMET), "2 at 1000", "2 helmets at 10s")
+    r.posts[#r.posts + 1] = table.concat({ FM.Stamp(NOW), "Ada", HELMET, FM.Enc(2), FM.Enc(9000), "2", "i" }, ",")
+    state.units[HELMET] = 0
+    Look()
+    H.eq(FM.PoolPosted(HELMET).n, 2, "both on the AH")
+    return FM, env, state, r
+end
+
+H.test("pool: the sale mail of a variant takes its unit out of the out book (FRV-929)", function()
+    local FM, env, state, r = HelmetsPosted()
+    SaleMail(FM, "Wild Leather Helmet of the Owl")
+    H.eq(FM.PoolPosted(HELMET).n, 1, "one sold")
+    SaleMail(FM, "Wild Leather Helmet of Agility")
+    H.eq(r.pool.Ada.out[HELMET], nil, "both sold: nothing left on the AH")
+    -- a helmet that arrives at the mailbox afterwards is none of the sold ones come back
+    env.clock = NOW + 3600
+    state.Collect(HELMET, 1)
+    H.eq(Pool(FM, HELMET), "1 at 0", "a unit nothing recorded explains, at no cost")
+end)
+
+H.test("pool: a won auction of a variant enters at its price (FRV-929)", function()
+    local FM, _, state, r = Started()
+    r.names[CLOAK] = "Battleforge Cloak"
+    FM.PoolMail({ "Ada", "buyer", "Battleforge Cloak of Nature Protection", "Seller", FM.Enc(1), FM.Enc(1599), FM.Enc(1599),
+        FM.Enc(0), FM.Enc(0) })
+    H.eq(#r.pool.Ada.wait, 1, "the purchase waits for its unit")
+    state.Collect(CLOAK, 1)
+    H.eq(Pool(FM, CLOAK), "1 at 1599", "bought at 15s 99c")
+    H.eq(r.pool.Ada.items[CLOAK]:match("|(%a):"), "b", "its origin: bought")
+end)
+
+H.test("pool: an AH mail's name is an item's own name first, else the longest saved name of gear it goes on from (FRV-929)", function()
+    local FM, env = Started()
+    env.C_Item = { GetItemInfoInstant = function(id)
+        local class = ({ [14047] = 7, [1] = 4, [2] = 4, [3] = 4, [4] = 2 })[id] -- 7 trade goods, 4 armor, 2 weapon
+        if class then return id, "", "", "", 0, class, 0 end
+    end }
+    local keys = FM.NameKeys({ names = { ["1"] = "Fine Gloves", ["2"] = "Fine Gloves of the Owl", ["3"] = "Fine", ["4"] = "Sword",
+        ["14047"] = "Runecloth", ["5"] = "Relic" } })
+    H.eq(FM.MailKey(keys, "Fine Gloves"), "1", "its own name")
+    H.eq(FM.MailKey(keys, "Fine Gloves of the Owl"), "2", "an item of that name: no variant of the gloves")
+    H.eq(FM.MailKey(keys, "Fine Gloves of the Owl of Agility"), "2", "the longest name")
+    H.eq(FM.MailKey(keys, "Fine Gloves of the Monkey"), "1", "a variant")
+    H.eq(FM.MailKey(keys, "Sword of Power"), "4", "a weapon's")
+    H.eq(FM.MailKey(keys, "Swordfish"), nil, "a name that only starts with the letters")
+    H.eq(FM.MailKey(keys, "Runecloth Bag"), nil, "cloth has no suffix")
+    H.eq(FM.MailKey(keys, "Relic of the Owl"), "5", "an item the client tells nothing of may have one")
+    H.same({ FM.MailKey(keys, "Hammer of the Owl"), FM.MailKey(keys, "") }, {}, "no item")
+    H.eq(FM.MailKey(keys, nil), nil, "no name")
+end)
+
+-- An out book of 1.224: 2 helmets and 3 cloaks on the AH as Ada's book has it, her bags looked at 5 minutes ago. look = when
+-- a complete look into her mailbox was made (nil: none), held = the units it held
+local function OldOutBook(look, held)
+    local FM, _, _, r = Started()
+    r.names[HELMET], r.names[CLOAK] = "Wild Leather Helmet", "Battleforge Cloak"
+    r.pool.Ada.t, r.pool.Ada.at = NOW - 10 * 86400, NOW - 300
+    r.pool.Ada.out = {
+        [HELMET] = "2|2000|" .. (NOW - 3 * 86400) .. "|b:" .. (NOW - 4 * 86400) .. ":2:2000",
+        [CLOAK] = "3|4500|" .. (NOW - 7200) .. "|b:" .. (NOW - 4 * 86400) .. ":3:4500",
+    }
+    if look then Reading(FM, r, look, held or {}) end
+    r.poolRepair = 2
+    return FM, r
+end
+
+-- A post of hours hours made ago hours ago
+local function Posted(FM, r, key, qty, ago, hours)
+    r.posts[#r.posts + 1] = table.concat({ FM.Stamp(NOW - ago * 3600), "Ada", key, FM.Enc(qty), FM.Enc(9000),
+        ({ [2] = "1", [8] = "2", [24] = "3" })[hours], "i", "a" .. #r.posts }, ",")
+end
+
+local function Invoice(FM, r, name, sent, kind)
+    r.invoices[#r.invoices + 1] = table.concat({ FM.Stamp(sent), "Ada", kind or "seller", name, "Buyer", FM.Enc(1), FM.Enc(9000),
+        FM.Enc(9000), FM.Enc(18), FM.Enc(450), FM.Stamp(sent) }, ",")
+end
+
+-- Ada's newest list of her auctions, read at t: key -> units that run
+local function List(FM, r, t, units)
+    local rows = {}
+    for key, n in pairs(units) do rows[#rows + 1] = table.concat({ "b" .. #rows, key, FM.Enc(n), FM.Enc(9000), "a", "0" }, ":") end
+    r.owned.Ada = { t = t, q = t - 1, full = 1, list = table.concat(rows, ",") }
+end
+
+-- The units of an out line, "0" without one
+local function OutUnits(r, key)
+    return tostring(r.pool.Ada.out[key] or "0"):match("^[^|]+")
+end
+
+H.test("pool: the repair takes the units out of the out book that all mails left out, once (FRV-929)", function()
+    -- every auction ended days before the mailbox was looked at: it held one cloak, the rest is sold or back
+    local FM, r = OldOutBook(NOW - 600, { [CLOAK] = 1 })
+    Posted(FM, r, HELMET, 2, 72, 24)
+    Posted(FM, r, CLOAK, 3, 72, 24)
+    H.eq(FM.RepairPool(r), 2, "two lines mended")
+    H.eq(r.poolRepair, 3, "marked")
+    H.eq(r.pool.Ada.out[HELMET], nil, "no helmet is out")
+    H.eq(r.pool.Ada.out[CLOAK], "1|1500|" .. (NOW - 7200) .. "|b:" .. (NOW - 4 * 86400) .. ":1:1500", "the cloak in the mail, at its share")
+    -- once per bucket, and a mark of a newer build is left alone
+    local line = "2|2000|" .. (NOW - 3 * 86400) .. "|b:" .. (NOW - 4 * 86400) .. ":2:2000"
+    r.pool.Ada.out[HELMET] = line
+    H.eq(FM.RepairPool(r), nil, "a second login")
+    r.poolRepair = 4
+    H.eq(FM.RepairPool(r), nil, "a newer mark")
+    H.eq(r.poolRepair, 4, "the mark stays")
+    H.eq(r.pool.Ada.out[HELMET], line, "nothing rewritten")
+end)
+
+H.test("pool: the repair leaves an item alone while a mail of its auctions can have come after the look (FRV-929)", function()
+    -- { hours since the post, its hours, hours since the look, the units left }
+    for name, case in pairs({
+        ["it runs"] = { 20, 24, 0.2, "3" },
+        ["it ended an hour before the look: a sale's mail may not have been there"] = { 9, 8, 0.2, "3" },
+        ["it ended after the look"] = { 11, 8, 4, "3" },
+        ["it was posted after the look"] = { 1, 2, 3, "3" },
+        ["it ended 3 hours before the look"] = { 11.2, 8, 0.2, "0" },
+    }) do
+        local FM, r = OldOutBook(NOW - case[3] * 3600)
+        Posted(FM, r, CLOAK, 3, 72, 24) -- an earlier post, long over
+        Posted(FM, r, CLOAK, 3, case[1], case[2])
+        List(FM, r, NOW - 600, {}) -- the newest list tells of none of them
+        FM.RepairPool(r)
+        H.eq(OutUnits(r, CLOAK), case[4], name)
+    end
+end)
+
+H.test("pool: the units of a sale whose mail is not read yet leave the out book once, with the mail (FRV-929)", function()
+    -- the mailbox was looked at 2 h ago; since then 2 of 3 cloaks were sold, and their mails went out before the list
+    local FM, r = OldOutBook(NOW - 7200)
+    Posted(FM, r, CLOAK, 3, 5, 8)
+    List(FM, r, NOW - 600, { [CLOAK] = 1 })
+    FM.RepairPool(r)
+    H.eq(OutUnits(r, CLOAK), "3", "the repair takes none")
+    for _ = 1, 2 do SaleMail(FM, "Battleforge Cloak of the Owl") end
+    H.eq(OutUnits(r, CLOAK), "1", "the one that runs")
+end)
+
+H.test("pool: the repair takes nothing of an item with an open auction, whatever sale mails were read (FRV-929)", function()
+    -- a helmet that was up before the pool started sold that day: its unit was never in the out book, so its mail tells
+    -- nothing of the two posted 5 h ago
+    local FM, r = OldOutBook(NOW - 600)
+    Posted(FM, r, HELMET, 2, 5, 8)
+    Invoice(FM, r, "Wild Leather Helmet of the Owl", r.pool.Ada.t + 6 * 3600)
+    Invoice(FM, r, "Wild Leather Helmet of Agility", NOW - 2 * 86400)
+    List(FM, r, NOW - 1200, {})
+    local before = r.pool.Ada.out[HELMET]
+    FM.RepairPool(r)
+    H.eq(r.pool.Ada.out[HELMET], before, "both stay")
+end)
+
+H.test("pool: without a complete look into the mailbox the repair takes nothing (FRV-929)", function()
+    local partial, p = OldOutBook()
+    Reading(partial, p, NOW - 600, {}, nil, true)
+    local early, e = OldOutBook(NOW - 600)
+    e.pool.Ada.at = NOW - 900 -- units taken out of the mail right before a /reload: no look at the bags yet
+    for name, book in pairs({ ["no look"] = { OldOutBook() }, ["a look that did not show every mail"] = { partial, p },
+        ["the bags not looked at since"] = { early, e } }) do
+        local FM, r = book[1], book[2]
+        Posted(FM, r, HELMET, 2, 72, 24)
+        Posted(FM, r, CLOAK, 3, 72, 24)
+        Invoice(FM, r, "Wild Leather Helmet of the Owl", NOW - 2 * 86400)
+        H.eq(FM.RepairPool(r), 0, name .. ": no line mended")
+        H.eq(r.poolRepair, 3, name .. ": marked")
+        H.eq(OutUnits(r, HELMET) .. " " .. OutUnits(r, CLOAK), "2 3", name .. ": all stay")
+    end
 end)

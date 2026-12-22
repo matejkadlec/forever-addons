@@ -80,6 +80,7 @@ local _, FM = ...
 -- r.poolRepair (FM.RepairPool, each step once per bucket):
 --   1 (1.105, FRV-395): every l part's cost set to 0 and the pool's cost lowered by it
 --   2 (1.140.2, FRV-492): the v parts no vendor purchase line explains are looted units at no cost
+--   3 (1.225.0, FRV-929): out lines of items whose auctions had all sent their mail keep only what the mailbox held
 
 local type = type
 local pairs = pairs
@@ -107,8 +108,9 @@ local BACK_SECONDS = 30 -- units that left and are back within this long are the
                         -- an item put into a mail or a trade and taken back, sold to a vendor and bought back)
 local POST_SECONDS = 60 -- posted units count as posted for this long after the look that found their post line: the
                         -- line is written at the click on Post, the units leave when the server answers (FRV-232)
-local POOL_REPAIR = 2 -- r.poolRepair: 1 the saved pools' looted parts mended to cost nothing (FRV-395), 2 their
-                      -- vendor parts no purchase line explains made looted (FRV-492)
+local POOL_REPAIR = 3 -- r.poolRepair: 1 the saved pools' looted parts mended to cost nothing (FRV-395), 2 their
+                      -- vendor parts no purchase line explains made looted (FRV-492), 3 the out book's units that all
+                      -- mails of their auctions had left out taken out (FRV-929)
 FM.POOL_REPAIR = POOL_REPAIR -- the test of FRV-437 marks a bucket one above it
 local ARRIVE_SECONDS = 60 -- a waiting line counts as arrived unseen only by a reading this much newer than it: the
                           -- mail of a purchase may still be on its way (FRV-397)
@@ -395,7 +397,9 @@ end
 -- rise of the bags). Returns units, copper (nil while a material had no price at the craft) and marks what it took
 -- seen: a line's units beyond the rise stay new for the next look, as they do when the bags did not rise at all (a
 -- product that arrives after the next craft closed its batch, whose line counts it already, FRV-507; until 1.142 the
--- whole line was marked and such a unit came in at no cost)
+-- whole line was marked and such a unit came in at no cost). A line of more units than its crafts can make (written
+-- before 1.225.0, when units taken from the mail during a batch counted as made, FRV-905) gives only what they can: the
+-- others are no crafted units, and each crafted one costs its share of the materials
 local function NewCrafts(r, char, book, key, now, room)
     local fresh = {}
     local crafts = type(r.crafts) == "table" and r.crafts or {}
@@ -404,8 +408,10 @@ local function NewCrafts(r, char, book, key, now, room)
         if not c or c.t < now - CRAFT_SEEN or c.t < (book.t or 0) then break end
         if c.key == key and c.char == char and c.units > 0 then
             local id = c.t .. ":" .. key
-            local n = c.units - (book.crafts[id] or 0)
-            if n > 0 then table_insert(fresh, 1, { id = id, c = c, n = n }) end
+            local most = c.units > c.crafts and c.crafts > 0 and FM.CraftMost and FM.CraftMost(c.spell)
+            local made = most and math_min(c.units, c.crafts * most) or c.units
+            local n = made - (book.crafts[id] or 0)
+            if n > 0 then table_insert(fresh, 1, { id = id, c = c, n = n, made = made }) end
         end
     end
     local units, cost, priced = 0, 0, true
@@ -413,7 +419,7 @@ local function NewCrafts(r, char, book, key, now, room)
         local take = math_min(f.n, room - units)
         if take <= 0 then break end
         units = units + take
-        if f.c.total then cost = cost + f.c.total * take / f.c.units else priced = false end
+        if f.c.total then cost = cost + f.c.total * take / f.made else priced = false end
         book.crafts[f.id] = (book.crafts[f.id] or 0) + take
     end
     return units, priced and cost or nil
@@ -511,19 +517,17 @@ local function CanHaveArrived(book, key, reading)
     return math_max(0, older - (reading.held[key] or 0))
 end
 
--- Item name -> key (the mails name an item): the stored names, read again when their number changed
+-- The key of the item an AH mail names (FM.MailKey: a variant's mail is its item's, FRV-929): the saved names, read again
+-- when their number changed
 local nameKeys, nameCount, nameRealm
 local function KeyOfName(r, name)
     local names = type(r.names) == "table" and r.names or {}
     local count = 0
     for _ in pairs(names) do count = count + 1 end
     if nameRealm ~= r or nameCount ~= count then
-        nameKeys, nameCount, nameRealm = {}, count, r
-        for key, n in pairs(names) do
-            if type(n) == "string" and not nameKeys[n] then nameKeys[n] = key end
-        end
+        nameKeys, nameCount, nameRealm = FM.NameKeys(r), count, r
     end
-    return nameKeys[name]
+    return FM.MailKey(nameKeys, name)
 end
 
 ---------------------------------------------------------------- purchases and AH mail
@@ -903,7 +907,7 @@ function FM.PoolUpdate()
     return true
 end
 
----------------------------------------------------------------- the one-time repairs (FRV-395, FRV-492)
+---------------------------------------------------------------- the one-time repairs (FRV-395, FRV-492, FRV-929)
 
 -- Step 1 (1.105, FRV-395): until 1.104 looted units entered a pool at their AH price of that moment. An l part's cost
 -- becomes 0 and the pool's cost falls by it. Nothing else is rewritten: o parts, out lines and c parts stay (a c part
@@ -1019,6 +1023,53 @@ local function MendVendor(r, mark)
     end
 end
 
+-- For step 3: the units the character's last complete look into its mailbox held (key -> units), and the items (key ->
+-- true) an auction of which can have sent its mail after that look. An auction ends with its post's time at the latest and
+-- the mail of a sale goes out up to SALE_MAIL later. So of every other item all mails had come: what the mailbox did not
+-- hold was sold or is back. nil when nothing proves that: no complete look, or no look at the bags after it (units taken
+-- out of the mail right before a /reload come out of the out book at the next look)
+local POST_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
+local SALE_MAIL = 2 * 3600 -- (an hour in the lists seen so far, scan/Ledger.lua)
+local function SeenMail(r, char, book)
+    local reading = FullReading(r, char)
+    if not reading or (book.at or 0) < reading.t then return nil end
+    local open = {}
+    EachPosts(r, function(posts)
+        for _, line in ipairs(posts) do
+            local f = FM.Split(line, ",")
+            local t = f[2] == char and f[3] and FM.Unstamp(f[1])
+            if t and t + 60 + (POST_HOURS[tonumber(f[6]) or 3] or 24) * 3600 + SALE_MAIL > reading.t then open[f[3]] = true end
+        end
+    end)
+    return reading.held, open
+end
+
+-- Step 3 (1.225.0, FRV-929): until 1.224 the sale mail of gear with a random suffix ("Wild Leather Helmet of the Owl")
+-- matched no item, so its units stayed in the out book for good, and units taken from the mail as crafted (FRV-905) left
+-- their out line behind. Of an item whose auctions had all sent their mail before the last complete look into the mailbox
+-- (SeenMail) a line keeps what the mailbox held; the parts keep their shares. Every other line stays as it is, and so does
+-- a character's whole book without such a look: a sale mail read since the pool started can be of an auction from before
+-- it, whose unit was never in the book. A line left goes with Prune, OUT_DAYS after the item's last post. What such a unit
+-- cost when it came back or was bought at no cost stays: a pool cannot be replayed. Calls mark(book, key) for each line it
+-- changed
+local function MendOut(r, mark)
+    for char, book in pairs(type(r.pool) == "table" and r.pool or {}) do
+        local out = type(book) == "table" and type(book.out) == "table" and book.out or {}
+        local held, open
+        if next(out) ~= nil then held, open = SeenMail(r, char, book) end
+        for key, text in pairs(held and out or {}) do
+            local o = not open[key] and ReadOut(text)
+            local left = o and math_min(o.n, held[key] or 0)
+            if o and o.n - left > EPS then
+                Scale(o.parts, left / o.n)
+                o.cost, o.n = o.cost * left / o.n, left
+                out[key] = WriteOut(o)
+                mark(book, key)
+            end
+        end
+    end
+end
+
 -- Once per realm bucket (r.poolRepair, from FM.R): the steps the bucket's mark has not had yet. Returns how many
 -- pools changed (an item of a character's pool or out book counts once), nil once marked
 function FM.RepairPool(r)
@@ -1036,6 +1087,7 @@ function FM.RepairPool(r)
     end
     if done < 1 then MendLooted(r, mark) end
     if done < 2 then MendVendor(r, mark) end
+    if done < 3 then MendOut(r, mark) end
     return changed
 end
 
