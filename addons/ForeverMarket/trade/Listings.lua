@@ -514,9 +514,9 @@ end
 -- such posts were listed again, mostly cheaper: no "did not sell"); one cancelled later counts with what it had sold
 -- till then; a batch whose every post is left out is no batch. Closed = every post of it over (not open) and its
 -- character's auction list read after its end. Written when the listings record is built (Picks' pass), each batch once:
--- an item's newest recorded t is its mark, and its batches are recorded in time order up to the first one not closed
--- yet. An item's record goes after 60 days without a new batch. The measurement and its reference: FRV-371, FRV-399
--- (untracked/frv-371-399/sessions.py of the main checkout)
+-- the end of the newest recorded batch's hour is an item's mark, and its batches are recorded in time order up to the
+-- first one not closed yet. An item's record goes after 60 days without a new batch. The measurement and its reference:
+-- FRV-371, FRV-399 (untracked/frv-371-399/sessions.py of the main checkout)
 local BATCH_GAP = 60            -- the posts of a batch: within this many minutes of its first
 local BATCH_HOURS = 8           -- 8h posts only
 local EARLY_CANCEL = 120        -- a post cancelled this soon after its post is left out
@@ -581,6 +581,7 @@ end
 -- first, and the start of the first batch that waits for its posts to be over and looked at (nil: none)
 local function ReadAgain(entries, list, batches, from, now)
     local out, was, newest, posted = {}, {}, -math.huge, {}
+    local till, waits = -math.huge, nil -- the end of the last kept batch's hour
     local function Keep(t, line) out[#out + 1] = { t = t, line = line } end
     for _, L in ipairs(list) do posted[L.t] = true end
     for _, line in ipairs(entries) do
@@ -591,9 +592,9 @@ local function ReadAgain(entries, list, batches, from, now)
             was[#was + 1] = { t = t, id = id, share = share, line = line }
         else
             Keep(t or -math.huge, line)
+            if t then till = math_max(till, t + BATCH_GAP) end
         end
     end
-    local till, waits = -math.huge, nil -- the end of the last kept batch's hour
     for _, b in ipairs(batches) do
         if b.t > newest and (not b.closed or now - b.t <= SHARE_AGE) then break end
         local told, q = b.closed and b.t > from and b.t > till, ""
@@ -606,8 +607,11 @@ local function ReadAgain(entries, list, batches, from, now)
                 else
                     Keep(w.t, w.line)
                     till = w.t + BATCH_GAP
-                    if not b.closed and b.t > from then waits = waits or b.t end
+                    if not b.closed and b.t > from then waits = math_min(waits or b.t, b.t) end
                 end
+            elseif not told and not w.met and w.t < b.t and b.t <= w.t + BATCH_GAP then
+                w.held = true -- its first post is left out now, the others cannot be told
+                if not b.closed then waits = math_min(waits or w.t, w.t) end
             end
         end
         if told then Keep(b.t, id .. "," .. FM.Enc(b.sold) .. "," .. q) end
@@ -615,7 +619,7 @@ local function ReadAgain(entries, list, batches, from, now)
     -- one in no batch of now: its first post was cancelled within 2 hours, as the mended lines tell: no batch any more.
     -- Without that post in the log nothing tells about it
     for _, w in ipairs(was) do
-        if not w.met and not posted[w.t] then Keep(w.t, w.line) end
+        if not w.met and (w.held or not posted[w.t]) then Keep(w.t, w.line) end
     end
     table_sort(out, function(x, y) return x.t < y.t end)
     local lines = {}

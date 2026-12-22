@@ -371,6 +371,11 @@ H.test("the repair: the log's start: a batch that may lack its earlier posts tak
     local run = Refill(posts, batches, { Tester = 60 })
     H.same(run.first, batches, "as recorded, and the third post starts none")
     Done(run)
+    -- the recorded one itself starts within that hour: its last post starts none either
+    batches = { { start - 50, 11, 3, 40 } }
+    run = Refill({ { start - 10, 4 }, { start - 50, 5 }, { start - 75, 6 }, { start - 200, 7 } }, batches, { Tester = 60 })
+    H.same(run.first, { batches[1], { start - 200, 7, 7 } }, "as recorded, then the next batch")
+    Done(run)
     -- a second reading leaves the log's first day alone: here the alt's batch, which nobody will look at
     run = Refill({ { 8 * 1440 + 60, 4, "Alt" }, { 3 * 1440, 6 } }, { { 8 * 1440 + 60, 4, 1, 40 }, { 3 * 1440, 6, 0, 50 } },
         { Tester = 60, Alt = 10 * 1440 })
@@ -386,6 +391,14 @@ H.test("the repair: a batch whose posts were really cancelled within 2 hours is 
     -- the same entry without its post in the log stays: nothing tells about it
     run = Refill({ { 4 * 1440, 6 } }, { { 5 * 1440, 5, 0, 40 }, { 4 * 1440, 6, 0, 50 } }, { Tester = 60 })
     H.same(run.first, { { 5 * 1440, 5, 0, 40 }, { 4 * 1440, 6, 6, 50 } }, "kept")
+    -- with a post of the alt in its hour, not looked at since: it stays until that post can be told
+    local at = 5 * 1440
+    run = Refill({ { at, 5, nil, 40 }, { at - 20, 4, "Alt" }, { 4 * 1440, 6 } }, { { at, 9, 2, 40 }, { 4 * 1440, 6, 0, 50 } },
+        { Tester = 60, Alt = 7 * 1440 })
+    H.same(run.first, { { at, 9, 2, 40 }, { 4 * 1440, 6, 6, 50 } }, "kept, it waits")
+    H.same({ run.r.batchesFill, run.r.batchesFrom }, { 1, NOW - at }, "from its first post on")
+    H.same(run.Login(60, { Alt = 5 }), { { at - 20, 4, 4 }, { 4 * 1440, 6, 6, 50 } }, "looked at: the alt's post alone")
+    Done(run)
 end)
 
 H.test("the repair: a new batch of the last day is left to the next pass, which counts its share (FRV-442, FRV-826)", function()
