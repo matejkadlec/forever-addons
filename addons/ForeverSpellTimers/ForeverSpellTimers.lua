@@ -722,6 +722,8 @@ local function PrintHelp()
     print("  |cFFFF8000/fst on |cFFFFFF00- Enable the spell timer bars|r")
     print("  |cFFFF8000/fst off |cFFFFFF00- Disable the spell timer bars|r")
     print("  |cFFFF8000/fst test |cFFFFFF00- Show sample bars of your class's spells|r")
+    print("  |cFFFF8000/fst seals |cFFFFFF00- Print what the seal meter measured with your weapon (Paladin, Unsealed Wrath)|r")
+    print("  |cFFFF8000/fst seals reset |cFFFFFF00- Empty the seal meter's log|r")
     print("  |cFFFF8000/fst debug |cFFFFFF00- Print the tracked spells, the running bars and what the client tells about your buffs|r")
     print("  |cFFFF8000/fst debug timing |cFFFFFF00- Record when the game tells what in a fight and when the Unsealed Wrath text follows; again to stop|r")
     print("  |cFFFF8000/fst debug health 400 |cFFFFFF00- Show a test text that switches at this health of your target; off ends it|r")
@@ -851,10 +853,16 @@ local function DisableAddon()
     SetAddonEnabled(false)
 end
 
+-- /fst seals and /fst seals reset (SealMeter.lua, loaded after this file)
+local function RunSeals(what)
+    ns.RunSealsCommand(what)
+end
+
 local SUBCOMMANDS = {
     ["on"] = { handler = EnableAddon, args = 0 },
     ["off"] = { handler = DisableAddon, args = 0 },
     ["test"] = { handler = StartTest, args = 0 },
+    ["seals"] = { handler = RunSeals, args = 1 },
     ["debug"] = { handler = RunDebug, args = 1 },
     ["help"] = { handler = PrintHelp, args = 0 }
 }

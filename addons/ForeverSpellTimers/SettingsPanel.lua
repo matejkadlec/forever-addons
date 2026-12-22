@@ -731,6 +731,12 @@ local function BuildSealHelper(tab)
         tip = "Moves the text back above the seal bar, after you confirm it. For a text that does not move with the bar."
     })
     card.y = card.y - VALUE_ROW
+    Check(card, {
+        name = "SealMeter", label = "Seal meter",
+        tip = "Records each fight on this character: your swings with each seal, the copies they released, and after the "
+            .. "fight the game's damage total of each spell. /fst seals prints what each seal does with your weapon.",
+        needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.meter end, Set = ns.SetSealMeter
+    })
     for _, kind in ipairs(ns.TEXT_KINDS) do
         BuildTextGroup(card, kind.key, kind.name)
     end

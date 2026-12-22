@@ -30,8 +30,11 @@ local ECHO_MAX_STACKS = 3
 -- came 2 to 110 ms after PLAYER_SWING for 27 of 27 landed swings and never for the 2 avoided ones, while the hit itself
 -- (UNIT_COMBAT) was told 0.47 to 1.49 s after the swing, or not at all
 local AURA_WINDOW = 0.25
+ns.SWING_WINDOW = AURA_WINDOW
 -- The talent stores at most one copy in this time
 local PROC_GAP = 0.1
+-- An Echo buff that ends this much later than before was refreshed
+local REFRESH_GAP = 0.5
 -- The last swings kept for /fst debug
 local KEPT_SWINGS = 6
 
@@ -124,6 +127,18 @@ function ns.GetEchoStacks(cycle, sealKey, now)
     return echo and echo.expires > now and echo.stacks or 0
 end
 
+-- The stacks of every seal that has some: [seal key] = stacks
+function ns.GetAllStacks(cycle, now)
+    local all = {}
+    for key in pairs(cycle.echoes) do
+        local stacks = ns.GetEchoStacks(cycle, key, now)
+        if stacks > 0 then
+            all[key] = stacks
+        end
+    end
+    return all
+end
+
 -- How long the stacks of one seal's Echo still last: whole seconds, the last one is 1; nil without stacks
 function ns.GetEchoSecondsLeft(cycle, sealKey, now)
     if ns.GetEchoStacks(cycle, sealKey, now) == 0 then
@@ -147,9 +162,9 @@ function ns.SetEchoes(cycle, echoes, now, inFight)
     end
     local pending = cycle.pending
     if pending and pending.seal then
-        local stacks = echoes[pending.seal] and echoes[pending.seal].stacks or 0
-        if stacks > ns.GetEchoStacks(cycle, pending.seal, now) then
-            -- the buff already holds the stack of the last swing, it must not count twice
+        local echo, known = echoes[pending.seal], ns.GetEchoStacks(cycle, pending.seal, now)
+        if echo and (echo.stacks > known or echo.expires > cycle.echoes[pending.seal].expires + REFRESH_GAP) then
+            -- the buff already holds the stack of the last swing (a third one is only refreshed), it must not count twice
             pending.landedAt = now
             cycle.pending = nil
         end
