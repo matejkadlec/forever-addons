@@ -293,7 +293,8 @@ H.test("/fst: test, debug in and out of combat, help and errors", function()
     H.eq(env.printed[1]:find("find subcommand 'dance'", 1, true) ~= nil, true, "an unknown subcommand")
     env.printed = {}
     slash("debug dance")
-    H.eq(#env.printed == 1 and env.printed[1]:find("'dance' for 'debug'", 1, true) ~= nil, true, "nor an unknown debug")
+    H.eq(#env.printed == 1 and env.printed[1]:find("Invalid value 'dance' for 'debug' (expected timing)", 1, true) ~= nil,
+        true, "nor an unknown debug")
 end)
 
 -- The helper's line, nil while it is hidden
@@ -473,6 +474,40 @@ H.test("Unsealed Wrath: a releasing swing that misses, is dodged or parried keep
         Swing(env, "WOUND")
         H.eq(Helper(env), "Cast Seal of Righteousness", outcome .. ": the next hit releases them")
     end
+end)
+
+H.test("Unsealed Wrath: a seal cast right after an avoided release is not that swing's change of the buffs (FRV-846)", function()
+    for _, outcome in ipairs({ "MISS", "DODGE", "PARRY" }) do
+        local _, env = LoadRet("Speed 2.80")
+        Fight(env, true)
+        CastSeal(env, RIGHTEOUSNESS)
+        for _ = 1, 3 do Swing(env, "WOUND") end
+        CastSeal(env, COMMAND)
+        env.FireEvent("UNIT_AURA", "player", SECRET)
+        H.eq(Now(env), "Hit to release 3", outcome .. ": ready")
+        -- the release is avoided, and a seal is cast 0.2 s later: the client tells the cast, then its change of the
+        -- buffs on the same frame, as in the maintainer's log
+        env.clock = env.clock + 3
+        env.FireEvent("PLAYER_SWING", 3, 0)
+        env.clock = env.clock + 0.2
+        CastSeal(env, RIGHTEOUSNESS)
+        env.FireEvent("UNIT_AURA", "player", SECRET)
+        H.eq(Now(env), "Cast Seal of Command", outcome .. ": the 3 stacks stay")
+        env.clock = env.clock + 0.3
+        env.FireEvent("UNIT_COMBAT", "target", outcome, "", SECRET, 1)
+        H.eq(Helper(env), "Cast Seal of Command", outcome .. ": also after the hit's report")
+    end
+    -- a cast on the swing's own frame, after it: the change there is the swing's too (the log: 3 of 38 casts)
+    local _, env = LoadRet("Speed 2.80")
+    Fight(env, true)
+    CastSeal(env, RIGHTEOUSNESS)
+    for _ = 1, 3 do Swing(env, "WOUND") end
+    CastSeal(env, COMMAND)
+    env.clock = env.clock + 3
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    CastSeal(env, RIGHTEOUSNESS)
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.eq(Now(env), "Keep hitting 0/3", "released on that frame")
 end)
 
 H.test("Keep showing stacks out of combat: on by default, the step for the stacks left until they run out (FRV-847)", function()

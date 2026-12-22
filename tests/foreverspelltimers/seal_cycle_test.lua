@@ -124,6 +124,31 @@ H.test("a release counts only when its swing lands: a miss keeps the stacks, the
     H.eq(Step(ns, cycle, pair, "command", 12.5), "start righteousness 0/3", "the next hit releases them, at once")
 end)
 
+H.test("the player's own cast: its change of the buffs counts only a swing of its frame; an earlier one waits (FRV-846)", function()
+    local ns = Load()
+    local cycle = ns.NewSealCycle()
+    for i = 1, 3 do Swing(ns, cycle, "righteousness", i * 2.5, true) end
+    -- a release that was dodged, then a seal cast 0.2 s later: the seal's change comes on the cast's frame
+    H.eq(ns.OnSwing(cycle, "command", 10), false, "the release waits")
+    H.eq(ns.OnAuraChange(cycle, 10.2, true), false, "the cast's change is not the swing's")
+    H.eq(ns.GetEchoStacks(cycle, "righteousness", 10.3), 3, "the stacks stay")
+    H.eq(ns.GetEchoStacks(cycle, "command", 10.3), 0, "nothing stored")
+    -- a release that landed, its change one server tick later, a cast's change in between
+    ns.OnSwing(cycle, "command", 12.5)
+    H.eq(ns.OnAuraChange(cycle, 12.55, true), false, "a cast's change first")
+    H.eq(ns.OnAuraChange(cycle, 12.6), true, "then the swing's own")
+    H.eq(ns.GetEchoStacks(cycle, "righteousness", 12.6), 0, "released")
+    -- a swing and a cast on one frame, the cast after the swing
+    ns.OnSwing(cycle, "righteousness", 15)
+    H.eq(ns.OnAuraChange(cycle, 15, true), true, "the change on that frame counts the swing")
+    H.eq(ns.GetEchoStacks(cycle, "righteousness", 15), 1, "counted")
+    -- a cast's change just before a swing on its frame is not the swing's
+    ns.OnAuraChange(cycle, 17.5, true)
+    H.eq(ns.OnSwing(cycle, "righteousness", 17.5), false, "the swing waits for its own change")
+    H.eq(ns.OnAuraChange(cycle, 17.6), true, "which counts it")
+    H.eq(ns.GetEchoStacks(cycle, "righteousness", 17.6), 2, "two stacks")
+end)
+
 H.test("the time left: whole seconds from the last hit that added a stack, 1 in the last one, nil without stacks", function()
     local ns = Load()
     local cycle, pair = ns.NewSealCycle(), ns.PickSealPair(2.8)

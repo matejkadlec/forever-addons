@@ -196,9 +196,14 @@ function ns.OnSwing(cycle, sealKey, now, speed)
 end
 
 -- The client told a change of the player's buffs (UNIT_AURA) while it hides them. Returns true if it was the change of
--- the swing that waited for it, which is counted at once; a change after AURA_WINDOW is something else's
-function ns.OnAuraChange(cycle, now)
+-- the swing that waited for it, which is counted at once; a change after AURA_WINDOW is something else's.
+-- isCastFrame: the player's own cast succeeded on this frame. A cast's change comes on its own frame, after it, so it
+-- counts only a swing of that frame; a swing of an earlier frame goes on waiting for its own change
+function ns.OnAuraChange(cycle, now, isCastFrame)
     local pending = cycle.pending
+    if isCastFrame and not (pending and pending.at == now) then
+        return false
+    end
     cycle.pending = nil
     if pending and now - pending.at <= AURA_WINDOW then
         CountSwing(cycle, pending, now)

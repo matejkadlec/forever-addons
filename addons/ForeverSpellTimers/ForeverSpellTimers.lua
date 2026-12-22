@@ -1022,8 +1022,8 @@ local function RunDebug(what)
     elseif string_lower(what) == "timing" then
         ns.ToggleTimingLog()
     else
-        print(FormatErrorMessage(ADDON_PREFIX, string_format("find '%s' for 'debug'. Use %s debug or %s debug timing", what,
-            SLASH_COMMAND, SLASH_COMMAND)))
+        print(FormatErrorMessage(ADDON_PREFIX, string_format("execute command. Invalid value '%s' for 'debug' (expected timing)",
+            what)))
     end
 end
 
