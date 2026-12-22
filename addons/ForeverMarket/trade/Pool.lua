@@ -1023,115 +1023,85 @@ local function MendVendor(r, mark)
     end
 end
 
--- What the saved data proves of a character's units on the AH, for step 3. listed[key] = the units its newest lists of its
--- auctions hold (running, or sold with the mail not sent yet). most[key] = the units that can be out at most; nil when
--- nothing proves it: it takes a complete list at each Auction House it posts at and a complete mailbox reading. Besides
--- the listed units these can be out: those posted after the list was asked for, those of an auction that left the lists
--- without a sale and can have ended after the mailbox reading (its mail may still wait), those of a sale the lists saw
--- whose row is gone and whose mail can have come after the reading (FM.PoolMail takes them when it is read), and those
--- the reading held; less the sales whose mail was sent after the list and is read
+-- For step 3: the units the character's last complete look into its mailbox held (key -> units), and the items (key ->
+-- true) an auction of which can have sent its mail after that look. An auction ends with its post's time at the latest and
+-- the mail of a sale goes out up to SALE_MAIL later. So of every other item all mails had come: what the mailbox did not
+-- hold was sold or is back. nil when nothing proves that: no complete look, or no look at the bags after it (units taken
+-- out of the mail right before a /reload come out of the out book at the next look)
 local POST_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
-local CAME_BACK = { ocancel = true, ogone = true, osold = true } -- (an osold no list showed, "s", may have run out)
-local SALE_MAIL = 2 * 3600 -- a sale's mail may go out this long after a list saw it, where its line does not say when
-local function OnAuction(r, char, names, now)
-    local listed, most = {}, {}
+local SALE_MAIL = 2 * 3600 -- (an hour in the lists seen so far, scan/Ledger.lua)
+local function SeenMail(r, char, book)
     local reading = FullReading(r, char)
-    local complete = reading ~= nil
-    local listT -- the time of the newest list
-    local function Add(map, key, n) map[key] = (map[key] or 0) + n end
-    for i, ledger in ipairs(FM.Ledgers(r)) do
+    if not reading or (book.at or 0) < reading.t then return nil end
+    local open = {}
+    EachPosts(r, function(posts)
+        for _, line in ipairs(posts) do
+            local f = FM.Split(line, ",")
+            local t = f[2] == char and f[3] and FM.Unstamp(f[1])
+            if t and t + 60 + (POST_HOURS[tonumber(f[6]) or 3] or 24) * 3600 + SALE_MAIL > reading.t then open[f[3]] = true end
+        end
+    end)
+    return reading.held, open
+end
+
+-- For step 3: the units the character's newest lists of its auctions hold (key -> units), and when the newest was read
+local function InLists(r, char)
+    local listed, listT = {}, 0
+    for _, ledger in ipairs(FM.Ledgers(r)) do
         local owned = type(ledger.owned) == "table" and ledger.owned[char]
-        local running, soldRows = {}, {} -- auction ID -> it runs in the list, the units of its sold rows there
-        local ends = {} -- auction ID -> when its post runs out
-        local asked
         if type(owned) == "table" and type(owned.list) == "string" and IsNumber(owned.t) then
-            asked = IsNumber(owned.q) and owned.q > 0 and owned.q or owned.t
-            listT = math_max(listT or 0, owned.t)
-            -- a list that broke off or followed no request of this session (q 0) tells not of every auction
-            if owned.full ~= 1 or owned.q == 0 then complete = false end
+            listT = math_max(listT, owned.t)
             for entry in owned.list:gmatch("[^,]+") do
                 -- aid:key:qty:buyout:status:left, read from the end
                 local f = FM.Split(entry, ":")
                 local n = #f
                 if n >= 6 then
-                    local units = FM.Dec(f[n - 3]) or 1
-                    if f[n - 1] == "s" then Add(soldRows, f[1], units) else running[f[1]] = true end
-                    Add(listed, table_concat(f, ":", 2, n - 4), units)
+                    local key = table_concat(f, ":", 2, n - 4)
+                    listed[key] = (listed[key] or 0) + (FM.Dec(f[n - 3]) or 1)
                 end
             end
-        elseif i == 1 then
-            complete = false
         end
-        local posts = type(ledger.posts) == "table" and ledger.posts or {}
-        for k = #posts, 1, -1 do
-            local f = FM.Split(posts[k], ",")
-            local t = FM.Unstamp(f[1])
-            if not t or t < now - OUT_DAYS * 86400 then break end
-            if f[2] == char and f[3] then
-                if not asked then complete = false end
-                local aid = f[8] or ""
-                if aid ~= "" then ends[aid] = t + (POST_HOURS[tonumber(f[6]) or 3] or 24) * 3600 end
-                if asked and t + 60 > asked and not (running[aid] or soldRows[aid]) then Add(most, f[3], FM.Dec(f[4]) or 1) end
-            end
-        end
-        local sales = {} -- auction ID -> its item and the units of its sales whose mail can have come after the reading
-        for _, line in ipairs(reading and type(ledger.events) == "table" and ledger.events or {}) do
-            local f = FM.Split(line, ",")
-            local kind = f[2] == char and f[4] and f[3]
-            local sale = kind == "opart" or kind == "osold" and f[9] == "s"
-            local t = (sale or CAME_BACK[kind]) and FM.Unstamp(f[1])
-            local aid, units = f[7] or "", FM.Dec(f[5]) or 1
-            if t and sale then
-                if (FM.Unstamp(f[11]) or t + SALE_MAIL) + 60 > reading.t then
-                    sales[aid] = sales[aid] or { key = f[4], n = 0 }
-                    sales[aid].n = sales[aid].n + units
-                end
-            elseif t and t + 60 > reading.t and not running[aid] and (ends[aid] or t) + 60 > reading.t then
-                Add(most, f[4], units)
-            end
-        end
-        -- (the rows the list still shows sold are listed units already)
-        for aid, sale in pairs(sales) do Add(most, sale.key, math_max(0, sale.n - (soldRows[aid] or 0))) end
     end
-    if not complete then return listed, nil end
-    for key, n in pairs(listed) do Add(most, key, n) end
-    for key, n in pairs(reading.held) do Add(most, key, n) end
-    for _, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
-        local f = FM.Split(line, ",")
-        local sent = f[2] == char and f[3] == "seller" and FM.Unstamp(f[1])
-        local key = sent and sent > listT + 120 and FM.MailKey(names, f[4])
-        if key then Add(most, key, -(FM.Dec(f[6]) or 1)) end
-    end
-    return listed, most
+    return listed, listT
 end
 
 -- Step 3 (1.224.0, FRV-929): until 1.223 the sale mail of gear with a random suffix ("Wild Leather Helmet of the Owl")
 -- matched no item, so its units stayed in the out book for good, and units taken from the mail as crafted (FRV-905) left
--- their out line behind. An out line keeps at most the units that can be out (OnAuction). Where the saved data does not
--- prove that, the units of the variants' sale mails since the pool started go, down to what the newest list still holds.
--- The parts keep their shares. What such a unit cost when it came back or was bought at no cost stays: a pool cannot be
--- replayed. Calls mark(book, key) for each line it changed
+-- their out line behind. Of an item whose auctions had all sent their mail before the last complete look into the mailbox
+-- (SeenMail) a line keeps what the mailbox held. Of any other item the units of its variants' sale mails go, the ones the
+-- book missed since the pool started: less its variants' won auctions (bought gear came in as units back from the AH and
+-- took missed units off the line), and never below what the newest list still holds. The parts keep their shares. What such
+-- a unit cost when it came back or was bought at no cost stays: a pool cannot be replayed. Calls mark(book, key) for each
+-- line it changed
 local function MendOut(r, mark)
     local names = FM.NameKeys(r)
     local now = FM.Now()
     for char, book in pairs(type(r.pool) == "table" and r.pool or {}) do
         local out = type(book) == "table" and type(book.out) == "table" and book.out or {}
         if next(out) ~= nil then
-            local listed, most = OnAuction(r, char, names, now)
-            local sold = {} -- key -> the units of its variants' sale mails
-            for _, line in ipairs(not most and type(r.invoices) == "table" and r.invoices or {}) do
+            local held, open = SeenMail(r, char, book)
+            local listed, listT = InLists(r, char)
+            local missed = {} -- key -> units
+            -- (no sale of a line that ran out, Prune, is as new as this)
+            local since = math_max(book.t or 0, now - (OUT_DAYS - 2) * 86400)
+            for _, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
                 local f = FM.Split(line, ",")
-                local sent = f[2] == char and f[3] == "seller" and f[4] and not names[f[4]] and FM.Unstamp(f[1])
-                local key = sent and sent >= (book.t or 0) and FM.MailKey(names, f[4])
-                if key then sold[key] = (sold[key] or 0) + (FM.Dec(f[6]) or 1) end
+                local sale = f[3] == "seller"
+                local sent = f[2] == char and (sale or f[3] == "buyer") and f[4] and not names[f[4]] and FM.Unstamp(f[1])
+                local key = sent and sent >= since and FM.MailKey(names, f[4])
+                if key then
+                    local n = FM.Dec(f[6]) or 1
+                    missed[key] = (missed[key] or 0) + (sale and n or -n)
+                    if sale and sent > listT + 120 then listed[key] = (listed[key] or 0) - n end
+                end
             end
             for key, text in pairs(out) do
                 local o = ReadOut(text)
                 local left = o and o.n or 0
-                if most then
-                    left = math_min(left, math_max(0, most[key] or 0))
-                elseif sold[key] then
-                    left = math_min(left, math_max(listed[key] or 0, left - sold[key]))
+                if held and not open[key] then
+                    left = math_min(left, held[key] or 0)
+                elseif (missed[key] or 0) > 0 then
+                    left = math_min(left, math_max(0, listed[key] or 0, left - missed[key]))
                 end
                 if o and o.n - left > EPS then
                     Scale(o.parts, left / o.n)

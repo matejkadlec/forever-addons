@@ -438,12 +438,12 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       Spring Water (the Black Lotus had been posted and sold by then).
     * **The repair of 1.224** (once per realm bucket, `poolRepair` = 3, FRV-929): units in the out book that can no longer
       be on the AH go, with their share of every origin: the sold variants above, and units taken from the mail while the
-      item was crafted (below, FRV-905). A line keeps at most what the saved data says can be out: the units of the newest
-      list of your auctions, those posted after it, those of an auction that ended unsold after the last complete look
-      into your mailbox, those of a sale whose mail came after that look and is not read yet, and what that look held,
-      less the sales read since the list. Without a complete list (asked for in that session) of every Auction House you
-      posted at and a complete look, only the units of the variants' sale mails since the pool started
-      go, down to what the newest list holds. The pools stay as they are. On the maintainer's data of 2026-12-22: 28 of 54 lines.
+      item was crafted (below, FRV-905). An auction sends its last mail at its end at the latest, a sale's up to 2 hours
+      later. So of an item whose auctions had all sent theirs before your last complete look into the mailbox, a line keeps
+      only what the mailbox held then. Of any other item, and without such a look (or when your bags were not looked at
+      after it), only the units of its variants' sale mails since the pool started go, less those of its variants you won,
+      and never below what the newest list of your auctions still holds. The pools stay as they are. On the maintainer's
+      data of 2026-12-22: 28 of 54 lines.
     * Per character, like the purchases; what your other characters hold is not in it.
   * **The purchase log**: every AH purchase, the sniper's too, at what it really cost (per character; `R.buys`
       "t,key,qty,total,char", kept a year, a line before 1.15.5 without a character is read as its writer's, see
@@ -7396,10 +7396,10 @@ Picks skip).
   older than the bucket's first `vendor` line keeps as many units as the recorded purchases of the item cover (pools
   first, then the out book; the character's own purchases first, then what all characters' purchases leave, for units
   mailed between them; characters and items in name order) at its price; the rest join the `l` part at no cost. 3 (1.224,
-  FRV-929): an `out` line keeps at most the units that can still be on the AH or on their way back (`owned`, `posts`,
-  `events`, `mailbox` with `mailboxFull`, `invoices`), its parts and cost scaled to them, an empty one goes; where a
-  complete list or mailbox reading is missing, only the units of the sale mails of variants with a suffix go. A bucket
-  marked 3 or higher is left alone
+  FRV-929): an `out` line of an item whose `posts` had all ended and sent their mail before the last complete mailbox
+  reading (`mailboxFull`) keeps at most the units that reading held (`mailbox`); of any other line the units of the sale
+  mails of variants with a suffix go (`invoices`, not below the units in `owned`). Its parts and cost are scaled to what
+  stays, an empty line goes. A bucket marked 3 or higher is left alone
 * `buys` `t,key,qty,total,char` commodity purchases (epoch seconds, a year; no `char` before 1.15.5: such a line is
   read as the line of the character whose own log line is nearest in time, `FM.BuyOwner`, FRV-230). Mended once per
   bucket (FRV-102, `buysRepair` = 2 since 1.36.5, the counts in `buysRepaired` = { t, fixed, added, capped, crafts },
