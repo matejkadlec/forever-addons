@@ -1805,6 +1805,11 @@ local function MergeStrayLogs(r, stray)
     if mended and stray.mailRepair == nil and FM.PairMailTwins and type(stray.invoices) == "table" then
         FM.PairMailTwins(stray.invoices)
     end
+    -- the same for the cancel lines of its sales and expiries (FM.RepairCancels, FRV-826)
+    if FM.CANCELS_REPAIR and (tonumber(r.cancelsRepair) or 0) >= FM.CANCELS_REPAIR
+        and (tonumber(stray.cancelsRepair) or 0) < FM.CANCELS_REPAIR and type(stray.events) == "table" then
+        FM.MendCancels(stray.events)
+    end
     for name, timeOf in pairs(STRAY_LOGS) do
         local from = type(stray[name]) == "table" and stray[name] or {}
         if #from > 0 then
@@ -1977,7 +1982,10 @@ function FM.R()
         if FM.RepairItemSearches then FM.RepairItemSearches(r) end -- item searches' last auctions in one unit (FRV-276, scan/Search.lua)
         if FM.RepairFarmSkins then FM.RepairFarmSkins(r) end -- the farm log's false skins go (FRV-295, scan/FarmLog.lua)
         if FM.RepairVendorSales then FM.RepairVendorSales(r) end -- sales to a vendor logged twice go (FRV-508, scan/Vendor.lua)
-        -- your batches per item filled once from the logs, after the AH mail repair (FRV-442, trade/Listings.lua)
+        -- sales and expiries logged as cancels, before what is read from those lines (FRV-826, scan/Ledger.lua)
+        if FM.RepairCancels then FM.RepairCancels(r) end
+        -- your batches per item filled once from the logs, after the repairs of the AH mail and the cancels, and once
+        -- more from the mended cancels (FRV-442, FRV-826, trade/Listings.lua)
         if FM.FillOwnBatches then FM.FillOwnBatches(r) end
         -- the Profit tab's readings left out because a fall with a sale's mail in it could not heal, judged again after
         -- the log repairs (FRV-468, scan/Worth.lua)

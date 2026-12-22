@@ -53,7 +53,8 @@ local _, FM = ...
 --   * Sells in (FRV-51): how long Ahead plus the auction's units take to sell at the rate the item sold lately (the
 --     units per 12h behind C/24h, FM.SellDuration), against its time left: in time or not, unknown without a rate,
 --     a view or a time left. Cancelling (the ban icons of the Cancel column, Undercut scan, Cancel undercut) is
---     ui/AuctionsCancel.lua; a cancelled auction leaves the read at once (scan/Ledger.lua AUCTION_CANCELED)
+--     ui/AuctionsCancel.lua; a cancelled auction leaves the read at once (scan/Ledger.lua AUCTION_CANCELED; a sold or
+--     expired one, which fires that event too, stays and turns Sold or Expired by the AH's word, FRV-826)
 
 local type = type
 local ipairs = ipairs

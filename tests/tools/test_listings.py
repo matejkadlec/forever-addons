@@ -65,8 +65,7 @@ def realm_of(case):
         elif w[0] == "event":
             fields = [ago(w[3]), "Tester", w[1], w[2], base36(w[4]), base36(w[5]), "" if w[6] == "-" else w[6],
                       "" if w[7] == "-" else ago(w[7])]
-            if len(w) > 8:
-                fields.append(w[8])
+            fields += w[8:9] + [base36(n) for n in w[9:10]] + [ago(n) for n in w[10:11]]
             r["events"].append(",".join(fields))
         elif w[0] == "mail":
             r["invoices"].append(",".join([ago(w[2]), "Tester", "seller", "item:" + w[1], "", "1", base36(w[3]), "1", "0",
@@ -75,7 +74,8 @@ def realm_of(case):
             r["events"].append(",".join([ago(w[2]), "Tester", "mexpired",
                                          "item:" + w[1] + (" (%s)" % w[3] if len(w) > 3 else "")]))
         elif w[0] == "notice":
-            r["events"].append(",".join([ago(w[1]), "Tester", "nsold", "the item", w[2], "0"]))
+            r["events"].append(",".join([ago(w[1]), "Tester", "nexpired" if w[3:] == ["expired"] else "nsold", "the item",
+                                         w[2], "0"]))
         elif w[0] == "list":
             r["owned"]["Tester"] = {"t": fa.EPOCH + (NOW - int(w[1])) * 60, "list": ",".join(w[2:]), "v": 2}
         else:
@@ -134,8 +134,16 @@ class ListingsTest(unittest.TestCase):
         for case in all_cases:
             with self.subTest(case=case["name"]):
                 r, checks = realm_of(case)
+                for w in checks:
+                    if w[0] == "mend":
+                        r["events"], *counts = fa.mend_cancels(r)
+                        self.assertEqual(counts, [int(n) for n in w[1:]], case["name"] + ": sold, gone, dropped, kept")
+                        # the AddOn's mended file reads the same, and a second run changes nothing
+                        self.assertEqual(fa.mend_cancels(dict(r, cancelsRepair=1)), (r["events"], 0, 0, 0, 0))
                 book = fa.ListingsBook(r, NOW)
                 for w in checks:
+                    if w[0] == "mend":
+                        continue
                     if w[0] == "expect":
                         L = book.by_key[w[1]][int(w[2]) - 1]
                         self.assertEqual([round(L["sold"]), L["expired"], L["cancelled"], 1 if L["open"] else 0],

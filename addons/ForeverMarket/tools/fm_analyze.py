@@ -181,6 +181,57 @@ def fix_text(s):
     except (UnicodeDecodeError, UnicodeEncodeError):
         return s
 
+
+# --------------------------------------------------------------------------- the cancel lines of 1.88 to 1.215.0
+CANCELS_REPAIR = 1  # the AddOn's mark of a mended log (R.cancelsRepair)
+
+
+def mend_cancels(r):
+    """A realm's R.events as the AddOn's one-time repair leaves it (FM.RepairCancels in scan/Ledger.lua, FRV-826): until
+    1.215.0 every sale and expiry of an auction while you were online was logged as a cancel too. Each word of the AH
+    (nsold, nexpired) takes one ocancel line of its auction in its minute, else the next one: that line becomes the sale
+    of an auction of one unit (osold), the end of one that ran out (ogone), or goes (a stack's sale, one another line
+    tells of). A file the AddOn mended already is left as it is. Returns (events, sold, gone, dropped, kept)"""
+    events = as_list(r.get('events'))
+    mark = r.get('cancelsRepair')
+    if isinstance(mark, (int, float)) and mark >= CANCELS_REPAIR:
+        return events, 0, 0, 0, 0
+    words, cancels, told = {}, [], {'nsold': set(), 'nexpired': set()}
+    for i, line in enumerate(events):
+        f = line.split(',') if isinstance(line, str) else []
+        t = b36(f[0]) if len(f) > 2 else None
+        if t is None:
+            continue
+        if f[2] in ('nsold', 'nexpired') and len(f) > 4 and f[4]:
+            words.setdefault((f[1], f[4]), []).append({'t': t, 'kind': f[2], 'taken': False})
+        elif len(f) > 6 and f[6]:
+            if f[2] == 'ocancel':
+                cancels.append((i, t, f))
+            elif f[2] == 'osold':
+                told['nsold'].add((f[1], f[6]))
+            elif f[2] in ('ogone', 'oexpire'):
+                told['nexpired'].add((f[1], f[6]))
+    new, sold, gone, dropped = {}, 0, 0, 0
+    for gap in (0, 1):
+        for i, t, f in cancels:
+            if i in new:
+                continue
+            ident = (f[1], f[6])
+            word = next((w for w in words.get(ident, []) if not w['taken'] and abs(w['t'] - t) == gap), None)
+            if not word:
+                continue
+            word['taken'] = True
+            if ident in told[word['kind']] or (word['kind'] == 'nsold' and (b36(f[4]) or 1) > 1):
+                new[i] = None
+                dropped += 1
+                continue
+            sale = word['kind'] == 'nsold'
+            new[i] = ','.join(f[:2] + ['osold' if sale else 'ogone'] + f[3:])
+            told[word['kind']].add(ident)
+            sold, gone = sold + (1 if sale else 0), gone + (0 if sale else 1)
+    lines = [new.get(i, line) for i, line in enumerate(events)]
+    return [line for line in lines if line is not None], sold, gone, dropped, len(cancels) - len(new)
+
 # --------------------------------------------------------------------------- CBOR (Auctionator)
 
 
@@ -428,6 +479,7 @@ class Market:
                 return stamp_to_epoch(scans[-1].split(',')[0][1:]) if scans else 0
             self.realm_key = max(realms, key=last_scan)
         self.r = realms[self.realm_key]
+        self.r['events'] = mend_cancels(self.r)[0]  # a file no build with FRV-826 has saved yet
         self.settings, self.char = character_settings(data.get('settings'), self.r, char)
         self.items = self.r.get('items') or {}
         self.names = {k: fix_text(v) for k, v in (self.r.get('names') or {}).items()}
@@ -1290,7 +1342,8 @@ FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SH
                  'shallow': {'yield': 1.00, 'deposits': 0.3}},
         'WAIT': {False: {'near': {'p8': 0.70, 'p24': 0.85, 'p48': 0.95, 'hours': 4},
                          'far': {'p8': 0.40, 'p24': 0.85, 'p48': 0.95, 'hours': 10}},
-                 True: {'near': {'p8': 0.60, 'p24': 0.85, 'p48': 0.93, 'hours': 4},
+                 # perDepth (FRV-831): a commodity's median grows with its depth in the near cell (flip_wait)
+                 True: {'near': {'p8': 0.60, 'p24': 0.85, 'p48': 0.93, 'hours': 4, 'perDepth': 1.5},
                         'far': {'p8': 0.20, 'p24': 0.65, 'p48': 0.78, 'hours': 11}}},
         'MIN_RECORDS': 24,
         # FRV-319: a commodity's shallow Dip: the robust price over DIP and at most SHALLOW x usual, units up to
@@ -1318,11 +1371,22 @@ def _round(x):
     return int(math.floor(x + 0.5))
 
 
+def flip_wait(commodity, depth, buyers, c=FLIP):
+    """FM.FlipWait (FRV-831): the wait's cell by the units of others under a Dip's target, the hours (the cell's median,
+    a commodity's near one 1.5 times the depth up to the far cell's, never under the depth; whole, rounded up) and the
+    depth in hours of buyers"""
+    cells = c['WAIT'][bool(commodity)]
+    hours = depth / (buyers / 24.0) if buyers > 0 else 0
+    cell = cells['near' if hours <= c['DEPTH_NEAR'] else 'far']
+    wait = max(cell['hours'], min(cells['far']['hours'], cell.get('perDepth', 0) * hours), hours)
+    return cell, int(math.ceil(wait - 1e-9)), hours
+
+
 def flip_outcome(r, commodity, dep, units, cost, c=FLIP):
     """FM.FlipOutcome: expected, worst, chance, hours, the wait's cell (None for a flip listed now). One batch (r's
     batch, None: all units) is one listing; every unit beyond it counts at HALF the list price less its deposit; a Dip
-    with its cell (r['wait']), its one listing once the price is back by BACK (FRV-341; a commodity's shallow Dip,
-    r['shallow'], by its own pair, FRV-375), not by SELLS; a thin market's
+    with its cell (r['wait']) and hours (r['hours'], else the cell's), its one listing once the price is back by BACK
+    (FRV-341; a commodity's shallow Dip, r['shallow'], by its own pair, FRV-375), not by SELLS; a thin market's
     Buy-out (r['thin'], FRV-336) with THIN_SELLS; an Underpriced flip with SELLS_UNDER (FRV-356)"""
     cut = 1 - AH_CUT
     if r.get('thin'):
@@ -1344,7 +1408,7 @@ def flip_outcome(r, commodity, dep, units, cost, c=FLIP):
     back = first * (b['yield'] * z * cut - b['deposits'] * dep) + extra * half - cost
     w = r.get('wait') or c['WAIT'][bool(commodity)]['far']
     miss = units * (c['MISS'] * r['rp'] * cut - dep) - cost
-    return w['p48'] * back + (1 - w['p48']) * miss, miss, w['p48'], w['hours'], w
+    return w['p48'] * back + (1 - w['p48']) * miss, miss, w['p48'], r.get('hours') or w['hours'], w
 
 
 def _robust_now(ladder, listed):
@@ -1573,13 +1637,12 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
             # FM.FlipRule's text at the rule's 10g; a variant names its own gold
             return None, 'a shallow dip: a buy over %gg' % (c['SHALLOW_COST'] / 10000.0)
     depth = sum(q for u, q in ladder if u < z) - units
-    hours = depth / (buyers / 24.0) if buyers > 0 else 0
+    cell, wait, hours = flip_wait(com, depth, buyers, c)
     if hours > c['DEPTH_MAX'] and not anyl:
         return None, ('%d units of others under the target: about %dh of buyers (a Dip waits behind 24h at most)'
                       % (depth, int(math.floor(hours))))
-    cell = c['WAIT'][com]['near' if hours <= c['DEPTH_NEAR'] else 'far']
     return finish({'kind': 'dip', 'units': units, 'cost': cost, 'top': top, 'sell': z, 'promised': promised, 'rp': rp,
-                   'depth': depth, 'depthHours': hours, 'wait': cell, 'shallow': shallow or None}), None
+                   'depth': depth, 'depthHours': hours, 'wait': cell, 'hours': wait, 'shallow': shallow or None}), None
 
 
 def flip_robust(rec):
@@ -2404,10 +2467,13 @@ def _flip_gold(rows, which='g_strict'):
 
 
 def _flip_depth_rows(rows, rows_off, c=FLIP):
-    """the full ladders' Dips (followed) by the hours of buyers under their target: up to DEPTH_NEAR and up to
-    DEPTH_MAX from the rule's rows, and what DEPTH_MAX refuses from a run with the gate at FLIP_DEPTH_OFF"""
+    """the full ladders' Dips (followed) by the hours of buyers under their target: up to DEPTH_NEAR (its halves apart:
+    a commodity's hours grow with the depth, FRV-831) and up to DEPTH_MAX from the rule's rows, and what DEPTH_MAX
+    refuses from a run with the gate at FLIP_DEPTH_OFF; the rule's hours are the median of its rows"""
     near, most = c['DEPTH_NEAR'], c['DEPTH_MAX']
-    bins = [(None, near, 'up to %dh' % near, rows, 'near'), (near, most, '%d to %dh' % (near, most), rows, 'far'),
+    bins = [(None, near / 2, 'up to %dh' % (near / 2), rows, 'near'),
+            (near / 2, near, '%d to %dh' % (near / 2, near), rows, 'near'),
+            (near, most, '%d to %dh' % (near, most), rows, 'far'),
             (most, FLIP_DEPTH_OFF, '%d to %dh (refused)' % (most, FLIP_DEPTH_OFF), rows_off, None)]
     out = []
     for com in (False, True):
@@ -2422,7 +2488,8 @@ def _flip_depth_rows(rows, rows_off, c=FLIP):
             gn, cn, _ = _flip_gold(rs, 'g_new')
             if cell_name:
                 w = c['WAIT'][com][cell_name]
-                rule = '%.0f%% %.0f%% %.0f%% %dh' % (100 * w['p8'], 100 * w['p24'], 100 * w['p48'], w['hours'])
+                rule = '%.0f%% %.0f%% %.0f%% %.0fh' % (100 * w['p8'], 100 * w['p24'], 100 * w['p48'],
+                                                    statistics.median(r['hours'] for r in rs))
             else:
                 rule = 'refused (DEPTH_MAX %dh)' % most
             out.append(['commodities' if com else 'items', label, len(rs), within(8), within(24), within(48),
@@ -3062,6 +3129,8 @@ LST_SLACK = 15             # the clocks of mail stamps and list reads against th
 LST_EXPIRY_SLACK = 25      # an expiry mail of a commodity post goes out this close to the post's end
 LST_PROVEN = 8 * 60        # "proven": what your listings sold within 8 hours of a post of yours
 LST_GAP = 15               # nothing of yours listed for this long inside that time: your units ran out
+LST_SAME_MAIL = 2          # a sold row's line written again: its mail goes out this close to the first one's
+LST_ROW_LIFE = 60          # without its mail time: a sold row stays listed this long at most
 LST_PACE_COVER = 120       # your own pace counts at least these listed minutes (FRV-638)
 # commodity posts before it were logged by older versions (no auction ID): the report leaves them out
 LST_COMMODITY_FROM = time.mktime((2026, 11, 19, 12, 0, 0, 0, 0, -1))
@@ -3155,7 +3224,9 @@ class ListingsBook:
             if kind in ('osold', 'opart', 'ocancel', 'ogone', 'oexpire'):
                 e = {'i': i, 't': t, 'kind': kind, 'key': f[3] if len(f) > 3 else None,
                      'qty': (b36(f[4]) if len(f) > 4 else None) or 1, 'buyout': (b36(f[5]) if len(f) > 5 else None) or 0,
-                     'aid': f[6] if len(f) > 6 and f[6] else None, 'prev': b36(f[7]) if len(f) > 7 else None}
+                     'aid': f[6] if len(f) > 6 and f[6] else None, 'prev': b36(f[7]) if len(f) > 7 else None,
+                     'shown': kind == 'osold' and len(f) > 8 and f[8] == 's', 'nth': f[9] if len(f) > 9 else '',
+                     'mail': b36(f[10]) if len(f) > 10 else None}
                 # an auction merely gone from a list that is in the newest one after all was not sold (FRV-109)
                 there = kind == 'osold' and (f[8] if len(f) > 8 else None) != 's' and e['aid'] and in_list.get(e['aid'])
                 if there and (e['aid'] not in posted or e['qty'] + there > posted[e['aid']]):
@@ -3176,7 +3247,7 @@ class ListingsBook:
             row = running.get(notice['aid'])
             if row and row['key'] in by_key and notice['aid'] not in by_aid and notice['t'] >= row['read']:
                 e = {'i': notice['i'], 't': notice['t'], 'kind': 'osold', 'key': row['key'], 'qty': 1,
-                     'buyout': row['buyout'], 'aid': notice['aid'], 'prev': notice['t']}
+                     'buyout': row['buyout'], 'aid': notice['aid'], 'prev': notice['t'], 'shown': False}
                 events.setdefault(row['key'], []).append(e)
                 by_aid[notice['aid']] = [e]
         for lst in list(events.values()) + list(by_aid.values()):
@@ -3244,19 +3315,33 @@ class ListingsBook:
                 else:
                     L['expired'] = rest
 
+    @staticmethod
+    def _row_again(rows, e):
+        """whether a sold row's line tells of a sale an earlier line of its auction told already (RowAgain)"""
+        same = rows.setdefault((e['qty'], e['buyout'], e['nth']), [])
+        for was in same:
+            if was['mail'] is not None and e['mail'] is not None:
+                if abs(was['mail'] - e['mail']) <= LST_SAME_MAIL:
+                    return True
+            elif e['t'] <= was['t'] + LST_ROW_LIFE:
+                return True
+        same.append(e)
+        return False
+
     def _commodities(self, posts, by_aid, expiries, looked):
         used = set()
         for L in posts:
             if L['kind'] != 'c':
                 continue
             evs = by_aid.get(L['aid'], []) if L['aid'] else []
-            parts, buys, part_sum, buy_sum = [], [], 0, 0
+            # parts: what the lists saw sell (opart and the sold rows, each once)
+            parts, buys, rows, part_sum, buy_sum = [], [], {}, 0, 0
             cancel = gone = None
             for e in evs:
-                if e['kind'] == 'opart':
+                if e['kind'] == 'opart' or (e['shown'] and not self._row_again(rows, e)):
                     parts.append(e)
                     part_sum += e['qty']
-                elif e['kind'] == 'osold' and (e['qty'] == 1 or e['buyout'] != L['unit']):
+                elif e['kind'] == 'osold' and not e['shown'] and (e['qty'] == 1 or e['buyout'] != L['unit']):
                     buys.append(e)
                     buy_sum += e['qty']
                 elif e['kind'] == 'ocancel' and cancel is None:
@@ -3285,8 +3370,8 @@ class ListingsBook:
             if returned is not None:
                 L['sold'] = L['n'] - returned
             elif looked.get(L['char'], -math.inf) < L['finish']:
-                L['open'] = True
                 L['sold'] = min(L['n'], max(part_sum, buy_sum))
+                L['open'] = L['sold'] < L['n']
             else:
                 L['sold'] = L['n']
             left = L['sold']

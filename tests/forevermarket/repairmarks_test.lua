@@ -6,7 +6,8 @@
 --     (mailRepair), the purchase log (buysRepair), the craft log (craftsRepair), the pools (poolRepair), the random
 --     suffix marks (variantsRepair), the item searches (itemSearchRepair), the farm log (farm.skinRepair), the fill
 --     of your batches per item (batchesFill, FRV-442), the guard's marks of the Profit tab's readings (heldRepair,
---     FRV-468) and the vendor log's sales logged twice (vendorRepair, FRV-508)
+--     FRV-468), the vendor log's sales logged twice (vendorRepair, FRV-508) and the sales and expiries logged as cancels
+--     (cancelsRepair, FRV-826)
 --   * a mark that is not a number counts as not done, as before
 --   * ForeverMarketDB.version is FM.DB_VERSION: a build that loads a higher one runs no repair, migration or cleanup of
 --     old data (the conversions of the settings, the stray buckets' fold, the key migration, the repairs), keeps the
@@ -24,7 +25,7 @@ local QUIVER = "264043" -- Craftsman's Writ: Heavy Quiver, sold by the auction (
 local NEWER = "Failed to check the saved data: it was saved by a newer version of Forever Marketplace. Update the AddOn; "
     .. "until then nothing is repaired or converted."
 
--- The eleven marks: where each is saved and the build's number of it
+-- The twelve marks: where each is saved and the build's number of it
 local MARKS = {
     { name = "the item key migration", field = "keyVersion", mark = "KEY_VERSION" },
     { name = "the AH mail repair", field = "mailRepair", mark = "MAIL_REPAIR" },
@@ -37,6 +38,7 @@ local MARKS = {
     { name = "the own batches fill", field = "batchesFill", mark = "BATCHES_FILL" },
     { name = "the repair of the Profit tab's marks", field = "heldRepair", mark = "HELD_REPAIR" },
     { name = "the vendor log repair", field = "vendorRepair", mark = "VENDOR_REPAIR" },
+    { name = "the repair of the cancels", field = "cancelsRepair", mark = "CANCELS_REPAIR" },
 }
 
 local function SetMark(r, m, value)
@@ -96,6 +98,8 @@ local function Saved()
     r.farm.mobs = { ["1"] = { k = 2, l = 2, s = 2, sk = { ["2318"] = 2 } } }
     -- the own batches fill records a closed 8h post of a day ago (the oldest event two days ago, its list read since)
     r.events[#r.events + 1] = FM.Stamp(NOW - 2 * 86400) .. ",Ada,ocancel,9999,1,1,x1,"
+    -- the repair of the cancels makes that line the sale the AH told of in the same minute
+    r.events[#r.events + 1] = FM.Stamp(NOW - 2 * 86400) .. ",Ada,nsold,Thing,x1,5"
     r.posts[#r.posts + 1] = FM.Stamp(NOW - 86400) .. ",Ada,2318,5,64,2,i,"
     r.owned.Ada = { t = NOW - 60, list = "", v = 2 }
     -- the repair of the marks counts a rise back to the level before a fall no sale explains: 10s, 1s, 10s again
@@ -119,9 +123,9 @@ H.test("repair marks: a bucket marked at this build's numbers loads unchanged (n
     H.same(again, before, "bucket")
 end)
 
--- Acceptance 1: each of the eleven one above this build's number: no repair runs, no line changes, the higher mark stays.
+-- Acceptance 1: each of the twelve one above this build's number: no repair runs, no line changes, the higher mark stays.
 -- Without the mark the same bucket is repaired, so the data is one the repair would change
-H.test("repair marks: one above this build's number runs no repair and changes nothing, for each of the eleven", function()
+H.test("repair marks: one above this build's number runs no repair and changes nothing, for each of the twelve", function()
     for _, m in ipairs(MARKS) do
         local db, r, FM = Saved()
         local above = FM[m.mark] + 1

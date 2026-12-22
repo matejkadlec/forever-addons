@@ -2067,7 +2067,8 @@ H.test("wait: units bought for a commodity's shallow Dip pick keep its pair afte
         "the shallow Dip pick, not " .. tostring(out.pickWhy and out.pickWhy["107"]))
     local id = "107@" .. FM.PlayerName()
     local e = FM.R().dipWaits and FM.R().dipWaits[id]
-    H.same({ e and e.z, e and e.s }, { 9500, true }, "remembered with its flag")
+    H.same({ e and e.z, e and e.s, e and e.h }, { 9500, true, 6 }, "remembered with its flag and its hours (1.5 x 3.5h of buyers)")
+    e.h = 4 -- as a build before FRV-831 saved it: enough for a pick with the pair, too little without
     -- its 6 bought at 82s; the next scan has the price at 90% of usual, so the item is no Flip row
     Hold(FM, "107", 6)
     local boughtAt = env.clock + 10
