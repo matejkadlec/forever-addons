@@ -520,6 +520,14 @@ H.test("sell tab: several single items, an error and no answer keep the row and 
     FM.SellTick()
     H.eq(FM.sellState.note.text, "Failed to post Short Sword: no answer from the AH in 15 seconds.", "no answer")
     H.eq(FM.sellState.selected, tostring(SWORD), "the row stays")
+    -- the game blocked the call (a press of the action key, FRV-505): no 15 seconds, Post works again at once
+    Answer(FM, SWORD, { { 5000, 1 } }, nil, "i")
+    FM.SellPostClicked()
+    local posts = #Calls(env, "PostItem")
+    FM.SellPostBlocked()
+    H.same({ FM.sellState.post or "none", FM.sellState.note.text }, { "none", "Failed to post Short Sword: the game blocked the call." }, "blocked")
+    FM.SellPostClicked()
+    H.eq(#Calls(env, "PostItem"), posts + 1, "the next click posts")
 end)
 
 H.test("sell tab: while Confirm waits the bar's inputs are locked (review round 1)", function()

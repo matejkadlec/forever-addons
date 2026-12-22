@@ -94,6 +94,7 @@ GUIDE.clickSections = {
 -- short text of a tooltip's hint line where one reads it; text: the help page's sentence; tabs: the tabs a row click
 -- works on (ids of FM.TableTabs and lists of Items), where not every tab has it; binding: a key binding's entry, shown
 -- as it is bound now; shared: the shared file JimsForeverAddOns.lua reads it, not this AddOn's own code
+-- setting: "ahKey" (FRV-505): the key is that setting's, so none stands here
 -- action (FRV-709): the click is one of FM.CLICK_ACTIONS (core/Clicks.lua), so its keys are the binding in use and none
 -- stand here (nor for a key binding without a default key); click: a fixed click of the rows as a binding, whose hint goes when you gave that click to an action of
 -- every row
@@ -123,6 +124,8 @@ GUIDE.clicks = {
         text = "Open or close the marketplace, start a deep scan by hand, open or close the sniper window. Settings > General hides them; the marketplace or the sniper switched off has no button." },
     { id = "settings.bind", section = "game", where = "Settings > General > Keybinds", keys = "LMB, then the new click",
         text = "Gives an action of the marketplace's rows, or of an item anywhere, another click: the next one on the button, with the modifiers held. Right-click leaves the action without one, Esc keeps the old one." },
+    { id = "settings.ahKey", section = "game", where = "Settings > Marketplace: Action key at the AH", keys = "LMB, then the new key",
+        text = "Gives the action key at the Auction House another key: the next one pressed, with the modifiers held. Right-click switches it off, Esc keeps the old one." },
     { id = "window.esc", section = "game", where = "Every window of the AddOn", keys = "Esc",
         text = "Closes it (all sticky tooltips at once)." },
     { id = "window.drag", section = "game", where = "Every window of the AddOn", keys = "Drag with LMB",
@@ -196,6 +199,8 @@ GUIDE.clicks = {
         hint = "cancel it at the AH", text = "Cancels the auction at the AH; one with a bid on it needs a second click within 10 seconds." },
     { id = "auctions.cancelNext", section = "market", where = "FM Auctions", keys = "Cancel undercut",
         text = "Cancels your next undercut auction, one per click." },
+    { id = "ah.key", section = "market", where = "FM Buy, FM Sell and FM Auctions", setting = "ahKey",
+        text = "The action key: presses the main button of the tab, once per press, as a click on it does. Buy on FM Buy, Post on FM Sell, Cancel undercut on FM Auctions. The key does nothing else while one of the three shows (with Space you do not jump); in a fight and everywhere else it keeps its own action, and in a text box it types. Settings > Marketplace: Action key at the AH changes it or switches it off." },
     { id = "auctions.scan", section = "market", where = "FM Auctions", keys = "Undercut scan",
         text = "Searches each of your items once for fresh prices; again while it runs stops it. It also runs by itself when the Auction House opens (Settings > General switches that off)." },
     { id = "watch.type", section = "market", where = "The price watch dialog", keys = "Typing into a condition's box",
@@ -515,6 +520,7 @@ end
 function FM.GuideKeys(entry)
     if type(entry) ~= "table" then entry = FM.GuideClick(entry) end
     if not entry then return nil end
+    if entry.setting == "ahKey" then return FM.AHKeyText() end -- the action key at the AH (FRV-505)
     if not entry.action then return entry.keys end
     if FM.ClickBinding(entry.action) == FM.CLICK_NONE then return nil end
     return FM.ClickText(entry.action)

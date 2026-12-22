@@ -576,6 +576,8 @@ function FM.AuctionsCreateBar(f, geo)
             lines[#lines + 1] = GREY .. "Last cancel: the AH answered in " .. Seconds(last.answer)
                 .. (last.ready and ("; its message throttle was ready again after " .. Seconds(last.ready)) or "") .. ".|r"
         end
+        local hint = FM.AHKeyHint and FM.AHKeyHint()
+        if hint then lines[#lines + 1] = GREY .. hint .. "|r" end
         return lines
     end)
     bar:Hide()
@@ -619,6 +621,20 @@ local function CancelEnded(aid, ok, why)
         FM.PrintError("Failed to cancel " .. Name(p.key) .. ": " .. why)
     end
     Update()
+end
+
+-- The Cancel undercut button, nil before the page is made (the action key presses it, ui/ah/ActionKey.lua)
+function FM.AuctionsNextButton()
+    return S.bar and S.bar.next
+end
+
+-- The game blocked the call of the newest cancel: no answer comes, its auction can be cancelled again at once
+function FM.AuctionsCancelDropped()
+    local aid, at
+    for a, p in pairs(S.pending) do
+        if not at or p.at > at then aid, at = a, p.at end
+    end
+    if aid then CancelEnded(aid, false, "the game blocked the call.") end
 end
 
 -- The oldest cancel on its way (the AH answers in order)

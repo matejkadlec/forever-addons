@@ -236,7 +236,7 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         ahButtons = "General > At the Auction House",
         openWithAH = "General > At the Auction House", closeWithAH = "General > At the Auction House",
         ahOpensOn = "General > At the Auction House", tableSellBid = "Marketplace > Table", -- FRV-809, FRV-810
-        recipeLine = "Marketplace > Table", -- FRV-499
+        recipeLine = "Marketplace > Table", ahKey = "Marketplace > Table", -- FRV-499, FRV-505
         clicks = "General > Keybinds", -- FRV-710
         feedAuctionator = "General > Integrations", chatSummary = "General > Chat", chatLogin = "General > Chat",
         timingChat = "General > Chat", -- FRV-637
@@ -1561,7 +1561,7 @@ H.test("settings page: Keybinds: Esc, a click elsewhere and leaving the page kee
     env.IsShiftKeyDown = function() return false end
     local button, keys
     for _, b in ipairs(made.buttons) do if b.bindId == "row.history" then button = b end end
-    for _, f in ipairs(made.frames) do if f.scripts.OnKeyDown then keys = f end end
+    for _, f in ipairs(made.frames) do if f.scripts.OnKeyDown then keys = keys or f end end -- (the second: the action key's)
     local propagate = {}
     function keys:SetPropagateKeyboardInput(on) propagate[#propagate + 1] = on end
     local function Listen() button.scripts.OnClick(button, "LeftButton") end
@@ -1635,4 +1635,53 @@ H.test("settings page: Keybinds: the Inventory actions, their options and notes 
     FM.RefreshSettingsPanel()
     H.same({ Of("item.find").enabled, Of("item.snipe").enabled, Of("item.history").enabled ~= false, Of("item.watch").enabled },
         { false, false, true, false }, "both parts off: only the price history, which opens all the same")
+end)
+
+-- FRV-505: Marketplace > Table, "Action key at the AH": a click on its button, then a key with its modifiers; Esc, a click
+-- elsewhere and a fight keep the old one, a right-click leaves none; in combat it does not listen
+H.test("settings page: Action key at the AH takes the next key pressed (FRV-505)", function()
+    local FM, made, plans, env = Load(nil)
+    local held, applied = {}, 0
+    env.IsAltKeyDown = function() return held.alt == true end
+    env.IsControlKeyDown = function() return held.ctrl == true end
+    env.IsShiftKeyDown = function() return held.shift == true end
+    FM.AHKeyApply = function() applied = applied + 1 end
+    local button, keys
+    for _, b in ipairs(made.buttons) do if b.text == "SPACE" then button = b end end
+    for _, f in ipairs(made.frames) do if f.scripts.OnKeyDown then keys = f end end
+    local propagate
+    function keys:SetPropagateKeyboardInput(on) propagate = on end
+    local function Click(which) button.scripts.OnClick(button, which or "LeftButton") end
+    local function Key(key) keys.scripts.OnKeyDown(keys, key) end
+    H.same({ button.text, keys:IsShown() }, { "SPACE", false }, "the default; no key is read while it does not listen")
+    Click()
+    H.same({ button.text, keys:IsShown(), propagate }, { "Press a key...", true, true }, "it listens")
+    held.ctrl = true
+    Key("LCTRL")
+    H.same({ button.text, propagate }, { "Press a key...", true }, "a modifier alone goes on to the game")
+    Key("F")
+    H.same({ button.text, FM.GetSettings().ahKey, propagate, keys:IsShown(), applied }, { "CTRL-F", "CTRL-F", false, false, 1 },
+        "the key with its modifier, kept from the game, in use at once")
+    held.ctrl = nil
+    Click()
+    Key("ESCAPE")
+    H.same({ button.text, propagate, keys:IsShown() }, { "CTRL-F", false, false }, "Esc: the old one, the settings stay open")
+    Click()
+    button.IsMouseOver = function() return false end
+    keys.scripts.OnEvent(keys, "GLOBAL_MOUSE_DOWN", "LeftButton")
+    H.same({ button.text, keys:IsShown() }, { "CTRL-F", false }, "a click elsewhere")
+    Click()
+    keys.scripts.OnEvent(keys, "PLAYER_REGEN_DISABLED")
+    H.same({ button.text, keys:IsShown() }, { "CTRL-F", false }, "a fight")
+    env.InCombatLockdown = function() return true end
+    Click()
+    H.eq(keys:IsShown(), false, "in combat it does not listen")
+    env.InCombatLockdown = function() return false end
+    Click("RightButton")
+    H.same({ button.text, FM.GetSettings().ahKey }, { "None", "NONE" }, "a right-click: no key")
+    H.eq(FM.SettingsResetCount("Marketplace", false), 1, "one setting changed")
+    FM.SettingsShowTab(2)
+    Defaults(made, true)
+    H.same({ button.text, FM.GetSettings().ahKey }, { "SPACE", "SPACE" }, "Defaults brings it back")
+    H.eq(plans(), 0, "no plan")
 end)

@@ -85,6 +85,7 @@ local bindRows = {}
 local listening
 local bindMessage
 local bindKeys
+local ahKey = {} -- the row "Action key at the AH" (FRV-505): { button, note, catch = the frame that takes its key, listening }
 -- the section checkboxes of the Tooltips tab (FRV-546): each with tipTab and tipSection (ui/RowTips.lua FM.ROW_TIP_TABS)
 local sectionChecks = {}
 
@@ -465,6 +466,7 @@ end
 
 local function Refresh()
     if not page then return end
+    if ahKey.Show then ahKey.Show() end
     local settings = FM.GetSettings()
     for _, checkbox in ipairs(checkboxes) do
         if checkbox.settingKey then
@@ -1396,6 +1398,89 @@ local function Keybinds(tab)
     end)
 end
 
+-- "Action key at the AH" (FRV-505): its button shows the key; clicked, it takes the next key pressed, with the modifiers
+-- held. Esc, a click elsewhere, a fight or leaving the page keeps the old one, a right-click leaves none
+local AH_KEY_TIP = "Presses the main button of the tab of Forever Marketplace shown in the Auction House window, once per press: Buy on FM Buy, Post on FM Sell, Cancel undercut on FM Auctions. A second press answers where a click asks for a second click.\n\n"
+    .. "While one of these three tabs is open the key does nothing else: with Space you do not jump. In a fight and everywhere else it keeps its own action, and in a text box it types.\n\n"
+    .. "Click, then press the key, with Alt, Ctrl or Shift held if you want.\nRight-click: none, the key is off."
+
+function ahKey.Show()
+    ahKey.button:SetText(ahKey.listening and "Press a key..." or FM.AHKeyText() or "None")
+end
+
+function ahKey.Stop()
+    if not ahKey.listening then return end
+    ahKey.listening = nil
+    if ahKey.button.UnlockHighlight then ahKey.button:UnlockHighlight() end
+    ahKey.catch:Hide()
+    ahKey.Show()
+end
+
+function ahKey.Set(key)
+    ahKey.Stop()
+    FM.SetAHKey(key)
+    Refresh()
+end
+
+function ahKey.Start()
+    if InCombatLockdown() then -- (restricted in combat: the frame could not keep the key from the game)
+        ahKey.note:SetText(FM.COLOR.RED .. "Not in combat.|r")
+        return
+    end
+    ahKey.note:SetText("")
+    ahKey.listening = true
+    if ahKey.button.LockHighlight then ahKey.button:LockHighlight() end
+    ahKey.catch:SetPropagateKeyboardInput(true)
+    ahKey.catch:Show()
+    ahKey.Show()
+end
+
+local function AHKeyRow(g)
+    local label = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    label:SetPoint("TOPLEFT", g.box, "TOPLEFT", 14, g.y - 6)
+    label:SetText("Action key at the AH")
+    local button = CreateFrame("Button", nil, g.box, "UIPanelButtonTemplate")
+    button:SetSize(BIND_BUTTON_W, 22)
+    button:SetPoint("TOPLEFT", g.box, "TOPLEFT", 14 + BIND_NAME_W + 4, g.y - 1)
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    button:SetScript("OnClick", function(_, mouseButton)
+        if mouseButton == "RightButton" then -- guide: settings.ahKey
+            ahKey.Set(nil)
+        elseif ahKey.listening then
+            ahKey.Stop()
+        else
+            ahKey.Start()
+        end
+    end)
+    button:SetScript("OnEnter", function(self) ShowTip(self, nil, "Action key at the AH", AH_KEY_TIP) end)
+    button:SetScript("OnLeave", HideTip)
+    local note = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    note:SetPoint("LEFT", button, "RIGHT", 8, 0)
+    ahKey.button, ahKey.note = button, note
+    -- shown only while the button listens, so it takes the keyboard only then
+    local catch = CreateFrame("Frame", nil, g.box)
+    ahKey.catch = catch
+    catch:Hide()
+    catch:EnableKeyboard(true)
+    catch:SetScript("OnKeyDown", function(self, key) -- guide: settings.ahKey
+        if InCombatLockdown() then return ahKey.Stop() end
+        local binding = FM.AHKeyOf(key, IsAltKeyDown(), IsControlKeyDown(), IsShiftKeyDown()) -- guide: settings.ahKey
+        if not binding then return end -- a modifier alone: the key comes with it
+        self:SetPropagateKeyboardInput(false) -- this press is the setting's, not the game's
+        if key == "ESCAPE" then return ahKey.Stop() end
+        ahKey.Set(binding)
+    end)
+    catch:RegisterEvent("GLOBAL_MOUSE_DOWN")
+    catch:RegisterEvent("PLAYER_REGEN_DISABLED")
+    catch:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_DISABLED" or not button:IsMouseOver() then ahKey.Stop() end
+    end)
+    catch:SetScript("OnHide", ahKey.Stop) -- the tab or the page left
+    g.y = g.y - CHECK_ROW
+    dependents[#dependents + 1] = { controls = { button }, label = label, texts = { note }, part = "market" }
+    Keep(g, "ahKey")
+end
+
 function BUILD.General(tab)
     local g = Group(tab, "Marketplace and sniper")
     Check(g, { part = "market", label = "Enable marketplace", tip = PART_TIPS.market })
@@ -1480,6 +1565,7 @@ function BUILD.Marketplace(tab)
     Check(g, { key = "tableSellBid", part = "market", label = "Starting bid on the Sell tab", tip = SELL_BID_TIP })
     Check(g, { key = "recipeLine", part = "market", label = "Show cost and profit in the profession window",
         tip = "On (the default): for the recipe selected in your profession window, what its materials cost, what to list it at and its profit per craft, as on the Craft tab, with a Shop materials button for the Auction House." })
+    AHKeyRow(g)
     EndGroup(g)
 
     -- FRV-559 (one amount for both, Min. profit per item, until 1.154): each tab's minimum profit per item

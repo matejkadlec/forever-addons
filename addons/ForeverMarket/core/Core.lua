@@ -141,6 +141,7 @@ FM.DEFAULTS = {
     tableSellLength = "auto", -- "Sell tab length" (FRV-599): what the Sell tab's Length starts at, "auto" (2 or 8 hours by
                               -- the rule of FM.ListingLength; FM.SellLength), "2", "8" or "24" hours
     tableSellBid = false, -- "Starting bid on the Sell tab" (FRV-810): the post bar has a Bid box for an item sold per auction
+    ahKey = "SPACE", -- "Action key at the AH" (FRV-505, ui/ah/ActionKey.lua): a key as the bindings name it, "NONE" = off
     recipeLine = true, -- "Show cost and profit in the profession window" (FRV-499, ui/RecipeLine.lua)
     -- Settings > Tooltips (FRV-546): the marketplace's row tooltips, account-wide (ui/RowTips.lua FM.RowTipView)
     rowTips = true, -- "Enable row tooltips": off, no row tooltip on any tab (a sticky window still opens)

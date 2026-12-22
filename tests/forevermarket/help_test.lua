@@ -167,6 +167,13 @@ H.test("help: Clicks and keys lists every click under its section, the keys as t
     FM.SetClickBinding("pick.freeze", "NONE")
     H.same({ TermOf("Opens the item's price watch"), TermOf("Freezes the pick's plan") }, { "Alt+MMB", "not bound" },
         "as bound now")
+    -- the action key at the Auction House is its setting's (FRV-505)
+    local key = "presses the main button of the tab"
+    H.eq(TermOf(key), "SPACE", "the default")
+    FM.SetAHKey("CTRL-F")
+    H.eq(TermOf(key), "CTRL-F", "another one")
+    FM.SetAHKey(nil)
+    H.eq(TermOf(key), "not bound", "off")
 end)
 
 H.test("help: Sniper, Commands by level, Words with their sentences", function()

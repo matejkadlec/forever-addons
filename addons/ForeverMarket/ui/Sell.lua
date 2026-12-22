@@ -1149,6 +1149,16 @@ local function PostClicked()
 end
 FM.SellPostClicked = PostClicked -- for the tests
 
+-- The Post button, nil before the page is made (the action key presses it, ui/ah/ActionKey.lua)
+function FM.SellPostButton()
+    return S.bar and S.bar.post
+end
+
+-- The game blocked the call of the post on its way: no answer comes, Post works again at once
+function FM.SellPostBlocked()
+    if S.post then PostEnded(false, "the game blocked the call.") end
+end
+
 ---------------------------------------------------------------- the bar's frames
 
 local function Text(parent, font)
@@ -1297,11 +1307,12 @@ function FM.SellCreateBar(f, geo)
     FM.FitTip(bar.line)
 
     -- tooltips: the inputs and the dropdown with Shift (FRV-186), the button on hover
-    local function Tip(widget, title, text, kind)
+    local function Tip(widget, title, text, kind, hint)
         FM.TableTipHook(widget, function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:AddLine(title)
             GameTooltip:AddLine(type(text) == "function" and text() or text, 1, 1, 1, true)
+            if hint then FM.HintLine(GameTooltip, hint(), 0.6, 0.6, 0.6) end
             GameTooltip:Show()
         end, kind)
     end
@@ -1328,7 +1339,8 @@ function FM.SellCreateBar(f, geo)
         return "How long the auction runs: the row's Length until you choose one here. A longer one costs a higher deposit."
             .. (row and ("\n" .. Hours(row.duration) .. ": " .. LengthWhy(row)) or "")
     end, "shift")
-    Tip(post, "Post", "Posts the selected row at the AH with these units, price and length. It needs a price checked within the last minute: until then the button reads Check price. Never in combat. A price under half the cheapest listing, or an estimate you did not change, asks once more; a single item under 1s and a price under what a vendor pays are refused.", "hover")
+    Tip(post, "Post", "Posts the selected row at the AH with these units, price and length. It needs a price checked within the last minute: until then the button reads Check price. Never in combat. A price under half the cheapest listing, or an estimate you did not change, asks once more; a single item under 1s and a price under what a vendor pays are refused.", "hover",
+        function() return FM.AHKeyHint and FM.AHKeyHint() end)
     bar:Hide()
     S.bar = bar
     return bar

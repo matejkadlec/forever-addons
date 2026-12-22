@@ -290,3 +290,36 @@ function FM.ItemClickPlan(c)
     if c.dressable and not c.gear then return false, false end
     return true, (c.opened and not c.combat) and true or false
 end
+
+---------------------------------------------------------------- the action key at the Auction House
+
+-- The key of Settings > Marketplace "Action key at the AH" (FRV-505, settings.ahKey) as a binding ("SPACE",
+-- "CTRL-F"), nil for none
+function FM.AHKey()
+    local settings = FM.GetSettings and FM.GetSettings()
+    local key = settings and settings.ahKey
+    if type(key) ~= "string" or key == "" then key = FM.DEFAULTS.ahKey end
+    if key == NONE then return nil end
+    return key
+end
+
+-- That key as the player reads it, nil for none
+function FM.AHKeyText()
+    local key = FM.AHKey()
+    if not key then return nil end
+    return GetBindingText and GetBindingText(key) or key
+end
+
+-- The binding of a key press: key as OnKeyDown names it, the modifiers held. nil for a modifier alone and an unknown key
+local NO_KEY = { LALT = true, RALT = true, LCTRL = true, RCTRL = true, LSHIFT = true, RSHIFT = true, LMETA = true,
+    RMETA = true, UNKNOWN = true }
+function FM.AHKeyOf(key, alt, ctrl, shift)
+    if type(key) ~= "string" or key == "" or NO_KEY[key] then return nil end
+    return (alt and "ALT-" or "") .. (ctrl and "CTRL-" or "") .. (shift and "SHIFT-" or "") .. key
+end
+
+-- Another key, nil for none; it works at once
+function FM.SetAHKey(key)
+    FM.GetSettings().ahKey = key or NONE
+    if FM.AHKeyApply then FM.AHKeyApply() end
+end
