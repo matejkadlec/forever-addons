@@ -736,7 +736,7 @@ never lists a tab, click or command the AddOn does not have:
     Flip after about a day, the sniper's wheel, and since 1.127 "/fm tour shows you around."). Three of them say "done" with a check or "not yet" from your saved
     data: recipes read on this character, a snapshot saved, a plan with a pick (the plan shown now, else the plan log
     of the last 14 days). Step 3 names the key bound now ("Press U") or, with no key, `/fm`
-  * **Tabs:** the four groups in their colors with what each is for, one line per tab in the strip's order with what
+  * **Tabs:** the groups in their colors (the Auction House window's tabs as a group of their own) with what each is for, one line per tab in their order with what
     it needs ("Needs Pawn."), "(hidden in the settings)" after a tab hidden in Settings > Tabs, Learn's list Level up
     under its tab, then the lists of Items (Watchlist, Favorites, Ignored)
   * **Clicks and keys:** every click, modified click, gesture and key, grouped: anywhere in the game, the marketplace,
@@ -799,8 +799,8 @@ bound.
 * **What it waits for:** a step that needs the Auction House, the marketplace or the sniper window waits silently while
   that is closed; `/fm tour` then says what it waits for ("open the marketplace (U) to go on"), and typed again within
   10 seconds starts the tour from the beginning. Since 1.133 (FRV-464) it also says which tab to click when you left the
-  tab a step needs ("click the Picks tab in the marketplace to go on"), and a step on a tab of the Auction House group
-  (Buy, Sell, Auctions) waits for the Auction House ("open the Auction House for the Sell tab to go on"); a step on a tab
+  tab a step needs ("click the Picks tab in the marketplace to go on"), and a step on a tab of the Auction House
+  window (FM Buy, FM Sell, FM Auctions) waits for the Auction House ("open the Auction House for the FM Buy tab to go on"); a step on a tab
   hidden in Settings > Tabs is passed. After a `/reload`, a logout or on another character of the account it
   goes on at the same step and says once in the chat what it waits for
 * **It hides** at once when a fight starts (back a second after it), while the sniper shows an offer or buys, while a
@@ -1168,13 +1168,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   stays the average of each scan's own numbers, and the sniper keeps its prices (a craft row's Shift+click snipes its
   main material at its max price, which that material's own reference does not move)
 * Tabs at the window's bottom edge (1.72, FRV-25: Blizzard's `PanelTabButtonTemplate` with `PanelTemplates_SetNumTabs` /
-  `PanelTemplates_SetTab`, as under the Auction House and the battleground scoreboard), eleven tabs (ten from 1.89 to
-  1.147) in four colored groups since 1.89 (FRV-329) with a wider gap between them: **Market** (gold) **Picks**,
-  **Craft**, **Flip** (with the Vendor flips, FRV-327, see Flip below) | **Auction House** (blue) **Buy** (1.148,
-  FRV-97, see below), **Sell** (1.72, FRV-50, see below), **Auctions** (1.86,
-  FRV-136, see below), shown only while the Auction House is open | **Character** (green) **Learn**, **Farm**,
+  `PanelTemplates_SetTab`, as under the Auction House and the battleground scoreboard), eight tabs in three colored groups (FRV-329)
+  with a wider gap between them: **Market** (gold) **Picks**,
+  **Craft**, **Flip** (with the Vendor flips, FRV-327, see Flip below) | **Character** (green) **Learn**, **Farm**,
   **Upgrades** (1.54) | **Overview** (purple) **Profit** (1.15, a graph), **Items** (1.84, FRV-77, "Database" until
-  1.88; its dropdown also lists your Watchlist, Favorites and Ignored items, FRV-328, see Items below). A tab's label
+  1.88; its dropdown also lists your Watchlist, Favorites and Ignored items, FRV-328, see Items below). The group **Auction House** (blue) is in the Auction House window, right of
+  Blizzard's tabs: **FM Buy** (1.148, FRV-97; there since 1.217), **FM Sell** (1.72, FRV-50) and **FM Auctions** (1.86,
+  FRV-136; both there since 1.218, FRV-808), see below. A tab's label
   is in its group's color and its art tinted toward it (one font object per group, copied from the template's
   `GameFontNormalSmall`); the tab shown keeps its group's art at the height of the others and is marked by the
   template's hover highlight, lit all the time in its group's color, with the template's white label (1.89.4, FRV-334:
@@ -1187,18 +1187,18 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   first the group gaps narrow (down to 4 px), then every tab's padding (down to -8): a label is never shortened and no
   second row starts. The window's clamp to the screen holds the tabs too (`SetClampRectInsets`, as deep as the tab size makes them). A new tab is one entry
   in `TABS` (`ui/table/Tabs.lua`) with its group (the planned Invest tab, FRV-322, goes into Market).
-  * **Settings > Tabs** (1.89, FRV-330; the settings page's Tabs tab): one group per group of the strip, in its color,
+  * **Settings > Tabs** (1.89, FRV-330; the settings page's Tabs tab): one group per group of tabs (the Auction House window's too), in its color,
     with a checkbox for the whole group and one per tab; every tab is on by default and Defaults turns them all on
     again; saved as `tableTabs` (only what is off: `[id] = false`), which the Settings scope covers. A click shows or
     hides the tab at once: the strip is laid out again (a hidden tab takes no place, a group with none shown takes no
     gap either), and when the tab shown is hidden the window switches to the first tab shown, its Filters dialog
     closing with it. At least one tab outside the Auction House group always stays on: the last one's checkbox (and
-    that of the group holding the last ones) is greyed, its tooltip says why; Buy's, Sell's and Auctions' tooltips say they
-    show only while the AH is open, so they never count as that tab. Saved data with no such tab on (an older build,
+    that of the group holding the last ones) is greyed, its tooltip says why; the tooltips of FM Buy, FM Sell and FM Auctions say they
+    are tabs of the Auction House window, so they never count as that tab. Saved data with no such tab on (an older build,
     an edit by hand) reads Picks as on (Craft without Picks). Opening a hidden tab (`/fm upgrades`, `/fm watchlist`,
     a click on an item elsewhere and a watch's chat link for Items) prints "<Tab> is hidden: Settings > Tabs" and opens nothing; a saved tab
-    that is hidden, or Buy / Sell / Auctions with the AH closed, gives way to the first tab shown without changing what is
-    saved, so Sell comes back with the AH
+    that is hidden, or Buy / Sell / Auctions saved by an earlier build, gives way to the first tab shown without changing
+    what is saved
   * **Settings > Tabs > Tab buttons** (1.91, FRV-332): **Tab size** and **Font size**, each Tiny, Small, Medium (the
     default, the look until 1.90), Large or Giant, saved as `tableTabSize` / `tableTabFont` under the Settings scope
     and applied at once. A tab size scales the whole tab (its art, height and padding: 75%, 85%, 100%, 115%, 130%), a
@@ -5013,23 +5013,24 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
 
 ## Sell tab (1.72, FRV-50: ui/Sell.lua, ui/Listings.lua, scan/SearchQueue.lua, trade/Variants.lua)
 
-What you hold in your bags with a price to list at, posted from the table (the maintainer's decision on FRV-46: a tab
-of the marketplace, not a window of its own). `ui/Sell.lua` holds the tab's columns, rows, row tooltip, texts and the
+What you hold in your bags with a price to list at, posted from the table: since 1.218 (FRV-808) the tab "FM Sell" of
+the Auction House window (`ui/ah/SellPage.lua`), until 1.217 a tab of the marketplace; below still "the Sell tab". `ui/Sell.lua` holds the tab's columns, rows, row tooltip, texts and the
 post bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the branches that call
 them).
 
-* **Layout:** the table on the left (644 px, `FM.SELL_LIST_W`), the selected row's listings right of it (1.193, FRV-734),
+* **Layout:** the table on the left (515 px, `FM.SELL_LIST_W`), the selected row's listings right of it (1.193, FRV-734),
   the post bar under both
 * **Rows:** one per item of your bags that can go to the AH: not soulbound (the slot's `isBound`), not bind on pickup,
   no quest item (`FM.NeverSellable`); all its stacks summed (`FM.BagSlots`, `trade/Sources.lua`), read again after every
   change of the bags. Gear with "of the ..." variants has one row per variant you hold (1.191, FRV-504; below), named as
   the bag's link names it ("Bandit Cloak of the Eagle"). Units in the bank are named in the row tooltip ("+40 in the bank"): they can't be posted from
   there. Ignored items show in Items' Ignored list only, as in every tab
-* **Columns:** Item | Units (in your bags) | List at (per unit) | Length | Deposit (all units) | You get (all units
+* **Columns:** Item | Units (in your bags) | List at (per unit) | Length | You get (all units
   after the 5% cut, the default sort, largest first) | Profit (You get less the gold these units cost, `FM.PaidBasis`:
   your pool of the item as the item tooltip's cost section shows it, looted units at no cost (1.105, FRV-395), so a
   looted-only item's Profit is all of You get; for the part with a known cost when only some units have one; red = a
-  loss; "-" when what they cost is not known)
+  loss; "-" when what they cost is not known). The deposit of all units is in the post bar and the row tooltip (a column
+  until 1.217)
   * List at = the marketplace's one rule (`FM.SellListAt`, `trade/Calc.lua`): `SellPrice` (1c under the cheapest
     auction of others, never under the 1s floor of an item that does not stack; with none listed your own price, else
     the last seen); over the average of the item's last 7 days half way back to it, at most 150% of it (the list price,
@@ -5159,7 +5160,8 @@ them).
 
 ## Auctions tab (1.86, FRV-136: ui/Auctions.lua)
 
-Your auctions of the character you play, one row per auction, also away from the AH. It is built from what
+Your auctions of the character you play, one row per auction: since 1.218 (FRV-808) the tab "FM Auctions" of the Auction
+House window (`ui/ah/AuctionsPage.lua`), until 1.217 a tab of the marketplace; below still "the Auctions tab". It is built from what
 ForeverMarket records anyway (no second ledger): the last read of your auctions at the AH, your posts since, what those
 reads saw sold or gone, what the AH tells you while you are online (that an auction sold or expired), your last visit
 to a mailbox and the full views of the AH (deep scans, the Battle.net feed's snapshot, searches of the item).
@@ -5170,8 +5172,8 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
   sold and expired ones you have not collected yet. A cancelled auction is not listed; ignored items are listed too
   (they are yours). A sale that two reads logged (a read between them came back without it) is one row; a part of a
   stack that sold while you were away is a Sold row of its own, also when its sold row was gone before your next visit
-* **Columns:** Item | **Time left** | **Price** (per unit) | **Units** | **Total** (your running units of the item) |
-  **Undercut** | **Ahead** | **Lowest** | **Profit** | **Cancel** (1.88, a ban icon in each running row, see Cancelling
+* **Columns:** Item | **Time left** | **Price** (per unit) | **Units** (all your running units of the item in
+  the tooltip, a column Total until 1.217) | **Undercut** | **Ahead** | **Lowest** | **Profit** | **Cancel** (1.88, a ban icon in each running row, see Cancelling
   below)
   * **Time left** counts down from the seconds left the AH gave at the read (an auction posted since: its post time
     plus its length, 2/8/24h), redrawn every 30 seconds; "?" when the AH gave none. An ended auction shows only what is
@@ -5249,7 +5251,7 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
   cancelled auction's row keeps its place with a grey icon, so the rows under it do not move up under the pointer and
   your next click hits the auction you aimed at. The list draws again when the pointer leaves it
 * **Undercut scan** (above the list, left): searches each item of your running auctions once at the AH, one after
-  another through the search queue the sniper and the Sell tab share (the row you look at on Sell or Buy goes first), so
+  another through the search queue the sniper and the Sell tab share (the row you look at on FM Sell or FM Buy goes first), so
   Undercut and Ahead are fresh, per variant for gear. It runs by itself each time you open the AH, once your auctions
   are read ("Undercut scan when the AH opens" off, Settings > General: only its button starts it, 1.173, FRV-596); its progress is on its button ("Undercut scan 3/9"), a click runs it again, a click while it runs stops it,
   and its tooltip says what the last one found: how many items came in full, and in orange (1.91.3) the items whose

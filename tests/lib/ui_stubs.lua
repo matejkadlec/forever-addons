@@ -71,7 +71,13 @@ local function Frames(env, place)
         function f:Show()
             local was = self.shown
             self.shown = true
-            if not was and self.scripts.OnShow then self.scripts.OnShow(self) end
+            if not was then UI.Fire(self, "OnShow") end
+        end
+        local hide = f.Hide -- (runs its OnHide)
+        function f:Hide()
+            local was = self.shown
+            hide(self)
+            if was then for _, fn in ipairs(self.hooks.OnHide or {}) do fn(self) end end
         end
         function f:SetShown(on) if on then self:Show() else self:Hide() end end
         -- shown, and every parent shown

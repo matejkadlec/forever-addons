@@ -1,4 +1,4 @@
--- ForeverMarket's Sell tab beside the AH's own Sell page: the listings panel (FRV-734, ui/Sell.lua on ui/Listings.lua) and a
+-- ForeverMarket's FM Sell beside the AH's own Sell page: the listings panel (FRV-734, ui/Sell.lua on ui/Listings.lua) and a
 -- bag item given to Blizzard's page (FRV-733). The whole AddOn loaded as the client loads it, on a clock the test steps,
 -- with a stubbed AH that answers a search 0.4 s later and money boxes that tell of a change after the write, as Blizzard's
 -- do (MoneyInputFrame_OnTextChanged).
@@ -13,10 +13,13 @@
 --     second, so nothing is posted at a price the bar did not show
 --   * SetPostItem selects the item's row, without a search of its own while Blizzard's page is answered; without an answer
 --     in 3 s the tab checks it, only while it shows; an item without a row, the marketplace off: nothing
+--   * with one of our tabs in front until that click FM Sell comes back in place of Blizzard's page (FRV-808), also when its
+--     search hid the item; from a Blizzard page nothing changes for the player
 -- How it looks and whether the client's hook taints nothing is the in-game test's job.
 
 local H = require("harness")
 local UI = require("ui_stubs")
+local AH = require("ah_window")
 local F = require("fixtures")
 
 local ADDON = "addons/ForeverMarket"
@@ -24,11 +27,7 @@ local NOW_MINUTES = 400000
 local SWORD, CLOTH, BAG, LEATHER = 2488, 2589, 4499, 2318
 local NAMES = { ["2488"] = "Gladius", ["2589"] = "Linen Cloth", ["4499"] = "Huge Brown Sack", ["2318"] = "Light Leather" }
 
-local FILES = {}
-for line in io.lines(ADDON .. "/ForeverMarket.toc") do
-    local file = line:match("^([%w_\\]+%.lua)%s*$")
-    if file then FILES[#FILES + 1] = (file:gsub("\\", "/")) end
-end
+local FILES = AH.FILES -- every file of the .toc, the tab library too
 
 local function Plain(text)
     return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
@@ -178,10 +177,9 @@ local function World(bags)
     r.last = { t = env.clock - 120, fp = {}, source = "fm" }
     -- Blizzard's window: its page takes the item and searches it
     function w.OpenAH()
-        local ah = env.CreateFrame("Frame", "AuctionHouseFrame", env.UIParent, "PortraitFrameTemplate")
-        env.AuctionHouseFrame = ah
+        local ah = AH.Frame(env)
         w.given = 0
-        ah.SetPostItem = function(_, loc)
+        ah.Give = function(loc)
             w.given = w.given + 1
             if not loc:IsValid() or w.pageSleeps then return end
             w.page = true
@@ -207,7 +205,7 @@ local function World(bags)
         env.AuctionHouseFrame:SetPostItem(loc)
         Timers()
     end
-    function w.Panel() return FM.TableUI.view.frame.sellPanel end
+    function w.Panel() return FM.AHPageView("sell").frame.sellPanel end
     function w.Lines()
         local out = {}
         for i, frame in ipairs(w.Panel().box.rows or {}) do
@@ -254,9 +252,15 @@ local function World(bags)
     end
     function w.Selected() return FM.sellState.selected end
     function w.Open()
-        FM.OpenTable("sell")
+        FM.OpenTable("sell") -- (its tab in the Auction House window)
         w.Wait(0)
     end
+    -- a click on Blizzard's own Buy tab
+    function w.LeaveOurs()
+        AH.Leave(env)
+        w.Wait(0.1)
+    end
+    function w.Page() return FM.AHPageShown() or env.AuctionHouseFrame.displayMode[1] end
     function w.Select(id)
         FM.SellSelect(id)
         w.Wait(1.5)
@@ -333,7 +337,7 @@ H.test("sell listings: a variant's row lists that variant, before a check its sn
     w.OpenAH()
     w.Open()
     local id
-    for _, row in ipairs(w.FM.TableRowsOf("sell")) do if row.link == GORILLA then id = row.id end end
+    for _, row in ipairs(w.FM.TableRowsOf("sell", nil, w.FM.AHPageView("sell"))) do if row.link == GORILLA then id = row.id end end
     w.silent = true
     w.Select(id)
     H.same({ w.Lines(), w.Info() }, { "old4800x0", "Snapshot of 2m ago  ·  not checked live" }, "the snapshot's cheapest of it")
@@ -555,6 +559,7 @@ H.test("bag click: its Sell row is selected and priced from Blizzard's own searc
     w.Give(1)
     H.same({ w.Selected(), w.Button(), Plain(w.FM.sellState.bar.line:GetText()) },
         { C, "Check price", "Checking the price at the AH..." }, "selected, Blizzard's search on its way")
+    H.eq(w.Page(), "sell", "FM Sell in place of Blizzard's page (FRV-808)")
     w.Wait(5)
     H.same({ w.sent, w.Button(), w.Box(), w.FM.sellState.form.units }, { { "page " .. CLOTH }, "Post", 99, 20 },
         "its answer prices the row: no second search, the form as a row click sets it")
@@ -579,7 +584,7 @@ H.test("bag click: a variant selects the variant's row", function()
     w.Give(4)
     w.Wait(2)
     local row
-    for _, r in ipairs(w.FM.TableRowsOf("sell")) do if r.id == w.Selected() then row = r end end
+    for _, r in ipairs(w.FM.TableRowsOf("sell", nil, w.FM.AHPageView("sell"))) do if r.id == w.Selected() then row = r end end
     H.same({ row and row.link, w.Box(), #w.sent }, { BOAR, 5199, 1 }, "the Boar at its own price")
 end)
 
@@ -594,11 +599,10 @@ H.test("bag click: without an answer the tab checks the price itself, only while
     H.eq(#w.sent, 0, "Blizzard's page gets its time")
     w.Wait(2)
     H.same({ w.sent, w.Button(), w.Box() }, { { "tab " .. CLOTH }, "Post", 99 }, "then the row's own check")
-    w.FM.OpenTable("picks")
-    w.Wait(0)
+    w.LeaveOurs()
     w.Give(2)
     w.Wait(10)
-    H.same({ w.Selected(), #w.sent, w.FM.TableTabShown() }, { B, 1, "picks" }, "another tab: selected, nothing searched, no tab switched")
+    H.same({ w.Selected(), #w.sent, w.Page() }, { B, 1, "ItemSellFrame" }, "from a Blizzard page: selected, nothing searched, its Sell page stays")
     w.FM.OpenTable("sell")
     w.Wait(0)
     H.eq(w.Button(), "Check price", "Sell shown again: one click checks it")
@@ -620,21 +624,65 @@ H.test("bag click: an item without a row, filtered out, or the marketplace off s
     H.eq(w.Selected(), nil, "a soulbound item")
     w.env.AuctionHouseFrame:SetPostItem({ IsValid = function() return false end })
     H.eq(w.Selected(), nil, "no item")
-    w.FM.TableRowsOf("sell", "leather")
+    local page = w.FM.AHPageView("sell")
+    w.FM.TableRowsOf("sell", "leather", page)
     w.Give(1)
     H.eq(w.Selected(), nil, "filtered out by the tab's search")
-    w.FM.TableRowsOf("sell", "")
+    w.FM.TableRowsOf("sell", "", page)
     local on = w.FM.MarketEnabled
     w.FM.MarketEnabled = function() return false end
     w.Give(1)
     H.eq(w.Selected(), nil, "the marketplace off")
     w.FM.MarketEnabled = on
     w.Give(1)
-    H.same({ w.Selected(), w.FM.TableTabShown() }, { C, nil }, "the window closed: selected, nothing opens")
+    H.same({ w.Selected(), w.Page(), w.FM.TableTabShown() }, { C, "ItemSellFrame", nil }, "a Blizzard page in front: selected, nothing opens")
     -- a second visit loads nothing again, the hook runs once
     w.env.FireEvent("ADDON_LOADED", "Blizzard_AuctionHouseUI")
     local calls, select = 0, w.FM.SellSelectLink
-    w.FM.SellSelectLink = function(link) calls = calls + 1 return select(link) end
+    w.FM.SellSelectLink = function(...) calls = calls + 1 return select(...) end
     w.Give(2)
     H.same({ calls, w.Selected() }, { 1, B }, "hooked once")
+end)
+
+H.test("bag click: from any of our tabs FM Sell comes back with the item's row, else Blizzard's page stays (FRV-808)", function()
+    local w = World()
+    local FM = w.FM
+    w.OpenAH()
+    for _, id in ipairs({ "buy", "auctions", "sell" }) do
+        H.eq(FM.AHTabSelect(id), true, "(" .. id .. ")")
+        w.Wait(0.1)
+        w.Give(1)
+        H.same({ w.Page(), w.Selected() }, { "sell", C }, id .. " in front: FM Sell, the row selected")
+        w.Wait(1)
+        H.eq(w.Page(), "sell", "and it stays")
+    end
+    H.eq(FM.sellState.form.units, 20, "ready to post from it")
+    -- a post on its way: FM Sell comes back, its row stays selected
+    FM.sellState.post = { at = w.env.clock }
+    w.Give(2)
+    H.same({ w.Page(), w.Selected() }, { "sell", C }, "while a post waits for its answer")
+    FM.sellState.post = nil
+    w.Wait(0.1)
+    -- its own search hides the item: the item asked for wins over what was typed
+    local page = FM.AHPageView("sell")
+    FM.TableRowsOf("sell", "leather", page)
+    w.Give(2)
+    H.same({ w.Page(), w.Selected(), page.search.sell }, { "sell", B, nil }, "the search is cleared")
+    -- an item without a row: Blizzard's page, the search as it was
+    FM.TableRowsOf("sell", "linen", page)
+    w.Wait(0.1)
+    w.Give(5)
+    H.same({ w.Page(), w.Selected(), page.search.sell }, { "ItemSellFrame", B, "linen" }, "a soulbound item: Blizzard's page stays")
+    -- FM Sell off in Settings > Tabs, FM Buy in front: Blizzard's page
+    FM.TableRowsOf("sell", "", page)
+    FM.SetTableTabChecked("sell", false)
+    FM.RefreshTable()
+    H.eq(FM.AHTabSelect("buy"), true, "(FM Buy)")
+    w.Wait(0.1)
+    w.Give(1)
+    H.eq(w.Page(), "ItemSellFrame", "FM Sell off: Blizzard's page stays")
+    -- a Blizzard page left long ago, the AH closed and opened: never taken for ours
+    w.Wait(1)
+    w.Give(2)
+    H.eq(w.Page(), "ItemSellFrame", "from Blizzard's own page")
 end)

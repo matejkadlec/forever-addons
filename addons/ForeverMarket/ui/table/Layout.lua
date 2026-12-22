@@ -281,26 +281,12 @@ local function ShownRange(v, tab, total)
     return total > 0 and 1 or 0, math_min(total, visible), total
 end
 
--- The Auction House tabs the strip shows only while the AH is open (Sell, Auctions; those Settings > Tabs leaves
--- checked, none while Auctionator's tabs are used), named once in the text before the first snapshot (FRV-415); nil when all are unchecked
-local function AHTabsNote()
-    local names = {}
-    for _, id in ipairs({ "sell", "auctions" }) do
-        local tab = TAB_BY_ID[id]
-        if tab and FM.AHTabOn(id) then names[#names + 1] = tab.label end
-    end
-    if not names[1] then return nil end
-    local text = names[1]
-    for i = 2, #names do text = text .. (i == #names and " and " or ", ") .. names[i] end
-    return text .. (names[2] and " show" or " shows") .. " only while the Auction House is open."
-end
-
 local SCAN_TAKES = "It takes a few seconds: keep the Auction House open until it is saved."
 
 -- Before the first snapshot (FRV-415): the marketplace needs one deep scan of the Auction House, and how it comes. Away
 -- from the AH: by itself when you open it ("Deep scan when the AH opens", on by default; never "click" then), else
 -- "FM: scan" or /fm scan there, after the server's 15 minutes when they still run (a scan stopped by closing the AH,
--- FM.DeepScanNextIn), and which tabs show only at the AH. At the AH: the scan's state or why it waits, in
+-- FM.DeepScanNextIn). At the AH: the scan's state or why it waits, in
 -- FM.DeepScanRefusal's words. With the "FM:" buttons hidden (FRV-596) only /fm scan is named. short: the footer's one line
 local function FirstScanText(short)
     local s = FM.GetSettings()
@@ -348,9 +334,7 @@ local function FirstScanText(short)
         if short then return "No deep scan yet: at the Auction House, " .. click .. "." end
         text = head .. " At the Auction House, " .. click .. "."
     end
-    text = text .. " " .. SCAN_TAKES
-    local note = AHTabsNote()
-    return note and (text .. " " .. note) or text
+    return text .. " " .. SCAN_TAKES
 end
 FM.TableFirstScanText = FirstScanText -- for the tests
 

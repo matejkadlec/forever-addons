@@ -1,6 +1,6 @@
 -- ForeverMarket ui/table/Render.lua: what each tab of the marketplace shows above and under its table (FRV-639), on the
 -- window built as the game builds it: every Lua file of the .toc on the richer frames of tests/lib/ui_stubs.lua, one
--- scan saved, the Auction House open (Sell and Auctions show only then).
+-- scan saved, the Auction House open. (Its window's tabs, FM Buy, FM Sell and FM Auctions: ahtabs_test.lua.)
 -- Rules:
 --   * a tab shows the same controls whatever tab was shown before it: every pair of tabs, Items' lists (Watchlist,
 --     Favorites, Ignored and the Gear view of the last two) and Learn's Level up counted as tabs of their own
@@ -17,7 +17,7 @@ local ADDON = "addons/ForeverMarket"
 local FILES = AH.FILES -- every file of the .toc, the tab library too
 
 -- The tabs as "tab" or "tab:list" (Items' and Learn's dropdown) or "tab:list:gear" (the list's Gear view)
-local TABS = { "picks", "latest", "flips", "sell", "auctions", "learn", "learn:levelup", "farm", "upgrades", "perf",
+local TABS = { "picks", "latest", "flips", "learn", "learn:levelup", "farm", "upgrades", "perf",
     "database", "database:watch", "database:favs", "database:favs:gear", "database:ignored", "database:ignored:gear" }
 
 local function Set(text)
@@ -52,7 +52,6 @@ local OWNERS = {
     ["levelUp.vendor.label"] = "learn:levelup",
     ["databaseFilters.label"] = "database", ["databaseFilters.dash"] = "database", ["databaseFilters.min"] = "database",
     ["databaseFilters.max"] = "database",
-    sellPanel = "sell",
     summary = false, empty = false, status = false, footer = false, gear = false, help = false, tabZone = false,
     CloseButton = false, TitleText = false, busyOverlay = false, tabs = false,
     -- inside the budget row

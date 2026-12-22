@@ -284,7 +284,7 @@ local RESET_PLACES_TIP = "Every window of Forever Marketplace opens where it doe
 -- What the Sell tab's Length starts at (FRV-599, FM.SellLength)
 local SELL_LENGTH_CHOICES = { { value = "auto", text = "Automatic" }, { value = "2", text = "2 hours" },
     { value = "8", text = "8 hours" }, { value = "24", text = "24 hours" } }
-local SELL_LENGTH_TIP = "The auction length the Sell tab starts every post with; the post bar can still change it for one post. Automatic (default): 2 or 8 hours, the one that leaves more: 2 when what a sale earns is small against the deposit an unsold listing loses, else 8. 24 hours only when you choose them. The picks, Min. price and the Expected result do not follow this setting."
+local SELL_LENGTH_TIP = "The auction length FM Sell starts every post with; the post bar can still change it for one post. Automatic (default): 2 or 8 hours, the one that leaves more: 2 when what a sale earns is small against the deposit an unsold listing loses, else 8. 24 hours only when you choose them. The picks, Min. price and the Expected result do not follow this setting."
 
 -- The order of every date (FRV-600, FM.FormatDate)
 local DATE_CHOICES = { { value = "auto", text = "Automatic" }, { value = "mdy", text = "MM/DD/YYYY" },
@@ -326,8 +326,8 @@ end
 -- The Tabs tab (FRV-330): what each tab of the marketplace holds is its checkbox's tooltip, from the help source
 -- (FM.GUIDE.tabs, core/Guide.lua; FRV-448); the notes of the Auction House group and of the last tab on outside it (its
 -- checkbox greyed)
-local TAB_AH_NOTE = "Shown only while the Auction House is open."
-local TAB_PAGE_NOTE = "A tab of the Auction House window." -- (FRV-806)
+local TAB_PAGE_NOTE = "A tab of the Auction House window." -- (FRV-806, FRV-808)
+local GROUP_PAGE_NOTE = "They are tabs of the Auction House window."
 -- "Use Auctionator tabs on the auction house" (FRV-807): why the group is greyed, and the option's own tooltip
 local TAB_AUCTIONATOR_NOTE = "Auctionator's tabs are used instead: uncheck \"Use Auctionator tabs on the auction house\" to choose again."
 local function AuctionatorTabsTip()
@@ -648,7 +648,7 @@ local function TabCheck(g, def, col)
     checkbox:SetScript("OnEnter", function(self)
         local locked = (self.tabId and FM.TableTabLocked(self.tabId)) or (self.groupId and FM.TableGroupLocked(self.groupId))
         local text = def.tip
-        if def.ah then text = text .. " " .. (def.ahPage and TAB_PAGE_NOTE or TAB_AH_NOTE) end
+        if def.ah then text = text .. " " .. (self.groupId and GROUP_PAGE_NOTE or TAB_PAGE_NOTE) end
         ShowTip(self, nil, def.label, text, def.ah and FM.UseAuctionatorTabs() and TAB_AUCTIONATOR_NOTE
             or locked and (self.tabId and TAB_LAST_NOTE or GROUP_LAST_NOTE) or nil)
     end)
@@ -1381,7 +1381,7 @@ function BUILD.General(tab)
     Check(g, { key = "rescanWhileOpen", parent = "autoDeepScan", label = "Repeat every 15 min while it stays open",
         tip = "Deep scan again every 15 minutes while the Auction House stays open. Works only with Deep scan when the AH opens: greyed while it is off, its own choice kept." })
     Check(g, { key = "undercutOnOpen", label = "Undercut scan when the AH opens",
-        tip = "On (the default): each time you open the Auction House, every item you have auctions of is searched once, so the Auctions tab knows who undercut you. Off: only the Auctions tab's Undercut scan button does it." })
+        tip = "On (the default): each time you open the Auction House, every item you have auctions of is searched once, so FM Auctions knows who undercut you. Off: only the Undercut scan button of FM Auctions does it." })
     Check(g, { key = "flipCheck", part = "market", label = "Check the plan's flips at the AH",
         tip = "On (the default): while the marketplace is open at the Auction House, the first 6 flips of your plan are searched every 2 minutes, so a flip that is gone leaves the plan. Off: they are judged by the last scan and the searches you make." })
     Check(g, { key = "ahButtons", label = "Show the FM: buttons on the Auction House window",
@@ -1471,13 +1471,13 @@ function BUILD.Marketplace(tab)
     EndGroup(g)
 end
 
--- One group per group of the marketplace's tab strip (ui/table/Tabs.lua, FRV-329), its header in the group's color: a checkbox
+-- One group per group of tabs (ui/table/Tabs.lua, FRV-329; Auction House: the tabs of its window), its header in the group's color: a checkbox
 -- for the whole group, its tabs side by side under it; every tab on by default. The saved table is tableTabs (the
 -- Settings scope covers it); Defaults turns every tab on again. Under them Tab buttons: the tabs' size and font
 -- (FRV-332, the Settings scope covers them too; Defaults: Medium and Medium)
 function BUILD.Tabs(tab)
     pageKeys.tableTabs = tab.name
-    for _, group in ipairs(FM.TableTabGroups and FM.TableGroupTabs and FM.TableTabGroups() or {}) do
+    for _, group in ipairs(FM.TableTabGroups and FM.TableGroupTabs and FM.TableTabGroups(true) or {}) do
         local g = Group(tab, group.name)
         local c = group.color
         if c and g.header.SetTextColor then g.header:SetTextColor(c[1], c[2], c[3]) end
@@ -1485,12 +1485,12 @@ function BUILD.Tabs(tab)
         local names, ah = {}, false
         for _, t in ipairs(list) do
             names[#names + 1] = t.label
-            ah = ah or t.ahOnly == true
+            ah = ah or t.ahPage == true
         end
         TabCheck(g, { group = group.id, label = "All " .. group.name .. " tabs", ah = ah,
             tip = "Shows or hides every tab of the " .. group.name .. " group: " .. table.concat(names, ", ") .. "." })
         for i, t in ipairs(list) do
-            TabCheck(g, { tab = t.id, label = t.label, ahPage = t.ahPage, tip = FM.GUIDE.tabs[t.id] and FM.GUIDE.tabs[t.id].text or ("The " .. t.label .. " tab."), ah = t.ahOnly }, i)
+            TabCheck(g, { tab = t.id, label = t.label, tip = FM.GUIDE.tabs[t.id] and FM.GUIDE.tabs[t.id].text or ("The " .. t.label .. " tab."), ah = t.ahPage }, i)
         end
         g.y = g.y - CHECK_ROW
         -- Auctionator's tabs in the Auction House window in place of this group's (FRV-807)
@@ -1561,7 +1561,7 @@ function BUILD.Tooltips(tab)
 
     pageKeys.rowTipSections = tab.name
     local groups = {}
-    for _, group in ipairs(FM.TableTabGroups and FM.TableTabGroups() or {}) do groups[group.id] = group end
+    for _, group in ipairs(FM.TableTabGroups and FM.TableTabGroups(true) or {}) do groups[group.id] = group end
     local last, box
     for _, t in ipairs(FM.ROW_TIP_TABS or {}) do
         if t.group ~= last then

@@ -757,13 +757,13 @@ H.test("settings page: Tabs has a group per group of the marketplace's tabs, a c
             H.same({ f.checked, f.enabled }, { true, true }, (f.groupId or f.tabId) .. ": checked and clickable by default")
         end
     end
-    H.eq(TipOf(env, TabCheckOf(made, "sell")):find("Shown only while the Auction House is open.", 1, true) ~= nil, true,
-        "Sell's tooltip: only while the AH is open")
-    H.eq(TipOf(env, TabCheckOf(made, "auctions")):find("Shown only while the Auction House is open.", 1, true) ~= nil, true,
+    H.eq(TipOf(env, TabCheckOf(made, "sell")):find("A tab of the Auction House window.", 1, true) ~= nil, true,
+        "FM Sell's tooltip: where it is")
+    H.eq(TipOf(env, TabCheckOf(made, "auctions")):find("A tab of the Auction House window.", 1, true) ~= nil, true,
         "Auctions' too")
-    H.eq(TipOf(env, TabCheckOf(made, "ah", true)):find("Shown only while the Auction House is open.", 1, true) ~= nil, true,
+    H.eq(TipOf(env, TabCheckOf(made, "ah", true)):find("They are tabs of the Auction House window.", 1, true) ~= nil, true,
         "and their group's")
-    H.eq(TipOf(env, TabCheckOf(made, "learn")):find("Auction House is open", 1, true), nil, "no other tab's")
+    H.eq(TipOf(env, TabCheckOf(made, "learn")):find("Auction House window", 1, true), nil, "no other tab's")
     H.eq(TipOf(env, TabCheckOf(made, "market", true)), "All Market tabs | Shows or hides every tab of the Market group: Picks, Craft, Flip.",
         "a group's tooltip names its tabs")
 end)
@@ -992,6 +992,7 @@ H.test("settings page: Tabs > Tab buttons, Tab size and Font size, what does not
     FM.RefreshTable = function() refreshed = refreshed + 1 end
     local size, font = DropdownOf(made, "tableTabSize"), DropdownOf(made, "tableTabFont")
     H.eq(size ~= nil and font ~= nil, true, "both dropdowns")
+    FM.TableTabStrip.Measure = function(text) return text == "Items" and 270 or 0 end -- too wide for Giant tabs
     local radios = SizeRadios(env, size)
     local texts = {}
     for i, radio in ipairs(radios) do texts[i] = radio.text end
@@ -999,8 +1000,8 @@ H.test("settings page: Tabs > Tab buttons, Tab size and Font size, what does not
     H.same({ RadioOf(radios, "medium").IsSelected("medium"), RadioOf(radios, "large").IsSelected("large") }, { true, false },
         "Medium selected")
     local giant = RadioOf(radios, "giant")
-    H.eq(giant.enabled, false, "Giant greyed with all ten tabs on")
-    H.eq(giant.tip:find("Too wide for the window with the 10 tabs on above", 1, true) ~= nil, true, "its reason")
+    H.eq(giant.enabled, false, "Giant greyed with a long tab on")
+    H.eq(giant.tip:find("Too wide for the window with the 8 tabs on above", 1, true) ~= nil, true, "its reason")
     H.eq(RadioOf(radios, "large").enabled, true, "Large clickable")
     for _, radio in ipairs(SizeRadios(env, font)) do H.eq(radio.enabled, true, radio.value .. ": every font on Medium tabs") end
     -- Giant font, then Small tabs: the font steps down to Large, Giant greyed
@@ -1011,9 +1012,9 @@ H.test("settings page: Tabs > Tab buttons, Tab size and Font size, what does not
     local fonts = SizeRadios(env, font)
     H.same({ RadioOf(fonts, "large").IsSelected("large"), RadioOf(fonts, "giant").enabled, RadioOf(fonts, "giant").tip },
         { true, false, "Too large for Small tabs" }, "the Font size dropdown shows it, Giant greyed with its reason")
-    -- the AH tabs off: Giant tabs fit
-    Click(TabCheckOf(made, "ah", true), false)
-    H.eq(RadioOf(SizeRadios(env, size), "giant").enabled, true, "eight tabs on: Giant clickable")
+    -- the long tab off: Giant tabs fit
+    Click(TabCheckOf(made, "database"), false)
+    H.eq(RadioOf(SizeRadios(env, size), "giant").enabled, true, "seven tabs on: Giant clickable")
     Defaults(made, false)
     H.same({ FM.TableTabSize(), FM.TableTabFont() }, { "medium", "medium" }, "Defaults: Medium and Medium")
 end)

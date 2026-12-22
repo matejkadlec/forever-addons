@@ -74,8 +74,7 @@ end
 T.WaitsText = WaitsText
 
 -- Shows the controls of a tab a view's frame has and hides every other one, then lays its filter row out. The parts of a
--- tab's own file that exist once (the filters dialog, Refresh's glow, the bars of Sell and Auctions) are the marketplace
--- window's
+-- tab's own file that exist once (the filters dialog, Refresh's glow) are the marketplace window's
 local function ShowControls(v, tab)
     local f = v.frame
     for controls, menu in pairs({ [CONTROLS] = false, [CONTROL_MENUS] = true }) do
@@ -104,11 +103,11 @@ local function ShowControls(v, tab)
         if FM.TableRefreshGlow then FM.TableRefreshGlow(v.waits ~= nil) end
         -- the filters dialog follows its button
         if FM.FiltersDialogSync then FM.FiltersDialogSync(CONTROLS.filtersButton(tab) and tab.id or nil) end
-        -- Sell: the post bar under its list and the listings panel (FRV-50, FRV-734, ui/Sell.lua)
-        if FM.SellShowBar then FM.SellShowBar(f, tab.sell) end
-        -- Auctions: Undercut scan and Cancel undercut above its header (FRV-51, ui/AuctionsCancel.lua)
-        if FM.AuctionsShowBar then FM.AuctionsShowBar(f, tab.auctions) end
     end
+    -- Sell: the post bar under its list and the listings panel (FRV-50, FRV-734, ui/Sell.lua); Auctions: Undercut scan and
+    -- Cancel undercut above its header (FRV-51, ui/AuctionsCancel.lua); each on its own page alone (FRV-808)
+    if tab.sell and FM.SellShowBar then FM.SellShowBar() end
+    if tab.auctions and FM.AuctionsShowBar then FM.AuctionsShowBar() end
     -- the row: the tab's own row filters (FRV-326, ui/Filters.lua) shown, every other tab's hidden
     LayoutFilters(v, tab)
 end
@@ -336,7 +335,7 @@ FirstScanSchedule = function(v)
     C_Timer.After(1, function() FirstScanTick(v) end)
 end
 
--- What only the marketplace's window has, before a draw: the tabs Settings > Tabs and the AH leave shown (FRV-330); the
+-- What only the marketplace's window has, before a draw: the tabs Settings > Tabs leaves shown (FRV-330); the
 -- tab shown hidden gives way to the first tab shown, its filters dialog closes with it
 local function FollowTabs(v)
     TAB_STRIP.Refresh(v.frame)
@@ -444,26 +443,26 @@ local function Render(v)
     ShowBusy(f, tab, v)
 end
 
+-- A view with new rows. After a click on a ban icon FM Auctions keeps its rows under the pointer; it draws when the pointer
+-- leaves the list (FRV-51, ui/AuctionsCancel.lua)
+local function Redraw(v)
+    if CurrentTab(v).auctions and FM.AuctionsHold and FM.AuctionsHold() then return end
+    v.rowsCache = nil
+    Render(v)
+end
+
 -- Draws again with new rows: the marketplace and every other view the player sees (a page of the Auction House window,
 -- ui/ah/), or only the view v
 function FM.RefreshTable(v)
     if FM.FollowInputs then FM.FollowInputs() end -- a changed input of the plan, also with the window closed (FRV-721)
     if v then
-        v.rowsCache = nil
-        Render(v)
+        Redraw(v)
     else
         if FM.AHTabsFollow then FM.AHTabsFollow() end -- a setting of the Auction House window's tabs (FRV-806, FRV-807)
         for _, other in ipairs(T.views) do
-            if other ~= view and other.frame:IsVisible() then
-                other.rowsCache = nil
-                Render(other)
-            end
+            if other ~= view and other.frame:IsVisible() then Redraw(other) end
         end
-        -- after a click on a ban icon the Auctions tab keeps its rows under the pointer; it draws when the pointer leaves
-        -- the list (FRV-51, ui/AuctionsCancel.lua)
-        if FM.AuctionsHold and FM.AuctionsHold() then return end
-        view.rowsCache = nil
-        Render(view)
+        Redraw(view)
     end
     -- new data or a new Min. price: the price graph follows (it draws again only when something changed)
     if FM.PriceGraphRefresh then FM.PriceGraphRefresh() end

@@ -1,6 +1,7 @@
 -- ForeverMarket ui/ah/Host.lua: Forever Marketplace's tabs in the Auction House window and Auctionator's next to them (FRV-806,
 -- FRV-807), with the embedded LibAHTab itself on a stub of Blizzard's window (tests/lib/ah_window.lua).
 -- Rules:
+--   * FM Buy, FM Sell and FM Auctions, always in this order; each page shows its own parts alone (FRV-808)
 --   * the tab comes at the first Auction House, right of Blizzard's; nothing is written on AuctionHouseFrame or its Tabs, and
 --     only the library sets its display mode
 --   * FM Buy off in Settings > Tabs, the marketplace off or "Use Auctionator tabs" on hides it at once; its page stays until
@@ -115,7 +116,7 @@ H.test("AH tabs: FM Buy comes at the first Auction House; the window's own field
     end
     env.FireEvent("AUCTION_HOUSE_SHOW")
     w.Settle()
-    H.eq(AH.Row(env), "FM Buy", "right of Blizzard's three")
+    H.eq(AH.Row(env), "FM Buy,FM Sell,FM Auctions", "right of Blizzard's three")
     H.eq(w.Page(), "blizzard", "Blizzard's page stays the one shown")
     w.Click("ForeverMarket_Buy")
     H.same({ w.Page(), ah.title, w.lib:GetButton("ForeverMarket_Buy").lit }, { "buy", "Forever Marketplace - Buy", true }, "a click shows it")
@@ -134,7 +135,7 @@ H.test("AH tabs: FM Buy comes at the first Auction House; the window's own field
     -- closed and opened again: one tab, Blizzard's page
     AH.Reopen(env)
     w.Settle()
-    H.same({ AH.Row(env), w.Page(), #w.Errors() }, { "FM Buy", "blizzard", 0 }, "the next visit")
+    H.same({ AH.Row(env), w.Page(), #w.Errors() }, { "FM Buy,FM Sell,FM Auctions", "blizzard", 0 }, "the next visit")
 end)
 
 H.test("AH tabs: off in Settings > Tabs, and with the marketplace off: hidden at once, a page shown stays until another tab", function()
@@ -143,23 +144,38 @@ H.test("AH tabs: off in Settings > Tabs, and with the marketplace off: hidden at
     w.Open()
     w.Click("ForeverMarket_Buy")
     w.Check("buy", false)
-    H.same({ AH.Row(env), w.Page(), FM.BuyTabOn() }, { "", "buy", false }, "unchecked: the tab goes, the page stays")
+    H.same({ AH.Row(env), w.Page(), FM.BuyTabOn() }, { "FM Sell,FM Auctions", "buy", false }, "unchecked: the tab goes, the page stays")
     AH.Leave(env)
     H.eq(w.Page(), "blizzard", "another tab clicked")
     H.eq(FM.AHTabSelect("buy"), false, "it cannot be opened")
     w.Check("buy", true)
-    H.eq(AH.Row(env), "FM Buy", "checked again")
+    H.eq(AH.Row(env), "FM Buy,FM Sell,FM Auctions", "checked again: at its place")
+    for _, id in ipairs({ "sell", "auctions" }) do
+        w.Check(id, false)
+        H.eq(AH.Row(env), id == "sell" and "FM Buy,FM Auctions" or "FM Buy,FM Sell", id .. " off: gone at once, no gap")
+        w.Check(id, true)
+    end
+    FM.SetTableGroupChecked("ah", false) -- (All Auction House tabs)
+    FM.RefreshTable()
+    H.eq(AH.Row(env), "", "the group off: all three")
+    FM.SetTableGroupChecked("ah", true)
+    FM.RefreshTable()
     FM.SetPartEnabled("market", false)
     w.Settle()
     H.eq(AH.Row(env), "", "the marketplace off")
     FM.SetPartEnabled("market", true)
     w.Settle()
-    H.eq(AH.Row(env), "FM Buy", "and on")
+    H.eq(AH.Row(env), "FM Buy,FM Sell,FM Auctions", "and on")
     -- off before the first visit: never made
     local other = World()
-    other.FM.SetTableTabChecked("buy", false)
+    other.FM.SetTableGroupChecked("ah", false)
     other.Open()
-    H.same({ other.FM.AHPageView("buy"), other.lib.internalState }, { nil, nil }, "nothing made for a tab that is off")
+    H.same({ other.FM.AHPageView("buy"), other.lib.internalState }, { nil, nil }, "nothing made while all are off")
+    -- one on: all made, so one turned on later keeps its place
+    other.Check("auctions", true)
+    H.eq(AH.Row(other.env), "FM Auctions", "one on")
+    other.Check("buy", true)
+    H.eq(AH.Row(other.env), "FM Buy,FM Auctions", "the next one left of it")
 end)
 
 H.test("AH tabs: one set shows, no gap, whichever AddOn made its tabs first (FRV-807)", function()
@@ -169,20 +185,22 @@ H.test("AH tabs: one set shows, no gap, whichever AddOn made its tabs first (FRV
         local FM, env = w.FM, w.env
         w.Open(first)
         if not first then w.Auctionator() end
-        H.eq(AH.Row(env), "FM Buy", what .. "ours, Auctionator's hidden")
+        H.eq(AH.Row(env), "FM Buy,FM Sell,FM Auctions", what .. "ours, Auctionator's hidden")
         w.Set("useAuctionatorTabs", true)
         H.eq(AH.Row(env), "Shopping,Selling,Cancelling,Auctionator", what .. "checked: Auctionator's")
         w.Set("useAuctionatorTabs", false)
-        H.eq(AH.Row(env), "FM Buy", what .. "unchecked: ours")
-        w.Check("buy", false)
+        H.eq(AH.Row(env), "FM Buy,FM Sell,FM Auctions", what .. "unchecked: ours")
+        FM.SetTableGroupChecked("ah", false)
+        FM.RefreshTable()
         H.eq(AH.Row(env), "Shopping,Selling,Cancelling,Auctionator", what .. "none of ours on: Auctionator's come back")
-        w.Check("buy", true)
+        FM.SetTableGroupChecked("ah", true)
+        FM.RefreshTable()
         AH.Reopen(env)
         w.Settle()
-        H.same({ AH.Row(env), #w.Errors() }, { "FM Buy", 0 }, what .. "the next visit")
+        H.same({ AH.Row(env), #w.Errors() }, { "FM Buy,FM Sell,FM Auctions", 0 }, what .. "the next visit")
         -- a tab of a third AddOn stays
         w.lib:CreateTab("Other_Tab", env.CreateFrame("Frame", nil, env.AuctionHouseFrame), "Other")
-        H.eq(AH.Row(env), "FM Buy,Other", what .. "another AddOn's tab stays, side by side")
+        H.eq(AH.Row(env), "FM Buy,FM Sell,FM Auctions,Other", what .. "another AddOn's tab stays, side by side")
     end
 end)
 
@@ -196,14 +214,18 @@ H.test("AH tabs: a hidden tab that gets selected hands over to the one shown for
         H.eq(w.Page(), "buy", "Shopping: FM Buy")
         AH.Leave(w.env)
         w.Click("AuctionatorTabs_Selling")
-        H.eq(w.Page(), "buy", "Selling, without a tab of ours for it: the first of ours")
+        H.eq(w.Page(), "sell", "Selling: FM Sell")
+        w.Click("AuctionatorTabs_Cancelling")
+        H.eq(w.Page(), "auctions", "Cancelling: FM Auctions")
+        w.Click("AuctionatorTabs_Auctionator")
+        H.eq(w.Page(), "buy", "Auctionator's own tab: the first of ours")
         -- checked with our page shown: Auctionator's for its job; one of Auctionator's stays as it is
         w.Set("useAuctionatorTabs", true)
         H.eq(w.Page(), "Shopping", "checked: Shopping in FM Buy's place")
         w.Click("AuctionatorTabs_Cancelling")
         H.eq(w.Page(), "Cancelling", "its own tabs work as before")
         w.Set("useAuctionatorTabs", false)
-        H.eq(w.Page(), "buy", "unchecked while one of its pages shows: ours")
+        H.eq(w.Page(), "auctions", "unchecked while Cancelling shows: FM Auctions")
         H.eq(#w.Errors(), 0, "no error")
     end
 end)
@@ -218,7 +240,7 @@ H.test("AH tabs: a row laid out in another way than the library's version 5 is l
     w.Settle()
     local shown = {}
     for _, tab in ipairs(w.lib.internalState.Tabs) do if tab:IsShown() then shown[#shown + 1] = tab:GetText() end end
-    H.eq(table.concat(shown, ","), "Shopping,Selling,Cancelling,Auctionator,FM Buy", "nothing hidden, ours after them")
+    H.eq(table.concat(shown, ","), "Shopping,Selling,Cancelling,Auctionator,FM Buy,FM Sell,FM Auctions", "nothing hidden, ours after them")
     H.same({ (moved:GetPoint(1)) }, { "LEFT" }, "and nothing moved")
 end)
 
@@ -231,7 +253,7 @@ H.test("AH tabs: a page that cannot be made says so once, a click then searches 
     AH.Reopen(w.env)
     w.Settle()
     FM.RefreshTable()
-    H.eq(#w.Errors(), 1, "one line: " .. tostring(w.Errors()[1]))
+    H.eq(#w.Errors(), 3, "one line per page: " .. tostring(w.Errors()[1]))
     H.eq(FM.AHTabSelect("buy"), false, "it cannot be selected")
     FM.TableUI.CreateView = create
 end)
@@ -304,4 +326,53 @@ H.test("AH tabs: while you type in a box of FM Buy no tooltip shows, as in the m
     H.same({ FM.TableTipWanted("hover"), FM.TableTipWanted("shift") }, { false, false }, "a box of the page: none, Shift or not")
     focus = env.CreateFrame("EditBox", nil, env.AuctionHouseFrame)
     H.eq(FM.TableTipWanted("hover"), true, "a box of Blizzard's own window: as before")
+end)
+
+-- FRV-808: Sell and Auctions left the marketplace; what they had around their list is on their page alone
+H.test("AH tabs: FM Sell with its panel and bar, FM Auctions with its bar, nothing past the window; the marketplace has neither", function()
+    local w = World()
+    local FM = w.FM
+    FM.OpenTable("picks")
+    w.Open()
+    local market = FM.TableUI.view.frame
+    local bars = { sell = FM.sellState.bar, auctions = FM.auctionsCancelState.bar }
+    for _, id in ipairs({ "sell", "auctions", "buy" }) do
+        H.eq(FM.AHTabSelect(id), true, "(" .. id .. ")")
+        w.Settle()
+        local f = FM.AHPageView(id).frame
+        H.same({ f:IsVisible(), f.search:IsVisible(), f.footer:IsVisible() }, { true, true, true }, id .. ": its list's controls")
+        for name, bar in pairs(bars) do H.eq(bar:IsVisible(), name == id, id .. ": the bar of " .. name) end
+        H.eq(FM.sellState.panel:IsVisible(), id == "sell", id .. ": Sell's listings panel")
+        for _, name in ipairs({ "budget", "formula", "autoRefresh", "filtersButton", "rarities", "itemsList" }) do
+            H.eq(f[name] == nil or not f[name]:IsVisible(), true, id .. ": no " .. name)
+        end
+    end
+    H.same({ market.sellPanel, FM.TableTabShown() }, { nil, "picks" }, "the marketplace: Picks, no panel of Sell")
+    -- the columns fit their list
+    local function Width(columns)
+        local n = 0
+        for _, col in ipairs(columns) do n = n + col.width end
+        return n
+    end
+    H.eq(Width(FM.SELL_COLUMNS), FM.SELL_LIST_W, "Sell's columns fill its list")
+    H.eq(Width(FM.AUCTIONS_COLUMNS) <= 762, true, "Auctions' columns fit the page")
+end)
+
+H.test("AH tabs: after a ban icon's click only FM Auctions waits for the pointer, the marketplace is drawn (FRV-808)", function()
+    local w = World()
+    local FM = w.FM
+    FM.OpenTable("picks")
+    w.Open()
+    w.Click("ForeverMarket_Auctions")
+    local page, market = FM.AHPageView("auctions"), FM.TableUI.view
+    FM.AuctionsHold = function() return true end
+    page.rowsCache, market.rowsCache = page.rowsCache or {}, "old"
+    local kept = page.rowsCache
+    FM.RefreshTable()
+    H.same({ page.rowsCache == kept, market.rowsCache ~= "old" }, { true, true }, "its rows stay, the marketplace has new ones")
+    FM.RefreshTable(page)
+    H.eq(page.rowsCache == kept, true, "asked for alone: it waits too")
+    FM.AuctionsHold = function() return false end
+    FM.RefreshTable()
+    H.eq(page.rowsCache ~= kept, true, "the pointer gone: drawn")
 end)

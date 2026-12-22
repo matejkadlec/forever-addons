@@ -56,19 +56,22 @@ local function Tabs(env, labels, groups, charWidth, side, hidden)
     return { Tabs = tabs }
 end
 
-local TODAY = { "Picks", "Craft", "Flip", "Buy", "Sell", "Auctions", "Learn", "Farm", "Upgrades", "Profit", "Items" }
+local TODAY = { "Picks", "Craft", "Flip", "FM Buy", "FM Sell", "FM Auctions", "Learn", "Farm", "Upgrades", "Profit", "Items" }
 local TODAY_GROUPS = { "market", "market", "market", "ah", "ah", "ah", "character", "character", "character", "overview", "overview" }
 
 H.test("tabs: eleven tabs in four groups, a new tab is one entry", function()
     local FM = Load()
     local labels, ids, groups = {}, {}, {}
     for i, t in ipairs(FM.TableTabs) do labels[i], ids[i], groups[i] = t.label, t.id, t.group end
-    H.eq(table.concat(labels, " "), (table.concat(TODAY, " "):gsub("Buy", "FM Buy")), "the order")
+    H.eq(table.concat(labels, " "), table.concat(TODAY, " "), "the order")
     H.eq(table.concat(ids, " "), "picks latest flips buy sell auctions learn farm upgrades perf database", "the ids: Items keeps database")
     H.eq(table.concat(groups, " "), table.concat(TODAY_GROUPS, " "), "the groups")
     local names = {}
-    for i, g in ipairs(FM.TableTabGroups()) do names[i] = g.id .. "=" .. g.name end
+    for i, g in ipairs(FM.TableTabGroups(true)) do names[i] = g.id .. "=" .. g.name end
     H.eq(table.concat(names, " "), "market=Market ah=Auction House character=Character overview=Overview", "the groups' names")
+    names = {}
+    for i, g in ipairs(FM.TableTabGroups()) do names[i] = g.id end
+    H.eq(table.concat(names, " "), "market character overview", "the strip's groups: the Auction House's tabs are in its window (FRV-808)")
     local src = H.MarketTableSource()
     H.eq(src:find('CreateFrame("Button", nil, f, "PanelTabButtonTemplate")', 1, true) ~= nil, true, "Blizzard's tab template")
     H.eq(src:find("PanelTemplates_SetNumTabs(f, #f.Tabs)", 1, true) ~= nil, true, "the tab count")
@@ -81,7 +84,7 @@ end)
 H.test("tabs: each group has its color, never orange or red; a tab's label and art take it", function()
     local FM, env = Load()
     local colors = {}
-    for _, g in ipairs(FM.TableTabGroups()) do
+    for _, g in ipairs(FM.TableTabGroups(true)) do
         local c = g.color
         colors[g.id] = c
         -- orange and red: red high, green clearly lower, little blue
@@ -107,13 +110,13 @@ H.test("tabs: each group has its color, never orange or red; a tab's label and a
     end
     local b = { Left = Art(), Middle = Art(), Right = Art() }
     function b:SetNormalFontObject(font) self.font = font end
-    FM.TableTabStrip.Paint(b, "ah")
-    H.same({ b.font.name, b.font.from == env.GameFontNormalSmall }, { "ForeverMarketTabFont_ah", true }, "the template's font, copied")
-    H.same(b.font.color, colors.ah, "the label in the group's color")
-    H.eq(b.Middle.color[3] > b.Middle.color[1], true, "the art tinted toward it")
+    FM.TableTabStrip.Paint(b, "overview")
+    H.same({ b.font.name, b.font.from == env.GameFontNormalSmall }, { "ForeverMarketTabFont_overview", true }, "the template's font, copied")
+    H.same(b.font.color, colors.overview, "the label in the group's color")
+    H.eq(b.Middle.color[3] > b.Middle.color[2], true, "the art tinted toward it")
     local b2 = { Left = Art(), Middle = Art(), Right = Art() }
     function b2:SetNormalFontObject(font) self.font = font end
-    FM.TableTabStrip.Paint(b2, "ah")
+    FM.TableTabStrip.Paint(b2, "overview")
     H.eq(b2.font, b.font, "one font object per group")
 end)
 
@@ -129,7 +132,7 @@ H.test("tabs: under the window, a group's tabs against each other, 3 + 14 px bet
     H.same({ tabs[2].anchor[1], tabs[2].anchor[2] == tabs[1], tabs[2].anchor[3], tabs[2].anchor[4] }, { "TOPLEFT", true, "TOPRIGHT", 0 },
         "within a group: right against the tab before (FRV-333)")
     H.eq(tabs[4].anchor[4], 17, "between groups: 3 + 14 px")
-    H.eq(tabs[6].width, #"Auctions" * 6 + 20, "as wide as its text")
+    H.eq(tabs[6].width, #"FM Auctions" * 6 + 20, "as wide as its text")
     H.eq(tabs[3].width, 44, "Flip too")
     H.eq(width <= 938, true, "the row ends inside the window")
     H.eq(f.tabPadding, 0, "the template's own resizes take the same padding")
@@ -197,23 +200,22 @@ H.test("tabs: today's eleven tabs and Invest in Market stay one row inside the w
     end
 end)
 
-H.test("tabs: every tab on by default; Sell and Auctions show only while the AH is open, FM Buy in its window", function()
+H.test("tabs: every tab on by default; FM Buy, FM Sell and FM Auctions are never tabs of the strip", function()
     local FM = Load()
     for _, t in ipairs(FM.TableTabs) do H.eq(FM.TableTabChecked(t.id), true, t.id .. " checked") end
-    FM.ahOpen = false
-    H.same({ FM.TableTabVisible("picks"), FM.TableTabVisible("buy"), FM.TableTabVisible("sell"), FM.TableTabVisible("auctions") },
-        { true, false, false, false }, "the AH closed: Sell and Auctions hidden")
-    FM.ahOpen = true
-    H.same({ FM.TableTabVisible("buy"), FM.TableTabVisible("sell"), FM.TableTabVisible("auctions") }, { false, true, true },
-        "the AH open: shown, Buy is no tab of the strip (FRV-806)")
-    H.same({ FM.BuyTabOn(), FM.AHTabOn("sell") }, { true, true }, "it is on in the AH's window")
-    for _, id in ipairs(FM.TableUI.STRIP_TABS) do H.eq((id.id or id) ~= "buy", true, "not in the strip's tabs") end
+    for _, open in ipairs({ false, true }) do
+        FM.ahOpen = open
+        H.same({ FM.TableTabVisible("picks"), FM.TableTabVisible("buy"), FM.TableTabVisible("sell"), FM.TableTabVisible("auctions") },
+            { true, false, false, false }, "the AH " .. (open and "open" or "closed") .. ": the same tabs (FRV-806, FRV-808)")
+    end
+    H.same({ FM.BuyTabOn(), FM.AHTabOn("sell"), FM.AHTabOn("auctions") }, { true, true, true }, "they are on in the AH's window")
+    for _, tab in ipairs(FM.TableUI.STRIP_TABS) do H.eq((tab.group or "") ~= "ah", true, "not in the strip's tabs") end
     -- "Use Auctionator tabs" (FRV-807): with Auctionator none of ours shows at the AH, each keeps its own choice
     FM.GetSettings().useAuctionatorTabs = true
     FM.AuctionatorInstalled = function() return false end
-    H.same({ FM.BuyTabOn(), FM.TableTabVisible("sell") }, { true, true }, "checked without Auctionator: counts as off")
+    H.same({ FM.BuyTabOn(), FM.AHTabOn("sell") }, { true, true }, "checked without Auctionator: counts as off")
     FM.AuctionatorInstalled = function() return true end
-    H.same({ FM.BuyTabOn(), FM.TableTabVisible("sell"), FM.TableTabVisible("auctions"), FM.TableTabVisible("picks") },
+    H.same({ FM.BuyTabOn(), FM.AHTabOn("sell"), FM.AHTabOn("auctions"), FM.TableTabVisible("picks") },
         { false, false, false, true }, "with it: Auctionator's in their place")
     H.same({ FM.TableTabChecked("buy"), FM.TableTabChecked("sell"), next(FM.GetSettings().tableTabs or {}) }, { true, true, nil }, "the choices stay")
     FM.GetSettings().useAuctionatorTabs = nil
@@ -266,9 +268,9 @@ H.test("tabs: a hidden tab gives way to the first tab shown", function()
     FM.SetTableTabChecked("picks", false)
     H.eq(strip.First(), "latest", "Picks hidden: Craft")
     FM.SetTableGroupChecked("market", false)
-    H.eq(strip.First(), "learn", "Market hidden, the AH closed: Learn")
+    H.eq(strip.First(), "learn", "Market hidden: Learn")
     FM.ahOpen = true
-    H.eq(strip.First(), "sell", "the AH open: Sell")
+    H.eq(strip.First(), "learn", "at the AH too")
 end)
 
 H.test("tabs: an id of before 1.89 opens its tab now", function()

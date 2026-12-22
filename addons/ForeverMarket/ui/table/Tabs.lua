@@ -17,10 +17,9 @@ local W, view = T.W, T.view
 local CRAFT_COLUMNS, FLIP_COLUMNS, FARM_COLUMNS = T.CRAFT_COLUMNS, T.FLIP_COLUMNS, T.FARM_COLUMNS
 local PICK_COLUMNS, FAV_COLUMNS, LEARN_COLUMNS = T.PICK_COLUMNS, T.FAV_COLUMNS, T.LEARN_COLUMNS
 
--- The tabs in their order at the bottom edge (FRV-25), in four groups with a color each (FRV-329, TAB_STRIP.groups):
--- Market (Picks, Craft, Flip), Auction House (Sell, Auctions: shown only while the AH is open, ahOnly; Buy is a tab of the
--- Auction House window, ahPage), Character
--- (Learn, Farm, Upgrades), Overview (Profit, Items). A new tab is one entry here with its group (the planned Invest tab,
+-- The tabs in their order at the bottom edge (FRV-25), in three groups with a color each (FRV-329, TAB_STRIP.groups):
+-- Market (Picks, Craft, Flip), Character (Learn, Farm, Upgrades), Overview (Profit, Items). The group Auction House (Buy, Sell,
+-- Auctions) has no button here: ahPage, tabs of the Auction House window (FRV-806, FRV-808, ui/ah/). A new tab is one entry here with its group (the planned Invest tab,
 -- FRV-322, goes into Market); Settings > Tabs hides any of them (FRV-330). Until 1.88 fourteen tabs in six groups: the
 -- Vendor tab's rows are Flip's Vendor flips (FRV-327), Favorites, Watchlist and Ignored are lists of Items (FRV-328)
 local TABS = {}
@@ -35,15 +34,14 @@ TABS[#TABS + 1] = { id = "flips", label = "Flip", columns = FLIP_COLUMNS, data =
 -- lists and searches with live prices that stay while you buy (FRV-97, ui/Buy.lua; the listings panel right of its
 -- list, the bar under both); its rows sort within their groups. No tab of this window: ahPage, the page "FM Buy" of the
 -- Auction House window (FRV-806, ui/ah/)
-TABS[#TABS + 1] = { id = "buy", label = "FM Buy", columns = FM.BUY_COLUMNS, buy = true, group = "ah", ahOnly = true,
-    ahPage = true,
+TABS[#TABS + 1] = { id = "buy", label = "FM Buy", columns = FM.BUY_COLUMNS, buy = true, group = "ah", ahPage = true,
     defaultSort = { { 1, false } } }
 -- what you hold with a price to list at, posted from the table (FRV-50, ui/Sell.lua; the post bar under its list)
-TABS[#TABS + 1] = { id = "sell", label = "Sell", columns = FM.SELL_COLUMNS, sell = true, group = "ah", ahOnly = true,
-    defaultSort = { { 6, true } } } -- You get, largest first
+TABS[#TABS + 1] = { id = "sell", label = "FM Sell", columns = FM.SELL_COLUMNS, sell = true, group = "ah", ahPage = true,
+    defaultSort = { { 5, true } } } -- You get, largest first
 -- your auctions of this character: running, sold and ended ones with Undercut and Ahead (FRV-136, ui/Auctions.lua)
-TABS[#TABS + 1] = { id = "auctions", label = "Auctions", columns = FM.AUCTIONS_COLUMNS, auctions = true, group = "ah",
-    ahOnly = true, defaultSort = { { 2, true } }, sortVersion = 2 } -- Time left: running ones first, the longest first, then the ended ones
+TABS[#TABS + 1] = { id = "auctions", label = "FM Auctions", columns = FM.AUCTIONS_COLUMNS, auctions = true, group = "ah",
+    ahPage = true, defaultSort = { { 2, true } }, sortVersion = 2 } -- Time left: running ones first, the longest first, then the ended ones
 -- sorted by PPH, the most profit per hour first, then the lowest skill (FRV-361; PPG until 1.99.5, sortVersion 1 drops a
 -- sort saved before once)
 TABS[#TABS + 1] = { id = "learn", label = "Learn", columns = LEARN_COLUMNS, data = "learn", learn = true, group = "character",
@@ -62,12 +60,11 @@ TABS[#TABS + 1] = { id = "database", label = "Items", columns = FM.DATABASE_COLU
 -- PanelTemplates_AnchorTabs) plus groupGap. Layout measures every tab shown with its text; while the row is wider than the window
 -- it first narrows the group gaps (down to minGap), then every tab's padding (down to minPadding): never a second row
 -- or a shorter label. hang = how far the tabs reach below the window, for the clamp to the screen. groups: their order,
--- the name Settings > Tabs shows and the color of their tabs (FRV-329: gold, blue, green, purple; never orange or red,
+-- the name Settings > Tabs shows and the color of their tabs (FRV-329: gold, green, purple; never orange or red,
 -- which this window uses for warnings), a label in it and its art tinted toward it (Paint)
 local TAB_STRIP = { x = 11, y = 2, gap = 3, groupGap = 14, minGap = 4, minPadding = -8, hang = 32,
     groups = {
         { id = "market", name = "Market", color = { 1, 0.82, 0 } },
-        { id = "ah", name = "Auction House", color = { 0.40, 0.72, 1 } },
         { id = "character", name = "Character", color = { 0.40, 0.90, 0.40 } },
         { id = "overview", name = "Overview", color = { 0.80, 0.55, 1 } },
     },
@@ -91,6 +88,9 @@ local TAB_STRIP = { x = 11, y = 2, gap = 3, groupGap = 14, minGap = 4, minPaddin
     -- the narrowest a tab gets (PanelTemplates_TabResize's minimum: uiframe-tab-left 35 + uiframe-tab-right 37 px) and
     -- the template's own side padding (TAB_SIDES_PADDING), both at a tab size's scale
     side = 72, sidePadding = 20 }
+-- Every group of tabs, the Auction House window's too, as Settings > Tabs and > Tooltips and the help page list them
+local GROUPS = { TAB_STRIP.groups[1], { id = "ah", name = "Auction House", color = { 0.40, 0.72, 1 } }, TAB_STRIP.groups[2],
+    TAB_STRIP.groups[3] }
 local TAB_BY_ID = {}
 for _, t in ipairs(TABS) do TAB_BY_ID[t.id] = t end
 -- Items' lists (FRV-328): Watchlist (FRV-146, ui/Watch.lua), Favorites and Ignored (FRV-83), each the tab it was until
@@ -124,7 +124,7 @@ end
 -- settings.tableTabs[id] = false hides a tab: every tab is on by default, the Settings scope covers it (FM.CHAR_SETTINGS).
 -- At least one tab outside the Auction House group stays on: its last one cannot be turned off, and saved data with none
 -- of them on (an older build, an edit by hand) reads Picks as on, Craft when Picks is not there. The AH group's tabs
--- show only while the AH is open, also when checked.
+-- are those of the Auction House window (FM.AHTabOn, core/Core.lua).
 
 -- The saved choices, a table (never nil)
 function TAB_STRIP.Saved()
@@ -135,7 +135,7 @@ end
 -- The tab that stands in when no tab outside the AH group is on in the saved data, else nil
 function TAB_STRIP.Fallback(saved)
     for _, t in ipairs(TABS) do
-        if not t.ahOnly and saved[t.id] ~= false then return nil end
+        if not t.ahPage and saved[t.id] ~= false then return nil end
     end
     return TAB_BY_ID.picks and "picks" or "latest"
 end
@@ -153,20 +153,18 @@ function FM.TableTabChecked(id)
     return saved[id] ~= false or TAB_STRIP.Fallback(saved) == id
 end
 
--- Shown in the strip now: checked, and an AH group's tab only while the AH is open (FM.ahOpen, scan/DeepScan.lua) and
--- Auctionator's tabs are not used in place of ours (FRV-807); a page of the Auction House window (Buy) never
+-- Shown in the strip: checked; a tab of the Auction House window never
 function FM.TableTabVisible(id)
     local tab = TAB_STRIP.Own(id)
     return tab ~= nil and not tab.ahPage and FM.TableTabChecked(id)
-        and (not tab.ahOnly or FM.ahOpen == true and not FM.UseAuctionatorTabs())
 end
 
 -- The last tab on outside the AH group: its checkbox stays checked (greyed, its tip says why)
 function FM.TableTabLocked(id)
     local tab = TAB_STRIP.Own(id)
-    if not tab or tab.ahOnly or not FM.TableTabChecked(id) then return false end
+    if not tab or tab.ahPage or not FM.TableTabChecked(id) then return false end
     for _, t in ipairs(TABS) do
-        if t.id ~= id and not t.ahOnly and FM.TableTabChecked(t.id) then return false end
+        if t.id ~= id and not t.ahPage and FM.TableTabChecked(t.id) then return false end
     end
     return true
 end
@@ -188,9 +186,10 @@ function FM.SetTableTabChecked(id, on)
     return true
 end
 
--- The groups in their order ({ id, name, color }) and a group's tabs, for Settings > Tabs
-function FM.TableTabGroups()
-    return TAB_STRIP.groups
+-- The strip's groups in their order ({ id, name, color }); all: every group, the Auction House window's too. And a group's
+-- tabs, for Settings > Tabs
+function FM.TableTabGroups(all)
+    return all and GROUPS or TAB_STRIP.groups
 end
 function FM.TableGroupTabs(groupId)
     local list = {}
@@ -214,10 +213,10 @@ end
 function FM.TableGroupLocked(groupId)
     if not FM.TableGroupChecked(groupId) then return false end
     for _, t in ipairs(TABS) do
-        if not t.ahOnly and t.group ~= groupId and FM.TableTabChecked(t.id) then return false end
+        if not t.ahPage and t.group ~= groupId and FM.TableTabChecked(t.id) then return false end
     end
     for _, t in ipairs(FM.TableGroupTabs(groupId)) do
-        if not t.ahOnly then return true end
+        if not t.ahPage then return true end
     end
     return false
 end
@@ -384,8 +383,7 @@ function TAB_STRIP.Flat(b, selected)
 end
 
 -- Shows the tabs FM.TableTabVisible names and hides the others; lays the strip out again when the tabs shown, a label,
--- the tab size or the font size in use changed (Settings > Tabs, the Settings scope, the AH opening or closing; FRV-330,
--- FRV-332). True when it did
+-- the tab size or the font size in use changed (Settings > Tabs, the Settings scope; FRV-330, FRV-332). True when it did
 function TAB_STRIP.Refresh(f)
     local size, font = TAB_STRIP.InUse()
     local shown = { size .. "/" .. font }
@@ -426,8 +424,7 @@ end
 ---------------------------------------------------------------- Tab size and Font size (Settings > Tabs, FRV-332)
 -- The rules: a font size fits a tab size when its label stays inside the tab's room (FontFits); a tab size fits when the
 -- row of the tabs on in Settings > Tabs, at their narrowest (Layout's narrowed gaps and padding) and with the largest
--- font that size holds, is no wider than the window (SizeFits; the Auction House tabs count, as they show at the AH,
--- so opening it never changes a size). What does not fit is greyed in the dropdowns with its reason; a smaller tab size
+-- font that size holds, is no wider than the window (SizeFits). What does not fit is greyed in the dropdowns with its reason; a smaller tab size
 -- steps the font down to the largest it holds, a larger one never raises it; a tab more on in Settings > Tabs steps a
 -- tab size too wide down (Settle). At draw time InUse applies the same rules to the saved values, whatever they say
 
@@ -493,7 +490,7 @@ function TAB_STRIP.RowWidth(t, f, labels, Measure)
     return width
 end
 
--- The strip's tabs on in Settings > Tabs ({ text, group } in their order), the Auction House ones included
+-- The strip's tabs on in Settings > Tabs ({ text, group } in their order)
 function TAB_STRIP.CheckedLabels()
     local labels = {}
     for _, t in ipairs(TABS) do
@@ -594,8 +591,7 @@ function FM.TableTabSizeBlocked(id)
     if not t then return "Unknown size." end
     local labels = TAB_STRIP.CheckedLabels()
     if TAB_STRIP.SizeFits(t, labels) then return nil end
-    return string_format("Too wide for the window with the %d tabs on above (Sell and Auctions count: they show at the "
-        .. "Auction House). Turn tabs off to use it.", #labels)
+    return string_format("Too wide for the window with the %d tabs on above. Turn tabs off to use it.", #labels)
 end
 
 function FM.TableTabFontBlocked(id)

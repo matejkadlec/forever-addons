@@ -120,7 +120,7 @@ local function Load(bags)
         return { Cancel = function() env.tick = nil end }
     end
     -- the table: the rows as it shows them (You get, largest first)
-    FM.TableTabShown = function() return "sell" end
+    FM.AHPageShown = function() return "sell" end
     FM.RefreshTable = function() end
     FM.TableRowsOf = function()
         local rows = FM.SellTabRows()
@@ -184,11 +184,11 @@ H.test("sell tab: the sellable items of your bags with List at, Length, Deposit 
     H.eq(leather.youGet, math.floor(204 * 25 * 0.95), "You get after the 5% cut")
     H.eq(leather.deposit, FM.Deposit(tostring(LEATHER), 25, 2), "the estimate away from the AH")
     H.eq(leather.profit, nil, "never bought: no Profit")
-    H.eq(FM.SELL_COLUMNS[7].text(leather):find("-", 1, true) ~= nil, true, "Profit shows -")
+    H.eq(FM.SELL_COLUMNS[6].text(leather):find("-", 1, true) ~= nil, true, "Profit shows -")
     H.same({ rows[tostring(SWORD)].units, rows[tostring(SWORD)].listAt }, { 1, 4999 }, "an item sold per auction")
     local titles = {}
     for i, col in ipairs(FM.SELL_COLUMNS) do titles[i] = col.title end
-    H.eq(table.concat(titles, " | "), "Item | Units | List at | Length | Deposit | You get | Profit", "the columns")
+    H.eq(table.concat(titles, " | "), "Item | Units | List at | Length | You get | Profit", "the columns")
 end)
 
 -- Rule (FRV-395): Profit is You get less the gold the units cost (FM.PaidBasis: your pool of the item); looted units cost
@@ -393,7 +393,8 @@ H.test("sell tab: a check that moves the length moves the bar's until you choose
         return f
     end
     FM.SellCreateBar(env.CreateFrame("Frame"), { x = 14, y = -532, w = 932 })
-    FM.SellShowBar(nil, true)
+    FM.sellState.bar.IsVisible = function() return true end
+    FM.SellShowBar()
     local choose = {}
     menu(nil, { CreateRadio = function(_, text, _, set, value) choose[text] = function() set(value) end end })
     FM.SellSelect(tostring(LEATHER))
@@ -530,7 +531,8 @@ H.test("sell tab: while Confirm waits the bar's inputs are locked (review round 
     end
     FM.MoneyInput = { Enabled = function(_, on) bar.priceEnabled = on end, Focused = function() return false end,
         Read = function() return 0 end, Write = function() end, Boxes = function() return {} end }
-    FM.SellShowBar(nil, true)
+    FM.sellState.bar.IsVisible = function() return true end
+    FM.SellShowBar()
     FM.SellSelect(tostring(LEATHER))
     Answer(FM, LEATHER, { { 205, 100 } })
     FM.SellUpdateBar()
@@ -626,7 +628,8 @@ H.test("sell tab: while Confirm waits the bar shows that post, a new price does 
     local written = {}
     FM.MoneyInput = { Enabled = function() end, Focused = function() return false end, Read = function() return -1 end,
         Write = function(_, copper) written[#written + 1] = copper end, Boxes = function() return {} end }
-    FM.SellShowBar(nil, true)
+    FM.sellState.bar.IsVisible = function() return true end
+    FM.SellShowBar()
     FM.SellSelect(tostring(LEATHER))
     Answer(FM, LEATHER, { { 205, 100 } })
     FM.SellPostClicked()
@@ -855,7 +858,8 @@ H.test("sell tab: a short answer without a variant nobody's scan saw: no price u
     FM.SellCreateBar(env.CreateFrame("Frame"), { x = 14, y = -532, w = 932 })
     FM.MoneyInput = { Enabled = function() end, Focused = function() return false end, Read = function() return 0 end,
         Write = function() end, Boxes = function() return {} end }
-    FM.SellShowBar(nil, true)
+    FM.sellState.bar.IsVisible = function() return true end
+    FM.SellShowBar()
     FM.SellSelect(E_ID)
     Listed(FM, { { WHALE, 800 }, { MONKEY, 1500 } }, false)
     local row = RowsById(FM)[E_ID]
@@ -1080,12 +1084,12 @@ H.test("sell tab: a new read of your auctions draws the list again, not while a 
     local FM = Load(BAGS())
     local drawn, shown = 0, "sell"
     FM.RefreshTable = function() drawn = drawn + 1 end
-    FM.TableTabShown = function() return shown end
+    FM.AHPageShown = function() return shown end
     FM.SellOwnedRead()
-    H.eq(drawn, 1, "the Sell tab")
+    H.eq(drawn, 1, "FM Sell shows")
     FM.sellState.post = {}
     FM.SellOwnedRead()
-    FM.sellState.post, shown = nil, "picks"
+    FM.sellState.post, shown = nil, "buy"
     FM.SellOwnedRead()
     H.eq(drawn, 1, "no other time")
 end)
@@ -1097,7 +1101,8 @@ H.test("sell tab: a variant is checked, priced and posted on its own (FRV-504)",
     FM.SellCreateBar(env.CreateFrame("Frame"), { x = 14, y = -532, w = 932 })
     FM.MoneyInput = { Enabled = function() end, Focused = function() return false end, Read = function() return 0 end,
         Write = function() end, Boxes = function() return {} end }
-    FM.SellShowBar(nil, true)
+    FM.sellState.bar.IsVisible = function() return true end
+    FM.SellShowBar()
     FM.SellSelect(M_ID)
     H.same({ #Calls(env, "SendSellSearchQuery"), FM.SellIsSelected(RowsById(FM)[M_ID]), FM.SellIsSelected(RowsById(FM)[E_ID]) },
         { 1, true, false }, "the Monkey's row alone is selected and checked")
@@ -1216,7 +1221,8 @@ H.test("sell tab: the bar's Deposit, You get and Profit follow what it holds, Ma
         return f
     end
     FM.SellCreateBar(env.CreateFrame("Frame"), { x = 14, y = -532, w = 932 })
-    FM.SellShowBar(nil, true)
+    FM.sellState.bar.IsVisible = function() return true end
+    FM.SellShowBar()
     local bar = FM.sellState.bar
     FM.SellSelect(tostring(LEATHER))
     Answer(FM, LEATHER, { { 205, 100 } })

@@ -6,9 +6,8 @@
 --     below): Medium, Large and Giant tabs hold every font, Tiny and Small tabs up to Large
 --   * a smaller tab size steps the font down to the largest it holds (Giant + Medium -> Small gives Large); a larger one
 --     never raises it
---   * a tab size fits when the row of the tabs on in Settings > Tabs (Sell and Auctions count, they show at the AH),
---     each at its narrowest (the template's 72 px minimum at the scale) with the largest font the size holds, is no
---     wider than the window; Giant with all ten tabs on is too wide
+--   * a tab size fits when the row of the strip's tabs on in Settings > Tabs (not the Auction House window's, FRV-808), each at its narrowest (the template's 72 px minimum at the scale) with the largest font the size holds, is no
+--     wider than the window; Giant with all eight tabs on fits, with one more is too wide (the tests give a tab a long name)
 --   * what does not fit is refused with its reason (the dropdowns grey it); a tab more on steps a tab size too wide
 --     down; at draw time the saved values pass the same rules (an unknown id reads as Medium)
 --   * a tab takes its size by its scale: anchors and the label's font at the scale, the clamp to the screen as deep as
@@ -99,26 +98,26 @@ H.test("tab size: the row at its narrowest, each tab at least the template's min
         "unmeasured: the minimum")
 end)
 
-H.test("tab size: Giant is too wide with all ten tabs on, fits with fewer; the AH tabs count while it is closed", function()
+-- Items with a name so long that Giant tabs are too wide with it on
+local function LongTab(FM)
+    FM.TableTabStrip.Measure = function(text) return text == "Items" and 270 or 0 end
+end
+
+H.test("tab size: Giant is too wide with a long tab on, fits without it; the Auction House window's tabs never count", function()
     local FM = Load()
-    FM.ahOpen = false
+    H.eq(FM.TableTabSizeBlocked("giant"), nil, "all eight on: Giant fits (FRV-808)")
+    LongTab(FM)
     local why = FM.TableTabSizeBlocked("giant")
-    H.eq(type(why) == "string" and why:find("Too wide for the window with the 10 tabs on above", 1, true) ~= nil, true,
-        "all ten on: Giant too wide, the reason names them")
-    H.eq(why:find("(Sell and Auctions count", 1, true) ~= nil, true, "and says the AH tabs count")
+    H.eq(why, "Too wide for the window with the 8 tabs on above. Turn tabs off to use it.", "a long tab: the reason counts the strip's tabs")
     for _, id in ipairs({ "tiny", "small", "medium", "large" }) do
         H.eq(FM.TableTabSizeBlocked(id), nil, id .. " fits")
     end
     H.eq(FM.SetTableTabSize("giant"), false, "refused")
     H.eq(FM.GetSettings().tableTabSize, "medium", "nothing saved")
-    FM.SetTableTabChecked("buy", false)
-    H.eq(FM.TableTabSizeBlocked("giant") ~= nil, true, "FM Buy is in the Auction House window: it takes no room (FRV-806)")
-    FM.SetTableTabChecked("auctions", false)
-    H.eq(FM.TableTabSizeBlocked("giant"), nil, "nine on: Giant fits")
-    FM.SetTableTabChecked("auctions", true)
-    FM.SetTableTabChecked("buy", true)
     FM.SetTableGroupChecked("ah", false)
-    H.eq(FM.SetTableTabSize("giant"), true, "eight on: picked")
+    H.eq(FM.TableTabSizeBlocked("giant"), why, "the Auction House window's tabs take no room")
+    FM.SetTableTabChecked("database", false)
+    H.eq(FM.SetTableTabSize("giant"), true, "the long one off: picked")
     H.same({ FM.TableTabSize(), FM.TableTabFont() }, { "giant", "medium" }, "the font stays")
     FM.ahOpen = true
     H.eq(FM.TableTabSize(), "giant", "opening the AH changes nothing")
@@ -128,12 +127,14 @@ end)
 H.test("tab size: a tab more on steps a tab size too wide down, the font with it when it must", function()
     local FM = Load()
     local s = FM.GetSettings()
-    FM.SetTableGroupChecked("ah", false)
+    LongTab(FM)
+    FM.SetTableTabChecked("farm", false)
+    FM.SetTableTabChecked("database", false)
     FM.SetTableTabSize("giant")
     FM.SetTableTabFont("giant")
-    H.eq(FM.SetTableTabChecked("sell", true), true, "Sell on: nine")
+    H.eq(FM.SetTableTabChecked("farm", true), true, "Farm on")
     H.same({ s.tableTabSize, s.tableTabFont }, { "giant", "giant" }, "Giant still fits")
-    H.eq(FM.SetTableTabChecked("auctions", true), true, "Auctions on: ten")
+    H.eq(FM.SetTableTabChecked("database", true), true, "the long one on")
     H.same({ s.tableTabSize, s.tableTabFont }, { "large", "giant" }, "stepped down to Large, saved; Large holds Giant")
     H.same({ FM.TableTabSize(), FM.TableTabFont() }, { "large", "giant" }, "in use")
     -- labels so wide that nothing fits: Tiny at the least, its font at the largest it holds
@@ -152,6 +153,7 @@ H.test("tab size: saved values pass the same rules at draw time", function()
     FM = Load({ settings = { tableTabSize = "small", tableTabFont = "giant" } })
     H.same({ FM.TableTabSize(), FM.TableTabFont() }, { "small", "large" }, "a font the size cannot hold: stepped down")
     FM = Load({ settings = { tableTabSize = "giant", tableTabFont = "giant" } })
+    LongTab(FM)
     H.same({ FM.TableTabSize(), FM.TableTabFont() }, { "large", "giant" }, "a size too wide for the tabs on: stepped down")
     H.same({ FM.GetSettings().tableTabSize, FM.GetSettings().tableTabFont }, { "giant", "giant" }, "the saved values stay")
 end)
