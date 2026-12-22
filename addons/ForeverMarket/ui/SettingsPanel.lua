@@ -1478,6 +1478,8 @@ function BUILD.Marketplace(tab)
     DropdownRow(g, { key = "tableSellLength", choices = SELL_LENGTH_CHOICES, label = "Sell tab length", tip = SELL_LENGTH_TIP,
         part = "market" })
     Check(g, { key = "tableSellBid", part = "market", label = "Starting bid on the Sell tab", tip = SELL_BID_TIP })
+    Check(g, { key = "recipeLine", part = "market", label = "Show cost and profit in the profession window",
+        tip = "On (the default): for the recipe selected in your profession window, what its materials cost, what to list it at and its profit per craft, as on the Craft tab, with a Shop materials button for the Auction House." })
     EndGroup(g)
 
     -- FRV-559 (one amount for both, Min. profit per item, until 1.154): each tab's minimum profit per item

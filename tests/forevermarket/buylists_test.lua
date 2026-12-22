@@ -7,6 +7,8 @@
 --   * saved for the account: the same after a relog, also on another character
 --   * export: "<item ID>, <number>, <price>, <name>" a line; importing it gives the same rows; a line that cannot be read
 --     is skipped and counted, a blank one is nothing
+--   * from Auctionator (FRV-811): a search that is one item's exact name is that item with its quantity, the others are
+--     skipped and counted; a list of yours of that name gets only what it lacks
 -- The menus, the dialog and the bar of the tab: buyclick_test.lua.
 
 local H = require("harness")
@@ -180,4 +182,64 @@ H.test("import: what can be read is read, the other lines are skipped and counte
     end
     items, skipped = FM.BuyListRead(nil)
     H.same({ #items, skipped }, { 0, 0 }, "nor in no text")
+end)
+
+-- Auctionator's two public functions over lists = { [name] = { search, ... } }: a search is "name;...;quantity" as its own,
+-- 14 fields; an unknown list raises an error
+local function Auctionator(env, lists)
+    env.Auctionator = { API = { v1 = {
+        GetShoppingListItems = function(caller, name)
+            assert(type(caller) == "string" and caller ~= "", "a caller")
+            return lists[name] or error("List does not exist: " .. name)
+        end,
+        ConvertFromSearchString = function(_, search)
+            local f = {}
+            for field in (search .. ";"):gmatch("([^;]*);") do f[#f + 1] = field end
+            local quantity = tonumber(f[14])
+            return { searchString = (f[1]:gsub('^"(.*)"$', "%1")), isExact = f[1]:find('^".*"$') ~= nil, categoryKey = f[2] or "",
+                quantity = quantity ~= 0 and quantity or nil }
+        end,
+    } } }
+end
+local function Names811(FM)
+    local names = FM.R().names
+    for key, name in pairs(NAMES) do names[key] = name end
+    names["5001"], names["5002"] = "Twin Blade", "Twin Blade"
+end
+
+H.test("from Auctionator: exact names with their quantity, filters or not; every other search skipped and counted (FRV-811)", function()
+    local FM, env = Load()
+    Names811(FM)
+    H.eq(FM.BuyListAuctionator(), false, "not without Auctionator")
+    H.eq((FM.BuyListReadAuctionator("Raid")), nil, "nor read, without an error")
+    Auctionator(env, { Raid = { "Light Leather", '"linen cloth";;;;;;;;;;;;;20', '"Gladius";Weapons;10;20;;;;;1;5;3;;;2', -- three items
+        "Leather", ";Armor;10;20;;;;;;;;;;", "Thunderfury", "Twin Blade", "Heavy Leather;;;;;;;;;;;;;1.5" }, Empty = {} })
+    H.eq(FM.BuyListAuctionator(), true, "with its two functions")
+    local items, skipped = FM.BuyListReadAuctionator("Raid")
+    H.same(items, { { key = "2318" }, { key = "2589", need = 20 }, { key = "2488", need = 2 } }, "the items, no price")
+    H.eq(skipped, 5, "a part of a name, filters alone, an unknown name, one of two items, half a unit")
+    for name, says in pairs({ raid = "no list", Nope = "no list", Empty = "empty" }) do
+        local none, why = FM.BuyListReadAuctionator(name)
+        H.same({ none, why:find(says, 1, true) ~= nil }, { nil, true }, name .. ": " .. says)
+    end
+    env.Auctionator.API.v1.ConvertFromSearchString = nil
+    H.eq(FM.BuyListAuctionator(), false, "not without one of the two")
+    env.Auctionator = { API = {} }
+    H.eq(FM.BuyListAuctionator(), false, "nor with another API")
+end)
+
+H.test("from Auctionator: a search twice is one item; a list you have gets what it lacks; a long name is cut (FRV-811)", function()
+    local FM, env = Load()
+    Names811(FM)
+    Auctionator(env, { Raid = { "Light Leather;;;;;;;;;;;;;3", "Linen Cloth", "Light Leather;;;;;;;;;;;;;8" } })
+    local items = FM.BuyListReadAuctionator("Raid")
+    H.same(items, { { key = "2318", need = 8 }, { key = "2589" } }, "as its last search says, in its first place")
+    local id = FM.BuyListCreate("raid")
+    FM.BuyListAdd(id, "2318")
+    FM.BuyListSet(FM.BuyGroups(id)[1].items[1].saved, "need", 40)
+    H.same({ FM.BuyListOfName(" RAID "), FM.BuyListOfName("Plan") }, { id, nil }, "found in any case")
+    H.eq(FM.BuyListMerge(id, items), 1, "one is new")
+    H.eq(Rows(FM, id), "2318=40@nil 2589=nil@nil", "the one there keeps its number")
+    H.eq(FM.BuyListShortName("  A |cFFFF0000red|r  list "), "A red list", "a plain line")
+    H.eq(FM.BuyListShortName(("\195\169"):rep(31)), ("\195\169"):rep(30), "30 letters, none cut in half")
 end)

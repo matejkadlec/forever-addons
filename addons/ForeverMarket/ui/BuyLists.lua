@@ -4,8 +4,9 @@ local _, FM = ...
 --   * "Add to list" of every item row's menu (FM.BuyListAddMenu, ui/table/Actions.lua): your lists, then "New list..."; and
 --     "Remove from list" on a row of the list shown
 --   * the List dropdown's entries under the tab's own lists (FM.BuyListMenu, ui/Buy.lua): your lists by name, "New
---     list...", "Import list..." and, for the one shown, "Rename list...", "Export list..." and "Delete list", which asks once
---   * one dialog for a name, an export and an import (FM.BuyListDialog), Esc closes it
+--     list...", "Import list...", with Auctionator loaded "Import from Auctionator..." (FRV-811) and, for the one shown,
+--     "Rename list...", "Export list..." and "Delete list", which asks once
+--   * one dialog for a name, an export and the two imports (FM.BuyListDialog), Esc closes it
 
 local ipairs = ipairs
 local pairs = pairs
@@ -29,8 +30,8 @@ end
 
 ---------------------------------------------------------------- the dialog
 
--- What the dialog does in each mode: its title, button, the note under its inputs, whether it has a name and a text box, its
--- height, and the click: nil when it is done, else why not
+-- What the dialog does in each mode: its title, button, the note under its inputs, whether it has a name (anyName: one of
+-- any length) and a text box, its height, and the click: nil when it is done, else why not
 local MODES = {
     new = { title = "New list", button = "Create", name = true, height = 112, note = "A list of your own on the FM Buy tab, for every character.",
         Run = function(w)
@@ -60,6 +61,34 @@ local MODES = {
             FM.BuySetList(id)
             FM.Print("List " .. FM.BuyListName(id) .. ": " .. Count(#items, "item") .. " imported"
                 .. (bad and (", " .. bad .. " and " .. (skipped == 1 and "was" or "were") .. " skipped.") or "."))
+        end },
+    auctionator = { title = "Import from Auctionator", button = "Import", name = true, anyName = true, height = 126,
+        note = "The name of a shopping list in Auctionator. Its exact item names and quantities become a list of your own.",
+        Run = function(w)
+            local name = w.nameBox:GetText():match("^%s*(.-)%s*$")
+            if name == "" then return "Enter the name of a list in Auctionator." end
+            local items, skipped = FM.BuyListReadAuctionator(name)
+            if not items then return skipped end
+            local bad = skipped > 0 and (Count(skipped, "line") .. " skipped") or nil
+            if not items[1] then return "Nothing imported: " .. bad .. ", none is the exact name of an item Forever Marketplace knows." end
+            local mine = FM.BuyListShortName(name)
+            local id = FM.BuyListOfName(mine)
+            if id and w.asked ~= id then
+                w.asked = id
+                return "You have a list " .. FM.BuyListName(id) .. " already. Click Import again to add " .. Count(#items, "item") .. " to it."
+            end
+            local said
+            if id then
+                local added = FM.BuyListMerge(id, items)
+                said = Count(added, "item") .. " added" .. (added < #items and (", " .. FM.FormatCount(#items - added) .. " already on it") or "")
+            else
+                local why
+                id, why = FM.BuyListCreate(mine, items)
+                if not id then return why .. " Rename it in Auctionator first." end
+                said = Count(#items, "item") .. " imported"
+            end
+            FM.BuySetList(id)
+            FM.Print("List " .. FM.BuyListName(id) .. ": " .. said .. (bad and (", " .. bad .. " (no exact item name).") or "."))
         end },
     export = { title = "Export list", button = "Close", text = true, height = 322,
         note = "Ctrl+C copies it. Import list... of the FM Buy tab's List reads it.", Run = function() end },
@@ -145,12 +174,13 @@ end
 -- The dialog in a mode of MODES; id: the list it is about; add = { key, bonus, name }: an item for the new list
 function FM.BuyListDialog(mode, id, add)
     local w, of = dialog or Create(), MODES[mode]
-    w.mode, w.id, w.add = mode, id, add
+    w.mode, w.id, w.add, w.asked = mode, id, add, nil
     local list = id and FM.BuyListName(id)
     w.title:SetText(of.title .. (list and (": " .. WHITE .. list .. "|r") or ""))
     w:SetHeight(of.height)
     w.nameLabel:SetShown(of.name == true)
     w.nameBox:SetShown(of.name == true)
+    w.nameBox:SetMaxLetters(of.anyName and 0 or FM.BUY_LIST_NAME_MAX)
     w.nameBox:SetText(mode == "rename" and list or "")
     w.text:SetShown(of.text == true)
     w.text:ClearAllPoints()
@@ -216,6 +246,7 @@ function FM.BuyListMenu(root, IsSelected, SetSelected, shown)
     if root.CreateDivider then root:CreateDivider() end
     root:CreateButton("New list...", function() FM.BuyListDialog("new") end)
     root:CreateButton("Import list...", function() FM.BuyListDialog("import") end)
+    if FM.BuyListAuctionator() then root:CreateButton("Import from Auctionator...", function() FM.BuyListDialog("auctionator") end) end
     if not FM.BUY_LIST_NAMES[shown] then
         local name = FM.BuyListName(shown)
         root:CreateButton("Rename list...", function() FM.BuyListDialog("rename", shown) end)

@@ -236,6 +236,7 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         ahButtons = "General > At the Auction House",
         openWithAH = "General > At the Auction House", closeWithAH = "General > At the Auction House",
         ahOpensOn = "General > At the Auction House", tableSellBid = "Marketplace > Table", -- FRV-809, FRV-810
+        recipeLine = "Marketplace > Table", -- FRV-499
         clicks = "General > Keybinds", -- FRV-710
         feedAuctionator = "General > Integrations", chatSummary = "General > Chat", chatLogin = "General > Chat",
         timingChat = "General > Chat", -- FRV-637

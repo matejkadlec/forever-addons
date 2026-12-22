@@ -11,6 +11,9 @@ local _, FM = ...
 --   * Export and import: one line per item, "<item ID>, <number>, <price>, <name>", an empty field for what it lacks:
 --     "2318, 20, 1g 50s, Light Leather"; a variant's ID is "<item ID>/<bonus>". The name is read only for a variant, whose
 --     name the client cannot tell. A line that cannot be read is skipped and counted, a blank one is nothing
+--   * From Auctionator (FRV-811): one of its shopping lists by its name, read through its public API alone
+--     (Auctionator.API.v1.GetShoppingListItems, ConvertFromSearchString). A search whose text is an item's exact name (any
+--     case; its filters do not matter then) is that item, its quantity the units; any other one is skipped and counted
 -- Plain Lua: no frame, no event.
 
 local type = type
@@ -95,6 +98,15 @@ local function NameFor(text, id)
         if PREFIX .. list.id ~= id and string_lower(list.name) == wanted then return nil, "You have a list of this name already." end
     end
     return name
+end
+
+-- The ID of your list of this name (any case), nil without one
+function FM.BuyListOfName(text)
+    local wanted = string_lower(Plain(text))
+    for _, list in ipairs(Lists()) do
+        if string_lower(list.name) == wanted then return PREFIX .. list.id end
+    end
+    return nil
 end
 
 -- A new list; returns its ID, or nil and why. items: an import's
@@ -268,4 +280,75 @@ function FM.BuyListRead(text)
         end
     end
     return items, skipped
+end
+
+---------------------------------------------------------------- import from Auctionator
+
+-- Auctionator's public API with the two functions an import reads, nil without them
+local function AuctionatorAPI()
+    local auctionator = _G.Auctionator
+    local api = type(auctionator) == "table" and type(auctionator.API) == "table" and auctionator.API.v1
+    if type(api) == "table" and type(api.GetShoppingListItems) == "function" and type(api.ConvertFromSearchString) == "function" then
+        return api
+    end
+    return nil
+end
+
+-- Whether a list of Auctionator's can be imported: not while its tabs are used in place of FM Buy
+function FM.BuyListAuctionator()
+    return AuctionatorAPI() ~= nil and not FM.UseAuctionatorTabs()
+end
+
+-- An Auctionator list's name as one of yours: a plain line of at most NAME_MAX letters (UTF-8)
+function FM.BuyListShortName(text)
+    local name, letters = Plain(text), 0
+    for i = 1, #name do
+        local byte = name:byte(i)
+        if byte < 128 or byte >= 192 then letters = letters + 1 end
+        if letters > NAME_MAX then return Plain(name:sub(1, i - 1)) end
+    end
+    return name
+end
+
+-- The items of Auctionator's shopping list of this exact name and how many of its searches are no item; nil and why when
+-- it cannot be read
+function FM.BuyListReadAuctionator(name)
+    local api = AuctionatorAPI()
+    if not api then return nil, "Auctionator is not loaded." end
+    -- (it raises an error for a name it has no list of)
+    local ok, searches = pcall(api.GetShoppingListItems, FM.ADDON_FULL_NAME, name)
+    if not ok or type(searches) ~= "table" then return nil, "Auctionator has no list of this name (capital letters count)." end
+    if not searches[1] then return nil, "This Auctionator list is empty." end
+    local terms, texts = {}, {}
+    for i, search in ipairs(searches) do
+        local read, term = pcall(api.ConvertFromSearchString, FM.ADDON_FULL_NAME, search)
+        local text = read and type(term) == "table" and Plain(term.searchString) or ""
+        terms[i] = { text = string_lower(text), need = read and type(term) == "table" and term.quantity or nil }
+        if text ~= "" then texts[#texts + 1] = text end
+    end
+    local keys = FM.BuyNamedItems(texts)
+    local items, at, skipped = {}, {}, 0
+    for _, term in ipairs(terms) do
+        local key = keys[term.text]
+        local need = ReadNeed(term.need and tostring(term.need) or "")
+        if key and need ~= false then
+            at[key] = at[key] or #items + 1
+            items[at[key]] = { key = key, need = need }
+        else
+            skipped = skipped + 1
+        end
+    end
+    return items, skipped
+end
+
+-- An import's items into a list of yours; one that is there already stays as it is. Returns how many came
+function FM.BuyListMerge(id, items)
+    local list, added = ListOf(id), 0
+    for _, item in ipairs(list and items or {}) do
+        if not FM.BuyListHas(id, item.key, item.bonus) then
+            list.items[#list.items + 1] = item
+            added = added + 1
+        end
+    end
+    return added
 end
