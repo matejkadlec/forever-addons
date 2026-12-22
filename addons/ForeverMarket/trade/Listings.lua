@@ -505,20 +505,23 @@ function FM.ListingsRecord(now, fill)
 end
 
 ---------------------------------------------------------------- your batches per item (FRV-442)
--- R.batches[key] = "t,n,s,q;...": the item's last BATCHES_KEEP closed batches, oldest first (FM.Enc numbers). A batch
--- = your 8h posts of the item, all characters, within 60 minutes of the first of them (2h and 24h posts are left
--- out: 5% of the posts, too few to read); t = the minute of its first post, n = the units listed, s = the units sold,
--- q = the share of such a listing Picks counted then in percent (FM.SellShare, FRV-441: the buyers and the usual price
+-- R.batches[key] = "t,n,s,q[,h];...": the item's last BATCHES_KEEP closed batches, oldest first (FM.Enc numbers). A batch
+-- = your posts of the item of one length, 8h or 2h (FRV-829), all characters, within 60 minutes of the first of them: an
+-- hour with posts of both lengths gives two batches, each length with a mark and an order of its own (24h posts are left
+-- out: too few to read); t = the minute of its first post, n = the units listed, s = the units sold,
+-- q = the share of such an 8h listing Picks counted then in percent (FM.SellShare, FRV-441: the buyers and the usual price
 -- as of t, your units listed before it; empty for a batch of the fill or one recorded over a day after t, when the
--- records of then may be pruned). A post cancelled within 2 hours of its post is left out with what it had sold (FRV-399:
+-- records of then may be pruned), also for a 2h batch: what counts for it is that share times the 2h factor
+-- (FM.LengthShare), so the factor can be measured again; h = 2 for a 2h batch, no such field for an 8h one (as every
+-- line before 1.219). A post cancelled within 2 hours of its post is left out with what it had sold (FRV-399:
 -- such posts were listed again, mostly cheaper: no "did not sell"); one cancelled later counts with what it had sold
 -- till then; a batch whose every post is left out is no batch. Closed = every post of it over (not open) and its
 -- character's auction list read after its end. Written when the listings record is built (Picks' pass), each batch once:
--- the end of the newest recorded batch's hour is an item's mark, and its batches are recorded in time order up to the
--- first one not closed yet. An item's record goes after 60 days without a new batch. The measurement and its reference:
+-- the end of the newest recorded batch's hour is the mark of an item's length, and its batches are recorded in time order
+-- up to the first one not closed yet. An item's record goes after 60 days without a new batch. The measurement and its reference:
 -- FRV-371, FRV-399 (untracked/frv-371-399/sessions.py of the main checkout)
 local BATCH_GAP = 60            -- the posts of a batch: within this many minutes of its first
-local BATCH_HOURS = 8           -- 8h posts only
+local BATCH_HOURS = { 8, 2 }    -- the lengths of a batch's posts, each on its own; a line without its length is 8h
 local EARLY_CANCEL = 120        -- a post cancelled this soon after its post is left out
 local BATCHES_KEEP = 10         -- batches kept per item
 local BATCHES_AGE = 60 * 1440   -- an item's record goes this long after its newest batch
@@ -537,12 +540,28 @@ local function NewestT(line)
     return last and Dec(last:match("^([^,]*)")) or nil
 end
 
--- The batches of one item from its listings of the record (oldest first): { t, n, sold, value (units x price),
--- commodity, closed }
-local function KeyBatches(list, looked)
+-- The recorded batches of an item by their length: { [8] = lines, [2] = lines }, each oldest first
+local function ByLength(line)
+    local out = {}
+    for _, hours in ipairs(BATCH_HOURS) do out[hours] = {} end
+    for entry in (type(line) == "string" and line or ""):gmatch("[^;]+") do
+        local list = out[Dec(entry:match("^[^,]*,[^,]*,[^,]*,[^,]*,([^,]+)") or "")] or out[8]
+        list[#list + 1] = entry
+    end
+    return out
+end
+
+-- One recorded batch as a line: id = "t,n", share = its counted share as saved ("" without one)
+local function BatchLine(id, sold, share, hours)
+    return id .. "," .. FM.Enc(sold) .. "," .. share .. (hours ~= 8 and "," .. FM.Enc(hours) or "")
+end
+
+-- The batches of one item's posts of one length from its listings of the record (oldest first): { t, n, sold, value
+-- (units x price), commodity, closed }
+local function KeyBatches(list, looked, hours)
     local posts = {}
     for _, L in ipairs(list) do
-        if L.hours == BATCH_HOURS and not (L.cancelled > 0 and L.finish - L.t <= EARLY_CANCEL) then posts[#posts + 1] = L end
+        if L.hours == hours and not (L.cancelled > 0 and L.finish - L.t <= EARLY_CANCEL) then posts[#posts + 1] = L end
     end
     table_sort(posts, function(a, b)
         if a.t ~= b.t then return a.t < b.t end
@@ -560,7 +579,8 @@ local function KeyBatches(list, looked)
     return out
 end
 
--- The share Picks counted for a batch at its first post (FM.SellShare), in percent; nil when it cannot be told. The
+-- The share Picks counted for a batch at its first post (FM.SellShare: of an 8h listing, a 2h batch's too), in percent;
+-- nil when it cannot be told. The
 -- rule's share alone (no key: no correction by the item's own listings, FRV-444), so the misses it measures stay the rule's
 local function CountedShare(r, key, b, book)
     if not (FM.SellShare and FM.Buyers and FM.DetailRecords) or b.n <= 0 then return nil end
@@ -572,18 +592,20 @@ local function CountedShare(r, key, b, book)
     return type(q) == "number" and math_floor(q * 100 + 0.5) or nil
 end
 
--- (FRV-826) An item's recorded batches of the time after minute from, read again from its batches of now (KeyBatches) with
--- the ones never recorded: one with the same first post and units keeps its counted share. A recorded batch goes only for
+-- (FRV-826) An item's recorded batches of one length of the time after minute from, read again from its batches of now
+-- (KeyBatches) with the ones never recorded: one with the same first post and units keeps its counted share. A recorded batch goes only for
 -- what was read in its place. One with a post not over yet, or whose character has not looked at its auctions since,
 -- cannot be told: what was recorded of its hour stays (kept), and no batch starts within that hour, whose posts it holds.
 -- A batch that starts by from is as little told (it may lack its earlier posts). New ones end at the first not closed,
 -- as in a pass, and one of the last day is left to the next pass, which counts its share. Returns the entries, oldest
 -- first, and the start of the first batch that waits for its posts to be over and looked at (nil: none)
-local function ReadAgain(entries, list, batches, from, now)
+local function ReadAgain(entries, list, batches, from, now, hours)
     local out, was, newest, posted = {}, {}, -math.huge, {}
     local till, waits = -math.huge, nil -- the end of the last kept batch's hour
     local function Keep(t, line) out[#out + 1] = { t = t, line = line } end
-    for _, L in ipairs(list) do posted[L.t] = true end
+    for _, L in ipairs(list) do
+        if L.hours == hours then posted[L.t] = true end
+    end
     for _, line in ipairs(entries) do
         local id, share = line:match("^([^,]*,[^,]*),[^,]*,?([^,]*)")
         local t = id and Dec(id:match("^[^,]*"))
@@ -614,7 +636,7 @@ local function ReadAgain(entries, list, batches, from, now)
                 if not b.closed then waits = math_min(waits or w.t, w.t) end
             end
         end
-        if told then Keep(b.t, id .. "," .. FM.Enc(b.sold) .. "," .. q) end
+        if told then Keep(b.t, BatchLine(id, b.sold, q, hours)) end
     end
     -- one in no batch of now: its first post was cancelled within 2 hours, as the mended lines tell: no batch any more.
     -- Without that post in the log nothing tells about it
@@ -635,28 +657,38 @@ RecordBatches = function(book, r, fill)
     if type(r.batches) ~= "table" then r.batches = {} end
     local saved = r.batches
     for key, list in pairs(book.byKey) do
-        local all = FM.Split(saved[key] or "", ";")
-        if all[1] == "" then table.remove(all, 1) end
-        local had, batches = #all, KeyBatches(list, book.looked)
-        if fill and fill.again then
-            local waits
-            all, waits = ReadAgain(all, list, batches, fill.again, book.now)
-            if waits then fill.waits = math_min(fill.waits or waits, waits) end
-        else
-            -- the hour of the newest recorded batch is told: none of its posts starts another one (FRV-826)
-            local mark = (NewestT(saved[key]) or -math.huge) + BATCH_GAP
-            for _, b in ipairs(batches) do
-                -- a batch whose first post is within 60 minutes of the record's start may lack earlier posts: never recorded
-                if b.t > mark and b.t > book.since + BATCH_GAP then
-                    if not b.closed then break end
-                    local q = not fill and book.now - b.t <= SHARE_AGE and CountedShare(r, key, b, book) or nil
-                    all[#all + 1] = table.concat({ FM.Enc(b.t), FM.Enc(b.n), FM.Enc(b.sold), q and FM.Enc(q) or "" }, ",")
+        local lengths, changed, all = ByLength(saved[key]), fill and fill.again, {}
+        for order, hours in ipairs(BATCH_HOURS) do
+            local lines, batches = lengths[hours], KeyBatches(list, book.looked, hours)
+            if fill and fill.again then
+                local waits
+                lines, waits = ReadAgain(lines, list, batches, fill.again, book.now, hours)
+                if waits then fill.waits = math_min(fill.waits or waits, waits) end
+            else
+                -- the hour of the newest recorded batch is told: none of its posts starts another one (FRV-826)
+                local mark = (NewestT(lines[#lines]) or -math.huge) + BATCH_GAP
+                for _, b in ipairs(batches) do
+                    -- a batch whose first post is within 60 minutes of the record's start may lack earlier posts: never recorded
+                    if b.t > mark and b.t > book.since + BATCH_GAP then
+                        if not b.closed then break end
+                        local q = not fill and book.now - b.t <= SHARE_AGE and CountedShare(r, key, b, book) or nil
+                        lines[#lines + 1] = BatchLine(FM.Enc(b.t) .. "," .. FM.Enc(b.n), b.sold, q and FM.Enc(q) or "", hours)
+                        changed = true
+                    end
                 end
             end
+            for i, line in ipairs(lines) do all[#all + 1] = { t = NewestT(line) or -math.huge, order = order, i = i, line = line } end
         end
-        if (fill and fill.again) or #all > had then
-            local first = math_max(1, #all - BATCHES_KEEP + 1)
-            saved[key] = all[1] and table.concat(all, ";", first, #all) or nil
+        if changed then
+            -- both lengths by the time of their first post, the newest BATCHES_KEEP of them
+            table_sort(all, function(x, y)
+                if x.t ~= y.t then return x.t < y.t end
+                if x.order ~= y.order then return x.order < y.order end
+                return x.i < y.i
+            end)
+            local kept = {}
+            for i = math_max(1, #all - BATCHES_KEEP + 1), #all do kept[#kept + 1] = all[i].line end
+            saved[key] = kept[1] and table.concat(kept, ";") or nil
         end
     end
     for key, line in pairs(saved) do
@@ -693,8 +725,8 @@ function FM.FillOwnBatches(r)
     if fill.waits then r.batchesFill, r.batchesFrom = mark, fill.waits end
 end
 
--- Your closed batches of an item (R.batches), oldest first, each { t, n, sold, q (the share counted, nil when not
--- known) }, and their sums { batches, listed, sold }
+-- Your closed batches of an item (R.batches), oldest first, each { t, n, sold, hours (2 or 8), q (the share counted of an
+-- 8h listing, nil when not known) }, and their sums { batches, listed, sold }, both lengths together
 function FM.OwnBatches(key)
     local r = FM.realm
     local line = r and type(r.batches) == "table" and r.batches[key] or nil
@@ -705,7 +737,7 @@ function FM.OwnBatches(key)
         local t, n, sold, q = Dec(f[1]), Dec(f[2]), Dec(f[3]), Dec(f[4])
         if t and n and n > 0 and sold then
             sold = math_max(0, math_min(sold, n))
-            list[#list + 1] = { t = t, n = n, sold = sold, q = q and q / 100 or nil }
+            list[#list + 1] = { t = t, n = n, sold = sold, hours = Dec(f[5]) == 2 and 2 or 8, q = q and q / 100 or nil }
             sums.batches, sums.listed, sums.sold = sums.batches + 1, sums.listed + n, sums.sold + sold
         end
     end
@@ -714,14 +746,16 @@ end
 
 -- What an item's own listings add to the share Picks counts for it (FRV-444, measured in FRV-399): over its last
 -- BATCHES_KEEP closed batches that carry a counted share, the sum of (the share of the batch that sold - the share
--- counted at its post) / (their number + 8), so few batches move it little. Returns the correction and the number of
+-- counted at its post for its length) / (their number + 8), so few batches move it little. A 2h batch is held to the
+-- counted share times the 2h factor (FM.LengthShare, FRV-829): one that sold what 2 hours should sell moves nothing, as
+-- an 8h batch that sold its share. Returns the correction and the number of
 -- batches it read; nil without such a batch. FM.SellShare adds it to an item's share (a commodity's is never corrected)
 function FM.OwnShareCorrection(key)
     local list = FM.OwnBatches(key)
     local sum, count = 0, 0
     for i = math_max(1, #list - BATCHES_KEEP + 1), #list do
         local b = list[i]
-        if b.q then sum, count = sum + (b.sold / b.n - b.q), count + 1 end
+        if b.q then sum, count = sum + (b.sold / b.n - FM.LengthShare(b.q, b.hours, false)), count + 1 end
     end
     if count == 0 then return nil end
     return sum / (count + FM.SELL_SHARE.OWN_PRIOR), count

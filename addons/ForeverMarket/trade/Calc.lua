@@ -1299,34 +1299,43 @@ FM.SELL_2H = {
     COMMODITY = 0.75, -- FRV-803: 79% of a commodity's per post, 66% per unit
 }
 
+-- The share of a listing of that many hours that sells, from the share q of an 8h one: 2h the part above of it
+function FM.LengthShare(q, hours, commodity)
+    if hours ~= 2 then return q end
+    return q * (commodity and FM.SELL_2H.COMMODITY or FM.SELL_2H.ITEM)
+end
+
 -- The length of one listing of an item: the duration index (1 = 2h, 2 = 8h) and why. o = { n = its units, price = the
 -- list price, cost = what a unit cost (nil: not known, its vendor price counts), listed = your units already listed,
 -- commodity, kind (the post's, "c" or "i", as FM.Deposit takes it; nil: a table's row), perDay = the item's buyers a
--- day, usual = its usual price }. why = { margin (m), d8 (the 8h deposit per unit), factor (2h wins while the margin is
+-- day, usual = its usual price; share, info: what FM.SellShare gives for them, where the caller has it already (FRV-830)
+-- }. why = { margin (m), d8, d2 (the deposit per unit, 8h and 2h), factor (2h wins while the margin is
 -- under factor x d8), share (q of 8h), vendor (the vendor price stands for the cost), same (2h costs no less than 8h: the
 -- 1c least of an item of a few copper) }, or { missing = "price", "share" or "deposit" }: without one of them nothing is
 -- measured, and 8h stands. As much from both: 8h
 function FM.ListingLength(key, o)
     local n, price = o.n, o.price
     if type(price) ~= "number" or price <= 0 or type(n) ~= "number" or n <= 0 then return 2, { missing = "price" } end
-    local q8, info = FM.SellShare(n, o.listed, o.perDay, o.commodity, price, o.usual, key)
+    local q8, info = o.share, o.info
+    if not q8 then q8, info = FM.SellShare(n, o.listed, o.perDay, o.commodity, price, o.usual, key) end
     if info.noBuyers and not info.own then return 2, { missing = "share" } end
     local d2 = FM.Deposit and FM.Deposit(key, n, 1, o.kind)
     local d8 = FM.Deposit and FM.Deposit(key, n, 2, o.kind)
     local cost = o.cost or FM.VendorPays and FM.VendorPays(key)
     if not (d2 and d8 and cost) then return 2, { missing = "deposit" } end
     d2, d8 = d2 / n, d8 / n
-    local q2 = q8 * (o.commodity and FM.SELL_2H.COMMODITY or FM.SELL_2H.ITEM)
+    local q2 = FM.LengthShare(q8, 2, o.commodity)
     local margin = price * (1 - AH_CUT) - cost
     -- E(2h) > E(8h), solved for the margin
     local limit = ((1 - q8) * d8 - (1 - q2) * d2) / (q8 - q2)
     return margin < limit - 1e-6 and 1 or 2,
-        { margin = margin, d8 = d8, factor = limit / d8, share = q8, vendor = o.cost == nil or nil, same = d2 >= d8 or nil }
+        { margin = margin, d8 = d8, d2 = d2, factor = limit / d8, share = q8, vendor = o.cost == nil or nil, same = d2 >= d8 or nil }
 end
 
 -- Why a listing runs that long, for the tooltips (why = FM.ListingLength's): "the margin of 1s 20c is under 5.4 x the 8h
 -- deposit of 40c"
 function FM.LengthWhy(duration, why)
+    if why.pick then return "as its pick on the Picks tab" end -- (FM.SellLength, FRV-830)
     if why.missing == "price" then return "no price to list at is known" end
     if why.missing == "share" then return "its buyers are not known yet" end
     if why.missing then return "its deposit is not known yet" end
@@ -1338,6 +1347,31 @@ function FM.LengthWhy(duration, why)
     return string_format("the margin of %s%s is %s " .. (why.factor < 1 and "%.2f" or why.factor < 100 and "%.1f" or "%.0f")
         .. " x the 8h deposit of %s", FM.FormatMoney(why.margin), why.vendor and " over the vendor's price" or "",
         duration == 1 and "under" or "at least", why.factor, why.d8 < 0.95 and "under 1c" or FM.FormatMoney(why.d8))
+end
+
+-- A part of a whole in words, "4 of 5" for 0.8, "3 of 4" for 0.75; "82%" where no small numbers say it
+local function PartOf(x)
+    for of = 2, 6 do
+        local n = math_floor(x * of + 0.5)
+        if math.abs(n / of - x) < 0.005 then return string_format("%d of %d", n, of) end
+    end
+    return string_format("%d%%", math_floor(x * 100 + 0.5))
+end
+
+-- Why a pick's listing goes up for 2h (FRV-830): d2, d8 = the deposit of one unit for 2h and for 8h. "2h: an unsold unit
+-- loses 10c in place of 40c, and 4 of 5 sales of a listing come in its first 2 hours"
+function FM.ShortLengthText(d2, d8, commodity)
+    local function Money(x) return x < 0.95 and "under 1c" or FM.FormatMoney(x) end
+    local part = PartOf(FM.LengthShare(1, 2, commodity))
+    return string_format("2h: an unsold unit loses %s in place of %s, and %s sales of a listing come in its first 2 hours",
+        Money(d2), Money(d8), part:find("%", 1, true) and part .. " of the" or part)
+end
+
+-- The Sells line of a pick listed for 2h: "44% in 2h, 4 of 5 of what 8h would sell: 55% of one listing (...)", q8 and info
+-- = FM.SellShare's of the 8h listing
+function FM.ShortSellsText(q8, info, commodity)
+    return string_format("%d%% in 2h, %s of what 8h would sell: %s", math_floor(FM.LengthShare(q8, 2, commodity) * 100 + 0.5),
+        PartOf(FM.LengthShare(1, 2, commodity)), FM.SellShareText(q8, info))
 end
 
 -- The pick tooltip's Sells line (FRV-441): "58% of one listing (22 units for 30 buyers in 8h, listed 12% over its
@@ -4639,13 +4673,28 @@ function FM.SellDuration(key, o)
     return duration, SoldLatest(key, minutes), why
 end
 
+-- The hours the Picks tab lists an item for (FRV-830): those of the pick shown that lists it now, nil without one: a wait
+-- and a Dip list later, a recipe to level for lists nothing, a hidden or completed pick is over
+function FM.PickHours(key)
+    for _, p in ipairs(type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or {}) do
+        if p.key == key and p.listAt and p.kind ~= "level" and not (p.wait or p.flipKind == "dip" or p.hiddenNow or p.done)
+            and not (FM.PickDone and FM.PickDone(p)) then
+            return p.listHours
+        end
+    end
+    return nil
+end
+
 -- The length the Sell tab starts an item's post with (FRV-599): Settings > Marketplace > "Sell tab length", on Automatic
+-- the one of its pick on the Picks tab (FRV-830: its Expected and the plan's deposits count on it), without a pick
 -- the rule above for o, the row's listing (FRV-828). Only the Sell tab reads it: the plan, Min. price and Expected do not
--- follow the setting. The same three values; no why where the setting chose
+-- follow the setting. The same three values; no why where the setting chose, { pick = its hours } where the pick did
 local SELL_LENGTH = { ["2"] = 1, ["8"] = 2, ["24"] = 3 }
 function FM.SellLength(key, o)
     local duration, rate, why = FM.SellDuration(key, o)
     local set = SELL_LENGTH[FM.GetSettings().tableSellLength]
     if set then return set, rate end
+    local hours = FM.PickHours(key)
+    if hours == 2 or hours == 8 then return hours == 2 and 1 or 2, rate, { pick = hours } end
     return duration, rate, why
 end

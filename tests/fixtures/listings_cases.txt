@@ -14,6 +14,30 @@
 #   mend <sold> <gone> <dropped> <kept>            the one-time repair of the cancel lines runs first (FM.RepairCancels,
 #                                                  mend_cancels; FRV-826): the lines made sales, made ends, dropped, kept
 #   proven <key> <units> <ranOut 0|1> sold72 <units> [pace <units a day, rounded>]
+#   batches <key> [<ago>:<units>:<sold>:<hours> ...]   the item's closed batches, oldest first (FRV-829: R.batches of
+#                                                  FM.ListingsRecord, share_batches of the tool; no case with a cancel:
+#                                                  the tool leaves a batch with any out, as FRV-371 measured them)
+
+case batches-by-length
+# FRV-829: posts of one length within 60 minutes of the first of them. 890: an hour with 8h and 2h posts: two batches;
+# the 2h post 65 minutes after the 8h one belongs to the 2h batch, 61 minutes after that batch's first post starts
+# another. 891: a 24h post is no batch. 892: a 2h post still running, one over
+post 1000 890 5 1000 8 i
+post 990 890 3 900 2 i
+post 980 890 2 1000 8 i
+post 935 890 4 1000 2 i
+post 929 890 1 1000 2 i
+mail 890 975 900
+post 1000 891 5 1000 24 i
+post 400 892 2 1000 2 i
+post 100 892 2 1000 2 i
+post 1000 893 40 200 2 c p1
+expiry 893 880 30
+list 0
+batches 890 1000:7:0:8 990:7:1:2 929:1:0:2
+batches 891
+batches 892 400:2:0:2
+batches 893 1000:40:10:2
 
 case commodity-false-sold-lines
 # 155 at 5s: opart 1, 24 and 54, osold 130 at the unit price twice (the list's mark), the expiry mail of 23, ogone 23

@@ -148,7 +148,7 @@ function FM.CostLines(key, shift)
     if FM.OwnBatchesLine then batchesLabel, batchesValue = FM.OwnBatchesLine(key) end
     if batchesLabel then
         Add("top", batchesLabel, batchesValue)
-        Note("a listing: your 8h posts of it within an hour, all characters; one cancelled within 2 hours is left out")
+        Note("a listing: your posts of it for 2h, or for 8h, within an hour, all characters; one cancelled within 2 hours is left out")
     end
     if info.vendor and not hasVendor then
         Add("top", "A vendor sells it for", Money(info.vendor) .. " each")

@@ -401,6 +401,21 @@ H.test("the repair: a batch whose posts were really cancelled within 2 hours is 
     Done(run)
 end)
 
+H.test("the repair: a 2h batch is read on its own beside the 8h one of its hour (FRV-829)", function()
+    -- until now only the 8h posts were recorded: the sword's 5, and an hour's 2h posts of the same time are new
+    local at = 4 * 1440
+    local run = Refill({ { at, 5 } }, { { at, 5, 0, 40 } }, { Tester = 60 }, function(Line)
+        Line("posts", B(NOW - at + 10), "Tester", SWORD, B(3), B(90), "1", "c", "h1")
+        Line("events", B(NOW - at + 70), "Tester", "ocancel", SWORD, B(3), B(90), "h1", B(NOW - at + 11))
+        Line("events", B(NOW - at + 70), "Tester", "nsold", "Short Sword", "h1", B(20))
+    end)
+    H.same(run.first, { { at, 5, 5, 40 }, { at - 10, 3, 3 } }, "the 8h batch with its share, the 2h one without")
+    local list = run.FM.OwnBatches(tostring(SWORD))
+    H.same({ list[1].hours, list[2].hours }, { 8, 2 }, "each with its length")
+    Done(run)
+    H.same(run.Pass(), run.first, "a pass adds nothing")
+end)
+
 H.test("the repair: a new batch of the last day is left to the next pass, which counts its share (FRV-442, FRV-826)", function()
     local run = Refill({ { 2 * 1440, 5 }, { 600, 6 } }, { { 2 * 1440, 5, 0, 40 } }, { Tester = 60 })
     H.same(run.first, { { 2 * 1440, 5, 5, 40 } }, "not yet")
