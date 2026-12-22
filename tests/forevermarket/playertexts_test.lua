@@ -65,10 +65,10 @@ local function Strings(source)
     return found
 end
 
--- Every Lua file of the AddOn, sorted
+-- Every Lua file of the AddOn, sorted (tools/ holds scripts the game never loads, FRV-930)
 local function LuaFiles()
     local files = {}
-    local listing = assert(io.popen("cd " .. ADDON .. " && find . -name '*.lua' | sort"))
+    local listing = assert(io.popen("cd " .. ADDON .. " && find . -name '*.lua' -not -path './tools/*' | sort"))
     for path in listing:lines() do files[#files + 1] = path:gsub("^%./", "") end
     listing:close()
     return files
