@@ -181,11 +181,12 @@ function FM.Ledgers(r)
 end
 
 -- Whether a line of a ledger is a character's of your faction's bucket: the neutral house's logs hold those of your other
--- faction's characters too, whose mail and gold are in the other bucket. Asked by a reader of all your characters
+-- faction's characters too, whose mail and gold are in the other bucket. A character forgotten since (FM.ForgetCharacter)
+-- is told by its Profit history, which stays with its logs. Asked by a reader of all your characters
 function FM.LedgerHas(which, char)
     if not (ledger and which == ledger.view) or char == FM.PlayerName() then return true end
-    local info = ledger.r.charInfo
-    return type(info) == "table" and info[char] ~= nil
+    local info, worth = ledger.r.charInfo, ledger.r.worth
+    return type(info) == "table" and info[char] ~= nil or type(worth) == "table" and worth[char] ~= nil
 end
 
 ---------------------------------------------------------------- which house opens

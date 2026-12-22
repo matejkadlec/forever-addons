@@ -335,6 +335,11 @@ H.test("house: a neutral post of your other faction's character is not in this f
     local view = FM.Ledgers(r)[2]
     H.same({ FM.LedgerHas(view, "Tester"), FM.LedgerHas(view, "Alt"), FM.LedgerHas(view, "Hordie"), FM.LedgerHas(r, "Hordie") },
         { true, true, false, true }, "whose lines: your faction's own log is taken whole")
+    -- an alt deleted or renamed: its logs stay and count (its Profit history tells whose it was)
+    r.worth = { Alt = { FM.Stamp() .. ",1,0,hbmc4" } }
+    FM.ForgetCharacter("Alt")
+    H.eq(r.charInfo.Alt, nil, "forgotten")
+    H.eq(Chars(nil), "Alt Tester", "its neutral posts still count")
 end)
 
 H.test("house: a cancel at a neutral one gives its units back to the purchase they came from", function()
