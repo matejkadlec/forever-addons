@@ -1,5 +1,9 @@
 # Changelog: Forever Craft Queue
 
+## 1.7.2
+
+- Internal: the license file lists the libraries in my other AddOns too, nothing changes in the game
+
 ## 1.7.1
 
 - The minimap button's tooltip names its clicks LMB and RMB

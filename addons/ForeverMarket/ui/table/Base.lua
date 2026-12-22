@@ -18,8 +18,8 @@ local _, FM = ...
 -- it first, one other files call takes it last and means the marketplace's without it, a row's button knows its own
 -- (T.ViewOf).
 -- Numbers come from trade/Calc.lua and refresh by themselves after every deep scan.
--- Row tooltip = how a number was worked out. Click (at the AH) = its shopping list on the Buy tab (FRV-503; that tab
--- hidden: searched in Blizzard's own window, FRV-738;
+-- Row tooltip = how a number was worked out. Click (at the AH) = its shopping list on the FM Buy tab of the Auction House
+-- window (FRV-503, FRV-806; that tab hidden: searched in Blizzard's own list or by Auctionator, FRV-738, FRV-807;
 -- only what you would buy at the AH: a craft's AH materials, a pick's AH purchases, a flip's item); the
 -- other clicks are core/Clicks.lua's actions (FRV-709: Shift+Click snipes or links it in chat, Ctrl+Alt+Click makes the
 -- tooltip a sticky window, ui/StickyTooltip.lua, ...); right-click = menu in groups (ui/table/Actions.lua, FRV-383): Add item to Picks... and Snipe
@@ -71,12 +71,13 @@ local WHITE = "|cFFFFFFFF"
 --   w, rows    its width and its number of rows; top, lineY, summaryY: its first row, the line above the header and the one
 --              above that, from the frame's top
 --   listW      the width of its list, false: as wide as the view; nil: as its tab has it in the marketplace (T.ListWidth)
+--   footerX    where its footer starts (nil: 16)
 -- and what its draws remember: found, stale, waits, dropped, outliers, cols, iconRoom, layoutGen, filtersOpen, firstScanDue
 local function NewView(tab, geo)
     local top = geo.top or TOP
     local lineY = geo.lineY or (top + 24 - ROW_H / 2)
     return { tab = tab, search = {}, scroll = {}, list = { elements = {} }, w = geo.w or W, rows = geo.rows or ROWS, top = top,
-        lineY = lineY, summaryY = geo.summaryY or (lineY - ROW_H), listW = geo.listW }
+        lineY = lineY, summaryY = geo.summaryY or (lineY - ROW_H), listW = geo.listW, footerX = geo.footerX }
 end
 local view = NewView("picks", {}) -- the marketplace's
 T.views = { view } -- every view made

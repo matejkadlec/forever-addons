@@ -63,7 +63,7 @@ H.test("tabs: eleven tabs in four groups, a new tab is one entry", function()
     local FM = Load()
     local labels, ids, groups = {}, {}, {}
     for i, t in ipairs(FM.TableTabs) do labels[i], ids[i], groups[i] = t.label, t.id, t.group end
-    H.eq(table.concat(labels, " "), table.concat(TODAY, " "), "the order")
+    H.eq(table.concat(labels, " "), (table.concat(TODAY, " "):gsub("Buy", "FM Buy")), "the order")
     H.eq(table.concat(ids, " "), "picks latest flips buy sell auctions learn farm upgrades perf database", "the ids: Items keeps database")
     H.eq(table.concat(groups, " "), table.concat(TODAY_GROUPS, " "), "the groups")
     local names = {}
@@ -197,15 +197,27 @@ H.test("tabs: today's eleven tabs and Invest in Market stay one row inside the w
     end
 end)
 
-H.test("tabs: every tab on by default; Buy, Sell and Auctions show only while the AH is open", function()
+H.test("tabs: every tab on by default; Sell and Auctions show only while the AH is open, FM Buy in its window", function()
     local FM = Load()
     for _, t in ipairs(FM.TableTabs) do H.eq(FM.TableTabChecked(t.id), true, t.id .. " checked") end
     FM.ahOpen = false
     H.same({ FM.TableTabVisible("picks"), FM.TableTabVisible("buy"), FM.TableTabVisible("sell"), FM.TableTabVisible("auctions") },
-        { true, false, false, false }, "the AH closed: Buy, Sell and Auctions hidden")
+        { true, false, false, false }, "the AH closed: Sell and Auctions hidden")
     FM.ahOpen = true
-    H.same({ FM.TableTabVisible("buy"), FM.TableTabVisible("sell"), FM.TableTabVisible("auctions") }, { true, true, true },
-        "the AH open: shown")
+    H.same({ FM.TableTabVisible("buy"), FM.TableTabVisible("sell"), FM.TableTabVisible("auctions") }, { false, true, true },
+        "the AH open: shown, Buy is no tab of the strip (FRV-806)")
+    H.same({ FM.BuyTabOn(), FM.AHTabOn("sell") }, { true, true }, "it is on in the AH's window")
+    for _, id in ipairs(FM.TableUI.STRIP_TABS) do H.eq((id.id or id) ~= "buy", true, "not in the strip's tabs") end
+    -- "Use Auctionator tabs" (FRV-807): with Auctionator none of ours shows at the AH, each keeps its own choice
+    FM.GetSettings().useAuctionatorTabs = true
+    FM.AuctionatorInstalled = function() return false end
+    H.same({ FM.BuyTabOn(), FM.TableTabVisible("sell") }, { true, true }, "checked without Auctionator: counts as off")
+    FM.AuctionatorInstalled = function() return true end
+    H.same({ FM.BuyTabOn(), FM.TableTabVisible("sell"), FM.TableTabVisible("auctions"), FM.TableTabVisible("picks") },
+        { false, false, false, true }, "with it: Auctionator's in their place")
+    H.same({ FM.TableTabChecked("buy"), FM.TableTabChecked("sell"), next(FM.GetSettings().tableTabs or {}) }, { true, true, nil }, "the choices stay")
+    FM.GetSettings().useAuctionatorTabs = nil
+    H.eq(FM.BuyTabOn(), true, "off again")
     H.same({ FM.TableTabVisible("favs"), FM.TableTabVisible("vendor"), FM.TableTabChecked("watch") }, { false, false, false },
         "a list of Items and an old id are no tab of the strip")
     H.eq(FM.CHAR_SETTINGS.tableTabs, true, "the Settings scope covers the tabs shown")
@@ -256,7 +268,7 @@ H.test("tabs: a hidden tab gives way to the first tab shown", function()
     FM.SetTableGroupChecked("market", false)
     H.eq(strip.First(), "learn", "Market hidden, the AH closed: Learn")
     FM.ahOpen = true
-    H.eq(strip.First(), "buy", "the AH open: Buy")
+    H.eq(strip.First(), "sell", "the AH open: Sell")
 end)
 
 H.test("tabs: an id of before 1.89 opens its tab now", function()

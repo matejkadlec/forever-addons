@@ -2130,7 +2130,7 @@ end
 local HOLD_SECONDS = 0.5
 local function GoesOn(mine)
     if pass.run ~= mine then return false end
-    if pass.quiet and not (FM.TableShown and FM.TableShown()) and FM.BackgroundHeld and FM.BackgroundHeld() then
+    if pass.quiet and not FM.TableAnyShown() and FM.BackgroundHeld and FM.BackgroundHeld() then
         return HOLD_SECONDS
     end
     return true
@@ -2866,7 +2866,7 @@ do
             if mine ~= n and not (first and Time() - first >= LONGEST) then return end
             if FM.PassDue() then
                 -- a closed marketplace computes when it opens
-                if FM.TableShown and FM.TableShown() then FM.EnsureTrade() end
+                if FM.TableAnyShown() then FM.EnsureTrade() end
             elseif FM.AutoRefresh() and LateOnly() then
                 FM.FollowLateData()
             end
@@ -3764,7 +3764,7 @@ function FM.OnDeepScanSaved(why)
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end
     if not FM.AutoTrigger(why) then
-        if FM.TableShown and FM.TableShown() then
+        if FM.TableAnyShown() then
             FM.EnsureTrade()
             if FM.RefreshTable then FM.RefreshTable() end
         end
@@ -3835,7 +3835,7 @@ do
     -- The client's data of items the rows asked for is there (FM.DataMoved, settled): the rows once more, the plan stays
     function FM.FollowLateData()
         if waits or running or not HasSnapshot() then return end
-        if not (FM.TableShown and FM.TableShown()) then
+        if not FM.TableAnyShown() then
             if late >= LATE then return end
             if FM.BackgroundHeld and FM.BackgroundHeld() then return C_Timer.After(HOLD_SECONDS, FM.FollowLateData) end
             late = late + 1

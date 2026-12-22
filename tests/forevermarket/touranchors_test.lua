@@ -27,6 +27,7 @@
 
 local H = require("harness")
 local UI = require("ui_stubs")
+local AH = require("ah_window")
 local F = require("fixtures")
 
 local ADDON = "addons/ForeverMarket"
@@ -36,11 +37,7 @@ local NOW_MINUTES = 400000 -- the test clock, in minutes since the AddOn's epoch
 local NO_ANCHOR = { welcome = true, ["go-to-ah"] = true, ["buy-go"] = true }
 
 -- The AddOn's Lua files in the .toc's order
-local FILES = {}
-for line in io.lines(ADDON .. "/ForeverMarket.toc") do
-    local file = line:match("^([%w_\\]+%.lua)%s*$")
-    if file then FILES[#FILES + 1] = (file:gsub("\\", "/")) end
-end
+local FILES = AH.FILES -- every file of the .toc, the tab library too
 
 ---------------------------------------------------------------- the AddOn and its saved state
 
@@ -142,11 +139,12 @@ end
 local function OpenAH(env)
     local ah = env.AuctionHouseFrame
     if not ah then
-        ah = env.CreateFrame("Frame", "AuctionHouseFrame", env.UIParent, "PortraitFrameTemplate")
+        ah = AH.Frame(env)
         ah:Hide()
     end
     ah:SetPoint("TOPLEFT", env.UIParent, "TOPLEFT", 16, -116) -- where ShowUIPanel puts the first panel
     ah:Show()
+    ah:SetDisplayMode(env.AuctionHouseFrameDisplayMode.Buy) -- (its OnShow)
     env.FireEvent("AUCTION_HOUSE_SHOW")
     env.Settle()
 end
@@ -171,6 +169,11 @@ local function Scene(spec)
         env.Settle()
         if spec.plan ~= "empty" then PlanTwoPicks(FM, env) end
     end
+    if spec.page then -- a tab of ours in the Auction House window
+        H.eq(FM.AHTabSelect(spec.page), true, "(the tab " .. spec.page .. ")")
+        env.Settle()
+        if spec.plan ~= "empty" then PlanTwoPicks(FM, env) end
+    end
     if spec.snipe then
         FM.ShowSnipe()
         env.Settle()
@@ -184,10 +187,12 @@ end
 local function SceneOf(step, ahOnly)
     local spec = {}
     for _, need in ipairs(step.needs or {}) do
-        local tab = need:match("^tab:(.+)$")
-        if tab then
+        local tab, page = need:match("^tab:(.+)$"), need:match("^page:(.+)$")
+        if page then
+            spec.ah, spec.page = true, page
+        elseif tab then
             spec.table = tab
-            spec.ah = spec.ah or ahOnly[tab] -- the strip shows Buy, Sell and Auctions at the Auction House only
+            spec.ah = spec.ah or ahOnly[tab] -- the strip shows Sell and Auctions at the Auction House only
         elseif need == "table" then
             spec.table = spec.table or true
         elseif need ~= "idle" then
@@ -196,7 +201,7 @@ local function SceneOf(step, ahOnly)
     end
     local window = step.anchor:match("^(%a+)%.")
     H.eq(window == "ah" or window == "table" or window == "snipe", true, step.id .. ": the window of its anchor " .. step.anchor)
-    if window == "table" then spec.table = spec.table or true else spec[window] = true end
+    if window ~= "table" then spec[window] = true elseif not spec.page then spec.table = spec.table or true end
     H.eq(spec[step.advance] == nil, true, step.id .. ": its anchor is not in the window it waits for")
     if step.advance == "snapshot" then spec.scan = false end
     return spec
@@ -401,8 +406,8 @@ H.test("tour anchors: with the FM: buttons hidden the tour passes them and names
 end)
 
 H.test("tour anchors: the sniper's add step names tabs whose rows Shift+click snipes; Buy's steps fit an empty plan (FRV-495)", function()
-    local FM, env = Scene({ ah = true, table = "buy", plan = "empty" })
-    H.eq(FM.TourWorld().tab, "buy", "(on Buy, as the tour leaves it)")
+    local FM, env = Scene({ ah = true, page = "buy", plan = "empty" })
+    H.eq(FM.TourWorld().page, "buy", "(on FM Buy, as the tour leaves it)")
     local view = ViewAt(FM, "buy-list")
     H.same({ view.anchor, view.text:find("empty until Picks has one", 1, true) ~= nil }, { "table.buyList", true },
         "a plan without a pick: how to fill the list")

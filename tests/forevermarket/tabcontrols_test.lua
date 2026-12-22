@@ -1,6 +1,6 @@
 -- ForeverMarket ui/table/Render.lua: what each tab of the marketplace shows above and under its table (FRV-639), on the
 -- window built as the game builds it: every Lua file of the .toc on the richer frames of tests/lib/ui_stubs.lua, one
--- scan saved, the Auction House open (Buy, Sell and Auctions show only then).
+-- scan saved, the Auction House open (Sell and Auctions show only then).
 -- Rules:
 --   * a tab shows the same controls whatever tab was shown before it: every pair of tabs, Items' lists (Watchlist,
 --     Favorites, Ignored and the Gear view of the last two) and Learn's Level up counted as tabs of their own
@@ -11,16 +11,13 @@
 
 local H = require("harness")
 local UI = require("ui_stubs")
+local AH = require("ah_window")
 
 local ADDON = "addons/ForeverMarket"
-local FILES = {}
-for line in io.lines(ADDON .. "/ForeverMarket.toc") do
-    local file = line:match("^([%w_\\]+%.lua)%s*$")
-    if file then FILES[#FILES + 1] = (file:gsub("\\", "/")) end
-end
+local FILES = AH.FILES -- every file of the .toc, the tab library too
 
 -- The tabs as "tab" or "tab:list" (Items' and Learn's dropdown) or "tab:list:gear" (the list's Gear view)
-local TABS = { "picks", "latest", "flips", "buy", "sell", "auctions", "learn", "learn:levelup", "farm", "upgrades", "perf",
+local TABS = { "picks", "latest", "flips", "sell", "auctions", "learn", "learn:levelup", "farm", "upgrades", "perf",
     "database", "database:watch", "database:favs", "database:favs:gear", "database:ignored", "database:ignored:gear" }
 
 local function Set(text)
@@ -55,11 +52,7 @@ local OWNERS = {
     ["levelUp.vendor.label"] = "learn:levelup",
     ["databaseFilters.label"] = "database", ["databaseFilters.dash"] = "database", ["databaseFilters.min"] = "database",
     ["databaseFilters.max"] = "database",
-    buyPanel = "buy", buyBar = "buy", sellPanel = "sell", ["buyControls.recent"] = "buy", ["buyControls.list"] = "buy",
-    ["buyControls.leftOnly"] = "buy", ["buyControls.leftOnly.label"] = "buy",
-    ["buyControls.checkAll"] = "buy", ["buyControls.category"] = "buy", ["buyControls.levelLabel"] = "buy",
-    ["buyControls.min"] = "buy", ["buyControls.dash"] = "buy", ["buyControls.max"] = "buy", ["buyControls.filter"] = "buy",
-    ["buyControls.searchButton"] = "buy",
+    sellPanel = "sell",
     summary = false, empty = false, status = false, footer = false, gear = false, help = false, tabZone = false,
     CloseButton = false, TitleText = false, busyOverlay = false, tabs = false,
     -- inside the budget row
@@ -116,9 +109,7 @@ local function Load()
     FM.R().last = { t = env.clock, fp = {}, source = "fm" }
     FM.OnDeepScanSaved()
     env.Settle()
-    local ah = env.CreateFrame("Frame", "AuctionHouseFrame", env.UIParent, "PortraitFrameTemplate")
-    env.AuctionHouseFrame = ah
-    ah:SetPoint("TOPLEFT", env.UIParent, "TOPLEFT", 16, -116)
+    AH.Frame(env)
     env.FireEvent("AUCTION_HOUSE_SHOW")
     env.Settle()
     return FM, env, made

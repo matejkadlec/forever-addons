@@ -446,7 +446,7 @@ local function Buying()
 end
 
 -- The tab ids the strip shows now (Settings > Tabs, the Auction House group only while it is open), and the ids of the
--- Auction House group's tabs checked in Settings > Tabs (FRV-464: a step on one waits for the Auction House); nil with
+-- Auction House group's tabs that show there (FM.AHTabOn; FRV-464: a step on one waits for the Auction House); nil with
 -- the window's files absent
 local function ShownTabs()
     local byId = FM.TableUI and FM.TableUI.TAB_BY_ID
@@ -454,7 +454,7 @@ local function ShownTabs()
     local shown, ahTabs = {}, {}
     for id, tab in pairs(byId) do
         if FM.TableTabVisible(id) then shown[id] = true end
-        if type(tab) == "table" and tab.ahOnly and FM.TableTabChecked and FM.TableTabChecked(id) then ahTabs[id] = true end
+        if type(tab) == "table" and tab.ahOnly and FM.AHTabOn(id) then ahTabs[id] = true end
     end
     return shown, ahTabs
 end
@@ -484,6 +484,7 @@ function FM.TourWorld()
     w.table = FM.TableShown and FM.TableShown() or false
     w.tab = FM.TableTabShown and FM.TableTabShown() or nil
     w.tabs, w.ahTabs = ShownTabs()
+    w.page = FM.AHPageShown and FM.AHPageShown() or nil
     local groups, all = FM.TourShownGroups()
     w.groupsHidden = type(groups) == "table" and #groups < all or false
     w.busy = FM.TableBusyShown and FM.TableBusyShown() or false

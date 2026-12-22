@@ -263,8 +263,15 @@ end
 FM.TableTipsOnHover = TipsOnHover
 
 -- You are typing in an input of the market table or of its dialog: the frame with the keyboard focus is inside one of
--- them (the budget row's boxes sit a few frames deep)
+-- them (the budget row's boxes sit a few frames deep), or inside a page of the Auction House window (FM Buy, FRV-806: a
+-- frame without a name, a view of the table)
 local TIP_WINDOWS = { ForeverMarketTable = true, [NAME] = true }
+local function ViewFrame(frame)
+    for _, v in ipairs(FM.TableUI and FM.TableUI.views or {}) do
+        if v.frame == frame then return true end
+    end
+    return false
+end
 local function TypingHere()
     local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
     for _ = 1, 12 do
@@ -275,7 +282,7 @@ local function TypingHere()
         if FM.IsSecret(forbidden) or forbidden then return false end
         local name = focus.GetName and focus:GetName()
         if FM.IsSecret(name) then return false end
-        if name and TIP_WINDOWS[name] then return true end
+        if name and TIP_WINDOWS[name] or ViewFrame(focus) then return true end
         focus = focus.GetParent and focus:GetParent()
     end
     return false

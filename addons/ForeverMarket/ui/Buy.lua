@@ -1,10 +1,11 @@
 local _, FM = ...
 
--- The Buy tab of the marketplace (FRV-97, the analysis FRV-493): lists and searches with live prices that stay while you
--- buy. Nothing of Auctionator's code is used. Its columns, rows, row tooltip, texts, filter-row controls, the listings
+-- The "FM Buy" tab of the Auction House window (FRV-97, the analysis FRV-493; a tab of the marketplace until 1.216,
+-- FRV-806): lists and searches with live prices that stay while you buy. It is a view of the marketplace's table on a page
+-- of its own (U.page, ui/ah/BuyPage.lua makes it). Nothing of Auctionator's code is used. Its columns, rows, row tooltip, texts, filter-row controls, the listings
 -- panel and the bar are FM fields here (the marketplace's files in ui/table/ have only the branches that call them); the
 -- lists and the numbers are trade/Buy.lua's. Loaded before ui/table/.
---   * Layout: the filter row, under it the search's line (FRV-732), then left the list (BUY_LIST_W wide), right the
+--   * Layout: the filter row (the search box right of the window's portrait), under it the search's line (FRV-732), then left the list (BUY_LIST_W wide), right the
 --     selected item's listings with Refresh, under both the bar:
 --     Units, Up to, Total (avg each) and Buy (FRV-496)
 --   * Buy (FM.BuyClick, the steps in trade/Purchase.lua): a commodity's units at one click when the server's price is at
@@ -62,7 +63,7 @@ local WHITE = "|cFFFFFFFF"
 local LABEL = "|cFFB0B0B0"
 local HEAD = "|cFFFFD100"
 
-local BUY_LIST_W = 540   -- the list's width, from the window's inset (its columns: 220 + 70 + 95 + 95 + 60)
+local BUY_LIST_W = 460   -- the list's width, from the window's inset (its columns: 180 + 55 + 85 + 85 + 55)
 FM.BUY_LIST_W = BUY_LIST_W
 local QUEUE_KEEP = 2     -- Check all's requests waiting in the search queue at a time
 local BOUGHT_AGAIN = 1.5 -- seconds after a purchase before its item is checked again (a click buys the next one at once)
@@ -127,18 +128,24 @@ local function ListId()
     return FM.BuyListName(id) and id or "plan"
 end
 
--- The search box's text of the tab (the table's own: FM.TableUI.view.search.buy)
+-- The search box's text (the page's view keeps it, ui/table/)
 local function SearchText()
-    local T = FM.TableUI
-    local view = T and T.view
-    local text = view and view.search and view.search.buy
+    local text = U.page and U.page.search.buy
     return type(text) == "string" and text or ""
+end
+local function SetSearchText(text)
+    if U.page then U.page.search.buy = text end
 end
 
 local UpdateBar = function() end -- set below (the panel and the bar update together)
 
 local function Shown()
-    return FM.TableTabShown ~= nil and FM.TableTabShown() == "buy"
+    return U.page ~= nil and U.page.frame:IsVisible() == true
+end
+
+-- Draws the page again with new rows
+local function Refresh()
+    if U.page then FM.RefreshTable(U.page) end
 end
 
 -- What a check asks for: an item, or one "of the ..." variant of it (FRV-759), as one word
@@ -389,17 +396,17 @@ end
 
 FM.BUY_COLUMNS = {
     -- the eye of a price watch after the name (FRV-145)
-    { title = "Item", width = 220, align = "LEFT",
+    { title = "Item", width = 180, align = "LEFT",
         text = function(r) return QualityName(r.key, r.name) .. (FM.WatchMark and FM.WatchMark(r.key) or "") end,
         sort = function(r) return r.name or Name(r.key) end },
     { title = "Need", tip = "Need: the units still to buy; a purchase counts at once. Plan: what the pick's plan buys at the AH less what you bought for it since; Flips: the flip's units; a list of yours: the number you typed below, less what you bought from it since you logged in. \"-\": a list without a number (Favorites, Watchlist, Search).",
-        width = 70, text = function(r) return IsNumber(r.need) and Count(r.need) or (GREY .. "-|r") end,
+        width = 55, text = function(r) return IsNumber(r.need) and Count(r.need) or (GREY .. "-|r") end,
         sort = function(r) return r.need end },
     { title = "Up to", tip = "Up to: the most to pay per unit. Plan: the plan's max price; Flips: the price the flip buys up to; a list of yours: the price you typed; else the \"Drops to\" price of the item's price watch.",
-        width = 95, text = function(r) return Money(r.upTo) end, sort = function(r) return r.upTo end },
+        width = 85, text = function(r) return Money(r.upTo) end, sort = function(r) return r.upTo end },
     { title = "Cheapest", tip = "Cheapest: the cheapest unit of others now. Green: at or under Up to; orange: above it. \"~\": not checked live, the latest snapshot's price or the search's. Select the row, or use Check all.",
-        width = 95, text = CheapestText, sort = function(r) return r.cheapest end },
-    { title = "Listed", tip = "Listed: the units of others on the AH (yours are named in the row tooltip).", width = 60,
+        width = 85, text = CheapestText, sort = function(r) return r.cheapest end },
+    { title = "Listed", tip = "Listed: the units of others on the AH (yours are named in the row tooltip).", width = 55,
         text = function(r) return IsNumber(r.listed) and Count(r.listed) or (GREY .. "-|r") end,
         sort = function(r) return r.listed end },
 }
@@ -629,7 +636,7 @@ function FM.BuyEmptyText()
     if id == "flips" then return "No AH flip on the Flip tab right now." end
     if id == "favs" then return "No favorites yet: right-click a row in any tab > Add to Favorites." end
     if id == "watch" then return "No price watches yet: right-click a row in any tab > Watch item price..." end
-    if id == "selection" then return "Nothing sent here yet: click a row in any tab, or right-click it > Show on Buy tab." end
+    if id == "selection" then return "Nothing sent here yet: click a row in any tab, or right-click it > Show on FM Buy tab." end
     if id ~= "search" then return "Nothing on this list yet: right-click a row in any tab > Add to list." end
     local text = SearchText()
     local state = FM.BuyBrowseState(text)
@@ -724,7 +731,7 @@ local function DriveAll()
     local ids, left = FM.BuyCheckAllNext(all.keys, U.asks, AllState, free)
     for _, id in ipairs(ids) do Ask(all.asks[id].key, false, nil, all.asks[id].bonus) end
     if left == 0 then U.all = nil end
-    if (left == 0 or all.waits ~= waited) and FM.RefreshTable then FM.RefreshTable() end
+    if left == 0 or all.waits ~= waited then Refresh() end
 end
 
 -- Every half second while the tab shows at the AH: what you asked for goes into the search queue (the row another tab
@@ -757,7 +764,7 @@ local function Drive()
     if U.all then DriveAll() end
     -- the Search list is scrolled to its end, and the AH has more
     local T = FM.TableUI
-    if ListId() == "search" and FM.BuyBrowseState(SearchText()) == "more" and T.ListAtEnd and T.ListAtEnd({ id = "buy" }) then
+    if ListId() == "search" and FM.BuyBrowseState(SearchText()) == "more" and T.ListAtEnd and T.ListAtEnd({ id = "buy" }, U.page) then
         FM.BuyBrowseMore()
     end
 end
@@ -782,7 +789,7 @@ function FM.BuyCheckAll()
         DriveAll()
     end
     UpdateBar()
-    if FM.RefreshTable then FM.RefreshTable() end
+    Refresh()
 end
 
 -- A list chosen, a search or a selection sent: the tab's waiting requests go, it starts from its first row
@@ -790,15 +797,14 @@ local function ListChanged()
     DropRequests()
     Select(nil)
     if FM.TableFromTop then FM.TableFromTop("buy") end
-    if FM.RefreshTable then FM.RefreshTable() end
+    Refresh()
 end
 
 local function SetList(id)
     if not FM.BuyListName(id) then return end
     Settings().buyList = id
     -- another list than Search: the search box empties (its text would show Search again)
-    local T = FM.TableUI
-    if id ~= "search" and T and T.view and T.view.search then T.view.search.buy = nil end
+    if id ~= "search" then SetSearchText(nil) end
     ListChanged()
 end
 FM.BuySetList = SetList
@@ -808,7 +814,7 @@ local function KeepWithList(field, value)
     local row = SelectedRow()
     if not (row and row.saved) then return end
     FM.BuyListSet(row.saved, field, value)
-    if FM.RefreshTable then FM.RefreshTable() end
+    Refresh()
 end
 
 -- A row was clicked: it is the bar's and the panel's row; at the AH it is checked unless it was within a minute
@@ -821,16 +827,16 @@ function FM.BuySelect(row)
     end
     U.said, U.pausedAt, U.sent = nil, nil, nil
     CheckSelected()
-    if FM.RefreshTable then FM.RefreshTable() end
+    Refresh()
 end
 
 function FM.BuyIsSelected(row)
     return row ~= nil and row.id ~= nil and row.id == U.selected
 end
 
--- Why the tab cannot show now: "hidden" (Settings > Tabs) or "closed" (the AH), nil when it can
+-- Why the tab cannot show now: "hidden" (FM.BuyTabOn: Settings > Tabs) or "closed" (the AH), nil when it can
 local function CannotShow()
-    if FM.TableTabChecked and not FM.TableTabChecked("buy") then return "hidden" end
+    if not FM.BuyTabOn() then return "hidden" end
     if not FM.ahOpen then return "closed" end
     return nil
 end
@@ -838,16 +844,15 @@ end
 -- The tab opened on one of its lists from its first row, the search box empty
 local function ShowOn(listId)
     Settings().buyList = listId
-    local T = FM.TableUI
-    if T and T.view and T.view.search then T.view.search.buy = nil end
+    SetSearchText(nil)
     Select(nil)
     U.said = nil
     DropRequests()
     if FM.TableFromTop then FM.TableFromTop("buy") end
-    FM.OpenTable("buy")
+    FM.OpenTable("buy") -- selects its tab in the Auction House window
 end
 
--- A row's shopping list as the Selection list, the tab shown (a click on the row, its menu's "Show on Buy tab"). Returns
+-- A row's shopping list as the Selection list, the tab shown (a click on the row, its menu's "Show on FM Buy tab"). Returns
 -- false and why ("hidden", "closed") when it cannot show
 function FM.BuyShowSelection(title, keys, pick)
     local why = CannotShow()
@@ -1177,7 +1182,7 @@ local function OnPurchase(p)
         CheckAgain(p, 0)
     end
     if p.kind == "i" and not p.bid and p.result ~= "bought" then PickedDone(p) end
-    if Shown() and FM.RefreshTable then FM.RefreshTable() end
+    if Shown() then Refresh() end
     UpdateBar()
 end
 
@@ -1335,7 +1340,7 @@ local function Submit(f, quiet)
     end
     Settings().buyList = "search"
     if FM.TableFromTop then FM.TableFromTop("buy") end
-    if FM.RefreshTable then FM.RefreshTable() end
+    Refresh()
 end
 
 -- A search of Recent picked: its text in the search box, its category and filters in the line (none: all off), and asked
@@ -1348,8 +1353,7 @@ local function PickRecent(f, search)
     local filter = FM.BuyFilter()
     f.buyControls.min:SetText(filter.min and tostring(filter.min) or "")
     f.buyControls.max:SetText(filter.max and tostring(filter.max) or "")
-    local T = FM.TableUI
-    if T and T.view and T.view.search then T.view.search.buy = text ~= "" and text or nil end
+    SetSearchText(text ~= "" and text or nil)
     f.search:SetText(text)
     Submit(f)
 end
@@ -1490,7 +1494,7 @@ local function CreateControls(f, lineY)
         end)
         if list.SetSelectionText then list:SetSelectionText(function() return FM.BuyListName(ListId()) end) end
     end
-    Tip(list, "List", "What the tab lists. Plan: what the plan's picks buy at the AH, one group per pick, with what is still to buy and the plan's max price. Flips: the Flip tab's AH flips. Favorites and Watchlist: your lists (a watch's Drops to as Up to). Selection: what a row's menu sent with Show on Buy tab. Search: what the search box found. Under them your own lists: New list... makes one, a row's menu > Add to list fills it.", "shift")
+    Tip(list, "List", "What the tab lists. Plan: what the plan's picks buy at the AH, one group per pick, with what is still to buy and the plan's max price. Flips: the Flip tab's AH flips. Favorites and Watchlist: your lists (a watch's Drops to as Up to). Selection: what a row's menu sent with Show on FM Buy tab. Search: what the search box found. Under them your own lists: New list... makes one, a row's menu > Add to list fills it.", "shift")
     list:Hide()
     c.list = list
     FM.TourAnchor("table.buyList", list)
@@ -1499,7 +1503,7 @@ local function CreateControls(f, lineY)
     leftOnly:SetScript("OnClick", function(self)
         Settings().buyLeftOnly = self:GetChecked() and true or false
         if FM.TableFromTop then FM.TableFromTop("buy") end
-        if FM.RefreshTable then FM.RefreshTable() end
+        Refresh()
     end)
     Tip(leftOnly, "Only what is left to buy", "Hides the rows whose Need is 0: what the plan or a flip buys and you have bought already.", "shift")
     leftOnly:Hide()
@@ -1663,9 +1667,9 @@ function FM.BuyLineClick(line, button)
     return true
 end
 
--- The listings panel right of the list (geo: x, top, bottom, w in the table frame; ui/Listings.lua)
+-- The listings panel right of the list (geo: x, top, bottom, w in the page; ui/Listings.lua)
 local function CreatePanel(f, geo)
-    local panel = FM.ListingsPanel(f, geo, { cols = { 4, 150, 230, 290 }, itemCols = { 4, 150, 230, 310 }, othersW = 300,
+    local panel = FM.ListingsPanel(f, geo, { cols = { 4, 84, 122, 190 }, itemCols = { 4, 84, 150, 222 }, othersW = 262,
         takes = { buy = true, level = true, bid = true },
         Click = FM.BuyLineClick, rightClick = true, Tip = FM.BuyLineTip, refreshTip = "Checks the selected item's listings at the Auction House again now.",
         Refresh = function()
@@ -1673,7 +1677,7 @@ local function CreatePanel(f, geo)
             Ask(U.selKey, true, not FM.SearchRequestState(U.selKey, "buy", U.selBonus), U.selBonus) -- a new search, also when the price is fresh
             FollowAnswer()
             UpdateBar() -- what the check waits for shows at once
-            FM.RefreshTable()
+            Refresh()
         end })
     FM.TourAnchor("table.buyPanel", panel)
     return panel
@@ -1690,13 +1694,9 @@ local function CreateBar(f, geo)
     line:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
     line:SetHeight(1)
 
-    bar.title = Text(bar, "GameFontHighlight")
-    bar.title:SetPoint("LEFT", bar, "TOPLEFT", 4, -12)
-    bar.title:SetWidth(170)
-
     local unitsLabel = Text(bar, "GameFontNormalSmall")
     unitsLabel:SetText("Units")
-    unitsLabel:SetPoint("LEFT", bar, "TOPLEFT", 182, -12)
+    unitsLabel:SetPoint("LEFT", bar, "TOPLEFT", 4, -12)
     local units = FM.NumberBox(bar, 6)
     units:SetSize(60, 20)
     units:SetJustifyH("RIGHT")
@@ -1726,7 +1726,7 @@ local function CreateBar(f, geo)
 
     local upToLabel = Text(bar, "GameFontNormalSmall")
     upToLabel:SetText("Up to")
-    upToLabel:SetPoint("LEFT", bar, "TOPLEFT", 300, -12)
+    upToLabel:SetPoint("LEFT", bar, "TOPLEFT", 114, -12)
     local upTo = CreateFrame("Frame", UPTO_NAME, bar, "MoneyInputFrameTemplate")
     upTo:SetPoint("LEFT", upToLabel, "RIGHT", 10, 0)
     if MoneyInputFrame_SetOnValueChangedFunc then
@@ -1745,7 +1745,7 @@ local function CreateBar(f, geo)
     bar.upTo = upTo
 
     bar.total = Text(bar)
-    bar.total:SetPoint("LEFT", bar, "TOPLEFT", 540, -12)
+    bar.total:SetPoint("LEFT", bar, "TOPLEFT", 346, -12)
     bar.total:SetPoint("RIGHT", bar, "TOPRIGHT", -180, -12)
 
     -- Buy starts the purchase in its own OnClick (a click, as HasRestrictions asks)
@@ -1758,7 +1758,7 @@ local function CreateBar(f, geo)
             FM.BuyClick()
         elseif U.selKey then
             if FM.BuyOpenInAH(U.selKey) then
-                FM.Print("Searched it at the Auction House: its Buy tab lists it.")
+                FM.Print("Searched it at the Auction House: its own Buy tab lists it.")
             else
                 FM.PrintError("Failed to search the Auction House.")
             end
@@ -1794,7 +1794,7 @@ local function CreateBar(f, geo)
     bar.line = Text(bar)
     bar.line:SetPoint("LEFT", bar, "TOPLEFT", 4, -33)
     bar.line:SetPoint("RIGHT", bar, "TOPRIGHT", -184, -33)
-    for _, fs in ipairs({ bar.title, bar.total, bar.line }) do FM.FitTip(fs) end
+    for _, fs in ipairs({ bar.total, bar.line }) do FM.FitTip(fs) end
 
     Tip(units, "Units", "How many units to buy: the row's Need by default (1 without one). On a list of yours the number you type is kept with it. The listings they take up to Up to are marked on the right.", "shift")
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(upTo) or {}) do
@@ -1873,7 +1873,6 @@ UpdateBar = function()
     local asked = check and FM.SearchRequestAsked(key, "buy", row.bonus)
     U.offer, U.check = offer, check and not asked and row.id or nil
     -- the bar
-    bar.title:SetText(row and QualityName(key, row.name) or (GREY .. "No row selected|r"))
     if form then
         if not bar.units:HasFocus() then bar.units:SetText(tostring(units or "")) end
         local money = FM.MoneyInput
@@ -1976,11 +1975,12 @@ UpdateBar = function()
 end
 FM.BuyUpdateBar = function() UpdateBar() end
 
--- The tab's parts in the table window (ui/table/Frame.lua): the filter row's controls, the search's line, the panel, the
--- bar. geo: listW (the list's width), lineY (the search line's center), top (the header row's top), barY (the bar's top),
--- w (the inset's width)
-function FM.BuyCreate(f, geo)
-    U.frame = f
+-- The tab's parts on its page (ui/ah/BuyPage.lua): the filter row's controls, the search's line, the panel, the bar. v: the
+-- page's view; geo: listW (the list's width), lineY (the search line's center), top (the header row's top), barY (the bar's
+-- top), w (the inset's width)
+function FM.BuyCreate(v, geo)
+    local f = v.frame
+    U.page, U.frame = v, f
     CreateControls(f, geo.lineY)
     local x = 14 + geo.listW + 18
     f.buyPanel = CreatePanel(f, { x = x, top = geo.top, bottom = geo.barY - 4, w = 14 + geo.w - x })
@@ -2028,7 +2028,7 @@ local function Redraw()
     U.redrawDue = true
     C_Timer.After(0.25, function()
         U.redrawDue = false
-        if Shown() and FM.RefreshTable then FM.RefreshTable() end
+        if Shown() then Refresh() end
     end)
 end
 

@@ -129,7 +129,7 @@ FM.ROW_TIP_TABS = {
             tip = "What is listed, what circulates in 8h and 24h, your sales, today's price and how fresh the listings are." },
         { id = "picks", label = "Picks", default = true, tip = "Whether the item is in the picks, and why not." },
     } },
-    { id = "buy", label = "Buy", group = "ah", note = "Its listings against the price you buy up to: no sections." },
+    { id = "buy", label = "FM Buy", group = "ah", note = "Its listings against the price you buy up to: no sections." },
     { id = "sell", label = "Sell", group = "ah", sections = {
         { id = "market", label = "Market", default = true,
             tip = "Others' listings, the usual price, your cheapest and how old the prices are." },

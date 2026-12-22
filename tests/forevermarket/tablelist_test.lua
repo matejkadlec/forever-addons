@@ -321,7 +321,7 @@ H.test("empty states: before the first snapshot every tab says what to do, at th
     H.eq(s.autoDeepScan and s.rescanWhileOpen and true or false, true, "the defaults: the automatic scan and its repeat on")
     local HEAD = "Forever Marketplace needs one deep scan of the Auction House first. "
     local AWAY = HEAD .. "It starts by itself when you open the Auction House and again every 15 minutes while it stays open. "
-        .. "It takes a few seconds: keep the Auction House open until it is saved. Buy, Sell and Auctions show only while the Auction House is open."
+        .. "It takes a few seconds: keep the Auction House open until it is saved. Sell and Auctions show only while the Auction House is open."
     -- away from the AH, nothing saved: no tab is blank (Items without any price: trade/Database.lua's list is empty)
     local itemRows = {}
     FM.DatabaseRows = function() return itemRows end

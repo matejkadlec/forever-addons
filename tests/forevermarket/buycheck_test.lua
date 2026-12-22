@@ -31,6 +31,7 @@
 
 local H = require("harness")
 local UI = require("ui_stubs")
+local AH = require("ah_window")
 
 local ADDON = "addons/ForeverMarket"
 local NOW_MINUTES = 400000
@@ -38,11 +39,7 @@ local SWORD, BAG, CLOTH = 2488, 4499, 2589 -- gear; a bag: sold per auction, no 
 local NAMES = { ["2488"] = "Gladius", ["4499"] = "Huge Brown Sack", ["2589"] = "Linen Cloth" }
 local NOT_ANSWERED = "The AH did not answer the check of this item. Refresh tries again."
 
-local FILES = {}
-for line in io.lines(ADDON .. "/ForeverMarket.toc") do
-    local file = line:match("^([%w_\\]+%.lua)%s*$")
-    if file then FILES[#FILES + 1] = (file:gsub("\\", "/")) end
-end
+local FILES = AH.FILES -- every file of the .toc, the tab library too
 
 local function Plain(text)
     return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
@@ -212,7 +209,7 @@ local function World(browses)
     r.last = { t = env.clock - 120, fp = {}, source = "fm" } -- a snapshot 2 minutes old
     FM.OnDeepScanSaved()
     Timers()
-    env.CreateFrame("Frame", "AuctionHouseFrame", env.UIParent, "PortraitFrameTemplate")
+    AH.Frame(env)
     env.FireEvent("AUCTION_HOUSE_SHOW")
     Timers()
 
@@ -238,20 +235,20 @@ local function World(browses)
         env.FireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
         env.C_AuctionHouse.SendSearchQuery(itemKey, {}, true)
     end
-    function w.Info() return Plain(FM.TableUI.view.frame.buyPanel.info:GetText()) end
+    function w.Info() return Plain(FM.AHPageView("buy").frame.buyPanel.info:GetText()) end
     function w.Row()
         for _, row in ipairs(FM.TableRowsOf("buy")) do
             if row.key then return row end
         end
     end
     function w.Cheapest() return Plain(FM.BUY_COLUMNS[4].text(w.Row())) end
-    function w.Line() return Plain(FM.TableUI.view.frame.buyBar.line:GetText()) end
+    function w.Line() return Plain(FM.AHPageView("buy").frame.buyBar.line:GetText()) end
     function w.Button()
-        local buy = FM.TableUI.view.frame.buyBar.buy
+        local buy = FM.AHPageView("buy").frame.buyBar.buy
         return Plain(buy:GetText()) .. (buy.enabled == true and "" or " (off)")
     end
-    function w.Press() UI.Fire(FM.TableUI.view.frame.buyBar.buy, "OnClick") end
-    function w.Refresh() return FM.TableUI.view.frame.buyPanel.refresh end
+    function w.Press() UI.Fire(FM.AHPageView("buy").frame.buyBar.buy, "OnClick") end
+    function w.Refresh() return FM.AHPageView("buy").frame.buyPanel.refresh end
     function w.Note() return (FM.BuyFooterNote():match("%d+ of %d+ checked live")) end
     function w.Sent() return table.concat(ah.sent, ", ") end
     function w.Ends() -- the trace's calls and ends
@@ -391,7 +388,7 @@ H.test("the tab hidden while a check has no answer: it is not sent again, and sh
     w.Send(Gear(w, GORILLA))
     w.Wait(1)
     H.eq(#w.ah.sent, 1, "(asked)")
-    w.FM.OpenTable("picks")
+    AH.Leave(w.env)
     w.Wait(8)
     H.eq(#w.ah.sent, 1, "nothing more")
     w.ah.silent = false
@@ -423,14 +420,14 @@ end)
 
 H.test("a row is priced while Blizzard's Post page shows another item, and no bar shows another's check (FRV-728)", function()
     local w = World()
-    w.env.AuctionHouseFrame = { CommoditiesSellFrame = { IsShown = function() return true end } }
+    w.env.AuctionHouseFrame.CommoditiesSellFrame = { IsShown = function() return true end }
     w.FM.SnipePageInTheWay = function() return "sell" end
     w.Send(Gear(w, GORILLA))
     w.Wait(2)
     H.same({ w.Row().live, w.Button() }, { true, "Buy 1" }, "within seconds")
     -- another asker's check of the same item, over the fresh price: the bar does not change
     w.FM.SnipePageInTheWay = nil
-    w.env.AuctionHouseFrame = nil
+    w.env.AuctionHouseFrame.CommoditiesSellFrame = nil
     w.ah.silent = true
     w.FM.SearchRequest(tostring(SWORD), "i", "undercut")
     w.Wait(1)
@@ -451,7 +448,7 @@ local function Goods(w, n)
 end
 
 local function Select(w, key)
-    for _, row in ipairs(w.FM.TableUI.view.rowsCache) do
+    for _, row in ipairs(w.FM.AHPageView("buy").rowsCache) do
         if row.key == key then return w.FM.BuySelect(row) end
     end
     error("no row " .. key)
@@ -522,7 +519,7 @@ H.test("Check all: every row once, a second click stops it, so does another list
     local w = World()
     local FM = w.FM
     FM.BuyShowSelection("Five", Goods(w, 5))
-    local button = FM.TableUI.view.frame.buyControls.checkAll
+    local button = FM.AHPageView("buy").frame.buyControls.checkAll
     w.Wait(2)
     H.same({ button:GetText(), button.enabled, #w.ah.sent }, { "Check all", true, 1 }, "(the selected row is checked)")
     UI.Fire(button, "OnClick")
@@ -546,7 +543,7 @@ H.test("Check all: every row once, a second click stops it, so does another list
         UI.Fire(button, "OnClick")
         w.Wait(0.2)
         local sent = #w.ah.sent
-        if how == "hidden" then FM.OpenTable("picks") else FM.BuySetList("favs") end
+        if how == "hidden" then AH.Leave(w.env) else FM.BuySetList("favs") end
         w.Wait(20)
         FM.OpenTable("buy")
         w.Wait(5)
@@ -558,7 +555,7 @@ H.test("Check all: one item without an answer does not hold up the rest; what it
     local w = World()
     local FM = w.FM
     FM.BuyShowSelection("Three", Goods(w, 3))
-    local button = FM.TableUI.view.frame.buyControls.checkAll
+    local button = FM.AHPageView("buy").frame.buyControls.checkAll
     w.Wait(2)
     FM.SnipePageInTheWay = function() return "sell" end -- Blizzard's Post page of another item
     UI.Fire(button, "OnClick")
@@ -627,7 +624,7 @@ H.test("a variant's panel: its own auctions and how many others; before a check 
     local w = World()
     w.ah.silent = true
     w.Send(Gear(w, GORILLA))
-    local panel = w.FM.TableUI.view.frame.buyPanel
+    local panel = w.FM.AHPageView("buy").frame.buyPanel
     local function Lines()
         local out = {}
         for i, frame in ipairs(panel.box.rows) do out[i] = frame.line.state .. (frame.line.unit or frame.line.n) end
@@ -673,7 +670,7 @@ H.test("a variant's own answer after the item's: that variant changes, the other
     H.same({ w.Row().cheapest, w.Row().listed, whole.qty, w.Info():match("%d+ listed") }, { 5200, 2, 3, "2 listed" },
         "the item's answer: the row and the panel count its variant")
     local saved = FM.R().items[key].s
-    FM.OpenTable("picks") -- (the tab's own checks rest)
+    AH.Leave(w.env) -- (the tab's own checks rest)
     w.Wait(10)
     -- "of the Boar" searched alone: a new, cheaper one
     w.ah.auctions[SWORD] = { w.Auction(104, 4000, BOAR), w.Auction(101, 5100, BOAR) }
@@ -1206,7 +1203,7 @@ H.test("a category searched: its variants as rows at the browse's prices, one se
     FM.GetSettings().buyList = "search"
     FM.OpenTable("buy")
     w.Wait(1)
-    local f = FM.TableUI.view.frame
+    local f = FM.AHPageView("buy").frame
     local c = f.buyControls
     H.same({ c.category.enabled, c.searchButton.enabled }, { true, true }, "on at the AH")
     -- the category menu's entries by name, two levels

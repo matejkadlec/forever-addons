@@ -61,6 +61,12 @@ local function Columns(spec, item)
     return item and spec.itemCols or spec.cols
 end
 
+-- An auction's name where it does not fit its column (FRV-806): what tells it from the others, its "of the ...", in its own
+-- colors; the whole name is in its tooltip
+local function ShortName(text)
+    return (text:gsub("%[.* (of .-)%]", "[%1]"))
+end
+
 -- One line (FM.BuyListingLines) in its frame. line.next: the auction the next click buys; line.mark: units of it are
 -- bought; line.best: your cheapest
 local function FillLine(frame, line, spec)
@@ -106,7 +112,8 @@ local function FillLine(frame, line, spec)
         texts[3] = counted and (GREY .. Count(line.sum) .. "|r") or ""
         texts[4] = counted and (GREY .. Money(line.cost) .. "|r") or ""
     end
-    for i, cell in ipairs(cells) do cell:SetText(texts[i] or "") end
+    FM.FitText(cells[1], texts[1], nil, item and state ~= "others" and ShortName(texts[1]) or nil)
+    for i = 2, #cells do cells[i]:SetText(texts[i] or "") end
 end
 
 -- The panel in the table window's frame f. geo: x, top, bottom, w in it. spec: cols = the lines' and headings' x; othersW =

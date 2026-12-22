@@ -1,0 +1,76 @@
+-- Blizzard's Auction House window for the tests of our tabs in it (FRV-806): AuctionHouseFrame with its three tabs, its
+-- display mode and its title, as Blizzard_AuctionHouseFrame.lua has them, for the embedded LibAHTab, which the test loads
+-- from the AddOn itself (AH.FILES: every file of ForeverMarket.toc, the library too). On top of UI.Install.
+--   AH.Frame(env)   makes the window (shown); the test fires AUCTION_HOUSE_SHOW
+--   AH.Reopen(env)  closes it and opens it again as the client does: on Blizzard's Buy page
+--   AH.Leave(env)   a click on Blizzard's own Buy tab: our page hides
+--   AH.Row(env)     the labels of the library's tabs that show, left to right by their anchors
+-- What the real window draws and whether the client stays free of taint is in-game QA.
+
+local AH = {}
+
+-- Every file of the AddOn in the .toc's order
+AH.FILES = {}
+for line in io.lines("addons/ForeverMarket/ForeverMarket.toc") do
+    local file = line:match("^([%w_%-\\]+%.lua)%s*$")
+    if file then AH.FILES[#AH.FILES + 1] = (file:gsub("\\", "/")) end
+end
+
+function AH.Frame(env)
+    local ah = env.CreateFrame("Frame", "AuctionHouseFrame", env.UIParent, "PortraitFrameTemplate")
+    env.AuctionHouseFrame = ah
+    ah:SetSize(800, 538)
+    ah:SetPoint("TOPLEFT", env.UIParent, "TOPLEFT", 16, -116)
+    ah.Tabs = {}
+    for i, text in ipairs({ "Buy", "Sell", "Auctions" }) do
+        local tab = env.CreateFrame("Button", nil, ah, "AuctionHouseFrameDisplayModeTabTemplate")
+        tab:SetText(text)
+        tab:SetSize(80, 32)
+        if i == 1 then
+            tab:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 20, 2)
+        else
+            tab:SetPoint("TOPLEFT", ah.Tabs[i - 1], "TOPRIGHT", 3, 0)
+        end
+        ah.Tabs[i] = tab
+    end
+    local modes = { Buy = { "BrowseResultsFrame" }, Auctions = { "AuctionsFrame" } }
+    env.AuctionHouseFrameDisplayMode = modes
+    ah.displayMode = modes.Buy
+    ah.title = "Auction House"
+    function ah:SetDisplayMode(mode)
+        self.displayMode = mode
+        if #mode > 0 then self.title = "Auction House" end
+    end
+    function ah:GetDisplayMode() return self.displayMode end
+    function ah:SetTitle(text) self.title = text end
+    return ah
+end
+
+function AH.Reopen(env)
+    local ah = env.AuctionHouseFrame
+    ah:Hide()
+    env.FireEvent("AUCTION_HOUSE_CLOSED")
+    ah:Show()
+    ah:SetDisplayMode(env.AuctionHouseFrameDisplayMode.Buy) -- (its OnShow)
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+end
+
+function AH.Leave(env)
+    env.AuctionHouseFrame:SetDisplayMode(env.AuctionHouseFrameDisplayMode.Buy)
+end
+
+-- "FM Buy,Shopping": each shown tab must be anchored at the root frame or at the shown tab before it
+function AH.Row(env)
+    local state = env.LibStub("LibAHTab-1-0").internalState
+    local names, last = {}, state.rootFrame
+    for _, tab in ipairs(state.Tabs) do
+        if tab:IsShown() then
+            local _, to, _, x = tab:GetPoint(1)
+            names[#names + 1] = tab:GetText() .. ((to ~= last or x ~= 3) and " (a gap before it)" or "")
+            last = tab
+        end
+    end
+    return table.concat(names, ",")
+end
+
+return AH

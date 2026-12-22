@@ -1,5 +1,9 @@
 # Changelog: Forever Enhanced Mailbox
 
+## 1.5.2
+
+- Internal: the license file lists the libraries in my other AddOns too, nothing changes in the game
+
 ## 1.5.1
 
 - The minimap button's tooltip names its clicks LMB and RMB

@@ -172,6 +172,8 @@ FM.DEFAULTS = {
     tableRarities = {},
     -- Settings > Tabs (FRV-330): the tabs set to false are hidden ({ [tabId] = false }); every tab shown by default
     tableTabs = {},
+    -- "Use Auctionator tabs on the auction house" (FRV-807): Auctionator's tabs in the Auction House window in place of ours
+    useAuctionatorTabs = false,
     -- Settings > Tabs > Tab buttons (FRV-332): the tab buttons' size and their labels' font, "tiny", "small", "medium"
     -- (today's look), "large" or "giant" (ui/table/Tabs.lua TAB_STRIP.sizes; a font too large for its tab is never drawn)
     tableTabSize = "medium",
@@ -716,7 +718,7 @@ FM.CHAR_SETTINGS = {
     -- the Picks formula, the Picks tab's dropdown (FRV-368, FRV-369)
     tablePicksFormula = true,
     -- Settings > Tabs: which tabs the marketplace shows (FRV-330), their buttons' size and font (FRV-332)
-    tableTabs = true, tableTabSize = true, tableTabFont = true,
+    tableTabs = true, tableTabSize = true, tableTabFont = true, useAuctionatorTabs = true,
     -- the Profit tab's Realized / Expected switch (FRV-474)
     perfView = true,
     -- the settings panel's inputs of the plan and of the tabs' rows
@@ -1195,10 +1197,27 @@ function FM.AHButtonShown(name)
     return true
 end
 
--- Whether the Buy tab is on (Settings > Tabs): a click on a row opens it at the AH (ui/table/Actions.lua), with it hidden
--- Blizzard's own Auction House window searches the same (FM.SearchAtAH, ui/AHButton.lua; FRV-738)
+-- "Use Auctionator tabs on the auction house" (FRV-807, Settings > Tabs, off by default); without Auctionator it is off
+function FM.UseAuctionatorTabs()
+    return FM.GetSettings().useAuctionatorTabs == true and FM.AuctionatorInstalled ~= nil and FM.AuctionatorInstalled()
+end
+
+-- Whether a tab of the Auction House group can be used at the AH: the marketplace on, the tab checked in Settings > Tabs
+-- and Auctionator's tabs not used in place of ours
+function FM.AHTabOn(id)
+    if FM.MarketEnabled and not FM.MarketEnabled() or FM.UseAuctionatorTabs() then return false end
+    return not FM.TableTabChecked or FM.TableTabChecked(id)
+end
+
+-- Whether the FM Buy tab is there: a click on a row opens it at the AH (ui/table/Actions.lua), without it Auctionator or
+-- Blizzard's own Auction House window searches the same (FM.SearchAtAH, ui/AHButton.lua; FRV-738, FRV-807)
 function FM.BuyTabOn()
-    return not FM.TableTabChecked or FM.TableTabChecked("buy")
+    return FM.AHTabOn("buy")
+end
+
+-- Whether the marketplace shows its data somewhere: its window or a page of the Auction House window (ui/ah/Host.lua)
+function FM.TableAnyShown()
+    return FM.TableShown ~= nil and FM.TableShown() or FM.AHPageShown ~= nil and FM.AHPageShown() ~= nil
 end
 
 -- A key binding's key as it is bound now ("U", "Shift-U"), nil when it has none: the help page, the tour and the
@@ -1243,6 +1262,7 @@ function FM.SetPartEnabled(part, on)
     end
     FM.ViewChanged()
     if FM.UpdateAHButton then FM.UpdateAHButton() end -- its button on the AH window comes or goes (FRV-596)
+    if FM.AHTabsFollow then FM.AHTabsFollow() end -- and its tabs there (FRV-806)
     if FM.RefreshSettingsPanel then FM.RefreshSettingsPanel() end
     return true
 end

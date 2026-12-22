@@ -108,7 +108,7 @@ local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan
     "ui/SettingsDefaults.lua", "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE, "ui/Database.lua", "ui/Filters.lua",
     "core/SlashCommands.lua" }
 
-local function Load(saved, withTable, withTour)
+local function Load(saved, withTable, withTour, setup)
     local files = withTable and TABLE_FILES or { "core/Core.lua", "core/SlashCommands.lua", "ui/Layers.lua", "ui/Filters.lua",
         "ui/SettingsDefaults.lua", "trade/SnipePrice.lua" }
     if withTour then
@@ -128,6 +128,7 @@ local function Load(saved, withTable, withTour)
     end)
     env.ForeverMarketDB = saved
     FM.InitializeSavedData()
+    if setup then setup(FM) end -- before the page is built
     local made = Stubs(env)
     made.FM = FM
     env.MinimalSliderWithSteppersMixin = { Event = { OnValueChanged = "OnValueChanged" } }
@@ -823,6 +824,39 @@ H.test("settings page: Tabs, Defaults turns every tab on again with a table of i
     H.same(FM.DEFAULTS.tableTabs, {}, "the default's own table is never changed")
 end)
 
+H.test("settings page: Tabs > Use Auctionator tabs: off by default, on it greys the Auction House group, whose choices stay (FRV-807)", function()
+    local FM, made, _, env = Load(nil, true)
+    local refreshed, installed = 0, true
+    FM.RefreshTable = function() refreshed = refreshed + 1 end
+    FM.AuctionatorInstalled = function() return installed end
+    local box = CheckOf(made, "useAuctionatorTabs")
+    H.same({ box.checked, FM.UseAuctionatorTabs(), FM.BuyTabOn() }, { false, false, true }, "off by default")
+    H.eq(TipOf(env, TabCheckOf(made, "buy")):find("Auction House window", 1, true) ~= nil, true, "FM Buy's tooltip says where it is")
+    Click(TabCheckOf(made, "auctions"), false)
+    refreshed = 0
+    Click(box, true)
+    H.same({ FM.UseAuctionatorTabs(), FM.BuyTabOn(), refreshed > 0 }, { true, false, true }, "on: applied at once")
+    for _, id in ipairs({ "buy", "sell", "auctions" }) do
+        H.same({ TabCheckOf(made, id).enabled, TabCheckOf(made, id).checked }, { false, id ~= "auctions" }, id .. ": greyed, its choice shown")
+        H.eq(TipOf(env, TabCheckOf(made, id)):find("Auctionator", 1, true) ~= nil, true, id .. ": its tooltip says why")
+    end
+    H.eq(TabCheckOf(made, "ah", true).enabled, false, "the group's checkbox too")
+    H.eq(TabCheckOf(made, "picks").enabled, true, "no other group")
+    Click(box, false)
+    H.same({ TabCheckOf(made, "buy").enabled, FM.TableTabChecked("buy"), FM.TableTabChecked("auctions") }, { true, true, false }, "off again: as they were")
+end)
+
+H.test("settings page: Tabs > Use Auctionator tabs is greyed without Auctionator and counts as off (FRV-807)", function()
+    local FM, made, _, env = Load({ settings = { useAuctionatorTabs = true } }, true, nil, function(FM)
+        FM.AUCTIONATOR_MISSING = "Auctionator is not installed."
+        FM.AuctionatorInstalled = function() return false end
+    end)
+    local box = CheckOf(made, "useAuctionatorTabs")
+    H.same({ box.enabled, FM.UseAuctionatorTabs(), FM.BuyTabOn() }, { false, false, true }, "greyed, our tabs stay")
+    H.eq(TipOf(env, box):find("Auctionator is not installed.", 1, true) ~= nil, true, "its tooltip says why")
+    H.eq(TabCheckOf(made, "buy").enabled, true, "the group's tabs clickable")
+end)
+
 H.test("settings page: Tabs greys every checkbox while the marketplace is off", function()
     local FM, made = Load(nil, true)
     Click(CheckOf(made, "market"), false)
@@ -965,8 +999,8 @@ H.test("settings page: Tabs > Tab buttons, Tab size and Font size, what does not
     H.same({ RadioOf(radios, "medium").IsSelected("medium"), RadioOf(radios, "large").IsSelected("large") }, { true, false },
         "Medium selected")
     local giant = RadioOf(radios, "giant")
-    H.eq(giant.enabled, false, "Giant greyed with all eleven tabs on")
-    H.eq(giant.tip:find("Too wide for the window with the 11 tabs on above", 1, true) ~= nil, true, "its reason")
+    H.eq(giant.enabled, false, "Giant greyed with all ten tabs on")
+    H.eq(giant.tip:find("Too wide for the window with the 10 tabs on above", 1, true) ~= nil, true, "its reason")
     H.eq(RadioOf(radios, "large").enabled, true, "Large clickable")
     for _, radio in ipairs(SizeRadios(env, font)) do H.eq(radio.enabled, true, radio.value .. ": every font on Medium tabs") end
     -- Giant font, then Small tabs: the font steps down to Large, Giant greyed

@@ -18,7 +18,8 @@ local CRAFT_COLUMNS, FLIP_COLUMNS, FARM_COLUMNS = T.CRAFT_COLUMNS, T.FLIP_COLUMN
 local PICK_COLUMNS, FAV_COLUMNS, LEARN_COLUMNS = T.PICK_COLUMNS, T.FAV_COLUMNS, T.LEARN_COLUMNS
 
 -- The tabs in their order at the bottom edge (FRV-25), in four groups with a color each (FRV-329, TAB_STRIP.groups):
--- Market (Picks, Craft, Flip), Auction House (Buy, Sell, Auctions: shown only while the AH is open, ahOnly), Character
+-- Market (Picks, Craft, Flip), Auction House (Sell, Auctions: shown only while the AH is open, ahOnly; Buy is a tab of the
+-- Auction House window, ahPage), Character
 -- (Learn, Farm, Upgrades), Overview (Profit, Items). A new tab is one entry here with its group (the planned Invest tab,
 -- FRV-322, goes into Market); Settings > Tabs hides any of them (FRV-330). Until 1.88 fourteen tabs in six groups: the
 -- Vendor tab's rows are Flip's Vendor flips (FRV-327), Favorites, Watchlist and Ignored are lists of Items (FRV-328)
@@ -32,8 +33,10 @@ TABS[#TABS + 1] = { id = "latest", label = "Craft", columns = CRAFT_COLUMNS, dat
     defaultSort = { { 3, true } } } -- profit per hour of crafting
 TABS[#TABS + 1] = { id = "flips", label = "Flip", columns = FLIP_COLUMNS, data = "flips", group = "market" }
 -- lists and searches with live prices that stay while you buy (FRV-97, ui/Buy.lua; the listings panel right of its
--- list, the bar under both); its rows sort within their groups
-TABS[#TABS + 1] = { id = "buy", label = "Buy", columns = FM.BUY_COLUMNS, buy = true, group = "ah", ahOnly = true,
+-- list, the bar under both); its rows sort within their groups. No tab of this window: ahPage, the page "FM Buy" of the
+-- Auction House window (FRV-806, ui/ah/)
+TABS[#TABS + 1] = { id = "buy", label = "FM Buy", columns = FM.BUY_COLUMNS, buy = true, group = "ah", ahOnly = true,
+    ahPage = true,
     defaultSort = { { 1, false } } }
 -- what you hold with a price to list at, posted from the table (FRV-50, ui/Sell.lua; the post bar under its list)
 TABS[#TABS + 1] = { id = "sell", label = "Sell", columns = FM.SELL_COLUMNS, sell = true, group = "ah", ahOnly = true,
@@ -111,6 +114,12 @@ TAB_BY_ID.ignoredGear = { id = "ignoredGear", gearOf = "ignored", label = "Ignor
 TAB_BY_ID.levelup = { id = "levelup", label = "Level up", columns = FM.LEVEL_COLUMNS or {}, levelUp = true, listOf = "learn",
     group = "character", defaultSort = { { 1, false } } }
 
+-- The tabs that have a button in the strip: every one but the pages of the Auction House window (FRV-806)
+T.STRIP_TABS = {}
+for _, t in ipairs(TABS) do
+    if not t.ahPage then T.STRIP_TABS[#T.STRIP_TABS + 1] = t end
+end
+
 ---------------------------------------------------------------- which tabs show (Settings > Tabs, FRV-330)
 -- settings.tableTabs[id] = false hides a tab: every tab is on by default, the Settings scope covers it (FM.CHAR_SETTINGS).
 -- At least one tab outside the Auction House group stays on: its last one cannot be turned off, and saved data with none
@@ -144,10 +153,12 @@ function FM.TableTabChecked(id)
     return saved[id] ~= false or TAB_STRIP.Fallback(saved) == id
 end
 
--- Shown in the strip now: checked, and an AH group's tab only while the AH is open (FM.ahOpen, scan/DeepScan.lua)
+-- Shown in the strip now: checked, and an AH group's tab only while the AH is open (FM.ahOpen, scan/DeepScan.lua) and
+-- Auctionator's tabs are not used in place of ours (FRV-807); a page of the Auction House window (Buy) never
 function FM.TableTabVisible(id)
     local tab = TAB_STRIP.Own(id)
-    return tab ~= nil and FM.TableTabChecked(id) and (not tab.ahOnly or FM.ahOpen == true)
+    return tab ~= nil and not tab.ahPage and FM.TableTabChecked(id)
+        and (not tab.ahOnly or FM.ahOpen == true and not FM.UseAuctionatorTabs())
 end
 
 -- The last tab on outside the AH group: its checkbox stays checked (greyed, its tip says why)
@@ -482,11 +493,11 @@ function TAB_STRIP.RowWidth(t, f, labels, Measure)
     return width
 end
 
--- The tabs on in Settings > Tabs ({ text, group } in their order), the Auction House ones included
+-- The strip's tabs on in Settings > Tabs ({ text, group } in their order), the Auction House ones included
 function TAB_STRIP.CheckedLabels()
     local labels = {}
     for _, t in ipairs(TABS) do
-        if FM.TableTabChecked(t.id) then labels[#labels + 1] = { text = t.label, group = t.group } end
+        if not t.ahPage and FM.TableTabChecked(t.id) then labels[#labels + 1] = { text = t.label, group = t.group } end
     end
     return labels
 end
@@ -583,7 +594,7 @@ function FM.TableTabSizeBlocked(id)
     if not t then return "Unknown size." end
     local labels = TAB_STRIP.CheckedLabels()
     if TAB_STRIP.SizeFits(t, labels) then return nil end
-    return string_format("Too wide for the window with the %d tabs on above (Buy, Sell and Auctions count: they show at the "
+    return string_format("Too wide for the window with the %d tabs on above (Sell and Auctions count: they show at the "
         .. "Auction House). Turn tabs off to use it.", #labels)
 end
 
@@ -685,9 +696,10 @@ local TAB_TIPS = {
     end,
 }
 
--- A tab button's tooltip (on hover, FRV-186): its name and what it is
-local function TabTip(owner)
-    local id = owner and owner.tabId
+-- A tab button's tooltip (on hover, FRV-186): its name and what it is; id: the tab's, where the button does not hold it
+-- (the tabs of the Auction House window, ui/ah/Host.lua)
+local function TabTip(owner, id)
+    id = id or owner and owner.tabId
     if id == "database" and FM.DatabaseTabTip then return FM.DatabaseTabTip(owner) end
     if id == "auctions" and FM.AuctionsTabTip then return FM.AuctionsTabTip(owner) end
     local lines = TAB_TIPS[id] and TAB_TIPS[id]()

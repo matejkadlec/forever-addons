@@ -444,16 +444,27 @@ local function Render(v)
     ShowBusy(f, tab, v)
 end
 
--- Draws a view again with new rows (v: the marketplace's when nil, the only one other files draw); every other view keeps
--- the rows it has
+-- Draws again with new rows: the marketplace and every other view the player sees (a page of the Auction House window,
+-- ui/ah/), or only the view v
 function FM.RefreshTable(v)
-    v = v or view
     if FM.FollowInputs then FM.FollowInputs() end -- a changed input of the plan, also with the window closed (FRV-721)
-    -- after a click on a ban icon the Auctions tab keeps its rows under the pointer; it draws when the pointer leaves
-    -- the list (FRV-51, ui/AuctionsCancel.lua)
-    if v == view and FM.AuctionsHold and FM.AuctionsHold() then return end
-    v.rowsCache = nil
-    Render(v)
+    if v then
+        v.rowsCache = nil
+        Render(v)
+    else
+        if FM.AHTabsFollow then FM.AHTabsFollow() end -- a setting of the Auction House window's tabs (FRV-806, FRV-807)
+        for _, other in ipairs(T.views) do
+            if other ~= view and other.frame:IsVisible() then
+                other.rowsCache = nil
+                Render(other)
+            end
+        end
+        -- after a click on a ban icon the Auctions tab keeps its rows under the pointer; it draws when the pointer leaves
+        -- the list (FRV-51, ui/AuctionsCancel.lua)
+        if FM.AuctionsHold and FM.AuctionsHold() then return end
+        view.rowsCache = nil
+        Render(view)
+    end
     -- new data or a new Min. price: the price graph follows (it draws again only when something changed)
     if FM.PriceGraphRefresh then FM.PriceGraphRefresh() end
     -- and the sticky row tooltips, as "Auto-refresh" says (ui/StickyTooltip.lua)
@@ -488,7 +499,7 @@ end
 function FM.TableFromTop(...)
     for i = 1, select("#", ...) do
         local id = select(i, ...)
-        if id then ListForget(view, id) end
+        for _, v in ipairs(id and T.views or {}) do ListForget(v, id) end
     end
 end
 

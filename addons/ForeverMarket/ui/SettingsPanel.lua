@@ -327,6 +327,14 @@ end
 -- (FM.GUIDE.tabs, core/Guide.lua; FRV-448); the notes of the Auction House group and of the last tab on outside it (its
 -- checkbox greyed)
 local TAB_AH_NOTE = "Shown only while the Auction House is open."
+local TAB_PAGE_NOTE = "A tab of the Auction House window." -- (FRV-806)
+-- "Use Auctionator tabs on the auction house" (FRV-807): why the group is greyed, and the option's own tooltip
+local TAB_AUCTIONATOR_NOTE = "Auctionator's tabs are used instead: uncheck \"Use Auctionator tabs on the auction house\" to choose again."
+local function AuctionatorTabsTip()
+    local text = "Checked: the Auction House window shows Auctionator's tabs in place of this group's, and a click on a row searches on its Shopping tab. Unchecked (the default): Forever Marketplace's tabs show and Auctionator's are hidden, unless this group has none on."
+    if FM.AuctionatorInstalled and FM.AuctionatorInstalled() then return text end
+    return text .. "\n\n" .. FM.AUCTIONATOR_MISSING
+end
 local TAB_LAST_NOTE = "One tab outside the Auction House group always stays on, and this is the last one: turn another tab on first."
 local GROUP_LAST_NOTE = "One tab outside the Auction House group always stays on, and the last ones on are in this group: turn a tab of another group on first."
 local TAB_COL_W = 130 -- the tabs of a group side by side under its checkbox
@@ -395,7 +403,8 @@ local function ShowEnabled(d, settings)
 end
 
 -- A checkbox of the Tabs tab (FRV-330): checked as the marketplace shows its tabs, greyed while it is the last tab (or
--- holds the last tabs) on outside the Auction House group, and while the marketplace is off
+-- holds the last tabs) on outside the Auction House group, while the marketplace is off, and in the Auction House group
+-- while Auctionator's tabs are used (its choice stays saved)
 local function ShowTabCheck(c)
     local checked, locked
     if c.tab then
@@ -403,7 +412,7 @@ local function ShowTabCheck(c)
     else
         checked, locked = FM.TableGroupChecked(c.group), FM.TableGroupLocked(c.group)
     end
-    local on = FM.PartEnabled("market") and not locked
+    local on = FM.PartEnabled("market") and not locked and not (c.ah and FM.UseAuctionatorTabs())
     c.checkbox:SetChecked(checked)
     if c.checkbox.SetEnabled then c.checkbox:SetEnabled(on) end
     if c.checkbox.Text and c.checkbox.Text.SetFontObject then
@@ -639,12 +648,13 @@ local function TabCheck(g, def, col)
     checkbox:SetScript("OnEnter", function(self)
         local locked = (self.tabId and FM.TableTabLocked(self.tabId)) or (self.groupId and FM.TableGroupLocked(self.groupId))
         local text = def.tip
-        if def.ah then text = text .. " " .. TAB_AH_NOTE end
-        ShowTip(self, nil, def.label, text, locked and (self.tabId and TAB_LAST_NOTE or GROUP_LAST_NOTE) or nil)
+        if def.ah then text = text .. " " .. (def.ahPage and TAB_PAGE_NOTE or TAB_AH_NOTE) end
+        ShowTip(self, nil, def.label, text, def.ah and FM.UseAuctionatorTabs() and TAB_AUCTIONATOR_NOTE
+            or locked and (self.tabId and TAB_LAST_NOTE or GROUP_LAST_NOTE) or nil)
     end)
     checkbox:SetScript("OnLeave", HideTip)
     if checkbox.SetMotionScriptsWhileDisabled then checkbox:SetMotionScriptsWhileDisabled(true) end
-    tabChecks[#tabChecks + 1] = { checkbox = checkbox, tab = def.tab, group = def.group }
+    tabChecks[#tabChecks + 1] = { checkbox = checkbox, tab = def.tab, group = def.group, ah = def.ah }
     return checkbox
 end
 
@@ -1480,9 +1490,14 @@ function BUILD.Tabs(tab)
         TabCheck(g, { group = group.id, label = "All " .. group.name .. " tabs", ah = ah,
             tip = "Shows or hides every tab of the " .. group.name .. " group: " .. table.concat(names, ", ") .. "." })
         for i, t in ipairs(list) do
-            TabCheck(g, { tab = t.id, label = t.label, tip = FM.GUIDE.tabs[t.id] and FM.GUIDE.tabs[t.id].text or ("The " .. t.label .. " tab."), ah = t.ahOnly }, i)
+            TabCheck(g, { tab = t.id, label = t.label, ahPage = t.ahPage, tip = FM.GUIDE.tabs[t.id] and FM.GUIDE.tabs[t.id].text or ("The " .. t.label .. " tab."), ah = t.ahOnly }, i)
         end
         g.y = g.y - CHECK_ROW
+        -- Auctionator's tabs in the Auction House window in place of this group's (FRV-807)
+        if ah then
+            Check(g, { key = "useAuctionatorTabs", label = "Use Auctionator tabs on the auction house", tip = AuctionatorTabsTip,
+                needs = FM.AuctionatorInstalled })
+        end
         EndGroup(g)
     end
 

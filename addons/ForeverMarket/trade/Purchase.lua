@@ -214,7 +214,7 @@ end
 -- Why the sniper may start none now because of the Buy tab (nil = it may)
 function FM.PurchaseHoldsSniper()
     local p = P.pending
-    if p and p.owner == "buy" then return "a purchase of the Buy tab waits for its answer" end
+    if p and p.owner == "buy" then return "a purchase of the FM Buy tab waits for its answer" end
     return Leftover()
 end
 

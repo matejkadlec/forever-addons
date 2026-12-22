@@ -281,13 +281,13 @@ local function ShownRange(v, tab, total)
     return total > 0 and 1 or 0, math_min(total, visible), total
 end
 
--- The Auction House tabs the strip shows only while the AH is open (Buy, Sell, Auctions; those Settings > Tabs leaves
--- checked), named once in the text before the first snapshot (FRV-415); nil when all are unchecked
+-- The Auction House tabs the strip shows only while the AH is open (Sell, Auctions; those Settings > Tabs leaves
+-- checked, none while Auctionator's tabs are used), named once in the text before the first snapshot (FRV-415); nil when all are unchecked
 local function AHTabsNote()
     local names = {}
-    for _, id in ipairs({ "buy", "sell", "auctions" }) do
+    for _, id in ipairs({ "sell", "auctions" }) do
         local tab = TAB_BY_ID[id]
-        if tab and (not FM.TableTabChecked or FM.TableTabChecked(id)) then names[#names + 1] = tab.label end
+        if tab and FM.AHTabOn(id) then names[#names + 1] = tab.label end
     end
     if not names[1] then return nil end
     local text = names[1]
@@ -476,11 +476,11 @@ local function FooterText(total, tab, v)
 end
 
 -- A view's footer (FRV-793): one line that ends inside its frame, before Picks' "2 hidden" while that shows; a longer
--- one is cut, its whole text in its tooltip
+-- one is cut, its whole text in its tooltip. It starts at v.footerX where the frame has something left of it
 local function ShowFooter(v, text)
     local f = v.frame
     local hidden = f.hiddenPicks
-    FM.FitText(f.footer, text, v.w - 32 - (hidden and hidden:IsShown() and hidden.fitWidth or 0))
+    FM.FitText(f.footer, text, v.w - 16 - (v.footerX or 16) - (hidden and hidden:IsShown() and hidden.fitWidth or 0))
 end
 T.ShowFooter = ShowFooter
 
