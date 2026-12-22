@@ -582,14 +582,6 @@ local function CreateTable()
     if FM.DatabaseCreateFilters then FM.DatabaseCreateFilters(f) end
     -- Favorites and Ignored: Marketplace / Gear left of Refresh (FRV-207; ui/Upgrades.lua)
     if FM.TableViewCreate then FM.TableViewCreate(f) end
-    -- Sell: the post bar in the last two rows of the list, the listings panel right of it (FRV-50, FRV-734, ui/Sell.lua)
-    if FM.SellCreateBar then
-        local barY, x = TOP - (ROWS - 2) * ROW_H - 2, 14 + FM.SELL_LIST_W + 18
-        FM.SellCreateBar(f, { x = 14, y = barY, w = W - 28 })
-        f.sellPanel = FM.SellCreatePanel(f, { x = x, top = TOP + 24, bottom = barY - 4, w = W - 14 - x })
-    end
-    -- Auctions: Undercut scan and Cancel undercut in the line above its header (FRV-51, ui/AuctionsCancel.lua)
-    if FM.AuctionsCreateBar then FM.AuctionsCreateBar(f, { x = 14, y = LINE_Y, w = W - 28 }) end
     FM.TableTipHook(refresh, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Refresh")
@@ -773,11 +765,11 @@ function FM.OpenTable(tab)
     if tab then
         id, list = FM.TableTabOf(tab)
         local own = id and TAB_BY_ID[id]
-        if own and (not FM.TableTabChecked(id) or own.ahOnly and FM.UseAuctionatorTabs()) then
+        if own and (not FM.TableTabChecked(id) or own.ahPage and FM.UseAuctionatorTabs()) then
             FM.TableHiddenLine(id)
             return
         end
-        -- a page of the Auction House window (Buy, FRV-806): its tab there, the marketplace stays as it is
+        -- a page of the Auction House window (FRV-806, FRV-808): its tab there, the marketplace stays as it is
         if own and own.ahPage then
             if not FM.ahOpen then
                 FM.Print("Open the Auction House: " .. own.label .. " is a tab of its window.")
@@ -811,11 +803,11 @@ end
 function FM.TableHiddenLine(id)
     local tab = TAB_BY_ID[id]
     FM.Print((tab and tab.label or tostring(id)) .. " is hidden: Settings > Tabs"
-        .. (tab and tab.ahOnly and FM.UseAuctionatorTabs() and " (Use Auctionator tabs on the auction house)" or ""))
+        .. (tab and tab.ahPage and FM.UseAuctionatorTabs() and " (Use Auctionator tabs on the auction house)" or ""))
 end
 
 -- The tab saved last, before the first open of a session (an id of before 1.89 as the strip has it now: FM.TableTabOf);
--- one hidden since, or an AH tab while the AH is closed, gives way to the first tab shown (Render)
+-- one hidden since, or a tab of the AH's window (FRV-808), gives way to the first tab shown (Render)
 local function LoadSavedTab()
     if view.frame then return end
     local id = FM.TableTabOf(Settings().tableTab)
@@ -845,8 +837,8 @@ local function CloseWithAH()
     if opened and Settings().openWithAH and Settings().closeWithAH then FM.CloseTable() end
 end
 
--- The Auction House group shows only while the AH is open (FRV-330): the strip follows at once (FM.ahOpen is set by
--- scan/DeepScan.lua's handlers, registered before these)
+-- What the window says and its clicks do differ at the AH (the text before the first scan, a row's search): drawn again at once
+-- (FM.ahOpen is set by scan/DeepScan.lua's handlers, registered before these)
 FM.On("AUCTION_HOUSE_SHOW", function()
     Render()
     OpenWithAH()

@@ -1,6 +1,7 @@
 local _, FM = ...
 
--- The Auctions tab of the marketplace (FRV-136): your auctions, one row per auction of the character you play, from
+-- "FM Auctions", the Auctions tab in the Auction House window (FRV-136; until 1.217 a tab of the marketplace, FRV-808; its page:
+-- ui/ah/AuctionsPage.lua): your auctions, one row per auction of the character you play, from
 -- the data ForeverMarket keeps already, no second ledger: the last read of your auctions at the AH (R.owned, scan/
 -- Ledger.lua), your posts (R.posts), the events those reads logged (R.events osold / ogone / ocancel / opart), the AH's
 -- notifications that an auction sold or expired (R.events nsold / nexpired), your last visit to a mailbox (R.mailVisit)
@@ -637,6 +638,11 @@ function FM.AuctionsRows(now)
     return out, info
 end
 
+-- Whether FM Auctions' page shows
+local function Shows()
+    return FM.AHPageShown ~= nil and FM.AHPageShown() == "auctions"
+end
+
 -- The rows of the tab (ui/table/Rows.lua filters, searches and sorts them); keeps Time left counting while the tab shows
 function FM.AuctionsTabRows()
     local rows, info = FM.AuctionsRows()
@@ -649,7 +655,7 @@ function FM.AuctionsTabRows()
         S.ticking = true
         C_Timer.After(TICK, function()
             S.ticking = false
-            if FM.TableTabShown and FM.TableTabShown() == "auctions" and FM.RefreshTable then FM.RefreshTable() end
+            if Shows() and FM.RefreshTable then FM.RefreshTable(FM.AHPageView("auctions")) end
         end)
     end
     return rows
@@ -663,16 +669,16 @@ end
 -- Your auctions changed (a read at the AH, a post, a cancel), or a full search of an item came (key: only when one of your
 -- running auctions is of it): the tab, when it shows, at once (several changes of one moment draw it once)
 function FM.AuctionsChanged(key)
-    if S.refreshing or not (FM.TableTabShown and FM.TableTabShown() == "auctions") then return end
+    if S.refreshing or not Shows() then return end
     if key and not (S.keys and S.keys[key]) then return end
     if not (C_Timer and C_Timer.After) then
-        if FM.RefreshTable then FM.RefreshTable() end
+        if FM.RefreshTable then FM.RefreshTable(FM.AHPageView("auctions")) end
         return
     end
     S.refreshing = true
     C_Timer.After(0.2, function()
         S.refreshing = false
-        if FM.TableTabShown and FM.TableTabShown() == "auctions" and FM.RefreshTable then FM.RefreshTable() end
+        if Shows() and FM.RefreshTable then FM.RefreshTable(FM.AHPageView("auctions")) end
     end)
 end
 
@@ -694,10 +700,10 @@ local function MarketText(row, text)
 end
 
 FM.AUCTIONS_COLUMNS = {
-    { title = "Item", width = 230, align = "LEFT", text = function(r) return QualityName(r.key, r.name) end,
+    { title = "Item", width = 198, align = "LEFT", text = function(r) return QualityName(r.key, r.name) end,
         sort = function(r) return r.name or Name(r.key) end },
     { title = "Time left", tip = "Time left: of a running auction, counted down from the last read of your auctions at the AH (an auction posted since: its post's length, 2/8/24h). Sold (green): the AH sold it; listed while its money is on its way and until you open your mailbox after it came. Expired (red): the AH said it expired; listed until you open your mailbox. Only what the AH told: an auction whose time ran out with no word of how it ended is not listed (your next visit to the AH reads it).",
-        width = 80, asc = true, text = function(r)
+        width = 70, asc = true, text = function(r)
             if r.state ~= "run" then return STATE_TEXT[r.state] or "?" end
             local left = SecondsLeft(r)
             return left and Left(left) or (GREY .. "?|r")
@@ -706,14 +712,12 @@ FM.AUCTIONS_COLUMNS = {
             return SecondsLeft(r) or LONGEST
         end },
     { title = "Price", tip = "Price: per unit (an item sold per auction: the auction's buyout; a bid only auction: its bid).",
-        width = 95, text = function(r) return Money(r.unit) .. (r.bid and (GREY .. " bid|r") or "") end,
+        width = 90, text = function(r) return Money(r.unit) .. (r.bid and (GREY .. " bid|r") or "") end,
         sort = function(r) return r.unit end },
-    { title = "Units", tip = "Units: of this auction (a running one: what is left of it).", width = 50,
+    { title = "Units", tip = "Units: of this auction (a running one: what is left of it). All your running units of the item are in the row tooltip.", width = 45,
         text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
-    { title = "Total", tip = "Total: your running units of this item, all its auctions together.", width = 55,
-        text = function(r) return FM.FormatCount(r.total) end, sort = function(r) return r.total end },
     { title = "Undercut", tip = FM.GuideWordTip("undercut", "An item with \"of the ...\" variants is judged on your auction's variant only. \"?\": no full view since you posted it, or listings whose variant is not known are under your price. Grey: the view is over an hour old (the tooltip says how old)."), -- Undercut and Ahead start with their words of the help page (core/Guide.lua, FRV-449)
-        width = 70, text = function(r)
+        width = 65, text = function(r)
             return MarketText(r, r.undercut and (RED .. "Yes|r") or (GREEN .. "No|r"))
         end, sort = function(r)
             if r.state ~= "run" then return nil end
@@ -721,25 +725,25 @@ FM.AUCTIONS_COLUMNS = {
             return r.undercut and 2 or 0
         end },
     { title = "Ahead", tip = FM.GuideWordTip("ahead", "Others at exactly your price are in the tooltip: the AH's order among them is not known. Your own auctions never count."),
-        width = 75, text = function(r)
+        width = 60, text = function(r)
             if r.ahead == nil then return MarketText(r, "") end
             return MarketText(r, FM.FormatCount(r.ahead) .. (r.aheadPlus and "+" or "") .. ((r.aheadAuctions and r.ahead > 0)
                 and (GREY .. " (" .. FM.FormatCount(r.aheadAuctions) .. (r.aheadPlus and "+" or "") .. ")|r") or ""))
         end, sort = function(r) return r.ahead end },
     { title = "Lowest", tip = "Lowest: the cheapest unit price of others in the same view, \"-\" when nobody else lists it.",
-        width = 95, text = function(r)
+        width = 90, text = function(r)
             if r.ahead == nil then return MarketText(r, "") end
             return MarketText(r, Money(r.lowest))
         end, sort = function(r) return r.lowest end },
     { title = "Profit", tip = "Profit: what the auction brings after the AH's 5% cut, less what its units cost you (what they left your bags with when you posted them, else as the item tooltip's Cost section). Red: a loss. \"-\": no cost is known.",
-        width = 110, text = function(r)
+        width = 90, text = function(r)
             if not r.profit then return GREY .. "-|r" end
             return Money(r.profit, r.profit < 0 and RED or GREEN)
         end, sort = function(r) return r.profit end },
     -- a running row's ban icon sits in this column (FRV-51, ui/AuctionsCancel.lua); its sort puts what Cancel undercut
     -- takes first
     { title = "Cancel", tip = "Cancel: the ban icon cancels this auction at the AH, one per click; a bid on it asks once more (the icon turns orange: click it again). Only at the AH, never in combat, and only an auction of the last read of your auctions (one posted since: a moment later). The deposit is not returned. Sorted by it: first the auctions Cancel undercut takes.",
-        width = 70, asc = true, text = function() return "" end, sort = function(r)
+        width = 54, asc = true, text = function() return "" end, sort = function(r)
             if r.state ~= "run" then return nil end
             if FM.AuctionsUndercut(r) then return 0 end
             return r.undercut and 1 or 2
@@ -870,7 +874,7 @@ function FM.AuctionsTooltipLines(tip, row)
                 if repost and row.cost and repost * (1 - CUT) < row.cost then
                     Line(tip, "Repost at", Money(repost) .. ORANGE .. "  under what the units cost you: hold|r")
                 elseif repost then
-                    Line(tip, "Repost at", Money(repost) .. GREY .. "  the Sell tab's List at|r")
+                    Line(tip, "Repost at", Money(repost) .. GREY .. "  FM Sell's List at|r")
                 end
             end
             -- Ahead and your units at the rate the item sold lately, against the time left (FRV-51)
@@ -946,7 +950,7 @@ end
 -- The tab's own tooltip
 function FM.AuctionsTabTip(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Auctions")
+    GameTooltip:AddLine("FM Auctions")
     GameTooltip:AddLine("Your auctions of this character: running ones with how much time they have left and whether someone lists under you, sold ones (green) until you open your mailbox after their money came, expired ones (red) until you open it. Read each time you open the Auction House, with your posts since and what the AH tells you while you are online.", 1, 1, 1, true)
     GameTooltip:Show()
 end

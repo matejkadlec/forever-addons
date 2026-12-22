@@ -1,6 +1,7 @@
 local _, FM = ...
 
--- The Sell tab of the marketplace (FRV-50, Epic FRV-46): what you hold in your bags that can go to the AH, with the
+-- "FM Sell", the Sell tab in the Auction House window (FRV-50, Epic FRV-46; until 1.217 a tab of the marketplace, FRV-808; its
+-- page: ui/ah/SellPage.lua): what you hold in your bags that can go to the AH, with the
 -- price to list at, posted from the table. Its columns, rows, row tooltip, texts and the post bar are FM fields here
 -- (the marketplace's files in ui/table/ have only the branches that call them). Loaded before them.
 --   * Rows: one per item in your bags that is not soulbound and can go to the AH (FM.NeverSellable: no bind on pickup,
@@ -69,6 +70,14 @@ local LENGTHS = { 2, 3, 1 } -- the length menu: 8h, 24h, 2h
 local PAGE_WAIT = 3       -- seconds Blizzard's Sell page has for its answer before the tab checks the price itself (FRV-733)
 local MOVED_WAIT = 0.5    -- seconds Post takes no click after an answer changed its price
 local PRICE_NAME = "ForeverMarketSellPrice" -- MoneyInputFrameTemplate names its boxes after its frame
+
+-- FM Sell's page: its view (nil before the first Auction House), and whether it shows
+local function Page()
+    return FM.AHPageView and FM.AHPageView("sell") or nil
+end
+local function Shows()
+    return FM.AHPageShown ~= nil and FM.AHPageShown() == "sell"
+end
 
 -- selected = the id of the selected row; form = the post bar's values for it ({ id, key, units, price, duration,
 -- priceSet = the price was typed }); post = the post on its way; confirm = a post the server wants confirmed; armed =
@@ -177,7 +186,7 @@ local function Holdings()
         S.nameWait, S.nameTries = true, (S.nameTries or 0) + 1
         C_Timer.After(1, function()
             S.nameWait, S.holdings = nil, nil
-            if FM.TableTabShown and FM.TableTabShown() == "sell" and FM.RefreshTable then FM.RefreshTable() end
+            if Shows() and FM.RefreshTable then FM.RefreshTable(Page()) end
         end)
     end
     return out
@@ -344,27 +353,25 @@ local function LengthWhy(row)
 end
 
 -- The columns' width: the listings panel takes the rest of the window (FRV-734, ui/table/)
-FM.SELL_LIST_W = 644
+FM.SELL_LIST_W = 515 -- (its columns together)
 
 FM.SELL_COLUMNS = {
     -- the eye of a price watch after the name (FRV-145)
-    { title = "Item", width = 180, align = "LEFT",
+    { title = "Item", width = 170, align = "LEFT",
         text = function(r) return QualityName(r.key, r.name) .. (FM.WatchMark and FM.WatchMark(r.key) or "") end,
         sort = function(r) return r.name or Name(r.key) end },
     { title = "Units", tip = "Units: what you hold of it in your bags (the bank's in the row tooltip: they can't be posted from there).",
-        width = 52, text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
+        width = 45, text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
     { title = "List at", tip = "List at: the price per unit to list at, the marketplace's rule in every tab: 1c under the cheapest auction of others (never under 1s for an item that does not stack), never under your own cheapest auction. In a risen market, with the cheapest auction over the item's average of the last 7 days: half way between the two, never over 150% of that average. An \"of the ...\" variant: the same on its own listings. Orange: the cheapest listing is under 80% of the usual price, the market is low today, or an estimate from the other variants (the row tooltip tells which). Selecting a row at the AH checks its price.",
-        width = 92, text = function(r)
+        width = 85, text = function(r)
             return Money(r.listAt, (r.low or r.estimate) and ORANGE or nil)
         end, sort = function(r) return r.listAt end },
-    { title = "Length", tip = "Length: 2h or 8h, the one that leaves more: 2h when the margin is small against the deposit an unsold listing loses (the row tooltip says why), or the one length of Settings > Marketplace > Sell tab length. 24h only when you choose it. The bar below can change it for one post.", width = 64,
+    { title = "Length", tip = "Length: 2h or 8h, the one that leaves more: 2h when the margin is small against the deposit an unsold listing loses (the row tooltip says why), or the one length of Settings > Marketplace > Sell tab length. 24h only when you choose it. The bar below can change it for one post.", width = 50,
         text = function(r) return Hours(r.duration) end, sort = function(r) return HOURS[r.duration] end },
-    { title = "Deposit", tip = "Deposit: what listing all units for that length costs, back when they sell (the AH's own calculator at the AH, an estimate away from it).",
-        width = 80, text = function(r) return Money(r.deposit) end, sort = function(r) return r.deposit end },
-    { title = "You get", tip = "You get: all units at List at, after the AH's 5% cut.", width = 90, default = true,
+    { title = "You get", tip = "You get: all units at List at, after the AH's 5% cut.", width = 85, default = true,
         text = function(r) return Money(r.youGet) end, sort = function(r) return r.youGet end },
     { title = "Profit", tip = "Profit: You get less the gold these units cost (your purchases, the materials of your crafts, a vendor's price; looted or gathered units and units held before Forever Marketplace count at no cost), as the item tooltip shows. Red: listing at this price loses money. \"-\": what they cost is not known yet.",
-        width = 86, text = function(r)
+        width = 80, text = function(r)
             if not r.profit then return GREY .. "-|r" end
             return Money(r.profit, r.profit < 0 and RED or GREEN)
         end, sort = function(r) return r.profit end }
@@ -795,7 +802,7 @@ end
 
 local function UpdateBar()
     local bar = S.bar
-    if not (bar and bar:IsShown()) then return end
+    if not (bar and bar:IsVisible()) then return end
     Holdings() -- (the selected row's id follows a new reading of the bags)
     local id = S.selected
     local row = RowOf(id)
@@ -878,19 +885,41 @@ function FM.SellSelect(id)
     if S.post then return end
     Choose(id)
     if not FreshAge(id) then Check(id) end
-    if FM.RefreshTable then FM.RefreshTable() else UpdateBar() end
+    if FM.RefreshTable then FM.RefreshTable(Page()) else UpdateBar() end
+end
+
+-- Whether the list has the row of an id now
+local function Listed(id)
+    for _, row in ipairs(FM.TableRowsOf("sell", nil, Page()) or {}) do
+        if row.id == id then return true end
+    end
+    return false
 end
 
 -- An item of your bags was given to the AH's Sell page (FRV-733): its row is the bar's, as after a click on it, whether the
 -- tab shows or not; nothing opens or switches. Blizzard's page searches the item itself, so its answer prices the row; when
 -- none came in PAGE_WAIT seconds the tab checks it, as long as it shows. An item without a row in the table (it can't be
--- sold, or is filtered out) selects nothing
-function FM.SellSelectLink(link)
+-- sold, or is filtered out) selects nothing. back: one of our tabs showed until that click (FRV-808), so FM Sell comes back in
+-- place of Blizzard's page, with the item's row also when its search hid it
+function FM.SellSelectLink(link, back)
     local key = FM.KeyFromLink(link)
-    if not key or S.post or not (FM.MarketEnabled() and FM.TableRowsOf) then return false end
-    local id, listed = IdOf(key, link), false
-    for _, row in ipairs(FM.TableRowsOf("sell") or {}) do listed = listed or row.id == id end
-    if not listed then return false end
+    if not key or not (FM.MarketEnabled() and FM.TableRowsOf) then return false end
+    if S.post then -- a post waits for its answer: its row stays the selected one, in front of you
+        if back then FM.AHTabSelect("sell") end
+        return false
+    end
+    local id = IdOf(key, link)
+    if not Listed(id) then
+        -- the search typed on FM Sell hides it: the item asked for wins over it
+        local page = back and Page()
+        if not (page and page.search.sell) then return false end
+        local typed = page.search.sell
+        page.search.sell = nil
+        if not Listed(id) then
+            page.search.sell = typed
+            return false
+        end
+    end
     Choose(id)
     if not FreshAge(id) then
         local await = { id = id }
@@ -898,13 +927,14 @@ function FM.SellSelectLink(link)
         C_Timer.After(PAGE_WAIT, function()
             if S.await ~= await then return end
             S.await = nil
-            if FM.TableTabShown() == "sell" and not FreshAge(id) then Check(id) end
+            if Shows() and not FreshAge(id) then Check(id) end
             UpdateBar()
         end)
     end
-    if FM.TableTabShown() == "sell" then
-        FM.RefreshTable()
-        FM.TableShowRow(id)
+    if back then FM.AHTabSelect("sell") end
+    if Shows() then
+        FM.RefreshTable(Page())
+        FM.TableShowRow(id, Page())
     end
     return true
 end
@@ -940,7 +970,7 @@ end
 -- The ids of the rows after and before one in the list as shown (its search and sort), read when its post is sent:
 -- the posted units may have left the bags by the time the AH answers (review round 1 of PR 100)
 local function Neighbours(id)
-    local list = FM.TableRowsOf and FM.TableRowsOf("sell") or {}
+    local list = FM.TableRowsOf and FM.TableRowsOf("sell", nil, Page()) or {}
     for i, row in ipairs(list) do
         if row.id == id then return list[i + 1] and list[i + 1].id, list[i - 1] and list[i - 1].id end
     end
@@ -959,7 +989,7 @@ local function SelectNext(p)
         end
     end
     if not nextID then
-        local list = FM.TableRowsOf and FM.TableRowsOf("sell") or {}
+        local list = FM.TableRowsOf and FM.TableRowsOf("sell", nil, Page()) or {}
         nextID = list[1] and list[1].id or nil
     end
     S.selected, S.form, S.armed, S.await, S.shown, S.movedAt = nextID, nil, nil, nil, nil, nil
@@ -1102,7 +1132,7 @@ end
 
 -- The bar under the list (geo: x, y of its top left in the table frame, w): line 1 the item, Units with its box and Max,
 -- Price, Length and the button, line 2 what the button does or the last post's message, right of it Deposit, You get and
--- Profit of what line 1 holds (FRV-731)
+-- Profit of what line 1 holds (FRV-731). Its parts fill the 762 px of FM Sell's page (FRV-808)
 function FM.SellCreateBar(f, geo)
     local bar = CreateFrame("Frame", nil, f)
     bar:SetPoint("TOPLEFT", f, "TOPLEFT", geo.x, geo.y)
@@ -1115,11 +1145,11 @@ function FM.SellCreateBar(f, geo)
 
     bar.title = Text(bar, "GameFontHighlight")
     bar.title:SetPoint("LEFT", bar, "TOPLEFT", 4, -12)
-    bar.title:SetWidth(274)
+    bar.title:SetWidth(166)
 
     local unitsLabel = Text(bar, "GameFontNormalSmall")
     unitsLabel:SetText("Units")
-    unitsLabel:SetPoint("LEFT", bar, "TOPLEFT", 286, -12)
+    unitsLabel:SetPoint("LEFT", bar, "TOPLEFT", 176, -12)
     local units = FM.NumberBox(bar, 5)
     units:SetSize(58, 20) -- (5 digits)
     units:SetJustifyH("RIGHT")
@@ -1149,7 +1179,7 @@ function FM.SellCreateBar(f, geo)
 
     local priceLabel = Text(bar, "GameFontNormalSmall")
     priceLabel:SetText("Price")
-    priceLabel:SetPoint("LEFT", bar, "TOPLEFT", 446, -12)
+    priceLabel:SetPoint("LEFT", bar, "TOPLEFT", 326, -12)
     local price = CreateFrame("Frame", PRICE_NAME, bar, "MoneyInputFrameTemplate")
     price:SetPoint("LEFT", priceLabel, "RIGHT", 10, 0)
     if MoneyInputFrame_SetOnValueChangedFunc then
@@ -1168,7 +1198,7 @@ function FM.SellCreateBar(f, geo)
 
     local length = CreateFrame("DropdownButton", nil, bar, "WowStyle1DropdownTemplate")
     length:SetWidth(96)
-    length:SetPoint("LEFT", bar, "TOPLEFT", 676, -12)
+    length:SetPoint("LEFT", bar, "TOPLEFT", 550, -12)
     if length.SetupMenu then
         length:SetupMenu(function(_, root)
             local function IsSelected(d) return S.form ~= nil and S.form.duration == d end
@@ -1199,12 +1229,12 @@ function FM.SellCreateBar(f, geo)
         return value, cell
     end
     local depositCell, getCell, profitCell
-    bar.deposit, depositCell = Value(466, 146, "Deposit")
-    bar.get, getCell = Value(616, 154, "You get")
-    bar.profit, profitCell = Value(774, 154, "Profit")
+    bar.deposit, depositCell = Value(352, 128, "Deposit")
+    bar.get, getCell = Value(486, 134, "You get")
+    bar.profit, profitCell = Value(626, 134, "Profit")
 
     local post = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
-    post:SetSize(130, 22)
+    post:SetSize(108, 22)
     post:SetPoint("RIGHT", bar, "TOPRIGHT", -2, -12)
     post:SetScript("OnClick", PostClicked) -- guide: sell.post
     post:SetMotionScriptsWhileDisabled(true)
@@ -1253,7 +1283,7 @@ end
 
 -- The listings panel right of the table (geo: x, top, bottom, w in the table frame; ui/Listings.lua)
 function FM.SellCreatePanel(f, geo)
-    S.panel = FM.ListingsPanel(f, geo, { cols = { 4, 112, 188 }, othersW = 250, takes = SETS_PRICE, foot = 18,
+    S.panel = FM.ListingsPanel(f, geo, { cols = { 4, 96, 160 }, othersW = 205, takes = SETS_PRICE, foot = 18,
         Click = FM.SellLineClick, Tip = FM.SellLineTip, refreshTip = "Checks the selected item's price at the Auction House again now.",
         Refresh = function()
             if not S.selected then return end
@@ -1263,13 +1293,12 @@ function FM.SellCreatePanel(f, geo)
     return S.panel
 end
 
--- The bar and the panel show on the Sell tab only
-function FM.SellShowBar(f, on)
-    local bar = S.bar
-    if not bar then return end
-    bar:SetShown(on and true or false)
-    if S.panel then S.panel:SetShown(on and true or false) end
-    if on then UpdateBar() end
+-- The page was drawn (ui/table/Render.lua): the bar and the panel with it
+function FM.SellShowBar()
+    if not S.bar then return end
+    S.bar:Show()
+    if S.panel then S.panel:Show() end
+    UpdateBar()
 end
 
 ---------------------------------------------------------------- events
@@ -1278,10 +1307,10 @@ end
 function FM.SellSearched(key)
     -- (the answer may have told that the item has variants: the rows are made again)
     if not S.post then S.holdings = nil end
-    if not (FM.TableTabShown and FM.TableTabShown() == "sell") then return end
+    if not Shows() then return end
     for _, h in pairs(Holdings()) do
         if h.key == key then
-            if FM.RefreshTable then FM.RefreshTable() end
+            if FM.RefreshTable then FM.RefreshTable(Page()) end
             return
         end
     end
@@ -1289,11 +1318,11 @@ end
 
 -- A read of your auctions came in (scan/Ledger.lua): List at follows it
 function FM.SellOwnedRead()
-    if not S.post and FM.TableTabShown and FM.TableTabShown() == "sell" and FM.RefreshTable then FM.RefreshTable() end
+    if not S.post and Shows() and FM.RefreshTable then FM.RefreshTable(Page()) end
 end
 
 local function Refresh()
-    if FM.TableTabShown and FM.TableTabShown() == "sell" and FM.RefreshTable then FM.RefreshTable() else UpdateBar() end
+    if Shows() and FM.RefreshTable then FM.RefreshTable(Page()) else UpdateBar() end
 end
 
 FM.On("BAG_UPDATE_DELAYED", function()
@@ -1367,7 +1396,7 @@ end
 -- while the bar shows)
 local function Tick()
     if S.post and GetTime() - S.post.at > POST_WAIT then PostEnded(false, "no answer from the AH in 15 seconds.") end
-    if S.bar and S.bar:IsShown() then UpdateBar() end
+    if S.bar and S.bar:IsVisible() then UpdateBar() end
 end
 FM.SellTick = Tick -- for the tests
 
@@ -1383,7 +1412,10 @@ end)
 ---------------------------------------------------------------- the AH's Sell page
 
 -- A bag item right-clicked at the AH (or dropped on its Sell page) goes to AuctionHouseFrame:SetPostItem: its row is
--- selected here too (FRV-733). Hooked once, after Blizzard's own code; nothing of its frames is changed
+-- selected here too (FRV-733). Blizzard's page came to the front with it; when one of our tabs showed until then, FM Sell comes
+-- back in its place (FRV-808). Blizzard's Sell page keeps the item in its slot (and locked in your bags) until another one is
+-- right-clicked or the AH closes: it can be posted from here all the same. Hooked once, after Blizzard's own code; nothing of
+-- its frames is changed
 local pageHooked = false
 local function HookSellPage()
     local ah = _G.AuctionHouseFrame
@@ -1394,7 +1426,9 @@ local function HookSellPage()
         local okValid, valid = pcall(loc.IsValid, loc)
         if not (okValid and valid == true) then return end
         local ok, link = pcall(C_Item.GetItemLink, loc)
-        if ok and type(link) == "string" and not FM.IsSecret(link) then FM.SellSelectLink(link) end
+        if ok and type(link) == "string" and not FM.IsSecret(link) then
+            FM.SellSelectLink(link, FM.AHPageLeft ~= nil and FM.AHPageLeft() ~= nil)
+        end
     end)
 end
 FM.On("PLAYER_LOGIN", HookSellPage)

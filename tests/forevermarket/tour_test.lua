@@ -161,7 +161,7 @@ H.test("tour: placeholders read the help source: a bound key or its command, a c
     local groups = FM.TourText("{groups}", w)
     local lines = 0
     for _ in groups:gmatch("[^\n]+") do lines = lines + 1 end
-    H.eq(lines, 4, "four group lines")
+    H.eq(lines, 3, "three group lines: the strip's")
     H.eq(groups:find("^Market: what to do with your gold now") ~= nil, true, "each after its group's name")
     local out, missing = FM.TourText("{key:NO_SUCH} {click:no.such} {tab:nosuch} {what:ever}", w)
     H.same(missing, { "{key:NO_SUCH}", "{click:no.such}", "{tab:nosuch}", "{what:ever}" }, "unknown ones are reported")
@@ -186,7 +186,7 @@ H.test("tour: placeholders read the help source: a bound key or its command, a c
     for _, tab in ipairs(FM.TableGroupTabs("character")) do hidden[tab.id] = false end
     FM.GetSettings().tableTabs = hidden
     local shown, all = FM.TourShownGroups()
-    H.same({ #shown, all }, { 3, 4 }, "three groups of four")
+    H.same({ #shown, all }, { 2, 3 }, "two groups of three")
     groups = FM.TourText("{groups}", w)
     H.same({ groups:find("Character:", 1, true), groups:find("Overview:", 1, true) ~= nil }, { nil, true },
         "the hidden group's line left out")
@@ -454,7 +454,7 @@ H.test("tour: the marketplace chapter: the status, the groups, the rows with the
         { "bottom", "top" }, "end", "Next" }, "the status line, the bubble under it at its right end")
     FM.TourNext(tour, w)
     view = FM.TourView(tour, w)
-    H.same({ view.step, view.anchor, view.title, view.align }, { "tabs", "table.tabs", "Four groups of tabs", "center" },
+    H.same({ view.step, view.anchor, view.title, view.align }, { "tabs", "table.tabs", "Three groups of tabs", "center" },
         "the tabs")
     w.groupsHidden = true
     H.eq(FM.TourView(tour, w).title, "Groups of tabs", "a group hidden in Settings > Tabs: no count")
@@ -1045,7 +1045,7 @@ H.test("tour: /fm tour at a tab that is not selected or shows only at the AH say
             TabSteps(FM)
             -- the marketplace shown on another tab; its strip: Picks and Latest, Sell only at the AH
             FM.TableUI = { TAB_BY_ID = { picks = { id = "picks", label = "Picks" }, latest = { id = "latest", label = "Latest" },
-                sell = { id = "sell", label = "Sell", ahOnly = true } } }
+                sell = { id = "sell", label = "FM Sell", ahPage = true } } }
             FM.TableTabChecked = function() return true end
             FM.TableTabVisible = function(id) return id ~= "sell" or FM.ahOpen == true end
             FM.TableShown = function() return true end
@@ -1070,7 +1070,7 @@ H.test("tour: /fm tour at a tab that is not selected or shows only at the AH say
     H.eq(FM.TourBubble.Shown(), false, "it waits for the AH")
     env.clock = env.clock + 11 -- past the 10 s in which /fm tour again starts it from the beginning
     FM.TourCommand("")
-    H.same({ FM.Tour().step, env.printed[#env.printed]:find("Tour: open the Auction House for the Sell tab to go on.", 1,
+    H.same({ FM.Tour().step, env.printed[#env.printed]:find("Tour: open the Auction House for the FM Sell tab to go on.", 1,
         true) ~= nil }, { "s", true }, "/fm tour says to open the AH for Sell")
     FM.TourCommand("")
     H.eq(FM.Tour().step, "a", "again within 10 s: from the beginning")
@@ -1083,7 +1083,7 @@ H.test("tour: a step on an Auction House tab selects it again after the AH close
         function(FM)
             TabSteps(FM)
             FM.TableUI = { TAB_BY_ID = { picks = { id = "picks", label = "Picks" },
-                sell = { id = "sell", label = "Sell", ahOnly = true } } }
+                sell = { id = "sell", label = "FM Sell", ahPage = true } } }
             FM.TableTabChecked = function() return true end
             FM.TableTabVisible = function(id) return id ~= "sell" or FM.ahOpen == true end
             FM.TableShown = function() return true end

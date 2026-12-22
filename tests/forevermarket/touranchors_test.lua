@@ -182,9 +182,9 @@ local function Scene(spec)
 end
 
 -- The scene a step shows at its anchor in: the windows its needs ask for and its anchor's own window (the id's first
--- part), the Auction House for a step on one of its tabs (ahOnly: the set of their ids), before the first scan for a
+-- part), the Auction House for a step on one of its tabs (ahTabs: the set of their ids), before the first scan for a
 -- step that waits for it
-local function SceneOf(step, ahOnly)
+local function SceneOf(step, ahTabs)
     local spec = {}
     for _, need in ipairs(step.needs or {}) do
         local tab, page = need:match("^tab:(.+)$"), need:match("^page:(.+)$")
@@ -192,7 +192,7 @@ local function SceneOf(step, ahOnly)
             spec.ah, spec.page = true, page
         elseif tab then
             spec.table = tab
-            spec.ah = spec.ah or ahOnly[tab] -- the strip shows Sell and Auctions at the Auction House only
+            spec.ah = spec.ah or ahTabs[tab] -- a tab of the Auction House window
         elseif need == "table" then
             spec.table = spec.table or true
         elseif need ~= "idle" then
@@ -268,11 +268,11 @@ end)
 H.test("tour anchors: each step's anchor, fallback and window are on screen in the windows it needs, and it shows there", function()
     local FM = Load()
     local checked = 0
-    local ahOnly = {}
-    for _, tab in ipairs(FM.TableUI.TABS) do ahOnly[tab.id] = tab.ahOnly and true or nil end
+    local ahTabs = {}
+    for _, tab in ipairs(FM.TableUI.TABS) do ahTabs[tab.id] = tab.ahPage and true or nil end
     for _, step in ipairs(FM.TOUR_STEPS) do
         if step.anchor then
-            local spec = SceneOf(step, ahOnly)
+            local spec = SceneOf(step, ahTabs)
             local anyTab = spec.table == true and step.missing ~= "float"
             if spec.snipe then
                 -- the sniper window at the Auction House and away from it
@@ -282,7 +282,7 @@ H.test("tour anchors: each step's anchor, fallback and window are on screen in t
                     Check(SFM, env, step, ah and "the sniper at the AH" or "the sniper away from the AH")
                 end
             elseif anyTab then
-                -- on every tab the strip shows, the Auction House's tabs too
+                -- on every tab the strip shows, at the Auction House
                 spec.ah = true
                 local SFM, env = Scene(spec)
                 local strip, tabs, shown = SFM.TourWorld().tabs, 0, 0

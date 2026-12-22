@@ -3,6 +3,7 @@
 -- from the AddOn itself (AH.FILES: every file of ForeverMarket.toc, the library too). On top of UI.Install.
 --   AH.Frame(env)   makes the window (shown); the test fires AUCTION_HOUSE_SHOW
 --   AH.Reopen(env)  closes it and opens it again as the client does: on Blizzard's Buy page
+--   ah.Give         what SetPostItem does with the item once Blizzard's Sell page shows
 --   AH.Leave(env)   a click on Blizzard's own Buy tab: our page hides
 --   AH.Row(env)     the labels of the library's tabs that show, left to right by their anchors
 -- What the real window draws and whether the client stays free of taint is in-game QA.
@@ -33,7 +34,7 @@ function AH.Frame(env)
         end
         ah.Tabs[i] = tab
     end
-    local modes = { Buy = { "BrowseResultsFrame" }, Auctions = { "AuctionsFrame" } }
+    local modes = { Buy = { "BrowseResultsFrame" }, ItemSell = { "ItemSellFrame" }, Auctions = { "AuctionsFrame" } }
     env.AuctionHouseFrameDisplayMode = modes
     ah.displayMode = modes.Buy
     ah.title = "Auction House"
@@ -43,6 +44,11 @@ function AH.Frame(env)
     end
     function ah:GetDisplayMode() return self.displayMode end
     function ah:SetTitle(text) self.title = text end
+    -- a right-click on a bag item: Blizzard's Sell page first, then the item into its slot and its search (Give: the test's)
+    function ah:SetPostItem(location)
+        self:SetDisplayMode(modes.ItemSell)
+        if self.Give then self.Give(location) end
+    end
     return ah
 end
 

@@ -14,7 +14,7 @@ local Geometry = require("geometry")
 
 local ADDON = "addons/ForeverMarket"
 local FILES = AH.FILES -- every file of the .toc, the tab library too
-local TABS = { "picks", "latest", "flips", "sell", "auctions", "learn", "learn:levelup", "farm", "upgrades", "perf",
+local TABS = { "picks", "latest", "flips", "learn", "learn:levelup", "farm", "upgrades", "perf",
     "database", "database:watch", "database:favs", "database:favs:gear", "database:ignored", "database:ignored:gear" }
 
 local function Timers(env)
@@ -174,7 +174,7 @@ local function EachState(FM, env, fn)
         end
         fn(id)
     end
-    -- the page in the Auction House window (FRV-806), the marketplace closed: each of its lists' kinds of rows
+    -- the pages in the Auction House window (FRV-806, FRV-808), the marketplace closed: each with a long row
     T.view.frame:Hide()
     H.eq(FM.AHTabSelect("buy"), true, "(FM Buy)")
     env.Settle()
@@ -184,6 +184,16 @@ local function EachState(FM, env, fn)
         cheapest = 99999999, live = true } }
     T.Render(page)
     fn("FM Buy, a long row")
+    for _, id in ipairs({ "sell", "auctions" }) do
+        H.eq(FM.AHTabSelect(id), true, "(" .. id .. ")")
+        env.Settle()
+        fn("FM " .. id)
+        page = FM.AHPageView(id)
+        page.rowsCache = { { key = KEY, id = KEY, name = LONG, units = 99999, listAt = 99999999, duration = 2, youGet = 9999999999,
+            deposit = 99999999, profit = 9999999999, profitUnits = 99999, unit = 99999999, total = 99999, state = "running" } }
+        T.Render(page)
+        fn("FM " .. id .. ", a long row")
+    end
     T.view.frame:Show()
     for _, dialog in ipairs(Dialogs(FM, env)) do
         dialog[2]()
@@ -196,7 +206,7 @@ H.test("no text reaches past its window, on any tab, in any dialog and in the sn
     local FM, env = Load()
     LongData(FM, env)
     EachState(FM, env, function(where) NoneOver(FM, where) end)
-    H.eq(#FM.LayoutWindows(), 2 + #Dialogs(FM, env), "every window was made, FM Buy's page too")
+    H.eq(#FM.LayoutWindows(), 4 + #Dialogs(FM, env), "every window was made, the Auction House window's pages too")
 end)
 
 H.test("the same with every text a very long one", function()
@@ -254,9 +264,11 @@ H.test("no font string of a window can grow with its text", function()
             EachText(window, false, function(fs)
                 if Geometry.Bounded(fs) or fs.ofButton then return end -- (a button's label: the client's own)
                 local parent = fs:GetParent()
-                -- FM Buy's page is made with the Auction House and drawn when its tab is selected: looked at once it has a text
-                local page = FM.AHPageView("buy")
-                if page and window == page.frame and (fs.text or "") == "" then return end
+                -- a page of the Auction House window is made with it and drawn when its tab is selected: looked at once it has a text
+                for _, id in ipairs({ "buy", "sell", "auctions" }) do
+                    local page = FM.AHPageView(id)
+                    if page and window == page.frame and (fs.text or "") == "" then return end
+                end
                 if (fs == parent.TitleText or fs == parent.CharCount) and (fs.text or "") == "" then return end -- a template's
                 local made = fs.madeAt:match("^[^ ]+")
                 if (lines[made] or ""):find("local probe", 1, true) then return end -- measures texts, shows none

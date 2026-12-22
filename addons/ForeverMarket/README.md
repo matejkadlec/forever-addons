@@ -45,7 +45,7 @@ Only prices of your own realm and faction are used, and only what the AddOn saw 
 
 ## The marketplace
 
-`U`, `/fm`, or `FM: table` in the Auction House's title bar. Its tabs sit at the bottom edge in four colored groups. Settings > Tabs hides the ones you do not use.
+`U`, `/fm`, or `FM: table` in the Auction House's title bar. Its tabs sit at the bottom edge in three colored groups; the Auction House group's are in the Auction House window, right of Blizzard's own. Settings > Tabs hides the ones you do not use.
 
 | Group | Tab | What it shows | It fills |
 | --- | --- | --- | --- |
@@ -53,8 +53,8 @@ Only prices of your own realm and faction are used, and only what the AddOn saw 
 | Market | **Craft** | Every recipe you know (and, if you like, those still to learn) with what a craft earns per hour and per gold; Mining's smelts too, without opening a window | After the first scan, with your recipes read |
 | Market | **Flip** | Items to buy and list again: cheap listings, markets under their usual price, and items vendors sell for less than the Auction House pays | After about a day of prices; vendor flips from the fourth day, from vendors you opened |
 | Auction House | **FM Buy** (in the Auction House window) | What to buy (the plan's purchases, flips, your Favorites, Watchlist and own lists, a search) with live prices that stay while you buy | Only while the Auction House is open |
-| Auction House | **Sell** | What you hold with a price to list at, posted from the table | Only while the Auction House is open |
-| Auction House | **Auctions** | Your auctions: running, sold and expired, which are undercut and by how much; cancel them from here | Only while the Auction House is open; sold and expired ones stay until you open your mailbox |
+| Auction House | **FM Sell** (in the Auction House window) | What you hold with a price to list at, posted from the table | Only while the Auction House is open |
+| Auction House | **FM Auctions** (in the Auction House window) | Your auctions: running, sold and expired, which are undercut and by how much; cancel them from here | Only while the Auction House is open; sold and expired ones stay until you open your mailbox |
 | Character | **Learn** | Every recipe still to learn, what it costs, after how many crafts (and days) it pays back and where to get it; a recipe behind a reputation with the AH turn-ins that buy the standing, a pattern that only drops with its chance ("1 in 25 kills") when Forever Drop Tables Data is installed. Its dropdown shows **Level up** instead: a route from your skill in a profession to a target skill, Profitable, Cheapest, Balanced or Fastest, which recipe from which skill to which, its crafts, materials and what comes back | With your recipes read and the trainers and vendors you opened once |
 | Character | **Farm** | Farming areas: places where many mobs worth killing stand together, ranked by the gold of an ordinary hour from their drops and your own kills, with the mobs to skip, how many spots like it the zone has and a warning where elites are near; rare drops apart as Luck, one line per zone with By zone; after 30 minutes of kills in an area your own pace there ("Only what I measured" lists those); herb nodes and ore veins from your own gathers (20 or more of a node in one zone, with your Herbalism or Mining). The Elites checkbox adds elites, also those with only a few spawn points in their zone, as Un'Goro's devilsaurs: a Route row of their own, at most the kills their points give back. The Dungeons checkbox adds the dungeons you ran alone twice or more, with your gold and runs per hour, and the mobs of dungeons | Needs Questie for the areas (TomTom for the arrows) |
 | Character | **Upgrades** | Gear on the Auction House that beats what you wear: the biggest upgrade (BIS) or the best deal (BCS) of each slot, weapons by what both your hands hold | Needs Pawn |

@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- Cancelling your auctions from the Auctions tab (FRV-51, on FRV-136's tab, ui/Auctions.lua): a ban icon in the Cancel
+-- Cancelling your auctions from FM Auctions (FRV-51, on FRV-136's tab, ui/Auctions.lua): a ban icon in the Cancel
 -- column of each running row and a bar above the list with Undercut scan and Cancel undercut. Its frames, texts and
 -- clicks are FM fields here (the marketplace's files in ui/table/ have only the lines that call them). Loaded after
 -- ui/Auctions.lua, before ui/table/. Only the idea of Auctionator's Cancelling tab, none of its code (All Rights
@@ -53,7 +53,7 @@ local TICK = 0.2        -- Undercut scan's steps, the cancels' wait and the thro
 local ANSWER_WAIT = 1.5 -- seconds the scan's end waits for answers to be stored (scan/Search.lua keeps one 0.6 s later)
 local REDRAW = 1        -- the buttons' states while the bar shows (the throttle has no event when it gets busy)
 local ICON = 16         -- the ban icon's size
-local ICON_RIGHT = -27  -- its center in the Cancel column (70 wide, at the row's right end)
+local ICON_RIGHT = -27  -- its center in the Cancel column (54 wide, at the row's right end)
 local CIRCLE_MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 
 -- The ban icon's colors: red, orange while a bid's second click waits, grey while it cannot cancel
@@ -174,7 +174,7 @@ end
 -- The auction Cancel undercut takes now (the first of the list as shown that FM.AuctionsUndercut takes and has no
 -- cancel on its way), else nil and why there is none
 local function NextUndercut()
-    local list = FM.TableRowsOf and FM.TableRowsOf("auctions") or nil
+    local list = FM.TableRowsOf and FM.TableRowsOf("auctions", nil, FM.AHPageView and FM.AHPageView("auctions")) or nil
     if not list then list = (FM.AuctionsRows()) end
     local old, pending = 0, 0
     for _, row in ipairs(list) do
@@ -308,12 +308,14 @@ local function ScanClicked()
     end
 end
 
--- The pointer is over a row of the table (the rows lie one under the other, no gap between them)
+-- The pointer is over a row of FM Auctions (the rows lie one under the other, no gap between them); the rows of the
+-- marketplace have such an icon too, never shown
 local function ListHovered()
-    if not (FM.TableTabShown and FM.TableTabShown() == "auctions") then return false end
+    if not (FM.AHPageShown and FM.AHPageShown() == "auctions") then return false end
+    local page = FM.AHPageView("auctions")
     for _, icon in ipairs(S.icons) do
         local b = icon:GetParent()
-        if b and b:IsVisible() and b:IsMouseOver() then return true end
+        if b and b.tableView == page and b:IsVisible() and b:IsMouseOver() then return true end
     end
     return false
 end
@@ -349,7 +351,7 @@ end
 -- The bar's buttons and the shown rows' icons
 local function Update()
     local bar = S.bar
-    if not (bar and bar:IsShown()) then return end
+    if not (bar and bar:IsVisible()) then return end
     local why = Blocked()
     local c = S.scan
     if c then
@@ -581,12 +583,11 @@ function FM.AuctionsCreateBar(f, geo)
     return bar
 end
 
--- The bar shows on the Auctions tab only
-function FM.AuctionsShowBar(f, on)
-    local bar = S.bar
-    if not bar then return end
-    bar:SetShown(on and true or false)
-    if on then Update() end
+-- The page was drawn (ui/table/Render.lua): the bar with it
+function FM.AuctionsShowBar()
+    if not S.bar then return end
+    S.bar:Show()
+    Update()
 end
 
 ---------------------------------------------------------------- events

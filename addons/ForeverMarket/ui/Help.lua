@@ -124,10 +124,10 @@ function BUILD.steps(lines)
     end
 end
 
--- The four groups in their colors, one line per tab in the strip's order with what it needs, then the lists of Items
+-- The groups of tabs in their colors (the Auction House window's too), one line per tab in their order with what it needs, then the lists of Items
 function BUILD.tabs(lines)
     local tabs = FM.GUIDE.tabs
-    for _, group in ipairs(FM.TableTabGroups and FM.TableTabGroups() or {}) do
+    for _, group in ipairs(FM.TableTabGroups and FM.TableTabGroups(true) or {}) do
         Head(lines, group.name, group.color)
         local about = FM.GUIDE.groups[group.id]
         if about then Note(lines, about.text) end

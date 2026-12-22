@@ -1,7 +1,7 @@
 local _, FM = ...
 
--- Forever Marketplace's own tabs in Blizzard's Auction House window, "FM Buy" and the ones to come (FRV-806), and
--- Auctionator's tabs next to them (FRV-807). A page is a view of the marketplace's table (T.CreateView) on a frame in the
+-- Forever Marketplace's own tabs in Blizzard's Auction House window, "FM Buy" (FRV-806), "FM Sell" and "FM Auctions" (FRV-808),
+-- and Auctionator's tabs next to them (FRV-807). A page is a view of the marketplace's table (T.CreateView) on a frame in the
 -- Auction House window; LibAHTab (embedded, MIT, Libs/LibAHTab-1-0; Auctionator uses the same library) makes its tab, right of
 -- Blizzard's.
 --   * Nothing here writes a field onto AuctionHouseFrame or its children, adds to its Tabs or calls its SetDisplayMode: a tab
@@ -12,6 +12,7 @@ local _, FM = ...
 --   * With one of ours in the row Auctionator's four are hidden, else shown (only those hidden here). Its pages stay: a
 --     hidden tab of its own that gets selected (its default tab, Alt+click on a bag item) hands over to ours for the same
 --     job, ours to its when the setting is checked (HandOver)
+--   * The pages are made together, at the first Auction House that shows one of them, so their tabs keep their order
 --   * The library anchors each tab to the one made before it, so a hidden one would leave a gap: CloseRow anchors those that
 --     show side by side. It changes nothing (and none of Auctionator's is hidden) when the tabs are not laid out as the
 --     library's version 5 does it
@@ -22,6 +23,8 @@ local pairs = pairs
 local pcall = pcall
 local tostring = tostring
 local math_abs = math.abs
+
+local T = FM.TableUI
 
 local LIBRARY = "LibAHTab-1-0"
 local OFFSET = 3 -- the library's gap between two tabs on this client (its OFFSET_X)
@@ -38,10 +41,43 @@ local hidden = {} -- [button of Auctionator's] = true while it is hidden here
 local placed = {} -- [tab button] = what CloseRow anchored it to
 local applied     -- the settings as FM.AHTabsApply last had them
 local hooked, making, handing = false, false, false
+local left = {} -- the page of ours that hid last while the window was open: { id, at = GetTime() }
 
--- A page (ui/ah/BuyPage.lua)
+-- Blizzard's window is 800 x 538: its portrait takes the top left corner (the search box starts right of it), its gold the
+-- bottom left one (the footer starts right of it)
+local PAGE_W, PAGE_H = 790, 538
+local PORTRAIT, MONEY = 64, 170 -- where the search box and the footer start
+local SEARCH_Y = -28
+local ROWS = 19 -- of the table's height: the list's, a line above it and a bar under it
+
+-- A page (ui/ah/BuyPage.lua, SellPage.lua, AuctionsPage.lua)
 function FM.AHPage(page)
     pages[#pages + 1] = page
+end
+
+-- The view a page starts with: tab id's list on a frame in the window ah, with its search box, its footer and the dark ground
+-- of the marketplace's window under the list and the bar. line: the list has a line above its header. Second value: where the
+-- page's own parts go (lineY = that line's center, top = the header's top, barY = the top of a bar in the last two rows, w)
+function T.CreatePage(ah, id, line)
+    local top, row = -83, T.ROW_H
+    local geo = { lineY = -68, top = top + 24 - (line and row or 0), barY = top - (ROWS - 2) * row - 2, w = PAGE_W - 28 }
+    local v = T.CreateView(ah, id, { w = PAGE_W, rows = ROWS, top = top, lineY = geo.lineY, footerX = MONEY })
+    local f = v.frame
+    f:SetSize(PAGE_W, PAGE_H)
+    f:SetPoint("TOPLEFT", ah, "TOPLEFT", 4, 0)
+    f.footer:ClearAllPoints()
+    f.footer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", MONEY, 11)
+    local ground = CreateFrame("Frame", nil, f, "InsetFrameTemplate")
+    ground:SetFrameLevel(f:GetFrameLevel())
+    ground:SetPoint("TOPLEFT", f, "TOPLEFT", 6, geo.top + 1)
+    ground:SetPoint("BOTTOMRIGHT", f, "TOPLEFT", PAGE_W - 6, geo.barY - 46)
+    T.CreateSearch(v, PORTRAIT, SEARCH_Y)
+    f:SetScript("OnShow", function()
+        FM.EnsureTrade() -- the prices and lists of the trade pass, also when the marketplace was not opened yet
+        FM.RefreshTable(v)
+    end)
+    FM.LayoutWindow(f) -- its texts are looked at like the other windows' (FRV-793)
+    return v, geo
 end
 
 local function PageOf(id)
@@ -134,6 +170,9 @@ local function MakePage(lib, page, ah)
     local ok, err = pcall(function()
         local view = page.Make(ah)
         lib:CreateTab(page.tabId, view.frame, page.text, page.title)
+        view.frame:HookScript("OnHide", function(self)
+            if FM.ahOpen and not self:IsShown() then left.id, left.at = page.id, GetTime() end
+        end)
         page.view, page.button = view, lib:GetButton(page.tabId)
     end)
     making = false
@@ -163,10 +202,11 @@ function FM.AHTabsApply()
         hooksecurefunc(lib, "SetSelected", function() HandOver(lib) end)
     end
     applied = Wanted()
-    local ours = false
+    local ours, any = false, false
+    for _, page in ipairs(pages) do any = any or FM.AHTabOn(page.id) end
     for _, page in ipairs(pages) do
         local on = FM.AHTabOn(page.id)
-        if on and not page.button then MakePage(lib, page, ah) end
+        if any and not page.button then MakePage(lib, page, ah) end
         if page.button then
             page.button:SetShown(on)
             ours = ours or on
@@ -221,6 +261,12 @@ function FM.AHPageShown()
         if page.view and Visible(page.view.frame) then return page.id end
     end
     return nil
+end
+
+-- The id of the page of ours that hid in this very moment, nil for none: what showed before Blizzard's own page took its place
+-- (its SetPostItem, ui/Sell.lua)
+function FM.AHPageLeft()
+    return FM.ahOpen and left.id and left.at == GetTime() and FM.AHPageShown() == nil and left.id or nil
 end
 
 FM.On("AUCTION_HOUSE_SHOW", function() FM.AHTabsApply() end)

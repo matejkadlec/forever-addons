@@ -1,9 +1,8 @@
 local _, FM = ...
 
 -- The market table (/fm, the key U, the "FM: table" button at the AH, or the settings panel).
--- Blizzard's tabs at the window's bottom edge (FRV-25), in four colored groups with a wider gap between them (FRV-329):
--- Market (Picks, Craft, Flip with its Vendor flips, FRV-327) | Auction House (Sell, ui/Sell.lua, FRV-50; Auctions,
--- ui/Auctions.lua, FRV-136; shown only while the AH is open) | Character (Learn, Farm, Upgrades; Upgrades' columns,
+-- Blizzard's tabs at the window's bottom edge (FRV-25), in three colored groups with a wider gap between them (FRV-329):
+-- Market (Picks, Craft, Flip with its Vendor flips, FRV-327) | Character (Learn, Farm, Upgrades; Upgrades' columns,
 -- filters and texts in ui/Upgrades.lua) | Overview (Profit, a graph of your Realized result, ui/Performance.lua; Items, every
 -- item with prices, FRV-77: ui/Database.lua, trade/Database.lua, whose dropdown shows the Watchlist (ui/Watch.lua),
 -- Favorites or Ignored instead, FRV-328). Settings > Tabs hides any tab (FRV-330).
@@ -219,7 +218,7 @@ function FM.OwnedCount(key)
     return all, sellable
 end
 
--- The width of a tab's list where a listings panel takes the right of the window: Buy (FRV-97) and Sell (FRV-734); nil:
+-- The width of a tab's list where a listings panel takes the right of the page: Buy (FRV-97) and Sell (FRV-734); nil:
 -- the list fills it
 function T.ListWidth(tab, v)
     local own = (v or view).listW

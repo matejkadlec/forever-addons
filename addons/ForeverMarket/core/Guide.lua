@@ -28,9 +28,9 @@ GUIDE.tabs = {
         needs = "about a day of prices, and for Vendor flips the vendors you opened once" },
     buy = { text = "A tab of the Auction House window: what to buy (the plan's AH purchases, flips, your favorites, watches and own lists, a search) with live prices that stay while you buy.",
         needs = "the Auction House open" },
-    sell = { text = "What you hold with a price to list at, posted from the table.",
+    sell = { text = "A tab of the Auction House window: what you hold with a price to list at, posted from the table.",
         needs = "the Auction House open" },
-    auctions = { text = "Your auctions on this character: running, sold and ended ones, with Undercut and Ahead.",
+    auctions = { text = "A tab of the Auction House window: your auctions on this character: running, sold and ended ones, with Undercut and Ahead.",
         needs = "the Auction House open, and your mailbox for sold and expired ones" },
     learn = { text = "Every recipe the character chosen left of Refresh can still learn, with what it costs and how it pays back; a recipe behind a reputation with the turn-ins that buy the standing. Its dropdown shows Level up instead.",
         needs = "your recipes read, and the trainers and vendors you opened once" },
@@ -56,10 +56,10 @@ GUIDE.lists = { "watch", "favs", "ignored" }
 -- The lists of the other tabs, the help page's lines under their tab: Learn's Level up (FRV-539)
 GUIDE.tabLists = { learn = { "levelup" } }
 
--- One line per group of the tab strip (TAB_STRIP.groups): what the group's tabs are for
+-- One line per group of tabs (FM.TableTabGroups(true)): what the group's tabs are for
 GUIDE.groups = {
     market = { text = "What to do with your gold now: the plan, crafts and flips." },
-    ah = { text = "What to buy, what you can post and what you have listed, only while the Auction House is open." },
+    ah = { text = "Tabs of the Auction House window, right of its own: what to buy, what you can post and what you have listed." },
     character = { text = "Recipes to learn, areas to farm and gear to buy." },
     overview = { text = "Your profit, and every item with its prices." },
 }
@@ -183,18 +183,18 @@ GUIDE.clicks = {
     { id = "buy.level", section = "market", where = "A price of a stackable item in FM Buy's listings panel", keys = "LMB", hint = "buy down to this price",
         text = "Sets the bar to buy down to this price: all units up to it, at most what the row still needs (Shift held: all of them), and the price as Up to." },
     { id = "sell.bag", section = "market", where = "An item in your bags at the Auction House", keys = "RMB",
-        text = "Blizzard's Sell page takes the item as always, and its row on Sell is selected too, with its price checked." },
-    { id = "sell.refresh", section = "market", where = "Sell's listings panel", keys = "Refresh",
+        text = "Its row on FM Sell is selected and its price checked. With one of Forever Marketplace's tabs in front FM Sell shows, else Blizzard's Sell page as always." },
+    { id = "sell.refresh", section = "market", where = "FM Sell's listings panel", keys = "Refresh",
         text = "Checks the selected item's price at the Auction House again now." },
-    { id = "sell.listing", section = "market", where = "A listing in Sell's listings panel", keys = "LMB", hint = "list 1c under this price",
+    { id = "sell.listing", section = "market", where = "A listing in FM Sell's listings panel", keys = "LMB", hint = "list 1c under this price",
         text = "Sets the bar's price 1c under this listing, yours at its own price; the line under the list says where your price stands." },
-    { id = "sell.post", section = "market", where = "Sell's post bar", keys = "Post",
+    { id = "sell.post", section = "market", where = "FM Sell's post bar", keys = "Post",
         text = "Posts the auction; a price under half the cheapest listing, or an estimate you did not change, needs a second click." },
-    { id = "auctions.cancel", section = "market", where = "A running auction on Auctions", keys = "Ban icon",
+    { id = "auctions.cancel", section = "market", where = "A running auction on FM Auctions", keys = "Ban icon",
         hint = "cancel it at the AH", text = "Cancels the auction at the AH; one with a bid on it needs a second click within 10 seconds." },
-    { id = "auctions.cancelNext", section = "market", where = "Auctions", keys = "Cancel undercut",
+    { id = "auctions.cancelNext", section = "market", where = "FM Auctions", keys = "Cancel undercut",
         text = "Cancels your next undercut auction, one per click." },
-    { id = "auctions.scan", section = "market", where = "Auctions", keys = "Undercut scan",
+    { id = "auctions.scan", section = "market", where = "FM Auctions", keys = "Undercut scan",
         text = "Searches each of your items once for fresh prices; again while it runs stops it. It also runs by itself when the Auction House opens (Settings > General switches that off)." },
     { id = "watch.type", section = "market", where = "The price watch dialog", keys = "Typing into a condition's box",
         text = "Checks that condition." },
@@ -225,7 +225,7 @@ GUIDE.clicks = {
         text = "Snipes the same with Bought now from 0." },
     { id = "row.link", section = "rows", where = "A row", keys = "Shift+LMB", click = "SHIFT-BUTTON1", hint = "link to chat",
         tabs = { "latest", "flips", "buy", "sell", "auctions", "learn", "levelup", "farm", "upgrades", "database", "watch", "favs", "ignored" },
-        text = "Links the item in the chat, with the game's own click for a chat link: on every tab while you are typing in the chat, else on a row with nothing to snipe; on FM Buy, Sell and Auctions always; on Farm the best drop. Also Link item to chat in the row's menu." },
+        text = "Links the item in the chat, with the game's own click for a chat link: on every tab while you are typing in the chat, else on a row with nothing to snipe; on FM Buy, FM Sell and FM Auctions always; on Farm the best drop. Also Link item to chat in the row's menu." },
     { id = "row.recipe", section = "rows", where = "A row whose item this character can craft", action = "row.recipe",
         tabs = { "latest", "flips", "learn", "levelup", "database", "watch", "favs", "ignored" },
         text = "Opens the profession window on the recipe. On Picks a click does it, away from the Auction House." },
@@ -262,7 +262,7 @@ GUIDE.clicks = {
         text = "Shows the item you wear beside the tooltip." },
     { id = "buy.select", section = "rows", where = "An FM Buy row", keys = "LMB", click = "BUTTON1", hint = "select it: its listings on the right, the bar under them",
         tabs = { "buy" }, text = "Selects the row for the listings panel and the bar; at the Auction House its price is checked, unless it was within the last minute." },
-    { id = "sell.select", section = "rows", where = "A Sell row", keys = "LMB", click = "BUTTON1", hint = "select it for the post bar",
+    { id = "sell.select", section = "rows", where = "A row of FM Sell", keys = "LMB", click = "BUTTON1", hint = "select it for the post bar",
         tabs = { "sell" }, text = "Selects the row for the post bar and the listings panel; at the Auction House its price is checked, unless it was within the last minute." },
 
     -- the sniper

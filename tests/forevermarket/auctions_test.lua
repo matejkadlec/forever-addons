@@ -559,7 +559,8 @@ H.test("auctions: a row keeps its id when a post or a read comes, a full search 
     H.eq(n, 5, "five auctions")
     -- a full search redraws the tab only for an item of your running auctions
     local draws = 0
-    FM.TableTabShown = function() return "auctions" end
+    FM.AHPageShown = function() return "auctions" end
+    FM.AHPageView = function() return nil end
     FM.RefreshTable = function() draws = draws + 1 end
     FM.AuctionsTabRows()
     env.FlushTimers()

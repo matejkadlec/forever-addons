@@ -213,7 +213,8 @@ end)
 
 H.test("guide: every tab and list of Items has its entry, every group its line, and no entry is left over", function()
     local FM, T = Tabs()
-    H.same(TabProblems(FM.TableTabs, T.TAB_BY_ID, FM.TableTabStrip, FM.GUIDE), {}, "the tabs")
+    local strip = { groups = FM.TableTabGroups(true) } -- every group, the Auction House window's too (FRV-808)
+    H.same(TabProblems(FM.TableTabs, T.TAB_BY_ID, strip, FM.GUIDE), {}, "the tabs")
     -- the Gear views of Favorites and Ignored are views of those lists, no lists of their own
     H.eq(FM.GUIDE.tabs.favsGear, nil, "no entry for a Gear view")
     -- GUIDE.lists, the help page's order of the lists, holds each list of Items once (FRV-449); GUIDE.tabLists each list
@@ -237,17 +238,17 @@ H.test("guide: every tab and list of Items has its entry, every group its line, 
     -- a tab added without its entry fails, and so do a list of Items and a group
     local tabs = Copy(FM.TableTabs)
     tabs[#tabs + 1] = { id = "invest", group = "market" }
-    H.same(TabProblems(tabs, T.TAB_BY_ID, FM.TableTabStrip, FM.GUIDE), { "tab invest: no entry" }, "a new tab")
+    H.same(TabProblems(tabs, T.TAB_BY_ID, strip, FM.GUIDE), { "tab invest: no entry" }, "a new tab")
     local byId = Copy(T.TAB_BY_ID)
     byId.wishlist = { id = "wishlist", listOf = "database" }
-    H.same(TabProblems(FM.TableTabs, byId, FM.TableTabStrip, FM.GUIDE), { "tab wishlist: no entry" }, "a new list of Items")
-    local strip = { groups = Copy(FM.TableTabStrip.groups) }
+    H.same(TabProblems(FM.TableTabs, byId, strip, FM.GUIDE), { "tab wishlist: no entry" }, "a new list of Items")
+    strip = { groups = Copy(strip.groups) }
     strip.groups[#strip.groups + 1] = { id = "trade" }
     H.same(TabProblems(FM.TableTabs, T.TAB_BY_ID, strip, FM.GUIDE), { "group trade: no entry" }, "a new group")
     -- and an entry whose tab is gone
     local guide = { tabs = Copy(FM.GUIDE.tabs), groups = FM.GUIDE.groups }
     guide.tabs.vendor = { text = "The vendor tab until 1.88." }
-    H.same(TabProblems(FM.TableTabs, T.TAB_BY_ID, FM.TableTabStrip, guide), { "tab vendor: an entry, but none in the AddOn" },
+    H.same(TabProblems(FM.TableTabs, T.TAB_BY_ID, { groups = FM.TableTabGroups(true) }, guide), { "tab vendor: an entry, but none in the AddOn" },
         "an entry without its tab")
 end)
 

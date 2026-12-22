@@ -123,7 +123,8 @@ local function Bar(FM, env)
     local f = env.CreateFrame()
     local bar = FM.AuctionsCreateBar(f, { x = 0, y = 0, w = 900 })
     for _, button in ipairs({ bar.scan, bar.next }) do button.SetEnabled = function(self, on) self.enabled = on end end
-    FM.AuctionsShowBar(f, true)
+    bar.IsVisible = function() return true end
+    FM.AuctionsShowBar()
     return bar
 end
 
@@ -525,7 +526,8 @@ end)
 H.test("cancel: after a ban icon's click the rows stay where they are until the pointer leaves the list", function()
     local FM, env, r = Load()
     Read(env, r, 30, { { 501, LEATHER, 20, 50, "a", 80000 }, { 502, CLOTH, 5, 90, "a", 70000 }, { 503, LINEN, 5, 10, "a", 60000 } })
-    FM.TableTabShown = function() return "auctions" end
+    FM.AHPageShown = function() return "auctions" end
+    FM.AHPageView = function() return nil end
     local draws = 0
     -- ui/table/Render.lua's FM.RefreshTable: it waits while FM.AuctionsHold says so
     FM.RefreshTable = function()
@@ -578,7 +580,8 @@ H.test("cancel: a cancel's answer keeps the rows under the pointer too (Cancel u
     local FM, env, r = Load()
     Read(env, r, 30, { { 601, LEATHER, 20, 50, "a", 80000 }, { 602, CLOTH, 5, 90, "a", 70000 }, { 603, LINEN, 5, 10, "a", 60000 } })
     Snapshot(r, LEATHER, { { 40, 3 } })
-    FM.TableTabShown = function() return "auctions" end
+    FM.AHPageShown = function() return "auctions" end
+    FM.AHPageView = function() return nil end
     local draws = 0
     FM.RefreshTable = function()
         if FM.AuctionsHold() then return end

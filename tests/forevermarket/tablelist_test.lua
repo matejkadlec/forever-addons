@@ -311,8 +311,7 @@ H.test("empty states: a search, the filters by name, recipes missing, the Picks 
 end)
 
 -- FRV-415: before the first snapshot every tab's list says what to do: one deep scan of the AH first, by itself when the
--- AH opens (never "click" then) or by "FM: scan" and /fm scan, after the server's 15 minutes when they still run, and
--- that Sell and Auctions show only at the AH; at the AH the scan's state or its wait in FM.DeepScanRefusal's words. A
+-- AH opens (never "click" then) or by "FM: scan" and /fm scan, after the server's 15 minutes when they still run; at the AH the scan's state or its wait in FM.DeepScanRefusal's words. A
 -- tab's own text that needs no snapshot follows (an empty list's first item, Craft's and Learn's "No recipes")
 H.test("empty states: before the first snapshot every tab says what to do, at the AH the scan's state (FRV-415)", function()
     local FM = Load()
@@ -321,7 +320,7 @@ H.test("empty states: before the first snapshot every tab says what to do, at th
     H.eq(s.autoDeepScan and s.rescanWhileOpen and true or false, true, "the defaults: the automatic scan and its repeat on")
     local HEAD = "Forever Marketplace needs one deep scan of the Auction House first. "
     local AWAY = HEAD .. "It starts by itself when you open the Auction House and again every 15 minutes while it stays open. "
-        .. "It takes a few seconds: keep the Auction House open until it is saved. Sell and Auctions show only while the Auction House is open."
+        .. "It takes a few seconds: keep the Auction House open until it is saved."
     -- away from the AH, nothing saved: no tab is blank (Items without any price: trade/Database.lua's list is empty)
     local itemRows = {}
     FM.DatabaseRows = function() return itemRows end
@@ -346,14 +345,6 @@ H.test("empty states: before the first snapshot every tab says what to do, at th
     itemRows[1] = nil
     H.eq(FM.TableFirstScanText(true), "No deep scan yet: it starts by itself when you open the Auction House.",
         "the footer in short, no \"click\"")
-    -- Buy hidden in Settings > Tabs: the other two named; Sell hidden too: only Auctions
-    s.tableTabs = { buy = false }
-    H.eq(FM.TableEmptyText("flips"):find("Sell and Auctions show only while the Auction House is open.", 1, true) ~= nil, true,
-        FM.TableEmptyText("flips"))
-    s.tableTabs = { buy = false, sell = false }
-    H.eq(FM.TableEmptyText("flips"):find("Auctions shows only while the Auction House is open.", 1, true) ~= nil, true,
-        FM.TableEmptyText("flips"))
-    s.tableTabs = nil
     -- a scan stopped by closing the AH: the server's 15 minutes still run
     FM.DeepScanNextIn = function() return "14:20" end
     H.eq(FM.TableEmptyText("flips"):find(HEAD .. "The server allows the next one in 14:20, then it starts by itself when you open the Auction House.", 1, true) ~= nil,
