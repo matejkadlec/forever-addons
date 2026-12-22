@@ -1991,7 +1991,8 @@ H.test("farm players: per kill = the share of kills that left loot x what a loot
     local _, FM, env = Pass({}, {}, { players = {} })
     local mobs = {
         [1] = Counts(200, 100, 50, 10000, { [4306] = { 10, 25 }, [99] = { 2, 2 } }, { 20, { [8170] = { 10, 15 }, [15408] = { 1, 1 } } }),
-        [2] = Counts(40, 40, 19, 500, { [4306] = { 10, 10 } }, { 9, { [8170] = { 9, 9 } } }),
+        [2] = Counts(40, 40, 19, 500, { [4306] = { 10, 10 } }, { 4, { [8170] = { 4, 4 } } }),
+        [5] = Counts(40, 40, 19, 500, {}, { 5, { [8170] = { 1, 1 } } }),
         [3] = { buckets = { [5] = Counts(900, 900, 900, 90000, {}).buckets[1] } },
     }
     env.DropTablesData.GetMob = function(id) return mobs[id] end
@@ -2000,7 +2001,8 @@ H.test("farm players: per kill = the share of kills that left loot x what a loot
     H.same(mob.corpse.drops, { { key = "99", rate = 0.02, chance = 0.02, seen = 2 }, { key = "4306", rate = 0.25, chance = 0.1, seen = 10 } },
         "units and chance a kill")
     H.same(mob.skins, { n = 20, items = { ["8170"] = 15, ["15408"] = 1 } }, "its skins, the one seen once too")
-    H.eq(FM.FarmPlayersMob(2), nil, "under 20 looted corpses and under 10 skins: nothing")
+    H.eq(FM.FarmPlayersMob(2), nil, "under 20 looted corpses and under 5 skins: nothing")
+    H.same(FM.FarmPlayersMob(5), { skins = { n = 5, items = { ["8170"] = 1 } } }, "5 skins count, the corpses still from 20 (FRV-798)")
     H.eq(FM.FarmPlayersMob(3), nil, "a group's kills are no measure for one player")
     H.eq(FM.FarmPlayersMob(4), nil, "a mob it does not know")
 end)
@@ -2042,6 +2044,114 @@ H.test("farm players: another layout, a missing or broken field or an error give
     H.same({ FM.FarmPlayersInstalled(), FM.FarmPlayersOn(), FM.FarmPlayersMob(1) }, { false, false }, "not installed")
 end)
 
+H.test("farm players: the skins of a leather's mobs count together from 10, however few each has (FRV-798)", function()
+    local _, FM, env = Pass({}, {}, { players = {} })
+    local mobs = {
+        [1] = Counts(9, 9, 9, 0, {}, { 5, { [15417] = { 5, 9 } } }), [2] = Counts(9, 9, 9, 0, {}, { 4, { [15417] = { 3, 7 }, [8170] = { 1, 2 } } }),
+        [3] = Counts(9, 9, 9, 0, {}, { 2, {} }), [4] = Counts(9, 9, 9, 0, {}), [5] = { skins = { skinned = "7", items = {} } },
+        [7] = Counts(9, 9, 9, 0, {}, { 12, {} }),
+    }
+    env.DropTablesData.GetMob = function(id) return mobs[id] end
+    H.same(FM.FarmPlayersKind({ 1, 2, 3, 4, 5, 6 }), { n = 11, mobs = 3, items = { ["15417"] = 16, ["8170"] = 2 } },
+        "11 skins of three mobs, the two that gave nothing counted; no skins, a broken field and an unknown mob add none")
+    H.eq(FM.FarmPlayersKind({ 1, 2 }), nil, "9 are too few")
+    H.eq(FM.FarmPlayersKind({ 7 }), nil, "12 that gave nothing say nothing")
+    env.DropTablesData.format = 2
+    H.eq(FM.FarmPlayersKind({ 1, 2, 3 }), nil, "another layout")
+end)
+
+-- An item's drops by group size: { [size] = { kills, lootable, opened, drops } } of item 4306
+local function Dropper(name, buckets, maps)
+    local mob = { name = name, maps = maps, buckets = {} }
+    for size, b in pairs(buckets) do
+        mob.buckets[size] = { kills = b[1], lootable = b[2], opened = b[3], money = {}, items = b[4] and { [4306] = { drops = b[4], qty = b[4] } } or {} }
+    end
+    return mob
+end
+
+H.test("farm players: an item's chance on every mob that dropped it, all group sizes together, from 20 corpses and 3 drops (FRV-799)", function()
+    local _, FM, env = Pass({}, {}, { players = {} })
+    local mobs = {
+        [1] = Dropper("Rare Loot", { [1] = { 50, 50, 50, 1 }, [3] = { 50, 50, 50, 3 } }, { [15] = 20, [17] = 80 }),
+        [2] = Dropper("Half Lootable", { [1] = { 200, 100, 40, 8 } }),
+        [3] = Dropper("Two Drops", { [1] = { 100, 100, 100, 2 } }),
+        [4] = Dropper("Few Corpses", { [1] = { 15, 15, 15, 3 } }),
+        [5] = Dropper("Never", { [1] = { 100, 100, 100 } }),
+        [6] = Dropper("Broken", { [1] = { 100, "100", 100, 50 } }),
+        [7] = Dropper(nil, { [5] = { 20, 20, 20, 3 } }, { ["18"] = 5 }),
+        [8] = "no table",
+    }
+    env.DropTablesData.mobs = mobs
+    env.DropTablesData.GetMob = function(id) return mobs[id] end
+    local out = {}
+    for i, m in ipairs(FM.FarmPlayersItem("4306")) do
+        out[i] = string.format("%s %s %d/%d %s %s", m.npc, tostring(m.name), m.drops, m.corpses, tostring(m.map), m.chance and string.format("%.3f", m.chance) or "-")
+    end
+    H.same(out, { "7 nil 3/20 18 0.150", "2 Half Lootable 8/40 nil 0.100", "1 Rare Loot 4/100 17 0.040", "4 Few Corpses 3/15 nil -",
+        "3 Two Drops 2/100 nil -" }, "the likeliest first, then those with too few to say")
+    H.same({ FM.DropChanceText(0.04), FM.DropChanceText(0.0004), FM.DropChanceText(0.8) }, { "1 in 25 kills", "1 in 2,500 kills", "nearly every kill" }, "in words")
+    H.same(FM.FarmPlayersItem("99"), {}, "an item nobody saw drop")
+    H.eq(#FM.FarmPlayersItem(4306), 5, "by its number too")
+    FM.GetSettings().farmDropTables = false
+    H.eq(FM.FarmPlayersItem("4306"), nil, "the setting off")
+    FM.GetSettings().farmDropTables = true
+    env.DropTablesData.format = 2
+    H.eq(FM.FarmPlayersItem("4306"), nil, "another layout")
+    env.DropTablesData = nil
+    H.eq(FM.FarmPlayersItem("4306"), nil, "without the AddOn")
+end)
+
+H.test("farm players: the read over all mobs runs once, in slices, and draws the table when it is done (FRV-799)", function()
+    local _, FM, env = Pass({}, {}, { players = {} })
+    local mobs, asked = {}, 0
+    for id = 1, 450 do mobs[id] = Dropper("Mob " .. id, { [1] = { 100, 100, 100, 4 } }) end
+    env.DropTablesData.mobs = mobs
+    env.DropTablesData.GetMob = function(id) asked = asked + 1 return mobs[id] end
+    local frames, drawn, held = 0, 0, {}
+    FM.RunSliced = function(list, perFrame, fn, done) -- a frame at a time, as without the client's clock
+        for from = 1, #list, perFrame do
+            held[#held + 1] = function()
+                frames = frames + 1
+                for i = from, math.min(#list, from + perFrame - 1) do fn(list[i], i) end
+                if from + perFrame > #list then done() end
+            end
+        end
+    end
+    FM.RefreshTable = function() drawn = drawn + 1 end
+    H.same({ FM.FarmPlayersItem(4306), FM.FarmPlayersItem(4306) }, {}, "nothing while it reads, and only one read")
+    H.same({ #held, asked, drawn }, { 3, 0, 0 }, "450 mobs in three frames")
+    for _, step in ipairs(held) do step() end
+    H.same({ frames, asked, drawn }, { 3, 450, 1 }, "every mob once, then one drawing")
+    H.eq(#FM.FarmPlayersItem(4306), 450, "now there")
+    asked = 0
+    FM.FarmPlayersItem(4306)
+    H.same({ asked, #held }, { 0, 3 }, "kept for the session")
+    -- a table that is not there, or an AddOn that fails, is nobody's drop and no error
+    local _, other, there = Pass({}, {}, { players = {} })
+    H.same(other.FarmPlayersItem(4306), {}, "no table of mobs")
+    _, other, there = Pass({}, {}, { players = {} })
+    there.DropTablesData.mobs = { [1] = mobs[1] }
+    there.DropTablesData.GetMob = function() error("broken") end
+    H.same(other.FarmPlayersItem(4306), {}, "an error in the other AddOn")
+end)
+
+H.test("farm pace of one mob: yours in the cells it was killed in, else the default, never over its spawn points (FRV-799)", function()
+    local FM = Load()
+    local farm = { mobs = { ["7"] = { el = 1 } }, cells = { [1420] = {
+        ["1:1"] = { ["5"] = { k = 20, t = 900 }, ["6"] = { k = 25, t = 900 } }, ["9:9"] = { ["6"] = { k = 500, t = 900 } } },
+        [1421] = { ["2:2"] = { ["5"] = { k = 5, t = 600 } } } } }
+    local function Pace(...) return { FM.FarmMobPace(...) } end
+    H.same(Pace(farm, 5, 0, 0), { 75, true, false }, "50 kills in 40 minutes, the other mob of its cell too")
+    H.same(Pace(farm, 5, 0, 4), { 48, true, true }, "4 spawn points give 48 an hour")
+    farm.cells[1421] = nil
+    H.same(Pace(farm, 5, 0, 0), { 90, true, false }, "30 minutes are enough")
+    farm.cells[1420]["1:1"]["6"].t = 899
+    H.same(Pace(farm, 5, 0, 0), { 60, false, false }, "less are not: the default")
+    H.same({ Pace(farm, 8, 1, 0), Pace(farm, 7, nil, 0), Pace(nil, 8, 0, 100) }, { { 25, false, false }, { 25, false, false }, { 60, false, false } },
+        "an elite's default, by Questie or your log; without a log")
+    H.same({ FM.FarmMobPace(farm, 5, 4, 0) }, {}, "a rare has none")
+end)
+
 H.test("farm skin source: other players' skins after 5 of your own and your skins of its kind, before every guess (FRV-699)", function()
     local FM = Load()
     H.same({ FM.FarmSkinSource(0, 0, false, nil, true, 12), FM.FarmSkinSource(4, 4, false, nil, false, 12),
@@ -2049,6 +2159,55 @@ H.test("farm skin source: other players' skins after 5 of your own and your skin
     H.same({ FM.FarmSkinSource(5, 0, false, nil, true, 12), FM.FarmSkinSource(0, 5, false, nil, true, 12),
         FM.FarmSkinSource(0, 0, true, 50, false, 12) }, { "ForeverArtisan", "your skins", "its kind" }, "your own first")
     H.eq(FM.FarmSkinSource(1, 0, false, nil, false, nil), "ForeverArtisan", "without them one skin counts, as before")
+end)
+
+H.test("farm skin source: other players' skins of a leather's mobs come after those of the mob itself, before its level's (FRV-798)", function()
+    local FM = Load()
+    H.eq(FM.FarmSkinSource(0, 0, true, 10, true, nil, 11), "players' kind", "before the level's")
+    H.eq(FM.FarmSkinSource(4, 4, true, 10, false, nil, 11), "players' kind", "after too few of yours")
+    H.eq(FM.FarmSkinSource(0, 0, true, 10, true, 5, 11), "players", "the mob's own first")
+    H.same({ FM.FarmSkinSource(5, 0, true, 10, true, nil, 11), FM.FarmSkinSource(0, 5, true, 10, true, nil, 11),
+        FM.FarmSkinSource(0, 0, true, 50, true, nil, 11) }, { "ForeverArtisan", "your skins", "its kind" }, "your own before")
+    H.same({ FM.FarmSkinSource(0, 0, false, nil, true, nil, 11), FM.FarmSkinSource(0, 0, true, 10, true, nil, nil) },
+        { "its level", "its level" }, "not for a mob outside a group, nor without a count of one")
+end)
+
+H.test("farm pass: three Devilsaurs with 5, 4 and 2 skins of other players: one its own, two the 11 together (FRV-798)", function()
+    local world = {}
+    for i = 1, 20 do world[i] = { i, i } end
+    world = { [490] = world }
+    local npcs = { [6498] = Npc("Devilsaur", nil, world), [6499] = Npc("Ironhide Devilsaur", nil, world), [6500] = Npc("Tyrant Devilsaur", nil, world),
+        [70] = Npc("Plain Raptor", nil, world) }
+    local drops = { [12808] = { [6498] = 60, [6499] = 60, [6500] = 60, [70] = 60 } }
+    local function Rows(tyrant, ironhide, plain, opts)
+        opts = opts or {}
+        local function Of(n, units) return Counts(40, 40, 40, 0, { [12808] = { 20, 20 } }, { n, { [15417] = { n, units } } }) end
+        opts.players = { [6500] = Of(tyrant, 10), [6499] = Of(ironhide, 7), [6498] = Of(plain, 5), [70] = Of(4, 9) }
+        opts.vendor = { [15417] = 1100, [12808] = 100 }
+        return Pass(npcs, drops, opts)
+    end
+    local rows = Rows(5, 4, 2)
+    local tyrant, ironhide, plain = rows["Tyrant Devilsaur"], rows["Ironhide Devilsaur"], rows["Devilsaur"]
+    H.same({ tyrant.skinSource, tyrant.skinN, tyrant.skinMobs, tyrant.skinLeft }, { "players", 5 }, "its own 5")
+    Near(tyrant.skin, 2200, "2 leathers a skin")
+    for _, row in ipairs({ ironhide, plain }) do
+        H.same({ row.skinSource, row.skinN, row.skinMobs, row.skinLeather, row.worth }, { "players", 11, 3, "15417", "players" }, row.mobName .. ": the 11 together")
+        H.eq(row.skinLeft, nil, row.mobName .. " names no leather as not counted")
+        Near(row.skin, 2200, "22 leathers in 11 skins")
+    end
+    H.eq(rows["Plain Raptor"].skinSource, nil, "4 skins of a mob outside the groups count for nothing, whatever they gave")
+    rows = Rows(4, 3, 2)
+    for _, name in ipairs({ "Tyrant Devilsaur", "Ironhide Devilsaur", "Devilsaur" }) do
+        H.same({ rows[name].skinSource, rows[name].skin }, { nil, 0 }, name .. ": 9 are too few")
+        H.eq(rows[name].skinLeft and rows[name].skinLeft.key, "15417", name .. " names its leather")
+    end
+    H.same({ Rows(5, 4, 2, { format = 2 })["Devilsaur"].skinSource }, {}, "without the counts none either")
+    -- 5 skins of your own first
+    rows = Rows(5, 4, 2, { farm = { skinRepair = 1, mobs = { ["6498"] = { n = "Devilsaur", lv = 55, l = 5, k = 5, c = 0, s = 5, d = {}, sk = { ["15417"] = 5 } } } } })
+    H.same({ rows["Devilsaur"].skinSource, rows["Ironhide Devilsaur"].skinSource, rows["Ironhide Devilsaur"].skinN }, { "your skins", "players", 11 }, "yours")
+    -- the leather is asked for before the rows use its price, though no single mob of them has a count
+    local _, _, env = Rows(4, 4, 3, { unloaded = { [15417] = true } })
+    H.eq(env.requested[1], 15417, "its data is loaded")
 end)
 
 -- A scorpid nobody here killed, an ogre with 20 kills and one with 19, a beast with 3 skins of yours
@@ -2299,6 +2458,12 @@ H.test("farm tooltip: other players' corpses and skins with their numbers, once 
     Has(text, "(17 skins of other players)", "and its skin")
     Has(text, "Confidence:  Players  other players' drops, until 20 kills of yours; other players' skins, until 5 of yours", "why")
     Has(text, CREDIT, "the credit")
+    -- FRV-798: the skins of every mob known for the leather
+    mob.skinN, mob.skinMobs, mob.skinLeather = 11, 3, "15417"
+    FM.R().names["15417"] = "Devilsaur Leather"
+    Has(Text(mob), "11 skins of other players on the 3 mobs known for Devilsaur Leather", "a leather's mobs together")
+    Has(Text(area), "(11 skins of other players on the 3 mobs known for Devilsaur Leather)", "in an area too")
+    Has(Text(area), CREDIT, "with the credit")
     mob.dropSource, mob.skinSource, mob.coinsSource = "your kills", "your skins", "your kills"
     H.eq(Text(area):find("Forever Drop Tables", 1, true), nil, "none without their numbers")
 end)

@@ -17,6 +17,8 @@ local _, FM = ...
 --                          pattern comes from besides vendors, { list = up to FM.DROP_SOURCES_SHOWN sources, more = how
 --                          many others }, a source { kind = "npc", "object" or "quest", name, zone, mapID, x, y }; nil
 --                          for none. A recipe no vendor sells is in the table only with drops
+--   FM.DropSources(route)  the sources of a drop route (trade/Sources.lua) as Learn shows them (FRV-799): with other
+--                          players' counts (trade/FarmPlayers.lua) the mobs they saw drop it first, else its own
 --   FM.QuestieVendor(id)   { npc, mapID, x, y, zone, where, faction = its faction template } of a vendor friendly to your
 --                          faction, nil else
 --   FM.QuestieSellers(key) the NPC IDs of every vendor it names for an item, of any faction (FRV-650: the nearest
@@ -329,10 +331,18 @@ local function OtherFactionRaces(lib)
     return masks[mine == "A" and "Horde" or "Alliance"]
 end
 
+-- Whether an area is a dungeon by Questie's zone table (false without it)
+local function IsDungeonArea(areaId)
+    local zoneDB = ZoneDB()
+    if not (zoneDB and zoneDB.IsDungeonZone) then return false end
+    local ok, yes = pcall(zoneDB.IsDungeonZone, areaId)
+    return ok and yes == true
+end
+
 -- One source of a pattern, { kind, name, zone, mapID, x, y }; false for one this game does not have: a mob or an
 -- object without a spawn (QuestieDB keeps other game versions' without one), a quest of the other faction. zone: the
 -- area with the most of its spawns (the lower ID on a tie); mapID, x and y only with a spot on a map (an instance's
--- spawns have none: -1)
+-- spawns have none: -1). A mob's also has points = its spawns in that area and dungeon = all of them are in dungeons
 local sourceCache = {}
 
 local function Source(lib, kind, id)
@@ -358,6 +368,10 @@ local function Source(lib, kind, id)
             end
         end
         if not points then return false end
+        if kind == "npc" then
+            out.points = #points
+            out.dungeon = FM.FarmDungeonMob and FM.FarmDungeonMob(spawns, IsDungeonArea, 0) or nil
+        end
         local map
         out.zone, map = AreaName(area)
         if not out.zone then out.zone = AreaName(Field(entity, "zoneID", id)) end
@@ -397,6 +411,108 @@ function FM.QuestieSources(npcs, objects, quests)
     return { list = list, more = more }
 end
 
+---------------------------------------------------------------- ... and how likely (FRV-799)
+
+-- Whether a map is a dungeon's (C_Map.GetMapInfo's mapType), for a mob Questie knows no spawn of
+local function IsDungeonMap(map)
+    if not (map and C_Map and C_Map.GetMapInfo) then return nil end
+    local enum = _G.Enum and _G.Enum.UIMapType
+    local ok, info = pcall(C_Map.GetMapInfo, map)
+    return ok and type(info) == "table" and info.mapType == (enum and enum.Dungeon or 4) or nil
+end
+
+-- A mob other players' counts name (an entry of FM.FarmPlayersItem) as a source: where QuestieDB says it stands, else
+-- the map they killed it on. players = true, npc = its ID, corpses and chance (nil: too few to say) are theirs
+local function CountedSource(lib, counted)
+    local out = { kind = "npc" }
+    local known = Source(lib, "npc", counted.npc)
+    if known then
+        for field, value in pairs(known) do out[field] = value end
+    else
+        local name = Field(lib.Npc, "name", counted.npc)
+        out.name = type(name) == "string" and name ~= "" and name or counted.name or ("NPC " .. counted.npc)
+        out.zone = counted.map and ZoneName(counted.map, 0) or nil
+        out.dungeon = IsDungeonMap(counted.map)
+    end
+    out.players, out.npc, out.corpses, out.chance = true, counted.npc, counted.corpses, counted.chance
+    return out
+end
+
+local function SourceKey(source) return source.kind .. source.name .. "|" .. (source.zone or "") end
+
+-- What other players' counts say about a recipe's pattern items together, the likeliest mob first; nil while they are not
+-- read yet, empty when nobody saw one drop
+local function CountedMobs(patternIds)
+    local out = {}
+    for _, id in ipairs(patternIds) do
+        local mobs = FM.FarmPlayersItem(id)
+        if not mobs then return nil end
+        for _, counted in ipairs(mobs) do out[#out + 1] = counted end
+    end
+    -- (one item's are sorted already)
+    if patternIds[2] then
+        table.sort(out, function(a, b)
+            if a.chance ~= b.chance then return (a.chance or 0) > (b.chance or 0) end
+            if a.drops ~= b.drops then return a.drops > b.drops end
+            return a.npc < b.npc
+        end)
+    end
+    return out
+end
+
+-- The sources of a drop route as Learn shows them (FRV-799), { list, more } as FM.QuestieSources gives them. With other
+-- players' counts the mobs they saw drop the pattern come first, the best chance on top, also one QuestieDB does not name
+-- (of the 288 patterns it names one mob for, that mob had 20 to 99 looted corpses and never dropped it for 60), then
+-- QuestieDB's in their order; still up to FM.DROP_SOURCES_SHOWN and how many more. Without them the route's own table.
+-- Read when a row is drawn and kept for the session, never on the route: Picks and the saved plan know nothing of it
+local shownSources = setmetatable({}, { __mode = "k" })
+
+function FM.DropSources(route)
+    local own = route.sources
+    if not (own and route.patterns and FM.FarmPlayersOn and FM.FarmPlayersOn()) then return own end
+    local kept = shownSources[route]
+    if kept then return kept end
+    local lib = Lib()
+    local counted = lib and CountedMobs(route.patterns)
+    if not counted then return own end
+    if not counted[1] then
+        shownSources[route] = own
+        return own
+    end
+    local list, seen, more = {}, {}, own.more or 0
+    local function Add(source)
+        local key = SourceKey(source)
+        if seen[key] then return false end
+        seen[key] = true
+        if #list < FM.DROP_SOURCES_SHOWN then list[#list + 1] = source else more = more + 1 end
+        return true
+    end
+    -- the place of each mob in QuestieDB's list: one it names beyond its first five is counted in its "more" already
+    local place, npcs, listed = {}, {}, {}
+    for _, id in ipairs(route.patterns) do AddIds(npcs, Field(lib.Item, "npcDrops", id)) end
+    for i, npcId in ipairs(npcs) do place[npcId] = i end
+    for _, source in ipairs(own.list) do listed[SourceKey(source)] = true end
+    for _, mob in ipairs(counted) do
+        local source, at = CountedSource(lib, mob), place[mob.npc]
+        if Add(source) and at and not listed[SourceKey(source)] and (at > SOURCES_READ or Source(lib, "npc", mob.npc)) then
+            more = math.max(0, more - 1)
+        end
+    end
+    for _, source in ipairs(own.list) do Add(source) end
+    kept = { list = list, more = more }
+    shownSources[route] = kept
+    return kept
+end
+
+-- Where Track leads for a drop route: the first mob or object Learn shows when its spot is known, else the route's own
+-- first one (a dungeon's mob has no spot on a map)
+function FM.DropSpot(route)
+    local sources = FM.DropSources(route)
+    local first = sources and sources ~= route.sources and sources.list[1]
+    if not (first and first.mapID and first.x and first.y) then return route end
+    return { kind = "drop", npc = first.name, mapID = first.mapID, x = first.x, y = first.y, zone = first.zone }
+end
+
 -- The vendors QuestieDB names for an item, whoever they serve: the library's own list (read only), nil for none
 function FM.QuestieSellers(key)
     local lib = Lib()
@@ -432,4 +548,5 @@ function FM.QuestieReset()
     for k in pairs(sourceCache) do sourceCache[k] = nil end
     for k in pairs(vendorCache) do vendorCache[k] = nil end
     for k in pairs(sellsCache) do sellsCache[k] = nil end
+    for k in pairs(shownSources) do shownSources[k] = nil end
 end

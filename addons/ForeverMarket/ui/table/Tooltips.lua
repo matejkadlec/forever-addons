@@ -442,6 +442,15 @@ local function PlayersText(of)
         .. ((of.questItems or 0) > 0 and ", quest items at Questie's rates" or "")
 end
 
+-- Whose skins a mob's skin is from when other players' counts give it: the mob's own, or those of every mob known for its
+-- leather counted together (FRV-798)
+local function PlayersSkins(of)
+    local text = Counted(of.skinN, "skin") .. " of other players"
+    if not of.skinLeather then return text end
+    return string_format("%s on %s known for %s", text, of.skinMobs == 1 and "the 1 mob"
+        or string_format("the %d mobs", of.skinMobs or 0), Name(of.skinLeather))
+end
+
 -- The credit their licence asks for, once under a row that shows any of them
 local function PlayersCredit(rows)
     for _, of in ipairs(rows) do
@@ -520,7 +529,7 @@ local function MobText(of)
     local text = Money(of.perKill) .. GREY .. "  corpse |r" .. Money(corpse) .. GREY .. " (" .. drops .. ")"
     if (of.skin or 0) > 0 then
         text = text .. ", skin |r" .. Money(of.skin) .. GREY .. " (" .. (of.skinSource == "players"
-            and Counted(of.skinN, "skin") .. " of other players" or SKIN_FROM[of.skinSource] or "your skins") .. ")"
+            and PlayersSkins(of) or SKIN_FROM[of.skinSource] or "your skins") .. ")"
     end
     return text .. "|r"
 end
@@ -767,7 +776,7 @@ local function FarmTooltip(r)
             source = string_format("skins of its level, your %d of %s within 2 levels", r.skinN or 0,
                 r.skinMobs == 1 and "the 1 mob" or string_format("the %d mobs", r.skinMobs or 0))
         elseif source == "players" then
-            source = Counted(r.skinN, "skin") .. " of other players" -- FRV-699
+            source = PlayersSkins(r) -- FRV-699, FRV-798
         end
         local skinParts = r.skinParts or {}
         -- a Scarce material (FRV-413) is marked after its name
