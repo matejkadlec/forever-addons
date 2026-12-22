@@ -184,7 +184,7 @@ GUIDE.clicks = {
     { id = "buy.unselectAll", section = "market", where = "A green auction in the Buying tab's listings panel", keys = "Shift+RMB", hint = "while it is green, unselect it and all below it",
         text = "Unselects this auction and every selected one below it." },
     { id = "buy.bid", section = "market", where = "The Buying tab's bar, with one auction selected in the listings panel", keys = "Bid",
-        text = "Places the bid in the box on that auction, one bid per click: at least its lowest bid, less than its buyout, never in combat and only with prices of the last minute. A bid is no purchase: the gold is bound until someone outbids you (it comes back by mail) or you win the item." },
+        text = "Places the bid in the box on that auction, one bid per click: at least its lowest bid, less than its buyout, never in combat. The price is checked once when you select the row, as for Buy. A bid is no purchase: the gold is bound until someone outbids you (it comes back by mail) or you win the item." },
     { id = "buy.level", section = "market", where = "A price of a stackable item in the Buying tab's listings panel", keys = "LMB", hint = "buy down to this price",
         text = "Sets the bar to buy down to this price: all units up to it, at most what the row still needs (Shift held: all of them), and the price as Up to." },
     { id = "sell.bag", section = "market", where = "An item in your bags at the Auction House", keys = "RMB",
