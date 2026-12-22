@@ -362,20 +362,23 @@ local function Replay(r, char, intake, track, stops)
             end
         end
         -- auctions that came back unsold: an expired mail ("Light Leather (20)") and a cancel (ocancel, its key and
-        -- units; a cancelled auction's mail is rarely logged)
-        for _, line in ipairs(type(r.events) == "table" and r.events or {}) do
-            local f = FM.Split(line, ",")
-            local t = f[3] and (f[3] == "mexpired" or f[3] == "ocancel") and (char == nil or f[2] == char)
-                and FM.Unstamp(f[1])
-            if t and t >= intake.cover and f[4] then
-                local key, qty
-                if f[3] == "ocancel" then
-                    key, qty = f[4], FM.Dec(f[5] or "")
-                else
-                    local name, count = f[4]:match("^(.-) %((%d+)%)$")
-                    key, qty = nameKeys[name or f[4]], tonumber(count) or 1
+        -- units; a cancelled auction's mail is rarely logged). At a neutral Auction House (FRV-896) the cancels alone:
+        -- the mails are your faction's bucket's
+        for i, ledger in ipairs(FM.Ledgers(r)) do
+            for _, line in ipairs(type(ledger.events) == "table" and ledger.events or {}) do
+                local f = FM.Split(line, ",")
+                local t = f[3] and (f[3] == "ocancel" or f[3] == "mexpired" and i == 1)
+                    and (char == nil and FM.LedgerHas(ledger, f[2]) or f[2] == char) and FM.Unstamp(f[1])
+                if t and t >= intake.cover and f[4] then
+                    local key, qty
+                    if f[3] == "ocancel" then
+                        key, qty = f[4], FM.Dec(f[5] or "")
+                    else
+                        local name, count = f[4]:match("^(.-) %((%d+)%)$")
+                        key, qty = nameKeys[name or f[4]], tonumber(count) or 1
+                    end
+                    if key and qty and qty > 0 then Push(t + 59, 2.6, "back", { key = key, qty = qty }) end
                 end
-                if key and qty and qty > 0 then Push(t + 59, 2.6, "back", { key = key, qty = qty }) end
             end
         end
     end
@@ -578,6 +581,8 @@ function FM.BasisBook(r, char, intake)
     if not FM.PerfIntake then return nil end
     local parts = { tostring(FM.dataVersion), tostring(FM.sources), tostring(type(r.heldBase) == "table" and r.heldBase[char or "*"]) }
     for _, name in ipairs({ "buys", "invoices", "crafts", "posts", "gear", "vendor" }) do parts[#parts + 1] = Tail(r[name]) end
+    local neutral = FM.NeutralBucket() -- your posts at a neutral Auction House (FRV-896)
+    if neutral then parts[#parts + 1] = Tail(neutral.posts) end
     local sig = table.concat(parts, "|")
     local id = char or "*"
     local c = kept[id]

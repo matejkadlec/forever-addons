@@ -67,21 +67,24 @@ function FM.ExpectedGain(q, price, cost, deposit, listings)
     return gain
 end
 
--- The newest post of each item within WAIT_DAYS before now, of any character: { [key] = { t, unit, duration, kind,
--- index } }
+-- The newest post of each item within WAIT_DAYS before now, of any character, at any Auction House (FRV-896):
+-- { [key] = { t, unit, duration, kind } }
 local function RecentPosts(r, now)
     local newest = {}
     local from = now - FM.EXPECTED.WAIT_DAYS * DAY
-    local posts = type(r.posts) == "table" and r.posts or {}
-    for i = #posts, 1, -1 do
-        local line = posts[i]
-        local t = type(line) == "string" and FM.Unstamp(line:match("^(%w+),"))
-        -- the log is in time order (a line a day early at most: a stray bucket's, sorted in)
-        if t and t < from - DAY then break end
-        if t and t >= from and t <= now then
-            local f = FM.Split(line, ",")
-            if f[3] and not newest[f[3]] then
-                newest[f[3]] = { t = t, unit = Dec(f[5]), duration = tonumber(f[6]), kind = f[7], index = i }
+    for at, ledger in ipairs(FM.Ledgers(r)) do
+        local posts = type(ledger.posts) == "table" and ledger.posts or {}
+        for i = #posts, 1, -1 do
+            local line = posts[i]
+            local t = type(line) == "string" and FM.Unstamp(line:match("^(%w+),"))
+            -- the log is in time order (a line a day early at most: a stray bucket's, sorted in)
+            if t and t < from - DAY then break end
+            if t and t >= from and t <= now then
+                local f = FM.Split(line, ",")
+                local have = f[3] and newest[f[3]]
+                if f[3] and (not have or at > have.at and t > have.t) and FM.LedgerHas(ledger, f[2]) then
+                    newest[f[3]] = { t = t, unit = Dec(f[5]), duration = tonumber(f[6]), kind = f[7], at = at }
+                end
             end
         end
     end

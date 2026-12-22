@@ -216,7 +216,7 @@ end
 local function PostsOf(r, char, from, byChar)
     for index, line in ipairs(type(r.posts) == "table" and r.posts or {}) do
         local f = FM.Split(line, ",")
-        if f[2] and f[3] and (not char or f[2] == char) then
+        if f[2] and f[3] and (not char and FM.LedgerHas(r, f[2]) or f[2] == char) then
             local t = FM.Unstamp(f[1])
             if t and t >= from then
                 byChar[f[2]] = byChar[f[2]] or {}
@@ -288,7 +288,7 @@ local function Signature(r, char, mode, lastStart)
     end
     for _, name in ipairs({ "gold", "invoices", "buys", "events", "posts", "gear", "crafts", "vendor" }) do parts[#parts + 1] = Tail(r[name]) end
     local neutral = FM.NeutralBucket()
-    if neutral then parts[#parts + 1] = Tail(neutral.posts) end
+    if neutral then parts[#parts + 1] = Tail(neutral.posts) .. "|" .. Tail(neutral.events) end
     return table.concat(parts, "|")
 end
 

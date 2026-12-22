@@ -1423,7 +1423,7 @@ local function SpentSince(r, char, since, upto)
             local f = FM.Split(ledger.posts[i], ",")
             local t = FM.Unstamp(f[1])
             if not t or t < since then break end
-            if f[3] and t <= last and (not char or f[2] == char) then
+            if f[3] and t <= last and (not char and FM.LedgerHas(ledger, f[2]) or f[2] == char) then
                 sum = sum + PostDeposit(f[3], Dec(f[4]) or 1, tonumber(f[6]), f[7],
                     FM.PostDepositKnown and FM.PostDepositKnown(ledger, i) or nil, t)
             end

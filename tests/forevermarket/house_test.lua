@@ -311,6 +311,50 @@ H.test("house: your auctions at a neutral house count as yours", function()
     H.eq(FM.InHouse("Neutral", FM.OwnListings)[tostring(CLOTH)].n, 4, "FM Sell there knows them")
 end)
 
+H.test("house: a neutral post of your other faction's character is not in this faction's Profit, purchases or activity", function()
+    local FM, env, r = Load()
+    FM.Deposit = function(_, n) return n * 10 end
+    r.charInfo = r.charInfo or {}
+    r.charInfo.Alt = { seen = FM.Now() }
+    Open(FM, env, BEARDO)
+    env.C_AuctionHouse.PostCommodity({ id = CLOTH }, 3, 4, 940)
+    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 601)
+    Close(FM, env)
+    local n = FM.NeutralBucket()
+    local mine = n.posts[1]
+    n.posts[2] = (mine:gsub(",Tester,", ",Alt,"))    -- a character of this faction
+    n.posts[3] = (mine:gsub(",Tester,", ",Hordie,")) -- one of the other
+    local function Chars(char)
+        local out = {}
+        for who in pairs(FM.PerfIntake(r, char, 0).posts) do out[#out + 1] = who end
+        table.sort(out)
+        return table.concat(out, " ")
+    end
+    H.eq(Chars(nil), "Alt Tester", "all characters")
+    H.eq(Chars("Tester"), "Tester", "one")
+    local view = FM.Ledgers(r)[2]
+    H.same({ FM.LedgerHas(view, "Tester"), FM.LedgerHas(view, "Alt"), FM.LedgerHas(view, "Hordie"), FM.LedgerHas(r, "Hordie") },
+        { true, true, false, true }, "whose lines: your faction's own log is taken whole")
+end)
+
+H.test("house: a cancel at a neutral one gives its units back to the purchase they came from", function()
+    local FM, env, r = Load()
+    env.C_Item.GetItemInfoInstant = function(id) return id, "", "", "", 0, 0, 1 end -- a consumable
+    FM.Deposit = function() return 0 end
+    local key, hour, now = tostring(CLOTH), 3600, FM.Now()
+    local function Line(t, ...) return table.concat({ FM.Stamp(t), "Tester", ... }, ",") end
+    -- 20 to trade, listed at the neutral house and cancelled there; 20 more for yourself; the first 20 at your faction's
+    r.buys = { (now - 9 * hour) .. "," .. key .. ",20,2000,Tester", (now - 5 * hour) .. "," .. key .. ",20,2000,Tester" }
+    FM.InHouse("Neutral", FM.R)
+    local n = FM.NeutralBucket()
+    n.posts[1] = Line(now - 8 * hour, key, B(20), B(500), "2", "c", "")
+    n.events[1] = Line(now - 7 * hour, "ocancel", key, B(20), B(500), B(601), FM.Stamp(now - 8 * hour))
+    r.posts[1] = Line(now - 4 * hour, key, B(20), B(500), "2", "c", "")
+    local own = {}
+    for _, e in ipairs(FM.OwnUse(r, now, {}).list) do own[#own + 1] = { e.t, e.units } end
+    H.same(own, { { now - 5 * hour, 20 } }, "the second purchase alone is your own use")
+end)
+
 H.test("house: /fm status names it, /fm wipe confirm deletes what was read there", function()
     local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
         "scan/Snapshot.lua", "core/SlashCommands.lua" })
