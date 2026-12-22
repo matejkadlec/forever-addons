@@ -366,7 +366,7 @@ FM.SELL_COLUMNS = {
         width = 85, text = function(r)
             return Money(r.listAt, (r.low or r.estimate) and ORANGE or nil)
         end, sort = function(r) return r.listAt end },
-    { title = "Length", tip = "Length: 2h or 8h, the one that leaves more: 2h when the margin is small against the deposit an unsold listing loses (the row tooltip says why), or the one length of Settings > Marketplace > Sell tab length. 24h only when you choose it. The bar below can change it for one post.", width = 50,
+    { title = "Length", tip = "Length: 2h or 8h, the one that leaves more: 2h when the margin is small against the deposit an unsold listing loses (the row tooltip says why); an item on the Picks tab starts with its pick's. Or the one length of Settings > Marketplace > Sell tab length. 24h only when you choose it. The bar below can change it for one post.", width = 50,
         text = function(r) return Hours(r.duration) end, sort = function(r) return HOURS[r.duration] end },
     { title = "You get", tip = "You get: all units at List at, after the AH's 5% cut.", width = 85, default = true,
         text = function(r) return Money(r.youGet) end, sort = function(r) return r.youGet end },

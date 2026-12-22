@@ -665,12 +665,13 @@ end
 -- The listing of a pick that is no flip (FRV-830), FM.PickLength's for its n units (b = Batch's). c: its candidate; a pick
 -- that is kept keeps its length: one of a plan that is held (set.was, c.hours a Stock pick's) or with a number of yours
 -- (set.hours, "Keep edits"). A batch that is whole because it goes up for 2h (b.halved: what half of it would be) goes up
--- for 2h, unless the pick has no more units than half of it
+-- for 2h, unless the pick has no more units than half of it or its own units earn the 8h deposit (what you hold cost you
+-- less than one more now): then 8h would not have halved it
 function FM.PickListing(c, row, d, b, n, price, m)
     local set = c.set or EMPTY
     local keep = c.hours or set.hours or set.was and set.was.listHours
     local L = FM.PickLength(row, d, n, b.listed, price, m, keep)
-    if not keep and L.hours ~= 2 and b.halved and n > b.halved then L = FM.PickLength(row, d, n, b.listed, price, m, 2) end
+    if not keep and L.hours ~= 2 and b.halved and n > b.halved and m < b.dep8 then L = FM.PickLength(row, d, n, b.listed, price, m, 2) end
     -- the deposit its Room lines hold the margin against: of its length, or the 8h one where only that is over the margin
     if b.eco == ECO_HALF then b.dep = b.m < L.dep and L.dep or b.dep8 end
     b.hours = L.hours

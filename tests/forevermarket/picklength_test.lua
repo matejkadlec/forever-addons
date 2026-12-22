@@ -4,7 +4,8 @@
 --     length rule (FM.ListingLength, FRV-828), never 24: by its share that sells, its margin after the cut and its deposit
 --   * a 2h listing sells 0.8 of what an 8h one does (a commodity 0.75), the rest loses the 2h deposit; its Expected, its
 --     Deposit line and the plan's deposits count that
---   * a margin under the 8h deposit halves the batch only when it is under the deposit of the pick's own length too
+--   * a margin under the 8h deposit halves the batch only when it is under the deposit of the pick's own length too; a batch
+--     that is whole that way goes up for 2h, unless its own units (what you hold at what it cost you) earn the 8h deposit
 --   * the action, the Sells lines and one line that says why name the length; an 8h pick's numbers and texts stay as before
 --   * a flip pick (Underpriced, Buy-out, Dip) lists for 8h, and so do a Dip's units that wait
 --   * a plan that is held and "Keep edits" keep a pick's length; a new plan chooses again
@@ -176,6 +177,23 @@ H.test("pick length: a batch that is whole for its 2h goes up for 2h also where 
     end
     H.same(Of(90000), { 10, 2, 2 }, "9g: 10 units for 2h, the rule of 10 alone says 8h")
     H.same(Of(70000)[2], 8, "7g: no more than half the batch, for 8h by the rule")
+end)
+
+H.test("pick length: a whole batch whose own units earn more than the 8h deposit goes by the rule alone", function()
+    -- one more costs 80s to craft (15s of margin under the 8h deposit of 20s), the 18 you hold cost you 20s each: 75s
+    local function Of(paid)
+        local FM, env = Setup()
+        FM.Owned = function(key) if key == "301" then return 18, 18, 18, 18 end return 0, 0, 0, 0 end
+        FM.PaidBasis = function(_, n) return n, n * paid end
+        local picks, out = Plan(FM, env, { crafts = { Craft("301", 8000) } })
+        local p = picks["301"]
+        H.eq(p and p.kind, "stock", "a Stock pick, not " .. Plain(out.pickWhy["301"]))
+        H.eq((FM.ListingLength("301", { n = 18, price = 10000, cost = paid, perDay = 108, usual = 10000 })), p.listHours == 2 and 1 or 2,
+            "as the rule says for them")
+        return { p.listHours, p.listUnits, p.deposit, Raw(p) }
+    end
+    H.same(Of(2000), { 8, 18, 18 * 2000, Listing(18, 0.75, 7500, 2000) }, "bought at 20s: all 18 for 8h")
+    H.same(Of(8000), { 2, 18, 18 * 500, Listing(18, 0.6, 1500, 500) }, "bought at 80s: for 2h")
 end)
 
 H.test("pick length: a commodity sells 3 of 4 of its 8h share in 2h", function()

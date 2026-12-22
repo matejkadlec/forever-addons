@@ -2304,7 +2304,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Its length (1.219, FRV-830; `FM.PickListing`): a craft, a vendor resell or what you hold lists for 2h or 8h by the rule
     Listing length (below) on the pick's own units, their margin (what you hold at what it cost you) and what you list
     already; never 24h, and 8h when its deposit or buyers are not known. A wait's is the one at its target. A batch that is
-    whole only because it goes up for 2h keeps 2h with less gold than it asks for, unless no more than half of it is left.
+    whole only because it goes up for 2h keeps 2h with less gold than it asks for, unless no more than half of it is left
+    or its own units earn the 8h deposit (what you hold cost you less than one more now).
     A flip (Underpriced, Buy-out, Dip, a Dip's units that wait) and the Flip tab stay at 8h. The action, the Deposit line and
     the Sells lines name it ("list 4 at 2g 10s for 2h", "about 60% in 2h", "60% in 2h, 4 of 5 of what 8h would sell: 75% of
     one listing (...)"), and a 2h pick says why: "2h: an unsold unit loses 10c in place of 40c, and 4 of 5 sales of a listing
