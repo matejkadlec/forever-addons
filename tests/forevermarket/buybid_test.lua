@@ -5,8 +5,8 @@
 -- Rules:
 --   * an auction without a buyout is listed with its bid; the ladder, Cheapest, Listed and the saved record hold buyouts only
 --   * the Bid button and its box show for the auction clicked in the panel; the box starts at its lowest bid. Off with the
---     reason under the lowest bid, at or above the buyout, over your gold, with your bid the highest, in combat, with prices
---     over a minute old; Buy never buys another auction than the one clicked
+--     reason under the lowest bid, at or above the buyout, over your gold, with your bid the highest, in combat, until
+--     the row's one price check is answered (FRV-934); Buy never buys another auction than the one clicked
 --   * one click: one PlaceBid with the auction's ID and the amount in the box
 --   * a bid is no purchase, whatever the AH answers: nothing booked, Need unchanged; the row is checked once after it
 --   * until a newer answer lists it, the auction reads "your bid" (taken), or Bid waits (refused, no answer)
@@ -339,13 +339,15 @@ H.test("bid: the button's reasons: under the lowest bid, at the buyout, over you
     w.env.FireEvent("PLAYER_REGEN_ENABLED")
     H.eq(w.Bid(), "800", "after it")
     w.Wait(61)
-    H.same({ w.Bid(), w.Buy() }, { "800 (off)", "Check price" }, "prices over a minute old")
+    H.same(w.placed, {}, "no call in any of them")
+    H.same({ w.Bid(), w.Buy() }, { "800", "Buy (off)" }, "prices over a minute old: Bid stays on (your gold does not pay the buyout)")
+    w.FM.BuySelect(w.Rows()[1])
+    H.eq(w.Bid(), "800 (off)", "the row clicked again: it is checked first")
     w.Press("bid")
     w.FM.BuyBidClick()
-    H.same(w.placed, {}, "no call in any of them")
-    w.Press("buy")
+    H.same(w.placed, {}, "no call meanwhile")
     w.Wait(2)
-    H.same({ w.Bid(), w.Buy() }, { "800", "Buy (off)" }, "checked: your typed bid stays (your gold does not pay the buyout)")
+    H.eq(w.Bid(), "800", "checked: your typed bid stays")
 end)
 
 H.test("bid: one click one call, whatever the client answers; no purchase is booked, the row is checked once", function()
@@ -588,7 +590,6 @@ H.test("bid: whatever is clicked, typed and answered: one call per click, at the
                 local before, shown, off = #w.placed, w.Bid(), not w.Bar()[which].enabled
                 local chosen
                 for _, frame in ipairs(rows) do if frame.line.next then chosen = frame.line end end
-                local at = w.Rows()[1] and w.FM.live[K] and w.FM.live[K].t or 0
                 w.Press(which)
                 local call = w.placed[before + 1]
                 H.eq(#w.placed - before <= 1, true, "one call: " .. where)
@@ -597,7 +598,7 @@ H.test("bid: whatever is clicked, typed and answered: one call per click, at the
                     amount = tonumber(amount)
                     H.eq(off, false, "from a button that was on: " .. where)
                     H.eq(chosen and tostring(chosen.auctionID), id, "the auction that stood out: " .. where)
-                    H.eq(chosen.state ~= "own" and w.env.clock - at < 60 and amount <= w.gold, true, "never yours, fresh, within your gold: " .. where)
+                    H.eq(chosen.state ~= "own" and amount <= w.gold, true, "never yours, within your gold: " .. where)
                     if which == "bid" then
                         bids = bids + 1
                         H.eq(tostring(amount), shown, "the number shown: " .. where)

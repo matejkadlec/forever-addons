@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- "FM Auctions", the Auctions tab in the Auction House window (FRV-136; until 1.217 a tab of the marketplace, FRV-808; its page:
+-- "Cancelling", the Auctions tab in the Auction House window (FRV-136; until 1.217 a tab of the marketplace, FRV-808; its page:
 -- ui/ah/AuctionsPage.lua): your auctions, one row per auction of the character you play, from
 -- the data ForeverMarket keeps already, no second ledger: the last read of your auctions at the AH (R.owned, scan/
 -- Ledger.lua), your posts (R.posts), the events those reads logged (R.events osold / ogone / ocancel / opart), the AH's
@@ -642,7 +642,7 @@ function FM.AuctionsRows(now)
     return out, info
 end
 
--- Whether FM Auctions' page shows
+-- Whether Cancelling' page shows
 local function Shows()
     return FM.AHPageShown ~= nil and FM.AHPageShown() == "auctions"
 end
@@ -818,8 +818,9 @@ end
 
 -- The row tooltip's lines (also a sticky window's); its sections Market, Money and If you cancel follow Settings >
 -- Tooltips (FRV-546, FM.TipSection: tip is then the writer of ui/RowTips.lua)
-function FM.AuctionsTooltipLines(tip, row)
-    tip:AddLine(QualityName(row.key, row.name))
+-- (above: under the item's own tooltip, which has its name)
+function FM.AuctionsTooltipLines(tip, row, above)
+    tip:AddLine(above and " " or QualityName(row.key, row.name))
     local now = FM.Now()
     if row.state == "run" then
         local left = SecondsLeft(row)
@@ -881,7 +882,7 @@ function FM.AuctionsTooltipLines(tip, row)
                 if repost and row.cost and repost * (1 - CUT) < row.cost then
                     Line(tip, "Repost at", Money(repost) .. ORANGE .. "  under what the units cost you: hold|r")
                 elseif repost then
-                    Line(tip, "Repost at", Money(repost) .. GREY .. "  FM Sell's List at|r")
+                    Line(tip, "Repost at", Money(repost) .. GREY .. "  Selling's List at|r")
                 end
             end
             -- Ahead and your units at the rate the item sold lately, against the time left (FRV-51)
@@ -957,7 +958,7 @@ end
 -- The tab's own tooltip
 function FM.AuctionsTabTip(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("FM Auctions")
+    GameTooltip:AddLine("Cancelling")
     GameTooltip:AddLine("Your auctions of this character: running ones with how much time they have left and whether someone lists under you, sold ones (green) until you open your mailbox after their money came, expired ones (red) until you open it. Read each time you open the Auction House, with your posts since and what the AH tells you while you are online.", 1, 1, 1, true)
     GameTooltip:Show()
 end

@@ -27,7 +27,7 @@ local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Search.lua",
     "scan/SearchQueue.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
-    "trade/Picks.lua", "trade/Watch.lua", "trade/Buy.lua", "trade/BuyLists.lua", "trade/Purchase.lua",
+    "trade/Picks.lua", "trade/Watch.lua", "trade/Buy.lua", "trade/BuyAll.lua", "trade/BuyLists.lua", "trade/Purchase.lua",
     "ui/Filters.lua", "ui/Buy.lua" }
 
 local NAMES = { ["2318"] = "Light Leather", ["2319"] = "Medium Leather", ["4234"] = "Heavy Leather",
@@ -459,13 +459,14 @@ H.test("the tab's rows: a search answer prices the row, only a row you select is
     visible = false
     FM.BuyDrive()
     H.eq(dropped, "buy", "dropped")
-    -- shown again: it waits for you
+    -- shown again: the selected row's check goes on, once (FRV-934)
     asked = {}
     visible = true
     FM.BuyDrive()
+    H.same(asked, { "2318:buy:lead" }, "its check had no answer yet")
     env.clock = env.clock + 300
     FM.BuyDrive()
-    H.eq(#asked, 0, "nothing is asked, also not the selected row minutes later")
+    H.eq(#asked, 1, "and nothing minutes later")
 end)
 
 H.test("the row tooltip: what no column shows, no Need, Up to or Listed line (FRV-551)", function()

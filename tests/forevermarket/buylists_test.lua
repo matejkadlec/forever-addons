@@ -15,7 +15,7 @@ local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Search.lua",
     "scan/SearchQueue.lua", "trade/Sources.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
-    "trade/Picks.lua", "trade/Watch.lua", "trade/Buy.lua", "trade/BuyLists.lua" }
+    "trade/Picks.lua", "trade/Watch.lua", "trade/Buy.lua", "trade/BuyAll.lua", "trade/BuyLists.lua" }
 local NAMES = { ["2318"] = "Light Leather", ["2589"] = "Linen Cloth", ["2488"] = "Gladius", ["4234"] = "Heavy Leather" }
 
 -- saved: the saved variables of an earlier session (a copy, as the client writes and reads them); char: who logs in

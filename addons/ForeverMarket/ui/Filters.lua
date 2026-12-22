@@ -237,24 +237,26 @@ local function Settings()
 end
 
 ---------------------------------------------------------------- tooltips on hover or while Shift is held (FRV-155, FRV-186)
--- One rule for every tooltip of the market table and its dialogs, in two kinds that every element chooses:
---   * "hover": the rows (their item tooltip too), the column headers, the tabs, the buttons (Filters, Refresh,
---     Search all at the AH), the Profit tab's header (where its Held from the AH and Gold come from) and the
---     summary line show their tooltip on hover, as until 1.46
---   * "shift": the inputs (the search box, the budget row's boxes, the Amount inputs of the rows, the dialog's boxes),
---     the dropdowns (the Profit tab's character dropdown too, FRV-231) and the checkboxes show theirs only while Shift
---     is held with the mouse over them, so a tooltip never
---     covers the box you type in (FRV-155). Shift pressed over such an element shows it at once, Shift released hides
+-- One rule for every tooltip of the market table, its dialogs and the Auction House pages, in three kinds that every
+-- element chooses:
+--   * "hover": the rows (their item tooltip too), the column headers, the texts that hold numbers (the Profit tab's
+--     header, the summary line, the picks you hid, the age of the data) show their tooltip on hover, as until 1.46
+--   * "both": the same, drawn again when Shift is pressed or released: its tooltip has a part for Shift (a listing of the
+--     Auction House pages: what a click does and the worn item, FRV-938)
+--   * "shift": the buttons and the tabs (since FRV-937), the inputs (the search box, the budget row's boxes, the Amount
+--     inputs of the rows, the dialog's boxes), the dropdowns (the Profit tab's character dropdown too, FRV-231) and the
+--     checkboxes show theirs only while Shift is held with the mouse over them, so a tooltip never covers what you click
+--     next or the box you type in (FRV-155). Shift pressed over such an element shows it at once, Shift released hides
 --     it, the mouse leaving hides it as before
 -- While an input of the table or of this dialog has the keyboard focus nothing shows, hover or Shift (Shift types
 -- capitals there): a row tooltip never opens over the box you are typing in; an input of another window (the chat, the
 -- sniper's item box) does not hold them back. Every tooltip of the window is set with FM.TableTip (or FM.TableTipHook
 -- where a template has its own OnEnter) and its kind, never with its own OnEnter script, so none can forget the rule.
--- With the setting off (tableShiftTips, the settings panel; the default since FRV-604) all of them show on plain hover. Not under
--- the rule: the Profit graph's readout (the graph itself), a sticky tooltip (it stays until closed), the item tooltips
+-- With the setting off (tableShiftTips, the settings panel; on for a new install since FRV-937) all of them show on plain
+-- hover. Not under the rule: the Profit graph's readout (the graph itself), a sticky tooltip (it stays until closed), the item tooltips
 -- elsewhere, the sniper window and the settings panel.
 local tipOwner, tipShow, tipKind -- the element under the mouse that has a tooltip, what shows it, and its kind
-local TIP_KINDS = { hover = true, shift = true }
+local TIP_KINDS = { hover = true, shift = true, both = true }
 
 -- Tooltips on plain hover: the setting is off
 local function TipsOnHover()
@@ -263,7 +265,7 @@ end
 FM.TableTipsOnHover = TipsOnHover
 
 -- You are typing in an input of the market table or of its dialog: the frame with the keyboard focus is inside one of
--- them (the budget row's boxes sit a few frames deep), or inside a page of the Auction House window (FM Buy, FRV-806: a
+-- them (the budget row's boxes sit a few frames deep), or inside a page of the Auction House window (Buying, FRV-806: a
 -- frame without a name, a view of the table)
 local TIP_WINDOWS = { ForeverMarketTable = true, [NAME] = true }
 local function ViewFrame(frame)
@@ -292,7 +294,7 @@ end
 local function TipWanted(kind)
     if TipsOnHover() then return true end
     if TypingHere() then return false end
-    if kind == "hover" then return true end
+    if kind ~= "shift" then return true end
     return IsShiftKeyDown and IsShiftKeyDown() and true or false -- guide: tip.shift
 end
 FM.TableTipWanted = TipWanted -- a row's Shift redraw asks it too (ui/table/Tooltips.lua, FRV-553)
@@ -313,12 +315,12 @@ end
 -- and returns one of the two (FRV-268)
 local function CheckKind(kind)
     if not TIP_KINDS[kind] and type(kind) ~= "function" then
-        error("FM.TableTip: the kind must be \"hover\", \"shift\" or a function, not " .. tostring(kind), 3)
+        error("FM.TableTip: the kind must be \"hover\", \"both\", \"shift\" or a function, not " .. tostring(kind), 3)
     end
 end
 
--- frame's tooltip: show(frame) builds it (SetOwner, its lines, Show); kind "hover" (shows on hover), "shift" (only
--- while Shift is held) or a function(frame) returning one of them as the mouse enters
+-- frame's tooltip: show(frame) builds it (SetOwner, its lines, Show); kind "hover" (shows on hover), "both" (so,
+-- and again as Shift changes), "shift" (only while Shift is held) or a function(frame) returning one of them as the mouse enters
 function FM.TableTip(frame, show, kind)
     CheckKind(kind)
     frame:SetScript("OnEnter", function(self) TipEnter(self, show, kind) end)
@@ -337,15 +339,16 @@ end
 FM.On("MODIFIER_STATE_CHANGED", function(key)
     if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
     local owner, show = tipOwner, tipShow
-    if not owner or tipKind ~= "shift" or TipsOnHover() then return end
+    if not owner or tipKind == "hover" or tipKind == "shift" and TipsOnHover() then return end
     -- the element went away under the mouse (its window closed): nothing to show
     if (owner.IsVisible and not owner:IsVisible()) or (owner.IsMouseOver and not owner:IsMouseOver()) then
         tipOwner, tipShow, tipKind = nil, nil, nil
         return
     end
-    if TipWanted("shift") then
+    if TipWanted(tipKind) then
+        if tipKind == "both" then GameTooltip:Hide() end -- the worn item's tooltips go with it
         show(owner)
-    elseif GameTooltip:IsOwned(owner) then
+    elseif tipKind == "shift" and GameTooltip:IsOwned(owner) then
         GameTooltip:Hide()
     end
 end)
@@ -733,7 +736,7 @@ local function Create()
         GameTooltip:AddLine("Restore defaults")
         GameTooltip:AddLine(RESTORE_TIP, 1, 1, 1, true)
         GameTooltip:Show()
-    end, "hover") -- a button: on hover (FRV-155)
+    end, "shift") -- a button (FRV-937)
     w.restore = restore
     w.title = w:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     w.title:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, -11)

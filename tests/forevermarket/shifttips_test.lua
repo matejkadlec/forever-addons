@@ -1,17 +1,20 @@
--- ForeverMarket ui/Filters.lua, ui/table/*.lua: the market table's tooltips show on hover (rows, headers, tabs,
--- buttons, the summary) or only while Shift is held (inputs, dropdowns, checkboxes) (FRV-155, FRV-186).
+-- ForeverMarket ui/Filters.lua, ui/table/*.lua, the Auction House pages: the market table's tooltips show on hover (rows,
+-- headers, the texts with numbers) or only while Shift is held (buttons, tabs, inputs, dropdowns, checkboxes) (FRV-155,
+-- FRV-186, FRV-937).
 -- Rules:
---   * every FM.TableTip / FM.TableTipHook call names its kind, "hover" or "shift"; none is an error
+--   * every FM.TableTip / FM.TableTipHook call names its kind, "hover", "both" or "shift"; none is an error
 --   * a "shift" tooltip shows only while Shift is held with the mouse over its element: hovering without Shift shows
 --     nothing, Shift pressed over the element shows it at once, Shift released hides it, Shift held before the mouse
 --     arrives shows it too; the mouse leaving hides it, and Shift after that shows nothing
---   * a "hover" tooltip shows on hover without Shift; Shift pressed or released over it neither hides nor rebuilds it
+--   * a "hover" tooltip shows on hover without Shift; Shift pressed or released over it neither hides nor rebuilds it;
+--     a "both" tooltip shows on hover too and is built again when Shift is pressed or released (FRV-938)
 --   * while an input of the table or of its filters dialog has the keyboard focus nothing shows, hover or Shift (Shift
 --     types capitals there); an input of another window (the chat, the sniper's item box) does not hold them back
 --   * another modifier key changes nothing; an element that went away under the mouse shows nothing
 --   * with the setting off (tableShiftTips) every tooltip shows on plain hover, a focused input or not
 --   * the elements of the window have their kind (read from the sources: the stubs cannot build the window)
---   * every footer ends with the Shift hint of what its tab has, none with the setting off; it says only the state
+--   * the setting is on for a new install (FRV-937); a saved choice stays
+--   * every footer ends with the Shift hint, none with the setting off; it says only the state
 --     (FRV-27): what a tab is and how its numbers are worked out is its tab button's tooltip
 -- Whether the client sends MODIFIER_STATE_CHANGED like this is the in-game test's job.
 
@@ -21,7 +24,7 @@ local H = require("harness")
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua",
     "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE, "ui/Filters.lua" }
 
--- saved: the saved settings (nil: the setting on, off by default since FRV-604)
+-- saved: the saved settings (nil: the setting on)
 local function Load(saved)
     local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
     env.ForeverMarketDB = { settings = saved or { tableShiftTips = true } }
@@ -40,7 +43,7 @@ local function Load(saved)
 end
 
 -- An element of the window under the mouse, with the tooltip it shows; shown counts how often it was built. kind:
--- "shift" (an input, a dropdown, a checkbox) unless "hover" (a row, a header, a button) is given
+-- "shift" (a button, an input, a dropdown, a checkbox) unless "hover" (a row, a header) or "both" is given
 local function Element(FM, env, hook, kind)
     local f = env.CreateFrame("Button")
     f.hooks, f.visible, f.over, f.shown = {}, true, true, 0
@@ -75,14 +78,13 @@ local function Shift(env, down, key)
     env.FireEvent("MODIFIER_STATE_CHANGED", key or "LSHIFT", down and 1 or 0)
 end
 
-H.test("shift tooltips: a fresh install has the setting off (FRV-604), a saved choice stays either way", function()
+H.test("shift tooltips: a new install has the setting on (FRV-937), a saved choice stays either way", function()
     local FM = Load({})
-    H.eq(FM.GetSettings().tableShiftTips, false, "off by default")
-    H.eq(FM.TableTipsOnHover(), true, "every tooltip on plain hover")
+    H.same({ FM.GetSettings().tableShiftTips, FM.TableTipsOnHover() }, { true, false }, "on by default")
     FM = Load({ tableShiftTips = true })
     H.same({ FM.GetSettings().tableShiftTips, FM.TableTipsOnHover() }, { true, false }, "a saved on stays on")
     FM = Load({ tableShiftTips = false })
-    H.eq(FM.GetSettings().tableShiftTips, false, "a saved off stays off")
+    H.same({ FM.GetSettings().tableShiftTips, FM.TableTipsOnHover() }, { false, true }, "a saved off stays off: every tooltip on plain hover")
 end)
 
 H.test("shift tooltips: hovering an input shows nothing, Shift over it shows it at once, releasing hides it", function()
@@ -231,7 +233,7 @@ local function Plain(text)
     return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 
-H.test("shift tooltips: a row, a header or a button shows on hover, Shift neither hides nor rebuilds it", function()
+H.test("shift tooltips: a row or a header shows on hover, Shift neither hides nor rebuilds it", function()
     local FM, env, tip = Load()
     local row = Element(FM, env, false, "hover")
     row.Enter()
@@ -359,12 +361,13 @@ local function TipCalls(path)
     return calls
 end
 
-H.test("shift tooltips: the window's elements have the kinds of FRV-186", function()
+H.test("shift tooltips: the window's elements have the kinds of FRV-186 and FRV-937", function()
     local base = "addons/ForeverMarket/ui/"
     local seen = {}
     local files = {}
     for _, file in ipairs(H.MARKET_TABLE) do files[#files + 1] = file:sub(#"ui/" + 1) end -- "table/Base.lua", ...
-    for _, file in ipairs({ "Filters.lua", "Performance.lua", "Upgrades.lua", "Watch.lua", "Database.lua" }) do
+    for _, file in ipairs({ "Filters.lua", "Performance.lua", "Upgrades.lua", "Watch.lua", "Database.lua", "Listings.lua",
+        "Buy.lua", "Sell.lua", "AuctionsCancel.lua", "AddPick.lua", "ah/Host.lua" }) do
         files[#files + 1] = file
     end
     for _, file in ipairs(files) do
@@ -380,40 +383,56 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "table/List.lua status \"hover\"",             -- a pick's status icon after Expected (FRV-188): an icon, no input
         "table/Frame.lua header \"hover\"",            -- every view's headers (CreateParts, FRV-805)
         "table/Frame.lua search \"shift\"",            -- a view's search box (T.CreateSearch, FRV-806)
-        "table/Frame.lua gear \"hover\"",              -- the title bar's gear: the settings (FRV-249)
-        "table/Frame.lua help \"hover\"",              -- the title bar's ?: the help page (FRV-449)
+        "table/Frame.lua gear \"shift\"",              -- the title bar's gear: the settings (FRV-249)
+        "table/Frame.lua help \"shift\"",              -- the title bar's ?: the help page (FRV-449)
         "table/Frame.lua f.autoRefresh \"shift\"",     -- Auto-refresh in the title bar (FRV-673)
         "table/Frame.lua statusZone \"hover\"",        -- the status line: what its colored age means (FRV-27)
-        "table/Frame.lua b \"hover\"",                 -- every tab button: what the tab is (FRV-27; the Items tab's names the
+        "table/Frame.lua b \"shift\"",                 -- every tab button: what the tab is (FRV-27; the Items tab's names the
                                                        -- list its dropdown shows, FRV-328)
-        "table/Frame.lua button kind",                 -- FilterTip: Filters "hover"
-        "table/Frame.lua f.searchAll \"hover\"",       -- Favorites' Search all at the AH
+        "table/Frame.lua button kind",                 -- FilterTip: Filters "shift"
+        "table/Frame.lua f.searchAll \"shift\"",       -- Favorites' Search all at the AH
         "table/Frame.lua widget kind or \"shift\"",    -- the budget row's boxes and checkboxes (RowTip): the Picks input's
                                                        -- kind is a function (FRV-268), the rest "shift"
         "table/Frame.lua f.slotsCover FM.PICKS_COUNT_UI.Kind", -- the cover over the greyed Picks input (FRV-268)
-        "table/Frame.lua refresh \"hover\"",
+        "table/Frame.lua refresh \"shift\"",
         "table/Frame.lua summaryZone \"hover\"",       -- the plan's summary line
         "table/Frame.lua hiddenPicks \"hover\"",       -- Picks' footer: the flip picks you hid (FRV-193)
         "Filters.lua frame \"shift\"",                 -- the dialog's dropdown, Skill up (Tip, hooked; FRV-291)
         "Filters.lua frame \"shift\"",                 -- the dialog's boxes and checkboxes (Tip), Keep edits too (FRV-621)
-        "Filters.lua restore \"hover\"",               -- the dialog's Restore defaults: a button (FRV-385)
+        "Filters.lua restore \"shift\"",               -- the dialog's Restore defaults: a button (FRV-385)
         "Filters.lua dd \"shift\"",                    -- a filter in the row: Skill up (FRV-326)
         "Filters.lua c \"shift\"",                     -- a filter in the row: Profitable, Exclude ... flips (FRV-326, FRV-327)
         "Performance.lua own \"shift\"",               -- the "Ignore non-profit purchases" checkbox (FRV-467)
         "Performance.lua who \"shift\"",               -- the character dropdown (FRV-231)
-        "Performance.lua b \"hover\"",                 -- Realized / Expected (FRV-474), buttons (FRV-586)
+        "Performance.lua b \"shift\"",                 -- Realized / Expected (FRV-474), buttons (FRV-586)
         "Performance.lua p.source \"hover\"",          -- the header's Held from the AH / Gold: where they come from
         "Upgrades.lua widget \"shift\"",               -- Upgrades: the Level boxes, Rarities (also the one of Picks, Craft,
                                                        -- Flip and Learn, FRV-278), Slots, Spec, Upgrade, BIS, BCS, Set (Tip)
         "Upgrades.lua dd \"shift\"",                   -- Favorites and Ignored: the Marketplace / Gear dropdown (FRV-207)
-        "Watch.lua frame kind or \"shift\"",           -- the price watch dialog (FRV-145, Tip): boxes and checkboxes "shift",
-                                                       -- its buttons "hover"
+        "Watch.lua frame kind or \"shift\"",           -- the price watch dialog (FRV-145, Tip): its boxes, checkboxes and
+                                                       -- buttons
         "Watch.lua change.dd \"shift\"",               -- its direction dropdown
         "Database.lua dd \"shift\"",                   -- Items' list dropdown (FRV-328)
         "Database.lua box \"shift\"",                  -- the Items tab's Level boxes (FRV-77)
+        "Listings.lua frame \"both\"",                 -- a listing right of Buying's and Selling's list: what a click does and
+                                                       -- the worn item with Shift (FRV-938)
+        "Listings.lua refresh \"shift\"",              -- its Refresh
+        "Buy.lua widget kind",                         -- Buying's search row and bar (Tip): all "shift", its buttons too
+        "Buy.lua category \"shift\"",
+        "Buy.lua bid \"shift\"",
+        "Buy.lua buy \"shift\"",
+        "Sell.lua widget kind",                        -- the post bar (Tip): all "shift", Max and Post too
+        "AuctionsCancel.lua widget \"shift\"",         -- the ban icon, Undercut scan, Cancel undercut
+        "AddPick.lua frame kind or \"shift\"",
+        "ah/Host.lua page.button \"shift\"",           -- the tabs in the Auction House window
     }, "every helper call and its kind")
+    -- no button of these files says "hover" (FRV-937): the kinds given through the helpers above
+    for _, file in ipairs({ "Buy.lua", "Sell.lua", "AuctionsCancel.lua", "AddPick.lua", "Watch.lua", "Listings.lua", "ah/Host.lua" }) do
+        local text = assert(io.open(base .. file, "r")):read("*a")
+        H.eq(text:find('"hover"', 1, true), nil, file .. ": nothing on plain hover")
+    end
     local src = assert(io.open(base .. "table/Frame.lua", "r")):read("*a")
-    for _, case in ipairs({ { "f.filtersButton", "hover" } }) do
+    for _, case in ipairs({ { "f.filtersButton", "shift" } }) do
         local pattern = "FilterTip%(" .. case[1]:gsub("%.", "%%.") .. ",[^\n]*\"" .. case[2] .. "\"%)"
         H.eq(src:find(pattern) ~= nil, true, case[1] .. " is " .. case[2])
     end
@@ -422,35 +441,36 @@ end)
 H.test("shift tooltips: Picks' footer ends with the Shift hint, nothing with the setting off", function()
     local FM = Load()
     -- state only (FRV-27): what # and Expected are is the Picks tab's tooltip, why a plan holds what it does its summary's
-    H.eq(Plain(FM.TableFooterText(0)), "0-0 of 0  ·  hold Shift over inputs, dropdowns and checkboxes for their tips", "the Picks footer")
+    H.eq(Plain(FM.TableFooterText(0)), "0-0 of 0  ·  hold Shift over a button, box or dropdown for its tip", "the Picks footer")
     FM.GetSettings().tableShiftTips = false
     H.eq(Plain(FM.TableFooterText(0)), "0-0 of 0", "the setting off: the range alone")
 end)
 
-H.test("shift tooltips: every other tab's footer ends with what of it waits for Shift", function()
+H.test("shift tooltips: every other tab's footer ends with the same hint (each has buttons and boxes, FRV-937)", function()
     local FM = Load()
-    local function Ends(text, tail) return text:sub(-#tail) == tail end
-    local CASES = {
-        -- Craft: the search box, Rarities, its filters in the row (FRV-326) and the two dropdowns (FRV-622)
-        { "latest", "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" },
-        -- Learn (FRV-290, FRV-326), its list dropdown (FRV-539); Level up: the search box, the dropdowns, Target skill and
-        -- Vendor only
-        { "learn", "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" },
-        { "levelup", "  ·  hold Shift over inputs, dropdowns and the checkbox for their tips" },
-        -- Flip: the search box, Rarities, its three checkboxes (FRV-326)
-        { "flips", "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" },
-        -- Items' lists (FRV-328): the search box and the list's dropdown, Favorites and Ignored also the Marketplace /
-        -- Gear dropdown (FRV-207), in both views (the Watchlist's footer: watchlist_test.lua)
-        { "favs", "  ·  hold Shift over the search box and the dropdowns for their tips" },
-        { "ignored", "  ·  hold Shift over the search box and the dropdowns for their tips" },
-        { "favsGear", "  ·  hold Shift over the search box and the dropdowns for their tips" },
-        { "ignoredGear", "  ·  hold Shift over the search box and the dropdowns for their tips" },
-        -- Farm: the search box, Zone, By zone and Only what I measured (FRV-701, FRV-702)
-        { "farm", "  ·  hold Shift over inputs, the dropdown and the checkboxes for their tips" },
-    }
-    for _, case in ipairs(CASES) do
-        H.eq(Ends(Plain(FM.TableFooterText(0, case[1])), case[2]), true, case[1] .. ": the footer ends with the hint")
+    local HINT = "  ·  hold Shift over a button, box or dropdown for its tip"
+    -- (the Watchlist's footer: watchlist_test.lua)
+    for _, id in ipairs({ "latest", "learn", "levelup", "flips", "favs", "ignored", "favsGear", "ignoredGear", "farm" }) do
+        H.eq(Plain(FM.TableFooterText(0, id)):sub(-#HINT), HINT, id .. ": the footer ends with the hint")
     end
     FM.GetSettings().tableShiftTips = false
     H.eq(Plain(FM.TableFooterText(0, "latest")):find("Shift", 1, true), nil, "the setting off: no Shift hint")
+end)
+
+H.test("shift tooltips: a tooltip with a part for Shift shows on hover and is built again as Shift changes (FRV-938)", function()
+    local FM, env, tip = Load()
+    local line = Element(FM, env, true, "both")
+    line.Enter()
+    H.same({ line.shown, tip.owner == line }, { 1, true }, "on hover without Shift")
+    Shift(env, true)
+    H.same({ line.shown, tip.owner == line }, { 2, true }, "Shift pressed: built again")
+    Shift(env, false)
+    H.same({ line.shown, tip.owner == line }, { 3, true }, "Shift released: built again, not hidden")
+    line.Leave()
+    Shift(env, true)
+    H.same({ line.shown, tip.owner == nil }, { 3, true }, "the mouse left: nothing")
+    FM.GetSettings().tableShiftTips = false
+    line.Enter()
+    Shift(env, true)
+    H.eq(line.shown, 5, "the setting off: the same, the worn item beside it still waits for Shift")
 end)

@@ -13,7 +13,7 @@ local _, FM = ...
 --     FM.SearchAllowed says so (FRV-715): BURST searches in a row, then one every STEADY seconds, so at most 99 in any
 --     minute and never a long pause. Every caller's searches count
 --   * every other check is a request for one item in one list, never an item twice, and has one of two classes (FRV-728):
---     asked: somebody waits for this price (a row selected on Buy or Sell, Refresh, Check price). Asked requests go
+--     asked: somebody waits for this price (a row selected on Buying or Selling, Refresh). Asked requests go
 --     first, the newest of them first; an asker's newer one replaces its older one that has not gone out. Background: the
 --     rest, first in first out (the Buy tab's Check all, Undercut scan of ui/AuctionsCancel.lua, the flip check of
 --     scan/Search.lua), only while no asked one waits
@@ -165,15 +165,18 @@ end
 -- "ah" the AH itself for the bag item (2 commodity, 1 item, 0 its data is not loaded), "stack" the stack size, "gear"
 -- weapons, armor and items with variants, "saved" the item's last search, "key" the AH's info of the item key (not yet
 -- seen in game for a bare item ID, so it comes last). Third value true: the AH was asked for the bag item and has not
--- told yet (the Sell tab posts nothing then)
+-- told yet (the Sell tab posts nothing then). What it told once counts for the session: a stack that was just split or moved
+-- is "not loaded" for a moment (FRV-933)
+local ahWord = {} -- [key] = "c" / "i"
 function FM.SearchKind(key, loc, variant)
     local ah, waits = C_AuctionHouse, nil
     if FM.ahOpen and loc and ah and ah.GetItemCommodityStatus then
         local ok, status = pcall(ah.GetItemCommodityStatus, loc)
         if ok then
             local known = not FM.IsSecret(status)
-            if known and status == 2 then return "c", "ah" end
-            if known and status == 1 then return "i", "ah" end
+            if known and status == 2 then ahWord[key] = "c" end
+            if known and status == 1 then ahWord[key] = "i" end
+            if ahWord[key] then return ahWord[key], "ah" end
             waits = true
         end
     end
@@ -1239,7 +1242,7 @@ local REASON_TEXT = {
     purchase = "A purchase is on its way: the check follows it.",
     throttle = "The AH is busy: a moment.",
     combat = "In combat: the check waits.",
-    page = "The Auction House shows an item's own page: the check waits until you leave it.", -- (background work only)
+    page = "The Auction House shows an item's own page or Selling: the check waits until you leave it.", -- (background work only)
     sniper = "The sniper has the AH: the check goes out in its turn.",
 }
 

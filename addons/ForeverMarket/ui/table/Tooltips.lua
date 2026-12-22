@@ -1200,8 +1200,8 @@ end
 
 -- A row's tooltip lines, the same for the hover tooltip and a sticky window (FRV-80): written into tip (GameTooltip
 -- or a recorder) through a writer that drops the sections switched off (FRV-546); tab = the tab the row is from;
--- view, watch: RowViews'
-local function RowTooltipLines(tip, tab, row, view, watch)
+-- view, watch: RowViews'; above: the item's own tooltip stands over them (the Auction House pages), so no name
+local function RowTooltipLines(tip, tab, row, view, watch, above)
     if not view then view, watch = RowViews(tab, row) end
     TT = FM.RowTipWriter(tip, watch or view)
     if tab.farm then
@@ -1217,17 +1217,17 @@ local function RowTooltipLines(tip, tab, row, view, watch)
         return
     end
     if tab.sell then
-        FM.SellTooltipLines(TT, row) -- the Sell tab's own lines (FRV-50, ui/Sell.lua)
+        FM.SellTooltipLines(TT, row, above) -- the Sell tab's own lines (FRV-50, ui/Sell.lua)
         TT = GameTooltip
         return
     end
     if tab.buy then
-        FM.BuyTooltipLines(TT, row) -- the Buy tab's own lines (FRV-97, ui/Buy.lua; no sections, FRV-546)
+        FM.BuyTooltipLines(TT, row, above) -- the Buy tab's own lines (FRV-97, ui/Buy.lua; no sections, FRV-546)
         TT = GameTooltip
         return
     end
     if tab.auctions then
-        FM.AuctionsTooltipLines(TT, row) -- the Auctions tab's own lines (FRV-136, ui/Auctions.lua)
+        FM.AuctionsTooltipLines(TT, row, above) -- the Auctions tab's own lines (FRV-136, ui/Auctions.lua)
         TT = GameTooltip
         return
     end
@@ -1519,6 +1519,17 @@ local function ShowRowTooltip(button)
         ShowRowCut(button)
         return
     end
+    if tab.ahPage then
+        -- a page of the Auction House window (FRV-938): the item's own tooltip at the window's right edge, the tab's lines under
+        -- it, the click hints only with Shift
+        FM.AHItemTooltip(button, FM.AHRowItem(row), function(above)
+            FM.RowTipWidth(GameTooltip)
+            RowTooltipLines(GameTooltip, tab, row, view, watch, above)
+            if hints and FM.TableTipWanted("shift") then hints() end
+        end)
+        ShowRowCut(button)
+        return
+    end
     -- next to the pointer (FRV-27: right of the row it went half off the window on the wide tabs), kept on the screen
     -- by the tooltip itself (clampedToScreen)
     GameTooltip:SetOwner(button, "ANCHOR_CURSOR_RIGHT", 16, 0)
@@ -1530,9 +1541,9 @@ local function ShowRowTooltip(button)
 end
 
 -- Shift pressed or released while the pointer rests on a row (FRV-553): its tooltip drawn again, full or as the
--- switches say; with the checkbox off only on Upgrades and its Gear views, for the worn item beside it (one handler for
--- both, ui/Upgrades.lua has none), and on a row with a cut text, for its whole text (FRV-793). Not
--- while you type in the marketplace (a capital letter), as on hover
+-- switches say; with the checkbox off only on Upgrades and its Gear views and the Auction House pages, for the worn item
+-- beside it and the pages' click hints (one handler for all, ui/Upgrades.lua has none), and on a row with a cut text,
+-- for its whole text (FRV-793). Not while you type in the marketplace (a capital letter), as on hover
 FM.On("MODIFIER_STATE_CHANGED", function(key)
     if key ~= "LSHIFT" and key ~= "RSHIFT" then return end
     local button, row = hover.button, hover.row
@@ -1549,7 +1560,8 @@ FM.On("MODIFIER_STATE_CHANGED", function(key)
         hover.button, hover.row = nil, nil
         return
     end
-    if not (FM.RowTipShiftOn() or CurrentTab(ViewOf(button)).upgrades or RowIsCut(button)) then return end
+    local tab = CurrentTab(ViewOf(button))
+    if not (FM.RowTipShiftOn() or tab.upgrades or tab.ahPage or RowIsCut(button)) then return end
     if FM.TableTipWanted and not FM.TableTipWanted("hover") then return end
     GameTooltip:Hide() -- the worn item's tooltips go with it
     ShowRowTooltip(button)

@@ -113,20 +113,22 @@ FM.TOUR_STEPS = {
         text = "Everything Forever Marketplace worked out from its scans. Up here: how old the prices are, yellow from 2 hours, red from 8. Refresh brings the numbers up to date with the newest scan; with Auto-refresh, above it, they follow each deep scan by themselves." },
     { id = "tabs", chapter = "table", needs = { "table" }, advance = "next",
         anchor = "table.tabs", sides = { "bottom", "top" }, align = "center",
-        variants = { { when = "groupsHidden", title = "Groups of tabs" } },
+        variants = { { when = "groupsHiddenShift", title = "Groups of tabs", text = "{groups}\nHold Shift over a tab for what it shows." },
+            { when = "groupsHidden", title = "Groups of tabs" },
+            { when = "shiftTips", text = "{groups}\nHold Shift over a tab for what it shows." } },
         title = "Three groups of tabs",
         text = "{groups}\nHover a tab for what it shows." },
     -- with "Enable row tooltips" off a hover shows nothing (FRV-546); the sticky click still opens the row's tooltip as a window
     { id = "rows", chapter = "table", needs = { "table", "idle" }, advance = "next",
         anchor = "table.firstRow", missing = "float", sides = { "bottom", "top" }, align = "start",
         variants = { { when = "noRowTipsShift",
-            text = "{click:row.search} on a row at the Auction House to search what it needs. {click:row.menu} on it for everything else: watch its price, make it a favorite, ignore it, see its price history. {click:row.sticky} on it for how its numbers were worked out; boxes and dropdowns show their tips while you hold Shift." },
+            text = "{click:row.search} on a row at the Auction House to search what it needs. {click:row.menu} on it for everything else: watch its price, make it a favorite, ignore it, see its price history. {click:row.sticky} on it for how its numbers were worked out; buttons, boxes and dropdowns show their tips while you hold Shift." },
             { when = "noRowTips",
-            text = "{click:row.search} on a row at the Auction House to search what it needs. {click:row.menu} on it for everything else: watch its price, make it a favorite, ignore it, see its price history. {click:row.sticky} on it for how its numbers were worked out; boxes and dropdowns show their tips on hover." },
+            text = "{click:row.search} on a row at the Auction House to search what it needs. {click:row.menu} on it for everything else: watch its price, make it a favorite, ignore it, see its price history. {click:row.sticky} on it for how its numbers were worked out; buttons, boxes and dropdowns show their tips on hover." },
             { when = "shiftTips",
-            text = "{click:row.search} on a row at the Auction House to search what it needs. {click:row.menu} on it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; boxes and dropdowns show their tips while you hold Shift." } },
+            text = "{click:row.search} on a row at the Auction House to search what it needs. {click:row.menu} on it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; buttons, boxes and dropdowns show their tips while you hold Shift." } },
         title = "Rows are buttons",
-        text = "{click:row.search} on a row at the Auction House to search what it needs. {click:row.menu} on it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; boxes and dropdowns show their tips on hover." },
+        text = "{click:row.search} on a row at the Auction House to search what it needs. {click:row.menu} on it for everything else: watch its price, make it a favorite, ignore it, see its price history. Hover it for how its numbers were worked out; buttons, boxes and dropdowns show their tips on hover." },
 
     -- Picks (FRV-163): the tour selects the tab when the chapter begins
     { id = "picks-plan", chapter = "picks", needs = { "table", "tab:picks", "idle" }, advance = "next",
@@ -208,18 +210,19 @@ FM.TOUR_WHEN = {
     table = function(w) return w.table == true end,
     snipe = function(w) return w.snipe == true end,
     noPicks = function(w) return (w.picks or 0) == 0 end,
-    -- the FM Buy tab hidden in Settings > Tabs or Auctionator's used in its place (w.ahTabs has those that can show)
+    -- the Buying tab hidden in Settings > Tabs or Auctionator's used in its place (w.ahTabs has those that can show)
     buyHidden = function(w) return type(w.ahTabs) == "table" and not w.ahTabs.buy end,
     -- the settings a text depends on, each with its default when w does not say
     noAutoScan = function(w) return w.autoScan == false end,         -- "Deep scan when the AH opens" off
     noButtons = function(w) return w.ahButtons == false end,         -- "Show the FM: buttons on the Auction House window" off
     noAutoScanNoButtons = function(w) return w.autoScan == false and w.ahButtons == false end, -- both
-    shiftTips = function(w) return w.shiftTips == true end,          -- "Input tooltips only while Shift is held" on
+    shiftTips = function(w) return w.shiftTips == true end,          -- "Tooltips only while Shift is held" on
     noRowTips = function(w) return w.rowTips == false end,           -- "Enable row tooltips" off
     noRowTipsShift = function(w) return w.rowTips == false and w.shiftTips == true end, -- both
     noDynamicPicks = function(w) return w.dynamicPicks == false end, -- "Let the plan choose the number of picks" off
     noRequireUnits = function(w) return w.requireUnits == false end, -- "Every sniped item needs max units" off
     groupsHidden = function(w) return w.groupsHidden == true end,    -- a group of tabs hidden in Settings > Tabs
+    groupsHiddenShift = function(w) return w.groupsHidden == true and w.shiftTips == true end, -- and "shiftTips"
 }
 
 -- The needs a step can have besides "tab:<id>" and "page:<id>"
@@ -384,7 +387,7 @@ local function TabName(id)
 end
 
 -- What a view of FM.TourView that shows nothing waits for, as a chat line says it (FRV-464): its window
--- (FM.TourWaitText), "open the Auction House for the FM Buy tab" for a tab of its window, "click the Picks
+-- (FM.TourWaitText), "open the Auction House for the Buying tab" for a tab of its window, "click the Picks
 -- tab in the marketplace" while its tab is not selected (the tour selects it once per step: a click on another tab
 -- stays; a tab of the Auction House window is selected again after the AH closed and opened, FRV-478); nil when it
 -- waits for nothing the player can open
@@ -534,7 +537,7 @@ function FM.TourView(tour, w)
             local anchor = FM.TourAnchorOn(step, w)
             local ahTab = w.ah ~= true and AhTab(step, w) or nil
             if ahTab then
-                -- FM Buy, FM Sell or FM Auctions: shown only at the Auction House, never passed for a saved scan
+                -- Buying, Selling or Cancelling: shown only at the Auction House, never passed for a saved scan
                 return { step = step.id, waitsFor = "ah", tab = ahTab }
             elseif (need == "ah" and w.snapshot == true) or (tab and type(shown) == "table" and not shown[tab]) then
                 -- the Auction House chapter has done its job; a tab hidden in Settings > Tabs is never selected

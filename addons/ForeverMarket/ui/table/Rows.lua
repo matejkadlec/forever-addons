@@ -22,8 +22,8 @@ local function Settings()
 end
 
 -- Tooltips on hover or only while Shift is held (FRV-155, FRV-186): every tooltip of this window is set with
--- FM.TableTip / FM.TableTipHook (ui/Filters.lua, which holds the rule) and its kind ("hover": rows, headers, tabs,
--- buttons, the summary; "shift": inputs, dropdowns, checkboxes), never with an OnEnter script of its own. True while
+-- FM.TableTip / FM.TableTipHook (ui/Filters.lua, which holds the rule) and its kind ("hover": rows, headers, the texts
+-- with numbers; "shift": buttons, tabs, inputs, dropdowns, checkboxes, FRV-937), never with an OnEnter script of its own. True while
 -- the setting is off and all of them show on plain hover
 local function TipsOnHover()
     return FM.TableTipsOnHover ~= nil and FM.TableTipsOnHover()

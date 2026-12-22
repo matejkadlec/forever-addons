@@ -165,13 +165,12 @@ local function CreateTable()
 
     -- title bar, right: the gear left of the X (FRV-249) opens the Marketplace settings (ui/SettingsPanel.lua)
     local gear = FM.SettingsGear(f, "market")
-    -- buttons show their tooltip on hover, without Shift (FRV-186)
     FM.TableTip(gear, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Settings")
         GameTooltip:AddLine("Open the Marketplace settings (" .. FM.SLASH_COMMAND .. " options).", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
-    end, "hover")
+    end, "shift")
     f.gear = gear
 
     -- the ? left of the gear (FRV-449): the help page (ui/Help.lua), on the same grey square button and of its size, a
@@ -194,7 +193,7 @@ local function CreateTable()
         GameTooltip:AddLine("Help")
         GameTooltip:AddLine("Every tab, click, key and command.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
-    end, "hover")
+    end, "shift")
     f.help = help
     FM.TourAnchor("table.help", help) -- the tour's last step points at it (core/Tour.lua)
 
@@ -274,7 +273,7 @@ local function CreateTable()
         -- what the tab is and how its numbers are worked out (FRV-27: the footer's sentences until 1.97; Items with the
         -- list it shows, FRV-77, FRV-328; Auctions, FRV-136), also over the selected (disabled) tab (the template keeps
         -- motion scripts on)
-        FM.TableTip(b, TabTip, "hover")
+        FM.TableTip(b, TabTip, "shift")
         f.tabs[t.id] = b
     end
     if PanelTemplates_SetNumTabs then PanelTemplates_SetNumTabs(f, #f.Tabs) end
@@ -306,7 +305,7 @@ local function CreateTable()
         view.filtersOpen = not (view.filtersOpen and FM.FiltersDialogShown and FM.FiltersDialogShown())
         Render()
     end)
-    FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, on Picks what the plan leaves out, on Farm the mobs' levels and elites. They change only this tab; the main ones sit in this row (Profitable, Skill up on Craft).", "hover")
+    FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, on Picks what the plan leaves out, on Farm the mobs' levels and elites. They change only this tab; the main ones sit in this row (Profitable, Skill up on Craft).", "shift")
     -- Rarities of Picks, Craft, Flip and Learn (FRV-278, FRV-290): the Upgrades tab's dropdown (ui/Upgrades.lua),
     -- each tab its own selection; a change applies at once, on Picks with the next plan
     f.rarities = FM.RaritiesDropdown(f, function(q) return FM.TableRarityOn(view.tab, q) end, function(q)
@@ -316,17 +315,17 @@ local function CreateTable()
     end)
     -- the tab's main filters in this row (FRV-326, ui/Filters.lua), right of Rarities
     if FM.FilterRowCreate then FM.FilterRowCreate(f) end
-    -- Favorites: "Search all at the AH" (FRV-47), the FM Buy tab on its Favorites list (FRV-503), with that tab hidden
+    -- Favorites: "Search all at the AH" (FRV-47), the Buying tab on its Favorites list (FRV-503), with that tab hidden
     -- the AH's own search or Auctionator's (FRV-738, FRV-807)
     f.searchAll = Button(f, "Search all at the AH", 150, SearchFavorites)
     FM.TableTip(f.searchAll, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Search all at the AH")
-        GameTooltip:AddLine((FM.BuyTabOn() and "Opens the FM Buy tab on your favorites (the Auction House must be open): their prices are checked one after another and the list stays while you buy."
+        GameTooltip:AddLine((FM.BuyTabOn() and "Opens the Buying tab on your favorites (the Auction House must be open): their prices are checked one after another and the list stays while you buy."
             or FM.UseAuctionatorTabs() and "Searches your favorites on Auctionator's Shopping tab (the Auction House must be open)."
             or "Searches your favorites in the Auction House's own window (it must be open).") .. " Or snipe them, a row at a time (its right-click menu has it).", 1, 1, 1, true)
         GameTooltip:Show()
-    end, "hover")
+    end, "shift")
     -- Picks' budget row (FRV-95, FRV-126), on the line above the summary: "Picks [Y] Invest [X] % [x] | [g] [s] [c] [ ]
     -- Profit [P] % [x] | [g] [s] [c] [ ]"; Y = the picks the plan has at most, the budget X % of your gold and / or the
     -- amount set, the minimum profit P % of a unit's cost and / or the amount of a pick set. The two checkboxes of a pair:
@@ -602,7 +601,7 @@ local function CreateTable()
         local since = tab.picks and SincePlan()
         if since then GameTooltip:AddLine(since .. " since the plan.", 1, 0.82, 0, true) end
         GameTooltip:Show()
-    end, "hover")
+    end, "shift")
 
     -- the headers, the rows and the footer; the summary line is Picks' plan's under its budget row, Flip's age line
     CreateParts(view)
@@ -714,7 +713,7 @@ local function CreateTable()
         GameTooltip:AddLine("After that the next plan looks at it again (Settings > Picks: Hide plan for sets how long).", 0.6, 0.6, 0.6, true)
         GameTooltip:AddLine(FM.GuideHint("hidden.show"), HINT_R, HINT_G, HINT_B, true)
         GameTooltip:Show()
-    end, "hover") -- a button, as Refresh: its tooltip on plain hover (FRV-186)
+    end, "hover") -- a text that can be clicked: the picks it counts, on hover (FRV-186)
     hiddenPicks:Hide()
     f.hiddenPicks = hiddenPicks
 

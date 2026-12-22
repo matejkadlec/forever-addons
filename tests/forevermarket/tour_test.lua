@@ -458,6 +458,13 @@ H.test("tour: the marketplace chapter: the status, the groups, the rows with the
         "the tabs")
     w.groupsHidden = true
     H.eq(FM.TourView(tour, w).title, "Groups of tabs", "a group hidden in Settings > Tabs: no count")
+    -- a tab's tooltip waits for Shift with the setting on (FRV-937), with and without a hidden group
+    local function Says(text) return FM.TourView(tour, w).text:find(text, 1, true) ~= nil end
+    H.same({ Says("Hover a tab"), Says("Hold Shift over a tab") }, { true, false }, "tips on plain hover")
+    w.shiftTips = true
+    H.same({ FM.TourView(tour, w).title, Says("Hold Shift over a tab") }, { "Groups of tabs", true }, "tips with Shift, a group hidden")
+    w.groupsHidden = nil
+    H.same({ FM.TourView(tour, w).title, Says("Hold Shift over a tab") }, { "Three groups of tabs", true }, "tips with Shift")
     FM.TourNext(tour, w)
     w = On({ table = true, busy = true }, "table.firstRow")
     view = FM.TourView(tour, w)
@@ -466,13 +473,13 @@ H.test("tour: the marketplace chapter: the status, the groups, the rows with the
     view = FM.TourView(tour, w)
     H.same({ view.anchor, view.sides, view.align }, { "table.firstRow", { "bottom", "top" }, "start" }, "the first row")
     H.eq(view.text:find("LMB on a row at the Auction House", 1, true) == 1, true, "the click from the help source")
-    H.eq(view.text:find("show their tips on hover.", 1, true) ~= nil, true, "the tips on plain hover (the default, FRV-604)")
+    H.eq(view.text:find("show their tips on hover.", 1, true) ~= nil, true, "the tips on plain hover (the setting off)")
     w.shiftTips = true
     local text = FM.TourView(tour, w).text
     H.same({ text:find("while you hold Shift.", 1, true) ~= nil, text:find("Hover it for how", 1, true) ~= nil },
         { true, true }, "the tips with Shift")
     w.shiftTips = false
-    H.eq(FM.TourView(tour, w).text, view.text, "switched off: the default's text")
+    H.eq(FM.TourView(tour, w).text, view.text, "switched off: the first text")
     -- "Enable row tooltips" off (FRV-546): a hover shows nothing, the sticky click opens the tooltip as a window
     w.rowTips = false
     text = FM.TourView(tour, w).text
@@ -539,7 +546,7 @@ H.test("tour: the Buy chapter shows at the AH, waits with Skip away from it, and
     local view = FM.TourView(tour, away)
     H.same({ view.step, view.show, view.anchor, view.button, view.skippable }, { "buy-go", true, nil, nil, true },
         "away from the AH: it says where Buy is")
-    H.eq(view.text:find("FM Buy is a tab of the Auction House window", 1, true), 1, "which window it is in")
+    H.eq(view.text:find("Buying is a tab of the Auction House window", 1, true), 1, "which window it is in")
     -- Skip passes the chapter: the tour does not wait for the AH it was just told about
     FM.TourNext(tour, away)
     H.same({ tour.step, Seen() }, { "sniper-open", { "skipped", "skipped", "skipped" } }, "Skip passes the chapter")
@@ -551,8 +558,8 @@ H.test("tour: the Buy chapter shows at the AH, waits with Skip away from it, and
     local ah = On({ ah = true, table = true, picks = 4, tab = "picks", tabs = { picks = true }, ahTabs = checked },
         "table.buyList", "table.buyPanel")
     view = FM.TourView(tour, ah)
-    H.same({ view.step, view.selectTab, tour.seen["buy-go"] }, { "buy-list", "buy", true }, "at the AH: FM Buy is selected")
-    H.eq(FM.TourViewWait(view, {}), "click the FM Buy tab in the Auction House window", "and /fm tour says where it is")
+    H.same({ view.step, view.selectTab, tour.seen["buy-go"] }, { "buy-list", "buy", true }, "at the AH: Buying is selected")
+    H.eq(FM.TourViewWait(view, {}), "click the Buying tab in the Auction House window", "and /fm tour says where it is")
     ah.page = "buy"
     ah.busy = true
     H.eq(FM.TourView(tour, ah).idle, true, "it waits while the marketplace computes")
@@ -575,7 +582,7 @@ H.test("tour: the Buy chapter shows at the AH, waits with Skip away from it, and
     -- the AH closed in the middle: nothing shows, /fm tour says what it waits for (FRV-464)
     view = FM.TourView(tour, away)
     H.same({ view.step, view.waitsFor, view.tab, view.show }, { "buy-listings", "ah", "buy", nil }, "the AH closed: it waits")
-    H.eq(FM.TourViewWait(view, {}), "open the Auction House for the FM Buy tab", "and says for what")
+    H.eq(FM.TourViewWait(view, {}), "open the Auction House for the Buying tab", "and says for what")
     FM.TourNext(tour, ah)
     H.eq(tour.step, "sniper-open", "then the sniper")
     -- Buy hidden in Settings > Tabs: passed at the AH and away from it
@@ -882,11 +889,11 @@ H.test("tour: ui/Tour.lua loads under the stubs; the bubble shows a view and hid
     H.same({ w.ah, w.snapshot, w.table, w.snipe, w.combat, w.buying }, { false, false, false, false, false, false },
         "the world state")
     H.same({ w.autoScan, w.shiftTips, w.dynamicPicks, w.groupsHidden, w.scanText, w.tabs },
-        { true, false, true, false, nil, nil }, "the settings' defaults; no scan text away from the AH, no tab strip")
+        { true, true, true, false, nil, nil }, "the settings' defaults; no scan text away from the AH, no tab strip")
     local s = FM.GetSettings()
-    s.autoDeepScan, s.tableShiftTips, s.tablePicksDynamic = false, true, false
+    s.autoDeepScan, s.tableShiftTips, s.tablePicksDynamic = false, false, false
     w = FM.TourWorld()
-    H.same({ w.autoScan, w.shiftTips, w.dynamicPicks }, { false, true, false }, "the settings changed")
+    H.same({ w.autoScan, w.shiftTips, w.dynamicPicks }, { false, false, false }, "the settings changed")
 end)
 
 H.test("tour: at the AH the first scan's bubble shows why no scan starts, refreshed while it is up", function()
@@ -1045,7 +1052,7 @@ H.test("tour: /fm tour at a tab that is not selected or shows only at the AH say
             TabSteps(FM)
             -- the marketplace shown on another tab; its strip: Picks and Latest, Sell only at the AH
             FM.TableUI = { TAB_BY_ID = { picks = { id = "picks", label = "Picks" }, latest = { id = "latest", label = "Latest" },
-                sell = { id = "sell", label = "FM Sell", ahPage = true } } }
+                sell = { id = "sell", label = "Selling", ahPage = true } } }
             FM.TableTabChecked = function() return true end
             FM.TableTabVisible = function(id) return id ~= "sell" or FM.ahOpen == true end
             FM.TableShown = function() return true end
@@ -1070,7 +1077,7 @@ H.test("tour: /fm tour at a tab that is not selected or shows only at the AH say
     H.eq(FM.TourBubble.Shown(), false, "it waits for the AH")
     env.clock = env.clock + 11 -- past the 10 s in which /fm tour again starts it from the beginning
     FM.TourCommand("")
-    H.same({ FM.Tour().step, env.printed[#env.printed]:find("Tour: open the Auction House for the FM Sell tab to go on.", 1,
+    H.same({ FM.Tour().step, env.printed[#env.printed]:find("Tour: open the Auction House for the Selling tab to go on.", 1,
         true) ~= nil }, { "s", true }, "/fm tour says to open the AH for Sell")
     FM.TourCommand("")
     H.eq(FM.Tour().step, "a", "again within 10 s: from the beginning")
@@ -1083,7 +1090,7 @@ H.test("tour: a step on an Auction House tab selects it again after the AH close
         function(FM)
             TabSteps(FM)
             FM.TableUI = { TAB_BY_ID = { picks = { id = "picks", label = "Picks" },
-                sell = { id = "sell", label = "FM Sell", ahPage = true } } }
+                sell = { id = "sell", label = "Selling", ahPage = true } } }
             FM.TableTabChecked = function() return true end
             FM.TableTabVisible = function(id) return id ~= "sell" or FM.ahOpen == true end
             FM.TableShown = function() return true end

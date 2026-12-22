@@ -1,6 +1,6 @@
 -- ForeverMarket ui/table/Render.lua: what each tab of the marketplace shows above and under its table (FRV-639), on the
 -- window built as the game builds it: every Lua file of the .toc on the richer frames of tests/lib/ui_stubs.lua, one
--- scan saved, the Auction House open. (Its window's tabs, FM Buy, FM Sell and FM Auctions: ahtabs_test.lua.)
+-- scan saved, the Auction House open. (Its window's tabs, Buying, Selling and Cancelling: ahtabs_test.lua.)
 -- Rules:
 --   * a tab shows the same controls whatever tab was shown before it: every pair of tabs, Items' lists (Watchlist,
 --     Favorites, Ignored and the Gear view of the last two) and Learn's Level up counted as tabs of their own

@@ -9,9 +9,12 @@
 --     one; that one follows once when the item search finds nothing, and only then the row reads "none listed"
 --   * no answer, or a call the client refuses: the search goes out once more, then the bar says so, Refresh is on and the
 --     item does not count as checked; Refresh starts a new check and its state shows at once
---   * the tab hidden: a check without an answer is not sent again, and the tab shown again checks nothing
---   * nothing by time (FRV-729): a row sent or clicked is searched once, Check all searches every row of the list once, a
---     purchase its row once more, Buy on prices over a minute old searches and buys nothing
+--   * the tab hidden: a check without an answer is not sent again; the tab shown again checks that row once more, else nothing
+--   * nothing by time (FRV-729): a row sent, clicked or moved on to after a purchase is searched once, Check all searches
+--     every row of the list once, a purchase its row once more
+--   * one check per selected row (FRV-934): Buy is off until its answer comes, then on however old the prices get, also while
+--     Refresh or another search runs; without an answer in 8 s, or after a failed check, an older live price can be bought
+--     at and the bar says how old it is; a newer snapshot starts one check; no row stays selected after the AH closed
 --   * an answer of one "of the ..." variant alone (FRV-727: Blizzard's Buy page of it; its item key has a suffix) changes
 --     that variant only: the others keep their listings and the item its time; without an answer of the whole item it
 --     prices that variant's row and nothing else; its empty answer removes its listings; no search record is saved
@@ -342,7 +345,7 @@ H.test("no answer: once more by itself, then the bar says so, Refresh is on, the
     w.Wait(2.5)
     H.same({ w.Sent(), w.Line() }, { "item 2488, item 2488", "Checking the price at the AH..." }, "the second one")
     w.Wait(3)
-    H.same({ w.Line(), w.Refresh().enabled, w.Button() }, { NOT_ANSWERED, true, "Check price" }, "failed")
+    H.same({ w.Line(), w.Refresh().enabled, w.Button() }, { NOT_ANSWERED, true, "Buy (off)" }, "failed: no live price, nothing to buy")
     H.same({ w.Row().live, w.Cheapest(), w.Note() }, { false, "~ 52s 0c", "0 of 1 checked live" }, "the scan's price, not checked")
     w.Wait(30)
     H.eq(#w.ah.sent, 2, "not asked over and over")
@@ -354,18 +357,80 @@ H.test("no answer: once more by itself, then the bar says so, Refresh is on, the
     H.same({ w.Row().live, w.Button() }, { true, "Buy 1" }, "live")
 end)
 
-H.test("prices over a minute old whose check fails: the bar says so", function()
+H.test("prices over a minute old: Buy stays on; the row clicked again whose check fails: on again, the bar says so (FRV-934)", function()
     local w = World()
     w.Send(Gear(w, GORILLA))
     w.Wait(2)
     H.eq(w.Button(), "Buy 1", "(live)")
     w.ah.silent = true
     w.Wait(70)
-    H.same({ w.Button(), w.Line(), #w.ah.sent }, { "Check price", "These prices are over a minute old: check them first.", 1 }, "old: nothing by itself")
-    w.Press()
-    H.same({ w.Button(), w.Line() }, { "Check price (off)", "Checking the price at the AH..." }, "the click checks")
+    H.same({ w.Button(), #w.ah.sent }, { "Buy 1", 1 }, "old: still on, nothing by itself")
+    w.FM.BuySelect(w.Row())
+    H.same({ w.Button(), w.Line() }, { "Buy (off)", "Checking the price at the AH..." }, "clicked again: checked again, Buy waits")
     w.Wait(8)
-    H.same({ w.Button(), w.Line(), #w.ah.sent }, { "Check price", NOT_ANSWERED, 3 }, "the old prices buy nothing")
+    H.same({ w.Button(), w.Line(), #w.ah.sent }, { "Buy 1", "The AH did not answer: these prices are 1m old.", 3 },
+        "it failed: the price known can be bought at")
+end)
+
+-- Stackable goods with one auction each of 40 units at 90, told by their stack size
+local function Goods(w, n)
+    local items = {}
+    for i = 1, n do
+        local id = 7000 + i
+        w.ah.stack[id] = 20
+        w.ah.units[id] = { { auctionID = i, unitPrice = 90, quantity = 40, numOwnerItems = 0, owners = { "Someone" } } }
+        w.FM.R().names[tostring(id)] = "Good " .. i
+        items[i] = { key = tostring(id), need = 10, price = 100 }
+    end
+    return items
+end
+
+H.test("the selected row's check that takes long: after 8 s an older price can be bought at; its late answer sets Up to (FRV-934)", function()
+    local w = World()
+    local item = Goods(w, 1)[1]
+    item.price = nil -- (without a max price of its own)
+    w.Send(item)
+    w.Wait(70)
+    H.eq(w.Button(), "Buy 10", "(checked)")
+    w.FM.SearchRequestAsked = function() return true end -- the AH is busy: the request waits its turn
+    local ask = w.FM.SearchRequest
+    w.FM.SearchRequest = function() return true end
+    w.FM.BuySelect(w.Row())
+    w.Wait(7)
+    H.eq(w.Button(), "Buy (off)", "waiting")
+    w.Wait(2)
+    H.eq(w.Button(), "Buy 10", "not longer than 8 s")
+    w.FM.SearchRequest = ask
+    w.ah.units[7001][1].unitPrice = 120
+    w.FM.SearchRequest("7001", "c", "undercut")
+    local paused
+    for _ = 1, 30 do
+        w.Wait(0.1)
+        if w.FM.buyState.form.upTo == 120 then
+            paused = w.Button()
+            break
+        end
+    end
+    H.eq(paused, "Buy 10 (off)", "dearer: off for a moment, a click meant for 90 does not buy at 120")
+    w.Wait(1)
+    w.Press()
+    H.same(w.started, { "7001x10" }, "then at the price shown")
+end)
+
+H.test("a newer snapshot takes the selected row's live price away: one check, no matter whether it is answered (FRV-934)", function()
+    local w = World()
+    w.Send(Goods(w, 1)[1])
+    w.Wait(5)
+    H.same({ #w.ah.sent, w.Button() }, { 1, "Buy 10" }, "(checked)")
+    local r = w.FM.R()
+    r.last = { t = w.FM.Now(), fp = {}, source = "fm" }
+    w.FM.RefreshTable(w.FM.AHPageView("buy"))
+    w.Wait(3)
+    H.same({ #w.ah.sent, w.Button() }, { 2, "Buy 10" }, "checked again by itself")
+    w.ah.silent = true
+    r.last = { t = w.FM.Now(), fp = {}, source = "fm" }
+    w.Wait(60)
+    H.same({ #w.ah.sent, w.Button() }, { 4, "Buy (off)" }, "no answer: the search and its second try, then it waits for you")
 end)
 
 H.test("the client refuses the call: once more, then the failed state", function()
@@ -382,7 +447,7 @@ H.test("the client refuses the call: once more, then the failed state", function
     H.eq(w.Row().live, true, "live")
 end)
 
-H.test("the tab hidden while a check has no answer: it is not sent again, and shown again it waits for you", function()
+H.test("the tab hidden while a check has no answer: it is not sent again, and shown again the row is checked once", function()
     local w = World()
     w.ah.silent = true
     w.Send(Gear(w, GORILLA))
@@ -394,10 +459,12 @@ H.test("the tab hidden while a check has no answer: it is not sent again, and sh
     w.ah.silent = false
     w.FM.OpenTable("buy")
     w.Wait(2)
-    H.same({ #w.ah.sent, w.Row().live, w.Button() }, { 1, false, "Check price" }, "nothing by itself")
-    w.Press()
-    w.Wait(3) -- (Buy comes on half a second after the answer to a click on Check price)
-    H.same({ #w.ah.sent, w.Row().live, w.Button() }, { 2, true, "Buy 1" }, "your click checks")
+    H.same({ #w.ah.sent, w.Row().live, w.Button() }, { 2, true, "Buy 1" }, "its price was still missing")
+    AH.Leave(w.env)
+    w.Wait(90)
+    w.FM.OpenTable("buy")
+    w.Wait(30)
+    H.same({ #w.ah.sent, w.Button() }, { 2, "Buy 1" }, "checked before: hidden and shown it asks nothing")
 end)
 
 H.test("another asker's check that brought only a first batch: the tab asks the item itself, unless it waited for it too", function()
@@ -434,19 +501,6 @@ H.test("a row is priced while Blizzard's Post page shows another item, and no ba
     H.same({ #w.ah.sent, w.Button() }, { 2, "Buy 1" }, "Undercut scan's search is not the bar's")
 end)
 
--- Stackable goods with one auction each of 40 units at 90, told by their stack size
-local function Goods(w, n)
-    local items = {}
-    for i = 1, n do
-        local id = 7000 + i
-        w.ah.stack[id] = 20
-        w.ah.units[id] = { { auctionID = i, unitPrice = 90, quantity = 40, numOwnerItems = 0, owners = { "Someone" } } }
-        w.FM.R().names[tostring(id)] = "Good " .. i
-        items[i] = { key = tostring(id), need = 10, price = 100 }
-    end
-    return items
-end
-
 local function Select(w, key)
     for _, row in ipairs(w.FM.AHPageView("buy").rowsCache) do
         if row.key == key then return w.FM.BuySelect(row) end
@@ -460,15 +514,10 @@ H.test("five minutes at the AH with a list of five and one row selected: one sea
     w.Wait(2)
     H.same({ w.Sent(), w.Button(), w.Note() }, { "plain 7001", "Buy 10", "1 of 5 checked live" }, "the row sent")
     w.Wait(300)
-    H.same({ w.Sent(), w.Button() }, { "plain 7001", "Check price" }, "nothing by time")
-    -- the click on the old price: a search and no purchase; its answer, then the next click buys
+    H.same({ w.Sent(), w.Button() }, { "plain 7001", "Buy 10" }, "nothing by time, and Buy stays on")
     w.Press()
     w.Press()
-    H.same({ #w.ah.sent, #w.started }, { 2, 0 }, "one search, no purchase")
-    w.Wait(3)
-    H.same({ #w.ah.sent, w.Button() }, { 2, "Buy 10" }, "answered")
-    w.Press()
-    H.same(w.started, { "7001x10" }, "the next click buys")
+    H.same({ w.started, #w.ah.sent }, { { "7001x10" }, 1 }, "the click buys: the AH names its price now")
     -- another row by a click: once, and not again while its price is younger than a minute
     w.env.FireEvent("COMMODITY_PURCHASE_FAILED")
     w.Wait(3)
@@ -481,38 +530,18 @@ H.test("five minutes at the AH with a list of five and one row selected: one sea
     H.eq(#w.ah.sent, before + 1, "one search of the row clicked")
 end)
 
-H.test("a click meant for Check price does not buy when the answer comes first (FRV-729)", function()
+H.test("Buy never goes off by itself: Refresh, another tab's search and the time leave it on (FRV-934)", function()
     local w = World()
     w.Send(Goods(w, 1)[1])
-    w.Wait(70)
-    w.Press()
-    for _ = 1, 30 do
+    w.Wait(2)
+    H.eq(w.Button(), "Buy 10", "(checked)")
+    for i = 1, 1200 do
+        if i % 150 == 0 then UI.Fire(w.Refresh(), "OnClick") end
+        if i % 170 == 0 then w.FM.SearchRequest("7001", "c", "undercut") end
         w.Wait(0.1)
-        if w.Row().live and w.FM.Now() - w.Row().at < 60 then break end
+        H.eq(w.Button(), "Buy 10", "after " .. i / 10 .. " s")
     end
-    w.Press()
-    H.same({ w.Button(), #w.started }, { "Buy 10 (off)", 0 }, "half a second off")
-    w.Wait(0.8)
-    w.Press()
-    H.eq(#w.started, 1, "then it buys")
-end)
-
-H.test("Check price turned into Buy by another search: a click meant for the check does not buy (FRV-729)", function()
-    local w = World()
-    w.Send(Goods(w, 1)[1])
-    w.Wait(70)
-    H.eq(w.Button(), "Check price", "(old)")
-    w.FM.SearchRequest("7001", "c", "undercut")
-    for _ = 1, 30 do
-        w.Wait(0.1)
-        if w.Button():find("Buy", 1, true) then break end
-    end
-    H.eq(w.Button(), "Buy 10 (off)", "off for a moment")
-    w.Press()
-    H.eq(#w.started, 0, "nothing bought")
-    w.Wait(0.8)
-    w.Press()
-    H.eq(#w.started, 1, "then it buys")
+    H.eq(#w.ah.sent > 8, true, "(they did search)")
 end)
 
 H.test("Check all: every row once, a second click stops it, so does another list (FRV-729)", function()
@@ -588,7 +617,7 @@ H.test("Favorites' \"Search all at the AH\": the Buy tab with Check all started 
     H.same({ w.Sent(), w.Note() }, { "plain 7001, plain 7002, plain 7003", "3 of 3 checked live" }, "each once")
 end)
 
-H.test("a purchase: one more check of its row; the row the selection moves on to waits for you (FRV-729)", function()
+H.test("a purchase: one more check of its row, and one of the row the selection moves on to (FRV-729, FRV-934)", function()
     local w = World()
     local FM, env = w.FM, w.env
     FM.BuyShowSelection("Two", Goods(w, 2))
@@ -597,12 +626,9 @@ H.test("a purchase: one more check of its row; the row the selection moves on to
     env.FireEvent("COMMODITY_PRICE_UPDATED", 90, 900)
     env.FireEvent("COMMODITY_PURCHASE_SUCCEEDED")
     w.Wait(1)
-    H.same({ FM.buyState.selKey, w.Button(), w.Sent() }, { "7002", "Check price", "plain 7001" }, "moved on, not checked")
+    H.same({ FM.buyState.selKey, #w.started }, { "7002", 1 }, "moved on")
     w.Wait(60)
-    H.eq(w.Sent(), "plain 7001, plain 7001", "the bought row once")
-    w.Press()
-    w.Wait(3)
-    H.same({ w.Sent(), w.Button() }, { "plain 7001, plain 7001, plain 7002", "Buy 10" }, "your click")
+    H.same({ w.Sent(), w.Button() }, { "plain 7001, plain 7002, plain 7001", "Buy 10" }, "each once, the next one is ready")
 end)
 
 H.test("Refresh searches again also when the price is fresh, the AH opened again checks nothing (FRV-729)", function()
@@ -617,7 +643,7 @@ H.test("Refresh searches again also when the price is fresh, the AH opened again
     w.env.FireEvent("AUCTION_HOUSE_SHOW")
     w.FM.OpenTable("buy")
     w.Wait(90)
-    H.eq(#w.ah.sent, 2, "another visit: nothing by itself")
+    H.same({ #w.ah.sent, w.FM.buyState.selected }, { 2, nil }, "another visit: nothing by itself, no row selected")
 end)
 
 H.test("a variant's panel: its own auctions and how many others; before a check its snapshot price (FRV-730)", function()
@@ -1261,4 +1287,139 @@ H.test("a category searched: its variants as rows at the browse's prices, one se
     w.env.FireEvent("AUCTION_HOUSE_CLOSED")
     FM.BuyShow(f, true)
     H.same({ c.category.enabled, c.searchButton.enabled }, { false, false }, "off")
+end)
+
+-- An item's auctions as a snapshot keeps them (scan/Diff.lua): { units, unit price, mine } each
+local function Fps(w, auctions)
+    local out = {}
+    for i, a in ipairs(auctions) do
+        out[i] = (a[3] and "@" or "s" .. i) .. ":" .. w.FM.Enc(a[1]) .. ":" .. w.FM.Enc(a[1] * a[2]) .. ":3"
+    end
+    return table.concat(out, ",")
+end
+
+-- The list's rows as "key@cheapest x listed", "*" behind a live one
+local function Listed(w)
+    local out = {}
+    for i, row in ipairs(w.FM.TableRowsOf("buy")) do
+        out[i] = row.key .. "@" .. tostring(row.cheapest) .. "x" .. tostring(row.listed) .. (row.live and "*" or "")
+    end
+    return table.concat(out, " ")
+end
+
+-- At the AH with All items shown and a snapshot of three goods and the sword; the levels of its sort (nil: the tab's own)
+local function AllWorld()
+    local w = World()
+    Goods(w, 3)
+    local FM = w.FM
+    FM.R().last = { t = FM.Now(), source = "fm", fp = {
+        ["7001"] = Fps(w, { { 20, 90 }, { 5, 70 }, { 3, 60, true } }), -- the cheapest ones are yours
+        ["7002"] = Fps(w, { { 10, 40 } }),
+        ["7003"] = Fps(w, { { 2, 55, true } }), -- only yours
+        ["2488"] = Fps(w, { { 1, 5100 }, { 1, 5300 } }),
+        ["2589"] = "", -- none listed any more
+    } }
+    FM.OnDeepScanSaved()
+    FM.GetSettings().buyList = "search"
+    FM.OpenTable("buy")
+    w.Wait(0.2)
+    return w
+end
+
+H.test("All items: with an empty search box every item of the latest snapshot, its cheapest and units of others (FRV-936)", function()
+    local w = AllWorld()
+    local FM = w.FM
+    H.same({ FM.BUY_LISTS[1], FM.BUY_LISTS[2], FM.BUY_LIST_NAMES.search, FM.DEFAULTS and FM.DEFAULTS.buyList or "plan" },
+        { "search", "plan", "All items", "plan" }, "the first of the List menu, above Plan; a new install still opens Plan")
+    local rows = {}
+    for row in Listed(w):gmatch("%S+") do rows[#rows + 1] = row end
+    table.sort(rows)
+    H.same(rows, { "2488@5100x2", "7001@70x25", "7002@40x10", "7003@nilx0" }, "no item that is not listed; yours are no offer")
+    H.eq(w.Sent(), "", "nothing is asked of the AH")
+    H.eq(FM.BuyFooterCount(4), nil, "the plain count")
+    H.eq(FM.BuyFooterNote(), "  ·  prices of the latest scan, 0 checked live", "where the prices are from")
+    -- the same numbers as the row of a search by name
+    local view = FM.FpView(FM.R().last)
+    for _, row in ipairs(FM.TableRowsOf("buy")) do
+        local p = view.Get(row.key)
+        H.same({ row.cheapest, row.listed }, { p.ladder[1] and p.ladder[1][1], p.qty - p.own }, row.key .. ": as FM.ParseFps reads them")
+    end
+end)
+
+H.test("All items: a row selected is checked and stands at its new place; the others stay as they are (FRV-936)", function()
+    local w = AllWorld()
+    local FM = w.FM
+    local byPrice
+    for i, col in ipairs(FM.BUY_COLUMNS) do if col.title == "Cheapest" then byPrice = i end end
+    H.eq(type(byPrice), "number", "(the column)")
+    local levels = { { col = byPrice, desc = false } }
+    local function Order()
+        local out = {}
+        for i, row in ipairs(FM.BuyTabRows(levels, FM.BUY_COLUMNS, true)) do
+            out[i] = row.key
+            H.eq(row.listPos, i, "its place, for the footer")
+        end
+        return table.concat(out, " ")
+    end
+    H.eq(Order(), "7002 7001 2488 7003", "the cheapest first, no price last")
+    local was = FM.BuyTabRows(levels, FM.BUY_COLUMNS, true)
+    H.eq(FM.BuyTabRows(levels, FM.BUY_COLUMNS, true), was, "nothing changed: the same rows, not made again")
+    w.ah.units[7002][1].unitPrice = 6000
+    for _, row in ipairs(FM.TableRowsOf("buy")) do if row.key == "7002" then FM.BuySelect(row) end end
+    w.Wait(3)
+    H.same({ w.Sent(), w.Button() }, { "plain 7002", "Buy 1" }, "one search, of the row you selected")
+    H.eq(Order(), "7001 2488 7002 7003", "dearer now: behind the sword")
+    H.eq(FM.BuyFooterNote(), "  ·  prices of the latest scan, 1 checked live", "counted")
+    local seen = {}
+    for _, row in ipairs(FM.BuyTabRows(levels, FM.BUY_COLUMNS, true)) do
+        H.eq(seen[row.key], nil, "each item once")
+        seen[row.key] = true
+    end
+end)
+
+H.test("All items: Check all is off for the whole snapshot; a text or category searches as before (FRV-936)", function()
+    local w = AllWorld()
+    local FM = w.FM
+    local f = FM.AHPageView("buy").frame
+    H.eq(f.buyControls.checkAll.enabled, false, "not thousands of searches")
+    FM.BuyCheckAll()
+    w.Wait(5)
+    H.eq(w.Sent(), "", "also not by a call")
+    FM.AHPageView("buy").search.buy = "Good 1"
+    w.Wait(0.5)
+    H.eq(Listed(w), "7001@70x25", "typed: the items of that name")
+    H.eq(f.buyControls.checkAll.enabled, true, "Check all is on for them")
+    FM.AHPageView("buy").search.buy = nil
+    FM.BuyFilter().min = 20
+    w.Wait(0.5)
+    H.eq(#FM.TableRowsOf("buy"), 0, "a filter alone lists no unfiltered items")
+    FM.BuyFilter().min = nil
+    w.Wait(0.5)
+    H.eq(#FM.TableRowsOf("buy"), 4, "all of them again")
+end)
+
+H.test("All items: read in slices; a new snapshot shows once it is read, until then the last one's items (FRV-936)", function()
+    local w = AllWorld()
+    local FM = w.FM
+    local fp = {}
+    for i = 1, 450 do fp[tostring(9000 + i)] = Fps(w, { { i, 10 } }) end
+    local run = {}
+    local after = w.env.C_Timer.After
+    w.env.C_Timer.After = function(delay, fn)
+        if delay == 0 then run[#run + 1] = fn else after(delay, fn) end
+    end
+    FM.R().last = { t = FM.Now() + 60, source = "fm", fp = fp }
+    H.eq(#FM.BuyTabRows(nil, FM.BUY_COLUMNS, true), 4, "the last snapshot's items while the new one is read")
+    local slices = 0
+    while FM.buyAll.work do
+        slices = slices + 1
+        for _, fn in ipairs((function() local due = run run = {} return due end)()) do fn() end
+        if slices > 50 then break end
+    end
+    H.eq(slices, 5, "100 items a frame without the client's clock")
+    H.eq(#FM.BuyTabRows(nil, FM.BUY_COLUMNS, true), 450, "then the new one's")
+    -- no snapshot at all
+    FM.R().last = nil
+    H.same({ #FM.BuyTabRows(nil, FM.BUY_COLUMNS, true), (FM.BuyEmptyText():match("^No scan of the Auction House yet")) },
+        { 0, "No scan of the Auction House yet" }, "none: the text says so")
 end)

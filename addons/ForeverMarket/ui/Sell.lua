@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- "FM Sell", the Sell tab in the Auction House window (FRV-50, Epic FRV-46; until 1.217 a tab of the marketplace, FRV-808; its
+-- "Selling", the Sell tab in the Auction House window (FRV-50, Epic FRV-46; until 1.217 a tab of the marketplace, FRV-808; its
 -- page: ui/ah/SellPage.lua): what you hold in your bags that can go to the AH, with the
 -- price to list at, posted from the table. Its columns, rows, row tooltip, texts and the post bar are FM fields here
 -- (the marketplace's files in ui/table/ have only the branches that call them). Loaded before them.
@@ -16,17 +16,21 @@ local _, FM = ...
 --     the same rule on the listings of that variant alone (FM.VariantPrice); with none, its usual price, else an
 --     estimate from the other variants (orange, the tooltip says so): never empty
 --   * Length: that of the item's pick on the Picks tab (FM.PickHours, FRV-830), else 2h or 8h, the one that brings more
---     for the row's units at List at (FM.ListingLength, FRV-828; the row tooltip says why), or the one length of Settings > Marketplace > "Sell tab length" (FM.SellLength, FRV-599). The
+--     for the row's units at List at (FM.ListingLength, FRV-828; the row tooltip says why), or the one length of Settings > Marketplace > "Selling tab length" (FM.SellLength, FRV-599). The
 --     bar's follows the row's (a check of the price can move it) until you choose one; Deposit: the AH's calculator at the AH,
 --     trade/Cost.lua's estimate away from it; You get: all units after the 5% cut; Profit: You get less the gold the
 --     units cost (FM.PaidBasis: your pool of the item, trade/Pool.lua; looted units cost nothing, FRV-395; red = a
 --     loss), for the share of units whose cost is known; "-" without one
 --   * The post bar under the list, for the selected row (a click selects it): units (all by default, Max sets them
 --     again), price (List at by default), length, one button, and Deposit, You get and Profit of what the bar holds
---     (FRV-731; the columns' own rules). Post is enabled only while the item's search answer
---     is younger than FM.PRICE_FRESH seconds, else the button reads "Check price". The item is searched (through the
---     queue the sniper shares, scan/SearchQueue.lua) by a click on its row unless that price is young enough, by Check
---     price, and once as the next row after a post; never by time and not when the AH opens (FRV-729)
+--     (FRV-731; the columns' own rules)
+--   * One price check per selected row, as Blizzard's Sell page makes one (FRV-933): the item is searched (through the queue
+--     the sniper shares, scan/SearchQueue.lua) by a click on its row unless its price is younger than FM.PRICE_FRESH seconds,
+--     once as the next row after a post, and by Refresh; never by time and not when the AH opens (FRV-729). Post is grey
+--     until its answer comes, at most FM.CHECK_WAIT seconds; without one the last price known counts, and the bar says how
+--     old it is. From then on the bar keeps its price and length, however old they get and whatever else is searched, until
+--     another row, Refresh or your own typing. While the page shows, the sniper and the background searches rest
+--     (FM.SnipePageInTheWay): each would keep the AH busy, and Post grey, for half a second
 --   * Post calls C_AuctionHouse.PostCommodity / PostItem (HasRestrictions) from the button's click only, never from a
 --     timer or an event and never in combat. needsConfirmation: the button reads "Confirm" and its next click calls
 --     ConfirmPostCommodity / ConfirmPostItem with the same arguments; Blizzard's own AUCTION_HOUSE_POST_WARNING popup
@@ -68,12 +72,12 @@ local SINGLE_FLOOR = 100  -- 1s: the least an auction of an item that does not s
 local HOURS = { [1] = 2, [2] = 8, [3] = 24 } -- Blizzard's duration index on Forever (docs/forever-api-notes.md)
 local LENGTHS = { 2, 3, 1 } -- the length menu: 8h, 24h, 2h
 local PAGE_WAIT = 3       -- seconds Blizzard's Sell page has for its answer before the tab checks the price itself (FRV-733)
-local MOVED_WAIT = 0.5    -- seconds Post takes no click after an answer changed its price
+local MOVED_WAIT = 0.5    -- seconds Post takes no click after a late answer changed its price
 local PRICE_NAME = "ForeverMarketSellPrice" -- MoneyInputFrameTemplate names its boxes after its frame
 local BID_NAME = "ForeverMarketSellBid"
 local BID_LINE_X = 226 -- the message's left edge right of the Bid box (label, 10 px and the boxes, 186 px)
 
--- FM Sell's page: its view (nil before the first Auction House), and whether it shows
+-- Selling's page: its view (nil before the first Auction House), and whether it shows
 local function Page()
     return FM.AHPageView and FM.AHPageView("sell") or nil
 end
@@ -82,7 +86,10 @@ local function Shows()
 end
 
 -- selected = the id of the selected row; form = the post bar's values for it ({ id, key, units, price, duration,
--- priceSet = the price was typed }); post = the post on its way; confirm = a post the server wants confirmed; armed =
+-- priceSet = the price was typed, fixed = price and length no longer follow the row, at = the check they come from }); check =
+-- the price check of the selected row that has no answer yet ({ id, key, bonus, at = GetTime(), t = FM.Now() of its start, old,
+-- oldAt = the answer before it, page = Blizzard's Sell page asks, late = that gave no answer while another page showed, over
+-- = Post waits no longer }); post = the post on its way; confirm = a post the server wants confirmed; armed =
 -- a "Post at <price>?" waiting for its second click; note = the bar's message ({ text, color, at }); bar = its frames;
 -- asked = this tab's last search ({ key, t, page = it is Blizzard's Sell page's }); await = a bag item selected, whose price
 -- that page is asking for ({ id }); shown = what the bar last offered to post ({ id, price, duration }); movedAt = an
@@ -181,6 +188,7 @@ local function Holdings()
             end
             S.selected = first or selected
         end
+        if S.check and S.check.id == selected then S.check.id = S.selected end -- (its check is that row's now)
     end
     if not unnamed then
         S.nameTries = 0
@@ -356,7 +364,7 @@ end
 
 -- Why the row's Length is what it is
 local function LengthWhy(row)
-    return row.lengthWhy and FM.LengthWhy(row.duration, row.lengthWhy) or "Settings > Marketplace > Sell tab length"
+    return row.lengthWhy and FM.LengthWhy(row.duration, row.lengthWhy) or "Settings > Marketplace > Selling tab length"
 end
 
 -- The columns' width: the listings panel takes the rest of the window (FRV-734, ui/table/)
@@ -373,7 +381,7 @@ FM.SELL_COLUMNS = {
         width = 85, text = function(r)
             return Money(r.listAt, (r.low or r.estimate) and ORANGE or nil)
         end, sort = function(r) return r.listAt end },
-    { title = "Length", tip = "Length: 2h or 8h, the one that leaves more: 2h when the margin is small against the deposit an unsold listing loses (the row tooltip says why); an item on the Picks tab starts with its pick's. Or the one length of Settings > Marketplace > Sell tab length. 24h only when you choose it. The bar below can change it for one post.", width = 50,
+    { title = "Length", tip = "Length: 2h or 8h, the one that leaves more: 2h when the margin is small against the deposit an unsold listing loses (the row tooltip says why); an item on the Picks tab starts with its pick's. Or the one length of Settings > Marketplace > Selling tab length. 24h only when you choose it. The bar below can change it for one post.", width = 50,
         text = function(r) return Hours(r.duration) end, sort = function(r) return HOURS[r.duration] end },
     { title = "You get", tip = "You get: all units at List at, after the AH's 5% cut.", width = 85, default = true,
         text = function(r) return Money(r.youGet) end, sort = function(r) return r.youGet end },
@@ -427,10 +435,12 @@ end
 
 -- The row tooltip's lines (also a sticky window's); its sections Market and Listing follow Settings > Tooltips (FRV-546,
 -- FM.TipSection: tip is then the writer of ui/RowTips.lua)
-function FM.SellTooltipLines(tip, row)
-    tip:AddLine(QualityName(row.key, row.name))
+-- (above: under the item's own tooltip, which has its name)
+function FM.SellTooltipLines(tip, row, above)
+    if not above then tip:AddLine(QualityName(row.key, row.name)) end
     -- your units in your bags and what you get are the Units and You get columns' (FRV-551); the bank's are not
     if (row.bank or 0) > 0 then
+        if above then tip:AddLine(" ") end
         tip:AddLine(GREY .. "+" .. FM.FormatCount(row.bank) .. " in the bank" .. (row.variants and " (of every \"of the ...\")" or "") .. ": they can't be posted from there|r", 1, 1, 1, true)
     end
     if FM.TipSection then FM.TipSection(tip, "market") end
@@ -568,8 +578,37 @@ local function TakesBid(kind)
     return kind == "i" and FM.GetSettings().tableSellBid == true
 end
 
+-- The check of the selected row's price that has no answer yet, nil without one (FRV-933). over: it failed or took too long,
+-- Post waits no longer; a late answer still sets the price
+local function OpenCheck()
+    local c = S.check
+    local h = c and c.id == S.selected and Held(c.id)
+    if not h then
+        S.check = nil
+        return nil
+    end
+    local live, at = FM.LiveAnswer(c.key, h.variants and h.bonus or nil, AskedSince(c.key))
+    local ended = not c.page and FM.SearchRequestEnded and FM.SearchRequestEnded(c.key, "sell", c.bonus)
+    if live and at >= c.t and (live ~= c.old or at ~= c.oldAt) or ended and (ended.how == "answered" or ended.how == "empty") then
+        S.check = nil
+        return nil
+    end
+    if InCombatLockdown and InCombatLockdown() then c.at = GetTime() end -- (the search goes out after the fight)
+    c.over = GetTime() - c.at >= FM.CHECK_WAIT
+        or not c.page and FM.SearchRequestFailed ~= nil and FM.SearchRequestFailed(c.key, "sell", c.bonus) or false
+    return c
+end
+
+-- A check of a row starts now; page: Blizzard's Sell page asks for it
+local function StartCheck(id, key, bonus, page)
+    local old, oldAt = FM.LiveAnswer(key, bonus, AskedSince(key))
+    S.check = { id = id, key = key, bonus = bonus, page = page, at = GetTime(), t = FM.Now(), old = old, oldAt = oldAt }
+    if S.form and S.form.id == id then S.form.fixed = nil end
+end
+
 -- The form of the selected row: all units, List at, its length; a price typed (priceSet), a length chosen (lengthSet) and a
--- starting bid typed (bid, nil: none) keep until another row
+-- starting bid typed (bid, nil: none) keep until another row. The price and the length follow the row until its check is
+-- answered, then they stay (FRV-933)
 local function FillForm(row)
     local form = S.form
     local length = FM.GetSettings().tableSellLength
@@ -578,9 +617,9 @@ local function FillForm(row)
         form = { id = row.id, key = row.key, units = math_min(row.units, MaxUnits(row.id, Location(row.id))), duration = row.duration }
         S.form = form
     elseif form.length ~= length then
-        form.duration, form.lengthSet, S.armed = row.duration, nil, nil -- "Sell tab length" changed since (FRV-599): the new one
+        form.duration, form.lengthSet, S.armed = row.duration, nil, nil -- "Selling tab length" changed since (FRV-599): the new one
         if S.shown then S.shown.duration = row.duration end -- your own change: Post does not wait for a look at it
-    elseif not form.lengthSet and form.duration ~= row.duration then
+    elseif not form.lengthSet and not form.fixed and form.duration ~= row.duration then
         form.duration, S.armed = row.duration, nil -- the row's moved, with its price (FRV-828)
     end
     form.length = length
@@ -595,13 +634,26 @@ local function FillForm(row)
     -- the stack posted) starts the form again (review round 6 of PR 100)
     local first = row.variants and row.slots[1] or nil
     if first and not (form.link and SameVariant(first.link, form.link)) then
-        form.link, form.price, form.priceSet, form.bid = first.link, nil, nil, nil
+        form.link, form.price, form.priceSet, form.bid, form.fixed = first.link, nil, nil, nil, nil
         form.units = math_min(row.units, MaxUnits(row.id, Location(row.id)))
         S.armed = nil
     end
     form.units = math_min(form.units or row.units, row.units)
-    if not form.priceSet then form.price = row.listAt end
+    if not form.fixed then
+        if not form.priceSet then form.price = row.listAt end
+        form.at = row.at
+        form.fixed = OpenCheck() == nil
+    end
     return form
+end
+
+-- How old the bar's price is, of a check or of the latest snapshot; nil without either
+local function PriceAge(form)
+    local last = FM.HouseR().last
+    local at = form.at or last and last.t
+    if not IsNumber(at) then return nil end
+    local age = math_max(0, FM.Now() - at)
+    return age < 60 and string_format("%ds", math_floor(age)) or FM.FormatAge(age)
 end
 
 local function Note(text, color)
@@ -617,8 +669,8 @@ local function ConfirmStillHolds()
     return false
 end
 
--- What the button does now and why: kind = "post", "confirm", "check" (a fresh price first), "armed" (the second
--- click of a low price), "off"; text = its label; why = the line under it
+-- What the button does now and why: kind = "post", "confirm", "armed" (the second click of a low price), "off"; text = its
+-- label; why = the line under it, nil: how old the price is; color = that line's, grey without one
 local function PostState()
     Holdings() -- (the selected row's id follows a new reading of the bags)
     local id = S.selected
@@ -630,8 +682,8 @@ local function PostState()
     local fighting = InCombatLockdown and InCombatLockdown()
     if not fighting and S.confirm and S.confirm.id == id then return "confirm", "Confirm", "The AH asks to confirm this post: click Confirm." end
     local form = FillForm(row)
-    local age = FreshAge(id)
-    -- an answer changed the price or the length the button offered: a click meant for the old one posts nothing
+    local check = OpenCheck()
+    -- a late answer changed the price or the length the button offered: a click meant for the old one posts nothing
     local shown = S.shown
     local moved = shown and shown.id == id and (shown.price ~= form.price and not form.priceSet and "price"
         or shown.duration ~= form.duration and not form.lengthSet and "length")
@@ -639,17 +691,10 @@ local function PostState()
         S.shown, S.movedAt, S.moved = nil, GetTime(), moved
         if C_Timer and C_Timer.After then C_Timer.After(MOVED_WAIT, function() FM.SellUpdateBar() end) end
     end
-    if not age then
-        -- Blizzard's Sell page is asking for it (FRV-733)
-        if S.await and S.await.id == id then return "check", "Check price", "Checking the price at the AH..." end
-        -- the button stays on while a check waits: a click puts it first again (FRV-728)
-        local bonus = row.variants and row.bonus or nil
-        local text = FM.SearchRequestText and FM.SearchRequestText(key, "sell", bonus)
-        if text then return "check", "Check price", text end
-        if FM.SearchRequestFailed and FM.SearchRequestFailed(key, "sell", bonus) then
-            return "check", "Check price", "The AH did not answer the check of this item. Check price tries again."
-        end
-        return "check", "Check price", "The price is older than a minute: check it at the AH first."
+    -- the one check of this row's price
+    if check and not check.over then
+        return "off", "Post", not check.page and FM.SearchRequestText and FM.SearchRequestText(key, "sell", check.bonus)
+            or "Checking the price at the AH..."
     end
     if fighting then return "off", "Post", "Not in combat: posting waits for its end." end
     local ah = C_AuctionHouse
@@ -664,7 +709,7 @@ local function PostState()
     local max = MaxUnits(id, loc)
     if units < 1 or units > max then return "off", "Post", string_format("Units: 1 to %s.", FM.FormatCount(max)) end
     if price < 1 then
-        return "off", "Post", "Type a price."
+        return "off", "Post", check and "The AH did not answer: type a price." or "Type a price."
     end
     if kind == "i" and price < SINGLE_FLOOR then
         return "off", "Post", "An item that does not stack needs at least 1s: the AH drops a cheaper post."
@@ -693,6 +738,10 @@ local function PostState()
         -- a guess is not posted by one click (review round 1 of PR 279); a price you typed is yours
         if armed then return "post", "Post at " .. FM.FormatMoney(price) .. "?", "An estimate from the other variants: click again to post." end
         return "armed", "Post", EstimateWhy(row) .. ": an estimate, Post asks once more."
+    end
+    if check then
+        local old = PriceAge(form)
+        return "post", "Post", "The AH did not answer" .. (old and ": this price is " .. old .. " old." or "."), ORANGE
     end
     return "post", "Post", nil
 end
@@ -859,7 +908,7 @@ local function UpdateBar()
     if takesBid then FM.MoneyInput.Enabled(bar.bid, open) end
     bar.line:SetPoint("LEFT", bar, "TOPLEFT", takesBid and BID_LINE_X or 4, -33) -- (right of the Bid box)
     if bar.length.GenerateMenu then bar.length:GenerateMenu() end
-    local kind, label, why = PostState()
+    local kind, label, why, color = PostState()
     S.shown = form and (kind == "post" or kind == "armed") and { id = id, price = form.price, duration = form.duration } or nil
     UpdatePanel(row, form)
     bar.post:SetText(label)
@@ -870,7 +919,9 @@ local function UpdateBar()
         bar.line:SetText(note.color .. note.text .. "|r")
     else
         S.note = nil
-        bar.line:SetText(why and (GREY .. why .. "|r") or (GREY .. (FreshAge(id) and string_format("Price checked %ds ago.", math_floor(FreshAge(id))) or "") .. "|r"))
+        local old = form and not why and PriceAge(form)
+        why = why or old and (form.at and "Price checked " or "Price of the last scan, ") .. old .. " ago."
+        bar.line:SetText((color or GREY) .. (why or "") .. "|r")
     end
 end
 FM.SellUpdateBar = UpdateBar
@@ -884,11 +935,12 @@ local function Check(id, anew)
     -- (the first batch the row is priced from stays until the new answer comes)
     local since, part = AskedSince(key), FM.livePartial and FM.livePartial[key]
     local keep = anew and since and part and part.t >= since and FreshAge(id) ~= nil
-    S.asked, S.await = { key = key, t = keep and part.t or FM.Now() }, nil
-    local kind, told = FM.SearchKind(key, loc)
     -- the AH's own key of the bag item, which its search asks for (FRV-744); a variant's is the only one the AH answers
     -- (FRV-759)
     local bonus = h.variants and h.bonus or nil
+    S.asked, S.await = { key = key, t = keep and part.t or FM.Now() }, nil
+    StartCheck(id, key, bonus)
+    local kind, told = FM.SearchKind(key, loc)
     local ah = C_AuctionHouse
     if loc and ah and ah.GetItemKeyFromItem and FM.LearnItemKey then
         local ok, itemKey = pcall(ah.GetItemKeyFromItem, loc)
@@ -901,12 +953,12 @@ end
 local function Choose(id)
     if S.selected == id then return end
     S.selected = id
-    S.form, S.armed, S.confirm, S.await, S.shown, S.movedAt = nil, nil, nil, nil, nil, nil
+    S.form, S.armed, S.confirm, S.await, S.shown, S.movedAt, S.check = nil, nil, nil, nil, nil, nil, nil
     Note(nil)
 end
 
 -- A row was clicked (its id): it is the post bar's row; at the AH its price is checked (a search) unless it is fresh. With
--- Check price and the next row after a post the only ways a check of the tab starts (FRV-729)
+-- Refresh and the next row after a post the only ways a check of the tab starts (FRV-729)
 function FM.SellSelect(id)
     if S.post then return end
     Choose(id)
@@ -925,7 +977,7 @@ end
 -- An item of your bags was given to the AH's Sell page (FRV-733): its row is the bar's, as after a click on it, whether the
 -- tab shows or not; nothing opens or switches. Blizzard's page searches the item itself, so its answer prices the row; when
 -- none came in PAGE_WAIT seconds the tab checks it, as long as it shows. An item without a row in the table (it can't be
--- sold, or is filtered out) selects nothing. back: one of our tabs showed until that click (FRV-808), so FM Sell comes back in
+-- sold, or is filtered out) selects nothing. back: one of our tabs showed until that click (FRV-808), so Selling comes back in
 -- place of Blizzard's page, with the item's row also when its search hid it
 function FM.SellSelectLink(link, back)
     local key = FM.KeyFromLink(link)
@@ -936,7 +988,7 @@ function FM.SellSelectLink(link, back)
     end
     local id = IdOf(key, link)
     if not Listed(id) then
-        -- the search typed on FM Sell hides it: the item asked for wins over it
+        -- the search typed on Selling hides it: the item asked for wins over it
         local page = back and Page()
         if not (page and page.search.sell) then return false end
         local typed = page.search.sell
@@ -950,10 +1002,15 @@ function FM.SellSelectLink(link, back)
     if not FreshAge(id) then
         local await = { id = id }
         S.asked, S.await = { key = key, t = FM.Now(), page = true }, await
+        local h = Held(id)
+        StartCheck(id, key, h and h.variants and h.bonus or nil, true)
         C_Timer.After(PAGE_WAIT, function()
             if S.await ~= await then return end
             S.await = nil
-            if Shows() and not FreshAge(id) then Check(id) end
+            if not FreshAge(id) then
+                -- (away from the page: the check waits until it shows, FM.SellShowBar)
+                if Shows() then Check(id) elseif S.check then S.check.late = true end
+            end
             UpdateBar()
         end)
     end
@@ -979,12 +1036,13 @@ function FM.SellLineClick(line)
     return true
 end
 
--- What a click on a line of the panel does, or why it does nothing
-function FM.SellLineTip(line)
+-- What a click on a line of the panel does, or why it does nothing; short: without what a click does (Shift is not held)
+function FM.SellLineTip(line, short)
     local row = RowOf(S.selected)
     if line.state == "gone" then return "Gone: bought or no longer there." end
     local price = row and PriceUnder(row, line)
     if not price then return "Other \"of the ...\" variants of this item: not what this row sells." end
+    if short then return nil end
     if line.state == "own" then return FM.GuideHint("sell.listing", "list at your own price") end
     return FM.GuideHint("sell.listing", price == line.unit and "list at this price" or nil)
 end
@@ -1018,7 +1076,7 @@ local function SelectNext(p)
         local list = FM.TableRowsOf and FM.TableRowsOf("sell", nil, Page()) or {}
         nextID = list[1] and list[1].id or nil
     end
-    S.selected, S.form, S.armed, S.await, S.shown, S.movedAt = nextID, nil, nil, nil, nil, nil
+    S.selected, S.form, S.armed, S.await, S.shown, S.movedAt, S.check = nextID, nil, nil, nil, nil, nil, nil
     if S.selected and not FreshAge(S.selected) then Check(S.selected) end
 end
 
@@ -1056,11 +1114,6 @@ local function PostClicked()
     local kind = PostState()
     local id = S.selected
     local held = Held(id)
-    if kind == "check" then
-        Check(id)
-        UpdateBar()
-        return
-    end
     if kind == "armed" then
         local form = S.form
         S.armed = { id = id, price = form.price, units = form.units, duration = form.duration,
@@ -1170,7 +1223,7 @@ end
 
 -- The bar under the list (geo: x, y of its top left in the table frame, w): line 1 the item, Units with its box and Max,
 -- Price, Length and the button, line 2 what the button does or the last post's message, right of it Deposit, You get and
--- Profit of what line 1 holds (FRV-731). Its parts fill the 762 px of FM Sell's page (FRV-808). With the starting bid on
+-- Profit of what line 1 holds (FRV-731). Its parts fill the 762 px of Selling's page (FRV-808). With the starting bid on
 -- (FRV-810) line 2 of an item sold per auction starts with the Bid box, the message right of it
 function FM.SellCreateBar(f, geo)
     local bar = CreateFrame("Frame", nil, f)
@@ -1306,7 +1359,7 @@ function FM.SellCreateBar(f, geo)
     FM.FitTip(bar.title)
     FM.FitTip(bar.line)
 
-    -- tooltips: the inputs and the dropdown with Shift (FRV-186), the button on hover
+    -- tooltips: all with Shift (FRV-186, the buttons since FRV-937)
     local function Tip(widget, title, text, kind, hint)
         FM.TableTipHook(widget, function(self)
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -1324,12 +1377,12 @@ function FM.SellCreateBar(f, geo)
         local n, all = MaxUnits(form.id, Location(form.id)), held and held.units or 0
         if n < all then return string_format("%s of the %s in your bags: one post takes no more.", FM.FormatCount(n), FM.FormatCount(all)) end
         return "All " .. FM.FormatCount(n) .. " in your bags."
-    end, "hover")
+    end, "shift")
     Tip(depositCell, "Deposit", "What listing these units for this length costs, back when they sell.", "shift")
     Tip(getCell, "You get", "These units at this price, after the AH's 5% cut.", "shift")
     Tip(profitCell, "Profit", "You get less the gold these units cost you; \"-\" while that is not known.", "shift")
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(price) or {}) do
-        Tip(box, "Price", "The price per unit: List at by default, and again after every check of the price until you type one.", "shift")
+        Tip(box, "Price", "The price per unit: List at by default, from the check of the price when you select the row, until you type one.", "shift")
     end
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(bid) or {}) do
         Tip(box, "Bid", "The starting bid per item, under the price: the price stays the buyout. Empty: no bids, a buyout only.", "shift")
@@ -1339,22 +1392,25 @@ function FM.SellCreateBar(f, geo)
         return "How long the auction runs: the row's Length until you choose one here. A longer one costs a higher deposit."
             .. (row and ("\n" .. Hours(row.duration) .. ": " .. LengthWhy(row)) or "")
     end, "shift")
-    Tip(post, "Post", "Posts the selected row at the AH with these units, price and length. It needs a price checked within the last minute: until then the button reads Check price. Never in combat. A price under half the cheapest listing, or an estimate you did not change, asks once more; a single item under 1s and a price under what a vendor pays are refused.", "hover",
+    Tip(post, "Post", "Posts the selected row at the AH with these units, price and length. Its price is checked once when you select it, the line under the bar says how long ago; Refresh over the listings checks it again. Never in combat. A price under half the cheapest listing, or an estimate you did not change, asks once more; a single item under 1s and a price under what a vendor pays are refused.", "shift",
         function() return FM.AHKeyHint and FM.AHKeyHint() end)
     bar:Hide()
     S.bar = bar
     return bar
 end
 
+-- Refresh: the selected row's price is checked again, also a fresh one
+function FM.SellCheckAgain()
+    if not S.selected then return end
+    Check(S.selected, true)
+    UpdateBar()
+end
+
 -- The listings panel right of the table (geo: x, top, bottom, w in the table frame; ui/Listings.lua)
 function FM.SellCreatePanel(f, geo)
     S.panel = FM.ListingsPanel(f, geo, { cols = { 4, 96, 160 }, othersW = 205, takes = SETS_PRICE, foot = 18,
         Click = FM.SellLineClick, Tip = FM.SellLineTip, refreshTip = "Checks the selected item's price at the Auction House again now.",
-        Refresh = function()
-            if not S.selected then return end
-            Check(S.selected, true)
-            UpdateBar()
-        end })
+        Item = function() return FM.AHRowItem(RowOf(S.selected)) end, Refresh = FM.SellCheckAgain })
     return S.panel
 end
 
@@ -1363,6 +1419,8 @@ function FM.SellShowBar()
     if not S.bar then return end
     S.bar:Show()
     if S.panel then S.panel:Show() end
+    -- selected while another page showed, and Blizzard's Sell page got no answer for it: checked now, once
+    if S.check and S.check.late and S.check.id == S.selected and Shows() then Check(S.selected) end
     UpdateBar()
 end
 
@@ -1445,20 +1503,26 @@ FM.On("AUCTION_HOUSE_SHOW_ERROR", function(err)
     PostEnded(false, text or "the AH said no.")
 end)
 
+-- Each visit starts without a selected row, as Blizzard's Sell page starts empty: its price would be the last visit's, and
+-- nothing is searched by itself when the AH opens (FRV-729)
+local function Unselect()
+    S.selected, S.form, S.confirm, S.armed, S.await, S.shown, S.movedAt, S.check = nil, nil, nil, nil, nil, nil, nil, nil
+    UpdateBar()
+end
+
 FM.On("AUCTION_HOUSE_CLOSED", function()
     if S.post then PostEnded(false, "the Auction House closed before it answered.") end
-    S.confirm, S.armed = nil, nil
-    UpdateBar()
+    Unselect()
 end)
 
-FM.On("AUCTION_HOUSE_SHOW", UpdateBar) -- a row still selected reads "Check price": nothing is searched by itself
+FM.On("AUCTION_HOUSE_SHOW", Unselect)
 
 for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "PLAYER_MONEY" }) do
     FM.On(event, UpdateBar)
 end
 
--- No answer in POST_WAIT seconds ends a post; the label of a price that ages past a minute follows (once a second
--- while the bar shows)
+-- No answer in POST_WAIT seconds ends a post; the bar follows a check that gets none and the age of its price (once a second
+-- while it shows)
 local function Tick()
     if S.post and GetTime() - S.post.at > POST_WAIT then PostEnded(false, "no answer from the AH in 15 seconds.") end
     if S.bar and S.bar:IsVisible() then UpdateBar() end
@@ -1477,7 +1541,7 @@ end)
 ---------------------------------------------------------------- the AH's Sell page
 
 -- A bag item right-clicked at the AH (or dropped on its Sell page) goes to AuctionHouseFrame:SetPostItem: its row is
--- selected here too (FRV-733). Blizzard's page came to the front with it; when one of our tabs showed until then, FM Sell comes
+-- selected here too (FRV-733). Blizzard's page came to the front with it; when one of our tabs showed until then, Selling comes
 -- back in its place (FRV-808). Blizzard's Sell page keeps the item in its slot (and locked in your bags) until another one is
 -- right-clicked or the AH closes: it can be posted from here all the same. Hooked once, after Blizzard's own code; nothing of
 -- its frames is changed

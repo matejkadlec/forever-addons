@@ -443,7 +443,7 @@ local function Render(v)
     ShowBusy(f, tab, v)
 end
 
--- A view with new rows. After a click on a ban icon FM Auctions keeps its rows under the pointer; it draws when the pointer
+-- A view with new rows. After a click on a ban icon Cancelling keeps its rows under the pointer; it draws when the pointer
 -- leaves the list (FRV-51, ui/AuctionsCancel.lua)
 local function Redraw(v)
     if CurrentTab(v).auctions and FM.AuctionsHold and FM.AuctionsHold() then return end

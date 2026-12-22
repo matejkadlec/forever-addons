@@ -651,6 +651,7 @@ end
 -- C_AuctionHouse.QueryOwnedAuctions is verified against the source only (docs/forever-api-notes.md)
 local OWNED_DELAY = 1.5   -- seconds after the AH opens
 local POSTS_SETTLE = 3    -- seconds after the last auction created
+local SELLING_SETTLE = 10 -- the same while Selling shows: the request keeps the AH busy, and Post grey, for a moment (FRV-933)
 local OWNED_RETRY = 3     -- seconds between tries while the AH is busy (until it closes)
 local visit = 0
 
@@ -717,7 +718,7 @@ local postsSettle = 0
 FM.On("AUCTION_HOUSE_AUCTION_CREATED", function()
     postsSettle = postsSettle + 1
     local mine, thisVisit = postsSettle, visit
-    C_Timer.After(POSTS_SETTLE, function()
+    C_Timer.After(FM.AHPageShown and FM.AHPageShown() == "sell" and SELLING_SETTLE or POSTS_SETTLE, function()
         -- the last of a row of posts asks once
         if mine == postsSettle then QueryOwned(thisVisit) end
     end)

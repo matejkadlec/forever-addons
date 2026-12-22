@@ -460,7 +460,7 @@ local function Create()
         if w.confirmWhy then return RED .. "Can't: " .. w.confirmWhy .. "|r" end
         return w.mode == "pick" and "Sets this number in Picks with the max prices shown; " .. FM.PickEditText() .. "."
             or "Adds the missing units to what the sniper buys of each item, at its max price."
-    end, "hover")
+    end, "shift")
     local cancel = CreateFrame("Button", nil, w, "UIPanelButtonTemplate")
     cancel:SetSize(100, 22)
     cancel:SetText("Cancel")
