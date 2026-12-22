@@ -288,3 +288,20 @@ H.test("the marketplace opened on a saved or named Buy tab: the first tab, FM Bu
     w.Settle()
     H.same({ w.Page(), FM.TableUI.view.frame:IsShown() }, { "buy", false }, "at the AH: its tab, the marketplace stays closed")
 end)
+
+H.test("AH tabs: while you type in a box of FM Buy no tooltip shows, as in the marketplace (review round 1 of PR 334)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    w.Open()
+    w.Click("ForeverMarket_Buy")
+    FM.GetSettings().tableShiftTips = true
+    local focus
+    env.GetCurrentKeyBoardFocus = function() return focus end
+    H.eq(FM.TableTipWanted("hover"), true, "no focus: on hover")
+    local inner = env.CreateFrame("Frame", nil, FM.AHPageView("buy").frame)
+    focus = env.CreateFrame("EditBox", nil, inner)
+    env.IsShiftKeyDown = function() return true end
+    H.same({ FM.TableTipWanted("hover"), FM.TableTipWanted("shift") }, { false, false }, "a box of the page: none, Shift or not")
+    focus = env.CreateFrame("EditBox", nil, env.AuctionHouseFrame)
+    H.eq(FM.TableTipWanted("hover"), true, "a box of Blizzard's own window: as before")
+end)
