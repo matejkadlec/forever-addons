@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs every test that needs no game client: the Lua tests (lua5.1), the feed service's parity
-# test and the parity tests of fm_analyze.py's reader of your listings, of its flip rule and of its
+# test, the tests of its Market Data pack and of its several auction houses, and the parity tests of fm_analyze.py's reader of your listings, of its flip rule and of its
 # share that sells with its batches report (python3) on the shared fixtures in tests/fixtures/, the
 # tests of its reader of the monthly rollups and of merged records, of its waits report, of its holds,
 # levels, weeks and rises reports, of its reader of the plan log and of its reader of Auctionator's saved price
@@ -29,6 +29,12 @@ lua5.1 tests/run.lua tests/*/*_test.lua || status=1
 
 echo "== Feed parity tests"
 python3 -B tests/feed/test_feed.py || status=1
+
+echo "== Market Data pack tests"
+python3 -B tests/feed/test_pack.py || status=1
+
+echo "== Feed server tests"
+python3 -B tests/feed/test_houses.py || status=1
 
 echo "== Listings parity tests"
 python3 -B tests/tools/test_listings.py || status=1

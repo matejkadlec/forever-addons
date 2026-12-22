@@ -11,6 +11,9 @@ Two ways to run it:
   nothing is missed while the PC sleeps
 - **Local mode**: without `FEED_SERVER_URL` the PC's task asks the Battle.net API itself (only while the PC is on)
 
+The server also collects every other WoW: Forever auction house and builds a [Market Data pack](#the-market-data-pack)
+of each: a week of prices for a player who has just installed ForeverMarket.
+
 ## How it works
 
 1. `feed.py` asks the API whether the snapshot changed (`If-Modified-Since`); nothing to do most runs
@@ -53,7 +56,8 @@ faction whose lowest prices match your last in-game deep scan (WoW: Forever has 
 realm bucket of that deep scan (`Realm-Faction`): only characters of that bucket import the feed.
 
 Safety: a snapshot with no item auctions, no commodities or under 60% of the previous one's auctions is skipped
-(a cut short answer would look like everything sold at once); a Feed.lua write that failed (the game had it open)
+(a cut short answer would look like everything sold at once; when the last good one is over two days old, the smaller
+size counts as the house's own and collecting goes on from there); a Feed.lua write that failed (the game had it open)
 is redone on the next run; records are always full records.
 
 ## Setup (Windows)
@@ -120,8 +124,8 @@ role. No service publishes a host port.
 
 | Service | What it is | Networks |
 | ------- | ---------- | -------- |
-| `db` | PostgreSQL 18: tables `feed_snapshot` (one row per snapshot: records string, counts) and `feed_state` (gzip JSON of the previous snapshot with its gear variants, pending stats, variants; the house as the AddOn gets it) | `backend` (no route out) |
-| `collector` | `python server.py collect`: owns the tables; every `FEED_INTERVAL` (1800 s, the first cycle at start): `feed.fetch_snapshot` → `feed.process_snapshot` → one transaction (session advisory lock, the download happens outside it); a failed cycle retries after 5 minutes; snapshots older than `FEED_KEEP_DAYS` (90) are deleted | `backend`, `egress` |
+| `db` | PostgreSQL 18. Database `feed`, the configured house: tables `feed_snapshot` (one row per snapshot: records string, counts) and `feed_state` (gzip JSON of the previous snapshot with its gear variants, pending stats, variants; the house as the AddOn gets it). Database `houses`, every other house and all packs: `house_snapshot`, `house_state`, `house_pack` ([The auction houses](#the-auction-houses)) | `backend` (no route out) |
+| `collector` | `python server.py collect`: owns the tables; every `FEED_INTERVAL` (1800 s, the first cycle at start) and house: `feed.fetch_snapshot` → `feed.process_snapshot` → one transaction (session advisory lock, the download happens outside it); a house that failed is asked again after 5 minutes, the others go on; snapshots older than `FEED_KEEP_DAYS` (90, the configured house) are deleted | `backend`, `egress` |
 | `api` | `python server.py serve`: port 8080, read-only database role `feed_api`, at most two `/v1/feed` builds at once (503 otherwise), `/healthz` cached for 30 s | `backend`, `frontend` (no route out) |
 | `cloudflared` | Tunnel connector, the only way in; runs once the token file exists | `frontend`, `egress` |
 
@@ -130,6 +134,12 @@ API (bearer token `FEED_API_TOKEN`, gzip when asked):
 - `GET /v1/status`: newest snapshot time and the house
 - `GET /v1/feed?since=<unix>`: snapshots newer than `since` (at most 72 hours back), the newest fingerprints and the
   variant items, the shape `render_feed` writes into the AddOn
+- `GET /v1/packs`: every collected house with its newest snapshot, and time, items and bytes of its pack; the configured
+  house is listed once it has a pack, with `latest` and `meta` null (`/v1/status` and its pack's header have them)
+- `GET /v1/pack?region=eu&house=110`: one house's [Market Data pack](#the-market-data-pack),
+  `{"region", "house", "t", "generated", "pack"}` with the pack's text in `pack`; 404 while it has none
+
+`/healthz`, `/v1/status` and `/v1/feed` are about the configured house alone, whatever the other houses do.
 
 Decisions that are not obvious from the files:
 
@@ -148,6 +158,102 @@ Decisions that are not obvious from the files:
   dropped, `no-new-privileges`, bounded PIDs, memory, CPU and logs (`local` driver, 3 × 10 MB). PostgreSQL keeps the
   five capabilities its entrypoint needs. Base images and cloudflared are pinned by digest (the same cloudflared
   and PostgreSQL as the host's other tenants), psycopg comes from `requirements.lock` with hashes.
+
+### The auction houses
+
+`FEED_HOUSE` is the configured house: the one the PC pulls, with its tables, its 90 days, its backups. Besides it the
+collector takes every auction house the API lists (FRV-815):
+
+- **How they are found.** Every `FEED_INTERVAL` the collector reads each region's `/data/wow/ruleset/index` and each
+  ruleset's `/data/wow/ruleset/{id}/auctions/`. A house that appears is collected from then on, one that is gone is no
+  longer asked and its data ends after its days. A list that does not answer changes nothing. Only the regions are
+  written down (`us`, `eu`, `kr`, `tw`: the hosts of the Battle.net API); China has an API of its own and is not covered
+- **One house per ID and region.** Every ruleset of a region lists the same 15 IDs, and the auctions behind an ID are
+  the same through each of them (compared in December 2026: by auction ID in the US, by the number of auctions in the
+  other regions). So a house is collected once, through its
+  lowest ruleset, and remembers all of them. The same ID in another region is another house. Of the 60 listed, 36 had
+  auctions; the empty ones are asked too and stored from their first auction on
+- **One house's trouble stays its own.** An error or a snapshot under 60% of the last one is logged with the house's
+  name (`eu-113: ...`) and skipped; the others are collected in the same pass. When the database `houses` cannot be
+  used at all, the configured house is still collected
+- **Calls.** At most two per house and interval, spread over it, with `If-Modified-Since`: a house without a new
+  snapshot costs one empty answer. With all four regions that is about 240 calls an hour
+
+| Setting (`compose.yml`) | Default | |
+| ----------------------- | ------- | - |
+| `FEED_REGIONS` | `us,eu,kr,tw` | regions whose houses are collected; `none` = only the configured house |
+| `FEED_SKIP_HOUSES` | empty | **leaves houses out**: `<region>-<house>` with commas, e.g. `eu-116,kr-117`; not for the configured house |
+| `FEED_PACK_DAYS` | `7` | full days in a pack, at most 30; the other houses' snapshots are kept two days longer (never over 30). Every day makes each pack and each release larger ([Budget](#the-market-data-pack)) |
+| `FEED_PACK_HOURS` | `3` | a house's pack is built again with its first new snapshot after this many hours |
+
+**A database of its own.** `houses` is created by the collector on the same PostgreSQL; nothing has to be done on the
+host. The backups, the pre-deployment dumps, the restore rehearsal and the analysis dump read the database `feed` alone
+and stay as they were: what `houses` holds is collected again within `FEED_PACK_DAYS`, so it is **not backed up**. A
+rollback to a release from before leaves it unused, and dropping it (`drop database houses`) loses nothing but that week.
+
+**Sizes**, measured on 22 December 2026 against the real API and a local PostgreSQL 18 (records as stored, gzip):
+
+| House | Records per hour | Database per day |
+| ----- | ---------------- | ---------------- |
+| The configured house (EU 110), average of its last 9 days | 129 KB | 3.0 MB |
+| US 110, 111, 113, 114 (140,000 to 260,000 auctions) | 111 to 114 KB each | 2.7 MB each |
+| US 116, 117, 119, 120, 123, 124 (30,000 to 65,000) | 30 to 51 KB each | 0.7 to 1.2 MB each |
+| US 121, 125 (under 4,000) | 3 to 4 KB each | under 0.1 MB each |
+| All 12 US houses | 704 KB | 17 MB |
+| All 35 other houses, estimated from the US houses' hour | about 1.6 MB | about 40 MB |
+
+- Disk for all houses: about 350 to 400 MB at the 9 days kept (estimate), plus 10 MB of states and 20 MB of packs; it stops
+  growing then. The configured house's own 90 days come on top as before
+- One pass over all 60 houses took 3:47 minutes with 34 s of CPU and peaked at 278 MB; building the pack of a full week
+  took 8 s and 98 MB. The collector's limits (768 MB, 1 CPU) stay
+- What it really takes on the host: `fmf docker exec --user postgres forever-market-feed-db psql --username feed --dbname
+  houses --command "select region, house, count(*), pg_size_pretty(sum(length(recs))) from house_snapshot group by 1, 2 order by 1, 2"`
+  (the `fmf` helper from Monitoring and logs)
+
+### The Market Data pack
+
+One text per house with what ForeverMarket needs on a player's first day (FRV-816): the week, the usual price of the
+last 72 hours and the newest prices. It is built from the stored snapshots, so it holds only what Blizzard's API
+publishes and nothing of any player, and its header names the source. `build_pack` and `check_pack` in `feed.py` write
+and check it; `tests/fixtures/pack_cases.txt` holds its readers to the same values.
+
+```
+v=1|region=eu|house=110|faction=Alliance|name=Alliance Auction House|rulesets=1,2,3,15|generated=<unix>|t=<unix>|day=<day>|days=7|items=<lines>|source=Blizzard Battle.net API
+<item ID>|<newest>|<72 hours>|<today>;<yesterday>;...
+```
+
+- Header: `v` the format's version, `faction` `Neutral` for the Blackwater houses, `t` the newest snapshot, `day` its
+  day (UTC days since 2026-01-01, `FM.EPOCH`, like the AddOn's daily rollups), `days` the full days before it
+- One line per item, by item ID (decimal). All other numbers are base36, prices in copper; an empty field is unknown
+  and empty fields at the end are left out
+- `<newest>`: cheapest price, units within 5% of it, units listed; empty when the item is not listed
+- `<72 hours>`: snapshots that list it, usual price (median of the robust price, `FM.FlipRobust`; from 4 snapshots),
+  median of the units listed, the price's 10% and 90% (from 8), the material price (average of the last 8 hours,
+  `RefOf`; from 3 prices). They are worked out here because the 72 hours themselves would be several times the pack
+- A day: average of the cheapest price over its snapshots, lowest price, units bought. A day with fewer than 6
+  snapshots is left out, today counts from its first
+- Left out while building: a snapshot under 60% of the one before, a price or an amount out of range, a key that is no
+  item ID. An item waits for its next good record then. Blizzard's terms allow no data older than 30 days: no pack
+  reads further back, and `check_pack(text, now)` refuses one that has grown older
+- A pack over its budget or refused by `check_pack` is not stored: the one before stays, the log says why
+
+**Budget** (`PACK_BUDGET` in `feed.py`, bytes per part, the days per day; the error names the part that grew), against the
+configured house, one of the largest, with 7 full days and today:
+
+| Part | Measured | Budget |
+| ---- | -------- | ------ |
+| newest | 64,058 | 90,000 |
+| 72 hours | 160,739 | 220,000 |
+| days | 593,404 | 800,000 (100,000 a day) |
+| whole pack | 862,769 (7,795 items; 486 KB deflated) | 1,110,000 |
+
+All 36 packs together, on their first day (one snapshot each, measured): 4.2 MB of text; the 12 US packs are 1.7 MB, the
+largest 0.2 MB, the smallest 13 KB. With 7 full days at most about 17 MB of text, 10 MB deflated: estimated from the
+configured house, whose pack grew to 4 times its first day's; `/v1/packs` shows the real sizes once a week is collected.
+
+The budget of the days grows with `FEED_PACK_DAYS`, so the setting alone changes the number of days: it catches a house
+that grew, not a larger setting. What more days cost is decided before they are set: one day of a large house is about
+75 KB, 29 days made a pack of 2.4 MB.
 
 ### Private configuration
 

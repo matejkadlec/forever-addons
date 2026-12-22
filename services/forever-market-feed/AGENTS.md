@@ -12,6 +12,9 @@
 - Reads the auction house from the Battle.net API (namespace `dynamic-forever-{region}`, `/data/wow/ruleset/{id}/auctions/{house}` + `/commodities`) and writes the load-on-demand AddOn `ForeverMarket_Feed` straight into the game folder (generated, not in the repo, never synced)
 - Its port of `scan/Diff.lua` / `FM.FinalizeSnapshot` must stay in step with ForeverMarket's record format: change both sides in the same change (see [`addons/ForeverMarket/AGENTS.md`](../../addons/ForeverMarket/AGENTS.md))
 - In server mode `server.py` collects into PostgreSQL on the shared host `matejkadlec-cz1` (tenant `fmf-deploy`, API `https://market.matejkadlec.cz/v1/`) and the PC pulls from it
+- The server also collects every other WoW: Forever auction house the API lists into the database `houses` and builds a Market Data pack per house (`build_pack` / `check_pack` in `feed.py`; format and budget in the README). The maintainer's own house stays in the database `feed` with its own tables: `/v1/feed`, the backups and the analysis dump read only those, so work on the other houses must not touch them
+- The pack's format is shared with its readers through `tests/fixtures/pack_cases.txt`: change the format, `PACK_VERSION`, the fixture and every reader together
+- A new file the containers are built from also belongs into the `Dockerfile`, the checks and `DEPLOYED_PATHS` of `deploy/forever-market-feed-deploy`; the last is a root-owned copy on the host, so it needs the maintainer. That is why the pack code sits in `feed.py`
 
 ## Rules
 
