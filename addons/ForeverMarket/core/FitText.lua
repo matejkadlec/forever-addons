@@ -76,8 +76,7 @@ function FM.AddCutText(tooltip, ...)
     return added
 end
 
--- A frame without a tooltip of its own shows the whole text of its font string, wrapped, while that is cut: with Shift
--- held over it, or on plain hover, as the setting of the marketplace's tooltips says (FM.TableTip)
+-- A frame without a tooltip of its own shows the whole text of its font string, wrapped, on hover while that is cut
 function FM.CutTip(frame, fs)
     FM.TableTip(frame, function(self) -- guide: tip.cut
         local text = fs:IsVisible() and FM.CutText(fs)
@@ -85,7 +84,7 @@ function FM.CutTip(frame, fs)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine(text, 1, 1, 1, true)
         GameTooltip:Show()
-    end, "shift")
+    end, "hover") -- (on hover also with the tooltips waiting for Shift, FRV-937: nothing else says that there is more)
 end
 
 -- The same for a text that lies on no frame of its own; clicks go through to what is under it. Returns its zone

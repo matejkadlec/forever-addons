@@ -1,0 +1,18 @@
+## Interface: 16001
+## Title: |cFFFF8000Forever|r Spec Bars
+## Notes: After a dual spec swap it takes the macros of the other spec's spells off your action bars, and puts them back when that spec returns.
+## Category: Jim's Forever AddOns
+## IconTexture: Interface\Icons\Ability_DualWield
+## Author: Matej Kadlec (https://github.com/matejkadlec)
+## Version: 1.0.0
+## X-License: All Rights Reserved
+## X-Collaboration: Matej Kadlec (https://github.com/matejkadlec)
+## X-Repository: https://github.com/matejkadlec/forever-addons
+## SavedVariables: ForeverSpecBarsSettings, JimsForeverAddOnsDB
+## SavedVariablesPerCharacter: ForeverSpecBarsDB
+
+JimsForeverAddOns.lua
+Locale.lua
+Core.lua
+ForeverSpecBars.lua
+SettingsPanel.lua

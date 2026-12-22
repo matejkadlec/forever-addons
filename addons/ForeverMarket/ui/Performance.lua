@@ -289,7 +289,7 @@ local function CreatePanel(parent, geo)
             GameTooltip:AddLine(VIEW_LABEL[view] .. " result")
             GameTooltip:AddLine(VIEW_TIP[view], 1, 1, 1, true)
             GameTooltip:Show()
-        end, "hover") -- a button: on hover (FRV-586; FRV-155's rule)
+        end, "shift") -- a button (FRV-937)
         p.views[view] = b
     end
 

@@ -135,12 +135,12 @@ FM.DEFAULTS = {
                                  -- keeps an item out of the picks, in minutes (FM.HIDE_PICK_MINUTES)
     tablePicksHideDone = true, -- picks: "Hide completed plans automatically" (Settings > Picks, FRV-626): a completed
                                -- pick leaves at the next new plan
-    tableShiftTips = false, -- market table: tooltips of its inputs, dropdowns and checkboxes only while Shift is held
-                            -- (FRV-155, FRV-186); false = all on plain hover, the default since FRV-604 (true until 1.163;
-                            -- a saved true stays)
-    tableSellLength = "auto", -- "Sell tab length" (FRV-599): what the Sell tab's Length starts at, "auto" (2 or 8 hours by
+    tableShiftTips = true, -- market table and Auction House pages: tooltips of buttons, tabs, inputs, dropdowns and
+                           -- checkboxes only while Shift is held (FRV-155, FRV-186, FRV-937); false = all on plain hover
+                           -- (the default from 1.164 to 1.223; a saved one stays)
+    tableSellLength = "auto", -- "Selling tab length" (FRV-599): what the Sell tab's Length starts at, "auto" (2 or 8 hours by
                               -- the rule of FM.ListingLength; FM.SellLength), "2", "8" or "24" hours
-    tableSellBid = false, -- "Starting bid on the Sell tab" (FRV-810): the post bar has a Bid box for an item sold per auction
+    tableSellBid = false, -- "Starting bid on the Selling tab" (FRV-810): the post bar has a Bid box for an item sold per auction
     ahKey = "SPACE", -- "Action key at the AH" (FRV-505, ui/ah/ActionKey.lua): a key as the bindings name it, "NONE" = off
     recipeLine = true, -- "Show cost and profit in the profession window" (FRV-499, ui/RecipeLine.lua)
     -- Settings > Tooltips (FRV-546): the marketplace's row tooltips, account-wide (ui/RowTips.lua FM.RowTipView)
@@ -1222,7 +1222,7 @@ function FM.AHOpensOn()
     return id
 end
 
--- Whether the FM Buy tab is there: a click on a row opens it at the AH (ui/table/Actions.lua), without it Auctionator or
+-- Whether the Buying tab is there: a click on a row opens it at the AH (ui/table/Actions.lua), without it Auctionator or
 -- Blizzard's own Auction House window searches the same (FM.SearchAtAH, ui/AHButton.lua; FRV-738, FRV-807)
 function FM.BuyTabOn()
     return FM.AHTabOn("buy")

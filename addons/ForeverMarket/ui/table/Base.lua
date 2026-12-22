@@ -17,7 +17,7 @@ local _, FM = ...
 -- it first, one other files call takes it last and means the marketplace's without it, a row's button knows its own
 -- (T.ViewOf).
 -- Numbers come from trade/Calc.lua and refresh by themselves after every deep scan.
--- Row tooltip = how a number was worked out. Click (at the AH) = its shopping list on the FM Buy tab of the Auction House
+-- Row tooltip = how a number was worked out. Click (at the AH) = its shopping list on the Buying tab of the Auction House
 -- window (FRV-503, FRV-806; that tab hidden: searched in Blizzard's own list or by Auctionator, FRV-738, FRV-807;
 -- only what you would buy at the AH: a craft's AH materials, a pick's AH purchases, a flip's item); the
 -- other clicks are core/Clicks.lua's actions (FRV-709: Shift+Click snipes or links it in chat, Ctrl+Alt+Click makes the

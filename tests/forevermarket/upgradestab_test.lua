@@ -603,7 +603,7 @@ H.test("upgrades tab: an empty list says why, the age line, the footer", functio
         "3h 12m old")
     -- the footer: the count of upgrades, the scale, the Shift hint
     H.eq(Plain(FM.TableFooterText(214, "upgrades")), "1-22 of 214 upgrades  ·  scored with Pawn's scale Hunter: Marksmanship"
-        .. "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips", "the footer, never cut short (FRV-27)")
+        .. "  ·  hold Shift over a button, box or dropdown for its tip", "the footer, never cut short (FRV-27)")
 end)
 
 H.test("upgrades tab: a scoring that runs 0.2 s dims the list under the shared loader (FRV-293, FRV-406)", function()
@@ -692,7 +692,7 @@ H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shif
     env.GameTooltip_ShowCompareItem = function() compared = compared + 1 end
     env.IsShiftKeyDown = function() return false end
     FM.TableRowHints(greaves)
-    H.eq(table.concat(hints, " | ", #hints - 5), "LMB: buy it on the FM Buy tab | Shift+LMB: link to chat | Ctrl+LMB: try it on | "
+    H.eq(table.concat(hints, " | ", #hints - 5), "LMB: buy it on the Buying tab | Shift+LMB: link to chat | Ctrl+LMB: try it on | "
         .. "Ctrl+Alt+LMB: make this tooltip sticky | MMB: price history | RMB for more options", "the hints away from the AH")
     hints = {}
     FM.ahOpen = true

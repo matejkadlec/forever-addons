@@ -1,7 +1,7 @@
 -- ForeverMarket ui/ah/ActionKey.lua: one key for Buy, Post and Cancel undercut at the Auction House (FRV-505), on a stub of
 -- Blizzard's window with every file of the AddOn loaded (tests/lib/ah_window.lua).
 -- Rules:
---   * the binding is there only while FM Buy, FM Sell or FM Auctions shows at the open AH, out of combat; Blizzard's page,
+--   * the binding is there only while Buying, Selling or Cancelling shows at the open AH, out of combat; Blizzard's page,
 --     Auctionator's, the AH closed, a fight and "none" clear it; another key moves it at once
 --   * a press runs the shown page's button once, its release and a key held down nothing; a greyed button, a text box with the
 --     keyboard and a fight nothing either
@@ -311,6 +311,9 @@ H.test("action key: the three buttons' tooltips name it", function()
         for _, line in ipairs(tip) do if tostring(line):find("presses this button", 1, true) then n = n + 1 end end
         return n
     end
+    w.Click(TABS[1][2])
+    H.eq(Names(TABS[1][1]), 0, "a button's tooltip waits for Shift (FRV-937)")
+    env.IsShiftKeyDown = function() return true end
     for _, tab in ipairs(TABS) do
         w.Click(tab[2])
         H.eq(Names(tab[1]), 1, tab[1])

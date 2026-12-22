@@ -245,7 +245,7 @@ H.test("steps: other seals, too few stacks", function()
     ns.SetEchoes(cycle, { righteousness = { stacks = 3, expires = 100 } }, 0)
     H.eq(Step(ns, cycle, pair, nil, 1), "switch command 3/3", "the seal ran out, the stacks are there")
     ns.SetEchoes(cycle, { righteousness = { stacks = 1, expires = 100 } }, 0)
-    H.eq(Step(ns, cycle, pair, "other", 1), "start righteousness 1/3", "another seal")
+    H.eq(Step(ns, cycle, pair, "other", 1), "release command 1/3", "another seal: the next hit releases it (FRV-878)")
     H.eq(Step(ns, cycle, pair, "command", 1), "release command 1/3", "switched early: the next hit uses it up anyway")
 end)
 
@@ -380,4 +380,90 @@ H.test("readable buffs: a swing that released another seal's stacks landed, stac
     ns.OnSwing(cycle, nil, 103)
     ns.SetEchoes(cycle, { righteousness = { stacks = 2, expires = 110 } }, 103.1, false)
     H.eq(cycle.swings[1].landedAt, nil, "nothing was released")
+end)
+
+-- A cycle with this many stacks of the seal to stack, the last swing at 100 with 3 seconds to the next one; they last
+-- for `left` seconds from 100 on
+local function Stacked(ns, pair, stacks, left)
+    local cycle = ns.NewSealCycle()
+    ns.OnSwing(cycle, pair.stack, 100, 3)
+    cycle.pending = nil
+    if stacks > 0 then
+        cycle.echoes[pair.stack] = { stacks = stacks, expires = 100 + left }
+    end
+    return cycle
+end
+
+H.test("With the wrong seal up: every state for each choice, with Switch seals at on 2 and 3 (FRV-878)", function()
+    local ns = Load()
+    local pair = ns.PickSealPair(2.9)
+    local A, B, OTHER = pair.stack, pair.release, "other"
+    local AGAIN = math.huge
+    local LAST, SHORT = 14, 4 -- the stacks last, or end after the next swing (3 s) and before the one after it
+    for target = 2, 3 do
+        for _, from in ipairs(target == 3 and { 1, 2, AGAIN } or { 1, AGAIN }) do
+            for stacks = 0, 3 do
+                for _, left in ipairs({ LAST, SHORT }) do
+                    -- one more swing is in time for SHORT, two are not
+                    local isEnough = stacks >= target
+                    local isShort = stacks > 0 and left == SHORT and target - stacks > 1
+                    local wants = isEnough or isShort
+                    local expected = {
+                        [A] = wants and "switch" or "stack",
+                        [B] = stacks > 0 and (wants or stacks >= from) and "release" or "start",
+                        [OTHER] = stacks > 0 and stacks >= from and "release" or wants and "switch" or "start",
+                        none = isEnough and "switch" or "start"
+                    }
+                    for seal, action in pairs(expected) do
+                        local cycle = Stacked(ns, pair, stacks, left)
+                        local step = ns.NextSealStep(cycle, pair, target, seal ~= "none" and seal or nil, 100.3, nil, from)
+                        local name = string.format("%s up, %d/%d for %d s, from %s", seal, stacks, target, left, from)
+                        H.eq(step.action, action, name)
+                        H.eq(step.seal, (action == "stack" or action == "start") and A or B, name .. ": the seal")
+                        H.eq(step.stacks, stacks, name .. ": the stacks")
+                    end
+                end
+            end
+        end
+    end
+end)
+
+H.test("With the wrong seal up: the maintainer's example, 2 stacks and the releasing seal by mistake (FRV-878)", function()
+    local ns = Load()
+    local pair = ns.PickSealPair(2.9)
+    for _, case in ipairs({ { 2, 1, "release" }, { 2, 2, "release" }, { 2, math.huge, "start" }, { 1, 1, "release" },
+        { 1, 2, "start" }, { 1, math.huge, "start" } }) do
+        local cycle = Stacked(ns, pair, case[1], 14)
+        H.eq(ns.NextSealStep(cycle, pair, 3, pair.release, 100.3, nil, case[2]).action, case[3],
+            case[1] .. " stacks, from " .. case[2])
+    end
+    H.eq(ns.NextSealStep(Stacked(ns, pair, 2, 14), pair, 3, pair.release, 100.3).action, "release", "without a number: from 1")
+end)
+
+H.test("With the wrong seal up: a release the helper asked for stays one until the next swing, for each choice (FRV-878)", function()
+    local ns = Load()
+    local pair = ns.PickSealPair(2.9)
+    for _, from in ipairs({ 1, 2, math.huge }) do
+        for _, case in ipairs({ { 3, 14 }, { 1, 4 } }) do
+            local cycle = Stacked(ns, pair, case[1], case[2])
+            local name = case[1] .. " stacks, from " .. from
+            H.eq(ns.NextSealStep(cycle, pair, 3, pair.stack, 100.3, nil, from).action, "switch", name .. ": asked for")
+            -- also when the next swing comes late
+            for now = 100.4, 103.9, 0.1 do
+                H.eq(ns.NextSealStep(cycle, pair, 3, pair.release, now, nil, from).action, "release", name .. " at " .. now)
+            end
+        end
+    end
+end)
+
+H.test("a swing with another seal is none of those that the stacks need, also while its change can still come (FRV-878)", function()
+    local ns = Load()
+    local pair = ns.PickSealPair(2.9)
+    local cycle = Stacked(ns, pair, 1, 8)
+    H.eq(ns.NextSealStep(cycle, pair, 3, pair.release, 102.9, nil, math.huge).action, "start", "103 and 106 are in time")
+    -- avoided: 106 and 109 are left, and the stack ends at 108
+    ns.OnSwing(cycle, pair.release, 103, 3)
+    for _, now in ipairs({ 103.1, 103.4 }) do
+        H.eq(ns.NextSealStep(cycle, pair, 3, pair.release, now, nil, math.huge).action, "release", "at " .. now)
+    end
 end)

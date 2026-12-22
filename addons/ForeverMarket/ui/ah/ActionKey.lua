@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- The action key at the Auction House (FRV-505): one key presses the main button of the tab of ours that shows in its window,
--- Buy on FM Buy, Post on FM Sell and Cancel undercut on FM Auctions. The key itself is the setting ahKey (core/Clicks.lua
+-- Buy on Buying, Post on Selling and Cancel undercut on Cancelling. The key itself is the setting ahKey (core/Clicks.lua
 -- FM.AHKey, Settings > Marketplace "Action key at the AH", Space by default).
 --   * It is a priority override binding that clicks a hidden button, set only while one of the three pages shows at the open
 --     AH and out of combat: anywhere else the key keeps its own action. FM.AHKeyApply sets and clears it (a page shown or

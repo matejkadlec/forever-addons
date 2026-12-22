@@ -7,8 +7,8 @@
 --     piece of an Upgrades row's variant); Favorites' "Search all at the AH" the Favorites list
 --   * away from the AH the click says to open it and the tab stays; with the Buy tab hidden in Settings > Tabs the click
 --     searches the same in Blizzard's own AH window (FRV-738; FM.SearchAH itself: ahsearch_test.lua)
---   * the button: "Buy 20" one click, "Confirm <new total>" when the quote is dearer, "Check price" while the prices
---     are over a minute old (the click searches, FRV-729), off with a reason in combat, with nothing at or under Up to, with another purchase on its way; the units are
+--   * the button: "Buy 20" one click, "Confirm <new total>" when the quote is dearer, off until the row's one
+--     price check is answered (FRV-934, buycheck_test.lua), off with a reason in combat, with nothing at or under Up to, with another purchase on its way; the units are
 --     what is left at or under Up to and what your gold pays
 --   * "Confirm" counts for the row you see, once its total showed for half a second, Units and Up to locked; another row or
 --     tab chosen, or a search typed that takes the row off the list, before or after a dearer price came: nothing is bought
@@ -130,7 +130,7 @@ local function World()
     out.pickAt, out.pickT = env.clock, out.t
     H.eq(#out.picks, 2, "(the plan has two picks)")
     FM.RefreshTable()
-    w.page = FM.AHPageView("buy") -- FM Buy, in the Auction House window
+    w.page = FM.AHPageView("buy") -- Buying, in the Auction House window
     w.bar = w.page.frame.buyBar
     env.IsShiftKeyDown, env.IsControlKeyDown, env.IsAltKeyDown = function() return false end, function() return false end, function() return false end
     -- the page of ours the Auction House window shows, else the marketplace's tab
@@ -153,7 +153,7 @@ local function World()
         FM.live[key] = { t = env.clock, kind = "c", ladder = ladder, qty = qty, own = 0, list = list }
         FM.BuySearched(key)
         w.Draw()
-        w.Settle(0.6) -- ("Check price" became "Buy": it comes on half a second later)
+        w.Settle(0.6) -- (Up to rose: Buy comes on half a second later)
     end
     function w.LiveAuctions(key, ...)
         local e = { t = env.clock, kind = "i", ladder = {}, qty = 0, own = 0, list = {}, bonus = {}, aids = {} }
@@ -353,7 +353,7 @@ H.test("the Buy tab hidden: a click searches what the row buys in Blizzard's own
     H.same(Errors(w), {}, "no error")
     -- shown again: the Buy tab's hint is back
     FM.SetTableTabChecked("buy", true)
-    H.eq(FM.GuideHint("row.search"), "LMB: buy it on the FM Buy tab", "the tab shown")
+    H.eq(FM.GuideHint("row.search"), "LMB: buy it on the Buying tab", "the tab shown")
 end)
 
 H.test("the Buy button: a commodity at one click, a second one when dearer; then the next pick's row", function()
@@ -364,7 +364,7 @@ H.test("the Buy button: a commodity at one click, a second one when dearer; then
     local _, row = w.Rows()
     local need, top = row.need, row.upTo
     H.eq(need > 1 and top >= 1000, true, "(the pick buys leather)")
-    H.same({ w.Button() }, { "Check price", true }, "before a live answer")
+    H.same({ w.Button() }, { "Buy", false }, "before a live answer")
     w.Live("900", { { 990, 5 }, { 1000, 100000 } })
     H.same({ w.Button() }, { "Buy " .. need, true }, "the Need of the row")
     local total = 5 * 990 + (need - 5) * 1000
@@ -533,15 +533,12 @@ H.test("the Buy button is off with a reason: old prices, combat, nothing at or u
     H.same({ w.Button(), w.Line():find("Buy waits: the sniper's purchase", 1, true) ~= nil }, { "Buy", true }, w.Line())
     FM.SnipeBusyReason = busy
     w.Draw()
-    -- a minute later, also when the bar was not drawn since
-    env.clock = env.clock + 60
-    w.Press()
-    H.same({ #w.ah.started, (w.Button()) }, { 0, "Check price" }, "old prices buy nothing")
-    H.eq(w.Line(), "Loading the item's data...", "the click checks them: the bar says where that is (FRV-728, FRV-729)")
-    -- typed units go down with a purchase
+    -- ten minutes later: still on (FRV-934). Typed units go down with a purchase
+    env.clock = env.clock + 600
     w.bar.units:ClearFocus()
+    w.Draw()
+    H.same({ w.Button() }, { "Buy 15", true }, "old prices can be bought at")
     w.Live("900", { { 100, 50 } })
-    w.Settle(0.6) -- (a click on Check price was answered: Buy waits half a second)
     w.Press()
     H.same(w.ah.started, { { LEATHER, 30 } }, "30 typed")
     w.Quote(3000, 30)
@@ -711,7 +708,7 @@ H.test("a row without an Up to: the next click never buys a dearer listing by it
     w.LiveAuctions("2488", { 12, 5000, 1 })
     w.Press()
     H.same({ #ah.bids, w.Button() }, { 1, "Buy", false }, "not the dearer one")
-    -- a stackable good the same; a minute later Check price, then the cheapest then
+    -- a stackable good the same; a click on the row again checks it: the cheapest then
     w.Select("900")
     w.Live("900", { { 100, 5 }, { 900, 5 } })
     w.Live("900", { { 900, 5 } })
@@ -719,13 +716,12 @@ H.test("a row without an Up to: the next click never buys a dearer listing by it
     H.same({ #ah.started, w.Button() }, { 0, "Buy", false }, "dearer units")
     env.clock = env.clock + 60
     w.Draw()
-    H.eq((w.Button()), "Check price", "old")
+    H.same({ w.Button() }, { "Buy", false }, "a minute later too")
     w.Live("900", { { 900, 5 } })
     H.same({ w.Button() }, { "Buy", false }, "another search's answer raises nothing")
     FM.SearchRequestDrop("buy") -- (the selection's check, which no search answers here)
     env.clock = env.clock + 60
-    w.Draw()
-    w.Press()
+    w.Select("900")
     w.Live("900", { { 900, 5 } })
     H.same({ w.Button(), FM.MoneyInput.Read(w.bar.upTo) }, { "Buy 1", 900 }, "checked again: the cheapest then")
 end)
@@ -764,20 +760,20 @@ H.test("a row without an Up to: a purchase as its price turns a minute old, and 
     w.Settle(0.6)
     w.Draw()
     H.same({ w.Button() }, { "Buy 1", true }, "then on")
-    -- Check price: the bar is drawn with the answer before the list is
+    -- the row clicked again: the bar is drawn with the answer before the list is
     w.Select("900")
     w.Live("900", { { 100, 5 } })
     FM.SearchRequestDrop("buy") -- (the selection's check, which no search answers here)
     env.clock = env.clock + 61
     w.Draw()
-    H.eq((w.Button()), "Check price", "(old)")
-    w.Press()
+    w.Select("900")
+    H.same({ w.Button() }, { "Buy", false }, "(old, checked again)")
     FM.live["900"] = { t = env.clock, kind = "c", ladder = { { 900, 5 } }, qty = 5, own = 0, list = { { unit = 900, qty = 5, own = 0 } } }
     FM.BuyUpdateBar()
     FM.BuySearched("900")
     w.Draw()
     w.Press()
-    H.eq(#ah.started, 0, "the click meant for the check buys nothing")
+    H.eq(#ah.started, 0, "dearer than what the bar showed: no click for a moment")
     w.Settle(0.6)
     w.Press()
     H.eq(#ah.started, 1, "the next one does")
@@ -874,9 +870,8 @@ H.test("a row without an Up to: random steps never buy above the last purchase's
                 limit = nil
             end,
             press = function()
-                local text, shown, n = w.Button(), FM.MoneyInput.Read(w.bar.upTo), #ah.bids
+                local shown, n = FM.MoneyInput.Read(w.bar.upTo), #ah.bids
                 w.Press()
-                if text == "Check price" then limit = nil end
                 if #ah.bids == n then return end
                 local unit, steps_ = ah.bids[n + 1][2], "seed " .. seed .. ": " .. table.concat(log, " ")
                 H.eq(unit <= shown, true, "at most what the bar showed: " .. unit .. " / " .. shown .. " " .. steps_)
@@ -911,7 +906,7 @@ H.test("the Buy button: a blocked call turns buying off, the button opens the it
 end)
 
 -- (scan/Auctionator.lua only hooks the three searches of Auctionator's API, FRV-812)
-H.test("only the search without the FM Buy tab uses Auctionator's search or changes Blizzard's page (FRV-503, FRV-738, FRV-807)", function()
+H.test("only the search without the Buying tab uses Auctionator's search or changes Blizzard's page (FRV-503, FRV-738, FRV-807)", function()
     local found = {}
     for _, file in ipairs(FILES) do
         local handle = assert(io.open(ADDON .. "/" .. file, "r"))
@@ -1117,7 +1112,7 @@ H.test("select: auctions that change or vanish with a new answer (FRV-756)", fun
     w.Settle(5)
     FM.R().last = { t = w.env.clock, fp = {}, source = "fm" }
     w.Draw()
-    H.same({ w.Button() }, { "Check price", true }, "the snapshot is newer than the check")
+    H.same({ w.Button() }, { "Buy", false }, "the snapshot is newer than the check")
     H.eq(w.bar.units:GetText(), "2", "they wait")
     w.bar.units:SetText("")
     UI.Fire(w.bar.units, "OnTextChanged", true)
@@ -1513,7 +1508,7 @@ H.test("named lists: Import from Auctionator only with it, a list of yours asked
     H.eq(Import(" "), "Enter the name of a list in Auctionator.", "no name")
     H.eq(Import("Nope"), "Auctionator has no list of this name (capital letters count).", "an unknown one")
     H.eq(Import("Odd"), "Nothing imported: 2 lines skipped, none is the exact name of an item Forever Marketplace knows.", "no item in it")
-    H.eq(Import("Plan"), "The FM Buy tab has a list of this name already. Rename it in Auctionator first.", "a name of the tab's own")
+    H.eq(Import("Plan"), "The Buying tab has a list of this name already. Rename it in Auctionator first.", "a name of the tab's own")
     H.eq(#FM.BuyLists(), 0, "no list made yet")
     H.eq(Import("My very long raid shopping list"):find("List My very long raid shopping lis: 1 item imported, 1 line skipped", 1, true) ~= nil, true,
         "imported, and what was not")
@@ -1545,7 +1540,7 @@ H.test("named lists: rename, export, import and delete from the List menu; delet
     H.eq(dialog.nameBox:GetText(), "Raid", "its name to change")
     dialog.nameBox:SetText("Plan")
     w.Ok()
-    H.eq(w.Note(), "The FM Buy tab has a list of this name already.", "not one of the tab's own")
+    H.eq(w.Note(), "The Buying tab has a list of this name already.", "not one of the tab's own")
     dialog.nameBox:SetText("Tuesday")
     w.Ok()
     H.eq(FM.BuyListName(id), "Tuesday", "renamed")

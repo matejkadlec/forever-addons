@@ -1,11 +1,11 @@
 local _, FM = ...
 
--- "FM Sell" in the Auction House window (FRV-808; until 1.217 the marketplace's Sell tab): what your bags hold, the listings panel
+-- "Selling" in the Auction House window (FRV-808; until 1.217 the marketplace's Sell tab): what your bags hold, the listings panel
 -- and the post bar (ui/Sell.lua) on a page of its own. Its tab and what the pages share are ui/ah/Host.lua's.
 
 local T = FM.TableUI
 
-FM.AHPage({ id = "sell", tabId = "ForeverMarket_Sell", text = "FM Sell", title = "Forever Marketplace - Sell",
+FM.AHPage({ id = "sell", tabId = "ForeverMarket_Sell", text = "Selling", title = "Forever Marketplace - Selling",
     instead = "AuctionatorTabs_Selling",
     Make = function(ah)
         local v, geo = T.CreatePage(ah, "sell", false)

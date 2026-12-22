@@ -319,7 +319,7 @@ H.test("pick menu: the entries in the maintainer's order with two dividers, on e
     FM.TableSelectTab("picks")
     FM.BuyShowSelection = function() return true end
     local out = NewPlan(FM, env, Rows())
-    local order = "Mark as completed | Hide plan from Picks | Show on FM Buy tab | --- | Freeze this plan | Add plan to sniper | Change amount | "
+    local order = "Mark as completed | Hide plan from Picks | Show on Buying tab | --- | Freeze this plan | Add plan to sniper | Change amount | "
         .. "Reset amount | Watch item price... | --- | Add to Favorites | Ignore this item | Show price history | Link item to chat"
     for _, key in ipairs({ "201", "205", "105", "301" }) do
         local pick = PickOf(out, key)
@@ -329,12 +329,12 @@ H.test("pick menu: the entries in the maintainer's order with two dividers, on e
     -- the Buy tab hidden: its entry is left out
     local checked = FM.TableTabChecked
     FM.TableTabChecked = function(id) return id ~= "buy" and (not checked or checked(id)) end
-    H.eq(table.concat(MenuOf(FM, env, PickOf(out, "201")), " | "), FM.GetName("201") .. " | " .. order:gsub("Show on FM Buy tab | ", ""),
+    H.eq(table.concat(MenuOf(FM, env, PickOf(out, "201")), " | "), FM.GetName("201") .. " | " .. order:gsub("Show on Buying tab | ", ""),
         "without the Buy tab")
     FM.TableTabChecked = checked
     local uses = FM.UseAuctionatorTabs
     FM.UseAuctionatorTabs = function() return true end
-    H.eq(table.concat(MenuOf(FM, env, PickOf(out, "201")), " | "), FM.GetName("201") .. " | " .. order:gsub("Show on FM Buy tab | ", ""),
+    H.eq(table.concat(MenuOf(FM, env, PickOf(out, "201")), " | "), FM.GetName("201") .. " | " .. order:gsub("Show on Buying tab | ", ""),
         "with Auctionator's tabs in its place (FRV-807)")
     FM.UseAuctionatorTabs = uses
     -- frozen: Unfreeze in Freeze's place; its amount can still be changed

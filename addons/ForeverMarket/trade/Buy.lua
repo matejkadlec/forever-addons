@@ -14,7 +14,8 @@ local _, FM = ...
 --         flip's with its units and price, an Upgrades row's one piece of its variant, FRV-503)
 --       A named list ("list:<id>", FRV-500, trade/BuyLists.lua): its items with the numbers and prices saved with them,
 --         else an item's watch price as Up to; an ignored item stays in it
---       Search: the items whose name holds the search box's text, from the names Forever Marketplace knows (at once),
+--       All items ("search"; named Search until 1.223): with an empty search box and no filter every item of the latest
+--         snapshot (FM.BuyIsAll, trade/BuyAll.lua); else the items whose name holds the search box's text, from the names Forever Marketplace knows (at once),
 --         and what one browse query of the AH found (FM.BuyBrowse: C_AuctionHouse.SendBrowseQuery, its answer by
 --         AUCTION_HOUSE_BROWSE_RESULTS_UPDATED / _ADDED and GetBrowseResults). A search narrowed by a category, a level
 --         range or a filter (FRV-732) lists the AH's answer alone: the names known tell none of that. Each "of the ..."
@@ -42,9 +43,9 @@ local string_lower = string.lower
 local string_find = string.find
 local table_sort = table.sort
 
-local LISTS = { "plan", "flips", "favs", "watch", "selection", "search" }
-local LIST_NAMES = { plan = "Plan", flips = "Flips", favs = "Favorites", watch = "Watchlist", selection = "Selection",
-    search = "Search" }
+local LISTS = { "search", "plan", "flips", "favs", "watch", "selection" } -- in the order of the List menu
+local LIST_NAMES = { search = "All items", plan = "Plan", flips = "Flips", favs = "Favorites", watch = "Watchlist",
+    selection = "Selection" }
 FM.BUY_LISTS, FM.BUY_LIST_NAMES = LISTS, LIST_NAMES
 
 local HISTORY_MAX = 30 -- the search texts kept
@@ -218,7 +219,12 @@ local function BrowseItem(row)
     return item
 end
 
--- The Search list: of a narrowed search what the AH answered; else the name search, then what the browse query of this
+-- Whether All items lists every item of the latest snapshot: no text in the search box, no category, level or filter
+function FM.BuyIsAll(text)
+    return (type(text) ~= "string" or (strtrim and strtrim(text) or text) == "") and not FM.BuyNarrow(B.filter)
+end
+
+-- All items with something searched: of a narrowed search what the AH answered; else the name search, then what the browse query of this
 -- text found that it lacks. An item whose variants the AH answered is listed by them
 local function SearchGroups(text)
     local needle = type(text) == "string" and string_lower(strtrim and strtrim(text) or text) or ""
@@ -246,7 +252,7 @@ local function SearchGroups(text)
             for _, row in ipairs(variants[key] or { { key = key } }) do items[#items + 1] = BrowseItem(row) end
         end
     end
-    return items[1] and { { id = "search", title = "Search", items = items } } or {}
+    return items[1] and { { id = "search", title = LIST_NAMES.search, items = items } } or {}
 end
 
 -- The groups of a list ({ { id, title, items = { { key, need, upTo } } } }); text: the search box's (Search)

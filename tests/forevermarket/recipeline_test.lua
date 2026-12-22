@@ -7,7 +7,7 @@
 --     the row crafts itself by its own materials, for the crafts still missing; an unpriced reagent too
 --   * a recipe without a row, a linked, guild or NPC window, the setting off, the marketplace off: no line; before the
 --     session's first numbers one line that says how to get them
---   * "Shop materials" at the AH fills the FM Buy tab's Selection list; away from it, or with nothing to buy, a chat line
+--   * "Shop materials" at the AH fills the Buying tab's Selection list; away from it, or with nothing to buy, a chat line
 --   * the line stands on Forever Craft Queue's upper row while that shows, else on the page itself
 -- How it looks in the real window and in a fight is the in-game test's job.
 
@@ -153,7 +153,7 @@ H.test("recipe line: it follows the selection, the window's owner, the settings 
     H.eq(w.Text(), "Materials no price yet  ·  List at no price yet / Profit no price yet", "a part without a price")
 end)
 
-H.test("recipe line: Shop materials lists what is missing on FM Buy", function()
+H.test("recipe line: Shop materials lists what is missing on Buying", function()
     local FM, env = Load()
     FM.trade = { crafts = { Row() } }
     local w = Window(FM, env)
@@ -179,7 +179,7 @@ H.test("recipe line: Shop materials lists what is missing on FM Buy", function()
     held["783"] = 0
     FM.BuyTabOn = function() return false end
     w.Shop("1")
-    H.same({ shown, searched }, { nil, { { key = "783", need = 2 } } }, "without FM Buy: as a click on a row")
+    H.same({ shown, searched }, { nil, { { key = "783", need = 2 } } }, "without Buying: as a click on a row")
 end)
 
 H.test("recipe line: above Forever Craft Queue's rows while they show, else on the page", function()

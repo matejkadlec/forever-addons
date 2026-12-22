@@ -34,6 +34,7 @@ local CHECK_ROW = 32       -- a checkbox's row
 local CHECK_SIZE = 28
 local VALUE_ROW = 38       -- the row of a label and what sets its value
 local LINE_ROW = 24        -- a card's line of text
+local INDENT = 24          -- a setting that belongs to the one above it
 local SAMPLE_ROW = 50      -- the row that shows a text as it looks in play
 local VALUE_X = 300        -- where a row's slider, dropdown or colors start
 local SLIDER_WIDTH = 220
@@ -126,12 +127,16 @@ end
 --------------------------------------------------------------------------------
 
 -- A setting's tooltip on one of its controls, also while that is greyed (hooked: some templates have scripts of
--- their own)
-local function AddTip(frame, title, text)
+-- their own); why(db): the reason it is greyed for, a grey line under the text, nil while it counts
+local function AddTip(frame, title, text, why)
     frame:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(title)
         GameTooltip:AddLine(text, 1, 1, 1, true)
+        local reason = why and why(ns.GetDB())
+        if reason then
+            GameTooltip:AddLine(reason, 0.5, 0.5, 0.5, true)
+        end
         GameTooltip:Show()
     end)
     frame:HookScript("OnLeave", function()
@@ -174,10 +179,15 @@ local function AddControl(control)
     controls[#controls + 1] = control
 end
 
--- A text at the left of a card's row; font: its look while it counts
-local function RowLabel(card, text, middle, font)
+-- Whether a setting counts now, for its control: def.needs(db), or no reason of def.why(db) to grey it
+local function NeedsOf(def)
+    return def.needs or def.why and function(db) return def.why(db) == nil end
+end
+
+-- A text at the left of a card's row; font: its look while it counts; indent: farther to the right
+local function RowLabel(card, text, middle, font, indent)
     local label = card.box:CreateFontString(nil, "ARTWORK", font or FONT)
-    label:SetPoint("LEFT", card.box, "TOPLEFT", 16, middle)
+    label:SetPoint("LEFT", card.box, "TOPLEFT", 16 + (indent or 0), middle)
     label:SetText(text)
     return label
 end
@@ -186,19 +196,19 @@ end
 local function ValueLabel(card, def)
     local middle = card.y - VALUE_ROW / 2
     card.y = card.y - VALUE_ROW
-    local label = RowLabel(card, def.label, middle)
+    local label = RowLabel(card, def.label, middle, nil, def.indent)
     local hover = CreateFrame("Frame", nil, card.box)
     hover:SetAllPoints(label)
     hover:EnableMouse(true)
-    AddTip(hover, def.label, def.tip)
+    AddTip(hover, def.label, def.tip, def.why)
     return label, middle
 end
 
--- A checkbox. def: name (its frame's), label, tip, Get(), Set(value), needs
+-- A checkbox. def: name (its frame's), label, tip, Get(), Set(value), needs or why, indent
 local function Check(card, def)
     local checkbox = CreateFrame("CheckButton", NAME .. def.name, card.box, "UICheckButtonTemplate")
     checkbox:SetSize(CHECK_SIZE, CHECK_SIZE)
-    checkbox:SetPoint("TOPLEFT", card.box, "TOPLEFT", 10, card.y)
+    checkbox:SetPoint("TOPLEFT", card.box, "TOPLEFT", 10 + (def.indent or 0), card.y)
     card.y = card.y - CHECK_ROW
     checkbox.Text:SetFontObject(FONT)
     checkbox.Text:SetText(def.label)
@@ -207,9 +217,9 @@ local function Check(card, def)
     checkbox:SetScript("OnClick", function(self)
         def.Set(self:GetChecked() and true or false)
     end)
-    AddTip(checkbox, def.label, def.tip)
+    AddTip(checkbox, def.label, def.tip, def.why)
     AddControl({
-        needs = def.needs,
+        needs = NeedsOf(def),
         Show = function()
             checkbox:SetChecked(def.Get())
         end,
@@ -229,7 +239,7 @@ local function NumberBox(card, def)
     box:SetNumeric(true)
     box:SetMaxLetters(3)
     box:SetJustifyH("CENTER")
-    AddTip(box, def.label, def.tip)
+    AddTip(box, def.label, def.tip, def.why)
 
     -- the cursor back at the start keeps the text from being scrolled out of sight when it is set while the page is
     -- being shown (the same fix as Blizzard's auction house quantity box)
@@ -264,14 +274,14 @@ local function NumberBox(card, def)
 end
 
 -- A number: a slider with arrows (Blizzard's of the Settings window) and a box to type it in, each following the other.
--- def: name, label, tip, limit (min, max), Get(), Set(value), needs
+-- def: name, label, tip, limit (min, max), Get(), Set(value), needs or why, indent
 local function NumberRow(card, def)
     local label, middle = ValueLabel(card, def)
     local slider = CreateFrame("Frame", NAME .. def.name .. "Slider", card.box, "MinimalSliderWithSteppersTemplate")
     slider:SetSize(SLIDER_WIDTH, 20)
     slider:SetPoint("LEFT", card.box, "TOPLEFT", VALUE_X, middle)
     if slider.Slider then
-        AddTip(slider.Slider, def.label, def.tip)
+        AddTip(slider.Slider, def.label, def.tip, def.why)
     end
     local box = NumberBox(card, def)
     box:SetPoint("LEFT", slider, "RIGHT", 14, 0)
@@ -286,7 +296,7 @@ local function NumberRow(card, def)
         end, slider)
     end
     AddControl({
-        needs = def.needs,
+        needs = NeedsOf(def),
         Show = function()
             if slider.SetValue then
                 slider:SetValue(def.Get())
@@ -306,7 +316,7 @@ local function NumberRow(card, def)
 end
 
 -- A choice. def: name, label, tip, Choices() (a list of { value, name }), Name() (of the saved one), Get(),
--- Set(value), needs; returns the dropdown
+-- Set(value), needs or why; returns the dropdown
 local function DropdownRow(card, def)
     local label, middle = ValueLabel(card, def)
     local dropdown = CreateFrame("DropdownButton", NAME .. def.name, card.box, "WowStyle1DropdownTemplate")
@@ -320,9 +330,9 @@ local function DropdownRow(card, def)
         end
         root:SetScrollMode(MENU_HEIGHT)
     end)
-    AddTip(dropdown, def.label, def.tip)
+    AddTip(dropdown, def.label, def.tip, def.why)
     AddControl({
-        needs = def.needs,
+        needs = NeedsOf(def),
         Show = function()
             dropdown:OverrideText(def.Name())
         end,
@@ -554,6 +564,37 @@ local function IsHelperOn(db)
     return IsCardUsable(db) and db.unsealedWrath
 end
 
+-- Why the card's settings are greyed, nil while the helper is on
+local function WhyHelperOff(db)
+    if not db.enabled then
+        return "The spell timers are switched off."
+    end
+    return ns.GetSealHelperProblem() or not db.unsealedWrath and "Needs \"Enable Unsealed Wrath swing timer\"." or nil
+end
+
+-- A thin line across the card, over a group of settings or under it
+local function Line(card)
+    local line = card.box:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(0.4, 0.4, 0.4, 0.6)
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", card.box, "TOPLEFT", 12, card.y - 6)
+    line:SetPoint("TOPRIGHT", card.box, "TOPRIGHT", -12, card.y - 6)
+    card.y = card.y - 12
+end
+
+-- A line and the name of the group of settings under it
+local function GroupTitle(card, title)
+    Line(card)
+    local header = RowLabel(card, title, card.y - LINE_ROW / 2, FONT_TITLE)
+    card.y = card.y - LINE_ROW
+    AddControl({
+        needs = IsHelperOn, Show = function() end,
+        Enable = function(on)
+            header:SetFontObject(on and FONT_TITLE or FONT_OFF)
+        end
+    })
+end
+
 -- A row that shows a text as it looks in play; a click plays its effect again
 local function SampleRow(card, kind)
     local frame = CreateFrame("Frame", nil, card.box)
@@ -615,21 +656,7 @@ end
 
 -- The settings of one kind of text
 local function BuildTextGroup(card, kind, title)
-    -- a line and the group's name
-    local line = card.box:CreateTexture(nil, "ARTWORK")
-    line:SetColorTexture(0.4, 0.4, 0.4, 0.6)
-    line:SetHeight(1)
-    line:SetPoint("TOPLEFT", card.box, "TOPLEFT", 12, card.y - 6)
-    line:SetPoint("TOPRIGHT", card.box, "TOPRIGHT", -12, card.y - 6)
-    card.y = card.y - 12
-    local header = RowLabel(card, title, card.y - LINE_ROW / 2, FONT_TITLE)
-    card.y = card.y - LINE_ROW
-    AddControl({
-        needs = IsHelperOn, Show = function() end,
-        Enable = function(on)
-            header:SetFontObject(on and FONT_TITLE or FONT_OFF)
-        end
-    })
+    GroupTitle(card, title)
     SampleRow(card, kind)
 
     local function Style()
@@ -694,6 +721,59 @@ local function BuildTextGroup(card, kind, title)
         Choices("speed", ns.TEXT_SPEEDS, HasEffect)))
 end
 
+-- "Enable conditions": when the text shows (Conditions.lua, FRV-875)
+local function BuildConditions(card)
+    local function Settings()
+        return ns.GetDB().wrathHelper.conditions
+    end
+    local function WhyNotUsed(db)
+        return WhyHelperOff(db) or Settings().always and "Not used while \"Always\" is checked." or nil
+    end
+    local function WhyNoAfterCombat(db)
+        return WhyNotUsed(db) or not Settings().inCombat and "Needs \"In combat\"." or nil
+    end
+    -- the row of one condition; name: its control's
+    local function Condition(key, name, tip, why, indent)
+        return {
+            name = name, label = ns.CONDITION_NAMES[key], tip = tip, why = why, indent = indent,
+            Get = function() return Settings()[key] end,
+            Set = function(value) ns.SetSealCondition(key, value) end
+        }
+    end
+    GroupTitle(card, "Enable conditions")
+    Check(card, Condition("always", "Always",
+        "The text shows all the time, in and out of combat. The conditions below are not used then.", WhyHelperOff))
+    Check(card, Condition("inCombat", "InCombat", "The text shows while you are in combat.", WhyNotUsed))
+    Check(card, Condition("afterCombat", "AfterCombat", "The text stays for some seconds after combat ends, so it does "
+        .. "not come and go while you move from one enemy to the next.", WhyNoAfterCombat, INDENT))
+    NumberRow(card, {
+        name = "AfterCombatSeconds", label = "Seconds after combat", limit = ns.AFTER_COMBAT, indent = 2 * INDENT,
+        tip = "How long the text stays after combat ends: 5 to 120 seconds.",
+        why = function(db)
+            return WhyNotUsed(db) or (WhyNoAfterCombat(db) or not Settings().afterCombat)
+                and "Needs \"Keep showing after combat\"." or nil
+        end,
+        Get = function() return Settings().afterCombatSeconds end,
+        Set = function(value) ns.SetSealCondition("afterCombatSeconds", value) end
+    })
+    Check(card, Condition("stacksLeft", "StacksLeft", "After a fight, while Echo stacks are left: the next step for them "
+        .. "and how long they still last, until they run out.", WhyNotUsed))
+    Check(card, Condition("inDungeon", "InDungeon", "The text shows inside a dungeon or raid, also between pulls.",
+        WhyNotUsed))
+    Check(card, Condition("inBattleground", "InBattleground",
+        "The text shows inside a battleground, also out of combat.", WhyNotUsed))
+    local note = RowLabel(card, "", card.y - LINE_ROW / 2, FONT_OFF)
+    card.y = card.y - LINE_ROW
+    AddControl({
+        Show = function()
+            note:SetText(ns.HasCondition(Settings()) and "" or "No condition is checked: the text never shows.")
+        end,
+        Enable = function() end
+    })
+    -- the card's other settings go on below
+    Line(card)
+end
+
 local function BuildSealHelper(tab)
     local card = Card(tab, "Unsealed Wrath")
     -- what the card is for, or why it does nothing here
@@ -720,17 +800,20 @@ local function BuildSealHelper(tab)
         Choices = function() return ns.SWITCH_STACKS end,
         Name = function() return ChoiceName(ns.SWITCH_STACKS, ns.GetDB().wrathHelper.switchAt) end
     })
-    Check(card, {
-        name = "PreCast", label = "Show cast text out of combat",
-        tip = "Out of a fight, while no seal is active: \"Pre-cast\" and the seal to start with.",
-        needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.preCast end, Set = ns.SetPreCast
+    DropdownRow(card, {
+        name = "WrongSeal", label = "With the wrong seal up",
+        tip = "When you have Echo stacks and another seal than the one you stack is up. Release: the text says \"Hit to "
+            .. "release\", and your next hit uses the stacks. Cast the stacking seal again: the text sends you back to "
+            .. "stacking; the stacks are kept only if the cast comes before your next hit.",
+        why = function(db)
+            return WhyHelperOff(db) or db.wrathHelper.switchAt == 1
+                and "Not used with \"Switch seals at\" on 1 stack: every landed hit is a release there." or nil
+        end,
+        Get = function() return ns.WrongSealChoice(ns.GetDB().wrathHelper) end, Set = ns.SetWrongSeal,
+        Choices = function() return ns.WrongSealChoices(ns.GetDB().wrathHelper.switchAt) end,
+        Name = function() return ChoiceName(ns.WRONG_SEAL, ns.WrongSealChoice(ns.GetDB().wrathHelper)) end
     })
-    Check(card, {
-        name = "KeepStacks", label = "Keep showing stacks out of combat",
-        tip = "After a fight, while Echo stacks are left: the next step for them and how long they still last, "
-            .. "until they run out.",
-        needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.keepStacks end, Set = ns.SetKeepStacks
-    })
+    BuildConditions(card)
     Check(card, {
         name = "SealIcon", label = "Enable seal icon",
         tip = "The icon of the seal at the left of the text. Its edge is green when it is time to cast.",

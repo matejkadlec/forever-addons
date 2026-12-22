@@ -68,6 +68,14 @@ function FM.IsVariant(key, link)
     return false
 end
 
+-- An item string of a variant with its bonus IDs, as the client takes it for an item's link; nil for none and for a stand-in
+-- (scan/VariantKeys.lua)
+function FM.VariantLink(key, bonus)
+    if type(bonus) ~= "string" or bonus == "" or bonus:find("^s") then return nil end
+    local ids = FM.Split(bonus, ".")
+    return FM.GearLink(key, ":" .. #ids .. ":" .. table_concat(ids, ":"))
+end
+
 -- The name of a variant by its bonus IDs ("Bandit Cloak of the Eagle"), as the client names an item string with them
 -- (the call of the Upgrades tab); nil while the client has not loaded it
 local names = {}
@@ -78,8 +86,7 @@ function FM.VariantName(key, bonus)
     if bonus:find("^s") then return FM.VariantStandInName(FM.ItemIDFromKey(key), bonus) end -- (scan/VariantKeys.lua)
     local getInfo = C_Item and C_Item.GetItemInfo
     if not getInfo then return nil end
-    local ids = FM.Split(bonus, ".")
-    local ok, name = pcall(getInfo, FM.GearLink(key, ":" .. #ids .. ":" .. table_concat(ids, ":")))
+    local ok, name = pcall(getInfo, FM.VariantLink(key, bonus))
     if not ok or type(name) ~= "string" or FM.IsSecret(name) or name == "" then
         if FM.SearchLoadItem then FM.SearchLoadItem(key) end -- (named at the next look)
         return nil

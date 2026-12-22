@@ -1,4 +1,4 @@
--- ForeverMarket's FM Sell beside the AH's own Sell page: the listings panel (FRV-734, ui/Sell.lua on ui/Listings.lua) and a
+-- ForeverMarket's Selling beside the AH's own Sell page: the listings panel (FRV-734, ui/Sell.lua on ui/Listings.lua) and a
 -- bag item given to Blizzard's page (FRV-733). The whole AddOn loaded as the client loads it, on a clock the test steps,
 -- with a stubbed AH that answers a search 0.4 s later and money boxes that tell of a change after the write, as Blizzard's
 -- do (MoneyInputFrame_OnTextChanged).
@@ -8,12 +8,12 @@
 --   * a click on another's sets the price 1c under it (an item sold per auction: at least 1s), on yours its own price, as
 --     if typed; nothing while a post waits for its Confirm or its answer
 --   * the line under the list counts the units of others strictly cheaper than the bar's price and follows every price
---   * a price nobody typed follows each answer; what the bar writes into its own boxes is no typed price
---   * Refresh searches again, also a fresh price; an answer that moves the price Post offered keeps it off for half a
---     second, so nothing is posted at a price the bar did not show
+--   * a price nobody typed comes from the row's check and stays (FRV-933); what the bar writes into its own boxes is no typed
+--     price
+--   * Refresh checks it again, also a fresh one: Post is off until the answer
 --   * SetPostItem selects the item's row, without a search of its own while Blizzard's page is answered; without an answer
 --     in 3 s the tab checks it, only while it shows; an item without a row, the marketplace off: nothing
---   * with one of our tabs in front until that click FM Sell comes back in place of Blizzard's page (FRV-808), also when its
+--   * with one of our tabs in front until that click Selling comes back in place of Blizzard's page (FRV-808), also when its
 --     search hid the item; from a Blizzard page nothing changes for the player
 -- How it looks and whether the client's hook taints nothing is the in-game test's job.
 
@@ -367,7 +367,9 @@ H.test("sell listings: until a check the snapshot's levels, dimmed; a click sets
     H.same({ w.Panel().box.rows[1].alpha, w.Panel().refresh.enabled }, { 0.5, true }, "dimmed, Refresh checks them")
     w.Click(3)
     H.same({ w.FM.sellState.form.price, w.Foot() }, { 149, "30 units of others are cheaper than your price" }, "1c under")
-    H.eq(w.Button(), "Check price", "nothing is posted before a check")
+    H.eq(w.Button(), "Post (off)", "nothing is posted before the check's answer")
+    w.Wait(8)
+    H.same({ w.Button(), w.FM.sellState.form.price }, { "Post", 149 }, "none comes: the price you clicked can be posted")
 end)
 
 H.test("sell listings: the first part of a long list never says more than it knows", function()
@@ -408,7 +410,7 @@ H.test("sell listings: no click while a post waits for Confirm or its answer", f
     H.same({ w.Button(), w.FM.sellState.form.price }, { "Posting... (off)", 99 }, "on its way")
 end)
 
-H.test("sell listings: a price nobody typed follows each answer; Refresh searches a fresh one and Post waits a moment", function()
+H.test("sell listings: Refresh checks a fresh price again, Post waits for its answer; a typed price stays", function()
     local w = World()
     w.OpenAH()
     w.Open()
@@ -417,19 +419,10 @@ H.test("sell listings: a price nobody typed follows each answer; Refresh searche
     H.same({ #w.sent, w.Button(), w.FM.sellState.form.priceSet }, { 1, "Post", nil }, "checked; the bar's own write is no typed price")
     w.units[CLOTH] = { { 80, 30 } }
     UI.Fire(w.Panel().refresh, "OnClick")
-    H.eq(w.Button(), "Post", "the price is still fresh")
-    local moved
-    for _ = 1, 30 do
-        w.Wait(0.1)
-        if w.Box() == 79 then
-            moved = w.Button()
-            break
-        end
-    end
-    H.same({ #w.sent, moved }, { 2, "Post (off)" }, "a new search; the new price cannot be posted by a click meant for the old one")
+    H.eq(w.Button(), "Post (off)", "asked again: Post waits")
     w.Post()
-    w.Wait(0.6)
-    H.same({ #w.posted, w.Button() }, { 0, "Post" }, "half a second later it can")
+    w.Wait(1.5)
+    H.same({ #w.sent, #w.posted, w.Box(), w.Button() }, { 2, 0, 79, "Post" }, "a new search, then Post at the new price")
     w.Typed(90)
     w.Leave()
     w.units[CLOTH] = { { 70, 30 } }
@@ -451,7 +444,7 @@ H.test("sell listings: Refresh of a long list keeps its price until the new answ
     w.silent = true
     UI.Fire(w.Panel().refresh, "OnClick")
     w.Wait(0.2)
-    H.same({ #w.sent, w.Button(), w.Box(), w.Lines() }, { 2, "Post", 99, "level100x30" }, "not back to the snapshot")
+    H.same({ #w.sent, w.Button(), w.Box(), w.Lines() }, { 2, "Post (off)", 99, "level100x30" }, "not back to the snapshot")
     w.Wait(20)
     w.silent = false
     w.units[CLOTH] = { { 90, 30 } }
@@ -558,8 +551,8 @@ H.test("bag click: its Sell row is selected and priced from Blizzard's own searc
     w.units[CLOTH] = { { 100, 30 }, { 150, 200 } }
     w.Give(1)
     H.same({ w.Selected(), w.Button(), Plain(w.FM.sellState.bar.line:GetText()) },
-        { C, "Check price", "Checking the price at the AH..." }, "selected, Blizzard's search on its way")
-    H.eq(w.Page(), "sell", "FM Sell in place of Blizzard's page (FRV-808)")
+        { C, "Post (off)", "Checking the price at the AH..." }, "selected, Blizzard's search on its way")
+    H.eq(w.Page(), "sell", "Selling in place of Blizzard's page (FRV-808)")
     w.Wait(5)
     H.same({ w.sent, w.Button(), w.Box(), w.FM.sellState.form.units }, { { "page " .. CLOTH }, "Post", 99, 20 },
         "its answer prices the row: no second search, the form as a row click sets it")
@@ -603,17 +596,36 @@ H.test("bag click: without an answer the tab checks the price itself, only while
     w.Give(2)
     w.Wait(10)
     H.same({ w.Selected(), #w.sent, w.Page() }, { B, 1, "ItemSellFrame" }, "from a Blizzard page: selected, nothing searched, its Sell page stays")
+    w.auctions[BAG] = { { 1, 4000, BAG_LINK } }
     w.FM.OpenTable("sell")
     w.Wait(0)
-    H.eq(w.Button(), "Check price", "Sell shown again: one click checks it")
+    H.eq(w.Button(), "Post (off)", "Selling shown again: it checks the row now")
+    w.Wait(1.5)
+    H.same({ w.sent[2], #w.sent, w.Button(), w.Box() }, { "tab " .. BAG, 2, "Post", 3999 }, "once")
     -- another row clicked meanwhile: the wait of the old one ends
     w.Wait(60)
-    w.auctions[BAG] = { { 1, 4000, BAG_LINK } }
     w.Give(1)
     H.eq(w.Selected(), C, "an old price: it waits for Blizzard's page")
     w.FM.SellSelect(B)
     w.Wait(5)
-    H.same({ w.Selected(), w.sent[2], #w.sent }, { B, "tab " .. BAG, 2 }, "only the row clicked is checked")
+    H.same({ w.Selected(), w.sent[3], #w.sent }, { B, "tab " .. BAG, 3 }, "only the row clicked is checked")
+end)
+
+H.test("Selling shows: the sniper and the background searches rest, so that Post stays ready; another tab goes on (FRV-933)", function()
+    local w = World()
+    local FM = w.FM
+    w.OpenAH()
+    w.Open()
+    H.eq(FM.SnipePageInTheWay(), "selling", "as while Blizzard's Sell page shows")
+    w.units[CLOTH], w.units[LEATHER] = { { 100, 30 } }, { { 50, 10 } }
+    w.Select(C)
+    H.same({ #w.sent, w.Button() }, { 1, "Post" }, "the selected row's own check goes out")
+    FM.SearchRequest(tostring(LEATHER), "c", "undercut")
+    w.Wait(5)
+    H.same({ #w.sent, w.Button() }, { 1, "Post" }, "a background search waits")
+    w.LeaveOurs()
+    w.Wait(3)
+    H.same({ FM.SnipePageInTheWay(), w.sent[2] }, { nil, "tab " .. LEATHER }, "Blizzard's Buy: it goes on")
 end)
 
 H.test("bag click: an item without a row, filtered out, or the marketplace off selects nothing", function()
@@ -644,7 +656,7 @@ H.test("bag click: an item without a row, filtered out, or the marketplace off s
     H.same({ calls, w.Selected() }, { 1, B }, "hooked once")
 end)
 
-H.test("bag click: from any of our tabs FM Sell comes back with the item's row, else Blizzard's page stays (FRV-808)", function()
+H.test("bag click: from any of our tabs Selling comes back with the item's row, else Blizzard's page stays (FRV-808)", function()
     local w = World()
     local FM = w.FM
     w.OpenAH()
@@ -652,12 +664,12 @@ H.test("bag click: from any of our tabs FM Sell comes back with the item's row, 
         H.eq(FM.AHTabSelect(id), true, "(" .. id .. ")")
         w.Wait(0.1)
         w.Give(1)
-        H.same({ w.Page(), w.Selected() }, { "sell", C }, id .. " in front: FM Sell, the row selected")
+        H.same({ w.Page(), w.Selected() }, { "sell", C }, id .. " in front: Selling, the row selected")
         w.Wait(1)
         H.eq(w.Page(), "sell", "and it stays")
     end
     H.eq(FM.sellState.form.units, 20, "ready to post from it")
-    -- a post on its way: FM Sell comes back, its row stays selected
+    -- a post on its way: Selling comes back, its row stays selected
     FM.sellState.post = { at = w.env.clock }
     w.Give(2)
     H.same({ w.Page(), w.Selected() }, { "sell", C }, "while a post waits for its answer")
@@ -673,14 +685,14 @@ H.test("bag click: from any of our tabs FM Sell comes back with the item's row, 
     w.Wait(0.1)
     w.Give(5)
     H.same({ w.Page(), w.Selected(), page.search.sell }, { "ItemSellFrame", B, "linen" }, "a soulbound item: Blizzard's page stays")
-    -- FM Sell off in Settings > Tabs, FM Buy in front: Blizzard's page
+    -- Selling off in Settings > Tabs, Buying in front: Blizzard's page
     FM.TableRowsOf("sell", "", page)
     FM.SetTableTabChecked("sell", false)
     FM.RefreshTable()
-    H.eq(FM.AHTabSelect("buy"), true, "(FM Buy)")
+    H.eq(FM.AHTabSelect("buy"), true, "(Buying)")
     w.Wait(0.1)
     w.Give(1)
-    H.eq(w.Page(), "ItemSellFrame", "FM Sell off: Blizzard's page stays")
+    H.eq(w.Page(), "ItemSellFrame", "Selling off: Blizzard's page stays")
     -- a Blizzard page left long ago, the AH closed and opened: never taken for ours
     w.Wait(1)
     w.Give(2)
@@ -689,7 +701,7 @@ end)
 
 ---------------------------------------------------------------- the starting bid (FRV-810)
 
-H.test("FM Sell: the Bid box shows for an item sold per auction once the setting is on, empty for each row, locked with the bar", function()
+H.test("Selling: the Bid box shows for an item sold per auction once the setting is on, empty for each row, locked with the bar", function()
     local w = World()
     local FM, env = w.FM, w.env
     w.auctions[BAG], w.units[CLOTH] = { { 1, 4000, BAG_LINK } }, { { 100, 30 } }

@@ -30,6 +30,7 @@ ADDON_LABELS = {
     "ForeverMarket": "forever-marketplace",
     "ForeverPvPGearing": "forever-pvp-gearing",
     "ForeverRangeIndicator": "forever-range-indicator",
+    "ForeverSpecBars": "forever-spec-bars",
     "ForeverSpellTimers": "forever-spell-timers",
     "ForeverTrackingAid": "forever-tracking-aid",
     "ForeverTweaks": "forever-tweaks",

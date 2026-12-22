@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- Forever Marketplace's own tabs in Blizzard's Auction House window, "FM Buy" (FRV-806), "FM Sell" and "FM Auctions" (FRV-808),
+-- Forever Marketplace's own tabs in Blizzard's Auction House window, "Buying" (FRV-806), "Selling" and "Cancelling" (FRV-808),
 -- and Auctionator's tabs next to them (FRV-807). A page is a view of the marketplace's table (T.CreateView) on a frame in the
 -- Auction House window; LibAHTab (embedded, MIT, Libs/LibAHTab-1-0; Auctionator uses the same library) makes its tab, right of
 -- Blizzard's.
@@ -16,8 +16,8 @@ local _, FM = ...
 --   * The window opens on Blizzard's Buy, or on the tab chosen in "Open the Auction House on" (FRV-809): selected a frame after
 --     AUCTION_HOUSE_SHOW, once Blizzard's own OnShow has set its page
 --   * The library anchors each tab to the one made before it, so a hidden one would leave a gap: CloseRow anchors those that
---     show side by side. It changes nothing (and none of Auctionator's is hidden) when the tabs are not laid out as the
---     library's version 5 does it
+--     show side by side, with a wider gap before the first of ours (FRV-935). It changes nothing (and none of Auctionator's is
+--     hidden) when the tabs are not laid out as the library's version 5 does it
 
 local type = type
 local ipairs = ipairs
@@ -31,6 +31,7 @@ local T = FM.TableUI
 
 local LIBRARY = "LibAHTab-1-0"
 local OFFSET = 3 -- the library's gap between two tabs on this client (its OFFSET_X)
+local GROUP_GAP = 24 -- before the first of ours, so that the row reads as Blizzard's tabs and ours (FRV-935)
 
 -- Our pages in the order of their tabs: { id = the tab's id in the marketplace (TAB_BY_ID), tabId = its id in the library,
 -- text = the tab's label, title = the window's title on it, instead = Auctionator's tab for the same job, Make(ah) = builds
@@ -41,7 +42,7 @@ local pages = {}
 local THEIRS = { "AuctionatorTabs_Shopping", "AuctionatorTabs_Selling", "AuctionatorTabs_Cancelling", "AuctionatorTabs_Auctionator" }
 
 local hidden = {} -- [button of Auctionator's] = true while it is hidden here
-local placed = {} -- [tab button] = what CloseRow anchored it to
+local placed = {} -- [tab button] = { to = what CloseRow anchored it to, x = the gap }
 local applied     -- the settings as FM.AHTabsApply last had them
 local hooked, making, handing = false, false, false
 local left = {} -- the page of ours that hid last while the window was open: { id, at = GetTime() }
@@ -114,24 +115,34 @@ local function RowKnown(lib)
     if type(root) ~= "table" or type(tabs) ~= "table" or not tabs[1] then return false end
     for i, button in ipairs(tabs) do
         local point, to, toPoint, x, y = button:GetPoint(1)
-        local expected = placed[button] or tabs[i - 1] or root
+        local at = placed[button]
+        local expected = at and at.to or tabs[i - 1] or root
         if point ~= "TOPLEFT" or to ~= expected or toPoint ~= (expected == root and "TOPLEFT" or "TOPRIGHT")
-            or type(x) ~= "number" or math_abs(x - OFFSET) > 0.5 or math_abs(y or 0) > 0.5 then
+            or type(x) ~= "number" or math_abs(x - (at and at.x or OFFSET)) > 0.5 or math_abs(y or 0) > 0.5 then
             return false
         end
     end
     return true
 end
 
--- The tabs that show side by side in the order they were made, no gap for a hidden one
+local function IsOurs(button)
+    for _, page in ipairs(pages) do
+        if page.button == button then return true end
+    end
+    return false
+end
+
+-- The tabs that show side by side in the order they were made, no gap for a hidden one, the wide one before the first of ours
 local function CloseRow(lib)
-    local root, last = lib.internalState.rootFrame, nil
+    local root, last, ours = lib.internalState.rootFrame, nil, false
     for _, button in ipairs(lib.internalState.Tabs) do
         if button:IsShown() then
             local to = last or root
+            local x = not ours and IsOurs(button) and GROUP_GAP or OFFSET
+            ours = ours or x == GROUP_GAP
             button:ClearAllPoints()
-            button:SetPoint("TOPLEFT", to, last and "TOPRIGHT" or "TOPLEFT", OFFSET, 0)
-            placed[button] = to
+            button:SetPoint("TOPLEFT", to, last and "TOPRIGHT" or "TOPLEFT", x, 0)
+            placed[button] = { to = to, x = x }
             last = button
         end
     end
@@ -186,7 +197,7 @@ local function MakePage(lib, page, ah)
         FM.PrintError("Failed to add " .. page.text .. " to the Auction House window: " .. tostring(err))
         return
     end
-    FM.TableTipHook(page.button, function(self) FM.TableUI.TabTip(self, page.id) end, "hover") -- what the tab is
+    FM.TableTipHook(page.button, function(self) FM.TableUI.TabTip(self, page.id) end, "shift") -- what the tab is
 end
 
 -- What the settings say about the tabs, as one word
@@ -275,7 +286,7 @@ function FM.AHPageLeft()
     return FM.ahOpen and left.id and left.at == GetTime() and FM.AHPageShown() == nil and left.id or nil
 end
 
--- Whether Auctionator's tabs are hidden here: a search sent to it then shows on FM Buy (FRV-812, FM.BuyShowSent)
+-- Whether Auctionator's tabs are hidden here: a search sent to it then shows on Buying (FRV-812, FM.BuyShowSent)
 function FM.AHTheirsHidden()
     return next(hidden) ~= nil
 end

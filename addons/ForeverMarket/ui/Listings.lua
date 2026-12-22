@@ -46,12 +46,15 @@ local function MakeLine(frame, spec)
     FM.TableTip(frame, function(self)
         local l = self.line
         if not l then return end
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        if type(l.link) == "string" then pcall(GameTooltip.SetHyperlink, GameTooltip, l.link) end
-        GameTooltip:AddLine(spec.Tip(l), 0.4, 0.75, 1, true)
-        FM.AddCutText(GameTooltip, unpack(self.cells))
-        GameTooltip:Show()
-    end, "hover")
+        -- the auction's own item, else the one whose listings these are (none for the line of other variants); what a click
+        -- does only with Shift, as on a row of the list (FRV-938)
+        local item = type(l.link) == "string" and l.link or l.state ~= "others" and spec.Item() or nil
+        FM.AHItemTooltip(self, item, function(above)
+            local text = spec.Tip(l, above and not FM.TableTipWanted("shift"))
+            if text then GameTooltip:AddLine(text, 0.4, 0.75, 1, true) end
+            FM.AddCutText(GameTooltip, unpack(self.cells))
+        end)
+    end, "both")
     if spec.rightClick then frame:RegisterForClicks("LeftButtonUp", "RightButtonUp") end -- guide: buy.unselect, buy.unselectAll
     frame:SetScript("OnClick", function(self, button) spec.Click(self.line, button) end) -- guide: buy.auction, buy.level, sell.listing
 end
@@ -119,7 +122,7 @@ end
 -- The panel in the table window's frame f. geo: x, top, bottom, w in it. spec: cols = the lines' and headings' x; othersW =
 -- the width of the line of other variants; itemCols = those of an auction's line, whose second column is its bid (nil: cols,
 -- no bid column); takes = { [line.state] = true } of the lines whose click does something;
--- Click(line, button), Tip(line); rightClick = a right-click does something too; Refresh() its button's click, refreshTip the button's tooltip; foot = the height left under the
+-- Click(line, button), Tip(line, short) = what a click does and what the line is, short: only the latter; Item() = the item whose listings show, as FM.AHItemTooltip takes it; rightClick = a right-click does something too; Refresh() its button's click, refreshTip the button's tooltip; foot = the height left under the
 -- list for panel.foot, a text of the tab
 function FM.ListingsPanel(f, geo, spec)
     local panel = CreateFrame("Frame", nil, f)
@@ -151,7 +154,7 @@ function FM.ListingsPanel(f, geo, spec)
         GameTooltip:AddLine("Refresh")
         GameTooltip:AddLine(spec.refreshTip, 1, 1, 1, true)
         GameTooltip:Show()
-    end, "hover")
+    end, "shift")
     panel.refresh = refresh
 
     panel.info = Text(panel)

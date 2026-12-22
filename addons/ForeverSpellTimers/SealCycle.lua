@@ -270,9 +270,9 @@ local function RunsOut(cycle, sealKey, swings, now, speed)
     end
     local last = cycle.swings[#cycle.swings]
     local nextAt = last and math_max(now, last.at + speed) or now
-    -- a swing whose change of the buffs can still come is one of those that are needed
+    -- a swing with this seal whose change of the buffs can still come is one of those that are needed
     local pending = cycle.pending
-    local isWaiting = pending and now - pending.at <= AURA_WINDOW
+    local isWaiting = pending and pending.seal == sealKey and now - pending.at <= AURA_WINDOW
     local doneAt = (isWaiting and pending.at or nextAt) + (swings - 1) * speed
     return doneAt > echo.expires and nextAt <= echo.expires
 end
@@ -281,18 +281,27 @@ end
 --   "start"    cast the seal to stack
 --   "stack"    it is active: `swings` more hits
 --   "switch"   enough stacks, or they would end before there are enough: cast the seal that releases them
---   "release"  it is active and the stacks are still there: the next hit releases them
+--   "release"  it is active, or another seal by mistake, and the stacks are still there: the next hit releases them
 -- secondsLeft: how long the stacks still last, nil without any
 -- target: how many stacks to collect before the switch
 -- weaponSpeed: the weapon's speed, for as long as no swing told the real one
-function ns.NextSealStep(cycle, pair, target, activeSeal, now, weaponSpeed)
+-- releaseFrom: with another seal up than the one to stack, a mistake is released from this many stacks on
+-- (ns.ReleaseFrom, FRV-878), 1 without it
+-- Whether the releasing seal is up by mistake is not remembered: it is up on purpose exactly while the plan wants the
+-- release, and until the next swing that does not depend on the seal that is up
+function ns.NextSealStep(cycle, pair, target, activeSeal, now, weaponSpeed, releaseFrom)
     local stacks = ns.GetEchoStacks(cycle, pair.stack, now)
     local step = { stacks = stacks, target = target, swings = math_max(1, target - stacks),
         secondsLeft = ns.GetEchoSecondsLeft(cycle, pair.stack, now) }
-    if activeSeal == pair.release and stacks > 0 then
+    -- the plan wants the release: enough stacks, or they would end before there are enough. Without a seal the stacks
+    -- need a cast either way, so there only enough of them count
+    local wantsRelease = stacks >= target or (stacks > 0 and activeSeal ~= nil
+        and RunsOut(cycle, pair.stack, step.swings, now, cycle.speed or weaponSpeed))
+    local isWrongSeal = activeSeal ~= nil and activeSeal ~= pair.stack
+    if isWrongSeal and stacks > 0
+        and (stacks >= (releaseFrom or 1) or (wantsRelease and activeSeal == pair.release)) then
         step.action, step.seal, step.swings = "release", pair.release, 1
-    elseif stacks >= target or (stacks > 0 and activeSeal == pair.stack
-        and RunsOut(cycle, pair.stack, step.swings, now, cycle.speed or weaponSpeed)) then
+    elseif wantsRelease then
         step.action, step.seal = "switch", pair.release
     elseif activeSeal == pair.stack then
         step.action, step.seal = "stack", pair.stack

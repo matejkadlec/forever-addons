@@ -32,15 +32,15 @@ TABS[#TABS + 1] = { id = "latest", label = "Craft", columns = CRAFT_COLUMNS, dat
     defaultSort = { { 3, true } } } -- profit per hour of crafting
 TABS[#TABS + 1] = { id = "flips", label = "Flip", columns = FLIP_COLUMNS, data = "flips", group = "market" }
 -- lists and searches with live prices that stay while you buy (FRV-97, ui/Buy.lua; the listings panel right of its
--- list, the bar under both); its rows sort within their groups. No tab of this window: ahPage, the page "FM Buy" of the
+-- list, the bar under both); its rows sort within their groups. No tab of this window: ahPage, the page "Buying" of the
 -- Auction House window (FRV-806, ui/ah/)
-TABS[#TABS + 1] = { id = "buy", label = "FM Buy", columns = FM.BUY_COLUMNS, buy = true, group = "ah", ahPage = true,
+TABS[#TABS + 1] = { id = "buy", label = "Buying", columns = FM.BUY_COLUMNS, buy = true, group = "ah", ahPage = true,
     defaultSort = { { 1, false } } }
 -- what you hold with a price to list at, posted from the table (FRV-50, ui/Sell.lua; the post bar under its list)
-TABS[#TABS + 1] = { id = "sell", label = "FM Sell", columns = FM.SELL_COLUMNS, sell = true, group = "ah", ahPage = true,
+TABS[#TABS + 1] = { id = "sell", label = "Selling", columns = FM.SELL_COLUMNS, sell = true, group = "ah", ahPage = true,
     defaultSort = { { 5, true } } } -- You get, largest first
 -- your auctions of this character: running, sold and ended ones with Undercut and Ahead (FRV-136, ui/Auctions.lua)
-TABS[#TABS + 1] = { id = "auctions", label = "FM Auctions", columns = FM.AUCTIONS_COLUMNS, auctions = true, group = "ah",
+TABS[#TABS + 1] = { id = "auctions", label = "Cancelling", columns = FM.AUCTIONS_COLUMNS, auctions = true, group = "ah",
     ahPage = true, defaultSort = { { 2, true } }, sortVersion = 2 } -- Time left: running ones first, the longest first, then the ended ones
 -- sorted by PPH, the most profit per hour first, then the lowest skill (FRV-361; PPG until 1.99.5, sortVersion 1 drops a
 -- sort saved before once)

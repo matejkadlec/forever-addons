@@ -9,7 +9,8 @@ local _, ns = ...
 -- read by ForeverEnhancedMailbox.lua:
 --   { shown, total, mails = { { index, sender, subject, money, cod, isGM, itemCount, daysLeft, firstLink,
 --     firstQuantity, unsafe, noIdentity, kind, selected, items = { { slot, itemID, count, name }, ... } (slot 16 down to 1),
---     slots = { [slot] = item } }, ... } }
+--     slots = { [slot] = item }, unread }, ... } }
+-- "unread": the attachments its header counts and the game does not list (yet).
 -- A mail is "unsafe" when a value the decisions need was secret or missing: it is never touched. "noIdentity": its
 -- days left or first item (its link or count) could not be read, so it cannot be selected. "selected": its entry in the selection, set by
 -- ns.PruneSelection.
@@ -47,8 +48,11 @@ ns.KEEP_MIN, ns.KEEP_MAX = 0, 20
 -- Expiration warning threshold in days (FRV-657): a mail with at least that many left is green, below it orange, red
 -- under one day
 ns.EXPIRE_MIN, ns.EXPIRE_MAX = 1, 29
--- A mail whose target is still there after this many answers in a row is passed over for the rest of the run
-ns.MAX_TRIES = 2
+-- What a run could not take or read is tried again once the rest is done (FRV-932): the seconds it waits before each of
+-- these passes. Only a take that worked starts them again, so a run always ends
+ns.RETRY_WAITS = { 1, 2, 4 }
+-- Seconds the inbox gets to show what an answered take did (the game may answer before it updates the list)
+ns.LATE_WAIT = 2
 -- The mail types a run takes from (FRV-348; "kinds" in the code and in the saved settings), in the order of the menu,
 -- the settings page and /fem types
 ns.KINDS = { "sold", "won", "expired", "cancelled", "outbid", "other" }
@@ -274,25 +278,43 @@ function ns.ItemKey(mail, item)
         tostring(item.count) }, "\001")
 end
 
--- A target the run passes over: identical mails (the same AH sale or win) share a key, so the run counts, top down
--- among the mails that hold it, as many of them as got stuck (run.skip[key]) and passes over only those; seen
--- counts the mails of each key one walk through the inbox has met so far
-local function Passed(run, key, seen)
-    seen[key] = (seen[key] or 0) + 1
-    return run ~= nil and seen[key] <= (run.skip[key] or 0)
+-- The mails with the same sender and subject (a mail or a take of one)
+local function MailKey(mail)
+    return (mail.sender or "") .. "\001" .. (mail.subject or "")
 end
 
--- An item of a mail the run still takes (not an item whose MAIL_FAILED came, not a stuck target)
-local function Takeable(run, mail, item, seen)
-    if run and item.itemID and run.failed[item.itemID] then
-        return false
+-- Why this pass leaves a target alone, nil when it takes it. Identical mails (the same AH sale or win) share a key, so
+-- the run counts, top down among the mails that hold it, as many of them as it could not take in this pass
+-- (run.skip[key]) and passes over only those; seen counts the mails of each key one walk through the inbox has met.
+-- A selected mail is known by its entry (mail.selected), so there it is that mail's own target; and while the effect
+-- of one take is open (run.hold) every other target is "held": what changes in the inbox is then that take's doing,
+-- so the run never moves over to an identical mail that is not selected
+local function LeftAlone(run, mail, key, seen)
+    if not run then
+        return nil
     end
-    return not Passed(run, ns.ItemKey(mail, item), seen)
+    local entry = run.mode == "selected" and mail.selected
+    if type(entry) == "table" then
+        local hold = run.hold
+        return run.dead[entry] and run.dead[entry][key] or run.passed[entry] and run.passed[entry][key]
+            or hold and not (hold.last.entry == entry and hold.last.key == key) and "held" or nil
+    end
+    seen[key] = (seen[key] or 0) + 1
+    return seen[key] <= (run.skip[key] or 0) and (run.why[key] or "noeffect") or nil
 end
 
--- The money of a mail the run still takes
-local function MoneyTakeable(run, mail, seen)
-    return mail.money > 0 and not Passed(run, ns.MoneyKey(mail), seen)
+-- Why the run does not take an item now, nil when it does: "unread" (the game has not named the item yet; the last
+-- pass takes it as it is), "failed" (the server refused it), "late" or "noeffect" (ns.Outcome)
+local function ItemLeft(run, mail, item, seen)
+    if run and item.itemID == nil and not run.asTheyAre then
+        return "unread"
+    end
+    return LeftAlone(run, mail, ns.ItemKey(mail, item), seen)
+end
+
+-- The same for the money of a mail that has some
+local function MoneyLeft(run, mail, seen)
+    return LeftAlone(run, mail, ns.MoneyKey(mail), seen)
 end
 
 -- An attachment that fits whole into one stack the bags hold (room: item ID -> the largest room of one stack)
@@ -327,12 +349,12 @@ function ns.NextStep(snapshot, mode, run, freeSlots, keep, room)
     local seen = {}
     for _, mail in ipairs(snapshot.mails) do
         if Usable(mail) and Wanted(mode, kinds, mail) then
-            if takesMoney and MoneyTakeable(run, mail, seen) then
+            if takesMoney and mail.money > 0 and not MoneyLeft(run, mail, seen) then
                 return { action = "money", index = mail.index, mail = mail, key = ns.MoneyKey(mail) }
             end
             if takesItems then
                 for _, item in ipairs(mail.items) do
-                    if Takeable(run, mail, item, seen) then
+                    if not ItemLeft(run, mail, item, seen) then
                         local topUp = atLimit and Fits(room, item)
                         if not atLimit or topUp then
                             return { action = "item", index = mail.index, slot = item.slot, item = item, mail = mail,
@@ -350,33 +372,57 @@ function ns.NextStep(snapshot, mode, run, freeSlots, keep, room)
     return { action = "done" }
 end
 
--- What the modes "all" and "selected" find in a mail: its money and its items (the same counts as for one mode)
-local function WaitingBoth(result, run, mail, seen, room)
-    local got = false
-    if mail.money > 0 then
-        if MoneyTakeable(run, mail, seen) then
-            result.gold = result.gold + mail.money
-            got = true
-        else
-            result.failedMoney = result.failedMoney + 1
+-- Count what a usable mail holds for the mode into result (ns.Waiting)
+local function WaitingIn(result, mode, run, mail, seen, room)
+    local both = result.gold ~= nil
+    -- what the run could not take: in a mode of its own as failed / refused, else apart for the money and the items
+    local function Left(why, kind)
+        local failed, refused = "failed" .. (both and kind or ""), "refused" .. (both and kind or "")
+        result[failed] = result[failed] + 1
+        if why == "failed" then
+            result[refused] = result[refused] + 1
         end
     end
-    local items = 0
-    for _, item in ipairs(mail.items) do
-        if Takeable(run, mail, item, seen) then
-            items = items + 1
-            if not Fits(room, item) then
-                result.needSlot = result.needSlot + 1
+    local gold, items = 0, 0
+    if mode ~= "items" and mail.money > 0 then
+        local why = MoneyLeft(run, mail, seen)
+        if why then
+            Left(why, "Money")
+        else
+            gold = mail.money
+        end
+    end
+    if mode ~= "gold" then
+        for _, item in ipairs(mail.items) do
+            local why = ItemLeft(run, mail, item, seen)
+            if why == "unread" then
+                result.unread = result.unread + 1
+            elseif why then
+                Left(why, "Items")
+            else
+                items = items + 1
+                if not Fits(room, item) then
+                    result.needSlot = result.needSlot + 1
+                end
             end
+        end
+        -- without a run (the menu) the header's count is what waits
+        local unread = mail.unread or 0
+        if run then
+            result.unread = result.unread + unread
         else
-            result.failedItems = result.failedItems + 1
+            items, result.needSlot = items + unread, result.needSlot + unread
         end
     end
-    if items > 0 then
-        result.items = result.items + items
-        result.itemMails = result.itemMails + 1
+    if both then
+        result.gold, result.items = result.gold + gold, result.items + items
+        if items > 0 then
+            result.itemMails = result.itemMails + 1
+        end
+    else
+        result.amount = result.amount + gold + items
     end
-    if got or items > 0 then
+    if gold > 0 or items > 0 then
         result.mails = result.mails + 1
     end
 end
@@ -385,25 +431,22 @@ end
 -- run.kinds; none: every kind) or, in mode "selected", from the selected mails:
 --   amount: copper (gold) or items; mails: the usable mails that hold it; cod, gm: mails left alone that hold what
 --   the mode takes; off: usable mails of a kind switched off that hold it; failed: what the run could not take (items,
---   or mails whose money it skipped); needSlot: the items of amount that fit into no stack (room as in NextStep;
---   nil: all of them)
---   the modes "all" and "selected" (amount and failed stay 0): gold, items, itemMails (the mails that hold the
---   items), failedMoney (mails whose money the run skipped), failedItems; mails: the mails that hold either
+--   or mails whose money it could not take), refused: those of them the server refused; unread: attachments the run
+--   could not read (without a run they count in amount); needSlot: the items of amount that fit into no stack (room as
+--   in NextStep; nil: all of them)
+--   the modes "all" and "selected" (amount, failed and refused stay 0): gold, items, itemMails (the mails that hold the
+--   items), failedMoney, refusedMoney (mails), failedItems, refusedItems; mails: the mails that hold either
 function ns.Waiting(snapshot, mode, run, kinds, room)
     kinds = kinds or (run and run.kinds)
-    local both = mode == "all" or mode == "selected"
-    local result = { amount = 0, mails = 0, cod = 0, gm = 0, off = 0, failed = 0, needSlot = 0 }
-    if both then
-        result.gold, result.items, result.itemMails, result.failedMoney, result.failedItems = 0, 0, 0, 0, 0
+    local result = { amount = 0, mails = 0, cod = 0, gm = 0, off = 0, failed = 0, refused = 0, unread = 0, needSlot = 0 }
+    if mode == "all" or mode == "selected" then
+        result.gold, result.items, result.itemMails = 0, 0, 0
+        result.failedMoney, result.failedItems, result.refusedMoney, result.refusedItems = 0, 0, 0, 0
     end
     local seen = {}
     for _, mail in ipairs(snapshot.mails) do
-        local holds
-        if both then
-            holds = mail.money > 0 or #mail.items > 0
-        else
-            holds = (mode == "gold" and mail.money > 0) or (mode ~= "gold" and #mail.items > 0)
-        end
+        local holds = (mode ~= "items" and mail.money > 0)
+            or (mode ~= "gold" and (#mail.items > 0 or (mail.unread or 0) > 0))
         -- a selected run counts only the selected mails (COD, GM and secret mail cannot be selected)
         if mode == "selected" and not Wanted(mode, kinds, mail) then
             holds = false
@@ -415,31 +458,8 @@ function ns.Waiting(snapshot, mode, run, kinds, room)
                 result.cod = result.cod + 1
             elseif not Wanted(mode, kinds, mail) then
                 result.off = result.off + 1
-            elseif both then
-                WaitingBoth(result, run, mail, seen, room)
-            elseif mode == "gold" then
-                if MoneyTakeable(run, mail, seen) then
-                    result.amount = result.amount + mail.money
-                    result.mails = result.mails + 1
-                else
-                    result.failed = result.failed + 1
-                end
             else
-                local taken = 0
-                for _, item in ipairs(mail.items) do
-                    if Takeable(run, mail, item, seen) then
-                        taken = taken + 1
-                        if not Fits(room, item) then
-                            result.needSlot = result.needSlot + 1
-                        end
-                    else
-                        result.failed = result.failed + 1
-                    end
-                end
-                if taken > 0 then
-                    result.amount = result.amount + taken
-                    result.mails = result.mails + 1
-                end
+                WaitingIn(result, mode, run, mail, seen, room)
             end
         end
     end
@@ -471,13 +491,28 @@ function ns.SelectBlock(mail)
     return nil
 end
 
+-- The places of an inbox reading: snapshot.full = the mails that hold something, in the inbox's order, mail.place = its
+-- place among them. A run and the selection know a mail by its place, not its index: the row of an emptied mail may
+-- stay for a moment and then leave, which moves the indexes below it and no place. Returns the reading
+function ns.AddPlaces(snapshot)
+    local full = {}
+    for _, mail in ipairs(snapshot.mails) do
+        if mail.unsafe or mail.money > 0 or mail.itemCount > 0 then
+            full[#full + 1] = mail
+            mail.place = #full
+        end
+    end
+    snapshot.full = full
+    return snapshot
+end
+
 -- A mail's identity, what its header says (sender, subject, money, COD, item count, the first item's link and count,
--- days left): the selection follows the mail by it, not by its index. The index where it was seen last only breaks a
+-- days left): the selection follows the mail by it, not by its index. The place where it was seen last only breaks a
 -- tie between two mails of the same identity
 function ns.Identity(mail)
     return { sender = mail.sender, subject = mail.subject, money = mail.money, cod = mail.cod,
         itemCount = mail.itemCount, firstLink = mail.firstLink, firstQuantity = mail.firstQuantity,
-        daysLeft = mail.daysLeft, index = mail.index }
+        daysLeft = mail.daysLeft, place = mail.place }
 end
 
 -- Two gaps of days left closer than a second are a tie
@@ -488,15 +523,15 @@ function ns.InTransit(snapshot)
     return snapshot.shown == 0 and snapshot.total > 0
 end
 
--- The days left of two readings are those of one mail (within SELECT_DRIFT)
-local function Near(a, b)
-    return type(a) == "number" and type(b) == "number" and math_abs(a - b) * 86400 <= ns.SELECT_DRIFT
+-- The days left of two readings are those of one mail (within drift seconds, SELECT_DRIFT without it)
+local function Near(a, b, drift)
+    return type(a) == "number" and type(b) == "number" and math_abs(a - b) * 86400 <= (drift or ns.SELECT_DRIFT)
 end
 
 -- The part of the identity a take does not change: sender, subject, COD and days left
-local function SameMail(entry, mail)
+local function SameMail(entry, mail, drift)
     return mail.sender == entry.sender and mail.subject == entry.subject and mail.cod == entry.cod
-        and Near(mail.daysLeft, entry.daysLeft)
+        and Near(mail.daysLeft, entry.daysLeft, drift)
 end
 
 -- The part a take changes: the money, the item count, the first item and its count
@@ -505,26 +540,28 @@ local function SameContent(entry, mail)
         and mail.firstQuantity == entry.firstQuantity
 end
 
--- How far a mail sits from where the entry's mail was seen last (0 without an index)
-local function IndexDistance(entry, mail)
-    if type(entry.index) ~= "number" or type(mail.index) ~= "number" then
+-- How far a mail sits from where the entry's mail was seen last (0 without a place)
+local function Distance(entry, mail)
+    if type(entry.place) ~= "number" or type(mail.place) ~= "number" then
         return 0
     end
-    return math_abs(mail.index - entry.index)
+    return math_abs(mail.place - entry.place)
 end
 
 -- Match the selection to the mails of the inbox: each entry, in the order they were ticked, to the selectable mail of
 -- its identity that no entry before it took, the nearest days left first; on a tie (two mails of one identity sent
 -- in the same moment) the mail nearest to where the entry's mail was seen last, so a tick on the lower of two such
--- mails stays on it and a run never moves over to the other. Returns mail -> entry
-function ns.MatchSelection(selection, mails)
+-- mails stays on it and a run never moves over to the other. drift: how many seconds the days left may differ, when
+-- not SELECT_DRIFT. Returns mail -> entry
+function ns.MatchSelection(selection, mails, drift)
     local byMail = {}
     for _, entry in ipairs(selection) do
         local best, bestGap, bestDistance
         for _, mail in ipairs(mails) do
-            if not byMail[mail] and ns.SelectBlock(mail) == nil and SameMail(entry, mail) and SameContent(entry, mail) then
+            if not byMail[mail] and ns.SelectBlock(mail) == nil and SameMail(entry, mail, drift)
+                and SameContent(entry, mail) then
                 local gap = math_abs(mail.daysLeft - entry.daysLeft)
-                local distance = IndexDistance(entry, mail)
+                local distance = Distance(entry, mail)
                 if not best or gap < bestGap - TIE or (gap <= bestGap + TIE and distance < bestDistance) then
                     best, bestGap, bestDistance = mail, gap, distance
                 end
@@ -538,7 +575,7 @@ function ns.MatchSelection(selection, mails)
 end
 
 -- Look at the inbox with the selection: an entry that matches no mail drops out (its mail left, changed or emptied),
--- the others take their mail's days left (it steps from list to list) and index; each matched mail gets
+-- the others take their mail's days left (it steps from list to list) and place; each matched mail gets
 -- mail.selected = its entry. Returns mail -> entry
 function ns.PruneSelection(selection, mails)
     local byMail = ns.MatchSelection(selection, mails)
@@ -550,7 +587,7 @@ function ns.PruneSelection(selection, mails)
     while i <= #selection do
         local mail = matched[selection[i]]
         if mail then
-            selection[i].daysLeft, selection[i].index = mail.daysLeft, mail.index
+            selection[i].daysLeft, selection[i].place = mail.daysLeft, mail.place
             mail.selected = selection[i]
             i = i + 1
         else
@@ -560,45 +597,47 @@ function ns.PruneSelection(selection, mails)
     return byMail
 end
 
--- A mail at or above index left the inbox: the mails below index moved up one, so do the indexes the entries keep
-local function ShiftBelow(selection, index)
-    for _, other in ipairs(selection) do
-        if type(other.index) == "number" and other.index > index then
-            other.index = other.index - 1
+-- The mail at a place was emptied: the mails below it moved up one, so do the places kept of them
+local function ShiftBelow(list, place)
+    for _, other in ipairs(list) do
+        if type(other.place) == "number" and other.place > place then
+            other.place = other.place - 1
         end
     end
 end
 
--- After a take of a selected run worked: the entry follows its mail, found at the take's index or one above (a mail
--- above it left) with its money gone (a money take) or one item less (an item take); it leaves the selection when
--- that mail is empty or not found (the server removed it). An identical mail that moved up holds what ours held
--- before, so it is never taken for ours. With shown (the mails shown now) below last.shown and the mail no longer at
--- the take's index, a mail at or above that index left: the other entries' indexes below it move up one, so the tie
--- of ns.MatchSelection keeps each on its own mail and never moves it to an unselected twin below (FRV-363). Returns
--- true when the entry stays
-function ns.FollowSelected(selection, entry, mails, last, shown)
-    local function After(mail)
-        if not (mail and SameMail(entry, mail)) then
-            return false
-        end
-        if last.kind == "money" then
-            return mail.money == 0 and mail.itemCount == entry.itemCount
-        end
-        return mail.money == entry.money and mail.itemCount == entry.itemCount - 1
+-- A mail that holds what the entry's mail holds once a take from it worked: its money gone, or one item less
+local function After(entry, mail, kind)
+    if not (mail and SameMail(entry, mail)) then
+        return false
     end
+    if kind == "money" then
+        return mail.money == 0 and mail.itemCount == entry.itemCount
+    end
+    return mail.money == entry.money and mail.itemCount == entry.itemCount - 1
+end
+
+-- After a take of a selected run worked (last: with its entry, place, holding and empties, ns.Outcome): the entry leaves
+-- the selection when the take emptied its mail, else it follows the mail, found at the take's place, or one above when
+-- a mail above it was emptied by hand, with its money gone (a money take) or one item less (an item take); not found, it
+-- leaves too. The places of the other entries below an emptied mail move up one, so the tie of ns.MatchSelection keeps
+-- each on its own mail and never moves it to an unselected twin below (FRV-363). Returns true when the entry stays
+function ns.FollowSelected(selection, last, snapshot)
+    local entry, full = last.entry, snapshot.full
     local found
-    if After(mails[last.index]) then
-        found = mails[last.index]
-    elseif After(mails[last.index - 1]) then
-        found = mails[last.index - 1]
+    if not last.empties then
+        for place = last.place, last.place - 1, -1 do
+            if not found and After(entry, full[place], last.kind) then
+                found = full[place]
+            end
+        end
     end
-    if type(shown) == "number" and type(last.shown) == "number" and shown < last.shown
-        and found ~= mails[last.index] then
-        ShiftBelow(selection, last.index)
+    if #full < last.holding and not (found and found.place == last.place) then
+        ShiftBelow(selection, last.place)
     end
-    if found and (found.money > 0 or found.itemCount > 0) then
-        entry.money, entry.itemCount, entry.daysLeft, entry.index = found.money, found.itemCount, found.daysLeft,
-            found.index
+    if found then
+        entry.money, entry.itemCount, entry.daysLeft, entry.place = found.money, found.itemCount, found.daysLeft,
+            found.place
         entry.firstLink, entry.firstQuantity = found.firstLink, found.firstQuantity
         return true
     end
@@ -663,83 +702,386 @@ end
 -- A run and the answers to its steps
 --------------------------------------------------------------------------------
 
--- A new run of a mode ("gold" or "items")
+-- A new run of a mode. What it could not take (FRV-932):
+--   pass: the passes in a row that took nothing (0: the first one, or one that took something), at most #RETRY_WAITS
+--   skip: key -> how many mails of the key, top down, this pass passes over; why: key -> the last take's outcome
+--   expected: key -> what the inbox should list of the key (as ns.Listed gives it); template: key -> the last take of it
+--   that showed no effect (ns.CountLate)
+--   Collect selected goes by the selection's entries (LeftAlone): passed: entry -> { key -> outcome } this pass passes
+--   over; hold: { last, tries, why } the take whose effect is still open, the only one tried until it is answered or
+--   given up; dead: entry -> { key -> outcome } given up after all its tries
+--   gave: the mails that gave something and still hold more, each { place, group = its mail key } (CountTaken)
+--   asTheyAre: the last pass was reached, so attachments the game has not named are taken as they are from now on
+--   answers: what the answers were (/fem debug)
 function ns.NewRun(mode)
     return {
         mode = mode,
         gold = 0, items = 0, mails = 0, startMails = 0, steps = 0, stacked = 0, lists = 1,
-        failed = {}, tries = {}, skip = {}
+        pass = 0, skip = {}, why = {}, expected = {}, template = {},
+        passed = {}, hold = nil, dead = {}, gave = {},
+        answers = { taken = 0, failed = 0, noeffect = 0, late = 0, slowest = 0, passes = 0 }
     }
 end
 
+-- The targets the inbox lists: { count = { [key] = how many mails hold it }, unread = { [mail key] = attachments not
+-- listed, or without their item yet } }; nil while the list is in transit (nothing can be told from it)
+function ns.ListTargets(snapshot)
+    if ns.InTransit(snapshot) then
+        return nil
+    end
+    local count, unread = {}, {}
+    local function Add(list, key, number)
+        list[key] = (list[key] or 0) + number
+    end
+    for _, mail in ipairs(snapshot.mails) do
+        if not mail.unsafe then
+            if mail.money > 0 then
+                Add(count, ns.MoneyKey(mail), 1)
+            end
+            Add(unread, MailKey(mail), mail.unread or 0)
+            for _, item in ipairs(mail.items) do
+                if item.itemID then
+                    Add(count, ns.ItemKey(mail, item), 1)
+                else
+                    Add(unread, MailKey(mail), 1)
+                end
+            end
+        end
+    end
+    return { count = count, unread = unread }
+end
+
+-- How many targets like that of a take the inbox lists: { count, unread = the attachments of the same mails it cannot
+-- read }
+function ns.Listed(targets, last)
+    if last.kind == "money" then
+        return { count = targets.count[last.key] or 0, unread = 0 }
+    end
+    local unread = targets.unread[MailKey(last)] or 0
+    if not last.itemID then
+        return { count = unread, unread = 0 }
+    end
+    return { count = targets.count[last.key] or 0, unread = unread }
+end
+
+-- How many of them left the inbox between two looks. One that only became unreadable did not
+local function Gone(before, now)
+    return before.count - now.count - math_max(0, now.unread - before.unread)
+end
+
+-- The same for a take of a selected run, by the header of its mail alone, whatever attachments of identical mails can be
+-- read meanwhile: a mail that holds something less when it held nothing else (no other take is open), else its content
+local function TakenFrom(last, snapshot)
+    if last.empties then
+        return #snapshot.full < last.holding
+    end
+    return After(last.entry, snapshot.full[last.place], last.kind)
+end
+
+-- Whether MAIL_SUCCESS or MAIL_FAILED with this item ID (nil without one) can be the answer to the take: one that names
+-- another item answers an earlier take
+function ns.IsAnswerTo(last, itemID)
+    return itemID == nil or itemID == 0 or (last.kind == "item" and (last.itemID == nil or last.itemID == itemID))
+end
+
+-- Whether a mail still holds the target of a take, as far as the game lists it
+local function Holds(mail, last)
+    if not mail or mail.sender ~= last.sender or mail.subject ~= last.subject then
+        return false
+    end
+    if last.kind == "money" then
+        return mail.money == last.money
+    end
+    local item = mail.slots[last.slot]
+    if not item then
+        return (mail.unread or 0) > 0
+    end
+    return item.itemID == last.itemID and item.count == last.count
+end
+
 -- What the answer to a take was, read once the command is no longer pending:
---   last: the step as it was called { kind = "money" | "item", index, slot, itemID, count, money, sender, subject,
---   shown }; mailNow: the mail at that index now (nil when gone); shownNow: the mails the inbox shows now;
---   signals: { success = MAIL_SUCCESS came, failed = MAIL_FAILED came, moneyDelta = GetMoney() now less before }
--- "failed" (MAIL_FAILED), "success" (the target is gone, or the game said so), "noeffect" (it is still there)
-function ns.Outcome(last, mailNow, shownNow, signals)
+--   last: the step as it was called { kind = "money" | "item", index, slot, key, itemID, count, money, sender, subject,
+--   holding = the mails that hold something, place = the mail's among them (ns.AddPlaces), empties = it holds nothing
+--   else, listed = ns.Listed before the call, entry = the selection's, moved = ns.OthersLeft since };
+--   targets: ns.ListTargets now; snapshot: the inbox now; signals:
+--   { success = MAIL_SUCCESS came, failed = MAIL_FAILED came, moneyDelta = GetMoney() now less before }
+-- "success" (the inbox lists one such target less), "failed" (MAIL_FAILED), "late" (the game says it worked, the inbox
+-- still lists it), "noeffect" (nothing says anything). The last two are final only after LATE_WAIT
+function ns.Outcome(last, targets, snapshot, signals)
     signals = signals or {}
+    local worked = signals.success == true
+        or (last.kind == "money" and type(signals.moneyDelta) == "number" and signals.moneyDelta > 0)
+    if targets and (Gone(last.listed, ns.Listed(targets, last)) > 0 or last.entry and TakenFrom(last, snapshot)) then
+        return "success"
+    end
     if signals.failed then
         return "failed"
     end
-    if signals.success then
-        return "success"
+    if not targets then
+        -- no mail shown any more while the server holds some: it was the last one, or the list is in transit
+        return (worked or last.holding == 1) and "success" or "noeffect"
     end
-    if type(shownNow) == "number" and shownNow < last.shown then
-        -- a mail left the inbox (an emptied mail the server removed)
-        return "success"
-    end
-    if not mailNow or mailNow.sender ~= last.sender or mailNow.subject ~= last.subject then
-        return "success"
-    end
-    if last.kind == "money" then
-        if (type(signals.moneyDelta) == "number" and signals.moneyDelta > 0) or mailNow.money ~= last.money then
-            return "success"
-        end
+    if not worked then
         return "noeffect"
     end
-    local item = mailNow.slots[last.slot]
-    if not item or item.itemID ~= last.itemID or item.count ~= last.count then
-        return "success"
-    end
-    return "noeffect"
+    -- the game says it worked: done once the inbox moved on (another number of mails that hold something, the target gone
+    -- from its place), unless an earlier take that showed late is what moved it
+    local movedOn = #snapshot.full ~= last.holding or not Holds(snapshot.full[last.place], last)
+    return movedOn and not last.moved and "success" or "late"
 end
 
--- Count a step's answer into the run: what was collected and from how many mails; an item of a MAIL_FAILED is
--- skipped for the rest of the run, and a mail whose target is still there after MAX_TRIES answers in a row is passed
--- over for the rest of it (never retried in a loop; an identical mail below it gets its own tries)
-function ns.RecordOutcome(run, last, outcome, mailLeft, failedItemID)
+-- Whether a target of an earlier take that had shown no effect left the inbox since the last look (key: the current
+-- take's, left out)
+function ns.OthersLeft(run, targets, key)
+    for other, expected in pairs(targets and run.expected or {}) do
+        if other ~= key and Gone(expected, ns.Listed(targets, run.template[other])) > 0 then
+            return true
+        end
+    end
+    return false
+end
+
+-- The mail at a place was emptied: what the run keeps of the mails below it moves up one
+local function ShiftRun(run, place)
+    ShiftBelow(run.gave, place)
+    for _, last in pairs(run.template) do
+        if last.place > place then
+            last.place = last.place - 1
+        end
+    end
+end
+
+-- Count a take that worked: what was collected and from how many mails. A run may come back to a mail, so those that
+-- gave something and hold more are kept with their place. emptied: the take emptied its mail
+local function CountTaken(run, last, emptied)
+    -- the inbox changed: what could not be taken gets all its passes again
+    run.pass = 0
+    if run.lastList then
+        -- (the new list gave something after all)
+        run.lastList = nil
+        run.lists = run.lists + 1
+    end
+    run.answers.taken = run.answers.taken + 1
+    if last.kind == "money" then
+        run.gold = run.gold + last.money
+    else
+        run.items = run.items + 1
+    end
+    local group, known = MailKey(last), nil
+    for i, mail in ipairs(run.gave) do
+        if mail.place == last.place and mail.group == group then
+            known = i
+            break
+        end
+    end
+    if not known then
+        run.mails = run.mails + 1
+        known = #run.gave + 1
+        run.gave[known] = { place = last.place, group = group }
+    end
+    if emptied then
+        table_remove(run.gave, known)
+        ShiftRun(run, last.place)
+    end
+end
+
+-- Give up the take that is held (it had all its tries, none is possible any more, or the run ends): the other targets
+-- are tried without it. Returns true when there was one
+function ns.GiveUp(run)
+    local hold = run.hold
+    if not hold then
+        return false
+    end
+    local entry = hold.last.entry
+    run.dead[entry] = run.dead[entry] or {}
+    run.dead[entry][hold.last.key] = hold.why
+    run.hold = nil
+    run.pass = 0
+    return true
+end
+
+-- A take of a selected mail that did not work. Refused: the server did not take it, it is tried again in the next pass.
+-- No effect: its target may still leave, so it is held (LeftAlone) until it does or all its tries are over. Each target
+-- is given up at most once, so the passes that starts again come to an end
+local function RecordSelected(run, last, outcome)
+    local entry = last.entry
+    run.passed[entry] = run.passed[entry] or {}
+    run.passed[entry][last.key] = outcome
+    if not run.hold then
+        if outcome == "failed" then
+            return
+        end
+        run.hold = { tries = 0 }
+        run.pass = 0
+    end
+    local hold = run.hold
+    hold.last, hold.why, hold.tries = last, outcome, hold.tries + 1
+    if hold.tries > #ns.RETRY_WAITS then
+        ns.GiveUp(run)
+    end
+end
+
+-- Count a step's answer into the run. A target that was not taken is passed over for this pass, alone: the mails below
+-- it, identical ones too, are tried (FRV-932: until 1.5.2 one refusal left every mail with that item)
+function ns.RecordOutcome(run, last, outcome, emptied)
+    local key = last.key
     if outcome == "success" then
-        -- the tries count the answers in a row without effect: the next mail of this key starts again
-        run.tries[last.key] = nil
-        if last.kind == "money" then
-            run.gold = run.gold + last.money
-        else
-            run.items = run.items + 1
-        end
-        local previous = run.lastMail
-        if not previous or previous.index ~= last.index or previous.sender ~= last.sender
-            or previous.subject ~= last.subject then
-            run.mails = run.mails + 1
-        end
-        -- a mail that left the inbox makes the next one at its index a new mail
-        if mailLeft then
-            run.lastMail = nil
-        else
-            run.lastMail = { index = last.index, sender = last.sender, subject = last.subject }
+        CountTaken(run, last, emptied)
+        -- (a selected run: the only one that was open)
+        run.hold = nil
+        if run.expected[key] then
+            run.expected[key].count = run.expected[key].count - 1
         end
         return
     end
-    if outcome == "failed" and last.kind == "item" then
-        run.failed[failedItemID or last.itemID or 0] = true
+    run.answers[outcome] = run.answers[outcome] + 1
+    if last.entry then
+        RecordSelected(run, last, outcome)
         return
     end
-    -- no effect (or a failed money take): one more try of this target
-    run.tries[last.key] = (run.tries[last.key] or 0) + 1
-    if run.tries[last.key] >= ns.MAX_TRIES then
-        run.skip[last.key] = (run.skip[last.key] or 0) + 1
-        run.tries[last.key] = nil
+    run.skip[key] = (run.skip[key] or 0) + 1
+    run.why[key] = outcome
+    -- (what the server refused at its first try cannot leave by a take of ours)
+    if outcome ~= "failed" or run.expected[key] then
+        run.expected[key], run.template[key] = last.listed, last
     end
+end
+
+-- Takes that showed no effect in time and left the inbox since: they are counted as taken, and as many mails less are
+-- passed over, so no identical mail is left in their place. emptied: how many mails were emptied since the last look,
+-- without the current take's own. Returns them
+function ns.CountLate(run, targets, snapshot, emptied)
+    local gone = {}
+    if not targets then
+        return gone
+    end
+    if run.hold and TakenFrom(run.hold.last, snapshot) then
+        gone[1] = run.hold.last
+        run.hold = nil
+    end
+    for key, expected in pairs(run.expected) do
+        local listed = ns.Listed(targets, run.template[key])
+        for _ = 1, Gone(expected, listed) do
+            gone[#gone + 1] = run.template[key]
+            run.skip[key] = math_max(0, (run.skip[key] or 0) - 1)
+        end
+        run.expected[key] = listed
+    end
+    for i, last in ipairs(gone) do
+        CountTaken(run, last, i <= emptied)
+        run.answers.late = run.answers.late + 1
+    end
+    return gone
+end
+
+-- The attachments a run takes but cannot read yet
+function ns.Unread(snapshot, mode, run)
+    local count = 0
+    if mode == "gold" then
+        return count
+    end
+    for _, mail in ipairs(snapshot.mails) do
+        if Usable(mail) and Wanted(mode, run.kinds, mail) then
+            count = count + (mail.unread or 0)
+            for _, item in ipairs(mail.items) do
+                if ItemLeft(run, mail, item, {}) == "unread" then
+                    count = count + 1
+                end
+            end
+        end
+    end
+    return count
+end
+
+-- Nothing left that this pass takes: the seconds until the next pass, nil when there is none to make (no pass left, or
+-- nothing it could take or read); nil, true when passes are left but the bags are at the limit for all of it
+function ns.RetryWait(run, snapshot, freeSlots, keep, room)
+    local wait = ns.RETRY_WAITS[run.pass + 1]
+    if not wait then
+        return nil
+    end
+    local look = ns.NewRun(run.mode)
+    look.kinds, look.asTheyAre, look.hold, look.dead = run.kinds, run.asTheyAre, run.hold, run.dead
+    local step = ns.NextStep(snapshot, run.mode, look, freeSlots, keep, room)
+    -- (a held take that cannot be tried now, at the bag limit say, may still show its effect)
+    if step.action == "money" or step.action == "item" or run.hold
+        or (step.action == "done" and ns.Unread(snapshot, run.mode, run) > 0) then
+        return wait
+    end
+    return nil, step.action == "bags"
+end
+
+-- Everything this pass passed over may be tried again
+function ns.ClearPass(run)
+    run.skip, run.passed = {}, {}
+end
+
+-- Start the next pass: everything left is tried again
+function ns.NextPass(run)
+    run.pass = run.pass + 1
+    run.answers.passes = run.answers.passes + 1
+    if run.pass >= #ns.RETRY_WAITS then
+        run.asTheyAre = true
+    end
+    ns.ClearPass(run)
+end
+
+-- What the run could not take in the end, per key (an automatic run does not start for these alone)
+function ns.LeftCounts(snapshot, run)
+    local counts, seen = {}, {}
+    local function Note(why, key)
+        if why and why ~= "unread" then
+            counts[key] = (counts[key] or 0) + 1
+        end
+    end
+    for _, mail in ipairs(snapshot.mails) do
+        if Usable(mail) and Wanted(run.mode, run.kinds, mail) then
+            if run.mode ~= "items" and mail.money > 0 then
+                Note(MoneyLeft(run, mail, seen), ns.MoneyKey(mail))
+            end
+            if run.mode ~= "gold" then
+                for _, item in ipairs(mail.items) do
+                    Note(ItemLeft(run, mail, item, seen), ns.ItemKey(mail, item))
+                end
+            end
+        end
+    end
+    return counts
+end
+
+-- Why a run left what is still in a mail (/fem debug): a list of { mail, why }, without the mails that are never touched
+-- (COD, GM, secret) and those with nothing in them. ended: why it left what it could still take ("your bags ...")
+local WHY_TEXTS = {
+    failed = "the server refused it",
+    late = "the server took it, the inbox still lists it",
+    noeffect = "taking it had no effect",
+    unread = "not loaded by the game yet"
+}
+
+function ns.WhyLeft(snapshot, run, ended)
+    local list, seen = {}, {}
+    for _, mail in ipairs(snapshot.mails) do
+        if Usable(mail) and (mail.money > 0 or mail.itemCount > 0) then
+            local parts = {}
+            if not Wanted(run.mode, run.kinds, mail) then
+                parts[1] = run.mode == "selected" and "not selected" or "mail type switched off"
+            else
+                if mail.money > 0 then
+                    parts[1] = "money: " .. (run.mode == "items" and "not taken by this kind of collection"
+                        or WHY_TEXTS[MoneyLeft(run, mail, seen)] or ended)
+                end
+                for _, item in ipairs(mail.items) do
+                    parts[#parts + 1] = string_format("slot %d: %s", item.slot, run.mode == "gold"
+                        and "not taken by this kind of collection" or WHY_TEXTS[ItemLeft(run, mail, item, seen)] or ended)
+                end
+                if (mail.unread or 0) > 0 then
+                    parts[#parts + 1] = string_format("%d of %d items: %s", mail.unread, mail.itemCount, WHY_TEXTS.unread)
+                end
+            end
+            list[#list + 1] = { mail = mail, why = table_concat(parts, ", ") }
+        end
+    end
+    return list
 end
 
 --------------------------------------------------------------------------------
@@ -796,7 +1138,9 @@ function ns.SummaryLine(info)
             line = line .. string_format(L.IN_LISTS, Value(info.lists))
         end
     else
-        line = info.reason and L.NOTHING_COLLECTED or L.NOTHING_TO_COLLECT
+        -- (what could not be taken or read is not "nothing")
+        local kept = (left.failed or 0) + (left.failedMoney or 0) + (left.failedItems or 0) + (left.unread or 0)
+        line = (info.reason or kept > 0) and L.NOTHING_COLLECTED or L.NOTHING_TO_COLLECT
     end
 
     local clauses = {}
@@ -837,24 +1181,36 @@ function ns.SummaryLine(info)
         end
         clauses[#clauses + 1] = clause
     elseif info.reason then
-        clauses[#clauses + 1] = string_format(L.STOPPED, info.reason)
+        local clause = string_format(L.STOPPED, info.reason)
+        if mode ~= "gold" and leftAmount > 0 then
+            clause = clause .. string_format(L.STOPPED_LEFT, Count(leftAmount, L.ITEM, L.ITEMS),
+                Count(leftMails, mailOne, mailMany), leftAmount == 1 and L.IS_LEFT or L.ARE_LEFT)
+        end
+        clauses[#clauses + 1] = clause
     end
     if #clauses > 0 then
         line = line .. ", " .. table_concat(clauses, ", ")
     end
     line = line .. "."
 
+    -- what could not be taken, and why: refused by the server, no effect, not loaded by the game
     local failedMoney, failedItems = left.failedMoney or 0, left.failedItems or 0
-    if not both then
-        failedMoney = mode == "gold" and (left.failed or 0) or 0
-        failedItems = mode ~= "gold" and (left.failed or 0) or 0
+    local refusedMoney, refusedItems = left.refusedMoney or 0, left.refusedItems or 0
+    if mode == "gold" then
+        failedMoney, refusedMoney = left.failed or 0, left.refused or 0
+    elseif not both then
+        failedItems, refusedItems = left.failed or 0, left.refused or 0
     end
-    if failedMoney > 0 then
-        line = line .. " " .. string_format(L.MONEY_FAILED, Count(failedMoney, mailOne, mailMany))
+    local function Add(text, count, one, many)
+        if count > 0 then
+            line = line .. " " .. string_format(text, Count(count, one, many))
+        end
     end
-    if failedItems > 0 then
-        line = line .. " " .. string_format(L.ITEMS_FAILED, Count(failedItems, L.ITEM, L.ITEMS))
-    end
+    Add(L.MONEY_REFUSED, refusedMoney, mailOne, mailMany)
+    Add(L.MONEY_NO_EFFECT, failedMoney - refusedMoney, mailOne, mailMany)
+    Add(L.ITEMS_REFUSED, refusedItems, L.ITEM, L.ITEMS)
+    Add(L.ITEMS_NO_EFFECT, failedItems - refusedItems, L.ITEM, L.ITEMS)
+    Add(L.ITEMS_UNREAD, left.unread or 0, L.ITEM, L.ITEMS)
     if info.unanswered then
         line = line .. " " .. L.UNANSWERED
     end

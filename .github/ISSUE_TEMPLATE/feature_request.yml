@@ -21,6 +21,7 @@ body:
         - ForeverMarket
         - ForeverPvPGearing
         - ForeverRangeIndicator
+        - ForeverSpecBars
         - ForeverSpellTimers
         - ForeverTrackingAid
         - ForeverTweaks

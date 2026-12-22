@@ -11,7 +11,7 @@ local _, FM = ...
 --     Forever Marketplace", feedAuctionator; the maintainer's decision on FRV-434, which the setting's
 --     tooltip and the READMEs tell the player), off with that setting or /fm auctionator off
 --   * a search another AddOn sends to its public API (Auctionator.API.v1.MultiSearch, MultiSearchExact and
---     MultiSearchAdvanced) shows on FM Buy while its own tabs are hidden (FRV-812, FM.BuyShowSent in ui/Buy.lua)
+--     MultiSearchAdvanced) shows on Buying while its own tabs are hidden (FRV-812, FM.BuyShowSent in ui/Buy.lua)
 -- If Auctionator is missing or its internals change, this module just stays silent.
 
 local type = type
@@ -201,7 +201,7 @@ function FM.HookAuctionator()
     return ok
 end
 
--- The three searches of its API, each hooked once: FM Buy decides whether it shows what was sent
+-- The three searches of its API, each hooked once: Buying decides whether it shows what was sent
 local searches = {}
 local function HookSearches()
     local api = type(_G.Auctionator) == "table" and _G.Auctionator.API

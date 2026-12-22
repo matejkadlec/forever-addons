@@ -181,7 +181,7 @@ H.test("upgrade buy: a listing that cannot be told apart is not called gone: the
     Answer(FM, env, ah)
     local state = FM.UpgradeBuyState()
     H.eq(state.state, "unknown", "not known which of them it is")
-    H.eq(Plain(state.line1), "This listing cannot be told apart from the item's other suffixes: look for it on the FM Buy tab.", "says so")
+    H.eq(Plain(state.line1), "This listing cannot be told apart from the item's other suffixes: look for it on the Buying tab.", "says so")
     H.eq(state.buy, false, "Buy off")
     H.eq(env.ForeverMarketUpgradeBuy.search:IsShown(), true, "the plain search offered")
     H.eq(FM.UpgradeGone(row), false, "the row is not marked gone")
@@ -274,7 +274,7 @@ H.test("upgrade buy: a blocked PlaceBid turns Buy off for the session and offers
     H.eq(FM.UpgradeBuyClick(), false, "blocked during the call")
     local state = FM.UpgradeBuyState()
     H.eq(state.state, "blocked", "blocked")
-    H.eq(Plain(state.line1), "The game did not let the AddOn buy: the FM Buy tab opens it at the Auction House.", "says so")
+    H.eq(Plain(state.line1), "The game did not let the AddOn buy: the Buying tab opens it at the Auction House.", "says so")
     H.eq(state.buy, false, "Buy off")
     H.eq(env.ForeverMarketUpgradeBuy.search:IsShown(), true, "the Buy tab's button")
     local shown

@@ -438,7 +438,7 @@ H.test("settings page: the two window priority dropdowns save their choice and a
         "saved, applied at once, no plan")
 end)
 
-H.test("settings page: the windows' scale boxes, Reset window positions, Date format, Sell tab length (FRV-597 to FRV-600)", function()
+H.test("settings page: the windows' scale boxes, Reset window positions, Date format, Selling tab length (FRV-597 to FRV-600)", function()
     local FM, made, plans = Load(nil)
     local applied, resets = 0, 0
     FM.LayersApply = function() applied = applied + 1 end
@@ -761,7 +761,7 @@ H.test("settings page: Tabs has a group per group of the marketplace's tabs, a c
         end
     end
     H.eq(TipOf(env, TabCheckOf(made, "sell")):find("A tab of the Auction House window.", 1, true) ~= nil, true,
-        "FM Sell's tooltip: where it is")
+        "Selling's tooltip: where it is")
     H.eq(TipOf(env, TabCheckOf(made, "auctions")):find("A tab of the Auction House window.", 1, true) ~= nil, true,
         "Auctions' too")
     H.eq(TipOf(env, TabCheckOf(made, "ah", true)):find("They are tabs of the Auction House window.", 1, true) ~= nil, true,
@@ -834,7 +834,7 @@ H.test("settings page: Tabs > Use Auctionator tabs: off by default, on it greys 
     FM.AuctionatorInstalled = function() return installed end
     local box = CheckOf(made, "useAuctionatorTabs")
     H.same({ box.checked, FM.UseAuctionatorTabs(), FM.BuyTabOn() }, { false, false, true }, "off by default")
-    H.eq(TipOf(env, TabCheckOf(made, "buy")):find("Auction House window", 1, true) ~= nil, true, "FM Buy's tooltip says where it is")
+    H.eq(TipOf(env, TabCheckOf(made, "buy")):find("Auction House window", 1, true) ~= nil, true, "Buying's tooltip says where it is")
     Click(TabCheckOf(made, "auctions"), false)
     refreshed = 0
     Click(box, true)
@@ -867,7 +867,7 @@ H.test("settings page: Open the Auction House on: its choices, a tab that is off
     local tip
     env.GameTooltip_SetTitle = function(_, text) tip = text end
     local dd = DropdownOf(made, "ahOpensOn")
-    -- the choices: "FM Buy", "(FM Buy)" for a greyed one; the reasons of those
+    -- the choices: "Buying", "(Buying)" for a greyed one; the reasons of those
     local function Choices()
         local texts, why, pick = {}, {}, {}
         dd.generator(dd, { CreateRadio = function(_, text, IsSelected, SetSelected, value)
@@ -880,13 +880,13 @@ H.test("settings page: Open the Auction House on: its choices, a tab that is off
         return table.concat(texts, ", "), table.concat(why, ", "), pick
     end
     local text, why, pick = Choices()
-    H.same({ text, why, FM.AHOpensOn() }, { "*Blizzard's Buy, FM Buy, FM Sell, FM Auctions", "", nil }, "the default")
+    H.same({ text, why, FM.AHOpensOn() }, { "*Blizzard's Buy, Buying, Selling, Cancelling", "", nil }, "the default")
     pick.sell("sell")
-    H.same({ FM.GetSettings().ahOpensOn, FM.AHOpensOn(), (Choices()) }, { "sell", "sell", "Blizzard's Buy, FM Buy, *FM Sell, FM Auctions" }, "saved")
+    H.same({ FM.GetSettings().ahOpensOn, FM.AHOpensOn(), (Choices()) }, { "sell", "sell", "Blizzard's Buy, Buying, *Selling, Cancelling" }, "saved")
     Click(TabCheckOf(made, "sell"), false)
     text, why = Choices()
-    H.same({ text, why, FM.AHOpensOn() }, { "Blizzard's Buy, FM Buy, (*FM Sell), FM Auctions", "Off in Settings > Tabs", nil }, "its tab off")
-    H.eq(TipOf(env, dd):find("FM Sell is off in Settings > Tabs", 1, true) ~= nil, true, "its tooltip says where the AH opens")
+    H.same({ text, why, FM.AHOpensOn() }, { "Blizzard's Buy, Buying, (*Selling), Cancelling", "Off in Settings > Tabs", nil }, "its tab off")
+    H.eq(TipOf(env, dd):find("Selling is off in Settings > Tabs", 1, true) ~= nil, true, "its tooltip says where the AH opens")
     Click(TabCheckOf(made, "sell"), true)
     H.same({ FM.AHOpensOn(), dd.enabled }, { "sell", true }, "on again")
     Click(CheckOf(made, "useAuctionatorTabs"), true)
@@ -898,7 +898,7 @@ H.test("settings page: Open the Auction House on: its choices, a tab that is off
     H.same({ dd.enabled, FM.AHOpensOn() }, { false, nil }, "the marketplace off")
 end)
 
-H.test("settings page: Starting bid on the Sell tab is off by default; a broken choice of the page the AH opens on is the default", function()
+H.test("settings page: Starting bid on the Selling tab is off by default; a broken choice of the page the AH opens on is the default", function()
     local FM, made, plans = Load({ settings = { ahOpensOn = "nonsense" } })
     H.same({ FM.GetSettings().ahOpensOn, FM.GetSettings().tableSellBid }, { "blizzard", false }, "the defaults")
     local box = CheckOf(made, "tableSellBid")
@@ -944,7 +944,7 @@ H.test("settings page: Tooltips has the master, its three options, a section che
     H.eq(TipOf(env, SectionOf(made, "picks", "room")):find("^Picks: Room on the AH | How large one listing is") ~= nil, true,
         "a section's tooltip: its tab, its name, what it holds")
     H.same({ CheckOf(made, "tooltip").Text:GetText(), CheckOf(made, "tableShiftTips").Text:GetText() },
-        { "Show Forever Marketplace's lines on item tooltips", "Input tooltips only while Shift is held" }, "the moved options, their labels")
+        { "Show Forever Marketplace's lines on item tooltips", "Tooltips only while Shift is held" }, "the moved options, their labels")
     local keys = FM.SettingsPageKeys()
     H.same({ keys.tooltip, keys.tableShiftTips, keys.rowTips, keys.rowTipSections },
         { "Tooltips > Other tooltips", "Tooltips > Other tooltips", "Tooltips > Row tooltips", "Tooltips" }, "their places")

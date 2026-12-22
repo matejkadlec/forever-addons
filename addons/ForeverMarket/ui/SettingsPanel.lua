@@ -285,13 +285,13 @@ local RESET_PLACES_TIP = "Every window of Forever Marketplace opens where it doe
 -- What the Sell tab's Length starts at (FRV-599, FM.SellLength)
 local SELL_LENGTH_CHOICES = { { value = "auto", text = "Automatic" }, { value = "2", text = "2 hours" },
     { value = "8", text = "8 hours" }, { value = "24", text = "24 hours" } }
-local SELL_LENGTH_TIP = "The auction length FM Sell starts every post with; the post bar can still change it for one post. Automatic (default): 2 or 8 hours, the one that leaves more: 2 when what a sale earns is small against the deposit an unsold listing loses, else 8; an item on the Picks tab starts with its pick's. 24 hours only when you choose them. The picks, Min. price and the Expected result do not follow this setting."
+local SELL_LENGTH_TIP = "The auction length Selling starts every post with; the post bar can still change it for one post. Automatic (default): 2 or 8 hours, the one that leaves more: 2 when what a sale earns is small against the deposit an unsold listing loses, else 8; an item on the Picks tab starts with its pick's. 24 hours only when you choose them. The picks, Min. price and the Expected result do not follow this setting."
 
-local SELL_BID_TIP = "On: the post bar of FM Sell has a Bid box for an item sold per auction (gear, recipes, anything that does not stack). The price stays its buyout, and buyers can also bid from this amount up. Empty, the auction has a buyout only. Off (the default): no box, every post has a buyout only."
+local SELL_BID_TIP = "On: the post bar of Selling has a Bid box for an item sold per auction (gear, recipes, anything that does not stack). The price stays its buyout, and buyers can also bid from this amount up. Empty, the auction has a buyout only. Off (the default): no box, every post has a buyout only."
 
 -- "Open the Auction House on" (FRV-809): its choices, why one is greyed, and what its tooltip says of the choice as it is
-local AH_OPEN_CHOICES = { { value = "blizzard", text = "Blizzard's Buy" }, { value = "buy", text = "FM Buy" },
-    { value = "sell", text = "FM Sell" }, { value = "auctions", text = "FM Auctions" } }
+local AH_OPEN_CHOICES = { { value = "blizzard", text = "Blizzard's Buy" }, { value = "buy", text = "Buying" },
+    { value = "sell", text = "Selling" }, { value = "auctions", text = "Cancelling" } }
 local function AHOpenBlocked(id)
     if id == "blizzard" or not FM.TableTabChecked or FM.TableTabChecked(id) then return nil end
     return "Off in Settings > Tabs"
@@ -1400,7 +1400,7 @@ end
 
 -- "Action key at the AH" (FRV-505): its button shows the key; clicked, it takes the next key pressed, with the modifiers
 -- held. Esc, a click elsewhere, a fight or leaving the page keeps the old one, a right-click leaves none
-local AH_KEY_TIP = "Presses the main button of the tab of Forever Marketplace shown in the Auction House window, once per press: Buy on FM Buy, Post on FM Sell, Cancel undercut on FM Auctions. A second press answers where a click asks for a second click.\n\n"
+local AH_KEY_TIP = "Presses the main button of the tab of Forever Marketplace shown in the Auction House window, once per press: Buy on Buying, Post on Selling, Cancel undercut on Cancelling. A second press answers where a click asks for a second click.\n\n"
     .. "While one of these three tabs is open the key does nothing else: with Space you do not jump. In a fight and everywhere else it keeps its own action, and in a text box it types.\n\n"
     .. "Click, then press the key, with Alt, Ctrl or Shift held if you want.\nRight-click: none, the key is off."
 
@@ -1498,7 +1498,7 @@ function BUILD.General(tab)
     Check(g, { key = "rescanWhileOpen", parent = "autoDeepScan", label = "Repeat every 15 min while it stays open",
         tip = "Deep scan again every 15 minutes while the Auction House stays open. Works only with Deep scan when the AH opens: greyed while it is off, its own choice kept." })
     Check(g, { key = "undercutOnOpen", label = "Undercut scan when the AH opens",
-        tip = "On (the default): each time you open the Auction House, every item you have auctions of is searched once, so FM Auctions knows who undercut you. Off: only the Undercut scan button of FM Auctions does it." })
+        tip = "On (the default): each time you open the Auction House, every item you have auctions of is searched once, so Cancelling knows who undercut you. Off: only the Undercut scan button of Cancelling does it." })
     Check(g, { key = "flipCheck", part = "market", label = "Check the plan's flips at the AH",
         tip = "On (the default): while the marketplace is open at the Auction House, the first 6 flips of your plan are searched every 2 minutes, so a flip that is gone leaves the plan. Off: they are judged by the last scan and the searches you make." })
     Check(g, { key = "ahButtons", label = "Show the FM: buttons on the Auction House window",
@@ -1560,9 +1560,9 @@ function BUILD.Marketplace(tab)
     local g = Group(tab, "Table")
     Check(g, { key = "tableNoOutliers", part = "market", label = "Hide outlier rows (Craft, Flip)",
         tip = "Hides rows whose PPG (profit per 1g invested) is far off the rest of their tab, and vendor items listed at 10 times their price or more (default on)." })
-    DropdownRow(g, { key = "tableSellLength", choices = SELL_LENGTH_CHOICES, label = "Sell tab length", tip = SELL_LENGTH_TIP,
+    DropdownRow(g, { key = "tableSellLength", choices = SELL_LENGTH_CHOICES, label = "Selling tab length", tip = SELL_LENGTH_TIP,
         part = "market" })
-    Check(g, { key = "tableSellBid", part = "market", label = "Starting bid on the Sell tab", tip = SELL_BID_TIP })
+    Check(g, { key = "tableSellBid", part = "market", label = "Starting bid on the Selling tab", tip = SELL_BID_TIP })
     Check(g, { key = "recipeLine", part = "market", label = "Show cost and profit in the profession window",
         tip = "On (the default): for the recipe selected in your profession window, what its materials cost, what to list it at and its profit per craft, as on the Craft tab, with a Shop materials button for the Auction House." })
     AHKeyRow(g)
@@ -1725,11 +1725,11 @@ function BUILD.Tooltips(tab)
     g = Group(tab, "Other tooltips")
     Check(g, { key = "tooltip", label = "Show Forever Marketplace's lines on item tooltips",
         tip = "The AH price, what the item cost you, what to sell it for, \"Also on\" and a herb seed's best use on item tooltips (default on)." })
-    -- FRV-155, FRV-186: on = the tooltips of the table's inputs, dropdowns and checkboxes only while Shift is held (rows,
-    -- headers, tabs and buttons show theirs on hover either way); off = all of them on plain hover (the default of a
-    -- new install since FRV-604; a saved choice stays)
-    Check(g, { key = "tableShiftTips", part = "market", label = "Input tooltips only while Shift is held",
-        tip = "On: the tooltips of the marketplace's inputs, dropdowns and checkboxes show only while Shift is held; rows, headers, tabs and buttons show theirs on hover either way. Off (the default): all of them on hover." })
+    -- FRV-155, FRV-186, FRV-937: on (the default) = the tooltips of the table's buttons, tabs, inputs, dropdowns and
+    -- checkboxes only while Shift is held (rows, headers and the texts with numbers show theirs on hover either way);
+    -- off = all of them on plain hover (a saved choice stays)
+    Check(g, { key = "tableShiftTips", part = "market", label = "Tooltips only while Shift is held",
+        tip = "On (the default): the buttons, tabs, inputs, dropdowns and checkboxes of the marketplace and of its tabs in the Auction House show their tooltips only while Shift is held; rows and column headers show theirs on hover either way. Off: all of them on hover." })
     EndGroup(g)
 end
 

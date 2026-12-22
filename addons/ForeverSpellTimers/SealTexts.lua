@@ -5,6 +5,7 @@ local _, ns = ...
 
 local ipairs = ipairs
 local math_floor = math.floor
+local math_huge = math.huge
 local math_max = math.max
 local math_min = math.min
 local pairs = pairs
@@ -59,6 +60,13 @@ ns.SWITCH_STACKS = {
     { value = 1, name = "1 stack" },
     { value = 2, name = "2 stacks" },
     { value = 3, name = "3 stacks" }
+}
+-- "With the wrong seal up": from how many stacks on they are released; the last one never releases a mistake (FRV-878)
+local STACK_AGAIN = 3
+ns.WRONG_SEAL = {
+    { value = 1, name = "Release from 1 stack" },
+    { value = 2, name = "Release from 2 stacks" },
+    { value = STACK_AGAIN, name = "Cast the stacking seal again" }
 }
 -- factor: how long an effect takes next to Medium
 ns.TEXT_SPEEDS = {
@@ -115,6 +123,37 @@ function ns.CleanSwitchAt(value)
     return CleanChoice(value, ns.SWITCH_STACKS)
 end
 
+-- The number of "With the wrong seal up" checked, nil if it is none of its choices
+function ns.CleanWrongSeal(value)
+    return CleanChoice(value, ns.WRONG_SEAL)
+end
+
+-- The choices of "With the wrong seal up" for a number of "Switch seals at": the releases below it, and stacking again
+function ns.WrongSealChoices(switchAt)
+    local list = {}
+    for _, choice in ipairs(ns.WRONG_SEAL) do
+        if choice.value < switchAt or choice.value == STACK_AGAIN then
+            list[#list + 1] = choice
+        end
+    end
+    return list
+end
+
+-- The choice of "With the wrong seal up" that counts: a saved number that "Switch seals at" has reached stacks again.
+-- With "Switch seals at" on 1 the setting is not used, every landed hit is a release there
+function ns.WrongSealChoice(settings)
+    if settings.switchAt <= 1 then
+        return 1
+    end
+    return settings.wrongSeal < settings.switchAt and settings.wrongSeal or STACK_AGAIN
+end
+
+-- The same for ns.NextSealStep: the stacks from which a mistake is released, more than there can be for stacking again
+function ns.ReleaseFrom(settings)
+    local choice = ns.WrongSealChoice(settings)
+    return choice == STACK_AGAIN and math_huge or choice
+end
+
 -- The default look of every kind of text: white, calm and a little bigger than the text on a bar
 local function DefaultText()
     return {
@@ -123,16 +162,37 @@ local function DefaultText()
     }
 end
 
--- The helper's default settings, its on / off (unsealedWrath) apart: switchAt ("Switch seals at"),
--- preCast ("Show cast text out of combat"), keepStacks ("Keep showing stacks out of combat"), showIcon ("Enable seal icon"), withBar ("Move with the seal bar"),
--- meter ("Seal meter") and the look of each kind of text; x and y, its own place as an offset from the screen center, are only there once it
--- stood apart from the bar
+-- The number of the one-time move of preCast and keepStacks into the conditions (FRV-875), saved with settings that had it
+local CONDITIONS_MOVE = 1
+
+-- The helper's default settings, its on / off (unsealedWrath) apart: switchAt ("Switch seals at"), wrongSeal ("With the
+-- wrong seal up"), conditions ("Enable conditions", Conditions.lua) with the mark of their move, showIcon ("Enable seal
+-- icon"), withBar ("Move with the seal bar"), meter ("Seal meter") and the look of each kind of text; x and y, its own
+-- place as an offset from the screen center, are only there once it stood apart from the bar
 function ns.DefaultSealHelper()
-    local helper = { switchAt = 3, preCast = false, keepStacks = true, showIcon = true, withBar = true, meter = true }
+    local helper = { switchAt = 3, wrongSeal = 1, conditions = ns.DefaultConditions(), conditionsMove = CONDITIONS_MOVE,
+        showIcon = true, withBar = true, meter = true }
     for _, kind in ipairs(ns.TEXT_KINDS) do
         helper[kind.key] = DefaultText()
     end
     return helper
+end
+
+-- Until 2.8 two switches said when the text shows out of a fight: "Show cast text out of combat" (preCast) is "Always"
+-- now, "Keep showing stacks out of combat" (keepStacks) is "While stacks are left"
+local function MoveConditions(saved)
+    if type(saved.conditionsMove) ~= "number" or saved.conditionsMove < CONDITIONS_MOVE then
+        local conditions = type(saved.conditions) == "table" and saved.conditions or {}
+        if saved.preCast == true then
+            conditions.always = true
+        end
+        if type(saved.keepStacks) == "boolean" then
+            conditions.stacksLeft = saved.keepStacks
+        end
+        saved.conditions, saved.conditionsMove = conditions, CONDITIONS_MOVE
+    end
+    -- also when an older version, used in between, has written them again
+    saved.preCast, saved.keepStacks = nil, nil
 end
 
 -- Check the helper's saved settings in place, broken or missing ones get their defaults; returns the table
@@ -140,11 +200,14 @@ function ns.CleanSealHelper(saved)
     if type(saved) ~= "table" then
         saved = {}
     end
+    MoveConditions(saved)
+    saved.conditions = ns.CleanConditions(saved.conditions)
     saved.switchAt = ns.CleanSwitchAt(saved.switchAt)
+    saved.wrongSeal = ns.CleanWrongSeal(saved.wrongSeal)
     for key, default in pairs(ns.DefaultSealHelper()) do
         if type(saved[key]) ~= type(default) then
             saved[key] = default
-        elseif type(default) == "table" then
+        elseif type(default) == "table" and key ~= "conditions" then
             for option, value in pairs(default) do
                 local checked = CHECKS[option](saved[key][option])
                 if checked == nil then
