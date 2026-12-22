@@ -452,11 +452,11 @@ local function WordsSince(events, char, t)
 end
 
 -- Whether an auction of the client's list has a starting bid under its buyout that nobody has bid on (with a bidder
--- bidAmount is the highest bid)
+-- bidAmount is the highest bid; "" is a bidder whose name the client has not loaded)
 local function StartingBid(info)
     local bid, buyout, bidder = info.bidAmount, info.buyoutAmount, info.bidder
     if FM.IsSecret(bid) or FM.IsSecret(buyout) or FM.IsSecret(bidder) then return false end
-    return type(bid) == "number" and type(buyout) == "number" and bid >= 1 and bid < buyout and (bidder == nil or bidder == "")
+    return type(bid) == "number" and type(buyout) == "number" and bid >= 1 and bid < buyout and bidder == nil
 end
 
 -- full: what the client said of the list (1 complete, 0 taken after waiting for it in vain, nil it cannot tell)

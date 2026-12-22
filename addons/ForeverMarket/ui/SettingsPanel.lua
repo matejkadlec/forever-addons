@@ -945,6 +945,8 @@ local function DropdownRow(g, def)
     else
         HookTip(dd, def.title or def.label, def.tip or LOGIC_TIPS[def.key])
     end
+    -- a greyed dropdown keeps its tooltip, so it can say why
+    if dd.SetMotionScriptsWhileDisabled then dd:SetMotionScriptsWhileDisabled(true) end
     dd.settingKey = def.key
     dropdowns[#dropdowns + 1] = dd
     if def.part or def.needs then

@@ -190,7 +190,8 @@ H.test("owned list: the starting bid of a running auction with a buyout is kept,
         return { auctionID = id, itemLink = link, status = status, quantity = 1, buyoutAmount = buyout, bidAmount = bid, bidder = bidder, timeLeftSeconds = 80000 }
     end
     local list = { Auction(1, 0, 1000, 500), Auction(2, 0, 1000, 600, "Player-1-1"), Auction(3, 0, nil, 700), Auction(4, 0, 1000),
-        Auction(5, 0, 1000, 1000), Auction(6, 1, 1000, 500) }
+        Auction(5, 0, 1000, 1000), Auction(6, 1, 1000, 500),
+        Auction(7, 0, 1000, 700, "") } -- (7: a bidder whose name the client has not loaded)
     ah.GetNumOwnedAuctions = function() return #list end
     ah.GetOwnedAuctionInfo = function(i) return list[i] end
     OpenAH(FM, env)

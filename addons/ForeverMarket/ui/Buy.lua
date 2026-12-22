@@ -1370,9 +1370,10 @@ end
 
 -- What another AddOn sent to Auctionator's search while Auctionator's tabs are hidden (FRV-812, hooked in
 -- scan/Auctionator.lua): the terms that are an item's exact name as the Selection list, named after the caller; a term that is
--- none is searched by its text when it is the only one, else left out, and the bar says how many. False when nothing shows
+-- none is searched by its text when it is the only one, else left out, and the bar says how many. False when nothing shows;
+-- with FM Buy hidden the chat says so
 function FM.BuyShowSent(caller, terms)
-    if not (FM.AHTheirsHidden and FM.AHTheirsHidden()) or CannotShow() then return false end
+    if not (FM.AHTheirsHidden and FM.AHTheirsHidden()) or not FM.ahOpen then return false end
     local sent, texts = {}, {}
     for _, term in ipairs(type(terms) == "table" and terms or {}) do
         local text, units = SentTerm(term)
@@ -1380,6 +1381,10 @@ function FM.BuyShowSent(caller, terms)
         texts[#texts + 1] = text
     end
     if not texts[1] then return false end
+    if CannotShow() then
+        FM.TableHiddenLine("buy")
+        return false
+    end
     local items = FM.BuyNamedItems(texts)
     local keys, out = {}, 0
     for _, s in ipairs(sent) do

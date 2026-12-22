@@ -64,6 +64,7 @@ local function Stubs(env)
         if kind == "ScrollFrame" then table.insert(made.scrolls, f) end
         if kind == "DropdownButton" then
             function f:SetupMenu(generator) self.generator = generator end
+            function f:SetMotionScriptsWhileDisabled(on) self.hoverDisabled = on end
             function f:SetEnabled(on) self.enabled = on and true or false end
             function f:HookScript(script, fn) self.scripts[script] = fn end -- its tooltip's scripts are hooked
             table.insert(made.dropdowns, f)
@@ -889,7 +890,8 @@ H.test("settings page: Open the Auction House on: its choices, a tab that is off
     H.same({ FM.AHOpensOn(), dd.enabled }, { "sell", true }, "on again")
     Click(CheckOf(made, "useAuctionatorTabs"), true)
     H.same({ dd.enabled, FM.AHOpensOn(), FM.GetSettings().ahOpensOn }, { false, nil, "sell" }, "Auctionator's tabs: greyed, the choice kept")
-    H.eq(TipOf(env, dd):find("Auctionator has its own option", 1, true) ~= nil, true, "its tooltip says why")
+    H.same({ TipOf(env, dd):find("Auctionator has its own option", 1, true) ~= nil, dd.hoverDisabled }, { true, true },
+        "its tooltip says why, and shows while it is greyed")
     Click(CheckOf(made, "useAuctionatorTabs"), false)
     Click(CheckOf(made, "market"), false)
     H.same({ dd.enabled, FM.AHOpensOn() }, { false, nil }, "the marketplace off")
