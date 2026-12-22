@@ -15,6 +15,7 @@ local _, FM = ...
 -- else above Blizzard's Track Recipe checkbox; neither AddOn needs the other.
 
 local type = type
+local ipairs = ipairs
 local pcall = pcall
 local tonumber = tonumber
 local tostring = tostring
@@ -25,6 +26,7 @@ local math_floor = math.floor
 -- the bottom: Blizzard_ProfessionsCrafting.lua, OverrideArt and SetControlAnchors)
 local LEFT, BOTTOM, WIDTH, HEIGHT = -358, 80, 338, 40
 local QUEUE_GAP = 5
+local TEXT_W = 176 -- the lower line, left of the number box and the button
 local GREY, WHITE, GREEN, RED = "|cFF9D9D9D", FM.COLOR.WHITE, "|cFF40FF40", "|cFFFF5555"
 local NO_PRICE = GREY .. "no price yet|r"
 
@@ -157,6 +159,7 @@ function FM.RecipeLineUpdate()
     if not line:IsShown() then return end
     Place()
     line.count:SetShown(row ~= nil)
+    line.bottom:SetWidth(row and TEXT_W or WIDTH) -- the profit ends left of the box
     line.shop:SetShown(row ~= nil)
     line.hover:SetShown(row ~= nil)
     if not row then
@@ -178,6 +181,11 @@ local function Create(page)
     line.top:SetPoint("TOPLEFT", line, "TOPLEFT", 0, 0)
     line.bottom = line:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     line.bottom:SetPoint("LEFT", line, "BOTTOMLEFT", 0, 11)
+    line.top:SetPoint("RIGHT", line, "RIGHT", 0, 0)
+    for _, text in ipairs({ line.top, line.bottom }) do
+        text:SetJustifyH("LEFT")
+        text:SetWordWrap(false)
+    end
 
     line.shop = CreateFrame("Button", nil, line, "UIPanelButtonTemplate")
     line.shop:SetSize(112, 22)

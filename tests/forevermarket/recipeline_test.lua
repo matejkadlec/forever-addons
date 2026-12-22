@@ -141,10 +141,11 @@ H.test("recipe line: it follows the selection, the window's owner, the settings 
     FM.RecipeLineUpdate()
     H.eq(w.Text(), nil, "the setting off")
     FM.GetSettings().recipeLine = true
-    FM.SetPartEnabled("market", false)
     FM.RecipeLineUpdate()
-    H.eq(w.Text(), nil, "the marketplace off")
+    FM.SetPartEnabled("market", false)
+    H.eq(w.Text(), nil, "the marketplace off: gone at once")
     FM.SetPartEnabled("market", true)
+    H.eq(w.Text() ~= nil, true, "on again: back at once")
     local bare = Row()
     bare.cost, bare.sell, bare.profit = nil, nil, nil
     FM.trade = { crafts = { bare } }
