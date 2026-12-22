@@ -163,7 +163,7 @@ H.test("tab controls: every tab shows its own controls and no other tab's, the P
     local FM, env = Load()
     FM.OpenTable("picks")
     env.Settle()
-    local f = FM.TableUI.frame
+    local f = FM.TableUI.view.frame
     local problems, checked = {}, {}
     local order = {} -- each tab, and the Profit graph right after it
     for _, id in ipairs(TABS) do
@@ -200,7 +200,7 @@ H.test("tab controls: a tab shows the same whatever tab was shown before it, eve
     local FM, env, made = Load()
     FM.OpenTable("picks")
     env.Settle()
-    local f = FM.TableUI.frame
+    local f = FM.TableUI.view.frame
     -- every frame of the window, the filters dialog's and the bars' too, by its number; the rows of the list are the
     -- same data on every draw
     local function Shown()
@@ -233,7 +233,7 @@ H.test("tab controls: what starts to wait while the tab is open shows on it, Aut
     local FM, env = Load()
     FM.OpenTable("latest")
     env.Settle()
-    local window = FM.TableUI.frame
+    local window = FM.TableUI.view.frame
     local glow, at = window.refresh.waitGlow, FM.trade.rowsAt
     local function After(seconds)
         env.clock = env.clock + seconds
@@ -267,10 +267,10 @@ H.test("tab controls: with Auto-refresh off Refresh glows on Picks while a chang
     local FM, env = Load()
     FM.OpenTable("picks")
     env.Settle()
-    local glow = FM.TableUI.frame.refresh.waitGlow
+    local glow = FM.TableUI.view.frame.refresh.waitGlow
     -- FRV-721: Picks opened without a plan makes none, it says what does
     H.same({ FM.trade.picks, FM.PlanWaits(), glow:IsShown() }, { nil, "no plan yet", true }, "no plan yet: Refresh glows")
-    H.eq(FM.TableUI.frame.empty:GetText():find("No plan yet. Press Refresh to make one.", 1, true) ~= nil, true, "and the list says so")
+    H.eq(FM.TableUI.view.frame.empty:GetText():find("No plan yet. Press Refresh to make one.", 1, true) ~= nil, true, "and the list says so")
     FM.TableRefresh()
     env.Settle()
     H.same({ FM.PlanWaits(), glow:IsShown() }, { nil, false }, "nothing waits")
@@ -319,7 +319,7 @@ H.test("tab controls: Filters changed ticked, a changed input of the tab shown i
     Tick("inputs")
     FM.OpenTable("picks")
     After(30)
-    local glow = FM.TableUI.frame.refresh.waitGlow
+    local glow = FM.TableUI.view.frame.refresh.waitGlow
     H.same({ Ran(), FM.trade.picks }, { "open" }, "opened without a plan: the rows alone")
     H.eq(FM.PlanWaits(), "no plan yet", "nothing was changed: no plan")
     -- Picks without a plan: a changed input makes the first one

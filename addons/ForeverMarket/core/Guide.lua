@@ -514,18 +514,19 @@ end
 
 -- Whether a row's click does something else on the tab shown: a fixed click (a plain click, the chat link) an action has
 -- now, or an action of every row whose click an action of the tab has too, which goes first. With the row: what the click
--- itself would run on it (ui/table/Actions.lua FM.RowClickAction), else by the tab alone
-local function Overruled(entry, row)
+-- itself would run on it (ui/table/Actions.lua FM.RowClickAction), else by the tab alone. tab: the tab of the row's list
+-- (the marketplace's when nil, FRV-805)
+local function Overruled(entry, row, tab)
     local click = entry.click or entry.action and FM.ClickBinding(entry.action)
     if row and click and FM.RowClickAction then
-        local runs = FM.RowClickAction(click, row)
+        local runs = FM.RowClickAction(click, row, tab)
         return runs ~= nil and runs.id ~= entry.action
     end
     if entry.click then return FM.ClickTakenByAll(entry.click, "market") end
     local action = entry.action and FM.ClickAction(entry.action)
     if not action or action.tabs then return false end
     local T = FM.TableUI
-    local tab = T and T.CurrentTab and T.CurrentTab()
+    tab = tab or T and T.CurrentTab and T.CurrentTab()
     local first = tab and FM.ClickActions(FM.ClickBinding(action.id), action.group, FM.ClickTab(tab))[1]
     return first ~= nil and first ~= action
 end
@@ -536,11 +537,11 @@ end
 -- whose click does something else on the tab shown, on that very row when the caller gives it (FRV-709): no line
 -- (FM.HintLine skips it). Every hint line of the
 -- AddOn is built here (tests/forevermarket/guide_test.lua finds a hand-written one), and an unknown id is an error
-function FM.GuideHint(id, text, row)
+function FM.GuideHint(id, text, row, tab)
     local entry = FM.GuideClick(id)
     if not entry then error("FM.GuideHint: no click entry " .. tostring(id), 2) end
     local keys = FM.GuideKeys(entry)
-    if not keys or Overruled(entry, row) then return nil end
+    if not keys or Overruled(entry, row, tab) then return nil end
     text = text or entry.hintNoBuy and not FM.BuyTabOn() and entry.hintNoBuy or entry.hint
     if text:sub(1, 4) == "for " then return keys .. " " .. text end
     return keys .. ": " .. text
@@ -553,9 +554,9 @@ end
 
 -- The sticky tooltip's hint of a row tooltip; while Shift held shows the full tooltip (FRV-553, ui/RowTips.lua) the full
 -- one's
-function FM.RowStickyHint(row)
-    if FM.RowTipShiftHeld and FM.RowTipShiftHeld() then return FM.GuideHint("row.stickyFull", nil, row) end
-    return FM.GuideHint("row.sticky", nil, row)
+function FM.RowStickyHint(row, tab)
+    if FM.RowTipShiftHeld and FM.RowTipShiftHeld() then return FM.GuideHint("row.stickyFull", nil, row, tab) end
+    return FM.GuideHint("row.sticky", nil, row, tab)
 end
 
 -- A word's sentence: with the feed while its AddOn is installed (FRV-432), else the one without it

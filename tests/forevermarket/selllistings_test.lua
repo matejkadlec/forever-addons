@@ -207,7 +207,7 @@ local function World(bags)
         env.AuctionHouseFrame:SetPostItem(loc)
         Timers()
     end
-    function w.Panel() return FM.TableUI.frame.sellPanel end
+    function w.Panel() return FM.TableUI.view.frame.sellPanel end
     function w.Lines()
         local out = {}
         for i, frame in ipairs(w.Panel().box.rows or {}) do

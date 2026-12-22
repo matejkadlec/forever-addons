@@ -1,7 +1,7 @@
 local _, FM = ...
 
--- The window itself: CreateTable builds it (title bar, filter row, budget row, headers, rows, footer); opening,
--- closing and toggling it
+-- The window itself: CreateTable builds it (title bar, filter row, budget row; the headers, rows and footer with
+-- CreateParts, which every view has); opening, closing and toggling it; T.CreateView, a list on another frame (FRV-805)
 local T = FM.TableUI
 
 local type = type
@@ -26,11 +26,81 @@ local FlipStaleText = T.FlipStaleText
 local SHORT_TEXT, SHORT_TIP, ProfitTooltip, BudgetTooltip = T.SHORT_TEXT, T.SHORT_TIP, T.ProfitTooltip, T.BudgetTooltip
 local SincePlan = T.SincePlan
 local Render, SelectTab, Scroll = T.Render, T.SelectTab, T.Scroll
-local CreateList, ListForget = T.CreateList, T.ListForget
+local CreateList, ListForget, NewView = T.CreateList, T.ListForget, T.NewView
 
 -- "Open the marketplace when the AH opens" (FRV-596, OpenWithAH below): whether this visit had its one try, and whether
 -- the window shown is the one it opened
 local visited, openedByAH = false, false
+
+-- What every view draws on its frame: the headers and the line under them, the line above them, the rows (Blizzard's scroll
+-- list), the text of an empty list and the footer. Where they sit follows from the view's sizes
+local function CreateParts(v)
+    local f = v.frame
+    -- header
+    f.headers = {}
+    for i = 1, MAX_COLUMNS do
+        local header = CreateFrame("Button", nil, f)
+        header.text = Text(header, "GameFontNormal", "RIGHT", -2, 0)
+        header.arrow = header:CreateTexture(nil, "OVERLAY")
+        header.arrow:SetSize(12, 12)
+        -- sorted from the first row (FRV-360, ui/table/Render.lua)
+        header:SetScript("OnClick", function()
+            FM.TableSortClick(i, IsShiftKeyDown and IsShiftKeyDown(), v) -- guide: header.sort, header.sortNext
+        end)
+        FM.TableTip(header, function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            local col = CurrentTab(v).columns[i]
+            if col and col.tip then
+                GameTooltip:AddLine(col.tipTitle or col.title)
+                GameTooltip:AddLine(col.tip, 1, 1, 1, true)
+                GameTooltip:AddLine(" ")
+            end
+            GameTooltip:AddLine(FM.GuideHint("header.sort")) -- the sort hints from the help source (FRV-450)
+            GameTooltip:AddLine(FM.GuideHint("header.sortNext"), 1, 1, 1, true)
+            GameTooltip:Show()
+        end, "hover")
+        f.headers[i] = header
+    end
+    local line = f:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(1, 1, 1, 0.15)
+    line:SetPoint("TOPLEFT", f, "TOPLEFT", 14, v.top + 1)
+    line:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, v.top + 1)
+    line:SetHeight(1)
+    f.headerLine = line
+    -- the line above the header (Render: which tabs have one; the header and the list move down there)
+    f.summary = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.summary:SetPoint("LEFT", f, "TOPLEFT", 18, v.lineY)
+    f.summary:SetJustifyH("LEFT")
+    f.summary:SetWordWrap(false)
+    f.summary:Hide()
+    -- the rows: Blizzard's scroll list with its bar (FRV-27, ui/table/List.lua); the wheel anywhere over the frame
+    -- scrolls it
+    CreateList(v)
+    f:EnableMouseWheel(true)
+    f:SetScript("OnMouseWheel", function(_, delta) Scroll(v, delta) end) -- guide: table.wheel
+
+    f.empty = Text(f, "GameFontHighlight", "TOP", 0, v.top - 60)
+    f.empty:SetWidth(v.w - 160) -- Upgrades' texts about Pawn wrap inside the window
+    f.empty:SetWordWrap(true)
+    f.footer = Text(f, "GameFontHighlightSmall", "BOTTOMLEFT", 16, 14)
+    f.footer:SetJustifyH("LEFT")
+    FM.FitTip(f.footer) -- cut at the frame's edge (T.ShowFooter): the whole text in its tooltip (FRV-793)
+end
+
+-- Another list next to the marketplace's (FRV-805): a view of its own on a frame made in parent, which the caller places
+-- and shows. tab: the id of the tab it shows (a table: not Profit's graph); geo: its sizes (ui/table/Base.lua NewView: w,
+-- rows, top, lineY, summaryY, listW), the marketplace's where one is left out. Controls (search, refresh, ...) are fields
+-- the caller puts on its frame, named as the marketplace's (CONTROLS in ui/table/Render.lua)
+function T.CreateView(parent, tab, geo)
+    local v = NewView(tab, geo or {})
+    local f = CreateFrame("Frame", nil, parent)
+    v.frame = f
+    f:SetSize(v.w, -v.top + v.rows * ROW_H + 44)
+    CreateParts(v)
+    f:SetScript("OnShow", function() FM.RefreshTable(v) end)
+    T.views[#T.views + 1] = v
+    return v
+end
 
 local function CreateTable()
     local ok, f = pcall(CreateFrame, "Frame", FRAME_NAME, UIParent, "BasicFrameTemplateWithInset")
@@ -42,7 +112,7 @@ local function CreateTable()
         local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
         close:SetPoint("TOPRIGHT", 2, 2)
     end
-    T.frame = f
+    view.frame = f
     f:SetSize(W, H)
     -- its layer comes from "Marketplace window priority" (FM.LayerRegister at the end, ui/Layers.lua; HIGH until 1.59)
     f:SetMovable(true)
@@ -200,7 +270,7 @@ local function CreateTable()
         if text == (view.search[key] or "") then return end -- Render showing the tab's own text
         view.search[key] = text ~= "" and text or nil
         if key == "database" then view.found = nil end -- typed: the item a click outside found is no longer lit
-        ListForget(shown.id) -- the tab's rows from their top (FRV-27)
+        ListForget(view, shown.id) -- the tab's rows from their top (FRV-27)
         FM.RefreshTable()
     end)
     FM.TableTipHook(search, function(self)
@@ -540,44 +610,9 @@ local function CreateTable()
         GameTooltip:Show()
     end, "hover")
 
-    -- header
-    f.headers = {}
-    for i = 1, MAX_COLUMNS do
-        local header = CreateFrame("Button", nil, f)
-        header.text = Text(header, "GameFontNormal", "RIGHT", -2, 0)
-        header.arrow = header:CreateTexture(nil, "OVERLAY")
-        header.arrow:SetSize(12, 12)
-        -- sorted from the first row (FRV-360, ui/table/Render.lua)
-        header:SetScript("OnClick", function()
-            FM.TableSortClick(i, IsShiftKeyDown and IsShiftKeyDown()) -- guide: header.sort, header.sortNext
-        end)
-        FM.TableTip(header, function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            local col = CurrentTab().columns[i]
-            if col and col.tip then
-                GameTooltip:AddLine(col.tipTitle or col.title)
-                GameTooltip:AddLine(col.tip, 1, 1, 1, true)
-                GameTooltip:AddLine(" ")
-            end
-            GameTooltip:AddLine(FM.GuideHint("header.sort")) -- the sort hints from the help source (FRV-450)
-            GameTooltip:AddLine(FM.GuideHint("header.sortNext"), 1, 1, 1, true)
-            GameTooltip:Show()
-        end, "hover")
-        f.headers[i] = header
-    end
-    local line = f:CreateTexture(nil, "ARTWORK")
-    line:SetColorTexture(1, 1, 1, 0.15)
-    line:SetPoint("TOPLEFT", f, "TOPLEFT", 14, TOP + 1)
-    line:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, TOP + 1)
-    line:SetHeight(1)
-    f.headerLine = line
-    -- Picks: the plan's summary under its budget row, Flip: its age line (the header and the list move down there);
+    -- the headers, the rows and the footer; the summary line is Picks' plan's under its budget row, Flip's age line
+    CreateParts(view)
     -- hovering Picks' summary shows the budget and whose gold (FRV-36, FRV-95)
-    f.summary = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    f.summary:SetPoint("LEFT", f, "TOPLEFT", 18, LINE_Y)
-    f.summary:SetJustifyH("LEFT")
-    f.summary:SetWordWrap(false)
-    f.summary:Hide()
     local summaryZone = CreateFrame("Frame", nil, f)
     summaryZone:SetPoint("LEFT", f, "TOPLEFT", 14, SUMMARY_Y)
     summaryZone:SetPoint("RIGHT", f, "TOPRIGHT", -14, SUMMARY_Y)
@@ -661,18 +696,6 @@ local function CreateTable()
     f.summaryZone = summaryZone
     f.summaryTip = FM.FitTip(f.summary) -- Flip's, Upgrades' and Level up's line where it is cut
     FM.TourAnchor("table.summary", summaryZone) -- the guided tour's picks-plan step (core/Tour.lua, FRV-163)
-    -- the rows: Blizzard's scroll list with its bar (FRV-27, ui/table/List.lua); the wheel anywhere over the window
-    -- scrolls it
-    CreateList(f)
-    f:EnableMouseWheel(true)
-    f:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
-
-    f.empty = Text(f, "GameFontHighlight", "TOP", 0, TOP - 60)
-    f.empty:SetWidth(W - 160) -- Upgrades' texts about Pawn wrap inside the window
-    f.empty:SetWordWrap(true)
-    f.footer = Text(f, "GameFontHighlightSmall", "BOTTOMLEFT", 16, 14)
-    f.footer:SetJustifyH("LEFT")
-    FM.FitTip(f.footer) -- cut at the window's edge (T.ShowFooter): the whole text in its tooltip (FRV-793)
     -- Picks: "  ·  2 hidden" after the footer's line (FRV-193, FRV-627): the picks you hid; a click ends their time (they
     -- come back with the next plan), its tooltip lists them
     local hiddenPicks = CreateFrame("Button", nil, f)
@@ -728,7 +751,7 @@ local function CreateTable()
     end)
     f:SetScript("OnShow", function()
         FM.TableEnsure()
-        T.rowsCache = nil
+        view.rowsCache = nil
         Render()
     end)
     f:Hide()
@@ -753,7 +776,7 @@ function FM.OpenTable(tab)
         end
     end
     if not FM.realm then FM.R() end
-    if not T.frame then
+    if not view.frame then
         local ok, err = pcall(CreateTable)
         if not ok then
             FM.PrintError("Failed to create the marketplace window: " .. tostring(err))
@@ -767,8 +790,8 @@ function FM.OpenTable(tab)
     elseif list and FM.SetTableItemsList then
         FM.SetTableItemsList(list)
     end
-    T.frame:Show()
-    T.rowsCache = nil
+    view.frame:Show()
+    view.rowsCache = nil
     Render()
 end
 
@@ -781,7 +804,7 @@ end
 -- The tab saved last, before the first open of a session (an id of before 1.89 as the strip has it now: FM.TableTabOf);
 -- one hidden since, or an AH tab while the AH is closed, gives way to the first tab shown (Render)
 local function LoadSavedTab()
-    if T.frame then return end
+    if view.frame then return end
     local id = FM.TableTabOf(Settings().tableTab)
     if id then view.tab = id end
 end
@@ -795,10 +818,10 @@ local function OpenWithAH()
     if not Settings().openWithAH or not FM.MarketEnabled() then return end
     -- a moment later, once Blizzard has shown its AH window
     C_Timer.After(0, function()
-        if not (FM.ahOpen and FM.MarketEnabled()) or (T.frame and T.frame:IsShown()) then return end
+        if not (FM.ahOpen and FM.MarketEnabled()) or FM.TableShown() then return end
         LoadSavedTab()
         FM.OpenTable()
-        openedByAH = T.frame ~= nil and T.frame:IsShown()
+        openedByAH = FM.TableShown()
     end)
 end
 
@@ -812,22 +835,22 @@ end
 -- The Auction House group shows only while the AH is open (FRV-330): the strip follows at once (FM.ahOpen is set by
 -- scan/DeepScan.lua's handlers, registered before these)
 FM.On("AUCTION_HOUSE_SHOW", function()
-    if T.frame and T.frame:IsShown() then Render() end
+    Render()
     OpenWithAH()
 end)
 FM.On("AUCTION_HOUSE_CLOSED", function()
     CloseWithAH()
-    if T.frame and T.frame:IsShown() then Render() end
+    Render()
 end)
 
 -- The marketplace turned off (FRV-253): its window closes (its filters dialog with it)
 function FM.CloseTable()
-    if T.frame and T.frame:IsShown() then T.frame:Hide() end
+    if FM.TableShown() then view.frame:Hide() end
 end
 
 function FM.ToggleTable()
-    if T.frame and T.frame:IsShown() then
-        T.frame:Hide()
+    if FM.TableShown() then
+        view.frame:Hide()
     else
         LoadSavedTab()
         FM.OpenTable()

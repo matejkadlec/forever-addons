@@ -908,13 +908,13 @@ function FM.AuctionsTooltipLines(tip, row)
 end
 
 -- The hints at the bottom of the hover tooltip, each from the help source (FM.GuideHint, FRV-450)
-function FM.AuctionsHints(tip, row)
+function FM.AuctionsHints(tip, row, tab)
     local r, g, b = 0.4, 0.75, 1
-    FM.HintLine(tip, FM.GuideHint("row.search", nil, row), r, g, b)
+    FM.HintLine(tip, FM.GuideHint("row.search", nil, row, tab), r, g, b)
     if row.state == "run" then FM.HintLine(tip, FM.GuideHint("auctions.cancel"), r, g, b) end
-    FM.HintLine(tip, FM.GuideHint("row.link", nil, row), r, g, b)
-    FM.RowCommonHints(tip, row, r, g, b)
-    FM.HintLine(tip, FM.GuideHint("row.menu", "menu"), r, g, b)
+    FM.HintLine(tip, FM.GuideHint("row.link", nil, row, tab), r, g, b)
+    FM.RowCommonHints(tip, row, r, g, b, tab)
+    FM.HintLine(tip, FM.GuideHint("row.menu", "menu", nil, tab), r, g, b)
 end
 
 -- The footer's note: what runs, what is undercut, sold and expired, and how old the data is (never cut short, FRV-27)

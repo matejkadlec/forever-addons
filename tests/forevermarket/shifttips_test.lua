@@ -378,6 +378,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "table/List.lua b \"hover\"",                  -- a row (the scroll list's, FRV-27)
         "table/List.lua hit \"shift\"",                -- a pick's Amount, the number a click opens as an input (FRV-626)
         "table/List.lua status \"hover\"",             -- a pick's status icon after Expected (FRV-188): an icon, no input
+        "table/Frame.lua header \"hover\"",            -- every view's headers (CreateParts, FRV-805)
         "table/Frame.lua gear \"hover\"",              -- the title bar's gear: the settings (FRV-249)
         "table/Frame.lua help \"hover\"",              -- the title bar's ?: the help page (FRV-449)
         "table/Frame.lua f.autoRefresh \"shift\"",     -- Auto-refresh in the title bar (FRV-673)
@@ -391,7 +392,6 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
                                                        -- kind is a function (FRV-268), the rest "shift"
         "table/Frame.lua f.slotsCover FM.PICKS_COUNT_UI.Kind", -- the cover over the greyed Picks input (FRV-268)
         "table/Frame.lua refresh \"hover\"",
-        "table/Frame.lua header \"hover\"",
         "table/Frame.lua summaryZone \"hover\"",       -- the plan's summary line
         "table/Frame.lua hiddenPicks \"hover\"",       -- Picks' footer: the flip picks you hid (FRV-193)
         "Filters.lua frame \"shift\"",                 -- the dialog's dropdown, Skill up (Tip, hooked; FRV-291)

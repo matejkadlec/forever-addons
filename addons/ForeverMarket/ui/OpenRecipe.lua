@@ -259,11 +259,12 @@ function FM.OpenRecipe(target)
 end
 
 -- The row tooltip's hint (FRV-81 order): "Ctrl+LMB: open in Leatherworking", only where it works; from the help
--- source (FM.GuideHint, FRV-450). On Picks "LMB: open in the profession window", away from the Auction House
-function FM.CraftHint(tab, row)
+-- source (FM.GuideHint, FRV-450). On Picks "LMB: open in the profession window", away from the Auction House.
+-- shown: the tab the row is listed on (the marketplace's when nil)
+function FM.CraftHint(tab, row, shown)
     local target = FM.CraftTarget(tab, row)
     if type(tab) == "table" and tab.picks then return target and not FM.ahOpen and FM.GuideHint("pick.recipe") or nil end
-    return target and FM.GuideHint("row.recipe", "open in " .. tostring(target.profName)) or nil
+    return target and FM.GuideHint("row.recipe", "open in " .. tostring(target.profName), nil, shown) or nil
 end
 
 ---------------------------------------------------------------- events

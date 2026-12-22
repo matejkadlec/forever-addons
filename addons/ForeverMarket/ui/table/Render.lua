@@ -11,7 +11,7 @@ local tonumber = tonumber
 local next = next
 local string_format = string.format
 
-local W, FILTER_Y, LINE_Y, SUMMARY_Y = T.W, T.FILTER_Y, T.LINE_Y, T.SUMMARY_Y
+local W, FILTER_Y = T.W, T.FILTER_Y
 local H, GREY, view, Name = T.H, T.GREY, T.view, T.Name
 local TAB_STRIP, TAB_BY_ID = T.TAB_STRIP, T.TAB_BY_ID
 local Settings, CurrentTab, BuildRows, SortBy = T.Settings, T.CurrentTab, T.BuildRows, T.SortBy
@@ -37,9 +37,9 @@ local CONTROLS = {
     refresh = function(tab) return not tab.graph end, -- it reads recipes and vendors again: nothing for the graph
     -- above the header: the plan's summary on Picks, the age of the prices on Flip once they are old, what Farm misses, Level up's route
     -- in sum (FRV-539)
-    summary = function(tab) return tab.picks or view.stale or tab.levelUp end,
+    summary = function(tab, v) return tab.picks or v.stale or tab.levelUp end,
     summaryZone = function(tab) return tab.picks end,
-    summaryTip = function(tab) return not tab.picks and (view.stale or tab.levelUp) end, -- its whole text where it is cut (FRV-793)
+    summaryTip = function(tab, v) return not tab.picks and (v.stale or tab.levelUp) end, -- its whole text where it is cut (FRV-793)
     budget = function(tab) return tab.picks end, -- the budget row (FRV-95)
     autoRefresh = function(tab) return FM.TableComputes(tab) end, -- in the title bar, over Refresh (FRV-673)
     -- Picks: the picks you hid (FRV-193, FRV-627)
@@ -73,40 +73,44 @@ local function WaitsText(tab)
 end
 T.WaitsText = WaitsText
 
--- Shows the controls of a tab and hides every other one, then lays the filter row out
-local function ShowControls(tab)
-    local f = T.frame
+-- Shows the controls of a tab a view's frame has and hides every other one, then lays its filter row out. The parts of a
+-- tab's own file that exist once (the filters dialog, Refresh's glow, the bars of Sell and Auctions) are the marketplace
+-- window's
+local function ShowControls(v, tab)
+    local f = v.frame
     for controls, menu in pairs({ [CONTROLS] = false, [CONTROL_MENUS] = true }) do
         for name, shows in pairs(controls) do
             local w = f[name]
             if w then
-                local on = shows(tab) and true or false
+                local on = shows(tab, v) and true or false
                 w:SetShown(on)
                 if type(w.label) == "table" then w.label:SetShown(on) end
                 if menu and on and w.GenerateMenu then w:GenerateMenu() end
             end
         end
     end
-    view.waits = FM.TabWaits and FM.TabWaits(tab) or nil -- the window's tick draws again when it changes
-    if FM.TableRefreshGlow then FM.TableRefreshGlow(view.waits ~= nil) end
-    -- the filters dialog follows its button
-    if FM.FiltersDialogSync then FM.FiltersDialogSync(CONTROLS.filtersButton(tab) and tab.id or nil) end
+    v.waits = FM.TabWaits and FM.TabWaits(tab) or nil -- the window's tick draws again when it changes
     -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, BCS and Set (ui/Upgrades.lua), only on that tab
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(f, (tab.upgrades and not tab.gearView) and true or false) end
     -- Items: its Level boxes right of Rarities (FRV-77, ui/Database.lua)
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(f, tab.database and true or false) end
     -- Learn: its list dropdown; Level up: the route's mode, Target skill and Vendor only (FRV-539, FRV-629, ui/LevelUp.lua)
     if FM.LevelUpShow then FM.LevelUpShow(f, tab) end
-    -- Sell: the post bar under its list and the listings panel (FRV-50, FRV-734, ui/Sell.lua)
-    if FM.SellShowBar then FM.SellShowBar(f, tab.sell) end
     -- Buy: its filter-row controls, the listings panel and the bar (FRV-97, ui/Buy.lua)
     if FM.BuyShow then FM.BuyShow(f, tab.buy) end
-    -- Auctions: Undercut scan and Cancel undercut above its header (FRV-51, ui/AuctionsCancel.lua)
-    if FM.AuctionsShowBar then FM.AuctionsShowBar(f, tab.auctions) end
     -- Favorites and Ignored: the Marketplace / Gear dropdown left of Refresh (FRV-207)
     if FM.TableViewShow then FM.TableViewShow(f, tab) end
+    if v == view then
+        if FM.TableRefreshGlow then FM.TableRefreshGlow(v.waits ~= nil) end
+        -- the filters dialog follows its button
+        if FM.FiltersDialogSync then FM.FiltersDialogSync(CONTROLS.filtersButton(tab) and tab.id or nil) end
+        -- Sell: the post bar under its list and the listings panel (FRV-50, FRV-734, ui/Sell.lua)
+        if FM.SellShowBar then FM.SellShowBar(f, tab.sell) end
+        -- Auctions: Undercut scan and Cancel undercut above its header (FRV-51, ui/AuctionsCancel.lua)
+        if FM.AuctionsShowBar then FM.AuctionsShowBar(f, tab.auctions) end
+    end
     -- the row: the tab's own row filters (FRV-326, ui/Filters.lua) shown, every other tab's hidden
-    LayoutFilters(f, tab)
+    LayoutFilters(v, tab)
 end
 
 -- The age of the data in the title bar, left of the first control there (FRV-794): Auto-refresh where the tab shows it,
@@ -114,7 +118,7 @@ end
 local STATUS_GAP = 12
 local STATUS_W, STATUS_W_ALONE = 236, 320
 local function ShowStatus()
-    local f = T.frame
+    local f = view.frame
     local auto = f.autoRefresh:IsShown()
     f.status:ClearAllPoints()
     f.status:SetPoint("RIGHT", auto and f.autoRefresh.label or f.help, "LEFT", -STATUS_GAP, 0)
@@ -122,18 +126,19 @@ local function ShowStatus()
 end
 T.ShowStatus = ShowStatus
 
--- The Profit tab: no table, the graph panel instead
+-- The Profit tab of the marketplace: no table, the graph panel instead
 local function RenderGraph(tab)
-    for _, header in ipairs(T.frame.headers) do header:Hide() end
-    ListShow(false) -- the rows (ui/table/List.lua)
-    T.frame.empty:Hide()
-    ShowBusy(T.frame, nil) -- no loader over the graph (FRV-406)
+    local f = view.frame
+    for _, header in ipairs(f.headers) do header:Hide() end
+    ListShow(view, false) -- the rows (ui/table/List.lua)
+    f.empty:Hide()
+    ShowBusy(f, nil, view) -- no loader over the graph (FRV-406)
     view.stale = nil
-    ShowControls(tab)
-    TAB_STRIP.Select(T.frame)
-    FM.PerfShow(T.frame, true, GRAPH_GEO)
+    ShowControls(view, tab)
+    TAB_STRIP.Select(f)
+    FM.PerfShow(f, true, GRAPH_GEO)
     ShowStatus()
-    T.ShowFooter(FM.PerfFooter())
+    T.ShowFooter(view, FM.PerfFooter())
 end
 
 -- Favorites holds no item at all (not: none that the search or the view leaves)
@@ -232,13 +237,13 @@ end
 -- reason (Pawn, its scale, no gear data, its scoring); "Computing..." while a pass runs (nothing once the loader over the
 -- list says it, FRV-406; on Picks only while it makes a plan); Picks without a plan (FRV-721: what makes one); the own words of a Gear view,
 -- Sell, Auctions and Items' list of every item; an empty Watchlist, Favorites or Ignored list (how to add the first);
--- a search that matched nothing; filters that hid every row, named (BuildRows: view.dropped); no recipe known on Craft
+-- a search that matched nothing; filters that hid every row, named (BuildRows: v.dropped); no recipe known on Craft
 -- and Learn (FM.RecipesMissing: ForeverArtisan's profession modules missing, none of the seven professions it reads, or
 -- no profession window opened on this character, FRV-420); Learn while no trainer was seen (FRV-424); Flip while the
 -- data is short of what a flip needs, or no vendor was seen (FRV-419); Farm without an area in its levels (before its
 -- filters, FRV-701) or without Questie; on Picks the reason its
 -- plan has no pick (FM.PICKS_COUNT_UI.Empty, FRV-417)
-local function EmptyReason(tab, total)
+local function EmptyReason(v, tab, total)
     local trade = FM.trade
     if trade and trade.empty and not (tab.upgrades or tab.auctions or tab.sell or tab.buy)
         and not (tab.database and FM.DatabaseRows and #FM.DatabaseRows() > 0) then
@@ -260,15 +265,15 @@ local function EmptyReason(tab, total)
     if tab.sell and FM.SellEmptyText then return FM.SellEmptyText() end
     if tab.buy and FM.BuyEmptyText then return FM.BuyEmptyText() end -- FRV-97: why its list shown is empty
     if tab.auctions and FM.AuctionsEmptyText then return FM.AuctionsEmptyText() end -- FRV-136
-    if tab.database and FM.DatabaseEmptyText then return FM.DatabaseEmptyText(view.search.database, view.found) end
+    if tab.database and FM.DatabaseEmptyText then return FM.DatabaseEmptyText(v.search.database, v.found) end
     -- Level up (FRV-539): no profession chosen, the route worked out, at Target skill already, a search
-    if tab.levelUp and FM.LevelUpEmptyText then return FM.LevelUpEmptyText(view.search.levelup) end
+    if tab.levelUp and FM.LevelUpEmptyText then return FM.LevelUpEmptyText(v.search.levelup) end
     -- an empty list of Items (FRV-328): how to add its first item
     if tab.watch and FM.WatchCount and FM.WatchCount() == 0 and FM.WatchEmptyText then return FM.WatchEmptyText() end
     if tab.ignored and FM.IgnoredTabCount() == 0 then return IGNORED_EMPTY end
     if tab.favs and not tab.ignored and NoFavorites() then return FAVS_EMPTY end
-    local search = view.search[tab.gearOf or tab.id]
-    local dropped = view.dropped
+    local search = v.search[tab.gearOf or tab.id]
+    local dropped = v.dropped
     dropped = (type(dropped) == "table" and dropped.tab == tab.id) and dropped or nil
     if search and (not dropped or dropped.search > 0 or not dropped.filters[1]) then
         return string_format("No match for \"%s\".", search)
@@ -297,145 +302,158 @@ local function EmptyReason(tab, total)
     return "Nothing here right now."
 end
 -- The reason, and that Refresh may change it while something waits for it (FRV-673)
-local function EmptyText(tab, total)
+local function EmptyText(v, tab, total)
     if total > 0 then return nil end
-    local reason = EmptyReason(tab, total)
+    local reason = EmptyReason(v, tab, total)
     local waits = reason and reason ~= "" and not (tab.picks and FM.trade and not FM.trade.picks) and WaitsText(tab)
     return waits and (reason .. "\n\n" .. waits) or reason
 end
-FM.TableEmptyText = function(tabId, total) return EmptyText(TAB_BY_ID[tabId], total or 0) end -- for the tests
+FM.TableEmptyText = function(tabId, total) return EmptyText(view, TAB_BY_ID[tabId], total or 0) end -- for the tests
 
 -- Before the first snapshot the list's text and the footer name the scan's state and the server's wait (FRV-415): only
 -- they are drawn again, each second while either can change (the AH open, or the wait running). The first snapshot
 -- draws the whole window (FM.RefreshTable after its pass)
-local firstScanDue = false
 local FirstScanSchedule
-local function FirstScanTick()
-    firstScanDue = false
-    if not (T.frame and T.frame:IsShown() and FM.trade and FM.trade.empty) then return end
-    local tab = CurrentTab()
+local function ShowEmpty(v, tab, total)
+    local text = EmptyText(v, tab, total)
+    v.frame.empty:SetText(text and (GREY .. text .. "|r") or "")
+    v.frame.empty:SetShown(text ~= nil)
+end
+local function FirstScanTick(v)
+    v.firstScanDue = false
+    if not (v.frame and v.frame:IsShown() and FM.trade and FM.trade.empty) then return end
+    local tab = CurrentTab(v)
     if tab.graph then return end
-    local total = T.rowsCache and #T.rowsCache or 0
-    local empty = EmptyText(tab, total)
-    T.frame.empty:SetText(empty and (GREY .. empty .. "|r") or "")
-    T.frame.empty:SetShown(empty ~= nil)
-    T.ShowFooter(FooterText(total))
-    FirstScanSchedule()
+    local total = v.rowsCache and #v.rowsCache or 0
+    ShowEmpty(v, tab, total)
+    T.ShowFooter(v, FooterText(total, tab, v))
+    FirstScanSchedule(v)
 end
-FirstScanSchedule = function()
-    if firstScanDue or not (FM.trade and FM.trade.empty) then return end
+FirstScanSchedule = function(v)
+    if v.firstScanDue or not (FM.trade and FM.trade.empty) then return end
     if not (FM.ahOpen or (FM.DeepScanCooldown and FM.DeepScanCooldown() > 0)) then return end
-    firstScanDue = true
-    C_Timer.After(1, FirstScanTick)
+    v.firstScanDue = true
+    C_Timer.After(1, function() FirstScanTick(v) end)
 end
 
-local Render
+-- What only the marketplace's window has, before a draw: the tabs Settings > Tabs and the AH leave shown (FRV-330); the
+-- tab shown hidden gives way to the first tab shown, its filters dialog closes with it
+local function FollowTabs(v)
+    TAB_STRIP.Refresh(v.frame)
+    if FM.TableTabVisible(v.tab) then return end
+    v.tab = TAB_STRIP.First()
+    v.filtersOpen, v.rowsCache = false, nil
+    FM.TableEnsure()
+end
 
-Render = function()
-    if not T.frame or not T.frame:IsShown() then return end
-    -- the tabs Settings > Tabs and the AH leave shown (FRV-330); the tab shown hidden gives way to the first tab shown,
-    -- its filters dialog closes with it
-    TAB_STRIP.Refresh(T.frame)
-    if not FM.TableTabVisible(view.tab) then
-        view.tab = TAB_STRIP.First()
-        view.filtersOpen, T.rowsCache = false, nil
-        FM.TableEnsure()
+-- Picks' budget row (FRV-95, FRV-126): the saved values (not in a box you type in), the checked boxes' inputs on, an
+-- unchecked one's greyed out
+local function ShowBudget(f)
+    local s = Settings()
+    FM.PICKS_COUNT_UI.Refresh(f, s) -- greyed with the plan's count while it is dynamic (FRV-268)
+    for _, w in ipairs({ f.investPair, f.profitPair }) do
+        local pair = FM.PICK_PAIRS[w.pair]
+        local manualOn = s[pair.manual] == true
+        local pctOn = s[pair.pct] ~= false or not manualOn
+        if not w.pct:HasFocus() then w.pct:SetText(tostring(s[w.pctKey] or w.pctDefault)) end
+        local money = FM.MoneyInput
+        local amount = tonumber(s[w.amountKey]) or 0
+        if money and not money.Focused(w.manual) and money.Read(w.manual) ~= amount then money.Write(w.manual, amount) end
+        -- a value snapped to the most in orange, until the next change (FRV-250)
+        w.pct:SetTextColor(FM.TableBudgetColor(w, "pct"))
+        for _, box in ipairs(money and money.Boxes(w.manual) or {}) do box:SetTextColor(FM.TableBudgetColor(w, "amount")) end
+        w.pctCheck:SetChecked(pctOn)
+        w.manualCheck:SetChecked(manualOn)
+        w.pct:SetEnabled(pctOn)
+        w.pct:SetAlpha(pctOn and 1 or 0.45)
+        w.sign:SetAlpha(pctOn and 1 or 0.45)
+        if money then money.Enabled(w.manual, manualOn) end
     end
-    local tab = CurrentTab()
+end
+
+-- Draws a view (the marketplace's when nil): its rows, header, controls and texts
+local function Render(v)
+    v = v or view
+    local f = v.frame
+    if not f or not f:IsShown() then return end
+    local market = v == view -- the window with the tab strip, the title bar, the budget row and the Profit graph
+    if market then FollowTabs(v) end
+    local tab = CurrentTab(v)
     if FM.FollowInputs then FM.FollowInputs() end -- one that waits for this window to open (FRV-721)
     if FM.FollowTabInputs then FM.FollowTabInputs(tab) end -- what you set on the tab shown (FRV-765)
-    local graph = (tab.graph and FM.PerfShow) and true or false
     -- the tab's own search text (FRV-26); not while you type in it
-    if not T.frame.search:HasFocus() and (T.frame.search:GetText() or "") ~= (view.search[tab.gearOf or tab.id] or "") then
-        T.frame.search:SetText(view.search[tab.gearOf or tab.id] or "")
+    local typed = v.search[tab.gearOf or tab.id] or ""
+    if f.search and not f.search:HasFocus() and (f.search:GetText() or "") ~= typed then f.search:SetText(typed) end
+    if market and FM.PerfShow then
+        if tab.graph then return RenderGraph(tab) end
+        FM.PerfShow(f, false)
     end
-    if graph then return RenderGraph(tab) end
-    if FM.PerfShow then FM.PerfShow(T.frame, false) end
-    ListShow(true)
-    if not T.rowsCache then T.rowsCache = BuildRows() end
-    view.stale = FlipStaleText(tab) -- before the layout: the line moves the header and the list down
-    local total = #T.rowsCache
-    LayoutColumns()
+    ListShow(v, true)
+    if not v.rowsCache then v.rowsCache = BuildRows(tab, false, v) end
+    v.stale = FlipStaleText(tab) -- before the layout: the line moves the header and the list down
+    local total = #v.rowsCache
+    LayoutColumns(v)
     -- the rows: Blizzard's scroll list, at the tab's place (ui/table/List.lua, FRV-27)
-    ListUpdate(tab)
-    TAB_STRIP.Select(T.frame)
+    ListUpdate(v, tab)
+    if market then TAB_STRIP.Select(f) end
     -- what the tab shows above and under its table, everything of the other tabs hidden (FRV-639); after the rows: the
     -- Auctions bar sets their icons
-    ShowControls(tab)
+    ShowControls(v, tab)
     -- the line above the header, on the tabs that have one (CONTROLS)
-    T.frame.summary:ClearAllPoints()
+    f.summary:ClearAllPoints()
     -- never past the edge (FM.FitText); Picks' summary has its whole line (FRV-221: both checkboxes sit in the budget row)
-    T.frame.summary:SetPoint("LEFT", T.frame, "TOPLEFT", 18, tab.picks and SUMMARY_Y or LINE_Y)
+    f.summary:SetPoint("LEFT", f, "TOPLEFT", 18, tab.picks and v.summaryY or v.lineY)
     if tab.picks then
         if FM.LinksFollow then FM.LinksFollow() end -- a unit one pick makes for another came or went (FRV-722)
         -- a line too long for the window: the budget in its short form
-        FM.FitText(T.frame.summary, PickSummary(), W - 36, function() return PickSummary(true) end)
+        FM.FitText(f.summary, PickSummary(), v.w - 36, function() return PickSummary(true) end)
     elseif tab.levelUp then
         -- too long for the window: without the sums of its columns
-        FM.FitText(T.frame.summary, FM.LevelUpSummary and FM.LevelUpSummary() or "", W - 36,
+        FM.FitText(f.summary, FM.LevelUpSummary and FM.LevelUpSummary() or "", v.w - 36,
             function() return FM.LevelUpSummary(true) end)
-    elseif view.stale then
-        FM.FitText(T.frame.summary, view.stale, W - 36)
+    elseif v.stale then
+        FM.FitText(f.summary, v.stale, v.w - 36)
     end
-    T.frame.autoRefresh:SetChecked(FM.AutoRefresh())
-    -- the budget row (FRV-95, FRV-126): the saved values (not in a box you type in), the checked boxes' inputs on, an
-    -- unchecked one's greyed out
-    if tab.picks then
-        local s = Settings()
-        FM.PICKS_COUNT_UI.Refresh(T.frame, s) -- greyed with the plan's count while it is dynamic (FRV-268)
-        for _, w in ipairs({ T.frame.investPair, T.frame.profitPair }) do
-            local pair = FM.PICK_PAIRS[w.pair]
-            local manualOn = s[pair.manual] == true
-            local pctOn = s[pair.pct] ~= false or not manualOn
-            if not w.pct:HasFocus() then w.pct:SetText(tostring(s[w.pctKey] or w.pctDefault)) end
-            local money = FM.MoneyInput
-            local amount = tonumber(s[w.amountKey]) or 0
-            if money and not money.Focused(w.manual) and money.Read(w.manual) ~= amount then money.Write(w.manual, amount) end
-            -- a value snapped to the most in orange, until the next change (FRV-250)
-            w.pct:SetTextColor(FM.TableBudgetColor(w, "pct"))
-            for _, box in ipairs(money and money.Boxes(w.manual) or {}) do box:SetTextColor(FM.TableBudgetColor(w, "amount")) end
-            w.pctCheck:SetChecked(pctOn)
-            w.manualCheck:SetChecked(manualOn)
-            w.pct:SetEnabled(pctOn)
-            w.pct:SetAlpha(pctOn and 1 or 0.45)
-            w.sign:SetAlpha(pctOn and 1 or 0.45)
-            if money then money.Enabled(w.manual, manualOn) end
+    if market then
+        f.autoRefresh:SetChecked(FM.AutoRefresh())
+        if tab.picks then ShowBudget(f) end
+        ShowStatus()
+        -- Picks: the picks you hid (FRV-193, FRV-627), "  ·  2 hidden" right after the footer's line; a click shows them
+        -- again
+        local hidden = f.hiddenPicks
+        if tab.picks and #FM.TableHiddenPicks() > 0 then
+            hidden.fitWidth = FM.FitText(hidden.text, string_format("  ·  %d hidden", #FM.TableHiddenPicks()), 100)
+            hidden:SetWidth(hidden.fitWidth)
         end
     end
-    ShowStatus()
-    -- Picks: the picks you hid (FRV-193, FRV-627), "  ·  2 hidden" right after the footer's line; a click shows them again
-    local hidden = T.frame.hiddenPicks
-    if tab.picks and #FM.TableHiddenPicks() > 0 then
-        hidden.fitWidth = FM.FitText(hidden.text, string_format("  ·  %d hidden", #FM.TableHiddenPicks()), 100)
-        hidden:SetWidth(hidden.fitWidth)
-    end
-    T.ShowFooter(FooterText(total)) -- after them: it leaves them their room
-    local empty = EmptyText(tab, total)
-    T.frame.empty:SetText(empty and (GREY .. empty .. "|r") or "")
-    T.frame.empty:SetShown(empty ~= nil)
+    T.ShowFooter(v, FooterText(total, tab, v)) -- after them: it leaves them their room
+    ShowEmpty(v, tab, total)
     -- Buy and Sell: the text over the list, left of the listings panel (FRV-97)
-    T.frame.empty:ClearAllPoints()
-    local width = T.ListWidth(tab)
+    f.empty:ClearAllPoints()
+    local width = T.ListWidth(tab, v)
     if width then
-        T.frame.empty:SetPoint("TOP", T.frame, "TOPLEFT", 14 + width / 2, T.TOP - 60)
-        T.frame.empty:SetWidth(width - 40)
+        f.empty:SetPoint("TOP", f, "TOPLEFT", 14 + width / 2, v.top - 60)
+        f.empty:SetWidth(width - 40)
     else
-        T.frame.empty:SetPoint("TOP", T.frame, "TOP", 0, T.TOP - 60)
-        T.frame.empty:SetWidth(W - 160)
+        f.empty:SetPoint("TOP", f, "TOP", 0, v.top - 60)
+        f.empty:SetWidth(v.w - 160)
     end
-    FirstScanSchedule() -- before the first snapshot: the scan's state, each second (FRV-415)
+    FirstScanSchedule(v) -- before the first snapshot: the scan's state, each second (FRV-415)
     -- the list dimmed under a progress bar while its numbers are computed (FRV-406, ui/table/Busy.lua; Upgrades' Pawn
     -- scoring since FRV-293)
-    ShowBusy(T.frame, tab)
+    ShowBusy(f, tab, v)
 end
 
-function FM.RefreshTable()
+-- Draws a view again with new rows (v: the marketplace's when nil, the only one other files draw); every other view keeps
+-- the rows it has
+function FM.RefreshTable(v)
+    v = v or view
     if FM.FollowInputs then FM.FollowInputs() end -- a changed input of the plan, also with the window closed (FRV-721)
     -- after a click on a ban icon the Auctions tab keeps its rows under the pointer; it draws when the pointer leaves
     -- the list (FRV-51, ui/AuctionsCancel.lua)
-    if FM.AuctionsHold and FM.AuctionsHold() then return end
-    T.rowsCache = nil
-    if T.frame and T.frame:IsShown() then Render() end
+    if v == view and FM.AuctionsHold and FM.AuctionsHold() then return end
+    v.rowsCache = nil
+    Render(v)
     -- new data or a new Min. price: the price graph follows (it draws again only when something changed)
     if FM.PriceGraphRefresh then FM.PriceGraphRefresh() end
     -- and the sticky row tooltips, as "Auto-refresh" says (ui/StickyTooltip.lua)
@@ -444,12 +462,18 @@ end
 
 -- The quality of an item drawn white arrived (FRV-275, core/Store.lua FM.ItemQuality): the shown rows are drawn again
 -- from the rows they have (no new plan, no new rows), at most four times a second
+local qualityDue = false
 function FM.QualityArrived()
-    if view.qualityRedraw or not (T.frame and T.frame:IsShown()) then return end
-    view.qualityRedraw = true
+    if qualityDue then return end
+    local any = false
+    for _, v in ipairs(T.views) do any = any or (v.frame ~= nil and v.frame:IsShown()) end
+    if not any then return end
+    qualityDue = true
     C_Timer.After(0.25, function()
-        view.qualityRedraw = false
-        if T.frame and T.frame:IsShown() and T.rowsCache then Render() end
+        qualityDue = false
+        for _, v in ipairs(T.views) do
+            if v.rowsCache then Render(v) end
+        end
     end)
 end
 
@@ -464,17 +488,18 @@ end
 function FM.TableFromTop(...)
     for i = 1, select("#", ...) do
         local id = select(i, ...)
-        if id then ListForget(id) end
+        if id then ListForget(view, id) end
     end
 end
 
 -- A header clicked (Shift: a further sort level, ui/table/Rows.lua SortBy): the tab sorted by it, from its first row
-function FM.TableSortClick(col, addLevel)
-    local tab = CurrentTab()
+function FM.TableSortClick(col, addLevel, v)
+    v = v or view
+    local tab = CurrentTab(v)
     SortBy(tab, col, addLevel)
-    FM.TableFromTop(tab.id)
-    T.rowsCache = nil
-    if T.frame and T.frame:IsShown() then Render() end
+    ListForget(v, tab.id)
+    v.rowsCache = nil
+    Render(v)
 end
 
 -- A filter of a tab changed (its filters dialog, FRV-89; its Rarities, FRV-278; the filter row, FRV-326; the Upgrades
@@ -507,9 +532,9 @@ function FM.FiltersWanted()
     return view.filtersOpen and true or false
 end
 
--- Whether the window shows this tab now
-function FM.TableShows(tab)
-    return FM.TableShown() and CurrentTab() == tab
+-- Whether a view (the marketplace's window when nil) shows this tab now
+function FM.TableShows(tab, v)
+    return FM.TableShown(v) and CurrentTab(v) == tab
 end
 
 -- A changed filter of the tab shown computes it (the trigger "Filters changed", FM.FollowTabInputs): Farm, Upgrades and
@@ -561,16 +586,18 @@ end
 
 -- Refresh glows and pulses while something waits for it on the tab shown (FRV-646, FRV-673, FRV-763): drawn with the table
 function FM.TableRefreshGlow(on)
-    local refresh = T.frame and T.frame.refresh
+    local refresh = view.frame and view.frame.refresh
     local glow = refresh and refresh.waitGlow
     if not glow or glow:IsShown() == on then return end
     glow:SetShown(on)
     if on then refresh.waitPulse:Play() else refresh.waitPulse:Stop() end
 end
 
--- The table is open (trade/Sources.lua: a change of your bags, bank or mail shows the plan's progress while it shows)
-function FM.TableShown()
-    return T.frame ~= nil and T.frame:IsShown() and true or false
+-- The table is open (trade/Sources.lua: a change of your bags, bank or mail shows the plan's progress while it shows);
+-- v: another view
+function FM.TableShown(v)
+    local f = (v or view).frame
+    return f ~= nil and f:IsShown() and true or false
 end
 
 -- Another tab: its rows at the place it had (FRV-27, ui/table/List.lua)
@@ -578,7 +605,7 @@ local function SelectTab(id)
     view.tab = id
     if TAB_BY_ID[id] and TAB_BY_ID[id].farm and FM.EnsureFarm then FM.EnsureFarm() end
     Settings().tableTab = id
-    T.rowsCache = nil
+    view.rowsCache = nil
     Render()
 end
 FM.TableSelectTab = SelectTab -- for the tests (the stubs cannot build the window)
@@ -595,17 +622,17 @@ end
 
 -- Items shows another list (its dropdown, FRV-328): with that list's own place (FRV-27), search text and sort
 function FM.TableItemsListChanged()
-    T.rowsCache = nil
+    view.rowsCache = nil
     Render()
 end
 -- Learn's Recipes or Level up (FRV-539) the same way
 FM.TableLearnListChanged = FM.TableItemsListChanged
 
 -- The id of the tab shown, nil while the window is closed (ui/Upgrades.lua: its gold and Pawn follow it); a list of
--- Items and a Gear view by their list's id ("favs", "watch", "ignored"; FRV-328)
-function FM.TableTabShown()
-    if not (T.frame ~= nil and T.frame:IsShown()) then return nil end
-    local tab = CurrentTab()
+-- Items and a Gear view by their list's id ("favs", "watch", "ignored"; FRV-328); v: another view's
+function FM.TableTabShown(v)
+    if not FM.TableShown(v) then return nil end
+    local tab = CurrentTab(v)
     return tab.gearOf or tab.id
 end
 
@@ -626,14 +653,14 @@ function FM.TableFind(key)
     local row = FM.DatabaseRow and FM.DatabaseRow(key)
     view.search.database = row and row.name or Name(key)
     view.found = key
-    ListForget("database")
+    ListForget(view, "database")
     Settings().tableTab = "database"
     -- found among all items, whatever list Items showed (FRV-328)
     if FM.SetTableItemsList then FM.SetTableItemsList("all") end
     FM.OpenTable("database")
-    if not (T.frame and T.frame:IsShown()) then return false, "closed" end
+    if not FM.TableShown() then return false, "closed" end
     -- its row at the top of the list, as near as the list allows (ui/table/List.lua)
-    ListShowKey(key)
+    ListShowKey(view, key)
     return true
 end
 
@@ -651,12 +678,13 @@ function FM.TableTabRows(tabId)
 end
 
 -- The rows of a tab as the table shows them (its search, filters and sort), for the tests; search: a text as if typed
--- into the tab's search box ("" empties it)
-function FM.TableRowsOf(tabId, search)
+-- into the tab's search box ("" empties it); v: as another view shows them
+function FM.TableRowsOf(tabId, search, v)
+    v = v or view
     local tab = TAB_BY_ID[tabId]
     if not tab then return nil end
-    if search ~= nil then view.search[tab.gearOf or tabId] = search ~= "" and search or nil end
-    return BuildRows(tab)
+    if search ~= nil then v.search[tab.gearOf or tabId] = search ~= "" and search or nil end
+    return BuildRows(tab, false, v)
 end
 
 -- Handed on to the files after this one

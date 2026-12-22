@@ -238,20 +238,20 @@ local function World(browses)
         env.FireEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
         env.C_AuctionHouse.SendSearchQuery(itemKey, {}, true)
     end
-    function w.Info() return Plain(FM.TableUI.frame.buyPanel.info:GetText()) end
+    function w.Info() return Plain(FM.TableUI.view.frame.buyPanel.info:GetText()) end
     function w.Row()
         for _, row in ipairs(FM.TableRowsOf("buy")) do
             if row.key then return row end
         end
     end
     function w.Cheapest() return Plain(FM.BUY_COLUMNS[4].text(w.Row())) end
-    function w.Line() return Plain(FM.TableUI.frame.buyBar.line:GetText()) end
+    function w.Line() return Plain(FM.TableUI.view.frame.buyBar.line:GetText()) end
     function w.Button()
-        local buy = FM.TableUI.frame.buyBar.buy
+        local buy = FM.TableUI.view.frame.buyBar.buy
         return Plain(buy:GetText()) .. (buy.enabled == true and "" or " (off)")
     end
-    function w.Press() UI.Fire(FM.TableUI.frame.buyBar.buy, "OnClick") end
-    function w.Refresh() return FM.TableUI.frame.buyPanel.refresh end
+    function w.Press() UI.Fire(FM.TableUI.view.frame.buyBar.buy, "OnClick") end
+    function w.Refresh() return FM.TableUI.view.frame.buyPanel.refresh end
     function w.Note() return (FM.BuyFooterNote():match("%d+ of %d+ checked live")) end
     function w.Sent() return table.concat(ah.sent, ", ") end
     function w.Ends() -- the trace's calls and ends
@@ -451,7 +451,7 @@ local function Goods(w, n)
 end
 
 local function Select(w, key)
-    for _, row in ipairs(w.FM.TableUI.rowsCache) do
+    for _, row in ipairs(w.FM.TableUI.view.rowsCache) do
         if row.key == key then return w.FM.BuySelect(row) end
     end
     error("no row " .. key)
@@ -522,7 +522,7 @@ H.test("Check all: every row once, a second click stops it, so does another list
     local w = World()
     local FM = w.FM
     FM.BuyShowSelection("Five", Goods(w, 5))
-    local button = FM.TableUI.frame.buyControls.checkAll
+    local button = FM.TableUI.view.frame.buyControls.checkAll
     w.Wait(2)
     H.same({ button:GetText(), button.enabled, #w.ah.sent }, { "Check all", true, 1 }, "(the selected row is checked)")
     UI.Fire(button, "OnClick")
@@ -558,7 +558,7 @@ H.test("Check all: one item without an answer does not hold up the rest; what it
     local w = World()
     local FM = w.FM
     FM.BuyShowSelection("Three", Goods(w, 3))
-    local button = FM.TableUI.frame.buyControls.checkAll
+    local button = FM.TableUI.view.frame.buyControls.checkAll
     w.Wait(2)
     FM.SnipePageInTheWay = function() return "sell" end -- Blizzard's Post page of another item
     UI.Fire(button, "OnClick")
@@ -627,7 +627,7 @@ H.test("a variant's panel: its own auctions and how many others; before a check 
     local w = World()
     w.ah.silent = true
     w.Send(Gear(w, GORILLA))
-    local panel = w.FM.TableUI.frame.buyPanel
+    local panel = w.FM.TableUI.view.frame.buyPanel
     local function Lines()
         local out = {}
         for i, frame in ipairs(panel.box.rows) do out[i] = frame.line.state .. (frame.line.unit or frame.line.n) end
@@ -1206,7 +1206,7 @@ H.test("a category searched: its variants as rows at the browse's prices, one se
     FM.GetSettings().buyList = "search"
     FM.OpenTable("buy")
     w.Wait(1)
-    local f = FM.TableUI.frame
+    local f = FM.TableUI.view.frame
     local c = f.buyControls
     H.same({ c.category.enabled, c.searchButton.enabled }, { true, true }, "on at the AH")
     -- the category menu's entries by name, two levels
