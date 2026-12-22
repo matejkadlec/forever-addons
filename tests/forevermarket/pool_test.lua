@@ -1359,7 +1359,7 @@ H.test("pool: an AH mail's name is an item's own name first, else the longest sa
     H.eq(FM.MailKey(keys, nil), nil, "no name")
 end)
 
--- An out book of 1.223: 2 helmets and 3 cloaks on the AH as Ada's book has it, her bags looked at 5 minutes ago. look = when
+-- An out book of 1.224: 2 helmets and 3 cloaks on the AH as Ada's book has it, her bags looked at 5 minutes ago. look = when
 -- a complete look into her mailbox was made (nil: none), held = the units it held
 local function OldOutBook(look, held)
     local FM, _, _, r = Started()
@@ -1445,28 +1445,20 @@ H.test("pool: the units of a sale whose mail is not read yet leave the out book 
     H.eq(OutUnits(r, CLOAK), "1", "the one that runs")
 end)
 
-H.test("pool: of an item with open auctions the repair takes the variants' sale mails the book missed (FRV-929)", function()
-    local function Case(fn)
-        local FM, r = OldOutBook(NOW - 600)
-        Posted(FM, r, HELMET, 2, 5, 8)
-        Invoice(FM, r, "Wild Leather Helmet of the Owl", NOW - 2 * 86400)
-        fn(FM, r)
-        FM.RepairPool(r)
-        return OutUnits(r, HELMET)
-    end
-    H.eq(Case(function() end), "1", "one sold as a variant")
-    H.eq(Case(function(FM, r) Invoice(FM, r, "Wild Leather Helmet of Agility", NOW - 20 * 86400) end), "1", "a sale from before the pool")
-    H.eq(Case(function(FM, r) Invoice(FM, r, "Wild Leather Helmet", NOW - 86400) end), "1", "a sale by its plain name left the book at once")
-    H.eq(Case(function(FM, r) Invoice(FM, r, "Wild Leather Helmet of Agility", NOW - 86400, "buyer") end), "2",
-        "a variant bought may have come in as one back from the AH")
-    H.eq(Case(function(FM, r) List(FM, r, NOW - 1200, { [HELMET] = 2 }) end), "2", "both are listed")
-    H.eq(Case(function(FM, r)
-        List(FM, r, NOW - 7200, { [HELMET] = 2 })
-        Invoice(FM, r, "Wild Leather Helmet of Agility", NOW - 3600)
-    end), "1", "both were listed, one has sold since")
+H.test("pool: the repair takes nothing of an item with an open auction, whatever sale mails were read (FRV-929)", function()
+    -- a helmet that was up before the pool started sold that day: its unit was never in the out book, so its mail tells
+    -- nothing of the two posted 5 h ago
+    local FM, r = OldOutBook(NOW - 600)
+    Posted(FM, r, HELMET, 2, 5, 8)
+    Invoice(FM, r, "Wild Leather Helmet of the Owl", r.pool.Ada.t + 6 * 3600)
+    Invoice(FM, r, "Wild Leather Helmet of Agility", NOW - 2 * 86400)
+    List(FM, r, NOW - 1200, {})
+    local before = r.pool.Ada.out[HELMET]
+    FM.RepairPool(r)
+    H.eq(r.pool.Ada.out[HELMET], before, "both stay")
 end)
 
-H.test("pool: without a complete look into the mailbox the repair takes only the variants' sale mails (FRV-929)", function()
+H.test("pool: without a complete look into the mailbox the repair takes nothing (FRV-929)", function()
     local partial, p = OldOutBook()
     Reading(partial, p, NOW - 600, {}, nil, true)
     local early, e = OldOutBook(NOW - 600)
@@ -1477,9 +1469,8 @@ H.test("pool: without a complete look into the mailbox the repair takes only the
         Posted(FM, r, HELMET, 2, 72, 24)
         Posted(FM, r, CLOAK, 3, 72, 24)
         Invoice(FM, r, "Wild Leather Helmet of the Owl", NOW - 2 * 86400)
-        Invoice(FM, r, "Battleforge Cloak", NOW - 2 * 86400)
-        H.eq(FM.RepairPool(r), 1, name .. ": one line mended")
-        H.eq(r.pool.Ada.out[HELMET], "1|1000|" .. (NOW - 3 * 86400) .. "|b:" .. (NOW - 4 * 86400) .. ":1:1000", name .. ": one sold")
-        H.eq(OutUnits(r, CLOAK), "3", name .. ": the cloaks stay")
+        H.eq(FM.RepairPool(r), 0, name .. ": no line mended")
+        H.eq(r.poolRepair, 3, name .. ": marked")
+        H.eq(OutUnits(r, HELMET) .. " " .. OutUnits(r, CLOAK), "2 3", name .. ": all stay")
     end
 end)

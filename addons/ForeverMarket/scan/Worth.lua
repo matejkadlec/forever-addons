@@ -68,7 +68,7 @@ local table_sort = table.sort
 -- auction's share of its post's deposit, so they hold more than the ones before; a new rule would drop every reading
 -- before it from the Profit tab, while the step onto the first of them is a rise the guard judges like any other.
 -- 1.216.0 (FRV-827) keeps "c4" as well: a 2h post without paid and calc counts its deposit as the AH rounds it, less than
--- 1c an auction from the quarter of the 8h one it was. 1.224.0 (FRV-929) keeps "c4" once more: its readings also hold the
+-- 1c an auction from the quarter of the 8h one it was. 1.225.0 (FRV-929) keeps "c4" once more: its readings also hold the
 -- won auctions of gear with a random suffix at what they cost, a rise by a purchase, as the guard expects one
 local RULE = "c4"
 FM.HELD_RULE = RULE

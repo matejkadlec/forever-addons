@@ -3766,7 +3766,7 @@ end
 -- last seen (scan/Worth.lua reads it at every MAIL_INBOX_UPDATE; cash on delivery mail is not yours until paid and
 -- never counts) plus its AH purchases after that look (the purchase log, trade/Cost.lua: they wait in the mail;
 -- without any reading the purchases since login, as scan/Worth.lua counts them) and what your other characters mailed
--- to it (R.sent, FRV-907: until 1.223 those units were in nobody's stock until the mailbox was opened, and a plan made
+-- to it (R.sent, FRV-907: until 1.224 those units were in nobody's stock until the mailbox was opened, and a plan made
 -- before bought them again). A mail taken out leaves the reading
 -- at the MAIL_INBOX_UPDATE that comes with it while its units enter your bags, so no unit counts in both; a purchase
 -- counts once, on its way, until a look finds it in the mailbox.

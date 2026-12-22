@@ -14,7 +14,7 @@
 --     units as the bags rose, the rest at the next look
 --   * units of the product taken out of the mail while its batch is open are no crafted units (FRV-905): they come back
 --     at their own cost, a purchase at its price, and the crafted unit costs what its craft cost. A line written before
---     1.224.0 that counted them gives only the units its crafts can make (the schematic's most, not known for Cooking)
+--     1.225.0 that counted them gives only the units its crafts can make (the schematic's most, not known for Cooking)
 --   * the line's format is unchanged ("key:units:copper:held" per material)
 --   * while the pool has not started, the lots of the logs as before
 --   * the one-time repairs of the craft log replay the purchase log's lots: they leave every line from the bucket's
@@ -342,7 +342,7 @@ H.test("craft pool: a purchase collected while the item is crafted enters by its
     H.eq(FM.PoolOf(BRACERS).cost, 2400 + 10000 + 1200, "and the crafted one at its materials")
 end)
 
-H.test("craft pool: a line of before 1.224.0 with more units than its crafts make gives only those (FRV-905)", function()
+H.test("craft pool: a line of before 1.225.0 with more units than its crafts make gives only those (FRV-905)", function()
     local function Old(prof, most, units)
         local FM, env, state, r = Session(nil)
         state.Look()

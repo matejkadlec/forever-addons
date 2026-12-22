@@ -415,12 +415,12 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       or held before the pool started; the Sell
       and Auctions tabs' Profit) and the cost section read the same pool, so the item tooltip, Picks and the tabs
       agree.
-    * **An AH mail names gear by its variant** (1.224, FRV-929, `FM.MailKey` in core/Store.lua): "Wild Leather Helmet of
+    * **An AH mail names gear by its variant** (1.225, FRV-929, `FM.MailKey` in core/Store.lua): "Wild Leather Helmet of
       the Owl", while the saved names (`names`) hold one name per item ID, without a suffix. Such a mail is its item's:
       an item's own name comes first (an item really named so is never taken for a variant of another), else the longest
       saved name that the mail's name goes on from after a space, only of a weapon or armor ("Runecloth Bag", not saved
       yet, is no Runecloth). Every reader of the mails goes by it: this pool, the Profit tab (lots, sales, expired
-      deposits), the auctions you hold, the item history and the posts' real deposits. Until 1.223 a variant's mail matched
+      deposits), the auctions you hold, the item history and the posts' real deposits. Until 1.224 a variant's mail matched
       no item: its sale left the units in the out book for good, its won auction entered as a looted unit at no cost, its
       sale had no cost and the item history did not show it. What entered at no cost then stays so: a pool cannot be
       replayed.
@@ -436,14 +436,14 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       purchases of it leave. Covered units stay from a vendor at the part's price, the rest keep nothing of its
       cost. Parts from before the log, and the start's, stay as they were. In the maintainer's data of 2026-12-11: Elfiehu's 17 Roasted Quail and Shapri's Refreshing
       Spring Water (the Black Lotus had been posted and sold by then).
-    * **The repair of 1.224** (once per realm bucket, `poolRepair` = 3, FRV-929): units in the out book that can no longer
+    * **The repair of 1.225** (once per realm bucket, `poolRepair` = 3, FRV-929): units in the out book that can no longer
       be on the AH go, with their share of every origin: the sold variants above, and units taken from the mail while the
       item was crafted (below, FRV-905). An auction sends its last mail at its end at the latest, a sale's up to 2 hours
       later. So of an item whose auctions had all sent theirs before your last complete look into the mailbox, a line keeps
-      only what the mailbox held then. Of any other item, and without such a look (or when your bags were not looked at
-      after it), only the units of its variants' sale mails since the pool started go, less those of its variants you won,
-      and never below what the newest list of your auctions still holds. The pools stay as they are. On the maintainer's
-      data of 2026-12-22: 28 of 54 lines.
+      only what the mailbox held then. Every other line stays, and so does a character's whole out book without such a look
+      (or when its bags were not looked at after it): a sale mail alone does not tell whether its unit was ever in the out
+      book. A line that stays goes 30 days after the item's last post. The pools stay as they are. On the maintainer's data
+      of 2026-12-22: 28 of 54 lines.
     * Per character, like the purchases; what your other characters hold is not in it.
   * **The purchase log**: every AH purchase, the sniper's too, at what it really cost (per character; `R.buys`
       "t,key,qty,total,char", kept a year, a line before 1.15.5 without a character is read as its writer's, see
@@ -466,10 +466,10 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     units per craft), and a batch that ends writes at least its crafts x the recipe's least units per craft (a unit
     still on its way when the next craft closed it), so Create All batches, multi-unit recipes and random amounts
     count as they came out, and units posted, mailed or sold or materials bought while it runs are no part of it.
-    Nor are units of the product taken out of the mail (1.224, FRV-905): a rise while the mailbox is open, or within 2
+    Nor are units of the product taken out of the mail (1.225, FRV-905): a rise while the mailbox is open, or within 2
     seconds of its closing, counts only as far as the crafts done need it at the recipe's least units per craft, so a
     craft that finishes there has its unit; an extra unit of Master Chef that comes right then is not told from mail.
-    Until 1.223 they counted as made: 2 cancelled Gloves of the Greatfather collected while a third was crafted
+    Until 1.224 they counted as made: 2 cancelled Gloves of the Greatfather collected while a third was crafted
     (2026-12-20) made a line of 3 units from 1 craft, each at a third of its materials, and the next 2 gloves came in at
     that third too. Such lines stay as written, but the pool takes no more units from one than its crafts can make (the
     schematic's `quantityMax`; not known for Cooking, where Master Chef adds units, and a profession no recipe list tells).
@@ -2261,7 +2261,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     character's mail counts as bags and bank do, the units in its mailbox as last seen (read at every look into it;
     a cash on delivery mail not until it is paid) plus its AH purchases after that look (the purchase log: they wait
     in the mail; without any look, the purchases since login) plus what your other characters mailed to it that no
-    look has shown yet (1.224, FRV-907, `sent`, at most 30 days old; until 1.223 those units were in nobody's stock from
+    look has shown yet (1.225, FRV-907, `sent`, at most 30 days old; until 1.224 those units were in nobody's stock from
     the mailing until the mailbox was opened, and a plan made before bought them again; after a look that did not show
     all mail, only what was sent after it, since the look may hold the rest). Until 1.89 a purchase was nobody's until you took it
     out of the mailbox while its gold was already gone, so a plan made again in between (Auto-refresh, Refresh, a deep
@@ -6032,7 +6032,7 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
   left out, also counted when its mail was read) and the deposits paid at posting.
 * **What you hold from the AH counts at what it cost you** (1.38, FRV-106, trade/Basis.lua; the usual AH price until
   1.37). The logs are replayed into lots:
-  * a purchase (`buys`, or a won auction's mail, also of a variant with a suffix since 1.224, FRV-929: `FM.MailKey`) is a
+  * a purchase (`buys`, or a won auction's mail, also of a variant with a suffix since 1.225, FRV-929: `FM.MailKey`) is a
     lot of its units at its price
   * a craft (`crafts`, the craft log) takes its materials from their lots, the oldest first, and makes a lot of its
     product at what they cost. Units of a material beyond your lots (skinned, looted, from a vendor: the craft line
@@ -7415,11 +7415,10 @@ Picks skip).
   parts were left as they were. 2 (1.140.2, FRV-492): every `v` part of the pools and the out book whose `t` is not
   older than the bucket's first `vendor` line keeps as many units as the recorded purchases of the item cover (pools
   first, then the out book; the character's own purchases first, then what all characters' purchases leave, for units
-  mailed between them; characters and items in name order) at its price; the rest join the `l` part at no cost. 3 (1.224,
+  mailed between them; characters and items in name order) at its price; the rest join the `l` part at no cost. 3 (1.225,
   FRV-929): an `out` line of an item whose `posts` had all ended and sent their mail before the last complete mailbox
-  reading (`mailboxFull`) keeps at most the units that reading held (`mailbox`); of any other line the units of the sale
-  mails of variants with a suffix go (`invoices`, not below the units in `owned`). Its parts and cost are scaled to what
-  stays, an empty line goes. A bucket marked 3 or higher is left alone
+  reading (`mailboxFull`) keeps at most the units that reading held (`mailbox`), its parts and cost scaled to what stays,
+  an empty line gone; every other line stays. A bucket marked 3 or higher is left alone
 * `buys` `t,key,qty,total,char` commodity purchases (epoch seconds, a year; no `char` before 1.15.5: such a line is
   read as the line of the character whose own log line is nearest in time, `FM.BuyOwner`, FRV-230). Mended once per
   bucket (FRV-102, `buysRepair` = 2 since 1.36.5, the counts in `buysRepaired` = { t, fixed, added, capped, crafts },
@@ -7508,7 +7507,7 @@ Picks skip).
   the item's own pick. A batch without an entry counts for the item's own pick, as all did before; an entry goes with its
   line of the log
 * `crafts` `t,key,units,crafts,char,spell,mats` the craft log (1.21): one line per Create / Create All batch, t =
-  its start (epoch seconds), key = the product, units made (until 1.223 with the units taken from the mail meanwhile,
+  its start (epoch seconds), key = the product, units made (until 1.224 with the units taken from the mail meanwhile,
   FRV-905), crafts done, char = the crafting character, spell =
   the recipe ID; `mats` = `key:units:copper:held` per material joined by `/`, copper = the used units' basis at the
   craft (empty when one of them had no price: lines written before 1.105, since then looted materials cost nothing), held = the units of it you held before the batch; newest last, a year
