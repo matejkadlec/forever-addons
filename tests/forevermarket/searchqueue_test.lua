@@ -444,7 +444,8 @@ H.test("FM.SearchKind: the bag item at the open AH, the stack size, gear, the sa
     stacks = true
     H.eq(Kind("2318", loc), "i ah", "and for one sold per auction")
     status = 0
-    H.eq(Kind("2318", loc), "c stack waits", "its data not loaded: the next source, and the AH has not told")
+    H.eq(Kind("2318", loc), "i ah", "its data not loaded: what the AH told of it before (FRV-933)")
+    H.eq(Kind("2319", loc), "c stack waits", "an item it never told: the next source, and the AH has not told")
     status = 1
     FM.ahOpen = false
     H.eq(Kind("2318", loc), "c stack", "the AH closed: not asked")

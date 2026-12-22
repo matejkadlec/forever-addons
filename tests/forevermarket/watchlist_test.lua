@@ -85,7 +85,7 @@ H.test("watchlist: its cells, its entry in Items' dropdown, footer and status li
     H.eq(FM.ItemsListLabel("favs"), "Favorites (2)", "the ignored hat left out")
     H.eq(FM.ItemsListLabel("all"), "All items", "All items has no count")
     H.eq(Plain(FM.TableFooterText(2, "watch")),
-        "2 watched  ·  0 met  ·  hold Shift over the search box and the dropdown for their tips",
+        "2 watched  ·  0 met  ·  hold Shift over a button, box or dropdown for its tip",
         "the footer")
     H.eq(Plain(FM.WatchStatusText()), "checked just now (search)", "the status line")
     env.clock = env.clock + 50 * 60

@@ -56,7 +56,7 @@ local function Tabs(env, labels, groups, charWidth, side, hidden)
     return { Tabs = tabs }
 end
 
-local TODAY = { "Picks", "Craft", "Flip", "FM Buy", "FM Sell", "FM Auctions", "Learn", "Farm", "Upgrades", "Profit", "Items" }
+local TODAY = { "Picks", "Craft", "Flip", "Buying", "Selling", "Cancelling", "Learn", "Farm", "Upgrades", "Profit", "Items" }
 local TODAY_GROUPS = { "market", "market", "market", "ah", "ah", "ah", "character", "character", "character", "overview", "overview" }
 
 H.test("tabs: eleven tabs in four groups, a new tab is one entry", function()
@@ -132,7 +132,7 @@ H.test("tabs: under the window, a group's tabs against each other, 3 + 14 px bet
     H.same({ tabs[2].anchor[1], tabs[2].anchor[2] == tabs[1], tabs[2].anchor[3], tabs[2].anchor[4] }, { "TOPLEFT", true, "TOPRIGHT", 0 },
         "within a group: right against the tab before (FRV-333)")
     H.eq(tabs[4].anchor[4], 17, "between groups: 3 + 14 px")
-    H.eq(tabs[6].width, #"FM Auctions" * 6 + 20, "as wide as its text")
+    H.eq(tabs[6].width, #"Cancelling" * 6 + 20, "as wide as its text")
     H.eq(tabs[3].width, 44, "Flip too")
     H.eq(width <= 938, true, "the row ends inside the window")
     H.eq(f.tabPadding, 0, "the template's own resizes take the same padding")
@@ -200,7 +200,7 @@ H.test("tabs: today's eleven tabs and Invest in Market stay one row inside the w
     end
 end)
 
-H.test("tabs: every tab on by default; FM Buy, FM Sell and FM Auctions are never tabs of the strip", function()
+H.test("tabs: every tab on by default; Buying, Selling and Cancelling are never tabs of the strip", function()
     local FM = Load()
     for _, t in ipairs(FM.TableTabs) do H.eq(FM.TableTabChecked(t.id), true, t.id .. " checked") end
     for _, open in ipairs({ false, true }) do

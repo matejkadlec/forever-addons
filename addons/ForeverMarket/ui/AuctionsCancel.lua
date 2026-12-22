@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- Cancelling your auctions from FM Auctions (FRV-51, on FRV-136's tab, ui/Auctions.lua): a ban icon in the Cancel
+-- Cancelling your auctions from Cancelling (FRV-51, on FRV-136's tab, ui/Auctions.lua): a ban icon in the Cancel
 -- column of each running row and a bar above the list with Undercut scan and Cancel undercut. Its frames, texts and
 -- clicks are FM fields here (the marketplace's files in ui/table/ have only the lines that call them). Loaded after
 -- ui/Auctions.lua, before ui/table/. Only the idea of Auctionator's Cancelling tab, none of its code (All Rights
@@ -308,7 +308,7 @@ local function ScanClicked()
     end
 end
 
--- The pointer is over a row of FM Auctions (the rows lie one under the other, no gap between them); the rows of the
+-- The pointer is over a row of Cancelling (the rows lie one under the other, no gap between them); the rows of the
 -- marketplace have such an icon too, never shown
 local function ListHovered()
     if not (FM.AHPageShown and FM.AHPageShown() == "auctions") then return false end
@@ -418,7 +418,7 @@ local function Tip(widget, title, lines)
         GameTooltip:AddLine(title)
         for _, line in ipairs(lines(self)) do GameTooltip:AddLine(line, 1, 1, 1, true) end
         GameTooltip:Show()
-    end, "hover")
+    end, "shift")
 end
 
 -- A round texture of the icon: a white square under the round portrait mask (ui/Chart.lua's dots)

@@ -15,7 +15,7 @@ local _, FM = ...
 --     AUCTION_HOUSE_PURCHASE_COMPLETED for that auction, the AH's error or 10 s without either. An auction the server no
 --     longer has is not offered again, even while the AH still lists it
 --   * The game blocking PlaceBid (ADDON_ACTION_BLOCKED naming ForeverMarket) turns Buy off until /reload and offers the
---     item on the FM Buy tab (its Selection list, FM.BuyShowSelection, FRV-503; with that tab hidden in the AH's own search,
+--     item on the Buying tab (its Selection list, FM.BuyShowSelection, FRV-503; with that tab hidden in the AH's own search,
 --     FRV-738), as a listing that cannot be told apart does
 --   * No log line of its own: the "Auction won" mail books the purchase (scan/Ledger.lua), equipping it marks it as
 --     your gear (scan/Worth.lua FM.CheckGear)
@@ -46,11 +46,11 @@ local STATE_TEXT = {
     bought = GREEN .. "Bought. It arrives by mail.|r",
     nobuyanswer = ORANGE .. "No answer from the Auction House: check your mail before buying again.|r",
     refused = ORANGE .. "Not bought: the Auction House no longer has this listing. Look it up again for the next one.|r",
-    blocked = RED .. "The game did not let the AddOn buy: the FM Buy tab opens it at the Auction House.|r",
+    blocked = RED .. "The game did not let the AddOn buy: the Buying tab opens it at the Auction House.|r",
     blockedNoBuy = RED .. "The game did not let the AddOn buy: search it and buy it in the Auction House's own window.|r",
     combat = ORANGE .. "Not in combat: buy it once the fight is over.|r",
     failed = RED .. "The Auction House could not be asked for this listing.|r",
-    unknown = ORANGE .. "This listing cannot be told apart from the item's other suffixes: look for it on the FM Buy tab.|r",
+    unknown = ORANGE .. "This listing cannot be told apart from the item's other suffixes: look for it on the Buying tab.|r",
     unknownNoBuy = ORANGE .. "This listing cannot be told apart from the item's other suffixes: search for it at the Auction House.|r",
 }
 
@@ -103,7 +103,7 @@ local function Render()
     window.line2:SetText(line2)
     B.buyEnabled = CanBuy()
     window.buy:SetEnabled(B.buyEnabled)
-    window.search:SetText(FM.BuyTabOn() and "Show on FM Buy tab" or "Search at the AH")
+    window.search:SetText(FM.BuyTabOn() and "Show on Buying tab" or "Search at the AH")
     window.search:SetShown(FM.PurchaseBlocked() or B.state == "unknown")
 end
 

@@ -231,32 +231,8 @@ local function StatusText()
 end
 FM.TableStatusText = StatusText -- for the tests
 
--- What of a tab waits for Shift (FRV-186): the elements of the "shift" kind it shows (the search box on every tab,
--- Picks' budget row, Amount inputs and checkboxes, the Rarities dropdown of Picks, Craft, Flip and Learn (FRV-278,
--- FRV-290), the row filters of Craft, Learn and Flip (FRV-326), the character and profession dropdowns (FRV-622))
-local function ShiftHint(tab)
-    -- Upgrades: the search box and the Level boxes, Rarities, Slots and Spec, Upgrade, BIS, BCS and Set (FRV-203, FRV-244, FRV-289, FRV-605)
-    -- Items' lists (FRV-328): the search box and the list's dropdown; Favorites and Ignored also the Marketplace / Gear
-    -- dropdown (FRV-207), in both views
-    if tab.favs then return "  ·  hold Shift over the search box and the dropdowns for their tips" end
-    if tab.watch then return "  ·  hold Shift over the search box and the dropdown for their tips" end
-    if tab.picks or tab.upgrades then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
-    if tab.sell then return "  ·  hold Shift over inputs and the dropdown for their tips" end -- the post bar (FRV-50)
-    -- Buy: the search box, Recent, List, Only what is left to buy and the bar's inputs (FRV-97)
-    if tab.buy then return "  ·  hold Shift over inputs, dropdowns and the checkbox for their tips" end
-    -- Craft and Learn: the search box, Rarities (FRV-278; Learn's since 1.80, FRV-290), their row filters (FRV-326), the
-    -- profession and the character (FRV-622)
-    if tab.crafts or tab.learn then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
-    -- Level up: the search box, its list dropdown, Target skill, Vendor only, the mode (FRV-629), the profession and the
-    -- character (FRV-539)
-    if tab.levelUp then return "  ·  hold Shift over inputs, dropdowns and the checkbox for their tips" end
-    -- Flip: the search box, Rarities, its three checkboxes (FRV-326)
-    if tab.id == "flips" then return "  ·  hold Shift over inputs, dropdowns and checkboxes for their tips" end
-    -- Farm: the search box, Zone, By zone and Only what I measured (FRV-701, FRV-702)
-    if tab.farm then return "  ·  hold Shift over inputs, the dropdown and the checkboxes for their tips" end
-    if tab.database then return "  ·  hold Shift over inputs and dropdowns for their tips" end
-    return "  ·  hold Shift over the search box for its tip"
-end
+-- What waits for Shift, the same words on every tab (FRV-186, FRV-937): each has buttons and boxes of the "shift" kind
+local SHIFT_HINT = "  ·  hold Shift over a button, box or dropdown for its tip"
 
 -- The rows a tab shows, for the footer: first, last and how many there are. The list's own (ui/table/List.lua: the rows
 -- more than half in view) while it holds this tab's rows; else from the top (the tests: the stubs cannot build it).
@@ -374,13 +350,13 @@ FM.TableLearnUnseenText = LearnUnseenText -- for the tests
 
 -- The line at the bottom (FRV-27: state only, never cut short): the rows shown, what is hidden (outliers, the tab's
 -- filters), Farm's level and kills/h, and last the hint how tooltips show (FRV-155, FRV-186: "hold Shift over ... for
--- their tips", only with the setting on). What each tab is and how its numbers are worked out is its tab button's
+-- its tip", only with the setting on). What each tab is and how its numbers are worked out is its tab button's
 -- tooltip (ui/table/Tabs.lua TabTip). Before the first snapshot: the first-scan text in short (FRV-415). tab: the tab
 -- v shows (the marketplace's when nil) unless another is given (the tests)
 local function FooterText(total, tab, v)
     v = v or view
     tab = tab or CurrentTab(v)
-    local hint = TipsOnHover() and "" or ShiftHint(tab)
+    local hint = TipsOnHover() and "" or SHIFT_HINT
     local trade = FM.trade
     if trade and trade.empty then return FirstScanText(true) end
     local first, last, count = ShownRange(v, tab, total)

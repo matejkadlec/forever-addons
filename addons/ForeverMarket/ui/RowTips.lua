@@ -129,14 +129,14 @@ FM.ROW_TIP_TABS = {
             tip = "What is listed, what circulates in 8h and 24h, your sales, today's price and how fresh the listings are." },
         { id = "picks", label = "Picks", default = true, tip = "Whether the item is in the picks, and why not." },
     } },
-    { id = "buy", label = "FM Buy", group = "ah", note = "Its listings against the price you buy up to: no sections." },
-    { id = "sell", label = "FM Sell", group = "ah", sections = {
+    { id = "buy", label = "Buying", group = "ah", note = "Its listings against the price you buy up to: no sections." },
+    { id = "sell", label = "Selling", group = "ah", sections = {
         { id = "market", label = "Market", default = true,
             tip = "Others' listings, the usual price, your cheapest and how old the prices are." },
         { id = "listing", label = "Listing", default = true,
             tip = "The price to list at, the deposits, how long it takes to sell, how your last listings sold and your profit." },
     } },
-    { id = "auctions", label = "FM Auctions", group = "ah", sections = {
+    { id = "auctions", label = "Cancelling", group = "ah", sections = {
         { id = "market", label = "Market", default = true,
             tip = "A running auction: the units of others at your price, the price to list at again, when it sells and how old that view is." },
         { id = "money", label = "Money", default = true,

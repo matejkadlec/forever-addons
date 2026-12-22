@@ -185,8 +185,8 @@ local function PriceRow(w, label, y, tip)
     row.breakEven:SetPoint("LEFT", row.usual, "RIGHT", 4, 0)
     Tip(row.check, label, tip)
     for _, b in ipairs(row.money.boxes) do Tip(b, label, tip) end
-    Tip(row.usual, "usual", "Fills in the item's usual price: the median of its daily lows of the last 7 days.", "hover")
-    Tip(row.breakEven, "break-even", "Fills in the item's break-even, the dashed line of its history: the Min. price of a craft you know, else what you paid for it, else the Min. price of a craft you could learn.", "hover")
+    Tip(row.usual, "usual", "Fills in the item's usual price: the median of its daily lows of the last 7 days.", "shift")
+    Tip(row.breakEven, "break-even", "Fills in the item's break-even, the dashed line of its history: the Min. price of a craft you know, else what you paid for it, else the Min. price of a craft you could learn.", "shift")
     CheckOnInput(row.money.boxes, row.check)
     return row
 end
@@ -535,9 +535,9 @@ local function Create()
     w.snipe:SetHeight(22)
     w.snipe:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", -PAD, 12)
     w.snipe:Hide()
-    Tip(w.snipe, "Snipe at this price", "Puts the item into the sniper with the price of Drops to as its buyout, or sets that buyout when the sniper has it already (a paused one snipes again); its max. units and what it bought stay. An item without max. units asks for them first (Settings > Sniper > Max units).", "hover")
-    Tip(w.save, "Save", "Saves the watch and checks it at once against the newest prices; after that, after every " .. FM.IfFeed("deep scan, feed import and search", "deep scan and search") .. " of the item. One chat line per check, at most one per watch in the quiet time (settings).", "hover")
-    Tip(w.pause, "Pause", "A paused watch stays in the list and keeps its price current, but is never met and says nothing until you resume it.", "hover")
+    Tip(w.snipe, "Snipe at this price", "Puts the item into the sniper with the price of Drops to as its buyout, or sets that buyout when the sniper has it already (a paused one snipes again); its max. units and what it bought stay. An item without max. units asks for them first (Settings > Sniper > Max units).", "shift")
+    Tip(w.save, "Save", "Saves the watch and checks it at once against the newest prices; after that, after every " .. FM.IfFeed("deep scan, feed import and search", "deep scan and search") .. " of the item. One chat line per check, at most one per watch in the quiet time (settings).", "shift")
+    Tip(w.pause, "Pause", "A paused watch stays in the list and keeps its price current, but is never met and says nothing until you resume it.", "shift")
 
     tinsert(UISpecialFrames, NAME) -- guide: window.esc
     if FM.LayerRegister then FM.LayerRegister(w, "market", false, Place) end

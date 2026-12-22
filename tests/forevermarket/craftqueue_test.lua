@@ -344,7 +344,7 @@ H.test("craft queue: the tooltip's hints, and with Forever Craft Queue off one l
     H.eq(hints:find("Ctrl+LMB: add the plan's 37 to the craft queue", 1, true) ~= nil, true, "what it adds: " .. hints)
     FM.ahOpen = true
     hints = Hints(w, M.BELT)
-    H.eq(hints:find("LMB: buy it on the FM Buy tab", 1, true) ~= nil, true, "the AH open: " .. hints)
+    H.eq(hints:find("LMB: buy it on the Buying tab", 1, true) ~= nil, true, "the AH open: " .. hints)
     H.eq(hints:find("profession window", 1, true), nil, "no recipe on a click")
     H.eq(Hints(w, M.BOOTS):find("Ctrl+LMB", 1, true), nil, "nothing to queue: no hint")
     w.q.env.ForeverCraftQueueSettings.enabled = false

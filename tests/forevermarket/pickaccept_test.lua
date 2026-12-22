@@ -1,7 +1,7 @@
 -- ForeverMarket trade/PickState.lua, trade/Picks.lua, ui/table/*.lua: a pick you act on is accepted, its Amount shows the
 -- progress to its goal, a completed one leaves (FRV-626). Rules (the maintainer's ticket, 2026-12-14):
 --   * accepted by: Add plan to sniper (menu, Shift+click with or without the AH open), a click that opens it on the
---     Buy tab, Show on FM Buy tab, a purchase of one of its materials, a craft of its product, its recipe learned, a purchase of
+--     Buy tab, Show on Buying tab, a purchase of one of its materials, a craft of its product, its recipe learned, a purchase of
 --     its item at the AH (an AH flip) or from a vendor (a vendor flip), a post of its item (a Stock pick)
 --   * accepted = frozen (FRV-404): its target stays while the rest of the plan updates, also over a reload; Unfreeze
 --     gives it back to the plan and keeps its progress
@@ -212,7 +212,7 @@ H.test("accept: Shift+click and Add plan to sniper, with or without the AH open 
     H.same({ #w.sent, w.Pick("201").accepted }, { 0, nil }, "the sniper off: nothing")
 end)
 
-H.test("accept: a click that opens it on the Buy tab, Show on FM Buy tab (FRV-626)", function()
+H.test("accept: a click that opens it on the Buy tab, Show on Buying tab (FRV-626)", function()
     local w = World()
     local opened
     w.FM.BuyShowPlan = function(key) opened = key return true end
@@ -231,9 +231,9 @@ H.test("accept: a click that opens it on the Buy tab, Show on FM Buy tab (FRV-62
     H.eq(w.Pick("201").accepted, nil, "the Buy tab hidden: not accepted")
     local shown
     w.FM.BuyShowSelection = function(title) shown = title return true end
-    w.Menu("201")["Show on FM Buy tab"].fn()
+    w.Menu("201")["Show on Buying tab"].fn()
     H.eq(shown, w.FM.GetName("201"), "shown on the Buy tab")
-    Accepted(w, "201", "Show on FM Buy tab")
+    Accepted(w, "201", "Show on Buying tab")
 end)
 
 H.test("accept: a purchase of a material, of a flip's item, from a vendor, a craft, a post, a recipe learned (FRV-626)", function()

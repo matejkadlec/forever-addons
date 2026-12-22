@@ -1609,8 +1609,10 @@ local function BuyPageItem()
 end
 
 -- Blizzard shows a commodity's Sell page, or the Buy page of an item that is not sniped: its list reads the
--- results of its own item and resets on every new result, so our searches would empty it ("sell" / "buy")
+-- results of its own item and resets on every new result, so our searches would empty it ("sell" / "buy"). Our Selling page
+-- shows ("selling", FRV-933): every search keeps the AH busy for about half a second, and Post would go grey each time
 local function BlizzardPageInTheWay()
+    if FM.AHPageShown and FM.AHPageShown() == "sell" then return "selling" end
     local ah = _G.AuctionHouseFrame
     if type(ah) ~= "table" then return nil end
     if Shown(ah.CommoditiesSellFrame) then return "sell" end
@@ -1836,8 +1838,9 @@ local function CountWatches(b)
 end
 
 -- A Blizzard page whose list a search of another item would replace: any Buy or Sell page, its Auctions tab (the
--- sniper's own pause lets the Buy page of a sniped item be, where it searches that item only)
+-- sniper's own pause lets the Buy page of a sniped item be, where it searches that item only); and our Selling page
 local function WatchPageShown()
+    if FM.AHPageShown and FM.AHPageShown() == "sell" then return true end
     local ah = _G.AuctionHouseFrame
     if type(ah) ~= "table" then return false end
     return Shown(ah.CommoditiesBuyFrame) or Shown(ah.ItemBuyFrame) or Shown(ah.CommoditiesSellFrame)
@@ -3187,7 +3190,9 @@ function FM.SnipeStatus()
     end
     if DeepScanBusy() then return "Paused while the deep scan runs.", "paused" end
     local page = BlizzardPageInTheWay()
-    if page == "sell" then
+    if page == "selling" then
+        return "Paused while Selling shows, so that Post stays ready. Another tab goes on.", "paused"
+    elseif page == "sell" then
         return "Paused while the AH shows a Sell page. Go back to the item list.", "paused"
     elseif page == "buy" then
         return "Paused while the AH shows the Buy page of an item you don't snipe. Go back to the item list.", "paused"

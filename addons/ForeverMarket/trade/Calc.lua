@@ -4685,7 +4685,7 @@ function FM.PickHours(key)
     return nil
 end
 
--- The length the Sell tab starts an item's post with (FRV-599): Settings > Marketplace > "Sell tab length", on Automatic
+-- The length the Sell tab starts an item's post with (FRV-599): Settings > Marketplace > "Selling tab length", on Automatic
 -- the one of its pick on the Picks tab (FRV-830: its Expected and the plan's deposits count on it), without a pick
 -- the rule above for o, the row's listing (FRV-828). Only the Sell tab reads it: the plan, Min. price and Expected do not
 -- follow the setting. The same three values; no why where the setting chose, { pick = its hours } where the pick did

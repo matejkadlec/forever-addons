@@ -176,14 +176,14 @@ local function EachState(FM, env, fn)
     end
     -- the pages in the Auction House window (FRV-806, FRV-808), the marketplace closed: each with a long row
     T.view.frame:Hide()
-    H.eq(FM.AHTabSelect("buy"), true, "(FM Buy)")
+    H.eq(FM.AHTabSelect("buy"), true, "(Buying)")
     env.Settle()
     local page = FM.AHPageView("buy")
-    fn("FM Buy")
+    fn("Buying")
     page.rowsCache = { { key = KEY, id = KEY, name = LONG, group = "plan", groupTitle = LONG, need = 99999, upTo = 99999999, listed = 99999,
         cheapest = 99999999, live = true } }
     T.Render(page)
-    fn("FM Buy, a long row")
+    fn("Buying, a long row")
     for _, id in ipairs({ "sell", "auctions" }) do
         H.eq(FM.AHTabSelect(id), true, "(" .. id .. ")")
         env.Settle()

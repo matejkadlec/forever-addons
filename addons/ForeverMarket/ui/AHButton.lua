@@ -5,7 +5,7 @@ local _, FM = ...
 -- not over, the tooltip says why), "FM: table" opens the market table. A part that is off has no button, and
 -- "Show the FM: buttons on the Auction House window" off hides all three (FRV-596, FM.AHButtonShown).
 -- The marketplace's search in Blizzard's own Auction House window (FM.SearchAtAH), where a click on a row goes while the
--- FM Buy tab is hidden (FRV-738; the search of every click until FRV-503): the query Enter in its search box sends (FRV-762).
+-- Buying tab is hidden (FRV-738; the search of every click until FRV-503): the query Enter in its search box sends (FRV-762).
 
 ---------------------------------------------------------------- the search in Blizzard's window
 
@@ -231,7 +231,7 @@ local function SearchAuctionator(entries)
     return #names
 end
 
--- What the clicks and buttons that lead to the FM Buy tab do without it (FRV-738): the entries searched by Auctionator while
+-- What the clicks and buttons that lead to the Buying tab do without it (FRV-738): the entries searched by Auctionator while
 -- its tabs are used, else in Blizzard's list of the Auction House window, the chat saying why when that cannot be. Returns
 -- how many items it searched, nil for none
 function FM.SearchAtAH(entries)
@@ -370,7 +370,7 @@ local function CreateButton()
         -- its tabs as they are since 1.88 (FRV-427: Materials, Favorites and Vendor are no tabs any more)
         GameTooltip:AddLine("The plan, crafts and flips; what to sell and your auctions; recipes to learn, mobs to farm and gear upgrades; your profit and every item's prices. Also /fm"
             .. (key and (" or the key " .. GetBindingText(key)) or "") .. ".", 1, 1, 1, true)
-        GameTooltip:AddLine(FM.BuyTabOn() and "Click a row (AH open): what it buys at the AH opens on the FM Buy tab of this window, with live prices and a Buy button."
+        GameTooltip:AddLine(FM.BuyTabOn() and "Click a row (AH open): what it buys at the AH opens on the Buying tab of this window, with live prices and a Buy button."
             or FM.UseAuctionatorTabs() and "Click a row (AH open): what it buys is searched on Auctionator's Shopping tab."
             or "Click a row (AH open): what it buys is searched here, in the Auction House's own window.", 0.6, 0.8, 1, true)
         GameTooltip:AddLine((FM.GuideKeys("row.snipe") and (FM.GuideKeys("row.snipe") .. " on a row: snipe") or "Snipe") .. " what it buys at the AH at the table's prices (a pick: what is still to buy of every AH purchase of its plan). Its right-click menu: Snipe materials... (how many items, what is still missing) or, on Picks, Add plan to sniper.", 0.6, 0.8, 1, true)

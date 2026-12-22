@@ -384,7 +384,7 @@ H.test("purchase: one at a time with the sniper and Blizzard's buy window, both 
     H.same({ FM.SnipeItemState("4304").got, #w.ended, FM.PurchaseHeld() }, { 10, 1, nil }, "the sniper's answer; then the tab may again")
     -- an auction of the tab on its way holds the sniper too, one of the Upgrades window does not (as before)
     w.Auction(11, 500)
-    H.eq(FM.PurchaseHoldsSniper(), "a purchase of the FM Buy tab waits for its answer", "an auction too")
+    H.eq(FM.PurchaseHoldsSniper(), "a purchase of the Buying tab waits for its answer", "an auction too")
     env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", 11)
     w.Auction(12, 500, 1, { owner = "upgrade" })
     H.eq(FM.PurchaseHoldsSniper(), nil, "the Upgrades window's leaves the sniper alone")

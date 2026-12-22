@@ -1042,6 +1042,7 @@ local function Compare()
     end
     return IsShiftKeyDown and IsShiftKeyDown() and true or false -- guide: upgrade.compare
 end
+FM.TipCompares = Compare -- the item tooltips of the Auction House pages ask it too (ui/ah/ItemTip.lua)
 
 -- A row's hover tooltip: the item's own (Pawn adds its lines to it), the tab's lines, the hints (a function that adds
 -- them); while Shift is held the worn item next to it (Blizzard's GameTooltip_ShowCompareItem). Shift pressed or

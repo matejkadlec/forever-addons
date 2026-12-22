@@ -1099,9 +1099,11 @@ function FM.GetName(key)
     return "item:" .. tostring(key)
 end
 
--- An AH search's answer this young tells the item's price: a click on a row of Buy or Sell checks an older one first, and
--- nothing is bought or posted from an older one (seconds)
+-- An AH search's answer this young tells the item's price: a click on a row of Buying or Selling checks an older one first
+-- (seconds). Checked once, the price is good for as long as the row stays selected, as on Blizzard's pages (FRV-933, FRV-934)
 FM.PRICE_FRESH = 60
+-- Seconds such a check keeps Post or Buy waiting for its answer: a search and its second try. Then the last price known counts
+FM.CHECK_WAIT = 8
 
 -- The newest answer of an AH search that tells an item's listings and its time (scan/Search.lua), nil without one. The
 -- item as a whole: the last full one (FM.live) or, partSince given, the first batch of a longer one (FM.livePartial) that

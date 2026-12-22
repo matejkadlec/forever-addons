@@ -308,7 +308,7 @@ H.test("house: your auctions at a neutral house count as yours", function()
     H.same({ parts.all.running[1].key, parts.all.running[1].qty }, { tostring(CLOTH), 4 }, "the four units there")
     H.eq(parts.own.list, nil, "the reading names your faction's list alone, not read yet")
     H.eq(next((FM.OwnListings())), nil, "not listed at your faction's house: Picks plans on")
-    H.eq(FM.InHouse("Neutral", FM.OwnListings)[tostring(CLOTH)].n, 4, "FM Sell there knows them")
+    H.eq(FM.InHouse("Neutral", FM.OwnListings)[tostring(CLOTH)].n, 4, "Selling there knows them")
 end)
 
 H.test("house: a neutral post of your other faction's character is not in this faction's Profit, purchases or activity", function()

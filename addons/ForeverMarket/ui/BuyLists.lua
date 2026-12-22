@@ -33,7 +33,7 @@ end
 -- What the dialog does in each mode: its title, button, the note under its inputs, whether it has a name (anyName: one of
 -- any length) and a text box, its height, and the click: nil when it is done, else why not
 local MODES = {
-    new = { title = "New list", button = "Create", name = true, height = 112, note = "A list of your own on the FM Buy tab, for every character.",
+    new = { title = "New list", button = "Create", name = true, height = 112, note = "A list of your own on the Buying tab, for every character.",
         Run = function(w)
             local id, why = FM.BuyListCreate(w.nameBox:GetText())
             if not id then return why end
@@ -91,7 +91,7 @@ local MODES = {
             FM.Print("List " .. FM.BuyListName(id) .. ": " .. said .. (bad and (", " .. bad .. " (no exact item name).") or "."))
         end },
     export = { title = "Export list", button = "Close", text = true, height = 322,
-        note = "Ctrl+C copies it. Import list... of the FM Buy tab's List reads it.", Run = function() end },
+        note = "Ctrl+C copies it. Import list... of the Buying tab's List reads it.", Run = function() end },
 }
 
 -- Right of the marketplace, else the screen's center

@@ -65,14 +65,21 @@ function AH.Leave(env)
     env.AuctionHouseFrame:SetDisplayMode(env.AuctionHouseFrameDisplayMode.Buy)
 end
 
--- "FM Buy,Shopping": each shown tab must be anchored at the root frame or at the shown tab before it
+-- "Buying,Shopping": each shown tab must be anchored at the root frame or at the shown tab before it, 3 px from it; the first
+-- of ForeverMarket's 24 px (FRV-935)
 function AH.Row(env)
-    local state = env.LibStub("LibAHTab-1-0").internalState
+    local lib = env.LibStub("LibAHTab-1-0")
+    local state = lib.internalState
     local names, last = {}, state.rootFrame
+    local first
+    for _, id in ipairs({ "Buy", "Sell", "Auctions" }) do
+        local ok, tab = pcall(lib.GetButton, lib, "ForeverMarket_" .. id)
+        if not first and ok and tab and tab:IsShown() then first = tab end
+    end
     for _, tab in ipairs(state.Tabs) do
         if tab:IsShown() then
             local _, to, _, x = tab:GetPoint(1)
-            names[#names + 1] = tab:GetText() .. ((to ~= last or x ~= 3) and " (a gap before it)" or "")
+            names[#names + 1] = tab:GetText() .. ((to ~= last or x ~= (tab == first and 24 or 3)) and " (a gap before it)" or "")
             last = tab
         end
     end

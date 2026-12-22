@@ -5,7 +5,7 @@ local _, FM = ...
 --   Materials 1g 12s  ·  List at 1g 60s
 --   Profit +40s per craft            [ 20 ] [Shop materials]
 -- They are the numbers of the recipe's row on the Craft tab, its tooltip on hover. The button shows the AH materials still
--- to buy for the number in the box on the FM Buy tab, as a click on that row does. The box is our own: Blizzard's count box
+-- to buy for the number in the box on the Buying tab, as a click on that row does. The box is our own: Blizzard's count box
 -- never goes above what your bags hold the materials for (SetupMultipleInputBox), so nothing would be missing for it.
 -- Before the session's first numbers one grey line says how to get them (only the marketplace computes, FRV-721).
 --
@@ -90,7 +90,7 @@ local function Shop()
     if FM.BuyTabOn() then
         FM.BuyShowSelection(name, needs)
     else
-        FM.SearchAtAH(needs) -- FM Buy hidden or Auctionator's tabs used: as a click on a row
+        FM.SearchAtAH(needs) -- Buying hidden or Auctionator's tabs used: as a click on a row
     end
 end
 

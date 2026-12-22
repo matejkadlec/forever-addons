@@ -407,7 +407,7 @@ end)
 
 H.test("tour anchors: the sniper's add step names tabs whose rows Shift+click snipes; Buy's steps fit an empty plan (FRV-495)", function()
     local FM, env = Scene({ ah = true, page = "buy", plan = "empty" })
-    H.eq(FM.TourWorld().page, "buy", "(on FM Buy, as the tour leaves it)")
+    H.eq(FM.TourWorld().page, "buy", "(on Buying, as the tour leaves it)")
     local view = ViewAt(FM, "buy-list")
     H.same({ view.anchor, view.text:find("empty until Picks has one", 1, true) ~= nil }, { "table.buyList", true },
         "a plan without a pick: how to fill the list")
