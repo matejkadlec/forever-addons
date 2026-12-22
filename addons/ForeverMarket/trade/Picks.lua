@@ -7627,6 +7627,7 @@ function FM.PlanPass(out, ctx)
         local ok, pick = true, nil
         if c then
             c.hours = e.was.listHours -- (its listing's length stays, FRV-830)
+            if c.orStock then c.orStock.hours = c.hours end -- (also of units whose recipe is still to learn, EvaluateKind)
             ok, pick = pcall(Evaluate, c)
         end
         if not ok and geterrorhandler then geterrorhandler()(pick) end

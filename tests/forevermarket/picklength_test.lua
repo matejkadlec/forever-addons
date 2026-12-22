@@ -369,6 +369,36 @@ H.test("pick length: a plan that is held keeps its picks' lengths, a new plan ch
     H.eq(w.Belt()[1], 8, "a 2h deposit as large as the 8h one: 8h")
 end)
 
+-- The boots are Tester's to learn, too dear to pay back, and Bankalt knows them: the 20 Tester holds are the pick
+-- (FRV-622), kept in a plan that is held as any other (review round 1 of PR 337)
+H.test("pick length: a held plan keeps the length of units whose recipe is still to learn", function()
+    local w = Market(100)
+    local chars = w.env.ForeverArtisanLeatherworkingDB.chars
+    chars["Bankalt--0000000B"].recipes["Boots"] = { id = 4, itemId = tonumber(M.BOOTS), learned = true, reagents = { { id = 7392, n = 2 } } }
+    w.env.ForeverArtisanContactsDB.entries.t1.skills[1].priceCopper = 1000000 -- (within a pick's share, so it is judged)
+    local boots = 8000
+    w.FM.Deposit = function(key, n, duration)
+        return (n or 1) * (key == M.BOOTS and boots or 100) * ({ 0.25, 1, 3 })[duration]
+    end
+    W.Loot(w, M.BOOTS, 20)
+    w.Refresh()
+    local function Of()
+        for _, p in ipairs(w.FM.trade.picks) do
+            if p.key == M.BOOTS then return { p.kind, p.extra or false, p.listHours, p.deposit } end
+        end
+        return w.FM.trade.pickWhy[M.BOOTS]
+    end
+    H.same(Of(), { "stock", false, 2, 20 * 2000 }, "a deposit of 80s against a margin of 46s: 2h")
+    local at = w.FM.trade.pickAt
+    boots = 300
+    w.env.clock = w.env.clock + 60
+    W.Loot(w, M.LEATHER, 40)
+    H.same({ w.FM.trade.pickAt, W.LastPass(w).flags:find("l", 1, true) ~= nil }, { at, true }, "the plan is held")
+    H.same(Of(), { "stock", false, 2, 20 * 75 }, "still 2h with a deposit of 3s")
+    w.Refresh()
+    H.same(Of(), { "stock", false, 8, 20 * 300 }, "the new plan: 8h")
+end)
+
 H.test("pick length: the plan log marks a 2h pick, and a plan that only changed a length is logged", function()
     local deposits = { ["301"] = 4000 }
     local FM, env, r = Setup(deposits)
