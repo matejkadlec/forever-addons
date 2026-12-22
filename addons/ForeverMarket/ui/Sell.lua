@@ -86,7 +86,7 @@ local function Shows()
 end
 
 -- selected = the id of the selected row; form = the post bar's values for it ({ id, key, units, price, duration,
--- priceSet = the price was typed, fixed = price and length no longer follow the row, at = the check they come from }); check =
+-- priceSet = the price was typed, estimate = why the price is an estimate, fixed = price and length no longer follow the row, at = the check they come from }); check =
 -- the price check of the selected row that has no answer yet ({ id, key, bonus, at = GetTime(), t = FM.Now() of its start, old,
 -- oldAt = the answer before it, page = Blizzard's Sell page asks, late = that gave no answer while another page showed, over
 -- = Post waits no longer }); post = the post on its way; confirm = a post the server wants confirmed; armed =
@@ -641,6 +641,7 @@ local function FillForm(row)
     form.units = math_min(form.units or row.units, row.units)
     if not form.fixed then
         if not form.priceSet then form.price = row.listAt end
+        form.estimate = row.estimate and EstimateWhy(row) or nil -- (of this price, whatever the row's becomes)
         form.at = row.at
         form.fixed = OpenCheck() == nil
     end
@@ -734,10 +735,10 @@ local function PostState()
         end
         return "armed", "Post", "Under half the cheapest listing (" .. FM.FormatMoney(cheapest) .. "): Post asks once more."
     end
-    if row.estimate and not form.priceSet then
+    if form.estimate and not form.priceSet then
         -- a guess is not posted by one click (review round 1 of PR 279); a price you typed is yours
         if armed then return "post", "Post at " .. FM.FormatMoney(price) .. "?", "An estimate from the other variants: click again to post." end
-        return "armed", "Post", EstimateWhy(row) .. ": an estimate, Post asks once more."
+        return "armed", "Post", form.estimate .. ": an estimate, Post asks once more."
     end
     if check then
         local old = PriceAge(form)

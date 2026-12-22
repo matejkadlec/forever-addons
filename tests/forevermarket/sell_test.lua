@@ -1242,6 +1242,29 @@ H.test("sell tab: an estimate can be posted, the bar says what it is; an answer 
     H.same({ kind, why, FM.sellState.form.price }, { "armed", "Nobody lists this variant: an estimate, Post asks once more.", 1150 }, "marked")
 end)
 
+H.test("sell tab: a price stays what it was when the bar took it, an estimate or none, whatever is listed later (FRV-933)", function()
+    local FM, env = Variants()
+    FM.ahOpen = true
+    FM.SellSelect(E_ID)
+    Listed(FM, { { WHALE, 800 }, { MONKEY, 1500 } })
+    FM.SellPostState()
+    env.clock = env.clock + 30
+    Listed(FM, { { WHALE, 800 }, { EAGLE, 1200 }, { MONKEY, 1500 } })
+    local kind, _, why = FM.SellPostState()
+    H.eq(RowsById(FM)[E_ID].estimate, nil, "the row's price is a listing's now")
+    H.same({ kind, why, FM.sellState.form.price }, { "armed", "Nobody lists this variant: an estimate, Post asks once more.", 1150 }, "the bar's is still the estimate: two clicks")
+    -- and the other way round
+    FM.SellSelect(E_ID)
+    FM.SellCheckAgain()
+    env.clock = env.clock + 1
+    Listed(FM, { { WHALE, 800 }, { EAGLE, 1200 }, { MONKEY, 1500 } })
+    H.same({ FM.SellPostState(), FM.sellState.form.price }, { "post", 1199 }, "Refresh: the listing's")
+    env.clock = env.clock + 30
+    Listed(FM, { { WHALE, 800 }, { MONKEY, 1500 } })
+    H.eq(RowsById(FM)[E_ID].estimate, true, "the row's price is an estimate now")
+    H.same({ FM.SellPostState(), FM.sellState.form.price }, { "post", 1199 }, "the bar's is none: one click")
+end)
+
 H.test("sell tab: an item found to have variants by its check keeps its selection; a link not loaded is read again (FRV-744)", function()
     local FM, env = Load({ { id = SWORD, n = 1, link = EAGLE } })
     FM.ahOpen = true

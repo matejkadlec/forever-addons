@@ -5224,7 +5224,7 @@ them).
        the item's usual or last price; never under what nets a vendor's price after the cut. On the maintainer's data of
        2026-12-18 (the 20,197 variants of 1,492 items listed) it was 0.98 of the variant's real cheapest listing in the
        middle, between 0.54 and 1.43 of it for half of them: a starting point, as the tooltip and the bar say, so posting
-       at an untouched estimate takes a second click ("Post at 47s 0c?")
+       at an untouched estimate takes a second click ("Post at 47s 0c?"), also when the variant was listed since the bar took that price
   * A long list comes cheapest first and its first part may lack a dear variant, which proves only that it is not listed
     under the part's last price: an estimate is then never lower than that price and takes the other variants from the
     snapshot, your own auction of the variant counts as your auctions' last read has it (List at, above), and no text says
