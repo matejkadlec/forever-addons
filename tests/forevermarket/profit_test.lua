@@ -422,6 +422,27 @@ H.test("profit: two won auctions of the same item within 12 hours are two purcha
     H.eq(series.change, -1000, "the AH's money: both paid (no reading holds them here)")
 end)
 
+-- Rule (FRV-929): the mails of gear with a random suffix name the variant; its won auction is a lot of the item, its
+-- sale takes that lot's cost, and its expired auction loses the deposit of its post
+H.test("profit: a variant's sale takes the cost of its lot, its expired auction the deposit (FRV-929)", function()
+    local FM, env, _, r = Session(nil, "Ada", "G-A", NOW)
+    env.GetMoney = nil
+    r.names["8214"] = "Wild Leather Helmet"
+    r.worth.Ada = { FM.Stamp(NOW - 3 * 86400) .. "," .. B(1) .. "," .. B(0) .. ",hbmc4" }
+    r.invoices[#r.invoices + 1] = table.concat({ FM.Stamp(NOW - 30 * 3600), "Ada", "buyer", "Wild Leather Helmet of the Owl", "Seller",
+        B(1), B(2000), B(2000), B(0), B(0), FM.Stamp(NOW - 30 * 3600) }, ",")
+    SaleMail(FM, r, "Ada", "Wild Leather Helmet of the Owl", 1, 1500, 50, 75, NOW - 5 * 3600, NOW - 4 * 3600)
+    r.posts[#r.posts + 1] = table.concat({ FM.Stamp(NOW - 26 * 3600), "Ada", "8214", B(1), B(1500), "3", "i" }, ",")
+    r.events[#r.events + 1] = table.concat({ FM.Stamp(NOW - 2 * 3600), "Ada", "mexpired", "Wild Leather Helmet of Agility" }, ",")
+    local under, lost = {}, {}
+    for _, p in ipairs(FM.PerfSeries("day", NOW, "char").periods) do
+        for _, e in ipairs(p.losses.under) do under[#under + 1] = { e.name, e.qty, e.money } end
+        for _, e in ipairs(p.losses.deposit) do lost[#lost + 1] = { e.name, e.qty, e.money } end
+    end
+    H.same(under, { { "Wild Leather Helmet of the Owl", 1, 2000 - (1500 - 75) } }, "sold under what it cost")
+    H.same(lost, { { "Wild Leather Helmet of Agility", 1, 50 } }, "the expired one's deposit")
+end)
+
 -- Rule (FRV-75): a commodity purchase from the purchase log and the mail it comes in count once
 H.test("profit: a logged commodity purchase and its mail count once", function()
     local FM, env, _, r = Session(nil, "Ada", "G-A", NOW)

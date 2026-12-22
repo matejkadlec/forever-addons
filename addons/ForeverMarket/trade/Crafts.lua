@@ -16,6 +16,10 @@ local _, FM = ...
 --         multi-unit and random amounts as they came out), a fall left out; when the batch ends, at least crafts done x
 --         the recipe's least units per craft (a rise and a fall within one reading, a product that arrives after the
 --         next craft closed the batch)
+--       - a rise at the open mailbox (FM.MailOpen, scan/Ledger.lua) is mail: a cancelled auction's units, a purchase
+--         (FRV-905: 2 cancelled Gloves of the Greatfather taken out while one was made read as 3 made, each at a third of
+--         its materials). It counts only as far as the crafts done x the least units per craft need it, for a craft that
+--         finishes there; an extra unit of Master Chef that comes right then is not told from mail
 --     Until 1.142 units = the product's count now - before and crafts = the fewest of (a material's units gone / its
 --     units per craft): the 7 Turtle Scale Bracers posted while a batch of 3 cast (2026-12-07) left that batch
 --     without a line (FRV-490)
@@ -71,6 +75,7 @@ FM.CRAFTS_KEEP_DAYS, FM.CRAFTS_MAX = KEEP_DAYS, MAX_CRAFTS
 local DONE_QUIET = 3   -- seconds without a change after the last craft of a batch before it ends
 local IDLE_MAX = 30    -- seconds without a change (and without a cast) before an unfinished batch (interrupted) ends
 local TICK = 2         -- seconds between checks of an open batch
+local MAIL_GRACE = 2   -- seconds after the mailbox closed that a rise still counts as from it (as trade/Pool.lua's)
 
 local function IsNumber(v)
     return type(v) == "number" and not FM.IsSecret(v) and v == v
@@ -558,8 +563,9 @@ end
 
 local batch -- the craft batch in progress: { spell, key, crafts, before, mats, t, done, units, touched, idle, line, index,
             -- pooled = its materials' copper comes from your pools (FRV-225), least = the recipe's least units per
-            -- craft, last = the product's count at the last reading, rose = its rises so far, casts = the recipe's
-            -- cast successes so far, unread = a success whose spell ID was secret came (FRV-507) }
+            -- craft, last = the product's count at the last reading, rose = its rises so far, mailed = those at the
+            -- open mailbox (FRV-905), casts = the recipe's cast successes so far, unread = a success whose spell ID was
+            -- secret came (FRV-507) }
             -- each of mats: { key, n, before, last = its count at the last reading, fell = its falls so far, ... }
 
 -- Units of an item you hold: bags, bank, reagent bank and account bank (a craft may take reagents from any of
@@ -634,6 +640,26 @@ local function FromSources(spell)
     return nil
 end
 
+-- The most units one craft of a recipe makes (the schematic's quantityMax), for the units of a line that can be crafted
+-- ones (trade/Pool.lua NewCrafts, FRV-905). nil when it is not known: no schematic, a profession no recipe list tells,
+-- and Cooking, where Master Chef adds units the schematic does not count (FRV-412)
+function FM.CraftMost(spell)
+    local api = C_TradeSkillUI and C_TradeSkillUI.GetRecipeSchematic
+    if not (api and IsNumber(spell)) then return nil end
+    local prof
+    local sources = FM.Sources and FM.Sources()
+    for _, craft in ipairs(sources and sources.crafts or {}) do
+        if craft.spell == spell then
+            prof = craft.profName
+            break
+        end
+    end
+    if not prof or prof == "Cooking" then return nil end
+    local ok, s = pcall(api, spell, false)
+    local most = ok and type(s) == "table" and s.quantityMax
+    return IsNumber(most) and most >= 1 and math_floor(most) or nil
+end
+
 -- What `used` units of a batch's material cost (FRV-225): from your pool as it was at the batch's start, its units
 -- at its average (looted units at 0, FRV-395), the units beyond it at the price of a unit nobody recorded; without a
 -- pool (m.lots) the oldest units of the logs' lots (nil when a crafted lot among them has no basis)
@@ -676,8 +702,9 @@ end
 -- Count again (FRV-507): a reading of the bags adds the falls of each material and the rises of the product since
 -- the last one (a material that came in, units of the product that left: moved for another reason, no part of the
 -- batch). Crafts done = the recipe's cast successes, or while no readable one came the fewest of (a material's falls /
--- its units per craft); both when a success's spell ID was secret. Never fewer than counted before. closing: the batch
--- ends, its units at least crafts done x the recipe's least units per craft
+-- its units per craft); both when a success's spell ID was secret. Units made = the rises, those at the open mailbox
+-- (mailed, FRV-905) only for crafts done that the others leave without units. Never fewer than counted before. closing:
+-- the batch ends, its units at least crafts done x the recipe's least units per craft
 local function Update(closing)
     local b = batch
     if not b then return end
@@ -695,12 +722,15 @@ local function Update(closing)
         m.last = counts[m]
         fallen = math_min(fallen, math_floor(m.fell / m.n))
     end
-    if now > b.last then b.rose = b.rose + now - b.last end
+    if now > b.last then
+        local from = FM.MailOpen and FM.MailOpen(MAIL_GRACE) and "mailed" or "rose"
+        b[from] = b[from] + now - b.last
+    end
     b.last = now
     local done = fallen
     if b.casts > 0 then done = b.unread and math_max(b.casts, fallen) or b.casts end
     done = math_max(b.done, math_min(b.crafts, done))
-    local units = math_max(b.units, b.rose)
+    local units = math_max(b.units, b.rose, math_min(done * b.least, b.rose + b.mailed))
     if closing then units = math_max(units, done * b.least) end
     if done == b.done and units == b.units then return end
     b.done, b.units = done, units
@@ -785,7 +815,7 @@ local function Open(spell, casts)
     local castSeconds = FM.CraftSeconds and FM.CraftSeconds({ spell = spell }) or 0
     batch = { spell = spell, key = recipe.key, crafts = casts, before = before, mats = mats, t = FM.Now(),
         done = 0, units = 0, touched = GetTime(), idle = IDLE_MAX + castSeconds, pooled = pooled or nil,
-        least = recipe.least or 1, last = before, rose = 0, casts = 0 }
+        least = recipe.least or 1, last = before, rose = 0, mailed = 0, casts = 0 }
     local b = batch
     C_Timer.After(TICK, function() Tick(b) end)
 end

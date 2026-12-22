@@ -340,8 +340,8 @@ local function Replay(r, char, intake, track, stops)
     local sales = {}
     for _, inv in ipairs(intake.invoices) do
         if inv.won then
-            -- a won auction of an item without a key (a variant with a suffix) is never seen in your bags: no lot
-            if nameKeys[inv.name] then Push(inv.t, 1, "won", inv) end
+            -- an item no saved name tells (inv.key, FM.MailKey) is never seen in your bags: no lot
+            if inv.key then Push(inv.t, 1, "won", inv) end
         elseif inv.kind == "seller" then
             Push(inv.t, 3, "sale", inv)
             sales[#sales + 1] = inv
@@ -375,7 +375,7 @@ local function Replay(r, char, intake, track, stops)
                         key, qty = f[4], FM.Dec(f[5] or "")
                     else
                         local name, count = f[4]:match("^(.-) %((%d+)%)$")
-                        key, qty = nameKeys[name or f[4]], tonumber(count) or 1
+                        key, qty = FM.MailKey(nameKeys, name or f[4]), tonumber(count) or 1
                     end
                     if key and qty and qty > 0 then Push(t + 59, 2.6, "back", { key = key, qty = qty }) end
                 end
@@ -437,7 +437,7 @@ local function Replay(r, char, intake, track, stops)
             Lot(d.key, d.qty, d.total / d.qty, e.t, track and { [d] = d.qty }, d)
             Change(costs, e.t, d.total)
         elseif e.kind == "won" then
-            Lot(nameKeys[d.name], d.qty, d.money / d.qty, e.t, track and { [d] = d.qty }, d)
+            Lot(d.key, d.qty, d.money / d.qty, e.t, track and { [d] = d.qty }, d)
             Change(costs, e.t, d.money)
         elseif e.kind == "craft" then
             local moved = 0
@@ -499,7 +499,7 @@ local function Replay(r, char, intake, track, stops)
                 if u > TINY then List(list[i], u) end
             end
         else
-            local key = nameKeys[d.name]
+            local key = d.key
             local sold = 0
             if key then
                 local got
@@ -534,7 +534,7 @@ local function Replay(r, char, intake, track, stops)
         end
     end
     for _, inv in ipairs(sales) do
-        local key = nameKeys[inv.name]
+        local key = inv.key
         local list = key and intake.posts[inv.who] and intake.posts[inv.who][key]
         local need, sent = inv.qty, inv.sent or inv.t
         for _, post in ipairs(list or {}) do

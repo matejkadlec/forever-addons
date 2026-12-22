@@ -35,6 +35,41 @@ H.test("the pair follows the weapon's base speed", function()
     H.eq(ns.PickSealPair(nil), nil, "no weapon")
 end)
 
+H.test("the pair uses only seals the character knows, in each speed band (FRV-940)", function()
+    local ns = Load()
+    local CR, RC, RF = "command righteousness", "righteousness command", "righteousness fury"
+    -- the seals that are known, then the pair of a slow, a middle and a fast weapon
+    for _, case in ipairs({
+        { { "righteousness", "command", "fury" }, CR, RC, RF },
+        { { "righteousness", "fury" }, RF, RF, RF },
+        { { "righteousness", "command" }, CR, RC, RC },
+        { { "righteousness" } },
+        { { "command", "fury" } },
+        { {} }
+    }) do
+        local known = {}
+        for _, key in ipairs(case[1]) do known[key] = true end
+        local name = #case[1] > 0 and table.concat(case[1], ", ") or "none"
+        for i, speed in ipairs({ 3.6, 2.9, 1.8 }) do
+            local pair = ns.PickKnownPair(speed, known)
+            H.eq(pair and pair.stack .. " " .. pair.release, case[i + 1], name .. " at " .. speed)
+        end
+        H.eq(ns.HasKnownPair(known), case[2] ~= nil, name .. ": a pair at all")
+        H.eq(ns.PickKnownPair(nil, known), nil, name .. ": no weapon")
+    end
+end)
+
+H.test("a step's table is filled again when it is given, a new one without it (FRV-945)", function()
+    local ns = Load()
+    local cycle, pair = ns.NewSealCycle(), ns.PickSealPair(2.8)
+    Swing(ns, cycle, "righteousness", 1, true)
+    local step = ns.NextSealStep(cycle, pair, 3, "righteousness", 2)
+    local again = ns.NextSealStep(cycle, pair, 3, "righteousness", 20, nil, nil, step)
+    H.eq(again, step, "the same table")
+    H.same(again, ns.NextSealStep(cycle, pair, 3, "righteousness", 20), "with nothing left of the step before")
+    H.eq(ns.NextSealStep(cycle, pair, 3, "righteousness", 20) == step, false, "one to keep without it")
+end)
+
 H.test("the speed in a tooltip's text, in any language's number format", function()
     local ns = Load()
     H.eq(ns.ParseWeaponSpeed("Speed 3.30"), 3.3, "English")

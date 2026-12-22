@@ -164,6 +164,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     | 2.6 to 3.2 | Seal of Righteousness | Seal of Command |
     | 2.5 or faster | Seal of Righteousness | Seal of Fury |
 
+    It uses only seals you have learned: without Seal of Command it is Seal of Righteousness, then Seal of Fury with every weapon; without Seal of Fury a fast weapon gets the two seals of 2.6 to 3.2. With neither there is no text, and the settings say why
+
   - `Switch seals at` sets how many stacks you collect before it tells you to cast the other seal: `1 stack`, `2 stacks` or `3 stacks` (default), the same for every weapon. A change counts at once, also in a fight
   - `With the wrong seal up` sets what it says when you have stacks and another seal than the one you stack is up, for example after a wrong key: `Release from 1 stack` (default) and `Release from 2 stacks` say `Hit to release`, `Cast the stacking seal again` sends you back to stacking (the stacks are kept only if that cast comes before your next hit). When the text itself told you to cast the other seal, it always goes on with the release. With `Switch seals at` on 2 there is no `Release from 2 stacks`, on 1 the setting is not used
   - Small white texts by default; `Enable seal icon` shows or hides the icon
@@ -190,11 +192,11 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fst on` and `/fst off` enable/disable the bars without reloading the UI
   - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them)
   - `/fst seals` prints what the seal meter measured with the weapon in your main hand, `/fst seals reset` empties its record (Paladin with Unsealed Wrath)
-  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, which condition shows the text, stacks, which of your last swings landed and how soon the game told it) and what the game lets it read right now, `plain` or `secret` for each: your target's health and maximum health, your stats, whether Judgement and Holy Strike are ready
+  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, the seals you know, which condition shows the text, stacks, which of your last swings landed and how soon the game told it) and what the game lets it read right now, `plain` or `secret` for each: your target's health and maximum health, your stats, whether Judgement and Holy Strike are ready
   - `/fst debug timing` records, to the millisecond, when the game tells what in a fight and when the Unsealed Wrath helper's text follows; again to stop, a `/reload` saves the record and stops it too
   - `/fst debug health 400` shows a test text above the bars that the game itself switches at that health of your target, `under 400` or `over 400`, made in two ways on two lines; it leaves with the fight, without a target or with `/fst debug health off`
   - `/fst help` shows help
-- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset Position`, `Test Bars`) and one per class (`Hunter`, `Paladin`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent. A `Defaults` button resets everything
+- Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset Position`, `Test Bars`) and one per class (`Hunter`, `Paladin`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent or without two seals for the cycle. A `Defaults` button resets everything
 
 > ℹ️ On a class without tracked spells the AddOn does nothing, `/fst test` says so.
 

@@ -8,6 +8,7 @@
 --         per craft), a material that came in left out
 --       - units = the sum of the product's rises, units that left (posted, mailed) left out; when the batch ends at
 --         least crafts x the recipe's least units per craft (quantityMin), unless the next craft makes the same item
+--       - a rise at the open mailbox is mail, no crafted unit (FRV-905), but for a craft done that has no other unit
 --   * the Profit tab's recipe of a product (trade/Basis.lua) is its first line that is not short of units
 --   * a material's basis (while your pool has not started, else tests/forevermarket/craftpool_test.lua): the units you
 --     hold are your newest acquisitions (purchases, own crafts, less what your earlier crafts used of them) and the
@@ -19,7 +20,7 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "trade/Sources.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "trade/Sources.lua",
     "trade/Calc.lua", "trade/Crafters.lua", "trade/Crafts.lua", "trade/Cost.lua" }
 local NOW = 1800000000
 
@@ -452,6 +453,71 @@ H.test("crafts: a batch the next craft closes right after its last cast succeede
 end)
 
 -- The event is SecretWhenUnitSpellCastRestricted: a secret spell ID cannot be compared, the bags decide
+-- One craft of the bracers (4 leather each) after 10 s of casting: what `during` does, then its cast ends and its unit
+-- comes. makes = the units it brings
+local function OneCraft(during, makes, least, most)
+    local FM, env, r = Load()
+    env.counts["1"] = 40
+    r.buys = { (NOW - 3600) .. ",1,40,8000,Tester" }
+    env.schematics[900] = Schematic(100, { { 1, 4 } })
+    env.schematics[900].quantityMin, env.schematics[900].quantityMax = least or 1, most or 1
+    env.C_TradeSkillUI.CraftRecipe(900, 1)
+    env.clock = env.clock + 10
+    during(env)
+    env.clock = env.clock + 20
+    Cast(env, 900)
+    Bags(env, { ["1"] = -4, ["100"] = makes or 1 })
+    env.clock = env.clock + 5
+    env.FlushTimers()
+    return r.crafts
+end
+
+-- The maintainer's line of 2026-12-20: 3 Gloves of the Greatfather of 1 craft, 2 of them his cancelled auctions
+H.test("crafts: units of the product taken out of the mail while its craft casts are not crafted (FRV-905)", function()
+    local function Mail(env)
+        env.FireEvent("MAIL_SHOW")
+        Bags(env, { ["100"] = 2 })
+        env.FireEvent("MAIL_CLOSED")
+    end
+    H.same(OneCraft(function() end), { Line(NOW, 100, 1, 1, 900, "1:4:800:40") }, "without the mail: 1 unit")
+    H.same(OneCraft(Mail), { Line(NOW, 100, 1, 1, 900, "1:4:800:40") }, "with 2 units from the mail: 1 unit")
+    H.same(OneCraft(Mail, 3, 1, 3), { Line(NOW, 100, 3, 1, 900, "1:4:800:40") }, "a craft that makes 1 to 3 made 3")
+    -- the bags settle a moment after the mailbox closed
+    H.same(OneCraft(function(env)
+        env.FireEvent("MAIL_SHOW")
+        env.FireEvent("MAIL_CLOSED")
+        env.clock = env.clock + 1
+        Bags(env, { ["100"] = 2 })
+    end), { Line(NOW, 100, 1, 1, 900, "1:4:800:40") }, "read 1 s after the mailbox closed")
+end)
+
+H.test("crafts: a craft that finishes while the mailbox is open has its unit (FRV-905)", function()
+    local open = { Line(NOW, 100, 1, 1, 900, "1:4:800:40") }
+    H.same(OneCraft(function(env) env.FireEvent("MAIL_SHOW") end), open, "nothing taken out")
+    H.same(OneCraft(function(env)
+        env.FireEvent("MAIL_SHOW")
+        Bags(env, { ["100"] = 2 })
+    end), open, "2 units taken out before")
+    H.same(OneCraft(function(env) env.FireEvent("MAIL_SHOW") end, 2, 2, 2), { Line(NOW, 100, 2, 1, 900, "1:4:800:40") },
+        "a recipe that makes 2")
+    -- also when the next craft of the same item closes the batch
+    local FM, env, r = Load()
+    env.counts["1"] = 40
+    r.buys = { (NOW - 3600) .. ",1,40,8000,Tester" }
+    env.schematics[900] = Schematic(100, { { 1, 4 } })
+    env.C_TradeSkillUI.CraftRecipe(900, 1)
+    env.FireEvent("MAIL_SHOW")
+    Cast(env, 900)
+    Bags(env, { ["1"] = -4, ["100"] = 1 })
+    env.clock = env.clock + 1
+    env.C_TradeSkillUI.CraftRecipe(900, 1)
+    Cast(env, 900)
+    Bags(env, { ["1"] = -4, ["100"] = 1 })
+    env.clock = env.clock + 5
+    env.FlushTimers()
+    H.same(r.crafts, { Line(NOW, 100, 1, 1, 900, "1:4:800:40"), Line(NOW + 1, 100, 1, 1, 900, "1:4:800:36") }, "1 unit each")
+end)
+
 H.test("crafts: without a readable cast success the bags decide, by the materials' falls and the product's rises", function()
     local FM, env, r = Load()
     local SECRET = {}

@@ -404,9 +404,9 @@ function FM.PriceBreakEven(key)
 end
 
 -- Your posts, sales and purchases of an item, newest first: { t, kind = "post" | "sale" | "buy", qty, unit, char }.
--- Posts from R.posts, sales from the AH's sale mails (R.invoices "seller", by the item's name), purchases from the
--- purchase log (R.buys) and, for an item it has no line of (one sold per auction), from won auctions' mails
--- ("buyer"). Every character of the realm bucket
+-- Posts from R.posts, sales from the AH's sale mails (R.invoices "seller", by the item's name, also of its variants
+-- with a suffix: FM.MailKey, FRV-929), purchases from the purchase log (R.buys) and, for an item it has no line of (one
+-- sold per auction), from won auctions' mails ("buyer"). Every character of the realm bucket
 function FM.ItemActivity(key)
     local r = FM.R()
     local out = {}
@@ -433,9 +433,15 @@ function FM.ItemActivity(key)
     end
     local name = type(r.names) == "table" and r.names[key] or nil
     if name then
+        local start, nameKeys = name .. " ", nil
         for _, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
             local f = FM.Split(line, ",")
-            if f[4] == name and (f[3] == "seller" or (f[3] == "buyer" and not bought)) then
+            local ours = f[4] == name
+            if not ours and f[4] and f[4]:sub(1, #start) == start then
+                nameKeys = nameKeys or FM.NameKeys(r)
+                ours = FM.MailKey(nameKeys, f[4]) == key
+            end
+            if ours and (f[3] == "seller" or (f[3] == "buyer" and not bought)) then
                 local t, qty, total = FM.Unstamp(f[1]), Dec(f[6]) or 1, Dec(f[7])
                 if t and qty > 0 and total then
                     out[#out + 1] = { t = t, kind = f[3] == "seller" and "sale" or "buy", qty = qty, unit = total / qty, char = f[2] }

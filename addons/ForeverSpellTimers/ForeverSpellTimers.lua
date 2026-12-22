@@ -296,6 +296,8 @@ local mover = ns.CreateMover(container, "ForeverSpellTimersEditModeOverlay", "Sp
     ApplyLayout()
 end)
 
+local shownBars = {} -- what the bars show, filled again every frame
+
 -- Drop finished timers and refresh the bars (sample bars while in Edit Mode)
 local function UpdateBars()
     if not active then
@@ -306,7 +308,7 @@ local function UpdateBars()
 
     local now = GetTime()
     ns.DropFinished(state, now)
-    local list = ns.ListBars(state, now, editModeShown)
+    local list = ns.ListBars(state, now, editModeShown, shownBars)
     for index, bar in ipairs(bars) do
         if list[index] then
             ShowBar(bar, list[index])
