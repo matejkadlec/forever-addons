@@ -361,7 +361,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
 - **Your mail comes by itself:** about a second after you open the mailbox, the AddOn collects the items and the gold of your mails without a click, once per visit
   - It is the same run as Collect gold and items below: from the mail types you switched on, down to "Keep free bag slots", with the same chat line and the same stop sign. Gold needs no bag slot, so all of it is collected also with full bags, from later inbox lists too
-  - Nothing to take, no chat line; an item the game refused (a unique item you already carry) does not start it again until your next login or `/reload`. It does not start while another collection or Open All runs, and not again in the same visit, also when you stopped it
+  - Nothing to take, no chat line; a mail whose item the game kept refusing (a unique item you already carry) does not start it again until your next login or `/reload`. It does not start while another collection or Open All runs, and not again in the same visit, also when you stopped it
   - "Automatically collect items when the mailbox opens" and "Automatically collect gold when the mailbox opens" switch each part off; both are on by default
 
 - **A small arrow right of Open All** opens a menu:
@@ -381,7 +381,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - One mail at a time, a step about every 0.3 s, as fast as the server answers (Blizzard's Open All works the same way); while a collection runs or waits, the arrow is a **stop sign**: click it to stop
 - **One chat line** when it is done, also across several inbox lists: `[FEM] Collected 12g 34s 56c from 9 mails.`, `[FEM] Collected 18 items from 7 mails, 2 COD mails skipped.`, `[FEM] Collected 85g from 120 mails in 2 inbox lists.`, `[FEM] Collected 12g 34s 56c and 18 items from 9 mails.`, `[FEM] Collected 3g and 6 items from 4 selected mails.`, or why it stopped and what is left: `[FEM] Collected 11 items (2 into stacks you carry) from 4 mails, stopped with 4 bag slots free: 9 items in 3 mails are left, none of them fits into a stack you carry.`
   - It stops when nothing is left, when your bags reach the free slots you keep and no item left fits into a stack you carry, when you close the mailbox or switch to Send Mail, when Open All starts, after 10 seconds without an answer from the server, and when the inbox did not refresh
-  - An item the game refuses (a unique item you already carry) is passed over, and the line counts it; so is a mail that does not empty after two tries
+  - What the game refuses, or does not hand over at once, is tried again after the other mails, up to three more times a few seconds apart, so a hiccup of the server leaves nothing behind. What still stays (a unique item you already carry) is counted in the line with the reason: `1 item could not be taken: the server refused (for example a unique item you already carry).`
   - The line counts the mails of types you switched off that are left ("5 mails of mail types you switched off left"), and when the mailbox holds more mail than it shows, how many more wait on the server
 - **Rows colored by the days left:** each mail in the inbox gets a dark background: **green** with 3 days or more left, **orange** with less than 3 days, **red** with less than 1 day
   - "Expiration warning threshold" sets the 3 days (1 to 29), "Only use for expiring mails" leaves the green ones in Blizzard's look (off by default), and "Use custom background colors" switches the colors off
@@ -405,7 +405,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fem keep <n>` sets Keep free bag slots (0 to 20), `/fem options` opens the settings
   - `/fem types` lists the mail types, `/fem type <type> <on|off>` switches one (`sold`, `won`, `expired`, `cancelled`, `outbid`, `other`)
   - `/fem stacks <on|off>` and `/fem refresh <on|off>` switch topping up stacks and going on after the inbox refreshes
-  - `/fem debug` prints the inbox as the collection sees it (each mail's type, the room of your stacks, the mails shown and on the server), your bags and which of them count, the selection (each ticked mail and the mail it matches now), the characters the game lists as yours and its last step (for testing)
+  - `/fem debug` prints the inbox as the collection sees it (each mail's type, the room of your stacks, the mails shown and on the server), your bags and which of them count, the selection (each ticked mail and the mail it matches now), the characters the game lists as yours, its last step and, for each mail still there, why the last collection left it (for testing)
   - `/fem help` shows help
 - Settings panel: `Jim's Forever AddOns -> Enhanced Mailbox`, with a `Defaults` button and three tabs (every setting explains itself in its tooltip):
   - **General:** enable; Collecting: Keep free bag slots (0 to 20), Top up stacks past the free slots limit, Go on after the inbox refreshes, Automatically collect items when the mailbox opens, Automatically collect gold when the mailbox opens; Mail types: the six switches

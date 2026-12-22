@@ -28,7 +28,9 @@ local string_lower = string.lower
 local string_upper = string.upper
 local table_concat = table.concat
 local table_sort = table.sort
+local table_remove = table.remove
 local math_max = math.max
+local math_min = math.min
 local strsplit = strsplit
 local strtrim = strtrim
 local CreateFrame = CreateFrame
@@ -41,10 +43,12 @@ local SLASH_COMMAND = "/fem"
 local STEP_DELAY = 0.3
 -- Seconds a pending command may go without an answer before the run stops
 local ANSWER_TIMEOUT = 10
+-- Seconds between two looks while an answered take does not show in the inbox yet (up to ns.LATE_WAIT)
+local LATE_POLL = 0.2
 -- Calls not made in a row because the mail at the index changed before the call: then the run stops
 local MAX_REFUSED = 5
--- Mails /fem debug lists
-local DEBUG_MAILS = 20
+-- Mails /fem debug lists (all the inbox can show: it says of each why the last run left it)
+local DEBUG_MAILS = ns.MAX_INBOX
 -- Seconds between two looks at the inbox while a run waits for the next list (a MAIL_INBOX_UPDATE looks at once)
 local WAIT_POLL = 1
 -- The automatic collection (FRV-603, FRV-661): seconds after the mailbox opened, or a list came, until it looks at the
@@ -281,6 +285,8 @@ function ns.ReadMail(index, headersOnly)
             end
         end
     end
+    -- what the header counts and the game does not list (yet)
+    mail.unread = math_max(0, mail.itemCount - #mail.items)
     return mail
 end
 
@@ -436,11 +442,14 @@ local run
 -- until it started or gave up; nil otherwise (so it starts at most once per visit, also not again after the player
 -- stopped it)
 local auto
--- What the automatic runs of this session could not take (run.failed and run.skip, Core.lua): it starts no other one
-local refused = { failed = {}, skip = {} }
+-- What the automatic runs of this session could not take, per key (Core.lua: ns.LeftCounts): it starts no other one
+local refused = {}
 -- The last step and what it did, and the chat line of the last run (/fem debug)
 local lastStep
 local lastLine
+-- What the last run left in the inbox and what its answers were (/fem debug): { left = { { ns.Identity(mail)..., why } },
+-- answers }
+local lastRun
 
 local STOP_TEXTS = {
     closed = L.STOP_CLOSED,
@@ -481,9 +490,9 @@ local function RoomAtLimit(current, snapshot, free)
 end
 
 -- A selected run: its entries follow the mail of a take that worked (Core.lua: ns.FollowSelected, which also moves
--- the other entries' indexes up when the take's mail left), and the snapshot's mails are matched to the selection
--- (mail.selected) before the next step is chosen from them
-local function FollowSelection(current, snapshot, last, outcome)
+-- the other entries' indexes up when the take's mail left), also that of a take whose effect showed late (gone:
+-- ns.CountLate), and the snapshot's mails are matched to the selection (mail.selected) before the next step is chosen
+local function FollowSelection(current, snapshot, last, outcome, gone)
     if current.mode ~= "selected" then
         return
     end
@@ -497,6 +506,11 @@ local function FollowSelection(current, snapshot, last, outcome)
     end
     if last and outcome == "success" and last.entry then
         ns.FollowSelected(selection, last.entry, snapshot.mails, last, snapshot.shown)
+    end
+    for _, late in ipairs(gone or {}) do
+        if late.entry then
+            ns.FollowSelected(selection, late.entry, snapshot.mails, late, snapshot.shown)
+        end
     end
     ns.PruneSelection(selection, snapshot.mails)
 end
@@ -518,6 +532,58 @@ local function RefreshButton()
     end
 end
 
+-- Count what came of the takes that had no effect in time (Core.lua: ns.CountLate)
+local function CountLate(current, targets, now)
+    local gone = ns.CountLate(current, targets, current.shownBefore)
+    for _, late in ipairs(gone) do
+        current.answers.slowest = math_max(current.answers.slowest, now - late.at)
+        if late.topUp then
+            current.stacked = current.stacked + 1
+        end
+    end
+    return gone
+end
+
+-- A take the game confirmed is no longer in a reading of the inbox that still lists it
+local function DropTaken(snapshot, last)
+    local mail = snapshot.mails[last.index]
+    if not mail or mail.sender ~= last.sender or mail.subject ~= last.subject then
+        return
+    end
+    if last.kind == "money" then
+        mail.money = 0
+        return
+    end
+    for i, item in ipairs(mail.items) do
+        if item.slot == last.slot then
+            table_remove(mail.items, i)
+            mail.slots[item.slot] = nil
+            mail.itemCount = math_max(0, mail.itemCount - 1)
+            return
+        end
+    end
+end
+
+-- Keep why the run left what is still in the inbox, by the identity of each mail (/fem debug)
+local function KeepReasons(current, snapshot, reason)
+    local ended = "it came after the last step"
+    if reason == "bags" then
+        ended = string_format("no free bag slot for it (%d free, keeps %d)", current.free or 0, current.keep or 0)
+    elseif reason then
+        ended = "the run ended first: " .. (STOP_TEXTS[reason] or reason)
+    end
+    local left = {}
+    for _, entry in ipairs(ns.WhyLeft(snapshot, current, ended)) do
+        local identity = ns.Identity(entry.mail)
+        identity.why = entry.why
+        left[#left + 1] = identity
+    end
+    local answers = current.answers
+    lastRun = { left = left, answers = string_format("%d taken, %d refused by the server, %d without effect, %d shown "
+        .. "late in the inbox but taken, the slowest shown after %.2f s, %d more passes", answers.taken, answers.failed,
+        answers.noeffect, answers.late, answers.slowest, answers.passes) }
+end
+
 -- End the run with its chat line: reason nil (nothing left), "bags" or a key of STOP_TEXTS
 local function Finish(reason)
     local current = run
@@ -536,13 +602,19 @@ local function Finish(reason)
     -- a take made before the stop: count its answer when there is one (else the line says it is missing)
     local last = current.last
     local unanswered = false
+    local outcome
+    local targets = open and ns.ListTargets(snapshot) or nil
     if last then
         local signals = current.signals or {}
         signals.moneyDelta = Money() - last.moneyBefore
-        local outcome
         if open and not ns.CommandPending() then
-            outcome = ns.Outcome(last, snapshot.mails[last.index], snapshot.shown, signals)
+            outcome = ns.Outcome(last, targets, snapshot, signals)
         elseif signals.success or signals.moneyDelta > 0 then
+            outcome = "late"
+        end
+        if outcome == "late" then
+            DropTaken(snapshot, last)
+            targets = open and ns.ListTargets(snapshot) or nil
             outcome = "success"
         end
         if outcome == "success" then
@@ -551,26 +623,25 @@ local function Finish(reason)
             -- (a run stopped for want of an answer says so already)
             unanswered = reason ~= "timeout"
         end
-        -- the selection follows that take only with the inbox open (else its last reading is old)
-        if open then
-            FollowSelection(current, snapshot, last, outcome)
-        end
         lastStep = last.text .. ": " .. (outcome or "no answer before the stop")
-    elseif open then
-        FollowSelection(current, snapshot)
+    end
+    -- the selection follows the takes only with the inbox open (else its last reading is old)
+    if open then
+        FollowSelection(current, snapshot, last, outcome, CountLate(current, targets, GetTime()))
     end
     if current.auto then
-        -- a run that went through the whole list tried everything again: only its own answers count from now on
-        if not reason then
-            refused = { failed = {}, skip = {} }
+        local left = ns.LeftCounts(snapshot, current)
+        -- a run that ended early did not try everything again: what the runs before could not take still counts, as far
+        -- as the inbox lists it
+        if reason and reason ~= "bags" then
+            local listed = ns.ListTargets(snapshot)
+            for key, count in pairs(refused) do
+                left[key] = math_max(left[key] or 0, listed and math_min(count, listed.count[key] or 0) or count)
+            end
         end
-        for itemID in pairs(current.failed) do
-            refused.failed[itemID] = true
-        end
-        for key, count in pairs(current.skip) do
-            refused.skip[key] = math_max(count, refused.skip[key] or 0)
-        end
+        refused = left
     end
+    KeepReasons(current, snapshot, reason)
     -- at the bag limit: which of the items left would top up a stack, read once more (only with the inbox open)
     local room
     if reason == "bags" and open then
@@ -636,8 +707,8 @@ local function SameIdentity(mail, money, itemCount, daysLeft, firstQuantity, fir
 end
 
 -- Make one take. COD (and a GM's mail) are read again from the header of this very index right before the call:
--- such a mail is never touched, whatever an earlier reading said
-local function Take(step, shown)
+-- such a mail is never touched, whatever an earlier reading said. targets: ns.ListTargets of the step's reading
+local function Take(step, shown, targets)
     local mail = step.mail
     local _, _, sender, subject, money, cod, daysLeft, itemCount, _, _, _, _, isGM, firstQuantity, firstLink =
         GetInboxHeaderInfo(step.index)
@@ -664,6 +735,8 @@ local function Take(step, shown)
         -- a selected run: the selection's entry of this mail (it follows the mail once the take worked)
         entry = type(mail.selected) == "table" and mail.selected or nil
     }
+    run.last.listed = ns.Listed(targets, run.last)
+    run.lateUntil = nil
     run.signals = {}
     run.nextAt = GetTime() + STEP_DELAY
     run.steps = run.steps + 1
@@ -679,6 +752,25 @@ local function Take(step, shown)
     if not ok and run then
         Finish("error")
     end
+end
+
+-- Nothing left that this pass takes: when something could not be taken or read, look at it again in a moment (FRV-932,
+-- Core.lua: ns.RetryWait); false when there is nothing to try again, and "bags" when only the bag limit keeps it from
+-- trying (what it could not take then waits for a free slot like the rest)
+local function TryAgainLater(snapshot, now, free)
+    local wait, atLimit = ns.RetryWait(run, snapshot, free, run.keep, RoomAtLimit(run, snapshot, free))
+    if atLimit then
+        run.skip = {}
+        return "bags"
+    end
+    if not wait then
+        return false
+    end
+    run.nextPass = true
+    run.nextAt = now + wait
+    lastStep = string_format("trying again in %d s what could not be taken or read (pass %d of %d)", wait, run.pass + 1,
+        #ns.RETRY_WAITS)
+    return true
 end
 
 -- Start waiting for the next inbox list (FRV-350): one chat line with the mails left on the server and the wait
@@ -706,6 +798,8 @@ local function WaitStep(now)
     wait.nextLook = now + WAIT_POLL
     local snapshot = ns.ReadInbox()
     run.snapshot = snapshot
+    CountLate(run, ns.ListTargets(snapshot), now)
+    run.shownBefore = snapshot.shown
     local free
     if run.mode ~= "gold" then
         free = ns.FreeSlots()
@@ -714,8 +808,13 @@ local function WaitStep(now)
     local step = ns.NextStep(snapshot, run.mode, run, free, run.keep, RoomAtLimit(run, snapshot, free))
     local canCheck = CanCheckInbox()
     local action = ns.WaitNext(wait, now, snapshot, step, canCheck)
+    local newList = snapshot.shown > wait.shown
+    if newList then
+        -- what the new list brings gets all its passes
+        run.pass = 0
+    end
     if action == "resume" then
-        if snapshot.shown > wait.shown then
+        if newList then
             run.lists = run.lists + 1
         end
         -- "from 2 of 9 mails" counts the mails of the new list too
@@ -727,7 +826,15 @@ local function WaitStep(now)
     elseif action == "bags" then
         Finish("bags")
     elseif action == "end" then
-        Finish(nil)
+        -- (a new list may come before its attachments can be read)
+        local again = newList and TryAgainLater(snapshot, now, free)
+        if again == true then
+            run.lists = run.lists + 1
+            run.waiting = nil
+            RefreshButton()
+        else
+            Finish(again or nil)
+        end
     elseif action == "timeout" then
         Finish("refresh")
     elseif action == "check" then
@@ -763,18 +870,19 @@ local function AutoUpdated()
 end
 
 -- The mode of the automatic run when it finds something to take in this list, else nil (items that do not fit at the
--- bag limit, and what an automatic run was refused before, are nothing to take)
+-- bag limit, and what an automatic run was refused before, are nothing to take), and whether the list holds
+-- attachments the game has not loaded yet
 local function AutoMode(snapshot)
     local mode = db.autoGold and (db.autoItems and "all" or "gold") or "items"
     local look = ns.NewRun(mode)
     look.kinds, look.stacks, look.keep = db.kinds, db.stacks, db.keepFree
-    look.failed, look.skip = refused.failed, refused.skip
+    look.skip = refused
     local free
     if mode ~= "gold" then
         free = ns.FreeSlots()
     end
     local step = ns.NextStep(snapshot, mode, look, free, look.keep, RoomAtLimit(look, snapshot, free))
-    return (step.action == "money" or step.action == "item") and mode or nil
+    return (step.action == "money" or step.action == "item") and mode or nil, ns.Unread(snapshot, mode, look) > 0
 end
 
 -- A look at whether it can start now. Quiet: nothing is printed while it waits or when there is nothing to take
@@ -799,13 +907,15 @@ local function AutoStep(now)
     if snapshot.shown == 0 then
         return
     end
-    local mode = AutoMode(snapshot)
+    local mode, unread = AutoMode(snapshot)
     if mode then
         auto = nil
         ns.Start(mode)
         if run then
             run.auto = true
         end
+    elseif unread then
+        auto.nextLook = now + AUTO_SETTLE
     else
         -- this may still be the list of the visit before: the next one is looked at when it comes
         auto.nextLook = auto.untilAt
@@ -843,24 +953,43 @@ OnUpdate = function()
     run.pendingSince = nil
     local snapshot = ns.ReadInbox()
     run.snapshot = snapshot
+    local targets = ns.ListTargets(snapshot)
+    local outcome
+    if last then
+        run.signals.moneyDelta = Money() - last.moneyBefore
+        last.moved = ns.OthersLeft(run, targets, last.key)
+        outcome = ns.Outcome(last, targets, snapshot, run.signals)
+        -- answered, but the inbox still lists it: it gets a moment to show it, taking it twice would be refused
+        if outcome == "late" or outcome == "noeffect" then
+            run.lateUntil = run.lateUntil or now + ns.LATE_WAIT
+            if now < run.lateUntil then
+                run.nextAt = now + LATE_POLL
+                return
+            end
+        end
+        ns.RecordOutcome(run, last, outcome, snapshot.shown < last.shown)
+        if outcome == "success" then
+            run.answers.slowest = math_max(run.answers.slowest, now - last.at)
+            if last.topUp then
+                run.stacked = run.stacked + 1
+            end
+        end
+        lastStep = last.text .. ": " .. outcome
+        run.last = nil
+    end
+    local gone = CountLate(run, targets, now)
+    run.shownBefore = snapshot.shown
     local free
     if run.mode ~= "gold" then
         free = ns.FreeSlots()
         run.free = free
     end
-    local outcome
-    if last then
-        run.signals.moneyDelta = Money() - last.moneyBefore
-        outcome = ns.Outcome(last, snapshot.mails[last.index], snapshot.shown, run.signals)
-        ns.RecordOutcome(run, last, outcome, snapshot.shown < last.shown, run.signals.failedItem)
-        if last.topUp and outcome == "success" then
-            run.stacked = run.stacked + 1
-        end
-        lastStep = last.text .. ": " .. outcome
-        run.last = nil
+    if run.nextPass then
+        run.nextPass = nil
+        ns.NextPass(run)
     end
     -- a selected run: which mails are still selected (a mail that changed before the call drops out here)
-    FollowSelection(run, snapshot, last, outcome)
+    FollowSelection(run, snapshot, last, outcome, gone)
     -- the stack rule's safety net: a take at the limit that used a slot after all (the free slots fell below what
     -- they were at the first top-up) turns the rule off for the rest of the run
     if run.limitFree and free and free < run.limitFree then
@@ -869,21 +998,25 @@ OnUpdate = function()
         run.limitFree = nil
     end
     local step = ns.NextStep(snapshot, run.mode, run, free, run.keep, RoomAtLimit(run, snapshot, free))
-    if step.action == "done" then
-        if ns.ShouldWait(snapshot, run.refresh) then
+    if step.action == "done" or step.action == "bags" then
+        local again = TryAgainLater(snapshot, now, free)
+        if again == true then
+            return
+        end
+        if step.action == "bags" or again == "bags" then
+            Finish("bags")
+        elseif ns.ShouldWait(snapshot, run.refresh) then
             StartWait(snapshot, now)
         else
             Finish(nil)
         end
-    elseif step.action == "bags" then
-        Finish("bags")
     else
         if step.topUp then
             run.limitFree = run.limitFree or free
         else
             run.limitFree = nil
         end
-        Take(step, snapshot.shown)
+        Take(step, snapshot.shown, targets)
     end
 end
 
@@ -1083,13 +1216,12 @@ engine:SetScript("OnEvent", function(self, event, ...)
         HookMailFrame()
         ArmAuto()
     elseif event == "MAIL_SUCCESS" then
-        if run and run.last then
+        if run and run.last and ns.IsAnswerTo(run.last, Num((...))) then
             run.signals.success = true
         end
     elseif event == "MAIL_FAILED" then
-        if run and run.last then
+        if run and run.last and ns.IsAnswerTo(run.last, Num((...))) then
             run.signals.failed = true
-            run.signals.failedItem = Num((...))
         end
     elseif event == "MAIL_INBOX_UPDATE" then
         -- a waiting run looks at the inbox at its next frame (a new list may have come)
@@ -1148,16 +1280,38 @@ local function PrintHelp()
 end
 
 -- One mail as text (/fem debug)
-local function MailText(mail)
+local function MailText(mail, why)
     local items = {}
     for _, item in ipairs(mail.items) do
         items[#items + 1] = string_format("%s x%d [%d]", tostring(item.name or item.itemID), item.count, item.slot)
     end
+    if (mail.unread or 0) > 0 then
+        items[#items + 1] = string_format("%d not loaded yet", mail.unread)
+    end
     local state = mail.unsafe and "secret, left alone" or (mail.isGM and "GM, left alone")
         or (mail.cod ~= 0 and ("COD " .. ns.FormatMoney(mail.cod) .. ", left alone")) or "usable"
-    return string_format("%d. %s | %s | money %s | %s | %s | %s%s", mail.index, tostring(mail.sender),
+    return string_format("%d. %s | %s | money %s | %s | %s | %s%s%s", mail.index, tostring(mail.sender),
         tostring(mail.subject), ns.FormatMoney(mail.money), #items > 0 and table_concat(items, ", ") or "no items",
-        state, ns.KindLabel(mail.kind), ns.IsKindOn(mail.kind) and "" or " (switched off)")
+        state, ns.KindLabel(mail.kind), ns.IsKindOn(mail.kind) and "" or " (switched off)",
+        why and " | last run: " .. why or "")
+end
+
+-- Why the last run left each mail of the inbox (/fem debug), matched by the mail's identity as the selection does:
+-- { [mail] = text }, empty before the first run
+local function ReasonsNow(snapshot)
+    local reasons = {}
+    if not lastRun or run then
+        return reasons
+    end
+    local matched = ns.MatchSelection(lastRun.left, snapshot.mails)
+    for _, mail in ipairs(snapshot.mails) do
+        if matched[mail] then
+            reasons[mail] = matched[mail].why
+        elseif ns.SelectBlock(mail) == nil then
+            reasons[mail] = "not in the inbox as it left it"
+        end
+    end
+    return reasons
 end
 
 -- The mail types with on / off, as one line (/fem debug)
@@ -1235,7 +1389,8 @@ local function PrintDebug()
         ns.RecipientDebug and ns.RecipientDebug() or "recipients: missing",
         "mail types: " .. KindsText(),
         "last step: " .. (lastStep or "none"),
-        "last run: " .. (lastLine or "none")
+        "last run: " .. (lastLine or "none"),
+        "its answers: " .. (lastRun and lastRun.answers or "none")
     }
     if run then
         lines[#lines + 1] = string_format("this run: %d steps, %s and %d items (%d into stacks) from %d mails, %d "
@@ -1263,12 +1418,13 @@ local function PrintDebug()
                 lines[#lines + 1] = line
             end
         end
+        local reasons = ReasonsNow(snapshot)
         for index, mail in ipairs(snapshot.mails) do
             if index > DEBUG_MAILS then
                 lines[#lines + 1] = string_format("... %d more", snapshot.shown - DEBUG_MAILS)
                 break
             end
-            lines[#lines + 1] = MailText(mail)
+            lines[#lines + 1] = MailText(mail, reasons[mail])
         end
     else
         lines[#lines + 1] = "inbox: not open"
