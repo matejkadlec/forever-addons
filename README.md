@@ -140,11 +140,22 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 - **Paladin: Unsealed Wrath helper** (only with that talent). In a fight a line above the seal bar tells the next step of your seal cycle, with the seal's icon, so you do not have to watch the Echo buff's stacks
   - `Cast Seal of ...`: no seal is active, or it is time for the other one; the icon gets a green edge
   - `Keep hitting 1/3`: the stacks you have with this seal and how many you need
-  - `Hit to release 3` with the other seal: the next hit releases the stacks
+  - `Hit to release 3` with another seal up: the next hit releases the stacks
   - While you have stacks, these two end with how long the stacks last: `Keep hitting 1/3 (12 seconds left)`. Every hit that adds a stack starts the 15 seconds again
   - When the stacks would run out before you have them all, it tells you to cast the other seal while a swing can still release them
-  - `Pre-cast Seal of ...` out of a fight while no seal is active, when you switch `Show cast text out of combat` on
-  - After a fight the text stays while you have stacks left and counts down until they run out (`Keep showing stacks out of combat`, on by default); with enough stacks it says `Pre-cast` and the seal that releases them
+  - Out of a fight it tells the same next step, with `Pre-cast` in place of `Cast`
+  - `Enable conditions` in the settings say when the text shows; one that holds is enough. You never see it while you are dead, a ghost or on a flight path
+
+    | Condition | Default | The text shows |
+    | --------- | ------- | -------------- |
+    | `Always` | off | all the time; the other conditions are greyed then and keep their values |
+    | `In combat` | on | in a fight |
+    | `Keep showing after combat` | off | also for some seconds after a fight, so it does not come and go between two enemies: `Seconds after combat`, 5 to 120, 30 by default. Death and a loading screen end it |
+    | `While stacks are left` | on | after a fight while you have stacks, until they run out |
+    | `In a dungeon or raid` | on | inside a dungeon or raid, also between pulls |
+    | `In a battleground` | on | inside a battleground, also out of a fight |
+
+  - Changed in 2.9.0: in dungeons, raids and battlegrounds the text now also shows out of a fight; switch `In a dungeon or raid` and `In a battleground` off to have it as before. `Show cast text out of combat` is gone: if you had it on, `Always` is on now, and the text also shows while a seal is up. `Keep showing stacks out of combat` is called `While stacks are left` and keeps your choice
   - The two seals follow the base speed of your main-hand weapon (the item's own speed, without haste):
 
     | Weapon speed | Stack with | Release with |
@@ -154,6 +165,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
     | 2.5 or faster | Seal of Righteousness | Seal of Fury |
 
   - `Switch seals at` sets how many stacks you collect before it tells you to cast the other seal: `1 stack`, `2 stacks` or `3 stacks` (default), the same for every weapon. A change counts at once, also in a fight
+  - `With the wrong seal up` sets what it says when you have stacks and another seal than the one you stack is up, for example after a wrong key: `Release from 1 stack` (default) and `Release from 2 stacks` say `Hit to release`, `Cast the stacking seal again` sends you back to stacking (the stacks are kept only if that cast comes before your next hit). When the text itself told you to cast the other seal, it always goes on with the release. With `Switch seals at` on 2 there is no `Release from 2 stacks`, on 1 the setting is not used
   - Small white texts by default; `Enable seal icon` shows or hides the icon
   - The cast text, the swing text and the last swing's text each have their own font, size (8 - 80), color (9 to click or any from the color picker) and effect: pulse, fade, blink, glow, bounce, shake or zoom in, on and on, once or 1 to 99 times, at five speeds. The settings show each text as it looks in a fight, `Reset to default` resets only these settings, after you confirm it
   - It moves with the seal bar in Edit Mode as one object. Switch `Move with the seal bar` off to give it a highlight and a place of its own; switched on again, it goes back above the bar. `Reset Position` under it puts a text that stands apart back above the bar, after you confirm it
@@ -178,7 +190,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fst on` and `/fst off` enable/disable the bars without reloading the UI
   - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them)
   - `/fst seals` prints what the seal meter measured with the weapon in your main hand, `/fst seals reset` empties its record (Paladin with Unsealed Wrath)
-  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, stacks, which of your last swings landed and how soon the game told it) and what the game lets it read right now, `plain` or `secret` for each: your target's health and maximum health, your stats, whether Judgement and Holy Strike are ready
+  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, which condition shows the text, stacks, which of your last swings landed and how soon the game told it) and what the game lets it read right now, `plain` or `secret` for each: your target's health and maximum health, your stats, whether Judgement and Holy Strike are ready
   - `/fst debug timing` records, to the millisecond, when the game tells what in a fight and when the Unsealed Wrath helper's text follows; again to stop, a `/reload` saves the record and stops it too
   - `/fst debug health 400` shows a test text above the bars that the game itself switches at that health of your target, `under 400` or `over 400`, made in two ways on two lines; it leaves with the fight, without a target or with `/fst debug health off`
   - `/fst help` shows help
