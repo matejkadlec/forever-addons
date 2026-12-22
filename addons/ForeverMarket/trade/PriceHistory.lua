@@ -411,11 +411,13 @@ function FM.ItemActivity(key)
     local r = FM.R()
     local out = {}
     if not (r and type(key) == "string") then return out end
-    for _, line in ipairs(type(r.posts) == "table" and r.posts or {}) do
-        local f = FM.Split(line, ",")
-        if f[3] == key then
-            local t, qty, unit = FM.Unstamp(f[1]), Dec(f[4]), Dec(f[5])
-            if t and qty and qty > 0 then out[#out + 1] = { t = t, kind = "post", qty = qty, unit = unit, char = f[2] } end
+    for _, ledger in ipairs(FM.Ledgers(r)) do -- at any Auction House (FRV-896)
+        for _, line in ipairs(type(ledger.posts) == "table" and ledger.posts or {}) do
+            local f = FM.Split(line, ",")
+            if f[3] == key and FM.LedgerHas(ledger, f[2]) then
+                local t, qty, unit = FM.Unstamp(f[1]), Dec(f[4]), Dec(f[5])
+                if t and qty and qty > 0 then out[#out + 1] = { t = t, kind = "post", qty = qty, unit = unit, char = f[2] } end
+            end
         end
     end
     local bought = false

@@ -71,6 +71,13 @@ local function Status()
         end
     end
     FM.Print("Realm:", FM.RealmLabel())
+    -- which Auction House was opened last and what the client said of it (FRV-896)
+    if FM.HouseStatus() then FM.Print("Auction House:", FM.HouseStatus()) end
+    local neutral = FM.NeutralBucket()
+    if neutral then
+        local last = type(neutral.last) == "table" and neutral.last.t
+        FM.Print("Neutral Auction House:", "last deep scan " .. (last and (FM.FormatAge(now - last) .. " ago") or "never"))
+    end
     FM.Print("Items tracked:", FM.FormatCount(items) .. " (" .. FM.FormatCount(deep) .. " with full depth)")
     -- Auctionator's scans only where there are any (FRV-427: a player may not have Auctionator)
     FM.Print("Scans in the last 24h:", deep24 .. " deep" .. (browse24 > 0 and (", " .. browse24 .. " Auctionator") or ""))
@@ -174,7 +181,7 @@ local function Forget(rest)
 end
 
 -- What /fm wipe confirm deletes besides the market data, and what it keeps (FRV-427): its help line says it short
-local WIPE_TEXT = "This deletes all data of this realm and faction: the market data and your own logs (posts, sales, purchases, crafts, gold), the Profit history, the cost of what you hold, your characters' saved bags, bank and mailbox, your set and frozen picks and the sniper's list. Your characters, settings, price watches, Legacy perks, reputation standings and recipe cooldowns stay."
+local WIPE_TEXT = "This deletes all data of this realm and faction: the market data (also of the neutral Auction House) and your own logs (posts, sales, purchases, crafts, gold), the Profit history, the cost of what you hold, your characters' saved bags, bank and mailbox, your set and frozen picks and the sniper's list. Your characters, settings, price watches, Legacy perks, reputation standings and recipe cooldowns stay."
 
 -- /fm wipe confirm: deletes the market data of this realm and faction, and your logs there
 local function Wipe(arg)
@@ -187,6 +194,8 @@ local function Wipe(arg)
         -- when their recipe cooldowns end (FRV-520)
         local old = FM.R()
         local key = FM.realmKey
+        local neutral = FM.NeutralKey() -- what was read at a neutral Auction House (FRV-896)
+        if neutral then FM.db.realms[neutral] = nil end
         FM.db.realms[key] = { charInfo = old and old.charInfo or {}, settings = old and old.settings or nil,
             settingsScope = old and old.settingsScope or nil, charFilters = old and old.charFilters or nil,
             watchlist = old and old.watchlist or nil,

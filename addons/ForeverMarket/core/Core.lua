@@ -958,7 +958,7 @@ local function CharKey()
     if not loggedIn then return nil end
     local guid = FM.db and FM.PlayerGUID and FM.PlayerGUID()
     if not guid then return nil end
-    local r = FM.R()
+    local r = FM.InHouse(nil, FM.R) -- (also asked for by code at a neutral house, core/House.lua)
     if not r or FM.realm ~= r then return nil end
     local key = FM.PlayerName()
     if type(key) ~= "string" or key == "" then return nil end
@@ -1978,8 +1978,9 @@ local function FoldStrayBuckets(r, faction)
 end
 
 -- Data of the current realm and faction (the AH is per realm and faction). Kept for the session once the realm is
--- known; while it is not (FM.RealmName nil), each call looks again
-function FM.R()
+-- known; while it is not (FM.RealmName nil), each call looks again. In code that works at a neutral Auction House
+-- (FM.houseScope, core/House.lua) the view of that house: its own market data, everything else your faction's
+local function HomeR()
     if FM.realm then return FM.realm end
     if not FM.db then return nil end
     local key = FM.RealmKey()
@@ -2026,6 +2027,12 @@ function FM.R()
         if FM.RepairHeldMarks then FM.RepairHeldMarks(r) end
     end
     if FM.PruneHiddenPicks then FM.PruneHiddenPicks(r) end -- picks whose hide time is over (FRV-193, FRV-627, trade/PickState.lua)
+    return r
+end
+
+function FM.R()
+    local r = HomeR()
+    if FM.houseScope and r then return FM.HouseView(r) end
     return r
 end
 

@@ -101,7 +101,9 @@ end
 
 -- fn in the next frame, as a slice of its run (below). alive, when given, is asked then: false = the work was given up, fn is
 -- dropped; a number = it is held, asked again so many seconds later (the first pass of a session, FRV-569)
+-- A slice goes on in the Auction House it was started for (FM.KeepHouse, core/House.lua)
 function FM.NextFrame(fn, run, alive)
+    fn = FM.KeepHouse(fn)
     if not alive then return C_Timer.After(0, FM.TimingFrame(run, fn)) end
     local function Go()
         local go = alive()

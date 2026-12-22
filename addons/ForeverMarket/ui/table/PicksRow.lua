@@ -351,10 +351,13 @@ local function SincePlan()
     local bits = {}
     if r.last and r.last.t and trade.pickT and r.last.t > trade.pickT then bits[#bits + 1] = "a newer snapshot" end
     local posts = 0
-    for i = #r.posts, 1, -1 do
-        local t = FM.Unstamp(FM.Split(r.posts[i], ",")[1])
-        if not t or t < trade.pickAt then break end
-        posts = posts + 1
+    for _, ledger in ipairs(FM.Ledgers(r)) do -- at any Auction House (FRV-896)
+        for i = #ledger.posts, 1, -1 do
+            local f = FM.Split(ledger.posts[i], ",")
+            local t = FM.Unstamp(f[1])
+            if not t or t < trade.pickAt then break end
+            if FM.LedgerHas(ledger, f[2]) then posts = posts + 1 end
+        end
     end
     if posts > 0 then bits[#bits + 1] = string_format("%d post%s", posts, posts == 1 and "" or "s") end
     for _, snap in pairs(r.owned) do

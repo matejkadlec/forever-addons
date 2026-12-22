@@ -41,7 +41,7 @@ The AddOn knows nothing about your realm until it has scanned the Auction House.
 - **Your own trade:** your posts, auctions, sales, purchases and mail from the Auction House, and every craft with what its materials cost you
 - **Your characters:** gold, bags, bank and mailbox of each character of the realm and faction, as last seen on it, and the prices of the vendors you open
 
-Only prices of your own realm and faction are used, and only what the AddOn saw itself.
+Only prices of your own realm and faction are used, and only what the AddOn saw itself. The neutral Auction Houses (Booty Bay, Gadgetzan, Everlook) are a market of their own: what you scan, search and post there is kept apart and never changes your faction's prices.
 
 ## The marketplace
 

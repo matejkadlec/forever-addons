@@ -62,6 +62,27 @@ was not English found no pattern from a vendor or the AH, and the Learn tab's em
 | Chat + mailbox | AH system messages, sale invoices, expired mail; the inbox again at every call that takes a mail out (1.39.1) | real sales with buyer, price, AH cut (every mail once, also identical ones, also one taken out at once) |
 | Gold | scans, AH/mail close, logout | per character |
 
+**Neutral Auction Houses** (1.222, FRV-896, `core/House.lua`): what is read or posted at a neutral house (Booty Bay,
+Gadgetzan, Everlook) goes into a bucket of its own, "<realm>-Neutral" (Data format), and never into your faction's; until
+1.221 it was saved as your faction's market. The house is told by the auctioneer's NPC ID, else by the map; what neither
+tells counts as your faction's.
+
+* Follow the open house: the scans (deep, Auctionator's, another AddOn's), the searches, your posts, the list of your
+  auctions and its events, and what FM Buy, FM Sell, FM Auctions and the `FM: scan` tooltip show as listed. Their footer
+  starts with "Neutral Auction House"
+* Stay your faction's, also while a neutral house is open: every tab of the marketplace, the plan, the usual prices and
+  estimates (FM Sell's Usual, and List at where nothing is listed), the item tooltips. The marketplace's status line says
+  "Alliance prices, not the neutral house's". Auctionator's prices, price watches, the flip check and the weekly measured
+  deposits take nothing from a neutral house
+* Shared: the server's 15 minutes between two full scans, names, what you hold and paid. The sniper searches and buys at
+  the house you stand at, at the prices you set
+* Your posts and auctions at a neutral house still count in what you hold, the Profit tab and a pick's posted units
+  (`FM.Ledgers`). An AH mail does not say which house it is from, so with the same item listed at both a mail can count
+  for either
+* The neutral houses' own cut and deposit were not read yet: the 5% and the client's deposit calculator stand there too
+* Data an older build saved from a neutral house stays in your faction's bucket: nothing marks it, and it ages out with
+  the records' own limits
+
 Gear variants (1.53, FRV-200): an item is keyed by its item ID, so "Formidable Shoulder Pads of Power" and "... of the
 Monkey" share one key. For weapons and armor only, a deep scan (and Auctionator's replicate scan, from its entries'
 links) also keeps which variants of the item are listed in the latest snapshot and the cheapest buyout of each
@@ -920,7 +941,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 * **Crafting stations** (1.99.8, FRV-362, trade/Sources.lua `FM.CraftStations`, `FM.StationsPass`): the Forever camp
   objects a recipe needs nearby (Sewing Machine, Tanning Rack, Iron Oven, Loom, Spinning Wheel, ...) are items made
   from a Blueprint you learn, "Requires Leatherworking (300)" to place, and sold on the AH. A tool of a recipe is a
-  station when ForeverArtisan lists a recipe of that name under "Camping" in the profession's window, or the one the
+  station when ForeverArtisan lists a recipe of that name whose product is a camp object (told by its item ID, in every
+  client language, FRV-895), or the one the
   game's data names for the recipe, under another name (a flask's "Alchemy Lab" is the Alchemy Laboratory) or because
   ForeverArtisan lists the recipe without tools (Cooking's Iron Oven recipes, 1.160, FRV-545): Requirements by ID below.
   Enchanting's rods and the Black Forge are tools, no stations. You **have** a station when you learned its Blueprint (the
@@ -4064,8 +4086,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     verified in game
   * Gather log (1.146, FRV-524, scan/GatherLog.lua, `R.gather`, format in Data format): every herb pick and ore vein
     hit of the player's own. A gather is your own cast of a gather spell (`UNIT_SPELLCAST_SUCCEEDED` on a frame of its
-    own for "player"; a secret spell ID is skipped): Herbalism's "Herb Gathering" (1235236, 2366) or Mining's "Mining"
-    (1235230, 2575, 2576, 3564, 10248), or a spell with the client's name of one of them. Its loot comes within 3
+    own for "player"; a secret spell ID is skipped): Herbalism's "Herb Gathering" (1235236 and its four
+    ranks 2366, 2368, 3570, 11993; until 1.222 only the first rank, so no pick past skill 75 was booked, FRV-917) or
+    Mining's "Mining" (1235230, 2575, 2576, 3564, 10248), or a spell with the client's name of any of them. Its loot comes within 3
     seconds: from the loot window (`LOOT_READY`; each slot's units per source from `GetLootSourceInfo`; the GameObject
     source with the most units gives the node, its GUID's object ID, and the mark, the last 6 characters of its spawn
     part), else, when auto loot skipped the window, from the rise of the bag counts at the next `BAG_UPDATE_DELAYED`
@@ -6948,6 +6971,12 @@ repair marks a bucket it has done with its number (`keyVersion`, `mailRepair`, `
 `cancelsRepair`) and leaves a bucket at that number or above alone; until 1.118 only exactly its own number, so an
 older build repaired data a newer one had repaired (the repairs are not safe twice: on the maintainer's file the invoice log lost 10 lines and the item searches' rows were
 multiplied again) and wrote its lower number. A mark that is not a number counts as not done.
+
+`ForeverMarketDB.realms["<realm>-Neutral"]` (1.222, FRV-896) holds what was read at the neutral Auction Houses, made at the
+first visit of one: only `items`, `last`, `scans`, `scanLog`, `gearDays`, `depth`, `owned`, `posts`, `events` and `batches`,
+each in the format below; everything else of a visit there is in the faction's bucket. Both factions of a realm share
+it. The sweep after login keeps it by the same limits, `/fm wipe confirm` deletes it with the faction's, an older build
+ignores it.
 
 The realm was `GetRealmName()`. Since the client 1.60.1.71037 it is empty on Forever (FRV-92), so 1.30.2 finds the
 realm in the saved data (`FM.RealmName`): the bucket whose characters (`charInfo`) hold the logged-in character's

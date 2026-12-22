@@ -334,7 +334,7 @@ end
 
 -- This AH visit's first read of your auctions is in (scan/Ledger.lua writes R.owned at OWNED_AUCTIONS_UPDATED)
 local function VisitRead()
-    local snap = FM.R().owned[FM.PlayerName()]
+    local snap = FM.HouseR().owned[FM.PlayerName()]
     return type(snap) == "table" and IsNumber(snap.t) and S.auto ~= nil and snap.t >= S.auto
 end
 

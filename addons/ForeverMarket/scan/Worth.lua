@@ -1030,6 +1030,18 @@ local function InTransit(r, char, since, add, named)
     end
 end
 
+-- Auctions over your faction's Auction House and, once you listed there, the neutral ones (FRV-896, FM.Ledgers); the list a
+-- reading names (notes.list) stays your faction's
+local function AllAuctions(r, char, now, mailT, add, look, notes)
+    local money, list = 0, nil
+    for i, ledger in ipairs(FM.Ledgers(r)) do
+        money = money + Auctions(ledger, char, now, mailT, add, look, notes)
+        if notes and i == 1 then list = notes.list end
+    end
+    if notes then notes.list = list end
+    return money
+end
+
 -- The units of a saved reading "t|id:all:free,..." (bags, bank, account bank): the free ones where it keeps them.
 -- Returns whether there is a reading
 local function AddReading(text, add)
@@ -1093,7 +1105,7 @@ local function Others(r, me, now)
         -- its last look into the mailbox, else when it was last seen (its mail came after that)
         local info = type(r.charInfo) == "table" and r.charInfo[char]
         local look = mailT or (type(info) == "table" and type(info.seen) == "number" and info.seen) or now
-        money = money + Auctions(r, char, now, mailT, add, look, notes)
+        money = money + AllAuctions(r, char, now, mailT, add, look, notes)
     end
     others = { r = r, me = me, version = FM.dataVersion, at = now, units = units, flags = flags, money = money,
         sold = notes.sold, running = notes.running }
@@ -1171,7 +1183,7 @@ function FM.WorthNow(detail)
     seen = seen .. RULE
     InTransit(r, char, mailT or FM.loginAt or now, add)
     local notes = detail and { deposits = 0, sold = {}, running = {} } or nil
-    local money = Auctions(r, char, now, mailT, add, nil, notes)
+    local money = AllAuctions(r, char, now, mailT, add, nil, notes)
     local parts = detail and { own = { items = {} }, all = { items = {} } } or nil
     -- what you hold set against your lots (trade/Basis.lua)
     local function Sum(book, held, part, places)
@@ -1406,12 +1418,15 @@ local function SpentSince(r, char, since, upto)
             sum = sum + (Dec(f[7]) or 0)
         end
     end
-    for i = #(r.posts or {}), 1, -1 do
-        local f = FM.Split(r.posts[i], ",")
-        local t = FM.Unstamp(f[1])
-        if not t or t < since then break end
-        if f[3] and t <= last and (not char or f[2] == char) then
-            sum = sum + PostDeposit(f[3], Dec(f[4]) or 1, tonumber(f[6]), f[7], FM.PostDepositKnown and FM.PostDepositKnown(r, i) or nil, t)
+    for _, ledger in ipairs(FM.Ledgers(r)) do
+        for i = #(ledger.posts or {}), 1, -1 do
+            local f = FM.Split(ledger.posts[i], ",")
+            local t = FM.Unstamp(f[1])
+            if not t or t < since then break end
+            if f[3] and t <= last and (not char and FM.LedgerHas(ledger, f[2]) or f[2] == char) then
+                sum = sum + PostDeposit(f[3], Dec(f[4]) or 1, tonumber(f[6]), f[7],
+                    FM.PostDepositKnown and FM.PostDepositKnown(ledger, i) or nil, t)
+            end
         end
     end
     return sum

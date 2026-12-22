@@ -930,9 +930,11 @@ function FM.SweepItems(onDone)
     end
     local keep
     local index, changed = 1, 0
-    local function Step()
+    local Step
+    local again = FM.KeepHouse(function() Step() end) -- (the neutral house's bucket: every step there)
+    function Step()
         if SweepBusy() then
-            C_Timer.After(SWEEP_WAIT, Step)
+            C_Timer.After(SWEEP_WAIT, again)
             return
         end
         local nowMinutes = math_floor((FM.Now() - FM.EPOCH) / 60)
@@ -944,7 +946,7 @@ function FM.SweepItems(onDone)
         end
         index = stop + 1
         if index <= #keys then
-            C_Timer.After(0, Step)
+            C_Timer.After(0, again)
             return
         end
         -- the rows and caches read the data again (the Items tab, the tooltips, the last prices)
@@ -958,7 +960,12 @@ local swept = false
 FM.On("PLAYER_LOGIN", function()
     if swept or not (C_Timer and C_Timer.After) then return end
     swept = true
-    C_Timer.After(SWEEP_DELAY, function() FM.SweepItems() end)
+    C_Timer.After(SWEEP_DELAY, function()
+        FM.SweepItems(function()
+            -- then what was read at a neutral Auction House (FRV-896)
+            if FM.NeutralBucket() then FM.InHouse(FM.NEUTRAL_HOUSE, FM.SweepItems) end
+        end)
+    end)
 end)
 
 function FM.SetName(key, name)
@@ -1124,7 +1131,7 @@ end
 -- The item's last full answer while it is fresh and no snapshot came after it, and its time; bonus: of that variant
 function FM.FreshAnswer(key, bonus)
     local live, t = FM.LiveAnswer(key, bonus)
-    local last = FM.R().last
+    local last = FM.HouseR().last
     if not live or FM.Now() - t >= FM.PRICE_FRESH or (last and last.t and last.t > t) then return nil end
     return live, t
 end

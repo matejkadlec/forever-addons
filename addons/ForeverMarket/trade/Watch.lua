@@ -507,7 +507,7 @@ function FM.WatchCheckNow(key, now)
     local r = FM.R and FM.R()
     if not (w and r) then return nil end
     now = now or FM.Now()
-    local live = FM.live and FM.live[key]
+    local live = (FM.HomeLive("live") or {})[key]
     local snapT = type(r.last) == "table" and tonumber(r.last.t) or nil
     local hit, source, dataT
     if type(live) == "table" and tonumber(live.t) and (not snapT or live.t >= snapT) then

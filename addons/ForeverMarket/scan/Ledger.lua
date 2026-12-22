@@ -79,7 +79,17 @@ end
 
 ---------------------------------------------------------------- posts
 
-local pendingPosts = {} -- indexes into R.posts waiting for their auction ID
+-- Your posts, auctions and their events go into the bucket of the Auction House they are at (FRV-896, core/House.lua)
+local function BucketOf(house)
+    return FM.InHouse(house, FM.R)
+end
+
+local function LogEvent(r, line)
+    r.events[#r.events + 1] = line
+    FM.CapList(r.events, FM.LIMITS.eventsMax)
+end
+
+local pendingPosts = {} -- indexes into R.posts waiting for their auction ID: { index, at, house }
 
 -- What a post's deposit really was (FRV-226). Until 1.69 every deposit was worked out by a rule (FM.Deposit: a share
 -- of the vendor price), which the sale mails showed to be off for about one auction in nine. Two numbers are kept
@@ -103,7 +113,7 @@ local POST_LONGEST = 60 -- and at most this long after the post
 local ID_WAIT = 30     -- seconds a post's auction ID is waited for (AUCTION_HOUSE_AUCTION_CREATED)
 local DEPOSIT_LEAST = 1 -- 1c: the least a commodity post pays (trade/Cost.lua; 1s until 2026-11-18, FRV-242)
 local moneyLast -- your gold at the last PLAYER_MONEY (or at the last post)
-local openPost  -- the post the next falls belong to: { index, base, at, touched, paid, calc, buys, cancels, aid, mixed }
+local openPost  -- the post the next falls belong to: { index, base, at, touched, paid, calc, buys, cancels, aid, mixed, house }
 
 local function Money()
     local money = GetMoney and GetMoney()
@@ -146,7 +156,7 @@ end
 -- Where the post still waits for its auction ID in pendingPosts, nil once the ID is in its line
 local function WaitsForID(p)
     for i, e in ipairs(pendingPosts) do
-        if e.index == p.index then return i end
+        if e.index == p.index and e.house == p.house then return i end
     end
     return nil
 end
@@ -164,7 +174,7 @@ local function ClosePost(final)
     if not (paid or p.calc) then return end
     local waiting = WaitsForID(p)
     if waiting and final ~= true and GetTime() - p.at < ID_WAIT then return end
-    local posts = FM.R().posts
+    local posts = BucketOf(p.house).posts
     local i = PostLine(posts, p)
     if not i then return end
     -- only a line without them yet: seven fields, or eight with the auction ID
@@ -260,13 +270,15 @@ function FM.PostedSince(key, since, char)
     for _, p in ipairs(postedNow) do
         if p.key == key and p.t >= since and math.floor((p.t - FM.EPOCH) / 60) == from then n = n + p.n end
     end
-    local posts = FM.R().posts or {}
     char = char or FM.PlayerName()
-    for i = #posts, 1, -1 do
-        local stamp, who, k, qty = posts[i]:match("^([^,]*),([^,]*),([^,]*),([^,]*)")
-        local t = stamp and Dec(stamp)
-        if t and t <= from then break end
-        if t and k == key and who == char then n = n + (Dec(qty) or 0) end
+    for _, r in ipairs(FM.Ledgers(FM.R())) do -- at any Auction House (FRV-896)
+        local posts = r.posts or {}
+        for i = #posts, 1, -1 do
+            local stamp, who, k, qty = posts[i]:match("^([^,]*),([^,]*),([^,]*),([^,]*)")
+            local t = stamp and Dec(stamp)
+            if t and t <= from then break end
+            if t and k == key and who == char then n = n + (Dec(qty) or 0) end
+        end
     end
     return n
 end
@@ -277,14 +289,15 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
     if not key or type(quantity) ~= "number" or type(unit) ~= "number" then return end
     -- the post before this one is settled: the gold that leaves from now on is this one's
     ClosePost()
-    local posts = FM.R().posts
+    local house = FM.openHouse
+    local posts = BucketOf(house).posts
     local base = table_concat({ FM.Stamp(), FM.PlayerName(), key, Enc(quantity), Enc(unit),
         tostring(duration or ""), kind }, ",")
     posts[#posts + 1] = base
     postedNow[#postedNow + 1] = { t = FM.Now(), key = key, n = quantity }
-    pendingPosts[#pendingPosts + 1] = { index = #posts, at = GetTime() }
+    pendingPosts[#pendingPosts + 1] = { index = #posts, at = GetTime(), house = house }
     moneyLast = Money() or moneyLast
-    openPost = { index = #posts, base = base, at = GetTime(), calc = CalculatedDeposit(itemLocation, key, duration, quantity, kind),
+    openPost = { index = #posts, base = base, at = GetTime(), house = house, calc = CalculatedDeposit(itemLocation, key, duration, quantity, kind),
         buys = FM.AHTrafficCount and FM.AHTrafficCount("buy") or 0, cancels = FM.AHTrafficCount and FM.AHTrafficCount("cancel") or 0 }
     TouchPost()
     -- a post whose auction ID never comes is settled when the wait for it is over. Only such a post: one that has
@@ -305,7 +318,7 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
     if FM.DataMoved then FM.DataMoved("post") end
     FM.CapList(posts, FM.LIMITS.postsMax)
-    FM.KeepDepth(key, "p")
+    FM.InHouse(house, FM.KeepDepth, key, "p")
     if FM.PickPosted then FM.PickPosted(key) end -- its Stock pick is accepted (FRV-626, trade/PickState.lua)
     FM.LearnName(key, link and link:match("%[(.-)%]"))
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the Auctions tab lists the post at once (FRV-136)
@@ -331,9 +344,9 @@ end
 
 FM.On("AUCTION_HOUSE_AUCTION_CREATED", function(auctionID)
     if type(auctionID) ~= "number" then return end
-    local posts = FM.R().posts
     while #pendingPosts > 0 do
         local p = table.remove(pendingPosts, 1)
+        local posts = BucketOf(p.house).posts
         if GetTime() - p.at < 30 and posts[p.index] then
             posts[p.index] = posts[p.index] .. "," .. Enc(auctionID)
             FM.postsVersion = (FM.postsVersion or 0) + 1
@@ -468,7 +481,7 @@ local function SnapshotOwned(full)
     if not FM.ahOpen then return end
     local n = ah.GetNumOwnedAuctions()
     if type(n) ~= "number" or FM.IsSecret(n) then return end
-    local r = FM.R()
+    local r = FM.HouseR() -- the open Auction House's list (FRV-896)
     local char = FM.PlayerName()
     local now = FM.Now()
     local stamp = FM.Stamp(now)
@@ -544,7 +557,7 @@ local function SnapshotOwned(full)
                 if type(left) == "number" and not FM.IsSecret(left) and left > 0 then fields[11] = FM.Stamp(now + left) end
             end
             moved = true
-            FM.Log("events", table_concat(fields, ","), FM.LIMITS.eventsMax)
+            LogEvent(r, table_concat(fields, ","))
         end
         -- each sold row the list before did not have is one sale: rows of the same units and price are counted, so
         -- two parts of 5 at one price are two sales, the second one's line with nth 2 (FRV-109). Of the list before
@@ -773,15 +786,15 @@ end
 
 FM.On("AUCTION_CANCELED", function(auctionID)
     if type(auctionID) ~= "number" or FM.IsSecret(auctionID) then return end
-    local r = FM.R()
     local char = FM.PlayerName()
     local aid = Enc(auctionID)
+    local r = BucketOf(FM.HouseOfAuction(aid))
     local now = FM.Now()
     if TakeNear(lastWords, aid, now) then return end -- it sold or ran out: logged as nsold / nexpired
     local stamp = FM.Stamp(now)
     local line
     local snap = r.owned[char]
-    local event = { aid = aid, t = now, snap = snap }
+    local event = { aid = aid, t = now, snap = snap, r = r }
     lastCancels[#lastCancels + 1] = event
     if type(snap) == "table" and type(snap.list) == "string" then
         local kept = {}
@@ -815,7 +828,7 @@ FM.On("AUCTION_CANCELED", function(auctionID)
     if not line then return end
     event.line = line
     local text = table_concat(line, ",")
-    FM.Log("events", text, FM.LIMITS.eventsMax)
+    LogEvent(r, text)
     FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- your listings changed (an input of the picks)
     if FM.DataMoved then FM.DataMoved("cancel") end
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row leaves the Auctions tab (FRV-136)
@@ -860,12 +873,12 @@ FM.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(notification, text, 
         -- the event of the same sale or expiry: taken for a cancel a moment ago, else still to come
         local event = TakeNear(lastCancels, aid, now)
         if event then
-            UndoCancel(FM.R(), FM.PlayerName(), event, kind)
+            UndoCancel(event.r, FM.PlayerName(), event, kind)
         else
             lastWords[#lastWords + 1] = { aid = aid, t = now }
         end
     end
-    FM.Log("events", table_concat({ stamp, FM.PlayerName(), kind, name, aid, second }, ","), FM.LIMITS.eventsMax)
+    LogEvent(BucketOf(FM.HouseOfAuction(aid)), table_concat({ stamp, FM.PlayerName(), kind, name, aid, second }, ","))
     FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- one listed unit less (FRV-638), or an auction that ended
     if FM.DataMoved then FM.DataMoved("sale") end
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row turns Sold or Expired (FRV-51)
