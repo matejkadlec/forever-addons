@@ -224,6 +224,12 @@ local function DropsTo(key)
     return type(w) == "table" and IsNumber(w.d) and w.d or nil
 end
 
+-- Whether more of the item can be listed at or under upTo (nil: at any price) than a search's answer shows: the first batch
+-- of a longer one has every listing under p.upTo (nil: not sorted by price) and tells nothing from there up (FRV-899)
+local function MoreListed(p, upTo)
+    return type(p) == "table" and p.partial == true and not (upTo and IsNumber(p.upTo) and p.upTo > upTo)
+end
+
 -- One row of a group's item
 local function Row(group, item)
     local key, bonus = item.key, item.bonus
@@ -250,6 +256,7 @@ local function Row(group, item)
         row.listed = math_max(0, (p.qty or 0) - (at and 0 or (p.own or 0)))
     end
     if at then row.bidOnly = #FM.PurchaseBids(p, bonus) end -- auctions without a buyout (FRV-735): in no price
+    row.more = at and MoreListed(p) or nil -- Listed is only what the answer's first batch has ("60+")
     return row
 end
 
@@ -291,7 +298,7 @@ end
 ---------------------------------------------------------------- every item of the snapshot (FRV-936)
 
 local ALL = { id = "search", title = "All items" }
-local ALL_NUMBERS = { "cheapest", "listed", "upTo", "at", "live", "bidOnly" } -- what a redraw can change of a row
+local ALL_NUMBERS = { "cheapest", "listed", "more", "upTo", "at", "live", "bidOnly" } -- what a redraw can change of a row
 
 -- An item's row of the whole list: like Row's, from trade/BuyAll.lua's two numbers while only the snapshot tells of it (its
 -- price info, p, is read when its tooltip or the panel asks)
@@ -514,15 +521,15 @@ FM.BUY_COLUMNS = {
     { title = "Item", width = 180, align = "LEFT",
         text = function(r) return QualityName(r.key, r.name) .. (FM.WatchMark and FM.WatchMark(r.key) or "") end,
         sort = function(r) return r.name or Name(r.key) end },
-    { title = "Need", tip = "Need: the units still to buy; a purchase counts at once. Plan: what the pick's plan buys at the AH less what you bought for it since; Flips: the flip's units; a list of yours: the number you typed below, less what you bought from it since you logged in. \"-\": a list without a number (Favorites, Watchlist, Search).",
+    { title = "Need", tip = "Need: the units still to buy; a purchase counts at once. Plan, and a pick shown on Selection: what the pick's plan buys at the AH less what you bought for it since; Flips: the flip's units; a list of yours: the number you typed below, less what you bought from it since you logged in. \"-\": a list without a number (Favorites, Watchlist, Search).",
         width = 55, text = function(r) return IsNumber(r.need) and Count(r.need) or (GREY .. "-|r") end,
         sort = function(r) return r.need end },
     { title = "Up to", tip = "Up to: the most to pay per unit. Plan: the plan's max price; Flips: the price the flip buys up to; a list of yours: the price you typed; else the \"Drops to\" price of the item's price watch.",
         width = 85, text = function(r) return Money(r.upTo) end, sort = function(r) return r.upTo end },
     { title = "Cheapest", tip = "Cheapest: the cheapest unit of others now. Green: at or under Up to; orange: above it. \"~\": not checked live, the latest snapshot's price or the search's. Select the row, or use Check all.",
         width = 85, text = CheapestText, sort = function(r) return r.cheapest end },
-    { title = "Listed", tip = "Listed: the units of others on the AH (yours are named in the row tooltip).", width = 55,
-        text = function(r) return IsNumber(r.listed) and Count(r.listed) or (GREY .. "-|r") end,
+    { title = "Listed", tip = "Listed: the units of others on the AH (yours are named in the row tooltip). \"60+\": the AH sent only the cheapest part of a longer list.", width = 55,
+        text = function(r) return IsNumber(r.listed) and Count(r.listed) .. (r.more and "+" or "") or (GREY .. "-|r") end,
         sort = function(r) return r.listed end },
 }
 
@@ -746,7 +753,7 @@ function FM.BuyTooltipLines(tip, row, above)
         for _, level in ipairs(ladder) do
             if level[1] <= row.upTo then under = under + level[2] end
         end
-        Line(tip, "At or under Up to", Count(under) .. GREY .. " units of others|r")
+        Line(tip, "At or under Up to", Count(under) .. (MoreListed(p, row.upTo) and "+" or "") .. GREY .. " units of others|r")
     end
     tip:AddLine(GREY .. (row.at and ("Prices of a search " .. FM.FormatAge(FM.Now() - row.at) .. " ago.")
         or (p and p.browse and "Prices of a browse search" or "Prices of the latest snapshot")
@@ -1204,7 +1211,7 @@ local function Offer(row, form, p, at, raw)
     local take = FM.BuyTake(ladder, units, upTo, gold)
     if take.units < 1 then return nil, take.poor and "Your gold does not pay one unit." or none end
     return { kind = "c", id = row.id, key = row.key, units = take.units, shown = take.total, upTo = upTo, take = take,
-        cap = FM.PurchaseCap(ladder, take.units, upTo), info = raw }
+        cap = FM.PurchaseCap(ladder, take.units, upTo), info = raw, more = MoreListed(p, upTo) }
 end
 FM.BuyOffer = Offer -- for the tests
 
@@ -1406,8 +1413,10 @@ local function StatusText(offer, why, at, bidWhy)
     else
         local take = offer.take
         if take.short > 0 then
-            parts[#parts + 1] = ORANGE .. (take.poor and "Your gold pays " or "Only ") .. Count(take.units)
-                .. (take.poor and "" or (offer.upTo and " at or under Up to" or " listed")) .. "|r"
+            local more = offer.more and not take.poor -- a first batch: no word of "only"
+            parts[#parts + 1] = ORANGE .. (take.poor and "Your gold pays " or more and "" or "Only ") .. Count(take.units)
+                .. (take.poor and "" or (offer.upTo and " at or under Up to" or " listed"))
+                .. (more and " in the part the AH sent" or "") .. "|r"
         end
         parts[#parts + 1] = GREY .. "Checked " .. FM.FormatAge(FM.Now() - at) .. " ago|r"
     end
@@ -2137,7 +2146,7 @@ UpdateBar = function()
         -- a variant's row: its own listings, as the row counts them (FRV-727), and yours of it
         if not bonus then yours = p.own or 0 end
         info = "Checked " .. FM.FormatAge(FM.Now() - at) .. " ago  ·  "
-            .. Count((bonus and row.listed or p.qty or 0) + yours) .. " listed" .. (yours > 0 and (", " .. Count(yours) .. " yours") or "")
+            .. Count((bonus and row.listed or p.qty or 0) + yours) .. (row.more and "+" or "") .. " listed" .. (yours > 0 and (", " .. Count(yours) .. " yours") or "")
             .. (row.bidOnly and row.bidOnly > 0 and (", " .. Count(row.bidOnly) .. " without a buyout") or "")
     elseif p and p.browse then
         info = "A browse search's cheapest price  ·  not checked live"

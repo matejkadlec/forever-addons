@@ -4861,7 +4861,9 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     searches it on the Auction House's own Buy tab instead (1.186, FRV-738): one item by its name in the search box,
     several as one list, the Buy tab shown. The menu's entry is greyed away from the AH, with the
     Buy tab hidden, or with nothing to buy at the AH. Two "of the ..." variants of one item are two rows, each with its
-    own listings
+    own listings. A pick's numbers follow the plan as on Plan while the plan shown has the pick (1.225.3, FRV-897): what the
+    sniper or Blizzard's own buy window bought for it leaves the Need too. All others are the numbers it was sent with, less what
+    you buy from this list
   * **Your own lists** (1.206, FRV-500; `trade/BuyLists.lua`, `ui/BuyLists.lua`): under the tab's own lists, by name with their
     number of items; saved for the account (`buyLists`: `{ id, name, items = { { key, need, upTo, bonus, name } } }`, shown
     by `buyList` = "list:<id>", an ID never given twice). **Add to list** in every row's menu offers them (one that has the item greyed) and
@@ -4920,7 +4922,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
 * **Only what is left to buy** (a checkbox, on by default, `buyLeftOnly`): hides the rows whose Need is 0
 * **Columns:** Item (its quality's color, the watch eye) | Need (the units still to buy; "-" on a list without a number)
   | Up to (the most to pay per unit) | Cheapest (the cheapest unit of others now: green at or under Up to, orange above
-  it; a grey "~" before it while the price is the latest snapshot's or a search's, not checked live) | Listed (the units of others;
+  it; a grey "~" before it while the price is the latest snapshot's or a search's, not checked live) | Listed (the units of others, "60+"
+  when the AH sent only the first batch of a longer list, FRV-899, as in the panel and the tooltip;
   yours in the row tooltip, which holds what no column shows: the listings of others now, yours, the units at or under
   Up to and where the prices are from; Need, Up to and Listed lines until 1.151, FRV-551; no sections of its own in
   Settings > Tooltips: one Market block, the master switches it). Each column sorts; a group stays together under its heading (Plan, and a list of more than one group), its
@@ -5005,7 +5008,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   or a typed price; empty: any price), **Total** (what the units cost from the cheapest listings of
   others up to Up to and your gold, with the average each, `FM.BuyTake`) and **Buy** (next point; "Open in the AH" until
   1.180). The line under them says what the last purchase did, what the next click buys or why Buy is off (its price is being checked, combat, another purchase on its way, nothing at or under Up to, not enough gold);
-  "Only 12 at or under Up to" when the listings run out
+  "Only 12 at or under Up to" when the listings run out ("12 at or under Up to in the part the AH sent" while a first batch
+  does not reach above Up to: more may be listed, FRV-899)
 * **Buying** (1.181, FRV-496; `FM.BuyClick`, the steps in `trade/Purchase.lua`). Never above Up to, never your own
   auctions, never in combat:
   * **A stackable item (commodity):** a click starts one purchase of the bar's units (`StartCommoditiesPurchase`), at most
@@ -5315,7 +5319,12 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
     variant only, read from your auctions at the AH: a search tells each variant's listings, a snapshot the cheapest of
     each variant and how many there are ("1+" when more of it may lie under your price). "?" until the read told your
     auction's variant (an auction posted since: the read after it), and while listings whose variant is not known yet
-    lie under your price and none of yours does (the Undercut scan tells)
+    lie under your price and none of yours does (the Undercut scan tells). The Battle.net feed's snapshot counts your own
+    auctions too (every character's); they are taken out by the last reads of your auctions (1.225.3, FRV-911,
+    `FM.OwnInFeed`). When your own is the variant's cheapest and the count says that others list it, a dearer one of yours
+    reads "?", never undercut: the snapshot does not tell their price. So it does while the cheapest has the price of an
+    auction of yours of the item that was cancelled, sold or gone after the snapshot: the log of events does not tell that
+    one's variant
   * Its name has the "of the ..." (1.191, FRV-744; `FM.VariantName`: the client's name of the item string with the
     auction's bonus IDs) once a read of your auctions told it, else from the AH's notification of its end; the table's
     search finds it ("eagle"), as on Sell
@@ -7143,7 +7152,8 @@ Picks skip).
   snapshot from before, a feed of an older feed program or server); no migration, `last` is replaced as a whole by
   the next snapshot. The feed builds it from the API's item auctions (`item.context`, `item.bonus_lists`,
   `item.modifiers`: the same numbers as the link's fields) and cannot tell your own auctions, so a variant you list
-  yourself counts in it after a feed import (a deep scan leaves yours out)
+  yourself counts in it after a feed import (a deep scan leaves yours out); FM Auctions takes yours out when it judges a
+  row (FRV-911)
 * `gearDays[day][key]` (1.191, FRV-744, optional; `trade/Variants.lua`): what each "of the ..." variant cost that day,
   `<bonus IDs joined by ".">:<price>;...`, price = the cheapest auction of others (base36) in the day's first snapshot
   with `last.gear` (a deep scan or a feed import; none at logout), day = `FM.UsualDay`; about 175 KB a day on the

@@ -11,7 +11,8 @@ local _, FM = ...
 --       Flips: the Flip tab's AH flip rows (its filters too), their units and the price they buy up to
 --       Favorites, Watchlist: no number; an item's price watch gives its "Drops to" price as Up to
 --       Selection: what a click on a row or its menu's "Show on Buy tab" sent (that row's shopping list; a pick's and a
---         flip's with its units and price, an Upgrades row's one piece of its variant, FRV-503)
+--         flip's with its units and price, an Upgrades row's one piece of its variant, FRV-503). A pick's numbers are the
+--         plan's at every draw, as on Plan, while the plan shown has the pick (FRV-897); all others are a copy
 --       A named list ("list:<id>", FRV-500, trade/BuyLists.lua): its items with the numbers and prices saved with them,
 --         else an item's watch price as Up to; an ignored item stays in it
 --       All items ("search"; named Search until 1.223): with an empty search box and no filter every item of the latest
@@ -27,7 +28,8 @@ local _, FM = ...
 --   * The search history: the last HISTORY_MAX searches, newest first, for the account (settings.buyHistory): the text, or
 --     for a narrowed one a filter's table with its text
 --   * FM.BuyTake: what the bar's units take from a ladder of others, cheapest first, up to its price and your gold
---   * FM.BuyBought: units you just bought leave the Need of Selection and Flips (the plan's picks count their own)
+--   * FM.BuyBought: units you just bought leave the Need of Flips and of the Selection they were bought from (the plan's
+--     picks count their own)
 --   * FM.BuyOpenInAH: the item on Blizzard's own Buy page, after the game blocked a purchase from here (FRV-496)
 --   * FM.BuyCheckAllNext: which rows of the list Check all asks the search queue for next (FRV-729)
 
@@ -51,7 +53,7 @@ FM.BUY_LISTS, FM.BUY_LIST_NAMES = LISTS, LIST_NAMES
 local HISTORY_MAX = 30 -- the search texts kept
 local SEARCH_MAX = 200 -- the most items the name search lists
 
--- selection = { title, items } sent from a row's menu; browse = the browse query sent last ({ text, narrow (it had a filter),
+-- selection = { title, items, pick = { key, flip } of the pick it was sent for } sent from a row's menu; browse = the browse query sent last ({ text, narrow (it had a filter),
 -- at, t, mine, keys = { [key] = { min, qty } }, rows = { { key, bonus, itemKey, min, qty }, ... } in the AH's order, byId =
 -- these by key and bonus, full (all of it came), asked (when more was asked for), answered }): mine = no other browse query came
 -- after it; filter: above; flips[key] = { n, live, part }: units bought since
@@ -69,7 +71,29 @@ end
 
 ---------------------------------------------------------------- the lists
 
--- The plan's picks in its scope, each a group of its AH purchases (a material listed twice summed up)
+-- A pick's AH purchases with what is still to buy and its max prices (a material listed twice summed up); second value
+-- the same by key
+local function PickItems(pick)
+    local items, at = {}, {}
+    for _, b in ipairs(FM.PickBuysLeft and FM.PickBuysLeft(pick) or {}) do
+        if type(b.key) == "string" then
+            local need = IsNumber(b.ah) and math_max(0, b.ah) or 0
+            local top = IsNumber(b.top) and b.top or nil
+            local item = at[b.key]
+            if item then
+                item.need = item.need + need
+                if top and (not item.upTo or top > item.upTo) then item.upTo = top end
+            else
+                item = { key = b.key, need = need, upTo = top }
+                at[b.key] = item
+                items[#items + 1] = item
+            end
+        end
+    end
+    return items, at
+end
+
+-- The plan's picks in its scope, each a group of its AH purchases
 local function PlanGroups()
     local groups = {}
     local trade = FM.trade
@@ -78,23 +102,7 @@ local function PlanGroups()
     for _, pick in ipairs(picks) do
         if type(pick) == "table" and not pick.extra and not pick.hiddenNow and type(pick.key) == "string" then
             n = n + 1
-            local left = FM.PickBuysLeft and FM.PickBuysLeft(pick) or {}
-            local items, at = {}, {}
-            for _, b in ipairs(left) do
-                if type(b.key) == "string" then
-                    local need = IsNumber(b.ah) and math_max(0, b.ah) or 0
-                    local top = IsNumber(b.top) and b.top or nil
-                    local item = at[b.key]
-                    if item then
-                        item.need = item.need + need
-                        if top and (not item.upTo or top > item.upTo) then item.upTo = top end
-                    else
-                        item = { key = b.key, need = need, upTo = top }
-                        at[b.key] = item
-                        items[#items + 1] = item
-                    end
-                end
-            end
+            local items = PickItems(pick)
             if items[1] then
                 groups[#groups + 1] = { id = "pick:" .. pick.key, title = string.format("Pick %d: %s", n, Name(pick.key)),
                     items = items }
@@ -255,6 +263,28 @@ local function SearchGroups(text)
     return items[1] and { { id = "search", title = LIST_NAMES.search, items = items } } or {}
 end
 
+-- The Selection's items: a pick's with what the pick still buys now, whoever bought the rest (the sniper, Blizzard's buy
+-- window; FRV-897), while the plan shown has it: a new plan's pick of the item too (a flip is no craft of it). Second
+-- value whether it has; else the numbers are the last ones known
+local function SelectionItems(sel)
+    local trade, of = FM.trade, sel.pick
+    for _, pick in ipairs(of and type(trade) == "table" and type(trade.picks) == "table" and trade.picks or {}) do
+        if type(pick) == "table" and pick.key == of.key and (pick.kind == "flip") == of.flip then
+            local _, at = PickItems(pick)
+            for _, item in ipairs(sel.items) do
+                local buys = at[item.key]
+                if buys then
+                    item.need, item.upTo, item.ofPick = buys.need, buys.upTo or item.upTo, true
+                elseif item.ofPick then
+                    item.need = 0 -- the pick buys none of it any more
+                end
+            end
+            return sel.items, true
+        end
+    end
+    return sel.items, false
+end
+
 -- The groups of a list ({ { id, title, items = { { key, need, upTo } } } }); text: the search box's (Search)
 function FM.BuyGroups(listId, text)
     if listId == "plan" then return PlanGroups() end
@@ -264,7 +294,7 @@ function FM.BuyGroups(listId, text)
     if listId == "selection" then
         local sel = B.selection
         if not (sel and sel.items and sel.items[1]) then return {} end
-        return { { id = "selection", title = sel.title or "Selection", items = sel.items } }
+        return { { id = "selection", title = sel.title or "Selection", items = (SelectionItems(sel)) } }
     end
     if listId == "search" then return SearchGroups(text) end
     return NamedGroup(listId)
@@ -275,16 +305,7 @@ end
 -- buy and its max prices. Two variants of one item are two rows, the same one twice (a set's two rings) is one
 function FM.BuySetSelection(title, keys, pick)
     local need = {}
-    if type(pick) == "table" and FM.PickBuysLeft then
-        for _, b in ipairs(FM.PickBuysLeft(pick)) do
-            if type(b.key) == "string" then
-                local e = need[b.key] or { need = 0 }
-                e.need = e.need + (IsNumber(b.ah) and b.ah or 0)
-                if IsNumber(b.top) and (not e.upTo or b.top > e.upTo) then e.upTo = b.top end
-                need[b.key] = e
-            end
-        end
-    end
+    if type(pick) == "table" then need = select(2, PickItems(pick)) end
     local items, seen = {}, {}
     for _, k in ipairs(type(keys) == "table" and keys or {}) do
         local sent = type(k) == "table" and k or { key = k }
@@ -297,22 +318,28 @@ function FM.BuySetSelection(title, keys, pick)
             else
                 local e = need[key] or sent
                 item = { key = key, need = IsNumber(e.need) and e.need or nil, upTo = (IsNumber(e.upTo) and e.upTo) or DropsTo(key),
-                    bonus = sent.bonus, name = sent.bonus and sent.name or nil, price = sent.bonus and sent.price or nil }
+                    bonus = sent.bonus, name = sent.bonus and sent.name or nil, price = sent.bonus and sent.price or nil,
+                    ofPick = need[key] ~= nil or nil }
                 seen[id] = item
                 items[#items + 1] = item
             end
         end
     end
-    B.selection = { title = title, items = items }
+    B.selection = { title = title, items = items,
+        pick = type(pick) == "table" and { key = pick.key, flip = pick.kind == "flip" } or nil }
     return #items
 end
 
--- Units of an item (of this variant) just bought on the tab: Selection's and Flips' Need follow at once, and that of the
--- named list they were bought from (group: the row's). The plan's groups count the purchase log themselves (FM.PickBuysLeft)
+-- Units of an item (of this variant) just bought on the tab: Flips' Need follows at once, and that of the Selection or the
+-- named list they were bought from (group: the row's). The plan's groups, and the Selection of a pick the plan shown has,
+-- count the purchases themselves (FM.PickBuysLeft)
 function FM.BuyBought(key, units, bonus, group)
     if group then FM.BuyListBought(group, key, units, bonus) end
-    for _, item in ipairs(B.selection and B.selection.items or {}) do
-        if item.key == key and item.bonus == bonus and item.need then item.need = math_max(0, item.need - units) end
+    if group == "selection" and B.selection then
+        local items, counted = SelectionItems(B.selection)
+        for _, item in ipairs(counted and {} or items) do
+            if item.key == key and item.bonus == bonus and item.need then item.need = math_max(0, item.need - units) end
+        end
     end
     local live, part = FM.live and FM.live[key], FM.livePartial and FM.livePartial[key]
     local was = B.flips[key]
