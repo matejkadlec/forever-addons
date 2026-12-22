@@ -80,6 +80,7 @@ local _, FM = ...
 -- r.poolRepair (FM.RepairPool, each step once per bucket):
 --   1 (1.105, FRV-395): every l part's cost set to 0 and the pool's cost lowered by it
 --   2 (1.140.2, FRV-492): the v parts no vendor purchase line explains are looted units at no cost
+--   3 (1.224.0, FRV-929): out lines keep only the units that can still be on the AH or come back from it
 
 local type = type
 local pairs = pairs
@@ -107,8 +108,9 @@ local BACK_SECONDS = 30 -- units that left and are back within this long are the
                         -- an item put into a mail or a trade and taken back, sold to a vendor and bought back)
 local POST_SECONDS = 60 -- posted units count as posted for this long after the look that found their post line: the
                         -- line is written at the click on Post, the units leave when the server answers (FRV-232)
-local POOL_REPAIR = 2 -- r.poolRepair: 1 the saved pools' looted parts mended to cost nothing (FRV-395), 2 their
-                      -- vendor parts no purchase line explains made looted (FRV-492)
+local POOL_REPAIR = 3 -- r.poolRepair: 1 the saved pools' looted parts mended to cost nothing (FRV-395), 2 their
+                      -- vendor parts no purchase line explains made looted (FRV-492), 3 the out book's units that are
+                      -- no longer on the AH taken out (FRV-929)
 FM.POOL_REPAIR = POOL_REPAIR -- the test of FRV-437 marks a bucket one above it
 local ARRIVE_SECONDS = 60 -- a waiting line counts as arrived unseen only by a reading this much newer than it: the
                           -- mail of a purchase may still be on its way (FRV-397)
@@ -395,7 +397,9 @@ end
 -- rise of the bags). Returns units, copper (nil while a material had no price at the craft) and marks what it took
 -- seen: a line's units beyond the rise stay new for the next look, as they do when the bags did not rise at all (a
 -- product that arrives after the next craft closed its batch, whose line counts it already, FRV-507; until 1.142 the
--- whole line was marked and such a unit came in at no cost)
+-- whole line was marked and such a unit came in at no cost). A line of more units than its crafts can make (written
+-- before 1.224.0, when units taken from the mail during a batch counted as made, FRV-905) gives only what they can: the
+-- others are no crafted units, and each crafted one costs its share of the materials
 local function NewCrafts(r, char, book, key, now, room)
     local fresh = {}
     local crafts = type(r.crafts) == "table" and r.crafts or {}
@@ -404,8 +408,10 @@ local function NewCrafts(r, char, book, key, now, room)
         if not c or c.t < now - CRAFT_SEEN or c.t < (book.t or 0) then break end
         if c.key == key and c.char == char and c.units > 0 then
             local id = c.t .. ":" .. key
-            local n = c.units - (book.crafts[id] or 0)
-            if n > 0 then table_insert(fresh, 1, { id = id, c = c, n = n }) end
+            local most = c.units > c.crafts and c.crafts > 0 and FM.CraftMost and FM.CraftMost(c.spell)
+            local made = most and math_min(c.units, c.crafts * most) or c.units
+            local n = made - (book.crafts[id] or 0)
+            if n > 0 then table_insert(fresh, 1, { id = id, c = c, n = n, made = made }) end
         end
     end
     local units, cost, priced = 0, 0, true
@@ -413,7 +419,7 @@ local function NewCrafts(r, char, book, key, now, room)
         local take = math_min(f.n, room - units)
         if take <= 0 then break end
         units = units + take
-        if f.c.total then cost = cost + f.c.total * take / f.c.units else priced = false end
+        if f.c.total then cost = cost + f.c.total * take / f.made else priced = false end
         book.crafts[f.id] = (book.crafts[f.id] or 0) + take
     end
     return units, priced and cost or nil
@@ -511,19 +517,17 @@ local function CanHaveArrived(book, key, reading)
     return math_max(0, older - (reading.held[key] or 0))
 end
 
--- Item name -> key (the mails name an item): the stored names, read again when their number changed
+-- The key of the item an AH mail names (FM.MailKey: a variant's mail is its item's, FRV-929): the saved names, read again
+-- when their number changed
 local nameKeys, nameCount, nameRealm
 local function KeyOfName(r, name)
     local names = type(r.names) == "table" and r.names or {}
     local count = 0
     for _ in pairs(names) do count = count + 1 end
     if nameRealm ~= r or nameCount ~= count then
-        nameKeys, nameCount, nameRealm = {}, count, r
-        for key, n in pairs(names) do
-            if type(n) == "string" and not nameKeys[n] then nameKeys[n] = key end
-        end
+        nameKeys, nameCount, nameRealm = FM.NameKeys(r), count, r
     end
-    return nameKeys[name]
+    return FM.MailKey(nameKeys, name)
 end
 
 ---------------------------------------------------------------- purchases and AH mail
@@ -903,7 +907,7 @@ function FM.PoolUpdate()
     return true
 end
 
----------------------------------------------------------------- the one-time repairs (FRV-395, FRV-492)
+---------------------------------------------------------------- the one-time repairs (FRV-395, FRV-492, FRV-929)
 
 -- Step 1 (1.105, FRV-395): until 1.104 looted units entered a pool at their AH price of that moment. An l part's cost
 -- becomes 0 and the pool's cost falls by it. Nothing else is rewritten: o parts, out lines and c parts stay (a c part
@@ -1019,6 +1023,112 @@ local function MendVendor(r, mark)
     end
 end
 
+-- What the saved data proves of a character's units on the AH, for step 3. listed[key] = the units its newest lists of its
+-- auctions hold (running, or sold with the mail not sent yet). most[key] = the units that can be out at most; nil when
+-- nothing proves it: it takes a complete list at each Auction House it posts at and a complete mailbox reading. Besides
+-- the listed units these can be out: those posted after the list was asked for, those of an auction that left the lists
+-- without a sale and can have ended after the mailbox reading (its mail may still wait), and those the reading held;
+-- less the sales whose mail was sent after the list and is read
+local POST_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
+local CAME_BACK = { ocancel = true, ogone = true, osold = true } -- (an osold no list showed, "s", may have run out)
+local function OnAuction(r, char, names, now)
+    local listed, most = {}, {}
+    local reading = FullReading(r, char)
+    local complete = reading ~= nil
+    local listT -- the time of the newest list
+    local function Add(map, key, n) map[key] = (map[key] or 0) + n end
+    for i, ledger in ipairs(FM.Ledgers(r)) do
+        local owned = type(ledger.owned) == "table" and ledger.owned[char]
+        local inList, ends = {}, {}
+        local asked
+        if type(owned) == "table" and type(owned.list) == "string" and IsNumber(owned.t) then
+            asked = IsNumber(owned.q) and owned.q > 0 and owned.q or owned.t
+            listT = math_max(listT or 0, owned.t)
+            if owned.full ~= 1 then complete = false end
+            for entry in owned.list:gmatch("[^,]+") do
+                -- aid:key:qty:buyout:status:left, read from the end
+                local f = FM.Split(entry, ":")
+                local n = #f
+                if n >= 6 then
+                    inList[f[1]] = true
+                    Add(listed, table_concat(f, ":", 2, n - 4), FM.Dec(f[n - 3]) or 1)
+                end
+            end
+        elseif i == 1 then
+            complete = false
+        end
+        local posts = type(ledger.posts) == "table" and ledger.posts or {}
+        for k = #posts, 1, -1 do
+            local f = FM.Split(posts[k], ",")
+            local t = FM.Unstamp(f[1])
+            if not t or t < now - OUT_DAYS * 86400 then break end
+            if f[2] == char and f[3] then
+                if not asked then complete = false end
+                local aid = f[8] or ""
+                if aid ~= "" then ends[aid] = t + (POST_HOURS[tonumber(f[6]) or 3] or 24) * 3600 end
+                if asked and t + 60 > asked and not inList[aid] then Add(most, f[3], FM.Dec(f[4]) or 1) end
+            end
+        end
+        for _, line in ipairs(reading and type(ledger.events) == "table" and ledger.events or {}) do
+            local f = FM.Split(line, ",")
+            local t = f[2] == char and CAME_BACK[f[3]] and f[9] ~= "s" and f[4] and FM.Unstamp(f[1])
+            local aid = f[7] or ""
+            if t and t + 60 > reading.t and not inList[aid] and (ends[aid] or t) + 60 > reading.t then
+                Add(most, f[4], FM.Dec(f[5]) or 1)
+            end
+        end
+    end
+    if not complete then return listed, nil end
+    for key, n in pairs(listed) do Add(most, key, n) end
+    for key, n in pairs(reading.held) do Add(most, key, n) end
+    for _, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
+        local f = FM.Split(line, ",")
+        local sent = f[2] == char and f[3] == "seller" and FM.Unstamp(f[1])
+        local key = sent and sent > listT + 120 and FM.MailKey(names, f[4])
+        if key then Add(most, key, -(FM.Dec(f[6]) or 1)) end
+    end
+    return listed, most
+end
+
+-- Step 3 (1.224.0, FRV-929): until 1.223 the sale mail of gear with a random suffix ("Wild Leather Helmet of the Owl")
+-- matched no item, so its units stayed in the out book for good, and units taken from the mail as crafted (FRV-905) left
+-- their out line behind. An out line keeps at most the units that can be out (OnAuction). Where the saved data does not
+-- prove that, the units of the variants' sale mails since the pool started go, down to what the newest list still holds.
+-- The parts keep their shares. What such a unit cost when it came back or was bought at no cost stays: a pool cannot be
+-- replayed. Calls mark(book, key) for each line it changed
+local function MendOut(r, mark)
+    local names = FM.NameKeys(r)
+    local now = FM.Now()
+    for char, book in pairs(type(r.pool) == "table" and r.pool or {}) do
+        local out = type(book) == "table" and type(book.out) == "table" and book.out or {}
+        if next(out) ~= nil then
+            local listed, most = OnAuction(r, char, names, now)
+            local sold = {} -- key -> the units of its variants' sale mails
+            for _, line in ipairs(not most and type(r.invoices) == "table" and r.invoices or {}) do
+                local f = FM.Split(line, ",")
+                local sent = f[2] == char and f[3] == "seller" and f[4] and not names[f[4]] and FM.Unstamp(f[1])
+                local key = sent and sent >= (book.t or 0) and FM.MailKey(names, f[4])
+                if key then sold[key] = (sold[key] or 0) + (FM.Dec(f[6]) or 1) end
+            end
+            for key, text in pairs(out) do
+                local o = ReadOut(text)
+                local left = o and o.n or 0
+                if most then
+                    left = math_min(left, math_max(0, most[key] or 0))
+                elseif sold[key] then
+                    left = math_min(left, math_max(listed[key] or 0, left - sold[key]))
+                end
+                if o and o.n - left > EPS then
+                    Scale(o.parts, left / o.n)
+                    o.cost, o.n = o.cost * left / o.n, left
+                    out[key] = WriteOut(o)
+                    mark(book, key)
+                end
+            end
+        end
+    end
+end
+
 -- Once per realm bucket (r.poolRepair, from FM.R): the steps the bucket's mark has not had yet. Returns how many
 -- pools changed (an item of a character's pool or out book counts once), nil once marked
 function FM.RepairPool(r)
@@ -1036,6 +1146,7 @@ function FM.RepairPool(r)
     end
     if done < 1 then MendLooted(r, mark) end
     if done < 2 then MendVendor(r, mark) end
+    if done < 3 then MendOut(r, mark) end
     return changed
 end
 

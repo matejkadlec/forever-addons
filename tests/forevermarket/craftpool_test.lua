@@ -12,6 +12,9 @@
 --   * the product enters its own pool at the line's copper, so its "you paid" is the sum of its materials' averages
 --     also a unit that arrives after the next craft closed its batch (FRV-507): a look takes as many of a line's
 --     units as the bags rose, the rest at the next look
+--   * units of the product taken out of the mail while its batch is open are no crafted units (FRV-905): they come back
+--     at their own cost, a purchase at its price, and the crafted unit costs what its craft cost. A line written before
+--     1.224.0 that counted them gives only the units its crafts can make (the schematic's most, not known for Cooking)
 --   * the line's format is unchanged ("key:units:copper:held" per material)
 --   * while the pool has not started, the lots of the logs as before
 --   * the one-time repairs of the craft log replay the purchase log's lots: they leave every line from the bucket's
@@ -54,6 +57,7 @@ local function Session(saved)
     FM.VendorUnit = function(key) return key == THREAD and 30 or nil end
     FM.Owned = function(key) return state.units[key] or 0, state.units[key] or 0, state.units[key] or 0, state.units[key] or 0 end
     FM.LatestRecord = function() return nil end
+    FM.MailOpen = function() return state.mail end -- scan/Ledger.lua's (crafts_test.lua has it loaded)
     r.names[LEATHER], r.names[BRACERS] = "Light Leather", "Turtle Scale Bracers"
     env.FireEvent("PLAYER_LOGIN") -- hooks CraftRecipe
     function state.Look()
@@ -61,10 +65,12 @@ local function Session(saved)
         return FM.PoolUpdate()
     end
     function state.Collect(key, n)
+        state.mail = true
         env.FireEvent("MAIL_SHOW")
         state.units[key] = n
         local looked = state.Look()
         env.FireEvent("MAIL_CLOSED")
+        state.mail = false
         return looked
     end
     function state.Craft(spell, casts, changes)
@@ -274,4 +280,88 @@ H.test("craft pool: a unit that arrives after the next craft closed its batch en
     state.Look()
     H.eq(Pool(FM, BRACERS), "2 at 1200", "the second at the line's copper, not at no cost")
     H.eq(FM.PoolOf(BRACERS).cost, 2400, "the pool's cost is the line's copper")
+end)
+
+-- 2 bracers crafted at 12s each and posted; a third is crafted, and while it casts both auctions are cancelled and
+-- taken out of the mail (the Gloves of the Greatfather of 2026-12-20). during = what else comes out of the mail then
+local function CancelledDuringCraft(during)
+    local FM, env, state, r = Session(nil)
+    H.eq(state.Look(), true, "the pool starts")
+    env.schematics[900] = Schematic(BRACERS, { { LEATHER, 4 } })
+    FM.LogPurchase(LEATHER, 40, 40 * 300)
+    state.Collect(LEATHER, 40)
+    state.Craft(900, 2, { [LEATHER] = -8, [BRACERS] = 2 })
+    state.Look()
+    H.eq(Pool(FM, BRACERS), "2 at 1200", "2 bracers at 12s")
+    env.clock = NOW + 600
+    env.FlushTimers() -- the first batch has ended
+    r.posts[#r.posts + 1] = table.concat({ FM.Stamp(env.clock), "Ada", BRACERS, FM.Enc(2), FM.Enc(9000), "2", "i" }, ",")
+    state.units[BRACERS] = 0
+    state.Look()
+    H.eq(FM.PoolPosted(BRACERS).n, 2, "both on the AH")
+    env.clock = NOW + 1200
+    env.C_TradeSkillUI.CraftRecipe(900, 1)
+    state.Collect(BRACERS, 2)
+    H.eq(Pool(FM, BRACERS), "2 at 1200", "the cancelled ones are back at their 12s")
+    H.eq(r.pool.Ada.out[BRACERS], nil, "nothing left on the AH")
+    if during then during(FM, env, state, r) end
+    env.clock = NOW + 1245
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3", 900)
+    state.units[LEATHER], state.units[BRACERS] = state.units[LEATHER] - 4, state.units[BRACERS] + 1
+    state.Look()
+    return FM, env, state, r
+end
+
+-- The mail of a won auction of 2 bracers for 1g
+local function WonBracers(FM)
+    FM.PoolMail({ "Ada", "buyer", "Turtle Scale Bracers", "Seller", FM.Enc(2), FM.Enc(10000), FM.Enc(10000), FM.Enc(0), FM.Enc(0) })
+end
+
+H.test("craft pool: 2 auctions taken back while a third is crafted: 1 crafted unit at its cost, the 2 at theirs (FRV-905)", function()
+    local FM, env, state, r = CancelledDuringCraft()
+    H.eq(r.crafts[2], Line(NOW + 1200, BRACERS, 1, 1, 900, LEATHER .. ":4:1200:32"), "1 craft made 1 unit")
+    H.eq(Pool(FM, BRACERS), "3 at 1200", "3 bracers that cost 12s each")
+    H.eq(FM.PoolOf(BRACERS).cost, 3600, "36s in all")
+    -- no unit of the line is left over: the next ones that arrive are the purchase
+    env.clock = NOW + 3600
+    WonBracers(FM)
+    state.Collect(BRACERS, 5)
+    H.eq(#r.pool.Ada.wait, 0, "nothing waits")
+    H.eq(FM.PoolOf(BRACERS).cost, 3600 + 10000, "3 at 12s and 2 bought for 1g")
+end)
+
+H.test("craft pool: a purchase collected while the item is crafted enters by its waiting line, not as crafted (FRV-905)", function()
+    local FM, _, _, r = CancelledDuringCraft(function(FM, env, state, r)
+        WonBracers(FM)
+        H.eq(#r.pool.Ada.wait, 1, "the purchase waits")
+        state.Collect(BRACERS, 4)
+        H.eq(#r.pool.Ada.wait, 0, "its units took it")
+        H.eq(FM.PoolOf(BRACERS).cost, 2400 + 10000, "at their price")
+    end)
+    H.eq(r.crafts[2], Line(NOW + 1200, BRACERS, 1, 1, 900, LEATHER .. ":4:1200:32"), "1 craft made 1 unit")
+    H.eq(FM.PoolOf(BRACERS).cost, 2400 + 10000 + 1200, "and the crafted one at its materials")
+end)
+
+H.test("craft pool: a line of before 1.224.0 with more units than its crafts make gives only those (FRV-905)", function()
+    local function Old(prof, most, units)
+        local FM, env, state, r = Session(nil)
+        state.Look()
+        env.schematics[900] = Schematic(BRACERS, { { LEATHER, 4 } })
+        env.schematics[900].quantityMax = most
+        FM.Sources = function() return { crafts = { { spell = 900, key = BRACERS, profName = prof } } } end
+        env.clock = NOW + 60
+        r.crafts = { Line(NOW + 60, BRACERS, units, 1, 900, LEATHER .. ":4:1200:32") }
+        state.units[BRACERS] = 1
+        state.Look()
+        return FM, env, state
+    end
+    local FM, env, state = Old("Leatherworking", 1, 3)
+    H.eq(Pool(FM, BRACERS), "1 at 1200", "the unit at what the craft cost, not a third of it")
+    WonBracers(FM)
+    env.clock = NOW + 120
+    state.Collect(BRACERS, 3)
+    H.eq(FM.PoolOf(BRACERS).cost, 1200 + 10000, "the next 2 are the purchase, not the line's other units")
+    H.eq(Pool((Old("Leatherworking", 3, 3)), BRACERS), "1 at 400", "a recipe that makes up to 3: a third each")
+    H.eq(Pool((Old("Cooking", 1, 2)), BRACERS), "1 at 600", "Cooking: Master Chef's extra unit is a crafted one")
+    H.eq(Pool((Old(nil, 1, 2)), BRACERS), "1 at 600", "a recipe of an unknown profession: as the line says")
 end)

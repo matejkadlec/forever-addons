@@ -3,7 +3,7 @@
 -- Rules:
 --   * equipping is the signal: until then the purchase counts as before; once equipped it is out of its day's
 --     Bought list, the AH's money and what you hold, for good (taking it off again brings nothing back)
---   * matched by item ID (a variant with a suffix whose name has no key: by the equipped item's name) against the
+--   * matched by item ID (the mail of a variant with a suffix: by the equipped item's name) against the
 --     purchases of all your characters not sold or marked yet, the oldest first, one unit per equipped item; a
 --     character wearing e units of an item and m marks of it gets e - m new ones, so re-equipping marks nothing
 --   * checked at login (gear already equipped) and after PLAYER_EQUIPMENT_CHANGED
@@ -225,7 +225,7 @@ end)
 H.test("gear: what is worn at login is checked, a variant with a suffix by its name", function()
     local FM, env, state, r = Session(nil, "Ada", "G-A", NOW)
     r.worth.Ada = { Reading(FM, NOW - 86400, 0) }
-    -- the mail names the variant, which has no key
+    -- the mail names the variant: it is the purchase of the sword worn under that name, not of the plain one
     Won(FM, r, "Ada", "Fine Sword of the Monkey", 800, NOW - 5 * 3600)
     Won(FM, r, "Ada", SWORD_NAME, 500, NOW - 4 * 3600)
     state.worn[16] = SWORD
@@ -233,8 +233,8 @@ H.test("gear: what is worn at login is checked, a variant with a suffix by its n
     Login(env)
     H.eq(#r.gear, 1, "marked at login")
     local f = FM.Split(r.gear[1], "|")
-    H.same({ f[5], f[7], f[8] }, { "0", "Fine Sword of the Monkey", "l" },
-        "the variant (no reading counted it: value 0), found worn at login")
+    H.same({ f[5], f[7], f[8] }, { "m8", "Fine Sword of the Monkey", "l" },
+        "the variant, at what it cost (FRV-929), found worn at login")
     H.same({ Bought(FM.PerfSeries("day", NOW, "char")) }, { 1, 500 }, "the plain sword stays")
 end)
 

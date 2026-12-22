@@ -803,7 +803,7 @@ local knownDeposits = setmetatable({}, { __mode = "k" }) -- r -> { sig, list }
 local function BuildKnownDeposits(r)
     local out = {}
     local posts = type(r.posts) == "table" and r.posts or {}
-    local nameKeys = FM.NameKeys and FM.NameKeys(r) or {}
+    local nameKeys = FM.NameKeys(r)
     local byOwner = {} -- "char|key" -> its posts in log order
     local all = {}
     for i, line in ipairs(posts) do
@@ -826,7 +826,7 @@ local function BuildKnownDeposits(r)
     for n, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
         if line:find(",seller,", 1, true) then
             local f = FM.Split(line, ",")
-            local sent, key = FM.Unstamp(f[1]), f[4] and nameKeys[f[4]]
+            local sent, key = FM.Unstamp(f[1]), FM.MailKey(nameKeys, f[4]) -- (a variant's mail too, FRV-929)
             local qty = FM.Dec(f[6]) or 1
             if f[3] == "seller" and sent and key and qty > 0 then
                 sales[#sales + 1] = { sent = sent, n = n, id = f[2] .. "|" .. key, qty = qty, deposit = FM.Dec(f[9]) or 0 }

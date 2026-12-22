@@ -68,7 +68,8 @@ local table_sort = table.sort
 -- auction's share of its post's deposit, so they hold more than the ones before; a new rule would drop every reading
 -- before it from the Profit tab, while the step onto the first of them is a rise the guard judges like any other.
 -- 1.216.0 (FRV-827) keeps "c4" as well: a 2h post without paid and calc counts its deposit as the AH rounds it, less than
--- 1c an auction from the quarter of the 8h one it was
+-- 1c an auction from the quarter of the 8h one it was. 1.224.0 (FRV-929) keeps "c4" once more: its readings also hold the
+-- won auctions of gear with a random suffix at what they cost, a rise by a purchase, as the guard expects one
 local RULE = "c4"
 FM.HELD_RULE = RULE
 
@@ -176,16 +177,6 @@ local function PostDeposit(key, qty, duration, kind, known, t)
     return FM.Deposit(key, qty, (duration == 2 or duration == 3) and duration or 1, kind, t) or 0
 end
 FM.PostDeposit = PostDeposit
-
--- Item name -> key, from the stored names
-local function NameKeys(r)
-    local map = {}
-    for key, name in pairs(type(r.names) == "table" and r.names or {}) do
-        if type(name) == "string" and not map[name] then map[name] = key end
-    end
-    return map
-end
-FM.NameKeys = NameKeys
 
 -- From when your AH logs are complete: a log at its cap has dropped its oldest lines and covers only from its first
 -- line on (an invoice: from when it was read), purchases are kept a year. Nothing older counts in the Profit tab
@@ -334,10 +325,10 @@ local function Auctions(r, char, now, mailT, add, look, notes)
     end
     for _, row in ipairs(rows) do Auction(row.aid, row.key, row.unit, listT) end
     -- the mails you read of each item, oldest first: sales (invoices) and returns (expired, cancelled)
-    local nameKeys = NameKeys(r)
+    local nameKeys = FM.NameKeys(r)
     local mails = {} -- key -> { { t = sent, qty, sale, used }, ... }
     local function Mail(name, qty, t, sale)
-        local key = name and nameKeys[name]
+        local key = FM.MailKey(nameKeys, name)
         if key and t then
             mails[key] = mails[key] or {}
             local list = mails[key]
@@ -617,7 +608,7 @@ end
 ---------------------------------------------------------------- own gear (FRV-93)
 -- An item bought on the AH that one of your characters equips is your own gear, not a trade: its purchase leaves the
 -- Profit tab (trade/Performance.lua) and what you hold. Equipping binds it, so it never comes back, even when taken
--- off again. Matched by item ID (a won auction of a variant with a suffix has no key: by the equipped item's name)
+-- off again. Matched by item ID (the won auction of a variant with a suffix: by the equipped item's name)
 -- against the purchases of all your characters not sold or own gear yet, the oldest first, one unit per equipped
 -- item: a character that wears e units of an item and is the wearer of m marks of it gets e - m new marks, so taking
 -- gear off and on again marks nothing. Checked at login (gear equipped before 1.31 too) and after every
@@ -723,12 +714,12 @@ function FM.OwnGear(r)
     return map
 end
 
--- Your AH purchases of the items in want ([itemID] = the names of its equipped units: a won auction of a variant
--- with a suffix has no key), all characters, in one pass over the logs: [itemID] = its purchases, oldest first,
--- with the units still yours to wear (left): bought, less your sales of it after the purchase (the oldest units
+-- Your AH purchases of the items in want ([itemID] = the names of its equipped units: the mail of a variant with a
+-- suffix counts only for a unit worn under that name, another variant is another purchase), all characters, in one
+-- pass over the logs: [itemID] = its purchases, oldest first, with the units still yours to wear (left): bought, less your sales of it after the purchase (the oldest units
 -- sell first) and the units of its own-gear marks, in time order
 local function OpenPurchases(r, want, marks)
-    local nameKeys = NameKeys(r)
+    local nameKeys = FM.NameKeys(r)
     local byName = {} -- an equipped unit's name -> its item ID
     for id, names in pairs(want) do
         for name in pairs(names) do byName[name] = id end
@@ -749,9 +740,9 @@ local function OpenPurchases(r, want, marks)
     for _, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
         local f = FM.Split(line, ",")
         local name = f[4]
-        local key = name and nameKeys[name]
+        local key = FM.MailKey(nameKeys, name)
         local id
-        if key then id = FM.ItemIDFromKey(key) elseif name then id = byName[name] end
+        if key and nameKeys[name] then id = FM.ItemIDFromKey(key) elseif name then id = byName[name] end
         local t = id and want[id] and FM.Unstamp(f[1])
         if t then
             local qty = Dec(f[6]) or 1
@@ -760,7 +751,7 @@ local function OpenPurchases(r, want, marks)
                 moves[id][#moves[id] + 1] = { t = t, sale = qty }
             elseif f[3] == "buyer" and not (key and (MaxStack(key) or 1) > 1) then
                 -- a won auction (a stacking item's mail is its logged purchase's); what you hold counts it, at what
-                -- it cost, only where its name has a key (trade/Basis.lua)
+                -- it cost, only where its name tells the item (FM.MailKey, trade/Basis.lua)
                 Add(id, { t = t, key = key, item = name, ref = GearRef("i", f[1], f[2]), qty = qty,
                     unit = key and (Dec(f[7]) or 0) / math_max(qty, 1) or 0 })
             end
