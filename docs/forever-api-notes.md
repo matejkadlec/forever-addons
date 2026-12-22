@@ -63,6 +63,19 @@ From the API documentation of the `forever` branch (1.60.1); not verified in gam
 - Talent check: `C_SpellBook.IsSpellKnown(1310735)`, again on `SPELLS_CHANGED`, `PLAYER_TALENT_UPDATE`, `TRAIT_CONFIG_UPDATED` and `ACTIVE_PLAYER_SPECIALIZATION_CHANGED` (documented events; which of them a respec fires is not verified in game)
 - A weapon's base speed: no documented function returns it (`UnitAttackSpeed` includes haste and is secret while restricted), so it is read from the right half of the damage line of `C_TooltipInfo.GetInventoryItem("player", 16)` ("Speed 3.30"), the only right text of a weapon with a decimal number; not verified in game
 
+### The target's health, your stats and cooldowns in a fight (FRV-840)
+
+From the API documentation of the `forever` branch (1.60.1, commit `d3c9f5a`; files in `Blizzard_APIDocumentationGenerated/`); **not verified in game**. ForeverSpellTimers' `/fst debug`, typed by a Paladin in a fight with a mob targeted, prints `plain` or `secret` for each value, and `/fst debug health <number>` shows whether the client switches a text at that health: replace the mark with what it showed.
+
+- `UnitHealth(unit)`: `SecretReturns` without a condition (`UnitDocumentation.lua`). AddOn code can keep it and hand it to a widget, never compare it or do math with it; `UNIT_HEALTH` and `UNIT_MAXHEALTH` tell only the unit
+- `UnitHealthMax(unit)`: `SecretWhenUnitHealthMaxRestricted` (same file); `C_Secrets.ShouldUnitHealthMaxBeSecret(unit)` tells (`SecretPredicateAPIDocumentation.lua`). Whether a mob's is readable before the pull is open
+- `UnitAttackPower`, `UnitDamage` (`UnitDocumentation.lua`), `GetSpellBonusDamage(school)` (Holy is 2) and `GetCritChance()` (`PlayerScriptDocumentation.lua`): `SecretWhenUnitStatsRestricted`; `C_Secrets.ShouldUnitStatsBeSecret()` tells
+- `C_Spell.GetSpellCooldown(spell)`: `SecretWhenCooldownsRestricted` (`SpellDocumentation.lua`), but `isActive`, `isEnabled` and `isOnGCD` of its answer are `NeverSecret` (`SpellSharedDocumentation.lua`); `C_Secrets.ShouldSpellCooldownBeSecret(spell)` tells for the rest
+- Two ways to let the client pick one of two texts by a health it hides; both only draw, the AddOn never learns which one shows:
+  - **By share of health** (what Plater v664's execute marker does on Forever, `Plater.SetExecuteRange`): a color curve (`C_CurveUtil.CreateColorCurve()`, `CurveUtilDocumentation.lua`) with `SetType(Enum.LuaCurveType.Step)` and points of plain numbers (`AddPoint`, `LuaColorCurveObjectAPIDocumentation.lua`), given to `UnitHealthPercent(unit, usePredicted, curve)` (`SecretReturns`); the alpha of its color goes into `Region:SetAlpha`, which takes secrets from AddOn code (`SecretArguments = "AllowedWhenTainted"`, `SimpleRegionAPIDocumentation.lua`). A limit in health needs the maximum health as a plain number
+  - **By number**: `StatusBar:SetMinMaxValues(limit - 1, limit)` and `StatusBar:SetValue(UnitHealth(unit))`, which take secrets from AddOn code too (`SimpleStatusBarAPIDocumentation.lua`); the bar is full from the limit up and empty below it. Each text stands in a frame with `SetClipsChildren(true)`, one anchored to the bar's fill texture, one to the rest of the bar. Needs no maximum health; no AddOn or Blizzard code is known to do this
+- Holy Strike (Forever's Paladin ability, client tables of build 1.60.1.71427, `SkillLineAbility` skill line 184): ranks 1 to 8 are 679, 678, 1866, 680, 2495, 5569, 10332, 10333. Judgement is 20271
+
 ## No combat log
 
 - `C_CombatLog.GetCurrentEventInfo` is not exposed to AddOns, so `COMBAT_LOG_EVENT_UNFILTERED` is useless

@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 2.2.2
+## Version: 2.4.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## SavedVariables: ForeverSpellTimersSettings, JimsForeverAddOnsDB
@@ -17,4 +17,5 @@ SealTexts.lua
 TextEffects.lua
 ForeverSpellTimers.lua
 SealHelper.lua
+FightReads.lua
 SettingsPanel.lua
