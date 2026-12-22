@@ -128,13 +128,14 @@ local function Load(options)
             count > 0 and count or nil, false, false, mail.text == true, true, mail.gm == true,
             first and (first.count or 1) or nil, first and ("item:" .. first.itemID) or nil
     end
+    -- (mail.readableAt: until then the game lists none of its attachments; mail.namedAt: until then it does not name them)
     env.HasInboxItem = function(index, slot)
         local mail = env.mails[index]
-        return mail ~= nil and mail.items[slot] ~= nil
+        return mail ~= nil and mail.items[slot] ~= nil and env.clock >= (mail.readableAt or 0)
     end
     env.GetInboxItem = function(index, slot)
         local item = env.mails[index] and env.mails[index].items[slot]
-        if not item then return nil end
+        if not item or env.clock < (env.mails[index].namedAt or 0) then return nil end
         return item.name or ("Item " .. item.itemID), item.itemID, 133971, item.count or 1, 1, true, false
     end
 
@@ -147,10 +148,59 @@ local function Load(options)
         if not mail or mail.cod > 0 or mail.codAfterFirstRead or mail.gm then
             seen.violations[#seen.violations + 1] = string.format("%s on mail %d", kind, index)
         end
-        env.pending = { kind = kind, mail = mail, slot = slot, at = env.clock }
+        env.pending = { kind = kind, mail = mail, slot = slot, at = env.clock, number = #seen.takes }
     end
+    -- the takes, by their number, that the server refuses once; those the inbox shows only some seconds after the
+    -- answer { after = seconds, says = MAIL_SUCCESS comes with the answer }; and until when it refuses every take
+    env.refuse, env.lateTakes, env.refuseUntil = {}, {}, 0
     env.TakeInboxMoney = function(index) Take("money", index) end
     env.TakeInboxItem = function(index, slot) Take("item", index, slot) end
+    -- the stack in the bags an item goes into whole, nil when there is none (env.noMerge: never)
+    function env.StackFor(item)
+        for _, carried in ipairs(env.bagItems) do
+            if not env.noMerge and carried.itemID == item.itemID
+                and (env.maxStack[item.itemID] or 1) - carried.count >= (item.count or 1) then
+                return carried
+            end
+        end
+    end
+    -- what a take that worked does: the money or the item is yours
+    function env.Arrive(take)
+        if take.kind == "money" then
+            env.money = env.money + take.mail.money
+            return
+        end
+        local item = take.mail.items[take.slot]
+        local stack = env.StackFor(item)
+        if stack then
+            stack.count = stack.count + (item.count or 1)
+        else
+            env.bagItems[#env.bagItems + 1] = { itemID = item.itemID, count = item.count or 1 }
+            env.free = env.free - 1
+        end
+    end
+    -- and what the inbox shows of it: it is gone from its mail, an emptied mail without a letter leaves the list
+    function env.Leave(take)
+        local mail = take.mail
+        if take.kind == "money" then mail.money = 0 else mail.items[take.slot] = nil end
+        if mail.money == 0 and ItemCount(mail) == 0 and not mail.text then
+            env.emptied[#env.emptied + 1] = { mail = mail, at = env.clock + env.rowStays }
+            env.DropRows()
+        end
+    end
+    -- the row of an emptied mail leaves the list, at once or env.rowStays seconds later
+    env.emptied, env.rowStays = {}, 0
+    function env.DropRows()
+        for i = #env.emptied, 1, -1 do
+            if env.clock >= env.emptied[i].at then
+                local gone = table.remove(env.emptied, i).mail
+                for index, other in ipairs(env.mails) do
+                    if other == gone then table.remove(env.mails, index) break end
+                end
+                if env.serverTotal then env.serverTotal = env.serverTotal - 1 end
+            end
+        end
+    end
     -- what the AddOn must never call
     for _, name in ipairs({ "DeleteInboxItem", "ReturnInboxItem", "TakeInboxTextItem", "AutoLootMailItem" }) do
         env[name] = function() seen.violations[#seen.violations + 1] = name end
@@ -323,6 +373,14 @@ end
 -- The server answers a waiting take: the money arrives, an item goes into the bags (or fails), an emptied mail
 -- without a letter leaves the list; MAIL_SUCCESS / MAIL_FAILED and MAIL_INBOX_UPDATE follow
 local function Answer(env)
+    env.DropRows()
+    -- the inbox shows what a take did that was answered before
+    local late = env.late
+    if late and env.clock >= late.at then
+        env.late = nil
+        env.Leave(late)
+        env.FireEvent("MAIL_INBOX_UPDATE")
+    end
     local pending = env.pending
     if not pending or env.clock < pending.at + env.latency or env.neverAnswer then return end
     env.pending = nil
@@ -332,41 +390,32 @@ local function Answer(env)
         env.FireEvent("MAIL_INBOX_UPDATE")
         return
     end
-    local itemID
-    if pending.kind == "money" then
-        env.money = env.money + mail.money
-        mail.money = 0
-    else
-        local item = mail.items[pending.slot]
-        itemID = item and item.itemID
-        local count = item and item.count or 1
+    local item = pending.kind == "item" and mail.items[pending.slot] or nil
+    local itemID = item and item.itemID
+    -- refused: once, for a while, always, or because the server took it before and the inbox does not show it yet
+    if env.refuse[pending.number] or env.clock < env.refuseUntil or mail.refused
+        or (env.late and env.late.mail == mail and env.late.kind == pending.kind and env.late.slot == pending.slot) then
+        env.FireEvent("MAIL_FAILED", itemID)
+        env.FireEvent("MAIL_INBOX_UPDATE")
+        return
+    end
+    if pending.kind == "item" then
         -- the item goes into a stack of it with room for all of it (unless env.noMerge), else into an empty slot
-        local stack
-        for _, carried in ipairs(env.bagItems) do
-            if not stack and item and not env.noMerge and carried.itemID == item.itemID
-                and (env.maxStack[item.itemID] or 1) - carried.count >= count then
-                stack = carried
-            end
-        end
-        if not item or (item.unique and env.unique and env.unique[item.itemID]) or (not stack and env.free <= 0) then
+        if not item or (item.unique and env.unique and env.unique[item.itemID]) or (not env.StackFor(item)
+            and env.free <= 0) then
             env.FireEvent("MAIL_FAILED", itemID)
             env.FireEvent("MAIL_INBOX_UPDATE")
             return
         end
-        mail.items[pending.slot] = nil
-        if stack then
-            stack.count = stack.count + count
-        else
-            env.bagItems[#env.bagItems + 1] = { itemID = item.itemID, count = count }
-            env.free = env.free - 1
-        end
     end
-    if mail.money == 0 and ItemCount(mail) == 0 and not mail.text then
-        for index, other in ipairs(env.mails) do
-            if other == mail then table.remove(env.mails, index) break end
-        end
-        if env.serverTotal then env.serverTotal = env.serverTotal - 1 end
+    env.Arrive(pending)
+    local slow = not env.late and env.lateTakes[pending.number]
+    if slow then
+        env.late = { mail = mail, kind = pending.kind, slot = pending.slot, at = env.clock + slow.after }
+        if slow.says then env.FireEvent("MAIL_SUCCESS", itemID) end
+        return
     end
+    env.Leave(pending)
     env.FireEvent("MAIL_SUCCESS", itemID)
     env.FireEvent("MAIL_INBOX_UPDATE")
 end
@@ -532,7 +581,7 @@ H.test("the steps are 0.3 s apart at least and wait for the pending command", fu
     H.eq(#seen.takes, 2, "the second after the answer")
 end)
 
-H.test("a mail that does not empty in two tries is skipped and named", function()
+H.test("a mail that does not empty is tried again after the others, four times in all, then left and named", function()
     local ns, env, seen = Load({ mails = {
         Mail({ subject = "Stuck", money = 5000, stuck = true }),
         Mail({ subject = "Fine", money = 2500 })
@@ -543,8 +592,10 @@ H.test("a mail that does not empty in two tries is skipped and named", function(
     for _, take in ipairs(seen.takes) do
         if take.mail and take.mail.subject == "Stuck" then onStuck = onStuck + 1 end
     end
-    H.eq(onStuck, 2, "two tries, not more")
-    H.same(Summaries(env), { "[FEM] Collected 25s from 1 mail. The money of 1 mail could not be taken." }, "chat")
+    H.eq(onStuck, 4, "one try and one in each of the three later passes")
+    H.eq(seen.takes[2].mail.subject, "Fine", "the other mail does not wait for it")
+    H.same(Summaries(env), { "[FEM] Collected 25s from 1 mail. The money of 1 mail could not be taken: taking had no "
+        .. "effect." }, "chat")
 end)
 
 H.test("a stuck mail among identical AH mails: only it is passed over, the others are taken", function()
@@ -559,9 +610,10 @@ H.test("a stuck mail among identical AH mails: only it is passed over, the other
     for _, take in ipairs(seen.takes) do
         if take.mail and take.mail.stuck then onStuck = onStuck + 1 end
     end
-    H.eq(onStuck, 2, "the stuck mail tried twice")
-    H.eq(#seen.takes, 4, "and the two others once each")
-    H.same(Summaries(env), { "[FEM] Collected 1g from 2 mails. The money of 1 mail could not be taken." }, "chat")
+    H.eq(onStuck, 4, "the stuck mail tried in every pass")
+    H.eq(#seen.takes, 6, "and the two others once each")
+    H.same(Summaries(env), { "[FEM] Collected 1g from 2 mails. The money of 1 mail could not be taken: taking had no "
+        .. "effect." }, "chat")
 end)
 
 --------------------------------------------------------------------------------
@@ -607,7 +659,7 @@ H.test("three items of one mail count as one mail, two identical mails that leav
     H.eq(#env.mails, 1, "the letter stays in the inbox with its text")
 end)
 
-H.test("an item whose MAIL_FAILED came is skipped for the rest of the run and counted", function()
+H.test("a unique item you carry is left and counted, everything else is taken", function()
     local ns, env, seen = Load({ mails = {
         Mail({ subject = "Unique", items = { [1] = { itemID = 18154, unique = true } } }),
         Mail({ subject = "Both", items = { [1] = { itemID = 18154, unique = true }, [2] = { itemID = 2589 } } })
@@ -619,8 +671,9 @@ H.test("an item whose MAIL_FAILED came is skipped for the rest of the run and co
     for _, take in ipairs(seen.takes) do
         if take.mail.items[take.slot] and take.mail.items[take.slot].itemID == 18154 then uniqueTakes = uniqueTakes + 1 end
     end
-    H.eq(uniqueTakes, 1, "the unique item tried once")
-    H.same(Summaries(env), { "[FEM] Collected 1 item from 1 mail. 2 items could not be taken." }, "chat")
+    H.eq(uniqueTakes, 8, "each of the two in every pass")
+    H.same(Summaries(env), { "[FEM] Collected 1 item from 1 mail. 2 items could not be taken: the server refused (for "
+        .. "example a unique item you already carry)." }, "chat")
 end)
 
 H.test("a quiver's free slots do not count: full bags stop at once and say what is left", function()
@@ -632,6 +685,441 @@ H.test("a quiver's free slots do not count: full bags stop at once and say what 
     H.eq(#seen.takes, 0, "no take")
     H.same(Summaries(env), { "[FEM] Nothing collected, stopped, your bags are full: 1 item in 1 mail is left, it fits "
         .. "into no stack you carry." }, "chat")
+end)
+
+--------------------------------------------------------------------------------
+-- Nothing is left that can be taken (FRV-932)
+--------------------------------------------------------------------------------
+
+-- n expired auctions of the same item, one each: identical mails
+local function Hats(n)
+    local mails = {}
+    for i = 1, n do
+        mails[i] = Mail({ subject = "Auction expired: Leather Hat", items = { [1] = { itemID = 10044 } } })
+    end
+    return mails
+end
+
+H.test("20 identical mails, one take refused once: all 20 are collected", function()
+    local ns, env, seen = Load({ free = 40, mails = Hats(20) })
+    env.refuse[6] = true
+    ns.Start("items")
+    Run(ns, env)
+    H.eq(#env.mails, 0, "nothing left")
+    H.eq(#seen.takes, 21, "one take more")
+    H.eq(env.free, 20, "20 hats in the bags")
+    H.same(Summaries(env), { "[FEM] Collected 20 items from 20 mails." }, "chat")
+end)
+
+H.test("a server that refuses everything for some seconds: the later passes take it all", function()
+    local ns, env = Load({ free = 40, mails = Hats(8) })
+    env.refuseUntil = env.clock + 5
+    ns.Start("items")
+    Run(ns, env)
+    H.eq(#env.mails, 0, "nothing left")
+    H.same(Summaries(env), { "[FEM] Collected 8 items from 8 mails." }, "chat")
+end)
+
+H.test("one mail the server always refuses leaves only itself behind, wherever it sits among 20 identical ones",
+    function()
+    for _, at in ipairs({ 1, 10, 20 }) do
+        local mails = Hats(20)
+        mails[at].refused = true
+        local ns, env, seen = Load({ free = 40, mails = mails })
+        ns.Start("items")
+        Run(ns, env)
+        H.eq(ns.IsRunning(), false, "the run ends")
+        H.eq(#env.mails, 1, "one mail left")
+        H.eq(env.mails[1].refused, true, "the refused one")
+        H.eq(#seen.takes, 23, "19, and 4 tries of the refused one")
+        H.same(Summaries(env), { "[FEM] Collected 19 items from 19 mails. 1 item could not be taken: the server refused "
+            .. "(for example a unique item you already carry)." }, "chat")
+    end
+end)
+
+H.test("a mail always refused does not keep the same item of another mail, refused once, from its next try", function()
+    local ns, env = Load({ free = 40, mails = {
+        Mail({ subject = "Always refused", refused = true, items = { [1] = { itemID = 10044 } } }),
+        Mail({ subject = "Refused once", items = { [1] = { itemID = 10044 } } })
+    } })
+    env.refuse[2] = true
+    ns.Start("items")
+    Run(ns, env)
+    H.eq(#env.mails, 1, "one mail left")
+    H.eq(env.mails[1].subject, "Always refused", "the refused one")
+end)
+
+H.test("the inbox shows an answer late: waited for, counted, and no identical mail is left in its place", function()
+    for _, case in ipairs({ { after = 1.5 }, { after = 1.5, says = true }, { after = 3 }, { after = 3, says = true },
+        { after = 6 } }) do
+        local ns, env, seen = Load({ free = 40, mails = Hats(20) })
+        env.lateTakes[6] = case
+        ns.Start("items")
+        Run(ns, env)
+        local name = case.after .. " s" .. (case.says and " after MAIL_SUCCESS" or "")
+        H.eq(#env.mails, 0, name .. ": nothing left")
+        H.eq(env.free, 20, name .. ": 20 hats")
+        H.same(Summaries(env), { "[FEM] Collected 20 items from 20 mails." }, name .. ": chat")
+        if case.after < 2 then H.eq(#seen.takes, 20, name .. ": no slot taken twice") end
+    end
+end)
+
+H.test("two late answers one after the other: each is counted once", function()
+    for _, says in ipairs({ false, true }) do
+        local mails = {}
+        for i = 1, 6 do
+            mails[i] = Mail({ subject = "Auction expired: Item " .. i, items = { [1] = { itemID = 100 + i } } })
+        end
+        local ns, env = Load({ free = 40, mails = mails })
+        env.lateTakes[1], env.lateTakes[3] = { after = 2.6, says = says }, { after = 4, says = says }
+        ns.Start("items")
+        Run(ns, env)
+        H.eq(#env.mails, 0, "nothing left")
+        H.same(Summaries(env), { "[FEM] Collected 6 items from 6 mails." }, "chat")
+    end
+end)
+
+H.test("the last take of all shows late: the run still ends with everything counted", function()
+    for _, after in ipairs({ 1.5, 2.5, 4 }) do
+        local ns, env = Load({ mails = { Mail({ subject = "Gold", money = 700 }) } })
+        env.lateTakes[1] = { after = after }
+        ns.Start("gold")
+        Run(ns, env)
+        H.eq(#env.mails, 0, "the mail left")
+        H.same(Summaries(env), { "[FEM] Collected 7s from 1 mail." }, after .. " s: chat")
+    end
+end)
+
+H.test("an attachment the game has not loaded is waited for; the menu counts it", function()
+    local mails = Hats(3)
+    local ns, env = Load({ mails = mails })
+    mails[2].readableAt = env.clock + 2.5
+    H.eq(MenuTexts(env):match("Collect items: [^|]+"), "Collect items: 3 items ", "the menu")
+    ns.Start("items")
+    Run(ns, env)
+    H.eq(#env.mails, 0, "nothing left")
+    H.same(Summaries(env), { "[FEM] Collected 3 items from 3 mails." }, "chat")
+end)
+
+H.test("an attachment that never loads: the run ends and says so, it is never nothing to collect", function()
+    local mails = Hats(1)
+    mails[1].readableAt = math.huge
+    local ns, env, seen = Load({ mails = mails })
+    ns.Start("items")
+    local start = env.clock
+    Run(ns, env)
+    H.eq(ns.IsRunning(), false, "it ends")
+    H.eq(env.clock - start < 10, true, "within some seconds")
+    H.eq(#seen.takes, 0, "no take")
+    H.same(Summaries(env), { "[FEM] Nothing collected. 1 item could not be taken: the game has not loaded what is in the "
+        .. "mail yet." }, "chat")
+end)
+
+H.test("attachments the game lists without their item: taken once it names them, else as they are, without a loop",
+    function()
+    local ns, env = Load({ mails = Hats(6) })
+    for _, mail in ipairs(env.mails) do mail.namedAt = env.clock + 2 end
+    ns.Start("items")
+    Run(ns, env)
+    H.same(Summaries(env), { "[FEM] Collected 6 items from 6 mails." }, "named after 2 s")
+    ns, env = Load({ mails = Hats(6) })
+    for _, mail in ipairs(env.mails) do mail.namedAt = math.huge end
+    local start = env.clock
+    ns.Start("items")
+    Run(ns, env)
+    H.same(Summaries(env), { "[FEM] Collected 6 items from 6 mails." }, "never named")
+    H.eq(env.clock - start < 15, true, "waited once, not once per item")
+end)
+
+H.test("the next inbox list comes before its attachments can be read: they are still collected", function()
+    local held = Hats(2)
+    local ns, env = Load({ mails = Hats(1), serverQueue = held })
+    ns.Start("items")
+    Run(ns, env, 3, true)
+    H.eq(ns.IsWaiting(), true, "waits for the list")
+    for _, mail in ipairs(held) do mail.readableAt = env.clock + 2 end
+    env.DeliverList()
+    Run(ns, env)
+    H.eq(#env.mails, 0, "nothing left")
+    H.same(Summaries(env), { "[FEM] Collected 3 items from 3 mails in 2 inbox lists." }, "chat")
+end)
+
+H.test("the automatic collection waits for a list whose attachments are not loaded yet", function()
+    local mails = Hats(2)
+    local ns, env = Load({ settings = {}, mails = mails })
+    for _, mail in ipairs(mails) do mail.readableAt = env.clock + 4 end
+    env.FireEvent("MAIL_SHOW")
+    env.FireEvent("MAIL_INBOX_UPDATE")
+    Run(ns, env, 3, true)
+    H.eq(#env.printed, 0, "quiet while it waits")
+    Run(ns, env, 20, true)
+    H.eq(#env.mails, 0, "collected")
+    -- they never load: it gives up without a word
+    mails = Hats(1)
+    mails[1].readableAt = math.huge
+    ns, env = Load({ settings = {}, mails = mails })
+    env.canCheck, env.checkSeconds = true, 0
+    env.FireEvent("MAIL_SHOW")
+    Run(ns, env, 40, true)
+    H.eq(ns.engine.scripts.OnUpdate, nil, "nothing ticks any more")
+    H.eq(#env.printed, 0, "nothing printed")
+end)
+
+H.test("trying again keeps every rule: COD, GM, mail types, Keep free bag slots, never delete", function()
+    -- the first take is refused; before the next pass the mail turns COD
+    local ns, env, seen = Load({ mails = Hats(1) })
+    env.refuse[1] = true
+    ns.Start("items")
+    Run(ns, env, 0.6, true)
+    H.eq(ns.IsRunning(), true, "waits for the next pass")
+    env.mails[1].cod = 500
+    Run(ns, env)
+    H.eq(#seen.takes, 1, "not touched again")
+    H.eq(#seen.violations, 0, "violations")
+    H.same(Summaries(env), { "[FEM] Nothing to collect, 1 COD mail skipped." }, "chat")
+    -- the slot the refused item needs is gone by the time of the next pass: the limit holds
+    ns, env, seen = Load({ free = 7, mails = Hats(3) })
+    ns.SetKeep(5)
+    env.refuse[1] = true
+    ns.Start("items")
+    Run(ns, env)
+    H.eq(env.free, 5, "5 slots stay free")
+    H.eq(#seen.takes, 3, "one refused, two taken")
+    H.same(Summaries(env), { "[FEM] Collected 2 items from 2 mails, stopped with 5 bag slots free: 1 item in 1 mail is "
+        .. "left, it fits into no stack you carry." }, "chat")
+    -- a mail type switched off is neither waited for nor tried
+    local mails = Hats(1)
+    mails[1].readableAt = math.huge
+    ns, env, seen = Load({ mails = mails })
+    ns.SetKind("expired", false)
+    ns.Start("items")
+    Run(ns, env, 0.2, true)
+    H.eq(ns.IsRunning(), false, "ends at once")
+    H.eq(#seen.violations, 0, "violations")
+end)
+
+H.test("a stop while it waits for the next pass ends the run for good and says what is left", function()
+    local ns, env, seen = Load({ free = 40, mails = Hats(4) })
+    env.refuseUntil = math.huge
+    ns.Start("items")
+    Run(ns, env, 0.7, true)
+    H.eq(#seen.takes, 2, "two tried")
+    Slash(env, "stop")
+    H.eq(ns.IsRunning(), false, "stopped")
+    Run(ns, env, 20, true)
+    H.eq(#seen.takes, 2, "no take after the stop")
+    H.same(Summaries(env), { "[FEM] Nothing collected, stopped: you stopped it, 3 items in 3 mails are left. 1 item could "
+        .. "not be taken: the server refused (for example a unique item you already carry)." }, "chat")
+end)
+
+H.test("Collect selected: a take that shows late never moves on to a twin that is not selected", function()
+    for _, after in ipairs({ 1.5, 3 }) do
+        local mails = Hats(4)
+        local ns, env, seen = Load({ free = 40, mails = mails })
+        for _, row in ipairs({ 2, 3 }) do
+            local box = env["ForeverEnhancedMailboxSelect" .. row]
+            box:SetChecked(true)
+            box.scripts.OnClick(box)
+        end
+        H.eq(ns.SelectedCount(), 2, "two selected")
+        env.lateTakes[1] = { after = after }
+        ns.Start("selected")
+        Run(ns, env)
+        H.eq(#env.mails, 2, after .. " s: two mails left")
+        H.eq(env.free, 38, after .. " s: two items taken")
+        H.eq(ns.SelectedCount(), 0, after .. " s: nothing selected any more")
+        H.same(Summaries(env), { "[FEM] Collected 2 items from 2 selected mails." }, after .. " s: chat")
+        H.eq(#seen.violations, 0, "violations")
+    end
+end)
+
+-- Tick the mails at these rows of the first page
+local function TickRows(env, rows)
+    for _, row in ipairs(rows) do
+        local box = env["ForeverEnhancedMailboxSelect" .. row]
+        box:SetChecked(true)
+        box.scripts.OnClick(box)
+    end
+end
+
+H.test("Collect selected with unselected twins between: late answers and a refusal take only the selected ones",
+    function()
+    for name, case in pairs({ both = { late = { 3, 3 } }, says = { late = { 3, 3 }, says = true },
+        refused = { late = { [2] = 3 }, refuse = 1 }, long = { late = { 5 } } }) do
+        local mails = Hats(5)
+        for i, mail in ipairs(mails) do mail.number = i end
+        local ns, env, seen = Load({ free = 40, mails = mails })
+        TickRows(env, { 2, 4 })
+        for number, after in pairs(case.late) do env.lateTakes[number] = { after = after, says = case.says } end
+        if case.refuse then env.refuse[case.refuse] = true end
+        ns.Start("selected")
+        Run(ns, env)
+        local left = {}
+        for i, mail in ipairs(env.mails) do left[i] = mail.number end
+        H.same(left, { 1, 3, 5 }, name .. ": the three not selected are left")
+        H.same(Summaries(env), { "[FEM] Collected 2 items from 2 selected mails." }, name .. ": chat")
+        H.eq(#seen.violations, 0, name .. ": violations")
+    end
+end)
+
+H.test("Collect selected: the row of an emptied mail that leaves later is not taken for the next take's answer", function()
+    for _, stays in ipairs({ 0.15, 0.3, 0.45, 0.6, 1, 2.5, 6 }) do
+        for _, always in ipairs({ false, true }) do
+            local mails = Hats(5)
+            for i, mail in ipairs(mails) do mail.number = i end
+            local ns, env = Load({ free = 40, mails = mails })
+            env.rowStays = stays
+            TickRows(env, { 2, 4 })
+            if always then mails[4].refused = true else env.refuse[2] = true end
+            ns.Start("selected")
+            Run(ns, env)
+            local name = stays .. " s" .. (always and ", always refused" or "")
+            local left = {}
+            for _, mail in ipairs(env.mails) do
+                if next(mail.items) then left[#left + 1] = mail.number end
+            end
+            H.same(left, always and { 1, 3, 4, 5 } or { 1, 3, 5 }, name .. ": left")
+            H.same(Summaries(env), { always and "[FEM] Collected 1 item from 1 selected mail. 1 item could not be taken: the "
+                .. "server refused (for example a unique item you already carry)."
+                or "[FEM] Collected 2 items from 2 selected mails." }, name .. ": chat")
+            H.eq(ns.SelectedCount(), always and 1 or 0, name .. ": still ticked")
+        end
+    end
+end)
+
+H.test("Collect selected: a mail with five items, one of them shown late, is emptied", function()
+    for _, after in ipairs({ 1.5, 3, 5 }) do
+        for number = 1, 5 do
+            local items = {}
+            for slot = 1, 5 do items[slot] = { itemID = 100 + slot } end
+            local ns, env = Load({ free = 40, mails = { Mail({ subject = "Five", money = 100, items = items }),
+                Mail({ subject = "Other", items = { [1] = { itemID = 200 } } }) } })
+            TickRows(env, { 1 })
+            env.lateTakes[number] = { after = after }
+            ns.Start("selected")
+            Run(ns, env)
+            local name = after .. " s, take " .. number
+            H.eq(#env.mails, 1, name .. ": the mail left")
+            H.same(Summaries(env), { "[FEM] Collected 1s and 5 items from 1 selected mail." }, name .. ": chat")
+        end
+    end
+end)
+
+H.test("Collect selected: an item without effect at the bag limit does not keep the gold of mails like it back", function()
+    local function Both(number)
+        return Mail({ subject = "Both", money = 100 * number, items = { [1] = { itemID = 100 + number } } })
+    end
+    local mails = { Mail({ subject = "Both", items = { [2] = { itemID = 300 } }, stuck = true }), Both(1), Both(2) }
+    local ns, env = Load({ free = 6, mails = mails })
+    ns.SetKeep(5)
+    TickRows(env, { 1, 2, 3 })
+    ns.Start("selected")
+    -- the last free slot above the limit goes while it waits for the stuck item
+    Run(ns, env, 2.8, true)
+    env.free = 5
+    Run(ns, env)
+    H.eq(ns.IsRunning(), false, "ended")
+    H.eq(env.mails[2].money + env.mails[3].money, 0, "the gold of both came")
+    H.eq(env.free, 5, "the slots stay free")
+end)
+
+H.test("Collect selected stopped while a take is open: only that mail had no effect, the others just were not reached",
+    function()
+    local mails = Hats(3)
+    mails[2].stuck = true
+    local ns, env = Load({ mails = mails })
+    TickRows(env, { 2, 3 })
+    ns.Start("selected")
+    Run(ns, env, 4, true)
+    H.eq(ns.IsRunning(), true, "still trying")
+    Slash(env, "stop")
+    H.eq(#env.mails, 3, "nothing taken")
+    Slash(env, "debug")
+    H.eq(#Printed(env, "last run: slot 1: taking it had no effect"), 1, "the open one")
+    H.eq(#Printed(env, "last run: slot 1: the run ended first"), 1, "the other one")
+    H.eq(#Printed(env, "last run: not selected"), 1, "the one not ticked")
+end)
+
+H.test("a mail the run comes back to counts once", function()
+    -- slot 2 of the first mail is refused once, then taken in the next pass, after the second mail
+    local ns, env = Load({ free = 40, mails = {
+        Mail({ subject = "Two", items = { [1] = { itemID = 1 }, [2] = { itemID = 2 } } }),
+        Mail({ subject = "One", items = { [1] = { itemID = 3 } } }) } })
+    env.refuse[1] = true
+    ns.Start("items")
+    Run(ns, env)
+    H.same(Summaries(env), { "[FEM] Collected 3 items from 2 mails." }, "refused once")
+    -- the same with an answer that shows late, and with the money of the mail
+    ns, env = Load({ free = 40, mails = {
+        Mail({ subject = "Two", money = 100, items = { [1] = { itemID = 1 }, [2] = { itemID = 2 } } }),
+        Mail({ subject = "One", items = { [1] = { itemID = 3 } } }) } })
+    env.lateTakes[1] = { after = 3 }
+    ns.Start("all")
+    Run(ns, env)
+    H.same(Summaries(env), { "[FEM] Collected 1s and 3 items from 2 mails." }, "shown late")
+end)
+
+H.test("a new list with only an item the server refuses ends the run after its passes, without waiting once more",
+    function()
+    local first = Hats(1)
+    first[1].refused = true
+    local queue = { Mail({ subject = "Gold", money = 100 }) }
+    local ns, env = Load({ mails = first, serverQueue = queue })
+    ns.Start("items")
+    Run(ns, env, 12, true)
+    H.eq(ns.IsWaiting(), true, "waits for the next list")
+    -- the list brings only gold, the server holds one more
+    env.mails[#env.mails + 1] = table.remove(queue)
+    env.serverTotal = 3
+    env.FireEvent("MAIL_INBOX_UPDATE")
+    Run(ns, env, 14, true)
+    H.eq(ns.IsRunning(), false, "ended")
+    H.eq(#Printed(env, "waiting"), 1, "waited once")
+    H.same(Summaries(env), { "[FEM] Nothing collected. 1 item could not be taken: the server refused (for example a "
+        .. "unique item you already carry). 1 more mail waits on the server." }, "the normal end")
+end)
+
+H.test("/fem debug still knows why a mail was left when the inbox lists it again much later", function()
+    local mails = Hats(1)
+    mails[1].refused = true
+    mails[1].days = 20
+    local ns, env = Load({ mails = mails })
+    ns.Start("items")
+    Run(ns, env)
+    env.clock = env.clock + 1800
+    for _, days in ipairs({ 20, 20 - 1800 / 86400 }) do
+        env.mails[1].days = days
+        env.printed = {}
+        Slash(env, "debug")
+        H.eq(#Printed(env, "last run: slot 1: the server refused it"), 1, "the reason, days left " .. days)
+    end
+end)
+
+H.test("/fem debug says for each mail left why the last run left it, and what its answers were", function()
+    local mails = { Mail({ subject = "Refused", days = 28, items = { [1] = { itemID = 1 } }, refused = true }),
+        Mail({ subject = "Stuck", days = 27, items = { [2] = { itemID = 2 } }, stuck = true }),
+        Mail({ subject = "Unread", days = 26, items = { [1] = { itemID = 3 } }, readableAt = math.huge }),
+        Mail({ subject = "Gold", days = 25, money = 500 }),
+        Mail({ subject = "Fine", days = 24, items = { [1] = { itemID = 4 } } }) }
+    local ns, env = Load({ mails = mails })
+    ns.Start("items")
+    Run(ns, env, 40)
+    env.printed = {}
+    table.insert(env.mails, Mail({ subject = "New", days = 29, items = { [1] = { itemID = 5 } } }))
+    Slash(env, "debug")
+    local function Reason(subject)
+        for _, line in ipairs(env.printed) do
+            local text = Plain(line)
+            if text:find(". Auction House | " .. subject .. " |", 1, true) then return text:match("last run: (.*)$") end
+        end
+    end
+    H.eq(Reason("Refused"), "slot 1: the server refused it", "refused")
+    H.eq(Reason("Stuck"), "slot 2: taking it had no effect", "no effect")
+    H.eq(Reason("Unread"), "1 of 1 items: not loaded by the game yet", "unread")
+    H.eq(Reason("Gold"), "money: not taken by this kind of collection", "gold")
+    H.eq(Reason("New"), "not in the inbox as it left it", "a mail that came later")
+    H.eq(#Printed(env, "its answers: 1 taken, 4 refused by the server, 4 without effect, 0 shown late in the inbox but "
+        .. "taken"), 1, "the answers")
 end)
 
 --------------------------------------------------------------------------------
@@ -1249,8 +1737,9 @@ H.test("a unique item that would fit a stack but the server refuses is skipped a
     env.unique = { [18154] = true }
     ns.Start("items")
     Run(ns, env)
-    H.eq(#seen.takes, 1, "tried once")
-    H.same(Summaries(env), { "[FEM] Nothing to collect. 1 item could not be taken." }, "chat")
+    H.eq(#seen.takes, 4, "tried in every pass")
+    H.same(Summaries(env), { "[FEM] Nothing collected. 1 item could not be taken: the server refused (for example a "
+        .. "unique item you already carry)." }, "chat")
 end)
 
 H.test("a locked stack and a quiver's stacks give no room", function()
@@ -1893,23 +2382,27 @@ H.test("what the server refuses an automatic run starts no other one in the next
     local function Visit(seconds)
         env.printed = {}
         OpenMailbox(env)
-        Run(ns, env, seconds or 10, true)
+        Run(ns, env, seconds or 30, true)
         env.FireEvent("MAIL_CLOSED")
     end
     Visit()
-    H.eq(#seen.takes, 3, "the item tried once, the stuck gold twice")
+    H.eq(#seen.takes, 8, "the item and the stuck gold tried in every pass")
     H.eq(#Summaries(env), 1, "said once")
     for _ = 1, 2 do
         Visit()
-        H.eq(#seen.takes, 3, "not again")
+        H.eq(#seen.takes, 8, "not again")
         H.eq(#env.printed, 0, "nothing printed")
     end
     -- something else to take starts a run; one that ends early forgets nothing
     table.insert(env.mails, 1, Mail({ subject = "New", money = 100 }))
     Visit(1.2)
-    H.eq(TakeTexts(seen)[4], "New money", "the new mail")
+    H.eq(TakeTexts(seen)[9], "New money", "the new mail")
     Visit()
-    H.eq(#seen.takes, 4, "still not again")
+    H.eq(#seen.takes, 9, "still not again")
+    -- another mail with the refused item is another one too (until 1.5.2 the item blocked it for the session)
+    table.insert(env.mails, Mail({ subject = "Second", items = { [1] = { itemID = 18154 } } }))
+    Visit()
+    H.eq(#Printed(env, "Collected 1 item from 1 mail"), 1, "taken")
     -- an identical mail that is not stuck is another one
     table.insert(env.mails, Mail({ subject = "Stuck", money = 5000 }))
     Visit()
@@ -1918,7 +2411,7 @@ H.test("what the server refuses an automatic run starts no other one in the next
     env.FireEvent("MAIL_SHOW")
     ns.Start("items")
     Run(ns, env)
-    H.eq(#seen.takes, takes + 1, "a run of the player's tries the item")
+    H.eq(#seen.takes, takes + 4, "a run of the player's tries the item")
 end)
 
 H.test("at the bag limit the automatic run goes on for the gold of the next list, a run from the menu does not", function()

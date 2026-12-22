@@ -2,15 +2,16 @@ local H = require("harness")
 
 -- ForeverEnhancedMailbox's pure logic (Core.lua, FRV-178): which mail and slot the next step takes (top down, slot
 -- 16 to 1, COD, GM and secret mail left alone, the free bag slots rule), what a step's answer means, a target that
--- does not empty in two tries, what waits in the inbox, and the texts (money, the chat line of a run, the Shift+click
+-- was not taken, what waits in the inbox, and the texts (money, the chat line of a run, the Shift+click
 -- hint). The expected lines are the ticket's own examples. Since 1.1: the type of a mail and the types switched on
 -- (FRV-348), stacks topped up at the free slots limit (FRV-349), waiting for the next inbox list (FRV-350).
+-- Since 1.5.6 (FRV-932): what was not taken is tried again, what shows late is counted, why a mail was left.
 
 local ns = H.LoadAddon("addons/ForeverEnhancedMailbox", { "Locale.lua", "Core.lua" })
 
 -- A mail as ns.ReadMail gives it: items = { { slot, itemID, count, name } }, listed slot 16 down to 1
 local function Mail(index, fields)
-    local mail = { index = index, sender = fields.sender or "Auction House", subject = fields.subject or "Mail " .. index,
+    local mail = { index = index, place = index, sender = fields.sender or "Auction House", subject = fields.subject or "Mail " .. index,
         money = fields.money or 0, cod = fields.cod or 0, isGM = fields.gm == true, unsafe = fields.unsafe,
         kind = fields.kind, items = {}, slots = {} }
     local list = fields.items or {}
@@ -25,7 +26,7 @@ local function Mail(index, fields)
 end
 
 local function Snapshot(mails, total)
-    return { shown = #mails, total = total or #mails, mails = mails }
+    return ns.AddPlaces({ shown = #mails, total = total or #mails, mails = mails })
 end
 
 -- A chat line without its color codes
@@ -128,18 +129,21 @@ H.test("an item is taken only while the free bag slots are above Keep free bag s
         "no item left: done, not the bags")
 end)
 
-H.test("an item whose MAIL_FAILED came and a skipped target are passed over for the rest of the run", function()
+H.test("a skipped target is passed over for this pass, the same item in another mail is not", function()
     local snapshot = Snapshot({
         Mail(1, { items = { { 1, 18154 } } }),
         Mail(2, { items = { { 1, 18154 }, { 2, 2589 } } })
     })
     local run = ns.NewRun("items")
-    run.failed[18154] = true
-    local step = ns.NextStep(snapshot, "items", run, 10, 0)
-    H.eq(step.index, 2, "mail 1 holds only the failed item")
-    H.eq(step.slot, 2, "the other item of mail 2")
+    run.skip[ns.ItemKey(snapshot.mails[1], snapshot.mails[1].slots[1])] = 1
     run.skip[ns.ItemKey(snapshot.mails[2], snapshot.mails[2].slots[2])] = 1
+    local step = ns.NextStep(snapshot, "items", run, 10, 0)
+    H.eq(step.index, 2, "mail 2")
+    H.eq(step.slot, 1, "holds the item mail 1 could not give")
+    run.skip[ns.ItemKey(snapshot.mails[2], snapshot.mails[2].slots[1])] = 1
     H.eq(ns.NextStep(snapshot, "items", run, 10, 0).action, "done", "nothing else")
+    ns.NextPass(run)
+    H.eq(ns.NextStep(snapshot, "items", run, 10, 0).index, 1, "the next pass tries everything again")
 end)
 
 --------------------------------------------------------------------------------
@@ -149,32 +153,97 @@ end)
 local function Last(kind, mail, slot)
     local item = slot and mail.slots[slot]
     return { kind = kind, index = mail.index, slot = slot, money = mail.money, itemID = item and item.itemID,
-        count = item and item.count, sender = mail.sender, subject = mail.subject, shown = 3,
+        count = item and item.count, sender = mail.sender, subject = mail.subject, holding = 3,
+        place = mail.place, listed = { count = 1, unread = 0 }, at = 0,
         key = kind == "money" and ns.MoneyKey(mail) or ns.ItemKey(mail, item) }
 end
 
-H.test("a money take: success when the money left the mail, the mail left or the game said so", function()
+-- The targets an inbox of these mails lists
+local function Targets(...)
+    return ns.ListTargets(Snapshot({ ... }))
+end
+
+-- ns.Outcome with the inbox showing a number of mails that hold something, these at the top
+local function Outcome(last, mails, shown, signals)
+    local snapshot = Snapshot(mails)
+    snapshot.shown, snapshot.full = shown, {}
+    for place = 1, shown do snapshot.full[place] = mails[place] or {} end
+    return ns.Outcome(last, ns.ListTargets(snapshot), snapshot, signals)
+end
+
+H.test("a money take: success when the inbox lists it no more, late when only the game says so", function()
     local mail = Mail(2, { money = 5000 })
+    -- (the mail at the index of the take is what the inbox shows there)
+    local first = Mail(1, { money = 1 })
     local last = Last("money", mail)
-    H.eq(ns.Outcome(last, mail, 3, {}), "noeffect", "still there")
-    H.eq(ns.Outcome(last, mail, 3, { moneyDelta = 5000 }), "success", "your money rose")
-    H.eq(ns.Outcome(last, Mail(2, { money = 0 }), 3, {}), "success", "the money is gone")
-    H.eq(ns.Outcome(last, mail, 2, {}), "success", "a mail left the inbox")
-    H.eq(ns.Outcome(last, nil, 3, {}), "success", "no mail at the index")
-    H.eq(ns.Outcome(last, Mail(2, { money = 5000, subject = "Other" }), 3, {}), "success", "another mail")
-    H.eq(ns.Outcome(last, mail, 3, { success = true }), "success", "MAIL_SUCCESS")
-    H.eq(ns.Outcome(last, Mail(2, { money = 0 }), 2, { failed = true }), "failed", "MAIL_FAILED wins")
+    H.eq(Outcome(last, { first, mail }, 3, {}), "noeffect", "still there")
+    H.eq(Outcome(last, { first, mail }, 3, { moneyDelta = 5000 }), "late", "your money rose, the mail still lists it")
+    H.eq(Outcome(last, { first, mail }, 3, { success = true }), "late", "MAIL_SUCCESS, the same")
+    H.eq(Outcome(last, { first, Mail(2, { money = 0 }) }, 3, {}), "success", "the money is gone")
+    H.eq(Outcome(last, { first }, 2, {}), "success", "the mail left")
+    H.eq(Outcome(last, { first, Mail(2, { money = 5000, subject = "Other" }) }, 3, {}), "success", "another mail")
+    H.eq(Outcome(last, { first, mail }, 3, { failed = true }), "failed", "MAIL_FAILED")
+    H.eq(Outcome(last, { first, Mail(2, { money = 0 }) }, 2, { failed = true }), "success", "gone is gone")
+    -- an identical mail came with a new list: the target is listed as often as before
+    H.eq(Outcome(last, { first, mail }, 4, { success = true }), "success", "more mails shown")
+    -- no mail shown while the server holds more: the last one left, or the list is in transit
+    local transit = { shown = 0, total = 40, mails = {} }
+    H.eq(ns.ListTargets(transit), nil, "nothing can be told")
+    H.eq(ns.Outcome(last, nil, transit, {}), "noeffect", "three mails gone at once: in transit")
+    H.eq(ns.Outcome(last, nil, transit, { success = true }), "success", "MAIL_SUCCESS")
+    last.holding = 1
+    H.eq(ns.Outcome(last, nil, transit, {}), "success", "the last mail that held something")
 end)
 
-H.test("an item take: success when the slot changed or emptied, failed on MAIL_FAILED", function()
+H.test("an earlier take that shows late is not the answer to the current one", function()
+    local run = ns.NewRun("items")
+    local a, b = Mail(1, { items = { { 1, 2589 } } }), Mail(2, { items = { { 1, 2592 } } })
+    local first, second = Last("item", a, 1), Last("item", b, 1)
+    ns.RecordOutcome(run, first, "noeffect", false)
+    local before = Snapshot({ a, b })
+    H.eq(ns.OthersLeft(run, ns.ListTargets(before), second.key), false, "both listed")
+    local up = Mail(1, { subject = "Mail 2", items = { { 1, 2592 } } })
+    local after = Snapshot({ up })
+    local targets = ns.ListTargets(after)
+    H.eq(ns.OthersLeft(run, targets, second.key), true, "the first left")
+    H.eq(ns.OthersLeft(run, targets, first.key), false, "its own take is not another one")
+    H.eq(ns.OthersLeft(run, nil, second.key), false, "a list in transit")
+    second.moved = true
+    H.eq(ns.Outcome(second, targets, after, { success = true }), "late", "the second is still listed")
+end)
+
+H.test("an answer that names another item is not the answer to this take", function()
+    local item = Last("item", Mail(1, { items = { { 1, 2589 } } }), 1)
+    local money = Last("money", Mail(1, { money = 100 }))
+    H.eq(ns.IsAnswerTo(item, 2589), true, "its item")
+    H.eq(ns.IsAnswerTo(item, 2592), false, "another item")
+    H.eq(ns.IsAnswerTo(item, nil), true, "no item named")
+    H.eq(ns.IsAnswerTo(money, nil), true, "money")
+    H.eq(ns.IsAnswerTo(money, 0), true, "money, 0")
+    H.eq(ns.IsAnswerTo(money, 2589), false, "an item's answer is not the money's")
+end)
+
+H.test("an item take: success when the inbox lists one less of it, failed on MAIL_FAILED", function()
     local mail = Mail(1, { items = { { 3, 2589, 20 } } })
     local last = Last("item", mail, 3)
-    H.eq(ns.Outcome(last, mail, 3, {}), "noeffect", "still there")
-    H.eq(ns.Outcome(last, Mail(1, {}), 3, {}), "success", "slot empty")
-    H.eq(ns.Outcome(last, Mail(1, { items = { { 3, 2589, 5 } } }), 3, {}), "success", "another stack")
-    H.eq(ns.Outcome(last, mail, 2, {}), "success", "the mail left")
-    H.eq(ns.Outcome(last, mail, 3, { success = true }), "success", "MAIL_SUCCESS")
-    H.eq(ns.Outcome(last, mail, 3, { failed = true }), "failed", "MAIL_FAILED")
+    H.eq(Outcome(last, { mail }, 3, {}), "noeffect", "still there")
+    H.eq(Outcome(last, { Mail(1, {}) }, 3, {}), "success", "slot empty")
+    H.eq(Outcome(last, { Mail(1, { items = { { 3, 2589, 5 } } }) }, 3, {}), "success", "another stack")
+    H.eq(Outcome(last, { mail }, 3, { success = true }), "late", "MAIL_SUCCESS before the inbox shows it")
+    H.eq(Outcome(last, { mail }, 3, { failed = true }), "failed", "MAIL_FAILED")
+    -- the game lists the attachment for a moment as not readable: that is not taken
+    local unread = Mail(1, {})
+    unread.itemCount, unread.unread = 1, 1
+    H.eq(Outcome(last, { unread }, 3, {}), "noeffect", "not readable is not gone")
+    H.eq(Outcome(last, { unread }, 3, { success = true }), "late", "taken, says the game")
+    -- another attachment of the same mails becomes readable: nothing left
+    last.listed = { count = 1, unread = 1 }
+    H.eq(Outcome(last, { mail }, 3, {}), "noeffect", "one more readable is not one less")
+    -- two identical mails: one of them left, whichever index it had
+    last.listed = { count = 2, unread = 0 }
+    H.eq(Outcome(last, { mail, Mail(2, { subject = "Mail 1", items = { { 3, 2589, 20 } } }) }, 3, {}), "noeffect",
+        "both listed")
+    H.eq(Outcome(last, { mail }, 3, {}), "success", "one listed")
 end)
 
 H.test("the run counts what it took and from how many mails; an emptied mail makes the next one new", function()
@@ -196,58 +265,171 @@ H.test("the run counts what it took and from how many mails; an emptied mail mak
     H.eq(gold.mails, 2, "mails")
 end)
 
-H.test("a target still there after two answers is skipped, never tried a third time", function()
+H.test("a target that was not taken is passed over for this pass and tried again in the next ones, with a limit",
+    function()
     local run = ns.NewRun("gold")
     local stuck = Mail(1, { money = 5000 })
     local snapshot = Snapshot({ stuck, Mail(2, { money = 100 }) })
     ns.RecordOutcome(run, Last("money", stuck), "noeffect", false)
-    H.eq(ns.NextStep(snapshot, "gold", run).index, 1, "one try: again")
-    ns.RecordOutcome(run, Last("money", stuck), "noeffect", false)
-    H.eq(ns.NextStep(snapshot, "gold", run).index, 2, "two tries: the next mail")
+    H.eq(ns.NextStep(snapshot, "gold", run).index, 2, "the next mail first")
     H.eq(ns.Waiting(snapshot, "gold", run).failed, 1, "counted as not taken")
+    ns.RecordOutcome(run, Last("money", snapshot.mails[2]), "success", true)
+    local alone = Snapshot({ stuck })
+    local waits = {}
+    while true do
+        H.eq(ns.NextStep(alone, "gold", run).action, "done", "nothing else in this pass")
+        local wait = ns.RetryWait(run, alone, 10, 0)
+        if not wait then break end
+        waits[#waits + 1] = wait
+        H.eq(#waits <= #ns.RETRY_WAITS, true, "the passes end")
+        ns.NextPass(run)
+        H.eq(ns.NextStep(alone, "gold", run).index, 1, "tried again")
+        ns.RecordOutcome(run, Last("money", stuck), "noeffect", false)
+    end
+    H.same(waits, ns.RETRY_WAITS, "every wait once")
+    -- a take that worked gives what is left its passes again
+    ns.RecordOutcome(run, Last("money", Mail(2, { money = 7 })), "success", true)
+    H.eq(ns.RetryWait(run, alone, 10, 0), ns.RETRY_WAITS[1], "from the first wait on")
 end)
 
-H.test("a take that works clears its tries: identical mails each get two tries of their own", function()
+H.test("no next pass when nothing was left, and none for items while the bags are at the limit", function()
+    local run = ns.NewRun("items")
+    local mail = Mail(1, { items = { { 1, 2589 } } })
+    H.eq(ns.RetryWait(run, Snapshot({}), 10, 0), nil, "an empty inbox")
+    ns.RecordOutcome(run, Last("item", mail, 1), "failed", false)
+    H.eq(ns.RetryWait(run, Snapshot({ mail }), 10, 0), ns.RETRY_WAITS[1], "room for it")
+    local wait, atLimit = ns.RetryWait(run, Snapshot({ mail }), 5, 5)
+    H.eq(wait, nil, "no free slot: no pass")
+    H.eq(atLimit, true, "the limit is why")
+    run.kinds = ns.CleanKinds({ other = false })
+    H.eq(ns.RetryWait(run, Snapshot({ mail }), 10, 0), nil, "a mail type switched off is not tried again")
+end)
+
+H.test("attachments that cannot be read are waited for, never nothing left, and do not end in a loop", function()
+    local mail = Mail(1, {})
+    mail.itemCount, mail.unread = 2, 2
+    local snapshot = Snapshot({ mail })
+    local run = ns.NewRun("items")
+    H.eq(ns.NextStep(snapshot, "items", run, 10, 0).action, "done", "nothing this pass can take")
+    H.eq(ns.Unread(snapshot, "items", run), 2, "two attachments")
+    H.eq(ns.Waiting(snapshot, "items", run).unread, 2, "said at the end of the run")
+    H.eq(ns.Waiting(snapshot, "items").amount, 2, "the menu counts what the header says")
+    H.eq(ns.Waiting(snapshot, "gold").amount, 0, "no gold")
+    H.eq(ns.Unread(snapshot, "gold", run), 0, "nothing for a gold run")
+    local passes = 0
+    while ns.RetryWait(run, snapshot, 10, 0) do
+        ns.NextPass(run)
+        passes = passes + 1
+        H.eq(passes <= #ns.RETRY_WAITS, true, "a limit")
+    end
+    H.eq(passes, #ns.RETRY_WAITS, "all the passes")
+    -- COD mail is not waited for
+    local cod = Mail(1, { cod = 500 })
+    cod.itemCount, cod.unread = 1, 1
+    H.eq(ns.RetryWait(ns.NewRun("items"), Snapshot({ cod }), 10, 0), nil, "COD")
+    H.eq(ns.Waiting(Snapshot({ cod }), "items").cod, 1, "counted as COD")
+end)
+
+H.test("an attachment without its item yet waits for its name, and is taken as it is in the last pass", function()
+    local mail = Mail(1, { items = { { 1, 2589 }, { 2, 2592 } } })
+    mail.items[1].itemID, mail.items[2].itemID = nil, nil
+    local snapshot = Snapshot({ mail })
+    local run = ns.NewRun("items")
+    for _ = 1, #ns.RETRY_WAITS do
+        H.eq(ns.NextStep(snapshot, "items", run, 10, 0).action, "done", "not yet")
+        H.eq(ns.Waiting(snapshot, "items", run).unread, 2, "not readable")
+        ns.NextPass(run)
+    end
+    H.eq(ns.NextStep(snapshot, "items", run, 10, 0).slot, 2, "the last pass takes it")
+    ns.RecordOutcome(run, Last("item", mail, 2), "success", false)
+    H.eq(ns.NextStep(snapshot, "items", run, 10, 0).action, "item", "the others without waiting again")
+end)
+
+H.test("a take that showed late is counted, and no identical mail is passed over in its place", function()
     local run = ns.NewRun("gold")
-    -- eight identical AH sale mails share one key (review round 1)
+    -- eight identical AH sale mails share one key
     local function Sale(index) return Mail(index, { subject = "Auction successful: Linen Cloth", money = 5000 }) end
-    ns.RecordOutcome(run, Last("money", Sale(1)), "noeffect", false)
-    ns.RecordOutcome(run, Last("money", Sale(1)), "success", true)
-    ns.RecordOutcome(run, Last("money", Sale(1)), "noeffect", false)
-    local snapshot = Snapshot({ Sale(1), Sale(2), Sale(3) })
-    H.eq(ns.NextStep(snapshot, "gold", run).index, 1, "one try in a row: the mail is tried again")
-    H.eq(ns.Waiting(snapshot, "gold", run).failed, 0, "none skipped")
+    local last = Last("money", Sale(1))
+    last.listed = { count = 3, unread = 0 }
+    ns.RecordOutcome(run, last, "noeffect", false)
+    H.eq(#ns.CountLate(run, Targets(Sale(1), Sale(2), Sale(3)), nil, 0), 0, "all three listed")
+    H.eq(ns.NextStep(Snapshot({ Sale(1), Sale(2), Sale(3) }), "gold", run).index, 2, "the first is passed over")
+    local gone = ns.CountLate(run, Targets(Sale(1), Sale(2)), nil, 1)
+    H.eq(#gone, 1, "one left the inbox since")
+    H.eq(run.gold, 5000, "its gold is counted")
+    H.eq(run.mails, 1, "its mail too")
+    H.eq(ns.NextStep(Snapshot({ Sale(1), Sale(2) }), "gold", run).index, 1, "none of the two is passed over")
+    H.eq(#ns.CountLate(run, Targets(Sale(1), Sale(2)), nil, 0), 0, "counted once")
+    -- one of them taken in the usual way is not counted a second time
+    local next = Last("money", Sale(1))
+    next.listed = { count = 2, unread = 0 }
+    ns.RecordOutcome(run, next, "success", true)
+    H.eq(#ns.CountLate(run, Targets(Sale(1)), nil, 0), 0, "the take that worked")
+    H.eq(run.gold, 10000, "two sales")
+    H.eq(#ns.CountLate(run, nil, nil, 0), 0, "a list in transit tells nothing")
 end)
 
 H.test("a stuck mail among identical ones: only it is passed over, the ones below it are taken", function()
     local run = ns.NewRun("gold")
     local function Sale(index) return Mail(index, { subject = "Auction successful: Linen Cloth", money = 5000 }) end
     ns.RecordOutcome(run, Last("money", Sale(1)), "noeffect", false)
-    ns.RecordOutcome(run, Last("money", Sale(1)), "noeffect", false)
     local snapshot = Snapshot({ Sale(1), Sale(2), Sale(3) })
     H.eq(ns.NextStep(snapshot, "gold", run).index, 2, "the next identical mail")
-    H.same(ns.Waiting(snapshot, "gold", run), { amount = 10000, mails = 2, cod = 0, gm = 0, off = 0, failed = 1,
+    H.same(ns.Waiting(snapshot, "gold", run), { amount = 10000, mails = 2, cod = 0, gm = 0, off = 0, failed = 1, refused = 0, unread = 0,
         needSlot = 0 }, "waiting")
     -- the second identical mail stuck too: both passed over
-    ns.RecordOutcome(run, Last("money", Sale(2)), "noeffect", false)
     ns.RecordOutcome(run, Last("money", Sale(2)), "noeffect", false)
     H.eq(ns.NextStep(snapshot, "gold", run).index, 3, "the third")
     -- an item mail the same way: the stuck stack, then the identical one below it
     local items = ns.NewRun("items")
     local function Won(index) return Mail(index, { subject = "Auction won: Linen Cloth", items = { { 1, 2589, 20 } } }) end
     ns.RecordOutcome(items, Last("item", Won(1), 1), "noeffect", false)
-    ns.RecordOutcome(items, Last("item", Won(1), 1), "noeffect", false)
     H.eq(ns.NextStep(Snapshot({ Won(1), Won(2) }), "items", items, 10, 0).index, 2, "the identical won mail")
 end)
 
-H.test("an item of a MAIL_FAILED is marked failed by the event's item, else the step's", function()
+H.test("a refusal leaves only its own mail, in every pass", function()
     local run = ns.NewRun("items")
-    local mail = Mail(1, { items = { { 1, 18154 } } })
-    ns.RecordOutcome(run, Last("item", mail, 1), "failed", false, nil)
-    H.eq(run.failed[18154], true, "the step's item")
-    ns.RecordOutcome(run, Last("item", mail, 1), "failed", false, 999)
-    H.eq(run.failed[999], true, "the event's item")
-    H.eq(run.items, 0, "nothing counted")
+    local function Hat(index) return Mail(index, { subject = "Auction expired: Hat", items = { { 1, 10044 } } }) end
+    local snapshot = Snapshot({ Hat(1), Hat(2), Hat(3) })
+    for pass = 0, 1 do
+        for index = 1, 3 do
+            H.eq(ns.NextStep(snapshot, "items", run, 10, 0).index, index, "pass " .. pass .. ": the next mail with it")
+            ns.RecordOutcome(run, Last("item", Hat(index), 1), "failed", false)
+        end
+        H.eq(run.items, 0, "nothing counted")
+        H.eq(ns.NextStep(snapshot, "items", run, 10, 0).action, "done", "all three tried")
+        H.eq(ns.Waiting(snapshot, "items", run).refused, 3, "all three refused")
+        H.eq(ns.LeftCounts(snapshot, run)[ns.ItemKey(snapshot.mails[1], snapshot.mails[1].items[1])], 3,
+            "all three left")
+        ns.NextPass(run)
+    end
+end)
+
+H.test("why a run left a mail: refused, no effect, not loaded, the bags, another mail type, another collection", function()
+    local unread = Mail(5, { kind = "won" })
+    unread.itemCount, unread.unread = 3, 3
+    local snapshot = Snapshot({
+        Mail(1, { kind = "won", items = { { 1, 18154 } } }),
+        Mail(2, { kind = "won", money = 500, items = { { 1, 2589 } } }),
+        Mail(3, { kind = "won", cod = 100, items = { { 1, 2589 } } }),
+        Mail(4, { kind = "other", items = { { 1, 2589 } } }),
+        unread, Mail(6, { kind = "won" }), Mail(7, { kind = "won", items = { { 2, 4306 } } })
+    })
+    local run = ns.NewRun("items")
+    run.kinds = ns.CleanKinds({ other = false })
+    ns.RecordOutcome(run, Last("item", snapshot.mails[1], 1), "failed", false)
+    ns.RecordOutcome(run, Last("item", snapshot.mails[2], 1), "noeffect", false)
+    local texts = {}
+    for _, entry in ipairs(ns.WhyLeft(snapshot, run, "no room")) do
+        texts[#texts + 1] = entry.mail.index .. " " .. entry.why
+    end
+    H.same(texts, {
+        "1 slot 1: the server refused it",
+        "2 money: not taken by this kind of collection, slot 1: taking it had no effect",
+        "4 mail type switched off",
+        "5 3 of 3 items: not loaded by the game yet",
+        "7 slot 2: no room"
+    }, "the reasons; COD and empty mail have none")
 end)
 
 --------------------------------------------------------------------------------
@@ -262,9 +444,11 @@ H.test("what waits: the gold and the items of mails that may be touched, COD and
         Mail(4, { money = 2500 }),
         Mail(5, { unsafe = true, money = 900, items = { { 1, 2589 } } })
     })
-    H.same(ns.Waiting(snapshot, "gold"), { amount = 7500, mails = 2, cod = 0, gm = 1, off = 0, failed = 0, needSlot = 0 },
+    H.same(ns.Waiting(snapshot, "gold"), { amount = 7500, mails = 2, cod = 0, gm = 1, off = 0, failed = 0,
+        refused = 0, unread = 0, needSlot = 0 },
         "gold")
-    H.same(ns.Waiting(snapshot, "items"), { amount = 1, mails = 1, cod = 1, gm = 1, off = 0, failed = 0, needSlot = 1 },
+    H.same(ns.Waiting(snapshot, "items"), { amount = 1, mails = 1, cod = 1, gm = 1, off = 0, failed = 0,
+        refused = 0, unread = 0, needSlot = 1 },
         "items")
 end)
 
@@ -334,7 +518,7 @@ H.test("a run takes only from the mail types switched on: the gold of sales, the
     local gold = ns.NewRun("gold")
     gold.kinds = Only("sold")
     H.eq(ns.NextStep(snapshot, "gold", gold).index, 3, "the sale")
-    H.same(ns.Waiting(snapshot, "gold", gold), { amount = 5000, mails = 1, cod = 0, gm = 0, off = 3, failed = 0,
+    H.same(ns.Waiting(snapshot, "gold", gold), { amount = 5000, mails = 1, cod = 0, gm = 0, off = 3, failed = 0, refused = 0, unread = 0,
         needSlot = 0 }, "gold: the outbid refund, the alt's money and a mail without a kind are off")
     H.eq(ns.NextStep(Snapshot({ snapshot.mails[1], snapshot.mails[5], snapshot.mails[6] }), "gold", gold).action,
         "done", "the sale taken: done")
@@ -342,7 +526,7 @@ H.test("a run takes only from the mail types switched on: the gold of sales, the
     items.kinds = Only("expired")
     local step = ns.NextStep(snapshot, "items", items, 10, 0)
     H.eq(step.index, 4, "the expired auction")
-    H.same(ns.Waiting(snapshot, "items", items), { amount = 1, mails = 1, cod = 0, gm = 0, off = 2, failed = 0,
+    H.same(ns.Waiting(snapshot, "items", items), { amount = 1, mails = 1, cod = 0, gm = 0, off = 2, failed = 0, refused = 0, unread = 0,
         needSlot = 1 }, "items: the won auction and the alt's mail are off")
     -- the kinds given to Waiting directly (the menu), and a mail without a kind counted as other mail
     H.eq(ns.Waiting(snapshot, "gold", nil, Only("other")).amount, 400, "other mail")
@@ -356,7 +540,7 @@ H.test("COD, GM and secret mail of a kind switched off are counted as before, no
         Mail(3, { kind = "other", unsafe = true, items = { { 1, 2589 } } })
     })
     H.same(ns.Waiting(snapshot, "items", nil, Only("sold")), { amount = 0, mails = 0, cod = 1, gm = 1, off = 0,
-        failed = 0, needSlot = 0 }, "waiting")
+        failed = 0, refused = 0, unread = 0, needSlot = 0 }, "waiting")
 end)
 
 --------------------------------------------------------------------------------
@@ -451,7 +635,16 @@ H.test("the chat lines of the ticket", function()
     H.eq(Line({ mode = "gold", gold = 31000, mails = 2, startMails = 9, reason = "the mailbox closed" }),
         "Collected 3g 10s from 2 of 9 mails, stopped: the mailbox closed.", "stopped")
     H.eq(Line({ mode = "items", items = 3, mails = 2, startMails = 2, left = { failed = 1 } }),
-        "Collected 3 items from 2 mails. 1 item could not be taken.", "a failed item")
+        "Collected 3 items from 2 mails. 1 item could not be taken: taking had no effect.", "no effect")
+    H.eq(Line({ mode = "items", items = 3, mails = 2, startMails = 2, left = { failed = 3, refused = 2, unread = 1 } }),
+        "Collected 3 items from 2 mails. 2 items could not be taken: the server refused (for example a unique item you "
+        .. "already carry). 1 item could not be taken: taking had no effect. 1 item could not be taken: the game has not "
+        .. "loaded what is in the mail yet.", "how many and why")
+    H.eq(Line({ mode = "items", items = 0, mails = 0, left = { unread = 4 } }), "Nothing collected. 4 items could not be "
+        .. "taken: the game has not loaded what is in the mail yet.", "never nothing to collect")
+    H.eq(Line({ mode = "items", items = 5, mails = 5, startMails = 9, reason = "you stopped it",
+        left = { amount = 4, mails = 3 } }),
+        "Collected 5 items from 5 of 9 mails, stopped: you stopped it, 4 items in 3 mails are left.", "stopped with items left")
     H.eq(Line({ mode = "gold", gold = 0, mails = 0 }), "Nothing to collect.", "nothing")
 end)
 
@@ -465,7 +658,9 @@ H.test("more chat lines: full bags, nothing collected, one of each, GM mail, mon
     H.eq(Line({ mode = "gold", gold = 100, mails = 1, startMails = 1, left = { gm = 1, cod = 1 } }),
         "Collected 1s from 1 mail, 1 COD mail skipped, 1 GM mail skipped.", "skipped mail")
     H.eq(Line({ mode = "gold", gold = 100, mails = 1, startMails = 2, left = { failed = 1 } }),
-        "Collected 1s from 1 mail. The money of 1 mail could not be taken.", "money not taken")
+        "Collected 1s from 1 mail. The money of 1 mail could not be taken: taking had no effect.", "money not taken")
+    H.eq(Line({ mode = "gold", gold = 100, mails = 1, startMails = 2, left = { failed = 1, refused = 1 } }),
+        "Collected 1s from 1 mail. The money of 1 mail could not be taken: the server refused.", "money refused")
     H.eq(Line({ mode = "items", items = 0, mails = 0, startMails = 0, left = { cod = 1 } }),
         "Nothing to collect, 1 COD mail skipped.", "only COD")
     H.eq(Line({ mode = "gold", gold = 10000, mails = 1, startMails = 1, shown = 100, total = 125 }),
@@ -603,21 +798,27 @@ H.test("Collect gold and items takes only from the mail types switched on", func
     })
     local run = ns.NewRun("all")
     run.kinds = ns.CleanKinds({ sold = false })
-    H.same(ns.Waiting(snapshot, "all", run), { amount = 0, mails = 2, cod = 0, gm = 0, off = 1, failed = 0, needSlot = 2,
-        gold = 300, items = 2, itemMails = 2, failedMoney = 0, failedItems = 0 }, "what waits")
+    H.same(ns.Waiting(snapshot, "all", run), { amount = 0, mails = 2, cod = 0, gm = 0, off = 1, failed = 0,
+        refused = 0, unread = 0, needSlot = 2,
+        gold = 300, items = 2, itemMails = 2, failedMoney = 0, failedItems = 0,
+        refusedMoney = 0, refusedItems = 0 }, "what waits")
     H.eq(Steps(snapshot, "all", run, 10, 0), "i2:1 m3 i3:2 done", "the steps")
 end)
 
 H.test("what waits for Collect gold and items: the gold, the items and their mails, COD and GM apart, what was skipped",
     function()
     local snapshot = BothInbox()
-    H.same(ns.Waiting(snapshot, "all"), { amount = 0, mails = 3, cod = 1, gm = 1, off = 0, failed = 0, needSlot = 3,
-        gold = 300, items = 3, itemMails = 2, failedMoney = 0, failedItems = 0 }, "all of it")
+    H.same(ns.Waiting(snapshot, "all"), { amount = 0, mails = 3, cod = 1, gm = 1, off = 0, failed = 0,
+        refused = 0, unread = 0, needSlot = 3,
+        gold = 300, items = 3, itemMails = 2, failedMoney = 0, failedItems = 0,
+        refusedMoney = 0, refusedItems = 0 }, "all of it")
     local run = ns.NewRun("all")
     run.skip[ns.MoneyKey(snapshot.mails[5])] = 1
-    run.failed[2592] = true
+    local refused = ns.ItemKey(snapshot.mails[1], snapshot.mails[1].slots[5])
+    run.skip[refused], run.why[refused] = 1, "failed"
     H.same(ns.Waiting(snapshot, "all", run, nil, { [2589] = 5 }), { amount = 0, mails = 2, cod = 1, gm = 1, off = 0,
-        failed = 0, needSlot = 1, gold = 100, items = 2, itemMails = 2, failedMoney = 1, failedItems = 1 },
+        failed = 0, refused = 0, unread = 0, needSlot = 1, gold = 100, items = 2, itemMails = 2,
+        failedMoney = 1, failedItems = 1, refusedMoney = 0, refusedItems = 1 },
         "a skipped money and a failed item; one item fits a stack")
 end)
 
@@ -633,9 +834,10 @@ H.test("the chat lines of Collect gold and items and of Collect selected", funct
     H.eq(Line({ mode = "all", gold = 0, items = 4, stacked = 1, mails = 2, startMails = 2, left = { cod = 1 } }),
         "Collected 4 items (1 into stacks you carry) from 2 mails, 1 COD mail skipped.", "only items")
     H.eq(Line({ mode = "all", gold = 100, items = 3, mails = 2, startMails = 3,
-        left = { failedMoney = 1, failedItems = 2 } }),
-        "Collected 1s and 3 items from 2 mails. The money of 1 mail could not be taken. 2 items could not be taken.",
-        "what could not be taken")
+        left = { failedMoney = 1, failedItems = 2, refusedItems = 1 } }),
+        "Collected 1s and 3 items from 2 mails. The money of 1 mail could not be taken: taking had no effect. 1 item could "
+        .. "not be taken: the server refused (for example a unique item you already carry). 1 item could not be taken: "
+        .. "taking had no effect.", "what could not be taken")
     H.eq(Line({ mode = "selected", gold = 30000, items = 6, mails = 4, startMails = 4 }),
         "Collected 3g and 6 items from 4 selected mails.", "selected")
     H.eq(Line({ mode = "selected", gold = 30000, items = 6, mails = 2, startMails = 4, reason = "you stopped it" }),
@@ -688,12 +890,13 @@ H.test("the identity is the header: a selection follows its mail when mails abov
         Selectable(3, { subject = "C", money = 300, items = { { 2, 4306 }, { 4, 4338 } } })
     }
     H.same(ns.Identity(mails[3]), { sender = "Auction House", subject = "C", money = 300, cod = 0, itemCount = 2,
-        firstLink = "item:4306", firstQuantity = 1, daysLeft = 29.5, index = 3 }, "the identity")
+        firstLink = "item:4306", firstQuantity = 1, daysLeft = 29.5, place = 3 }, "the identity")
     local selection = { ns.Identity(mails[2]), ns.Identity(mails[3]) }
     H.same(Matched(selection, mails), { 2, 3 }, "matched")
     -- A was taken by hand: B and C move up
     local after = { mails[2], mails[3] }
     mails[2].index, mails[3].index = 1, 2
+    mails[2].place, mails[3].place = 1, 2
     H.same(Matched(selection, after), { 1, 2 }, "the same mails at their new indexes")
     -- the index only breaks a tie: a page turn shows other rows, the same list
     ns.PruneSelection(selection, after)
@@ -737,29 +940,57 @@ H.test("two identical mails: the entry takes the one whose days left are nearest
     H.same(Matched(selection, { early }), { "none" }, "a day apart: not that mail")
 end)
 
+-- A take of this entry's mail that worked: whether the entry stays. mails: the inbox after it; last: { kind, place,
+-- holding = the mails that held something before it }
+local function Follow(selection, entry, mails, last)
+    last.entry = entry
+    last.empties = (entry.money > 0 and 1 or 0) + entry.itemCount == 1
+    return ns.FollowSelected(selection, last, Snapshot(mails))
+end
+
 H.test("after a take of a selected run the entry follows its mail, and leaves once it is empty or gone", function()
+    local above = Selectable(1, { subject = "Above", money = 5 })
     local mail = Selectable(2, { money = 300, items = { { 3, 4306 }, { 1, 2589 } } })
     local selection = { ns.Identity(mail) }
     local entry = selection[1]
     -- the money: the mail now holds its two items
     mail.money = 0
-    H.eq(ns.FollowSelected(selection, entry, { Selectable(1, { subject = "Above" }), mail }, { kind = "money", index = 2 }),
-        true, "follows the money take")
+    H.eq(Follow(selection, entry, { above, mail }, { kind = "money", place = 2, holding = 2 }), true,
+        "follows the money take")
     H.eq(entry.money, 0, "without the money")
-    -- an item, while a mail above it left: one item less, one index up
-    mail.items, mail.itemCount, mail.index = { mail.items[2] }, 1, 1
-    H.eq(ns.FollowSelected(selection, entry, { mail }, { kind = "item", index = 2, slot = 3 }), true, "one up")
+    -- an item, while the mail above it was emptied by hand: one item less, one place up
+    mail.items, mail.itemCount = { mail.items[2] }, 1
+    H.eq(Follow(selection, entry, { mail }, { kind = "item", place = 2, holding = 2 }), true, "one up")
     H.eq(entry.itemCount, 1, "one item")
-    -- the last item: the server removed the mail, and the identical mail that moved up is not taken for it
+    H.eq(entry.place, 1, "its new place")
+    -- the last item: the mail is empty, and the identical mail that moved up is not taken for it
     local twin = Selectable(1, { items = { { 1, 2589 } } })
-    H.eq(ns.FollowSelected(selection, entry, { twin }, { kind = "item", index = 1, slot = 1 }), false, "gone")
+    H.eq(Follow(selection, entry, { twin }, { kind = "item", place = 1, holding = 2 }), false, "gone")
     H.eq(#selection, 0, "left the selection")
     -- emptied but kept (a letter): it leaves the selection too
     local letter = Selectable(1, { money = 100 })
     selection = { ns.Identity(letter) }
     letter.money = 0
-    H.eq(ns.FollowSelected(selection, selection[1], { letter }, { kind = "money", index = 1 }), false, "empty")
+    H.eq(Follow(selection, selection[1], { letter }, { kind = "money", place = 1, holding = 1 }), false, "empty")
     H.eq(#selection, 0, "left the selection")
+end)
+
+H.test("an empty row has no place: it stays or leaves, the places of the mails do not move", function()
+    local a, b = Selectable(1, { money = 5 }), Selectable(3, { items = { { 1, 2589 } } })
+    local empty = Selectable(2, {})
+    local snapshot = Snapshot({ a, empty, b })
+    H.eq(#snapshot.full, 2, "two mails hold something")
+    H.eq(b.place, 2, "with the empty row above")
+    H.eq(Snapshot({ a, b }).full[2], b, "without it")
+    H.eq(Snapshot({ a, Selectable(2, { unsafe = true }), b }).full[3], b, "a mail that cannot be read has one")
+    -- the row of a mail emptied before leaves: not the answer to the open take of another mail
+    local last = Last("item", b, 1)
+    last.entry, last.empties, last.holding = ns.Identity(b), true, 2
+    snapshot = Snapshot({ a, b })
+    H.eq(ns.Outcome(last, ns.ListTargets(snapshot), snapshot, { failed = true }), "failed", "refused stays refused")
+    H.eq(ns.Outcome(last, ns.ListTargets(snapshot), snapshot, {}), "noeffect", "no answer stays none")
+    snapshot = Snapshot({ a, Selectable(2, {}) })
+    H.eq(ns.Outcome(last, ns.ListTargets(snapshot), snapshot, {}), "success", "its own mail emptied, the row still there")
 end)
 
 H.test("Collect selected takes only the selected mails, everything in them, whatever their kind", function()
@@ -773,7 +1004,8 @@ H.test("Collect selected takes only the selected mails, everything in them, what
     local run = ns.NewRun("selected")
     run.kinds = ns.CleanKinds({ expired = false, other = false })
     H.same(ns.Waiting(snapshot, "selected", run), { amount = 0, mails = 2, cod = 0, gm = 0, off = 0, failed = 0,
-        needSlot = 3, gold = 350, items = 3, itemMails = 2, failedMoney = 0, failedItems = 0 }, "what waits")
+        refused = 0, unread = 0, needSlot = 3, gold = 350, items = 3, itemMails = 2, failedMoney = 0, failedItems = 0,
+        refusedMoney = 0, refusedItems = 0 }, "what waits")
     H.eq(Steps(snapshot, "selected", run, 10, 0), "m2 i2:4 i2:1 m3 i3:2 done", "the kinds off do not count")
     -- nothing selected: nothing to take
     H.eq(Steps(Snapshot({ Selectable(1, { money = 100 }) }), "selected", ns.NewRun("selected"), 10, 0), "done",
@@ -789,7 +1021,7 @@ H.test("a tie of days left: the entry stays on the mail it was, the lower of two
     local selection = { ns.Identity(mails[2]) }
     H.same(Matched(selection, mails), { 2 }, "the lower twin")
     ns.PruneSelection(selection, mails)
-    H.eq(selection[1].index, 2, "the entry keeps its index")
+    H.eq(selection[1].place, 2, "the entry keeps its place")
     H.same(Matched(selection, { Twin(1, 20), Twin(2, 20) }), { 2 }, "and stays on it at the next read")
     -- the first item's count is part of the identity: a stack of 20 is not the mail with a stack of 5
     selection = { ns.Identity(Twin(2, 5)) }
@@ -810,7 +1042,7 @@ H.test("a selected run never moves over to an unselected twin above it once thei
         ns.PruneSelection(selection, snapshot.mails)
         local entry = selection[1]
         local after = Snapshot({ Won(1, 5), Won(2, 5) })
-        H.eq(ns.FollowSelected(selection, entry, after.mails, { kind = "item", index = 2, slot = 6 }), true, "followed")
+        H.eq(Follow(selection, entry, after.mails, { kind = "item", place = 2, holding = 2 }), true, "followed")
         ns.PruneSelection(selection, after.mails)
         H.eq(after.mails[2].selected, entry, "the entry stays on P")
         H.eq(after.mails[1].selected, nil, "Q stays unselected")
@@ -830,29 +1062,61 @@ H.test("a run's emptied mail leaves the inbox: the entries below it move up one 
     local selection = { ns.Identity(before.mails[1]), ns.Identity(before.mails[2]) }
     ns.PruneSelection(selection, before.mails)
     local xEntry, t1Entry = selection[1], selection[2]
-    H.eq(t1Entry.index, 2, "T1's entry at 2")
+    H.eq(t1Entry.place, 2, "T1's entry at 2")
     -- X's money taken: the server removed X, so T1 and T2 moved up one
     local after = Snapshot({ Won(1), Won(2) })
-    H.eq(ns.FollowSelected(selection, xEntry, after.mails, { kind = "money", index = 1, shown = 3 }, after.shown),
-        false, "X left the selection")
-    H.eq(t1Entry.index, 1, "T1's entry moved up with its mail")
+    H.eq(Follow(selection, xEntry, after.mails, { kind = "money", place = 1, holding = 3 }), false,
+        "X left the selection")
+    H.eq(t1Entry.place, 1, "T1's entry moved up with its mail")
     ns.PruneSelection(selection, after.mails)
     H.eq(after.mails[1].selected, t1Entry, "the entry stays on T1")
     H.eq(after.mails[2].selected, nil, "T2 stays unselected")
     H.eq(ns.NextStep(after, "selected", ns.NewRun("selected"), 10, 0).index, 1, "the next take is from T1")
-    -- the taken mail still at its index (another mail left, or the count is unknown): nothing moves
+    -- the taken mail still at its place (another mail was emptied by hand below it): nothing moves
     local y = Selectable(1, { subject = "Gold", money = 500, items = { { 1, 2589 } } })
     local z = Selectable(3, { subject = "Z", money = 100 })
     selection = { ns.Identity(y), ns.Identity(z) }
     y.money = 0
-    H.eq(ns.FollowSelected(selection, selection[1], { y, z }, { kind = "money", index = 1, shown = 3 }, 2), true,
-        "the mail stayed")
-    H.eq(selection[2].index, 3, "the entry below kept its index")
-    -- without the count of mails shown now nothing moves: Y's last item taken and Y gone, Z one up
-    local zUp = Selectable(1, { subject = "Z", money = 100 })
-    H.eq(ns.FollowSelected(selection, selection[1], { zUp }, { kind = "item", index = 1, slot = 1, shown = 2 }), false,
-        "Y left the selection")
-    H.eq(selection[1].index, 3, "Z's entry kept its index")
+    H.eq(Follow(selection, selection[1], { y, z }, { kind = "money", place = 1, holding = 3 }), true, "the mail stayed")
+    H.eq(selection[2].place, 3, "the entry below kept its place")
+end)
+
+H.test("Collect selected: while a take's effect is open only that one is tried, then it is given up for the others",
+    function()
+    local function Won(index)
+        return Selectable(index, { subject = "Auction won: Linen Cloth", items = { { 1, 2589, 20 } }, days = 29.9 })
+    end
+    local snapshot = Snapshot({ Won(1), Won(2), Won(3), Selectable(4, { subject = "Gold", money = 500 }) })
+    local selection = { ns.Identity(snapshot.mails[1]), ns.Identity(snapshot.mails[3]), ns.Identity(snapshot.mails[4]) }
+    ns.PruneSelection(selection, snapshot.mails)
+    local run = ns.NewRun("selected")
+    local function Answer(outcome)
+        local step = ns.NextStep(snapshot, "selected", run, 10, 0)
+        local last = Last(step.action, step.mail, step.slot)
+        last.entry, last.listed = step.mail.selected, { count = 3, unread = 0 }
+        ns.RecordOutcome(run, last, outcome, false)
+        return step.index
+    end
+    H.eq(Answer("failed"), 1, "the first, refused")
+    H.eq(Answer("noeffect"), 3, "a refusal does not hold the others back")
+    for pass = 1, #ns.RETRY_WAITS do
+        H.eq(ns.NextStep(snapshot, "selected", run, 10, 0).action, "done", "nothing else meanwhile")
+        H.eq(ns.RetryWait(run, snapshot, 10, 0), ns.RETRY_WAITS[pass], "the next pass")
+        ns.NextPass(run)
+        H.eq(Answer("noeffect"), 3, "only the open one")
+    end
+    H.eq(Answer("failed"), 1, "given up: now the first again")
+    H.eq(ns.NextStep(snapshot, "selected", run, 10, 0).index, 4, "and the others")
+    snapshot.mails[4].money = 0
+    local passes = 0
+    while ns.RetryWait(run, snapshot, 10, 0) do
+        ns.NextPass(run)
+        passes = passes + 1
+        H.eq(Answer("failed"), 1, "never the one given up")
+        H.eq(passes <= #ns.RETRY_WAITS, true, "a limit")
+    end
+    H.eq(ns.Waiting(snapshot, "selected", run).failedItems, 2, "both are left")
+    H.eq(ns.Waiting(snapshot, "selected", run).refusedItems, 1, "one of them refused")
 end)
 
 H.test("a list in transit: no mail shown while the server holds some", function()
