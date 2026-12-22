@@ -489,6 +489,33 @@ H.test("a dearer total that comes after another row was chosen or the tab was hi
     H.same(Errors(w), {}, "no error in the chat")
 end)
 
+H.test("the first batch of a longer answer: \"60+\" listed, no word of \"Only\" unless it reaches above Up to (FRV-899)", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    local listed
+    for _, col in ipairs(FM.BUY_COLUMNS) do if col.title == "Listed" then listed = col.text end end
+    -- 10 at 10s, 20 at 11s, 30 at 12s, of an answer that is all there is (full) or its first batch; what the tab says
+    local function Says(upTo, full)
+        FM.BuyShowSelection("Leather", { { key = "900", need = 500, upTo = upTo } })
+        w.Settle()
+        FM.live["900"], FM.livePartial["900"] = nil, nil
+        FM.buyState.askedT["900"] = env.clock
+        FM.SearchLive("900", { { aid = 1, qty = 10, buyout = 10 * 1000, left = 3600, owner = "a" },
+            { aid = 2, qty = 20, buyout = 20 * 1100, left = 3600, owner = "b" },
+            { aid = 3, qty = 30, buyout = 30 * 1200, left = 3600, owner = "c" } }, full, "c")
+        w.Settle(0.6)
+        local _, row = w.Rows()
+        local info = w.page.frame.buyPanel.info:GetText():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        return { listed(row), info:match("(%S+ listed)"), (w.Button()), w.Line():match("^(.-)%s+·") }
+    end
+    local PART = "60 at or under Up to in the part the AH sent"
+    H.same(Says(2000, false), { "60+", "60+ listed", "Buy 60", PART }, "a first batch: more may be listed under Up to")
+    H.same(Says(1200, false), { "60+", "60+ listed", "Buy 60", PART }, "also at its last price")
+    H.same(Says(1199, false), { "60+", "60+ listed", "Buy 30", "Only 30 at or under Up to" }, "it reaches above Up to: 30 are all")
+    H.same(Says(2000, true), { "60", "60 listed", "Buy 60", "Only 60 at or under Up to" }, "a full answer")
+    H.same(Errors(w), {}, "no error in the chat")
+end)
+
 H.test("the Buy button is off with a reason: old prices, combat, nothing at or under Up to, the sniper; units by gold", function()
     local w = World()
     local FM, env = w.FM, w.env

@@ -22,6 +22,9 @@
 --   * an item with "of the ..." variants is judged on the listings of your auction's variant only (its bonus key
 --     from the read): per variant from a search, the cheapest of each variant with its count from the snapshot ("+");
 --     not judged without the variant, nor while listings of an unknown variant lie under your price and none of yours
+--   * the Battle.net feed's snapshot counts your own auctions of a variant too (FRV-911): they are taken out, of every
+--     character, also one cancelled since; behind your own cheaper one others stay "?", never undercut. So does a
+--     cheapest at the price of yours that ended before the snapshot was imported (a /reload), whose variant no log tells
 --   * Total = your running units of the item; the footer counts running, undercut, sold and expired rows
 --   * a row keeps its id when a post or a read comes; a full search redraws the tab only for an item you have running
 --   * a line a read logged twice counts once (scan/Worth.lua's rules); Profit from what the units left your bags with
@@ -510,6 +513,120 @@ H.test("auctions: an item with \"of the ...\" variants is judged on your auction
     H.eq(sword.aheadAuctions, 2, "in two auctions")
     H.eq(sword.aheadPlus, nil, "a search tells them all")
     H.eq(sword.lowest, 1450, "the cheapest Owl")
+end)
+
+H.test("auctions: a variant in the Battle.net feed's snapshot: your own auctions, which it counts too, are no competitors (FRV-911)", function()
+    local OWL = "12726"
+    -- a world with the snapshot 10 minutes ago: the Owl's cheapest and its number of auctions
+    local function World()
+        local FM, env, r = Load()
+        FM.dataVersion = FM.dataVersion or 0
+        FM.MarkVariants(SWORD)
+        local w = { FM = FM, env = env, r = r }
+        -- a character's read minutes ago: { aid, buyout } each, all Owls
+        function w.Own(char, ago, ...)
+            local list, bonus = {}, {}
+            for _, a in ipairs({ ... }) do
+                list[#list + 1] = table.concat({ B(a[1]), SWORD, B(1), B(a[2]), "a", B(80000) }, ":")
+                bonus[#bonus + 1] = B(a[1]) .. "=" .. (a[3] or OWL)
+            end
+            r.owned[char] = { t = env.clock - ago * 60, list = table.concat(list, ","), v = 2, bonus = table.concat(bonus, ",") }
+        end
+        function w.Seen(source, min, n, more)
+            r.last = { t = env.clock - 600, fp = {}, source = source,
+                gear = { [SWORD] = ":1:" .. OWL .. "=" .. B(min) .. ":" .. B(n) .. ":3" .. (more or "") } }
+        end
+        -- Undercut, Ahead as shown, tied, Lowest and whether Cancel undercut takes it, of an auction
+        function w.Row(aid)
+            local row = ByAid(FM)[B(aid)]
+            return { tostring(row.undercut), Plain(Col(FM, "Ahead").text(row)), tostring(row.tied), tostring(row.lowest), FM.AuctionsUndercut(row) }, row
+        end
+        return w
+    end
+    local w = World()
+    Post(w.r, 60, SWORD, 1, 1500, "3", "i", 2)
+    Post(w.r, 45, SWORD, 1, 1400, "3", "i", 1)
+    w.Own("Tester", 30, { 1, 1400 }, { 2, 1500 })
+    w.Seen("api", 1400, 2)
+    H.same(w.Row(2), { "false", "0", "0", "nil", false }, "both are yours: nobody else lists an Owl")
+    H.same(w.Row(1), { "false", "0", "0", "nil", false }, "nor for the cheaper one")
+    -- one more than yours: somebody else's, at your cheapest price or above it
+    w.Seen("api", 1400, 3)
+    H.same(w.Row(1), { "false", "0", "1", "1400", false }, "tied at the most with the cheaper one")
+    local says, row = w.Row(2)
+    H.same(says, { "nil", "?", "nil", "nil", false }, "the dearer one: not known, never undercut")
+    local tip = Tip()
+    w.FM.AuctionsTooltipLines(tip, row)
+    H.eq(Has(tip, "whether others are under this one is not known"), true, "the tooltip says why")
+    -- somebody else's is the cheapest: undercut, and yours in the count are no "+"
+    w.Seen("api", 1300, 3)
+    H.same(w.Row(2), { "true", "1 (1)", "0", "1300", true }, "the 13s one alone: the other two are yours")
+    w.Seen("api", 1300, 4)
+    H.same(w.Row(2), { "true", "1+ (1+)", "0", "1300", true }, "one more somewhere")
+    -- the same numbers of a deep scan and of another AddOn's scan are others' alone, as before
+    for _, source in ipairs({ "deep", "rep" }) do
+        w.Seen(source, 1400, 2)
+        H.same(w.Row(2), { "true", "1+ (1+)", "0", "1400", true }, source .. ": yours are not in it")
+    end
+    -- a second context of the variant with somebody else's 14s 50c
+    w.Seen("api", 1400, 2, ";2:1:" .. OWL .. "=" .. B(1450) .. ":" .. B(1) .. ":3")
+    H.same(w.Row(2), { "true", "1 (1)", "0", "1450", true }, "that one is under yours")
+
+    -- the cheaper one another character's; one of another variant of yours at that price does not count
+    w = World()
+    Post(w.r, 60, SWORD, 1, 1500, "3", "i", 2)
+    w.Own("Tester", 30, { 2, 1500 })
+    w.Own("Alt", 40, { 1, 1400 })
+    w.Seen("api", 1400, 2)
+    H.same(w.Row(2), { "false", "0", "0", "nil", false }, "your alt's")
+    w = World()
+    Post(w.r, 60, SWORD, 1, 1500, "3", "i", 2)
+    w.Own("Tester", 30, { 2, 1500 }, { 1, 1400, "12751" })
+    w.Seen("api", 1400, 2)
+    H.same(w.Row(2), { "true", "1 (1)", "0", "1400", true }, "yours at 14s is of another variant")
+
+    -- cancelled after the snapshot: it is still in there; posted after it: it is not
+    w = World()
+    Post(w.r, 60, SWORD, 1, 1500, "3", "i", 2)
+    Post(w.r, 45, SWORD, 1, 1400, "3", "i", 1)
+    w.Own("Tester", 30, { 1, 1400 }, { 2, 1500 })
+    w.Seen("api", 1400, 2)
+    w.Row(2)
+    w.Own("Tester", 0, { 2, 1500 })
+    H.same(w.Row(2), { "false", "0", "0", "nil", false }, "the 14s one you just cancelled is no competitor")
+    w = World()
+    Post(w.r, 60, SWORD, 1, 1500, "3", "i", 2)
+    Post(w.r, 5, SWORD, 1, 1400, "3", "i", 3)
+    w.Own("Tester", 1, { 2, 1500 }, { 3, 1400 })
+    w.Seen("api", 1400, 2)
+    H.same(w.Row(2), { "true", "1 (1)", "0", "1400", true }, "somebody's 14s was there before you matched it")
+
+    -- the 14s one ended after the snapshot, before the login that imported it: no read of this session ever showed it
+    local UNKNOWN, YES = { "nil", "?", "nil", "nil", false }, { "true", "1 (1)", "0", "1400", true }
+    local function Ended(kind, ago, char, aid)
+        w = World()
+        Post(w.r, 60, SWORD, 1, 1500, "3", "i", 2)
+        w.Own("Tester", 3, { 2, 1500 })
+        w.Seen("api", 1400, 2)
+        w.r.events[#w.r.events + 1] = table.concat({ Ago(ago), char or "Tester", kind, SWORD, B(1), B(1400), B(aid or 1), Ago(70) }, ",")
+        -- a mail's line carries the time it was sent
+        w.r.events[#w.r.events + 1] = table.concat({ Ago(200), "Tester", "mcancelled", "Short Sword" }, ",")
+        return w.Row(2)
+    end
+    for _, kind in ipairs({ "ocancel", "osold", "ogone" }) do H.same(Ended(kind, 8), UNKNOWN, kind .. ": may be yours") end
+    H.same(Ended("ocancel", 8, "Alt"), UNKNOWN, "another character's")
+    H.same(Ended("ocancel", 10), UNKNOWN, "in the snapshot's own minute")
+    says, row = w.Row(2)
+    tip = Tip()
+    w.FM.AuctionsTooltipLines(tip, row)
+    H.eq(Has(tip, "as an auction of yours that has ended since"), true, "the tooltip says why")
+    H.same(Ended("ocancel", 11), YES, "it ended before the snapshot: the 14s one is somebody's")
+    Ended("ocancel", 3, nil, 5)
+    Post(w.r, 5, SWORD, 1, 1400, "3", "i", 5)
+    H.same(w.Row(2), YES, "posted and cancelled after the snapshot: not in it")
+    Ended("ocancel", 8)
+    w.Seen("api", 1300, 3)
+    H.same(w.Row(2), { "true", "1+ (1+)", "0", "1300", true }, "somebody's 13s is under yours")
 end)
 
 H.test("auctions: the tooltip of a running auction without any full view of the AH says so", function()
