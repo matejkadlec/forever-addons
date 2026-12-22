@@ -153,6 +153,9 @@ local function CutFlip(shown, have, need)
         for _, field in ipairs({ "expected", "deposit", "worst", "score" }) do
             if type(p[field]) == "number" then p[field] = p[field] * share end
         end
+        -- (what a Dip was planned with: a later count of its depth starts from it, FRV-831)
+        local plan = type(p.dip) == "table" and p.dip.plan
+        if plan then plan.expected, plan.score = plan.expected * share, plan.score * share end
         for i, step in ipairs(type(p.steps) == "table" and p.steps or EMPTY) do
             if i == 1 then
                 p.steps[i] = Renumber(step, math_max(0, planned - cut))

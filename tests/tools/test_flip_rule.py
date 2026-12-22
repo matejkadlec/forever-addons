@@ -146,6 +146,17 @@ class FlipRuleTest(unittest.TestCase):
                                                          "fresh": True})[:2]
         self.assertEqual((row["kind"], row["depth"], row["wait"]), ("dip", 8, near))
         self.assertAlmostEqual(row["depthHours"], 6.4)
+        self.assertEqual(row["hours"], 7)   # not back before the 6.4h of buyers (FRV-831)
+        # FM.FlipWait's port: an item's hours the cell's or the depth's, a commodity's near ones 1.5 times the depth, the
+        # far cell's at most; 240 buyers a day, so 10 units are an hour (tests/forevermarket/flipdepth_test.lua's cases)
+        for commodity, depth, name, hours in (
+                (False, 0, "near", 4), (False, 41, "near", 5), (False, 80, "near", 8), (False, 81, "far", 10),
+                (False, 166, "far", 17), (True, 26, "near", 4), (True, 40, "near", 6), (True, 55, "near", 9),
+                (True, 80, "near", 11), (True, 86, "far", 11), (True, 240, "far", 24)):
+            cell, wait, behind = fa.flip_wait(commodity, depth, 240)
+            self.assertEqual((cell, wait), (fa.FLIP["WAIT"][commodity][name], hours), (commodity, depth))
+            self.assertAlmostEqual(behind, depth / 10)
+        self.assertEqual(fa.flip_wait(False, 50, 0)[1:], (4, 0))
 
 
 def enc36(n):

@@ -5,7 +5,7 @@
 local H = require("harness")
 local F = require("fixtures")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Listings.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Listings.lua" }
 local B = F.Base36
 local NOW = 400000
 local DURATION = { ["2"] = "1", ["8"] = "2", ["24"] = "3" }
@@ -50,6 +50,8 @@ for _, case in ipairs(Cases()) do
                 local fields = { Ago(w[4]), "Tester", w[2], w[3], B(tonumber(w[5])), B(tonumber(w[6])),
                     w[7] ~= "-" and w[7] or "", w[8] ~= "-" and Ago(w[8]) or "" }
                 if w[9] then fields[9] = w[9] end
+                if w[10] then fields[10] = B(tonumber(w[10])) end
+                if w[11] then fields[11] = Ago(w[11]) end
                 r.events[#r.events + 1] = table.concat(fields, ",")
             elseif kind == "mail" then
                 r.invoices[#r.invoices + 1] = table.concat({ Ago(w[3]), "Tester", "seller", "item:" .. w[2], "", B(1),
@@ -58,7 +60,8 @@ for _, case in ipairs(Cases()) do
                 r.events[#r.events + 1] = table.concat({ Ago(w[3]), "Tester", "mexpired",
                     "item:" .. w[2] .. (w[4] and (" (" .. w[4] .. ")") or "") }, ",")
             elseif kind == "notice" then
-                r.events[#r.events + 1] = table.concat({ Ago(w[2]), "Tester", "nsold", "the item", w[3], B(0) }, ",")
+                r.events[#r.events + 1] = table.concat({ Ago(w[2]), "Tester", w[4] == "expired" and "nexpired" or "nsold",
+                    "the item", w[3], B(0) }, ",")
             elseif kind == "list" then
                 local rows = {}
                 for i = 3, #w do rows[#rows + 1] = w[i] end
@@ -67,9 +70,22 @@ for _, case in ipairs(Cases()) do
                 checks[#checks + 1] = w
             end
         end
+        for _, w in ipairs(checks) do
+            if w[1] == "mend" then
+                r.cancelsRepair = nil -- the data of a build before it
+                local got = FM.RepairCancels(r)
+                H.same({ got.sold, got.gone, got.dropped, got.kept }, { tonumber(w[2]), tonumber(w[3]), tonumber(w[4]),
+                    tonumber(w[5]) }, "cancel lines: sold, gone, dropped, kept")
+                local text = table.concat(r.events, "\n")
+                H.eq(FM.RepairCancels(r), nil, "a second run")
+                H.eq(table.concat(r.events, "\n"), text, "changes nothing")
+            end
+        end
         local book = FM.ListingsRecord(NOW)
         for _, w in ipairs(checks) do
-            if w[1] == "expect" then
+            if w[1] == "mend" then
+                H.eq(r.cancelsRepair, FM.CANCELS_REPAIR, "marked")
+            elseif w[1] == "expect" then
                 local L = book.byKey[w[2]] and book.byKey[w[2]][tonumber(w[3])]
                 H.eq(L ~= nil, true, "post " .. w[3] .. " of " .. w[2])
                 H.same({ math.floor(L.sold + 0.5), L.expired, L.cancelled, L.open and 1 or 0 },

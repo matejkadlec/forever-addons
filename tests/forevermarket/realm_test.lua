@@ -251,6 +251,32 @@ end)
 -- before 1.38 that were logged twice (without the other player's name, then with it) are paired by the repair's rule
 -- before they join the mended log, and the realm's mailSeen is made again from the joined log at the next look into
 -- the mailbox, keyed without the name. A fold before the repair leaves both to the repair, as before
+-- The same for the cancel lines of its sales (FRV-826, FM.RepairCancels): a realm whose log was mended is not mended again
+H.test("realm: a stray bucket folded into a log with mended cancels brings its sale as a sale (FRV-826)", function()
+    local function Session(cancelsRepair)
+        local main = Bucket(GUID)
+        main.charInfo.Second = { guid = "Player-6842-00CB83C4" }
+        -- a cancel of yours the AH's word of a part sold a minute before stands next to: mended once, never again
+        main.events = { "a05y,Tester,nsold,Silk Cloth,b1,5", "a05z,Tester,ocancel,4306,c,2s,b1,a050" }
+        main.cancelsRepair = cancelsRepair
+        local stray = { charInfo = { Tester = { guid = GUID } },
+            events = { "a07z,Tester,nsold,Light Leather,c1,5", "a07z,Tester,ocancel,2318,1,2s,c1,a070" } }
+        local FM, env = H.LoadAddon("addons/ForeverMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua" })
+        env.ForeverMarketDB = { realms = { ["Old Realm-Alliance"] = main, ["-Alliance"] = stray } }
+        env.GetRealmName = function() return "" end
+        env.UnitGUID = function() return GUID end
+        env.UnitFactionGroup = function() return "Alliance", "Alliance" end
+        FM.InitializeSavedData()
+        return FM.R().events, env
+    end
+    local word, sale = "a07z,Tester,nsold,Light Leather,c1,5", "a07z,Tester,osold,2318,1,2s,c1,a070"
+    local events, env = Session(1)
+    H.eq(env.ForeverMarketDB.realms["-Alliance"], nil, "the stray bucket is gone")
+    H.same(events, { "a05y,Tester,nsold,Silk Cloth,b1,5", "a05z,Tester,ocancel,4306,c,2s,b1,a050", word, sale },
+        "its line is the sale, the realm's cancel stays")
+    H.same(Session(nil), { "a05y,Tester,nsold,Silk Cloth,b1,5", word, sale }, "a fold before the repair: both mended by it")
+end)
+
 H.test("realm: a stray bucket folded into a mended AH mail log brings each of its mails once", function()
     local LEDGER = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua" }
     local SECOND = "Player-6842-00CB83C4"

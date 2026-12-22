@@ -25,7 +25,10 @@ local _, FM = ...
 --                     ocancel (1.88, FRV-51) also comes at once when the AH says an auction was cancelled
 --                     (AUCTION_CANCELED): prev = the list that had it, or its post's time; the auction leaves that list.
 --                     Since 1.91.3 (FRV-315) the first read after it takes the units its new sold rows hold (bought
---                     before the cancel) off that line's qty, rewritten in place
+--                     before the cancel) off that line's qty, rewritten in place. The client fires that event for a
+--                     sale and an expiry too: until 1.214.0 each of them was logged as a cancel; since then the AH's
+--                     own word next to it (nsold, nexpired) tells them apart, and FM.RepairCancels mended the older
+--                     lines once (FRV-826)
 --                     ogone = vanished while you were away and could have expired: the mail tells which
 --                     (oexpire in data from before 1.2.0 meant the same as ogone)
 --                     buyout is the unit price for commodities, the auction's buyout for items (an osold line
@@ -418,6 +421,35 @@ end
 -- after it shows them as new sold rows and takes them off the line
 local cancelled = {}
 
+-- What becomes of the cancel line (its fields) of an auction the AH said sold or ran out (FRV-826): kind = nsold or
+-- nexpired, told = a line of its own tells of it already. An auction of one unit was sold, one that ran out is gone (its
+-- mail tells the units), as a read logs them. A stack's line goes (nil): the AH's word gives no amount, its reads and
+-- its mails do
+local function WordLine(f, kind, told)
+    if told or (kind == "nsold" and (Dec(f[5]) or 1) > 1) then return nil end
+    local line = {}
+    for i = 1, #f do line[i] = f[i] end
+    line[3] = kind == "nsold" and "osold" or "ogone"
+    return table_concat(line, ",")
+end
+
+-- The AH's words about a character's auctions since the time t (R.events nsold / nexpired): aid -> { nsold = true, ... }
+local function WordsSince(events, char, t)
+    local words = {}
+    for i = #events, 1, -1 do
+        local f = FM.Split(events[i], ",")
+        local kind, at = f[3], FM.Unstamp(f[1])
+        -- (a mail's line carries its sent time: it does not end the walk)
+        if at and at < t - 60 and kind ~= "mexpired" and kind ~= "mcancelled" then break end
+        if at and (kind == "nsold" or kind == "nexpired") and f[2] == char and f[5] and f[5] ~= ""
+            and at + (Dec(f[6]) or 0) >= t then
+            words[f[5]] = words[f[5]] or {}
+            words[f[5]][kind] = true
+        end
+    end
+    return words
+end
+
 -- full: what the client said of the list (1 complete, 0 taken after waiting for it in vain, nil it cannot tell)
 local function SnapshotOwned(full)
     local ah = C_AuctionHouse
@@ -523,14 +555,22 @@ local function SnapshotOwned(full)
                 if fell > 0 then log("opart", aid, cur.run, Enc(fell)) end
             end
         end
+        local words -- what the AH said since the list before, looked up for the first auction that is gone
         for aid, old in pairs(before) do
             local cur = rows[aid]
             if old.run and not (cur and cur.run) then
                 -- the running row went: what its new sold rows hold was sold, the rest is gone
-                local rest = (Dec(old.run.qty) or 1) - (soldNow[aid] or 0)
+                local units = Dec(old.run.qty) or 1
+                local rest = units - (soldNow[aid] or 0)
                 if rest > 0 then
+                    words = words or WordsSince(r.events, char, previous.t)
+                    local word = words[aid]
                     local kind
-                    if watching and not (old.run.left > 0 and old.run.left <= gap + 120) then
+                    if word and word.nexpired then
+                        kind = "ogone" -- the AH said it ran out (FRV-826)
+                    elseif word and word.nsold and (units == 1 or watching) then
+                        kind = "osold" -- the AH said it sold; of a stack that ended while you were away, only a part may have
+                    elseif watching and not (old.run.left > 0 and old.run.left <= gap + 120) then
                         -- you were at the AH the whole time and it could not have run out: you cancelled it
                         kind = "ocancel"
                     elseif watching then
@@ -662,16 +702,74 @@ end)
 -- gone, also when the AH closes before the next read or after a /reload. Only its running row goes: the sold rows of
 -- a stack sold in parts stay until their mail. An auction posted since the list is logged from its post. The line
 -- holds the units of that list or post; the first read after the cancel corrects them (FRV-315, SnapshotOwned)
+-- FRV-826: the client fires AUCTION_CANCELED for every auction of yours that sells or runs out while you are online as
+-- well, also for a part of a stack that runs on, and says with AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION which it was. In
+-- the maintainer's log of 2026-12-13 to 22 832 of 983 cancel lines stand next to such a word on the same auction, in the
+-- same minute, the word first in 742 of them; the 151 others match his 150 "Auction cancelled" mails. So each event
+-- goes with one word on its auction within WORD_NEAR seconds, whichever comes first: then it is no cancel, nothing is
+-- logged for it and the auction stays in the list until the next read, which tells what sold; an event no word came to
+-- is your cancel. A word that comes second takes the cancel back (UndoCancel)
 local CANCELS_SETTLE = 3 -- seconds after the last cancel of an auction of several units before the list is read
+local WORD_NEAR = 5      -- seconds between the event and the AH's word on the same auction
 local cancelSettle = 0
+local lastWords, lastCancels = {}, {} -- of the last seconds, each { aid, t, ... }: words without an event, events without a word
+
+-- The newest entry on an auction within WORD_NEAR, taken off the list; the older ones go
+local function TakeNear(list, aid, now)
+    while list[1] and math.abs(now - list[1].t) > WORD_NEAR do table.remove(list, 1) end
+    for i = #list, 1, -1 do
+        if list[i].aid == aid then return table.remove(list, i) end
+    end
+    return nil
+end
+
+-- The cancel logged for an event the AH's word came after (c: line, snap = the list then, before and after = its text
+-- without and with the auction taken out, entry = the auction's row): the auction goes back into the list and the line
+-- goes. A read in between listed what is left of it: then the line says what the word says
+local function UndoCancel(r, char, c, kind)
+    if not c.line then return end -- nothing was logged for it
+    local snap = r.owned[char]
+    local text = table_concat(c.line, ",") -- as the first read after it may have corrected it (FRV-315)
+    local new
+    if snap == c.snap then
+        if c.entry then
+            if snap.list == c.after then
+                snap.list = c.before
+            else
+                snap.list = snap.list ~= "" and (snap.list .. "," .. c.entry) or c.entry
+            end
+        end
+    else
+        local told = false
+        for i = #r.events, 1, -1 do
+            if r.events[i] == text then break end
+            local f = FM.Split(r.events[i], ",")
+            if f[7] == c.aid and (f[3] == "osold" or f[3] == "ogone") then told = true end
+        end
+        new = WordLine(c.line, kind, told)
+    end
+    for i = #r.events, 1, -1 do
+        if r.events[i] == text then
+            if new then r.events[i] = new else table.remove(r.events, i) end
+            break
+        end
+    end
+    if cancelled[c.aid] and cancelled[c.aid].line == c.line then cancelled[c.aid] = nil end
+    FM.listingsVersion = (FM.listingsVersion or 0) + 1
+end
+
 FM.On("AUCTION_CANCELED", function(auctionID)
     if type(auctionID) ~= "number" or FM.IsSecret(auctionID) then return end
     local r = FM.R()
     local char = FM.PlayerName()
     local aid = Enc(auctionID)
-    local stamp = FM.Stamp(FM.Now())
+    local now = FM.Now()
+    if TakeNear(lastWords, aid, now) then return end -- it sold or ran out: logged as nsold / nexpired
+    local stamp = FM.Stamp(now)
     local line
     local snap = r.owned[char]
+    local event = { aid = aid, t = now, snap = snap }
+    lastCancels[#lastCancels + 1] = event
     if type(snap) == "table" and type(snap.list) == "string" then
         local kept = {}
         for _, entry in ipairs(FM.Split(snap.list, ",")) do
@@ -680,11 +778,15 @@ FM.On("AUCTION_CANCELED", function(auctionID)
             -- aid:key:qty:buyout:status:left, read from the end (ParseOwned)
             if not line and n >= 6 and f[1] == aid and f[n - 1] ~= "s" then
                 line = { stamp, char, "ocancel", table_concat(f, ":", 2, n - 4), f[n - 3], f[n - 2], aid, FM.Stamp(snap.t) }
+                event.entry = entry
             else
                 kept[#kept + 1] = entry
             end
         end
-        if line then snap.list = table_concat(kept, ",") end
+        if line then
+            event.before, event.after = snap.list, table_concat(kept, ",")
+            snap.list = event.after
+        end
     end
     if not line and type(r.posts) == "table" then
         -- t,char,key,qty,unit,duration,kind,auctionID: a commodity post is one auction of its units, an item post's
@@ -698,6 +800,7 @@ FM.On("AUCTION_CANCELED", function(auctionID)
         end
     end
     if not line then return end
+    event.line = line
     local text = table_concat(line, ",")
     FM.Log("events", text, FM.LIMITS.eventsMax)
     FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- your listings changed (an input of the picks)
@@ -720,8 +823,9 @@ end)
 -- line ("A buyer has been found for your auction of ...") into the chat frame itself, so CHAT_MSG_SYSTEM never brings it
 -- (no sold or expired chat line in the maintainer's log). Logged as nsold / nexpired with the auction's ID (empty when
 -- the event gives none) for the Auctions tab (ui/Auctions.lua); at the AH the list of your auctions is read again a
--- moment later, so the tab shows what the AH lists. The event is documented on the forever branch
--- (AuctionHouseDocumentation.lua, auctionID Nilable); what it carries on Forever is not yet verified in game
+-- moment later, so the tab shows what the AH lists. It also tells a sale and an expiry from your cancel (FRV-826, above:
+-- each of them fires AUCTION_CANCELED too). The event is documented on the forever branch
+-- (AuctionHouseDocumentation.lua, auctionID Nilable); all 847 of the maintainer's log carry the auction's ID
 local NOTE_READ_DELAY = 2 -- seconds after a notification at the AH before the list of your auctions is read again
 local noteRead = false
 FM.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(notification, text, auctionID)
@@ -739,11 +843,18 @@ FM.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(notification, text, 
     local now = FM.Now()
     local stamp = FM.Stamp(now)
     local second = Enc(math.max(0, now - (FM.Unstamp(stamp) or now)))
-    FM.Log("events", table_concat({ stamp, FM.PlayerName(), kind, name, aid, second }, ","), FM.LIMITS.eventsMax)
-    if kind == "nsold" then
-        FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- one listed unit less (FRV-638)
-        if FM.DataMoved then FM.DataMoved("sale") end
+    if aid ~= "" then
+        -- the event of the same sale or expiry: taken for a cancel a moment ago, else still to come
+        local event = TakeNear(lastCancels, aid, now)
+        if event then
+            UndoCancel(FM.R(), FM.PlayerName(), event, kind)
+        else
+            lastWords[#lastWords + 1] = { aid = aid, t = now }
+        end
     end
+    FM.Log("events", table_concat({ stamp, FM.PlayerName(), kind, name, aid, second }, ","), FM.LIMITS.eventsMax)
+    FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- one listed unit less (FRV-638), or an auction that ended
+    if FM.DataMoved then FM.DataMoved("sale") end
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the row turns Sold or Expired (FRV-51)
     if FM.ahOpen and not noteRead then
         noteRead = true
@@ -901,13 +1012,14 @@ function FM.OwnListings(cutT)
         -- how the item was posted last: a commodity's list entry holds its unit price, an item's its total
         if f[3] and commodity[f[3]] == nil and (f[7] == "c" or f[7] == "i") then commodity[f[3]] = f[7] == "c" end
     end
-    -- the auctions the AH said sold in that time: [auction ID] = when (an auction's ID is its own)
-    local soldAt = {}
+    -- the auctions the AH said sold or ran out in that time: [auction ID] = when (an auction's ID is its own)
+    local soldAt, overAt = {}, {}
     lines = FM.LogLines(r, "events", MinuteBefore(now, LONGEST_LISTING))
     for i = #lines, 1, -1 do
         local f, t = lines[i].f, FM.EPOCH + lines[i].t * 60
         if now - t > LONGEST_LISTING then break end
         if f[3] == "nsold" and f[5] and f[5] ~= "" then soldAt[f[5]] = t end
+        if f[3] == "nexpired" and f[5] and f[5] ~= "" then overAt[f[5]] = t end
     end
     local since, inList = {}, {}
     local lookup = PostsLookup(r, now)
@@ -923,7 +1035,8 @@ function FM.OwnListings(cutT)
                 local qty = Dec(e.qty) or 1
                 -- (a notice's stamp has minute precision: one of the list's own minute counts too)
                 local sold = qty == 1 and soldAt[aid] and soldAt[aid] >= snap.t - 60
-                if e.status ~= "s" and not sold and EndsAt(snap.t, e, char, lookup) > now then
+                local over = overAt[aid] and overAt[aid] >= snap.t - 60
+                if e.status ~= "s" and not sold and not over and EndsAt(snap.t, e, char, lookup) > now then
                     local buyout = Dec(e.buyout) or 0
                     -- buyout is the unit price for commodities and the auction's total for items
                     local perUnit = math_floor(buyout / qty + 0.5)
@@ -1191,6 +1304,98 @@ function FM.RepairMailLog(r)
             FM.Print(string.format("AH mail log repaired: %d mails that were logged twice removed, %s of sales the Profit tab had counted twice.",
                 dropped, FM.FormatMoney(sales)))
         end)
+    end
+    return result
+end
+
+-- Once per realm bucket (r.cancelsRepair, FRV-826): the cancel lines of 1.88 to 1.214.0, which logged each sale and
+-- expiry of an auction while you were online as a cancel (see AUCTION_CANCELED above). Each word of the AH (nsold,
+-- nexpired) takes one cancel line of its auction within WORD_MINUTES, one of its own minute first and the line logged
+-- first: that line becomes the sale of an auction of one unit (osold) or the end of one that ran out (ogone), or it goes:
+-- a stack's sale (its amount is in the reads and the mails) and one another line tells of. A line no word goes with is
+-- a cancel and stays. r.cancelsRepaired = { t, sold, gone, dropped, kept }; a chat line too
+local CANCELS_REPAIR = 1
+local WORD_MINUTES = 1 -- the event and its word came within seconds: at most the next minute
+FM.CANCELS_REPAIR = CANCELS_REPAIR -- core/Core.lua: a stray bucket folded into a mended log
+
+-- The repair on one log of events, changed in place; returns the lines made sales, made ends, dropped and kept
+local function MendCancels(events)
+    local words, cancels = {}, {}
+    local told = { nsold = {}, nexpired = {} } -- the auctions a line of a read tells the same of
+    for i, line in ipairs(events) do
+        local f = type(line) == "string" and FM.Split(line, ",") or {}
+        local kind, t = f[3], Dec(f[1])
+        if t and (kind == "nsold" or kind == "nexpired") and f[5] and f[5] ~= "" then
+            local id = f[2] .. ":" .. f[5]
+            words[id] = words[id] or {}
+            table.insert(words[id], { t = t, kind = kind })
+        elseif t and f[7] and f[7] ~= "" then
+            local id = f[2] .. ":" .. f[7]
+            if kind == "ocancel" then
+                cancels[#cancels + 1] = { i = i, t = t, f = f, id = id }
+            elseif kind == "osold" then
+                told.nsold[id] = true
+            elseif kind == "ogone" or kind == "oexpire" then
+                told.nexpired[id] = true
+            end
+        end
+    end
+    local new = {} -- the line's place -> its new text, false = it goes
+    local sold, gone, dropped = 0, 0, 0
+    for gap = 0, WORD_MINUTES do
+        for _, c in ipairs(cancels) do
+            if new[c.i] == nil then
+                for _, w in ipairs(words[c.id] or {}) do
+                    if not w.taken and math.abs(w.t - c.t) == gap then
+                        w.taken = true
+                        local line = WordLine(c.f, w.kind, told[w.kind][c.id])
+                        new[c.i] = line or false
+                        if not line then
+                            dropped = dropped + 1
+                        elseif w.kind == "nsold" then
+                            sold = sold + 1
+                        else
+                            gone = gone + 1
+                        end
+                        if line then told[w.kind][c.id] = true end
+                        break
+                    end
+                end
+            end
+        end
+    end
+    local changed = sold + gone + dropped
+    if changed > 0 then
+        local n, count = 0, #events
+        for i = 1, count do
+            local line = new[i]
+            if line == nil then line = events[i] end
+            if line then
+                n = n + 1
+                events[n] = line
+            end
+        end
+        for i = n + 1, count do events[i] = nil end
+    end
+    return sold, gone, dropped, #cancels - changed
+end
+FM.MendCancels = MendCancels
+
+function FM.RepairCancels(r)
+    if type(r) ~= "table" or (type(r.cancelsRepair) == "number" and r.cancelsRepair >= CANCELS_REPAIR) then return nil end
+    r.cancelsRepair = CANCELS_REPAIR
+    local sold, gone, dropped, kept = MendCancels(type(r.events) == "table" and r.events or {})
+    local result = { t = FM.Now(), sold = sold, gone = gone, dropped = dropped, kept = kept }
+    r.cancelsRepaired = result
+    local changed = sold + gone + dropped
+    if changed > 0 then
+        FM.listingsVersion = (FM.listingsVersion or 0) + 1
+        if C_Timer and FM.Print then
+            C_Timer.After(6, function()
+                FM.Print(string.format("Log of your auctions repaired: %d sales and expiries had been logged as cancels, %d cancels stay.",
+                    changed, kept))
+            end)
+        end
     end
     return result
 end

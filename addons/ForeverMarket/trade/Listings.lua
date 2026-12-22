@@ -11,17 +11,20 @@ local _, FM = ...
 --     is a sale only through its mail. An ocancel ends it early; what is left after its end expired
 --   * commodity post (its events by auction ID), in this order: an ocancel (sold = n - its units, the listing ends
 --     then), an expiry mail sent within 25 minutes of its end (its count at most n, each mail once: sold = n - count),
---     an ogone (sold = n - its units); none of them and the post is over: sold out; still running: the larger of its
---     opart units and its purchase entries. Over = its character's auction list was read after its end (the last look
+--     an ogone (sold = n - its units); none of them and the post is over: sold out; still running: the larger of the
+--     sales its lists saw (its opart units and its sold rows, osold marked "s", each row once, FRV-826) and its purchase
+--     entries, and sold out once those are all its units. Over = its character's auction list was read after its end (the last look
 --     at your auctions, as the analysis counts "now" of your own data): before that read a commodity post that ended
---     while you were away is still taken as running, never as sold out (an osold of 1 unit, or whose buyout is not the unit price: the purchase's
---     total; an osold of more units at the unit price is the list's mark of a running auction, no sale). opart and
---     purchase entries happened in the middle of (prev, t]
+--     while you were away is still taken as running, never as sold out (purchase entry: an osold without "s" of 1 unit, or
+--     whose buyout is not the unit price: the purchase's total; one of more units at the unit price is the list's mark
+--     of a running auction, no sale). What the lists saw and purchase entries happened in the middle of (prev, t]
 --   * units sold without a known moment spread evenly over the listing's life
 --   * the AH's word that an auction sold (R.events nsold, FRV-51; FRV-638) is its sale from that moment on, without
 --     waiting for the next look at your auctions: of an auction the newest list still shows running with one unit, or
 --     the first auction of an item posted since that list. A commodity auction with more units tells no amount: the list
 --     or the mail has to
+-- An ocancel is a cancel of yours since FRV-826: until 1.214.0 every sale and expiry while you were online was logged as
+-- one as well, so most posts counted as cancelled; FM.RepairCancels (scan/Ledger.lua) mended those lines
 -- The rules stay as they are after FRV-108 and FRV-109: they cost nothing when the lines are right. As the Profit tab
 -- and Picks' pace before 1.40 (FRV-109): an osold line without "s" (an auction that was merely gone from a list) of an
 -- auction that is in its character's newest list after all, with more units than were posted, is no sale (a list
@@ -44,6 +47,8 @@ local SLACK = 15             -- the clocks of mail stamps and list reads against
 local EXPIRY_SLACK = 25      -- an expiry mail of a commodity post goes out this close to the post's end
 local PROVEN_HOURS = 8 * 60  -- "proven": what your listings sold within 8 hours of a post of yours
 local GAP = 15               -- nothing of yours listed for this long inside that time: your units ran out
+local SAME_MAIL = 2          -- a sold row's line written again: its mail goes out this close to the first one's (scan/Worth.lua)
+local ROW_LIFE = 60          -- without its mail time: a sold row stays listed this long at most
 local PACE_COVER = 120       -- your own pace counts at least these listed minutes, as a market's rate (trade/Calc.lua)
 
 FM.LISTINGS_WINDOW = WINDOW
@@ -133,7 +138,24 @@ end
 
 -- A commodity auction's purchase entry: one purchase, its buyout the purchase's total
 local function RealSale(e, unit)
-    return e.kind == "osold" and (e.qty == 1 or e.buyout ~= unit)
+    return e.kind == "osold" and not e.shown and (e.qty == 1 or e.buyout ~= unit)
+end
+
+-- Whether a sold row's line tells of a sale an earlier line of its auction told already: a list that lacked the row was
+-- followed by one that has it (the same units, price and nth and a mail time within SAME_MAIL, as scan/Worth.lua's
+-- Repeats); rows = the lines counted so far, by their units, price and nth
+local function RowAgain(rows, e)
+    local id = e.qty .. ":" .. e.buyout .. ":" .. (e.nth or "")
+    rows[id] = rows[id] or {}
+    for _, was in ipairs(rows[id]) do
+        if was.mail and e.mail then
+            if math.abs(was.mail - e.mail) <= SAME_MAIL then return true end
+        elseif e.t <= was.t + ROW_LIFE then
+            return true
+        end
+    end
+    table.insert(rows[id], e)
+    return false
 end
 
 -- The commodity posts, each by its auction's events; looked[char] = the minute its auction list was last read
@@ -142,11 +164,11 @@ local function CommodityOutcomes(posts, byAid, expiries, looked)
     for _, L in ipairs(posts) do
         if L.kind == "c" then
             local evs = L.aid and byAid[L.aid] or {}
-            local parts, buys = {}, {}
+            local parts, buys, rows = {}, {}, {} -- parts: what the lists saw sell
             local partSum, buySum = 0, 0
             local cancel, gone
             for _, e in ipairs(evs) do
-                if e.kind == "opart" then
+                if e.kind == "opart" or (e.kind == "osold" and e.shown and not RowAgain(rows, e)) then
                     parts[#parts + 1] = e
                     partSum = partSum + e.qty
                 elseif RealSale(e, L.unit) then
@@ -184,8 +206,8 @@ local function CommodityOutcomes(posts, byAid, expiries, looked)
                 L.sold = L.n - returned
             elseif (looked[L.char] or -math.huge) < L.finish then
                 -- running, or over by the clock while no list of yours was read since: what is known to have sold
-                L.open = true
                 L.sold = math_min(L.n, math_max(partSum, buySum))
+                if L.sold < L.n then L.open = true end
             else
                 L.sold = L.n
             end
@@ -255,7 +277,8 @@ end
 -- Picks asks of it (Proven, SoldIn). Each listing: t, finish, key, n, unit, hours, kind, aid, char, sold, times
 -- ({ minute, units }), cancelled, expired, open. Building it records your closed batches per item (R.batches,
 -- FRV-442). fill (FM.FillOwnBatches, FM.FillExpected): { r = the realm bucket, from = the minute the logs are read
--- from } in place of the last 96 hours, its batches without a counted share; fill.noBatches (FRV-473) records none.
+-- from, shares = the counted shares to keep } in place of the last 96 hours, its other batches without a counted share;
+-- fill.noBatches (FRV-473) records none.
 -- The logs' lines are kept between the calls (FM.LogLines, FRV-770) and so is the record: the same one again at the same
 -- minute while the logs, your auction lists and your items' names are as they were. Nobody writes into it
 function FM.ListingsRecord(now, fill)
@@ -347,7 +370,8 @@ function FM.ListingsRecord(now, fill)
         if t > since then
             if kind == "osold" or kind == "opart" or kind == "ocancel" or kind == "ogone" or kind == "oexpire" then
                 local e = { i = i, t = t, kind = kind, key = f[4], qty = Dec(f[5]) or 1, buyout = Dec(f[6]) or 0,
-                    aid = (f[7] and f[7] ~= "") and f[7] or nil, prev = Dec(f[8]) }
+                    aid = (f[7] and f[7] ~= "") and f[7] or nil, prev = Dec(f[8]),
+                    shown = kind == "osold" and f[9] == "s", nth = f[10], mail = Dec(f[11]) }
                 -- an auction merely gone from a list that is in the newest one after all was not sold
                 local there = kind == "osold" and f[9] ~= "s" and e.aid and inList[e.aid]
                 if there and (not posted[e.aid] or e.qty + there > posted[e.aid]) then e.key = nil end
@@ -472,7 +496,7 @@ function FM.ListingsRecord(now, fill)
         return got
     end
 
-    if not (fill and fill.noBatches) then RecordBatches(book, r, fill ~= nil) end
+    if not (fill and fill.noBatches) then RecordBatches(book, r, fill) end
     if not fill then
         FM.kept.book = { now = now, posts = postLines, sales = saleLines, events = eventLines, lists = ListsRead(r.owned),
             names = NamesRead(byKey), book = book }
@@ -499,7 +523,9 @@ local EARLY_CANCEL = 120        -- a post cancelled this soon after its post is 
 local BATCHES_KEEP = 10         -- batches kept per item
 local BATCHES_AGE = 60 * 1440   -- an item's record goes this long after its newest batch
 local SHARE_AGE = 24 * 60       -- the counted share only for a batch recorded this soon after its post
-local BATCHES_FILL = 1          -- the one-time fill's mark (R.batchesFill)
+-- the one-time fill's mark (R.batchesFill). 2 (FRV-826): the batches the logs still hold are recorded once more, from the
+-- cancel lines FM.RepairCancels mended: most posts had counted as cancelled, left out within 2 hours of their post
+local BATCHES_FILL = 2
 FM.BATCHES_FILL = BATCHES_FILL  -- the test of FRV-437 marks a bucket one above it
 FM.BATCHES_KEEP = BATCHES_KEEP
 
@@ -545,8 +571,8 @@ local function CountedShare(r, key, b, book)
     return type(q) == "number" and math_floor(q * 100 + 0.5) or nil
 end
 
--- Records the closed batches of the book not recorded yet (fill: without a counted share), keeps BATCHES_KEEP per
--- item, and drops the record of an item without a new batch for 60 days
+-- Records the closed batches of the book not recorded yet (fill: without a counted share but those in fill.shares, by
+-- item and "t,n"), keeps BATCHES_KEEP per item, and drops the record of an item without a new batch for 60 days
 RecordBatches = function(book, r, fill)
     if type(r) ~= "table" then return end
     if type(r.batches) ~= "table" then r.batches = {} end
@@ -558,8 +584,15 @@ RecordBatches = function(book, r, fill)
             -- a batch whose first post is within 60 minutes of the record's start may lack earlier posts: never recorded
             if b.t > mark and b.t > book.since + BATCH_GAP then
                 if not b.closed then break end
-                local q = not fill and book.now - b.t <= SHARE_AGE and CountedShare(r, key, b, book) or nil
-                lines[#lines + 1] = FM.Enc(b.t) .. "," .. FM.Enc(b.n) .. "," .. FM.Enc(b.sold) .. "," .. (q and FM.Enc(q) or "")
+                local id = FM.Enc(b.t) .. "," .. FM.Enc(b.n)
+                local q
+                if fill then
+                    q = fill.shares and fill.shares[key] and fill.shares[key][id] or ""
+                else
+                    q = book.now - b.t <= SHARE_AGE and CountedShare(r, key, b, book) or nil
+                    q = q and FM.Enc(q) or ""
+                end
+                lines[#lines + 1] = id .. "," .. FM.Enc(b.sold) .. "," .. q
             end
         end
         if #lines > 0 then
@@ -579,8 +612,11 @@ end
 -- The one-time fill of R.batches from the logs (FRV-442, marked R.batchesFill, run by FM.R after the log repairs): the
 -- listings record from the oldest line of R.events on (about 10 days: the cancels and the commodity outcomes come from
 -- there; R.invoices and R.posts reach further back), its batches without a counted share. Changes no other table
+-- A bucket filled before FRV-826 (mark 1): its batches of the time the logs hold go first and are recorded again; the
+-- older ones stay, and a batch that comes out with the same first post and units keeps the share counted at its post
 function FM.FillOwnBatches(r)
     if type(r) ~= "table" or (type(r.batchesFill) == "number" and r.batchesFill >= BATCHES_FILL) then return end
+    local again = type(r.batchesFill) == "number" and type(r.batches) == "table"
     r.batchesFill = BATCHES_FILL
     local oldest
     for _, line in ipairs(type(r.events) == "table" and r.events or {}) do
@@ -589,7 +625,25 @@ function FM.FillOwnBatches(r)
     end
     local now = math_floor((FM.Now() - FM.EPOCH) / 60)
     if not oldest or oldest >= now then return end
-    FM.ListingsRecord(now, { r = r, from = oldest })
+    local shares
+    if again then
+        shares = {}
+        for key, line in pairs(r.batches) do
+            local kept = {}
+            for entry in tostring(line):gmatch("[^;]+") do
+                local id, share = entry:match("^([^,]*,[^,]*),[^,]*,?([^,]*)")
+                local t = id and Dec(id:match("^[^,]*"))
+                if t and t > oldest + BATCH_GAP then -- as RecordBatches takes them from this record
+                    shares[key] = shares[key] or {}
+                    shares[key][id] = share
+                else
+                    kept[#kept + 1] = entry
+                end
+            end
+            r.batches[key] = kept[1] and table.concat(kept, ";") or nil
+        end
+    end
+    FM.ListingsRecord(now, { r = r, from = oldest, shares = shares })
 end
 
 -- Your closed batches of an item (R.batches), oldest first, each { t, n, sold, q (the share counted, nil when not

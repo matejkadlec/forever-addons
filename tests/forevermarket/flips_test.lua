@@ -229,6 +229,8 @@ H.test("flip rule: what a flip earns, a buy over one listing, a Dip with its cha
     H.same({ c2, h2, cell == far }, { 0.78, 11, true }, "the far cell")
     local e3, w3, c3, h3 = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = near }, false, 100, 10, 50000)
     H.same({ c3, h3 }, { 0.95, 4 }, "the near cell")
+    H.eq(select(4, FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = near, hours = 7 }, false, 100, 10, 50000)), 7,
+        "a row's own hours by its depth (FM.FlipWait, FRV-831)")
     -- FRV-341, FRV-375: a Dip's listing once the price is back by what such listings brought (FLIP.BACK): a commodity's
     -- deep Dip's unit 98% of the target after the cut less 0.4 deposits, its shallow Dip's 100% less 0.3, an item's 94%
     -- less 0.9; the price not back: 85% of the price at the buy, the deposit lost, which is also the Worst case
@@ -563,13 +565,14 @@ H.test("flip picks: a Dip buys its batch and waits for the price, its score coun
     H.same({ pick.kind, pick.flipKind, pick.listAt }, { "flip", "dip", 9500 }, "a Flip pick of the Dip, listed at 95s")
     -- FRV-280: the rule's batch (18), not Picks' room (25% of C/24h 40 = 10)
     H.eq(pick.invest, 3 * 6000 + 15 * 6500, "the rule's one listing: 3 at 60s and 15 at 65s")
-    -- FRV-279: the wait from the depth: 25 of others under it are 5.6 hours of buyers, the near cell
-    H.eq(pick.steps[2], "wait until the price is " .. PFM.FormatMoney(9500) .. " (estimated 4h, 85% within a day; 25 of others under it)",
+    -- FRV-279: the wait from the depth: 25 of others under it are 5.6 hours of buyers, the near cell; never back in 4
+    -- (FRV-831)
+    H.eq(pick.steps[2], "wait until the price is " .. PFM.FormatMoney(9500) .. " (estimated 6h, 85% within a day; 25 of others under it)",
         "its wait step")
     H.eq(pick.steps[3] ~= nil and pick.steps[3]:find("^list ") ~= nil, true, "then the listing: " .. tostring(pick.steps[3]))
-    -- the score: the expected profit at its confidence for 8 of the 12 hours its gold is tied up
-    H.eq(math.abs(pick.score - pick.expected * 8 / 12) < 1e-6, true, "score = expected x 8 / (8 + 4)")
-    H.eq(pick.waitHours, 4, "the hours of the wait")
+    -- the score: the expected profit at its confidence for 8 of the 14 hours its gold is tied up
+    H.eq(math.abs(pick.score - pick.expected * 8 / 14) < 1e-6, true, "score = expected x 8 / (8 + 6)")
+    H.eq(pick.waitHours, 6, "the hours of the wait")
     local sells, size
     for _, r in ipairs(pick.reasons) do
         if r[2] == "Sells" then sells = r[3] end
@@ -915,12 +918,12 @@ H.test("flip picks: units you hold of a Buy-out the gold cannot pay for wait at 
         "Stock, wait at 95s with the 5 you hold, nothing bought; 13 under it are 3 hours of buyers: the near cell, 4h")
     H.eq(pick.steps[1]:find("^wait until the price is ") ~= nil, true, "its wait step: " .. tostring(pick.steps[1]))
     -- 2 at 11s and 6 thin at 18s, usual 29s 21c, 14 buyers a day: the Buy-out of the 2 lists at 17s 99c under the 6,
-    -- which stay under the target; 8 units are 14 hours of buyers: the far cell, 10h
+    -- which stay under the target; 8 units are 13.7 hours of buyers: the far cell, those hours (FRV-831)
     local st = { u72 = 2921, buyers = 14, listed72 = 8, swing = 0.25, fresh = true, floor = 100 }
     pick, out, row = HeldOfBuyout({ { 1100, 2 }, { 1800, 6 } }, st, 2000, 3)
     H.same({ row.kind, row.sell }, { "buyout", 1799 }, "the market: a Buy-out of 2, listed under the 18s")
     H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["810"]))
-    H.same({ FM.PickKind(pick), pick.listAt, pick.wait.hours, pick.wait.P48 }, { "swait", 2774, 10, 0.95 },
+    H.same({ FM.PickKind(pick), pick.listAt, pick.wait.hours, pick.wait.P48 }, { "swait", 2774, 14, 0.95 },
         "Stock, wait at 27s 74c with the far cell")
     -- 14 thin at 18s: 16 units under the target are 27 hours of buyers, more than a Dip waits behind: no Dip wait
     st.listed72 = 16

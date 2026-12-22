@@ -2999,10 +2999,99 @@ local function LiveNote(pick, state, live, have, need)
         live = true }
 end
 
+-- What a Dip pick says of its wait, by the units of others under its list price (FRV-831). pick.dip = { depth, hours =
+-- those units and their hours of buyers, buyers (a day), commodity, p8, p24 (pick.chance: within 48h), at = the time of
+-- the AH search they were counted from (nil: the plan's own), plan = { depth, p, hours, conf, expected, score = as
+-- planned, all, worst = its expected profit before the confidence and its worst case } }.
+-- Sets the count and writes everything that follows from it: the wait step, the tooltip's lines marked dip ("list",
+-- "sells", "size", "note"), the hours and chances (FM.FlipWait) and the Confidence: what the chance of the depth now
+-- leaves of the profit the plan expected, never more than planned (a smaller depth shows its hours and chances, its
+-- profit counts from the next plan on). Behind more than FLIP.DEPTH_MAX hours the rule makes no Dip (it lost there): the
+-- pick says so in orange and nothing is expected of it. A pick judged before can share its tables with this one (Again
+-- below): new ones are set, none is changed
+function FM.SetPickDepth(pick, depth, at)
+    local d = pick.dip
+    local plan, most = d.plan, FM.FLIP.DEPTH_MAX
+    local cell, hours, depthHours = FM.FlipWait(d.commodity, depth, d.buyers)
+    pick.dip = { depth = depth, hours = depthHours, p8 = cell.p8, p24 = cell.p24, at = at, buyers = d.buyers,
+        commodity = d.commodity, plan = plan }
+    local over = depthHours > most
+    local share = 1
+    if over then
+        share = 0
+    elseif cell.p48 ~= plan.p and plan.all > 0 and plan.p > 0 then
+        share = math_max(0, math_min(1, (plan.worst + cell.p48 / plan.p * (plan.all - plan.worst)) / plan.all))
+    end
+    pick.chance, pick.waitHours = cell.p48, hours
+    pick.conf, pick.expected = plan.conf * share, plan.expected * share
+    pick.score = plan.score * share * ((LISTING_HOURS + plan.hours) / (LISTING_HOURS + hours))
+    local about = math_floor(depthHours + 0.5)
+    if over then about = math_max(about, most + 1) end -- (24h 10m of buyers is over 24, not "24h")
+    if type(pick.steps) == "table" and pick.steps[2] then
+        pick.steps[2] = over and string_format("wait until the price is %s (%sno longer a Dip: %dh of buyers under it|r)",
+                M(pick.listAt), ORANGE, about)
+            or string_format("wait until the price is %s (estimated %dh, %d%% within a day; %s of others under it)",
+                M(pick.listAt), hours, Pct(cell.p24), Count(depth))
+    end
+    local reasons, note = {}, nil
+    for _, line in ipairs(pick.reasons or EMPTY) do
+        if line.dip == "list" then
+            line = { "l", line[2], M(pick.listAt) .. GREY .. string_format("  once the price is back, estimated %dh|r", hours),
+                dip = "list" }
+        elseif line.dip == "sells" then
+            -- the chances come from the backtest on the author's realm: an estimate for yours (FRV-428); none was
+            -- measured behind more than 24h of buyers
+            line = { "l", line[2], string_format("back within 8h %s %d%%, a day %d%%, 2 days %d%%", over and "at most" or "about",
+                Pct(cell.p8), Pct(cell.p24), Pct(cell.p48)) .. GREY .. " (measured on the author's realm)|r"
+                .. string_format("; %s of others under it (about %dh of buyers)", Count(depth), about), dip = "sells" }
+        elseif line.dip == "size" then
+            line = { "n", string_format("The buy is one listing's worth: %s. Under your price stay %s of others: about %dh of buyers",
+                Count(line.n), Count(depth), about), line[3], dip = "size", n = line.n }
+        end
+        if line.dip ~= "note" then reasons[#reasons + 1] = line end
+    end
+    pick.reasons = reasons
+    if over then
+        note = string_format("No longer a Dip: %dh of buyers under the target (%s units of others%s). A Dip waits behind %dh at most: behind more, it lost.",
+            about, Count(depth), at and ", the AH search at " .. Clock(at) or "", most)
+    elseif share < 1 then
+        note = string_format("The AH search at %s shows %s of others under your price, %s when it was planned: the price comes back later.",
+            Clock(at or FM.Now()), Count(depth), Count(plan.depth))
+    end
+    if note then
+        local place = #reasons
+        for i, line in ipairs(reasons) do
+            if line.live then place = i end
+        end
+        table.insert(reasons, place + 1, { "n", note, ORANGE, dip = "note" })
+    end
+end
+
+-- The units of others under a Dip pick's list price counted again on the AH search that confirms it (FRV-831): live,
+-- have and need = FM.FlipLiveState's answer; the units it still buys of those are its own. A partial answer that ends
+-- under the price (FRV-625) knows only a part: it can show more of them than known, never fewer. Returns whether the
+-- pick changed. A Dip pick frozen by a build before FRV-831 has no pick.dip and keeps its numbers
+function FM.FlipRecount(pick, live, have, need)
+    local d = pick.flipKind == "dip" and pick.dip
+    if type(d) ~= "table" or type(live) ~= "table" or type(live.ladder) ~= "table" then return false end
+    local cheap = FM.FlipLiveUnits(live, pick.mainTop)
+    local depth = 0
+    for _, level in ipairs(live.ladder) do
+        if level[1] < pick.listAt then depth = depth + level[2] end
+    end
+    depth = depth - math_min(cheap, math_max(0, (need or 0) - ((have or 0) - cheap)))
+    if depth == d.depth then return false end
+    local known = not live.partial or live.upTo >= pick.listAt or FM.FlipLive(pick.key, pick.seenAt or 0) ~= nil
+    if not known and depth < d.depth then return false end
+    FM.SetPickDepth(pick, depth, live.t)
+    return true
+end
+
 -- A search of an item came (scan/Search.lua): a flip pick of it in the plan shown follows in place, no pass (a search is
 -- no new AH data, FRV-455): confirmed (its confidence back from the unconfirmed cut) or gone (grey; it leaves a second
 -- later, or stays with what is left of it, FRV-625: FM.PickGone in trade/PickState.lua). A frozen pick (FRV-404) shows
--- confirmed or gone too
+-- confirmed or gone too. Every answer that confirms a Dip counts the units of others under its price again
+-- (FM.FlipRecount, FRV-831), a frozen one's too, also in its saved copy: the answers are gone after a /reload
 function FM.FlipSearched(key)
     local trade = FM.trade
     if not (trade and trade.picks) then return end
@@ -3013,20 +3102,29 @@ function FM.FlipSearched(key)
             -- the plan goes on without it on every answer that shows it gone, also one after a plan that could not
             if state == "gone" and FM.PickGone then FM.PickGone(key) end
             -- only a new answer changes anything (review round 1: a pick confirmed again plans nothing again)
-            if state and state ~= pick.liveState then
+            local before = pick.expected or 0
+            local other = state and state ~= pick.liveState
+            if other and state == "confirmed" and pick.unconfirmed and not pick.frozen then
+                local function Full(p)
+                    p.conf, p.score, p.expected = p.conf / UNCONFIRMED, p.score / UNCONFIRMED, p.expected / UNCONFIRMED
+                end
+                Full(pick)
+                if pick.dip then -- (its planned numbers too: the count below starts from them)
+                    pick.dip = FM.FrozenCopy(pick.dip)
+                    Full(pick.dip.plan)
+                end
+                pick.unconfirmed = nil
+            end
+            local counted = state == "confirmed" and FM.FlipRecount(pick, live, have, need)
+            local saved = counted and pick.frozen and FM.FrozenPickEntry(key)
+            if saved and saved.pick ~= pick then FM.FlipRecount(saved.pick, live, have, need) end
+            -- the plan's expected follows (review round 1); its tooltip's Confidence line reads pick.conf
+            if state == "confirmed" and not (pick.extra or pick.done) and type(trade.pickExpected) == "number" then
+                trade.pickExpected = trade.pickExpected + pick.expected - before
+            end
+            if other or counted then
                 changed = true
                 pick.liveState = state
-                if state == "confirmed" and pick.unconfirmed and not pick.frozen then
-                    local before = pick.expected or 0
-                    pick.conf = pick.conf / UNCONFIRMED
-                    pick.score = pick.score / UNCONFIRMED
-                    pick.expected = before / UNCONFIRMED
-                    pick.unconfirmed = nil
-                    -- the plan's expected follows (review round 1); its tooltip's Confidence line reads pick.conf
-                    if not pick.extra and type(trade.pickExpected) == "number" then
-                        trade.pickExpected = trade.pickExpected + pick.expected - before
-                    end
-                end
                 pick.gone = state == "gone" and live.t or nil
                 for i, line in ipairs(pick.reasons or EMPTY) do
                     if line.live then pick.reasons[i] = LiveNote(pick, state, live, have, need) end
@@ -3092,8 +3190,7 @@ local function EvaluateFlip(c)
                 .. "most: %s). What one listing does not sell counts at half the list price", Count(n),
                 Count(FM.FLIP.BUYOUT * f.batch)), WHITE }
         elseif f.kind == "dip" then
-            list[#list + 1] = { "n", string_format("The buy is one listing's worth: %s. Under your price stay %s of others: "
-                .. "about %dh of buyers", Count(n), Count(f.depth or 0), math_floor((f.depthHours or 0) + 0.5)), WHITE }
+            list[#list + 1] = { "n", "", WHITE, dip = "size", n = n } -- (FM.SetPickDepth writes it)
         else
             list[#list + 1] = { "n", string_format("The buy is every cheap unit under the listing that stays: %s", Count(n)), WHITE }
         end
@@ -3268,11 +3365,9 @@ local function EvaluateFlip(c)
                     if level[1] >= T then break end
                     depth = depth + level[2]
                 end
-                local buyers = st.buyers or 0
-                local hours = buyers > 0 and depth / (buyers / 24) or 0
-                if hours <= F.DEPTH_MAX then
-                    local cell = F.WAIT[st.commodity and "commodity" or "item"][hours <= F.DEPTH_NEAR and "near" or "far"]
-                    w = { pays = true, dip = true, U = U, p = rule.rp or cheapest, T = T, P48 = cell.p48, hours = cell.hours,
+                local cell, hours, depthHours = FM.FlipWait(st.commodity, depth, st.buyers)
+                if depthHours <= F.DEPTH_MAX then
+                    w = { pays = true, dip = true, U = U, p = rule.rp or cheapest, T = T, P48 = cell.p48, hours = hours,
                         freshUntil = P.now + 48 * 3600 }
                 end
             end
@@ -3346,10 +3441,12 @@ local function EvaluateFlip(c)
             .. "earn no margin", Count(n))
     end
     pick.steps = { string_format("buy %s up to %s", Count(n), M(trial.top[row.key])) }
-    -- a Dip lists once the price is back (Evaluate adds the list step); a Buy-out and Underpriced list now
+    -- a Dip lists once the price is back (Evaluate adds the list step); a Buy-out and Underpriced list now. What it says
+    -- of its wait is written by FM.SetPickDepth below, again when an AH search counts its depth anew (FRV-831)
     if dip then
-        pick.steps[2] = string_format("wait until the price is %s (estimated %dh, %d%% within a day; %s of others under it)",
-            M(sell), hours, Pct(f.p24 or chance), Count(f.depth or 0))
+        pick.steps[2] = "wait"
+        pick.dip = { buyers = st.buyers or 0, commodity = st.commodity and true or nil, plan = { depth = f.depth, p = chance,
+            hours = hours, conf = conf, expected = pick.expected, score = score, all = expected, worst = worst } }
     end
     pick.mainKey = row.key -- Shift-click and the row menu snipe its units at the plan's highest price
     pick.mainTop = trial.top[row.key]
@@ -3376,15 +3473,9 @@ local function EvaluateFlip(c)
     for _, line in ipairs({
         -- listed now: the cheapest listing of others that stays after the buy, and the units up to the next real price
         -- level; a Dip: once the price is back
-        { "l", "List at", M(sell) .. GREY .. "  " .. (dip and string_format("once the price is back, estimated %dh", hours)
-            or FM.FlipNextText(f)) .. "|r" },
-        -- a Dip's chances to be back come from the backtest on the author's realm: an estimate for yours (FRV-428)
-        { "l", "Sells", dip and (string_format("back within 8h about %d%%, a day %d%%, 2 days %d%%", Pct(f.p8), Pct(f.p24),
-            Pct(f.p48)) .. GREY .. " (measured on the author's realm)|r"
-            .. string_format("; %s of others under it (about %dh of buyers)", Count(f.depth or 0),
-            math_floor((f.depthHours or 0) + 0.5)))
-            or (overOne and string_format("about %d%% of one listing (%s) in 8h", Pct(chance), Count(f.batch))
-            or string_format("about %d%% of %s in 8h", Pct(chance), Count(items))) },
+        { "l", "List at", dip and "" or M(sell) .. GREY .. "  " .. FM.FlipNextText(f) .. "|r", dip = dip and "list" or nil },
+        { "l", "Sells", dip and "" or (overOne and string_format("about %d%% of one listing (%s) in 8h", Pct(chance), Count(f.batch))
+            or string_format("about %d%% of %s in 8h", Pct(chance), Count(items))), dip = dip and "sells" or nil },
         { "l", "Worst case", M(worst) .. GREY .. (dip and "  the price does not come back"
             or ("  what does not sell, later at 85%" .. (overOne and "; beyond one listing at half" or ""))) .. "|r" },
         { "l", "Profit per item", M(m) .. GREY .. "  at the list price|r" },
@@ -3402,6 +3493,7 @@ local function EvaluateFlip(c)
     if capText then pick.reasons[#pick.reasons + 1] = { "n", capText, GREY } end
     pick.reasons[#pick.reasons + 1] = LiveNote(pick, confirmed and "confirmed" or nil, live)
     for _, note in ipairs(notes) do pick.reasons[#pick.reasons + 1] = { "n", note, ORANGE } end
+    if dip then FM.SetPickDepth(pick, f.depth) end
     return pick
 end
 
@@ -6014,7 +6106,8 @@ end
 
 -- A frozen pick in a plan being made (FM.ComputePicks): a copy of the one you froze (the saved one stays as it is) with
 -- its place (frozenPos), the row of its item in this pass for the market numbers its tooltip shares with the row's tab
--- and a flip's newest search (FM.FlipLiveState: gone or confirmed; its numbers stay as frozen). candidates: the pass's
+-- and a flip's newest search (FM.FlipLiveState: gone or confirmed; its buy stays as frozen, a Dip's wait is counted again
+-- on it, FM.FlipRecount). candidates: the pass's
 function FM.FrozenPassPick(e, candidates)
     local p = FM.FrozenCopy(e.pick)
     if type(p) ~= "table" or p.key ~= e.key then return nil end
@@ -6032,6 +6125,7 @@ function FM.FrozenPassPick(e, candidates)
             for i, line in ipairs(type(p.reasons) == "table" and p.reasons or EMPTY) do
                 if type(line) == "table" and line.live then p.reasons[i] = LiveNote(p, state, live, have, need) end
             end
+            if state == "confirmed" then FM.FlipRecount(p, live, have, need) end
         end
     end
     return p

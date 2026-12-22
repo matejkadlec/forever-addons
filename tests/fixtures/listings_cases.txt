@@ -5,12 +5,14 @@
 #
 #   case <name>
 #   post <ago> <key> <units> <unit price> <hours 2|8|24> <kind i|c> [auction ID]
-#   event <osold|opart|ocancel|ogone> <key> <ago> <units> <buyout> <auction ID|-> <ago of the list before|-> [s]
+#   event <osold|opart|ocancel|ogone> <key> <ago> <units> <buyout> <auction ID|-> <ago of the list before|-> [s [nth [mail ago]]]
 #   mail <key> <ago> <total>                       a sale mail of one unit
 #   expiry <key> <ago> [count]                     an expiry mail ("item:<key> (count)")
 #   list <ago> [aid:key:units:buyout:status:secondsLeft ...]   your auction list, read then
 #   expect <key> <n> sold <units> expired <units> cancelled <units> open <0|1>   the n-th post of the key, in log order
-#   notice <ago> <auction ID>                      the AH's word that an auction sold (FRV-638)
+#   notice <ago> <auction ID> [expired]            the AH's word that an auction sold, or ran out (FRV-638, FRV-826)
+#   mend <sold> <gone> <dropped> <kept>            the one-time repair of the cancel lines runs first (FM.RepairCancels,
+#                                                  mend_cancels; FRV-826): the lines made sales, made ends, dropped, kept
 #   proven <key> <units> <ranOut 0|1> sold72 <units> [pace <units a day, rounded>]
 
 case commodity-false-sold-lines
@@ -223,3 +225,66 @@ notice 30 d1
 notice 30 d2
 expect 2997 1 sold 0 expired 0 cancelled 0 open 1
 proven 2998 1 1 sold72 1 pace 12
+
+case sales-and-expiries-logged-as-cancels
+# FRV-826: until 1.214.0 each sale and expiry while online left a cancel line next to the AH's word. 3 boots, the first
+# two sold (the word before and after the line), the third cancelled; 21 sold in two parts; 10 that ran out; 15 of which
+# some sold a minute before the cancel of the rest: one word takes one line, the one of its own minute first
+post 600 880 3 1000 8 i b1
+notice 500 b1
+event ocancel 880 500 1 1000 b1 590
+event ocancel 880 450 1 1000 b2 590
+notice 450 b2
+event ocancel 880 400 1 1000 b3 590
+post 600 881 21 500 8 c c1
+event ocancel 881 500 21 500 c1 590
+notice 500 c1
+notice 480 c1
+event ocancel 881 479 21 500 c1 600
+post 600 882 10 500 8 c d1
+notice 120 d1 expired
+event ocancel 882 120 10 500 d1 130
+expiry 882 118 10
+post 600 883 15 500 8 c e1
+notice 500 e1
+event ocancel 883 500 15 500 e1 590
+event ocancel 883 499 12 500 e1 590
+list 30
+mend 2 1 3 2
+expect 880 1 sold 2 expired 0 cancelled 1 open 0
+expect 881 1 sold 21 expired 0 cancelled 0 open 0
+expect 882 1 sold 0 expired 10 cancelled 0 open 0
+expect 883 1 sold 3 expired 0 cancelled 12 open 0
+
+case a-cancel-line-another-line-tells-of
+# the same sale in the sold row of the next list, the same end in the list after it: the cancel line goes, nothing twice
+post 600 884 1 2000 8 i f1
+notice 500 f1
+event ocancel 884 500 1 2000 f1 590
+event osold 884 499 1 2000 f1 590 s 1 440
+post 600 885 4 500 8 c g1
+event ocancel 885 120 4 500 g1 130
+notice 120 g1 expired
+event ogone 885 119 4 500 g1 130
+list 30
+mend 0 0 2 0
+expect 884 1 sold 1 expired 0 cancelled 0 open 0
+expect 885 1 sold 0 expired 4 cancelled 0 open 0
+
+case commodity-sold-rows-of-the-lists
+# FRV-826: 10 posted 2h ago, the lists showed two sold rows of 4 (the first one's line written again after a list that
+# lacked it: the same mail time) and a part of 2 whose row was gone: sold out before its 8 hours are over, your units
+# ran out. Another of 10 with one sold row of 4, its line written twice as well, runs on
+post 120 886 10 500 8 c h1
+event osold 886 90 4 500 h1 100 s 1 40
+event osold 886 80 4 500 h1 90 s 1 41
+event osold 886 70 4 500 h1 80 s 2 20
+event opart 886 60 2 500 h1 70
+post 120 887 10 500 8 c k1
+event osold 887 90 4 500 k1 100 s 1 40
+event osold 887 80 4 500 k1 90 s 1 41
+list 50
+expect 886 1 sold 10 expired 0 cancelled 0 open 0
+expect 887 1 sold 4 expired 0 cancelled 0 open 1
+proven 886 10 1 sold72 10
+proven 887 4 0 sold72 4
