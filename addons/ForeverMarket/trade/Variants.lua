@@ -299,7 +299,9 @@ end
 -- Your auctions of a variant, all your characters', that the latest snapshot counts among the listings of others when it is
 -- the Battle.net feed's, which cannot tell them (a deep scan leaves them out; FRV-911): { [price] = auctions }. From the
 -- last read of each character's auctions: those that still ran at the snapshot, less those posted after it. One you
--- cancelled or sold since is still in the snapshot: the most auctions any read showed this session count
+-- cancelled or sold since is still in the snapshot: the most auctions any read showed this session count. Those that
+-- ended before the snapshot was imported are in no read of the session, only in the log of events, which does not tell
+-- their variant: second value = the prices of the item's auctions that ended after the snapshot ({ [price] = true })
 local inFeed = { n = {} } -- of = the snapshot, n = { ["key/bonus"] = { ["char:price"] = { price, auctions } } }
 function FM.OwnInFeed(key, bonus)
     local r = FM.HouseR()
@@ -311,6 +313,19 @@ function FM.OwnInFeed(key, bonus)
         local t = FM.Unstamp(f[1])
         if not t or t <= last.t then break end
         if f[3] == key then later[#later + 1] = f end
+    end
+    local ended, events = {}, type(r.events) == "table" and r.events or {}
+    for i = #events, 1, -1 do
+        local f = FM.Split(events[i], ",")
+        local t, kind = FM.Unstamp(f[1]), f[3]
+        -- (a stamp is the start of its minute; a mail's line carries its sent time: it does not end the walk)
+        if t and t + 60 <= last.t and kind ~= "mexpired" and kind ~= "mcancelled" then break end
+        if t and t + 60 > last.t and f[4] == key and (kind == "ocancel" or kind == "osold" or kind == "ogone") then
+            local after = false -- posted after the snapshot: not in it
+            for _, p in ipairs(later) do after = after or (f[7] ~= nil and f[7] ~= "" and p[8] == f[7]) end
+            local price = FM.Dec(f[6])
+            if price and not after then ended[price] = true end
+        end
     end
     local id = key .. "/" .. bonus
     local most = inFeed.n[id] or {}
@@ -335,7 +350,7 @@ function FM.OwnInFeed(key, bonus)
     end
     local own = {}
     for _, e in pairs(most) do own[e[1]] = (own[e[1]] or 0) + e[2] end
-    return own
+    return own, ended
 end
 
 -- What the latest snapshot tells, as Searched (nil without gear data of the item). atLeast: a listing of the variant

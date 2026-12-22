@@ -23,7 +23,8 @@
 --     from the read): per variant from a search, the cheapest of each variant with its count from the snapshot ("+");
 --     not judged without the variant, nor while listings of an unknown variant lie under your price and none of yours
 --   * the Battle.net feed's snapshot counts your own auctions of a variant too (FRV-911): they are taken out, of every
---     character, also one cancelled since; behind your own cheaper one others stay "?", never undercut
+--     character, also one cancelled since; behind your own cheaper one others stay "?", never undercut. So does a
+--     cheapest at the price of yours that ended before the snapshot was imported (a /reload), whose variant no log tells
 --   * Total = your running units of the item; the footer counts running, undercut, sold and expired rows
 --   * a row keeps its id when a post or a read comes; a full search redraws the tab only for an item you have running
 --   * a line a read logged twice counts once (scan/Worth.lua's rules); Profit from what the units left your bags with
@@ -599,6 +600,33 @@ H.test("auctions: a variant in the Battle.net feed's snapshot: your own auctions
     w.Own("Tester", 1, { 2, 1500 }, { 3, 1400 })
     w.Seen("api", 1400, 2)
     H.same(w.Row(2), { "true", "1 (1)", "0", "1400", true }, "somebody's 14s was there before you matched it")
+
+    -- the 14s one ended after the snapshot, before the login that imported it: no read of this session ever showed it
+    local UNKNOWN, YES = { "nil", "?", "nil", "nil", false }, { "true", "1 (1)", "0", "1400", true }
+    local function Ended(kind, ago, char, aid)
+        w = World()
+        Post(w.r, 60, SWORD, 1, 1500, "3", "i", 2)
+        w.Own("Tester", 3, { 2, 1500 })
+        w.Seen("api", 1400, 2)
+        w.r.events[#w.r.events + 1] = table.concat({ Ago(ago), char or "Tester", kind, SWORD, B(1), B(1400), B(aid or 1), Ago(70) }, ",")
+        -- a mail's line carries the time it was sent
+        w.r.events[#w.r.events + 1] = table.concat({ Ago(200), "Tester", "mcancelled", "Short Sword" }, ",")
+        return w.Row(2)
+    end
+    for _, kind in ipairs({ "ocancel", "osold", "ogone" }) do H.same(Ended(kind, 8), UNKNOWN, kind .. ": may be yours") end
+    H.same(Ended("ocancel", 8, "Alt"), UNKNOWN, "another character's")
+    H.same(Ended("ocancel", 10), UNKNOWN, "in the snapshot's own minute")
+    says, row = w.Row(2)
+    tip = Tip()
+    w.FM.AuctionsTooltipLines(tip, row)
+    H.eq(Has(tip, "as an auction of yours that has ended since"), true, "the tooltip says why")
+    H.same(Ended("ocancel", 11), YES, "it ended before the snapshot: the 14s one is somebody's")
+    Ended("ocancel", 3, nil, 5)
+    Post(w.r, 5, SWORD, 1, 1400, "3", "i", 5)
+    H.same(w.Row(2), YES, "posted and cancelled after the snapshot: not in it")
+    Ended("ocancel", 8)
+    w.Seen("api", 1300, 3)
+    H.same(w.Row(2), { "true", "1+ (1+)", "0", "1300", true }, "somebody's 13s is under yours")
 end)
 
 H.test("auctions: the tooltip of a running auction without any full view of the AH says so", function()

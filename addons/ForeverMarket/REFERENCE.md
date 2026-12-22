@@ -4861,7 +4861,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     searches it on the Auction House's own Buy tab instead (1.186, FRV-738): one item by its name in the search box,
     several as one list, the Buy tab shown. The menu's entry is greyed away from the AH, with the
     Buy tab hidden, or with nothing to buy at the AH. Two "of the ..." variants of one item are two rows, each with its
-    own listings. A pick's numbers follow the plan as on Plan while the plan shown has the pick (1.225.2, FRV-897): what the
+    own listings. A pick's numbers follow the plan as on Plan while the plan shown has the pick (1.225.3, FRV-897): what the
     sniper or Blizzard's own buy window bought for it leaves the Need too. All others are the numbers it was sent with, less what
     you buy from this list
   * **Your own lists** (1.206, FRV-500; `trade/BuyLists.lua`, `ui/BuyLists.lua`): under the tab's own lists, by name with their
@@ -5320,9 +5320,11 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
     each variant and how many there are ("1+" when more of it may lie under your price). "?" until the read told your
     auction's variant (an auction posted since: the read after it), and while listings whose variant is not known yet
     lie under your price and none of yours does (the Undercut scan tells). The Battle.net feed's snapshot counts your own
-    auctions too (every character's); they are taken out by the last reads of your auctions (1.225.2, FRV-911,
-    `FM.OwnInFeed`), one you cancelled since included. When your own is the variant's cheapest and the count says that
-    others list it, a dearer one of yours reads "?", never undercut: the snapshot does not tell their price
+    auctions too (every character's); they are taken out by the last reads of your auctions (1.225.3, FRV-911,
+    `FM.OwnInFeed`). When your own is the variant's cheapest and the count says that others list it, a dearer one of yours
+    reads "?", never undercut: the snapshot does not tell their price. So it does while the cheapest has the price of an
+    auction of yours of the item that was cancelled, sold or gone after the snapshot: the log of events does not tell that
+    one's variant
   * Its name has the "of the ..." (1.191, FRV-744; `FM.VariantName`: the client's name of the item string with the
     auction's bonus IDs) once a read of your auctions told it, else from the AH's notification of its end; the table's
     search finds it ("eagle"), as on Sell

@@ -144,8 +144,9 @@ end
 
 -- A variant's levels of the feed's snapshot ({ cheapest, 1, 1, auctions } per context of the variant) without your own
 -- auctions, which it counts too (own: FM.OwnInFeed; FRV-911). Its cheapest yours and no other auction left: the level goes.
--- Others left: their price is not told, only that it is not under yours (level.mine)
-local function WithoutOwn(levels, own)
+-- Others left: their price is not told, only that it is not under yours (level.mine). A cheapest at the price of one of
+-- your auctions that ended since (ended: its second value) can be that one, of this variant or not: level.mine = "ended"
+local function WithoutOwn(levels, own, ended)
     local prices = {}
     for price in pairs(own) do prices[#prices + 1] = price end
     table_sort(prices)
@@ -171,6 +172,7 @@ local function WithoutOwn(levels, own)
     end
     local out = {}
     for _, level in ipairs(levels) do
+        if ended[level[1]] then level.mine = level.mine or "ended" end
         if level[4] > 0 then out[#out + 1] = level end
     end
     return out
@@ -253,14 +255,15 @@ local function Market(row, view)
     row.view = view
     if not view or view.t < row.posted then return end
     local ahead, auctions, tied, plus, top = 0, 0, 0, false, nil
-    local lowest, hidden
+    local lowest, hidden, ended
     for _, level in ipairs(view.levels) do
         top = level[1]
         local mine = level.mine and level[1] < row.unit
         if not mine then lowest = lowest or level[1] end
         if mine then
             -- your own cheaper one: the others' prices are somewhere above it
-            hidden, plus = hidden or level[1], true
+            if not hidden then hidden, ended = level[1], level.mine == "ended" end
+            plus = true
         elseif level[1] < row.unit then
             ahead = ahead + level[2]
             if auctions and level[3] then auctions = auctions + level[3] else auctions = nil end
@@ -285,7 +288,7 @@ local function Market(row, view)
         plus = true
     end
     if hidden and ahead == 0 then
-        row.hiddenUnder = hidden
+        row.hiddenUnder, row.hiddenEnded = hidden, ended or nil
         return
     end
     row.ahead, row.aheadAuctions, row.tied, row.aheadPlus = ahead, auctions, tied, plus or nil
@@ -768,7 +771,7 @@ FM.AUCTIONS_COLUMNS = {
         sort = function(r) return r.unit end },
     { title = "Units", tip = "Units: of this auction (a running one: what is left of it). All your running units of the item are in the row tooltip.", width = 45,
         text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
-    { title = "Undercut", tip = FM.GuideWordTip("undercut", "An item with \"of the ...\" variants is judged on your auction's variant only. \"?\": no full view since you posted it, listings whose variant is not known are under your price, or the Battle.net feed names only your own cheaper auction and others may be behind it. Grey: the view is over an hour old (the tooltip says how old)."), -- Undercut and Ahead start with their words of the help page (core/Guide.lua, FRV-449)
+    { title = "Undercut", tip = FM.GuideWordTip("undercut", "An item with \"of the ...\" variants is judged on your auction's variant only. \"?\": no full view since you posted it, listings whose variant is not known are under your price, or the Battle.net feed names only your own cheaper auction (or one at the price of yours that ended since) and others may be behind it. Grey: the view is over an hour old (the tooltip says how old)."), -- Undercut and Ahead start with their words of the help page (core/Guide.lua, FRV-449)
         width = 65, text = function(r)
             return MarketText(r, r.undercut and (RED .. "Yes|r") or (GREEN .. "No|r"))
         end, sort = function(r)
@@ -912,6 +915,10 @@ function FM.AuctionsTooltipLines(tip, row, above)
             tip:AddLine(GREY .. "Listings whose \"of the ...\" is not known yet are under your price (from " ..
                 FM.FormatMoney(row.unknownUnder) .. ", " .. VIEW_NAME[view.source] .. " " .. FM.FormatAge(now - view.t) ..
                 " ago): whether they are of your variant cannot be told. The Undercut scan at the AH tells.|r", 1, 1, 1, true)
+        elseif row.hiddenEnded then
+            tip:AddLine(GREY .. "The cheapest of this \"of the ...\" in " .. VIEW_NAME[view.source] .. " " .. FM.FormatAge(now - view.t) ..
+                " ago costs " .. FM.FormatMoney(row.hiddenUnder) .. ", as an auction of yours that has ended since: whether it was yours, "
+                .. "and whether others are under this one, is not known. The Undercut scan at the AH tells.|r", 1, 1, 1, true)
         elseif row.hiddenUnder then
             tip:AddLine(GREY .. "Your own auction at " .. FM.FormatMoney(row.hiddenUnder) .. " is the cheapest of this \"of the ...\" in " ..
                 VIEW_NAME[view.source] .. " " .. FM.FormatAge(now - view.t) .. " ago, which tells no other price of it: whether others are "
