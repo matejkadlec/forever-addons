@@ -126,7 +126,7 @@ local function World(bags)
     api.CalculateCommodityDeposit = function(_, _, n) return n end
     api.CalculateItemDeposit = function() return 60 end
     local function Post(loc, _, units, price, buyout)
-        w.posted[#w.posted + 1] = { id = Slot(loc).id, link = Slot(loc).link, units = units, price = buyout or price }
+        w.posted[#w.posted + 1] = { id = Slot(loc).id, link = Slot(loc).link, units = units, price = buyout or price, bid = buyout and price or nil }
         return w.confirm == true
     end
     api.PostCommodity, api.PostItem = Post, Post
@@ -685,4 +685,43 @@ H.test("bag click: from any of our tabs FM Sell comes back with the item's row, 
     w.Wait(1)
     w.Give(2)
     H.eq(w.Page(), "ItemSellFrame", "from Blizzard's own page")
+end)
+
+---------------------------------------------------------------- the starting bid (FRV-810)
+
+H.test("FM Sell: the Bid box shows for an item sold per auction once the setting is on, empty for each row, locked with the bar", function()
+    local w = World()
+    local FM, env = w.FM, w.env
+    w.auctions[BAG], w.units[CLOTH] = { { 1, 4000, BAG_LINK } }, { { 100, 30 } }
+    w.OpenAH()
+    w.Open()
+    local bar = FM.sellState.bar
+    local function Select(id) FM.SellSelect(id) w.Wait(2) end
+    local function Typed(copper) -- the player types a bid; "" empties the boxes
+        env.MoneyInputFrame_ResetMoney(bar.bid)
+        if copper == 0 then bar.bid.copper:SetText("0") elseif copper ~= "" then env.MoneyInputFrame_SetCopper(bar.bid, copper) end
+        bar.bid.changed()
+        w.Wait(0.1)
+    end
+    Select(B)
+    H.same({ bar.bid:IsShown(), bar.bidLabel:IsShown() }, { false, false }, "off: no box")
+    FM.GetSettings().tableSellBid = true
+    w.Wait(0)
+    H.same({ bar.bid:IsShown(), bar.bidLabel:IsShown(), FM.MoneyInput.Empty(bar.bid), w.Button() }, { true, true, true, "Post" }, "on: empty, Post as before")
+    Typed(3999)
+    H.same({ w.Button(), Plain(bar.line:GetText()) }, { "Post (off)", "Bid: less than the price." }, "at the price")
+    Typed(0)
+    H.same({ w.Button(), Plain(bar.line:GetText()) }, { "Post (off)", "Bid: at least 1c, or empty." }, "0")
+    Typed("")
+    H.same({ w.Button(), FM.sellState.form.bid }, { "Post", nil }, "empty again")
+    Typed(2500)
+    H.same({ w.Button(), FM.sellState.form.bid, w.Box() }, { "Post", 2500, 3999 }, "under it; the price stays")
+    Select(C)
+    H.eq(bar.bid:IsShown(), false, "a stackable item: no box")
+    Select(B)
+    H.same({ bar.bid:IsShown(), FM.MoneyInput.Empty(bar.bid) }, { true, true }, "back: empty")
+    Typed(2500)
+    w.confirm = true
+    w.Post()
+    H.same({ w.posted[1].bid, w.posted[1].price, w.Button(), bar.bid.copper.enabled }, { 2500, 3999, "Confirm", false }, "posted with both; locked while Confirm waits")
 end)

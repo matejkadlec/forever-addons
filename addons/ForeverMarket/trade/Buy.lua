@@ -196,6 +196,18 @@ function FM.BuyNameSearch(text)
     return found
 end
 
+-- The items of exact names (any case): name in lower case -> key; false for a name two items share
+function FM.BuyNamedItems(texts)
+    local wanted, found = {}, {}
+    for _, text in ipairs(texts) do wanted[string_lower(text)] = true end
+    local r = FM.R and FM.R()
+    for key, name in pairs(r and type(r.names) == "table" and r.names or {}) do
+        local lower = type(key) == "string" and type(name) == "string" and string_lower(name)
+        if lower and wanted[lower] then found[lower] = found[lower] == nil and key end
+    end
+    return found
+end
+
 -- A row of the browse answer as an item of the list: one variant with the name the client gives its key
 local function BrowseItem(row)
     local item = { key = row.key, upTo = DropsTo(row.key) }

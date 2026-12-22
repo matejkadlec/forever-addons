@@ -2,7 +2,7 @@
 """The readers of ForeverMarket's plan log (R.plans) in addons/ForeverMarket/tools/fm_analyze.py against the lines of
 every format: since 1.103 (FRV-368) a line names the plan's Picks formula as its 12th field (the 11th, a flip's
 strategy, left empty for any other pick); a line before it has 10 or 11 fields and was ordered by score per gold
-(Maximize PPG, "ppg"); since 1.219 (FRV-830) a pick listed for 2h has a 13th field, "2". The plans report (_plans) and the flips report's reader (_plan_flips) read both. Standard library
+(Maximize PPG, "ppg"); since 1.220 (FRV-830) a pick listed for 2h has a 13th field, "2". The plans report (_plans) and the flips report's reader (_plan_flips) read both. Standard library
 only; run from the repository root (tests/run.sh).
 """
 import contextlib
@@ -47,7 +47,7 @@ LINES = [
     ",".join([T3, "Ada", "100", "craft", "5", "11000", "4900", "80", "2", "x", "", "pph"]),
     ",".join([T3, "Ada", "200", "stock", "4", "0", "900", "90", "3", "", "", "optimized"]),
 ]
-# 1.219: a 13th field for a pick listed for 2h; the same item for 8h in the plan before it
+# 1.220: a 13th field for a pick listed for 2h; the same item for 8h in the plan before it
 HOURS = [
     ",".join([T1, "Ada", "300", "craft", "10", "9000", "2000", "80", "1", "", "", "ppg"]),
     ",".join([T3, "Ada", "300", "craft", "10", "9000", "1500", "80", "1", "", "", "ppg", "2"]),

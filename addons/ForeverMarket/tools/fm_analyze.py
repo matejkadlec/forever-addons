@@ -2527,7 +2527,7 @@ def plan_formula(f):
 
 def plan_hours(f):
     """how long the pick of a plan log line (split on commas) lists for: 2 hours when its 13th field says so (FRV-830,
-    1.219), else 8, as every line before it"""
+    1.220), else 8, as every line before it"""
     return 2 if len(f) > 12 and f[12] == '2' else 8
 
 
@@ -3863,7 +3863,7 @@ def _plans(m, book, last):
             g[4] += sold
             rows.append(p)
     print('\nThe plan log (%d plans, %d picks): what you listed of each pick\'s item within 12h of its plan, and what '
-          'those listings sold within the length the pick lists for (2h or 8h; before 1.219 8h), by the Picks formula '
+          'those listings sold within the length the pick lists for (2h or 8h; before 1.220 8h), by the Picks formula '
           'each plan was made with (a plan before 1.103: ppg)'
           % (len(plans), len(rows)))
     table([[fo, k, '%dh' % h, part, n, done, b, '%.0f' % li, '%.0f' % so, '%.0f%%' % (100 * so / li) if li else '-']

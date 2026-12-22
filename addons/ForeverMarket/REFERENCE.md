@@ -259,7 +259,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     * **Your last 6 listings** "41 of 60 sold (68%)" (1.124, FRV-442; with one, **Your last listing** "3 of 10 sold
       (30%)"), while the item has a closed listing: what your last listings of it (up to 10) sold. A listing here is
       what the measurement of FRV-371 / FRV-399 calls a batch: your posts of the item for one length, 8h or 2h (2h since
-      1.219, FRV-829; an hour with both is two), within an hour of the first
+      1.220, FRV-829; an hour with both is two), within an hour of the first
       of them, all characters; a post cancelled within 2 hours of its post is left out (it was listed again, mostly
       cheaper: no "did not sell"), one cancelled later counts what it sold till then; 24h posts are left out.
       It counts once every post of it is over and its character's auction list was read after its end. Your listings
@@ -2294,14 +2294,14 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     batches of 8 or more units of items with fewer than 6 buyers in 8h, 58% for single units): "a first batch is 6
     (the buyers of a day; 10 would be more than they buy)" for 2 buyers of 8h. A commodity 6% of them and at
     most the settings panel's first batch share of C/24h (FRV-71). Half when the margin (the price after the cut,
-    less the cost of one unit) is under the deposit of one unit for the length the batch goes up for (since 1.219, FRV-830; the 8h
+    less the cost of one unit) is under the deposit of one unit for the length the batch goes up for (since 1.220, FRV-830; the 8h
     deposit until then: a margin between the two halves nothing when the length rule gives the whole batch 2h) ("Margin 1s 28c under the deposit 2s 05c: half,
     15"), twice for a commodity whose margin is 4 deposits of 8h or more ("Margin 3s 38c is 169 deposits (2c): twice,
     176"). At most the room on the AH (below) and 100 units of an item, 200 of a commodity; what you list on all
     your characters comes off. A batch under one craft or one unit is no pick, and the reason says why ("you list 70
     already (last seen 1h ago): one listing sells 55 (1.25 x the 44 you sold within 8h)", "a first batch is 3 (6% of
     the 50 buyers of 8h), one craft makes 5").
-  * Its length (1.219, FRV-830; `FM.PickListing`): a craft, a vendor resell or what you hold lists for 2h or 8h by the rule
+  * Its length (1.220, FRV-830; `FM.PickListing`): a craft, a vendor resell or what you hold lists for 2h or 8h by the rule
     Listing length (below) on the pick's own units, their margin (what you hold at what it cost you) and what you list
     already; never 24h, and 8h when its deposit or buyers are not known. A wait's is the one at its target. A batch that is
     whole only because it goes up for 2h keeps 2h with less gold than it asks for, unless no more than half of it is left
@@ -3665,7 +3665,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   (`row.depUnit`, `row.depHours`, `row.depWhy`; deposits from trade/Cost.lua). Until 1.215 it was the 8h deposit when 100+
   units circulate in 24h, else the 24h one. Before 1.13 only Picks counted deposits.
 * **Listing length** (1.216, FRV-828, measured in FRV-803 on the maintainer's posts; `FM.ListingLength` in trade/Calc.lua, one
-  rule for the picks' length (1.219, FRV-830), the Sell tab's Length, Min. price and the Expected result's waiting units): 2 or 8 hours, the one that brings more per
+  rule for the picks' length (1.220, FRV-830), the Sell tab's Length, Min. price and the Expected result's waiting units): 2 or 8 hours, the one that brings more per
   unit, E(L) = q(L) x m - (1 - q(L)) x d(L), as much from both 8h:
   * q(8h) = the share of one 8h listing that sells (`FM.SellShare`); q(2h) = 0.8 x that for an item sold per auction, 0.75 x
     for a commodity (`FM.SELL_2H`): 82% of an 8h item post's sales come in its first 2 hours, a commodity's 79% per post and
@@ -4130,7 +4130,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     "Undercut scan when the AH opens" (`undercutOnOpen`, on), "Check the plan's flips at the AH" (`flipCheck`, on; 1.188,
     FRV-729: off, `FM.FlipCheckTick` asks for nothing), "Show the FM: buttons on the Auction House window"
     (`ahButtons`, on), "Open the marketplace when the AH opens" (`openWithAH`, off) and under it "Close it with the AH"
-    (`closeWithAH`, off; those but the flips' 1.173, FRV-596); *Auto-refresh triggers* (on Picks until 1.198, FRV-765)
+    (`closeWithAH`, off; those but the flips' 1.173, FRV-596), "Open the Auction House on" (`ahOpensOn`, 1.219, FRV-809:
+    Blizzard's Buy, FM Buy, FM Sell, FM Auctions; a tab off in Settings > Tabs is greyed there and the AH then opens on
+    Blizzard's Buy, all of it greyed while Auctionator's tabs are used); *Auto-refresh triggers* (on Picks until 1.198, FRV-765)
     "Auto-refresh", the title bar's checkbox once more, and its ten triggers (the table under Auto-refresh, Picks);
     *Keybinds* the clicks on the marketplace's rows (`clicks`,
     1.182, FRV-710, see The clicks on a row); *Windows* "Marketplace
@@ -4144,7 +4146,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     item tooltips", `tooltip`, there until 1.150)
   * **Marketplace**: *Table* "Hide outlier rows (Craft, Flip)" (`tableNoOutliers`; "Input tooltips only while Shift is held",
     `tableShiftTips`, here until 1.150; "Ctrl+Alt+click an item: find it in the Items tab", `databaseClick`, until 1.197: now an
-    Inventory action of General > Keybinds), ""Sell tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
+    Inventory action of General > Keybinds), ""Sell tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab), "Starting bid on the Sell tab" (`tableSellBid`, off, 1.219, FRV-810, see Sell tab); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
     when "Profitable" is checked' and "Min. Flip profit", each "[x] [10] % of what one item costs"
     (`tableMinCraftPctOn`, `tableMinCraftPct` / `tableMinFlip...`, 0 to 999), "[ ] [g] [s] [c] per item"
     (`...AmountOn`, `...Amount`) and "When both are checked:" Min. higher value / Min. lower value / Min. sum of values
@@ -4758,7 +4760,11 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
 What to buy, with live prices that stay while you buy: since 1.217 (FRV-806) the tab "FM Buy" of the Auction House
 window (`ui/ah/BuyPage.lua`, a view of the marketplace's table), until 1.216 the first tab of the marketplace's Auction
 House group; below still "the Buy tab". With "Use Auctionator tabs on the auction house" (FRV-807) it is hidden and
-a row's click searches on Auctionator's Shopping tab. The design is the analysis FRV-493's (the maintainer uses only Auctionator's Shopping tab); nothing of
+a row's click searches on Auctionator's Shopping tab. While Auctionator's tabs are hidden, what another AddOn sends to its
+public searches (`Auctionator.API.v1.MultiSearch`, `MultiSearchExact`, `MultiSearchAdvanced`; hooked, 1.219, FRV-812) shows
+here (`FM.BuyShowSent`): the terms that are an item's exact name on the Selection list, named after the caller, a term's
+quantity as its Need; a single term that is none is searched by its text, of several the bar says how many were left out.
+The design is the analysis FRV-493's (the maintainer uses only Auctionator's Shopping tab); nothing of
 Auctionator's code is used. `trade/Buy.lua` holds the lists, the name search, the browse query, the history, the bar's
 numbers and the order of Check all; `ui/Buy.lua` the tab's columns, rows, row tooltip, texts, filter-row controls, the
 listings panel and the bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the
@@ -5060,7 +5066,7 @@ them).
     variant the search's first part did not show, from that part's last price up. An auction of yours with a bid price
     alone counts for nothing.
     Orange: the cheapest listing is under 80% of the usual price (the market is low today)
-  * Length = that of the item's pick on the Picks tab, one that lists now (1.219, FRV-830; `FM.PickHours`), else 2h or 8h by the
+  * Length = that of the item's pick on the Picks tab, one that lists now (1.220, FRV-830; `FM.PickHours`), else 2h or 8h by the
     rule Listing length (1.216, FRV-828; until then 8h when 100+ units circulate in 24h, else 24h)
     for the row's units at List at, with what they cost you and your units already listed (an "of the ..." variant's: your auctions of all
     the item's variants, as its buyers are; `FM.OwnListings`); or the
@@ -5111,7 +5117,8 @@ them).
   (1.182.2, FRV-726)
 * **The calls**, from the button's `OnClick` only, never from a timer or an event and never in combat:
   `C_AuctionHouse.PostCommodity(location, duration, units, unitPrice)` for a commodity, `PostItem(location, duration,
-  units, nil, buyout per item)` for anything else (`GetItemCommodityStatus` of the first stack's
+  units, bid, buyout per item)` for anything else (bid: nil, or with "Starting bid on the Sell tab" on what the bar's
+  Bid box holds, 1.219, FRV-810: 1c to under the price, else Post says why; `GetItemCommodityStatus` of the first stack's
   `ItemLocation:CreateFromBagAndSlot`, `IsSellItemValid(location, false)`). When it returns `needsConfirmation` the
   button reads "Confirm" and the next click calls `ConfirmPostCommodity` / `ConfirmPostItem` with the same arguments
   (1.72.3: only while that bag slot still holds the item with its units, `C_Item.DoesItemExist` / `C_Item.GetItemID` /
@@ -7059,7 +7066,7 @@ Picks skip).
   grows at its end: the auction ID a moment after
   the post, then both deposit fields together once the post is settled; without an auction ID its field is empty.
   Every reader takes the fields by their place from the start (`tools/fm_analyze.py` too)
-* `batches[key]` (1.124, FRV-442) `"t,n,s,q;..."`, `"t,n,s,q,h"` for a batch of 2h posts (h = 2, 1.219, FRV-829; every line
+* `batches[key]` (1.124, FRV-442) `"t,n,s,q;..."`, `"t,n,s,q,h"` for a batch of 2h posts (h = 2, 1.220, FRV-829; every line
   without it is of 8h posts): your last closed batches of the item, oldest first, at most 10 per
   item (FM.Enc numbers; the item tooltip's "Your last 6 listings"). A batch is your posts of the item for one length, 8h or 2h, on all
   characters within 60 minutes of the first of them: t = the minute of its first post, n = the units listed, s = the
@@ -7094,7 +7101,7 @@ Picks skip).
   11th field, its strategy: `under` (Underpriced), `buyout` (Buy-out, 1.79, FRV-279) or `dip` (`fm_analyze.py flips`
   reads it, FRV-139). Since 1.103 (FRV-368) every line has 12 fields: the 11th is empty for a pick that is no flip, the
   12th the plan's Picks formula (`ppg`, `optimized`, `pph`); a line without it is of a plan of Maximize PPG, and the
-  same plan with another formula is another plan to log. Since 1.219 (FRV-830) a pick listed for 2h has a 13th field, `2`; a
+  same plan with another formula is another plan to log. Since 1.220 (FRV-830) a pick listed for 2h has a 13th field, `2`; a
   line without it is of an 8h listing, and the same plan with another length is another plan to log
 * `dipWaits` (1.76, FRV-248) `{ ["key@character"] = { k, c, t, z, p, h, s, b } }`: the Dip picks of your plans, one entry
   per item and character, so units bought for one wait at its target after the item leaves the Flip tab: k = the
@@ -7112,7 +7119,7 @@ Picks skip).
   set (a flip's purchases count from then), the units of yours a craft listed with it, and for a vendor resell the
   units you held then, the most more of them seen since and how many of those it had when the last new plan kept it
   (`gotPlan`); since 1.178 (FRV-652) the plan's own total before your first number (`planAmount`, what Reset total
-  amount gives back; none for an item you added); since 1.219 (FRV-830) the length its listing got with your number (`hours`,
+  amount gives back; none for an item you added); since 1.220 (FRV-830) the length its listing got with your number (`hours`,
   2 or 8; none until a plan read it); since 1.104 (FRV-381) a pick added with Add item to Picks... has `added = true` and `prices`, your max
   price by AH material (`{ [key] = copper }`, a flip's its own item; older entries have neither), and since 1.110
   (FRV-386) `addedAt`, the time of its last Confirm, an Edit pick... too, which orders the added picks at one place
@@ -7185,7 +7192,7 @@ Picks skip).
   nameless one logged first, the second goes and the first gets its name; lines sent in the same minute pair first,
   then lines a minute apart; `mailSeen` is made again from the mended log. A bucket that 1.38.0 to 1.38.2 mended
   keeps its log and only gets its `mailSeen` made again
-* `owned[char]` = `{ t, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2, full, bonus, q, bids }`: status `s` = sold, its
+* `owned[char]` = `{ t, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2, full, bonus, q, bids, starts }`: status `s` = sold, its
   mail not sent yet (a stack sold in parts: a sold row per part, all with the auction's ID, next to its running
   rest); `v = 2` (1.38): a sold row's buyout per unit, like a running row's (lists without `v` hold the sale's total
   there); `full` (1.38.5): what `C_AuctionHouse.HasFullOwnedAuctionResults()` said of the list, 1 complete, 0 taken
@@ -7193,7 +7200,8 @@ Picks skip).
   "of the ..." of each running auction whose link was loaded (its sorted bonus IDs, "" for none); `q` (1.132,
   FRV-470) = when the last query of the list went out before it was read (0: none this session, missing before
   1.132); `bids` (1.210.5, FRV-755) = `aid,...`: the running auctions without a buyout, whose row holds the bid (missing
-  without any); secondsLeft 0 = the client did not tell
+  without any); `starts` (1.219, FRV-810) = `aid=bid,...`: the starting bid of each running auction with a buyout and no
+  bidder yet (missing without any); secondsLeft 0 = the client did not tell
 * `mailTakes` (1.39.1, FRV-108) `{ since, calls, ah, logged, gone }`: what the reads at the take-out calls saw since
   the first one, for checking in game that a call still finds its mail listed: the calls with the mailbox open, those
   on an AH mail, the AH mails first logged by the read at their own call, and the calls whose mail had already left the
@@ -7597,7 +7605,7 @@ hold, the analysis behind its constants (FRV-111, FRV-115; the Confluence page
 - the batch constants: the value that earns the most per resample (views nothing more and middle), and the measured
   shares that sell (your proven listings, days of stock of others); the wait table and the materials threshold rest
   on the price dips and are not part of it (`waits` measures them)
-- your batches (1.125, FRV-445: your posts of one item and one length, 8h or 2h (2h since 1.219, FRV-829), within 60 minutes of the
+- your batches (1.125, FRV-445: your posts of one item and one length, 8h or 2h (2h since 1.220, FRV-829), within 60 minutes of the
   first, closed, without a cancel,
   as FRV-371 measured them for Picks' share that sells, FRV-441): the units sold by the load (the batch's units and
   yours of the item listed before it against its buyers of 8h) for items and commodities, and for items by the price

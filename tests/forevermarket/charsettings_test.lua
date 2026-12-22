@@ -553,6 +553,7 @@ H.test("scope: every key of FM.DEFAULTS is the scope's, a character's filter or 
         undercutOnOpen = true, flipCheck = true, ahButtons = true, openWithAH = true, closeWithAH = true, snipeReopen = true,
         -- the windows' scale (FRV-597), the Sell tab's length (FRV-599), the dates (FRV-600)
         scaleMarket = true, scaleSniper = true, tableSellLength = true, dateFormat = true,
+        ahOpensOn = true, tableSellBid = true, -- the page the AH opens on (FRV-809), the Sell tab's Bid box (FRV-810)
         farmDropTables = true } -- "Use Forever Drop Tables Data" (FRV-699): what another AddOn adds, for every character
     local unsorted = {}
     for key in pairs(FM.DEFAULTS) do

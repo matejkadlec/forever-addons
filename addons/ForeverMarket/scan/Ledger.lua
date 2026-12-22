@@ -60,7 +60,8 @@ local _, FM = ...
 --            without q (before 1.132) counts as asked for when it was read. secondsLeft 0 = the client gave none
 --            (timeLeftSeconds is nilable): FM.OwnedRowEnds says how long such a row runs. bids (1.210.5, FRV-755) =
 --            "aid,..." the running auctions without a buyout, whose row holds the bid: no price of yours to list at
---            (FM.OwnCheapest); missing when there are none
+--            (FM.OwnCheapest); missing when there are none. starts (1.219, FRV-810) = "aid=bid,..." the starting bid of
+--            each running auction that has a buyout too and no bidder yet; missing when there are none
 -- R.mailVisit[char] (1.88.1, FRV-51) = when the character last opened a mailbox: AH mail that came before is taken
 
 local Enc, Dec = FM.Enc, FM.Dec
@@ -450,6 +451,14 @@ local function WordsSince(events, char, t)
     return words
 end
 
+-- Whether an auction of the client's list has a starting bid under its buyout that nobody has bid on (with a bidder
+-- bidAmount is the highest bid; "" is a bidder whose name the client has not loaded)
+local function StartingBid(info)
+    local bid, buyout, bidder = info.bidAmount, info.buyoutAmount, info.bidder
+    if FM.IsSecret(bid) or FM.IsSecret(buyout) or FM.IsSecret(bidder) then return false end
+    return type(bid) == "number" and type(buyout) == "number" and bid >= 1 and bid < buyout and bidder == nil
+end
+
 -- full: what the client said of the list (1 complete, 0 taken after waiting for it in vain, nil it cannot tell)
 local function SnapshotOwned(full)
     local ah = C_AuctionHouse
@@ -466,6 +475,7 @@ local function SnapshotOwned(full)
     local entries = {}
     local bonus = {} -- "aid=bonusKey" of each auction whose link is loaded (its "of the ...", FRV-51)
     local bids = {} -- the running auctions without a buyout: the list holds their bid as the price (FRV-755)
+    local starts = {} -- "aid=bid" of the running auctions with a starting bid under their buyout (FRV-810)
     local current, currentSold = {}, {}
     for i = 1, n do
         local info = ah.GetOwnedAuctionInfo(i)
@@ -495,6 +505,8 @@ local function SnapshotOwned(full)
                     currentSold[#currentSold + 1] = entry
                 elseif info.buyoutAmount == nil then
                     bids[#bids + 1] = aid
+                elseif StartingBid(info) then
+                    starts[#starts + 1] = aid .. "=" .. Enc(info.bidAmount)
                 end
                 if not current[aid] or (current[aid].status == "s" and status ~= "s") then current[aid] = entry end
                 entries[#entries + 1] = table_concat({ aid, key, entry.qty, entry.buyout, status, Enc(entry.left) }, ":")
@@ -607,7 +619,8 @@ local function SnapshotOwned(full)
     -- keeps the time of the query before it, so a post made since is not taken for ended
     local asked = FM.AHTrafficSentAt and FM.AHTrafficSentAt("owned") or 0
     r.owned[char] = { t = now, list = table_concat(entries, ","), v = 2, full = full, bonus = table_concat(bonus, ","),
-        q = math.min(asked, now), bids = bids[1] and table_concat(bids, ",") or nil }
+        q = math.min(asked, now), bids = bids[1] and table_concat(bids, ",") or nil,
+        starts = starts[1] and table_concat(starts, ",") or nil }
     FM.listingsVersion = (FM.listingsVersion or 0) + 1 -- your listings changed (an input of the picks)
     if moved and FM.DataMoved then FM.DataMoved("sale") end
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- and the Auctions tab shows the read (FRV-136)

@@ -910,6 +910,7 @@ H.test("the Buy button: a blocked call turns buying off, the button opens the it
     H.same({ #ah.bids, ah.browsed }, { 1, { SWORD } }, "a search of the item, no more purchases")
 end)
 
+-- (scan/Auctionator.lua only hooks the three searches of Auctionator's API, FRV-812)
 H.test("only the search without the FM Buy tab uses Auctionator's search or changes Blizzard's page (FRV-503, FRV-738, FRV-807)", function()
     local found = {}
     for _, file in ipairs(FILES) do
@@ -920,7 +921,7 @@ H.test("only the search without the FM Buy tab uses Auctionator's search or chan
             if source:find(word, 1, true) then found[#found + 1] = file .. ": " .. word end
         end
     end
-    H.same(found, { "ui/AHButton.lua: MultiSearchExact", "ui/AHButton.lua: SetDisplayMode" }, "no other file")
+    H.same(found, { "scan/Auctionator.lua: MultiSearchExact", "ui/AHButton.lua: MultiSearchExact", "ui/AHButton.lua: SetDisplayMode" }, "no other file")
 end)
 
 ---------------------------------------------------------------- the lines selected by hand (FRV-756)

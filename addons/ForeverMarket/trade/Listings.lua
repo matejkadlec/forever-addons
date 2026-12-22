@@ -513,7 +513,7 @@ end
 -- as of t, your units listed before it; empty for a batch of the fill or one recorded over a day after t, when the
 -- records of then may be pruned), also for a 2h batch: what counts for it is that share times the 2h factor
 -- (FM.LengthShare), so the factor can be measured again; h = 2 for a 2h batch, no such field for an 8h one (as every
--- line before 1.219). A post cancelled within 2 hours of its post is left out with what it had sold (FRV-399:
+-- line before 1.220). A post cancelled within 2 hours of its post is left out with what it had sold (FRV-399:
 -- such posts were listed again, mostly cheaper: no "did not sell"); one cancelled later counts with what it had sold
 -- till then; a batch whose every post is left out is no batch. Closed = every post of it over (not open) and its
 -- character's auction list read after its end. Written when the listings record is built (Picks' pass), each batch once:
