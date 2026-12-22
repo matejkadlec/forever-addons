@@ -327,3 +327,17 @@ H.test("an entry tracked without bars: its timer runs, but no bar, sample or tes
     ns.SetEntries(state, state.entries)
     H.eq(#ns.ListBars(state, 90, true), 1, "with its bar again")
 end)
+
+H.test("a list of bars is filled again when it is given, with no bar of the time before (FRV-945)", function()
+    local ns = Load()
+    local hunter, entry = NewState(ns, "HUNTER")
+    ns.OnCast(hunter, entry, entry.spellIDs[1], 100)
+    ns.OnCast(hunter, entry, entry.spellIDs[1], 106)
+    local list = ns.ListBars(hunter, 107, false)
+    local first = list[1]
+    ns.DropFinished(hunter, 119)
+    H.eq(ns.ListBars(hunter, 119, false, list), list, "the same list")
+    H.eq(#list == 1 and list[1] == first and first.remaining, 5, "one hawk left, in the first bar's table")
+    H.same(ns.ListBars(hunter, 119, true, list), ns.ListBars(hunter, 119, true), "with samples as in a new list")
+    H.same(ns.ListBars(hunter, 119, false, list), ns.ListBars(hunter, 119, false), "and without them again")
+end)

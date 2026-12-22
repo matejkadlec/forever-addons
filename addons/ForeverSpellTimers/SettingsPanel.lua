@@ -790,7 +790,7 @@ local function BuildSealHelper(tab)
     Check(card, {
         name = "UnsealedWrath", label = "Enable Unsealed Wrath swing timer",
         tip = "In a fight: which seal to cast, and when to keep hitting. The two seals follow your "
-            .. "weapon's speed.",
+            .. "weapon's speed and the seals you have learned.",
         needs = IsCardUsable, Get = function() return ns.GetDB().unsealedWrath end, Set = ns.SetUnsealedWrath
     })
     DropdownRow(card, {
