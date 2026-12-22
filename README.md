@@ -152,6 +152,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
 
   - Small white texts by default; `Enable seal icon` shows or hides the icon
   - The cast text, the swing text and the last swing's text each have their own font, size (8 - 80), color (9 to click or any from the color picker) and effect: pulse, fade, blink, glow, bounce, shake or zoom in, on and on, once or 1 to 99 times, at five speeds. The settings show each text as it looks in a fight, `Reset to default` resets only these settings, after you confirm it
+  - It moves with the seal bar in Edit Mode as one object. Switch `Move with the seal bar` off to give it a highlight and a place of its own; switched on again, it goes back above the bar. `Reset Position` under it puts a text that stands apart back above the bar, after you confirm it
   - It comes and goes with the talent (respec, dual spec), follows a weapon change and works with the seal bar switched off too
   - In combat the game hides the Echo buff from AddOns, so there the helper counts your own swings that land (a miss, dodge or parry adds nothing). In a group a dodged swing can count as a hit when someone else hits your target at about the same moment; after the fight the buff itself is read again
 - **Hunter: Summon Hawk** (Beast Mastery talent). Up to 2 bars (only 2 hawks can be active at once), 18 seconds each
@@ -159,7 +160,9 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - The bars follow your casts, not the hawks themselves, so a hawk that leaves early keeps its bar until the time runs out
 - The bars drain like a channeled cast bar, the one that ends first is on top
 - Placed below the center of the screen by default; move them in Edit Mode (`Esc -> Edit Mode`): the bars get Blizzard's blue Edit Mode highlight (yellow while dragged) and sample bars, drag them anywhere, the position is saved right away
-  - With Edit Mode's `Snap to Elements` on, the bars snap to the horizontal center of the screen when dropped close to it (Blizzard's own snap distance); a red guide line shows when they will snap
+  - A Paladin with the talent Unsealed Wrath sees a sample of that helper's text there too; it is part of the bars' highlight, or has its own when it moves apart
+  - `Reset Position` in the settings puts the bars back, after you confirm it
+  - With Edit Mode's `Snap to Elements` on, what you drag snaps to the horizontal center of the screen when dropped close to it (Blizzard's own snap distance); a red guide line shows when it will snap
 - Adjustable width (60 - 400) and height (6 - 40) with sliders or by typing the number, optional spell icon; each spell can be switched off and has its own bar color
 - Slash commands:
   - `/fst` shows help

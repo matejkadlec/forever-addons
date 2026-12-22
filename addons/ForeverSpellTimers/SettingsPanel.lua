@@ -453,6 +453,19 @@ local function RowButton(card, x, def)
     })
 end
 
+-- Ask before something goes back to its default
+local function Ask(text, callback)
+    if StaticPopup_ShowCustomGenericConfirmation then
+        StaticPopup_ShowCustomGenericConfirmation({
+            text = text,
+            callback = callback,
+            acceptText = "Confirm",
+            cancelText = "Cancel",
+            referenceKey = NAME
+        })
+    end
+end
+
 --------------------------------------------------------------------------------
 -- The tab General
 --------------------------------------------------------------------------------
@@ -496,8 +509,12 @@ local function BuildGeneral(tab)
     AddControl({ Show = function() end, Enable = function(on) line:SetFontObject(on and FONT or FONT_OFF) end })
     position.y = position.y - LINE_ROW
     RowButton(position, 16, {
-        name = "ResetPosition", label = "Reset Position", width = 130, OnClick = ns.ResetPosition,
-        tip = "Moves the bars back to their first place, below the middle of the screen."
+        name = "ResetPosition", label = "Reset Position", width = 130,
+        OnClick = function()
+            Ask("Move the bars back to their first place?", ns.ResetPosition)
+        end,
+        tip = "Moves the bars back to their first place, below the middle of the screen, after you confirm it. The "
+            .. "Unsealed Wrath text goes with them while it moves with the seal bar."
     })
     RowButton(position, 156, {
         name = "Test", label = "Test Bars", width = 130, OnClick = ns.StartTest,
@@ -664,19 +681,6 @@ local function BuildTextGroup(card, kind, title)
         Choices("speed", ns.TEXT_SPEEDS, HasEffect)))
 end
 
--- Ask before the card's settings go back to their defaults
-local function AskReset()
-    if StaticPopup_ShowCustomGenericConfirmation then
-        StaticPopup_ShowCustomGenericConfirmation({
-            text = "Reset every Unsealed Wrath setting to its default?",
-            callback = ns.ResetSealHelper,
-            acceptText = "Confirm",
-            cancelText = "Cancel",
-            referenceKey = NAME
-        })
-    end
-end
-
 local function BuildSealHelper(tab)
     local card = Card(tab, "Unsealed Wrath")
     -- what the card is for, or why it does nothing here
@@ -706,11 +710,29 @@ local function BuildSealHelper(tab)
         tip = "The icon of the seal at the left of the text. Its edge is green when it is time to cast.",
         needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.showIcon end, Set = ns.SetSealIcon
     })
+    Check(card, {
+        name = "WithBar", label = "Move with the seal bar",
+        tip = "The text stands above the seal bar and moves with it in Edit Mode. Switched off, it has a place and a "
+            .. "highlight of its own there.",
+        needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.withBar end, Set = ns.SetWithBar
+    })
+    RowButton(card, 16, {
+        name = "ResetTextPosition", label = "Reset Position", width = 130,
+        OnClick = function()
+            Ask("Move the Unsealed Wrath text back above the seal bar?", ns.ResetSealHelperPosition)
+        end,
+        needs = function(db) return IsHelperOn(db) and not db.wrathHelper.withBar end,
+        tip = "Moves the text back above the seal bar, after you confirm it. For a text that does not move with the bar."
+    })
+    card.y = card.y - VALUE_ROW
     for _, kind in ipairs(ns.TEXT_KINDS) do
         BuildTextGroup(card, kind.key, kind.name)
     end
     RowButton(card, 16, {
-        name = "ResetUnsealedWrath", label = "Reset to default", width = 150, OnClick = AskReset, needs = IsCardUsable,
+        name = "ResetUnsealedWrath", label = "Reset to default", width = 150, needs = IsCardUsable,
+        OnClick = function()
+            Ask("Reset every Unsealed Wrath setting to its default?", ns.ResetSealHelper)
+        end,
         tip = "Resets the settings of this card only, after you confirm it."
     })
     card.y = card.y - VALUE_ROW
