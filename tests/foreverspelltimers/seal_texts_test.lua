@@ -124,3 +124,15 @@ H.test("saved settings: those of 2.1 get the defaults, chosen ones stay, broken 
     last.repeatCount, last.speed = 1, "fast"
     H.same(broken.last, last, "what is valid of a text stays")
 end)
+
+H.test("the place of its own: none by default, whole and in range, never half of one (FRV-845)", function()
+    local ns = Load()
+    local helper = ns.CleanSealHelper(nil)
+    H.eq(helper.withBar and helper.x == nil and helper.y == nil, true, "it moves with the bar")
+    for _, case in ipairs({ { 10.4, -20, 10, -20 }, { 10, nil, nil, nil }, { "far", 5, nil, nil }, { 9999, 5, nil, nil } }) do
+        helper = ns.CleanSealHelper({ withBar = false, x = case[1], y = case[2] })
+        H.eq(helper.withBar, false, "apart")
+        H.eq(helper.x, case[3], "x of " .. tostring(case[1]))
+        H.eq(helper.y, case[4], "y of " .. tostring(case[1]))
+    end
+end)

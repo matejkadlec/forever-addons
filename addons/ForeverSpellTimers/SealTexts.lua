@@ -113,9 +113,10 @@ local function DefaultText()
 end
 
 -- The helper's default settings, its on / off (unsealedWrath) apart: preCast ("Show cast text out of combat"),
--- showIcon ("Enable seal icon") and the look of each kind of text
+-- showIcon ("Enable seal icon"), withBar ("Move with the seal bar") and the look of each kind of text; x and y, its own
+-- place as an offset from the screen center, are only there once it stood apart from the bar
 function ns.DefaultSealHelper()
-    local helper = { preCast = false, showIcon = true }
+    local helper = { preCast = false, showIcon = true, withBar = true }
     for _, kind in ipairs(ns.TEXT_KINDS) do
         helper[kind.key] = DefaultText()
     end
@@ -139,6 +140,10 @@ function ns.CleanSealHelper(saved)
                 saved[key][option] = checked
             end
         end
+    end
+    saved.x, saved.y = ns.NormalizePosition(saved.x), ns.NormalizePosition(saved.y)
+    if not (saved.x and saved.y) then
+        saved.x, saved.y = nil, nil
     end
     return saved
 end

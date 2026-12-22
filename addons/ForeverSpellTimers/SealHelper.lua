@@ -32,7 +32,6 @@ local GAP = 4
 
 local helper = CreateFrame("Frame", "ForeverSpellTimersSealHelper", UIParent)
 helper:SetFrameStrata("MEDIUM")
-helper:SetClampedToScreen(true)
 helper:Hide()
 
 local styledText = ns.CreateStyledText(helper)
@@ -154,7 +153,8 @@ local function GetText()
     local step
     if inCombat then
         step = ns.NextSealStep(cycle, pair, activeSeal, now, weaponSpeed)
-    elseif ns.GetDB().wrathHelper.preCast and not activeSeal then
+    elseif (ns.GetDB().wrathHelper.preCast and not activeSeal) or ns.IsEditModeShown() then
+        -- in Edit Mode as a sample to see and to drag
         step = { action = "start", seal = pair.stack }
     else
         return nil
@@ -192,17 +192,47 @@ local function Restyle()
     ns.UpdateSealHelper()
 end
 
--- Follow the bars' size; the bars' frame keeps its place while it is hidden, so the helper stays above it
+-- The center of the place above the bars, as an offset from the screen center like the bars' own position
+local function GetPlaceAboveBars(db)
+    local height = ns.SealIconSize(db.height, db.wrathHelper.cast.size) + 4
+    return db.x, ns.NormalizePosition(db.y + (ns.barsHeight + height) / 2 + GAP) or db.y
+end
+
+-- Follow the bars' size and stand above them, or at a place of its own (FRV-845); the bars' frame keeps its place while
+-- it is hidden, so the helper stays above it
 function ns.LayoutSealHelper()
-    helper:SetWidth(ns.GetDB().width)
+    local db = ns.GetDB()
+    local settings = db.wrathHelper
+    helper:SetWidth(db.width)
     helper:ClearAllPoints()
-    helper:SetPoint("BOTTOM", ns.container, "TOP", 0, GAP)
+    if settings.withBar then
+        helper:SetPoint("BOTTOM", ns.container, "TOP", 0, GAP)
+    else
+        if not settings.x then
+            -- never moved: it stays where it was with the bars
+            settings.x, settings.y = GetPlaceAboveBars(db)
+        end
+        -- by its center: the height follows the kind of text
+        helper:SetPoint("CENTER", UIParent, "CENTER", settings.x, settings.y)
+    end
     Restyle()
 end
 
--- The room the helper takes above the bars, 0 while it is hidden
+local mover = ns.CreateMover(helper, "ForeverSpellTimersSealHelperOverlay", "Unsealed Wrath", function(x, y)
+    local settings = ns.GetDB().wrathHelper
+    settings.x = x or settings.x
+    settings.y = y or settings.y
+    ns.LayoutSealHelper()
+end)
+
+-- In Edit Mode the helper has an overlay of its own while it does not move with the bars
+function ns.RefreshSealMover()
+    mover:SetShown(ns.IsEditModeShown() and not ns.GetDB().wrathHelper.withBar)
+end
+
+-- The room the helper takes above the bars, 0 while it is hidden or stands elsewhere
 function ns.GetSealHelperHeight()
-    return helper:IsShown() and helperHeight + GAP or 0
+    return helper:IsShown() and ns.GetDB().wrathHelper.withBar and helperHeight + GAP or 0
 end
 
 -- The stacks run out by time; while bars are shown they refresh the helper
@@ -440,6 +470,22 @@ function ns.SetSealIcon(enabled)
     ns.GetDB().wrathHelper.showIcon = enabled and true or false
     Restyle()
     RefreshPage()
+end
+
+-- Move the helper with the bars or apart from them; it keeps its own place for the next time
+function ns.SetWithBar(enabled)
+    ns.GetDB().wrathHelper.withBar = enabled and true or false
+    ns.LayoutSealHelper()
+    ns.RefreshEditMode()
+    RefreshPage()
+end
+
+-- Put the helper that stands apart back above the bars; it still moves on its own
+function ns.ResetSealHelperPosition()
+    local settings = ns.GetDB().wrathHelper
+    settings.x, settings.y = nil, nil
+    ns.LayoutSealHelper()
+    print(ns.FormatMessage(ns.ADDON_PREFIX, "Unsealed Wrath position reset."))
 end
 
 -- Set one setting of one kind of text (SealTexts.lua)
