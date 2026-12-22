@@ -1054,6 +1054,29 @@ H.test("the seal meter: the opening swing counts, a cast in a swing's window mar
     H.same(fight.casts, { [20424] = 1, [20271] = 1 }, "the seal cast long before the fight is not its own")
 end)
 
+H.test("the seal meter: a swing in whose window the target dies is marked (FRV-870)", function()
+    local _, env = LoadMeter()
+    Fight(env, true)
+    SendSeal(env, RIGHTEOUSNESS)
+    env.clock = env.clock + 1
+    env.FireEvent("PLAYER_TARGET_DIED") -- by something else, long before the swing
+    Hit(env, 1)
+    env.clock = env.clock + 1
+    env.FireEvent("PLAYER_TARGET_DIED")
+    Hit(env, 0)
+    env.clock = env.clock + 0.2
+    env.FireEvent("PLAYER_TARGET_DIED")
+    -- the death told before the swing on one frame
+    env.clock = env.clock + 3
+    env.FireEvent("PLAYER_TARGET_DIED")
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    env.clock = env.clock + 1
+    Fight(env, false)
+    H.same(env.ForeverSpellTimersSealLog.fights[1].swings, { "4.0 righteousness landed h1",
+        "8.0 righteousness landed kill", "11.2 righteousness landed kill" }, "swings")
+end)
+
 H.test("the seal meter: what is told late still counts, also totals; the next fight ends that (FRV-848)", function()
     local _, env = LoadMeter()
     Fight(env, true)

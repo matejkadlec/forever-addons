@@ -83,10 +83,10 @@ end)
 
 H.test("a swing's text is read back", function()
     local ns = Load()
-    H.same(ns.ParseSwing("5.8 command landed r3:righteousness h4 cast"), { at = 5.8, seal = "command",
-        outcome = "landed", released = { righteousness = 3 }, holy = 4, hasCast = true }, "everything")
+    H.same(ns.ParseSwing("5.8 command landed r3:righteousness h4 cast kill"), { at = 5.8, seal = "command",
+        outcome = "landed", released = { righteousness = 3 }, holy = 4, hasCast = true, isKill = true }, "everything")
     H.same(ns.ParseSwing("8.7 none avoided"), { at = 8.7, seal = "none", outcome = "avoided", released = {}, holy = 0,
-        hasCast = false }, "the shortest")
+        hasCast = false, isKill = false }, "the shortest")
     H.eq(ns.ParseSwing("broken"), nil, "no swing")
 end)
 
@@ -153,6 +153,37 @@ H.test("the averages: damage per chance, Holy hits per release, the other spells
         others = { { spellID = 7, total = 200 }, { spellID = 20283, total = 100 } }
     }, "averages")
     H.eq(ns.SealAverages({}, WEAPON, GetName).white, nil, "nothing to divide")
+end)
+
+-- The chances of a fight that is this one swing: "righteousness command", "-" for a seal without any
+local function ChancesOf(text)
+    local ns = Load()
+    local swing = ns.ParseSwing(text)
+    local averages = ns.SealAverages({ Record({ swings = { text }, landed = { [swing.seal] = 1 },
+        released = swing.released, damage = { [6603] = 200 } }) }, WEAPON, GetName)
+    H.eq(averages.landed .. " " .. averages.white, "1 200", "the white hit landed: " .. text)
+    local function Of(key) return averages.seals[key] and averages.seals[key].chances or "-" end
+    return Of("righteousness") .. " " .. Of("command")
+end
+
+H.test("the swing that kills the target gives no chance to a seal with nothing left to hit (FRV-870)", function()
+    for text, expected in pairs({
+        -- the last swings of the maintainer's first log, whose fights do not tell the death
+        ["18.0 righteousness landed"] = "- -", ["15.4 command landed r3:righteousness h2"] = "2 -",
+        ["22.6 righteousness landed r2:command"] = "- -", ["19.0 righteousness landed r3:command h2"] = "1 3",
+        ["31.9 command landed"] = "- 1",
+        -- the death told
+        ["31.9 command landed kill"] = "- -", ["31.9 command landed h1 kill"] = "- 1",
+        ["9.0 none landed r2:command kill"] = "- -", ["9.0 righteousness landed r2:command kill"] = "- -",
+        -- a Holy hit killed it, not the white one: every seal had its chance, also one that did not hit
+        ["9.0 righteousness landed h1 kill"] = "1 -", ["9.0 righteousness landed r2:command h1 kill"] = "1 2",
+        ["9.0 righteousness landed r2:command h2 kill"] = "1 2", ["9.0 command landed r3:righteousness h3 kill"] = "3 1",
+        -- a normal swing
+        ["5.8 command landed r3:righteousness h3"] = "3 1", ["5.8 command landed r3:righteousness h4"] = "3 1",
+        ["8.7 righteousness landed r1:command h1"] = "1 1", ["8.7 righteousness landed h2 cast"] = "1 -"
+    }) do
+        H.eq(ChancesOf(text), expected, text)
+    end
 end)
 
 H.test("the averages look at the newest 100 fights with the weapon", function()
