@@ -45,7 +45,6 @@ local helperHeight = 0
 local cycle = ns.NewSealCycle()
 local isPaladin = false
 local hasTalent = false
-local inCombat = false
 local weaponSpeed = nil
 local weaponUnread = false -- a weapon is there but its speed could not be read yet
 local weaponCheck = 0 -- number of the newest check, older retries stop
@@ -267,26 +266,37 @@ function ns.GetSealStacks()
     return ns.GetAllStacks(cycle, GetTime())
 end
 
+-- What the conditions go by now (Conditions.lua), with the stacks that only the helper knows
+local function GetState(now)
+    local state = ns.GetConditionState()
+    state.hasStacks = pair ~= nil and ns.GetEchoStacks(cycle, pair.stack, now) > 0
+    return state
+end
+
+-- The next step of the cycle, in a fight and out of it
+local function GetStep(settings, now)
+    return ns.NextSealStep(cycle, pair, settings.switchAt, GetActiveSeal(now), now, weaponSpeed,
+        ns.ReleaseFrom(settings))
+end
+
 -- The text to show, its kind, its seal and its end with the time left ("" without one), nil for nothing
 local function GetText()
     if not IsAvailable() then
         return nil
     end
     local now = GetTime()
-    local activeSeal = GetActiveSeal(now)
     local settings = ns.GetDB().wrathHelper
     local step
-    if inCombat or (settings.keepStacks and ns.GetEchoStacks(cycle, pair.stack, now) > 0) then
-        -- a fight, or the stacks left after it (FRV-847)
-        step = ns.NextSealStep(cycle, pair, settings.switchAt, activeSeal, now, weaponSpeed)
-    elseif (settings.preCast and not activeSeal) or ns.IsEditModeShown() then
+    if ns.FindCondition(settings.conditions, GetState(now)) then
+        step = GetStep(settings, now)
+    elseif ns.IsEditModeShown() then
         -- in Edit Mode as a sample to see and to drag
         step = { action = "start", seal = pair.stack }
     else
         return nil
     end
     local seal = ns.CYCLE_SEALS[step.seal]
-    local line, kind, timeLeft = ns.DescribeSealStep(step, ns.GetSpellName(seal.spellIDs[1]) or seal.name, inCombat)
+    local line, kind, timeLeft = ns.DescribeSealStep(step, ns.GetSpellName(seal.spellIDs[1]) or seal.name, ns.IsInCombat())
     return line, kind, seal, timeLeft
 end
 
@@ -384,12 +394,12 @@ local TALENT_EVENTS = { "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_TALEN
     "ACTIVE_PLAYER_SPECIALIZATION_CHANGED" }
 -- Needed also without a pair: a weapon that could not be read in a fight is read at its end
 local WEAPON_EVENTS = { "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED" }
-local COMBAT_EVENTS = { "PLAYER_SWING", "PLAYER_REGEN_DISABLED", "PLAYER_DEAD", "ADDON_RESTRICTION_STATE_CHANGED" }
+local COMBAT_EVENTS = { "PLAYER_SWING", "PLAYER_DEAD", "ADDON_RESTRICTION_STATE_CHANGED" }
 
 -- Take the stacks from the buffs if the client shows them; returns whether it did
 local function TakeEchoes(now)
     local echoes = ReadEchoes()
-    local isRead = echoes ~= nil and ns.SetEchoes(cycle, echoes, now, inCombat)
+    local isRead = echoes ~= nil and ns.SetEchoes(cycle, echoes, now, ns.IsInCombat())
     echoSource = isRead and "read from the buff"
         or echoes and "counted, the client shows no buff" or "counted, the client hides the buff"
     return isRead
@@ -439,13 +449,19 @@ local function RefreshEvents()
     end
 end
 
+-- When the text shows is for its conditions to say (FRV-875); a fight's start and end come from there too
+local conditionConsumer = {
+    GetSettings = function() return ns.GetDB().wrathHelper.conditions end,
+    OnChange = function() ns.UpdateSealHelper() end
+}
+
 -- Bring the events and the display in step after the talent, the weapon or a setting changed
 local function Apply()
     RefreshEvents()
+    -- also without a weapon: it can be read or put on later in the same fight
+    ns.WatchConditions(conditionConsumer, IsWanted() and hasTalent)
     ns.RefreshSealMeter()
     if IsAvailable() then
-        -- the fight's start and end are not followed while there is nothing to help with
-        inCombat = InCombatLockdown() == true
         QueueEchoRead()
     end
     Restyle()
@@ -543,11 +559,7 @@ helper:SetScript("OnEvent", function(_, event, ...)
         ns.UpdateSealHelper()
     elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
         QueueEchoRead()
-    elseif event == "PLAYER_REGEN_DISABLED" then
-        inCombat = true
-        ns.UpdateSealHelper()
     elseif event == "PLAYER_REGEN_ENABLED" then
-        inCombat = false
         if weaponUnread and CheckWeapon(WEAPON_TRIES) then
             Apply()
         end
@@ -607,17 +619,21 @@ function ns.SetSwitchAt(stacks)
     RefreshPage()
 end
 
--- Show "Pre-cast ..." out of combat or not
-function ns.SetPreCast(enabled)
-    ns.GetDB().wrathHelper.preCast = enabled and true or false
-    Restyle()
+-- Set what the text says with Echo stacks and the wrong seal up (FRV-878)
+function ns.SetWrongSeal(value)
+    local settings = ns.GetDB().wrathHelper
+    settings.wrongSeal = ns.CleanWrongSeal(value) or settings.wrongSeal
+    ns.UpdateSealHelper()
     RefreshPage()
 end
 
--- Keep the text out of combat while Echo stacks are left, or not (FRV-847)
-function ns.SetKeepStacks(enabled)
-    ns.GetDB().wrathHelper.keepStacks = enabled and true or false
-    Restyle()
+-- Set one of the conditions under which the text shows (FRV-875): key as in Conditions.lua
+function ns.SetSealCondition(key, value)
+    value = ns.CleanCondition(key, value)
+    if value ~= nil then
+        ns.GetDB().wrathHelper.conditions[key] = value
+        ns.RefreshConditions()
+    end
     RefreshPage()
 end
 
@@ -718,7 +734,9 @@ function ns.PrintSealHelperDebug()
     end
     local now = GetTime()
     TakeEchoes(now)
-    local step = ns.NextSealStep(cycle, pair, ns.GetDB().wrathHelper.switchAt, GetActiveSeal(now), now, weaponSpeed)
+    local settings = ns.GetDB().wrathHelper
+    local step = GetStep(settings, now)
+    Print("Unsealed Wrath text:", ns.DescribeCondition(settings.conditions, GetState(now)))
     Print("Seal cycle:", string_format("%dx %s, then %s; next: %s", step.target, ns.CYCLE_SEALS[pair.stack].name,
         ns.CYCLE_SEALS[pair.release].name, (ns.DescribeSealStep(step, ns.CYCLE_SEALS[step.seal].name, true))))
     Print("Echo stacks:", string_format("%d, %s", step.stacks, echoSource))

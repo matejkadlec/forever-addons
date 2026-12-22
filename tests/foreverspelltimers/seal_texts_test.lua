@@ -5,7 +5,8 @@ local H = require("harness")
 -- of the numbers and how often an effect plays.
 
 local function Load()
-    return (H.LoadAddon("addons/ForeverSpellTimers", { "Spells.lua", "Core.lua", "SealCycle.lua", "SealTexts.lua" }))
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "Spells.lua", "Core.lua", "SealCycle.lua", "SealTexts.lua",
+        "Conditions.lua" }))
 end
 
 H.test("the texts: a cast in and out of a fight, the stacks so far, the last swing a kind of its own", function()
@@ -43,8 +44,8 @@ H.test("the defaults: the first draft's look, every text small, white and withou
     local ns = Load()
     local helper = ns.DefaultSealHelper()
     H.eq(helper.switchAt, 3, "3 stacks (FRV-856)")
-    H.eq(helper.preCast, false, "nothing out of a fight")
-    H.eq(helper.keepStacks, true, "but the stacks left after it (FRV-847)")
+    H.eq(helper.wrongSeal, 1, "release from 1 stack (FRV-878)")
+    H.same(helper.conditions, ns.DefaultConditions(), "the conditions (FRV-875)")
     H.eq(helper.showIcon, true, "the seal's icon")
     for _, kind in ipairs(ns.TEXT_KINDS) do
         H.same(helper[kind.key], { font = ns.DEFAULT_FONT, size = 15, color = { r = 1, g = 1, b = 1 }, effect = "none",
@@ -120,27 +121,77 @@ H.test("saved settings: those of 2.1 get the defaults, chosen ones stay, broken 
             paladinSeals = { enabled = false, color = { r = 1, g = 0, b = 0 } } } }, "everything else as it was")
 
     local mine = ns.DefaultSealHelper()
-    mine.preCast, mine.keepStacks, mine.showIcon = true, false, false
+    mine.conditions.inCombat, mine.conditions.afterCombatSeconds, mine.showIcon, mine.wrongSeal = false, 45, false, 2
     mine.swing = { font = "Fonts\\MORPHEUS.TTF", size = 20, color = { r = 0.1, g = 0.2, b = 0.3 }, effect = "shake",
         repeatMode = "custom", repeatCount = 12, speed = "verySlow" }
     local copy = ns.DefaultSealHelper()
-    copy.preCast, copy.keepStacks, copy.showIcon = true, false, false
+    copy.conditions.inCombat, copy.conditions.afterCombatSeconds, copy.showIcon, copy.wrongSeal = false, 45, false, 2
     copy.swing = { font = "Fonts\\MORPHEUS.TTF", size = 20, color = { r = 0.1, g = 0.2, b = 0.3 }, effect = "shake",
         repeatMode = "custom", repeatCount = 12, speed = "verySlow" }
     H.same(ns.CleanSealHelper(mine), copy, "chosen settings stay")
-    mine.keepStacks = nil
-    H.eq(ns.CleanSealHelper(mine).keepStacks, true, "2.3's settings get Keep showing stacks, on")
 
-    local broken = ns.CleanSealHelper({ preCast = "yes", keepStacks = 0, showIcon = 1, cast = 5,
+    local broken = ns.CleanSealHelper({ preCast = "yes", keepStacks = 0, conditions = 7, showIcon = 1, cast = 5,
         last = { font = 7, size = "big", color = { r = 1 }, effect = "spin", repeatCount = 0, speed = "fast" } })
-    H.eq(broken.preCast, false, "preCast")
-    H.eq(broken.keepStacks, true, "keepStacks")
+    H.same(broken.conditions, ns.DefaultConditions(), "conditions")
     H.eq(broken.showIcon, true, "showIcon")
     H.same(broken.cast, ns.DefaultSealHelper().cast, "a broken text")
     H.same(broken.swing, ns.DefaultSealHelper().swing, "a missing text")
     local last = ns.DefaultSealHelper().last
     last.repeatCount, last.speed = 1, "fast"
     H.same(broken.last, last, "what is valid of a text stays")
+end)
+
+H.test("the old switches move into the conditions once: preCast on is Always, keepStacks keeps its value (FRV-875)", function()
+    local ns = Load()
+    for _, case in ipairs({
+        -- preCast, keepStacks: always, stacksLeft
+        { true, true, true, true }, { false, true, false, true }, { true, false, true, false },
+        { false, false, false, false }, { nil, nil, false, true }
+    }) do
+        local name = tostring(case[1]) .. " " .. tostring(case[2])
+        local helper = ns.CleanSealHelper({ switchAt = 2, preCast = case[1], keepStacks = case[2], showIcon = false,
+            withBar = false, x = 5, y = 6, meter = false })
+        local expected = ns.DefaultSealHelper()
+        expected.switchAt, expected.showIcon, expected.withBar, expected.meter = 2, false, false, false
+        expected.x, expected.y = 5, 6
+        expected.conditions.always, expected.conditions.stacksLeft = case[3], case[4]
+        H.same(helper, expected, name .. ": everything else as it was")
+
+        -- what is chosen afterwards stays, also when 2.8 was used in between and wrote its two switches again
+        helper.conditions.always, helper.conditions.stacksLeft = not case[3], not case[4]
+        helper.preCast, helper.keepStacks = case[3], case[4]
+        expected.conditions.always, expected.conditions.stacksLeft = not case[3], not case[4]
+        H.same(ns.CleanSealHelper(helper), expected, name .. ": not moved again")
+        helper.conditionsMove, helper.preCast, expected.conditionsMove = 9, case[3], 9
+        H.same(ns.CleanSealHelper(helper), expected, name .. ": the mark of a newer version stays")
+    end
+end)
+
+H.test("With the wrong seal up: its choices follow Switch seals at, a saved number that it reached stacks again (FRV-878)", function()
+    local ns = Load()
+    for value = 1, 3 do
+        H.eq(ns.CleanSealHelper({ wrongSeal = value }).wrongSeal, value, "chosen: " .. value)
+    end
+    for _, value in ipairs({ 0, 4, 1.5, "2", true }) do
+        H.eq(ns.CleanSealHelper({ wrongSeal = value }).wrongSeal, 1, "broken: " .. tostring(value))
+    end
+    H.eq(ns.CleanSealHelper({ switchAt = 2 }).wrongSeal, 1, "2.8's settings")
+    local function Values(switchAt)
+        local list = {}
+        for i, choice in ipairs(ns.WrongSealChoices(switchAt)) do list[i] = choice.value end
+        return list
+    end
+    H.same(Values(3), { 1, 2, 3 }, "3 stacks")
+    H.same(Values(2), { 1, 3 }, "2 stacks")
+    for _, case in ipairs({
+        -- switchAt, saved, the choice that counts, the stacks to release from
+        { 3, 1, 1, 1 }, { 3, 2, 2, 2 }, { 3, 3, 3, math.huge }, { 2, 1, 1, 1 }, { 2, 2, 3, math.huge },
+        { 2, 3, 3, math.huge }, { 1, 1, 1, 1 }, { 1, 2, 1, 1 }, { 1, 3, 1, 1 }
+    }) do
+        local settings = { switchAt = case[1], wrongSeal = case[2] }
+        H.eq(ns.WrongSealChoice(settings), case[3], case[2] .. " with " .. case[1])
+        H.eq(ns.ReleaseFrom(settings), case[4], case[2] .. " with " .. case[1] .. ": from")
+    end
 end)
 
 H.test("Switch seals at: 1, 2 or 3 stay, saved settings without it or with anything else get 3 (FRV-856)", function()

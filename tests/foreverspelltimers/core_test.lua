@@ -8,7 +8,7 @@ local HAWK, HAWK_4 = 1293241, 1293527
 local COMMAND, FURY, COMMAND_HIT = 20375, 1311649, 20424
 
 local function Load()
-    return (H.LoadAddon("addons/ForeverSpellTimers", { "Spells.lua", "Core.lua", "SealTexts.lua" }))
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "Spells.lua", "Core.lua", "SealTexts.lua", "Conditions.lua" }))
 end
 
 -- A state that tracks the spells of one class

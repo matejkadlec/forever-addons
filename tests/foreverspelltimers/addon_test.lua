@@ -5,10 +5,11 @@ local H = require("harness")
 -- class and the slash command, and the Unsealed Wrath helper (FRV-833, FRV-834, FRV-846, FRV-847) with its seal meter (FRV-848). The client's answers
 -- are faked here; whether the live client gives them like this is the in-game test's job.
 
-local FILES = { "Spells.lua", "Core.lua", "SealCycle.lua", "SealLog.lua", "SealTexts.lua", "TextEffects.lua",
-    "EditMode.lua", "ForeverSpellTimers.lua", "SealHelper.lua", "SealMeter.lua", "FightReads.lua", "SettingsPanel.lua" }
-local HAWK, COMMAND, MIGHT = 1293241, 20375, 19740
+local FILES = { "Spells.lua", "Core.lua", "SealCycle.lua", "SealLog.lua", "SealTexts.lua", "Conditions.lua",
+    "TextEffects.lua", "EditMode.lua", "ForeverSpellTimers.lua", "ConditionState.lua", "SealHelper.lua", "SealMeter.lua", "FightReads.lua", "SettingsPanel.lua" }
+local HAWK, COMMAND, MIGHT, WISDOM = 1293241, 20375, 19740, 20166
 local NAMES = { [HAWK] = "Summon Hawk", [COMMAND] = "Seal of Command", [MIGHT] = "Blessing of Might",
+    [WISDOM] = "Seal of Wisdom",
     [21084] = "Seal of Righteousness", [1311649] = "Seal of Fury" }
 local SECRET = { "secret" }
 local RIGHTEOUSNESS, FURY, TALENT, ECHO = 21084, 1311649, 1310735, 1311704
@@ -46,6 +47,8 @@ local function AddWidgets(env)
         function frame:SetChecked(on) self.checked = on end
         function frame:GetChecked() return self.checked end
         function frame:HasFocus() return false end
+        -- a control's tooltip
+        function frame:HookScript(name, script) if name == "OnEnter" then self.scripts[name] = script end end
         function frame:GetObjectType() return kind end
         function frame:SetTextColor(r, g, b) self.color = { r, g, b } end
         function frame:SetFont(font, size) self.font, self.size = font, size return true end
@@ -113,6 +116,10 @@ local function Load(class, saved, prepare)
         env.IsInGroup = function() return env.isGrouped == true end
         env.UnitLevel = function() return 38 end
         env.UnitGUID = function() return "Player-1" end
+        -- env.instance: the type of the instance the player is in; env.dead, env.taxi: true, or SECRET for a hidden answer
+        env.IsInInstance = function() return env.instance ~= nil, env.instance or "none" end
+        env.UnitIsDeadOrGhost = function(unit) return unit == "player" and (env.dead or false) end
+        env.UnitOnTaxi = function(unit) return unit == "player" and (env.taxi or false) end
         env.InCombatLockdown = function() return env.fighting == true end
         -- env.isSilent: a client that does not call the buff hidden and yet shows none
         env.C_Secrets = { ShouldSpellAuraBeSecret = function() return env.fighting == true and not env.isSilent end }
@@ -396,7 +403,7 @@ H.test("Unsealed Wrath: the next step through a fight with hidden buffs, the buf
     env.echo = { 3, env.clock + 10 }
     Fight(env, false)
     H.eq(Helper(env), "Pre-cast Seal of Command", "the stacks left after the fight keep their step (FRV-847)")
-    ns.SetKeepStacks(false)
+    ns.SetSealCondition("stacksLeft", false)
     H.eq(Helper(env), nil, "without that nothing out of a fight, also while a seal runs")
     env.fighting = false
     env.FireEvent("PLAYER_REGEN_DISABLED")
@@ -547,7 +554,7 @@ H.test("Unsealed Wrath: Seal of Command's hit, told as a cast without SENT, is n
     H.eq(Now(env), "Keep hitting 1/3", "a stack, its change one tick late with the cast's end")
 end)
 
-H.test("Keep showing stacks out of combat: on by default, the step for the stacks left until they run out (FRV-847)", function()
+H.test("While stacks are left: on by default, the step for the stacks left until they run out (FRV-847)", function()
     local ns, env = LoadRet("Speed 2.80")
     local function At(clock)
         env.clock = clock
@@ -555,7 +562,7 @@ H.test("Keep showing stacks out of combat: on by default, the step for the stack
         env.ForeverSpellTimersSealHelper.scripts.OnUpdate()
         return FullHelper(env)
     end
-    H.eq(Control(env, "KeepStacks").checked, true, "on by default")
+    H.eq(Control(env, "StacksLeft").checked, true, "on by default")
     Fight(env, true)
     CastSeal(env, RIGHTEOUSNESS)
     for _ = 1, 2 do Swing(env, "WOUND") end
@@ -566,12 +573,12 @@ H.test("Keep showing stacks out of combat: on by default, the step for the stack
     Fight(env, false)
     H.eq(FullHelper(env), "Keep hitting 2/3 (12 seconds left)", "the fight is over, the stacks are left")
     H.eq(At(last + 10.5), "Keep hitting 2/3 (5 seconds left)", "it counts down")
-    Control(env, "KeepStacks").checked = false
-    Control(env, "KeepStacks").scripts.OnClick(Control(env, "KeepStacks"))
-    H.eq(ns.GetDB().wrathHelper.keepStacks, false, "saved")
+    Control(env, "StacksLeft").checked = false
+    Control(env, "StacksLeft").scripts.OnClick(Control(env, "StacksLeft"))
+    H.eq(ns.GetDB().wrathHelper.conditions.stacksLeft, false, "saved")
     H.eq(Helper(env), nil, "off: gone at once")
     ns.ResetSealHelper()
-    H.eq(Control(env, "KeepStacks").checked and Helper(env), "Keep hitting 2/3", "Reset to default brings it back")
+    H.eq(Control(env, "StacksLeft").checked and Helper(env), "Keep hitting 2/3", "Reset to default brings it back")
     H.eq(At(last + 15.1), nil, "gone when they run out")
     env.echo = { 3, env.clock + 9 }
     env.FireEvent("UNIT_AURA", "player", SECRET)
@@ -630,24 +637,249 @@ H.test("/fst debug timing: what the client tells and when the text follows, with
     H.eq(hunter.ForeverSpellTimersSettings.timingLog, nil, "no log")
 end)
 
-H.test("Unsealed Wrath: \"Pre-cast\" out of a fight when it is on and no seal is active", function()
-    local ns, env = LoadRet("Speed 3.50")
-    ns.SetPreCast(true)
-    H.eq(Helper(env), "Pre-cast Seal of Command", "the seal to start with")
-    env.echo = { 3, env.clock + 10 }
-    env.FireEvent("UNIT_AURA", "player", SECRET)
-    H.eq(Helper(env), "Pre-cast Seal of Command", "also with stacks left from the last fight")
-    CastSeal(env, COMMAND)
-    H.eq(Helper(env), nil, "the seal is up")
+H.test("Always: the cycle's next step out of a fight in every state, and the other conditions greyed (FRV-875)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    -- the client's word for the stacks and the seal that is up; seal: nil for none
+    local function State(seal, stacks)
+        env.clock = env.clock + 40
+        env.buffs = seal and { { env.clock, seal, env.clock + 30, 30 } } or {}
+        env.echo = stacks > 0 and { stacks, env.clock + 14 } or nil
+        env.FireEvent("UNIT_AURA", "player", SECRET)
+        return FullHelper(env)
+    end
+    H.eq(State(nil, 0), nil, "off by default")
+    ns.SetSealCondition("always", true)
+    for _, case in ipairs({
+        { nil, 0, "Pre-cast Seal of Righteousness" }, { WISDOM, 0, "Pre-cast Seal of Righteousness" },
+        { RIGHTEOUSNESS, 0, "Keep hitting 0/3" }, { RIGHTEOUSNESS, 2, "Keep hitting 2/3 (14 seconds left)" },
+        { RIGHTEOUSNESS, 3, "Pre-cast Seal of Command" }, { COMMAND, 2, "Hit to release 2 (14 seconds left)" },
+        { COMMAND, 0, "Pre-cast Seal of Righteousness" }
+    }) do
+        H.eq(State(case[1], case[2]), case[3], tostring(case[1]) .. " with " .. case[2])
+    end
+    for _, name in ipairs({ "InCombat", "AfterCombat", "AfterCombatSecondsInput", "StacksLeft", "InDungeon",
+        "InBattleground" }) do
+        H.eq(Control(env, name).isOn, false, name .. " is greyed")
+    end
+    H.eq(Control(env, "Always").isOn and Control(env, "InCombat").checked and Control(env, "InDungeon").checked, true,
+        "their values stay")
     Fight(env, true)
-    H.eq(Helper(env), "Keep hitting 0/3", "the fight")
-    env.buffs = {}
+    H.eq(Helper(env), "Cast Seal of Righteousness", "a fight")
     Fight(env, false)
-    env.clock = env.clock + 31
-    env.FireEvent("UNIT_AURA", "player", SECRET)
-    H.eq(Helper(env), "Pre-cast Seal of Command", "the seal has ended")
-    ns.SetPreCast(false)
+    ns.SetSealCondition("always", false)
     H.eq(Helper(env), nil, "switched off")
+end)
+
+H.test("In a dungeon, raid or battleground: also out of a fight by default, gone outside (FRV-875)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    for _, case in ipairs({ { "party", "inDungeon" }, { "raid", "inDungeon" }, { "pvp", "inBattleground" },
+        { "arena", "inBattleground" } }) do
+        env.instance = case[1]
+        env.FireEvent("PLAYER_ENTERING_WORLD")
+        H.eq(Helper(env), "Pre-cast Seal of Righteousness", case[1])
+        ns.SetSealCondition(case[2], false)
+        H.eq(Helper(env), nil, case[1] .. ": its condition is off")
+        ns.SetSealCondition(case[2], true)
+        env.instance = nil
+        env.FireEvent("ZONE_CHANGED_NEW_AREA")
+        H.eq(Helper(env), nil, "outside")
+    end
+    env.instance = SECRET
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    H.eq(Helper(env), nil, "a hidden answer")
+end)
+
+H.test("dead, as a ghost and on a flight path nothing shows, also with Always (FRV-875)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    ns.SetSealCondition("always", true)
+    H.eq(Helper(env), "Pre-cast Seal of Righteousness", "alive")
+    for _, case in ipairs({ { "dead", "PLAYER_DEAD", "PLAYER_UNGHOST" }, { "dead", "PLAYER_DEAD", "PLAYER_ALIVE" },
+        { "taxi", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED" } }) do
+        env[case[1]] = true
+        env.FireEvent(case[2])
+        H.eq(Helper(env), nil, case[2])
+        env[case[1]] = nil
+        env.FireEvent(case[3])
+        H.eq(Helper(env), "Pre-cast Seal of Righteousness", case[3])
+        -- the client's answer changes a moment after its event
+        env.FireEvent(case[2])
+        env[case[1]] = true
+        H.eq(Helper(env), nil, case[2] .. ", the answer late")
+        env.FireEvent(case[3])
+        env[case[1]] = nil
+        H.eq(Helper(env), "Pre-cast Seal of Righteousness", case[3] .. ", the answer late")
+        env[case[1]] = SECRET
+        env.FireEvent(case[2])
+        H.eq(Helper(env), "Pre-cast Seal of Righteousness", case[2] .. ", a hidden answer")
+        env[case[1]] = nil
+    end
+    ns.SetUnsealedWrath(false)
+    env.dead = true
+    ns.SetUnsealedWrath(true)
+    H.eq(Helper(env), nil, "read when the helper comes on")
+end)
+
+H.test("Keep showing after combat: the text leaves by a timer alone, a new fight, death and a loading screen (FRV-875)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    -- timers that run when their time has come
+    local timers = {}
+    env.C_Timer.After = function(delay, callback) timers[#timers + 1] = { at = env.clock + delay, run = callback } end
+    local function Wait(seconds)
+        env.clock = env.clock + seconds
+        local due, later = {}, {}
+        for _, timer in ipairs(timers) do
+            local list = timer.at <= env.clock and due or later
+            list[#list + 1] = timer
+        end
+        timers = later
+        for _, timer in ipairs(due) do timer.run() end
+        return Now(env)
+    end
+    local TEXT = "Pre-cast Seal of Righteousness"
+    local function EndFight()
+        Fight(env, true)
+        Wait(5)
+        Fight(env, false)
+        return Wait(0)
+    end
+    H.eq(EndFight(), nil, "off by default")
+    ns.SetSealCondition("afterCombat", true)
+    H.eq(Now(env), TEXT, "switched on right after the fight")
+    H.eq(EndFight(), TEXT, "the fight is over")
+    H.eq(Wait(29.9), TEXT, "29.9 s later")
+    H.eq(Wait(0.2), nil, "gone after 30 s, without any event")
+
+    EndFight()
+    Wait(20)
+    Fight(env, true)
+    Wait(15)
+    H.eq(Now(env), "Cast Seal of Righteousness", "a new fight inside that time")
+    Fight(env, false)
+    H.eq(Wait(29), TEXT, "its own 30 s")
+    H.eq(Wait(1.1), nil, "and their end")
+
+    ns.SetSealCondition("afterCombatSeconds", 1)
+    H.eq(ns.GetDB().wrathHelper.conditions.afterCombatSeconds, 5, "5 at least")
+    H.eq(EndFight(), TEXT, "5 s")
+    H.eq(Wait(5.1), nil, "are over")
+    ns.SetSealCondition("afterCombatSeconds", 60)
+    H.eq(Now(env), TEXT, "a longer time counts at once")
+
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    H.eq(Now(env), nil, "a loading screen ends it")
+    -- the client ends the fight after the death
+    for _, isLate in ipairs({ false, true }) do
+        Fight(env, true)
+        env.dead = not isLate
+        env.FireEvent("PLAYER_DEAD")
+        env.dead = true
+        Fight(env, false)
+        env.dead = nil
+        env.FireEvent("PLAYER_ALIVE")
+        H.eq(Wait(1), nil, "nor is it there after a death")
+    end
+end)
+
+H.test("the conditions on the page: what greys a row and its reason, the note, /fst debug, Reset to default (FRV-875)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    -- the lines of a control's tooltip
+    local function Tip(name)
+        local lines = {}
+        env.GameTooltip = { SetOwner = function() end, Show = function() end, Hide = function() end,
+            SetText = function(_, text) lines[1] = text end, AddLine = function(_, text) lines[#lines + 1] = text end }
+        Control(env, name).scripts.OnEnter(Control(env, name))
+        return lines
+    end
+    local function Click(name, on)
+        Control(env, name).checked = on
+        Control(env, name).scripts.OnClick(Control(env, name))
+    end
+    H.same({ Control(env, "Always").checked, Control(env, "InCombat").checked, Control(env, "AfterCombat").checked,
+        Control(env, "StacksLeft").checked, Control(env, "InDungeon").checked, Control(env, "InBattleground").checked },
+        { false, true, false, true, true, true }, "the defaults")
+    H.same({ Tip("InCombat")[2], #Tip("InCombat") }, { "The text shows while you are in combat.", 2 }, "no reason")
+    H.eq(Tip("AfterCombatSecondsInput")[3], "Needs \"Keep showing after combat\".", "the number")
+    Click("AfterCombat", true)
+    H.eq(Control(env, "AfterCombatSecondsInput").isOn and #Tip("AfterCombatSecondsInput"), 2, "it counts now")
+    Click("InCombat", false)
+    H.eq(Control(env, "AfterCombat").isOn, false, "nothing to extend")
+    H.eq(Tip("AfterCombat")[3], "Needs \"In combat\".", "why")
+    H.eq(Tip("AfterCombatSecondsInput")[3], "Needs \"Keep showing after combat\".", "the number with it")
+    Click("Always", true)
+    for _, name in ipairs({ "InCombat", "AfterCombat", "AfterCombatSecondsInput", "StacksLeft", "InDungeon",
+        "InBattleground" }) do
+        H.eq(Tip(name)[3], "Not used while \"Always\" is checked.", name)
+    end
+    ns.SetUnsealedWrath(false)
+    H.eq(Tip("Always")[3], "Needs \"Enable Unsealed Wrath swing timer\".", "the helper is off")
+    ns.SetUnsealedWrath(true)
+    Click("Always", false)
+    for _, name in ipairs({ "StacksLeft", "InDungeon", "InBattleground" }) do Click(name, false) end
+    H.eq(ns.HasCondition(ns.GetDB().wrathHelper.conditions), false, "nothing is on")
+    Fight(env, true)
+    H.eq(Helper(env), nil, "not even in a fight")
+
+    local function Debug()
+        env.printed = {}
+        env.C_Secrets.ShouldAurasBeSecret = nil
+        env.SlashCmdList.FST("debug")
+        return table.concat(env.printed, "\n")
+    end
+    H.eq(Debug():find("hidden, no condition holds", 1, true) ~= nil, true, "/fst debug: none")
+    ns.ResetSealHelper()
+    H.same(ns.GetDB().wrathHelper.conditions, ns.DefaultConditions(), "Reset to default")
+    H.eq(Debug():find("shown by \"In combat\"", 1, true) ~= nil, true, "/fst debug: the one that holds")
+    H.eq(Tip("InCombat")[3], nil, "no reason again")
+    ns.SetAddonEnabled(false)
+    H.eq(Tip("InCombat")[3], "The spell timers are switched off.", "the AddOn is off")
+end)
+
+H.test("2.8's switches: Show cast text out of combat on is Always, the stacks' switch keeps its value (FRV-875)", function()
+    local function LoadOld(saved)
+        return Load("PALADIN", { wrathHelper = saved }, function(env) env.known[TALENT], env.weapon = true, "Speed 3.50" end)
+    end
+    local _, env = LoadOld({ preCast = true, keepStacks = true, switchAt = 2 })
+    H.eq(Helper(env), "Pre-cast Seal of Command", "as before")
+    CastSeal(env, COMMAND)
+    H.eq(Helper(env), "Keep hitting 0/2", "now also while a seal is up")
+    _, env = LoadOld({ preCast = false, keepStacks = false })
+    H.eq(Helper(env), nil, "nothing out of a fight")
+    H.eq(Control(env, "StacksLeft").checked or Control(env, "Always").checked, false, "both are off")
+    Fight(env, true)
+    H.eq(Helper(env), "Cast Seal of Command", "a fight")
+end)
+
+H.test("With the wrong seal up: the text for each choice, the page's choices and what greys it (FRV-878)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    Fight(env, true)
+    H.eq(Control(env, "WrongSeal").choice, "Release from 1 stack", "the default")
+    CastSeal(env, RIGHTEOUSNESS)
+    Swing(env, "WOUND")
+    Swing(env, "WOUND")
+    for _, seal in ipairs({ COMMAND, WISDOM }) do
+        ns.SetWrongSeal(1)
+        CastSeal(env, seal)
+        H.eq(Helper(env), "Hit to release 2", "from 1 stack")
+        ns.SetWrongSeal(2)
+        H.eq(Now(env), "Hit to release 2", "from 2 stacks")
+        ns.SetWrongSeal(3)
+        H.eq(Now(env), "Cast Seal of Righteousness", "the stacking seal again")
+        H.eq(Control(env, "WrongSeal").choice, "Cast the stacking seal again", "on the page")
+    end
+    ns.SetWrongSeal(2)
+    ns.SetSwitchAt(2)
+    H.eq(Control(env, "WrongSeal").choice, "Cast the stacking seal again", "2 of 2 is no mistake any more")
+    H.eq(Helper(env), "Cast Seal of Command", "the plan's own release with a third seal up")
+    ns.SetSwitchAt(3)
+    H.eq(Control(env, "WrongSeal").choice, "Release from 2 stacks", "the saved number is kept")
+    ns.SetWrongSeal(7)
+    H.eq(ns.GetDB().wrathHelper.wrongSeal, 2, "no such choice")
+    H.eq(Control(env, "WrongSeal").isOn, true, "it counts")
+    ns.SetSwitchAt(1)
+    H.eq(Control(env, "WrongSeal").isOn, false, "greyed with 1 stack")
+    H.eq(Helper(env), "Hit to release 2", "every landed hit is a release there")
+    ns.ResetSealHelper()
+    H.eq(ns.GetDB().wrathHelper.wrongSeal, 1, "Reset to default")
 end)
 
 H.test("Unsealed Wrath: the count when the client shows no buff in a fight or hides it (FRV-839, FRV-846)", function()
@@ -831,7 +1063,7 @@ end)
 
 H.test("the Unsealed Wrath card: greyed with its reason, alive once the talent is learned", function()
     local mage = select(2, Load("MAGE"))
-    for _, name in ipairs({ "UnsealedWrath", "PreCast", "KeepStacks", "SealIcon", "castfont", "swingsizeInput",
+    for _, name in ipairs({ "UnsealedWrath", "WrongSeal", "Always", "InCombat", "SealIcon", "castfont", "swingsizeInput",
         "ResetUnsealedWrath" }) do
         H.eq(Control(mage, name).isOn, false, "a Mage: " .. name)
     end
@@ -869,14 +1101,14 @@ H.test("Reset to default asks first and resets only the Unsealed Wrath card; Def
     local function Change()
         ns.SetNumber("width", 300)
         ns.SetSpellEnabled("paladinSeals", false)
-        ns.SetPreCast(true)
-        ns.SetKeepStacks(false)
+        ns.SetSealCondition("always", true)
+        ns.SetSealCondition("stacksLeft", false)
         ns.SetTextOption("swing", "effect", "shake")
         ns.SetUnsealedWrath(false)
     end
     Change()
     Control(env, "ResetUnsealedWrath").scripts.OnClick()
-    H.eq(ns.GetDB().wrathHelper.preCast, true, "nothing happens before the answer")
+    H.eq(ns.GetDB().wrathHelper.conditions.always, true, "nothing happens before the answer")
     H.same({ env.popup.acceptText, env.popup.cancelText }, { "Confirm", "Cancel" }, "the buttons")
     env.popup.callback()
     local db = ns.GetDB()
@@ -918,7 +1150,7 @@ local BARS, BARS_OVERLAY = "ForeverSpellTimersFrame", "ForeverSpellTimersEditMod
 local TEXT, TEXT_OVERLAY = "ForeverSpellTimersSealHelper", "ForeverSpellTimersSealHelperOverlay"
 
 H.test("Edit Mode: the Unsealed Wrath text moves with the seal bar by default, saved positions stay (FRV-845)", function()
-    local ns, env = LoadMovable({ x = 40, y = -200, wrathHelper = { preCast = true } })
+    local ns, env = LoadMovable({ x = 40, y = -200, wrathHelper = { showIcon = true } })
     local db = ns.GetDB()
     H.same({ db.x, db.y, db.wrathHelper.withBar }, { 40, -200, true }, "settings from before it")
     env.buffs = { { 2, COMMAND, 130, 30 } }
