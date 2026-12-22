@@ -248,7 +248,7 @@ end
 
 ---------------------------------------------------------------- tooltip
 
--- The row tooltip's lines (the hover tooltip and a sticky window): the item, the market, what you have; tip =
+-- The row tooltip's lines (the hover tooltip and a sticky window): the item, where it drops, the market, what you have; tip =
 -- GameTooltip, a recorder or the writer of ui/RowTips.lua, which drops a section Settings > Tooltips has off (FRV-546)
 function FM.DatabaseTooltipLines(tip, row)
     if FM.DatabaseFresh then FM.DatabaseFresh(row) end
@@ -273,6 +273,7 @@ function FM.DatabaseTooltipLines(tip, row)
     Line("Required level", type(row.level) == "number" and tostring(row.level) or (GREY .. "not known yet|r"))
     -- its type is the Type column's (FRV-551)
     Line("Vendor", type(row.vendor) == "number" and Money(row.vendor) or (GREY .. "not known yet|r")) -- what a vendor pays (FRV-486)
+    if FM.TipItemDrops then FM.TipItemDrops(tip, row.key) end -- which mobs drop it (FRV-800), in the section Item
     if FM.TipSection then FM.TipSection(tip, "market") end
     Header("Market")
     Line("Cheapest now", type(row.price) == "number" and Money(row.price) or (GREY .. "none listed|r"))

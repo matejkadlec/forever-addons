@@ -504,6 +504,35 @@ function FM.DropSources(route)
     return kept
 end
 
+-- Where an item drops, for the tooltip of a row of Items (FRV-800), by other players' counts: { list = up to ITEM_DROPS_SHOWN
+-- mobs { name, zone (nil: not known), chance (per kill), corpses (looted ones) }, the best chance first, more = how many
+-- others have a chance, widely = how many mobs dropped it when that is over WIDELY_OVER (more is 0 then) }. Only mobs with
+-- a chance (FM.FarmPlayersItem: 20 looted corpses, 3 drops) are listed or counted in more; mobs of one name in one zone are
+-- one, at their best chance. nil without such a mob, without the AddOn, with its setting off and while the counts are read.
+-- Names and zones as Learn's (CountedSource); without QuestieDB, or where it knows no zone, the counts' own
+local ITEM_DROPS_SHOWN = 3
+local WIDELY_OVER = 20
+
+function FM.ItemDrops(key)
+    local counted = FM.FarmPlayersItem and FM.FarmPlayersItem(key)
+    if not (counted and counted[1] and counted[1].chance) then return nil end
+    local lib = Lib()
+    local out, seen = { list = {}, more = 0, widely = #counted > WIDELY_OVER and #counted or nil }, {}
+    for _, mob in ipairs(counted) do
+        -- those without a chance come last; of a world drop's hundreds of mobs only the shown ones are looked up
+        if not mob.chance or (out.widely and #out.list == ITEM_DROPS_SHOWN) then break end
+        local source = lib and CountedSource(lib, mob) or { kind = "npc", name = mob.name or ("NPC " .. mob.npc) }
+        local entry = { kind = "npc", name = source.name, zone = source.zone or (mob.map and ZoneName(mob.map, 0)) or nil,
+            chance = mob.chance, corpses = mob.corpses }
+        local sourceKey = SourceKey(entry)
+        if not seen[sourceKey] then
+            seen[sourceKey] = true
+            if #out.list < ITEM_DROPS_SHOWN then out.list[#out.list + 1] = entry else out.more = out.more + 1 end
+        end
+    end
+    return out
+end
+
 -- Where Track leads for a drop route: the first mob or object Learn shows when its spot is known, else the route's own
 -- first one (a dungeon's mob has no spot on a map)
 function FM.DropSpot(route)

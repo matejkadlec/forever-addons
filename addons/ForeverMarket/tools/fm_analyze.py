@@ -5959,9 +5959,9 @@ def cmd_weeks(m, args):
             band = next(name for name, lo, hi in FALL_BANDS if lo <= f['depth'] < hi)
             cells.setdefault((band, f['usual'] >= WEEKS_DEAR), []).append(f['back'])
     print('\n== Falls: %d of %d crafted items that are no stacks' % (falls, items))
-    _say('A fall under %.0f%% of the usual price (the median of the daily average lows of the %d days before) after it '
-         'stood there at most %d hours before; its depth is the lowest price of its first %d hours. Back: at %.0f%% '
-         'again.' % (100 * FALL_LINE, USUAL_DAYS, FALL_STOOD_H, FALL_DEPTH_H, 100 * FALL_LINE))
+    _say('A fall under %.0f%% of the usual price (the median of the daily average lows of the %d days before; a day not '
+         'rolled up yet, as the newest 3 of a file, has the median of its records) after it stood there at most %d hours '
+         'before; its depth is the lowest price of its first %d hours. Back: at %.0f%% again.' % (100 * FALL_LINE, USUAL_DAYS, FALL_STOOD_H, FALL_DEPTH_H, 100 * FALL_LINE))
     out = []
     for band, _, _ in FALL_BANDS:
         for dear in (False, True):
