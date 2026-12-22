@@ -154,6 +154,11 @@ class ListingsTest(unittest.TestCase):
                                          [int(w[2]), int(w[3]), int(w[5])], "%s %s" % (case["name"], w[1]))
                         if len(w) > 7:
                             self.assertEqual(round(p["pace"] or 0), int(w[7]), "the pace of %s %s" % (case["name"], w[1]))
+                    elif w[0] == "batches":
+                        rows = [dict(L, tE=fa.EPOCH + L["t"] * 60) for L in book.by_key.get(w[1], [])]
+                        got = ["%d:%d:%d:%d" % (NOW - b["t"], b["N"], round(b["S"]), b["hours"])
+                               for b in fa.share_batches(rows, NOW)]
+                        self.assertEqual(got, w[2:], "the batches of %s %s" % (case["name"], w[1]))
                     else:
                         raise ValueError("unknown line: " + " ".join(w))
 

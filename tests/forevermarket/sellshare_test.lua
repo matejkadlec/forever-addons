@@ -10,7 +10,8 @@
 --     not known yet)"
 --   * an item's own listings correct its share (FRV-444, FM.OwnShareCorrection in trade/Listings.lua): + the sum of
 --     (the share of a batch that sold - the share counted at its post) / (n + 8) over its last 10 batches (R.batches)
---     that carry a counted share; the result within 3% and 95% (a rule's share under 3% is not raised); a commodity is
+--     that carry a counted share, a 2h batch's (FRV-829) against that share x 0.8, what 2 hours sell of an 8h listing
+--     (FM.LengthShare); the result within 3% and 95% (a rule's share under 3% is not raised); a commodity is
 --     never corrected; the Sells line names it from 2 points on: "...; your last 7 listings of it sold better than
 --     that: +5%)"
 --   * tests/fixtures/sell_share_cases.txt holds FM.SellShare and its port in tools/fm_analyze.py (sell_share, FRV-445) to
@@ -97,7 +98,7 @@ local OWN_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/L
 local NOW_MINUTES = 400000 -- minutes since FM.EPOCH
 
 -- The AddOn with a realm bucket whose R.batches["900"] holds `batches` = { { units, sold, counted share in percent or
--- nil }, ... }, oldest first, 10 hours apart
+-- nil, 2 for a 2h batch }, ... }, oldest first, 10 hours apart
 local function LoadOwn(batches)
     local FM, env = H.LoadAddon("addons/ForeverMarket", OWN_FILES)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
@@ -106,7 +107,7 @@ local function LoadOwn(batches)
     local lines = {}
     for i, b in ipairs(batches or {}) do
         lines[i] = table.concat({ FM.Enc(NOW_MINUTES - (#batches - i + 1) * 600), FM.Enc(b[1]), FM.Enc(b[2]),
-            b[3] and FM.Enc(b[3]) or "" }, ",")
+            b[3] and FM.Enc(b[3]) or "", b[4] and FM.Enc(b[4]) or nil }, ",")
     end
     if #lines > 0 then r.batches["900"] = table.concat(lines, ";") end
     return FM, r
@@ -143,6 +144,38 @@ H.test("own listings: 2 batches that sold out against 60% add 8 points, 10 that 
     diff, batches = FM.OwnShareCorrection("900")
     H.same({ R2(diff), batches }, { -0.33, 10 }, "(10 x -0.60) / (10 + 8)")
     H.eq(R2((ItemShare(FM, "900"))), 0.42, "75% - 33")
+end)
+
+H.test("own listings: a 2h batch is held to the share counted for 2 hours, 0.8 of the 8h one (FRV-829)", function()
+    local function R3(x) return math.floor(x * 1000 + 0.5) / 1000 end
+    local FM
+    local function Correction()
+        local diff, n = FM.OwnShareCorrection("900")
+        return { R3(diff), n }
+    end
+    -- a counted 75%: 60% of a 2h listing. 6 of 10 sold is what was counted, as 75 of 100 is for an 8h one
+    FM = LoadOwn({ { 10, 6, 75, 2 }, { 20, 12, 75, 2 } })
+    H.same(Correction(), { 0, 2 }, "2h only, sold as counted: nothing to learn")
+    FM = LoadOwn({ { 100, 75, 75 }, { 10, 6, 75, 2 } })
+    H.same(Correction(), { 0, 2 }, "both, each sold as counted")
+    FM = LoadOwn({ { 10, 6, 75 }, { 10, 6, 75 } })
+    H.same(Correction(), { -0.03, 2 }, "the same sales of 8h listings are 15 points under: (2 x -0.15) / 10")
+    -- 2h only: sold out against 60%, twice
+    FM = LoadOwn({ { 10, 10, 75, 2 }, { 10, 10, 75, 2 } })
+    H.same(Correction(), { 0.08, 2 }, "(2 x 0.40) / 10")
+    H.eq(R2((ItemShare(FM, "900"))), 0.83, "the 8h share 75% + 8")
+    -- both: an 8h batch that sold out (+0.25), a 2h one that sold nothing (-0.60)
+    FM = LoadOwn({ { 10, 10, 75 }, { 10, 0, 75, 2 } })
+    H.same(Correction(), { -0.035, 2 }, "(0.25 - 0.60) / 10")
+    FM = LoadOwn({ { 10, 0, nil, 2 }, { 10, 10, 75, 2 } })
+    H.same(Correction(), { 0.044, 1 }, "a 2h batch without a counted share is skipped: 0.40 / 9")
+end)
+
+H.test("sell share: what a 2h listing sells of an 8h one's share (FRV-829)", function()
+    local FM = Load()
+    H.eq(R2(FM.LengthShare(0.5, 8, false)), 0.5, "8h: the share itself")
+    H.eq(R2(FM.LengthShare(0.5, 2, false)), 0.4, "2h, an item: 0.8 of it")
+    H.eq(R2(FM.LengthShare(0.4, 2, true)), 0.3, "2h, a commodity: 0.75 of it")
 end)
 
 H.test("own listings: only the last 10 batches are read, and those without a counted share are skipped", function()

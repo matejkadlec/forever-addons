@@ -15,8 +15,8 @@ local _, FM = ...
 --     Orange: the cheapest listing is under 80% of the usual price (the market is low today). A variant's:
 --     the same rule on the listings of that variant alone (FM.VariantPrice); with none, its usual price, else an
 --     estimate from the other variants (orange, the tooltip says so): never empty
---   * Length: 2h or 8h, the one that brings more for the row's units at List at (FM.ListingLength, FRV-828; the row
---     tooltip says why), or the one length of Settings > Marketplace > "Sell tab length" (FM.SellLength, FRV-599). The
+--   * Length: that of the item's pick on the Picks tab (FM.PickHours, FRV-830), else 2h or 8h, the one that brings more
+--     for the row's units at List at (FM.ListingLength, FRV-828; the row tooltip says why), or the one length of Settings > Marketplace > "Sell tab length" (FM.SellLength, FRV-599). The
 --     bar's follows the row's (a check of the price can move it) until you choose one; Deposit: the AH's calculator at the AH,
 --     trade/Cost.lua's estimate away from it; You get: all units after the 5% cut; Profit: You get less the gold the
 --     units cost (FM.PaidBasis: your pool of the item, trade/Pool.lua; looted units cost nothing, FRV-395; red = a
@@ -368,7 +368,7 @@ FM.SELL_COLUMNS = {
         width = 85, text = function(r)
             return Money(r.listAt, (r.low or r.estimate) and ORANGE or nil)
         end, sort = function(r) return r.listAt end },
-    { title = "Length", tip = "Length: 2h or 8h, the one that leaves more: 2h when the margin is small against the deposit an unsold listing loses (the row tooltip says why), or the one length of Settings > Marketplace > Sell tab length. 24h only when you choose it. The bar below can change it for one post.", width = 50,
+    { title = "Length", tip = "Length: 2h or 8h, the one that leaves more: 2h when the margin is small against the deposit an unsold listing loses (the row tooltip says why); an item on the Picks tab starts with its pick's. Or the one length of Settings > Marketplace > Sell tab length. 24h only when you choose it. The bar below can change it for one post.", width = 50,
         text = function(r) return Hours(r.duration) end, sort = function(r) return HOURS[r.duration] end },
     { title = "You get", tip = "You get: all units at List at, after the AH's 5% cut.", width = 85, default = true,
         text = function(r) return Money(r.youGet) end, sort = function(r) return r.youGet end },

@@ -2525,6 +2525,12 @@ def plan_formula(f):
     return f[11] if len(f) > 11 and f[11] else 'ppg'
 
 
+def plan_hours(f):
+    """how long the pick of a plan log line (split on commas) lists for: 2 hours when its 13th field says so (FRV-830,
+    1.220), else 8, as every line before it"""
+    return 2 if len(f) > 12 and f[12] == '2' else 8
+
+
 def _plan_flips(m, book):
     """the flip picks of the plan log against what you bought of the item within 12h (R.buys), listed within 12h
     and what those listings sold within 8h"""
@@ -3834,20 +3840,22 @@ def _plans(m, book, last):
             plans.setdefault(b36(f[0]), []).append({'char': f[1], 'key': f[2], 'kind': f[3], 'batch': int(f[4] or 0),
                                                     'invest': int(f[5] or 0), 'expected': int(f[6] or 0),
                                                     'conf': int(f[7] or 0), 'rank': int(f[8] or 0),
-                                                    'extra': len(f) > 9 and f[9] == 'x', 'formula': plan_formula(f)})
+                                                    'extra': len(f) > 9 and f[9] == 'x', 'formula': plan_formula(f),
+                                                    'hours': plan_hours(f)})
     if not plans:
         print('\nThe plan log is empty: Picks logs every plan since 1.40 (FRV-103).')
         return
     rows, tot = [], {}
     for t in sorted(plans):
         for p in sorted(plans[t], key=lambda p: p['rank']):
-            # your posts of its item within 12h after the plan, and what each sold within its first 8h
+            # your posts of its item within 12h after the plan, and what each sold within the pick's length, 2h or 8h
             posts = [L for L in book.by_key.get(p['key'], []) if t <= L['t'] < t + 12 * 60]
             listed = sum(L['n'] for L in posts)
-            sold = sum(book.sold_before(L, L['t'] + 8 * 60) for L in posts)
-            value = sum(book.sold_before(L, L['t'] + 8 * 60) * L['unit'] for L in posts)
+            sold = sum(book.sold_before(L, L['t'] + p['hours'] * 60) for L in posts)
+            value = sum(book.sold_before(L, L['t'] + p['hours'] * 60) * L['unit'] for L in posts)
             p.update({'t': t, 'listed': listed, 'sold': sold, 'value': value})
-            g = tot.setdefault((p['formula'], p['kind'], 'also good' if p['extra'] else 'plan'), [0, 0, 0, 0.0, 0.0])
+            g = tot.setdefault((p['formula'], p['kind'], p['hours'], 'also good' if p['extra'] else 'plan'),
+                               [0, 0, 0, 0.0, 0.0])
             g[0] += 1
             g[1] += 1 if listed else 0
             g[2] += p['batch']
@@ -3855,19 +3863,21 @@ def _plans(m, book, last):
             g[4] += sold
             rows.append(p)
     print('\nThe plan log (%d plans, %d picks): what you listed of each pick\'s item within 12h of its plan, and what '
-          'those listings sold within 8h, by the Picks formula each plan was made with (a plan before 1.103: ppg)'
+          'those listings sold within the length the pick lists for (2h or 8h; before 1.220 8h), by the Picks formula '
+          'each plan was made with (a plan before 1.103: ppg)'
           % (len(plans), len(rows)))
-    table([[fo, k, part, n, done, b, '%.0f' % li, '%.0f' % so, '%.0f%%' % (100 * so / li) if li else '-']
-           for (fo, k, part), (n, done, b, li, so) in sorted(tot.items())],
-          ['formula', 'kind', 'part', 'picks', 'listed', 'batches', 'units listed', 'sold in 8h', 'sold of listed'])
+    table([[fo, k, '%dh' % h, part, n, done, b, '%.0f' % li, '%.0f' % so, '%.0f%%' % (100 * so / li) if li else '-']
+           for (fo, k, h, part), (n, done, b, li, so) in sorted(tot.items())],
+          ['formula', 'kind', 'for', 'part', 'picks', 'listed', 'batches', 'units listed', 'sold in time',
+           'sold of listed'])
     shown = [p for p in rows if p['t'] in sorted(plans)[-last:]]
     print('  the last %d plans:' % min(last, len(plans)))
     table([[when(epoch_of(p['t'])), p['formula'], p['rank'], ('(also) ' if p['extra'] else '') + m.name(p['key'])[:26],
-            p['kind'], p['batch'], money(p['invest']), money(p['expected']), '%d%%' % p['conf'], p['listed'],
+            p['kind'], '%dh' % p['hours'], p['batch'], money(p['invest']), money(p['expected']), '%d%%' % p['conf'], p['listed'],
             '%.0f' % p['sold'], money(p['value'])]
            for p in shown],
-          ['planned', 'formula', '#', 'item', 'kind', 'batch', 'invest', 'expected', 'conf', 'listed', 'sold 8h',
-           'sold value'])
+          ['planned', 'formula', '#', 'item', 'kind', 'for', 'batch', 'invest', 'expected', 'conf', 'listed',
+           'sold in time', 'sold value'])
 
 
 # --------------------------------------------------------------------------- the share that sells (FRV-445)
@@ -3879,8 +3889,10 @@ def _plans(m, book, last):
 # listings is left out: the report measures the rule itself
 SELL_SHARE = {'ITEM': 0.90, 'LOAD_HALF': 2.5, 'PRICE_POWER': 2, 'PRICE_MOST': 1.25, 'MOST': 0.95, 'NO_BUYERS': 0.50,
               'SMALL_LOT': 0.05, 'SMALL_LOT_SELLS': 0.90, 'COMMODITY': 0.40, 'HOURS': 8}
+SELL_2H = {'i': 0.80, 'c': 0.75}      # FM.SELL_2H (FRV-803): what a 2h listing sells of an 8h one's share
 FLAT_SHARE = {'i': 0.75, 'c': 0.40}   # Picks' flat share until 1.123, the error's yardstick
-SHARE_GAP = 60                        # a batch: your 8h posts of one item within 60 minutes of the first (FRV-371)
+SHARE_GAP = 60                        # a batch: your posts of one item and length within 60 minutes of the first (FRV-371)
+SHARE_HOURS = (8, 2)                  # the lengths of a batch's posts, each on its own (FRV-829); 24h posts are left out
 SHARE_LOADS = (0, 0.05, 0.25, 0.5, 1, 2, 3, 5, 10, math.inf)       # FRV-371's bands of the load (0.05: the commodity step)
 SHARE_PRICES = (0, 0.80, 0.95, 1.05, 1.15, 1.25, 1.50, 2, math.inf)  # FRV-371's bands of the price against usual
 
@@ -3906,6 +3918,11 @@ def sell_share(n, listed, per_day, commodity, price=None, usual=None):
         factor = min(S['PRICE_MOST'], (usual / price) ** S['PRICE_POWER'])
         info['over'] = price / usual - 1
     return min(S['MOST'], S['ITEM'] / (1 + info['load'] / S['LOAD_HALF']) * factor), info
+
+
+def length_share(q, hours, kind):
+    """FM.LengthShare (FRV-829): the share of a listing of that many hours that sells, from the share q of an 8h one"""
+    return q * SELL_2H[kind] if hours == 2 else q
 
 
 def _upper_median(vals):
@@ -3941,16 +3958,16 @@ def usual_price(recs, rolls, t):
 
 def share_batches(rows, now):
     """Your batches as FRV-371 measured them, from the listing rows (_listing_rows: posts with 10h of records before
-    them): your 8h posts of one item within 60 minutes of the first of them, all characters; only a closed batch (every
-    post over and its 8 hours past, now in minutes) without a cancel. Each {key, kind, t (minutes), tE (epoch), N
-    (units), S (sold), listed (your units of the item listed just before its first post), buyers (a day at its first
+    them): your posts of one item and one length, 8h or 2h (FRV-829: an hour with both gives two), within 60 minutes of
+    the first of them, all characters; only a closed batch (every post over and its hours past, now in minutes) without
+    a cancel. Each {key, kind, hours, t (minutes), tE (epoch), N (units), S (sold), listed (your units of the item listed just before its first post), buyers (a day at its first
     post, None when not known), unit (the mean price of its units)}, oldest first"""
     by = {}
     for x in sorted(rows, key=lambda x: (x['key'], x['t'], x.get('i', 0))):
-        if x.get('hours') == 8:
-            by.setdefault(x['key'], []).append(x)
+        if x.get('hours') in SHARE_HOURS:
+            by.setdefault((x['key'], x['hours']), []).append(x)
     out = []
-    for key, ls in by.items():
+    for (key, hours), ls in by.items():
         i = 0
         while i < len(ls):
             first, j = ls[i], i + 1
@@ -3958,12 +3975,12 @@ def share_batches(rows, now):
                 j += 1
             group, i = ls[i:j], j
             n = sum(x['n'] for x in group)
-            if n <= 0 or any(x['open'] or x['t'] + 8 * 60 > now or x['cancelled'] for x in group):
+            if n <= 0 or any(x['open'] or x['t'] + hours * 60 > now or x['cancelled'] for x in group):
                 continue
-            out.append({'key': key, 'kind': first['kind'], 't': first['t'], 'tE': first['tE'], 'N': n,
+            out.append({'key': key, 'kind': first['kind'], 'hours': hours, 't': first['t'], 'tE': first['tE'], 'N': n,
                         'S': min(n, sum(x['sold'] for x in group)), 'listed': first.get('listed') or 0,
                         'buyers': first.get('buyers'), 'unit': sum(x['unit'] * x['n'] for x in group) / n})
-    out.sort(key=lambda b: (b['t'], b['key']))
+    out.sort(key=lambda b: (b['t'], b['key'], -b['hours']))
     return out
 
 
@@ -3977,10 +3994,14 @@ def _share_band(x, edges, pct=False):
 
 
 def share_tables(batches):
-    """The tables of the report from batches that carry 'q' (Picks' share) and, for items, 'usual': per kind the units
+    """The tables of the report from batches that carry 'q8' (Picks' share of an 8h listing), 'q' (the share for the
+    batch's length, length_share) and, for items, 'usual': per kind the units
     sold by the load, for items by the price against usual, each band [band, batches, items, units, sold share,
-    Picks' share (by units), sold / Picks' share]; and per kind the squared error per unit of Picks' share and of the
-    flat share against what each batch sold, [units, Picks', flat]"""
+    Picks' share (by units), sold / Picks' share]; per kind the same by the length (FRV-829), each row with the 8h share
+    (by units) and sold / that share behind it; 'factor', per kind the 2h factor these batches show (sold / the 8h share
+    of the 2h ones over that of the 8h ones; None without batches of both lengths, or while the 8h ones sold nothing); and
+    per kind the squared error per unit of Picks' share and of the
+    flat share against what each batch sold, [units, Picks', flat], both for the batch's length"""
     def rows_of(groups, order):
         out = []
         for band in order:
@@ -3995,7 +4016,7 @@ def share_tables(batches):
 
     load_order = [_share_band(lo, SHARE_LOADS) for lo in SHARE_LOADS[:-1]] + ['buyers not known']
     price_order = [_share_band(lo, SHARE_PRICES, True) for lo in SHARE_PRICES[:-1]] + ['no usual price']
-    tables = {'load': {}, 'price': [], 'error': {}}
+    tables = {'load': {}, 'price': [], 'length': {}, 'factor': {}, 'error': {}}
     for kind in ('i', 'c'):
         ks = [b for b in batches if b['kind'] == kind]
         groups = {}
@@ -4009,16 +4030,28 @@ def share_tables(batches):
                 band = _share_band(b['unit'] / b['usual'], SHARE_PRICES, True) if b.get('usual') else 'no usual price'
                 groups.setdefault(band, []).append(b)
             tables['price'] = rows_of(groups, price_order)
+        groups = {}
+        for b in ks:
+            groups.setdefault('%dh' % b['hours'], []).append(b)
+        tables['length'][kind] = rows_of(groups, ['%dh' % h for h in SHARE_HOURS])
+        ratio = {}
+        for r in tables['length'][kind]:
+            q8 = sum(b['N'] * b['q8'] for b in groups[r[0]]) / r[3]
+            ratio[r[0]] = r[4] / q8 if q8 else None
+            r += [q8, ratio[r[0]]]
+        tables['factor'][kind] = ratio['2h'] / ratio['8h'] if ratio.get('2h') is not None and ratio.get('8h') else None
         n = sum(b['N'] for b in ks)
         if n:
             tables['error'][kind] = [n, sum(b['N'] * (b['q'] - b['S'] / b['N']) ** 2 for b in ks) / n,
-                                     sum(b['N'] * (FLAT_SHARE[kind] - b['S'] / b['N']) ** 2 for b in ks) / n]
+                                     sum(b['N'] * (length_share(FLAT_SHARE[kind], b['hours'], kind) - b['S'] / b['N']) ** 2
+                                         for b in ks) / n]
     return tables
 
 
 def _share_report(m, rows, now, older=()):
     """FRV-445: your batches by the load and, for items, by the price against usual, what they sold next to Picks'
-    share (FM.SellShare at each batch's first post), and the share's squared error against the flat 75% / 40%"""
+    share (FM.SellShare at each batch's first post, of a 2h batch times the 2h factor), the same by the length of the
+    posts with the 2h factor they show (FRV-829), and the share's squared error against the flat 75% / 40%"""
     batches = share_batches(rows, now)
     recs_of = {}
     for b in batches:
@@ -4034,9 +4067,10 @@ def _share_report(m, rows, now, older=()):
                 rolls += [z for z in om.rollups(k) if z['day'] not in days]
             recs_of[k] = (recs, rolls)
         b['usual'] = usual_price(recs_of[k][0], recs_of[k][1], b['tE']) if b['kind'] == 'i' else None
-        b['q'], b['info'] = sell_share(b['N'], b['listed'], b['buyers'], b['kind'] == 'c', b['unit'], b['usual'])
-    print('\nYour batches (FRV-445; your 8h posts of one item within 60 minutes of the first, closed, without a cancel, '
-          'as FRV-371 measured them): %d of items (%d items), %d of commodities (%d items)%s' % (
+        b['q8'], b['info'] = sell_share(b['N'], b['listed'], b['buyers'], b['kind'] == 'c', b['unit'], b['usual'])
+        b['q'] = length_share(b['q8'], b['hours'], b['kind'])
+    print('\nYour batches (FRV-445; your posts of one item and one length, 8h or 2h, within 60 minutes of the first, '
+          'closed, without a cancel, as FRV-371 measured them): %d of items (%d items), %d of commodities (%d items)%s' % (
               sum(1 for b in batches if b['kind'] == 'i'), len({b['key'] for b in batches if b['kind'] == 'i'}),
               sum(1 for b in batches if b['kind'] == 'c'), len({b['key'] for b in batches if b['kind'] == 'c'}),
               (', %s to %s' % (when(batches[0]['tE']), when(batches[-1]['tE']))) if batches else ''))
@@ -4044,7 +4078,8 @@ def _share_report(m, rows, now, older=()):
         return
     print("  the load = (the batch's units + yours of the item listed before it) / its buyers of 8h (Picks' buyers a "
           "day at its first post / 3); Picks' share = FM.SellShare then (FRV-441's rule, without FRV-444's correction "
-          'by the item\'s own listings)')
+          'by the item\'s own listings), of a 2h batch times the 2h factor (%.2f, a commodity %.2f)' % (
+              SELL_2H['i'], SELL_2H['c']))
     tables = share_tables(batches)
     head = ['batches', 'items', 'units', 'sold', "Picks' share", "sold / Picks'"]
 
@@ -4059,6 +4094,21 @@ def _share_report(m, rows, now, older=()):
     if tables['price']:
         print('\nItems by the price against the usual price (FM.UsualPrice at the first post):')
         show(tables['price'], 'price / usual')
+    for kind, label in (('i', 'Items'), ('c', 'Commodities')):
+        rows_ = tables['length'][kind]
+        if not rows_:
+            continue
+        print("\n%s by the length of the posts (FRV-829), next to the share Picks counts for that length and for 8h:" % label)
+        table([[r[0], r[1], r[2], r[3], '%.0f%%' % (100 * r[4]), '%.0f%%' % (100 * r[5]),
+                '%.2f' % r[6] if r[6] is not None else '-', '%.0f%%' % (100 * r[7]),
+                '%.2f' % r[8] if r[8] is not None else '-'] for r in rows_], ['length'] + head + ['8h share', 'sold / 8h'])
+        factor, n2 = tables['factor'][kind], sum(r[1] for r in rows_ if r[0] == '2h')
+        if factor is None:
+            print('  the 2h factor cannot be measured yet: %s' % (
+                'no batch of 2h posts' if not n2 else 'no 8h batch that sold to hold them against'))
+        else:
+            print('  the 2h factor these batches show (sold / 8h of the 2h ones over that of the 8h ones): %.2f, from %d '
+                  'batch%s of 2h; the rule counts %.2f (FM.SELL_2H)' % (factor, n2, '' if n2 == 1 else 'es', SELL_2H[kind]))
     print("\nThe squared error per unit of the share against what each batch sold (lower is better):")
     table([[label, e[0], '%.4f' % e[1], '%.4f' % e[2]] for kind, label in (('i', 'items'), ('c', 'commodities'))
            for e in [tables['error'].get(kind)] if e],
@@ -6646,7 +6696,8 @@ def main(argv=None):
     p.add_argument('--older', action='append', metavar='PATH',
                    help='an older copy of ForeverMarket.lua: its deep records and daily lows (repeatable)')
     p = sub.add_parser('listings', help='your listings, the Picks batch backtested in gold, its constants, your batches '
-                                        "by the load and by the price against usual next to Picks' share (FRV-445), the plan log")
+                                        "by the load, by their length (2h, 8h) and by the price against usual next to Picks' share "
+                                        '(FRV-445, FRV-829), the plan log')
     p.add_argument('--rows', type=int, default=40, help='items in the outcome table')
     p.add_argument('--resamples', type=int, default=1000, help='resamples of the items for the ranges')
     p.add_argument('--plans', type=int, default=5, help='the last N plans of the plan log, pick by pick')

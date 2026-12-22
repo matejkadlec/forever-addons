@@ -310,7 +310,7 @@ H.test("cost section: your last listings of the item and what they sold, after w
         "Your last listing | 3 of 10 sold (30%)",
     }, "one batch")
     local lines = Lines(FM, "1001", true)
-    H.eq(lines[#lines], "> a listing: your 8h posts of it within an hour, all characters; one cancelled within 2 hours is "
+    H.eq(lines[#lines], "> a listing: your posts of it for 2h, or for 8h, within an hour, all characters; one cancelled within 2 hours is "
         .. "left out", "with Shift: what a listing is")
     -- an item you do not have: after what you last bought
     r.batches["1002"] = FM.Stamp(NOW - 6000) .. ",a,3,;" .. FM.Stamp(NOW - 3000) .. ",a,a,"

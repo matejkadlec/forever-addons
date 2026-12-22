@@ -2,8 +2,8 @@
 """The report of your batches in `fm_analyze.py listings` (FRV-445, addons/ForeverMarket/tools/fm_analyze.py): the port
 of Picks' share that sells (sell_share, FM.SellShare of trade/Calc.lua) against the shared cases of
 tests/fixtures/sell_share_cases.txt, which tests/forevermarket/sellshare_test.lua holds the Lua function to; the port of
-FM.UsualPrice (usual_price); the batches (share_batches) and the two tables with the share's error (share_tables) on a
-small fixture of listing rows. Standard library only; run from the repository root (tests/run.sh).
+FM.UsualPrice (usual_price); the batches (share_batches), each of posts of one length, 8h or 2h (FRV-829), and the tables
+with the share's error and the 2h factor (share_tables) on a small fixture of listing rows. Standard library only; run from the repository root (tests/run.sh).
 """
 import calendar
 import importlib.util
@@ -147,7 +147,8 @@ USUAL = {"100": 1000, "200": 1000}
 def priced(batches):
     for b in batches:
         b["usual"] = USUAL.get(b["key"]) if b["kind"] == "i" else None
-        b["q"], b["info"] = fa.sell_share(b["N"], b["listed"], b["buyers"], b["kind"] == "c", b["unit"], b["usual"])
+        b["q8"], b["info"] = fa.sell_share(b["N"], b["listed"], b["buyers"], b["kind"] == "c", b["unit"], b["usual"])
+        b["q"] = fa.length_share(b["q8"], b["hours"], b["kind"])
     return batches
 
 
@@ -161,6 +162,75 @@ class BatchesTest(unittest.TestCase):
         rows = [row("500", 1000, 4, 4, 1000, buyers=60, listed=7, i=1), row("500", 1030, 6, 3, 2000, buyers=10, listed=0, i=2)]
         b = fa.share_batches(rows, NOW)[0]
         self.assertEqual((b["N"], b["S"], b["buyers"], b["listed"], b["unit"]), (10, 7, 60, 7, 1600))
+
+    def test_an_hour_with_both_lengths_gives_two_batches(self):
+        # FRV-829: 5 and 2 for 8h, 3 and 4 for 2h within an hour of the first of their length; a 24h post is no batch
+        rows = [row("500", 1000, 5, 5, 1000, i=1), row("500", 1010, 3, 1, 1000, hours=2, i=2),
+                row("500", 1020, 2, 0, 1000, i=3), row("500", 1065, 4, 2, 1000, hours=2, i=4),
+                row("500", 1005, 9, 9, 1000, hours=24, i=5)]
+        got = [(b["t"], b["hours"], b["N"], b["S"]) for b in fa.share_batches(rows, NOW)]
+        self.assertEqual(got, [(1000, 8, 7, 5), (1010, 2, 7, 3)])
+
+    def test_a_2h_batch_is_closed_after_its_2_hours(self):
+        rows = [row("500", NOW - 121, 4, 1, 1000, hours=2, i=1), row("600", NOW - 119, 4, 1, 1000, hours=2, i=2),
+                row("700", NOW - 121, 4, 1, 1000, i=3)]
+        self.assertEqual([b["key"] for b in fa.share_batches(rows, NOW)], ["500"])
+
+
+# E: 10 for 8h (75% counted, 6 sold) and 10 for 2h (60% counted, 3 sold); F: 10 for 2h, 9 sold. G: a commodity's 2h lot
+LENGTH_ROWS = [
+    row("100", 1000, 5, 3, 1000, i=1), row("100", 2000, 5, 1, 1000, hours=2, i=2),
+    row("200", 3000, 5, 4, 1000, hours=2, i=3),
+    row("400", 6000, 200, 60, 1000, kind="c", hours=2, buyers=3000, i=4),
+]
+
+
+class LengthTest(unittest.TestCase):
+    """FRV-829: the table by the length of the posts, and the 2h factor the batches show"""
+
+    def setUp(self):
+        self.t = fa.share_tables(priced(fa.share_batches(LENGTH_ROWS, NOW)))
+
+    def test_the_share_of_a_length(self):
+        self.assertEqual(fa.length_share(0.5, 8, "i"), 0.5)
+        self.assertAlmostEqual(fa.length_share(0.5, 2, "i"), 0.4)
+        self.assertAlmostEqual(fa.length_share(0.4, 2, "c"), 0.3)
+
+    def test_the_factors_are_trade_calc_luas(self):
+        with open(os.path.join(ROOT, "addons", "ForeverMarket", "trade", "Calc.lua"), encoding="utf-8") as fh:
+            block = re.search(r"^FM\.SELL_2H = \{(.*?)^\}", fh.read(), re.M | re.S)
+        self.assertIsNotNone(block)
+        got = {k: float(v) for k, v in re.findall(r"^\s*(ITEM|COMMODITY) = ([\d.]+)", block.group(1), re.M)}
+        self.assertEqual(got, {"ITEM": fa.SELL_2H["i"], "COMMODITY": fa.SELL_2H["c"]})
+
+    def test_the_rows(self):
+        def near(got, want):
+            self.assertEqual(got[:4], want[:4])
+            for a, b in zip(got[4:], want[4:]):
+                self.assertAlmostEqual(a, b, places=6, msg=got[0])
+        items = self.t["length"]["i"]
+        self.assertEqual(len(items), 2)
+        # [length, batches, items, units, sold, the share for the length, sold / it, the 8h share, sold / that]
+        near(items[0], ["8h", 1, 1, 5, 0.6, 0.75, 0.8, 0.75, 0.8])
+        near(items[1], ["2h", 2, 2, 10, 0.5, 0.6, 0.5 / 0.6, 0.75, 0.5 / 0.75])
+        near(self.t["length"]["c"][0], ["2h", 1, 1, 200, 0.3, 0.3, 1.0, 0.4, 0.75])
+
+    def test_the_factor(self):
+        self.assertAlmostEqual(self.t["factor"]["i"], (0.5 / 0.75) / (0.6 / 0.75))
+        self.assertIsNone(self.t["factor"]["c"], "no 8h batch of a commodity")
+        old = fa.share_tables(priced(fa.share_batches(ROWS, NOW)))
+        self.assertIsNone(old["factor"]["i"], "no 2h batch")
+        self.assertEqual([r[0] for r in old["length"]["i"]], ["8h"])
+
+    def test_the_other_tables_and_the_error_count_a_2h_batch_for_its_length(self):
+        self.assertEqual([r[:4] for r in self.t["load"]["i"]], [["0.5 - 1", 3, 2, 15]])
+        self.assertAlmostEqual(self.t["load"]["i"][0][5], (0.75 + 0.6 + 0.6) / 3)
+        n, rule, flat = self.t["error"]["i"]
+        self.assertEqual(n, 15)
+        # the flat 75% is the rule's share here (a load of 0.5 at the usual price), for 2h 60% of it both
+        want = (5 * 0.15 ** 2 + 5 * 0.4 ** 2 + 5 * 0.2 ** 2) / 15
+        self.assertAlmostEqual(rule, want, places=9)
+        self.assertAlmostEqual(flat, want, places=9)
 
 
 class TablesTest(unittest.TestCase):

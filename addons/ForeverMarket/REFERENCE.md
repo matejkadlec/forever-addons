@@ -258,9 +258,10 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       vendor pays 10s: the vendor's 10s 53c, not the cost floor's 7s 93c
     * **Your last 6 listings** "41 of 60 sold (68%)" (1.124, FRV-442; with one, **Your last listing** "3 of 10 sold
       (30%)"), while the item has a closed listing: what your last listings of it (up to 10) sold. A listing here is
-      what the measurement of FRV-371 / FRV-399 calls a batch: your 8h posts of the item within an hour of the first
+      what the measurement of FRV-371 / FRV-399 calls a batch: your posts of the item for one length, 8h or 2h (2h since
+      1.220, FRV-829; an hour with both is two), within an hour of the first
       of them, all characters; a post cancelled within 2 hours of its post is left out (it was listed again, mostly
-      cheaper: no "did not sell"), one cancelled later counts what it sold till then; 2h and 24h posts are left out.
+      cheaper: no "did not sell"), one cancelled later counts what it sold till then; 24h posts are left out.
       It counts once every post of it is over and its character's auction list was read after its end. Your listings
       of the last 10 days or so are read in once from the logs when the build first loads; older ones are not in the
       logs any more. Also for an item you do not have (after You last bought it at), and on the Sell tab's row. With
@@ -2150,7 +2151,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Pawn's scale ..."; without Pawn or gear data the Upgrades tab's texts, without gear among the items "None of your
   favorites is gear. Marketplace (the dropdown left of Refresh) lists them all." (ui/Upgrades.lua `FM.GearViewRows`,
   trade/Upgrades.lua scores the items of `filter.keys` whatever the filter)
-* **Picks** (trade/Picks.lua) = what to do now, one 8h listing per pick, ranked by the Picks formula (1.103, FRV-368:
+* **Picks** (trade/Picks.lua) = what to do now, one listing per pick, for 2h or 8h (Its length, below), ranked by the Picks formula (1.103, FRV-368:
   expected profit against the gold and the time a pick needs; by expected profit per gold put in from 1.40, FRV-103, by
   a day's expected profit before), with the reasons in the tooltip. The formula is on the
   Confluence page [ForeverMarket Picks: the formula](https://envelopment.atlassian.net/wiki/spaces/~712020b06cd5a60c92413493fad43098103a66/pages/24182786)
@@ -2285,7 +2286,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       auction with more units tells no amount: the list or the mail has to.
     * **Your own pace** (1.170, FRV-638, `pace`): the units sold in the 72h per day of the minutes you had the item
       listed, at least 2 hours of them (`PACE_COVER`, as for a market's rate).
-  * The batch (1.40, FRV-103): what one 8h listing of the pick has, what you hold included. Proven x 1.25 when your
+  * The batch (1.40, FRV-103): what one 8h listing of the pick has (one for 2h takes the same), what you hold included. Proven x 1.25 when your
     units ran out, x 0.75 when units were left ("Proven: 25 sold within 8h (11/21 15:29), your units ran out: one
     listing 31 (x 1.25)"); without a record of yours a first batch: an item half the buyers of 8h, at least 10
     ("No sales of your own yet: a first batch, half of the 152 buyers of 8h = 76"), but that 10 never above the
@@ -2293,13 +2294,26 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     batches of 8 or more units of items with fewer than 6 buyers in 8h, 58% for single units): "a first batch is 6
     (the buyers of a day; 10 would be more than they buy)" for 2 buyers of 8h. A commodity 6% of them and at
     most the settings panel's first batch share of C/24h (FRV-71). Half when the margin (the price after the cut,
-    less the cost of one unit) is under the 8h deposit of one unit ("Margin 1s 28c under the deposit 2s 05c: half,
-    15"), twice for a commodity whose margin is 4 deposits or more ("Margin 3s 38c is 169 deposits (2c): twice,
+    less the cost of one unit) is under the deposit of one unit for the length the batch goes up for (since 1.220, FRV-830; the 8h
+    deposit until then: a margin between the two halves nothing when the length rule gives the whole batch 2h) ("Margin 1s 28c under the deposit 2s 05c: half,
+    15"), twice for a commodity whose margin is 4 deposits of 8h or more ("Margin 3s 38c is 169 deposits (2c): twice,
     176"). At most the room on the AH (below) and 100 units of an item, 200 of a commodity; what you list on all
     your characters comes off. A batch under one craft or one unit is no pick, and the reason says why ("you list 70
     already (last seen 1h ago): one listing sells 55 (1.25 x the 44 you sold within 8h)", "a first batch is 3 (6% of
     the 50 buyers of 8h), one craft makes 5").
-  * Expected (1.40, FRV-103): each sold unit of one 8h listing earns its margin, each unsold one loses its 8h deposit
+  * Its length (1.220, FRV-830; `FM.PickListing`): a craft, a vendor resell or what you hold lists for 2h or 8h by the rule
+    Listing length (below) on the pick's own units, their margin (what you hold at what it cost you) and what you list
+    already; never 24h, and 8h when its deposit or buyers are not known. A wait's is the one at its target. A batch that is
+    whole only because it goes up for 2h keeps 2h with less gold than it asks for, unless no more than half of it is left
+    or its own units earn the 8h deposit (what you hold cost you less than one more now).
+    A flip (Underpriced, Buy-out, Dip, a Dip's units that wait) and the Flip tab stay at 8h. The action, the Deposit line and
+    the Sells lines name it ("list 4 at 2g 10s for 2h", "about 60% in 2h", "60% in 2h, 4 of 5 of what 8h would sell: 75% of
+    one listing (...)"), and a 2h pick says why: "2h: an unsold unit loses 10c in place of 40c, and 4 of 5 sales of a listing
+    come in its first 2 hours". A plan that is held keeps each pick's length; an amount you set gets its length with that
+    amount and keeps it with "Keep edits"; every other pick gets it again with each new plan. FM Sell starts the item
+    with it.
+  * Expected (1.40, FRV-103): each sold unit of one listing earns its margin, each unsold one loses its deposit, both of the
+    pick's length: a 2h listing sells 0.8 of the share below (a commodity 0.75) and loses the 2h deposit, a quarter of the 8h one
     (trade/Cost.lua, else the share of the price your sale mails show). The share that sells (1.124, FRV-441, as
     FRV-371 measured it on 755 batches of your item listings and 305 of commodities; a flat 75% of an item's and 40% of
     a commodity's until then): its load is the listing's units and yours of the item already listed against the item's
@@ -2726,7 +2740,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (`pick.qty`, `own`, `sold12`, `soldWide`). The brackets are the latest
     snapshot's own units; the tooltip's "you list" (Room on the AH) also counts your posts since, so the two can differ
     (the On AH header tip says so). The Pick column gave up width for them (420 to 278 px, 248 since 1.40 for Type).
-    Expected = one 8h listing of the pick's units (above) at the pick's confidence, "8h" grey behind it
+    Expected = one listing of the pick's units (above) at the pick's confidence, its length ("8h", "2h") grey behind it
     (`pick.expected`, `pick.listHours`); until 1.39 the better of an 8h and a 24h listing, the tooltip's "One listing
     of all of it" showing both. The rank follows the Picks formula (above; the profit per gold until 1.102). Until 1.16: Pick (rank and type before
     the name), Expected 8h, Expected 24h, PPG and a cut off Plan column.
@@ -2738,7 +2752,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     AH price or at which vendor; the other purchases and tools counted as "(+n more)", the tooltip lists them; only
     what is bought, as Invest and the shopping list) > make (following your crafts since 1.45: "make 31 more", "made 51",
     below) > wait (Craft and wait, Stock, wait: the target price,
-    the estimate and until when) > list (price, for 8h; with units you hold, how many in all and how many of them
+    the estimate and until when) > list (price, for 8h or 2h; with units you hold, how many in all and how many of them
     yours). Evidence
     (buyers, listed, the 3 day range, notes) is only in the tooltip's Sell and Confidence sections.
   * The budget row (1.35, FRV-95; "Invest [X] % across [Y] picks" in the filter row from 1.20 to 1.34): **Picks
@@ -2766,7 +2780,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (at 90% of it until 1.75): an amount typed above your gold is saved as your gold, in orange with the same tooltip
     line, and a saved amount above your gold now shows in orange while it counts, which the row's tooltip says. The
     plan pays the deposits of its listings from your gold too (1.75, FRV-250; until then 10% of your gold stayed free
-    for them): without "Allow a budget over your gold" what a pick buys and its 8h deposit fit in the gold the
+    for them): without "Allow a budget over your gold" what a pick buys and the deposit of its length fit in the gold the
     picks before it left, less what the picks whose amount you set still need after it with their deposits, else it is
     judged again with that much less, and a pick whose deposit you cannot pay (units
     you hold) is none, "your gold left (2c) does not pay for it with the deposit of its listing (3c)". A pick's tooltip
@@ -3651,7 +3665,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   (`row.depUnit`, `row.depHours`, `row.depWhy`; deposits from trade/Cost.lua). Until 1.215 it was the 8h deposit when 100+
   units circulate in 24h, else the 24h one. Before 1.13 only Picks counted deposits.
 * **Listing length** (1.216, FRV-828, measured in FRV-803 on the maintainer's posts; `FM.ListingLength` in trade/Calc.lua, one
-  rule for the Sell tab's Length, Min. price and the Expected result's waiting units): 2 or 8 hours, the one that brings more per
+  rule for the picks' length (1.220, FRV-830), the Sell tab's Length, Min. price and the Expected result's waiting units): 2 or 8 hours, the one that brings more per
   unit, E(L) = q(L) x m - (1 - q(L)) x d(L), as much from both 8h:
   * q(8h) = the share of one 8h listing that sells (`FM.SellShare`); q(2h) = 0.8 x that for an item sold per auction, 0.75 x
     for a commodity (`FM.SELL_2H`): 82% of an 8h item post's sales come in its first 2 hours, a commodity's 79% per post and
@@ -4475,7 +4489,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Watchlist, Favorites and Ignored lists (its list of every item keeps its own tooltip) and the same craft as a pick on Picks show the same sections in this order, with the same names
   and numbers: the recipe line (with the specialization, reputation and skill-up lines; since 1.151, FRV-547, only
   when the recipe's name differs from the item's or it makes more than one, then since 1.164, FRV-622, who can craft or learn it), **Learn it** (a recipe still to learn: Craft lists every way, a pick the way its plan takes), on Picks the
-  plan (**One listing**: Make once some are crafted, You hold, Deposit "77s 49c  for 8h", Sells "about 58% in 8h",
+  plan (**One listing**: Make once some are crafted, You hold, Deposit "77s 49c  for 8h", Sells "about 58% in 8h" (a 2h pick's "for 2h" and "in 2h", with why under it),
   Profit per item for a wait, Worst case per item, Stops there; Gold needed and Expected profit until 1.150, FRV-547;
   **Why wait** for a wait), **Materials per craft** (Craft: priced for 5 crafts; Picks: for the plan's crafts),
   **Result per craft** (Cost, After the 5% AH cut, Profit, on Picks each with the plan's total, the value times its
@@ -5052,7 +5066,8 @@ them).
     variant the search's first part did not show, from that part's last price up. An auction of yours with a bid price
     alone counts for nothing.
     Orange: the cheapest listing is under 80% of the usual price (the market is low today)
-  * Length = 2h or 8h by the rule Listing length (1.216, FRV-828; until then 8h when 100+ units circulate in 24h, else 24h)
+  * Length = that of the item's pick on the Picks tab, one that lists now (1.220, FRV-830; `FM.PickHours`), else 2h or 8h by the
+    rule Listing length (1.216, FRV-828; until then 8h when 100+ units circulate in 24h, else 24h)
     for the row's units at List at, with what they cost you and your units already listed (an "of the ..." variant's: your auctions of all
     the item's variants, as its buyers are; `FM.OwnListings`); or the
     one length of Settings > Marketplace > "Sell tab length" for every item (`tableSellLength`, `FM.SellLength`, 1.180,
@@ -7051,10 +7066,11 @@ Picks skip).
   grows at its end: the auction ID a moment after
   the post, then both deposit fields together once the post is settled; without an auction ID its field is empty.
   Every reader takes the fields by their place from the start (`tools/fm_analyze.py` too)
-* `batches[key]` (1.124, FRV-442) `"t,n,s,q;..."`: your last closed batches of the item, oldest first, at most 10 per
-  item (FM.Enc numbers; the item tooltip's "Your last 6 listings"). A batch is your 8h posts of the item on all
+* `batches[key]` (1.124, FRV-442) `"t,n,s,q;..."`, `"t,n,s,q,h"` for a batch of 2h posts (h = 2, 1.220, FRV-829; every line
+  without it is of 8h posts): your last closed batches of the item, oldest first, at most 10 per
+  item (FM.Enc numbers; the item tooltip's "Your last 6 listings"). A batch is your posts of the item for one length, 8h or 2h, on all
   characters within 60 minutes of the first of them: t = the minute of its first post, n = the units listed, s = the
-  units sold, q = the share of such a listing Picks counted then in percent (FRV-441; empty for a batch of the
+  units sold, q = the share of an 8h listing like it Picks counted then in percent (FRV-441, also for a 2h batch; empty for a batch of the
   one-time fill or one recorded over a day after t). A post cancelled within 2 hours of its post is left out. An
   item's line is dropped 60 days after its newest batch. The one-time fill from the logs marks the bucket
   `batchesFill` = 1; 2 since 1.215.3 (FRV-826): the batches the logs still cover were recorded once more from the mended
@@ -7085,7 +7101,8 @@ Picks skip).
   11th field, its strategy: `under` (Underpriced), `buyout` (Buy-out, 1.79, FRV-279) or `dip` (`fm_analyze.py flips`
   reads it, FRV-139). Since 1.103 (FRV-368) every line has 12 fields: the 11th is empty for a pick that is no flip, the
   12th the plan's Picks formula (`ppg`, `optimized`, `pph`); a line without it is of a plan of Maximize PPG, and the
-  same plan with another formula is another plan to log
+  same plan with another formula is another plan to log. Since 1.220 (FRV-830) a pick listed for 2h has a 13th field, `2`; a
+  line without it is of an 8h listing, and the same plan with another length is another plan to log
 * `dipWaits` (1.76, FRV-248) `{ ["key@character"] = { k, c, t, z, p, h, s, b } }`: the Dip picks of your plans, one entry
   per item and character, so units bought for one wait at its target after the item leaves the Flip tab: k = the
   item's key, c = the character, t = the time of the plan (seconds; a
@@ -7095,14 +7112,15 @@ Picks skip).
   bought out an auction of the item after t (scan/Search.lua: those buyouts are counted only for the session; a
   commodity's purchases are in `buys`). An entry goes 48 hours after t (with the next plan); one keyed by the item alone (1.76.0 to 1.76.3) is
   moved to its `key@character` with the next plan or buyout; none = no key
-* `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan, planAmount, added, prices, addedAt } } }`: the
+* `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan, planAmount, hours, added, prices, addedAt } } }`: the
   picks whose amount you set, per character: your number, the candidate's kind (`craft`, `vendor`, `flip`; `learn`
   since 1.104, a recipe to learn first, FRV-381), its place
   in its section (in the plan, or out of scope with `extra`), the plan time a craft's crafts count from, when it was
   set (a flip's purchases count from then), the units of yours a craft listed with it, and for a vendor resell the
   units you held then, the most more of them seen since and how many of those it had when the last new plan kept it
   (`gotPlan`); since 1.178 (FRV-652) the plan's own total before your first number (`planAmount`, what Reset total
-  amount gives back; none for an item you added); since 1.104 (FRV-381) a pick added with Add item to Picks... has `added = true` and `prices`, your max
+  amount gives back; none for an item you added); since 1.220 (FRV-830) the length its listing got with your number (`hours`,
+  2 or 8; none until a plan read it); since 1.104 (FRV-381) a pick added with Add item to Picks... has `added = true` and `prices`, your max
   price by AH material (`{ [key] = copper }`, a flip's its own item; older entries have neither), and since 1.110
   (FRV-386) `addedAt`, the time of its last Confirm, an Edit pick... too, which orders the added picks at one place
   (an added pick saved before has none: its `at` orders it). An entry goes when you empty its Amount, remove it, mark it
@@ -7587,16 +7605,18 @@ hold, the analysis behind its constants (FRV-111, FRV-115; the Confluence page
 - the batch constants: the value that earns the most per resample (views nothing more and middle), and the measured
   shares that sell (your proven listings, days of stock of others); the wait table and the materials threshold rest
   on the price dips and are not part of it (`waits` measures them)
-- your batches (1.125, FRV-445: your 8h posts of one item within 60 minutes of the first, closed, without a cancel,
+- your batches (1.125, FRV-445: your posts of one item and one length, 8h or 2h (2h since 1.220, FRV-829), within 60 minutes of the
+  first, closed, without a cancel,
   as FRV-371 measured them for Picks' share that sells, FRV-441): the units sold by the load (the batch's units and
   yours of the item listed before it against its buyers of 8h) for items and commodities, and for items by the price
   against the usual price (the port of `FM.UsualPrice` at the first post), each band next to Picks' share then (the
   port of `FM.SellShare`, held to the same cases by `tests/tools/test_sell_share.py`; without the correction by the
-  item's own listings, FRV-444), and the squared error per unit of that share against the flat 75% / 40% of until
+  item's own listings, FRV-444; a 2h batch's times the 2h factor), the same per length with how many batches each number rests
+  on and the 2h factor they measure, and the squared error per unit of that share against the flat 75% / 40% of until
   1.123; `--older` adds the batches whose market an older copy still holds
-- the plan log (`plans`): per Picks formula (`ppg` for a plan of before 1.103), kind and part what you listed of each
-  pick's item within 12h of its plan and what those listings sold within 8h, and the last plans pick by pick with
-  their formula
+- the plan log (`plans`): per Picks formula (`ppg` for a plan of before 1.103), kind, length and part what you listed of each
+  pick's item within 12h of its plan and what those listings sold within the pick's 2h or 8h, and the last plans pick by pick
+  with their formula and length
 
 `waits` (1.96.3, FRV-127) measures the price dips behind **Craft and wait** again (FRV-103's wait table and materials
 threshold, first measured in FRV-111 and FRV-115) on the days your saved variables hold:

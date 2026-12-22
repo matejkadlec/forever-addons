@@ -2,7 +2,7 @@
 """The readers of ForeverMarket's plan log (R.plans) in addons/ForeverMarket/tools/fm_analyze.py against the lines of
 every format: since 1.103 (FRV-368) a line names the plan's Picks formula as its 12th field (the 11th, a flip's
 strategy, left empty for any other pick); a line before it has 10 or 11 fields and was ordered by score per gold
-(Maximize PPG, "ppg"). The plans report (_plans) and the flips report's reader (_plan_flips) read both. Standard library
+(Maximize PPG, "ppg"); since 1.220 (FRV-830) a pick listed for 2h has a 13th field, "2". The plans report (_plans) and the flips report's reader (_plan_flips) read both. Standard library
 only; run from the repository root (tests/run.sh).
 """
 import contextlib
@@ -47,6 +47,11 @@ LINES = [
     ",".join([T3, "Ada", "100", "craft", "5", "11000", "4900", "80", "2", "x", "", "pph"]),
     ",".join([T3, "Ada", "200", "stock", "4", "0", "900", "90", "3", "", "", "optimized"]),
 ]
+# 1.220: a 13th field for a pick listed for 2h; the same item for 8h in the plan before it
+HOURS = [
+    ",".join([T1, "Ada", "300", "craft", "10", "9000", "2000", "80", "1", "", "", "ppg"]),
+    ",".join([T3, "Ada", "300", "craft", "10", "9000", "1500", "80", "1", "", "", "ppg", "2"]),
+]
 
 
 class Realm:
@@ -85,13 +90,35 @@ class PlanLogTest(unittest.TestCase):
         self.assertIn("The plan log (3 plans, 6 picks)", text)
         rows = [line.split() for line in text.splitlines()]
         # the summary by formula, kind and part: Maximize PPG's three picks and the two of Maximize PPH apart
-        summary = [r[:4] for r in rows if r and r[0] in ("ppg", "optimized", "pph")]
-        self.assertEqual(summary, [["optimized", "stock", "plan", "1"], ["ppg", "craft", "also", "good"],
-                                   ["ppg", "craft", "plan", "1"], ["ppg", "flip", "plan", "1"],
-                                   ["pph", "craft", "also", "good"], ["pph", "flip", "plan", "1"]])
+        summary = [r[:5] for r in rows if r and r[0] in ("ppg", "optimized", "pph")]
+        self.assertEqual(summary, [["optimized", "stock", "8h", "plan", "1"], ["ppg", "craft", "8h", "also", "good"],
+                                   ["ppg", "craft", "8h", "plan", "1"], ["ppg", "flip", "8h", "plan", "1"],
+                                   ["pph", "craft", "8h", "also", "good"], ["pph", "flip", "8h", "plan", "1"]])
         # the last plans name each pick's formula
         last = [r for r in rows if len(r) > 2 and r[2] in ("ppg", "optimized", "pph")]
         self.assertEqual([r[2] for r in last], ["ppg", "ppg", "ppg", "pph", "pph", "optimized"])
+
+    def test_hours_field(self):
+        self.assertEqual([fa.plan_hours(line.split(",")) for line in LINES + HOURS], [8] * 6 + [8, 2])
+        self.assertEqual(fa.plan_formula(HOURS[1].split(",")), "ppg", "the 12th field stays the formula")
+        self.assertEqual(fa._plan_flips(Realm(HOURS), Book()), [], "no flips")
+
+    def test_plans_report_by_length(self):
+        """each pick's sales within its own length: of 10 posted, 6 sold in 2h and 8 in 8h"""
+        class Sold(Book):
+            by_key = {"300": [{"t": t, "n": 10, "unit": 100} for t in (400010, 401210)]}
+
+            def sold_before(self, listing, t):
+                return 6 if t - listing["t"] == 120 else 8 if t - listing["t"] == 480 else 0
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            fa._plans(Realm(HOURS), Sold(), 5)
+        rows = [line.split() for line in out.getvalue().splitlines()]
+        self.assertEqual([r for r in rows if r and r[0] == "ppg"],
+                         [["ppg", "craft", "2h", "plan", "1", "1", "10", "10", "6", "60%"],
+                          ["ppg", "craft", "8h", "plan", "1", "1", "10", "10", "8", "80%"]])
+        last = [r for r in rows if len(r) > 2 and r[2] == "ppg"]
+        self.assertEqual([[x for x in r if x in ("2h", "8h")] for r in last], [["8h"], ["2h"]], "each pick's length")
 
     def test_empty_log(self):
         out = io.StringIO()

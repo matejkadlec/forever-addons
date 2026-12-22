@@ -96,6 +96,13 @@ for _, case in ipairs(Cases()) do
                 H.same({ math.floor(p.proven + 0.5), p.ranOut and 1 or 0, math.floor(p.sold72 + 0.5) },
                     { tonumber(w[3]), tonumber(w[4]), tonumber(w[6]) }, "proven, ranOut, sold72 of " .. w[2])
                 if w[8] then H.eq(math.floor((p.pace or 0) + 0.5), tonumber(w[8]), "the pace of " .. w[2]) end
+            elseif w[1] == "batches" then
+                local want, got = {}, {}
+                for i = 3, #w do want[#want + 1] = w[i] end
+                for i, b in ipairs((FM.OwnBatches(w[2]))) do
+                    got[i] = string.format("%d:%d:%d:%d", NOW - b.t, b.n, math.floor(b.sold + 0.5), b.hours)
+                end
+                H.same(got, want, "the batches of " .. w[2])
             else
                 error("unknown line: " .. table.concat(w, " "))
             end
