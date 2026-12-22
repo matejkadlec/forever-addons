@@ -1,0 +1,61 @@
+# The Market Data pack (FRV-816): stored snapshots of one auction house, the pack the feed server builds from them, and
+# what a reader gets out of it. services/forever-market-feed/feed.py (build_pack, check_pack) is held to it by
+# tests/feed/test_pack.py; the AddOn's reader is held to the same `pack` lines and the same `reads` lines. Every
+# expected number is worked out from the rule beside it, none is taken from the code.
+#
+# house <region> <house> <faction> <rulesets with commas> <name>
+# days <full days before today>     generated <minutes>
+# every <item> <from> <to> <step> <price> <listed> <within 5%> <within 20%> <median> [bought]
+#                 the item's record in the snapshots at <from>, <from> + <step>, ... <to> (minutes)
+# snapshots <from> <to> <step> <auctions>     the snapshots stored
+# pack <line>     the pack, line by line
+# reads <item> <what> <value>...   what a reader gets:
+#   week <days ago>=<average> ...      the average cheapest price of each day before today, for the weighted week
+#   usual <scans> <price>              the snapshots of the last 72 hours that list the item, and its usual price
+#   ref <price>                        the average cheapest price of the last 8 hours (FRV-196)
+#   now <price> <within 5%> <listed>   the newest prices
+#
+# Minutes count from FM.EPOCH (2026-01-01 00:00 UTC). The newest snapshot is day 100, 12:00 (100 * 1440 + 720 = 144720);
+# the hourly snapshots start with day 96, 00:00 (138240), so four full days stand before today.
+
+house eu 110 Alliance 1,2,3,15 Alliance Auction House
+days 7
+generated 144730
+snapshots 138240 144720 60 1000
+
+# 2589: 100 copper on every day, 5 bought in each day's first snapshot; from 09:00 today 160. Its records come only when
+# something changes and every 4 hours, as the feed writes them: the hours between stand as the record before says.
+#   today: 9 snapshots at 100 (00:00 to 08:00) and 4 at 160 (09:00 to 12:00): (900 + 640) / 13 = 118.46 -> 118
+#   the last 72 hours (after day 97, 12:00): 72 snapshots, the robust price is the cheapest (40 of 200 stand near it):
+#     68 at 100 and 4 at 160: median 100, 10% 100, 90% 100
+#   the last 8 hours (04:00 to 12:00): 5 hours at 100 (04:00 to 09:00) and 3 at 160: (500 + 480) / 8 = 122.5 -> 123
+every 2589 138240 144480 240 100 200 40 60 110
+every 2589 138240 143999 1440 100 200 40 60 110 5
+every 2589 144000 144000 60 100 200 40 60 110 5
+every 2589 144540 144720 240 160 200 40 60 170
+
+# 4306: listed on days 97 and 98 only, gone since (a record with nothing listed): no newest price, and the 72 hours
+# hold the snapshots of day 97 from 13:00 (11) and day 98 (24) = 35, all at 5000
+every 4306 139680 142559 240 5000 10 10 10 5000
+every 4306 142560 144720 240 0 0 0 0 0
+
+# 7005: a single unit far under the rest: the robust price is 1.2 x the cheapest + 0.3 x (the median over that):
+#   1.2 * 1000 + 0.3 * (3000 - 1200) = 1740
+# listed in today's last four snapshots alone: 4 scans, the fewest a usual price is worked out from (the reader still wants
+# 24 of them), too few for the 10% and 90%. The 8 hours' average has its 3 prices: 1000
+every 7005 144540 144720 60 1000 50 1 1 3000
+
+pack v=1|region=eu|house=110|faction=Alliance|name=Alliance Auction House|rulesets=1,2,3,15|generated=1775909400|t=1775908800|day=100|days=7|items=3|source=Blizzard Battle.net API
+pack 2589|4g,14,5k|20,2s,5k,2s,2s,3f|3a,2s,5;2s,2s,5;2s,2s,5;2s,2s,5;2s,2s,5
+pack 4306||z,3uw,a,3uw,3uw|;;3uw,3uw;3uw,3uw
+pack 7005|rs,1,1e|4,1cc,1e,,,rs|rs,rs
+
+reads 2589 week 1=100 2=100 3=100 4=100
+reads 2589 usual 72 100
+reads 2589 ref 123
+reads 2589 now 160 40 200
+reads 4306 week 2=5000 3=5000
+reads 4306 usual 35 5000
+reads 7005 usual 4 1740
+reads 7005 ref 1000
+reads 7005 now 1000 1 50
