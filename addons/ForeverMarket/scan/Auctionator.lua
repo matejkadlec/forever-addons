@@ -10,6 +10,8 @@ local _, FM = ...
 --     each item, the way Auctionator's own full scan stores them. On by default ("Feed Auctionator from
 --     Forever Marketplace", feedAuctionator; the maintainer's decision on FRV-434, which the setting's
 --     tooltip and the READMEs tell the player), off with that setting or /fm auctionator off
+--   * a search another AddOn sends to its public API (Auctionator.API.v1.MultiSearch, MultiSearchExact and
+--     MultiSearchAdvanced) shows on FM Buy while its own tabs are hidden (FRV-812, FM.BuyShowSent in ui/Buy.lua)
 -- If Auctionator is missing or its internals change, this module just stays silent.
 
 local type = type
@@ -198,11 +200,27 @@ function FM.HookAuctionator()
     return ok
 end
 
+-- The three searches of its API, each hooked once: FM Buy decides whether it shows what was sent
+local searches = {}
+local function HookSearches()
+    local api = type(_G.Auctionator) == "table" and _G.Auctionator.API
+    local v1 = type(api) == "table" and api.v1
+    if type(v1) ~= "table" or not hooksecurefunc then return end
+    for _, name in ipairs({ "MultiSearch", "MultiSearchExact", "MultiSearchAdvanced" }) do
+        if not searches[name] and type(v1[name]) == "function" then
+            searches[name] = true
+            hooksecurefunc(v1, name, function(caller, terms) FM.BuyShowSent(caller, terms) end)
+        end
+    end
+end
+
 FM.On("PLAYER_LOGIN", function()
     FM.HookAuctionator()
+    HookSearches()
 end)
 
 -- Auctionator may be load on demand in some setups: retry when the AH opens
 FM.On("AUCTION_HOUSE_SHOW", function()
     FM.HookAuctionator()
+    HookSearches()
 end)

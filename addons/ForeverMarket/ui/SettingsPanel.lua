@@ -286,6 +286,28 @@ local SELL_LENGTH_CHOICES = { { value = "auto", text = "Automatic" }, { value = 
     { value = "8", text = "8 hours" }, { value = "24", text = "24 hours" } }
 local SELL_LENGTH_TIP = "The auction length FM Sell starts every post with; the post bar can still change it for one post. Automatic (default): 2 or 8 hours, the one that leaves more: 2 when what a sale earns is small against the deposit an unsold listing loses, else 8. 24 hours only when you choose them. The picks, Min. price and the Expected result do not follow this setting."
 
+local SELL_BID_TIP = "On: the post bar of FM Sell has a Bid box for an item sold per auction (gear, recipes, anything that does not stack). The price stays its buyout, and buyers can also bid from this amount up. Empty, the auction has a buyout only. Off (the default): no box, every post has a buyout only."
+
+-- "Open the Auction House on" (FRV-809): its choices, why one is greyed, and what its tooltip says of the choice as it is
+local AH_OPEN_CHOICES = { { value = "blizzard", text = "Blizzard's Buy" }, { value = "buy", text = "FM Buy" },
+    { value = "sell", text = "FM Sell" }, { value = "auctions", text = "FM Auctions" } }
+local function AHOpenBlocked(id)
+    if id == "blizzard" or not FM.TableTabChecked or FM.TableTabChecked(id) then return nil end
+    return "Off in Settings > Tabs"
+end
+local function AHOpenTip()
+    local text = "The page the Auction House window shows each time you open it. Blizzard's Buy (the default) is the game's own."
+    if FM.UseAuctionatorTabs() then
+        return text .. "\n\nGreyed while Auctionator's tabs are used: Auctionator has its own option for the tab it opens on."
+    end
+    for _, choice in ipairs(AH_OPEN_CHOICES) do
+        if choice.value == FM.GetSettings().ahOpensOn and AHOpenBlocked(choice.value) then
+            return text .. "\n\n" .. choice.text .. " is off in Settings > Tabs: the window opens on Blizzard's Buy until it is on again."
+        end
+    end
+    return text
+end
+
 -- The order of every date (FRV-600, FM.FormatDate)
 local DATE_CHOICES = { { value = "auto", text = "Automatic" }, { value = "mdy", text = "MM/DD/YYYY" },
     { value = "dmy", text = "DD.MM.YYYY" }, { value = "ymd", text = "YYYY-MM-DD" } }
@@ -879,7 +901,8 @@ end
 -- saved for the next plan (FRV-126, FRV-673); kind "priority": a window's layer, applied
 -- at once (FRV-219, FM.LayersApply); kind "pair": a pair's "When both are checked:" (FRV-558, FRV-559) with def.verb
 -- ("Add", "Min."); kind "channel": a sound's channel (FRV-560, FM.SOUND_CHANNELS); def.choices: its own choices
--- (FRV-599, FRV-600). def.tip: the tooltip of all but "logic" and "priority"; def.needs: greyed while it returns false
+-- (FRV-599, FRV-600). def.tip: the tooltip of all but "logic" and "priority"; def.needs: greyed while it returns false;
+-- def.blocked(value): why a choice is greyed, its tooltip then, nil for one that can be picked (FRV-809)
 local function DropdownRow(g, def)
     local label = RowLabel(g, def.label, def.indent)
     local dd = CreateFrame("DropdownButton", nil, g.box, "WowStyle1DropdownTemplate")
@@ -907,7 +930,14 @@ local function DropdownRow(g, def)
                 choices = {}
                 for i, m in ipairs(FM.HIDE_PICK_MINUTES or {}) do choices[i] = { value = m, text = FM.HideTimeText(m) } end
             end
-            for _, choice in ipairs(choices) do root:CreateRadio(choice.text, IsSelected, SetSelected, choice.value) end
+            for _, choice in ipairs(choices) do
+                local radio = root:CreateRadio(choice.text, IsSelected, SetSelected, choice.value)
+                local why = def.blocked and def.blocked(choice.value)
+                if why and radio then
+                    if radio.SetEnabled then radio:SetEnabled(false) end
+                    if radio.SetTooltip then radio:SetTooltip(function(tooltip) GameTooltip_SetTitle(tooltip, why) end) end
+                end
+            end
         end)
     end
     if def.kind == "priority" then
@@ -1390,6 +1420,8 @@ function BUILD.General(tab)
         tip = "Off (the default): the marketplace opens only when you open it. On: it opens by itself once each time you open the Auction House; close it and it stays closed until the next time." })
     Check(g, { key = "closeWithAH", part = "market", parent = "openWithAH", label = "Close it with the AH",
         tip = "On: the marketplace closes with the Auction House when it had opened by itself; one you opened stays. Off (the default): it stays open. Greyed while Open the marketplace when the AH opens is off, its own choice kept." })
+    DropdownRow(g, { key = "ahOpensOn", choices = AH_OPEN_CHOICES, label = "Open the Auction House on", tip = AHOpenTip,
+        part = "market", needs = function() return not FM.UseAuctionatorTabs() end, blocked = AHOpenBlocked })
     EndGroup(g)
 
     -- what computes by itself (FRV-721; on the Picks tab until 1.198, FRV-765): Auto-refresh, the title bar's checkbox once
@@ -1443,6 +1475,7 @@ function BUILD.Marketplace(tab)
         tip = "Hides rows whose PPG (profit per 1g invested) is far off the rest of their tab, and vendor items listed at 10 times their price or more (default on)." })
     DropdownRow(g, { key = "tableSellLength", choices = SELL_LENGTH_CHOICES, label = "Sell tab length", tip = SELL_LENGTH_TIP,
         part = "market" })
+    Check(g, { key = "tableSellBid", part = "market", label = "Starting bid on the Sell tab", tip = SELL_BID_TIP })
     EndGroup(g)
 
     -- FRV-559 (one amount for both, Min. profit per item, until 1.154): each tab's minimum profit per item

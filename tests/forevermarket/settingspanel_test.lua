@@ -234,6 +234,7 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         undercutOnOpen = "General > At the Auction House", flipCheck = "General > At the Auction House", -- FRV-729
         ahButtons = "General > At the Auction House",
         openWithAH = "General > At the Auction House", closeWithAH = "General > At the Auction House",
+        ahOpensOn = "General > At the Auction House", tableSellBid = "Marketplace > Table", -- FRV-809, FRV-810
         clicks = "General > Keybinds", -- FRV-710
         feedAuctionator = "General > Integrations", chatSummary = "General > Chat", chatLogin = "General > Chat",
         timingChat = "General > Chat", -- FRV-637
@@ -855,6 +856,52 @@ H.test("settings page: Tabs > Use Auctionator tabs is greyed without Auctionator
     H.same({ box.enabled, FM.UseAuctionatorTabs(), FM.BuyTabOn() }, { false, false, true }, "greyed, our tabs stay")
     H.eq(TipOf(env, box):find("Auctionator is not installed.", 1, true) ~= nil, true, "its tooltip says why")
     H.eq(TabCheckOf(made, "buy").enabled, true, "the group's tabs clickable")
+end)
+
+H.test("settings page: Open the Auction House on: its choices, a tab that is off greyed with why, all greyed with Auctionator's tabs (FRV-809)", function()
+    local FM, made, _, env = Load(nil, true)
+    FM.RefreshTable = function() end
+    FM.AuctionatorInstalled = function() return true end
+    local tip
+    env.GameTooltip_SetTitle = function(_, text) tip = text end
+    local dd = DropdownOf(made, "ahOpensOn")
+    -- the choices: "FM Buy", "(FM Buy)" for a greyed one; the reasons of those
+    local function Choices()
+        local texts, why, pick = {}, {}, {}
+        dd.generator(dd, { CreateRadio = function(_, text, IsSelected, SetSelected, value)
+            local i = #texts + 1
+            texts[i] = (IsSelected(value) and "*" or "") .. text
+            pick[value] = SetSelected
+            return { SetEnabled = function(_, on) if not on then texts[i] = "(" .. texts[i] .. ")" end end,
+                SetTooltip = function(_, fn) fn({}) why[#why + 1] = tip end }
+        end })
+        return table.concat(texts, ", "), table.concat(why, ", "), pick
+    end
+    local text, why, pick = Choices()
+    H.same({ text, why, FM.AHOpensOn() }, { "*Blizzard's Buy, FM Buy, FM Sell, FM Auctions", "", nil }, "the default")
+    pick.sell("sell")
+    H.same({ FM.GetSettings().ahOpensOn, FM.AHOpensOn(), (Choices()) }, { "sell", "sell", "Blizzard's Buy, FM Buy, *FM Sell, FM Auctions" }, "saved")
+    Click(TabCheckOf(made, "sell"), false)
+    text, why = Choices()
+    H.same({ text, why, FM.AHOpensOn() }, { "Blizzard's Buy, FM Buy, (*FM Sell), FM Auctions", "Off in Settings > Tabs", nil }, "its tab off")
+    H.eq(TipOf(env, dd):find("FM Sell is off in Settings > Tabs", 1, true) ~= nil, true, "its tooltip says where the AH opens")
+    Click(TabCheckOf(made, "sell"), true)
+    H.same({ FM.AHOpensOn(), dd.enabled }, { "sell", true }, "on again")
+    Click(CheckOf(made, "useAuctionatorTabs"), true)
+    H.same({ dd.enabled, FM.AHOpensOn(), FM.GetSettings().ahOpensOn }, { false, nil, "sell" }, "Auctionator's tabs: greyed, the choice kept")
+    H.eq(TipOf(env, dd):find("Auctionator has its own option", 1, true) ~= nil, true, "its tooltip says why")
+    Click(CheckOf(made, "useAuctionatorTabs"), false)
+    Click(CheckOf(made, "market"), false)
+    H.same({ dd.enabled, FM.AHOpensOn() }, { false, nil }, "the marketplace off")
+end)
+
+H.test("settings page: Starting bid on the Sell tab is off by default; a broken choice of the page the AH opens on is the default", function()
+    local FM, made, plans = Load({ settings = { ahOpensOn = "nonsense" } })
+    H.same({ FM.GetSettings().ahOpensOn, FM.GetSettings().tableSellBid }, { "blizzard", false }, "the defaults")
+    local box = CheckOf(made, "tableSellBid")
+    H.eq(box.checked, false, "unchecked")
+    Click(box, true)
+    H.same({ FM.GetSettings().tableSellBid, plans() }, { true, 0 }, "saved, no plan")
 end)
 
 H.test("settings page: Tabs greys every checkbox while the marketplace is off", function()

@@ -183,6 +183,28 @@ H.test("owned list: the running auctions without a buyout are noted, their row h
     H.eq(FM.R().owned[FM.PlayerName()].bids, nil, "none, no field")
 end)
 
+H.test("owned list: the starting bid of a running auction with a buyout is kept, the highest bid of one with a bidder is not (FRV-810)", function()
+    local FM, env, ah = Load()
+    local link = "|cffffffff|Hitem:2488:0|h[Gladius]|h|r"
+    local function Auction(id, status, buyout, bid, bidder)
+        return { auctionID = id, itemLink = link, status = status, quantity = 1, buyoutAmount = buyout, bidAmount = bid, bidder = bidder, timeLeftSeconds = 80000 }
+    end
+    local list = { Auction(1, 0, 1000, 500), Auction(2, 0, 1000, 600, "Player-1-1"), Auction(3, 0, nil, 700), Auction(4, 0, 1000),
+        Auction(5, 0, 1000, 1000), Auction(6, 1, 1000, 500) }
+    ah.GetNumOwnedAuctions = function() return #list end
+    ah.GetOwnedAuctionInfo = function(i) return list[i] end
+    OpenAH(FM, env)
+    env.FireEvent("OWNED_AUCTIONS_UPDATED")
+    env.FlushTimers()
+    local snap = FM.R().owned[FM.PlayerName()]
+    H.same({ snap.starts, snap.bids }, { FM.Enc(1) .. "=" .. FM.Enc(500), FM.Enc(3) }, "the first one alone")
+    H.eq(FM.Dec(snap.list:match(FM.Enc(1) .. ":2488:[^:]*:([^:]*)")), 1000, "its row holds the buyout, as before")
+    list = { Auction(4, 0, 1000) }
+    env.FireEvent("OWNED_AUCTIONS_UPDATED")
+    env.FlushTimers()
+    H.eq(FM.R().owned[FM.PlayerName()].starts, nil, "none, no field")
+end)
+
 -- The client's list of your auctions for the tests below (Silk Cloth, a commodity at 1s a unit): rows of
 -- { id, qty, sold, left }; a sold row holds its sale's total, as the client gives it, and its mail goes out in left
 -- seconds (3000 when not given). full = what HasFullOwnedAuctionResults answers, onAsk(n) runs before its n-th answer
