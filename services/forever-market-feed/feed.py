@@ -1016,8 +1016,9 @@ PACK_USUAL_MIN_PRICES, PACK_SWING_MIN_PRICES = 4, 8   # Calc.lua FlipSignals: #r
 MAX_PRICE = 10 ** 11                         # copper: over the most gold a character can hold
 MAX_UNITS = 10 ** 9
 MAX_ITEM_ID = 10 ** 7
-# Bytes a pack may have per part, set from the measured houses (README.md). A pack over one of them is not handed out
-PACK_BUDGET = {"now": 90_000, "72h": 220_000, "days": 800_000}
+# Bytes a pack may have per part, set from the measured houses (README.md); "days" is per day, so FEED_PACK_DAYS needs
+# no second change here. A pack over one of them is not handed out
+PACK_BUDGET = {"now": 90_000, "72h": 220_000, "days": 100_000}
 
 PACK_HEAD = ("v", "region", "house", "faction", "name", "rulesets", "generated", "t", "day", "days", "items", "source")
 PACK_TEXT_RE = re.compile(r"^[A-Za-z0-9 .,'()\-]*$")
@@ -1195,9 +1196,11 @@ def build_pack(house, heads, rows, days, generated):
             size[name] += len(text) + 1
         lines.append("|".join((key, parts["now"], parts["72h"], parts["days"])))
     for name, limit in PACK_BUDGET.items():
+        if name == "days":
+            limit *= today - first_day + 1
         if size[name] > limit:
-            raise ValueError("pack of %s-%s over its budget: the part \"%s\" has %d bytes of %d (%d items, %d days)"
-                             % (house["region"], house["house"], name, size[name], limit, len(lines), days))
+            raise ValueError("pack of %s-%s over its budget: the part \"%s\" has %d bytes of %d (%d items, %d full days)"
+                             % (house["region"], house["house"], name, size[name], limit, len(lines), today - first_day))
     head = {"v": PACK_VERSION, "region": house["region"], "house": house["house"], "faction": house["faction"],
             "name": re.sub(r"[^A-Za-z0-9 .'()\-]", "", house["name"]),
             "rulesets": ",".join(str(r) for r in house.get("rulesets") or [house["ruleset"]]),

@@ -213,9 +213,28 @@ class BudgetTest(unittest.TestCase):
         case, budget = load_case(), feed.PACK_BUDGET
         try:
             for part in ("now", "72h", "days"):
-                feed.PACK_BUDGET = {**budget, part: 10}
+                feed.PACK_BUDGET = {**budget, part: 1}
                 with self.assertRaisesRegex(ValueError, 'eu-110 over its budget: the part "%s"' % part):
                     build(case)
+        finally:
+            feed.PACK_BUDGET = budget
+
+    def test_the_days_budget_is_per_day(self):
+        """So the number of days stays one setting: a house that fits with 2 days fits with 14 and with 29"""
+        case, budget = {"house": load_case()["house"], "snapshots": {}, "records": {}}, feed.PACK_BUDGET
+        for m in range(70 * DAY, 100 * DAY + 12 * HOUR + 1, 3 * HOUR):
+            case["snapshots"][m] = 1000
+            case["records"][m] = {str(key): record(m, 100, 10, 10, 10, 100, 1) for key in range(1, 21)}
+        generated = seconds(100 * DAY + 12 * HOUR + 10)
+        try:
+            for days in (2, 14, 29):
+                size = build(case, days, generated)[1]["size"]["days"]
+                feed.PACK_BUDGET = {**budget, "days": -(-size // (days + 1))}
+                build(case, days, generated)
+                feed.PACK_BUDGET = {**budget, "days": size // (days + 1) - 1}
+                with self.assertRaisesRegex(ValueError, 'the part "days" .* %d full days' % days):
+                    build(case, days, generated)
+                feed.PACK_BUDGET = budget
         finally:
             feed.PACK_BUDGET = budget
 

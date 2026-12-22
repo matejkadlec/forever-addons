@@ -134,7 +134,8 @@ API (bearer token `FEED_API_TOKEN`, gzip when asked):
 - `GET /v1/status`: newest snapshot time and the house
 - `GET /v1/feed?since=<unix>`: snapshots newer than `since` (at most 72 hours back), the newest fingerprints and the
   variant items, the shape `render_feed` writes into the AddOn
-- `GET /v1/packs`: every collected house with its newest snapshot, and time, items and bytes of its pack
+- `GET /v1/packs`: every collected house with its newest snapshot, and time, items and bytes of its pack; the configured
+  house is listed once it has a pack, with `latest` and `meta` null (`/v1/status` and its pack's header have them)
 - `GET /v1/pack?region=eu&house=110`: one house's [Market Data pack](#the-market-data-pack),
   `{"region", "house", "t", "generated", "pack"}` with the pack's text in `pack`; 404 while it has none
 
@@ -182,7 +183,7 @@ collector takes every auction house the API lists (FRV-815):
 | ----------------------- | ------- | - |
 | `FEED_REGIONS` | `us,eu,kr,tw` | regions whose houses are collected; `none` = only the configured house |
 | `FEED_SKIP_HOUSES` | empty | **leaves houses out**: `<region>-<house>` with commas, e.g. `eu-116,kr-117`; not for the configured house |
-| `FEED_PACK_DAYS` | `7` | full days in a pack, at most 30; the other houses' snapshots are kept two days longer (never over 30) |
+| `FEED_PACK_DAYS` | `7` | full days in a pack, at most 30; the other houses' snapshots are kept two days longer (never over 30). Every day makes each pack and each release larger ([Budget](#the-market-data-pack)) |
 | `FEED_PACK_HOURS` | `3` | a house's pack is built again with its first new snapshot after this many hours |
 
 **A database of its own.** `houses` is created by the collector on the same PostgreSQL; nothing has to be done on the
@@ -236,21 +237,23 @@ v=1|region=eu|house=110|faction=Alliance|name=Alliance Auction House|rulesets=1,
   reads further back, and `check_pack(text, now)` refuses one that has grown older
 - A pack over its budget or refused by `check_pack` is not stored: the one before stays, the log says why
 
-**Budget** (`PACK_BUDGET` in `feed.py`, bytes per part; the error names the part that grew), against the configured
-house, one of the largest, with 7 full days:
+**Budget** (`PACK_BUDGET` in `feed.py`, bytes per part, the days per day; the error names the part that grew), against the
+configured house, one of the largest, with 7 full days and today:
 
 | Part | Measured | Budget |
 | ---- | -------- | ------ |
 | newest | 64,058 | 90,000 |
 | 72 hours | 160,739 | 220,000 |
-| days | 593,404 | 800,000 |
+| days | 593,404 | 800,000 (100,000 a day) |
 | whole pack | 862,769 (7,795 items; 486 KB deflated) | 1,110,000 |
 
 All 36 packs together, on their first day (one snapshot each, measured): 4.2 MB of text; the 12 US packs are 1.7 MB, the
 largest 0.2 MB, the smallest 13 KB. With 7 full days at most about 17 MB of text, 10 MB deflated: estimated from the
 configured house, whose pack grew to 4 times its first day's; `/v1/packs` shows the real sizes once a week is collected.
 
-More days need a larger budget for the days: one day of a large house is about 75 KB, 29 days made a pack of 2.4 MB.
+The budget of the days grows with `FEED_PACK_DAYS`, so the setting alone changes the number of days: it catches a house
+that grew, not a larger setting. What more days cost is decided before they are set: one day of a large house is about
+75 KB, 29 days made a pack of 2.4 MB.
 
 ### Private configuration
 
