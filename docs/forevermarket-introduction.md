@@ -365,7 +365,7 @@ FRV-408 measured the first-run path and listed what a stranger does not understa
 ### Without the optional AddOns
 
 - **ForeverArtisan** is a required dependency (`## Dependencies: ForeverArtisan_Core`, FRV-175; the decision of FRV-164): the client does not load ForeverMarket without it. So the introduction has no "no profession data" branch, only "open each profession window once"
-- **Auctionator:** nothing changes for the introduction: since 1.181 (FRV-503) a row click opens the Buy tab, with and without it (since 1.216, FRV-807, Auctionator's Shopping tab when "Use Auctionator tabs on the auction house" is on)
+- **Auctionator:** nothing changes for the introduction: since 1.181 (FRV-503) a row click opens the Buy tab, with and without it (since 1.217, FRV-807, Auctionator's Shopping tab when "Use Auctionator tabs on the auction house" is on)
 - **Pawn, Questie, TomTom:** the help page's Tabs section names what Upgrades and Farm need; the tour visits neither tab
 
 ---
@@ -419,7 +419,7 @@ The design of 2026-11-24 holds; its Blizzard facts were checked again in wow-ui-
 8. **Crafting stations** (FRV-407): no step names them. A pick that buys one, or that rides on the one another pick buys, says so in its steps line ("Only do with Pick #2.") and its tooltip, which is where a new player learns of them
 9. **In-game QA:** by today's rule ([In-Game QA](../AGENTS.md#in-game-qa)) every tour ticket is the optional kind: the tour spends no gold and moves no item. Each ticket gives its scene; the scenes at the sniper are the ones worth his look
 10. **The tickets:** the help page comes first, and the Picks steps move into the Marketplace chapter's ticket (the same window and file)
-11. **The Buy chapter** (FRV-495, 1.156): the Buy tab (FRV-97) came after this design and is the window a new player opens right after the plan, so it has three steps between Picks and the sniper, as the sniper has its own. Since 1.216 (FRV-806) Buy is the tab "FM Buy" of the Auction House window, so its steps need that page (`page:buy`), not the marketplace. It shows only at the Auction House: away from it `buy-go` says so and waits with Skip, at it that step is passed unseen. On a first visit the plan has no pick yet, so both Buy steps have a variant that fills the list by a search. Sell, Auctions and the other tabs stay with the help page
+11. **The Buy chapter** (FRV-495, 1.156): the Buy tab (FRV-97) came after this design and is the window a new player opens right after the plan, so it has three steps between Picks and the sniper, as the sniper has its own. Since 1.217 (FRV-806) Buy is the tab "FM Buy" of the Auction House window, so its steps need that page (`page:buy`), not the marketplace. It shows only at the Auction House: away from it `buy-go` says so and waits with Skip, at it that step is passed unseen. On a first visit the plan has no pick yet, so both Buy steps have a variant that fills the list by a search. Sell, Auctions and the other tabs stay with the help page
 
 ### The steps
 

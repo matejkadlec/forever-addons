@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- The "FM Buy" tab of the Auction House window (FRV-97, the analysis FRV-493; a tab of the marketplace until 1.215,
+-- The "FM Buy" tab of the Auction House window (FRV-97, the analysis FRV-493; a tab of the marketplace until 1.216,
 -- FRV-806): lists and searches with live prices that stay while you buy. It is a view of the marketplace's table on a page
 -- of its own (U.page, ui/ah/BuyPage.lua makes it). Nothing of Auctionator's code is used. Its columns, rows, row tooltip, texts, filter-row controls, the listings
 -- panel and the bar are FM fields here (the marketplace's files in ui/table/ have only the branches that call them); the

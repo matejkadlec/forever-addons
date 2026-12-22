@@ -4,7 +4,10 @@
 --     units of all its stacks summed, the bank's in the row tooltip
 --   * List at is the table's rule: 1c under the cheapest auction of others (the latest snapshot, or a search newer than
 --     it), at least 1s for an item that does not stack, over its last days half way back (FM.RisenListPrice, FRV-783;
---     week_test.lua), never under your own cheapest auction; Length 8h when 100+ units circulate in 24h, else 24h; You get = all units after 5%
+--     week_test.lua), never under your own cheapest auction; You get = all units after 5%
+--   * Length is 2h or 8h by the rule for the row's units, List at, cost and buyers (FRV-828, listinglength_test.lua), 8h
+--     while nothing is measured, or the setting's; the row tooltip and the bar's Length say why. The bar's follows the
+--     row's until you choose one; an answer that moves it stops Post for half a second, as one that moves the price
 --   * at the AH a selected row is searched through the shared queue and priced from the answer; Post is enabled only
 --     while that answer is younger than 60 s, else the button reads "Check price"
 --   * Post calls PostCommodity(location, duration, units, unit price) or PostItem(location, duration, units, nil,
@@ -177,9 +180,9 @@ H.test("sell tab: the sellable items of your bags with List at, Length, Deposit 
     H.eq(rows[tostring(BOP)], nil, "nor one bind on pickup")
     local leather = rows[tostring(LEATHER)]
     H.same({ leather.units, leather.listAt, leather.src }, { 25, 204, "ah" }, "both stacks; 1c under the cheapest of others")
-    H.eq(leather.duration, 3, "nothing measured: 24h")
+    H.eq(leather.duration, 2, "nothing measured: 8h")
     H.eq(leather.youGet, math.floor(204 * 25 * 0.95), "You get after the 5% cut")
-    H.eq(leather.deposit, FM.Deposit(tostring(LEATHER), 25, 3), "the estimate away from the AH")
+    H.eq(leather.deposit, FM.Deposit(tostring(LEATHER), 25, 2), "the estimate away from the AH")
     H.eq(leather.profit, nil, "never bought: no Profit")
     H.eq(FM.SELL_COLUMNS[7].text(leather):find("-", 1, true) ~= nil, true, "Profit shows -")
     H.same({ rows[tostring(SWORD)].units, rows[tostring(SWORD)].listAt }, { 1, 4999 }, "an item sold per auction")
@@ -265,13 +268,13 @@ H.test("sell tab: at the AH a row is searched, Post waits for the answer and pos
     FM.SellPostClicked()
     local post = Calls(env, "PostCommodity")
     H.eq(#post, 1, "one post")
-    H.same({ post[1][2].bag, post[1][2].slot, post[1][3], post[1][4], post[1][5] }, { 0, 1, 3, 25, 204 },
-        "its first stack, 24h, all 25 units, List at per unit")
+    H.same({ post[1][2].bag, post[1][2].slot, post[1][3], post[1][4], post[1][5] }, { 0, 1, 2, 25, 204 },
+        "its first stack, 8h, all 25 units, List at per unit")
     H.same({ FM.SellPostState() }, { "off", "Posting...", "Posting Light Leather..." }, "the button waits for the answer")
     -- the AH's answer: the next row is selected and searched (an item: SendSellSearchQuery)
     env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 77)
     H.eq(FM.sellState.selected, tostring(SWORD), "the next row is selected")
-    H.eq(Plain(FM.sellState.note.text), "Posted 25 Light Leather at 2s 4c for 24h.", "the bar says what was posted")
+    H.eq(Plain(FM.sellState.note.text), "Posted 25 Light Leather at 2s 4c for 8h.", "the bar says what was posted")
     env.clock = env.clock + 1
     if env.tick then env.tick() end
     H.eq(#Calls(env, "SendSellSearchQuery"), 1, "the next row is searched")
@@ -284,7 +287,7 @@ H.test("sell tab: at the AH a row is searched, Post waits for the answer and pos
     -- the item: PostItem with the buyout per item
     FM.SellPostClicked()
     local item = Calls(env, "PostItem")
-    H.same({ item[1][3], item[1][4], item[1][5], item[1][6] }, { 3, 1, nil, 4999 }, "PostItem: 24h, 1, no bid, the buyout")
+    H.same({ item[1][3], item[1][4], item[1][5], item[1][6] }, { 2, 1, nil, 4999 }, "PostItem: 8h, 1, no bid, the buyout")
 end)
 
 H.test("sell tab: the AH opening and the time send no search, a click one, a post one of the next row (FRV-729)", function()
@@ -321,25 +324,49 @@ H.test("sell tab: the AH opening and the time send no search, a click one, a pos
 end)
 
 -- FRV-599: Settings > Marketplace > "Sell tab length"
-H.test("sell tab: Sell tab length Automatic, 2, 8 or 24 hours for a fast and a slow item, the plan's rule as before", function()
+-- The leather cost cost copper a unit and sells to 90 buyers a day: 25 units are over the small lot, 40% of them sell, and
+-- 2h wins while the margin is under 4.25 of its 8h deposits of 3c a unit (a vendor pays 15c), 12.75c
+local function Costs(FM, cost)
+    FM.PaidBasis = function(key, n)
+        if key == tostring(LEATHER) then return n, n * cost, 0 end
+        return 0, 0, 0
+    end
+    FM.ItemDemand = function() return { buyers = { perDay = 90 } } end
+end
+
+-- The row tooltip's Length line
+local function LengthLine(FM, row)
+    local line
+    FM.SellTooltipLines({ AddDoubleLine = function() end, AddLine = function(_, text)
+        if Plain(text):find("^Length:") then line = Plain(text) end
+    end }, row)
+    return line
+end
+
+H.test("sell tab: Sell tab length Automatic, 2, 8 or 24 hours for an item with a small and one with a large margin", function()
     local FM, env = Load(BAGS())
     Snapshot(FM, LEATHER, { { 205, 100 } })
     Snapshot(FM, SWORD, { { 5000, 1 } })
-    local s, rule = FM.GetSettings(), FM.SellDuration
-    FM.SellDuration = function(key) -- the leather sells fast
-        if key == tostring(LEATHER) then return 2, 80 end
-        return rule(key)
-    end
-    local want = { auto = { 2, 3 }, ["2"] = { 1, 1 }, ["8"] = { 2, 2 }, ["24"] = { 3, 3 } }
+    Costs(FM, 185) -- 1s 94c after the cut at 2s 4c: a margin of 9c
+    local s = FM.GetSettings()
+    local want = { auto = { 1, 2 }, ["2"] = { 1, 1 }, ["8"] = { 2, 2 }, ["24"] = { 3, 3 } }
     for choice, durations in pairs(want) do
         s.tableSellLength = choice
         local rows = RowsByKey(FM)
-        H.same({ rows[tostring(LEATHER)].duration, rows[tostring(SWORD)].duration }, durations, choice)
-        H.same({ (FM.SellDuration(tostring(LEATHER))), (FM.SellDuration(tostring(SWORD))) }, { 2, 3 }, "Min. price's rule stays: " .. choice)
-        H.eq(rows[tostring(LEATHER)].deposit ~= nil, true, "a deposit: " .. choice)
+        local leather, sword = rows[tostring(LEATHER)], rows[tostring(SWORD)]
+        H.same({ leather.duration, sword.duration }, durations, choice)
+        H.eq(leather.deposit, FM.Deposit(tostring(LEATHER), 25, durations[1]), "its deposit: " .. choice)
+        if choice == "auto" then
+            H.eq(LengthLine(FM, leather):find("^Length:  2h  the margin of 9c is under 4%.%d x the 8h deposit of 3c$") ~= nil, true,
+                LengthLine(FM, leather))
+            H.eq(LengthLine(FM, sword):find("^Length:  8h  the margin of 44s 49c over the vendor's price is at least ") ~= nil, true,
+                LengthLine(FM, sword))
+        else
+            H.eq(LengthLine(FM, leather), "Length:  " .. choice .. "h  Settings > Marketplace > Sell tab length", "why: " .. choice)
+        end
     end
     s.tableSellLength = "a broken value"
-    H.eq(RowsByKey(FM)[tostring(LEATHER)].duration, 2, "Automatic")
+    H.eq(RowsByKey(FM)[tostring(LEATHER)].duration, 1, "Automatic")
     -- what the bar posts: the setting's length, a new choice too
     FM.ahOpen = true
     s.tableSellLength = "24"
@@ -349,6 +376,54 @@ H.test("sell tab: Sell tab length Automatic, 2, 8 or 24 hours for a fast and a s
     FM.SellUpdateBar()
     FM.SellPostClicked()
     H.eq(Calls(env, "PostCommodity")[1][3], 1, "posted for 2 hours")
+end)
+
+-- FRV-828: the bar's length follows the row's, which follows the price
+H.test("sell tab: a check that moves the length moves the bar's until you choose one; Post waits for a look at it", function()
+    local FM, env = Load(BAGS())
+    FM.ahOpen = true
+    Costs(FM, 185)
+    Snapshot(FM, LEATHER, { { 250, 100 } }) -- a margin of 51c: 8h
+    FM.MoneyInput = { Enabled = function() end, Focused = function() return false end, Read = function() return 0 end,
+        Write = function() end, Boxes = function() return {} end }
+    local make, menu = env.CreateFrame, nil
+    env.CreateFrame = function(kind, ...)
+        local f = make(kind, ...)
+        if kind == "DropdownButton" then f.SetupMenu = function(_, fn) menu = fn end end
+        return f
+    end
+    FM.SellCreateBar(env.CreateFrame("Frame"), { x = 14, y = -532, w = 932 })
+    FM.SellShowBar(nil, true)
+    local choose = {}
+    menu(nil, { CreateRadio = function(_, text, _, set, value) choose[text] = function() set(value) end end })
+    FM.SellSelect(tostring(LEATHER))
+    FM.SellUpdateBar()
+    H.eq(FM.sellState.form.duration, 2, "the snapshot's price: 8h")
+    Answer(FM, LEATHER, { { 250, 100 } })
+    FM.SellUpdateBar()
+    H.same({ (FM.SellPostState()), FM.sellState.form.duration }, { "post", 2 }, "checked: the same")
+    -- the next answer is 45c cheaper: the price and the length move
+    Answer(FM, LEATHER, { { 205, 100 } })
+    FM.SellUpdateBar()
+    H.eq(FM.sellState.form.duration, 1, "2h now")
+    FM.SellPostClicked()
+    H.eq(#Calls(env, "PostCommodity"), 0, "a click meant for the old one posts nothing")
+    -- a typed price stays, the length still follows the row's
+    FM.sellState.form.price, FM.sellState.form.priceSet, FM.sellState.movedAt = 230, true, nil
+    FM.SellUpdateBar()
+    H.eq((FM.SellPostState()), "post", "offered for 2h at 2s 30c")
+    Answer(FM, LEATHER, { { 250, 100 } })
+    H.same({ FM.SellPostState() }, { "off", "Post", "The length just changed: look at it." }, "8h again")
+    FM.sellState.movedAt = nil
+    -- chosen by hand: it stays, whatever the price does, and Post does not wait
+    choose["24 hours"]()
+    H.same({ (FM.SellPostState()), FM.sellState.form.duration }, { "post", 3 }, "24h by hand")
+    Answer(FM, LEATHER, { { 205, 100 } })
+    FM.SellUpdateBar()
+    H.same({ (FM.SellPostState()), FM.sellState.form.duration, RowsByKey(FM)[tostring(LEATHER)].duration }, { "post", 3, 1 },
+        "the row reads 2h, the bar keeps 24h")
+    FM.SellPostClicked()
+    H.eq(Calls(env, "PostCommodity")[1][3], 3, "posted for 24 hours")
 end)
 
 H.test("sell tab: a post the AH wants confirmed: Confirm, Blizzard's popup hidden, the same arguments", function()
@@ -816,7 +891,7 @@ H.test("sell tab: a short answer without a variant nobody's scan saw: no price u
     Listed(FM, { { WHALE, 800 }, { EAGLE, 1300, true }, { MONKEY, 1500 } }, false)
     H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 1300, "own" }, "your own in the part is cheaper than the scan's")
     Listed(FM, { { WHALE, 800 }, { MONKEY, 1500 } }, false)
-    FM.R().owned, FM.R().last.gear = nil, {}
+    FM.R().owned, FM.R().last.gear = {}, {}
     FM.R().gearDays = { [tostring(FM.UsualDay(FM.Now()) - 1)] = { [key] = "1001:" .. FM.Enc(6500) } }
     row = RowsById(FM)[E_ID]
     H.same({ row.listAt, row.src }, { 6500, "history" }, "its usual price")
@@ -835,6 +910,51 @@ local function Owned(FM, t, list, asked)
     FM.R().owned = { [FM.PlayerName()] = { t = FM.Now() + t, v = 2, list = table.concat(rows, ","), bonus = table.concat(bonus, ","),
         bids = bids[1] and table.concat(bids, ",") or nil, q = asked or FM.Now() + t } }
 end
+
+-- FRV-828, review rounds 1 and 2 of PR 332: the item's buyers buy any variant, so your auctions of all of them count, also
+-- those no snapshot or answer of the whole item tells of: at the AH a variant is searched alone
+H.test("sell tab: a variant's Length counts what you have listed of the item, whichever the variant", function()
+    local FM = Variants()
+    local key = tostring(SWORD)
+    -- 10 buyers a day; a Monkey at 13s 99c brings 13s 29c, 1s over what it cost: 1.67 of its 8h deposits of 60c
+    FM.ItemDemand = function() return { buyers = { perDay = 10, last8 = 3 } } end
+    FM.PaidBasis = function(_, n) return n, n * 1229, 0 end
+    local function Monkey(why)
+        local row = RowsById(FM)[M_ID]
+        H.eq(row.listAt, 1399, why .. ": its price")
+        return { row.duration, string.format("%.2f", row.lengthWhy.share) }
+    end
+    local function Scan(own)
+        FM.R().last = { t = FM.R().last.t, fp = {} } -- a new snapshot
+        Gear(FM, { { 1001, 7000, 2 }, { 1002, 1400, 3 } })
+        Snapshot(FM, SWORD, { { 1400, 1 }, { 7000, 1 } }, own)
+    end
+    local four, five = {}, {}
+    for i = 1, 4 do four[i], five[i] = { key, 7200, 1001 }, { key, 7200, 1001 } end
+    five[5] = { key, 7200, 1003 }
+    Scan()
+    H.same(Monkey("none of yours"), { 2, "0.80" }, "none of yours: 80% sells, 8h")
+    Owned(FM, -5, five)
+    H.same(Monkey("your auctions"), { 1, "0.52" }, "four Eagles and a Whale of yours: 52% sells, 2h")
+    -- the Monkey alone is searched, the snapshot is older
+    FM.liveVariant[key] = { t = FM.Now(), only = true, kind = "i", list = {}, ladder = {}, qty = 1, unread = {},
+        bonusAt = { ["1002"] = FM.Now() }, bonus = { ["1002"] = { { 1400, 1 } } } }
+    H.eq(RowsById(FM)[M_ID].at, FM.Now(), "priced by that search")
+    -- cancelled since the snapshot, which still has them
+    Scan({ { 7200, 1 }, { 7201, 1 }, { 7202, 1 }, { 7203, 1 }, { 7204, 1 } })
+    Owned(FM, -5, {})
+    H.same(Monkey("cancelled"), { 2, "0.80" }, "none of yours is left: 8h")
+    -- posted since the snapshot and the last read of your auctions
+    Scan()
+    Owned(FM, -120, {})
+    FM.R().posts[#FM.R().posts + 1] = table.concat({ FM.Stamp(), FM.PlayerName(), key, FM.Enc(5), FM.Enc(1400), "2", "i" }, ",")
+    H.same(Monkey("posted"), { 1, "0.52" }, "five Monkeys just posted: 2h")
+    -- the post bar's row counts them the same way
+    FM.ahOpen = true
+    FM.SellSelect(M_ID)
+    FM.SellPostState()
+    H.eq(FM.sellState.form.duration, 1, "the bar starts at 2h")
+end)
 
 -- Eagles usually at 8s, one posted at a typed 14s after the answer
 H.test("sell tab: List at knows your auctions read after the answer, one rule for a part, a full answer and a plain item (FRV-755)", function()
@@ -993,7 +1113,7 @@ H.test("sell tab: a variant is checked, priced and posted on its own (FRV-504)",
     table.remove(env.bags, 2)
     env.FireEvent("BAG_UPDATE_DELAYED")
     env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 9)
-    H.eq(Plain(FM.sellState.note.text), "Posted 1 Short Sword of the Monkey at 14s 99c for 24h.", "the note names it")
+    H.eq(Plain(FM.sellState.note.text), "Posted 1 Short Sword of the Monkey at 14s 99c for 8h.", "the note names it")
     H.eq(FM.sellState.selected, E_ID, "then the Eagles")
     H.eq(FM.SellPostState(), "post", "whose price the same answer told")
     -- a typed price under half the cheapest Eagle asks once more; the Whale at 8s does not count
@@ -1109,7 +1229,7 @@ H.test("sell tab: the bar's Deposit, You get and Profit follow what it holds, Ma
     local form = FM.sellState.form
     form.units, form.price, form.priceSet = 12, 50, true
     FM.SellUpdateBar()
-    H.same(Shown(), { Money(9 * 12), Money(570), Money(570 - 1200) }, "half the units at another price")
+    H.same(Shown(), { Money(3 * 12), Money(570), Money(570 - 1200) }, "half the units at another price")
     H.eq(bar.profit:GetText():find("FF5555", 1, true) ~= nil, true, "a loss in red")
     bar.max.scripts.OnClick(bar.max)
     H.eq(FM.sellState.form.units, 25, "Max: all in your bags")

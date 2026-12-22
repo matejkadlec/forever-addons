@@ -66,7 +66,9 @@ local table_sort = table.sort
 -- 1.70 and are not rewritten; only a post without both (no calculator answer) can count up to 99c less, once.
 -- 1.132.0 (FRV-470, FRV-471) keeps "c4" too: its readings also count the running auctions a reading missed and every
 -- auction's share of its post's deposit, so they hold more than the ones before; a new rule would drop every reading
--- before it from the Profit tab, while the step onto the first of them is a rise the guard judges like any other
+-- before it from the Profit tab, while the step onto the first of them is a rise the guard judges like any other.
+-- 1.216.0 (FRV-827) keeps "c4" as well: a 2h post without paid and calc counts its deposit as the AH rounds it, less than
+-- 1c an auction from the quarter of the 8h one it was
 local RULE = "c4"
 FM.HELD_RULE = RULE
 
@@ -165,15 +167,13 @@ end
 -- Deposit of a post (duration index 1 = 2h, 2 = 8h, 3 = 24h; kind = the post's kind, "c" a commodity, else single
 -- auctions): known = what the post itself or your sale mails say it was (FM.PostDepositKnown, trade/Cost.lua, FRV-226),
 -- which stands; else measured or estimated by the rule (trade/Cost.lua) as of the post's time t (a commodity post
--- before 2026-11-18 paid at least 1s, FRV-242), 2h as a quarter of the 8h deposit; 0 while unknown (the item's data
--- is asked for then, FM.DepositsPending)
+-- before 2026-11-18 paid at least 1s, FRV-242); a post without a known duration counts as a 2h one; 0 while unknown
+-- (the item's data is asked for then, FM.DepositsPending)
 local function PostDeposit(key, qty, duration, kind, known, t)
     if type(known) == "number" then return known end
     if not FM.Deposit then return 0 end
     kind = kind or "?" -- a post of a kind nobody recorded: the item's stack size decides
-    if duration == 2 or duration == 3 then return FM.Deposit(key, qty, duration, kind, t) or 0 end
-    local d8 = FM.Deposit(key, qty, 2, kind, t)
-    return d8 and d8 * (POST_HOURS[duration or 1] or 2) / 8 or 0
+    return FM.Deposit(key, qty, (duration == 2 or duration == 3) and duration or 1, kind, t) or 0
 end
 FM.PostDeposit = PostDeposit
 

@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- "FM Buy" in the Auction House window (FRV-806; until 1.215 the marketplace's Buy tab): Buy's list, listings panel and bar
+-- "FM Buy" in the Auction House window (FRV-806; until 1.216 the marketplace's Buy tab): Buy's list, listings panel and bar
 -- (ui/Buy.lua) on a page of its own, a second view of the marketplace's table (ui/table/) that always shows Buy. Its tab is
 -- ui/ah/Host.lua's.
 -- Blizzard's window is 800 x 538: its portrait takes the top left corner (the search box starts right of it), its gold the

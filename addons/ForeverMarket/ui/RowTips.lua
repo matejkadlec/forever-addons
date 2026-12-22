@@ -382,11 +382,9 @@ end
 function FM.TipDepNote(row)
     if not row.depUnit then return "" end
     local hours = row.depHours or 8
-    -- 24h also when the circulation is not known yet (too few scans)
-    local why = hours == 8 and "100+ circulate in 24h"
-        or (type(row.sold12) == "number" and "under 100 circulate in 24h" or "circulation not known yet")
+    local why = row.depWhy and ("; " .. FM.LengthWhy(hours == 2 and 1 or 2, row.depWhy)) or ""
     return GREY .. string_format(", incl. a lost %dh deposit (", hours) .. "|r" .. Money(row.depUnit)
-        .. GREY .. " per unit; " .. why .. ")|r"
+        .. GREY .. " per unit" .. why .. ")|r"
 end
 
 ---------------------------------------------------------------- the recipe and Learn it

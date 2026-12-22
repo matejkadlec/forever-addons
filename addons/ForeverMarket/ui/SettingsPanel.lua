@@ -284,7 +284,7 @@ local RESET_PLACES_TIP = "Every window of Forever Marketplace opens where it doe
 -- What the Sell tab's Length starts at (FRV-599, FM.SellLength)
 local SELL_LENGTH_CHOICES = { { value = "auto", text = "Automatic" }, { value = "2", text = "2 hours" },
     { value = "8", text = "8 hours" }, { value = "24", text = "24 hours" } }
-local SELL_LENGTH_TIP = "The auction length the Sell tab starts every post with; the post bar can still change it for one post. Automatic (default): 8 hours for an item that sells fast (100 or more units leave the AH in 24 hours), else 24. The picks, Min. price and the Expected result keep their own lengths."
+local SELL_LENGTH_TIP = "The auction length the Sell tab starts every post with; the post bar can still change it for one post. Automatic (default): 2 or 8 hours, the one that leaves more: 2 when what a sale earns is small against the deposit an unsold listing loses, else 8. 24 hours only when you choose them. The picks, Min. price and the Expected result do not follow this setting."
 
 -- The order of every date (FRV-600, FM.FormatDate)
 local DATE_CHOICES = { { value = "auto", text = "Automatic" }, { value = "mdy", text = "MM/DD/YYYY" },
