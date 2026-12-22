@@ -1394,6 +1394,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   of the listings right of them show the item's own tooltip, the "of the ..." variant's for such gear, at the right edge of
   the Auction House window at the row's height, as Blizzard's tabs do; our lines come below it, without repeating its name.
   Until 1.223 it was our text alone, beside the pointer
+  * An item the client had not loaded is drawn again when its data arrives, with the client's own lines alone; ours are
+    added again after it (a `hooksecurefunc` on `GameTooltip:RefreshData`)
   * **Shift** adds what the clicks do and, right of the tooltip, the item you wear (always there with the game's own "always compare" on)
   * **One item twice:** while you wield a two-hander the game compares a hovered one-hander also with one from your bags,
     which looks like the same item a second time. At the AH that second tooltip is hidden, on Blizzard's tabs too

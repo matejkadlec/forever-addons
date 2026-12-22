@@ -1526,8 +1526,8 @@ local function ShowRowTooltip(button)
             FM.RowTipWidth(GameTooltip)
             RowTooltipLines(GameTooltip, tab, row, view, watch, above)
             if hints and FM.TableTipWanted("shift") then hints() end
+            ShowRowCut(button)
         end)
-        ShowRowCut(button)
         return
     end
     -- next to the pointer (FRV-27: right of the row it went half off the window on the wide tabs), kept on the screen

@@ -6,6 +6,8 @@ local _, FM = ...
 --   * The tooltip belongs to a frame of ours on that edge at the row's height, not to the row: where the worn item has no room
 --     the client moves a tooltip along from its owner (Blizzard_SharedXMLGame, TooltipComparisonManager), which would bring it
 --     back over the list
+--   * The client redraws an item's tooltip once more when the item's data arrives, with its own lines alone: ours come again after
+--     it (GameTooltip:RefreshData, hooked)
 --   * "Equipped With": with a two-hander worn the client pairs a one-hander with one from your bags and shows that one too, so
 --     an item you hold stood there twice. It is hidden for every tooltip of this window, Blizzard's pages included, and the
 --     worn item takes its place; elsewhere in the game nothing changes. Only frames are moved and hidden, after Blizzard's own
@@ -54,22 +56,43 @@ function FM.AHRowItem(row)
     return "item:" .. id
 end
 
--- A row's or a listing's tooltip. item: a link, an item string, an item key of the AH or nil; Lines(above) adds our lines,
--- above: the item's own tooltip stands over them
-function FM.AHItemTooltip(row, item, Lines)
-    OwnAtEdge(row)
-    local above = false
-    if type(item) == "string" then
-        above = pcall(GameTooltip.SetHyperlink, GameTooltip, item)
-    elseif type(item) == "table" then
-        above = pcall(function()
-            GameTooltip:SetItemKey(item.itemID, item.itemLevel, item.itemSuffix, C_AuctionHouse.GetItemKeyRequiredLevel(item))
-        end)
-    end
+local OurLines -- adds our lines under the item the tooltip shows now; nil without an item over them
+
+-- Our lines under the item's own, and the worn item beside it
+local function Finish(Lines, above)
     Lines(above)
     GameTooltip:Show()
     -- once more now that it has its width: the client chose the worn item's side before our lines came
     if above and FM.TipCompares() and GameTooltip_ShowCompareItem then pcall(GameTooltip_ShowCompareItem, GameTooltip) end
+end
+
+-- A row's or a listing's tooltip. item: a link, an item string, an item key of the AH or nil; Lines(above) adds our lines,
+-- above: the item's own tooltip stands over them
+function FM.AHItemTooltip(row, item, Lines)
+    OurLines = nil
+    OwnAtEdge(row)
+    local ok, shown = false, nil
+    if type(item) == "string" then
+        ok, shown = pcall(GameTooltip.SetHyperlink, GameTooltip, item)
+    elseif type(item) == "table" then
+        ok, shown = pcall(function()
+            return GameTooltip:SetItemKey(item.itemID, item.itemLevel, item.itemSuffix, C_AuctionHouse.GetItemKeyRequiredLevel(item))
+        end)
+    end
+    if ok and shown == false then -- the client knows nothing of the item and hid the tooltip
+        ok = false
+        OwnAtEdge(row)
+    end
+    if ok then OurLines = Lines end
+    Finish(Lines, ok)
+end
+
+-- After the client redrew a tooltip whose item's data arrived (GameTooltip:RefreshData): ours has lost our lines
+local function AfterRefresh(tooltip)
+    if not (OurLines and edge) then return end
+    local owned, shown = tooltip:IsOwned(edge), tooltip:IsShown()
+    if FM.IsSecret(owned) or FM.IsSecret(shown) or not (owned and shown) then return end
+    Finish(OurLines, true)
 end
 
 ---------------------------------------------------------------- the paired item
@@ -126,4 +149,5 @@ FM.On("PLAYER_LOGIN", function()
     if hooksecurefunc and type(TooltipComparisonManager) == "table" and TooltipComparisonManager.AnchorShoppingTooltips then
         hooksecurefunc(TooltipComparisonManager, "AnchorShoppingTooltips", HidePaired)
     end
+    if hooksecurefunc and GameTooltip and GameTooltip.RefreshData then hooksecurefunc(GameTooltip, "RefreshData", AfterRefresh) end
 end)

@@ -6,6 +6,7 @@
 --   * a row shows the item's own tooltip: its link, a variant by its bonus IDs or by the AH's key, else the item's ID; our lines
 --     come under it without the name; an item the client cannot show leaves our lines with the name
 --   * what a click does is listed only while Shift is held; Shift pressed or released draws the tooltip again
+--   * when the item's data arrives the client draws its own lines anew: ours come again under them, once, for our tooltips only
 --   * the worn item stands beside it when the client compares, asked again once the tooltip has all its lines
 --   * the item from your bags the client pairs with a one-hander is hidden in this window, and the worn item takes its place;
 --     never away from the Auction House, for another window's tooltip, for two worn items or on a secret answer
@@ -35,7 +36,11 @@ local function World()
     env.C_AuctionHouse.GetItemKeyRequiredLevel = function() return 0 end
     env.GameTooltip = setmetatable({
         SetOwner = function(_, owner, anchor) w.tip = { owner = owner, anchor = anchor, lines = {} } end,
-        SetHyperlink = function(_, link)
+        SetHyperlink = function(self, link)
+            if w.unknown == "hides" then
+                self:Hide()
+                return false
+            end
             if w.unknown then error("no such item") end
             w.tip.item = link
         end,
@@ -45,6 +50,8 @@ local function World()
         Show = function() w.tip.shown = true end,
         Hide = function() w.tip = { lines = {} } end,
         IsOwned = function(_, frame) return w.tip.owner == frame end,
+        IsShown = function() return w.tip.shown == true end,
+        RefreshData = function() w.tip.lines = { "(the item's data)" } end,
     }, { __index = function() return function() end end })
     env.GameTooltip_ShowCompareItem = function() w.compared = w.compared + 1 end
     for _, file in ipairs(AH.FILES) do
@@ -129,6 +136,30 @@ H.test("item tooltip: an item the client cannot show leaves our lines, with the 
     w.unknown = true
     w.Hover("buy", Leather())
     H.same({ w.tip.item, w.tip.lines[1], w.tip.shown }, { nil, "Light Leather", true }, "our lines alone")
+    w.unknown = "hides"
+    w.Hover("buy", Leather())
+    H.same({ w.tip.item, w.tip.lines[1], w.tip.shown, w.tip.anchor }, { nil, "Light Leather", true, "ANCHOR_RIGHT" }, "one it has no data of and hides")
+end)
+
+H.test("item tooltip: the item's data arrives while it shows: our lines come again under it, once", function()
+    local w = World()
+    local tip = w.env.GameTooltip
+    w.Hover("buy", Leather())
+    local before = #w.tip.lines
+    H.eq(before > 0, true, "our lines")
+    tip:RefreshData()
+    H.same({ #w.tip.lines, w.tip.lines[1] }, { before + 1, "(the item's data)" }, "under the item's new ones")
+    tip:RefreshData()
+    H.eq(#w.tip.lines, before + 1, "a second time: not twice")
+    -- not ours, or without an item over our lines
+    tip:SetOwner(w.env.CreateFrame("Button"), "ANCHOR_RIGHT")
+    tip:Show()
+    tip:RefreshData()
+    H.eq(#w.tip.lines, 1, "another frame's tooltip")
+    w.unknown = true
+    w.Hover("buy", Leather())
+    tip:RefreshData()
+    H.eq(#w.tip.lines, 1, "no item: nothing the client drew")
 end)
 
 H.test("item tooltip: the clicks of a row are listed only while Shift is held; Shift draws it again", function()
