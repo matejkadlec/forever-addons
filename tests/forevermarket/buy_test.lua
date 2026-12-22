@@ -13,7 +13,8 @@
 --   * the history: the newest text first, the same text in another case once, at most 30
 --   * the bar: its units take the cheapest listings of others up to its price and your gold; what is short is said
 --   * Selection keeps the units and price sent with an item, two "of the ..." variants of one item are two rows; what you
---     just bought leaves its Need and a flip's units until the item's next answer (FRV-496)
+--     just bought from it leaves its Need, and a flip's units until the item's next answer (FRV-496)
+--   * a pick's Selection shows what the Plan list shows, whoever bought the units, while the plan has the pick (FRV-897)
 --   * after a blocked purchase the item opens on Blizzard's own Buy page by one search of its item ID (FRV-496)
 --   * the queue: the selected row first, then the list's order, none checked live within a minute (Refresh: the
 --     selected one at once; the selected one again after 40 s, FRV-496); the tab keeps two of its own requests in the search queue while it shows at the AH and
@@ -124,10 +125,13 @@ H.test("Selection: units and price sent with an item, a variant a row of its own
     local items = FM.BuyGroups("selection")[1].items
     H.eq(Keys(FM.BuyGroups("selection")[1]), "2488=2@nil 2488=1@nil 2318=8@90", "the same variant twice: two of it")
     H.same({ items[1].name, items[1].price, items[3].name }, { "Gladius of Power", 900, nil }, "a variant with its name and price")
-    FM.BuyBought("2488", 1, "b1")
-    FM.BuyBought("2318", 5)
+    FM.BuyBought("2488", 1, "b1", "selection")
+    FM.BuyBought("2318", 5, nil, "selection")
     H.eq(Keys(FM.BuyGroups("selection")[1]), "2488=1@nil 2488=1@nil 2318=3@90", "only that variant, that item")
-    FM.BuyBought("2318", 5)
+    FM.BuyBought("2318", 2, nil, "pick:4234")
+    FM.BuyBought("2318", 1, nil, "flips")
+    H.eq(FM.BuyGroups("selection")[1].items[3].need, 3, "bought from another list: not for this one (FRV-897)")
+    FM.BuyBought("2318", 5, nil, "selection")
     H.eq(FM.BuyGroups("selection")[1].items[3].need, 0, "never under 0")
     -- a flip's units until the item's next answer, whose flip counts what is left itself
     FM.TableTabRows = function() return { { key = "2318", kind = "under", units = 20, top = 90 } } end
@@ -138,6 +142,48 @@ H.test("Selection: units and price sent with an item, a variant a row of its own
     H.eq(Keys(FM.BuyGroups("flips")[1]), "2318=13@90", "7 bought")
     FM.live["2318"] = { t = 2 }
     H.eq(Keys(FM.BuyGroups("flips")[1]), "2318=20@90", "the next answer")
+end)
+
+H.test("Selection of a pick: what the pick still buys, whoever bought the rest; its own purchase counts once (FRV-897)", function()
+    local FM = Load()
+    local function Craft(planAt, leather, top)
+        return { key = "2319", kind = "craft", extra = true, planAt = planAt, buys = { { key = "2318", ah = leather, top = top }, { key = "2589", ah = 10, top = 30 } },
+            purchases = { { key = "2318", ah = leather }, { key = "2589", ah = 10 } } }
+    end
+    local function Selected() return Keys(FM.BuyGroups("selection")[1]) end
+    local bought = {}
+    FM.BoughtSince = function(key) return bought[key] or 0 end
+    local pick = Craft(5000, 51, 120)
+    -- a flip of the pick's item stands before it in the plan: another pick
+    local flip = { key = "2319", kind = "flip", buys = { { key = "2319", ah = 7, top = 400 } } }
+    FM.trade = { picks = { flip, pick } }
+    -- (the pattern on the AH is none of its purchases: no number)
+    FM.BuySetSelection("Medium Leather", { "2318", "2589", "5500" }, pick)
+    H.eq(Selected(), "2318=51@120 2589=10@30 5500=nil@nil", "as sent")
+    bought["2318"] = 4 -- the sniper's, or Blizzard's buy window: the purchase log alone knows of it
+    H.eq(Selected(), "2318=47@120 2589=10@30 5500=nil@nil", "4 fewer to buy")
+    -- the tab's own purchase from the list: in the log before the tab is told
+    bought["2318"] = 7
+    FM.BuyBought("2318", 3, nil, "selection")
+    H.eq(Selected(), "2318=44@120 2589=10@30 5500=nil@nil", "3 more, once")
+    -- a new plan's pick of the item: its numbers; what it buys none of any more is bought
+    FM.trade = { picks = { flip, { key = "2319", kind = "wait", planAt = 6000, buys = { { key = "2318", ah = 60, top = 110 } },
+        purchases = { { key = "2318", ah = 60 } } } } }
+    bought = {}
+    H.eq(Selected(), "2318=60@110 2589=0@30 5500=nil@nil", "as the new plan has it")
+    -- the plan has no pick of it any more: the last numbers, lowered by what is bought from the list
+    FM.trade = { picks = { flip } }
+    FM.BuyBought("2318", 5, nil, "plan")
+    H.eq(Selected(), "2318=60@110 2589=0@30 5500=nil@nil", "kept")
+    FM.BuyBought("2318", 5, nil, "selection")
+    H.eq(Selected(), "2318=55@110 2589=0@30 5500=nil@nil", "5 bought from it")
+    -- the flip itself, sent with its number; a material listed twice, one of it bought over its number
+    FM.BuySetSelection("Medium Leather", { { key = "2319", need = 7, upTo = 400 } }, flip)
+    H.eq(Selected(), "2319=7@400", "the flip's units, not the craft's")
+    FM.trade = nil
+    FM.PickBuysLeft = function() return { { key = "2318", ah = -3, top = 90 }, { key = "2318", ah = 5, top = 95 } } end
+    FM.BuySetSelection("Medium Leather", { "2318" }, pick)
+    H.eq(Selected(), "2318=5@95", "never under 0 per purchase, as on Plan")
 end)
 
 H.test("after a blocked purchase: one search of the item ID for Blizzard's own Buy page (FRV-496)", function()
@@ -481,7 +527,14 @@ H.test("the row tooltip: what no column shows, no Need, Up to or Listed line (FR
         for _, line in ipairs(lines) do if line:sub(1, #gone) == gone then found = line end end
         H.eq(found, nil, "no " .. gone .. " line: its column shows it")
     end
-    for _, kept in ipairs({ "Others now:", "Yours:  2", "At or under Up to:  10" }) do
+    for _, kept in ipairs({ "Others now:", "Yours:  2", "At or under Up to:  10 units" }) do
         H.eq(text:find(kept, 1, true) ~= nil, true, kept .. " stays")
+    end
+    -- the first batch of a longer answer (FRV-899): more may be listed at or under Up to, unless the batch goes above it
+    for upTo, units in pairs({ [130] = "30+ units", [120] = "10 units" }) do
+        lines = {}
+        FM.BuyTooltipLines(tip, { key = "2318", group = "plan", need = 40, upTo = upTo, at = FM.Now(), live = true,
+            p = { ladder = { { 100, 10 }, { 130, 20 } }, own = 0, partial = true, upTo = 130 } })
+        H.eq(table.concat(lines, "\n"):find("At or under Up to:  " .. units, 1, true) ~= nil, true, "Up to " .. upTo .. ": " .. units)
     end
 end)

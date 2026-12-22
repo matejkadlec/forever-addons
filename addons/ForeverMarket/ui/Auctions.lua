@@ -42,7 +42,9 @@ local _, FM = ...
 --     Your own auctions never count. An item whose "of the ..." variants share its listings (FM.HasVariants, or gear
 --     not checked for them) is judged on the listings of your auction's variant only (its bonus key from the read's
 --     link): a search keeps each variant's listings (scan/Search.lua), the snapshot the cheapest of each variant with
---     its count (r.last.gear: more of it may lie above, "1+"); listings whose variant the link did not tell under your
+--     its count (r.last.gear: more of it may lie above, "1+"); the Battle.net feed's holds yours too, which are taken
+--     out (FRV-911, WithoutOwn): under your price only your own cheaper one is told, others of the variant may lie
+--     behind it ("?"); listings whose variant the link did not tell under your
 --     price leave Undercut unknown ("?"). "?" while no view came after the auction was posted; a view older than an hour
 --     is drawn grey, the tooltip names its source and age
 --   * Total = your running units of the item; Profit = what the auction brings after the AH's 5% cut less what its
@@ -65,6 +67,7 @@ local tonumber = tonumber
 local math_floor = math.floor
 local math_abs = math.abs
 local math_max = math.max
+local math_min = math.min
 local math_huge = math.huge
 local string_format = string.format
 local string_match = string.match
@@ -139,9 +142,43 @@ end
 
 ---------------------------------------------------------------- the views
 
+-- A variant's levels of the feed's snapshot ({ cheapest, 1, 1, auctions } per context of the variant) without your own
+-- auctions, which it counts too (own: FM.OwnInFeed; FRV-911). Its cheapest yours and no other auction left: the level goes.
+-- Others left: their price is not told, only that it is not under yours (level.mine)
+local function WithoutOwn(levels, own)
+    local prices = {}
+    for price in pairs(own) do prices[#prices + 1] = price end
+    table_sort(prices)
+    local dearer = {}
+    for _, price in ipairs(prices) do
+        local n = own[price]
+        for _, level in ipairs(levels) do
+            if level[1] == price and n > 0 then
+                local take = math_min(n, level[4])
+                level[4], level.mine, n = level[4] - take, true, n - take
+            end
+        end
+        if n > 0 then dearer[#dearer + 1] = { price, n } end
+    end
+    -- your auctions above a cheapest are in its count alone; a cheapest that is not yours keeps its one auction
+    for _, e in ipairs(dearer) do
+        for _, level in ipairs(levels) do
+            if level[1] < e[1] then
+                local take = math_max(0, math_min(e[2], level[4] - (level.mine and 0 or 1)))
+                level[4], e[2] = level[4] - take, e[2] - take
+            end
+        end
+    end
+    local out = {}
+    for _, level in ipairs(levels) do
+        if level[4] > 0 then out[#out + 1] = level end
+    end
+    return out
+end
+
 -- The newest full view of the listings of others that compete with a running row: { t, source ("scan", "feed",
 -- "other" for another AddOn's full scan, "search"), levels = { { unit, units, auctions (nil: not told), count (a
--- snapshot's variant: its auctions, of which the level is the cheapest) }, ... } cheapest first, partial (a first
+-- snapshot's variant: its auctions, of which the level is the cheapest), mine (WithoutOwn) }, ... } cheapest first, partial (a first
 -- batch: the cheapest listings only), unread (the cheapest unit of listings whose variant is not known), variant
 -- (judged on the row's variant only) }, nil with none. cache keeps the snapshot's parsed fingerprints per key
 local function ViewOf(row, r, cache)
@@ -170,11 +207,12 @@ local function ViewOf(row, r, cache)
                 if not hasGear or g.variant == "" then
                     if not unread or g.buyout < unread then unread = g.buyout end
                 elseif g.bonus == row.bonus then
-                    levels[#levels + 1] = { g.buyout, 1, 1, g.n }
+                    levels[#levels + 1] = { g.buyout, 1, 1, g.n or 1 }
                 end
             end
         end
         table_sort(levels, function(a, b) return a[1] < b[1] end)
+        if source == "feed" and hasGear then levels = WithoutOwn(levels, FM.OwnInFeed(key, row.bonus)) end
         return { t = snapT, source = source, levels = levels, unread = unread, variant = true }
     end
     if search then
@@ -215,9 +253,15 @@ local function Market(row, view)
     row.view = view
     if not view or view.t < row.posted then return end
     local ahead, auctions, tied, plus, top = 0, 0, 0, false, nil
+    local lowest, hidden
     for _, level in ipairs(view.levels) do
         top = level[1]
-        if level[1] < row.unit then
+        local mine = level.mine and level[1] < row.unit
+        if not mine then lowest = lowest or level[1] end
+        if mine then
+            -- your own cheaper one: the others' prices are somewhere above it
+            hidden, plus = hidden or level[1], true
+        elseif level[1] < row.unit then
             ahead = ahead + level[2]
             if auctions and level[3] then auctions = auctions + level[3] else auctions = nil end
             -- a snapshot keeps only the cheapest of a variant: more of it may lie under your price too
@@ -240,9 +284,13 @@ local function Market(row, view)
         end
         plus = true
     end
+    if hidden and ahead == 0 then
+        row.hiddenUnder = hidden
+        return
+    end
     row.ahead, row.aheadAuctions, row.tied, row.aheadPlus = ahead, auctions, tied, plus or nil
     row.undercut = ahead > 0
-    row.lowest = view.levels[1] and view.levels[1][1] or nil
+    row.lowest = lowest
     row.old = FM.Now() - view.t > OLD_VIEW
 end
 
@@ -720,7 +768,7 @@ FM.AUCTIONS_COLUMNS = {
         sort = function(r) return r.unit end },
     { title = "Units", tip = "Units: of this auction (a running one: what is left of it). All your running units of the item are in the row tooltip.", width = 45,
         text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
-    { title = "Undercut", tip = FM.GuideWordTip("undercut", "An item with \"of the ...\" variants is judged on your auction's variant only. \"?\": no full view since you posted it, or listings whose variant is not known are under your price. Grey: the view is over an hour old (the tooltip says how old)."), -- Undercut and Ahead start with their words of the help page (core/Guide.lua, FRV-449)
+    { title = "Undercut", tip = FM.GuideWordTip("undercut", "An item with \"of the ...\" variants is judged on your auction's variant only. \"?\": no full view since you posted it, listings whose variant is not known are under your price, or the Battle.net feed names only your own cheaper auction and others may be behind it. Grey: the view is over an hour old (the tooltip says how old)."), -- Undercut and Ahead start with their words of the help page (core/Guide.lua, FRV-449)
         width = 65, text = function(r)
             return MarketText(r, r.undercut and (RED .. "Yes|r") or (GREEN .. "No|r"))
         end, sort = function(r)
@@ -864,6 +912,10 @@ function FM.AuctionsTooltipLines(tip, row, above)
             tip:AddLine(GREY .. "Listings whose \"of the ...\" is not known yet are under your price (from " ..
                 FM.FormatMoney(row.unknownUnder) .. ", " .. VIEW_NAME[view.source] .. " " .. FM.FormatAge(now - view.t) ..
                 " ago): whether they are of your variant cannot be told. The Undercut scan at the AH tells.|r", 1, 1, 1, true)
+        elseif row.hiddenUnder then
+            tip:AddLine(GREY .. "Your own auction at " .. FM.FormatMoney(row.hiddenUnder) .. " is the cheapest of this \"of the ...\" in " ..
+                VIEW_NAME[view.source] .. " " .. FM.FormatAge(now - view.t) .. " ago, which tells no other price of it: whether others are "
+                .. "under this one is not known. The Undercut scan at the AH tells.|r", 1, 1, 1, true)
         elseif row.undercut == nil then
             local why = view and ("The newest full view (" .. VIEW_NAME[view.source] .. ", " .. FM.FormatAge(now - view.t)
                 .. " ago) is older than this auction.") or "No full view of the AH yet."

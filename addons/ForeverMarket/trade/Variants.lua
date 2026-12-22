@@ -239,12 +239,6 @@ local function Searched(key, bonus, partSince)
     return out
 end
 
--- Your cheapest running auction of an item (bonus: of that variant), as the last reads of your auctions have it
--- (scan/Ledger.lua). at = when the AH's answer that prices it came: a read of your auctions after it counts whole, it has
--- what you posted since (FRV-755). A read before it, or any read without at, counts from the price `from` up: the answer
--- showed every listing under that, so a cheaper auction is gone (another character's read may be days old); from nil: the
--- answer showed them all, so such a read counts for nothing. An auction without a buyout (snap.bids) has no price here.
--- What you just posted on the Sell tab counts at once (FM.OwnPosted)
 local posted = {} -- { { key, bonus, unit, t }, ... }: the Sell tab's posts no read of your auctions tells of yet
 local LISTED = 2 -- seconds: a read asked for this long after a post holds it (scan/Ledger.lua asks 3 s after the last one)
 
@@ -253,6 +247,27 @@ function FM.OwnPosted(key, bonus, unit)
     posted[#posted + 1] = { key = key, bonus = bonus, unit = unit, t = FM.Now() }
 end
 
+-- Your running auctions of an item (bonus: of that variant) a read of one of your characters' auctions lists, each told to
+-- fn(price, when it ends); one without a buyout has no price here. Returns the variant of each auction by its ID
+local function EachOwn(snap, key, bonus, fn)
+    local of, bids = {}, {}
+    for aid in string_gmatch(type(snap.bids) == "string" and snap.bids or "", "[^,]+") do bids[aid] = true end
+    for aid, b in string_gmatch(bonus and type(snap.bonus) == "string" and snap.bonus or "", "([^,=]+)=([^,]*)") do of[aid] = b end
+    for aid, k, _, buyout, status, left in string_gmatch(snap.list, "([^:,]+):([^:,]+):([^:,]*):([^:,]*):(%a):([^:,]*)") do
+        if k == key and status == "a" and not bids[aid] and (not bonus or of[aid] == bonus) then
+            local price = FM.Dec(buyout)
+            if price and price > 0 then fn(price, FM.OwnedRowEnds(snap.t, FM.Dec(left))) end
+        end
+    end
+    return of
+end
+
+-- Your cheapest running auction of an item (bonus: of that variant), as the last reads of your auctions have it
+-- (scan/Ledger.lua). at = when the AH's answer that prices it came: a read of your auctions after it counts whole, it has
+-- what you posted since (FRV-755). A read before it, or any read without at, counts from the price `from` up: the answer
+-- showed every listing under that, so a cheaper auction is gone (another character's read may be days old); from nil: the
+-- answer showed them all, so such a read counts for nothing. An auction without a buyout (snap.bids) has no price here.
+-- What you just posted on the Sell tab counts at once (FM.OwnPosted)
 function FM.OwnCheapest(key, bonus, at, from)
     local owned = FM.HouseR().owned
     local best
@@ -260,16 +275,9 @@ function FM.OwnCheapest(key, bonus, at, from)
         local read = type(snap) == "table" and type(snap.list) == "string" and IsNumber(snap.t)
         local least = read and (at and snap.t > at and 0 or from)
         if least and (not bonus or type(snap.bonus) == "string") then
-            local of, bids = {}, {}
-            for aid in string_gmatch(type(snap.bids) == "string" and snap.bids or "", "[^,]+") do bids[aid] = true end
-            for aid, b in string_gmatch(bonus and snap.bonus or "", "([^,=]+)=([^,]*)") do of[aid] = b end
-            for aid, k, _, buyout, status, left in string_gmatch(snap.list, "([^:,]+):([^:,]+):([^:,]*):([^:,]*):(%a):([^:,]*)") do
-                if k == key and status == "a" and not bids[aid] and (not bonus or of[aid] == bonus)
-                    and FM.OwnedRowEnds(snap.t, FM.Dec(left)) > FM.Now() then
-                    local price = FM.Dec(buyout)
-                    if price and price > 0 and price >= least and (not best or price < best) then best = price end
-                end
-            end
+            EachOwn(snap, key, bonus, function(price, ends)
+                if ends > FM.Now() and price >= least and (not best or price < best) then best = price end
+            end)
         end
     end
     if posted[1] then
@@ -286,6 +294,48 @@ function FM.OwnCheapest(key, bonus, at, from)
         end
     end
     return best
+end
+
+-- Your auctions of a variant, all your characters', that the latest snapshot counts among the listings of others when it is
+-- the Battle.net feed's, which cannot tell them (a deep scan leaves them out; FRV-911): { [price] = auctions }. From the
+-- last read of each character's auctions: those that still ran at the snapshot, less those posted after it. One you
+-- cancelled or sold since is still in the snapshot: the most auctions any read showed this session count
+local inFeed = { n = {} } -- of = the snapshot, n = { ["key/bonus"] = { ["char:price"] = { price, auctions } } }
+function FM.OwnInFeed(key, bonus)
+    local r = FM.HouseR()
+    local last = r.last
+    if inFeed.of ~= last then inFeed = { of = last, n = {} } end
+    local later = {} -- what was posted of the item after the snapshot
+    for i = #(r.posts or {}), 1, -1 do
+        local f = FM.Split(r.posts[i], ",")
+        local t = FM.Unstamp(f[1])
+        if not t or t <= last.t then break end
+        if f[3] == key then later[#later + 1] = f end
+    end
+    local id = key .. "/" .. bonus
+    local most = inFeed.n[id] or {}
+    inFeed.n[id] = most
+    for char, snap in pairs(type(r.owned) == "table" and r.owned or {}) do
+        if type(snap) == "table" and type(snap.list) == "string" and IsNumber(snap.t) then
+            local now = {}
+            local of = EachOwn(snap, key, bonus, function(price, ends)
+                if ends > last.t then now[price] = (now[price] or 0) + 1 end
+            end)
+            for _, f in ipairs(later) do
+                local price, variant = FM.Dec(f[5]), of[f[8] or ""]
+                if f[2] == char and price and now[price] and (variant == nil or variant == bonus) then
+                    now[price] = now[price] - (FM.Dec(f[4]) or 1)
+                end
+            end
+            for price, n in pairs(now) do
+                local at = char .. ":" .. price
+                if n > 0 and not (most[at] and most[at][2] >= n) then most[at] = { price, n } end
+            end
+        end
+    end
+    local own = {}
+    for _, e in pairs(most) do own[e[1]] = (own[e[1]] or 0) + e[2] end
+    return own
 end
 
 -- What the latest snapshot tells, as Searched (nil without gear data of the item). atLeast: a listing of the variant
