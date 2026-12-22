@@ -2269,7 +2269,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     came back: an `ocancel`, else the expiry mail of its end (its count, sent within 25 minutes of the end), else an
     `ogone`; none of them and the post is over (its character's auction list was read after its end: before that it
     still counts as running): sold out; still running, the larger of what its lists saw sell (its `opart` units and,
-    since 1.215.1, FRV-826, its sold rows, each once) and its purchase entries, sold out once that is all of it (a
+    since 1.215.2, FRV-826, its sold rows, each once) and its purchase entries, sold out once that is all of it (a
     purchase entry: an `osold` without `s` of one unit, or whose buyout is a purchase's total; an `osold` of more units at the
     unit price is the list's mark of a running auction, no sale). As the Profit tab: an `osold` without `s` (an
     auction merely gone from a list) of an auction that is in its character's newest list after all, with more units
@@ -3206,7 +3206,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     A flip pick follows the Flip tab's rule (1.73, FRV-135: `FM.FlipRule` on the listings left, with the row's
     signals; Expected, Worst case and the chance are the rule's, a Dip's steps are "buy 18 up to 65s > wait until the
     price is 95s (estimated 6h, 85% within a day; 25 of others under it) > list at 95s for 8h" (1.79, FRV-279; its
-    hours by those 25 units since 1.215.1, FRV-831, below; until 1.78 "(estimated 5h, 90% within a day)") and its score
+    hours by those 25 units since 1.215.2, FRV-831, below; until 1.78 "(estimated 5h, 90% within a day)") and its score
     counts 8 / (8 + 6) of its Expected, as a Stock, wait; the units it bought are a Stock, wait pick while the market is still in the dip, at
     the rule's target, chance and hours, "A Dip (the Flip tab's rule): ..." in its tooltip (1.79, FRV-279: when the
     market is now a Buy-out the pick's gold pays for, they go with that buy and are listed now; units you hold of a
@@ -3276,7 +3276,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     step says "(not confirmed since 18:52)", and the next plan cuts its confidence again (at the AH each flip pick is
     searched again every 2 minutes). Each new answer reaches the plan
     shown: the pick shows it in place, confirmed (its confidence back, in its tooltip and the summary too), or it goes:
-  * **A search counts a Dip's depth again** (1.215.1, FRV-831; `FM.FlipRecount`, `FM.SetPickDepth`): every AH search that
+  * **A search counts a Dip's depth again** (1.215.2, FRV-831; `FM.FlipRecount`, `FM.SetPickDepth`): every AH search that
     still shows a Dip pick's units counts the units of others under its list price anew, less those it still buys. Its
     wait step, its List at and Sells lines, the hours and chances and the score follow at once; its Confidence and
     Expected fall to what the chance now leaves of the planned profit, with an orange line "The AH search at 17:26 shows
@@ -3285,7 +3285,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Dip: the pick stays until the next plan, its step says "no longer a Dip: 30h of buyers under it" in orange, its
     tooltip "No longer a Dip: 30h of buyers under the target (2,941 units of others, the AH search at 17:26). A Dip waits
     behind 24h at most: behind more, it lost.", its Confidence is 0%. A frozen or accepted pick keeps its buy and its
-    price and shows the new numbers too, also after a `/reload`; one frozen before 1.215.1 keeps the old ones. Until
+    price and shows the new numbers too, also after a `/reload`; one frozen before 1.215.2 keeps the old ones. Until
     1.215.0 a confirmed Dip kept the depth of the scan it was planned on: the maintainer's Yellow Power Crystal said "541
     of others under it (about 6h of buyers)", "estimated 4h" and 100% while the AH showed 841, about 9 hours
   * **A search shows a flip gone** (1.167, FRV-625; `FM.FlipSearched`, `FM.PickGone`, `FM.PicksSettle`): its units are
@@ -3487,7 +3487,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     depth (`FLIP.WAIT`, measured on 128 dips): up to 8 hours of buyers an item 70% / 85% / 95% within 8h / a day / 2
     days, about 4 hours, a commodity 60% / 85% / 93%, 4 hours; 8 to 24 hours an item 40% / 85% / 95%, 10 hours, a
     commodity 20% / 65% / 78%, 11 hours (until 1.78 the same 5 hours for every Dip, 14 for a commodity with a quarter
-    of its units at the dip price). **The hours follow the depth** (1.215.1, FRV-831, `FM.FlipWait`): a price is not back
+    of its units at the dip price). **The hours follow the depth** (1.215.2, FRV-831, `FM.FlipWait`): a price is not back
     before the buyers took what is listed under it, so a Dip never says fewer hours than its depth is of buyers, and a
     commodity's up to 8 hours deep says 1.5 times its depth, at most 11 (at least the 4), rounded up: 541 units of
     others at 98 buyers an hour are 5.5 hours, "estimated 9h" and no longer 4. Measured on the full ladders of 37 days
@@ -6870,8 +6870,8 @@ it reads are still filled in, and a bucket it makes itself (a new realm or facti
 `keyVersion` yet) gets its marks as any new bucket does, so the newer build does not repair it again. Every one-time
 repair marks a bucket it has done with its number (`keyVersion`, `mailRepair`, `buysRepair`, `craftsRepair`,
 `poolRepair`, `variantsRepair`, `itemSearchRepair`, `batchesFill`, `farm.skinRepair`, `heldRepair`, `vendorRepair`,
-`cancelsRepair`) and leaves a bucket at that number or above alone; until 1.118 only exactly its own number, so an older build repaired data a newer one had repaired (the repairs
-are not safe twice: on the maintainer's file the invoice log lost 10 lines and the item searches' rows were
+`cancelsRepair`) and leaves a bucket at that number or above alone; until 1.118 only exactly its own number, so an
+older build repaired data a newer one had repaired (the repairs are not safe twice: on the maintainer's file the invoice log lost 10 lines and the item searches' rows were
 multiplied again) and wrote its lower number. A mark that is not a number counts as not done.
 
 The realm was `GetRealmName()`. Since the client 1.60.1.71037 it is empty on Forever (FRV-92), so 1.30.2 finds the
@@ -7028,14 +7028,15 @@ Picks skip).
   units sold, q = the share of such a listing Picks counted then in percent (FRV-441; empty for a batch of the
   one-time fill or one recorded over a day after t). A post cancelled within 2 hours of its post is left out. An
   item's line is dropped 60 days after its newest batch. The one-time fill from the logs marks the bucket
-  `batchesFill` = 1; 2 since 1.215.1 (FRV-826): the batches the logs still cover were recorded once more from the mended
-  cancels (`cancelsRepair`), older ones and each counted share kept, and one that could not be judged again (another
-  character's post in its hour with no look at its auctions since) as it was
+  `batchesFill` = 1; 2 since 1.215.2 (FRV-826): the batches the logs still cover were recorded once more from the mended
+  cancels (`cancelsRepair`), older ones and each counted share kept. One with a post still running, or whose character
+  has not looked at its auctions since, stays as recorded: the mark then stays 1, `batchesFrom` holds the minute that
+  batch starts, and the next login reads again from there on (never the log's first day), until none waits
 * `heldRepair` (1.132, FRV-468) = 1: the one-time repair of the readings' marks (`worth`, `heldLog`) by the guard's
   rule of 1.132 has run
 * `vendorRepair` (1.143, FRV-508) = 1: the one-time repair of the vendor log's sales logged twice has run;
   `vendorRepaired` = { t, lines, money } what it removed (absent when it found nothing)
-* `cancelsRepair` (1.215.1, FRV-826) = 1: the one-time repair of the `ocancel` lines has run, `cancelsRepaired` = { t,
+* `cancelsRepair` (1.215.2, FRV-826) = 1: the one-time repair of the `ocancel` lines has run, `cancelsRepaired` = { t,
   sold, gone, dropped, kept } its counts. The client fires `AUCTION_CANCELED` for a sale and an expiry too, and 1.88 to
   1.215.0 logged each as a cancel. Each word of the AH (`nsold`, `nexpired`) takes one `ocancel` line of its auction of
   its own minute, else of the next one: it becomes the sale of an auction of one unit (`osold`) or the end of one that
@@ -7110,7 +7111,7 @@ Picks skip).
   seconds left; since 1.40.6, FRV-118, a row that took the place of one of the same units and price whose mail went
   out has that one's `nth`: the mail time tells them apart; an `ocancel` of `AUCTION_CANCELED`, 1.88, holds the units
   of the last list or of its post, and since 1.91.3, FRV-315, the first read after it takes the units of the auction's
-  new sold rows off it, the line rewritten in place; since 1.215.1, FRV-826, none for a sale or an expiry, which fire the
+  new sold rows off it, the line rewritten in place; since 1.215.2, FRV-826, none for a sale or an expiry, which fire the
   event too), chat `sold|expired|removed|won|outbid,item`, mail
   `mexpired|mcancelled,item`, `blocked,function`, the AH's word (1.88.1, FRV-51) `nsold|nexpired,item,auctionID,second`
   (`AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION`: one of your auctions sold or expired; the auction ID empty when the
@@ -7712,7 +7713,7 @@ analysis FRV-274 measured the rule):
   one dip of an item at a time)
 - the full ladders' Dips by the hours of buyers under their target (up to 8 hours, 8 to 24, and 24 to 48, what
   `DEPTH_MAX` refuses, measured with the gate at 48): back at 95% of usual within 8h / 24h / 48h, the median hours,
-  the gold and both strict counts, against the rule's wait cells `FLIP.WAIT`; since 1.215.1 (FRV-831) the first 8 hours in
+  the gold and both strict counts, against the rule's wait cells `FLIP.WAIT`; since 1.215.2 (FRV-831) the first 8 hours in
   two halves, each with the median of the hours the rule says for its Dips
 - each constant (margin, buyers a day, days of stock, swing, cap, dip line, the Buy-out's listings `BUYOUT`, the
   Dip's depth `DEPTH_MAX`, the share of the list price beyond one listing `HALF`, and since 1.92 a dear item's three:

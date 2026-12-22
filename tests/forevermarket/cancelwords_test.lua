@@ -250,58 +250,149 @@ H.test("the repair: the batches the logs hold are recorded again, older ones and
     H.same({ table.concat(r.events, "\n"), r.batches[tostring(SWORD)] }, { events, swords }, "once")
 end)
 
--- A bucket at the fill's mark of before, its sword posts ({ minutes ago, units, character }), each sold out by the AH's
--- word, its recorded batches ({ minutes ago, units, sold, share }) and when each character last looked at its auctions
--- (minutes ago); extra(Line): more lines of the log, which reaches back 9 days. Returns the batches after the next login
+-- A bucket at the fill's mark of before, its sword posts ({ minutes ago, units, character, cancelled after }), each sold
+-- out within the hour by the AH's word or really cancelled, its recorded batches ({ minutes ago, units, sold, share }) and
+-- when each character last looked at its auctions (minutes ago); extra(Line): more lines of the log, which reaches back 9
+-- days. Returns a table: Login(minutes later, looked) = the batches after the next login, Pass() = after a pass of Picks
 local function Refill(posts, batches, looked, extra)
-    local FM, _, r = Load()
+    local FM, env, r = Load()
     local function Line(list, ...) r[list][#r[list] + 1] = table.concat({ ... }, ",") end
     Line("events", B(NOW - 9 * 1440), "Tester", "ogone", "999", B(1), B(1), "zz", B(NOW - 9 * 1440 - 10))
     if extra then extra(Line) end
     for i, p in ipairs(posts) do
-        local at, name = NOW - p[1], p[3] or "Tester"
+        local at, name, over = NOW - p[1], p[3] or "Tester", p[4] or 60
         Line("posts", B(at), name, SWORD, B(p[2]), B(90), "2", "c", "p" .. i)
-        Line("events", B(at + 60), name, "ocancel", SWORD, B(p[2]), B(90), "p" .. i, B(at + 1))
-        Line("events", B(at + 60), name, "nsold", "Short Sword", "p" .. i, B(20))
+        Line("events", B(at + over), name, "ocancel", SWORD, B(p[2]), B(90), "p" .. i, B(at + 1))
+        if not p[4] then Line("events", B(at + over), name, "nsold", "Short Sword", "p" .. i, B(20)) end
     end
-    for name, ago in pairs(looked) do r.owned[name] = { t = FM.EPOCH + (NOW - ago) * 60, list = "", v = 2 } end
     local lines = {}
     for i, b in ipairs(batches) do lines[i] = B(NOW - b[1]) .. "," .. B(b[2]) .. "," .. B(b[3]) .. "," .. (b[4] and B(b[4]) or "") end
     r.batches[tostring(SWORD)] = lines[1] and table.concat(lines, ";") or nil
-    r.cancelsRepair, r.batchesFill, FM.realm = nil, 1, nil
-    r = FM.R()
-    H.eq(r.batchesFill, FM.BATCHES_FILL, "marked")
-    local out = {}
-    for i, b in ipairs((FM.OwnBatches(tostring(SWORD)))) do out[i] = { NOW - b.t, b.n, b.sold, b.q and math.floor(b.q * 100 + 0.5) } end
-    return out
+    r.cancelsRepair, r.batchesFill = nil, 1
+    local run, later = { FM = FM }, 0
+    local function Batches()
+        local out = {}
+        for i, b in ipairs((FM.OwnBatches(tostring(SWORD)))) do
+            out[i] = { NOW - b.t, b.n, b.sold, b.q and math.floor(b.q * 100 + 0.5) }
+        end
+        return out
+    end
+    function run.Login(after, look)
+        later = later + after
+        env.clock = FM.EPOCH + (NOW + later) * 60
+        for name, ago in pairs(look or {}) do r.owned[name] = { t = env.clock - ago * 60, list = "", v = 2 } end
+        FM.realm = nil
+        r = FM.R()
+        run.r = r
+        return Batches()
+    end
+    function run.Pass()
+        FM.ListingsRecord(NOW + later)
+        return Batches()
+    end
+    run.first = run.Login(0, looked)
+    return run
+end
+
+local function Done(run, what)
+    H.same({ run.r.batchesFill, run.r.batchesFrom }, { run.FM.BATCHES_FILL }, (what or "read") .. ": marked, nothing waits")
 end
 
 H.test("the repair: a mail sent long before the log's oldest other line does not reach further back (FRV-826)", function()
     local old = { 20 * 1440, 10, 3, 60 } -- 3 of 10 sold: the lines that told it are gone from the log
     local posts, batches = { { old[1], 10 }, { 3 * 1440, 6 } }, { old, { 3 * 1440, 6, 0, 50 } }
     for _, kind in ipairs({ "mexpired", "mcancelled" }) do
-        H.same(Refill(posts, batches, { Tester = 60 }, function(Line)
+        local run = Refill(posts, batches, { Tester = 60 }, function(Line)
             Line("events", B(NOW - 25 * 1440), "Tester", kind, "Short Sword")
-        end), { old, { 3 * 1440, 6, 6, 50 } }, kind .. ": the batch of 20 days ago stays as recorded, the other is read again")
+        end)
+        H.same(run.first, { old, { 3 * 1440, 6, 6, 50 } }, kind .. ": the batch of 20 days ago stays as recorded, the other is read again")
+        Done(run)
     end
+end)
+
+H.test("the repair: a batch with a post still running waits for the look after its end (FRV-826)", function()
+    -- 20 sold out 5 hours ago, recorded as 0 sold: by the mended lines the post runs 3 more hours
+    local older = { 2 * 1440, 7, 7, 60 }
+    local run = Refill({ { 2 * 1440, 7 }, { 300, 20 } }, { { 2 * 1440, 7, 0, 60 }, { 300, 20, 0, 45 } }, { Tester = 10 })
+    H.same(run.first, { older, { 300, 20, 0, 45 } }, "kept as recorded, the older one read")
+    H.same({ run.r.batchesFill, run.r.batchesFrom }, { 1, NOW - 300 }, "the fill is not done")
+    H.same(run.Login(60), run.first, "a login an hour later: still running")
+    H.same(run.Login(600), run.first, "over, not looked at yet")
+    H.same(run.Login(10, { Tester = 5 }), { older, { 300, 20, 20, 45 } }, "looked at: 20 of 20 sold, with its share")
+    Done(run)
+    H.same(run.Pass(), { older, { 300, 20, 20, 45 } }, "a pass adds nothing")
 end)
 
 H.test("the repair: a post of a character that has not looked since takes no recorded batch away (FRV-826)", function()
     -- the alt's post of 6 days ago is not over by its list; the batches after it are read again all the same
     local posts = { { 6 * 1440, 4, "Alt" }, { 5 * 1440, 5 }, { 4 * 1440, 6 }, { 2 * 1440, 7 } }
     local looked = { Tester = 60, Alt = 7 * 1440 }
-    H.same(Refill(posts, { { 5 * 1440, 5, 0, 40 }, { 4 * 1440, 6, 1, 50 }, { 2 * 1440, 7, 0, 60 } }, looked),
-        { { 5 * 1440, 5, 5, 40 }, { 4 * 1440, 6, 6, 50 }, { 2 * 1440, 7, 7, 60 } }, "all three, now sold, with their shares")
-    -- the alt posted within the hour of a recorded batch: that batch cannot be judged again and stays as it was
-    posts = { { 5 * 1440 + 30, 4, "Alt" }, { 5 * 1440, 5 }, { 4 * 1440, 6 } }
-    H.same(Refill(posts, { { 5 * 1440, 5, 2, 40 }, { 4 * 1440, 6, 1, 50 } }, looked),
-        { { 5 * 1440, 5, 2, 40 }, { 4 * 1440, 6, 6, 50 } }, "the first as recorded, once")
+    local run = Refill(posts, { { 5 * 1440, 5, 0, 40 }, { 4 * 1440, 6, 1, 50 }, { 2 * 1440, 7, 0, 60 } }, looked)
+    H.same(run.first, { { 5 * 1440, 5, 5, 40 }, { 4 * 1440, 6, 6, 50 }, { 2 * 1440, 7, 7, 60 } }, "all three, now sold, with their shares")
+    Done(run)
     -- after the newest recorded batch one that is not closed still ends it: a later pass records it once it is
     posts = { { 5 * 1440, 5 }, { 3 * 1440, 4, "Alt" }, { 2 * 1440, 7 } }
-    H.same(Refill(posts, { { 5 * 1440, 5, 0, 40 } }, looked), { { 5 * 1440, 5, 5, 40 } }, "up to the alt's")
+    run = Refill(posts, { { 5 * 1440, 5, 0, 40 } }, looked)
+    H.same(run.first, { { 5 * 1440, 5, 5, 40 } }, "up to the alt's")
+    Done(run)
+end)
+
+H.test("the repair: posts of a kept batch start no other one, and none recorded is lost beside it (FRV-826)", function()
+    for _, days in ipairs({ 5, 2 }) do
+        -- the alt's post, left out until now, joins the first batch: the hours of the batches shift by 30 minutes
+        local at = days * 1440
+        local posts = { { at + 30, 4, "Alt" }, { at, 5 }, { at - 45, 6 }, { at - 75, 7 } }
+        local batches = { { at, 11, 2, 40 }, { at - 75, 7, 0, 50 } }
+        local run = Refill(posts, batches, { Tester = 60, Alt = 7 * 1440 })
+        H.same(run.first, batches, days .. " days ago: both as recorded, the alt has not looked")
+        H.same({ run.r.batchesFill, run.r.batchesFrom }, { 1, NOW - at - 30 }, "the first one waits, from the alt's post on")
+        H.same(run.Pass(), batches, "a pass counts none of their posts again")
+        H.same(run.Login(60, { Alt = 5 }), { { at + 30, 9, 9 }, { at - 45, 13, 13 } }, "looked at: both read, other units and no share")
+        Done(run)
+    end
+end)
+
+H.test("a pass: the posts of the newest recorded batch start no other one (FRV-826)", function()
+    -- the alt's post joins the hour of the newest recorded batch, so its last post would stand alone
+    local at = 2 * 1440
+    local batches = { { at, 11, 2, 40 } }
+    local run = Refill({ { at + 30, 4, "Alt" }, { at, 5 }, { at - 45, 6 } }, batches, { Tester = 60, Alt = 7 * 1440 })
+    H.same(run.first, batches, "kept")
+    H.same(run.Pass(), batches, "the post 45 minutes later is in it")
+    local read = { { at + 30, 9, 9 }, { at - 45, 6, 6 } }
+    H.same(run.Login(60, { Alt = 5 }), read, "looked at: the alt's hour, then the later post alone")
+    H.same(run.Pass(), read, "a pass adds nothing")
+end)
+
+H.test("the repair: the log's start: a batch that may lack its earlier posts takes no recorded one away (FRV-826)", function()
+    local start = 9 * 1440
+    -- the log starts within the hour before the first post; the second one was recorded as a batch of its own
+    local posts, batches = { { start - 30, 4 }, { start - 80, 5 }, { start - 130, 6 } }, { { start - 80, 11, 3, 40 } }
+    local run = Refill(posts, batches, { Tester = 60 })
+    H.same(run.first, batches, "as recorded, and the third post starts none")
+    Done(run)
+    -- a second reading leaves the log's first day alone: here the alt's batch, which nobody will look at
+    run = Refill({ { 8 * 1440 + 60, 4, "Alt" }, { 3 * 1440, 6 } }, { { 8 * 1440 + 60, 4, 1, 40 }, { 3 * 1440, 6, 0, 50 } },
+        { Tester = 60, Alt = 10 * 1440 })
+    H.eq(run.r.batchesFill, 1, "waits")
+    H.same(run.Login(60, { Alt = 5 }), { { 8 * 1440 + 60, 4, 1, 40 }, { 3 * 1440, 6, 6, 50 } }, "too old to be read again")
+    Done(run)
+end)
+
+H.test("the repair: a batch whose posts were really cancelled within 2 hours is none any more (FRV-399, FRV-826)", function()
+    local posts = { { 5 * 1440, 5, nil, 40 }, { 4 * 1440, 6 } }
+    local run = Refill(posts, { { 5 * 1440, 5, 0, 40 }, { 4 * 1440, 6, 0, 50 } }, { Tester = 60 })
+    H.same(run.first, { { 4 * 1440, 6, 6, 50 } }, "left out, as the pass leaves it out")
+    -- the same entry without its post in the log stays: nothing tells about it
+    run = Refill({ { 4 * 1440, 6 } }, { { 5 * 1440, 5, 0, 40 }, { 4 * 1440, 6, 0, 50 } }, { Tester = 60 })
+    H.same(run.first, { { 5 * 1440, 5, 0, 40 }, { 4 * 1440, 6, 6, 50 } }, "kept")
 end)
 
 H.test("the repair: a new batch of the last day is left to the next pass, which counts its share (FRV-442, FRV-826)", function()
-    H.same(Refill({ { 2 * 1440, 5 }, { 600, 6 } }, { { 2 * 1440, 5, 0, 40 } }, { Tester = 60 }), { { 2 * 1440, 5, 5, 40 } }, "not yet")
-    H.same(Refill({ { 2 * 1440, 5 }, { 600, 6 } }, {}, { Tester = 60 }), { { 2 * 1440, 5, 5 } }, "none recorded so far: the older one now")
+    local run = Refill({ { 2 * 1440, 5 }, { 600, 6 } }, { { 2 * 1440, 5, 0, 40 } }, { Tester = 60 })
+    H.same(run.first, { { 2 * 1440, 5, 5, 40 } }, "not yet")
+    run.FM.SellShare, run.FM.Buyers = function() return 0.37 end, function() return { perDay = 1 } end
+    run.FM.DetailRecords = run.FM.DetailRecords or function() return {} end
+    H.same(run.Pass(), { { 2 * 1440, 5, 5, 40 }, { 600, 6, 6, 37 } }, "recorded by the pass, with a share")
+    H.same(Refill({ { 2 * 1440, 5 }, { 600, 6 } }, {}, { Tester = 60 }).first, { { 2 * 1440, 5, 5 } }, "none recorded so far: the older one now")
 end)
