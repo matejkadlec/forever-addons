@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
--- The bars, Edit Mode, the events and the game's answers; what runs is decided in Core.lua, what is tracked is listed
--- in Spells.lua
+-- The bars, when Edit Mode shows them, the events and the game's answers; what runs is decided in Core.lua, what is
+-- tracked is listed in Spells.lua, the dragging is in EditMode.lua
 
 -- Cache frequently used functions
 local print = print
@@ -12,7 +12,6 @@ local pairs = pairs
 local pcall = pcall
 local tonumber = tonumber
 local tostring = tostring
-local math_abs = math.abs
 local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
@@ -49,30 +48,9 @@ local MIN_TEXT_HEIGHT = 10
 -- The player's own buffs: a tracked buff is always cast by the player
 local AURA_FILTER = "HELPFUL|PLAYER"
 
--- Edit Mode look: the same nine-slice highlight Blizzard uses for its own frames
-local EDIT_MODE_LAYOUT = {
-    ["TopRightCorner"] = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = 8, y = 8 },
-    ["TopLeftCorner"] = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = -8, y = 8 },
-    ["BottomLeftCorner"] = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = -8, y = -8 },
-    ["BottomRightCorner"] = { atlas = "%s-NineSlice-Corner", mirrorLayout = true, x = 8, y = -8 },
-    ["TopEdge"] = { atlas = "_%s-NineSlice-EdgeTop" },
-    ["BottomEdge"] = { atlas = "_%s-NineSlice-EdgeBottom" },
-    ["LeftEdge"] = { atlas = "!%s-NineSlice-EdgeLeft" },
-    ["RightEdge"] = { atlas = "!%s-NineSlice-EdgeRight" },
-    ["Center"] = { atlas = "%s-NineSlice-Center", x = -8, y = 8, x1 = 8, y1 = -8 }
-}
-local EDIT_MODE_HIGHLIGHT_KIT = "editmode-actionbar-highlight"
-local EDIT_MODE_SELECTED_KIT = "editmode-actionbar-selected"
--- Light help with centering: this close to the screen's vertical center line the bars snap onto it
--- (Blizzard's Edit Mode magnetism range, EditModeMagnetismManager.magnetismRange, compared in scaled units like Blizzard)
-local CENTER_SNAP_RANGE = 8
--- Width of the guide line in pixels (Blizzard's magnetism preview line)
-local CENTER_LINE_PIXEL_WIDTH = 1.5
-
 local DEFAULTS = ns.DEFAULTS
 local LIMITS = ns.LIMITS
 local NormalizeNumber = ns.NormalizeNumber
-local NormalizePosition = ns.NormalizePosition
 
 -- Shared with SettingsPanel.lua
 ns.ADDON_PREFIX = ADDON_PREFIX
@@ -182,12 +160,9 @@ end
 
 local FST = CreateFrame("Frame", "ForeverSpellTimersEventFrame")
 
--- Holder of the bars, moved in Edit Mode
+-- Holder of the bars, moved in Edit Mode (EditMode.lua)
 local container = CreateFrame("Frame", "ForeverSpellTimersFrame", UIParent)
 container:SetFrameStrata("MEDIUM")
-container:SetMovable(true)
-container:SetClampedToScreen(true)
-container:SetDontSavePosition(true)
 container:Hide()
 ns.container = container
 
@@ -199,6 +174,11 @@ ns.classSpells = classSpells
 local active = false
 local editModeActive = false -- between the EditMode.Enter and EditMode.Exit callbacks
 local editModeShown = false -- Edit Mode open and not hidden for a moment (Quick Keybind mode, ...)
+
+-- True while Edit Mode shows what this AddOn can move
+function ns.IsEditModeShown()
+    return active and editModeShown
+end
 
 -- For /fst debug
 local lastTrackedCast = nil
@@ -261,7 +241,8 @@ local function ApplyLayout()
         bars[index] = CreateBar(index)
     end
     local places = math_max(1, count)
-    container:SetSize(width, height * places + BAR_SPACING * (places - 1))
+    ns.barsHeight = height * places + BAR_SPACING * (places - 1)
+    container:SetSize(width, ns.barsHeight)
     container:ClearAllPoints()
     container:SetPoint("CENTER", UIParent, "CENTER", db.x, db.y)
 
@@ -306,6 +287,15 @@ local function ShowBar(bar, info)
     bar:Show()
 end
 
+-- The bars dragged in Edit Mode: save the place
+local mover = ns.CreateMover(container, "ForeverSpellTimersEditModeOverlay", "Spell Timers", function(x, y)
+    local db = GetDB()
+    db.x = x or db.x
+    db.y = y or db.y
+    -- anchor to the screen center again (StartMoving re-anchors to a corner)
+    ApplyLayout()
+end)
+
 -- Drop finished timers and refresh the bars (sample bars while in Edit Mode)
 local function UpdateBars()
     if not active then
@@ -327,6 +317,10 @@ local function UpdateBars()
     -- in Edit Mode also without a bar: the texts of the Unsealed Wrath helper stand above its place
     container:SetShown(#list > 0 or editModeShown)
     ns.UpdateSealHelper()
+    if editModeShown then
+        -- the bars and the text above them are one object
+        mover:SetRoom(ns.GetSealHelperHeight())
+    end
 end
 
 -- Smooth countdown while a bar is shown (OnUpdate only runs on shown frames)
@@ -335,203 +329,20 @@ container:SetScript("OnUpdate", function()
 end)
 
 --------------------------------------------------------------------------------
--- Edit Mode: drag the bars with Blizzard's highlight around them
+-- Edit Mode: when it shows the bars (the dragging is EditMode.lua's)
 --------------------------------------------------------------------------------
-
-local overlay = CreateFrame("Frame", "ForeverSpellTimersEditModeOverlay", container, "NineSliceCodeTemplate")
-overlay:SetAllPoints(container)
-overlay:EnableMouse(true)
-overlay:RegisterForDrag("LeftButton")
-overlay:Hide()
-
-local overlayLabel = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-overlayLabel:SetPoint("BOTTOM", overlay, "TOP", 0, 6)
-overlayLabel:SetText("Spell Timers")
-overlayLabel:Hide()
-
-local hasNineSlice = NineSliceUtil ~= nil and NineSliceUtil.ApplyLayout ~= nil
-
--- Brighter copy of the blue look shown on mouseover, like Blizzard's MouseOverHighlight
-local mouseOverHighlight = CreateFrame("Frame", nil, overlay, "NineSliceCodeTemplate")
-mouseOverHighlight:SetAllPoints(overlay)
-mouseOverHighlight:SetAlpha(0.4)
-mouseOverHighlight:Hide()
-if hasNineSlice then
-    NineSliceUtil.ApplyLayout(mouseOverHighlight, EDIT_MODE_LAYOUT, EDIT_MODE_HIGHLIGHT_KIT)
-    mouseOverHighlight:SetBlendMode("ADD")
-end
-
--- Fallback when Blizzard's nine-slice helper is missing: a plain blue box
-local overlayFallback = nil
-
--- Switch the overlay between the blue (highlight) and yellow (selected, while dragged) Edit Mode look
-local function SetOverlaySelected(selected)
-    local kit = selected and EDIT_MODE_SELECTED_KIT or EDIT_MODE_HIGHLIGHT_KIT
-    if hasNineSlice then
-        NineSliceUtil.ApplyLayout(overlay, EDIT_MODE_LAYOUT, kit)
-        return
-    end
-    if not overlayFallback then
-        overlayFallback = overlay:CreateTexture(nil, "BACKGROUND")
-        overlayFallback:SetAllPoints()
-    end
-    if selected then
-        overlayFallback:SetColorTexture(1, 0.82, 0, 0.35)
-    else
-        overlayFallback:SetColorTexture(0.25, 0.6, 1, 0.35)
-    end
-end
-SetOverlaySelected(false)
-
--- Offset of the bars' center from the screen center, nil if unknown
-local function GetCenterOffset()
-    local centerX, centerY = container:GetCenter()
-    local parentX, parentY = UIParent:GetCenter()
-    -- the container is never scaled, so both centers use the same units
-    if type(centerX) ~= "number" or type(centerY) ~= "number" or type(parentX) ~= "number" or type(parentY) ~= "number"
-        or IsSecret(centerX) or IsSecret(centerY) or IsSecret(parentX) or IsSecret(parentY) then
-        return nil
-    end
-    return centerX - parentX, centerY - parentY
-end
-
--- Follow Edit Mode's "Snap to Elements" checkbox (snapping stays on if it cannot be read)
-local function IsSnapEnabled()
-    local manager = EditModeManagerFrame
-    if manager and manager.IsSnapEnabled then
-        return manager:IsSnapEnabled() == true
-    end
-    return true
-end
-
--- Effective scale of a region, 1 if the client hides it
-local function GetSafeScale(region)
-    local scale = region:GetEffectiveScale()
-    if type(scale) ~= "number" or IsSecret(scale) or scale <= 0 then
-        return 1
-    end
-    return scale
-end
-
--- True when the bars are close enough to the screen's vertical center line to snap onto it
-local function ShouldSnapToCenter(offsetX)
-    -- Blizzard multiplies the distance by the UI scale before comparing it with the range
-    return offsetX ~= nil and IsSnapEnabled() and math_abs(offsetX) * GetSafeScale(UIParent) <= CENTER_SNAP_RANGE
-end
-
--- Save the dragged position as an offset from the screen center
-local function SavePosition()
-    local db = GetDB()
-    local offsetX, offsetY = GetCenterOffset()
-    if offsetX then
-        db.x = ShouldSnapToCenter(offsetX) and 0 or NormalizePosition(offsetX) or db.x
-        db.y = NormalizePosition(offsetY) or db.y
-    end
-    -- anchor to the screen center again (StartMoving re-anchors to a corner)
-    ApplyLayout()
-end
-
--- Holder above Blizzard's Edit Mode highlights, like Blizzard's HIGH strata container for its preview lines
-local centerLineHolder = CreateFrame("Frame", nil, overlay)
-centerLineHolder:SetFrameStrata("HIGH")
-centerLineHolder:SetAllPoints(UIParent)
-centerLineHolder:EnableMouse(false)
-
--- Red guide line through the screen center while a drag would snap onto it (like Blizzard's magnetism preview)
-local centerLine = centerLineHolder:CreateLine(nil, "OVERLAY")
-centerLine:SetColorTexture(1, 0, 0, 1)
-centerLine:SetStartPoint("TOP", UIParent, 0, 0)
-centerLine:SetEndPoint("BOTTOM", UIParent, 0, 0)
-centerLine:Hide()
-
-local isDragging = false
-
--- Show the guide line while the dragged bars are within the snap range
-local function RefreshCenterLine()
-    local show = isDragging and ShouldSnapToCenter((GetCenterOffset()))
-    if show and not centerLine:IsShown() then
-        -- keep the line crisp at every UI scale
-        local thickness = CENTER_LINE_PIXEL_WIDTH
-        if PixelUtil and PixelUtil.GetNearestPixelSize then
-            thickness = PixelUtil.GetNearestPixelSize(CENTER_LINE_PIXEL_WIDTH, GetSafeScale(centerLine), CENTER_LINE_PIXEL_WIDTH)
-        end
-        centerLine:SetThickness(thickness)
-    end
-    centerLine:SetShown(show)
-end
-
--- Check the guide line every frame while dragging (the overlay is only shown in Edit Mode)
-overlay:SetScript("OnUpdate", function()
-    if isDragging or centerLine:IsShown() then
-        RefreshCenterLine()
-    end
-end)
-
--- Yellow while the mouse button is held, like a selected Blizzard frame
-overlay:SetScript("OnMouseDown", function()
-    SetOverlaySelected(true)
-end)
-
-overlay:SetScript("OnMouseUp", function()
-    if not isDragging then
-        SetOverlaySelected(false)
-    end
-end)
-
-overlay:SetScript("OnDragStart", function()
-    isDragging = true
-    SetOverlaySelected(true)
-    overlayLabel:Show()
-    container:StartMoving()
-end)
-
--- Finish a drag and keep the new position
-local function StopDragging()
-    if not isDragging then
-        return
-    end
-    isDragging = false
-    container:StopMovingOrSizing()
-    centerLine:Hide()
-    SetOverlaySelected(false)
-    overlayLabel:SetShown(overlay:IsShown() and overlay:IsMouseOver())
-    SavePosition()
-end
-
-overlay:SetScript("OnDragStop", StopDragging)
-
-overlay:SetScript("OnEnter", function()
-    mouseOverHighlight:Show()
-    overlayLabel:Show()
-end)
-
-overlay:SetScript("OnLeave", function()
-    mouseOverHighlight:Hide()
-    if not isDragging then
-        overlayLabel:Hide()
-    end
-end)
 
 -- Show the overlay and the sample bars while Edit Mode is open and not hidden for a moment
 -- (Blizzard hides Edit Mode without leaving it for Quick Keybind mode and some settings windows)
 local function RefreshEditMode()
     local manager = EditModeManagerFrame
     editModeShown = editModeActive and (manager == nil or manager:IsShown() == true)
-    if active and editModeShown then
-        overlay:SetFrameLevel(container:GetFrameLevel() + 20)
-        overlay:Show()
-    else
-        -- Edit Mode closed or the AddOn turned off in the middle of a drag (or with the mouse button held)
-        StopDragging()
-        SetOverlaySelected(false)
-        mouseOverHighlight:Hide()
-        overlayLabel:Hide()
-        overlay:Hide()
-    end
+    -- the place without a bar can be dragged for the text of the Unsealed Wrath helper that moves with it
+    mover:SetShown(ns.IsEditModeShown() and (ns.CountBars(state) > 0 or GetDB().wrathHelper.withBar))
+    ns.RefreshSealMover()
     UpdateBars()
-    -- the name goes above the Unsealed Wrath helper when that is shown
-    overlayLabel:SetPoint("BOTTOM", overlay, "TOP", 0, 6 + ns.GetSealHelperHeight())
 end
+ns.RefreshEditMode = RefreshEditMode
 
 -- Edit Mode callbacks (EventRegistry runs every callback in its own secure call)
 if EventRegistry and EventRegistry.RegisterCallback then
@@ -842,7 +653,7 @@ function ns.SetShowIcon(showIcon)
     ApplySettings()
 end
 
--- Move the bars back to their default place below the screen center
+-- Move the bars, and the text that moves with them, back to their default place below the screen center
 function ns.ResetPosition()
     local db = GetDB()
     db.x = DEFAULTS.x

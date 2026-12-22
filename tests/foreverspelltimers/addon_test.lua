@@ -5,7 +5,7 @@ local H = require("harness")
 -- class and the slash command, and the Unsealed Wrath helper (FRV-833, FRV-834, FRV-846, FRV-847). The client's answers
 -- are faked here; whether the live client gives them like this is the in-game test's job.
 
-local FILES = { "Spells.lua", "Core.lua", "SealCycle.lua", "SealTexts.lua", "TextEffects.lua",
+local FILES = { "Spells.lua", "Core.lua", "SealCycle.lua", "SealTexts.lua", "TextEffects.lua", "EditMode.lua",
     "ForeverSpellTimers.lua", "SealHelper.lua", "FightReads.lua", "SettingsPanel.lua" }
 local HAWK, COMMAND, MIGHT = 1293241, 20375, 19740
 local NAMES = { [HAWK] = "Summon Hawk", [COMMAND] = "Seal of Command", [MIGHT] = "Blessing of Might",
@@ -855,4 +855,87 @@ H.test("Reset to default asks first and resets only the Unsealed Wrath card; Def
     ns.ResetToDefaults()
     H.same(db.wrathHelper, ns.DefaultSealHelper(), "Defaults: the card")
     H.eq(db.unsealedWrath and db.spells.paladinSeals.enabled and db.width, 200, "and everything else")
+end)
+
+-- Open or close Edit Mode
+local function EditMode(env, on)
+    env.editMode[on and "EditMode.Enter" or "EditMode.Exit"]()
+end
+
+-- Drag a frame by its overlay in Edit Mode until its center is this far from the screen's
+local function Drag(env, frameName, overlayName, x, y)
+    env.UIParent.GetCenter = function() return 960, 540 end
+    env.UIParent.GetEffectiveScale = function() return 1 end
+    local scripts = env[overlayName].scripts
+    scripts.OnDragStart()
+    env[frameName].GetCenter = function() return 960 + x, 540 + y end
+    scripts.OnDragStop()
+end
+
+-- A Paladin with the talent whose client has Edit Mode; saved: the saved settings
+local function LoadMovable(saved)
+    return Load("PALADIN", saved, function(env)
+        env.known[TALENT], env.weapon = true, "Speed 3.50"
+        env.editMode = {}
+        env.EventRegistry = { RegisterCallback = function(_, name, callback) env.editMode[name] = callback end }
+    end)
+end
+
+local BARS, BARS_OVERLAY = "ForeverSpellTimersFrame", "ForeverSpellTimersEditModeOverlay"
+local TEXT, TEXT_OVERLAY = "ForeverSpellTimersSealHelper", "ForeverSpellTimersSealHelperOverlay"
+
+H.test("Edit Mode: the Unsealed Wrath text moves with the seal bar by default, saved positions stay (FRV-845)", function()
+    local ns, env = LoadMovable({ x = 40, y = -200, wrathHelper = { preCast = true } })
+    local db = ns.GetDB()
+    H.same({ db.x, db.y, db.wrathHelper.withBar }, { 40, -200, true }, "settings from before it")
+    env.buffs = { { 2, COMMAND, 130, 30 } }
+    env.FireEvent("UNIT_AURA", "player")
+    H.eq(Helper(env), nil, "nothing to say out of a fight")
+    EditMode(env, true)
+    H.eq(Helper(env), "Pre-cast Seal of Command", "a sample to see")
+    H.eq(env[BARS_OVERLAY]:IsShown() and not env[TEXT_OVERLAY]:IsShown(), true, "one overlay for both")
+    H.eq(ns.GetSealHelperHeight() > 0, true, "which reaches over the text")
+    Drag(env, BARS, BARS_OVERLAY, 100.4, 50)
+    H.same({ db.x, db.y, db.wrathHelper.x }, { 100, 50 }, "one position")
+    Drag(env, BARS, BARS_OVERLAY, 5, 50)
+    H.eq(db.x, 0, "near the center line it snaps")
+    EditMode(env, false)
+    H.eq(Helper(env), nil, "the sample is gone")
+    H.eq(env[BARS_OVERLAY]:IsShown(), false, "the overlay too")
+end)
+
+H.test("Edit Mode: apart from the bar the text has its own overlay and place, and joins the bar again (FRV-845)", function()
+    local ns, env = LoadMovable({ x = 40, y = -200 })
+    local db = ns.GetDB()
+    EditMode(env, true)
+    Helper(env)
+    Control(env, "WithBar").checked = false
+    Control(env, "WithBar").scripts.OnClick(Control(env, "WithBar"))
+    local helper = db.wrathHelper
+    -- half the bar (8), the gap (4) and half the text (16) above the bar's center
+    H.same({ helper.withBar, helper.x, helper.y }, { false, 40, -172 }, "it stays where it was")
+    H.eq(env[BARS_OVERLAY]:IsShown() and env[TEXT_OVERLAY]:IsShown(), true, "an overlay each")
+    H.eq(ns.GetSealHelperHeight(), 0, "the bar's is its own")
+    Drag(env, TEXT, TEXT_OVERLAY, -300, 120)
+    H.same({ helper.x, helper.y, db.x, db.y }, { -300, 120, 40, -200 }, "only the text moved")
+    ns.SetSpellEnabled("paladinSeals", false)
+    H.eq(env[TEXT_OVERLAY]:IsShown() and not env[BARS_OVERLAY]:IsShown(), true, "no overlay without a bar")
+    ns.SetSpellEnabled("paladinSeals", true)
+
+    local again = LoadMovable({ x = 40, y = -200, wrathHelper = { withBar = false, x = -300, y = 120 } }).GetDB()
+    H.same({ again.wrathHelper.withBar, again.wrathHelper.x, again.wrathHelper.y }, { false, -300, 120 }, "after a /reload")
+
+    ns.SetWithBar(true)
+    H.eq(env[TEXT_OVERLAY]:IsShown(), false, "joined again")
+    H.eq(Control(env, "ResetTextPosition").isOn, false, "nothing of its own to reset")
+    ns.SetWithBar(false)
+    H.same({ helper.x, helper.y }, { -300, 120 }, "its place is kept for the next time")
+    Control(env, "ResetTextPosition").scripts.OnClick()
+    H.eq(helper.x, -300, "Reset Position asks first")
+    env.popup.callback()
+    H.same({ helper.x, helper.y, helper.withBar }, { 40, -172, false }, "above the bar, still apart")
+    Control(env, "ResetPosition").scripts.OnClick()
+    H.eq(db.x, 40, "the bars' button asks too")
+    env.popup.callback()
+    H.same({ db.x, db.y, helper.x }, { 0, -120, 40 }, "only the bars")
 end)
