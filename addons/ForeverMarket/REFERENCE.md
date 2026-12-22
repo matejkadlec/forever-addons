@@ -4146,7 +4146,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     item tooltips", `tooltip`, there until 1.150)
   * **Marketplace**: *Table* "Hide outlier rows (Craft, Flip)" (`tableNoOutliers`; "Input tooltips only while Shift is held",
     `tableShiftTips`, here until 1.150; "Ctrl+Alt+click an item: find it in the Items tab", `databaseClick`, until 1.197: now an
-    Inventory action of General > Keybinds), ""Sell tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab), "Starting bid on the Sell tab" (`tableSellBid`, off, 1.219, FRV-810, see Sell tab); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
+    Inventory action of General > Keybinds), ""Sell tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab), "Starting bid on the Sell tab" (`tableSellBid`, off, 1.219, FRV-810, see Sell tab), "Show cost and profit in the profession window" (`recipeLine`, on, 1.221, FRV-499, see The profession window's line); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
     when "Profitable" is checked' and "Min. Flip profit", each "[x] [10] % of what one item costs"
     (`tableMinCraftPctOn`, `tableMinCraftPct` / `tableMinFlip...`, 0 to 999), "[ ] [g] [s] [c] per item"
     (`...AmountOn`, `...Amount`) and "When both are checked:" Min. higher value / Min. lower value / Min. sum of values
@@ -4448,6 +4448,19 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Nothing, with one line why: a completed pick, a flip or Stock pick, another character's pick, a recipe not learned
     (a Learn pick works once it is), one made with an item (the Salt Shaker; as a material it is named and left out)
   * No profession window opens for it: the row is made of the recipe's data here, so several clicks in a row work
+* **The profession window's line** (1.221, FRV-499; `trade/RecipeLine.lua`, `ui/RecipeLine.lua`): for the recipe selected
+  in your own profession window (not a linked, a guild's or an NPC's), above Create All: "Materials 1g 12s · List at
+  1g 60s" and "Profit +40s per craft", the numbers of the recipe's row on the Craft tab as this character makes it,
+  its tooltip on hover. A part without a price reads "no price yet"; a recipe without a row shows nothing; before the
+  session's first numbers (the marketplace computes, nothing else does) a grey line says to open the marketplace once
+  * **Shop materials**: at the AH the Selection list of FM Buy with the recipe's AH materials for the number of crafts
+    in the box beside it, less what is in your bags, bank and mail; a material the row crafts itself counts by its own
+    materials for the crafts still missing; no vendor materials and no crafting station. Without FM Buy it searches as a
+    click on a row does. The box is ForeverMarket's own: Blizzard's count box never goes above what your bags hold the
+    materials for, so nothing would ever be missing for its number
+  * With ForeverCraftQueue it stands on that AddOn's upper row, without it above Blizzard's Track Recipe checkbox. The
+    page is only read and hooked, nothing is written onto Blizzard's frames
+  * "Show cost and profit in the profession window" (Settings > Marketplace, on) switches it off, "Enable marketplace" too
 * Ctrl+click on a craft row of the other tabs (1.44, FRV-132, `ui/OpenRecipe.lua`; not the Salt Shaker's, which says why), until 1.171 also on Picks: a craft pick ("Craft and sell", "Craft and wait"), a
   Craft row, a favorite or ignored item whose best use is a craft, or a Learn row of a recipe you already know opens
   that recipe's profession window (`C_TradeSkillUI.OpenTradeSkill` with the profession's base skill line, the call
@@ -4803,6 +4816,13 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
       and the price may be missing, the name is only read for a variant; an item that comes twice stands once with its last line's
       numbers; a line that cannot be read (no item ID, an item the client does not know, a number that is none) is
       skipped and counted in the answer; with no readable line no list is made
+    * **Import from Auctionator...** (1.221, FRV-811): in the dropdown while Auctionator is loaded with
+      `Auctionator.API.v1.GetShoppingListItems` and `ConvertFromSearchString` (its public API, nothing else of it is read;
+      it cannot list its lists, so the dialog asks for the name, capital letters as in Auctionator). Each search whose text
+      is the exact name (any case) of one item Forever Marketplace knows becomes that item as a whole, its quantity the units, no price; its
+      filters do not matter then. A search that is no item's name, a name two items share and a quantity that is none are
+      skipped and counted. The new list has the same name (its first 30 letters); a list of yours of that name gets the
+      items it lacks after a second click, those on it stay as they are
   * **Search**: typing into the search box shows it: the items whose name holds the text (any case) from the names
     Forever Marketplace knows, at once, sorted by name (at most 200). **Enter** or **Search** also asks the AH: one
     `C_AuctionHouse.SendBrowseQuery` (`FM.BuyQuery`; by price, then name; since 1.199 always with the level range, 0 to 0

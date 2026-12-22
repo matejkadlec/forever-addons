@@ -466,6 +466,7 @@ function FM.RefreshTable(v)
     end
     -- new data or a new Min. price: the price graph follows (it draws again only when something changed)
     if FM.PriceGraphRefresh then FM.PriceGraphRefresh() end
+    if FM.RecipeLineUpdate then FM.RecipeLineUpdate() end -- the profession window's line (FRV-499)
     -- and the sticky row tooltips, as "Auto-refresh" says (ui/StickyTooltip.lua)
     if FM.StickyRefresh then FM.StickyRefresh() end
 end

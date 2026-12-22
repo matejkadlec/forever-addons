@@ -1484,6 +1484,53 @@ H.test("named lists: the number and price typed on the bar are kept, what you bu
     H.eq((w.Rows()), "900:nil:nil 901:nil:nil", "none")
 end)
 
+H.test("named lists: Import from Auctionator only with it, a list of yours asked about once (FRV-811)", function()
+    local w = Lists()
+    local FM, env = w.FM, w.env
+    FM.R().names["900"], FM.R().names["901"] = "Heavy Leather", "Thick Leather"
+    FM.OpenTable("buy")
+    w.Settle()
+    H.eq(w.ListMenu():Labels():find("Auctionator", 1, true), nil, "not without Auctionator")
+    local lists = { ["My very long raid shopping list"] = { "Heavy Leather", "x" }, Raid = { "Heavy Leather", "Thick Leather" }, Odd = { "x", "y" },
+        Plan = { "Heavy Leather" } }
+    env.Auctionator = { API = { v1 = {
+        GetShoppingListItems = function(_, name) return lists[name] or error("none") end,
+        ConvertFromSearchString = function(_, search) return { searchString = search, quantity = 20 } end,
+    } } }
+    H.eq(w.ListMenu():Labels(), "New list...|Import list...|Import from Auctionator...", "with it")
+    local dialog
+    local function Import(name)
+        if not (dialog and dialog:IsShown()) then
+            w.ListMenu():Find("Import from Auctionator...").fn()
+            w.Settle()
+            dialog = env.ForeverMarketBuyList
+        end
+        w.Said()
+        dialog.nameBox:SetText(name)
+        w.Ok()
+        return dialog:IsShown() and w.Note() or w.Said()
+    end
+    H.eq(Import(" "), "Enter the name of a list in Auctionator.", "no name")
+    H.eq(Import("Nope"), "Auctionator has no list of this name (capital letters count).", "an unknown one")
+    H.eq(Import("Odd"), "Nothing imported: 2 lines skipped, none is the exact name of an item Forever Marketplace knows.", "no item in it")
+    H.eq(Import("Plan"), "The FM Buy tab has a list of this name already. Rename it in Auctionator first.", "a name of the tab's own")
+    H.eq(#FM.BuyLists(), 0, "no list made yet")
+    H.eq(Import("My very long raid shopping list"):find("List My very long raid shopping lis: 1 item imported, 1 line skipped", 1, true) ~= nil, true,
+        "imported, and what was not")
+    w.Draw()
+    H.same({ FM.GetSettings().buyList, (w.Rows()) }, { "list:1", "900:20:nil" }, "the new list shows")
+    local id = FM.BuyListCreate("raid")
+    FM.BuyListAdd(id, "900")
+    H.eq(Import("Raid"), "You have a list raid already. Click Import again to add 2 items to it.", "it asks")
+    H.eq(#FM.BuyListItems(id), 1, "nothing added yet")
+    H.eq(Import("Raid"):find("List raid: 1 item added, 1 already on it.", 1, true) ~= nil, true, "then it adds what is missing")
+    H.eq(#FM.BuyListItems(id), 2, "both on it")
+    H.eq(Import("Raid"):find("already. Click", 1, true) ~= nil, true, "asked again the next time")
+    FM.GetSettings().useAuctionatorTabs = true
+    H.eq(w.ListMenu():Labels():find("Auctionator", 1, true), nil, "nor with its tabs in use")
+    H.same(Errors(w), {}, "no error")
+end)
+
 H.test("named lists: rename, export, import and delete from the List menu; delete asks once (FRV-500)", function()
     local w = Lists()
     local FM, env = w.FM, w.env
