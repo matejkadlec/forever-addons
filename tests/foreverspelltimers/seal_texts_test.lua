@@ -42,6 +42,7 @@ end)
 H.test("the defaults: the first draft's look, every text small, white and without an effect, with the icon", function()
     local ns = Load()
     local helper = ns.DefaultSealHelper()
+    H.eq(helper.switchAt, 3, "3 stacks (FRV-856)")
     H.eq(helper.preCast, false, "nothing out of a fight")
     H.eq(helper.keepStacks, true, "but the stacks left after it (FRV-847)")
     H.eq(helper.showIcon, true, "the seal's icon")
@@ -140,6 +141,17 @@ H.test("saved settings: those of 2.1 get the defaults, chosen ones stay, broken 
     local last = ns.DefaultSealHelper().last
     last.repeatCount, last.speed = 1, "fast"
     H.same(broken.last, last, "what is valid of a text stays")
+end)
+
+H.test("Switch seals at: 1, 2 or 3 stay, saved settings without it or with anything else get 3 (FRV-856)", function()
+    local ns = Load()
+    for value = 1, 3 do
+        H.eq(ns.CleanSealHelper({ switchAt = value }).switchAt, value, "chosen: " .. value)
+    end
+    for _, value in ipairs({ 0, 4, 1.5, "2", true }) do
+        H.eq(ns.CleanSealHelper({ switchAt = value }).switchAt, 3, "broken: " .. tostring(value))
+    end
+    H.eq(ns.CleanSealHelper({ preCast = true }).switchAt, 3, "2.7's settings")
 end)
 
 H.test("the place of its own: none by default, whole and in range, never half of one (FRV-845)", function()

@@ -841,7 +841,7 @@ local function RunDebug(what)
         ns.SetHealthTest(strtrim(rest or ""))
     else
         print(FormatErrorMessage(ADDON_PREFIX, string_format(
-            "execute command. Invalid value '%s' for 'debug' (expected timing or health <number>)", what)))
+            "execute command. Invalid value '%s' for 'debug' (expected timing, health <number> or health off)", what)))
     end
 end
 

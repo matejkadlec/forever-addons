@@ -296,7 +296,7 @@ H.test("/fst: test, debug in and out of combat, help and errors", function()
     H.eq(env.printed[1]:find("find subcommand 'dance'", 1, true) ~= nil, true, "an unknown subcommand")
     env.printed = {}
     slash("debug dance")
-    H.eq(#env.printed == 1 and env.printed[1]:find("Invalid value 'dance' for 'debug' (expected timing or health <number>)",
+    H.eq(#env.printed == 1 and env.printed[1]:find("Invalid value 'dance' for 'debug' (expected timing, health <number> or health off)",
         1, true) ~= nil,
         true, "nor an unknown debug")
 end)
@@ -781,6 +781,36 @@ H.test("Unsealed Wrath: the looks of the three texts, and an effect once, more o
     end
     Fight(env, false)
     H.eq(Helper(env), nil, "the fight is over")
+end)
+
+H.test("Switch seals at: 3 by default, a change counts at once in a fight (FRV-856)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    H.eq(Control(env, "SwitchAt").choice, "3 stacks", "the default")
+    Fight(env, true)
+    CastSeal(env, RIGHTEOUSNESS)
+    for _ = 1, 2 do Swing(env, "WOUND") end
+    H.eq(Helper(env), "Keep hitting 2/3", "two of three")
+    ns.SetSwitchAt(2)
+    H.eq(Now(env), "Cast Seal of Command", "2 is enough now")
+    H.eq(Control(env, "SwitchAt").choice, "2 stacks", "on the page")
+    CastSeal(env, COMMAND)
+    H.eq(Helper(env), "Hit to release 2", "the other seal")
+    Swing(env, "WOUND")
+    CastSeal(env, RIGHTEOUSNESS)
+    H.eq(Helper(env), "Keep hitting 0/2", "the next round")
+    Swing(env, "WOUND")
+    H.eq(Helper(env), "Keep hitting 1/2", "the last swing before it")
+    ns.SetSwitchAt(7)
+    H.eq(ns.GetDB().wrathHelper.switchAt, 2, "no such choice")
+    env.printed = {}
+    env.C_Secrets.ShouldAurasBeSecret = nil
+    env.SlashCmdList.FST("debug")
+    H.eq(table.concat(env.printed, "\n"):find("2x Seal of Righteousness, then Seal of Command", 1, true) ~= nil, true,
+        "/fst debug")
+    ns.ResetSealHelper()
+    H.eq(ns.GetDB().wrathHelper.switchAt, 3, "Reset to default")
+    ns.SetUnsealedWrath(false)
+    H.eq(Control(env, "SwitchAt").isOn, false, "greyed while the helper is off")
 end)
 
 H.test("Enable seal icon: next to the text by default, gone when it is off", function()

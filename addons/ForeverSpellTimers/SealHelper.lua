@@ -278,7 +278,7 @@ local function GetText()
     local step
     if inCombat or (settings.keepStacks and ns.GetEchoStacks(cycle, pair.stack, now) > 0) then
         -- a fight, or the stacks left after it (FRV-847)
-        step = ns.NextSealStep(cycle, pair, activeSeal, now, weaponSpeed)
+        step = ns.NextSealStep(cycle, pair, settings.switchAt, activeSeal, now, weaponSpeed)
     elseif (settings.preCast and not activeSeal) or ns.IsEditModeShown() then
         -- in Edit Mode as a sample to see and to drag
         step = { action = "start", seal = pair.stack }
@@ -599,6 +599,14 @@ function ns.SetUnsealedWrath(enabled)
     RefreshPage()
 end
 
+-- Set how many stacks to collect before the other seal (FRV-856); it counts at once, also in a fight
+function ns.SetSwitchAt(stacks)
+    local settings = ns.GetDB().wrathHelper
+    settings.switchAt = ns.CleanSwitchAt(stacks) or settings.switchAt
+    ns.UpdateSealHelper()
+    RefreshPage()
+end
+
 -- Show "Pre-cast ..." out of combat or not
 function ns.SetPreCast(enabled)
     ns.GetDB().wrathHelper.preCast = enabled and true or false
@@ -710,8 +718,8 @@ function ns.PrintSealHelperDebug()
     end
     local now = GetTime()
     TakeEchoes(now)
-    local step = ns.NextSealStep(cycle, pair, GetActiveSeal(now), now, weaponSpeed)
-    Print("Seal cycle:", string_format("%dx %s, then %s; next: %s", pair.target, ns.CYCLE_SEALS[pair.stack].name,
+    local step = ns.NextSealStep(cycle, pair, ns.GetDB().wrathHelper.switchAt, GetActiveSeal(now), now, weaponSpeed)
+    Print("Seal cycle:", string_format("%dx %s, then %s; next: %s", step.target, ns.CYCLE_SEALS[pair.stack].name,
         ns.CYCLE_SEALS[pair.release].name, (ns.DescribeSealStep(step, ns.CYCLE_SEALS[step.seal].name, true))))
     Print("Echo stacks:", string_format("%d, %s", step.stacks, echoSource))
     Print("Last swings:", ns.DescribeSwings(cycle))

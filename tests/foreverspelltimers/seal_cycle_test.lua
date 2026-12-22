@@ -14,23 +14,23 @@ local function Swing(ns, cycle, seal, at, landed)
     if landed then ns.OnAuraChange(cycle, at) end
 end
 
--- The next step as "action seal stacks/target"
-local function Step(ns, cycle, pair, active, now)
-    local step = ns.NextSealStep(cycle, pair, active, now)
+-- The next step as "action seal stacks/target"; target: the number of "Switch seals at", 3 by default
+local function Step(ns, cycle, pair, active, now, target)
+    local step = ns.NextSealStep(cycle, pair, target or 3, active, now)
     return string.format("%s %s %d/%d", step.action, step.seal, step.stacks, step.target)
 end
 
 H.test("the pair follows the weapon's base speed", function()
     local ns = Load()
     for _, case in ipairs({
-        { 3.8, "command", 3, "righteousness" }, { 3.3, "command", 3, "righteousness" },
-        { 3.2, "righteousness", 3, "command" }, { 2.6, "righteousness", 3, "command" },
-        { 2.5, "righteousness", 3, "fury" }, { 1.5, "righteousness", 3, "fury" },
+        { 3.8, "command", "righteousness" }, { 3.3, "command", "righteousness" },
+        { 3.2, "righteousness", "command" }, { 2.6, "righteousness", "command" },
+        { 2.5, "righteousness", "fury" }, { 1.5, "righteousness", "fury" },
         -- a float next to a limit is that limit
-        { 3.2999999, "command", 3, "righteousness" }, { 2.5999999, "righteousness", 3, "command" }
+        { 3.2999999, "command", "righteousness" }, { 2.5999999, "righteousness", "command" }
     }) do
         local pair = ns.PickSealPair(case[1])
-        H.same({ pair.stack, pair.target, pair.release }, { case[2], case[3], case[4] }, "speed " .. case[1])
+        H.same({ pair.stack, pair.release }, { case[2], case[3] }, "speed " .. case[1])
     end
     H.eq(ns.PickSealPair(nil), nil, "no weapon")
 end)
@@ -119,7 +119,7 @@ H.test("a release counts only when its swing lands: a miss keeps the stacks, the
     -- the next change of the buffs comes after the swing's own time: another buff, a seal cast
     ns.OnAuraChange(cycle, 10.6)
     H.eq(Step(ns, cycle, pair, "command", 10.7), "release command 3/3", "the missed release keeps them")
-    H.eq(ns.NextSealStep(cycle, pair, "command", 10.7).secondsLeft, 12, "and their time")
+    H.eq(ns.NextSealStep(cycle, pair, 3, "command", 10.7).secondsLeft, 12, "and their time")
     Swing(ns, cycle, "command", 12.5, true)
     H.eq(Step(ns, cycle, pair, "command", 12.5), "start righteousness 0/3", "the next hit releases them, at once")
 end)
@@ -163,9 +163,9 @@ H.test("the time left: whole seconds from the last hit that added a stack, 1 in 
     H.eq(Left(5.2), 11, "a dodge does not start it again")
     Swing(ns, cycle, "righteousness", 7.1, true)
     H.eq(Left(8.2), 14, "a hit does")
-    H.eq(ns.NextSealStep(cycle, pair, "command", 8.2).secondsLeft, 14, "the releasing swing: the time of what it releases")
+    H.eq(ns.NextSealStep(cycle, pair, 3, "command", 8.2).secondsLeft, 14, "the releasing swing: the time of what it releases")
     Swing(ns, cycle, "command", 10.1, true)
-    H.eq(ns.NextSealStep(cycle, pair, "command", 11).secondsLeft, nil, "released: the other seal's Echo is not meant")
+    H.eq(ns.NextSealStep(cycle, pair, 3, "command", 11).secondsLeft, nil, "released: the other seal's Echo is not meant")
     -- sums of floats must not show 16
     for i = 1, 200 do
         ns.SetEchoes(cycle, { righteousness = { stacks = 1, expires = i * 1234.567 + 15 } }, 0)
@@ -252,7 +252,7 @@ end)
 H.test("steps: how many swings are left", function()
     local ns = Load()
     local cycle, pair = ns.NewSealCycle(), ns.PickSealPair(2.8)
-    local function Left(active, now) return ns.NextSealStep(cycle, pair, active, now).swings end
+    local function Left(active, now) return ns.NextSealStep(cycle, pair, 3, active, now).swings end
     for stacks = 0, 2 do
         ns.SetEchoes(cycle, { righteousness = stacks > 0 and { stacks = stacks, expires = 100 } or nil }, 0)
         H.eq(Left("righteousness", 1), 3 - stacks, stacks .. " stacks")
@@ -285,11 +285,11 @@ H.test("steps: stacks that would end before the rest of the swings are released,
 
     -- the client hides the time to the next swing: the weapon's speed stands for it
     cycle = Start(nil)
-    H.eq(ns.NextSealStep(cycle, pair, "command", 11.3, 3.8).action, "switch", "the weapon's speed")
-    H.eq(ns.NextSealStep(cycle, pair, "command", 11.3).action, "stack", "no speed at all")
+    H.eq(ns.NextSealStep(cycle, pair, 3, "command", 11.3, 3.8).action, "switch", "the weapon's speed")
+    H.eq(ns.NextSealStep(cycle, pair, 3, "command", 11.3).action, "stack", "no speed at all")
     -- haste: the swing's own time counts, not the weapon's
     cycle = Start(2)
-    H.eq(ns.NextSealStep(cycle, pair, "command", 11.3, 3.8).action, "stack", "a faster swing")
+    H.eq(ns.NextSealStep(cycle, pair, 3, "command", 11.3, 3.8).action, "stack", "a faster swing")
 
     -- the swing whose change of the buffs can still come is one of the two that are needed
     cycle = Start(3.8)
@@ -308,4 +308,76 @@ H.test("a third stack that the buff shows as refreshed is the last swing's (FRV-
     ns.SetEchoes(cycle, { righteousness = { stacks = 3, expires = 118 } }, 103, false)
     H.eq(cycle.swings[1].landedAt, 103, "refreshed")
     H.eq(cycle.pending, nil, "and not counted again")
+end)
+
+H.test("Switch seals at 1, 2 or 3: every weapon counts to that number (FRV-856)", function()
+    local ns = Load()
+    for _, speed in ipairs({ 1.8, 2.9, 3.6 }) do
+        local pair = ns.PickSealPair(speed)
+        for target = 1, 3 do
+            local name = speed .. " to " .. target
+            local cycle = ns.NewSealCycle()
+            for hits = 0, target - 1 do
+                H.eq(Step(ns, cycle, pair, pair.stack, hits * speed + 0.1, target),
+                    string.format("stack %s %d/%d", pair.stack, hits, target), name)
+                H.eq(ns.NextSealStep(cycle, pair, target, pair.stack, hits * speed + 0.1).swings, target - hits,
+                    name .. ": swings left after " .. hits)
+                Swing(ns, cycle, pair.stack, (hits + 1) * speed, true)
+            end
+            local now = target * speed + 0.1
+            H.eq(Step(ns, cycle, pair, pair.stack, now, target),
+                string.format("switch %s %d/%d", pair.release, target, target), name .. ": enough")
+            H.eq(Step(ns, cycle, pair, pair.release, now, target),
+                string.format("release %s %d/%d", pair.release, target, target), name .. ": the other seal is up")
+        end
+    end
+end)
+
+H.test("Switch seals at: a number lowered below the stacks that are up asks for the other seal (FRV-856)", function()
+    local ns = Load()
+    local cycle, pair = ns.NewSealCycle(), ns.PickSealPair(2.9)
+    for i = 1, 2 do Swing(ns, cycle, "righteousness", i * 2.9, true) end
+    H.eq(Step(ns, cycle, pair, "righteousness", 6, 3), "stack righteousness 2/3", "two of three")
+    H.eq(Step(ns, cycle, pair, "righteousness", 6, 2), "switch command 2/2", "lowered to 2")
+    H.eq(Step(ns, cycle, pair, "righteousness", 6, 1), "switch command 2/1", "lowered to 1")
+    H.eq(Step(ns, cycle, pair, "command", 6, 1), "release command 2/1", "all of them are released")
+end)
+
+H.test("stacks that would run out early, with 2 stacks to collect (FRV-856)", function()
+    local ns = Load()
+    local cycle, pair = ns.NewSealCycle(), ns.PickSealPair(3.8)
+    ns.OnSwing(cycle, "command", 0, 3.8)
+    ns.OnAuraChange(cycle, 0)
+    for i = 1, 2 do Swing(ns, cycle, "command", i * 3.8, false) end
+    H.eq(Step(ns, cycle, pair, "command", 8.3, 3), "switch righteousness 1/3", "two more swings are too many")
+    H.eq(Step(ns, cycle, pair, "command", 8.3, 2), "stack command 1/2", "one more is in time")
+end)
+
+H.test("readable buffs: a swing that released another seal's stacks landed, stacks that ran out say nothing (FRV-851)", function()
+    local ns = Load()
+    -- 2 stacks of righteousness until 110, a swing with this seal at 103, no Echo left at readAt
+    local function Swung(seal, readAt, expires)
+        local cycle = ns.NewSealCycle()
+        ns.SetEchoes(cycle, { righteousness = { stacks = 2, expires = expires or 110 } }, 100, false)
+        ns.OnSwing(cycle, seal, 103)
+        H.eq(ns.SetEchoes(cycle, {}, readAt, false), true, "the buffs can be read")
+        return cycle.swings[1].landedAt, cycle
+    end
+    for _, seal in ipairs({ "none", "other", "command" }) do
+        local landedAt, cycle = Swung(seal ~= "none" and seal or nil, 103.1)
+        H.eq(landedAt, 103.1, seal .. ": landed")
+        H.eq(cycle.pending, nil, seal .. ": counted once")
+        H.eq(ns.OnAuraChange(cycle, 103.15), false, seal .. ": another change adds nothing")
+    end
+    H.eq(Swung(nil, 103.1, 103.05), nil, "the stacks ran out by time")
+    H.eq(Swung(nil, 103.1, 103.2), nil, "or were about to")
+    H.eq(Swung(nil, 105), nil, "gone long after the swing: not its doing")
+    H.eq(Swung("righteousness", 103.1), nil, "a swing with the stacks' own seal releases none")
+
+    -- the stacks are still there: an avoided swing
+    local cycle = ns.NewSealCycle()
+    ns.SetEchoes(cycle, { righteousness = { stacks = 2, expires = 110 } }, 100, false)
+    ns.OnSwing(cycle, nil, 103)
+    ns.SetEchoes(cycle, { righteousness = { stacks = 2, expires = 110 } }, 103.1, false)
+    H.eq(cycle.swings[1].landedAt, nil, "nothing was released")
 end)
