@@ -440,8 +440,9 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       be on the AH go, with their share of every origin: the sold variants above, and units taken from the mail while the
       item was crafted (below, FRV-905). A line keeps at most what the saved data says can be out: the units of the newest
       list of your auctions, those posted after it, those of an auction that ended unsold after the last complete look
-      into your mailbox and what that look held, less the sales read since the list. Without a complete list of every
-      Auction House you posted at and a complete look, only the units of the variants' sale mails since the pool started
+      into your mailbox, those of a sale whose mail came after that look and is not read yet, and what that look held,
+      less the sales read since the list. Without a complete list (asked for in that session) of every Auction House you
+      posted at and a complete look, only the units of the variants' sale mails since the pool started
       go, down to what the newest list holds. The pools stay as they are. On the maintainer's data of 2026-12-22: 28 of 54 lines.
     * Per character, like the purchases; what your other characters hold is not in it.
   * **The purchase log**: every AH purchase, the sniper's too, at what it really cost (per character; `R.buys`

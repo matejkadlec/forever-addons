@@ -1027,10 +1027,12 @@ end
 -- auctions hold (running, or sold with the mail not sent yet). most[key] = the units that can be out at most; nil when
 -- nothing proves it: it takes a complete list at each Auction House it posts at and a complete mailbox reading. Besides
 -- the listed units these can be out: those posted after the list was asked for, those of an auction that left the lists
--- without a sale and can have ended after the mailbox reading (its mail may still wait), and those the reading held;
--- less the sales whose mail was sent after the list and is read
+-- without a sale and can have ended after the mailbox reading (its mail may still wait), those of a sale the lists saw
+-- whose row is gone and whose mail can have come after the reading (FM.PoolMail takes them when it is read), and those
+-- the reading held; less the sales whose mail was sent after the list and is read
 local POST_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 local CAME_BACK = { ocancel = true, ogone = true, osold = true } -- (an osold no list showed, "s", may have run out)
+local SALE_MAIL = 2 * 3600 -- a sale's mail may go out this long after a list saw it, where its line does not say when
 local function OnAuction(r, char, names, now)
     local listed, most = {}, {}
     local reading = FullReading(r, char)
@@ -1039,19 +1041,22 @@ local function OnAuction(r, char, names, now)
     local function Add(map, key, n) map[key] = (map[key] or 0) + n end
     for i, ledger in ipairs(FM.Ledgers(r)) do
         local owned = type(ledger.owned) == "table" and ledger.owned[char]
-        local inList, ends = {}, {}
+        local running, soldRows = {}, {} -- auction ID -> it runs in the list, the units of its sold rows there
+        local ends = {} -- auction ID -> when its post runs out
         local asked
         if type(owned) == "table" and type(owned.list) == "string" and IsNumber(owned.t) then
             asked = IsNumber(owned.q) and owned.q > 0 and owned.q or owned.t
             listT = math_max(listT or 0, owned.t)
-            if owned.full ~= 1 then complete = false end
+            -- a list that broke off or followed no request of this session (q 0) tells not of every auction
+            if owned.full ~= 1 or owned.q == 0 then complete = false end
             for entry in owned.list:gmatch("[^,]+") do
                 -- aid:key:qty:buyout:status:left, read from the end
                 local f = FM.Split(entry, ":")
                 local n = #f
                 if n >= 6 then
-                    inList[f[1]] = true
-                    Add(listed, table_concat(f, ":", 2, n - 4), FM.Dec(f[n - 3]) or 1)
+                    local units = FM.Dec(f[n - 3]) or 1
+                    if f[n - 1] == "s" then Add(soldRows, f[1], units) else running[f[1]] = true end
+                    Add(listed, table_concat(f, ":", 2, n - 4), units)
                 end
             end
         elseif i == 1 then
@@ -1066,17 +1071,27 @@ local function OnAuction(r, char, names, now)
                 if not asked then complete = false end
                 local aid = f[8] or ""
                 if aid ~= "" then ends[aid] = t + (POST_HOURS[tonumber(f[6]) or 3] or 24) * 3600 end
-                if asked and t + 60 > asked and not inList[aid] then Add(most, f[3], FM.Dec(f[4]) or 1) end
+                if asked and t + 60 > asked and not (running[aid] or soldRows[aid]) then Add(most, f[3], FM.Dec(f[4]) or 1) end
             end
         end
+        local sales = {} -- auction ID -> its item and the units of its sales whose mail can have come after the reading
         for _, line in ipairs(reading and type(ledger.events) == "table" and ledger.events or {}) do
             local f = FM.Split(line, ",")
-            local t = f[2] == char and CAME_BACK[f[3]] and f[9] ~= "s" and f[4] and FM.Unstamp(f[1])
-            local aid = f[7] or ""
-            if t and t + 60 > reading.t and not inList[aid] and (ends[aid] or t) + 60 > reading.t then
-                Add(most, f[4], FM.Dec(f[5]) or 1)
+            local kind = f[2] == char and f[4] and f[3]
+            local sale = kind == "opart" or kind == "osold" and f[9] == "s"
+            local t = (sale or CAME_BACK[kind]) and FM.Unstamp(f[1])
+            local aid, units = f[7] or "", FM.Dec(f[5]) or 1
+            if t and sale then
+                if (FM.Unstamp(f[11]) or t + SALE_MAIL) + 60 > reading.t then
+                    sales[aid] = sales[aid] or { key = f[4], n = 0 }
+                    sales[aid].n = sales[aid].n + units
+                end
+            elseif t and t + 60 > reading.t and not running[aid] and (ends[aid] or t) + 60 > reading.t then
+                Add(most, f[4], units)
             end
         end
+        -- (the rows the list still shows sold are listed units already)
+        for aid, sale in pairs(sales) do Add(most, sale.key, math_max(0, sale.n - (soldRows[aid] or 0))) end
     end
     if not complete then return listed, nil end
     for key, n in pairs(listed) do Add(most, key, n) end
