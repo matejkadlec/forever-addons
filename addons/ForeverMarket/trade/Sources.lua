@@ -2319,7 +2319,8 @@ end
 
 -- Where a pattern drops, in one line (FRV-535; drops: { list, more }, trade/QuestieVendors.lua): "drops from Gilnid (The
 -- Deadmines)", "drops from A and B", "drops from A, B and 12 more"; "quest: Costly Menace (Alterac Mountains)" for a
--- quest's reward, both joined by "; or ". bare: the mobs and objects without "drops from" (Picks' reason)
+-- quest's reward, both joined by "; or ". A mob with a chance (FRV-799) says it: "drops from Gilnid (The Deadmines, 1 in
+-- 25 kills)", "drops from A (1 in 25 kills) and B". bare: the mobs and objects without "drops from" (Picks' reason)
 function FM.DropText(drops, bare)
     local mobs, quests = {}, {}
     for _, s in ipairs(drops.list) do
@@ -2328,17 +2329,30 @@ function FM.DropText(drops, bare)
     end
     -- the sources that are only counted are more mobs and objects, unless only quests are listed
     local more = drops.more or 0
+    local function Named(s, zone)
+        local chance = s.chance and FM.DropChanceText(s.chance)
+        local about = zone and chance and (zone .. ", " .. chance) or zone or chance
+        return s.name .. (about and (" (" .. about .. ")") or "")
+    end
     local function Names(list, others)
         local n = #list + others
-        if n == 1 then return list[1].name .. (list[1].zone and (" (" .. list[1].zone .. ")") or "") end
-        if n == 2 and list[2] then return list[1].name .. " and " .. list[2].name end
-        if not list[2] then return string.format("%s and %d more", list[1].name, n - 1) end
-        return string.format("%s, %s and %d more", list[1].name, list[2].name, n - 2)
+        if n == 1 then return Named(list[1], list[1].zone) end
+        if n == 2 and list[2] then return Named(list[1]) .. " and " .. Named(list[2]) end
+        if not list[2] then return string.format("%s and %d more", Named(list[1]), n - 1) end
+        return string.format("%s, %s and %d more", Named(list[1]), Named(list[2]), n - 2)
     end
     local parts = {}
     if mobs[1] then parts[1] = (bare and "" or "drops from ") .. Names(mobs, more) end
     if quests[1] then parts[#parts + 1] = "quest: " .. Names(quests, mobs[1] and 0 or more) end
     return table.concat(parts, "; or ")
+end
+
+-- Learn's text of where a way to learn is: its own, or for a pattern that only drops the sources with other players'
+-- counts (FRV-799, FM.DropSources; read while the row is drawn, so the setting counts at once)
+function FM.RouteWhere(route)
+    local sources = route.kind == "drop" and FM.DropSources and FM.DropSources(route)
+    if not sources or sources == route.sources then return route.where end
+    return FM.DropText(sources)
 end
 
 -- A trainer's recipe of a trainer not opened yet (FRV-534) is one of vanilla's spells: under this ID
@@ -2347,7 +2361,7 @@ FM.TRAINER_SPELL_BELOW = 100000
 -- The ways to learn a recipe that only QuestieDB knows (e: its entry of FM.QuestiePatterns), without a price: the
 -- vendors friendly to your faction of its pattern ("not visited yet"), else the one way "drop" with the mobs, objects and
 -- quests its pattern comes from (FRV-535: sources = { list, more }, where = their text; npc, mapID, x and y the first
--- one's, for Track). The skill and level of the first pattern item the client's data or tooltip knows (else an
+-- one's, for Track; patterns = its pattern items, for FM.DropSources). The skill and level of the first pattern item the client's data or tooltip knows (else an
 -- estimate, FM.EstimateLearnSkill, as for a pattern on the AH: no pick takes an estimate). spell, grayAt: the recipe's
 -- spell ID and gray point, product the item it makes, for the estimate
 local function UnvisitedRoutes(e, profName, spell, grayAt, product)
@@ -2378,7 +2392,7 @@ local function UnvisitedRoutes(e, profName, spell, grayAt, product)
         local first = e.drops.list[1]
         list[1] = { kind = "drop", req = req, est = est or nil, sources = e.drops, where = FM.DropText(e.drops),
             npc = first.name, mapID = first.mapID, x = first.x, y = first.y, zone = first.zone, level = level,
-            spec = spec or nil, pattern = key }
+            spec = spec or nil, pattern = key, patterns = e.ids }
     end
     return list[1] and list or nil
 end
@@ -3251,7 +3265,7 @@ end
 -- vendors you opened sell it (own: the row's own offer, a Vendor flip's or a vendor pick's: none dearer than it, and
 -- itself with a limited stock); else the row's own or the cheapest one with a known place; else, for a recipe you can
 -- still learn, the cheapest trainer or recipe vendor with a known place that teaches it, or the first mob or object that
--- drops its pattern (FRV-535).
+-- drops its pattern (FRV-535; with other players' counts the likeliest, FRV-799).
 -- Returns the place ({ npc, mapID, x, y, where }) and "buy", "learn" or "drop", or nil.
 function FM.TrackTarget(key, own)
     if type(own) ~= "table" then own = nil end
@@ -3266,7 +3280,8 @@ function FM.TrackTarget(key, own)
     if offer then return offer, "buy" end
     local best, bestPrice
     FM.EachLearnRow(key, function(row)
-        for _, route in ipairs(row.craft.learnAll or row.craft.learn or {}) do
+        for _, way in ipairs(row.craft.learnAll or row.craft.learn or {}) do
+            local route = way.kind == "drop" and FM.DropSpot and FM.DropSpot(way) or way
             if route.mapID and route.x and route.y then
                 -- a way without a price (one paid in Merchant's Favor, FRV-533) comes after the priced ones
                 local price = FM.LearnRoutePrice and FM.LearnRoutePrice(row, route) or route.price or math.huge

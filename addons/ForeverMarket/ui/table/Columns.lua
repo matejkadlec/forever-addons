@@ -450,8 +450,12 @@ local function SkillCell(r)
     return (((r.skillNow or 0) >= r.minSkill) and WHITE or RED) .. r.minSkill .. "|r" .. (r.minSkillEst and (GREY .. "*|r") or "")
 end
 
+-- Where a way to learn is as Learn says it: with other players' counts a dropped pattern's likeliest mob first (FRV-799)
+local function WhereText(route) return FM.RouteWhere and FM.RouteWhere(route) or route.where end
+
 -- Where to get it: a place without its coordinates (the tooltip has them), a pattern on the AH (its price is Cost), or
--- what drops the pattern (FRV-535: "drops from Gilnid (The Deadmines)")
+-- what drops the pattern (FRV-535: "drops from Gilnid (The Deadmines)", with its chance where it is known: "drops from
+-- Gilnid (The Deadmines, 1 in 25 kills)")
 local function WhereCell(r)
     local route = r.route
     if not route then return GREY .. "-|r" end
@@ -467,7 +471,7 @@ local function WhereCell(r)
     -- a vendor QuestieDB names that you have not opened yet (FRV-199), a trainer's recipe of a trainer you have not
     -- opened yet (FRV-534: "a Blacksmithing trainer, not opened yet"): its price comes with your visit
     local unseen = route.unvisited and (route.kind == "trainer" and ", not opened yet" or ", not visited yet") or ""
-    return GREY .. NoCoords(route.where) .. unseen .. "|r" .. lockText
+    return GREY .. NoCoords(WhereText(route)) .. unseen .. "|r" .. lockText
 end
 FM.TableWhereCell = WhereCell -- for the tests
 
@@ -530,7 +534,7 @@ local LEARN_COLUMNS = {
     { title = "PPG", tip = PPG_TIP .. " Over the last 7 days, or at the prices now with fewer than 3 days of prices; the tooltip has both.", width = 94,
         text = function(r) return P1g(LearnPPG(r)) end, sort = LearnPPG },
     { title = "Where to get", width = 70, align = "LEFT", text = WhereCell, fill = true,
-        sort = function(r) return r.route and (r.route.where or r.route.kind) or "" end },
+        sort = function(r) return r.route and (WhereText(r.route) or r.route.kind) or "" end },
     { title = "Profession", width = 100, align = "LEFT", hideWithProf = true,
         text = function(r) return r.craft.profName or r.craft.prof or "?" end,
         sort = function(r) return r.craft.profName or r.craft.prof or "" end }

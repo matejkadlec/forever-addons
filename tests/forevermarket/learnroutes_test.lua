@@ -16,12 +16,17 @@
 --     other faction; of two recipes for one product the one with another way is the row
 --   * its text: "drops from A (Zone)", "drops from A and B", "drops from A, B and N more", "quest: Name (Zone)"
 --   * Track leads to the first mob's spot; without QuestieDB nothing changes
+--   * with other players' counts (FRV-799, trade/FarmPlayers.lua) Learn shows the mobs they saw drop it first, the best
+--     chance on top, with "1 in N kills", the corpses it rests on and the time for one; Picks' words stay QuestieDB's
 
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Sources.lua", "trade/SkillUpData.lua", "trade/PatternData.lua", "trade/SkillUp.lua", "trade/QuestieVendors.lua",
     "trade/Places.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+local FARM_FILES = {} -- with the reader of other players' counts and the Farm tab
+for i, file in ipairs(FILES) do FARM_FILES[i] = file end
+for i, file in ipairs({ "trade/FarmPlayers.lua", "trade/FarmAreas.lua", "trade/Farm.lua" }) do table.insert(FARM_FILES, #FILES - 1 + i, file) end
 local TOTEM = "254432"
 
 local function Plain(text) return text and (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
@@ -39,10 +44,14 @@ local BELT, BELT_PLANS, BELT_SPELL = "250514", 251366, 1252263 -- Guard's Chain 
 local CHEST, CHEST_PLANS, CHEST_SPELL = "2864", 2881, 2667 -- Runed Copper Breastplate
 
 -- A blacksmith at 120 (cap 150). opts: goods (Stondry Darkhammer's items), more (another vendor's), recipes (its list
--- in ForeverArtisan), qdb ({ items, npcs, objects, quests } of a QuestieDB stub), faction, names (more known items)
+-- in ForeverArtisan), qdb ({ items, npcs, objects, quests } of a QuestieDB stub), faction, names (more known items),
+-- players ({ [NPC ID] = a mob of Forever Drop Tables Data })
 local function Load(opts)
     opts = opts or {}
-    local FM, env = H.LoadAddon("addons/ForeverMarket", FILES)
+    local FM, env = H.LoadAddon("addons/ForeverMarket", opts.players and FARM_FILES or FILES)
+    if opts.players then
+        env.DropTablesData = { format = 1, mobs = opts.players, GetMob = function(id) return opts.players[id] end }
+    end
     FM.InitializeSavedData()
     FM.SuffixUnknown = function() return false end
     env.UnitFactionGroup = function() return opts.faction or "Alliance" end
@@ -67,9 +76,13 @@ local function Load(opts)
     end
     env.ForeverArtisanContactsDB = { entries = entries }
     local areas = { [1581] = "The Deadmines", [10] = "Duskwood", [40] = "Westfall", [267] = "Hillsbrad Foothills" }
-    env.C_Map = { GetMapInfo = function(map) return areas[map - 5000] and { name = areas[map - 5000] } or nil end,
+    env.C_Map = { GetMapInfo = function(map)
+            return areas[map - 5000] and { name = areas[map - 5000], mapType = map == 6581 and 4 or 3 } or nil
+        end,
         GetAreaInfo = function(area) return areas[area] end }
     env.QuestieLoader = { ImportModule = function() return {
+        IsDungeonZone = function(area) return area == 1581 or area == 1585 end,
+        GetNPC = function(_, id) return opts.qdb and opts.qdb.npcs and opts.qdb.npcs[id] end,
         GetUiMapIdByAreaId = function(_, area) return areas[area] and area ~= 1581 and area + 5000 or nil end,
         GetLocalizedDungeonName = function(_, area) return area == 1585 and "Blackrock Depths" or nil end } end }
     if opts.qdb then
@@ -363,6 +376,107 @@ H.test("drop routes: Track leads to the first mob's spot and says what it drops"
     FM.TrackVendor(CHEST)
     H.same(arrow, { 5010, "0.235", "0.351", "Flesh Eater: drops the recipe of Runed Copper Breastplate" }, "the arrow")
     H.eq(said, "TomTom arrow to Flesh Eater (drops the recipe of Runed Copper Breastplate): Duskwood (23.5, 35.1)", "the chat line")
+end)
+
+---------------------------------------------------------------- other players' counts (FRV-799)
+
+-- A mob that dropped the breastplate's plans for solo players, every kill left a corpse (made-up numbers)
+local function Dropped(name, corpses, drops, map)
+    return { name = name, maps = map and { [map] = corpses } or nil, buckets = { [1] = { kills = corpses, lootable = corpses, opened = corpses,
+        money = {}, items = drops > 0 and { [CHEST_PLANS] = { drops = drops, qty = drops } } or {} } } }
+end
+-- 20 spawn points in Duskwood
+local function Pack(name, extra)
+    local spots = {}
+    for i = 1, 20 do spots[i] = { 20 + i, 30 } end
+    local npc = { name = name, zoneID = 10, spawns = { [10] = spots } }
+    for k, v in pairs(extra or {}) do npc[k] = v end
+    return npc
+end
+local PRICES = { ["2840"] = 10, [CHEST] = 10000 }
+local CREDIT = "Drop chances from Forever Drop Tables, CC BY-SA 4.0"
+
+H.test("drop chances: Where to get and the tooltip say 1 in N kills with its corpses, the time at the default pace and the credit", function()
+    local FM, env = Load({ qdb = Qdb({ npcDrops = { 3 } }, { [3] = Pack("Flesh Eater") }), players = { [3] = Dropped("Flesh Eater", 100, 4) } })
+    local row = Pass(FM, env, PRICES)[CHEST]
+    H.eq(Plain(FM.TableWhereCell(row)), "drops from Flesh Eater (Duskwood, 1 in 25 kills)", "Where to get")
+    H.eq(row.route.where, "drops from Flesh Eater (Duskwood)", "the way itself is QuestieDB's: Picks and the plan stay")
+    H.same({ row.route.sources.list[1].chance, FM.UnpricedRouteText({ profName = "Blacksmithing" }, row.route) },
+        { nil, "its plan only drops: Flesh Eater (Duskwood)" }, "Picks' reason too")
+    local tip = Tip(FM, row)
+    Has(tip, "Drops from:  Flesh Eater, Duskwood", "the mob")
+    Has(tip, "1 in 25 kills, by 100 looted corpses of other players; about 25 minutes at Farm's default pace (60 kills an hour)", "its chance")
+    Has(tip, CREDIT, "the credit")
+    -- your pace where it stands: 60 kills in 30 minutes
+    FM.R().farm = { cells = { [5010] = { ["1:1"] = { ["3"] = { k = 60, t = 1800 } } } } }
+    Has(Tip(FM, row), "about 13 minutes at your pace there (120 kills an hour)", "yours")
+    FM.R().farm.cells[5010]["1:1"]["3"].k = 600
+    Has(Tip(FM, row), "about 6 minutes at 240 kills an hour, all its spawn points give", "no more than its 20 spawn points")
+    -- off: exactly as without the AddOn
+    FM.GetSettings().farmDropTables = false
+    local plain, other = Load({ qdb = Qdb({ npcDrops = { 3 } }, { [3] = Pack("Flesh Eater") }) })
+    local before = Pass(plain, other, PRICES)[CHEST]
+    H.same({ Plain(FM.TableWhereCell(row)), Tip(FM, row) }, { Plain(plain.TableWhereCell(before)), Tip(plain, before) }, "the setting off")
+    H.eq(Tip(plain, before):find("kills", 1, true), nil, "no chance without the AddOn")
+end)
+
+H.test("drop chances: 2 drops in 100 corpses and 3 in 15 name the mob without a number", function()
+    for what, mob in pairs({ ["2 in 100"] = Dropped("Other Name", 100, 2), ["3 in 15"] = Dropped("Other Name", 15, 3) }) do
+        local FM, env = Load({ qdb = Qdb({ npcDrops = { 1763 } }, { [3] = Pack("Flesh Eater"), [1763] = GILNID }), players = { [3] = mob } })
+        local row = Pass(FM, env, PRICES)[CHEST]
+        H.eq(Plain(FM.TableWhereCell(row)), "drops from Flesh Eater and Gilnid", what .. ": QuestieDB's name, first")
+        local tip = Tip(FM, row)
+        H.eq(tip:find("kills", 1, true), nil, what .. ": no number")
+        Has(tip, CREDIT, what .. ": the counts named it")
+    end
+end)
+
+H.test("drop chances: the best chance first, also a mob QuestieDB does not name, then QuestieDB's; five and how many more", function()
+    local npcs, own = { [3] = Pack("Flesh Eater"), [50] = Pack("Unnamed") }, {}
+    for id = 100, 139 do
+        own[#own + 1] = id
+        npcs[id] = { name = "Mob " .. id, spawns = { [10] = { { 10, 10 } } } }
+    end
+    local players = { [3] = Dropped("Flesh Eater", 100, 5), [50] = Dropped("Unnamed", 100, 10), [51] = Dropped("New Mob", 40, 1, 5040),
+        [100] = Dropped("Mob 100", 100, 3), [120] = Dropped("Mob 120", 100, 4), [135] = Dropped("Mob 135", 100, 2), [101] = Dropped("Mob 101", 500, 0) }
+    local FM, env = Load({ qdb = Qdb({ npcDrops = own }, npcs), players = players })
+    local row = Pass(FM, env, PRICES)[CHEST]
+    local shown, names = FM.DropSources(row.route), {}
+    for i, s in ipairs(shown.list) do names[i] = s.name end
+    H.same(names, { "Unnamed", "Flesh Eater", "Mob 120", "Mob 100", "Mob 135" }, "by chance, then the one without")
+    H.eq(shown.more, 38, "43 mobs in all: QuestieDB's 40 and the three it does not name, each once")
+    H.eq(Plain(FM.TableWhereCell(row)), "drops from Unnamed (1 in 10 kills), Flesh Eater (1 in 20 kills) and 41 more", "Where to get")
+    Has(Tip(FM, row), "and 38 more", "the tooltip")
+    H.same({ #row.route.sources.list, row.route.sources.more, row.route.sources.list[1].name }, { 5, 35, "Mob 100" }, "the way's own list is untouched")
+    -- a mob only the counts know: their name and the map they killed it on
+    FM, env = Load({ qdb = Qdb({ npcDrops = { 3 } }, npcs), players = { [51] = Dropped("New Mob", 40, 4, 5040), [52] = Dropped(nil, 40, 1) } })
+    row = Pass(FM, env, PRICES)[CHEST]
+    Has(Tip(FM, row), "Drops from:  New Mob, Westfall", "with the zone of its map")
+    Has(Tip(FM, row), "Drops from:  NPC 52", "one without a name by its number")
+    Has(Tip(FM, row), "Drops from:  Flesh Eater, Duskwood", "QuestieDB's after them")
+end)
+
+H.test("drop chances: a dungeon's mob and a rare have a chance and no time", function()
+    local FM, env = Load({ qdb = Qdb({ npcDrops = { 1763 } }, { [1763] = GILNID, [4] = Pack("Old Rare", { rank = 4 }) }),
+        players = { [1763] = Dropped("Gilnid", 100, 25), [4] = Dropped("Old Rare", 100, 20), [53] = Dropped("New Boss", 100, 10, 6581) } })
+    local tip = Tip(FM, Pass(FM, env, PRICES)[CHEST])
+    Has(tip, "1 in 4 kills, by 100 looted corpses of other players; a dungeon mob", "by QuestieDB's spawns")
+    Has(tip, "1 in 5 kills, by 100 looted corpses of other players; a rare or a boss", "a rare")
+    Has(tip, "New Boss, The Deadmines", "one only the counts know ...")
+    Has(tip, "1 in 10 kills, by 100 looted corpses of other players; a dungeon mob", "... by its map")
+    H.eq(tip:find("an hour", 1, true), nil, "no time")
+end)
+
+H.test("drop chances: Track leads to the likeliest mob, to QuestieDB's while that one has no spot", function()
+    local npcs = { [3] = GHOUL, [1763] = GILNID, [9] = { name = "Wolf", spawns = { [40] = { { 5, 6 } } } } }
+    local names = { [CHEST] = "Runed Copper Breastplate" }
+    local FM, env = Load({ qdb = Qdb({ npcDrops = { 3 } }, npcs), names = names, players = { [9] = Dropped("Wolf", 100, 5) } })
+    Pass(FM, env, PRICES)
+    local place, why = FM.TrackTarget(CHEST)
+    H.same({ place.npc, place.mapID, place.x, place.y, why }, { "Wolf", 5040, 5, 6, "drop" }, "the wolf of Westfall")
+    FM, env = Load({ qdb = Qdb({ npcDrops = { 3 } }, npcs), names = names, players = { [1763] = Dropped("Gilnid", 100, 5) } })
+    Pass(FM, env, PRICES)
+    H.eq(FM.TrackTarget(CHEST).npc, "Flesh Eater", "Gilnid stands in a dungeon")
 end)
 
 ---------------------------------------------------------------- Picks' reasons
