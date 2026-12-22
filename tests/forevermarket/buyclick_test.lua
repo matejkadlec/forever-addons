@@ -134,7 +134,7 @@ local function World()
     out.pickAt, out.pickT = env.clock, out.t
     H.eq(#out.picks, 2, "(the plan has two picks)")
     FM.RefreshTable()
-    w.bar = FM.TableUI.frame.buyBar
+    w.bar = FM.TableUI.view.frame.buyBar
     env.IsShiftKeyDown, env.IsControlKeyDown, env.IsAltKeyDown = function() return false end, function() return false end, function() return false end
     function w.Tab() return FM.TableUI.view.tab end
     function w.Click(row)
@@ -181,7 +181,7 @@ local function World()
     -- the Buy tab's rows and the selected one: "key:need:up to"
     function w.Rows()
         local rows, selected = {}, nil
-        for _, row in ipairs(FM.TableUI.rowsCache or FM.TableRowsOf("buy")) do
+        for _, row in ipairs(FM.TableUI.view.rowsCache or FM.TableRowsOf("buy")) do
             if row.key then
                 rows[#rows + 1] = row.key .. ":" .. tostring(row.need) .. ":" .. tostring(row.upTo)
                 if FM.BuyIsSelected(row) then selected = row end
@@ -203,7 +203,7 @@ local function World()
         env.FireEvent("COMMODITY_PRICE_UPDATED", math.floor(total / units), total)
     end
     function w.Select(key)
-        for _, row in ipairs(FM.TableUI.rowsCache) do
+        for _, row in ipairs(FM.TableUI.view.rowsCache) do
             if row.key == key then return FM.BuySelect(row) end
         end
         error("no row " .. key)
@@ -450,13 +450,13 @@ H.test("a dearer total that comes after another row was chosen or the tab was hi
             -- a new plan changes the row meanwhile: the bar keeps what the purchase was asked for
             local _, row = w.Rows()
             row.need, row.upTo = 3, 120
-            w.FM.BuyShow(FM.TableUI.frame, true)
+            w.FM.BuyShow(FM.TableUI.view.frame, true)
             H.same({ w.bar.units:GetText(), FM.BuyForm(row).upTo }, { "10", 200 }, what .. "Units and Up to of the purchase")
             w.Quote(1500, 10)
             w.Settle(0.6)
             H.eq(select(2, w.Button()), true, what .. "(the button is on)")
         end
-        local search = FM.TableUI.frame.search
+        local search = FM.TableUI.view.frame.search
         search:SetFocus()
         UI.Type(search, "silk")
         w.Settle(0.6)
@@ -753,7 +753,7 @@ H.test("a row without an Up to: a purchase as its price turns a minute old, and 
     -- Refresh does, off for a moment
     env.clock = env.clock + 2
     w.Draw()
-    UI.Fire(FM.TableUI.frame.buyPanel.refresh, "OnClick")
+    UI.Fire(FM.TableUI.view.frame.buyPanel.refresh, "OnClick")
     w.LiveAuctions("2488", { 12, 5000, 1 })
     H.same({ w.Button() }, { "Buy 1", false }, "Refresh: at the price now, a moment later")
     w.Press()
@@ -794,12 +794,12 @@ H.test("a row without an Up to: Buy clicked on an answer the list does not show 
         FM.BuySearched = redraw
     end
     w.Select("2488")
-    local rows = FM.TableUI.rowsCache
+    local rows = FM.TableUI.view.rowsCache
     local refresh = FM.RefreshTable
     FM.RefreshTable = function() end -- (the list comes later)
     Answer({ 11, 500, 1 }, { 12, 5000, 1 })
     FM.BuyUpdateBar()
-    H.eq(FM.TableUI.rowsCache, rows, "(the old rows)")
+    H.eq(FM.TableUI.view.rowsCache, rows, "(the old rows)")
     w.Settle(0.6)
     w.Press()
     H.same(ah.bids[1], { 11, 500 }, "the cheapest")
@@ -862,7 +862,7 @@ H.test("a row without an Up to: random steps never buy above the last purchase's
                 env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", p.auctionID)
             end,
             refresh = function()
-                UI.Fire(FM.TableUI.frame.buyPanel.refresh, "OnClick")
+                UI.Fire(FM.TableUI.view.frame.buyPanel.refresh, "OnClick")
                 limit = nil
             end,
             select = function()
@@ -933,7 +933,7 @@ end
 
 -- A click on the panel's line of an auction or of a price level, through its frame; held: Shift; right: the right button
 local function ClickLine(w, id, right, held)
-    for _, frame in ipairs(w.FM.TableUI.frame.buyPanel.box.rows) do
+    for _, frame in ipairs(w.FM.TableUI.view.frame.buyPanel.box.rows) do
         if frame.line.auctionID == id or frame.line.auctionID == nil and frame.line.unit == id then
             w.env.IsShiftKeyDown = function() return held == true end
             UI.Fire(frame, "OnClick", right and "RightButton" or "LeftButton")
@@ -1240,7 +1240,7 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
                 w.Settle(0.6)
                 w.Draw()
             end
-            local rows = FM.TableUI.frame.buyPanel.box.rows
+            local rows = FM.TableUI.view.frame.buyPanel.box.rows
             if what <= 5 and rows[1] then
                 local line = rows[math.random(#rows)].line
                 if line.auctionID then
@@ -1433,7 +1433,7 @@ H.test("named lists: New list from a row's menu, filled from two tabs, shown on 
     w.Draw()
     H.eq((w.Rows()), "2488:nil:nil 801:nil:nil", "its rows, no number")
     H.eq(w.ListMenu():Labels(), "Raid (2)|New list...|Import list...|Rename list...|Export list...|Delete list", "and what is done with the one shown")
-    menu = w.RowMenu("buy", FM.TableUI.rowsCache[1])
+    menu = w.RowMenu("buy", FM.TableUI.view.rowsCache[1])
     H.eq(menu:Find("Remove from list").enabled, true, "a row's own entry there")
     menu:Find("Remove from list").fn()
     w.Draw()

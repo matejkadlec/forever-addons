@@ -29,8 +29,9 @@ local function TipsOnHover()
     return FM.TableTipsOnHover ~= nil and FM.TableTipsOnHover()
 end
 
-local function CurrentTab()
-    local tab = TAB_BY_ID[view.tab] or TABS[1]
+-- The tab a view shows (the marketplace's when nil)
+local function CurrentTab(v)
+    local tab = TAB_BY_ID[(v or view).tab] or TABS[1]
     -- Items with a list (FRV-328): the list's own table, Watchlist, Favorites or Ignored
     if tab.database and FM.TableItemsList then
         local list = TAB_BY_ID[FM.TableItemsList()]
@@ -261,15 +262,17 @@ function FM.TableCraftUse(key)
     return craft.learned and "craft" or "learn", craft
 end
 
--- The rows of a tab (the current one when nil) as the table shows them. lookup: the rows a sticky window looks its
+-- The rows of a tab (the view's when nil) as a view shows them (v; the marketplace's when nil).
+-- lookup: the rows a sticky window looks its
 -- row up in (FRV-80): the tab's filters, not the name search, unsorted, picks without sections
 -- BuildRows records for the table's empty text (FRV-27, ui/table/Render.lua EmptyText) what left out rows of the tab it
--- built: view.dropped = { tab, search = rows the search left out, filters = the names of the filters that left out
+-- built: v.dropped = { tab, search = rows the search left out, filters = the names of the filters that left out
 -- rows, in the order met }
-local function BuildRows(tab, lookup)
-    tab = tab or CurrentTab()
+local function BuildRows(tab, lookup, v)
+    v = v or view
+    tab = tab or CurrentTab(v)
     local dropped = { tab = tab.id, search = 0, filters = {}, seen = {} }
-    if not lookup then view.dropped = dropped end
+    if not lookup then v.dropped = dropped end
     -- a filter that left out a row, by its name
     local function Drop(name)
         if lookup or dropped.seen[name] then return end
@@ -279,14 +282,14 @@ local function BuildRows(tab, lookup)
     -- Database (FRV-77, ui/Database.lua): every item with prices; its Rarities, Level, search and sort are applied
     -- there, on rows made once per data change (ignored items are listed too)
     if tab.database then
-        local typed = not lookup and (view.search.database or "") or ""
+        local typed = not lookup and (v.search.database or "") or ""
         -- the item a click outside found (ui/ItemClicks.lua) is listed whatever Rarities and Level say (review round 1 of PR 119)
         return FM.DatabaseTabRows(typed ~= "" and string_lower(typed) or nil, SortState(tab).list, tab.columns, lookup,
-            not lookup and view.found or nil)
+            not lookup and v.found or nil)
     end
     -- Level up (FRV-539, ui/LevelUp.lua): the route's stretches, its search (a recipe's name) and sort applied there
     if tab.levelUp then
-        local typed = not lookup and (view.search.levelup or "") or ""
+        local typed = not lookup and (v.search.levelup or "") or ""
         return FM.LevelUpTabRows and FM.LevelUpTabRows(typed ~= "" and string_lower(typed) or nil, SortState(tab).list,
             tab.columns, lookup) or {}
     end
@@ -299,7 +302,7 @@ local function BuildRows(tab, lookup)
     if tab.picks and FM.PicksAllExcluded() then return {} end
     local trade = FM.trade
     local s = Settings()
-    local text = not lookup and (view.search[tab.gearOf or tab.id] or "") or "" -- a Gear view searches as its tab
+    local text = not lookup and (v.search[tab.gearOf or tab.id] or "") or "" -- a Gear view searches as its tab
     local needle = text ~= "" and string_lower(text) or nil
     local source
     if tab.farm then
@@ -373,7 +376,7 @@ local function BuildRows(tab, lookup)
     elseif hideOutliers then
         lo, hi = Fences(source)
     end
-    if not lookup then view.outliers = 0 end
+    if not lookup then v.outliers = 0 end
     -- Flip: Exclude dip flips of its filters (FRV-259, on by default)
     local noDip = tab.id == "flips" and FM.TableFilters("flips").noDip == true
     -- Farm (FRV-701): the zone chosen, only the rows with a measured pace (FRV-702), and one line per zone; a sticky window
@@ -387,7 +390,7 @@ local function BuildRows(tab, lookup)
         if hideOutliers and IsOutlier(row, tab, rlo, rhi) then
             keep = false
             Drop("Hide outlier rows")
-            if not lookup then view.outliers = view.outliers + 1 end
+            if not lookup then v.outliers = v.outliers + 1 end
         end
         if tab.farm then
             -- its Zone (FRV-701); an area is found by its place, its zone and every mob in it

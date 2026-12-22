@@ -19,7 +19,7 @@ local GREY, GREEN, RED, ORANGE, LEVEL_ICON, WHITE = T.GREY, T.GREEN, T.RED, T.OR
 local Money, P1g, Count, IconText, QualityColor, Name = T.Money, T.P1g, T.Count, T.IconText, T.QualityColor, T.Name
 local LevelFor, FarmLevel, KIND_LABEL, PickKind = T.LevelFor, T.FarmLevel, T.KIND_LABEL, T.PickKind
 local TAB_BY_ID, USE_SHORT = T.TAB_BY_ID, T.USE_SHORT
-local CurrentTab, KeptRows = T.CurrentTab, T.KeptRows
+local CurrentTab, KeptRows, ViewOf = T.CurrentTab, T.KeptRows, T.ViewOf
 
 ---------------------------------------------------------------- tooltips
 -- Sections with a gold heading and a blank line before, "label: value" lines and material lines that wrap (one string
@@ -855,7 +855,7 @@ local function PickStatus(row)
 end
 
 -- The tab a row's numbers come from and that row: a favorite stands for its best use (tab: the row's tab, the
--- current one when nil)
+-- marketplace's when nil)
 local function RowSource(row, tab)
     tab = tab or CurrentTab()
     if tab.favs or tab.watch then -- a watch's row too (FRV-146): Favorites' rows
@@ -1001,10 +1001,11 @@ end
 -- offered; a pick with both kinds sends its stackable ones). mode: "add" (the default) or
 -- "restart" (Shift+right-click: the item's count starts again with this pick alone, so only its own units count). The prices are the ones sent: the table's with the price
 -- threshold of the tab the click came from (FRV-558, FM.SnipeThrTargets: applied here once, so the click's hint, its
--- chat line and the Amount dialog all carry the raised price)
-local function SnipeTargets(row, mode)
+-- chat line and the Amount dialog all carry the raised price); shown: the tab the row is listed on (the
+-- marketplace's when nil)
+local function SnipeTargets(row, mode, shown)
     row = row.stepsOf or row -- a pick's second line (its steps) belongs to the pick above
-    local clicked = CurrentTab() -- its section of the price thresholds, also where a row stands for its best use
+    local clicked = shown or CurrentTab() -- its section of the price thresholds, also where a row stands for its best use
     local tab
     tab, row = RowSource(row, clicked)
     -- an Upgrades row is one gear listing: never the commodity sniper (FRV-203; its own buy window, FRV-204); a Sell
@@ -1156,12 +1157,12 @@ FM.TableSnipeTargets, FM.TableSnipeLabel = SnipeTargets, SnipeLabel -- for the t
 -- pick and its plan (FRV-143): the sniper remembers it, and a pick sent again adds only what it is short of (FRV-608).
 -- Where the sniper buys more for a pick of the plan than it needs now (over: a purchase that failed after a click, the
 -- purchases handed out in another order), it follows the plan shown first (FM.SnipeFollowShown), so the units after the
--- click are the plan's
-local function SnipeRow(targets, row, mode, trace)
+-- click are the plan's. tab: the row's (the marketplace's when nil)
+local function SnipeRow(targets, row, mode, trace, tab)
     for _, t in ipairs(trace and mode ~= "restart" and FM.SnipeFollowShown and targets or {}) do
         if t.over then
             FM.SnipeFollowShown(t.key) -- every item of the list at once
-            local now, _, nowTrace = SnipeTargets(row, mode)
+            local now, _, nowTrace = SnipeTargets(row, mode, tab)
             if now then targets, trace = now, nowTrace end
             break
         end
@@ -1315,12 +1316,12 @@ local function ItemOf(row)
     return key
 end
 
--- The hints every row has: its sticky tooltip, and with an item its history and its price watch
-function FM.RowCommonHints(tip, row, r, g, b)
-    FM.HintLine(tip, FM.RowStickyHint(row), r, g, b)
+-- The hints every row has: its sticky tooltip, and with an item its history and its price watch (tab: the row's)
+function FM.RowCommonHints(tip, row, r, g, b, tab)
+    FM.HintLine(tip, FM.RowStickyHint(row, tab), r, g, b)
     if not ItemOf(row) then return end
-    FM.HintLine(tip, FM.GuideHint("row.history", nil, row), r, g, b)
-    FM.HintLine(tip, FM.GuideHint("row.watch", nil, row), r, g, b)
+    FM.HintLine(tip, FM.GuideHint("row.history", nil, row, tab), r, g, b)
+    FM.HintLine(tip, FM.GuideHint("row.watch", nil, row, tab), r, g, b)
 end
 
 local function TabHints(tab, row)
@@ -1333,53 +1334,54 @@ local function TabHints(tab, row)
                 or row.node and "TomTom arrow to where you gathered it"
                 or row.area and ((row.spots or 1) > 1 and not row.zoneRow and "TomTom arrow to the nearest of its spots" or "TomTom arrow to the area")
                 or row.route and "TomTom arrow to the nearest of its spawn points"
-                or "TomTom arrow to the spawns", row), HINT_R, HINT_G, HINT_B)
+                or "TomTom arrow to the spawns", row, tab), HINT_R, HINT_G, HINT_B)
         else
             FM.HintLine(GameTooltip, FM.GuideHint("farm.waypoint", (row.dungeon or row.run) and "the dungeon's entrance in the chat (an arrow needs TomTom)"
                 or row.vein and "where you mined it in the chat (an arrow needs TomTom)"
                 or row.node and "where you gathered it in the chat (an arrow needs TomTom)"
                 or row.area and "the area's place in the chat (an arrow needs TomTom)"
-                or "the spawns' place in the chat (an arrow needs TomTom)", row), HINT_R, HINT_G, HINT_B)
+                or "the spawns' place in the chat (an arrow needs TomTom)", row, tab), HINT_R, HINT_G, HINT_B)
         end
-        FM.HintLine(GameTooltip, FM.GuideHint("row.link", "link the best drop to chat", row), HINT_R, HINT_G, HINT_B)
-        FM.RowCommonHints(GameTooltip, row, HINT_R, HINT_G, HINT_B)
+        FM.HintLine(GameTooltip, FM.GuideHint("row.link", "link the best drop to chat", row, tab), HINT_R, HINT_G, HINT_B)
+        FM.RowCommonHints(GameTooltip, row, HINT_R, HINT_G, HINT_B, tab)
         return
     end
     if tab.upgrades then
-        FM.UpgradeHints(GameTooltip, row) -- no snipe (FRV-203): buy at the AH (FRV-204), try it on (FRV-205)
+        FM.UpgradeHints(GameTooltip, row, tab) -- no snipe (FRV-203): buy at the AH (FRV-204), try it on (FRV-205)
         return
     end
     if tab.sell then
-        FM.SellHints(GameTooltip, row) -- a click selects the row for the post bar (FRV-50)
+        FM.SellHints(GameTooltip, row, tab) -- a click selects the row for the post bar (FRV-50)
         return
     end
     if tab.buy then
-        FM.BuyHints(GameTooltip, row) -- a click selects the row for the bar and the listings (FRV-97)
+        FM.BuyHints(GameTooltip, row, tab) -- a click selects the row for the bar and the listings (FRV-97)
         return
     end
     if tab.auctions then
-        FM.AuctionsHints(GameTooltip, row) -- a click searches the item, no snipe (FRV-136)
+        FM.AuctionsHints(GameTooltip, row, tab) -- a click searches the item, no snipe (FRV-136)
         return
     end
     -- a Level up stretch without a recipe (FRV-539): nothing to search, snipe or add
     if tab.levelUp and not row.key then
-        FM.HintLine(GameTooltip, FM.RowStickyHint(row), HINT_R, HINT_G, HINT_B) -- the full one's with Shift held (FRV-553)
+        FM.HintLine(GameTooltip, FM.RowStickyHint(row, tab), HINT_R, HINT_G, HINT_B) -- the full one's with Shift held (FRV-553)
         return
     end
     -- a completed pick (FRV-626): nothing to search or snipe, the sniper's click hides it
     if tab.picks and FM.PickDone and FM.PickDone(row.stepsOf or row) then
         FM.HintLine(GameTooltip, FM.GuideHint("pick.done"), HINT_R, HINT_G, HINT_B)
         FreezeHint(row)
-        FM.RowCommonHints(GameTooltip, row, HINT_R, HINT_G, HINT_B)
-        FM.HintLine(GameTooltip, FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B)
+        FM.RowCommonHints(GameTooltip, row, HINT_R, HINT_G, HINT_B, tab)
+        FM.HintLine(GameTooltip, FM.GuideHint("row.menu", nil, nil, tab), HINT_R, HINT_G, HINT_B)
         return
     end
     -- a craft pick away from the AH: a click opens its recipe instead (FRV-647)
-    local openHint = tab.picks and FM.CraftHint and FM.CraftHint(RowSource(row.stepsOf or row, tab)) or nil
+    local use, src = RowSource(row.stepsOf or row, tab)
+    local openHint = tab.picks and FM.CraftHint and FM.CraftHint(use, src, tab) or nil
     FM.HintLine(GameTooltip, openHint, HINT_R, HINT_G, HINT_B)
-    FM.HintLine(GameTooltip, FM.GuideHint("row.search", nil, row), HINT_R, HINT_G, HINT_B)
+    FM.HintLine(GameTooltip, FM.GuideHint("row.search", nil, row, tab), HINT_R, HINT_G, HINT_B)
     -- what the row buys at the AH to the sniper (a pick: every AH purchase of its plan), the AH open or not (FRV-709)
-    local targets, _, trace, status, paused = SnipeTargets(row)
+    local targets, _, trace, status, paused = SnipeTargets(row, nil, tab)
     local sniped, repriced
     if targets then sniped, repriced = SnipedForPlan(targets, trace) end
     local partly = false -- the sniper has some of a pick's purchases for this plan (FRV-608)
@@ -1398,30 +1400,30 @@ local function TabHints(tab, row)
             or "add plan to sniper, it buys the crafting station already, adds nothing"), HINT_R, HINT_G, HINT_B)
     elseif status == "auction" then
         -- all it buys at the AH is sold per auction (FRV-192): the click says so in the chat, grey as a hint that does nothing
-        FM.HintLine(GameTooltip, FM.GuideHint(snipeId, "cannot " .. verb .. ", sold per auction"), 0.62, 0.62, 0.62)
+        FM.HintLine(GameTooltip, FM.GuideHint(snipeId, "cannot " .. verb .. ", sold per auction", nil, tab), 0.62, 0.62, 0.62)
     elseif sniped then
         FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", repriced and "sniped for this plan, sets this plan's prices (adds no units)"
             or "already sniped for this plan, adds nothing"), HINT_R, HINT_G, HINT_B)
-        FM.HintLine(GameTooltip, FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B)
+        FM.HintLine(GameTooltip, FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0", nil, tab), HINT_R, HINT_G, HINT_B)
     elseif partly then
         -- a pick the sniper has in part (FRV-608): what the click adds
         FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", verb .. " (adds " .. AddsText(targets) .. ")"), HINT_R, HINT_G, HINT_B)
-        FM.HintLine(GameTooltip, FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B)
+        FM.HintLine(GameTooltip, FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0", nil, tab), HINT_R, HINT_G, HINT_B)
     elseif targets and tab.picks then
         -- a pick: how many AH purchases it sends (FRV-547; the steps line and Materials list them), what is still to buy
         FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", string_format("%s (%d AH purchase%s%s)", verb, #targets,
             #targets == 1 and "" or "s", status == "left" and " still to buy" or "")), HINT_R, HINT_G, HINT_B)
-        FM.HintLine(GameTooltip, FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B)
+        FM.HintLine(GameTooltip, FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0", nil, tab), HINT_R, HINT_G, HINT_B)
     elseif targets then
         -- the units it sends (FRV-185)
         FM.HintLine(GameTooltip, FM.GuideHint("row.snipe", verb .. " " .. SnipeLabel(targets, true)
-            .. " (adds to what it already snipes)"), HINT_R, HINT_G, HINT_B)
-        FM.HintLine(GameTooltip, FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0"), HINT_R, HINT_G, HINT_B)
+            .. " (adds to what it already snipes)", nil, tab), HINT_R, HINT_G, HINT_B)
+        FM.HintLine(GameTooltip, FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0", nil, tab), HINT_R, HINT_G, HINT_B)
     elseif tab.picks then
         FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "accept its plan (it buys nothing at the AH)"), HINT_R, HINT_G, HINT_B)
     end
     -- the game's click for a chat link: where no action has it on this row
-    FM.HintLine(GameTooltip, FM.GuideHint("row.link", nil, row), HINT_R, HINT_G, HINT_B)
+    FM.HintLine(GameTooltip, FM.GuideHint("row.link", nil, row, tab), HINT_R, HINT_G, HINT_B)
     -- a row whose recipe you know: a click opens its profession window on it (FRV-132)
     if tab.picks then
         -- a craft pick: a click adds it to the craft queue (FRV-647), no line without Forever Craft Queue (FRV-651)
@@ -1429,10 +1431,10 @@ local function TabHints(tab, row)
         FM.HintLine(GameTooltip, hint, HINT_R, HINT_G, HINT_B)
         FreezeHint(row)
     else
-        FM.HintLine(GameTooltip, FM.CraftHint and FM.CraftHint(RowSource(row.stepsOf or row, tab)), HINT_R, HINT_G, HINT_B)
+        FM.HintLine(GameTooltip, FM.CraftHint and FM.CraftHint(use, src, tab), HINT_R, HINT_G, HINT_B)
     end
-    FM.RowCommonHints(GameTooltip, row, HINT_R, HINT_G, HINT_B)
-    FM.HintLine(GameTooltip, FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B)
+    FM.RowCommonHints(GameTooltip, row, HINT_R, HINT_G, HINT_B, tab)
+    FM.HintLine(GameTooltip, FM.GuideHint("row.menu", nil, nil, tab), HINT_R, HINT_G, HINT_B)
 end
 
 -- The tab's hints, and while the tooltip is shortened (short: RowViews' fourth) that Shift held shows it in full (FRV-553)
@@ -1440,7 +1442,7 @@ local function RowHints(tab, row, short)
     GameTooltip:AddLine(" ")
     TabHints(tab, row)
     if short and FM.RowTipShiftOn() and not FM.RowTipShiftHeld() then
-        FM.HintLine(GameTooltip, FM.GuideHint("row.shiftFull"), HINT_R, HINT_G, HINT_B)
+        FM.HintLine(GameTooltip, FM.GuideHint("row.shiftFull", nil, nil, tab), HINT_R, HINT_G, HINT_B)
     end
 end
 FM.TableRowHints = function(row) RowHints(CurrentTab(), row) end -- for the tests (FRV-192)
@@ -1501,7 +1503,7 @@ local function ShowRowTooltip(button)
         end
         return
     end
-    local tab = CurrentTab()
+    local tab = CurrentTab(ViewOf(button)) -- the tab of the list the row belongs to
     hover.button, hover.row = button, row -- Shift pressed or released draws it again (FRV-553)
     -- Settings > Tooltips (FRV-546): no row tooltip while "Enable row tooltips" is off or every section the row would
     -- show is off; Click hints off: no hints. Shift held with its checkbox on (FRV-553): the full tooltip, whatever
@@ -1547,7 +1549,7 @@ FM.On("MODIFIER_STATE_CHANGED", function(key)
         hover.button, hover.row = nil, nil
         return
     end
-    if not (FM.RowTipShiftOn() or CurrentTab().upgrades or RowIsCut(button)) then return end
+    if not (FM.RowTipShiftOn() or CurrentTab(ViewOf(button)).upgrades or RowIsCut(button)) then return end
     if FM.TableTipWanted and not FM.TableTipWanted("hover") then return end
     GameTooltip:Hide() -- the worn item's tooltips go with it
     ShowRowTooltip(button)

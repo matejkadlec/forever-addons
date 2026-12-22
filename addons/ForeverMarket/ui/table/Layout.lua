@@ -8,8 +8,8 @@ local tostring = tostring
 local math_min = math.min
 local string_format = string.format
 
-local W, ROW_H, ROWS, TOP, FLIP_STALE, GREY, YELLOW = T.W, T.ROW_H, T.ROWS, T.TOP, T.FLIP_STALE, T.GREY, T.YELLOW
-local ORANGE, WHITE, RED, view = T.ORANGE, T.WHITE, T.RED, T.view
+local ROW_H, FLIP_STALE, GREY, YELLOW = T.ROW_H, T.FLIP_STALE, T.GREY, T.YELLOW
+local ORANGE, WHITE, RED, view, ViewOf = T.ORANGE, T.WHITE, T.RED, T.view, T.ViewOf
 local Age = T.Age
 local TAB_BY_ID = T.TAB_BY_ID
 local TipsOnHover, CurrentTab, SortState, ProfFilter = T.TipsOnHover, T.CurrentTab, T.SortState, T.ProfFilter
@@ -24,13 +24,13 @@ local function ColumnX(columns, index, tab)
 end
 
 -- Picks: its budget row (FRV-95) and its summary line take the header's place, the header and the list move down two
--- rows (Flip and Upgrades: their age line when the listings are old, view.stale: one row; Auctions: the bar of
+-- rows (Flip and Upgrades: their age line when the listings are old, v.stale: one row; Auctions: the bar of
 -- Undercut scan and Cancel undercut, one row, FRV-51; Level up: its route's summary line, one row, FRV-539; Farm: its
 -- line while its numbers are not yours yet, FRV-701; Buy: its search line, FRV-732)
-local function ListShift(tab)
+local function ListShift(v, tab)
     if tab.picks then return 2 * ROW_H end
     if tab.auctions or tab.levelUp or tab.buy then return ROW_H end -- Level up: its route's summary line (FRV-539)
-    return ((tab.id == "flips" or tab.upgrades or tab.farm) and view.stale) and ROW_H or 0
+    return ((tab.id == "flips" or tab.upgrades or tab.farm) and v.stale) and ROW_H or 0
 end
 
 -- Flip: how old the prices are once that matters (nil while they are fresh): cheap listings go within minutes.
@@ -85,27 +85,28 @@ function ShownWidth(tab, i)
 end
 
 -- the Sell tab's post bar takes the last two rows (FRV-50), so does the Buy tab's bar (FRV-97)
-local function VisibleRows(tab)
-    return ROWS - ListShift(tab) / ROW_H - ((tab.sell or tab.buy) and 2 or 0)
+local function VisibleRows(v, tab)
+    return v.rows - ListShift(v, tab) / ROW_H - ((tab.sell or tab.buy) and 2 or 0)
 end
 
-local function LayoutColumns()
-    local tab = CurrentTab()
+local function LayoutColumns(v)
+    local f, top = v.frame, v.top
+    local tab = CurrentTab(v)
     local columns = tab.columns
     local levels = SortState(tab).list
-    local shift = ListShift(tab)
+    local shift = ListShift(v, tab)
     local shown = ShownCount(tab)
     local iconRoom = tab.inlineIcon and 0 or 22 -- room for the row icon left of the first column
-    T.frame.headerLine:ClearAllPoints()
-    T.frame.headerLine:SetPoint("TOPLEFT", T.frame, "TOPLEFT", 14, TOP + 1 - shift)
-    local width = T.ListWidth(tab)
+    f.headerLine:ClearAllPoints()
+    f.headerLine:SetPoint("TOPLEFT", f, "TOPLEFT", 14, top + 1 - shift)
+    local width = T.ListWidth(tab, v)
     if width then
         -- Buy and Sell: the listings panel takes the right of the window (FRV-97, FRV-734, ui/Listings.lua)
-        T.frame.headerLine:SetPoint("TOPRIGHT", T.frame, "TOPLEFT", 14 + width, TOP + 1 - shift)
+        f.headerLine:SetPoint("TOPRIGHT", f, "TOPLEFT", 14 + width, top + 1 - shift)
     else
-        T.frame.headerLine:SetPoint("TOPRIGHT", T.frame, "TOPRIGHT", -14, TOP + 1 - shift)
+        f.headerLine:SetPoint("TOPRIGHT", f, "TOPRIGHT", -14, top + 1 - shift)
     end
-    for i, header in ipairs(T.frame.headers) do
+    for i, header in ipairs(f.headers) do
         local col = i <= shown and columns[i] or nil
         if col then
             local width = ShownWidth(tab, i)
@@ -115,7 +116,7 @@ local function LayoutColumns()
             end
             local x = ColumnX(columns, i, tab)
             header:ClearAllPoints()
-            header:SetPoint("TOPLEFT", T.frame, "TOPLEFT", x, TOP + 24 - shift)
+            header:SetPoint("TOPLEFT", f, "TOPLEFT", x, top + 24 - shift)
             header:SetSize(width - 4, 22)
             header.text:ClearAllPoints()
             local align = col.align or "RIGHT"
@@ -124,7 +125,7 @@ local function LayoutColumns()
             local sorted = level ~= nil
             -- with more sort levels, each sorted header shows its place
             -- a little over its column rather than cut (its neighbor's text ends at the other side), inside the window
-            local room = math_min(width + 10, align == "LEFT" and W - 16 - x or x + width - 14)
+            local room = math_min(width + 10, align == "LEFT" and v.w - 16 - x or x + width - 14)
             FM.FitText(header.text, (sorted and WHITE or YELLOW) .. col.title .. "|r"
                 .. ((sorted and #levels > 1) and (GREY .. " " .. order .. "|r") or ""), room)
             header.arrow:ClearAllPoints()
@@ -143,26 +144,27 @@ local function LayoutColumns()
     -- where each shown column's cell sits in a row (x from the row's left edge); the row frames of the list
     -- (ui/table/List.lua) take it in LayoutRow when they are filled
     local cols = {}
-    for i = 1, #T.frame.headers do
+    for i = 1, #f.headers do
         local col = i <= shown and columns[i] or nil
         cols[i] = col and { x = ColumnX(columns, i, tab) - 14, width = ShownWidth(tab, i), align = col.align or "RIGHT",
             status = col.status, edit = col.edit } or false
     end
-    view.cols, view.iconRoom = cols, iconRoom
-    view.layoutGen = (view.layoutGen or 0) + 1
+    v.cols, v.iconRoom = cols, iconRoom
+    v.layoutGen = (v.layoutGen or 0) + 1
 end
 
--- A row frame's cells at the columns of the tab shown (LayoutColumns), once per layout: each on the row's first line
+-- A row frame's cells at the columns of its view's tab (LayoutColumns), once per layout: each on the row's first line
 -- (ROW_H / 2 below its top: a pick is two lines high, FRV-27), left-aligned ones after the row's icon in the first column
 local function LayoutRow(button)
-    if button.layoutGen == view.layoutGen or not view.cols then return end
-    button.layoutGen = view.layoutGen
+    local v = ViewOf(button)
+    if button.layoutGen == v.layoutGen or not v.cols then return end
+    button.layoutGen = v.layoutGen
     local mid = -ROW_H / 2
-    local iconRoom = view.iconRoom or 22
+    local iconRoom = v.iconRoom or 22
     button.icon:ClearAllPoints()
     button.icon:SetPoint("LEFT", button, "TOPLEFT", 1, mid)
     for i, cell in ipairs(button.cells) do
-        local c = view.cols[i]
+        local c = v.cols[i]
         if c then
             cell:ClearAllPoints()
             cell:SetWidth(c.width - 6 - (i == 1 and iconRoom + 2 or 0))
@@ -257,15 +259,15 @@ end
 -- The rows a tab shows, for the footer: first, last and how many there are. The list's own (ui/table/List.lua: the rows
 -- more than half in view) while it holds this tab's rows; else from the top (the tests: the stubs cannot build it).
 -- Picks counts picks, not its section lines; so does Buy its items, not its group headings (FRV-97)
-local function ShownRange(tab, total)
+local function ShownRange(v, tab, total)
     local first, last, count = nil, nil, nil
-    if T.ListRange then first, last, count = T.ListRange(tab) end
+    if T.ListRange then first, last, count = T.ListRange(tab, v) end
     if first then return first, last, count end
-    local visible = VisibleRows(tab)
+    local visible = VisibleRows(v, tab)
     if tab.picks or tab.buy then
         local firstPos, lastPos
         count = 0
-        for i, row in ipairs(T.rowsCache or {}) do
+        for i, row in ipairs(v.rowsCache or {}) do
             if row.listPos and not row.stepsOf then
                 count = count + 1
                 if i <= visible then
@@ -388,16 +390,17 @@ FM.TableLearnUnseenText = LearnUnseenText -- for the tests
 -- filters), Farm's level and kills/h, and last the hint how tooltips show (FRV-155, FRV-186: "hold Shift over ... for
 -- their tips", only with the setting on). What each tab is and how its numbers are worked out is its tab button's
 -- tooltip (ui/table/Tabs.lua TabTip). Before the first snapshot: the first-scan text in short (FRV-415). tab: the tab
--- shown unless another is given (the tests)
-local function FooterText(total, tab)
-    tab = tab or CurrentTab()
+-- v shows (the marketplace's when nil) unless another is given (the tests)
+local function FooterText(total, tab, v)
+    v = v or view
+    tab = tab or CurrentTab(v)
     local hint = TipsOnHover() and "" or ShiftHint(tab)
     local trade = FM.trade
     if trade and trade.empty then return FirstScanText(true) end
-    local first, last, count = ShownRange(tab, total)
+    local first, last, count = ShownRange(v, tab, total)
     local text = string_format("%d-%d of %d", first, last, count)
-    if (view.outliers or 0) > 0 then
-        text = text .. string_format("  ·  %d outliers hidden", view.outliers)
+    if (v.outliers or 0) > 0 then
+        text = text .. string_format("  ·  %d outliers hidden", v.outliers)
     end
     if tab.farm then
         -- your skinning, herbalism and mining (FRV-525, FRV-538: the nodes' and veins' gates), the Mob level range in
@@ -414,7 +417,7 @@ local function FooterText(total, tab)
     end
     if tab.gearView then
         -- "1-4 of 4  ·  3 gear items  ·  scored with Pawn's scale ..." (FRV-207)
-        text = text .. (FM.GearViewFooter and FM.GearViewFooter(T.rowsCache) or "")
+        text = text .. (FM.GearViewFooter and FM.GearViewFooter(v.rowsCache) or "")
     elseif tab.watch then
         -- "5 watched  ·  2 met" (FRV-146, ui/Watch.lua), with the range first when not all rows show
         text = FM.WatchFooterText(first, last, count)
@@ -439,7 +442,7 @@ local function FooterText(total, tab)
         -- Profitable unchecked (FRV-290, the default): the losing recipes are listed too
         if not FM.TableFilters("learn").learnProfitable then text = text .. "  ·  losing ones too" end
         -- the recipes of trainers you have not opened yet among its rows (FRV-534)
-        local unseen = LearnUnseenText(T.rowsCache)
+        local unseen = LearnUnseenText(v.rowsCache)
         if unseen then text = text .. "  ·  " .. unseen end
     elseif tab.levelUp then
         -- "1-9 of 9 stretches  ·  chance with Working Overtime 3/5 (estimate)" (FRV-539, ui/LevelUp.lua)
@@ -472,12 +475,12 @@ local function FooterText(total, tab)
     return GREY .. text .. FM.TableRaritiesNote(tab.id) .. hint .. "|r"
 end
 
--- The window's footer (FRV-793): one line that ends inside the window, before Picks' "2 hidden" while that shows; a longer
+-- A view's footer (FRV-793): one line that ends inside its frame, before Picks' "2 hidden" while that shows; a longer
 -- one is cut, its whole text in its tooltip
-local function ShowFooter(text)
-    local f = T.frame
+local function ShowFooter(v, text)
+    local f = v.frame
     local hidden = f.hiddenPicks
-    FM.FitText(f.footer, text, W - 32 - (hidden and hidden:IsShown() and hidden.fitWidth or 0))
+    FM.FitText(f.footer, text, v.w - 32 - (hidden and hidden:IsShown() and hidden.fitWidth or 0))
 end
 T.ShowFooter = ShowFooter
 

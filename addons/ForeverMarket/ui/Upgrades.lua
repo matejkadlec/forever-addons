@@ -1010,27 +1010,27 @@ end
 
 -- The click hints at the bottom of the hover tooltip, one per line (a set bundle, FRV-289: its pieces), each from the
 -- help source (FM.GuideHint, FRV-450)
-function FM.UpgradeHints(tip, row)
+function FM.UpgradeHints(tip, row, tab)
     -- Buy listing at the AH; the game's chat link click wherever Buy listing does not have it (FRV-709)
     local function BuyOrLink(buyable, buyText, linkText)
         buyable = buyable and FM.ahOpen and FM.UpgradeBuyOpen ~= nil
         if buyable then FM.HintLine(tip, FM.GuideHint("upgrade.buy", buyText), HINT_R, HINT_G, HINT_B) end
-        FM.HintLine(tip, FM.GuideHint("row.link", linkText, row), HINT_R, HINT_G, HINT_B)
+        FM.HintLine(tip, FM.GuideHint("row.link", linkText, row, tab), HINT_R, HINT_G, HINT_B)
     end
     if type(row) == "table" and row.bundle then
-        FM.HintLine(tip, FM.GuideHint("row.search", "search the pieces at the AH", row), HINT_R, HINT_G, HINT_B)
+        FM.HintLine(tip, FM.GuideHint("row.search", "search the pieces at the AH", row, tab), HINT_R, HINT_G, HINT_B)
         BuyOrLink(true, "find the next piece's listing and buy it", "link the pieces to chat")
         FM.HintLine(tip, FM.GuideHint("upgrade.tryOn", "try them on"), HINT_R, HINT_G, HINT_B)
-        FM.RowCommonHints(tip, row, HINT_R, HINT_G, HINT_B)
-        FM.HintLine(tip, FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B)
+        FM.RowCommonHints(tip, row, HINT_R, HINT_G, HINT_B, tab)
+        FM.HintLine(tip, FM.GuideHint("row.menu", nil, nil, tab), HINT_R, HINT_G, HINT_B)
         return
     end
-    FM.HintLine(tip, FM.GuideHint("row.search", nil, row), HINT_R, HINT_G, HINT_B)
+    FM.HintLine(tip, FM.GuideHint("row.search", nil, row, tab), HINT_R, HINT_G, HINT_B)
     -- an item of the Gear view that is not listed (FRV-207): no listing to buy, the link alone
     BuyOrLink(not (type(row) == "table" and row.notListed))
     FM.HintLine(tip, FM.GuideHint("upgrade.tryOn"), HINT_R, HINT_G, HINT_B)
-    FM.RowCommonHints(tip, row, HINT_R, HINT_G, HINT_B)
-    FM.HintLine(tip, FM.GuideHint("row.menu"), HINT_R, HINT_G, HINT_B)
+    FM.RowCommonHints(tip, row, HINT_R, HINT_G, HINT_B, tab)
+    FM.HintLine(tip, FM.GuideHint("row.menu", nil, nil, tab), HINT_R, HINT_G, HINT_B)
 end
 
 -- Whether the worn item shows next to the tooltip: Blizzard's rule (Shift, the COMPAREITEMS modifier, or the

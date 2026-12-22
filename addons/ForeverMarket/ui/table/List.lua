@@ -2,12 +2,13 @@ local _, FM = ...
 
 -- The rows of the window (FRV-27): Blizzard's scroll list (a WowScrollBoxList with a MinimalScrollBar, a linear view,
 -- ScrollUtil.InitScrollBoxListWithScrollBar, CreateDataProvider) in place of 22 fixed row buttons (until 1.97). One
--- element per line of T.rowsCache, each with its own height: a row (ROW_H), a pick of Picks with its steps line under
--- it (2 * ROW_H: one element, so the two never part), a section heading of Picks (ROW_H). A row frame gets its parts
+-- element per line of the view's rowsCache, each with its own height: a row (ROW_H), a pick of Picks with its steps line
+-- under it (2 * ROW_H: one element, so the two never part), a section heading of Picks (ROW_H). A row frame gets its parts
 -- once (BuildRow) and is filled for the element it shows (FillRow), again on every Render.
 -- Scrolling: the wheel over the window moves 3 rows (4 lines on Picks: two picks), as before; the bar right of the rows
 -- shows only when they do not all fit, and can be dragged. The footer's range is the rows more than half in view.
--- Each tab keeps its place (view.scroll[tab id]: the first row in view by its id, how far into it, the height), so a
+-- Each view has a list of its own (v.list, FRV-805).
+-- Each tab keeps its place (v.scroll[tab id]: the first row in view by its id, how far into it, the height), so a
 -- new pass, a feed import, another tab and back keep the rows where they were: the list scrolls back to that row while
 -- it is still listed, else stays at the same height; a list at its top stays at its top (FRV-360). A search typed, a
 -- sort and a filter change start the tab at its first row (ListForget; FM.TableFromTop in Render.lua, FRV-360);
@@ -21,22 +22,21 @@ local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
 
-local W, ROW_H, ROWS, TOP, MAX_COLUMNS = T.W, T.ROW_H, T.ROWS, T.TOP, T.MAX_COLUMNS
-local GREY, RED, view, Icon, Count = T.GREY, T.RED, T.view, T.Icon, T.Count
+local ROW_H, MAX_COLUMNS, ViewOf = T.ROW_H, T.MAX_COLUMNS, T.ViewOf
+local GREY, RED, Icon, Count = T.GREY, T.RED, T.Icon, T.Count
 local CurrentTab, ListShift, ColumnX, ShownCount = T.CurrentTab, T.ListShift, T.ColumnX, T.ShownCount
 local LayoutRow, FooterText, RowId, HEAD = T.LayoutRow, T.FooterText, T.RowId, T.HEAD
 local ShowRowTooltip, OnRowClick = T.ShowRowTooltip, T.OnRowClick
 local AmountShow, AmountApply, AmountOpen = T.AmountShow, T.AmountApply, T.AmountOpen
 local StepsText, SECTION_TEXT = T.StepsText, T.SECTION_TEXT
 
--- holder (shown with a table, hidden with the Profit graph), box and bar: CreateList; the rows and elements shown, the
--- tab they are of, the range in view (first, last element)
-local list = { elements = {} }
+-- A view's list (v.list): holder (shown with a table, hidden with the Profit graph), box and bar: CreateList; the rows and
+-- elements shown, the tab they are of, the range in view (first, last element)
 
 ---------------------------------------------------------------- elements (no frames: the tests use these)
 
--- The elements of rows (T.rowsCache): { row, steps, section, h, top, index }; a pick and its steps line are one element
--- two lines high
+-- The elements of rows (a view's rowsCache): { row, steps, section, h, top, index }; a pick and its steps line are one
+-- element two lines high
 local function Elements(rows)
     local out, top, i = {}, 0, 1
     while i <= #rows do
@@ -124,8 +124,9 @@ local SHORT_X = 22
 -- tooltip and the clicks, Auctions' ban icon (FRV-51), Picks' Amount (FRV-154, FRV-626) and status icon (FRV-188). Where
 -- the cells sit: LayoutRow (ui/table/Layout.lua)
 local isRow = setmetatable({}, { __mode = "k" }) -- the row frames, for FM.TableRowOf
-local function BuildRow(b)
+local function BuildRow(b, v)
     isRow[b] = true
+    b.tableView = v -- the list it belongs to: its clicks, tooltip and menu are that list's (T.ViewOf, FRV-805)
     b:RegisterForClicks("AnyUp") -- the middle and extra buttons too (FRV-709)
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     -- every second row lighter (FillRow); a pick, both its lines
@@ -193,9 +194,9 @@ local function BuildRow(b)
     end)
     amount:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     hit:EnableMouseWheel(true)
-    hit:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
+    hit:SetScript("OnMouseWheel", function(_, delta) Scroll(v, delta) end) -- guide: table.wheel
     amount:EnableMouseWheel(true)
-    amount:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
+    amount:SetScript("OnMouseWheel", function(_, delta) Scroll(v, delta) end) -- guide: table.wheel
     FM.TableTip(hit, function(self)
         local pick = b.row
         if not pick then return end
@@ -256,7 +257,7 @@ local function BuildRow(b)
     -- protected on this client)
     status:SetScript("OnMouseUp", function(_, mouseButton) OnRowClick(b, mouseButton) end)
     status:EnableMouseWheel(true)
-    status:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
+    status:SetScript("OnMouseWheel", function(_, delta) Scroll(v, delta) end) -- guide: table.wheel
     FM.TableTip(status, function(self)
         if not self.kind then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -272,8 +273,8 @@ local function BuildRow(b)
     b.status = status
 end
 
--- Whether a frame is a row of the marketplace, and the row it shows now (nil: a section heading): what is under the
--- mouse (ui/ItemClicks.lua)
+-- Whether a frame is a row of one of the table's lists, and the row it shows now (nil: a section heading): what is under
+-- the mouse (ui/ItemClicks.lua)
 function FM.TableRowOf(frame)
     if not isRow[frame] then return false end
     return true, frame.row
@@ -281,9 +282,9 @@ end
 
 -- A row frame filled for its element (the list's initializer, and every Render for the frames in view)
 FillRow = function(button, e)
-    if not button.cells then BuildRow(button) end
     e = e or (button.GetElementData and button:GetElementData())
-    local tab = CurrentTab()
+    local v = ViewOf(button)
+    local tab = CurrentTab(v)
     LayoutRow(button)
     local row = e and e.row
     button.element = e
@@ -297,7 +298,7 @@ FillRow = function(button, e)
     -- click outside found (FRV-77), whose numbers are worked out now when they are older than the data
     if tab.database and row and FM.DatabaseFresh then FM.DatabaseFresh(row) end
     -- the Buy tab's selected row too (FRV-97: the bar's and the listings panel's row)
-    if (tab.sell and row and FM.SellIsSelected and FM.SellIsSelected(row)) or (tab.database and row and view.found == row.key)
+    if (tab.sell and row and FM.SellIsSelected and FM.SellIsSelected(row)) or (tab.database and row and v.found == row.key)
         or (tab.buy and row and FM.BuyIsSelected and FM.BuyIsSelected(row)) then
         button:LockHighlight()
     else
@@ -378,44 +379,49 @@ FM.TableListRelease = ReleaseRow -- for the tests
 ---------------------------------------------------------------- the list
 
 -- The range in view (more than half of an element) at the list's offset now
-local function UpdateRange()
+local function UpdateRange(v)
+    local list = v.list
     local box = list.box
     list.first, list.last = Range(list.elements, box:GetDerivedScrollOffset(), box:GetVisibleExtent())
 end
 
 -- The tab's place: the first row in view by its id, how far into it, the height (not while new rows are put in)
-local function Remember()
+local function Remember(v)
+    local list = v.list
     if list.restoring or not (list.box and list.tab) then return end
     local offset = list.box:GetDerivedScrollOffset()
     local i = ElementAt(list.elements, offset)
     local e = i and list.elements[i]
-    view.scroll[list.tab.id] = { id = e and ElementId(list.tab, e) or nil, into = e and (offset - e.top) or 0, offset = offset }
+    v.scroll[list.tab.id] = { id = e and ElementId(list.tab, e) or nil, into = e and (offset - e.top) or 0, offset = offset }
 end
 
 -- Scrolled (the wheel, the bar, new rows): the range, the place and the footer's range follow
-local function OnScroll()
+local function OnScroll(v)
+    local list = v.list
     if list.restoring then return end
-    UpdateRange()
-    Remember()
+    UpdateRange(v)
+    Remember(v)
     -- the footer of the tab the list holds (not the Profit graph's, whose footer is its own)
-    local tab = T.frame and T.frame:IsShown() and CurrentTab()
+    local tab = v.frame and v.frame:IsShown() and CurrentTab(v)
     if tab and list.tab and tab.id == list.tab.id and list.holder:IsShown() then
-        T.ShowFooter(FooterText(#(list.rows or {})))
+        T.ShowFooter(v, FooterText(#(list.rows or {}), tab, v))
     end
 end
 
 -- The wheel: 3 rows (Picks 4 lines, two picks) a step, as before (FRV-27)
-Scroll = function(delta)
+Scroll = function(v, delta)
+    local list = v.list
     local box = list.box
     if not (box and list.holder:IsShown()) then return end
     local range = box:GetDerivedScrollRange()
     if range <= 0 then return end
-    local offset = box:GetDerivedScrollOffset() - delta * (CurrentTab().picks and 4 or 3) * ROW_H
+    local offset = box:GetDerivedScrollOffset() - delta * (CurrentTab(v).picks and 4 or 3) * ROW_H
     box:ScrollToOffset(math_max(0, math_min(offset, range)), true)
 end
 
--- The list under the window's other parts (CreateTable): the box, the bar right of it, the view
-local function CreateList(f)
+-- A view's list under the other parts of its frame (CreateParts in ui/table/Frame.lua): the box, the bar right of it, Blizzard's list view
+local function CreateList(v)
+    local f, list = v.frame, v.list
     local holder = CreateFrame("Frame", nil, f) -- shown with a table, hidden with the Profit graph (ListShow)
     holder:SetAllPoints(f)
     local box = CreateFrame("Frame", nil, holder, "WowScrollBoxList")
@@ -423,17 +429,21 @@ local function CreateList(f)
     bar:SetHideIfUnscrollable(true)
     local listView = CreateScrollBoxListLinearView()
     listView:SetElementExtentCalculator(function(_, e) return e.h end)
-    listView:SetElementInitializer("Button", FillRow)
+    listView:SetElementInitializer("Button", function(button, e)
+        if not button.cells then BuildRow(button, v) end
+        FillRow(button, e)
+    end)
     listView:SetElementResetter(ReleaseRow)
     listView:SetPanExtent(ROW_H) -- the bar's arrows: a row a click
     ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, listView)
     -- the wheel over the rows and the bar as over the rest of the window
-    box:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
-    bar:SetScript("OnMouseWheel", function(_, delta) Scroll(delta) end) -- guide: table.wheel
-    box:RegisterCallback(BaseScrollBoxEvents.OnScroll, OnScroll, list)
+    box:SetScript("OnMouseWheel", function(_, delta) Scroll(v, delta) end) -- guide: table.wheel
+    bar:SetScript("OnMouseWheel", function(_, delta) Scroll(v, delta) end) -- guide: table.wheel
+    box:RegisterCallback(BaseScrollBoxEvents.OnScroll, function() OnScroll(v) end, list)
     list.holder, list.box, list.bar = holder, box, bar
-    -- the guided tour's rows step points at the first row in view (core/Tour.lua, FRV-163): the frames are pooled, so
-    -- a function finds it each time; nil with the list hidden or without a row (a section heading is none)
+    if v ~= T.view then return end
+    -- the guided tour's rows step points at the marketplace's first row in view (core/Tour.lua, FRV-163): the frames are
+    -- pooled, so a function finds it each time; nil with the list hidden or without a row (a section heading is none)
     FM.TourAnchor("table.firstRow", function()
         if not holder:IsShown() then return nil end
         local found, at
@@ -450,25 +460,26 @@ end
 
 -- From Render: the list where the tab's rows go, its rows (new ones at the tab's place), the frames in view filled
 -- again. The rows run from under the header (Picks: under its budget row and summary; Flip and Upgrades with their age
--- line, Auctions with its bar, Buy with its search line) to the window's last row line (Sell and Buy: above their bar); the bar right of them,
--- inside the window's inset (Buy and Sell: left of their listings panel)
-local function ListUpdate(tab)
+-- line, Auctions with its bar, Buy with its search line) to the view's last row line (Sell and Buy: above their bar);
+-- the bar right of them, inside the window's inset (Buy and Sell: left of their listings panel)
+local function ListUpdate(v, tab)
+    local f, list = v.frame, v.list
     local box = list.box
     if not box then return end
-    local top = TOP - ListShift(tab)
-    local bottom = TOP - ROWS * ROW_H + ((tab.sell or tab.buy) and 2 * ROW_H or 0)
-    local width = T.ListWidth(tab)
-    local right = width and (14 + width) or (W - 14)
+    local top = v.top - ListShift(v, tab)
+    local bottom = v.top - v.rows * ROW_H + ((tab.sell or tab.buy) and 2 * ROW_H or 0)
+    local width = T.ListWidth(tab, v)
+    local right = width and (14 + width) or (v.w - 14)
     if list.top ~= top or list.bottom ~= bottom or list.right ~= right then
         list.top, list.bottom, list.right = top, bottom, right
         box:ClearAllPoints()
-        box:SetPoint("TOPLEFT", T.frame, "TOPLEFT", 14, top)
-        box:SetPoint("BOTTOMRIGHT", T.frame, "TOPLEFT", right, bottom)
+        box:SetPoint("TOPLEFT", f, "TOPLEFT", 14, top)
+        box:SetPoint("BOTTOMRIGHT", f, "TOPLEFT", right, bottom)
         list.bar:ClearAllPoints()
-        list.bar:SetPoint("TOPLEFT", T.frame, "TOPLEFT", right + 1, top)
-        list.bar:SetPoint("BOTTOMLEFT", T.frame, "TOPLEFT", right + 1, bottom)
+        list.bar:SetPoint("TOPLEFT", f, "TOPLEFT", right + 1, top)
+        list.bar:SetPoint("BOTTOMLEFT", f, "TOPLEFT", right + 1, bottom)
     end
-    local rows = T.rowsCache or {}
+    local rows = v.rowsCache or {}
     if rows == list.rows and list.tab and tab.id == list.tab.id then
         box:ForEachFrame(function(frame) FillRow(frame) end)
         return
@@ -486,7 +497,7 @@ local function ListUpdate(tab)
     list.rows, list.tab = rows, tab
     list.elements = Elements(rows)
     box:SetDataProvider(CreateDataProvider(list.elements), ScrollBoxConstants.RetainScrollPosition)
-    local offset = OffsetFor(tab, list.elements, view.scroll[tab.id])
+    local offset = OffsetFor(tab, list.elements, v.scroll[tab.id])
     box:ScrollToOffset(math_max(0, math_min(offset, box:GetDerivedScrollRange())), true)
     list.restoring = false
     if edit then
@@ -500,20 +511,22 @@ local function ListUpdate(tab)
             end
         end)
     end
-    UpdateRange()
-    Remember()
+    UpdateRange(v)
+    Remember(v)
 end
 
 -- The list shown (a table) or hidden (the Profit graph)
-local function ListShow(on)
-    if list.holder then list.holder:SetShown(on and true or false) end
+local function ListShow(v, on)
+    if v.list.holder then v.list.holder:SetShown(on and true or false) end
 end
 
--- The footer's range of the tab shown: the first, the last and how many (Picks: its picks by their place, listPos; Buy:
--- its items, FRV-97);
+-- The footer's range of the tab a view shows (the marketplace's when nil): the first, the last and how many (Picks: its
+-- picks by their place, listPos; Buy: its items, FRV-97);
 -- nil when the list does not hold this tab's rows (Layout.lua counts from the top then)
-local function ListRange(tab)
-    if not (list.box and list.tab and list.tab.id == tab.id and list.rows == T.rowsCache) then return nil end
+local function ListRange(tab, v)
+    v = v or T.view
+    local list = v.list
+    if not (list.box and list.tab and list.tab.id == tab.id and list.rows == v.rowsCache) then return nil end
     local first, last = list.first, list.last
     if tab.picks or tab.buy then
         local count, a, b = 0, nil, nil
@@ -536,18 +549,19 @@ local function ListRange(tab)
 end
 
 -- A search typed: the tab starts at its top again
-local function ListForget(tabId)
-    view.scroll[tabId] = nil
+local function ListForget(v, tabId)
+    v.scroll[tabId] = nil
 end
 
 -- The row of an item scrolled to the top of the list, as far as the list allows (the item a click outside found, FRV-77)
-local function ListShowKey(key)
+local function ListShowKey(v, key)
+    local list = v.list
     local box = list.box
     if not box then return false end
     for _, e in ipairs(list.elements) do
         if e.row and e.row.key == key then
             box:ScrollToOffset(math_max(0, math_min(e.top, box:GetDerivedScrollRange())), true)
-            Remember()
+            Remember(v)
             return true
         end
     end
@@ -555,12 +569,14 @@ local function ListShowKey(key)
 end
 
 -- The row with an id scrolled to the top of the list when it is out of view (a bag item selected on Sell, FRV-733)
-function FM.TableShowRow(id)
+function FM.TableShowRow(id, v)
+    v = v or T.view
+    local list = v.list
     for i, e in ipairs(list.box and list.elements or {}) do
         if e.row and e.row.id == id then
             if i < (list.first or 1) or i > (list.last or 0) then
                 list.box:ScrollToOffset(math_max(0, math_min(e.top, list.box:GetDerivedScrollRange())), true)
-                Remember()
+                Remember(v)
             end
             return
         end
@@ -569,7 +585,9 @@ end
 
 -- The row menu's "Change amount" (FRV-626): the pick's number opened in its row, scrolled into view when it is not.
 -- Returns whether it opened
-local function AmountEditKey(key)
+local function AmountEditKey(key, v)
+    v = v or T.view
+    local list = v.list
     local box = list.box
     if not box then return false end
     local function Open()
@@ -585,7 +603,7 @@ local function AmountEditKey(key)
     end
     for i, e in ipairs(list.elements) do
         if e.row and e.row.key == key then
-            if i < (list.first or 1) or i > (list.last or 0) then ListShowKey(key) end
+            if i < (list.first or 1) or i > (list.last or 0) then ListShowKey(v, key) end
             break
         end
     end
@@ -594,7 +612,8 @@ end
 T.AmountEditKey = AmountEditKey
 
 -- Whether the tab's list is scrolled to its end (Buy asks the AH for more then, FRV-732); also while all of it fits
-function T.ListAtEnd(tab)
+function T.ListAtEnd(tab, v)
+    local list = (v or T.view).list
     if not (list.box and list.tab and list.tab.id == tab.id and list.holder:IsShown()) then return false end
     return (list.last or 0) >= #list.elements
 end

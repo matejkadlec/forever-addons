@@ -609,12 +609,12 @@ function FM.BuyTooltipLines(tip, row)
 end
 
 -- The hints at the bottom of the hover tooltip, each from the help source (FM.GuideHint)
-function FM.BuyHints(tip, row)
+function FM.BuyHints(tip, row, tab)
     local r, g, b = 0.4, 0.75, 1
-    FM.HintLine(tip, FM.GuideHint("buy.select", nil, row), r, g, b)
-    FM.HintLine(tip, FM.GuideHint("row.link", nil, row), r, g, b)
-    FM.RowCommonHints(tip, row, r, g, b)
-    FM.HintLine(tip, FM.GuideHint("row.menu", "menu"), r, g, b)
+    FM.HintLine(tip, FM.GuideHint("buy.select", nil, row, tab), r, g, b)
+    FM.HintLine(tip, FM.GuideHint("row.link", nil, row, tab), r, g, b)
+    FM.RowCommonHints(tip, row, r, g, b, tab)
+    FM.HintLine(tip, FM.GuideHint("row.menu", "menu", nil, tab), r, g, b)
 end
 
 -- The text of an empty list: why the list shown has no row

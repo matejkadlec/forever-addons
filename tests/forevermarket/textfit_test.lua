@@ -102,7 +102,7 @@ local function Dialogs(FM, env)
         { "help", function() FM.HelpToggle() end },
         { "filters", function()
             Select(FM, env, "picks")
-            FM.TableUI.frame.filtersButton.scripts.OnClick(FM.TableUI.frame.filtersButton)
+            FM.TableUI.view.frame.filtersButton.scripts.OnClick(FM.TableUI.view.frame.filtersButton)
         end },
         { "sticky tooltip", function() FM.StickyOpen("x", "picks", "Picks", { { text = LONG, r = 1, g = 1, b = 1 } }) end },
         { "upgrade buy", function()
@@ -174,7 +174,7 @@ local function EachState(FM, env, fn)
         if id ~= "perf" and id ~= "learn:levelup" then -- (Level up's rows are stretches of a route, one cell each)
             -- a row with long texts and its steps line, whatever the tab lists
             local row = { key = KEY, id = KEY, name = LONG, steps = { LONG }, action = LONG, amount = 99999 }
-            T.rowsCache = { row, { stepsOf = row } }
+            T.view.rowsCache = { row, { stepsOf = row } }
             T.Render()
         end
         fn(id)
@@ -269,7 +269,7 @@ H.test("the snapshot's age sits right left of Auto-refresh, or of the ? on a tab
     local FM, env = Load()
     FM.OpenTable("picks")
     env.Settle()
-    local f = FM.TableUI.frame
+    local f = FM.TableUI.view.frame
     local busy, with, without = FM.TradeBusy, 0, 0
     for _, computing in ipairs({ false, true }) do
         FM.TradeBusy = function() return computing end
@@ -335,7 +335,7 @@ H.test("Profit's footer and the texts on its right stay in the window and show w
     LongData(FM, env)
     FM.OpenTable("picks")
     Select(FM, env, "perf")
-    local f = FM.TableUI.frame
+    local f = FM.TableUI.view.frame
     H.eq(FM.CutText(f.footer), FM.PerfFooter(), "the footer is cut, its whole text kept")
     H.eq(f.footer:GetRight() <= f:GetRight() - 16, true, "it ends inside the window")
 end)
@@ -347,7 +347,7 @@ H.test("Shift over a row adds the whole of its cut texts to its tooltip", functi
     Select(FM, env, "latest")
     local T = FM.TableUI
     local row = { key = KEY, id = KEY, name = LONG }
-    T.rowsCache = { row }
+    T.view.rowsCache = { row }
     T.Render()
     local button
     for _, window in ipairs(FM.LayoutWindows()) do

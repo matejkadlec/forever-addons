@@ -31,13 +31,14 @@ local _, FM = ...
 local T = FM.TableUI
 
 local type = type
+local ipairs = ipairs
 local tonumber = tonumber
 local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
 local string_format = string.format
 
-local W, ROW_H, ROWS, TOP = T.W, T.ROW_H, T.ROWS, T.TOP
+local ROW_H = T.ROW_H
 local ListShift = T.ListShift
 
 local BUSY_DELAY = 0.2     -- seconds of computing before the overlay shows
@@ -124,11 +125,13 @@ function FM.TableBusyLate(since, now)
     return type(since) == "number" and (now or Now()) - since >= BUSY_DELAY or false
 end
 
--- Whether the window shows a tab that waits for its numbers (the loader is up or about to come): the sliced work of the
+-- Whether a view shows a tab that waits for its numbers (the loader is up or about to come): the sliced work of the
 -- frame gets the larger budget then (core/Timing.lua, FRV-567)
 function FM.TableLoading()
-    local f = T.frame
-    return f ~= nil and f:IsShown() and Busy(T.CurrentTab()) ~= nil or false
+    for _, v in ipairs(T.views) do
+        if v.frame and v.frame:IsShown() and Busy(T.CurrentTab(v)) then return true end
+    end
+    return false
 end
 
 -- For the tests: what computes a tab now (its id) and whether the overlay is due on it
@@ -180,7 +183,8 @@ local function Update(o, force)
     if o.indeterminate then Sweep(o) end
     if not o:IsShown() then
         o:Show()
-        if T.frame and T.frame.empty then T.frame.empty:Hide() end
+        local f = o.tableView.frame
+        if f and f.empty then f.empty:Hide() end
     end
 end
 
@@ -230,19 +234,22 @@ local function Create(f)
 end
 
 -- From Render: the overlay wanted over the list of the tab shown (nil: none, the Profit graph), from the header's top
--- to the list's last row (Sell: above its post bar), inside the window's inset
-local function ShowBusy(f, tab)
+-- to the list's last row (Sell: above its post bar), inside the window's inset. f: the frame of the view v (the
+-- marketplace's when nil)
+local function ShowBusy(f, tab, v)
+    v = v or T.view
     local o = f.busyOverlay
     if not o then
         if not tab then return end
         o = Create(f)
         f.busyOverlay = o
     end
+    o.tableView = v
     o.tab = tab
     if tab then
-        local left, right = 14, W - 14
-        local top = TOP + 24 - ListShift(tab)
-        local bottom = TOP - ROWS * ROW_H + (tab.sell and 2 * ROW_H or 0)
+        local left, right = 14, v.w - 14
+        local top = v.top + 24 - ListShift(v, tab)
+        local bottom = v.top - v.rows * ROW_H + (tab.sell and 2 * ROW_H or 0)
         o:ClearAllPoints()
         o:SetPoint("TOPLEFT", f, "TOPLEFT", left, top)
         o:SetPoint("BOTTOMRIGHT", f, "TOPLEFT", right, bottom)
@@ -256,9 +263,9 @@ local function ShowBusy(f, tab)
     Update(o, true)
 end
 
--- Whether the overlay shows now (the list's empty line gives way to it)
+-- Whether the marketplace's overlay shows now (the list's empty line gives way to it)
 function FM.TableBusyShown()
-    local o = T.frame and T.frame.busyOverlay
+    local o = T.view.frame and T.view.frame.busyOverlay
     return o ~= nil and o:IsShown() and true or false
 end
 

@@ -58,7 +58,15 @@ end
 -- search box), then the tab's own row filters (FRV-326, ui/Filters.lua: Craft's Profitable and Skill up, Learn's Is
 -- profitable, Flip's Exclude dip / vendor / AH flips, Farm's Zone, By zone and Only what I measured, FRV-701, FRV-702); the dropdowns of the recipe tabs line up from Refresh to the
 -- left: the character, the profession, on Picks the formula (FRV-622), on Level up the route's mode (FRV-629)
-local function LayoutFilters(f, tab)
+local function On(w)
+    return w ~= nil and w:IsShown()
+end
+
+-- v: the view whose filter row it is; a control its frame has none of is passed over. The tabs' row filters (ui/Filters.lua)
+-- exist once, in the marketplace's window
+local function LayoutFilters(v, tab)
+    local f = v.frame
+    if not f.search then return end
     -- Items and Learn: their list's dropdown right of the search box (FRV-328, FRV-539), the rest of the row right of it
     local left = f.search
     for _, name in ipairs({ "itemsList", "learnList" }) do
@@ -69,26 +77,30 @@ local function LayoutFilters(f, tab)
             if dd:IsShown() then left = dd end
         end
     end
-    f.filtersButton:ClearAllPoints()
-    f.filtersButton:SetPoint("LEFT", left, "RIGHT", 12, 0)
     -- Favorites has no filters: its search button takes their place
-    f.searchAll:ClearAllPoints()
-    f.searchAll:SetPoint("LEFT", left, "RIGHT", 12, 0)
-    f.rarities:ClearAllPoints()
-    if f.filtersButton:IsShown() then
-        f.rarities:SetPoint("LEFT", f.filtersButton, "RIGHT", 8, 0)
-    else
-        f.rarities:SetPoint("LEFT", left, "RIGHT", 14, 0)
+    for _, name in ipairs({ "filtersButton", "searchAll" }) do
+        if f[name] then
+            f[name]:ClearAllPoints()
+            f[name]:SetPoint("LEFT", left, "RIGHT", 12, 0)
+        end
+    end
+    if f.rarities then
+        f.rarities:ClearAllPoints()
+        if On(f.filtersButton) then
+            f.rarities:SetPoint("LEFT", f.filtersButton, "RIGHT", 8, 0)
+        else
+            f.rarities:SetPoint("LEFT", left, "RIGHT", 14, 0)
+        end
     end
     -- the tab's row filters right of Rarities (FRV-326); Level up: Target skill and Vendor only right of Learn's list
     -- dropdown (FRV-539, ui/LevelUp.lua)
-    local last = FM.FilterRowLayout and FM.FilterRowLayout(f, tab and tab.id, f.rarities:IsShown() and f.rarities
-        or f.filtersButton:IsShown() and f.filtersButton or nil) -- Farm has no Rarities (FRV-701)
+    local last = v == T.view and FM.FilterRowLayout and FM.FilterRowLayout(f, tab and tab.id, On(f.rarities) and f.rarities
+        or On(f.filtersButton) and f.filtersButton or nil) or nil -- Farm has no Rarities (FRV-701)
     last = FM.LevelUpLayout and FM.LevelUpLayout(f) or last
     local rightmost = f.refresh
     for k, name in ipairs({ "char", "prof", "formula", "levelMode" }) do
         local dd = f[name]
-        if dd and dd:IsShown() then
+        if On(dd) and rightmost then
             dd:ClearAllPoints()
             dd:SetPoint("RIGHT", rightmost, "LEFT", k == 1 and -10 or -6, 0)
             dd:SetWidth(dd.fitWidth or 120)
@@ -97,8 +109,9 @@ local function LayoutFilters(f, tab)
     end
     -- the profession and the character are as wide as their longest entry, narrower where the controls left of them
     -- (Craft's row filters, Level up's Vendor only) need the room
-    local before = last or (f.rarities:IsShown() and f.rarities or nil)
-    local right, left = before and f.prof:IsShown() and f.char:IsShown() and before:GetRight(), rightmost:GetLeft()
+    local before = last or (On(f.rarities) and f.rarities or nil)
+    local both = before and On(f.prof) and On(f.char) and rightmost
+    local right, left = both and before:GetRight(), both and rightmost:GetLeft()
     if type(right) == "number" and type(left) == "number" and not FM.IsSecret(right) and not FM.IsSecret(left) then
         local over = right + 12 - left
         if over > 0 then

@@ -12,7 +12,11 @@ local _, FM = ...
 -- Layout, PicksRow, List (the rows: Blizzard's scroll list, FRV-27), Busy (the loader over a table that computes,
 -- FRV-406), Render, Frame. The files share their top-level locals as fields of FM.TableUI (T): each file
 -- takes what it needs from the files before it at its top and hands on what the files after it use at its end;
--- the window (T.frame) and the rows shown (T.rowsCache) change, so they are read as T fields where they are used.
+-- What exists once per list is a view (NewView below, FRV-805): its frame, the tab it shows, the rows, their place, the
+-- list and its size. The marketplace window is one (T.view); T.CreateView (ui/table/Frame.lua) makes another one on another
+-- parent frame, so two lists can show at once. No function reads a "current" view: one that only the table calls takes
+-- it first, one other files call takes it last and means the marketplace's without it, a row's button knows its own
+-- (T.ViewOf).
 -- Numbers come from trade/Calc.lua and refresh by themselves after every deep scan.
 -- Row tooltip = how a number was worked out. Click (at the AH) = its shopping list on the Buy tab (FRV-503; that tab
 -- hidden: searched in Blizzard's own window, FRV-738;
@@ -57,11 +61,30 @@ local LEVEL_MARK = " " .. LEVEL_ICON
 local INFO_COLOR = CreateColor and CreateColor(0.4, 0.75, 1) -- the light blue of the right-click hint
 local WHITE = "|cFFFFFFFF"
 
-T.frame = nil -- the window: CreateTable (ui/table/Frame.lua) makes it when it first opens
--- search = the search box's text per tab (FRV-26: a search typed on Craft no longer filters Farm); scroll = each tab's
--- place in its list (FRV-27, ui/table/List.lua)
-local view = { tab = "picks", search = {}, scroll = {} }
-T.rowsCache = nil -- filtered and sorted rows of the current tab
+-- A view (FRV-805), what the table keeps once per list:
+--   frame      what it is drawn on; the marketplace's window: CreateTable (ui/table/Frame.lua) makes it when it first opens
+--   tab        the id of the tab it shows (CurrentTab in ui/table/Rows.lua: that tab, or its list)
+--   search     the search box's text per tab (FRV-26: a search typed on Craft no longer filters Farm)
+--   scroll     each tab's place in its list (FRV-27, ui/table/List.lua)
+--   rowsCache  the filtered and sorted rows of its tab, nil: made again by the next draw
+--   list       the scroll list with its bar and what it holds (ui/table/List.lua)
+--   w, rows    its width and its number of rows; top, lineY, summaryY: its first row, the line above the header and the one
+--              above that, from the frame's top
+--   listW      the width of its list, false: as wide as the view; nil: as its tab has it in the marketplace (T.ListWidth)
+-- and what its draws remember: found, stale, waits, dropped, outliers, cols, iconRoom, layoutGen, filtersOpen, firstScanDue
+local function NewView(tab, geo)
+    local top = geo.top or TOP
+    local lineY = geo.lineY or (top + 24 - ROW_H / 2)
+    return { tab = tab, search = {}, scroll = {}, list = { elements = {} }, w = geo.w or W, rows = geo.rows or ROWS, top = top,
+        lineY = lineY, summaryY = geo.summaryY or (lineY - ROW_H), listW = geo.listW }
+end
+local view = NewView("picks", {}) -- the marketplace's
+T.views = { view } -- every view made
+
+-- The view a row's button belongs to (List.lua sets it when the button is made)
+function T.ViewOf(button)
+    return button.tableView or view
+end
 
 ---------------------------------------------------------------- formatting
 
@@ -197,7 +220,9 @@ end
 
 -- The width of a tab's list where a listings panel takes the right of the window: Buy (FRV-97) and Sell (FRV-734); nil:
 -- the list fills it
-function T.ListWidth(tab)
+function T.ListWidth(tab, v)
+    local own = (v or view).listW
+    if own ~= nil then return own or nil end
     return tab.buy and FM.BUY_LIST_W or tab.sell and FM.SELL_LIST_W or nil
 end
 
@@ -208,4 +233,4 @@ T.RED, T.YELLOW, T.BLUE, T.ORANGE, T.LEVEL_ICON, T.LEVEL_MARK = RED, YELLOW, BLU
 T.INFO_COLOR, T.WHITE, T.view, T.Money, T.P1g, T.Count, T.PPG_TIP = INFO_COLOR, WHITE, view, Money, P1g, Count, PPG_TIP
 T.PPH_TIP, T.MIN_TIP, T.ON_AH_TIP, T.PICK_ON_AH_TIP, T.C8_TIP = PPH_TIP, MIN_TIP, ON_AH_TIP, PICK_ON_AH_TIP, C8_TIP
 T.C24_TIP, T.LIST_TIP, T.Sold, T.Icon, T.IconText = C24_TIP, LIST_TIP, Sold, Icon, IconText
-T.QualityColor, T.ItemLink, T.Name = QualityColor, ItemLink, Name
+T.QualityColor, T.ItemLink, T.Name, T.NewView = QualityColor, ItemLink, Name, NewView
