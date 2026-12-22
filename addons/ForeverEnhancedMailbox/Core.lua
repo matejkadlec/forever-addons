@@ -278,31 +278,43 @@ function ns.ItemKey(mail, item)
         tostring(item.count) }, "\001")
 end
 
--- A target the run passes over: identical mails (the same AH sale or win) share a key, so the run counts, top down
--- among the mails that hold it, as many of them as it could not take in this pass (run.skip[key]) and passes over only
--- those; seen counts the mails of each key one walk through the inbox has met so far
-local function Passed(run, key, seen)
+-- The mails with the same sender and subject (a mail or a take of one)
+local function MailKey(mail)
+    return (mail.sender or "") .. "\001" .. (mail.subject or "")
+end
+
+-- Why this pass leaves a target alone, nil when it takes it. Identical mails (the same AH sale or win) share a key, so
+-- the run counts, top down among the mails that hold it, as many of them as it could not take in this pass
+-- (run.skip[key]) and passes over only those; seen counts the mails of each key one walk through the inbox has met.
+-- A selected mail is known by its entry (mail.selected), so there it is that mail's own target; and while the effect
+-- of one take is open (run.hold) every other target is "held": what changes in the inbox is then that take's doing,
+-- so the run never moves over to an identical mail that is not selected
+local function LeftAlone(run, mail, key, seen)
+    if not run then
+        return nil
+    end
+    local entry = run.mode == "selected" and mail.selected
+    if type(entry) == "table" then
+        local hold = run.hold
+        return run.dead[entry] and run.dead[entry][key] or run.passed[entry] and run.passed[entry][key]
+            or hold and not (hold.last.entry == entry and hold.last.key == key) and "held" or nil
+    end
     seen[key] = (seen[key] or 0) + 1
-    return run ~= nil and seen[key] <= (run.skip[key] or 0)
+    return seen[key] <= (run.skip[key] or 0) and (run.why[key] or "noeffect") or nil
 end
 
 -- Why the run does not take an item now, nil when it does: "unread" (the game has not named the item yet; the last
 -- pass takes it as it is), "failed" (the server refused it), "late" or "noeffect" (ns.Outcome)
 local function ItemLeft(run, mail, item, seen)
-    if not run then
-        return nil
-    end
-    if item.itemID == nil and not run.asTheyAre then
+    if run and item.itemID == nil and not run.asTheyAre then
         return "unread"
     end
-    local key = ns.ItemKey(mail, item)
-    return Passed(run, key, seen) and (run.why[key] or "noeffect") or nil
+    return LeftAlone(run, mail, ns.ItemKey(mail, item), seen)
 end
 
 -- The same for the money of a mail that has some
 local function MoneyLeft(run, mail, seen)
-    local key = ns.MoneyKey(mail)
-    return Passed(run, key, seen) and (run.why[key] or "noeffect") or nil
+    return LeftAlone(run, mail, ns.MoneyKey(mail), seen)
 end
 
 -- An attachment that fits whole into one stack the bags hold (room: item ID -> the largest room of one stack)
@@ -496,15 +508,15 @@ function ns.InTransit(snapshot)
     return snapshot.shown == 0 and snapshot.total > 0
 end
 
--- The days left of two readings are those of one mail (within SELECT_DRIFT)
-local function Near(a, b)
-    return type(a) == "number" and type(b) == "number" and math_abs(a - b) * 86400 <= ns.SELECT_DRIFT
+-- The days left of two readings are those of one mail (within drift seconds, SELECT_DRIFT without it)
+local function Near(a, b, drift)
+    return type(a) == "number" and type(b) == "number" and math_abs(a - b) * 86400 <= (drift or ns.SELECT_DRIFT)
 end
 
 -- The part of the identity a take does not change: sender, subject, COD and days left
-local function SameMail(entry, mail)
+local function SameMail(entry, mail, drift)
     return mail.sender == entry.sender and mail.subject == entry.subject and mail.cod == entry.cod
-        and Near(mail.daysLeft, entry.daysLeft)
+        and Near(mail.daysLeft, entry.daysLeft, drift)
 end
 
 -- The part a take changes: the money, the item count, the first item and its count
@@ -524,13 +536,15 @@ end
 -- Match the selection to the mails of the inbox: each entry, in the order they were ticked, to the selectable mail of
 -- its identity that no entry before it took, the nearest days left first; on a tie (two mails of one identity sent
 -- in the same moment) the mail nearest to where the entry's mail was seen last, so a tick on the lower of two such
--- mails stays on it and a run never moves over to the other. Returns mail -> entry
-function ns.MatchSelection(selection, mails)
+-- mails stays on it and a run never moves over to the other. drift: how many seconds the days left may differ, when
+-- not SELECT_DRIFT. Returns mail -> entry
+function ns.MatchSelection(selection, mails, drift)
     local byMail = {}
     for _, entry in ipairs(selection) do
         local best, bestGap, bestDistance
         for _, mail in ipairs(mails) do
-            if not byMail[mail] and ns.SelectBlock(mail) == nil and SameMail(entry, mail) and SameContent(entry, mail) then
+            if not byMail[mail] and ns.SelectBlock(mail) == nil and SameMail(entry, mail, drift)
+                and SameContent(entry, mail) then
                 local gap = math_abs(mail.daysLeft - entry.daysLeft)
                 local distance = IndexDistance(entry, mail)
                 if not best or gap < bestGap - TIE or (gap <= bestGap + TIE and distance < bestDistance) then
@@ -577,6 +591,17 @@ local function ShiftBelow(selection, index)
     end
 end
 
+-- A mail that holds what the entry's mail holds once a take from it worked: its money gone, or one item less
+local function After(entry, mail, kind)
+    if not (mail and SameMail(entry, mail)) then
+        return false
+    end
+    if kind == "money" then
+        return mail.money == 0 and mail.itemCount == entry.itemCount
+    end
+    return mail.money == entry.money and mail.itemCount == entry.itemCount - 1
+end
+
 -- After a take of a selected run worked: the entry follows its mail, found at the take's index or one above (a mail
 -- above it left) with its money gone (a money take) or one item less (an item take); it leaves the selection when
 -- that mail is empty or not found (the server removed it). An identical mail that moved up holds what ours held
@@ -585,19 +610,10 @@ end
 -- of ns.MatchSelection keeps each on its own mail and never moves it to an unselected twin below (FRV-363). Returns
 -- true when the entry stays
 function ns.FollowSelected(selection, entry, mails, last, shown)
-    local function After(mail)
-        if not (mail and SameMail(entry, mail)) then
-            return false
-        end
-        if last.kind == "money" then
-            return mail.money == 0 and mail.itemCount == entry.itemCount
-        end
-        return mail.money == entry.money and mail.itemCount == entry.itemCount - 1
-    end
     local found
-    if After(mails[last.index]) then
+    if After(entry, mails[last.index], last.kind) then
         found = mails[last.index]
-    elseif After(mails[last.index - 1]) then
+    elseif After(entry, mails[last.index - 1], last.kind) then
         found = mails[last.index - 1]
     end
     if type(shown) == "number" and type(last.shown) == "number" and shown < last.shown
@@ -675,21 +691,21 @@ end
 --   pass: the passes in a row that took nothing (0: the first one, or one that took something), at most #RETRY_WAITS
 --   skip: key -> how many mails of the key, top down, this pass passes over; why: key -> the last take's outcome
 --   expected: key -> what the inbox should list of the key (as ns.Listed gives it); template: key -> the last take of it
---   that showed no effect; entries: key -> the selection's entries of such takes (ns.CountLate)
+--   that showed no effect (ns.CountLate)
+--   Collect selected goes by the selection's entries (LeftAlone): passed: entry -> { key -> outcome } this pass passes
+--   over; hold: { last, tries, why } the take whose effect is still open, the only one tried until it is answered or
+--   given up; dead: entry -> { key -> outcome } given up after all its tries
+--   gave: the mails still in the inbox that gave something, each { index, group = its mail key } (CountTaken)
 --   asTheyAre: the last pass was reached, so attachments the game has not named are taken as they are from now on
 --   answers: what the answers were (/fem debug)
 function ns.NewRun(mode)
     return {
         mode = mode,
         gold = 0, items = 0, mails = 0, startMails = 0, steps = 0, stacked = 0, lists = 1,
-        pass = 0, skip = {}, why = {}, expected = {}, template = {}, entries = {},
+        pass = 0, skip = {}, why = {}, expected = {}, template = {},
+        passed = {}, hold = nil, dead = {}, gave = {},
         answers = { taken = 0, failed = 0, noeffect = 0, late = 0, slowest = 0, passes = 0 }
     }
-end
-
--- The mails with the same sender and subject
-local function MailKey(mail)
-    return (mail.sender or "") .. "\001" .. (mail.subject or "")
 end
 
 -- The targets the inbox lists: { count = { [key] = how many mails hold it }, unread = { [mail key] = attachments not
@@ -738,6 +754,14 @@ local function Gone(before, now)
     return before.count - now.count - math_max(0, now.unread - before.unread)
 end
 
+-- The same for a take of a selected run, by the header of its mail alone, whatever attachments of identical mails can be
+-- read meanwhile: a mail less when it held nothing else (no other take is open), else its content
+local function TakenFrom(last, snapshot)
+    local fewer = snapshot.shown < last.shown
+    return last.empties and fewer or After(last.entry, snapshot.mails[last.index], last.kind)
+        or fewer and After(last.entry, snapshot.mails[last.index - 1], last.kind)
+end
+
 -- Whether MAIL_SUCCESS or MAIL_FAILED with this item ID (nil without one) can be the answer to the take: one that names
 -- another item answers an earlier take
 function ns.IsAnswerTo(last, itemID)
@@ -761,7 +785,8 @@ end
 
 -- What the answer to a take was, read once the command is no longer pending:
 --   last: the step as it was called { kind = "money" | "item", index, slot, key, itemID, count, money, sender, subject,
---   shown, listed = ns.Listed before the call, moved = ns.OthersLeft since }; targets: ns.ListTargets now; snapshot: the inbox now; signals:
+--   shown, listed = ns.Listed before the call, empties = nothing else in the mail, entry = the selection's, moved =
+--   ns.OthersLeft since }; targets: ns.ListTargets now; snapshot: the inbox now; signals:
 --   { success = MAIL_SUCCESS came, failed = MAIL_FAILED came, moneyDelta = GetMoney() now less before }
 -- "success" (the inbox lists one such target less), "failed" (MAIL_FAILED), "late" (the game says it worked, the inbox
 -- still lists it), "noeffect" (nothing says anything). The last two are final only after LATE_WAIT
@@ -769,7 +794,7 @@ function ns.Outcome(last, targets, snapshot, signals)
     signals = signals or {}
     local worked = signals.success == true
         or (last.kind == "money" and type(signals.moneyDelta) == "number" and signals.moneyDelta > 0)
-    if targets and Gone(last.listed, ns.Listed(targets, last)) > 0 then
+    if targets and (Gone(last.listed, ns.Listed(targets, last)) > 0 or last.entry and TakenFrom(last, snapshot)) then
         return "success"
     end
     if signals.failed then
@@ -798,7 +823,18 @@ function ns.OthersLeft(run, targets, key)
     return false
 end
 
--- Count a take that worked: what was collected and from how many mails
+-- A mail at this index left the inbox: what the run keeps of the mails below it moves up one
+local function ShiftRun(run, index)
+    ShiftBelow(run.gave, index)
+    for _, last in pairs(run.template) do
+        if last.index > index then
+            last.index = last.index - 1
+        end
+    end
+end
+
+-- Count a take that worked: what was collected and from how many mails. A run may come back to a mail, so those that
+-- gave something and are still listed are kept with their index
 local function CountTaken(run, last, mailLeft)
     -- the inbox changed: what could not be taken gets all its passes again
     run.pass = 0
@@ -808,28 +844,58 @@ local function CountTaken(run, last, mailLeft)
     else
         run.items = run.items + 1
     end
-    local previous = run.lastMail
-    if not previous or previous.index ~= last.index or previous.sender ~= last.sender
-        or previous.subject ~= last.subject then
-        run.mails = run.mails + 1
+    local group, known = MailKey(last), nil
+    for i, mail in ipairs(run.gave) do
+        if mail.index == last.index and mail.group == group then
+            known = i
+            break
+        end
     end
-    -- a mail that left the inbox makes the next one at its index a new mail
+    if not known then
+        run.mails = run.mails + 1
+        known = #run.gave + 1
+        run.gave[known] = { index = last.index, group = group }
+    end
     if mailLeft then
-        run.lastMail = nil
-    else
-        run.lastMail = { index = last.index, sender = last.sender, subject = last.subject }
+        table_remove(run.gave, known)
+        ShiftRun(run, last.index)
     end
 end
 
--- Take the selection's entry of a take out of those kept for its key (true when it was there)
-local function DropEntry(entries, entry)
-    for i, other in ipairs(entries or {}) do
-        if other == entry then
-            table_remove(entries, i)
-            return true
-        end
+-- Give up the take that is held (it had all its tries, none is possible any more, or the run ends): the other targets
+-- are tried without it. Returns true when there was one
+function ns.GiveUp(run)
+    local hold = run.hold
+    if not hold then
+        return false
     end
-    return false
+    local entry = hold.last.entry
+    run.dead[entry] = run.dead[entry] or {}
+    run.dead[entry][hold.last.key] = hold.why
+    run.hold = nil
+    run.pass = 0
+    return true
+end
+
+-- A take of a selected mail that did not work. Refused: the server did not take it, it is tried again in the next pass.
+-- No effect: its target may still leave, so it is held (LeftAlone) until it does or all its tries are over. Each target
+-- is given up at most once, so the passes that starts again come to an end
+local function RecordSelected(run, last, outcome)
+    local entry = last.entry
+    run.passed[entry] = run.passed[entry] or {}
+    run.passed[entry][last.key] = outcome
+    if not run.hold then
+        if outcome == "failed" then
+            return
+        end
+        run.hold = { tries = 0 }
+        run.pass = 0
+    end
+    local hold = run.hold
+    hold.last, hold.why, hold.tries = last, outcome, hold.tries + 1
+    if hold.tries > #ns.RETRY_WAITS then
+        ns.GiveUp(run)
+    end
 end
 
 -- Count a step's answer into the run. A target that was not taken is passed over for this pass, alone: the mails below
@@ -838,47 +904,48 @@ function ns.RecordOutcome(run, last, outcome, mailLeft)
     local key = last.key
     if outcome == "success" then
         CountTaken(run, last, mailLeft)
+        -- (a selected run: the only one that was open)
+        run.hold = nil
         if run.expected[key] then
             run.expected[key].count = run.expected[key].count - 1
         end
-        DropEntry(run.entries[key], last.entry)
         return
     end
     run.answers[outcome] = run.answers[outcome] + 1
+    if last.entry then
+        RecordSelected(run, last, outcome)
+        return
+    end
     run.skip[key] = (run.skip[key] or 0) + 1
     run.why[key] = outcome
-    if last.listed then
+    -- (what the server refused at its first try cannot leave by a take of ours)
+    if outcome ~= "failed" or run.expected[key] then
         run.expected[key], run.template[key] = last.listed, last
-        if last.entry then
-            local entries = run.entries[key] or {}
-            run.entries[key] = entries
-            DropEntry(entries, last.entry)
-            entries[#entries + 1] = last.entry
-        end
     end
 end
 
 -- Takes that showed no effect in time and left the inbox since: they are counted as taken, and as many mails less are
--- passed over, so no identical mail is left in their place. Returns them, each as a take { kind, index, shown, entry, ...}
-function ns.CountLate(run, targets, shownBefore)
+-- passed over, so no identical mail is left in their place. removed: how many mails left the inbox since the last look,
+-- without the current take's own. Returns them
+function ns.CountLate(run, targets, snapshot, removed)
     local gone = {}
     if not targets then
         return gone
     end
+    if run.hold and TakenFrom(run.hold.last, snapshot) then
+        gone[1] = run.hold.last
+        run.hold = nil
+    end
     for key, expected in pairs(run.expected) do
-        local last = run.template[key]
-        local listed = ns.Listed(targets, last)
+        local listed = ns.Listed(targets, run.template[key])
         for _ = 1, Gone(expected, listed) do
-            local entry = table_remove(run.entries[key] or {}, 1)
-            gone[#gone + 1] = { kind = last.kind, key = key, index = entry and entry.index or last.index, at = last.at,
-                sender = last.sender, subject = last.subject, money = last.money, itemID = last.itemID,
-                topUp = last.topUp, shown = shownBefore or last.shown, entry = entry }
+            gone[#gone + 1] = run.template[key]
             run.skip[key] = math_max(0, (run.skip[key] or 0) - 1)
         end
         run.expected[key] = listed
     end
-    for _, last in ipairs(gone) do
-        CountTaken(run, last, true)
+    for i, last in ipairs(gone) do
+        CountTaken(run, last, i <= removed)
         run.answers.late = run.answers.late + 1
     end
     return gone
@@ -911,13 +978,19 @@ function ns.RetryWait(run, snapshot, freeSlots, keep, room)
         return nil
     end
     local look = ns.NewRun(run.mode)
-    look.kinds, look.asTheyAre = run.kinds, run.asTheyAre
+    look.kinds, look.asTheyAre, look.hold, look.dead = run.kinds, run.asTheyAre, run.hold, run.dead
     local step = ns.NextStep(snapshot, run.mode, look, freeSlots, keep, room)
-    if step.action == "money" or step.action == "item"
+    -- (a held take that cannot be tried now, at the bag limit say, may still show its effect)
+    if step.action == "money" or step.action == "item" or run.hold
         or (step.action == "done" and ns.Unread(snapshot, run.mode, run) > 0) then
         return wait
     end
     return nil, step.action == "bags"
+end
+
+-- Everything this pass passed over may be tried again
+function ns.ClearPass(run)
+    run.skip, run.passed = {}, {}
 end
 
 -- Start the next pass: everything left is tried again
@@ -927,7 +1000,7 @@ function ns.NextPass(run)
     if run.pass >= #ns.RETRY_WAITS then
         run.asTheyAre = true
     end
-    run.skip = {}
+    ns.ClearPass(run)
 end
 
 -- What the run could not take in the end, per key (an automatic run does not start for these alone)

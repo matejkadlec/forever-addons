@@ -921,6 +921,123 @@ H.test("Collect selected: a take that shows late never moves on to a twin that i
     end
 end)
 
+-- Tick the mails at these rows of the first page
+local function TickRows(env, rows)
+    for _, row in ipairs(rows) do
+        local box = env["ForeverEnhancedMailboxSelect" .. row]
+        box:SetChecked(true)
+        box.scripts.OnClick(box)
+    end
+end
+
+H.test("Collect selected with unselected twins between: late answers and a refusal take only the selected ones",
+    function()
+    for name, case in pairs({ both = { late = { 3, 3 } }, says = { late = { 3, 3 }, says = true },
+        refused = { late = { [2] = 3 }, refuse = 1 }, long = { late = { 5 } } }) do
+        local mails = Hats(5)
+        for i, mail in ipairs(mails) do mail.number = i end
+        local ns, env, seen = Load({ free = 40, mails = mails })
+        TickRows(env, { 2, 4 })
+        for number, after in pairs(case.late) do env.lateTakes[number] = { after = after, says = case.says } end
+        if case.refuse then env.refuse[case.refuse] = true end
+        ns.Start("selected")
+        Run(ns, env)
+        local left = {}
+        for i, mail in ipairs(env.mails) do left[i] = mail.number end
+        H.same(left, { 1, 3, 5 }, name .. ": the three not selected are left")
+        H.same(Summaries(env), { "[FEM] Collected 2 items from 2 selected mails." }, name .. ": chat")
+        H.eq(#seen.violations, 0, name .. ": violations")
+    end
+end)
+
+H.test("Collect selected: a mail with five items, one of them shown late, is emptied", function()
+    for _, after in ipairs({ 1.5, 3, 5 }) do
+        for number = 1, 5 do
+            local items = {}
+            for slot = 1, 5 do items[slot] = { itemID = 100 + slot } end
+            local ns, env = Load({ free = 40, mails = { Mail({ subject = "Five", money = 100, items = items }),
+                Mail({ subject = "Other", items = { [1] = { itemID = 200 } } }) } })
+            TickRows(env, { 1 })
+            env.lateTakes[number] = { after = after }
+            ns.Start("selected")
+            Run(ns, env)
+            local name = after .. " s, take " .. number
+            H.eq(#env.mails, 1, name .. ": the mail left")
+            H.same(Summaries(env), { "[FEM] Collected 1s and 5 items from 1 selected mail." }, name .. ": chat")
+        end
+    end
+end)
+
+H.test("Collect selected: an item without effect at the bag limit does not keep the gold of mails like it back", function()
+    local function Both(number)
+        return Mail({ subject = "Both", money = 100 * number, items = { [1] = { itemID = 100 + number } } })
+    end
+    local mails = { Mail({ subject = "Both", items = { [2] = { itemID = 300 } }, stuck = true }), Both(1), Both(2) }
+    local ns, env = Load({ free = 6, mails = mails })
+    ns.SetKeep(5)
+    TickRows(env, { 1, 2, 3 })
+    ns.Start("selected")
+    -- the last free slot above the limit goes while it waits for the stuck item
+    Run(ns, env, 2.8, true)
+    env.free = 5
+    Run(ns, env)
+    H.eq(ns.IsRunning(), false, "ended")
+    H.eq(env.mails[2].money + env.mails[3].money, 0, "the gold of both came")
+    H.eq(env.free, 5, "the slots stay free")
+end)
+
+H.test("Collect selected stopped while a take is open: only that mail had no effect, the others just were not reached",
+    function()
+    local mails = Hats(3)
+    mails[2].stuck = true
+    local ns, env = Load({ mails = mails })
+    TickRows(env, { 2, 3 })
+    ns.Start("selected")
+    Run(ns, env, 4, true)
+    H.eq(ns.IsRunning(), true, "still trying")
+    Slash(env, "stop")
+    H.eq(#env.mails, 3, "nothing taken")
+    Slash(env, "debug")
+    H.eq(#Printed(env, "last run: slot 1: taking it had no effect"), 1, "the open one")
+    H.eq(#Printed(env, "last run: slot 1: the run ended first"), 1, "the other one")
+    H.eq(#Printed(env, "last run: not selected"), 1, "the one not ticked")
+end)
+
+H.test("a mail the run comes back to counts once", function()
+    -- slot 2 of the first mail is refused once, then taken in the next pass, after the second mail
+    local ns, env = Load({ free = 40, mails = {
+        Mail({ subject = "Two", items = { [1] = { itemID = 1 }, [2] = { itemID = 2 } } }),
+        Mail({ subject = "One", items = { [1] = { itemID = 3 } } }) } })
+    env.refuse[1] = true
+    ns.Start("items")
+    Run(ns, env)
+    H.same(Summaries(env), { "[FEM] Collected 3 items from 2 mails." }, "refused once")
+    -- the same with an answer that shows late, and with the money of the mail
+    ns, env = Load({ free = 40, mails = {
+        Mail({ subject = "Two", money = 100, items = { [1] = { itemID = 1 }, [2] = { itemID = 2 } } }),
+        Mail({ subject = "One", items = { [1] = { itemID = 3 } } }) } })
+    env.lateTakes[1] = { after = 3 }
+    ns.Start("all")
+    Run(ns, env)
+    H.same(Summaries(env), { "[FEM] Collected 1s and 3 items from 2 mails." }, "shown late")
+end)
+
+H.test("/fem debug still knows why a mail was left when the inbox lists it again much later", function()
+    local mails = Hats(1)
+    mails[1].refused = true
+    mails[1].days = 20
+    local ns, env = Load({ mails = mails })
+    ns.Start("items")
+    Run(ns, env)
+    env.clock = env.clock + 1800
+    for _, days in ipairs({ 20, 20 - 1800 / 86400 }) do
+        env.mails[1].days = days
+        env.printed = {}
+        Slash(env, "debug")
+        H.eq(#Printed(env, "last run: slot 1: the server refused it"), 1, "the reason, days left " .. days)
+    end
+end)
+
 H.test("/fem debug says for each mail left why the last run left it, and what its answers were", function()
     local mails = { Mail({ subject = "Refused", days = 28, items = { [1] = { itemID = 1 } }, refused = true }),
         Mail({ subject = "Stuck", days = 27, items = { [2] = { itemID = 2 } }, stuck = true }),
