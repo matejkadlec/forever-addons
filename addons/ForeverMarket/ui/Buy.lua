@@ -1358,6 +1358,53 @@ local function PickRecent(f, search)
     Submit(f)
 end
 
+-- A term sent to Auctionator's search as its text and units: a string, whose filters stand after its first ";", or a table with
+-- searchString and quantity; nil for one without text
+local function SentTerm(term)
+    local text, units = term, nil
+    if type(term) == "table" then text, units = term.searchString, term.quantity end
+    if type(text) ~= "string" then return nil end
+    text = strtrim(text:match("^[^;]*")):gsub('^"(.*)"$', "%1")
+    return text ~= "" and text or nil, IsNumber(units) and units >= 1 and math_floor(units) or nil
+end
+
+-- What another AddOn sent to Auctionator's search while Auctionator's tabs are hidden (FRV-812, hooked in
+-- scan/Auctionator.lua): the terms that are an item's exact name as the Selection list, named after the caller; a term that is
+-- none is searched by its text when it is the only one, else left out, and the bar says how many. False when nothing shows;
+-- with FM Buy hidden the chat says so
+function FM.BuyShowSent(caller, terms)
+    if not (FM.AHTheirsHidden and FM.AHTheirsHidden()) or not FM.ahOpen then return false end
+    local sent, texts = {}, {}
+    for _, term in ipairs(type(terms) == "table" and terms or {}) do
+        local text, units = SentTerm(term)
+        sent[#sent + 1] = { text = text, need = units }
+        texts[#texts + 1] = text
+    end
+    if not texts[1] then return false end
+    if CannotShow() then
+        FM.TableHiddenLine("buy")
+        return false
+    end
+    local items = FM.BuyNamedItems(texts)
+    local keys, out = {}, 0
+    for _, s in ipairs(sent) do
+        local key = s.text and items[string.lower(s.text)]
+        if key then keys[#keys + 1] = { key = key, need = s.need } else out = out + 1 end
+    end
+    if not keys[1] and not sent[2] then
+        ShowOn("search")
+        PickRecent(U.frame, texts[1])
+        return true
+    end
+    FM.BuyShowSelection(type(caller) == "string" and caller or "Another AddOn", keys)
+    if out > 0 then
+        U.said = { t = GetTime(), text = ORANGE .. Count(out) .. " of " .. Count(#sent) .. " searches left out: "
+            .. (out == 1 and "it names" or "they name") .. " no single item|r" }
+        UpdateBar()
+    end
+    return true
+end
+
 -- The category menu: "All categories", then Blizzard's with their subcategories as submenus; each can be chosen itself
 local function CategoryMenu(root)
     local function IsSelected(path)

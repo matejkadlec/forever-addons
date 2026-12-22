@@ -720,3 +720,16 @@ H.test("auctions: a sort saved before the default sort changed goes once; one sa
     H.same(FM.TableSortOf("auctions").list, { { col = 3, desc = false } }, "kept")
     H.eq(FM.GetSettings().tableSort.auctions.v, 2, "with the tab's sort version")
 end)
+
+H.test("auctions: the tooltip names the starting bid the read told; the row's price stays the buyout (FRV-810)", function()
+    local FM, env, r = Load()
+    Read(env, r, 30, { { 1, SWORD, 1, 1500, "a", 80000 }, { 2, SWORD, 1, 1600, "a", 80000 } })
+    r.owned.Tester.starts = B(1) .. "=" .. B(700)
+    local function Lines(id)
+        local tip = Tip()
+        FM.AuctionsTooltipLines(tip, ByAid(FM)[B(id)])
+        return tip
+    end
+    H.same({ Has(Lines(1), "Starting bid"), Has(Lines(1), Plain(FM.FormatMoney(700))), ByAid(FM)[B(1)].unit }, { true, true, 1500 }, "with one")
+    H.eq(Has(Lines(2), "Starting bid"), false, "without")
+end)

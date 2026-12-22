@@ -4116,7 +4116,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     "Undercut scan when the AH opens" (`undercutOnOpen`, on), "Check the plan's flips at the AH" (`flipCheck`, on; 1.188,
     FRV-729: off, `FM.FlipCheckTick` asks for nothing), "Show the FM: buttons on the Auction House window"
     (`ahButtons`, on), "Open the marketplace when the AH opens" (`openWithAH`, off) and under it "Close it with the AH"
-    (`closeWithAH`, off; those but the flips' 1.173, FRV-596); *Auto-refresh triggers* (on Picks until 1.198, FRV-765)
+    (`closeWithAH`, off; those but the flips' 1.173, FRV-596), "Open the Auction House on" (`ahOpensOn`, 1.219, FRV-809:
+    Blizzard's Buy, FM Buy, FM Sell, FM Auctions; a tab off in Settings > Tabs is greyed there and the AH then opens on
+    Blizzard's Buy, all of it greyed while Auctionator's tabs are used); *Auto-refresh triggers* (on Picks until 1.198, FRV-765)
     "Auto-refresh", the title bar's checkbox once more, and its ten triggers (the table under Auto-refresh, Picks);
     *Keybinds* the clicks on the marketplace's rows (`clicks`,
     1.182, FRV-710, see The clicks on a row); *Windows* "Marketplace
@@ -4130,7 +4132,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     item tooltips", `tooltip`, there until 1.150)
   * **Marketplace**: *Table* "Hide outlier rows (Craft, Flip)" (`tableNoOutliers`; "Input tooltips only while Shift is held",
     `tableShiftTips`, here until 1.150; "Ctrl+Alt+click an item: find it in the Items tab", `databaseClick`, until 1.197: now an
-    Inventory action of General > Keybinds), ""Sell tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
+    Inventory action of General > Keybinds), ""Sell tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab), "Starting bid on the Sell tab" (`tableSellBid`, off, 1.219, FRV-810, see Sell tab); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
     when "Profitable" is checked' and "Min. Flip profit", each "[x] [10] % of what one item costs"
     (`tableMinCraftPctOn`, `tableMinCraftPct` / `tableMinFlip...`, 0 to 999), "[ ] [g] [s] [c] per item"
     (`...AmountOn`, `...Amount`) and "When both are checked:" Min. higher value / Min. lower value / Min. sum of values
@@ -4744,7 +4746,11 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
 What to buy, with live prices that stay while you buy: since 1.217 (FRV-806) the tab "FM Buy" of the Auction House
 window (`ui/ah/BuyPage.lua`, a view of the marketplace's table), until 1.216 the first tab of the marketplace's Auction
 House group; below still "the Buy tab". With "Use Auctionator tabs on the auction house" (FRV-807) it is hidden and
-a row's click searches on Auctionator's Shopping tab. The design is the analysis FRV-493's (the maintainer uses only Auctionator's Shopping tab); nothing of
+a row's click searches on Auctionator's Shopping tab. While Auctionator's tabs are hidden, what another AddOn sends to its
+public searches (`Auctionator.API.v1.MultiSearch`, `MultiSearchExact`, `MultiSearchAdvanced`; hooked, 1.219, FRV-812) shows
+here (`FM.BuyShowSent`): the terms that are an item's exact name on the Selection list, named after the caller, a term's
+quantity as its Need; a single term that is none is searched by its text, of several the bar says how many were left out.
+The design is the analysis FRV-493's (the maintainer uses only Auctionator's Shopping tab); nothing of
 Auctionator's code is used. `trade/Buy.lua` holds the lists, the name search, the browse query, the history, the bar's
 numbers and the order of Check all; `ui/Buy.lua` the tab's columns, rows, row tooltip, texts, filter-row controls, the
 listings panel and the bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the
@@ -5096,7 +5102,8 @@ them).
   (1.182.2, FRV-726)
 * **The calls**, from the button's `OnClick` only, never from a timer or an event and never in combat:
   `C_AuctionHouse.PostCommodity(location, duration, units, unitPrice)` for a commodity, `PostItem(location, duration,
-  units, nil, buyout per item)` for anything else (`GetItemCommodityStatus` of the first stack's
+  units, bid, buyout per item)` for anything else (bid: nil, or with "Starting bid on the Sell tab" on what the bar's
+  Bid box holds, 1.219, FRV-810: 1c to under the price, else Post says why; `GetItemCommodityStatus` of the first stack's
   `ItemLocation:CreateFromBagAndSlot`, `IsSellItemValid(location, false)`). When it returns `needsConfirmation` the
   button reads "Confirm" and the next click calls `ConfirmPostCommodity` / `ConfirmPostItem` with the same arguments
   (1.72.3: only while that bag slot still holds the item with its units, `C_Item.DoesItemExist` / `C_Item.GetItemID` /
@@ -7167,7 +7174,7 @@ Picks skip).
   nameless one logged first, the second goes and the first gets its name; lines sent in the same minute pair first,
   then lines a minute apart; `mailSeen` is made again from the mended log. A bucket that 1.38.0 to 1.38.2 mended
   keeps its log and only gets its `mailSeen` made again
-* `owned[char]` = `{ t, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2, full, bonus, q, bids }`: status `s` = sold, its
+* `owned[char]` = `{ t, list = "aid:key:qty:buyout:status:secondsLeft,...", v = 2, full, bonus, q, bids, starts }`: status `s` = sold, its
   mail not sent yet (a stack sold in parts: a sold row per part, all with the auction's ID, next to its running
   rest); `v = 2` (1.38): a sold row's buyout per unit, like a running row's (lists without `v` hold the sale's total
   there); `full` (1.38.5): what `C_AuctionHouse.HasFullOwnedAuctionResults()` said of the list, 1 complete, 0 taken
@@ -7175,7 +7182,8 @@ Picks skip).
   "of the ..." of each running auction whose link was loaded (its sorted bonus IDs, "" for none); `q` (1.132,
   FRV-470) = when the last query of the list went out before it was read (0: none this session, missing before
   1.132); `bids` (1.210.5, FRV-755) = `aid,...`: the running auctions without a buyout, whose row holds the bid (missing
-  without any); secondsLeft 0 = the client did not tell
+  without any); `starts` (1.219, FRV-810) = `aid=bid,...`: the starting bid of each running auction with a buyout and no
+  bidder yet (missing without any); secondsLeft 0 = the client did not tell
 * `mailTakes` (1.39.1, FRV-108) `{ since, calls, ah, logged, gone }`: what the reads at the take-out calls saw since
   the first one, for checking in game that a call still finds its mail listed: the calls with the mailbox open, those
   on an AH mail, the AH mails first logged by the read at their own call, and the calls whose mail had already left the

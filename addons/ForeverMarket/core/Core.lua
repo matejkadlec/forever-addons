@@ -140,6 +140,7 @@ FM.DEFAULTS = {
                             -- a saved true stays)
     tableSellLength = "auto", -- "Sell tab length" (FRV-599): what the Sell tab's Length starts at, "auto" (2 or 8 hours by
                               -- the rule of FM.ListingLength; FM.SellLength), "2", "8" or "24" hours
+    tableSellBid = false, -- "Starting bid on the Sell tab" (FRV-810): the post bar has a Bid box for an item sold per auction
     -- Settings > Tooltips (FRV-546): the marketplace's row tooltips, account-wide (ui/RowTips.lua FM.RowTipView)
     rowTips = true, -- "Enable row tooltips": off, no row tooltip on any tab (a sticky window still opens)
     rowTipSections = {}, -- [tabId][sectionId] = true / false: only the switches you changed; a missing one reads the
@@ -174,6 +175,7 @@ FM.DEFAULTS = {
     tableTabs = {},
     -- "Use Auctionator tabs on the auction house" (FRV-807): Auctionator's tabs in the Auction House window in place of ours
     useAuctionatorTabs = false,
+    ahOpensOn = "blizzard", -- "Open the Auction House on" (FRV-809): "blizzard" (its Buy page), "buy", "sell" or "auctions"
     -- Settings > Tabs > Tab buttons (FRV-332): the tab buttons' size and their labels' font, "tiny", "small", "medium"
     -- (today's look), "large" or "giant" (ui/table/Tabs.lua TAB_STRIP.sizes; a font too large for its tab is never drawn)
     tableTabSize = "medium",
@@ -461,6 +463,7 @@ FM.SETTING_CHOICES = {
     snipeOfferChannel = CHANNEL_SET, snipePurchaseChannel = CHANNEL_SET,
     tableSellLength = { auto = true, ["2"] = true, ["8"] = true, ["24"] = true },
     dateFormat = { auto = true, mdy = true, dmy = true, ymd = true },
+    ahOpensOn = { blizzard = true, buy = true, sell = true, auctions = true },
 }
 for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do FM.SETTING_CHOICES["snipeThr" .. section.id .. "Logic"] = FM.MIN_LOGIC end
 
@@ -1207,6 +1210,14 @@ end
 function FM.AHTabOn(id)
     if FM.MarketEnabled and not FM.MarketEnabled() or FM.UseAuctionatorTabs() then return false end
     return not FM.TableTabChecked or FM.TableTabChecked(id)
+end
+
+-- The tab of ours the Auction House window opens on (FRV-809, Settings > General), nil for Blizzard's Buy: the choice, or
+-- because the chosen tab does not show now
+function FM.AHOpensOn()
+    local id = FM.GetSettings().ahOpensOn
+    if type(id) ~= "string" or id == "blizzard" or not FM.AHTabOn(id) then return nil end
+    return id
 end
 
 -- Whether the FM Buy tab is there: a click on a row opens it at the AH (ui/table/Actions.lua), without it Auctionator or

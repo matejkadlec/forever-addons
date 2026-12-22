@@ -70,6 +70,8 @@ local LENGTHS = { 2, 3, 1 } -- the length menu: 8h, 24h, 2h
 local PAGE_WAIT = 3       -- seconds Blizzard's Sell page has for its answer before the tab checks the price itself (FRV-733)
 local MOVED_WAIT = 0.5    -- seconds Post takes no click after an answer changed its price
 local PRICE_NAME = "ForeverMarketSellPrice" -- MoneyInputFrameTemplate names its boxes after its frame
+local BID_NAME = "ForeverMarketSellBid"
+local BID_LINE_X = 226 -- the message's left edge right of the Bid box (label, 10 px and the boxes, 186 px)
 
 -- FM Sell's page: its view (nil before the first Auction House), and whether it shows
 local function Page()
@@ -556,8 +558,13 @@ local function MaxUnits(id, loc)
     return n
 end
 
--- The form of the selected row: all units, List at, its length; a price typed (priceSet) and a length chosen (lengthSet)
--- keep until another row
+-- Whether the bar has a Bid box for an item of this kind ("i": sold per auction; FRV-810, Settings > Marketplace)
+local function TakesBid(kind)
+    return kind == "i" and FM.GetSettings().tableSellBid == true
+end
+
+-- The form of the selected row: all units, List at, its length; a price typed (priceSet), a length chosen (lengthSet) and a
+-- starting bid typed (bid, nil: none) keep until another row
 local function FillForm(row)
     local form = S.form
     local length = FM.GetSettings().tableSellLength
@@ -576,14 +583,14 @@ local function FillForm(row)
     -- new price or a change of the bags must not move it)
     local pending = S.confirm or S.post
     if pending and pending.id == row.id then
-        form.units, form.price, form.duration = pending.units, pending.price, pending.duration
+        form.units, form.price, form.duration, form.bid = pending.units, pending.price, pending.duration, pending.bid
         return form
     end
     -- a variant whose name is not loaded: the price belongs to the stack it was typed for; another one first (bags sorted,
     -- the stack posted) starts the form again (review round 6 of PR 100)
     local first = row.variants and row.slots[1] or nil
     if first and not (form.link and SameVariant(first.link, form.link)) then
-        form.link, form.price, form.priceSet = first.link, nil, nil
+        form.link, form.price, form.priceSet, form.bid = first.link, nil, nil, nil
         form.units = math_min(row.units, MaxUnits(row.id, Location(row.id)))
         S.armed = nil
     end
@@ -657,6 +664,9 @@ local function PostState()
     if kind == "i" and price < SINGLE_FLOOR then
         return "off", "Post", "An item that does not stack needs at least 1s: the AH drops a cheaper post."
     end
+    local bid = TakesBid(kind) and form.bid or nil
+    if bid and bid < 1 then return "off", "Post", "Bid: at least 1c, or empty." end
+    if bid and bid >= price then return "off", "Post", "Bid: less than the price." end
     local vendor = VendorPays(key)
     if vendor and price * (1 - CUT) < vendor then
         return "off", "Post", "A vendor pays more: " .. FM.FormatMoney(vendor) .. " per unit after the 5% cut."
@@ -666,7 +676,7 @@ local function PostState()
     if deposit and gold and deposit > gold then return "off", "Post", "Not enough gold for the deposit (" .. FM.FormatMoney(deposit) .. ")." end
     local cheapest = row.cheapest
     local armed = S.armed
-    armed = armed and armed.id == id and armed.price == price and armed.units == units and armed.duration == duration
+    armed = armed and armed.id == id and armed.price == price and armed.units == units and armed.duration == duration and armed.bid == bid
         and GetTime() - armed.at < ARM_WAIT
     if IsNumber(cheapest) and price < LOW_SHARE * cheapest then
         if armed then
@@ -809,6 +819,7 @@ local function UpdateBar()
     local form = row and FillForm(row) or nil
     bar.title:SetText(row and QualityName(row.key, row.name) or (GREY .. "No row selected|r"))
     local deposit, get, profit
+    local takesBid = false
     if form then
         -- (a box with the cursor keeps what you type only while the form holds it: another row or a stack that shrank shows
         -- the units Post would take)
@@ -821,7 +832,13 @@ local function UpdateBar()
             money.Write(bar.price, form.price or 0)
         end
         local loc = Location(id)
-        deposit, get, profit = BarNumbers(form, Kind(row.key, loc) or row.kind, loc)
+        local itemKind = Kind(row.key, loc) or row.kind
+        deposit, get, profit = BarNumbers(form, itemKind, loc)
+        takesBid = TakesBid(itemKind) and money ~= nil
+        -- (what you type is the form's at once; an empty box is no bid, a typed 0 one that is refused)
+        if takesBid and (money.Read(bar.bid) ~= (form.bid or 0) or not form.bid and not money.Empty(bar.bid)) then
+            money.Write(bar.bid, form.bid or 0)
+        end
     else
         bar.units:SetText("")
     end
@@ -832,6 +849,10 @@ local function UpdateBar()
     local open = form ~= nil and not S.post and not S.confirm
     for _, w in ipairs({ bar.units, bar.max, bar.length }) do w:SetEnabled(open) end
     if FM.MoneyInput then FM.MoneyInput.Enabled(bar.price, open) end
+    bar.bidLabel:SetShown(takesBid)
+    bar.bid:SetShown(takesBid)
+    if takesBid then FM.MoneyInput.Enabled(bar.bid, open) end
+    bar.line:SetPoint("LEFT", bar, "TOPLEFT", takesBid and BID_LINE_X or 4, -33) -- (right of the Bid box)
     if bar.length.GenerateMenu then bar.length:GenerateMenu() end
     local kind, label, why = PostState()
     S.shown = form and (kind == "post" or kind == "armed") and { id = id, price = form.price, duration = form.duration } or nil
@@ -1005,8 +1026,8 @@ local function PostEnded(ok, why)
     -- have failed after its first ones
     if ok or (p.created or 0) > 0 then FM.OwnPosted(p.key, p.bonus, p.price) end
     if ok then
-        Note(string_format("Posted %s %s at %s for %s.", FM.FormatCount(p.units), p.name, FM.FormatMoney(p.price),
-            Hours(p.duration)), GREEN)
+        Note(string_format("Posted %s %s at %s%s for %s.", FM.FormatCount(p.units), p.name, FM.FormatMoney(p.price),
+            p.bid and (", bids from " .. FM.FormatMoney(p.bid)) or "", Hours(p.duration)), GREEN)
         S.holdings = nil
         SelectNext(p)
     else
@@ -1037,7 +1058,8 @@ local function PostClicked()
     end
     if kind == "armed" then
         local form = S.form
-        S.armed = { id = id, price = form.price, units = form.units, duration = form.duration, at = GetTime() }
+        S.armed = { id = id, price = form.price, units = form.units, duration = form.duration,
+            bid = TakesBid(Kind(form.key, Location(id))) and form.bid or nil, at = GetTime() }
         UpdateBar()
         return
     end
@@ -1092,11 +1114,12 @@ local function PostClicked()
     end
     local itemKind = Kind(key, loc)
     local units = math_min(form.units, MaxUnits(id, loc))
+    local bid = TakesBid(itemKind) and form.bid or nil
     local args, n, fn
     if itemKind == "c" then
         args, n, fn = { loc, form.duration, units, form.price }, 4, ah.PostCommodity
     else
-        args, n, fn = { loc, form.duration, units, nil, form.price }, 5, ah.PostItem
+        args, n, fn = { loc, form.duration, units, bid, form.price }, 5, ah.PostItem
     end
     S.armed = nil
     S.posting = true -- the warning event may come during the call itself
@@ -1109,7 +1132,7 @@ local function PostClicked()
     end
     local after, before = Neighbours(id)
     local post = { id = id, key = key, bonus = held.variants and held.bonus or nil, name = name, after = after, before = before, link = variantLink, bag = stack.bag, slot = stack.slot,
-        kind = itemKind, args = args, n = n, units = units, price = form.price, duration = form.duration,
+        kind = itemKind, args = args, n = n, units = units, price = form.price, duration = form.duration, bid = bid,
         at = GetTime(), created = 0, total = itemKind == "i" and units or 1 }
     if needs then
         S.confirm = post -- the next click confirms it; Blizzard's popup for it is hidden when it comes
@@ -1132,7 +1155,8 @@ end
 
 -- The bar under the list (geo: x, y of its top left in the table frame, w): line 1 the item, Units with its box and Max,
 -- Price, Length and the button, line 2 what the button does or the last post's message, right of it Deposit, You get and
--- Profit of what line 1 holds (FRV-731). Its parts fill the 762 px of FM Sell's page (FRV-808)
+-- Profit of what line 1 holds (FRV-731). Its parts fill the 762 px of FM Sell's page (FRV-808). With the starting bid on
+-- (FRV-810) line 2 of an item sold per auction starts with the Bid box, the message right of it
 function FM.SellCreateBar(f, geo)
     local bar = CreateFrame("Frame", nil, f)
     bar:SetPoint("TOPLEFT", f, "TOPLEFT", geo.x, geo.y)
@@ -1195,6 +1219,27 @@ function FM.SellCreateBar(f, geo)
         end)
     end
     bar.price = price
+
+    local bidLabel = Text(bar, "GameFontNormalSmall")
+    bidLabel:SetText("Bid")
+    bidLabel:SetPoint("LEFT", bar, "TOPLEFT", 4, -33)
+    bar.bidLabel = bidLabel
+    local bid = CreateFrame("Frame", BID_NAME, bar, "MoneyInputFrameTemplate")
+    bid:SetPoint("LEFT", bidLabel, "RIGHT", 10, 0)
+    if MoneyInputFrame_SetOnValueChangedFunc then
+        MoneyInputFrame_SetOnValueChangedFunc(bid, function()
+            if not S.form or not FM.MoneyInput or not bid:IsShown() then return end
+            -- (also called for what UpdateBar writes: the form holds that already)
+            local value = nil
+            if not FM.MoneyInput.Empty(bid) then value = FM.MoneyInput.Read(bid) end
+            if value == S.form.bid then return end
+            S.form.bid, S.armed = value, nil
+            UpdateBar()
+        end)
+    end
+    bidLabel:Hide()
+    bid:Hide()
+    bar.bid = bid
 
     local length = CreateFrame("DropdownButton", nil, bar, "WowStyle1DropdownTemplate")
     length:SetWidth(96)
@@ -1269,6 +1314,9 @@ function FM.SellCreateBar(f, geo)
     Tip(profitCell, "Profit", "You get less the gold these units cost you; \"-\" while that is not known.", "shift")
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(price) or {}) do
         Tip(box, "Price", "The price per unit: List at by default, and again after every check of the price until you type one.", "shift")
+    end
+    for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(bid) or {}) do
+        Tip(box, "Bid", "The starting bid per item, under the price: the price stays the buyout. Empty: no bids, a buyout only.", "shift")
     end
     Tip(length, "Length", function()
         local row = S.form and RowOf(S.form.id)

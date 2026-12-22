@@ -325,7 +325,11 @@ function FM.AuctionsRows(now)
     local readT = type(snap) == "table" and IsNumber(snap.t) and snap.t or nil
     local inRead, inReadRun, readSold = {}, {}, {} -- inReadRun: the auctions the read lists running
     local bonusOf = {} -- the "of the ..." of each auction of the read whose link was loaded
+    local startOf = {} -- the starting bid of each auction of the read that has one (FRV-810)
     if readT then
+        for aid, bid in string_gmatch(type(snap.starts) == "string" and snap.starts or "", "([^,=]+)=([^,]*)") do
+            startOf[aid] = Dec(bid)
+        end
         for aid, bonus in string_gmatch(type(snap.bonus) == "string" and snap.bonus or "", "([^,=]+)=([^,]*)") do
             bonusOf[aid] = bonus
         end
@@ -353,7 +357,7 @@ function FM.AuctionsRows(now)
                     add({ key = key, aid = aid, units = qty, unit = unit, state = "run", read = true, readT = readT,
                         ends = left > 0 and readT + left or nil, latest = readT + (left > 0 and left or LONGEST),
                         post = post, posted = post and post.t or readT, bid = post and post.kind == "b",
-                        bonus = bonusOf[aid] }, aid .. ":r")
+                        startBid = startOf[aid], bonus = bonusOf[aid] }, aid .. ":r")
                 end
             end
         end
@@ -842,6 +846,9 @@ function FM.AuctionsTooltipLines(tip, row)
     Line(tip, "Running", FM.FormatCount(row.total) .. " of the item")
     if row.post then
         Line(tip, "Posted", FM.FormatAge(now - row.post.t) .. " ago" .. GREY .. "  for " .. row.post.hours .. "h|r")
+    end
+    if row.state == "run" and row.startBid then
+        Line(tip, "Starting bid", Money(row.startBid) .. GREY .. "  no bids when your auctions were read|r")
     end
     if row.state == "run" then
         if FM.TipSection then FM.TipSection(tip, "market") end

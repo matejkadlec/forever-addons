@@ -13,6 +13,8 @@ local _, FM = ...
 --     hidden tab of its own that gets selected (its default tab, Alt+click on a bag item) hands over to ours for the same
 --     job, ours to its when the setting is checked (HandOver)
 --   * The pages are made together, at the first Auction House that shows one of them, so their tabs keep their order
+--   * The window opens on Blizzard's Buy, or on the tab chosen in "Open the Auction House on" (FRV-809): selected a frame after
+--     AUCTION_HOUSE_SHOW, once Blizzard's own OnShow has set its page
 --   * The library anchors each tab to the one made before it, so a hidden one would leave a gap: CloseRow anchors those that
 --     show side by side. It changes nothing (and none of Auctionator's is hidden) when the tabs are not laid out as the
 --     library's version 5 does it
@@ -20,6 +22,7 @@ local _, FM = ...
 local type = type
 local ipairs = ipairs
 local pairs = pairs
+local next = next
 local pcall = pcall
 local tostring = tostring
 local math_abs = math.abs
@@ -269,4 +272,16 @@ function FM.AHPageLeft()
     return FM.ahOpen and left.id and left.at == GetTime() and FM.AHPageShown() == nil and left.id or nil
 end
 
-FM.On("AUCTION_HOUSE_SHOW", function() FM.AHTabsApply() end)
+-- Whether Auctionator's tabs are hidden here: a search sent to it then shows on FM Buy (FRV-812, FM.BuyShowSent)
+function FM.AHTheirsHidden()
+    return next(hidden) ~= nil
+end
+
+FM.On("AUCTION_HOUSE_SHOW", function()
+    FM.AHTabsApply()
+    if not FM.AHOpensOn() then return end
+    C_Timer.After(0, function()
+        local id = FM.AHOpensOn()
+        if id then FM.AHTabSelect(id) end -- (not when it closed meanwhile)
+    end)
+end)

@@ -13,6 +13,8 @@
 --   * Post calls PostCommodity(location, duration, units, unit price) or PostItem(location, duration, units, nil,
 --     buyout per item) from the button's click and nothing else; AUCTION_HOUSE_AUCTION_CREATED (several items:
 --     AUCTION_MULTISELL_UPDATE until all) ends it and selects the next row
+--   * FRV-810: with "Starting bid on the Sell tab" on, the bar's Bid is PostItem's 4th argument and the confirm's: from 1c to
+--     under the price, else Post says why; never with a commodity, off or with an empty box
 --   * needsConfirmation: the button reads "Confirm", Blizzard's warning popup is hidden, the next click confirms with
 --     the same arguments
 --   * guards: a single item under 1s, a price that nets less than a vendor pays, a price under half the cheapest
@@ -1242,4 +1244,52 @@ H.test("sell tab: the bar's Deposit, You get and Profit follow what it holds, Ma
     FM.SellSelect(tostring(SWORD))
     FM.SellUpdateBar()
     H.eq(Shown()[3], "-", "what it cost is not known: no Profit")
+end)
+
+H.test("sell tab: the starting bid goes with an item's post and its confirm, from 1c to under the price; off and empty as before (FRV-810)", function()
+    -- one post of the sword (listed at 5000: List at 4999): the arguments after the location, or why it is off
+    local function Post(on, bid, confirm)
+        local FM, env = Load(BAGS())
+        FM.GetSettings().tableSellBid = on
+        FM.ahOpen, env.needsConfirm = true, confirm
+        FM.SellSelect(tostring(SWORD))
+        Answer(FM, SWORD, { { 5000, 1 } }, nil, "i")
+        FM.SellPostState() -- (the bar's form of the row)
+        FM.sellState.form.bid = bid
+        FM.SellPostClicked()
+        local call = Calls(env, "PostItem")[1]
+        if not call then return select(3, FM.SellPostState()) end
+        local args = { call[3], call[4], call[5] or false, call[6] }
+        if confirm then
+            FM.SellPostClicked()
+            local again = Calls(env, "ConfirmPostItem")[1]
+            H.same({ again[2], again[3], again[4], again[5] or false, again[6] }, { call[2], unpack(args) }, "the confirm: the same arguments")
+        end
+        env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
+        return args, FM.sellState.note.text
+    end
+    H.eq(H.LoadAddon("addons/ForeverMarket", { "core/Core.lua" }).DEFAULTS.tableSellBid, false, "off by default")
+    H.same((Post(false, 100)), { 2, 1, false, 4999 }, "off: no bid, whatever the form held")
+    H.same((Post(true, nil)), { 2, 1, false, 4999 }, "on, empty: a buyout only")
+    local args, note = Post(true, 100)
+    H.same({ args, note:find("bids from", 1, true) ~= nil }, { { 2, 1, 100, 4999 }, true }, "a bid under the price")
+    H.same((Post(true, 4998, true)), { 2, 1, 4998, 4999 }, "1c under it, with the AH's confirm")
+    H.same((Post(true, nil, true)), { 2, 1, false, 4999 }, "no bid, with the confirm")
+    H.eq(Post(true, 4999), "Bid: less than the price.", "at the price")
+    H.eq(Post(true, 9000), "Bid: less than the price.", "above it")
+    H.eq(Post(true, 0), "Bid: at least 1c, or empty.", "a typed 0")
+    -- a commodity takes none; the next row starts without one
+    local FM, env = Load(BAGS())
+    FM.GetSettings().tableSellBid = true
+    FM.ahOpen = true
+    FM.SellSelect(tostring(LEATHER))
+    Answer(FM, LEATHER, { { 205, 100 } })
+    FM.SellPostState()
+    FM.sellState.form.bid = 100000
+    FM.SellPostClicked()
+    H.same({ #Calls(env, "PostCommodity"), Calls(env, "PostCommodity")[1][5] }, { 1, 204 }, "a commodity: posted, four arguments")
+    env.FireEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
+    FM.SellSelect(tostring(SWORD))
+    FM.SellPostState()
+    H.eq(FM.sellState.form.bid, nil, "another row: empty")
 end)
