@@ -41,7 +41,7 @@ local inFight = false
 -- The fight that ended last and its record: both still take what is told late, until the next fight begins
 local lastFight, lastRecord = nil, nil
 -- The newest swing, and what was told on a frame before its swing was: { at, count }, and when
-local lastSwing, earlyHoly, earlyCast = nil, nil, nil
+local lastSwing, earlyHoly, earlyCast, earlyKill = nil, nil, nil, nil
 -- [spell ID] = true for a cast the player sent: the client tells procs as casts too, but never as sent
 local sentSpells = {}
 
@@ -213,6 +213,7 @@ function ns.MeterSwing(swing, stacks)
     swing.stacks = stacks
     swing.holy = earlyHoly and earlyHoly.at == now and earlyHoly.count or 0
     swing.hasCast = earlyCast == now
+    swing.isKill = earlyKill == now
     earlyHoly = nil
     lastSwing = swing
     Add(current.swings, swing)
@@ -235,6 +236,16 @@ local function OnHolyHit()
         earlyHoly.count = earlyHoly.count + 1
     else
         earlyHoly = { at = now, count = 1 }
+    end
+end
+
+-- The target died: by the newest swing if that was just now
+local function OnTargetDied()
+    local now = GetTime()
+    if IsInSwingWindow(now) then
+        lastSwing.isKill = true
+    else
+        earlyKill = now
     end
 end
 
@@ -325,7 +336,7 @@ end
 -- Events
 --------------------------------------------------------------------------------
 
-local EVENTS = { "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE",
+local EVENTS = { "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_DIED", "GROUP_ROSTER_UPDATE",
     "DAMAGE_METER_COMBAT_SESSION_UPDATED", "DAMAGE_METER_CURRENT_SESSION_UPDATED" }
 local UNIT_EVENTS = { UNIT_COMBAT = "target", UNIT_SPELLCAST_SENT = "player", UNIT_SPELLCAST_SUCCEEDED = "player" }
 
@@ -337,7 +348,7 @@ function ns.RefreshSealMeter()
     end
     isOn = isWanted
     current, inFight, lastFight, lastRecord = NewFight(), false, nil, nil
-    lastSwing, earlyHoly, earlyCast, sentSpells = nil, nil, nil, {}
+    lastSwing, earlyHoly, earlyCast, earlyKill, sentSpells = nil, nil, nil, nil, {}
     for _, event in ipairs(EVENTS) do
         if isOn then
             meter:RegisterEvent(event)
@@ -381,6 +392,8 @@ meter:SetScript("OnEvent", function(_, event, ...)
         end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         OnCast((select(3, ...)))
+    elseif event == "PLAYER_TARGET_DIED" then
+        OnTargetDied()
     elseif event == "PLAYER_REGEN_DISABLED" then
         StartFight()
     elseif event == "PLAYER_REGEN_ENABLED" then

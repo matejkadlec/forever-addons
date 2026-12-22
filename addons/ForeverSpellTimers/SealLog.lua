@@ -5,7 +5,8 @@ local _, ns = ...
 --
 -- WoW: Forever lets no AddOn read a hit's damage, but a fight's swings can be counted, and after the fight the client's
 -- damage meter tells the total of each spell. So a seal's damage per chance is its total divided by its chances: one
--- for each landed swing with the seal up, one for each copy of it that was released.
+-- for each landed swing with the seal up, one for each copy of it that was released. A swing whose white hit killed the
+-- target left its seals nothing to hit: LostChances takes those chances out again (FRV-870).
 --
 -- The saved variable ForeverSpellTimersSealLog, one per character:
 --   version = 1
@@ -21,7 +22,8 @@ local _, ns = ...
 --                     seconds since the fight began; the seal that was up (a key of CYCLE_SEALS, other or none);
 --                     landed, avoided, or untold when nothing the client told says which;
 --                     r<copies>:<seal> the copies it released; h<number> the Holy hits on the target in the swing's
---                     window (SWING_WINDOW); cast: a cast of the player's own fell into that window
+--                     window (SWING_WINDOW); cast: a cast of the player's own fell into that window; kill: the
+--                     target died in that window (not told in the logs of 2.7.0)
 --   landed          [seal] = landed swings, none = those without a seal
 --   released, left  [seal] = copies released, copies still up when the fight ended
 --   casts           [spell ID] = how often the client told it as cast, procs such as Seal of Command's hit included
@@ -102,16 +104,21 @@ local function DescribeSwing(swing, startAt, outcome, released)
     if swing.hasCast then
         parts[#parts + 1] = "cast"
     end
+    if swing.isKill then
+        parts[#parts + 1] = "kill"
+    end
     return table_concat(parts, " ")
 end
 
--- The text of a swing read back: { at, seal, outcome, released = { [seal] = copies }, holy, hasCast }, nil for no such
+-- The text of a swing read back: { at, seal, outcome, released = { [seal] = copies }, holy, hasCast, isKill }, nil
+-- for no such
 function ns.ParseSwing(text)
     local at, seal, outcome, rest = string_match(text, "^([%d.]+) (%a+) (%a+)(.*)$")
     if not at then
         return nil
     end
-    local swing = { at = tonumber(at), seal = seal, outcome = outcome, released = {}, holy = 0, hasCast = false }
+    local swing = { at = tonumber(at), seal = seal, outcome = outcome, released = {}, holy = 0, hasCast = false,
+        isKill = false }
     for part in string_gmatch(rest, "%S+") do
         local copies, from = string_match(part, "^r(%d+):(%a+)$")
         local holy = string_match(part, "^h(%d+)$")
@@ -121,6 +128,8 @@ function ns.ParseSwing(text)
             swing.holy = tonumber(holy)
         elseif part == "cast" then
             swing.hasCast = true
+        elseif part == "kill" then
+            swing.isKill = true
         end
     end
     return swing
@@ -252,6 +261,25 @@ local function LeftOutReason(record)
     return nil
 end
 
+-- The chances of a landed swing that never came because its white hit killed the target: [seal] = chances.
+-- Seal of Righteousness and each of its copies always bring a Holy hit (47 of 47 swings before a fight's last second in
+-- the first log): when fewer were told, the rest hit nothing, and neither did any other seal of the swing. The other
+-- seals hit by chance, so with them alone only the target's death tells, and only without any Holy hit: one that came
+-- shows that the white hit was not the killing one, and the seals had their chance.
+-- A log of 2.7.0 does not tell the death: a last swing with only Seal of Command up keeps its chance there
+local function LostChances(swing)
+    local chances = { [swing.seal] = 1 }
+    for seal, copies in pairs(swing.released) do
+        chances[seal] = (chances[seal] or 0) + copies
+    end
+    local sure = chances.righteousness or 0
+    if swing.holy >= sure and not (swing.isKill and swing.holy == 0) then
+        return {}
+    end
+    chances.righteousness = sure - swing.holy
+    return chances
+end
+
 -- Add a fight's chances to the seals' and its swings to the total
 local function AddChances(result, record)
     for key, count in pairs(record.landed) do
@@ -263,6 +291,14 @@ local function AddChances(result, record)
     for key, copies in pairs(record.released) do
         if result.seals[key] then
             result.seals[key].chances = result.seals[key].chances + copies
+        end
+    end
+    for _, text in ipairs(record.swings) do
+        local swing = ns.ParseSwing(text)
+        for key, count in pairs(swing and swing.outcome == "landed" and LostChances(swing) or {}) do
+            if result.seals[key] then
+                result.seals[key].chances = result.seals[key].chances - count
+            end
         end
     end
 end
