@@ -40,6 +40,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - [ForeverEnhancedMailbox](#foreverenhancedmailbox)
   - [ForeverGamepadRebind](#forevergamepadrebind)
   - [ForeverPvPGearing](#foreverpvpgearing)
+  - [ForeverSpecBars](#foreverspecbars)
 - [Backported AddOns](#-backported-addons)
   - [Quartz](#quartz)
   - [Skada](#skada)
@@ -470,6 +471,30 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fpg tooltip` turns the plan's line on item tooltips on or off, `/fpg queue` the queue time in the Battlegrounds tab's Honor an hour
   - `/fpg help` shows help
 - Settings panel: `Jim's Forever AddOns -> PvP Gearing`: enable, "Buy the PvP trinket first", "Include picks not bought with Honor", what values the items, "Show where to buy PvP items on their tooltips", the alerts, the tracker (show, lock, hide in combat, scale, opacity), "Show the place in your plan on tooltips", "Count queue time in Honor an hour", "Show enchant advice", "Only enchants my characters can make", and a `Defaults` button
+
+### ForeverSpecBars
+
+🔀 Keeps your action bars clean across a dual spec swap. A macro that casts only your other spec's spells shows a question mark and does nothing; it leaves the bar while that spec is away and comes back to its slot when you swap back.
+
+- **What goes:** a macro on your action bars none of whose spells your current talent spec knows, when your other spec knows one of them (it was seen known there, or it is a talent you bought there)
+- **What never goes:** spells, items and anything else that is no macro; macros without a spell (`/say`, `/script`, equipment); macros with at least one spell you can cast now (`/cast [mod] Holy Shock; Flash of Light` stays for a spec without Holy Shock); macros of spells neither spec has learned yet
+- **When:** a moment after a spec swap and after login, once the game has finished changing your bars. Never in combat (it waits for the end of the fight) and never while you hold something on the cursor
+- **The way back:** the macro returns to the slot it left as soon as its spec is active again. A slot you have filled since stays as it is, and a macro you deleted is forgotten; the chat says so. Macros are found by their name (by their text when two share a name), so creating or deleting other macros in between does no harm
+- One chat line per run that changed something: `[FSB] Took 1 macro off (Repent), put 2 back (Shock, Favor)`
+- `/fsb off` puts back every macro it holds, so your bars are as they would be without the AddOn; `/fsb undo` puts back what the last run took off
+- **One action bar manager at a time:** an AddOn that saves and restores whole bars per spec (Spec Keeper, Barkeep, Myslot) would undo these changes, and this one theirs
+- **Not yet tested in the game:** it is written against the game's interface code, and what the game itself does to the bars on a swap is still to be measured. `/fsb debug` writes down what happens around a swap; if it ever takes off a macro it should not, `/fsb undo` or `/fsb off` puts it back
+- Slash commands:
+  - `/fsb` shows help
+  - `/fsb on` and `/fsb off` enable/disable the AddOn without reloading the UI (off: every macro it holds goes back)
+  - `/fsb status` lists the macros it holds for each talent spec
+  - `/fsb run` applies the rule now
+  - `/fsb undo` puts back what the last run took off
+  - `/fsb options` opens the settings
+  - `/fsb debug` starts a log of what the game does to your action bars (for testing), `/fsb debug` again stops it; `/reload` saves it
+  - `/fsb help` shows help
+- Settings panel: `Jim's Forever AddOns -> Spec Bars`: enable, "Put macros back when the spec returns", "Chat messages" (Off, Changes, All), and a `Defaults` button
+- Standalone; written from scratch for Forever
 
 ## 🧩 Backported AddOns
 
