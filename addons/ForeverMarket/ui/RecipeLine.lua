@@ -181,7 +181,7 @@ local function Create(page)
     line.top:SetPoint("TOPLEFT", line, "TOPLEFT", 0, 0)
     line.bottom = line:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     line.bottom:SetPoint("LEFT", line, "BOTTOMLEFT", 0, 11)
-    line.top:SetPoint("RIGHT", line, "RIGHT", 0, 0)
+    line.top:SetWidth(WIDTH)
     for _, text in ipairs({ line.top, line.bottom }) do
         text:SetJustifyH("LEFT")
         text:SetWordWrap(false)
