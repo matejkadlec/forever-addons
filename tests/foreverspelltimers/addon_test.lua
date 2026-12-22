@@ -341,6 +341,12 @@ local function CastSeal(env, spellID)
     Cast(env, spellID)
 end
 
+-- A seal the player sends: the client tells UNIT_SPELLCAST_SENT and UNIT_SPELLCAST_SUCCEEDED on one frame
+local function SendSeal(env, spellID)
+    env.FireEvent("UNIT_SPELLCAST_SENT", "player", "", "Cast-1", spellID)
+    CastSeal(env, spellID)
+end
+
 -- A swing of the main hand. One that lands (WOUND) changes an Echo buff, and the client tells that change of the
 -- player's buffs on the swing's own frame, or auraDelay seconds later; what came of the swing is told with the hit on
 -- the screen half a second later (nil: nothing told), as in the maintainer's fight log (FRV-846)
@@ -491,7 +497,7 @@ H.test("Unsealed Wrath: a seal cast right after an avoided release is not that s
         env.clock = env.clock + 3
         env.FireEvent("PLAYER_SWING", 3, 0)
         env.clock = env.clock + 0.2
-        CastSeal(env, RIGHTEOUSNESS)
+        SendSeal(env, RIGHTEOUSNESS)
         env.FireEvent("UNIT_AURA", "player", SECRET)
         H.eq(Now(env), "Cast Seal of Command", outcome .. ": the 3 stacks stay")
         env.clock = env.clock + 0.3
@@ -506,9 +512,36 @@ H.test("Unsealed Wrath: a seal cast right after an avoided release is not that s
     CastSeal(env, COMMAND)
     env.clock = env.clock + 3
     env.FireEvent("PLAYER_SWING", 3, 0)
-    CastSeal(env, RIGHTEOUSNESS)
+    SendSeal(env, RIGHTEOUSNESS)
     env.FireEvent("UNIT_AURA", "player", SECRET)
     H.eq(Now(env), "Keep hitting 0/3", "released on that frame")
+end)
+
+H.test("Unsealed Wrath: Seal of Command's hit, told as a cast without SENT, is no cast of the player's (FRV-846)", function()
+    local _, env = LoadRet("Speed 2.80")
+    Fight(env, true)
+    CastSeal(env, RIGHTEOUSNESS)
+    for _ = 1, 3 do Swing(env, "WOUND") end
+    CastSeal(env, COMMAND)
+    -- a release that landed, its result one server tick later: the seal's hit (20424) is told there as a cast without
+    -- UNIT_SPELLCAST_SENT, just before the swing's change of the buffs (the maintainer's log)
+    env.clock = env.clock + 3
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    env.clock = env.clock + 0.09
+    Cast(env, 20424)
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.eq(Now(env), "Cast Seal of Righteousness", "the release counts")
+    -- a spell with a cast time (Holy Light): SENT on an earlier frame, SUCCEEDED on the swing's late tick
+    local HOLY_LIGHT = 3472
+    SendSeal(env, RIGHTEOUSNESS)
+    env.clock = env.clock + 1.5
+    env.FireEvent("UNIT_SPELLCAST_SENT", "player", "", "Cast-2", HOLY_LIGHT)
+    env.clock = env.clock + 1.5
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    env.clock = env.clock + 0.09
+    Cast(env, HOLY_LIGHT)
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.eq(Now(env), "Keep hitting 1/3", "a stack, its change one tick late with the cast's end")
 end)
 
 H.test("Keep showing stacks out of combat: on by default, the step for the stacks left until they run out (FRV-847)", function()

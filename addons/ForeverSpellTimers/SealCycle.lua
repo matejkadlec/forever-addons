@@ -197,7 +197,7 @@ end
 
 -- The client told a change of the player's buffs (UNIT_AURA) while it hides them. Returns true if it was the change of
 -- the swing that waited for it, which is counted at once; a change after AURA_WINDOW is something else's.
--- isCastFrame: the player's own cast succeeded on this frame. A cast's change comes on its own frame, after it, so it
+-- isCastFrame: an instant the player sent succeeded on this frame. Its change comes on that frame, after it, so it
 -- counts only a swing of that frame; a swing of an earlier frame goes on waiting for its own change
 function ns.OnAuraChange(cycle, now, isCastFrame)
     local pending = cycle.pending

@@ -52,7 +52,8 @@ local weaponUnread = false -- a weapon is there but its speed could not be read 
 local weaponCheck = 0 -- number of the newest check, older retries stop
 local pair = nil
 local echoSource = "not read yet" -- for /fst debug: where the stacks come from
-local castFrame = nil -- GetTime() of the frame on which the player's last own cast succeeded
+local sentFrame = nil -- GetTime() of the frame on which the player last sent a spell
+local castFrame = nil -- GetTime() of the frame on which a spell the player sent there succeeded
 
 --------------------------------------------------------------------------------
 -- What the client tells
@@ -389,9 +390,11 @@ local function RefreshEvents()
     SetEvents(COMBAT_EVENTS, IsAvailable())
     if IsAvailable() then
         helper:RegisterUnitEvent("UNIT_AURA", "player")
+        helper:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
         helper:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     else
         helper:UnregisterEvent("UNIT_AURA")
+        helper:UnregisterEvent("UNIT_SPELLCAST_SENT")
         helper:UnregisterEvent("UNIT_SPELLCAST_SUCCEEDED")
     end
 end
@@ -473,9 +476,16 @@ helper:SetScript("OnEvent", function(_, event, ...)
                 ns.UpdateSealHelper()
             end
         end
+    elseif event == "UNIT_SPELLCAST_SENT" then
+        sentFrame = GetTime()
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-        -- only when: the change of the buffs a cast brings comes after this on the same frame, and is not a swing's
-        castFrame = GetTime()
+        -- only when, no payload: an instant the player sent tells SENT and SUCCEEDED on one frame, and its change of the
+        -- buffs comes after them there; it is not a swing's. A proc (Seal of Command's hit, 20424) or a spell with a cast
+        -- time tells no SENT on its frame: the change there can be its swing's, told one server tick late
+        local now = GetTime()
+        if sentFrame == now then
+            castFrame = now
+        end
     elseif event == "UNIT_AURA" then
         -- on the event itself (FRV-846): the buffs where the client shows them, else the swing that waited for this
         -- change. What the client tells of the hit (UNIT_COMBAT) comes half a second later and can be another attack's
