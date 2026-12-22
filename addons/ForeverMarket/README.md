@@ -14,7 +14,7 @@ The AddOn's folder is `ForeverMarket` and its command is `/fm` (also `/foreverma
 | [Auctionator](https://www.curseforge.com/wow/addons/auctionator) | Forever Marketplace writes its prices into Auctionator's price database after every scan, so Auctionator's tooltip line and selling tab agree with it (on by default; `/fm auctionator off` stops it). |
 | [Pawn](https://www.curseforge.com/wow/addons/pawn) | The Upgrades tab: gear on the Auction House that beats what you wear, scored by Pawn for your spec |
 | [Questie](https://www.curseforge.com/wow/addons/questie) | The Farm tab (places to farm, from Questie's map of where mobs stand and its drop data) and, on Learn, the recipes sold by vendors you have not visited yet and where the patterns nobody sells drop |
-| [Forever Drop Tables](https://github.com/valcheffnet/DropTables) (its part "Forever Drop Tables Data") | The Farm tab: what mobs you have not killed often give, measured by other players, in place of an estimate. Learn: how likely a pattern that only drops is on which mob, and about how long one takes (Settings > Marketplace > Farm switches both off) |
+| [Forever Drop Tables](https://github.com/valcheffnet/DropTables) (its part "Forever Drop Tables Data") | The Farm tab: what mobs you have not killed often give, measured by other players, in place of an estimate. Learn: how likely a pattern that only drops is on which mob, and about how long one takes. Items: which mobs drop an item and how often (Settings > Marketplace > Farm switches all of it off) |
 | [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Arrows to farm spots, dungeon entrances and vendors or trainers ("Track" in a row's menu) |
 
 ## Install
@@ -59,7 +59,7 @@ Only prices of your own realm and faction are used, and only what the AddOn saw 
 | Character | **Farm** | Farming areas: places where many mobs worth killing stand together, ranked by the gold of an ordinary hour from their drops and your own kills, with the mobs to skip, how many spots like it the zone has and a warning where elites are near; rare drops apart as Luck, one line per zone with By zone; after 30 minutes of kills in an area your own pace there ("Only what I measured" lists those); herb nodes and ore veins from your own gathers (20 or more of a node in one zone, with your Herbalism or Mining). The Elites checkbox adds elites, also those with only a few spawn points in their zone, as Un'Goro's devilsaurs: a Route row of their own, at most the kills their points give back. The Dungeons checkbox adds the dungeons you ran alone twice or more, with your gold and runs per hour, and the mobs of dungeons | Needs Questie for the areas (TomTom for the arrows) |
 | Character | **Upgrades** | Gear on the Auction House that beats what you wear: the biggest upgrade (BIS) or the best deal (BCS) of each slot, weapons by what both your hands hold | Needs Pawn |
 | Overview | **Profit** | A graph of your Auction House result: sales after the cut, less what the sold items cost you | With your sales and purchases at the Auction House |
-| Overview | **Items** | Every item with its prices; its dropdown shows your Watchlist, Favorites or Ignored items instead | After the first scan |
+| Overview | **Items** | Every item with its prices, in the tooltip also which mobs drop it and how often ("1 in 25 kills") when Forever Drop Tables Data is installed; its dropdown shows your Watchlist, Favorites or Ignored items instead | After the first scan |
 
 A row is a button. Its tooltip adds what the columns do not show; at the bottom it lists what the clicks do (LMB, RMB and MMB are the left, right and middle mouse button, as everywhere in the AddOn):
 
@@ -213,4 +213,4 @@ Please report them on GitHub, not in the comments, so nothing gets lost:
 
 All Rights Reserved, Copyright (c) 2026 Matěj Kadlec, see `LICENSE`. You may download the AddOn and use it in your own game client; copying, changing, redistributing or republishing it needs the author's written permission. Source: https://github.com/matejkadlec/forever-addons
 
-Drop chances from [Forever Drop Tables](https://github.com/valcheffnet/DropTables), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): with its AddOn installed the Farm and Learn tabs read them from it while you play; none of them is part of this download.
+Drop chances from [Forever Drop Tables](https://github.com/valcheffnet/DropTables), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): with its AddOn installed the Farm, Learn and Items tabs read them from it while you play; none of them is part of this download.

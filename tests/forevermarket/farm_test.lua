@@ -38,6 +38,7 @@
 --     A rare drop's rate that is your average's reads "(your average)" (FRV-741)
 --   * a mob with 5 or more of your kills is valued whatever its rated drops are worth (FRV-741); one that stands in an
 --     area always is
+--   * a dungeon's beast that can be skinned is valued for a skinner whatever Questie rates it (FRV-838)
 --   * Questie's rates (FRV-697): one of 1% or more and over 5 times the median of the item's rates over 20+ mobs is left
 --     out; a drop that falls less than once an hour at the row's pace (a dungeon row: at the pace of its rank) is luck
 --   * prices (FRV-694): the lower of the listing price and the usual price, after the cut, the vendor's when that is
@@ -1938,6 +1939,27 @@ H.test("farm pass: a beast Questie rates no drop of has its place's row for a sk
     local row = FM.farm.rows[1]
     H.eq(row and row.mobs[1].name, "Silvermane Stalker", "its area")
     H.eq(row.perKill, 500, "worth the skin of its level")
+end)
+
+H.test("farm pass: a dungeon's beast without a rated drop has a row for a skinner, none for others (FRV-838)", function()
+    local scholo, level = { [2057] = Spots(3) }, { minLevel = 57, maxLevel = 58, rank = 1 }
+    -- by their IDs: three beasts and a spider; the wolf's drop is a grey of 40c at 5%, under 5c a kill
+    local npcs = { [7443] = Npc("Unrated Bear", nil, scholo, level), [2926] = Npc("Poor Wolf", nil, scholo, level),
+        [5856] = Npc("Unrated Spider", nil, scholo, level), [70] = Npc("Unrated Ghost", nil, scholo, level),
+        [7444] = Npc("World Bear", nil, { [618] = { { 40, 50 } } }, { minLevel = 57, maxLevel = 58 }) }
+    local function Rows(skill, dungeons)
+        local _, FM = Pass60(npcs, { [3300] = { [2926] = 5 } }, { filters = { farmDungeons = dungeons }, skill = skill,
+            vendor = { [3300] = 40, [8170] = 500 }, sizes = { [618] = { 1452, 1000, 1000 } },
+            farm = { skinRepair = 1, mobs = { ["100"] = { n = "Old Bear", lv = 57, l = 0, k = 0, c = 0, s = 30, d = {}, sk = { ["8170"] = 30 } } } } })
+        local out = {}
+        for i, row in ipairs(FM.farm.rows) do out[i] = string.format("%s, %s: %d %s", row.mobName, row.zone, row.perKill, tostring(row.skinSource)) end
+        table.sort(out)
+        return out
+    end
+    H.same(Rows(300, true), { "Poor Wolf, Scholomance: 502 its level", "Unrated Bear, Scholomance: 500 its level" },
+        "the two beasts; not the spider, the ghost or a beast of the world that no area holds")
+    H.same(Rows(0, true), {}, "no skinner: none")
+    H.same(Rows(300, false), {}, "without the checkbox: none")
 end)
 
 H.test("farm tooltip: whose pace and which skins a row counts (FRV-695, FRV-698)", function()

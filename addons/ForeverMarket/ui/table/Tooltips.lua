@@ -1281,6 +1281,12 @@ local function RowTooltipLines(tip, tab, row, view, watch)
         FlipTooltip(src, tab.favs or tab.watch) -- a Vendor flip's too (FRV-327)
     end
     if use and (use.id == "latest" or use.id == "flips" or use.id == "learn") then PickStatus(src) end
+    -- which mobs drop it (FRV-800), on Items' lists as on its list of every item: by the switch of Items' Item
+    if tab.favs or tab.watch then
+        FM.TipSetView(TT, FM.RowTipView("database", view.full))
+        Sec("item")
+        FM.TipItemDrops(TT, row.key)
+    end
     Sec(nil) -- what you have: under every tooltip of the tab
     local have, sellable = FM.OwnedCount(row.key)
     -- what your other characters hold (FRV-11), under it: the item tooltip's "Also on" row

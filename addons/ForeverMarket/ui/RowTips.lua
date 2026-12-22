@@ -166,7 +166,7 @@ FM.ROW_TIP_TABS = {
     } },
     { id = "upgrades", label = "Upgrades", group = "character", note = "The item's own tooltip with its price and score: no sections." },
     { id = "database", label = "Items", group = "overview", sections = {
-        { id = "item", label = "Item", default = true, tip = "The required level and what a vendor pays for it." },
+        { id = "item", label = "Item", default = true, tip = "The required level, what a vendor pays for it and, with Forever Drop Tables Data, which mobs drop it and how often." },
         { id = "market", label = "Market", default = false,
             tip = "The cheapest now, the usual price and its trend, what is listed and circulates, and when it was last seen." },
     } },
@@ -176,7 +176,7 @@ FM.ROW_TIP_TABS = {
     } },
 }
 -- What Settings > Tooltips says under the Overview group
-FM.ROW_TIP_LISTS_NOTE = "The Watchlist, Favorites and Ignored lists show a row as the tab of its best use does."
+FM.ROW_TIP_LISTS_NOTE = "The Watchlist, Favorites and Ignored lists show a row as the tab of its best use does; which mobs drop it follows Items' Item."
 
 local TIP_TAB = {} -- [tabId] = its entry of FM.ROW_TIP_TABS, [tabId][sectionId] = its section in TIP_SECTION
 local TIP_SECTION = {}
@@ -644,6 +644,24 @@ local function TipDrops(tt, craft, route)
     end
     if (drops.more or 0) > 0 then Note(tt, "and " .. FM.FormatCount(drops.more) .. " more") end
     if theirs then Note(tt, FM.FARM_PLAYERS_CREDIT) end
+end
+
+-- "Drops from" in the tooltip of a row of Items, whichever list it shows (FRV-800, FM.ItemDrops): up to three mobs with
+-- their zone, the chance per kill and the looted corpses it rests on, then how many others, and the counts' credit.
+-- Nothing for an item no mob drops with a chance
+function FM.TipItemDrops(tt, key)
+    local drops = FM.ItemDrops and FM.ItemDrops(key)
+    if not drops then return end
+    Header(tt, "Drops from")
+    if drops.widely then
+        Note(tt, string_format("Drops widely, from %s mobs. The best:", FM.FormatCount(drops.widely)), LABEL)
+    end
+    for _, mob in ipairs(drops.list) do
+        tt:AddLine(string_format("%s%s  %s%s, by %s looted corpses|r", mob.name, mob.zone and (GREY .. ", " .. mob.zone .. "|r") or "",
+            FM.DropChanceText(mob.chance), GREY, FM.FormatCount(mob.corpses)), 1, 1, 1, true)
+    end
+    if drops.more > 0 then Note(tt, "and " .. FM.FormatCount(drops.more) .. " more") end
+    Note(tt, FM.FARM_PLAYERS_CREDIT)
 end
 
 -- Craft's "Learn it": every way to learn the recipe (up to 4), the cheapest and when it pays back. A pick has its own
