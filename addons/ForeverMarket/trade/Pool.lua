@@ -361,22 +361,32 @@ local function Prune(book, now)
 end
 
 -- The units of an item this character posted since the last look (R.posts lines after the newest one seen then):
--- key -> units. The newest line becomes the mark
-local function NewPosts(r, char, book)
-    local posts = type(r.posts) == "table" and r.posts or {}
-    local found = {}
+-- key -> units. The newest line becomes the mark: book.post, and book.postN for the posts at a neutral Auction House
+-- (FRV-896)
+local function NewPostsOf(posts, mark, char, book, found)
     for i = #posts, 1, -1 do
         local line = posts[i]
-        if line == book.post then break end
+        if line == book[mark] then break end
         -- the line's auction ID is added a moment after it was written: the same post then
-        if book.post and line:sub(1, #book.post + 1) == book.post .. "," then break end
+        if book[mark] and line:sub(1, #book[mark] + 1) == book[mark] .. "," then break end
         local f = FM.Split(line, ",")
         -- the mark is gone (the log dropped it): no post from before the last look counts
         local t = FM.Unstamp(f[1])
         if t and book.at and t < book.at - 120 then break end
         if f[2] == char and f[3] then found[f[3]] = (found[f[3]] or 0) + (FM.Dec(f[4]) or 1) end
     end
-    book.post = posts[#posts]
+    book[mark] = posts[#posts]
+end
+
+local function EachPosts(r, fn)
+    for i, ledger in ipairs(FM.Ledgers(r)) do
+        fn(type(ledger.posts) == "table" and ledger.posts or {}, i == 1 and "post" or "postN")
+    end
+end
+
+local function NewPosts(r, char, book)
+    local found = {}
+    EachPosts(r, function(posts, mark) NewPostsOf(posts, mark, char, book, found) end)
     return found
 end
 
@@ -635,8 +645,7 @@ local function Start(r, char, book, units, now)
             end
         end
     end
-    local posts = type(r.posts) == "table" and r.posts or {}
-    book.post = posts[#posts]
+    EachPosts(r, function(posts, mark) book[mark] = posts[#posts] end)
     return true
 end
 

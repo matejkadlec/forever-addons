@@ -212,8 +212,9 @@ end
 -- What the newest search tells: { ladder, ownMin, at, unread, sisters }; nil without one as new as the latest snapshot.
 -- told = false: it is the first part of a longer answer without this variant, which may list it further on; upTo = the
 -- price up to which that part shows every listing
+-- (what is listed is the open Auction House's, FM.HouseR; usual prices and estimates are your faction's, FRV-896)
 local function Searched(key, bonus, partSince)
-    local last = FM.R().last
+    local last = FM.HouseR().last
     local live, at = FM.LiveAnswer(key, bonus, partSince)
     if not live or at < (last and last.t or 0) then return nil end
     local ladder = live.bonus and bonus and live.bonus[bonus] or {}
@@ -246,7 +247,7 @@ function FM.OwnPosted(key, bonus, unit)
 end
 
 function FM.OwnCheapest(key, bonus, at, from)
-    local owned = FM.R().owned
+    local owned = FM.HouseR().owned
     local best
     for _, snap in pairs(type(owned) == "table" and owned or {}) do
         local read = type(snap) == "table" and type(snap.list) == "string" and IsNumber(snap.t)
@@ -283,7 +284,7 @@ end
 -- What the latest snapshot tells, as Searched (nil without gear data of the item). atLeast: a listing of the variant
 -- under it is gone (a search showed every listing under that price)
 local function Scanned(key, bonus, atLeast)
-    local listings = FM.GearListings(key)
+    local listings = FM.HouseListings(key)
     if not listings then return nil end
     local best, unread, cheapest = nil, 0, {}
     for _, l in ipairs(listings) do
@@ -392,7 +393,7 @@ function FM.VariantPrice(key, bonus, partSince)
     end
     -- the feed cannot tell your auctions from others' (a deep scan and a search leave yours out): its cheapest at your
     -- own price is taken for yours
-    local mine = out.ownMin and not out.at and (FM.R().last or {}).source == "api" and from.ladder[1]
+    local mine = out.ownMin and not out.at and (FM.HouseR().last or {}).source == "api" and from.ladder[1]
         and from.ladder[1][1] == out.ownMin
     -- (nor does the way back to the last days go under yours while yours is the cheapest, as FM.SellListAt)
     local cheapest = out.ownMin and src == "blend" and out.ownMin <= under

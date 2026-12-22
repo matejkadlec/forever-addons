@@ -139,9 +139,7 @@ function FM.MiningData(c, fa, window, now)
             recipes[name] = { id = spell, name = name, itemId = tostring(d[1]), makes = d[2] or 1, reagents = reagents,
                 learned = learned and true or false,
                 -- the object it is cast near, named as a tool (FM.CraftRequirements says by ID what it is)
-                tools = d.focus and { { name = d.focus } } or nil,
-                -- a camp feature's recipe (FRV-454): its station for the other recipes, its Blueprint teaches it
-                group = d.camp and "Camping" or nil }
+                tools = d.focus and { { name = d.focus } } or nil }
         end
     end
     return { recipes = recipes, skill = skill, skillMax = cap, scanned = not c.current and tonumber(rec.t) or nil, log = {} }

@@ -233,7 +233,7 @@ end
 -- The price info an item without variants is priced from: its newest search (FM.LiveAnswer) when it is newer than the
 -- latest snapshot, else the latest snapshot; second value the search's time (nil: the snapshot)
 local function PriceOf(key)
-    local r = FM.R()
+    local r = FM.HouseR()
     local live = FM.LiveAnswer(key, nil, AskedSince(key))
     local snapT = r.last and r.last.t or 0
     if live and live.t >= snapT then return live, live.t end
@@ -332,11 +332,16 @@ local function Row(h, listings)
     return row
 end
 
+-- Your auctions at the open Auction House (FRV-896)
+local function HouseOwn()
+    return FM.InHouse(FM.openHouse, FM.OwnListings)
+end
+
 -- The rows of the tab (ui/table/Rows.lua filters, searches and sorts them)
 function FM.SellTabRows()
     local rows, byKey = {}, nil
     local function Listings() -- read once, when the first variant asks
-        byKey = byKey or FM.OwnListings()
+        byKey = byKey or HouseOwn()
         return byKey
     end
     for _, h in pairs(Holdings()) do rows[#rows + 1] = Row(h, Listings) end
@@ -506,7 +511,7 @@ end
 
 local function RowOf(id)
     local h = Held(id)
-    return h and Row(h, FM.OwnListings) or nil
+    return h and Row(h, HouseOwn) or nil
 end
 
 -- Whether a bag location still holds the item of key, with at least units at the AH (review round 4 of PR 100: an
@@ -797,7 +802,7 @@ local function UpdatePanel(row, form)
             .. (from.p and from.p.partial and "+" or "") .. " listed" .. (yours > 0 and (", " .. FM.FormatCount(yours) .. " yours") or "")
         empty = row.p.short and "The AH sent only the cheapest part of a long list, without this variant." or "None listed."
     else
-        local last = FM.R().last
+        local last = FM.HouseR().last
         info = lines[1] and last and last.t and ("Snapshot of " .. FM.FormatAge(FM.Now() - last.t) .. " ago  ·  not checked live")
             or "Not seen on the AH yet"
         empty = "No listings seen yet."

@@ -314,7 +314,7 @@ local function ShowScanTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:AddLine(FM.COLOR.ORANGE .. "Forever|r Marketplace deep scan")
     GameTooltip:AddLine(FM.GuideWord("deepScan").text, 1, 1, 1, true) -- the word of the help page (core/Guide.lua, FRV-449)
-    local r = FM.R()
+    local r = FM.HouseR()
     local last = r and r.last
     local source = last and SNAPSHOT_SOURCE[last.source]
     GameTooltip:AddLine(" ")

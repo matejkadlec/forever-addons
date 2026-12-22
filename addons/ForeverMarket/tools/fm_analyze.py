@@ -472,12 +472,14 @@ class Market:
             matches = [k for k in realms if realm.lower() in k.lower()]
             if not matches:
                 sys.exit('Realm not found, known: ' + ', '.join(realms))
-            self.realm_key = matches[0]
+            # the neutral Auction House's bucket (FRV-896) comes last: a realm's name alone is a faction's
+            self.realm_key = min(matches, key=lambda k: k.endswith('-Neutral'))
         else:
             def last_scan(k):
                 scans = as_list(realms[k].get('scans'))
                 return stamp_to_epoch(scans[-1].split(',')[0][1:]) if scans else 0
-            self.realm_key = max(realms, key=last_scan)
+            # the neutral one only when --realm names it
+            self.realm_key = max([k for k in realms if not k.endswith('-Neutral')] or realms, key=last_scan)
         self.r = realms[self.realm_key]
         self.r['events'] = mend_cancels(self.r)[0]  # a file no build with FRV-826 has saved yet
         self.settings, self.char = character_settings(data.get('settings'), self.r, char)

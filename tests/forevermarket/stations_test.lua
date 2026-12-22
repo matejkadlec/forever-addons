@@ -1,7 +1,8 @@
 -- ForeverMarket: recipes that need a crafting station you do not have, on Picks and Craft (FRV-362).
 -- Rules:
---   * a crafting station is a tool of a recipe that ForeverArtisan lists as one of the character's recipes in the group
---     "Camping" (Sewing Machine, Tanning Rack); any other tool (the Black Forge) is none
+--   * a crafting station is a tool of a recipe that ForeverArtisan lists as one of the character's recipes whose product
+--     is a camp object by its item ID (Sewing Machine, Tanning Rack), whatever word the client has for the recipe's group
+--     (FRV-895); any other tool (the Black Forge) is none
 --   * you have a station when its Blueprint is learned (its recipe is), or you hold one (bags, bank or mail) and your
 --     skill in its profession reaches what it asks for to be placed: its own tooltip line "Requires Leatherworking
 --     (300)", else its Blueprint's skill in the client's data; not known yet: no shortfall
@@ -37,11 +38,11 @@
 
 local H = require("harness")
 
-local SOURCE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua" }
+local SOURCE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Sources.lua", "trade/RequirementData.lua" }
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
+    "trade/RequirementData.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua", H.MARKET_TABLE }
 local PICK_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Sources.lua",
-    "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
+    "trade/RequirementData.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua", "trade/Picks.lua" }
 
 local SEWING, TANNING, OVEN = "279945", "279941", "279990"
 local RED = "|cFFFF5555"
@@ -105,6 +106,33 @@ H.test("crafting stations: a recipe's tools that ForeverArtisan lists as Camping
     H.same(byKey["15564"].stations, { Station("Tanning Rack", TANNING, true, 297) }, "Rugged Armor Kit: the Tanning Rack, learned")
     H.eq(byKey["15000"].stations, nil, "the Black Forge is no Camping recipe: no station")
     H.same(byKey["15000"].tools, { "Black Forge" }, "it stays a tool")
+end)
+
+-- FRV-895: ForeverArtisan saves the client's own word for the group
+H.test("crafting stations: the product's item ID tells them, whatever the group's word is (FRV-895)", function()
+    local function Sources(group, other)
+        local FM, env = H.LoadAddon("addons/ForeverMarket", SOURCE_FILES)
+        FM.InitializeSavedData()
+        local function Recipe(itemId, tool, word, learned)
+            return { itemId = itemId, learned = learned ~= false, reagents = { { id = 4234, n = 2 } }, group = word,
+                tools = tool and { { name = tool } } or nil }
+        end
+        env.ForeverArtisanLeatherworkingDB = { chars = { ["Tester-TestRealm-1"] = { skill = 297, skillMax = 300, recipes = {
+            ["Devilsaur Leggings"] = Recipe(15062, "Sewing Machine", other),
+            ["Rugged Armor Kit"] = Recipe(15564, "Tanning Rack", other),
+            ["Sewing Machine"] = Recipe(279945, nil, group, false),
+            ["Tanning Rack"] = Recipe("279941", nil, group), -- an item ID as text
+            ["Expert Campfire"] = Recipe(279974, nil, group), -- a campfire kit: no camp feature of the client's table
+        } } } }
+        local out = {}
+        for key, craft in pairs(FM.BuildSources().byKey) do out[key] = { craft.camping or false, craft.stations or false } end
+        return out
+    end
+    local english = Sources("Camping", "Armor")
+    H.same(english, { ["15062"] = { false, { Station("Sewing Machine", SEWING, false) } },
+        ["15564"] = { false, { Station("Tanning Rack", TANNING, true) } }, [TANNING] = { true, false }, ["279974"] = { true, false } }, "an English client")
+    H.same(Sources("Lager", "Rüstung"), english, "a German one")
+    H.same(Sources(nil, "Camping"), english, "no word at all, and the word on a recipe that makes no camp object")
 end)
 
 H.test("crafting stations: the skill to place one is its own tooltip line, else its Blueprint's in the client's data", function()

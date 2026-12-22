@@ -57,9 +57,10 @@ local function Signature(f)
     end
     return table_concat(parts, "|")
 end
-local lastSignature = {} -- per key, this session only (rebuilt from the stored records after a reload)
+-- per Auction House ("" your faction's) and key, this session only (rebuilt from the stored records after a reload)
+local lastSignatures = {}
 function FM.ResetSignatures()
-    lastSignature = {}
+    lastSignatures = {}
 end
 
 -- Run fn(entry, index) over a list in its order, then onDone(). A list of at most perFrame entries is done within the
@@ -103,16 +104,18 @@ function FM.RunSliced(list, perFrame, fn, onDone, timing, alive)
     else
         step()
     end
-    return function()
+    return FM.KeepHouse(function() -- (called from a logout: in the Auction House the list was started for)
         rush = true
         step()
-    end
+    end)
 end
 
 function FM.NewSnapshot(source)
-    local ok, pool = pcall(FM.BuildOwnPool)
+    local house = FM.openHouse -- the Auction House it is read at: its bucket takes it (FRV-896)
+    local ok, pool = pcall(FM.InHouse, house, FM.BuildOwnPool)
     return {
         source = source,
+        house = house,
         t = FM.Now(),
         keys = {},
         order = {},
@@ -396,6 +399,8 @@ function FM.FinalizeSnapshot(snap, onDone)
         C_Timer.After(1, function() FM.FinalizeSnapshot(snap, onDone) end)
         return
     end
+    -- into the bucket of the Auction House it was read at (FRV-896), also when that one closed since
+    if FM.houseScope ~= snap.house then return FM.InHouse(snap.house, FM.FinalizeSnapshot, snap, onDone) end
     local r = FM.R()
     local now = snap.t
     local nowMinutes = MinutesOf(now)
@@ -421,6 +426,8 @@ function FM.FinalizeSnapshot(snap, onDone)
     FM.TimingIn(timing)
 
     local saved = false
+    local lastSignature = lastSignatures[snap.house or ""] or {}
+    lastSignatures[snap.house or ""] = lastSignature
     local finish = FM.RunSliced(keys, 250, function(key)
         local agg = snap.keys[key]
         -- before the diff: it compares the fingerprints with their "@" marks
@@ -496,7 +503,7 @@ function FM.FinalizeSnapshot(snap, onDone)
             Enc(ms), Enc(totals.own), Enc(gold), FM.PlayerName(),
             Enc(totals.sold), gapMinutes and Enc(gapMinutes) or "" }, ","), FM.LIMITS.scansMax)
         FM.dataVersion = FM.dataVersion + 1
-        if FM.RecordGold then FM.RecordGold(true, leaving) end
+        if FM.RecordGold then FM.InHouse(nil, FM.RecordGold, true, leaving) end
 
         -- one you started prints its line whatever "Chat lines for automatic scans" says (FRV-595)
         if snap.byPlayer or FM.GetSettings().chatSummary then
@@ -505,13 +512,18 @@ function FM.FinalizeSnapshot(snap, onDone)
                 or ""
             local auctionatorText = (snap.auctionatorWritten or 0) > 0 and ", Auctionator prices updated" or ""
             -- "rep": another AddOn's full scan that the deep scan read (FRV-130)
-            FM.Print(string.format("%s saved: %s auctions, %s items%s%s.",
+            FM.Print(string.format("%s%s saved: %s auctions, %s items%s%s.",
                 snap.source == "rep" and "Another AddOn's full scan" or "Deep scan",
+                snap.house and " of the neutral Auction House" or "",
                 FM.FormatCount(snap.nAuctions), FM.FormatCount(#snap.order), sinceText, auctionatorText)
                 .. (snap.firstAuto and FirstAutoText() or ""), snap.firstAuto and (FM.SLASH_COMMAND .. " options") or nil)
         end
         FM.TimingDone(timing)
-        if FM.OnDeepScanSaved and not leaving then
+        if snap.house then
+            -- the plan, the rows and the price watches are your faction's: nothing of theirs moved. The pages in the
+            -- Auction House window show it
+            if FM.RefreshTable and not leaving then FM.InHouse(nil, FM.RefreshTable) end
+        elseif FM.OnDeepScanSaved and not leaving then
             local ok, err = pcall(FM.OnDeepScanSaved, "scan")
             if not ok and geterrorhandler then geterrorhandler()(err) end
         end
@@ -524,6 +536,8 @@ end
 -- Auctionator incremental scan results (BrowseResultInfo list) -> light "b" records
 function FM.ProcessBrowseScan(results, source)
     if type(results) ~= "table" or #results == 0 then return end
+    -- into the bucket of the open Auction House (FRV-896)
+    if FM.houseScope ~= FM.openHouse then return FM.InHouse(FM.openHouse, FM.ProcessBrowseScan, results, source) end
     local now = FM.Now()
     local nowMinutes = MinutesOf(now)
     local stamp = "b" .. Enc(nowMinutes)

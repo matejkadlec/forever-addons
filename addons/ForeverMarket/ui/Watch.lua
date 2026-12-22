@@ -54,7 +54,7 @@ end
 -- snapshot, else the snapshot. price (nil: none listed), whether anything is known
 local function CheapestNow(key)
     local r = FM.R()
-    local live = FM.live and FM.live[key]
+    local live = (FM.HomeLive("live") or {})[key]
     local snapT = r and type(r.last) == "table" and tonumber(r.last.t) or nil
     if type(live) == "table" and tonumber(live.t) and (not snapT or live.t >= snapT) then
         local first = live.ladder and live.ladder[1]

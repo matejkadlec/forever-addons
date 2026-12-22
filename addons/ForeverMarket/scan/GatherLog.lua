@@ -5,9 +5,10 @@ local _, FM = ...
 -- FM.SeedGatherBooked) and the measurement of veins (FRV-540).
 --   * a gather is the player's own cast of a gather spell (UNIT_SPELLCAST_SUCCEEDED on a frame of its own registered
 --     for "player", as scan/FarmLog.lua; a secret spell ID is skipped): GATHER_SPELLS per skill line, Herbalism (182)
---     "Herb Gathering" 1235236 (the client's table) and 2366 (vanilla's), Mining (186, FRV-531) "Mining" 1235230,
---     2575, 2576, 3564 and 10248, or a spell with the client's name of either. Seen in game
---     for Mining (FRV-538); a herb's cast not yet
+--     "Herb Gathering" 1235236 (the client's table) and vanilla's four ranks 2366, 2368, 3570 and 11993 (FRV-917: with
+--     2366 alone no pick past Apprentice was booked), Mining (186, FRV-531) "Mining" 1235230, 2575, 2576, 3564 and 10248,
+--     or a spell with the client's name of any of them. Seen in game for Mining (FRV-538) and for a herb's Apprentice
+--     rank (FRV-859); which ID a later rank casts is not
 --   * its loot comes within GATHER_WINDOW seconds of the cast: from the loot window (LOOT_READY: each slot's item and
 --     units per source, GetLootSourceInfo; a GameObject's GUID gives the node, its sixth field the object ID, and the
 --     mark, the end of its spawn part), else, when the window holds no item (auto loot on Forever can skip it), from
@@ -50,10 +51,10 @@ local MARK_LENGTH = 6   -- the characters of the spawn part a line keeps
 FM.GATHER_HERBALISM, FM.GATHER_MINING = 182, 186
 FM.GATHER_PLANT = "p"
 
--- The gather spells per skill line (the ticket's IDs: the client's tables and vanilla's); a spell with the client's
--- name of one of them counts too
+-- The gather spells per skill line (the client's tables' and vanilla's of each rank, Apprentice to Artisan); a spell with
+-- the client's name of any of them counts too
 local GATHER_SPELLS = {
-    [182] = { 1235236, 2366 },                    -- Herbalism: "Herb Gathering"
+    [182] = { 1235236, 2366, 2368, 3570, 11993 }, -- Herbalism: "Herb Gathering"
     [186] = { 1235230, 2575, 2576, 3564, 10248 }, -- Mining: "Mining"
 }
 local FALLBACK_NAME = { [182] = "Herb Gathering", [186] = "Mining" }
@@ -73,15 +74,19 @@ local function SpellName(id)
     return nil
 end
 
--- [the client's name of a gather spell] = its skill line, once per session
+-- [the client's name of a gather spell] = its skill line, once per session: every listed spell's name (the client may
+-- name the table's spell and the ranks differently, FRV-917), the English one for a line without any
 local lineOfName
 local function LineOfName()
     if lineOfName then return lineOfName end
     lineOfName = {}
     for line, ids in pairs(GATHER_SPELLS) do
-        local name
-        for _, id in ipairs(ids) do name = name or SpellName(id) end
-        lineOfName[name or FALLBACK_NAME[line]] = line
+        local named = false
+        for _, id in ipairs(ids) do
+            local name = SpellName(id)
+            if name then lineOfName[name], named = line, true end
+        end
+        if not named then lineOfName[FALLBACK_NAME[line]] = line end
     end
     return lineOfName
 end

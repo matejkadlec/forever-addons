@@ -125,7 +125,7 @@ end)
 ---------------------------------------------------------------- patterns by item ID (FRV-458)
 
 local DATA_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua",
-    "trade/PatternData.lua", "trade/Sources.lua", "scan/Snapshot.lua", "trade/QuestieVendors.lua" }
+    "trade/PatternData.lua", "trade/Sources.lua", "trade/RequirementData.lua", "scan/Snapshot.lua", "trade/QuestieVendors.lua" }
 
 -- the German client's names of the recipe spells the patterns below teach
 local SPELLS = { [9202] = "Grüne Welpenarmschienen", [9195] = "Dunkle Lederhose", [10509] = "Schildkrötenschuppenhandschuhe",
@@ -155,7 +155,7 @@ local function LoadGerman()
         ["Wolfskopfhelm"] = Recipe(10560, 8202),
         ["Kernhundstiefel"] = Recipe(20853, 16982),
         -- the Tanning Rack's Camping recipe (its Blueprint teaches it) and a learned craft that needs the rack
-        ["Gerbregal"] = Recipe(1263031, 279941, { group = "Camping", name = "Gerbregal" }),
+        ["Gerbregal"] = Recipe(1263031, 279941, { group = "Lager", name = "Gerbregal" }),
         ["Leichtes Rüstungsset"] = Recipe(2152, 2304, { learned = true, tools = { { name = "Gerbregal" } } }),
     } } } }
     local function Pattern(itemId, name, req)

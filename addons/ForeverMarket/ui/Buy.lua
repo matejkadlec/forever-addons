@@ -168,7 +168,7 @@ end
 -- with the auctions that are gone marked (FM.PurchaseView); third value the answer as it came. bonus: of a row of one
 -- "of the ..." variant
 local function PriceOf(key, bonus)
-    local r = FM.R()
+    local r = FM.HouseR()
     local live, liveT = Searched(key, bonus)
     local snapT = r.last and r.last.t or 0
     if live and liveT >= snapT then return FM.PurchaseView(key, live), liveT, live end
@@ -560,7 +560,7 @@ end
 -- The snapshot's prices of a variant's row, cheapest first: what it saw of that variant, else the row's own price
 function FM.BuySnapshotPrices(row)
     local prices = {}
-    for _, g in ipairs(FM.GearListings(row.key) or {}) do
+    for _, g in ipairs(FM.HouseListings(row.key) or {}) do
         if g.bonus == row.bonus then prices[#prices + 1] = g.buyout end
     end
     if not prices[1] then prices[1] = row.cheapest end
@@ -2005,7 +2005,7 @@ UpdateBar = function()
     elseif p and p.browse then
         info = "A browse search's cheapest price  ·  not checked live"
     else
-        local r = FM.R()
+        local r = FM.HouseR()
         local t = r.last and r.last.t
         info = (bonus and seen[1] or not bonus and p) and t and ("Snapshot of " .. FM.FormatAge(FM.Now() - t) .. " ago  ·  not checked live") or "Not seen on the AH yet"
     end

@@ -142,7 +142,7 @@ function FM.VariantBonus(itemKey)
     local name = not (e and e.bonus == false) and FM.ItemKeyName(itemKey)
     if name and name ~= FM.ItemBaseName(itemID) and FM.VariantName then
         local key = tostring(itemID)
-        for _, l in ipairs(FM.GearListings and FM.GearListings(key) or {}) do
+        for _, l in ipairs(FM.GearListings and FM.HouseListings(key) or {}) do
             if l.bonus ~= "" and FM.VariantName(key, l.bonus) == name then
                 if e then e.bonus = l.bonus end
                 return l.bonus
