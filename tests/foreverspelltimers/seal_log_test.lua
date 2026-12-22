@@ -1,0 +1,178 @@
+local H = require("harness")
+
+-- The seal meter's log without the client (FRV-848): what a fight's swings add up to, the saved log's limit and check,
+-- and the averages and cycle values that /fst seals prints.
+
+local NAMES = { [21084] = "Siegel der Rechtschaffenheit", [25737] = "Siegel der Rechtschaffenheit",
+    [20375] = "Siegel des Befehls", [20424] = "Siegel des Befehls", [20283] = "Richturteil" }
+local WEAPON = 13017
+
+local function Load()
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "Spells.lua", "Core.lua", "SealCycle.lua", "SealLog.lua" }))
+end
+
+local function GetName(spellID)
+    return NAMES[spellID]
+end
+
+-- A fight from a list of swings { at, seal, isLanded, extra fields }, counted by the seal cycle as in play
+local function Fight(ns, swings, endAt)
+    local cycle = ns.NewSealCycle()
+    local fight = { startAt = 100, endAt = endAt, at = 5000, level = 38, weapon = WEAPON, speed = 2.9, swings = {},
+        casts = {} }
+    for i, entry in ipairs(swings) do
+        local stacks, previous = ns.GetAllStacks(cycle, entry[1]), cycle.swings[#cycle.swings]
+        ns.OnSwing(cycle, entry[2], entry[1])
+        local swing = cycle.swings[#cycle.swings]
+        if swing == previous then
+            swing = { at = entry[1], seal = entry[2], isExtra = true }
+        elseif entry[3] then
+            ns.OnAuraChange(cycle, entry[1])
+        end
+        swing.stacks, swing.holy, swing.hasCast = stacks, entry.holy or 0, entry.hasCast
+        fight.swings[i] = swing
+    end
+    fight.left = ns.GetAllStacks(cycle, endAt)
+    return fight
+end
+
+H.test("a fight's tally: landed swings per seal, copies released and left, casts", function()
+    local ns = Load()
+    local fight = Fight(ns, {
+        { 100, "righteousness", true, holy = 1 }, { 102.9, "righteousness", true, holy = 1 },
+        { 105.8, "righteousness", false }, { 108.7, "righteousness", true, holy = 1 },
+        { 111.6, "command", true, holy = 4 }, { 114.5, "righteousness", true, holy = 2, hasCast = true },
+        { 117.4, "righteousness", true, holy = 1 }
+    }, 120)
+    fight.casts = { { at = 110, spellID = 20375 }, { at = 113, spellID = 20271 }, { at = 114.5, spellID = 20271 } }
+    H.same(ns.TallyFight(fight, {}), {
+        at = 5000, dur = 20, level = 38, weapon = WEAPON, speed = 2.9, group = false,
+        swings = { "0.0 righteousness landed h1", "2.9 righteousness landed h1", "5.8 righteousness avoided",
+            "8.7 righteousness landed h1", "11.6 command landed r3:righteousness h4",
+            "14.5 righteousness landed r1:command h2 cast", "17.4 righteousness landed h1" },
+        landed = { righteousness = 5, command = 1 }, released = { righteousness = 3, command = 1 },
+        left = { righteousness = 2 }, casts = { [20375] = 1, [20271] = 2 }
+    }, "record")
+end)
+
+H.test("a fight's tally: a swing that nothing tells of is neither landed nor avoided", function()
+    local ns = Load()
+    local record = ns.TallyFight(Fight(ns, {
+        { 100, nil, false }, -- no seal and no copies: a landed one would change no buff either
+        { 103, "righteousness", true }, { 103.05, "righteousness", false }, -- an extra attack
+        { 106, nil, true }, -- releases without a seal
+        { 109, "command", false } -- the fight ends within its window
+    }, 109.1), {})
+    H.same(record.swings, { "0.0 none untold", "3.0 righteousness landed", "3.0 righteousness untold",
+        "6.0 none landed r1:righteousness", "9.0 command untold" }, "swings")
+    H.same(record.landed, { righteousness = 1, none = 1 }, "landed")
+    H.same(record.left, {}, "nothing left")
+end)
+
+H.test("a tally written again replaces the counts and keeps the totals", function()
+    local ns = Load()
+    local fight = Fight(ns, { { 100, "righteousness", false } }, 100.1)
+    local record = ns.TallyFight(fight, { damage = { [6603] = 10 } })
+    H.eq(record.swings[1], "0.0 righteousness untold", "at the end")
+    fight.swings[1].landedAt, fight.swings[1].holy = 100.2, 1
+    fight.left = { righteousness = 1 }
+    ns.TallyFight(fight, record)
+    H.same({ record.swings, record.landed, record.left, record.damage },
+        { { "0.0 righteousness landed h1" }, { righteousness = 1 }, { righteousness = 1 }, { [6603] = 10 } }, "told late")
+end)
+
+H.test("a swing's text is read back", function()
+    local ns = Load()
+    H.same(ns.ParseSwing("5.8 command landed r3:righteousness h4 cast"), { at = 5.8, seal = "command",
+        outcome = "landed", released = { righteousness = 3 }, holy = 4, hasCast = true }, "everything")
+    H.same(ns.ParseSwing("8.7 none avoided"), { at = 8.7, seal = "none", outcome = "avoided", released = {}, holy = 0,
+        hasCast = false }, "the shortest")
+    H.eq(ns.ParseSwing("broken"), nil, "no swing")
+end)
+
+-- A record of the log as the averages read it
+local function Record(changes)
+    local record = { at = 5000, dur = 40, weapon = WEAPON, group = false, swings = {}, landed = {}, released = {},
+        left = {}, casts = {}, session = 1, sessionDur = 42, damage = {} }
+    for key, value in pairs(changes or {}) do record[key] = value end
+    return record
+end
+
+H.test("the log: at most 200 fights, another shape or version is an empty one", function()
+    local ns = Load()
+    local log = ns.CleanSealLog(nil)
+    H.same(log, { version = 1, fights = {} }, "nothing saved")
+    for i = 1, 205 do ns.AddFight(log, Record({ at = i })) end
+    H.eq(#log.fights, 200, "the limit")
+    H.eq(log.fights[1].at .. " " .. log.fights[200].at, "6 205", "the oldest are dropped")
+    H.eq(ns.CleanSealLog(log), log, "a good log stays")
+    H.eq(#log.fights, 200, "with its fights")
+    for _, broken in ipairs({ "text", {}, { version = 2, fights = { Record() } }, { version = 1, fights = 3 } }) do
+        H.same(ns.CleanSealLog(broken), { version = 1, fights = {} }, "not a log")
+    end
+    local mixed = { version = 1, since = "x", fights = { Record(), "text", { at = 1 }, Record({ damage = { [6603] = "x" } }),
+        Record({ swings = { 3 } }), Record({ at = 7 }) } }
+    H.eq(#ns.CleanSealLog(mixed).fights, 2, "broken fights are left out")
+    H.eq(mixed.since, nil, "a broken time too")
+    for _ = 1, 250 do mixed.fights[#mixed.fights + 1] = Record() end
+    H.eq(#ns.CleanSealLog(mixed).fights, 200, "a saved log over the limit")
+end)
+
+H.test("a session of the damage meter belongs to one fight, until its IDs start over", function()
+    local ns = Load()
+    local log = ns.NewSealLog()
+    local first, second = Record({ session = 12 }), Record({ at = 6000 })
+    ns.AddFight(log, first)
+    H.eq(ns.IsSessionTaken(log, second, 12), true, "taken")
+    H.eq(ns.IsSessionTaken(log, first, 12), false, "not by the fight itself")
+    H.eq(ns.IsSessionTaken(log, second, 13), false, "a new one")
+    log.since = 5500
+    H.eq(ns.IsSessionTaken(log, second, 12), false, "an ID from before the login")
+end)
+
+H.test("the averages: damage per chance, Holy hits per release, the other spells; what does not count is told", function()
+    local ns = Load()
+    local fights = {
+        Record({ landed = { righteousness = 9, command = 3 }, released = { righteousness = 8, command = 2 },
+            damage = { [6603] = 1200, [25737] = 340, [20424] = 500, [20283] = 90 },
+            swings = { "5.8 command landed r3:righteousness h4", "8.7 command landed r3:righteousness h3",
+                "11.6 command landed r3:righteousness h9 cast", "12 righteousness landed r1:command h2",
+                "14 righteousness landed r1:command r2:fury h7", "15 righteousness avoided" } }),
+        Record({ landed = { righteousness = 1, none = 2, other = 1 }, damage = { [6603] = 400, [20283] = 10, [7] = 200 } }),
+        Record({ group = true, landed = { command = 50 } }),
+        (function() local r = Record({ landed = { command = 50 } }) r.damage = nil return r end)(),
+        Record({ sessionDur = 46, landed = { command = 50 } }),
+        Record({ weapon = 1, landed = { command = 50 } })
+    }
+    H.same(ns.SealAverages(fights, WEAPON, GetName), {
+        fights = 2, landed = 16, leftOut = { group = 1, noTotals = 1, length = 1 }, white = 100,
+        seals = { righteousness = { total = 340, chances = 18, perChance = 340 / 18 },
+            command = { total = 500, chances = 5, perChance = 100 } },
+        releases = { { seal = "command", copies = 1, count = 1, hits = 2 },
+            { seal = "righteousness", copies = 3, count = 2, hits = 7 } },
+        others = { { spellID = 7, total = 200 }, { spellID = 20283, total = 100 } }
+    }, "averages")
+    H.eq(ns.SealAverages({}, WEAPON, GetName).white, nil, "nothing to divide")
+end)
+
+H.test("the averages look at the newest 100 fights with the weapon", function()
+    local ns = Load()
+    local fights = {}
+    for i = 1, 150 do
+        fights[i] = Record({ weapon = i % 5 == 0 and 1 or WEAPON, landed = { command = 1 },
+            damage = { [6603] = i <= 25 and 1000 or 10 } })
+    end
+    local averages = ns.SealAverages(fights, WEAPON, GetName)
+    H.eq(averages.fights .. " " .. averages.white, "100 10", "120 with it, the oldest 20 left out")
+end)
+
+H.test("the cycles: (3 x 2a + 2b) / 4, nothing below 30 chances", function()
+    local ns = Load()
+    local function Averages(chances)
+        return { seals = { righteousness = { perChance = 20, chances = 30 }, command = { perChance = 40, chances = chances } } }
+    end
+    H.eq(ns.CycleValue(Averages(30), "righteousness", "command"), 50, "Righteousness stacked")
+    H.eq(ns.CycleValue(Averages(30), "command", "righteousness"), 70, "Command stacked")
+    H.eq(ns.CycleValue(Averages(29), "command", "righteousness"), nil, "too few chances")
+    H.eq(ns.CycleValue(Averages(30), "command", "fury"), nil, "a seal without data")
+end)

@@ -1,0 +1,375 @@
+local _, ns = ...
+
+-- The seal meter's log without game calls (FRV-848; tests/foreverspelltimers/ runs it outside the client): one record
+-- per fight, what its swings add up to, and the averages that /fst seals prints. SealMeter.lua fills it.
+--
+-- WoW: Forever lets no AddOn read a hit's damage, but a fight's swings can be counted, and after the fight the client's
+-- damage meter tells the total of each spell. So a seal's damage per chance is its total divided by its chances: one
+-- for each landed swing with the seal up, one for each copy of it that was released.
+--
+-- The saved variable ForeverSpellTimersSealLog, one per character:
+--   version = 1
+--   since   = time() of the last login or reset of the client's damage meter: the IDs of its sessions may start over
+--             there, so only a fight that ended later can hold the session of a new one; nil until one was seen
+--   fights  = the records, the newest last, at most 200
+-- A record:
+--   at, dur         time() when the fight began; its length in seconds, from an opening swing or cast just before it
+--   level, weapon   the player's level, the item ID of the main hand
+--   speed           the weapon's base speed
+--   group           true if the player was in a group at any time of the fight
+--   swings          every main-hand swing in order, one text each: "5.8 command landed r3:righteousness h4 cast"
+--                     seconds since the fight began; the seal that was up (a key of CYCLE_SEALS, other or none);
+--                     landed, avoided, or untold when nothing the client told says which;
+--                     r<copies>:<seal> the copies it released; h<number> the Holy hits on the target in the swing's
+--                     window (SWING_WINDOW); cast: a cast of the player's own fell into that window
+--   landed          [seal] = landed swings, none = those without a seal
+--   released, left  [seal] = copies released, copies still up when the fight ended
+--   casts           [spell ID] = how often the client told it as cast, procs such as Seal of Command's hit included
+--   session, sessionDur, damage   the damage meter's session, its length and [spell ID] = total; nil without totals
+--   noDamage        why there are no totals, nil with them
+
+local ipairs = ipairs
+local math_abs = math.abs
+local math_floor = math.floor
+local next = next
+local pairs = pairs
+local string_format = string.format
+local string_gmatch = string.gmatch
+local string_match = string.match
+local table_concat = table.concat
+local table_remove = table.remove
+local table_sort = table.sort
+local tonumber = tonumber
+local type = type
+
+local LOG_VERSION = 1
+local MAX_FIGHTS = 200
+-- What /fst seals looks at: the newest fights with one weapon
+local AVERAGED_FIGHTS = 100
+-- A session of the damage meter is this fight if their lengths differ by no more than this, in seconds
+local SESSION_TOLERANCE = 5
+-- Fewer chances than this say too little about a seal
+ns.MIN_SEAL_CHANCES = 30
+-- The spell ID of the white hits
+local ATTACK = 6603
+local NO_SEAL = "none"
+
+--------------------------------------------------------------------------------
+-- A fight's record
+--------------------------------------------------------------------------------
+
+-- One decimal is enough for a time and keeps the file small
+local function Round(seconds)
+    return math_floor(seconds * 10 + 0.5) / 10
+end
+
+-- What came of a swing. A miss, dodge or parry is only told by nothing coming: that says something once the swing's
+-- window has passed, and only if a landed swing would have changed an Echo buff
+local function SwingOutcome(swing, endAt)
+    if swing.landedAt then
+        return "landed"
+    elseif swing.isExtra or endAt - swing.at <= ns.SWING_WINDOW or not (swing.seal or next(swing.stacks)) then
+        return "untold"
+    end
+    return "avoided"
+end
+
+-- The copies a landed swing released: [seal] = the stacks of every other seal than its own
+local function ReleasedCopies(swing)
+    local released = {}
+    for seal, stacks in pairs(swing.stacks) do
+        if seal ~= swing.seal then
+            released[seal] = stacks
+        end
+    end
+    return released
+end
+
+-- A swing as the text of the log
+local function DescribeSwing(swing, startAt, outcome, released)
+    local parts = { string_format("%.1f", swing.at - startAt), swing.seal or NO_SEAL, outcome }
+    local seals = {}
+    for seal in pairs(released) do
+        seals[#seals + 1] = seal
+    end
+    table_sort(seals)
+    for _, seal in ipairs(seals) do
+        parts[#parts + 1] = string_format("r%d:%s", released[seal], seal)
+    end
+    if (swing.holy or 0) > 0 then
+        parts[#parts + 1] = "h" .. swing.holy
+    end
+    if swing.hasCast then
+        parts[#parts + 1] = "cast"
+    end
+    return table_concat(parts, " ")
+end
+
+-- The text of a swing read back: { at, seal, outcome, released = { [seal] = copies }, holy, hasCast }, nil for no such
+function ns.ParseSwing(text)
+    local at, seal, outcome, rest = string_match(text, "^([%d.]+) (%a+) (%a+)(.*)$")
+    if not at then
+        return nil
+    end
+    local swing = { at = tonumber(at), seal = seal, outcome = outcome, released = {}, holy = 0, hasCast = false }
+    for part in string_gmatch(rest, "%S+") do
+        local copies, from = string_match(part, "^r(%d+):(%a+)$")
+        local holy = string_match(part, "^h(%d+)$")
+        if copies then
+            swing.released[from] = tonumber(copies)
+        elseif holy then
+            swing.holy = tonumber(holy)
+        elseif part == "cast" then
+            swing.hasCast = true
+        end
+    end
+    return swing
+end
+
+-- Write what a fight's swings and casts add up to into its record; again when something of it came late.
+-- fight: startAt and endAt on the client's clock; at, level, weapon, speed and group as in the record;
+--   swings: each as the seal cycle keeps it ({ at, seal, landedAt }, SealCycle.lua) with stacks ([seal] = the copies
+--   before the swing), holy, hasCast, and isExtra for an extra attack, which the cycle does not follow;
+--   casts: { at, spellID } each; left: [seal] = the copies when it ended
+function ns.TallyFight(fight, record)
+    record.at, record.dur = fight.at, Round(fight.endAt - fight.startAt)
+    record.level, record.weapon, record.speed, record.group = fight.level, fight.weapon, fight.speed, fight.group == true
+    record.swings, record.landed, record.released, record.left, record.casts = {}, {}, {}, {}, {}
+    for i, swing in ipairs(fight.swings) do
+        local outcome = SwingOutcome(swing, fight.endAt)
+        local released = {}
+        if outcome == "landed" then
+            local seal = swing.seal or NO_SEAL
+            record.landed[seal] = (record.landed[seal] or 0) + 1
+            released = ReleasedCopies(swing)
+            for from, copies in pairs(released) do
+                record.released[from] = (record.released[from] or 0) + copies
+            end
+        end
+        record.swings[i] = DescribeSwing(swing, fight.startAt, outcome, released)
+    end
+    for seal, copies in pairs(fight.left) do
+        record.left[seal] = copies
+    end
+    for _, cast in ipairs(fight.casts) do
+        record.casts[cast.spellID] = (record.casts[cast.spellID] or 0) + 1
+    end
+    return record
+end
+
+-- True if the damage meter's session of a record is about as long as the fight
+function ns.IsSameLength(record)
+    return record.sessionDur ~= nil and math_abs(record.sessionDur - record.dur) <= SESSION_TOLERANCE
+end
+
+--------------------------------------------------------------------------------
+-- The log
+--------------------------------------------------------------------------------
+
+function ns.NewSealLog()
+    return { version = LOG_VERSION, fights = {} }
+end
+
+-- True for a table whose keys are all of one type, and its values too
+local function IsTableOf(value, keyType, valueType)
+    if type(value) ~= "table" then
+        return false
+    end
+    for key, entry in pairs(value) do
+        if type(key) ~= keyType or type(entry) ~= valueType then
+            return false
+        end
+    end
+    return true
+end
+
+local function IsNumberOrNil(value)
+    return value == nil or type(value) == "number"
+end
+
+-- True for a record that the averages can read
+local function IsRecord(record)
+    return type(record) == "table" and type(record.at) == "number" and type(record.dur) == "number"
+        and IsNumberOrNil(record.weapon) and IsNumberOrNil(record.session) and IsNumberOrNil(record.sessionDur)
+        and IsTableOf(record.swings, "number", "string") and IsTableOf(record.landed, "string", "number")
+        and IsTableOf(record.released, "string", "number")
+        and (record.damage == nil or IsTableOf(record.damage, "number", "number"))
+end
+
+-- Drop the oldest fights over the limit
+local function Trim(fights)
+    while #fights > MAX_FIGHTS do
+        table_remove(fights, 1)
+    end
+end
+
+-- The saved log checked: another shape or version becomes an empty log, a broken record is left out
+function ns.CleanSealLog(saved)
+    if type(saved) ~= "table" or saved.version ~= LOG_VERSION or type(saved.fights) ~= "table" then
+        return ns.NewSealLog()
+    end
+    local fights = {}
+    for _, record in ipairs(saved.fights) do
+        if IsRecord(record) then
+            fights[#fights + 1] = record
+        end
+    end
+    Trim(fights)
+    saved.fights = fights
+    saved.since = type(saved.since) == "number" and saved.since or nil
+    return saved
+end
+
+-- Add a fight's record as the newest
+function ns.AddFight(log, record)
+    log.fights[#log.fights + 1] = record
+    Trim(log.fights)
+end
+
+-- True if another fight already took this session of the damage meter
+function ns.IsSessionTaken(log, record, sessionID)
+    for _, other in ipairs(log.fights) do
+        if other ~= record and other.session == sessionID and other.at + other.dur >= (log.since or 0) then
+            return true
+        end
+    end
+    return false
+end
+
+--------------------------------------------------------------------------------
+-- The averages
+--------------------------------------------------------------------------------
+
+-- Why a fight is left out of the averages: "group", "noTotals" or "length"; nil for one that counts
+local function LeftOutReason(record)
+    if record.group then
+        return "group"
+    elseif not record.damage then
+        return "noTotals"
+    elseif not ns.IsSameLength(record) then
+        return "length"
+    end
+    return nil
+end
+
+-- Add a fight's chances to the seals' and its swings to the total
+local function AddChances(result, record)
+    for key, count in pairs(record.landed) do
+        result.landed = result.landed + count
+        if result.seals[key] then
+            result.seals[key].chances = result.seals[key].chances + count
+        end
+    end
+    for key, copies in pairs(record.released) do
+        if result.seals[key] then
+            result.seals[key].chances = result.seals[key].chances + copies
+        end
+    end
+end
+
+-- Add a fight's swings that released copies and had no cast of the player's own in their window: the Holy hits of each
+local function AddReleases(byKind, record)
+    for _, text in ipairs(record.swings) do
+        local swing = ns.ParseSwing(text)
+        local seal, copies = nil, nil
+        if swing and swing.outcome == "landed" and not swing.hasCast then
+            seal, copies = next(swing.released)
+        end
+        -- copies of two seals at once would not tell which of them hit
+        if seal and next(swing.released, seal) == nil then
+            local kind = copies .. seal
+            local release = byKind[kind] or { seal = seal, copies = copies, count = 0, hits = 0 }
+            release.count, release.hits = release.count + 1, release.hits + swing.holy
+            byKind[kind] = release
+        end
+    end
+end
+
+-- The values of a table as a list in the order of isBefore
+local function SortedValues(map, isBefore)
+    local list = {}
+    for _, value in pairs(map) do
+        list[#list + 1] = value
+    end
+    table_sort(list, isBefore)
+    return list
+end
+
+-- What the newest fights with a weapon say; GetName(spell ID): a spell's name in the client's language, nil if unknown.
+-- Returns
+--   fights, landed     the fights that count and their landed swings
+--   leftOut            { group, noTotals, length }: the fights that do not count
+--   white              the damage of the white hits per landed swing, nil without a landed swing
+--   seals              [key of CYCLE_SEALS] = { total, chances, perChance } of each seal with a chance
+--   releases           { seal, copies, count, hits } each, by seal and copies
+--   others             { spellID, total } each, the biggest first: every spell that is neither Attack nor a seal
+function ns.SealAverages(fights, weapon, GetName)
+    local result = { fights = 0, landed = 0, leftOut = { group = 0, noTotals = 0, length = 0 }, seals = {} }
+    local sealOfName = {}
+    for key, seal in pairs(ns.CYCLE_SEALS) do
+        result.seals[key] = { total = 0, chances = 0 }
+        sealOfName[GetName(seal.spellIDs[1]) or seal.name] = key
+    end
+    local white, others, releases, seen = 0, {}, {}, 0
+    -- the damage of a seal's hits and copies comes under spells of the seal's own name, another ID per rank
+    local function AddDamage(spellID, total)
+        local key = sealOfName[GetName(spellID) or false]
+        if spellID == ATTACK then
+            white = white + total
+        elseif key then
+            result.seals[key].total = result.seals[key].total + total
+        else
+            others[spellID] = others[spellID] or { spellID = spellID, total = 0 }
+            others[spellID].total = others[spellID].total + total
+        end
+    end
+    for i = #fights, 1, -1 do
+        local record = fights[i]
+        if record.weapon == weapon and seen < AVERAGED_FIGHTS then
+            seen = seen + 1
+            local reason = LeftOutReason(record)
+            if reason then
+                result.leftOut[reason] = result.leftOut[reason] + 1
+            else
+                result.fights = result.fights + 1
+                AddChances(result, record)
+                AddReleases(releases, record)
+                for spellID, total in pairs(record.damage) do
+                    AddDamage(spellID, total)
+                end
+            end
+        end
+    end
+    result.white = result.landed > 0 and white / result.landed or nil
+    for key, seal in pairs(result.seals) do
+        if seal.chances > 0 then
+            seal.perChance = seal.total / seal.chances
+        else
+            result.seals[key] = nil
+        end
+    end
+    result.releases = SortedValues(releases, function(a, b)
+        if a.seal ~= b.seal then
+            return a.seal < b.seal
+        end
+        return a.copies < b.copies
+    end)
+    result.others = SortedValues(others, function(a, b)
+        if a.total ~= b.total then
+            return a.total > b.total
+        end
+        return a.spellID < b.spellID
+    end)
+    return result
+end
+
+-- The seal damage per swing of "stack three times, then release": four swings, in which the stacked seal hits three
+-- times and so do its three copies, the releasing seal hits once and so does its one copy.
+-- nil while one of the two seals has fewer than MIN_SEAL_CHANCES chances
+function ns.CycleValue(averages, stackKey, releaseKey)
+    local stack, release = averages.seals[stackKey], averages.seals[releaseKey]
+    if not stack or not release or stack.chances < ns.MIN_SEAL_CHANCES or release.chances < ns.MIN_SEAL_CHANCES then
+        return nil
+    end
+    return (3 * 2 * stack.perChance + 2 * release.perChance) / 4
+end

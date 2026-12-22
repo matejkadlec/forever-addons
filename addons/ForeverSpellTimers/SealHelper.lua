@@ -256,6 +256,16 @@ end
 local function IsAvailable()
     return IsWanted() and hasTalent and pair ~= nil
 end
+ns.IsSealHelperAvailable = IsAvailable
+
+-- For the seal meter (SealMeter.lua): the weapon's base speed, and the copies that are up now as [seal key] = stacks
+function ns.GetSealWeaponSpeed()
+    return weaponSpeed
+end
+
+function ns.GetSealStacks()
+    return ns.GetAllStacks(cycle, GetTime())
+end
 
 -- The text to show, its kind, its seal and its end with the time left ("" without one), nil for nothing
 local function GetText()
@@ -432,6 +442,7 @@ end
 -- Bring the events and the display in step after the talent, the weapon or a setting changed
 local function Apply()
     RefreshEvents()
+    ns.RefreshSealMeter()
     if IsAvailable() then
         -- the fight's start and end are not followed while there is nothing to help with
         inCombat = InCombatLockdown() == true
@@ -501,7 +512,13 @@ helper:SetScript("OnEvent", function(_, event, ...)
         if not IsSecret(swingType) and swingType == MAIN_HAND_SWING then
             local now = GetTime()
             local isKnown = not IsSecret(duration) and type(duration) == "number" and duration > 0
-            if ns.OnSwing(cycle, GetActiveSeal(now), now, isKnown and duration or nil) then
+            local stacks, previous = ns.GetAllStacks(cycle, now), cycle.swings[#cycle.swings]
+            local seal = GetActiveSeal(now)
+            local isCounted = ns.OnSwing(cycle, seal, now, isKnown and duration or nil)
+            local swing = cycle.swings[#cycle.swings]
+            -- an extra attack is no swing of the cycle, the meter gets one of its own
+            ns.MeterSwing(swing ~= previous and swing or { at = now, seal = seal, isExtra = true }, stacks)
+            if isCounted then
                 LogCount()
                 ns.UpdateSealHelper()
             end

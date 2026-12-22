@@ -2,11 +2,11 @@ local H = require("harness")
 
 -- ForeverSpellTimers loaded whole on stubs (FRV-644): what the bars show for a Hunter's casts and a Paladin's seal,
 -- out of combat and with buffs the client hides, buff lists it refuses, on / off, the settings page with a tab per
--- class and the slash command, and the Unsealed Wrath helper (FRV-833, FRV-834, FRV-846, FRV-847). The client's answers
+-- class and the slash command, and the Unsealed Wrath helper (FRV-833, FRV-834, FRV-846, FRV-847) with its seal meter (FRV-848). The client's answers
 -- are faked here; whether the live client gives them like this is the in-game test's job.
 
-local FILES = { "Spells.lua", "Core.lua", "SealCycle.lua", "SealTexts.lua", "TextEffects.lua", "EditMode.lua",
-    "ForeverSpellTimers.lua", "SealHelper.lua", "FightReads.lua", "SettingsPanel.lua" }
+local FILES = { "Spells.lua", "Core.lua", "SealCycle.lua", "SealLog.lua", "SealTexts.lua", "TextEffects.lua",
+    "EditMode.lua", "ForeverSpellTimers.lua", "SealHelper.lua", "SealMeter.lua", "FightReads.lua", "SettingsPanel.lua" }
 local HAWK, COMMAND, MIGHT = 1293241, 20375, 19740
 local NAMES = { [HAWK] = "Summon Hawk", [COMMAND] = "Seal of Command", [MIGHT] = "Blessing of Might",
     [21084] = "Seal of Righteousness", [1311649] = "Seal of Fury" }
@@ -110,6 +110,9 @@ local function Load(class, saved, prepare)
             if env.fighting then return nil end
             return id == ECHO and env.echo and { applications = env.echo[1], expirationTime = env.echo[2] } or nil
         end
+        env.IsInGroup = function() return env.isGrouped == true end
+        env.UnitLevel = function() return 38 end
+        env.UnitGUID = function() return "Player-1" end
         env.InCombatLockdown = function() return env.fighting == true end
         -- env.isSilent: a client that does not call the buff hidden and yet shows none
         env.C_Secrets = { ShouldSpellAuraBeSecret = function() return env.fighting == true and not env.isSilent end }
@@ -287,7 +290,7 @@ H.test("/fst: test, debug in and out of combat, help and errors", function()
     H.eq(env.printed[1]:find("Real bars are running", 1, true) ~= nil, true, "no test over a real seal")
     env.printed = {}
     slash("")
-    H.eq(#env.printed, 9, "help")
+    H.eq(#env.printed, 11, "help")
     env.printed = {}
     slash("dance")
     H.eq(env.printed[1]:find("find subcommand 'dance'", 1, true) ~= nil, true, "an unknown subcommand")
@@ -938,4 +941,303 @@ H.test("Edit Mode: apart from the bar the text has its own overlay and place, an
     H.eq(db.x, 40, "the bars' button asks too")
     env.popup.callback()
     H.same({ db.x, db.y, helper.x }, { 0, -120, 40 }, "only the bars")
+end)
+
+-- A client's damage meter; env.sessions: { id, duration, { [spell ID] = total } } each, env.isMeterOff: not available
+local function AddDamageMeter(env)
+    local function Find(id)
+        for _, session in ipairs(env.sessions) do
+            if session[1] == id then return session end
+        end
+        error("no such session")
+    end
+    local function Never() error("the seal meter must not call this") end
+    env.sessions = {}
+    env.C_DamageMeter = {
+        IsDamageMeterAvailable = function() return not env.isMeterOff, "" end,
+        GetAvailableCombatSessions = function()
+            local list = {}
+            for i, session in ipairs(env.sessions) do
+                list[i] = { sessionID = session[1], name = "", durationSeconds = session[2] }
+            end
+            return list
+        end,
+        GetCombatSessionFromID = function(id) return { durationSeconds = Find(id).inner } end,
+        GetCombatSessionSourceFromID = function(id, kind, guid)
+            H.eq(kind == 0 and guid, "Player-1", "the player's damage done")
+            local spells = {}
+            for spellID, total in pairs(Find(id)[3]) do
+                spells[#spells + 1] = { spellID = spellID, totalAmount = (env.fighting or env.isLate) and SECRET or total }
+            end
+            return { combatSpells = spells }
+        end,
+        ResetAllCombatSessions = Never
+    }
+    env.SetCVar, env.C_CVar = Never, { SetCVar = Never }
+end
+
+-- A Paladin with the talent, a weapon and a damage meter; the saved log, if any
+local function LoadMeter(log)
+    return Load("PALADIN", nil, function(env)
+        env.known[TALENT] = true
+        env.weapon = "Speed 2.90"
+        env.ForeverSpellTimersSealLog = log
+        AddDamageMeter(env)
+    end)
+end
+
+-- A main-hand swing that lands, with this many Holy hits on its frame
+local function Hit(env, holy)
+    env.clock = env.clock + 3
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    for _ = 1, holy do env.FireEvent("UNIT_COMBAT", "target", "WOUND", "", SECRET, 2) end
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+end
+
+-- One round of the cycle: three hits with Righteousness, released with Command
+local function Round(env)
+    SendSeal(env, RIGHTEOUSNESS)
+    for _ = 1, 3 do Hit(env, 1) end
+    env.clock = env.clock + 1
+    SendSeal(env, COMMAND)
+    Hit(env, 4)
+end
+
+H.test("the seal meter: a fight's swings, sums and totals are saved (FRV-848)", function()
+    local _, env = LoadMeter()
+    H.eq(env.ForeverSpellTimersSealLog, nil, "nothing before a fight")
+    local start = env.clock
+    Fight(env, true)
+    Round(env)
+    env.clock = env.clock + 1
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 20424)
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3", SECRET)
+    env.FireEvent("UNIT_COMBAT", "target", "WOUND", "", SECRET, 1)
+    env.FireEvent("UNIT_COMBAT", "target", SECRET, "", SECRET, SECRET)
+    env.sessions = { { 11, 300, { [6603] = 9 } }, { 12, 14, { [6603] = 400, [25737] = 90 } } }
+    env.clock = env.clock + 1
+    Fight(env, false)
+    -- all of it is there at once, a /reload right after the fight saves it
+    H.same(env.ForeverSpellTimersSealLog, { version = 1, fights = { {
+        at = start, dur = 15, level = 38, weapon = 1, speed = 2.9, group = false,
+        swings = { "3.0 righteousness landed h1", "6.0 righteousness landed h1", "9.0 righteousness landed h1",
+            "13.0 command landed r3:righteousness h4" },
+        landed = { righteousness = 3, command = 1 }, released = { righteousness = 3 }, left = { command = 1 },
+        casts = { [RIGHTEOUSNESS] = 1, [COMMAND] = 1, [20424] = 1 },
+        session = 12, sessionDur = 14, damage = { [6603] = 400, [25737] = 90 }
+    } } }, "log")
+end)
+
+H.test("the seal meter: the opening swing counts, a cast in a swing's window marks it, a proc does not (FRV-848)", function()
+    local _, env = LoadMeter()
+    SendSeal(env, RIGHTEOUSNESS)
+    env.echo = { 1, env.clock + 18 }
+    -- the Holy hit told before its swing on one frame, the fight a moment later
+    env.clock = env.clock + 3
+    env.FireEvent("UNIT_COMBAT", "target", "WOUND", "", SECRET, 2)
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    env.FireEvent("UNIT_AURA", "player")
+    env.clock = env.clock + 0.2
+    Fight(env, true)
+    Hit(env, 1)
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 20424)
+    Hit(env, 1)
+    env.clock = env.clock + 0.1
+    env.FireEvent("UNIT_SPELLCAST_SENT", "player", "", "Cast-3", 20271)
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3", 20271)
+    env.FireEvent("UNIT_COMBAT", "target", "WOUND", "", SECRET, 2)
+    env.clock = env.clock + 1
+    Fight(env, false)
+    local fight = env.ForeverSpellTimersSealLog.fights[1]
+    H.same(fight.swings, { "0.0 righteousness landed h1", "3.2 righteousness landed h1",
+        "6.2 righteousness landed h2 cast" }, "swings")
+    H.same(fight.casts, { [20424] = 1, [20271] = 1 }, "the seal cast long before the fight is not its own")
+end)
+
+H.test("the seal meter: what is told late still counts, also totals; the next fight ends that (FRV-848)", function()
+    local _, env = LoadMeter()
+    Fight(env, true)
+    SendSeal(env, RIGHTEOUSNESS)
+    env.clock = env.clock + 3
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    env.sessions = { { 5, 3, { [6603] = 50 } } }
+    env.isLate = true
+    Fight(env, false)
+    local fight = env.ForeverSpellTimersSealLog.fights[1]
+    H.eq(fight.swings[1] .. ", " .. fight.noDamage, "3.0 righteousness untold, the damage was still secret", "at the end")
+    env.clock = env.clock + 0.1
+    env.echo = { 1, env.clock + 15 }
+    env.FireEvent("UNIT_AURA", "player")
+    env.FlushTimers()
+    H.eq(fight.swings[1], "3.0 righteousness landed", "the buff told a tick later")
+    env.isLate = false
+    env.FireEvent("DAMAGE_METER_COMBAT_SESSION_UPDATED", 0, 5)
+    env.FlushTimers()
+    H.same({ fight.damage, fight.noDamage }, { { [6603] = 50 } }, "the totals came late")
+    env.sessions[2] = { 6, 3, { [6603] = 1 } }
+    env.FireEvent("DAMAGE_METER_CURRENT_SESSION_UPDATED")
+    env.FlushTimers()
+    H.eq(fight.session, 5, "a session of the fight's length stays its own")
+
+    env.isLate = true
+    Fight(env, true)
+    env.clock = env.clock + 3
+    Fight(env, false)
+    local second = env.ForeverSpellTimersSealLog.fights[2]
+    env.FireEvent("DAMAGE_METER_CURRENT_SESSION_UPDATED")
+    Fight(env, true)
+    env.isLate = false
+    env.FlushTimers()
+    H.eq(second.noDamage, "the next fight began before the damage could be read", "too late")
+end)
+
+H.test("the seal meter: no totals and the reason; a group is marked (FRV-848)", function()
+    local _, env = LoadMeter()
+    -- one fight of 10 seconds; returns its record
+    local function OneFight(change)
+        env.FireEvent("DAMAGE_METER_RESET")
+        Fight(env, true)
+        env.clock = env.clock + 10
+        if change then change() end
+        Fight(env, false)
+        env.FlushTimers()
+        local fights = env.ForeverSpellTimersSealLog.fights
+        return fights[#fights]
+    end
+    H.eq(OneFight().noDamage, "the damage meter has no session of the fight", "no session")
+    env.isMeterOff = true
+    H.eq(OneFight().noDamage, "the damage meter is not available", "switched off")
+    env.isMeterOff = false
+    env.sessions = { { 1, 10, { [6603] = 5 } } }
+    H.eq(OneFight().session, 1, "a session")
+    env.clock = env.clock + 1
+    Fight(env, true)
+    env.clock = env.clock + 10
+    Fight(env, false)
+    local fights = env.ForeverSpellTimersSealLog.fights
+    H.eq(fights[#fights].noDamage, "the damage meter's newest session belongs to an earlier fight", "the same session")
+    env.clock = env.clock + 1
+    H.eq(OneFight().session, 1, "its ID given again after a reset")
+    env.clock = env.clock + 1
+    env.sessions = { { 2, nil, { [6603] = 5 }, inner = 9 } }
+    H.eq(OneFight().sessionDur, 9, "the length from the session itself")
+    H.eq(OneFight(function()
+        Hit(env, 1)
+        env.GetInventoryItemID = function() return 2 end
+        Hit(env, 1)
+    end).noDamage, "the weapon changed in the fight", "a swing with another weapon")
+    env.isGrouped = true
+    H.eq(OneFight(function() env.isGrouped = false end).group, true, "in a group at its start")
+    H.eq(OneFight(function()
+        env.isGrouped = true
+        env.FireEvent("GROUP_ROSTER_UPDATE")
+        env.isGrouped = false
+    end).group, true, "in a group in between")
+    H.eq(OneFight().group, false, "alone again")
+end)
+
+H.test("the seal meter: nothing is recorded for another class, without the talent, or with it off (FRV-848)", function()
+    for _, case in ipairs({ { "HUNTER", true }, { "PALADIN", false } }) do
+        local _, env = Load(case[1], nil, function(env)
+            env.known[TALENT] = case[2]
+            env.weapon = "Speed 2.90"
+            AddDamageMeter(env)
+        end)
+        Fight(env, true)
+        Hit(env, 1)
+        Fight(env, false)
+        H.eq(env.ForeverSpellTimersSealLog, nil, case[1])
+    end
+    local ns, env = LoadMeter()
+    H.eq(Control(env, "SealMeter").checked, true, "on by default")
+    local function OneFight(inBetween)
+        Fight(env, true)
+        Hit(env, 1)
+        if inBetween then inBetween() end
+        Fight(env, false)
+        return env.ForeverSpellTimersSealLog and #env.ForeverSpellTimersSealLog.fights or 0
+    end
+    H.eq(OneFight(function()
+        Control(env, "SealMeter").checked = false
+        Control(env, "SealMeter").scripts.OnClick(Control(env, "SealMeter"))
+    end), 0, "switched off in the fight")
+    H.eq(ns.GetDB().wrathHelper.meter, false, "saved")
+    H.eq(OneFight(), 0, "off")
+    H.eq(OneFight(function() ns.SetSealMeter(true) end), 0, "switched on in the fight: not half of it")
+    H.eq(OneFight(), 1, "on")
+    ns.SetUnsealedWrath(false)
+    H.eq(OneFight(), 1, "the helper off")
+end)
+
+H.test("the seal meter: a saved log is taken over, its session IDs start over with a login (FRV-848)", function()
+    local old = { at = 10, dur = 5, weapon = 1, group = false, swings = {}, landed = {}, released = {}, left = {},
+        casts = {}, session = 3, sessionDur = 5, damage = { [6603] = 1 } }
+    for _, isLogin in ipairs({ true, false }) do
+        local _, env = LoadMeter({ version = 1, fights = { old } })
+        env.FireEvent("PLAYER_ENTERING_WORLD", isLogin, not isLogin)
+        env.sessions = { { 3, 10, { [6603] = 7 } } }
+        Fight(env, true)
+        env.clock = env.clock + 10
+        Fight(env, false)
+        local fights = env.ForeverSpellTimersSealLog.fights
+        H.eq(#fights, 2, "added to the saved one")
+        H.eq(fights[2].damage ~= nil, isLogin, isLogin and "a login: a new session 3" or "a /reload: the same session 3")
+    end
+end)
+
+H.test("/fst seals: what the log says about the weapon, and reset (FRV-848)", function()
+    local _, env = LoadMeter()
+    local function Seals(argument)
+        env.printed = {}
+        env.SlashCmdList.FST("seals" .. (argument or ""))
+        return (table.concat(env.printed, "\n"):gsub("|cFF%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("%[FST%] ", ""))
+    end
+    H.eq(Seals():find("no fights yet", 1, true) ~= nil, true, "empty")
+    for i = 1, 10 do
+        Fight(env, true)
+        local start = env.clock
+        Round(env)
+        -- one chance of Command and six of Righteousness in the first fight, a copy of Command released in the others
+        env.sessions[#env.sessions + 1] = { i, env.clock - start, { [6603] = 400, [RIGHTEOUSNESS] = 60, [COMMAND] = 50,
+            [20283] = 25 } }
+        Fight(env, false)
+        env.clock = env.clock + 5
+    end
+    env.isGrouped = true
+    Fight(env, true)
+    Fight(env, false)
+    env.isGrouped = false
+    local text = Seals()
+    for _, line in ipairs({
+        "Seal meter, this weapon: 10 fights, 40 landed swings; left out: 1 in a group",
+        "White hit per landed swing: 100.0",
+        "Seal of Righteousness: 10.0 damage per chance, 60 chances",
+        "Seal of Command: 26.3 damage per chance, 19 chances",
+        "1 copy of Seal of Command: 1.0 Holy hits over 9 releases",
+        "3 copies of Seal of Righteousness: 4.0 Holy hits over 10 releases",
+        "3x Seal of Righteousness, then Seal of Command: not enough data (30 chances of each seal needed)",
+        "Other spell: 20283 ?, 250 damage"
+    }) do
+        H.eq(text:find(line, 1, true) ~= nil, true, line .. " in\n" .. text)
+    end
+    -- the same again with enough chances of both
+    for _, fight in ipairs(env.ForeverSpellTimersSealLog.fights) do
+        if fight.damage then
+            fight.landed.command = fight.landed.command + 2
+            fight.damage[COMMAND] = 78
+        end
+    end
+    text = Seals()
+    for _, line in ipairs({ "3x Seal of Righteousness, then Seal of Command: 25.0 seal damage per swing",
+        "3x Seal of Command, then Seal of Righteousness: 35.0 seal damage per swing",
+        "Better to stack: Seal of Command, by 40.0%" }) do
+        H.eq(text:find(line, 1, true) ~= nil, true, line .. " in\n" .. text)
+    end
+    env.weapon = nil
+    H.eq(Seals():find("there is none", 1, true) ~= nil, true, "no weapon")
+    H.eq(Seals(" dance"):find("Invalid value 'dance' for 'seals' (expected reset)", 1, true) ~= nil, true, "an unknown word")
+    H.eq(Seals(" reset"), "The seal meter's log is empty now.", "reset")
+    H.eq(#env.ForeverSpellTimersSealLog.fights, 0, "emptied")
+    env.FlushTimers()
+    H.eq(#env.ForeverSpellTimersSealLog.fights, 0, "a late read brings nothing back")
 end)
