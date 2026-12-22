@@ -98,7 +98,7 @@ H.test("table views: two views show two tabs, each with its own frame, rows and 
     H.eq(FM.TableTabShown() .. " " .. FM.TableTabShown(v), "latest flips", "by id")
 end)
 
-H.test("table views: a refresh or a header click of one leaves the other's rows and place", function()
+H.test("table views: new data draws both, a refresh or a header click of one leaves the other's rows and place", function()
     local FM, env, T = Load()
     Rows(FM, "latest", "Craft")
     Rows(FM, "flips", "Flip")
@@ -108,9 +108,15 @@ H.test("table views: a refresh or a header click of one leaves the other's rows 
     FM.RefreshTable(v)
     H.eq(market.rowsCache == kept, true, "the marketplace keeps its rows")
     H.eq(market.list.box.rows == buttons, true, "and is not drawn")
+    -- new data (no view named): every view the player sees, one hidden keeps its rows (FRV-806)
     kept = v.rowsCache
     FM.RefreshTable()
-    H.eq(v.rowsCache == kept, true, "the other way round")
+    H.eq(v.rowsCache ~= kept and market.rowsCache ~= nil, true, "both drawn")
+    kept = v.rowsCache
+    v.frame:Hide()
+    FM.RefreshTable()
+    H.eq(v.rowsCache == kept, true, "hidden: not drawn")
+    v.frame:Show()
     -- each its own place
     market.list.box.height, v.list.box.height = market.rows * ROW_H, 10 * ROW_H
     market.frame.scripts.OnMouseWheel(market.frame, -1)

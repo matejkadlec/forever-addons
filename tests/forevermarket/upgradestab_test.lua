@@ -692,7 +692,7 @@ H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shif
     env.GameTooltip_ShowCompareItem = function() compared = compared + 1 end
     env.IsShiftKeyDown = function() return false end
     FM.TableRowHints(greaves)
-    H.eq(table.concat(hints, " | ", #hints - 5), "LMB: buy it on the Buy tab | Shift+LMB: link to chat | Ctrl+LMB: try it on | "
+    H.eq(table.concat(hints, " | ", #hints - 5), "LMB: buy it on the FM Buy tab | Shift+LMB: link to chat | Ctrl+LMB: try it on | "
         .. "Ctrl+Alt+LMB: make this tooltip sticky | MMB: price history | RMB for more options", "the hints away from the AH")
     hints = {}
     FM.ahOpen = true

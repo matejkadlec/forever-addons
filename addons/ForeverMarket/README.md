@@ -11,7 +11,7 @@ The AddOn's folder is `ForeverMarket` and its command is `/fm` (also `/foreverma
 
 | AddOn | What it adds |
 | --- | --- |
-| [Auctionator](https://www.curseforge.com/wow/addons/auctionator) | Forever Marketplace writes its prices into Auctionator's price database after every scan, so Auctionator's tooltip line and selling tab agree with it (on by default; `/fm auctionator off` stops it). |
+| [Auctionator](https://www.curseforge.com/wow/addons/auctionator) | Forever Marketplace writes its prices into Auctionator's price database after every scan, so Auctionator's tooltip line and selling tab agree with it (on by default; `/fm auctionator off` stops it). Both add tabs to the Auction House window, only one set shows: Forever Marketplace's, or Auctionator's with Settings > Tabs > "Use Auctionator tabs on the auction house". |
 | [Pawn](https://www.curseforge.com/wow/addons/pawn) | The Upgrades tab: gear on the Auction House that beats what you wear, scored by Pawn for your spec |
 | [Questie](https://www.curseforge.com/wow/addons/questie) | The Farm tab (places to farm, from Questie's map of where mobs stand and its drop data) and, on Learn, the recipes sold by vendors you have not visited yet and where the patterns nobody sells drop |
 | [Forever Drop Tables](https://github.com/valcheffnet/DropTables) (its part "Forever Drop Tables Data") | The Farm tab: what mobs you have not killed often give, measured by other players, in place of an estimate. Learn: how likely a pattern that only drops is on which mob, and about how long one takes. Items: which mobs drop an item and how often (Settings > Marketplace > Farm switches all of it off) |
@@ -52,7 +52,7 @@ Only prices of your own realm and faction are used, and only what the AddOn saw 
 | Market | **Picks** | The plan: what to craft, flip, buy from vendors or list from your bags with your budget, step by step | After about two hours of scans, with your recipes read |
 | Market | **Craft** | Every recipe you know (and, if you like, those still to learn) with what a craft earns per hour and per gold; Mining's smelts too, without opening a window | After the first scan, with your recipes read |
 | Market | **Flip** | Items to buy and list again: cheap listings, markets under their usual price, and items vendors sell for less than the Auction House pays | After about a day of prices; vendor flips from the fourth day, from vendors you opened |
-| Auction House | **Buy** | What to buy (the plan's purchases, flips, your Favorites, Watchlist and own lists, a search) with live prices that stay while you buy | Only while the Auction House is open |
+| Auction House | **FM Buy** (in the Auction House window) | What to buy (the plan's purchases, flips, your Favorites, Watchlist and own lists, a search) with live prices that stay while you buy | Only while the Auction House is open |
 | Auction House | **Sell** | What you hold with a price to list at, posted from the table | Only while the Auction House is open |
 | Auction House | **Auctions** | Your auctions: running, sold and expired, which are undercut and by how much; cancel them from here | Only while the Auction House is open; sold and expired ones stay until you open your mailbox |
 | Character | **Learn** | Every recipe still to learn, what it costs, after how many crafts (and days) it pays back and where to get it; a recipe behind a reputation with the AH turn-ins that buy the standing, a pattern that only drops with its chance ("1 in 25 kills") when Forever Drop Tables Data is installed. Its dropdown shows **Level up** instead: a route from your skill in a profession to a target skill, Profitable, Cheapest, Balanced or Fastest, which recipe from which skill to which, its crafts, materials and what comes back | With your recipes read and the trainers and vendors you opened once |
@@ -70,7 +70,7 @@ A row is a button. Its tooltip adds what the columns do not show; at the bottom 
 - **Ctrl+Alt+LMB:** keep the tooltip open as a window of its own; its **All** checkbox shows the full tooltip there, and **Ctrl+Alt+Shift+LMB** opens it full
 - **MMB** (middle click): its price history
 - **Shift held:** the full tooltip, every section, also those you switched off in Settings > Tooltips (its checkbox "Show full tooltip while holding Shift")
-- **RMB** (right-click): watch its price, add it to Favorites or a list of your own, ignore it, snipe its materials, add it to Picks, show what it buys on the Buy tab, track its vendor, its price history, link it to the chat and more
+- **RMB** (right-click): watch its price, add it to Favorites or a list of your own, ignore it, snipe its materials, add it to Picks, show what it buys on the FM Buy tab, track its vendor, its price history, link it to the chat and more
 
 On any item in the game (bags, bank, the character window, a chat link, the Auction House, the profession window):
 
@@ -106,20 +106,20 @@ Next to them, **Vendor flips**: items a vendor sells for less than the Auction H
 
 The numbers in a Flip row's Backtest section, and the chances that a Dip's or a Craft and wait pick's price comes back, were measured on the author's realm, from November to December 2026. On your realm, with its own players and prices, they are an estimate, not a measurement of your market. Which rows are flips and which picks wait is decided on your own data.
 
-### Buy
+### FM Buy
 
-At the Auction House, the Buy tab lists what to buy. Its List dropdown picks the list:
+FM Buy is a tab of the Auction House window, right of Blizzard's own. It lists what to buy. Its List dropdown picks the list:
 
 - **Plan:** what the plan's picks buy at the Auction House, one group per pick, with what is still to buy and the plan's max price
 - **Flips:** the Flip tab's Auction House flips
 - **Favorites** and **Watchlist:** your lists; a watch's "Drops to" price is the most to pay
-- **Selection:** what you sent from any tab with a row's right-click > Show on Buy tab
+- **Selection:** what you sent from any tab with a row's right-click > Show on FM Buy tab
 - **Search:** type a name into the search box; Enter or the Search button also asks the Auction House, and Recent keeps your last 30 searches
 - **Your own lists:** New list... makes one, a row's right-click > Add to list fills it from any tab; every character of the account has them. The units and the price you type in the bar are kept with the list. Rename, export, import and delete are in the same dropdown; an export is text, one line per item (item ID, number, price), to keep or to give to someone
 
 The line under the search box narrows what Search asks for: a **category** of the Auction House's own (Armor > Plate, also without any name), a **Level** range, and **Filter** (only what you can use, and the qualities). Each "of the ..." variant found is a row of its own. A long list loads more as you scroll to its end; the line at the bottom of the window says when you have all of it.
 
-Cheapest is green at or under the most to pay, orange above it, and has a grey "~" until it was checked live. Click a row: its price is checked at the Auction House, its listings show on the right, cheapest first, and the bar under them adds up what your units cost. **Check all** checks every row of the list once, **Refresh** the selected one again; nothing is checked by itself. A click on a price of a stackable item on the right sets the bar to buy down to it, a click on an auction selects it to buy or bid on; any other line says in its tooltip why it takes no click. At the Auction House a click on a row of any other tab opens what it buys here too (with the Buy tab hidden in Settings > Tabs, it searches it on the Auction House's own Buy tab).
+Cheapest is green at or under the most to pay, orange above it, and has a grey "~" until it was checked live. Click a row: its price is checked at the Auction House, its listings show on the right, cheapest first, and the bar under them adds up what your units cost. **Check all** checks every row of the list once, **Refresh** the selected one again; nothing is checked by itself. A click on a price of a stackable item on the right sets the bar to buy down to it, a click on an auction selects it to buy or bid on; any other line says in its tooltip why it takes no click. At the Auction House a click on a row of the marketplace opens what it buys here too (with FM Buy hidden in Settings > Tabs, it searches it on the Auction House's own Buy tab; with Auctionator's tabs in use, on its Shopping tab).
 
 **Buy** buys it. Stackable items: one click buys all the units at the total shown; when the Auction House asks more, the button names the new total and a second click confirms it. Gear and other items sold one by one: one auction per click, the cheapest first or the ones you selected on the right. When the price is over a minute old the button reads "Check price" first: that click checks it and buys nothing. It never buys above "Up to" (an auction you select raises it to its price), never your own auctions, and not in combat. Once you have all you need of an item, the next one to buy is selected and the button stays in the same place.
 

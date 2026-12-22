@@ -89,7 +89,7 @@ local function NameFor(text, id)
     if name == "" then return nil, "Enter a name." end
     local wanted = string_lower(name)
     for _, own in ipairs(FM.BUY_LISTS) do
-        if string_lower(FM.BUY_LIST_NAMES[own]) == wanted then return nil, "The Buy tab has a list of this name already." end
+        if string_lower(FM.BUY_LIST_NAMES[own]) == wanted then return nil, "The FM Buy tab has a list of this name already." end
     end
     for _, list in ipairs(Lists()) do
         if PREFIX .. list.id ~= id and string_lower(list.name) == wanted then return nil, "You have a list of this name already." end

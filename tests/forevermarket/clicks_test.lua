@@ -332,7 +332,7 @@ H.test("row click: a tooltip names each click once, with what it runs on that ve
     FM.SetClickBinding("row.snipe", "BUTTON1")
     H.same({ Of("LMB", flip):find("^snipe ") ~= nil, Of("LMB", flip):find("Buy tab", 1, true) }, { true, nil }, "the snipe alone")
     H.eq(w.Click(flip), "snipe 106 add", "and the click does it")
-    H.eq(Of("LMB", vendor), "buy it on the Buy tab", "nothing to snipe: the Buy tab")
+    H.eq(Of("LMB", vendor), "buy it on the FM Buy tab", "nothing to snipe: the Buy tab")
     H.eq(w.Click(vendor), "buy tab", "and the click does it")
     H.eq(Of("Shift+LMB", flip), "link to chat", "Shift+LMB is the link again")
     -- Freeze on Shift+click, which Add plan to sniper loses

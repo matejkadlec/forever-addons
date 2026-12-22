@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.215.4
+## Version: 1.216.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Required-Dependencies: foreverartisan
@@ -15,6 +15,8 @@
 ## OptionalDeps: Auctionator, ForeverCraftQueue, Pawn, QuestieDB, DropTables_Data, ForeverArtisan_Contacts, ForeverArtisan_Leatherworking, ForeverArtisan_Cooking, ForeverArtisan_FirstAid, ForeverArtisan_Tailoring, ForeverArtisan_Blacksmithing, ForeverArtisan_Alchemy, ForeverArtisan_Engineering, ForeverArtisan_Mining, ForeverArtisan_Skinning
 
 JimsForeverAddOns.lua
+Libs\LibStub\LibStub.lua
+Libs\LibAHTab-1-0\LibAHTab-1-0.lua
 core\Core.lua
 core\Guide.lua
 core\Clicks.lua
@@ -122,6 +124,8 @@ ui\table\List.lua
 ui\table\Busy.lua
 ui\table\Render.lua
 ui\table\Frame.lua
+ui\ah\Host.lua
+ui\ah\BuyPage.lua
 ui\RowTips.lua
 ui\OpenRecipe.lua
 ui\CraftQueue.lua

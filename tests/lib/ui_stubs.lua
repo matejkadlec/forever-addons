@@ -103,6 +103,8 @@ local function Frames(env, place)
             self.placed = true
         end
         function f:SetAllPoints() self.placed = true end
+        function f:GetPoint() if self.anchor then return unpack(self.anchor) end end
+        function f:IsObjectType(objectType) return objectType == self.kind or objectType == "Frame" and kind ~= "Texture" and kind ~= "FontString" end
         function f:ClearAllPoints() self.placed = false end
         function f:GetLeft() if self.placed then return 0 end end
         function f:GetBottom() if self.placed then return 0 end end
@@ -179,6 +181,7 @@ local function Frames(env, place)
         end
         return f
     end
+    env.strmatch = string.match -- WoW's global alias (LibStub)
     env.focusable = {}
     env.CreateFrame = Make
     env.UIParent = Make()
@@ -230,6 +233,8 @@ local function Templates(env, place)
     end
     env.PanelTemplates_SetNumTabs = function(frame, n) frame.numTabs = n end
     env.PanelTemplates_SetTab = function(frame, id) frame.selectedTab = id end
+    env.PanelTemplates_SelectTab = function(tab) tab.lit = true end
+    env.PanelTemplates_DeselectTab = function(tab) tab.lit = false end
     -- a tooltip that shows nothing
     env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
     -- C_Timer.NewTicker keeps nothing: no ticker runs in the tests

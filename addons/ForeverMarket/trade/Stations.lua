@@ -65,7 +65,7 @@ function FM.StationCast(spell)
     if not item then return false end
     local mine = Placed(nil, true)
     if mine ~= EMPTY then mine[tostring(item)] = FM.Now() end
-    if FM.trade and FM.TableShown and FM.TableShown() and FM.RefreshTable then FM.RefreshTable() end
+    if FM.trade and FM.TableAnyShown() and FM.RefreshTable then FM.RefreshTable() end
     return true
 end
 

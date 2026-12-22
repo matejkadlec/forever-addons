@@ -17,7 +17,7 @@ local string_format = string.format
 local FRAME_NAME, W, ROW_H, ROWS, TOP, FILTER_Y = T.FRAME_NAME, T.W, T.ROW_H, T.ROWS, T.TOP, T.FILTER_Y
 local LINE_Y, SUMMARY_Y, MAX_COLUMNS, H, GREY, view = T.LINE_Y, T.SUMMARY_Y, T.MAX_COLUMNS, T.H, T.GREY, T.view
 local Money, P1g, Count, Name = T.Money, T.P1g, T.Count, T.Name
-local TABS, TAB_STRIP, TAB_BY_ID = T.TABS, T.TAB_STRIP, T.TAB_BY_ID
+local TAB_STRIP, TAB_BY_ID = T.TAB_STRIP, T.TAB_BY_ID
 local Settings, CurrentTab = T.Settings, T.CurrentTab
 local HINT_R, HINT_G, HINT_B, TabTip = T.HINT_R, T.HINT_G, T.HINT_B, T.TabTip
 local SearchFavorites = T.SearchFavorites
@@ -100,6 +100,35 @@ function T.CreateView(parent, tab, geo)
     f:SetScript("OnShow", function() FM.RefreshTable(v) end)
     T.views[#T.views + 1] = v
     return v
+end
+
+-- A view's search box at x, y of its frame: Blizzard's (FRV-26: magnifier, "Search" until you type, its clear button; its own
+-- scripts stay, ours are hooked). Its text belongs to the tab it was typed on (v.search; Render shows the tab's own)
+function T.CreateSearch(v, x, y)
+    local f = v.frame
+    local search = CreateFrame("EditBox", nil, f, "SearchBoxTemplate")
+    search:SetSize(140, 22)
+    search:SetPoint("TOPLEFT", f, "TOPLEFT", x, y)
+    search:SetAutoFocus(false)
+    search:HookScript("OnTextChanged", function(self)
+        local text = self:GetText() or ""
+        local shown = CurrentTab(v)
+        local key = shown.gearOf or shown.id -- a list of Items (FRV-328) and a Gear view keep their own text
+        if text == (v.search[key] or "") then return end -- Render showing the tab's own text
+        v.search[key] = text ~= "" and text or nil
+        if key == "database" then v.found = nil end -- typed: the item a click outside found is no longer lit
+        ListForget(v, shown.id) -- the tab's rows from their top (FRV-27)
+        FM.RefreshTable(v)
+    end)
+    FM.TableTipHook(search, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Search")
+        GameTooltip:AddLine(CurrentTab(v).farm and "Shows the areas where a mob, the place or the zone has this text. Each tab keeps its own search."
+            or "Shows the items whose name has this text. Each tab keeps its own search.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end, "shift") -- an input
+    f.search = search
+    return search
 end
 
 local function CreateTable()
@@ -225,7 +254,7 @@ local function CreateTable()
     -- others (FRV-334, TAB_STRIP.Flat), the others lit on hover; each as wide as its text. The template puts each into
     -- f.Tabs (parentArray "Tabs")
     f.tabs = {}
-    for i, t in ipairs(TABS) do
+    for i, t in ipairs(T.STRIP_TABS) do
         local b = CreateFrame("Button", nil, f, "PanelTabButtonTemplate")
         if not (f.Tabs and f.Tabs[#f.Tabs] == b) then -- a client without the template's parentArray
             f.Tabs = f.Tabs or {}
@@ -257,30 +286,8 @@ local function CreateTable()
     -- layout also sets the window's clamp to the screen, which holds the tabs too (TAB_STRIP.Apply: hang at the scale)
     TAB_STRIP.Refresh(f)
 
-    -- filter row: Blizzard's search box (FRV-26: magnifier, "Search" until you type, its clear button; its own scripts
-    -- stay, ours are hooked). Its text belongs to the tab it was typed on (view.search; Render shows the tab's own)
-    local search = CreateFrame("EditBox", nil, f, "SearchBoxTemplate")
-    search:SetSize(140, 22)
-    search:SetPoint("TOPLEFT", f, "TOPLEFT", 22, FILTER_Y)
-    search:SetAutoFocus(false)
-    search:HookScript("OnTextChanged", function(self)
-        local text = self:GetText() or ""
-        local shown = CurrentTab()
-        local key = shown.gearOf or shown.id -- a list of Items (FRV-328) and a Gear view keep their own text
-        if text == (view.search[key] or "") then return end -- Render showing the tab's own text
-        view.search[key] = text ~= "" and text or nil
-        if key == "database" then view.found = nil end -- typed: the item a click outside found is no longer lit
-        ListForget(view, shown.id) -- the tab's rows from their top (FRV-27)
-        FM.RefreshTable()
-    end)
-    FM.TableTipHook(search, function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Search")
-        GameTooltip:AddLine(CurrentTab().farm and "Shows the areas where a mob, the place or the zone has this text. Each tab keeps its own search."
-            or "Shows the items whose name has this text. Each tab keeps its own search.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end, "shift") -- an input
-    f.search = search
+    -- filter row: the search box
+    T.CreateSearch(view, 22, FILTER_Y)
     -- Items: All items or one of your lists, right of the search box (FRV-328, ui/Database.lua)
     if FM.ItemsListCreate then FM.ItemsListCreate(f) end
     if FM.LevelUpCreate then FM.LevelUpCreate(f) end -- Learn's list dropdown, the route's mode, Target skill, Vendor only (FRV-539, FRV-629)
@@ -309,13 +316,14 @@ local function CreateTable()
     end)
     -- the tab's main filters in this row (FRV-326, ui/Filters.lua), right of Rarities
     if FM.FilterRowCreate then FM.FilterRowCreate(f) end
-    -- Favorites: "Search all at the AH" (FRV-47), the Buy tab on its Favorites list (FRV-503), with that tab hidden the AH's
-    -- own search (FRV-738)
+    -- Favorites: "Search all at the AH" (FRV-47), the FM Buy tab on its Favorites list (FRV-503), with that tab hidden
+    -- the AH's own search or Auctionator's (FRV-738, FRV-807)
     f.searchAll = Button(f, "Search all at the AH", 150, SearchFavorites)
     FM.TableTip(f.searchAll, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine("Search all at the AH")
-        GameTooltip:AddLine((FM.BuyTabOn() and "Opens the Buy tab on your favorites (the Auction House must be open): their prices are checked one after another and the list stays while you buy."
+        GameTooltip:AddLine((FM.BuyTabOn() and "Opens the FM Buy tab on your favorites (the Auction House must be open): their prices are checked one after another and the list stays while you buy."
+            or FM.UseAuctionatorTabs() and "Searches your favorites on Auctionator's Shopping tab (the Auction House must be open)."
             or "Searches your favorites in the Auction House's own window (it must be open).") .. " Or snipe them, a row at a time (its right-click menu has it).", 1, 1, 1, true)
         GameTooltip:Show()
     end, "hover")
@@ -580,12 +588,6 @@ local function CreateTable()
         FM.SellCreateBar(f, { x = 14, y = barY, w = W - 28 })
         f.sellPanel = FM.SellCreatePanel(f, { x = x, top = TOP + 24, bottom = barY - 4, w = W - 14 - x })
     end
-    -- Buy: Recent, List and Only what is left to buy in the filter row, the listings panel right of the list from the
-    -- header row down, the bar in the last two rows (FRV-97, ui/Buy.lua); the search's line (category, level, filter,
-    -- Search; FRV-732) above the header, which is one row lower for it
-    if FM.BuyCreate then
-        FM.BuyCreate(f, { listW = FM.BUY_LIST_W, lineY = LINE_Y, top = TOP + 24 - T.ROW_H, barY = TOP - (ROWS - 2) * ROW_H - 2, w = W - 28 })
-    end
     -- Auctions: Undercut scan and Cancel undercut in the line above its header (FRV-51, ui/AuctionsCancel.lua)
     if FM.AuctionsCreateBar then FM.AuctionsCreateBar(f, { x = 14, y = LINE_Y, w = W - 28 }) end
     FM.TableTipHook(refresh, function(self)
@@ -770,8 +772,18 @@ function FM.OpenTable(tab)
     local id, list
     if tab then
         id, list = FM.TableTabOf(tab)
-        if id and not FM.TableTabChecked(id) then
+        local own = id and TAB_BY_ID[id]
+        if own and (not FM.TableTabChecked(id) or own.ahOnly and FM.UseAuctionatorTabs()) then
             FM.TableHiddenLine(id)
+            return
+        end
+        -- a page of the Auction House window (Buy, FRV-806): its tab there, the marketplace stays as it is
+        if own and own.ahPage then
+            if not FM.ahOpen then
+                FM.Print("Open the Auction House: " .. own.label .. " is a tab of its window.")
+            elseif not (FM.AHTabSelect and FM.AHTabSelect(id)) then
+                FM.PrintError("Failed to open the " .. own.label .. " tab.")
+            end
             return
         end
     end
@@ -798,7 +810,8 @@ end
 -- "<Tab> is hidden: Settings > Tabs" (FRV-330), for whatever would open a hidden tab
 function FM.TableHiddenLine(id)
     local tab = TAB_BY_ID[id]
-    FM.Print((tab and tab.label or tostring(id)) .. " is hidden: Settings > Tabs")
+    FM.Print((tab and tab.label or tostring(id)) .. " is hidden: Settings > Tabs"
+        .. (tab and tab.ahOnly and FM.UseAuctionatorTabs() and " (Use Auctionator tabs on the auction house)" or ""))
 end
 
 -- The tab saved last, before the first open of a session (an id of before 1.89 as the strip has it now: FM.TableTabOf);

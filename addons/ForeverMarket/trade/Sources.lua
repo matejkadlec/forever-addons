@@ -4019,7 +4019,7 @@ function FM.CheckStock()
         local done, err = pcall(FM.SnipeFollowStock)
         if not done and geterrorhandler then geterrorhandler()(err) end
     end
-    if FM.trade and not FM.trade.empty and FM.TableShown and FM.TableShown() and FM.RefreshTable then
+    if FM.trade and not FM.trade.empty and FM.TableAnyShown() and FM.RefreshTable then
         -- the plan stays, its craft picks' Make and make step show what you crafted since (FRV-104)
         FM.RefreshTable()
     end

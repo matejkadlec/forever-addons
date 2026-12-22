@@ -38,7 +38,8 @@ FM.TOUR_CHAPTERS = {
 --   variants  optional { when = "<predicate>", title, text, button }: the first whose predicate holds replaces those
 --   needs     optional, all must hold for the step to show: "ah" (the Auction House open), "table" (the marketplace
 --             shown), "tab:<id>" (that tab selected; a tab hidden in Settings > Tabs passes the step, a tab of the
---             Auction House group waits for the Auction House, FRV-464), "snipe" (the sniper window shown), "idle" (the
+--             Auction House group waits for the Auction House, FRV-464), "page:<id>" (that tab of the Auction House window
+--             selected, whether the marketplace is shown or not; the same for a hidden one, FRV-806), "snipe" (the sniper window shown), "idle" (the
 --             marketplace is not computing: its busy overlay is not up)
 --   unless    optional predicate of FM.TOUR_WHEN: while it holds the step is passed (seen "skipped")
 --   anchor    optional anchor id (FM.TourAnchor); none: a bubble at the top center without an arrow
@@ -145,20 +146,20 @@ FM.TOUR_STEPS = {
         title = "The plan waits for you",
         text = "A plan stays as it is until you click Refresh. With Auto-refresh, the checkbox above it, new Auction House data, a changed filter and a new recipe make a new one by themselves; your mail, purchases, crafts and bags keep it and update its steps, unless your gold or items call for a new one. Settings > General has each of them. Everything else waits: Refresh glows until then." },
 
-    -- Buy (FRV-495): the strip shows the tab only at the Auction House, so away from it the first step waits there with a
-    -- Skip, which passes the chapter (at the Auction House that step is passed unseen); its need of the marketplace makes
-    -- a Skip on opening the marketplace pass the chapter too. The tour selects the tab, it never buys or searches. A new
+    -- Buy (FRV-495, FRV-806): a tab of the Auction House window, so away from it the first step waits there with a Skip,
+    -- which passes the chapter (at the Auction House that step is passed unseen); the marketplace is not needed. The tour
+    -- selects the tab, it never buys or searches. A new
     -- player gets here right after the first scan, hours before the plan has a pick: the Plan list is empty then (noPicks)
-    { id = "buy-go", chapter = "buy", needs = { "table" }, unless = "buyHidden", advance = "ah",
+    { id = "buy-go", chapter = "buy", unless = "buyHidden", advance = "ah",
         title = "Buy, at the Auction House",
-        text = "The marketplace's {tab:buy} tab is your shopping list, with prices checked live, so it shows only while the Auction House is open. Open the Auction House and, there, the marketplace ({key:FOREVERMARKET_TABLE}): the tour goes on by itself. Skip goes on to the sniper." },
-    { id = "buy-list", chapter = "buy", needs = { "table", "tab:buy", "idle" }, advance = "next",
+        text = "{tab:buy} is a tab of the Auction House window: your shopping list, with prices checked live. Open the Auction House: the tour goes on by itself. Skip goes on to the sniper." },
+    { id = "buy-list", chapter = "buy", needs = { "page:buy", "idle" }, advance = "next",
         anchor = "table.buyList", sides = { "bottom", "top" }, align = "start",
         variants = { { when = "noPicks",
             text = "What to buy now. The first list is the plan's: what its picks need, empty until Picks has one. Until then type an item's name in the search box and press Enter: the list shows what it finds. Select a row to check its price live, or check all of them with Check all; the list stays while you buy." } },
         title = "Buy: your shopping list",
         text = "What to buy now: at first what the plan's picks need, each with the units still to buy and the most to pay. Choose another list here (Flips, Favorites, Watchlist, lists of your own), or type an item's name in the search box. Select a row to check its price live, or check all of them with Check all; the list stays while you buy." },
-    { id = "buy-listings", chapter = "buy", needs = { "table", "tab:buy" }, advance = "next",
+    { id = "buy-listings", chapter = "buy", needs = { "page:buy" }, advance = "next",
         anchor = "table.buyPanel", sides = { "right", "left", "bottom" }, align = "start",
         variants = { { when = "noPicks",
             text = "{click:buy.select} on a row once the list has one, for example from a search: its listings show here, the cheapest first. In the bar below, set how many units you want and the most to pay for one: the listings they come from are marked, and the bar shows the total. {click:buy.buy} buys them: stackable goods all at once, gear one auction per click." } },
@@ -207,7 +208,7 @@ FM.TOUR_WHEN = {
     table = function(w) return w.table == true end,
     snipe = function(w) return w.snipe == true end,
     noPicks = function(w) return (w.picks or 0) == 0 end,
-    -- the Buy tab hidden in Settings > Tabs (w.ahTabs has the checked ones)
+    -- the FM Buy tab hidden in Settings > Tabs or Auctionator's used in its place (w.ahTabs has those that can show)
     buyHidden = function(w) return type(w.ahTabs) == "table" and not w.ahTabs.buy end,
     -- the settings a text depends on, each with its default when w does not say
     noAutoScan = function(w) return w.autoScan == false end,         -- "Deep scan when the AH opens" off
@@ -221,7 +222,7 @@ FM.TOUR_WHEN = {
     groupsHidden = function(w) return w.groupsHidden == true end,    -- a group of tabs hidden in Settings > Tabs
 }
 
--- The needs a step can have besides "tab:<id>"
+-- The needs a step can have besides "tab:<id>" and "page:<id>"
 FM.TOUR_NEEDS = { ah = true, table = true, snipe = true, idle = true }
 
 -- The needs and advances that are a window the player opens: what the tour waits for, and what a Skip declines
@@ -229,8 +230,9 @@ local WINDOWS = { ah = true, table = true, snipe = true }
 
 -- The world state w, built a few times a second by ui/Tour.lua (FM.TourWorld) and by hand in the tests:
 --   ah, snapshot (a scan is saved), scans (how many, the scan log's lines), scanText (FM.DeepScanRefusal's sentence at
---   the Auction House), table, tab (the tab shown), tabs (set of the tab ids the strip shows), ahTabs (set of the tab
---   ids checked in Settings > Tabs that the strip shows only while the Auction House is open), busy (the marketplace
+--   the Auction House), table, tab (the tab shown), tabs (set of the tab ids the strip shows), page (the page of the
+--   Auction House window shown, FM.AHPageShown), ahTabs (set of the ids of the tabs that show only at the Auction House,
+--   in the strip or in its window, and are on in Settings > Tabs), busy (the marketplace
 --   computes), snipe, picks (picks in the plan, nil without a plan), combat, buying (the sniper holds an offer or buys,
 --   a buy window or a Blizzard popup is up), anchors (set of anchor ids on screen now), keys = { [binding] = key },
 --   autoScan, ahButtons, shiftTips, rowTips, dynamicPicks, requireUnits (those settings), groupsHidden
@@ -391,7 +393,9 @@ function FM.TourViewWait(view, w)
     local wait = FM.TourWaitText(view.waitsFor, w)
     if wait and type(view.tab) == "string" then return wait .. " for the " .. TabName(view.tab) .. " tab" end
     if wait then return wait end
-    if type(view.selectTab) == "string" then return "click the " .. TabName(view.selectTab) .. " tab in the marketplace" end
+    if type(view.selectTab) == "string" then
+        return "click the " .. TabName(view.selectTab) .. " tab in the " .. (view.page and "Auction House window" or "marketplace")
+    end
     return nil
 end
 
@@ -442,12 +446,21 @@ function FM.TourStepView(step, w, anchored)
     return view
 end
 
+-- The tab a need names, second value: a page of the Auction House window ("page:<id>"), not a tab of the strip
+local function NeededTab(need)
+    local tab = need:match("^tab:(.+)$")
+    if tab then return tab, false end
+    return need:match("^page:(.+)$"), true
+end
+
 -- The first need of a step that w does not meet, nil when all hold. A tab need also needs the marketplace shown:
 -- the tour never opens the window for it
 local function Unmet(step, w)
     for _, need in ipairs(step.needs or {}) do
-        local tab = need:match("^tab:(.+)$")
-        if tab then
+        local tab, page = NeededTab(need)
+        if tab and page then
+            if w.page ~= tab then return need end
+        elseif tab then
             if w.table ~= true then return "table" end
             if w.tab ~= tab then return need end
         elseif need == "idle" then
@@ -459,12 +472,12 @@ local function Unmet(step, w)
     return nil
 end
 
--- The first tab of a step's needs that the strip shows only while the Auction House is open (w.ahTabs), nil when it
+-- The first tab of a step's needs that shows only while the Auction House is open (w.ahTabs), nil when it
 -- needs none (FRV-464)
 local function AhTab(step, w)
     if type(w) ~= "table" or type(w.ahTabs) ~= "table" then return nil end
     for _, need in ipairs(step.needs or {}) do
-        local tab = need:match("^tab:(.+)$")
+        local tab = NeededTab(need)
         if tab and w.ahTabs[tab] then return tab end
     end
     return nil
@@ -514,20 +527,23 @@ function FM.TourView(tour, w)
             pass = true
         else
             local need = Unmet(step, w)
-            local tab = need and need:match("^tab:(.+)$")
+            local tab, page
+            if need then tab, page = NeededTab(need) end
+            local shown -- the tabs that can be selected
+            if page then shown = w.ahTabs else shown = w.tabs end
             local anchor = FM.TourAnchorOn(step, w)
             local ahTab = w.ah ~= true and AhTab(step, w) or nil
             if ahTab then
-                -- Sell or Auctions: the strip shows it only at the Auction House, never passed for a saved scan
+                -- Buy, Sell or Auctions: shown only at the Auction House, never passed for a saved scan
                 return { step = step.id, waitsFor = "ah", tab = ahTab }
-            elseif (need == "ah" and w.snapshot == true) or (tab and type(w.tabs) == "table" and not w.tabs[tab]) then
+            elseif (need == "ah" and w.snapshot == true) or (tab and type(shown) == "table" and not shown[tab]) then
                 -- the Auction House chapter has done its job; a tab hidden in Settings > Tabs is never selected
                 tour.seen[step.id] = "skipped"
                 pass = true
             elseif need and WINDOWS[need] then
                 return { step = step.id, waitsFor = need }
             elseif tab then
-                return { step = step.id, selectTab = tab }
+                return { step = step.id, selectTab = tab, page = page or nil }
             elseif need == "idle" then
                 return { step = step.id, idle = true }
             elseif step.ok and tour.ack[step.id] then

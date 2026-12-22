@@ -18,7 +18,7 @@ local SnipeRow, RowLines, RowId, SnipedForPlan, ItemOf = T.SnipeRow, T.RowLines,
 
 -- tab in the functions below: the tab of the list the row belongs to (its button's view, FRV-805)
 
--- What a click lists on the Buy tab: only what you would buy at the AH (FRV-79, trade/Picks.lua FM.ShoppingList): a
+-- What a click lists on the FM Buy tab: only what you would buy at the AH (FRV-79, trade/Picks.lua FM.ShoppingList): a
 -- pick its plan's AH purchases, a craft or recipe its AH materials (never the item), a flip, a vendor resell or
 -- an item without a craft the item itself, an AH flip with its units and the price it buys up to; an Upgrades or gear
 -- row one piece of its variant ("of the Bear", FRV-271) at its price; a set bundle of Upgrades (FRV-289) the pieces it buys
@@ -42,19 +42,19 @@ local function ShoppingList(row, tab)
     return FM.ShoppingList("item", src)
 end
 
--- The Buy tab did not show (FM.BuyShowSelection and its kin): why, in one chat line
+-- The FM Buy tab did not show (FM.BuyShowSelection and its kin): why, in one chat line
 local function SayNotShown(why)
     if why == "hidden" then
         FM.TableHiddenLine("buy")
     elseif why == "closed" then
-        FM.Print("Open the Auction House: what it buys there then opens on the Buy tab.")
+        FM.Print("Open the Auction House: what it buys there then opens on its FM Buy tab.")
     end
 end
 
--- A plain click on a row (FRV-503): the Buy tab at the open AH, a pick on its group of the Plan list, any other row (and
--- a pick the plan shown buys nothing for, as one out of its scope) as the Selection list. With the Buy tab hidden
--- (Settings > Tabs) the same list is searched in Blizzard's own Auction House window (FRV-738, ui/AHButton.lua). Away from
--- the AH it says to open it
+-- A plain click on a row (FRV-503): the FM Buy tab of the open Auction House window, a pick on its group of the Plan list,
+-- any other row (and a pick the plan shown buys nothing for, as one out of its scope) as the Selection list. The marketplace
+-- keeps its own tab (FRV-806). Without that tab (Settings > Tabs) Blizzard's own list or Auctionator searches the same
+-- (FM.SearchAtAH, ui/AHButton.lua; FRV-738, FRV-807). Away from the AH it says to open it
 local function OpenOnBuy(row, tab)
     local here = FM.BuyTabOn()
     if not FM.ahOpen then
@@ -95,9 +95,8 @@ local function LinkToChat(link)
     end
 end
 
--- Favorites' "Search all at the AH" (FRV-47, FRV-503): the Buy tab on its Favorites list with its Check all started
--- (FRV-729; ignored items are none of its rows). With the Buy tab hidden all of them in one search of Blizzard's own
--- Auction House window (FRV-738)
+-- Favorites' "Search all at the AH" (FRV-47, FRV-503): the FM Buy tab on its Favorites list with its Check all
+-- started (FRV-729; ignored items are none of its rows). Without that tab all of them in one search (FM.SearchAtAH)
 local function SearchFavorites()
     local here = FM.BuyTabOn()
     if here and not FM.ahOpen then return SayNotShown("closed") end
@@ -241,10 +240,10 @@ local function AddTrack(root, add, key, own)
     return false
 end
 
--- Show on Buy tab (FRV-97, ui/Buy.lua): what a click on the row lists there, always as the Buy tab's Selection list; a
+-- Show on FM Buy tab (FRV-97, ui/Buy.lua): what a click on the row lists there, always as the Buy tab's Selection list; a
 -- pick's (pick) with what is still to buy and its max prices, and it accepts the pick (FRV-626)
 local function AddShowOnBuy(add, title, keys, pick)
-    local show = add("Show on Buy tab", function()
+    local show = add("Show on FM Buy tab", function()
         local ok, why = FM.BuyShowSelection(title, keys, pick)
         if ok and pick and FM.AcceptPick then
             FM.AcceptPick(pick.key)
@@ -254,12 +253,14 @@ local function AddShowOnBuy(add, title, keys, pick)
     end)
     if not keys[1] then
         Disable(show, "Nothing to buy on the AH", "What it needs comes from a vendor or your bags.")
-    elseif FM.TableTabChecked and not FM.TableTabChecked("buy") then
-        Disable(show, "The Buy tab is hidden", "Settings > Tabs shows it again.")
+    elseif FM.UseAuctionatorTabs() then
+        Disable(show, "Auctionator's tabs are used", "Settings > Tabs: uncheck \"Use Auctionator tabs on the auction house\" to have the FM Buy tab.")
+    elseif not FM.BuyTabOn() then
+        Disable(show, "The FM Buy tab is hidden", "Settings > Tabs shows it again.")
     elseif not FM.ahOpen then
-        Disable(show, "Open the Auction House", "The Buy tab shows only while the Auction House is open.")
+        Disable(show, "Open the Auction House", "FM Buy is a tab of the Auction House window.")
     else
-        Tip(show, "Show on Buy tab", "Lists what this row buys at the AH on the Buy tab, with live prices.")
+        Tip(show, "Show on FM Buy tab", "Lists what this row buys at the AH on the FM Buy tab of the Auction House window, with live prices.")
     end
 end
 
@@ -313,7 +314,7 @@ local function ShowPickMenu(button, row, tab)
         Tip(Add("Hide plan from Picks", function() Failed("hide the pick of", pick, FM.HidePick(key)) end), "Hide plan from Picks",
             "No pick of it for " .. FM.HideTimeText(FM.HidePickMinutes()) .. ", " .. FM.PickEditText(true)
             .. "; then it comes back with the next plan. Settings > Picks: Hide plan for sets how long.")
-        if FM.BuyShowSelection and not (FM.TableTabChecked and not FM.TableTabChecked("buy")) then
+        if FM.BuyShowSelection and FM.BuyTabOn() then
             AddShowOnBuy(Add, Name(key), ShoppingList(row, tab), pick)
         end
         Group()

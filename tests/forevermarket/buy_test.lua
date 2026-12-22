@@ -433,7 +433,8 @@ H.test("the tab's rows: a search answer prices the row, only a row you select is
     Answer(80)
     H.eq(FM.BuyForm(light).upTo, 120, "a typed price stays")
     -- the tab shown at the AH: nothing is asked by itself (FRV-729)
-    FM.TableTabShown = function() return "buy" end
+    local visible = true
+    FM.buyState.page = { frame = { IsVisible = function() return visible end } } -- (its page in the Auction House window)
     local asked, state = {}, {}
     FM.SearchRequest = function(key, kind, who, lead)
         asked[#asked + 1] = key .. ":" .. who .. (lead and ":lead" or "")
@@ -455,12 +456,12 @@ H.test("the tab's rows: a search answer prices the row, only a row you select is
     -- the tab hidden: its requests leave the queue
     local dropped
     FM.SearchRequestDrop = function(who) dropped, state = who, {} end
-    FM.TableTabShown = function() return "picks" end
+    visible = false
     FM.BuyDrive()
     H.eq(dropped, "buy", "dropped")
     -- shown again: it waits for you
     asked = {}
-    FM.TableTabShown = function() return "buy" end
+    visible = true
     FM.BuyDrive()
     env.clock = env.clock + 300
     FM.BuyDrive()

@@ -20,6 +20,7 @@
 
 local H = require("harness")
 local UI = require("ui_stubs")
+local AH = require("ah_window")
 local F = require("fixtures")
 
 local ADDON = "addons/ForeverMarket"
@@ -28,11 +29,7 @@ local NAMES = { ["801"] = "Hillman's Cloak", ["802"] = "Hillman's Belt", ["900"]
     ["2488"] = "Gladius", ["7542"] = "Champion's Greaves" }
 local LEATHER, SWORD = 900, 2488
 
-local FILES = {}
-for line in io.lines(ADDON .. "/ForeverMarket.toc") do
-    local file = line:match("^([%w_\\]+%.lua)%s*$")
-    if file then FILES[#FILES + 1] = (file:gsub("\\", "/")) end
-end
+local FILES = AH.FILES -- every file of the .toc, the tab library too
 
 local function Records()
     local list = {}
@@ -115,8 +112,7 @@ local function World()
     r.last = { t = env.clock - 300, fp = {}, source = "fm" }
     FM.OnDeepScanSaved()
     w.Settle()
-    local frame = env.CreateFrame("Frame", "AuctionHouseFrame", env.UIParent, "PortraitFrameTemplate")
-    frame:SetPoint("TOPLEFT", env.UIParent, "TOPLEFT", 16, -116)
+    AH.Frame(env)
     env.FireEvent("AUCTION_HOUSE_SHOW")
     w.Settle()
     FM.OpenTable("picks")
@@ -134,9 +130,11 @@ local function World()
     out.pickAt, out.pickT = env.clock, out.t
     H.eq(#out.picks, 2, "(the plan has two picks)")
     FM.RefreshTable()
-    w.bar = FM.TableUI.view.frame.buyBar
+    w.page = FM.AHPageView("buy") -- FM Buy, in the Auction House window
+    w.bar = w.page.frame.buyBar
     env.IsShiftKeyDown, env.IsControlKeyDown, env.IsAltKeyDown = function() return false end, function() return false end, function() return false end
-    function w.Tab() return FM.TableUI.view.tab end
+    -- the page of ours the Auction House window shows, else the marketplace's tab
+    function w.Tab() return FM.AHPageShown() or FM.TableUI.view.tab end
     function w.Click(row)
         local from = #env.printed
         FM.TableRowClick({ row = row }, "LeftButton")
@@ -181,7 +179,7 @@ local function World()
     -- the Buy tab's rows and the selected one: "key:need:up to"
     function w.Rows()
         local rows, selected = {}, nil
-        for _, row in ipairs(FM.TableUI.view.rowsCache or FM.TableRowsOf("buy")) do
+        for _, row in ipairs(FM.AHPageView("buy").rowsCache or FM.TableRowsOf("buy")) do
             if row.key then
                 rows[#rows + 1] = row.key .. ":" .. tostring(row.need) .. ":" .. tostring(row.upTo)
                 if FM.BuyIsSelected(row) then selected = row end
@@ -203,16 +201,19 @@ local function World()
         env.FireEvent("COMMODITY_PRICE_UPDATED", math.floor(total / units), total)
     end
     function w.Select(key)
-        for _, row in ipairs(FM.TableUI.view.rowsCache) do
+        for _, row in ipairs(FM.AHPageView("buy").rowsCache) do
             if row.key == key then return FM.BuySelect(row) end
         end
         error("no row " .. key)
     end
     -- another tab's click: the tab's own row shape, the marketplace on that tab
     function w.ClickOn(tab, row)
+        if FM.AHPageShown() then AH.Leave(env) end
         FM.OpenTable(tab)
         w.Settle()
-        return w.Click(row)
+        local said = w.Click(row)
+        H.eq(FM.TableUI.view.tab, FM.TableTabOf(tab), "the marketplace stays on its tab")
+        return said
     end
     return w
 end
@@ -277,6 +278,7 @@ end)
 H.test("Favorites' Search all at the AH: the Buy tab's Favorites; away from the AH and with the tab hidden the chat says why", function()
     local w = World()
     local FM, env = w.FM, w.env
+    AH.Leave(env)
     FM.OpenTable("favs")
     w.Settle()
     local search = FM.TableUI.SearchFavorites
@@ -302,6 +304,7 @@ H.test("the Buy tab hidden: a click searches what the row buys in Blizzard's own
     local w = World()
     local FM, env = w.FM, w.env
     local frame, box, modes = env.AuctionHouseFrame, nil, 0
+    AH.Leave(env)
     env.AuctionHouseFrameDisplayMode = { Buy = { "BrowseResultsFrame" }, ItemSell = { "ItemSellFrame" } }
     frame.displayMode = env.AuctionHouseFrameDisplayMode.ItemSell
     frame.GetDisplayMode = function(self) return self.displayMode end
@@ -350,7 +353,7 @@ H.test("the Buy tab hidden: a click searches what the row buys in Blizzard's own
     H.same(Errors(w), {}, "no error")
     -- shown again: the Buy tab's hint is back
     FM.SetTableTabChecked("buy", true)
-    H.eq(FM.GuideHint("row.search"), "LMB: buy it on the Buy tab", "the tab shown")
+    H.eq(FM.GuideHint("row.search"), "LMB: buy it on the FM Buy tab", "the tab shown")
 end)
 
 H.test("the Buy button: a commodity at one click, a second one when dearer; then the next pick's row", function()
@@ -450,13 +453,13 @@ H.test("a dearer total that comes after another row was chosen or the tab was hi
             -- a new plan changes the row meanwhile: the bar keeps what the purchase was asked for
             local _, row = w.Rows()
             row.need, row.upTo = 3, 120
-            w.FM.BuyShow(FM.TableUI.view.frame, true)
+            w.FM.BuyShow(FM.AHPageView("buy").frame, true)
             H.same({ w.bar.units:GetText(), FM.BuyForm(row).upTo }, { "10", 200 }, what .. "Units and Up to of the purchase")
             w.Quote(1500, 10)
             w.Settle(0.6)
             H.eq(select(2, w.Button()), true, what .. "(the button is on)")
         end
-        local search = FM.TableUI.view.frame.search
+        local search = FM.AHPageView("buy").frame.search
         search:SetFocus()
         UI.Type(search, "silk")
         w.Settle(0.6)
@@ -477,7 +480,7 @@ H.test("a dearer total that comes after another row was chosen or the tab was hi
     w.Settle()
     w.Live("901", { { 250, 50 } })
     w.Press()
-    FM.OpenTable("latest")
+    AH.Leave(env)
     w.Settle()
     w.Quote(1100, 4)
     w.Settle()
@@ -753,7 +756,7 @@ H.test("a row without an Up to: a purchase as its price turns a minute old, and 
     -- Refresh does, off for a moment
     env.clock = env.clock + 2
     w.Draw()
-    UI.Fire(FM.TableUI.view.frame.buyPanel.refresh, "OnClick")
+    UI.Fire(FM.AHPageView("buy").frame.buyPanel.refresh, "OnClick")
     w.LiveAuctions("2488", { 12, 5000, 1 })
     H.same({ w.Button() }, { "Buy 1", false }, "Refresh: at the price now, a moment later")
     w.Press()
@@ -794,12 +797,12 @@ H.test("a row without an Up to: Buy clicked on an answer the list does not show 
         FM.BuySearched = redraw
     end
     w.Select("2488")
-    local rows = FM.TableUI.view.rowsCache
+    local rows = FM.AHPageView("buy").rowsCache
     local refresh = FM.RefreshTable
     FM.RefreshTable = function() end -- (the list comes later)
     Answer({ 11, 500, 1 }, { 12, 5000, 1 })
     FM.BuyUpdateBar()
-    H.eq(FM.TableUI.view.rowsCache, rows, "(the old rows)")
+    H.eq(FM.AHPageView("buy").rowsCache, rows, "(the old rows)")
     w.Settle(0.6)
     w.Press()
     H.same(ah.bids[1], { 11, 500 }, "the cheapest")
@@ -862,7 +865,7 @@ H.test("a row without an Up to: random steps never buy above the last purchase's
                 env.FireEvent("AUCTION_HOUSE_PURCHASE_COMPLETED", p.auctionID)
             end,
             refresh = function()
-                UI.Fire(FM.TableUI.view.frame.buyPanel.refresh, "OnClick")
+                UI.Fire(FM.AHPageView("buy").frame.buyPanel.refresh, "OnClick")
                 limit = nil
             end,
             select = function()
@@ -907,17 +910,17 @@ H.test("the Buy button: a blocked call turns buying off, the button opens the it
     H.same({ #ah.bids, ah.browsed }, { 1, { SWORD } }, "a search of the item, no more purchases")
 end)
 
-H.test("no file of the AddOn searches with Auctionator; only the search with the Buy tab hidden changes Blizzard's page (FRV-503, FRV-738)", function()
+H.test("only the search without the FM Buy tab uses Auctionator's search or changes Blizzard's page (FRV-503, FRV-738, FRV-807)", function()
     local found = {}
     for _, file in ipairs(FILES) do
         local handle = assert(io.open(ADDON .. "/" .. file, "r"))
-        local source = handle:read("*a")
+        local source = file:find("^Libs/") and "" or handle:read("*a"):gsub("%-%-[^\n]*", "") -- (the library's own aside)
         handle:close()
         for _, word in ipairs({ "MultiSearchExact", "SetDisplayMode" }) do
             if source:find(word, 1, true) then found[#found + 1] = file .. ": " .. word end
         end
     end
-    H.same(found, { "ui/AHButton.lua: SetDisplayMode" }, "the tooltip rule and the price feed need neither")
+    H.same(found, { "ui/AHButton.lua: MultiSearchExact", "ui/AHButton.lua: SetDisplayMode" }, "no other file")
 end)
 
 ---------------------------------------------------------------- the lines selected by hand (FRV-756)
@@ -933,7 +936,7 @@ end
 
 -- A click on the panel's line of an auction or of a price level, through its frame; held: Shift; right: the right button
 local function ClickLine(w, id, right, held)
-    for _, frame in ipairs(w.FM.TableUI.view.frame.buyPanel.box.rows) do
+    for _, frame in ipairs(w.FM.AHPageView("buy").frame.buyPanel.box.rows) do
         if frame.line.auctionID == id or frame.line.auctionID == nil and frame.line.unit == id then
             w.env.IsShiftKeyDown = function() return held == true end
             UI.Fire(frame, "OnClick", right and "RightButton" or "LeftButton")
@@ -1240,7 +1243,7 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
                 w.Settle(0.6)
                 w.Draw()
             end
-            local rows = FM.TableUI.view.frame.buyPanel.box.rows
+            local rows = FM.AHPageView("buy").frame.buyPanel.box.rows
             if what <= 5 and rows[1] then
                 local line = rows[math.random(#rows)].line
                 if line.auctionID then
@@ -1377,7 +1380,7 @@ local function Lists()
         w.Settle()
         local root = MenuRoot()
         env.MenuUtil = { CreateContextMenu = function(owner, generate) generate(owner, root) end }
-        FM.TableRowClick({ row = row }, "RightButton")
+        FM.TableRowClick({ row = row, tableView = tab == "buy" and w.page or nil }, "RightButton")
         return root
     end
     function w.ListMenu()
@@ -1433,7 +1436,7 @@ H.test("named lists: New list from a row's menu, filled from two tabs, shown on 
     w.Draw()
     H.eq((w.Rows()), "2488:nil:nil 801:nil:nil", "its rows, no number")
     H.eq(w.ListMenu():Labels(), "Raid (2)|New list...|Import list...|Rename list...|Export list...|Delete list", "and what is done with the one shown")
-    menu = w.RowMenu("buy", FM.TableUI.view.rowsCache[1])
+    menu = w.RowMenu("buy", FM.AHPageView("buy").rowsCache[1])
     H.eq(menu:Find("Remove from list").enabled, true, "a row's own entry there")
     menu:Find("Remove from list").fn()
     w.Draw()
@@ -1494,7 +1497,7 @@ H.test("named lists: rename, export, import and delete from the List menu; delet
     H.eq(dialog.nameBox:GetText(), "Raid", "its name to change")
     dialog.nameBox:SetText("Plan")
     w.Ok()
-    H.eq(w.Note(), "The Buy tab has a list of this name already.", "not one of the tab's own")
+    H.eq(w.Note(), "The FM Buy tab has a list of this name already.", "not one of the tab's own")
     dialog.nameBox:SetText("Tuesday")
     w.Ok()
     H.eq(FM.BuyListName(id), "Tuesday", "renamed")

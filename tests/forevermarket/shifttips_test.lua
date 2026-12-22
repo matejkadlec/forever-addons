@@ -379,13 +379,13 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186", functi
         "table/List.lua hit \"shift\"",                -- a pick's Amount, the number a click opens as an input (FRV-626)
         "table/List.lua status \"hover\"",             -- a pick's status icon after Expected (FRV-188): an icon, no input
         "table/Frame.lua header \"hover\"",            -- every view's headers (CreateParts, FRV-805)
+        "table/Frame.lua search \"shift\"",            -- a view's search box (T.CreateSearch, FRV-806)
         "table/Frame.lua gear \"hover\"",              -- the title bar's gear: the settings (FRV-249)
         "table/Frame.lua help \"hover\"",              -- the title bar's ?: the help page (FRV-449)
         "table/Frame.lua f.autoRefresh \"shift\"",     -- Auto-refresh in the title bar (FRV-673)
         "table/Frame.lua statusZone \"hover\"",        -- the status line: what its colored age means (FRV-27)
         "table/Frame.lua b \"hover\"",                 -- every tab button: what the tab is (FRV-27; the Items tab's names the
                                                        -- list its dropdown shows, FRV-328)
-        "table/Frame.lua search \"shift\"",            -- the search box
         "table/Frame.lua button kind",                 -- FilterTip: Filters "hover"
         "table/Frame.lua f.searchAll \"hover\"",       -- Favorites' Search all at the AH
         "table/Frame.lua widget kind or \"shift\"",    -- the budget row's boxes and checkboxes (RowTip): the Picks input's

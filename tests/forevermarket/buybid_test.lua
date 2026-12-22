@@ -14,6 +14,7 @@
 
 local H = require("harness")
 local UI = require("ui_stubs")
+local AH = require("ah_window")
 
 local ADDON = "addons/ForeverMarket"
 local NOW_MINUTES = 400000
@@ -21,11 +22,7 @@ local SWORD, CLOTH, ME = 2488, 2589, "Player-1-0000000A"
 local NAMES = { ["2488"] = "Gladius", ["2589"] = "Linen Cloth" }
 local K = tostring(SWORD)
 
-local FILES = {}
-for line in io.lines(ADDON .. "/ForeverMarket.toc") do
-    local file = line:match("^([%w_\\]+%.lua)%s*$")
-    if file then FILES[#FILES + 1] = (file:gsub("\\", "/")) end
-end
+local FILES = AH.FILES -- every file of the .toc, the tab library too
 
 local function Plain(text)
     return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
@@ -179,7 +176,7 @@ local function World()
     r.last = { t = env.clock - 120, fp = {}, source = "fm" }
     FM.OnDeepScanSaved()
     Timers()
-    env.CreateFrame("Frame", "AuctionHouseFrame", env.UIParent, "PortraitFrameTemplate")
+    AH.Frame(env)
     env.FireEvent("AUCTION_HOUSE_SHOW")
     Timers()
     function w.Wait(seconds)
@@ -196,7 +193,7 @@ local function World()
         H.eq(FM.BuyShowSelection("List", { ... }), true, "the Buy tab shows them")
         w.Wait(3)
     end
-    function w.Bar() return FM.TableUI.view.frame.buyBar end
+    function w.Bar() return FM.AHPageView("buy").frame.buyBar end
     function w.Rows()
         local out = {}
         for _, row in ipairs(FM.TableRowsOf("buy")) do if row.key then out[#out + 1] = row end end
@@ -204,7 +201,7 @@ local function World()
     end
     function w.Lines() -- "<state> <bid>/<buyout>" of each line of the panel, "!" the one that stands out, "*" your bid
         local out = {}
-        for i, frame in ipairs(FM.TableUI.view.frame.buyPanel.box.rows or {}) do
+        for i, frame in ipairs(FM.AHPageView("buy").frame.buyPanel.box.rows or {}) do
             local l = frame.line
             out[i] = l.state .. " " .. (l.n or ((l.minBid or "-") .. "/" .. (l.unit or "-"))) .. (l.myBid and "*" or "") .. (l.next and "!" or "")
         end
@@ -212,12 +209,12 @@ local function World()
     end
     function w.Cells(i)
         local out = {}
-        for k, cell in ipairs(FM.TableUI.view.frame.buyPanel.box.rows[i].cells) do out[k] = Plain(cell:GetText() or "") end
+        for k, cell in ipairs(FM.AHPageView("buy").frame.buyPanel.box.rows[i].cells) do out[k] = Plain(cell:GetText() or "") end
         return out
     end
-    function w.Info() return Plain(FM.TableUI.view.frame.buyPanel.info:GetText()):match("·  (.*)$") end
+    function w.Info() return Plain(FM.AHPageView("buy").frame.buyPanel.info:GetText()):match("·  (.*)$") end
     function w.Click(id, button)
-        for _, frame in ipairs(FM.TableUI.view.frame.buyPanel.box.rows or {}) do
+        for _, frame in ipairs(FM.AHPageView("buy").frame.buyPanel.box.rows or {}) do
             if frame.line.auctionID == id then
                 UI.Fire(frame, "OnClick", button or "LeftButton")
                 Timers()
@@ -482,7 +479,7 @@ H.test("bid: a new answer, another row or auction, an amount the bar does not kn
     w.Click(2)
     -- someone bids: the untyped bid follows, and takes no click for a moment
     w.Find(2).minBid = 330
-    UI.Fire(w.FM.TableUI.view.frame.buyPanel.refresh, "OnClick")
+    UI.Fire(w.FM.AHPageView("buy").frame.buyPanel.refresh, "OnClick")
     for _ = 1, 30 do
         w.Wait(0.1)
         if w.Bid():find("^330") then break end
@@ -493,7 +490,7 @@ H.test("bid: a new answer, another row or auction, an amount the bar does not kn
     -- a typed one stays, with the reason once it is too low
     w.Type(340)
     w.Find(2).minBid = 400
-    UI.Fire(w.FM.TableUI.view.frame.buyPanel.refresh, "OnClick")
+    UI.Fire(w.FM.AHPageView("buy").frame.buyPanel.refresh, "OnClick")
     w.Wait(2)
     H.same({ w.Bid(), w.Line() }, { "340 (off)", "The lowest bid on this auction is 4s 0c." }, "typed")
     w.Click(3)
@@ -555,7 +552,7 @@ H.test("bid: whatever is clicked, typed and answered: one call per click, at the
             local what = R(16)
             done[#done + 1] = what
             local where = "seed " .. seed + run .. ", step " .. step .. " of " .. table.concat(done, " ")
-            local rows = w.FM.TableUI.view.frame.buyPanel.box.rows or {}
+            local rows = w.FM.AHPageView("buy").frame.buyPanel.box.rows or {}
             if what == 1 then
                 Add()
             elseif what == 2 and #w.auctions > 0 then
@@ -574,7 +571,7 @@ H.test("bid: whatever is clicked, typed and answered: one call per click, at the
             elseif what == 5 and w.Bar().bid:IsShown() and not w.FM.PurchasePending() then
                 w.Type(R(1, 6000))
             elseif what == 6 then
-                UI.Fire(w.FM.TableUI.view.frame.buyPanel.refresh, "OnClick")
+                UI.Fire(w.FM.AHPageView("buy").frame.buyPanel.refresh, "OnClick")
             elseif what == 7 then
                 w.Wait(R(1, 40) / 10)
             elseif what == 8 then

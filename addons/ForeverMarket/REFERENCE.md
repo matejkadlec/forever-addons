@@ -774,8 +774,8 @@ outline around what they point at. Everything they say is also on the help page.
   waits until Picks is shown again
 * **Buy** (1.156, FRV-495): at the Auction House the tour selects the Buy tab and shows its lists (the plan's purchases,
   Flips, Favorites, Watchlist, a search; while the plan has no pick it says to search for an item) and the listings of
-  the row you click with the bar under them. Away from the Auction House, where the strip has no Buy tab, a bubble says
-  so and waits for you to open the Auction House and the marketplace there; its **Skip** passes the chapter. Passed too
+  the row you click with the bar under them. Away from the Auction House, a bubble says that it is a tab of
+  the Auction House window and waits for you to open it (the marketplace is not needed, FRV-806); its **Skip** passes the chapter. Passed too
   with Buy hidden in Settings > Tabs
 * **Sniper:** it asks you to open the sniper (**FM: snipe** or its key) and never opens it itself; then the mouse
   wheel's light (it buys while the window is open at the Auction House), the add row and the budget, each bubble beside
@@ -4281,8 +4281,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     scope) the Selection list with the row's shopping list (below). A flip brings its units and the price it buys up to,
     an Upgrades or gear row one piece of its own "of the ..." variant
   * Until 1.180 the click searched at the AH: in Auctionator's Shopping tab when it was loaded, else in Blizzard's Buy
-    list, switching the AH's page for it. Both are gone: no file of ForeverMarket calls Auctionator's search or a
-    function of `AuctionHouseFrame` that changes it (a test keeps it so). The price feed into Auctionator stays
+    list, switching the AH's page for it. With the FM Buy tab hidden it does so again, in Blizzard's list since 1.186
+    (FRV-738) and, with "Use Auctionator tabs on the auction house" on, in Auctionator's Shopping tab since 1.216
+    (FRV-807; Blizzard's list when Auctionator refuses the names): `FM.SearchAtAH`, ui/AHButton.lua
   * The list is `FM.ShoppingList` in trade/Picks.lua (1.27, FRV-79): a craft (Craft, Learn, a favorite whose best use
     is a craft) its AH materials, an intermediate the table crafts replaced by its materials (two levels deep), never
     vendor materials and never the item itself, the pattern first when the cheapest way to learn the recipe is the
@@ -4724,8 +4725,10 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
 
 ## Buy tab (1.148, FRV-97: trade/Buy.lua, ui/Buy.lua, scan/SearchQueue.lua)
 
-What to buy, with live prices that stay while you buy: the first tab of the Auction House group, shown only while the
-AH is open. The design is the analysis FRV-493's (the maintainer uses only Auctionator's Shopping tab); nothing of
+What to buy, with live prices that stay while you buy: since 1.216 (FRV-806) the tab "FM Buy" of the Auction House
+window (`ui/ah/BuyPage.lua`, a view of the marketplace's table), until 1.215 the first tab of the marketplace's Auction
+House group; below still "the Buy tab". With "Use Auctionator tabs on the auction house" (FRV-807) it is hidden and
+a row's click searches on Auctionator's Shopping tab. The design is the analysis FRV-493's (the maintainer uses only Auctionator's Shopping tab); nothing of
 Auctionator's code is used. `trade/Buy.lua` holds the lists, the name search, the browse query, the history, the bar's
 numbers and the order of Check all; `ui/Buy.lua` the tab's columns, rows, row tooltip, texts, filter-row controls, the
 listings panel and the bar as `FM` fields (loaded before the marketplace's files in `ui/table/`, which have only the
@@ -4742,7 +4745,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   * **Flips**: the Flip tab's AH flips as it lists them (its filters too, `FM.TableTabRows("flips")`), their units and
     the price they buy up to; Vendor flips and ignored items are none of them
   * **Favorites**, **Watchlist**: no number; an item's price watch gives its "Drops to" price as Up to
-  * **Selection**: what a row's menu sent with **Show on Buy tab** (every other tab's rows; the row's shopping list,
+  * **Selection**: what a row's menu sent with **Show on FM Buy tab** (every other tab's rows; the row's shopping list,
     what a click at the AH opens: a pick's AH purchases with what is still to buy, a craft's AH materials, a flip's item
     with its units and price, one piece of an Upgrades row's variant, else the item itself), titled after the row; since
     1.181 (FRV-503) also what a plain click on such a row opens. With the Buy tab hidden (Settings > Tabs) that click
@@ -5631,13 +5634,13 @@ auction of the row's suffix with a buyout that is not yours:
   until the next snapshot; no answer after two searches: it says so
 * not to be told apart (1.54.2, review round 2): a listing whose suffix the client cannot read yet is never bought, and
   when it, or a row whose suffix the deep scan could not read while the AH lists other suffixes, leaves the row's listing
-  unclear, the window says so and offers "Show on Buy tab" (1.181, FRV-503; the row is not greyed)
+  unclear, the window says so and offers "Show on FM Buy tab" (1.181, FRV-503; the row is not greyed)
 * **Buy** buys that one auction with its buyout, on your click only (`C_AuctionHouse.PlaceBid`), one click one auction;
   it stays off until the Auction House answers ("Bought. It arrives by mail.", the row turns grey) or 10 s pass ("No
   answer from the Auction House: check your mail before buying again."). Since 1.181 (FRV-496) the purchase itself is the
   Buy tab's (`FM.PurchaseAuction`, `trade/Purchase.lua`): one the AH no longer has ("Item not found") is never offered
   again this session, and the window says to look the item up again for the next one
-* If the game does not let the AddOn buy, Buy stays off until `/reload` and a "Show on Buy tab" button shows the item
+* If the game does not let the AddOn buy, Buy stays off until `/reload` and a "Show on FM Buy tab" button shows the item
   there, whose button opens it at the Auction House. Cancel, Esc and closing the AH close the window
 * The purchase needs no log of its own: the "Auction won" mail books it like any won auction, and equipping it marks it
   as your gear on the Profit tab

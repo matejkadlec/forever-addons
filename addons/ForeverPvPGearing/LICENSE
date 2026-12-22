@@ -37,6 +37,9 @@ Third-party parts, each under its own license:
   - Skada: MIT (backports/Skada/LICENSE); its bundled fonts have licenses of
     their own (backports/Skada/media/fonts/README-fonts.md)
   - The libraries bundled with them keep the licenses of their authors
+- addons/ForeverMarket/Libs/LibAHTab-1-0: MIT
+  (addons/ForeverMarket/Libs/LibAHTab-1-0/LICENSE)
+- addons/ForeverMarket/Libs/LibStub: public domain (its header)
 - addons/ForeverRangeIndicator/Libs/LibRangeCheck-3.0: MIT
   (addons/ForeverRangeIndicator/Libs/LibRangeCheck-3.0/LICENSE)
 - addons/ForeverRangeIndicator/Libs/LibStub: public domain (its header)

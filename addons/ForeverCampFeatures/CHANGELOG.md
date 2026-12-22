@@ -1,5 +1,9 @@
 # Changelog: Forever Camp Features
 
+## 1.8.3
+
+- Internal: the license file lists the libraries in my other AddOns too, nothing changes in the game
+
 ## 1.8.2
 
 - The minimap button's tooltip names its clicks LMB and RMB
