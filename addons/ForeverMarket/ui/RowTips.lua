@@ -600,11 +600,38 @@ function FM.TipRepRoute(tt, row, hour)
     if not route.confirmed then Note(tt, "Turn-in numbers from before Forever, not confirmed here yet") end
 end
 
+-- A time in words, rounded as an estimate: "under a minute", "about 26 minutes", "about 2.5 hours"
+local function AboutTime(minutes)
+    if minutes < 1 then return "under a minute" end
+    if minutes < 90 then
+        local n = math_floor(minutes + 0.5)
+        return string_format("about %d minute%s", n, n == 1 and "" or "s")
+    end
+    return string_format("about %s hours", (string_format("%.1f", minutes / 60):gsub("%.0$", "")))
+end
+
+-- How likely a mob drops the pattern and how long one takes (FRV-799, other players' counts): "1 in 25 kills, 4 ..." with
+-- the looted corpses it rests on and the time at your pace where it stands, else at the Farm tab's default
+-- (FM.FarmMobPace), saying which, or at what its spawn points give when that is less. None in a dungeon, or for a rare or
+-- a boss: Farm has no pace for them
+local function ChanceLine(s)
+    local text = string_format("  %s, by %s looted corpses of other players", FM.DropChanceText(s.chance), FM.FormatCount(s.corpses))
+    if s.dungeon then return text .. "; a dungeon mob" end
+    local npc = FM.QuestieNPC and FM.QuestieNPC(s.npc)
+    local r = FM.R and FM.R()
+    local kph, own, capped = FM.FarmMobPace(r and r.farm, s.npc, npc and npc.rank, s.points)
+    if not kph then return text .. "; a rare or a boss" end
+    local time, pace = AboutTime(60 / s.chance / kph), math_floor(kph + 0.5)
+    if capped then return text .. string_format("; %s at %d kills an hour, all its spawn points give", time, pace) end
+    return text .. string_format("; %s at %s (%d kills an hour)", time, own and "your pace there" or "Farm's default pace", pace)
+end
+
 -- Where a pattern that only drops comes from (FRV-535, QuestieDB): a line per mob, object or quest with its zone (up to
--- FM.DROP_SOURCES_SHOWN), the skill and level after the first one, then how many others
+-- FM.DROP_SOURCES_SHOWN), the skill and level after the first one, then how many others. With other players' counts
+-- (FRV-799, FM.DropSources) the mobs they saw drop it first, each with its chance where they saw enough, and their credit
 local function TipDrops(tt, craft, route)
     local high = (route.req or 0) > (craft.skillNow or 0)
-    local drops = route.sources
+    local drops, theirs = FM.DropSources and FM.DropSources(route) or route.sources, false
     for i, s in ipairs(drops.list) do
         local text = s.name .. (s.zone and (GREY .. ", " .. s.zone .. "|r") or "")
         if i == 1 then
@@ -612,8 +639,11 @@ local function TipDrops(tt, craft, route)
                 .. "|r" .. RouteLevel(route, craft)
         end
         Line(tt, s.kind == "quest" and "Quest" or "Drops from", text)
+        if s.chance then Note(tt, ChanceLine(s)) end
+        theirs = theirs or s.players
     end
     if (drops.more or 0) > 0 then Note(tt, "and " .. FM.FormatCount(drops.more) .. " more") end
+    if theirs then Note(tt, FM.FARM_PLAYERS_CREDIT) end
 end
 
 -- Craft's "Learn it": every way to learn the recipe (up to 4), the cheapest and when it pays back. A pick has its own

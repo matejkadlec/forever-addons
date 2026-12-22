@@ -1644,6 +1644,23 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     1,200,000, leftovers of another game version (of the 38 patterns there that only drop, none was ever seen on the
     AH; 308 of 366 below and 192 of 291 above were, measured 2026-12-13). Of two recipes for one product, the one with
     another way is the row (Essence of Earth)
+  * A dropped pattern's chance (1.214, FRV-799): with other players' counts (Farm, below: Forever Drop Tables Data
+    installed and its setting on) the mobs they saw drop the pattern come first, the best chance on top, also a mob
+    QuestieDB does not name (named from its spawns, else by the counts and the map they killed it on), then QuestieDB's in
+    their order; still five and "and N more". Where to get: "drops from Gilnid (The Deadmines, 1 in 25 kills)", "drops
+    from A (1 in 10 kills), B (1 in 20 kills) and 3 more".
+    * **Chance per kill** (`FM.FarmPlayersItem`) = the share of the kills that left a lootable corpse x the share of the
+      looted corpses that held the pattern, all group sizes together, as the AddOn's own `GetChance` counts it. A number
+      only from 20 looted corpses and 3 drops; a mob with fewer is named without one, after those with a chance
+    * **Tooltip**, under each such mob: "1 in 25 kills, by 100 looted corpses of other players; about 25 minutes at Farm's
+      default pace (60 kills an hour)". The pace (`FM.FarmMobPace`) is yours of everything you killed in the farm log's
+      cells that hold a kill of the mob ("your pace there") once they hold 30 minutes, else Farm's default (60 kills an
+      hour, an elite 25); never over what its spawn points give ("at 24 kills an hour, all its spawn points give"). "a
+      dungeon mob" and "a rare or a boss" have no time: Farm has no pace for them. The counts' credit is the last line
+    * Track leads to the first of these mobs when its spot is known, else as before
+    * Nothing else reads it: the way itself (`route.sources`, `route.where`), Picks and its reasons, Learn's order and
+      every plan are as without the counts. A change of the setting counts at once. A recipe QuestieDB knows no source of
+      gets no row from the counts
   * QuestieDB (`LibQuestieDB`, the database Questie installs, contract 3) is read once per session in slices, the
     first time the marketplace computes; its rows are let go after the read. Without QuestieDB only the patterns of
     vendors you opened are read. Not yet verified in game
@@ -3753,13 +3770,18 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Other players' counts (1.195, FRV-699, trade/FarmPlayers.lua): with the optional AddOn **Forever Drop Tables Data**
     (folder `DropTables_Data`, github.com/valcheffnet/DropTables, data under CC BY-SA 4.0) installed and "Use Forever Drop
     Tables Data" on (Settings > Marketplace > Farm, `farmDropTables`, on by default, greyed without the AddOn). It is read
-    in the game only (`DropTablesData.GetMob(npcID)`, while `DropTablesData.format` is 1); nothing of it is in this
+    in the game only (`DropTablesData.GetMob(npcID)` and, for the list of its mobs, `DropTablesData.mobs`, while
+    `DropTablesData.format` is 1); nothing of it is in this
     repository, in the AddOn or in the saved data. Every field is checked: another layout, a missing field or an unknown
     mob leaves the row as it is without the AddOn. A change of the setting waits for the next pass ("settings changed").
     Most of its items are drops you never saw, and the client tells a vendor's price only for an item it has loaded: the
     pass asks for the others (`FM.FarmPlayersLoad`, 100 every tenth of a second) and goes on once they are answered, after
     8 seconds at most; one without an answer counts nothing until the next pass. The items of your dungeon runs are
     waited for the same way, all others are asked for once the rows show (Farm, above).
+    The functions: `FM.FarmPlayersMob(npcID)` (a mob's corpse and skins), `FM.FarmPlayersKind(npcIDs)` (the skins of a
+    leather's mobs together, 1.214) and `FM.FarmPlayersItem(key)` (the mobs that dropped an item with their chance, for
+    Learn, 1.214): that one reads which mob dropped what once a session, in slices, when an item is first asked for, and
+    draws the open tab again when it is done.
     **The order of the sources:**
     * **Corpse:** your own drops from 20 kills of the mob; else other players' from 20 looted corpses (`CORPSES_FROM`);
       else Questie's rates with your average loot. Only kills of solo players count (a group shares coins and drops). A
@@ -3767,12 +3789,17 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       counts leave quest items out, so those Questie rates are added at its rates (`FM.FarmQuestItem`, the client's item
       class); nothing of your average comes on top. Luck (above) is a drop seen on fewer than 3 corpses, or one that
       falls less than once an hour
-    * **Skin:** your skins of the mob from 5; your skins of its kind once those are 50 (below); else other players' from
-      10 skins (`SKINS_FROM`), for a skinner whose skill may skin it; else the skins of its level.
+    * **Skin:** your skins of the mob from 5; your skins of its kind once those are 50 (below); else other players' of
+      the mob from 5 skins (`SKINS_FROM`; 10 until 1.213); else, for a mob known for a special leather (below), other
+      players' skins of all the mobs known for it, counted together, from 10 (`KIND_SKINS_FROM`, 1.214, FRV-798); all for
+      a skinner whose skill may skin it; else the skins of its level. No other mobs are counted together.
       Every item of them counts, also one seen once: on the 90 mobs with 80 or more shared skins 10 skins drawn at
-      random were 27% off what all of them say on average, and 33% with the items seen under 3 times left out
+      random were 27% off what all of them say on average, and 33% with the items seen under 3 times left out. 5 are
+      enough: between the builds of 2026-12-16 and 2026-12-20 what a skin is worth moved by a typical 1.10 times where
+      the earlier one had 5 to 9 skins and 1.05 times at 10 to 19, a corpse with 20 to 29 looted ones by 1.30 times
     The tooltip names them: "79 corpses of other players, quest items at Questie's rates", "17 skins of other players",
-    and ends with "Drop chances from Forever Drop Tables, CC BY-SA 4.0"
+    "11 skins of other players on the 3 mobs known for Devilsaur Leather", and ends with "Drop chances from Forever Drop
+    Tables, CC BY-SA 4.0"
   * Prices (1.183, FRV-694, `FM.FarmSellPrice`): a unit of a mob's, node's or vein's item counts at the lower of its
     listing price (one copper under the cheapest of others) and its usual price (`FM.UsualPrice`, the 7 days before
     today), after the cut, at least the vendor's price: a farm sells over days, not into one scan's spike. Without a
@@ -3853,8 +3880,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Fel Leather, the mobs QuestieDB's `npcDrops` names for it (Hyjal Bear and Stag, ...).
     **Nothing is assumed** (the maintainer's rule of 2026-12-19, in every row since 1.198.4; until then one unit a skin,
     of Fel Leather 4.5% Fel Hide, and only a Route row left it out): the leather counts once it was counted, from 5 skins
-    of the mob in ForeverArtisan's log or the farm log's own, from 50 of its kind (below) or from 10 skins of other
-    players (`FM.FarmSkinSource`). Until then the mob has the skin of its level (below) and its tooltip names the leather
+    of the mob in ForeverArtisan's log or the farm log's own, from 50 of its kind (below), from 5 skins of other players
+    or from 10 of theirs of its kind (`FM.FarmSkinSource`). Until then the mob has the skin of its level (below) and its tooltip names the leather
     with its price (`row.skinLeft`): "Its Devilsaur Leather (78s 11c each) is not counted until you have skinned 5 of
     them", in an area's tooltip one line per leather with its mobs. Such a mob is a candidate even without a drop rate.
     Without Questie nothing says which mobs those are: there a mob is known for a leather once a skin of it held it, in

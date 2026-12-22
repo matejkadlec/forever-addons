@@ -913,6 +913,7 @@ local function PrintHelp()
     print("  |cFFFF8000/fst test |cFFFFFF00- Show sample bars of your class's spells|r")
     print("  |cFFFF8000/fst debug |cFFFFFF00- Print the tracked spells, the running bars and what the client tells about your buffs|r")
     print("  |cFFFF8000/fst debug timing |cFFFFFF00- Record when the game tells what in a fight and when the Unsealed Wrath text follows; again to stop|r")
+    print("  |cFFFF8000/fst debug health 400 |cFFFFFF00- Show a test text that switches at this health of your target; off ends it|r")
     print("  |cFFFF8000/fst help |cFFFFFF00- Show this help|r")
 end
 
@@ -986,6 +987,7 @@ local function PrintDebug()
         PrintAuraDebug(now)
     end
     ns.PrintSealHelperDebug()
+    ns.PrintFightReads()
 
     ns.DropFinished(state, now)
     print(FormatMessage(ADDON_PREFIX, "Running bars:", tostring(#state.timers)))
@@ -1015,15 +1017,18 @@ local function PrintDebug()
     print(FormatMessage(ADDON_PREFIX, "Casts hidden by the client:", tostring(hiddenCastCount)))
 end
 
--- /fst debug, or /fst debug timing
+-- /fst debug, /fst debug timing, or /fst debug health <number> (or off)
 local function RunDebug(what)
+    local topic, rest = strsplit(" ", string_lower(what), 2)
     if what == "" then
         PrintDebug()
     elseif string_lower(what) == "timing" then
         ns.ToggleTimingLog()
+    elseif topic == "health" then
+        ns.SetHealthTest(strtrim(rest or ""))
     else
-        print(FormatErrorMessage(ADDON_PREFIX, string_format("execute command. Invalid value '%s' for 'debug' (expected timing)",
-            what)))
+        print(FormatErrorMessage(ADDON_PREFIX, string_format(
+            "execute command. Invalid value '%s' for 'debug' (expected timing or health <number>)", what)))
     end
 end
 
