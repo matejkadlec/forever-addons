@@ -823,7 +823,9 @@ def process_snapshot(state, item_auctions, commodities, t_items, snap_t, record_
         state["modified"] = t_items
         return None
     # a cut short or empty answer would look like everything sold at once: wait for the next snapshot
-    previous_n = state.get("n") or 0
+    # (one two days after the last is compared with nothing any more, so a house that really shrank goes on from there)
+    recent = state.get("prev") and snap_t - state["prev"]["t"] <= DIFF_MAX_GAP_SECONDS
+    previous_n = (state.get("n") or 0) if recent else 0
     total = len(item_auctions) + len(commodities)
     if not item_auctions or not commodities or (previous_n and total < 0.6 * previous_n):
         log.warning("snapshot skipped: %d item auctions, %d commodity listings (last one had %d in all)",
@@ -994,6 +996,277 @@ def write_feed(wow_dir, house, state):
     state["written"] = state["prev"]["t"]
     return folder, len(pending)
 
+
+# ---------------------------------------------------------------- the Market Data pack (FRV-816)
+#
+# One text per auction house with what a player's copy needs on its first day (README.md, The Market Data pack: the
+# format, the budget, the measured sizes). It is built from the stored snapshot records, so it holds only what
+# Blizzard's API publishes and nothing of any player. This part lives here and not in server.py because it needs no
+# database driver: the tests and whoever releases the packs use check_pack as it is.
+
+PACK_VERSION = 1
+PACK_SOURCE = "Blizzard Battle.net API"      # its terms ask for the source to be named
+PACK_DAYS = 7                                # full days before today: what the week and the 7 days' usual price read
+PACK_MAX_DAYS = 30                           # the terms: no data older than 30 days
+PACK_DAY_MIN_SNAPSHOTS = 6                   # a full day with fewer is no day (a collector that was down)
+PACK_CARRY_SECONDS = 7 * 3600                # FEED_RECORD_HOURS at most: an item without a record for longer is unknown
+PACK_REF_HOURS, PACK_REF_MIN_PRICES = 8, 3   # Calc.lua RefOf (FRV-196): tableMatRefHours, REF_MIN_PRICES
+PACK_REF_MAX_HOURS, PACK_REF_STEP_MAX = 24, 4 * 3600  # REF_MAX_HOURS, REF_STEP_MAX
+PACK_USUAL_MIN_PRICES, PACK_SWING_MIN_PRICES = 4, 8   # Calc.lua FlipSignals: #rp72 >= 4, #rp72 >= 8
+MAX_PRICE = 10 ** 11                         # copper: over the most gold a character can hold
+MAX_UNITS = 10 ** 9
+MAX_ITEM_ID = 10 ** 7
+# Bytes a pack may have per part, set from the measured houses (README.md). A pack over one of them is not handed out
+PACK_BUDGET = {"now": 90_000, "72h": 220_000, "days": 800_000}
+
+PACK_HEAD = ("v", "region", "house", "faction", "name", "rulesets", "generated", "t", "day", "days", "items", "source")
+PACK_TEXT_RE = re.compile(r"^[A-Za-z0-9 .,'()\-]*$")
+PACK_LINE_RE = re.compile(r"^([1-9][0-9]*)\|([0-9a-z,]*)\|([0-9a-z,]*)\|([0-9a-z,;]*)$")
+
+
+def fm_day(seconds):
+    """The day of a daily rollup (core/Store.lua): UTC days since FM.EPOCH"""
+    return int((seconds - FM_EPOCH) // 86400)
+
+
+def flip_robust(low, qty, q5, q20, median):
+    """Calc.lua FM.FlipRobust: the cheapest price, unless too few units stand near it"""
+    need = max(2, 0.02 * qty)
+    if q5 >= need:
+        return low
+    if q20 >= need:
+        return 1.1 * low
+    return 1.2 * low + 0.3 * max(0, median - 1.2 * low)
+
+
+def median_of(values):
+    values = sorted(values)
+    middle = len(values) // 2
+    return values[middle] if len(values) % 2 else (values[middle - 1] + values[middle]) / 2
+
+
+def material_ref(steps, end):
+    """Calc.lua RefOf (FRV-196) of an item's (t, cheapest price or None) steps, oldest first: the average of the last
+    8 hours, each price weighted by the time until the next step; None with fewer than 3 prices in 24 hours"""
+    priced = [t for t, price in steps if price]
+    if len(priced) < PACK_REF_MIN_PRICES or priced[-PACK_REF_MIN_PRICES] < end - PACK_REF_MAX_HOURS * 3600:
+        return None
+    since = min(end - PACK_REF_HOURS * 3600, priced[-PACK_REF_MIN_PRICES])
+    total, weight = 0, 0
+    for i, (t, price) in enumerate(steps):
+        if t >= since and price:
+            following = steps[i + 1][0] if i + 1 < len(steps) else end
+            w = min(following - t, PACK_REF_STEP_MAX)
+            total, weight = total + price * w, weight + w
+    return total / weight if weight > 0 else None
+
+
+def market_state(record):
+    """(cheapest, listed, within 5%, robust price) and the units bought of one record; the state is (0, 0, 0, 0) while
+    nothing is listed and None for an unchanged ("=") record. ValueError for a value no auction house can have"""
+    if not record.startswith("r"):
+        raise ValueError("no record")
+    f = record.split(",")
+    if len(f) > 1 and f[1] == "=":
+        return None, 0
+    value = lambda i: (dec(f[i - 1]) if len(f) >= i else None) or 0  # noqa: E731
+    low, qty, q5, q20, median, sold = (value(i) for i in (2, 3, 5, 6, 7, 10))
+    if not 0 <= sold <= MAX_UNITS or not 0 <= qty <= MAX_UNITS:
+        raise ValueError("units out of range")
+    if qty == 0:
+        return (0, 0, 0, 0), sold
+    if not 0 < low <= MAX_PRICE or not low <= median <= MAX_PRICE or not 0 <= q5 <= q20 <= qty:
+        raise ValueError("price or units out of range")
+    return (low, qty, q5, flip_robust(low, qty, q5, q20, median)), sold
+
+
+def usable_snapshots(heads):
+    """The times of the snapshots a pack may read, of (t, auctions) oldest first: one with under 60% of the auctions of
+    the one before is a cut short answer (process_snapshot's guard, checked again on what is stored). Two days on, the
+    smaller size is the house's own"""
+    usable, last = [], None
+    for t, auctions in heads:
+        if auctions <= 0 or (last and auctions < 0.6 * last[1] and t - last[0] <= DIFF_MAX_GAP_SECONDS):
+            continue
+        usable.append(t)
+        last = (t, auctions)
+    return usable
+
+
+class PackItem:
+    __slots__ = ("state", "seen", "days", "robust", "listed", "steps")
+
+    def __init__(self):
+        self.state, self.seen = None, 0      # the market state (None: not known) and the time of its record
+        self.days = {}                       # day -> [sum of the cheapest price, snapshots with one, lowest, bought]
+        self.robust, self.listed = [], []    # the last 72 hours, one value per snapshot that lists the item
+        self.steps = []                      # the last day's (t, cheapest price or None)
+
+
+def trimmed(values, separator=","):
+    return separator.join(values).rstrip(separator)
+
+
+def build_pack(house, heads, rows, days, generated):
+    """The pack of one house and what it left out. heads: (t, auctions) of its stored snapshots, oldest first; rows:
+    their (t, records), in the same order, read one at a time; days: full days before the newest snapshot's day.
+    ValueError when there is nothing to build from or the pack is over its budget"""
+    days = max(1, min(PACK_MAX_DAYS, int(days)))
+    usable = usable_snapshots(heads)
+    if not usable:
+        raise ValueError("no usable snapshot")
+    newest, usable_set = usable[-1], set(usable)
+    today = fm_day(newest)
+    # the oldest day whose data is all within the terms' 30 days when the pack is made
+    first_day = max(today - days, fm_day(generated - PACK_MAX_DAYS * 86400 - 1) + 1)
+    per_day = {}
+    for t in usable:
+        per_day[fm_day(t)] = per_day.get(fm_day(t), 0) + 1
+    kept_days = [d for d in range(today, first_day - 1, -1)
+                 if per_day.get(d, 0) >= (1 if d == today else PACK_DAY_MIN_SNAPSHOTS)]
+    counted = set(kept_days)
+    items, bad = {}, 0
+    for t, recs in rows:
+        if t not in usable_set:
+            # its records are lost, so what stood before it may have changed: every item waits for its next record
+            for item in items.values():
+                item.state = None
+            continue
+        day = fm_day(t)
+        for entry in recs.split(";") if recs else ():
+            key, _, record = entry.partition("|")
+            item = items.get(key)
+            try:
+                if not KEY_RE.fullmatch(key) or not 0 < int(key) <= MAX_ITEM_ID:
+                    raise ValueError("no item ID")
+                state, sold = market_state(record)
+            except ValueError:
+                bad += 1
+                if item:
+                    item.state = None
+                continue
+            if item is None:
+                item = items[key] = PackItem()
+            if state is not None:
+                item.state = state
+            item.seen = t
+            if sold and day in counted:
+                item.days.setdefault(day, [0, 0, 0, 0])[3] += sold
+        # an item without a record in this snapshot stands as its last record says (build_records writes only changes)
+        for item in items.values():
+            if item.state is None or t - item.seen > PACK_CARRY_SECONDS:
+                continue
+            low, qty, _, robust = item.state
+            if t >= newest - PACK_REF_MAX_HOURS * 3600:
+                item.steps.append((t, low or None))
+            if not low:
+                continue
+            if day in counted:
+                d = item.days.setdefault(day, [0, 0, 0, 0])
+                d[0], d[1], d[2] = d[0] + low, d[1] + 1, min(d[2], low) if d[2] else low
+            if t > newest - DETAIL_SECONDS:
+                item.robust.append(robust)
+                item.listed.append(qty)
+    lines, size = [], {"now": 0, "72h": 0, "days": 0}
+    for key in sorted(items, key=int):
+        item = items[key]
+        now = ""
+        if item.state and item.state[0] and newest - item.seen <= PACK_CARRY_SECONDS:
+            low, qty, q5, _ = item.state
+            now = ",".join((enc(low), enc(q5), enc(qty)))
+        recent, n = [""] * 6, len(item.robust)
+        if n:
+            recent[0] = enc(n)
+            recent[2] = enc(median_of(item.listed))
+        if n >= PACK_USUAL_MIN_PRICES:
+            recent[1] = enc(median_of(item.robust))
+        if n >= PACK_SWING_MIN_PRICES:
+            ordered = sorted(item.robust)
+            recent[3], recent[4] = enc(ordered[int(0.1 * (n - 1))]), enc(ordered[int(0.9 * (n - 1))])
+        recent[5] = enc(material_ref(item.steps, newest))
+        history = []
+        for day in range(today, first_day - 1, -1):
+            total, count, low, sold = item.days.get(day) or (0, 0, 0, 0)
+            history.append(trimmed((enc(total / count), enc(low), e0(sold))) if count else "")
+        parts = {"now": now, "72h": trimmed(recent), "days": trimmed(history, ";")}
+        if not any(parts.values()):
+            continue
+        for name, text in parts.items():
+            size[name] += len(text) + 1
+        lines.append("|".join((key, parts["now"], parts["72h"], parts["days"])))
+    for name, limit in PACK_BUDGET.items():
+        if size[name] > limit:
+            raise ValueError("pack of %s-%s over its budget: the part \"%s\" has %d bytes of %d (%d items, %d days)"
+                             % (house["region"], house["house"], name, size[name], limit, len(lines), days))
+    head = {"v": PACK_VERSION, "region": house["region"], "house": house["house"], "faction": house["faction"],
+            "name": re.sub(r"[^A-Za-z0-9 .'()\-]", "", house["name"]),
+            "rulesets": ",".join(str(r) for r in house.get("rulesets") or [house["ruleset"]]),
+            "generated": int(generated), "t": newest, "day": today, "days": today - first_day, "items": len(lines),
+            "source": PACK_SOURCE}
+    text = "\n".join(["|".join("%s=%s" % (name, head[name]) for name in PACK_HEAD)] + lines) + "\n"
+    return text, {"items": len(lines), "size": size, "bad_records": bad, "days": len(kept_days) - 1,
+                  "snapshots_left_out": len(heads) - len(usable)}
+
+
+def pack_numbers(text, most, separator=","):
+    """The base36 numbers of one group, None for an empty field"""
+    values = [dec(v) for v in text.split(separator)] if text else []
+    if len(values) > most:
+        raise ValueError("too many fields")
+    return values + [None] * (most - len(values))
+
+
+def check_pack(text, now=None):
+    """The format's own check, before a pack is handed out and by whoever takes one: returns {"head": {...}, "items":
+    {itemKey: {"now": (min, within5, listed) or None, "recent": {...} or None, "days": {day: (average, lowest,
+    bought)}}}}; ValueError for anything the format does not have. now: also refuse data older than 30 days"""
+    if not text.endswith("\n"):
+        raise ValueError("the pack is cut short")
+    first, *lines = text[:-1].split("\n")
+    pairs = [part.partition("=")[::2] for part in first.split("|")]
+    head = dict(pairs)
+    if tuple(name for name, _ in pairs) != PACK_HEAD or head["v"] != str(PACK_VERSION):
+        raise ValueError("not a pack of version %d" % PACK_VERSION)
+    if not all(PACK_TEXT_RE.fullmatch(value) for value in head.values()) or head["source"] != PACK_SOURCE:
+        raise ValueError("unexpected header")
+    for name in ("house", "generated", "t", "day", "days", "items"):
+        head[name] = int(head[name])
+    if (head["day"] != fm_day(head["t"]) or not 0 <= head["days"] <= PACK_MAX_DAYS or head["items"] != len(lines)
+            or not lines or head["t"] > head["generated"] + 3600):
+        raise ValueError("the header does not fit the pack")
+    if now is not None and FM_EPOCH + (head["day"] - head["days"]) * 86400 < now - PACK_MAX_DAYS * 86400:
+        raise ValueError("the pack holds data older than %d days" % PACK_MAX_DAYS)
+    items, before = {}, 0
+    for line in lines:
+        match = PACK_LINE_RE.fullmatch(line)
+        if not match or not before < int(match.group(1)) <= MAX_ITEM_ID:
+            raise ValueError("unexpected line: %r" % line[:60])
+        key, before = match.group(1), int(match.group(1))
+        low, within, listed = pack_numbers(match.group(2), 3)
+        if match.group(2) and not (low and listed and within is not None and low <= MAX_PRICE and within <= listed <= MAX_UNITS):
+            raise ValueError("item %s: unexpected newest price" % key)
+        n, usual, units, p10, p90, ref = pack_numbers(match.group(3), 6)
+        prices = [p for p in (usual, p10, p90, ref) if p is not None]
+        if (any(not 0 < p <= 2 * MAX_PRICE for p in prices) or (n or 0) > 72 * 60 or (units or 0) > MAX_UNITS
+                or (p10 is None) != (p90 is None) or (p10 is not None and p10 > p90)):
+            raise ValueError("item %s: unexpected 72 hours" % key)
+        history = match.group(4).split(";") if match.group(4) else []
+        if len(history) > head["days"] + 1:
+            raise ValueError("item %s: more days than the header names" % key)
+        by_day = {}
+        for back, group in enumerate(history):
+            if group:
+                average, lowest, bought = pack_numbers(group, 3)
+                if not (average and lowest and lowest <= average <= MAX_PRICE and (bought or 0) <= MAX_UNITS * 100):
+                    raise ValueError("item %s: unexpected day" % key)
+                by_day[head["day"] - back] = (average, lowest, bought or 0)
+        items[key] = {"now": (low, within, listed) if low else None,
+                      "recent": {"scans": n or 0, "usual": usual, "listed": units, "p10": p10, "p90": p90, "ref": ref}
+                      if match.group(3) else None, "days": by_day}
+    return {"head": head, "items": items}
+
+
+# ---------------------------------------------------------------- the Windows task's entry
 
 def acquire_lock(lock):
     """One run at a time: a new lock file, or a stale one (empty = released, older than 20 minutes = crashed)"""

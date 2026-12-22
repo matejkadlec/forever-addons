@@ -82,7 +82,12 @@ services:
       FEED_RECORD_HOURS: "4"
       FEED_INTERVAL: "1800"
       FEED_KEEP_DAYS: "90"
-    mem_limit: 768m                                 # a cycle peaks at ~300 MB (two ~10 MB API answers)
+      # Every other auction house and the Market Data packs (README.md, The auction houses)
+      FEED_REGIONS: us,eu,kr,tw                     # none = only FEED_HOUSE
+      FEED_SKIP_HOUSES: ""                          # e.g. eu-116,kr-117
+      FEED_PACK_DAYS: "7"
+      FEED_PACK_HOURS: "3"
+    mem_limit: 768m                                 # one house at a time: peaks at ~300 MB (two ~10 MB API answers)
     cpus: 1.0
     networks: [backend, egress]
 
