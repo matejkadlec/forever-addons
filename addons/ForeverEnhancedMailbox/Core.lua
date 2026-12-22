@@ -491,13 +491,28 @@ function ns.SelectBlock(mail)
     return nil
 end
 
+-- The places of an inbox reading: snapshot.full = the mails that hold something, in the inbox's order, mail.place = its
+-- place among them. A run and the selection know a mail by its place, not its index: the row of an emptied mail may
+-- stay for a moment and then leave, which moves the indexes below it and no place. Returns the reading
+function ns.AddPlaces(snapshot)
+    local full = {}
+    for _, mail in ipairs(snapshot.mails) do
+        if mail.unsafe or mail.money > 0 or mail.itemCount > 0 then
+            full[#full + 1] = mail
+            mail.place = #full
+        end
+    end
+    snapshot.full = full
+    return snapshot
+end
+
 -- A mail's identity, what its header says (sender, subject, money, COD, item count, the first item's link and count,
--- days left): the selection follows the mail by it, not by its index. The index where it was seen last only breaks a
+-- days left): the selection follows the mail by it, not by its index. The place where it was seen last only breaks a
 -- tie between two mails of the same identity
 function ns.Identity(mail)
     return { sender = mail.sender, subject = mail.subject, money = mail.money, cod = mail.cod,
         itemCount = mail.itemCount, firstLink = mail.firstLink, firstQuantity = mail.firstQuantity,
-        daysLeft = mail.daysLeft, index = mail.index }
+        daysLeft = mail.daysLeft, place = mail.place }
 end
 
 -- Two gaps of days left closer than a second are a tie
@@ -525,12 +540,12 @@ local function SameContent(entry, mail)
         and mail.firstQuantity == entry.firstQuantity
 end
 
--- How far a mail sits from where the entry's mail was seen last (0 without an index)
-local function IndexDistance(entry, mail)
-    if type(entry.index) ~= "number" or type(mail.index) ~= "number" then
+-- How far a mail sits from where the entry's mail was seen last (0 without a place)
+local function Distance(entry, mail)
+    if type(entry.place) ~= "number" or type(mail.place) ~= "number" then
         return 0
     end
-    return math_abs(mail.index - entry.index)
+    return math_abs(mail.place - entry.place)
 end
 
 -- Match the selection to the mails of the inbox: each entry, in the order they were ticked, to the selectable mail of
@@ -546,7 +561,7 @@ function ns.MatchSelection(selection, mails, drift)
             if not byMail[mail] and ns.SelectBlock(mail) == nil and SameMail(entry, mail, drift)
                 and SameContent(entry, mail) then
                 local gap = math_abs(mail.daysLeft - entry.daysLeft)
-                local distance = IndexDistance(entry, mail)
+                local distance = Distance(entry, mail)
                 if not best or gap < bestGap - TIE or (gap <= bestGap + TIE and distance < bestDistance) then
                     best, bestGap, bestDistance = mail, gap, distance
                 end
@@ -560,7 +575,7 @@ function ns.MatchSelection(selection, mails, drift)
 end
 
 -- Look at the inbox with the selection: an entry that matches no mail drops out (its mail left, changed or emptied),
--- the others take their mail's days left (it steps from list to list) and index; each matched mail gets
+-- the others take their mail's days left (it steps from list to list) and place; each matched mail gets
 -- mail.selected = its entry. Returns mail -> entry
 function ns.PruneSelection(selection, mails)
     local byMail = ns.MatchSelection(selection, mails)
@@ -572,7 +587,7 @@ function ns.PruneSelection(selection, mails)
     while i <= #selection do
         local mail = matched[selection[i]]
         if mail then
-            selection[i].daysLeft, selection[i].index = mail.daysLeft, mail.index
+            selection[i].daysLeft, selection[i].place = mail.daysLeft, mail.place
             mail.selected = selection[i]
             i = i + 1
         else
@@ -582,11 +597,11 @@ function ns.PruneSelection(selection, mails)
     return byMail
 end
 
--- A mail at or above index left the inbox: the mails below index moved up one, so do the indexes the entries keep
-local function ShiftBelow(selection, index)
-    for _, other in ipairs(selection) do
-        if type(other.index) == "number" and other.index > index then
-            other.index = other.index - 1
+-- The mail at a place was emptied: the mails below it moved up one, so do the places kept of them
+local function ShiftBelow(list, place)
+    for _, other in ipairs(list) do
+        if type(other.place) == "number" and other.place > place then
+            other.place = other.place - 1
         end
     end
 end
@@ -602,27 +617,27 @@ local function After(entry, mail, kind)
     return mail.money == entry.money and mail.itemCount == entry.itemCount - 1
 end
 
--- After a take of a selected run worked: the entry follows its mail, found at the take's index or one above (a mail
--- above it left) with its money gone (a money take) or one item less (an item take); it leaves the selection when
--- that mail is empty or not found (the server removed it). An identical mail that moved up holds what ours held
--- before, so it is never taken for ours. With shown (the mails shown now) below last.shown and the mail no longer at
--- the take's index, a mail at or above that index left: the other entries' indexes below it move up one, so the tie
--- of ns.MatchSelection keeps each on its own mail and never moves it to an unselected twin below (FRV-363). Returns
--- true when the entry stays
-function ns.FollowSelected(selection, entry, mails, last, shown)
+-- After a take of a selected run worked (last: with its entry, place, holding and empties, ns.Outcome): the entry leaves
+-- the selection when the take emptied its mail, else it follows the mail, found at the take's place, or one above when
+-- a mail above it was emptied by hand, with its money gone (a money take) or one item less (an item take); not found, it
+-- leaves too. The places of the other entries below an emptied mail move up one, so the tie of ns.MatchSelection keeps
+-- each on its own mail and never moves it to an unselected twin below (FRV-363). Returns true when the entry stays
+function ns.FollowSelected(selection, last, snapshot)
+    local entry, full = last.entry, snapshot.full
     local found
-    if After(entry, mails[last.index], last.kind) then
-        found = mails[last.index]
-    elseif After(entry, mails[last.index - 1], last.kind) then
-        found = mails[last.index - 1]
+    if not last.empties then
+        for place = last.place, last.place - 1, -1 do
+            if not found and After(entry, full[place], last.kind) then
+                found = full[place]
+            end
+        end
     end
-    if type(shown) == "number" and type(last.shown) == "number" and shown < last.shown
-        and found ~= mails[last.index] then
-        ShiftBelow(selection, last.index)
+    if #full < last.holding and not (found and found.place == last.place) then
+        ShiftBelow(selection, last.place)
     end
-    if found and (found.money > 0 or found.itemCount > 0) then
-        entry.money, entry.itemCount, entry.daysLeft, entry.index = found.money, found.itemCount, found.daysLeft,
-            found.index
+    if found then
+        entry.money, entry.itemCount, entry.daysLeft, entry.place = found.money, found.itemCount, found.daysLeft,
+            found.place
         entry.firstLink, entry.firstQuantity = found.firstLink, found.firstQuantity
         return true
     end
@@ -695,7 +710,7 @@ end
 --   Collect selected goes by the selection's entries (LeftAlone): passed: entry -> { key -> outcome } this pass passes
 --   over; hold: { last, tries, why } the take whose effect is still open, the only one tried until it is answered or
 --   given up; dead: entry -> { key -> outcome } given up after all its tries
---   gave: the mails still in the inbox that gave something, each { index, group = its mail key } (CountTaken)
+--   gave: the mails that gave something and still hold more, each { place, group = its mail key } (CountTaken)
 --   asTheyAre: the last pass was reached, so attachments the game has not named are taken as they are from now on
 --   answers: what the answers were (/fem debug)
 function ns.NewRun(mode)
@@ -755,11 +770,12 @@ local function Gone(before, now)
 end
 
 -- The same for a take of a selected run, by the header of its mail alone, whatever attachments of identical mails can be
--- read meanwhile: a mail less when it held nothing else (no other take is open), else its content
+-- read meanwhile: a mail that holds something less when it held nothing else (no other take is open), else its content
 local function TakenFrom(last, snapshot)
-    local fewer = snapshot.shown < last.shown
-    return last.empties and fewer or After(last.entry, snapshot.mails[last.index], last.kind)
-        or fewer and After(last.entry, snapshot.mails[last.index - 1], last.kind)
+    if last.empties then
+        return #snapshot.full < last.holding
+    end
+    return After(last.entry, snapshot.full[last.place], last.kind)
 end
 
 -- Whether MAIL_SUCCESS or MAIL_FAILED with this item ID (nil without one) can be the answer to the take: one that names
@@ -785,8 +801,9 @@ end
 
 -- What the answer to a take was, read once the command is no longer pending:
 --   last: the step as it was called { kind = "money" | "item", index, slot, key, itemID, count, money, sender, subject,
---   shown, listed = ns.Listed before the call, empties = nothing else in the mail, entry = the selection's, moved =
---   ns.OthersLeft since }; targets: ns.ListTargets now; snapshot: the inbox now; signals:
+--   holding = the mails that hold something, place = the mail's among them (ns.AddPlaces), empties = it holds nothing
+--   else, listed = ns.Listed before the call, entry = the selection's, moved = ns.OthersLeft since };
+--   targets: ns.ListTargets now; snapshot: the inbox now; signals:
 --   { success = MAIL_SUCCESS came, failed = MAIL_FAILED came, moneyDelta = GetMoney() now less before }
 -- "success" (the inbox lists one such target less), "failed" (MAIL_FAILED), "late" (the game says it worked, the inbox
 -- still lists it), "noeffect" (nothing says anything). The last two are final only after LATE_WAIT
@@ -802,14 +819,15 @@ function ns.Outcome(last, targets, snapshot, signals)
     end
     if not targets then
         -- no mail shown any more while the server holds some: it was the last one, or the list is in transit
-        return (worked or last.shown - snapshot.shown == 1) and "success" or "noeffect"
+        return (worked or last.holding == 1) and "success" or "noeffect"
     end
     if not worked then
         return "noeffect"
     end
-    -- the game says it worked: done once the inbox moved on (another number of mails, the target gone from the index),
-    -- unless an earlier take that showed late is what moved it
-    return not last.moved and (snapshot.shown ~= last.shown or not Holds(snapshot.mails[last.index], last)) and "success" or "late"
+    -- the game says it worked: done once the inbox moved on (another number of mails that hold something, the target gone
+    -- from its place), unless an earlier take that showed late is what moved it
+    local movedOn = #snapshot.full ~= last.holding or not Holds(snapshot.full[last.place], last)
+    return movedOn and not last.moved and "success" or "late"
 end
 
 -- Whether a target of an earlier take that had shown no effect left the inbox since the last look (key: the current
@@ -823,19 +841,19 @@ function ns.OthersLeft(run, targets, key)
     return false
 end
 
--- A mail at this index left the inbox: what the run keeps of the mails below it moves up one
-local function ShiftRun(run, index)
-    ShiftBelow(run.gave, index)
+-- The mail at a place was emptied: what the run keeps of the mails below it moves up one
+local function ShiftRun(run, place)
+    ShiftBelow(run.gave, place)
     for _, last in pairs(run.template) do
-        if last.index > index then
-            last.index = last.index - 1
+        if last.place > place then
+            last.place = last.place - 1
         end
     end
 end
 
 -- Count a take that worked: what was collected and from how many mails. A run may come back to a mail, so those that
--- gave something and are still listed are kept with their index
-local function CountTaken(run, last, mailLeft)
+-- gave something and hold more are kept with their place. emptied: the take emptied its mail
+local function CountTaken(run, last, emptied)
     -- the inbox changed: what could not be taken gets all its passes again
     run.pass = 0
     if run.lastList then
@@ -851,7 +869,7 @@ local function CountTaken(run, last, mailLeft)
     end
     local group, known = MailKey(last), nil
     for i, mail in ipairs(run.gave) do
-        if mail.index == last.index and mail.group == group then
+        if mail.place == last.place and mail.group == group then
             known = i
             break
         end
@@ -859,11 +877,11 @@ local function CountTaken(run, last, mailLeft)
     if not known then
         run.mails = run.mails + 1
         known = #run.gave + 1
-        run.gave[known] = { index = last.index, group = group }
+        run.gave[known] = { place = last.place, group = group }
     end
-    if mailLeft then
+    if emptied then
         table_remove(run.gave, known)
-        ShiftRun(run, last.index)
+        ShiftRun(run, last.place)
     end
 end
 
@@ -905,10 +923,10 @@ end
 
 -- Count a step's answer into the run. A target that was not taken is passed over for this pass, alone: the mails below
 -- it, identical ones too, are tried (FRV-932: until 1.5.2 one refusal left every mail with that item)
-function ns.RecordOutcome(run, last, outcome, mailLeft)
+function ns.RecordOutcome(run, last, outcome, emptied)
     local key = last.key
     if outcome == "success" then
-        CountTaken(run, last, mailLeft)
+        CountTaken(run, last, emptied)
         -- (a selected run: the only one that was open)
         run.hold = nil
         if run.expected[key] then
@@ -930,9 +948,9 @@ function ns.RecordOutcome(run, last, outcome, mailLeft)
 end
 
 -- Takes that showed no effect in time and left the inbox since: they are counted as taken, and as many mails less are
--- passed over, so no identical mail is left in their place. removed: how many mails left the inbox since the last look,
+-- passed over, so no identical mail is left in their place. emptied: how many mails were emptied since the last look,
 -- without the current take's own. Returns them
-function ns.CountLate(run, targets, snapshot, removed)
+function ns.CountLate(run, targets, snapshot, emptied)
     local gone = {}
     if not targets then
         return gone
@@ -950,7 +968,7 @@ function ns.CountLate(run, targets, snapshot, removed)
         run.expected[key] = listed
     end
     for i, last in ipairs(gone) do
-        CountTaken(run, last, i <= removed)
+        CountTaken(run, last, i <= emptied)
         run.answers.late = run.answers.late + 1
     end
     return gone

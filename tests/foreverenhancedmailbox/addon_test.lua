@@ -184,10 +184,21 @@ local function Load(options)
         local mail = take.mail
         if take.kind == "money" then mail.money = 0 else mail.items[take.slot] = nil end
         if mail.money == 0 and ItemCount(mail) == 0 and not mail.text then
-            for index, other in ipairs(env.mails) do
-                if other == mail then table.remove(env.mails, index) break end
+            env.emptied[#env.emptied + 1] = { mail = mail, at = env.clock + env.rowStays }
+            env.DropRows()
+        end
+    end
+    -- the row of an emptied mail leaves the list, at once or env.rowStays seconds later
+    env.emptied, env.rowStays = {}, 0
+    function env.DropRows()
+        for i = #env.emptied, 1, -1 do
+            if env.clock >= env.emptied[i].at then
+                local gone = table.remove(env.emptied, i).mail
+                for index, other in ipairs(env.mails) do
+                    if other == gone then table.remove(env.mails, index) break end
+                end
+                if env.serverTotal then env.serverTotal = env.serverTotal - 1 end
             end
-            if env.serverTotal then env.serverTotal = env.serverTotal - 1 end
         end
     end
     -- what the AddOn must never call
@@ -362,6 +373,7 @@ end
 -- The server answers a waiting take: the money arrives, an item goes into the bags (or fails), an emptied mail
 -- without a letter leaves the list; MAIL_SUCCESS / MAIL_FAILED and MAIL_INBOX_UPDATE follow
 local function Answer(env)
+    env.DropRows()
     -- the inbox shows what a take did that was answered before
     local late = env.late
     if late and env.clock >= late.at then
@@ -947,6 +959,31 @@ H.test("Collect selected with unselected twins between: late answers and a refus
         H.same(left, { 1, 3, 5 }, name .. ": the three not selected are left")
         H.same(Summaries(env), { "[FEM] Collected 2 items from 2 selected mails." }, name .. ": chat")
         H.eq(#seen.violations, 0, name .. ": violations")
+    end
+end)
+
+H.test("Collect selected: the row of an emptied mail that leaves later is not taken for the next take's answer", function()
+    for _, stays in ipairs({ 0.15, 0.3, 0.45, 0.6, 1, 2.5, 6 }) do
+        for _, always in ipairs({ false, true }) do
+            local mails = Hats(5)
+            for i, mail in ipairs(mails) do mail.number = i end
+            local ns, env = Load({ free = 40, mails = mails })
+            env.rowStays = stays
+            TickRows(env, { 2, 4 })
+            if always then mails[4].refused = true else env.refuse[2] = true end
+            ns.Start("selected")
+            Run(ns, env)
+            local name = stays .. " s" .. (always and ", always refused" or "")
+            local left = {}
+            for _, mail in ipairs(env.mails) do
+                if next(mail.items) then left[#left + 1] = mail.number end
+            end
+            H.same(left, always and { 1, 3, 4, 5 } or { 1, 3, 5 }, name .. ": left")
+            H.same(Summaries(env), { always and "[FEM] Collected 1 item from 1 selected mail. 1 item could not be taken: the "
+                .. "server refused (for example a unique item you already carry)."
+                or "[FEM] Collected 2 items from 2 selected mails." }, name .. ": chat")
+            H.eq(ns.SelectedCount(), always and 1 or 0, name .. ": still ticked")
+        end
     end
 end)
 

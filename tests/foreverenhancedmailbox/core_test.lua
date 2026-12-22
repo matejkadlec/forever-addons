@@ -5,13 +5,13 @@ local H = require("harness")
 -- was not taken, what waits in the inbox, and the texts (money, the chat line of a run, the Shift+click
 -- hint). The expected lines are the ticket's own examples. Since 1.1: the type of a mail and the types switched on
 -- (FRV-348), stacks topped up at the free slots limit (FRV-349), waiting for the next inbox list (FRV-350).
--- Since 1.5.5 (FRV-932): what was not taken is tried again, what shows late is counted, why a mail was left.
+-- Since 1.5.6 (FRV-932): what was not taken is tried again, what shows late is counted, why a mail was left.
 
 local ns = H.LoadAddon("addons/ForeverEnhancedMailbox", { "Locale.lua", "Core.lua" })
 
 -- A mail as ns.ReadMail gives it: items = { { slot, itemID, count, name } }, listed slot 16 down to 1
 local function Mail(index, fields)
-    local mail = { index = index, sender = fields.sender or "Auction House", subject = fields.subject or "Mail " .. index,
+    local mail = { index = index, place = index, sender = fields.sender or "Auction House", subject = fields.subject or "Mail " .. index,
         money = fields.money or 0, cod = fields.cod or 0, isGM = fields.gm == true, unsafe = fields.unsafe,
         kind = fields.kind, items = {}, slots = {} }
     local list = fields.items or {}
@@ -26,7 +26,7 @@ local function Mail(index, fields)
 end
 
 local function Snapshot(mails, total)
-    return { shown = #mails, total = total or #mails, mails = mails }
+    return ns.AddPlaces({ shown = #mails, total = total or #mails, mails = mails })
 end
 
 -- A chat line without its color codes
@@ -153,7 +153,8 @@ end)
 local function Last(kind, mail, slot)
     local item = slot and mail.slots[slot]
     return { kind = kind, index = mail.index, slot = slot, money = mail.money, itemID = item and item.itemID,
-        count = item and item.count, sender = mail.sender, subject = mail.subject, shown = 3, listed = { count = 1, unread = 0 }, at = 0,
+        count = item and item.count, sender = mail.sender, subject = mail.subject, holding = 3,
+        place = mail.place, listed = { count = 1, unread = 0 }, at = 0,
         key = kind == "money" and ns.MoneyKey(mail) or ns.ItemKey(mail, item) }
 end
 
@@ -162,17 +163,18 @@ local function Targets(...)
     return ns.ListTargets(Snapshot({ ... }))
 end
 
--- ns.Outcome with the inbox showing a number of mails, these at the top
+-- ns.Outcome with the inbox showing a number of mails that hold something, these at the top
 local function Outcome(last, mails, shown, signals)
     local snapshot = Snapshot(mails)
-    snapshot.shown = shown
+    snapshot.shown, snapshot.full = shown, {}
+    for place = 1, shown do snapshot.full[place] = mails[place] or {} end
     return ns.Outcome(last, ns.ListTargets(snapshot), snapshot, signals)
 end
 
 H.test("a money take: success when the inbox lists it no more, late when only the game says so", function()
     local mail = Mail(2, { money = 5000 })
     -- (the mail at the index of the take is what the inbox shows there)
-    local first = Mail(1, {})
+    local first = Mail(1, { money = 1 })
     local last = Last("money", mail)
     H.eq(Outcome(last, { first, mail }, 3, {}), "noeffect", "still there")
     H.eq(Outcome(last, { first, mail }, 3, { moneyDelta = 5000 }), "late", "your money rose, the mail still lists it")
@@ -189,8 +191,8 @@ H.test("a money take: success when the inbox lists it no more, late when only th
     H.eq(ns.ListTargets(transit), nil, "nothing can be told")
     H.eq(ns.Outcome(last, nil, transit, {}), "noeffect", "three mails gone at once: in transit")
     H.eq(ns.Outcome(last, nil, transit, { success = true }), "success", "MAIL_SUCCESS")
-    last.shown = 1
-    H.eq(ns.Outcome(last, nil, transit, {}), "success", "the last mail shown")
+    last.holding = 1
+    H.eq(ns.Outcome(last, nil, transit, {}), "success", "the last mail that held something")
 end)
 
 H.test("an earlier take that shows late is not the answer to the current one", function()
@@ -888,12 +890,13 @@ H.test("the identity is the header: a selection follows its mail when mails abov
         Selectable(3, { subject = "C", money = 300, items = { { 2, 4306 }, { 4, 4338 } } })
     }
     H.same(ns.Identity(mails[3]), { sender = "Auction House", subject = "C", money = 300, cod = 0, itemCount = 2,
-        firstLink = "item:4306", firstQuantity = 1, daysLeft = 29.5, index = 3 }, "the identity")
+        firstLink = "item:4306", firstQuantity = 1, daysLeft = 29.5, place = 3 }, "the identity")
     local selection = { ns.Identity(mails[2]), ns.Identity(mails[3]) }
     H.same(Matched(selection, mails), { 2, 3 }, "matched")
     -- A was taken by hand: B and C move up
     local after = { mails[2], mails[3] }
     mails[2].index, mails[3].index = 1, 2
+    mails[2].place, mails[3].place = 1, 2
     H.same(Matched(selection, after), { 1, 2 }, "the same mails at their new indexes")
     -- the index only breaks a tie: a page turn shows other rows, the same list
     ns.PruneSelection(selection, after)
@@ -937,29 +940,57 @@ H.test("two identical mails: the entry takes the one whose days left are nearest
     H.same(Matched(selection, { early }), { "none" }, "a day apart: not that mail")
 end)
 
+-- A take of this entry's mail that worked: whether the entry stays. mails: the inbox after it; last: { kind, place,
+-- holding = the mails that held something before it }
+local function Follow(selection, entry, mails, last)
+    last.entry = entry
+    last.empties = (entry.money > 0 and 1 or 0) + entry.itemCount == 1
+    return ns.FollowSelected(selection, last, Snapshot(mails))
+end
+
 H.test("after a take of a selected run the entry follows its mail, and leaves once it is empty or gone", function()
+    local above = Selectable(1, { subject = "Above", money = 5 })
     local mail = Selectable(2, { money = 300, items = { { 3, 4306 }, { 1, 2589 } } })
     local selection = { ns.Identity(mail) }
     local entry = selection[1]
     -- the money: the mail now holds its two items
     mail.money = 0
-    H.eq(ns.FollowSelected(selection, entry, { Selectable(1, { subject = "Above" }), mail }, { kind = "money", index = 2 }),
-        true, "follows the money take")
+    H.eq(Follow(selection, entry, { above, mail }, { kind = "money", place = 2, holding = 2 }), true,
+        "follows the money take")
     H.eq(entry.money, 0, "without the money")
-    -- an item, while a mail above it left: one item less, one index up
-    mail.items, mail.itemCount, mail.index = { mail.items[2] }, 1, 1
-    H.eq(ns.FollowSelected(selection, entry, { mail }, { kind = "item", index = 2, slot = 3 }), true, "one up")
+    -- an item, while the mail above it was emptied by hand: one item less, one place up
+    mail.items, mail.itemCount = { mail.items[2] }, 1
+    H.eq(Follow(selection, entry, { mail }, { kind = "item", place = 2, holding = 2 }), true, "one up")
     H.eq(entry.itemCount, 1, "one item")
-    -- the last item: the server removed the mail, and the identical mail that moved up is not taken for it
+    H.eq(entry.place, 1, "its new place")
+    -- the last item: the mail is empty, and the identical mail that moved up is not taken for it
     local twin = Selectable(1, { items = { { 1, 2589 } } })
-    H.eq(ns.FollowSelected(selection, entry, { twin }, { kind = "item", index = 1, slot = 1 }), false, "gone")
+    H.eq(Follow(selection, entry, { twin }, { kind = "item", place = 1, holding = 2 }), false, "gone")
     H.eq(#selection, 0, "left the selection")
     -- emptied but kept (a letter): it leaves the selection too
     local letter = Selectable(1, { money = 100 })
     selection = { ns.Identity(letter) }
     letter.money = 0
-    H.eq(ns.FollowSelected(selection, selection[1], { letter }, { kind = "money", index = 1 }), false, "empty")
+    H.eq(Follow(selection, selection[1], { letter }, { kind = "money", place = 1, holding = 1 }), false, "empty")
     H.eq(#selection, 0, "left the selection")
+end)
+
+H.test("an empty row has no place: it stays or leaves, the places of the mails do not move", function()
+    local a, b = Selectable(1, { money = 5 }), Selectable(3, { items = { { 1, 2589 } } })
+    local empty = Selectable(2, {})
+    local snapshot = Snapshot({ a, empty, b })
+    H.eq(#snapshot.full, 2, "two mails hold something")
+    H.eq(b.place, 2, "with the empty row above")
+    H.eq(Snapshot({ a, b }).full[2], b, "without it")
+    H.eq(Snapshot({ a, Selectable(2, { unsafe = true }), b }).full[3], b, "a mail that cannot be read has one")
+    -- the row of a mail emptied before leaves: not the answer to the open take of another mail
+    local last = Last("item", b, 1)
+    last.entry, last.empties, last.holding = ns.Identity(b), true, 2
+    snapshot = Snapshot({ a, b })
+    H.eq(ns.Outcome(last, ns.ListTargets(snapshot), snapshot, { failed = true }), "failed", "refused stays refused")
+    H.eq(ns.Outcome(last, ns.ListTargets(snapshot), snapshot, {}), "noeffect", "no answer stays none")
+    snapshot = Snapshot({ a, Selectable(2, {}) })
+    H.eq(ns.Outcome(last, ns.ListTargets(snapshot), snapshot, {}), "success", "its own mail emptied, the row still there")
 end)
 
 H.test("Collect selected takes only the selected mails, everything in them, whatever their kind", function()
@@ -990,7 +1021,7 @@ H.test("a tie of days left: the entry stays on the mail it was, the lower of two
     local selection = { ns.Identity(mails[2]) }
     H.same(Matched(selection, mails), { 2 }, "the lower twin")
     ns.PruneSelection(selection, mails)
-    H.eq(selection[1].index, 2, "the entry keeps its index")
+    H.eq(selection[1].place, 2, "the entry keeps its place")
     H.same(Matched(selection, { Twin(1, 20), Twin(2, 20) }), { 2 }, "and stays on it at the next read")
     -- the first item's count is part of the identity: a stack of 20 is not the mail with a stack of 5
     selection = { ns.Identity(Twin(2, 5)) }
@@ -1011,7 +1042,7 @@ H.test("a selected run never moves over to an unselected twin above it once thei
         ns.PruneSelection(selection, snapshot.mails)
         local entry = selection[1]
         local after = Snapshot({ Won(1, 5), Won(2, 5) })
-        H.eq(ns.FollowSelected(selection, entry, after.mails, { kind = "item", index = 2, slot = 6 }), true, "followed")
+        H.eq(Follow(selection, entry, after.mails, { kind = "item", place = 2, holding = 2 }), true, "followed")
         ns.PruneSelection(selection, after.mails)
         H.eq(after.mails[2].selected, entry, "the entry stays on P")
         H.eq(after.mails[1].selected, nil, "Q stays unselected")
@@ -1031,29 +1062,23 @@ H.test("a run's emptied mail leaves the inbox: the entries below it move up one 
     local selection = { ns.Identity(before.mails[1]), ns.Identity(before.mails[2]) }
     ns.PruneSelection(selection, before.mails)
     local xEntry, t1Entry = selection[1], selection[2]
-    H.eq(t1Entry.index, 2, "T1's entry at 2")
+    H.eq(t1Entry.place, 2, "T1's entry at 2")
     -- X's money taken: the server removed X, so T1 and T2 moved up one
     local after = Snapshot({ Won(1), Won(2) })
-    H.eq(ns.FollowSelected(selection, xEntry, after.mails, { kind = "money", index = 1, shown = 3 }, after.shown),
-        false, "X left the selection")
-    H.eq(t1Entry.index, 1, "T1's entry moved up with its mail")
+    H.eq(Follow(selection, xEntry, after.mails, { kind = "money", place = 1, holding = 3 }), false,
+        "X left the selection")
+    H.eq(t1Entry.place, 1, "T1's entry moved up with its mail")
     ns.PruneSelection(selection, after.mails)
     H.eq(after.mails[1].selected, t1Entry, "the entry stays on T1")
     H.eq(after.mails[2].selected, nil, "T2 stays unselected")
     H.eq(ns.NextStep(after, "selected", ns.NewRun("selected"), 10, 0).index, 1, "the next take is from T1")
-    -- the taken mail still at its index (another mail left, or the count is unknown): nothing moves
+    -- the taken mail still at its place (another mail was emptied by hand below it): nothing moves
     local y = Selectable(1, { subject = "Gold", money = 500, items = { { 1, 2589 } } })
     local z = Selectable(3, { subject = "Z", money = 100 })
     selection = { ns.Identity(y), ns.Identity(z) }
     y.money = 0
-    H.eq(ns.FollowSelected(selection, selection[1], { y, z }, { kind = "money", index = 1, shown = 3 }, 2), true,
-        "the mail stayed")
-    H.eq(selection[2].index, 3, "the entry below kept its index")
-    -- without the count of mails shown now nothing moves: Y's last item taken and Y gone, Z one up
-    local zUp = Selectable(1, { subject = "Z", money = 100 })
-    H.eq(ns.FollowSelected(selection, selection[1], { zUp }, { kind = "item", index = 1, slot = 1, shown = 2 }), false,
-        "Y left the selection")
-    H.eq(selection[1].index, 3, "Z's entry kept its index")
+    H.eq(Follow(selection, selection[1], { y, z }, { kind = "money", place = 1, holding = 3 }), true, "the mail stayed")
+    H.eq(selection[2].place, 3, "the entry below kept its place")
 end)
 
 H.test("Collect selected: while a take's effect is open only that one is tried, then it is given up for the others",
