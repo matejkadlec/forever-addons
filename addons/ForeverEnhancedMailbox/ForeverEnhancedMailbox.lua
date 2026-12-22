@@ -838,7 +838,8 @@ local function WaitStep(now)
         -- (a new list may come before its attachments can be read)
         local again = newList and TryAgainLater(snapshot, now, free)
         if again == true then
-            run.lists = run.lists + 1
+            -- when they give nothing, the run ends with this list
+            run.lastList = true
             run.waiting = nil
             RefreshButton()
         else
@@ -1016,7 +1017,7 @@ OnUpdate = function()
         end
         if step.action == "bags" or again == "bags" then
             Finish("bags")
-        elseif ns.ShouldWait(snapshot, run.refresh) then
+        elseif not run.lastList and ns.ShouldWait(snapshot, run.refresh) then
             StartWait(snapshot, now)
         else
             Finish(nil)

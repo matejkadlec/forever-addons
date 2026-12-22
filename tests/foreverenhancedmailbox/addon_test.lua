@@ -1022,6 +1022,26 @@ H.test("a mail the run comes back to counts once", function()
     H.same(Summaries(env), { "[FEM] Collected 1s and 3 items from 2 mails." }, "shown late")
 end)
 
+H.test("a new list with only an item the server refuses ends the run after its passes, without waiting once more",
+    function()
+    local first = Hats(1)
+    first[1].refused = true
+    local queue = { Mail({ subject = "Gold", money = 100 }) }
+    local ns, env = Load({ mails = first, serverQueue = queue })
+    ns.Start("items")
+    Run(ns, env, 12, true)
+    H.eq(ns.IsWaiting(), true, "waits for the next list")
+    -- the list brings only gold, the server holds one more
+    env.mails[#env.mails + 1] = table.remove(queue)
+    env.serverTotal = 3
+    env.FireEvent("MAIL_INBOX_UPDATE")
+    Run(ns, env, 14, true)
+    H.eq(ns.IsRunning(), false, "ended")
+    H.eq(#Printed(env, "waiting"), 1, "waited once")
+    H.same(Summaries(env), { "[FEM] Nothing collected. 1 item could not be taken: the server refused (for example a "
+        .. "unique item you already carry). 1 more mail waits on the server." }, "the normal end")
+end)
+
 H.test("/fem debug still knows why a mail was left when the inbox lists it again much later", function()
     local mails = Hats(1)
     mails[1].refused = true

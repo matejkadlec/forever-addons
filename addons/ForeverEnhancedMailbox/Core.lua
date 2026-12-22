@@ -838,6 +838,11 @@ end
 local function CountTaken(run, last, mailLeft)
     -- the inbox changed: what could not be taken gets all its passes again
     run.pass = 0
+    if run.lastList then
+        -- (the new list gave something after all)
+        run.lastList = nil
+        run.lists = run.lists + 1
+    end
     run.answers.taken = run.answers.taken + 1
     if last.kind == "money" then
         run.gold = run.gold + last.money

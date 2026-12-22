@@ -1,6 +1,6 @@
 # Changelog: Forever Enhanced Mailbox
 
-## 1.5.4
+## 1.5.5
 
 - Fixed: a collection could leave items or gold in the mailbox although they could be taken. One refused item no longer keeps the same item in your other mails back, and what the server refuses or shows late is tried again before the collection ends
 - Fixed: attachments the game has not loaded yet no longer count as nothing left: the collection waits for them for some seconds
