@@ -165,7 +165,8 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fst` shows help
   - `/fst on` and `/fst off` enable/disable the bars without reloading the UI
   - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them)
-  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, stacks, what the game told about your last swings)
+  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, stacks, what the game told about your last swings) and what the game lets it read right now, `plain` or `secret` for each: your target's health and maximum health, your stats, whether Judgement and Holy Strike are ready
+  - `/fst debug health 400` shows a test text above the bars that the game itself switches at that health of your target, `under 400` or `over 400`, made in two ways on two lines; it leaves with the fight, without a target or with `/fst debug health off`
   - `/fst help` shows help
 - Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset Position`, `Test Bars`) and one per class (`Hunter`, `Paladin`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent. A `Defaults` button resets everything
 

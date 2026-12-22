@@ -6,7 +6,7 @@ local H = require("harness")
 -- client gives them like this is the in-game test's job.
 
 local FILES = { "Spells.lua", "Core.lua", "SealCycle.lua", "SealTexts.lua", "TextEffects.lua",
-    "ForeverSpellTimers.lua", "SealHelper.lua", "SettingsPanel.lua" }
+    "ForeverSpellTimers.lua", "SealHelper.lua", "FightReads.lua", "SettingsPanel.lua" }
 local HAWK, COMMAND, MIGHT = 1293241, 20375, 19740
 local NAMES = { [HAWK] = "Summon Hawk", [COMMAND] = "Seal of Command", [MIGHT] = "Blessing of Might",
     [21084] = "Seal of Righteousness", [1311649] = "Seal of Fury" }
@@ -284,7 +284,7 @@ H.test("/fst: test, debug in and out of combat, help and errors", function()
     H.eq(env.printed[1]:find("Real bars are running", 1, true) ~= nil, true, "no test over a real seal")
     env.printed = {}
     slash("")
-    H.eq(#env.printed, 7, "help")
+    H.eq(#env.printed, 8, "help")
     env.printed = {}
     slash("dance")
     H.eq(env.printed[1]:find("find subcommand 'dance'", 1, true) ~= nil, true, "an unknown subcommand")
