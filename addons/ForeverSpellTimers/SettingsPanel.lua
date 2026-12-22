@@ -13,6 +13,7 @@ local tostring = tostring
 local type = type
 local math_ceil = math.ceil
 local math_floor = math.floor
+local math_max = math.max
 local string_format = string.format
 local string_lower = string.lower
 
@@ -529,11 +530,19 @@ end
 -- The Unsealed Wrath card
 --------------------------------------------------------------------------------
 
+-- The text of a sample with this many swings left; target: the number of "Switch seals at"
+local function SampleSwing(target, swings, secondsLeft)
+    local stacks = math_max(0, target - swings)
+    local text, _, timeLeft = ns.DescribeSealStep({ action = "stack", stacks = stacks, target = target, swings = swings,
+        secondsLeft = stacks > 0 and secondsLeft or nil })
+    return text .. timeLeft
+end
+
 -- What the samples of the three kinds of text say, and the seal of their icon
 local SAMPLES = {
-    cast = { text = "Cast Seal of Command", seal = "command" },
-    swing = { text = "Keep hitting 1/3" .. ns.DescribeTimeLeft(12), seal = "righteousness" },
-    last = { text = "Keep hitting 2/3" .. ns.DescribeTimeLeft(9), seal = "righteousness" }
+    cast = { Text = function() return "Cast Seal of Command" end, seal = "command" },
+    swing = { Text = function(target) return SampleSwing(target, 2, 12) end, seal = "righteousness" },
+    last = { Text = function(target) return SampleSwing(target, 1, 9) end, seal = "righteousness" }
 }
 
 -- True where the card does something
@@ -567,12 +576,13 @@ local function SampleRow(card, kind)
         local db = ns.GetDB()
         local style = db.wrathHelper[kind]
         local size = db.wrathHelper.showIcon and ns.SealIconSize(db.height, style.size) or 0
-        local look = string_format("%s %d %.3f %.3f %.3f %s %s %d %s %d", style.font, style.size, style.color.r,
+        local sample = SAMPLES[kind].Text(db.wrathHelper.switchAt)
+        local look = string_format("%s %s %d %.3f %.3f %.3f %s %s %d %s %d", sample, style.font, style.size, style.color.r,
             style.color.g, style.color.b, style.effect, style.repeatMode, style.repeatCount, style.speed, size)
         if look ~= shown then
             shown = look
             local seal = ns.CYCLE_SEALS[SAMPLES[kind].seal]
-            text:Show(SAMPLES[kind].text, style, size > 0
+            text:Show(sample, style, size > 0
                 and { texture = ns.GetSpellIcon(seal.spellIDs[1], seal), size = size, isCast = kind == "cast" } or nil)
         end
     end
@@ -592,6 +602,15 @@ local function SampleRow(card, kind)
             frame:SetAlpha(on and 1 or 0.35)
         end
     })
+end
+
+-- The name of a value in a list of SealTexts.lua's choices
+local function ChoiceName(list, value)
+    for _, choice in ipairs(list) do
+        if choice.value == value then
+            return choice.name
+        end
+    end
 end
 
 -- The settings of one kind of text
@@ -636,13 +655,7 @@ local function BuildTextGroup(card, kind, title)
         return {
             needs = needs,
             Choices = function() return list end,
-            Name = function()
-                for _, choice in ipairs(list) do
-                    if choice.value == Style()[key] then
-                        return choice.name
-                    end
-                end
-            end
+            Name = function() return ChoiceName(list, Style()[key]) end
         }
     end
 
@@ -699,6 +712,13 @@ local function BuildSealHelper(tab)
         tip = "In a fight: which seal to cast, and when to keep hitting. The two seals follow your "
             .. "weapon's speed.",
         needs = IsCardUsable, Get = function() return ns.GetDB().unsealedWrath end, Set = ns.SetUnsealedWrath
+    })
+    DropdownRow(card, {
+        name = "SwitchAt", label = "Switch seals at",
+        tip = "How many Echo stacks to collect before the text tells you to cast the other seal, with every weapon.",
+        needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.switchAt end, Set = ns.SetSwitchAt,
+        Choices = function() return ns.SWITCH_STACKS end,
+        Name = function() return ChoiceName(ns.SWITCH_STACKS, ns.GetDB().wrathHelper.switchAt) end
     })
     Check(card, {
         name = "PreCast", label = "Show cast text out of combat",

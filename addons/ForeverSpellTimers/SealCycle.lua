@@ -60,11 +60,12 @@ ns.CYCLE_SEALS = {
     }
 }
 
--- The pair for a weapon's base speed, the slowest first: stack `target` times with one seal, release with the other
+-- The pair for a weapon's base speed, the slowest first: stack with one seal, release with the other. How many stacks is
+-- the setting "Switch seals at", the same for every speed (FRV-856)
 local SEAL_PAIRS = {
-    { minSpeed = 3.3, stack = "command", target = 3, release = "righteousness" },
-    { minSpeed = 2.6, stack = "righteousness", target = 3, release = "command" },
-    { minSpeed = 0, stack = "righteousness", target = 3, release = "fury" }
+    { minSpeed = 3.3, stack = "command", release = "righteousness" },
+    { minSpeed = 2.6, stack = "righteousness", release = "command" },
+    { minSpeed = 0, stack = "righteousness", release = "fury" }
 }
 
 --------------------------------------------------------------------------------
@@ -154,6 +155,28 @@ function ns.ClearEchoes(cycle)
     cycle.pending = nil
 end
 
+-- True if the readable Echo buffs show that the swing which waits for its change landed: its own seal's Echo has the new
+-- stack, or the stacks of another seal are gone before their time, which only a landed swing does (FRV-851)
+local function ShowsLanding(cycle, swing, echoes, now)
+    local echo = swing.seal and echoes[swing.seal]
+    if echo and (echo.stacks > ns.GetEchoStacks(cycle, swing.seal, now)
+        or echo.expires > cycle.echoes[swing.seal].expires + REFRESH_GAP) then
+        -- a third stack is only refreshed
+        return true
+    end
+    if now - swing.at > AURA_WINDOW then
+        -- the change of a landed swing comes sooner, so stacks that are gone now went another way
+        return false
+    end
+    for key, known in pairs(cycle.echoes) do
+        -- stacks this close to their end can have run out
+        if key ~= swing.seal and not echoes[key] and known.expires > now + REFRESH_GAP then
+            return true
+        end
+    end
+    return false
+end
+
 -- Take over the Echo buffs as the client shows them; echoes: [seal key] = { stacks, expires } of every one that is up.
 -- Returns false for an empty answer in a fight: it can mean a hidden buff, so the count goes on
 function ns.SetEchoes(cycle, echoes, now, inFight)
@@ -161,13 +184,10 @@ function ns.SetEchoes(cycle, echoes, now, inFight)
         return false
     end
     local pending = cycle.pending
-    if pending and pending.seal then
-        local echo, known = echoes[pending.seal], ns.GetEchoStacks(cycle, pending.seal, now)
-        if echo and (echo.stacks > known or echo.expires > cycle.echoes[pending.seal].expires + REFRESH_GAP) then
-            -- the buff already holds the stack of the last swing (a third one is only refreshed), it must not count twice
-            pending.landedAt = now
-            cycle.pending = nil
-        end
+    if pending and ShowsLanding(cycle, pending, echoes, now) then
+        -- the buffs already hold what the last swing did, it must not count twice
+        pending.landedAt = now
+        cycle.pending = nil
     end
     cycle.echoes = echoes
     return true
@@ -263,14 +283,15 @@ end
 --   "switch"   enough stacks, or they would end before there are enough: cast the seal that releases them
 --   "release"  it is active and the stacks are still there: the next hit releases them
 -- secondsLeft: how long the stacks still last, nil without any
+-- target: how many stacks to collect before the switch
 -- weaponSpeed: the weapon's speed, for as long as no swing told the real one
-function ns.NextSealStep(cycle, pair, activeSeal, now, weaponSpeed)
+function ns.NextSealStep(cycle, pair, target, activeSeal, now, weaponSpeed)
     local stacks = ns.GetEchoStacks(cycle, pair.stack, now)
-    local step = { stacks = stacks, target = pair.target, swings = math_max(1, pair.target - stacks),
+    local step = { stacks = stacks, target = target, swings = math_max(1, target - stacks),
         secondsLeft = ns.GetEchoSecondsLeft(cycle, pair.stack, now) }
     if activeSeal == pair.release and stacks > 0 then
         step.action, step.seal, step.swings = "release", pair.release, 1
-    elseif stacks >= pair.target or (stacks > 0 and activeSeal == pair.stack
+    elseif stacks >= target or (stacks > 0 and activeSeal == pair.stack
         and RunsOut(cycle, pair.stack, step.swings, now, cycle.speed or weaponSpeed)) then
         step.action, step.seal = "switch", pair.release
     elseif activeSeal == pair.stack then

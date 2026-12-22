@@ -54,6 +54,12 @@ ns.TEXT_REPEATS = {
     { value = "once", name = "Once" },
     { value = "custom", name = "Custom" }
 }
+-- "Switch seals at": how many stacks to collect before the other seal
+ns.SWITCH_STACKS = {
+    { value = 1, name = "1 stack" },
+    { value = 2, name = "2 stacks" },
+    { value = 3, name = "3 stacks" }
+}
 -- factor: how long an effect takes next to Medium
 ns.TEXT_SPEEDS = {
     { value = "veryFast", name = "Very fast", factor = 0.5 },
@@ -104,6 +110,11 @@ function ns.CleanTextOption(key, value)
     return CHECKS[key] and CHECKS[key](value)
 end
 
+-- The number of "Switch seals at" checked, nil if it is none of its choices
+function ns.CleanSwitchAt(value)
+    return CleanChoice(value, ns.SWITCH_STACKS)
+end
+
 -- The default look of every kind of text: white, calm and a little bigger than the text on a bar
 local function DefaultText()
     return {
@@ -112,12 +123,12 @@ local function DefaultText()
     }
 end
 
--- The helper's default settings, its on / off (unsealedWrath) apart: preCast ("Show cast text out of combat"),
--- keepStacks ("Keep showing stacks out of combat"), showIcon ("Enable seal icon"), withBar ("Move with the seal bar"),
+-- The helper's default settings, its on / off (unsealedWrath) apart: switchAt ("Switch seals at"),
+-- preCast ("Show cast text out of combat"), keepStacks ("Keep showing stacks out of combat"), showIcon ("Enable seal icon"), withBar ("Move with the seal bar"),
 -- meter ("Seal meter") and the look of each kind of text; x and y, its own place as an offset from the screen center, are only there once it
 -- stood apart from the bar
 function ns.DefaultSealHelper()
-    local helper = { preCast = false, keepStacks = true, showIcon = true, withBar = true, meter = true }
+    local helper = { switchAt = 3, preCast = false, keepStacks = true, showIcon = true, withBar = true, meter = true }
     for _, kind in ipairs(ns.TEXT_KINDS) do
         helper[kind.key] = DefaultText()
     end
@@ -129,6 +140,7 @@ function ns.CleanSealHelper(saved)
     if type(saved) ~= "table" then
         saved = {}
     end
+    saved.switchAt = ns.CleanSwitchAt(saved.switchAt)
     for key, default in pairs(ns.DefaultSealHelper()) do
         if type(saved[key]) ~= type(default) then
             saved[key] = default

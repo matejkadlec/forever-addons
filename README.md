@@ -143,15 +143,16 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - While you have stacks, these two end with how long the stacks last: `Keep hitting 1/3 (12 seconds left)`. Every hit that adds a stack starts the 15 seconds again
   - When the stacks would run out before you have them all, it tells you to cast the other seal while a swing can still release them
   - `Pre-cast Seal of ...` out of a fight while no seal is active, when you switch `Show cast text out of combat` on
-  - After a fight the text stays while you have stacks left and counts down until they run out (`Keep showing stacks out of combat`, on by default); with all 3 stacks it says `Pre-cast` and the seal that releases them
+  - After a fight the text stays while you have stacks left and counts down until they run out (`Keep showing stacks out of combat`, on by default); with enough stacks it says `Pre-cast` and the seal that releases them
   - The two seals follow the base speed of your main-hand weapon (the item's own speed, without haste):
 
-    | Weapon speed | Stack with | Stacks | Release with |
-    | ------------ | ---------- | ------ | ------------ |
-    | 3.3 or slower | Seal of Command | 3 | Seal of Righteousness |
-    | 2.6 to 3.2 | Seal of Righteousness | 3 | Seal of Command |
-    | 2.5 or faster | Seal of Righteousness | 3 | Seal of Fury |
+    | Weapon speed | Stack with | Release with |
+    | ------------ | ---------- | ------------ |
+    | 3.3 or slower | Seal of Command | Seal of Righteousness |
+    | 2.6 to 3.2 | Seal of Righteousness | Seal of Command |
+    | 2.5 or faster | Seal of Righteousness | Seal of Fury |
 
+  - `Switch seals at` sets how many stacks you collect before it tells you to cast the other seal: `1 stack`, `2 stacks` or `3 stacks` (default), the same for every weapon. A change counts at once, also in a fight
   - Small white texts by default; `Enable seal icon` shows or hides the icon
   - The cast text, the swing text and the last swing's text each have their own font, size (8 - 80), color (9 to click or any from the color picker) and effect: pulse, fade, blink, glow, bounce, shake or zoom in, on and on, once or 1 to 99 times, at five speeds. The settings show each text as it looks in a fight, `Reset to default` resets only these settings, after you confirm it
   - It moves with the seal bar in Edit Mode as one object. Switch `Move with the seal bar` off to give it a highlight and a place of its own; switched on again, it goes back above the bar. `Reset Position` under it puts a text that stands apart back above the bar, after you confirm it

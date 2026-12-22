@@ -303,8 +303,8 @@ function ns.SetHealthTest(text)
     end
     local number = tonumber(text)
     if not number or not (number >= 1 and number <= MAX_NUMBER) then
-        print(ns.FormatErrorMessage(ns.ADDON_PREFIX,
-            "read the health number. Use /fst debug health 400 or /fst debug health off"))
+        print(ns.FormatErrorMessage(ns.ADDON_PREFIX, string_format(
+            "execute command. Invalid value '%s' for 'debug health' (expected a number from 1 or off)", text)))
         return
     end
     if not UnitExists("target") then
