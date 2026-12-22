@@ -143,6 +143,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - While you have stacks, these two end with how long the stacks last: `Keep hitting 1/3 (12 seconds left)`. Every hit that adds a stack starts the 15 seconds again
   - When the stacks would run out before you have them all, it tells you to cast the other seal while a swing can still release them
   - `Pre-cast Seal of ...` out of a fight while no seal is active, when you switch `Show cast text out of combat` on
+  - After a fight the text stays while you have stacks left and counts down until they run out (`Keep showing stacks out of combat`, on by default); with all 3 stacks it says `Pre-cast` and the seal that releases them
   - The two seals follow the base speed of your main-hand weapon (the item's own speed, without haste):
 
     | Weapon speed | Stack with | Stacks | Release with |
@@ -154,7 +155,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - Small white texts by default; `Enable seal icon` shows or hides the icon
   - The cast text, the swing text and the last swing's text each have their own font, size (8 - 80), color (9 to click or any from the color picker) and effect: pulse, fade, blink, glow, bounce, shake or zoom in, on and on, once or 1 to 99 times, at five speeds. The settings show each text as it looks in a fight, `Reset to default` resets only these settings, after you confirm it
   - It comes and goes with the talent (respec, dual spec), follows a weapon change and works with the seal bar switched off too
-  - In combat the game hides the Echo buff from AddOns, so there the helper counts your own swings that land (a miss, dodge or parry adds nothing). In a group a dodged swing can count as a hit when someone else hits your target at about the same moment; after the fight the buff itself is read again
+  - In combat the game hides the Echo buff from AddOns, so there the helper counts your own swings that land. A swing that lands changes the buff, and the game tells AddOns that your buffs changed (not which) on the same frame as the swing, so the text changes together with the buff. A miss, dodge or parry adds and releases nothing. If another of your buffs changes within a quarter of a second after a dodged swing, that swing can count as a hit; after the fight the buff itself is read again
 - **Hunter: Summon Hawk** (Beast Mastery talent). Up to 2 bars (only 2 hawks can be active at once), 18 seconds each
   - A third cast replaces the bar of the oldest hawk; the bars are cleared when you die
   - The bars follow your casts, not the hawks themselves, so a hawk that leaves early keeps its bar until the time runs out
@@ -166,7 +167,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/fst` shows help
   - `/fst on` and `/fst off` enable/disable the bars without reloading the UI
   - `/fst test` shows sample bars of your class's spells (not while real bars run, a real cast ends them)
-  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, stacks, what the game told about your last swings)
+  - `/fst debug` prints the tracked spells, what the game tells about your buffs, the running bars, the last tracked cast, every spell ID seen and ignored duplicate events; for a Paladin also what the Unsealed Wrath helper goes by (talent, weapon speed, stacks, which of your last swings landed and how soon the game told it)
   - `/fst debug timing` records, to the millisecond, when the game tells what in a fight and when the Unsealed Wrath helper's text follows; again to stop, a `/reload` saves the record and stops it too
   - `/fst help` shows help
 - Settings panel: `Jim's Forever AddOns -> Spell Timers` with a tab for the general settings (size, icon, `Reset Position`, `Test Bars`) and one per class (`Hunter`, `Paladin`), which you can set on every character; the Unsealed Wrath settings are greyed on a character without the talent. A `Defaults` button resets everything

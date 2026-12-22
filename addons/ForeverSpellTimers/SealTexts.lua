@@ -113,9 +113,9 @@ local function DefaultText()
 end
 
 -- The helper's default settings, its on / off (unsealedWrath) apart: preCast ("Show cast text out of combat"),
--- showIcon ("Enable seal icon") and the look of each kind of text
+-- keepStacks ("Keep showing stacks out of combat"), showIcon ("Enable seal icon") and the look of each kind of text
 function ns.DefaultSealHelper()
-    local helper = { preCast = false, showIcon = true }
+    local helper = { preCast = false, keepStacks = true, showIcon = true }
     for _, kind in ipairs(ns.TEXT_KINDS) do
         helper[kind.key] = DefaultText()
     end

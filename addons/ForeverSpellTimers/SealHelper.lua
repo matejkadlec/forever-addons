@@ -27,7 +27,6 @@ local SEALS_KEY = "paladinSeals" -- the Seals entry of Spells.lua
 ns.SEALS_KEY = SEALS_KEY
 local MAIN_HAND_SLOT = INVSLOT_MAINHAND or 16
 local MAIN_HAND_SWING = Enum and Enum.PlayerSwingType and Enum.PlayerSwingType.MainHand or 0
-local PHYSICAL = Enum and Enum.Damageclass and Enum.Damageclass.MaskPhysical or 1
 -- A weapon's tooltip can come in later than the weapon: tries, one second apart
 local WEAPON_TRIES = 10
 -- Between the bars and the text
@@ -52,9 +51,7 @@ local weaponSpeed = nil
 local weaponUnread = false -- a weapon is there but its speed could not be read yet
 local weaponCheck = 0 -- number of the newest check, older retries stop
 local pair = nil
-local isEchoRead = false -- the last look at the Echo buffs gave their stacks
 local echoSource = "not read yet" -- for /fst debug: where the stacks come from
-local lastHit, lastSchool = "none", "-" -- for /fst debug: the last hit on the target that the client told
 
 --------------------------------------------------------------------------------
 -- What the client tells
@@ -266,10 +263,12 @@ local function GetText()
     end
     local now = GetTime()
     local activeSeal = GetActiveSeal(now)
+    local settings = ns.GetDB().wrathHelper
     local step
-    if inCombat then
+    if inCombat or (settings.keepStacks and ns.GetEchoStacks(cycle, pair.stack, now) > 0) then
+        -- a fight, or the stacks left after it (FRV-847)
         step = ns.NextSealStep(cycle, pair, activeSeal, now, weaponSpeed)
-    elseif ns.GetDB().wrathHelper.preCast and not activeSeal then
+    elseif settings.preCast and not activeSeal then
         step = { action = "start", seal = pair.stack }
     else
         return nil
@@ -348,10 +347,10 @@ local COMBAT_EVENTS = { "PLAYER_SWING", "PLAYER_REGEN_DISABLED", "PLAYER_DEAD", 
 -- Take the stacks from the buffs if the client shows them; returns whether it did
 local function TakeEchoes(now)
     local echoes = ReadEchoes()
-    isEchoRead = echoes ~= nil and ns.SetEchoes(cycle, echoes, now, inCombat)
-    echoSource = isEchoRead and "read from the buff"
+    local isRead = echoes ~= nil and ns.SetEchoes(cycle, echoes, now, inCombat)
+    echoSource = isRead and "read from the buff"
         or echoes and "counted, the client shows no buff" or "counted, the client hides the buff"
-    return isEchoRead
+    return isRead
 end
 
 local readQueued = false
@@ -388,10 +387,8 @@ local function RefreshEvents()
     SetEvents(WEAPON_EVENTS, IsWanted())
     SetEvents(COMBAT_EVENTS, IsAvailable())
     if IsAvailable() then
-        helper:RegisterUnitEvent("UNIT_COMBAT", "target")
         helper:RegisterUnitEvent("UNIT_AURA", "player")
     else
-        helper:UnregisterEvent("UNIT_COMBAT")
         helper:UnregisterEvent("UNIT_AURA")
     end
 end
@@ -448,25 +445,11 @@ function ns.RefreshSealHelper()
     Apply()
 end
 
--- Count the last swing once its time for an outcome is over
-local function SettleSwing()
-    local now = GetTime()
-    LogTiming("WINDOW", cycle.pending and "a swing without a known hit is counted now" or "nothing left to count")
-    if TakeEchoes(now) then
-        -- the buffs already say what the swing did
-        cycle.pending = nil
-    else
-        ns.SettleSwing(cycle, now)
-    end
-    ns.UpdateSealHelper()
-end
-
--- Count a swing that is known to have landed at once; a buff that can be read tells it itself
-local function CountLanded(hasLanded, now)
-    if hasLanded and not isEchoRead then
-        ns.SettleSwing(cycle, now)
-        ns.UpdateSealHelper()
-    end
+-- Note in the timing log that the last swing was counted, and how long after it its change of the buffs came
+local function LogCount()
+    local swing = cycle.swings[#cycle.swings]
+    LogTiming("COUNT", string_format("a landed swing with %s, its buff change %.0f ms after it", tostring(swing.seal),
+        (swing.landedAt - swing.at) * 1000))
 end
 
 -- Bring the settings page in step
@@ -482,18 +465,20 @@ helper:SetScript("OnEvent", function(_, event, ...)
         if not IsSecret(swingType) and swingType == MAIN_HAND_SWING then
             local now = GetTime()
             local isKnown = not IsSecret(duration) and type(duration) == "number" and duration > 0
-            CountLanded(ns.OnSwing(cycle, GetActiveSeal(now), now, isKnown and duration or nil), now)
-            C_Timer.After(ns.OUTCOME_WINDOW + 0.02, SettleSwing)
+            if ns.OnSwing(cycle, GetActiveSeal(now), now, isKnown and duration or nil) then
+                LogCount()
+                ns.UpdateSealHelper()
+            end
         end
-    elseif event == "UNIT_COMBAT" then
-        -- the amount is always secret and is not read
-        local _, outcome, _, _, school = ...
-        if not IsSecret(outcome) and not IsSecret(school) then
-            local now = GetTime()
-            lastHit, lastSchool = outcome, school
-            CountLanded(ns.OnHitOutcome(cycle, outcome, school == PHYSICAL, now), now)
+    elseif event == "UNIT_AURA" then
+        -- on the event itself (FRV-846): the buffs where the client shows them, else the swing that waited for this
+        -- change. What the client tells of the hit (UNIT_COMBAT) comes half a second later and can be another attack's
+        local now = GetTime()
+        if not TakeEchoes(now) and ns.OnAuraChange(cycle, now) then
+            LogCount()
         end
-    elseif event == "UNIT_AURA" or event == "ADDON_RESTRICTION_STATE_CHANGED" then
+        ns.UpdateSealHelper()
+    elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
         QueueEchoRead()
     elseif event == "PLAYER_REGEN_DISABLED" then
         inCombat = true
@@ -554,6 +539,13 @@ end
 -- Show "Pre-cast ..." out of combat or not
 function ns.SetPreCast(enabled)
     ns.GetDB().wrathHelper.preCast = enabled and true or false
+    Restyle()
+    RefreshPage()
+end
+
+-- Keep the text out of combat while Echo stacks are left, or not (FRV-847)
+function ns.SetKeepStacks(enabled)
+    ns.GetDB().wrathHelper.keepStacks = enabled and true or false
     Restyle()
     RefreshPage()
 end
@@ -643,6 +635,5 @@ function ns.PrintSealHelperDebug()
     Print("Seal cycle:", string_format("%dx %s, then %s; next: %s", pair.target, ns.CYCLE_SEALS[pair.stack].name,
         ns.CYCLE_SEALS[pair.release].name, (ns.DescribeSealStep(step, ns.CYCLE_SEALS[step.seal].name, true))))
     Print("Echo stacks:", string_format("%d, %s", step.stacks, echoSource))
-    Print("Last swings:", string_format("%s; last hit on the target: %s, school %s", ns.DescribeSwings(cycle),
-        tostring(lastHit), tostring(lastSchool)))
+    Print("Last swings:", ns.DescribeSwings(cycle))
 end

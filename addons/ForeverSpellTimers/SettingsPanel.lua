@@ -702,6 +702,12 @@ local function BuildSealHelper(tab)
         needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.preCast end, Set = ns.SetPreCast
     })
     Check(card, {
+        name = "KeepStacks", label = "Keep showing stacks out of combat",
+        tip = "After a fight, while Echo stacks are left: the next step for them and how long they still last, "
+            .. "until they run out.",
+        needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.keepStacks end, Set = ns.SetKeepStacks
+    })
+    Check(card, {
         name = "SealIcon", label = "Enable seal icon",
         tip = "The icon of the seal at the left of the text. Its edge is green when it is time to cast.",
         needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.showIcon end, Set = ns.SetSealIcon
