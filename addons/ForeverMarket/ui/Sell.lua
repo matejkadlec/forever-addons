@@ -278,17 +278,20 @@ local function UnitCost(key, units)
     return gold / (goldN + freeN)
 end
 
--- One row: what you hold of an item (or of one variant of it) and what listing it pays
-local function Row(h)
+-- One row: what you hold of an item (or of one variant of it) and what listing it pays. listings: your auctions per item
+-- (FM.OwnListings), asked only for a variant
+local function Row(h, listings)
     local key = h.key
     local p, at, listAt, src, usual, floor, usualDays, why, ownMin, listed
     if h.variants then
         local price = FM.VariantPrice(key, h.bonus, AskedSince(key))
         p, at, listAt, src, usual, floor = price, price.at, price.listAt, price.src, price.usual, price.floor
         usualDays, why, ownMin = price.days, price.why, price.ownMin
-        -- the Length's rule counts the buyers of the item, all its variants together, and so your listed units
-        local whole = PriceOf(key)
-        listed = whole and whole.own
+        -- the Length's rule counts the buyers of the item, all its variants together, and so your listed units: from your
+        -- auctions, as Picks counts them (a check of one variant tells nothing of the others, nor the item's last answer
+        -- or snapshot of what you posted or cancelled since)
+        local yours = listings()[key]
+        listed = yours and yours.n
     else
         p, at = PriceOf(key)
         listed = p and p.own
@@ -320,8 +323,12 @@ end
 
 -- The rows of the tab (ui/table/Rows.lua filters, searches and sorts them)
 function FM.SellTabRows()
-    local rows = {}
-    for _, h in pairs(Holdings()) do rows[#rows + 1] = Row(h) end
+    local rows, byKey = {}, nil
+    local function Listings() -- read once, when the first variant asks
+        byKey = byKey or FM.OwnListings()
+        return byKey
+    end
+    for _, h in pairs(Holdings()) do rows[#rows + 1] = Row(h, Listings) end
     return rows
 end
 
@@ -490,7 +497,7 @@ end
 
 local function RowOf(id)
     local h = Held(id)
-    return h and Row(h) or nil
+    return h and Row(h, FM.OwnListings) or nil
 end
 
 -- Whether a bag location still holds the item of key, with at least units at the AH (review round 4 of PR 100: an

@@ -781,34 +781,6 @@ H.test("sell tab: a variant follows its own listings, not a cheaper other one's;
     H.eq(rows[E_ID].youGet, math.floor(5999 * 2 * 0.95), "You get")
 end)
 
--- FRV-828, review round 1 of PR 332: the item's buyers buy any variant, so your listed units of all of them count
-H.test("sell tab: a variant's Length counts what you have listed of the item, whichever the variant", function()
-    local FM = Variants()
-    -- 10 buyers a day; a Monkey at 13s 99c brings 13s 29c, 1s over what it cost: 1.67 of its 8h deposits of 60c
-    FM.ItemDemand = function() return { buyers = { perDay = 10, last8 = 3 } } end
-    FM.PaidBasis = function(_, n) return n, n * 1229, 0 end
-    local function Monkey(why)
-        local row = RowsById(FM)[M_ID]
-        H.eq(row.listAt, 1399, why .. ": its price")
-        return { row.duration, string.format("%.2f", row.lengthWhy.share) }
-    end
-    local function Scan(own)
-        FM.R().last = { t = FM.R().last.t, fp = {} } -- a new snapshot
-        Gear(FM, { { 1001, 7000, 2 }, { 1002, 1400, 3 } })
-        Snapshot(FM, SWORD, { { 1400, 1 }, { 7000, 1 } }, own)
-    end
-    Scan()
-    H.same(Monkey("none of yours"), { 2, "0.80" }, "none of yours: 80% sells, 8h")
-    Scan({ { 7200, 1 }, { 7201, 1 }, { 7202, 1 }, { 7203, 1 }, { 7204, 1 } })
-    H.same(Monkey("the snapshot"), { 1, "0.52" }, "five of yours in the snapshot: 52% sells, 2h")
-    -- a search of the item tells it anew
-    Listed(FM, { { MONKEY, 1400 }, { EAGLE, 7000 } })
-    H.same(Monkey("a search"), { 2, "0.80" }, "none of yours left: 8h")
-    Listed(FM, { { MONKEY, 1400 }, { EAGLE, 7000 }, { EAGLE, 7200, true }, { EAGLE, 7200, true }, { EAGLE, 7200, true },
-        { EAGLE, 7200, true }, { WHALE, 7200, true } })
-    H.same(Monkey("a search with yours"), { 1, "0.52" }, "five of yours: 2h")
-end)
-
 H.test("sell tab: a variant nobody lists: its usual price, else an estimate from the others, never under the vendor (FRV-744)", function()
     local FM = Variants()
     local day = FM.UsualDay(FM.Now())
@@ -919,7 +891,7 @@ H.test("sell tab: a short answer without a variant nobody's scan saw: no price u
     Listed(FM, { { WHALE, 800 }, { EAGLE, 1300, true }, { MONKEY, 1500 } }, false)
     H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 1300, "own" }, "your own in the part is cheaper than the scan's")
     Listed(FM, { { WHALE, 800 }, { MONKEY, 1500 } }, false)
-    FM.R().owned, FM.R().last.gear = nil, {}
+    FM.R().owned, FM.R().last.gear = {}, {}
     FM.R().gearDays = { [tostring(FM.UsualDay(FM.Now()) - 1)] = { [key] = "1001:" .. FM.Enc(6500) } }
     row = RowsById(FM)[E_ID]
     H.same({ row.listAt, row.src }, { 6500, "history" }, "its usual price")
@@ -938,6 +910,51 @@ local function Owned(FM, t, list, asked)
     FM.R().owned = { [FM.PlayerName()] = { t = FM.Now() + t, v = 2, list = table.concat(rows, ","), bonus = table.concat(bonus, ","),
         bids = bids[1] and table.concat(bids, ",") or nil, q = asked or FM.Now() + t } }
 end
+
+-- FRV-828, review rounds 1 and 2 of PR 332: the item's buyers buy any variant, so your auctions of all of them count, also
+-- those no snapshot or answer of the whole item tells of: at the AH a variant is searched alone
+H.test("sell tab: a variant's Length counts what you have listed of the item, whichever the variant", function()
+    local FM = Variants()
+    local key = tostring(SWORD)
+    -- 10 buyers a day; a Monkey at 13s 99c brings 13s 29c, 1s over what it cost: 1.67 of its 8h deposits of 60c
+    FM.ItemDemand = function() return { buyers = { perDay = 10, last8 = 3 } } end
+    FM.PaidBasis = function(_, n) return n, n * 1229, 0 end
+    local function Monkey(why)
+        local row = RowsById(FM)[M_ID]
+        H.eq(row.listAt, 1399, why .. ": its price")
+        return { row.duration, string.format("%.2f", row.lengthWhy.share) }
+    end
+    local function Scan(own)
+        FM.R().last = { t = FM.R().last.t, fp = {} } -- a new snapshot
+        Gear(FM, { { 1001, 7000, 2 }, { 1002, 1400, 3 } })
+        Snapshot(FM, SWORD, { { 1400, 1 }, { 7000, 1 } }, own)
+    end
+    local four, five = {}, {}
+    for i = 1, 4 do four[i], five[i] = { key, 7200, 1001 }, { key, 7200, 1001 } end
+    five[5] = { key, 7200, 1003 }
+    Scan()
+    H.same(Monkey("none of yours"), { 2, "0.80" }, "none of yours: 80% sells, 8h")
+    Owned(FM, -5, five)
+    H.same(Monkey("your auctions"), { 1, "0.52" }, "four Eagles and a Whale of yours: 52% sells, 2h")
+    -- the Monkey alone is searched, the snapshot is older
+    FM.liveVariant[key] = { t = FM.Now(), only = true, kind = "i", list = {}, ladder = {}, qty = 1, unread = {},
+        bonusAt = { ["1002"] = FM.Now() }, bonus = { ["1002"] = { { 1400, 1 } } } }
+    H.eq(RowsById(FM)[M_ID].at, FM.Now(), "priced by that search")
+    -- cancelled since the snapshot, which still has them
+    Scan({ { 7200, 1 }, { 7201, 1 }, { 7202, 1 }, { 7203, 1 }, { 7204, 1 } })
+    Owned(FM, -5, {})
+    H.same(Monkey("cancelled"), { 2, "0.80" }, "none of yours is left: 8h")
+    -- posted since the snapshot and the last read of your auctions
+    Scan()
+    Owned(FM, -120, {})
+    FM.R().posts[#FM.R().posts + 1] = table.concat({ FM.Stamp(), FM.PlayerName(), key, FM.Enc(5), FM.Enc(1400), "2", "i" }, ",")
+    H.same(Monkey("posted"), { 1, "0.52" }, "five Monkeys just posted: 2h")
+    -- the post bar's row counts them the same way
+    FM.ahOpen = true
+    FM.SellSelect(M_ID)
+    FM.SellPostState()
+    H.eq(FM.sellState.form.duration, 1, "the bar starts at 2h")
+end)
 
 -- Eagles usually at 8s, one posted at a typed 14s after the answer
 H.test("sell tab: List at knows your auctions read after the answer, one rule for a part, a full answer and a plain item (FRV-755)", function()

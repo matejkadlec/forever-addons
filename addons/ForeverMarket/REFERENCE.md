@@ -5043,8 +5043,8 @@ them).
     alone counts for nothing.
     Orange: the cheapest listing is under 80% of the usual price (the market is low today)
   * Length = 2h or 8h by the rule Listing length (1.216, FRV-828; until then 8h when 100+ units circulate in 24h, else 24h)
-    for the row's units at List at, with what they cost you and your units already listed (an "of the ..." variant's: of all the item's variants, as its
-    buyers are); or the
+    for the row's units at List at, with what they cost you and your units already listed (an "of the ..." variant's: your auctions of all
+    the item's variants, as its buyers are; `FM.OwnListings`); or the
     one length of Settings > Marketplace > "Sell tab length" for every item (`tableSellLength`, `FM.SellLength`, 1.180,
     FRV-599: Automatic, the default, or 2, 8 or 24 hours). Only the Sell tab reads it: Min. price, the plan and Expected
     do not follow the setting
