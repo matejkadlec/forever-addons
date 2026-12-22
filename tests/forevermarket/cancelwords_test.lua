@@ -249,3 +249,59 @@ H.test("the repair: the batches the logs hold are recorded again, older ones and
     r = FM.R()
     H.same({ table.concat(r.events, "\n"), r.batches[tostring(SWORD)] }, { events, swords }, "once")
 end)
+
+-- A bucket at the fill's mark of before, its sword posts ({ minutes ago, units, character }), each sold out by the AH's
+-- word, its recorded batches ({ minutes ago, units, sold, share }) and when each character last looked at its auctions
+-- (minutes ago); extra(Line): more lines of the log, which reaches back 9 days. Returns the batches after the next login
+local function Refill(posts, batches, looked, extra)
+    local FM, _, r = Load()
+    local function Line(list, ...) r[list][#r[list] + 1] = table.concat({ ... }, ",") end
+    Line("events", B(NOW - 9 * 1440), "Tester", "ogone", "999", B(1), B(1), "zz", B(NOW - 9 * 1440 - 10))
+    if extra then extra(Line) end
+    for i, p in ipairs(posts) do
+        local at, name = NOW - p[1], p[3] or "Tester"
+        Line("posts", B(at), name, SWORD, B(p[2]), B(90), "2", "c", "p" .. i)
+        Line("events", B(at + 60), name, "ocancel", SWORD, B(p[2]), B(90), "p" .. i, B(at + 1))
+        Line("events", B(at + 60), name, "nsold", "Short Sword", "p" .. i, B(20))
+    end
+    for name, ago in pairs(looked) do r.owned[name] = { t = FM.EPOCH + (NOW - ago) * 60, list = "", v = 2 } end
+    local lines = {}
+    for i, b in ipairs(batches) do lines[i] = B(NOW - b[1]) .. "," .. B(b[2]) .. "," .. B(b[3]) .. "," .. (b[4] and B(b[4]) or "") end
+    r.batches[tostring(SWORD)] = lines[1] and table.concat(lines, ";") or nil
+    r.cancelsRepair, r.batchesFill, FM.realm = nil, 1, nil
+    r = FM.R()
+    H.eq(r.batchesFill, FM.BATCHES_FILL, "marked")
+    local out = {}
+    for i, b in ipairs((FM.OwnBatches(tostring(SWORD)))) do out[i] = { NOW - b.t, b.n, b.sold, b.q and math.floor(b.q * 100 + 0.5) } end
+    return out
+end
+
+H.test("the repair: a mail sent long before the log's oldest other line does not reach further back (FRV-826)", function()
+    local old = { 20 * 1440, 10, 3, 60 } -- 3 of 10 sold: the lines that told it are gone from the log
+    local posts, batches = { { old[1], 10 }, { 3 * 1440, 6 } }, { old, { 3 * 1440, 6, 0, 50 } }
+    for _, kind in ipairs({ "mexpired", "mcancelled" }) do
+        H.same(Refill(posts, batches, { Tester = 60 }, function(Line)
+            Line("events", B(NOW - 25 * 1440), "Tester", kind, "Short Sword")
+        end), { old, { 3 * 1440, 6, 6, 50 } }, kind .. ": the batch of 20 days ago stays as recorded, the other is read again")
+    end
+end)
+
+H.test("the repair: a post of a character that has not looked since takes no recorded batch away (FRV-826)", function()
+    -- the alt's post of 6 days ago is not over by its list; the batches after it are read again all the same
+    local posts = { { 6 * 1440, 4, "Alt" }, { 5 * 1440, 5 }, { 4 * 1440, 6 }, { 2 * 1440, 7 } }
+    local looked = { Tester = 60, Alt = 7 * 1440 }
+    H.same(Refill(posts, { { 5 * 1440, 5, 0, 40 }, { 4 * 1440, 6, 1, 50 }, { 2 * 1440, 7, 0, 60 } }, looked),
+        { { 5 * 1440, 5, 5, 40 }, { 4 * 1440, 6, 6, 50 }, { 2 * 1440, 7, 7, 60 } }, "all three, now sold, with their shares")
+    -- the alt posted within the hour of a recorded batch: that batch cannot be judged again and stays as it was
+    posts = { { 5 * 1440 + 30, 4, "Alt" }, { 5 * 1440, 5 }, { 4 * 1440, 6 } }
+    H.same(Refill(posts, { { 5 * 1440, 5, 2, 40 }, { 4 * 1440, 6, 1, 50 } }, looked),
+        { { 5 * 1440, 5, 2, 40 }, { 4 * 1440, 6, 6, 50 } }, "the first as recorded, once")
+    -- after the newest recorded batch one that is not closed still ends it: a later pass records it once it is
+    posts = { { 5 * 1440, 5 }, { 3 * 1440, 4, "Alt" }, { 2 * 1440, 7 } }
+    H.same(Refill(posts, { { 5 * 1440, 5, 0, 40 } }, looked), { { 5 * 1440, 5, 5, 40 } }, "up to the alt's")
+end)
+
+H.test("the repair: a new batch of the last day is left to the next pass, which counts its share (FRV-442, FRV-826)", function()
+    H.same(Refill({ { 2 * 1440, 5 }, { 600, 6 } }, { { 2 * 1440, 5, 0, 40 } }, { Tester = 60 }), { { 2 * 1440, 5, 5, 40 } }, "not yet")
+    H.same(Refill({ { 2 * 1440, 5 }, { 600, 6 } }, {}, { Tester = 60 }), { { 2 * 1440, 5, 5 } }, "none recorded so far: the older one now")
+end)

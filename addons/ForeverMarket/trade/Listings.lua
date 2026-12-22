@@ -277,8 +277,8 @@ end
 -- Picks asks of it (Proven, SoldIn). Each listing: t, finish, key, n, unit, hours, kind, aid, char, sold, times
 -- ({ minute, units }), cancelled, expired, open. Building it records your closed batches per item (R.batches,
 -- FRV-442). fill (FM.FillOwnBatches, FM.FillExpected): { r = the realm bucket, from = the minute the logs are read
--- from, shares = the counted shares to keep } in place of the last 96 hours, its other batches without a counted share;
--- fill.noBatches (FRV-473) records none.
+-- from, again = batches recorded before are read again } in place of the last 96 hours, its batches without a counted
+-- share; fill.noBatches (FRV-473) records none.
 -- The logs' lines are kept between the calls (FM.LogLines, FRV-770) and so is the record: the same one again at the same
 -- minute while the logs, your auction lists and your items' names are as they were. Nobody writes into it
 function FM.ListingsRecord(now, fill)
@@ -571,36 +571,61 @@ local function CountedShare(r, key, b, book)
     return type(q) == "number" and math_floor(q * 100 + 0.5) or nil
 end
 
--- Records the closed batches of the book not recorded yet (fill: without a counted share but those in fill.shares, by
--- item and "t,n"), keeps BATCHES_KEEP per item, and drops the record of an item without a new batch for 60 days
+-- Records the closed batches of the book not recorded yet (fill: without a counted share), keeps BATCHES_KEEP per item,
+-- and drops the record of an item without a new batch for 60 days.
+-- fill.again (FRV-826): an item's recorded batches of the time the book covers are read again in place of what stands
+-- there, up to its newest one and on: one with the same first post and units keeps its counted share. A batch not closed
+-- (a character that has not looked at its auctions since) cannot be judged: what was recorded of its hour stays, and the
+-- ones after it are read. A new one of the last day is left to the next pass, which counts its share
 RecordBatches = function(book, r, fill)
     if type(r) ~= "table" then return end
     if type(r.batches) ~= "table" then r.batches = {} end
     local saved = r.batches
+    local again = fill and fill.again
+    -- a batch whose first post is within 60 minutes of the record's start may lack earlier posts: never recorded
+    local from = book.since + BATCH_GAP
     for key, list in pairs(book.byKey) do
-        local mark = NewestT(saved[key]) or -math.huge
-        local lines = {}
-        for _, b in ipairs(KeyBatches(list, book.looked)) do
-            -- a batch whose first post is within 60 minutes of the record's start may lack earlier posts: never recorded
-            if b.t > mark and b.t > book.since + BATCH_GAP then
-                if not b.closed then break end
-                local id = FM.Enc(b.t) .. "," .. FM.Enc(b.n)
-                local q
-                if fill then
-                    q = fill.shares and fill.shares[key] and fill.shares[key][id] or ""
-                else
-                    q = book.now - b.t <= SHARE_AGE and CountedShare(r, key, b, book) or nil
-                    q = q and FM.Enc(q) or ""
-                end
-                lines[#lines + 1] = id .. "," .. FM.Enc(b.sold) .. "," .. q
+        local all = FM.Split(saved[key] or "", ";")
+        if all[1] == "" then table.remove(all, 1) end
+        local newest = NewestT(saved[key]) or -math.huge
+        local mark, had, was = newest, #all, {}
+        if again then
+            mark = -math.huge
+            for i = #all, 1, -1 do
+                local id, share = all[i]:match("^([^,]*,[^,]*),[^,]*,?([^,]*)")
+                local t = id and Dec(id:match("^[^,]*"))
+                if t and t > from then was[#was + 1] = { t = t, id = id, share = share, line = table.remove(all, i) } end
             end
         end
-        if #lines > 0 then
-            local all = FM.Split(saved[key] or "", ";")
-            if all[1] == "" then table.remove(all, 1) end
-            for _, line in ipairs(lines) do all[#all + 1] = line end
+        for _, b in ipairs(KeyBatches(list, book.looked)) do
+            if b.t > mark and b.t > from then
+                if again and b.t > newest and book.now - b.t <= SHARE_AGE then break end
+                if b.closed then
+                    local id = FM.Enc(b.t) .. "," .. FM.Enc(b.n)
+                    local q = ""
+                    if not fill then
+                        local share = book.now - b.t <= SHARE_AGE and CountedShare(r, key, b, book) or nil
+                        q = share and FM.Enc(share) or ""
+                    end
+                    for _, w in ipairs(was) do
+                        if w.id == id then q = w.share end
+                    end
+                    all[#all + 1] = id .. "," .. FM.Enc(b.sold) .. "," .. q
+                elseif b.t > newest then
+                    break
+                else
+                    for _, w in ipairs(was) do
+                        if w.t >= b.t and w.t <= b.t + BATCH_GAP then
+                            all[#all + 1] = w.line
+                            mark = w.t + BATCH_GAP -- its posts are in it: none of them starts another one
+                        end
+                    end
+                end
+            end
+        end
+        if again or #all > had then
             local first = math_max(1, #all - BATCHES_KEEP + 1)
-            saved[key] = table.concat(all, ";", first, #all)
+            saved[key] = all[1] and table.concat(all, ";", first, #all) or nil
         end
     end
     for key, line in pairs(saved) do
@@ -612,38 +637,23 @@ end
 -- The one-time fill of R.batches from the logs (FRV-442, marked R.batchesFill, run by FM.R after the log repairs): the
 -- listings record from the oldest line of R.events on (about 10 days: the cancels and the commodity outcomes come from
 -- there; R.invoices and R.posts reach further back), its batches without a counted share. Changes no other table
--- A bucket filled before FRV-826 (mark 1): its batches of the time the logs hold go first and are recorded again; the
--- older ones stay, and a batch that comes out with the same first post and units keeps the share counted at its post
+-- A bucket filled before FRV-826 (mark 1): its batches of the time the logs hold are read again (RecordBatches, again),
+-- the older ones stay. A mail's line carries the time the mail was sent, which can be weeks before the oldest other line:
+-- it says nothing of how far back the log reaches
 function FM.FillOwnBatches(r)
     if type(r) ~= "table" or (type(r.batchesFill) == "number" and r.batchesFill >= BATCHES_FILL) then return end
     local again = type(r.batchesFill) == "number" and type(r.batches) == "table"
     r.batchesFill = BATCHES_FILL
     local oldest
     for _, line in ipairs(type(r.events) == "table" and r.events or {}) do
-        local t = type(line) == "string" and Dec(line:match("^([^,]*)")) or nil
+        local stamp, kind
+        if type(line) == "string" then stamp, kind = line:match("^([^,]*),[^,]*,([^,]*)") end
+        local t = stamp and kind ~= "mexpired" and kind ~= "mcancelled" and Dec(stamp) or nil
         if t and (not oldest or t < oldest) then oldest = t end
     end
     local now = math_floor((FM.Now() - FM.EPOCH) / 60)
     if not oldest or oldest >= now then return end
-    local shares
-    if again then
-        shares = {}
-        for key, line in pairs(r.batches) do
-            local kept = {}
-            for entry in tostring(line):gmatch("[^;]+") do
-                local id, share = entry:match("^([^,]*,[^,]*),[^,]*,?([^,]*)")
-                local t = id and Dec(id:match("^[^,]*"))
-                if t and t > oldest + BATCH_GAP then -- as RecordBatches takes them from this record
-                    shares[key] = shares[key] or {}
-                    shares[key][id] = share
-                else
-                    kept[#kept + 1] = entry
-                end
-            end
-            r.batches[key] = kept[1] and table.concat(kept, ";") or nil
-        end
-    end
-    FM.ListingsRecord(now, { r = r, from = oldest, shares = shares })
+    FM.ListingsRecord(now, { r = r, from = oldest, again = again })
 end
 
 -- Your closed batches of an item (R.batches), oldest first, each { t, n, sold, q (the share counted, nil when not
