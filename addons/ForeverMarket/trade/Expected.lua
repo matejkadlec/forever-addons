@@ -5,8 +5,8 @@ local _, FM = ...
 -- (it has a cost in your lots, trade/Basis.lua) that is
 --   * running: in one of your auctions, at its price and with its post's deposit, or
 --   * waiting: held (bags, bank, mailbox, coming back by mail) of an item your characters posted within WAIT_DAYS:
---     it goes up again at PRICE_STEP of the newest post's unit price, with the deposit of one listing of the item's
---     usual length (FM.SellDuration)
+--     it goes up again at PRICE_STEP of the newest post's unit price, with the deposit of one listing of the length the
+--     rule gives it at that price (FM.ListingLength, FRV-828)
 -- Each listing sells with q, the share of one listing that sells (FM.SellShare: n = the item's units for sale, its
 -- buyers a day, its usual price), at its price after the AH cut less the unit's cost; else it loses its deposit and
 -- is posted again with AGAIN at PRICE_STEP of the price, LISTINGS listings in all (a waiting unit has used its first
@@ -96,10 +96,11 @@ local function Commodity(key, known, post)
     return FM.ItemStacks and FM.ItemStacks(key) and true or false
 end
 
--- The deposit of one listing of one unit of an item that waits for its post: the item's usual length (FM.SellDuration),
--- without asking the client for the item's data (a reading does not wait for it); 0 while not known
-local function WaitDeposit(key, now)
-    local duration = FM.SellDuration and FM.SellDuration(key) or 3
+-- The deposit of one listing of one unit of an item that waits for its post (or of a running one whose deposit nothing
+-- tells): of the length the rule gives listing (FM.ListingLength's o), without asking the client for the item's data (a
+-- reading does not wait for it); 0 while not known
+local function WaitDeposit(key, now, listing)
+    local duration = FM.ListingLength and FM.ListingLength(key, listing) or 2
     return FM.Deposit and FM.Deposit(key, 1, duration, nil, now) or 0
 end
 
@@ -164,19 +165,25 @@ local function ScopeGain(part, now, recent, market)
             local unitCost = c.value / c.units
             local perDay, usual = market(key)
             local gain, qSum, waitGain = 0, 0, 0
+            local function Listing(price, commodity)
+                return { n = n, price = price, cost = unitCost, commodity = commodity, perDay = perDay, usual = usual }
+            end
             for _, e in ipairs(rc > 0 and run.list or {}) do
                 local u = e.qty * rc / runUnits
                 if type(e.unit) == "number" and e.unit > 0 then
-                    local q = FM.SellShare(n, 0, perDay, Commodity(key, e.commodity, post), e.unit, usual, key)
-                    local deposit = type(e.deposit) == "number" and e.deposit or WaitDeposit(key, now)
+                    local commodity = Commodity(key, e.commodity, post)
+                    local q = FM.SellShare(n, 0, perDay, commodity, e.unit, usual, key)
+                    local deposit = type(e.deposit) == "number" and e.deposit or WaitDeposit(key, now, Listing(e.unit, commodity))
                     gain = gain + u * FM.ExpectedGain(q, e.unit, unitCost, deposit, E.LISTINGS)
                     qSum = qSum + u * q
                 end
             end
             if wc > 0 then
                 local price = post.unit * E.PRICE_STEP
-                local q = FM.SellShare(n, 0, perDay, Commodity(key, nil, post), price, usual, key)
-                waitGain = wc * E.AGAIN * FM.ExpectedGain(q, price, unitCost, WaitDeposit(key, now), E.LISTINGS - 1)
+                local commodity = Commodity(key, nil, post)
+                local q = FM.SellShare(n, 0, perDay, commodity, price, usual, key)
+                waitGain = wc * E.AGAIN * FM.ExpectedGain(q, price, unitCost, WaitDeposit(key, now, Listing(price, commodity)),
+                    E.LISTINGS - 1)
                 qSum = qSum + wc * q
             end
             local item = { key = key, units = n, gain = gain + waitGain, share = qSum / n, run = rc, wait = wc,
@@ -487,14 +494,7 @@ local function ListingDeposit(r, L)
     local known = FM.PostDepositKnown and FM.PostDepositKnown(r, L.i)
     if type(known) == "number" then return known / math_max(L.n, 1) end
     local t = FM.EPOCH + L.t * 60
-    local duration = DURATION_INDEX[L.hours] or 3
-    local d
-    if duration == 1 then
-        d = FM.Deposit and FM.Deposit(L.key, L.n, 2, nil, t)
-        d = d and d * 2 / 8
-    else
-        d = FM.Deposit and FM.Deposit(L.key, L.n, duration, nil, t)
-    end
+    local d = FM.Deposit and FM.Deposit(L.key, L.n, DURATION_INDEX[L.hours] or 3, nil, t)
     return (d or 0) / math_max(L.n, 1)
 end
 

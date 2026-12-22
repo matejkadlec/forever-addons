@@ -1289,6 +1289,57 @@ function FM.SellShare(n, listed, perDay, commodity, price, usual, key)
     return corrected, info
 end
 
+-- How long a listing runs (FRV-828, measured in FRV-803 on the maintainer's posts): 2 or 8 hours, the one that brings
+-- more per unit: E(L) = q(L) x m - (1 - q(L)) x d(L). q(8h) = FM.SellShare; q(2h) = the part of it that sells in the
+-- first 2 hours; m = the price after the AH cut less the unit's cost; d(L) = the deposit of that length, lost when the
+-- unit does not sell (FM.Deposit). 24 hours never come out: of what 24h posts sold, 83% sold within 8 hours, and each
+-- further sale costs about 2.2 times the item's vendor price in lost deposits. They stay a choice by hand
+FM.SELL_2H = {
+    ITEM = 0.80,      -- FRV-803: 82% of an 8h item post's sales come within its first 2 hours
+    COMMODITY = 0.75, -- FRV-803: 79% of a commodity's per post, 66% per unit
+}
+
+-- The length of one listing of an item: the duration index (1 = 2h, 2 = 8h) and why. o = { n = its units, price = the
+-- list price, cost = what a unit cost (nil: not known, its vendor price counts), listed = your units already listed,
+-- commodity, kind (the post's, "c" or "i", as FM.Deposit takes it; nil: a table's row), perDay = the item's buyers a
+-- day, usual = its usual price }. why = { margin (m), d8 (the 8h deposit per unit), factor (2h wins while the margin is
+-- under factor x d8), share (q of 8h), vendor (the vendor price stands for the cost), same (2h costs no less than 8h: the
+-- 1c least of an item of a few copper) }, or { missing = "price", "share" or "deposit" }: without one of them nothing is
+-- measured, and 8h stands. As much from both: 8h
+function FM.ListingLength(key, o)
+    local n, price = o.n, o.price
+    if type(price) ~= "number" or price <= 0 or type(n) ~= "number" or n <= 0 then return 2, { missing = "price" } end
+    local q8, info = FM.SellShare(n, o.listed, o.perDay, o.commodity, price, o.usual, key)
+    if info.noBuyers and not info.own then return 2, { missing = "share" } end
+    local d2 = FM.Deposit and FM.Deposit(key, n, 1, o.kind)
+    local d8 = FM.Deposit and FM.Deposit(key, n, 2, o.kind)
+    local cost = o.cost or FM.VendorPays and FM.VendorPays(key)
+    if not (d2 and d8 and cost) then return 2, { missing = "deposit" } end
+    d2, d8 = d2 / n, d8 / n
+    local q2 = q8 * (o.commodity and FM.SELL_2H.COMMODITY or FM.SELL_2H.ITEM)
+    local margin = price * (1 - AH_CUT) - cost
+    -- E(2h) > E(8h), solved for the margin
+    local limit = ((1 - q8) * d8 - (1 - q2) * d2) / (q8 - q2)
+    return margin < limit - 1e-6 and 1 or 2,
+        { margin = margin, d8 = d8, factor = limit / d8, share = q8, vendor = o.cost == nil or nil, same = d2 >= d8 or nil }
+end
+
+-- Why a listing runs that long, for the tooltips (why = FM.ListingLength's): "the margin of 1s 20c is under 5.4 x the 8h
+-- deposit of 40c"
+function FM.LengthWhy(duration, why)
+    if why.missing == "price" then return "no price to list at is known" end
+    if why.missing == "share" then return "its buyers are not known yet" end
+    if why.missing then return "its deposit is not known yet" end
+    if duration == 1 and why.margin < 0 then return "a sale at this price loses " .. FM.FormatMoney(-why.margin) end
+    if why.same then return "2h and 8h cost the same deposit" end
+    if why.factor < 0.005 then
+        return string_format("%d%% of a listing sells, a lost deposit is rare", math_floor(why.share * 100 + 0.5))
+    end
+    return string_format("the margin of %s%s is %s " .. (why.factor < 1 and "%.2f" or why.factor < 100 and "%.1f" or "%.0f")
+        .. " x the 8h deposit of %s", FM.FormatMoney(why.margin), why.vendor and " over the vendor's price" or "",
+        duration == 1 and "under" or "at least", why.factor, why.d8 < 0.95 and "under 1c" or FM.FormatMoney(why.d8))
+end
+
 -- The pick tooltip's Sells line (FRV-441): "58% of one listing (22 units for 30 buyers in 8h, listed 12% over its
 -- usual price)", "... (17 units and your 5 already listed for 30 buyers in 8h)"; a part that does not apply is left
 -- out; "50% of one listing (its buyers are not known yet)". The item's own listings, where they moved it by 2 points
@@ -2482,17 +2533,22 @@ function FM.RouteAlsoUnlocks(row, rows, hour)
     return { rows = list, days = perDay > 0 and gold / perDay or nil }
 end
 
--- One lost deposit per unit, listed a stack at a time, added to the min item sell (and today's break-even):
--- the 8h deposit when 100+ units circulate in 24h (C/24h = sold12 x 2), else (or unknown) the 24h one
+-- One lost deposit per unit, listed a stack at a time, added to the min item sell (and today's break-even): of the
+-- length one listing of a stack runs at the row's List at (FM.ListingLength, FRV-828; 8h without a price or buyers).
+-- The unit's cost is the one the min item sell covers
 local function AddDeposit(row)
     if row.depUnit or not row.minSell or not FM.Deposit then return end
     local id = FM.ItemIDFromKey(row.key)
     local stack = id and C_Item and C_Item.GetItemMaxStackSizeByID and C_Item.GetItemMaxStackSizeByID(id)
     if type(stack) ~= "number" or FM.IsSecret(stack) or stack < 1 then stack = 1 end
-    local duration = (type(row.sold12) == "number" and row.sold12 >= 50) and 2 or 3
+    local now = reader and reader.now or FM.Now()
+    local demand = FM.ItemDemand(row.key, reader and reader.nowMinutes or Minutes(now))
+    local duration, why = FM.ListingLength(row.key, { n = stack, price = row.listAt or row.sell,
+        cost = (row.breakEven or row.minSell) * (1 - AH_CUT), commodity = stack > 1, perDay = demand.buyers.perDay,
+        usual = (UsualNow(row.key, now)) })
     local deposit = FM.Deposit(row.key, stack, duration)
     if not deposit then return end
-    row.depUnit, row.depHours = deposit / stack, duration == 2 and 8 or 24
+    row.depUnit, row.depHours, row.depWhy = deposit / stack, duration == 1 and 2 or 8, why
     AddLostDeposit(row)
 end
 
@@ -3315,8 +3371,8 @@ function FM.StartTrade(planOnly)
         out.setRows = rows
     end
 
-    -- Min item sell includes one lost deposit for a stack: 8h when 100+ units circulate in 24h, else 24h
-    -- (it may well not sell in 8h); measured or estimated by trade/Cost.lua
+    -- Min item sell includes one lost deposit for a stack, of the length the listing runs (AddDeposit); measured or
+    -- estimated by trade/Cost.lua
     local function Deposits()
         local seen = {}
         for _, list in ipairs({ out.crafts, out.vendor, out.flips, out.learn or {}, out.setRows }) do
@@ -4572,17 +4628,24 @@ function FM.SellListAt(key, p, own)
     return sell, src, usual, floor, days, why
 end
 
--- An item's usual listing length, the rule of Min. price (AddDeposit): 8h (index 2) when 100+ units circulate in 24h (C/24h =
--- the units sold per 12h x 2), else 24h (index 3). Second value the units sold per 12h (nil while not measured)
-function FM.SellDuration(key)
-    local rate = SoldLatest(key, Minutes(FM.Now()))
-    return (type(rate) == "number" and rate >= 50) and 2 or 3, rate
+-- The length of a listing of an item by the rule (FM.ListingLength; o without perDay: the item's buyers a day as of
+-- now; nil o: no listing, 8h), the units of it sold per 12h (nil while not measured; the rate behind C/24h, which the
+-- Auctions tab reads here) and why that length
+function FM.SellDuration(key, o)
+    local minutes = Minutes(FM.Now())
+    o = o or {}
+    if o.price and o.perDay == nil then o.perDay = FM.ItemDemand(key, minutes).buyers.perDay end
+    local duration, why = FM.ListingLength(key, o)
+    return duration, SoldLatest(key, minutes), why
 end
 
 -- The length the Sell tab starts an item's post with (FRV-599): Settings > Marketplace > "Sell tab length", on Automatic
--- the rule above. Only the Sell tab reads it: the plan, Min. price and Expected keep the rule. The same two values
+-- the rule above for o, the row's listing (FRV-828). Only the Sell tab reads it: the plan, Min. price and Expected do not
+-- follow the setting. The same three values; no why where the setting chose
 local SELL_LENGTH = { ["2"] = 1, ["8"] = 2, ["24"] = 3 }
-function FM.SellLength(key)
-    local duration, rate = FM.SellDuration(key)
-    return SELL_LENGTH[FM.GetSettings().tableSellLength] or duration, rate
+function FM.SellLength(key, o)
+    local duration, rate, why = FM.SellDuration(key, o)
+    local set = SELL_LENGTH[FM.GetSettings().tableSellLength]
+    if set then return set, rate end
+    return duration, rate, why
 end

@@ -398,5 +398,7 @@ H.test("post deposit: a commodity post nothing is known of pays the rule of its 
     local key = tostring(CLOTH)
     H.same({ FM.PostDeposit(key, 1, 2, "c", nil, LAST_FLOOR), FM.PostDeposit(key, 1, 2, "c", nil, CUT),
         FM.PostDeposit(key, 1, 2, "c") }, { 100, 50, 50 }, "FM.PostDeposit by the post's time; without one a post now")
-    H.eq(FM.PostDeposit(key, 1, 1, "c", nil, LAST_FLOOR), 25, "a 2h post before the change: a quarter of the 8h 1s")
+    H.same({ FM.PostDeposit(key, 1, 1, "c", nil, LAST_FLOOR), FM.PostDeposit(key, 1, 1, "c") }, { 100, 12 },
+        "a 2h post by the same rule: 1s before the change, 5% of the vendor price after it (FRV-827)")
+    H.eq(FM.PostDeposit(key, 1, nil, "c"), 12, "a post without a known length counts as 2h")
 end)

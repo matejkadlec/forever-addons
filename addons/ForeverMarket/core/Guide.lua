@@ -421,7 +421,7 @@ GUIDE.words = {
         text = "the usual price, the median of the daily low prices of the last 7 days (at least 3 of them; the tooltips say from how many when it is not all 7). Only with all 7 does Picks wait for a price under it to come back." },
     { id = "onAH", word = "On AH", text = "units listed in the latest snapshot or deep scan (yours in brackets)." },
     { id = "minPrice", word = "Min. price",
-        text = "the lowest price per unit that still pays, after the 5% AH cut and one lost deposit for a stack (8h when 100+ circulate in 24h, else 24h)." },
+        text = "the lowest price per unit that still pays, after the 5% AH cut and one lost deposit for a stack, of a 2h or an 8h listing, the one that leaves more (the row tooltip says which and why)." },
     { id = "maxMat", word = "Max mat buy",
         text = "the highest price for the main AH material that still leaves 10% profit (its icon shows which material)." },
     { id = "perAuction", word = "Sold per auction", text = "only stackable items can be sniped." },

@@ -14,8 +14,9 @@ local _, FM = ...
 --     Orange: the cheapest listing is under 80% of the usual price (the market is low today). A variant's:
 --     the same rule on the listings of that variant alone (FM.VariantPrice); with none, its usual price, else an
 --     estimate from the other variants (orange, the tooltip says so): never empty
---   * Length: 8h when 100+ units circulate in 24h, else 24h, or the one length of Settings > Marketplace > "Sell tab
---     length" (FM.SellLength, FRV-599); Deposit: the AH's calculator at the AH,
+--   * Length: 2h or 8h, the one that brings more for the row's units at List at (FM.ListingLength, FRV-828; the row
+--     tooltip says why), or the one length of Settings > Marketplace > "Sell tab length" (FM.SellLength, FRV-599). The
+--     bar's follows the row's (a check of the price can move it) until you choose one; Deposit: the AH's calculator at the AH,
 --     trade/Cost.lua's estimate away from it; You get: all units after the 5% cut; Profit: You get less the gold the
 --     units cost (FM.PaidBasis: your pool of the item, trade/Pool.lua; looted units cost nothing, FRV-395; red = a
 --     loss), for the share of units whose cost is known; "-" without one
@@ -73,8 +74,8 @@ local PRICE_NAME = "ForeverMarketSellPrice" -- MoneyInputFrameTemplate names its
 -- priceSet = the price was typed }); post = the post on its way; confirm = a post the server wants confirmed; armed =
 -- a "Post at <price>?" waiting for its second click; note = the bar's message ({ text, color, at }); bar = its frames;
 -- asked = this tab's last search ({ key, t, page = it is Blizzard's Sell page's }); await = a bag item selected, whose price
--- that page is asking for ({ id }); shown = what the bar last offered to post ({ id, price }); movedAt = an answer changed
--- that price; panel = the listings panel
+-- that page is asking for ({ id }); shown = what the bar last offered to post ({ id, price, duration }); movedAt = an
+-- answer changed that price or that length (moved: which); panel = the listings panel
 local S = { selected = nil, form = nil, post = nil, confirm = nil, armed = nil, note = nil, bar = nil, holdings = nil }
 FM.sellState = S -- for the tests
 
@@ -256,11 +257,6 @@ local function Deposit(key, units, duration, kind, loc)
         if ok and IsNumber(value) and value >= 0 then return math_floor(value + 0.5) end
     end
     if units < 1 or not FM.Deposit then return nil end
-    -- 2 hours (FRV-599): no rate of its own is measured, a quarter of the 8 hours' (as trade/Expected.lua's ListingDeposit)
-    if HOURS[duration] == 2 then
-        local eight = FM.Deposit(key, units, 2, kind)
-        return eight and math_max(kind == "i" and units or 1, math_floor(eight * 2 / 8)) or nil
-    end
     return FM.Deposit(key, units, duration, kind)
 end
 
@@ -275,29 +271,44 @@ local function ProfitOf(key, units, get)
     return math_floor(get * share - gold), known, gold
 end
 
--- One row: what you hold of an item (or of one variant of it) and what listing it pays
-local function Row(h)
+-- What one of these units cost you, as ProfitOf counts it (the average of those whose cost is known); nil when none is
+local function UnitCost(key, units)
+    local goldN, gold, freeN = FM.PaidBasis(key, units)
+    if goldN + freeN <= 0.0005 then return nil end
+    return gold / (goldN + freeN)
+end
+
+-- One row: what you hold of an item (or of one variant of it) and what listing it pays. listings: your auctions per item
+-- (FM.OwnListings), asked only for a variant
+local function Row(h, listings)
     local key = h.key
-    local p, at, listAt, src, usual, floor, usualDays, why, ownMin
+    local p, at, listAt, src, usual, floor, usualDays, why, ownMin, listed
     if h.variants then
         local price = FM.VariantPrice(key, h.bonus, AskedSince(key))
         p, at, listAt, src, usual, floor = price, price.at, price.listAt, price.src, price.usual, price.floor
         usualDays, why, ownMin = price.days, price.why, price.ownMin
+        -- the Length's rule counts the buyers of the item, all its variants together, and so your listed units: from your
+        -- auctions, as Picks counts them (a check of one variant tells nothing of the others, nor the item's last answer
+        -- or snapshot of what you posted or cancelled since)
+        local yours = listings()[key]
+        listed = yours and yours.n
     else
         p, at = PriceOf(key)
+        listed = p and p.own
         -- what you posted since the search that prices it (FRV-755)
         local own = FM.OwnCheapest(key, nil, at)
         listAt, src, usual, floor, usualDays, why = FM.SellListAt(key, p, own)
         ownMin = p and p.ownMin
         if own and not (IsNumber(ownMin) and ownMin <= own) then ownMin = own end
     end
-    local duration, rate = FM.SellLength(key)
     local kind = FM.SearchKind(key)
     local units = h.units
+    local duration, rate, lengthWhy = FM.SellLength(key, { n = units, price = listAt, cost = UnitCost(key, units),
+        listed = listed, commodity = kind == "c", kind = kind, usual = usual })
     local row = { id = h.id, key = key, sell = true, units = units, slots = h.slots, p = p, at = at, listAt = listAt, src = src,
         usual = usual, usualDays = usualDays, why = why, floor = floor, duration = duration, rate = rate, kind = kind, variants = h.variants, bonus = h.bonus,
         name = h.name, link = h.slots[1] and h.slots[1].link or nil }
-    row.ownMin = ownMin
+    row.ownMin, row.lengthWhy = ownMin, lengthWhy
     local _, sellable, sellableBags = FM.Owned(key)
     row.bank = math_max(0, (sellable or 0) - (sellableBags or 0))
     local cheapest = p and p.ladder and p.ladder[1] and p.ladder[1][1]
@@ -312,8 +323,12 @@ end
 
 -- The rows of the tab (ui/table/Rows.lua filters, searches and sorts them)
 function FM.SellTabRows()
-    local rows = {}
-    for _, h in pairs(Holdings()) do rows[#rows + 1] = Row(h) end
+    local rows, byKey = {}, nil
+    local function Listings() -- read once, when the first variant asks
+        byKey = byKey or FM.OwnListings()
+        return byKey
+    end
+    for _, h in pairs(Holdings()) do rows[#rows + 1] = Row(h, Listings) end
     return rows
 end
 
@@ -321,6 +336,11 @@ end
 
 local function Hours(duration)
     return (HOURS[duration] or "?") .. "h"
+end
+
+-- Why the row's Length is what it is
+local function LengthWhy(row)
+    return row.lengthWhy and FM.LengthWhy(row.duration, row.lengthWhy) or "Settings > Marketplace > Sell tab length"
 end
 
 -- The columns' width: the listings panel takes the rest of the window (FRV-734, ui/table/)
@@ -337,7 +357,7 @@ FM.SELL_COLUMNS = {
         width = 92, text = function(r)
             return Money(r.listAt, (r.low or r.estimate) and ORANGE or nil)
         end, sort = function(r) return r.listAt end },
-    { title = "Length", tip = "Length: 8h when 100+ units circulate in 24h, else 24h (the rule of Min. price), or the one length of Settings > Marketplace > Sell tab length. The bar below can change it for one post.", width = 64,
+    { title = "Length", tip = "Length: 2h or 8h, the one that leaves more: 2h when the margin is small against the deposit an unsold listing loses (the row tooltip says why), or the one length of Settings > Marketplace > Sell tab length. 24h only when you choose it. The bar below can change it for one post.", width = 64,
         text = function(r) return Hours(r.duration) end, sort = function(r) return HOURS[r.duration] end },
     { title = "Deposit", tip = "Deposit: what listing all units for that length costs, back when they sell (the AH's own calculator at the AH, an estimate away from it).",
         width = 80, text = function(r) return Money(r.deposit) end, sort = function(r) return r.deposit end },
@@ -440,7 +460,8 @@ function FM.SellTooltipLines(tip, row)
     if row.estimate then
         tip:AddLine(ORANGE .. EstimateWhy(row) .. ": the price is an estimate from the other variants, look at it before you post.|r", 1, 1, 1, true)
     end
-    for _, d in ipairs({ 2, 3 }) do
+    Line(tip, "Length", Hours(row.duration) .. GREY .. "  " .. LengthWhy(row) .. "|r")
+    for d = 1, 3 do
         Line(tip, "Deposit " .. Hours(d), Money(Deposit(row.key, row.units, d, row.kind, nil)))
     end
     Line(tip, "Sells in", (SellTime(row.units, row.rate) or (GREY .. "not measured yet|r"))
@@ -476,7 +497,7 @@ end
 
 local function RowOf(id)
     local h = Held(id)
-    return h and Row(h) or nil
+    return h and Row(h, FM.OwnListings) or nil
 end
 
 -- Whether a bag location still holds the item of key, with at least units at the AH (review round 4 of PR 100: an
@@ -528,7 +549,8 @@ local function MaxUnits(id, loc)
     return n
 end
 
--- The form of the selected row: all units, List at, its length; a price typed keeps (priceSet) until another row
+-- The form of the selected row: all units, List at, its length; a price typed (priceSet) and a length chosen (lengthSet)
+-- keep until another row
 local function FillForm(row)
     local form = S.form
     local length = FM.GetSettings().tableSellLength
@@ -537,7 +559,10 @@ local function FillForm(row)
         form = { id = row.id, key = row.key, units = math_min(row.units, MaxUnits(row.id, Location(row.id))), duration = row.duration }
         S.form = form
     elseif form.length ~= length then
-        form.duration, S.armed = row.duration, nil -- "Sell tab length" changed since (FRV-599): the new one
+        form.duration, form.lengthSet, S.armed = row.duration, nil, nil -- "Sell tab length" changed since (FRV-599): the new one
+        if S.shown then S.shown.duration = row.duration end -- your own change: Post does not wait for a look at it
+    elseif not form.lengthSet and form.duration ~= row.duration then
+        form.duration, S.armed = row.duration, nil -- the row's moved, with its price (FRV-828)
     end
     form.length = length
     -- a post waiting for its Confirm or the AH's answer: the bar shows exactly that post (review round 2 of PR 100: a
@@ -587,10 +612,12 @@ local function PostState()
     if not fighting and S.confirm and S.confirm.id == id then return "confirm", "Confirm", "The AH asks to confirm this post: click Confirm." end
     local form = FillForm(row)
     local age = FreshAge(id)
-    -- an answer changed the price the button offered: a click meant for the old one posts nothing
+    -- an answer changed the price or the length the button offered: a click meant for the old one posts nothing
     local shown = S.shown
-    if shown and shown.id == id and shown.price ~= form.price and not form.priceSet then
-        S.shown, S.movedAt = nil, GetTime()
+    local moved = shown and shown.id == id and (shown.price ~= form.price and not form.priceSet and "price"
+        or shown.duration ~= form.duration and not form.lengthSet and "length")
+    if moved then
+        S.shown, S.movedAt, S.moved = nil, GetTime(), moved
         if C_Timer and C_Timer.After then C_Timer.After(MOVED_WAIT, function() FM.SellUpdateBar() end) end
     end
     if not age then
@@ -610,7 +637,7 @@ local function PostState()
     if ah and ah.IsThrottledMessageSystemReady and not ah.IsThrottledMessageSystemReady() then
         return "off", "Post", "The AH is busy (its throttle): a moment."
     end
-    if S.movedAt and GetTime() - S.movedAt < MOVED_WAIT then return "off", "Post", "The price just changed: look at it." end
+    if S.movedAt and GetTime() - S.movedAt < MOVED_WAIT then return "off", "Post", "The " .. S.moved .. " just changed: look at it." end
     local units, price, duration = form.units or 0, form.price or 0, form.duration
     local loc = Location(id)
     local kind = Kind(key, loc)
@@ -800,7 +827,7 @@ local function UpdateBar()
     if FM.MoneyInput then FM.MoneyInput.Enabled(bar.price, open) end
     if bar.length.GenerateMenu then bar.length:GenerateMenu() end
     local kind, label, why = PostState()
-    S.shown = form and (kind == "post" or kind == "armed") and { id = id, price = form.price } or nil
+    S.shown = form and (kind == "post" or kind == "armed") and { id = id, price = form.price, duration = form.duration } or nil
     UpdatePanel(row, form)
     bar.post:SetText(label)
     bar.post:SetEnabled(kind ~= "off")
@@ -1147,7 +1174,7 @@ function FM.SellCreateBar(f, geo)
             local function IsSelected(d) return S.form ~= nil and S.form.duration == d end
             local function SetSelected(d)
                 if not S.form then return end
-                S.form.duration = d
+                S.form.duration, S.form.lengthSet = d, true
                 S.armed = nil
                 UpdateBar()
             end
@@ -1213,7 +1240,11 @@ function FM.SellCreateBar(f, geo)
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(price) or {}) do
         Tip(box, "Price", "The price per unit: List at by default, and again after every check of the price until you type one.", "shift")
     end
-    Tip(length, "Length", "How long the auction runs: 8h when 100+ units circulate in 24h, else 24h, or the one length of Settings > Marketplace > Sell tab length (the row's Length). A longer one costs a higher deposit.", "shift")
+    Tip(length, "Length", function()
+        local row = S.form and RowOf(S.form.id)
+        return "How long the auction runs: the row's Length until you choose one here. A longer one costs a higher deposit."
+            .. (row and ("\n" .. Hours(row.duration) .. ": " .. LengthWhy(row)) or "")
+    end, "shift")
     Tip(post, "Post", "Posts the selected row at the AH with these units, price and length. It needs a price checked within the last minute: until then the button reads Check price. Never in combat. A price under half the cheapest listing, or an estimate you did not change, asks once more; a single item under 1s and a price under what a vendor pays are refused.", "hover")
     bar:Hide()
     S.bar = bar

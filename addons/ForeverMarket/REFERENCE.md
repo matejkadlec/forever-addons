@@ -461,14 +461,15 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     counted, 1.35) and one with your crafts of it (how many, the newest and its
     materials' basis per unit)
   * **Deposit** (the Shift note; `FM.Deposit`, also Picks' Expected and the tabs' deposits), the rule since 1.58 (FRV-216, from the real deposits of the maintainer's
-    sale mails): a share of the vendor sell price, 20% for 8h and 60% for 24h. A commodity pays for the whole post,
+    sale mails): a share of the vendor sell price, 5% for 2h (1.216, FRV-827; a quarter of the 8h one until then), 20% for
+    8h and 60% for 24h. A commodity pays for the whole post,
     max(1c, share x price x units) (one Mageweave Cloth, vendor price 2s 50c: 50c for 8h). A post made before
     2026-11-18 06:11 CET paid at least 1s, and its estimate keeps that 1s (1.76.0, FRV-242: the AH stopped taking it
     between a post of 2026-11-17 22:29 CET and one of 11-18 06:11 CET; Medium Leather, vendor price 50c, paid 1s up to
     10 units for 8h then); an item that does not stack goes up one auction per unit, and each pays its share rounded
     down, at least 1c and without the 1s floor (a Light Leather Reagent Bag of 1s: 20c; until 1.57 the estimate was 1s
     per such auction). `C_AuctionHouse.CalculateCommodityDeposit` gives the rate of the stackable items in your bags
-    whenever the AH opens (once a week, `R.deposits[key][2|3] = { rate, floor }`: the answer per unit and the answer
+    whenever the AH opens (once a week, `R.deposits[key][1|2|3] = { rate, floor }`, 1 = 2h since 1.216: the answer per unit and the answer
     for one unit, which no post of the item pays less than; the calculator never added the 1s, it answers 50c for one
     Mageweave Cloth, and until 1.75 the estimate raised that to 1s). The vendor price and the stack size come
     from the client, which only answers for items it has loaded: both are kept once known (`R.facts[key]` =
@@ -3643,10 +3644,25 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   empty. Until 1.45 the list price was 1c under the wall, so thin levels stayed under it (Recipe: Cleric's Elixir,
   2026-11-25: "buy 2 up to 1g 04s, list at 1g 30s" over the listings at 1g 05s 09c and 1g 10s 98c). Until 1.8 a flip
   had to be listed under 70% of the usual price, which almost never happened.
-* **Min. price** (Craft, Flip; Vendor until 1.88; 1.13, until 1.14 "Min item sell") includes one lost deposit per unit for listing a stack: the 8h deposit
-  when 100+ units circulate in 24h (the C/24h column; 1.17, before: 200+), else (or unknown) the 24h one, since a slow item may not sell in 8h;
-  the tooltip line says which and why
-  (`row.depUnit`, `row.depHours`; deposits from trade/Cost.lua). Before 1.13 only Picks counted deposits.
+* **Min. price** (Craft, Flip; Vendor until 1.88; 1.13, until 1.14 "Min item sell") includes one lost deposit per unit for listing a stack: of the length
+  the listing runs, 2h or 8h (**Listing length**, below), for one stack at the row's List at and the cost Min. price covers;
+  the tooltip line says which and why ("incl. a lost 2h deposit (10c per unit; the margin of 1s 20c is under 5.4 x the 8h
+  deposit of 40c)")
+  (`row.depUnit`, `row.depHours`, `row.depWhy`; deposits from trade/Cost.lua). Until 1.215 it was the 8h deposit when 100+
+  units circulate in 24h, else the 24h one. Before 1.13 only Picks counted deposits.
+* **Listing length** (1.216, FRV-828, measured in FRV-803 on the maintainer's posts; `FM.ListingLength` in trade/Calc.lua, one
+  rule for the Sell tab's Length, Min. price and the Expected result's waiting units): 2 or 8 hours, the one that brings more per
+  unit, E(L) = q(L) x m - (1 - q(L)) x d(L), as much from both 8h:
+  * q(8h) = the share of one 8h listing that sells (`FM.SellShare`); q(2h) = 0.8 x that for an item sold per auction, 0.75 x
+    for a commodity (`FM.SELL_2H`): 82% of an 8h item post's sales come in its first 2 hours, a commodity's 79% per post and
+    66% per unit
+  * m = the price after the 5% cut less what the unit cost; its vendor price where that is not known (a looted unit's 0 is known)
+  * d = the deposit of the length (`FM.Deposit`)
+  * So 2h wins while m is under (0.75 - 0.8 q) / (0.2 q) times the 8h deposit: 14.75 times at q = 20%, 5.4 at 40%, 2.25 at
+    60%, 0.17 at 90%; a commodity (0.75 - 0.8125 q) / (0.25 q)
+  * No price, no buyers known (and no listings of yours that tell the share) or no deposit: 8h
+  * 24h never comes out: of what 24h posts sold, 83% sold within 8 hours, and each further sale costs about 2.2 times the
+    item's vendor price in lost deposits. It stays a choice by hand (the bar's Length, "Sell tab length")
 * **C/8h** and **C/24h** (1.16, until then one "Circ. 12h" column) come from the deep scan diffs (intervals up to
   8h, at least 2h covered): units that left the AH before their time ran out, bought or taken down (Forever hides
   sellers, so both look the same). One measured rate shown over both listing durations, so a row says straight away
@@ -5026,16 +5042,17 @@ them).
     variant the search's first part did not show, from that part's last price up. An auction of yours with a bid price
     alone counts for nothing.
     Orange: the cheapest listing is under 80% of the usual price (the market is low today)
-  * Length = the rule of Min. price (`FM.SellDuration`): 8h when 100+ units circulate in 24h (C/24h), else 24h; or the
+  * Length = 2h or 8h by the rule Listing length (1.216, FRV-828; until then 8h when 100+ units circulate in 24h, else 24h)
+    for the row's units at List at, with what they cost you and your units already listed (an "of the ..." variant's: your auctions of all
+    the item's variants, as its buyers are; `FM.OwnListings`); or the
     one length of Settings > Marketplace > "Sell tab length" for every item (`tableSellLength`, `FM.SellLength`, 1.180,
     FRV-599: Automatic, the default, or 2, 8 or 24 hours). Only the Sell tab reads it: Min. price, the plan and Expected
-    keep the rule
+    do not follow the setting
   * Deposit: the AH's calculator at the AH (`CalculateCommodityDeposit` for a commodity, `CalculateItemDeposit` of one
-    auction times the units for an item sold per auction, FRV-234), else the estimate of `trade/Cost.lua` (2 hours: a quarter of
-    the 8 hours' estimate)
+    auction times the units for an item sold per auction, FRV-234), else the estimate of `trade/Cost.lua`
 * **Row tooltip:** the bank's units ("+40 in the bank"; the bags' are the Units column's, 1.152, FRV-551), the price levels of others now, the usual price, your cheapest auction,
   the units of others at or under your price, where the prices come from (a search n ago, or the latest snapshot),
-  List at and why, the deposit for 8h and 24h, how long the units take to sell at the measured rate ("about 6h at 40
+  List at and why, Length and why, the deposit for 2h, 8h and 24h, how long the units take to sell at the measured rate ("about 6h at 40
   per 12h"), what your last listings of it sold ("Your last 6 listings: 41 of 60 sold (68%)", 1.124, FRV-442, as in
   the item tooltip) and Profit (You get is the column's since 1.152). Click: select it for the post bar; Shift+click: link to chat; Ctrl+Alt+click: sticky;
   right-click: the menu (Watch item price..., Add to Favorites, Ignore, Show price history; no Snipe)
@@ -5061,7 +5078,8 @@ them).
   (gold / silver / copper, List at by default and again after every check of the price until you type one or click a
   listing; until 1.192 the price the bar itself had written counted as typed and stayed. An answer that moves the price Post
   offers keeps it off for half a second), Length
-  (8 / 24 / 2 hours, the row's Length first) and one button that always sits in the same place. Its second line: what
+  (8 / 24 / 2 hours; the row's Length, also when a check of the price moves it, until you choose one; a length that moves
+  under the button keeps Post off for half a second as a price does) and one button that always sits in the same place. Its second line: what
   the button does or what the last post did (8 s), and right of it **Deposit**, **You get** and **Profit** for the
   units, price and length the bar holds, by the columns' rules (so they are the row's while nothing is typed): You get =
   units x price after the 5% cut, Profit = You get less what those units cost, green or red, "-" while no cost is known
@@ -5665,7 +5683,7 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
     listing that sells (the Listings rule, `FM.SellShare`, of all its units for sale), then over 3 listings: q x (price
     after the 5% cut - what it cost) - (1 - q) x the deposit of the listing, each next listing reached by (1 - q) x 0.85
     at 95% of the price before. A running unit starts at its auction's price; a waiting one at 95% of the item's
-    newest post, 0.85 x two listings. It can be negative (a unit listed under its cost)
+    newest post, 0.85 x two listings, with the deposit of the length the rule gives it at that price (Listing length). It can be negative (a unit listed under its cost)
   * "Ignore non-profit purchases" leaves out the share of the waiting units that is your own use
   * Saved once a day per character (`R.expected[char]`: `stamp,own,all,ownIgnore,allIgnore[,b]`, replaced by every
     reading of the day, never by one marked `x`; 800 days), so the past keeps the market of its day; a day without a
@@ -6075,8 +6093,7 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
   * paid over the usual price: unit price over the usual price before the purchase + 10% (normal noise), times
     the units
   * expired deposit: the mail's share of the deposit of the post it belongs to (a post that ended by then, of at
-    least the mail's units first, then the end nearest to the mail; measured or estimated, 2h = a quarter of the
-    8h deposit)
+    least the mail's units first, then the end nearest to the mail; measured or estimated)
 * Readings (`R.worth`): 40 s after login, every 15 minutes (at most every 10), when the AH, mailbox, bank, a vendor
   or a trade closes and at logout; about one line per hour (the first reading that saw something new stays as its own
   line, readings of the same minute keep the order they were saved in). The last dot always uses a reading of right

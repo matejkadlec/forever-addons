@@ -138,8 +138,8 @@ FM.DEFAULTS = {
     tableShiftTips = false, -- market table: tooltips of its inputs, dropdowns and checkboxes only while Shift is held
                             -- (FRV-155, FRV-186); false = all on plain hover, the default since FRV-604 (true until 1.163;
                             -- a saved true stays)
-    tableSellLength = "auto", -- "Sell tab length" (FRV-599): what the Sell tab's Length starts at, "auto" (8 hours for an
-                              -- item that sells fast, else 24; FM.SellLength), "2", "8" or "24" hours
+    tableSellLength = "auto", -- "Sell tab length" (FRV-599): what the Sell tab's Length starts at, "auto" (2 or 8 hours by
+                              -- the rule of FM.ListingLength; FM.SellLength), "2", "8" or "24" hours
     -- Settings > Tooltips (FRV-546): the marketplace's row tooltips, account-wide (ui/RowTips.lua FM.RowTipView)
     rowTips = true, -- "Enable row tooltips": off, no row tooltip on any tab (a sticky window still opens)
     rowTipSections = {}, -- [tabId][sectionId] = true / false: only the switches you changed; a missing one reads the

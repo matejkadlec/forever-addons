@@ -30,9 +30,10 @@ local _, FM = ...
 --             lines before 1.15.5 have no character: each is read as its writer's (FM.BuyOwner, core/Store.lua,
 --             FRV-230; for every character until 1.63); mended once from your AH mail
 --             (1.36.3, FRV-102: r.buysRepair, r.buysRepaired)
--- R.deposits [key] = { t = seconds, [2] = { rate, floor }, [3] = { rate, floor } }  (duration 2 = 8h, 3 = 24h;
---             rate = the calculator's answer per unit, floor = its answer for one unit: the least a post of the item
---             pays, the share of one unit and never the AH's old 1s, which the calculator never added)
+-- R.deposits [key] = { t = seconds, [1] = { rate, floor }, [2] = ..., [3] = ... }  (duration 1 = 2h, 2 = 8h, 3 = 24h;
+--             an entry measured before 1.216 has no [1]; rate = the calculator's answer per unit, floor = its answer
+--             for one unit: the least a post of the item pays, the share of one unit and never the AH's old 1s, which
+--             the calculator never added)
 -- R.facts    [key] = "sell:stack"  what a vendor pays for one unit and how many stack, as the client last told
 --             (either part empty while unknown; FRV-216)
 
@@ -53,8 +54,8 @@ local PAID_DAYS = 30 -- your latest purchases (FM.BoughtUnit, FM.LastBought) loo
 local PENDING_AGE = 60     -- a confirm without the server's answer after this is dropped
 local MEASURE_AGE = 7 * 86400 -- deposits are measured again after a week
 local PROBE = 1000         -- units for the per unit rate (far above any floor)
-local DURATIONS = { 2, 3 } -- 8h, 24h on Forever (1 = 2h)
-local DEPOSIT_PERCENT = { [2] = 20, [3] = 60 } -- of the vendor sell price per unit and duration
+local DURATIONS = { 1, 2, 3 } -- 2h, 8h, 24h on Forever
+local DEPOSIT_PERCENT = { 5, 20, 60 } -- of the vendor sell price per unit and duration (2h: FRV-827)
 local DEPOSIT_FLOOR = 100 -- 1s: the least a commodity post paid before FLOOR_UNTIL
 local DEPOSIT_LEAST = 1 -- 1c: the least a commodity post pays since
 -- 2026-11-18 06:11 CET (05:11 UTC): the first post seen without the 1s floor (FRV-242; the last one seen with it was
@@ -740,8 +741,8 @@ function FM.DepositsPending()
     return false
 end
 
--- Deposit of one post of n units for a duration index (2 = 8h, 3 = 24h); nil while the item's vendor price is not
--- known (the client is asked then). kind = the post's kind when it is known ("c" a commodity, "i" or "b" single
+-- Deposit of one post of n units for a duration index (1 = 2h, 2 = 8h, 3 = 24h); nil while the item's vendor price is
+-- not known (the client is asked then). kind = the post's kind when it is known ("c" a commodity, "i" or "b" single
 -- auctions; R.posts keeps it), else the item's stack size decides. t = when the post was made (nil: a post now).
 --   * single auctions (an item that does not stack): each unit pays its share of the vendor price, at least 1c
 --   * a commodity: its rate as measured at the AH, else its share of the vendor price, times n, at least 1c for the
@@ -1167,9 +1168,9 @@ function FM.CostInfo(key)
         elseif vendorFloor then
             info.floor, info.floorKind = vendorFloor, "vendor"
         end
-        for _, d in ipairs(DURATIONS) do
+        for d, name in pairs({ [2] = "deposit8", [3] = "deposit24" }) do
             local deposit = FM.Deposit(key, info.n, d)
-            if deposit then info["deposit" .. (d == 2 and 8 or 24)] = deposit / info.n end
+            if deposit then info[name] = deposit / info.n end
         end
     else
         local unit, qty, t = FM.LastBought(key)

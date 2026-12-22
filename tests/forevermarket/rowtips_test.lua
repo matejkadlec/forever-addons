@@ -423,6 +423,17 @@ H.test("row tooltips: a pick into a risen market keeps the lost deposit in its b
     H.eq(text:find(want, 1, true) ~= nil, true, want .. " in " .. text)
 end)
 
+H.test("row tooltips: Min. price names its lost deposit's length and why (FRV-828)", function()
+    local FM = Load()
+    local why = { margin = 120, d8 = 40, factor = 5.375, share = 0.4 }
+    local function Note(row) return Uncolored(FM.TipDepNote(row)) end
+    H.eq(Note({ depUnit = 10, depHours = 2, depWhy = why }), ", incl. a lost 2h deposit (" .. Uncolored(FM.MoneyShort(10))
+        .. " per unit; the margin of 1s 20c is under 5.4 x the 8h deposit of 40c)", "2h")
+    H.eq(Note({ depUnit = 40, depHours = 8, depWhy = { missing = "share" } }), ", incl. a lost 8h deposit ("
+        .. Uncolored(FM.MoneyShort(40)) .. " per unit; its buyers are not known yet)", "8h, nothing measured")
+    H.eq(Note({}), "", "no deposit known: no note")
+end)
+
 H.test("row tooltips: Last 3 days says so where it is not the list price's range (FRV-783)", function()
     local FM = Load()
     local function Last(change)
