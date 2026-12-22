@@ -23,7 +23,7 @@ local _, FM = ...
 --     waiting for the next look at your auctions: of an auction the newest list still shows running with one unit, or
 --     the first auction of an item posted since that list. A commodity auction with more units tells no amount: the list
 --     or the mail has to
--- An ocancel is a cancel of yours since FRV-826: until 1.214.0 every sale and expiry while you were online was logged as
+-- An ocancel is a cancel of yours since FRV-826: until 1.215.0 every sale and expiry while you were online was logged as
 -- one as well, so most posts counted as cancelled; FM.RepairCancels (scan/Ledger.lua) mended those lines
 -- The rules stay as they are after FRV-108 and FRV-109: they cost nothing when the lines are right. As the Profit tab
 -- and Picks' pace before 1.40 (FRV-109): an osold line without "s" (an auction that was merely gone from a list) of an

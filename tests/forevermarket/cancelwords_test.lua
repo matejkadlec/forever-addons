@@ -200,7 +200,7 @@ H.test("your listings now: an auction the AH said ran out is not listed any more
     H.eq(FM.OwnListings()[tostring(CLOTH)].n, 10, "the other alone, before a read")
 end)
 
--- A log of 1.88 to 1.214.0: a post of 5 swords 2 days ago, two sold within the first hour and one cancelled 5 hours later
+-- A log of 1.88 to 1.215.0: a post of 5 swords 2 days ago, two sold within the first hour and one cancelled 5 hours later
 -- (the AH's words next to the first two), a post of 6 cloth 1 day ago sold out in an hour
 local function OldLog(r)
     local function Line(list, ...) r[list][#r[list] + 1] = table.concat({ ... }, ",") end

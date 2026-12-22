@@ -183,7 +183,7 @@ end
 
 -- Farm's third source (FRV-699, trade/FarmPlayers.lua): greyed without the AddOn, and why
 local function DropTablesTip()
-    local text = "On (the default): until you have killed a mob 20 times, Farm takes its coins and drops from the kills other players sent to Forever Drop Tables, and its skin until you have 5 of your own; Conf. says \"Players\" there. Learn says how likely a pattern that only drops is, and how long one takes. Off: Questie's drop rates and your averages, and no chances on Learn, as without that AddOn. A change counts at the next Refresh of Farm, on Learn at once."
+    local text = "On (the default): until you have killed a mob 20 times, Farm takes its coins and drops from the kills other players sent to Forever Drop Tables, and its skin until you have 5 of your own; Conf. says \"Players\" there. Learn says how likely a pattern that only drops is, and how long one takes; the row tooltips of Items say which mobs drop an item. Off: Questie's drop rates and your averages, no chances on Learn and no mobs on Items, as without that AddOn. A change counts at the next Refresh of Farm, on Learn and Items at once."
     if FM.FarmPlayersInstalled() then return text end
     return FM.FARM_PLAYERS_MISSING .. "\n\n" .. text
 end

@@ -26,7 +26,7 @@ local _, FM = ...
 --                     (AUCTION_CANCELED): prev = the list that had it, or its post's time; the auction leaves that list.
 --                     Since 1.91.3 (FRV-315) the first read after it takes the units its new sold rows hold (bought
 --                     before the cancel) off that line's qty, rewritten in place. The client fires that event for a
---                     sale and an expiry too: until 1.214.0 each of them was logged as a cancel; since then the AH's
+--                     sale and an expiry too: until 1.215.0 each of them was logged as a cancel; since then the AH's
 --                     own word next to it (nsold, nexpired) tells them apart, and FM.RepairCancels mended the older
 --                     lines once (FRV-826)
 --                     ogone = vanished while you were away and could have expired: the mail tells which
@@ -1308,7 +1308,7 @@ function FM.RepairMailLog(r)
     return result
 end
 
--- Once per realm bucket (r.cancelsRepair, FRV-826): the cancel lines of 1.88 to 1.214.0, which logged each sale and
+-- Once per realm bucket (r.cancelsRepair, FRV-826): the cancel lines of 1.88 to 1.215.0, which logged each sale and
 -- expiry of an auction while you were online as a cancel (see AUCTION_CANCELED above). Each word of the AH (nsold,
 -- nexpired) takes one cancel line of its auction within WORD_MINUTES, one of its own minute first and the line logged
 -- first: that line becomes the sale of an auction of one unit (osold) or the end of one that ran out (ogone), or it goes:

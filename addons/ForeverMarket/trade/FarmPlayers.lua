@@ -12,8 +12,9 @@ local _, FM = ...
 --   * every field is checked: another layout, a field that is missing or of another type gives nothing, and Farm's row is
 --     the estimate it is without the AddOn
 --   * the other way round (FRV-799): FM.FarmPlayersItem(key), the mobs that dropped an item and its chance on each, for
---     Learn's dropped patterns. All group sizes count there: one corpse holds one pattern, whoever takes it. Its table
---     mobs ([NPC ID] = what GetMob returns) says which mobs there are; it is read once a session, in slices
+--     Learn's dropped patterns and the row tooltips of Items (FRV-800, FM.ItemDrops). All group sizes count there: one
+--     corpse holds one pattern, whoever takes it. Its table mobs ([NPC ID] = what GetMob returns) says which mobs there
+--     are; it is read once a session, in slices
 -- trade/Farm.lua decides where they count: after your own 20 kills or 5 skins, before Questie's rates and the averages.
 
 local type = type

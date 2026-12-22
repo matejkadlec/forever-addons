@@ -1592,8 +1592,8 @@ function FM.ComputeFarm(onDone)
 
     -- 3. what the mobs are worth: with Questie's map those of the areas, and of the others only a dungeon's get a row (the
     -- Dungeons checkbox) and an elite with a route (the Elites checkbox, FRV-703); without it each one a row, as before the
-    -- areas: the ones with enough drop value or 5 kills of yours, and the beasts known for their leather, for a skinner (FRV-300: Questie
-    -- rates no drop of a Devilsaur)
+    -- areas: the ones with enough drop value or 5 kills of yours, and for a skinner the beasts known for their leather
+    -- (FRV-300: Questie rates no drop of a Devilsaur) and those that can be skinned (FRV-838)
     local function ReadMobs(next_)
         local candidates, seen = {}, {}
         local function Add(id)
@@ -1611,6 +1611,11 @@ function FM.ComputeFarm(onDone)
                 if id and FM.FarmKills(mob) >= OWN_COINS_FROM then Add(id) end -- (whatever its rated drops are worth, FRV-741)
             end
             for id in pairs(knownSkin) do Add(id) end
+            -- for a skinner the beasts that can be skinned too, whatever Questie rates their drops (FRV-838): a dungeon's is
+            -- worth the skin of its level, and nothing else lists it
+            for id in pairs(skinSkill > 0 and beastRated or {}) do
+                if not noSkin[id] then Add(id) end
+            end
         end
         local from, to = mapped and 0.8 or 0.5, mapped and 0.95 or 1
         local start = players and (from + to) / 2 or from

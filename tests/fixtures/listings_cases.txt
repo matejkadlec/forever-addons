@@ -227,7 +227,7 @@ expect 2997 1 sold 0 expired 0 cancelled 0 open 1
 proven 2998 1 1 sold72 1 pace 12
 
 case sales-and-expiries-logged-as-cancels
-# FRV-826: until 1.214.0 each sale and expiry while online left a cancel line next to the AH's word. 3 boots, the first
+# FRV-826: until 1.215.0 each sale and expiry while online left a cancel line next to the AH's word. 3 boots, the first
 # two sold (the word before and after the line), the third cancelled; 21 sold in two parts; 10 that ran out; 15 of which
 # some sold a minute before the cancel of the rest: one word takes one line, the one of its own minute first
 post 600 880 3 1000 8 i b1

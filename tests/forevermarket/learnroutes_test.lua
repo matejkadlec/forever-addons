@@ -18,6 +18,8 @@
 --   * Track leads to the first mob's spot; without QuestieDB nothing changes
 --   * with other players' counts (FRV-799, trade/FarmPlayers.lua) Learn shows the mobs they saw drop it first, the best
 --     chance on top, with "1 in N kills", the corpses it rests on and the time for one; Picks' words stay QuestieDB's
+--   * the row tooltips of Items (FRV-800, FM.ItemDrops): the three best mobs with a chance and how many others have one, over
+--     20 mobs "drops widely"; nothing for an item without a mob with a chance
 
 local H = require("harness")
 
@@ -477,6 +479,52 @@ H.test("drop chances: Track leads to the likeliest mob, to QuestieDB's while tha
     FM, env = Load({ qdb = Qdb({ npcDrops = { 3 } }, npcs), names = names, players = { [1763] = Dropped("Gilnid", 100, 5) } })
     Pass(FM, env, PRICES)
     H.eq(FM.TrackTarget(CHEST).npc, "Flesh Eater", "Gilnid stands in a dungeon")
+end)
+
+---------------------------------------------------------------- the row tooltips of Items (FRV-800)
+
+-- FM.ItemDrops as text: { "name, zone chance/corpses", ..., more = N, widely = N }
+local function ItemDrops(FM, key)
+    local drops = FM.ItemDrops(key)
+    if not drops then return nil end
+    local out = { more = drops.more, widely = drops.widely }
+    for i, m in ipairs(drops.list) do out[i] = string.format("%s, %s %.3f/%d", m.name, tostring(m.zone), m.chance, m.corpses) end
+    return out
+end
+
+H.test("item drops: the mobs with a chance in its order, under the floors none, nothing without the counts", function()
+    local npcs = { [3] = GHOUL, [9] = { name = "Wolf", spawns = { [40] = { { 5, 6 } } } }, [10] = { name = "No Zone", spawns = { [77] = { { 5, 6 } } } } }
+    local key = tostring(CHEST_PLANS)
+    local players = { [3] = Dropped("English Ghoul", 100, 5), [9] = Dropped("Wolf", 100, 10), [4] = Dropped("Few Corpses", 19, 9), [5] = Dropped("Seen Twice", 100, 2) }
+    local FM, env = Load({ qdb = Qdb({}, npcs), players = players })
+    H.same(ItemDrops(FM, key), { "Wolf, Westfall 0.100/100", "Flesh Eater, Duskwood 0.050/100", more = 0 }, "QuestieDB's names, the best first")
+    H.eq(FM.ItemDrops("2840"), nil, "an item nobody saw drop")
+    FM.GetSettings().farmDropTables = false
+    H.eq(FM.ItemDrops(key), nil, "the setting off")
+    FM.GetSettings().farmDropTables = true
+    env.DropTablesData = nil
+    H.eq(FM.ItemDrops(key), nil, "without the AddOn")
+    FM = Load({ qdb = Qdb({}, npcs), players = { [4] = players[4], [5] = players[5] } })
+    H.eq(FM.ItemDrops(key), nil, "only mobs under the floors: nothing")
+    -- a name or a zone one source lacks is the other's
+    players = { [10] = Dropped("No Zone", 100, 10, 5040), [51] = Dropped("New Mob", 100, 9, 5010), [52] = Dropped(nil, 100, 8) }
+    FM = Load({ qdb = Qdb({}, npcs), players = players })
+    H.same(ItemDrops(FM, key), { "No Zone, Westfall 0.100/100", "New Mob, Duskwood 0.090/100", "NPC 52, nil 0.080/100", more = 0 }, "the counts' map and name")
+    FM = Load({ players = players })
+    H.same(ItemDrops(FM, key), { "No Zone, Westfall 0.100/100", "New Mob, Duskwood 0.090/100", "NPC 52, nil 0.080/100", more = 0 }, "without QuestieDB")
+end)
+
+H.test("item drops: three mobs and how many more, one of a name and zone once, over 20 mobs widely", function()
+    local players = {}
+    for id = 1, 20 do players[id] = Dropped("Mob " .. id, 100, id <= 5 and 50 - id or 1, 5040) end
+    players[2].name = "Mob 1"
+    local FM = Load({ players = players })
+    local key = tostring(CHEST_PLANS)
+    H.same(ItemDrops(FM, key), { "Mob 1, Westfall 0.490/100", "Mob 3, Westfall 0.470/100", "Mob 4, Westfall 0.460/100", more = 1 },
+        "20 mobs: Mob 1 once, Mob 5 is the one more; the 15 without a chance are not counted")
+    players[21] = Dropped("Mob 21", 100, 1, 5040)
+    FM = Load({ players = players })
+    H.same(ItemDrops(FM, key), { "Mob 1, Westfall 0.490/100", "Mob 3, Westfall 0.470/100", "Mob 4, Westfall 0.460/100", more = 0, widely = 21 }, "21: widely")
 end)
 
 ---------------------------------------------------------------- Picks' reasons

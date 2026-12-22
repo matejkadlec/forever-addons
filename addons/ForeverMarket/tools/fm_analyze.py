@@ -182,13 +182,13 @@ def fix_text(s):
         return s
 
 
-# --------------------------------------------------------------------------- the cancel lines of 1.88 to 1.214.0
+# --------------------------------------------------------------------------- the cancel lines of 1.88 to 1.215.0
 CANCELS_REPAIR = 1  # the AddOn's mark of a mended log (R.cancelsRepair)
 
 
 def mend_cancels(r):
     """A realm's R.events as the AddOn's one-time repair leaves it (FM.RepairCancels in scan/Ledger.lua, FRV-826): until
-    1.214.0 every sale and expiry of an auction while you were online was logged as a cancel too. Each word of the AH
+    1.215.0 every sale and expiry of an auction while you were online was logged as a cancel too. Each word of the AH
     (nsold, nexpired) takes one ocancel line of its auction in its minute, else the next one: that line becomes the sale
     of an auction of one unit (osold), the end of one that ran out (ogone), or goes (a stack's sale, one another line
     tells of). A file the AddOn mended already is left as it is. Returns (events, sold, gone, dropped, kept)"""
@@ -6044,9 +6044,9 @@ def cmd_weeks(m, args):
             band = next(name for name, lo, hi in FALL_BANDS if lo <= f['depth'] < hi)
             cells.setdefault((band, f['usual'] >= WEEKS_DEAR), []).append(f['back'])
     print('\n== Falls: %d of %d crafted items that are no stacks' % (falls, items))
-    _say('A fall under %.0f%% of the usual price (the median of the daily average lows of the %d days before) after it '
-         'stood there at most %d hours before; its depth is the lowest price of its first %d hours. Back: at %.0f%% '
-         'again.' % (100 * FALL_LINE, USUAL_DAYS, FALL_STOOD_H, FALL_DEPTH_H, 100 * FALL_LINE))
+    _say('A fall under %.0f%% of the usual price (the median of the daily average lows of the %d days before; a day not '
+         'rolled up yet, as the newest 3 of a file, has the median of its records) after it stood there at most %d hours '
+         'before; its depth is the lowest price of its first %d hours. Back: at %.0f%% again.' % (100 * FALL_LINE, USUAL_DAYS, FALL_STOOD_H, FALL_DEPTH_H, 100 * FALL_LINE))
     out = []
     for band, _, _ in FALL_BANDS:
         for dear in (False, True):

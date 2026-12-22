@@ -1658,7 +1658,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       hour, an elite 25); never over what its spawn points give ("at 24 kills an hour, all its spawn points give"). "a
       dungeon mob" and "a rare or a boss" have no time: Farm has no pace for them. The counts' credit is the last line
     * Track leads to the first of these mobs when its spot is known, else as before
-    * Nothing else reads it: the way itself (`route.sources`, `route.where`), Picks and its reasons, Learn's order and
+    * The row tooltips of Items read the same chances (1.215, Items tab below), nothing else: the way itself (`route.sources`, `route.where`), Picks and its reasons, Learn's order and
       every plan are as without the counts. A change of the setting counts at once. A recipe QuestieDB knows no source of
       gets no row from the counts
   * QuestieDB (`LibQuestieDB`, the database Questie installs, contract 3) is read once per session in slices, the
@@ -2269,7 +2269,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     came back: an `ocancel`, else the expiry mail of its end (its count, sent within 25 minutes of the end), else an
     `ogone`; none of them and the post is over (its character's auction list was read after its end: before that it
     still counts as running): sold out; still running, the larger of what its lists saw sell (its `opart` units and,
-    since 1.214.2, FRV-826, its sold rows, each once) and its purchase entries, sold out once that is all of it (a
+    since 1.215.1, FRV-826, its sold rows, each once) and its purchase entries, sold out once that is all of it (a
     purchase entry: an `osold` without `s` of one unit, or whose buyout is a purchase's total; an `osold` of more units at the
     unit price is the list's mark of a running auction, no sale). As the Profit tab: an `osold` without `s` (an
     auction merely gone from a list) of an auction that is in its character's newest list after all, with more units
@@ -3206,7 +3206,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     A flip pick follows the Flip tab's rule (1.73, FRV-135: `FM.FlipRule` on the listings left, with the row's
     signals; Expected, Worst case and the chance are the rule's, a Dip's steps are "buy 18 up to 65s > wait until the
     price is 95s (estimated 6h, 85% within a day; 25 of others under it) > list at 95s for 8h" (1.79, FRV-279; its
-    hours by those 25 units since 1.214.2, FRV-831, below; until 1.78 "(estimated 5h, 90% within a day)") and its score
+    hours by those 25 units since 1.215.1, FRV-831, below; until 1.78 "(estimated 5h, 90% within a day)") and its score
     counts 8 / (8 + 6) of its Expected, as a Stock, wait; the units it bought are a Stock, wait pick while the market is still in the dip, at
     the rule's target, chance and hours, "A Dip (the Flip tab's rule): ..." in its tooltip (1.79, FRV-279: when the
     market is now a Buy-out the pick's gold pays for, they go with that buy and are listed now; units you hold of a
@@ -3276,7 +3276,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     step says "(not confirmed since 18:52)", and the next plan cuts its confidence again (at the AH each flip pick is
     searched again every 2 minutes). Each new answer reaches the plan
     shown: the pick shows it in place, confirmed (its confidence back, in its tooltip and the summary too), or it goes:
-  * **A search counts a Dip's depth again** (1.214.2, FRV-831; `FM.FlipRecount`, `FM.SetPickDepth`): every AH search that
+  * **A search counts a Dip's depth again** (1.215.1, FRV-831; `FM.FlipRecount`, `FM.SetPickDepth`): every AH search that
     still shows a Dip pick's units counts the units of others under its list price anew, less those it still buys. Its
     wait step, its List at and Sells lines, the hours and chances and the score follow at once; its Confidence and
     Expected fall to what the chance now leaves of the planned profit, with an orange line "The AH search at 17:26 shows
@@ -3285,8 +3285,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Dip: the pick stays until the next plan, its step says "no longer a Dip: 30h of buyers under it" in orange, its
     tooltip "No longer a Dip: 30h of buyers under the target (2,941 units of others, the AH search at 17:26). A Dip waits
     behind 24h at most: behind more, it lost.", its Confidence is 0%. A frozen or accepted pick keeps its buy and its
-    price and shows the new numbers too, also after a `/reload`; one frozen before 1.214.2 keeps the old ones. Until
-    1.214.0 a confirmed Dip kept the depth of the scan it was planned on: the maintainer's Yellow Power Crystal said "541
+    price and shows the new numbers too, also after a `/reload`; one frozen before 1.215.1 keeps the old ones. Until
+    1.215.0 a confirmed Dip kept the depth of the scan it was planned on: the maintainer's Yellow Power Crystal said "541
     of others under it (about 6h of buyers)", "estimated 4h" and 100% while the AH showed 841, about 9 hours
   * **A search shows a flip gone** (1.167, FRV-625; `FM.FlipSearched`, `FM.PickGone`, `FM.PicksSettle`): its units are
     no longer listed at or under its "up to" price, or fewer than it buys. Its steps line turns grey ("Gone: an AH search
@@ -3487,7 +3487,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     depth (`FLIP.WAIT`, measured on 128 dips): up to 8 hours of buyers an item 70% / 85% / 95% within 8h / a day / 2
     days, about 4 hours, a commodity 60% / 85% / 93%, 4 hours; 8 to 24 hours an item 40% / 85% / 95%, 10 hours, a
     commodity 20% / 65% / 78%, 11 hours (until 1.78 the same 5 hours for every Dip, 14 for a commodity with a quarter
-    of its units at the dip price). **The hours follow the depth** (1.214.2, FRV-831, `FM.FlipWait`): a price is not back
+    of its units at the dip price). **The hours follow the depth** (1.215.1, FRV-831, `FM.FlipWait`): a price is not back
     before the buyers took what is listed under it, so a Dip never says fewer hours than its depth is of buyers, and a
     commodity's up to 8 hours deep says 1.5 times its depth, at most 11 (at least the 4), rounded up: 541 units of
     others at 98 buyers an hour are 5.5 hours, "estimated 9h" and no longer 4. Measured on the full ladders of 37 days
@@ -3800,7 +3800,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     waited for the same way, all others are asked for once the rows show (Farm, above).
     The functions: `FM.FarmPlayersMob(npcID)` (a mob's corpse and skins), `FM.FarmPlayersKind(npcIDs)` (the skins of a
     leather's mobs together, 1.214) and `FM.FarmPlayersItem(key)` (the mobs that dropped an item with their chance, for
-    Learn, 1.214): that one reads which mob dropped what once a session, in slices, when an item is first asked for, and
+    Learn, 1.214, and the row tooltips of Items, 1.215): that one reads which mob dropped what once a session, in slices, when an item is first asked for, and
     draws the open tab again when it is done.
     **The order of the sources:**
     * **Corpse:** your own drops from 20 kills of the mob; else other players' from 20 looted corpses (`CORPSES_FROM`);
@@ -3929,7 +3929,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * Dungeons (1.93, FRV-303, the Farm filter **Dungeons**, off by default): the mobs whose every spawn point is in a
     dungeon (Questie's `ZoneDB.IsDungeonZone`; Alterac Valley, Warsong Gulch and Arathi Basin, which Questie's
     dungeon table holds too, are none), rank 0 or 1 whatever Elites says (rare, rare elite and boss never), in the
-    level range, from Questie's rates (`FM.FarmDungeonMob`). Such a row has the dungeon as its zone (Questie's name),
+    level range, from Questie's rates (`FM.FarmDungeonMob`). For a character that skins also the beasts Questie rates
+    under 5c a kill or not at all, for the skin of their level (1.215, FRV-838). Such a row has the dungeon as its zone (Questie's name),
     its value per kill (its drops at full value: no pace, so no market depth cut) and no rate: Gold/h and Kills/h are
     empty, the tooltip has one grey line in place of the Per hour part ("what you can kill alone and how a group
     shares the loot is yours to judge"). Sorted by Gold/h either way the rows without a rate stay
@@ -4535,7 +4536,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   have, Also on) stay while one section of the tab is on; with every section of a tab off its rows show no tooltip
   (no name, no hints). A sticky window follows the same switches, one that would be empty shows every section. Buy
   and Upgrades have no sections and follow only the master; Profit has no rows. The Watchlist, Favorites and Ignored
-  lists show a row as the tab of its best use does (an item in no tab: Items'), the Watchlist's Price watch by its
+  lists show a row as the tab of its best use does (an item in no tab: Items'), which mobs drop it by Items' Item (1.215,
+  FRV-800), the Watchlist's Price watch by its
   own checkbox. `FM.RowTipView(tab, full)` reads every switch in one place (`full`: everything on). "Show Forever
   Marketplace's lines on item tooltips" (`tooltip`) and "Input tooltips only while Shift is held" (`tableShiftTips`) moved
   here from General and Marketplace (*Other tooltips*), their keys and tips unchanged. Not yet verified in game
@@ -5274,7 +5276,16 @@ Overview group; its tooltip says what it holds.
 * **Row tooltip:** the item (required level, "Vendor:" what a vendor pays (the type in full until 1.151: the Type
   column shows it, FRV-551), `FM.VendorPays`: the
   client's answer, else the one kept for a deposit; "Vendor pays:" until 1.137), the market (cheapest now, usual price, the
-  trend with the usual price of 7 days before, On AH, C/8h, C/24h, last seen with its date) and what you have. Click
+  trend with the usual price of 7 days before, On AH, C/8h, C/24h, last seen with its date) and what you have. Under the
+  item **Drops from** (1.215, FRV-800, `FM.ItemDrops`, `FM.TipItemDrops`), with other players' counts (Farm, above:
+  Forever Drop Tables Data installed and its setting on): up to three mobs, the best chance first, as "Flesh Eater,
+  Duskwood  1 in 20 kills, by 100 looted corpses", then "and N more" and the counts' credit. Only mobs with a chance
+  (20 looted corpses and 3 drops, as Learn's dropped patterns) are listed and counted in N; mobs of one name in one zone
+  are one. An item more than 20 mobs dropped, with a chance or not, says "Drops widely, from 57 mobs. The best:" and names
+  three. Name and zone are QuestieDB's in the client's language, else the counts' name and the map they killed it on.
+  Nothing for any other item, and no line that says so. The Watchlist, Favorites and Ignored lists show it too, under
+  what the item's best use says (not their Gear view, which has Upgrades' tooltip); on all four it belongs to the
+  section Item of Items (Settings > Tooltips). Click
   opens the item on the Buy tab; Shift+click snipes as on Favorites (the item's best use among
   Craft, Flip and Learn), else links it; Ctrl+click opens its recipe where its best use is a craft; Ctrl+Alt+click makes the
   tooltip sticky; right-click: Add to Favorites, Ignore, Snipe (where Shift+click snipes), Watch item price..., Track, Show
@@ -7017,16 +7028,16 @@ Picks skip).
   units sold, q = the share of such a listing Picks counted then in percent (FRV-441; empty for a batch of the
   one-time fill or one recorded over a day after t). A post cancelled within 2 hours of its post is left out. An
   item's line is dropped 60 days after its newest batch. The one-time fill from the logs marks the bucket
-  `batchesFill` = 1; 2 since 1.214.2 (FRV-826): the batches the logs still cover were recorded once more from the mended
+  `batchesFill` = 1; 2 since 1.215.1 (FRV-826): the batches the logs still cover were recorded once more from the mended
   cancels (`cancelsRepair`), older ones and each counted share kept, and one that could not be judged again (another
   character's post in its hour with no look at its auctions since) as it was
 * `heldRepair` (1.132, FRV-468) = 1: the one-time repair of the readings' marks (`worth`, `heldLog`) by the guard's
   rule of 1.132 has run
 * `vendorRepair` (1.143, FRV-508) = 1: the one-time repair of the vendor log's sales logged twice has run;
   `vendorRepaired` = { t, lines, money } what it removed (absent when it found nothing)
-* `cancelsRepair` (1.214.2, FRV-826) = 1: the one-time repair of the `ocancel` lines has run, `cancelsRepaired` = { t,
+* `cancelsRepair` (1.215.1, FRV-826) = 1: the one-time repair of the `ocancel` lines has run, `cancelsRepaired` = { t,
   sold, gone, dropped, kept } its counts. The client fires `AUCTION_CANCELED` for a sale and an expiry too, and 1.88 to
-  1.214.0 logged each as a cancel. Each word of the AH (`nsold`, `nexpired`) takes one `ocancel` line of its auction of
+  1.215.0 logged each as a cancel. Each word of the AH (`nsold`, `nexpired`) takes one `ocancel` line of its auction of
   its own minute, else of the next one: it becomes the sale of an auction of one unit (`osold`) or the end of one that
   ran out (`ogone`), or goes (a stack's sale, whose units its reads and mails tell; one another line tells of already).
   A line without such a word is a cancel and stays. On the maintainer's file: 94 sales, 150 ends, 588 gone, 151 cancels
@@ -7099,7 +7110,7 @@ Picks skip).
   seconds left; since 1.40.6, FRV-118, a row that took the place of one of the same units and price whose mail went
   out has that one's `nth`: the mail time tells them apart; an `ocancel` of `AUCTION_CANCELED`, 1.88, holds the units
   of the last list or of its post, and since 1.91.3, FRV-315, the first read after it takes the units of the auction's
-  new sold rows off it, the line rewritten in place; since 1.214.2, FRV-826, none for a sale or an expiry, which fire the
+  new sold rows off it, the line rewritten in place; since 1.215.1, FRV-826, none for a sale or an expiry, which fire the
   event too), chat `sold|expired|removed|won|outbid,item`, mail
   `mexpired|mcancelled,item`, `blocked,function`, the AH's word (1.88.1, FRV-51) `nsold|nexpired,item,auctionID,second`
   (`AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION`: one of your auctions sold or expired; the auction ID empty when the
@@ -7632,7 +7643,10 @@ the `ForeverArtisan_*.lua` files next to the file, as `craft` does:
   the vendor, the day's average cheapest listing and crafting it one level down. The product's price of a day is not
   held to the usual price here (the AddOn's `DAY_CLIP`)
 - the falls: a crafted item that is no stack under 95% of its usual price after it stood there within a day: back at 95%
-  within 8, 24 and 48 hours and the median hours, by the depth and the usual price
+  within 8, 24 and 48 hours and the median hours, by the depth and the usual price. The usual price is the median of the
+  daily average lows of the 7 days before; since 1.212 (FRV-795) a day not rolled up yet (the newest 3 days exist only as
+  deep records) has the median of its records, as in `waits`, so falls on the newest days can differ from a run of an
+  earlier version, which left those days out
 - the pace: what your crafted items posted 3+ times over 3+ days sold against 0.375 x their buyers a day, with the share
   of the time they were listed (the posts of the file's own logs; the market at a post from every copy)
 - `--weights`, `--share` and `--min-profit` try other values; without them the first two come from `trade/Week.lua`
@@ -7698,7 +7712,7 @@ analysis FRV-274 measured the rule):
   one dip of an item at a time)
 - the full ladders' Dips by the hours of buyers under their target (up to 8 hours, 8 to 24, and 24 to 48, what
   `DEPTH_MAX` refuses, measured with the gate at 48): back at 95% of usual within 8h / 24h / 48h, the median hours,
-  the gold and both strict counts, against the rule's wait cells `FLIP.WAIT`; since 1.214.2 (FRV-831) the first 8 hours in
+  the gold and both strict counts, against the rule's wait cells `FLIP.WAIT`; since 1.215.1 (FRV-831) the first 8 hours in
   two halves, each with the median of the hours the rule says for its Dips
 - each constant (margin, buyers a day, days of stock, swing, cap, dip line, the Buy-out's listings `BUYOUT`, the
   Dip's depth `DEPTH_MAX`, the share of the list price beyond one listing `HALF`, and since 1.92 a dear item's three:
