@@ -196,6 +196,13 @@ H.test("cancel: a ban icon cancels exactly its auction; the next one needs only 
     env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 3)
     H.eq(S.pending[B(102)], nil, "ended")
     H.eq(Said(env), "Failed to cancel Silk Cloth: the AH said no.", "and said why")
+    -- the game blocked the call (a press of the action key, FRV-505): it can be cancelled again at once
+    Click(FM, RowButton(FM, env, Row(FM, 102)))
+    FM.AuctionsCancelDropped()
+    H.same({ S.pending[B(102)] or "none", Said(env) }, { "none", "Failed to cancel Silk Cloth: the game blocked the call." }, "blocked")
+    local n = #env.cancels
+    Click(FM, RowButton(FM, env, Row(FM, 102)))
+    H.eq(#env.cancels, n + 1, "the next click cancels")
 end)
 
 H.test("cancel: a bid on it needs a second click within 10 seconds; the icon turns orange; Cancel undercut confirms its next", function()

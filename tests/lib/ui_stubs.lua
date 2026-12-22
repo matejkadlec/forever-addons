@@ -90,6 +90,8 @@ local function Frames(env, place)
             return true
         end
         function f:SetEnabled(on) self.enabled = on and true or false end
+        function f:IsEnabled() return self.enabled ~= false end
+        function f:GetScript(script) return self.scripts[script] end
         function f:SetChecked(on) self.checked = on and true or false end
         function f:GetChecked() return self.checked == true end
         function f:GetFrameLevel() return self.level or 1 end

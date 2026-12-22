@@ -4146,7 +4146,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     item tooltips", `tooltip`, there until 1.150)
   * **Marketplace**: *Table* "Hide outlier rows (Craft, Flip)" (`tableNoOutliers`; "Input tooltips only while Shift is held",
     `tableShiftTips`, here until 1.150; "Ctrl+Alt+click an item: find it in the Items tab", `databaseClick`, until 1.197: now an
-    Inventory action of General > Keybinds), ""Sell tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab), "Starting bid on the Sell tab" (`tableSellBid`, off, 1.219, FRV-810, see Sell tab), "Show cost and profit in the profession window" (`recipeLine`, on, 1.221, FRV-499, see The profession window's line); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
+    Inventory action of General > Keybinds), ""Sell tab length" (`tableSellLength`, Automatic, 2, 8 or 24 hours, 1.180, FRV-599, see Sell tab), "Starting bid on the Sell tab" (`tableSellBid`, off, 1.219, FRV-810, see Sell tab), "Show cost and profit in the profession window" (`recipeLine`, on, 1.221, FRV-499, see The profession window's line), "Action key at the AH" (`ahKey`, "SPACE", "NONE" = off, 1.222, FRV-505, see The action key); *Rows* (1.155, FRV-559; one "Min. profit per item (Craft, Flip)", `tableMinProfit`, until 1.154) 'Min. Craft profit
     when "Profitable" is checked' and "Min. Flip profit", each "[x] [10] % of what one item costs"
     (`tableMinCraftPctOn`, `tableMinCraftPct` / `tableMinFlip...`, 0 to 999), "[ ] [g] [s] [c] per item"
     (`...AmountOn`, `...Amount`) and "When both are checked:" Min. higher value / Min. lower value / Min. sum of values
@@ -5307,6 +5307,17 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
   and its row leaves the tab when the pointer leaves the list. When units of a stack sold between the last read and
   the cancel, the next read of your auctions moves them from cancelled to sold (1.91.3; for a stack it comes a few
   seconds after your last cancel)
+
+### The action key (1.222, FRV-505: ui/ah/ActionKey.lua)
+
+One key presses the main button of the tab of ours shown in the Auction House window: Buy on FM Buy, Post on FM Sell, Cancel undercut on FM Auctions.
+
+- **The key** is the setting `ahKey` (Settings > Marketplace > Table, "Action key at the AH", for every character), a key as the bindings name it: "SPACE" by default, "NONE" without one, a broken value reads as the default. Its button takes the next key pressed with Alt, Ctrl and Shift as held; a modifier alone goes on to the game; Esc, a click elsewhere, a fight and leaving the page keep the old one; a right-click leaves none. In combat it does not listen (`SetPropagateKeyboardInput` is restricted there)
+- **When it is ours:** a priority override binding (`SetOverrideBindingClick`) on a hidden button, only while one of the three pages shows at the open AH, out of combat. Blizzard's pages, Auctionator's, a closed or hidden window and a fight clear it (`PLAYER_REGEN_DISABLED` comes just before the lockdown), so the key keeps its own action there; `PLAYER_REGEN_ENABLED` sets it again when a page still shows. A changed setting works at once
+- **A press** runs the shown button's own `OnClick`, so every check, a "Check price" and a second press where a click asks for one are the click's. The press acts, not the release, and a key held down counts once (a press within 1 second of the last one without a release between them is the same press). A greyed button does nothing, nor does a press while a text box has the keyboard
+- **A blocked call:** `ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN` naming ForeverMarket during a press, or naming one of the calls a press makes within half a second after it, switches the key off until `/reload`; the chat says so once. The buttons go on working: `trade/Purchase.lua` does not end buying for it (it does for a click's), and a post or a cancel on its way ends at once instead of waiting 15 seconds for an answer
+- The tooltips of the three buttons name the key while there is one
+- Not verified in game yet: that the client takes `PostItem`, `PostCommodity`, `PlaceBid` and `CancelAuction` from such a binding (`docs/forever-api-notes.md`)
 
 ## Items tab (1.84, FRV-77: trade/Database.lua, ui/Database.lua; "Database" until 1.88)
 

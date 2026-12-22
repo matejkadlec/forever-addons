@@ -175,7 +175,9 @@ local function MakePage(lib, page, ah)
         lib:CreateTab(page.tabId, view.frame, page.text, page.title)
         view.frame:HookScript("OnHide", function(self)
             if FM.ahOpen and not self:IsShown() then left.id, left.at = page.id, GetTime() end
+            FM.AHKeyApply() -- the action key is ours only while a page shows (FRV-505, ui/ah/ActionKey.lua)
         end)
+        view.frame:HookScript("OnShow", function() FM.AHKeyApply() end)
         page.view, page.button = view, lib:GetButton(page.tabId)
     end)
     making = false
@@ -234,6 +236,7 @@ end
 
 -- A setting changed since the tabs were laid out (called by every redraw of the table, FM.RefreshTable)
 function FM.AHTabsFollow()
+    FM.AHKeyApply() -- the action key may be another one
     if applied and applied ~= Wanted() then FM.AHTabsApply() end
 end
 

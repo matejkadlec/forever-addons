@@ -1870,6 +1870,7 @@ local function CreateBar(f, geo)
             GameTooltip:AddLine("Items sold per auction: one auction per click, the cheapest first, or those you selected on the right.", 1, 1, 1, true)
             GameTooltip:AddLine("Never above Up to, never your own auctions. What you buy arrives by mail.", 0.6, 0.6, 0.6, true)
         end
+        FM.HintLine(GameTooltip, FM.AHKeyHint and FM.AHKeyHint(), 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end, "hover")
     bar:Hide()

@@ -16,7 +16,7 @@ local _, FM = ...
 --     win. Its answer is the AH's notification BidPlaced, your bid in the client's list of your bids, or
 --     AUCTION_HOUSE_SHOW_ERROR. Until a newer answer lists the auction it counts as bid on (FM.BidState)
 --   * StartCommoditiesPurchase and PlaceBid have HasRestrictions: only from a click, never in combat. A call the game
---     blocks (ADDON_ACTION_BLOCKED) ends buying from here until /reload
+--     blocks (ADDON_ACTION_BLOCKED) ends buying from here until /reload, or only the action key's when its press made it
 --   * The quote and the answers name no item. They are ours while no other caller starts a purchase (FM.OnAHRequest
 --     hears every start): then ours is let go without a cancel, which would end the other one
 --   * What was just bought and what is gone leaves the listings shown before the next search says so (FM.PurchaseView)
@@ -560,7 +560,8 @@ local function OnBlocked(addon, func)
     local p = P.pending
     local call = p and CALLS[p.stage]
     if not (P.calling or (call and type(func) == "string" and string_find(func, call, 1, true))) then return end
-    P.blocked = true
+    -- a press of the action key: the key goes off (ui/ah/ActionKey.lua), a click still buys (FRV-505)
+    if not (FM.AHKeyBlocked and FM.AHKeyBlocked(func)) then P.blocked = true end
     if not p then return end
     if p.kind == "c" then
         p.answered = true -- no quote can come of a start that was blocked

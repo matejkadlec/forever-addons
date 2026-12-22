@@ -136,7 +136,9 @@ local function ClickProblems(guide, tabIds, list)
             if entry.action and not actions[entry.action] then problems[#problems + 1] = "click " .. id .. ": an unknown action" end
             -- nor of a key binding without a default key (FRV-713)
             local bound = entry.binding and guide.keys[entry.binding]
-            local live = entry.action or bound and not bound.key
+            -- nor of the action key at the Auction House, a setting (FRV-505)
+            if entry.setting and entry.keys then problems[#problems + 1] = "click " .. id .. ": keys beside its setting" end
+            local live = entry.action or entry.setting or bound and not bound.key
             for _, field in ipairs({ "where", live and "where" or "keys", "text" }) do
                 if type(entry[field]) ~= "string" or entry[field] == "" then
                     problems[#problems + 1] = "click " .. id .. ": no " .. field
