@@ -57,15 +57,17 @@ function ns.IsInCombat()
     return inCombat
 end
 
--- The state for ns.FindCondition, a new table each time: a consumer adds what only it knows
-function ns.GetConditionState()
-    return {
-        inCombat = inCombat,
-        sinceCombat = combatEndedAt and GetTime() - combatEndedAt or nil,
-        instanceType = instanceType,
-        isDead = isDead,
-        isOnTaxi = isOnTaxi
-    }
+-- The state for ns.FindCondition; a consumer adds what only it knows
+-- state: its table of an earlier call to fill again, so asking every frame makes no new one (FRV-945); a new one
+-- without it
+function ns.GetConditionState(state)
+    state = state or {}
+    state.inCombat = inCombat
+    state.sinceCombat = combatEndedAt and GetTime() - combatEndedAt or nil
+    state.instanceType = instanceType
+    state.isDead = isDead
+    state.isOnTaxi = isOnTaxi
+    return state
 end
 
 local function TellConsumers()

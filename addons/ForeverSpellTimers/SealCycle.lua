@@ -97,6 +97,31 @@ function ns.PickSealPair(speed)
     return nil
 end
 
+-- True if the character knows both seals of a pair; known: [seal key] = true
+local function IsKnownPair(pair, known)
+    return known[pair.stack] and known[pair.release]
+end
+
+-- The pair for a weapon's base speed out of the seals the character knows (FRV-940): the speed's own pair when both of
+-- its seals are known, else the first known one from the fast weapons' pair on; nil without a weapon or a known pair
+function ns.PickKnownPair(speed, known)
+    local pair = ns.PickSealPair(speed)
+    if not pair or IsKnownPair(pair, known) then
+        return pair
+    end
+    for index = #SEAL_PAIRS, 1, -1 do
+        if IsKnownPair(SEAL_PAIRS[index], known) then
+            return SEAL_PAIRS[index]
+        end
+    end
+    return nil
+end
+
+-- True if the character knows the seals of at least one pair, whatever the weapon
+function ns.HasKnownPair(known)
+    return ns.PickKnownPair(0, known) ~= nil
+end
+
 local sealKeys = {}
 for key, seal in pairs(ns.CYCLE_SEALS) do
     for _, spellID in ipairs(seal.spellIDs) do
@@ -289,10 +314,12 @@ end
 -- (ns.ReleaseFrom, FRV-878), 1 without it
 -- Whether the releasing seal is up by mistake is not remembered: it is up on purpose exactly while the plan wants the
 -- release, and until the next swing that does not depend on the seal that is up
-function ns.NextSealStep(cycle, pair, target, activeSeal, now, weaponSpeed, releaseFrom)
+-- step: a table of an earlier call to fill again, so asking every frame makes no new one (FRV-945); a new one without it
+function ns.NextSealStep(cycle, pair, target, activeSeal, now, weaponSpeed, releaseFrom, step)
     local stacks = ns.GetEchoStacks(cycle, pair.stack, now)
-    local step = { stacks = stacks, target = target, swings = math_max(1, target - stacks),
-        secondsLeft = ns.GetEchoSecondsLeft(cycle, pair.stack, now) }
+    step = step or {}
+    step.stacks, step.target, step.swings = stacks, target, math_max(1, target - stacks)
+    step.secondsLeft = ns.GetEchoSecondsLeft(cycle, pair.stack, now)
     -- the plan wants the release: enough stacks, or they would end before there are enough. Without a seal the stacks
     -- need a cast either way, so there only enough of them count
     local wantsRelease = stacks >= target or (stacks > 0 and activeSeal ~= nil

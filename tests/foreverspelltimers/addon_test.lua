@@ -69,7 +69,7 @@ local function AddWidgets(env)
 end
 
 -- Load the AddOn for one class; env.buffs: { id, spellID, expires, duration } each, hidden while env.fighting
--- env.known[spell ID]: the talent; env.weapon: the tooltip text of the main hand's speed ("" while it loads), nil
+-- env.known[spell ID]: the talent and the seals, all three seals of the cycle by default; env.weapon: the tooltip text of the main hand's speed ("" while it loads), nil
 -- without a weapon; env.echo: { stacks, expires } of Echo of Righteousness
 local function Load(class, saved, prepare)
     local texts = {}
@@ -80,7 +80,7 @@ local function Load(class, saved, prepare)
         env.GetTimePreciseSec = function() return env.clock end
         env.GetNetStats = function() return 0, 0, 20, 30 end
         env.GetFramerate = function() return 60 end
-        env.buffs, env.known = {}, {}
+        env.buffs, env.known = {}, { [RIGHTEOUSNESS] = true, [COMMAND] = true, [FURY] = true }
         if prepare then prepare(env) end
         env.UnitClass = function() return class, class end
         env.issecretvalue = function(value) return value == SECRET end
@@ -1148,6 +1148,99 @@ end
 
 local BARS, BARS_OVERLAY = "ForeverSpellTimersFrame", "ForeverSpellTimersEditModeOverlay"
 local TEXT, TEXT_OVERLAY = "ForeverSpellTimersSealHelper", "ForeverSpellTimersSealHelperOverlay"
+
+H.test("Unsealed Wrath: never a seal the character does not know, and a learned one counts at once (FRV-940)", function()
+    -- a fight's first text, and the one at 3 stacks
+    local function Texts(env)
+        Fight(env, true)
+        local first = Helper(env)
+        CastSeal(env, first == "Cast Seal of Command" and COMMAND or RIGHTEOUSNESS)
+        for _ = 1, 3 do Swing(env, "WOUND") end
+        return { first, Helper(env) }
+    end
+    local R, C, F = "Cast Seal of Righteousness", "Cast Seal of Command", "Cast Seal of Fury"
+    for _, case in ipairs({ { COMMAND, "1.80", R, F }, { COMMAND, "2.90", R, F }, { COMMAND, "3.60", R, F },
+        { FURY, "2.50", R, C }, { FURY, "3.60", C, R } }) do
+        local _, env = LoadRet("Speed " .. case[2])
+        env.known[case[1]] = nil
+        env.FireEvent("SPELLS_CHANGED")
+        H.same(Texts(env), { case[3], case[4] }, "without " .. NAMES[case[1]] .. " at " .. case[2])
+    end
+
+    local ns, env, texts = LoadMovable()
+    env.known[COMMAND], env.known[FURY] = nil, nil
+    env.FireEvent("SPELLS_CHANGED")
+    Fight(env, true)
+    H.eq(Helper(env), nil, "neither: no text in a fight")
+    EditMode(env, true)
+    H.eq(Helper(env), nil, "nor in Edit Mode")
+    EditMode(env, false)
+    local problem = "Your character knows only one seal of the cycle. Learn Seal of Command or Seal of Fury."
+    H.eq(ns.GetSealHelperProblem(), problem, "the reason")
+    H.eq(texts[problem], true, "stands on the page")
+    H.eq(Control(env, "UnsealedWrath").isOn, false, "whose settings are greyed")
+    local function Debug()
+        env.printed = {}
+        env.C_Secrets.ShouldAurasBeSecret = nil
+        env.SlashCmdList.FST("debug")
+        return table.concat(env.printed, "\n")
+    end
+    local text = Debug()
+    H.eq(text:find(problem, 1, true) ~= nil and text:find("Seal of Righteousness", 1, true) ~= nil, true, "/fst debug: " .. text)
+    -- the second rank alone
+    env.known[20915] = true
+    env.FireEvent("SPELLS_CHANGED")
+    H.eq(Helper(env), C, "learned in any rank: the slow weapon's own pair, in the same fight")
+    H.eq(ns.GetSealHelperProblem(), nil, "no reason any more")
+    H.eq(Control(env, "UnsealedWrath").isOn, true, "the page is alive")
+    H.eq(Debug():find("Seal of Command, Seal of Righteousness", 1, true) ~= nil, true, "/fst debug names both")
+end)
+
+H.test("Unsealed Wrath: spells the client denies for a moment are looked for again (FRV-940)", function()
+    local _, env = LoadRet("Speed 3.60")
+    Fight(env, true)
+    H.eq(Helper(env), "Cast Seal of Command", "the slow weapon's pair")
+    local known = env.known
+    env.known = {}
+    env.FireEvent("SPELLS_CHANGED")
+    H.eq(Now(env), nil, "none is known")
+    env.known = known
+    H.eq(Helper(env), "Cast Seal of Command", "back by the second look, without another event")
+end)
+
+H.test("a frame in which nothing changed makes no garbage, a fight's frames next to none (FRV-945)", function()
+    local _, env = LoadRet("Speed 3.00")
+    Fight(env, true)
+    CastSeal(env, RIGHTEOUSNESS)
+    Swing(env, "WOUND")
+    H.same(Bars(env), { "Seal of Righteousness 26.4" }, "the bar runs")
+    -- the client writes the time itself, the stub would make a string of it
+    env.ForeverSpellTimersBar1.timeText.SetFormattedText = function() end
+    local OnUpdate = env.ForeverSpellTimersFrame.scripts.OnUpdate
+    -- bytes per frame of this many frames, each this much later
+    local function Garbage(frames, step)
+        OnUpdate()
+        collectgarbage("collect")
+        collectgarbage("stop")
+        local before = collectgarbage("count")
+        for _ = 1, frames do
+            env.clock = env.clock + step
+            OnUpdate()
+        end
+        local bytes = (collectgarbage("count") - before) * 1024 / frames
+        collectgarbage("restart")
+        return bytes
+    end
+    local idle = Garbage(1000, 0)
+    H.eq(idle < 1, true, "nothing changed: " .. idle .. " bytes a frame")
+    local sum, rounds = 0, 12
+    for round = 1, rounds do
+        CastSeal(env, round % 4 == 0 and COMMAND or RIGHTEOUSNESS)
+        Swing(env, "WOUND")
+        sum = sum + Garbage(288, 1 / 144)
+    end
+    H.eq(sum / rounds < 50, true, "in a fight: " .. sum / rounds .. " bytes a frame")
+end)
 
 H.test("Edit Mode: the Unsealed Wrath text moves with the seal bar by default, saved positions stay (FRV-845)", function()
     local ns, env = LoadMovable({ x = 40, y = -200, wrathHelper = { showIcon = true } })

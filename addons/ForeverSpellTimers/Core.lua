@@ -255,11 +255,14 @@ local function SortTimers(state)
     end)
 end
 
--- Drop finished timers
+-- Drop finished timers; asked every frame, so without a test function made for each call (FRV-945)
 function ns.DropFinished(state, now)
-    RemoveTimers(state, function(timer)
-        return timer.expires <= now
-    end)
+    local timers = state.timers
+    for index = #timers, 1, -1 do
+        if timers[index].expires <= now then
+            table_remove(timers, index)
+        end
+    end
 end
 
 -- Remove every timer (the player died)
@@ -313,17 +316,28 @@ end
 
 -- What the bars show, from the top: { entry, spellID, remaining, duration } each
 -- withSamples: sample bars fill the free places (Edit Mode), without breaking the order
-function ns.ListBars(state, now, withSamples)
-    local list, running = {}, {}
+-- list: the list of an earlier call to fill again with its tables, so asking every frame makes no new ones (FRV-945); a
+-- new one without it
+function ns.ListBars(state, now, withSamples, list)
+    list = list or {}
+    local count = 0
     for _, timer in ipairs(state.timers) do
         if not state.hidden[timer.entry] then
-            list[#list + 1] = { entry = timer.entry, spellID = timer.spellID, remaining = timer.expires - now,
-                duration = timer.duration }
-            running[timer.entry] = (running[timer.entry] or 0) + 1
+            count = count + 1
+            local bar = list[count] or {}
+            list[count] = bar
+            bar.entry, bar.spellID, bar.duration = timer.entry, timer.spellID, timer.duration
+            bar.remaining = timer.expires - now
         end
     end
+    for index = #list, count + 1, -1 do
+        list[index] = nil
+    end
     if withSamples then
-        local samples = {}
+        local samples, running = {}, {}
+        for _, bar in ipairs(list) do
+            running[bar.entry] = (running[bar.entry] or 0) + 1
+        end
         for _, entry in ipairs(state.entries) do
             for index = (running[entry] or 0) + 1, state.hidden[entry] and 0 or entry.max do
                 samples[#samples + 1] = { entry = entry, spellID = entry.spellIDs[1],

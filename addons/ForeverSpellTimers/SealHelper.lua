@@ -48,10 +48,18 @@ local hasTalent = false
 local weaponSpeed = nil
 local weaponUnread = false -- a weapon is there but its speed could not be read yet
 local weaponCheck = 0 -- number of the newest check, older retries stop
+local knownSeals = {} -- [seal key] = true for the seals of the cycle that the character knows (FRV-940)
 local pair = nil
 local echoSource = "not read yet" -- for /fst debug: where the stacks come from
 local sentFrame = nil -- GetTime() of the frame on which the player last sent a spell
 local castFrame = nil -- GetTime() of the frame on which a spell the player sent there succeeded
+-- Asked every frame: these tables are filled again, never made anew (FRV-945)
+local conditionState = {}
+local nextStep = {}
+local sampleStep = { action = "start" } -- the sample in Edit Mode
+-- The last step that was put into words, with the seal's name and the fight it was for, and the words
+local worded = {}
+local WORDED_FIELDS = { "action", "seal", "stacks", "target", "swings", "secondsLeft" }
 
 --------------------------------------------------------------------------------
 -- What the client tells
@@ -62,10 +70,40 @@ local function IsReadableTable(value)
     return not IsSecret(value) and type(value) == "table" and not (issecrettable and issecrettable(value))
 end
 
--- True while the character has the talent (it comes and goes with a respec or the other spec)
-local function ReadTalent()
-    local known = C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(ns.UNSEALED_WRATH)
+-- True if the client says that the character knows a spell
+local function IsKnown(spellID)
+    local known = C_SpellBook and C_SpellBook.IsSpellKnown and C_SpellBook.IsSpellKnown(spellID)
     return not IsSecret(known) and known == true
+end
+
+-- The seals of the cycle that the character knows, in any rank: [seal key] = true
+local function ReadSeals()
+    local seals = {}
+    for key, seal in pairs(ns.CYCLE_SEALS) do
+        for _, spellID in ipairs(seal.spellIDs) do
+            if IsKnown(spellID) then
+                seals[key] = true
+                break
+            end
+        end
+    end
+    return seals
+end
+
+-- Read the talent (it comes and goes with a respec or the other spec) and the seals, and pick the pair again
+-- Returns whether something changed, and whether something that was known is not any more
+local function ReadSpells()
+    local talent, seals = IsKnown(ns.UNSEALED_WRATH), ReadSeals()
+    local isNew, isLess = talent ~= hasTalent, hasTalent and not talent
+    for key in pairs(ns.CYCLE_SEALS) do
+        if seals[key] ~= knownSeals[key] then
+            isNew = true
+            isLess = isLess or not seals[key]
+        end
+    end
+    hasTalent, knownSeals = talent, seals
+    pair = ns.PickKnownPair(weaponSpeed, knownSeals)
+    return isNew, isLess
 end
 
 -- The base speed of the main hand from its tooltip (UnitAttackSpeed includes haste), nil when it cannot be read
@@ -268,7 +306,7 @@ end
 
 -- What the conditions go by now (Conditions.lua), with the stacks that only the helper knows
 local function GetState(now)
-    local state = ns.GetConditionState()
+    local state = ns.GetConditionState(conditionState)
     state.hasStacks = pair ~= nil and ns.GetEchoStacks(cycle, pair.stack, now) > 0
     return state
 end
@@ -276,7 +314,24 @@ end
 -- The next step of the cycle, in a fight and out of it
 local function GetStep(settings, now)
     return ns.NextSealStep(cycle, pair, settings.switchAt, GetActiveSeal(now), now, weaponSpeed,
-        ns.ReleaseFrom(settings))
+        ns.ReleaseFrom(settings), nextStep)
+end
+
+-- The words of a step as ns.DescribeSealStep gives them, made again only when one of the things they tell changed
+local function GetWords(step, sealName)
+    local inFight = ns.IsInCombat()
+    local isSame = worded.sealName == sealName and worded.inFight == inFight
+    for _, field in ipairs(WORDED_FIELDS) do
+        isSame = isSame and worded[field] == step[field]
+    end
+    if not isSame then
+        worded.sealName, worded.inFight = sealName, inFight
+        for _, field in ipairs(WORDED_FIELDS) do
+            worded[field] = step[field]
+        end
+        worded.line, worded.kind, worded.timeLeft = ns.DescribeSealStep(step, sealName, inFight)
+    end
+    return worded.line, worded.kind, worded.timeLeft
 end
 
 -- The text to show, its kind, its seal and its end with the time left ("" without one), nil for nothing
@@ -291,12 +346,13 @@ local function GetText()
         step = GetStep(settings, now)
     elseif ns.IsEditModeShown() then
         -- in Edit Mode as a sample to see and to drag
-        step = { action = "start", seal = pair.stack }
+        step = sampleStep
+        step.seal = pair.stack
     else
         return nil
     end
     local seal = ns.CYCLE_SEALS[step.seal]
-    local line, kind, timeLeft = ns.DescribeSealStep(step, ns.GetSpellName(seal.spellIDs[1]) or seal.name, ns.IsInCombat())
+    local line, kind, timeLeft = GetWords(step, ns.GetSpellName(seal.spellIDs[1]) or seal.name)
     return line, kind, seal, timeLeft
 end
 
@@ -395,6 +451,9 @@ local TALENT_EVENTS = { "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_TALEN
 -- Needed also without a pair: a weapon that could not be read in a fight is read at its end
 local WEAPON_EVENTS = { "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED" }
 local COMBAT_EVENTS = { "PLAYER_SWING", "PLAYER_DEAD", "ADDON_RESTRICTION_STATE_CHANGED" }
+-- Right after SPELLS_CHANGED the client can deny a spell the character knows for a moment (docs/forever-api-notes.md):
+-- what went missing is looked for again this many seconds later
+local SPELLS_AGAIN = 3
 
 -- Take the stacks from the buffs if the client shows them; returns whether it did
 local function TakeEchoes(now)
@@ -494,14 +553,16 @@ local function CheckWeapon(triesLeft)
         cycle.speed = nil
     end
     weaponSpeed = speed
-    pair = ns.PickSealPair(speed)
+    pair = ns.PickKnownPair(speed, knownSeals)
     return pair ~= hadPair
 end
 
--- Follow the settings, the talent and the weapon (login, a changed setting)
+-- Follow the settings, the talent, the seals and the weapon (login, a changed setting)
 function ns.RefreshSealHelper()
     isPaladin = select(2, UnitClass("player")) == "PALADIN"
-    hasTalent = isPaladin and ReadTalent()
+    if isPaladin then
+        ReadSpells()
+    end
     if IsWanted() then
         CheckWeapon(WEAPON_TRIES)
     end
@@ -519,6 +580,23 @@ end
 local function RefreshPage()
     if ns.RefreshSettingsPanel then
         ns.RefreshSettingsPanel()
+    end
+end
+
+-- Follow the talent and the seals after a loading screen (isWorldEntered) or a change of the spells, talents or spec
+local function CheckSpells(isWorldEntered)
+    local isNew, isLess = ReadSpells()
+    if isWorldEntered and IsWanted() then
+        CheckWeapon(WEAPON_TRIES)
+        Apply()
+    elseif isNew then
+        Apply()
+    end
+    if isNew then
+        RefreshPage()
+    end
+    if isLess then
+        C_Timer.After(SPELLS_AGAIN, CheckSpells)
     end
 end
 
@@ -573,19 +651,7 @@ helper:SetScript("OnEvent", function(_, event, ...)
             Apply()
         end
     else
-        -- a loading screen, or a spell, talent or spec change
-        local known = ReadTalent()
-        local isNew = known ~= hasTalent
-        hasTalent = known
-        if event == "PLAYER_ENTERING_WORLD" and IsWanted() then
-            CheckWeapon(WEAPON_TRIES)
-            Apply()
-        elseif isNew then
-            Apply()
-        end
-        if isNew then
-            RefreshPage()
-        end
+        CheckSpells(event == "PLAYER_ENTERING_WORLD")
     end
 end)
 
@@ -599,8 +665,20 @@ function ns.GetSealHelperProblem()
         return "Only a Paladin with the talent Unsealed Wrath can use this."
     elseif not hasTalent then
         return "Your character does not have the talent Unsealed Wrath."
+    elseif not ns.HasKnownPair(knownSeals) then
+        return "Your character knows only one seal of the cycle. Learn Seal of Command or Seal of Fury."
     end
     return nil
+end
+
+-- The seals of the cycle that the character knows, for /fst debug
+local function DescribeKnownSeals()
+    local names = {}
+    for key in pairs(knownSeals) do
+        names[#names + 1] = ns.CYCLE_SEALS[key].name
+    end
+    table_sort(names)
+    return #names > 0 and table_concat(names, ", ") or "none"
 end
 
 -- Switch the helper on or off
@@ -729,6 +807,10 @@ function ns.PrintSealHelperDebug()
     end
     Print("Unsealed Wrath helper:", string_format("%s, talent %s, weapon speed %s",
         IsWanted() and "on" or "off", hasTalent and "known" or "not known", tostring(weaponSpeed or "unknown")))
+    Print("Seals of the cycle you know:", DescribeKnownSeals())
+    if hasTalent and ns.GetSealHelperProblem() then
+        Print("Unsealed Wrath text:", "hidden. " .. ns.GetSealHelperProblem())
+    end
     if not IsAvailable() then
         return
     end
