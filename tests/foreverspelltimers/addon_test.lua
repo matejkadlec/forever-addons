@@ -2,8 +2,8 @@ local H = require("harness")
 
 -- ForeverSpellTimers loaded whole on stubs (FRV-644): what the bars show for a Hunter's casts and a Paladin's seal,
 -- out of combat and with buffs the client hides, buff lists it refuses, on / off, the settings page with a tab per
--- class and the slash command, and the Unsealed Wrath helper (FRV-833, FRV-834). The client's answers are faked here; whether the live
--- client gives them like this is the in-game test's job.
+-- class and the slash command, and the Unsealed Wrath helper (FRV-833, FRV-834, FRV-846, FRV-847). The client's answers
+-- are faked here; whether the live client gives them like this is the in-game test's job.
 
 local FILES = { "Spells.lua", "Core.lua", "SealCycle.lua", "SealTexts.lua", "TextEffects.lua", "EditMode.lua",
     "ForeverSpellTimers.lua", "SealHelper.lua", "FightReads.lua", "SettingsPanel.lua" }
@@ -74,6 +74,9 @@ local function Load(class, saved, prepare)
         AddWidgets(env)
         env.ForeverSpellTimersSettings = saved
         env.clock = 100
+        env.GetTimePreciseSec = function() return env.clock end
+        env.GetNetStats = function() return 0, 0, 20, 30 end
+        env.GetFramerate = function() return 60 end
         env.buffs, env.known = {}, {}
         if prepare then prepare(env) end
         env.UnitClass = function() return class, class end
@@ -284,17 +287,38 @@ H.test("/fst: test, debug in and out of combat, help and errors", function()
     H.eq(env.printed[1]:find("Real bars are running", 1, true) ~= nil, true, "no test over a real seal")
     env.printed = {}
     slash("")
-    H.eq(#env.printed, 8, "help")
+    H.eq(#env.printed, 9, "help")
     env.printed = {}
     slash("dance")
     H.eq(env.printed[1]:find("find subcommand 'dance'", 1, true) ~= nil, true, "an unknown subcommand")
+    env.printed = {}
+    slash("debug dance")
+    H.eq(#env.printed == 1 and env.printed[1]:find("Invalid value 'dance' for 'debug' (expected timing or health <number>)",
+        1, true) ~= nil,
+        true, "nor an unknown debug")
 end)
 
 -- The helper's line, nil while it is hidden
-local function Helper(env)
+local function FullHelper(env)
     env.FlushTimers()
     local helper = env.ForeverSpellTimersSealHelper
     return helper:IsShown() and helper.line.shownText or nil
+end
+
+-- A text without the time left at its end
+local function WithoutTime(text)
+    return text and (text:gsub(" %(%d+ seconds? left%)$", ""))
+end
+
+-- The helper's line without the time left
+local function Helper(env)
+    return WithoutTime(FullHelper(env))
+end
+
+-- The same right now, before any timer of the next frame has run
+local function Now(env)
+    local helper = env.ForeverSpellTimersSealHelper
+    return WithoutTime(helper:IsShown() and helper.line.shownText or nil)
 end
 
 -- A Paladin with the talent and a weapon of this speed
@@ -317,17 +341,29 @@ local function CastSeal(env, spellID)
     Cast(env, spellID)
 end
 
--- A swing of the main hand and what came of it, told with the hit on the screen (nil: nothing told)
-local function Swing(env, outcome)
+-- A seal the player sends: the client tells UNIT_SPELLCAST_SENT and UNIT_SPELLCAST_SUCCEEDED on one frame
+local function SendSeal(env, spellID)
+    env.FireEvent("UNIT_SPELLCAST_SENT", "player", "", "Cast-1", spellID)
+    CastSeal(env, spellID)
+end
+
+-- A swing of the main hand. One that lands (WOUND) changes an Echo buff, and the client tells that change of the
+-- player's buffs on the swing's own frame, or auraDelay seconds later; what came of the swing is told with the hit on
+-- the screen half a second later (nil: nothing told), as in the maintainer's fight log (FRV-846)
+local function Swing(env, outcome, auraDelay)
     env.clock = env.clock + 3
     env.FireEvent("PLAYER_SWING", 3, 0)
-    env.clock = env.clock + 0.3
+    if outcome == "WOUND" then
+        env.clock = env.clock + (auraDelay or 0)
+        env.FireEvent("UNIT_AURA", "player", SECRET)
+    end
+    env.clock = env.clock + 0.5
     if outcome then env.FireEvent("UNIT_COMBAT", "target", outcome, "", SECRET, 1) end
-    env.clock = env.clock + 0.32
+    env.clock = env.clock + 0.12
 end
 
 H.test("Unsealed Wrath: the next step through a fight with hidden buffs, the buff's word after it", function()
-    local _, env = LoadRet("Speed 2.80")
+    local ns, env = LoadRet("Speed 2.80")
     H.eq(Helper(env), nil, "nothing to do out of a fight")
     Fight(env, true)
     H.eq(Helper(env), "Cast Seal of Righteousness", "a fight without a seal")
@@ -356,10 +392,239 @@ H.test("Unsealed Wrath: the next step through a fight with hidden buffs, the buf
     env.buffs = { { 9, RIGHTEOUSNESS, env.clock + 20, 30 } }
     env.echo = { 3, env.clock + 10 }
     Fight(env, false)
-    H.eq(Helper(env), nil, "nothing out of a fight, also while a seal runs")
+    H.eq(Helper(env), "Pre-cast Seal of Command", "the stacks left after the fight keep their step (FRV-847)")
+    ns.SetKeepStacks(false)
+    H.eq(Helper(env), nil, "without that nothing out of a fight, also while a seal runs")
     env.fighting = false
     env.FireEvent("PLAYER_REGEN_DISABLED")
     H.eq(Helper(env), "Cast Seal of Command", "a new fight starts with the buff's own stacks")
+end)
+
+H.test("Unsealed Wrath: the time left counts down on its own, without starting the text's effect again (FRV-846)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    ns.SetTextOption("swing", "effect", "pulse")
+    ns.SetTextOption("swing", "repeatMode", "once")
+    -- what the next frame shows, with the seal's bar and without it
+    local function At(clock)
+        env.clock = clock
+        env.ForeverSpellTimersFrame.scripts.OnUpdate()
+        env.ForeverSpellTimersSealHelper.scripts.OnUpdate()
+        return FullHelper(env)
+    end
+    Fight(env, true)
+    CastSeal(env, RIGHTEOUSNESS)
+    H.eq(FullHelper(env), "Keep hitting 0/3", "no stacks, no time")
+    Swing(env, "WOUND")
+    local hit = env.clock - 0.62
+    H.eq(FullHelper(env), "Keep hitting 1/3 (15 seconds left)", "the first stack")
+    local group = env.ForeverSpellTimersSealHelper.line.group
+    local played = group.count
+    H.eq(At(hit + 3.5), "Keep hitting 1/3 (12 seconds left)", "3 seconds later")
+    H.eq(At(hit + 6.5), "Keep hitting 1/3 (9 seconds left)", "6 seconds later")
+    H.eq(group.count, played, "the effect did not start again")
+    env.clock = hit + 5
+    for _ = 1, 2 do Swing(env, "WOUND") end
+    H.eq(FullHelper(env), "Cast Seal of Command", "a cast has no time")
+    hit = env.clock - 0.62
+    CastSeal(env, COMMAND)
+    H.eq(At(hit + 13.5), "Hit to release 3 (2 seconds left)", "the releasing swing")
+    H.eq(At(hit + 14.5), "Hit to release 3 (1 second left)", "the last second")
+    H.eq(At(hit + 15.1), "Cast Seal of Righteousness", "too late")
+end)
+
+H.test("Unsealed Wrath: each text changes on the client's own event, with no timer and nothing counted ahead (FRV-846)", function()
+    local _, env = LoadRet("Speed 2.80")
+    Fight(env, true)
+    env.FlushTimers()
+    CastSeal(env, RIGHTEOUSNESS)
+    H.eq(Now(env), "Keep hitting 0/3", "a seal cast: on UNIT_SPELLCAST_SUCCEEDED")
+    env.clock = env.clock + 3
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    H.eq(Now(env), "Keep hitting 0/3", "the swing alone counts nothing ahead")
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.eq(Now(env), "Keep hitting 1/3", "its change of the buffs on the same frame counts it there")
+    -- the maintainer's log: Holy Strike parried 0.22 s after a swing that landed, the swing's own hit told later
+    env.clock = env.clock + 0.22
+    env.FireEvent("UNIT_COMBAT", "target", "PARRY", "", SECRET, 1)
+    env.clock = env.clock + 0.4
+    env.FireEvent("UNIT_COMBAT", "target", "WOUND", "", SECRET, 1)
+    H.eq(Now(env), "Keep hitting 1/3", "another attack's parry takes nothing back")
+    env.clock = env.clock + 3
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    env.clock = env.clock + 0.11
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.eq(Now(env), "Keep hitting 2/3", "a change one server tick later")
+    env.clock = env.clock + 3
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    H.eq(Now(env), "Cast Seal of Command", "a change just before the swing, on its frame")
+    CastSeal(env, COMMAND)
+    H.eq(Now(env), "Hit to release 3", "the other seal: on its cast")
+    env.clock = env.clock + 3
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.eq(Now(env), "Cast Seal of Righteousness", "released on the swing's frame")
+end)
+
+H.test("Unsealed Wrath: a releasing swing that misses, is dodged or parried keeps the stacks and the release step (FRV-846)", function()
+    for _, outcome in ipairs({ "MISS", "DODGE", "PARRY" }) do
+        local _, env = LoadRet("Speed 2.80")
+        Fight(env, true)
+        CastSeal(env, RIGHTEOUSNESS)
+        for _ = 1, 3 do Swing(env, "WOUND") end
+        CastSeal(env, COMMAND)
+        Swing(env, outcome)
+        -- the client's next change of the buffs, long after the swing: another buff
+        env.clock = env.clock + 0.4
+        env.FireEvent("UNIT_AURA", "player", SECRET)
+        H.eq(Helper(env), "Hit to release 3", outcome .. ": the stacks stay")
+        Swing(env, "WOUND")
+        H.eq(Helper(env), "Cast Seal of Righteousness", outcome .. ": the next hit releases them")
+    end
+end)
+
+H.test("Unsealed Wrath: a seal cast right after an avoided release is not that swing's change of the buffs (FRV-846)", function()
+    for _, outcome in ipairs({ "MISS", "DODGE", "PARRY" }) do
+        local _, env = LoadRet("Speed 2.80")
+        Fight(env, true)
+        CastSeal(env, RIGHTEOUSNESS)
+        for _ = 1, 3 do Swing(env, "WOUND") end
+        CastSeal(env, COMMAND)
+        env.FireEvent("UNIT_AURA", "player", SECRET)
+        H.eq(Now(env), "Hit to release 3", outcome .. ": ready")
+        -- the release is avoided, and a seal is cast 0.2 s later: the client tells the cast, then its change of the
+        -- buffs on the same frame, as in the maintainer's log
+        env.clock = env.clock + 3
+        env.FireEvent("PLAYER_SWING", 3, 0)
+        env.clock = env.clock + 0.2
+        SendSeal(env, RIGHTEOUSNESS)
+        env.FireEvent("UNIT_AURA", "player", SECRET)
+        H.eq(Now(env), "Cast Seal of Command", outcome .. ": the 3 stacks stay")
+        env.clock = env.clock + 0.3
+        env.FireEvent("UNIT_COMBAT", "target", outcome, "", SECRET, 1)
+        H.eq(Helper(env), "Cast Seal of Command", outcome .. ": also after the hit's report")
+    end
+    -- a cast on the swing's own frame, after it: the change there is the swing's too (the log: 3 of 38 casts)
+    local _, env = LoadRet("Speed 2.80")
+    Fight(env, true)
+    CastSeal(env, RIGHTEOUSNESS)
+    for _ = 1, 3 do Swing(env, "WOUND") end
+    CastSeal(env, COMMAND)
+    env.clock = env.clock + 3
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    SendSeal(env, RIGHTEOUSNESS)
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.eq(Now(env), "Keep hitting 0/3", "released on that frame")
+end)
+
+H.test("Unsealed Wrath: Seal of Command's hit, told as a cast without SENT, is no cast of the player's (FRV-846)", function()
+    local _, env = LoadRet("Speed 2.80")
+    Fight(env, true)
+    CastSeal(env, RIGHTEOUSNESS)
+    for _ = 1, 3 do Swing(env, "WOUND") end
+    CastSeal(env, COMMAND)
+    -- a release that landed, its result one server tick later: the seal's hit (20424) is told there as a cast without
+    -- UNIT_SPELLCAST_SENT, just before the swing's change of the buffs (the maintainer's log)
+    env.clock = env.clock + 3
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    env.clock = env.clock + 0.09
+    Cast(env, 20424)
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.eq(Now(env), "Cast Seal of Righteousness", "the release counts")
+    -- a spell with a cast time (Holy Light): SENT on an earlier frame, SUCCEEDED on the swing's late tick
+    local HOLY_LIGHT = 3472
+    SendSeal(env, RIGHTEOUSNESS)
+    env.clock = env.clock + 1.5
+    env.FireEvent("UNIT_SPELLCAST_SENT", "player", "", "Cast-2", HOLY_LIGHT)
+    env.clock = env.clock + 1.5
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    env.clock = env.clock + 0.09
+    Cast(env, HOLY_LIGHT)
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.eq(Now(env), "Keep hitting 1/3", "a stack, its change one tick late with the cast's end")
+end)
+
+H.test("Keep showing stacks out of combat: on by default, the step for the stacks left until they run out (FRV-847)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    local function At(clock)
+        env.clock = clock
+        env.ForeverSpellTimersFrame.scripts.OnUpdate()
+        env.ForeverSpellTimersSealHelper.scripts.OnUpdate()
+        return FullHelper(env)
+    end
+    H.eq(Control(env, "KeepStacks").checked, true, "on by default")
+    Fight(env, true)
+    CastSeal(env, RIGHTEOUSNESS)
+    for _ = 1, 2 do Swing(env, "WOUND") end
+    local last = env.clock - 0.62
+    -- after the fight the client shows the buff again
+    env.echo = { 2, last + 15 }
+    env.clock = last + 3
+    Fight(env, false)
+    H.eq(FullHelper(env), "Keep hitting 2/3 (12 seconds left)", "the fight is over, the stacks are left")
+    H.eq(At(last + 10.5), "Keep hitting 2/3 (5 seconds left)", "it counts down")
+    Control(env, "KeepStacks").checked = false
+    Control(env, "KeepStacks").scripts.OnClick(Control(env, "KeepStacks"))
+    H.eq(ns.GetDB().wrathHelper.keepStacks, false, "saved")
+    H.eq(Helper(env), nil, "off: gone at once")
+    ns.ResetSealHelper()
+    H.eq(Control(env, "KeepStacks").checked and Helper(env), "Keep hitting 2/3", "Reset to default brings it back")
+    H.eq(At(last + 15.1), nil, "gone when they run out")
+    env.echo = { 3, env.clock + 9 }
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.eq(FullHelper(env), "Pre-cast Seal of Command", "3 stacks: the seal that releases them, without a time")
+end)
+
+H.test("/fst debug timing: what the client tells and when the text follows, without a secret in it (FRV-846)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    local slash = env.SlashCmdList.FST
+    slash("debug timing")
+    env.printed = {}
+    Fight(env, true)
+    env.FireEvent("UNIT_SPELLCAST_SENT", "player", "Target", "Cast-1", RIGHTEOUSNESS)
+    CastSeal(env, RIGHTEOUSNESS)
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.eq(Helper(env), "Keep hitting 0/3", "the next frame")
+    Swing(env, "WOUND")
+    H.eq(Helper(env), "Keep hitting 1/3", "the helper goes on")
+    env.FireEvent("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 7, SECRET }, addedAuras = { { hidden = true } } })
+    env.FireEvent("UNIT_COMBAT", "target", SECRET, SECRET, SECRET, SECRET)
+    env.FireEvent("PLAYER_SWING", SECRET, SECRET)
+    Cast(env, SECRET)
+    local log = env.ForeverSpellTimersSettings.timingLog
+    local text = table.concat(log, "\n")
+    for _, part in ipairs({ "0.0 0.0 START version 0.0.0-test, latency 20 / 30 ms, 60 frames per second, weapon speed 2.8, "
+        .. "righteousness then command", "PLAYER_REGEN_DISABLED", "UNIT_SPELLCAST_SENT 21084 Seal of Righteousness, seal righteousness",
+        "UNIT_SPELLCAST_SUCCEEDED 21084 Seal of Righteousness, seal righteousness",
+        "UNIT_AURA payload hidden; buffs +100; Echo hidden",
+        "3000.0 3000.0 PLAYER_SWING type 0, next in 3 s, seal righteousness",
+        "3000.0 3000.0 UNIT_AURA payload hidden; same buffs; Echo hidden",
+        "3000.0 3000.0 COUNT a landed swing with righteousness, its buff change 0 ms after it",
+        "3000.0 3000.0 TEXT Keep hitting 1/3 (15 seconds left); stacks counted",
+        "3500.0 3500.0 UNIT_COMBAT WOUND, flag '', school 1",
+        "addedAuras hidden, updatedAuraInstanceIDs 7, updatedAuraInstanceIDs secret; same buffs",
+        "UNIT_COMBAT secret, flag 'secret', school secret", "PLAYER_SWING type secret, next in secret s",
+        "UNIT_SPELLCAST_SUCCEEDED secret ?" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, part .. " in " .. text)
+    end
+    for i, line in ipairs(log) do H.eq(type(line), "string", "line " .. i) end
+
+    slash("debug timing")
+    local count = #log
+    H.eq(env.printed[#env.printed]:find(count .. " lines", 1, true) ~= nil, true, "off: " .. env.printed[#env.printed])
+    env.FireEvent("PLAYER_SWING", 3, 0)
+    H.eq(#log, count, "nothing more is written")
+    H.eq(ns.CleanSettings(env.ForeverSpellTimersSettings, ns.SPELLS).timingLog, log, "a /reload keeps it")
+    slash("debug timing")
+    H.eq(#env.ForeverSpellTimersSettings.timingLog, 1, "a new one starts empty")
+    for _ = 1, 5000 do env.FireEvent("PLAYER_SWING", 3, 1) end
+    H.eq(#env.ForeverSpellTimersSettings.timingLog, 4000, "it has an end")
+
+    local _, hunter = Load("HUNTER")
+    hunter.printed = {}
+    hunter.SlashCmdList.FST("debug timing")
+    H.eq(hunter.printed[1]:find("follows the Unsealed Wrath helper", 1, true) ~= nil, true, "nothing to follow")
+    H.eq(hunter.ForeverSpellTimersSettings.timingLog, nil, "no log")
 end)
 
 H.test("Unsealed Wrath: \"Pre-cast\" out of a fight when it is on and no seal is active", function()
@@ -382,28 +647,26 @@ H.test("Unsealed Wrath: \"Pre-cast\" out of a fight when it is on and no seal is
     H.eq(Helper(env), nil, "switched off")
 end)
 
-H.test("Unsealed Wrath: the count when the client shows no buff in a fight or tells nothing (FRV-839)", function()
-    for _, case in ipairs({ { "WOUND", true }, { "WOUND", false }, { nil, true }, { nil, false } }) do
-        local name = (case[1] or "nothing told") .. (case[2] and ", an empty buff answer" or ", a hidden buff")
+H.test("Unsealed Wrath: the count when the client shows no buff in a fight or hides it (FRV-839, FRV-846)", function()
+    for _, isSilent in ipairs({ true, false }) do
+        local name = isSilent and "an empty buff answer" or "a hidden buff"
         local _, env = LoadRet("Speed 2.80")
-        env.isSilent = case[2]
+        env.isSilent = isSilent
         Fight(env, true)
         CastSeal(env, RIGHTEOUSNESS)
-        env.FireEvent("UNIT_COMBAT", "target", "WOUND", "", SECRET, 1)
-        Swing(env, case[1])
-        env.FireEvent("UNIT_AURA", "player", SECRET)
+        Swing(env, "WOUND")
         H.eq(Helper(env), "Keep hitting 1/3", name)
-        Swing(env, case[1])
-        Swing(env, case[1])
-        env.FireEvent("UNIT_AURA", "player", SECRET)
+        Swing(env)
+        H.eq(Helper(env), "Keep hitting 1/3", name .. ": a swing without a change of the buffs did not land")
+        Swing(env, "WOUND", 0.11)
+        Swing(env, "WOUND")
         H.eq(Helper(env), "Cast Seal of Command", name .. ", the third hit")
         env.printed = {}
         env.C_Secrets.ShouldAurasBeSecret = nil
         env.SlashCmdList.FST("debug")
         local text = table.concat(env.printed, "\n")
-        for _, part in ipairs({ case[2] and "3, counted, the client shows no buff" or "3, counted, the client hides the buff",
-            case[1] and "WOUND +0.30 s, WOUND +0.30 s, WOUND +0.30 s; last hit on the target: WOUND, school 1"
-                or "nothing told, nothing told, nothing told; last hit on the target: WOUND, school 1" }) do
+        for _, part in ipairs({ isSilent and "3, counted, the client shows no buff" or "3, counted, the client hides the buff",
+            "landed +0.00 s, no buff change, landed +0.11 s, landed +0.00 s" }) do
             H.eq(text:find(part, 1, true) ~= nil, true, name .. ": " .. part .. " in " .. text)
         end
     end
@@ -535,7 +798,8 @@ end)
 
 H.test("the Unsealed Wrath card: greyed with its reason, alive once the talent is learned", function()
     local mage = select(2, Load("MAGE"))
-    for _, name in ipairs({ "UnsealedWrath", "PreCast", "SealIcon", "castfont", "swingsizeInput", "ResetUnsealedWrath" }) do
+    for _, name in ipairs({ "UnsealedWrath", "PreCast", "KeepStacks", "SealIcon", "castfont", "swingsizeInput",
+        "ResetUnsealedWrath" }) do
         H.eq(Control(mage, name).isOn, false, "a Mage: " .. name)
     end
     local ns, env, texts = Load("PALADIN", nil, function(env) env.weapon = "Speed 3.50" end)
@@ -573,6 +837,7 @@ H.test("Reset to default asks first and resets only the Unsealed Wrath card; Def
         ns.SetNumber("width", 300)
         ns.SetSpellEnabled("paladinSeals", false)
         ns.SetPreCast(true)
+        ns.SetKeepStacks(false)
         ns.SetTextOption("swing", "effect", "shake")
         ns.SetUnsealedWrath(false)
     end

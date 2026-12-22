@@ -26,10 +26,24 @@ H.test("the texts: a cast in and out of a fight, the stacks so far, the last swi
     end
 end)
 
+H.test("the time left ends every text about stacks, and no other", function()
+    local ns = Load()
+    for _, case in ipairs({
+        { "release", 3, 12, "Hit to release 3 (12 seconds left)" }, { "stack", 1, 8, "Keep hitting 1/2 (8 seconds left)" },
+        { "stack", 1, 1, "Keep hitting 1/2 (1 second left)" }, { "stack", 0, nil, "Keep hitting 0/2" },
+        { "switch", 2, 9, "Cast Seal of X" }, { "start", 1, 9, "Cast Seal of X" }, { "start", 0, nil, "Cast Seal of X" }
+    }) do
+        local text, _, timeLeft = ns.DescribeSealStep({ action = case[1], stacks = case[2], target = 2, swings = 1,
+            secondsLeft = case[3] }, "Seal of X", true)
+        H.eq(text .. timeLeft, case[4], case[1] .. " with " .. case[2])
+    end
+end)
+
 H.test("the defaults: the first draft's look, every text small, white and without an effect, with the icon", function()
     local ns = Load()
     local helper = ns.DefaultSealHelper()
     H.eq(helper.preCast, false, "nothing out of a fight")
+    H.eq(helper.keepStacks, true, "but the stacks left after it (FRV-847)")
     H.eq(helper.showIcon, true, "the seal's icon")
     for _, kind in ipairs(ns.TEXT_KINDS) do
         H.same(helper[kind.key], { font = ns.DEFAULT_FONT, size = 15, color = { r = 1, g = 1, b = 1 }, effect = "none",
@@ -105,18 +119,21 @@ H.test("saved settings: those of 2.1 get the defaults, chosen ones stay, broken 
             paladinSeals = { enabled = false, color = { r = 1, g = 0, b = 0 } } } }, "everything else as it was")
 
     local mine = ns.DefaultSealHelper()
-    mine.preCast, mine.showIcon = true, false
+    mine.preCast, mine.keepStacks, mine.showIcon = true, false, false
     mine.swing = { font = "Fonts\\MORPHEUS.TTF", size = 20, color = { r = 0.1, g = 0.2, b = 0.3 }, effect = "shake",
         repeatMode = "custom", repeatCount = 12, speed = "verySlow" }
     local copy = ns.DefaultSealHelper()
-    copy.preCast, copy.showIcon = true, false
+    copy.preCast, copy.keepStacks, copy.showIcon = true, false, false
     copy.swing = { font = "Fonts\\MORPHEUS.TTF", size = 20, color = { r = 0.1, g = 0.2, b = 0.3 }, effect = "shake",
         repeatMode = "custom", repeatCount = 12, speed = "verySlow" }
     H.same(ns.CleanSealHelper(mine), copy, "chosen settings stay")
+    mine.keepStacks = nil
+    H.eq(ns.CleanSealHelper(mine).keepStacks, true, "2.3's settings get Keep showing stacks, on")
 
-    local broken = ns.CleanSealHelper({ preCast = "yes", showIcon = 1, cast = 5,
+    local broken = ns.CleanSealHelper({ preCast = "yes", keepStacks = 0, showIcon = 1, cast = 5,
         last = { font = 7, size = "big", color = { r = 1 }, effect = "spin", repeatCount = 0, speed = "fast" } })
     H.eq(broken.preCast, false, "preCast")
+    H.eq(broken.keepStacks, true, "keepStacks")
     H.eq(broken.showIcon, true, "showIcon")
     H.same(broken.cast, ns.DefaultSealHelper().cast, "a broken text")
     H.same(broken.swing, ns.DefaultSealHelper().swing, "a missing text")

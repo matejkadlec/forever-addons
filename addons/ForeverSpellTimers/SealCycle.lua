@@ -5,9 +5,11 @@ local _, ns = ...
 --
 -- Each melee swing that lands stores a copy of the active seal as that seal's Echo buff. A landed swing without that
 -- seal active uses up all its stacks. The client hides the Echo buffs in combat, so there the stacks are counted from
--- the player's swings and what came of them; a buff that can be read always wins over the count.
+-- the player's swings and the change of the player's buffs that each landed swing brings; a buff that can be read always
+-- wins over the count.
 
 local ipairs = ipairs
+local math_ceil = math.ceil
 local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
@@ -23,11 +25,11 @@ local type = type
 -- An Echo buff in the client's data (build 1.60.1.71346): 15 seconds, at most 3 stacks
 local ECHO_DURATION = 15
 local ECHO_MAX_STACKS = 3
--- What came of a swing is told with its hit on the screen, some tenths of a second later (FRV-839): it belongs to the
--- swing for this many seconds, or when it came just before the swing's own event
-local OUTCOME_WINDOW = 0.6
-local OUTCOME_LEAD = 0.1
-ns.OUTCOME_WINDOW = OUTCOME_WINDOW
+-- A swing that lands changes an Echo buff, and the client tells that change (UNIT_AURA of the player) on the swing's
+-- own frame or one server tick later; a miss, dodge or parry changes none. In the maintainer's fight log (FRV-846) it
+-- came 2 to 110 ms after PLAYER_SWING for 27 of 27 landed swings and never for the 2 avoided ones, while the hit itself
+-- (UNIT_COMBAT) was told 0.47 to 1.49 s after the swing, or not at all
+local AURA_WINDOW = 0.25
 -- The talent stores at most one copy in this time
 local PROC_GAP = 0.1
 -- The last swings kept for /fst debug
@@ -61,10 +63,6 @@ local SEAL_PAIRS = {
     { minSpeed = 2.6, stack = "righteousness", target = 3, release = "command" },
     { minSpeed = 0, stack = "righteousness", target = 3, release = "fury" }
 }
-
--- What the client says about a hit on the target when it did not land (UNIT_COMBAT)
-local AVOIDED = { MISS = true, DODGE = true, PARRY = true, EVADE = true, IMMUNE = true, DEFLECT = true, REFLECT = true }
-local LANDED = { WOUND = true, BLOCK = true, ABSORB = true }
 
 --------------------------------------------------------------------------------
 -- The weapon and the seals
@@ -112,9 +110,9 @@ end
 --------------------------------------------------------------------------------
 
 -- echoes: [seal key] = { stacks, expires }
--- swings: the last swings, { at, seal, landed, avoided, told, toldAt } each: whether a hit or a miss was told in time,
--- and the first thing told with its time (for /fst debug); pending: the one not counted yet
--- lastLanded, lastAvoided: the last outcomes told while no swing waited for one, { event, at }
+-- swings: the last swings, { at, seal, landedAt } each: when the change of the buffs said that it landed (for
+-- /fst debug); pending: the one whose change has not come yet
+-- auraAt: when the client last told a change of the player's buffs that no swing waited for
 -- speed: seconds from one swing to the next, as the last swing told it
 function ns.NewSealCycle()
     return { echoes = {}, swings = {} }
@@ -124,6 +122,15 @@ end
 function ns.GetEchoStacks(cycle, sealKey, now)
     local echo = cycle.echoes[sealKey]
     return echo and echo.expires > now and echo.stacks or 0
+end
+
+-- How long the stacks of one seal's Echo still last: whole seconds, the last one is 1; nil without stacks
+function ns.GetEchoSecondsLeft(cycle, sealKey, now)
+    if ns.GetEchoStacks(cycle, sealKey, now) == 0 then
+        return nil
+    end
+    -- the sum of a float and 15 can end a hair past 15 seconds from now
+    return math_min(ECHO_DURATION, math_ceil(cycle.echoes[sealKey].expires - now))
 end
 
 -- Forget the stacks (the player died)
@@ -143,6 +150,7 @@ function ns.SetEchoes(cycle, echoes, now, inFight)
         local stacks = echoes[pending.seal] and echoes[pending.seal].stacks or 0
         if stacks > ns.GetEchoStacks(cycle, pending.seal, now) then
             -- the buff already holds the stack of the last swing, it must not count twice
+            pending.landedAt = now
             cycle.pending = nil
         end
     end
@@ -150,23 +158,19 @@ function ns.SetEchoes(cycle, echoes, now, inFight)
     return true
 end
 
--- Give a swing an outcome that was told just before it; returns whether there was one
-local function TakeEarlyOutcome(swing, previous, outcome)
-    if not outcome or swing.at - outcome.at > OUTCOME_LEAD then
-        return false
+-- Count a swing that landed: one stack more on its seal's Echo, the stacks of every other seal used up
+local function CountSwing(cycle, swing, now)
+    swing.landedAt = now
+    local stacks = swing.seal and ns.GetEchoStacks(cycle, swing.seal, now) or 0
+    cycle.echoes = {}
+    if swing.seal then
+        stacks = math_min(stacks + 1, ECHO_MAX_STACKS)
+        cycle.echoes[swing.seal] = { stacks = stacks, expires = swing.at + ECHO_DURATION }
     end
-    if previous and previous.toldAt == outcome.at then
-        -- it was noted for the swing before, which was the last one then
-        previous.told, previous.toldAt = nil, nil
-    end
-    if not swing.told then
-        swing.told, swing.toldAt = outcome.event, outcome.at
-    end
-    return true
 end
 
 -- The player's main hand swung with this seal active (nil: none); speed: seconds until the next swing, if known
--- Returns true if it is known to have landed, so it can be counted at once
+-- Returns true if it was counted at once: the change of the buffs came on the same frame, just before it
 function ns.OnSwing(cycle, sealKey, now, speed)
     cycle.speed = speed or cycle.speed
     local swings = cycle.swings
@@ -175,66 +179,45 @@ function ns.OnSwing(cycle, sealKey, now, speed)
         -- an extra attack stores no second copy
         return false
     end
-    -- the swing before this one, if it was not counted yet
-    ns.SettleSwing(cycle, now, true)
     local swing = { at = now, seal = sealKey }
-    swing.landed = TakeEarlyOutcome(swing, last, cycle.lastLanded)
-    swing.avoided = TakeEarlyOutcome(swing, last, cycle.lastAvoided)
-    cycle.pending = swing
     swings[#swings + 1] = swing
     if #swings > KEPT_SWINGS then
         table_remove(swings, 1)
     end
-    return swing.landed
+    -- a swing before it whose change never came did not land
+    cycle.pending = nil
+    if cycle.auraAt == now then
+        cycle.auraAt = nil
+        CountSwing(cycle, swing, now)
+        return true
+    end
+    cycle.pending = swing
+    return false
 end
 
--- The client told what came of a hit on the target: event as UNIT_COMBAT names it
--- Returns true if the swing that waits is known to have landed, so it can be counted at once
-function ns.OnHitOutcome(cycle, event, isPhysical, now)
-    -- the holy damage of a seal is no swing
-    local hasLanded = LANDED[event] and isPhysical
-    if not hasLanded and not AVOIDED[event] then
-        return false
-    end
-    local last = cycle.swings[#cycle.swings]
-    if last and not last.told then
-        last.told, last.toldAt = event, now
-    end
+-- The client told a change of the player's buffs (UNIT_AURA) while it hides them. Returns true if it was the change of
+-- the swing that waited for it, which is counted at once; a change after AURA_WINDOW is something else's.
+-- isCastFrame: an instant the player sent succeeded on this frame. Its change comes on that frame, after it, so it
+-- counts only a swing of that frame; a swing of an earlier frame goes on waiting for its own change
+function ns.OnAuraChange(cycle, now, isCastFrame)
     local pending = cycle.pending
-    if not pending or now - pending.at > OUTCOME_WINDOW then
-        cycle[hasLanded and "lastLanded" or "lastAvoided"] = { event = event, at = now }
+    if isCastFrame and not (pending and pending.at == now) then
         return false
-    end
-    pending[hasLanded and "landed" or "avoided"] = true
-    return pending.landed
-end
-
--- Count the swing that waits; before OUTCOME_WINDOW is over only one that is known to have landed, unless isOver
-function ns.SettleSwing(cycle, now, isOver)
-    local pending = cycle.pending
-    if not pending or not (pending.landed or isOver or now - pending.at >= OUTCOME_WINDOW) then
-        return
     end
     cycle.pending = nil
-    -- Only a miss that was told is one: most swings land, and the client can tell nothing at all. With a hit and a miss
-    -- told, one of them is someone else's: that counts as landed too
-    if pending.avoided and not pending.landed then
-        return
+    if pending and now - pending.at <= AURA_WINDOW then
+        CountSwing(cycle, pending, now)
+        return true
     end
-    -- the stacks of every other seal are used up
-    local stacks = pending.seal and ns.GetEchoStacks(cycle, pending.seal, now) or 0
-    cycle.echoes = {}
-    if pending.seal then
-        stacks = math_min(stacks + 1, ECHO_MAX_STACKS)
-        cycle.echoes[pending.seal] = { stacks = stacks, expires = pending.at + ECHO_DURATION }
-    end
+    cycle.auraAt = now
+    return false
 end
 
--- The last swings for /fst debug, the newest last: "WOUND +0.31 s, DODGE -0.02 s, nothing told"
+-- The last swings for /fst debug, the newest last: "landed +0.00 s, no buff change, landed +0.11 s"
 function ns.DescribeSwings(cycle)
     local list = {}
     for i, swing in ipairs(cycle.swings) do
-        list[i] = swing.told and string_format("%s %+.2f s", swing.told, swing.toldAt - swing.at) or "nothing told"
+        list[i] = swing.landedAt and string_format("landed %+.2f s", swing.landedAt - swing.at) or "no buff change"
     end
     return #list > 0 and table_concat(list, ", ") or "none"
 end
@@ -252,21 +235,24 @@ local function RunsOut(cycle, sealKey, swings, now, speed)
     end
     local last = cycle.swings[#cycle.swings]
     local nextAt = last and math_max(now, last.at + speed) or now
-    -- a swing whose outcome is not known yet is one of those that are needed
-    local isCounting = cycle.pending and not cycle.pending.avoided
-    local doneAt = (isCounting and cycle.pending.at or nextAt) + (swings - 1) * speed
+    -- a swing whose change of the buffs can still come is one of those that are needed
+    local pending = cycle.pending
+    local isWaiting = pending and now - pending.at <= AURA_WINDOW
+    local doneAt = (isWaiting and pending.at or nextAt) + (swings - 1) * speed
     return doneAt > echo.expires and nextAt <= echo.expires
 end
 
--- The next step for a pair and the active seal: { action, seal, stacks, target, swings }
+-- The next step for a pair and the active seal: { action, seal, stacks, target, swings, secondsLeft }
 --   "start"    cast the seal to stack
 --   "stack"    it is active: `swings` more hits
 --   "switch"   enough stacks, or they would end before there are enough: cast the seal that releases them
 --   "release"  it is active and the stacks are still there: the next hit releases them
+-- secondsLeft: how long the stacks still last, nil without any
 -- weaponSpeed: the weapon's speed, for as long as no swing told the real one
 function ns.NextSealStep(cycle, pair, activeSeal, now, weaponSpeed)
     local stacks = ns.GetEchoStacks(cycle, pair.stack, now)
-    local step = { stacks = stacks, target = pair.target, swings = math_max(1, pair.target - stacks) }
+    local step = { stacks = stacks, target = pair.target, swings = math_max(1, pair.target - stacks),
+        secondsLeft = ns.GetEchoSecondsLeft(cycle, pair.stack, now) }
     if activeSeal == pair.release and stacks > 0 then
         step.action, step.seal, step.swings = "release", pair.release, 1
     elseif stacks >= pair.target or (stacks > 0 and activeSeal == pair.stack

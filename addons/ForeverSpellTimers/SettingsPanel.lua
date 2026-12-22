@@ -532,8 +532,8 @@ end
 -- What the samples of the three kinds of text say, and the seal of their icon
 local SAMPLES = {
     cast = { text = "Cast Seal of Command", seal = "command" },
-    swing = { text = "Keep hitting 1/3", seal = "righteousness" },
-    last = { text = "Keep hitting 2/3", seal = "righteousness" }
+    swing = { text = "Keep hitting 1/3" .. ns.DescribeTimeLeft(12), seal = "righteousness" },
+    last = { text = "Keep hitting 2/3" .. ns.DescribeTimeLeft(9), seal = "righteousness" }
 }
 
 -- True where the card does something
@@ -704,6 +704,12 @@ local function BuildSealHelper(tab)
         name = "PreCast", label = "Show cast text out of combat",
         tip = "Out of a fight, while no seal is active: \"Pre-cast\" and the seal to start with.",
         needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.preCast end, Set = ns.SetPreCast
+    })
+    Check(card, {
+        name = "KeepStacks", label = "Keep showing stacks out of combat",
+        tip = "After a fight, while Echo stacks are left: the next step for them and how long they still last, "
+            .. "until they run out.",
+        needs = IsHelperOn, Get = function() return ns.GetDB().wrathHelper.keepStacks end, Set = ns.SetKeepStacks
     })
     Check(card, {
         name = "SealIcon", label = "Enable seal icon",
