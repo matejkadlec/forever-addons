@@ -14,7 +14,7 @@
 --     sales whose mail was read (FRV-468); a rise back to the level before such a fall counts, also with a sale's mail
 --     read in between; what a sale took out stays out
 --   * the one-time repair of the marks (R.heldRepair) judges the readings left out again by that rule: a mark only goes
--- A post's deposit is 10c a unit here (FM.Deposit is set by the tests).
+-- A post's deposit is 10c a unit here, a quarter of that for 2h (FM.Deposit is set by the tests).
 
 local H = require("harness")
 local F = require("fixtures")
@@ -39,7 +39,7 @@ local function Session(clock)
     env.GetMoney = function() return state.gold end
     FM.InitializeSavedData()
     FM.PerfSetIgnoreOwn(false)
-    FM.Deposit = function(_, n) return n * 10 end
+    FM.Deposit = function(_, n, duration) return n * (duration == 1 and 2.5 or 10) end
     FM.BagIndex = function()
         local index = {}
         for id, n in pairs(state.bags) do index[tonumber(id)] = { all = n, free = n } end
@@ -120,7 +120,7 @@ H.test("held readings: two posts of one item at one price: each auction counted 
     local t0 = DAY1 + 10 * 3600
     local FM, _, _, r = Session(t0 + 900)
     r.mailbox.Ada = FM.Stamp(t0 - 3600) .. "|0|"
-    -- 3 for 24h (30c deposit), then 2 for 2h (a quarter of the 8h deposit of 20c: 5c)
+    -- 3 for 24h (30c deposit), then 2 for 2h (5c)
     Post(FM, r, t0, CLOAK, 3, 1000, 3, "i", B(100))
     Post(FM, r, t0 + 120, CLOAK, 2, 1000, 1, "i", B(103))
     local rows = {}

@@ -7,6 +7,7 @@
 --   * running: E = q m(P) - (1 - q) d + (1 - q) 0.85 [q m(0.95 P) - (1 - q) d + (1 - q) 0.85 (q m(0.9025 P) - (1 - q) d)],
 --     m(P) = P after the 5% cut less the unit's cost, d = the deposit of one listing of one unit; waiting: 0.85 [the
 --     same over two listings] from P' = 0.95 x the item's newest post; a gain can be negative
+--   * a waiting unit's d is that of the length the rule gives it at P' (FM.ListingLength, FRV-828): 2h or 8h
 --   * q = FM.SellShare of all the item's units for sale in the scope; "Ignore non-profit purchases" leaves out the
 --     share of the waiting units that is your own use (FM.OwnUse)
 --   * four numbers per reading (this character / all, each with and without your own use), one line per local day in
@@ -188,6 +189,26 @@ H.test("expected: running and waiting units of an item you posted; no cost, a ma
     Sorted(FM, r.events)
     b = FM.ExpectedBreakdown(select(6, FM.WorthNow(true)), env.clock)
     Near(Item(b.own, GLOVES).waitGain, 2 * Waiting(0.5, 10000, 6000, 100), "the newest post (1g an hour ago) sets it")
+end)
+
+H.test("expected: a waiting unit loses the deposit of the length the rule gives it (FRV-828)", function()
+    local FM, env = Shop()
+    local d8
+    FM.Deposit = function(_, n, duration) return n * d8 * ({ 0.25, 1, 3 })[duration] end
+    local function Gloves()
+        return Item(FM.ExpectedBreakdown(select(6, FM.WorthNow(true)), env.clock).own, GLOVES)
+    end
+    -- at 95s, 90s 25c after the cut, they bring 30s 25c over their 60s; at a share of 50% 2h wins under 3.5 deposits
+    d8 = 1000
+    local gloves = Gloves()
+    Near(gloves.waitGain, 2 * Waiting(0.5, 10000, 6000, 250), "under 35s: the 2h deposit of 2s 50c")
+    Near(gloves.gain - gloves.waitGain, 2 * Running(0.5, 10000, 6000, 1000), "the running ones keep their post's 10s")
+    d8 = 800
+    Near(Gloves().waitGain, 2 * Waiting(0.5, 10000, 6000, 800), "over 28s: the 8h deposit of 8s")
+    -- no buyers known: 8h (24h until 1.215)
+    d8 = 1000
+    FM.SellShare = function() return 0.5, { noBuyers = true } end
+    Near(Gloves().waitGain, 2 * Waiting(0.5, 10000, 6000, 1000), "nothing measured: the 8h deposit")
 end)
 
 H.test("expected: all characters count another one's units; your own use leaves the waiting units it holds", function()

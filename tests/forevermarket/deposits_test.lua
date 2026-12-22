@@ -1,7 +1,8 @@
 -- ForeverMarket's deposits and what the Profit tab makes of them (FRV-216): trade/Cost.lua (FM.Deposit),
 -- scan/Worth.lua (the readings), trade/Performance.lua (the series and its percent).
 -- Rules:
---   * a deposit is a share of the item's vendor sell price: 20% for 8 hours, 60% for 24 hours
+--   * a deposit is a share of the item's vendor sell price: 5% for 2 hours (FRV-827: all of the maintainer's 100 posts
+--     of 2 hours whose real deposit is known), 20% for 8 hours, 60% for 24 hours
 --   * a commodity (an item that stacks) pays for the whole post: share x price x units, at least 1c; a post made before
 --     2026-11-18 06:11 CET at least 1s (FRV-242: the AH stopped taking that floor between a post of 2026-11-17 22:29
 --     CET, the last seen with it, and one of 11-18 06:11 CET, the first seen without it)
@@ -103,7 +104,11 @@ H.test("deposits: a commodity pays its share for the whole post, at least 1c; a 
     H.eq(FM.Deposit(tostring(CLOTH), 2, 2), 100, "2 units: 1s")
     H.eq(FM.Deposit(tostring(CLOTH), 40, 2), 2000, "40 units: 20s")
     H.eq(FM.Deposit(tostring(CLOTH), 3, 3), 450, "24h: 60% of the price, 3 x 1s 50c")
+    H.eq(FM.Deposit(tostring(CLOTH), 3, 1), 37, "2h: 5% of the price, 3 x 12.5c rounded down once for the post")
+    H.eq(FM.Deposit(tostring(CLOTH), 1, 1), 12, "1 unit for 2h: 12.5c rounded down")
     H.eq(FM.Deposit(tostring(CLOTH), 3, 2, "c"), 150, "the post's kind says the same")
+    H.eq(FM.Deposit(tostring(CLOTH), 3, 1, "c"), 37, "and for 2h")
+    H.eq(FM.Deposit(tostring(NOPRICE), 5, 1, "c"), 1, "a vendor price of 0 for 2h: 1c for the post")
     H.eq(FM.Deposit(tostring(CLOTH), 1, 2, "c", NOW - 3600), 50, "a post of an hour ago: 50c")
     H.eq(FM.Deposit(tostring(CLOTH), 1, 2, "c", CUT), 50, "a post of 2026-11-18 06:11 CET: 50c")
     H.eq(FM.Deposit(tostring(NOPRICE), 5, 2, "c"), 1, "a vendor price of 0: the 1c a post pays at least")
@@ -113,6 +118,8 @@ H.test("deposits: a commodity pays its share for the whole post, at least 1c; a 
     H.eq(FM.Deposit(tostring(CLOTH), 3, 2, "c", LAST_FLOOR), 150, "3 units then: 1s 50c, above the floor")
     H.eq(FM.Deposit(tostring(CLOTH), 1, 3, "c", LAST_FLOOR), 150, "1 unit for 24h then: 1s 50c, above the floor")
     H.eq(FM.Deposit(tostring(NOPRICE), 5, 2, "c", LAST_FLOOR), 100, "a vendor price of 0 then: 1s")
+    H.eq(FM.Deposit(tostring(CLOTH), 3, 1, "c", LAST_FLOOR), 100, "3 units for 2h then: 37c is under the floor")
+    H.eq(FM.Deposit(tostring(CLOTH), 3, 4), nil, "no length of the AH: no deposit")
 end)
 
 H.test("deposits: an item that does not stack pays per auction, without the 1s floor", function()
@@ -123,6 +130,11 @@ H.test("deposits: an item that does not stack pays per auction, without the 1s f
     H.eq(FM.Deposit(tostring(PANTS), 6, 2), 6 * 165, "8s 29c: 20% is 165.8c, the AH takes 1s 65c")
     H.eq(FM.Deposit(tostring(HAMMER), 15, 2), 15, "a 3c item: 0.6c an auction, the AH takes 1c")
     H.eq(FM.Deposit(tostring(GLOVES), 9, 2), 9 * 695, "34s 77c: 6s 95c an auction")
+    H.eq(FM.Deposit(tostring(BAG), 20, 1), 20 * 5, "2h: 5c an auction")
+    H.eq(FM.Deposit(tostring(PANTS), 6, 1), 6 * 41, "8s 29c for 2h: 5% is 41.45c, rounded down for each auction")
+    H.eq(FM.Deposit(tostring(HAMMER), 15, 1), 15, "a 3c item for 2h: 0.15c an auction, 1c each at least")
+    H.eq(FM.Deposit(tostring(GLOVES), 9, 1), 9 * 173, "34s 77c for 2h: 1s 73c an auction, not a quarter of 6s 95c")
+    H.eq(FM.Deposit(tostring(CLOTH), 3, 1, "i"), 3 * 12, "2h, posted as single auctions: 12c each, not 37c")
     -- the post's kind decides where it is known: single auctions of an item the client calls stackable, and back
     H.eq(FM.Deposit(tostring(CLOTH), 3, 2, "i"), 3 * 50, "posted as single auctions: 50c each")
     H.eq(FM.Deposit(tostring(BAG), 3, 2, "c"), 60, "posted as a commodity: 3 x 20c for the whole post")
@@ -133,6 +145,11 @@ H.test("deposits: a rate measured at the AH counts for a commodity, with the 1s 
     local FM, _, _, r = Session(nil, NOW, AllLoaded())
     -- Blizzard's calculator: 45c a unit for 8h, and 45c for one unit, which the AH takes since 2026-11-18
     r.deposits = { [tostring(CLOTH)] = { t = NOW, [2] = { 45, 45 }, [3] = { 135, 135 } } }
+    H.eq(FM.Deposit(tostring(CLOTH), 3, 1), 37, "2h: an entry measured before 1.216 has no 2h rate, the share counts")
+    r.deposits[tostring(CLOTH)][1] = { 11.25, 11 }
+    H.eq(FM.Deposit(tostring(CLOTH), 1, 1), 11, "2h, 1 unit: the calculator's 11c")
+    H.eq(FM.Deposit(tostring(CLOTH), 20, 1), 225, "2h, 20 units: 2s 25c")
+    H.eq(FM.Deposit(tostring(CLOTH), 20, 1, "i"), 20 * 12, "2h, single auctions: the share, not the measured rate")
     H.eq(FM.Deposit(tostring(CLOTH), 1, 2), 45, "1 unit: the calculator's 45c")
     H.eq(FM.Deposit(tostring(CLOTH), 2, 2), 90, "2 units: 90c")
     H.eq(FM.Deposit(tostring(CLOTH), 20, 2), 900, "20 units: 9s")
@@ -144,6 +161,25 @@ H.test("deposits: a rate measured at the AH counts for a commodity, with the 1s 
     r.deposits[tostring(CLOTH)][2] = { 45, 60 }
     H.eq(FM.Deposit(tostring(CLOTH), 1, 2), 60, "1 unit: the calculator's 60c for one unit stands over 45c")
     H.eq(FM.Deposit(tostring(CLOTH), 2, 2), 90, "2 units: 90c")
+end)
+
+H.test("deposits: at the AH the calculator is asked for all three lengths", function()
+    local FM, env, state, r = Session(nil, NOW, AllLoaded())
+    local asked = {}
+    env.C_AuctionHouse = { CalculateCommodityDeposit = function(id, duration, n)
+        asked[#asked + 1] = id .. ":" .. duration .. ":" .. n
+        return math.floor(250 * ({ 5, 20, 60 })[duration] * n / 100)
+    end }
+    FM.RunSliced = function(list, _, fn) for _, v in ipairs(list) do fn(v) end end
+    state.bags = { [CLOTH] = 3, [BAG] = 1 }
+    env.FireEvent("AUCTION_HOUSE_SHOW")
+    FM.ahOpen = true
+    env.FlushTimers()
+    local e = r.deposits[tostring(CLOTH)]
+    H.eq(type(e), "table", "the stackable item is measured")
+    H.same({ e[1], e[2], e[3] }, { { 12.5, 12 }, { 50, 50 }, { 150, 150 } }, "2h, 8h and 24h: the rate and one unit")
+    H.eq(r.deposits[tostring(BAG)], nil, "an item that does not stack is not")
+    H.eq(#asked, 6, "two questions for each length")
 end)
 
 ---------------------------------------------------------------- what the client has loaded
@@ -275,6 +311,13 @@ H.test("deposits: the first look after a login shows what is known and says that
     H.eq(late, -6255, "the same total")
     H.eq(waited.updating, nil, "no longer updating")
     H.eq(state.loaded[PANTS], nil, "the client never loaded the item")
+end)
+
+H.test("deposits: an expired 2h post costs 5% of the vendor price in the Profit tab", function()
+    local FM, _, _, r = Session(nil, NOW, AllLoaded())
+    Post(FM, r, NOW - 30 * 3600, GLOVES, 9, 1, "i")
+    Post(FM, r, NOW - 28 * 3600, CLOTH, 3, 1, "c")
+    H.eq(Result(FM), -(9 * 173 + 37), "1s 73c an auction, and 37c for the commodity post")
 end)
 
 ---------------------------------------------------------------- readings
