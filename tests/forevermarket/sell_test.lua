@@ -781,6 +781,34 @@ H.test("sell tab: a variant follows its own listings, not a cheaper other one's;
     H.eq(rows[E_ID].youGet, math.floor(5999 * 2 * 0.95), "You get")
 end)
 
+-- FRV-828, review round 1 of PR 332: the item's buyers buy any variant, so your listed units of all of them count
+H.test("sell tab: a variant's Length counts what you have listed of the item, whichever the variant", function()
+    local FM = Variants()
+    -- 10 buyers a day; a Monkey at 13s 99c brings 13s 29c, 1s over what it cost: 1.67 of its 8h deposits of 60c
+    FM.ItemDemand = function() return { buyers = { perDay = 10, last8 = 3 } } end
+    FM.PaidBasis = function(_, n) return n, n * 1229, 0 end
+    local function Monkey(why)
+        local row = RowsById(FM)[M_ID]
+        H.eq(row.listAt, 1399, why .. ": its price")
+        return { row.duration, string.format("%.2f", row.lengthWhy.share) }
+    end
+    local function Scan(own)
+        FM.R().last = { t = FM.R().last.t, fp = {} } -- a new snapshot
+        Gear(FM, { { 1001, 7000, 2 }, { 1002, 1400, 3 } })
+        Snapshot(FM, SWORD, { { 1400, 1 }, { 7000, 1 } }, own)
+    end
+    Scan()
+    H.same(Monkey("none of yours"), { 2, "0.80" }, "none of yours: 80% sells, 8h")
+    Scan({ { 7200, 1 }, { 7201, 1 }, { 7202, 1 }, { 7203, 1 }, { 7204, 1 } })
+    H.same(Monkey("the snapshot"), { 1, "0.52" }, "five of yours in the snapshot: 52% sells, 2h")
+    -- a search of the item tells it anew
+    Listed(FM, { { MONKEY, 1400 }, { EAGLE, 7000 } })
+    H.same(Monkey("a search"), { 2, "0.80" }, "none of yours left: 8h")
+    Listed(FM, { { MONKEY, 1400 }, { EAGLE, 7000 }, { EAGLE, 7200, true }, { EAGLE, 7200, true }, { EAGLE, 7200, true },
+        { EAGLE, 7200, true }, { WHALE, 7200, true } })
+    H.same(Monkey("a search with yours"), { 1, "0.52" }, "five of yours: 2h")
+end)
+
 H.test("sell tab: a variant nobody lists: its usual price, else an estimate from the others, never under the vendor (FRV-744)", function()
     local FM = Variants()
     local day = FM.UsualDay(FM.Now())

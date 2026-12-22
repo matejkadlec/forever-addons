@@ -281,13 +281,17 @@ end
 -- One row: what you hold of an item (or of one variant of it) and what listing it pays
 local function Row(h)
     local key = h.key
-    local p, at, listAt, src, usual, floor, usualDays, why, ownMin
+    local p, at, listAt, src, usual, floor, usualDays, why, ownMin, listed
     if h.variants then
         local price = FM.VariantPrice(key, h.bonus, AskedSince(key))
         p, at, listAt, src, usual, floor = price, price.at, price.listAt, price.src, price.usual, price.floor
         usualDays, why, ownMin = price.days, price.why, price.ownMin
+        -- the Length's rule counts the buyers of the item, all its variants together, and so your listed units
+        local whole = PriceOf(key)
+        listed = whole and whole.own
     else
         p, at = PriceOf(key)
+        listed = p and p.own
         -- what you posted since the search that prices it (FRV-755)
         local own = FM.OwnCheapest(key, nil, at)
         listAt, src, usual, floor, usualDays, why = FM.SellListAt(key, p, own)
@@ -297,7 +301,7 @@ local function Row(h)
     local kind = FM.SearchKind(key)
     local units = h.units
     local duration, rate, lengthWhy = FM.SellLength(key, { n = units, price = listAt, cost = UnitCost(key, units),
-        listed = p and p.own, commodity = kind == "c", kind = kind, usual = usual })
+        listed = listed, commodity = kind == "c", kind = kind, usual = usual })
     local row = { id = h.id, key = key, sell = true, units = units, slots = h.slots, p = p, at = at, listAt = listAt, src = src,
         usual = usual, usualDays = usualDays, why = why, floor = floor, duration = duration, rate = rate, kind = kind, variants = h.variants, bonus = h.bonus,
         name = h.name, link = h.slots[1] and h.slots[1].link or nil }

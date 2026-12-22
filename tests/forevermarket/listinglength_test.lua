@@ -132,6 +132,13 @@ H.test("listing length: the words of the tooltips", function()
     FM = Load(0.5)
     FM.Deposit = function() return nil end
     H.eq(Why(At(100)), "2: its deposit is not known yet", "no deposit")
+    -- 1c for either length, the least an auction pays: whatever share sells
+    for _, share in ipairs({ 0.2, 0.95 }) do
+        FM = Load(share)
+        FM.Deposit = function(_, n) return n end
+        H.eq(Why(At(100)), "2: 2h and 8h cost the same deposit", "the least for both, " .. share)
+        H.eq(Why(At(-100)), "1: a sale at this price loses 1s 0c", "under its cost, " .. share)
+    end
 end)
 
 ---------------------------------------------------------------- Min. price

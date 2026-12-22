@@ -1303,8 +1303,9 @@ FM.SELL_2H = {
 -- list price, cost = what a unit cost (nil: not known, its vendor price counts), listed = your units already listed,
 -- commodity, kind (the post's, "c" or "i", as FM.Deposit takes it; nil: a table's row), perDay = the item's buyers a
 -- day, usual = its usual price }. why = { margin (m), d8 (the 8h deposit per unit), factor (2h wins while the margin is
--- under factor x d8), share (q of 8h), vendor (the vendor price stands for the cost) }, or { missing = "price", "share"
--- or "deposit" }: without one of them nothing is measured, and 8h stands. As much from both: 8h
+-- under factor x d8), share (q of 8h), vendor (the vendor price stands for the cost), same (2h costs no less than 8h: the
+-- 1c least of an item of a few copper) }, or { missing = "price", "share" or "deposit" }: without one of them nothing is
+-- measured, and 8h stands. As much from both: 8h
 function FM.ListingLength(key, o)
     local n, price = o.n, o.price
     if type(price) ~= "number" or price <= 0 or type(n) ~= "number" or n <= 0 then return 2, { missing = "price" } end
@@ -1320,7 +1321,7 @@ function FM.ListingLength(key, o)
     -- E(2h) > E(8h), solved for the margin
     local limit = ((1 - q8) * d8 - (1 - q2) * d2) / (q8 - q2)
     return margin < limit - 1e-6 and 1 or 2,
-        { margin = margin, d8 = d8, factor = limit / d8, share = q8, vendor = o.cost == nil or nil }
+        { margin = margin, d8 = d8, factor = limit / d8, share = q8, vendor = o.cost == nil or nil, same = d2 >= d8 or nil }
 end
 
 -- Why a listing runs that long, for the tooltips (why = FM.ListingLength's): "the margin of 1s 20c is under 5.4 x the 8h
@@ -1330,6 +1331,7 @@ function FM.LengthWhy(duration, why)
     if why.missing == "share" then return "its buyers are not known yet" end
     if why.missing then return "its deposit is not known yet" end
     if duration == 1 and why.margin < 0 then return "a sale at this price loses " .. FM.FormatMoney(-why.margin) end
+    if why.same then return "2h and 8h cost the same deposit" end
     if why.factor < 0.005 then
         return string_format("%d%% of a listing sells, a lost deposit is rare", math_floor(why.share * 100 + 0.5))
     end
