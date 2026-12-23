@@ -48,6 +48,7 @@ end)
 H.test("the defaults: the first draft's look, every text small, white and without an effect, with the icon", function()
     local ns = Load()
     local helper = ns.DefaultSealHelper()
+    H.eq(helper.dynamic, true, "dynamic (FRV-843)")
     H.eq(helper.switchAt, 3, "3 stacks (FRV-856)")
     H.eq(helper.wrongSeal, 1, "release from 1 stack (FRV-878)")
     H.same(helper.conditions, ns.DefaultConditions(), "the conditions (FRV-875)")
@@ -198,7 +199,20 @@ H.test("With the wrong seal up: its choices follow Switch seals at, a saved numb
         local settings = { switchAt = case[1], wrongSeal = case[2] }
         H.eq(ns.WrongSealChoice(settings), case[3], case[2] .. " with " .. case[1])
         H.eq(ns.ReleaseFrom(settings), case[4], case[2] .. " with " .. case[1] .. ": from")
+        H.eq(ns.SwitchAt(settings), case[1], case[2] .. " with " .. case[1] .. ": the stacks")
+        -- the dynamic mode uses neither (FRV-843); the page goes on showing the choice
+        settings.dynamic = true
+        H.same({ ns.SwitchAt(settings), ns.ReleaseFrom(settings), ns.WrongSealChoice(settings) }, { 3, 1, case[3] },
+            case[2] .. " with " .. case[1] .. ": dynamic")
     end
+end)
+
+H.test("Enable dynamic seal switching: on for saved settings without it, which stay as they were (FRV-843)", function()
+    local ns = Load()
+    local saved = CleanHelper(ns, { switchAt = 2, wrongSeal = 3, meter = false })
+    H.same({ saved.dynamic, saved.switchAt, saved.wrongSeal, saved.meter }, { true, 2, 3, false }, "2.16's settings")
+    H.eq(CleanHelper(ns, { dynamic = false }).dynamic, false, "switched off")
+    H.eq(CleanHelper(ns, { dynamic = 1 }).dynamic, true, "broken")
 end)
 
 H.test("Switch seals at: 1, 2 or 3 stay, saved settings without it or with anything else get 3 (FRV-856)", function()

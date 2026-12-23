@@ -61,12 +61,14 @@ ns.CYCLE_SEALS = {
 }
 
 -- The pair for a weapon's base speed, the slowest first: stack with one seal, release with the other. How many stacks is
--- the setting "Switch seals at", the same for every speed (FRV-856)
+-- the setting "Switch seals at", the same for every speed (FRV-856), or 3 in the dynamic mode (ns.SwitchAt)
 local SEAL_PAIRS = {
     { minSpeed = 3.3, stack = "command", release = "righteousness" },
     { minSpeed = 2.6, stack = "righteousness", release = "command" },
     { minSpeed = 0, stack = "righteousness", release = "fury" }
 }
+-- The two seals that the dynamic mode measures (FRV-843), by the one it stacks; the other one releases
+local MEASURED_PAIRS = { command = SEAL_PAIRS[1], righteousness = SEAL_PAIRS[2] }
 
 --------------------------------------------------------------------------------
 -- The weapon and the seals
@@ -115,6 +117,16 @@ function ns.PickKnownPair(speed, known)
         end
     end
     return nil
+end
+
+-- True if the character knows both seals that the dynamic mode chooses from
+function ns.IsMeasurable(known)
+    return IsKnownPair(MEASURED_PAIRS.command, known) == true
+end
+
+-- The pair that stacks this seal, "righteousness" or "command", and releases with the other one
+function ns.PickMeasuredPair(sealKey)
+    return MEASURED_PAIRS[sealKey]
 end
 
 -- True if the character knows the seals of at least one pair, whatever the weapon

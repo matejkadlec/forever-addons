@@ -24,9 +24,7 @@ local IsSecret = ns.IsSecret
 -- Plain or secret (/fst debug)
 --------------------------------------------------------------------------------
 
-local JUDGEMENT = 20271
--- The Paladin's Holy Strike, the highest rank first (client tables, build 1.60.1.71427)
-local HOLY_STRIKE_RANKS = { 10333, 10332, 5569, 2495, 680, 1866, 678, 679 }
+local JUDGEMENT = ns.JUDGEMENT
 local HOLY_SCHOOL = 2 -- of GetSpellBonusDamage
 local RESTRICTIONS = { "Combat", "Encounter", "Map" }
 
@@ -68,7 +66,7 @@ end
 
 -- The highest rank of Holy Strike that the player knows, nil without one
 local function GetHolyStrike()
-    for _, spellID in ipairs(HOLY_STRIKE_RANKS) do
+    for _, spellID in ipairs(ns.HOLY_STRIKES) do
         if AskYesNo(C_SpellBook and C_SpellBook.IsSpellKnown, spellID) == "yes" then
             return spellID
         end

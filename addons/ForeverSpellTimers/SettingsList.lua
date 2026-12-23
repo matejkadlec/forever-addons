@@ -14,7 +14,11 @@ local function Bars() ns.RefreshBars() end
 local function Helper() ns.UpdateSealHelper() end
 local function Text() ns.RestyleSealHelper() end
 local function Conditions() ns.RefreshConditions() end
-local function Meter() ns.RefreshSealMeter() end
+local function SealPair() ns.RefreshSealPair() end
+local function Meter()
+    ns.RefreshSealMeter()
+    ns.RefreshSealPair()
+end
 local function Place()
     ns.LayoutSealHelper()
     ns.RefreshEditMode()
@@ -90,6 +94,7 @@ local function ListSettings()
     group = "Unsealed Wrath"
     local helper = ns.DefaultSealHelper()
     Add("unsealedWrath", "boolean", defaults.unsealedWrath, "Enable Unsealed Wrath swing timer", Activation)
+    Add("wrathHelper.dynamic", "boolean", helper.dynamic, "Enable dynamic seal switching", SealPair)
     Add("wrathHelper.switchAt", "choice", helper.switchAt, "Switch seals at", Helper, { choices = ns.SWITCH_STACKS })
     Add("wrathHelper.wrongSeal", "choice", helper.wrongSeal, "With the wrong seal up", Helper, { choices = ns.WRONG_SEAL })
     for _, key in ipairs({ "always", "inCombat", "afterCombat", "stacksLeft", "inGroup", "inDungeon", "inBattleground",

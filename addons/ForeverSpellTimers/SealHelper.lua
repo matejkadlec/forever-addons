@@ -85,6 +85,22 @@ local function ReadSeals()
     return seals
 end
 
+-- True if the settings ask for the helper
+local function IsWanted()
+    local db = ns.GetDB()
+    return isPaladin and db.enabled and db.unsealedWrath
+end
+
+-- The pair of seals to use now: in the dynamic mode the one the seal meter measured as the better one with this weapon
+-- (FRV-843), else, and until it has, the one of the weapon's speed
+local function PickPair()
+    local speedPair = ns.PickKnownPair(weaponSpeed, knownSeals)
+    if speedPair and hasTalent and IsWanted() and ns.GetDB().wrathHelper.dynamic and ns.IsMeasurable(knownSeals) then
+        return ns.PickMeasuredPair(ns.GetMeasuredSeal()) or speedPair
+    end
+    return speedPair
+end
+
 -- Read the talent (it comes and goes with a respec or the other spec) and the seals, and pick the pair again
 -- Returns whether something changed, and whether something that was known is not any more
 local function ReadSpells()
@@ -97,7 +113,7 @@ local function ReadSpells()
         end
     end
     hasTalent, knownSeals = talent, seals
-    pair = ns.PickKnownPair(weaponSpeed, knownSeals)
+    pair = PickPair()
     return isNew, isLess
 end
 
@@ -274,12 +290,6 @@ end)
 -- The display
 --------------------------------------------------------------------------------
 
--- True if the settings ask for the helper
-local function IsWanted()
-    local db = ns.GetDB()
-    return isPaladin and db.enabled and db.unsealedWrath
-end
-
 -- True if there is a cycle to help with
 local function IsAvailable()
     return IsWanted() and hasTalent and pair ~= nil
@@ -304,7 +314,7 @@ end
 
 -- The next step of the cycle, in a fight and out of it
 local function GetStep(settings, now)
-    return ns.NextSealStep(cycle, pair, settings.switchAt, GetActiveSeal(now), now, weaponSpeed,
+    return ns.NextSealStep(cycle, pair, ns.SwitchAt(settings), GetActiveSeal(now), now, weaponSpeed,
         ns.ReleaseFrom(settings), nextStep)
 end
 
@@ -548,8 +558,15 @@ local function CheckWeapon(triesLeft)
         cycle.speed = nil
     end
     weaponSpeed = speed
-    pair = ns.PickKnownPair(speed, knownSeals)
+    pair = PickPair()
     return pair ~= hadPair
+end
+
+-- Pick the pair again after the seal meter's numbers or the mode changed. That only swaps two seals for two others, so
+-- the events stay as they are
+function ns.RefreshSealPair()
+    pair = PickPair()
+    ns.UpdateSealHelper()
 end
 
 -- Follow the settings, the talent, the seals and the weapon (login, a changed setting)
@@ -676,6 +693,25 @@ local function DescribeKnownSeals()
     return #names > 0 and table_concat(names, ", ") or "none"
 end
 
+-- The mode, the seal it stacks and where that comes from, for /fst debug
+local function DescribeChoice(settings)
+    local source = "by the weapon's speed"
+    if settings.dynamic then
+        if not ns.IsMeasurable(knownSeals) then
+            source = source .. ", you do not know both Seal of Righteousness and Seal of Command"
+        elseif not settings.meter then
+            source = source .. ", \"Seal meter\" is off"
+        elseif ns.GetMeasuredSeal() then
+            source = "measured by the seal meter"
+        else
+            source = source .. string_format(", the seal meter has not measured %d chances of both seals with this weapon",
+                ns.MIN_SEAL_CHANCES)
+        end
+    end
+    return string_format("%s, stacks %s, %s", settings.dynamic and "dynamic" or "fixed", ns.CYCLE_SEALS[pair.stack].name,
+        source)
+end
+
 -- Put the helper that stands apart back above the bars; it still moves on its own
 function ns.ResetSealHelperPosition()
     local place = ns.GetAccountDB().wrathHelper
@@ -745,6 +781,7 @@ function ns.PrintSealHelperDebug()
     local settings = ns.GetDB().wrathHelper
     local step = GetStep(settings, now)
     Print("Unsealed Wrath text:", ns.DescribeCondition(settings.conditions, GetState(now)))
+    Print("Seal switching:", DescribeChoice(settings))
     Print("Seal cycle:", string_format("%dx %s, then %s; next: %s", step.target, ns.CYCLE_SEALS[pair.stack].name,
         ns.CYCLE_SEALS[pair.release].name, (ns.DescribeSealStep(step, ns.CYCLE_SEALS[step.seal].name, true))))
     Print("Echo stacks:", string_format("%d, %s", step.stacks, echoSource))
