@@ -1128,16 +1128,47 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Blacksmith Hammer: you have none, and none is on the AH or at a vendor now." and x 0.8. A recipe with two tools
   (Engineering's hammer and Arclight Spanner) checks both, each by its items' names, else by the client's order. Not
   yet verified in game
-* **One camp feature at a time** (1.144, FRV-523; `FM.CampNotes`, `FM.CampCooldownLeft` in trade/Sources.lua): every
-  camp feature (the 36 items of the game's spell category 97 "Camping Feature": stations, Greenhouse, Seed
-  Hybridizer, ...) shares one cooldown of 1 hour. In a plan with picks of different stations, the first station's
-  picks are as before; the picks of each further, different station get an orange note "Camp features share a 1 hour
-  cooldown: place a Sewing Machine an hour after a Tanning Rack, or use one someone placed." (after the station before
-  it in the plan's order). While the cooldown runs, read from a camp feature you hold in your bags or bank
-  (`C_Container.GetItemCooldown`; none held, no clear answer, or only the global cooldown of a cast, counts as not
-  running), the first station's picks
-  say "Your camp features are on cooldown for 37 min: use a placed Tanning Rack, or wait." (the minutes as of the
-  plan). A note only: amounts, order and confidence stay, since someone else's station nearby is common. A station you
+* **One crafting station a plan** (1.226.4, FRV-952; `FM.CampWhy` and what follows it, `ChooseStations` in trade/Picks.lua,
+  `FM.CampToPlace`, `FM.CampCooldownLeft` in trade/Sources.lua): every camp feature (the 36 items of the game's spell
+  category 97 "Camping Feature": the stations, Greenhouse, Seed Hybridizer, ...) shares one cooldown of 1 hour and stands
+  15 minutes, so in one go a character can craft at one station it has to place. The plan's own picks therefore need at
+  most one such station for each character that crafts them (until 1.226.3 a plan could hold picks for a Tanning Rack and
+  a Sewing Machine, with a note only). The world's anvils, forges and fires are no camp features, and a station you placed
+  that still stands needs no placing
+  * **Which one:** when a character's candidates need different stations, the one whose picks together bring the most,
+    never the one of the best single pick. Each candidate is judged on its own as if its station was there; for each
+    station the plan is then read, as the dynamic count reads it, from that station's candidates and those that need none,
+    with what the station costs taken off the budget. What its picks bring there, less that cost once (nothing for one you
+    hold, else the AH's lowest, its materials or its Blueprint's charge, the cheapest), decides. A station none of whose
+    picks is one once the others have what they need gives way to the next best, in a plan made anew
+  * **What is left out** gives its place and its gold to picks that need no station or the same one, and nothing is bought
+    for it: no station, no Blueprint, no material. It is listed under "Also good, but out of scope" with the reason: "Not
+    in the plan: needs a Sewing Machine, the plan uses a Tanning Rack (1 hour shared cooldown)." Units of it you hold can
+    still be a Stock pick. Where nothing else is left, the summary says "(the crafts left need a station you cannot place
+    now)"
+  * **While the cooldown runs** no pick that needs a station not placed yet is in the plan: "needs a Sewing Machine: your
+    camp features are on cooldown for 37 min" (another character's by its name; the minutes as of the plan). Picks for a
+    station of yours that still stands stay in. The cooldown is the client's answer for a camp feature you hold in your bags
+    or bank (`C_Container.GetItemCooldown`), else an hour from the last one that character placed with the AddOn loaded
+    (`stationPlaced` in Data format; for another character that is all there is). The client says "none" also right after a
+    login, so that counts only 45 minutes after the last placing, the shortest cooldown (a Camping perk takes up to a
+    quarter off)
+  * **Your own picks** are never left out: one you accepted, froze, added or set a number for stays, and its station decides
+    for the rest of the plan (the first one's by its place). Two of yours that need different stations both stay, with the
+    note below. A number of yours that brings another station into the plan shown lets Refresh wait: the next plan goes by
+    it. Taken back, the pick leaves with the reason above
+  * A plan that is held (FRV-768) ends in a new one when a pick of its own needs a station that no longer stands while the
+    cooldown runs
+  * Not covered: a station that only a material needs which the plan crafts itself, and whether all crafts at one station
+    fit into its 15 minutes. That the cooldown is each character's own is what the saved data shows
+    ([forever-api-notes](../../docs/forever-api-notes.md)). Not yet verified in game
+* **One camp feature at a time** (1.144, FRV-523; `FM.CampNotes`, `FM.AddCampNotes` in trade/Sources.lua): since 1.226.4
+  only your own picks (accepted, frozen, added or with your number) can need different stations of one character. The
+  picks of each further, different station then get an orange note "Camp features share a 1 hour cooldown: place a Sewing
+  Machine an hour after a Tanning Rack, or use one someone placed." (after the station before it in the plan's order).
+  While the cooldown runs, the first station's picks say "Your camp features are on cooldown for 37 min: use a placed
+  Tanning Rack, or wait." (the minutes as of the plan; "Bankalt's camp features ..." for another character's). A note only:
+  amounts, order and confidence stay, since someone else's station nearby is common. A station you
   placed that still stands needs none (1.203, FRV-740). Only the
   plan's picks that craft get it (not a Stock pick, a flip, a resell or a pick out of scope). Not yet verified in game
 * Skill-up colors (1.80, FRV-291, `trade/SkillUp.lua`): a recipe's color at your skill now, as the profession window
@@ -1399,7 +1430,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   trade/Calc.lua: the deep scans and feed imports of the last 3 days and their intervals up to 8 hours, as an item's
   sales rate counts them), the budget ("The budget is too small for any pick. Budget: 90% of your gold = 45c; your
   gold: 50c. Raise Invest in the row above, or come back with more gold."), Crafting diversity ("No pick fits these
-  parameters now: Crafting diversity is full (hover the line above for why)."), every good candidate no pick after
+  parameters now: Crafting diversity is full (hover the line above for why)."), only crafts whose station you cannot place
+  now (1.226.4, FRV-952: "the crafts left need a station you cannot place now"), every good candidate no pick after
   all ("No pick fits these parameters now: hover the line above for why."), else "No pick fits these parameters now."
   (pointing at the line above only when its tooltip names picks that left the plan or the empty places' gold). The
   summary line names the same reason in brackets ("no pick fits these parameters now (too few scans yet)") and its
@@ -2247,7 +2279,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   11g 90s  ·  expected +1g 64s" (`FM.trade.pickGold`, `pickFunds`, `pickProfit`, `pickPlan`, `pickNeed`,
   `pickExpected`; "Plan for your 10g 22s: ..." until 1.34). A plan with fewer picks than "Picks [Y]" says why (1.42,
   FRV-133, `pickShort`): "3 of 5 picks (nothing else earns enough after these)", "(the budget ends here)", "(no other
-  candidate)"; a pick that took the gold of the empty places (FRV-243, below) adds "; 1 with the empty places' gold"
+  candidate)", "(the crafts left need a station you cannot place now)" (1.226.4, FRV-952); a pick that took the gold of the empty places (FRV-243, below) adds "; 1 with the empty places' gold"
   and the tooltip names it (and up to 3 candidates that are no pick even with that gold); picks that took the gold left
   once a chosen count's places were filled (FRV-751, below) add "; 1 more with the gold left". With "Let the plan choose
   the number of picks" (1.76, FRV-268, below; "Dynamic picks count" until 1.163) the line reads "N picks (why)" and never "n of Y": "(every good candidate is in)", "(they use
@@ -7688,7 +7720,8 @@ Picks skip).
   confirm` keeps it
 * `stationPlaced[char][key]` (1.203, FRV-740, optional, made at the first one placed): when the character last placed a
   camp feature (epoch seconds), key = its item: a station stands 15 minutes from then, and the ones a pick bought before
-  it are used up after them. One entry per item, written by the character's own cast. `/fm forget` drops the character's,
+  it are used up after them; the newest one also starts the camp features' cooldown of 1 hour where the client does not
+  answer (1.226.4, FRV-952). One entry per item, written by the character's own cast. `/fm forget` drops the character's,
   `/fm wipe confirm` all
 * `standings[char][factionID]` (1.142, FRV-509, optional, made at the first read): a character's reputation value with
   each faction of a reputation route (`FM.REP_ROUTES`: 576 Timbermaw Hold, 609 Cenarion Circle, 59 Thorium

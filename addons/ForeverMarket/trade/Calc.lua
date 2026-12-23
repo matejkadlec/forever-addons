@@ -4222,6 +4222,10 @@ function FM.ReplanPicks(edited, view, extra, place)
     if pick and not pick.extra and FM.PlanWait and (trade.pickNeed or 0) > (tonumber(trade.pickBudget) or math.huge) + 0.5 then
         FM.PlanWait("the picks need more than the budget")
     end
+    -- one of yours that needs another crafting station than the rest: the next plan goes by yours (FRV-952)
+    if pick and not pick.extra and FM.PlanWait and select(2, FM.CampTaken(trade.picks)) then
+        FM.PlanWait("its picks need different crafting stations")
+    end
     trade.pickEdit = (trade.pickEdit or 0) + 1
     if trade.pickAt and FM.SnipeFollowPlan then
         -- one of the plan shares its purchases with the others: the sniper follows them all

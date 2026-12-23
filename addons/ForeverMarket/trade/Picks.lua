@@ -4009,7 +4009,7 @@ local function Candidates(out, why, Break, only)
             local heldOnly = heldLook and not MayWait(row) or nil
             return { kind = "craft", row = row, dipOnly = TooLittle(row) or nil,
                 buyStation = not heldOnly and BuyStation(row.craft) or nil, blueprintNone = viaBlueprint,
-                heldLook = heldLook, heldOnly = heldOnly }
+                heldLook = heldLook, heldOnly = heldOnly, holder = holder }
         elseif not P.filters.learn then
             return nil, "recipes to learn are off (Include not learned recipes)"
         elseif row.craft.camping and not P.filters.stations then
@@ -4034,7 +4034,7 @@ local function Candidates(out, why, Break, only)
                     where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter,
                     costs = l.costs, paidIn = l.paidIn, station = stationOver,
                     none = stationNone, buyStation = not info and l.kind ~= "level" and BuyStation(row.craft) or nil,
-                    blueprintNone = viaBlueprint, route = l.route }
+                    blueprintNone = viaBlueprint, route = l.route, holder = holder }
             else
                 return nil, notWhy
             end
@@ -4904,6 +4904,15 @@ function FM.PicksOnlyWith(picks)
     end
 end
 
+-- Camp features share one cooldown (FRV-523, trade/Sources.lua FM.AddCampNotes): a note on your own picks of each further
+-- station of the plan, and the time left on the first station's picks while it runs. A note only: amounts, order and
+-- confidence stay
+function FM.CampRemark(picks)
+    if not FM.AddCampNotes then return end
+    local ok, err = pcall(FM.AddCampNotes, picks, FM.CampCooldownLeft)
+    if not ok and geterrorhandler then geterrorhandler()(err) end
+end
+
 -- The picks of the plan shown numbered again after one left it, joined it or was made again alone (FRV-646), with what
 -- reads their numbers and the plan's totals; a count set by hand is never less than the picks it has now
 function FM.NumberPicks(out)
@@ -4913,6 +4922,7 @@ function FM.NumberPicks(out)
         out.pickRank[p.key] = i
         if p.extra then out.pickExtra[p.key] = true end
     end
+    FM.CampRemark(out.picks)
     FM.PicksOnlyWith(out.picks)
     Totals(out)
     if type(out.pickSlots) == "number" then out.pickSlots = math_max(out.pickSlots, out.pickPlan) end
@@ -4957,18 +4967,23 @@ end
 
 -- Why the plan has fewer picks than "Picks [Y]" (FRV-133): "budget" (its gold is used up, or every good candidate
 -- left wants more than the share it would get), "diversity" (Crafting diversity kept a good candidate out, FRV-364),
+-- "station" (each one left needs a crafting station its character cannot place now, FRV-952),
 -- "earn" (the good candidates left are no pick after these), "none" (no other good candidate). nil when the plan fills
 -- its slots. why: the first reading's reasons by item, for a plan with no pick at all
 local function ShortReason(candidates, taken, chosen, why)
     if #chosen >= P.slots then return nil end
     if P.budgetLeft <= 0 or P.goldLeft <= 0 then return "budget" end
-    local left, gold, kept, refused = 0, 0, 0, false
+    local left, gold, kept, camp, refused = 0, 0, 0, 0, false
     for i, c in ipairs(candidates) do
         if not taken[i] and c.kind ~= "level" then
             if c.valid then
                 left = left + 1
-                if c.drop and c.drop.gold then gold = gold + 1 end
-                if c.keptOut then kept = kept + 1 end
+                if c.campOut and not c.campHeld then
+                    camp = camp + 1
+                else
+                    if c.drop and c.drop.gold then gold = gold + 1 end
+                    if c.keptOut then kept = kept + 1 end
+                end
             elseif #chosen == 0 and why and ShareRefused(why[c.row.key]) then
                 refused = true
             end
@@ -4978,7 +4993,8 @@ local function ShortReason(candidates, taken, chosen, why)
     -- budget (FRV-417: a few copper leave every candidate unread, so none is good)
     if left == 0 then return refused and "budget" or "none" end
     if kept > 0 then return "diversity" end
-    return gold == left and "budget" or "earn"
+    if camp == left then return "station" end
+    return gold == left - camp and "budget" or "earn"
 end
 
 -- The gold the plan counts (FRV-36): yours now, and with "Gold of all characters" (a Picks filter) also your other
@@ -6578,11 +6594,12 @@ end
 
 -- The plan with n places as the readings tell it (each candidate judged on its own with the whole budget: gold, what
 -- it invests; score; min, the least gold it is a pick with): total score, places filled, gold left, the largest pick's
--- gold, and the plan's seconds (FRV-368: its picks' at the gold they end with). Places are filled as the plan fills
+-- gold and the plan's seconds (FRV-368: its picks' at the gold they end with). Places are filled as the plan fills
 -- them (the share is the gold left over the places still open, the best rate of the Picks formula with the
 -- quarter-share floor: score per gold for theta 0 or nil, score / (gold^(1 - theta) x seconds^theta) else), then the
--- gold left goes in equal parts to the picks that can use more
-function COUNT.Simulate(budget, readings, n, theta, free)
+-- gold left goes in equal parts to the picks that can use more. into: a table that gets the picks, { r, take } each
+-- (FRV-952)
+function COUNT.Simulate(budget, readings, n, theta, free, into)
     local USED_UP = COUNT.USED_UP
     theta = tonumber(theta) or 0
     local left, taken, picks = budget, {}, {}
@@ -6631,6 +6648,9 @@ function COUNT.Simulate(budget, readings, n, theta, free)
         total = total + (p.r.gold > 0 and p.r.score * p.take / p.r.gold or p.r.score)
         if p.take > largest then largest = p.take end
         secs = secs + COUNT.Seconds(p.r, p.take)
+    end
+    if into then
+        for i, p in ipairs(picks) do into[i] = p end
     end
     return total, #picks, left, largest, secs
 end
@@ -6768,6 +6788,7 @@ local function StartPass(ctx)
         counted = type(ctx.counted) == "table" and ctx.counted or {}, -- the tools you hold (ItemCount)
         stationBuyer = {}, -- the item of the pick that buys each crafting station of the plan (FRV-407, Tools)
         cooldownUsed = {}, -- the recipe cooldowns the plan's picks cast (FRV-520, FM.PicksCooldownWhy)
+        camp = { at = {}, by = {}, left = {}, chosen = {}, options = {} }, -- the camp station each character places (FRV-952)
         listInfo = listInfo, yours = listed and type(listed.yours) == "table" and listed.yours or {},
         book = ctx.book or FM.ListingsRecord(ctx.nowMinutes), usual = {}, deposits = ctx.deposits or DepositShares(),
         filters = filters, noStock = filters.noStock and true or false, level = FM.PlayerLevel(), prof = FM.TableProf(s),
@@ -6846,6 +6867,7 @@ local function StartPass(ctx)
     P.pass = again and again.pass or 1
     P.places = again and math_max(1, math_min(P.slots, again.places or P.slots)) or P.slots
     P.keep = again and type(again.keep) == "table" and again.keep or {}
+    if again and again.camp then P.camp.chosen, P.camp.options = again.camp.chosen, again.camp.options end
     P.limited = {} -- this pass's own picks that could not use more gold (CanUseMore)
     P.perPick = P.budget / P.places
     P.rateShare = P.budget / P.slots -- the order's floor (Rate) stays one share of Y in every pass
@@ -6994,12 +7016,181 @@ function FM.PicksSoldBack(picks)
     return out
 end
 
+---------------------------------------------------------------- one camp station a character (FRV-952)
+-- Every camp feature shares one cooldown of an hour (FM.CampCooldownLeft) and stands 15 minutes once placed, so what one
+-- character crafts in one go can need at most one crafting station it has to place. The plan's own picks keep to that:
+--   * each character that crafts places one station for the plan (P.camp.at): the one of your own picks there (accepted,
+--     frozen, added or with your number, the first by its place), else the one whose picks together bring the most
+--     (ChooseStations in FM.PlanPass), else the one the first pick that needs one brings with it
+--   * a candidate that needs another one (campOut: why, FM.CampWhy) is no pick of the plan: "Also good, but out of scope"
+--     says so, and only units of it you hold can be one, a Stock pick (FM.CampStock)
+--   * while the character's cooldown runs none that needs a station it has not placed is one
+--   * your own picks are never kept out; two of them that need different stations keep FRV-523's note (FM.AddCampNotes)
+-- Functions of FM, not locals: the file's main chunk is at Lua 5.1's 200 locals.
+-- P.camp = { at = { [character] = station }, by = { [character] = the item of your pick that decided it }, left = the
+-- cooldowns read, chosen, options = { [character] = the station chosen, all that gave a pick } (kept by later passes) }
+
+-- The character that crafts it and the stations it would have to place (trade/Sources.lua FM.CampToPlace)
+function FM.CampNeeds(craft)
+    if FM.CampToPlace then return FM.CampToPlace(craft) end
+    return FM.PlayerName and FM.PlayerName() or "", EMPTY
+end
+
+-- Whether a pick or a candidate crafts: what needs a station
+function FM.CampCrafts(kind) return kind == "craft" or kind == "wait" or kind == "learn" end
+
+-- The craft of a pick, being made (cand), shown (row) or frozen without a row now (its stations as saved)
+function FM.CampCraftOf(p)
+    if not FM.CampCrafts(p.kind) then return nil end
+    local row = p.cand and p.cand.row or p.row
+    if row then return row.craft end
+    return p.stations and { stations = p.stations, other = p.char ~= nil, char = p.char } or nil
+end
+
+-- Why a craft can be no pick of the plan's own for the station its character would have to place, nil when it can. The
+-- second value: whether another station of the plan is why
+function FM.CampWhy(craft)
+    local who, names = FM.CampNeeds(craft)
+    if not names[1] then return nil end
+    local camp, need = P.camp, FM.StationName(names[1])
+    if camp.left[who] == nil then camp.left[who] = FM.CampCooldownLeft(who) or false end
+    local left = camp.left[who]
+    if left then
+        return string_format("needs %s: %s camp features are on cooldown for %d min", need, who == P.me and "your" or who .. "'s",
+            math_ceil(left / 60))
+    end
+    if names[2] then
+        return string_format("needs %s and %s, one character can place one an hour (shared cooldown)", need, FM.StationName(names[2]))
+    end
+    local at = camp.at[who]
+    if not at or at == names[1] then return nil end
+    return string_format("needs %s, the plan uses %s (1 hour shared cooldown)", need, FM.StationName(at)), true
+end
+
+-- The same of a candidate: never of one that only lists units, a recipe to level for or your own pick (a plan that is held
+-- has its picks as set ones, FM.PlanPin: those are the plan's)
+function FM.CampOut(c)
+    if not FM.CampCrafts(c.kind) or c.stockOnly or c.set and not c.set.pin then return nil end
+    return FM.CampWhy(c.row.craft)
+end
+
+function FM.CampMark(candidates)
+    for _, c in ipairs(candidates) do c.campOut, c.campOther = FM.CampOut(c) end
+end
+
+-- A pick that joins the plan brings the station its character places, when it has none yet. Returns whether it did
+function FM.CampJoin(pick)
+    local who, names = FM.CampNeeds(FM.CampCraftOf(pick))
+    if not names[1] or P.camp.at[who] then return false end
+    P.camp.at[who] = names[1]
+    return true
+end
+
+-- The stations your own picks bring: the frozen ones and those with your number by their places (a plan that is held: then
+-- its own by theirs), but those whose number ended in an earlier try (skip); then what the plan chose for the others
+function FM.CampFix(frozen, set, skip)
+    local list, camp = {}, P.camp
+    for _, p in ipairs(frozen) do list[#list + 1] = { pos = p.frozenPos or 1, key = p.key, craft = FM.CampCraftOf(p) } end
+    for _, c in ipairs(set) do
+        if FM.CampCrafts(c.kind) and not (skip and skip[c.row.key]) and not (c.set.pin and FM.CampOut(c)) then
+            list[#list + 1] = { pos = c.set.pos or 1, key = c.row.key, craft = c.row.craft, pin = c.set.pin }
+        end
+    end
+    for i, e in ipairs(list) do e.i = i end
+    table_sort(list, function(a, b)
+        if (a.pin or false) ~= (b.pin or false) then return not a.pin end
+        if a.pos ~= b.pos then return a.pos < b.pos end
+        return a.i < b.i
+    end)
+    for _, e in ipairs(list) do
+        local who, names = FM.CampNeeds(e.craft)
+        if names[1] and not camp.at[who] then camp.at[who], camp.by[who] = names[1], e.key end
+    end
+    for who, name in pairs(camp.chosen) do camp.at[who] = camp.at[who] or name end
+end
+
+-- The characters whose station is still open and whose candidates (none of the taken) need different ones: { { who, names =
+-- the stations in the candidates' order, of = { [name] = their indexes } } }. tried: { [who] = { [name] = true } }, those that
+-- gave no pick in an earlier try of this plan: what is left is the choice, also a single one
+function FM.CampContest(candidates, taken, tried)
+    local list, by = {}, {}
+    for i, c in ipairs(candidates) do
+        if not taken[i] and FM.CampCrafts(c.kind) and not c.stockOnly and not c.campOut then
+            local who, names = FM.CampNeeds(c.row.craft)
+            local name = names[1]
+            if name and not P.camp.at[who] and not (tried and tried[who] and tried[who][name]) then
+                if not by[who] then
+                    by[who] = { who = who, names = {}, of = {} }
+                    list[#list + 1] = by[who]
+                end
+                local w = by[who]
+                if not w.of[name] then
+                    w.of[name] = {}
+                    w.names[#w.names + 1] = name
+                end
+                table.insert(w.of[name], i)
+            end
+        end
+    end
+    local out = {}
+    for _, w in ipairs(list) do
+        if w.names[2] or tried and tried[w.who] then out[#out + 1] = w end
+    end
+    return out
+end
+
+-- What a station costs the plan once: nothing when the craft's character holds one, else the cheapest way to get one
+-- (FM.PicksStationPrice, its Blueprint's charge, FRV-454)
+function FM.CampCharge(craft, name)
+    for _, s in ipairs(FM.CraftStations(craft, nil, not P.ownStock)) do
+        if s.name == name then
+            if s.own > 0 or s.placed then return 0 end
+            local price, bp = FM.PicksStationPrice(s, craft), FM.PicksBlueprintOf(s, craft)
+            return bp and math_min(price or math.huge, bp.cost) or price or 0
+        end
+    end
+    return 0
+end
+
+-- The units held of a candidate that is kept out, as one that only lists them; nil when none are held
+function FM.CampStock(c)
+    local s = c.orStock or c.campStock
+    if not s and c.holder then
+        s = { kind = "craft", row = c.row, stockOnly = true, stockOf = c.holder }
+        c.campStock = s
+    end
+    if s then s.of, s.stockWhy, s.hours = c, c.campOut, c.hours end
+    return s
+end
+
+-- The stations of the picks of the plan shown (not key's): { [character] = the one of your own picks, else of the
+-- plan's, the first by its place }, and whether a pick of the plan's own needs another one than that
+function FM.CampTaken(picks, key)
+    local at, clash = {}, false
+    for _, yours in ipairs({ true, false }) do
+        for _, p in ipairs(picks) do
+            local own = (p.frozen or p.amountSet) and true or false
+            if own == yours and not p.extra and not p.done and not p.hiddenNow and p.key ~= key then
+                local who, names = FM.CampNeeds(FM.CampCraftOf(p))
+                for _, name in ipairs(names) do
+                    at[who] = at[who] or name
+                    if at[who] ~= name and not yours then clash = true end
+                end
+            end
+        end
+    end
+    return at, clash
+end
+
 -- The work of a plan (FM.ComputePicks runs it, as a coroutine).
 -- ctx = { view, sources, now, nowMinutes, carry (FRV-104), set = FM.SetPickList() (FRV-188), soldBack = the pickSoldBack of
 -- the plan before (FRV-792), and for a plan made again
 -- after an edit asOf, owned, funds, removed; light: a plan that is held is read again (FRV-768, FM.PlanPin) }. A plan that fills fewer places than Y with gold left is planned again
 -- (FRV-240): this function once more, as a step of its own, with ctx.again = { pass, places (the places it filled), keep
--- (its picks that could not use more), short (why the first pass had fewer picks than Y) }; out has the last pass's picks
+-- (its picks that could not use more), short (why the first pass had fewer picks than Y), camp (FRV-952) }; out has the last
+-- pass's picks. A plan none of whose picks came to need the station chosen for a character is made anew with the next one
+-- (FRV-952): ctx.root = the ctx it began with, ctx.campTried, ctx.campSkip = what is out of the choice, ctx.passes = the
+-- passes before
 function FM.PlanPass(out, ctx)
     local Break, light = FM.PlanBreak, ctx.light
     FM.VendorsNewPass() -- its steps name the vendors nearest to where you are now (FRV-650)
@@ -7109,6 +7300,18 @@ function FM.PlanPass(out, ctx)
     -- what your materials cover (P.heldOnly: Buy buys nothing), nil when that is no pick. A recipe to learn never, nor
     -- anything with Exclude stock for crafting (your stock counts for no craft then)
     local function HeldCraft(c, pick)
+        if c.campOut then -- (FRV-952) no craft of it now, only the units held
+            local s, was = FM.CampStock(c), P.tried
+            local ok, stock = true, nil
+            if s then
+                Break()
+                ok, stock = pcall(Judged, s)
+            end
+            if not ok and geterrorhandler then geterrorhandler()(stock) end
+            P.tried = was
+            c.campHeld = ok and stock and true or nil
+            return ok and stock or nil
+        end
         if not pick or c.kind ~= "craft" or c.stockOnly or P.noStock then return nil end
         local held = pick.fromHeld and pick
         local tried = P.tried
@@ -7130,6 +7333,14 @@ function FM.PlanPass(out, ctx)
                 .. "materials, it buys nothing.", GREY })
         end
         return held
+    end
+    -- Why a pick is none of the plan's own: the station its character would place (FRV-952), or Crafting diversity
+    local function KeptOut(pick)
+        return pick and FM.CampCrafts(pick.kind) and pick.cand and pick.cand.campOut or DiversityOut(pick)
+    end
+    -- A pick of the plan's own joined it: the station it brings keeps those out that need another (FRV-952)
+    local function Joined(pick)
+        if FM.CampJoin(pick) then FM.CampMark(candidates) end
     end
     -- A pick joins the plan: a new craft item takes its place (a set pick's was kept for it)
     local function TakePlace(pick)
@@ -7169,6 +7380,7 @@ function FM.PlanPass(out, ctx)
     -- its share. One that cannot (its batch, the room, the units listed, what you hold, its minimum profit) keeps its size
     -- when the plan is planned again
     local function CanUseMore(c, pick)
+        if c.campOut then return false end -- (only the units held are listed)
         Break()
         local share, tried = P.perPick, P.tried
         P.perPick = P.budgetLeft
@@ -7224,14 +7436,17 @@ function FM.PlanPass(out, ctx)
     -- that pays for it alone, else the best), and undone. A pick that pays for the station alone needs no other; one that
     -- does not is tied to the one that does, else to all the others (stationWith: "Only do with Pick #2."). The group is
     -- planned all or nothing, its rate (Rate of its whole profit, gold and time) its order in every Picks formula.
+    -- alone: the first look's, on their own, also those a station keeps out of the plan (FRV-952; not one listed as the
+    -- units held of it).
     -- Returns the groups, { picks (in their order), rate }
-    local function Groups(places)
+    local function Groups(places, alone)
         local found = {}
         if not places or places < 2 then return found end
         local need, names = {}, {}
         for i, c in ipairs(candidates) do
             local s = c.buyStation
-            if s and not taken[i] and c.kind ~= "level" and not c.keptOut and not P.toolsBought[s.name]
+            if s and not taken[i] and c.kind ~= "level" and (not c.keptOut and not c.campOut or alone and c.campOut and not c.campHeld)
+                and not P.toolsBought[s.name]
                 and not P.want[c.row.key] then
                 if not need[s.name] then
                     need[s.name] = {}
@@ -7401,6 +7616,10 @@ function FM.PlanPass(out, ctx)
         if setItem[c.row.key] or frozenItem[c.row.key] then taken[i] = true end
         if keptOf[c.row.key] ~= nil then taken[i], keptOf[c.row.key] = true, keptOf[c.row.key] or c end
     end
+    -- the station each of your picks brings its character, and what it keeps out (FRV-952)
+    FM.CampFix(frozenIn, setIn, ctx.campSkip)
+    FM.CampMark(candidates)
+    FM.CampMark(fresh)
     -- recipe cooldowns (FRV-520): your set picks in the plan and your frozen picks keep the casts of theirs, no pick of
     -- the plan's own casts them (two of yours in one cooldown: the first keeps it, the other's number ends)
     for _, c in ipairs(setIn) do
@@ -7450,7 +7669,8 @@ function FM.PlanPass(out, ctx)
             if not taken[i] and (not Asks or Asks(c)) then
                 Break()
                 -- (each on its own: a light pass asks for it again, FRV-770)
-                local ok, pick, reason = pcall(reading and FM.PicksJudge or Judged, c)
+                local ok, pick, reason = true, nil, nil
+                if reading or not c.campOut then ok, pick, reason = pcall(reading and FM.PicksJudge or Judged, c) end
                 if not ok then
                     if geterrorhandler then geterrorhandler()(pick) end
                     pick, reason = nil, nil
@@ -7459,7 +7679,8 @@ function FM.PlanPass(out, ctx)
                 -- own it is still good ("Also good, but out of scope", its note says why). FRV-453: one your materials
                 -- cover is a pick still, crafting what they cover. Judged before the cooldown choice: a pick it keeps
                 -- out leaves a shared cooldown to the others
-                c.keptOut = c.kind ~= "level" and DiversityOut(pick) or nil
+                -- FRV-952: the same of one whose station its character cannot place now
+                c.keptOut = c.kind ~= "level" and (KeptOut(pick) or not reading and c.campOut) or nil
                 if c.keptOut then
                     local held = HeldCraft(c, pick)
                     if held then pick, c.keptOut = held, nil end
@@ -7512,7 +7733,7 @@ function FM.PlanPass(out, ctx)
             table_sort(levels, function(a, b) return a.score > b.score end)
             for i = #levels, MAX_LEVEL + 1, -1 do levels[i] = nil end
             -- picks that share a crafting station (FRV-407), judged on their own as one group: out of scope together
-            firstGroups = Groups(MAX_SHOWN)
+            firstGroups = Groups(MAX_SHOWN, true)
         end
         -- the best group that fits the places still open and beats the best single pick (FRV-407)
         group = nil
@@ -7605,12 +7826,91 @@ function FM.PlanPass(out, ctx)
         end
     end
 
-    -- "Let the plan choose the number of picks" (FRV-268), the first pass of a new plan only: every candidate of the plan's own judged once
-    -- on its own with the whole budget your set picks leave (nothing committed), then FM.PicksCount chooses the count of
-    -- the plan's own picks for it; each set pick in the plan is one place more. A later pass and a plan made again after
-    -- an edit keep the count (ctx.slots). Returns whether it read (the first look then waits a frame)
-    local function ChooseCount()
-        if not P.dynamic or ctx.slots then return false end
+    -- FRV-952: the station each character places when its candidates need different ones (FM.CampContest): the one whose
+    -- picks together bring the most, never the one with the single best pick. Every candidate is judged on its own with the
+    -- gold your own picks leave (own; the caller's state), one that needs a station as if it was there. Then for each
+    -- station the plan is read as the count reads it (FM.PicksCount, COUNT.Simulate) from its candidates and those that
+    -- need none: what its picks bring there, less what one station costs, decides; on a tie what all its picks would.
+    -- fixed: the places of your own picks; free: Crafting diversity's
+    local function ChooseStations(own, fixed, free)
+        local contest = FM.CampContest(candidates, taken, ctx.campTried)
+        if not contest[1] then return end
+        local camp, stationOf = P.camp, {}
+        for _, w in ipairs(contest) do
+            for name, list in pairs(w.of) do
+                for _, i in ipairs(list) do stationOf[i] = { who = w.who, name = name } end
+            end
+        end
+        local tried, picks, readings = P.tried, {}, {}
+        for i, c in ipairs(candidates) do
+            local s = stationOf[i]
+            if not taken[i] and c.kind ~= "level" and not c.campOut then
+                Break()
+                local was = s and P.toolsBought[s.name]
+                if s then P.toolsBought[s.name] = true end
+                local ok, pick = pcall(Evaluate, c)
+                if s then P.toolsBought[s.name] = was end
+                if not ok and geterrorhandler then geterrorhandler()(pick) end
+                if ok and pick then
+                    local place = NewCraft(pick)
+                    if not place or free > 0 or pick.fromHeld then
+                        picks[i], readings[i] = pick, COUNT.Reading(c, pick)
+                        readings[i].place, readings[i].held = place or nil, place and pick.fromHeld and true or nil
+                        readings[i].station = s and FM.CampCrafts(pick.kind) or nil
+                    end
+                end
+            end
+        end
+        P.tried = tried
+        for _, w in ipairs(contest) do
+            local best
+            local options = {}
+            for _, name in ipairs(w.names) do
+                Break()
+                -- this station's candidates, those of the stations chosen so far and those that need none: one of an item
+                local live, list, at, sum = {}, {}, {}, 0
+                for i, pick in pairs(picks) do
+                    local s = stationOf[i]
+                    if not s or s.who == w.who and s.name == name or camp.at[s.who] == s.name then live[i] = pick end
+                end
+                FM.PicksCooldownChoice(candidates, live, {})
+                local mine = {}
+                for i, c in ipairs(candidates) do
+                    local r = live[i] and readings[i]
+                    if r then
+                        local n = at[c.row.key]
+                        if not n then
+                            n = #list + 1
+                            at[c.row.key] = n
+                        end
+                        if not list[n] or r.score > list[n].score then list[n] = r end
+                    end
+                    if r and r.station and stationOf[i].who == w.who then mine[r] = true end
+                end
+                if next(mine) then
+                    options[#options + 1] = name
+                    local price = FM.CampCharge(candidates[w.of[name][1]].row.craft, name)
+                    local budget = math_max(0, own - price)
+                    local n = math_max(1, P.slots - fixed)
+                    if P.dynamic and not ctx.slots then n = FM.PicksCount(budget, list, MAX_PICKS - fixed, P.theta, free) end
+                    local brings, plan = 0, {}
+                    COUNT.Simulate(budget, list, n, P.theta, free, plan)
+                    for _, p in ipairs(plan) do
+                        if mine[p.r] then brings = brings + (p.r.gold > 0 and p.r.score * p.take / p.r.gold or p.r.score) end
+                    end
+                    for _, r in ipairs(list) do sum = sum + (mine[r] and r.score or 0) end
+                    local value = brings - price
+                    if not best or value > best.value + 0.5 or value > best.value - 0.5 and sum - price > best.sum then
+                        best = { name = name, value = value, sum = sum - price }
+                    end
+                end
+            end
+            if best then camp.at[w.who], camp.chosen[w.who], camp.options[w.who] = best.name, best.name, options end
+        end
+        FM.CampMark(candidates)
+    end
+    -- What your set and frozen picks need of the budget, and the same with their deposits
+    local function OwnGold()
         local kept, keptGold = 0, 0
         P.perPick = P.budget
         -- the set picks as Reserve will read them (FRV-889): after your frozen picks took what they still need
@@ -7626,6 +7926,28 @@ function FM.PlanPass(out, ctx)
             kept = kept + (p.frozenNeed or 0)
             keptGold = keptGold + (p.frozenNeed or 0) + math_max(0, p.deposit or 0)
         end
+        return kept, keptGold
+    end
+    -- The stations of a plan whose number of picks is given (FRV-952; ChooseCount chooses them with a dynamic one). A later
+    -- pass keeps them, and a plan that is held has its picks' own. Returns whether it read
+    local function StationsAlone()
+        if light or ctx.again or P.dynamic and not ctx.slots then return false end
+        if not FM.CampContest(candidates, taken, ctx.campTried)[1] then return false end
+        local perPick = P.perPick
+        local kept, keptGold = OwnGold()
+        local own = math_max(0, P.budget - kept)
+        P.perPick, P.budgetLeft, P.goldAhead = own, own, keptGold
+        ChooseStations(own, #setIn + #frozenIn, P.diversity and FreePlaces() or nil)
+        P.perPick, P.budgetLeft, P.goldAhead, P.tried = perPick, P.budget, 0, nil
+        return true
+    end
+    -- "Let the plan choose the number of picks" (FRV-268), the first pass of a new plan only: every candidate of the plan's own judged once
+    -- on its own with the whole budget your set picks leave (nothing committed), then FM.PicksCount chooses the count of
+    -- the plan's own picks for it; each set pick in the plan is one place more. A later pass and a plan made again after
+    -- an edit keep the count (ctx.slots). Returns whether it read (the first look then waits a frame)
+    local function ChooseCount()
+        if not P.dynamic or ctx.slots then return false end
+        local kept, keptGold = OwnGold()
         local own = math_max(0, P.budget - kept)
         P.perPick, P.budgetLeft, P.goldAhead = own, own, keptGold
         P.minScore = math_max(MIN_SCORE, 0.01 * own / MAX_PICKS) -- the lowest any count gives
@@ -7633,7 +7955,8 @@ function FM.PlanPass(out, ctx)
         -- (FRV-364): a new craft item takes a place (r.place); with none free it gives no reading, so the count follows
         -- the limit (FM.PicksCount fills at most `free` places with them)
         local free = P.diversity and FreePlaces() or nil
-        local limited = false
+        ChooseStations(own, #setIn + #frozenIn, free)
+        local limited, stationless = false, false
         local readings, byKey = {}, {}
         -- judged first: of the recipes that share a cooldown only the best is a pick (FRV-521), of those the limit
         -- leaves in
@@ -7644,6 +7967,9 @@ function FM.PlanPass(out, ctx)
                 local ok, pick = pcall(Evaluate, c)
                 if not ok and geterrorhandler then geterrorhandler()(pick) end
                 pick = ok and pick or nil
+                if c.campOut and pick and FM.CampCrafts(pick.kind) then -- (FRV-952)
+                    pick, stationless = HeldCraft(c, pick), true
+                end
                 local place = NewCraft(pick)
                 -- FRV-453: a craft of what you hold is no pick the limit keeps out (r.held: Simulate lets it take a place
                 -- past the free ones)
@@ -7705,6 +8031,7 @@ function FM.PlanPass(out, ctx)
         local n, why, floorN = FM.PicksCount(own, readings, MAX_PICKS - fixed, P.theta, free)
         -- every candidate it could take is in (or none is left), but the limit kept some out: the summary names the limit
         if limited and (why == "all" or why == "empty") then why = "diversity" end
+        if stationless and (why == "all" or why == "empty") then why = "station" end -- (FRV-952)
         P.slots = math_max(1, math_min(MAX_PICKS, fixed + n))
         P.places = P.slots
         P.perPick = P.budget / P.places
@@ -7761,7 +8088,7 @@ function FM.PlanPass(out, ctx)
                     ok, again = pcall(Evaluate, c)
                     P.perPick, P.goldAhead = share, ahead
                     if not ok and geterrorhandler then geterrorhandler()(again) end
-                    again = ok and again and not DiversityOut(again) and again or nil
+                    again = ok and again and not KeptOut(again) and again or nil
                     if again then again.rate, again.wideShare = Rate(again), pick.wideShare end
                 end
                 cache[best] = again
@@ -7779,6 +8106,10 @@ function FM.PlanPass(out, ctx)
     local function PlaceSet()
         local c = setIn[setNext]
         setNext = setNext + 1
+        -- a pick of the plan's own that needs another station than yours, or one while the cooldown runs, stands no more
+        -- (FRV-952): the plan that is held ends in a new one
+        local gone = c.set.pin and FM.CampOut(c)
+        if gone then return SetFailed(c, gone) end
         Shares(0, 0)
         P.goldAhead = 0 -- your number is not held to the gold (GoldFree)
         local pick, reason = SetPick(c)
@@ -7824,7 +8155,7 @@ function FM.PlanPass(out, ctx)
         if c then
             c.hours = e.was.listHours -- (its listing's length stays, FRV-830)
             if c.orStock then c.orStock.hours = c.hours end -- (also of units whose recipe is still to learn, EvaluateKind)
-            ok, pick = pcall(Evaluate, c)
+            ok, pick = pcall(Evaluate, c.campOut and FM.CampStock(c) or c)
         end
         if not ok and geterrorhandler then geterrorhandler()(pick) end
         if ok and pick and pick.kind == "stock" and pick.listUnits == e.was.listUnits and (pick.wait ~= nil) == (e.was.wait ~= nil) then
@@ -7861,7 +8192,7 @@ function FM.PlanPass(out, ctx)
         for i, c in ipairs(candidates) do
             local reason = why[c.row.key] or (c.drop and c.drop.why)
             -- one Crafting diversity keeps out (FRV-364) gets no place with more gold either
-            if not taken[i] and c.kind ~= "level" and not cache[i] and not c.keptOut then
+            if not taken[i] and c.kind ~= "level" and not cache[i] and not c.keptOut and not c.campOut then
                 refused[i] = ShareRefused(reason)
                 if c.valid or refused[i] then again[#again + 1] = i end
             end
@@ -7884,7 +8215,7 @@ function FM.PlanPass(out, ctx)
             pick = ok and pick or nil
             -- with more gold it may craft an item new (FRV-364): no place free, it is no candidate here (FRV-453: unless
             -- your materials cover it, crafting what they cover); judged before the cooldown choice
-            local kept = pick and DiversityOut(pick)
+            local kept = pick and KeptOut(pick)
             if kept then
                 local held = HeldCraft(c, pick)
                 if held then pick, kept = held, nil end
@@ -7977,7 +8308,7 @@ function FM.PlanPass(out, ctx)
         wide.gold = math_max(wide.gold, P.budgetLeft) -- why one is none is judged with the gold before these picks (FRV-747)
         local again = {}
         for i, c in ipairs(candidates) do
-            if not taken[i] and c.kind ~= "level" and Refused(c) then again[#again + 1] = i end
+            if not taken[i] and c.kind ~= "level" and not c.campOut and Refused(c) then again[#again + 1] = i end
         end
         P.goldAhead, P.rateShare = 0, P.budget / P.slots
         while again[1] and #chosen < MAX_PICKS do
@@ -7991,7 +8322,7 @@ function FM.PlanPass(out, ctx)
                     local ok, pick = pcall(Evaluate, candidates[i])
                     if not ok and geterrorhandler then geterrorhandler()(pick) end
                     -- no pick with this gold is none with less, and Crafting diversity once full stays full (FRV-364)
-                    if ok and pick and not DiversityOut(pick) then
+                    if ok and pick and not KeptOut(pick) then
                         picks[i] = pick
                         left[#left + 1] = i
                     end
@@ -8014,6 +8345,7 @@ function FM.PlanPass(out, ctx)
             pick.wideShare, pick.moreGold = first, true -- the summary names it and the gold it got
             Commit(pick, ShownRank(#chosen + 1))
             TakePlace(pick)
+            Joined(pick)
             chosen[#chosen + 1] = pick
             chosenKey[pick.key] = true
             added = added + 1
@@ -8028,7 +8360,7 @@ function FM.PlanPass(out, ctx)
     local function Step()
         -- how far the plan is, its places filled, for the loader over the tables (FRV-406, trade/Calc.lua): each planning
         -- pass in its own slice of the plan step, so the plan planned again (FRV-240) does not move the bar back (FRV-479)
-        if ctx.onStep then ctx.onStep(FM.PlanPassShare(P.pass, #chosen / math_max(1, tonumber(P.places) or 1))) end
+        if ctx.onStep then ctx.onStep(FM.PlanPassShare((ctx.passes or 0) + P.pass, #chosen / math_max(1, tonumber(P.places) or 1))) end
         -- a frozen pick whose place it is takes it (FRV-404), then a set pick whose place it is
         while frozenIn[frozenNext] and frozenIn[frozenNext].frozenPos <= #chosen + 1 do PlaceFrozen() end
         local c = setIn[setNext]
@@ -8061,6 +8393,7 @@ function FM.PlanPass(out, ctx)
                 P.limited[pick.key] = pick.invest or 0
                 Commit(pick, ShownRank(#chosen + 1))
                 TakePlace(pick)
+                Joined(pick)
                 chosen[#chosen + 1] = pick
                 chosenKey[pick.key] = true
             end
@@ -8088,6 +8421,7 @@ function FM.PlanPass(out, ctx)
             if not CanUseMore(candidates[best], pick) then P.limited[pick.key] = pick.invest or 0 end
             Commit(pick, ShownRank(#chosen + 1))
             TakePlace(pick) -- a new craft item takes a place of Crafting diversity (FRV-364)
+            Joined(pick)
             chosen[#chosen + 1] = pick
             chosenKey[pick.key] = true
             Settle()
@@ -8131,7 +8465,7 @@ function FM.PlanPass(out, ctx)
                     if geterrorhandler then geterrorhandler()(pick) end
                     pick = nil
                 end
-                if DiversityOut(pick) then pick = HeldCraft(c, pick) end
+                if KeptOut(pick) then pick = HeldCraft(c, pick) end
                 if pick and (free or Rate(pick) > light.beats * weakest) then
                     light.new = key
                     break
@@ -8181,6 +8515,52 @@ function FM.PlanPass(out, ctx)
         return list
     end
 
+    -- FRV-952: a character's station that none of the plan's picks came to need while candidates wait for another: the plan is
+    -- made anew without it (the one chosen: the next best; your own pick's whose number ended: the choice is open again).
+    -- Returns the context of that plan, nil when each had its say
+    local function OtherStation()
+        local used, tried, skip = {}, nil, nil
+        for _, p in ipairs(chosen) do
+            local who, names = FM.CampNeeds(FM.CampCraftOf(p))
+            if names[1] then used[who] = true end
+        end
+        for who, name in pairs(P.camp.at) do
+            local waits, by = false, P.camp.by[who]
+            for i, c in ipairs(candidates) do
+                if not taken[i] and c.campOther and FM.CampNeeds(c.row.craft) == who then waits = true end
+            end
+            if used[who] or not waits then
+                -- it serves the plan, or keeps nothing out
+            elseif by then
+                if out.pickSetDropped[by] then
+                    skip = skip or setmetatable({}, { __index = ctx.campSkip })
+                    skip[by] = true
+                end
+            else
+                local was = ctx.campTried and ctx.campTried[who] or EMPTY
+                for _, other in ipairs(P.camp.options[who] or EMPTY) do
+                    if other ~= name and not was[other] then
+                        tried = tried or setmetatable({}, { __index = ctx.campTried })
+                        tried[who] = setmetatable({ [name] = true }, { __index = was })
+                    end
+                end
+            end
+        end
+        if not (tried or skip) then
+            -- (kept out by a station the plan has no use for: it was no pick beside the others in its own try either)
+            for i, c in ipairs(candidates) do
+                if c.campOther and not taken[i] and not used[(FM.CampNeeds(c.row.craft))] then
+                    c.campOut, c.campOther, c.keptOut = nil, nil, nil
+                    c.drop = { why = "it is no pick once the plan's picks have what they need", after = 0, gold = false }
+                end
+            end
+            return nil
+        end
+        return setmetatable({ funds = funds, owned = P.owned, counted = P.counted, listed = out.pickListed,
+            campTried = tried or ctx.campTried, campSkip = skip or ctx.campSkip, passes = (ctx.passes or 0) + P.pass },
+            { __index = ctx.root or ctx })
+    end
+
     Finished = function()
         -- FRV-240: a pass that left places empty with gold unplanned is planned again with the places it filled, while one
         -- of its own picks could use more; its picks that could not keep their size (P.keep of the next pass). A later
@@ -8209,13 +8589,29 @@ function FM.PlanPass(out, ctx)
             local short = ctx.again and ctx.again.short or ShortReason(candidates, taken, chosen, why)
             local again = setmetatable({ funds = funds, owned = P.owned, counted = P.counted, listed = out.pickListed,
                 dynamic = P.dynamic == true, slots = P.slots, countWhy = P.countWhy, minSlots = P.minSlots, formula = P.formula,
-                again = { pass = P.pass + 1, places = #chosen, keep = P.limited, short = short, wide = wide } }, { __index = ctx })
+                again = { pass = P.pass + 1, places = #chosen, keep = P.limited, short = short, wide = wide, camp = P.camp },
+                root = ctx.root or ctx }, { __index = ctx })
             P = nil
             return NextStep(function() return FM.PlanPass(out, again) end)
         end
         -- the gold its picks leave goes to dearer ones, one more place each (FRV-751)
         local more, looked = 0, false
-        if not light then more, looked = MorePicks() end
+        if not light then
+            more, looked = MorePicks()
+            local other = OtherStation()
+            if other then
+                P = nil
+                return NextStep(function() return FM.PlanPass(out, other) end)
+            end
+        end
+        -- what a station keeps out says so, whenever it came into the plan (FRV-952); units held that are none for another
+        -- reason keep theirs
+        for i, c in ipairs(candidates) do
+            if c.campOut and not taken[i] and not (first[i] and not FM.CampCrafts(first[i].kind)) then
+                c.keptOut = c.campOut
+                c.drop = { why = c.campOut, after = 0, tried = c.drop and c.drop.tried, gold = false }
+            end
+        end
         -- done: the plan (your set picks in their places), then further good picks outside it (each on its own);
         -- recipes to level for are kept apart (out.pickLevels), they are nothing to do now
         local plan = chosen
@@ -8332,7 +8728,7 @@ function FM.PlanPass(out, ctx)
                 -- the limit is about what the plan would craft new, never about units you hold whose deposit is too dear
                 local kept
                 if pick then
-                    kept = DiversityOut(pick)
+                    kept = KeptOut(pick)
                     if kept and HeldCraft(c, pick) then kept = nil end
                 elseif ShareRefused(reason) and not c.stockOnly and string_sub(reason, 1, #DEPOSIT_SHORT) ~= DEPOSIT_SHORT then
                     kept = DiversityOut({ key = key, kind = c.kind })
@@ -8388,13 +8784,7 @@ function FM.PlanPass(out, ctx)
             p.rank = i
             Finish(p)
         end
-        -- camp features share one cooldown (FRV-523, trade/Sources.lua FM.AddCampNotes): a note on the picks of each
-        -- further station of the plan, and the time left on the first station's picks while it runs. A note only:
-        -- amounts, order and confidence stay
-        if FM.AddCampNotes then
-            local campOk, campErr = pcall(function() FM.AddCampNotes(picks, FM.CampCooldownLeft()) end)
-            if not campOk and geterrorhandler then geterrorhandler()(campErr) end
-        end
+        FM.CampRemark(picks)
         FM.PicksOnlyWith(picks)
         for _, p in ipairs(levels) do Finish(p) end
         out.picks = picks
@@ -8504,7 +8894,7 @@ function FM.PlanPass(out, ctx)
         if light then return LightStep() end
         Step()
     end
-    if ChooseCount() then return NextStep(Begin) end
+    if ChooseCount() or StationsAlone() then return NextStep(Begin) end
     Begin()
 end
 
@@ -8604,6 +8994,13 @@ function FM.RemakePick(out, ctx, key, e)
                 end
             end
             if not c then return nil, "the numbers now have no such pick of it" end
+            -- without your number it is the plan's own again: it needs no other station than the rest, and none while
+            -- the cooldown runs (FRV-952)
+            if not extra then
+                P.camp.at = FM.CampTaken(out.picks, key)
+                local campOut = FM.CampOut(c)
+                if campOut then return nil, campOut end
+            end
         end
         local p, why = Evaluate(c)
         if not p and not (e or extra or own) and ShareRefused(why) then
