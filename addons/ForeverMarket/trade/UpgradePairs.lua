@@ -91,7 +91,7 @@ function FM.UpgradePartnerEntry(row, scale, hands)
         entry.pct = entry.gain / hands.old
         entry.noUp = entry.pct < MIN_PCT or nil
     else
-        entry.empty, entry.gain = true, entry.value -- worth nothing on this scale: as an empty slot
+        entry.empty, entry.gain = true, entry.value -- worth nothing on this scale: no %, as for an empty slot (old = 0)
     end
     return entry
 end

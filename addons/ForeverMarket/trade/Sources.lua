@@ -1735,16 +1735,18 @@ function FM.StationName(name)
 end
 
 -- Where you stand with each station a craft needs: { name, key, prof, learned, own, held, placed, req, skill, gap, have }.
--- own: its units in your bags, bank and mail; held: one more when the plan buys one before (bought[name], Picks); placed:
+-- own: its units in your bags, bank and mail, for another character's craft in that character's as last read (FRV-892; yours
+-- too with allStock, "Stock of all characters" of Picks); held: one more when the plan buys one before (bought[name], Picks); placed:
 -- until when one you placed stands (trade/Stations.lua, FRV-740; not for another character's craft); req: the skill it
 -- asks for to be placed (nil: not known yet, no shortfall then); skill: yours in its profession (the craft's
 -- character's); gap: the points you miss. have: you learned its Blueprint (its recipe is among your learned ones), or
 -- you hold or placed one and your skill reaches what it asks for. Only own and placed need no purchase (FRV-740): one is
 -- used up when it is placed, so with its Blueprint learned alone a plan still gets one
-function FM.CraftStations(craft, bought)
+function FM.CraftStations(craft, bought, allStock)
     local out = {}
+    local char = type(craft) == "table" and craft.other and craft.char or nil
     for _, s in ipairs(type(craft) == "table" and type(craft.stations) == "table" and craft.stations or {}) do
-        local own = (FM.Owned and FM.Owned(s.key) or 0) + (FM.InMail and FM.InMail(s.key) or 0)
+        local own = UnitsHeld(s.key, char) + (char and allStock and UnitsHeld(s.key) or 0)
         local held = own + (bought and bought[s.name] and 1 or 0)
         local placed = not craft.other and FM.StationPlaced and FM.StationPlaced(s.key) or nil
         local req = FM.StationSkill(s)
@@ -1776,7 +1778,7 @@ end
 function FM.StationsPass(craft, filters, bought, onAH)
     filters = type(filters) == "table" and filters or {}
     local over, none
-    for _, s in ipairs(FM.CraftStations(craft, bought)) do
+    for _, s in ipairs(FM.CraftStations(craft, bought, filters.allStock == true and filters.noStock ~= true)) do
         if not s.have then
             local name = FM.StationName(s.name)
             if s.gap > 0 then

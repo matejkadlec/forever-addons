@@ -1,8 +1,8 @@
 -- ForeverMarket ui/Upgrades.lua, ui/table/*.lua: the marketplace's Upgrades tab (FRV-203, FRV-205). Rules:
 --   * the tab sits after Farm, ten tab buttons of 84 px, 88 apart
 --   * columns Item 380, Slot 100, Lvl 50, Price 150, Upgrade 110, Cost-Benefit 142 (932 px); Price always in full
---     coins, red above your gold; Lvl red above your level; Upgrade "30%" as Pawn rounds it, "<1%", "empty slot" (sorts
---     above every %); Slot in the character sheet's order; the default sort is Cost-Benefit, largest first
+--     coins, red above your gold; Lvl red above your level; Upgrade "30%" as Pawn rounds it, "<1%", "empty slot", "+79.9
+--     pts" over worn gear worth nothing (FRV-884; both sort above every %); Slot in the character sheet's order; the default sort is Cost-Benefit, largest first
 --   * the filter: Level your level - 5 to + 1 (1 to 60; a typed range holds until a level-up), Rarities Uncommon to
 --     Legendary (saved), Slots all (saved), Spec the scale chosen (saved per character, a scale Pawn no longer shows
 --     gives the first visible one)
@@ -104,7 +104,7 @@ local function StubPawn(FM, env, visible)
         local upgrades, values = {}, {}
         for scale, s in pairs(scores) do
             upgrades[#upgrades + 1] = { ScaleName = scale, LocalizedScaleName = NAMES[scale], PercentUpgrade = s[1],
-                ExistingItemLink = "[Worn " .. id .. "]" }
+                ExistingItemLink = s[1] < 100 and "[Worn " .. id .. "]" or nil }
             values[scale] = s[2]
         end
         return { upgrades = upgrades, values = values, CanEquip = true }
@@ -246,6 +246,10 @@ H.test("upgrades tab: the columns' widths, texts and sort values; red is out of 
     H.eq(Cell(FM, 2, empty), "Chest", "a robe is worn on the chest")
     local sort = function(i, r) return FM.UPGRADE_COLUMNS[i].sort(r) end
     H.eq(sort(5, empty) > sort(5, row), true, "an empty slot sorts above every %")
+    -- what is worn is worth nothing on the scale (FRV-884): the points it adds, sorted as an empty slot
+    local over = { id = "11118:", key = "11118", equipLoc = "INVTYPE_FINGER", empty = true, old = 0, gain = 79.94, replaces = "[Jet Loop]" }
+    H.eq(Plain(Cell(FM, 5, over)), "+79.9 pts", "Pawn points, no empty slot")
+    H.eq(sort(5, over), sort(5, empty), "sorted as before")
     H.eq(sort(2, { equipLoc = "INVTYPE_HEAD" }) < sort(2, row) and sort(2, row) < sort(2, dear), true,
         "Slot sorts in the character sheet's order: head, feet, ranged")
     H.eq(sort(3, row), 40, "Lvl sorts by the required level")
@@ -683,6 +687,10 @@ H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shif
     FM.UpgradeTooltipLines(rec, helm, false)
     H.eq(lines[2], "Upgrade:  fills an empty slot", "an empty slot, no Price line")
     H.eq(lines[#lines], "Requires level 52", "red: above your level")
+    helm.old, helm.replaces = 0, "[Worn Cap]"
+    lines = {}
+    FM.UpgradeTooltipLines(rec, helm, false)
+    H.eq(lines[2], "Upgrade:  better than [Worn Cap], worth nothing for your spec", "worn gear worth nothing (FRV-884)")
     -- the hover tooltip: the item's own tooltip, the lines, the hints; the worn item beside it while Shift is held
     local hyperlink, compared, hints = nil, 0, {}
     env.GameTooltip = setmetatable({

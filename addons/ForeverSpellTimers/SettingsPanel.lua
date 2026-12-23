@@ -15,7 +15,6 @@ local math_ceil = math.ceil
 local math_floor = math.floor
 local math_max = math.max
 local string_format = string.format
-local string_lower = string.lower
 
 local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
 local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
@@ -25,7 +24,9 @@ local NAME = "ForeverSpellTimersSettings"
 
 -- The page's geometry: the canvas is about 665 x 600 px (Blizzard_SettingsPanel.xml)
 local CONTENT_WIDTH = 649  -- a tab's content: the canvas less the scroll bar, until the scroll frame has its size
+local TABS_TOP = -58       -- where the tabs' buttons start
 local CONTENT_TOP = -92    -- where the tabs' scroll frames start
+local HEADER_LINE = 18     -- how much lower both are under one more line in the header
 local CARD_X = 12          -- a card from the content's edges
 local CARD_HEAD = 20       -- a card's title above its box
 local CARD_GAP = 16        -- between a card and the next one's title
@@ -51,6 +52,9 @@ local CARD_BACKDROP = {
 }
 
 local page
+local category
+-- HEADER_LINE on a class without tracked spells, whose header has one more line
+local headerExtra = 0
 -- Per tab: { button, scroll, content, y }; the tab shown, for the session
 local tabs = {}
 local currentTab = 1
@@ -75,6 +79,13 @@ local function OpenCategory(category)
     end
     if Settings and Settings.OpenToCategory then
         Settings.OpenToCategory(GetCategoryID(category))
+    end
+end
+
+-- Open this AddOn's page (/fst options)
+function ns.OpenSettings()
+    if category then
+        OpenCategory(category)
     end
 end
 
@@ -445,7 +456,7 @@ local function ColorRow(card, def)
     })
 end
 
--- A button at x of the current row. def: name, label, tip, width, OnClick, needs
+-- A button at x of the current row. def: name, label, tip, width, OnClick, needs, why (a grey line of its tooltip)
 local function RowButton(card, x, def)
     local button = CreateFrame("Button", NAME .. def.name, card.box, "UIPanelButtonTemplate")
     button:SetSize(def.width, 24)
@@ -454,7 +465,7 @@ local function RowButton(card, x, def)
     button:SetScript("OnClick", function()
         def.OnClick()
     end)
-    AddTip(button, def.label, def.tip)
+    AddTip(button, def.label, def.tip, def.why)
     AddControl({
         needs = def.needs,
         Show = function() end,
@@ -530,7 +541,8 @@ local function BuildGeneral(tab)
     RowButton(position, 156, {
         name = "Test", label = "Test Bars", width = 130, OnClick = ns.StartTest,
         tip = "Shows sample bars of your class's spells, like /fst test.",
-        needs = function(db) return db.enabled and HasBar(db) end
+        needs = function(db) return db.enabled and HasBar(db) end,
+        why = function() return ns.GetUntrackedClassLine() end
     })
     position.y = position.y - VALUE_ROW
     EndCard(position)
@@ -886,16 +898,12 @@ end
 
 -- The tabs: General, then every class of Spells.lua in its order
 local function ListTabs()
-    local list, seen = { { name = "General", build = BuildGeneral } }, {}
-    for _, entry in ipairs(ns.SPELLS) do
-        local class = entry.class
-        if not seen[class] then
-            seen[class] = true
-            list[#list + 1] = {
-                name = class:sub(1, 1) .. string_lower(class:sub(2)),
-                build = function(tab) BuildClass(tab, class) end
-            }
-        end
+    local list = { { name = "General", build = BuildGeneral } }
+    for _, class in ipairs(ns.TrackedClasses(ns.SPELLS)) do
+        list[#list + 1] = {
+            name = ns.ClassLabel(class),
+            build = function(tab) BuildClass(tab, class) end
+        }
     end
     return list
 end
@@ -939,7 +947,8 @@ local function ShowTab(index)
     RefreshLater()
 end
 
--- The title with the version, a line on what the AddOn is, and Defaults (canvas pages get no Blizzard button for it)
+-- The title with the version, a line on what the AddOn is, on a class without tracked spells one that says so, and
+-- Defaults (canvas pages get no Blizzard button for it)
 local function CreateHeader()
     local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", page, "TOPLEFT", 16, -16)
@@ -950,6 +959,14 @@ local function CreateHeader()
     local intro = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     intro:SetPoint("TOPLEFT", page, "TOPLEFT", 17, -38)
     intro:SetText("Countdown bars for your class's timed spells. Each class has its own tab.")
+    local untracked = ns.GetUntrackedClassLine()
+    if untracked then
+        local line = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        line:SetPoint("TOPLEFT", page, "TOPLEFT", 17, -38 - HEADER_LINE)
+        line:SetText(untracked)
+        line:SetTextColor(1, 0.5, 0.25)
+        headerExtra = HEADER_LINE
+    end
 
     local defaults = CreateFrame("Button", NAME .. "Defaults", page, "UIPanelButtonTemplate")
     defaults:SetSize(110, 24)
@@ -979,11 +996,11 @@ local function CreateTab(index, def)
         ShowTab(index)
     end)
     if index == 1 then
-        button:SetPoint("TOPLEFT", page, "TOPLEFT", 14, -58)
+        button:SetPoint("TOPLEFT", page, "TOPLEFT", 14, TABS_TOP - headerExtra)
     end
 
     local scroll = CreateFrame("ScrollFrame", NAME .. "Scroll" .. index, page, "ScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", page, "TOPLEFT", 0, CONTENT_TOP)
+    scroll:SetPoint("TOPLEFT", page, "TOPLEFT", 0, CONTENT_TOP - headerExtra)
     scroll:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -16, 4)
     if type(scroll.ScrollBar) == "table" and scroll.ScrollBar.SetHideIfUnscrollable then
         scroll.ScrollBar:SetHideIfUnscrollable(true)
@@ -1022,8 +1039,8 @@ function ns.BuildSettingsPanel()
     local line = page:CreateTexture(nil, "ARTWORK")
     line:SetColorTexture(0.4, 0.4, 0.4, 0.8)
     line:SetHeight(1)
-    line:SetPoint("TOPLEFT", page, "TOPLEFT", 12, CONTENT_TOP + 2)
-    line:SetPoint("TOPRIGHT", page, "TOPRIGHT", -12, CONTENT_TOP + 2)
+    line:SetPoint("TOPLEFT", page, "TOPLEFT", 12, CONTENT_TOP - headerExtra + 2)
+    line:SetPoint("TOPRIGHT", page, "TOPRIGHT", -12, CONTENT_TOP - headerExtra + 2)
     refreshing = false
     ShowTab(currentTab)
 end
@@ -1042,7 +1059,7 @@ local function RegisterSettingsPanel()
     page:SetScript("OnShow", RefreshLater)
 
     local parentPanel = EnsureForeverAddOnsCategory()
-    local category = Settings.RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, page, CHILD_CATEGORY_NAME)
+    category = Settings.RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, page, CHILD_CATEGORY_NAME)
     AddOverviewEntry(parentPanel, category)
 
     ns.RefreshSettingsPanel = Refresh

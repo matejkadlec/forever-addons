@@ -309,18 +309,18 @@ local function Take(lots, n)
     return total
 end
 
--- Units of an item the logged-in character crafted in batches started at or after `since` (time()): what a Picks plan
+-- Units of an item a character crafted (char nil: the logged-in one; the craft log is the realm's, FRV-892) in batches started at or after `since` (time()): what a Picks plan
 -- made at that time has crafted of its target since (FRV-104). The open batch's line is written again on every bag
 -- update, so a craft counts as soon as its units are in your bags. sure: count each craft as that many units instead
 -- (FRV-477: a recipe that makes more on average, Master Chef, plans its crafts at the sure yield, and the extra units
 -- they made never cut the crafts still to do). own: without the crafts made for another pick as its material (FRV-739,
 -- FM.CraftsFor): what counts for the item's own pick
-function FM.CraftedSince(key, since, sure, own)
+function FM.CraftedSince(key, since, sure, own, char)
     if type(key) ~= "string" or type(since) ~= "number" then return 0 end
     local r = FM.R()
     local crafts = r and type(r.crafts) == "table" and r.crafts or nil
     if not crafts then return 0 end
-    local char = FM.PlayerName()
+    char = char or FM.PlayerName()
     local n = 0
     own = own and type(r.craftsFor) == "table" and r.craftsFor[key] ~= nil
     -- newest last: a batch's line is added at its first craft, so the walk ends at the first batch before `since`

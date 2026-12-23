@@ -664,10 +664,19 @@ function ns.ResetPosition()
     print(FormatMessage(ADDON_PREFIX, "Position reset."))
 end
 
+-- What a class without an entry in Spells.lua is told (settings page, /fst), nil for a class with one
+function ns.GetUntrackedClassLine()
+    if #classSpells > 0 then
+        return nil
+    end
+    return ns.DescribeUntrackedClass(ns.SPELLS, (UnitClass("player")), LOCALIZED_CLASS_NAMES_MALE)
+end
+
 -- Why nothing is tracked right now, nil when something is
 local function GetInactiveReason()
     if #classSpells == 0 then
-        return "No spells of your class are tracked yet"
+        return "No spells of your class are tracked yet. "
+            .. ns.DescribeTrackedClasses(ns.SPELLS, LOCALIZED_CLASS_NAMES_MALE)
     end
     if not GetDB().enabled then
         return string_format("%s is disabled", ADDON_FULL_NAME)
@@ -719,10 +728,15 @@ end
 
 -- Print help text listing available slash commands
 local function PrintHelp()
+    local line = ns.GetUntrackedClassLine()
+    if line then
+        print(FormatMessage(ADDON_PREFIX, line))
+    end
     print(FormatMessage(ADDON_PREFIX, "Available commands:"))
     print("  |cFFFF8000/fst |cFFFFFF00- Show this help|r")
     print("  |cFFFF8000/fst on |cFFFFFF00- Enable the spell timer bars|r")
     print("  |cFFFF8000/fst off |cFFFFFF00- Disable the spell timer bars|r")
+    print("  |cFFFF8000/fst options |cFFFFFF00- Open the settings panel|r")
     print("  |cFFFF8000/fst test |cFFFFFF00- Show sample bars of your class's spells|r")
     print("  |cFFFF8000/fst seals |cFFFFFF00- Print what the seal meter measured with your weapon (Paladin, Unsealed Wrath)|r")
     print("  |cFFFF8000/fst seals reset |cFFFFFF00- Empty the seal meter's log|r")
@@ -855,6 +869,13 @@ local function DisableAddon()
     SetAddonEnabled(false)
 end
 
+-- /fst options (SettingsPanel.lua, loaded after this file)
+local function OpenOptions()
+    if ns.OpenSettings then
+        ns.OpenSettings()
+    end
+end
+
 -- /fst seals and /fst seals reset (SealMeter.lua, loaded after this file)
 local function RunSeals(what)
     ns.RunSealsCommand(what)
@@ -863,6 +884,7 @@ end
 local SUBCOMMANDS = {
     ["on"] = { handler = EnableAddon, args = 0 },
     ["off"] = { handler = DisableAddon, args = 0 },
+    ["options"] = { handler = OpenOptions, args = 0 },
     ["test"] = { handler = StartTest, args = 0 },
     ["seals"] = { handler = RunSeals, args = 1 },
     ["debug"] = { handler = RunDebug, args = 1 },

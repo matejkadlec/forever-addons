@@ -1093,19 +1093,19 @@ end
 
 ---------------------------------------------------------------- readers
 
--- Whether the logged-in character's pool has started
-function FM.PoolActive()
+-- Whether a character's pool has started (char nil: the logged-in one's)
+function FM.PoolActive(char)
     local r = FM.R()
-    local book = r and Book(r, FM.PlayerName(), false)
+    local book = r and Book(r, char or FM.PlayerName(), false)
     return book ~= nil and book.t ~= nil
 end
 
--- The pool of an item of the logged-in character, nil without one: { n = units, cost, unit = the average, parts,
+-- The pool of an item of a character (char nil: the logged-in one), nil without one: { n = units, cost, unit = the average, parts,
 -- goldN = the units that cost gold (every part but l and h), gold = their copper, freeN = the units at no cost: looted
 -- ones and those held before the pool started }
-function FM.PoolOf(key)
+function FM.PoolOf(key, char)
     local r = FM.R()
-    local book = r and Book(r, FM.PlayerName(), false)
+    local book = r and Book(r, char or FM.PlayerName(), false)
     local text = book and book.t and book.items[key]
     if not text then return nil end
     local p = Read(text)

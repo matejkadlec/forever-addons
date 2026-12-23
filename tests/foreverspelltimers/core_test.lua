@@ -63,6 +63,14 @@ H.test("the registry: every entry complete, keys and spell IDs unique", function
         end
     end
     H.eq(#ns.SpellsOfClass(ns.SPELLS, "MAGE"), 0, "a class without tracked spells")
+    local spells = { { class = "PALADIN" }, { class = "HUNTER" }, { class = "PALADIN" } }
+    local names = { PALADIN = "Paladin", HUNTER = "Jäger" }
+    H.eq(ns.DescribeUntrackedClass(spells, "Magier", names),
+        "Nothing is tracked for a Magier yet. Spell Timers has timers for: Paladin, Jäger.", "two classes, in order")
+    spells[4] = { class = "DRUID" }
+    H.eq(ns.DescribeUntrackedClass(spells, "Mage", names),
+        "Nothing is tracked for a Mage yet. Spell Timers has timers for: Paladin, Jäger, Druid.",
+        "a third one, without a name from the client")
     H.eq(ns.CountBars((NewState(ns, "HUNTER"))), 2, "a Hunter's bars")
     H.eq(ns.CountBars((NewState(ns, "PALADIN"))), 1, "a Paladin's bars")
 end)
