@@ -50,11 +50,14 @@ function ns.FirstName(name)
     return name:match("^(%S+)") or name
 end
 
--- A typed name with a capital at the start of each word, as the game writes names ("somename other" -> "Somename Other")
+-- A typed name as the game writes names: a capital at the start of each word, the rest small ("ölümsüz CEVAT" ->
+-- "Ölümsüz Cevat"). The first letter is taken whole, one beyond ASCII is two bytes; a realm stays as typed
 function ns.Capitalized(name)
-    return (name:gsub("(%S+)", function(word)
-        return string_upper(word:sub(1, 1)) .. word:sub(2)
-    end))
+    local who, realm = name:match("^([^%-]*)(.*)$")
+    who = string_lower(who):gsub("%S+", function(word)
+        return (word:gsub("^[%z\1-\127\194-\244][\128-\191]*", string_upper))
+    end)
+    return who .. realm
 end
 
 -- The alt a typed name means: its whole name, or a first name only one of the alts has; nil for someone else
