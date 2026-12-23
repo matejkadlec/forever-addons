@@ -8,6 +8,8 @@
 --   * what was bought at the higher price stays the dearer pick's: a new plan, a purchase by hand or a refusal hands the units
 --     out in the plan's order, but none of them is bought dearer for it; a click on the pick says so and does
 --   * a pick's dynamic price (FRV-558) is for its own units
+--   * a refusal gives each pick back the units it had, whatever came while the purchase waited
+--   * an item removed and added again in the window has no picks: every unit at the price typed
 --   * your own part of the limit has the item's price: what you typed, or units sent without a pick. A price typed in the
 --     window, or sent without units, is every unit's; the price the window shows is no new one
 --   * one pick alone, and an item sniped by hand, as before; an entry saved without a price has the item's
@@ -222,6 +224,42 @@ H.test("shared price: a refused purchase gives its units back at their price, al
         H.same({ w.For(cloak), w.For(belt) }, { "5@4400", "3@6000" }, "each pick its own")
         H.eq(w.Buy(5900, 8), 3, "and bought again")
         H.eq(w.Buy(5900, 8), 0, "once")
+    end
+end)
+
+H.test("shared price: a refused purchase for picks of several prices goes back to each, also after a new plan", function()
+    for _, plan in ipairs({ false, "plan", "hand" }) do
+        for _, offer in ipairs({ 8, 6 }) do -- all of both picks' units, or the cloak's 5 and one of the belt's
+            local w, cloak, belt = Two()
+            w.List(4100, offer)
+            H.eq(w.Step(), offer, "confirmed for both at 41s")
+            H.eq(w.For(cloak), "0@4400", "the cloak's 5 among them")
+            if plan == "plan" then
+                w.env.clock = w.env.clock + 1
+                w.FM.trade = { picks = w.picks, pickAt = w.env.clock }
+                w.FM.SnipeFollowPlan(w.picks, w.env.clock)
+            elseif plan == "hand" then
+                w.FM.SnipeFollowShown(THREAD) -- (as after a purchase by hand)
+            end
+            w.env.FireEvent("COMMODITY_PURCHASE_FAILED")
+            local what = offer .. " refused, " .. tostring(plan)
+            H.eq(w.Prices(), "5@4400 3@6000", what)
+            H.same({ w.For(cloak), w.For(belt) }, { "5@4400", "3@6000" }, what .. ": each pick its own")
+            H.eq(w.Buy(5900, 8), 3, what .. ": the belt's are bought at 59s")
+        end
+    end
+end)
+
+H.test("shared price: an item removed and added again in the window has the price typed", function()
+    for _, dearFirst in ipairs({ false, true }) do
+        local w = Two(dearFirst)
+        if not dearFirst then H.eq(w.Buy(5900, 8), 3, "the belt's 3 at 59s") end
+        local shown, n = w.FM.SnipePrice(THREAD), 8
+        w.FM.SnipeRemove(THREAD)
+        H.eq(w.FM.SnipePrice(THREAD), shown, "the add row still offers the price it had")
+        w.FM.SnipeSet(THREAD, shown, n)
+        H.eq(w.Prices(), "8@" .. shown, "all 8 at the price in the box")
+        H.eq(w.FM.SnipeTrace(THREAD), nil, "yours alone")
     end
 end)
 

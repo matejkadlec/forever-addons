@@ -789,16 +789,28 @@ end
 
 -- A purchase failed after the trace was written again (tracedGot above got now): tracedGot comes down by its units
 -- (shift), so later purchases come off the picks first again, and the d of them the trace took off its picks go back to
--- them in proportion and to the item's ceiling (review rounds 4 and 5: else they became your own part, which no plan
--- lowers; what it took off your own part stays there). price = the most a unit of it might cost (FRV-927): they go to the
--- picks it was made for first, those of the lowest price that high (none: of the highest one), never to a dearer one
-local function GiveBack(saved, d, shift, price)
+-- them and to the item's ceiling (review rounds 4 and 5: else they became your own part, which no plan lowers; what it
+-- took off your own part stays there): to each pick those it had (took[id], FRV-927: a purchase at the lowest price is for
+-- the picks of every price), the ones of a pick that left the trace meanwhile in proportion to the picks of the lowest
+-- price that is as high as `price`, the most a unit of the purchase might cost (none: of the highest one)
+local function GiveBack(saved, d, shift, price, took)
     saved.tracedGot = math_max(0, math_floor(tonumber(saved.tracedGot) or 0) - shift)
     local all, at = TraceList(saved), nil
     if not all[1] or d <= 0 then return end
     local total, list, sum, given = 0, {}, 0, 0
+    for _, t in ipairs(all) do total = total + t.n end
+    saved.tracedMax = math_max(total, math_floor(tonumber(saved.tracedMax) or total)) + d
+    local asked = type(saved.asked) == "table" and saved.asked or {}
     for _, t in ipairs(all) do
-        total = total + t.n
+        local own = math_min(d, took and took[t.id] or 0)
+        if own > 0 then
+            t.n, d = t.n + own, d - own
+            saved.picks[t.id].n = t.n
+            if asked[t.p] then asked[t.p] = asked[t.p] + own end
+        end
+    end
+    if d <= 0 then return end
+    for _, t in ipairs(all) do
         local fits, best = t.p >= price, at and at >= price
         if not at or fits and (not best or t.p < at) or not fits and not best and t.p > at then at = t.p end
     end
@@ -820,8 +832,7 @@ local function GiveBack(saved, d, shift, price)
             rest = rest - add
         end
     end
-    saved.tracedMax = math_max(total, math_floor(tonumber(saved.tracedMax) or total)) + d
-    if type(saved.asked) == "table" then saved.asked[at] = math_max(sum, math_floor(tonumber(saved.asked[at]) or 0)) + d end
+    if asked[at] then asked[at] = asked[at] + d end
 end
 
 -- The picks of a sniped item with what each still has to buy: { { pick = key, left, at, char, mine, price }, ... }, or nil
@@ -1186,8 +1197,9 @@ local function CountUnits(buy)
         saved.dear[buy.dear] = (tonumber(saved.dear[buy.dear]) or 0) + buy.qty
     end
     saved.got = (tonumber(saved.got) or 0) + buy.qty
-    local _, after = TracedNow(saved)
-    buy.traceQty = left - after
+    local rest, after = TracedNow(saved)
+    buy.traceQty, buy.took = left - after, {} -- (the units of each pick among them, for a refusal: the list's order is fixed)
+    for i, t in ipairs(rest) do buy.took[t.id] = list[i].left - t.left end
     saved.paid = (tonumber(saved.paid) or 0) + (buy.reserved or 0)
     buy.counted = S.countSet[buy.key] or 0 -- the count it went into
 end
@@ -1208,7 +1220,7 @@ local function UncountUnits(buy)
     if type(saved.picks) == "table" and tracedGot and tracedGot > saved.got then
         local shift = math_min(buy.qty, tracedGot - saved.got)
         local same = buy.traceId and saved.traceId == buy.traceId
-        GiveBack(saved, same and math_min(buy.traceQty or 0, shift) or 0, shift, buy.price)
+        GiveBack(saved, same and math_min(buy.traceQty or 0, shift) or 0, shift, buy.price, buy.took)
     elseif buy.dear and type(saved.dear) == "table" and saved.traceId == buy.traceId then
         local n = (tonumber(saved.dear[buy.dear]) or 0) - buy.qty
         saved.dear[buy.dear] = n > 0 and n or nil
@@ -1318,7 +1330,8 @@ end
 
 -- The same from the window or /fm: a number set by hand is yours, the picks the item was sniped for are forgotten
 -- (FRV-143); a new price with the same number keeps them, and is the price of all their units; the price the window shows
--- (the highest one) is no new one, each pick keeps its own (FRV-927). While max units are required (FRV-506) an item is
+-- (the highest one) is no new one, each pick keeps its own (FRV-927; an item added again has no picks, all its units are
+-- bought at the price given). While max units are required (FRV-506) an item is
 -- never left without a number: false and "units" for an empty number (units false or 0, or nil for an item without one)
 function FM.SnipeSet(key, price, units, reset)
     local saved, shown = FM.SnipeSaved(key), FM.SnipePrice(key)
@@ -1332,7 +1345,7 @@ function FM.SnipeSet(key, price, units, reset)
         n = (n and n == n and n >= 1) and math_min(MAX_UNITS, math_floor(n)) or nil
         if n ~= tonumber(saved.n) then ClearTrace(saved) end
     end
-    if saved and type(saved.picks) == "table" and Copper(price) and not reset then
+    if saved and type(saved.picks) == "table" and Copper(price) and not reset and FM.IsSniped(key) then
         if Copper(price) == shown then price = saved.p else Priced.One(saved, Copper(price)) end
     end
     return Set(key, price, units, reset)
