@@ -16,10 +16,10 @@ local NOW_MINUTES = 400000
 local RUNS, FIRST = tonumber(os.getenv("RANDOM_RUNS")), tonumber(os.getenv("RANDOM_FIRST")) or 1
 local STEPS = 14 -- of one session
 
--- Sessions beyond the first ones that found something: the ticket of an open bug leaves its session out (FRV-958 leaves
--- out what a frozen pick buys again). Its fix sets true here: from then on the session runs with the others (FRV-888 gave
--- units that a pick frozen out of scope uses to another pick, FRV-889 valued a set pick on its own)
-local FOUND = { [144] = true, [499] = true, [573] = true, [598] = true, [670] = true, [756] = "FRV-958" }
+-- Sessions beyond the first ones that found something: the ticket of an open bug leaves its session out. Its fix sets true
+-- here: from then on the session runs with the others (FRV-888 gave units that a pick frozen out of scope uses to another
+-- pick, FRV-889 valued a set pick on its own, FRV-958 left out what a frozen pick buys again)
+local FOUND = { [144] = true, [499] = true, [573] = true, [598] = true, [670] = true, [756] = true }
 
 -- A generator of its own: math.random differs between machines
 local state = 1
@@ -357,13 +357,14 @@ local function CheckSession(w, Bad)
         end
         deposits = deposits + (p.deposit or 0)
     end
-    local need = forced + own
+    if out.pickLinked then again = 0 end -- (the other picks can give them these units: then only the totals' check tells)
+    local need = forced + own + again
     if w.fresh and own > 0.5 then
-        if need > budget + 1 then Bad(string.format("a new plan over its budget: frozen and set %.0f, its own %.0f, budget %.0f", forced, own, budget)) end
+        if need > budget + 1 then Bad(string.format("a new plan over its budget: frozen and set %.0f, its own %.0f, budget %.0f", forced + again, own, budget)) end
         if need + deposits > gold + 1 then Bad(string.format("a new plan over your gold: %.0f, deposits %.0f, gold %.0f", need, deposits, gold)) end
     end
-    if not out.pickLinked and not w.stale and math.abs((out.pickNeed or 0) - need - again) > count + 1 then
-        Bad(string.format("pickNeed %.1f, rows %.1f", out.pickNeed or 0, need + again))
+    if not out.pickLinked and not w.stale and math.abs((out.pickNeed or 0) - need) > count + 1 then
+        Bad(string.format("pickNeed %.1f, rows %.1f", out.pickNeed or 0, need))
     end
     if out.pickPlan ~= count then Bad("pickPlan " .. tostring(out.pickPlan) .. ", rows " .. count) end
     -- every unit you bought counts for one pick only

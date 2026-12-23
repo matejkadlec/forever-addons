@@ -6373,7 +6373,8 @@ end
 -- materials it buys none of at the AH, frozenNeed = its Invest less the purchases it needs no more (bought for it, or
 -- for crafts made) at their prices, its crafting station too (FRV-740), those at a vendor too (FRV-634: what a vendor sold you for it is bought and held back),
 -- frozenSpent = { [item] = units of its AH purchases not bought for it that its crafts need no more } (FRV-722: they used
--- what your other picks made, trade/PickLinks.lua). Units of its own that are not there any more it holds back none of: it
+-- what your other picks made, trade/PickLinks.lua; those another pick needs it buys again, their gold with the links too,
+-- FRV-958). Units of its own that are not there any more it holds back none of: it
 -- buys them again (FRV-739: in ah and now, their gold is counted with the links, FM.SettleLinks)
 function FM.FrozenNeeds(list)
     local asOf = P and P.asOf or nil
@@ -6563,7 +6564,7 @@ end
 -- each may invest stay as they were. Returns the links
 function FM.SettleLinks(list)
     local links = FM.PickLinks(list, P.noStock, P.ownStock ~= true)
-    local gold, deposits = FM.LinkSaved(links)
+    local gold, deposits = FM.LinkSaved(links, list)
     local was = P.linkSaved or { 0, 0 }
     P.budgetLeft = P.budgetLeft + gold - was[1]
     P.goldLeft = P.goldLeft + gold - was[1] + deposits - was[2]
@@ -6572,8 +6573,15 @@ function FM.SettleLinks(list)
 end
 
 -- The units of yours your frozen picks take from a completed pick, or from what a frozen one crafted since: theirs before
--- the plan's own picks see your stock. What they take joins their entries of P.taken (FM.FrozenTake)
-function FM.ReserveLinks(links)
+-- the plan's own picks see your stock. What they take joins their entries of P.taken (FM.FrozenTake). list: the picks the
+-- links are of: the listings your frozen ones buy again are theirs too (FRV-958; their gold: FM.SettleLinks)
+function FM.ReserveLinks(links, list)
+    for _, p in ipairs(list) do
+        for _, b in ipairs(p.frozen and p.frozenNeed and not p.done and type(p.buys) == "table" and p.buys or EMPTY) do
+            local n = FM.BuysAgain(p, b.key, links)
+            if n > 0 then P.used[b.key] = (P.used[b.key] or 0) + n end
+        end
+    end
     for _, l in ipairs(links.list) do
         if l.to.frozen and not l.stock and l.free > 0 then
             FM.PicksHolder(l.to.char)
@@ -7909,6 +7917,16 @@ function FM.PlanPass(out, ctx)
         end
         FM.CampMark(candidates)
     end
+    -- The picks that have taken what they need so far: the completed and frozen ones, which do at the start, and those chosen
+    local function Taking()
+        local list = {}
+        for _, p in ipairs(doneIn) do list[#list + 1] = p end
+        for _, p in ipairs(frozenIn) do list[#list + 1] = p end
+        for _, p in ipairs(chosen) do
+            if not p.frozen then list[#list + 1] = p end
+        end
+        return list
+    end
     -- What your set and frozen picks need of the budget, and the same with their deposits
     local function OwnGold()
         local kept, keptGold = 0, 0
@@ -7926,7 +7944,10 @@ function FM.PlanPass(out, ctx)
             kept = kept + (p.frozenNeed or 0)
             keptGold = keptGold + (p.frozenNeed or 0) + math_max(0, p.deposit or 0)
         end
-        return kept, keptGold
+        -- with what the links save them and what they buy again (FRV-958), as Settle counts it once they took theirs
+        local taking = Taking()
+        local gold, deposits = FM.LinkSaved(FM.PickLinks(taking, P.noStock, P.ownStock ~= true), taking)
+        return kept - gold, keptGold - gold - deposits
     end
     -- The stations of a plan whose number of picks is given (FRV-952; ChooseCount chooses them with a dynamic one). A later
     -- pass keeps them, and a plan that is held has its picks' own. Returns whether it read
@@ -8246,17 +8267,8 @@ function FM.PlanPass(out, ctx)
         return best
     end
 
-    -- what the links of the picks so far save goes back to the gold left (FRV-722): the completed and frozen picks, which
-    -- took what they need at the start, and those chosen since
-    local function Settle()
-        local list = {}
-        for _, p in ipairs(doneIn) do list[#list + 1] = p end
-        for _, p in ipairs(frozenIn) do list[#list + 1] = p end
-        for _, p in ipairs(chosen) do
-            if not p.frozen then list[#list + 1] = p end
-        end
-        return FM.SettleLinks(list)
-    end
+    -- what the links of the picks so far save goes back to the gold left (FRV-722), what they buy again comes off it
+    local function Settle() return FM.SettleLinks(Taking()) end
 
     -- A candidate in every pass of the plan (each pass makes its own list)
     local function CandId(c)
@@ -8889,7 +8901,7 @@ function FM.PlanPass(out, ctx)
     local function Begin()
         -- your frozen picks take what they still need first (FRV-404)
         for _, p in ipairs(frozenIn) do p.frozenTaken = FM.FrozenTake(p) end
-        FM.ReserveLinks(Settle())
+        FM.ReserveLinks(Settle(), frozenIn)
         Reserve()
         if light then return LightStep() end
         Step()
@@ -8912,9 +8924,12 @@ function FM.ApplyShown(out, ctx, key, last)
         end
     end
     FM.FrozenNeeds(frozen)
-    local after, there = 0, {}
+    local after, there, late = 0, {}, {}
     for i, p in ipairs(out.picks) do
-        if not p.extra and not p.hiddenNow and p.key ~= key and not (last and i > last) then there[#there + 1] = own[p.key] or p end
+        if not p.extra and not p.hiddenNow and p.key ~= key then
+            local list = last and i > last and late or there
+            list[#list + 1] = own[p.key] or p
+        end
         if not p.extra and not p.done and not p.hiddenNow and p.key ~= key then
             local f = own[p.key]
             if last and i > last then
@@ -8930,7 +8945,11 @@ function FM.ApplyShown(out, ctx, key, last)
             if owner and not P.cooldownUsed[owner] then P.cooldownUsed[owner] = { key = p.key, recipe = craft.recipe, set = true } end
         end
     end
-    FM.ReserveLinks(FM.SettleLinks(there)) -- what their links save (FRV-722)
+    FM.ReserveLinks(FM.SettleLinks(there), there) -- what their links save (FRV-722)
+    if late[1] then -- with what links save those after it and what they buy again (FRV-958)
+        for _, p in ipairs(late) do there[#there + 1] = p end
+        after = after + P.linkSaved[1] - FM.LinkSaved(FM.PickLinks(there, P.noStock, P.ownStock ~= true), there)
+    end
     return after
 end
 

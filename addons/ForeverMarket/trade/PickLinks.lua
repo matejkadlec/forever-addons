@@ -1095,17 +1095,27 @@ function FM.PickExpected(pick, links)
     return expected
 end
 
--- What the links save of a plan's gold: at the AH, and of the deposits of its listings (a completed pick counts in neither)
-function FM.LinkSaved(links)
+-- The units of an item a frozen pick buys again because its crafts took units another pick needs (GivenSince)
+function FM.BuysAgain(pick, key, links)
+    return math_max(0, -(GivenSince(pick, key, links)))
+end
+
+-- What the links save of a plan's gold: at the AH, and of the deposits of its listings (a completed pick counts in neither).
+-- picks: those the links are of (a frozen one can buy units again without any link, FRV-958)
+function FM.LinkSaved(links, picks)
     local gold, deposits = 0, 0
     local seen = {}
-    for _, list in ipairs({ links.into, links.missing }) do -- (what a pick buys again costs more, FRV-739)
-        for pick in pairs(list) do
-            if not seen[pick] and not FM.PickDone(pick) then
-                gold = gold + (pick.frozen and pick.frozenNeed or tonumber(pick.invest) or 0) - Need(pick, links)
-            end
-            seen[pick] = true
+    local function Count(pick)
+        if not seen[pick] and not FM.PickDone(pick) then
+            gold = gold + (pick.frozen and pick.frozenNeed or tonumber(pick.invest) or 0) - Need(pick, links)
         end
+        seen[pick] = true
+    end
+    for _, list in ipairs({ links.into, links.missing }) do -- (what a pick buys again costs more, FRV-739)
+        for pick in pairs(list) do Count(pick) end
+    end
+    for _, pick in ipairs(picks) do
+        if pick.frozen and pick.frozenNeed then Count(pick) end
     end
     for pick in pairs(links.out) do
         if not FM.PickDone(pick) then deposits = deposits + (tonumber(pick.deposit) or 0) * (1 - Listed(pick, links)) end

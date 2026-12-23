@@ -77,6 +77,7 @@ local function World(amounts, opt)
         return n
     end
     local VIEW = { Get = function(key) return { ladder = { { PRICE[key], key == MAT and 100000 or 50 } }, qty = 50, own = 0 } end }
+    w.view = VIEW
     w.rows = { crafts = { Craft(SALT, { { MAT, 1 } }), Craft(LEGS, { { SALT, 2 }, { MAT, 1 } }), Craft(HIDE, { { SALT, 1 } }) } }
     if opt.rows then opt.rows(w.rows.crafts) end
     FM.sources = { profs = {}, byKey = {} }
@@ -817,6 +818,63 @@ H.test("links: the plan spends the gold they save", function()
     local with, without = Plan(true), Plan(false)
     local a, b = with.Pick(HIDE), without.Pick(HIDE)
     H.same({ b and b.made, a and a.made }, { 1, 2 }, "10s and 2g 10s of 3g 20s: the 1g saved makes one more")
+end)
+
+-- FRV-958: two frozen crafts and a pick of the plan's own share a material, 20 units of it are bought for the first frozen
+-- one, and 3 crafts of the pick maker use 15 of them. The two need the same 20 units more, whichever of them crafted: when it
+-- was the second, it buys the 15 it used again. level: units listed at the material's price, the rest at twice that
+local function UsedUp(maker, budget, level, dynamic)
+    local w = World({ { SALT, 4 }, { HIDE, 4 } }, { rows = function(rows)
+        for i, key in ipairs({ SALT, HIDE, LEGS }) do rows[i] = Craft(key, { { MAT, 5 } }) end
+    end })
+    local FM, env = w.FM, w.env
+    local Get = w.view.Get
+    w.view.Get = function(key)
+        local v = Get(key)
+        if key == MAT and level then v.ladder = { { PRICE[MAT], level }, { 2 * PRICE[MAT], 100000 } } end
+        return v
+    end
+    H.same({ (FM.FreezePick(SALT)), (FM.FreezePick(HIDE)) }, { true, true }, "both frozen")
+    w.Buy(MAT, 20)
+    env.clock = env.clock + 60
+    w.Craft(maker, 3)
+    local s = FM.GetSettings()
+    s.tableInvestAmount, s.tablePicksDynamic = budget, dynamic == true
+    env.clock = env.clock + 600
+    w.Plan()
+    local p, own = w.Pick(HIDE), w.Pick(LEGS)
+    H.eq(p.frozenSpent[MAT], maker == HIDE and 15 or 0, "used of the units bought for the other")
+    H.same({ w.Left(SALT, MAT), w.Left(HIDE, MAT) }, { 0, 20 }, "the 20 still to buy")
+    H.eq(FM.trade.pickFrozenNeed, 20 * PRICE[MAT], "their gold")
+    return w, { own and own.made or 0, own and own.invest or 0, FM.trade.pickNeed, FM.trade.pickSlots }
+end
+
+H.test("links: a new plan leaves a frozen pick the gold and the listings of the units it buys again (FRV-958)", function()
+    local function Same(what, budget, level, dynamic, made, invest)
+        local _, again = UsedUp(HIDE, budget, level, dynamic)
+        local _, plain = UsedUp(SALT, budget, level, dynamic)
+        H.same(again, plain, what .. ": the plan it is when nothing is bought again")
+        H.same({ again[1], again[2] }, { made, invest }, what .. ": the plan's own pick")
+        H.eq(again[3], 20 * PRICE[MAT] + invest, what .. ": the gold it needs")
+    end
+    Same("2g over", 40000, nil, false, 4, 20000)
+    Same("all of the budget", 20000, nil, false, 0, 0)
+    Same("a number of picks the plan chooses", 60000, nil, true, 8, 40000)
+    -- 30 listed at 10s: 20 are the frozen picks', so 10 at 10s and 15 at 20s are left for 4g
+    Same("few cheap ones listed", 60000, 30, false, 5, 40000)
+end)
+
+H.test("links: an added pick over the gold that the frozen picks after it leave shows it (FRV-958)", function()
+    for _, maker in ipairs({ HIDE, SALT }) do
+        local w = UsedUp(maker, 60000)
+        -- (as the plan's first pick it takes the 5 units you hold: 9 crafts buy 40 for the 4g left)
+        for _, a in ipairs({ { 9, "set" }, { 10, "over" } }) do
+            H.eq((w.FM.AddSetPick(LEGS, "craft", a[1], nil, 0)), true, "added first")
+            w.env.FlushTimers()
+            H.eq(w.Pick(LEGS).rank, 1, "before the frozen ones")
+            H.same({ w.FM.AmountShown(w.Pick(LEGS)) }, a, a[1] .. " crafts with 4g left")
+        end
+    end
 end)
 
 H.test("links: a recipe to learn that waits and gives its units away still pays for the recipe (FRV-748)", function()
