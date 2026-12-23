@@ -82,7 +82,8 @@ local function Load(class, saved, prepare)
         env.GetFramerate = function() return 60 end
         env.buffs, env.known = {}, { [RIGHTEOUSNESS] = true, [COMMAND] = true, [FURY] = true }
         if prepare then prepare(env) end
-        env.UnitClass = function() return class, class end
+        env.UnitClass = function() return class:sub(1, 1) .. class:sub(2):lower(), class end
+        env.LOCALIZED_CLASS_NAMES_MALE = { HUNTER = "Hunter", PALADIN = "Paladin", WARRIOR = "Warrior" }
         env.issecretvalue = function(value) return value == SECRET end
         env.StaticPopup_ShowCustomGenericConfirmation = function(data) env.popup = data end
         env.issecrettable = function(value) return value.hidden == true end
@@ -133,7 +134,8 @@ local function Load(class, saved, prepare)
         env.Settings = {
             RegisterCanvasLayoutCategory = function() return category end,
             RegisterCanvasLayoutSubcategory = function() return category end,
-            RegisterAddOnCategory = function() end
+            RegisterAddOnCategory = function() end,
+            OpenToCategory = function(id) env.openedCategory = id end
         }
         local create = env.CreateFrame
         env.CreateFrame = function(...)
@@ -146,6 +148,8 @@ local function Load(class, saved, prepare)
             return frame
         end
     end)
+    -- env.extraSpell: one more entry of Spells.lua
+    ns.SPELLS[#ns.SPELLS + 1] = env.extraSpell
     env.FireEvent("ADDON_LOADED", "ForeverSpellTimers")
     env.FireEvent("PLAYER_LOGIN")
     env.FireEvent("PLAYER_ENTERING_WORLD")
@@ -264,10 +268,74 @@ H.test("the settings page: a tab per class on every character, each class's spel
     H.eq(Control(env, "Test").isOn, false, "nor test bars")
     env.printed = {}
     env.SlashCmdList.FST("test")
-    H.eq(env.printed[1]:find("No spells of your class", 1, true) ~= nil, true, "/fst test says why")
+    H.eq(env.printed[1]:find("No spells of your class are tracked yet. Spell Timers has timers for: Hunter, Paladin", 1,
+        true) ~= nil, true, "/fst test says why: " .. env.printed[1])
     ns.SetAddonEnabled(false)
     H.eq(Control(env, "WidthInput").isOn or Control(env, "summonHawk").isOn, false, "greyed while it is off")
     H.eq(Control(env, "Enabled").isOn, true, "but for the switch itself")
+end)
+
+H.test("a class without tracked spells is told so on the page, by /fst and by Test Bars (FRV-942)", function()
+    -- the lines of a control's tooltip
+    local function Tip(env, name)
+        local lines = {}
+        env.GameTooltip = { SetOwner = function() end, Show = function() end, Hide = function() end,
+            SetText = function(_, text) lines[1] = text end, AddLine = function(_, text) lines[#lines + 1] = text end }
+        Control(env, name).scripts.OnEnter(Control(env, name))
+        return lines
+    end
+    local LINE = "Nothing is tracked for a Mage yet. Spell Timers has timers for: Hunter, Paladin."
+    local _, env, texts = Load("MAGE")
+    H.eq(texts[LINE], true, "the page's line")
+    H.eq(Tip(env, "Test")[3], LINE, "Test Bars' tooltip")
+    env.printed = {}
+    env.SlashCmdList.FST("")
+    H.eq(env.printed[1]:find(LINE, 1, true) ~= nil and env.printed[2]:find("Available commands", 1, true) ~= nil, true,
+        "/fst: above the commands")
+
+    _, env, texts = Load("MAGE", nil, function(other)
+        other.extraSpell = { key = "shout", class = "WARRIOR", name = "Shout", note = "", track = "cast",
+            spellIDs = { 1 }, duration = 10, max = 1, color = { r = 1, g = 0, b = 0 }, enabled = true }
+    end)
+    H.eq(texts["Nothing is tracked for a Mage yet. Spell Timers has timers for: Hunter, Paladin, Warrior."], true,
+        "a third class")
+    H.eq(Control(env, "Tab4").shownText, "Warrior", "and its tab")
+
+    for _, class in ipairs({ "HUNTER", "PALADIN" }) do
+        _, env, texts = Load(class)
+        for text in pairs(texts) do
+            H.eq(text:find("Nothing is tracked", 1, true), nil, class .. "'s page")
+        end
+        H.eq(#Tip(env, "Test"), 2, class .. ": no reason at Test Bars")
+        env.printed = {}
+        env.SlashCmdList.FST("")
+        H.eq(env.printed[1]:find("Available commands", 1, true) ~= nil, true, class .. "'s /fst")
+    end
+end)
+
+H.test("/fst options opens the settings page on every class, not in combat (FRV-941)", function()
+    for _, class in ipairs({ "MAGE", "HUNTER", "PALADIN" }) do
+        local ns, env = Load(class)
+        local slash = env.SlashCmdList.FST
+        slash("options")
+        H.eq(env.openedCategory, 1, class .. ": the page opens")
+        env.openedCategory, env.printed = nil, {}
+        slash("options extra")
+        H.eq(env.printed[1]:find("Wrong number of arguments for 'options' (expected 0)", 1, true) ~= nil, true, "an argument")
+        env.fighting, env.printed = true, {}
+        slash("options")
+        H.eq(env.openedCategory, nil, "not in combat")
+        H.eq(env.printed[1]:find("Not available in combat", 1, true) ~= nil, true, "and says so")
+        local opened = 0
+        ns.OpenSettings = function() opened = opened + 1 end
+        slash("OPTIONS")
+        H.eq(opened, 1, "through ns.OpenSettings")
+        for _, command in ipairs({ "", "help" }) do
+            env.printed = {}
+            slash(command)
+            H.eq(table.concat(env.printed, "\n"):find("/fst options ", 1, true) ~= nil, true, "in the list")
+        end
+    end
 end)
 
 H.test("/fst: test, debug in and out of combat, help and errors", function()
@@ -297,7 +365,7 @@ H.test("/fst: test, debug in and out of combat, help and errors", function()
     H.eq(env.printed[1]:find("Real bars are running", 1, true) ~= nil, true, "no test over a real seal")
     env.printed = {}
     slash("")
-    H.eq(#env.printed, 11, "help")
+    H.eq(#env.printed, 12, "help")
     env.printed = {}
     slash("dance")
     H.eq(env.printed[1]:find("find subcommand 'dance'", 1, true) ~= nil, true, "an unknown subcommand")
