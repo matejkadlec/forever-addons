@@ -47,6 +47,7 @@ local testEnds = 0
 local lines = {}           -- [line id] = its frame: a line that stays keeps its effect, whatever comes or goes around it
 local linesHeight = 0
 local scanQueued = false
+local isFormChanged = false -- the client told so since the last look at the buffs and the stance bar
 -- The last spell the player sent and whom it names: "self", "other" or nil when the client does not tell
 local sentSpell, sentTarget = nil, nil
 -- Filled again for each look at the reminders
@@ -391,6 +392,10 @@ local function Scan()
     local now = GetTime()
     ns.OnReminderBuffs(state, ReadBuffs(), now)
     ns.OnStanceBar(state, ReadForms(), now)
+    if isFormChanged then
+        isFormChanged = false
+        ns.OnFormChange(state, now)
+    end
     ns.UpdateReminders()
 end
 
@@ -474,6 +479,7 @@ listener:SetScript("OnEvent", function(_, event, ...)
     else
         -- the buffs (a payload can be secret and is not read) or the stance bar changed, or the client hides or shows
         -- buffs from now on
+        isFormChanged = isFormChanged or event == "UPDATE_SHAPESHIFT_FORM"
         QueueScan()
     end
 end)
@@ -539,6 +545,18 @@ local function DescribeCount(entry, group)
     return group.status == "present" and entry.charges and ", charges unknown" or ""
 end
 
+-- Which form is on, since when and where that comes from, for the check "form"
+local function DescribeForm(group, now)
+    if group.status == "unknown" then
+        return group.since and string_format("unknown which form is on for %.0f s", now - group.since)
+            or "unknown, the client has not shown it yet"
+    end
+    local form = group.status == "present" and string_format("%s %d is on", ns.GetSpellName(group.spellID) or "?", group.spellID)
+        or "no form is on"
+    return string_format("%s for %.0f s, %s %.0f s ago%s", form, now - group.since, SOURCES[group.source], now - group.at,
+        group.offSince and string_format("; no right one for %.0f s", now - group.offSince) or "")
+end
+
 -- How a reminder stands and where that comes from
 local function DescribeState(entry, now)
     if not state.learned[entry] then
@@ -547,9 +565,11 @@ local function DescribeState(entry, now)
     local whyUnused = ns.WhyReminderUnused(entry, ns.GetDB().reminders.options)
     if whyUnused then
         return "off. " .. whyUnused
-    elseif not entry.spells then
+    elseif not entry.tracks and not state.groups[entry] then
         -- what it goes by is printed below
         return state.heldKind[entry] and "asks for its line (" .. state.heldKind[entry] .. ")" or "asks for no line"
+    elseif entry.form then
+        return DescribeForm(ns.GetReminderBuff(state, entry, now), now)
     end
     local status, ends, source, spellID
     local count = ""
@@ -615,8 +635,12 @@ local function DescribeForms()
     return count > 0 and table_concat(parts, "; ") or "no forms"
 end
 
--- What the client says about the weapons, printed for every class: which reminders go by it or not (FRV-983)
-local function PrintWeapons()
+-- What the client says about the items of the class's reminders (FRV-976) and about the weapons, the latter for every
+-- class: which reminders go by them or not (FRV-983)
+local function PrintItemsAndWeapons()
+    for _, line in ipairs(ns.DescribeItems(GetClassReminders())) do
+        Print(line[1], line[2])
+    end
     for _, line in ipairs(ns.DescribeWeapons()) do
         Print(line[1], line[2])
     end
@@ -627,7 +651,7 @@ function ns.PrintReminderDebug()
     local db = ns.GetDB()
     if #state.entries == 0 then
         Print(ns.GetReminderProblem() or "No reminder is on.")
-        PrintWeapons()
+        PrintItemsAndWeapons()
         return
     end
     Scan()
@@ -652,5 +676,5 @@ function ns.PrintReminderDebug()
     for _, line in ipairs(ns.DescribeReads()) do
         Print(line[1], line[2])
     end
-    PrintWeapons()
+    PrintItemsAndWeapons()
 end

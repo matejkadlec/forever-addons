@@ -116,7 +116,10 @@ end
 --             buff's whole length, count: its charges (nil: not known) and countSource, where they are known from ("read",
 --             "cast", "hits"); spells: spell ID -> its spell of the entry, wanted: the choice that alone counts (nil: every
 --             spell), charges: the entry's, full: spell -> the charges of a fresh buff as last read, hitAt: when a hit took
---             the last charge
+--             the last charge; since: when its status or spell last changed; shown: [spell ID] = true for one whose buff the
+--             client has shown. For the check "form" also right: [spell ID] = true for the right forms, lastRight: the one
+--             that was on last, offSince: when it went off, or when it was first known that none is on (nil: one is on, or
+--             unknown)
 --   byID      spell ID -> a list of { group, spell }
 --   heldKind, heldSince   [entry] = the kind of line its state asks for and since when
 function ns.NewReminderState()
@@ -144,6 +147,11 @@ function ns.ReadLearned(state, IsKnown)
         end
         if entry.needs then
             found = FindKnown(entry.needs, nil)
+        elseif entry.form then
+            found = nil
+            for _, spell in ipairs(entry.form.right) do
+                found = FindKnown(spell.ids, found)
+            end
         elseif not entry.spells then
             found = true
         end
@@ -163,7 +171,7 @@ end
 function ns.SetReminders(state, entries, options)
     local groups, byID = {}, {}
     for _, entry in ipairs(entries) do
-        if entry.spells and not entry.tracks then
+        if entry.spells and not (entry.tracks or entry.items) then
             local group = state.groups[entry] or { status = "unknown" }
             local wanted = entry.choice and options[entry.choice.option]
             wanted = wanted ~= "any" and wanted or nil
@@ -176,7 +184,13 @@ function ns.SetReminders(state, entries, options)
                     group.status = "unknown"
                 end
             end
-            group.spells, group.charges, group.full = {}, entry.charges, group.full or {}
+            group.spells, group.charges, group.full, group.shown = {}, entry.charges, group.full or {}, group.shown or {}
+            group.right = entry.form and {} or nil
+            for _, spell in ipairs(entry.form and entry.form.right or {}) do
+                for _, spellID in ipairs(spell.ids) do
+                    group.right[spellID] = true
+                end
+            end
             groups[entry] = group
             for _, spell in ipairs(entry.spells) do
                 for _, spellID in ipairs(spell.ids) do
@@ -190,11 +204,28 @@ function ns.SetReminders(state, entries, options)
     state.entries, state.groups, state.byID = entries, groups, byID
 end
 
+-- Follow since when no right form is on. What was unknown in between starts anew: a right one can have been on
+local function NoteRightForm(group, now)
+    if group.status == "present" and group.right[group.spellID] then
+        group.lastRight, group.offSince = group.spellID, nil
+    elseif group.status == "unknown" then
+        group.offSince = nil
+    else
+        group.offSince = group.offSince or now
+    end
+end
+
 -- Note how a group stands now; the length of its buff and its charges are not known until they are set
 local function SetGroup(group, status, spellID, expires, source, now, isOwn)
+    if group.status ~= status or group.spellID ~= spellID then
+        group.since = now
+    end
     group.status, group.spellID, group.expires, group.source, group.at = status, spellID, expires, source, now
     group.isOwn = isOwn
     group.duration, group.count, group.countSource = nil, nil, nil
+    if group.right then
+        NoteRightForm(group, now)
+    end
 end
 
 -- True if a buff that was read is the one a group already knows
@@ -220,6 +251,7 @@ local function SetRead(group, aura, now)
     SetGroup(group, "present", aura.spellID, aura.expires, "read", now, aura.isOwn)
     group.duration = aura.duration or spell.duration
     group.count, group.countSource = count, count and countSource
+    group.shown[aura.spellID] = true
     if isFirstLook and aura.count and aura.expires and aura.duration
         and aura.expires - now >= aura.duration - FRESH_SECONDS then
         group.full[spell] = aura.count
@@ -239,6 +271,12 @@ local function IsAllReadable(group, readable)
         end
     end
     return true
+end
+
+-- True if a buff that is not there says that its spell is off. A form may have no buff at all (a Warrior's stances), so
+-- only one whose buff was seen can be missed among them
+local function IsMissedAsBuff(group)
+    return not group.right or group.status == "present" and group.shown[group.spellID] == true
 end
 
 -- What the client shows of the player's buffs:
@@ -263,7 +301,7 @@ function ns.OnReminderBuffs(state, list, now)
         end
         if longest then
             SetRead(group, longest, now)
-        elseif isProven and (list.isComplete or IsAllReadable(group, list.readable)) then
+        elseif isProven and (list.isComplete or IsAllReadable(group, list.readable)) and IsMissedAsBuff(group) then
             SetGroup(group, "absent", group.spellID, nil, "read", now)
         end
     end
@@ -293,6 +331,19 @@ function ns.OnStanceBar(state, forms, now)
             SetGroup(group, "present", active, nil, "bar", now, true)
         elseif hasForm and isCurrentThere and isSure then
             SetGroup(group, "absent", group.spellID, nil, "bar", now)
+        end
+    end
+end
+
+-- A form that changes comes at most this many seconds after what changes it: the player's cast or death
+local EXPLAINS_FORM = { cast = 1, death = 1 }
+
+-- The client told that the player's form changed, after its buffs and the stance bar were looked at. Leaving a form is no
+-- cast: a group of the check "form" that neither of them told about at this moment, and no cast just before, is unknown now
+function ns.OnFormChange(state, now)
+    for _, group in pairs(state.groups) do
+        if group.right and group.status ~= "unknown" and now - group.at > (EXPLAINS_FORM[group.source] or 0) then
+            SetGroup(group, "unknown", group.spellID, nil, nil, now)
         end
     end
 end
@@ -400,8 +451,8 @@ end
 --   seal, sealEnds       how the seal tracking stands ("present", "absent", "unknown") and when the seal ends
 --   hasSealHelper  the Unsealed Wrath text looks after the seals
 --   HasTalent(spellID)   whether the player has a talent of ns.REMINDER_TALENTS, nil: not known (Spec.lua)
---   signs, tracking, pet, ammo, weapons   what the entries' reads name (ReminderReads.lua), in the form ReminderChecks.lua
---                  takes
+--   signs, tracking, pet, ammo, weapons, items, itemsAtStart   what the entries' reads name (ReminderReads.lua), in the
+--                  form ReminderChecks.lua takes
 ns.REMINDER_CHECKS = {}
 
 -- True if the charges are known and under the number of the entry's option for them
@@ -431,8 +482,8 @@ function ns.REMINDER_CHECKS.buff(state, entry, facts)
     return nil
 end
 
--- Whether a buff should be there, for an entry's expected: true, false, or nil when only the spec could tell and there is
--- none
+-- Whether a buff or form should be there, for an entry's expected: true, false, or nil when only the spec could tell
+-- and there is none
 local function IsExpected(expected, facts)
     local mode = facts.options[expected.option]
     if mode == "talents" then
@@ -486,6 +537,40 @@ function ns.REMINDER_CHECKS.wrongSpell(state, entry, facts)
         return "wrong", changesAt, GetSwitchTo(state, entry, facts.options)
     end
     return nil, changesAt
+end
+
+-- The right form a line is about: the one that was on last while the character still knows it, else the first known one;
+-- nil when none is known
+local function GetRightForm(state, entry, group)
+    if group.lastRight and state.knows[group.lastRight] then
+        return group.lastRight
+    end
+    for _, spell in ipairs(entry.form.right) do
+        for _, spellID in ipairs(spell.ids) do
+            if state.knows[spellID] then
+                return spellID
+            end
+        end
+    end
+    return nil
+end
+
+-- No right form has been on for a while in a fight: another one of the set is, or none
+function ns.REMINDER_CHECKS.form(state, entry, facts)
+    local form, group = entry.form, ns.GetReminderBuff(state, entry, facts.now)
+    if not group.offSince or not facts.inCombat or form.needsEnemy and not facts.hasEnemy
+        or entry.expected and not IsExpected(entry.expected, facts) then
+        return nil
+    end
+    local spellID = GetRightForm(state, entry, group)
+    if not spellID then
+        return nil
+    end
+    local showsAt = group.offSince + facts.options[form.delay]
+    if facts.now < showsAt then
+        return nil, showsAt
+    end
+    return group.status == "present" and "wrong" or "missing", nil, spellID
 end
 
 -- A seal lasts half a minute: only worth a line in a fight, with an enemy to hit

@@ -103,6 +103,19 @@ What ForeverSpellTimers' reminders (`ReminderReads.lua`, 2.18.0) read for poison
 - Whether a hand holds a weapon: `C_PaperDollInfo.OffhandHasWeapon()` for the off hand; for the main hand the item's class and subclass from `C_Item.GetItemInfoInstant(itemID)` (6th and 7th return): `Enum.ItemClass.Weapon` and not `Enum.ItemWeaponSubclass.Fishingpole` (20)
 - The enchant IDs of every rank of the Rogue's poisons and the Shaman's imbues, with their charges and lengths, are in `ns.COATINGS` (`Reminders.lua`), from the client's `SpellItemEnchantment` and the spells that apply them: a poison lasts 1800 s, an imbue 3600 s; Crippling Poison and the imbues have no charges. The enchants 504 (Rockbiter) and 7566 to 7569 (one of each imbue) come from other spells and are left out
 
+### A stance or form that should be on (FRV-985)
+
+What ForeverSpellTimers' check `form` (`ReminderCore.lua`, 2.19.0) relies on; no reminder uses it yet. The form is read from the stance bar and the player's casts as above ("Which buff is missing in a fight"). **Not yet verified in game**: `/fst debug reminders` prints the bar and, for such a reminder, the form that is on, since when and where that is from.
+
+- Leaving a form is no cast. `UPDATE_SHAPESHIFT_FORM` (`SpellBookDocumentation.lua`, without a payload) tells of it; when the stance bar is hidden then and no cast of the last second explains the change, the form is unknown and nothing shows. That a Druid's leaving of a form fires it is not known
+- Whether a form has a buff in the player's list is not known (a Warrior's stances probably have none), so a list without one says that no form is on only after the client has shown that form's buff before
+
+### Items in the bags (FRV-976)
+
+What ForeverSpellTimers' check `items` (`ReminderReads.lua`, 2.19.0) reads; no reminder uses it yet. Checked against the source of 1.60.1 (`ItemDocumentation.lua`, `ContainerDocumentation.lua`). **Not yet verified in game in a fight**; every count is checked with `issecretvalue`.
+
+- `C_Item.GetItemCount(itemInfo, includeBank, includeUses, includeReagentBank, includeAccountBank)` -> the count; with every flag false only the bags. Its return has no secret flag, only `SecretArguments = "AllowedWhenUntainted"`. Read again on `BAG_UPDATE_DELAYED`. ForeverMarket and ForeverPvPGearing count with it outside a fight
+
 ### Unsealed Wrath and the Echo buffs (FRV-833)
 
 - The Paladin talent **Unsealed Wrath** is one passive spell, 1310735 (client tables, build 1.60.1.71346): every melee swing that lands (`SpellAuraOptions.ProcTypeMask` 4, at most one per 100 ms) stores a copy of the active seal as an Echo buff, up to 3 stacks (`CumulativeAura`) for 15 s; its tooltip: an attack that lands with a different seal uses up all stacks. The Echo's own tooltip says "next melee attack without Seal of ... active", so a swing with no seal should use them up too (not verified in game)

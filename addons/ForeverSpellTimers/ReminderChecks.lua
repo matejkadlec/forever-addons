@@ -2,8 +2,8 @@ local _, ns = ...
 
 -- The reminders that go by more than the player's buffs, without game calls (tests/foreverspelltimers/ runs it outside the
 -- client): what the shots and the signs of melee of the last seconds say about a fight (FRV-864), the tracking, the pet and
--- the ammo (FRV-865), what is on the weapons (FRV-983). ReminderReads.lua asks the client for all of it; what it hides or
--- does not answer is nil here and shows nothing.
+-- the ammo (FRV-865), what is on the weapons (FRV-983) and in the bags (FRV-976). ReminderReads.lua asks the
+-- client for all of it; what it hides or does not answer is nil here and shows nothing.
 
 local ipairs = ipairs
 local math_huge = math.huge
@@ -220,6 +220,37 @@ function ns.REMINDER_CHECKS.ammo(_, entry, facts)
     end
     if facts.ammo < facts.options[entry.limitOption] then
         return "expiring", nil, nil, nil, { count = facts.ammo }
+    end
+    return nil
+end
+
+--------------------------------------------------------------------------------
+-- Prepared items in the bags
+--------------------------------------------------------------------------------
+
+-- How many of an entry's items there are, of counts: [item ID] = its count, nil while the client hides it; nil when one of
+-- them, or all of it, is not known
+function ns.CountItems(entry, counts)
+    local total = 0
+    for _, itemID in ipairs(entry.items) do
+        local count = counts and counts[itemID]
+        if not count then
+            return nil
+        end
+        total = total + count
+    end
+    return total
+end
+
+-- facts.items: the counts now, facts.itemsAtStart: those read last before this fight
+function ns.REMINDER_CHECKS.items(_, entry, facts)
+    local count = ns.CountItems(entry, facts.items)
+    if not count or entry.quietWhenUsed and facts.inCombat and ns.CountItems(entry, facts.itemsAtStart) ~= 0 then
+        return nil
+    elseif count == 0 then
+        return "missing"
+    elseif entry.low and count < facts.options[entry.low] then
+        return "expiring", nil, nil, nil, { count = count }
     end
     return nil
 end
