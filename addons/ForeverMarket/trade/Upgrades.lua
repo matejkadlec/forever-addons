@@ -373,21 +373,26 @@ function FM.UpgradeScore(row, inUse, visible)
             if value then
                 local s = { value = value, replaces = e.ExistingItemLink }
                 if pct >= big then
-                    -- no number: an empty slot (or one of two ring slots), or worn gear worth nothing on the scale
-                    -- (FRV-884). Pawn names that item, but not while it tracks upgrades per scale (its option), where
-                    -- gear worth nothing is left out: then what you wear tells
-                    s.empty, s.gain = true, value
-                    if not s.replaces then
-                        local _, link, wait = FM.UpgradeReplaced(row.equipLoc, e.ScaleName)
-                        if wait then return nil end -- not read by Pawn yet: asked again later
-                        s.replaces = link
+                    -- no number from Pawn: an empty slot (or one of two ring slots), or worn gear worth nothing on the
+                    -- scale (FRV-884). While Pawn tracks upgrades per scale (its option) it says the same, without the
+                    -- item, for gear worth nothing and for a one-hander against two worn weapons with points: what you
+                    -- wear tells, and against points there is a % (under Pawn's 0.5% no upgrade: the worse entry below)
+                    local old, link, wait = FM.UpgradeReplaced(row.equipLoc, e.ScaleName)
+                    if wait then return nil end -- not read by Pawn yet: asked again later
+                    s.replaces = link or s.replaces
+                    if old and old > 0 then
+                        s.pct, s.gain = (value - old) / old, value - old
+                        if s.pct < MIN_PCT then s = nil end
+                    else
+                        s.empty, s.gain, s.old = true, value, s.replaces and 0 or nil
                     end
-                    s.old = s.replaces and 0 or nil
                 else
                     s.pct, s.gain = pct, value * pct / (1 + pct)
                 end
-                scores[e.ScaleName] = s
-                any = true
+                if s then
+                    scores[e.ScaleName] = s
+                    any = true
+                end
             end
         end
     end
