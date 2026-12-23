@@ -641,7 +641,8 @@ end)
 -- A search's answer seconds ago as scan/Search.lua keeps it (FM.live, FM.livePartial with upTo): the listings one by one,
 -- { unit, auction ID, own, units, bonus } each, cheapest first; kind "i" (sold per auction) or "c"
 local function Search(FM, env, key, kind, ago, rows, upTo)
-    local e = { t = env.clock - ago, kind = kind, list = {}, ladder = {}, bids = {}, partial = upTo and true or nil, upTo = upTo }
+    local part = upTo ~= nil -- (false: a first batch not sorted by price)
+    local e = { t = env.clock - ago, kind = kind, list = {}, ladder = {}, bids = {}, partial = part or nil, upTo = upTo or nil }
     local byBonus
     for _, a in ipairs(rows) do
         local qty = a[4] or 1
@@ -659,7 +660,7 @@ local function Search(FM, env, key, kind, ago, rows, upTo)
     end
     if byBonus then e.bonus, e.unread = byBonus, {} end
     FM.live, FM.livePartial = {}, {}
-    FM[upTo and "livePartial" or "live"][key] = e
+    FM[part and "livePartial" or "live"][key] = e
 end
 
 -- Undercut and Ahead as shown, of the running auctions with these IDs
@@ -726,6 +727,18 @@ H.test("auctions: others at your price: gear by its variant, rows of several auc
     H.eq(Shown(FM, 105), "Yes 2+ (2+)", "at least the two shown")
     Search(FM, env, SWORD, "i", 60, { { 1400, 80 }, { P, 109 }, { P, 105, true } }, P)
     H.eq(Shown(FM, 105), "Yes 2 (2)", "a batch that lists the auction holds all before it")
+    -- a first batch sorted by something else (Blizzard's Buy page: Buyout falling) may lack the cheapest: the last full answer
+    -- tells, without one nothing does
+    Search(FM, env, SWORD, "i", 200, { { 1400, 80 }, { P, 109 }, { P, 105, true }, { 2000, 91 } })
+    local full = FM.live
+    Search(FM, env, SWORD, "i", 60, { { P, 105, true }, { 1800, 90 }, { 2000, 91 } }, false)
+    r.last.t = env.clock - 7200
+    H.eq(Shown(FM, 105), "? ?", "no plain No and 0")
+    H.eq(not FM.AuctionsUndercut(ByAid(FM)[B(105)]), true, "Cancel undercut does not take it")
+    FM.live = full
+    H.eq(Shown(FM, 105), "Yes 2 (2)", "by the full answer before it")
+    Search(FM, env, SWORD, "i", 60, { { P, 109 }, { P, 105, true } }, false)
+    H.eq(Shown(FM, 105), "No 1 (1)", "a batch of one price is taken as sorted by it")
     -- gear: only its own variant counts
     FM.dataVersion = FM.dataVersion or 0
     FM.MarkVariants(SWORD)

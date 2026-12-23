@@ -190,6 +190,14 @@ local function WithoutOwn(levels, own, ended)
     return out
 end
 
+-- Whether a first batch came sorted by something else than price (Blizzard's Buy page can: Buyout falling, Bid), so cheaper
+-- listings may be in the batches after it. One of a single price does not tell its order: taken as sorted, as every search
+-- of this AddOn is
+local function Unsorted(answer)
+    local list = answer.partial and answer.upTo == nil and answer.list or nil
+    return list ~= nil and list[1] ~= nil and list[1].unit ~= list[#list].unit
+end
+
 -- The newest full view of the listings of others that compete with a running row: { t, source ("scan", "feed",
 -- "other" for another AddOn's full scan, "search"), levels = { { unit, units, auctions (nil: not told), count (a
 -- snapshot's variant: its auctions, of which the level is the cheapest), mine (WithoutOwn) }, ... } cheapest first, partial (a first
@@ -200,7 +208,10 @@ local function ViewOf(row, r, cache)
     local key = row.key
     local snapT = type(r.last) == "table" and IsNumber(r.last.t) and r.last.t or nil
     -- the newer of the last full search answer and the first batch of a longer one; of a row's variant also one of it alone
-    local search, searchT = FM.LiveAnswer(key, row.variants and row.bonus or nil, 0)
+    -- (a first batch not sorted by price is no view: the last full answer, else the snapshot)
+    local bonus = row.variants and row.bonus or nil
+    local search, searchT = FM.LiveAnswer(key, bonus, 0)
+    if search and Unsorted(search) then search, searchT = FM.LiveAnswer(key, bonus) end
     if search and snapT and searchT < snapT then search = nil end
     local source = r.last and (r.last.source == "api" and "feed" or (r.last.source == "rep" and "other" or "scan")) or "scan"
     if row.variants then

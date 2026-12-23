@@ -447,6 +447,31 @@ H.test("cancel: a message the AH dropped: each cancel not known to be sent can b
     H.eq(#env.cancels, 4, "nothing more is sent for it")
 end)
 
+H.test("cancel: an error of the AH ends no cancel the client still keeps, and one it ends still counts when it went through (FRV-1007)", function()
+    local FM, env, r = Load()
+    Read(env, r, 30, { { 101, LEATHER, 20, 50, "a", 80000 }, { 102, CLOTH, 5, 90, "a", 80000 } })
+    local Send = Throttle(env)
+    local S = FM.auctionsCancelState
+    local leather, cloth = RowButton(FM, env, Row(FM, 101)), RowButton(FM, env, Row(FM, 102))
+    env.ready = false -- a search is on its way
+    Click(FM, leather)
+    env.clock = env.clock + 0.3
+    Click(FM, cloth)
+    local printed = #env.printed
+    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 3) -- the search's
+    H.same({ S.pending[B(101)] ~= nil, S.pending[B(102)] ~= nil, #env.printed - printed }, { true, true, 0 }, "both go on, nothing said")
+    H.eq(FM.AuctionsCancelling(), true, "background searches still wait")
+    -- the first one went out: the next error can be its answer, not the kept one's
+    Send()
+    env.FireEvent("AUCTION_HOUSE_SHOW_ERROR", 3)
+    H.same({ S.pending[B(101)] ~= nil, S.pending[B(102)] ~= nil }, { false, true }, "the one sent ended")
+    H.eq(Said(env), "Failed to cancel Light Leather: the AH said no.", "chat says so")
+    -- the error was another message's: its own answer still counts
+    env.FireEvent("AUCTION_CANCELED", 101)
+    FM.AuctionsShowRowButton(leather:GetParent(), leather.row)
+    H.eq(Color(leather), CANCELLED, "cancelled after all")
+end)
+
 H.test("cancel: a sale fires AUCTION_CANCELED too (FRV-826): its row is not taken for cancelled, a stack's cancel goes on (FRV-1007)", function()
     local FM, env, r = Load()
     env.Enum = { AuctionHouseNotification = { AuctionSold = 3, AuctionExpired = 4 } }

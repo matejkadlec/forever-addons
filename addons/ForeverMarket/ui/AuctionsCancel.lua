@@ -703,11 +703,12 @@ function FM.AuctionsCancelDropped()
     if aid then CancelEnded(aid, false, "the game blocked the call.") end
 end
 
--- The oldest cancel on its way (the AH answers in order)
+-- The oldest cancel an error of the AH can answer (it answers in order): never one whose message the client still keeps,
+-- for the error then answers what went out before it, such as a search
 local function Oldest()
     local aid, at
     for a, p in pairs(S.pending) do
-        if not at or p.at < at then aid, at = a, p.at end
+        if (p.sent or not p.queued) and (not at or p.at < at) then aid, at = a, p.at end
     end
     return aid
 end
@@ -790,6 +791,8 @@ FM.On("AUCTION_HOUSE_SHOW_ERROR", function(err)
         local ok, value = pcall(AuctionHouseUtil.GetErrorText, err)
         if ok and type(value) == "string" and not FM.IsSecret(value) then text = value end
     end
+    -- the error names no message: was it another one's, this cancel's own answer still counts
+    S.unsure[aid] = "The AH answered with an error: if it stays in the list, click again."
     CancelEnded(aid, false, text or "the AH said no.")
 end)
 

@@ -5414,9 +5414,9 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
       ones first, the longest first, then the ended ones
   * **Undercut** / **Ahead** / **Lowest** come only from a full view of the item's auctions: the latest snapshot (your
     deep scan, or the Battle.net feed's when it is newer) or a search of the item at the AH newer than it (the Undercut
-    scan below; a long answer's first batch counts too, it holds the cheapest listings). Ahead = the units of others that
-    sell before yours: those under your price and, at exactly your price, those the AH sells first (1.227, FRV-1005; in
-    brackets their auctions, where the view tells them: a snapshot, or an item sold per auction; "+" when there may be
+    scan below; a long answer's first batch counts too when it is sorted by price: it holds the cheapest listings).
+    Ahead = the units of others that sell before yours: those under your price and, at exactly your price, those the AH
+    sells first (1.227, FRV-1005; in brackets their auctions, where the view tells them: a snapshot, or an item sold per auction; "+" when there may be
     more). Undercut = Yes only when someone is under your price, at the same price it stays No; Lowest = the cheapest unit
     of others. Your own auctions never count, and each of several at one price has its own Ahead. Nothing on an ended row
   * **At exactly your price** the AH sells the newest auction first, and a newer auction has a higher ID: a search of an item
