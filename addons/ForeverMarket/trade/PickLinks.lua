@@ -219,11 +219,12 @@ end
 -- The links between picks (a plan's, in their order): { list = { link, ... }, into = { [pick] = its links as the taker },
 -- out = { [pick] = its links as the giver } }, a link = { key, n = units, to = the pick that takes them, from = the one
 -- that gives them (nil: units you crafted, no pick of the plan), price = what a unit counts at for the taker, used = of n
--- those its crafts took already, here = those waiting in your bags, bank or mail, free = of these the ones the giver did
--- not set aside to list, todo = those still to make }. A link with stock = true has no price: units of a giver (a
--- completed or half made pick) the taker's plan counts as your stock already. held = true: the giver made none since its plan, you had
--- them. yours = true: units its crafts took that neither its plan bought nor a pick made (looted, from an alt, of a pick that
--- left): nobody's to give, but it needs them no more. noStock, allStock: the plan's filters
+-- those its crafts took already, here = those waiting in your bags, bank or mail, free = of these the ones no pick has set
+-- aside (FM.ReserveLinks holds them for a frozen taker), todo = those still to make }. A link with stock = true has no price:
+-- units of a giver (a completed or half made pick) the taker's plan counts as your stock already. held = true: the giver made
+-- none since its plan, you had them. yours = true: units its crafts took that neither its plan bought nor a pick made (looted,
+-- from an alt, of a pick that left): nobody's to give, but it needs them no more; here = what was bought for another pick
+-- beyond its need (FRV-736). noStock, allStock: the plan's filters
 function FM.PickLinks(picks, noStock, allStock)
     local links = { list = {}, into = {}, out = {}, missing = {}, stock = {}, order = {}, remade = {}, allStock = allStock }
     local me = FM.PlayerName()
@@ -842,7 +843,7 @@ function FM.PickLinks(picks, noStock, allStock)
             spares[want.key], pool.room, want.left = spares[want.key] - over, pool.room - over, want.left - over
         end
         if yours + over > 0 then
-            want.own = { key = want.key, to = want.p, price = loose.price, yours = true, n = yours + over, used = yours, here = over, free = 0, todo = 0 }
+            want.own = { key = want.key, to = want.p, price = loose.price, yours = true, n = yours + over, used = yours, here = over, free = over, todo = 0 }
             Add(want.own)
         end
         local free = Loose(want.p, want.key, want.giver, pool)
@@ -875,7 +876,7 @@ function FM.PickLinks(picks, noStock, allStock)
                     want.own = { key = want.key, to = want.p, price = want.loose.price, yours = true, n = 0, used = 0, here = 0, free = 0, todo = 0 }
                     Add(want.own)
                 end
-                want.own.n, want.own.here = want.own.n + n, want.own.here + n
+                want.own.n, want.own.here, want.own.free = want.own.n + n, want.own.here + n, want.own.free + n
             end
         end
     end

@@ -6593,13 +6593,14 @@ function FM.SettleLinks(list)
     return links
 end
 
--- The units of yours your frozen picks take from a completed pick, or from what a frozen one crafted since: theirs before
--- the plan's own picks see your stock. What they take joins their entries of P.taken (FM.FrozenTake). list: the picks the
--- links are of: the listings your frozen ones buy again are theirs too (FRV-958; their gold: FM.SettleLinks), and those of
--- units given to them are free for the plan's own picks (FRV-1017: these were priced at the listings after them)
+-- The units of yours your frozen picks take from a completed pick, from what a frozen one crafted since or from what was
+-- bought for one beyond its need (FRV-1017): theirs before the plan's own picks see your stock. What they take joins their entries of P.taken (FM.FrozenTake). list: the picks the
+-- links are of: the listings your frozen ones buy again are theirs too (FRV-958; their gold: FM.SettleLinks), and in a new
+-- plan those of units given to them are free for the plan's own picks (FRV-1017: these were priced at the listings after
+-- them). Not in one made again as of its moment (P.asOf): the pick made again still has the units a craft took since
 function FM.ReserveLinks(links, list)
     for _, p in ipairs(list) do
-        local took = P.frozenUsed and P.frozenUsed[p.key] or EMPTY
+        local took = not P.asOf and P.frozenUsed and P.frozenUsed[p.key] or EMPTY
         for _, b in ipairs(p.frozen and p.frozenNeed and not p.done and type(p.buys) == "table" and p.buys or EMPTY) do
             local n = math_max(FM.BuysAgain(p, b.key, links), -(took[b.key] or 0))
             if n ~= 0 then P.used[b.key] = math_max(0, (P.used[b.key] or 0) + n) end
