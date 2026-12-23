@@ -737,3 +737,34 @@ H.test("Selling: the Bid box shows for an item sold per auction once the setting
     w.Post()
     H.same({ w.posted[1].bid, w.posted[1].price, w.Button(), bar.bid.copper.enabled }, { 2500, 3999, "Confirm", false }, "posted with both; locked while Confirm waits")
 end)
+
+H.test("Selling: Units and Price take what you type under the split window; a post locks them visibly, its own words in the line (FRV-963)", function()
+    local w = World()
+    w.OpenAH()
+    w.Open()
+    w.units[CLOTH] = { { 100, 30 } }
+    w.Select(C)
+    local FM, bar = w.FM, w.FM.sellState.bar
+    local split = UI.StackSplit(w.env)
+    split:OpenStackSplitFrame(20)
+    H.eq(w.Units(), 20, "(all you hold)")
+    bar.units:SetFocus()
+    UI.Key(w.env, "BACKSPACE")
+    H.eq(bar.units:GetText(), "", "cleared")
+    UI.Key(w.env, "7")
+    FM.SellUpdateBar()
+    H.same({ bar.units:GetText(), FM.sellState.form.units, split.keys }, { "7", 7, {} }, "overwritten")
+    for name, box in pairs({ gold = bar.price.gold, silver = bar.price.silver, copper = bar.price.copper, bid = bar.bid.copper }) do
+        box:SetFocus()
+        H.same({ name, box:GetFrameStrata() }, { name, "DIALOG" }, "typed into")
+        box:ClearFocus()
+        H.same({ name, box:GetFrameStrata() }, { name, "MEDIUM" }, "left")
+    end
+    -- Confirm waits right after another message
+    bar.units:SetFocus()
+    FM.sellState.note = { text = "Posted 3 of it.", color = "", at = w.env.GetTime() }
+    w.confirm = true
+    w.Post()
+    H.same({ w.Button(), bar.units.enabled, bar.units:HasFocus(), bar.units.alpha }, { "Confirm", false, false, 0.45 }, "locked")
+    H.eq(Plain(bar.line:GetText()), "The AH asks to confirm this post: click Confirm.", "the line says why")
+end)

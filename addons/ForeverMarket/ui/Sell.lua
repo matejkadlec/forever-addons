@@ -900,9 +900,17 @@ local function UpdateBar()
     bar.deposit:SetText(Money(deposit))
     bar.get:SetText(Money(get))
     bar.profit:SetText(Money(profit, profit and (profit < 0 and RED or GREEN) or nil))
-    -- locked while a post is on its way or waits for its Confirm: Confirm posts exactly what was shown (review round 1)
+    -- locked while a post is on its way or waits for its Confirm: Confirm posts exactly what was shown (review round 1).
+    -- A locked box has no cursor and is grey: it looks locked (FRV-963)
     local open = form ~= nil and not S.post and not S.confirm
+    if not open then
+        bar.units:ClearFocus()
+        for _, money in ipairs({ bar.price, bar.bid }) do
+            for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(money) or {}) do box:ClearFocus() end
+        end
+    end
     for _, w in ipairs({ bar.units, bar.max, bar.length }) do w:SetEnabled(open) end
+    bar.units:SetAlpha(open and 1 or 0.45)
     if FM.MoneyInput then FM.MoneyInput.Enabled(bar.price, open) end
     bar.bidLabel:SetShown(takesBid)
     bar.bid:SetShown(takesBid)
@@ -914,9 +922,10 @@ local function UpdateBar()
     UpdatePanel(row, form)
     bar.post:SetText(label)
     bar.post:SetEnabled(kind ~= "off")
-    -- a message of the last post or check stays 8 seconds, else why the button is as it is
+    -- a message of the last post or check stays 8 seconds, else why the button is as it is; with the boxes locked by a post
+    -- that one, never what became of the post before it
     local note = S.note
-    if note and GetTime() - note.at < 8 then
+    if note and GetTime() - note.at < 8 and not S.post and not S.confirm then
         bar.line:SetText(note.color .. note.text .. "|r")
     else
         S.note = nil
@@ -1246,6 +1255,8 @@ function FM.SellCreateBar(f, geo)
     local units = FM.NumberBox(bar, 5)
     units:SetSize(58, 20) -- (5 digits)
     units:SetJustifyH("RIGHT")
+    units:SetTextInsets(0, 4, 0, 0)
+    FM.AHInput(units)
     units:SetPoint("LEFT", unitsLabel, "RIGHT", 8, 0)
     units:HookScript("OnTextChanged", function(self, userInput)
         if not (userInput and S.form) then return end
@@ -1383,9 +1394,11 @@ function FM.SellCreateBar(f, geo)
     Tip(getCell, "You get", "These units at this price, after the AH's 5% cut.", "shift")
     Tip(profitCell, "Profit", "You get less the gold these units cost you; \"-\" while that is not known.", "shift")
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(price) or {}) do
+        FM.AHInput(box)
         Tip(box, "Price", "The price per unit: List at by default, from the check of the price when you select the row, until you type one.", "shift")
     end
     for _, box in ipairs(FM.MoneyInput and FM.MoneyInput.Boxes(bid) or {}) do
+        FM.AHInput(box)
         Tip(box, "Bid", "The starting bid per item, under the price: the price stays the buyout. Empty: no bids, a buyout only.", "shift")
     end
     Tip(length, "Length", function()

@@ -5076,7 +5076,10 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   others up to Up to and your gold, with the average each, `FM.BuyTake`) and **Buy** (next point; "Open in the AH" until
   1.180). The line under them says what the last purchase did, what the next click buys or why Buy is off (its price is being checked, combat, another purchase on its way, nothing at or under Up to, not enough gold);
   "Only 12 at or under Up to" when the listings run out ("12 at or under Up to in the part the AH sent" while a first batch
-  does not reach above Up to: more may be listed, FRV-899)
+  does not reach above Up to: more may be listed, FRV-899).
+  You can type into every box of Buying and Selling while the game's stack split window is open (Shift+click on a stack in
+  the bags); splitting a stack takes the cursor out of the box, so the number you type then is the split's (1.226.3,
+  FRV-963, `FM.AHInput`). A locked box is grey, has no cursor and takes none, and the line under the bar says why
 * **Buying** (1.181, FRV-496; `FM.BuyClick`, the steps in `trade/Purchase.lua`). Never above Up to, never your own
   auctions, never in combat:
   * **A stackable item (commodity):** a click starts one purchase of the bar's units (`StartCommoditiesPurchase`), at most

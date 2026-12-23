@@ -40,6 +40,45 @@ function UI.Type(box, text)
     UI.Fire(box, "OnTextChanged", true)
 end
 
+-- The game's stack split window (Blizzard_FrameXML's StackSplitFrame): strata HIGH, it keeps every key it gets in keys and
+-- passes none on. Shift+click on a stack in the bags calls OpenStackSplitFrame
+function UI.StackSplit(env)
+    local split = env.CreateFrame("Frame", "StackSplitFrame", env.UIParent)
+    split:Hide()
+    split:SetFrameStrata("HIGH")
+    split.keys = {}
+    function split:OpenStackSplitFrame(maxStack)
+        if maxStack < 1 then return self:Hide() end
+        self:Show()
+    end
+    return split
+end
+
+-- Press a key, a digit or BACKSPACE. It goes to the highest strata first and stops at the first frame that takes it: the
+-- split window while it shows, an edit box while it has the cursor. That is the order in which a box under the split window
+-- gets no key (FRV-963); which order the live client uses is in-game QA. Returns the frame that took it
+local STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG", "TOOLTIP" }
+function UI.Key(env, key)
+    local split = env.StackSplitFrame
+    for i = #STRATA, 1, -1 do
+        if split and split:IsShown() and split:GetFrameStrata() == STRATA[i] then
+            split.keys[#split.keys + 1] = key
+            return split
+        end
+        for _, box in ipairs(env.focusable) do
+            if box:HasFocus() and box:GetFrameStrata() == STRATA[i] then
+                if not box:IsEnabled() then return box end
+                local text = box.highlighted and "" or box:GetText()
+                if key == "BACKSPACE" then text = box.highlighted and "" or text:sub(1, -2) else text = text .. key end
+                box.highlighted = false
+                UI.Type(box, text)
+                return box
+            end
+        end
+    end
+    return nil
+end
+
 -- The richer frames and the templates' children
 local function Frames(env, place)
     local create = env.CreateFrame
@@ -56,12 +95,12 @@ local function Frames(env, place)
             for _, other in ipairs(env.focusable) do
                 if other ~= self and other.focus then other:ClearFocus() end
             end
-            self.focus = true
+            self.focus, self.highlighted = true, true -- (InputBoxTemplate highlights the text)
             for _, fn in ipairs(self.hooks.OnEditFocusGained or {}) do fn(self) end
         end
         function f:ClearFocus()
             if not self.focus then return end
-            self.focus = false
+            self.focus, self.highlighted = false, false
             for _, fn in ipairs(self.hooks.OnEditFocusLost or {}) do fn(self) end
         end
         function f:HookScript(script, fn)
