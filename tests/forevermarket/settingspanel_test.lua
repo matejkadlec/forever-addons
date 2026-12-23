@@ -293,7 +293,7 @@ H.test("settings page: Auto-refresh and its triggers: greyed while it is off, ea
         end
         return table.concat(out, ",")
     end
-    local defaults = "x,x,x,-,x,x,x,-,x,x" -- all but the login and your auctions (FRV-771)
+    local defaults = "x,x,x,-,x,x,x,-,x,x,x,x" -- all but the login and your auctions (FRV-771)
     local greyed = defaults:gsub("[x-]", "%0 grey")
     H.eq(State(), greyed, "the defaults ticked, all greyed")
     local function Click(check, on)
@@ -511,7 +511,7 @@ H.test("settings page: General's switches in their order, with their defaults an
     H.same(order, { "market", "sniper", "autoDeepScan", "rescanWhileOpen", "undercutOnOpen", "flipCheck", "ahButtons",
         "openWithAH off", "closeWithAH off", "tablePicksLock off", "tableAutoScan", "tableAutoFeed", "tableAutoMail",
         "tableAutoLogin off", "tableAutoInputs", "tableAutoBuy", "tableAutoCraft", "tableAutoAuctions off",
-        "tableAutoStock", "tableAutoRecipes", "clickFindGear", "clickSnipeMaterials", "clickSnipeCraftable", "chatSummary", "chatLogin", "timingChat off",
+        "tableAutoStock", "tableAutoRecipes", "tableAutoCharacter", "tableAutoLate", "clickFindGear", "clickSnipeMaterials", "clickSnipeCraftable", "chatSummary", "chatLogin", "timingChat off",
         "feedAuctionator" }, "top to bottom")
     local open, close = CheckOf(made, "openWithAH"), CheckOf(made, "closeWithAH")
     H.same({ close.point[4], close.enabled }, { 10 + 20, false }, "Close it with the AH: indented, greyed while its parent is off")

@@ -121,6 +121,23 @@ local function Money()
     return money
 end
 
+-- The gold the AH takes for a purchase, a post or a cancel leaves you when it answers, a moment after the request: you may
+-- have closed the window by then, and the fall looked like a repair ("Bags and bank", FRV-950). So each request that takes
+-- gold waits for one fall, at most as long as a post waits for its auction ID (ID_WAIT), and a fall takes the oldest along.
+-- Gold that comes in, and a fall no request waits for, is yours. A request the AH refused waits in vain: the next fall
+-- within that time counts as its own
+local goldWaits = {} -- when each of them was asked for (GetTime()), oldest first
+local function WaitForGold(count)
+    moneyLast = moneyLast or Money() -- (the session's first fall is seen as one)
+    for _ = 1, math.min(type(count) == "number" and count or 1, 200) do goldWaits[#goldWaits + 1] = GetTime() end
+end
+
+-- Whether a fall of your gold is what a request waited for
+local function AHTookGold()
+    while goldWaits[1] and GetTime() - goldWaits[1] >= ID_WAIT do table.remove(goldWaits, 1) end
+    return table.remove(goldWaits, 1) ~= nil
+end
+
 -- The calculator's answer for a post, nil when it gives none
 local function CalculatedDeposit(itemLocation, key, duration, quantity, kind)
     local ah = C_AuctionHouse
@@ -231,8 +248,9 @@ FM.On("PLAYER_MONEY", function()
     -- gold you took out of your mail: a new plan has it to spend, where its trigger is ticked (FRV-721)
     if fall < 0 and FM.MailOpen() and FM.DataMoved and FM.AutoTrigger("mail") then FM.DataMoved("mail") end
     local p = openPost
-    -- gold alone (FRV-769): no purchase or post (the AH is closed) and no mail explains it
-    if fall ~= 0 and not (p or FM.ahOpen or FM.MailOpen()) and FM.GoldMoved then FM.GoldMoved() end
+    local atAH = fall > 0 and (FM.ahOpen or not FM.MailOpen()) and AHTookGold()
+    -- gold alone (FRV-769): no purchase, post or cancel (the AH is closed and owes none) and no mail explains it
+    if fall ~= 0 and not (p or atAH or FM.ahOpen or FM.MailOpen()) and FM.GoldMoved then FM.GoldMoved() end
     if not p or fall <= 0 then return end
     if not PostTakes(p) then
         ClosePost()
@@ -248,6 +266,7 @@ FM.On("AUCTION_MULTISELL_UPDATE", function(created, total)
     if p and type(created) == "number" and type(total) == "number" and not FM.IsSecret(created) and not FM.IsSecret(total) then
         p.created, p.total = created, total
     end
+    for i = 1, #goldWaits do goldWaits[i] = GetTime() end -- the rest of them take their gold later still
     TouchPost()
 end)
 -- it ended early: no more auctions come, what left is all that left
@@ -328,6 +347,26 @@ local function HookPosting()
     local ah = C_AuctionHouse
     if not ah or FM.postingHooked then return end
     FM.postingHooked = true
+    -- what takes gold (WaitForGold), whoever asks for it; a post of several items is one auction and one deposit each
+    local function Takes(name, count)
+        if ah[name] then hooksecurefunc(ah, name, function(...) WaitForGold(count and count(...) or 1) end) end
+    end
+    Takes("PostItem", function(_, _, quantity) return quantity end)
+    Takes("PostCommodity")
+    Takes("ConfirmCommoditiesPurchase")
+    Takes("PlaceBid")
+    -- a cancel costs something only once a bid is on the auction
+    Takes("CancelAuction", function(auctionID)
+        local ok, cost = pcall(ah.GetCancelCost, auctionID)
+        return ok and not FM.IsSecret(cost) and cost == 0 and 0 or 1
+    end)
+    for _, name in ipairs({ "ConfirmPostItem", "ConfirmPostCommodity" }) do -- the post asked back: its gold leaves from now on
+        if ah[name] then
+            hooksecurefunc(ah, name, function()
+                if goldWaits[1] then goldWaits[#goldWaits] = GetTime() else WaitForGold() end
+            end)
+        end
+    end
     if ah.PostItem then
         hooksecurefunc(ah, "PostItem", function(itemLocation, duration, quantity, bid, buyout)
             local ok, err = pcall(RecordPost, itemLocation, duration, quantity, buyout or bid, buyout and "i" or "b")

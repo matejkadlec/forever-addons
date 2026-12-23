@@ -8,7 +8,8 @@ local _, FM = ...
 -- third of the list's height from the top (two thirds from the bottom), 40% of the list's width, a blue fill in a dark,
 -- rounded border (the tooltip's edge), its text just above it. It shows only once the computing has run BUSY_DELAY (no
 -- flicker; a plan made alone, on the rows kept, 0.5 s: FM.TradeBusyDelay, FRV-565) and goes as soon as
--- the table is ready (the end of every computing draws the table). What computes the
+-- the table is ready (the end of every computing draws the table). Under the bar it says what started the computing,
+-- "Started by: a purchase" (FRV-950; the words of /fm perf, FM.TIMING_WHY). What computes the
 -- numbers of each tab (Busy):
 --   * Picks, Craft, Flip, Learn and the Watchlist, Favorites and Ignored lists of Items: the pass of trade/Calc.lua,
 --     "Computing... 43%": its steps and the share of the one it is in, which never goes back within one pass (FRV-479:
@@ -72,14 +73,14 @@ local function Share(done, total)
 end
 
 -- What computes the numbers of a tab now, nil while nothing does: { since = GetTime() at its start, delay = how long it
--- may take before the overlay shows (BUSY_DELAY without), Progress = a
+-- may take before the overlay shows (BUSY_DELAY without), cause = what started it (words of FM.TIMING_WHY), Progress = a
 -- function giving how far it is (0 to 1, nil: it cannot tell) and the line above the bar }. Progress is read only while
 -- the overlay shows (Pawn's counts every row)
 local function Busy(tab)
     if type(tab) ~= "table" or tab.graph or tab.sell or tab.buy or tab.auctions or tab.database then return nil end
     if tab.upgrades or tab.gearView then
         if not (FM.UpgradesBusy and FM.UpgradesBusy()) then return nil end
-        return { since = FM.UpgradesBusySince and FM.UpgradesBusySince() or Now(), Progress = function()
+        return { since = FM.UpgradesBusySince and FM.UpgradesBusySince() or Now(), cause = FM.UpgradesCause and FM.UpgradesCause(), Progress = function()
             local done, total = FM.UpgradesProgress()
             return Share(done, total), FM.UpgradesProgressText(done, total)
         end }
@@ -87,7 +88,7 @@ local function Busy(tab)
     if tab.farm then
         if not (FM.FarmBusy and FM.FarmBusy()) then return nil end
         local _, since = FM.FarmProgress()
-        return { since = since or Now(), Progress = function()
+        return { since = since or Now(), cause = FM.FarmCause and FM.FarmCause(), Progress = function()
             local share = FM.FarmProgress()
             return share, Percent("Computing farm spots...", share)
         end }
@@ -95,16 +96,16 @@ local function Busy(tab)
     -- Picks, Craft, Flip, Learn, the lists of Items with the marketplace's numbers; Level up's route after them
     if not (FM.TradeBusy and FM.TradeBusy()) then
         if not (tab.levelUp and FM.LevelBusy) then return nil end
-        local busy, since = FM.LevelBusy()
+        local busy, since, _, cause = FM.LevelBusy()
         if not busy or (FM.LevelUpProf and not FM.LevelUpProf()) then return nil end -- no profession chosen: its line shows
-        return { since = since or Now(), Progress = function()
+        return { since = since or Now(), cause = cause, Progress = function()
             local _, _, share = FM.LevelBusy()
             return share, Percent("Working out the route...", share)
         end }
     end
     if tab.picks and FM.PlanPending and not FM.PlanPending() then return nil end
     local delay = FM.TradeBusyDelay and FM.TradeBusyDelay()
-    return { since = FM.TradeBusySince and FM.TradeBusySince() or Now(), delay = delay, Progress = function()
+    return { since = FM.TradeBusySince and FM.TradeBusySince() or Now(), delay = delay, cause = FM.TradeCause and FM.TradeCause(), Progress = function()
         local share, again
         if FM.TradeProgress then share, again = FM.TradeProgress() end
         return share, Percent(again and "Computing again..." or "Computing...", share)
@@ -142,10 +143,12 @@ function FM.TableBusyDue(tabId, now)
     return Due(T.TAB_BY_ID[tabId], now)
 end
 
--- The bar and its text at the progress now; no progress known: the block runs across the bar
+-- The bar and its text at the progress now, under it what started it; no progress known: the block runs across the bar
 local function Fill(o, busy)
     local share, text = busy.Progress()
     FM.FitText(o.text, text or "Computing...", o.barWidth or 400)
+    local cause = type(busy.cause) == "string" and busy.cause ~= "" and FM.CauseText and FM.CauseText(busy.cause)
+    FM.FitText(o.cause, cause and "Started by: " .. cause or "", o.barWidth or 400)
     o.indeterminate = type(share) ~= "number"
     o.bar:SetShown(not o.indeterminate)
     o.sweep:SetShown(o.indeterminate)
@@ -217,7 +220,11 @@ local function Create(f)
     text:SetPoint("BOTTOM", edge, "TOP", 0, 4)
     FM.FitText(text, "", 1)
     FM.FitTip(text)
-    o.edge, o.bar, o.sweep, o.text = edge, bar, sweep, text
+    local cause = o:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    cause:SetPoint("TOP", edge, "BOTTOM", 0, -4)
+    FM.FitText(cause, "", 1)
+    FM.FitTip(cause)
+    o.edge, o.bar, o.sweep, o.text, o.cause = edge, bar, sweep, text, cause
     -- the driver: shown while a table shows (the overlay itself stays hidden until it is due), it looks every BUSY_TICK;
     -- a child of the window, so it rests while the window is closed
     local driver = CreateFrame("Frame", nil, f)

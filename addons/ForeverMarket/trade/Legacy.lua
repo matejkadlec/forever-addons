@@ -169,7 +169,9 @@ function FM.LegacyRead()
     local changed = false
     for _, perk in ipairs(FM.LEGACY_PERKS) do
         local before
-        if ranks then before = ranks[perk.key] else before = FM.LegacyRankAt(me, perk.key) or 0 end
+        -- (ranks of a read that found nothing readable are no ranks: trees that load late at login are compared with the
+        -- history as well, FRV-920)
+        if ranks and readable then before = ranks[perk.key] else before = FM.LegacyRankAt(me, perk.key) or 0 end
         -- nothing readable: the history keeps what it knows, nothing changes
         if any then
             if now[perk.key] ~= before then changed = true end

@@ -154,12 +154,8 @@ end
 
 -- The running seal, nil without one
 local function GetActiveSeal(now)
-    for _, timer in ipairs(ns.state.timers) do
-        if timer.entry.key == SEALS_KEY and not timer.isTest and timer.expires > now then
-            return ns.SealKey(timer.spellID)
-        end
-    end
-    return nil
+    local timer = ns.FindTimer(ns.state, SEALS_KEY, now)
+    return timer and ns.SealKey(timer.spellID)
 end
 
 --------------------------------------------------------------------------------
@@ -521,6 +517,8 @@ local function Apply()
         QueueEchoRead()
     end
     Restyle()
+    -- the reminder for a missing seal is silent while this text looks after the seals
+    ns.UpdateReminders()
 end
 
 -- Read the main hand and pick its seals; a weapon that cannot be read yet leaves the last pair and is tried again

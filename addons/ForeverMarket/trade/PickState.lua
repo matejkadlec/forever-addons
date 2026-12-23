@@ -272,7 +272,7 @@ local SETTINGS = "settings changed"
 function FM.NextPlanText()
     local names = {}
     for _, trigger in ipairs(FM.AUTO_TRIGGERS) do
-        if FM.AutoTrigger(trigger.why[1]) then names[#names + 1] = trigger.next end
+        if trigger.next and FM.AutoTrigger(trigger.why[1]) then names[#names + 1] = trigger.next end -- (none: it makes no plan)
     end
     if #names > 2 then return "an Auto-refresh trigger or Refresh" end
     names[#names + 1] = "Refresh"
@@ -287,13 +287,14 @@ local function NewerData(t, recipes)
     return recipes and recipes ~= (FM.recipesVersion or 0) and "your recipes changed" or nil
 end
 
--- What waits for the next plan, for the summary line and the glow of Refresh; nil: nothing, or the new plan is being made
-function FM.PlanWaits()
+-- What waits for the next plan, for the summary line and the glow of Refresh; nil: nothing, or the new plan is being made.
+-- held: only what no plan can be held with (FM.LightStands), so not what waits since its trigger was unticked (FRV-921)
+function FM.PlanWaits(held)
     local trade = FM.trade
     if type(trade) ~= "table" or trade.empty or trade.err or FM.PlanPending() then return nil end
     if not trade.picks then return FM.NO_PLAN end
     if FM.PlanInputsMoved() then return SETTINGS end
-    return trade.pickWait or NewerData(trade.pickT, trade.pickRecipes)
+    return trade.pickWait or NewerData(trade.pickT, trade.pickRecipes) or not held and FM.DataWaits() or nil
 end
 
 -- Picks without a plan (FRV-721: nothing makes one by itself): the glow's reason, then the empty list's text

@@ -78,6 +78,13 @@ function ns.MoveOldSettings(db)
     db.x = ns.NormalizePosition(db.x) or ns.DEFAULTS.x
     db.y = ns.NormalizePosition(db.y) or ns.DEFAULTS.y
     db.wrathHelper = ns.MoveOldSealHelper(db.wrathHelper)
+    if type(db.reminders) == "table" then
+        -- the reminders' own place, both or none (ReminderBlock.lua)
+        local x, y = ns.NormalizePosition(db.reminders.x), ns.NormalizePosition(db.reminders.y)
+        db.reminders.x, db.reminders.y = x and y and x or nil, x and y or nil
+    else
+        db.reminders = nil
+    end
     if type(db.timingLog) ~= "table" then
         db.timingLog = nil -- the last timing log (/fst debug timing), nil without one
     end
@@ -125,13 +132,18 @@ function ns.ClassLabel(class)
     return class:sub(1, 1) .. class:sub(2):lower()
 end
 
--- Which classes have timers; names: class token -> the client's name for it
-function ns.DescribeTrackedClasses(spells, names)
+-- The names of the registry's classes, "Paladin, Hunter"; names: class token -> the client's name for it
+function ns.ListTrackedClasses(spells, names)
     local list = ns.TrackedClasses(spells)
     for index, class in ipairs(list) do
         list[index] = names and names[class] or ns.ClassLabel(class)
     end
-    return "Spell Timers has timers for: " .. table.concat(list, ", ")
+    return table.concat(list, ", ")
+end
+
+-- Which classes have timers
+function ns.DescribeTrackedClasses(spells, names)
+    return "Spell Timers has timers for: " .. ns.ListTrackedClasses(spells, names)
 end
 
 -- What a player of a class without an entry is told
@@ -175,6 +187,7 @@ function ns.NewState()
         durations = {}, -- spell ID -> seconds, as last read from the buff
         firstSeen = {}, -- aura instance ID -> when a list had it first, -huge when it was there before the first list
         other = {}, -- aura instance ID -> true: once read as a buff that is not tracked
+        known = {}, -- entry -> true: no timer means that it does not run (ns.GetStatus)
         hasList = false -- a buff list came in since the last loading screen
     }
 end
@@ -202,13 +215,15 @@ function ns.SetEntries(state, entries, hidden)
     -- a buff that was not tracked before can be tracked now
     ForgetBuffs(state)
     state.byID = {}
-    local tracked = {}
+    local tracked, known = {}, {}
     for _, entry in ipairs(entries) do
         tracked[entry] = true
+        known[entry] = state.known[entry]
         for _, spellID in ipairs(entry.spellIDs) do
             state.byID[spellID] = entry
         end
     end
+    state.known = known
     RemoveTimers(state, function(timer)
         return not tracked[timer.entry]
     end)
@@ -255,11 +270,44 @@ function ns.DropFinished(state, now)
     end
 end
 
--- Remove every timer (the player died)
+-- Remove every timer
 function ns.ClearTimers(state)
     RemoveTimers(state, function()
         return true
     end)
+end
+
+-- The player died: nothing runs any more
+function ns.OnDeath(state)
+    ns.ClearTimers(state)
+    for _, entry in ipairs(state.entries) do
+        state.known[entry] = true
+    end
+end
+
+-- The real timer of an entry that runs, nil without one; asked every frame
+function ns.FindTimer(state, key, now)
+    for _, timer in ipairs(state.timers) do
+        if timer.entry.key == key and not timer.isTest and timer.expires > now then
+            return timer
+        end
+    end
+    return nil
+end
+
+-- How a tracked entry stands: "present" and when it ends, "absent", or "unknown" until a cast, death or a list without
+-- hidden buffs has told (after a login in a fight, for example)
+function ns.GetStatus(state, key, now)
+    local timer = ns.FindTimer(state, key, now)
+    if timer then
+        return "present", timer.expires
+    end
+    for _, entry in ipairs(state.entries) do
+        if entry.key == key and state.known[entry] then
+            return "absent"
+        end
+    end
+    return "unknown"
 end
 
 -- Add a timer; one more than the entry's max replaces the entry's timer that ends first
@@ -366,6 +414,7 @@ function ns.OnCast(state, entry, spellID, now)
     end
 
     state.lastCast[entry.key] = now
+    state.known[entry] = true
     local duration = state.durations[spellID] or entry.duration
     for _, timer in ipairs(state.timers) do
         if timer.entry == entry and timer.spellID == spellID and not timer.isTest then
@@ -491,6 +540,7 @@ function ns.OnAuras(state, list, now)
         local entry = state.byID[aura.spellID]
         if entry and aura.duration > 0 and aura.expires > now then
             state.durations[aura.spellID] = aura.duration
+            state.known[entry] = true
             local timer = FindAuraTimer(state, entry, aura)
             -- the list can still hold the old seal right after a new one was cast
             if not timer and not IsWaitingForAura(state, entry, now) then
@@ -508,6 +558,12 @@ function ns.OnAuras(state, list, now)
                 end
                 matched[timer] = true
             end
+        end
+    end
+
+    if list.hidden == 0 then
+        for _, entry in ipairs(state.entries) do
+            state.known[entry] = entry.track == "aura" or state.known[entry]
         end
     end
 

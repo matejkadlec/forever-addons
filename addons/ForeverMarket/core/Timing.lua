@@ -41,13 +41,14 @@ FM.TIMING_STEPS = { "Recipes, vendors, material prices", "Craft rows", "Price ca
     "Table and sniper" }
 
 -- What asked for a pass or a plan, as the caller of FM.RequestPass names it; what changed the data as FM.DataMoved's
--- caller does (FRV-673). Never again (records of before 1.175: input, dropdown, auto, edit and questie; of before 1.184:
--- first, FRV-721)
+-- caller does (FRV-673); tab, questie, level, gear and farm: what computes Farm and Upgrades (FRV-950). Never again
+-- (records of before 1.175: input, dropdown, auto and edit; of before 1.184: first, FRV-721)
 FM.TIMING_WHY = { open = "the marketplace opened", late = "item data that came late", scan = "a deep scan",
     feed = "a feed import", refresh = "Refresh", inputs = "a changed filter", reputation = "your reputation",
     skill = "your skill", recipes = "your recipes", legacy = "your Legacy perks", spec = "your specialization",
     forget = "a character you forgot", buy = "a purchase", craft = "a craft", post = "a post", cancel = "a cancelled auction",
     sale = "a sale or an ended auction", mail = "your mail", stock = "your bags, bank or gold", login = "the login",
+    tab = "the tab opened", level = "your level", gear = "your gear", farm = "your gathers, kills or dungeon runs",
     first = "Picks shown", input = "a Picks input", dropdown = "the profession or character dropdown", auto = "Auto-refresh",
     edit = "an amount you changed", questie = "Questie's data" }
 
@@ -315,6 +316,7 @@ local function WhyText(why)
     for word in string_gmatch(why, "[^+]+") do parts[#parts + 1] = FM.TIMING_WHY[word] or word end
     return table_concat(parts, " and ")
 end
+FM.CauseText = WhyText -- the loader's (ui/table/Busy.lua, FRV-950)
 
 local function Has(record, flag)
     return record.flags:find(flag, 1, true) ~= nil

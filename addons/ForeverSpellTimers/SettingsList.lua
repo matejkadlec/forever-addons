@@ -19,12 +19,25 @@ local function Place()
     ns.LayoutSealHelper()
     ns.RefreshEditMode()
 end
+local function Reminders() ns.UpdateReminders() end
+local function ReminderText() ns.RestyleReminders() end
+local function RemindersPlace()
+    ns.LayoutReminders()
+    ns.RefreshEditMode()
+end
 
 -- "Reset to default" of the Unsealed Wrath card
 ns.SEAL_HELPER_PART = {
     name = "Unsealed Wrath settings",
     Includes = function(entry)
         return entry.path == "unsealedWrath" or entry.keys[1] == "wrathHelper"
+    end
+}
+-- "Reset to default" of the Reminders card; which reminders show is on the class's tab
+ns.REMINDERS_PART = {
+    name = "Reminders settings",
+    Includes = function(entry)
+        return entry.keys[1] == "reminders" and entry.keys[2] ~= "show"
     end
 }
 
@@ -41,6 +54,23 @@ local function ListSettings()
     end
     local function Pixels(limit)
         return { min = limit.min, max = limit.max, unit = " px" }
+    end
+    local function Seconds(limit)
+        return { min = limit.min, max = limit.max, unit = " s" }
+    end
+    -- the look of each kind of text under a path; groupPrefix: before the kind's name in the import's preview
+    local function AddLooks(prefix, kinds, looks, Apply, groupPrefix)
+        for _, kind in ipairs(kinds) do
+            local path, look = prefix .. kind.key .. ".", looks[kind.key]
+            group = (groupPrefix or "") .. kind.name
+            Add(path .. "font", "string", look.font, "Font family", Apply, { Format = function(value) return ns.FontName(value) end })
+            Add(path .. "size", "number", look.size, "Font size", Apply, Pixels(ns.TEXT_SIZE))
+            Add(path .. "color", "color", look.color, "Text color", Apply)
+            Add(path .. "effect", "choice", look.effect, "Effect", Apply, { choices = ns.TEXT_EFFECTS })
+            Add(path .. "repeatMode", "choice", look.repeatMode, "Repeat", Apply, { choices = ns.TEXT_REPEATS })
+            Add(path .. "repeatCount", "number", look.repeatCount, "Custom", Apply, ns.REPEAT_COUNT)
+            Add(path .. "speed", "choice", look.speed, "Speed", Apply, { choices = ns.TEXT_SPEEDS })
+        end
     end
 
     local defaults = ns.DEFAULTS
@@ -61,25 +91,36 @@ local function ListSettings()
     Add("unsealedWrath", "boolean", defaults.unsealedWrath, "Enable Unsealed Wrath swing timer", Activation)
     Add("wrathHelper.switchAt", "choice", helper.switchAt, "Switch seals at", Helper, { choices = ns.SWITCH_STACKS })
     Add("wrathHelper.wrongSeal", "choice", helper.wrongSeal, "With the wrong seal up", Helper, { choices = ns.WRONG_SEAL })
-    for _, key in ipairs({ "always", "inCombat", "afterCombat", "stacksLeft", "inDungeon", "inBattleground" }) do
+    for _, key in ipairs({ "always", "inCombat", "afterCombat", "stacksLeft", "inGroup", "inDungeon", "inBattleground",
+        "enemyTargeted", "hideMounted", "hideResting" }) do
         Add("wrathHelper.conditions." .. key, "boolean", helper.conditions[key], ns.CONDITION_NAMES[key], Conditions)
     end
     Add("wrathHelper.conditions.afterCombatSeconds", "number", helper.conditions.afterCombatSeconds,
-        "Seconds after combat", Conditions, { min = ns.AFTER_COMBAT.min, max = ns.AFTER_COMBAT.max, unit = " s" })
+        "Seconds after combat", Conditions, Seconds(ns.AFTER_COMBAT))
+    Add("wrathHelper.conditions.inGroupSeconds", "number", helper.conditions.inGroupSeconds,
+        "Seconds in the group first", Conditions, Seconds(ns.IN_GROUP_FIRST))
     Add("wrathHelper.showIcon", "boolean", helper.showIcon, "Enable seal icon", Text)
     Add("wrathHelper.withBar", "boolean", helper.withBar, "Move with the seal bar", Place)
     Add("wrathHelper.meter", "boolean", helper.meter, "Seal meter", Meter)
-    for _, kind in ipairs(ns.TEXT_KINDS) do
-        local path, text = "wrathHelper." .. kind.key .. ".", helper[kind.key]
-        group = kind.name
-        Add(path .. "font", "string", text.font, "Font family", Text, { Format = function(value) return ns.FontName(value) end })
-        Add(path .. "size", "number", text.size, "Font size", Text, Pixels(ns.TEXT_SIZE))
-        Add(path .. "color", "color", text.color, "Text color", Text)
-        Add(path .. "effect", "choice", text.effect, "Effect", Text, { choices = ns.TEXT_EFFECTS })
-        Add(path .. "repeatMode", "choice", text.repeatMode, "Repeat", Text, { choices = ns.TEXT_REPEATS })
-        Add(path .. "repeatCount", "number", text.repeatCount, "Custom", Text, ns.REPEAT_COUNT)
-        Add(path .. "speed", "choice", text.speed, "Speed", Text, { choices = ns.TEXT_SPEEDS })
+    AddLooks("wrathHelper.", ns.TEXT_KINDS, helper, Text)
+
+    group = "Reminders"
+    local reminders = ns.DefaultReminders()
+    Add("reminders.enabled", "boolean", reminders.enabled, "Enable reminders", Activation)
+    for _, key in ipairs({ "always", "inCombat", "afterCombat", "inDungeon", "inBattleground" }) do
+        Add("reminders.conditions." .. key, "boolean", reminders.conditions[key], ns.CONDITION_NAMES[key], Conditions)
     end
+    Add("reminders.conditions.afterCombatSeconds", "number", reminders.conditions.afterCombatSeconds,
+        "Seconds after combat", Conditions, Seconds(ns.AFTER_COMBAT))
+    Add("reminders.warnBefore", "number", reminders.warnBefore, "Warn before a buff runs out", Reminders,
+        Seconds(ns.WARN_BEFORE))
+    Add("reminders.showIcon", "boolean", reminders.showIcon, "Show icons", ReminderText)
+    Add("reminders.withBars", "boolean", reminders.withBars, "Move with the timer bars", RemindersPlace)
+    for _, entry in ipairs(ns.REMINDERS) do
+        group = ns.ClassLabel(entry.class) .. " reminders"
+        Add("reminders.show." .. entry.key, "boolean", reminders.show[entry.key], entry.name, Activation)
+    end
+    AddLooks("reminders.", ns.REMINDER_KINDS, reminders, ReminderText, "Reminders, ")
     return list
 end
 
