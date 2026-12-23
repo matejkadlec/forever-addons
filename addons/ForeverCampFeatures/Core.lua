@@ -230,9 +230,9 @@ local function MayMerge(entry, find, now)
     return true
 end
 
--- Yards between two finds on different maps, nil where the client gives no world position for one of them or they are
--- on different continents; worldOf(map, x, y) returns the continent and the place on it in yards
-local function WorldDistance(a, b, worldOf)
+-- Yards between two places ({ map, x, y }) of different maps, nil where the client gives no world position for one of
+-- them or they are on different continents; worldOf(map, x, y) returns the continent and the place on it in yards
+function ns.WorldDistance(a, b, worldOf)
     if not worldOf then
         return nil
     end
@@ -249,7 +249,7 @@ end
 
 -- The entry of the same object close enough to this find, or nil; sizeOf(map) returns the map's size in yards. The
 -- map under your feet changes within a few steps at a border or a city's gate, so an entry on another map is compared
--- in the world (WorldDistance, FRV-1009); one on the find's own map goes before it. One of your own placements goes
+-- in the world (ns.WorldDistance, FRV-1009); one on the find's own map goes before it. One of your own placements goes
 -- first (the nearest of them), so your object seen again is never taken for another one.
 -- A finished one (at now) goes after the placements that stand, whose place and time no sighting changes, and before
 -- an object only seen, which its last sighting would move and keep alive
@@ -268,7 +268,7 @@ function ns.FindEntry(list, find, sizeOf, now, worldOf)
             if sameMap then
                 distance = ns.Distance(entry.x, entry.y, find.x, find.y, width, height)
             else
-                distance = WorldDistance(entry, find, worldOf)
+                distance = ns.WorldDistance(entry, find, worldOf)
             end
             if distance and distance <= limit then
                 if ns.IsFinished(entry, now) then

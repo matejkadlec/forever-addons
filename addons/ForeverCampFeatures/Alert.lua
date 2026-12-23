@@ -620,7 +620,8 @@ local function ArrivalDistance()
     return type(arrival) == "number" and arrival > 0 and arrival or 15
 end
 
--- Mark the finds of your zone whose waypoint you are at now as reached
+-- Mark the finds of your zone, and those just over its border that count for it, whose waypoint you are at now as
+-- reached
 local function MarkReached()
     local map, x, y = ns.PlayerPosition()
     if not x then
@@ -629,8 +630,13 @@ local function MarkReached()
     local width, height = ns.MapSize(map)
     local limit = ArrivalDistance()
     for entry, waypoint in pairs(waypoints) do
-        if not reached[entry] and entry.map == map then
-            local distance = ns.Distance(x, y, waypoint.x, waypoint.y, width, height)
+        if not reached[entry] and (entry.map == map or overBorder[entry] == map) then
+            local distance
+            if waypoint.map == map then
+                distance = ns.Distance(x, y, waypoint.x, waypoint.y, width, height)
+            else
+                distance = ns.WorldDistance(waypoint, { map = map, x = x, y = y }, ns.WorldPosition)
+            end
             if distance and distance <= limit then
                 reached[entry] = true
             end
@@ -661,11 +667,11 @@ function ns.UpdateArrow(alerted)
     if not MayPointArrow() then
         return
     end
-    MarkReached()
     local zone = ns.CurrentZone()
     if alerted and alerted.map ~= zone then
         overBorder[alerted] = zone
     end
+    MarkReached()
     local candidates = {}
     for entry, waypoint in pairs(waypoints) do
         if (entry.map == zone or overBorder[entry] == zone) and not reached[entry] and ns.IsEntryShown(entry)

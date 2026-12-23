@@ -1,5 +1,10 @@
 # Changelog: Forever Camp Features
 
+## 1.8.13
+
+- A camp feature just over a city's gate or a zone's border that you already stand at no longer keeps TomTom's arrow: it moves on to the next one, as it does on your own side
+- A camp feature you find at a gate or a border while the AddOn cannot send yet (the first seconds after a login, or while the game holds back AddOn messages) and then walk past to the other side now reaches the players on both sides: before, only those on the second side heard of it
+
 ## 1.8.12
 
 - Pointing at a player or a pet that is named like a camp feature ("Iron Oven", a pet "Loom") no longer alerts you

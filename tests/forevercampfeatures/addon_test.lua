@@ -503,6 +503,15 @@ H.test("hover: a player or a pet named like a camp feature is none, a creature o
     H.eq(#ns.Known(), 2, "the oven")
 end)
 
+-- The texts sent on a route
+local function SentOn(seen, distribution)
+    local texts = {}
+    for _, message in ipairs(seen.sent) do
+        if message.distribution == distribution then texts[#texts + 1] = message.text end
+    end
+    return texts
+end
+
 -- The world for two maps side by side, 1000 x 500 yards each: Dun Morogh's x = 1 is Ironforge's x = 0; Stormwind has
 -- no world position
 local function FakeWorld(env)
@@ -644,6 +653,124 @@ H.test("two maps: an oven reported over the border alerts when you see it from h
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1426,995,736,s,0", "CHANNEL", "Another")
     H.eq(#ns.Known(), 1, "one oven")
     H.eq(#seen.sounds, 1, "it stands at your zone's edge: it alerts")
+end)
+
+H.test("two maps: an oven over the border that you stand at is reached, and the arrow moves on (FRV-1032)", function()
+    local function OvenAndCampfire(x)
+        local _, env, seen = Load()
+        FakeWorld(env)
+        Step(env, DUN_MOROGH, x)
+        env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,ironoven,1455,5,736,p,5", "CHANNEL", "Other")
+        env.cursor = { type = 4, lines = { { leftText = "Iron Oven" } } }
+        env.FireEvent("WORLD_CURSOR_TOOLTIP_UPDATE", 0)
+        env.cursor = nil
+        H.same(seen.waypoints[1], { IRONFORGE, 0.005, 0.736, title = "Iron Oven" }, "the oven alerts")
+        Later(env)
+        env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", "1,basiccampfire,1426,900,736,p,5", "CHANNEL", "Third")
+        H.eq(#seen.waypoints, 2, "a campfire on your side, of a lower priority")
+        return env, seen
+    end
+    -- 7 yards from it when it alerts: it never takes the arrow
+    local _, seen = OvenAndCampfire(0.998)
+    H.eq(#seen.arrow, 1, "at the oven: the arrow is set once")
+    H.eq(seen.arrow[1].uid, seen.waypoints[2], "on the campfire")
+    -- 55 yards from it: the arrow leads you there, and moves on once you are at it, still on your side
+    local env
+    env, seen = OvenAndCampfire(0.95)
+    H.eq(#seen.arrow, 1, "on the way: the arrow stays")
+    H.eq(seen.arrow[1].uid, seen.waypoints[1], "on the oven")
+    Step(env, DUN_MOROGH, 0.985)
+    H.eq(#seen.arrow, 1, "20 yards are outside TomTom's arrival distance")
+    Step(env, DUN_MOROGH, 0.998)
+    H.eq(#seen.arrow, 2, "arrived")
+    H.eq(seen.arrow[2].uid, seen.waypoints[2], "on to the campfire")
+end)
+
+H.test("two maps: what could not be sent on the first map goes out for both once it can (FRV-1032)", function()
+    local OUTSIDE, INSIDE = "1,ironoven,1426,990,736,s,", "1,ironoven,1455,10,736,s,"
+    for _, reason in ipairs({ "lockdown", "refusal" }) do
+        local ns, env, seen = Load()
+        FakeWorld(env)
+        if reason == "lockdown" then
+            env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+        else
+            env.refusal = 3
+        end
+        OvenInRange(env, true)
+        Step(env, DUN_MOROGH, 0.99)
+        Step(env, IRONFORGE, 0.01)
+        H.eq(#seen.sent, 0, reason .. ": nothing out yet")
+        H.eq(#ns.Known(), 1, reason .. ": one oven")
+        env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+        env.refusal = nil
+        env.clock = env.clock + 15
+        env.tick()
+        local texts = SentOn(seen, "CHANNEL")
+        table.sort(texts)
+        H.same(texts, { OUTSIDE .. "0", INSIDE .. "0" }, reason .. ": both maps")
+        for _ = 1, 240 do
+            env.clock = env.clock + 1
+            env.tick()
+        end
+        H.eq(#seen.sent, 2, reason .. ": once each")
+    end
+    -- before the channel is joined, and you are gone from the oven when it is
+    local _, env, seen = Load({ timed = true })
+    FakeWorld(env)
+    OvenInRange(env, true)
+    env.playerMap, env.px = DUN_MOROGH, 0.99
+    env.Advance(3)
+    env.playerMap, env.px = IRONFORGE, 0.01
+    env.Advance(3)
+    OvenInRange(env, false)
+    env.px = 0.5
+    H.eq(env.channel, 0, "the channel is not joined yet")
+    env.Advance(60)
+    local texts = SentOn(seen, "CHANNEL")
+    table.sort(texts)
+    H.eq(#texts, 2, "both maps after the join")
+    H.eq(texts[1]:sub(1, #OUTSIDE), OUTSIDE, "outside, with its own coordinates")
+    H.eq(texts[2]:sub(1, #INSIDE), INSIDE, "inside, with its own coordinates")
+end)
+
+H.test("two maps: your placement held back goes out for both maps, a newer one drops the earlier's reports (FRV-1032)", function()
+    local ns, env, seen = Load()
+    FakeWorld(env)
+    env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+    env.playerMap, env.px = DUN_MOROGH, 0.99
+    env.tick()
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", IRON_OVEN_PLACE)
+    OvenInRange(env, true)
+    Step(env, IRONFORGE, 0.01)
+    H.eq(ns.Known()[1].toSend, true, "waits")
+    env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+    env.tick()
+    local texts = SentOn(seen, "CHANNEL")
+    table.sort(texts)
+    H.same(texts, { "1,ironoven,1426,990,736,p,2", "1,ironoven,1455,10,736,p,2" }, "both maps")
+    H.eq(ns.Known()[1].toSend, nil, "nothing waits any more")
+    -- held back on both maps, then placed again a few yards on, with sharing on or off then: the earlier place is told
+    -- to nobody
+    for _, share in ipairs({ true, false }) do
+        ns, env, seen = Load()
+        FakeWorld(env)
+        env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+        env.playerMap, env.px = DUN_MOROGH, 0.99
+        env.tick()
+        env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", IRON_OVEN_PLACE)
+        OvenInRange(env, true)
+        Step(env, IRONFORGE, 0.01)
+        OvenInRange(env, false)
+        Later(env)
+        ns.SetOption("share", share)
+        env.px = 0.015
+        env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", IRON_OVEN_PLACE)
+        ns.SetOption("share", true)
+        env.FlushTimers()
+        env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+        env.tick()
+        H.same(SentOn(seen, "CHANNEL"), { "1,ironoven,1455,15,736,p,0" }, "only the new place, sharing " .. tostring(share))
+    end
 end)
 
 H.test("two maps: your own oven stays quiet from the other side; no or a secret world position compares as before (FRV-1009)", function()
@@ -1225,15 +1352,6 @@ end)
 local function OvenReport(env, kind, age)
     env.FireEvent("CHAT_MSG_ADDON", "ForeverCampFeat", string.format("1,ironoven,1455,385,736,%s,%d", kind, age),
         "CHANNEL", "Someone")
-end
-
--- The texts sent on a route
-local function SentOn(seen, distribution)
-    local texts = {}
-    for _, message in ipairs(seen.sent) do
-        if message.distribution == distribution then texts[#texts + 1] = message.text end
-    end
-    return texts
 end
 
 H.test("expiry: another player's camp feature you stand at ends quietly, one met after the minute of grace is new (FRV-1011)", function()
