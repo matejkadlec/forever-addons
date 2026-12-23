@@ -8,6 +8,7 @@
 --   * a click on a row: a plain right-click the menu; while you type in the chat the game's chat link click links; the
 --     action of the tab, then the one of every row; the chat link click; the plain click's main action. An action with
 --     nothing to do on the row is passed over
+--   * the click's modifiers are those held when the mouse button went down; with none held then, those at its release
 
 local H = require("harness")
 
@@ -189,12 +190,23 @@ local function World()
     local w = { FM = FM, env = env }
     function w.Tab(id) FM.TableUI.view.tab = id end
     function w.Chat(on) chatOpen = on end
-    function w.Click(row, button, keys)
-        log, held = {}, {}
+    local function Hold(keys)
+        held = {}
         for key in (keys or ""):gmatch("%a+") do held[key] = true end
+    end
+    -- pressed: the modifiers when the button (pressedButton: another one) went down, nil for a click without its press
+    function w.Click(row, button, keys, pressed, pressedButton)
+        log = {}
+        local frame = { row = row }
         env.clickedButton = button or "LeftButton"
+        if pressed then
+            Hold(pressed)
+            FM.TableRowPressed(frame, pressedButton or button or "LeftButton")
+        end
+        Hold(keys)
         local printed = #env.printed
-        FM.TableRowClick({ row = row }, button or "LeftButton")
+        FM.TableRowClick(frame, button or "LeftButton")
+        H.eq(frame.pressed, nil, "the press is used up")
         for i = printed + 1, #env.printed do Log(env.printed[i]:match("Nothing to snipe") or env.printed[i]:match("Failed to %a+") or "?") end
         return table.concat(log, "; ")
     end
@@ -367,4 +379,22 @@ H.test("row click: every action of the rows has its function", function()
     end
     for _ in pairs(w.FM.TableClickRuns) do n = n + 1 end
     H.eq(n, rows, "and none is left over")
+end)
+
+H.test("row click: the modifiers of the press count, also when they are let go before the button (FRV-949)", function()
+    local w = World()
+    w.env.GetModifiedClick = function(name) return name == "CHATLINK" and "SHIFT-BUTTON1" or nil end
+    w.Tab("picks")
+    local pick = Pick("106")
+    H.eq(w.Click(pick, "LeftButton", "", "shift"), "snipe 106 add", "Shift let go first: the sniper, not the Buy tab")
+    H.eq(w.Click(pick, "RightButton", "", "shift"), "snipe 106 restart", "Shift+RMB: from 0, not the menu")
+    H.eq(w.Click(pick, "LeftButton", "", "alt"), "freeze 106", "Alt")
+    H.eq(w.Click(pick, "LeftButton", "", "ctrl"), "queue 106", "Ctrl")
+    H.eq(w.Click(pick, "LeftButton", "shift", "ctrl alt shift"), "sticky full", "one of three still held")
+    H.eq(w.Click(pick, "LeftButton", "shift", ""), "snipe 106 add", "pressed after the button: as held at the release")
+    H.eq(w.Click(pick, "LeftButton", "", ""), "buy plan", "none at all: a plain click")
+    H.eq(w.Click(pick, "LeftButton", "", "shift", "RightButton"), "buy plan", "the press of another button is not this click's")
+    -- while you type in the chat such a click still links and does nothing else
+    w.Chat(true)
+    H.eq(w.Click(pick, "LeftButton", "", "shift"), "link 106", "the chat link click")
 end)

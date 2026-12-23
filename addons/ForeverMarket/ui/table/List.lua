@@ -26,7 +26,7 @@ local ROW_H, MAX_COLUMNS, ViewOf = T.ROW_H, T.MAX_COLUMNS, T.ViewOf
 local GREY, RED, Icon, Count = T.GREY, T.RED, T.Icon, T.Count
 local CurrentTab, ListShift, ColumnX, ShownCount = T.CurrentTab, T.ListShift, T.ColumnX, T.ShownCount
 local LayoutRow, FooterText, RowId, HEAD = T.LayoutRow, T.FooterText, T.RowId, T.HEAD
-local ShowRowTooltip, OnRowClick = T.ShowRowTooltip, T.OnRowClick
+local ShowRowTooltip, OnRowClick, OnRowPressed, ClickKeys = T.ShowRowTooltip, T.OnRowClick, T.OnRowPressed, T.ClickKeys
 local AmountShow, AmountApply, AmountOpen = T.AmountShow, T.AmountApply, T.AmountOpen
 local StepsText, SECTION_TEXT = T.StepsText, T.SECTION_TEXT
 
@@ -153,6 +153,7 @@ local function BuildRow(b, v)
         b.cells[c] = cell
     end
     FM.TableTip(b, ShowRowTooltip, "hover") -- a row: on hover (FRV-186), its Amount input below only with Shift; guide: row.hover
+    b:SetScript("OnMouseDown", OnRowPressed) -- the modifiers of the press are the click's (FRV-949)
     b:SetScript("OnClick", OnRowClick)
     -- a running auction's ban icon (FRV-51, ui/AuctionsCancel.lua), shown on the Auctions tab
     if FM.AuctionsCreateRowButton then FM.AuctionsCreateRowButton(b) end
@@ -168,10 +169,10 @@ local function BuildRow(b, v)
     amount:SetJustifyH("RIGHT")
     amount:SetTextInsets(0, 4, 0, 0)
     amount:Hide()
+    hit:SetScript("OnMouseDown", function(_, mouseButton) OnRowPressed(b, mouseButton) end)
     hit:SetScript("OnClick", function(_, mouseButton)
-        local modified = (IsShiftKeyDown and IsShiftKeyDown()) or (IsControlKeyDown and IsControlKeyDown()) -- guide: none, the row's
-            or (IsAltKeyDown and IsAltKeyDown()) -- guide: none, the row's
-        if mouseButton == "LeftButton" and not modified and b.row then -- guide: pick.amount
+        local alt, ctrl, shift = ClickKeys(b, mouseButton)
+        if mouseButton == "LeftButton" and not (alt or ctrl or shift) and b.row then -- guide: pick.amount
             GameTooltip:Hide()
             if AmountOpen(amount, b.row) then FillRow(b, b.element) end
         else
@@ -255,6 +256,7 @@ local function BuildRow(b, v)
     status:Hide()
     -- its clicks and the wheel are the row's: the icon only adds its words on hover (SetPropagateMouseClicks is
     -- protected on this client)
+    status:SetScript("OnMouseDown", function(_, mouseButton) OnRowPressed(b, mouseButton) end)
     status:SetScript("OnMouseUp", function(_, mouseButton) OnRowClick(b, mouseButton) end)
     status:EnableMouseWheel(true)
     status:SetScript("OnMouseWheel", function(_, delta) Scroll(v, delta) end) -- guide: table.wheel
