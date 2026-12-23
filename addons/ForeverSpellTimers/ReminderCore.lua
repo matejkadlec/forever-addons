@@ -280,9 +280,18 @@ local function IsAllReadable(group, readable)
 end
 
 -- True if a buff that is not there says that its spell is off. A form may have no buff at all (a Warrior's stances), so
--- only one whose buff was seen can be missed among them
+-- only one whose buff was seen can be missed among them. Once every form of the group has shown one (Shadowform, the only
+-- one of its group), none of them is on, also after one was left in a fight unseen
 local function IsMissedAsBuff(group)
-    return not group.right or group.status == "present" and group.shown[group.spellID] == true
+    if not group.right or group.status == "present" and group.shown[group.spellID] then
+        return true
+    end
+    for spellID in pairs(group.spells) do
+        if not group.shown[spellID] then
+            return false
+        end
+    end
+    return true
 end
 
 -- What the client shows of the player's buffs:
