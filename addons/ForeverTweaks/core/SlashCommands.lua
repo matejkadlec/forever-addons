@@ -26,11 +26,12 @@ local function PrintHelp()
     PrintHelpLine("off", "Disable all tweaks (Blizzard defaults)")
     PrintHelpLine("zone <8-24|hide|default>", "Minimap zone text font size, hide it, or Blizzard default")
     PrintHelpLine("chat <8-24|auto|default>", "Chat input font size, match the chat window, or Blizzard default")
-    PrintHelpLine("history <on|off|status>", "Browse sent chat messages with Up/Down (without Alt)")
+    PrintHelpLine("history <on|off>", "Browse sent messages with Up / Down, without Alt (not in combat)")
     PrintHelpLine("arrow map <0.3-2|default>", "World map player arrow scale")
     PrintHelpLine("arrow minimap <1-3|default>", "Bigger minimap player arrow (it cannot be made smaller)")
-    PrintHelpLine("arrow status", "Show the current player arrow settings")
-    PrintHelpLine("anon [on|off|status]", "Anonymous mode for screenshots: hide player and pet names, the chat and player tooltips")
+    PrintHelpLine("anon [on|off]", "Anonymous mode for screenshots: hide player, pet and guild names, player tooltips and the chat")
+    PrintHelpLine("options", "Open the settings")
+    PrintHelpLine("debug", "Show the state of the chat history, the player arrows and the anonymous mode")
     PrintHelpLine("help", "Show this help")
 end
 
@@ -59,13 +60,14 @@ local function HandleZone(args)
     local value = string_lower(args[1])
     local size = tonumber(value)
     if size then
-        FTW.SetZoneText("size", size)
-        FTW.Print("Zone text font size set to", FTW.GetDB().zoneSize)
+        FTW.SetOption("zoneSize", size)
+        FTW.SetOption("zoneMode", "size")
+        FTW.Print("Zone text font size set to", FTW.GetSettings().zoneSize)
     elseif value == "hide" then
-        FTW.SetZoneText("hide")
+        FTW.SetOption("zoneMode", "hide")
         FTW.Print("Zone text hidden.")
     elseif value == "default" then
-        FTW.SetZoneText("default")
+        FTW.SetOption("zoneMode", "default")
         FTW.Print("Zone text reset to Blizzard default.")
     else
         PrintInvalidValue("zone", args[1], "8-24, hide or default")
@@ -78,13 +80,14 @@ local function HandleChat(args)
     local value = string_lower(args[1])
     local size = tonumber(value)
     if size then
-        FTW.SetChatInput("size", size)
-        FTW.Print("Chat input font size set to", FTW.GetDB().chatSize)
+        FTW.SetOption("chatSize", size)
+        FTW.SetOption("chatMode", "size")
+        FTW.Print("Chat input font size set to", FTW.GetSettings().chatSize)
     elseif value == "auto" then
-        FTW.SetChatInput("auto")
+        FTW.SetOption("chatMode", "auto")
         FTW.Print("Chat input font size now matches the chat window.")
     elseif value == "default" then
-        FTW.SetChatInput("default")
+        FTW.SetOption("chatMode", "default")
         FTW.Print("Chat input font reset to Blizzard default.")
     else
         PrintInvalidValue("chat", args[1], "8-24, auto or default")
@@ -92,41 +95,51 @@ local function HandleChat(args)
     end
 end
 
--- /ftw history <on|off|status>
+-- The read-outs of /ftw debug; each also has its older command (/ftw history status, arrow status, anon status)
+local function PrintHistoryStatus()
+    local lines, bindingsActive, inCombat = FTW.GetChatHistoryStatus()
+    FTW.Print(string_format("Chat history: %s, lines: %d, bindings active: %s, in combat: %s",
+        FTW.GetSettings().chatHistoryArrows and "on" or "off", lines, tostring(bindingsActive), tostring(inCombat)))
+end
+
+-- /ftw history <on|off>
 local function HandleHistory(args)
     local value = string_lower(args[1])
     if value == "on" or value == "off" then
-        FTW.SetChatHistoryArrows(value == "on")
+        FTW.SetOption("chatHistoryArrows", value == "on")
         FTW.Print("Chat history on Up/Down:", value)
     elseif value == "status" then
-        local lines, bindingsActive, inCombat = FTW.GetChatHistoryStatus()
-        FTW.Print(string_format("Setting: %s, lines: %d, bindings active: %s, in combat: %s",
-            tostring(FTW.GetDB().chatHistoryArrows), lines, tostring(bindingsActive), tostring(inCombat)))
+        PrintHistoryStatus()
         return false
     else
-        PrintInvalidValue("history", args[1], "on, off or status")
+        PrintInvalidValue("history", args[1], "on or off")
         return false
     end
 end
 
--- Format an optional arrow scale for messages
-local function FormatArrowScale(scale)
-    return scale and tostring(scale) or "default"
+-- An arrow's scale for messages, "default" while its switch is off
+local function FormatArrowScale(isOn, scale)
+    return isOn and tostring(scale) or "default"
 end
 
--- /ftw arrow <map|minimap> <value|default> and /ftw arrow status
+local function PrintArrowStatus()
+    local db = FTW.GetSettings()
+    FTW.Print(string_format("World map arrow: %s, minimap arrow: %s",
+        FormatArrowScale(db.mapArrow, db.arrowScale), FormatArrowScale(db.minimapArrow, db.minimapArrowScale)))
+end
+
+-- /ftw arrow <map|minimap> <value|default>
 local function HandleArrow(args)
     local target = string_lower(args[1])
     local value = args[2] and string_lower(args[2])
-    local db = FTW.GetDB()
+    local db = FTW.GetSettings()
 
     if target == "status" then
         if value then
             FTW.PrintError("execute command. Wrong number of arguments for 'arrow status' (expected 0)")
             return false
         end
-        FTW.Print(string_format("World map arrow: %s, minimap arrow: %s",
-            FormatArrowScale(db.arrowScale), FormatArrowScale(db.minimapArrowScale)))
+        PrintArrowStatus()
         return false
     end
 
@@ -137,7 +150,7 @@ local function HandleArrow(args)
     end
 
     if target ~= "map" and target ~= "minimap" then
-        PrintInvalidValue("arrow", args[1], "map, minimap or status")
+        PrintInvalidValue("arrow", args[1], "map or minimap")
         return false
     end
     if not value then
@@ -148,47 +161,65 @@ local function HandleArrow(args)
     local number = tonumber(value)
     if target == "map" then
         if value == "default" then
-            FTW.SetMapArrowScale(nil)
+            FTW.SetOption("mapArrow", false)
         elseif number then
-            FTW.SetMapArrowScale(number)
+            FTW.SetOption("arrowScale", number)
+            FTW.SetOption("mapArrow", true)
         else
             PrintInvalidValue("arrow map", args[2], "0.3-2 or default")
             return false
         end
-        FTW.Print("World map player arrow scale set to", FormatArrowScale(db.arrowScale))
+        FTW.Print("World map player arrow scale set to", FormatArrowScale(db.mapArrow, db.arrowScale))
     else
         if value == "default" then
-            FTW.SetMinimapArrowScale(nil)
+            FTW.SetOption("minimapArrow", false)
         elseif number then
-            if number < FTW.LIMITS.minimapArrowScale.min then
+            if number < FTW.settings:GetEntry("minimapArrowScale").min then
                 PrintInvalidValue("arrow minimap", args[2], "1-3 or default, it can only be made bigger")
                 return false
             end
-            FTW.SetMinimapArrowScale(number)
+            FTW.SetOption("minimapArrowScale", number)
+            FTW.SetOption("minimapArrow", true)
         else
             PrintInvalidValue("arrow minimap", args[2], "1-3 or default")
             return false
         end
-        FTW.Print("Minimap player arrow scale set to", FormatArrowScale(db.minimapArrowScale))
+        FTW.Print("Minimap player arrow scale set to", FormatArrowScale(db.minimapArrow, db.minimapArrowScale))
     end
 end
 
--- /ftw anon toggles, /ftw anon <on|off|status>
+local function PrintAnonStatus()
+    local active, saved, pending = FTW.GetAnonymousModeStatus()
+    FTW.Print(string_format("Anonymous mode: %s, active: %s, saved name settings: %d, waiting for the end of combat: %s",
+        FTW.GetSaved().anonMode and "on" or "off", tostring(active), saved, tostring(pending)))
+end
+
+-- /ftw anon toggles, /ftw anon <on|off>
 local function HandleAnon(args)
     local value = args[1] and string_lower(args[1])
     if value == nil then
-        FTW.SetAnonymousMode(not FTW.GetDB().anonMode)
+        FTW.SetAnonymousMode(not FTW.GetSaved().anonMode)
     elseif value == "on" or value == "off" then
         FTW.SetAnonymousMode(value == "on")
     elseif value == "status" then
-        local active, saved, pending = FTW.GetAnonymousModeStatus()
-        FTW.Print(string_format("Anonymous mode: %s, active: %s, saved name settings: %d, waiting for the end of combat: %s",
-            FTW.GetDB().anonMode and "on" or "off", tostring(active), saved, tostring(pending)))
+        PrintAnonStatus()
         return false
     else
-        PrintInvalidValue("anon", args[1], "on, off or status")
+        PrintInvalidValue("anon", args[1], "on or off")
         return false
     end
+end
+
+-- /ftw debug
+local function PrintDebug()
+    PrintHistoryStatus()
+    PrintArrowStatus()
+    PrintAnonStatus()
+end
+
+-- /ftw options
+local function OpenOptions()
+    FTW.OpenSettings()
 end
 
 -- Run a setting handler and remind about the disabled state afterwards
@@ -204,6 +235,8 @@ end
 local SUBCOMMANDS = {
     ["on"] = { handler = EnableAddon, args = 0 },
     ["off"] = { handler = DisableAddon, args = 0 },
+    ["options"] = { handler = OpenOptions, args = 0 },
+    ["debug"] = { handler = PrintDebug, args = 0 },
     ["help"] = { handler = PrintHelp, args = 0 },
     ["zone"] = { handler = WithDisabledNotice(HandleZone), args = 1 },
     ["chat"] = { handler = WithDisabledNotice(HandleChat), args = 1 },

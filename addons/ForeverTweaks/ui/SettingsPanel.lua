@@ -1,19 +1,47 @@
 local _, FTW = ...
 
--- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Tweaks
+-- Settings panel: Esc -> Options -> AddOns -> Jim's Forever AddOns -> Tweaks. Built like Forever PvP Gearing's page: the
+-- header of the shared settings code (JimsForeverSettings.lua) and under it one scrolling column of titled cards, whose
+-- settings explain themselves in their tooltips. The page shows and changes the set picked in "Settings for"; only the
+-- anonymous mode is one for all characters.
 
 local CreateFrame = CreateFrame
-local string_format = string.format
+local ipairs = ipairs
+local math_floor = math.floor
 
 local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
 local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 local CHILD_CATEGORY_NAME = "Tweaks"
 local CHILD_DESCRIPTION = "Minimap zone text, chat input, chat history, player arrows and anonymous mode"
-local SLIDER_WIDTH = 170
-local DEFAULT_MINIMAP_ARROW_SCALE = 1.5
+local NAME = "ForeverTweaksSettings" -- the start of the controls' frame names
 
+-- The page's geometry
+local CARD_X = 12          -- a card from the content's edges
+local CARD_HEAD = 20       -- a card's title above its box
+local CARD_GAP = 16        -- between a card and the next one's title
+local PAD = 12             -- inside a card, above its first row and under its last
+local CHECK_ROW = 32       -- a checkbox's row
+local CHECK_SIZE = 28
+local RADIO_ROW = 24
+local VALUE_ROW = 38       -- the row of a label and its slider
+local INDENT = 24          -- a setting that belongs to the one above it
+local VALUE_X = 220        -- where a slider starts
+local SLIDER_WIDTH = 220
+-- One size up from the game's usual 12 px: normal, title, greyed
+local FONT, FONT_TITLE, FONT_OFF = "GameFontHighlightMed2", "GameFontNormalMed2", "GameFontDisableMed2"
+-- A card's background: the tooltip's thin border on a dark, see-through ground
+local CARD_BACKDROP = {
+    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    tile = true, tileEdge = true, tileSize = 16, edgeSize = 16,
+    insets = { left = 4, right = 4, top = 4, bottom = 4 }
+}
+
+local settings = FTW.settings
 local panel
+-- Every control: { Show(), Enable(isOn), Why(): why it does not count now, nil while it does }
 local controls = {}
+-- True while the saved values are put into the controls
 local refreshing = false
 
 -- Return the numeric ID of a settings category
@@ -79,277 +107,275 @@ local function AddOverviewEntry(parentPanel, category)
     parentPanel.foreverEntries[index] = { name = CHILD_CATEGORY_NAME, button = button }
 end
 
--- Create a checkbox, small = indented child option
-local function CreateCheckbox(name, x, y, label, small, onClick)
-    local checkbox = CreateFrame("CheckButton", name, panel, "UICheckButtonTemplate")
-    checkbox:SetSize(small and 22 or 26, small and 22 or 26)
-    checkbox:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y)
-    checkbox.Text:SetFontObject(small and "GameFontHighlightSmall" or "GameFontHighlight")
-    checkbox.Text:SetText(label)
-    checkbox.small = small
+--------------------------------------------------------------------------------
+-- Why a setting does not count now
+--------------------------------------------------------------------------------
+
+local function Needs(label)
+    return "Needs \"" .. label .. "\"."
+end
+
+-- Why every declared setting but the first switch is greyed
+local function WhyOff()
+    return not settings:Get("enabled") and Needs(settings:GetEntry("enabled").label) or nil
+end
+
+-- The same for a setting that belongs to a switch
+local function WhyWithout(path)
+    return function()
+        return WhyOff() or not settings:Get(path) and Needs(settings:GetEntry(path).label) or nil
+    end
+end
+
+-- The same for a font size, which counts only with "Custom font size"
+local function WhyNotCustom(path)
+    return function()
+        return WhyOff() or settings:Get(path) ~= "size" and Needs(settings:Describe(path, "size")) or nil
+    end
+end
+
+-- The anonymous mode is on or off with the settings the playing character uses, whatever set the page shows
+local function WhyNotAnonymous()
+    return not FTW.IsAddonEnabled() and "Forever Tweaks is disabled for the character you play." or nil
+end
+
+local function Never()
+    return nil
+end
+
+--------------------------------------------------------------------------------
+-- Cards and their rows
+--------------------------------------------------------------------------------
+
+-- A titled box with a background under the column's last one, as high as its rows (EndCard); card.y is where the next
+-- row starts
+local function Card(column, title)
+    local header = column.content:CreateFontString(nil, "ARTWORK", FONT_TITLE)
+    header:SetPoint("TOPLEFT", column.content, "TOPLEFT", CARD_X + 4, column.y)
+    header:SetText(title)
+    local box = CreateFrame("Frame", nil, column.content, "BackdropTemplate")
+    box:SetPoint("TOPLEFT", column.content, "TOPLEFT", CARD_X, column.y - CARD_HEAD)
+    box:SetPoint("TOPRIGHT", column.content, "TOPRIGHT", -CARD_X, column.y - CARD_HEAD)
+    if box.SetBackdrop then
+        box:SetBackdrop(CARD_BACKDROP)
+        box:SetBackdropColor(0.1, 0.1, 0.1, 0.5)
+        box:SetBackdropBorderColor(0.4, 0.4, 0.4)
+    end
+    return { column = column, box = box, y = -PAD }
+end
+
+local function EndCard(card)
+    local column, height = card.column, PAD - card.y
+    card.box:SetHeight(height)
+    column.y = column.y - CARD_HEAD - height - CARD_GAP
+    column.content:SetHeight(-column.y - CARD_GAP + PAD)
+end
+
+-- The tooltip of a row on one of its controls, also while that is greyed
+local function AddTip(frame, def)
+    settings:AddTip(frame, { path = def.path, title = def.label, text = def.tip, GetReason = def.Why })
+end
+
+-- A checkbox. def: name, label, tip, Why, indent, Get(), Set(isOn); path: a declared setting, which brings most of them
+local function Check(card, def)
+    if def.path then
+        def.name, def.label, def.Why = def.path, settings:GetEntry(def.path).label, def.Why or WhyOff
+        def.Get = function() return settings:Get(def.path) end
+        def.Set = function(isOn) FTW.SetOption(def.path, isOn, settings:GetShownKey()) end
+    end
+    local checkbox = CreateFrame("CheckButton", NAME .. def.name, card.box, "UICheckButtonTemplate")
+    checkbox:SetSize(CHECK_SIZE, CHECK_SIZE)
+    checkbox:SetPoint("TOPLEFT", card.box, "TOPLEFT", 10 + (def.indent or 0), card.y)
+    card.y = card.y - CHECK_ROW
+    checkbox.Text:SetFontObject(FONT)
+    checkbox.Text:SetText(def.label)
+    -- the label belongs to the box: a click on it switches it, the mouse over it shows the tooltip
+    checkbox:SetHitRectInsets(0, -checkbox.Text:GetStringWidth() - 6, 0, 0)
     checkbox:SetScript("OnClick", function(self)
-        if not refreshing then
-            onClick(self:GetChecked() and true or false)
-        end
+        def.Set(self:GetChecked() and true or false)
     end)
-    return checkbox
+    AddTip(checkbox, def)
+    controls[#controls + 1] = {
+        Why = def.Why,
+        Show = function() checkbox:SetChecked(def.Get()) end,
+        Enable = function(isOn)
+            checkbox:SetEnabled(isOn)
+            checkbox.Text:SetFontObject(isOn and FONT or FONT_OFF)
+        end
+    }
 end
 
--- Create one radio button of a group, onSelect is called with value
-local function CreateRadio(name, x, y, label, value, onSelect)
-    local radio = CreateFrame("CheckButton", name, panel, "UIRadioButtonTemplate")
-    radio:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y)
-    radio.text:SetFontObject("GameFontHighlightSmall")
-    radio.text:SetText(label)
-    radio.value = value
-    radio:SetScript("OnClick", function(self)
-        if not refreshing then
-            onSelect(self.value)
-        end
-    end)
-    return radio
-end
-
--- Create a labelled slider with Low/High labels and a value text on the right
-local function CreateSlider(name, labelText, x, y, key, formatValue, onChange)
-    local limit = FTW.LIMITS[key]
-
-    local label = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    label:SetPoint("TOPLEFT", panel, "TOPLEFT", x, y)
-    label:SetText(labelText)
-
-    local slider = CreateFrame("Slider", name, panel, "UISliderTemplateWithLabels")
-    slider:SetPoint("TOPLEFT", panel, "TOPLEFT", 128, y + 2)
-    slider:SetWidth(SLIDER_WIDTH)
-    slider:SetHeight(17)
-    slider:SetMinMaxValues(limit.min, limit.max)
-    slider:SetValueStep(limit.step)
-    slider:SetObeyStepOnDrag(true)
-    slider.Low:SetText(formatValue(limit.min))
-    slider.High:SetText(formatValue(limit.max))
-    slider.Text:SetText("")
-    slider.label = label
-
-    local valueText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    valueText:SetPoint("LEFT", slider, "RIGHT", 18, 0)
-    slider.valueText = valueText
-
-    slider:SetScript("OnValueChanged", function(self, value)
-        local rounded = FTW.NormalizeNumber(key, value)
-        if not rounded then
-            return
-        end
-        valueText:SetText(formatValue(rounded))
-        if not refreshing then
-            onChange(rounded)
-        end
-    end)
-    return slider
-end
-
--- Enable or disable a control and grey out its texts
-local function SetControlEnabled(control, enabled)
-    if not control then
-        return
-    end
-    control:SetEnabled(enabled)
-    -- UICheckButtonTemplate also aliases .Text as .text, so check .Text first
-    if control.Text and control:GetObjectType() == "CheckButton" then
-        if control.small then
-            control.Text:SetFontObject(enabled and "GameFontHighlightSmall" or "GameFontDisableSmall")
-        else
-            control.Text:SetFontObject(enabled and "GameFontHighlight" or "GameFontDisable")
-        end
-    elseif control.text then
-        -- radio buttons only have the lowercase .text key
-        control.text:SetFontObject(enabled and "GameFontHighlightSmall" or "GameFontDisableSmall")
-    end
-    if control.label then
-        control.label:SetFontObject(enabled and "GameFontNormal" or "GameFontDisable")
-    end
-    if control.valueText then
-        control.valueText:SetFontObject(enabled and "GameFontHighlightSmall" or "GameFontDisableSmall")
+-- One radio button per choice of a setting. tips: [value] = what the choice does
+local function Radios(card, path, tips)
+    for _, choice in ipairs(settings:GetEntry(path).choices) do
+        local radio = CreateFrame("CheckButton", NAME .. path .. choice.value, card.box, "UIRadioButtonTemplate")
+        radio:SetPoint("TOPLEFT", card.box, "TOPLEFT", 16, card.y - 4)
+        card.y = card.y - RADIO_ROW
+        radio.text:SetFontObject(FONT)
+        radio.text:SetText(choice.name)
+        radio:SetHitRectInsets(0, -radio.text:GetStringWidth() - 6, 0, 0)
+        radio:SetScript("OnClick", function()
+            FTW.SetOption(path, choice.value, settings:GetShownKey())
+        end)
+        AddTip(radio, { path = path, label = choice.name, tip = tips[choice.value], Why = WhyOff })
+        controls[#controls + 1] = {
+            Why = WhyOff,
+            Show = function() radio:SetChecked(settings:Get(path) == choice.value) end,
+            Enable = function(isOn)
+                radio:SetEnabled(isOn)
+                radio.text:SetFontObject(isOn and FONT or FONT_OFF)
+            end
+        }
     end
 end
 
-local function FormatSize(value)
-    return string_format("%d", value)
+-- A number under the setting it belongs to: a slider with arrows (Blizzard's of the Settings window), its value beside it
+local function SliderRow(card, def)
+    local path, entry = def.path, settings:GetEntry(def.path)
+    def.label = entry.label
+    local middle = card.y - VALUE_ROW / 2
+    card.y = card.y - VALUE_ROW
+    local label = card.box:CreateFontString(nil, "ARTWORK", FONT)
+    label:SetPoint("LEFT", card.box, "TOPLEFT", 16 + INDENT, middle)
+    label:SetText(entry.label)
+    local hover = CreateFrame("Frame", nil, card.box)
+    hover:SetAllPoints(label)
+    hover:EnableMouse(true)
+    AddTip(hover, def)
+    local slider = CreateFrame("Frame", NAME .. path, card.box, "MinimalSliderWithSteppersTemplate")
+    slider:SetSize(SLIDER_WIDTH, 20)
+    slider:SetPoint("LEFT", card.box, "TOPLEFT", VALUE_X, middle)
+    AddTip(slider.Slider, def)
+    local text = card.box:CreateFontString(nil, "ARTWORK", FONT)
+    text:SetPoint("LEFT", slider, "RIGHT", 14, 0)
+
+    slider:Init(settings:Get(path), entry.min, entry.max, math_floor((entry.max - entry.min) / entry.step + 0.5))
+    slider:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
+        value = settings:Check(path, value)
+        if not refreshing and value ~= settings:Get(path) then
+            FTW.SetOption(path, value, settings:GetShownKey())
+        end
+    end, slider)
+    controls[#controls + 1] = {
+        Why = def.Why,
+        Show = function()
+            slider:SetValue(settings:Get(path))
+            text:SetText(settings:Describe(path, settings:Get(path)))
+        end,
+        Enable = function(isOn)
+            slider:SetEnabled(isOn)
+            label:SetFontObject(isOn and FONT or FONT_OFF)
+            text:SetFontObject(isOn and FONT or FONT_OFF)
+        end
+    }
 end
 
-local function FormatScale(value)
-    return string_format("%.2fx", value)
+--------------------------------------------------------------------------------
+-- The page
+--------------------------------------------------------------------------------
+
+local function BuildCards(column)
+    local general = Card(column, "General")
+    Check(general, { path = "enabled", Why = Never, tip = "All tweaks below. Off: everything looks and works as Blizzard made it." })
+    EndCard(general)
+
+    local zone = Card(column, "Minimap zone text")
+    Radios(zone, "zoneMode", {
+        size = "Shows the zone's name above the minimap in the size set below.",
+        hide = "Hides the zone's name and its bar above the minimap.",
+        default = "Leaves the zone's name as Blizzard shows it."
+    })
+    SliderRow(zone, { path = "zoneSize", Why = WhyNotCustom("zoneMode"), tip = "The size of the zone's name above the minimap." })
+    EndCard(zone)
+
+    local chat = Card(column, "Chat input")
+    Radios(chat, "chatMode", {
+        auto = "The line you type in has the font size of its chat window, also after you change that one.",
+        size = "The line you type in has the size set below.",
+        default = "Leaves the line you type in as Blizzard shows it."
+    })
+    SliderRow(chat, { path = "chatSize", Why = WhyNotCustom("chatMode"), tip = "The size of the text in the line you type in." })
+    EndCard(chat)
+
+    local history = Card(column, "Chat history")
+    Check(history, { path = "chatHistoryArrows", tip = "While you type, Up and Down go through the messages you sent, as Alt + "
+        .. "Up / Down does. In a fight the two keys move your character." })
+    EndCard(history)
+
+    local arrows = Card(column, "Player arrows")
+    Check(arrows, { path = "mapArrow", tip = "Your arrow on the world map in the size set below. Off: Blizzard's size (1.00x)." })
+    SliderRow(arrows, { path = "arrowScale", Why = WhyWithout("mapArrow"),
+        tip = "The size of your arrow on the world map; 1.00x is Blizzard's." })
+    Check(arrows, { path = "minimapArrow", tip = "Draws a bigger arrow over your own on the minimap. The game does not let "
+        .. "AddOns resize its arrow, so it can only get bigger." })
+    SliderRow(arrows, { path = "minimapArrowScale", Why = WhyWithout("minimapArrow"),
+        tip = "The size of the arrow drawn over your own on the minimap." })
+    EndCard(arrows)
+
+    local screenshots = Card(column, "Screenshots")
+    local ANONYMOUS = "Anonymous mode (for screenshots)"
+    Check(screenshots, {
+        name = "anonMode", label = ANONYMOUS, Why = WhyNotAnonymous,
+        tip = "Hides player, pet and guild names, friendly players' nameplates, player tooltips and the chat windows. Off: your "
+            .. "name settings are back as they were. One switch for all characters; Defaults leaves it alone. Also /ftw anon "
+            .. "or a key (Options > Keybindings).",
+        Get = function() return FTW.GetSaved().anonMode end,
+        Set = FTW.SetAnonymousMode
+    })
+    Check(screenshots, {
+        name = "anonHideChat", label = "Also hide the chat windows", indent = INDENT,
+        tip = "Off: anonymous mode leaves the chat windows alone, so it can stay on while you play or record; the names in the "
+            .. "chat can be read then. On by default, one switch for all characters.",
+        Why = function()
+            return WhyNotAnonymous() or not FTW.GetSaved().anonMode and Needs(ANONYMOUS) or nil
+        end,
+        Get = function() return FTW.GetSaved().anonHideChat end,
+        Set = FTW.SetAnonymousHideChat
+    })
+    EndCard(screenshots)
 end
 
--- Sync every control with the saved settings
+-- Put the shown settings into every control and grey those that do not count now
 local function RefreshSettingsPanel()
-    if not panel then
+    if refreshing then
         return
     end
     refreshing = true
-
-    local db = FTW.GetDB()
-    local enabled = db.enabled
-
-    controls.enabled:SetChecked(enabled)
-
-    for _, radio in ipairs(controls.zoneRadios) do
-        radio:SetChecked(radio.value == db.zoneMode)
-        SetControlEnabled(radio, enabled)
+    for _, control in ipairs(controls) do
+        control.Show()
+        control.Enable(control.Why() == nil)
     end
-    controls.zoneSize:SetValue(db.zoneSize)
-    controls.zoneSize.valueText:SetText(FormatSize(db.zoneSize))
-    SetControlEnabled(controls.zoneSize, enabled and db.zoneMode == "size")
-
-    for _, radio in ipairs(controls.chatRadios) do
-        radio:SetChecked(radio.value == db.chatMode)
-        SetControlEnabled(radio, enabled)
-    end
-    controls.chatSize:SetValue(db.chatSize)
-    controls.chatSize.valueText:SetText(FormatSize(db.chatSize))
-    SetControlEnabled(controls.chatSize, enabled and db.chatMode == "size")
-
-    controls.history:SetChecked(db.chatHistoryArrows)
-    SetControlEnabled(controls.history, enabled)
-
-    local mapScale = db.arrowScale or controls.mapArrowScale:GetValue()
-    controls.mapArrow:SetChecked(db.arrowScale ~= nil)
-    SetControlEnabled(controls.mapArrow, enabled)
-    controls.mapArrowScale:SetValue(mapScale)
-    controls.mapArrowScale.valueText:SetText(FormatScale(FTW.NormalizeNumber("arrowScale", mapScale)))
-    SetControlEnabled(controls.mapArrowScale, enabled and db.arrowScale ~= nil)
-
-    local minimapScale = db.minimapArrowScale or controls.minimapArrowScale:GetValue()
-    controls.minimapArrow:SetChecked(db.minimapArrowScale ~= nil)
-    SetControlEnabled(controls.minimapArrow, enabled)
-    controls.minimapArrowScale:SetValue(minimapScale)
-    controls.minimapArrowScale.valueText:SetText(FormatScale(FTW.NormalizeNumber("minimapArrowScale", minimapScale)))
-    SetControlEnabled(controls.minimapArrowScale, enabled and db.minimapArrowScale ~= nil)
-
-    controls.anon:SetChecked(db.anonMode)
-    SetControlEnabled(controls.anon, enabled)
-    controls.anonNote:SetFontObject(enabled and "GameFontHighlightSmall" or "GameFontDisableSmall")
-
     refreshing = false
 end
 
 -- Build the panel and register it under "Jim's Forever AddOns"
-local function RegisterSettingsPanel()
+function FTW.RegisterSettingsPanel()
     if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterCanvasLayoutSubcategory) then
         return
     end
 
     panel = CreateFrame("Frame", "ForeverTweaksSettingsPanel")
-    -- building the controls sets slider values, which must not change settings
+    -- building the sliders sets their values, which must not change settings
     refreshing = true
+    settings:BuildHeader(panel, NAME)
+    local _, content = settings:CreateBody(panel, NAME .. "Scroll", 4)
+    BuildCards({ content = content, y = -8 })
+    refreshing = false
 
-    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, -16)
-    title:SetText("Forever Tweaks")
-
-    local version = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    version:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
-    version:SetText("v" .. FTW.GetVersion())
-
-    local header = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalMed3")
-    header:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -52)
-    header:SetText("User Settings")
-
-    -- canvas pages get no Blizzard "Defaults" button, so the panel has its own
-    local defaultsButton = CreateFrame("Button", "ForeverTweaksSettingsDefaults", panel, "UIPanelButtonTemplate")
-    defaultsButton:SetSize(110, 22)
-    defaultsButton:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -16)
-    defaultsButton:SetText("Defaults")
-    defaultsButton:SetScript("OnClick", FTW.ResetToDefaults)
-
-    controls.enabled = CreateCheckbox("ForeverTweaksSettingsEnabled", 14, -76, "Enable Forever Tweaks", false, FTW.SetAddonEnabled)
-
-    -- Minimap zone text
-    local zoneHeader = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    zoneHeader:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -114)
-    zoneHeader:SetText("Minimap Zone Text")
-    local function SelectZoneMode(mode)
-        FTW.SetZoneText(mode)
-    end
-    controls.zoneRadios = {
-        CreateRadio("ForeverTweaksSettingsZoneSize", 36, -134, "Custom font size", "size", SelectZoneMode),
-        CreateRadio("ForeverTweaksSettingsZoneHide", 36, -154, "Hide zone text", "hide", SelectZoneMode),
-        CreateRadio("ForeverTweaksSettingsZoneDefault", 36, -174, "Blizzard default", "default", SelectZoneMode)
-    }
-    controls.zoneSize = CreateSlider("ForeverTweaksSettingsZoneSizeSlider", "Font Size", 38, -202, "zoneSize", FormatSize, function(value)
-        FTW.SetZoneText("size", value)
-    end)
-
-    -- Chat input
-    local chatHeader = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    chatHeader:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -240)
-    chatHeader:SetText("Chat Input")
-    local function SelectChatMode(mode)
-        FTW.SetChatInput(mode)
-    end
-    controls.chatRadios = {
-        CreateRadio("ForeverTweaksSettingsChatAuto", 36, -260, "Match chat window font size", "auto", SelectChatMode),
-        CreateRadio("ForeverTweaksSettingsChatSize", 36, -280, "Custom font size", "size", SelectChatMode),
-        CreateRadio("ForeverTweaksSettingsChatDefault", 36, -300, "Blizzard default", "default", SelectChatMode)
-    }
-    controls.chatSize = CreateSlider("ForeverTweaksSettingsChatSizeSlider", "Font Size", 38, -328, "chatSize", FormatSize, function(value)
-        FTW.SetChatInput("size", value)
-    end)
-
-    -- Chat history
-    local historyHeader = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    historyHeader:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -366)
-    historyHeader:SetText("Chat History")
-    controls.history = CreateCheckbox("ForeverTweaksSettingsHistory", 32, -384, "Browse sent messages with Up/Down (without Alt)", true, FTW.SetChatHistoryArrows)
-
-    -- Player arrows
-    local arrowHeader = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    arrowHeader:SetPoint("TOPLEFT", panel, "TOPLEFT", 18, -422)
-    arrowHeader:SetText("Player Arrows")
-
-    controls.mapArrowScale = CreateSlider("ForeverTweaksSettingsMapArrowSlider", "World Map", 38, -470, "arrowScale", FormatScale, function(value)
-        FTW.SetMapArrowScale(value)
-    end)
-    controls.mapArrowScale:SetValue(FTW.DEFAULTS.arrowScale)
-    controls.mapArrow = CreateCheckbox("ForeverTweaksSettingsMapArrow", 32, -440, "Custom world map arrow size", true, function(checked)
-        FTW.SetMapArrowScale(checked and controls.mapArrowScale:GetValue() or nil)
-    end)
-
-    controls.minimapArrowScale = CreateSlider("ForeverTweaksSettingsMinimapArrowSlider", "Minimap", 38, -530, "minimapArrowScale", FormatScale, function(value)
-        FTW.SetMinimapArrowScale(value)
-    end)
-    controls.minimapArrowScale:SetValue(DEFAULT_MINIMAP_ARROW_SCALE)
-    controls.minimapArrow = CreateCheckbox("ForeverTweaksSettingsMinimapArrow", 32, -500, "Bigger minimap arrow (drawn over the default one)", true, function(checked)
-        FTW.SetMinimapArrowScale(checked and controls.minimapArrowScale:GetValue() or nil)
-    end)
-
-    -- Anonymous mode, in a right column: the page has no room left below the player arrows
-    local anonHeader = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    anonHeader:SetPoint("TOPLEFT", panel, "TOPLEFT", 380, -114)
-    anonHeader:SetText("Screenshots")
-    controls.anon = CreateCheckbox("ForeverTweaksSettingsAnonymous", 376, -134, "Anonymous mode (for screenshots)", true, FTW.SetAnonymousMode)
-    local anonNote = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    anonNote:SetPoint("TOPLEFT", panel, "TOPLEFT", 400, -160)
-    anonNote:SetWidth(230)
-    anonNote:SetJustifyH("LEFT")
-    anonNote:SetText("Hides the names of players and their pets (above them, on nameplates, unit frames and tooltips) and the chat windows. Turning it off puts your name settings back. Also /ftw anon.")
-    controls.anonNote = anonNote
-
-    -- optional Settings callbacks: refresh when shown, "Restore All Defaults"
+    -- optional Settings callbacks: refresh when shown, the game's own "Defaults" of all settings
     panel.OnRefresh = RefreshSettingsPanel
-    panel.OnDefault = FTW.ResetToDefaults
+    panel.OnDefault = function() settings:OnGameDefaults() end
     panel:SetScript("OnShow", RefreshSettingsPanel)
 
     local parentPanel = EnsureForeverAddOnsCategory()
     FTW.settingsCategory = Settings.RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, panel, CHILD_CATEGORY_NAME)
     AddOverviewEntry(parentPanel, FTW.settingsCategory)
 
-    refreshing = false
     FTW.RefreshSettingsPanel = RefreshSettingsPanel
+    RefreshSettingsPanel()
 end
 
--- Open this AddOn's settings panel
+-- Open this AddOn's settings panel (/ftw options)
 function FTW.OpenSettings()
     OpenCategory(FTW.settingsCategory)
 end
-
-FTW.RegisterSettingsPanel = RegisterSettingsPanel

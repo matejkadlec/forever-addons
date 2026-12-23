@@ -56,7 +56,8 @@ local function ApplyMinimapArrow()
         minimapArrowFrame.arrow:Hide()
     end
 
-    local scale = FTW.IsAddonEnabled() and FTW.GetDB().minimapArrowScale or nil
+    local db = FTW.GetSettings()
+    local scale = db.enabled and db.minimapArrow and db.minimapArrowScale or nil
     if scale then
         local size = MINIMAP_ARROW_BASE_SIZE * scale
         minimapArrowFrame.arrow:SetSize(size, size)

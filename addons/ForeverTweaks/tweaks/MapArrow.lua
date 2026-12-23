@@ -12,7 +12,8 @@ local function ApplyMapArrow()
         return
     end
 
-    local scale = FTW.IsAddonEnabled() and FTW.GetDB().arrowScale or nil
+    local db = FTW.GetSettings()
+    local scale = db.enabled and db.mapArrow and db.arrowScale or nil
     for pin in map:EnumeratePinsByTemplate("GroupMembersPinTemplate") do
         local provider = pin.dataProvider
         local sizes = provider and provider.GetUnitPinSizesTable and provider:GetUnitPinSizesTable()
