@@ -2939,6 +2939,18 @@ H.test("the signs: hidden answers, no Wing Clip, another player's Aspect unknown
     env.FlushTimers()
     Pass(env, 0.25)
     H.same(LinesNow(env), { TO_MONKEY }, "learned")
+    -- the client can deny a known spell right after the event
+    env.known[WING_CLIP] = nil
+    env.FireEvent("SPELLS_CHANGED")
+    env.C_Timer.After = function(delay, callback) env.again = { delay, callback } end
+    env.FlushTimers()
+    H.eq(env.again and env.again[1], 3, "asked again 3 s later")
+    env.known[WING_CLIP] = true
+    Pass(env, 5)
+    H.same(LinesNow(env), {}, "until then the range is not known")
+    env.again[2]()
+    Pass(env, 0.25)
+    H.same(LinesNow(env), { TO_MONKEY }, "Wing Clip is there again")
 
     _, env = LoadHunter(function(env)
         env.known[ASPECT_MONKEY], env.known[WING_CLIP], env.known[TRUESHOT], env.target = true, true, nil, {}

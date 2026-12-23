@@ -283,7 +283,15 @@ end
 -- Read again; each returns whether the lines can be others now
 local READS = {
     signs = function()
+        local before = rangeSpell
         FindRangeSpell()
+        if before and not rangeSpell then
+            -- the client can deny a known spell for a moment (docs/forever-api-notes.md)
+            C_Timer.After(ns.SPELLS_AGAIN, function()
+                FindRangeSpell()
+                ns.UpdateReminders()
+            end)
+        end
         return true
     end,
     tracking = function()
