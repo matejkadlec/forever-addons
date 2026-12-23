@@ -483,6 +483,10 @@ function FM.UnfreezePick(key)
         end
         if at then pick.frozenBought, pick.boughtAt, pick.boughtIn, pick.boughtOut = got, at, spans, out end
         pick.frozenPos, pick.frozenNeed, pick.frozenSpent, pick.frozenShort, pick.done = nil, nil, nil, nil, nil
+        -- a completed one is a pick of the plan again (FRV-1018), with a place as FM.NumberPicks has it
+        local trade = FM.trade
+        FM.CountPicks(trade)
+        if type(trade.pickSlots) == "number" then trade.pickSlots = math_max(trade.pickSlots, trade.pickPlan) end
     end
     FM.Print(Name(key) .. ": plan unfrozen, it updates with the next plan.")
     Refresh()

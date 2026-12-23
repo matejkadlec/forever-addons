@@ -4870,25 +4870,36 @@ local function Finish(p)
     p.trial, p.cand = nil, nil
 end
 
+-- The plan's number of picks: its rows without those out of scope and the completed ones (FRV-626). Alone for a pick you
+-- unfroze: its gold and Expected wait for the next plan, the number follows the rows at once (FRV-1018)
+function FM.CountPicks(out)
+    local n = 0
+    for _, p in ipairs(out.picks or EMPTY) do
+        if not p.extra and not p.done then n = n + 1 end
+    end
+    out.pickPlan = n
+end
+
 -- The plan's totals for the summary line: its picks, the gold they need, the deposits of their listings (FRV-250) and
 -- the sum of their Expected; a completed pick (FRV-626) is none of them. pickFrozenNeed: the part of the gold your
 -- frozen and accepted picks need (over the budget: the red line under the plan, FRV-627). A unit one pick makes and
 -- another uses counts once (FRV-722, trade/PickLinks.lua); pickLinked: the links they were summed up with
 local function Totals(out)
-    local n, need, frozen, deposits, expected = 0, 0, 0, 0, 0
+    local need, frozen, deposits, expected = 0, 0, 0, 0
     FM.LinksStale()
     local links = FM.PlanLinks(out)
     for _, p in ipairs(out.picks or EMPTY) do
         if not p.extra and not p.done then
             local own, deposit, earns = FM.LinkedTotals(p, links) -- a frozen pick what it still needs (FRV-404)
-            n, need = n + 1, need + own
+            need = need + own
             if p.frozen then frozen = frozen + own end
             deposits = deposits + deposit
             expected = expected + earns
         end
     end
     out.pickLinked = FM.LinksText(links)
-    out.pickPlan, out.pickNeed, out.pickDeposits, out.pickExpected, out.pickFrozenNeed = n, need, deposits, expected, frozen
+    out.pickNeed, out.pickDeposits, out.pickExpected, out.pickFrozenNeed = need, deposits, expected, frozen
+    FM.CountPicks(out)
 end
 FM.PlanTotals = Totals -- a pick taken out of the plan shown (trade/Calc.lua)
 
@@ -6394,22 +6405,30 @@ function FM.FrozenNeeds(list)
         end
         local took = type(p.took) == "table" and p.took or EMPTY
         local stock = type(took.stock) == "table" and took.stock or EMPTY
-        -- of an item: your units its plan set aside, those its crafts left to make need of all they take, the units it
-        -- crafted of it for itself and those it still crafts
+        -- of an item: the units its crafts left to make need of all they take (buys: those its plan buys), those of them it
+        -- still crafts itself, the units its crafts so far took that were not its own, and its own: those of yours its plan
+        -- set aside and those it crafted of it for itself
         local function Uses(key, buys)
-            local own, all, used, mine
-            if made > 0 and links.Uses then own, all, used, mine = links.Uses(p, key, boughtTo) end
+            local own, all, used, mine, others
+            if made > 0 and links.Uses then own, all, used, mine, others = links.Uses(p, key, boughtTo) end
             if own then
                 local m = type(p.mats) == "table" and type(p.mats[key]) == "table" and p.mats[key] or EMPTY
-                return own, math_max(0, all - used), mine, math_max(0, math_floor(tonumber(m.craft) or 0) - mine)
+                return math_max(0, all - used), math_max(0, math_floor(tonumber(m.craft) or 0) - mine), others, own + mine
             end
             own = math_max(0, math_floor(tonumber(stock[key]) or 0))
-            return own, math_ceil(share * (own + buys) - 0.001), 0, 0
+            return math_ceil(share * (own + buys) - 0.001), 0, 0, own
         end
         -- (of these the units that are not there any more; as of an earlier moment nobody knows)
         local function Gone(key)
             local m = not asOf and links.missing[p] and links.missing[p][key]
             return m and m.gone or 0
+        end
+        -- The units of an item it holds back: of its own (own: with those bought for it) what its crafts left need (still) and
+        -- its plan neither buys nor crafts yet (coming). For each unit its crafts took that was not its own (others) one of its
+        -- own is left over, and what is gone is off those too (FRV-1017: off the rest, the plan's own picks used units that
+        -- its crafts need)
+        local function Held(key, still, coming, others, own)
+            return math_max(0, math_min(own, still, still - coming + others) - Gone(key))
         end
         local need = (tonumber(p.invest) or 0) - FM.StationsPaid(p, boughtTo) -- (its station: bought or there, FRV-740)
         local left, seen, keep, spent = {}, {}, {}, {}
@@ -6424,15 +6443,15 @@ function FM.FrozenNeeds(list)
                 sold[e.key] = { n = e.vendor, bought = math_max(0, math_min(e.vendor, bought)) }
             end
         end
-        -- of still units its crafts left need, those it still buys at the vendor: their gold is off the rest's. Returns them
-        -- and what it bought there
+        -- of still units its crafts left need, those it still buys at the vendor: their gold is off the rest's. Returns what
+        -- its plan still buys there and what it bought there
         local function AtVendor(key, still)
             local v = sold[key]
             if not v then return 0, 0 end
             local n = math_max(0, math_min(v.n - v.bought, still))
             local unit = FM.VendorUnit and FM.VendorUnit(key, false) or 0
             need = need - (v.n - n) * unit
-            return n, v.bought
+            return v.n - v.bought, v.bought
         end
         for _, b in ipairs(type(p.buys) == "table" and p.buys or EMPTY) do
             local function Bought(upTo)
@@ -6446,28 +6465,28 @@ function FM.FrozenNeeds(list)
             local planned = math_max(0, math_floor(tonumber(b.ah) or 0))
             local bought = math_max(0, math_min(planned, Bought(boughtTo)))
             local boughtNow = boughtTo and math_max(0, math_min(planned, Bought(nil))) or bought
-            local own, still, mine, craft = Uses(b.key, planned + (sold[b.key] and sold[b.key].n or 0))
+            local still, craft, others, own = Uses(b.key, planned + (sold[b.key] and sold[b.key].n or 0))
             local ah = math_min(planned - bought, still)
             need = need - (planned - ah) * (tonumber(b.top) or 0)
             spent[b.key] = math_max(0, planned - boughtNow - still)
             local vendor, fromVendor = AtVendor(b.key, still - ah)
-            local there = math_max(0, math_min(still - ah - vendor - craft, own + bought + fromVendor + mine) - Gone(b.key))
-            left[#left + 1] = { key = b.key, ah = ah, now = math_min(planned - boughtNow, still), top = b.top, keep = there }
+            left[#left + 1] = { key = b.key, ah = ah, now = math_min(planned - boughtNow, still), top = b.top,
+                keep = Held(b.key, still, planned - bought + vendor + craft, others, own + bought + fromVendor) }
             seen[b.key] = left[#left]
         end
         for k, v in pairs(sold) do
             if not seen[k] then
-                local own, still, mine, craft = Uses(k, v.n)
+                local still, craft, others, own = Uses(k, v.n)
                 local vendor, fromVendor = AtVendor(k, still)
-                keep[k] = math_max(0, math_min(still - vendor - craft, own + fromVendor + mine) - Gone(k))
+                keep[k] = Held(k, still, vendor + craft, others, own + fromVendor)
                 seen[k] = true
             end
         end
         local function Keep(k)
             if type(k) ~= "string" or seen[k] then return end
             seen[k] = true
-            local own, still, mine, craft = Uses(k, 0)
-            keep[k] = math_max(0, math_min(still - craft, own + mine) - Gone(k))
+            local still, craft, others, own = Uses(k, 0)
+            keep[k] = Held(k, still, craft, others, own)
         end
         for k in pairs(stock) do Keep(k) end
         for k, m in pairs(type(p.mats) == "table" and p.mats or EMPTY) do -- what it crafts of one for itself (FRV-737)
@@ -6545,6 +6564,8 @@ function FM.FrozenTake(p)
         apply.stock[k] = math_max(0, math_min(math_floor(n), P.stockLeft[FM.PicksStockKey(k)] or StockOf(k)))
     end
     p.frozenShort, p.frozenLeft, p.frozenKeep = short, nil, nil
+    P.frozenUsed = P.frozenUsed or {} -- (the listings it takes: FM.ReserveLinks gives back those it does not buy)
+    P.frozenUsed[p.key] = apply.used
     local before = {}
     for k, list in pairs(P.taken) do before[k] = #list end
     Apply(apply, p.key, p.frozenPos or 1, p.char)
@@ -6572,22 +6593,42 @@ function FM.SettleLinks(list)
     return links
 end
 
--- The units of yours your frozen picks take from a completed pick, or from what a frozen one crafted since: theirs before
--- the plan's own picks see your stock. What they take joins their entries of P.taken (FM.FrozenTake). list: the picks the
--- links are of: the listings your frozen ones buy again are theirs too (FRV-958; their gold: FM.SettleLinks)
+-- The units of yours your frozen picks take from a completed pick, from what a frozen one crafted since or from what was
+-- bought for one beyond its need (FRV-1017): theirs before the plan's own picks see your stock. What they take joins their
+-- entries of P.taken (FM.FrozenTake). list: the picks the links are of: the listings your frozen ones buy again are theirs
+-- too (FRV-958; their gold: FM.SettleLinks), and those of units given to them are free for the plan's own picks (FRV-1017:
+-- these were priced at the listings after them).
+-- P.linkUnits: the listings a new plan gave back so (back) and the units bought beyond another's need it held (held), each
+-- by pick and item. The links are as of now: a pick made again as of its plan's moment (P.asOf) finds those of its plan,
+-- never more, else what you bought or crafted since would cost it the units or the listings it was planned with
 function FM.ReserveLinks(links, list)
+    local was = P.asOf and (P.linkUnits or EMPTY) or nil
+    local units = { back = {}, held = {} }
+    local function Was(what, pick, key) return ((was[what] or EMPTY)[pick] or EMPTY)[key] or 0 end
+    local function Note(what, pick, key, n)
+        local of = units[what]
+        of[pick] = of[pick] or {}
+        of[pick][key] = (of[pick][key] or 0) + n
+    end
     for _, p in ipairs(list) do
+        local took = P.frozenUsed and P.frozenUsed[p.key] or EMPTY
         for _, b in ipairs(p.frozen and p.frozenNeed and not p.done and type(p.buys) == "table" and p.buys or EMPTY) do
-            local n = FM.BuysAgain(p, b.key, links)
-            if n > 0 then P.used[b.key] = (P.used[b.key] or 0) + n end
+            local most = took[b.key] or 0
+            if was then most = math_min(most, Was("back", p.key, b.key)) end
+            local n = math_max(FM.BuysAgain(p, b.key, links), -most)
+            if n ~= 0 then P.used[b.key] = math_max(0, (P.used[b.key] or 0) + n) end
+            if n < 0 then Note("back", p.key, b.key, -n) end
         end
     end
     for _, l in ipairs(links.list) do
-        if l.to.frozen and not l.stock and l.free > 0 then
+        local free = l.free
+        if was and l.yours then free = math_min(free, Was("held", l.to.key, l.key)) end
+        if l.to.frozen and not l.stock and free > 0 then
             FM.PicksHolder(l.to.char)
             local sk = FM.PicksStockKey(l.key)
-            local n = math_min(l.free, P.stockLeft[sk] or StockOf(l.key))
+            local n = math_min(free, P.stockLeft[sk] or StockOf(l.key))
             if n > 0 then
+                if l.yours then Note("held", l.to.key, l.key, n) end
                 local before = #(P.taken[sk] or EMPTY)
                 Apply({ used = {}, stock = { [l.key] = n }, made = {}, invest = 0, deposit = 0, held = 0 }, l.to.key,
                     l.to.frozenPos or 1, l.to.char)
@@ -6596,6 +6637,7 @@ function FM.ReserveLinks(links, list)
             end
         end
     end
+    if not was then P.linkUnits = (next(units.back) or next(units.held)) and units or nil end
 end
 
 ---------------------------------------------------------------- how many picks (FRV-268)
@@ -6819,6 +6861,7 @@ local function StartPass(ctx)
     -- now, less what was bought of it since, OwnedOf)
     if type(ctx.owned) == "table" then P.owned = ctx.owned end
     P.asOf = type(ctx.asOf) == "number" and ctx.asOf or nil
+    P.linkUnits = P.asOf and type(ctx.linkUnits) == "table" and ctx.linkUnits or nil -- (FM.ReserveLinks)
     -- the craft picks an automatic plan carries over (FRV-104, FM.PickCarry), with what you crafted of each since (as of
     -- the plan's moment for a plan made again: the crafts after it are its progress)
     if type(ctx.carry) == "table" then
@@ -7931,10 +7974,14 @@ function FM.PlanPass(out, ctx)
     local function OwnGold()
         local kept, keptGold = 0, 0
         P.perPick = P.budget
-        -- the set picks as Reserve will read them (FRV-889): after your frozen picks took what they still need
+        local taking = Taking()
+        local links = FM.PickLinks(taking, P.noStock, P.ownStock ~= true)
+        -- the set picks as Reserve will read them (FRV-889): after your frozen picks took what they still need, with the
+        -- listings they buy again and the units other picks give them (FRV-1019), as Begin takes them
         if setIn[1] then
             local snap = Snap()
             for _, p in ipairs(frozenIn) do FM.FrozenTake(setmetatable({}, { __index = p })) end
+            FM.ReserveLinks(links, frozenIn)
             local need, needGold = SetsNeed()
             Back(snap)
             for i = 1, #setIn do kept, keptGold = kept + need[i], keptGold + needGold[i] end
@@ -7945,8 +7992,7 @@ function FM.PlanPass(out, ctx)
             keptGold = keptGold + (p.frozenNeed or 0) + math_max(0, p.deposit or 0)
         end
         -- with what the links save them and what they buy again (FRV-958), as Settle counts it once they took theirs
-        local taking = Taking()
-        local gold, deposits = FM.LinkSaved(FM.PickLinks(taking, P.noStock, P.ownStock ~= true), taking)
+        local gold, deposits = FM.LinkSaved(links, taking)
         return kept - gold, keptGold - gold - deposits
     end
     -- The stations of a plan whose number of picks is given (FRV-952; ChooseCount chooses them with a dynamic one). A later
@@ -8803,6 +8849,7 @@ function FM.PlanPass(out, ctx)
         out.pickSoldBack = FM.PicksSoldBack(picks)
         -- your bags and bank as this plan read them, for the plan made again after an edit (FRV-154, FRV-188)
         out.pickOwned = P.owned
+        out.pickLinkUnits = P.linkUnits -- and what its frozen picks' links held and gave back (FM.ReserveLinks, FRV-1017)
         Totals(out) -- the plan's totals for the summary line: its picks, the gold it needs, the sum of its Expected
         out.pickLevels = levels
         out.pickBudget = P.budget
