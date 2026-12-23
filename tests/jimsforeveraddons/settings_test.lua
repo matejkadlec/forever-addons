@@ -31,6 +31,7 @@ local function AddWidgets(env)
                 hook(...)
             end
         end
+        function frame:IsVisible() return self.shown == true end
         function frame:SetHeight(height) self.height = height end
         function frame:SetupMenu(fill) self.fill = fill end
         function frame:OverrideText(text) self.choice = text end
@@ -264,6 +265,15 @@ H.test("Defaults asks, names the set and the number, leaves the switch, and Undo
     ClickLink(env, LinkOf(env.printed[#env.printed - 1]))
     H.eq(saved.width, 350, "the last one does")
 
+    -- the question open twice and accepted twice (FRV-959)
+    settings:AskReset()
+    local first = env.popup.callback
+    settings:AskReset()
+    first()
+    env.popup.callback()
+    ClickLink(env, LinkOf(env.printed[#env.printed]))
+    H.eq(saved.width, 350, "the second answer resets nothing more, Undo still works")
+
     settings:ResetSet("*")
     env.popup = nil
     settings:AskReset()
@@ -356,6 +366,11 @@ H.test("Settings for: the list, a set made after a question, the orange line, Re
     H.eq(saved.characters[HUNTER].width, 100, "asks first")
     env.popup.callback()
     H.eq(saved.characters[HUNTER], nil, "removed")
+    settings:Pick(HUNTER)
+    page:Hide()
+    env.popup.callback()
+    H.same({ saved.characters[HUNTER] ~= nil, settings:GetShownKey() }, { true, PALADIN },
+        "Create after the page was closed: made, the page opens on the set in use (FRV-959)")
     H.eq(header.dropdown.choice, PALADIN, "the page is back on the set in use")
 end)
 

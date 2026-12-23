@@ -1,5 +1,9 @@
 # Changelog: Forever Craft Queue
 
+## 1.7.4
+
+- Internal: preparation for moving settings between characters, nothing changes in the game
+
 ## 1.7.3
 
 - Internal: preparation for settings per character, nothing changes in the game
