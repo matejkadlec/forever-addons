@@ -8,7 +8,8 @@ local Stubs = require("wow_stubs")
 -- the login line and /ftw anon. Whether the live client draws and hides this the same way is the in-game test's job.
 
 local FOLDER = "addons/ForeverTweaks"
-local FILES = { "JimsForeverAddOns.lua", "core/Core.lua", "tweaks/AnonymousMode.lua", "core/SlashCommands.lua" }
+local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "core/Core.lua", "core/SettingsList.lua",
+    "tweaks/AnonymousMode.lua", "core/SlashCommands.lua", "ForeverTweaks.lua" }
 
 local PLAYER_GUID = "Player-6842-00CB83C3"
 local ALT_GUID = "Player-6842-00AA1111"
@@ -343,7 +344,7 @@ H.test("a CVar the game refuses is not saved and is reported", function()
     H.same(env.cvars, ClientCVars(), "the others restored")
 end)
 
-H.test("Defaults and /ftw off restore the name settings, /ftw on hides them again", function()
+H.test("/ftw off restores the name settings, /ftw on hides them again, Defaults leave the mode alone", function()
     local ns, env = Load()
     ns.SetAnonymousMode(true)
     ns.SetAddonEnabled(false)
@@ -352,10 +353,15 @@ H.test("Defaults and /ftw off restore the name settings, /ftw on hides them agai
     ns.SetAddonEnabled(true)
     H.eq(env.cvars.UnitNameOwn, "0", "hidden again after /ftw on")
 
-    ns.ResetToDefaults()
-    H.eq(env.ForeverTweaksDB.anonMode, false, "Defaults turn the mode off")
-    H.same(env.cvars, ClientCVars(), "Defaults restore the CVars (their saved values survive the reset)")
-    H.eq(env.ForeverTweaksDB.anonCVars, nil, "nothing left saved")
+    -- one switch for all characters, no part of the settings that Defaults resets (FRV-580)
+    local saved = Copy(env.ForeverTweaksDB.anonCVars)
+    ns.SetOption("zoneSize", 20)
+    ns.settings:OnGameDefaults()
+    H.eq(ns.GetSettings().zoneSize, 14, "Defaults reset the settings")
+    H.eq(env.ForeverTweaksDB.anonMode, true, "the mode stays on")
+    H.same(env.ForeverTweaksDB.anonCVars, saved, "the saved CVars are untouched")
+    ns.SetAnonymousMode(false)
+    H.same(env.cvars, ClientCVars(), "and still come back exactly")
 end)
 
 H.test("saved CVar values of an unknown shape are cleaned at load", function()
@@ -460,6 +466,56 @@ H.test("the chat windows hide and come back, undocked tabs too", function()
     H.eq(env.ChatFrame2Tab:IsShown(), true, "undocked tab back")
 end)
 
+H.test("with \"Also hide the chat windows\" off the names hide and the chat stays (FRV-590)", function()
+    local ns, env = Load()
+    H.eq(env.ForeverTweaksDB.anonHideChat, true, "on by default")
+    ns.SetAnonymousHideChat(false)
+    ns.SetAnonymousMode(true)
+    H.eq(env.cvars.UnitNameOwn, "0", "name CVars hidden")
+    H.eq(env.PlayerFrame.name.alpha, 0, "the player frame's name hidden")
+    H.eq(env.preCalls[2](env.GameTooltip, { type = 2, guid = OTHER_PLAYER_GUID }), true, "player tooltips hidden")
+    H.same({ env.ChatFrame1.alpha, env.ChatFrame2.alpha, env.GeneralDockManager.alpha, env.ChatFrame2Tab:IsShown() },
+        { 1, 1, 1, true }, "the chat stays")
+    H.eq(#Printed(env, "Anonymous mode on: player and pet names and player tooltips are hidden, the chat windows stay."), 1,
+        "on line")
+    H.eq(env.JimsForeverAddOns:GetLoginLine("ForeverTweaks"),
+        "|cFFFF8000Forever Tweaks: anonymous mode is on (names and player tooltips hidden), /ftw anon off turns it off|r",
+        "login line")
+
+    -- switched while the mode is on
+    ns.SetAnonymousHideChat(true)
+    H.same({ env.ChatFrame1.alpha, env.ChatFrame2Tab:IsShown() }, { 0, false }, "ticked: the chat hides at once")
+    ns.SetAnonymousHideChat(false)
+    H.same({ env.ChatFrame1.alpha, env.ChatFrame2Tab:IsShown() }, { 1, true }, "unticked: it is back at once")
+    env.ChatFrame2Tab.hooks.OnShow(env.ChatFrame2Tab)
+    H.eq(env.ChatFrame2Tab:IsShown(), true, "a tab Blizzard shows again stays shown")
+
+    ns.SetAnonymousMode(false)
+    H.same(env.cvars, ClientCVars(), "the name CVars come back exactly")
+    H.eq(env.ForeverTweaksDB.anonHideChat, false, "the box keeps its value while the mode is off")
+    H.eq(#Printed(env, "Anonymous mode off: names and tooltips are back, your name settings are restored."), 1, "off line")
+    local _, env2 = Load({ db = { anonHideChat = "bad" } })
+    H.eq(env2.ForeverTweaksDB.anonHideChat, true, "a value of another kind gets the default")
+end)
+
+H.test("the key binding does what /ftw anon does, also in a fight", function()
+    local ns, env = Load()
+    env.ForeverTweaks_ToggleAnonymousMode()
+    H.eq(env.cvars.UnitNameOwn, "0", "on")
+    H.eq(#Printed(env, "Anonymous mode on:"), 1, "the same answer")
+    env.combat = true
+    env.ForeverTweaks_ToggleAnonymousMode()
+    H.eq(env.ForeverTweaksDB.anonMode, false, "off")
+    H.eq(env.cvars.UnitNameOwn, "0", "the CVars wait for the end of the fight")
+    H.eq(#Printed(env, "The name settings change when combat ends."), 1, "and the chat says so")
+    env.combat = false
+    ns.OnCombatEndedAnonymousMode()
+    H.same(env.cvars, ClientCVars(), "restored after it")
+    local file = assert(io.open(FOLDER .. "/Bindings.xml")):read("*a")
+    H.eq(file:find("ForeverTweaks_ToggleAnonymousMode();", 1, true) ~= nil, true, "Bindings.xml calls it")
+    H.eq(env["BINDING_NAME_" .. file:match('Binding name="([%u_]+)"')], "Toggle anonymous mode", "its name in the keybindings")
+end)
+
 H.test("the login line warns in orange while the mode is on", function()
     local ns, env = Load()
     local JFA = env.JimsForeverAddOns
@@ -488,7 +544,7 @@ H.test("/ftw anon toggles, takes on, off and status, and rejects anything else",
     H.eq(#Printed(env, "Anonymous mode off: names, chat and tooltips are back, your name settings are restored."), 1,
         "off line")
     ftw("anon maybe")
-    H.eq(#Printed(env, "Failed to execute command. Invalid value 'maybe' for 'anon' (expected on, off or status)"), 1,
+    H.eq(#Printed(env, "Failed to execute command. Invalid value 'maybe' for 'anon' (expected on or off)"), 1,
         "invalid value")
     ftw("anon on off")
     H.eq(#Printed(env, "Wrong number of arguments for 'anon' (expected 0-1)"), 1, "too many arguments")
@@ -496,6 +552,6 @@ H.test("/ftw anon toggles, takes on, off and status, and rejects anything else",
     ns.SetAddonEnabled(false)
     ftw("anon on")
     H.eq(#Printed(env, "Anonymous mode set to on"), 1, "set while disabled")
-    H.eq(#Printed(env, "ForeverTweaks is disabled, the change applies after /ftw on."), 1, "disabled notice")
+    H.eq(#Printed(env, "Forever Tweaks is disabled, the change applies after /ftw on."), 1, "disabled notice")
     H.eq(env.cvars.UnitNameOwn, "1", "nothing hidden while disabled")
 end)

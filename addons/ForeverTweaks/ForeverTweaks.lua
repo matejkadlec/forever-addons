@@ -2,6 +2,12 @@ local addonName, FTW = ...
 
 -- Main event handling: load saved settings, register UI + slash commands, apply tweaks
 
+-- The key binding (Bindings.xml) does what /ftw anon does, with the same answer in the chat
+BINDING_NAME_FOREVERTWEAKS_ANONYMOUS = "Toggle anonymous mode"
+function ForeverTweaks_ToggleAnonymousMode()
+    SlashCmdList["FTW"]("anon")
+end
+
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -20,6 +26,7 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         FTW.RegisterSettingsPanel()
     elseif event == "PLAYER_ENTERING_WORLD" then
         -- Blizzard frames (minimap, chat, map pins) exist now, apply everything
+        FTW.isInWorld = true
         FTW.ApplyAll()
     elseif event == "PLAYER_REGEN_DISABLED" then
         -- last moment before combat lockdown to remove the Up/Down chat bindings

@@ -37,7 +37,7 @@ end
 
 -- Whether the Up/Down history feature should be active right now
 local function IsHistoryEnabled()
-    return FTW.IsAddonEnabled() and FTW.GetDB().chatHistoryArrows
+    return FTW.IsAddonEnabled() and FTW.GetSettings().chatHistoryArrows
 end
 
 -- Store a sent line (called after Blizzard's AddHistoryLine)
@@ -169,7 +169,7 @@ function FTW.OnCombatEndedChatHistory()
     end
 end
 
--- Debug information for /ftw history status
+-- For /ftw debug
 function FTW.GetChatHistoryStatus()
     return #chatHistory, overridesActive, InCombatLockdown()
 end

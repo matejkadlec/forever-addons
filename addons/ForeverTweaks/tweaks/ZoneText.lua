@@ -20,7 +20,7 @@ local function GetEffectiveMode()
     if not FTW.IsAddonEnabled() then
         return "default"
     end
-    return FTW.GetDB().zoneMode
+    return FTW.GetSettings().zoneMode
 end
 
 local function ApplyZoneText()
@@ -54,7 +54,7 @@ local function ApplyZoneText()
             end
             zoneHiddenByUs = false
         end
-        local size = (mode == "size") and FTW.GetDB().zoneSize or originalZoneFont.size
+        local size = (mode == "size") and FTW.GetSettings().zoneSize or originalZoneFont.size
         if originalZoneFont.font and size then
             text:SetFont(originalZoneFont.font, size, originalZoneFont.flags)
         end

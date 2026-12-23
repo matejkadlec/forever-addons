@@ -63,7 +63,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `Show minimap button` on the overview page hides or shows it (on by default, one setting for all the AddOns)
   - Settings cannot be opened in combat: a chat message says so instead
 - **One login line** in place of a "loaded" line per AddOn: `[JFA] Jim's Forever AddOns: 5 loaded [versions]`, or with a single AddOn its name and version (`[JFA] Jim's Forever AddOns: ForeverTweaks v1.8.0 loaded`); click `[versions]` to list every AddOn with its version. ForeverMarket adds one line of its own right under it: `[FM] Forever Marketplace: press U to open the marketplace, Y to open the sniper window`, with the keys you bound
-- **Settings per character**, so far in Forever Spell Timers and Forever PvP Gearing, the other AddOns follow: `Settings for` at the top of the settings page picks whose settings you see and change
+- **Settings per character**, so far in Forever Spell Timers, Forever PvP Gearing and Forever Tweaks, the other AddOns follow: `Settings for` at the top of the settings page picks whose settings you see and change
   - At first every character uses the settings of `All characters`. Pick a character to give it its own, which start as a copy; `Remove ...'s settings` in the same list takes them away again
   - An orange line says so while you edit other settings than the ones your character uses
   - `Defaults` asks first, resets only the settings shown and never switches the AddOn on or off; `[Undo]` in the chat brings back the last reset until the next `/reload`
@@ -82,9 +82,12 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - Works through temporary key bindings while the chat input has focus; not available when chat is opened in combat
 - World map player arrow scale (0.3 - 2)
 - Bigger minimap player arrow (1 - 3)
+  - Both arrows keep their size in the settings while they are switched off
   - Forever has no API to resize the built-in arrow, so a bigger arrow is drawn on top of it; it cannot be made smaller
-- Anonymous mode for screenshots (`/ftw anon` or the `Anonymous mode (for screenshots)` checkbox): hides the names of players and their pets everywhere and the chat windows, so nobody can be recognized on a screenshot; NPC names stay
+- Anonymous mode for screenshots (`/ftw anon`, the `Anonymous mode (for screenshots)` checkbox, or a key you bind to `Toggle anonymous mode` in `Options -> Keybindings -> Jim's Forever AddOns`): hides the names of players and their pets everywhere and the chat windows, so nobody can be recognized on a screenshot; NPC names stay
   - Hides the names above players and pets (yours too, with guild names), friendly player nameplates and the names on enemy player nameplates (Blizzard's and Plater's), the names in the player, pet, target, target-of-target, focus and party frames, tooltips of players, their pets and corpses, and the chat windows with their tabs and input
+  - `Also hide the chat windows` (on by default): switch it off and the chat stays while the names are hidden, for playing or recording; the names in the chat can be read then
+  - One switch for all your characters, also when they have settings of their own; `Defaults` leaves it alone
   - Turning it off puts back your own name settings exactly as they were (for example "My name" on), also after a `/reload`, a relog or a crash with the mode on; settings that WoW keeps per character are restored for each character
   - While it is on, the login line reminds you in orange; in combat the name settings change only when the fight ends (the chat says so), everything else changes at once
 - Slash commands (`/ftw`):
@@ -92,12 +95,14 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - `/ftw on` and `/ftw off` enable/disable all tweaks without reloading the UI (`off` restores Blizzard defaults)
   - `/ftw zone <8-24|hide|default>`
   - `/ftw chat <8-24|auto|default>`
-  - `/ftw history <on|off|status>`
-  - `/ftw arrow map <0.3-2|default>`, `/ftw arrow minimap <1-3|default>`, `/ftw arrow status`
-  - `/ftw anon` turns the anonymous mode on or off, `/ftw anon on|off` sets it, `/ftw anon status` shows it
+  - `/ftw history <on|off>`
+  - `/ftw arrow map <0.3-2|default>`, `/ftw arrow minimap <1-3|default>`
+  - `/ftw anon` turns the anonymous mode on or off, `/ftw anon on|off` sets it
+  - `/ftw options` opens the settings
+  - `/ftw debug` prints the state of the chat history, the player arrows and the anonymous mode
   - `/ftw help` shows help
   - Values are rounded to the settings panel steps (font sizes to whole numbers, map arrow to 0.05, minimap arrow to 0.1)
-- Settings panel: `Jim's Forever AddOns -> Tweaks` with every option above and a `Defaults` button
+- Settings panel: `Jim's Forever AddOns -> Tweaks` with every option above, a tooltip on each, for all characters or [per character](#shared-by-all-minimap-button-and-jfa), with `Defaults`, `Import` and `Export`
 
 ### ForeverTrackingAid
 
