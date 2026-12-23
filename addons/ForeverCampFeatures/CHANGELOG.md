@@ -1,5 +1,10 @@
 # Changelog: Forever Camp Features
 
+## 1.8.11
+
+- Pointing at a player or a pet that is named like a camp feature ("Iron Oven", a pet "Loom") no longer alerts you
+- A camp feature at a city's gate or a zone's border that you see from one side and walk up to on the other alerts once and has one waypoint, at its exact place
+
 ## 1.8.10
 
 - Another player's camp feature you stand at no longer alerts you as a new one in the moment its 15 minutes end, no longer stays in the list and on the map for 15 more minutes, and is no longer sent to the other players as seen just now

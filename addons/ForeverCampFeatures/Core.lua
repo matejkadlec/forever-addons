@@ -213,9 +213,10 @@ function ns.IsForgotten(entry, now)
     return entry.expires + (entry.kind == "p" and ns.FINISHED_GRACE or 0) <= now
 end
 
--- True when a find may belong to this entry (same object and map). Your own placement has an entry of its own, never
--- one with someone else's object (FRV-654): it joins only your earlier one, and a placement others report joins yours
--- only at the same time (your own report coming back). A finished one takes no other placement: that is a new object
+-- True when a find of the same object may belong to this entry, once it is close enough (FindEntry). Your own placement
+-- has an entry of its own, never one with someone else's object (FRV-654): it joins only your earlier one, and a
+-- placement others report joins yours only at the same time (your own report coming back). A finished one takes no
+-- other placement: that is a new object
 local function MayMerge(entry, find, now)
     if find.kind == "p" and ns.IsFinished(entry, now) then
         return math_abs(find.time - entry.time) <= ns.SAME_PLACEMENT
@@ -229,26 +230,53 @@ local function MayMerge(entry, find, now)
     return true
 end
 
--- The entry of the same object close enough to this find, or nil; sizeOf(map) returns the map's size in yards. One
--- of your own placements goes first (the nearest of them), so your object seen again is never taken for another one.
+-- Yards between two finds on different maps, nil where the client gives no world position for one of them or they are
+-- on different continents; worldOf(map, x, y) returns the continent and the place on it in yards
+local function WorldDistance(a, b, worldOf)
+    if not worldOf then
+        return nil
+    end
+    local continentA, ax, ay = worldOf(a.map, a.x, a.y)
+    if not continentA then
+        return nil
+    end
+    local continentB, bx, by = worldOf(b.map, b.x, b.y)
+    if continentA ~= continentB then
+        return nil
+    end
+    return math_sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay))
+end
+
+-- The entry of the same object close enough to this find, or nil; sizeOf(map) returns the map's size in yards. The
+-- map under your feet changes within a few steps at a border or a city's gate, so an entry on another map is compared
+-- in the world (WorldDistance, FRV-1009); one on the find's own map goes before it. One of your own placements goes
+-- first (the nearest of them), so your object seen again is never taken for another one.
 -- A finished one (at now) goes after the placements that stand, whose place and time no sighting changes, and before
 -- an object only seen, which its last sighting would move and keep alive
-function ns.FindEntry(list, find, sizeOf, now)
+function ns.FindEntry(list, find, sizeOf, now, worldOf)
     local width, height
     if sizeOf then
         width, height = sizeOf(find.map)
     end
     local other, own, ownDistance, finished
     for _, entry in ipairs(list) do
-        if entry.key == find.key and entry.map == find.map and MayMerge(entry, find, now) then
+        if entry.key == find.key and MayMerge(entry, find, now) then
             local hover = entry.source == ns.SOURCE_HOVER or find.source == ns.SOURCE_HOVER
             local limit = hover and ns.HOVER_MERGE_RADIUS or ns.MERGE_RADIUS
-            local distance = ns.Distance(entry.x, entry.y, find.x, find.y, width, height)
+            local sameMap = entry.map == find.map
+            local distance
+            if sameMap then
+                distance = ns.Distance(entry.x, entry.y, find.x, find.y, width, height)
+            else
+                distance = WorldDistance(entry, find, worldOf)
+            end
             if distance and distance <= limit then
                 if ns.IsFinished(entry, now) then
                     finished = finished or entry
                 elseif not entry.owner then
-                    other = other or entry
+                    if not other or (sameMap and other.map ~= find.map) then
+                        other = entry
+                    end
                 elseif not own or distance < ownDistance then
                     own, ownDistance = entry, distance
                 end
@@ -265,10 +293,11 @@ end
 -- the entry of the same object; returns the entry, true when it is a new one, and true when the find's placement time
 -- became the entry's (a new object in a known spot). A placement time is exact, a sighting only says the object stood
 -- there then, so it lasts at most its lifetime from the latest sighting. now is the time of the call (the find's own
--- when nil, as for a sighting); a find of a finished placement changes nothing
-function ns.AddFind(list, find, duration, sizeOf, now)
+-- when nil, as for a sighting); a find of a finished placement changes nothing. worldOf compares finds of different
+-- maps (ns.FindEntry; without it they never meet)
+function ns.AddFind(list, find, duration, sizeOf, now, worldOf)
     now = now or find.time
-    local entry = ns.FindEntry(list, find, sizeOf, now)
+    local entry = ns.FindEntry(list, find, sizeOf, now, worldOf)
     if not entry then
         entry = {
             key = find.key,
@@ -292,7 +321,7 @@ function ns.AddFind(list, find, duration, sizeOf, now)
     if find.kind == "p" then
         if find.owner then
             -- you placed it again: the new one's place and time
-            entry.x, entry.y = find.x, find.y
+            entry.map, entry.x, entry.y = find.map, find.x, find.y
             entry.time = find.time
             entry.expires = find.time + duration
             placed = true
@@ -307,10 +336,13 @@ function ns.AddFind(list, find, duration, sizeOf, now)
         entry.time = find.time
         entry.expires = find.time + duration
     end
-    -- an exact place replaces where you stood when you saw it
     if entry.source == ns.SOURCE_HOVER and find.source ~= ns.SOURCE_HOVER then
-        entry.x, entry.y = find.x, find.y
+        -- an exact place replaces where you stood when you saw it
+        entry.map, entry.x, entry.y = find.map, find.x, find.y
         entry.source = find.source
+    elseif entry.map ~= find.map and find.source == ns.SOURCE_RANGE then
+        -- you are at it, on the other map: it belongs to the zone you are in (its list, the arrow)
+        entry.map, entry.x, entry.y = find.map, find.x, find.y
     end
     return entry, false, placed
 end
@@ -331,11 +363,12 @@ function ns.Prune(list, now)
 end
 
 -- The entries of one map that have not alerted yet, marked as alerted; isShown(entry), when given, leaves out
--- the entries the settings hide now (they stay unmarked and alert once they are shown again)
-function ns.TakeAlerts(list, map, isShown)
+-- the entries the settings hide now (they stay unmarked and alert once they are shown again). across, when given, is
+-- an entry just over the border of this map, which alerts too
+function ns.TakeAlerts(list, map, isShown, across)
     local due = {}
     for _, entry in ipairs(list) do
-        if entry.map == map and not entry.alerted and (not isShown or isShown(entry)) then
+        if (entry.map == map or entry == across) and not entry.alerted and (not isShown or isShown(entry)) then
             entry.alerted = true
             due[#due + 1] = entry
         end
