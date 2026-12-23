@@ -507,10 +507,17 @@ local function FollowSelection(current, snapshot, last, outcome, gone)
         return
     end
     local take = outcome == "success" and last or gone[1]
+    local kept = true
     if take and take.entry then
-        ns.FollowSelected(selection, take, snapshot)
+        kept = ns.FollowSelected(selection, take, snapshot) or take.empties
     end
+    local count = #selection
     ns.PruneSelection(selection, snapshot.mails)
+    -- (a selected mail that is not found again after a new list: the line says so)
+    if current.newList and not (kept and #selection == count) then
+        current.lost = true
+    end
+    current.newList = nil
 end
 
 local OnUpdate
@@ -565,12 +572,15 @@ local function FollowList(current, snapshot, signals)
     end
     if current.mode == "selected" then
         -- (its mails were all in the list before)
+        current.newList, current.lost = true, current.lost or new.lost
         current.unclear = current.unclear or new.unclear
         return true
     end
     local waiting = ns.Waiting({ mails = new.fresh or snapshot.mails }, current.mode, nil, current.kinds).mails
     if new.fresh then
+        -- (those pushed out wait on the server again)
         current.startMails = current.startMails + waiting
+            - ns.Waiting({ mails = new.out }, current.mode, nil, current.kinds).mails
     else
         current.startMails = math_max(current.startMails, current.mails + waiting)
     end
@@ -1081,6 +1091,8 @@ OnUpdate = function()
         end
         if step.action == "bags" or again == "bags" then
             Finish("bags")
+        elseif run.lost then
+            Finish("list")
         elseif not run.lastList and ns.ShouldWait(snapshot, run.refresh) then
             StartWait(snapshot, now)
         else

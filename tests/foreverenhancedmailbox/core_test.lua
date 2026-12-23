@@ -1323,6 +1323,53 @@ H.test("a new mail that looks like the ticked one after its take, which the inbo
     end
 end)
 
+H.test("a new list that pushes the lowest mails out: they are no sign of a take, nothing is remembered of them", function()
+    local X, D = { "B", 100, days = 7000 }, { "D", 100 }
+    -- A's money taken, two new mails, X (it looks like B) and D pushed out
+    local before = Reading({ A, B, C, { "E", 100 }, X, D }, 8)
+    local now = Reading({ { "New", 100, days = -9 }, { "A", 100, days = -9 }, { "B", 100, days = 60 }, { "C", 100, days = 60 },
+        { "E", 100, days = 60 } }, 9)
+    local run = OpenTake(before, 1)
+    run.gave = { { place = 2, group = "b" }, { place = 5, group = "x" } }
+    local kept, gone = ns.Identity(before.mails[3]), ns.Identity(before.mails[5])
+    local selection = { kept, gone }
+    local new = ns.NewList(run, before, now, selection, true)
+    H.eq(#new.fresh, 2, "the new mails")
+    H.eq(#new.out, 1, "the mail pushed out that gave nothing yet")
+    H.eq(new.unclear, nil, "clear")
+    H.eq(new.lost, true, "a selected one is lost")
+    H.eq(#selection, 1, "and no longer selected")
+    H.eq(selection[1], kept, "the other one stays")
+    H.eq(kept.place, 5, "its place")
+    H.eq(run.gave[1].place, 4, "the place of a mail that gave")
+    H.eq(run.gave[2].place, 7, "that of one pushed out: it comes back below the five shown ones and D's place before it")
+    H.eq(run.last.place, 3, "the take's place")
+    H.eq(run.last.holding, 6, "holding: six, two came, two went")
+    H.eq(ns.Outcome(run.last, ns.ListTargets(now), now, {}), "success", "the target left by the take")
+end)
+
+H.test("few mails that look like the ones before do not prove that the others were pushed out", function()
+    local before = Reading({ A, B, C, { "D", 100 } }, 6)
+    local new = ns.NewList(OpenTake(before, 2), before, Reading({ { "E", 100, days = -9 }, { "F", 100, days = -9 }, { "G", 100, days = -9 },
+        { "A", 100, days = 60 } }, 9), {}, true)
+    H.eq(new.fresh, nil, "not known which are new")
+    H.eq(new.unclear, true, "unclear")
+end)
+
+H.test("a new list without more mails or fewer on the server that does not fit: unclear, not overlooked", function()
+    -- only the days left tell that it is new; C was taken by hand
+    local before = Reading({ A, B, C }, 5)
+    local now = Reading({ { "New", 100, days = -9 }, { "A", 100, days = 60 }, { "B", 100, days = 90 } }, 5)
+    H.eq(ns.NewList(OpenTake(before, 1), before, now, {}, false).unclear, true, "unclear")
+end)
+
+H.test("a new list of lookalikes that hides the new ones, as many as before: unclear", function()
+    -- three sales alike but for their time: two new on top, the last two pushed out
+    local before = Reading({ { "A", 100 }, { "A", 100, days = 200 }, { "A", 100, days = 500 } }, 4)
+    local now = Reading({ { "A", 100, days = -900 }, { "A", 100, days = -300 }, { "A", 100, days = 90 } }, 6)
+    H.eq(ns.NewList(ns.NewRun("selected"), before, now, {}, false).unclear, true, "unclear")
+end)
+
 H.test("a new list that does not fit the one before: the confirmed take counts, the places are forgotten", function()
     local before = Reading({ A, B, C }, 5)
     -- A's money taken, C taken by hand, two new mails

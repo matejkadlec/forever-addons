@@ -2678,9 +2678,95 @@ H.test("Collect selected: a new mail that cannot be told from a ticked one stops
     env.DeliverList()
     Run(ns, env)
     for _, take in ipairs(seen.takes) do H.eq(take.mail ~= new, true, "the new mail is not touched") end
-    H.same(Summaries(env), { "[FEM] Collected 1s and 3 items from 1 of 2 selected mails, stopped: a new inbox list came with "
-        .. "mails that look like the selected ones, 3 items in 1 selected mail are left. The money of 1 selected "
+    H.same(Summaries(env), { "[FEM] Collected 1s and 3 items from 1 of 2 selected mails, stopped: a new inbox list came in "
+        .. "which not every selected mail could be told for sure, 3 items in 1 selected mail are left. The money of 1 selected "
         .. "mail could not be taken: the server refused." }, "chat")
+end)
+
+-- A list for an inbox that shows so many mails when it is full: the new mails come on top and push the lowest ones back to
+-- the server, or the server fills it up; the days left step down by these seconds
+local function PushList(env, new, seconds, full)
+    for _, mail in ipairs(env.mails) do mail.days = mail.days - seconds / 86400 end
+    for i = #new, 1, -1 do table.insert(env.mails, 1, new[i]) end
+    while #env.mails > full do table.insert(env.serverQueue, 1, table.remove(env.mails)) end
+    while #env.mails < full and env.serverQueue[1] do env.mails[#env.mails + 1] = table.remove(env.serverQueue, 1) end
+    env.FireEvent("MAIL_INBOX_UPDATE")
+end
+
+H.test("a new list that pushes the lowest mails out of a full inbox: every take counts once", function()
+    for _, seconds in ipairs({ 90, 1500 }) do
+        for frames = 1, 40, 3 do
+            for _, name in ipairs({ "gold", "all" }) do
+                -- sent some seconds apart, else all alike
+                local function Alike(count, from)
+                    local mails = name == "gold" and Sales(count) or Parcels(count)
+                    for i, mail in ipairs(mails) do mail.days = from - i * i / 86400 end
+                    return mails
+                end
+                local ns, env, seen = Load({ free = 80, mails = Alike(10, 28), serverQueue = Alike(3, 27) })
+                env.canCheck, env.checkSeconds = true, 0
+                ns.Start(name)
+                Run(ns, env, frames * 0.05)
+                PushList(env, Alike(2, 29), seconds, 10)
+                Run(ns, env, 60)
+                H.same(Summaries(env), { "[FEM] Collected " .. (name == "gold" and "7g 50s" or "15s and 45 items")
+                    .. " from 15 mails in " .. 2 + #seen.checks .. " inbox lists." }, string.format("%s, after %.2f s, %d s later", name, frames * 0.05, seconds))
+            end
+        end
+    end
+end)
+
+H.test("Collect selected: mails pushed out by a new list move no tick, and a ticked one among them is named", function()
+    -- (the run takes two mails: it is over after 0.75 s)
+    for frames = 1, 14 do
+        for _, last in ipairs({ 3, 6 }) do
+            -- 1 and 3 (or the last one) are ticked, 2 and 5 are twins of 3 and 6 sent as long before as the list is old
+            local mails = Sales(6)
+            for i, mail in ipairs(mails) do mail.days, mail.money = 28 - i / 10, i * 100 end
+            for _, i in ipairs({ 3, 6 }) do mails[i - 1].money, mails[i - 1].days = mails[i].money, mails[i].days + 300 / 86400 end
+            local first, second = mails[1], mails[last]
+            local ns, env, seen = Load({ mails = mails, serverQueue = Sales(1) })
+            TickRows(env, { 1, last })
+            ns.Start("selected")
+            Run(ns, env, frames * 0.05)
+            local new = Sales(2)
+            for _, mail in ipairs(new) do mail.days = 29 end
+            PushList(env, new, 300, 6)
+            Run(ns, env)
+            local scene = string.format("%d ticked, after %.2f s", last, frames * 0.05)
+            for _, take in ipairs(seen.takes) do
+                H.eq(take.mail == first or take.mail == second, true, scene .. ": only from the ticked mails")
+            end
+            local line, waits = Summaries(env)[1], #env.serverQueue == 1 and " 1 more mail waits on the server."
+                or " " .. #env.serverQueue .. " more mails wait on the server."
+            if #seen.takes == 2 then
+                H.eq(line, "[FEM] Collected " .. (last == 3 and "4s" or "7s") .. " from 2 selected mails." .. waits, scene)
+            else
+                H.eq(last, 6, scene .. ": the mail still shown is taken")
+                H.eq(line, "[FEM] Collected 1s from 1 of 2 selected mails, stopped: a new inbox list came in which not every "
+                    .. "selected mail could be told for sure." .. waits, scene)
+            end
+        end
+    end
+end)
+
+H.test("Collect selected: a new list long after the one shown keeps the ticks, or the line says what it lost", function()
+    for count = 2, 3 do
+        local mails = Sales(count)
+        for i, mail in ipairs(mails) do mail.money, mail.days = i * 100, 28 - i / 10 end
+        local ns, env, seen = Load({ mails = mails, serverQueue = Sales(1) })
+        TickRows(env, { 1, 2 })
+        ns.Start("selected")
+        Run(ns, env, 0.2)
+        H.eq(#seen.takes, 1, "the first take is open or answered")
+        for _, mail in ipairs(env.mails) do mail.days = mail.days - 720 / 86400 end
+        env.DeliverList()
+        Run(ns, env)
+        -- (one mail alone does not show that the days left stepped by so much)
+        H.same(Summaries(env), { count == 3 and "[FEM] Collected 3s from 2 selected mails."
+            or "[FEM] Collected 1s from 1 of 2 selected mails, stopped: a new inbox list came in which not every selected mail "
+            .. "could be told for sure." }, count .. " mails")
+    end
 end)
 
 H.test("a mail taken by hand in the moment a new list comes: the open take still counts once", function()

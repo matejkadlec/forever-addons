@@ -1119,8 +1119,8 @@ end
 -- also between a take and its answer. What the run remembers of the inbox (the places, how many mails hold a target)
 -- belongs to the list before, so ns.NewList moves it over: from then on it reads as if the new mails had been there all
 -- along, and every comparison of before and after holds. It counts on this: the mails shown before stay together in
--- their order, the new ones come above or below them (where is not verified in game), and the days left of all of them
--- went down by the same time.
+-- their order, the new ones come above or below them (where is not verified in game) and may push the lowest ones out of
+-- a full inbox, back to the server, and the days left of all of them went down by the same time.
 
 -- A day in seconds
 local DAY = 86400
@@ -1171,17 +1171,20 @@ local function IsStill(old, new, effect)
         and not Differs(old.firstQuantity, new.firstQuantity)
 end
 
--- Whether a mail of the list before may be missing in the new one: it held nothing, or a take has emptied it
+-- Whether a mail of the list before may be missing in the new one: a take has emptied it, or it held nothing (true, true)
 local function MayBeGone(old, effect)
     local targets = (old.money > 0 and 1 or 0) + old.itemCount
-    return not old.unsafe and (targets == 0 or targets == 1 and effect ~= nil)
+    return not old.unsafe and (targets == 0 or targets == 1 and effect ~= nil), targets == 0
 end
 
--- Lay the list before over the new one with this many new mails above it: { above, below = the new mails below it,
--- uneven = the days left did not go down alike, seconds = by how much (0 then) }; nil when a mail is missing that no take emptied
+-- Lay the list before over the new one with this many new mails above it: { above, below = the new mails below it, out =
+-- the mails before that the new ones pushed out, rows = how many are missing that held nothing, uneven = the days left
+-- did not go down alike, long = by more than SELECT_DRIFT, seconds = by how much (0 when uneven) }; nil when a mail is
+-- missing that no take emptied
 local function Fit(before, now, above, effects)
     local at = above + 1
     local low, high
+    local compared, rows, out = 0, 0, {}
     for _, old in ipairs(before.mails) do
         local new = now.mails[at]
         if new and IsStill(old, new, effects[old]) then
@@ -1189,23 +1192,39 @@ local function Fit(before, now, above, effects)
             if old.daysLeft and new.daysLeft then
                 local seconds = (old.daysLeft - new.daysLeft) * DAY
                 low, high = math_min(low or seconds, seconds), math_max(high or seconds, seconds)
+                compared = compared + 1
             end
-        elseif not MayBeGone(old, effects[old]) then
-            return nil
+        else
+            local gone, empty = MayBeGone(old, effects[old])
+            if gone then
+                rows = rows + (empty and 1 or 0)
+            elseif new or above == 0 or now.total <= now.shown then
+                return nil
+            else
+                out[#out + 1] = old
+            end
         end
+    end
+    -- (a few mails at the end that look like the first ones before are no proof that all the others were pushed out)
+    if #out > 0 and at - above - 1 <= #out then
+        return nil
     end
     -- (none of them is left: there is no above and below)
     if at == above + 1 then
         above, at = 0, 1
     end
-    -- (mails that only look alike: their days left say nothing about the others')
-    local uneven = low ~= nil and (high - low > 1 or low < -1 or high > ns.SELECT_DRIFT)
-    return { above = above, below = #now.mails - at + 1, uneven = uneven, seconds = not uneven and low or 0 }
+    -- (mails that only look alike: their days left say nothing about the others'. A list may be old when the next one
+    -- comes, but one mail alone does not show that)
+    local long = low ~= nil and high > ns.SELECT_DRIFT
+    local uneven = low ~= nil and (high - low > 1 or low < -1 or long and compared < 2)
+    return { above = above, below = #now.mails - at + 1, out = out, rows = rows, uneven = uneven, long = long,
+        seconds = not uneven and low or 0 }
 end
 
--- The fit that explains the new list best: the days left went down alike, then as many new mails as it brought, then what
--- the game said of the open take (worked). unclear: another place of the new mails explains it as well, but for that
--- word of the game; uneven: only mails that look alike are there
+-- The fit that explains the new list best: the days left went down alike, then as many new mails as it brought, few
+-- mails gone without a take and a short time between the lists, then what the game said of the open take (worked).
+-- unclear: another place of the new mails explains it as well, but for that word of the game; uneven: only mails that
+-- look alike are there
 local function BestFit(run, before, now, brought, open, worked)
     local effects = {}
     if next(run.expected) then
@@ -1226,7 +1245,8 @@ local function BestFit(run, before, now, brought, open, worked)
         for above = 0, #now.mails do
             local fit = Fit(before, now, above, effects)
             if fit then
-                fit.off = math_abs(fit.above + fit.below - brought) + (fit.uneven and 1000 or 0)
+                fit.off = math_abs(fit.above + fit.below - #fit.out - brought) + #fit.out + fit.rows
+                    + (fit.uneven and 1000 or fit.long and 1 or 0)
                 fits[#fits + 1] = fit
                 if not best or fit.off < best.off or fit.off == best.off and best.unlikely and not unlikely then
                     best = fit
@@ -1274,7 +1294,8 @@ end
 -- A reading of the inbox after another one (before; neither is in transit): when a new list came between them, move what
 -- the run remembers over to it. selection: that of a selected run; worked: the game confirmed the open take; before.took:
 -- a take counted since that reading (while the list was in transit).
--- Returns nil when no new mail came, else { fresh = the new mails, nil when they cannot be told, unclear = the run no
+-- Returns nil when no new mail came, else { fresh = the new mails, nil when they cannot be told, out = the mails they
+-- pushed out that gave nothing yet, lost = a selected one was pushed out (it left the selection), unclear = the run no
 -- longer knows for sure which mails were there before }
 function ns.NewList(run, before, now, selection, worked)
     local brought = Brought(before, now)
@@ -1284,9 +1305,6 @@ function ns.NewList(run, before, now, selection, worked)
     local last, held = run.last, run.hold and run.hold.last
     local fit = BestFit(run, before, now, brought, last or before.took or held, worked or before.took ~= nil)
     if not fit then
-        if brought == 0 then
-            return nil
-        end
         Forget(run, now)
         if last then
             last.arrived = worked or nil
@@ -1302,6 +1320,38 @@ function ns.NewList(run, before, now, selection, worked)
                 full = full + 1
                 above = above + (i <= fit.above and 1 or 0)
             end
+        end
+    end
+    -- the mails pushed out, by their place. A selected one leaves the selection: a mail that looks like it is another.
+    -- The places of those that gave something are kept: they come back at the lower end
+    local out, lost = {}, nil
+    for _, mail in ipairs(fit.out) do
+        if HoldsAny(mail) then
+            out[mail.place] = mail
+            full = full - 1
+        end
+    end
+    for i = #(selection or {}), 1, -1 do
+        if out[selection[i].place] then
+            table_remove(selection, i)
+            lost = true
+        end
+    end
+    if held and out[held.place] then
+        ns.GiveUp(run)
+        held = nil
+    end
+    local counted, waiting = {}, {}
+    for _, mail in ipairs(run.gave) do
+        counted[mail.place] = true
+    end
+    if last and out[last.place] then
+        last.arrived = worked or nil
+        counted[last.place] = counted[last.place] or worked
+    end
+    for place, mail in pairs(out) do
+        if not counted[place] then
+            waiting[#waiting + 1] = mail
         end
     end
     local function Move(list)
@@ -1320,16 +1370,19 @@ function ns.NewList(run, before, now, selection, worked)
         end
     end
     if #fresh == 0 then
-        return nil
+        -- (none came, or only mails that look alike hide them)
+        return fit.uneven and { fresh = fresh, out = {}, unclear = true } or nil
     end
     for _, take in pairs({ last, held }) do
         take.place, take.holding = take.place + above, take.holding + full
     end
-    -- what the new mails hold is no sign that a take did not work
-    local targets = ns.ListTargets({ shown = #fresh, total = #fresh, mails = fresh })
+    -- what the new mails hold is no sign that a take did not work, what was pushed out none that it did
+    local came = ns.ListTargets({ shown = #fresh, total = #fresh, mails = fresh })
+    local left = ns.ListTargets({ shown = #fit.out, total = #fit.out, mails = fit.out })
     local function Add(listed, take)
-        local new = ns.Listed(targets, take)
-        listed.count, listed.unread = listed.count + new.count, listed.unread + new.unread
+        local new, old = ns.Listed(came, take), ns.Listed(left, take)
+        listed.count = math_max(0, listed.count + new.count - old.count)
+        listed.unread = math_max(0, listed.unread + new.unread - old.unread)
     end
     for key, expected in pairs(run.expected) do
         Add(expected, run.template[key])
@@ -1340,7 +1393,7 @@ function ns.NewList(run, before, now, selection, worked)
     run.fullBefore = run.fullBefore and run.fullBefore + full
     -- the new mails get all their passes
     run.pass = 0
-    return { fresh = fresh, unclear = fit.unclear or fit.uneven or nil }
+    return { fresh = fresh, out = waiting, lost = lost, unclear = fit.unclear or fit.uneven or nil }
 end
 
 --------------------------------------------------------------------------------
