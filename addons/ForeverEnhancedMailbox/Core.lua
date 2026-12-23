@@ -720,7 +720,9 @@ end
 --   Collect selected goes by the selection's entries (LeftAlone): passed: entry -> { key -> outcome } this pass passes
 --   over; hold: { last, tries, why } the take whose effect is still open, the only one tried until it is answered or
 --   given up; dead: entry -> { key -> outcome } given up after all its tries; owned: the takes given up that the game
---   had confirmed (counted then, ns.GiveUp; take.left: its mail left the inbox since); silent: one was given up without a word of the game
+--   had confirmed (counted then, ns.GiveUp; take.left: the inbox does not list it any more, ns.OwnedLeft); still: key ->
+--   { take = one of them, listed = what the inbox should list of the key }; silent: one was given up without a word of
+--   the game
 --   gave: the mails that gave something and still hold more, each { place, group = its mail key } (CountTaken)
 --   asTheyAre: the last pass was reached, so attachments the game has not named are taken as they are from now on
 --   answers: what the answers were (/fem debug)
@@ -729,7 +731,7 @@ function ns.NewRun(mode)
         mode = mode,
         gold = 0, items = 0, mails = 0, startMails = 0, steps = 0, stacked = 0, lists = 1,
         pass = 0, skip = {}, why = {}, expected = {}, template = {}, open = {},
-        passed = {}, hold = nil, dead = {}, owned = {}, gave = {},
+        passed = {}, hold = nil, dead = {}, owned = {}, still = {}, gave = {},
         answers = { taken = 0, failed = 0, noeffect = 0, late = 0, slowest = 0, passes = 0 }
     }
 end
@@ -974,7 +976,10 @@ function ns.GiveUp(run)
     if hold.last.confirmed then
         CountTaken(run, hold.last, false)
         run.answers.late = run.answers.late + 1
-        run.owned[#run.owned + 1] = hold.last
+        local take = hold.last
+        run.owned[#run.owned + 1] = take
+        run.still[take.key] = run.still[take.key]
+            or { take = take, listed = { count = take.listed.count, unread = take.listed.unread } }
     elseif hold.why == "noeffect" then
         run.silent = true
     end
@@ -1067,21 +1072,98 @@ function ns.CountLate(run, targets, snapshot, emptied)
         CountTaken(run, last, i <= emptied or last.arrived and last.empties)
         run.answers.late = run.answers.late + 1
     end
-    -- the mail of a take that was given up and counted left only now: those below it move up
-    local left = emptied - #gone
-    for _, take in ipairs(run.owned) do
-        if left > 0 and not take.left and not Holds(snapshot.full[take.place], take) then
-            left = left - 1
-            take.left = true
-            for k = #run.gave, 1, -1 do
-                if run.gave[k].place == take.place then
-                    table_remove(run.gave, k)
-                end
-            end
-            ShiftRun(run, take.place)
-        end
+    for _, known in pairs(run.still) do
+        known.listed = ns.Listed(targets, known.take)
     end
     return gone
+end
+
+-- Take one that was given up and counted out of what the run and the selection know of the inbox, now that it left.
+-- others: the takes that are open
+local function OwnedGone(run, take, snapshot, selection, others)
+    local entry, place = take.entry, take.place
+    take.left = true
+    for _, other in ipairs(others) do
+        if other.key == take.key then
+            other.listed.count = math_max(0, other.listed.count - 1)
+        end
+    end
+    local rest = (entry.money > 0 and 1 or 0) + entry.itemCount - 1
+    if rest > 0 then
+        -- the mail holds more: its entry follows it
+        local mail = snapshot.full[place]
+        if After(entry, mail, take.kind) then
+            entry.firstLink, entry.firstQuantity = mail.firstLink, mail.firstQuantity
+        end
+        if take.kind == "money" then
+            entry.money = 0
+        else
+            entry.itemCount = entry.itemCount - 1
+        end
+        for _, other in ipairs(others) do
+            if other.entry == entry then
+                other.empties = rest == 1
+            end
+        end
+        return
+    end
+    -- it was the mail's last one: the mails below it move up
+    for i = #run.gave, 1, -1 do
+        if run.gave[i].place == place then
+            table_remove(run.gave, i)
+        end
+    end
+    for i = #selection, 1, -1 do
+        if selection[i] == entry then
+            table_remove(selection, i)
+        end
+    end
+    ShiftRun(run, place)
+    ShiftBelow(selection, place)
+    ShiftBelow(others, place)
+    for _, other in ipairs(others) do
+        other.holding = other.holding - 1
+    end
+    run.fullBefore = run.fullBefore and run.fullBefore - 1
+end
+
+-- Takes of a selected run that were given up and counted may leave the inbox at any later look. Told before anything
+-- else of the look, by how many targets like theirs the inbox lists (an identical mail may stand in their place), so
+-- the open take's answer is not read from it. signals: what the game said of the open take
+function ns.OwnedLeft(run, targets, snapshot, selection, signals)
+    if not targets or not next(run.still) then
+        return
+    end
+    local held = run.hold and run.hold.last
+    local open = run.last or held
+    local others = { open }
+    if held and held ~= open then
+        others[2] = held
+    end
+    local refused = run.last ~= nil and signals ~= nil and signals.failed and not ns.Confirmed(run.last, signals)
+    local function Look(key, known)
+        local gone = Gone(known.listed, ns.Listed(targets, known.take))
+        -- (one of them is the open take's own)
+        if gone > 0 and open and open.key == key and not refused and TakenFrom(open, snapshot) then
+            gone = gone - 1
+        end
+        for _, take in ipairs(run.owned) do
+            if gone > 0 and take.key == key and not take.left then
+                gone = gone - 1
+                known.listed.count = known.listed.count - 1
+                OwnedGone(run, take, snapshot, selection or {}, others)
+            end
+        end
+    end
+    -- those that cannot be the open take's own first: they move its place
+    for key, known in pairs(run.still) do
+        if not open or key ~= open.key then
+            Look(key, known)
+        end
+    end
+    if open and run.still[open.key] then
+        Look(open.key, run.still[open.key])
+    end
 end
 
 -- A take the game confirmed is no longer in a reading of the inbox that still lists it. Returns true when it did
@@ -1321,9 +1403,11 @@ end
 -- (more: beyond those in out, where they are added), never one for each take the game has confirmed
 local function PushedOut(run, maybe, out, more)
     local confirmed, open = {}, {}
-    for _, take in ipairs(run.open) do
-        if take.confirmed then
-            confirmed[take.key] = (confirmed[take.key] or 0) + 1
+    for _, takes in ipairs({ run.open, run.owned }) do
+        for _, take in ipairs(takes) do
+            if take.confirmed and not take.left then
+                confirmed[take.key] = (confirmed[take.key] or 0) + 1
+            end
         end
     end
     for _, mail in ipairs(maybe) do
@@ -1399,13 +1483,15 @@ end
 -- look alike are there
 local function BestFit(run, before, now, brought, open, worked)
     local effects = {}
-    if next(run.expected) then
+    if next(run.expected) or next(run.still) then
         for _, mail in ipairs(before.mails) do
-            if run.expected[ns.MoneyKey(mail)] then
+            local money = ns.MoneyKey(mail)
+            if run.expected[money] or run.still[money] then
                 effects[mail] = "maybe"
             end
             for _, item in ipairs(mail.items) do
-                if run.expected[ns.ItemKey(mail, item)] then
+                local key = ns.ItemKey(mail, item)
+                if run.expected[key] or run.still[key] then
                     effects[mail] = "maybe"
                 end
             end
@@ -1471,6 +1557,12 @@ local function Forget(run, now)
     end
     for _, take in ipairs(run.open) do
         take.arrived = take.arrived or take.confirmed and run.expected[take.key].count == 0 or nil
+    end
+    for _, known in pairs(run.still) do
+        known.listed = ns.Listed(targets, known.take)
+    end
+    for _, take in ipairs(run.owned) do
+        take.left = take.left or run.still[take.key].listed.count == 0 or nil
     end
     if last then
         last.listed, last.holding = ns.Listed(targets, last), #now.full
@@ -1548,6 +1640,9 @@ function ns.NewList(run, before, now, selection, worked)
             take.arrived, counted[take.place] = true, true
         end
     end
+    for _, take in ipairs(run.owned) do
+        take.left = take.left or out[take.place] ~= nil or nil
+    end
     for place, mail in pairs(out) do
         if not counted[place] then
             waiting[#waiting + 1] = mail
@@ -1586,8 +1681,11 @@ function ns.NewList(run, before, now, selection, worked)
     for key, expected in pairs(run.expected) do
         Add(expected, run.template[key])
     end
-    if last then
-        Add(last.listed, last)
+    for _, known in pairs(run.still) do
+        Add(known.listed, known.take)
+    end
+    for _, take in pairs({ last, held }) do
+        Add(take.listed, take)
     end
     run.fullBefore = run.fullBefore and run.fullBefore + full
     -- the new mails get all their passes

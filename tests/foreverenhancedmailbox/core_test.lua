@@ -1462,7 +1462,8 @@ H.test("Collect selected: a take given up after all its tries counts when the ga
         -- a mail below it that gave something moves up when the mail given up leaves in the end
         run.gave[#run.gave + 1] = { place = 3, group = "other" }
         local after = Reading({ A, B })
-        ns.CountLate(run, ns.ListTargets(after), after, 1)
+        ns.OwnedLeft(run, ns.ListTargets(after), after, { entry })
+        ns.CountLate(run, ns.ListTargets(after), after, 0)
         H.eq(run.items, case.items, name .. ": not counted again")
         if case.items == 1 then
             H.same(run.gave, { { place = 2, group = "other" } }, name .. ": the places")

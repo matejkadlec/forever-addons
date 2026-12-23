@@ -1,6 +1,6 @@
 # Changelog: Forever Enhanced Mailbox
 
-## 1.5.17
+## 1.5.18
 
 - Fixed: when your bags reached the free slots limit while the inbox still showed the last item, the chat line left that item out and named it as left. The collection now waits some seconds for it, and says so when the server never answered
 - Fixed: the chat line could leave out gold you had received, or count gold or an item that stayed in the mail, when new mails pushed that mail out of a full inbox

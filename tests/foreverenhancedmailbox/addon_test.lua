@@ -2845,6 +2845,44 @@ H.test("a mail pushed out by a new list after a take without effect does not cou
     end
 end)
 
+H.test("Collect selected: a mail given up and counted leaves while its identical twins are taken (FRV-1027)", function()
+    -- the first take is confirmed and shows only after its four tries, at any moment of the takes after it
+    for _, apart in ipairs({ 0, 0.01 }) do
+        for step = 0, 60 do
+            local mails = Hats(4)
+            for i, mail in ipairs(mails) do mail.days = 20 - i * apart end
+            local ns, env = Load({ free = 40, mails = mails })
+            TickRows(env, { 1, 2, 3, 4 })
+            env.lateTakes[1] = { after = 9 + step * 0.05, says = true }
+            ns.Start("selected")
+            Run(ns, env)
+            local scene = string.format("%s, shown after %.2f s", apart == 0 and "sent together" or "sent apart", 9 + step * 0.05)
+            H.eq(env.free, 36, scene .. ": all four hats came")
+            H.same(Summaries(env), { "[FEM] Collected 4 items from 4 selected mails." }, scene)
+        end
+    end
+end)
+
+H.test("Collect selected: a mail given up and counted leaves while the next take is refused (FRV-1027)", function()
+    for _, twins in ipairs({ true, false }) do
+        for step = 0, 60 do
+            local mails = Hats(3)
+            if not twins then mails[2].items[1].itemID, mails[2].subject = 77, "Auction expired: Cap" end
+            local ns, env = Load({ free = 40, mails = mails })
+            TickRows(env, { 1, 2 })
+            env.lateTakes[1] = { after = 9 + step * 0.05, says = true }
+            for number = 5, 8 do env.refuse[number] = true end
+            ns.Start("selected")
+            Run(ns, env)
+            local scene = string.format("%s, shown after %.2f s", twins and "twins" or "another mail", 9 + step * 0.05)
+            local came = 40 - env.free
+            local text = Summaries(env)[1]
+            H.eq(text:match("^%[FEM%] Collected (%d) items? from %d selected mails?"), tostring(came), scene .. ": " .. text)
+            H.eq(text:find("the server refused", 1, true) ~= nil, came == 1, scene .. ": " .. text)
+        end
+    end
+end)
+
 H.test("the last take before the bag limit shows late: waited for and counted, or named as unanswered (FRV-1027)", function()
     for _, case in ipairs({ { after = 2.5 }, { after = 3, says = true }, { after = 6 }, { after = 40, says = true }, { after = 40 } }) do
         for _, name in ipairs({ "items", "all", "selected" }) do

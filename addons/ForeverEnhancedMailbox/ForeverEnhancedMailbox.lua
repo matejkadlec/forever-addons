@@ -659,6 +659,7 @@ local function Finish(reason)
         FollowList(current, snapshot, signals)
     end
     local targets = open and ns.ListTargets(snapshot) or nil
+    ns.OwnedLeft(current, targets, snapshot, ns.GetSelection and ns.GetSelection(), signals)
     if last then
         local confirmed = ns.Confirmed(last, signals)
         if open and (confirmed or not ns.CommandPending()) then
@@ -1026,6 +1027,7 @@ OnUpdate = function()
     end
     FollowList(run, snapshot, run.signals)
     local targets = ns.ListTargets(snapshot)
+    ns.OwnedLeft(run, targets, snapshot, ns.GetSelection and ns.GetSelection(), run.signals)
     local outcome, lastEmptied
     if last then
         last.moved = ns.OthersLeft(run, targets, last.key)
