@@ -2763,7 +2763,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       * **Unfreeze this plan** gives it back to the plan: it stays as shown until the next one (1.175, FRV-673; until
         1.174 Auto-refresh on made one at once), which chooses it as any other (one Auto-refresh makes keeps a craft's
         target and what you crafted of it). A completed pick you unfreeze counts among the plan's picks again at once, its
-        gold and Expected with the next plan (1.226.8, FRV-1018). Ignore ends it too. The sniper follows a frozen pick in
+        gold and Expected with the next plan (1.226.9, FRV-1018). Ignore ends it too. The sniper follows a frozen pick in
         a new plan with what it still has to buy, never its plan's units again. The plan log marks it "e" (set by you) and
         the picks around it "r".
     * **Linked picks** (1.187, FRV-722; `trade/PickLinks.lua`): when one pick of the plan makes an item another pick buys
@@ -2802,7 +2802,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         summary's Invest, the budget and Expected count each unit once, and a new plan spends the gold saved on further
         picks. What a frozen or accepted pick buys again (its crafts took units another pick needs) comes off the budget and
         the cheap listings before the plan's own picks take theirs (1.226.6, FRV-958), also where the plan chooses its number
-        of picks beside your set picks (1.226.8, FRV-1019). Their place in the plan does not change: each pick is still
+        of picks beside your set picks (1.226.9, FRV-1019). Their place in the plan does not change: each pick is still
         judged as if it bought and listed everything.
       * **A frozen pick** stays as you froze it (its plan, its prices, its saved copy); only where the units come from
         changes, so it never costs more than when it was frozen. When the maker is hidden or its unit posted, it buys them
@@ -2832,8 +2832,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       * **A new plan** and a raised amount leave the units a frozen pick set aside, bought or crafted for itself and
         still needs out of what the other picks use or list. Until 1.226.6 too few of them once its crafts had used units
         that were not its own: another pick used those and bought them again (FRV-1017). It keeps the units bought for
-        another frozen pick beyond that one's need, too, and in a new plan the listings of the units it buys no more are
-        the other picks'. A pick whose amount you lower still takes the units of a frozen pick further down the plan (open:
+        another frozen pick beyond that one's need, too, and the listings of the units it buys no more are the other
+        picks'; an amount you change counts both as the plan did, not what you bought or crafted since. A pick whose amount you lower still takes the units of a frozen pick further down the plan (open:
         FRV-1028).
       * **A purchase two picks share** (FRV-736) goes to what each still has to buy after the units it takes from other
         picks. What was bought for a pick beyond what its crafts still need (they took a unit that was another's) is there

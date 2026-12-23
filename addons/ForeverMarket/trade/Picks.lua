@@ -6594,24 +6594,41 @@ function FM.SettleLinks(list)
 end
 
 -- The units of yours your frozen picks take from a completed pick, from what a frozen one crafted since or from what was
--- bought for one beyond its need (FRV-1017): theirs before the plan's own picks see your stock. What they take joins their entries of P.taken (FM.FrozenTake). list: the picks the
--- links are of: the listings your frozen ones buy again are theirs too (FRV-958; their gold: FM.SettleLinks), and in a new
--- plan those of units given to them are free for the plan's own picks (FRV-1017: these were priced at the listings after
--- them). Not in one made again as of its moment (P.asOf): the pick made again still has the units a craft took since
+-- bought for one beyond its need (FRV-1017): theirs before the plan's own picks see your stock. What they take joins their
+-- entries of P.taken (FM.FrozenTake). list: the picks the links are of: the listings your frozen ones buy again are theirs
+-- too (FRV-958; their gold: FM.SettleLinks), and those of units given to them are free for the plan's own picks (FRV-1017:
+-- these were priced at the listings after them).
+-- P.linkUnits: the listings a new plan gave back so (back) and the units bought beyond another's need it held (held), each
+-- by pick and item. The links are as of now: a pick made again as of its plan's moment (P.asOf) finds those of its plan,
+-- never more, else what you bought or crafted since would cost it the units or the listings it was planned with
 function FM.ReserveLinks(links, list)
+    local was = P.asOf and (P.linkUnits or EMPTY) or nil
+    local units = { back = {}, held = {} }
+    local function Was(what, pick, key) return ((was[what] or EMPTY)[pick] or EMPTY)[key] or 0 end
+    local function Note(what, pick, key, n)
+        local of = units[what]
+        of[pick] = of[pick] or {}
+        of[pick][key] = (of[pick][key] or 0) + n
+    end
     for _, p in ipairs(list) do
-        local took = not P.asOf and P.frozenUsed and P.frozenUsed[p.key] or EMPTY
+        local took = P.frozenUsed and P.frozenUsed[p.key] or EMPTY
         for _, b in ipairs(p.frozen and p.frozenNeed and not p.done and type(p.buys) == "table" and p.buys or EMPTY) do
-            local n = math_max(FM.BuysAgain(p, b.key, links), -(took[b.key] or 0))
+            local most = took[b.key] or 0
+            if was then most = math_min(most, Was("back", p.key, b.key)) end
+            local n = math_max(FM.BuysAgain(p, b.key, links), -most)
             if n ~= 0 then P.used[b.key] = math_max(0, (P.used[b.key] or 0) + n) end
+            if n < 0 then Note("back", p.key, b.key, -n) end
         end
     end
     for _, l in ipairs(links.list) do
-        if l.to.frozen and not l.stock and l.free > 0 then
+        local free = l.free
+        if was and l.yours then free = math_min(free, Was("held", l.to.key, l.key)) end
+        if l.to.frozen and not l.stock and free > 0 then
             FM.PicksHolder(l.to.char)
             local sk = FM.PicksStockKey(l.key)
-            local n = math_min(l.free, P.stockLeft[sk] or StockOf(l.key))
+            local n = math_min(free, P.stockLeft[sk] or StockOf(l.key))
             if n > 0 then
+                if l.yours then Note("held", l.to.key, l.key, n) end
                 local before = #(P.taken[sk] or EMPTY)
                 Apply({ used = {}, stock = { [l.key] = n }, made = {}, invest = 0, deposit = 0, held = 0 }, l.to.key,
                     l.to.frozenPos or 1, l.to.char)
@@ -6620,6 +6637,7 @@ function FM.ReserveLinks(links, list)
             end
         end
     end
+    if not was then P.linkUnits = (next(units.back) or next(units.held)) and units or nil end
 end
 
 ---------------------------------------------------------------- how many picks (FRV-268)
@@ -6843,6 +6861,7 @@ local function StartPass(ctx)
     -- now, less what was bought of it since, OwnedOf)
     if type(ctx.owned) == "table" then P.owned = ctx.owned end
     P.asOf = type(ctx.asOf) == "number" and ctx.asOf or nil
+    P.linkUnits = P.asOf and type(ctx.linkUnits) == "table" and ctx.linkUnits or nil -- (FM.ReserveLinks)
     -- the craft picks an automatic plan carries over (FRV-104, FM.PickCarry), with what you crafted of each since (as of
     -- the plan's moment for a plan made again: the crafts after it are its progress)
     if type(ctx.carry) == "table" then
@@ -8830,6 +8849,7 @@ function FM.PlanPass(out, ctx)
         out.pickSoldBack = FM.PicksSoldBack(picks)
         -- your bags and bank as this plan read them, for the plan made again after an edit (FRV-154, FRV-188)
         out.pickOwned = P.owned
+        out.pickLinkUnits = P.linkUnits -- and what its frozen picks' links held and gave back (FM.ReserveLinks, FRV-1017)
         Totals(out) -- the plan's totals for the summary line: its picks, the gold it needs, the sum of its Expected
         out.pickLevels = levels
         out.pickBudget = P.budget

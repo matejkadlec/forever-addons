@@ -2852,12 +2852,13 @@ end
 -- dynamic count's minimum score is counted over when more than its picks, pickLeft: the picks of the plan before that
 -- this one dropped and why, FRV-282; pickFormula: the Picks formula it was made with, FRV-368; pickMoved: the last change
 -- of the data it read, FM.DataUnread, FRV-721; pickLinked: the links between its picks its totals count, FRV-722;
--- pickSoldBack: its crafts from held materials alone, whose finished units the next plans still list, FRV-792)
+-- pickSoldBack: its crafts from held materials alone, whose finished units the next plans still list, FRV-792;
+-- pickLinkUnits: what the links of its frozen picks held and gave back, for a pick made again after an edit, FRV-1017)
 local PICK_FIELDS = { "picks", "pickLevels", "pickBudget", "pickSlots", "pickWhy", "pickRank", "pickExtra", "pickPlan",
     "pickNeed", "pickDeposits", "pickExpected", "pickGold", "pickFunds", "pickProfit", "pickShort", "pickAt", "pickT", "pickListings",
     "pickStock", "pickRecipes", "pickEdit", "pickOwned", "pickFrozenNeed", "pickNow", "pickCarry", "pickRemoved", "pickSetDropped", "pickListed",
     "pickSpent", "pickPlaces", "pickShare", "pickDynamic", "pickCountWhy", "pickWide", "pickMinSlots", "pickLeft", "pickFormula",
-    "pickSettings", "pickInputs", "pickWait", "pickMoved", "pickLinked", "pickSoldBack" }
+    "pickSettings", "pickInputs", "pickWait", "pickMoved", "pickLinked", "pickSoldBack", "pickLinkUnits" }
 FM.PICK_FIELDS = PICK_FIELDS
 
 -- The craft numbers "Past 3 days" averages stay the latest scan's alone (FRV-196): a row a material's reference
@@ -4101,6 +4102,7 @@ local function ReplanContext(trade, r, view)
         carry = next(carry) and carry or nil, set = FM.SetPickList and FM.SetPickList() or nil, owned = trade.pickOwned,
         frozen = FM.FrozenPickList and FM.FrozenPickList() or nil, -- your frozen picks keep their places (FRV-404)
         asOf = asOf, funds = trade.pickFunds, removed = trade.pickRemoved, listed = trade.pickListed, soldBack = trade.pickSoldBack,
+        linkUnits = trade.pickLinkUnits, -- what its frozen picks' links held and gave back (FRV-1017)
         -- an edit keeps the plan's count, like its budget and moment (FRV-268): only a new plan chooses it anew
         dynamic = trade.pickDynamic == true, slots = trade.pickSlots,
         countWhy = trade.pickDynamic == true and trade.pickCountWhy or nil,
@@ -4268,7 +4270,8 @@ do
     -- What it makes anew of trade.PICK_FIELDS; the others are the held plan's: what it was made from and with, why it has
     -- so many picks (and pickLevels: no recipe to level for is judged)
     local NEW = { "picks", "pickNow", "pickOwned", "pickListed", "pickFunds", "pickBudget", "pickGold", "pickProfit", "pickNeed",
-        "pickDeposits", "pickExpected", "pickFrozenNeed", "pickLinked", "pickPlan", "pickRank", "pickExtra" }
+        "pickDeposits", "pickExpected", "pickFrozenNeed", "pickLinked", "pickLinkUnits", "pickPlan", "pickRank",
+        "pickExtra" }
     -- The one that runs: { cause, timing, dones, starts = how often it started since the last trigger, token = its work that
     -- counts }, nil: none
     local light
