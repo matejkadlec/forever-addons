@@ -507,7 +507,8 @@ H.test("filters: every setting a Filters dialog holds is the character's own, as
 end)
 
 H.test("scope: no file reads the account-wide settings table itself", function()
-    local handle = io.popen("find addons/ForeverMarket -name '*.lua' | sort")
+    -- (tools/ holds scripts the game never loads, FRV-930)
+    local handle = io.popen("find addons/ForeverMarket -name '*.lua' -not -path '*/tools/*' | sort")
     local files = {}
     for path in handle:lines() do files[#files + 1] = path end
     handle:close()

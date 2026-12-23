@@ -7966,6 +7966,35 @@ Sales rates (sold/day) appear once there are 2 hours of deep scans or searches a
 The saved variables are found automatically (Windows layout `_forever_/WTF`, or a WTF folder mounted at
 `~/mnt/WTF`); `--sv` overrides. Until 1.31 it could also write price notes into the AddOn's `data/` folder.
 
+`tools/check_saved.lua` (1.225.10, FRV-930; `lua5.1`, from the repository's root) checks saved data against what must
+always hold of it, whatever you did in the game: the logs in time order and no line twice, every sale mail with its post,
+the AH's cut and the deposits, the stock, the auctions, the sniper's purchases and budget, the plan's totals, the prices,
+the causes of the passes, loading and the login's clean-up. **Run it on a copy**: copy
+`WTF/Account/<account>/SavedVariables/ForeverMarket.lua` out of the game's folder first. It opens only the file it is
+given, for reading, never looks for the game's folder itself and writes nothing:
+
+```
+lua5.1 addons/ForeverMarket/tools/check_saved.lua <copy of ForeverMarket.lua> [--examples 10]
+TZ=Europe/Prague lua5.1 addons/ForeverMarket/tools/check_saved.lua <copy>   # on a computer in another time zone than yours
+```
+
+It prints one line per invariant with how much it checked and how many problems it found, then the first examples (3, or
+`--examples`):
+
+- `ok`: no problem
+- `KNOWN`: only problems with the trace of an open bug, named with its ticket (`Check.KNOWN` in the script; the bug's fix
+  takes it out of there)
+- `PROBLEM`: at least one that is not known
+- Any other line below an invariant is a note: what the saved data cannot tell and is therefore not judged, for
+  example the cut and the deposits of a neutral Auction House (not verified in game yet), a plan with a pick unfrozen
+  since, or passes of an Auto-refresh trigger that is not ticked any more
+- `REPORT`: how many changes of your gold the logs explain. Repairs, quests and trades are not logged, so it is never a
+  problem
+
+Its exit code is 0 without a problem that is not known, 1 with one, 2 when the file cannot be read. The data runs through
+this version of the AddOn, in memory: what a repair of it mends (the stock's out book) is checked as mended. Prices take
+most of its time, about a minute for 8,000 items.
+
 `tools/build_skillup.py` (1.80, FRV-291; Python 3.8+, standard library only) makes `trade/SkillUpData.lua`, where
 each recipe of the eight professions (Mining's since 1.150, FRV-537) turns yellow and gray, from the client's
 `SkillLineAbility` table on wago.tools

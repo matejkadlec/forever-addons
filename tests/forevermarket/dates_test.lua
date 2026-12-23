@@ -36,7 +36,8 @@ H.test("dates: Automatic follows the client, month first without LOCALE_enGB", f
 end)
 
 H.test("dates: only FM.FormatDate writes a date of numbers; Expected's day keys are data", function()
-    local p = assert(io.popen("grep -rnE '%m[/.-]%d|%d[/.-]%m' addons/ForeverMarket --include='*.lua'"))
+    -- (tools/ holds scripts the game never loads, FRV-930)
+    local p = assert(io.popen("grep -rnE '%m[/.-]%d|%d[/.-]%m' addons/ForeverMarket --include='*.lua' --exclude-dir=tools"))
     local others = {}
     for line in p:lines() do
         if not line:find("core/Core.lua", 1, true) and not line:find("trade/Expected.lua", 1, true) then others[#others + 1] = line end
