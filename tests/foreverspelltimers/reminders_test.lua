@@ -2,7 +2,8 @@ local H = require("harness")
 
 -- ForeverSpellTimers' reminders without the client (FRV-857): the registry, how a buff stands while the client shows it
 -- and in a fight where it does not, the lines that makes and their order, and the saved settings; the spec from the talent
--- trees, Righteous Fury by it and the Blessing the player wants (FRV-862); the Hunter's Aspects and Trueshot Aura (FRV-863).
+-- trees, Righteous Fury by it and the Blessing the player wants (FRV-862); the Hunter's Aspects and Trueshot Aura (FRV-863),
+-- the hints from his shots and the signs of melee (FRV-864), his tracking, pet and ammo (FRV-865).
 
 local MIGHT, WISDOM, GREATER_MIGHT, DEVOTION, RETRIBUTION, COMMAND = 19740, 19742, 25782, 465, 7294, 20375
 local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You don't have an active Aura",
@@ -10,7 +11,7 @@ local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You 
 
 local function Load()
     return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua",
-        "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "SettingsList.lua", "Spec.lua" }))
+        "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "ReminderChecks.lua", "SettingsList.lua", "Spec.lua" }))
 end
 
 -- The registry's reminder with this key
@@ -32,7 +33,9 @@ local function NewState(ns, ...)
     local state, entries = ns.NewReminderState(), {}
     for index, key in ipairs({ ... }) do entries[index] = Entry(ns, key) end
     ns.SetReminders(state, entries, Options(ns))
-    for _, entry in ipairs(entries) do state.learned[entry] = entry.spells[1].ids[1] end
+    for _, entry in ipairs(entries) do
+        state.learned[entry] = entry.needs and entry.needs[1] or entry.spells and entry.spells[1].ids[1] or true
+    end
     return state
 end
 
@@ -68,6 +71,21 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         H.same(ns.GetSampleLine("MAGE", kind.key), ns.GetSampleLine("PALADIN", kind.key), "one for the others")
     end
     local options = {}
+    local function AddOptions(list)
+        for _, option in ipairs(list) do
+            H.eq(options[option.key], nil, option.key .. ": once")
+            options[option.key] = option
+            H.eq(type(option.name) == "string" and type(option.note), "string", option.key .. ": its texts")
+        end
+    end
+    for class, list in pairs(ns.REMINDER_CLASS_OPTIONS) do
+        AddOptions(list)
+        for _, option in ipairs(list) do
+            local isUsed = false
+            for _, entry in ipairs(ns.RemindersOfClass(class)) do isUsed = isUsed or ns.UsesReminderOption(entry, option.key) end
+            H.eq(isUsed, true, option.key .. ": a reminder goes by it")
+        end
+    end
     for _, entry in ipairs(ns.REMINDERS) do
         H.eq(keys[entry.key], nil, "a key of its own")
         keys[entry.key] = true
@@ -75,13 +93,20 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         H.eq(type(ns.REMINDER_CHECKS[entry.check]), "function", entry.key .. ": its check")
         H.eq(entry.enabled, true, entry.key .. ": on by default")
         for kind in pairs(entry.texts) do H.eq(kinds[kind], true, entry.key .. ": a kind of text") end
-        for _, option in ipairs(entry.options or {}) do
-            H.eq(options[option.key], nil, option.key .. ": once")
-            options[option.key] = option
-            H.eq(type(option.name) == "string" and type(option.note), "string", option.key .. ": its texts")
+        AddOptions(entry.options or {})
+        for name, more in pairs(entry.moreTexts or {}) do
+            H.eq(type(more.text) == "string" and type(more.spellID), "number", entry.key .. "." .. name)
+        end
+        H.eq(entry.spells ~= nil or entry.reads ~= nil, true, entry.key .. ": what it goes by")
+        H.eq((entry.spells or entry.needs or entry.icon) ~= nil, true, entry.key .. ": an icon")
+        for _, what in ipairs(entry.reads or {}) do
+            H.eq(({ signs = true, tracking = true, pet = true, ammo = true })[what], true, entry.key .. ": a read")
+        end
+        if entry.sign then
+            H.eq(type(ns.FIGHT_SIGNS[entry.sign]) == "function" and entry.reads[1], "signs", entry.key .. ": its sign")
         end
         local ids = {}
-        for _, spell in ipairs(entry.spells) do
+        for _, spell in ipairs(entry.spells or {}) do
             for _, spellID in ipairs(spell.ids) do
                 H.eq(ids[spellID], nil, entry.key .. ": " .. spellID .. " once")
                 ids[spellID] = true
@@ -90,14 +115,22 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
     end
     for _, entry in ipairs(ns.REMINDERS) do
         local expected = entry.expected or {}
-        for _, key in pairs({ entry.choice and entry.choice.option, entry.combatDelay, expected.option, expected.groupOption }) do
+        local needsOption, switchTo = entry.needsOption or {}, entry.switchTo or {}
+        for _, key in pairs({ a = entry.choice and entry.choice.option, b = entry.combatDelay, c = expected.option,
+            d = expected.groupOption, e = needsOption.option, f = switchTo.option, g = entry.petOption, h = entry.contentOption,
+            i = entry.limitOption }) do
             H.eq(options[key] ~= nil, true, entry.key .. ": the option " .. key)
+        end
+        H.eq(entry.yieldsTo == nil or keys[entry.yieldsTo], true, entry.key .. ": the one it yields to")
+        if needsOption.option then
+            H.eq(ns.WhyReminderUnused(entry, { [needsOption.option] = needsOption.value }), nil, entry.key .. ": counts")
+            H.eq(ns.WhyReminderUnused(entry, {}):find("^Needs \"Fighting style\" on %a+%.$"), 1, entry.key .. ": why not")
         end
         for _, spell in ipairs(entry.choice and entry.spells or {}) do
             H.eq(type(spell.choice), "string", entry.key .. ": which choice picks each spell")
         end
     end
-    H.same({ #ns.RemindersOfClass("PALADIN"), #ns.RemindersOfClass("HUNTER") }, { 4, 3 }, "per class")
+    H.same({ #ns.RemindersOfClass("PALADIN"), #ns.RemindersOfClass("HUNTER") }, { 4, 12 }, "per class")
     H.same(Entry(ns, "paladinSeal").spells[1].ids, ns.SpellsOfClass(ns.SPELLS, "PALADIN")[1].spellIDs, "the bars' seals")
 
     -- a buff reminder for another class, only as an entry
@@ -561,10 +594,13 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
         copy.conditions.afterCombat, copy.missing.effect, copy.wrong.size, copy.x, copy.y },
         { false, 300, false, false, false, true, true, "pulse", 30, -20, 80 }, "chosen ones")
     H.same(copy.options, { paladinBlessing = "kings", paladinRighteousFury = "talents", paladinRighteousFuryInGroup = true,
-        hunterCombatDelay = 7 }, "the options of single reminders")
+        hunterCombatDelay = 7, hunterFightingStyle = "ranged", hunterExpectPet = "talents", hunterPetContent = false,
+        hunterAmmoLimit = 200 }, "the options of single reminders")
     H.same(ns.CleanSettings({ reminders = { options = { paladinBlessing = "salvation", paladinRighteousFury = 1,
-        hunterCombatDelay = 99 } } }).reminders.options, { paladinBlessing = "any", paladinRighteousFury = "talents",
-        paladinRighteousFuryInGroup = false, hunterCombatDelay = 10 }, "broken ones")
+        hunterCombatDelay = 99, hunterFightingStyle = "both", hunterExpectPet = true, hunterPetContent = "no",
+        hunterAmmoLimit = 5 } } }).reminders.options, { paladinBlessing = "any", paladinRighteousFury = "talents",
+        paladinRighteousFuryInGroup = false, hunterCombatDelay = 10, hunterFightingStyle = "ranged",
+        hunterExpectPet = "talents", hunterPetContent = false, hunterAmmoLimit = 50 }, "broken ones")
     for _, place in ipairs({ { 5 }, { nil, 5 }, { "left", 5 }, { 0 / 0, 5 } }) do
         local cleaned = ns.CleanSettings({ reminders = { x = place[1], y = place[2] } }).reminders
         H.eq(cleaned.x == nil and cleaned.y == nil, true, "half a place is none")
@@ -572,4 +608,281 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
     for _, case in ipairs({ { 1, 10 }, { 10, 10 }, { 600, 600 }, { 9999, 600 }, { "90", 90 }, { "soon", nil } }) do
         H.eq(ns.settings:Check("reminders.warnBefore", case[1]), case[2], "Warn before " .. tostring(case[1]))
     end
+end)
+
+--------------------------------------------------------------------------------
+-- The Hunter's hints from the shots and the signs of melee (FRV-864)
+--------------------------------------------------------------------------------
+
+local MONKEY, BEAST, BEAST_4 = 13163, 13161, 1299447
+local NAMES = { [HAWK] = "Hawk", [MONKEY] = "Monkey", [BEAST] = "Beast" }
+
+H.test("the fight signs: a shot, a sign of melee, both, neither, and the edges of the window (FRV-864)", function()
+    local ns = Load()
+    -- what a sign says at a time; shots, melee: { time, seconds to the next auto attack } each
+    local function Ask(sign, now, shots, melee, delay)
+        local signs = ns.NewFightSigns()
+        for _, shot in ipairs(shots) do ns.AddFightSign(signs.shots, shot[1], delay or 3, shot[2]) end
+        for _, one in ipairs(melee) do ns.AddFightSign(signs.melee, one[1], delay or 3, one[2]) end
+        return { ns.FIGHT_SIGNS[sign](signs, now, delay or 3) }
+    end
+    for sign in pairs(ns.FIGHT_SIGNS) do H.same(Ask(sign, 10, {}, {}), { false }, sign .. ": neither") end
+
+    H.same(Ask("stuckInMelee", 10, {}, { { 9 } }), { true, 12 }, "melee, never a shot; until the window has passed it")
+    H.same(Ask("stuckInMelee", 12, {}, { { 9 } }), { false }, "exactly the delay ago is not inside")
+    H.same(Ask("stuckInMelee", 11.9, { { 9 } }, { { 11 } }), { false, 12 }, "a shot 2.9 s ago")
+    H.same(Ask("stuckInMelee", 12, { { 9 } }, { { 11 } }), { true, 14 }, "3 s ago")
+    H.same(Ask("stuckInMelee", 12, { { 9 } }, {}), { false }, "no shot, but no melee either: running, out of range")
+    H.same(Ask("stuckInMelee", 12.4, { { 5 } }, { { 9, 3.5 } }), { true, 12.5 }, "a slow weapon until its next swing is due")
+    H.same(Ask("stuckInMelee", 12, { { 6 } }, { { 11 } }, 5), { true, 16 }, "a longer delay")
+    H.same(Ask("stuckInMelee", 10.9, { { 6 } }, { { 10 } }, 5), { false, 11 }, "and before it is over")
+
+    H.same(Ask("shooting", 12.9, { { 10 }, { 12 } }, {}), { false, 13 }, "shooting for 2.9 s")
+    H.same(Ask("shooting", 13, { { 10 }, { 12 } }, {}), { true, 16 }, "for 3 s, until the series is over")
+    H.same(Ask("shooting", 16, { { 10 }, { 12 } }, {}), { false }, "he stopped")
+    H.same(Ask("shooting", 13, { { 10 } }, {}), { false, 14 }, "one shot is no series")
+    H.same(Ask("shooting", 13, { { 10 }, { 10.2 } }, {}), { false, 14.2 }, "nor two events of one shot")
+    H.same(Ask("shooting", 14, { { 10, 3.4 }, { 13.4, 3.4 } }, {}), { true, 17.8 }, "a slow bow")
+    H.same(Ask("shooting", 14, { { 5 }, { 6 }, { 13 } }, {}), { false, 16 }, "a pause begins it anew")
+    H.same(Ask("shooting", 13, { { 10 }, { 12 } }, { { 11 } }), { false, 14 }, "melee inside the window")
+    H.same(Ask("shooting", 14, { { 10 }, { 12 } }, { { 11 } }), { true, 16 }, "and just out of it")
+
+    H.same(Ask("inMelee", 12.9, {}, { { 10 }, { 12 } }), { false, 13 }, "in melee for 2.9 s")
+    H.same(Ask("inMelee", 13, { { 12 } }, { { 10 }, { 12 } }), { true, 16 }, "for 3 s, shots between do not count")
+    H.same(Ask("inMelee", 13.5, {}, { { 10, 3.5 } }), { false, 14.5 }, "one swing is no series")
+    H.same(Ask("inMelee", 16, {}, { { 10 }, { 12 } }), { false }, "over")
+
+    local series = {}
+    H.eq(ns.AddFightSign(series, 1, 3), true, "the first one is news")
+    H.eq(ns.AddFightSign(series, 3.9, 3), false, "one inside the window is not")
+    H.eq(ns.AddFightSign(series, 6.9, 3), true, "one after it is")
+end)
+
+H.test("each hint against each Aspect, in both fighting styles (FRV-864)", function()
+    local ns = Load()
+    local HINTS = { "hunterTravelAspect", "hunterStuckInMelee", "hunterMeleeAspect", "hunterHawkInMelee" }
+    local state = NewState(ns, unpack(HINTS))
+    local melee, shooting = ns.NewFightSigns(), ns.NewFightSigns()
+    for at = 0, 10, 0.5 do
+        ns.AddFightSign(melee.melee, at, 3)
+        ns.AddFightSign(shooting.shots, at, 3)
+    end
+    -- the lines 10 s into a fight; aspect: a spell ID, false: none, nil: unknown
+    local function Say(aspect, signs, style, more)
+        state.groups = {}
+        ns.SetReminders(state, state.entries, Options(ns))
+        if aspect ~= nil then ns.OnReminderBuffs(state, Buffs(aspect and { { aspect, nil, true } } or {}), 0) end
+        local facts = { now = 10, combatStartedAt = 0, inCombat = true, hasEnemy = true, warnBefore = 60, signs = signs,
+            options = Options(ns, { hunterFightingStyle = style }) }
+        for key, value in pairs(more or {}) do facts[key] = value end
+        local texts = {}
+        for index, line in ipairs((ns.ListReminderLines(state, facts))) do
+            texts[index] = ns.DescribeReminder(line, function(id) return NAMES[id] end)
+            H.eq(line.kind, "wrong", "orange")
+        end
+        return table.concat(texts, ", ")
+    end
+    state.knows = { [MONKEY] = true, [BEAST_4] = true, [HAWK] = true }
+    local TO_HAWK, TO_MONKEY, TO_BEAST = "Switch to Hawk", "Switch to Monkey", "Switch to Beast"
+    -- aspect -> the line stuck in melee and the one shooting with "Ranged", the same with "Melee"
+    for _, case in ipairs({
+        { HAWK, TO_MONKEY, "", TO_BEAST, "" },
+        { 25296, TO_MONKEY, "", TO_BEAST, "" },
+        { MONKEY, "", TO_HAWK, "", "" },
+        { BEAST, TO_MONKEY, TO_HAWK, "", "" },
+        { BEAST_4, TO_MONKEY, TO_HAWK, "", "" },
+        -- one line, not two that contradict each other
+        { CHEETAH, TO_MONKEY, TO_HAWK, TO_BEAST, TO_BEAST },
+        { PACK, TO_MONKEY, TO_HAWK, TO_BEAST, TO_BEAST },
+        { WILD, TO_MONKEY, "", "", "" }, { 415423, TO_MONKEY, "", "", "" }, { 469145, TO_MONKEY, "", "", "" },
+        { 409580, TO_MONKEY, "", "", "" },
+        -- no Aspect at all is the other reminder's line
+        { false, "", "", "", "" }
+    }) do
+        local aspect = case[1]
+        H.same({ Say(aspect, melee, "ranged"), Say(aspect, shooting, "ranged"), Say(aspect, melee, "melee"),
+            Say(aspect, shooting, "melee") }, { case[2], case[3], case[4], case[5] }, "Aspect " .. tostring(aspect))
+    end
+    H.eq(Say(nil, melee, "ranged") .. Say(nil, shooting, "ranged") .. Say(nil, melee, "melee"), "", "an unknown Aspect")
+    for _, style in ipairs({ "ranged", "melee" }) do
+        H.eq(Say(HAWK, melee, style, { hasEnemy = false }), "", style .. ": no living enemy as the target")
+        H.eq(Say(HAWK, melee, style, { combatStartedAt = 8 }), "", style .. ": the fight is younger than the delay")
+        H.eq(Say(HAWK, melee, style, { combatStartedAt = false, inCombat = false }), "", style .. ": out of a fight")
+        H.eq(Say(HAWK, ns.NewFightSigns(), style), "", style .. ": he stands still, the target out of range")
+    end
+    H.eq(Say(MONKEY, shooting, "ranged", { hasEnemy = false }), "", "shooting without an enemy as the target")
+    state.knows = { [MONKEY] = true, [HAWK] = true }
+    H.eq(Say(CHEETAH, melee, "melee"), TO_MONKEY, "a Hunter who does not know the Beast")
+    H.eq(Say(HAWK, melee, "melee"), TO_MONKEY, "nor for the Hawk")
+    state.learned[Entry(ns, "hunterStuckInMelee")] = nil
+    H.eq(Say(HAWK, melee, "ranged"), "", "one who does not know the Monkey")
+    H.eq(Say(CHEETAH, melee, "ranged"), TO_HAWK, "gets the other line instead")
+end)
+
+H.test("a reminder counts for a character that knows what it needs; one without needs for all (FRV-864, FRV-865)", function()
+    local ns = Load()
+    local state = NewState(ns, "hunterAspect", "hunterStuckInMelee", "hunterTracking", "hunterPet", "hunterAmmo")
+    local asked = {}
+    local known = { [14318] = true, [2383] = true }
+    local function IsKnown(spellID)
+        asked[spellID] = (asked[spellID] or 0) + 1
+        return known[spellID] == true
+    end
+    local function Learned()
+        local list = {}
+        for index, entry in ipairs(state.entries) do list[index] = tostring(state.learned[entry]) end
+        return list
+    end
+    H.eq(ns.ReadLearned(state, IsKnown), true, "some that counted do not any more")
+    H.same(Learned(), { "14318", "nil", "2383", "nil", "true" }, "the Hawk's second rank, Find Herbs")
+    for spellID, count in pairs(asked) do H.eq(count, 1, spellID .. " is asked for once") end
+    known[MONKEY], known[883] = true, true
+    H.eq(ns.ReadLearned(state, IsKnown), false, "none is lost")
+    H.same(Learned(), { "14318", tostring(MONKEY), "2383", "883", "true" }, "all of them")
+end)
+
+--------------------------------------------------------------------------------
+-- The Hunter's tracking, pet and ammo (FRV-865)
+--------------------------------------------------------------------------------
+
+-- The lines of these reminders with these facts, joined
+local function SayFacts(ns, state, facts, options)
+    local all = { options = Options(ns, options), pet = ns.NewPetState(), HasTalent = function() return false end }
+    for key, value in pairs(facts) do all[key] = value end
+    return table.concat((Lines(ns, state, facts.now or 100, all)), ", ")
+end
+
+H.test("the tracking list: any spell counts, the town's filters do not, a hidden one is not known (FRV-865)", function()
+    local ns = Load()
+    local FILTER, HERBS, HUMANOIDS = { isSpell = false, isActive = true }, 2383, 19883
+    local function Spell(spellID, isActive) return { isSpell = true, isActive = isActive, spellID = spellID } end
+    for _, case in ipairs({
+        { nil, "unknown", "never read" }, { {}, "unknown", "an empty list" }, { { FILTER }, "unknown", "no spell listed" },
+        { { FILTER, Spell(HERBS, false), Spell(HUMANOIDS, false) }, "none", "all off" },
+        { { FILTER, Spell(HERBS, true), Spell(HUMANOIDS, false) }, "active", "Find Herbs" },
+        { { Spell(HERBS, false), Spell(HUMANOIDS, nil) }, "unknown", "one hidden" },
+        { { Spell(HERBS, nil), Spell(HUMANOIDS, true) }, "active", "one hidden, another on" },
+        { { Spell(HERBS, false), {} }, "unknown", "an entry the client did not give" },
+        { { Spell(HERBS, false), { isActive = false } }, "none", "a hidden kind that is off" }
+    }) do
+        H.eq(ns.GetTrackingState(case[1]), case[2], case[3])
+    end
+    H.same({ ns.IsTracking({ Spell(HERBS, true), Spell(HUMANOIDS, false) }, HUMANOIDS), ns.IsTracking({ Spell(HUMANOIDS, true) },
+        HUMANOIDS), tostring(ns.IsTracking({ Spell(HUMANOIDS, nil) }, HUMANOIDS)), tostring(ns.IsTracking({}, HUMANOIDS)),
+        tostring(ns.IsTracking(nil, HUMANOIDS)) }, { false, true, "nil", "nil", "nil" }, "one spell")
+
+    local state = NewState(ns, "hunterTracking", "hunterTrackHumanoids")
+    local NO_TRACKING, TO_HUMANOIDS = "You don't have an active Tracking", "Switch to Track Humanoids in a battleground"
+    local off, herbs, humanoids = { Spell(HERBS, false), Spell(HUMANOIDS, false) }, { Spell(HERBS, true), Spell(HUMANOIDS, false) },
+        { Spell(HERBS, false), Spell(HUMANOIDS, true) }
+    H.eq(SayFacts(ns, state, { tracking = off }), NO_TRACKING, "none")
+    H.eq(SayFacts(ns, state, { tracking = herbs }), "", "another one outside a battleground")
+    H.eq(SayFacts(ns, state, { tracking = herbs, isBattleground = true }), TO_HUMANOIDS, "in one")
+    H.eq(SayFacts(ns, state, { tracking = off, isBattleground = true }), TO_HUMANOIDS, "none in one: the line that says which")
+    H.eq(SayFacts(ns, state, { tracking = humanoids, isBattleground = true }), "", "the right one")
+    H.eq(SayFacts(ns, state, { isBattleground = true }), "", "hidden")
+    state = NewState(ns, "hunterTracking")
+    H.eq(SayFacts(ns, state, { tracking = off, isBattleground = true }), NO_TRACKING, "the battleground's one is off")
+end)
+
+H.test("the pet: dead, gone, called, revived, never had one, by its states in time (FRV-865)", function()
+    local ns = Load()
+    local NO_PET, DEAD = "You don't have an active Pet", "Your pet is dead"
+    local state = NewState(ns, "hunterPet")
+    local pet = ns.NewPetState()
+    local clock = 0
+    -- what the line says two seconds after the client answered; reads: { exists, isDead } each, one after another
+    local function After(reads, more, options)
+        for _, read in ipairs(reads) do ns.OnPetRead(pet, read[1], read[2]) end
+        local facts = { pet = pet }
+        for key, value in pairs(more or {}) do facts[key] = value end
+        facts.now = clock
+        SayFacts(ns, state, facts, options)
+        clock = clock + 2
+        facts.now = clock
+        return SayFacts(ns, state, facts, options)
+    end
+    H.eq(After({}), "", "never read")
+    H.eq(After({ { false } }), "", "a Hunter who never had one")
+    H.eq(After({ { true, false } }), "", "it is out")
+    H.eq(After({ { false } }), NO_PET, "dismissed")
+    H.eq(After({}, { isMounted = true }), "", "mounted")
+    H.eq(After({}), NO_PET, "off the mount")
+    H.eq(After({ { true, false } }), "", "called")
+    H.eq(After({ { true, true } }), DEAD, "it died")
+    H.eq(After({ { false } }), DEAD, "its body is gone")
+    H.eq(After({}, { isMounted = true }), DEAD, "a mount does not bring it back")
+    H.eq(After({ { true, false }, { false } }), NO_PET, "revived, then dismissed")
+    H.eq(After({ { true, true }, { nil } }), "", "a hidden answer")
+    H.eq(After({ { true, nil } }), "", "there, but dead or not is hidden")
+    H.eq(After({ { false } }), DEAD, "what was known before that still holds")
+    H.same({ ns.NewPetState(true, true).hasPet, ns.NewPetState(true, true).wasDead, ns.NewPetState().hasPet }, { true, true, false },
+        "what a character remembers")
+
+    -- a moment without the pet, after the mount or a loading screen, is no line yet
+    ns.OnPetRead(pet, true, false)
+    SayFacts(ns, state, { pet = pet, now = 200 })
+    ns.OnPetRead(pet, false)
+    local _, changesAt = Lines(ns, state, 200, { pet = pet, HasTalent = function() return false end })
+    H.eq(changesAt, 202, "2 s later")
+    local line = ns.ListReminderLines(state, { now = 202, pet = pet, options = Options(ns), HasTalent = function() return false end })[1]
+    H.same({ line.kind, line.spellID }, { "missing", 883 }, "red, with the icon of Call Pet")
+    ns.OnPetRead(pet, true, true)
+    line = ns.ListReminderLines(state, { now = 203, pet = pet, options = Options(ns), HasTalent = function() return false end })[1]
+    H.same({ line.kind, line.spellID }, { "missing", 982 }, "Revive Pet")
+end)
+
+H.test("Expect a pet: by the talents, always, never, for each of the pet's reminders (FRV-865)", function()
+    local ns = Load()
+    local state = NewState(ns, "hunterPet", "hunterPetHappiness", "hunterPetPassive")
+    for _, entry in ipairs(state.entries) do H.eq(entry.noPetTalent, 415370, "Lone Wolf") end
+    local function Pet(status, more)
+        local pet = { status = status, hasPet = true, wasDead = status == "dead" }
+        for key, value in pairs(more or {}) do pet[key] = value end
+        return pet
+    end
+    local bad = Pet("alive", { happiness = 1, isPassive = true })
+    -- what each mode says about a pet not out, a dead one and one that is out, unhappy and on Passive
+    local function Say(mode, hasLoneWolf)
+        local result = {}
+        for index, pet in ipairs({ Pet("none"), Pet("dead"), bad }) do
+            local facts = { pet = pet, HasTalent = function() return hasLoneWolf end, combatStartedAt = 0 }
+            state.heldKind, state.heldSince = {}, {}
+            facts.now = 100
+            SayFacts(ns, state, facts, { hunterExpectPet = mode })
+            facts.now = 102
+            result[index] = SayFacts(ns, state, facts, { hunterExpectPet = mode })
+        end
+        return result
+    end
+    local NO_PET, DEAD, BAD = "You don't have an active Pet", "Your pet is dead", "Your pet is unhappy, Your pet is on Passive"
+    H.same(Say("talents", false), { NO_PET, DEAD, BAD }, "By talents, without Lone Wolf")
+    H.same(Say("talents", true), { "", "", "Dismiss your pet (Lone Wolf)" }, "with it")
+    H.same(Say("talents", nil), { "", "", BAD }, "not known: only what is wrong with the one that is out")
+    H.same(Say("always", true), { NO_PET, DEAD, BAD }, "Always")
+    H.same(Say("never", false), { "", "", "" }, "Never")
+
+    state = NewState(ns, "hunterPetHappiness")
+    local function Happy(happiness, content) return SayFacts(ns, state, { pet = Pet("alive", { happiness = happiness }) },
+        { hunterPetContent = content }) end
+    H.same({ Happy(1), Happy(2), Happy(3), Happy(nil) }, { "Your pet is unhappy", "", "", "" }, "only unhappy")
+    H.same({ Happy(1, true), Happy(2, true), Happy(3, true) }, { "Your pet is unhappy", "Your pet is not happy", "" }, "also content")
+
+    state = NewState(ns, "hunterPetPassive")
+    local function Passive(now, isPassive, startedAt) return SayFacts(ns, state, { now = now, combatStartedAt = startedAt,
+        pet = Pet("alive", { isPassive = isPassive }) }) end
+    H.same({ Passive(102.9, true, 100), Passive(103, true, 100), Passive(103, false, 100), Passive(103, nil, 100), Passive(103, true) },
+        { "", "Your pet is on Passive", "", "", "" }, "3 s into a fight")
+end)
+
+H.test("ammo: none, few, enough, none needed (FRV-865)", function()
+    local ns = Load()
+    local state = NewState(ns, "hunterAmmo")
+    local function Say(count, limit) return SayFacts(ns, state, { ammo = count }, { hunterAmmoLimit = limit }) end
+    H.same({ Say(nil), Say(0), Say(1), Say(199), Say(200), Say(4000) }, { "", "You have no ammo", "You are low on ammo (1 left)",
+        "You are low on ammo (199 left)", "", "" }, "the default, 200")
+    H.same({ Say(999, 1000), Say(1000, 1000), Say(50, 50), Say(49, 50) }, { "You are low on ammo (999 left)", "", "",
+        "You are low on ammo (49 left)" }, "the setting")
+    local line = ns.ListReminderLines(state, { now = 200, ammo = 3, options = Options(ns) })[1]
+    H.same({ line.kind, line.spellID }, { "expiring", 75 }, "yellow, with the icon of Auto Shot")
 end)

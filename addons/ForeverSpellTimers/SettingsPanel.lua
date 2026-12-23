@@ -15,6 +15,7 @@ local math_ceil = math.ceil
 local math_floor = math.floor
 local math_max = math.max
 local string_format = string.format
+local table_concat = table.concat
 
 local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
 local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
@@ -252,11 +253,13 @@ end
 -- A box to type a number into; Set gets what was typed and keeps it in the setting's range
 local function NumberBox(card, def)
     local box = CreateFrame("EditBox", NAME .. def.name .. "Input", card.box, "InputBoxTemplate")
-    box:SetSize(38, 24)
+    -- a number of four digits needs more room
+    local digits = math_max(3, #tostring(def.entry.max))
+    box:SetSize(digits > 3 and 46 or 38, 24)
     box:SetFontObject(FONT)
     box:SetAutoFocus(false)
     box:SetNumeric(true)
-    box:SetMaxLetters(3)
+    box:SetMaxLetters(digits)
     box:SetJustifyH("CENTER")
     AddTip(box, def)
 
@@ -799,7 +802,8 @@ end
 -- The control of each kind of option
 local OPTION_ROWS = { boolean = Check, choice = DropdownRow, number = NumberRow }
 
--- Which reminders of a class show, each with its options under it, for a class that has some
+-- Which reminders of a class show, each with its options under it and those they share above them, for a class that has
+-- some
 local function BuildClassReminders(tab, class)
     local entries = ns.RemindersOfClass(class)
     if #entries == 0 then
@@ -809,20 +813,40 @@ local function BuildClassReminders(tab, class)
     local function WhyNoReminders(db)
         return WhyOff(db) or not db.reminders.enabled and "Needs \"Enable reminders\" on the General tab." or nil
     end
+    local function OptionRow(option, indent, Why)
+        OPTION_ROWS[option.kind](card, {
+            name = "ReminderOption" .. option.key, path = "reminders.options." .. option.key, tip = option.note,
+            indent = indent, why = Why
+        })
+    end
+    -- the options several of the reminders go by
+    for _, option in ipairs(ns.ClassReminderOptions(class)) do
+        OptionRow(option, nil, function(db)
+            local names = {}
+            for _, entry in ipairs(entries) do
+                if ns.UsesReminderOption(entry, option.key) then
+                    if db.reminders.show[entry.key] then
+                        return WhyNoReminders(db)
+                    end
+                    names[#names + 1] = "\"" .. entry.name .. "\""
+                end
+            end
+            return WhyNoReminders(db) or "Needs one of these: " .. table_concat(names, ", ") .. "."
+        end)
+    end
     for _, entry in ipairs(entries) do
         Check(card, {
-            name = "Reminder" .. entry.key, path = "reminders.show." .. entry.key, tip = entry.note, why = WhyNoReminders
+            name = "Reminder" .. entry.key, path = "reminders.show." .. entry.key, tip = entry.note,
+            why = function(db)
+                return WhyNoReminders(db) or ns.WhyReminderUnused(entry, db.reminders.options)
+            end
         })
         for _, option in ipairs(entry.options or {}) do
-            OPTION_ROWS[option.kind](card, {
-                name = "ReminderOption" .. option.key, path = "reminders.options." .. option.key, tip = option.note,
-                indent = INDENT,
-                why = function(db)
-                    return WhyNoReminders(db)
-                        or not db.reminders.show[entry.key] and string_format("Needs \"%s\".", entry.name)
-                        or option.WhyUnused and option.WhyUnused(db.reminders.options) or nil
-                end
-            })
+            OptionRow(option, INDENT, function(db)
+                return WhyNoReminders(db)
+                    or not db.reminders.show[entry.key] and string_format("Needs \"%s\".", entry.name)
+                    or option.WhyUnused and option.WhyUnused(db.reminders.options) or nil
+            end)
         end
     end
     EndCard(card)

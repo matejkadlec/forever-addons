@@ -1,8 +1,9 @@
 local _, ns = ...
 
 -- The reminders' game side: what the client tells about the player's buffs, casts and stance bar, and the lines under
--- the bars. What a reminder is stands in Reminders.lua, how it stands is decided in ReminderCore.lua, when the lines
--- show in Conditions.lua. Nothing runs every frame: an event or the time of the next change brings the lines in step.
+-- the bars. What a reminder is stands in Reminders.lua, how it stands is decided in ReminderCore.lua and
+-- ReminderChecks.lua, when the lines show in Conditions.lua, and what else the client is asked for in ReminderReads.lua.
+-- Nothing runs every frame: an event or the time of the next change brings the lines in step.
 
 local CreateFrame = CreateFrame
 local GetTime = GetTime
@@ -16,7 +17,6 @@ local select = select
 local string_format = string.format
 local table_concat = table.concat
 local table_sort = table.sort
-local tostring = tostring
 local type = type
 
 local IsSecret = ns.IsSecret
@@ -198,8 +198,10 @@ local function ReadFacts(now)
     facts.combatStartedAt = conditionState.combatStartedAt
     facts.isGrouped = conditionState.groupSeconds ~= nil
     facts.hasEnemy = conditionState.hasEnemy
+    facts.isMounted = conditionState.isMounted
     facts.seal, facts.sealEnds = ns.GetStatus(ns.state, ns.SEALS_KEY, now)
     facts.hasSealHelper = ns.IsSealHelperAvailable()
+    ns.AddReads(facts)
 end
 
 -- Bring the lines in step with what is known now
@@ -409,30 +411,13 @@ local function ReadSpellTarget(target)
     return isSelf and "self" or "other"
 end
 
--- Which reminders count: the character has to know a spell of one. Returns whether one that counted does not any more
-local function ReadLearned()
-    local wasLearned, isLess = state.learned, false
-    state.learned = {}
-    for _, entry in ipairs(state.entries) do
-        for _, spell in ipairs(entry.spells) do
-            for _, spellID in ipairs(spell.ids) do
-                if not state.learned[entry] and ns.IsKnown(spellID) then
-                    state.learned[entry] = spellID
-                end
-            end
-        end
-        isLess = isLess or wasLearned[entry] ~= nil and state.learned[entry] == nil
-    end
-    return isLess
-end
-
 local function CheckLearned()
-    local isLess = ReadLearned()
+    local isLess = ns.ReadLearned(state, ns.IsKnown)
     ns.UpdateReminders()
     if isLess then
         -- the client can deny a known spell for a moment (docs/forever-api-notes.md)
         C_Timer.After(ns.SPELLS_AGAIN, function()
-            ReadLearned()
+            ns.ReadLearned(state, ns.IsKnown)
             ns.UpdateReminders()
         end)
     end
@@ -487,7 +472,7 @@ function ns.RefreshReminders()
         end
     end
     ns.SetReminders(state, entries, db.reminders.options)
-    ReadLearned()
+    ns.ReadLearned(state, ns.IsKnown)
     listener:UnregisterAllEvents()
     if #entries > 0 then
         for _, event in ipairs(EVENTS) do
@@ -498,6 +483,7 @@ function ns.RefreshReminders()
         end
         QueueScan()
     end
+    ns.WatchReads(entries)
     ns.WatchConditions(conditionConsumer, #entries > 0)
     ns.WatchSpec(#entries > 0 and GetClass() or nil)
     isReady = true
@@ -515,10 +501,7 @@ local function Print(label, value)
     print(ns.FormatMessage(ns.ADDON_PREFIX, label, value))
 end
 
--- A value as text; a secret one is only called so
-local function Say(value)
-    return IsSecret(value) and "secret" or tostring(value)
-end
+local Say = ns.SayValue
 
 -- The name of an enum's value: "ContextuallySecret"
 local function NameOf(enum, value)
@@ -536,6 +519,13 @@ end
 local function DescribeState(entry, now)
     if not state.learned[entry] then
         return "off, you know none of its spells"
+    end
+    local whyUnused = ns.WhyReminderUnused(entry, ns.GetDB().reminders.options)
+    if whyUnused then
+        return "off. " .. whyUnused
+    elseif not entry.spells then
+        -- what it goes by is printed below
+        return state.heldKind[entry] and "asks for its line (" .. state.heldKind[entry] .. ")" or "asks for no line"
     end
     local status, ends, source, spellID
     if entry.tracks then
@@ -614,7 +604,7 @@ function ns.PrintReminderDebug()
     for _, entry in ipairs(state.entries) do
         Print(entry.name .. ":", DescribeState(entry, now))
         local group = state.groups[entry]
-        if group and group.status == "present" and not printed[entry.spells] then
+        if group and group.status == "present" and state.learned[entry] and not printed[entry.spells] then
             printed[entry.spells] = true
             PrintSecrecy(entry, group)
         end
@@ -624,4 +614,7 @@ function ns.PrintReminderDebug()
         or string_format("%d listed, %s", #ids, list.isComplete and "all readable" or "not all readable"))
     Print("Active restrictions:", DescribeRestrictions())
     Print("Stance bar:", DescribeForms())
+    for _, line in ipairs(ns.DescribeReads()) do
+        Print(line[1], line[2])
+    end
 end

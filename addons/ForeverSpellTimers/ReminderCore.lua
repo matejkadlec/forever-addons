@@ -3,11 +3,13 @@ local _, ns = ...
 -- The reminders without game calls (tests/foreverspelltimers/ runs it outside the client): their default settings, how
 -- each buff stands, and which lines that makes. In a fight the client hides the player's buffs, so what was read last
 -- stays and follows the player's own casts, death and the time; the stance bar tells some of them there too. What nobody
--- could tell yet is unknown, and unknown shows nothing.
+-- could tell yet is unknown, and unknown shows nothing. The reminders that go by more than buffs have their checks in
+-- ReminderChecks.lua.
 
 local ipairs = ipairs
 local math_max = math.max
 local pairs = pairs
+local tostring = tostring
 
 -- The kinds of line in the settings' order, each with its own look; color: the default one, a name of ns.TEXT_COLORS
 ns.REMINDER_KINDS = {
@@ -21,6 +23,38 @@ local LINE_ORDER = { "missing", "wrong", "expiring" }
 -- "Warn before a buff runs out"
 ns.WARN_BEFORE = { min = 10, max = 600 }
 
+-- The options that several reminders of a class go by, above them on its tab
+function ns.ClassReminderOptions(class)
+    return ns.REMINDER_CLASS_OPTIONS[class] or {}
+end
+
+-- True if a reminder goes by an option of its class
+function ns.UsesReminderOption(entry, key)
+    return entry.combatDelay == key or entry.petOption == key
+        or entry.needsOption ~= nil and entry.needsOption.option == key
+        or entry.switchTo ~= nil and entry.switchTo.option == key
+end
+
+-- True if a reminder counts with these options (its needsOption)
+local function IsUsed(entry, options)
+    return not entry.needsOption or options[entry.needsOption.option] == entry.needsOption.value
+end
+
+-- Why a reminder does not count with these options, nil when it does
+function ns.WhyReminderUnused(entry, options)
+    local needed = entry.needsOption
+    if IsUsed(entry, options) then
+        return nil
+    end
+    for _, option in ipairs(ns.ClassReminderOptions(entry.class)) do
+        for _, choice in ipairs(option.key == needed.option and option.choices or {}) do
+            if choice.value == needed.value then
+                return "Needs \"" .. option.name .. "\" on " .. choice.name .. "."
+            end
+        end
+    end
+end
+
 -- The default settings: "Enable reminders", their own "Enable conditions" (Conditions.lua), "Warn before a buff runs
 -- out", "Show icons", "Move with the timer bars", which reminders show, the options some of them have and the look of
 -- each kind; x and y, their own place as an offset from the screen center, are only there once they stood apart from the
@@ -31,11 +65,17 @@ function ns.DefaultReminders()
         conditions = { always = false, inCombat = true, afterCombat = false, afterCombatSeconds = 30, inDungeon = true,
             inBattleground = true }
     }
-    for _, entry in ipairs(ns.REMINDERS) do
-        reminders.show[entry.key] = entry.enabled
-        for _, option in ipairs(entry.options or {}) do
+    local function AddDefaults(options)
+        for _, option in ipairs(options) do
             reminders.options[option.key] = option.default
         end
+    end
+    for _, options in pairs(ns.REMINDER_CLASS_OPTIONS) do
+        AddDefaults(options)
+    end
+    for _, entry in ipairs(ns.REMINDERS) do
+        reminders.show[entry.key] = entry.enabled
+        AddDefaults(entry.options or {})
     end
     for _, kind in ipairs(ns.REMINDER_KINDS) do
         reminders[kind.key] = ns.DefaultTextStyle(kind.color)
@@ -59,15 +99,48 @@ end
 
 -- The state of the engine:
 --   entries   the reminders that are on, in the registry's order
---   learned   [entry] = a spell of it that the character knows, nil: it does not count (ns.REMINDERS, spells)
---   groups    [entry] = how its buffs stand, for every entry the engine follows itself: status ("present", "absent" or
---             "unknown"), spellID (the last one that was up), expires (nil: never), source ("read", "bar", "cast",
+--   learned   [entry] = a spell the character knows of those it needs, true when it needs none, nil: it does not count
+--             (ns.REMINDERS, spells and needs)
+--   knows     [spell ID] = whether the character knows it, for every spell of the entries
+--   groups    [entry] = how its buffs stand, for every entry whose buffs the engine follows itself: status ("present",
+--             "absent" or "unknown"), spellID (the last one that was up), expires (nil: never), source ("read", "bar", "cast",
 --             "death", "end") and at, when that was, isOwn (the player's own, nil: not known); spells: spell ID -> its
 --             spell of the entry, wanted: the choice that alone counts (nil: every spell)
 --   byID      spell ID -> a list of { group, spell }
 --   heldKind, heldSince   [entry] = the kind of line its state asks for and since when
 function ns.NewReminderState()
-    return { entries = {}, learned = {}, groups = {}, byID = {}, heldKind = {}, heldSince = {} }
+    return { entries = {}, learned = {}, knows = {}, groups = {}, byID = {}, heldKind = {}, heldSince = {} }
+end
+
+-- Find out which reminders count for the character; IsKnown(spellID): the client's answer. Returns whether one that
+-- counted does not any more
+function ns.ReadLearned(state, IsKnown)
+    local wasLearned, isLess = state.learned, false
+    local learned, knows = {}, {}
+    local function FindKnown(ids, found)
+        for _, spellID in ipairs(ids) do
+            if knows[spellID] == nil then
+                knows[spellID] = IsKnown(spellID)
+            end
+            found = found or knows[spellID] and spellID or nil
+        end
+        return found
+    end
+    for _, entry in ipairs(state.entries) do
+        local found = nil
+        for _, spell in ipairs(entry.spells or {}) do
+            found = FindKnown(spell.ids, found)
+        end
+        if entry.needs then
+            found = FindKnown(entry.needs, nil)
+        elseif not entry.spells then
+            found = true
+        end
+        learned[entry] = found
+        isLess = isLess or wasLearned[entry] ~= nil and found == nil
+    end
+    state.learned, state.knows = learned, knows
+    return isLess
 end
 
 -- True if a spell of a group is one the player wants
@@ -79,7 +152,7 @@ end
 function ns.SetReminders(state, entries, options)
     local groups, byID = {}, {}
     for _, entry in ipairs(entries) do
-        if not entry.tracks then
+        if entry.spells and not entry.tracks then
             local group = state.groups[entry] or { status = "unknown" }
             local wanted = entry.choice and options[entry.choice.option]
             wanted = wanted ~= "any" and wanted or nil
@@ -231,15 +304,19 @@ end
 --------------------------------------------------------------------------------
 
 -- How a reminder stands, by its entry's check: (state, entry, facts) -> the kind of line it asks for (nil: none), when
--- that changes by time alone (nil: never), and the spell it is about (nil: any of the entry's). facts:
+-- that changes by time alone (nil: never), the spell it is about (nil: any of the entry's) and which of the entry's
+-- moreTexts says it (nil: the text of the kind). facts:
 --   now            the time
 --   warnBefore     "Warn before a buff runs out"
 --   options        the settings' reminders.options
 --   inCombat, combatStartedAt, hasEnemy   as in Conditions.lua
 --   isGrouped      in a party or raid of the player's own
+--   isMounted, isBattleground   where the player is
 --   spec           the skill line of the player's spec (Spec.lua), nil without one
 --   seal, sealEnds       how the seal tracking stands ("present", "absent", "unknown") and when the seal ends
 --   hasSealHelper  the Unsealed Wrath text looks after the seals
+--   HasTalent(spellID)   whether the player has a talent of ns.REMINDER_TALENTS, nil: not known (Spec.lua)
+--   signs, tracking, pet, ammo   what the entries' reads name (ReminderReads.lua), in the form ReminderChecks.lua takes
 ns.REMINDER_CHECKS = {}
 
 function ns.REMINDER_CHECKS.buff(state, entry, facts)
@@ -280,13 +357,37 @@ function ns.REMINDER_CHECKS.expected(state, entry, facts)
     return nil
 end
 
--- One of the entry's spells is up that should not be now
+-- The spell a wrong one gives way to: the first of the entry's that the character knows, else the last
+local function GetSwitchTo(state, entry, options)
+    local list = entry.switchTo
+    list = list.option and list[options[list.option]] or list
+    for _, spell in ipairs(list) do
+        for _, spellID in ipairs(spell.ids) do
+            if state.knows[spellID] then
+                return spell.ids[1]
+            end
+        end
+    end
+    return list[#list].ids[1]
+end
+
+-- One of the entry's spells is up that should not be now, or should not while its sign holds
 function ns.REMINDER_CHECKS.wrongSpell(state, entry, facts)
     local group = ns.GetReminderBuff(state, entry, facts.now)
-    if group.status == "present" and entry.wrongSpells[group.spellID] then
-        return "wrong", group.expires, entry.switchTo
+    if group.status ~= "present" or not entry.wrongSpells[group.spellID] then
+        return nil
     end
-    return nil
+    local isWrong, changesAt = true, group.expires
+    if entry.sign then
+        if not (facts.inCombat and facts.hasEnemy) then
+            return nil
+        end
+        isWrong, changesAt = ns.FIGHT_SIGNS[entry.sign](facts.signs, facts.now, facts.options[entry.combatDelay])
+    end
+    if isWrong then
+        return "wrong", changesAt, GetSwitchTo(state, entry, facts.options)
+    end
+    return nil, changesAt
 end
 
 -- A seal lasts half a minute: only worth a line in a fight, with an enemy to hit
@@ -318,21 +419,22 @@ local function ShowsFrom(entry, facts)
     return facts.combatStartedAt and facts.combatStartedAt + facts.options[entry.combatDelay]
 end
 
--- The lines the reminders ask for now, from the top: { id, entry, kind, text, spellID } each. Second return: when that
--- changes by time alone, nil for never
+-- The lines the reminders ask for now, from the top: { id, entry, kind, text, spellID, count } each. Second return: when
+-- that changes by time alone, nil for never
 function ns.ListReminderLines(state, facts)
     local now = facts.now
-    local byKind, changesAt = {}, nil
+    local asked, isAsked, changesAt = {}, {}, nil
     local function ChangesAt(at)
         if at and (not changesAt or at < changesAt) then
             changesAt = at
         end
     end
     for _, entry in ipairs(state.entries) do
-        local kind, at, spellID = nil, nil, nil
-        local from = state.learned[entry] and ShowsFrom(entry, facts)
+        local kind, at, spellID, more = nil, nil, nil, nil
+        local isUsed = state.learned[entry] and IsUsed(entry, facts.options)
+        local from = isUsed and ShowsFrom(entry, facts) or nil
         if from and from <= now then
-            kind, at, spellID = ns.REMINDER_CHECKS[entry.check](state, entry, facts)
+            kind, at, spellID, more = ns.REMINDER_CHECKS[entry.check](state, entry, facts)
             kind = kind and entry.texts[kind] and kind or nil
         else
             at = from
@@ -345,12 +447,14 @@ function ns.ListReminderLines(state, facts)
             local showsAt = state.heldSince[entry] + (entry.after or 0)
             if now >= showsAt then
                 local text, wanted = entry.texts[kind], GetWantedSpell(state, entry)
-                if kind == "missing" and wanted then
+                if more then
+                    text, spellID = entry.moreTexts[more].text, entry.moreTexts[more].spellID
+                elseif kind == "missing" and wanted then
                     text, spellID = entry.choice.missing, wanted
                 end
-                byKind[kind] = byKind[kind] or {}
-                byKind[kind][#byKind[kind] + 1] = { id = entry.key, entry = entry, kind = kind, text = text,
-                    spellID = spellID or state.learned[entry] }
+                isAsked[entry.key] = true
+                asked[#asked + 1] = { id = entry.key, entry = entry, kind = kind, text = text,
+                    spellID = spellID or entry.icon or state.learned[entry], count = facts.ammo }
             else
                 ChangesAt(showsAt)
             end
@@ -358,8 +462,10 @@ function ns.ListReminderLines(state, facts)
     end
     local lines = {}
     for _, kind in ipairs(LINE_ORDER) do
-        for _, line in ipairs(byKind[kind] or {}) do
-            lines[#lines + 1] = line
+        for _, line in ipairs(asked) do
+            if line.kind == kind and not isAsked[line.entry.yieldsTo] then
+                lines[#lines + 1] = line
+            end
         end
     end
     return lines, changesAt
@@ -390,7 +496,8 @@ end
 
 -- What a line says; GetName(spellID): a spell's name in the client's language, nil when it does not tell
 function ns.DescribeReminder(line, GetName)
-    return (line.text:gsub("{buff}", function()
+    local text = line.text:gsub("{buff}", function()
         return GetName(line.spellID) or line.name or line.entry.name
-    end))
+    end)
+    return (text:gsub("{count}", tostring(line.count)))
 end

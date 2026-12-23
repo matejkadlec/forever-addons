@@ -73,6 +73,25 @@ Forever has one specialization per class in the client's data, so ForeverSpellTi
 - The trees are known by their skill line, which is the same in every language: Paladin Holy 594, Protection 267, Retribution 184; Hunter Beast Mastery 50, Marksmanship 163, Survival 51 (client tables)
 - Read again on `TRAIT_CONFIG_UPDATED`, `ACTIVE_TALENT_GROUP_CHANGED` and `PLAYER_TALENT_UPDATE`, on the next frame and once more 3 s later: whether the new points are there when the event comes is not known
 
+### Whether the player has a talent (FRV-865)
+
+ForeverSpellTimers (`Spec.lua`, `ns.HasTalent`, 2.16.0) asks whether a Hunter has Lone Wolf (415370, a passive of the Marksmanship tree). Checked against the source of 1.60.1.71619 (2b3f093); **not yet verified in game**: `/fst debug reminders` prints both answers.
+
+- First whether the spell is known, as for any spell. Whether that answers for a passive talent on Forever is not known, so a "no" is not taken for the truth
+- Then the talent trees: the config of the active group and its trees as for the spec above, `C_Traits.GetTreeNodes(treeID)` -> `C_Traits.GetNodeInfo(configID, nodeID)` (`activeRank`, `activeEntry.entryID`) -> `C_Traits.GetEntryInfo(configID, entryID).definitionID` -> `C_Traits.GetDefinitionInfo(definitionID).spellID`; a node counts with `activeRank` above 0. None has a secret flag, all may return nothing
+- When neither answers it is unknown, and the lines that depend on it do not show
+
+### The Hunter's pet, tracking and ammo (FRV-865)
+
+What ForeverSpellTimers' reminders (`ReminderReads.lua`, 2.16.0) read. Checked against the source of 1.60.1.71619 (2b3f093), none has a secret flag there; every answer is still checked with `issecretvalue`. **Not yet verified in game**, in a fight above all: `/fst debug reminders` prints each read as the client returns it.
+
+- The pet: `UnitExists("pet")`, `UnitIsDead("pet")` with `UNIT_PET`, `PET_BAR_UPDATE`, `PET_UI_UPDATE`, and `UNIT_HEALTH` / `UNIT_FLAGS` of the pet only as the moment to ask again (its health itself is secret in a fight and never read). Whether `UNIT_PET` comes when a dead pet's body goes is not known; the last state seen decides, and is saved per character
+- `C_StableInfo.GetActivePetList()` returns the pets that can be called; Blizzard asks it only in the stable's window. Whether it answers elsewhere is not known, so an empty list is not taken for "no pet"
+- Happiness: `C_PetInfo.GetPetHappiness()` -> `happiness` (1 unhappy, 2 content, 3 happy), `damagePercentage`, `loyaltyRate`, may return nothing; `UNIT_HAPPINESS`. Asked for as Blizzard's `PetHappiness.lua` does, only when `HasPetUI()`'s second value says that it is a Hunter's pet
+- The stance: `GetPetActionInfo(index)` -> `name, texture, isToken, isActive`, the Passive one has the token `PET_MODE_PASSIVE` as its name (Blizzard's `PetActionBar.lua`; the function is not in the generated documentation)
+- Ammo: `UnitUsesAmmo("player")` says whether the ranged weapon needs any (Blizzard's Camelot `PaperDollFrame.lua` shows the ammo slot by it). `GetInventoryItemCount("player", 0)` counts what is left; an empty slot is told by `GetInventoryItemTexture("player", 0)` being nil, because in older clients its count was 1. With `BAG_UPDATE_DELAYED`, `UNIT_INVENTORY_CHANGED` and `PLAYER_EQUIPMENT_CHANGED`; which of them comes with a shot is not known
+- `C_PvP.IsBattleground()` tells a battleground
+
 ### Unsealed Wrath and the Echo buffs (FRV-833)
 
 - The Paladin talent **Unsealed Wrath** is one passive spell, 1310735 (client tables, build 1.60.1.71346): every melee swing that lands (`SpellAuraOptions.ProcTypeMask` 4, at most one per 100 ms) stores a copy of the active seal as an Echo buff, up to 3 stacks (`CumulativeAura`) for 15 s; its tooltip: an attack that lands with a different seal uses up all stacks. The Echo's own tooltip says "next melee attack without Seal of ... active", so a swing with no seal should use them up too (not verified in game)
@@ -130,6 +149,7 @@ From the API documentation of the `forever` branch (1.60.1, commit `d3c9f5a`; fi
 ## Swing timer
 
 - `PLAYER_SWING(swingDuration, swingType)` with `Enum.PlayerSwingType`: `MainHand = 0`, `OffHand = 1`, `Ranged = 2`
+  - ForeverSpellTimers (FRV-864) takes `Ranged` for a shot of the Hunter's bow or gun and `MainHand` for a sign that he is in melee; neither payload has a secret flag. `Ranged` is from the documentation, **not yet verified in game** (`/fst debug reminders` prints the last shot and its age)
 - `PLAYER_SWING_RANGE_UPDATE(swingType, isInRange, checksRange)`
 - `C_SwingTimer.EnableRangeCheck(swingType, enable)`, `C_SwingTimer.IsTargetWithinSwingRange(swingType)`
 - Blizzard's own implementation: `Blizzard_SwingTimer`
@@ -139,11 +159,13 @@ From the API documentation of the `forever` branch (1.60.1, commit `d3c9f5a`; fi
 - `C_Minimap.GetNumTrackingTypes()`, `C_Minimap.GetTrackingInfo(index)` returns `{ name, texture, active, type, subType, spellID }`
   - `subType == 1` is Hunter tracking (`HUNTER_TRACKING`)
 - `C_Minimap.SetTracking(index, on)` switches tracking (`CastSpellByName` is not available to AddOns)
+  - The town's filters (repair, mailbox, ...) are in the same list with another `type` than `"spell"`, and can be active too; `GetTrackingInfo` may return nothing for an index. ForeverSpellTimers (FRV-865) counts only entries of the type `"spell"`, and finds one without a `spellID` by its name (not yet verified in game)
 - Event: `MINIMAP_UPDATE_TRACKING`
 
 ## Range checks
 
 - `C_Spell.IsSpellInRange(spell, unit)` returns `true` / `false` / `nil` (`nil` when the range check is invalid, per the API docs); not flagged as secret; accepts spell IDs or names (that a name matches the rank you know is not yet verified in game)
+  - ForeverSpellTimers (FRV-864) asks it with Wing Clip (2974, 14267, 14268; the highest rank the Hunter knows) to tell whether the target is in melee, 4 times a second in a fight, since no event tells it; not yet verified in game
 - `C_Spell.GetSpellInfo(spell)` returns a table with `minRange` / `maxRange`
 - `CheckInteractDistance`, `C_Item.IsItemInRange` exist; [LibRangeCheck-3.0](https://github.com/WeakAuras/LibRangeCheck-3.0) supports Forever since v38 (`isForever`), v39 also handles secret GUIDs
   - Its distance steps for hostile units on Forever/Era come from item range checks: 5, 10, 15, 20, 25, 30, 35, 40, 45, 100 yards (plus class spells such as Auto Shot); the interact distance checks (8 and 28 yards) are only used while no item data is cached, for example right after login

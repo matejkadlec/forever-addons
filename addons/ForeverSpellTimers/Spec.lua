@@ -1,11 +1,13 @@
 local _, ns = ...
 
--- The player's spec (FRV-862). Forever has one specialization per class in the client's data, so there is no spec to ask
--- for: it is the talent tree with the most points, read the way Blizzard's talent frame fills its three headers
--- (RefreshTreeHeaders in Blizzard_PlayerSpells/Camelot/ClassTalents/Blizzard_ClassTalentsFrame.lua). Which tree leads is
--- decided without game calls (tests/foreverspelltimers/ runs it outside the client).
+-- The player's spec (FRV-862), and which of the talents the reminders ask for the player has (FRV-865). Forever has one
+-- specialization per class in the client's data, so there is no spec to ask for: it is the talent tree with the most
+-- points, read the way Blizzard's talent frame fills its three headers (RefreshTreeHeaders in
+-- Blizzard_PlayerSpells/Camelot/ClassTalents/Blizzard_ClassTalentsFrame.lua). Which tree leads is decided without game
+-- calls (tests/foreverspelltimers/ runs it outside the client).
 
 local ipairs = ipairs
+local next = next
 local pairs = pairs
 local pcall = pcall
 local type = type
@@ -53,6 +55,7 @@ local frame = CreateFrame("Frame")
 local class = nil         -- the class token whose trees are followed, nil while nobody asks
 local trees = {}          -- the last read, in the talent frame's order
 local spec = nil          -- its skill line
+local talents = {}        -- [spell ID] = whether the player has that talent of ns.REMINDER_TALENTS, nil: not known
 local isReadQueued = false
 local isReadMissed = false -- the talents changed in a fight
 
@@ -81,7 +84,36 @@ local function ReadTrees()
     return list
 end
 
--- Read the trees out of a fight; in one the last read stays
+-- Which of the talents the class's reminders ask for the player has: the talent whose definition names the spell, with a
+-- rank in it. A talent the trees do not name is not in the answer
+local function ReadTalents()
+    local wanted, found = {}, {}
+    for _, spellID in ipairs(ns.REMINDER_TALENTS[class] or {}) do
+        wanted[spellID] = true
+    end
+    if next(wanted) == nil then
+        return found
+    end
+    local configID = C_SpecializationInfo.GetCombatConfigIDForSpecGroup(C_SpecializationInfo.GetActiveSpecGroup())
+    for _, treeID in ipairs(C_Traits.GetConfigInfo(configID).treeIDs) do
+        for _, nodeID in ipairs(C_Traits.GetTreeNodes(treeID) or {}) do
+            local node = C_Traits.GetNodeInfo(configID, nodeID)
+            for _, entryID in ipairs(node and node.entryIDs or {}) do
+                local info = C_Traits.GetEntryInfo(configID, entryID)
+                local definition = info and info.definitionID and C_Traits.GetDefinitionInfo(info.definitionID)
+                local spellID = definition and definition.spellID
+                if spellID and wanted[spellID] then
+                    -- of two talents that share a place only one is active
+                    local isActive = not node.activeEntry or node.activeEntry.entryID == entryID
+                    found[spellID] = found[spellID] or isActive and node.activeRank > 0
+                end
+            end
+        end
+    end
+    return found
+end
+
+-- Read the trees and talents out of a fight; in one the last read stays
 local function Read()
     if not class then
         return
@@ -92,9 +124,16 @@ local function Read()
     isReadMissed = false
     local ok, list = pcall(ReadTrees)
     trees = ok and list or {}
-    local before = spec
+    local before, isNews = spec, false
     spec = ns.FindSpec(class, trees)
-    if spec ~= before then
+    -- apart from the trees: one that fails leaves the other. A secret answer fails here too
+    local isRead, found = pcall(ReadTalents)
+    found = isRead and found or {}
+    for _, spellID in ipairs(ns.REMINDER_TALENTS[class] or {}) do
+        isNews = isNews or found[spellID] ~= talents[spellID]
+    end
+    talents = found
+    if isNews or spec ~= before then
         ns.UpdateReminders()
     end
 end
@@ -126,7 +165,7 @@ function ns.WatchSpec(wanted)
     end
     class = wanted
     frame:UnregisterAllEvents()
-    trees, spec = {}, nil
+    trees, spec, talents = {}, nil, {}
     if class then
         for _, event in ipairs(EVENTS) do
             frame:RegisterEvent(event)
@@ -138,6 +177,27 @@ end
 -- The skill line of the player's spec, nil without one
 function ns.GetSpec()
     return spec
+end
+
+-- Whether the player has a talent of ns.REMINDER_TALENTS: the client says that he knows its spell, or the talent trees
+-- say so; nil while neither is known. Whether a talent's passive spell counts as known is not known (FRV-865)
+function ns.HasTalent(spellID)
+    if ns.IsKnown(spellID) then
+        return true
+    end
+    return talents[spellID]
+end
+
+-- What both say about each of those talents, for /fst debug reminders: { label, value } each
+function ns.DescribeTalents()
+    local list = {}
+    for index, spellID in ipairs(ns.REMINDER_TALENTS[class] or {}) do
+        local inTrees = talents[spellID]
+        list[index] = { (ns.GetSpellName(spellID) or "Talent " .. spellID) .. ":", string_format(
+            "as a known spell %s, in the talent trees %s", ns.IsKnown(spellID) and "yes" or "no",
+            inTrees == nil and "not found" or inTrees and "yes" or "no") }
+    end
+    return list
 end
 
 -- The trees with their points and the spec, for /fst debug reminders

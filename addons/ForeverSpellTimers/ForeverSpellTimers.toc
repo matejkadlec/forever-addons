@@ -1,14 +1,14 @@
 ## Interface: 16001
 ## Title: |cFFFF8000Forever|r Spell Timers
-## Notes: Countdown bars for timed spells: a Paladin's seals and the Unsealed Wrath seal cycle, a Hunter's Summon Hawk. Reminders for the buffs a Paladin or a Hunter forgot to keep up.
+## Notes: Countdown bars for timed spells: a Paladin's seals and the Unsealed Wrath seal cycle, a Hunter's Summon Hawk. Reminders for the buffs a Paladin or a Hunter forgot to keep up, and for a Hunter's tracking, pet and ammo.
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 2.15.0
+## Version: 2.16.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## SavedVariables: ForeverSpellTimersSettings, JimsForeverAddOnsDB
-## SavedVariablesPerCharacter: ForeverSpellTimersSealLog
+## SavedVariablesPerCharacter: ForeverSpellTimersSealLog, ForeverSpellTimersCharacter
 
 JimsForeverAddOns.lua
 JimsForeverSettings.lua
@@ -20,6 +20,7 @@ SealLog.lua
 SealTexts.lua
 Conditions.lua
 ReminderCore.lua
+ReminderChecks.lua
 TextEffects.lua
 SettingsList.lua
 EditMode.lua
@@ -27,6 +28,7 @@ ForeverSpellTimers.lua
 ConditionState.lua
 Spec.lua
 SealHelper.lua
+ReminderReads.lua
 ReminderBlock.lua
 SealMeter.lua
 FightReads.lua
