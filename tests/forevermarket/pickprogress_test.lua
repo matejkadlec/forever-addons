@@ -292,6 +292,26 @@ H.test("pick progress: a pick of another character's recipe counts that characte
     H.eq(FM.PickDone(pick), true, "completed")
 end)
 
+H.test("pick progress: with Stock of all characters a target another character made stays its own (FRV-892)", function()
+    local FM, env, r = Setup()
+    FM.FilterSet("picks").allStock = true
+    local _, out = BankaltPlan(FM, env, 204)
+    env.clock = env.clock + 600
+    Crafted(FM, r, env.clock, 51, "801", "Bankalt")
+    FM.OtherCharsStock = function(key)
+        if key ~= "801" then return {}, 0, 0 end
+        return { { char = "Bankalt", name = "Bankalt", all = 51, free = 51 } }, 51, 51
+    end
+    -- two automatic plans one after the other
+    for i = 1, 2 do
+        local pick
+        pick, out = BankaltPlan(FM, env, 400, FM.PickCarry(out.picks))
+        H.same({ pick.kind, pick.target, FM.PickMakeText(pick), (FM.PickMakeStep(pick)) }, { "stock", 51, "51 / 51, done", "made 51" },
+            "plan " .. i .. ": made, now to list")
+        env.clock = env.clock + 60
+    end
+end)
+
 H.test("pick progress: a pick is not carried over to another character that makes it now (FRV-892)", function()
     local FM, env, r = Setup()
     local _, out = BankaltPlan(FM, env, 204)

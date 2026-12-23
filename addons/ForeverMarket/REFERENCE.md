@@ -1019,7 +1019,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   station its recipe needs a pick has a step right before its make step and a "Station" line under its materials:
   * **Yours** (bags, bank or mail, at the skill it asks for): "use your Tanning Rack"; "Station: Tanning Rack, in your
     bags" ("in your bank", "in your mailbox"; for another character's pick "you hold one"). Nothing is bought. For another
-    character's pick it is that character's, as last read (since 1.225.5, FRV-892; until then yours was taken for it):
+    character's pick it is that character's, as last read (since 1.225.6, FRV-892; until then yours was taken for it):
     one only you hold counts for it with "Stock of all characters" checked, or once it was bought for that pick. The
     tools that are no station (a Blacksmith Hammer) follow the same rule
   * **One you placed** (your own cast of it, `FM.CAMP_USE`; `stationPlaced` in Data format) counts for its 15 minutes: "use the
@@ -1043,7 +1043,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * The materials of a station the pick crafts are in its shopping list, not among what it sends to the sniper
   * **Another pick's** (One station for several picks below): "use the Sewing Machine of pick #1"; "pick #1 gets one", also
     when the two picks are of different characters: once placed it stands for whoever is near. A tool that is no station
-    stays in the bags of the character it was bought for, so a pick of another character buys its own (1.225.5, FRV-892)
+    stays in the bags of the character it was bought for, so a pick of another character buys its own (1.225.6, FRV-892)
   * The step and the line follow what you hold, like the buy step: bought, "use your Sewing Machine"; placed, "use the
     Sewing Machine you placed"; over, a pick that bought it buys
     another, one that had its own says "used up, you have none now". One that was to use another pick's names the pick of
@@ -2023,7 +2023,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         the share of C/24h never
     * **Stock of all characters** [ ] (Picks, 1.164, FRV-622, `allStock`): checked, a craft may use what any of your
       characters holds (Your other characters are stock too, below); unchecked, only what the character that crafts the
-      pick holds, its tools and crafting stations too (1.225.5, FRV-892). Greyed while "Exclude stock for crafting" is checked: the plan buys every material then
+      pick holds, its tools and crafting stations too (1.225.6, FRV-892). Greyed while "Exclude stock for crafting" is checked: the plan buys every material then
     * **Gold of all characters** [ ] (Picks, 1.35, FRV-36): your gold for the budget is that of all your characters
       of this realm and faction, the logged-in one's now and the others' as last recorded (`R.goldLast` through
       `FM.Characters`, the list `/fm chars` shows; `/fm forget` drops one); the % of the budget row applies to that
@@ -2398,8 +2398,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     before), the minimum score and the worst case at the usual low price stay. Units of the pick's item you hold count
     at what they cost you (1.42, FRV-134: `FM.PaidBasis`, your pool of the item as the item tooltip shows it: the units
     that cost gold at what they cost, the rest at what one more costs now, looted units too since 1.105, FRV-395: they
-    cost no gold, and today's price is what they could bring; units another character holds for a pick of its recipe by
-    that character's pool since 1.225.5, FRV-892): Expected adds the share that sells of what they earn more or less per unit than new ones, the tooltip
+    cost no gold, and today's price is what they could bring; in a pick of another character's recipe each unit by the pool
+    of the character that holds it since 1.225.6, FRV-892, with "Stock of all characters" that one's units first, then
+    yours): Expected adds the share that sells of what they earn more or less per unit than new ones, the tooltip
     a line "Your 2 held: +32s 37c per item against 2g 40s 17c: you paid", a Stock pick measures its margin and the
     Profit against it ("under your minimum profit per item, 10% = 24s 2c (your 2 cost 2g 40s 17c each: you paid)"), and
     a pick that lists them under the item tooltip's Sell at least says why in orange ("List at 1g is under 1g 3s
@@ -2593,7 +2594,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       is kept for them first, so raising a number takes budget from every other pick and lowering it gives budget back.
       A pick placed before one of yours may take the cheap units of a material both buy: before each pick the plan
       counts what your numbers cost after it, and one that would leave them short gets less gold or no place
-      (1.225.5, FRV-889; until then such a plan could need more than the budget).
+      (1.225.6, FRV-889; until then such a plan could need more than the budget).
       Picks are placed in rank order: a pick ranked before a set pick takes its materials first, as in the plan (it may
       already have crafted with them), your number takes what it leaves, the picks after it get the rest. Picks that no
       longer fit go to "Also good, but out of scope"; set picks together over the budget are allowed, and the summary
@@ -2692,7 +2693,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         and those with your number alone need more than the budget it joins all the same, and the plan's section ends with
         "You don't have enough gold for this plan!" in red, above "Also good, but out of scope" (`FM.PlanOverGold`). The
         units of yours it uses are held back from the other picks of the next plans like those of a pick of the plan
-        (1.225.5, FRV-888; also when an action accepted it there).
+        (1.225.6, FRV-888; also when an action accepted it there).
       * Its Amount can be changed and reset (1.167, FRV-626: a new target, its progress kept) and it can be hidden for a
         time; Edit pick... and Remove from Picks wait until you unfreeze it (greyed out with "Unfreeze the plan first"; a
         number you had set on it applies again after Unfreeze); Add item to Picks... of its item is greyed out too.
@@ -3171,7 +3172,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     as before
   * What you crafted counts toward a pick (1.45, FRV-104; `FM.PickProgress`, `FM.CraftedSince` in trade/Crafts.lua):
     a craft pick's Make is its plan's target, and the units of its item its character (another one for a pick of that
-    one's recipe, "On Bankalt: ...", since 1.225.5, FRV-892) crafted since the plan was
+    one's recipe, "On Bankalt: ...", since 1.225.6, FRV-892) crafted since the plan was
     made (the craft log, `R.crafts`: batches started since, written again on every bag update) count toward it. The
     tooltip reads "Make: 20 / 51" (crafted / target, "0 / 51" before the first craft, "(9 crafts left)" for a recipe
     that makes several, "55 / 51, done" past it), the make step "make 31 more", and once the target is made "made 51"
@@ -7251,7 +7252,7 @@ Picks skip).
   units you held then, the most more of them seen since and how many of those it had when the last new plan kept it
   (`gotPlan`); since 1.178 (FRV-652) the plan's own total before your first number (`planAmount`, what Reset total
   amount gives back; none for an item you added); since 1.220 (FRV-830) the length its listing got with your number (`hours`,
-  2 or 8; none until a plan read it); since 1.225.5 (FRV-892) the character whose recipe a craft is when it is another one
+  2 or 8; none until a plan read it); since 1.225.6 (FRV-892) the character whose recipe a craft is when it is another one
   (`char`: its crafts count toward your number; none for your own); since 1.104 (FRV-381) a pick added with Add item to Picks... has `added = true` and `prices`, your max
   price by AH material (`{ [key] = copper }`, a flip's its own item; older entries have neither), and since 1.110
   (FRV-386) `addedAt`, the time of its last Confirm, an Edit pick... too, which orders the added picks at one place

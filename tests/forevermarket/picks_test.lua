@@ -2783,8 +2783,9 @@ H.test("picks: without Stock of all characters a pick uses only the stock of the
 end)
 
 -- FRV-892: units another character holds cost what that character's own pool says (R.pool), not the logged-in one's.
--- Bankalt's recipe of item 160 and 5 of it in its bags; pools: what the 5 of each character cost (nil: none of it)
-local function HeldByBankalt(pools, stockOnly)
+-- Bankalt's recipe of item 160 and 5 of it in its bags; pools: what the 5 of each character cost (nil: none of it); all:
+-- "Stock of all characters" checked; own: your recipe
+local function HeldByBankalt(pools, stockOnly, all, own)
     local FM, env, r = Setup({ ["160"] = 27 }, nil, nil, { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
         "scan/Vendor.lua", "trade/Places.lua", "trade/Week.lua", "trade/Calc.lua", "trade/Crafters.lua", "trade/Listings.lua",
         "trade/Picks.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Pool.lua", "ui/RowTips.lua" })
@@ -2794,11 +2795,11 @@ local function HeldByBankalt(pools, stockOnly)
         r.pool[who] = { t = t, items = { ["160"] = pools[who] and string.format("5|%d|c:%d:5:%d", pools[who], t, pools[who]) } }
     end
     if pools.Tester then Own(FM, { ["160"] = { 5, 5, 5, 5 } }) end
-    OnChars(FM, { ["160"] = { { "Bankalt", 5 } } }, true)
+    OnChars(FM, { ["160"] = { { "Bankalt", 5 } } }, not all)
     FM.GetSettings().tableChar = "all"
     FM.FilterSet("picks").noCraft = stockOnly or false
     local row = Craft("160", 400)
-    row.craft.other, row.craft.char, row.craft.charName = true, "Bankalt", "Bankalt"
+    if not own then row.craft.other, row.craft.char, row.craft.charName = true, "Bankalt", "Bankalt" end
     local out = { crafts = { row } }
     return Compute(FM, env, out)["160"], FM, out
 end
@@ -2819,6 +2820,26 @@ H.test("picks: another character's Stock pick is held to your minimum profit at 
     H.eq(pick, nil, "no pick: " .. tostring(out.pickWhy["160"]))
     pick = HeldByBankalt({ Tester = 45000, Bankalt = 2500 }, true)
     H.same({ pick and pick.kind, pick and pick.char, pick and pick.listUnits }, { "stock", "Bankalt", 5 }, "at 5s each: its 5 are listed")
+end)
+
+H.test("picks: with Stock of all characters the units of another character's pick count by whose they are (FRV-892)", function()
+    local function Line(pools, own)
+        local pick, FM = HeldByBankalt(pools, false, true, own)
+        local money = FM.MoneyShort or FM.FormatMoney
+        local line = LineOf(pick, "Your " .. pick.held .. " held")
+        return line and Uncolored(line), function(earns, cost)
+            return Uncolored("+" .. money(earns) .. "  per item against " .. money(cost) .. ": you paid")
+        end
+    end
+    local line, Text = Line({ Bankalt = 45000 })
+    H.eq(line, Text(500, 9000), "Bankalt's 5 at the 90s they cost it, you hold none")
+    line, Text = Line({ Bankalt = 45000, Tester = 2500 })
+    H.eq(line, Text(4750, 4750), "10: Bankalt's 5 at 90s, yours at 5s")
+    H.eq((Line({ Bankalt = 45000 }, true)), nil, "a pick of your own recipe reads your pool alone, as before")
+    local pick = HeldByBankalt({ Bankalt = 45000 }, true, true)
+    H.eq(pick, nil, "a Stock pick of them is held to your minimum profit at 90s")
+    pick = HeldByBankalt({ Bankalt = 2500 }, true, true)
+    H.same({ pick and pick.kind, pick and pick.listUnits }, { "stock", 5 }, "at 5s each: listed")
 end)
 
 H.test("picks: Stock of all characters is off while Exclude stock for crafting is checked", function()
