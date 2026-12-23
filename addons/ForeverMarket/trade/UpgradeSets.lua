@@ -514,11 +514,11 @@ end
 -- gain against what leaves those slots (trade/Upgrades.lua's worn values: Pawn's unenchanted value of what you wear),
 -- the set change of them all, the price of the listings (your own pieces cost nothing). nil when two pieces want one
 -- slot, nothing in it is to buy or a worn value is not known yet. bothHands = true when a one-hander or an off-hand
--- piece of it takes out the two-hander you wield (FRV-609)
+-- piece of it takes out the two-hander you wield (FRV-609); wears = true when something you wear leaves its slots
 local function Bundle(pieces, worn, scale, setID, dual)
     local swaps, taken, gain, oldSum, price, listed = {}, {}, 0, 0, 0, 0
     local twoHander = worn[MAIN_HAND] and worn[MAIN_HAND].equipLoc == "INVTYPE_2HWEAPON"
-    local bothHands
+    local bothHands, wears
     for _, p in ipairs(pieces) do
         local nextTo = twoHander and FM.UPGRADE_NEXT_TO_TWO_HAND[p.row.equipLoc]
         local placed = Placement(p.row.equipLoc, p.entry.replaces, worn, { itemID = p.row.itemID, setID = setID }, taken, dual)
@@ -531,7 +531,7 @@ local function Bundle(pieces, worn, scale, setID, dual)
             if worn[slot] and not counted then
                 local value = FM.UpgradeWornValue and FM.UpgradeWornValue(slot, scale)
                 if type(value) ~= "number" then return nil end
-                old = old + value
+                old, wears = old + value, true
             end
         end
         gain = gain + (p.entry.value or 0) - old
@@ -544,7 +544,7 @@ local function Bundle(pieces, worn, scale, setID, dual)
     if listed == 0 then return nil end -- nothing to buy: a bundle of what you own already is no purchase (FRV-605)
     local delta, changes, counts = SwapDelta(worn, swaps, scale, { [setID] = pieces[1].row.link })
     return { gain = gain + delta, delta = delta, changes = changes, oldSum = oldSum, price = price,
-        count = counts[setID] or 0, bothHands = bothHands }
+        count = counts[setID] or 0, bothHands = bothHands, wears = wears }
 end
 
 -- The bundle rows (FRV-289): for each set, where two or more pieces reach a bonus no single piece does (the pieces you
@@ -554,7 +554,7 @@ end
 -- may take its pieces from (the tab's set pieces inside its filters, with their scale entries); typical: the list's
 -- typical price (FM.CostBenefit's). A bundle row: { bundle = true, id = "set:<setID>:<count>", key = "set:<setID>",
 -- setID, setName, pieces (rows), price (the listings; your own pieces cost nothing), gain, pct (gain against what
--- leaves the slots) or empty (every slot was empty), minLevel and quality (the highest of the pieces), tooHigh, from and
+-- leaves the slots) or empty (every slot was empty, or with old = 0 what leaves them is worth nothing), minLevel and quality (the highest of the pieces), tooHigh, from and
 -- to (your pieces of the set before and after), reached (the highest bonus count reached), changes (as a row's
 -- setInfo.changes), cbRaw }
 function FM.UpgradeSetBundles(rows, scale, typical)
@@ -623,7 +623,11 @@ function FM.UpgradeSetBundles(rows, scale, typical)
                     setName = set.name, pieces = b.pieces, price = b.price, gain = b.gain, cbRaw = b.cbRaw,
                     from = have, to = b.count, reached = reached, changes = b.changes, minLevel = 0, quality = 0,
                     bothHands = b.bothHands }
-                if b.oldSum > 0 then row.pct = b.gain / b.oldSum else row.empty = true end
+                if b.oldSum > 0 then
+                    row.pct = b.gain / b.oldSum
+                else
+                    row.empty, row.old = true, b.wears and 0 or nil
+                end
                 for _, piece in ipairs(b.pieces) do
                     if (piece.minLevel or 0) > row.minLevel then row.minLevel = piece.minLevel end
                     if (piece.quality or 0) > row.quality then row.quality = piece.quality end
