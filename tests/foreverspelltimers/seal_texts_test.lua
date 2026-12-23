@@ -120,6 +120,11 @@ H.test("saved settings: those of 2.1 get the defaults, chosen ones stay, broken 
     H.same(db.wrathHelper, ns.DefaultSealHelper(), "the new settings of an older install")
     H.same(db.reminders, ns.DefaultReminders(), "the reminders' too")
     db.wrathHelper, db.reminders = nil, nil
+    -- the spells of later versions come with their defaults (core_test.lua)
+    for _, entry in ipairs(ns.SpellsOfClass(ns.SPELLS, "PRIEST")) do
+        H.eq(db.spells[entry.key].enabled, entry.enabled, entry.key .. ": its default")
+        db.spells[entry.key] = nil
+    end
     -- 2.2.0's table held that version's big, green, pulsing defaults
     local tried = ns.CleanSettings({ sealHelper = { preCast = true, cast = { size = 39, effect = "pulse" } } })
     H.eq(tried.sealHelper, nil, "2.2.0's looks are gone")

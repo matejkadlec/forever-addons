@@ -20,7 +20,8 @@ local table_concat = table.concat
 local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
 local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 local CHILD_CATEGORY_NAME = "Spell Timers"
-local CHILD_DESCRIPTION = "Countdown bars for your class's timed spells (Paladin seals, Summon Hawk) and reminders"
+local CHILD_DESCRIPTION = "Countdown bars for your class's timed spells (Paladin seals, Summon Hawk, Weakened Soul) "
+    .. "and reminders"
 local NAME = "ForeverSpellTimersSettings"
 
 -- The page's geometry: the canvas is about 665 x 600 px (Blizzard_SettingsPanel.xml)

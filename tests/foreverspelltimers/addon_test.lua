@@ -91,7 +91,8 @@ local function Load(class, saved, prepare)
         env.buffs, env.known = {}, { [RIGHTEOUSNESS] = true, [COMMAND] = true, [FURY] = true }
         if prepare then prepare(env) end
         env.UnitClass = function() return class:sub(1, 1) .. class:sub(2):lower(), class end
-        env.LOCALIZED_CLASS_NAMES_MALE = { HUNTER = "Hunter", PALADIN = "Paladin", WARRIOR = "Warrior" }
+        env.LOCALIZED_CLASS_NAMES_MALE = { HUNTER = "Hunter", PALADIN = "Paladin", PRIEST = "Priest",
+            WARRIOR = "Warrior" }
         env.issecretvalue = function(value) return value == SECRET end
         env.StaticPopup_ShowCustomGenericConfirmation = function(data) env.popup = data end
         env.issecrettable = function(value) return value.hidden == true end
@@ -375,10 +376,10 @@ end
 
 H.test("the settings page: a tab per class on every character, each class's spells editable", function()
     local ns, env, texts = Load("MAGE")
-    for index, name in ipairs({ "General", "Hunter", "Paladin" }) do
+    for index, name in ipairs({ "General", "Hunter", "Paladin", "Priest" }) do
         H.eq(Control(env, "Tab" .. index).shownText, name, "tab " .. index)
     end
-    H.eq(Control(env, "Tab4"), nil, "no more tabs")
+    H.eq(Control(env, "Tab5"), nil, "no more tabs")
     H.eq(texts["Summon Hawk"] and texts["Seals"], true, "a card per spell")
     for _, key in ipairs({ "summonHawk", "paladinSeals" }) do
         H.eq(Control(env, key).isOn, true, key .. " can be set by a Mage")
@@ -394,8 +395,8 @@ H.test("the settings page: a tab per class on every character, each class's spel
     H.eq(Control(env, "Test").isOn, false, "nor test bars")
     env.printed = {}
     env.SlashCmdList.FST("test")
-    H.eq(env.printed[1]:find("No spells of your class are tracked yet. Spell Timers has timers for: Hunter, Paladin", 1,
-        true) ~= nil, true, "/fst test says why: " .. env.printed[1])
+    H.eq(env.printed[1]:find("No spells of your class are tracked yet. Spell Timers has timers for: Hunter, Paladin, Priest",
+        1, true) ~= nil, true, "/fst test says why: " .. env.printed[1])
     ns.SetOption("enabled", false)
     H.eq(Control(env, "WidthInput").isOn or Control(env, "summonHawk").isOn, false, "greyed while it is off")
     H.eq(Control(env, "Enabled").isOn, true, "but for the switch itself")
@@ -410,7 +411,7 @@ H.test("a class without tracked spells is told so on the page, by /fst and by Te
         Control(env, name).scripts.OnEnter(Control(env, name))
         return lines
     end
-    local LINE = "Nothing is tracked for a Mage yet. Spell Timers has timers for: Hunter, Paladin."
+    local LINE = "Nothing is tracked for a Mage yet. Spell Timers has timers for: Hunter, Paladin, Priest."
     local _, env, texts = Load("MAGE")
     H.eq(texts[LINE], true, "the page's line")
     H.eq(Tip(env, "Test")[3], LINE, "Test Bars' tooltip")
@@ -423,11 +424,11 @@ H.test("a class without tracked spells is told so on the page, by /fst and by Te
         other.extraSpell = { key = "shout", class = "WARRIOR", name = "Shout", note = "", track = "cast",
             spellIDs = { 1 }, duration = 10, max = 1, color = { r = 1, g = 0, b = 0 }, enabled = true }
     end)
-    H.eq(texts["Nothing is tracked for a Mage yet. Spell Timers has timers for: Hunter, Paladin, Warrior."], true,
-        "a third class")
-    H.eq(Control(env, "Tab4").shownText, "Warrior", "and its tab")
+    H.eq(texts["Nothing is tracked for a Mage yet. Spell Timers has timers for: Hunter, Paladin, Priest, Warrior."], true,
+        "another class")
+    H.eq(Control(env, "Tab5").shownText, "Warrior", "and its tab")
 
-    for _, class in ipairs({ "HUNTER", "PALADIN" }) do
+    for _, class in ipairs({ "HUNTER", "PALADIN", "PRIEST" }) do
         _, env, texts = Load(class)
         for text in pairs(texts) do
             H.eq(text:find("Nothing is tracked", 1, true), nil, class .. "'s page")
@@ -2554,7 +2555,7 @@ H.test("/fst test shows a sample line of each kind for a while; /fst debug remin
     _, env = Load("MAGE")
     env.printed = {}
     env.SlashCmdList.FST("debug reminders")
-    H.eq(env.printed[1]:find("There are no reminders for a Mage yet, only for: Paladin, Hunter.", 1, true) ~= nil, true, "a Mage")
+    H.eq(env.printed[1]:find("There are no reminders for a Mage yet, only for: Paladin, Hunter, Priest.", 1, true) ~= nil, true, "a Mage")
     H.eq(env.printed[2]:find("Main hand:", 1, true) ~= nil, true, "whose weapons are printed too")
 end)
 
@@ -2590,7 +2591,7 @@ H.test("the Reminders cards: what greys a row and why, the class's list, Reset t
     H.eq(ns.GetDB().wrathHelper.conditions.inCombat, false, "nor the helper's")
 
     ns, env = Load("MAGE")
-    H.eq(Tip(env, "RemindersEnabled")[4], "There are no reminders for a Mage yet, only for: Paladin, Hunter.", "a Mage")
+    H.eq(Tip(env, "RemindersEnabled")[4], "There are no reminders for a Mage yet, only for: Paladin, Hunter, Priest.", "a Mage")
     H.eq(Control(env, "ReminderpaladinSeal").isOn, true, "a Paladin's list can be set up on every character")
     H.eq(ns.GetDB().reminders.enabled, true, "nothing changed for the others")
 end)
@@ -4010,4 +4011,103 @@ H.test("Enable dynamic seal switching on the page: its tooltip, what it greys an
     H.eq(Tip(env, "WrongSeal")[4], "Not used with \"Switch seals at\" on 1 stack: every landed hit is a release there.", "1 stack")
     ResetCard(env)
     H.eq(ns.GetDB().wrathHelper.dynamic and Control(env, "Dynamic").checked, true, "Reset to default")
+end)
+
+--------------------------------------------------------------------------------
+-- The Priest (FRV-977, FRV-978)
+--------------------------------------------------------------------------------
+
+local WORD_SHIELD, EMBRACE, INFUSION, FADE = 17, 15286, 10060, 586
+local FORTITUDE, PRAYER, INNER_FIRE, SPIRIT, SHADOWFORM = 1243, 21562, 588, 14752, 15473
+for spellID, name in pairs({ [WORD_SHIELD] = "Power Word: Shield", [EMBRACE] = "Vampiric Embrace", [INFUSION] = "Power Infusion",
+    [FADE] = "Fade", [FORTITUDE] = "Power Word: Fortitude", [PRAYER] = "Prayer of Fortitude", [INNER_FIRE] = "Inner Fire",
+    [SPIRIT] = "Divine Spirit", [SHADOWFORM] = "Shadowform" }) do
+    NAMES[spellID] = name
+end
+
+-- A Priest who knows these spells
+local function LoadPriest(...)
+    local known = { ... }
+    return LoadReminders(nil, function(env)
+        env.known = {}
+        for _, spellID in ipairs(known) do env.known[spellID] = true end
+    end, "PRIEST")
+end
+
+H.test("a Priest's bars: from his casts, the two that are off by default only once they are on (FRV-977)", function()
+    local ns, env = LoadPriest(WORD_SHIELD, EMBRACE, INFUSION, FADE)
+    CastAt(env, WORD_SHIELD, "Somebody")
+    H.same(Bars(env), { "Weakened Soul 15.0" }, "a shield for somebody else")
+    env.clock = env.clock + 5
+    Cast(env, EMBRACE)
+    Cast(env, INFUSION)
+    Cast(env, FADE)
+    H.same(Bars(env), { "Weakened Soul 10.0", "Vampiric Embrace 30.0" }, "the one that ends first on top")
+    CastAt(env, WORD_SHIELD, "Tester")
+    H.same(Bars(env), { "Weakened Soul 15.0", "Vampiric Embrace 30.0" }, "the last shield counts")
+    ns.SetOption("spells.priestPowerInfusion.enabled", true)
+    ns.SetOption("spells.priestFade.enabled", true)
+    Fight(env, true)
+    env.clock = env.clock + 1
+    Cast(env, FADE)
+    Cast(env, INFUSION)
+    H.same(Bars(env), { "Fade 10.0", "Weakened Soul 14.0", "Power Infusion 15.0", "Vampiric Embrace 29.0" }, "all four")
+end)
+
+H.test("a Priest's reminders in a fight: missing, cast there, a spell not learned (FRV-977)", function()
+    local ns, env = LoadPriest(FORTITUDE, INNER_FIRE)
+    Fight(env, true)
+    local NO_FORTITUDE, NO_FIRE = "You don't have an active Power Word: Fortitude", "You don't have an active Inner Fire"
+    H.same(Lines(env), { NO_FORTITUDE, NO_FIRE }, "Divine Spirit and Shadowform are not learned")
+    CastAt(env, FORTITUDE, "Somebody")
+    H.same(Lines(env), { NO_FORTITUDE, NO_FIRE }, "for somebody else")
+    CastAt(env, FORTITUDE, "Tester")
+    CastAt(env, INNER_FIRE, "")
+    H.same(Lines(env), {}, "cast in the fight")
+    for _ = 1, 16 do env.FireEvent("UNIT_COMBAT", "player", "WOUND", "", SECRET, 1) end
+    H.same(LinesNow(env), { "Refresh your Inner Fire (4 charges left)" }, "16 hits")
+    ns.SetOption("reminders.options.priestInnerFireCharges", 3)
+    H.same(Lines(env), {}, "his own number")
+    for _ = 1, 4 do env.FireEvent("UNIT_COMBAT", "player", "WOUND", "", SECRET, 1) end
+    H.same(LinesNow(env), { NO_FIRE }, "used up")
+    env.printed = {}
+    H.eq(DebugReminders(env):find("Inner Fire: absent, used up by hits", 1, true) ~= nil, true, "/fst debug reminders")
+end)
+
+H.test("a Priest's Shadowform by the stance bar: a heal and back is quiet, staying out is not (FRV-977)", function()
+    local _, env = LoadReminders(nil, function(env)
+        env.known, env.forms = { [SHADOWFORM] = true }, { { true, SHADOWFORM } }
+    end, "PRIEST")
+    env.target = {}
+    Fight(env, true)
+    env.FireEvent("PLAYER_TARGET_CHANGED")
+    Pass(env, 5)
+    H.same(LinesNow(env), {}, "in it")
+    Stance(env, 0)
+    Pass(env, 7)
+    H.same(LinesNow(env), {}, "out for 7 s")
+    H.same(Stance(env, SHADOWFORM), {}, "back in it")
+    Stance(env, 0)
+    Pass(env, 8)
+    H.same(LinesNow(env), { "You don't have an active Shadowform" }, "8 s")
+    env.target = nil
+    env.FireEvent("PLAYER_TARGET_CHANGED")
+    H.same(Lines(env), {}, "no enemy targeted")
+end)
+
+H.test("the Priest's tab: his bars, reminders and options, what is off by default, his samples (FRV-977, FRV-978)", function()
+    local ns, env, texts = LoadPriest(FORTITUDE)
+    for _, key in ipairs({ "priestWeakenedSoul", "priestVampiricEmbrace" }) do H.eq(Control(env, key).checked, true, key) end
+    for _, key in ipairs({ "priestPowerInfusion", "priestFade", "ReminderpriestShadowProtection", "ReminderpriestShadowguard",
+        "ReminderpriestTouchOfWeakness" }) do
+        H.eq(Control(env, key).checked, false, key .. " is off")
+    end
+    H.eq(texts["Your character has not learned Power Word: Shield yet."], true, "what Weakened Soul needs")
+    H.same({ ns.GetDB().reminders.options.priestInnerFireCharges, ns.GetDB().reminders.options.priestShadowformDelay }, { 5, 8 },
+        "the options")
+    Click(env, "ReminderpriestInnerFire", false)
+    H.eq(Tip(env, "ReminderOptionpriestInnerFireChargesInput")[4], "Needs \"Inner Fire\".", "greyed with its reminder")
+    env.SlashCmdList.FST("test")
+    H.same(LinesNow(env), { "You don't have an active Power Word: Fortitude", "Refresh your Inner Fire before it expires" },
+        "/fst test: nothing about another class")
 end)

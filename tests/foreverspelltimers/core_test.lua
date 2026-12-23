@@ -87,7 +87,11 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
     fresh.wrathHelper, fresh.reminders = nil, nil
     H.same(fresh, { enabled = true, width = 200, height = 16, showIcon = true, unsealedWrath = true, x = 0, y = -120, spells = {
         summonHawk = { enabled = true, color = { r = 0, g = 1, b = 1 } },
-        paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } } } }, "a new install")
+        paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } },
+        priestWeakenedSoul = { enabled = true, color = { r = 0.5, g = 0.75, b = 1 } },
+        priestVampiricEmbrace = { enabled = true, color = { r = 0.65, g = 0.35, b = 0.95 } },
+        priestPowerInfusion = { enabled = false, color = { r = 1, g = 0.9, b = 0.45 } },
+        priestFade = { enabled = false, color = { r = 0.75, g = 0.75, b = 0.75 } } } }, "a new install")
     fresh.spells.summonHawk.color.r = 1
     H.eq(ns.SPELLS[1].color.r, 0, "the registry's color is copied, not shared")
 
@@ -97,7 +101,11 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
     db.wrathHelper, db.reminders = nil, nil
     H.same(db, { enabled = false, width = 260, height = 20, showIcon = false, unsealedWrath = true, x = 5, y = -200, spells = {
         summonHawk = { enabled = true, color = { r = 1, g = 0.5, b = 0 } },
-        paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } } } }, "ForeverHawkTimer's settings")
+        paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } },
+        priestWeakenedSoul = { enabled = true, color = { r = 0.5, g = 0.75, b = 1 } },
+        priestVampiricEmbrace = { enabled = true, color = { r = 0.65, g = 0.35, b = 0.95 } },
+        priestPowerInfusion = { enabled = false, color = { r = 1, g = 0.9, b = 0.45 } },
+        priestFade = { enabled = false, color = { r = 0.75, g = 0.75, b = 0.75 } } } }, "ForeverHawkTimer's settings")
     db.spells.summonHawk.color = { r = 0, g = 0, b = 1 }
     ns.CleanSettings(db)
     H.same(db.spells.summonHawk.color, { r = 0, g = 0, b = 1 }, "a color chosen since stays")

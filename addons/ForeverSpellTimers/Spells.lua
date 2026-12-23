@@ -59,5 +59,59 @@ ns.SPELLS = {
         max = 1,
         color = { r = 1, g = 0.8, b = 0.2 },
         enabled = true
+    },
+    -- the Priest's: every rank of his skill lines in the client's data (build 1.60.1.71619)
+    {
+        key = "priestWeakenedSoul",
+        class = "PRIEST",
+        name = "Weakened Soul",
+        noun = "Power Word: Shield",
+        note = "15 seconds from your last Power Word: Shield, whoever got it: until that target can be shielded again. The bar "
+            .. "follows your cast and cannot see Weakened Soul end early (a heal with Renewed Hope, Divine Grace).",
+        label = "Weakened Soul",
+        track = "cast",
+        spellIDs = { 17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901 }, -- Power Word: Shield
+        duration = 15,
+        max = 1,
+        color = { r = 0.5, g = 0.75, b = 1 },
+        enabled = true
+    },
+    {
+        key = "priestVampiricEmbrace",
+        class = "PRIEST",
+        name = "Vampiric Embrace",
+        note = "30 seconds from your cast: how long it stays on the target, and its cooldown is as long, so you can cast it "
+            .. "again when the bar ends. The bar cannot see a target that dies.",
+        track = "cast",
+        spellIDs = { 15286 },
+        duration = 30,
+        max = 1,
+        color = { r = 0.65, g = 0.35, b = 0.95 },
+        enabled = true
+    },
+    {
+        key = "priestPowerInfusion",
+        class = "PRIEST",
+        name = "Power Infusion",
+        note = "Your own Power Infusion on you, 15 seconds. In a fight the game hides who has it, so there the bar also "
+            .. "runs for one you cast on somebody else.",
+        track = "aura",
+        spellIDs = { 10060 },
+        duration = 15,
+        max = 1,
+        color = { r = 1, g = 0.9, b = 0.45 },
+        enabled = false
+    },
+    {
+        key = "priestFade",
+        class = "PRIEST",
+        name = "Fade",
+        note = "How long your Fade still lowers your threat, 10 seconds.",
+        track = "aura",
+        spellIDs = { 586, 9578, 9579, 9592, 10941, 10942 },
+        duration = 10,
+        max = 1,
+        color = { r = 0.75, g = 0.75, b = 0.75 },
+        enabled = false
     }
 }
