@@ -3553,6 +3553,31 @@ H.test("a buff's charges: read from the buff, in a fight counted down by the hit
     H.eq(text:find("ends in 600 s, charges unknown", 1, true) ~= nil, true, text)
 end)
 
+H.test("a buff that lost a charge in a fight before the first look at it is no full set; one out of a fight is (FRV-1029)", function()
+    local _, env = LoadShield()
+    local function CastOn(count)
+        env.clock = env.clock + 10
+        Cast(env, SHIELD)
+        env.clock = env.clock + 1
+        SetBuffs(env, { env.clock, SHIELD, env.clock + 599, 600, true, count })
+    end
+    local function NextCast()
+        env.clock = env.clock + 10
+        Cast(env, SHIELD)
+        return LinesNow(env)[1] or ""
+    end
+    Fight(env, true)
+    env.clock = env.clock + 10
+    Cast(env, SHIELD)
+    env.clock = env.clock + 1
+    Fight(env, false)
+    SetBuffs(env, { 1, SHIELD, env.clock + 599, 600, true, 2 })
+    H.same(LinesNow(env), { "Lightning Shield: 2 charges left" }, "read right after the fight")
+    H.eq(NextCast(), "", "the next cast brings 3 all the same")
+    CastOn(2)
+    H.eq(NextCast(), "Lightning Shield: 2 charges left", "2 on a fresh one long after it: that is a full set")
+end)
+
 H.test("a short buff's line comes when a tenth of it is left, by the time alone (FRV-984)", function()
     local _, env = LoadShield()
     SetBuffs(env, { 1, SHIELD, env.clock + 180, 180, true, 3 })

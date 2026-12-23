@@ -393,7 +393,7 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - **Add to Queue** (the lower row, level with the Track Recipe checkbox) queues it with the number in the box next to Create All ("< 13 >" queues 13: what Create would make)
   - Both start at Create All's left edge, one width for both; a recipe already in the queue is set to their count, not added on top. With materials for none both are off, and their tooltips say why, unless the rows in the queue make what is missing: then Add All to Queue takes the count they cover
   - **Open Queue**, at the right end of the upper row above the Track Recipe checkbox, opens the queue panel
-- **The queue panel** opens when you ask for it: Open Queue, `/fcq` or a key binding; with "Open queue window automatically" on (off by default) it also opens with the profession window and when you add a recipe. While the profession window is open it docks to its right (past its side tabs) and closes with it; without the window it is a free window you drag by its title
+- **The queue panel** opens when you ask for it: Open Queue, `/fcq` or a key binding; with "Open the queue panel with the profession window and when you add a recipe" on (off by default) it also opens by itself. While the profession window is open it docks to its right (past its side tabs) and closes with it; without the window it is a free window you drag anywhere
   - One list across every profession (10x Dusky Boots, 10x Hillman's Cloak, 60x Smoked Bear Meat, ...): icon, name, profession, the count (type a new one and press Enter), up / down and remove
   - Each row counts the materials it will have when its turn comes: what your bags hold, without what the rows above it use, plus what they make. Its tooltip lists each material with what there is and what all of the row's crafts need, and where it comes from: "8 in your bags + 2 from Cured Thick Hide (row 1)"
     - Red: materials are missing, and the row says for how many crafts they last
@@ -411,20 +411,24 @@ Found a bug or have an idea? See [Feedback](#-feedback).
   - The status line says what happens: "Crafting 31 Cured Light Hide (row 1 of 2), next: 10 Dusky Boots", at the end "Queue done: 2 recipes, 41 crafts" (also in the chat, with a sound)
   - You can change the queue while it runs. When you lower the count of the row being crafted, remove it or clear the queue, the game still finishes the batch it was given: the status line and the chat say so and how many crafts that is ("The game finishes its batch: 7 more Dusky Boots"), Escape or a step stops it, and "Queue done" comes when it has ended
   - It stops by itself, says why in the status line and the chat ("Stopped: missing 3 Salt for Cured Light Hide") and plays a sound, and the rest stays queued: no row with materials, a fight, moving or another cast when the next row would start, a batch that ended early (an interrupt, full bags), the profession window closed, a recipe on cooldown or one that needs a fire, an anvil or a forge you are not at
-  - Where the game starts a craft or opens a profession only on a key press or click, the queue waits there: the button reads **Continue**, a sound calls you, and the button, the Process queue key or one step of the mouse wheel anywhere goes on. The AddOn finds this out by itself (it tries without a press first), tells you in the chat and remembers it, also over game updates once the game refused it, so the wait is ready the moment a batch ends; its settings page shows what the game allowed and has "Try again"
+  - Where the game starts a craft or opens a profession only on a key press or click, the queue waits there: the button reads **Continue**, a sound calls you, and the button, the Process queue key or one step of the mouse wheel anywhere goes on. The AddOn finds this out by itself (it tries without a press first), tells you in the chat and remembers it, also over game updates once the game refused it, so the wait is ready the moment a batch ends; `/fcq debug` shows what the game allowed, and `/fcq debug retry` lets it try again
   - A recipe on cooldown (transmutes, Mooncloth, ...) is passed over until it is ready; its row shows the time left. Queued several times it is crafted once each time it is ready, and the queue goes on with the next row
   - Crafted units leave the queue as each cast succeeds, also when you craft a queued recipe with the game's own Create; a batch started that way never locks the queue (a press during it goes on when it ends)
   - In combat the button is off and says so
 - Forever Marketplace adds its craft picks with Ctrl+click on its Picks tab: the crafts the plan has left, their crafted materials first (each AddOn also works without the other)
 - The queue is saved per character and kept over a relog
-- Key bindings: `Esc -> Options -> Keybindings -> Jim's Forever AddOns`: "Forever Craft Queue: process queue" and "show or hide the queue" (no keys by default)
+- Key bindings: `Esc -> Options -> Keybindings -> Jim's Forever AddOns`: "Forever Craft Queue: process queue" and "show or hide the queue panel" (no keys by default)
 - Slash commands:
   - `/fcq` shows or hides the queue panel
   - `/fcq on` and `/fcq off` enable/disable it without reloading the UI (the queue stays saved)
   - `/fcq clear` empties the queue (asks first while that option is on), `/fcq options` opens the settings
   - `/fcq debug` prints the profession window's state, the free bag slots, the run, what the game allowed without a key press, the next step, the last call to the game, the last casts and the end of the run's trace (for testing)
+    - `/fcq debug retry` forgets what the game allowed without a key press, so the next run tries again
+    - `/fcq debug trace` saves the trace of the runs from then on, or stops it (off by default)
   - `/fcq help` shows help
-- Settings panel: `Jim's Forever AddOns -> Craft Queue`: enable, dock the panel to the profession window, open the queue window automatically (off by default), ask before Clear queue, the sound when the queue is done, stops or waits for a key press, the mouse wheel continuing a queue that waits for one (on by default), Show queue, Reset position, what the game allowed without a key press with "Try again", and a `Defaults` button
+- Settings panel: `Jim's Forever AddOns -> Craft Queue`: for all characters or, with "Settings for" at the top, for one of them; every setting has a tooltip, and `Defaults` asks first
+  - Queue panel: dock it to the profession window, open it with that window and when you add a recipe (off by default), ask before Clear queue, the buttons "Open the queue panel" (above the settings window) and "Reset position"
+  - While the queue is crafted: the mouse wheel continues a waiting queue, a sound when the queue is done and another one when it stops or waits for you, a chat line for each step of a run (off: only that it is done, or why it stopped), and the game's taskbar icon flashing when the queue is done, stops or waits (off by default)
 - Standalone; the idea of the queue comes from the 3.3.5 AddOn Advanced Trade Skill Window, the code is written from scratch for Forever
 
 ### ForeverEnhancedMailbox
