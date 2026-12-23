@@ -513,6 +513,309 @@ local function Ask(text, callback)
 end
 
 --------------------------------------------------------------------------------
+-- The groups of a card with texts of their own: the Unsealed Wrath card and the Reminders card
+--------------------------------------------------------------------------------
+
+-- What a group needs to know about its card, a "part" of the settings:
+--   path         in front of its settings ("wrathHelper.")
+--   names        in front of its controls' names, "" for the first card
+--   Get          (db) -> its table of settings
+--   Why          (db) -> why its settings are greyed, nil while they count
+--   Sample       (db, kind) -> what a sample of a kind of text says and its icon, nil without one (CreateStyledText)
+--   sizeTip      what the tooltip of "Font size" adds about the icon
+--   conditions   [key] = the tooltip of a condition's row; a condition without one has no row
+--   noCondition  the grey line while no condition is checked
+
+-- A thin line across the card, over a group of settings or under it
+local function Line(card)
+    local line = card.box:CreateTexture(nil, "ARTWORK")
+    line:SetColorTexture(0.4, 0.4, 0.4, 0.6)
+    line:SetHeight(1)
+    line:SetPoint("TOPLEFT", card.box, "TOPLEFT", 12, card.y - 6)
+    line:SetPoint("TOPRIGHT", card.box, "TOPRIGHT", -12, card.y - 6)
+    card.y = card.y - 12
+end
+
+-- A line and the name of the group of settings under it
+local function GroupTitle(card, part, title)
+    Line(card)
+    local header = RowLabel(card, title, card.y - LINE_ROW / 2, FONT_TITLE)
+    card.y = card.y - LINE_ROW
+    AddControl({
+        why = part.Why, Show = function() end,
+        Enable = function(on)
+            header:SetFontObject(on and FONT_TITLE or FONT_OFF)
+        end
+    })
+end
+
+-- A row that shows a text as it looks in play; a click plays its effect again
+local function SampleRow(card, part, kind)
+    local frame = CreateFrame("Frame", nil, card.box)
+    frame:SetPoint("TOPLEFT", card.box, "TOPLEFT", 16, card.y)
+    frame:SetPoint("TOPRIGHT", card.box, "TOPRIGHT", -16, card.y)
+    frame:SetHeight(SAMPLE_ROW)
+    frame:SetClipsChildren(true)
+    frame:EnableMouse(true)
+    card.y = card.y - SAMPLE_ROW
+    -- on a frame of its own, so the row cuts off a text that is too big for it
+    local inner = CreateFrame("Frame", nil, frame)
+    inner:SetAllPoints()
+    local text = ns.CreateStyledText(inner)
+    local shown = nil -- the look that is shown, so another setting's change does not start the effect again
+
+    local function Show()
+        if not frame:IsVisible() then
+            return
+        end
+        local db = Shown()
+        local style = part.Get(db)[kind]
+        local sample, icon = part.Sample(db, kind)
+        local look = string_format("%s %s %d %.3f %.3f %.3f %s %s %d %s %d", sample, style.font, style.size, style.color.r,
+            style.color.g, style.color.b, style.effect, style.repeatMode, style.repeatCount, style.speed,
+            icon and icon.size or 0)
+        if look ~= shown then
+            shown = look
+            text:Show(sample, style, icon)
+        end
+    end
+    frame:SetScript("OnShow", Show)
+    frame:SetScript("OnHide", function()
+        text:Stop()
+        shown = nil
+    end)
+    frame:SetScript("OnMouseUp", function()
+        shown = nil
+        Show()
+    end)
+    AddTip(frame, { label = "Sample", tip = "How the text looks in a fight. Click it to play its effect again.",
+        why = part.Why })
+    AddControl({
+        why = part.Why, Show = Show,
+        Enable = function(on)
+            frame:SetAlpha(on and 1 or 0.35)
+        end
+    })
+end
+
+-- The settings of one kind of text
+local function BuildTextGroup(card, part, kind, title)
+    GroupTitle(card, part, title)
+    SampleRow(card, part, kind)
+
+    local function WhyNoEffect(db)
+        return part.Why(db) or part.Get(db)[kind].effect == "none" and "Not used while \"Effect\" is None." or nil
+    end
+    -- the row of one setting of this text
+    local function Option(key, tip, why)
+        return { name = part.names .. kind .. key, path = part.path .. kind .. "." .. key, tip = tip, why = why or part.Why }
+    end
+
+    local font = Option("font", "The text's font. With LibSharedMedia the fonts of your other AddOns are in the list too.")
+    font.Choices = function()
+        local list = {}
+        for index, choice in ipairs(ns.FontChoices()) do
+            list[index] = { value = choice.path, name = choice.name }
+        end
+        return list
+    end
+    DropdownRow(card, font)
+    NumberRow(card, Option("size", "The height of the text in pixels. " .. part.sizeTip))
+    local color = Option("color", "The color of the text.")
+    color.presets = ns.TEXT_COLORS
+    ColorRow(card, color)
+    DropdownRow(card, Option("effect", "How the text moves when it comes up."))
+    local dropdown = DropdownRow(card, Option("repeatMode", "How often the effect plays for each new text: on and on, "
+        .. "once, or as often as you set (1 to 99).", WhyNoEffect))
+    local count = Declared(Option("repeatCount", "How often the effect plays: 1 to 99.", WhyNoEffect))
+    local box = NumberBox(card, count)
+    box:SetPoint("LEFT", dropdown, "RIGHT", 14, 0)
+    AddControl({
+        why = WhyNoEffect,
+        Show = function()
+            box:SetShown(part.Get(Shown())[kind].repeatMode == "custom")
+            box.Refill()
+        end,
+        Enable = function(on)
+            box:SetEnabled(on)
+            box:SetAlpha(on and 1 or 0.45)
+        end
+    })
+    DropdownRow(card, Option("speed", "How fast the effect plays.", WhyNoEffect))
+end
+
+-- "Enable conditions": when a card's texts show (Conditions.lua, FRV-875)
+local function BuildConditions(card, part)
+    local function WhyNotUsed(db)
+        return part.Why(db) or part.Get(db).conditions.always and "Not used while \"Always\" is checked." or nil
+    end
+    -- why a row that extends another one is greyed; parentWhy: why the other one is
+    local function Needs(parent, parentWhy)
+        return function(db)
+            return WhyNotUsed(db) or (parentWhy(db) or not part.Get(db).conditions[parent])
+                and string_format("Needs \"%s\".", ns.CONDITION_NAMES[parent]) or nil
+        end
+    end
+    -- the row of one condition, for a card that has it; name: its control's
+    local function Condition(Row, key, name, why, indent)
+        if part.conditions[key] then
+            Row(card, { name = part.names .. name, path = part.path .. "conditions." .. key, tip = part.conditions[key],
+                why = why, indent = indent })
+        end
+    end
+    local whyNoAfterCombat = Needs("inCombat", WhyNotUsed)
+    GroupTitle(card, part, "Enable conditions")
+    Condition(Check, "always", "Always", part.Why)
+    Condition(Check, "inCombat", "InCombat", WhyNotUsed)
+    Condition(Check, "afterCombat", "AfterCombat", whyNoAfterCombat, INDENT)
+    Condition(NumberRow, "afterCombatSeconds", "AfterCombatSeconds", Needs("afterCombat", whyNoAfterCombat), 2 * INDENT)
+    Condition(Check, "stacksLeft", "StacksLeft", WhyNotUsed)
+    Condition(Check, "inGroup", "InGroup", WhyNotUsed)
+    Condition(NumberRow, "inGroupSeconds", "InGroupSeconds", Needs("inGroup", WhyNotUsed), INDENT)
+    Condition(Check, "inDungeon", "InDungeon", WhyNotUsed)
+    Condition(Check, "inBattleground", "InBattleground", WhyNotUsed)
+    Condition(Check, "enemyTargeted", "EnemyTargeted", WhyNotUsed)
+    if part.conditions.hideMounted then
+        -- the two below work the other way round
+        Line(card)
+    end
+    Condition(Check, "hideMounted", "HideMounted", WhyNotUsed)
+    Condition(Check, "hideResting", "HideResting", WhyNotUsed)
+    local note = RowLabel(card, "", card.y - LINE_ROW / 2, FONT_OFF)
+    card.y = card.y - LINE_ROW
+    AddControl({
+        Show = function()
+            note:SetText(ns.HasCondition(part.Get(Shown()).conditions) and "" or part.noCondition)
+        end,
+        Enable = function() end
+    })
+    -- the card's other settings go on below
+    Line(card)
+end
+
+-- The line at the top of a card: what the card is for, or why it does nothing here
+local function PurposeLine(card, purpose, GetProblem)
+    local line = RowLabel(card, "", card.y - LINE_ROW / 2, "GameFontHighlight")
+    card.y = card.y - LINE_ROW - 2
+    AddControl({
+        Show = function()
+            local problem = GetProblem()
+            line:SetText(problem or purpose)
+            line:SetTextColor(1, problem and 0.5 or 1, problem and 0.25 or 1)
+        end,
+        Enable = function() end
+    })
+end
+
+--------------------------------------------------------------------------------
+-- The Reminders cards
+--------------------------------------------------------------------------------
+
+-- Why the player's class has no reminders; for other characters' settings nobody knows
+local function GetReminderProblem()
+    return ns.settings:IsUsedShown() and ns.GetReminderProblem() or nil
+end
+
+-- Why the switch of the reminders is greyed, nil where it does something
+local function WhyRemindersCardOff(db)
+    return WhyOff(db) or GetReminderProblem()
+end
+
+-- Why the reminders' settings are greyed, nil while they count
+local function WhyRemindersOff(db)
+    return WhyRemindersCardOff(db) or not db.reminders.enabled and "Needs \"Enable reminders\"." or nil
+end
+
+local REMINDERS = {
+    path = "reminders.", names = "Reminders", Why = WhyRemindersOff,
+    Get = function(db) return db.reminders end,
+    Sample = function(db, kind)
+        local spellID = ns.REMINDER_SAMPLES[kind].spellID
+        return ns.DescribeReminder({ kind = kind, spellID = spellID }, ns.GetSpellName), db.reminders.showIcon
+            and { texture = ns.GetSpellIcon(spellID), size = ns.ReminderIconSize(db.reminders[kind].size) } or nil
+    end,
+    sizeTip = "The spell's icon is a little higher than the text.",
+    conditions = {
+        always = "The reminders show all the time, in and out of combat. The conditions below are not used then.",
+        inCombat = "The reminders show while you are in combat.",
+        afterCombat = "The reminders stay for some seconds after combat ends, so they do not come and go while you move "
+            .. "from one enemy to the next.",
+        afterCombatSeconds = "How long the reminders stay after combat ends: 5 to 120 seconds.",
+        inDungeon = "The reminders show inside a dungeon or raid, also between pulls.",
+        inBattleground = "The reminders show inside a battleground, also out of combat."
+    },
+    noCondition = "No condition is checked: the reminders never show."
+}
+
+-- The settings that all reminders share
+local function BuildReminders(tab)
+    local card = Card(tab, "Reminders")
+    PurposeLine(card, "A line under the bars for a buff that is missing or about to run out.", GetReminderProblem)
+    Check(card, {
+        name = "RemindersEnabled", path = "reminders.enabled", why = WhyRemindersCardOff,
+        tip = "Switches all reminders on or off, like /fst reminders. Which ones your class has is on its tab."
+    })
+    BuildConditions(card, REMINDERS)
+    NumberRow(card, {
+        name = "RemindersWarnBefore", path = "reminders.warnBefore", why = WhyRemindersOff,
+        tip = "How long before its end a buff gets a line: 10 to 600 seconds."
+    })
+    Check(card, {
+        name = "RemindersShowIcon", path = "reminders.showIcon", why = WhyRemindersOff,
+        tip = "The icon of the spell at the left of each line."
+    })
+    Check(card, {
+        name = "RemindersWithBars", path = "reminders.withBars", why = WhyRemindersOff,
+        tip = "The lines stand under the timer bars and move with them in Edit Mode. Switched off, they have a place and "
+            .. "a highlight of their own there."
+    })
+    RowButton(card, 16, {
+        name = "ResetRemindersPosition", label = "Reset position", width = 130,
+        OnClick = function()
+            Ask("Move the reminders back under the timer bars?", ns.ResetRemindersPosition)
+        end,
+        why = function(db)
+            return WhyRemindersOff(db)
+                or db.reminders.withBars and "Not used while \"Move with the timer bars\" is checked." or nil
+        end,
+        tip = "Moves the reminders back under the timer bars, after you confirm it. For lines that do not move with the "
+            .. "bars. The place is one for all characters."
+    })
+    card.y = card.y - VALUE_ROW
+    for _, kind in ipairs(ns.REMINDER_KINDS) do
+        BuildTextGroup(card, REMINDERS, kind.key, kind.name)
+    end
+    RowButton(card, 16, {
+        name = "ResetReminders", label = "Reset to default", width = 150, why = WhyRemindersCardOff,
+        OnClick = function()
+            ns.settings:AskReset(ns.REMINDERS_PART)
+        end,
+        tip = "Resets the settings of this card only, after you confirm it."
+    })
+    card.y = card.y - VALUE_ROW
+    EndCard(card)
+end
+
+-- Which reminders of a class show, for a class that has some
+local function BuildClassReminders(tab, class)
+    local entries = ns.RemindersOfClass(class)
+    if #entries == 0 then
+        return
+    end
+    local card = Card(tab, "Reminders")
+    for _, entry in ipairs(entries) do
+        Check(card, {
+            name = "Reminder" .. entry.key, path = "reminders.show." .. entry.key, tip = entry.note,
+            why = function(db)
+                return WhyOff(db) or not db.reminders.enabled
+                    and "Needs \"Enable reminders\" on the General tab." or nil
+            end
+        })
+    end
+    EndCard(card)
+end
+
+--------------------------------------------------------------------------------
 -- The tab General
 --------------------------------------------------------------------------------
 
@@ -548,19 +851,22 @@ local function BuildGeneral(tab)
             Ask("Move the bars back to their first place?", ns.ResetPosition)
         end,
         tip = "Moves the bars back to their first place, below the middle of the screen, after you confirm it. The "
-            .. "Unsealed Wrath text goes with them while it moves with the seal bar. The place is one for all characters."
+            .. "Unsealed Wrath text and the reminders go with them while they move with the bars. The place is one for "
+            .. "all characters."
     })
     RowButton(position, 156, {
         name = "Test", label = "Test", width = 130, OnClick = ns.StartTest,
-        tip = "Shows sample bars of your class's spells, like /fst test.",
+        tip = "Shows sample bars of your class's spells and a sample line of each kind of reminder, like /fst test.",
         why = function(db)
             return ns.GetUntrackedClassLine()
                 or not ns.settings:IsUsedShown() and "Only for the settings your character uses now."
-                or WhyOff(db) or not HasBar(db) and "Every bar of your class is switched off." or nil
+                or WhyOff(db) or not HasBar(db) and not ns.AreRemindersOn(db)
+                    and "Every bar and reminder of your class is switched off." or nil
         end
     })
     position.y = position.y - VALUE_ROW
     EndCard(position)
+    BuildReminders(tab)
 end
 
 --------------------------------------------------------------------------------
@@ -597,181 +903,40 @@ local function WhyHelperOff(db)
     return WhyCardOff(db) or not db.unsealedWrath and "Needs \"Enable Unsealed Wrath swing timer\"." or nil
 end
 
--- A thin line across the card, over a group of settings or under it
-local function Line(card)
-    local line = card.box:CreateTexture(nil, "ARTWORK")
-    line:SetColorTexture(0.4, 0.4, 0.4, 0.6)
-    line:SetHeight(1)
-    line:SetPoint("TOPLEFT", card.box, "TOPLEFT", 12, card.y - 6)
-    line:SetPoint("TOPRIGHT", card.box, "TOPRIGHT", -12, card.y - 6)
-    card.y = card.y - 12
-end
-
--- A line and the name of the group of settings under it
-local function GroupTitle(card, title)
-    Line(card)
-    local header = RowLabel(card, title, card.y - LINE_ROW / 2, FONT_TITLE)
-    card.y = card.y - LINE_ROW
-    AddControl({
-        why = WhyHelperOff, Show = function() end,
-        Enable = function(on)
-            header:SetFontObject(on and FONT_TITLE or FONT_OFF)
-        end
-    })
-end
-
--- A row that shows a text as it looks in play; a click plays its effect again
-local function SampleRow(card, kind)
-    local frame = CreateFrame("Frame", nil, card.box)
-    frame:SetPoint("TOPLEFT", card.box, "TOPLEFT", 16, card.y)
-    frame:SetPoint("TOPRIGHT", card.box, "TOPRIGHT", -16, card.y)
-    frame:SetHeight(SAMPLE_ROW)
-    frame:SetClipsChildren(true)
-    frame:EnableMouse(true)
-    card.y = card.y - SAMPLE_ROW
-    -- on a frame of its own, so the row cuts off a text that is too big for it
-    local inner = CreateFrame("Frame", nil, frame)
-    inner:SetAllPoints()
-    local text = ns.CreateStyledText(inner)
-    local shown = nil -- the look that is shown, so another setting's change does not start the effect again
-
-    local function Show()
-        if not frame:IsVisible() then
-            return
-        end
-        local db = Shown()
-        local style = db.wrathHelper[kind]
-        local size = db.wrathHelper.showIcon and ns.SealIconSize(db.height, style.size) or 0
-        local sample = SAMPLES[kind].Text(db.wrathHelper.switchAt)
-        local look = string_format("%s %s %d %.3f %.3f %.3f %s %s %d %s %d", sample, style.font, style.size, style.color.r,
-            style.color.g, style.color.b, style.effect, style.repeatMode, style.repeatCount, style.speed, size)
-        if look ~= shown then
-            shown = look
-            local seal = ns.CYCLE_SEALS[SAMPLES[kind].seal]
-            text:Show(sample, style, size > 0
-                and { texture = ns.GetSpellIcon(seal.spellIDs[1], seal), size = size, isCast = kind == "cast" } or nil)
-        end
-    end
-    frame:SetScript("OnShow", Show)
-    frame:SetScript("OnHide", function()
-        text:Stop()
-        shown = nil
-    end)
-    frame:SetScript("OnMouseUp", function()
-        shown = nil
-        Show()
-    end)
-    AddTip(frame, { label = "Sample", tip = "How the text looks in a fight. Click it to play its effect again.",
-        why = WhyHelperOff })
-    AddControl({
-        why = WhyHelperOff, Show = Show,
-        Enable = function(on)
-            frame:SetAlpha(on and 1 or 0.35)
-        end
-    })
-end
-
--- The settings of one kind of text
-local function BuildTextGroup(card, kind, title)
-    GroupTitle(card, title)
-    SampleRow(card, kind)
-
-    local function WhyNoEffect(db)
-        return WhyHelperOff(db) or db.wrathHelper[kind].effect == "none" and "Not used while \"Effect\" is None." or nil
-    end
-    -- the row of one setting of this text
-    local function Option(key, tip, why)
-        return { name = kind .. key, path = "wrathHelper." .. kind .. "." .. key, tip = tip, why = why or WhyHelperOff }
-    end
-
-    local font = Option("font", "The text's font. With LibSharedMedia the fonts of your other AddOns are in the list too.")
-    font.Choices = function()
-        local list = {}
-        for index, choice in ipairs(ns.FontChoices()) do
-            list[index] = { value = choice.path, name = choice.name }
-        end
-        return list
-    end
-    DropdownRow(card, font)
-    NumberRow(card, Option("size", "The height of the text in pixels. The seal's icon is never smaller than the text."))
-    local color = Option("color", "The color of the text.")
-    color.presets = ns.TEXT_COLORS
-    ColorRow(card, color)
-    DropdownRow(card, Option("effect", "How the text moves when it comes up."))
-    local dropdown = DropdownRow(card, Option("repeatMode", "How often the effect plays for each new text: on and on, "
-        .. "once, or as often as you set (1 to 99).", WhyNoEffect))
-    local count = Declared(Option("repeatCount", "How often the effect plays: 1 to 99.", WhyNoEffect))
-    local box = NumberBox(card, count)
-    box:SetPoint("LEFT", dropdown, "RIGHT", 14, 0)
-    AddControl({
-        why = WhyNoEffect,
-        Show = function()
-            box:SetShown(Shown().wrathHelper[kind].repeatMode == "custom")
-            box.Refill()
-        end,
-        Enable = function(on)
-            box:SetEnabled(on)
-            box:SetAlpha(on and 1 or 0.45)
-        end
-    })
-    DropdownRow(card, Option("speed", "How fast the effect plays.", WhyNoEffect))
-end
-
--- "Enable conditions": when the text shows (Conditions.lua, FRV-875)
-local function BuildConditions(card)
-    local function WhyNotUsed(db)
-        return WhyHelperOff(db) or db.wrathHelper.conditions.always and "Not used while \"Always\" is checked." or nil
-    end
-    local function WhyNoAfterCombat(db)
-        return WhyNotUsed(db) or not db.wrathHelper.conditions.inCombat and "Needs \"In combat\"." or nil
-    end
-    local function WhyNoSeconds(db)
-        return WhyNotUsed(db) or (WhyNoAfterCombat(db) or not db.wrathHelper.conditions.afterCombat)
-            and "Needs \"Keep showing after combat\"." or nil
-    end
-    -- the row of one condition; name: its control's
-    local function Condition(key, name, tip, why, indent)
-        return { name = name, path = "wrathHelper.conditions." .. key, tip = tip, why = why, indent = indent }
-    end
-    GroupTitle(card, "Enable conditions")
-    Check(card, Condition("always", "Always",
-        "The text shows all the time, in and out of combat. The conditions below are not used then.", WhyHelperOff))
-    Check(card, Condition("inCombat", "InCombat", "The text shows while you are in combat.", WhyNotUsed))
-    Check(card, Condition("afterCombat", "AfterCombat", "The text stays for some seconds after combat ends, so it does "
-        .. "not come and go while you move from one enemy to the next.", WhyNoAfterCombat, INDENT))
-    NumberRow(card, Condition("afterCombatSeconds", "AfterCombatSeconds",
-        "How long the text stays after combat ends: 5 to 120 seconds.", WhyNoSeconds, 2 * INDENT))
-    Check(card, Condition("stacksLeft", "StacksLeft", "After a fight, while Echo stacks are left: the next step for them "
-        .. "and how long they still last, until they run out.", WhyNotUsed))
-    Check(card, Condition("inDungeon", "InDungeon", "The text shows inside a dungeon or raid, also between pulls.",
-        WhyNotUsed))
-    Check(card, Condition("inBattleground", "InBattleground",
-        "The text shows inside a battleground, also out of combat.", WhyNotUsed))
-    local note = RowLabel(card, "", card.y - LINE_ROW / 2, FONT_OFF)
-    card.y = card.y - LINE_ROW
-    AddControl({
-        Show = function()
-            note:SetText(ns.HasCondition(Shown().wrathHelper.conditions) and "" or "No condition is checked: the text never shows.")
-        end,
-        Enable = function() end
-    })
-    -- the card's other settings go on below
-    Line(card)
-end
+local HELPER = {
+    path = "wrathHelper.", names = "", Why = WhyHelperOff,
+    Get = function(db) return db.wrathHelper end,
+    Sample = function(db, kind)
+        local seal = ns.CYCLE_SEALS[SAMPLES[kind].seal]
+        return SAMPLES[kind].Text(db.wrathHelper.switchAt), db.wrathHelper.showIcon
+            and { texture = ns.GetSpellIcon(seal.spellIDs[1], seal), isCast = kind == "cast",
+                size = ns.SealIconSize(db.height, db.wrathHelper[kind].size) } or nil
+    end,
+    sizeTip = "The seal's icon is never smaller than the text.",
+    conditions = {
+        always = "The text shows all the time, in and out of combat. The conditions below are not used then.",
+        inCombat = "The text shows while you are in combat.",
+        afterCombat = "The text stays for some seconds after combat ends, so it does not come and go while you move from "
+            .. "one enemy to the next.",
+        afterCombatSeconds = "How long the text stays after combat ends: 5 to 120 seconds.",
+        stacksLeft = "After a fight, while Echo stacks are left: the next step for them and how long they still last, "
+            .. "until they run out.",
+        inGroup = "The text shows while you are in a party or raid, also out of combat. A battleground's team does not "
+            .. "count.",
+        inGroupSeconds = "A group counts only after you have been in it this long, so a layer swap or another group of a "
+            .. "few seconds does not switch the text on. 0: at once.",
+        inDungeon = "The text shows inside a dungeon or raid, also between pulls.",
+        inBattleground = "The text shows inside a battleground, also out of combat.",
+        enemyTargeted = "The text shows while your target is a living enemy you can attack, also out of combat.",
+        hideMounted = "Out of combat the text is hidden while you are mounted.",
+        hideResting = "Out of combat the text is hidden while you rest in a city or an inn."
+    },
+    noCondition = "No condition is checked: the text never shows."
+}
 
 local function BuildSealHelper(tab)
     local card = Card(tab, "Unsealed Wrath")
-    -- what the card is for, or why it does nothing here
-    local line = RowLabel(card, "", card.y - LINE_ROW / 2, "GameFontHighlight")
-    card.y = card.y - LINE_ROW - 2
-    AddControl({
-        Show = function()
-            local problem = GetProblem()
-            line:SetText(problem or "Your next step in the seal cycle, above the place of the seal bar.")
-            line:SetTextColor(1, problem and 0.5 or 1, problem and 0.25 or 1)
-        end,
-        Enable = function() end
-    })
+    PurposeLine(card, "Your next step in the seal cycle, above the place of the seal bar.", GetProblem)
     Check(card, {
         name = "UnsealedWrath", path = "unsealedWrath", why = WhyCardOff,
         tip = "In a fight: which seal to cast, and when to keep hitting. The two seals follow your "
@@ -793,7 +958,7 @@ local function BuildSealHelper(tab)
         Get = function() return ns.WrongSealChoice(Shown().wrathHelper) end,
         Choices = function() return ns.WrongSealChoices(Shown().wrathHelper.switchAt) end
     })
-    BuildConditions(card)
+    BuildConditions(card, HELPER)
     Check(card, {
         name = "SealIcon", path = "wrathHelper.showIcon", why = WhyHelperOff,
         tip = "The icon of the seal at the left of the text. Its edge is green when it is time to cast."
@@ -822,7 +987,7 @@ local function BuildSealHelper(tab)
             .. "fight the game's damage total of each spell. /fst seals prints what each seal does with your weapon."
     })
     for _, kind in ipairs(ns.TEXT_KINDS) do
-        BuildTextGroup(card, kind.key, kind.name)
+        BuildTextGroup(card, HELPER, kind.key, kind.name)
     end
     RowButton(card, 16, {
         name = "ResetUnsealedWrath", label = "Reset to default", width = 150, why = WhyCardOff,
@@ -839,10 +1004,10 @@ end
 -- The classes' tabs
 --------------------------------------------------------------------------------
 
--- The card under a class's bars
+-- The card under a class's bars and reminders
 local CLASS_CARDS = { PALADIN = BuildSealHelper }
 
--- A class: a card per spell of Spells.lua, then the class's own card
+-- A class: a card per spell of Spells.lua, its reminders, then the class's own card
 local function BuildClass(tab, class)
     for _, entry in ipairs(ns.SpellsOfClass(ns.SPELLS, class)) do
         local path = "spells." .. entry.key
@@ -866,6 +1031,7 @@ local function BuildClass(tab, class)
         })
         EndCard(card)
     end
+    BuildClassReminders(tab, class)
     if CLASS_CARDS[class] then
         CLASS_CARDS[class](tab)
     end

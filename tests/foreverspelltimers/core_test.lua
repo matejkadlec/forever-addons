@@ -8,8 +8,8 @@ local HAWK, HAWK_4 = 1293241, 1293527
 local COMMAND, FURY, COMMAND_HIT = 20375, 1311649, 20424
 
 local function Load()
-    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Core.lua", "SealTexts.lua",
-        "Conditions.lua", "SettingsList.lua" }))
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "SealTexts.lua",
+        "Conditions.lua", "ReminderCore.lua", "SettingsList.lua" }))
 end
 
 -- A state that tracks the spells of one class
@@ -82,7 +82,9 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
     -- the Unsealed Wrath helper's own settings have their tests in seal_texts_test.lua
     local fresh = ns.CleanSettings(nil)
     H.same(fresh.wrathHelper, ns.DefaultSealHelper(), "the helper's settings")
-    fresh.wrathHelper = nil
+    -- the reminders' in reminders_test.lua
+    H.same(fresh.reminders, ns.DefaultReminders(), "the reminders' settings")
+    fresh.wrathHelper, fresh.reminders = nil, nil
     H.same(fresh, { enabled = true, width = 200, height = 16, showIcon = true, unsealedWrath = true, x = 0, y = -120, spells = {
         summonHawk = { enabled = true, color = { r = 0, g = 1, b = 1 } },
         paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } } } }, "a new install")
@@ -92,7 +94,7 @@ H.test("saved settings: defaults, broken values, ForeverHawkTimer's color moved 
     local old = { enabled = false, width = 260, height = 20, showIcon = false, x = 5, y = -200,
         color = { r = 1, g = 0.5, b = 0 } }
     local db = ns.CleanSettings(old)
-    db.wrathHelper = nil
+    db.wrathHelper, db.reminders = nil, nil
     H.same(db, { enabled = false, width = 260, height = 20, showIcon = false, unsealedWrath = true, x = 5, y = -200, spells = {
         summonHawk = { enabled = true, color = { r = 1, g = 0.5, b = 0 } },
         paladinSeals = { enabled = true, color = { r = 1, g = 0.8, b = 0.2 } } } }, "ForeverHawkTimer's settings")

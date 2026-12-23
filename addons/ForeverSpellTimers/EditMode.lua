@@ -87,7 +87,7 @@ end
 
 -- Make a frame movable in Edit Mode; name: the overlay's, title: the label above it. OnMoved(x, y) is called after a
 -- drag with the center's offset from the screen center to save (nil for one that is unknown), and has to anchor the
--- frame there. Returns the mover: :SetShown(isShown), :SetRoom(height)
+-- frame there. Returns the mover: :SetShown(isShown), :SetRoom(above, below)
 function ns.CreateMover(frame, name, title, OnMoved)
     frame:SetMovable(true)
     frame:SetClampedToScreen(true)
@@ -201,7 +201,7 @@ function ns.CreateMover(frame, name, title, OnMoved)
     end)
 
     local mover = {}
-    local room = nil
+    local roomAbove, roomBelow = nil, nil
 
     -- Show the overlay or not
     function mover:SetShown(isShown)
@@ -218,15 +218,15 @@ function ns.CreateMover(frame, name, title, OnMoved)
         end
     end
 
-    -- Let the overlay reach this much higher than the frame, over what moves with it
-    function mover:SetRoom(height)
-        if height ~= room then
-            room = height
+    -- Let the overlay reach this much higher and lower than the frame, over what moves with it
+    function mover:SetRoom(above, below)
+        if above ~= roomAbove or below ~= roomBelow then
+            roomAbove, roomBelow = above, below
             overlay:ClearAllPoints()
-            overlay:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
-            overlay:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, height)
+            overlay:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, -below)
+            overlay:SetPoint("TOPRIGHT", frame, "TOPRIGHT", 0, above)
         end
     end
-    mover:SetRoom(0)
+    mover:SetRoom(0, 0)
     return mover
 end

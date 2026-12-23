@@ -5,8 +5,8 @@ local H = require("harness")
 -- of the numbers and how often an effect plays.
 
 local function Load()
-    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Core.lua", "SealCycle.lua",
-        "SealTexts.lua", "Conditions.lua", "SettingsList.lua" }))
+    return (H.LoadAddon("addons/ForeverSpellTimers", { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "SealCycle.lua",
+        "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "SettingsList.lua" }))
 end
 
 -- The helper's saved settings after the AddOn has loaded them
@@ -117,7 +117,8 @@ H.test("saved settings: those of 2.1 get the defaults, chosen ones stay, broken 
             paladinSeals = { enabled = false, color = { r = 1, g = 0, b = 0 } } } }
     local db = ns.CleanSettings(old)
     H.same(db.wrathHelper, ns.DefaultSealHelper(), "the new settings of an older install")
-    db.wrathHelper = nil
+    H.same(db.reminders, ns.DefaultReminders(), "the reminders' too")
+    db.wrathHelper, db.reminders = nil, nil
     -- 2.2.0's table held that version's big, green, pulsing defaults
     local tried = ns.CleanSettings({ sealHelper = { preCast = true, cast = { size = 39, effect = "pulse" } } })
     H.eq(tried.sealHelper, nil, "2.2.0's looks are gone")

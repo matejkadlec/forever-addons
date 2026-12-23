@@ -2,11 +2,14 @@ local H = require("harness")
 
 -- ForeverSpellTimers loaded whole on stubs (FRV-644): what the bars show for a Hunter's casts and a Paladin's seal,
 -- out of combat and with buffs the client hides, buff lists it refuses, on / off, the settings page with a tab per
--- class and the slash command, and the Unsealed Wrath helper (FRV-833, FRV-834, FRV-846, FRV-847) with its seal meter (FRV-848). The client's answers
--- are faked here; whether the live client gives them like this is the in-game test's job.
+-- class and the slash command, the Unsealed Wrath helper (FRV-833, FRV-834, FRV-846, FRV-847) with its conditions
+-- (FRV-875 to FRV-877) and its seal meter (FRV-848), and the reminders under the bars (FRV-857). The client's answers are
+-- faked here; whether the live client gives them like this is the in-game test's job.
 
-local FILES = { "JimsForeverSettings.lua", "Spells.lua", "Core.lua", "SealCycle.lua", "SealLog.lua", "SealTexts.lua", "Conditions.lua",
-    "TextEffects.lua", "SettingsList.lua", "EditMode.lua", "ForeverSpellTimers.lua", "ConditionState.lua", "SealHelper.lua", "SealMeter.lua", "FightReads.lua", "SettingsPanel.lua" }
+local FILES = { "JimsForeverSettings.lua", "Spells.lua", "Reminders.lua", "Core.lua", "SealCycle.lua", "SealLog.lua",
+    "SealTexts.lua", "Conditions.lua", "ReminderCore.lua", "TextEffects.lua", "SettingsList.lua", "EditMode.lua",
+    "ForeverSpellTimers.lua", "ConditionState.lua", "SealHelper.lua", "ReminderBlock.lua", "SealMeter.lua",
+    "FightReads.lua", "SettingsPanel.lua" }
 local HAWK, COMMAND, MIGHT, WISDOM = 1293241, 20375, 19740, 20166
 local NAMES = { [HAWK] = "Summon Hawk", [COMMAND] = "Seal of Command", [MIGHT] = "Blessing of Might",
     [WISDOM] = "Seal of Wisdom",
@@ -69,10 +72,11 @@ local function AddWidgets(env)
     end
 end
 
--- Load the AddOn for one class; env.buffs: { id, spellID, expires, duration } each, hidden while env.fighting
+-- Load the AddOn for one class; env.buffs: { id, spellID, expires, duration, false: somebody else's } each, hidden while
+-- env.fighting
 -- env.known[spell ID]: the talent and the seals, all three seals of the cycle by default; env.weapon: the tooltip text of the main hand's speed ("" while it loads), nil
 -- without a weapon; env.echo: { stacks, expires } of Echo of Righteousness
--- env.isLogin: a login, not a /reload
+-- env.isLogin: a login, not a /reload; env.hidesList: a fight hides the whole buff list, as seen in the game
 local function Load(class, saved, prepare)
     local texts = {}
     local ns, env = H.LoadAddon("addons/ForeverSpellTimers", FILES, function(env)
@@ -96,6 +100,7 @@ local function Load(class, saved, prepare)
         env.C_UnitAuras = {
             GetUnitAuraInstanceIDs = function()
                 if env.refuse then error("no access") end
+                if env.hidesList and env.fighting then return SECRET end
                 local ids = {}
                 for i, buff in ipairs(env.buffs) do ids[i] = buff[1] end
                 return ids
@@ -106,7 +111,8 @@ local function Load(class, saved, prepare)
                         if env.fighting then
                             return { spellId = SECRET, expirationTime = SECRET, duration = SECRET, hidden = env.hiddenTable }
                         end
-                        return { spellId = buff[2], expirationTime = buff[3], duration = buff[4] }
+                        return { spellId = buff[2], expirationTime = buff[3], duration = buff[4],
+                            isFromPlayerOrPlayerPet = buff[5] ~= false }
                     end
                 end
             end
@@ -116,7 +122,23 @@ local function Load(class, saved, prepare)
             if env.fighting then return nil end
             return id == ECHO and env.echo and { applications = env.echo[1], expirationTime = env.echo[2] } or nil
         end
-        env.IsInGroup = function() return env.isGrouped == true end
+        -- env.isGrouped: a party or raid of the player's own; env.isInTeam: a battleground's
+        env.LE_PARTY_CATEGORY_HOME, env.LE_PARTY_CATEGORY_INSTANCE = 1, 2
+        env.IsInGroup = function(kind)
+            if kind == 1 then return env.isGrouped == true end
+            return env.isGrouped == true or env.isInTeam == true
+        end
+        -- env.target: nil without one, else { isFriend, isDead }; env.isMounted, env.isResting: true or SECRET
+        env.UnitExists = function(unit) return unit == "target" and env.target ~= nil end
+        env.UnitCanAttack = function(_, unit) return unit == "target" and env.target ~= nil and not env.target.isFriend end
+        env.UnitIsDead = function(unit) return unit == "target" and env.target ~= nil and (env.target.isDead or false) end
+        env.IsMounted = function() return env.isMounted or false end
+        env.IsResting = function() return env.isResting or false end
+        -- env.forms: the stance bar, { isActive, spellID } each
+        env.GetNumShapeshiftForms = function() return #(env.forms or {}) end
+        env.GetShapeshiftFormInfo = function(index)
+            return "texture", env.forms[index][1], true, env.forms[index][2]
+        end
         env.UnitLevel = function() return 38 end
         env.UnitGUID = function() return "Player-1" end
         -- env.instance: the type of the instance the player is in; env.dead, env.taxi: true, or SECRET for a hidden answer
@@ -373,17 +395,17 @@ H.test("/fst: test, debug in and out of combat, help and errors", function()
     H.eq(env.printed[1]:find("Real bars are running", 1, true) ~= nil, true, "no test over a real seal")
     env.printed = {}
     slash("")
-    H.eq(#env.printed, 10, "help")
+    H.eq(#env.printed, 11, "help")
     H.eq(table.concat(env.printed, "\n"):find("/fst debug timing", 1, true), nil, "the forms of debug are not in it")
     env.printed = {}
     slash("debug help")
-    H.eq(#env.printed, 6, "but in /fst debug help")
+    H.eq(#env.printed, 7, "but in /fst debug help")
     env.printed = {}
     slash("dance")
     H.eq(env.printed[1]:find("find subcommand 'dance'", 1, true) ~= nil, true, "an unknown subcommand")
     env.printed = {}
     slash("debug dance")
-    H.eq(#env.printed == 1 and env.printed[1]:find("Invalid value 'dance' for 'debug' (expected timing, health <number>, health off or help)",
+    H.eq(#env.printed == 1 and env.printed[1]:find("Invalid value 'dance' for 'debug' (expected timing, reminders, health <number>, health off or help)",
         1, true) ~= nil,
         true, "nor an unknown debug")
 end)
@@ -856,7 +878,9 @@ H.test("dead, as a ghost and on a flight path nothing shows, also with Always (F
         H.eq(Helper(env), "Pre-cast Seal of Righteousness", case[2] .. ", a hidden answer")
         env[case[1]] = nil
     end
+    -- nobody listens any more
     ns.SetOption("unsealedWrath", false)
+    ns.SetOption("reminders.enabled", false)
     env.dead = true
     ns.SetOption("unsealedWrath", true)
     H.eq(Helper(env), nil, "read when the helper comes on")
@@ -1253,7 +1277,7 @@ H.test("Reset to default asks first and resets only the Unsealed Wrath card; Def
     Change()
     Control(env, "ResetUnsealedWrath").scripts.OnClick()
     H.eq(ns.GetDB().wrathHelper.conditions.always, true, "nothing happens before the answer")
-    H.eq(env.popup.text, "Reset the Unsealed Wrath settings of All characters?\n\n4 of 34 differ from the defaults.",
+    H.eq(env.popup.text, "Reset the Unsealed Wrath settings of All characters?\n\n4 of 39 differ from the defaults.",
         "the question")
     env.popup.callback()
     local db = ns.GetDB()
@@ -1464,7 +1488,10 @@ H.test("Edit Mode: apart from the bar the text has its own overlay and place, an
     Drag(env, TEXT, TEXT_OVERLAY, -300, 120)
     H.same({ helper.x, helper.y, db.x, db.y }, { -300, 120, 40, -200 }, "only the text moved")
     ns.SetOption("spells.paladinSeals.enabled", false)
+    H.eq(env[TEXT_OVERLAY]:IsShown() and env[BARS_OVERLAY]:IsShown(), true, "the reminders still stand at the bars' place")
+    ns.SetOption("reminders.withBars", false)
     H.eq(env[TEXT_OVERLAY]:IsShown() and not env[BARS_OVERLAY]:IsShown(), true, "no overlay without a bar")
+    ns.SetOption("reminders.withBars", true)
     ns.SetOption("spells.paladinSeals.enabled", true)
 
     local again = LoadMovable({ x = 40, y = -200, wrathHelper = { withBar = false, x = -300, y = 120 } }).GetDB()
@@ -1820,4 +1847,645 @@ H.test("/fst seals: what the log says about the weapon, and reset (FRV-848)", fu
     H.eq(#env.ForeverSpellTimersSealLog.fights, 0, "emptied")
     env.FlushTimers()
     H.eq(#env.ForeverSpellTimersSealLog.fights, 0, "a late read brings nothing back")
+end)
+
+--------------------------------------------------------------------------------
+-- In a group, with an enemy targeted, mounted and in a city (FRV-876, FRV-877)
+--------------------------------------------------------------------------------
+
+local OUT_OF_FIGHT = "Pre-cast Seal of Righteousness"
+
+-- Timers that run when their time has come. Returns Wait(seconds), which gives the helper's line afterwards
+local function RealTimers(env)
+    local timers = {}
+    env.C_Timer.After = function(delay, callback) timers[#timers + 1] = { at = env.clock + delay, run = callback } end
+    return function(seconds)
+        env.clock = env.clock + seconds
+        local due, later = {}, {}
+        for _, timer in ipairs(timers) do
+            local list = timer.at <= env.clock and due or later
+            list[#list + 1] = timer
+        end
+        timers = later
+        for _, timer in ipairs(due) do timer.run() end
+        return Now(env)
+    end
+end
+
+-- Join or leave a group: 1 the player's own, 2 a battleground's team
+local function Group(env, kind, on)
+    env[kind == 1 and "isGrouped" or "isInTeam"] = on
+    env.FireEvent(on and "GROUP_JOINED" or "GROUP_LEFT", kind, "Party-1")
+end
+
+H.test("In a group: off by default, from 15 s after joining until the group is left (FRV-876)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    local Wait = RealTimers(env)
+    Group(env, 1, true)
+    H.eq(Wait(20), nil, "off by default")
+    ns.SetOption("wrathHelper.conditions.inGroup", true)
+    H.eq(Now(env), OUT_OF_FIGHT, "switched on: the group is older than that")
+    Group(env, 1, nil)
+    H.eq(Wait(0), nil, "left")
+
+    Group(env, 1, true)
+    H.eq(Wait(14.9), nil, "14.9 s in the next one")
+    H.eq(Wait(0.2), OUT_OF_FIGHT, "15 s, by the time alone")
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    H.eq(Wait(0), OUT_OF_FIGHT, "a loading screen does not start it over")
+    env.FireEvent("GROUP_ROSTER_UPDATE")
+    H.eq(Wait(0), OUT_OF_FIGHT, "nor somebody who joins")
+    Group(env, 1, nil)
+
+    Group(env, 1, true)
+    Wait(10)
+    Group(env, 1, nil)
+    H.eq(Wait(10), nil, "a group of 10 s never shows it")
+    Group(env, 1, true)
+    H.eq(Wait(10), nil, "nor do two short ones add up")
+    H.eq(Wait(5.1), OUT_OF_FIGHT, "the second one alone")
+    Group(env, 1, nil)
+
+    ns.SetOption("wrathHelper.conditions.inGroupSeconds", 0)
+    Group(env, 1, true)
+    H.eq(Now(env), OUT_OF_FIGHT, "0: at once")
+    ns.SetOption("wrathHelper.conditions.inGroupSeconds", 40)
+    H.eq(Now(env), nil, "a longer wait counts at once")
+    H.eq(Wait(40.1), OUT_OF_FIGHT, "and ends on its own")
+    -- the end of the group was not told
+    env.isGrouped = nil
+    env.FireEvent("GROUP_ROSTER_UPDATE")
+    H.eq(Now(env), nil, "seen when the client tells of the group again")
+end)
+
+H.test("In a group: a battleground's team does not count, a group from before the login does (FRV-876)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    local Wait = RealTimers(env)
+    ns.SetOption("wrathHelper.conditions.inGroup", true)
+    ns.SetOption("wrathHelper.conditions.inBattleground", false)
+    env.instance = "pvp"
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    Group(env, 2, true)
+    env.FireEvent("GROUP_ROSTER_UPDATE")
+    H.eq(Wait(30), nil, "alone in a battleground")
+    Group(env, 1, true)
+    H.eq(Wait(15.1), OUT_OF_FIGHT, "with a party of the player's own")
+    Group(env, 2, nil)
+    H.eq(Now(env), OUT_OF_FIGHT, "the team's end is not the party's")
+    -- a category the client hides: ask whether there is a group
+    env.isGrouped = nil
+    env.FireEvent("GROUP_LEFT", SECRET, "Party-1")
+    H.eq(Now(env), nil, "a hidden category")
+
+    for _, isLate in ipairs({ false, true }) do
+        ns, env = Load("PALADIN", { wrathHelper = { conditions = { inGroup = true } } }, function(env)
+            env.known[TALENT], env.weapon, env.isGrouped = true, "Speed 2.80", not isLate
+        end)
+        Wait = RealTimers(env)
+        if isLate then
+            env.isGrouped = true
+            env.FireEvent("GROUP_ROSTER_UPDATE")
+        end
+        ns.RefreshConditions()
+        H.eq(Wait(14), nil, "from the login or /reload on")
+        H.eq(Wait(1.1), OUT_OF_FIGHT, "15 s later")
+    end
+end)
+
+H.test("With an enemy targeted: a living one that can be attacked, until it is dropped or dies (FRV-877)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    local function Target(target)
+        env.target = target
+        env.FireEvent("PLAYER_TARGET_CHANGED")
+        return Now(env)
+    end
+    H.eq(Target({}), nil, "off by default")
+    ns.SetOption("wrathHelper.conditions.enemyTargeted", true)
+    H.eq(Now(env), OUT_OF_FIGHT, "on")
+    H.eq(Target(nil), nil, "no target")
+    H.eq(Target({ isFriend = true }), nil, "a friend")
+    H.eq(Target({ isDead = true }), nil, "a corpse")
+    local enemy = {}
+    H.eq(Target(enemy), OUT_OF_FIGHT, "an enemy")
+    env.FireEvent("UNIT_HEALTH", "target")
+    H.eq(Now(env), OUT_OF_FIGHT, "it lost health")
+    enemy.isDead = true
+    env.FireEvent("UNIT_HEALTH", "target")
+    H.eq(Now(env), nil, "it died")
+    H.eq(Target({ isDead = SECRET }), nil, "a hidden answer is no enemy")
+    env.UnitCanAttack = function() return SECRET end
+    H.eq(Target({}), nil, "nor is this one")
+end)
+
+H.test("Hide while mounted, Hide in cities and inns: out of a fight only, on by default, not with Always (FRV-877)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    env.instance = "party"
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    H.eq(Helper(env), OUT_OF_FIGHT, "in a dungeon")
+    for _, case in ipairs({ { "isMounted", "PLAYER_MOUNT_DISPLAY_CHANGED", "hideMounted" },
+        { "isResting", "PLAYER_UPDATE_RESTING", "hideResting" } }) do
+        env[case[1]] = true
+        env.FireEvent(case[2])
+        H.eq(Now(env), nil, case[1])
+        Fight(env, true)
+        H.eq(Now(env), "Cast Seal of Righteousness", case[1] .. " in a fight")
+        Fight(env, false)
+        H.eq(Now(env), nil, case[1] .. " after it")
+        ns.SetOption("wrathHelper.conditions.always", true)
+        H.eq(Now(env), OUT_OF_FIGHT, case[1] .. " with Always")
+        ns.SetOption("wrathHelper.conditions.always", false)
+        ns.SetOption("wrathHelper.conditions." .. case[3], false)
+        H.eq(Now(env), OUT_OF_FIGHT, case[3] .. " off")
+        ns.SetOption("wrathHelper.conditions." .. case[3], true)
+        env[case[1]] = nil
+        env.FireEvent(case[2])
+        H.eq(Now(env), OUT_OF_FIGHT, "back")
+        -- the client's answer changes a moment after its event
+        env.FireEvent(case[2])
+        env[case[1]] = true
+        H.eq(Helper(env), nil, case[1] .. ", the answer late")
+        env[case[1]] = SECRET
+        env.FireEvent(case[2])
+        H.eq(Helper(env), OUT_OF_FIGHT, case[1] .. ", a hidden answer")
+        env[case[1]] = nil
+        env.FlushTimers()
+    end
+end)
+
+-- The lines of a control's tooltip
+local function Tip(env, name)
+    local lines = {}
+    env.GameTooltip = { SetOwner = function() end, Show = function() end, Hide = function() end,
+        SetText = function(_, text) lines[1] = text end, AddLine = function(_, text) lines[#lines + 1] = text end }
+    Control(env, name).scripts.OnEnter(Control(env, name))
+    return lines
+end
+
+-- Click a checkbox of the page
+local function Click(env, name, on)
+    Control(env, name).checked = on
+    Control(env, name).scripts.OnClick(Control(env, name))
+end
+
+H.test("the new conditions on the page: defaults, tooltips, what greys them, Reset to default (FRV-876, FRV-877)", function()
+    local ns, env = LoadRet("Speed 2.80")
+    H.same({ Control(env, "InGroup").checked, Control(env, "EnemyTargeted").checked, Control(env, "HideMounted").checked,
+        Control(env, "HideResting").checked }, { false, false, true, true }, "the defaults")
+    H.same(Tip(env, "InGroup"), { "In a group", "The text shows while you are in a party or raid, also out of combat. A "
+        .. "battleground's team does not count.", "Default: off" }, "In a group")
+    H.same(Tip(env, "InGroupSecondsInput"), { "Seconds in the group first", "A group counts only after you have been in it "
+        .. "this long, so a layer swap or another group of a few seconds does not switch the text on. 0: at once.",
+        "Default: 15 s", "Needs \"In a group\"." }, "its number")
+    H.eq(Tip(env, "EnemyTargeted")[2], "The text shows while your target is a living enemy you can attack, also out of combat.", "enemy")
+    H.eq(Tip(env, "HideMounted")[2], "Out of combat the text is hidden while you are mounted.", "mounted")
+    H.eq(Tip(env, "HideResting")[2], "Out of combat the text is hidden while you rest in a city or an inn.", "resting")
+    Click(env, "InGroup", true)
+    H.eq(Control(env, "InGroupSecondsInput").isOn and Tip(env, "InGroupSecondsInput")[4], nil, "it counts now")
+    Click(env, "Always", true)
+    for _, name in ipairs({ "InGroup", "InGroupSecondsInput", "EnemyTargeted", "HideMounted", "HideResting" }) do
+        H.eq(Tip(env, name)[4], "Not used while \"Always\" is checked.", name)
+        H.eq(Control(env, name).isOn, false, name .. " is grey")
+    end
+    for _, name in ipairs({ "Always", "HideMounted", "HideResting" }) do Click(env, name, false) end
+    ns.SetOption("wrathHelper.conditions.inGroupSeconds", 45)
+    ResetCard(env)
+    H.same(ns.GetDB().wrathHelper.conditions, ns.DefaultConditions(), "Reset to default")
+end)
+
+--------------------------------------------------------------------------------
+-- The reminders (FRV-857)
+--------------------------------------------------------------------------------
+
+local GREATER_MIGHT, DEVOTION, RETRIBUTION = 25782, 465, 7294
+NAMES[GREATER_MIGHT], NAMES[DEVOTION], NAMES[RETRIBUTION] = "Greater Blessing of Might", "Devotion Aura", "Retribution Aura"
+NAMES[19742], NAMES[20217] = "Blessing of Wisdom", "Blessing of Kings"
+local NO_BLESSING, NO_AURA, NO_SEAL = "You don't have an active Blessing", "You don't have an active Aura",
+    "You don't have an active Seal"
+local SAMPLES = { NO_BLESSING, "Your Blessing is not the one you want", "Refresh your Blessing of Wisdom before it expires" }
+
+-- A Paladin without the talent who knows a Blessing, an Aura and a seal; env.children: the frames of the reminders' block,
+-- env.clocks: every frame without a parent
+local function LoadReminders(saved, prepare)
+    return Load("PALADIN", saved, function(env)
+        env.known = { [MIGHT] = true, [DEVOTION] = true, [COMMAND] = true }
+        env.children, env.clocks, env.hidesList = {}, {}, true
+        local create = env.CreateFrame
+        env.CreateFrame = function(kind, name, parent)
+            local frame = create(kind, name, parent)
+            if parent and parent == env.ForeverSpellTimersReminders then env.children[#env.children + 1] = frame end
+            if not parent and not name then env.clocks[#env.clocks + 1] = frame end
+            return frame
+        end
+        if prepare then prepare(env) end
+    end)
+end
+
+-- The next frame of everything that waits for a time
+local function Tick(env)
+    for _, frame in ipairs(env.clocks) do
+        if frame:IsShown() and frame.scripts.OnUpdate then frame.scripts.OnUpdate(frame, 0.01) end
+    end
+end
+
+-- The reminders' lines from the top, right now; second return: their frames
+local function LinesNow(env)
+    local shown, texts = {}, {}
+    for _, frame in ipairs(env.children) do
+        if frame.styled and frame:IsShown() then shown[#shown + 1] = frame end
+    end
+    table.sort(shown, function(a, b) return a.y < b.y end)
+    for index, frame in ipairs(shown) do texts[index] = frame.styled.line.shownText end
+    H.eq(env.ForeverSpellTimersReminders:IsShown(), #texts > 0, "the block shows with its lines only")
+    return texts, shown
+end
+
+-- The same after the timers and the next frame
+local function Lines(env)
+    env.FlushTimers()
+    Tick(env)
+    return LinesNow(env)
+end
+
+-- A cast of the player's with the name it is aimed at
+local function CastAt(env, spellID, target)
+    env.FireEvent("UNIT_SPELLCAST_SENT", "player", target, "Cast-1", spellID)
+    Cast(env, spellID)
+end
+
+H.test("the reminders: a line per missing buff in a fight, gone when it is cast there; nothing in the open world (FRV-857)", function()
+    local _, env = LoadReminders()
+    H.same(Lines(env), {}, "out of a fight")
+    Fight(env, true)
+    H.same(Lines(env), { NO_BLESSING, NO_AURA }, "in a fight, without a target no seal is missed")
+    local frames = select(2, LinesNow(env))
+    H.eq(frames[1].styled.icon.texture, "icon" .. MIGHT, "the icon of a spell the character knows")
+    H.same(frames[1].styled.line.color, { 1, 0.2, 0.2 }, "red")
+    CastAt(env, MIGHT, "Somebody")
+    H.same(Lines(env), { NO_BLESSING, NO_AURA }, "a Blessing for somebody else")
+    CastAt(env, MIGHT, "Tester")
+    H.same(LinesNow(env), { NO_AURA }, "for the player: at once")
+    CastAt(env, DEVOTION, "")
+    H.same(Lines(env), {}, "an Aura")
+    Fight(env, false)
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.same(Lines(env), {}, "out of it")
+    Fight(env, true)
+    H.same(Lines(env), { NO_BLESSING, NO_AURA }, "what the client showed in between counts")
+    CastAt(env, MIGHT, SECRET)
+    H.same(Lines(env), { NO_AURA }, "a hidden target: nobody knows, so nothing is said")
+    CastAt(env, MIGHT, "Tester")
+    env.FireEvent("UNIT_SPELLCAST_SENT", "player", "Somebody", "Cast-1", SECRET)
+    Cast(env, GREATER_MIGHT)
+    H.same(Lines(env), { NO_AURA }, "nor with a hidden spell")
+    -- a client that gives an empty list and says that it hides buffs
+    env.hidesList = nil
+    env.C_Secrets.ShouldAurasBeSecret = function() return env.fighting == true end
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.same(Lines(env), { NO_AURA }, "an empty list is no proof then")
+    env.C_Secrets.ShouldAurasBeSecret = nil
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.same(Lines(env), { NO_BLESSING, NO_AURA }, "only when it hides nothing")
+end)
+
+H.test("the reminders: buffs from before the fight, a full name as the target, death, /reload in a fight (FRV-857)", function()
+    local _, env = LoadReminders(nil, function(env) env.UnitName = function() return "Tester", "Oakheart" end end)
+    env.buffs = { { 1, MIGHT, env.clock + 3600, 3600, false }, { 2, DEVOTION, 0, 0 } }
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    env.FlushTimers()
+    Fight(env, true)
+    H.same(Lines(env), {}, "both up")
+    env.dead = true
+    env.FireEvent("PLAYER_DEAD")
+    H.same(Lines(env), {}, "dead: no line")
+    env.dead = nil
+    env.FireEvent("PLAYER_ALIVE")
+    H.same(Lines(env), { NO_BLESSING, NO_AURA }, "alive again in the fight: both are gone")
+    CastAt(env, GREATER_MIGHT, "Tester Oakheart")
+    H.same(Lines(env), { NO_AURA }, "the full name is the player's too")
+
+    _, env = LoadReminders(nil, function(env) env.fighting, env.target = true, {} end)
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    env.clock = env.clock + 5
+    H.same(Lines(env), {}, "after a /reload in a fight nothing is known")
+    env.FireEvent("PLAYER_REGEN_DISABLED")
+    env.isSilent = true
+    env.FireEvent("ADDON_RESTRICTION_STATE_CHANGED")
+    env.FlushTimers()
+    H.same(Lines(env), { NO_BLESSING, NO_AURA }, "until the client says that these buffs are not hidden")
+
+    _, env = LoadReminders(nil, function(env) env.buffs = { { 2, DEVOTION, 0, 0, false } } end)
+    Fight(env, true)
+    H.same(Lines(env), { NO_BLESSING, NO_AURA }, "another Paladin's Aura does not count")
+end)
+
+H.test("the reminders: the stance bar tells the Aura in a fight (FRV-857)", function()
+    local _, env = LoadReminders(nil, function(env)
+        env.fighting, env.forms = true, { { false, DEVOTION }, { false, RETRIBUTION } }
+    end)
+    env.FireEvent("PLAYER_REGEN_DISABLED")
+    H.same(Lines(env), { NO_AURA }, "none is active, also after a /reload in the fight")
+    env.forms[2][1] = true
+    env.FireEvent("UPDATE_SHAPESHIFT_FORM")
+    H.same(Lines(env), {}, "one is")
+    env.forms = { { SECRET, DEVOTION }, { false, SECRET } }
+    env.FireEvent("UPDATE_SHAPESHIFT_FORMS")
+    H.same(Lines(env), {}, "hidden: as before")
+    env.GetNumShapeshiftForms = function() return SECRET end
+    env.FireEvent("UPDATE_SHAPESHIFT_FORMS")
+    H.same(Lines(env), {}, "also their number")
+end)
+
+H.test("the reminders: a buff that runs out gets its line by the time alone, and Warn before counts (FRV-857)", function()
+    local ns, env = LoadReminders()
+    env.instance = "party"
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.buffs = { { 1, MIGHT, env.clock + 100, 3600 }, { 2, DEVOTION, 0, 0 } }
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.same(Lines(env), {}, "100 s left")
+    env.clock = env.clock + 39
+    H.same(Lines(env), {}, "61 s")
+    env.clock = env.clock + 1
+    Tick(env)
+    local texts, frames = LinesNow(env)
+    H.same(texts, { "Refresh your Blessing of Might before it expires" }, "60 s, without any event")
+    H.same(frames[1].styled.line.color, { 1, 0.9, 0.1 }, "yellow")
+    ns.SetOption("reminders.warnBefore", 30)
+    H.same(LinesNow(env), {}, "a shorter time counts at once")
+    env.clock = env.clock + 30
+    Tick(env)
+    H.eq(#LinesNow(env), 1, "30 s")
+    env.clock, env.buffs = env.clock + 30, { { 2, DEVOTION, 0, 0 } }
+    Tick(env)
+    H.same(LinesNow(env), { NO_BLESSING }, "and its end")
+end)
+
+H.test("the Seal's line: in a fight with a living enemy after 1.5 s, not beside the Unsealed Wrath text (FRV-857)", function()
+    local ns, env = LoadReminders()
+    ns.SetOption("spells.paladinSeals.enabled", false)
+    ns.SetOption("reminders.show.paladinBlessing", false)
+    ns.SetOption("reminders.show.paladinAura", false)
+    env.FlushTimers()
+    ns.SetOption("reminders.conditions.always", true)
+    env.target = {}
+    env.FireEvent("PLAYER_TARGET_CHANGED")
+    env.clock = env.clock + 10
+    H.same(Lines(env), {}, "out of a fight never, also with Always")
+    Fight(env, true)
+    H.same(Lines(env), {}, "the fight begins")
+    env.clock = env.clock + 1.5
+    H.same(Lines(env), { NO_SEAL }, "1.5 s without a seal, also with the seal bar off")
+    H.same(Bars(env), {}, "no bar")
+    env.target.isDead = true
+    env.FireEvent("UNIT_HEALTH", "target")
+    H.same(LinesNow(env), {}, "the enemy died")
+    env.target = {}
+    env.FireEvent("PLAYER_TARGET_CHANGED")
+    env.clock = env.clock + 2
+    H.same(Lines(env), { NO_SEAL }, "the next one")
+    CastSeal(env, COMMAND)
+    H.same(LinesNow(env), {}, "cast")
+    env.clock = env.clock + 30
+    H.same(Lines(env), {}, "it ran out just now")
+    env.clock = env.clock + 1.6
+    H.same(Lines(env), { NO_SEAL }, "1.6 s ago")
+
+    env.known[TALENT], env.known[RIGHTEOUSNESS], env.weapon = true, true, "Speed 2.80"
+    env.FireEvent("PLAYER_TALENT_UPDATE")
+    env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 16)
+    H.eq(Helper(env) ~= nil, true, "the Unsealed Wrath text is there")
+    H.same(Lines(env), {}, "it tells which seal to cast")
+    ns.SetOption("unsealedWrath", false)
+    env.clock = env.clock + 1.6
+    H.same(Lines(env), { NO_SEAL }, "without it the line is back")
+end)
+
+H.test("when the reminders show: their own conditions, apart from the helper's (FRV-857)", function()
+    local ns, env = LoadReminders()
+    for _, kind in ipairs({ "party", "raid", "pvp" }) do
+        env.instance = kind
+        env.FireEvent("PLAYER_ENTERING_WORLD")
+        H.same(Lines(env), { NO_BLESSING, NO_AURA }, kind)
+    end
+    env.isMounted, env.isResting = true, true
+    env.FireEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
+    H.eq(#Lines(env), 2, "the helper's Hide rows are not theirs")
+    env.instance, env.isMounted, env.isResting = nil, nil, nil
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    H.same(Lines(env), {}, "the open world")
+    ns.SetOption("reminders.conditions.always", true)
+    H.eq(#Lines(env), 2, "Always")
+    H.eq(ns.GetDB().wrathHelper.conditions.always, false, "the helper's stays")
+    env.taxi = true
+    env.FireEvent("PLAYER_CONTROL_LOST")
+    H.same(Lines(env), {}, "on a flight path")
+    env.taxi = nil
+    env.FireEvent("PLAYER_CONTROL_GAINED")
+    ns.SetOption("reminders.conditions.always", false)
+    ns.SetOption("wrathHelper.conditions.always", true)
+    H.same(Lines(env), {}, "and the other way round")
+end)
+
+H.test("the lines: an effect goes on while others come and go, icons, a kind's look (FRV-857)", function()
+    local ns, env = LoadReminders()
+    ns.SetOption("reminders.missing.effect", "pulse")
+    Fight(env, true)
+    local _, frames = Lines(env)
+    local aura = frames[2]
+    local group = aura.styled.line.group
+    local count, y = group.count, aura.y
+    H.eq(group.isPlaying, true, "it plays")
+    CastAt(env, MIGHT, "Tester")
+    H.same(Lines(env), { NO_AURA }, "the line above is gone")
+    H.eq(aura.y < y, true, "it moved up")
+    H.eq(group.isPlaying and group.count, count, "its effect did not start again")
+    ns.SetOption("reminders.missing.size", 30)
+    H.eq(aura.styled.line.size, 30, "a new size")
+    H.eq(aura.styled.icon:IsShown(), true, "an icon")
+    ns.SetOption("reminders.showIcon", false)
+    H.eq(aura.styled.icon:IsShown(), false, "without")
+    CastAt(env, DEVOTION, "")
+    H.same(Lines(env), {}, "all is well")
+    H.eq(group.isPlaying, false, "nothing plays unseen")
+end)
+
+H.test("the reminders on and off: each one, all, by command, the AddOn, a character without the spells (FRV-857)", function()
+    local ns, env = LoadReminders()
+    local slash = env.SlashCmdList.FST
+    Fight(env, true)
+    ns.SetOption("reminders.show.paladinAura", false)
+    H.same(Lines(env), { NO_BLESSING }, "one off")
+    ns.SetOption("reminders.show.paladinAura", true)
+    H.same(Lines(env), { NO_BLESSING }, "on again in a fight: not known")
+    for _, case in ipairs({ { "", false }, { "", true }, { "off", false }, { "OFF", false }, { "on", true } }) do
+        env.printed = {}
+        slash("reminders " .. case[1])
+        H.eq(ns.GetDB().reminders.enabled, case[2], "/fst reminders " .. case[1])
+        H.eq(env.printed[1]:find(case[2] and "Reminders enabled." or "Reminders disabled.", 1, true) ~= nil, true, "said so")
+    end
+    env.printed = {}
+    slash("reminders maybe")
+    H.eq(env.printed[1]:find("Invalid value 'maybe' for 'reminders' (expected on or off)", 1, true) ~= nil, true, "anything else")
+    Fight(env, false)
+    env.FlushTimers()
+    Fight(env, true)
+    H.eq(#Lines(env), 2, "on")
+    slash("off")
+    H.same(Lines(env), {}, "the AddOn is off")
+    slash("on")
+
+    Fight(env, false)
+    env.FlushTimers()
+    Fight(env, true)
+    env.known[MIGHT] = nil
+    env.FireEvent("SPELLS_CHANGED")
+    H.same(LinesNow(env), { NO_AURA }, "a Blessing the character does not know")
+    env.known[19742] = true
+    H.same(Lines(env), { NO_BLESSING, NO_AURA }, "asked again a moment later")
+end)
+
+H.test("Edit Mode: a sample of each kind, one object with the bars or apart, Reset position (FRV-857)", function()
+    local ns, env = LoadReminders({ x = 40, y = -200 }, function(env)
+        env.editMode = {}
+        env.EventRegistry = { RegisterCallback = function(_, name, callback) env.editMode[name] = callback end }
+    end)
+    local OVERLAY = "ForeverSpellTimersRemindersOverlay"
+    EditMode(env, true)
+    H.same(Lines(env), SAMPLES, "a sample of each kind")
+    H.eq(env[BARS_OVERLAY]:IsShown() and not env[OVERLAY]:IsShown(), true, "one object with the bars")
+    H.eq(ns.GetRemindersHeight() > 0, true, "whose overlay reaches over the lines")
+    Click(env, "RemindersWithBars", false)
+    local place = ns.GetDB().reminders
+    -- half the bar (8), the gap (4) and half the block (11) under the bar's center
+    H.same({ place.withBars, place.x, place.y }, { false, 40, -223 }, "apart: it stays where it was")
+    H.eq(env[OVERLAY]:IsShown() and ns.GetRemindersHeight(), 0, "an overlay of its own")
+    Drag(env, "ForeverSpellTimersReminders", OVERLAY, 300, 120)
+    H.same({ place.x, place.y, ns.GetDB().x, ns.GetDB().y }, { 300, 120, 40, -200 }, "only the reminders moved")
+    env.popup = nil
+    Control(env, "ResetRemindersPosition").scripts.OnClick()
+    H.eq(place.x, 300, "Reset position asks first")
+    env.popup.callback()
+    H.same({ place.x, place.y, place.withBars }, { 40, -223, false }, "under the bars, still apart")
+
+    -- every bar off: the bars' place can still be dragged for the reminders that stand under it
+    ns.SetOption("spells.paladinSeals.enabled", false)
+    ns.SetOption("unsealedWrath", false)
+    H.eq(env[BARS_OVERLAY]:IsShown(), false, "nothing stands at the bars' place")
+    ns.SetOption("reminders.show.paladinSeal", false)
+    H.eq(env[OVERLAY]:IsShown(), true, "the reminders alone")
+    ns.SetOption("reminders.withBars", true)
+    H.eq(env[BARS_OVERLAY]:IsShown() and not env[OVERLAY]:IsShown(), true, "back under the bars' place")
+    H.same(Lines(env), SAMPLES, "with their samples")
+    ns.SetOption("reminders.enabled", false)
+    H.same(Lines(env), {}, "off")
+    H.eq(env[BARS_OVERLAY]:IsShown(), false, "nothing to move")
+    ns.SetOption("reminders.enabled", true)
+    EditMode(env, false)
+    H.same(Lines(env), {}, "the samples are gone")
+end)
+
+H.test("/fst test shows a sample line of each kind for a while; /fst debug reminders (FRV-857)", function()
+    local ns, env = LoadReminders()
+    local slash = env.SlashCmdList.FST
+    slash("test")
+    H.same(LinesNow(env), SAMPLES, "samples")
+    H.eq(#Bars(env), 1, "and the test bar")
+    env.clock = env.clock + 15
+    Tick(env)
+    H.same(LinesNow(env), {}, "gone after 15 s")
+    ns.SetOption("spells.paladinSeals.enabled", false)
+    env.printed = {}
+    slash("test")
+    H.eq(env.printed[1]:find("Sample reminders shown, but no test bars. Every bar of your class is switched off", 1, true) ~= nil,
+        true, "without a bar")
+    H.eq(#LinesNow(env), 3, "the samples alone")
+
+    env.Enum = { SecrecyLevel = { NeverSecret = 0, AlwaysSecret = 1, ContextuallySecret = 2 },
+        AddOnRestrictionType = { Combat = 0, Encounter = 1, Map = 4 } }
+    env.C_RestrictedActions = { IsAddOnRestrictionActive = function(kind)
+        return kind == 0 and env.fighting == true or kind == 4 and SECRET
+    end }
+    env.C_Secrets.GetSpellAuraSecrecy = function(id) return id == DEVOTION and 0 or 2 end
+    local function Debug()
+        env.printed = {}
+        slash("debug reminders")
+        return table.concat(env.printed, "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    end
+    env.forms = { { true, DEVOTION }, { SECRET, SECRET } }
+    env.buffs = { { 1, MIGHT, env.clock + 900, 3600 } }
+    env.clock = env.clock + 20
+    local text = Debug()
+    for _, part in ipairs({ "hidden, no condition holds", "Blessing: present (Blessing of Might 19740), read from the buffs 0 s ago, ends in 880 s",
+        "Aura: present (Devotion Aura 465), the stance bar 0 s ago", "Seal: absent, the seal tracking", "465 NeverSecret",
+        "7294 ContextuallySecret", "Your buffs: 1 listed, all readable", "Active restrictions: Map (secret)",
+        "1: Devotion Aura 465, active true; 2: secret, active secret" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, part .. " in " .. text)
+    end
+    Fight(env, true)
+    env.forms = nil
+    CastAt(env, MIGHT, SECRET)
+    text = Debug()
+    for _, part in ipairs({ "shown by \"In combat\"", "Blessing: unknown", "Your buffs: the client hides the list",
+        "Active restrictions: Combat, Map (secret)", "Stance bar: no forms" }) do
+        H.eq(text:find(part, 1, true) ~= nil, true, part .. " in " .. text)
+    end
+    ns.SetOption("reminders.enabled", false)
+    H.eq(Debug():find("No reminder is on.", 1, true) ~= nil, true, "off")
+
+    _, env = Load("HUNTER")
+    env.printed = {}
+    env.SlashCmdList.FST("debug reminders")
+    H.eq(env.printed[1]:find("There are no reminders for a Hunter yet, only for: Paladin.", 1, true) ~= nil, true, "a Hunter")
+end)
+
+H.test("the Reminders cards: what greys a row and why, the class's list, Reset to default (FRV-857)", function()
+    local ns, env = LoadReminders()
+    H.same({ Control(env, "RemindersEnabled").checked, Control(env, "RemindersAlways").checked,
+        Control(env, "RemindersInCombat").checked, Control(env, "RemindersAfterCombat").checked,
+        Control(env, "RemindersInDungeon").checked, Control(env, "RemindersInBattleground").checked,
+        Control(env, "RemindersShowIcon").checked, Control(env, "RemindersWithBars").checked },
+        { true, false, true, false, true, true, true, true }, "the defaults")
+    for _, name in ipairs({ "StacksLeft", "InGroup", "EnemyTargeted", "HideMounted", "HideResting" }) do
+        H.eq(Control(env, "Reminders" .. name), nil, name .. " is only the helper's")
+    end
+    H.eq(Tip(env, "RemindersInCombat")[2], "The reminders show while you are in combat.", "they are called reminders")
+    H.eq(Tip(env, "RemindersAfterCombatSecondsInput")[4], "Needs \"Keep showing after combat\".", "a number without its row")
+    H.eq(Tip(env, "ResetRemindersPosition")[3], "Not used while \"Move with the timer bars\" is checked.", "no place of its own")
+    Click(env, "RemindersAlways", true)
+    H.eq(Tip(env, "RemindersInDungeon")[4], "Not used while \"Always\" is checked.", "Always")
+    Click(env, "ReminderpaladinAura", false)
+    H.eq(ns.GetDB().reminders.show.paladinAura, false, "one reminder off on the class's tab")
+    H.eq(Tip(env, "ReminderpaladinAura")[2], ns.REMINDERS[2].note, "its note")
+    Click(env, "RemindersEnabled", false)
+    H.eq(Tip(env, "RemindersAlways")[4], "Needs \"Enable reminders\".", "all off")
+    H.eq(Tip(env, "ReminderpaladinAura")[4], "Needs \"Enable reminders\" on the General tab.", "also on the class's tab")
+    Click(env, "InCombat", false)
+    ns.SetOption("reminders.warnBefore", 300)
+    Control(env, "ResetReminders").scripts.OnClick()
+    H.eq(ns.GetDB().reminders.enabled, false, "it asks first")
+    env.popup.callback()
+    local wanted = ns.DefaultReminders()
+    wanted.show.paladinAura = false
+    H.same(ns.GetDB().reminders, wanted, "Reset to default: the card's settings, not the class's list")
+    H.eq(ns.GetDB().wrathHelper.conditions.inCombat, false, "nor the helper's")
+
+    ns, env = Load("HUNTER")
+    H.eq(Tip(env, "RemindersEnabled")[4], "There are no reminders for a Hunter yet, only for: Paladin.", "a Hunter")
+    H.eq(Control(env, "ReminderpaladinSeal").isOn, true, "a Paladin's list can be set up on every character")
+    H.eq(ns.GetDB().reminders.enabled, true, "nothing changed for the others")
+end)
+
+H.test("the reminders make no garbage while nothing changes (FRV-857, FRV-945)", function()
+    local _, env = LoadReminders()
+    env.buffs = { { 1, MIGHT, env.clock + 3000, 3600 } }
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    env.FlushTimers()
+    Fight(env, true)
+    H.same(Lines(env), { NO_AURA }, "a line, and a time to wait for")
+    collectgarbage("collect")
+    collectgarbage("stop")
+    local before = collectgarbage("count")
+    for _ = 1, 1000 do Tick(env) end
+    local bytes = (collectgarbage("count") - before) * 1024 / 1000
+    collectgarbage("restart")
+    H.eq(bytes < 1, true, bytes .. " bytes a frame")
 end)
