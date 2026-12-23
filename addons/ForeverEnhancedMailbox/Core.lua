@@ -1140,11 +1140,12 @@ function ns.OwnedLeft(run, targets, snapshot, selection, signals)
     if held and held ~= open then
         others[2] = held
     end
-    local refused = run.last ~= nil and signals ~= nil and signals.failed and not ns.Confirmed(run.last, signals)
+    local confirmed = held and held.confirmed
+        or run.last ~= nil and signals ~= nil and ns.Confirmed(run.last, signals)
     local function Look(key, known)
         local gone = Gone(known.listed, ns.Listed(targets, known.take))
-        -- (one of them is the open take's own)
-        if gone > 0 and open and open.key == key and not refused and TakenFrom(open, snapshot) then
+        -- (one of them is the open take's own, when the game confirmed it: else the one given up, which it did confirm)
+        if gone > 0 and open and open.key == key and confirmed and TakenFrom(open, snapshot) then
             gone = gone - 1
         end
         for _, take in ipairs(run.owned) do

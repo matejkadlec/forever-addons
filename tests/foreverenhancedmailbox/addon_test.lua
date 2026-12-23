@@ -2883,6 +2883,24 @@ H.test("Collect selected: a mail given up and counted leaves while the next take
     end
 end)
 
+H.test("Collect selected: a mail given up and counted leaves while its twin's take has no effect (FRV-1027)", function()
+    for _, gold in ipairs({ false, true }) do
+        for step = 0, 60 do
+            local mails = Hats(3)
+            for _, mail in ipairs(gold and mails or {}) do mail.items, mail.money = {}, 100 end
+            mails[2].stuck = true
+            local ns, env = Load({ free = 40, mails = mails })
+            TickRows(env, { 1, 2 })
+            env.lateTakes[1] = { after = 9 + step * 0.25, says = true }
+            ns.Start("selected")
+            Run(ns, env)
+            H.same(Summaries(env), { "[FEM] Collected " .. (gold and "1s" or "1 item") .. " from 1 selected mail. "
+                .. (gold and "The money of 1 selected mail" or "1 item") .. " could not be taken: taking had no effect." },
+                string.format("%s, shown after %.2f s", gold and "gold" or "hats", 9 + step * 0.25))
+        end
+    end
+end)
+
 H.test("the last take before the bag limit shows late: waited for and counted, or named as unanswered (FRV-1027)", function()
     for _, case in ipairs({ { after = 2.5 }, { after = 3, says = true }, { after = 6 }, { after = 40, says = true }, { after = 40 } }) do
         for _, name in ipairs({ "items", "all", "selected" }) do
