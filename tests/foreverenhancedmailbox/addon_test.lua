@@ -2549,3 +2549,308 @@ H.test("the row colors follow their settings, the AddOn's switch and hidden valu
     env.FireEvent("MAIL_INBOX_UPDATE")
     H.eq(RowColors(env), "g-r----", "a hidden value gets no color")
 end)
+
+--------------------------------------------------------------------------------
+-- A new inbox list while a run goes (FRV-995)
+--------------------------------------------------------------------------------
+
+-- The mails the server held back come into the list, above the shown ones or below them; the days left of the shown ones
+-- step down with it
+local function NextList(env, top)
+    for _, mail in ipairs(env.mails) do mail.days = (mail.days or 29) - 90 / 86400 end
+    if top then
+        for i = #env.serverQueue, 1, -1 do table.insert(env.mails, 1, table.remove(env.serverQueue)) end
+    end
+    env.DeliverList()
+end
+
+-- A run with a list that comes after some frames of 0.05 s; stopFrames: stopped so many frames later. Returns what
+-- arrived: { money, items, mails }
+local function RunWithList(ns, env, mode, frames, top, stopFrames)
+    local arrived, from, arrive = { money = 0, items = 0, mails = 0 }, {}, env.Arrive
+    env.Arrive = function(take)
+        if take.kind == "money" then arrived.money = arrived.money + take.mail.money else arrived.items = arrived.items + 1 end
+        if not from[take.mail] then from[take.mail], arrived.mails = true, arrived.mails + 1 end
+        arrive(take)
+    end
+    ns.Start(mode)
+    Run(ns, env, frames * 0.05)
+    NextList(env, top)
+    if stopFrames then
+        Run(ns, env, stopFrames * 0.05)
+        ns.Stop("stopped")
+    else
+        Run(ns, env, 60)
+    end
+    return arrived
+end
+
+-- Parcels of an alt, all alike: gold and three stacks
+local function Parcels(count)
+    local mails = {}
+    for i = 1, count do
+        mails[i] = Mail({ sender = "Alt", subject = "Cloth", money = 100, items = { [1] = { itemID = 2589, count = 20 },
+            [2] = { itemID = 2589, count = 20 }, [3] = { itemID = 2592, count = 20 } } })
+    end
+    return mails
+end
+
+local function Sales(count)
+    local mails = {}
+    for i = 1, count do mails[i] = Mail({ subject = "Auction successful: Leather Hat", money = 5000 }) end
+    return mails
+end
+
+H.test("a new list at any moment of a run, above or below the shown mails: the line counts what arrived", function()
+    for name, scene in pairs({ gold = { mails = Sales, shown = 4 }, items = { mails = Hats, shown = 4 },
+        all = { mails = Parcels, shown = 2 } }) do
+        for _, new in ipairs({ 1, 3 }) do
+            for _, top in ipairs({ false, true }) do
+                -- (a take comes every 7 frames: 3 apart meets every moment between two)
+                for frames = 1, 22, 3 do
+                    local ns, env, seen = Load({ free = 60, mails = scene.mails(scene.shown), serverQueue = scene.mails(new) })
+                    local arrived = RunWithList(ns, env, name, frames, top)
+                    local mails = scene.shown + new
+                    local gold = name == "gold" and mails * 50 .. "s" or mails .. "s"
+                    local what = name == "gold" and ns.FormatMoney(mails * 5000) or name == "items" and mails .. " items"
+                        or gold .. " and " .. mails * 3 .. " items"
+                    local scene = string.format("%s, %d new %s after %.2f s", name, new, top and "above" or "below", frames * 0.05)
+                    H.eq(arrived.mails, mails, scene .. ": every mail gave")
+                    H.same(Summaries(env), { "[FEM] Collected " .. what .. " from " .. mails .. " mails in 2 inbox lists." }, scene)
+                    H.eq(#seen.violations, 0, scene .. ": violations")
+                end
+            end
+        end
+    end
+end)
+
+H.test("a run stopped after a new list came during its open take counts that take once", function()
+    for _, new in ipairs({ 1, 3 }) do
+        for _, top in ipairs({ false, true }) do
+            -- the third take (0.1 s to its answer) is open after 15 frames; stopped before and after its answer
+            for stop = 0, 4 do
+                local ns, env = Load({ free = 60, mails = Hats(5), serverQueue = Hats(new) })
+                env.latency = 0.12
+                local arrived = RunWithList(ns, env, "items", 17, top, stop)
+                local scene = string.format("%d new %s, stopped %d frames later", new, top and "above" or "below", stop)
+                local line = Summaries(env)[1]
+                H.eq(line:match("^%[FEM%] Collected (.-), stopped"), string.format("%d items from %d of %d mails in 2 inbox lists",
+                    arrived.items, arrived.items, 5 + new), scene)
+                H.eq(tonumber(line:match("(%d+) items? in %d+ mails? ")), 5 + new - arrived.items, scene .. ": left")
+            end
+        end
+    end
+end)
+
+H.test("Collect selected: a list that puts mails above the ticked ones moves no tick to another mail", function()
+    for _, top in ipairs({ true, false }) do
+        for frames = 1, 40, 3 do
+            local mails, queue = Parcels(4), Parcels(2)
+            -- sent some seconds apart, the lower ones earlier; the first of the new ones holds what the second shown one
+            -- holds once its gold is taken
+            for i, mail in ipairs(mails) do mail.number, mail.days = i, 29 - i * 5 / 86400 end
+            for i, mail in ipairs(queue) do mail.days = 29 + i * 5 / 86400 end
+            queue[1].money = 0
+            local ns, env, seen = Load({ free = 60, mails = mails, serverQueue = queue })
+            TickRows(env, { 2, 4 })
+            local ticked = { [mails[2]] = true, [mails[4]] = true }
+            local arrived = RunWithList(ns, env, "selected", frames, top)
+            local scene = string.format("%s after %.2f s", top and "above" or "below", frames * 0.05)
+            for _, take in ipairs(seen.takes) do
+                H.eq(ticked[take.mail], true, scene .. ": only from the ticked mails")
+            end
+            H.eq(arrived.items, 6, scene .. ": both emptied")
+            H.same(Summaries(env), { "[FEM] Collected 2s and 6 items from 2 selected mails." }, scene)
+        end
+    end
+end)
+
+H.test("Collect selected: a new mail that cannot be told from a ticked one stops the run, which says what is left", function()
+    local mails, queue = Parcels(2), Parcels(1)
+    local new = queue[1]
+    local ns, env, seen = Load({ free = 60, mails = mails, serverQueue = queue })
+    TickRows(env, { 1, 2 })
+    -- the first take of the second mail is refused, and a twin of it from the same moment comes with the next list
+    env.refuse[5] = true
+    ns.Start("selected")
+    Run(ns, env, 1.5)
+    H.eq(#seen.takes, 5, "the first mail is emptied")
+    env.DeliverList()
+    Run(ns, env)
+    for _, take in ipairs(seen.takes) do H.eq(take.mail ~= new, true, "the new mail is not touched") end
+    H.same(Summaries(env), { "[FEM] Collected 1s and 3 items from 1 of 2 selected mails, stopped: a new inbox list came in "
+        .. "which not every selected mail could be told for sure, 3 items in 1 selected mail are left. The money of 1 selected "
+        .. "mail could not be taken: the server refused." }, "chat")
+end)
+
+-- A list for an inbox that shows so many mails when it is full: the new mails come on top and push the lowest ones back to
+-- the server, or the server fills it up; the days left step down by these seconds
+local function PushList(env, new, seconds, full)
+    for _, mail in ipairs(env.mails) do mail.days = mail.days - seconds / 86400 end
+    for i = #new, 1, -1 do table.insert(env.mails, 1, new[i]) end
+    while #env.mails > full do table.insert(env.serverQueue, 1, table.remove(env.mails)) end
+    while #env.mails < full and env.serverQueue[1] do env.mails[#env.mails + 1] = table.remove(env.serverQueue, 1) end
+    env.FireEvent("MAIL_INBOX_UPDATE")
+end
+
+H.test("a new list that pushes the lowest mails out of a full inbox: every take counts once", function()
+    for _, seconds in ipairs({ 90, 1500 }) do
+        for frames = 1, 40, 3 do
+            for _, name in ipairs({ "gold", "all" }) do
+                -- sent some seconds apart, else all alike
+                local function Alike(count, from)
+                    local mails = name == "gold" and Sales(count) or Parcels(count)
+                    for i, mail in ipairs(mails) do mail.days = from - i * i / 86400 end
+                    return mails
+                end
+                local ns, env, seen = Load({ free = 80, mails = Alike(10, 28), serverQueue = Alike(3, 27) })
+                env.canCheck, env.checkSeconds = true, 0
+                ns.Start(name)
+                Run(ns, env, frames * 0.05)
+                PushList(env, Alike(2, 29), seconds, 10)
+                Run(ns, env, 60)
+                H.same(Summaries(env), { "[FEM] Collected " .. (name == "gold" and "7g 50s" or "15s and 45 items")
+                    .. " from 15 mails in " .. 2 + #seen.checks .. " inbox lists." }, string.format("%s, after %.2f s, %d s later", name, frames * 0.05, seconds))
+            end
+        end
+    end
+end)
+
+H.test("Collect selected: mails pushed out by a new list move no tick, and a ticked one among them is named", function()
+    -- (the run takes two mails: it is over after 0.75 s)
+    for frames = 1, 14 do
+        for _, last in ipairs({ 3, 6 }) do
+            -- 1 and 3 (or the last one) are ticked, 2 and 5 are twins of 3 and 6 sent as long before as the list is old
+            local mails = Sales(6)
+            for i, mail in ipairs(mails) do mail.days, mail.money = 28 - i / 10, i * 100 end
+            for _, i in ipairs({ 3, 6 }) do mails[i - 1].money, mails[i - 1].days = mails[i].money, mails[i].days + 300 / 86400 end
+            local first, second = mails[1], mails[last]
+            local ns, env, seen = Load({ mails = mails, serverQueue = Sales(1) })
+            TickRows(env, { 1, last })
+            ns.Start("selected")
+            Run(ns, env, frames * 0.05)
+            local new = Sales(2)
+            for _, mail in ipairs(new) do mail.days = 29 end
+            PushList(env, new, 300, 6)
+            Run(ns, env)
+            local scene = string.format("%d ticked, after %.2f s", last, frames * 0.05)
+            for _, take in ipairs(seen.takes) do
+                H.eq(take.mail == first or take.mail == second, true, scene .. ": only from the ticked mails")
+            end
+            local line, waits = Summaries(env)[1], #env.serverQueue == 1 and " 1 more mail waits on the server."
+                or " " .. #env.serverQueue .. " more mails wait on the server."
+            if #seen.takes == 2 then
+                H.eq(line, "[FEM] Collected " .. (last == 3 and "4s" or "7s") .. " from 2 selected mails." .. waits, scene)
+            else
+                H.eq(last, 6, scene .. ": the mail still shown is taken")
+                H.eq(line, "[FEM] Collected 1s from 1 of 2 selected mails, stopped: a new inbox list came in which not every "
+                    .. "selected mail could be told for sure." .. waits, scene)
+            end
+        end
+    end
+end)
+
+H.test("Collect selected: a ticked mail pushed out by a new list is named at the bag limit too", function()
+    local mails = Parcels(6)
+    for i, mail in ipairs(mails) do mail.days = 28 - i / 10 end
+    local ns, env = Load({ settings = { autoItems = false, autoGold = false, keepFree = 5 }, free = 8, mails = mails,
+        serverQueue = Sales(1) })
+    TickRows(env, { 1, 3, 6 })
+    ns.Start("selected")
+    Run(ns, env, 0.5)
+    local new = Sales(2)
+    for _, mail in ipairs(new) do mail.days = 29 end
+    PushList(env, new, 90, 6)
+    Run(ns, env)
+    H.eq(env.free, 5, "5 slots stay free")
+    local line = Summaries(env)[1]
+    H.eq(line:find("stopped with 5 bag slots free", 1, true) ~= nil, true, "the bag limit: " .. line)
+    H.eq(line:find("A new inbox list came in which not every selected mail could be told for sure.", 1, true) ~= nil, true,
+        "the lost mail: " .. line)
+end)
+
+H.test("Collect selected: a new list pushes nothing out where a take without an answer in time emptied the lowest mail", function()
+    for _, says in ipairs({ true, false }) do
+        for frames = 8, 70, 4 do
+            local mails = Sales(6)
+            for i, mail in ipairs(mails) do mail.days, mail.money = 28 - i / 10, i * 100 end
+            local ns, env = Load({ mails = mails, serverQueue = Sales(1) })
+            TickRows(env, { 1, 6 })
+            -- the second take shows only 2.5 s later, with or without MAIL_SUCCESS
+            env.lateTakes[2] = { after = 2.5, says = says }
+            ns.Start("selected")
+            Run(ns, env, frames * 0.05)
+            local gone = #env.mails == 4
+            local new = Sales(2)
+            for _, mail in ipairs(new) do mail.days = 29 end
+            PushList(env, new, 90, 6)
+            Run(ns, env)
+            local scene = string.format("%s, after %.2f s", says and "confirmed" or "no word", frames * 0.05)
+            local line = Summaries(env)[1]
+            if gone or #env.mails == 6 and env.mails[6] == mails[6] then
+                H.eq(line:match("^%[FEM%] Collected 7s from 2 selected mails") ~= nil, true, scene .. ": " .. line)
+            end
+        end
+    end
+end)
+
+H.test("Collect selected: a new list long after the one shown keeps the ticks, or the line says what it lost", function()
+    for count = 2, 3 do
+        local mails = Sales(count)
+        for i, mail in ipairs(mails) do mail.money, mail.days = i * 100, 28 - i / 10 end
+        local ns, env, seen = Load({ mails = mails, serverQueue = Sales(1) })
+        TickRows(env, { 1, 2 })
+        ns.Start("selected")
+        Run(ns, env, 0.2)
+        H.eq(#seen.takes, 1, "the first take is open or answered")
+        for _, mail in ipairs(env.mails) do mail.days = mail.days - 720 / 86400 end
+        env.DeliverList()
+        Run(ns, env)
+        -- (one mail alone does not show that the days left stepped by so much)
+        H.same(Summaries(env), { count == 3 and "[FEM] Collected 3s from 2 selected mails."
+            or "[FEM] Collected 1s from 1 of 2 selected mails, stopped: a new inbox list came in which not every selected mail "
+            .. "could be told for sure." }, count .. " mails")
+    end
+end)
+
+H.test("a mail taken by hand in the moment a new list comes: the open take still counts once", function()
+    for _, top in ipairs({ false, true }) do
+        local mails = Hats(5)
+        mails[4].subject = "By hand"
+        local ns, env = Load({ free = 60, mails = mails, serverQueue = Hats(3) })
+        ns.Start("items")
+        Run(ns, env, 0.45)
+        H.eq(env.pending ~= nil, true, "a take is open")
+        table.remove(env.mails, #env.mails - 1)
+        NextList(env, top)
+        Run(ns, env)
+        H.same(Summaries(env), { "[FEM] Collected 7 items from 7 mails in 2 inbox lists." }, top and "above" or "below")
+    end
+end)
+
+H.test("a new list with nothing the run takes is not counted", function()
+    local ns, env = Load({ free = 60, mails = Hats(3), serverQueue = Sales(2) })
+    RunWithList(ns, env, "items", 5, false)
+    H.same(Summaries(env), { "[FEM] Collected 3 items from 3 mails." }, "chat")
+end)
+
+H.test("stopped while the last take is confirmed but still listed: counted once, also when another row leaves (FRV-955)",
+    function()
+    for _, stays in ipairs({ 0, 1, 30 }) do
+        local mails = {}
+        for i, name in ipairs({ "A", "B", "C" }) do mails[i] = Mail({ subject = name, items = { [1] = { itemID = 100 + i } } }) end
+        local ns, env = Load({ mails = mails })
+        env.rowStays = stays
+        env.lateTakes[2] = { after = 20, says = true }
+        ns.Start("items")
+        Run(ns, env, 1.6)
+        local scene = "the row of A stays " .. stays .. " s"
+        H.eq(#env.mails, stays == 30 and 3 or 2, scene .. ": B is still listed")
+        Slash(env, "stop")
+        H.same(Summaries(env), { "[FEM] Collected 2 items from 2 of 3 mails, stopped: you stopped it, 1 item in 1 mail is "
+            .. "left." }, scene)
+        env.printed = {}
+        Slash(env, "debug")
+        H.eq(#Printed(env, "the run ended first"), 1, scene .. ": /fem debug names one mail as left")
+    end
+end)

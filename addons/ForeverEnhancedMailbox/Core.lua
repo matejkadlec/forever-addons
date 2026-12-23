@@ -3,8 +3,8 @@ local _, ns = ...
 -- The pure logic of a collection, no game calls (tested in tests/foreverenhancedmailbox/core_test.lua): the type of
 -- a mail (the player reads "mail types", the code and the saved settings call them kinds), which mail and slot the
 -- next step takes (the mail types switched on, the free bag slots rule, stacks topped up at the limit), what a step's
--- answer means, what waits in the inbox, whether a run waits for the next inbox list, the selection of mails (a mail's
--- identity, matching it to the inbox), which bags count as normal bags, the color of an inbox row by the days its mail
+-- answer means, what waits in the inbox, whether a run waits for the next inbox list, what a run remembers when one
+-- comes in the middle of it, the selection of mails (a mail's identity, matching it to the inbox), which bags count as normal bags, the color of an inbox row by the days its mail
 -- has left, and the texts (money, the chat lines of a run, the Shift+click hint). The inbox comes in as a snapshot
 -- read by ForeverEnhancedMailbox.lua:
 --   { shown, total, mails = { { index, sender, subject, money, cod, isGM, itemCount, daysLeft, firstLink,
@@ -21,6 +21,7 @@ local L = ns.L
 
 local ipairs = ipairs
 local pairs = pairs
+local next = next
 local type = type
 local tostring = tostring
 local math_floor = math.floor
@@ -491,13 +492,18 @@ function ns.SelectBlock(mail)
     return nil
 end
 
+-- A mail that holds something (an unreadable one counts)
+local function HoldsAny(mail)
+    return mail.unsafe or mail.money > 0 or mail.itemCount > 0
+end
+
 -- The places of an inbox reading: snapshot.full = the mails that hold something, in the inbox's order, mail.place = its
 -- place among them. A run and the selection know a mail by its place, not its index: the row of an emptied mail may
 -- stay for a moment and then leave, which moves the indexes below it and no place. Returns the reading
 function ns.AddPlaces(snapshot)
     local full = {}
     for _, mail in ipairs(snapshot.mails) do
-        if mail.unsafe or mail.money > 0 or mail.itemCount > 0 then
+        if HoldsAny(mail) then
             full[#full + 1] = mail
             mail.place = #full
         end
@@ -606,27 +612,30 @@ local function ShiftBelow(list, place)
     end
 end
 
--- A mail that holds what the entry's mail holds once a take from it worked: its money gone, or one item less
-local function After(entry, mail, kind)
-    if not (mail and SameMail(entry, mail)) then
-        return false
-    end
+-- A mail holds what another one (or an entry's mail) does once a take from it worked: its money gone, or one item less
+local function LessTarget(old, mail, kind)
     if kind == "money" then
-        return mail.money == 0 and mail.itemCount == entry.itemCount
+        return mail.money == 0 and mail.itemCount == old.itemCount
     end
-    return mail.money == entry.money and mail.itemCount == entry.itemCount - 1
+    return mail.money == old.money and mail.itemCount == old.itemCount - 1
+end
+
+-- The entry's mail after a take from it worked
+local function After(entry, mail, kind)
+    return mail ~= nil and SameMail(entry, mail) and LessTarget(entry, mail, kind)
 end
 
 -- After a take of a selected run worked (last: with its entry, place, holding and empties, ns.Outcome): the entry leaves
 -- the selection when the take emptied its mail, else it follows the mail, found at the take's place, or one above when
 -- a mail above it was emptied by hand, with its money gone (a money take) or one item less (an item take); not found, it
 -- leaves too. The places of the other entries below an emptied mail move up one, so the tie of ns.MatchSelection keeps
--- each on its own mail and never moves it to an unselected twin below (FRV-363). Returns true when the entry stays
+-- each on its own mail and never moves it to an unselected twin below (FRV-363). After a new list that left no places
+-- (last.arrived) the whole list is looked through. Returns true when the entry stays
 function ns.FollowSelected(selection, last, snapshot)
     local entry, full = last.entry, snapshot.full
     local found
     if not last.empties then
-        for place = last.place, last.place - 1, -1 do
+        for place = last.arrived and #full or last.place, last.arrived and 1 or last.place - 1, -1 do
             if not found and After(entry, full[place], last.kind) then
                 found = full[place]
             end
@@ -799,6 +808,21 @@ local function Holds(mail, last)
     return item.itemID == last.itemID and item.count == last.count
 end
 
+-- The mail of a take in a reading that still lists its target: at its place, or above it when mails above left since
+function ns.TakenMail(snapshot, last)
+    for place = last.place, 1, -1 do
+        if Holds(snapshot.full[place], last) then
+            return snapshot.full[place]
+        end
+    end
+end
+
+-- The game said that a take worked: MAIL_SUCCESS, or more money after a money take (signals: ns.Outcome)
+function ns.Confirmed(last, signals)
+    return signals.success == true
+        or (last.kind == "money" and type(signals.moneyDelta) == "number" and signals.moneyDelta > 0)
+end
+
 -- What the answer to a take was, read once the command is no longer pending:
 --   last: the step as it was called { kind = "money" | "item", index, slot, key, itemID, count, money, sender, subject,
 --   holding = the mails that hold something, place = the mail's among them (ns.AddPlaces), empties = it holds nothing
@@ -809,8 +833,11 @@ end
 -- still lists it), "noeffect" (nothing says anything). The last two are final only after LATE_WAIT
 function ns.Outcome(last, targets, snapshot, signals)
     signals = signals or {}
-    local worked = signals.success == true
-        or (last.kind == "money" and type(signals.moneyDelta) == "number" and signals.moneyDelta > 0)
+    -- (confirmed before a new list came that cannot be compared with the one before: ns.NewList)
+    if last.arrived then
+        return "success"
+    end
+    local worked = ns.Confirmed(last, signals)
     if targets and (Gone(last.listed, ns.Listed(targets, last)) > 0 or last.entry and TakenFrom(last, snapshot)) then
         return "success"
     end
@@ -1085,6 +1112,296 @@ function ns.WhyLeft(snapshot, run, ended)
 end
 
 --------------------------------------------------------------------------------
+-- A new inbox list while a run goes (FRV-995)
+--------------------------------------------------------------------------------
+
+-- Blizzard's mail frame asks for the next list by itself (InboxMixin:Update), so one can come at any moment of a run,
+-- also between a take and its answer. What the run remembers of the inbox (the places, how many mails hold a target)
+-- belongs to the list before, so ns.NewList moves it over: from then on it reads as if the new mails had been there all
+-- along, and every comparison of before and after holds. It counts on this: the mails shown before stay together in
+-- their order, the new ones come above or below them (where is not verified in game) and may push the lowest ones out of
+-- a full inbox, back to the server, and the days left of all of them went down by the same time.
+
+-- A day in seconds
+local DAY = 86400
+
+-- At least how many mails a new list brought between two readings, nil when none came. A take only lowers the mails
+-- shown and does not change how many the server holds back (total less shown). 0: only the days left tell it, a value no
+-- mail had before (they step from list to list, not between two readings of one)
+local function Brought(before, now)
+    local count = math_max(now.shown - before.shown,
+        math_max(0, before.total - before.shown) - math_max(0, now.total - now.shown))
+    if count > 0 then
+        return count
+    end
+    local days = {}
+    for _, mail in ipairs(before.mails) do
+        if mail.daysLeft then
+            days[mail.daysLeft] = true
+        end
+    end
+    for _, mail in ipairs(now.mails) do
+        if mail.daysLeft and not days[mail.daysLeft] then
+            return 0
+        end
+    end
+    return nil
+end
+
+-- Two values that both could be read and are not the same (the client may tell a name or a link only a moment later)
+local function Differs(a, b)
+    return a ~= nil and b ~= nil and a ~= b
+end
+
+-- Whether a mail of the new list can be this one of the list before. effect: what a take did to it, "money" or "item"
+-- (the open take worked), "maybe" (an earlier take that shows late may have), nil (nothing)
+local function IsStill(old, new, effect)
+    if old.unsafe or new.unsafe then
+        return true
+    end
+    if Differs(old.sender, new.sender) or Differs(old.subject, new.subject) or new.cod ~= old.cod then
+        return false
+    end
+    if effect == "maybe" then
+        return (new.money == old.money or new.money == 0) and new.itemCount <= old.itemCount
+    elseif effect then
+        return LessTarget(old, new, effect)
+    end
+    return new.money == old.money and new.itemCount == old.itemCount and not Differs(old.firstLink, new.firstLink)
+        and not Differs(old.firstQuantity, new.firstQuantity)
+end
+
+-- Whether a mail of the list before may be missing in the new one: a take has emptied it, or it held nothing (true, true)
+local function MayBeGone(old, effect)
+    local targets = (old.money > 0 and 1 or 0) + old.itemCount
+    return not old.unsafe and (targets == 0 or targets == 1 and effect ~= nil), targets == 0
+end
+
+-- Lay the list before over the new one with this many new mails above it: { above, below = the new mails below it, out =
+-- the mails before that the new ones pushed out, short = the server holds fewer more than these, rows = how many are
+-- missing that held nothing, uneven = the days left did not go down alike, long = by more than SELECT_DRIFT, seconds = by
+-- how much (0 when uneven) }; nil when a mail is missing that no take emptied
+local function Fit(before, now, above, effects)
+    local at = above + 1
+    local low, high
+    local compared, rows, out = 0, 0, {}
+    for _, old in ipairs(before.mails) do
+        local new = now.mails[at]
+        if new and IsStill(old, new, effects[old]) then
+            at = at + 1
+            if old.daysLeft and new.daysLeft then
+                local seconds = (old.daysLeft - new.daysLeft) * DAY
+                low, high = math_min(low or seconds, seconds), math_max(high or seconds, seconds)
+                compared = compared + 1
+            end
+        else
+            local gone, empty = MayBeGone(old, effects[old])
+            if gone then
+                rows = rows + (empty and 1 or 0)
+            elseif new or above == 0 or now.total <= now.shown then
+                return nil
+            else
+                out[#out + 1] = old
+            end
+        end
+    end
+    -- (a few mails at the end that look like the first ones before are no proof that all the others were pushed out)
+    if #out > 0 and at - above - 1 <= #out then
+        return nil
+    end
+    -- (none of them is left: there is no above and below)
+    if at == above + 1 then
+        above, at = 0, 1
+    end
+    -- (mails that only look alike: their days left say nothing about the others'. A list may be old when the next one
+    -- comes, but one mail alone does not show that)
+    local long = low ~= nil and high > ns.SELECT_DRIFT
+    local uneven = low ~= nil and (high - low > 1 or low < -1 or long and compared < 2)
+    local more = (now.total - now.shown) - (before.total - before.shown)
+    return { above = above, below = #now.mails - at + 1, out = out, short = #out > math_max(0, more), rows = rows,
+        uneven = uneven, long = long, seconds = not uneven and low or 0 }
+end
+
+-- The fit that explains the new list best: the days left went down alike, then as many new mails as it brought, few
+-- mails gone without a take and a short time between the lists, then what the game said of the open take (worked). A
+-- mail at the lower end that the take may have emptied was pushed out only when the server holds more for it (short; no
+-- proof where no take explains it: whether the server counts new mails before their list is not verified in game).
+-- unclear: another place of the new mails explains it as well, but for that word of the game; uneven: only mails that
+-- look alike are there
+local function BestFit(run, before, now, brought, open, worked)
+    local effects = {}
+    if next(run.expected) then
+        for _, mail in ipairs(before.mails) do
+            if run.expected[ns.MoneyKey(mail)] then
+                effects[mail] = "maybe"
+            end
+            for _, item in ipairs(mail.items) do
+                if run.expected[ns.ItemKey(mail, item)] then
+                    effects[mail] = "maybe"
+                end
+            end
+        end
+    end
+    local taken = open and ns.TakenMail(before, open)
+    local fits, best = {}, nil
+    local function Try(unlikely)
+        for above = 0, #now.mails do
+            local fit = Fit(before, now, above, effects)
+            if fit then
+                fit.off = math_abs(fit.above + fit.below - #fit.out - brought) + #fit.out + fit.rows
+                    + (fit.short and 1 or 0) + (fit.uneven and 1000 or fit.long and 1 or 0)
+                fits[#fits + 1] = fit
+                if not best or fit.off < best.off or fit.off == best.off and best.unlikely and not unlikely then
+                    best = fit
+                end
+                fit.unlikely = unlikely
+            end
+        end
+    end
+    -- the open take did not work, then: it did
+    Try(worked)
+    if taken then
+        effects[taken] = open.kind
+        Try(not worked)
+    end
+    for _, fit in ipairs(fits) do
+        if fit.off == best.off and fit.above ~= best.above then
+            best.unclear = true
+        end
+    end
+    return best
+end
+
+-- The new list cannot be laid over the one before (a mail taken by hand in the same moment, say): the run forgets the
+-- places, an open take the game has confirmed is taken (last.arrived), and nothing that shows late is counted by it
+local function Forget(run, now)
+    local targets = ns.ListTargets(now)
+    local last = run.last
+    local gave = {}
+    for _, mail in ipairs(run.gave) do
+        if last and mail.place == last.place and mail.group == MailKey(last) then
+            gave[1] = mail
+        end
+    end
+    run.gave = gave
+    for key, template in pairs(run.template) do
+        run.expected[key] = ns.Listed(targets, template)
+    end
+    if last then
+        last.listed, last.holding = ns.Listed(targets, last), #now.full
+    end
+    ns.GiveUp(run)
+    run.fullBefore = #now.full
+end
+
+-- A reading of the inbox after another one (before; neither is in transit): when a new list came between them, move what
+-- the run remembers over to it. selection: that of a selected run; worked: the game confirmed the open take; before.took:
+-- a take counted since that reading (while the list was in transit).
+-- Returns nil when no new mail came, else { fresh = the new mails, nil when they cannot be told, out = the mails they
+-- pushed out that gave nothing yet, lost = a selected one was pushed out (it left the selection), unclear = the run no
+-- longer knows for sure which mails were there before }
+function ns.NewList(run, before, now, selection, worked)
+    local brought = Brought(before, now)
+    if not brought then
+        return nil
+    end
+    local last, held = run.last, run.hold and run.hold.last
+    local open = last or before.took or held
+    local fit = BestFit(run, before, now, brought, open,
+        worked or before.took ~= nil or open ~= nil and open == held and run.hold.why == "late")
+    if not fit then
+        Forget(run, now)
+        if last then
+            last.arrived = worked or nil
+        end
+        run.pass = 0
+        return { unclear = true }
+    end
+    local fresh, above, full = {}, 0, 0
+    for i, mail in ipairs(now.mails) do
+        if i <= fit.above or i > #now.mails - fit.below then
+            fresh[#fresh + 1] = mail
+            if HoldsAny(mail) then
+                full = full + 1
+                above = above + (i <= fit.above and 1 or 0)
+            end
+        end
+    end
+    -- the mails pushed out, by their place. A selected one leaves the selection: a mail that looks like it is another.
+    -- The places of those that gave something are kept: they come back at the lower end
+    local out, lost = {}, nil
+    for _, mail in ipairs(fit.out) do
+        if HoldsAny(mail) then
+            out[mail.place] = mail
+            full = full - 1
+        end
+    end
+    for i = #(selection or {}), 1, -1 do
+        if out[selection[i].place] then
+            table_remove(selection, i)
+            lost = true
+        end
+    end
+    if held and out[held.place] then
+        ns.GiveUp(run)
+        held = nil
+    end
+    local counted, waiting = {}, {}
+    for _, mail in ipairs(run.gave) do
+        counted[mail.place] = true
+    end
+    if last and out[last.place] then
+        last.arrived = worked or nil
+        counted[last.place] = counted[last.place] or worked
+    end
+    for place, mail in pairs(out) do
+        if not counted[place] then
+            waiting[#waiting + 1] = mail
+        end
+    end
+    local function Move(list)
+        for _, known in pairs(list) do
+            if type(known.place) == "number" then
+                known.place = known.place + above
+            end
+        end
+    end
+    Move(run.gave)
+    Move(run.template)
+    Move(selection or {})
+    for _, entry in ipairs(selection or {}) do
+        if type(entry.daysLeft) == "number" then
+            entry.daysLeft = entry.daysLeft - fit.seconds / DAY
+        end
+    end
+    if #fresh == 0 then
+        -- (none came, or only mails that look alike hide them)
+        return fit.uneven and { fresh = fresh, out = {}, unclear = true } or nil
+    end
+    for _, take in pairs({ last, held }) do
+        take.place, take.holding = take.place + above, take.holding + full
+    end
+    -- what the new mails hold is no sign that a take did not work, what was pushed out none that it did
+    local came = ns.ListTargets({ shown = #fresh, total = #fresh, mails = fresh })
+    local left = ns.ListTargets({ shown = #fit.out, total = #fit.out, mails = fit.out })
+    local function Add(listed, take)
+        local new, old = ns.Listed(came, take), ns.Listed(left, take)
+        listed.count = math_max(0, listed.count + new.count - old.count)
+        listed.unread = math_max(0, listed.unread + new.unread - old.unread)
+    end
+    for key, expected in pairs(run.expected) do
+        Add(expected, run.template[key])
+    end
+    if last then
+        Add(last.listed, last)
+    end
+    run.fullBefore = run.fullBefore and run.fullBefore + full
+    -- the new mails get all their passes
+    run.pass = 0
+    return { fresh = fresh, out = waiting, lost = lost, unclear = fit.unclear or fit.uneven or nil }
+end
+
+--------------------------------------------------------------------------------
 -- The chat line of a run
 --------------------------------------------------------------------------------
 
@@ -1092,7 +1409,7 @@ end
 --   info: { mode, gold, items, mails, startMails, reason = nil (done) | "bags" | a stop text, free, keep,
 --   left = ns.Waiting at the end, shown, total, unanswered, stacked (items that went into stacks at the limit),
 --   stacks (the stack rule was on for the run), netted (its safety net turned it off), lists (inbox lists gone
---   through) }
+--   through), lost (a selected mail was not found again in a new list, and the reason does not say so) }
 --   The modes "all" and "selected" name the gold and the items ("12g and 18 items"); "selected" counts its mails as
 --   "selected mails"
 function ns.SummaryLine(info)
@@ -1211,6 +1528,9 @@ function ns.SummaryLine(info)
     Add(L.ITEMS_REFUSED, refusedItems, L.ITEM, L.ITEMS)
     Add(L.ITEMS_NO_EFFECT, failedItems - refusedItems, L.ITEM, L.ITEMS)
     Add(L.ITEMS_UNREAD, left.unread or 0, L.ITEM, L.ITEMS)
+    if info.lost then
+        line = line .. " " .. L.LOST
+    end
     if info.unanswered then
         line = line .. " " .. L.UNANSWERED
     end
